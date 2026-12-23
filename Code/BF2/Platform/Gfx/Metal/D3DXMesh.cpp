@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] Native mesh utilities backed by G3b vertex/index buffers.
-#if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK))) && defined(BF2_IMAGE_RENDDX9)
+#if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK)) || defined(BF2_D3DX_PORT)) && defined(BF2_IMAGE_RENDDX9)
+#include <atomic>
 #include "D3DXHelpers.h"
 #include "D3DXMesh.h"
 #if defined(__APPLE__)
@@ -69,7 +70,7 @@ static void vertexWrite(unsigned char* p,unsigned type,const Color& c) {
     }
 }
 class Mesh final : public ID3DXMesh {
-    ULONG refs=1;
+    std::atomic<ULONG> refs{1};
 public:
     IDirect3DDevice9* device;
     IDirect3DVertexBuffer9* vb=nullptr;
@@ -384,10 +385,16 @@ HRESULT WINAPI D3DXCreatePolygon(IDirect3DDevice9* d,FLOAT length,UINT sides,ID3
     const double radius=double(length)/(2*std::sin(pi/sides));
     if(radius>std::numeric_limits<float>::max()) return D3DERR_INVALIDCALL;
     Geometry g; g.vertices.reserve(std::size_t(sides)+1); g.indices.reserve(std::size_t(sides)*3);
-    g.vertices.push_back({{0,0,0},{0,0,-1}});
+#if defined(BF2_D3DX_PORT)
+    // as d3dx9_43: first rim vertex +X, counterclockwise, normals +Z
+    const float facing=1; const double start=0,turn=2*pi;
+#else
+    const float facing=-1; const double start=pi/2,turn=-2*pi;
+#endif
+    g.vertices.push_back({{0,0,0},{0,0,facing}});
     for(UINT v=0;v<sides;++v) {
-        const double angle=pi/2-2*pi*v/sides;
-        g.vertices.push_back({{float(radius*std::cos(angle)),float(radius*std::sin(angle)),0},{0,0,-1}});
+        const double angle=start+turn*v/sides;
+        g.vertices.push_back({{float(radius*std::cos(angle)),float(radius*std::sin(angle)),0},{0,0,facing}});
         g.indices.insert(g.indices.end(),{0,v+1,(v+1)%sides+1});
     }
     return shape(d,g.vertices,g.indices,out,adjacency);

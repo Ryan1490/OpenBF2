@@ -3,7 +3,16 @@
 // Semantics follow the public D3DX9 API reference; nothing
 // here is recovered from the retail image and no D3DX/Wine implementation was copied.
 // Linux reuses the facade with DXVK bytecode shaders; see kr4uzi/OpenBF2#36.
-#if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK))) && defined(BF2_IMAGE_RENDDX9)
+// The DX11 renderer compiles this file through Platform/Gfx11/d9/D9Effect.cpp (BF2_GFX_DX11).
+#if ((defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK))) && defined(BF2_IMAGE_RENDDX9)) || \
+    defined(BF2_FX_FACADE_D3D11)
+#if defined(BF2_FX_FACADE_D3D11)
+#include <atomic>
+#include <thread>
+#include "../Effect/Cache.h"
+#include "../Effect/Runtime.h"
+#include "../Unsupported.h"
+#else
 #include "../../macOS/HitchTrace.h" // [CHOSEN] BF2_HITCH_TRACE (port addition, measurement)
 #include "../../macOS/Warmup.h"   // [CHOSEN] +warmupLevel progress (port addition)
 #include "../D3DX9Subset.h"
@@ -20,7 +29,9 @@
 #endif
 #include "../Effect/NativeMojo.h"
 #include "../Effect/Native.h"
+#endif
 #include <future>
+#include <thread>
 #include <mutex>
 #include <algorithm>
 #include <array>
@@ -39,6 +50,7 @@
 #include <string>
 #include <vector>
 #include <tuple>
+#include <unordered_map>
 
 namespace {
 constexpr DWORD D3DXFX_DONOTSAVESTATE = 1;
@@ -62,7 +74,7 @@ const GUID kIidBuffer = {0x8ba5fb08, 0x5195, 0x40e2, {0xac, 0x58, 0x0d, 0x98, 0x
 // Private ID3DXBuffer: compiled FX2 bytes and diagnostics. D3DXCreateBuffer belongs to g3c.
 class Blob final : public ID3DXBuffer {
 public:
-    ULONG refs = 1;
+    std::atomic<ULONG> refs{1};
     std::vector<std::uint8_t> bytes;
     explicit Blob(std::vector<std::uint8_t> b) : bytes(std::move(b)) {}
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
@@ -96,6 +108,8 @@ struct PoolTextureClient {
     virtual bool poolTexture(const std::string& name, unsigned element, std::shared_ptr<void>& out) const = 0;
     virtual void poolTexture(const std::string& name, unsigned element, const std::shared_ptr<void>& value) = 0;
 };
+// [CHOSEN, not recovered] M13: BF2_DX_PASSPLAN or BF2_DX_PLANCHECK set = compiled pass plan and the lock-free pool checks (default off).
+static bool passPlanEnabled() { static const bool on = std::getenv("BF2_DX_PASSPLAN") != nullptr || std::getenv("BF2_DX_PLANCHECK") != nullptr; return on; }
 struct PoolStore {
     struct Shared {
         bf2fx::Type type;                            // the type every sharing effect declares
@@ -103,8 +117,11 @@ struct PoolStore {
         std::vector<std::shared_ptr<void>> textures; // texture parameters, one per element
     };
     std::map<std::string, Shared> parameters;
-    std::uint64_t version = 1;
+    std::atomic<std::uint64_t> version{1};   // [CHOSEN, not recovered] M13: raised under the lock by every pool write, read without it by pullShared (BF2_DX_PASSPLAN)
     std::vector<PoolTextureClient*> clients; // Borrowed, in registration order.
+    // [CHOSEN, not recovered] Effect objects are created, used and destroyed on several threads (job threads release the last reference of some). One recursive
+    // lock guards the pool's values, version and client list; every effect that touches them takes it first.
+    std::recursive_mutex mutex;
     void refreshTextures() {
         // A lost participant must not read an old DEFAULT texture back from the pool.
         // Object indices in Microsoft's pool map into each effect's own object table.
@@ -124,7 +141,7 @@ struct PoolStore {
 const GUID kIidEffectPool = {0x9537ab04, 0x3250, 0x412e, {0x82, 0x13, 0xfc, 0xd2, 0xf8, 0x67, 0x79, 0x33}};
 class Pool final : public ID3DXEffectPool {
 public:
-    ULONG refs = 1;
+    std::atomic<ULONG> refs{1};
     std::shared_ptr<PoolStore> store = std::make_shared<PoolStore>();
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
         if (!out) return static_cast<HRESULT>(0x80004003u); // E_POINTER
@@ -173,6 +190,9 @@ struct Deferred {
     std::shared_future<bf2fx::Entry> future;
     explicit operator bool() const { return future.valid(); }
 };
+#if defined(BF2_FX_FACADE_D3D11)
+#include "../../Gfx11/d9/D9EffectCompile.inc"
+#else
 // ---- Native compilation -----------------------------------------
 // [CHOSEN, not recovered] The native compiler is the only effect route. Its toolchain
 // identity keys the per-user cache; unsupported effects retain native refusal/frontier handling.
@@ -366,6 +386,8 @@ HRESULT loadEntry(const char* api, LPCVOID source, UINT size, const D3DXMACRO* m
     return nativeEntry(api, source, size, defines, include, flags, entry, errors, deferred);
 }
 
+#endif
+
 // ---- Value helpers for annotations and state values ------------------------------------------
 float bitsFloat(std::uint32_t w) { float f; std::memcpy(&f, &w, 4); return f; }
 std::uint32_t floatBits(float f) { std::uint32_t w; std::memcpy(&w, &f, 4); return w; }
@@ -453,10 +475,38 @@ struct HandleInfo {
 };
 struct Annotated { std::uint32_t first = 0, count = 0; };
 
+// [CHOSEN, not recovered] Q1 step 3 (BF2_DX_CTXEFFECT=1, off by default): everything an effect changes while a frame is drawn lives in a Live. The owner thread uses `owner`;
+// a drawing context makes its own Live at the first use of the effect in that context (a twin of the owner: values copied, description shared) and drops it
+// when the context opens again. Then two contexts never write one effect, and they take no lock for it. Values a context sets are not copied back.
+struct EffectLive {
+    bf2fx::Runtime runtime;
+    std::uint64_t generation = 1;
+    std::uint64_t poolSeen = 0;
+    std::uint32_t lastParameter = UINT32_MAX;   // the parameter the latest parameter(h) resolved
+    // [CHOSEN, not recovered] A name the engine passes as text (D3DX accepts a name in place of a handle): the last 16 resolved names, found by the address of the
+    // string AND a compare of its text (a buffer that is reused for another name misses), so a repeated call costs no std::string, no hash and no lock.
+    // Switch BF2_DX_NONAMECACHE=1 = the old path. Names never change their handle inside one runtime.
+    struct NameSlot { const char* address = nullptr; std::string text; bf2fx::Handle handle; };
+    NameSlot nameSlots[16];
+    int current = -1;
+    bool begun = false;
+    int active = -1;
+    std::uint64_t applied = 0;
+    std::shared_ptr<void> plans;                // the pass plans of this instance (Effect::planStore)
+    explicit EffectLive(bf2fx::Description d) : runtime(std::move(d)) {}
+    EffectLive(const EffectLive& base, bool) : runtime(base.runtime, true), generation(base.generation), current(base.current) {}
+};
+bool contextEffectsOn()
+{
+    static const bool on = std::getenv("BF2_DX_CTXEFFECT") != nullptr && std::getenv("BF2_DX_CTXEFFECT")[0] == '1';
+    return on;
+}
+
 template<class I> class EffectBase : public I, public PoolTextureClient {
 public:
-    ULONG refs = 1;
-    bf2fx::Runtime runtime;
+    using Live = EffectLive;
+    std::atomic<ULONG> refs{1};
+    Live ownerLive;   // Q1 step 3: the owner thread state of this effect (a drawing context has its own Live, see live())
     std::shared_ptr<const bf2fx::Description> shared; // shader records referenced by the device
     std::vector<std::uint8_t> fx2;
     std::uint32_t flags;
@@ -465,17 +515,68 @@ public:
     std::vector<std::uint32_t> parameterBase, techniqueBase;
     std::map<std::tuple<std::uint32_t, std::uint32_t, std::uint32_t, std::uint32_t>, std::uint32_t> parameterIndex;
     std::map<std::uint32_t, Annotated> annotations; // owner handle index -> annotation handles
-    std::uint64_t generation = 1;
+    // (generation, poolSeen, lastParameter, current, begun, active, applied: see struct Live)
     std::vector<std::vector<std::uint32_t>> arrayRange;
     std::map<std::uint32_t, std::uint32_t> annotationElements; // annotation handle -> first element
 
     // Natively compiled effects fill their shader records later (Effect::ensureShaders).
     virtual void ensureShaders() {}
+    virtual bool shadersReady() const { return true; }   // Effect: the native build has finished (a twin shares the shader records)
+    // A short spin lock covers only the saving and the copying of values (never a draw).
+    struct SnapGuard {
+        std::atomic_flag& flag;
+        explicit SnapGuard(std::atomic_flag& f) : flag(f) { while (flag.test_and_set(std::memory_order_acquire)) std::this_thread::yield(); }
+        ~SnapGuard() { flag.clear(std::memory_order_release); }
+    };
+    mutable std::atomic_flag snapLock = ATOMIC_FLAG_INIT;
+    std::uint64_t snapEpoch = 0;                                   // owner: the epoch of the newest snapshot
+    std::vector<std::pair<std::uint64_t, std::shared_ptr<Live>>> snaps;   // ascending epochs
+    // [CHOSEN, not recovered] Owner thread, before it touches this effect: while a context is open and this is the owner'"'"'s first access in the newest epoch, the values as they are
+    // now are kept for the contexts of that epoch (they are the values of the owner at the place of those contexts in the order of the frame).
+    void ownerWillWrite() {
+#if defined(BF2_FX_FACADE_D3D11)
+        if (!contextEffectsOn() || bf2d9::contextBound()) return;
+        if (!bf2d9::contextsRecording()) {
+            if (!snaps.empty()) { SnapGuard guard(snapLock); snaps.clear(); snapEpoch = 0; }
+            return;
+        }
+        const std::uint64_t epoch = bf2d9::currentContextEpoch();
+        if (snapEpoch == epoch || pool) return;
+        SnapGuard guard(snapLock);
+        snaps.emplace_back(epoch, std::make_shared<Live>(ownerLive, true));
+        snapEpoch = epoch;
+#endif
+    }
+    Live* contextLive() const {
+#if defined(BF2_FX_FACADE_D3D11)
+        if (!contextEffectsOn() || !bf2d9::contextBound()) return nullptr;
+        if (pool) return nullptr;   // shared pool parameters are global: this effect keeps the owner state and the lock
+        bf2d9::ContextLocal* const slot = bf2d9::contextLocal(this);
+        if (!slot) return nullptr;
+        if (!slot->object) {
+            if (!shadersReady()) return nullptr;
+            {   // the owner's values as of the open of this context
+                SnapGuard guard(snapLock);
+                const Live* source = &ownerLive;
+                const std::uint64_t epoch = bf2d9::contextEpoch();
+                for (const auto& s : snaps) if (s.first >= epoch) { source = s.second.get(); break; }
+                slot->object = std::make_shared<Live>(*source, true);
+            }
+        }
+        return static_cast<Live*>(slot->object.get());
+#else
+        return nullptr;
+#endif
+    }
+    Live& live() const {
+        if (Live* const own = contextLive()) return *own;
+        return const_cast<Live&>(ownerLive);
+    }
     EffectBase(bf2fx::Entry& entry, DWORD f)
-        : runtime(entry.description),
+        : ownerLive(entry.description),
           shared(std::make_shared<const bf2fx::Description>(std::move(entry.description))),
           fx2(std::move(entry.fx2)), flags(f) {
-        const auto& d = runtime.description();
+        const auto& d = ownerLive.runtime.description();
         auto annotate = [&](std::uint32_t owner, const std::vector<bf2fx::Value>& list) {
             annotations[owner] = {std::uint32_t(infos.size()), std::uint32_t(list.size())};
             for (const auto& v : list) { HandleInfo h{HandleInfo::Annotation}; h.value = &v; infos.push_back(h); }
@@ -530,6 +631,7 @@ public:
     }
     virtual ~EffectBase() {
         if (pool) {
+            std::lock_guard<std::recursive_mutex> poolLock(pool->mutex);
             auto& clients = pool->clients;
             clients.erase(std::remove(clients.begin(), clients.end(), this), clients.end());
             pool->refreshTextures();
@@ -548,56 +650,57 @@ public:
     // Effect pool (D3DXCreateEffect with a pool): the indices of this effect's shared parameters.
     std::shared_ptr<PoolStore> pool;
     std::vector<std::uint32_t> sharedParameters;
-    std::uint64_t poolSeen = 0;
+    // (poolSeen: see Live)
     static constexpr std::uint32_t kParameterShared = 1; // D3DX_PARAMETER_SHARED
     static bf2fx::Handle whole(std::uint32_t i) { return bf2fx::Handle{i, UINT32_MAX, UINT32_MAX, UINT32_MAX}; }
     static bool textureType(const bf2fx::Type& t) { return t.type >= bf2fx::Texture && t.type < bf2fx::Sampler; }
     bool poolTexture(const std::string& name, unsigned element, std::shared_ptr<void>& out) const override {
         for (auto i : sharedParameters) {
-            const auto& t = runtime.description().parameters[i].value.type;
+            const auto& t = live().runtime.description().parameters[i].value.type;
             if (t.name != name || !textureType(t)) continue;
             bf2fx::Handle h = whole(i); if (t.elements) h.element = element;
-            return runtime.getTexture(h, out);
+            return live().runtime.getTexture(h, out);
         }
         return false;
     }
     void poolTexture(const std::string& name, unsigned element, const std::shared_ptr<void>& value) override {
         for (auto i : sharedParameters) {
-            const auto& t = runtime.description().parameters[i].value.type;
+            const auto& t = live().runtime.description().parameters[i].value.type;
             if (t.name != name || !textureType(t)) continue;
             bf2fx::Handle h = whole(i); if (t.elements) h.element = element;
-            runtime.setTexture(h, value); touch();
+            live().runtime.setTexture(h, value); touch();
         }
     }
     void publishTexture(bf2fx::Handle h, const std::shared_ptr<void>& value) {
         if (!pool || std::find(sharedParameters.begin(), sharedParameters.end(), h.parameter) == sharedParameters.end()) return;
-        const auto& name = runtime.description().parameters[h.parameter].value.type.name;
+        std::lock_guard<std::recursive_mutex> poolLock(pool->mutex);
+        const auto& name = live().runtime.description().parameters[h.parameter].value.type.name;
         const unsigned e = h.element == UINT32_MAX ? 0 : h.element;
         pool->parameters.at(name).textures[e] = value;
         for (auto* client : pool->clients)
             client->poolTexture(name, e, value);
     }
     bool readShared(std::uint32_t i, PoolStore::Shared& s) const {
-        const auto& t = runtime.description().parameters[i].value.type;
+        const auto& t = live().runtime.description().parameters[i].value.type;
         if (textureType(t)) {
             s.textures.assign(std::max(1u, t.elements), nullptr);
             for (std::uint32_t e = 0; e < s.textures.size(); ++e) {
                 bf2fx::Handle h = whole(i); if (t.elements) h.element = e;
-                if (!runtime.getTexture(h, s.textures[e])) return false;
+                if (!live().runtime.getTexture(h, s.textures[e])) return false;
             }
             return true;
         }
         bf2fx::ParameterDesc d;
-        if (!runtime.getParameterDesc(whole(i), d) || !d.bytes) return false;
+        if (!live().runtime.getParameterDesc(whole(i), d) || !d.bytes) return false;
         s.bytes.assign(d.bytes, 0);
-        return runtime.getValue(whole(i), s.bytes.data(), s.bytes.size());
+        return live().runtime.getValue(whole(i), s.bytes.data(), s.bytes.size());
     }
     bool writeShared(std::uint32_t i, const PoolStore::Shared& s) {
-        const auto& t = runtime.description().parameters[i].value.type;
-        if (!textureType(t)) return runtime.setValue(whole(i), s.bytes.data(), s.bytes.size());
+        const auto& t = live().runtime.description().parameters[i].value.type;
+        if (!textureType(t)) return live().runtime.setValue(whole(i), s.bytes.data(), s.bytes.size());
         for (std::uint32_t e = 0; e < s.textures.size(); ++e) {
             bf2fx::Handle h = whole(i); if (t.elements) h.element = e;
-            if (!runtime.setTexture(h, s.textures[e])) return false;
+            if (!live().runtime.setTexture(h, s.textures[e])) return false;
         }
         return true;
     }
@@ -609,7 +712,8 @@ public:
     // its exact HRESULT is not reproduced, E_FAIL is answered).
     HRESULT joinPool(std::shared_ptr<PoolStore> store) {
         pool = std::move(store);
-        const auto& d = runtime.description();
+        std::lock_guard<std::recursive_mutex> poolLock(pool->mutex);
+        const auto& d = live().runtime.description();
         for (std::uint32_t i = 0; i < d.parameters.size(); ++i) {
             if (!(d.parameters[i].flags & kParameterShared)) continue;
             const auto& t = d.parameters[i].value.type;
@@ -632,27 +736,36 @@ public:
             sharedParameters.push_back(i);
         }
         pool->clients.push_back(this);
-        poolSeen = 0;
+        live().poolSeen = 0;
         pullShared();
         return D3D_OK;
     }
     // Brings this effect's shared parameters up to the pool's current values.
     void pullShared() {
-        if (!pool || poolSeen == pool->version) return;
+        if (!pool) return;
+        if (passPlanEnabled()) {   // M13: no shared parameter = nothing to pull; same version as last time = nothing new, no lock
+            if (sharedParameters.empty() || (live().poolSeen && live().poolSeen == pool->version.load(std::memory_order_acquire))) return;
+        }
+        std::lock_guard<std::recursive_mutex> poolLock(pool->mutex);
+        if (live().poolSeen == pool->version) return;
         for (auto i : sharedParameters) {
             // Shared texture setters update local object tables immediately. Loss must
             // not be undone by an unrelated numeric pool write or OnResetDevice.
-            if (!poolSeen || !textureType(runtime.description().parameters[i].value.type))
+            if (!live().poolSeen || !textureType(live().runtime.description().parameters[i].value.type))
                 writeShared(i, pool->parameters.at(parameterName(i)));
         }
-        poolSeen = pool->version;
+        live().poolSeen = pool->version;
         touch();
     }
     // Writes the shared parameters this effect changed through to the pool.
-    void pushShared() {
+    // `only` limits the check to the parameter just written (every write calls parameter(h) first); UINT32_MAX checks all.
+    void pushShared(std::uint32_t only = UINT32_MAX) {
         if (!pool) return;
+        if (passPlanEnabled() && (sharedParameters.empty() || (only != UINT32_MAX && std::find(sharedParameters.begin(), sharedParameters.end(), only) == sharedParameters.end()))) return;   // M13: not a shared parameter, no lock
+        std::lock_guard<std::recursive_mutex> poolLock(pool->mutex);
         for (auto i : sharedParameters) {
-            if (textureType(runtime.description().parameters[i].value.type)) continue;
+            if (only != UINT32_MAX && i != only) continue; // the other shared parameters did not change
+            if (textureType(live().runtime.description().parameters[i].value.type)) continue;
             PoolStore::Shared now;
             if (!readShared(i, now)) continue;
             auto& s = pool->parameters.at(parameterName(i));
@@ -660,18 +773,52 @@ public:
                 s.bytes = std::move(now.bytes); s.textures = std::move(now.textures); ++pool->version;
             }
         }
-        poolSeen = pool->version;
+        live().poolSeen = pool->version;
     }
     // A parameter handle, or a parameter name (with an optional [index]). Every parameter read
     // and write resolves its handle here, so a pooled effect first takes the pool's values.
+    // M12c: one recording context at a time uses this effect (see bf2d9::contextCheckout); other threads never touch it.
+    mutable std::timed_mutex useMutex;
+    void checkout() const {
+#if defined(BF2_FX_FACADE_D3D11)
+        const_cast<EffectBase*>(this)->ownerWillWrite();
+        if (contextLive()) return;   // own instance in this context: no lock
+        if (!bf2d9::contextBound() && bf2d9::contextsRecording() && !contextEffectsOn()) {   // Q1 check, not a lock: the draw thread has no effect instance of its own yet
+            static std::atomic<int> noted{ 0 };
+            if (noted.fetch_add(1) < 8) std::fprintf(stderr, "[ctx] CONFLICT: the draw thread touches effect %p while drawing contexts record; its values and technique are shared\n", static_cast<const void*>(this));
+        }
+        bf2d9::contextCheckout(useMutex);
+#endif
+    }
+    void checkin() const {
+#if defined(BF2_FX_FACADE_D3D11)
+        if (contextLive()) return;
+        bf2d9::contextCheckin(useMutex);
+#endif
+    }
+    bf2fx::Handle namedParameter(const char* name) const {
+        static const bool off = std::getenv("BF2_DX_NONAMECACHE") != nullptr;
+        if (off) return live().runtime.getParameterByName(name);
+        EffectLive::NameSlot& slot = live().nameSlots[(reinterpret_cast<std::uintptr_t>(name) >> 3) & 15u];
+        if (slot.address == name && std::strcmp(slot.text.c_str(), name) == 0) return slot.handle;
+        const bf2fx::Handle found = live().runtime.getParameterByName(name);
+        slot.address = name;
+        slot.text = name;
+        slot.handle = found;
+        return found;
+    }
     bf2fx::Handle parameter(D3DXHANDLE h) const {
+        checkout();
         const_cast<EffectBase*>(this)->pullShared();
-        if (const auto* i = info(h)) return i->kind == HandleInfo::Parameter ? bf2fx::Handle{i->a, i->b, i->c, i->d} : bf2fx::Handle{};
-        return h ? runtime.getParameterByName(h) : bf2fx::Handle{};
+        bf2fx::Handle found;
+        if (const auto* i = info(h)) found = i->kind == HandleInfo::Parameter ? bf2fx::Handle{i->a, i->b, i->c, i->d} : bf2fx::Handle{};
+        else found = h ? namedParameter(h) : bf2fx::Handle{};
+        live().lastParameter = found ? found.parameter : UINT32_MAX;
+        return found;
     }
     int technique(D3DXHANDLE h) const {
         if (const auto* i = info(h)) return i->kind == HandleInfo::Technique ? int(i->a) : -1;
-        return h ? runtime.getTechniqueByName(h) : -1;
+        return h ? live().runtime.getTechniqueByName(h) : -1;
     }
     const bf2fx::Value* annotation(D3DXHANDLE h) const {
         const auto* i = info(h); return i && i->kind == HandleInfo::Annotation ? i->value : nullptr;
@@ -679,13 +826,14 @@ public:
     std::uint32_t owner(D3DXHANDLE h) const {
         if (info(h)) return std::uint32_t(h - block.get());
         if (!h) return UINT32_MAX;
-        const auto p = runtime.getParameterByName(h);
+        const auto p = live().runtime.getParameterByName(h);
         if (p) return std::uint32_t(parameterHandle(p) - block.get());
-        const int t = runtime.getTechniqueByName(h);
+        const int t = live().runtime.getTechniqueByName(h);
         return t >= 0 ? techniqueBase[std::size_t(t)] : UINT32_MAX;
     }
-    void touch() { ++generation; }
-    const std::string& parameterName(std::uint32_t i) const { return runtime.description().parameters[i].value.type.name; }
+    // (lastParameter: see Live)
+    void touch() { ++live().generation; }
+    const std::string& parameterName(std::uint32_t i) const { return live().runtime.description().parameters[i].value.type.name; }
 
     // IUnknown
     HRESULT STDMETHODCALLTYPE QueryInterface(REFIID id, void** out) override {
@@ -704,7 +852,7 @@ public:
     // Functions is 0; Creator is the compiler string D3DX would report, which FX2 does not keep.
     HRESULT STDMETHODCALLTYPE GetDesc(D3DXEFFECT_DESC* out) override {
         if (!out) return D3DERR_INVALIDCALL;
-        const auto& d = runtime.description();
+        const auto& d = live().runtime.description();
         *out = {};
         out->Creator = nullptr;
         out->Parameters = UINT(d.parameters.size());
@@ -725,8 +873,8 @@ public:
         }
         const auto p = parameter(h);
         bf2fx::ParameterDesc d;
-        if (!p || !runtime.getParameterDesc(p, d)) return D3DERR_INVALIDCALL;
-        const auto& source = runtime.description().parameters[p.parameter].value;
+        if (!p || !live().runtime.getParameterDesc(p, d)) return D3DERR_INVALIDCALL;
+        const auto& source = live().runtime.description().parameters[p.parameter].value;
         const bool member = p.member != UINT32_MAX;
         *out = {};
         // A member reports its own name and no semantic (oracle: struct-oracle.c).
@@ -741,7 +889,7 @@ public:
     HRESULT STDMETHODCALLTYPE GetTechniqueDesc(D3DXHANDLE h, D3DXTECHNIQUE_DESC* out) override {
         const int t = technique(h);
         if (!out || t < 0) return D3DERR_INVALIDCALL;
-        const auto& tech = runtime.description().techniques[std::size_t(t)];
+        const auto& tech = live().runtime.description().techniques[std::size_t(t)];
         out->Name = tech.name.c_str(); out->Passes = UINT(tech.passes.size()); out->Annotations = UINT(tech.annotations.size());
         return D3D_OK;
     }
@@ -749,12 +897,12 @@ public:
         const auto* i = info(h);
         if (!out || !i || i->kind != HandleInfo::Pass) return D3DERR_INVALIDCALL;
         ensureShaders();
-        const auto& pass = runtime.description().techniques[i->a].passes[i->b];
+        const auto& pass = live().runtime.description().techniques[i->a].passes[i->b];
         out->Name = pass.name.c_str(); out->Annotations = UINT(pass.annotations.size());
         out->pVertexShaderFunction = out->pPixelShaderFunction = nullptr;
         // The statically assigned shader objects; a selector is reported as no function.
         for (const auto& s : pass.states) if ((s.id == 146 || s.id == 147) && s.value.expression.empty() && !s.value.words.empty())
-            for (const auto& shader : runtime.description().shaders)
+            for (const auto& shader : live().runtime.description().shaders)
                 if (shader.object == s.value.words[0] && !shader.selectorKind && !shader.bytecode.empty())
                     (s.id == 146 ? out->pVertexShaderFunction : out->pPixelShaderFunction) =
                         reinterpret_cast<const DWORD*>(shader.bytecode.data());
@@ -765,20 +913,20 @@ public:
 
     // Handle lookup
     D3DXHANDLE STDMETHODCALLTYPE GetParameter(D3DXHANDLE parent, UINT index) override {
-        if (parent) return parameterHandle(runtime.getParameterMember(parameter(parent), std::uint32_t(index)));
+        if (parent) return parameterHandle(live().runtime.getParameterMember(parameter(parent), std::uint32_t(index)));
         return index < parameterBase.size() ? handle(parameterBase[index]) : nullptr;
     }
     D3DXHANDLE STDMETHODCALLTYPE GetParameterByName(D3DXHANDLE parent, LPCSTR name) override {
         if (!name) return nullptr;
-        if (parent) return parameterHandle(runtime.getParameterMember(parameter(parent), std::string(name)));
-        return parameterHandle(runtime.getParameterByName(name));
+        if (parent) return parameterHandle(live().runtime.getParameterMember(parameter(parent), std::string(name)));
+        return parameterHandle(live().runtime.getParameterByName(name));
     }
     D3DXHANDLE STDMETHODCALLTYPE GetParameterBySemantic(D3DXHANDLE parent, LPCSTR semantic) override {
         // [CHOSEN, not recovered] Struct members carry no semantic in FX2 here; the only retail
         // call passes no parent (E15).
         if (parent) { refuse("ID3DXBaseEffect::GetParameterBySemantic", "struct members (no handle)"); return nullptr; }
         if (!semantic) return nullptr;
-        const auto& params = runtime.description().parameters;
+        const auto& params = live().runtime.description().parameters;
         for (std::uint32_t i = 0; i < params.size(); ++i) {
             const auto& s = params[i].value.semantic;
             if (s.size() == std::strlen(semantic) && std::equal(s.begin(), s.end(), semantic,
@@ -792,24 +940,24 @@ public:
             const auto it = annotationElements.find(std::uint32_t(h - block.get()));
             return it == annotationElements.end() || index >= i->value->type.elements ? nullptr : handle(it->second + index);
         }
-        return parameterHandle(runtime.getParameterElement(parameter(h), index));
+        return parameterHandle(live().runtime.getParameterElement(parameter(h), index));
     }
     D3DXHANDLE STDMETHODCALLTYPE GetTechnique(UINT index) override {
         return index < techniqueBase.size() ? handle(techniqueBase[index]) : nullptr;
     }
     D3DXHANDLE STDMETHODCALLTYPE GetTechniqueByName(LPCSTR name) override {
-        const int t = name ? runtime.getTechniqueByName(name) : -1;
+        const int t = name ? live().runtime.getTechniqueByName(name) : -1;
         return t < 0 ? nullptr : handle(techniqueBase[std::size_t(t)]);
     }
     D3DXHANDLE STDMETHODCALLTYPE GetPass(D3DXHANDLE h, UINT index) override {
         const int t = technique(h);
-        if (t < 0 || index >= runtime.description().techniques[std::size_t(t)].passes.size()) return nullptr;
+        if (t < 0 || index >= live().runtime.description().techniques[std::size_t(t)].passes.size()) return nullptr;
         return handle(techniqueBase[std::size_t(t)] + 1 + index);
     }
     D3DXHANDLE STDMETHODCALLTYPE GetPassByName(D3DXHANDLE h, LPCSTR name) override {
         const int t = technique(h);
         if (t < 0 || !name) return nullptr;
-        const auto& passes = runtime.description().techniques[std::size_t(t)].passes;
+        const auto& passes = live().runtime.description().techniques[std::size_t(t)].passes;
         for (std::size_t p = 0; p < passes.size(); ++p) if (passes[p].name == name) return handle(techniqueBase[std::size_t(t)] + 1 + std::uint32_t(p));
         return nullptr;
     }
@@ -855,63 +1003,63 @@ public:
         return true;
     }
     HRESULT result(bool ok, bool write) {
-        if (ok && write) { touch(); pushShared(); }
+        if (ok && write) { touch(); pushShared(live().lastParameter); }
         return ok ? D3D_OK : D3DERR_INVALIDCALL;
     }
     HRESULT STDMETHODCALLTYPE SetValue(D3DXHANDLE h, LPCVOID data, UINT bytes) override {
         if (annotationWrite(h, "ID3DXBaseEffect::SetValue")) return D3DERR_INVALIDCALL;
         const auto p = parameter(h); bf2fx::ParameterDesc d;
-        if (p && runtime.getParameterDesc(p, d) && d.type.type >= bf2fx::Texture && d.type.type < bf2fx::Sampler) {
+        if (p && live().runtime.getParameterDesc(p, d) && d.type.type >= bf2fx::Texture && d.type.type < bf2fx::Sampler) {
             // A texture value is the interface pointer itself.
             if (bytes != sizeof(void*) || !data) return D3DERR_INVALIDCALL;
             IDirect3DBaseTexture9* t = nullptr; std::memcpy(&t, data, sizeof(t));
             return SetTexture(h, t);
         }
-        return result(runtime.setValue(p, data, bytes), true);
+        return result(live().runtime.setValue(p, data, bytes), true);
     }
     HRESULT STDMETHODCALLTYPE GetValue(D3DXHANDLE h, LPVOID data, UINT bytes) override {
         if (const auto* v = annotation(h)) {
             if (!data || bytes % 4 || !readValue(*v, v->type.type, data, bytes / 4)) return D3DERR_INVALIDCALL;
             return D3D_OK;
         }
-        return result(runtime.getValue(parameter(h), data, bytes), false);
+        return result(live().runtime.getValue(parameter(h), data, bytes), false);
     }
-    HRESULT STDMETHODCALLTYPE SetBool(D3DXHANDLE h, BOOL v) override { if (annotationWrite(h, "ID3DXBaseEffect::SetBool")) return D3DERR_INVALIDCALL; return result(runtime.setBool(parameter(h), v != 0), true); }
+    HRESULT STDMETHODCALLTYPE SetBool(D3DXHANDLE h, BOOL v) override { if (annotationWrite(h, "ID3DXBaseEffect::SetBool")) return D3DERR_INVALIDCALL; return result(live().runtime.setBool(parameter(h), v != 0), true); }
     HRESULT STDMETHODCALLTYPE GetBool(D3DXHANDLE h, BOOL* out) override {
         if (!out) return D3DERR_INVALIDCALL;
-        return read(h, bf2fx::Bool, out, 1, [&](bf2fx::Handle p) { bool b; if (!runtime.getBool(p, b)) return false; *out = b ? TRUE : FALSE; return true; });
+        return read(h, bf2fx::Bool, out, 1, [&](bf2fx::Handle p) { bool b; if (!live().runtime.getBool(p, b)) return false; *out = b ? TRUE : FALSE; return true; });
     }
     HRESULT STDMETHODCALLTYPE SetBoolArray(D3DXHANDLE h, const BOOL* v, UINT n) override {
-        if (annotationWrite(h, "ID3DXBaseEffect::SetBoolArray")) return D3DERR_INVALIDCALL; return result(runtime.setBoolArray(parameter(h), v, n), true);
+        if (annotationWrite(h, "ID3DXBaseEffect::SetBoolArray")) return D3DERR_INVALIDCALL; return result(live().runtime.setBoolArray(parameter(h), v, n), true);
     }
     HRESULT STDMETHODCALLTYPE GetBoolArray(D3DXHANDLE h, BOOL* out, UINT n) override {
-        return read(h, bf2fx::Bool, out, n, [&](bf2fx::Handle p) { return runtime.getBoolArray(p, out, n); });
+        return read(h, bf2fx::Bool, out, n, [&](bf2fx::Handle p) { return live().runtime.getBoolArray(p, out, n); });
     }
-    HRESULT STDMETHODCALLTYPE SetInt(D3DXHANDLE h, INT v) override { if (annotationWrite(h, "ID3DXBaseEffect::SetInt")) return D3DERR_INVALIDCALL; return result(runtime.setInt(parameter(h), v), true); }
+    HRESULT STDMETHODCALLTYPE SetInt(D3DXHANDLE h, INT v) override { if (annotationWrite(h, "ID3DXBaseEffect::SetInt")) return D3DERR_INVALIDCALL; return result(live().runtime.setInt(parameter(h), v), true); }
     HRESULT STDMETHODCALLTYPE GetInt(D3DXHANDLE h, INT* out) override {
         if (!out) return D3DERR_INVALIDCALL;
-        return read(h, bf2fx::Int, out, 1, [&](bf2fx::Handle p) { std::int32_t i; if (!runtime.getInt(p, i)) return false; *out = i; return true; });
+        return read(h, bf2fx::Int, out, 1, [&](bf2fx::Handle p) { std::int32_t i; if (!live().runtime.getInt(p, i)) return false; *out = i; return true; });
     }
     HRESULT STDMETHODCALLTYPE SetIntArray(D3DXHANDLE h, const INT* v, UINT n) override {
-        if (annotationWrite(h, "ID3DXBaseEffect::SetIntArray")) return D3DERR_INVALIDCALL; return result(runtime.setIntArray(parameter(h), v, n), true);
+        if (annotationWrite(h, "ID3DXBaseEffect::SetIntArray")) return D3DERR_INVALIDCALL; return result(live().runtime.setIntArray(parameter(h), v, n), true);
     }
     HRESULT STDMETHODCALLTYPE GetIntArray(D3DXHANDLE h, INT* out, UINT n) override {
-        return read(h, bf2fx::Int, out, n, [&](bf2fx::Handle p) { return runtime.getIntArray(p, out, n); });
+        return read(h, bf2fx::Int, out, n, [&](bf2fx::Handle p) { return live().runtime.getIntArray(p, out, n); });
     }
-    HRESULT STDMETHODCALLTYPE SetFloat(D3DXHANDLE h, FLOAT v) override { if (annotationWrite(h, "ID3DXBaseEffect::SetFloat")) return D3DERR_INVALIDCALL; return result(runtime.setFloat(parameter(h), v), true); }
+    HRESULT STDMETHODCALLTYPE SetFloat(D3DXHANDLE h, FLOAT v) override { if (annotationWrite(h, "ID3DXBaseEffect::SetFloat")) return D3DERR_INVALIDCALL; return result(live().runtime.setFloat(parameter(h), v), true); }
     HRESULT STDMETHODCALLTYPE GetFloat(D3DXHANDLE h, FLOAT* out) override {
         if (!out) return D3DERR_INVALIDCALL;
-        return read(h, bf2fx::Float, out, 1, [&](bf2fx::Handle p) { return runtime.getFloat(p, *out); });
+        return read(h, bf2fx::Float, out, 1, [&](bf2fx::Handle p) { return live().runtime.getFloat(p, *out); });
     }
     HRESULT STDMETHODCALLTYPE SetFloatArray(D3DXHANDLE h, const FLOAT* v, UINT n) override {
-        if (annotationWrite(h, "ID3DXBaseEffect::SetFloatArray")) return D3DERR_INVALIDCALL; return result(runtime.setFloatArray(parameter(h), v, n), true);
+        if (annotationWrite(h, "ID3DXBaseEffect::SetFloatArray")) return D3DERR_INVALIDCALL; return result(live().runtime.setFloatArray(parameter(h), v, n), true);
     }
     HRESULT STDMETHODCALLTYPE GetFloatArray(D3DXHANDLE h, FLOAT* out, UINT n) override {
-        return read(h, bf2fx::Float, out, n, [&](bf2fx::Handle p) { return runtime.getFloatArray(p, out, n); });
+        return read(h, bf2fx::Float, out, n, [&](bf2fx::Handle p) { return live().runtime.getFloatArray(p, out, n); });
     }
     HRESULT STDMETHODCALLTYPE SetVector(D3DXHANDLE h, const D3DXVECTOR4* v) override {
         if (annotationWrite(h, "ID3DXBaseEffect::SetVector") || !v) return D3DERR_INVALIDCALL;
-        return result(runtime.setVector(parameter(h), {v->x, v->y, v->z, v->w}), true);
+        return result(live().runtime.setVector(parameter(h), {v->x, v->y, v->z, v->w}), true);
     }
     HRESULT STDMETHODCALLTYPE GetVector(D3DXHANDLE h, D3DXVECTOR4* out) override {
         if (!out) return D3DERR_INVALIDCALL;
@@ -921,24 +1069,24 @@ public:
             *out = {f[0], f[1], f[2], f[3]}; return D3D_OK;
         }
         std::array<float, 4> f{};
-        if (!runtime.getVector(parameter(h), f)) return D3DERR_INVALIDCALL;
+        if (!live().runtime.getVector(parameter(h), f)) return D3DERR_INVALIDCALL;
         *out = {f[0], f[1], f[2], f[3]}; return D3D_OK;
     }
     HRESULT STDMETHODCALLTYPE SetVectorArray(D3DXHANDLE h, const D3DXVECTOR4* v, UINT n) override {
         if (annotationWrite(h, "ID3DXBaseEffect::SetVectorArray")) return D3DERR_INVALIDCALL;
-        return result(runtime.setVectorArray(parameter(h), v ? &v->x : nullptr, n), true);
+        return result(live().runtime.setVectorArray(parameter(h), v ? &v->x : nullptr, n), true);
     }
     HRESULT STDMETHODCALLTYPE GetVectorArray(D3DXHANDLE h, D3DXVECTOR4* out, UINT n) override {
         if (const auto* v = annotation(h)) return readAnnotationArray(*v, out ? &out->x : nullptr, n, 4, false, false) ? D3D_OK : D3DERR_INVALIDCALL;
-        return result(runtime.getVectorArray(parameter(h), out ? &out->x : nullptr, n), false);
+        return result(live().runtime.getVectorArray(parameter(h), out ? &out->x : nullptr, n), false);
     }
     HRESULT matrices(D3DXHANDLE h, const D3DXMATRIX* m, UINT n, bool transpose, const char* method) {
         if (annotationWrite(h, method)) return D3DERR_INVALIDCALL;
-        return result(runtime.setMatrixArray(parameter(h), m ? &m->_11 : nullptr, n, transpose), true);
+        return result(live().runtime.setMatrixArray(parameter(h), m ? &m->_11 : nullptr, n, transpose), true);
     }
     HRESULT getMatrices(D3DXHANDLE h, D3DXMATRIX* m, UINT n, bool transpose, const char*) {
         if (const auto* v = annotation(h)) return readAnnotationArray(*v, m ? &m->_11 : nullptr, n, 16, true, transpose) ? D3D_OK : D3DERR_INVALIDCALL;
-        return result(runtime.getMatrixArray(parameter(h), m ? &m->_11 : nullptr, n, transpose), false);
+        return result(live().runtime.getMatrixArray(parameter(h), m ? &m->_11 : nullptr, n, transpose), false);
     }
     HRESULT pointerMatrices(D3DXHANDLE h, const D3DXMATRIX** m, UINT n, bool transpose, const char* method) {
         if (!m && n) return D3DERR_INVALIDCALL;
@@ -971,7 +1119,7 @@ public:
         if (!out) return D3DERR_INVALIDCALL;
         // A string-array element (parameter or annotation) names its FX2 string object.
         auto element = [&](const bf2fx::Value& array, std::uint32_t e) -> HRESULT {
-            const auto& objects = runtime.description().objects;
+            const auto& objects = live().runtime.description().objects;
             if (array.type.type != bf2fx::String || e >= array.words.size() || array.words[e] >= objects.size())
                 return D3DERR_INVALIDCALL;
             *out = objects[array.words[e]].c_str(); return D3D_OK;
@@ -981,7 +1129,7 @@ public:
         if (!v) {
             const auto p = parameter(h);
             if (!p) return D3DERR_INVALIDCALL;
-            v = &runtime.description().parameters[p.parameter].value;
+            v = &live().runtime.description().parameters[p.parameter].value;
             if (p.element != UINT32_MAX) return element(*v, p.element);
         }
         if (v->type.type != bf2fx::String || v->type.elements) return D3DERR_INVALIDCALL;
@@ -991,17 +1139,17 @@ public:
         if (annotationWrite(h, "ID3DXBaseEffect::SetTexture")) return D3DERR_INVALIDCALL;
         const auto p = parameter(h);
         std::shared_ptr<void> previous;
-        if (!runtime.getTexture(p, previous)) return D3DERR_INVALIDCALL;
+        if (!live().runtime.getTexture(p, previous)) return D3DERR_INVALIDCALL;
         std::shared_ptr<void> owner;
         if (t) { t->AddRef(); owner = std::shared_ptr<void>(t, [](void* p) { static_cast<IDirect3DBaseTexture9*>(p)->Release(); }); }
-        if (!runtime.setTexture(p, owner)) return D3DERR_INVALIDCALL;
+        if (!live().runtime.setTexture(p, owner)) return D3DERR_INVALIDCALL;
         if (previous.get() != t) publishTexture(p, owner);
         return result(true, true);
     }
     HRESULT STDMETHODCALLTYPE GetTexture(D3DXHANDLE h, IDirect3DBaseTexture9** out) override {
         if (!out) return D3DERR_INVALIDCALL;
         std::shared_ptr<void> owner;
-        if (!runtime.getTexture(parameter(h), owner)) return D3DERR_INVALIDCALL;
+        if (!live().runtime.getTexture(parameter(h), owner)) return D3DERR_INVALIDCALL;
         *out = static_cast<IDirect3DBaseTexture9*>(owner.get()); if (*out) (*out)->AddRef(); return D3D_OK;
     }
     // [CHOSEN, not recovered] Shader-typed parameters are not exposed as device shaders (no BF2
@@ -1017,7 +1165,7 @@ public:
         // uploaded here; a shader cannot read an element it did not declare. Validation only.
         const auto p = parameter(h);
         bf2fx::ParameterDesc d;
-        if (!p || p.element != UINT32_MAX || !runtime.getParameterDesc(p, d) || start > end || end > std::max(1u, d.type.elements))
+        if (!p || p.element != UINT32_MAX || !live().runtime.getParameterDesc(p, d) || start > end || end > std::max(1u, d.type.elements))
             return D3DERR_INVALIDCALL;
         arrayRange[p.parameter] = {start, end};
         return D3D_OK;
@@ -1042,6 +1190,7 @@ struct Applier final : bf2fx::Callbacks {
     void state(std::uint32_t id, std::uint32_t index, const bf2fx::Value& value) override;
     void shader(std::uint32_t stage, const bf2fx::Shader* shader) override;
     void constants(const bf2fx::Shader& shader, const bf2fx::Registers& registers) override;
+    bool constantsCurrent(const bf2fx::Shader& shader, std::uint64_t stamp) override;
     void sampler(std::uint32_t stage, std::uint32_t slot, const bf2fx::Value& sampler,
                  const std::shared_ptr<void>& texture) override;
     bool validate(const bf2fx::Pass&, const bf2fx::Description&) override { return true; }
@@ -1079,13 +1228,63 @@ std::set<Effect*>& unsettledEffects() { static std::set<Effect*> effects; return
 class Effect final : public EffectBase<ID3DXEffect> {
 public:
     IDirect3DDevice9* device;
+    // M12c: the device this thread sets state on (a recording context of `device`, else `device`). Creation and reference counting use `device`.
+    IDirect3DDevice9* dev() const {
+#if defined(BF2_FX_FACADE_D3D11)
+        return bf2d9::threadDevice(device);
+#else
+        return device;
+#endif
+    }
     ID3DXEffectStateManager* manager = nullptr;
+    // M12c: the state manager this thread uses (a recording context has its own engine StateManager); the installed one otherwise.
+    ID3DXEffectStateManager* mgr() const {
+#if defined(BF2_FX_FACADE_D3D11)
+        return static_cast<ID3DXEffectStateManager*>(bf2d9::threadEffectManager(manager));
+#else
+        return manager;
+#endif
+    }
     std::map<std::uint32_t, IUnknown*> shaders; // FX2 object -> device shader
-    int current = -1;
-    bool begun = false;
-    int active = -1;
-    std::uint64_t applied = 0;
+    // [CHOSEN, not recovered] D3D11 facade: for each shader, the Runtime::constantsStamp of the constants last packed into its device shader and that
+    // device shader. An apply whose stamp is unchanged keeps the block (no parameter mapping, no packing). BF2_DX_NOCONSTSKIP=1 packs every time.
+    std::map<std::uint32_t, std::pair<std::uint64_t, const void*>> constantStamps;
+    bool constantsCurrent(const bf2fx::Shader& shader, std::uint64_t stamp) {
+#if defined(BF2_FX_FACADE_D3D11)
+        static const bool off = std::getenv("BF2_DX_NOCONSTSKIP") != nullptr;
+        if (off || recording || forceConstants) return false;
+        const auto object = shaders.find(shader.object);
+        if (object == shaders.end() || !object->second) return false;
+        if (const bf2d9::ContextConstants* slot = bf2d9::contextConstants(bf2d9::shaderKey(object->second, shader.stage == bf2fx::VertexShader))) {   // Q1: a recording context keeps its own bytes and their stamp
+            const bool current = slot->held && slot->stamp == stamp && slot->stampObject == static_cast<const void*>(object->second);
+            if (current) ++bf2d9::perfStats().effectPackSkips;
+            return current;
+        }
+        const auto known = constantStamps.find(shader.object);
+        if (known == constantStamps.end() || known->second.first != stamp || known->second.second != static_cast<const void*>(object->second)) return false;
+        const bool vertex = shader.stage == bf2fx::VertexShader;
+        const bool held = vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second))->effectConstants
+                                 : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second))->effectConstants;
+        if (held) {   // BF2_DX_FRAMEMEM: a block that is older than one chunk may already be gone; it is packed again
+            if (bf2d9::Device* const fm = bf2d9::frameMemDevice(dev())) {
+                const bf2d9::FrameBlock& fb = vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second))->frameBlock
+                                                     : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second))->frameBlock;
+                if (!fm->frameBlockFresh(fb)) return false;
+            }
+            ++bf2d9::perfStats().effectPackSkips;
+        }
+        return held;
+#else
+        (void)shader; (void)stamp;
+        return false;
+#endif
+    }
+    // (current, begun, active, applied: see Live)
+
+
+
     Deferred deferred;           // Native build still compiling (empty: shaders are ready).
+    bool shadersReady() const override { return !deferred; }
     std::string traceKey;        // BF2_HITCH_TRACE / draw trace: the start of the cache key
     std::shared_ptr<const bf2fx::Description> shaderOwner; // Owner of the shader records in use.
     // Device state a technique sets, saved by Begin without D3DXFX_DONOTSAVESTATE and reapplied
@@ -1123,7 +1322,7 @@ public:
         device->AddRef();
 #endif
         shaderOwner = shared;
-        if (!runtime.description().techniques.empty()) current = 0;
+        if (!live().runtime.description().techniques.empty()) live().current = 0;
         if (deferred) unsettledEffects().insert(this);
     }
     // The background build has finished: ensureShaders() will not wait.
@@ -1133,6 +1332,7 @@ public:
     // [CHOSEN, not recovered] A deferred native effect gets its shader records from the
     // background build at first use; the structure (parameters, techniques, objects) is the same.
     void ensureShaders() override {
+#if !defined(BF2_FX_FACADE_D3D11)
         if (!deferred) return;
         unsettledEffects().erase(this);
         bf2fx::Entry full;
@@ -1144,15 +1344,16 @@ public:
         if (full.kind != bf2fx::EffectEntry) {
             broken = true; refuse("D3DXCreateEffect", "native build failed for a request D3DX accepts: " + full.log); return;
         }
-        if (full.description.shaders.size() != runtime.description().shaders.size()) {
+        if (full.description.shaders.size() != live().runtime.description().shaders.size()) {
             broken = true; refuse("D3DXCreateEffect", "native build and its skeleton differ in shader objects"); return;
         }
-        runtime.setShaders(full.description.shaders);
+        live().runtime.setShaders(full.description.shaders);
         shaderOwner = std::make_shared<const bf2fx::Description>(std::move(full.description));
         if (FAILED(createShaders())) { broken = true; refuse("D3DXCreateEffect", "device shader creation failed for a native build"); }
+#endif
     }
     ~Effect() override {
-        unsettledEffects().erase(this);
+        if (deferred) unsettledEffects().erase(this);   // only effects with a pending native build are in the set (render thread only)
         saved.reset();
         if (poolObject) poolObject->Release();
         for (auto& s : shaders) if (s.second) s.second->Release();
@@ -1186,38 +1387,58 @@ public:
         }
         return D3D_OK;
     }
+    // [CHOSEN, not recovered] M13 self check (BF2_DX_PLANCHECK=1, EffectPlan.inc): while `capture` is set, the device-facing setters note what they would
+    // set instead of setting it, so the old pass walk and the pass plan can be compared call for call.
+    struct Capture {
+        std::vector<std::array<std::uint64_t, 4>> events;
+        void add(std::uint64_t k, std::uint64_t a, std::uint64_t b, std::uint64_t c) { events.push_back({{ k, a, b, c }}); }
+        static std::uint64_t hash(const void* data, std::size_t n) {
+            std::uint64_t h = 1469598103934665603ull;
+            for (std::size_t i = 0; i < n; ++i) { h ^= static_cast<const std::uint8_t*>(data)[i]; h *= 1099511628211ull; }
+            return h;
+        }
+    };
+    Capture* capture = nullptr;
+    bool forceConstants = false;   // the check packs the constants of every shader, whatever the stamps say
     // Device-facing setters; D3DX routes everything through the installed state manager. While
     // Begin records the technique's state (recording), they note the state they would set.
     void renderState(DWORD s, DWORD v) {
         if (recording) { recording->render[s] = 0; return; }
-        manager ? manager->SetRenderState(D3DRENDERSTATETYPE(s), v) : device->SetRenderState(D3DRENDERSTATETYPE(s), v);
+        if (capture) { capture->add(1, s, v, 0); return; }
+        mgr() ? mgr()->SetRenderState(D3DRENDERSTATETYPE(s), v) : dev()->SetRenderState(D3DRENDERSTATETYPE(s), v);
     }
     void stageState(DWORD stage, DWORD s, DWORD v) {
         if (recording) { recording->stage[{stage, s}] = 0; return; }
-        manager ? manager->SetTextureStageState(stage, D3DTEXTURESTAGESTATETYPE(s), v) : device->SetTextureStageState(stage, D3DTEXTURESTAGESTATETYPE(s), v);
+        if (capture) { capture->add(2, stage, s, v); return; }
+        mgr() ? mgr()->SetTextureStageState(stage, D3DTEXTURESTAGESTATETYPE(s), v) : dev()->SetTextureStageState(stage, D3DTEXTURESTAGESTATETYPE(s), v);
     }
     void samplerState(DWORD stage, DWORD s, DWORD v) {
         if (recording) { recording->sampler[{stage, s}] = 0; return; }
-        manager ? manager->SetSamplerState(stage, D3DSAMPLERSTATETYPE(s), v) : device->SetSamplerState(stage, D3DSAMPLERSTATETYPE(s), v);
+        if (capture) { capture->add(3, stage, s, v); return; }
+        mgr() ? mgr()->SetSamplerState(stage, D3DSAMPLERSTATETYPE(s), v) : dev()->SetSamplerState(stage, D3DSAMPLERSTATETYPE(s), v);
     }
     void texture(DWORD stage, IDirect3DBaseTexture9* t) {
         if (recording) { recording->textures[stage] = nullptr; return; }
-        manager ? manager->SetTexture(stage, t) : device->SetTexture(stage, t);
+        if (capture) { capture->add(4, stage, reinterpret_cast<std::uintptr_t>(t), 0); return; }
+        mgr() ? mgr()->SetTexture(stage, t) : dev()->SetTexture(stage, t);
     }
     void floats(bool vertex, UINT start, const float* v, UINT n) {
         if (recording) { for (UINT i = 0; i < n; ++i) recording->floats[{vertex, start + i}] = {}; return; }
-        if (vertex) manager ? manager->SetVertexShaderConstantF(start, v, n) : device->SetVertexShaderConstantF(start, v, n);
-        else manager ? manager->SetPixelShaderConstantF(start, v, n) : device->SetPixelShaderConstantF(start, v, n);
+        if (capture) { capture->add(5, vertex, start, Capture::hash(v, n * 16)); return; }
+        if (vertex) mgr() ? mgr()->SetVertexShaderConstantF(start, v, n) : dev()->SetVertexShaderConstantF(start, v, n);
+        else mgr() ? mgr()->SetPixelShaderConstantF(start, v, n) : dev()->SetPixelShaderConstantF(start, v, n);
     }
     void ints(bool vertex, UINT start, const INT* v, UINT n) {
         if (recording) { for (UINT i = 0; i < n; ++i) recording->ints[{vertex, start + i}] = {}; return; }
-        if (vertex) manager ? manager->SetVertexShaderConstantI(start, v, n) : device->SetVertexShaderConstantI(start, v, n);
-        else manager ? manager->SetPixelShaderConstantI(start, v, n) : device->SetPixelShaderConstantI(start, v, n);
+        if (capture) { capture->add(6, vertex, start, Capture::hash(v, n * 16)); return; }
+        if (vertex) mgr() ? mgr()->SetVertexShaderConstantI(start, v, n) : dev()->SetVertexShaderConstantI(start, v, n);
+        else mgr() ? mgr()->SetPixelShaderConstantI(start, v, n) : dev()->SetPixelShaderConstantI(start, v, n);
     }
     void bools(bool vertex, UINT start, const BOOL* v, UINT n) {
         if (recording) { for (UINT i = 0; i < n; ++i) recording->bools[{vertex, start + i}] = FALSE; return; }
-        if (vertex) manager ? manager->SetVertexShaderConstantB(start, v, n) : device->SetVertexShaderConstantB(start, v, n);
-        else manager ? manager->SetPixelShaderConstantB(start, v, n) : device->SetPixelShaderConstantB(start, v, n);
+        if (capture) { capture->add(7, vertex, start, Capture::hash(v, n * sizeof(BOOL))); return; }
+        if (vertex) mgr() ? mgr()->SetVertexShaderConstantB(start, v, n) : dev()->SetVertexShaderConstantB(start, v, n);
+        else mgr() ? mgr()->SetPixelShaderConstantB(start, v, n) : dev()->SetPixelShaderConstantB(start, v, n);
     }
     IDirect3DBaseTexture9* textureOf(const bf2fx::Value& v) {
         // A texture state names its parameter by reference or by FX2 object index.
@@ -1225,12 +1446,12 @@ public:
         // has one, E16) binds no texture.
         std::string name = v.type.name;
         if (v.type.type < bf2fx::Texture || v.type.type >= bf2fx::Sampler) { refuse("ID3DXEffect::BeginPass", "Texture state without a texture value (none bound)"); return nullptr; }
-        bf2fx::Handle h = runtime.getParameterByName(name);
-        if (!h && !v.words.empty() && v.words[0] < runtime.description().objects.size())
-            h = runtime.getParameterByName(runtime.description().objects[v.words[0]]);
+        bf2fx::Handle h = live().runtime.getParameterByName(name);
+        if (!h && !v.words.empty() && v.words[0] < live().runtime.description().objects.size())
+            h = live().runtime.getParameterByName(live().runtime.description().objects[v.words[0]]);
         if (!h) { if (!v.words.empty() && v.words[0]) refuse("ID3DXEffect::BeginPass", "unknown texture object (none bound)"); return nullptr; }
         std::shared_ptr<void> owner;
-        if (!runtime.getTexture(h, owner)) { refuse("ID3DXEffect::BeginPass", "texture reference of wrong type (none bound)"); return nullptr; }
+        if (!live().runtime.getTexture(h, owner)) { refuse("ID3DXEffect::BeginPass", "texture reference of wrong type (none bound)"); return nullptr; }
         return static_cast<IDirect3DBaseTexture9*>(owner.get());
     }
     void applyState(std::uint32_t id, std::uint32_t index, const bf2fx::Value& v) {
@@ -1292,16 +1513,75 @@ public:
             if (it == shaders.end()) refuse("ID3DXEffect::BeginPass", "shader object was not created (none bound)");
             else object = it->second;
         }
+        bindShader(stage, object);
+    }
+    // The device call of a shader assignment (the plan binds its stored device object through here).
+    void bindShader(std::uint32_t stage, IUnknown* object) {
+        if (capture) { capture->add(8, stage, reinterpret_cast<std::uintptr_t>(object), 0); return; }
         if (stage == bf2fx::VertexShader) {
             auto* vs = static_cast<IDirect3DVertexShader9*>(object);
-            manager ? manager->SetVertexShader(vs) : device->SetVertexShader(vs);
+            mgr() ? mgr()->SetVertexShader(vs) : dev()->SetVertexShader(vs);
         } else {
             auto* ps = static_cast<IDirect3DPixelShader9*>(object);
-            manager ? manager->SetPixelShader(ps) : device->SetPixelShader(ps);
+            mgr() ? mgr()->SetPixelShader(ps) : dev()->SetPixelShader(ps);
         }
     }
     void applyConstants(const bf2fx::Shader& shader, const bf2fx::Registers& r) {
         const bool vertex = shader.stage == bf2fx::VertexShader;
+#if defined(BF2_FX_FACADE_D3D11)
+        // SM5 constants live in a constant buffer per shader, not in the device registers.
+        const auto object = shaders.find(shader.object);
+        if (recording || object == shaders.end() || !object->second) return;
+        if (bf2d9::Device* const fm = bf2d9::frameMemDevice(dev())) {   // [CHOSEN, not recovered] BF2_DX_FRAMEMEM: pack straight into the job's arena; the packet will point at it
+            const std::uint32_t bytes = bf2gfx11::constantBufferSize(shader);
+            if (!bytes) { constantStamps.erase(shader.object); return; }   // an asm block reads the device registers
+            std::uint8_t* const block = fm->frameAlloc(bytes);
+            bf2gfx11::packConstantBufferInto(shader, r.f, block);
+            const bf2d9::FrameBlock fb{ block, bytes, fm->frameEpoch() };
+            if (vertex) {
+                auto* target = static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second));
+                target->frameBlock = fb;
+                target->effectConstants = true;
+            } else {
+                auto* target = static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second));
+                target->frameBlock = fb;
+                target->effectConstants = true;
+            }
+            constantStamps[shader.object] = { live().runtime.constantsStamp(shader), static_cast<const void*>(object->second) };
+            if (capture) capture->add(9, shader.object, Capture::hash(block, bytes), 0);
+            return;
+        }
+        static thread_local std::vector<std::uint8_t> packed; // swapped with the shader's buffer: no allocation per draw
+        const unsigned long long packStart = bf2d9::perfNow();
+        bf2gfx11::packConstantBuffer(shader, r.f, packed);
+        {
+            bf2d9::PerfStats& ps = bf2d9::perfStats();
+            ps.effectPack += bf2d9::perfNow() - packStart;
+            ++ps.effectPacks;
+            ps.effectPackBytes += packed.size();
+        }
+        if (packed.empty()) { constantStamps.erase(shader.object); return; } // an asm block reads the device registers
+        if (bf2d9::ContextConstants* slot = bf2d9::contextConstants(bf2d9::shaderKey(object->second, shader.stage == bf2fx::VertexShader))) {   // Q1: not the shared shader object
+            slot->bytes.swap(packed);
+            slot->held = true; slot->stamp = live().runtime.constantsStamp(shader); slot->stampObject = static_cast<const void*>(object->second);
+            if (capture) capture->add(9, shader.object, Capture::hash(slot->bytes.data(), slot->bytes.size()), 0);
+            return;
+        }
+        if (vertex) {
+            auto* target = static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second));
+            target->constants.swap(packed);
+            target->frameBlock = bf2d9::FrameBlock();   // the vector is the source again
+            target->effectConstants = true;
+        } else {
+            auto* target = static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second));
+            target->constants.swap(packed);
+            target->frameBlock = bf2d9::FrameBlock();
+            target->effectConstants = true;
+        }
+        constantStamps[shader.object] = { live().runtime.constantsStamp(shader), static_cast<const void*>(object->second) };
+        if (capture) capture->add(9, shader.object, Capture::hash((vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second))->constants : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second))->constants).data(), (vertex ? static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second))->constants : static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second))->constants).size()), 0);
+        return;
+#endif
         // Whole float4/int4 registers in contiguous runs; undeclared components are zero.
         auto runs = [&](std::size_t registers, const std::vector<std::uint8_t>& known, auto emit) {
             std::size_t start = 0, n = 0;
@@ -1337,10 +1617,19 @@ public:
                       const std::shared_ptr<void>& tex, bool commit) {
         const DWORD index = stage == bf2fx::VertexShader ? 257 + slot : slot; // D3DVERTEXTEXTURESAMPLER0
         const bf2fx::Value* original = nullptr;
-        if (const auto h = runtime.getParameterByName(s.type.name)) original = &runtime.description().parameters[h.parameter].value;
+        if (const auto h = live().runtime.getParameterByName(s.type.name)) original = &live().runtime.description().parameters[h.parameter].value;
         bool hasTexture = false;
         for (auto id : s.stateIds) hasTexture = hasTexture || id == 4;
-        if (hasTexture) texture(index, static_cast<IDirect3DBaseTexture9*>(tex.get()));
+        if (hasTexture && !tex) {   // [TEMP] BF2_DX_NULLTEXLOG=1: a sampler whose texture parameter is unset overwrites the device texture with NULL
+            static const bool log = std::getenv("BF2_DX_NULLTEXLOG") != nullptr;
+            static std::set<std::string> seen;
+            std::string sig; if (log) for (const auto& pr : live().runtime.description().parameters) { if (sig.size() < 400) sig += pr.value.type.name + ","; }
+            if (log && seen.insert(s.type.name + "/" + std::to_string(index) + "/" + sig).second) std::fprintf(stderr, "[TEMP nulltex] sampler '%s' stage %lu: texture parameter unset, SetTexture(NULL); effect params: %s\n", s.type.name.c_str(), static_cast<unsigned long>(index), sig.c_str());
+        }
+        // [CHOSEN, not recovered] An unset texture parameter leaves the device texture alone (BF2_DX_OLDNULLTEX=1: old behaviour, SetTexture(NULL)). The engine (RaDirect.cpp bindOne/raSetTexture)
+        // may have put the texture on the stage directly; reissuing NULL here would blank it (black far trunks).
+        static const bool keepNull = std::getenv("BF2_DX_OLDNULLTEX") == nullptr;
+        if (hasTexture && !(keepNull && !tex)) texture(index, static_cast<IDirect3DBaseTexture9*>(tex.get()));
         for (std::size_t i = 0; i < s.stateIds.size(); ++i) {
             const auto id = s.stateIds[i];
             if (id == 4) continue;
@@ -1352,14 +1641,40 @@ public:
     }
     bool validTechnique(int t) {
         Validator v;
-        return t >= 0 && !broken && runtime.findNextValidTechnique(t - 1, v) == t;
+        return t >= 0 && !broken && live().runtime.findNextValidTechnique(t - 1, v) == t;
     }
-    HRESULT apply(bool commit) {
+    // M10 flat pass block [CHOSEN, not recovered], BF2_DX_FLATPASS=1 (off by default, the old path below stays whole): the constant render
+    // states of a pass (no expression, ids 0..102) are converted to (D3DRS, DWORD) once and issued in one loop on BeginPass. The runtime
+    // pass loop skips them. CommitChanges (commit == true) and recording never use it. Order: all flat render states first, then the rest.
+    struct FlatPass { std::vector<std::uint8_t> skip; std::vector<std::pair<DWORD, DWORD>> states; };
+    std::unordered_map<std::uint64_t, FlatPass> flatPasses;
+    const FlatPass* flatPass() {
+        static const bool enabled = std::getenv("BF2_DX_FLATPASS") != nullptr;
+        if (!enabled || recording) return nullptr;
+        const std::uint64_t key = (std::uint64_t(std::uint32_t(live().current)) << 32) | std::uint32_t(live().active);
+        auto found = flatPasses.find(key);
+        if (found != flatPasses.end()) return &found->second;
+        FlatPass flat;
+        const auto& pass = live().runtime.description().techniques[std::size_t(live().current)].passes[std::size_t(live().active)];
+        flat.skip.assign(pass.states.size(), 0);
+        for (std::size_t i = 0; i < pass.states.size(); ++i) {
+            const auto& st = pass.states[i];
+            if (!st.value.expression.empty() || st.id >= 103 || st.value.words.empty()) continue;
+            const unsigned s = kRenderStates[st.id];
+            flat.states.emplace_back(s, stateWord(st.value, floatRenderState(s), s == 34 || s == 60));
+            flat.skip[i] = 1;
+        }
+        return &(flatPasses[key] = std::move(flat));
+    }
+#include "EffectPlan.inc"   // M13: apply() chooses the compiled pass plan or applyOld()
+    HRESULT applyOld(bool commit) {
         pullShared();
-        if (current < 0 || active < 0 || broken) return D3DERR_INVALIDCALL;
-        Applier a(*this, runtime.description().techniques[std::size_t(current)].passes[std::size_t(active)], commit);
-        if (!runtime.applyPass(std::uint32_t(current), std::uint32_t(active), a)) return D3DERR_INVALIDCALL;
-        applied = generation;
+        if (live().current < 0 || live().active < 0 || broken) return D3DERR_INVALIDCALL;
+        Applier a(*this, live().runtime.description().techniques[std::size_t(live().current)].passes[std::size_t(live().active)], commit);
+        const FlatPass* flat = commit ? nullptr : flatPass();
+        if (flat) for (const auto& rs : flat->states) renderState(rs.first, rs.second);
+        if (!live().runtime.applyPass(std::uint32_t(live().current), std::uint32_t(live().active), a, flat ? &flat->skip : nullptr)) return D3DERR_INVALIDCALL;
+        live().applied = live().generation;
         return D3D_OK;
     }
 
@@ -1371,9 +1686,17 @@ public:
         return D3D_OK;
     }
     HRESULT STDMETHODCALLTYPE SetTechnique(D3DXHANDLE h) override {
-        const int t = technique(h); if (t < 0) return D3DERR_INVALIDCALL; current = t; return D3D_OK;
+        const int t = technique(h);
+        if (t < 0) {
+#if defined(BF2_FX_FACADE_D3D11)
+            ++bf2d9::perfStats().effectFailed;
+            ++bf2d9::perfStats().techniques["<SetTechnique failed>"];
+#endif
+            return D3DERR_INVALIDCALL;
+        }
+        live().current = t; return D3D_OK;
     }
-    D3DXHANDLE STDMETHODCALLTYPE GetCurrentTechnique() override { return current < 0 ? nullptr : handle(techniqueBase[std::size_t(current)]); }
+    D3DXHANDLE STDMETHODCALLTYPE GetCurrentTechnique() override { return live().current < 0 ? nullptr : handle(techniqueBase[std::size_t(live().current)]); }
     HRESULT STDMETHODCALLTYPE ValidateTechnique(D3DXHANDLE h) override {
         const int t = technique(h); if (t < 0) return D3DERR_INVALIDCALL;
         return validTechnique(t) ? D3D_OK : E_FAIL;
@@ -1383,7 +1706,7 @@ public:
         const int from = previous ? technique(previous) : -1;
         if (previous && from < 0) return D3DERR_INVALIDCALL;
         Validator v;
-        const int t = broken ? -1 : runtime.findNextValidTechnique(from, v);
+        const int t = broken ? -1 : live().runtime.findNextValidTechnique(from, v);
         *next = t < 0 ? nullptr : handle(techniqueBase[std::size_t(t)]);
         return t < 0 ? S_FALSE : D3D_OK;
     }
@@ -1399,11 +1722,11 @@ public:
         ensureShaders(); // Constant tables come from the shader records.
         auto it = usedCache.find(t); if (it != usedCache.end()) return it->second;
         auto& out = usedCache[t];
-        const auto& d = runtime.description();
+        const auto& d = live().runtime.description();
         std::vector<const bf2fx::Value*> values;
         std::set<std::uint32_t> shaderObjects;
         auto mark = [&](const std::string& name) {
-            const auto h = runtime.getParameterByName(name);
+            const auto h = live().runtime.getParameterByName(name);
             if (h && out.insert(h.parameter).second) values.push_back(&d.parameters[h.parameter].value);
         };
         auto program = [&](const bf2fx::Program& p) { for (const auto& b : p.bindings) mark(b.type.name); };
@@ -1449,10 +1772,10 @@ public:
     void save(DWORD f) {
         ensureShaders(); // Shader constant tables come from the shader records.
         recording.reset(new SavedState);
-        const auto& technique = runtime.description().techniques[std::size_t(current)];
+        const auto& technique = live().runtime.description().techniques[std::size_t(live().current)];
         for (std::uint32_t p = 0; p < technique.passes.size(); ++p) {
             Applier recorder(*this, technique.passes[p], false);
-            runtime.applyPass(std::uint32_t(current), p, recorder); // A failing pass also fails its BeginPass.
+            live().runtime.applyPass(std::uint32_t(live().current), p, recorder); // A failing pass also fails its BeginPass.
         }
         saved = std::move(recording);
         SavedState& s = *saved;
@@ -1469,48 +1792,64 @@ public:
                 if (FAILED(get(*it))) { missing(name(*it)); it = map.erase(it); } else ++it;
             }
         };
-        keep(s.render, [&](auto& r) { return device->GetRenderState(D3DRENDERSTATETYPE(r.first), &r.second); },
+        keep(s.render, [&](auto& r) { return dev()->GetRenderState(D3DRENDERSTATETYPE(r.first), &r.second); },
              [](auto& r) { return "render state " + std::to_string(r.first); });
-        keep(s.stage, [&](auto& r) { return device->GetTextureStageState(r.first.first, D3DTEXTURESTAGESTATETYPE(r.first.second), &r.second); },
+        keep(s.stage, [&](auto& r) { return dev()->GetTextureStageState(r.first.first, D3DTEXTURESTAGESTATETYPE(r.first.second), &r.second); },
              [](auto& r) { return "texture stage state " + std::to_string(r.first.second) + " of stage " + std::to_string(r.first.first); });
-        keep(s.sampler, [&](auto& r) { return device->GetSamplerState(r.first.first, D3DSAMPLERSTATETYPE(r.first.second), &r.second); },
+        keep(s.sampler, [&](auto& r) { return dev()->GetSamplerState(r.first.first, D3DSAMPLERSTATETYPE(r.first.second), &r.second); },
              [](auto& r) { return "sampler state " + std::to_string(r.first.second) + " of sampler " + std::to_string(r.first.first); });
-        keep(s.textures, [&](auto& t) { t.second = nullptr; return device->GetTexture(t.first, &t.second); },
+        keep(s.textures, [&](auto& t) { t.second = nullptr; return dev()->GetTexture(t.first, &t.second); },
              [](auto& t) { return "the texture of sampler " + std::to_string(t.first); });
-        if (s.vertexShader && FAILED(device->GetVertexShader(&s.vs))) { missing("the vertex shader"); s.vertexShader = false; s.vs = nullptr; }
-        if (s.pixelShader && FAILED(device->GetPixelShader(&s.ps))) { missing("the pixel shader"); s.pixelShader = false; s.ps = nullptr; }
-        keep(s.floats, [&](auto& c) { return c.first.first ? device->GetVertexShaderConstantF(c.first.second, c.second.data(), 1)
-                                                          : device->GetPixelShaderConstantF(c.first.second, c.second.data(), 1); },
+        if (s.vertexShader && FAILED(dev()->GetVertexShader(&s.vs))) { missing("the vertex shader"); s.vertexShader = false; s.vs = nullptr; }
+        if (s.pixelShader && FAILED(dev()->GetPixelShader(&s.ps))) { missing("the pixel shader"); s.pixelShader = false; s.ps = nullptr; }
+        keep(s.floats, [&](auto& c) { return c.first.first ? dev()->GetVertexShaderConstantF(c.first.second, c.second.data(), 1)
+                                                          : dev()->GetPixelShaderConstantF(c.first.second, c.second.data(), 1); },
              [](auto& c) { return "float shader constant " + std::to_string(c.first.second); });
-        keep(s.ints, [&](auto& c) { return c.first.first ? device->GetVertexShaderConstantI(c.first.second, c.second.data(), 1)
-                                                        : device->GetPixelShaderConstantI(c.first.second, c.second.data(), 1); },
+        keep(s.ints, [&](auto& c) { return c.first.first ? dev()->GetVertexShaderConstantI(c.first.second, c.second.data(), 1)
+                                                        : dev()->GetPixelShaderConstantI(c.first.second, c.second.data(), 1); },
              [](auto& c) { return "integer shader constant " + std::to_string(c.first.second); });
-        keep(s.bools, [&](auto& c) { return c.first.first ? device->GetVertexShaderConstantB(c.first.second, &c.second, 1)
-                                                         : device->GetPixelShaderConstantB(c.first.second, &c.second, 1); },
+        keep(s.bools, [&](auto& c) { return c.first.first ? dev()->GetVertexShaderConstantB(c.first.second, &c.second, 1)
+                                                         : dev()->GetPixelShaderConstantB(c.first.second, &c.second, 1); },
              [](auto& c) { return "boolean shader constant " + std::to_string(c.first.second); });
     }
     // Reapplies the state Begin saved, directly on the device, as D3DX's state block does (also
     // when a state manager is installed: the saved values were read from the device).
     void restore() {
         std::unique_ptr<SavedState> s = std::move(saved);
-        for (const auto& r : s->render) device->SetRenderState(D3DRENDERSTATETYPE(r.first), r.second);
-        for (const auto& r : s->stage) device->SetTextureStageState(r.first.first, D3DTEXTURESTAGESTATETYPE(r.first.second), r.second);
-        for (const auto& r : s->sampler) device->SetSamplerState(r.first.first, D3DSAMPLERSTATETYPE(r.first.second), r.second);
-        for (const auto& t : s->textures) device->SetTexture(t.first, t.second);
-        if (s->vertexShader) device->SetVertexShader(s->vs);
-        if (s->pixelShader) device->SetPixelShader(s->ps);
+        for (const auto& r : s->render) dev()->SetRenderState(D3DRENDERSTATETYPE(r.first), r.second);
+        for (const auto& r : s->stage) dev()->SetTextureStageState(r.first.first, D3DTEXTURESTAGESTATETYPE(r.first.second), r.second);
+        for (const auto& r : s->sampler) dev()->SetSamplerState(r.first.first, D3DSAMPLERSTATETYPE(r.first.second), r.second);
+        for (const auto& t : s->textures) dev()->SetTexture(t.first, t.second);
+        if (s->vertexShader) dev()->SetVertexShader(s->vs);
+        if (s->pixelShader) dev()->SetPixelShader(s->ps);
         for (const auto& c : s->floats)
-            c.first.first ? device->SetVertexShaderConstantF(c.first.second, c.second.data(), 1)
-                          : device->SetPixelShaderConstantF(c.first.second, c.second.data(), 1);
+            c.first.first ? dev()->SetVertexShaderConstantF(c.first.second, c.second.data(), 1)
+                          : dev()->SetPixelShaderConstantF(c.first.second, c.second.data(), 1);
         for (const auto& c : s->ints)
-            c.first.first ? device->SetVertexShaderConstantI(c.first.second, c.second.data(), 1)
-                          : device->SetPixelShaderConstantI(c.first.second, c.second.data(), 1);
+            c.first.first ? dev()->SetVertexShaderConstantI(c.first.second, c.second.data(), 1)
+                          : dev()->SetPixelShaderConstantI(c.first.second, c.second.data(), 1);
         for (const auto& c : s->bools)
-            c.first.first ? device->SetVertexShaderConstantB(c.first.second, &c.second, 1)
-                          : device->SetPixelShaderConstantB(c.first.second, &c.second, 1);
+            c.first.first ? dev()->SetVertexShaderConstantB(c.first.second, &c.second, 1)
+                          : dev()->SetPixelShaderConstantB(c.first.second, &c.second, 1);
     }
+#if defined(BF2_FX_FACADE_D3D11)
+    // Time inside the effect facade (state save and restore, parameter apply): see bf2d9::PerfStats.
+    struct EffectTime {
+        unsigned long long started = bf2d9::perfNow();
+        bool counted;
+        explicit EffectTime(bool count) : counted(count) {}
+        ~EffectTime() { bf2d9::perfStats().effect += bf2d9::perfNow() - started; if (counted) ++bf2d9::perfStats().effectBegins; }
+    };
+#endif
     HRESULT STDMETHODCALLTYPE Begin(UINT* passes, DWORD f) override {
-        if (current < 0 || begun) return D3DERR_INVALIDCALL;
+#if defined(BF2_FX_FACADE_D3D11)
+        EffectTime timed(true);
+#endif
+        checkout();
+        if (live().current < 0 || live().begun) return D3DERR_INVALIDCALL;
+#if defined(BF2_FX_FACADE_D3D11)
+        const unsigned long long saveStart = bf2d9::perfNow();
+#endif
         if (!(f & D3DXFX_DONOTSAVESTATE)) {
             // [CHOSEN, not recovered] D3DX semantics: Begin saves the state the technique sets and
             // End restores it. BF2 passes 0 only from RendDX9 Effect::begin while
@@ -1519,37 +1858,84 @@ public:
             // have no call site; they follow the same D3DX rules (save()).
             save(f);
         }
-        begun = true; active = -1;
-        if (passes) *passes = UINT(runtime.description().techniques[std::size_t(current)].passes.size());
+#if defined(BF2_FX_FACADE_D3D11)
+        bf2d9::perfStats().effectSave += bf2d9::perfNow() - saveStart;
+#endif
+        live().begun = true; live().active = -1;
+#if defined(BF2_FX_FACADE_D3D11)
+        ++bf2d9::perfStats().techniques[live().runtime.description().techniques[std::size_t(live().current)].name];
+        bf2d9::diagTechnique() = live().runtime.description().techniques[std::size_t(live().current)].name;
+        {   // [TEMP dx trace] every Begin with the file name of the effect, RETIRE-WHEN RW-undergrowth-dx11
+            static const bool trace = std::getenv("BF2_DX_TRACE") != nullptr;
+            if (trace) std::fprintf(stderr, "[TEMP dx trace] %s\n", live().runtime.description().techniques[std::size_t(live().current)].name.c_str());
+        }
+#endif
+        if (passes) *passes = UINT(live().runtime.description().techniques[std::size_t(live().current)].passes.size());
         return D3D_OK;
     }
     HRESULT STDMETHODCALLTYPE BeginPass(UINT pass) override {
+#if defined(BF2_FX_FACADE_D3D11)
+        EffectTime timed(false);
+#endif
         ensureShaders();
-        if (!begun || active >= 0 || pass >= runtime.description().techniques[std::size_t(current)].passes.size())
+        if (!live().begun || live().active >= 0 || pass >= live().runtime.description().techniques[std::size_t(live().current)].passes.size()) {
+#if defined(BF2_FX_FACADE_D3D11)
+            ++bf2d9::perfStats().effectFailed;
+#endif
             return D3DERR_INVALIDCALL;
-        active = int(pass);
+        }
+        live().active = int(pass);
 #if defined(__APPLE__)
         if (bf2metal::drawTraceEnabled() || bf2hitch::enabled())
-            bf2metal::setDrawTraceLabel((traceKey + " " + runtime.description().techniques[std::size_t(current)].name + "#" +
+            bf2metal::setDrawTraceLabel((traceKey + " " + live().runtime.description().techniques[std::size_t(live().current)].name + "#" +
                                          std::to_string(pass)).c_str());
 #endif
+#if defined(BF2_FX_FACADE_D3D11)
+        const unsigned long long applyStart = bf2d9::perfNow();
+        const HRESULT applied = apply(false);
+        bf2d9::perfStats().effectApply += bf2d9::perfNow() - applyStart;
+        if (FAILED(applied)) ++bf2d9::perfStats().effectFailed;
+        return applied;
+#else
         return apply(false);
+#endif
     }
     HRESULT STDMETHODCALLTYPE CommitChanges() override {
+#if defined(BF2_FX_FACADE_D3D11)
+        EffectTime timed(false);
+#endif
         pullShared();
-        if (active < 0) return D3D_OK; // No active pass: nothing to commit.
-        return applied == generation ? D3D_OK : apply(true);
+        if (live().active < 0) return D3D_OK; // No active pass: nothing to commit.
+#if defined(BF2_FX_FACADE_D3D11)
+        const unsigned long long commitStart = bf2d9::perfNow();
+        ++bf2d9::perfStats().effectCommits;
+        const HRESULT committed = live().applied == live().generation ? D3D_OK : apply(true);
+        bf2d9::perfStats().effectCommit += bf2d9::perfNow() - commitStart;
+        return committed;
+#else
+        return live().applied == live().generation ? D3D_OK : apply(true);
+#endif
     }
     HRESULT STDMETHODCALLTYPE EndPass() override {
-        if (active < 0) return D3DERR_INVALIDCALL; active = -1;
+        if (live().active < 0) return D3DERR_INVALIDCALL; live().active = -1;
 #if defined(__APPLE__)
         if (bf2metal::drawTraceEnabled()) bf2metal::setDrawTraceLabel(nullptr);
 #endif
         return D3D_OK;
     }
     HRESULT STDMETHODCALLTYPE End() override {
-        begun = false; active = -1;
+#if defined(BF2_FX_FACADE_D3D11)
+        EffectTime timed(false);
+#endif
+        live().begun = false; live().active = -1;
+#if defined(BF2_FX_FACADE_D3D11)
+        const unsigned long long restoreStart = bf2d9::perfNow();
+#endif
         if (saved) restore();
+#if defined(BF2_FX_FACADE_D3D11)
+        bf2d9::perfStats().effectRestore += bf2d9::perfNow() - restoreStart;
+#endif
+        checkin();
         return D3D_OK;
     }
     HRESULT STDMETHODCALLTYPE GetDevice(IDirect3DDevice9** out) override {
@@ -1561,14 +1947,14 @@ public:
     // d3dx9_25.dll OnLostDevice 0x0050B527 releases these references before Reset.
     HRESULT STDMETHODCALLTYPE OnLostDevice() override {
         saved.reset(); recording.reset();
-        const auto& parameters = runtime.description().parameters;
+        const auto& parameters = live().runtime.description().parameters;
         for (std::uint32_t i = 0; i < parameters.size(); ++i) {
             const auto& t = parameters[i].value.type;
             if (!textureType(t)) continue;
             for (unsigned e = 0; e < std::max(1u, t.elements); ++e) {
                 bf2fx::Handle h = whole(i); if (t.elements) h.element = e;
                 std::shared_ptr<void> owner;
-                if (!runtime.getTexture(h, owner) || !owner) continue;
+                if (!live().runtime.getTexture(h, owner) || !owner) continue;
                 auto* texture = static_cast<IDirect3DBaseTexture9*>(owner.get());
                 D3DPOOL poolType = D3DPOOL_MANAGED;
                 HRESULT hr = D3DERR_INVALIDCALL;
@@ -1584,10 +1970,10 @@ public:
                 }
                 // Invalid foreign resource descriptors retain ownership; valid textures
                 // supply Pool at the same offset for surface and volume descriptions.
-                if (SUCCEEDED(hr) && poolType == D3DPOOL_DEFAULT) runtime.setTexture(h, {});
+                if (SUCCEEDED(hr) && poolType == D3DPOOL_DEFAULT) live().runtime.setTexture(h, {});
             }
         }
-        if (pool) pool->refreshTextures();
+        if (pool) { std::lock_guard<std::recursive_mutex> poolLock(pool->mutex); pool->refreshTextures(); }
         touch();
         return D3D_OK;
     }
@@ -1611,6 +1997,7 @@ void Applier::shader(std::uint32_t stage, const bf2fx::Shader* s)
     effect.applyShader(stage, s);
 }
 void Applier::constants(const bf2fx::Shader& s, const bf2fx::Registers& r) { effect.applyConstants(s, r); }
+bool Applier::constantsCurrent(const bf2fx::Shader& s, std::uint64_t stamp) { return effect.constantsCurrent(s, stamp); }
 void Applier::sampler(std::uint32_t stage, std::uint32_t slot, const bf2fx::Value& s, const std::shared_ptr<void>& t)
 {
     if (cursor < pass.states.size()) ++cursor; // Sampler[n] pass state; its texture is always reissued.
@@ -1638,7 +2025,7 @@ public:
         // [CHOSEN, not recovered] Both cases have no BF2 call (CompileEffect follows creation with
         // the same flags and no parameter writes): the creation-time result is returned.
         if (f != flags) refuse("ID3DXEffectCompiler::CompileEffect", "flags differ from D3DXCreateEffectCompiler (creation flags used)");
-        if (generation != 1) refuse("ID3DXEffectCompiler::CompileEffect", "parameter values changed before compilation (initial values used)");
+        if (live().generation != 1) refuse("ID3DXEffectCompiler::CompileEffect", "parameter values changed before compilation (initial values used)");
         if (kind != bf2fx::EffectEntry) { // D3DX parsed this source but refused to compile it.
             if (errors && !log.empty()) *errors = textBlob(log);
             return HRESULT(compileResult);
@@ -1650,7 +2037,13 @@ public:
 };
 } // namespace
 
-extern "C" HRESULT WINAPI D3DXCreateEffect(IDirect3DDevice9* pDevice, LPCVOID pSrcData, UINT SrcDataLen,
+#if defined(BF2_FX_FACADE_D3D11)
+#define BF2_FX_ENTRY(name) bf2d9_##name
+#else
+#define BF2_FX_ENTRY(name) name
+#endif
+
+extern "C" HRESULT WINAPI BF2_FX_ENTRY(D3DXCreateEffect)(IDirect3DDevice9* pDevice, LPCVOID pSrcData, UINT SrcDataLen,
     const D3DXMACRO* pDefines, ID3DXInclude* pInclude, DWORD Flags, ID3DXEffectPool* pPool,
     ID3DXEffect** ppEffect, ID3DXBuffer** ppCompilationErrors)
 {
@@ -1666,7 +2059,7 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(IDirect3DDevice9* pDevice, LPCVOID pS
     auto* effect = new (std::nothrow) Effect(pDevice, entry, Flags, deferred);
     if (!effect) return E_OUTOFMEMORY;
     // Effect data the runtime refused at construction (Runtime.h) fails creation like a bad effect.
-    if (!effect->runtime.valid()) { effect->Release(); return E_FAIL; }
+    if (!effect->live().runtime.valid()) { effect->Release(); return E_FAIL; }
     if (pool) {
         effect->poolObject = pool; pool->AddRef();
         const HRESULT joined = effect->joinPool(pool->store);
@@ -1681,14 +2074,14 @@ extern "C" HRESULT WINAPI D3DXCreateEffect(IDirect3DDevice9* pDevice, LPCVOID pS
 }
 
 // [CHOSEN, not recovered] D3DX semantics: a new, empty pool for D3DXCreateEffect's shared parameters.
-extern "C" HRESULT WINAPI D3DXCreateEffectPool(ID3DXEffectPool** ppPool)
+extern "C" HRESULT WINAPI BF2_FX_ENTRY(D3DXCreateEffectPool)(ID3DXEffectPool** ppPool)
 {
     if (!ppPool) return D3DERR_INVALIDCALL;
     *ppPool = new (std::nothrow) Pool;
     return *ppPool ? D3D_OK : E_OUTOFMEMORY;
 }
 
-extern "C" HRESULT WINAPI D3DXCreateEffectCompiler(LPCSTR pSrcData, UINT SrcDataLen, const D3DXMACRO* pDefines,
+extern "C" HRESULT WINAPI BF2_FX_ENTRY(D3DXCreateEffectCompiler)(LPCSTR pSrcData, UINT SrcDataLen, const D3DXMACRO* pDefines,
     ID3DXInclude* pInclude, DWORD Flags, ID3DXEffectCompiler** ppCompiler, ID3DXBuffer** ppParseErrors)
 {
     if (ppParseErrors) *ppParseErrors = nullptr;
@@ -1700,7 +2093,7 @@ extern "C" HRESULT WINAPI D3DXCreateEffectCompiler(LPCSTR pSrcData, UINT SrcData
     if (FAILED(hr)) return hr;
     auto* compiler = new (std::nothrow) Compiler(entry, Flags);
     if (!compiler) return E_OUTOFMEMORY;
-    if (!compiler->runtime.valid()) { compiler->Release(); return E_FAIL; }
+    if (!compiler->live().runtime.valid()) { compiler->Release(); return E_FAIL; }
     *ppCompiler = compiler;
     return D3D_OK;
 }

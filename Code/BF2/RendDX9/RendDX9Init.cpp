@@ -1,4 +1,7 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
+#if defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/Switch.h"
+#endif
 #include "../Platform/NumericPolicyCheck.h"
 #endif
 
@@ -2492,7 +2495,12 @@ void constructD3DHalf(void* renderer)
     // reach the D3D device through it as `dword_1023B970->[+0x0C]`.
     g_rendererBase = renderer;
 
+#if defined(BF2_GFX_DX11)
+    // [CHOSEN, not recovered] Direct3D 9, or the Direct3D 11/12 layer with the same interface (Platform/Gfx11/Switch.h).
+    b->d3d9 = bf2gfx11::createDirect3D(D3D_SDK_VERSION);
+#else
     b->d3d9 = ::Direct3DCreate9(D3D_SDK_VERSION);   // the original passes 0x20 == D3D_SDK_VERSION
+#endif
     ::renddx9abi::logf("RendDX9_base_ctor: Direct3DCreate9(0x20) -> 0x%08X",
                        ::renddx9abi::addr(b->d3d9));
 

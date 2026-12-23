@@ -1284,6 +1284,11 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
         // [CHOSEN, not recovered] Owner request 2026-11-19; replaces the 2026-11-09 +help 0/1
         // override.
         parser.add( 78, "tutorialMessages",       "Show tutorial messages this session (0 or 1; default: profile)");
+#if defined(_WIN32) && !DEDICATED
+        // [CHOSEN, not recovered] OpenBF2 option: the renderer (Platform/Gfx11/Switch.h).
+        parser.add( 96, "dx11",                   "Render with Direct3D 11 (1) or Direct3D 9 (0, default)");
+        parser.add( 97, "dx12",                   "Render with Direct3D 12 (1); wins over +dx11");
+#endif
         parser.add( 93, "engineShaders",          "Use the engine's own shaders before the mod's (0 or 1; default: 1)");
 #endif
 
@@ -1531,6 +1536,15 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
                     }
                     settings->boolSet("GSCommandLineShowTutorialMessages", value == "1");
                     break;
+#if defined(_WIN32) && !DEDICATED
+                case 96: // +dx11 0|1 - [CHOSEN, not recovered]. Read by RendDX9.dll when it starts, through the environment,
+                         // so that the option wins over a BF2_GFX_DX11 set outside.
+                    SetEnvironmentVariableA("BF2_GFX_DX11", value == "1" ? "1" : "0");
+                    break;
+                case 97: // +dx12 0|1 - as +dx11
+                    SetEnvironmentVariableA("BF2_GFX_DX12", value == "1" ? "1" : "0");
+                    break;
+#endif
                 case 93: // +engineShaders 0|1 - [CHOSEN, not recovered] docs/engine-shaders.md
                     if (value != "0" && value != "1") {
                         std::fprintf(stderr, "+engineShaders: expected 0 or 1\n");

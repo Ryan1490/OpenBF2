@@ -3,6 +3,9 @@
 
 #ifdef BF2_IMAGE_RENDDX9
 
+#if defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/Switch.h"
+#endif
 #include "ShaderSource.h"
 
 #include "../../RendDX9Abi/ThunkAbi.h"
@@ -1304,7 +1307,12 @@ static std::string compiledPath(const void* source, unsigned int size, const D3D
     mod.erase(mod.find_last_not_of("/\\") + 1);
     mod.erase(0, mod.find_last_of("/\\") + 1);
     char name[64];
-    ::sprintf_s(name, "/cache/OpenBF2_files/terrainshader_%016llX.cfx", hash);
+    const char* format = "/cache/OpenBF2_files/terrainshader_%016llX.cfx";
+#if defined(BF2_GFX_DX11)
+    if (bf2gfx11::active())
+        format = "/cache/OpenBF2_files/terrainshaderdx_%016llX.cfx";   // the Direct3D 11/12 layer's compiled effects are its own
+#endif
+    ::sprintf_s(name, format, hash);
     return "@HOME@/mods/" + (mod.empty() ? std::string("bf2") : mod) + name;
 }
 

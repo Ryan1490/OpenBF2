@@ -28,6 +28,10 @@
 // by offset and no private member is touched.
 #include "RaShaderPermutator.h"
 #include "RaShader.h"          // RaShaderTable + findOrCreateShader, for the load pass
+#if defined(BF2_GFX_DX11)
+#include "../../Platform/Gfx11/Switch.h"   // [CHOSEN] Direct3D 11/12 layer
+#include "ProfileTable.h"
+#endif
 #include "EffectSources.h"     // [CHOSEN] the key of a compiled effect on disk
 #include "EffectCompileAhead.h" // [CHOSEN] effects compiled by other threads
 #if !defined(_MSC_VER)
@@ -1756,6 +1760,13 @@ RaD3dxCreateEffectCompilerFn s_raCreateEffectCompiler = 0;    // dword_1023E10C
 
 bool raBindEffectCompiler()
 {
+#if defined(BF2_GFX_DX11)
+    if (bf2gfx11::active())                                 // the layer has its own D3DX; no d3dx9 DLL is loaded
+    {
+        s_raCreateEffectCompiler = &D3DXCreateEffectCompiler;
+        return true;
+    }
+#endif
     if (!s_raD3dxModule)
     {
         s_raD3dxModule = ::LoadLibraryA("d3dx9_24.dll");
@@ -2134,7 +2145,12 @@ std::string EffectManager::effectCachePath(const std::string& name, unsigned lon
     settingsHash = sourceHash(options, sizeof(options), settingsHash);
     settingsHash = sourceHash(m_shaderDefines.data(), m_shaderDefines.size(), settingsHash);
     char directory[32];
-    ::sprintf_s(directory, "OpenBF2_%016llX", settingsHash);
+    const char* format = "OpenBF2_%016llX";
+#if defined(BF2_GFX_DX11)
+    if (bf2gfx11::active())
+        format = "OpenBF2dx_%016llX";                        // the layer's compiled effects are its own
+#endif
+    ::sprintf_s(directory, format, settingsHash);
 
     std::string stem;
     raCacheStem(stem, name);
@@ -2189,6 +2205,10 @@ void EffectManager::startCompilingAhead(const std::string& name, unsigned long f
         std::find(m_announced.begin(), m_announced.end(), name);
     if (first == m_announced.end() || !raBindEffectCompiler())
         return;
+#if defined(BF2_GFX_DX11)
+    if (bf2gfx11::active())
+        return;                                             // no copies of a D3DX library to hand out
+#endif
     if (!EffectCompilerCopy::isSafe())
     {
         ::renddx9abi::logf("EffectManager: the game runs as administrator; effects are compiled on one thread");
@@ -2354,7 +2374,14 @@ void* EffectManager::compileEffect(const std::string& name, int unused, void** e
         const unsigned int forceIndex =
             (psVersion < 0x200u || g_forceOneFour || m_flag40) ? 1u : 0u;
 
-        const int firstPs = quick ? 3 : 0;
+        int firstPs = quick ? 3 : 0;
+#if defined(BF2_GFX_DX11)
+        // ProfileTable.h: the layer's compiler refuses no profile for its length, so an effect starts at the pixel
+        // profile where Direct3D 9 ends for it.
+        int knownPs = 0;
+        if (bf2gfx11::active() && profileTableLookup(profileKey(name.c_str(), source, sourceLen), knownPs))
+            firstPs = knownPs;
+#endif
 
         // [CHOSEN, not recovered] docs/loading.md: what other threads made of the effect, by the same
         // calls. Its key does not cover debug defines.

@@ -1,6 +1,6 @@
 // [CHOSEN, not recovered] Public D3D9 resource transfers for the Linux port.
 // https://github.com/kr4uzi/OpenBF2/issues/36
-#if defined(__linux__) && defined(BF2_GFX_DXVK) && defined(BF2_IMAGE_RENDDX9)
+#if ((defined(__linux__) && defined(BF2_GFX_DXVK)) || defined(BF2_D3DX_PORT)) && defined(BF2_IMAGE_RENDDX9)
 #include "../../Metal/D3DXHelpers.h"
 #include <cstring>
 

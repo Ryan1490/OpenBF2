@@ -2,7 +2,11 @@
 #pragma once
 #include "Cache.h"
 #include <array>
+#include <memory>
+#include <mutex>
 #include <stdexcept>
+#include <string>
+#include <unordered_map>
 
 namespace bf2fx {
 // A parameter, one of its elements, or one member of a struct parameter/element (D3DX9_25
@@ -34,6 +38,9 @@ public:
     virtual void sampler(uint32_t stage,uint32_t slot,const Value& sampler,
                          const std::shared_ptr<void>& texture) = 0;
     virtual bool validate(const Pass& pass,const Description& effect) = 0;
+    // [CHOSEN, not recovered] True when the constants last delivered for `shader` were built from the same parameter values (`stamp` is
+    // Runtime::constantsStamp): applyPass then skips mapConstants and constants() for it. Default: always rebuild.
+    virtual bool constantsCurrent(const Shader&,uint64_t) { return false; }
 };
 // [CHOSEN, not recovered] Effect data outside the executable subset (malformed or unsupported
 // IR; no shipped effect selects any) is refused: refuse()
@@ -45,6 +52,10 @@ struct Refused : std::runtime_error { using std::runtime_error::runtime_error; }
 class Runtime {
 public:
     explicit Runtime(Description description);
+    // [CHOSEN, not recovered] Q1 step 3: a twin shares the description (and its shader records, so the Shader pointers the plans keep stay valid) and starts with a copy of the
+    // values, versions, clock and textures of `base`. A drawing context uses a twin so it never writes the values of the owner. Make it after setShaders (the records must not change later).
+    Runtime(const Runtime& base, bool twin);
+    void copyValuesFrom(const Runtime& base);   // values, versions, clock, textures (the description is the same)
     bool valid() const { return valid_; }
     const Description& description() const { return data_; }
     // Native deferred builds: the shader records arrive after construction (same objects).
@@ -76,21 +87,70 @@ public:
     // structs use D3DX's packed member layout (a float3 is 12 bytes) and bools store 0/1.
     // The shared owner is supplied by G4; a raw D3D texture pointer is never truncated into FX2 words.
     bool setTexture(Handle,std::shared_ptr<void>); bool getTexture(Handle,std::shared_ptr<void>&) const;
-    bool applyPass(uint32_t technique,uint32_t pass,Callbacks&) const;
+    // skip (optional): one byte per pass state; a non-zero byte means the caller already applied that state (M10 flat pass block).
+    bool applyPass(uint32_t technique,uint32_t pass,Callbacks&,const std::vector<uint8_t>* skip=nullptr) const;
     Value evaluate(const Value&) const;
     std::vector<float> evaluate(const Program&,std::vector<float> output={}) const;
+    // The newest write (a counter) to any parameter the constants of `shader` are built from: equal stamps = equal constants.
+    uint64_t constantsStamp(const Shader&) const;
     Registers mapConstants(const Shader&) const;
+    void mapConstantsInto(const Shader&,Registers&) const; // reuses the vectors of `regs` (the draw path keeps one scratch per thread)
     // Packs MojoShader's dense MSL buffer(0) float4/int4/bool arrays, in reflection order.
     Bytes packConstants(const Shader&,const Registers&) const;
+    // [CHOSEN, not recovered] M13 pass plan support (Platform/Gfx/Metal/EffectPlan.inc): read-only views for a plan the facade makes once per pass. No behaviour
+    // of the runtime changes.
+    struct CopyRun { uint32_t parameter, source, target, count, set, type; };   // set: 0 bool, 1 int, 2 float registers; type: parameter word type
+    struct CopyPlan {
+        bool valid = false;
+        std::vector<float> image;
+        std::vector<uint8_t> known;
+        std::vector<int32_t> imageI;
+        std::vector<uint8_t> knownI;
+        std::vector<uint8_t> imageB;   // bool registers (Registers::b)
+        std::vector<uint8_t> knownB;
+        std::vector<CopyRun> runs;
+        std::vector<std::pair<uint32_t, float>> statics;   // applied after the runs, as in the generic order
+        std::vector<std::pair<uint32_t, int32_t>> staticsI;
+        std::vector<std::pair<uint32_t, uint8_t>> staticsB;
+    };
+    const CopyPlan& planCopy(const Shader& shader) const { return copyPlanOf(shader); }
+    const std::vector<Handle>& planHandles(const Shader& shader) const { return handlesOf(shader); }
+    const Value* planValue(Handle h) const { return value(h); }
+    // The device shader record of a shader object; `dynamic` is set when the answer depends on parameter values (a selector) or the object is unknown.
+    const Shader* planShader(uint32_t object,bool& dynamic) const;
+    uint64_t parameterVersion(uint32_t parameter) const { return versions_[parameter]; }
+    const uint32_t* parameterWords(uint32_t parameter) const { return values_[parameter].data(); }
+    size_t parameterWordCount(uint32_t parameter) const { return values_[parameter].size(); }
 private:
+    // [CHOSEN, not recovered] Resolved parameter names (a lookup scanned every parameter and built strings; the
+    // draw path asks for each shader binding on every apply). The description never changes after construction.
+    mutable std::recursive_mutex cacheMutex_;   // guards the five lazy caches below (filled on first use by any thread)
+    mutable std::unordered_map<std::string, Handle> nameCache_;
+    // The parameter handle of every binding of a shader, resolved once (applyPass/mapConstants ran a string hash per binding per draw).
+    mutable std::unordered_map<const Shader*, std::vector<Handle>> bindingHandles_;
+    const std::vector<Handle>& handlesOf(const Shader&) const;
+    // [CHOSEN, not recovered] A shader whose constants are float parameters copied as they are (no preshader, no int/bool/struct binding) gets a
+    // plan made once: the register image with its known flags, the static constants, and the runs of words to copy from the parameters.
+    // mapConstantsInto then does plain copies. Anything else keeps the generic conversion. BF2_DX_NOCOPYPLAN=1 turns the plans off.
+    mutable std::unordered_map<const Shader*, CopyPlan> copyPlans_;
+    const CopyPlan& copyPlanOf(const Shader&) const;
+    mutable std::unordered_map<const Program*, std::vector<Handle>> programHandles_; // preshader inputs, resolved once
+    mutable std::unordered_map<uint32_t, size_t> shaderIndex_; // FX2 object -> index in data_.shaders (resolveShader scanned them all per draw)
+    Handle resolveParameterName(const std::string& name) const;
     bool valid_ = true;
-    Description data_;
+    std::shared_ptr<Description> dataOwner_;   // shared with the twins
+    Description& data_;
     std::vector<Words> values_;
+    std::vector<uint64_t> versions_;   // per parameter: the value of clock_ at its last write
+    uint64_t clock_ = 1;
     std::vector<std::vector<std::shared_ptr<void>>> textures_;
     const Value* value(Handle) const;
     struct Component { size_t word; uint32_t type; };
     std::vector<Component> components(Handle) const;
     Type viewType(Handle) const;
+    // The numeric shape of viewType(h) without copying the name and the member list (setters call it for every parameter write).
+    struct Shape { uint32_t type=0,cls=0,rows=0,columns=0,elements=0; };
+    Shape viewShape(Handle) const;
     bool setNumeric(Handle,uint32_t,const void*,size_t);
     bool getNumeric(Handle,uint32_t,void*,size_t) const;
     const Shader* resolveShader(uint32_t object,uint32_t depth=0) const;

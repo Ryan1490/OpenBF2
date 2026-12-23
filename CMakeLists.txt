@@ -182,6 +182,8 @@ foreach(component_path IN LISTS bf2_component_paths)
         list(APPEND bf2_engine_headers ${component_headers})
     endif()
 endforeach()
+# [CHOSEN, not recovered] The Direct3D 11/12 layer belongs to RendDX9.dll only (Code/Build/renddx9.cmd lists its units).
+list(FILTER bf2_engine_sources EXCLUDE REGEX "/Platform/Gfx11/")
 list(SORT bf2_engine_sources)
 # [CHOSEN, not recovered] The CPU effect library has its own image and source manifest.
 list(REMOVE_ITEM bf2_engine_sources

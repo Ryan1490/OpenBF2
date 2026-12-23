@@ -1,0 +1,123 @@
+// [CHOSEN, not recovered] DX11 renderer: the compile route of the effect facade (Platform/Gfx/Metal/Effect.cpp,
+// included here by D9Effect.cpp). It stands in for the native MojoShader route: preprocess with d3dcompiler_47,
+// build with the SM5 backend, and register every shader so the layer's device can create it.
+
+// What CompileEffect returns: this marker and the preprocessed effect text. D3DXCreateEffect compiles it again.
+const char kEnvelope[8] = { 'B', 'F', '2', 'F', 'X', '1', '1', '\0' };
+
+struct IncludeForPreprocess final : ID3DInclude {
+    ID3DXInclude* include;
+    explicit IncludeForPreprocess(ID3DXInclude* i) : include(i) {}
+    HRESULT STDMETHODCALLTYPE Open(D3D_INCLUDE_TYPE kind, LPCSTR name, LPCVOID parent, LPCVOID* data,
+                                   UINT* bytes) override
+    {
+        return include ? include->Open(D3DXINCLUDE_TYPE(kind), name, parent, data, bytes) : E_FAIL;
+    }
+    HRESULT STDMETHODCALLTYPE Close(LPCVOID data) override { return include ? include->Close(data) : E_FAIL; }
+};
+
+bool preprocess(const char* source, std::size_t size, const D3DXMACRO* macros, ID3DXInclude* include,
+                std::string& text, std::string& log)
+{
+    // D3DXMACRO and D3D_SHADER_MACRO are the same pair of strings.
+    static_assert(sizeof(D3DXMACRO) == sizeof(D3D_SHADER_MACRO), "macro layout");
+    IncludeForPreprocess includes(include);
+    // The engine passes the length with the terminating NUL of the text; a NUL inside the text would reach the
+    // parser as a stray token ("Expected identifier near ''" at the last line of the .mfx metadata files).
+    size = static_cast<std::size_t>(static_cast<const char*>(std::memchr(source, 0, size)) ? static_cast<const char*>(std::memchr(source, 0, size)) - source : size);
+    Microsoft::WRL::ComPtr<ID3DBlob> out, errors;
+    const HRESULT hr = D3DPreprocess(source, size, "effect", reinterpret_cast<const D3D_SHADER_MACRO*>(macros),
+                                     &includes, out.GetAddressOf(), errors.GetAddressOf());
+    if (errors) log.assign(static_cast<const char*>(errors->GetBufferPointer()), errors->GetBufferSize());
+    if (FAILED(hr) || !out) return false;
+    text.assign(static_cast<const char*>(out->GetBufferPointer()), out->GetBufferSize());
+    text.erase(std::remove(text.begin(), text.end(), '\0'), text.end());
+    return true;
+}
+
+// Names where a parse error is: the effect file of the last #line before it and the lines around it.
+std::string parseContext(const std::string& text, const std::string& error)
+{
+    const std::size_t at = error.find("line ");
+    if (at == std::string::npos) return std::string();
+    const int target = std::atoi(error.c_str() + at + 5);
+    std::vector<std::string> lines;
+    for (std::size_t from = 0; from <= text.size();) {
+        std::size_t to = text.find('\n', from);
+        if (to == std::string::npos) to = text.size();
+        lines.push_back(text.substr(from, to - from));
+        from = to + 1;
+    }
+    std::string file = "?", out;
+    char head[160];
+    for (int i = 0; i < target && i < static_cast<int>(lines.size()); ++i) {
+        const std::string& l = lines[i];
+        if (l.compare(0, 5, "#line") == 0) {
+            const std::size_t q = l.find('"');
+            if (q != std::string::npos) file = l.substr(q + 1, l.rfind('"') - q - 1);
+        }
+    }
+    std::snprintf(head, sizeof head, "\n  effect file %s, %u bytes of text, %u lines\n", file.c_str(),
+                  static_cast<unsigned>(text.size()), static_cast<unsigned>(lines.size()));
+    out = head;
+    for (int i = std::max(0, target - 3); i < target + 1 && i < static_cast<int>(lines.size()); ++i)
+        out += "  | " + lines[i].substr(0, 100) + "\n";
+    return out;
+}
+
+HRESULT loadEntry(const char* api, LPCVOID source, UINT size, const D3DXMACRO* macros, ID3DXInclude* include,
+                  DWORD, bf2fx::Entry& entry, ID3DXBuffer** errors, Deferred&)
+{
+    if (errors) *errors = nullptr;
+    const bool compiler = std::strcmp(api, "D3DXCreateEffectCompiler") == 0;
+    const char* bytes = static_cast<const char*>(source);
+    std::string text, log;
+    bool ok = true;
+    if (size >= sizeof kEnvelope && !std::memcmp(bytes, kEnvelope, sizeof kEnvelope)) {
+        text.assign(bytes + sizeof kEnvelope, size - sizeof kEnvelope);
+    } else if (size >= 4 && static_cast<unsigned char>(bytes[2]) == 0xFF && static_cast<unsigned char>(bytes[3]) == 0xFE) {
+        // a Direct3D 9 compiled effect (fx_2_0), for example from a cache the D3D9 renderer wrote
+        ok = false;
+        log = "compiled D3D9 effects cannot be loaded by the D3D11 renderer";
+    } else {
+        ok = preprocess(bytes, size, macros, include, text, log);
+    }
+    if (ok) {
+        bf2gfx11::Sm5Backend backend;
+        std::string error;
+        ok = bf2fx::build(text, backend, entry.description, error, nullptr);
+        if (!ok && error == "There were no techniques") {
+            // The .mfx metadata files (RaShaderBM/SM/STM): D3DXCreateEffectCompiler parses them for reflection
+            // and CompileEffect fails. The engine reads its shader bit names from this record; without it the
+            // first mesh aborts with "Couldn't find shader bits".
+            bf2fx::BuildReport reflection;
+            reflection.allowNoTechniques = true;
+            entry.description = bf2fx::Description();
+            if (bf2fx::build(text, backend, entry.description, error, &reflection)) {
+                entry.kind = bf2fx::ReflectionOnlyEntry;
+                entry.compileResult = static_cast<std::uint32_t>(kCompileFailure);
+                entry.log = "There were no techniques\n";
+                return failAsD3dx(entry, compiler, errors);
+            }
+        }
+        if (ok) {
+            for (const bf2fx::Shader& shader : entry.description.shaders)
+                if (!shader.selectorKind && !shader.bytecode.empty())
+                    bf2d9::registerCompiled(shader.bytecode, shader.stage == bf2fx::PixelShader
+                                                                 ? backend.source(shader.bytecode)
+                                                                 : nullptr);
+            entry.fx2.assign(kEnvelope, kEnvelope + sizeof kEnvelope);
+            entry.fx2.insert(entry.fx2.end(), text.begin(), text.end());
+        } else {
+            log = error + parseContext(text, error);
+        }
+    }
+    if (ok) return D3D_OK;
+    bf2d9::log("%s: %s", api, log.c_str());
+    // D3DX creates a compiler for a source it can parse; CompileEffect then reports the failure.
+    entry = {};
+    entry.kind = bf2fx::RefusedEntry;
+    entry.compileResult = static_cast<std::uint32_t>(kCompileFailure);
+    entry.log = log;
+    return failAsD3dx(entry, compiler, errors);
+}

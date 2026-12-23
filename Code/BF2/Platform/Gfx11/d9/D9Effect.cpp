@@ -1,0 +1,17 @@
+// [CHOSEN, not recovered] DX11 renderer: ID3DXEffect, ID3DXEffectCompiler and ID3DXEffectPool on the D3D9 shaped
+// layer. The facade is the one the macOS and Linux ports use (Platform/Gfx/Metal/Effect.cpp); only the compile
+// route and the shader constants differ. Entry points: bf2d9_D3DXCreateEffect and friends (D9.h).
+#include "D9Device.h"
+#include "../fx/Sm5Compiler.h"
+#include <d3dcompiler.h>
+#include <wrl/client.h>
+#include <cstdint>
+
+// The parts of the native route the facade mentions outside it.
+namespace bf2hitch {
+enum Point { ShaderCreate };
+struct Scope { explicit Scope(Point) {} };
+}
+
+#define BF2_FX_FACADE_D3D11 1
+#include "../../Gfx/Metal/Effect.cpp"

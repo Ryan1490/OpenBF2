@@ -1,0 +1,54 @@
+// [CHOSEN, not recovered] DX11 renderer: makes a pixel shader's input layout match a vertex shader.
+// Direct3D 9 connects the two stages by semantic. Direct3D 11 connects them by register, so the pixel shader is
+// compiled again behind an entry point that declares exactly the vertex shader's outputs, in the same order.
+#pragma once
+#include "../../Gfx/Effect/EffectData.h"
+#include "../../Gfx/Effect/FxBuild.h"
+#include "../../Gfx/Effect/FxParser.h"
+#include <string>
+#include <vector>
+
+namespace bf2gfx11 {
+
+// One element of a vertex shader's output signature.
+struct Varying {
+    std::string semantic;    // upper case without index; the position is "POSITION"
+    uint32_t index = 0;
+    uint32_t components = 4;
+    uint32_t reg = 0, firstComponent = 0;
+    bool alone = false;      // the only element of its register, but not all of it
+};
+
+// The vertex shader's outputs in signature order.
+bool vertexOutputs(const bf2fx::Bytes& vertexBytecode, std::vector<Varying>& out, std::string& error);
+
+// The 16-byte rows of constant buffer 0 (the effect's $Globals) that the compiled shader reads, from its disassembly (cb0[N] operands).
+// rows: one bit per row. dynamic: some operand has a run time index, then the rows are not known and every row counts as read.
+bool usedConstantRows(const bf2fx::Bytes& code, std::vector<uint32_t>& rows, bool& dynamic, std::string& error);
+
+// Parameter list "float4 bf2_v0 : SV_Position, ..." for `varyings`.
+std::string linkParameters(const std::vector<Varying>& varyings);
+
+// HLSL to append after the job's wrapper: an entry point "bf2_link" that takes `varyings` and calls job.entry.
+bool linkWrapper(const bf2fx::src::Effect& effect, const bf2fx::ShaderJob& job, const std::vector<Varying>& varyings,
+                 std::string& wrapper, std::string& error);
+
+// Fixed function work D3D9 does after the pixel shader. It becomes part of the linked shader.
+struct PostProcess {
+    uint32_t alphaFunc = 0; // 0 = no alpha test, else D3DCMPFUNC
+    uint32_t fog = 0;       // 0 none, 1 vertex (FOG varying), 2 linear, 3 exp, 4 exp2 (from the depth w)
+    bool none() const { return !alphaFunc && !fog; }
+};
+// The constant buffer (slot b1) the post process reads.
+struct PostConstants { float fogColor[4]; float alphaRef, fogStart, fogEnd, fogDensity; };
+
+// HLSL that calls `entry(varyings)` and applies `post` to its colour, as the entry point "bf2_post". `colorMember`
+// is empty when the entry returns the colour itself, else the struct member that holds COLOR0 of type `returns`.
+std::string postWrapper(const PostProcess& post, const std::vector<Varying>& varyings, const std::string& entry,
+                        const std::string& returns, const std::string& colorMember);
+
+// Return type of a pixel function and the member that holds the colour (empty for a plain colour).
+bool colorOutput(const bf2fx::src::Effect& effect, const bf2fx::ShaderJob& job, std::string& returns,
+                 std::string& member);
+
+} // namespace bf2gfx11

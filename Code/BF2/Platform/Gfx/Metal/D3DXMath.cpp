@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] Native D3DX math, row vectors and row-major matrices.
-#if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK))) && defined(BF2_IMAGE_RENDDX9)
+#if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK)) || defined(BF2_D3DX_PORT)) && defined(BF2_IMAGE_RENDDX9)
+#include <atomic>
 #include "D3DXHelpers.h"
 #include <algorithm>
 #include <cmath>
@@ -36,7 +37,7 @@ float unhalf(std::uint16_t h) {
     return h&0x8000?-f:f;
 }
 class Buffer final : public ID3DXBuffer {
-    ULONG refs=1;
+    std::atomic<ULONG> refs{1};
     Bytes bytes;
 public:
     explicit Buffer(DWORD n):bytes(n) {}

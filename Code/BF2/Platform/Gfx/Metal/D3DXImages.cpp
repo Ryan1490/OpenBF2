@@ -1,14 +1,17 @@
 // [CHOSEN, not recovered] Portable D3DX image codecs; Linux port: issue #36.
-#if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK))) && defined(BF2_IMAGE_RENDDX9)
+#if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK)) || defined(BF2_D3DX_PORT)) && defined(BF2_IMAGE_RENDDX9)
 #include "D3DXHelpers.h"
 #include <algorithm>
 #include <cstring>
 #include <limits>
+#if defined(BF2_D3DX_PORT)
+#include <wincodec.h>
+#elif defined(__APPLE__)
 #include <zlib.h>
-#if defined(__APPLE__)
 #include <ImageIO/ImageIO.h>
 #include <CoreGraphics/CoreGraphics.h>
 #else
+#include <zlib.h>
 #include <cstdio>
 #include <cstdlib>
 #include <csetjmp>
@@ -122,6 +125,8 @@ static bool jpeg(const unsigned char* p,std::size_t size,Image& out) {
     }
     out.data.push_back(std::move(pixels)); return true;
 }
+#elif defined(BF2_D3DX_PORT)
+#include "../../Gfx11/d9/D9ImageCodec.inc"
 #else
 struct JPEGError {
     jpeg_error_mgr base;
@@ -192,6 +197,8 @@ bool metadata(const void* bytes,std::size_t size,D3DXIMAGE_INFO& info) {
 #if defined(__APPLE__)
         CGImageSourceRef source=jpegSource(p,size); const bool ok=jpegInfo(source,i);
         if(source) CFRelease(source); if(!ok) return false;
+#elif defined(BF2_D3DX_PORT)
+        if(!wicInfo(p,size,i)) return false;
 #else
         if(!readJPEG(p,size,i,nullptr)) return false;
 #endif
@@ -209,6 +216,9 @@ bool metadata(const void* bytes,std::size_t size,D3DXIMAGE_INFO& info) {
         i.Width=be32(p+16); i.Height=be32(p+20); i.Format=D3DFMT_A8R8G8B8; i.ImageFileFormat=D3DXIFF_PNG;
     } else if(size>=54 && p[0]=='B' && p[1]=='M') {
         i.Width=u32(p+18); unsigned h=u32(p+22); i.Height=h&0x80000000u?0u-h:h; i.Format=D3DFMT_X8R8G8B8; i.ImageFileFormat=D3DXIFF_BMP;
+#if defined(BF2_D3DX_PORT)
+        if(u16(p+28)==32) i.Format=D3DFMT_A8R8G8B8; // as d3dx9_43
+#endif
     } else {
         unsigned type=p[2],bits=p[16],b=type==1 || type==9?p[7]:bits;
         if(type!=1 && type!=2 && type!=3 && type!=9 && type!=10 && type!=11) return false;
@@ -304,9 +314,17 @@ static bool bmp(const unsigned char* p,std::size_t size,Image& out) {
         const auto* pixel=p+offset+row*((rawh&0x80000000u)?y:h-y-1)+x*(bits/8);
         if(bits==8) { if(*pixel>=count) return false; pixel=p+paletteOffset+*pixel*4; }
         auto* dst=data.data()+(std::size_t(y)*w+x)*4; std::memcpy(dst,pixel,3); dst[3]=255;
+#if defined(BF2_D3DX_PORT)
+        if(bits==32) dst[3]=pixel[3]; // as d3dx9_43
+#endif
     }
-    out.info={w,h,1,1,D3DFMT_X8R8G8B8,D3DRTYPE_TEXTURE,D3DXIFF_BMP}; out.data.push_back(std::move(data)); return true;
+    out.info={w,h,1,1,D3DFMT_X8R8G8B8,D3DRTYPE_TEXTURE,D3DXIFF_BMP};
+#if defined(BF2_D3DX_PORT)
+    if(bits==32) out.info.Format=D3DFMT_A8R8G8B8;
+#endif
+    out.data.push_back(std::move(data)); return true;
 }
+#if !defined(BF2_D3DX_PORT)
 static bool png(const unsigned char* p,std::size_t size,Image& out) {
     if(size<33 || be32(p+8)!=13 || std::memcmp(p+12,"IHDR",4)) return false;
     const unsigned w=be32(p+16),h=be32(p+20),depth=p[24],type=p[25];
@@ -348,6 +366,7 @@ static bool png(const unsigned char* p,std::size_t size,Image& out) {
     }
     out.info={w,h,1,1,D3DFMT_A8R8G8B8,D3DRTYPE_TEXTURE,D3DXIFF_PNG}; out.data.push_back(std::move(data)); return true;
 }
+#endif
 bool parse(const void* bytes,std::size_t size,Image& out) {
     if(!bytes) return false; Image temp; const auto* p=static_cast<const unsigned char*>(bytes); bool ok;
     if(size>=4 && !std::memcmp(p,"DDS ",4)) ok=dds(p,size,temp);
@@ -361,7 +380,7 @@ bool parse(const void* bytes,std::size_t size,Image& out) {
 // device RGB (the stored values, no colour-profile conversion). A source format with alpha bits
 // keeps them in the PNG; JPEG has no alpha. D3DX9's own encoder settings (JPEG quality, PNG
 // chunks) are not reproduced: only the file format is the contract.
-#if !defined(__APPLE__)
+#if !defined(__APPLE__) && !defined(BF2_D3DX_PORT)
 struct JPEGWriter {
     jpeg_compress_struct codec={};
     JPEGError error={};
@@ -437,6 +456,8 @@ static bool encodeRaster(const Image& im,D3DXIMAGE_FILEFORMAT format,Bytes& out)
     if(ok) { const auto* p=CFDataGetBytePtr(data); out.assign(p,p+CFDataGetLength(data)); }
     if(data) CFRelease(data);
     return ok;
+#elif defined(BF2_D3DX_PORT)
+    return wicEncode(rgba,i.Width,i.Height,alpha,format,out);
 #else
     return encodeLinuxRaster(rgba,i.Width,i.Height,alpha,format,out);
 #endif

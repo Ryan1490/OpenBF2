@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] D3D-packed color conversion and CPU image filtering.
-#if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK))) && defined(BF2_IMAGE_RENDDX9)
+#if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK)) || defined(BF2_D3DX_PORT)) && defined(BF2_IMAGE_RENDDX9)
 #include "D3DXHelpers.h"
 #include <algorithm>
 #include <cmath>
@@ -142,9 +142,19 @@ static std::vector<Weight> weights(unsigned x,unsigned src,unsigned dst,DWORD fi
     auto add=[&](int i,double w) { if(w>0) out.push_back({boundary(i,src,mirror),w}); };
     const double scale=double(src)/dst,u=(x+.5)*scale-.5;
     if(src==dst) add(x,1);
+#if defined(BF2_D3DX_PORT)
+    // measured against d3dx9_43 (d9test)
+    else if(filter==D3DX_FILTER_POINT) add(int((std::uint64_t(x)*((std::uint64_t(src)<<16)/dst))>>16),1); // 16.16 steps
+#else
     else if(filter==D3DX_FILTER_POINT) add(int(std::floor(u+.5)),1);
+#endif
     else if(filter==D3DX_FILTER_LINEAR) { int a=int(std::floor(u)); double t=u-a; add(a,1-t); add(a+1,t); }
-    else if(filter==D3DX_FILTER_BOX) { add(x*2,src==1?1:.5); if(src>1) add(x*2+1,.5); }
+#if defined(BF2_D3DX_PORT)
+    else if(filter==D3DX_FILTER_BOX && (src==2*dst || src==1)) { // any other ratio is the triangle filter below
+#else
+    else if(filter==D3DX_FILTER_BOX) {
+#endif
+        add(x*2,src==1?1:.5); if(src>1) add(x*2+1,.5); }
     else {
         // Integrate a triangular reconstruction kernel over the destination
         // footprint. This gives each covered source texel its area contribution.
@@ -160,7 +170,9 @@ bool convert(const void* src,D3DFORMAT sf,unsigned sw,unsigned sh,unsigned sp,vo
     if(filter&~0x6f000fu) stop("bf2d3dx::convert filter flags");
     const unsigned mode=filter&15;
     if(mode<1 || mode>5) return false;
+#if !defined(BF2_D3DX_PORT)
     if(mode==5 && (dw!=std::max(1u,sw/2) || dh!=std::max(1u,sh/2)) && (sw!=dw || sh!=dh)) return false;
+#endif
     const auto* a=static_cast<const unsigned char*>(src); auto* b=static_cast<unsigned char*>(dst);
     // Preserve compressed blocks and floating-point payloads for exact copies.
     if(sw==dw && sh==dh && sf==df && !key && !(filter&(D3DX_FILTER_SRGB_IN|D3DX_FILTER_SRGB_OUT))) {
