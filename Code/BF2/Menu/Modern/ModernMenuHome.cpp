@@ -133,6 +133,10 @@ void Home::bind()
     model.Bind("version", &m_version);
     model.Bind("message", &m_message);
     model.Bind("weather", &m_weather);
+    model.Bind("shaderWork", &m_shaderWork);
+    model.Bind("shaderPart", &m_shaderPart);
+    model.Bind("shaderCount", &m_shaderCount);
+    model.Bind("shaderNote", &m_shaderNote);
     model.Bind("running", &m_running);
     model.Bind("alive", &m_alive);
     model.Bind("profiles", &m_profiles);
@@ -654,6 +658,15 @@ void Home::refresh(Page page, bool still)
     put(m_alive, m_game.alive(), "alive");
     const std::string weather = m_game.weather();
     put(m_weather, Rml::String(weather.empty() ? weather : m_text(weather)), "weather");
+    const ShaderWork made = page == Page::Home && !m_running ? m_game.shaderWork() : ShaderWork();
+    m_turns = m_turns || (made.stage != ShaderWork::None) != m_shaderWork;
+    put(m_shaderWork, made.stage != ShaderWork::None, "shaderWork");
+    if (m_shaderWork)
+    {
+        put(m_shaderPart, made.percent(), "shaderPart");
+        put(m_shaderCount, Rml::String(made.count()), "shaderCount");
+        put(m_shaderNote, Rml::String(m_text(made.stage == ShaderWork::Listing ? "shaders.listing" : made.stage == ShaderWork::Paused ? "shaders.paused" : "shaders.play")), "shaderNote");
+    }
     if (!m_message.empty() && now > m_messageUntil)
     {
         put(m_message, Rml::String(), "message");

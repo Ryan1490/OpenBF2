@@ -35,6 +35,8 @@ struct SettingRow
     int         cpu = 0, gpu = 0, memory = 0;   // 0 to 3
     bool        waits = false;              // chosen, not in force yet
     bool        lightened = false;          // by the level or the wanted frame rate
+    bool        off = false;                // cannot be changed now
+    std::string why, whyAbout;              // the names of a text that says so, or what else is to know, and of what "#" in it stands for
 };
 
 // An action and its two keys. A key is written as the keyboard calls it, or is the name of a text after "@".

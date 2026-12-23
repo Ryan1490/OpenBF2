@@ -78,6 +78,9 @@ image.textureMips=1 | Yes
 video.viewDistance | View distance | Share of the distance the map was made for. Lower it last: beyond it nothing can be seen, enemies included.
 video.viewDistance.unit | %%
 
+light.sunRays | Sun rays | The light is seen in the haze, between trees and buildings. Needs the sun's shadows on the whole map.
+light.sunRays=0 | No
+light.sunRays=1 | Yes
 weather.surfaces | Wet and snowy | In rain and snow walls, the ground, vehicles, soldiers and weapons get wet or white in the open, and dry under a roof.
 weather.surfaces=0 | No
 weather.surfaces=1 | Yes
@@ -109,6 +112,9 @@ video.lights=0 | None
 video.lights=1 | 50 m
 video.lights=2 | 100 m
 video.lights=3 | 200 m
+shadows.contact | Contact shadow | Darkens the foot of things and soldiers, where they touch the ground.
+shadows.contact=0 | No
+shadows.contact=1 | Yes
 video.shadows | Computed shadows | No: no computed shadow, neither those of 2005 nor the complete ones.
 video.shadows=0 | No
 video.shadows=3 | Yes
@@ -707,6 +713,7 @@ tab.display | Display | Window, resolution and frame rate.
 tab.hud | HUD | Crosshair, minimap and pointer during a match.
 tab.maps | Maps | Pictures, minimaps and cards of the maps, entering a match, navigation meshes.
 group.rate | FRAME RATE
+group.renderer | RENDERING
 group.edges | SHARPNESS
 group.distance | DISTANCES AND DETAIL
 group.light | LIGHT AND EFFECTS
@@ -930,3 +937,25 @@ arrange.block.player | Player
 arrange.block.version | Version
 arrange.block.result | Result
 arrange.block.sides | Sides
+
+# The graphics engine and the shaders that are made ahead. "#": the engine in use, or "ready / all".
+screen.renderer | Graphics engine | Direct3D 9 is that of the original game. DirectX 12 is new: it adds the contact shadow and the sun rays. A card that cannot do it goes to DirectX 11 by itself. One choice for all profiles.
+screen.renderer=d3d9 | Direct3D 9
+screen.renderer=dx11 | DirectX 11
+screen.renderer=dx12 | DirectX 12
+screen.renderer.fellBack | What was chosen could not start on this machine. In use: #.
+screen.renderer.needed | Needs DirectX 12: tab Display, graphics engine.
+shaders.rebuild | Shader cache | Empties the shaders that were made for this mod and makes them again. Of use when things have wrong colours or are missing. The game can be used meanwhile.
+shaders.rebuild=make | Make again
+shaders.rebuild=sure | Confirm
+shaders.rebuild=busy | At work…
+shaders.sure | All shaders made for this mod will be made again. A second click on "Confirm" starts it.
+shaders.starting | Cache emptied: the shaders are being made again.
+shaders.going | Preparing the shaders: #
+shaders.listing | Looking for the shaders of the mod…
+shaders.paused | The shaders wait.
+shaders.done | The shaders are ready.
+shaders.failed | The shaders were not all made: the work stopped before the end.
+shaders.atMenu | Only at the main menu, not during a match.
+shaders.title | Preparing the shaders
+shaders.play | A match can be started meanwhile.
