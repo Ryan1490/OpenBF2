@@ -75,7 +75,7 @@ void orders()
 {
     const std::vector<int> none, two = { 217, 219 };
     std::vector<Act> acts = actsOf(Leader, Attack, at(Aim::Flag, 2), none, none);
-    check(acts.size() == 2 && acts[0].kind == Act::Stance && acts[0].who == -1 && acts[0].job == command::StanceFree && acts[1].kind == Act::ToSquad && acts[1].order == OrderTakeFlag,
+    check(acts.size() == 2 && acts[0].kind == Act::Stance && acts[0].who == -1 && acts[0].job == command::StanceFree && acts[1].kind == Act::ToSquad && acts[1].order == OrderAttack,
           "a flag of theirs is taken, by all of the squad");
     acts = actsOf(Leader, Attack, at(Aim::Ground), none, none);
     check(acts.back().order == OrderAttack && acts.back().where == Act::There, "a place is attacked");
@@ -93,12 +93,22 @@ void orders()
 
     const std::vector<int> squads = { 2, 4 };
     acts = actsOf(Commander, Attack, at(Aim::Flag, 2), none, squads);
-    check(acts.size() == 2 && acts[0].kind == Act::FromCommander && acts[0].who == 2 && acts[1].who == 4 && acts[0].order == OrderTakeFlag, "a commander orders squads");
+    check(acts.size() == 2 && acts[0].kind == Act::FromCommander && acts[0].who == 2 && acts[1].who == 4 && acts[0].order == OrderAttack, "a commander orders squads");
     check(actsOf(Commander, Follow, at(Aim::Ground), none, squads).empty() && actsOf(Commander, Attack, at(Aim::Ground), none, none).empty(), "none follows him, and he has to say which one");
     acts = actsOf(Leader, Artillery, at(Aim::Ground));
     check(acts.size() == 1 && acts[0].kind == Act::Request && acts[0].order == AsksArtillery, "a leader asks for the guns");
     acts = actsOf(Commander, Crate, at(Aim::Ground));
     check(acts.size() == 1 && acts[0].kind == Act::Use && acts[0].job == command::AssetCrate, "a commander has a crate dropped");
+
+    // The game has a mark for 4 to 9 alone, and ends itself for any other order on a place (OrderMarker.cpp).
+    bool marked = true;
+    for (int chair = Member; chair <= Commander; ++chair)
+        for (int deed = 0; deed < kDeeds; ++deed)
+            for (int kind = Aim::Nothing; kind <= Aim::Post; ++kind)
+                for (int side = 0; side < 3; ++side)
+                    for (const Act& act : actsOf(static_cast<Chair>(chair), static_cast<Deed>(deed), at(static_cast<Aim::Kind>(kind), side, 12), none, chair == Commander ? squads : none))
+                        marked = marked && ((act.kind != Act::ToSquad && act.kind != Act::FromCommander) || (act.order >= OrderMove && act.order <= OrderMine));
+    check(marked, "whatever he looks at, the game has a mark for the order");
 }
 
 void line()

@@ -113,7 +113,7 @@ std::vector<Act> actsOf(Chair chair, Deed deed, const Aim& aim, const std::vecto
     switch (deed)
     {
     case Attack:
-        order = aim.kind == Aim::Flag && aim.side != 1 ? OrderTakeFlag : OrderAttack;
+        order = OrderAttack;                    // a flag as well: 10 is for the object of one, which the game itself never sends (BF2HudManager::sendOrder)
         job = command::JobTake;
         break;
     case Cover:
