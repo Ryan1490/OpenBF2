@@ -1237,6 +1237,39 @@ Wheel discovery follows allocation. The existing tick and material-change paths
 the material-pair sound through the proportional controller. Dedicated images leave
 the carrier null.
 
+## Local ambience and vehicle audio inputs
+
+[CHOSEN, not recovered] [Sound design #21](https://github.com/Ryan1490/OpenBF2/issues/21).
+The client classifies looping ambient recordings once. Only single-subject
+recordings or explicit ambient roles respond. A generic bed, a mixed list,
+a timed effect or an unknown subject keeps its authored envelope. For a known
+single-subject template use `ObjectTemplate.soundCategory ambience` and
+`ObjectTemplate.soundRole insects`, `birds`, `wildlife`, `wind`, or
+`vegetation`. Use `bed` to preserve the original level. The three internal
+template bits used for explosion bass carry the control only for Ambience.
+There is no new virtual method or file format. `sound.setProperty "local-ambience" 0`
+disables both observations and gain changes. Disabling the sound rework does the same.
+
+At audio ticks the OpenAL voice reports nearby audible weapon events and blasts.
+A moving aircraft loop above the listener can also disturb wildlife. The engine
+retains sixteen neighbourhoods, keyed by distance in three dimensions. A 2D
+ambient samples the listener position, a 3D source its own. Wind and foliage
+follow the existing shelter signal. No additional rays, voices or object scans
+are needed. The effect changes gain only, so authored timing, object stops and
+the weather and speed loops remain independent.
+
+`EngineSound::driveState` is a client snapshot for the current engine update,
+after computing the normalized audio RPM. Supply the actual wheel material or a
+negative sentinel. Reduced network precision can limit the command to its sign.
+The raw gear is retained even if the existing playback later clamps it.
+`WheelSound::wheelState` must be sampled before Spring consumes collision data.
+No collision observed does not prove a wheel is airborne. Invalid readings
+are unavailable, including mechanical load, slip, angular speed and compression.
+Neither query runs in the current production mix. No data crosses the network.
+
+Run `Code\Tests\sound_environment.cmd` from a Visual Studio developer prompt
+for synthetic role, neighbourhood, return timing and mechanical-state checks.
+
 ## Client material effects
 
 Persistent explosion effects append to their list, so player visits and ageing follow
