@@ -1,8 +1,9 @@
 // [CHOSEN, not recovered] docs/weather.md. A block of colours made darker without unpacking it shows what the same block shows when it is
-// unpacked first, and how bright a picture is comes out as from its texels: BF2/Geom/Weather/DimTexels.h against a decoder that does
+// unpacked first, and how bright a picture or a puff is comes out as from its texels: BF2/Geom/Weather/DimTexels.h against a decoder that does
 // nothing clever.
 #include "../BF2/Geom/Weather/DimTexels.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -47,6 +48,28 @@ float alphaOf(int kind, const unsigned char* block, int i)
     if (block[0] > block[1])
         return ((8 - code) * a + (code - 1) * b) / 7;
     return code == 6 ? 0.0f : code == 7 ? 1.0f : ((6 - code) * a + (code - 1) * b) / 5;
+}
+
+// The lower end of a puff of snow: as bright as a whole as with the white that is cut off, and no change where nothing is.
+int puffs(std::mt19937& random)
+{
+    std::uniform_real_distribution<float> share(0.0f, 1.0f);
+    int failed = 0;
+    for (int i = 0; i < 20000; ++i)
+    {
+        const float strength = 6.0f * share(random), high = 0.2f + 0.8f * share(random), low = high * share(random);
+        const float lower = lowerEnd(strength, high, low);
+        double seen = 0.0;
+        for (int k = 0; k < 500; ++k)
+            seen += std::min(strength * (low + (high - low) * (k + 0.5f) / 500.0f), 1.0f) / 500.0;
+        const double now = 0.5 * std::min(strength * high, 1.0f) * (1.0 + lower / high);
+        const bool cut = strength * high > 1.0f;
+        if (std::fabs(seen - now) > 0.002 || lower < low - 0.0001f || lower > high + 0.0001f || (!cut && lower != low))
+            ++failed;
+    }
+    if (failed)
+        std::printf("puffs of snow: %d of 20000 have another brightness\n", failed);
+    return failed ? 1 : 0;
 }
 
 int bright(std::mt19937& random)
@@ -119,6 +142,7 @@ int main()
     failed += out[0] != 100 || out[1] != 50 || out[2] != 0 || out[3] != 77;
     failed += turned == 0 || equal == 0 || three == 0;           // each of the cases has been there
     failed += bright(random);
+    failed += puffs(random);
     std::printf("weather mirrors: %s, %d blocks changed the order of their colours, %d have one colour left\n", failed ? "FAILED" : "all passed", turned, equal);
     return failed ? 1 : 0;
 }

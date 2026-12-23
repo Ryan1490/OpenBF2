@@ -38,11 +38,25 @@ static void psmParticleCopyParameters(unsigned char* destination, unsigned char*
 }
 
 // [CHOSEN, not recovered] docs/weather.md: the third and the fourth of those are the two colours of the effect, and how much of the light it takes.
-static void psmPaintSnow(unsigned char* parameters, const ::renddx9abi::HostString& name, void* texture, void* region)
+// And the shade and the chance that the game puts into each puff: psmShadeSnow.
+static weatherfx::SnowPuff psmPaintSnow(unsigned char* parameters, const ::renddx9abi::HostString& name, void* texture, void* region)
 {
-    if (weatherfx::active())
-        weatherfx::paintSnow(name, static_cast<const dx9rend::EngineTexture*>(texture), static_cast<const dx9rend::TextureAtlasEntry*>(region),
-                             &psmDrawField<float>(parameters, 0x20), &psmDrawField<float>(parameters, 0x30), psmDrawField<float>(parameters, 0x2C));
+    const weatherfx::SnowPuff none = { 0.0f, 1.0f };
+    if (!weatherfx::active())
+        return none;
+    return weatherfx::paintSnow(name, static_cast<const dx9rend::EngineTexture*>(texture), static_cast<const dx9rend::TextureAtlasEntry*>(region),
+                                &psmDrawField<float>(parameters, 0x20), &psmDrawField<float>(parameters, 0x30), psmDrawField<float>(parameters, 0x2C));
+}
+static weatherfx::SnowPuff psmPuffs[10], psmNsaPuffs[10];          // by the place of the effect in its batch
+
+// `strength`: of one corner, and by how much chance alters it after that.
+static void psmShadeSnow(const weatherfx::SnowPuff& puff, float high, bool upper, float* strength)
+{
+    if (puff.strength <= 0.0f)
+        return;
+    if (!upper)
+        strength[0] = weatherfx::lowerEndOf(puff, high, strength[0]);
+    strength[1] *= puff.left;
 }
 
 // PE 0x1016F740
@@ -132,8 +146,8 @@ static unsigned int psmBatchSortedParticles(unsigned char* renderer, unsigned in
         // PE 100D4CE0 is map::operator[], including insertion on a missing ID.
         unsigned char* descriptor = reinterpret_cast<unsigned char*>(psmLookupParticleTemplate(id));
         psmParticleCopyParameters(psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112, descriptor + 0x13C);
-        psmPaintSnow(psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112, psmDescriptor0<::renddx9abi::HostString>(descriptor, 0x240),
-                     psmParticleDescriptorTexture(descriptor), psmDescriptor0<void*>(descriptor, 0x260));      // [CHOSEN, not recovered]
+        psmPuffs[count] = psmPaintSnow(psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112,       // [CHOSEN, not recovered]
+            psmDescriptor0<::renddx9abi::HostString>(descriptor, 0x240), psmParticleDescriptorTexture(descriptor), psmDescriptor0<void*>(descriptor, 0x260));
         ++count;
     }
     psmParticleParameter(renderer, 0x1DE8)->setValue(psmSpriteField<void*>(renderer, 0x1DC8), 0);
@@ -198,6 +212,8 @@ static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* par
         psmDrawField<float>(vertex, 0x24) = static_cast<float>(corners[i][1]) - psmDrawField<float>(particle, 0x38);
         psmDrawField<float>(vertex, 0x28) = corners[i][1] > 0 ? psmDrawField<float>(particle, 0xC) : minimumSize;
         psmDrawField<unsigned int>(vertex, 0x2C) = psmDrawField<unsigned int>(particle, 0x10);
+        if (!additive)                                          // [CHOSEN, not recovered]
+            psmShadeSnow(psmPuffs[static_cast<int>(descriptorIndex)], psmDrawField<float>(particle, 0xC), corners[i][1] > 0, &psmDrawField<float>(vertex, 0x28));
         ::memcpy(vertex + 0x30, particle + 0x3C, 12);
         psmDrawField<short>(vertex, 0x3C) = static_cast<short>(corners[i][0] > 0 ? 0x7FFF : 0x8000);
         psmDrawField<short>(vertex, 0x3E) = static_cast<short>(corners[i][1] > 0 ? 0x7FFF : 0x8000);

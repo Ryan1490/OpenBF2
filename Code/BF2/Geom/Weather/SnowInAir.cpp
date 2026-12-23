@@ -1,6 +1,8 @@
-// [CHOSEN, not recovered] docs/weather.md. What wheels, rotors, steps and shots throw up from snow. A mod paints it several times as white as a
-// screen can be, for the light of a clear day: under clouds it would stay that white, over snow that does not. Here it goes no further than
-// the snow on the ground. These effects are known by their names, as the material is; a fire among them has a colour, and keeps it.
+// [CHOSEN, not recovered] docs/weather.md. What wheels, rotors, steps and shots throw up from snow. A mod paints it for the light of a clear day,
+// often several times as white as a screen can be: under clouds it would stay that white, and what is grey would be darker than the snow
+// below. Here all of it is as much darker than on a clear day as that snow is. The game draws each puff black at its lower end, which nobody
+// sees of one that is four times white; with colours that fit on the screen one would, so that end is raised (lowerEnd). These effects are
+// known by their names, as the material is; a fire among them has a colour, and keeps it.
 
 #ifdef BF2_IMAGE_RENDDX9
 
@@ -94,28 +96,45 @@ void snowHere(float colour[3])
 
 } // namespace
 
-void paintSnow(const std::string& name, const dx9rend::EngineTexture* texture, const dx9rend::TextureAtlasEntry* part, float* first, float* second,
-               float lit)
+SnowPuff paintSnow(const std::string& name, const dx9rend::EngineTexture* texture, const dx9rend::TextureAtlasEntry* part, float* first, float* second,
+                   float lit)
 {
+    SnowPuff puff = { 0.0f, 1.0f };
     if (!g_look.shown || !g_LightManager || !g_Terrain || !ofSnow(name))
-        return;
+        return puff;
     const void* const key = part ? static_cast<const void*>(part) : texture;
     std::map<const void*, float>::iterator bright = g_bright.find(key);
     if (bright == g_bright.end())
         bright = g_bright.insert(std::make_pair(key, brightnessOf(texture, part))).first;
     float snow[3];
     snowHere(snow);
+    // What the shader takes for its light: on a clear day, and in this picture.
     const Vec3 sun = g_LightManager->getEffectSunColor();
-    const float light[3] = { sun.x, sun.y, sun.z };
+    const float clear[3] = { g_look.smoke.x, g_look.smoke.y, g_look.smoke.z }, now[3] = { sun.x, sun.y, sun.z };
     float* const colours[2] = { first, second };
     for (float* const colour : colours)
     {
         const float high = std::max(std::max(colour[0], colour[1]), colour[2]), low = std::min(std::min(colour[0], colour[1]), colour[2]);
-        if (low >= 0.8f * high)
-            for (int k = 0; k < 3; ++k)
-                colour[k] = std::min(colour[k], snow[k] / std::max(0.02f, (1.0f + (light[k] - 1.0f) * lit) * bright->second));
+        if (low < 0.8f * high || high <= 0.0f)
+            continue;
+        float strength = 0.0f;
+        for (int k = 0; k < 3; ++k)
+        {
+            // No whiter than white on a clear day, and white has the colour of the snow.
+            const float own = colour[k] * (1.0f + (clear[k] - 1.0f) * lit), shown = std::min(own, 1.0f / std::max(0.05f, bright->second));
+            strength = std::max(strength, own * bright->second);
+            colour[k] = shown * snow[k] / std::max(0.02f, 1.0f + (now[k] - 1.0f) * lit);
+        }
+        if (strength > puff.strength)
+        {
+            puff.strength = strength;
+            puff.left = std::max(std::max(colour[0], colour[1]), colour[2]) / high;
+        }
     }
+    return puff;
 }
+
+float lowerEndOf(const SnowPuff& puff, float high, float low) { return lowerEnd(puff.strength, high, low); }
 
 void forgetSnow() { g_bright.clear(); }
 

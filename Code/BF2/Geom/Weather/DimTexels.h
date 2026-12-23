@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] docs/weather.md. Makes the texels of a compressed or plain picture greyer and darker without
-// unpacking it: a DXT block is two colours and a choice between them for each of its sixteen texels. And how bright a picture is.
+// unpacking it: a DXT block is two colours and a choice between them for each of its sixteen texels. And how bright a picture is, or a puff
+// that is drawn with one.
 // Free of the game and of Direct3D: Tests/weather_mirrors.cpp.
 
 #ifndef GEOM_WEATHER_DIMTEXELS_H
@@ -70,6 +71,17 @@ inline void dimPlain(const Dimming& how, const unsigned char* from, unsigned cha
     to[1] = static_cast<unsigned char>(g + 0.5f);
     to[2] = static_cast<unsigned char>(r + 0.5f);
     to[3] = from[3];
+}
+
+// The game draws a puff of smoke brighter at its upper end (`high`) than at the lower one (`low`), both times `strength`, and what gets
+// brighter than 1 is cut off. What the lower end has to be when nothing is cut, for a puff that is as bright as a whole.
+inline float lowerEnd(float strength, float high, float low)
+{
+    const float top = strength * high, bottom = strength * low;
+    if (top <= 1.0f || low >= high)
+        return low;
+    const float cut = bottom < 1.0f ? 1.0f - bottom : 0.0f;
+    return high * (1.0f - cut * cut / (top - bottom));
 }
 
 // How bright what is seen of a picture is: light / weight, where each texel counts by its alpha.

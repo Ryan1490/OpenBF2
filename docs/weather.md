@@ -215,9 +215,11 @@ While snow lies, a step, a wheel, a rotor, a bullet and an explosion sound and l
 puddles. Where the mod has nothing for a pair of materials, it stays with the ground that the map has there. **It is sound and picture
 alone**: damage, grip, penetration and the bots go by the material of the map.
 
-What is thrown up from snow gets no whiter than the snow on the ground (`SnowInAir.cpp`). Mods paint it several times as white as a screen can be,
-for the light of a clear day, and under clouds it would stay that white. An effect is one of snow when its name has `snow` in it and its colour
-is grey; how bright its picture is counts too. The fire of an explosion in the snow keeps its colour.
+What is thrown up from snow has the light of the snow on the ground (`SnowInAir.cpp`): what is white on a clear day is as white as that. Mods
+paint it several times as white as a screen can be, and under clouds it would stay so. An effect is one of snow when its name has `snow` in it
+and its colour is grey; how bright its picture is counts too. The fire of an explosion in the snow keeps its colour. The game draws the lower
+end of each puff darker, black when the effect has `selfShadowIntensity 0`. On a clear day the white that is cut off hides that; here the lower
+end is raised until the puff is as bright as a whole as it is then.
 
 **Shaders.** A mod can bring its own versions of the engine's: [Engine shaders](engine-shaders.md#shaders-of-a-mod).
 

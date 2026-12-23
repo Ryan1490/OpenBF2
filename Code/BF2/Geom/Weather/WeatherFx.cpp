@@ -270,7 +270,7 @@ void colour()
         case Sky:     given = under(own); break;
         case TreeSun: given = times(own, trees * g_look.sunLeft); break;
         case TreeSky: given = times(under(own), trees); break;
-        case Open:    given = inTheOpen(own, ground); break;
+        case Open:    given = inTheOpen(own, ground); g_look.smoke = own; break;
         }
         given = lighted(given);
         g_kept[i].own = own;

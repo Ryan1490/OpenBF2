@@ -254,8 +254,8 @@ static unsigned int psmBatchNsaParticles(unsigned char* renderer, unsigned int b
         unsigned char* descriptor = reinterpret_cast<unsigned char*>(psmLookupParticleTemplate(id));
         psmParticleCopyParameters(psmNsaField<unsigned char*>(renderer, 0x564) + count * 112, descriptor + 0x12C);
         dx9rend::TextureAtlasEntry* const region = psmDescriptor4<dx9rend::TextureAtlasEntry*>(descriptor, 0x254);
-        psmPaintSnow(psmNsaField<unsigned char*>(renderer, 0x564) + count * 112, psmDescriptor4<::renddx9abi::HostString>(descriptor, 0x234),
-                     region ? region->page : psmDescriptor4<dx9rend::EngineTexture*>(descriptor, 0x250), region);      // [CHOSEN, not recovered]
+        psmNsaPuffs[count] = psmPaintSnow(psmNsaField<unsigned char*>(renderer, 0x564) + count * 112,        // [CHOSEN, not recovered]
+            psmDescriptor4<::renddx9abi::HostString>(descriptor, 0x234), region ? region->page : psmDescriptor4<dx9rend::EngineTexture*>(descriptor, 0x250), region);
         ++count;
     }
     psmNsaParameter(renderer, 0x584)->setValue(psmNsaField<void*>(renderer, 0x564), 0);
@@ -324,6 +324,8 @@ static void psmWriteNsaParticleVertices(unsigned char* renderer, unsigned char* 
         ::memcpy(vertex + 0x20, particle + 0x98 + 12 * corners[i], 12);
         psmDrawField<float>(vertex, 0x2C) = uvs[i][1] > 0 ? psmDrawField<float>(particle, 0x48) : minimumSize;
         psmDrawField<unsigned int>(vertex, 0x30) = psmDrawField<unsigned int>(particle, 0x4C);
+        psmShadeSnow(psmNsaPuffs[static_cast<int>(descriptorIndex)], psmDrawField<float>(particle, 0x48), uvs[i][1] > 0,     // [CHOSEN, not recovered]
+                     &psmDrawField<float>(vertex, 0x2C));
         ::memcpy(vertex + 0x34, particle + 0x1C, 8);
         ::memcpy(vertex + 0x3C, particle + 0x40, 8);
         psmDrawField<short>(vertex, 0x44) = uvs[i][0];

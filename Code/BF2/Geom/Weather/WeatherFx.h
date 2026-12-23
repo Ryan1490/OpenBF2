@@ -91,9 +91,16 @@ inline float smokeThroughMist(const Vec3& place)
 // The metres within which it hides a spot on a wall. 0: it hides none.
 float mistHides();
 // An effect by its name, its picture (`part`: what it has of an atlas, or 0) and the two colours that its shader multiplies with the light for
-// smoke, or with so much of it (`lit`, 0 to 1). One of snow gets no whiter than the snow on the ground (SnowInAir.cpp); the others stay.
-void paintSnow(const std::string& name, const dx9rend::EngineTexture* texture, const dx9rend::TextureAtlasEntry* part, float* first, float* second,
-               float lit);
+// smoke, or with so much of it (`lit`, 0 to 1). One of snow gets the light of the snow on the ground (SnowInAir.cpp); the others stay.
+struct SnowPuff
+{
+    float strength;                     // how bright the brighter of its colours is on a clear day, where 1 is white; 0: not one of snow
+    float left;                         // what is left of that colour
+};
+SnowPuff paintSnow(const std::string& name, const dx9rend::EngineTexture* texture, const dx9rend::TextureAtlasEntry* part, float* first, float* second,
+                   float lit);
+// The strength that the game gives the lower end of each puff of it: `low`, of `high` at the upper one.
+float lowerEndOf(const SnowPuff& puff, float high, float low);
 void forgetSnow();
 // Nothing of what is at this place is seen from here, for the clouds that it flies in.
 bool inClouds(const Vec3& place);
@@ -127,6 +134,7 @@ struct Look
     float  sunLeft, sunMean, trunks;    // what the clouds leave of the sun: over the camera, and on the whole
     float  skyShare, sunShare;          // of the light that a colour has baked in, a place under the sky and the sun is left so much
     float  groundSky;                   // how bright the light of the sky on the ground is, as its shader gets it
+    Vec3   smoke;                       // the light that the map has for smoke and dust, on a clear day
     float  flash;                       // of all the lightning there is now, at the camera
     float  windX, windZ;                // metres per second, where it goes
     Vec3   sun;                         // the way to it
