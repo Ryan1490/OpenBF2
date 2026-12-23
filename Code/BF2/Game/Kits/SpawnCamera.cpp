@@ -15,6 +15,7 @@
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
+#include "../Objects/Game/Soldier.h"
 #include "../../Physics/HeightmapCluster.h"
 #include "../../Core/Ids.h"
 #include "../../Math/Mat4.h"
@@ -56,6 +57,9 @@ struct State
     bool  leaps = false;
     float enters = 0.0f;                    // 0: not on the way in
     bool  held = false;                     // the last picture of the page, before the way in
+    Point head = { 0.0f, 0.0f, 0.0f };      // of the mate `headOf`, from where he stands
+    Point stands = { 0.0f, 0.0f, 0.0f }, speed = { 0.0f, 0.0f, 0.0f };      // he himself
+    int   headOf = -1;
     Point last = { 0.0f, 0.0f, 0.0f };      // his eyes in the picture before, and for how long they have been in one place
     float rests = 0.0f, waits = 0.0f;
     double clock = 0.0;
@@ -152,17 +156,42 @@ bool spotOf(int id, Point& spot)
     return true;
 }
 
-bool shoulderOf(int id, View& view)
+bool shoulderOf(int id, float step, View& view, Point& moved)
 {
+    moved = Point{ 0.0f, 0.0f, 0.0f };
     world::IPlayer* const mate = id >= 0 && world::playerManager ? world::playerManager->getPlayerFromId(id) : 0;
     if (!mate || !mate->getIsAlive() || !self() || mate->getTeam() != self()->getTeam() || !mate->getVehicle() || !mate->getCamera())
         return false;
     world::IObject* const body = mate->getVehicle();
-    const View eyes = viewOf(mate->getCamera()->getTransformation(0.0f));
+    // Where he looks to, not what he is shown: a bot's camera follows him from metres behind.
+    world::IObject* const camera = static_cast<world::IObject*>(mate->getCamera()->queryInterface(world::IID_IObject));
+    const View eyes = viewOf(camera ? camera->getAbsoluteTransformation() : mate->getCamera()->getTransformation(0.0f));
     if (body->getTemplate() && body->getTemplate()->getClassID() == world::CID_SoldierTemplate)
     {
-        const Point feet = { eyes.at.x, eyes.at.y - 1.7f, eyes.at.z };
-        view = spawnviews::shoulder(feet, 1.75f, eyes.yaw, eyes.pitch, mappictures::sight);
+        world::Soldier* const soldier = static_cast<world::Soldier*>(body);
+        const Vec3 stands = body->getAbsolutePosition(), seen = soldier->getSkeletonRayTestPoint(world::Soldier::SkeletonRayTestPointHead);
+        const float feet = soldier->getSkeletonRayTestPoint(world::Soldier::SkeletonRayTestPointFeet).y;
+        Point head = { seen.x - stands.x, seen.y - stands.y, seen.z - stands.z };
+        if (!(head.x * head.x + head.y * head.y + head.z * head.z < 6.0f))              // not drawn yet
+            head = Point{ eyes.at.x - stands.x, eyes.at.y - stands.y, eyes.at.z - stands.z };
+        const Point here = { stands.x, stands.y, stands.z };
+        if (s.headOf != id || s.wish.still || flat(here, s.stands) > 3.0f || std::fabs(here.y - s.stands.y) > 3.0f)
+        {
+            s.headOf = id;
+            s.head = head;
+            s.stands = here;
+            s.speed = Point{ 0.0f, 0.0f, 0.0f };
+        }
+        // His steps do not shake the view: his head is followed slowly from where he stands, and that without falling behind.
+        const float part = 1.0f - std::exp(-5.0f * step);
+        s.head = Point{ s.head.x + (head.x - s.head.x) * part, s.head.y + (head.y - s.head.y) * part, s.head.z + (head.z - s.head.z) * part };
+        const Point before = s.stands;
+        spawnviews::follow(here.x, step, s.stands.x, s.speed.x);
+        spawnviews::follow(here.y, step, s.stands.y, s.speed.y);
+        spawnviews::follow(here.z, step, s.stands.z, s.speed.z);
+        moved = Point{ s.stands.x - before.x, s.stands.y - before.y, s.stands.z - before.z };
+        const Point at = { s.stands.x + s.head.x, s.stands.y + s.head.y, s.stands.z + s.head.z };
+        view = spawnviews::shoulder(at, seen.y - feet, eyes.yaw, eyes.pitch, mappictures::sight);
         return true;
     }
     world::IObject* const whole = world::getRootParent(body);
@@ -292,8 +321,8 @@ void aim(Mat4& camera, double seconds)
     }
 
     View over;
-    Point spot;
-    if (shoulderOf(s.wish.mate, over))
+    Point spot, moved;
+    if (shoulderOf(s.wish.mate, step, over, moved))
     {
         if (s.mate != s.wish.mate)
         {
@@ -302,8 +331,11 @@ void aim(Mat4& camera, double seconds)
             go(over);
         }
         s.to = over;
-        if (s.part >= 1.0f && !s.leaps)     // he turns and runs: the view comes after him, softly
+        if (s.part >= 1.0f && !s.leaps)     // it is carried along with him, and turns after him softly
+        {
+            s.now.at = Point{ s.now.at.x + moved.x, s.now.at.y + moved.y, s.now.at.z + moved.z };
             s.now = spawnviews::between(s.now, over, s.wish.still ? 1.0f : 1.0f - std::exp(-14.0f * step));
+        }
     }
     else if (spotOf(s.wish.group, spot))
     {

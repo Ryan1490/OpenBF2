@@ -2022,14 +2022,14 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             RendDX9/BF2Render.cpp RendDX9/FrameMeasure.cpp RendDX9/PostProductionFrameWork.cpp RendDX9/RendDX9Init.cpp
             RendDX9/BufferManager.cpp RendDX9/QueryManager.cpp RendDX9/RendDX9Types.cpp
             RendDX9/Texture.cpp RendDX9/TextureManager.cpp RendDX9/TextureAtlas/TextureAtlas.cpp
-            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/DeepPicture.cpp
+            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/DeepPicture.cpp RendDX9/SightDotDraw.cpp
             RendDX9/ResourceManager.cpp RendDX9/ResourceTracer.cpp RendDX9/VideoOptions.cpp
             RendDX9/Effect.cpp RendDX9/DiceEffect.cpp
             RendDX9/FXParameter.cpp RendDX9/ShaderManager.cpp RendDX9/StateManager.cpp
             RendDX9/RendDX9Draw.cpp RendDX9/RenderQueues.cpp RendDX9/Ra/EffectManager.cpp
             RendDX9/MovieRenderer.cpp
             RendDX9/Ra/RaShaderPermutator.cpp RendDX9/Ra/RaShader.cpp RendDX9/Ra/RaVertexStreams.cpp
-            RendDX9/Ra/RaStreamDataEditable.cpp RendMisc/RendModule.cpp RendMisc/RenderView.cpp
+            RendDX9/Ra/RaStreamDataEditable.cpp RendMisc/RendModule.cpp RendMisc/RenderView.cpp RendMisc/SightDot.cpp
             RendMisc/EnvMapSystem/EnvMapManager.cpp RendMisc/EnvMapSystem/EnvMapObject.cpp
             IO/Tokenizer.cpp Geom/ModuleGeom.cpp Geom/GeometryTemplateManager.cpp
             Geom/MeshTemplate.cpp Geom/MeshLines.cpp Geom/StaticMeshTemplate.cpp Geom/SkinnedMeshTemplate.cpp
@@ -2876,7 +2876,7 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists spawn_views menu_atlas)
+foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories sight_dot page_book page_layout spawn_views menu_atlas)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp")
@@ -2893,6 +2893,14 @@ foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MinimapFile.cpp")
     elseif(bf2_menu_check STREQUAL "kit_lists")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Kits/KitLists.cpp")
+    elseif(bf2_menu_check STREQUAL "weapon_accessories")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Kits/Accessories.cpp")
+    elseif(bf2_menu_check STREQUAL "sight_dot")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/RendMisc/SightDot.cpp")
+    elseif(bf2_menu_check STREQUAL "page_book")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Pages/PageBook.cpp" "${BF2_ROOT}/Game/Pages/PageLayout.cpp" "${BF2_ROOT}/Game/Pages/PageSheets.cpp")
+    elseif(bf2_menu_check STREQUAL "page_layout")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Pages/PageBook.cpp" "${BF2_ROOT}/Game/Pages/PageLayout.cpp" "${BF2_ROOT}/Game/Pages/PageSheets.cpp")
     elseif(bf2_menu_check STREQUAL "menu_atlas")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/Modern/ModernMenuAtlas.cpp")
     elseif(bf2_menu_check STREQUAL "spawn_views")

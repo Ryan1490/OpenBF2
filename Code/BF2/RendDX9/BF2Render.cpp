@@ -269,6 +269,7 @@ bool rendererBeginScene(const unsigned int* clearRgb, bool doClear);
 bool rendererEndScene();
 bool rendererPresent(unsigned int mode);
 bool rendererOfferOverlay(bool world);  // RendDX9Draw.cpp - [CHOSEN, not recovered] RendMisc/OverlayFrame.h; true: a page lies over it all
+void drawSightDot(IDirect3DDevice9* device, IRenderView* view);     // SightDotDraw.cpp - [CHOSEN, not recovered] docs/accessories.md
 unsigned char statsSwapEnabled(unsigned char value);
 // StateManager.cpp - the render-target flush before a manual Clear; and this file's own
 // getRenderView seam, defined below the class but used by helpers above it.
@@ -2928,6 +2929,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             renderQueueFlush(0x50, -1);                      // RSMTAux0PersonTransparency
             renderQueueFlush(0x20, m_clearDepthBeforeFirstPerson);              // RSMTDelta1PersonTransparency
             renderQueueFlush(0x60, -1);                      // RSMTAux1PersonTransparency
+            if (m_clearDepthBeforeFirstPerson)
+                drawSightDot(static_cast<RendDX9Base*>(g_rendererBase)->device, getRenderView2());    // [CHOSEN, not recovered]
 
             // PE 0x100306D2..0x1003070C: with a multisampled back buffer the overlay passes run
             // without multisampling and without a depth-stencil surface; the surface is put back

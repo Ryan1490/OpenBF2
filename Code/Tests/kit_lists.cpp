@@ -142,6 +142,19 @@ int main()
     check(textOf(choicesOf("3:scar 5:medikit")) == "3:scar 5:medikit" && choicesOf("").empty(), "written and read again");
     check(textOf(choicesOf("3:scar nonsense 12:x 4: 0:y 5:medikit 3:m4")) == "3:scar 5:medikit", "what cannot be read is left out");
 
+    // ---- with accessories
+    {
+        const Fitted some = [](const std::string& item, const std::vector<std::string>& with) {
+            return item == "m4" || item == "scar" ? std::vector<std::string>(1, with[0]) : std::vector<std::string>(); };
+        const std::vector<Offer> army = offersOf(all, medic, SameArmy, 0, known);
+        check(textOf(accepted(medic, army, 0.0, choicesOf("3:scar+acog+acog"), nobody, everything, some)) == "3:scar+acog", "on what he takes instead");
+        check(textOf(accepted(medic, army, 0.0, choicesOf("3:m4+acog"), nobody, nothing, some)) == "3:m4+acog", "on his own, which needs no unlock");
+        check(accepted(medic, army, 0.0, choicesOf("3:m4+acog"), nobody, everything).empty(), "or not at all");
+        check(textOf(accepted(medic, army, 0.0, choicesOf("3:scar+acog"), nobody, everything)) == "3:scar" , "then the weapon as it is");
+        check(accepted(medic, army, 0.0, choicesOf("2:m9+acog"), nobody, everything, some).empty(), "what takes none stays as it is");
+        check(textOf(choicesOf("3:scar+acog+silencer 5:medikit+ 4:+x")) == "3:scar+acog+silencer 5:medikit", "written and read again");
+    }
+
     // ---- how often one may ask
     {
         Pace pace;
@@ -166,7 +179,7 @@ int main()
         Asked asked;
         asked.team = 2;
         asked.place = 6;
-        asked.things = { { 3, 0x12345678u }, { 9, 7u } };
+        asked.things = { { 3, 0x12345678u, { 4, 0 } }, { 9, 7u, {} } };
         const std::vector<unsigned char> bytes = writeAsked(asked);
         Asked read;
         check(readAsked(&bytes[0], static_cast<unsigned int>(bytes.size()), read) && read.team == 2 && read.place == 6 && read.things == asked.things,
@@ -177,9 +190,9 @@ int main()
             if (readAsked(part.empty() ? 0 : &part[0], size, read))
                 check(false, "a part of one is none");
         }
-        asked.things.assign(40, std::make_pair(3, 1u));
+        asked.things.assign(40, { 3, 1u, std::vector<unsigned char>(20, 1) });
         const std::vector<unsigned char> many = writeAsked(asked);
-        check(readAsked(&many[0], static_cast<unsigned int>(many.size()), read) && read.things.size() == 9, "never more things than places");
+        check(readAsked(&many[0], static_cast<unsigned int>(many.size()), read) && read.things.size() == 9 && read.things[0].with.size() == 8, "never more things than places, nor more on one than it can have");
         unsigned int seed = 1;
         const auto next = [&seed]() { seed = seed * 1103515245u + 12345u; return (seed >> 16) & 0xFFu; };
         int understood = 0;
@@ -191,13 +204,16 @@ int main()
                 one = static_cast<unsigned char>(next());
             if (size > 3 && round % 2)
             {
-                any[0] = 1;                                     // half of them look right at the beginning
+                any[0] = kVersion;                              // half of them look right at the beginning
                 any[3] = static_cast<unsigned char>(next() % 12);
             }
             if (!readAsked(any.empty() ? 0 : &any[0], size, read))
                 continue;
             ++understood;
-            if (read.things.size() > 9 || 4 + 5 * read.things.size() > size)
+            std::size_t whole = 4;
+            for (const AskedThing& thing : read.things)
+                whole += 6 + thing.with.size();
+            if (read.things.size() > 9 || whole > size)
                 check(false, "nothing is read that was not sent");
         }
         check(understood > 1000, "and some of any bytes can be read");

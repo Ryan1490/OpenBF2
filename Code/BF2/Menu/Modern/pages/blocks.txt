@@ -1,0 +1,205 @@
+# What a mod can name in Menu/Pages/*.con: docs/pages.md. "page | block | where it is in the page (RCSS) | what it is | from where it grows".
+# A page of * is every page that has the thing. A block with a last column can be placed (pageBuilder.placeBlock); parts of it, "kit.item",
+# can be sized, moved, hidden and dressed. "kit.item.chosen" is a state of a part. With "mods" behind that a player who arranges
+# the page (docs/pages.md) does not get it. A mod with a page of its own adds a file like this one
+# beside it, <mod>/ModernMenu/blocks.txt.
+
+*       | page                  | #page                             | the whole page
+*       | button                | .button                           | every button
+*       | button.hover          | .button:hover                     |
+*       | button.strong         | .button.strong                    | the one that matters most
+*       | button.strong.hover   | .button.strong:hover              |
+*       | button.off            | .button.off                       |
+*       | message               | #message                          | a word at the lower edge | center bottom
+
+# ---- where the player comes into the game: army, class, kit, place
+spawn   | army                  | #spawnHead                        | his army and the button for the other one | left top
+spawn   | army.flag             | .spawnBanner                      |
+spawn   | army.name             | .spawnArmy                        |
+spawn   | army.button           | #spawnHead .button                |
+spawn   | army.button.hover     | #spawnHead .button:hover          |
+spawn   | army.arrange          | #spawnArrange                     | the button with which a player arranges the page
+spawn   | classes               | #spawnClasses                     | the classes | left top
+spawn   | classes.item          | .spawnClass                       | one of them
+spawn   | classes.item.hover    | .spawnClass:hover                 |
+spawn   | classes.item.chosen   | .spawnClass.chosen                |
+spawn   | squad                 | #spawnSquad                       | his squad, or those that he can join | left top
+spawn   | squad.title           | #spawnSquad .spawnCaption         |
+spawn   | squad.item            | .spawnMate                        | a mate, a squad or something to do
+spawn   | squad.item.hover      | .spawnMate:hover                  |
+spawn   | squad.item.gone       | .spawnMate.gone                   | a mate who is dead, a squad that is locked
+spawn   | squad.item.leader     | .spawnMate.leader                 |
+spawn   | squad.icon            | .spawnMateIcon                    |
+spawn   | squad.action          | #spawnSquad .spawnMate.act        | new squad, leave, lock, commander
+spawn   | squad.commander       | .spawnCommander                   |
+spawn   | question              | #spawnQuestion                    | what he is asked: an invitation, a vote | center top
+spawn   | question.button       | #spawnQuestion .button            |
+spawn   | chat                  | #spawnChat                        | what is said, and where he writes | left bottom
+spawn   | chat.line             | .spawnSaid                        |
+spawn   | chat.line.side        | .spawnSaid.side                   | from his side
+spawn   | chat.line.enemy       | .spawnSaid.enemy                  |
+spawn   | chat.line.squad       | .spawnSaid.squad                  |
+spawn   | chat.to               | .spawnTo                          | to whom he writes
+spawn   | chat.field            | #spawnWords                       |
+spawn   | chat.action           | #spawnChat .spawnMate.act         | the keys to write with
+spawn   | kit                   | #spawnSlots                       | his kit, a box for each place of it | left bottom
+spawn   | kit.item              | .spawnSlot                        | one of the boxes
+spawn   | kit.item.hover        | .spawnSlot:hover                  |
+spawn   | kit.item.chosen       | .spawnSlot.open                   | its choices are open
+spawn   | kit.item.fixed        | .spawnSlot.fixed                  | there is nothing to choose
+spawn   | kit.kind              | .spawnKind                        | what the place is for
+spawn   | kit.icon              | .spawnSlot .spawnIcon             |
+spawn   | kit.name              | .spawnSlot .spawnName             |
+spawn   | kit.count             | .spawnCount                       | how many there are to choose from
+spawn   | choices               | #spawnItems                       | what can go into the box that is open | left bottom
+spawn   | choices.title         | .spawnItemsHead                   |
+spawn   | choices.item          | .spawnItem                        |
+spawn   | choices.item.hover    | .spawnItem:hover                  |
+spawn   | choices.item.chosen   | .spawnItem.chosen                 |
+spawn   | choices.item.off      | .spawnItem.off                    | he may not have it
+spawn   | choices.icon          | .spawnItem .spawnIcon             |
+spawn   | choices.name          | .spawnItem .spawnName             |
+spawn   | choices.why           | .spawnWhy                         | why not
+spawn   | choices.accessories   | .spawnFit                         | a line for each kind of accessory
+spawn   | choices.accessories.kind | .spawnFitType                  |
+spawn   | choices.accessory     | .spawnFit .chip                   |
+spawn   | choices.accessory.chosen | .spawnFit .chip.chosen         |
+spawn   | weight                | #spawnWeighs                      | what all of it weighs | right bottom
+spawn   | weight.text           | .spawnWeightText                  |
+spawn   | weight.bar            | .spawnRail                        |
+spawn   | weight.fill           | .spawnFill                        |
+spawn   | map                   | #spawnMap                         | the map; its height follows from its width | right top
+spawn   | places                | #spawnWhere                       | where he can come in, and a hint | right bottom
+spawn   | places.title          | #spawnWhere .spawnCaption         |
+spawn   | places.item           | .spawnPlace                       |
+spawn   | places.item.hover     | .spawnPlace:hover                 |
+spawn   | places.item.chosen    | .spawnPlace.chosen                |
+spawn   | places.item.off       | .spawnPlace.off                   |
+spawn   | places.hint           | .spawnHint                        |
+spawn   | go                    | #spawnGo                          | the button to come in | right bottom
+spawn   | go.hover              | #spawnGo:hover                    |
+spawn   | go.off                | #spawnGo.off                      |
+spawn   | go.asked              | #spawnGo.asked                    | he waits for it
+spawn   | shadeTop              | #spawnSky                         | the shadows over the picture of the game | left top | mods
+spawn   | shadeBottom           | #spawnGround                      | | left bottom | mods
+spawn   | shadeLeft             | #spawnDawn                        | | left top | mods
+spawn   | shadeRight            | #spawnDusk                        | | right top | mods
+
+# ---- while a level loads
+loading | map                   | #loadMap                          | the map; its height follows from its width | right top
+loading | about                 | #about                            | name, mode and text of the level | left bottom
+loading | about.mode            | #about .mod                       |
+loading | about.title           | #about .big                       | the name of the level
+loading | about.teams           | #teams                            |
+loading | about.text            | #about .text                      |
+loading | about.goal            | #about .goal                      |
+loading | facts                 | #facts                            | tickets, vehicles, ... in a row
+loading | facts.item            | .fact                             |
+loading | facts.value           | .factValue                        |
+loading | tip                   | #tip                              | something worth knowing
+loading | work                  | #work                             | pictures or ways that are being made | center bottom
+loading | foot                  | #foot2                            | what is being read, how much is left, the bar | center bottom
+loading | foot.first            | #first                            |
+loading | foot.step             | #step                             |
+loading | foot.item             | #item                             | the file
+loading | foot.left             | #left                             | how long it still takes
+loading | foot.percent          | #percent                          |
+loading | foot.ready            | #ready                            | the button when it is done
+loading | bar                   | #bar                              | the bar alone | left bottom
+loading | bar.fill              | #bar .fill                        |
+loading | picture               | .wall                             | a photo of the level
+loading | veil                  | #veil                             | the shadow over it | left top
+loading | dusk                  | #dusk                             | | left bottom
+
+# ---- the main menu, with Solo and Multiplayer
+main    | login                 | #login                            | who plays | left top
+main    | login.title           | #login .big                       |
+main    | login.profile         | .profile                          |
+main    | login.profile.chosen  | .profile.chosen                   |
+main    | entries               | #entries                          | Solo, Multiplayer, Options, ... | left bottom
+main    | entries.title         | #entries .mod                     | the name of the mod
+main    | entries.item          | #entries .entry                   |
+main    | entries.item.hover    | #entries .entry:hover             |
+main    | entries.note          | #entries .note                    |
+main    | player                | #me                               | his name, another profile | right top
+main    | version               | #version                          | | left bottom
+main    | shadow                | #shadow                           | the shadow over the film | left top
+main    | sheet                 | .sheet                            | the page of Solo and of Multiplayer
+main    | sheet.top             | .sheet .top                       |
+main    | maps                  | #maps                             | the list of levels
+main    | maps.item             | .pick                             |
+main    | maps.item.hover       | .pick:hover                       |
+main    | maps.item.chosen      | .pick.chosen                      |
+main    | map                   | #map                              | the map
+main    | setup                 | #setup                            | rules, bots, list
+main    | setup.tab             | #setup .tab                       |
+main    | setup.tab.chosen      | #setup .tab.chosen                |
+main    | rules.line            | .ruleLine                         |
+main    | rules.name            | .ruleTitle                        |
+main    | rules.advice          | .ruleAdvice                       |
+main    | chip                  | .chip                             | modes and sizes
+main    | chip.hover            | .chip:hover                       |
+main    | chip.chosen           | .chip.chosen                      |
+main    | servers               | #servers                          | the list of servers
+main    | servers.item          | #servers .server                  |
+main    | servers.item.hover    | #servers .server:hover            |
+main    | servers.item.chosen   | #servers .server.chosen           |
+
+# ---- the menu in a match, the end of a round, on the way out
+pause   | entries               | #pause                            | back, options, leave, quit | left bottom
+pause   | entries.title         | #pause .mod                       |
+pause   | entries.item          | #pause .entry                     |
+pause   | entries.item.hover    | #pause .entry:hover               |
+pause   | entries.note          | #pause .note                      |
+pause   | shadow                | #dusk                             | | left top
+round   | result                | #result                           | who has won | center top
+round   | result.map            | #result .mod                      |
+round   | result.title          | #result .big                      |
+round   | sides                 | #sides                            | the scores of both sides | center top
+round   | sides.item            | #sides .side                      | one of them
+round   | sides.name            | .sideName                         |
+round   | sides.player          | #sides .player                    |
+round   | sides.player.self     | #sides .player.local              | the player himself
+leaving | about                 | #leave                            | where it goes | left bottom
+leaving | about.title           | #leave .big                       |
+leaving | bar                   | #leaveBar                         |
+leaving | bar.fill              | #leaveBar .fill                   |
+
+# ---- the options
+options | panel                 | #panel                            | all of it
+options | side                  | #side                             | the names of the tabs
+options | side.title            | #title                            |
+options | side.tab              | #tabs .tab                        |
+options | side.tab.hover        | #tabs .tab:hover                  |
+options | side.tab.chosen       | #tabs .tab.chosen                 |
+options | side.status           | #status                           | pictures in a second, memory
+options | head                  | #head                             | the name of the tab and two buttons
+options | list                  | #list                             | the settings
+options | list.heading          | #list .heading                    |
+options | list.item             | #list .row                        |
+options | list.item.chosen      | #list .row.selected               |
+
+# ---- the map, wherever it is
+*       | map.title             | .cardTitle                        | the name of the level
+*       | map.kind              | .cardKind                         | mode and size
+*       | map.widen             | .cardWiden                        | the button for the whole screen
+*       | map.tabs              | .cardTabs                         | map, vehicles, photos
+*       | map.tab               | .cardTab                          |
+*       | map.tab.chosen        | .cardTab.chosen                   |
+*       | map.across            | .cardAcross                       | metres along the upper edge
+*       | map.up                | .cardUp                           | and along the left one
+*       | map.line              | .cardColumn, .cardRow             | the grid
+*       | map.letter            | .cardLetter, .cardNumber          |
+*       | map.hatching          | .cardHatching                     | outside the combat area
+*       | map.flag              | .cardPole                         |
+*       | map.name              | .cardName                         | of a flag
+*       | map.vehicle           | .cardSpot                         |
+*       | map.place             | .cardPlace div                    | where one can come in
+*       | map.inset             | .cardInset                        | the whole level, small
+*       | map.tools             | .cardTools                        | show, closer, further
+*       | map.bands             | .cardBand                         | a line for each side below the map
+*       | map.band.first        | .cardBand.first                   |
+*       | map.band.second       | .cardBand.second                  |
+*       | map.band.free         | .cardBand.free                    | flags of nobody
+*       | map.tickets           | .cardTickets                      |
+*       | map.force             | .cardForce                        | a vehicle in the band

@@ -615,6 +615,8 @@ card.poles=1 | Yes
 card.poles=0 | No
 card.hint | Point at a vehicle: the map goes there. The wheel goes back.
 card.back | Back in
+card.once | once
+card.never | does not come back
 card.look | Show
 card.names | Names of the flags | Below each flag of the map.
 card.inset | Small map | The whole map in a corner, when the card shows only a part of it.
@@ -813,6 +815,18 @@ spawn.kept | Your equipment is kept for this class.
 spawn.weight | WEIGHT
 spawn.locked | Not unlocked yet
 spawn.heavy | Too heavy
+fit.none | Nothing
+fit.optic | SIGHT
+fit.barrel | BARREL
+fit.under | UNDER THE BARREL
+fit.grip | GRIP
+fit.side | SIDE
+fit.magazine | MAGAZINE
+fit.ammo | AMMUNITION
+fit.stock | STOCK
+fit.is.silencer | Silencer
+fit.is.foregrip | Foregrip
+fit.is.bipod | Bipod
 spawn.taken | None left
 spawn.squads | SQUADS
 spawn.newSquad | + New squad
@@ -887,3 +901,46 @@ rule.ofMod | the mod's
 leave.menu | Back to the main menu
 leave.quit | Closing the game
 leave.lost | The match is over
+
+page.arrange | Arrange the page behind | Move, size or hide what is behind these options. On the page itself, the key F8.
+page.arrange= | Arrange
+
+arrange.open | Arrange
+arrange.size | Size
+arrange.alpha | Opacity
+arrange.hide | Hide
+arrange.show | Show
+arrange.reset | As it was
+arrange.snap | Magnets
+arrange.undo | Undo
+arrange.all | Everything back
+arrange.export | Export
+arrange.leave | Leave without saving
+arrange.keep | Save
+arrange.hint | Drag to move, the round one to size. Arrows: one step. Shift: without magnets. Delete: hide.
+arrange.sure | Nothing is saved yet. Escape once more: leave without saving.
+arrange.fixed | held by the mod
+arrange.exported | Written to #, as a mod has it.
+
+arrange.block.army | Army
+arrange.block.classes | Classes
+arrange.block.squad | Squad
+arrange.block.question | Question
+arrange.block.chat | Chat
+arrange.block.kit | Equipment
+arrange.block.choices | Choice of the weapon
+arrange.block.weight | Weight
+arrange.block.map | Map
+arrange.block.places | Spawn points
+arrange.block.go | Deploy
+arrange.block.message | Message
+arrange.block.about | About the level
+arrange.block.work | What is loaded
+arrange.block.foot | Lower edge
+arrange.block.bar | Loading bar
+arrange.block.login | Profile
+arrange.block.entries | Menu
+arrange.block.player | Player
+arrange.block.version | Version
+arrange.block.result | Result
+arrange.block.sides | Sides

@@ -90,6 +90,20 @@ std::string ownPart(const std::string& flag)
 
 } // anonymous namespace
 
+std::string shortName(const std::string& name)
+{
+    if (name.size() <= 48)
+        return name;
+    const std::string::size_type space = name.rfind(' ', 40);
+    std::string::size_type end = space == std::string::npos || space < 12 ? 40 : space;
+    while (end > 0 && (static_cast<unsigned char>(name[end]) & 0xC0) == 0x80)       // not within a letter
+        --end;
+    std::string part = name.substr(0, end);
+    while (!part.empty() && std::string(" .,:;-").find(part.back()) != std::string::npos)
+        part.pop_back();
+    return part + "\xE2\x80\xA6";
+}
+
 MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const mapinfo::Description& map, mapinfo::Plan& plan,
                std::vector<mapinfo::Leg>& legs)
 {

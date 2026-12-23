@@ -17,6 +17,9 @@
 #include "ModernMenuSpawning.h"
 
 #include "../BF2HudManager.h"
+#include "../Ref2System.h"
+#include "../../External/BFMeme/Node.h"
+#include "../../External/BFMeme/Style.h"
 #include "../IMenuLogic.h"
 #include "../IServerBrowser.h"
 #include "../ISwiffHost.h"
@@ -41,7 +44,9 @@
 #include "../../Game/MapList.h"
 #include "../../Game/MapPictures.h"
 #include "../../Game/MapPlan.h"
+#include "../../Game/Pages/PagesEngine.h"
 #include "../../Game/Weather/WeatherEngine.h"
+#include "../../IO/Console/Console.h"
 #include "../../IO/File/FileManager.h"
 #include "../../IO/File/ZipPeek.h"
 #include "../../IO/Stream/IStream.h"
@@ -600,6 +605,7 @@ public:
     void spawnAt(int group) override { spawning::at(group); }
     void spawnLook(int player) override { spawning::look(player); }
     void spawnSquad(int id) override { spawning::squad(id); }
+    void spawnFit(int slot, const std::string& name) override { spawning::fit(slot, name); }
     void spawnLock(bool locks) override { spawning::lock(locks); }
     void spawnCommand(bool takes) override { spawning::command(takes); }
     void spawnSay(int to, const std::string& text) override { spawning::say(to, ansi(text)); }
@@ -1324,6 +1330,39 @@ public:
     }
 
     std::string gameText(const std::string& key, const std::string& otherwise) override { return localized(key, otherwise); }
+    // addHudNode: a group that the mod has made with hudBuilder. 600 units of the HUD are 1080 lines of a page.
+    static meme::Node* groupOf(const std::string& node)
+    {
+        menu::Ref2System* const system = hudManager ? hudManager->getSystem() : 0;
+        return system ? dynamic_cast<meme::Node*>(system->findNamedObject(node.c_str())) : 0;
+    }
+    bool hudGroup(const std::string& node, double& width, double& height) override
+    {
+        meme::Node* const group = groupOf(node);
+        meme::Rect area;
+        if (!group || !hudManager->getSystem()->groupArea(group, area))
+            return false;
+        width = 1.8 * area.width;
+        height = 1.8 * area.height;
+        return true;
+    }
+    void drawHudGroup(const std::string& node, const float* area) override
+    {
+        if (meme::Node* const group = groupOf(node))
+            hudManager->getSystem()->paintGroup(group, area);
+    }
+    void pointAtHudGroup(const std::string& node, const float* area, float x, float y, int button) override
+    {
+        if (meme::Node* const group = groupOf(node))
+            hudManager->getSystem()->pointAtGroup(group, area, x, y, button);
+    }
+    void pageAct(const std::string& button) override
+    {
+        const std::string line = pages::book().commandOf(button);
+        std::string out;
+        if (!line.empty() && io::mainConsole)
+            io::mainConsole->executeLine(line + "\n", out, false, false, false, false, false);
+    }
 
     std::string title() override
     {

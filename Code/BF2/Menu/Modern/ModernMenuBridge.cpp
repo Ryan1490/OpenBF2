@@ -20,7 +20,9 @@
 #include "../../Core/SettingsRepostitory.h"
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/IEventListener.h"
+#include "../../Game/IModInfo.h"
 #include "../../Game/MapPictures.h"
+#include "../../Game/Pages/PagesEngine.h"
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../Game/Main/BF2Engine.h"
 #include "../../Game/Main/Game.h"
@@ -121,6 +123,14 @@ std::string keyLabel(WPARAM key)
 
 // ---- state ----
 
+// A mod with pages of its own has an arrangement of its own: its blocks stand elsewhere. Asked for once: a line of the console makes no other mod.
+std::string layoutFile()
+{
+    IBase* const info = dice::hfe::pages::book().lines().empty() ? 0 : classManager->getSingleton(std::string("ModInfo"));
+    const IModInfo::Mod* const mod = info ? static_cast<IModInfo*>(info)->getCurrentMod() : 0;
+    return mod && !mod->name.empty() ? "OpenBF2Pages." + mod->name + ".con" : std::string("OpenBF2Pages.con");
+}
+
 class Overlay final : public IEventListener, public modernmenu::Backend
 {
 public:
@@ -152,7 +162,7 @@ public:
     // docs/modern-menu.md: this menu in place of the original one.
     bool replacesMenu() const
     {
-        return started && !m_failed && graphics::active() && graphics::value(graphics::settingNamed("page.menu")) != "original";
+        return started && !m_failed && graphics::active() && dice::hfe::pages::feature("menuPages") && graphics::value(graphics::settingNamed("page.menu")) != "original";
     }
 
     bool onOwnPage() const { return !shown && m_page >= static_cast<int>(modernmenu::Page::Home); }
@@ -225,7 +235,7 @@ public:
             paused = false;                         // the game ended below it
         m_cornerShown = false;
         const bool spawned = spawns;
-        spawns = spawning::frame(frame.world && !menuLogic && replacesMenu() && graphics::value(graphics::settingNamed("page.spawn")) == "modern",
+        spawns = spawning::frame(frame.world && !menuLogic && replacesMenu() && dice::hfe::pages::feature("spawnPage") && graphics::value(graphics::settingNamed("page.spawn")) == "modern",
                                  m_scoresKey != 0);
         const int page = pageOf(frame);
         if (frame.world && mappictures::taking())
@@ -307,6 +317,13 @@ public:
             modern::leaveNow();
         if (page == static_cast<int>(modernmenu::Page::Sheet) && m_fade <= 0.0f)      // or the page before is still in the picture
             modern::sheetDrawn(frame.save, frame.width);
+        if (m_arrange && page != static_cast<int>(modernmenu::Page::Settings))
+        {
+            m_arrange = false;
+            m_ui->arrange();
+        }
+        if (page != m_page)
+            m_laid = false;
         m_page = page;
         m_cornerShown = page == static_cast<int>(modernmenu::Page::Corner);
     }
@@ -666,6 +683,50 @@ public:
     bool canExchange() override { return player::canExchange(); }
     void exchange() override { player::exchange(); }
 
+    const dice::hfe::pages::Book* book(unsigned& said, bool& outlined) override
+    {
+        const dice::hfe::pages::Book& book = dice::hfe::pages::book();
+        said = dice::hfe::pages::said();
+        outlined = dice::hfe::pages::outlined();
+        return &book;
+    }
+
+    // Beside his settings; read again with each page, since another profile may have been chosen.
+    const dice::hfe::pages::Layout* layout() override
+    {
+        if (!dice::hfe::pages::feature("arrangePages") || !graphics::profileChosen())
+            return nullptr;
+        if (m_layoutFile.empty())
+            m_layoutFile = layoutFile();
+        std::string text;
+        if (!m_laid && !graphics::profileText(m_layoutFile, text))
+            text.clear();
+        if (!m_laid && text != m_layoutText)
+        {
+            m_layoutText = text;
+            m_layout.read(text);
+        }
+        m_laid = true;
+        return &m_layout;
+    }
+    void keep(const dice::hfe::pages::Layout& layout) override
+    {
+        m_layout = layout;
+        m_layoutText = layout.text();
+        graphics::keepProfileText(m_layoutFile, m_layoutText);
+    }
+    std::string exported(const std::string& page, const std::string& lines) override
+    {
+        const std::string file = "OpenBF2Pages_" + page + ".con";
+        graphics::keepProfileText(file, lines);
+        return file;
+    }
+    void arrange() override
+    {
+        close();
+        m_arrange = true;
+    }
+
     modernmenu::Look look() override
     {
         const auto chosen = [](const char* name) { return graphics::value(graphics::settingNamed(name)); };
@@ -923,13 +984,15 @@ private:
             if (repeated || (paused && GetTickCount64() - m_pausedAt < 250))
                 return true;
             hold(key);
-            if (paused)
+            if (m_ui->arranging())
+                m_ui->back();
+            else if (paused)
                 closePause();
             else if (!m_ui->back() && m_page == static_cast<int>(modernmenu::Page::Spawn))
                 openPause();
             return true;
         }
-        if (m_page == static_cast<int>(modernmenu::Page::Spawn) && !m_ui->writes() && modern::keyLabel(key) == player::keyOf("scores"))
+        if (m_page == static_cast<int>(modernmenu::Page::Spawn) && !m_ui->writes() && !m_ui->arranging() && modern::keyLabel(key) == player::keyOf("scores"))
         {
             m_scoresKey = key;
             return true;
@@ -999,6 +1062,7 @@ private:
         folders.push_back(beside + "/ModernMenu");
         m_ui = uiFactory ? uiFactory(*this, engineGame(), device, folders) : 0;
         m_failed = !m_ui;
+        dice::hfe::pages::setLister(blocksOf);
         QueryPerformanceCounter(&ended);
         modern::log(m_ui ? "ready after " + std::to_string((ended.QuadPart - begun.QuadPart) * 1000 / second.QuadPart) + " ms"
                          : std::string("no page of graphics settings; the settings themselves work as before"));
@@ -1006,6 +1070,8 @@ private:
             close();
         return m_ui;
     }
+
+    static std::string blocksOf(const std::string& page);       // pageBuilder.list
 
     modernmenu::Ui* m_ui = 0;
     bool            m_failed = false;
@@ -1027,6 +1093,10 @@ private:
     double          m_softenedAt = 0.0;
     ULONGLONG       m_sharpUntil = 0;
     int             m_width = 1, m_height = 1;
+    dice::hfe::pages::Layout m_layout;          // how the player has arranged the pages
+    std::string     m_layoutFile, m_layoutText;
+    bool            m_laid = false;             // it has been read
+    bool            m_arrange = false;          // the page behind the options, once they are gone
     HWND            m_window = 0;
     WPARAM          m_heldKey = 0;
     WPARAM          m_scoresKey = 0;            // held on the page of the spawn
@@ -1041,6 +1111,8 @@ Overlay& overlay()
     static Overlay value;
     return value;
 }
+
+std::string Overlay::blocksOf(const std::string& page) { return overlay().m_ui ? overlay().m_ui->blocks(page) : std::string("no page has been drawn yet"); }
 
 } // anonymous namespace
 

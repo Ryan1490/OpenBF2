@@ -41,6 +41,11 @@ public:
     void SetScissorRegion(Rml::Rectanglei region) override;
     void SetTransform(const Rml::Matrix4f* transform) override;
 
+    // What is turned or scaled is cut off along its own edge, which no scissor can: with the stencil of the game's depth buffer, where that
+    // has one. The picture of the game is done by then, and nobody reads it any more.
+    void EnableClipMask(bool enable) override;
+    void RenderToClipMask(Rml::ClipMaskOperation operation, Rml::CompiledGeometryHandle geometry, Rml::Vector2f translation) override;
+
 private:
     struct Vertex
     {
@@ -59,6 +64,8 @@ private:
     int                    m_originY = 0;
     IDirect3DStateBlock9*  m_saved;
     D3DMATRIX              m_transform;
+    bool                   m_masks = false;     // there is a stencil
+    DWORD                  m_mask = 0;          // its value inside
 };
 
 } // namespace modernmenu

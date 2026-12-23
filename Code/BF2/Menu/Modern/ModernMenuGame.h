@@ -90,11 +90,19 @@ struct SpawnItem
     bool        chosen = false;
 };
 
+struct SpawnFit                              // an accessory of the weapon that is chosen for a place
+{
+    std::string id, name, icon;
+    std::string type;                       // "optic": the text "fit.optic", or as it is; of one type he has one
+    bool        chosen = false;
+};
+
 struct SpawnSlot
 {
     int                    slot = 0;        // ObjectTemplate.itemIndex
     std::string            kind;            // the name of a text: "slot.3", or "slot." and what the file of the mod says
     std::vector<SpawnItem> items;           // one: there is nothing to choose
+    std::vector<SpawnFit>  fits;            // those of one type after each other
 };
 
 struct SpawnClass
@@ -222,6 +230,7 @@ public:
     virtual void spawnItem(int, const std::string&) {}          // a place of the kit and SpawnItem::id
     virtual void spawnAt(int) {}                                // SpawnPlace::group
     virtual void spawnSquad(int) {}                             // SpawnSquad::id to join it, 0 to make one, -1 to leave his
+    virtual void spawnFit(int, const std::string&) {}           // SpawnSlot::slot; on or off the weapon there
     virtual void spawnLock(bool) {}                             // the squad that he leads
     virtual void spawnAnswer(bool) {}
     virtual void spawnSay(int, const std::string&) {}           // SpawnLine::Side, Squad or All
@@ -233,6 +242,12 @@ public:
 
     virtual bool message(std::string& text) = 0;                // why the last game ended, in the game's own words
     virtual std::string gameText(const std::string& key, const std::string& otherwise) = 0;
+    virtual void pageAct(const std::string&) {}                 // a button that the mod has put on a page: docs/pages.md, addButton
+    // A group that the mod has made with hudBuilder (addHudNode): how large it is in lines of a screen of 1080, and drawn over the page or
+    // pointed at, in pixels: left, top, width, height. `button`: 1 goes down, 2 comes up, 0 neither.
+    virtual bool hudGroup(const std::string&, double&, double&) { return false; }
+    virtual void drawHudGroup(const std::string&, const float*) {}
+    virtual void pointAtHudGroup(const std::string&, const float*, float, float, int) {}
     virtual std::string title() = 0;                            // of the running mod
     virtual std::string version() = 0;
     virtual void sound(const std::string& name) = 0;            // Menu/MenuSounds.con

@@ -615,6 +615,8 @@ card.poles=1 | Oui
 card.poles=0 | Non
 card.hint | Passez sur un véhicule : la carte s'en approche. La molette recule.
 card.back | Retour :
+card.once | une fois
+card.never | ne revient pas une fois détruit
 card.look | Affichage
 card.names | Noms des drapeaux | Sous chaque drapeau de la carte.
 card.inset | Vignette | La carte entière dans un coin, quand la fiche n'en montre qu'une partie.
@@ -813,6 +815,18 @@ spawn.kept | L'équipement est retenu pour cette classe.
 spawn.weight | POIDS
 spawn.locked | À débloquer
 spawn.heavy | Trop lourd
+fit.none | Rien
+fit.optic | VISEUR
+fit.barrel | CANON
+fit.under | SOUS LE CANON
+fit.grip | POIGNÉE
+fit.side | CÔTÉ
+fit.magazine | CHARGEUR
+fit.ammo | MUNITIONS
+fit.stock | CROSSE
+fit.is.silencer | Silencieux
+fit.is.foregrip | Poignée
+fit.is.bipod | Bipied
 spawn.taken | Limite atteinte
 spawn.squads | ESCOUADES
 spawn.newSquad | + Créer une escouade
@@ -887,3 +901,46 @@ rule.ofMod | celle du mod
 leave.menu | Retour au menu principal
 leave.quit | Fermeture du jeu
 leave.lost | Partie terminée
+
+page.arrange | Disposer la page affichée | Déplacer, agrandir ou masquer ce qui est derrière ces options. Touche F8 sur la page elle-même.
+page.arrange= | Disposer
+
+arrange.open | Disposer
+arrange.size | Taille
+arrange.alpha | Opacité
+arrange.hide | Masquer
+arrange.show | Montrer
+arrange.reset | Comme avant
+arrange.snap | Aimants
+arrange.undo | Annuler
+arrange.all | Tout remettre
+arrange.export | Exporter
+arrange.leave | Sortir sans garder
+arrange.keep | Enregistrer
+arrange.hint | Glisser pour déplacer, le rond pour agrandir. Flèches : au point près. Maj : sans aimants. Suppr : masquer.
+arrange.sure | Rien n'est encore enregistré. Échap une fois de plus : sortir sans garder.
+arrange.fixed | fixé par le mod
+arrange.exported | Écrit dans #, au format d'un mod.
+
+arrange.block.army | Camp
+arrange.block.classes | Classes
+arrange.block.squad | Escouade
+arrange.block.question | Question
+arrange.block.chat | Discussion
+arrange.block.kit | Équipement
+arrange.block.choices | Choix de l'arme
+arrange.block.weight | Poids
+arrange.block.map | Carte
+arrange.block.places | Points d'apparition
+arrange.block.go | Se déployer
+arrange.block.message | Message
+arrange.block.about | Présentation
+arrange.block.work | Ce qui se charge
+arrange.block.foot | Barre du bas
+arrange.block.bar | Barre de chargement
+arrange.block.login | Profil
+arrange.block.entries | Menu
+arrange.block.player | Joueur
+arrange.block.version | Version
+arrange.block.result | Résultat
+arrange.block.sides | Camps

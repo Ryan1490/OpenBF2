@@ -386,13 +386,15 @@ Plan planOf(const std::string& objects, const std::string& terrain, const std::s
             if (areas[i].size() > 2 && (sky != 0 || areaFor[i] == 4 || areaFor[i] < 2) && sizeOfArea(areas[i]) > sizeOfArea(plan.area))
                 plan.area = areas[i];
 
+    // All of it, and every flag: the main base of a side often lies outside of the area of the soldiers.
     std::vector<Place> around = plan.area;
-    for (std::size_t i = 0; around.empty() && i < plan.flags.size(); ++i)
-        for (std::size_t k = 0; k < plan.flags.size(); ++k)
-        {
-            const Place at = { plan.flags[k].x, plan.flags[k].z };
+    for (std::size_t i = 0; i < plan.flags.size(); ++i)
+    {
+        const Place at = { plan.flags[i].x, plan.flags[i].z };
+        const double most = plan.size > 0.0 ? plan.size / 2.0 : 1.0e6;
+        if (at.x >= -most && at.x <= most && at.z >= -most && at.z <= most)
             around.push_back(at);
-        }
+    }
     if (around.empty())
     {
         plan.side = plan.size;

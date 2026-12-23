@@ -7,6 +7,7 @@
 #include <map>
 
 #include "../../Core/Ids.h"
+#include "../Kits/WeaponVariants.h"      // [CHOSEN, not recovered] docs/accessories.md
 #include "../../Core/IBase.h"
 #include "../../Core/EventManager.h"                      // eventManager->postEvent(cat, id, void*, float)
 #include "../../Core/StringUtil.h"
@@ -99,7 +100,7 @@ void fillKilledByData(KilledByData& data, IPlayer* killer, IPlayer* victim, IObj
     else
         data.isKillerPlayerAlive = false;
     if (!vehicleKill && weapon)
-        data.someObjTemplateId = weapon->getTemplate()->getId();                  // +0x0C
+        data.someObjTemplateId = kits::baseOf(weapon->getTemplate())->getId();    // +0x0C; baseOf [CHOSEN, not recovered] docs/accessories.md
     if (vehicle)
     {
         IPlayerControlObject* killerPco = 0;

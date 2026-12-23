@@ -98,9 +98,12 @@ told where a place is on the map to a few metres, and not how high: the ground t
 
 - **The place**: from 7.5 m behind it and a little above, towards the nearest flag that is not his. Twelve directions are tried, and one with a
   wall behind the place or in front of the nose loses (`SpawnViews::place`). It is worked out once for a place, with some seventy lines.
-- **A mate**: the mouse on a name of the squad, and one looks over his shoulder, or at his vehicle from behind. On somebody else's server the
+- **A mate**: the mouse on a name of the squad, and one looks over his shoulder, or at his vehicle from behind. The view hangs on the head as it is drawn,
+  0.66 m behind it and 0.34 m to the right, whether he stands, crouches or lies, and runs with him (`SpawnViews::shoulder`, `follow`); where he looks to is
+  that of his eyes, not of the camera he uses, which for a bot is metres behind him. On somebody else's server the
   client says at whom he looks (data block `KITV`), and the server sends what is around that mate as long as the one who asks waits to come in,
-  the mate lives and both are in the same squad. It asks itself each time, and `openbf2.kits.squadView 0` refuses. Bots can be looked at like people.
+  the mate lives and both are in the same squad. It asks itself each time, and `openbf2.kits.squadView 0` refuses, as does a mod
+  with `pageBuilder.setFeature mateCamera 0`; the pages of the clients know it and do not offer the view. Bots can be looked at like people.
 - From one to the other the view glides for 0.8 s when it is no farther than 80 m and nothing is in the way. Otherwise one picture gives way to
   the next. *No animations* leaves out both, and the slow sway.
 - **Into the soldier** (`spawn.enters`): when he comes in, the view goes from there to his eyes in 0.75 s. He can move and shoot from the first

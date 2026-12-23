@@ -418,7 +418,19 @@ void ObjectTemplateManager::deleteAll(bool onlyRuntimeCreated)
             ++next;                                    // captured before the erase - see above
             IObjectTemplate* t = *it;
             if ((t->getFlags() & 0x4000) != 0)         // template vtable +0x48
-                deleteTemplate(t);                     // virtual, slot +0x44
+            {
+                // [CHOSEN, not recovered] docs/retail-fixes.md, "Leaving a large level does not take seconds". Retail calls
+                // deleteTemplate(), slot +0x44, whose list::remove looks at every template left for each one that goes. The same steps, from
+                // the place in the list that is known here.
+                if (t == m_activeTemplate)
+                    m_activeTemplate = 0;
+                io::mainConsole->removeAutoComplArgument(t->getName());
+                m_objTemplateNameHashes.remove(t->getName());
+                m_globalTemplateList.erase(it);
+                m_objTemplateTree.erase(t->getId());
+                m_workingFolders.erase(t->getId());
+                t->release();
+            }
             it = next;
         }
     }

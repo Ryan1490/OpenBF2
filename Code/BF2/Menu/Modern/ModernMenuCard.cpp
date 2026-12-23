@@ -24,11 +24,16 @@ Rml::String image(const std::string& file, const char* fit)
     return file.empty() ? Rml::String("none") : "image( \"" + file + "\" " + fit + " center center )";
 }
 
+// Mods write 9999 seconds for what does not come back.
+bool comesOnce(double soonest) { return soonest >= 3600.0; }
+
 // "50 s", "6 min", "50-70 s", "120-260 s", "2-5 min", with the long line between two numbers
-std::string delayOf(double soonest, double latest)
+std::string delayOf(double soonest, double latest, const std::string& once)
 {
     if (soonest < 0.0 && latest < 0.0)
         return std::string();
+    if (comesOnce(soonest))
+        return once;
     const int from = static_cast<int>(std::max(0.0, soonest) + 0.5), until = static_cast<int>(std::max(soonest, latest) + 0.5);
     const bool minutes = until >= 120 && from % 60 == 0 && until % 60 == 0;
     const int each = minutes ? 60 : 1;
@@ -408,7 +413,7 @@ void Card::fill(const MapCard& card)
     for (const CardFlag& flag : card.flags)
     {
         ShownFlag shown;
-        shown.name = flag.name;
+        shown.name = shortName(flag.name);              // all of it is in the box about the flag
         shown.icon = image(flag.icon, "contain");
         shown.left = part(flag.x);
         shown.top = part(flag.y);
@@ -498,7 +503,7 @@ void Card::fillVehicles(const MapCard& card)
         shown.name = nameOf(vehicle);
         shown.icon = image(vehicle.icon, "contain");
         shown.count = std::to_string(vehicle.count);
-        shown.delay = shows(Delays) ? delayOf(vehicle.soonest, vehicle.latest) : std::string();
+        shown.delay = shows(Delays) ? delayOf(vehicle.soonest, vehicle.latest, m_text("card.once")) : std::string();
         shown.later = vehicle.later;
         shown.team = vehicle.team;
         for (ShownVehicle& one : to)
@@ -840,6 +845,7 @@ void Card::point(int line, bool alike)
         return;                                 // the last one stays while the pointer goes to the map, where the wheel is
     int count = 0;
     std::string delays, flags;
+    bool never = false;
     bool mayLose = false;
     const auto told = [&](const CardVehicle& one) {
         return line >= 0 && one.team == m_card->vehicles[line].team && one.name == m_card->vehicles[line].name && one.icon == m_card->vehicles[line].icon
@@ -853,7 +859,8 @@ void Card::point(int line, bool alike)
         if (!lit[i])
             continue;
         count += one.count;
-        const std::string delay = delayOf(one.soonest, one.latest);
+        never = never || comesOnce(one.soonest);
+        const std::string delay = comesOnce(one.soonest) ? std::string() : delayOf(one.soonest, one.latest, std::string());
         if (!delay.empty() && shows(Delays))
             delays += (delays.empty() ? "" : ", ") + delay;
         for (const int flag : one.flags)
@@ -884,7 +891,7 @@ void Card::point(int line, bool alike)
         put(m_toldHigh, corner == 2, "cardToldHigh");
         const CardVehicle& one = m_card->vehicles[line];
         put(m_told, Rml::String(nameOf(one) + "  \xC3\x97 " + std::to_string(count)), "cardTold");
-        put(m_toldMore, Rml::String(delays.empty() ? std::string() : m_text("card.back") + " " + delays), "cardToldMore");
+        put(m_toldMore, Rml::String(!delays.empty() ? m_text("card.back") + " " + delays : never ? m_text("card.never") : std::string()), "cardToldMore");
         put(m_toldTake, Rml::String(flags.empty() ? std::string() : m_text(mayLose ? "card.mayLose" : "card.take") + " " + flags), "cardToldTake");
     }
     put(m_line, line, "cardLine");
@@ -979,7 +986,7 @@ void Card::pick(int flag)
             shown.name = nameOf(vehicle);
             shown.icon = image(vehicle.icon, "contain");
             shown.count = std::to_string(counts[i]);
-            shown.delay = shows(Delays) ? delayOf(vehicle.soonest, vehicle.latest) : std::string();
+            shown.delay = shows(Delays) ? delayOf(vehicle.soonest, vehicle.latest, m_text("card.once")) : std::string();
             shown.line = static_cast<int>(i);
             shown.later = vehicle.later;
             later = later || vehicle.later;

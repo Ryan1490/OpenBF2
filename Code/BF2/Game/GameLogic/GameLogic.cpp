@@ -163,16 +163,35 @@ bool GameLogic::init()
 // Level and commander managers use shared concrete declarations. Retail null guards remain.
 extern IBase*               squadManager;      // ds:0x8ACBFA4 - Core/Globals.cpp (IBase*, no layout)
 
+namespace {
+// [CHOSEN, not recovered] docs/modern-menu.md, OPENBF2_MENU_TRACE: what leaving a level takes, step by step.
+void tellStep(const char* step)
+{
+    static const bool s_tells = std::getenv("OPENBF2_MENU_TRACE") != 0;
+    static double s_last = 0.0;
+    if (!s_tells || !g_system)
+        return;
+    const double now = g_system->getWallClockTime();
+    if (step)
+        std::fprintf(stderr, "Leaving: %.2f s, %s\n", now - s_last, step);
+    s_last = now;
+}
+} // anonymous namespace
+
 // Destroys level objects before clearing registries, drops networkable metadata
 // before unmounting the archive, then resets level managers. Client images also
 // flush sound triggers. Returns true.
 bool GameLogic::unload()
 {
+    tellStep(0);
     m_isLevelLoadedXP = false;
     destroyAllControlPoints();
     reset();
+    tellStep("control points");
     world::objectManager->deleteAllRegisteredObjects();
+    tellStep("objects");
     world::objectTemplateManager->deleteAll(true);
+    tellStep("templates");
 
     m_controlPointGroups.clear();
     m_controlPointMap.clear();
@@ -186,17 +205,22 @@ bool GameLogic::unload()
 
     static_cast<world::MaterialManager*>(world::materialManager)->removeAll();
     static_cast<world::IHeightmapCluster*>(world::heightmapCluster)->reset();
+    tellStep("materials and ground");
     // [PLATFORM] Clients remove sound triggers after deleting templates and before
     // posting the unload event. Requires the sound module and engine.
     if (!isDedicated())
         g_bfSound->engine()->removeAllTriggers();
     weather::levelEnds();                                   // [CHOSEN, not recovered] docs/weather.md
+    tellStep("sounds");
     eventManager->postEvent(ECCore, 13, 0, 0.0f);
+    tellStep("those that are told");
     reinterpret_cast<io::INetworkableInfoManager*>(io::networkableInfoManager)->deleteAllInfos();
     io::fileManager->unmountArchive(std::string("*levels"));
 
+    tellStep("archives");
     if (ai::g_aiInstance)
         bf2Engine->shutdownAI();
+    tellStep("bots");
 
     static_cast<SpawnManager*>(spawnManager)->removeAll();
     if (CombatAreaManager::getInstance())
@@ -1553,6 +1577,7 @@ bool GameLogic::preCacheSpawnedTemplates()
             return false;
         (*it)->preCache();                                         // +0x6C
     }
+    kits::preCacheThings();                                        // [CHOSEN, not recovered] docs/accessories.md
     return true;
 }
 

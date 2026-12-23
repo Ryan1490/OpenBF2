@@ -119,21 +119,51 @@ void place()
 
 void shoulder()
 {
-    const Point feet = { 0.0f, 0.0f, 0.0f };
+    const Point head = { 0.0f, 1.65f, 0.0f }, low = { 0.0f, 0.35f, 0.0f };
     World open;
-    const View over = spawnviews::shoulder(feet, 1.7f, 0.0f, 0.0f, open.eye());
-    check(over.at.z < -1.2f && over.at.z > -3.5f, "from behind him");
-    check(over.at.x > 0.2f && over.at.x < 0.9f, "over his right shoulder");
-    check(over.at.y > 1.6f && over.at.y < 2.2f, "at the height of his head");
+    const View over = spawnviews::shoulder(head, 1.6f, 0.0f, 0.0f, open.eye());
+    check(over.at.z < -0.5f && over.at.z > -0.9f, "close behind him: his head and his shoulder, not his back");
+    check(over.at.x > 0.2f && over.at.x < 0.5f, "over his right shoulder");
+    check(over.at.x / -over.at.z > 0.35f && over.at.x / -over.at.z < 0.75f, "his head is in the left of the picture, and in it");
+    check(over.at.y > 1.6f && over.at.y < 1.8f, "at the height of his head");
     check(turn(over.yaw, 0.0f) < 0.1f && std::fabs(over.pitch) < 0.1f, "one looks where he looks");
     World wall;
     wall.boxes.push_back(Box{ { -5.0f, 0.0f, -2.0f }, { 5.0f, 5.0f, -1.0f } });
-    const View close = spawnviews::shoulder(feet, 1.7f, 0.0f, 0.0f, wall.eye());
+    const View close = spawnviews::shoulder(head, 1.6f, 0.0f, 0.0f, wall.eye());
     check(close.at.z > -1.0f, "a wall behind him: closer to him, not in the wall");
-    const View up = spawnviews::shoulder(feet, 1.7f, 0.0f, -60.0f, open.eye());
+    const View up = spawnviews::shoulder(head, 1.6f, 0.0f, -60.0f, open.eye());
     check(up.at.y > over.at.y, "he looks down: the view is higher");
-    const View down = spawnviews::shoulder(feet, 0.5f, 0.0f, 60.0f, open.eye());
+    const View down = spawnviews::shoulder(low, 0.25f, 0.0f, 60.0f, open.eye());
     check(down.at.y > 0.1f, "he lies and looks up: the view stays above the ground");
+    check(spawnviews::shoulder(low, 0.25f, 0.0f, 0.0f, open.eye()).at.y > low.y + 0.25f, "he lies: his back is seen from above, not from inside");
+}
+
+void running()
+{
+    // moved 30 times a second, 5 metres in one, and seen 144 times
+    float at = 0.0f, speed = 0.0f, before = 0.0f, least = 1.0f, most = 0.0f, behind = 0.0f;
+    for (int picture = 1; picture <= 288; ++picture)
+    {
+        const float seconds = picture / 144.0f, target = 5.0f * std::floor(seconds * 30.0f) / 30.0f;
+        spawnviews::follow(target, 1.0f / 144.0f, at, speed);
+        if (picture > 144)
+        {
+            least = (std::min)(least, at - before);
+            most = (std::max)(most, at - before);
+            behind = (std::max)(behind, std::fabs(target - at));
+        }
+        before = at;
+    }
+    check(behind < 0.2f, "the view does not fall behind who runs");
+    check(least > 0.5f * 5.0f / 144.0f && most < 1.5f * 5.0f / 144.0f, "and does not tremble with the steps of the simulation");
+    float over = 0.0f;
+    const float stop = at;
+    for (int picture = 0; picture < 288; ++picture)
+    {
+        spawnviews::follow(stop, 1.0f / 144.0f, at, speed);
+        over = (std::max)(over, at - stop);
+    }
+    check(over < 0.45f && std::fabs(at - stop) < 0.01f, "he stops: so does the view");
 }
 
 void vehicle()
@@ -183,6 +213,7 @@ int main()
 {
     place();
     shoulder();
+    running();
     vehicle();
     way();
     std::printf(s_failed ? "spawn views: %d check(s) failed\n" : "spawn views: all checks passed\n", s_failed);

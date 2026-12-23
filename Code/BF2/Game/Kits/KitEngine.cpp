@@ -1,6 +1,8 @@
 // [CHOSEN, not recovered] See KitEngine.h.
 #include "KitEngine.h"
 #include "KitContents.h"
+#include "WeaponVariants.h"
+#include "../Pages/PagesEngine.h"
 
 #include "../GameClient/GameClient.h"
 #include "../GameLogic/ServerGameLogic.h"
@@ -45,6 +47,7 @@ const int kSides = 2, kClasses = 7;
 static void tellWish(int team, int place, const std::vector<Choice>& choices);
 static void tell(unsigned int block, const std::vector<unsigned char>& bytes);
 bool isGuest();
+GameServer* server();
 
 namespace {
 
@@ -143,7 +146,7 @@ int carried(int team, const std::string& item)
         if (!soldier || !soldier->getKit())
             continue;
         for (const Thing& thing : contentsOf(soldier->getKit()))
-            count += thing.objectTemplate == wanted;
+            count += baseOf(thing.objectTemplate) == wanted;
     }
     return count;
 }
@@ -202,8 +205,11 @@ int throwDice(int sides)
     return sides > 0 ? static_cast<int>(s_seed % static_cast<unsigned int>(sides)) : 0;
 }
 
+bool s_accessories = true;
+bool s_sameRack = false;                        // the server that this client is on allows accessories, and its mod has the same ones
 bool s_botsChoose = true;
 bool s_squadView = true;
+bool s_mateHere = true;                         // the server that this client is on lets him look over the shoulder of a mate
 bool s_unlockAll = false;
 bool s_toldGuns = false;
 std::map<int, int> s_looks;                     // on the server: at whom a player looks
@@ -211,8 +217,14 @@ int  s_looksAt = -1;                            // the player of this computer
 
 } // anonymous namespace
 
-bool squadView() { return s_squadView; }
-void setSquadView(bool on) { s_squadView = on; }
+bool squadView() { return (isGuest() ? s_mateHere : s_squadView) && pages::feature("mateCamera"); }
+void setSquadView(bool on)
+{
+    const bool before = s_squadView;
+    s_squadView = on;
+    if (on != before && !isGuest() && server())
+        server()->tellKitRules(-1);
+}
 
 void look(int mate)
 {
@@ -230,7 +242,7 @@ void look(int mate)
 bool lookReceived(world::IPlayer* player, const void* data, unsigned int size)
 {
     const unsigned char* const bytes = static_cast<const unsigned char*>(data);
-    if (!player || !bytes || size < 3 || bytes[0] < 1)
+    if (!player || !bytes || size < 3 || bytes[0] != kVersion)
         return false;
     if (bytes[1])
         s_looks[player->getId()] = bytes[2];
@@ -241,7 +253,7 @@ bool lookReceived(world::IPlayer* player, const void* data, unsigned int size)
 
 world::IPlayer* lookedAt(world::IPlayer& player)
 {
-    const std::map<int, int>::const_iterator one = s_squadView ? s_looks.find(player.getId()) : s_looks.end();
+    const std::map<int, int>::const_iterator one = squadView() ? s_looks.find(player.getId()) : s_looks.end();
     if (one == s_looks.end() || player.getIsAlive() || !player.getSquadId())
         return 0;
     world::IPlayer* const mate = world::playerManager->getPlayerFromId(one->second);
@@ -262,7 +274,21 @@ void setUnlockAll(bool on)
     openUnlocks();
 }
 
-bool botsChoose() { return s_botsChoose; }
+bool accessories() { return (isGuest() ? s_sameRack : s_accessories) && pages::feature("accessories"); }
+void setAccessories(bool on)
+{
+    const bool before = s_accessories;
+    s_accessories = on;
+    if (on != before && !isGuest() && server())
+        server()->tellKitRules(-1);
+}
+
+std::vector<const Accessory*> accessoriesFor(const std::string& weapon)
+{
+    return accessories() ? fitting(rack(), weapon) : std::vector<const Accessory*>();
+}
+
+bool botsChoose() { return s_botsChoose && pages::feature("botKits"); }
 void setBotsChoose(bool on) { s_botsChoose = on; }
 
 // Somebody else's server: false for the one in this program.
@@ -273,7 +299,7 @@ GameServer* server()
     return game ? static_cast<GameServer*>(static_cast<IGameServer*>(game->queryInterface(IID_IGameServer))) : 0;
 }
 
-int mixing() { return isGuest() ? (std::max)(0, s_serverMixing) : s_mixing; }
+int mixing() { return !pages::feature("kitChoice") ? static_cast<int>(AsTheMod) : isGuest() ? (std::max)(0, s_serverMixing) : s_mixing; }
 
 void setMixing(int value)
 {
@@ -289,6 +315,7 @@ void levelBegins()
     s_kits.clear();
     s_files.clear();
     s_serverMixing = isGuest() ? s_serverMixing : -1;
+    variantsEnd();
     s_wishes.clear();                           // the other level has other armies; each player tells his own again
     s_chosen.clear();
     s_looks.clear();
@@ -296,6 +323,14 @@ void levelBegins()
     s_toldGuns = false;
     if (s_unlockAll)
         openUnlocks();                          // the logic of the level is a new one
+}
+
+// What the last server has said does not hold on the next one, which may be a server of retail and say nothing.
+void joins()
+{
+    s_serverMixing = -1;
+    s_sameRack = false;
+    s_mateHere = true;
 }
 
 void playerLeft(int id)
@@ -318,6 +353,31 @@ const File* fileOf(int team, int place)
     const Kit* const kit = kitOf(team, place);
     const std::map<std::string, File>::const_iterator file = kit ? s_files.find(kit->name) : s_files.end();
     return file == s_files.end() ? 0 : &file->second;
+}
+
+void preCacheThings()
+{
+    list();
+    std::vector<std::string> weapons;
+    std::set<std::string> known;
+    const auto add = [&](const std::string& name) {
+        std::string key = name;
+        std::transform(key.begin(), key.end(), key.begin(), [](char letter) { return static_cast<char>(std::tolower(static_cast<unsigned char>(letter))); });
+        if (!known.insert(key).second)
+            return false;
+        weapons.push_back(name);
+        return true;
+    };
+    for (const Kit& kit : s_kits)
+        for (const Item& item : kit.items)
+            add(item.name);
+    for (const auto& file : s_files)
+        for (const Offer& offer : file.second.offers)
+            if (add(offer.item))
+                preCache(templateOf(offer.item));           // no kit has it
+    if (isGuest() || s_accessories)
+        preCacheVariants(weapons);
+    dotsBegin();
 }
 
 bool asTheMod(int team, int place) { return mixing() == AsTheMod && !fileOf(team, place); }
@@ -382,20 +442,38 @@ void fill(world::IObject* object, world::IPlayer* player)
         tellGuns();
     }
     const int team = player->getTeam(), place = player->getKit();
-    const std::vector<Choice> wanted = !player->getIsAIPlayer() ? wishOf(player->getId(), team, place)
-        : s_botsChoose && (mixing() != AsTheMod || fileOf(team, place)) ? drawn(offersFor(team, place), gunOfBots, throwDice)
+    std::vector<Choice> wanted = !player->getIsAIPlayer() ? wishOf(player->getId(), team, place)
+        : botsChoose() && (mixing() != AsTheMod || fileOf(team, place)) ? drawn(offersFor(team, place), gunOfBots, throwDice)
                                                                         : std::vector<Choice>();
+    if (player->getIsAIPlayer() && s_botsChoose && s_accessories && !rack().accessories.empty())
+        for (int slot = kFirstSlot; slot <= kLastSlot; ++slot)
+        {
+            const auto taken = std::find_if(wanted.begin(), wanted.end(), [&](const Choice& choice) { return choice.slot == slot; });
+            Choice gun = { slot, taken != wanted.end() ? taken->item : std::string(), std::vector<std::string>() };
+            for (const Offer& offer : gun.item.empty() ? offersFor(team, place) : std::vector<Offer>())
+                if (offer.slot == slot && offer.own && gunOfBots(offer.item))
+                    gun.item = offer.item;
+            gun.with = gun.item.empty() ? gun.with : drawnFor(rack(), gun.item, throwDice);
+            if (gun.with.empty())
+                continue;
+            if (taken != wanted.end())
+                *taken = gun;
+            else
+                wanted.push_back(gun);
+        }
     const Kit* const own = wanted.empty() ? 0 : kitOf(team, place);
     if (!own)
         return;
     const File* const file = fileOf(team, place);
-    const std::vector<Choice> given = accepted(*own, offersFor(team, place), file ? file->maxWeight : 0.0, wanted,
+    const std::vector<Choice> given = accepted(*own, offersFor(team, place), file && pages::feature("weight") ? file->maxWeight : 0.0, wanted,
         [&](const std::string& item) { return carried(team, item); },
-        [&](const Offer& offer) { return offer.level == 0 || player->isUnlocked(offer.place, team, offer.level); });
+        [&](const Offer& offer) { return offer.level == 0 || player->isUnlocked(offer.place, team, offer.level); },
+        [](const std::string& item, const std::vector<std::string>& with) { return s_accessories ? chosen(rack(), item, with) : std::vector<std::string>(); });
     std::vector<Thing> things;
     for (const Choice& choice : given)
     {
-        const Thing thing = { choice.slot, templateOf(choice.item) };
+        const world::IObjectTemplate* const equipped = choice.with.empty() ? 0 : variantOf(choice.item, choice.with);
+        const Thing thing = { choice.slot, equipped ? equipped : templateOf(choice.item) };
         things.push_back(thing);
     }
     if (things.empty())
@@ -415,19 +493,53 @@ void beforePickup(world::IObject* object, world::IPlayer* player)
     server()->tellKit(object);
 }
 
-// Bytes: the version, then one for the rule.
+const unsigned char kNoAccessory = 255;                 // kNothing, over the network
+
+std::vector<unsigned char> numbersOf(const std::vector<std::string>& accessories)
+{
+    std::vector<unsigned char> numbers;
+    if (accessories.size() == 1 && accessories[0] == kNothing)
+        numbers.push_back(kNoAccessory);
+    for (const std::string& name : accessories)
+        for (std::size_t i = 0; accessoryOf(rack(), name) && i < rack().accessories.size() && i < kNoAccessory; ++i)
+            if (&rack().accessories[i] == accessoryOf(rack(), name))
+                numbers.push_back(static_cast<unsigned char>(i));
+    return numbers;
+}
+
+std::vector<std::string> namesOf(const std::vector<unsigned char>& numbers)
+{
+    std::vector<std::string> names;
+    for (const unsigned char number : numbers)
+        if (number == kNoAccessory)
+            names.push_back(kNothing);
+        else if (number < rack().accessories.size())
+            names.push_back(rack().accessories[number].name);
+    return names;
+}
+
+// Bytes: the version, one for the rule, one for whether there are accessories, four that tell its accessories from those of another mod, and
+// one for what this server does without (1: the view over the shoulder of a mate), which older ones leave out.
 std::vector<unsigned char> rulesMessage()
 {
     std::vector<unsigned char> block(1, kVersion);
     block.push_back(static_cast<unsigned char>(s_mixing));
+    block.push_back(s_accessories && !rack().accessories.empty() ? 1 : 0);
+    for (int shift = 0; shift < 32; shift += 8)
+        block.push_back(static_cast<unsigned char>(printOf(rack()) >> shift));
+    block.push_back(squadView() ? 0 : 1);
     return block;
 }
 
 void rulesReceived(const void* data, unsigned int size)
 {
     const unsigned char* const bytes = static_cast<const unsigned char*>(data);
-    if (!bytes || size < 2 || bytes[0] < 1 || bytes[1] > Everything || !isGuest())
+    if (!bytes || size < 7 || bytes[0] != kVersion || bytes[1] > Everything || !isGuest())
         return;
+    s_sameRack = bytes[2] && printOf(rack()) == (bytes[3] | (bytes[4] << 8) | (bytes[5] << 16) | (static_cast<unsigned int>(bytes[6]) << 24));
+    if (bytes[2] && !s_sameRack)
+        std::fprintf(stderr, "Accessories: the mod of the server has others, so there are none here\n");
+    s_mateHere = size < 8 || !(bytes[7] & 1);
     const bool first = s_serverMixing < 0;
     s_serverMixing = bytes[1];
     if (first || s_chosen.empty())
@@ -443,7 +555,10 @@ void tellWish(int team, int place, const std::vector<Choice>& choices)
     asked.place = place;
     for (const Choice& choice : choices)
         if (const world::IObjectTemplate* const wanted = templateOf(choice.item))
-            asked.things.push_back(std::make_pair(choice.slot, wanted->getId()));
+        {
+            const AskedThing thing = { choice.slot, wanted->getId(), numbersOf(choice.with) };
+            asked.things.push_back(thing);
+        }
     tell(kWishBlock, writeAsked(asked));
 }
 
@@ -466,10 +581,10 @@ bool wishReceived(world::IPlayer* player, const void* data, unsigned int size)
     if (!readAsked(static_cast<const unsigned char*>(data), size, asked))
         return false;
     std::vector<Choice> choices;
-    for (const std::pair<int, unsigned int>& thing : asked.things)
+    for (const AskedThing& thing : asked.things)
     {
-        const world::IObjectTemplate* const wanted = world::objectTemplateManager->getTemplate(thing.second);
-        const Choice choice = { thing.first, wanted ? wanted->getName() : std::string() };
+        const world::IObjectTemplate* const wanted = world::objectTemplateManager->getTemplate(thing.number);
+        const Choice choice = { thing.slot, wanted ? wanted->getName() : std::string(), namesOf(thing.with) };
         choices.push_back(choice);              // whether he may have it is asked when the kit is made
     }
     if (asked.team)

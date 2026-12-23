@@ -244,7 +244,7 @@ std::vector<Choice> drawn(const std::vector<Offer>& offers, const std::function<
 }
 
 std::vector<Choice> accepted(const Kit& own, const std::vector<Offer>& offers, double maxWeight, const std::vector<Choice>& wish,
-                             const std::function<int(const std::string&)>& carried, const std::function<bool(const Offer&)>& unlocked)
+                             const std::function<int(const std::string&)>& carried, const std::function<bool(const Offer&)>& unlocked, const Fitted& fitted)
 {
     std::map<int, double> weights;                      // of what is at each place
     for (const Offer& offer : offers)
@@ -259,7 +259,8 @@ std::vector<Choice> accepted(const Kit& own, const std::vector<Offer>& offers, d
         bool twice = false;
         for (const Choice& before : taken)
             twice = twice || before.slot == choice.slot;
-        if (!offer || offer->own || twice || !unlocked(*offer) || (offer->perTeam > 0 && carried(offer->item) >= offer->perTeam))
+        const std::vector<std::string> with = offer && fitted && !choice.with.empty() ? fitted(offer->item, choice.with) : std::vector<std::string>();
+        if (!offer || twice || (offer->own ? with.empty() : !unlocked(*offer) || (offer->perTeam > 0 && carried(offer->item) >= offer->perTeam)))
             continue;
         double before = 0.0;
         for (const auto& one : weights)
@@ -268,7 +269,7 @@ std::vector<Choice> accepted(const Kit& own, const std::vector<Offer>& offers, d
         if (maxWeight > 0.0 && after > maxWeight && after > before)
             continue;
         weights[offer->slot] = offer->weight;
-        const Choice one = { offer->slot, offer->item };
+        const Choice one = { offer->slot, offer->item, with };
         taken.push_back(one);
     }
     return taken;
@@ -296,12 +297,15 @@ bool Pace::take(double now)
 std::vector<unsigned char> writeAsked(const Asked& asked)
 {
     std::vector<unsigned char> bytes = { kVersion, static_cast<unsigned char>(asked.team), static_cast<unsigned char>(asked.place), 0 };
-    for (const std::pair<int, unsigned int>& thing : asked.things)
+    for (const AskedThing& thing : asked.things)
         if (bytes[3] < kLastSlot)
         {
-            bytes.push_back(static_cast<unsigned char>(thing.first));
+            const std::size_t with = (std::min)(thing.with.size(), kMostOnOne);
+            bytes.push_back(static_cast<unsigned char>(thing.slot));
             for (int shift = 0; shift < 32; shift += 8)
-                bytes.push_back(static_cast<unsigned char>(thing.second >> shift));
+                bytes.push_back(static_cast<unsigned char>(thing.number >> shift));
+            bytes.push_back(static_cast<unsigned char>(with));
+            bytes.insert(bytes.end(), thing.with.begin(), thing.with.begin() + with);
             ++bytes[3];
         }
     return bytes;
@@ -309,13 +313,22 @@ std::vector<unsigned char> writeAsked(const Asked& asked)
 
 bool readAsked(const unsigned char* bytes, unsigned int size, Asked& asked)
 {
-    if (!bytes || size < 4 || bytes[0] < 1 || bytes[3] > kLastSlot || size < 4u + 5u * bytes[3])
+    if (!bytes || size < 4 || bytes[0] != kVersion || bytes[3] > kLastSlot)
         return false;
     asked.team = bytes[1];
     asked.place = bytes[2];
     asked.things.clear();
-    for (const unsigned char* one = bytes + 4; one < bytes + 4 + 5 * bytes[3]; one += 5)
-        asked.things.push_back(std::make_pair(static_cast<int>(one[0]), one[1] | (one[2] << 8) | (one[3] << 16) | (static_cast<unsigned int>(one[4]) << 24)));
+    unsigned int at = 4;
+    for (int i = 0; i < bytes[3]; ++i)
+    {
+        if (size - at < 6 || bytes[at + 5] > kMostOnOne || size - at - 6 < bytes[at + 5])
+            return false;
+        const unsigned char* const one = bytes + at;
+        const AskedThing thing = { one[0], one[1] | (one[2] << 8) | (one[3] << 16) | (static_cast<unsigned int>(one[4]) << 24),
+                                   std::vector<unsigned char>(one + 6, one + 6 + one[5]) };
+        asked.things.push_back(thing);
+        at += 6u + one[5];
+    }
     return true;
 }
 
@@ -323,7 +336,11 @@ std::string textOf(const std::vector<Choice>& choices)
 {
     std::string text;
     for (const Choice& choice : choices)
+    {
         text += (text.empty() ? "" : " ") + std::to_string(choice.slot) + ":" + choice.item;
+        for (const std::string& one : choice.with)
+            text += "+" + one;
+    }
     return text;
 }
 
@@ -339,8 +356,14 @@ std::vector<Choice> choicesOf(const std::string& text)
         bool twice = false;
         for (const Choice& before : choices)
             twice = twice || before.slot == slot;
-        const Choice one = { slot, word.substr(colon + 1) };
-        if (!twice)
+        Choice one = { slot, word.substr(colon + 1), std::vector<std::string>() };
+        for (std::string::size_type plus = one.item.rfind('+'); plus != std::string::npos; plus = one.item.rfind('+'))
+        {
+            if (plus + 1 < one.item.size())
+                one.with.insert(one.with.begin(), one.item.substr(plus + 1));
+            one.item.erase(plus);
+        }
+        if (!twice && !one.item.empty())
             choices.push_back(one);
     }
     return choices;

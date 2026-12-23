@@ -7,6 +7,7 @@
 
 #include "../../RendDX9Abi/ModuleCommon.h"
 #include <cstdint>
+#include <cstdio>
 #include <string>
 #include <vector>
 #include "../../RendDX9Abi/PluginEntry.h"
@@ -1091,6 +1092,18 @@ BF2_CONSOLE_METHOD_4_STATIC_ACTIVE(setMaterialReflectionScale, setMaterialReflec
 BF2_CONSOLE_METHOD_4_STATIC_ACTIVE(setSpecularStaticGloss, setSpecularStaticGloss,
                                    activeBundledMeshTemplate() != 0, int, int, int, float,
                                    kGeometryTemplateConsoleTag)
+
+// [CHOSEN, not recovered] docs/accessories.md. meshOf <template>: this template has the mesh of that one, from the same folder. hideBox <x/y/z>
+// <x/y/z>: without what lies in there. Both before the mesh is loaded; the engine writes them for a weapon with an accessory on it.
+void meshOf(const std::string& name) { activeBundledMeshTemplate()->m_meshOf = name; }
+void hideBox(const std::string& from, const std::string& to)
+{
+    BundledMeshTemplate::Box box = {};
+    if (::sscanf(from.c_str(), "%f/%f/%f", &box.from.x, &box.from.y, &box.from.z) == 3 && ::sscanf(to.c_str(), "%f/%f/%f", &box.to.x, &box.to.y, &box.to.z) == 3)
+        activeBundledMeshTemplate()->m_hidden.push_back(box);
+}
+BF2_CONSOLE_METHOD_1_STATIC_ACTIVE(meshOf, meshOf, activeBundledMeshTemplate() != 0, std::string, kGeometryTemplateConsoleTag)
+BF2_CONSOLE_METHOD_2_STATIC_ACTIVE(hideBox, hideBox, activeBundledMeshTemplate() != 0, std::string, std::string, kGeometryTemplateConsoleTag)
 
 bool getLightmapOverride() { return getTemplateBool(0x6C); }
 void setLightmapOverride(bool value) { setTemplateBool(0x68, value); }

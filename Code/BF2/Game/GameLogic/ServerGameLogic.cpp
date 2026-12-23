@@ -68,6 +68,7 @@
 #include "../GameLogic/ScoreSystem/ScoreManager.h"   // reset()'s scoreManager->reset() (+0x50)
 #include "../Objects/SpawnPoint.h"                   // ISpawnPoint - spawnPlayer's spawn transform
 #include "../Kits/KitEngine.h"                       // [CHOSEN, not recovered] docs/kits.md
+#include "../Kits/WeaponVariants.h"                  // [CHOSEN, not recovered] docs/accessories.md
 #include "../../Physics/IPhysicsNode.h"              // getTangentSpeed - a moving spawn platform
 #include "../Objects/GameLogicComp/IArmorGLComp.h"   // setLastCollisionHeight
 #include "../../Core/SettingsRepostitory.h"          // settings->boolGet("UseAI")
@@ -3542,7 +3543,7 @@ void ServerGameLogic::handleExplosion(Vec3 position, float radius, int material,
             world::PlayerScoreData* const score = player->getScoreData();
             if (score)
             {
-                score->addBulletsGivingDamage(weapon->getTemplate()->getId(), 1,
+                score->addBulletsGivingDamage(kits::baseOf(weapon->getTemplate())->getId(), 1,
                                               sourceProjectile);
             }
         }
@@ -3581,7 +3582,7 @@ bool ServerGameLogic::handleCollisionForProjectile(world::IObject* projectile, w
                         gp->getPlayer()->getScoreData();                          // +0x174
                     if (score)
                     {
-                        score->addBulletsGivingDamage(weapon->getTemplate()->getId(), 1,
+                        score->addBulletsGivingDamage(kits::baseOf(weapon->getTemplate())->getId(), 1,
                                                       projectile);
                     }
                 }
@@ -3621,7 +3622,7 @@ bool ServerGameLogic::handleCollisionForReplenisher(bool isHeal, world::IObject*
                 world::PlayerScoreData* const score = gp->getPlayer()->getScoreData();
                 if (score)
                 {
-                    score->addBulletsGivingDamage(weapon->getTemplate()->getId(), 1,
+                    score->addBulletsGivingDamage(kits::baseOf(weapon->getTemplate())->getId(), 1,
                                                   projectile);
                 }
             }
@@ -3716,7 +3717,7 @@ bool ServerGameLogic::handleCollisionForResurrecter(world::IObject* projectile,
     {
         world::PlayerScoreData* const score = gp->getPlayer()->getScoreData();
         if (score)
-            score->addBulletsGivingDamage(weapon->getTemplate()->getId(), 1, projectile);
+            score->addBulletsGivingDamage(kits::baseOf(weapon->getTemplate())->getId(), 1, projectile);
     }
     return true;
 }

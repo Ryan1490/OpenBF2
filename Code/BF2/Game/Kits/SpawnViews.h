@@ -17,15 +17,18 @@ typedef mapviews::Eye   Eye;
 // direction is taken when that one has something behind the place or a wall in front of it, `aside` degrees away from it at most.
 View place(const Point& ground, float ahead, const Eye& eye, float aside = 180.0f);
 
-// Over the right shoulder of somebody `tall` metres high whose feet are there and who looks along yaw and pitch; closer to him where
-// something is behind him.
-View shoulder(const Point& feet, float tall, float yaw, float pitch, const Eye& eye);
+// Over the right shoulder of somebody whose head is there, `high` metres above his feet, and who looks along yaw and pitch; closer to
+// him where something is behind him.
+View shoulder(const Point& head, float high, float yaw, float pitch, const Eye& eye);
 
 // A vehicle, from behind and above; `radius` is that of the whole of it.
 View behind(const Point& middle, float radius, float yaw, const Eye& eye);
 
 // From one view to another; the turn takes the short way.
 View between(const View& from, const View& to, float part);
+
+// Goes after something that is moved in steps: evenly, and without falling behind when it runs. For each axis; `speed` belongs to `at`.
+void follow(float target, float seconds, float& at, float& speed);
 
 float eased(float part);                    // 0 to 1, slow at both ends
 

@@ -27,7 +27,7 @@ public:
     virtual bool serialize(io::BitStream* stream);
 
 private:
-    struct Sent { int slot; unsigned int objectTemplate; };
+    struct Sent { int slot; unsigned int objectTemplate; std::vector<unsigned char> with; };      // of a weapon with accessories, that without
 
     unsigned short    m_kit;                    // its id on the network
     std::vector<Sent> m_things;                 // none: as the mod has it

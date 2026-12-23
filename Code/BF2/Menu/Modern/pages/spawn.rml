@@ -17,6 +17,7 @@
 		<div class="spawnBanner" data-style-decorator="spawnBanner"></div>
 		<div class="spawnArmy">{{spawnArmy}}</div>
 		<div class="button" data-if="spawnOther != ''" data-event-click="spawnSide()">{{ 'spawn.other' | t }} : {{spawnOther}}</div>
+		<div class="button" id="spawnArrange" data-if="mayArrange" data-event-click="arrange()">{{ 'arrange.open' | t }}</div>
 	</div>
 	<div id="spawnLeft">
 	<div id="spawnClasses">
@@ -64,6 +65,10 @@
 				<div class="spawnWhy" data-if="one.why != ''">{{one.why}}</div>
 			</div>
 		</div>
+		<div class="spawnFit" data-for="row, r : spawnFits">
+			<div class="spawnFitType">{{row.type}}</div>
+			<div class="chips"><div class="chip" data-for="one, f : row.fits" data-class-chosen="one.chosen" data-event-click="spawnFit(r, f)">{{one.name}}</div></div>
+		</div>
 	</div>
 	<div id="spawnWeighs" data-if="spawnWeighed"><div id="spawnWeight" data-class-heavy="spawnHeavy">
 		<div class="spawnCaption grow">{{ 'spawn.weight' | t }}</div><div class="spawnWeightText">{{spawnWeight}}</div>
@@ -79,15 +84,15 @@
 	</div>
 
 	<!-- where he comes in -->
-	<div id="spawnSide">
-	<template src="card"></template>
+	<div id="spawnSide" data-class-filled="cardFull">
+	<div id="spawnMap" data-class-filled="cardFull"><template src="card"></template></div>
 	<div id="spawnWhere">
 		<div class="spawnCaption">{{ 'spawn.at' | t }}</div>
 		<div class="spawnPlaces">
 			<div class="spawnPlace" data-for="one : spawnWhere" data-class-chosen="one.chosen" data-class-off="!one.open" data-event-click="spawnAt(it_index)">{{one.name}}</div>
 		</div>
 		<div class="spawnHint">{{spawnHint}}</div>
-		<div id="spawnGo" class="button strong wide" data-class-off="!spawnReady" data-class-asked="spawnAsked" data-event-click="spawnGo()">{{spawnGoText}}</div>
+		<div id="spawnGo" class="button strong wide" data-class-off="!spawnReady" data-class-asked="spawnAsked" data-style-decorator="spawnGoText" data-event-click="spawnGo()"></div>
 	</div>
 	</div>
 

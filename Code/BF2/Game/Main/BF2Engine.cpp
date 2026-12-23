@@ -2971,6 +2971,8 @@ bool BF2Engine::filterGameInput(io::GameInput& input)
 #if !DEDICATED
     if (modern::holdsInput())                               // [CHOSEN, not recovered] docs/graphics-settings.md
     {
+        if ((maskA & 0x40000) && axes[0x48 / 4] > 0.5f && !io::mainConsole->getConsoleActive())     // the screenshot key, as below: of the page too
+            io::mainConsole->executeLine(std::string("renderer.dumpScreen\n"), io::Console::ignoredString_, false, false, false, false, false);
         if (modern::leavesConsole())
             consoleTakes(*bf2Console, input);
         return false;

@@ -53,6 +53,8 @@ BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_PROPERTY_FN_NAMED("kits.mixing", int, true, mixing(), setMixing, kTag)
 // openbf2.kits.unlockAll 0|1: on this server everybody has what the mod unlocks, or only who has earned it (the default).
 BF2_CONSOLE_PROPERTY_FN_NAMED("kits.unlockAll", bool, true, unlockAll(), setUnlockAll, kTag)
+// openbf2.kits.accessories 0|1: on this server, weapons may have what the mod offers for them in Menu/Accessories (the default).
+BF2_CONSOLE_PROPERTY_FN_NAMED("kits.accessories", bool, true, accessories(), setAccessories, kTag)
 // openbf2.kits.bots 0|1: bots choose among the guns that may go into their kits (the default), or keep those of the mod.
 BF2_CONSOLE_PROPERTY_FN_NAMED("kits.bots", bool, true, botsChoose(), setBotsChoose, kTag)
 // openbf2.kits.squadView 0|1: on this server, who waits to come in may look over the shoulder of a mate (the default).
