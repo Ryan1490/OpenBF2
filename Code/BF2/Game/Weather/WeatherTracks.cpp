@@ -52,6 +52,9 @@ void add(Shape shape, const Vec3& place, float alongX, float alongZ, float acros
     ++s_tracks.count;
 }
 
+// Turned by where it is: no two look the same.
+float turnAt(const Vec3& place) { return std::fmod(std::fabs(place.x * 12.9898f + place.z * 78.233f), 6.2831853f); }
+
 } // namespace
 
 const Tracks& tracks() { return s_tracks; }
@@ -124,14 +127,26 @@ void rolled(const void* wheel, float mass, const Vec3& place, float up, int mate
     one.last = place;
 }
 
-void blown(const Vec3& place, float radius, int material)
+void blown(const Vec3& place, float radius, float damage, int material)
 {
-    const float reach = std::max(0.35f, std::min(4.5f, 0.32f * radius));
-    if (!snowLies() || !within(place, 2.0f * kSeen) || !snowAt(material, place, 1.0f))
+    const float reach = std::min(4.5f, 0.32f * radius * std::min(1.0f, damage / 60.0f));
+    if (reach < 0.35f || !snowLies() || !within(place, 2.0f * kSeen) || !snowAt(material, place, 1.0f))
         return;
-    // Turned by where it is: no two look the same.
-    const float turn = std::fmod(std::fabs(place.x * 12.9898f + place.z * 78.233f), 6.2831853f);
+    const float turn = turnAt(place);
     add(Crater, place, reach * std::sin(turn), reach * std::cos(turn), reach, 1.0f, turn);
+}
+
+bool struck(const Vec3& place, float up, float size, int material)
+{
+    if (!snowLies() || !snowAt(material, place, up))
+        return false;
+    // What is larger is of an explosion: blown.
+    if (size < 0.6f && within(place, 0.5f * kSeen))
+    {
+        const float turn = turnAt(place), reach = std::max(0.045f, std::min(0.12f, 0.5f * size));
+        add(Shot, place, reach * std::sin(turn), reach * std::cos(turn), reach, 0.65f, turn);
+    }
+    return true;
 }
 
 } // namespace weather
