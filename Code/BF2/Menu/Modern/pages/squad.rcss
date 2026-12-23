@@ -5,7 +5,9 @@
 .pageTab { padding: 0 22dp; height: 40dp; line-height: 39dp; border-radius: 21dp; font-size: 17dp; font-weight: bold; color: $soft; background-color: $panel/d0; border: 1dp $tint/1c; white-space: nowrap; cursor: pointer; transition: background-color color 0.12s; }
 .pageTab:hover { color: $strong; background-color: $accent/60; }
 .pageTab.chosen { color: $onAccent; background-color: $accent; cursor: arrow; }
+@media (max-aspect-ratio: 3/2) { #pageTabs { gap: 5dp; } .pageTab { padding: 0 12dp; font-size: 15dp; } }
 
+#squadSheet { max-height: 470dp; overflow: hidden auto; }
 #squadShade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: $veil/90; }
 #squadMatch { position: absolute; right: 56dp; top: 34dp; display: flex; gap: 28dp; font-size: 15dp; line-height: 26dp; color: $text; white-space: nowrap; }
 .squadTickets { margin-left: 8dp; font-weight: bold; color: $strong; }

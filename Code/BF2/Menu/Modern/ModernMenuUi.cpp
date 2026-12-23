@@ -9,6 +9,7 @@
 #include "ModernMenuUi.h"
 #include "ModernMenuGame.h"
 #include "ModernMenuArrange.h"
+#include "ModernMenuArc.h"
 #include "ModernMenuField.h"
 #include "ModernMenuHome.h"
 #include "ModernMenuRenderer.h"
@@ -369,6 +370,7 @@ public:
             m_backend.log("RmlUi does not start");
             return false;
         }
+        registerArc();
         m_started = true;
         m_context = loadFonts() ? Rml::CreateContext("menu", Rml::Vector2i(1280, 720)) : nullptr;
         if (!m_context)
@@ -528,7 +530,7 @@ public:
 
     static std::string nameOf(Page page)
     {
-        static const char* const names[] = { "options", "corner", "main", "pause", "loading", "round", "sheet", "leaving", "spawn", "squad" };
+        static const char* const names[] = { "options", "corner", "main", "pause", "loading", "round", "sheet", "leaving", "spawn", "squad", "arsenal", "command" };
         return names[static_cast<int>(page)];
     }
 
@@ -565,7 +567,7 @@ public:
     // ---- arranged by the player: docs/pages.md
     bool arrange() override
     {
-        const bool can = m_page == Page::Home || m_page == Page::Pause || m_page == Page::Loading || m_page == Page::Round || m_page == Page::Spawn || m_page == Page::Squad;
+        const bool can = m_page == Page::Home || m_page == Page::Pause || m_page == Page::Loading || m_page == Page::Round || m_page == Page::Spawn || m_page == Page::Squad || m_page == Page::Arsenal || m_page == Page::Command;
         if (arranging() || !m_document || !can || !m_backend.layout())
             return false;
         m_arranges = true;
@@ -661,8 +663,14 @@ public:
         m_mouseY = y;
         m_context->ProcessMouseMove(x, y, GetKeyState(VK_SHIFT) & 0x8000 ? Rml::Input::KM_SHIFT : 0);
     }
-    void mouseButton(bool down) override
+    void mouseButton(bool down, int which) override
     {
+        if (which)
+        {
+            if (!arranging())
+                down ? m_context->ProcessMouseButtonDown(which, 0) : m_context->ProcessMouseButtonUp(which, 0);
+            return;
+        }
         m_home->touched();
         const bool traced = std::getenv("OPENBF2_MENU_TRACE") != nullptr;
         const auto called = [](Rml::Element* element) { return element ? element->GetAddress(false, false) : Rml::String("-"); };
@@ -925,7 +933,7 @@ private:
         return at == std::string::npos ? text : text.replace(at, what.size(), with);
     }
 
-    static bool isKey(const std::string& setting) { return setting == "page.key" || setting == "field.key"; }
+    static bool isKey(const std::string& setting) { return setting == "page.key" || setting == "field.key" || setting == "field.killerKey" || setting.compare(0, 6, "radio.") == 0; }
 
     // A value as the player reads it: its own text, or the number in the setting's unit.
     std::string shownValue(const SettingRow& row) const
@@ -1622,7 +1630,7 @@ private:
         if (m_document)
             closeDocument();
         m_page = page;
-        static const char* const kFiles[] = { "settings.rml", "corner.rml", "home.rml", "pause.rml", "loading.rml", "round.rml", "sheet.rml", "leaving.rml", "spawn.rml", "squad.rml" };
+        static const char* const kFiles[] = { "settings.rml", "corner.rml", "home.rml", "pause.rml", "loading.rml", "round.rml", "sheet.rml", "leaving.rml", "spawn.rml", "squad.rml", "arsenal.rml", "command.rml" };
         const std::string file = kFiles[static_cast<int>(page)];
         if (m_backend.language() != m_language)
             loadTexts();

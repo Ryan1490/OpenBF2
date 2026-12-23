@@ -51,6 +51,7 @@ std::list<ConsoleObject*>& spawnSystemConsoleObjects();     // Game/GameLogic/Sp
 namespace weather { std::list<ConsoleObject*>& consoleObjects(); }   // Game/Weather/WeatherConsole.cpp [CHOSEN, not recovered]
 namespace kits { std::list<ConsoleObject*>& consoleObjects(); }   // Game/Kits/KitConsole.cpp [CHOSEN, not recovered]
 namespace squads { std::list<ConsoleObject*>& consoleObjects(); } // Game/Squads/SquadConsole.cpp [CHOSEN, not recovered]
+namespace combat { std::list<ConsoleObject*>& consoleObjects(); } // Game/Combat/CombatConsole.cpp [CHOSEN, not recovered]
 namespace pages { std::list<ConsoleObject*>& consoleObjects(); }  // Game/Pages/PagesEngine.cpp [CHOSEN, not recovered]
 namespace io {
 std::list<ConsoleObject*>& fileManagerConsoleObjects();     // IO/Module.cpp
@@ -1012,6 +1013,7 @@ bool ModuleBF2::init()
     consoleObjects()->registerConsoleObjects(weather::consoleObjects());        // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(kits::consoleObjects());        // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(squads::consoleObjects());      // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(combat::consoleObjects());      // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(pages::consoleObjects());        // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
@@ -1035,6 +1037,7 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(weather::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(kits::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(squads::consoleObjects());
+    consoleObjects()->unregisterConsoleObjects(combat::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(pages::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());

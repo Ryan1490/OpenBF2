@@ -34,6 +34,10 @@ enum Rule
     WaitFrom,                   // the wait for the next life begins when he falls (0, retail) or when he is dead (1)
     Unlocks,                    // enum kits::Unlocks of Kits/KitEngine.h: who has what the mod unlocks
     FreeCamera,                 // whether the dead may look around with the free camera; never in a realistic match
+    KillerView,                 // seconds that they may look at who has killed them, 0: not at all, UntilBack; never in a realistic match
+    DamageNumbers,              // whether who hits somebody is told how much it was (docs/combat.md)
+    Waves,                      // seconds between two waves in which dead bots come back, 0: each after his own wait (docs/bot-waves.md)
+    Plans,                      // whether a commander can let a plan of several steps run (docs/battle-plan.md)
     RuleCount
 };
 enum Brains { ModBrain, BotBrain, OriginalBots };
@@ -42,6 +46,7 @@ enum Allowed { EveryVehicle, NoAircraft, NoArmour, OnFoot };
 enum Weathers { MapWeather, ChangingWeather, FirstWeather };
 enum MixedKits { ModKits, ClassKits, ArmyKits, AllKits };
 enum Unlocking { NoUnlocks, AllUnlocks, CareerUnlocks };
+enum Looking { UntilBack = 99 };
 
 struct Offer
 {
@@ -63,6 +68,8 @@ struct Rules
     int  operator[](Rule rule) const { return value[rule]; }
     bool operator==(const Rules& other) const;
 };
+
+int viewSeconds(const Rules& rules);        // of KillerView, as openbf2.combat.killerView has them
 
 // Those of the bots, which are kept for each map; the others are for the match.
 bool ofBots(Rule rule);

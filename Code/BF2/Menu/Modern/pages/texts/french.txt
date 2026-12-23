@@ -401,6 +401,415 @@ field.squad=never | Jamais
 field.squad=needed | Quand elle sert
 field.squad=always | Toujours
 field.key | Tout cacher | Une touche qui enlève tout cela de l'écran, et le rend.
+tab.arsenal | Arsenal
+arsenal.kit | VOTRE KIT
+arsenal.instead | À LA PLACE DE : #
+arsenal.back | Fond de l'arsenal | Ce qu'on voit derrière l'arme que vous regardez.
+arsenal.behind | FOND
+arsenal.back=soft | Flou
+arsenal.back=clear | Net
+arsenal.back=dark | Sombre
+arsenal.turn | Glissez pour la tourner, molette pour l'approcher
+arsenal.shots | # coups
+arsenal.does | CE QU'ELLE FAIT
+arsenal.with | AVEC : #
+arsenal.without | SANS : #
+arsenal.against | COMPARÉE À : #
+arsenal.before | avant
+arsenal.after | après
+arsenal.nothing | Ce n'est pas une arme.
+arsenal.curve | DÉGÂTS SELON LA DISTANCE
+arsenal.pin | Comparer deux armes
+arsenal.unpin | Ne plus comparer
+arsenal.take | Équiper
+arsenal.has | Équipée
+arsenal.open | Ouvrir cette arme
+arsenal.mayOpen | à ouvrir maintenant
+arrange.arsenal | Page Arsenal | Déplacer, agrandir ou masquer ses blocs.
+arrange.arsenal= | Disposer
+fact.damage | Dégâts, de près
+fact.shots | Tirs pour abattre
+fact.blast | Dégâts de l'explosion
+fact.radius | Rayon de l'explosion
+fact.rate | Cadence
+fact.standing | Écart à 100 m, debout
+fact.moving | Écart à 100 m, en marche
+fact.aimed | Écart à 100 m, en visée
+fact.recoil | Recul
+fact.speed | Vitesse de balle
+fact.aimTime | Temps pour viser
+fact.magazine | Chargeur
+fact.reload | Rechargement
+fact.noise | Entendue par les bots à
+fact.perMinute | /min
+plan.map | Carte
+plan.plan | Plan
+plan.steps | LES ÉTAPES
+plan.add | Ajouter une étape
+plan.instead | Si ça rate
+plan.when | L'ÉTAPE # PART QUAND
+plan.signal | Mon signal
+plan.taken | Drapeau pris
+plan.lost | Drapeau perdu
+plan.delay | Après # s
+plan.placed | Tous en place
+plan.spotted | Ennemi repéré
+plan.title.signal | À mon signal
+plan.title.taken | Dès que # est pris
+plan.title.lost | Si # est perdu
+plan.title.delay | # s après
+plan.title.placed | Dès que tous sont en place
+plan.title.spotted | Dès qu'un ennemi est repéré
+plan.title.instead | Si ça rate
+plan.empty | Tracez sur la carte.
+plan.arrow | #1 va à #2
+plan.attack | #1 attaque #2
+plan.position | #1 tient #2
+plan.watch | #1 surveille #2
+plan.meet | #1 se retrouve à #2
+plan.artillery | Artillerie : #2
+plan.crate | Ravitaillement : #2
+plan.drone | Drone : #2
+plan.vehicle | Véhicule : #2
+plan.everybody | Tout le monde
+plan.point | ce point
+plan.kept | PLANS POUR CETTE CARTE
+plan.keptAbout | #1 étapes · #2
+plan.mine | à vous
+plan.ofMod | livré avec le mod
+plan.new | Nouveau
+plan.copy | Copier
+plan.erase | Effacer
+plan.name | Plan #
+plan.for | TRACER POUR
+plan.all | Toutes
+plan.tool.arrow | Flèche
+plan.tool.position | Position
+plan.tool.watch | Guet
+plan.tool.meet | Rendez-vous
+plan.tool.artillery | Artillerie
+plan.tool.crate | Caisse
+plan.tool.drone | Drone
+plan.tool.vehicle | Véhicule
+plan.hint.none | Choisissez une escouade et un outil. Clic droit sur un tracé : l'effacer.
+plan.hint.arrow | Clic, glissez, lâchez. Sur un drapeau, la flèche est une attaque.
+plan.hint.place | Cliquez l'endroit.
+plan.go | Donner le signal
+plan.next | Signal suivant
+plan.stop | Arrêter
+plan.begin | Lancer le plan
+plan.over | Dernière étape
+plan.on | EN COURS : #
+plan.about | environ #
+plan.stay | tenir
+plan.bots | Les bots partent à l'étape. Un chef joueur accepte ou refuse sa part, comme un ordre normal.
+plan.unserved | Ce serveur ne connaît pas les plans : vos escouades ne recevront rien.
+plan.yours | Le plan du commandant
+plan.step | Étape #
+plan.secret | La suite est réservée aux chefs d'escouade et au commandant.
+tab.command | Commandement
+camera.look | Image des caméras | Celle d'un coéquipier, et la vue satellite : grain, lignes, bords courbés. Une antenne abîmée se voit toujours.
+camera.look=full | Comme une vraie caméra
+camera.look=low | Léger
+camera.look=none | Image nette
+camera.day | Jour
+camera.night | Nuit
+camera.false | Fausses couleurs
+command.page | Écran du commandant | Avec la touche du commandant.
+command.page=modern | Le nôtre
+command.page=original | Celui du mod
+command.chief | COMMANDANT
+command.you | Vous
+command.nobody | Personne
+command.free | Le poste est libre.
+command.bot | Un bot tient le poste.
+command.player | Un joueur tient le poste.
+command.apply | Demander le poste
+command.vote | Voter contre lui
+command.resign | Quitter le poste
+command.sure | Sûr ?
+command.squads | ESCOUADES
+command.all | toutes
+command.noSquads | Aucune escouade dans votre camp.
+command.loose | # joueurs sans escouade
+command.looseOne | # joueur sans escouade
+command.noOrder | Sans ordre
+command.wishes | DEMANDES
+command.see | Voir
+command.tools | MOYENS
+command.ready | prêt
+command.where | cliquez l'endroit
+command.runs | en cours, encore #
+command.in | dans #
+command.slower | plus lent : abîmé
+command.lost.artillery | canons détruits
+command.lost.drone | station détruite
+command.lost.scan | antenne détruite
+command.lost.vehicle | indisponible
+command.lost.crate | indisponible
+command.sites | INSTALLATIONS
+command.post.guns | Canons
+command.post.satellite | Antenne
+command.post.uav | Station de drone
+command.gone | détruit
+command.repair | Réparer d'abord
+command.repairs | Réparer
+command.running | EN COURS, CHEZ VOUS
+command.log | Journal
+command.logEmpty | Rien encore.
+command.minutesAgo | il y a # min
+command.assist.0 | IA : elle ne fait rien.
+command.assist.1 | IA : elle propose.
+command.assist.2 | IA : elle complète vos ordres.
+command.assist.3 | IA : elle décide.
+command.attack | Attaquer
+command.defend | Défendre
+command.go | Aller
+command.destroy | Détruire
+command.regroup | Regrouper
+command.hold | Tenir
+command.direct | Direct
+command.eyes | Ses yeux
+command.camera | CAMÉRA · EN DIRECT
+command.down | à terre
+command.live | SATELLITE · EN DIRECT
+command.sky.dish | Antenne détruite : pas de vue en direct
+command.press | Cliquez l'endroit sur la carte. Clic droit : annuler.
+command.pressRight | Choisissez un ordre, ou clic droit sur la carte : attaquer, défendre ou aller selon le lieu.
+command.chooseSquad | Choisissez une escouade : un clic, ou son numéro au clavier. Le rond du numéro en ajoute une.
+command.sent | Envoyé : #
+command.job.other | #
+command.job.move | Va vers #
+command.job.take | Prend #
+command.job.hold | Tient #
+command.job.destroy | Détruit : #
+command.job.repair | Répare : #
+command.job.transport | Transporte vers #
+command.job.follow | Suit #
+command.progress.2 | Fait
+command.progress.3 | Abandonné
+command.progress.4 | Refusé
+order.scan | Balayage
+field.wheel | Roue des ordres | Chef d'escouade ou commandant : gardez la touche de la rose, la souris choisit, un clic donne l'ordre.
+field.wheel=modern | La nôtre
+field.wheel=original | Celle du mod
+field.radio | Radio | Chef d'escouade ou commandant : ce qu'on vous demande et ce qu'on vous dit, à droite de l'écran.
+field.radio=usual | Selon le niveau
+field.radio=needed | Un message à la fois
+field.radio=always | Toute la liste
+field.radio=never | Jamais : le jeu d'origine
+record.round | CETTE MANCHE
+record.usual | moyenne du camp
+record.now | EN CE MOMENT
+record.weapons | SES ARMES
+record.moments | SES DEUX DERNIÈRES MINUTES
+record.sheet | Fiche
+record.tools | Moyens
+record.dead | Mort, il attend de revenir
+record.lives | En vie depuis #
+record.underFire | Sous le feu
+record.breath | Souffle
+record.shots | # tirs
+record.hits | # touches
+record.kills | # abattus
+record.deed.points | Points
+record.deed.killed | Abattus
+record.deed.fell | Morts
+record.deed.helped | Aides
+record.deed.destroyed | Véhicules détruits
+record.deed.took | Drapeaux pris
+record.deed.healed | Soins
+record.deed.revived | Relevés
+record.deed.repaired | Réparations
+record.deed.supplied | Munitions données
+record.deed.ownSide | Tirs sur son camp
+record.moment.kill | abat #1, #2, #3 m
+record.moment.killPlain | abat #1
+record.moment.death | abattu par #1, #2
+record.moment.deathPlain | abattu par #1
+record.moment.wound | touché, #3 points de vie perdus
+record.moment.wreck | détruit #1, #2, #3 m
+record.moment.wreckPlain | détruit #1
+record.moment.flag | prend #1
+record.moment.heal | soigne #1
+record.moment.revive | relève #1
+record.moment.repair | répare un véhicule
+record.moment.supply | donne des munitions à #1
+record.moment.spawn | apparaît à #1
+record.moment.spawnPlain | apparaît
+record.moment.ownSide | touche #1, de son camp
+record.moment.other | -
+radio.yes | Répondre oui | Page préc. marche toujours.
+radio.no | Répondre non | Page suiv. marche toujours.
+radio.next | Message suivant | Pour répondre à un autre message que le premier.
+radio.line | Écrire un ordre | Deux lettres d'une escouade et d'un lieu suffisent : « b pow », puis Entrée.
+radio.title | RADIO
+radio.ago | il y a # s
+radio.now | à l'instant
+radio.more | # autre
+radio.mores | # autres
+radio.toNext | suivant
+radio.accept | Accepter
+radio.refuse | Refuser
+radio.fire | Tirer
+radio.send | Envoyer
+radio.and | #1 et #2
+radio.commander | Commandant
+radio.commanderOf | Commandant · #1
+radio.order | #1 : #2 ?
+radio.newOrder | Nouvel ordre. L'accepter ?
+radio.wantsIn | Veut entrer dans votre escouade.
+radio.invites | Vous invite dans son escouade.
+radio.post | Le poste de commandant est à vous. Le prendre ?
+radio.lead | Prendre la tête de l'escouade ?
+radio.killedYou | Vous a tué, il est de votre camp.
+radio.forgive | Pardonner
+radio.punish | Punir
+radio.vote | Vote de #1
+radio.voteMap | Changer de carte ?
+radio.voteKick | Exclure #1 ?
+radio.voteChief | Remplacer le commandant #1 ?
+radio.for | Pour
+radio.against | Contre
+radio.wants.artillery | Artillerie : #1 ?
+radio.wants.drone | Drone : #1 ?
+radio.wants.vehicle | Véhicule : #1 ?
+radio.wants.crate | Ravitaillement : #1 ?
+radio.advice | Conseil de l'IA
+radio.advice.other | Envoyer #1 : #2 ?
+radio.advice.take | Envoyer #1 prendre #2 ?
+radio.advice.hold | Envoyer #1 tenir #2 ?
+radio.advice.destroy | Envoyer #1 détruire : #2 ?
+radio.advice.repair | Envoyer #1 réparer : #2 ?
+radio.because.other |
+radio.because.free | Peu de défenseurs : #1.
+radio.because.threatened | En danger : #1.
+radio.because.damaged | Abîmé : #1.
+radio.because.charge | Une charge sur : #1.
+radio.told.other | #1
+radio.told.done | Fait : #1.
+radio.told.abandoned | Abandonne. #1
+radio.told.refused | Refuse. #1
+radio.refused | Refusé
+radio.why.other | Impossible maintenant.
+radio.why.cooldown | En recharge.
+radio.why.allies | Des alliés sont trop près.
+radio.why.destroyed | L'installation est détruite.
+radio.why.none | Il n'y en a pas sur cette carte.
+radio.why.place | Pas à cet endroit.
+radio.why.empty | Plus rien à envoyer.
+post.our.guns | nos canons
+post.our.satellite | notre antenne
+post.our.uav | notre station de drone
+post.their.guns | canons ennemis
+post.their.satellite | antenne ennemie
+post.their.uav | station de drone ennemie
+line.help | deux ou trois lettres suffisent · flèches pour choisir · Échap pour fermer
+line.enter | Entrée
+line.ready | prêt
+line.in | dans #
+line.unknown | Rien de tel ici.
+line.empty | une escouade, un lieu, un ordre
+line.all | Escouade
+line.nearest | La plus proche
+line.attack | attaquer #
+line.cover | défendre #
+line.go | aller à #
+line.mount | monter en véhicule
+line.hold | tenir #
+line.regroup | regrouper
+line.follow | suivre le chef
+line.destroy | détruire à #
+line.artillery | artillerie sur #
+line.drone | drone sur #
+line.crate | ravitaillement à #
+line.vehicle | véhicule à #
+order.attack | Attaquer
+order.cover | Couvrir
+order.go | Aller ici
+order.mount | En véhicule
+order.hold | Tenir ici
+order.regroup | Regrouper
+order.follow | Suivez-moi
+order.destroy | Détruire
+order.repair | Réparer
+order.artillery | Artillerie
+order.drone | Drone
+order.crate | Ravitaillement
+order.vehicle | Véhicule
+order.ready | prêt
+order.ask | DEMANDER AU COMMANDANT
+order.use | VOS MOYENS
+order.all | toute l'escouade
+order.nobody | aucune escouade
+order.picked | # soldats
+order.pickedSquads | # escouades
+order.pickedOne | # choisi
+order.man | # homme
+order.men | # hommes
+order.player | joueur : ordres d'escouade
+order.squads | Vos escouades
+order.aim.nothing | Rien de visé
+order.aim.ground | Ce point
+order.aim.flag0 | drapeau neutre
+order.aim.flag1 | notre drapeau
+order.aim.flag2 | drapeau ennemi
+order.aim.machine0 | véhicule vide
+order.aim.machine1 | véhicule allié
+order.aim.machine2 | véhicule ennemi
+order.aim.post0 | installation
+order.aim.post1 | notre installation
+order.aim.post2 | installation ennemie
+order.keep | la roue
+order.choose | choisir des soldats
+order.chooseSquads | choisir des escouades
+order.click | Clic
+order.give | donner l'ordre
+order.roll | Molette
+order.toMeans | demandes
+group.combat | COMBAT
+field.hits | Dégâts que vous faites | Un petit nombre au-dessus de celui que vous touchez. Le serveur peut l'interdire.
+field.hits=each | Chaque tir
+field.hits=total | Total
+field.hits=never | Jamais
+field.hitHead | Tir à la tête en couleur | Le nombre d'un tir à la tête est plus grand et d'une autre couleur.
+field.hurt | Dégâts que vous recevez | Le morceau de vie perdu reste rouge un instant sur votre barre, avec le nombre à côté.
+field.hurt=full | Barre et nombre
+field.hurt=bar | Barre
+field.hurt=never | Jamais
+field.killer | Vue du tueur | Après votre mort : qui, avec quoi, ce que vous vous êtes fait, et la vue sur lui. Le serveur dit combien de temps, ou l'interdit.
+field.killer=key | Avec la touche
+field.killer=auto | Toute seule
+field.killer=never | Jamais
+field.killerKey | Touche de la vue du tueur | Pour y aller, et pour revenir à vous.
+group.hits | QUAND VOUS TOUCHEZ
+hit.sound | Son des tirs au but | Un petit son quand vous touchez, un autre à la tête, un troisième quand il tombe.
+hit.sound=each | Chaque tir
+hit.sound=head | Tête et mort
+hit.sound=never | Jamais
+hit.volume | Volume de ce son
+hit.volume=low | Faible
+hit.volume=normal | Normal
+hit.volume=high | Fort
+killer.title | VUE DU TUEUR
+killer.left | encore # s
+killer.back | Revenir à vous
+killer.see | Voir l'ennemi
+killer.spawn | Kit et apparition
+killer.by | TUÉ PAR
+killer.byMate | TUÉ PAR UN ALLIÉ
+killer.with | AVEC
+killer.got | IL VOUS A FAIT
+killer.gave | VOUS LUI AVEZ FAIT
+killer.squad | escouade
+killer.life | Il lui restait # % de vie
+killer.dead | Il est mort aussi
+killer.shot | # coup
+killer.shots | # coups : %
+killer.nothing | Vous ne l'avez pas touché
+killer.in | en
+killer.head | # à la tête
+killer.heads | # à la tête
 menu.whoPlays | Qui joue ?
 menu.localProfile | LOCAL
 menu.onlineProfile | EN LIGNE
@@ -411,12 +820,69 @@ menu.renameOnline | Le nom d'un compte en ligne ne se change pas ici.
 menu.entering | Ouverture du profil…
 menu.thousands |  
 career.title | Carrière
+career.tabRank | Grade
+career.tabWeapons | Armes
+career.tabAwards | Médailles
+career.tabNumbers | Statistiques
 career.points | # points
-career.left | Encore # points avant le grade suivant
+career.round1 | # manche
+career.roundsOf | # manches
+career.hoursOf | # de jeu
+career.left | Encore # points.
+career.leftRound1 | Encore #1 points : environ une manche comme vos dernières.
+career.leftRounds | Encore #1 points : environ #2 manches comme vos dernières.
 career.last | Il n'y a pas de grade au-dessus.
-career.toOpen | # armes à ouvrir : cliquez sur une arme verrouillée de l'écran d'apparition, dans une partie réglée sur « Selon votre carrière ».
-career.toOpen1 | Une arme à ouvrir : cliquez sur une arme verrouillée de l'écran d'apparition, dans une partie réglée sur « Selon votre carrière ».
-career.toOpen0 | Chaque nouveau grade, dès le deuxième, ouvre une arme de votre choix.
+career.opensOne | ouvre une arme
+career.do | À faire
+career.toOpen | # armes à ouvrir
+career.toOpen1 | Une arme à ouvrir
+career.toOpen0 | Rien à ouvrir pour l'instant
+career.chip | # armes à ouvrir
+career.chip1 | 1 arme à ouvrir
+career.doAbout | Chaque nouveau grade vous donne une arme au choix. Elle s'ouvre ici ou sur l'écran d'apparition, quand vous voulez : un choix ne se perd pas.
+career.choose | Voir mes armes
+career.path | Le chemin
+career.pathHas | arme choisie
+career.pathAsks | une arme à choisir
+career.pathOne | une arme
+career.lastRound | Votre dernière manche · #1, #2
+career.noRound | Aucune manche terminée pour l'instant
+career.soon | Bientôt
+career.classes | Classes
+career.order | # : l'une après l'autre
+career.gunBase | de base
+career.gunOpen | ouverte
+career.gunMay | à ouvrir
+career.gunClosed | verrouillée
+career.gain | # · ce que vous gagnez
+career.gunFacts | # · ses chiffres
+career.openGun | Ouvrir : #
+career.openSure | Confirmer : # ?
+career.openHas | Elle est à vous.
+career.openBase | L'arme de base de la classe.
+career.openAfter | Un second clic confirme. Choix restants ensuite : #.
+career.openOrder | Ouvrez d'abord celle qui la précède.
+career.openRank | Le prochain grade donnera un choix.
+career.fitsOf | # · accessoires, en vous en servant
+career.fitOpen | ouvert
+career.of | #1 sur #2
+career.how | Comment ça s'ouvre
+career.howRank | Un grade, une arme au choix
+career.howRankAbout | Chaque nouveau grade donne un choix, pour la classe que vous voulez, la première arme avant la deuxième.
+career.howUse | Les accessoires, en vous en servant
+career.howUseAbout | Chaque adversaire abattu avec une arme compte pour ses accessoires. Les camouflages sont toujours libres.
+career.howWhere | Rien n'est verrouillé dans une partie réglée sur « Toutes ouvertes », et votre carrière y avance quand même. Avec « Selon votre carrière », vous jouez avec ce que vous avez ouvert ; les bots suivent la règle de la partie.
+career.noWeapons | Jouez une partie avec ce mod : les armes de chaque classe s'afficheront ici.
+career.badges | Insignes : novice, vétéran, expert
+career.medals | Médailles
+career.ribbons | Rubans
+career.summary | Insignes : # sur # · Médailles : # sur # · Rubans : # sur #
+career.since | obtenu le #1, #2
+career.sinceDay | obtenu le #1
+career.day | #d/#m/#y
+career.notYet | pas encore obtenu
+career.liked | Vos armes préférées, en adversaires abattus
+career.counted | Compté depuis le début
 career.kills | Adversaires abattus
 career.ratio | Abattus par mort
 career.teamwork | Points d'équipe
@@ -425,6 +891,133 @@ career.won | Manches gagnées
 career.best | Meilleure manche, en points
 career.hours | Temps de jeu
 career.opened | Armes ouvertes
+award.level1 | Novice
+award.level2 | Vétéran
+award.level3 | Expert
+award.asks | Ce qu'il faut
+award.1031105 | Génie
+award.1031109 | Tireur d'élite
+award.1031113 | Médecin
+award.1031115 | Forces spéciales
+award.1031119 | Assaut
+award.1031120 | Antichar
+award.1031121 | Soutien
+award.1031406 | Couteau
+award.1031619 | Pistolet
+award.1031923 | Défense au sol
+award.1032415 | Explosifs
+award.1190304 | Commandant
+award.1190507 | Réparations
+award.1190601 | Secours
+award.1191819 | Ravitaillement
+award.1220104 | Antiaérien
+award.1220118 | Blindés
+award.1220122 | Aviation
+award.1220803 | Hélicoptères
+award.1222016 | Transports
+award.2051902 | Étoile bronze
+award.2051919 | Étoile argent
+award.2051907 | Étoile d'or
+award.2020903 | Infanterie
+award.2020913 | Tireur
+award.2020919 | Tireur d'élite
+award.2190303 | Combat
+award.2190318 | Blindés
+award.2190308 | Hélicoptères
+award.2190309 | Aviation
+award.2191319 | Mérite
+award.2020419 | Distinction
+award.2021322 | Bravoure
+award.2191608 | Purple Heart
+award.2190703 | Conduite
+award.2021403 | Navy Cross
+award.2020719 | Cimeterre d'or
+award.2021613 | Médaillon
+award.2270521 | Europe
+need.round | #, en une manche
+need.all | #
+need.best | meilleure manche : #1 sur #2
+need.now | #1 sur #2
+need.and | et
+need.badges1 | L'insigne de novice des sept classes
+need.badges2 | L'insigne de vétéran des sept classes
+need.badges3 | L'insigne d'expert des sept classes
+count.class0 | Forces spéciales
+count.class1 | Tireur d'élite
+count.class2 | Assaut
+count.class3 | Soutien
+count.class4 | Génie
+count.class5 | Médecin
+count.class6 | Antichar
+count.kills | # adversaires abattus
+count.killsAs0 | # adversaires abattus en Forces spéciales
+count.killsAs1 | # adversaires abattus en Tireur d'élite
+count.killsAs2 | # adversaires abattus en Assaut
+count.killsAs3 | # adversaires abattus en Soutien
+count.killsAs4 | # adversaires abattus en Génie
+count.killsAs5 | # adversaires abattus en Médecin
+count.killsAs6 | # adversaires abattus en Antichar
+count.killsKnife | # adversaires abattus au couteau
+count.killsPistol | # adversaires abattus au pistolet
+count.killsBlast | # adversaires abattus à la grenade, à la mine ou à la charge
+count.killsArmour | # adversaires abattus depuis un blindé
+count.killsHeli | # adversaires abattus depuis un hélicoptère
+count.killsAir | # adversaires abattus depuis un avion
+count.killsAntiAir | # adversaires abattus avec une arme antiaérienne
+count.killsGround | # adversaires abattus avec une arme fixe
+count.firstAid | # coéquipiers soignés ou relevés
+count.repairs | # réparations
+count.resupplies | # ravitaillements
+count.flags | # drapeaux pris
+count.flags.1 | Un drapeau pris
+count.jumps | # sauts en parachute
+count.points | # points
+count.teamwork | # points d'équipe
+count.deaths | # morts
+count.timeAll | # de jeu
+count.timeCommands | # au poste de commandant
+count.timeLeads | # à la tête d'une escouade
+count.timeSquad | # dans une escouade
+count.timeArmour | # dans un blindé
+count.timeHeli | # dans un hélicoptère
+count.timeAir | # dans un avion
+count.timeDrives | # au volant, avec des passagers
+count.timeUs | # avec les États-Unis
+count.timeMec | # avec la CMO
+count.timeChina | # avec la Chine
+count.timeEu | # avec l'Union européenne
+count.timeAgainstMec | # contre la CMO
+count.timeAgainstChina | # contre la Chine
+count.timeAgainstUs | # contre les États-Unis
+count.first | # manches finies en tête du classement
+count.first.1 | Une manche finie en tête du classement
+count.second | # manches finies à la deuxième place
+count.second.1 | Une manche finie à la deuxième place
+count.third | # manches finies à la troisième place
+count.third.1 | Une manche finie à la troisième place
+count.cleanRounds | # manches sans tuer un allié
+last.kills | Adversaires abattus
+last.deaths | Morts
+last.teamwork | Points d'équipe
+last.flags | Drapeaux pris
+last.firstAid | Soignés ou relevés
+last.repairs | Réparations
+last.resupplies | Ravitaillements
+last.killsAs0 | Abattus en Forces spéciales
+last.killsAs1 | Abattus en Tireur d'élite
+last.killsAs2 | Abattus en Assaut
+last.killsAs3 | Abattus en Soutien
+last.killsAs4 | Abattus en Génie
+last.killsAs5 | Abattus en Médecin
+last.killsAs6 | Abattus en Antichar
+last.killsKnife | Abattus au couteau
+last.killsPistol | Abattus au pistolet
+last.killsBlast | Abattus à l'explosif
+last.killsArmour | Abattus depuis un blindé
+last.killsHeli | Abattus depuis un hélicoptère
+last.killsAir | Abattus depuis un avion
+last.timeLeads | Chef d'escouade
+last.timeCommands | Commandant
 career.about | Comptée dans les parties que vous hébergez, seul ou à plusieurs, avec ou sans bots. Elle reste dans votre profil, sur ce PC.
 career.forget | Remettre à zéro
 career.forgetSure | Tout effacer ?
@@ -799,6 +1392,18 @@ rule.unlocks | Armes à débloquer
 rule.unlocks0 | Verrouillées
 rule.unlocks1 | Toutes ouvertes
 rule.unlocks2 | Selon votre carrière
+rule.killerView | Vue du tueur
+rule.killerView.about | Une fois mort, on peut regarder celui qui vous a tué, pendant ce temps-là. Le mode réaliste la refuse toujours.
+rule.untilBack | jusqu'au retour
+rule.waves | Bots : retour en jeu
+rule.waves.about | Par vagues, les bots morts d'un camp reviennent ensemble. Une attaque arrive alors groupée.
+rule.waves0 | Chacun son tour
+rule.plans | Plan de bataille
+rule.plans.about | Le commandant trace un plan en plusieurs étapes, et chaque escouade reçoit sa part.
+rule.plans0 | Refusé
+rule.plans1 | Permis
+rule.damageNumbers | Nombre des dégâts
+rule.damageNumbers.about | Celui qui touche voit combien il a fait, donc un peu de la vie de l'ennemi.
 rule.freeCamera | Caméra libre
 rule.freeCamera.about | Une fois mort, on peut survoler la carte en attendant de revenir. Le mode réaliste la refuse toujours.
 rule.startDelay | Attente au départ
@@ -954,6 +1559,7 @@ spawn.alone1 | Vous revenez seul, au même endroit et avec le même équipement.
 spawn.goDown | Ne plus attendre, et se déployer
 spawn.lies | Vous êtes à terre : un médecin peut encore vous relever.
 spawn.weight | POIDS
+spawn.byUse | #1 sur #2 abattus avec cette arme
 spawn.locked | À débloquer
 spawn.open | Ouvrir
 spawn.openSure | Confirmer ?
@@ -979,6 +1585,7 @@ fit.is.bipod | Bipied
 spawn.taken | Limite atteinte
 spawn.squads | ESCOUADES
 spawn.newSquad | + Créer une escouade
+spawn.squadsFull | Neuf escouades : complet
 spawn.leaveSquad | Quitter l'escouade
 spawn.lock | Fermer l'escouade
 spawn.unlock | Ouvrir l'escouade à tous

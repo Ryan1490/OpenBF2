@@ -205,7 +205,24 @@ int main()
     check(flying[FreeCamera] == 1 && linesOf(flying, false, 0).empty(), "the dead may fly about; the server is told without a line");
     flying[FreeCamera] = 0;
     check(rulesOf(textOf(flying)) == flying && !ofBots(FreeCamera), "or not, and that is kept with the match");
-    const std::string shorter = textOf(farther).substr(0, textOf(farther).rfind('_'));
+    Rules looking;
+    check(looking[KillerView] == 5 && looking[DamageNumbers] == 1 && viewSeconds(looking) == 5 && linesOf(looking, false, 0).empty(), "who has killed him may be looked at for five seconds");
+    looking[KillerView] = UntilBack;
+    check(viewSeconds(looking) == -1 && rulesOf(textOf(looking)) == looking && !ofBots(KillerView) && !ofBots(DamageNumbers), "or until he is back, and that is kept with the match");
+    looking[Realistic] = 1;
+    check(viewSeconds(looking) == 0, "never in a realistic match");
+    const auto without = [](std::string text, int last) {
+        while (last-- > 0)
+            text = text.substr(0, text.rfind('_'));
+        return text;
+    };
+    const std::string newer = without(textOf(farther), 2), earlier = without(newer, 2), shorter = without(earlier, 1);
+    check(rulesOf(newer)[Waves] == 0 && rulesOf(newer)[Plans] == 1 && rulesOf(newer)[DamageNumbers] == 1, "and bots who come back one by one, and plans");
+    Rules waves;
+    waves[Waves] = 20;
+    const std::vector<std::string> said = linesOf(waves, true, -1);
+    check(std::count(said.begin(), said.end(), std::string("aiSettings.spawnWaves 20")) == 1 && linesOf(waves, false, 0).empty() && rulesOf(textOf(waves)) == waves, "waves are for a match with bots");
+    check(rulesOf(earlier)[KillerView] == 5 && rulesOf(earlier)[DamageNumbers] == 1, "a match of before them has the standard ones");
     check(rulesOf(shorter)[FreeCamera] == 1 && rulesOf(shorter.substr(0, shorter.rfind('_')))[Unlocks] == AllUnlocks, "a match of before there were these choices has the standard ones");
 
     // ---- the name of a player, in his file ----

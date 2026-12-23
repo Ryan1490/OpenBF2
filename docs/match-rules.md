@@ -108,6 +108,8 @@ whether it has bots, where the engine would go by the one before.
 | Wait counted from the death | `openbf2.kits.waitAfterDown`: with it the time on the ground and the wait are two numbers of their own; without it, as in retail, the first is taken off the second |
 | Unlockable weapons | `openbf2.kits.unlocks`: locked, all open (what a match begins with), or by [the career](career.md) of the player |
 | Free camera | `sv.allowFreeCam`: whether the dead may fly over the map; a realistic match never has it |
+| Bots return | one after the other, or a whole side together every 10 to 60 seconds: `aiSettings.spawnWaves` of [bots in waves](bot-waves.md) |
+| Battle plan | `openbf2.command.plans`: whether the commander may lead his side by [a plan](battle-plan.md) |
 | An idle squad leader is replaced | `openbf2.squads.idleLeader` of [the squads](squads.md), for a match that others can join; alone with bots nobody waits for a leader |
 | Realistic | no mark on a hit, no view from outside, no free camera |
 | Rounds, tickets, time, respawn, friendly fire | the server's settings |

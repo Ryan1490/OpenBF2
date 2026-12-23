@@ -165,6 +165,43 @@ void Card::bind(Rml::DataModelConstructor& model)
     }
     model.RegisterArray<std::vector<ShownPerson>>();
     model.Bind("cardPeople", &m_people);
+    if (auto one = model.RegisterStruct<ShownRing>())
+    {
+        one.RegisterMember("left", &ShownRing::left);
+        one.RegisterMember("top", &ShownRing::top);
+        one.RegisterMember("wide", &ShownRing::wide);
+        one.RegisterMember("high", &ShownRing::high);
+        one.RegisterMember("label", &ShownRing::label);
+    }
+    model.RegisterArray<std::vector<ShownRing>>();
+    model.Bind("cardRings", &m_rings);
+    model.Bind("cardIsLive", &m_isLive);
+    if (auto one = model.RegisterStruct<ShownWay>())
+    {
+        one.RegisterMember("path", &ShownWay::path);
+        one.RegisterMember("left", &ShownWay::left);
+        one.RegisterMember("top", &ShownWay::top);
+        one.RegisterMember("label", &ShownWay::label);
+        one.RegisterMember("step", &ShownWay::step);
+        one.RegisterMember("faint", &ShownWay::faint);
+    }
+    model.RegisterArray<std::vector<ShownWay>>();
+    model.Bind("cardWays", &m_ways);
+    if (auto one = model.RegisterStruct<ShownMark>())
+    {
+        one.RegisterMember("left", &ShownMark::left);
+        one.RegisterMember("top", &ShownMark::top);
+        one.RegisterMember("icon", &ShownMark::icon);
+        one.RegisterMember("label", &ShownMark::label);
+        one.RegisterMember("wide", &ShownMark::wide);
+        one.RegisterMember("ringLeft", &ShownMark::ringLeft);
+        one.RegisterMember("ringTop", &ShownMark::ringTop);
+        one.RegisterMember("step", &ShownMark::step);
+        one.RegisterMember("ringed", &ShownMark::ringed);
+        one.RegisterMember("faint", &ShownMark::faint);
+    }
+    model.RegisterArray<std::vector<ShownMark>>();
+    model.Bind("cardMarks", &m_marks);
     model.Bind("cardLive", &m_live);
     model.Bind("cardLegends", &m_legend);
     model.Bind("cardCrossing", &m_crossing);
@@ -315,6 +352,18 @@ void Card::bind(Rml::DataModelConstructor& model)
     // A click on the ground lets go of what was pressed, but not the end of a pull.
     model.BindEventCallback("cardPick", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) {
         const int flag = told.empty() ? -1 : told[0].Get<int>();
+        if (!m_dragged && m_press && m_card)
+        {
+            Rml::Element* const plan = element("cardMap");
+            const Rml::Vector2f size = plan ? plan->GetBox().GetSize() : Rml::Vector2f(), corner = plan ? plan->GetAbsoluteOffset(Rml::BoxArea::Content) : Rml::Vector2f();
+            const bool there = flag >= 0 && flag < static_cast<int>(m_card->flags.size());
+            if (there ? m_press(m_card->flags[flag].told.x, m_card->flags[flag].told.z, false)
+                      : size.x > 0.0f && size.y > 0.0f && pressedAt((event.GetParameter<float>("mouse_x", 0.0f) - corner.x) / size.x, (event.GetParameter<float>("mouse_y", 0.0f) - corner.y) / size.y, false))
+            {
+                event.StopPropagation();
+                return;
+            }
+        }
         if (flag < 0 && (m_dragged || !m_picked))
             return;
         event.StopPropagation();                // or the ground below would take it back
@@ -353,6 +402,8 @@ void Card::bind(Rml::DataModelConstructor& model)
     model.BindEventCallback("cardPickPerson", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) {
         const int place = told.empty() ? -1 : told[0].Get<int>();
         event.StopPropagation();
+        if (!m_dragged && m_press && place >= 0 && place < static_cast<int>(m_persons.size()) && m_press(m_persons[place].x, m_persons[place].z, false))
+            return;
         if (m_dragged || place < 0 || place >= static_cast<int>(m_persons.size()) || m_persons[place].id.empty())
             return;
         m_game.sound("buttonPress");
@@ -410,16 +461,50 @@ void Card::bind(Rml::DataModelConstructor& model)
         const std::string part = told[0].Get<Rml::String>();
         m_game.showOnCard(part, !m_game.cardShows(part));           // show() sees it before the next frame
     });
-    model.BindEventCallback("cardDrag", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) { drag(event); });
+    model.BindEventCallback("cardDrag", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+        double x, z;
+        if (m_drawing && m_draw && metresAt(event, x, z))
+        {
+            m_dragged = true;
+            m_draw(1, x, z);
+        }
+        else if (!m_drawing)
+            drag(event);
+    });
     model.BindEventCallback("cardHold", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+        if (event.GetParameter<int>("button", 0) == 1)
+        {
+            double x, y;
+            if (pointed(event, x, y))
+                pressedAt(x, y, true);
+            return;
+        }
         m_fromX = event.GetParameter<float>("mouse_x", 0.0f);
         m_fromY = event.GetParameter<float>("mouse_y", 0.0f);
         m_dragged = false;
+        double x, z;
+        if (m_draw && metresAt(event, x, z))
+        {
+            m_drawing = true;
+            m_lastX = x;
+            m_lastZ = z;
+            m_draw(0, x, z);
+            return;
+        }
         m_held = true;
         m_glideX = m_glideY = 0.0;              // a hand on it stops it
         m_pulled = 0.0;
     });
-    model.BindEventCallback("cardLetGo", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+    model.BindEventCallback("cardLetGo", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+        if (m_drawing)
+        {
+            double x = m_lastX, z = m_lastZ;
+            metresAt(event, x, z);
+            m_drawing = false;
+            if (m_draw)
+                m_draw(2, x, z);
+            return;
+        }
         m_held = false;
         // Only when it was still moving: who stops first and lets go then wants it there.
         if (Rml::GetSystemInterface()->GetElapsedTime() - m_pulled > 0.06)
@@ -969,6 +1054,174 @@ void Card::people(const std::vector<CardPerson>& people)
     }
     if (!m_who.empty())
         tellPerson();
+}
+
+void Card::rings(const std::vector<CardRing>& rings)
+{
+    std::vector<ShownRing> now;
+    if (m_card && m_card->metres > 0.0)
+        for (const CardRing& ring : rings)
+        {
+            ShownRing one;
+            const double size = ring.metres / m_card->metres;
+            one.left = part(m_card->across(ring.x) - size);
+            one.top = part(m_card->down(ring.z) - size);
+            one.wide = one.high = part(2.0 * size);
+            one.label = ring.label;
+            now.push_back(one);
+        }
+    bool same = now.size() == m_rings.size();
+    for (std::size_t i = 0; same && i < now.size(); ++i)
+        same = now[i].left == m_rings[i].left && now[i].top == m_rings[i].top && now[i].wide == m_rings[i].wide && now[i].label == m_rings[i].label;
+    if (same)
+        return;
+    m_rings.swap(now);
+    m_model.DirtyVariable("cardRings");
+}
+
+bool Card::pressedAt(double x, double y, bool right)
+{
+    if (!m_press || !m_card || m_card->metres <= 0.0)
+        return false;
+    // The other way round of MapCard::across and down, and of place().
+    const double across = m_x + x * m_wide / m_zoom, down = m_y + y * m_high / m_zoom, metres = m_card->metres;
+    return m_press(across * metres - m_card->left * metres - m_card->zoom * metres / 2.0, m_card->top * metres + m_card->zoom * metres / 2.0 - down * metres, right);
+}
+
+bool Card::metresAt(Rml::Event& event, double& x, double& z) const
+{
+    Rml::Element* const plan = element("cardMap");
+    const Rml::Vector2f size = plan ? plan->GetBox().GetSize() : Rml::Vector2f(), corner = plan ? plan->GetAbsoluteOffset(Rml::BoxArea::Content) : Rml::Vector2f();
+    if (!m_card || m_card->metres <= 0.0 || size.x <= 0.0f || size.y <= 0.0f)
+        return false;
+    const double metres = m_card->metres;                       // as in pressedAt
+    const double across = m_x + (event.GetParameter<float>("mouse_x", 0.0f) - corner.x) / size.x * m_wide / m_zoom;
+    const double down = m_y + (event.GetParameter<float>("mouse_y", 0.0f) - corner.y) / size.y * m_high / m_zoom;
+    x = across * metres - m_card->left * metres - m_card->zoom * metres / 2.0;
+    z = m_card->top * metres + m_card->zoom * metres / 2.0 - down * metres;
+    return true;
+}
+
+void Card::ways(const std::vector<CardWay>& ways, const std::vector<CardMark>& marks)
+{
+    std::vector<ShownWay> lines;
+    std::vector<ShownMark> places;
+    const bool there = m_card && m_card->metres > 0.0;
+    for (const CardWay& way : there ? ways : std::vector<CardWay>())
+    {
+        ShownWay one;
+        for (const std::pair<double, double>& point : way.path)
+        {
+            char text[48];
+            std::snprintf(text, sizeof text, "%.5f %.5f ", m_card->across(point.first), m_card->down(point.second));
+            one.path += text;
+        }
+        const std::pair<double, double> middle = way.path.empty() ? std::pair<double, double>() : way.path[way.path.size() / 2];
+        const std::pair<double, double> before = way.path.size() == 2 ? way.path[0] : middle;       // of a straight one the middle of its line
+        one.left = part(0.5 * (m_card->across(middle.first) + m_card->across(before.first)));
+        one.top = part(0.5 * (m_card->down(middle.second) + m_card->down(before.second)));
+        one.label = way.label;
+        one.step = way.step;
+        one.faint = way.faint;
+        lines.push_back(one);
+    }
+    for (const CardMark& mark : there ? marks : std::vector<CardMark>())
+    {
+        ShownMark one;
+        const double size = mark.metres / m_card->metres;
+        one.left = part(m_card->across(mark.x));
+        one.top = part(m_card->down(mark.z));
+        one.ringLeft = part(m_card->across(mark.x) - size);
+        one.ringTop = part(m_card->down(mark.z) - size);
+        one.wide = part(2.0 * size);
+        one.ringed = mark.metres > 0.0;
+        one.icon = image("images/order_" + mark.icon + ".png", "contain");
+        one.label = mark.label;
+        one.step = mark.step;
+        one.faint = mark.faint;
+        places.push_back(one);
+    }
+    bool same = lines.size() == m_ways.size() && places.size() == m_marks.size();
+    for (std::size_t i = 0; same && i < lines.size(); ++i)
+        same = lines[i].path == m_ways[i].path && lines[i].label == m_ways[i].label && lines[i].step == m_ways[i].step && lines[i].faint == m_ways[i].faint;
+    for (std::size_t i = 0; same && i < places.size(); ++i)
+        same = places[i].left == m_marks[i].left && places[i].top == m_marks[i].top && places[i].icon == m_marks[i].icon && places[i].label == m_marks[i].label
+            && places[i].step == m_marks[i].step && places[i].faint == m_marks[i].faint;
+    if (same)
+        return;
+    m_ways.swap(lines);
+    m_marks.swap(places);
+    m_model.DirtyVariable("cardWays");
+    m_model.DirtyVariable("cardMarks");
+}
+
+void Card::showAt(double x, double z)
+{
+    if (!m_card)
+        return;
+    m_toZoom = std::max(m_toZoom, std::min(most(), 3.0));
+    m_toX = m_card->across(x) - 0.5 * m_wide / m_toZoom;
+    m_toY = m_card->down(z) - 0.5 * m_high / m_toZoom;
+    within(m_toZoom, m_toX, m_toY);
+}
+
+void Card::live(double nearest)
+{
+    m_nearest = nearest;
+    Window seen;
+    // A little more than the nearest, so that the wheel gets there; and it stays on until one is clearly further away.
+    const double metres = nearest > 0.0 && window(seen) ? seen.metres * std::min(seen.size.x, seen.size.y) : 1.0e9;
+    put(m_isLive, metres < nearest * (m_isLive ? 1.45 : 1.35), "cardIsLive");
+}
+
+void Card::span(double metres)
+{
+    if (!m_card || m_card->metres <= 0.0 || metres <= 0.0)
+        return;
+    const double x = m_toX + 0.5 * m_wide / m_toZoom, y = m_toY + 0.5 * m_high / m_toZoom;
+    m_toZoom = std::max(least(), std::min(most(), m_card->metres / metres));
+    m_toX = x - 0.5 * m_wide / m_toZoom;
+    m_toY = y - 0.5 * m_high / m_toZoom;
+    within(m_toZoom, m_toX, m_toY);
+}
+
+bool Card::window(Window& seen) const
+{
+    Rml::Element* const plan = element("cardMap");
+    if (!m_card || m_card->metres <= 0.0 || !plan)
+        return false;
+    seen.size = plan->GetBox().GetSize();
+    seen.corner = plan->GetAbsoluteOffset(Rml::BoxArea::Content);
+    const double side = std::min(seen.size.x, seen.size.y), metres = m_card->metres;
+    if (side < 1.0)
+        return false;
+    seen.metres = metres / m_zoom / side;
+    const double across = m_x + 0.5 * m_wide / m_zoom, down = m_y + 0.5 * m_high / m_zoom;          // as in pressedAt
+    seen.x = across * metres - m_card->left * metres - m_card->zoom * metres / 2.0;
+    seen.z = m_card->top * metres + m_card->zoom * metres / 2.0 - down * metres;
+    return true;
+}
+
+bool Card::showFlags()
+{
+    Rml::Element* const plan = element("cardMap");
+    if (!m_card || m_card->flags.empty() || !plan || plan->GetBox().GetSize().y < 1.0f)
+        return false;
+    measure();
+    double left = 1.0e9, right = -1.0e9, top = 1.0e9, bottom = -1.0e9;
+    for (const CardFlag& flag : m_card->flags)
+    {
+        left = std::min(left, flag.x);
+        right = std::max(right, flag.x);
+        top = std::min(top, flag.y);
+        bottom = std::max(bottom, flag.y);
+    }
+    const double wide = right - left + 0.2, high = bottom - top + 0.2;         // room for their names
+    m_toZoom = std::max(least(), std::min(most(), std::min(m_wide / wide, m_high / high)));
+    m_toX = 0.5 * (left + right) - 0.5 * m_wide / m_toZoom;
+    m_toY = 0.5 * (top + bottom) - 0.5 * m_high / m_toZoom;
+    within(m_toZoom, m_toX, m_toY);
+    return true;
 }
 
 void Card::side(int team) { put(m_red, team == 1 ? 2 : 1, "cardRed"); }

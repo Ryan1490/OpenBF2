@@ -18,7 +18,9 @@
 	<!-- the pages of the player who waits to come in, or looks in from the match -->
 	<div id="pageTabs" data-if="tabbed">
 		<div class="pageTab chosen">{{ 'tab.deploy' | t }}</div>
-		<div class="pageTab" data-event-click="pageTab(1)">{{ 'tab.squad' | t }}</div>
+		<div class="pageTab" data-if="tabSquad" data-event-click="pageTab(1)">{{ 'tab.squad' | t }}</div>
+		<div class="pageTab" data-if="tabArsenal" data-event-click="pageTab(2)">{{ 'tab.arsenal' | t }}</div>
+		<div class="pageTab" data-if="tabCommand" data-event-click="pageTab(3)">{{ 'tab.command' | t }}</div>
 	</div>
 
 	<!-- his army and the other one; then a way out of this life, or a look around while he is dead -->
@@ -46,7 +48,7 @@
 			<div class="spawnMateIcon" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div>
 		</div>
 		<div class="spawnMate" data-for="one : spawnSquads" data-class-gone="!one.open" data-event-click="spawnJoin(it_index)"><div class="grow">{{one.name}}</div><div class="spawnMembers">{{one.members}}</div></div>
-		<div class="spawnMate act" data-if="spawnSquad != ''" data-class-gone="!spawnMayJoin" data-event-click="spawnJoin(spawnSquadless ? -1 : -2)"><span data-if="spawnSquadless">{{ 'spawn.newSquad' | t }}</span><span data-if="!spawnSquadless">{{ 'spawn.leaveSquad' | t }}</span></div>
+		<div class="spawnMate act" data-if="spawnSquad != ''" data-class-gone="!spawnMayJoin" data-event-click="spawnJoin(spawnSquadless ? -1 : -2)"><span data-if="spawnSquadless && !spawnSquadsFull">{{ 'spawn.newSquad' | t }}</span><span data-if="spawnSquadless && spawnSquadsFull">{{ 'spawn.squadsFull' | t }}</span><span data-if="!spawnSquadless">{{ 'spawn.leaveSquad' | t }}</span></div>
 		<div class="spawnMate act" data-if="spawnLeads" data-event-click="spawnLock(!spawnLocked)"><span data-if="!spawnLocked">{{ 'spawn.lock' | t }}</span><span data-if="spawnLocked">{{ 'spawn.unlock' | t }}</span></div>
 		<div class="spawnMate act" data-if="spawnCanCommand" data-event-click="spawnCommand(true)"><span>{{ 'spawn.command' | t }}</span></div>
 		<div class="spawnMate act" data-if="spawnCommands" data-event-click="spawnCommand(false)"><span>{{ 'spawn.resign' | t }}</span></div>

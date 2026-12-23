@@ -44,9 +44,15 @@ const Offer& offer(Rule rule)
         { "idleLeader", 180, { 0, 60, 120, 180, 300, 600 } },
         { "waitFrom", 0, yes },
         { "unlocks", AllUnlocks, { NoUnlocks, AllUnlocks, CareerUnlocks } },
-        { "freeCamera", 1, yes } };
+        { "freeCamera", 1, yes },
+        { "killerView", 5, { 0, 3, 5, 10, UntilBack } },
+        { "damageNumbers", 1, yes },
+        { "waves", 0, { 0, 10, 15, 20, 30, 45, 60 } },
+        { "plans", 1, yes } };
     return offers[rule];
 }
+
+int viewSeconds(const Rules& rules) { return rules[Realistic] ? 0 : rules[KillerView] == UntilBack ? -1 : rules[KillerView]; }
 
 int stepped(Rule rule, int value, int by)
 {
@@ -134,6 +140,8 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
         }
         if (rules[Brain] == OriginalBots)       // ours has no commander that is meant for everybody yet: the mod says
             lines.push_back("aiSettings.commanderSystem" + system);
+        if (rules[Waves] > 0)
+            lines.push_back(line("aiSettings.spawnWaves", rules[Waves]));
         int known = 0, sum = 0;
         for (int side = 1; side <= 2; ++side)
         {

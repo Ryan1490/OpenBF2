@@ -272,6 +272,10 @@ std::string Rules::told(const std::string& name, int value) const
         return value ? std::to_string(value) : m_text("rule.noEnd");
     if (name == "idleLeader")
         return value ? std::to_string(value / 60) + " min" : m_text("rule.never");
+    if (name == "waves")
+        return value ? std::to_string(value) + " s" : m_text("rule.waves0");
+    if (name == "killerView")
+        return !value ? m_text("rule.never") : value == UntilBack ? m_text("rule.untilBack") : std::to_string(value) + " s";
     if (name == "spawnTime" || name == "downTime" || name == "startDelay")
         return std::to_string(value) + " s";
     if (name == "range" || name == "regenSpeed" || name == "vehicleDelay")
@@ -383,12 +387,13 @@ void Rules::show(const MapCard* card, const std::string (&names)[2], int downTim
                 row(rows, t ? "level2" : "level1", m_text("rule.level") + " " + m_side[t]);
         row(rows, "range");
         row(rows, "brain");
+        row(rows, "waves");
     }
     else if (m_tab == "rules")
         for (const char* one : { "kits", "startDelay", "vehicleDelay", "regen", "regenSpeed", "hurtSoldiers", "hurtVehicles", "blastSoldiers",
-                                 "blastVehicles", "mines", "freeCamera", "realistic", "idleLeader" })
+                                 "blastVehicles", "mines", "damageNumbers", "killerView", "freeCamera", "plans", "realistic", "idleLeader" })
             if ((std::string(one) != "idleLeader" || m_setup.open)      // alone with bots nobody waits for a leader
-                && (std::string(one) != "freeCamera" || !m_setup.rules[Realistic])      // which has none
+                && ((std::string(one) != "freeCamera" && std::string(one) != "killerView" && std::string(one) != "damageNumbers") || !m_setup.rules[Realistic])      // which has none
                 && (std::string(one) != "regenSpeed" || m_setup.rules[Regen] != NoHealing))
                 row(rows, one);
     if (differs(m_rows, rows))

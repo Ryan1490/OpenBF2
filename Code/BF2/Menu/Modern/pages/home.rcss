@@ -68,17 +68,6 @@ input selection { background-color: $accent/80; }
 #meCareer.flat { pointer-events: none; }
 .loginNote { margin-top: 14dp; }
 .meRank { width: 46dp; height: 46dp; }
-#careerHead { display: flex; align-items: center; gap: 28dp; margin-top: 26dp; padding: 26dp 32dp; border-radius: 16dp; background-color: $tint/0a; }
-.careerRank { width: 130dp; height: 130dp; }
-.careerAfter { width: 150dp; text-align: center; opacity: 0.6; }
-.careerNext { width: 84dp; height: 84dp; margin: 0 33dp 8dp 33dp; }
-.careerRail { height: 8dp; margin: 16dp 0 8dp 0; border-radius: 4dp; background-color: $tint/22; }
-.careerFill { height: 8dp; border-radius: 4dp; background-color: $accent; }
-.careerOpen { margin: 22dp 4dp 0 4dp; font-size: 18dp; line-height: 25dp; color: $good; }
-#careerNumbers { display: flex; flex-wrap: wrap; gap: 14dp; margin-top: 20dp; }
-.careerNumber { width: 250dp; padding: 16dp 20dp 18dp 20dp; border-radius: 12dp; background-color: $tint/0a; }
-.careerValue { font-size: 28dp; line-height: 36dp; font-weight: bold; color: $strong; }
-#careerFoot { display: flex; align-items: center; gap: 24dp; margin-top: 28dp; padding-top: 20dp; border-top: 1dp $tint/20; }
 .spin { width: 12dp; height: 12dp; border-radius: 6dp; background-color: $accent; }
 .profile:hover { background-color: $tint/22; }
 .profile.chosen { border-color: $accent; background-color: $accent/30; }

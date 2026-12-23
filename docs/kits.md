@@ -132,8 +132,8 @@ told where a place is on the map to a few metres, and not how high: the ground t
 
 - **The place**: from 7.5 m behind it and a little above, towards the nearest flag that is not his. Twelve directions are tried, and one with a
   wall behind the place or in front of the nose loses (`SpawnViews::place`). It is worked out once for a place, with some seventy lines.
-- **A mate**: the mouse on a name of the squad, and one looks over his shoulder, or at his vehicle from behind. The view hangs on the head as it is drawn,
-  0.66 m behind it and 0.34 m to the right, whether he stands, crouches or lies, and runs with him (`SpawnViews::shoulder`, `follow`); where he looks to is
+- **A mate**: the mouse on a name of the squad, and one looks through [the camera on his helmet](cameras.md), or at his vehicle from behind. The view
+  hangs on the head as it is drawn, whether he stands, crouches or lies, and runs with him (`SpawnViews::eyes`, `follow`); where he looks to is
   that of his eyes, not of the camera he uses, which for a bot is metres behind him. On somebody else's server the
   client says at whom he looks (data block `KITV`), and the server sends what is around that mate as long as the one who asks waits to come in,
   the mate lives and both are in the same squad. It asks itself each time, and `openbf2.kits.squadView 0` refuses, as does a mod
@@ -176,7 +176,7 @@ up from the ground becomes the kit of the mod again.
 | Command | Meaning |
 |---|---|
 | `openbf2.kits.mixing <0 to 3>` | the setting above; the server's counts |
-| `openbf2.kits.squadView <0 or 1>` | a server lets players who wait look over the shoulder of a mate of their squad |
+| `openbf2.kits.squadView <0 or 1>` | a server lets players who wait look through the camera of a mate of their squad |
 | `openbf2.kits.unlocks <0 to 2>` | who has the unlocks of the mod: [the career](career.md). They came from a service of EA that is gone: with 0, a match of one's own has none |
 | `openbf2.kits.unlockAll <0 or 1>` | the same in short: everybody has all of them, or 0 |
 | `openbf2.kits.waitAfterDown <0 or 1>` | the wait for the next life begins with the death (1), or when he fell (0, retail: the time that he lay there is taken off) |
