@@ -72,6 +72,11 @@ du canal concerné.
 | `BF2_VIEW_SHAKE` | Amortissement des secousses d’origine et réponse aux dégâts et aux réceptions de saut |
 | `BF2_WEAPON_INERTIA` | Déplacement relatif des mains et de l’arme, réduit pendant la recharge |
 
+Le soldat publie son mouvement dans `handleFrameUpdate`, juste après
+`updateAnimationSystems`. La caméra le consomme une seule fois avant le
+réglage des deux vues. Le dessin du corps arrive ensuite et prépare la phase
+suivante. Une vue absente ou incompatible invalide les données de l’image.
+
 Le client lit la vitesse avant la sélection des clips d’arme. Il suit la phase
 des jambes quand elle est disponible. Un squelette personnalisé sans cette
 phase utilise une cadence calculée d’après la vitesse. Les ressorts amortis
