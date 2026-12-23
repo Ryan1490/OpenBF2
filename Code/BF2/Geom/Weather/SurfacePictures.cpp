@@ -226,11 +226,19 @@ void whiten(std::vector<unsigned char>& texels, float strength)
         return static_cast<float>((texels[4 * i] + texels[4 * i + 1] + texels[4 * i + 2]) / std::max(3.0, bright) - 1.0);
     };
     const int side = static_cast<int>(std::sqrt(static_cast<double>(count)) + 0.5);
-    std::vector<float> patches(count);
+    std::vector<float> patches(count), heights(count);
+    // The alpha of most textures is something else, or nothing: what shines, or 255 everywhere.
+    const bool says = high - low >= 128 && usual[3] > 32.0f && usual[3] < 223.0f;
     for (size_t i = 0; i < count; ++i)
+    {
         patches[i] = brightness(i);
+        heights[i] = says ? (texels[4 * i + 3] - usual[3]) / 255.0f : patches[i] * static_cast<float>(bright) / (6.0f * spread);
+    }
     if (static_cast<size_t>(side) * side == count && side >= 64)
+    {
         soften(patches, side, side / 64);
+        soften(heights, side, 1);       // or the light on them would show the blocks that the picture was compressed in, like a weave
+    }
     double inPatches = 0.0, inGrains = 0.0;
     for (size_t i = 0; i < count; ++i)
     {
@@ -243,17 +251,14 @@ void whiten(std::vector<unsigned char>& texels, float strength)
     // What is grey gets the blue that the sky leaves in hollows.
     const float shares[3] = { 1.25f, 1.0f, 0.65f };
     const bool grey = colours < 4.0 * count;
-    // The alpha of most textures is something else, or nothing: what shines, or 255 everywhere.
-    const bool says = high - low >= 128 && usual[3] > 32.0f && usual[3] < 223.0f;
     for (size_t i = 0; i < count; ++i)
     {
         unsigned char* const one = &texels[4 * i];
-        const float above = says ? (one[3] - usual[3]) / 255.0f : static_cast<float>(one[0] + one[1] + one[2] - bright) / (6.0f * spread);
         // Of its colours a half: compressed pictures have more of them than snow has.
         const float here = brightness(i), lit = ofPatches * patches[i] + ofGrains * (here - patches[i]);
         for (int k = 0; k < 3; ++k)
             one[k] = byteOf(kSnowWhite * (1.0f + (grey ? shares[k] * lit : lit + 0.5f * ofPatches * (one[k] / usual[k] - 1.0f - here))));
-        one[3] = byteOf(0.5f + strength * above);
+        one[3] = byteOf(0.5f + strength * heights[i]);
     }
 }
 

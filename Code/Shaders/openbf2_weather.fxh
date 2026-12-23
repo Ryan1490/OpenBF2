@@ -673,11 +673,17 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 			uv /= 0.137;
 			right *= 0.75 / 0.55;       // a little sharper than each pixel needs
 			down *= 0.75 / 0.55;
+			#if defined(SNOW_WITHOUT_GRAIN)
+			float beside = 0.005, bends = 1.5;
+			#else
+			// How far apart its heights are read: before one's feet the edge of each lump shows, and further away nothing that would only glitter.
+			float beside = clamp(1.5 * max(length(right), length(down)), 0.0018, 0.005), bends = 0.125 / sqrt(beside);
+			#endif
 			float4 here = tex2Dgrad(WeatherSnow, uv.xy, right, down);
-			along = tex2Dgrad(WeatherSnow, uv.xy + float2(0.005, 0.0), right, down).a;
-			across = tex2Dgrad(WeatherSnow, uv.xy + float2(0.0, 0.005), right, down).a;
+			along = tex2Dgrad(WeatherSnow, uv.xy + float2(beside, 0.0), right, down).a;
+			across = tex2Dgrad(WeatherSnow, uv.xy + float2(0.0, beside), right, down).a;
 			white *= here.rgb / SNOW_WHITE;
-			bent.xz += (here.a - float2(along, across)) * 1.5;
+			bent.xz += (here.a - float2(along, across)) * bends;
 			#if !defined(SNOW_WITHOUT_GRAIN)
 			// Who looks at the ground before his feet sees grains where a texture of a few metres has none left: the same picture finer, and
 			// askew to itself. Further away its smaller levels take it back.
@@ -687,8 +693,8 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 			here = tex2Dgrad(WeatherSnow, finer, right, down);
 			along = tex2Dgrad(WeatherSnow, finer + float2(0.004, 0.003), right, down).a;
 			across = tex2Dgrad(WeatherSnow, finer + float2(-0.003, 0.004), right, down).a;
-			white *= 0.25 + dot(here.rgb, 0.25 / SNOW_WHITE);      // no colours: those are noise by now
-			bent.xz += (here.a - float2(along, across)) * 0.7;
+			white *= -0.2 + dot(here.rgb, 0.4 / SNOW_WHITE);       // no colours: those are noise by now
+			bent.xz += (here.a - float2(along, across)) * 1.4;
 			#endif
 		}
 	}

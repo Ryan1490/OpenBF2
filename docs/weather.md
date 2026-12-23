@@ -360,7 +360,8 @@ is no weather.
 - **The snow itself** is a texture, `openbf2_snow.dds`, made out of numbers by `tools/weather/snow.py`, or that of a mod (`whiten` in
   `SurfacePictures.cpp`). It is read in three sizes: as it is, seven times as large without what is small in it, and near by once more five times
   as fine, for its grains alone. `whiten` takes the strength of broad patches back to that of snow and leaves the grains as they are: they are what
-  makes it sharp, and many a dark picture has little else.
+  makes it sharp, and many a dark picture has little else. Its heights are read as close to each other as the screen shows them, down to half an inch.
+  So snow has as much detail in a pixel, at one's feet and twenty metres away, as the ground that the map has there without it.
 - **The light on snow** (`SnowLight`) is not that of the map: its ground, its buildings, its trees and what moves have one each, for paints of
   their own, and the same snow would be grey on one and glaring on the next. What it gets from the sky follows from how bright the sky is
   over the horizon now, or by night from the light of the ground, as the sky of such a map is black (`WeatherData[29]`). How much of it a place
