@@ -60,6 +60,39 @@ struct Plain
 {
     float squeeze;                          // what the shader of the mod multiplies all widths with now; 1 when it does not
     bool  on;                               // quads stay where they are put: nothing is moved with the edges of the screen
+    bool  letter;                           // the next quad is a letter (Ref2System::drawCharacter)
+};
+
+// Letters come one by one, and a line that begins beside the 800 units may well end within them: all of it goes where its first letter goes.
+struct Line
+{
+    Line() : open(false), begun(0.0f), end(0.0f), top(0.0f), bottom(0.0f), moved(0.0f) {}
+
+    bool  open;
+    float begun, end;                       // of the last letter
+    float top, bottom;                      // of the line so far
+    float moved;                            // how far it is moved
+
+    // How far a letter from `low` to `high` is moved; `own` is how far it would be by itself. A letter may come twice, a little beside itself: its outline.
+    float letter(float low, float high, float up, float down, float own)
+    {
+        const float tall = std::fmax(bottom - top, down - up);
+        if (open && low > begun - 0.5f * tall && low < end + 2.0f * tall && up < bottom + 0.5f * tall && down > top - 0.5f * tall)
+        {
+            top = std::fmin(top, up);
+            bottom = std::fmax(bottom, down);
+        }
+        else
+        {
+            moved = own;
+            top = up;
+            bottom = down;
+        }
+        open = true;
+        begun = low;
+        end = high;
+        return moved;
+    }
 };
 
 } // namespace screenfit

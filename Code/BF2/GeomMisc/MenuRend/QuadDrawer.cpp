@@ -457,7 +457,7 @@ void QuadDrawer::dtor()
     m_registered = 0;                                      // mov byte [esi+10h], 0
 }
 
-namespace { void readScreen(void* effect); screenfit::Plain g_plain = { 1.0f, false }; }    // [CHOSEN, not recovered] below, with submit
+namespace { void readScreen(void* effect); screenfit::Plain g_plain = { 1.0f, false, false }; screenfit::Line g_line; }    // [CHOSEN, not recovered] below, with submit
 
 // Meme_QuadDrawer_queryInterfaceById (0x1008CA80): iid 1 and iid 80031.
 void* QuadDrawer::queryInterface(unsigned int iid) const
@@ -492,6 +492,7 @@ void QuadDrawer::handleECCoreEvent(int category, unsigned int id, unsigned char*
 void QuadDrawer::beginFrame()
 {
     readScreen(m_effect);                       // [CHOSEN, not recovered] docs/widescreen-hud.md
+    g_line.open = false;
     ::dice::hfe::dx9rend::effectBeginTechniqueStates(m_effect, std::string("Menu"));
     m_basePos = 0;
 }
@@ -617,6 +618,28 @@ void fitToScreen(QuadDrawRequest& request, float (&clip)[4])
         low = request.corner[c].x < low ? request.corner[c].x : low;
         high = request.corner[c].x > high ? request.corner[c].x : high;
     }
+    if (g_plain.letter)
+    {
+        float up = request.corner[0].y, down = up;
+        for (int c = 1; c < 4; ++c)
+        {
+            up = request.corner[c].y < up ? request.corner[c].y : up;
+            down = request.corner[c].y > down ? request.corner[c].y : down;
+        }
+        const float moved = g_line.letter(low, high, up, down, fit.place(low, low, high) - low);
+        for (int c = 0; c < 4; ++c)
+            request.corner[c].x += moved;
+        if (request.clipRect)
+        {
+            clip[0] = request.clipRect[0] + moved;
+            clip[1] = request.clipRect[1];
+            clip[2] = request.clipRect[2];
+            clip[3] = request.clipRect[3];
+            request.clipRect = clip;
+        }
+        return;
+    }
+    g_line.open = false;
     for (int c = 0; c < 4; ++c)
         request.corner[c].x = fit.place(request.corner[c].x, low, high);
     if (!request.clipRect)
