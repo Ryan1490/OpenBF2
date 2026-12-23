@@ -7,6 +7,7 @@
 // Code/BF2/RendDX9/BF2Render.cpp's BF2_IMAGE_RENDDX9 guard. Build with Code\Build\bf2audio.cmd.
 #if defined(BF2_IMAGE_BF2AUDIO)
 #include "BfSoundEngine.h"
+#include "Acoustics.h"
 #include "Sound.h"
 #include "Sample.h"
 #include "SoundFile.h"
@@ -638,6 +639,7 @@ void BfSoundEngine::setReverb(const char* name)
 {
     if (!m_reverb)
         m_reverb = new Reverb;
+    m_returnLevel = -1.0f;
     if (!m_reverb->load(name))
     {
         if (m_reverb)
@@ -1419,7 +1421,17 @@ void BfSoundEngine::updateListener()
     updateListenerFrame();
     if (m_activeProvider && m_reverb)
     {
-        m_reverb->setRoomLevel(m_listenerReverb);
+        // [CHOSEN, not recovered] #16. Only the return of the map's preset is affected.
+        // Outdoor reflections must never be treated as a ceiling by AmbientPlayer.
+        float room = m_listenerReverb;
+        if (soundmix::enabled(soundmix::RoomResponse)) {
+            const float outside = acoustics::unit(soundmix::value(soundmix::FacadeReturn));
+            if (outside > room) room = outside;
+            if (m_returnLevel >= 0.0f)
+                room = acoustics::approach(m_returnLevel, room, 0.055f);
+        }
+        m_returnLevel = room;
+        m_reverb->setRoomLevel(room);
         m_reverb->apply(m_activeProvider);
     }
 }
@@ -1484,7 +1496,8 @@ void BfSoundEngine::updateMix()
         const float age = (float) (m_frame - s->m_startFrame) / (float) g_framesPerSecond;
         const float fade = loops || age < 0.12f ? 1.0f : std::exp(-(age - 0.12f) / 0.3f);
         const float power = s->is3D() ? soundmix::power(t->getHalfVolumeDistance()) : 1.0f;
-        const float v = most * clamp01(clamp01(heard) * power * fade * 1.4f);
+        const float exposure = soundmix::enabled(soundmix::AcousticCover) ? acoustics::duck(s->m_cover) : 1.0f;
+        const float v = most * clamp01(clamp01(heard) * power * fade * 1.4f) * exposure;
         if (v > strength)
             strength = v;
     }
@@ -1518,8 +1531,11 @@ void BfSoundEngine::noteExplosion(Sample* s)
         reach = 45.0f;                  // some effects give their full volume to 450 m
     if (reach <= 0.0f)
         return;
+    // [CHOSEN, not recovered] #16. The voice has started and sampled obstruction once.
+    const float cover = soundmix::enabled(soundmix::AcousticCover) ? s->m_cover : 0.0f;
+    g_soundProperties->set(soundmix::StatCover, cover);
     const float shock = clamp01((1.0f - std::sqrt(dx * dx + dy * dy + dz * dz) / reach)
-                                * soundmix::value(soundmix::ExplosionShock));
+                                * soundmix::value(soundmix::ExplosionShock)) * acoustics::shock(cover);
     if (shock > m_mixShock)
         m_mixShock = shock;
 }

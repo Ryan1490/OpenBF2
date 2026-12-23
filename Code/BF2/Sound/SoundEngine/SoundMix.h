@@ -92,6 +92,7 @@ enum Property
     DistanceLayersLevel,        // 1 = that one is as loud as all of them were, 0 = its own level
     SharedStreams,              // an .ogg is decoded once for all the voices that play it
     StatStolen, StatCut, StatResumed, StatLate, StatLimited, StatPeakVoices, StatDuck, StatShock, StatLayered,
+    AcousticCover, RoomResponse, StableZones, FacadeReturn, StatCover, StatRays, StatReuse,
     CategoryBase
 };
 
@@ -127,6 +128,13 @@ inline const PropertyDefault* propertyDefaults()
         { "stat-duck",                 0.0f  },
         { "stat-shock",                0.0f  },
         { "stat-layered",              0.0f  },
+        { "acoustic-cover",            1.0f  }, // [CHOSEN, not recovered] #16
+        { "room-response",             1.0f  },
+        { "stable-zones",              1.0f  },
+        { "facade-return",             0.0f  },
+        { "stat-cover",                0.0f  },
+        { "stat-rays",                 0.0f  },
+        { "stat-reuse",                0.0f  },
     };
     return kDefaults;
 }

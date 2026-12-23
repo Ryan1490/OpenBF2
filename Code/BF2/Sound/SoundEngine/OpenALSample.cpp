@@ -12,6 +12,7 @@
 // Code/BF2/RendDX9/BF2Render.cpp's BF2_IMAGE_RENDDX9 guard. Build with Code\Build\bf2audio.cmd.
 #if defined(BF2_IMAGE_BF2AUDIO)
 #include "OpenALSample.h"
+#include "Acoustics.h"
 #include "Sound.h"
 #include "SoundFile.h"
 #include "BfSoundEngine.h"
@@ -606,13 +607,31 @@ void OpenALSample::applyDistanceAndCone()
 float OpenALSample::computeObstructionGain()
 {
     float obstruction = 0.0f;
+    const bool coverMode = is3D() && soundmix::enabled(soundmix::AcousticCover);
+    float geometric = 0.0f;
     if (m_sound->getObstructionEvaluator())
     {
         ISoundObstructionEvaluator* evaluator = m_sound->getObstructionEvaluator();
         Vec3 pos;
         getPosition(&pos);
         float raw = evaluator->evaluate(m_sound, &pos);
-        if (getState() == 2)
+        if (coverMode) {
+            const auto word = static_cast<unsigned>(reinterpret_cast<std::uintptr_t>(m_sound->getUserData(1)));
+            geometric = acoustics::wall(word, raw);
+            raw = acoustics::unit(raw);
+        }
+        // [CHOSEN, not recovered] #16. start() calls update(0) before noteExplosion().
+        // A pooled AL source may still report STOPPED at this point.
+        if (coverMode) {
+            const float scale = acoustics::unit(m_sound->getTemplateImpl()->getGlobalEffectLevel());
+            const float target = raw * scale;
+            obstruction = m_started ? acoustics::approach(m_obstruction, target, 0.10f) : target;
+            const float partial = geometric * scale;
+            m_screened = m_started ? acoustics::approach(m_screened, partial, 0.1f) : partial;
+            if (!m_started || m_sound->getLoopOverride()==0)
+                m_cover = m_screened;
+        }
+        else if (getState() == 2)
         {
             obstruction = raw;
         }
@@ -626,8 +645,13 @@ float OpenALSample::computeObstructionGain()
             obstruction += delta;
         }
     }
-    obstruction *= m_sound->getTemplateImpl()->getGlobalEffectLevel();
+    if (!coverMode) obstruction *= m_sound->getTemplateImpl()->getGlobalEffectLevel();
     setObstruction(obstruction);
+    if (coverMode && g_eaxAvailable) {
+        // EAX already colours the highs. Leave weather's own broadband contribution alone.
+        const float screened = m_screened < obstruction ? m_screened : obstruction;
+        return clamp01(acoustics::direct(screened,true) - (obstruction-screened));
+    }
     if (g_eaxAvailable || !is3D())
         return clamp01(1.0f - obstruction);
     const float k = g_soundProperties->get(SoundProperties::Listener3dObstruction);

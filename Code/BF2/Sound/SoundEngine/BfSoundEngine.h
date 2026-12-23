@@ -70,7 +70,7 @@ public:
         MinFreeSources,                 // 4.0    min-free-sources
         RetailCount,
         // [CHOSEN, not recovered] The rework's properties (SoundMix.h) follow the recovered table.
-        Count = RetailCount + 27 + 23 * 8
+        Count = RetailCount + 34 + 23 * 8
     };
 
     SoundProperties();
@@ -284,6 +284,7 @@ public:
     // [CHOSEN, not recovered] Sound rework state, behind the recovered layout.
     float                       m_mixDuck;              // dB currently taken from the other sounds
     float                       m_mixShock;             // 0..1, dulling after a close explosion
+    float                       m_returnLevel = -1.0f;  // [CHOSEN, not recovered] #16, EAX only
     int                         m_mixFrame;             // engine frame of the last updateMix
     int                         m_logFrame;
     int                         m_shotLoops;            // loops started with per-shot variation

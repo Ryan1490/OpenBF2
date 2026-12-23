@@ -61,6 +61,7 @@ public:
     ALuint              m_source;           // +0x30 0 while no voice is held
     bool                m_stopped;          // +0x34 stop() was called
     float               m_obstruction;      // +0x38 slew-limited evaluator answer
+    float               m_screened = 0.0f;  // [CHOSEN, not recovered] #16, before weather
     EAXBUFFERPROPERTIES m_eax;              // +0x3C sent whole every update when EAX is up
     EAXBUFFERPROPERTIES m_eaxSent;          // [CHOSEN, not recovered] ... unless the source has it
     bool                m_eaxKnown;

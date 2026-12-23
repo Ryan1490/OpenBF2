@@ -19,6 +19,7 @@
 #include <map>
 #include <sstream>
 #include "SoundEngine/BfSoundEngine.h"               // SoundStats - the block getStats() returns
+#include "SoundEngine/Acoustics.h"
 #include "../Core/ClassManager.h"
 #include "../Core/Debug.h"
 #include "../Core/EventManager.h"
@@ -67,6 +68,9 @@ const char* qualityToString(dice::hfe::SoundQuality quality)
 
 namespace dice {
 namespace hfe {
+#if !DEDICATED
+namespace world { extern IBase* heightmapCluster; }
+#endif
 
 // Sound interfaces remain null until BfSoundModule::init.
 IBfSound*     g_bfSound     = 0;
@@ -160,19 +164,23 @@ inline float clampf(float value, float low, float high)
 class SoundObstructionPredicator : public world::ObjectPredicator     // [CHOSEN] name
 {
 public:
-    explicit SoundObstructionPredicator(world::IObject* ignoreRoot) : m_ignoreRoot(ignoreRoot) {}
+    explicit SoundObstructionPredicator(world::IObject* ignoreRoot, const world::IObject* source = 0)
+        : m_ignoreRoot(ignoreRoot), m_source(source) {}
     // BF2.exe 0x007DF780
     virtual bool predicate(world::IObject* object)
     {
-        return object->getTemplate()->getClassID() != world::CID_SoldierTemplate
-            && (object->getFlags() & world::IObject::OFHasCollision) != 0
-            && m_ignoreRoot != world::getRootParent(object);
+        if (object->getTemplate()->getClassID() == world::CID_SoldierTemplate
+            || !(object->getFlags() & world::IObject::OFHasCollision))
+            return false;
+        const world::IObject* root = world::getRootParent(object);
+        return root != m_ignoreRoot && (!m_source || root != m_source);
     }
     // BF2.exe 0x007DF7C0
     virtual unsigned int getFlags() const { return 256; }
     virtual bool performCulling(world::IObject*) { return true; }
     virtual bool predicateSurface(int) { return true; }
     world::IObject* m_ignoreRoot;                                       // +0x04
+    const world::IObject* m_source; // [CHOSEN, not recovered] #16
 };
 
 // Estimates listener reverb from surrounding geometry using three obstruction rays.
@@ -209,6 +217,51 @@ float computeListenerReverb(const Vec3& position)                       // [CHOS
     const float steepness = clampf(*Vars::getFloat("sound-reverb-steepness", 0.98f), 0.0f, 1.0f);
     const float h         = clampf(height, 0.0f, *rayLength);
     return maxReverb * h / ((1.0f - steepness) * *rayLength + steepness * h);
+}
+
+// [CHOSEN, not recovered] #16. Only the game thread touches the scene. The
+// zero-step listener placement path does not start a new measurement budget.
+acoustics::Room s_room;
+acoustics::Budget s_budget;
+unsigned s_view = 0, s_rays = 0, s_reuse = 0;
+bool s_cover = false, s_havePosition = false;
+Vec3 s_lastPosition;
+std::uintptr_t s_lastOwner = 0;
+
+void updateAcousticSpace(ISoundEngine* e, const Vec3& p, world::IObject* ignore)
+{
+    s_budget.begin();
+    s_rays = s_reuse = 0;
+    const bool active = e->getProperty("sound-rework") >= 0.5f;
+    s_cover = active && e->getProperty("acoustic-cover") > 0.0f;
+    const std::uintptr_t owner = reinterpret_cast<std::uintptr_t>(ignore);
+    if (!s_havePosition || owner != s_lastOwner || lengthSq(p - s_lastPosition) > 36.0f)
+    {
+        s_room = acoustics::Room();
+        ++s_view;
+    }
+    s_lastOwner = owner;
+    s_lastPosition = p;
+    s_havePosition = true;
+    if (active && e->getProperty("room-response") > 0.0f && e->getEaxVersion() > 0
+        && world::objectManager && s_budget.take())
+    {
+        static const float d[8] = { 1, 0.707107f, 0, -0.707107f, -1, -0.707107f, 0, 0.707107f };
+        const float reach = 24.0f;
+        Vec3 dir = vec3(reach*d[s_room.next], 0, reach*d[(s_room.next+6)%8]);
+        SoundObstructionPredicator filter(ignore);
+        world::IObject* object = 0;
+        Vec3 point = p, normal = vec3(0,0,0);
+        int part = 0;
+        const bool hit = world::objectManager->intersectLine(object, point, normal, part, p, dir,
+                                                             &filter, false, false, false, true, 0);
+        s_room.observe(hit ? 1.0f - length(point-p)/reach : 0.0f);
+        ++s_rays;
+    }
+    else
+        s_room = acoustics::Room();
+    const float limit = acoustics::unit(*Vars::getFloat("sound-maxreverb", 0.5f));
+    e->setProperty("facade-return", s_room.level < limit ? s_room.level : limit);
 }
 
 } // namespace
@@ -377,6 +430,7 @@ void BfSound::runUpdate(int steps)
     Vec3 velocity = vec3(0.0f, 0.0f, 0.0f);
     Mat4 listener = Mat4::getIdentity();
     bool windActive = false;
+    m_ignoreObject = WeakPtr<world::IObject>(); // #16. Leaving a vehicle or switching to third person.
     world::IPlayer* player = world::playerManager->getLocalHumanPlayer();
     if (player)
     {
@@ -455,11 +509,14 @@ void BfSound::update(int steps, const Mat4& listener, const Vec3& velocity, bool
         const Vec3* translation = reinterpret_cast<const Vec3*>(&m_listenerMatrix.m[12]);
         ISoundEngine* e = engine();
         e->setListenerReverb(computeListenerReverb(*translation));
+        updateAcousticSpace(e, *translation, m_ignoreObject.get());
         engine()->setListenerPosition(translation);
         engine()->setListenerOrientation(reinterpret_cast<const Vec3*>(&m_listenerMatrix.m[8]),
                                          reinterpret_cast<const Vec3*>(&m_listenerMatrix.m[4]));
         engine()->setListenerVelocity(&m_listenerVelocity);
         engine()->update(m_forceUpdate ? 1 : steps);
+        e->setProperty("stat-rays", static_cast<float>(s_rays));
+        e->setProperty("stat-reuse", static_cast<float>(s_reuse));
         if (m_forceUpdate && fabsf(m_groups[0].target - m_groups[0].current) <= 1.1920929e-7f)
             m_forceUpdate = false;
     }
@@ -733,6 +790,7 @@ int BfSound::initialize(int quality, const std::string& provider, int voices)
         q = 2;
     m_providerName = provider;
     const int result = engine()->initialize(static_cast<SoundQuality>(q), m_providerName.c_str(), voices);
+    s_havePosition = false;
     g_system->restoreFPUExceptions();
     return result;
 }
@@ -1151,6 +1209,10 @@ void BfSound::drawStats()
                                      engine()->getProperty("stat-late"), engine()->getProperty("stat-limited")));
         lines.push_back(formatString("Duck dB / shock     : %.1f / %.2f", engine()->getProperty("stat-duck"),
                                      engine()->getProperty("stat-shock")));
+        lines.push_back(formatString("Cover / reflection  : %.2f / %.2f", engine()->getProperty("stat-cover"),
+                                     engine()->getProperty("facade-return")));
+        lines.push_back(formatString("Rays / extra / reuse: %.0f / %u / %.0f", engine()->getProperty("stat-rays"),
+                                     s_budget.used, engine()->getProperty("stat-reuse")));
         // ("Update              : %f", 0.0) follows behind the [UNRESOLVED] global ds:0x9EB384.
     }
     else
@@ -1257,15 +1319,26 @@ struct SharedObstruction
 {
     const world::IObject* root;
     int                   x, y, z;
-    bool operator<(const SharedObstruction& o) const
+    float                 radius;
+    bool operator==(const SharedObstruction& o) const
     {
-        if (root != o.root) return std::less<const world::IObject*>()(root, o.root);
-        if (x != o.x) return x < o.x;
-        if (y != o.y) return y < o.y;
-        return z < o.z;
+        return root == o.root && x == o.x && y == o.y && z == o.z && radius == o.radius;
+    }
+    unsigned slot() const
+    {
+        return ((reinterpret_cast<std::uintptr_t>(root)>>4) ^ (x*73856093u)
+                ^ (y*19349663u) ^ (z*83492791u)) & 511u;
     }
 };
-std::map<SharedObstruction, float> s_sharedObstruction;
+// [CHOSEN, not recovered] #16. Exact comparisons on hits. A collision costs
+// a fresh query but never reuses a different owner's cover. No per-tick heap.
+struct CachedAnswer {
+    SharedObstruction place;
+    float total;
+    unsigned word, generation;
+};
+CachedAnswer s_sharedObstruction[512] = {};
+unsigned s_generation = 1;
 int s_obstructionRefreshes = 0;
 const int kObstructionRefreshes = 24;       // renewals per update; first answers are never put off
 
@@ -1285,7 +1358,11 @@ void keepObstruction(ISound* sound, float obstruction, float d)
 
 void beginObstructionUpdate()
 {
-    s_sharedObstruction.clear();
+    if (++s_generation == 0)
+    {
+        for (auto& answer : s_sharedObstruction) answer.generation = 0;
+        s_generation = 1;
+    }
     s_obstructionRefreshes = 0;
 }
 }
@@ -1294,8 +1371,12 @@ void beginObstructionUpdate()
 // Retail's unordered near-ray and normalization branches differ from these predicates.
 float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
 {
-    if (*s_obstructionDisable)
+    if (*s_obstructionDisable || !world::objectManager)
+    {
+        sound->setUserData(1, 0);
+        sound->setUserData(2, 0);
         return 0.0f;
+    }
     Vec3 from[3];
     Vec3 dir[3];
     for (int r = 0; r < 3; ++r)
@@ -1310,18 +1391,38 @@ float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
         radius = 0.05f;
     const float distance = sqrtf(lengthSq(dir[0])) - radius - *s_listenerRadius;
     if (distance <= 0.0f)
+    {
+        sound->setUserData(1, 0);
+        sound->setUserData(2, 0);
         return 0.0f;
+    }
 
+    const unsigned word = static_cast<unsigned>(reinterpret_cast<size_t>(sound->getUserData(1)));
+    const unsigned key = s_cover ? acoustics::location(listener->x, listener->y, listener->z,
+                                                       position->x, position->y, position->z, s_view) : 0;
+    const bool valid = s_cover ? acoustics::matches(word, key) : word <= 2;
     if (*s_obstructionOpt1)
     {
         const unsigned int cached = static_cast<unsigned int>(reinterpret_cast<size_t>(sound->getUserData(2)));
         const unsigned int left   = (cached & ~kObstructionKnown) >> 16;
         // Past the share of one update an old answer stands a little longer.
-        const bool renewal = !left && (cached & kObstructionKnown) != 0;
+        const bool renewal = (!valid || !left) && (cached & kObstructionKnown) != 0;
         if (renewal && ++s_obstructionRefreshes > kObstructionRefreshes)
-            return static_cast<float>(cached & 0xFFFFu) * 1.5259022e-05f;
-        if (left)
         {
+            // A camera cut can invalidate every active voice at once. Stay
+            // neutral until the next refresh rather than replay the old wall.
+            if (!valid)
+            {
+                sound->setUserData(1, 0);
+                sound->setUserData(2, reinterpret_cast<void*>(static_cast<size_t>(kObstructionKnown)));
+                return 0.0f;
+            }
+            ++s_reuse;
+            return static_cast<float>(cached & 0xFFFFu) * 1.5259022e-05f;
+        }
+        if (valid && left)
+        {
+            ++s_reuse;
             const unsigned int next = ((left - 1) << 16) | (cached & (kObstructionKnown | 0xFFFFu));
             sound->setUserData(2, reinterpret_cast<void*>(static_cast<size_t>(next)));
             return static_cast<float>(next & 0xFFFFu) * 1.5259022e-05f;    // 1 / 65535
@@ -1332,12 +1433,15 @@ float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
     world::IObject* const soundOwner = static_cast<world::IObject*>(sound->getUserData(0));
     const SharedObstruction place = { soundOwner ? world::getRootParent(soundOwner) : 0,
                                       static_cast<int>(floorf(position->x)), static_cast<int>(floorf(position->y)),
-                                      static_cast<int>(floorf(position->z)) };
-    const std::map<SharedObstruction, float>::const_iterator shared = s_sharedObstruction.find(place);
-    if (*s_obstructionOpt1 && shared != s_sharedObstruction.end())
+                                      static_cast<int>(floorf(position->z)), s_cover ? radius : 0.0f };
+    CachedAnswer& shared = s_sharedObstruction[place.slot()];
+    if (*s_obstructionOpt1 && shared.generation == s_generation && place == shared.place)
     {
-        keepObstruction(sound, shared->second, distance);
-        return shared->second;
+        const unsigned saved = s_cover ? acoustics::tag(key, acoustics::wall(shared.word,0), shared.word) : shared.word;
+        sound->setUserData(1, reinterpret_cast<void*>(static_cast<size_t>(saved)));
+        ++s_reuse;
+        keepObstruction(sound, shared.total, distance);
+        return shared.total;
     }
 
     Vec3 n = dir[0];
@@ -1362,28 +1466,41 @@ float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
         hitPoint[r] = vec3(0.0f, 0.0f, 0.0f);
     Vec3 hitNormal = vec3(0.0f, 0.0f, 0.0f);
     int  hitPart   = 0;
-    const unsigned int start =
-        *s_obstructionOpt0 ? static_cast<unsigned int>(reinterpret_cast<size_t>(sound->getUserData(1))) : 0u;
     const bool near = distance <= 40.0f;
     const unsigned int rayCount = near ? 3u : 1u;
-    SoundObstructionPredicator predicator(m_ignoreObject.get());
-    unsigned int i = (rayCount > 1u) ? start : 0u;
+    const unsigned int start = *s_obstructionOpt0 && valid ? (word & 3u) % rayCount : 0;
+    SoundObstructionPredicator predicator(m_ignoreObject.get(), s_cover ? place.root : 0);
+    unsigned int i = start;
     const unsigned int end = start + rayCount;
-    unsigned int ray = 0;
+    unsigned int clearRay = start, hits = 0, tested = 0;
     for (; i < end; ++i)
     {
-        ray = i % rayCount;
-        if (!world::objectManager->intersectLine(hitObject, hitPoint[ray], hitNormal, hitPart,
-                                                 from[ray], dir[ray], &predicator,
-                                                 near, true, false, true, 0))
+        // After the first opening retail would stop. Only these extra rays
+        // compete with the facade probe. Far sources always get one segment.
+        if (tested > hits && (!s_cover || !s_budget.take())) break;
+        const unsigned ray = i % rayCount;
+        // The scene query performs a separate heightmap intersection. Charge it
+        // to the same budget, even though it travels along the existing segment.
+        const bool terrain = s_cover && !tested && world::heightmapCluster && s_budget.take();
+        s_rays += terrain ? 2 : 1;
+        ++tested;
+        if (world::objectManager->intersectLine(hitObject, hitPoint[ray], hitNormal, hitPart,
+                                                from[ray], dir[ray], &predicator,
+                                                near, true, terrain, true, 0))
         {
-            sound->setUserData(1, reinterpret_cast<void*>(static_cast<size_t>(ray)));
-            break;
+            ++hits;
+            if (terrain && !hitObject) break; // a ridge, not an aperture
         }
+        else if (tested == hits+1)
+            clearRay = ray;
     }
 
     float obstruction = 0.0f;
-    if (i == end)
+    if (s_cover)
+        obstruction = acoustics::screen(hits, tested, *s_obstructionMax);
+    const unsigned saved = s_cover ? acoustics::tag(key, obstruction, clearRay) : clearRay;
+    sound->setUserData(1, reinterpret_cast<void*>(static_cast<size_t>(saved)));
+    if (!s_cover && i == end && hits == rayCount)
     {
         world::IObject* owner = static_cast<world::IObject*>(sound->getUserData(0));
         if (!owner || world::getRootParent(owner) != world::getRootParent(hitObject))
@@ -1398,7 +1515,7 @@ float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
     }
     if (*s_obstructionOpt1)
     {
-        s_sharedObstruction[place] = obstruction;
+        shared = CachedAnswer{place, obstruction, saved, s_generation};
         keepObstruction(sound, obstruction, distance);
     }
     return obstruction;
