@@ -27,5 +27,7 @@ int main() {
     assert(t.target(*t.find(&x),*r)==&z);
     t.unbind(&z);
     assert(!t.target(*t.find(&x),*r));
+    t.bind(&a,&z,"OtHeR");
+    assert(t.target(*t.find(&x),*r)==&z);
     std::puts("5.3 custom actions, contexts, explicit fallbacks, manager isolation OK");
 }
