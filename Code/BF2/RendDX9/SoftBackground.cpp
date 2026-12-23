@@ -2,6 +2,9 @@
 #include "SoftBackground.h"
 
 #include <d3d9.h>
+#if defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/Switch.h"
+#endif
 
 #include <cmath>
 
@@ -11,18 +14,20 @@ namespace dx9rend {
 namespace soft {
 namespace {
 
-// ps_2_0, from the source below with D3DCompile (d3dcompiler_47), optimisation 3, comments removed.
-//     sampler image : register(s0);
-//     float4 texel : register(c0);
-//     float4 main(float2 at : TEXCOORD0) : COLOR
-//     {
-//         float3 sum = tex2D(image, at).rgb * 0.092667;
-//         sum += (tex2D(image, at + texel.xy * 1.482285).rgb + tex2D(image, at - texel.xy * 1.482285).rgb) * 0.174812;
-//         sum += (tex2D(image, at + texel.xy * 3.458742).rgb + tex2D(image, at - texel.xy * 3.458742).rgb) * 0.138408;
-//         sum += (tex2D(image, at + texel.xy * 5.435382).rgb + tex2D(image, at - texel.xy * 5.435382).rgb) * 0.090911;
-//         sum += (tex2D(image, at + texel.xy * 7.412306).rgb + tex2D(image, at - texel.xy * 7.412306).rgb) * 0.049537;
-//         return float4(sum, 1);
-//     }
+// The source of both shaders; the Direct3D 11/12 layer compiles it, Direct3D 9 takes the ps_2_0 below it, made from it with D3DCompile
+// (d3dcompiler_47), optimisation 3, comments removed.
+const char kBlurText[] =
+    "sampler image : register(s0);\n"
+    "float4 texel : register(c0);\n"
+    "float4 main(float2 at : TEXCOORD0) : COLOR\n"
+    "{\n"
+    "    float3 sum = tex2D(image, at).rgb * 0.092667;\n"
+    "    sum += (tex2D(image, at + texel.xy * 1.482285).rgb + tex2D(image, at - texel.xy * 1.482285).rgb) * 0.174812;\n"
+    "    sum += (tex2D(image, at + texel.xy * 3.458742).rgb + tex2D(image, at - texel.xy * 3.458742).rgb) * 0.138408;\n"
+    "    sum += (tex2D(image, at + texel.xy * 5.435382).rgb + tex2D(image, at - texel.xy * 5.435382).rgb) * 0.090911;\n"
+    "    sum += (tex2D(image, at + texel.xy * 7.412306).rgb + tex2D(image, at - texel.xy * 7.412306).rgb) * 0.049537;\n"
+    "    return float4(sum, 1);\n"
+    "}\n";
 const DWORD kBlur[] =
 {
     0xFFFF0200, 0x05000051, 0xA00F0001, 0x3FBDBB84, 0x3E3301EB, 0x3DBDC832, 0x405D5C07, 0x05000051,
@@ -46,14 +51,15 @@ const DWORD kBlur[] =
     0x02000001, 0x80080000, 0xA0550003, 0x02000001, 0x800F0800, 0x80E40000, 0x0000FFFF
 };
 
-//     sampler image : register(s0);
-//     float4 look : register(c0);     // grey, light, strength
-//     float4 main(float2 at : TEXCOORD0) : COLOR
-//     {
-//         float3 colour = tex2D(image, at).rgb;
-//         colour = lerp(colour, dot(colour, float3(0.299, 0.587, 0.114)), look.x) * look.y;
-//         return float4(colour, look.z);
-//     }
+const char kLookText[] =
+    "sampler image : register(s0);\n"
+    "float4 look : register(c0);\n"      // grey, light, strength
+    "float4 main(float2 at : TEXCOORD0) : COLOR\n"
+    "{\n"
+    "    float3 colour = tex2D(image, at).rgb;\n"
+    "    colour = lerp(colour, dot(colour, float3(0.299, 0.587, 0.114)), look.x) * look.y;\n"
+    "    return float4(colour, look.z);\n"
+    "}\n";
 const DWORD kLook[] =
 {
     0xFFFF0200, 0x05000051, 0xA00F0001, 0x3E991687, 0x3F1645A2, 0x3DE978D5, 0x00000000, 0x0200001F,
@@ -99,6 +105,16 @@ bool make(IDirect3DDevice9* device, Copy& copy, UINT width, UINT height)
         && SUCCEEDED(copy.texture->GetSurfaceLevel(0, &copy.surface));
 }
 
+bool makeShader(IDirect3DDevice9* device, const DWORD* code, const char* text, IDirect3DPixelShader9** out)
+{
+#if defined(BF2_GFX_DX11)
+    if (bf2gfx11::active())
+        return bf2gfx11::createPixelShader(device, text, "ps_2_0", out);
+#endif
+    (void)text;
+    return SUCCEEDED(device->CreatePixelShader(code, out));
+}
+
 bool ready(IDirect3DDevice9* device, const D3DSURFACE_DESC& target)
 {
     State& s = g_state;
@@ -113,7 +129,7 @@ bool ready(IDirect3DDevice9* device, const D3DSURFACE_DESC& target)
         || !make(device, s.half, target.Width / 2, target.Height / 2)
         || !make(device, s.quarter[0], target.Width / 4, target.Height / 4)
         || !make(device, s.quarter[1], target.Width / 4, target.Height / 4)
-        || FAILED(device->CreatePixelShader(kBlur, &s.blur)) || FAILED(device->CreatePixelShader(kLook, &s.look));
+        || !makeShader(device, kBlur, kBlurText, &s.blur) || !makeShader(device, kLook, kLookText, &s.look);
     if (s.failed)
     {
         const D3DSURFACE_DESC tried = target;

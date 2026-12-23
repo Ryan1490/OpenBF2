@@ -191,6 +191,23 @@ bool asmToHlsl(const std::string& source, bool& vertex, std::string& hlsl, std::
     return true;
 }
 
+namespace {
+
+// Compiles HLSL with the entry point "main" and keeps its text, from which the layer links it to a vertex shader.
+bool registerPixelText(const std::string& hlsl, const std::string& profile, bf2fx::Bytes& code, std::string& error)
+{
+    if (!bf2gfx11::compileSm5(hlsl, "main", bf2fx::PixelShader, code, error)) return false;
+    const auto source = std::make_shared<bf2gfx11::PixelSource>();
+    source->text = std::make_shared<std::string>(hlsl);
+    source->job.stage = bf2fx::PixelShader;
+    source->job.profile = profile;
+    source->job.function = source->job.entry = "main";
+    registerCompiled(code, source);
+    return true;
+}
+
+} // namespace
+
 bool assembleShader(const std::string& source, bf2fx::Bytes& code, std::string& error)
 {
     std::istringstream words(source);
@@ -210,17 +227,27 @@ bool assembleShader(const std::string& source, bf2fx::Bytes& code, std::string& 
     bool vertex = false;
     std::string hlsl;
     if (!asmToHlsl(source, vertex, hlsl, error)) return false;
-    if (!bf2gfx11::compileSm5(hlsl, "main", vertex ? bf2fx::VertexShader : bf2fx::PixelShader, code, error)) return false;
-    std::shared_ptr<bf2gfx11::PixelSource> source_;
-    if (!vertex) {
-        source_ = std::make_shared<bf2gfx11::PixelSource>();
-        source_->text = std::make_shared<std::string>(hlsl);
-        source_->job.stage = bf2fx::PixelShader;
-        source_->job.profile = version;
-        source_->job.function = source_->job.entry = "main";
-    }
-    registerCompiled(code, source_);
+    if (!vertex) return registerPixelText(hlsl, version, code, error);
+    if (!bf2gfx11::compileSm5(hlsl, "main", bf2fx::VertexShader, code, error)) return false;
+    registerCompiled(code, nullptr);
     return true;
 }
 
 } // namespace bf2d9
+
+namespace bf2gfx11 {
+
+bool createPixelShader(IDirect3DDevice9* device, const char* text, const char* profile, IDirect3DPixelShader9** out)
+{
+    bf2fx::Bytes code;
+    std::string error;
+    if (!bf2d9::registerPixelText(text, profile, code, error)) {
+        bf2d9::log("createPixelShader: %s", error.c_str());
+        return false;
+    }
+    std::vector<DWORD> words((code.size() + 3) / 4);         // aligned, as the device reads it
+    std::memcpy(words.data(), code.data(), code.size());
+    return SUCCEEDED(device->CreatePixelShader(words.data(), out));
+}
+
+} // namespace bf2gfx11
