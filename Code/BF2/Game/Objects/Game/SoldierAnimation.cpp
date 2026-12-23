@@ -1114,6 +1114,31 @@ void Soldier::updateAnimationSystems(float dt)
 
     activeSystem()->update(this, dt);                                        // +0x10
 #if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#if BF2_LOCAL_RADIO
+    // [CHOSEN, not recovered] #19. The collision pass can temporarily
+    // switch mode. Only advance on the real local animation update.
+    if (!m_characterMode && !m_byte27F[1] && unified::requested() && hybrid::enabled() &&
+        gameLogic && gameLogic->isServer() && playerManager && getOccupingPlayer() &&
+        getOccupingPlayer()==playerManager->getLocalHumanPlayer()) {
+        auto& state=anim::layers::lookup(this);
+        auto& gesture=state.gesture;
+        state.serial=0; // the next 3P publication starts a new serial range
+        if (gesture.code) {
+            if (!item || item!=state.item || item!=getItem(m_activeItemIndex) ||
+                L::flags(item)&1u || L::parent(this) || m_isManDown || m_isSwimming ||
+                m_isSkyDiving || m_ladderId || m_ziplineId || m_grapplingHookId ||
+                getOccupingPlayer()->getVehicle()!=static_cast<IObject*>(this)) gesture={};
+            else {
+                auto* held=static_cast<IWeaponObject*>(item->queryInterface(IID_IWeaponObject));
+                const auto gear=anim::VisualBinding::equipmentPose(layerWeapon);
+                gesture.advance(dt,state.hurt || !held || held->isFiring() ||
+                    held->isReloading() || held->getZoom() || getIsSprinting() ||
+                    m_pose==2 || gear.phase==1 || gear.phase==3);
+            }
+        }
+        state.hurt=false;
+    }
+#endif
     if (layerStamp && m_characterMode==1 && m_collisionSkeleton &&
         m_collisionSkeleton->m_transforms==layerOwner && activeSystem()) {
         auto* held=item && !(L::flags(item)&1u)

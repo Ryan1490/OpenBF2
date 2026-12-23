@@ -1586,8 +1586,19 @@ const char* Soldier::playEmote(const std::string& name)
 {
     if (name.empty())
         return "no name";
-    if (m_characterMode != 1 || !m_animationSystem3P)
-        return "soldier not shown in third person";
+    if (m_characterMode != 1 || !m_animationSystem3P) {
+#if BF2_LOCAL_RADIO
+        // [CHOSEN, not recovered] #19. No hidden 3P post-trigger.
+        auto* player=playerManager?playerManager->getLocalHumanPlayer():nullptr;
+        if (m_characterMode || !m_animationSystem3P || m_byte27F[1] || !unified::requested() ||
+            !hybrid::enabled() || !gameLogic || !gameLogic->isServer() ||
+            !player || player!=getOccupingPlayer() || !player->hasFirstPersonView() ||
+            player->getVehicle()!=static_cast<IObject*>(this) || m_isManDown ||
+            m_isSwimming || m_isSkyDiving || !m_soldierTemplate ||
+            shoulders::profiles().get(m_soldierTemplate)==0)
+#endif
+            return "soldier not shown in third person";
+    }
     if (m_ragDoll)
         return "ragdoll";
     if (getIsSprinting())
@@ -1602,6 +1613,24 @@ const char* Soldier::playEmote(const std::string& name)
     if (itemTemplate && itemTemplate->getClassID() == CID_GenericFireArmTemplate
         && !static_cast<const GenericFireArmTemplate*>(itemTemplate)->m_allowEmoteAnimation)
         return "weapon forbids it";
+#if BF2_LOCAL_RADIO
+    if (!m_characterMode) {
+        auto* arms=static_cast<anim::Skeleton*>(m_animSkeleton);
+        auto* rig=m_collisionSkeleton;
+        if (!itemTemplate || itemTemplate->getClassID()!=CID_GenericFireArmTemplate ||
+            !arms || !rig || !unified::matches(arms->m_boneTemplates,arms->m_boneCount,
+                                               rig->m_boneTemplates,rig->m_boneCount))
+            return "unsupported first person grip";
+        if (!anim::layers::beginRadio(this,item,m_animationSystem3P,name))
+            return "unsupported first person gesture";
+        auto& state=anim::layers::lookup(this);
+        state.serial=0;
+        if (std::getenv("BF2_INPUT_SCRIPT"))
+            std::fprintf(stderr,"BF2_RADIO_1P begin=%u variant=%u duration=%.3f\n",
+                         state.gesture.code,state.gesture.variant,state.gesture.duration);
+        return nullptr;
+    }
+#endif
 
 #if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
 #if defined(BF2_ANIM_GESTURES) && BF2_ANIM_GESTURES && defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG
@@ -2002,6 +2031,48 @@ namespace localbody {
 static View view{};
 static const void* mover=nullptr;
 static hybrid::Motion motion{};
+#if BF2_LOCAL_RADIO
+static unified::SupportPose support{};
+static bool detached=false;
+extern "C" __declspec(dllexport) const Mat4* BF2_LocalArmV1(
+        const void* geometry,const void* bones) {
+    return view.ready && detached && view.geometry==geometry && view.arms==bones
+        ? support.bones : nullptr;
+}
+// Local render preparation runs after the native camera and hand IK.
+// Re-resolve the mod's clip, never retain a resource across an update.
+static void connect(const SoldierTemplate* source,const anim::Skeleton* arms,
+                    anim::IAnimationSystem* system,const void* item) {
+    auto* ref=source->getSkeleton1P();
+    auto* rig=source->getSkeleton3P();
+    if (!ref || !rig || !ref->m_transforms || ref->m_boneTemplates!=arms->m_boneTemplates ||
+        ref->m_boneCount!=arms->m_boneCount || shoulders::profiles().get(source)==0 ||
+        !unified::matches(arms->m_boneTemplates,arms->m_boneCount,
+                          rig->m_boneTemplates,rig->m_boneCount)) return;
+    auto& state=anim::layers::lookup(view.owner);
+    const auto& g=state.gesture;
+    geom::body::Layer l{};
+    bool apply=false;
+    if (item && state.item==item && g.code && g.weight>0) {
+        const auto* clip=anim::VisualBinding::gesture(system,g.code,g.variant);
+        apply=clip && anim::VisualBinding::sample(*clip,g.time,geom::body::Support,g.weight,l) &&
+              support.solve(arms->m_transforms,ref->m_transforms,view.absolute,l);
+    }
+    const bool joined=unified::join(view.absolute,arms->m_transforms,ref->m_transforms,
+                                    apply?&support:nullptr);
+    detached=joined && apply;
+    static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+    if (scripted) {
+        static unsigned samples=0;
+        if (g.code || samples++%120==0) {
+            const float distance=detached?ground::length(ground::sub(
+                ground::pos(support.bones[5]),ground::pos(arms->m_transforms[7]))):0;
+            std::fprintf(stderr,"BF2_RADIO_1P joined=%d code=%u t=%.4f w=%.3f tracks=%u arm=%d distance=%.4f\n",
+                int(joined),g.code,g.time,g.weight,l.count,int(detached),distance);
+        }
+    }
+}
+#endif
 #if defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#19. Only the local pose
 // copy is adjusted, after the native hands and item were published.
@@ -2047,6 +2118,10 @@ void Soldier::releaseAnimation()
     if (firstview::enabled()) firstview::local().forget(static_cast<IObject*>(this));
 #endif
 #if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
+#if BF2_LOCAL_RADIO
+    if (unified::requested() && localbody::view.owner==this)
+        anim::layers::lookup(this).gesture={};
+#endif
     if (localbody::view.owner==this) localbody::view.release();
     if (localbody::mover==this) localbody::mover=nullptr;
 #endif
@@ -2129,6 +2204,12 @@ void Soldier::handleVisualUpdate(float deltaTime, float)
                                   view.absolute[12].m[14],view.absolute[13].m[14]);
         if (!(std::fabs(eye.m[14])<2 && retreat<1.6f)) { view.ready=false; return; }
         for (auto& bone:view.absolute) bone.m[14]-=retreat;
+#if BF2_LOCAL_RADIO
+        localbody::detached=false;
+        if (unified::requested() && gameLogic && gameLogic->isServer() &&
+            !m_isSwimming && !m_isSkyDiving && !m_ziplineId && !m_grapplingHookId)
+            localbody::connect(m_soldierTemplate,arms,m_animationSystem3P,getItem(m_activeItemIndex));
+#endif
         view.body.bind(geometry);
         void* kit=m_kit ? object_detail::LayoutAccess::geometry(m_kit) : nullptr;
         view.kit.bind(kit);
