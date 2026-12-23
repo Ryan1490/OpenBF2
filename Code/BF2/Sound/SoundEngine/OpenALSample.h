@@ -22,6 +22,7 @@ class OpenALSample : public Sample
 public:
     explicit OpenALSample(const Vec3* position);
     virtual ~OpenALSample();
+    static unsigned extraLayers(); // [CHOSEN, not recovered] #16. Active bass and returns.
 
     virtual void  releaseSource();
     virtual int   getState();

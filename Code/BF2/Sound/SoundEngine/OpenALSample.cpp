@@ -822,13 +822,18 @@ bool bassFits(unsigned starting)
     const unsigned limit = acoustics::directLimit(g_maxSources,
         g_soundProperties->get(SoundProperties::UseSourcePool) >= 0.5f,
         static_cast<int>(g_soundProperties->get(SoundProperties::MinFreeSources)));
-    const unsigned layers = static_cast<unsigned>(s_subVoices+s_returns) + starting;
+    const unsigned layers = OpenALSample::extraLayers() + starting;
     return acoustics::layerFits(limit, static_cast<unsigned>(engine->m_playing.size()) + starting,
-                                 static_cast<unsigned>(engine->m_waiting.size()), layers)
+                                 static_cast<unsigned>(engine->m_waiting.size()), layers,engine->m_ambient.layerCount())
         && engine->m_activeProvider
         && engine->m_activeProvider->getMaxVoices() - g_maxSources > static_cast<int>(layers);
 }
 } // namespace
+
+unsigned OpenALSample::extraLayers()
+{
+    return static_cast<unsigned>(s_subVoices+s_returns);
+}
 
 // [CHOSEN, not recovered] #16. At most one attack per audio tick and two
 // live returns. One short filtered onset with a sample-accurate silent lead,

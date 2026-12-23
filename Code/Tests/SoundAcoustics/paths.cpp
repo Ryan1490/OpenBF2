@@ -121,6 +121,10 @@ int main() {
     assert(!layerFits(192,191,1,1));
     assert(!layerFits(0,0,0,1));
     assert(!layerFits(192,0,0,9));
+    assert(layerFits(192,180,4,6,2));
+    assert(!layerFits(192,40,0,7,2));
+    assert(layerFits(192,40,0,7,1));
+    assert(!layerFits(192,40,0,8,1));
     Budget budget;
     assert(!budget.take());
     budget.begin();

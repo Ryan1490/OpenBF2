@@ -42,6 +42,7 @@ public:
     void blend(Sound* primary, Sound* local, Sound* bed, float a, float b, float c, float fade);
     float gain(const ISound* sound) const;
     bool layered() const { return m_layers[0] || m_layers[1]; }
+    unsigned layerCount() const { return unsigned(m_layers[0]!=nullptr)+unsigned(m_layers[1]!=nullptr); }
     bool secondary(const ISound* sound) const { return sound && (sound==m_layers[0] || sound==m_layers[1]); }
     void dropLayers();
 

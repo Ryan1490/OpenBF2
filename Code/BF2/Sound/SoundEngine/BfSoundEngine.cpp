@@ -1671,7 +1671,10 @@ bool BfSoundEngine::zoneHeadroom() const
         g_soundProperties->get(SoundProperties::UseSourcePool) >= 0.5f,
         static_cast<int>(g_soundProperties->get(SoundProperties::MinFreeSources)));
     const unsigned reserve = m_ambient.layered() ? 4 : 8;
-    return m_playing.size()+m_waiting.size()+m_newSamples.size()+reserve < limit;
+    const unsigned used=static_cast<unsigned>(m_playing.size()+m_newSamples.size());
+    const unsigned queued=static_cast<unsigned>(m_waiting.size());
+    return used+queued+reserve<limit &&
+           acoustics::layerFits(limit,used,queued,OpenALSample::extraLayers(),2);
 }
 
 // finished samples leave; ready delayed samples enter the waiting list; the
@@ -1735,6 +1738,8 @@ void BfSoundEngine::updateSamples(int steps)
             full = !rework; // retail assumes all subsequent starts need a victim
         }
     }
+    // Retire secondary loops if the actual device fell short of its reported capacity.
+    if (!m_waiting.empty() && m_ambient.layered()) m_ambient.dropLayers();
     updateMix();                                    // [CHOSEN, not recovered]
     for (std::list<Sample*>::iterator it = m_playing.begin(); it != m_playing.end(); ++it)
         (*it)->update(steps);

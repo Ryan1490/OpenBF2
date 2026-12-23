@@ -148,7 +148,9 @@ indoor obstruction, interpolate with a common coefficient and sum to one
 before applying authored levels. At most three loops play. The ordinary
 two-way fade takes over for unrelated zones. Explicit triggers, editing and
 voice pressure retire extra loops. Leave eight direct slots before starting
-the blend and four to keep it. `stat-zone-layers` counts optional starts
+the blend and four to keep it. Both secondary loops count towards the same
+eight optional voices as bass and early reflections. A request still waiting
+after scheduling retires both extra loops. `stat-zone-layers` counts optional starts
 requested by the mixer, not successful OpenAL allocations.
 
 ## Checks

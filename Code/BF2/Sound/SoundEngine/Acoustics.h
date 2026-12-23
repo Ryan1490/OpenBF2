@@ -42,8 +42,11 @@ inline unsigned directLimit(int sources,bool pooled,int reserve) {
     const int held=pooled && reserve>0 ? reserve : 0;
     return sources>held ? unsigned(sources-held) : 0;
 }
-inline bool layerFits(unsigned limit,unsigned playing,unsigned waiting,unsigned layers) {
-    return layers<=8 && playing<limit && waiting<limit-playing && layers<=limit-playing-waiting;
+inline bool layerFits(unsigned limit,unsigned playing,unsigned waiting,unsigned layers,unsigned beds=0) {
+    // Beds are scheduled voices, already included in playing/waiting. Count
+    // them a second time only against the shared eight optional effects.
+    return layers<=8 && beds<=8-layers && playing<limit && waiting<limit-playing &&
+           layers<=limit-playing-waiting;
 }
 
 // A ray grazing the aperture should lose less than its share of a solid wall.
