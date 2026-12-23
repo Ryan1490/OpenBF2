@@ -24,6 +24,9 @@ bool takesOver(int team, int player);
 // A vote against a bot at the post: whoever starts it gets the post, there is nothing to vote about.
 bool endsVote(int caster, int target);
 
+// docs/cameras.md: a satellite dish of that side stands. A map without one has no cameras for a commander.
+bool seesCameras(int team);
+
 void received(int connection, const unsigned char* data, unsigned int size);        // a kOrderBlock
 
 } // namespace command

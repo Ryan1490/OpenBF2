@@ -787,6 +787,8 @@ IDesk* desk()
 }
 
 // Not for longer than the AI speaks: a level without it, or somebody else's server, is as in retail.
+bool seesCameras(int team) { return stands(team, PostSatellite); }
+
 bool serves()
 {
     const double since = now() - s_last;

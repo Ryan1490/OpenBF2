@@ -1,0 +1,607 @@
+// [CHOSEN, not recovered] See ModernMenuCommanding.h and docs/commander.md.
+#include "../../Core/BuildConfig.h"
+
+#if !DEDICATED && defined(_WIN32)
+
+#include "ModernMenuCommanding.h"
+#include "ModernMenuArming.h"
+#include "ModernMenuOrdering.h"
+#include "ModernMenuSquads.h"
+
+#include "../BF2HudManager.h"
+#include "../Bf2MenuMapNode.h"
+#include "../../Core/Ids.h"
+#include "../../Core/System.h"
+#include "../../Game/Command/CommandEngine.h"
+#include "../../Game/Common/ClientVoteManager.h"
+#include "../../Game/GameLogic/SquadManager/ISquadInfo.h"
+#include "../../Game/GameLogic/SquadManager/ISquadManager.h"
+#include "../../Game/GameLogic/SquadManager/SquadOrder.h"
+#include "../../Game/GraphicsSettingsEngine.h"
+#include "../../Game/IGameLogic.h"
+#include "../../Game/Kits/SpawnCamera.h"
+#include "../../Game/Objects/IObject.h"
+#include "../../Game/Objects/IObjectTemplate.h"
+#include "../../Game/Objects/IPlayer.h"
+#include "../../Game/Objects/VehicleHudCompTemplate.h"
+#include "../../Game/Orders/OrderWheel.h"
+#include "../../Game/Pages/PagesEngine.h"
+#include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include "../../Scene/Object/PlayerManager.h"
+
+#include <windows.h>
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <list>
+#include <map>
+
+namespace dice {
+namespace hfe {
+
+extern IGameLogic*         gameLogic;
+extern hud::BF2HudManager* hudManager;
+extern IBase*              squadManager;
+
+namespace modern {
+namespace commanding {
+
+namespace {
+
+const int kSquads = 9;
+const int kPage = 3;
+// By the number of the request of the game; the last one is asked for by nobody.
+const char* const kAssets[5] = { "artillery", "drone", "vehicle", "crate", "scan" };
+const int kAssetOfLink[5] = { command::AssetArtillery, command::AssetDrone, command::AssetVehicle, command::AssetCrate, command::AssetScan };
+
+struct State
+{
+    int page = 0;
+    std::vector<meme::MapSeen> seen;                // the enemies that are known, looked for with every picture while the page is there
+    std::map<int, double> asked;                    // when a request was first seen: squad * 10 + type
+    double since = 0.0;                             // of who commands: when he was first seen there
+    bool   sky = false;
+    double toldAt = 0.0;                            // when the server was told where he looks
+    float  toldX = 1.0e9f, toldZ = 1.0e9f, above = 160.0f, nearest = 0.0f;
+    int    chief = -1;
+} s;
+
+double now() { return GetTickCount64() * 0.001; }
+world::IPlayer* self() { return world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0; }
+ISquadManager* manager() { return static_cast<ISquadManager*>(squadManager); }
+
+std::string nameOf(int team, int squad)
+{
+    ISquadInfo* const info = manager()->getSquadInfo(team, squad);
+    return info ? info->getSquadName() : std::string();
+}
+
+std::vector<world::IPlayer*> membersOf(int team, int squad)
+{
+    const std::list<world::IPlayer*>& all = world::playerManager->getPlayersInSquad(team, squad);
+    return std::vector<world::IPlayer*>(all.begin(), all.end());
+}
+
+orders::Aim aimAt(double x, double z)
+{
+    orders::Aim aim;
+    aim.kind = orders::Aim::Ground;
+    aim.x = static_cast<float>(x);
+    aim.z = static_cast<float>(z);
+    return aim;
+}
+
+// A flag there is meant, and not the ground beside it: an attack on it is one, and the order lies where the flag stands.
+orders::Aim aimAtFlag(double x, double z, const modernmenu::MapCard* card, int team)
+{
+    orders::Aim aim = aimAt(x, z);
+    double nearest = 45.0;
+    if (card)
+        for (const modernmenu::CardFlag& flag : card->flags)
+        {
+            const double away = std::hypot(flag.told.x - x, flag.told.z - z);
+            if (away >= nearest)
+                continue;
+            nearest = away;
+            aim.kind = orders::Aim::Flag;
+            aim.side = !flag.team ? 0 : flag.team == team ? 1 : 2;
+            aim.x = static_cast<float>(flag.told.x);
+            aim.z = static_cast<float>(flag.told.z);
+        }
+    return aim;
+}
+
+std::shared_ptr<const modernmenu::MapCard> s_card;
+
+void fillSquads(modernmenu::CommandScreen& now_, world::IPlayer& player, const modernmenu::MapCard* card, const spawning::Help& help)
+{
+    const int team = player.getTeam();
+    const command::State& told = command::state();
+    for (int number = 1; number <= kSquads; ++number)
+    {
+        const std::vector<world::IPlayer*> members = membersOf(team, number);
+        ISquadInfo* const info = members.empty() ? 0 : manager()->getSquadInfo(team, number);
+        if (!info)
+            continue;
+        modernmenu::CommandSquad one;
+        one.number = number;
+        one.name = info->getSquadName();
+        one.own = player.getSquadId() == number;
+        const int leader = manager()->getSquadLeader(team, number);
+        world::IObject* from = 0;
+        for (world::IPlayer* const member : members)
+        {
+            if (!member)
+                continue;
+            const modernmenu::SquadMan man = squading::man(*member, help);
+            const bool leads = member->getId() == leader, there = member->getIsAlive() && !member->getIsManDown();
+            const double health = !member->getIsAlive() ? -1.0 : member->getIsManDown() ? 0.0 : man.health;
+            one.health.insert(leads ? one.health.begin() : one.health.end(), health);
+            one.men.insert(leads ? one.men.begin() : one.men.end(), std::make_pair(member->getId(), man.name));
+            one.standing += there;
+            if (!leads)
+                continue;
+            one.leader = man.name;
+            one.vehicle = man.vehicle;
+            one.there = there;
+            one.x = man.x;
+            one.z = man.z;
+            from = there ? member->getVehicle() : 0;
+        }
+        one.duty = squading::duty(info->getCommanderOrders(), from, card);
+        if (!one.duty.kind)
+            one.duty = squading::duty(info->getSquadOrders(), from, card);
+        for (const command::SquadState& state : told.squads)
+            if (state.squad == number && state.job != command::JobNone)
+            {
+                one.job = command::jobName(state.job);
+                one.place = ordering::placeCalled(state.target, card);
+                one.progress = state.progress;
+                one.seconds = state.seconds;
+            }
+        now_.squads.push_back(one);
+    }
+    for (world::IPlayer* const one : world::playerManager->getPlayers())
+        now_.loose += one && one->getTeam() == team && !one->getSquadId() && !one->getIsCommander();
+}
+
+void fillAsks(modernmenu::CommandScreen& now_, world::IPlayer& player, const modernmenu::MapCard* card)
+{
+    const int team = player.getTeam();
+    std::map<int, double> still;
+    for (int squad = 1; squad <= kSquads; ++squad)
+    {
+        ISquadInfo* const info = manager()->getSquadInfo(team, squad);
+        for (int type = 0; info && type < 4; ++type)
+        {
+            const SquadOrder* const order = info->getIsAccepted(static_cast<SquadOrderType>(type), static_cast<OrderType>(2)) ? info->getRequest(static_cast<SquadOrderType>(type)) : 0;
+            if (!order)
+                continue;
+            const auto known = s.asked.find(squad * 10 + type);
+            const double since = known == s.asked.end() ? now() : known->second;
+            still[squad * 10 + type] = since;
+            const double x = order->points[0].x, z = order->points[0].z;
+            const std::string name = std::to_string(squad) + " " + info->getSquadName();
+            modernmenu::CommandAsk* same = 0;
+            for (modernmenu::CommandAsk& one : now_.asks)
+                if (one.type == type && std::hypot(one.x - x, one.z - z) < 60.0)
+                    same = &one;
+            if (same)
+            {
+                same->who += ", " + name;
+                same->squads.push_back(squad);
+                continue;
+            }
+            modernmenu::CommandAsk one;
+            one.key = std::to_string(squad) + " " + std::to_string(type);
+            one.type = type;
+            one.name = kAssets[type];
+            one.who = name;
+            one.squads.push_back(squad);
+            one.x = x;
+            one.y = order->points[0].y;
+            one.z = z;
+            one.seconds = static_cast<int>(now() - since);
+            one.place = squading::placed(order->points[0], 0, card).place;
+            now_.asks.push_back(one);
+        }
+    }
+    s.asked.swap(still);
+}
+
+// What he can use, by what the game counts for him. A server with our bots says it to the second, and why it takes longer.
+void fillAssets(modernmenu::CommandScreen& now_)
+{
+    const command::State& told = command::state();
+    const auto standsOf = [&](int post, bool enabled, float health) {
+        for (const command::PostState& one : told.posts)
+            if (one.post == post)
+                return !one.total ? -1 : one.standing > 0 ? 1 : 0;
+        return enabled ? health > 0.0f ? 1 : 0 : -1;
+    };
+    for (int number = 0; number < 5; ++number)
+    {
+        modernmenu::CommandAsset one;
+        one.number = number;
+        one.name = kAssets[number];
+        int stands = 1;
+        switch (number)
+        {
+        case 0:
+            stands = standsOf(command::PostGuns, hudManager->getArtilleryEnabled(), hudManager->getArtilleryAvailability());
+            break;
+        case 1:
+            stands = standsOf(command::PostUav, hudManager->getUAVEnabled(), hudManager->getUAVAvailability());
+            break;
+        case 2:
+            stands = hudManager->getVehicleDropAvailability() > 0.0f ? 1 : -1;
+            break;
+        case 4:
+            stands = standsOf(command::PostSatellite, hudManager->getSatelliteEnabled(), hudManager->getSatelliteAvailability());
+            break;
+        }
+        if (stands < 0)
+            continue;                           // there is none on this map: the page does not speak of it
+        one.lost = !stands;
+        const hud::BF2HudManager::AssetTimes times = hudManager->assetTimes(number);
+        one.left = static_cast<int>(std::ceil(times.left));
+        one.whole = static_cast<int>(times.whole);
+        one.running = static_cast<int>(std::ceil(times.running));
+        for (const command::TimerState& timer : told.timers)
+            if (timer.asset == kAssetOfLink[number])
+            {
+                one.left = timer.left;
+                one.whole = timer.whole;
+                one.damage = timer.damage;
+            }
+        now_.assets.push_back(one);
+    }
+}
+
+void fillPosts(modernmenu::CommandScreen& now_)
+{
+    const command::State& told = command::state();
+    if (!told.posts.empty())
+    {
+        for (const command::PostState& post : told.posts)
+        {
+            modernmenu::CommandPost one;
+            one.number = post.post;
+            one.name = command::postName(post.post);
+            one.health = post.health;
+            one.standing = post.standing;
+            one.total = post.total;
+            for (const command::RepairState& repair : told.repairs)
+                if (repair.post == post.post)
+                    if (world::IPlayer* const who = world::playerManager->getPlayerFromId(repair.player))
+                    {
+                        one.who = who->getName();
+                        one.seconds = repair.seconds;
+                    }
+            if (post.total)
+                now_.posts.push_back(one);
+        }
+        return;
+    }
+    if (!now_.commands)
+        return;                                 // a server of the game tells it to the commander alone
+    const struct { bool there; float health; int post; } known[] = {
+        { hudManager->getSatelliteEnabled(), hudManager->getSatelliteAvailability(), command::PostSatellite },
+        { hudManager->getUAVEnabled(), hudManager->getUAVAvailability(), command::PostUav },
+        { hudManager->getArtilleryEnabled(), hudManager->getArtilleryAvailability(), command::PostGuns } };
+    for (const auto& one : known)
+        if (one.there)
+        {
+            modernmenu::CommandPost post;
+            post.number = one.post;
+            post.name = command::postName(one.post);
+            post.health = static_cast<int>(100.0f * (std::max)(0.0f, (std::min)(1.0f, one.health)) + 0.5f);
+            post.standing = one.health > 0.0f;
+            post.total = 1;
+            now_.posts.push_back(post);
+        }
+}
+
+void fillMap(modernmenu::CommandScreen& now_, world::IPlayer& player, const spawning::Help& help)
+{
+    now_.people = spawning::people(help);
+    for (const meme::MapSeen& seen : s.seen)
+    {
+        modernmenu::CardPerson one(seen.at.x, seen.at.z, std::string(), modernmenu::CardPerson::Enemy);
+        world::IObject* const root = seen.object ? world::getRootParent(seen.object) : 0;
+        const world::IObjectTemplate* const made = root ? root->getTemplate() : 0;
+        if (made && made->getClassID() != world::CID_SoldierTemplate)
+        {
+            one.kind = modernmenu::CardPerson::EnemyRide;
+            one.name = spawning::vehicleCalled(made->getName(), help, one.icon);
+            one.id = "e" + std::to_string(root->getObjectId());
+        }
+        now_.people.push_back(one);
+    }
+    Vec3 drone = { 0.0f, 0.0f, 0.0f };
+    float metres = 0.0f, left = 0.0f;
+    if (hudManager->droneNow(drone, metres, left))
+    {
+        modernmenu::CardRing ring;
+        ring.x = drone.x;
+        ring.z = drone.z;
+        ring.metres = metres;
+        ring.tone = "drone";
+        ring.seconds = static_cast<int>(std::ceil(left));
+        now_.rings.push_back(ring);
+    }
+    world::IObject* const body = player.getIsAlive() && !player.getIsManDown() ? player.getVehicle() : 0;
+    now_.there = body != 0;
+    if (body)
+    {
+        now_.x = body->getAbsolutePosition().x;
+        now_.z = body->getAbsolutePosition().z;
+    }
+}
+
+// How much of the level the camera of the mod shows its commander: ours never shows less, for then he would see more than he does there.
+double nearest()
+{
+    float above = 160.0f, field = 1.0f;
+    hudManager->commanderSees(above, field);
+    s.above = above > 10.0f && above < 2000.0f ? above : 160.0f;
+    const double seen = field > 0.05f && field < 3.0f ? 2.0 * s.above * std::tan(0.5 * field) : 200.0;
+    static const bool s_tells = std::getenv("OPENBF2_MENU_TRACE") != 0;
+    static bool s_told = false;
+    if (s_tells && !s_told)
+        std::fprintf(stderr, "Command: the camera of the mod is %.0f m above the ground, %.2f radians: %.0f m from edge to edge\n", above, field, seen), std::fflush(stderr);
+    s_told = true;
+    return (std::max)(80.0, (std::min)(seen, 1500.0));
+}
+
+} // anonymous namespace
+
+bool offered() { return pages::feature("commandPage") && squading::offered(); }
+
+bool replaces()
+{
+    static const int s_setting = graphics::settingNamed("command.page");
+    return offered() && graphics::value(s_setting) != "original";
+}
+
+bool open() { return s.page == kPage && offered(); }
+void turnTo(int page) { s.page = page; }
+
+void leadersKey()
+{
+    const world::IPlayer* const own = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
+    const int wanted = own && own->getIsCommander() && offered() ? kPage : squading::offered() ? 1 : 0;
+    if (own && own->getIsAlive() && (wanted == kPage ? open() : wanted == 1 && squading::open()))
+    {
+        spawning::dismiss();
+        return;
+    }
+    squading::turnTo(wanted);
+    arming::turnTo(wanted);
+    turnTo(wanted);
+}
+
+// The camera of the game goes along, so that a server sends what is there; the soldier stays where he is, as with the screen of the mod.
+void sky(bool on, double x, double z, double wide, double high)
+{
+    world::IPlayer* const player = self();
+    on = on && player && player->getIsCommander() && player->getIsAlive() && manager() && hudManager;
+    spawncamera::Sky now_;
+    now_.on = on;
+    now_.x = static_cast<float>(x);
+    now_.z = static_cast<float>(z);
+    now_.wide = static_cast<float>(wide);
+    now_.high = static_cast<float>(high);
+    now_.above = s.above;
+    spawncamera::sky(now_);
+    if (on != s.sky && player && manager())
+    {
+        s.sky = on;
+        s.toldX = 1.0e9f;
+        if (on)
+            manager()->setCommanderToOverheadCamMode(player->getId());
+        else
+            manager()->setCommanderToSoldierMode(player->getId());
+    }
+    if (!on || now() - s.toldAt < 0.2 || std::fabs(now_.x - s.toldX) + std::fabs(now_.z - s.toldZ) < 4.0f)
+        return;
+    s.toldAt = now();
+    s.toldX = now_.x;
+    s.toldZ = now_.z;
+    hudManager->setCommanderCameraPosition(Vec2{ now_.x, now_.z });
+}
+
+// How much of it a player wants is his own; what a damaged dish does to the picture is not, and is the same for everybody.
+Backdrop feedNow()
+{
+    Backdrop back;
+    const int mate = spawncamera::mate();
+    if (!s.sky && mate < 0)
+        return back;
+    static const int s_strength = graphics::settingNamed("camera.look"), s_filter = graphics::settingNamed("camera.filter");
+    const std::string strength = graphics::value(s_strength), filter = s.sky ? graphics::value(s_filter) : std::string("day");
+    const float much = strength == "none" ? 0.0f : strength == "low" ? 0.45f : 1.0f;
+    float dish = 1.0f;
+    for (const command::PostState& post : command::state().posts)
+        if (post.post == command::PostSatellite && post.total > 0)
+            dish = post.standing > 0 ? 0.01f * post.health : 0.0f;
+    Feed& feed = back.feed;
+    feed.time = static_cast<float>(std::fmod(now(), 3600.0));
+    feed.lens = mate >= 0 ? 0.13f * much : 0.0f;
+    feed.fringe = mate >= 0 ? 0.0035f * much : 0.0f;
+    feed.corners = (mate >= 0 ? 0.24f : 0.0f) * much;
+    feed.grey = (mate >= 0 ? 0.22f : 0.35f) * much;
+    feed.grain = (mate >= 0 ? 0.075f : 0.055f) * much;
+    feed.lines = (mate >= 0 ? 0.09f : 0.12f) * much;
+    if (filter == "night")
+    {
+        const float green[4] = { 0.35f, 1.0f, 0.45f, 0.92f };
+        std::copy(green, green + 4, feed.tint);
+        feed.light = 1.55f;
+        feed.grain = (std::max)(feed.grain, 0.06f);
+    }
+    if (filter == "false")
+    {
+        const float amber[4] = { 1.0f, 0.62f, 0.25f, 0.8f };
+        std::copy(amber, amber + 4, feed.tint);
+        feed.light = 1.15f;
+    }
+    if (dish < 0.6f)
+    {
+        feed.torn = dish < 0.25f ? 1.0f : 0.45f;
+        feed.grain = (std::max)(feed.grain, dish < 0.25f ? 0.22f : 0.12f);
+    }
+    back.feeds = much > 0.0f || feed.torn > 0.0f || feed.tint[3] > 0.0f;
+    return back;
+}
+
+void frame(bool there)
+{
+    if (!there && s.sky)
+        sky(false, 0.0, 0.0, 0.0, 0.0);
+    s.seen.clear();
+    meme::Bf2MenuMapNode* const map = there && hudManager ? hudManager->getMap() : 0;
+    if (map && self())
+        map->seen(s.seen);
+}
+
+modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help)
+{
+    modernmenu::CommandScreen now_;
+    world::IPlayer* const player = self();
+    if (!player || !manager() || !gameLogic || !hudManager)
+        return now_;
+    s_card = card;
+    const int team = player->getTeam(), chief = manager()->getCommander(team);
+    const command::State& told = command::state();
+    now_.side = team;
+    now_.alive = player->getIsAlive() && !player->getIsManDown();
+    now_.commands = player->getIsCommander();
+    now_.speaks = told.speaks;
+    now_.assist = told.speaks ? told.assist : -1;
+    if (chief != s.chief)
+    {
+        s.chief = chief;
+        s.since = now();
+    }
+    if (world::IPlayer* const who = chief >= 0 ? world::playerManager->getPlayerFromId(chief) : 0)
+    {
+        now_.commander = who->getName();
+        now_.bot = who->getIsAIPlayer();
+    }
+    now_.mayApply = !now_.commands && (chief < 0 || now_.bot);
+    now_.mayVote = !now_.commands && chief >= 0 && !now_.bot && !player->getVotingStatus();
+    fillSquads(now_, *player, card.get(), help);
+    if (now_.commands)
+    {
+        fillAsks(now_, *player, card.get());
+        fillAssets(now_);
+        for (const command::AdviceState& one : told.advice)
+        {
+            modernmenu::CommandAdvice advice;
+            advice.number = one.number;
+            advice.squad = one.squad;
+            advice.name = std::to_string(one.squad) + " " + nameOf(team, one.squad);
+            advice.job = command::jobName(one.job);
+            advice.why = one.why;
+            advice.place = ordering::placeCalled(one.target, card.get());
+            advice.left = one.left;
+            now_.advice.push_back(advice);
+        }
+    }
+    fillPosts(now_);
+    bool dish = false, gone = false;                // the picture comes over the dish: without one on this map there is none
+    for (const modernmenu::CommandPost& one : now_.posts)
+        if (one.number == command::PostSatellite)
+            (one.standing ? dish : gone) = true;
+    if (now_.commands && now_.alive && pages::feature("commandSky"))
+    {
+        now_.sky = dish ? nearest() : 0.0;
+        now_.skyLost = !dish && gone ? "dish" : "";
+    }
+    fillMap(now_, *player, help);
+    return now_;
+}
+
+void order(const std::vector<int>& squads, int deed, double x, double z)
+{
+    world::IPlayer* const player = self();
+    if (!player || !player->getIsCommander() || !manager())
+        return;
+    for (const int squad : squads)
+    {
+        orders::Aim aim = aimAtFlag(x, z, s_card.get(), player->getTeam());
+        int what = deed;
+        if (deed == orders::Hold || deed == orders::Regroup)        // where its leader is: the game has no such order
+        {
+            world::IPlayer* const leader = world::playerManager->getPlayerFromId(manager()->getSquadLeader(player->getTeam(), squad));
+            world::IObject* const body = leader && leader->getIsAlive() ? leader->getVehicle() : 0;
+            if (!body)
+                continue;
+            aim = aimAt(body->getAbsolutePosition().x, body->getAbsolutePosition().z);
+            what = deed == orders::Hold ? orders::Cover : orders::Go;
+        }
+        aim.y = spawning::groundAt(aim.x, aim.z);
+        ordering::gives(aim, what, -1, squad);
+    }
+}
+
+void use(int asset, double x, double z)
+{
+    if (hudManager && self() && self()->getIsCommander())
+        hudManager->useAt(asset, Vec3{ static_cast<float>(x), spawning::groundAt(static_cast<float>(x), static_cast<float>(z)), static_cast<float>(z) });
+}
+
+void answer(const std::string& ask, bool yes)
+{
+    modernmenu::CommandScreen now_;
+    world::IPlayer* const player = self();
+    if (!player || !player->getIsCommander() || !manager() || !hudManager)
+        return;
+    fillAsks(now_, *player, s_card.get());
+    for (const modernmenu::CommandAsk& one : now_.asks)
+        if (one.key == ask)
+            hudManager->answerRequest(yes, one.squads, one.type, Vec3{ static_cast<float>(one.x), static_cast<float>(one.y), static_cast<float>(one.z) });
+}
+
+void advise(int number, bool yes)
+{
+    command::Order order;
+    order.kind = command::OrderAdvice;
+    order.number = number;
+    order.yes = yes;
+    command::send(order);
+}
+
+void repair(int post)
+{
+    command::Order order;
+    order.kind = command::OrderFirst;
+    order.post = post;
+    command::send(order);
+}
+
+void post(bool takes)
+{
+    world::IPlayer* const player = self();
+    if (!player || !manager())
+        return;
+    if (takes)
+        manager()->applyForCommander(player->getTeam(), player->getId());
+    else if (player->getIsCommander())
+        manager()->resignCommander(player->getTeam());
+}
+
+void vote()
+{
+    if (self())
+        ClientVoteManager::getInstance()->sendMutinyIssue();
+}
+
+} // namespace commanding
+} // namespace modern
+} // namespace hfe
+} // namespace dice
+
+#endif // !DEDICATED && _WIN32

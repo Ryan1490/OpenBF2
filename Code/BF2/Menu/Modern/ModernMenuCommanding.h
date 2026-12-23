@@ -1,0 +1,39 @@
+// [CHOSEN, not recovered] docs/commander.md. What the page of the commander shows and does, on the engine's side: his squads and what they are at, what they
+// want of him, what he can use and in which state his installations are; for everybody else of his side, who commands. It goes through the orders, the
+// requests and the assets of the game, so any server understands it; one with our bots tells more (Game/Command/CommandLink.h).
+#ifndef MENU_MODERN_COMMANDING_H
+#define MENU_MODERN_COMMANDING_H
+
+#include "ModernMenuGame.h"
+#include "ModernMenuSpawning.h"
+#include "../../RendMisc/ShownThing.h"
+
+namespace dice {
+namespace hfe {
+namespace modern {
+namespace commanding {
+
+bool offered();                                 // the mod has not taken the page away
+bool replaces();                                // it stands in for the screen of the commander that the mod has
+bool open();                                    // it has the screen: pageOf
+void leadersKey();                              // the key that opens the screens of the leaders, while one of our pages is there: to his page, or away from it
+void turnTo(int page);                          // 3: this one
+void frame(bool there);                         // once for each picture
+modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help);
+
+void order(const std::vector<int>& squads, int deed, double x, double z);           // orders::Deed; to hold and to regroup need no place
+void use(int asset, double x, double z);        // CommandAsset::number
+void answer(const std::string& ask, bool yes);  // CommandAsk::key
+void advise(int number, bool yes);
+void repair(int post);                          // the bots see to this one first
+void post(bool takes);                          // he asks for the post, or gives it back
+void vote();                                    // against who has it
+void sky(bool on, double x, double z, double wide, double high);        // the level from above, behind the map
+Backdrop feedNow();                             // docs/cameras.md: what a camera makes of the picture, that of a mate or that from above
+
+} // namespace commanding
+} // namespace modern
+} // namespace hfe
+} // namespace dice
+
+#endif // MENU_MODERN_COMMANDING_H
