@@ -16,6 +16,7 @@
 #include "Sound.h"
 #include "SoundFile.h"
 #include "BfSoundEngine.h"
+#include "OpenALProvider.h"
 #include "SoundMix.h"
 #include "../../Platform/MsvcRand.h"
 #include "SoundEvaluator.h"
@@ -790,17 +791,33 @@ float OpenALSample::mixGain(int category) const
                               - share * g_soundEngineInstance->m_mixDuck);
 }
 
-namespace { int s_subVoices = 0; }
+namespace {
+int s_subVoices = 0;
 
-// [CHOSEN, not recovered] The low layer runs on a source of its own, outside the voice count; eight
-// at once are more than anyone can tell apart.
+// [CHOSEN, not recovered] #16. A bass layer has a separate OpenAL handle.
+// Leave the provider enough handles for all direct sources and its spare.
+bool bassFits(unsigned starting)
+{
+    const auto* engine = g_soundEngineInstance;
+    const unsigned limit = acoustics::directLimit(g_maxSources,
+        g_soundProperties->get(SoundProperties::UseSourcePool) >= 0.5f,
+        static_cast<int>(g_soundProperties->get(SoundProperties::MinFreeSources)));
+    const unsigned layers = static_cast<unsigned>(s_subVoices) + starting;
+    return acoustics::layerFits(limit, static_cast<unsigned>(engine->m_playing.size()) + starting,
+                                 static_cast<unsigned>(engine->m_waiting.size()), layers)
+        && engine->m_activeProvider
+        && engine->m_activeProvider->getMaxVoices() - g_maxSources > static_cast<int>(layers);
+}
+} // namespace
+
+// The direct sample is added to the playing list only after start returns.
 void OpenALSample::startSub()
 {
     if (m_subSource || s_subVoices >= 8 || !is3D() || soundmix::bass(soundmix::Explosion) <= 0.0f
         || category() != soundmix::Explosion || m_sound->getTemplateImpl()->m_subLevel <= 0.0f)
         return;
     SoundFile* file = getSoundFile();
-    if (!file->m_bufferSub)
+    if (!file->m_bufferSub || !bassFits(1))
         return;
     al_GenSources(1, &m_subSource);
     if (!m_subSource)
@@ -822,6 +839,11 @@ void OpenALSample::updateSub(float gain)
 {
     if (!m_subSource)
         return;
+    if (!bassFits(0))
+    {
+        releaseSub();
+        return;
+    }
     ALint state = 0;
     al_GetSourcei(m_subSource, AL_SOURCE_STATE, &state);
     if (state == AL_STOPPED)

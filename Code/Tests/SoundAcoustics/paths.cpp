@@ -49,6 +49,14 @@ int main() {
     assert(room.level>street && room.enclosure()>0.95f);
     for (int i=0;i<100;++i) room.observe(0);
     assert(room.level==0);
+    assert(directLimit(196,true,4)==192 && directLimit(196,false,4)==196);
+    assert(directLimit(4,true,4)==0 && directLimit(0,false,4)==0);
+    assert(layerFits(192,180,4,8));
+    assert(!layerFits(192,180,5,8));
+    assert(!layerFits(192,192,0,1));
+    assert(!layerFits(192,191,1,1));
+    assert(!layerFits(0,0,0,1));
+    assert(!layerFits(192,0,0,9));
     Budget budget;
     assert(!budget.take());
     budget.begin();

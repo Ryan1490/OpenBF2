@@ -1658,42 +1658,36 @@ void BfSoundEngine::updateSamples(int steps)
         m_waiting.sort(SamplePriorityOrder());
         computePriorities(m_playing);
         m_playing.sort(SamplePriorityOrder());
+        // [CHOSEN, not recovered] #16. Only a failed request for this
+        // particular sample justifies a displacement. The next one may have
+        // expired, be limited by its file, or fit in a newly freed source.
+        const bool rework = soundmix::enabled();
+        bool full = false;
         while (!m_waiting.empty())
         {
-            if (startWaiting())
+            if (!full && startWaiting())
                 continue;
-            if (!m_waiting.empty())
+            if (m_playing.empty())
+                break;
+            Sample* want = m_waiting.front();
+            Sample* have = m_playing.back();
+            if (rework && want->m_priority < 0.01f)
+                break;
+            if (want->m_priority == have->m_priority)
             {
-                while (!m_playing.empty())
-                {
-                    Sample* want = m_waiting.front();
-                    Sample* have = m_playing.back();
-                    // [CHOSEN, not recovered] Nobody loses a voice to a sound too faint to hear.
-                    if (soundmix::enabled() && want->m_priority < 0.01f)
-                        goto advance;
-                    if (want->m_priority == have->m_priority)
-                    {
-                        if (want->m_startFrame <= have->m_startFrame)
-                            goto advance;
-                    }
-                    // [CHOSEN, not recovered] Sound rework: two sounds of about the same weight do not
-                    // take the voice from each other in turn.
-                    else if (!bf2x87::greater(bf2x87::wide(want->m_priority),
-                                 bf2x87::wide(soundmix::enabled() && have->m_priority > 0.0f
-                                              ? have->m_priority * 1.15f : have->m_priority)))
-                    {
-                        goto advance;
-                    }
-                    stealVoice();
-                    startWaiting();
-                    if (m_waiting.empty())
-                        goto advance;
-                }
+                if (want->m_startFrame <= have->m_startFrame)
+                    break;
             }
-            break;
+            else if (!bf2x87::greater(bf2x87::wide(want->m_priority),
+                         bf2x87::wide(rework && have->m_priority > 0.0f
+                                      ? have->m_priority * 1.15f : have->m_priority)))
+                break;
+            stealVoice();
+            if (!startWaiting() && rework)
+                break; // an unavailable device must not drain the playing list
+            full = !rework; // retail assumes all subsequent starts need a victim
         }
     }
-advance:
     updateMix();                                    // [CHOSEN, not recovered]
     for (std::list<Sample*>::iterator it = m_playing.begin(); it != m_playing.end(); ++it)
         (*it)->update(steps);
@@ -1743,12 +1737,13 @@ void BfSoundEngine::startDelayed()
 // depends on how late it is: fresh (up to 10 frames) from the top; later, from the loop block
 // (once, or with one loop left when several were asked); stopped, or past a one-loop play with no
 // outro buffer, from the loop end. Past its whole length it is dropped. `false` only when the
-// provider had no voice (the sample returns to the back of the list).
+// provider had no voice (the sample returns to the front of the list).
 // BF2Audio.dll 0x10005D80. Retail reuses its second isStopped result and retains x87 intermediates.
 bool BfSoundEngine::startWaiting()
 {
     Sample* s = m_waiting.front();
     m_waiting.pop_front();
+    const int scheduled = s->m_startFrame;
     SoundFile* file = s->getSoundFile();
     unsigned int loops = (unsigned int) s->m_sound->getLoopOverride();
     if (!s->m_started)
@@ -1861,6 +1856,10 @@ bool BfSoundEngine::startWaiting()
     }
     if (result == 1)
     {
+        // [CHOSEN, not recovered] #16. A failed attempt must not reset
+        // the first-start deadline or give a tie to a stale request.
+        if (!s->m_started && soundmix::enabled())
+            s->m_startFrame = scheduled;
         OBF2_SAMPLE_EVENT(NoVoice, s);
         m_waiting.push_front(s);
         return false;

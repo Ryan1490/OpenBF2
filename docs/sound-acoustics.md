@@ -56,6 +56,20 @@ remain eligible immediately. The existing limit of 24 renewals applies even
 after a camera cut. Deferred invalid answers contribute no cover. A moving or
 destroyed wall under a stationary path is detected on refresh.
 
+## Source pressure
+
+The existing explosion bass layer uses a separate OpenAL handle. At most
+eight may run, only when the device can still provide the full direct pool
+and a spare. Active and queued direct requests count first. A full mix
+drops the layer and keeps the original explosion. With 196 sources and a
+pooled reserve of four, the direct limit is 192. Without pooling it is 196.
+
+With the rework enabled, each candidate must fail to obtain a voice before
+it can displace an existing sound. Check expiry and per-file limits first.
+One failed retry ends displacement for the update. A refused start keeps
+its scheduled frame for lateness and tie breaking. The existing priority
+threshold, 15 percent margin, and maximum voice setting are unchanged.
+
 ## Environment
 
 One of eight horizontal sectors is sampled up to 24 m away on each eligible

@@ -19,6 +19,16 @@ struct Budget {
     bool take() { if (used>=4) return false; ++used; return true; }
 };
 
+// A pooled provider keeps its reserve idle. Optional bass must leave room
+// for every direct start, including the rest of the current batch.
+inline unsigned directLimit(int sources,bool pooled,int reserve) {
+    const int held=pooled && reserve>0 ? reserve : 0;
+    return sources>held ? unsigned(sources-held) : 0;
+}
+inline bool layerFits(unsigned limit,unsigned playing,unsigned waiting,unsigned layers) {
+    return layers<=8 && playing<limit && waiting<limit-playing && layers<=limit-playing-waiting;
+}
+
 // A ray grazing the aperture should lose less than its share of a solid wall.
 inline float screen(unsigned hits, unsigned count, float maximum) {
     if (!count || !hits) return 0;
