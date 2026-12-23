@@ -217,9 +217,14 @@ alone**: damage, grip, penetration and the bots go by the material of the map.
 
 What is thrown up from snow has the light of the snow on the ground (`SnowInAir.cpp`): what is white on a clear day is as white as that. Mods
 paint it several times as white as a screen can be, and under clouds it would stay so. An effect is one of snow when its name has `snow` in it
-and its colour is grey; how bright its picture is counts too. The fire of an explosion in the snow keeps its colour. The game draws the lower
-end of each puff darker, black when the effect has `selfShadowIntensity 0`. On a clear day the white that is cut off hides that; here the lower
-end is raised until the puff is as bright as a whole as it is then.
+and one of its two colours is grey, the other black or no further from grey than a warm white; how bright its picture is counts too. Earth, rock
+and fire of an explosion in the snow keep their colours. The game draws the lower end of each puff darker, black when the effect has
+`selfShadowIntensity 0`. On a clear day the white that is cut off hides that; here the lower end is raised until the puff is as bright as a whole
+as it is then.
+
+In the lowest quality of the effects the shaders of the game give smoke no light at all, those of some mods the light of the sun to every effect.
+Its colours make up for it while there is a weather: smoke, dust and trails are as much darker than on a clear day as in the other qualities.
+Which light a shader takes is asked of the shader itself, so that it holds for any mod.
 
 **Shaders.** A mod can bring its own versions of the engine's: [Engine shaders](engine-shaders.md#shaders-of-a-mod).
 
@@ -283,7 +288,8 @@ For the player beside it the same rule decides whether the name of an enemy show
 It is drawn with the engine's own shaders ([Engine shaders](engine-shaders.md)). With `+engineShaders 0`, on a card that cannot read a
 depth texture, on one that has no room for shaders as long as the engine's or without the `d3dcompiler_47.dll` of Windows, the state runs and
 nothing is shown: half of a weather would let its player see further than the others. Nothing of it is heard, thrown up or blown about there
-either, and in a match that such a computer hosts rain and snow stay light, as for a retail client. `openbf2.weather.status` ends with "not
+either, and in a match that such a computer hosts or joins rain and snow stay light, as for a retail client: it tells the server when it joins
+(`weatherfx::tellIfSeen`, as soon as the renderer has begun, for there is no picture yet then). `openbf2.weather.status` ends with "not
 shown on this computer" there, and `RendDX9Rebuilt.log` says which of them it is.
 
 What it needs is made behind the loading screen of a map that has a weather. On the others only the shaders are read; the first order for one there
@@ -336,7 +342,7 @@ is no weather.
 
 - **Metal** gets drops and threads that run down, and the sky shows in them; **cloth, earth and concrete** darken; **snow** lies on what looks at
   the sky, in patches first, and the ground shows through as long as there is little of it. Grass sinks into it but for a tuft
-  here and there, and stays dry under a roof.
+  here and there, and stays dry under a roof. At a shore the waves take the snow, up to a knee above the water, and none lies on the bed.
 - **The light on snow** (`SnowLight`) is not that of the map: its ground, its buildings, its trees and what moves have one each, for paints of
   their own, and the same snow would be grey on one and glaring on the next. What it gets from the sky follows from how bright the sky is
   over the horizon now, or by night from the light of the ground, as the sky of such a map is black (`WeatherData[29]`). How much of it a place
