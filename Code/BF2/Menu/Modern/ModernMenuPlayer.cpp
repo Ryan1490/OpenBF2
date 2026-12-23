@@ -397,7 +397,7 @@ const Action kActions[] = {
     { SHR, io::PIUse, false, "use", "movement" }, { INF, io::PIWeaponSelect9, false, "parachute", "movement" },
     { INF, io::PIFire, false, "fire", "weapon" }, { INF, io::PIAltFire, false, "altFire", "weapon" },
     { SHR, io::PIReload, false, "reload", "weapon" }, { INF, io::PIToggleWeapon, false, "nextWeapon", "weapon" },
-    { INF, io::PIDrop, false, "pickKit", "weapon" }, BF2_WEAPONS(INF),
+    { INF, io::PIDrop, false, "pickKit", "weapon" }, { INF, io::PIFlareFire, false, "light", "weapon" }, BF2_WEAPONS(INF),
     { GAM, io::GISayAll, false, "sayAll", "talk" }, { GAM, io::GISayTeam, false, "sayTeam", "talk" },
     { GAM, io::GISaySquad, false, "saySquad", "talk" }, { GAM, io::GITacticalComm, false, "radio", "talk" },
     { GAM, io::GIRadioComm, false, "radio2", "talk" }, { GAM, io::GIVoipPushToTalk, false, "pushToTalk", "talk" },

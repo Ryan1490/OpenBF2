@@ -104,6 +104,9 @@ BundledMeshTemplate::BundledMeshTemplate() : MeshTemplate(),m_refCount(1)
 // PE 0x100EA710
 void BundledMeshTemplate::destroyMembers()
 {
+    for(PaintedMap::iterator it=m_painted.begin();it!=m_painted.end();++it)         // [CHOSEN, not recovered]
+        if(it->second!=it->first.first) { it->second->m_state->release(); it->second->destroy(1); }
+    m_painted.~PaintedMap();
     const unsigned int geomCount=static_cast<unsigned int>(m_lodCounts.size());
     for(unsigned int g=0;g<geomCount;++g)
     {
@@ -657,9 +660,15 @@ void BundledMeshTemplate::finalizeMaterials()
         for(int l=0;l<m_lodCounts[g];++l)
         {
             MaterialList& v=materials(this,g,l);
-            for(unsigned int i=0;i<v.size();++i)
-            {
-                BundledMeshMaterial* m=v[i];
+            for(unsigned int i=0;i<v.size();++i) finalizeMaterial(v[i]);
+        }
+    for(PaintedMap::iterator it=m_painted.begin();it!=m_painted.end();++it)         // [CHOSEN, not recovered]
+        if(it->second!=it->first.first) finalizeMaterial(it->second);
+}
+
+// [CHOSEN, not recovered] on its own: the shipped body has it in the loop.
+void BundledMeshTemplate::finalizeMaterial(BundledMeshMaterial* m)
+{
                 m->m_vertexBuffer=dx9rend::vertexBufferD3D(m_vertexBuffer);   // wrapper +0x08
                 m->m_indexBuffer=dx9rend::indexBufferD3D(m_indexBuffer);      // wrapper +0x08
                 m->m_vertexStride=dx9rend::vertexBufferStride(m_vertexBuffer);   // wrapper +0x28
@@ -682,8 +691,51 @@ void BundledMeshTemplate::finalizeMaterials()
                     else { p.normalUnpack.value[0]=dx9rend::g_materialCapScale; p.normalUnpack.value[1]=dx9rend::g_materialCapBias; }
                 }
                 else { p.normalUnpack.value[0]=1; p.normalUnpack.value[1]=0; }
-            }
-        }
+}
+
+// ---- [CHOSEN, not recovered] docs/accessories.md, "Other colours"
+namespace {
+struct Paint { std::string object; std::vector<std::pair<std::string,std::string> > instead; };
+std::vector<Paint>& paints() { static std::vector<Paint> all; return all; }         // for good: a level that comes again says the same
+std::string plainName(std::string name)
+{
+    dx9rend::pathToLower(name);
+    std::replace(name.begin(),name.end(),'\\','/');
+    return name;
+}
+} // anonymous namespace
+
+int bundledMeshPaintOf(const std::string& object)
+{
+    const std::vector<Paint>& all=paints();
+    if(all.empty()) return 0;
+    const std::string name=plainName(object);
+    for(std::size_t i=0;i<all.size();++i) if(all[i].object==name) return static_cast<int>(i)+1;
+    return 0;
+}
+
+void bundledMeshPaint(const std::string& object,const std::string& from,const std::string& to)
+{
+    if(!bundledMeshPaintOf(object)) { Paint one; one.object=plainName(object); paints().push_back(one); }
+    std::vector<std::pair<std::string,std::string> >& instead=paints()[bundledMeshPaintOf(object)-1].instead;
+    const std::pair<std::string,std::string> line(plainName(from),to);
+    if(std::find(instead.begin(),instead.end(),line)==instead.end()) instead.push_back(line);
+}
+
+BundledMeshMaterial* BundledMeshTemplate::painted(BundledMeshMaterial* own,int paint)
+{
+    BundledMeshMaterial*& known=m_painted[std::make_pair(own,paint)];
+    if(known) return known;
+    known=own;
+    BundledMeshState* const state=own->m_state?g_bundledMeshStateManager->painted(*own->m_state,paints()[paint-1].instead,m_path):0;
+    if(!state) return known;
+    void* const storage=renddx9abi::engineAlloc(sizeof(BundledMeshMaterial));
+    if(!storage) { state->release(); return known; }
+    BundledMeshMaterial* const m=new(storage) BundledMeshMaterial(this,false,true);
+    m->m_elements=own->m_elements; m->m_state=state; m->m_kind=own->m_kind;
+    m->m_vertexStart=own->m_vertexStart; m->m_indexStart=own->m_indexStart; m->m_primitiveCount=own->m_primitiveCount; m->m_vertexCount=own->m_vertexCount;
+    finalizeMaterial(m);
+    return known=m;
 }
 
 void bundledMeshInitTechniques()
