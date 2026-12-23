@@ -41,6 +41,7 @@ const Kit*         kitOf(int team, int place);
 std::vector<Offer> offersFor(int team, int place);
 const File*        fileOf(int team, int place);
 const world::IObjectTemplate* templateOf(const std::string& item);
+int slotOf(const world::IObjectTemplate* thing);               // its place in a kit, as its own files say; 0: it is no item
 
 // For the player of this computer, wherever the server is; kept until the level ends.
 void choose(int team, int place, const std::vector<Choice>& choices);

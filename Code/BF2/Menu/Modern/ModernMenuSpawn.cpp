@@ -150,6 +150,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
     model.Bind("spawnItems", &m_items);
     model.Bind("spawnItemsOf", &m_itemsOf);
     model.Bind("spawnChoosing", &m_choosing);
+    model.Bind("spawnViews", &m_views);
     model.Bind("spawnWhere", &m_where);
     model.Bind("spawnSquad", &m_squad);
     model.Bind("spawnMates", &m_mates);
@@ -190,7 +191,9 @@ void Spawn::bind(Rml::DataModelConstructor& model)
     });
     model.BindEventCallback("spawnSlot", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         const int slot = told.empty() ? -1 : told[0].Get<int>();
-        if (slot < 0 || slot >= static_cast<int>(m_now.slots.size()) || (m_now.slots[slot].items.size() < 2 && m_now.slots[slot].fits.empty()))
+        // One thing alone opens only to be looked at.
+        if (slot < 0 || slot >= static_cast<int>(m_now.slots.size())
+            || (m_now.slots[slot].items.size() < 2 && m_now.slots[slot].fits.empty() && !m_game.spawnViews()))
             return;
         m_game.sound("buttonPress");
         open(m_now.slots[slot].slot == m_open ? -1 : slot);
@@ -254,6 +257,23 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         m_game.sound("buttonPress");            // the next ones who can be written to
         talk(!m_talks ? m_to : m_to == SpawnLine::All ? SpawnLine::Side : m_to == SpawnLine::Side && !m_now.squadless ? SpawnLine::Squad : SpawnLine::All);
     });
+    model.BindEventCallback("spawnHold", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+        m_fromX = event.GetParameter<float>("mouse_x", 0.0f);
+        m_fromY = event.GetParameter<float>("mouse_y", 0.0f);
+    });
+    model.BindEventCallback("spawnTurn", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+        const float x = event.GetParameter<float>("mouse_x", 0.0f), y = event.GetParameter<float>("mouse_y", 0.0f);
+        const Rml::Element* const area = event.GetCurrentElement();
+        const float whole = area && area->GetContext() ? static_cast<float>(std::max(1, area->GetContext()->GetDimensions().y)) : 1080.0f;
+        m_view.turn = std::remainder(m_view.turn - 300.0f * (x - m_fromX) / whole, 360.0f);
+        m_view.tilt = std::max(-80.0f, std::min(80.0f, m_view.tilt + 200.0f * (y - m_fromY) / whole));
+        m_fromX = x;
+        m_fromY = y;
+    });
+    model.BindEventCallback("spawnNearer", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+        m_view.larger = std::max(0.6f, std::min(2.5f, m_view.larger * std::pow(1.12f, -event.GetParameter<float>("wheel_delta_y", 0.0f))));
+        event.StopPropagation();
+    });
     model.BindEventCallback("spawnGo", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { go(); });
     model.BindEventCallback("spawnClose", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         m_game.sound("buttonPress");
@@ -278,8 +298,33 @@ void Spawn::opened()
     look();
 }
 
+void Spawn::view()
+{
+    put(m_views, m_open >= 0 && m_game.spawnViews(), "spawnViews");
+    Rml::Element* const area = m_views ? m_find("spawnShow") : nullptr;
+    if (!area || !area->IsVisible(true))
+        return;
+    const Rml::Vector2i window = area->GetContext()->GetDimensions();
+    Rml::Rectanglef box = {};
+    if (window.x < 1 || window.y < 1 || !Rml::ElementUtilities::GetBoundingBox(box, area, Rml::BoxArea::Border))
+        return;
+    m_view.slot = m_open;
+    m_view.left = box.Left() / window.x;
+    m_view.top = box.Top() / window.y;
+    m_view.width = box.Width() / window.x;
+    m_view.height = box.Height() / window.y;
+    m_view.aspect = static_cast<float>(window.x) / static_cast<float>(window.y);
+    m_game.spawnView(m_view);
+}
+
 void Spawn::open(int slot)
 {
+    if (slot < 0 || slot >= static_cast<int>(m_now.slots.size()) || m_now.slots[slot].slot != m_view.slot)
+    {
+        m_view = SpawnView();
+        m_view.turn = 16.0f;                    // a little from before, and from above
+        m_view.tilt = 8.0f;
+    }
     m_open = slot < 0 || slot >= static_cast<int>(m_now.slots.size()) ? -1 : m_now.slots[slot].slot;
     fillItems();
 }
@@ -351,10 +396,10 @@ void Spawn::fillItems()
                 fits.push_back({ type, {} });
                 fits.back().fits.push_back({ "", worded("fit.none", "-"), true });
             }
-            fits.back().fits.push_back({ fit.id, worded("fit.is." + fit.name, fit.name), fit.chosen });
+            fits.back().fits.push_back({ fit.id, worded("fit.is." + fit.id, fit.name), fit.chosen });
             fits.back().fits.front().chosen = fits.back().fits.front().chosen && !fit.chosen;
         }
-    if (items.size() < 2 && fits.empty())       // his other class has nothing to choose there
+    if (items.empty() || (items.size() < 2 && fits.empty() && !m_game.spawnViews()))       // his other class has nothing to choose there
         m_open = -1;
     put(m_choosing, m_open >= 0, "spawnChoosing");
     if (m_open >= 0)                            // what is seen while it closes stays
@@ -402,6 +447,7 @@ void Spawn::refresh()
     }
     put(m_slots, slots, "spawnSlots");
     fillItems();
+    view();
 
     std::vector<ShownWhere> where;
     for (const SpawnPlace& place : now.places)

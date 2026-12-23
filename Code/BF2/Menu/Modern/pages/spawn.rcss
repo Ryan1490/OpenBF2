@@ -30,6 +30,8 @@
 .spawnCommander { margin-top: 8dp; padding: 0 10dp; font-size: 14dp; line-height: 19dp; color: $soft; }
 .spawnMateIcon { width: 22dp; height: 22dp; margin-right: 9dp; }
 
+#spawnShow { position: absolute; left: 330dp; right: 640dp; top: 146dp; bottom: 492dp; drag: drag; cursor: move; }
+
 #spawnQuestion {
 	position: absolute; left: 330dp; right: 640dp; top: 176dp; padding: 14dp 16dp 14dp 20dp; display: flex; align-items: center; gap: 10dp; font-size: 17dp; line-height: 23dp;
 	color: $strong; border-radius: 14dp; border: 1dp $accent; background-color: $panel/f2;

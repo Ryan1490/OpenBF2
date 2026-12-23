@@ -234,6 +234,7 @@ action.altFire | Alternative fire, aim
 action.reload | Reload
 action.nextWeapon | Next weapon
 action.pickKit | Pick up a kit
+action.light | Laser and lamp of the weapon
 action.weapon1 | Weapon 1
 action.weapon2 | Weapon 2
 action.weapon3 | Weapon 3
@@ -331,6 +332,7 @@ page.spawn | Spawn screen | The modern one, with a kit to put together and the m
 page.spawn=modern | Modern
 page.spawn=original | That of the mod
 spawn.enters | Fly into the soldier | The view goes from the spawn screen to the eyes of the soldier, instead of jumping there.
+spawn.view | Weapon in 3D | Turn the thing that you have chosen on the spawn screen with the mouse, with its accessories; wheel: nearer.
 menu.whoPlays | Who is playing?
 menu.localProfile | Profile on this computer
 menu.onlineProfile | Online account
@@ -807,6 +809,12 @@ fit.side | SIDE
 fit.magazine | MAGAZINE
 fit.ammo | AMMUNITION
 fit.stock | STOCK
+fit.camo | CAMOUFLAGE
+fit.is.camo_desert | Desert
+fit.is.camo_forest | Forest
+fit.is.camo_night | Night
+fit.is.camo_snow | Snow
+fit.is.camo_woodland | Woodland
 fit.is.silencer | Silencer
 fit.is.foregrip | Foregrip
 fit.is.bipod | Bipod
@@ -917,6 +925,7 @@ arrange.block.map | Map
 arrange.block.places | Spawn points
 arrange.block.go | Deploy
 arrange.block.ready | Go on
+arrange.block.show | Weapon in 3D
 arrange.block.message | Message
 arrange.block.about | About the level
 arrange.block.work | What is loaded

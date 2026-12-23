@@ -2,6 +2,7 @@
 #include "WeaponVariants.h"
 
 #include "../Objects/GeometryPartAccess.h"
+#include "../Objects/ObjectLayoutAccess.h"
 #include "../Objects/IItemTemplate.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../../Core/EventManager.h"
@@ -14,6 +15,10 @@
 #include "../Objects/IPlayer.h"
 #include "../Objects/ISoldier.h"
 #include "../IEventListener.h"
+#if !DEDICATED
+#include "../GeneralSettings.h"
+#include "../Main/BF2ClientSeams.h"             // g_generalSettings
+#endif
 #include "../../RendMisc/SightDot.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Scene/Object/PlayerManager.h"
@@ -32,17 +37,19 @@ namespace kits {
 
 namespace {
 
-const int         kMost = 64;                   // on one level, by wish: nobody may fill the memory of a server with them
+const int         kMost = 400;                  // on one level, by wish: nobody may fill the memory of a server with them
 const int         kFullAccess = 2;              // of the console: what the files of a mod have
 
 bool                                                              s_read = false;
 Rack                                                              s_rack;
 std::map<std::string, const world::IObjectTemplate*>              s_made;      // by name; null: tried, and it cannot be made
-struct Origin { const world::IObjectTemplate* base; std::vector<std::string> with; float aim[4]; };
+struct Origin { const world::IObjectTemplate* base; std::vector<std::string> with; float aim[4]; std::string mesh; };    // mesh: startOf
 std::map<const world::IObjectTemplate*, Origin>                   s_origins;
 std::set<std::string>                                             s_meshes;    // made without the iron sights: meshText
 #if !DEDICATED
-std::map<const world::IObjectTemplate*, SightDot>                 s_dots;      // of the weapons he has had in hand, with `glass` in their own space
+struct Shining { SightDot dot; bool crosshair; };
+std::map<const world::IObjectTemplate*, std::vector<Shining> >    s_dots;      // of the weapons he has had in hand, with `glass` in their own space
+std::map<const world::IObjectTemplate*, Vec3>                     s_away;      // othersAway
 struct Stand { Vec3 own, away; };
 std::map<std::pair<const world::IObjectTemplate*, const world::IObjectTemplate*>, Stand> s_stands;   // of the parts: standOn
 #endif
@@ -127,6 +134,7 @@ private:
     const int                          m_access;
     const bool                         m_relative;
     const world::IObjectTemplate* const m_active;
+    const world::ObjectTemplateManager::OfItsOwn m_numbers;     // another computer may have none of these, or others
 };
 
 const world::IObjectTemplate* make(const world::IObjectTemplate& base, const std::vector<std::string>& accessories, const std::string& name)
@@ -151,6 +159,9 @@ const world::IObjectTemplate* make(const world::IObjectTemplate& base, const std
     const std::string lines = meshText(s_rack, weapon, own, accessories, mesh);
     if (!lines.empty() && s_meshes.insert(mesh).second)         // the same for every sight
         run(lines);
+    const std::string paint = paintText(s_rack, weapon, accessories, name);
+    if (!paint.empty())
+        run(paint);
 #endif
     run(text);
     world::IObjectTemplate* const made = world::objectTemplateManager->getTemplate(name);
@@ -205,6 +216,15 @@ const Rack& rack()
 
 const world::IObjectTemplate* variantOf(const std::string& weapon, const std::vector<std::string>& accessories)
 {
+    std::string first;
+    std::vector<std::string> with;
+    if (!accessories.empty() && isVariant(rack(), weapon, first, with))
+    {
+        if (accessories.size() != 1 || accessories[0] != kNothing)
+            return variantOf(first, accessories);
+        world::IObjectTemplate* const bare = world::objectTemplateManager ? world::objectTemplateManager->getTemplate(first) : 0;
+        return bare && bare->queryInterface(world::IID_IItemTemplate) ? bare : 0;
+    }
     const world::IObjectTemplate* const base = world::objectTemplateManager ? world::objectTemplateManager->getTemplate(weapon) : 0;
     const std::vector<std::string> fit = base ? chosen(rack(), weapon, accessories) : std::vector<std::string>();
     if (!base || fit.empty())
@@ -215,7 +235,13 @@ const world::IObjectTemplate* variantOf(const std::string& weapon, const std::ve
         world::IObjectTemplate* const own = world::objectTemplateManager->getTemplate(ready);
         return own && own->queryInterface(world::IID_IItemTemplate) ? own : 0;
     }
-    const std::string name = variantName(base->getName(), fit);
+    // With a sight that the mod has made, the colours or the lamp go on that weapon.
+    std::vector<std::string> left;
+    const std::string start = startOf(s_rack, base->getName(), fit, left);
+    const world::IObjectTemplate* const from = start == base->getName() ? base : world::objectTemplateManager->getTemplate(start);
+    if (!from)
+        return 0;
+    const std::string name = variantName(from->getName(), left);
     const auto known = s_made.find(name);
     if (known != s_made.end())
         return known->second;
@@ -223,12 +249,12 @@ const world::IObjectTemplate* variantOf(const std::string& weapon, const std::ve
         return 0;
     s_wished += !s_loading;
     const double since = g_system ? g_system->getWallClockTime() : 0.0;
-    const world::IObjectTemplate* const made = make(*base, fit, name);
+    const world::IObjectTemplate* const made = make(*from, left, name);
     s_made[name] = made;
     if (made)
     {
-        Origin origin = { base, fit, { 0.0f, 0.0f, 0.0f, 0.0f } };
-        for (const std::string& one : fit)
+        Origin origin = { base, fit, { 0.0f, 0.0f, 0.0f, 0.0f }, from->getName() };
+        for (const std::string& one : left)
         {
             float eye[4] = {};
             if (std::sscanf(aimedWith(s_rack, weapon, *accessoryOf(s_rack, one)).c_str(), "%f/%f/%f/%f", &eye[0], &eye[1], &eye[2], &eye[3]) >= 3)
@@ -247,6 +273,21 @@ const world::IObjectTemplate* baseOf(const world::IObjectTemplate* weapon)
         return weapon;
     const auto origin = s_origins.find(weapon);
     return origin == s_origins.end() ? weapon : origin->second.base;
+}
+
+What whatIs(const world::IObjectTemplate* weapon)
+{
+    What what = { weapon->getName(), std::vector<std::string>(), weapon->getName() };
+    const auto origin = s_origins.find(weapon);
+    if (origin != s_origins.end())
+    {
+        what.weapon = origin->second.base->getName();
+        what.with = origin->second.with;
+        what.mesh = origin->second.mesh;
+    }
+    else
+        isVariant(rack(), weapon->getName(), what.weapon, what.with);
+    return what;
 }
 
 const std::vector<std::string>& accessoriesOn(const world::IObjectTemplate* weapon)
@@ -288,15 +329,22 @@ void preCacheVariants(const std::vector<std::string>& weapons)
         count += weapon != 0;
     };
     s_loading = true;
-    for (const std::string& weapon : weapons)
+    std::set<std::string> known;
+    for (const std::string& listed : weapons)
     {
+        std::string weapon = listed;
+        std::vector<std::string> with;
+        if (isVariant(s_rack, listed, weapon, with))
+            use(world::objectTemplateManager->getTemplate(weapon));         // no kit has it
+        if (!known.insert(weapon).second)
+            continue;
         std::string start = weapon + "__";
         std::transform(start.begin(), start.end(), start.begin(), [](char letter) { return static_cast<char>(std::tolower(static_cast<unsigned char>(letter))); });
         for (const auto& ready : s_rack.ready)
             if (ready.first.compare(0, start.size(), start) == 0)
                 use(world::objectTemplateManager->getTemplate(ready.second));
         for (const Accessory* const accessory : fitting(s_rack, weapon))
-            if (readyMade(s_rack, weapon, std::vector<std::string>(1, accessory->name)).empty())
+            if (isHeavy(s_rack, weapon, *accessory) && readyMade(s_rack, weapon, std::vector<std::string>(1, accessory->name)).empty())
                 use(variantOf(weapon, std::vector<std::string>(1, accessory->name)));
     }
     s_loading = false;
@@ -307,34 +355,53 @@ void preCacheVariants(const std::vector<std::string>& weapons)
 #if !DEDICATED
 namespace {
 
-// Of a weapon, in its own space; without a texture when nothing shines in its sight.
-SightDot dotFor(const world::IObjectTemplate* weapon)
+// Of a weapon, in its own space.
+std::vector<Shining> dotsFor(const world::IObjectTemplate* weapon)
 {
-    SightDot dot = {};
-    Dot told;
+    std::vector<Shining> all;
     double up = 0.0;
-    if (!dotWith(rack(), baseOf(weapon)->getName(), accessoriesOn(weapon), told, up))
-        return dot;
-    if (!io::fileManager->fileExists(told.texture))
+    const What what = whatIs(weapon);
+    for (const Dot& told : dotsWith(rack(), what.weapon, what.with, up, what.mesh))
     {
-        std::fprintf(stderr, "Accessories: %s is not there, so nothing shines in the sight of %s\n", told.texture.c_str(), weapon->getName().c_str());
-        return dot;
+        if (!io::fileManager->fileExists(told.texture))
+        {
+            std::fprintf(stderr, "Accessories: %s is not there, so it is not seen in the sight of %s\n", told.texture.c_str(), weapon->getName().c_str());
+            continue;
+        }
+        Shining one = {};
+        one.crosshair = told.crosshair;
+        SightDot& dot = one.dot;
+        std::snprintf(dot.texture, sizeof dot.texture, "%s", told.texture.c_str());
+        dot.across = static_cast<float>(told.across * 0.017453292519943);
+        dot.red = static_cast<float>(told.colour[0]);
+        dot.green = static_cast<float>(told.colour[1]);
+        dot.blue = static_cast<float>(told.colour[2]);
+        dot.wide = static_cast<float>(told.wide);
+        dot.high = static_cast<float>(told.high);
+        dot.round = told.round;
+        dot.glass = Mat4::getIdentity();
+        dot.glass.m[5] = dot.glass.m[10] = static_cast<float>(std::cos(up * 0.017453292519943));
+        dot.glass.m[6] = static_cast<float>(std::sin(up * 0.017453292519943));
+        dot.glass.m[9] = -dot.glass.m[6];
+        for (int axis = 0; axis < 3; ++axis)
+            dot.glass.m[12 + axis] = static_cast<float>(told.glass[axis]);
+        all.push_back(one);
     }
-    std::snprintf(dot.texture, sizeof dot.texture, "%s", told.texture.c_str());
-    dot.across = static_cast<float>(told.across * 0.017453292519943);
-    dot.red = static_cast<float>(told.colour[0]);
-    dot.green = static_cast<float>(told.colour[1]);
-    dot.blue = static_cast<float>(told.colour[2]);
-    dot.wide = static_cast<float>(told.wide);
-    dot.high = static_cast<float>(told.high);
-    dot.round = told.round;
-    dot.glass = Mat4::getIdentity();
-    dot.glass.m[5] = dot.glass.m[10] = static_cast<float>(std::cos(up * 0.017453292519943));
-    dot.glass.m[6] = static_cast<float>(std::sin(up * 0.017453292519943));
-    dot.glass.m[9] = -dot.glass.m[6];
-    for (int axis = 0; axis < 3; ++axis)
-        dot.glass.m[12 + axis] = static_cast<float>(told.glass[axis]);
-    return dot;
+    View view;
+    if (viewWith(rack(), what.weapon, what.with, view, what.mesh) && view.night)
+    {
+        if (all.empty())
+            std::fprintf(stderr, "Accessories: %s has a view for the night, but no dot that says where its glass is\n", weapon->getName().c_str());
+        else
+        {
+            SightDot& first = all[0].dot;
+            first.gain = static_cast<float>(view.gain);
+            first.nightRed = static_cast<float>(view.colour[0]);
+            first.nightGreen = static_cast<float>(view.colour[1]);
+            first.nightBlue = static_cast<float>(view.colour[2]);
+        }
+    }
+    return all;
 }
 
 class DotTeller final : public IEventListener
@@ -354,16 +421,22 @@ public:
             return;
         auto known = s_dots.find(weapon->getTemplate());
         if (known == s_dots.end())
-        {
-            known = s_dots.insert(std::make_pair(weapon->getTemplate(), dotFor(weapon->getTemplate()))).first;
-            if (std::getenv("OPENBF2_MENU_TRACE"))
-                std::fprintf(stderr, "Accessories: in the sight of %s shines \"%s\"\n", weapon->getTemplate()->getName().c_str(), known->second.texture);
-        }
-        if (!known->second.texture[0])
-            return;
+            known = s_dots.insert(std::make_pair(weapon->getTemplate(), dotsFor(weapon->getTemplate()))).first;
         SightDot& answer = *static_cast<SightDot*>(data);
-        answer = known->second;
-        answer.glass.fullMult(known->second.glass, weapon->getAbsoluteTransformation());
+        const int number = answer.number;
+        if (number < 0 || number >= static_cast<int>(known->second.size()))
+            return;
+        const Shining& one = known->second[number];
+        answer = one.dot;
+        answer.number = number;
+        answer.glass.fullMult(one.dot.glass, weapon->getAbsoluteTransformation());
+        if (one.crosshair && g_generalSettings)
+        {
+            const GeneralSettingsRgba chosen = static_cast<IGeneralSettings*>(g_generalSettings)->getCrosshairColor();
+            answer.red = static_cast<float>(chosen.red) / 255.0f;
+            answer.green = static_cast<float>(chosen.green) / 255.0f;
+            answer.blue = static_cast<float>(chosen.blue) / 255.0f;
+        }
     }
 };
 
@@ -404,6 +477,22 @@ bool apart(void* geometry, Vec3& away)
 }
 
 } // anonymous namespace
+
+bool othersAway(const world::IObject& weapon, Vec3& away)
+{
+    const auto found = s_away.find(weapon.getTemplate());
+    if (found != s_away.end())
+    {
+        away = found->second;
+        return true;
+    }
+    away = Vec3::getZero();
+    void* const geometry = world::object_detail::LayoutAccess::geometry(const_cast<world::IObject*>(&weapon));
+    if (!geometry || !apart(geometry, away))
+        return false;
+    s_away[weapon.getTemplate()] = away;
+    return true;
+}
 #endif
 
 void standOn(const world::IObject& weapon, world::IObject& part, void* weaponGeometry, void* partGeometry, bool others)
@@ -439,7 +528,7 @@ void dotsBegin()
 #if !DEDICATED
     bool any = !rack().dots.empty();
     for (const Accessory& one : s_rack.accessories)
-        any = any || !one.dot.texture.empty();
+        any = any || !one.dots.empty();
     if (any && !s_dotTeller.listens && eventManager)
         s_dotTeller.listens = eventManager->registerEventHandler(static_cast<EventCategory>(11), &s_dotTeller, 0);
 #endif
@@ -450,6 +539,7 @@ void variantsEnd()
 #if !DEDICATED
     s_dots.clear();
     s_stands.clear();
+    s_away.clear();
 #endif
     s_wished = 0;
     s_read = false;

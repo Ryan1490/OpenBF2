@@ -148,6 +148,12 @@ void ObjectTemplateManager::readBinary(const std::string& /*file*/)
 // Sound templates use their own ID sequence. The first defining console file remains associated
 // with the ID. Failure clears the active template and returns null; preserve the local name copy.
 
+static int          s_ofItsOwn = 0;
+static unsigned int s_ownIdCounter = 0x40000000u;
+
+ObjectTemplateManager::OfItsOwn::OfItsOwn() { ++s_ofItsOwn; }
+ObjectTemplateManager::OfItsOwn::~OfItsOwn() { --s_ofItsOwn; }
+
 IObjectTemplate* ObjectTemplateManager::createTemplate(unsigned int classId, const std::string& name)
 {
     const std::string localName(name);
@@ -182,7 +188,9 @@ IObjectTemplate* ObjectTemplateManager::createTemplate(unsigned int classId, con
 
     temp->setName(localName);
 
-    if ((temp->getFlags() & 0x2000) != 0)    // [UNRESOLVED] flag name; selects the sound id space
+    if (s_ofItsOwn)                          // [CHOSEN, not recovered] OfItsOwn
+        temp->setId(s_ownIdCounter++);
+    else if ((temp->getFlags() & 0x2000) != 0)    // [UNRESOLVED] flag name; selects the sound id space
         temp->setId(m_soundObjectTemplateIdCounter++);
     else
         temp->setId(m_objectTemplateIdCounter++);

@@ -41,6 +41,8 @@ void command(bool takes);                       // to apply for commander, or to
 void answer(bool yes);                          // SpawnScreen::question
 void say(int to, const std::string& text);      // modernmenu::SpawnLine::From; `text` as the game keeps it
 void look(int player);                          // over the shoulder of this mate; -1: back to the place
+bool views();                                   // whether a thing can stand before him in three dimensions
+void view(const modernmenu::SpawnView& view);   // in the next picture alone
 void now(bool wants);
 void close();
 

@@ -67,8 +67,10 @@ public:
     typedef std::function<std::string(const std::string&)> Text;
 
     typedef std::function<void(const char* field)> TypeIn;          // that field gets the keyboard once it is there
+    typedef std::function<Rml::Element*(const char* id)> Find;      // on the page that is there
 
-    Spawn(Game& game, Card& card, Text text, TypeIn typesIn) : m_game(game), m_card(card), m_text(std::move(text)), m_typesIn(std::move(typesIn)) {}
+    Spawn(Game& game, Card& card, Text text, TypeIn typesIn, Find find)
+        : m_game(game), m_card(card), m_text(std::move(text)), m_typesIn(std::move(typesIn)), m_find(std::move(find)) {}
 
     void bind(Rml::DataModelConstructor& model);
     void use(Rml::DataModelHandle model) { m_model = model; }
@@ -84,6 +86,7 @@ private:
     void fillItems();
     void open(int slot);                        // in SpawnScreen::slots; -1: none
     void look();
+    void view();                                // the thing in three dimensions
     template <class T> void put(T& where, const T& value, const char* name)
     {
         if (where == value)
@@ -97,12 +100,16 @@ private:
     Card&                m_card;
     Text                 m_text;
     TypeIn               m_typesIn;
+    Find                 m_find;
+    SpawnView            m_view;
+    float                m_fromX = 0.0f, m_fromY = 0.0f;            // where the mouse was when it turned the thing last
     Rml::DataModelHandle m_model;
     SpawnScreen          m_now;
     int                  m_open = -1;           // ObjectTemplate.itemIndex, as the places of another class are others
     int                  m_over = -1;           // the row of the mates that the pointer is on
 
     Rml::String m_army, m_banner = "none", m_other, m_squad, m_go = "none", m_hint, m_itemsOf, m_weight, m_weightPart = "0%";
+    bool        m_views = false;
     bool        m_choosing = false, m_ready = false, m_asked = false, m_alive = false, m_weighed = false, m_heavy = false;
     std::vector<ShownClass> m_classes;
     std::vector<ShownSlot>  m_slots;

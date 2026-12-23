@@ -124,7 +124,18 @@ public:
     void hideBoxes();
     std::string m_meshOf;
     std::vector<Box> m_hidden;
+
+    // [CHOSEN, not recovered] docs/accessories.md, "Other colours": a material as objects with that paint show it. Its textures are loaded the first time.
+    void finalizeMaterial(BundledMeshMaterial* material);
+    BundledMeshMaterial* painted(BundledMeshMaterial* own, int paint);
+    typedef std::map<std::pair<BundledMeshMaterial*, int>, BundledMeshMaterial*> PaintedMap;
+    PaintedMap m_painted;                       // itself where nothing is another
 };
+
+// GeometryTemplate.paint <object template> <file> <file>: on the mesh of those objects the second texture wherever it has the first. By the name alone it
+// is one of the mesh's own.
+void bundledMeshPaint(const std::string& object, const std::string& from, const std::string& to);
+int bundledMeshPaintOf(const std::string& object);         // 0: none
 
 void bundledMeshInitTechniques();
 dx9rend::Ra::RaShader* bundledMeshShaderForBits(unsigned int bits);

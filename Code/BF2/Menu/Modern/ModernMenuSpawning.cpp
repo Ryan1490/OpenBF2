@@ -21,6 +21,7 @@
 #include "../../Game/Kits/KitEngine.h"
 #include "../../Game/Kits/WeaponVariants.h"
 #include "../../Game/Kits/SpawnCamera.h"
+#include "../../Game/Kits/WeaponShow.h"
 #include "../../Game/Pages/PagesEngine.h"
 #include "../../Game/Objects/IControlPoint.h"
 #include "../../Game/Objects/IObjectTemplate.h"
@@ -64,6 +65,7 @@ struct State
     bool shown = false, asked = false, read = false;
     bool hidden = false;                        // the HUD and the names over the soldiers
     int  mate = -1;                             // whose shoulder is looked over
+    modernmenu::SpawnView view;                 // of the thing that he turns; its slot is -1 once it has been shown
     int  last = 0;                              // the place that he had
     std::string interfaceWas, tagsWere;
     std::map<std::string, std::string> kept;    // what he takes with him, by the name of the kit
@@ -267,6 +269,7 @@ std::vector<modernmenu::SpawnFit> fitsOf(const std::string& weapon, int slot, co
     for (const kits::Choice& choice : choices)
         if (choice.slot == slot && choice.item == weapon)
             on = kits::chosen(kits::rack(), weapon, choice.with);
+    on = kits::worn(kits::rack(), weapon, on);
     for (const kits::Accessory* const accessory : kits::accessoriesFor(weapon))
     {
         modernmenu::SpawnFit one;
@@ -337,6 +340,32 @@ void fillKit(modernmenu::SpawnScreen& screen, const Help& help)
             if (item.chosen)
                 screen.weight += item.weight;
         screen.slots.push_back(one);
+    }
+    // What comes with an accessory has the place that its own files give it: there is no choice there as long as that one is on.
+    std::vector<std::string> with;
+    for (const modernmenu::SpawnSlot& slot : screen.slots)
+        for (const modernmenu::SpawnFit& fit : slot.fits)
+            if (fit.chosen)
+                with.push_back(fit.id);
+    for (const std::string& name : kits::weaponsWith(kits::rack(), with))
+    {
+        const world::IObjectTemplate* const thing = kits::templateOf(name);
+        const int slot = kits::slotOf(thing);
+        if (slot < kits::kFirstSlot || slot > kits::kLastSlot)
+            continue;
+        const kits::Offer offer = { thing->getName(), slot, 0, place, 0, 0, 0.0, true };
+        modernmenu::SpawnSlot brought;
+        brought.slot = slot;
+        brought.kind = kindOf(file, slot);
+        brought.items.push_back(itemOf(offer, help));
+        brought.items[0].chosen = true;
+        std::size_t at = 0;
+        while (at < screen.slots.size() && screen.slots[at].slot < slot)
+            ++at;
+        if (at < screen.slots.size() && screen.slots[at].slot == slot)
+            screen.slots[at] = brought;
+        else
+            screen.slots.insert(screen.slots.begin() + at, brought);
     }
     if (screen.maxWeight <= 0.0)
         return;
@@ -581,6 +610,47 @@ static void tellCamera()
     spawncamera::wish(wish);
 }
 
+// What he has in one place of the kit now, with what is on it.
+static kits::Choice standsIn(int team, int place, int slot, const std::vector<kits::Offer>& offers)
+{
+    kits::Choice here = { slot, std::string(), std::vector<std::string>() };
+    for (const kits::Choice& choice : kits::chosen(team, place))
+        if (choice.slot == slot)
+            here = choice;
+    const std::string standing = kits::standing(offers, slot, kits::asTheMod(team, place) ? levelOf(team, place) : 0);
+    if (here.item.empty() || (kits::asTheMod(team, place) && here.item != standing))
+    {
+        here.item = standing;
+        here.with.clear();
+    }
+    return here;
+}
+
+bool views()
+{
+    world::IPlayer* const player = self();
+    return s.shown && player && !player->getIsAlive() && !wants("spawn.view", "0") && pages::feature("weaponView");
+}
+
+void view(const modernmenu::SpawnView& view) { s.view = view; }
+
+static void tellShow()
+{
+    const world::IObjectTemplate* thing = 0;
+    if (s.view.slot >= 0 && views() && kits::kitOf(sideNow(), classNow()))
+    {
+        const kits::Choice here = standsIn(sideNow(), classNow(), s.view.slot, kits::offersFor(sideNow(), classNow()));
+        thing = here.item.empty() || here.with.empty() ? 0 : kits::variantOf(here.item, here.with);
+        thing = thing || here.item.empty() ? thing : kits::templateOf(here.item);
+    }
+    const kits::Region region = { s.view.left, s.view.top, s.view.width, s.view.height };
+    kits::Turned turned = { s.view.turn, s.view.tilt, s.view.larger };
+    if (thing && g_system && !wants("style.still", "1"))
+        turned.turn += 7.0f * static_cast<float>(std::sin(0.55 * g_system->getWallClockTime()));       // it lives
+    kits::weaponshow::show(thing, region, turned, s.view.aspect);
+    s.view.slot = -1;
+}
+
 const int kScoresMode = 9;                      // of BF2HudManager, which goes back to the one before once the key is up
 
 static bool frameOf(bool wanted, bool scores)
@@ -618,6 +688,7 @@ bool frame(bool wanted, bool scores)
     if (!there)
         s.mate = -1;
     kits::look(there ? s.mate : -1);
+    tellShow();
     tellCamera();
     return there;
 }
@@ -791,24 +862,11 @@ void fit(int slot, const std::string& accessory)
     if (!own)
         return;
     std::vector<kits::Choice> choices;
-    kits::Choice here = { slot, std::string(), std::vector<std::string>() };
     for (const kits::Choice& choice : kits::chosen(team, place))
-        if (choice.slot == slot)
-            here = choice;
-        else
+        if (choice.slot != slot)
             choices.push_back(choice);
-    const std::string standing = kits::standing(offers, slot, kits::asTheMod(team, place) ? levelOf(team, place) : 0);
-    if (here.item.empty() || (kits::asTheMod(team, place) && here.item != standing))
-    {
-        here.item = standing;
-        here.with.clear();
-    }
-    const std::vector<std::string>::iterator there = std::find(here.with.begin(), here.with.end(), accessory);
-    if (there != here.with.end())
-        here.with.erase(there);
-    else
-        here.with.insert(here.with.begin(), accessory);         // the first of its type counts
-    here.with = kits::chosen(kits::rack(), here.item, here.with);
+    kits::Choice here = standsIn(team, place, slot, offers);
+    here.with = kits::choiceFor(kits::rack(), here.item, kits::pressed(kits::rack(), here.item, kits::worn(kits::rack(), here.item, here.with), accessory));
     bool standard = here.with.empty();
     for (const kits::Offer& offer : offers)
         standard = standard && !(offer.slot == slot && offer.item == here.item && !offer.own && !kits::asTheMod(team, place));

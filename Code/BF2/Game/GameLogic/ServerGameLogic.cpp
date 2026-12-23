@@ -68,7 +68,8 @@
 #include "../GameLogic/ScoreSystem/ScoreManager.h"   // reset()'s scoreManager->reset() (+0x50)
 #include "../Objects/SpawnPoint.h"                   // ISpawnPoint - spawnPlayer's spawn transform
 #include "../Kits/KitEngine.h"                       // [CHOSEN, not recovered] docs/kits.md
-#include "../Kits/WeaponVariants.h"                  // [CHOSEN, not recovered] docs/accessories.md
+#include "../Kits/WeaponRays.h"                      // [CHOSEN, not recovered] docs/accessories.md
+#include "../Kits/WeaponVariants.h"                  // ditto
 #include "../../Physics/IPhysicsNode.h"              // getTangentSpeed - a moving spawn platform
 #include "../Objects/GameLogicComp/IArmorGLComp.h"   // setLastCollisionHeight
 #include "../../Core/SettingsRepostitory.h"          // settings->boolGet("UseAI")
@@ -1577,6 +1578,8 @@ void ServerGameLogic::checkPlayerTriggers(world::IPlayer* player, world::IObject
 
     player->setFiringState(firing);                                      // +0x1A0
     player->setAltFiringState(inputPressed(input, io::PIAltFire));                  // +0x1A8
+    if (inputPressed(input, io::PIFlareFire) && !player->getFlareFiringState())
+        kits::weaponrays::pressed(*player);                              // [CHOSEN, not recovered] docs/accessories.md
     player->setFlareFiringState(inputPressed(input, io::PIFlareFire));                // +0x1B0
 
     // 5. PIDrop - the kit swap and the Special Forces rope gear
