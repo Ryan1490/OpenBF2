@@ -497,11 +497,30 @@ struct EffectLive {
     explicit EffectLive(bf2fx::Description d) : runtime(std::move(d)) {}
     EffectLive(const EffectLive& base, bool) : runtime(base.runtime, true), generation(base.generation), current(base.current) {}
 };
-bool contextEffectsOn()
-{
-    static const bool on = std::getenv("BF2_DX_CTXEFFECT") != nullptr && std::getenv("BF2_DX_CTXEFFECT")[0] == '1';
-    return on;
-}
+// Asked for several times in every call of an effect: a plain constant, without the test that a static of the function makes each time.
+const bool g_contextEffects = std::getenv("BF2_DX_CTXEFFECT") != nullptr && std::getenv("BF2_DX_CTXEFFECT")[0] == '1';
+inline bool contextEffectsOn() { return g_contextEffects; }
+
+// [CHOSEN, not recovered] A texture parameter counts its texture through a shared_ptr, whose count is a small piece of memory of its own: one for each
+// texture of each draw. Every thread keeps a few of those it is done with for its next ones. Nothing runs when a thread ends: effects are released
+// after that, too.
+template<class T> struct SmallPieces {
+    using value_type = T;
+    SmallPieces() = default;
+    template<class U> SmallPieces(const SmallPieces<U>&) {}
+    struct Kept { void* piece[32]; unsigned count; };
+    static Kept& kept() { static thread_local Kept k = {}; return k; }
+    T* allocate(std::size_t n) {
+        Kept& k = kept();
+        return static_cast<T*>(n == 1 && k.count ? k.piece[--k.count] : ::operator new(n * sizeof(T)));
+    }
+    void deallocate(T* p, std::size_t n) {
+        Kept& k = kept();
+        if (n == 1 && k.count < 32) k.piece[k.count++] = p; else ::operator delete(p);
+    }
+    template<class U> bool operator==(const SmallPieces<U>&) const { return true; }
+    template<class U> bool operator!=(const SmallPieces<U>&) const { return false; }
+};
 
 template<class I> class EffectBase : public I, public PoolTextureClient {
 public:
@@ -1009,8 +1028,9 @@ public:
     }
     HRESULT STDMETHODCALLTYPE SetValue(D3DXHANDLE h, LPCVOID data, UINT bytes) override {
         if (annotationWrite(h, "ID3DXBaseEffect::SetValue")) return D3DERR_INVALIDCALL;
-        const auto p = parameter(h); bf2fx::ParameterDesc d;
-        if (p && live().runtime.getParameterDesc(p, d) && d.type.type >= bf2fx::Texture && d.type.type < bf2fx::Sampler) {
+        const auto p = parameter(h);
+        const std::uint32_t type = p ? live().runtime.typeOf(p) : 0;
+        if (type >= bf2fx::Texture && type < bf2fx::Sampler) {
             // A texture value is the interface pointer itself.
             if (bytes != sizeof(void*) || !data) return D3DERR_INVALIDCALL;
             IDirect3DBaseTexture9* t = nullptr; std::memcpy(&t, data, sizeof(t));
@@ -1139,12 +1159,13 @@ public:
     HRESULT STDMETHODCALLTYPE SetTexture(D3DXHANDLE h, IDirect3DBaseTexture9* t) override {
         if (annotationWrite(h, "ID3DXBaseEffect::SetTexture")) return D3DERR_INVALIDCALL;
         const auto p = parameter(h);
-        std::shared_ptr<void> previous;
-        if (!live().runtime.getTexture(p, previous)) return D3DERR_INVALIDCALL;
+        const std::shared_ptr<void>* const held = live().runtime.heldTexture(p);
+        if (!held) return D3DERR_INVALIDCALL;
+        if (held->get() == t) return result(true, true);
         std::shared_ptr<void> owner;
-        if (t) { t->AddRef(); owner = std::shared_ptr<void>(t, [](void* p) { static_cast<IDirect3DBaseTexture9*>(p)->Release(); }); }
+        if (t) { t->AddRef(); owner = std::shared_ptr<void>(t, [](void* p) { static_cast<IDirect3DBaseTexture9*>(p)->Release(); }, SmallPieces<char>()); }
         if (!live().runtime.setTexture(p, owner)) return D3DERR_INVALIDCALL;
-        if (previous.get() != t) publishTexture(p, owner);
+        publishTexture(p, owner);
         return result(true, true);
     }
     HRESULT STDMETHODCALLTYPE GetTexture(D3DXHANDLE h, IDirect3DBaseTexture9** out) override {
@@ -1165,9 +1186,8 @@ public:
         // [CHOSEN, not recovered] D3DX uses the range to limit constant uploads. Every element is
         // uploaded here; a shader cannot read an element it did not declare. Validation only.
         const auto p = parameter(h);
-        bf2fx::ParameterDesc d;
-        if (!p || p.element != UINT32_MAX || !live().runtime.getParameterDesc(p, d) || start > end || end > std::max(1u, d.type.elements))
-            return D3DERR_INVALIDCALL;
+        const std::uint32_t elements = p ? live().runtime.elementsOf(p) : 0;
+        if (!elements || start > end || end > elements) return D3DERR_INVALIDCALL;
         arrayRange[p.parameter] = {start, end};
         return D3D_OK;
     }
@@ -1571,11 +1591,13 @@ public:
         if (vertex) {
             auto* target = static_cast<bf2d9::VertexShader*>(static_cast<IDirect3DVertexShader9*>(object->second));
             target->constants.swap(packed);
+            target->constantsWritten = bf2d9::nextSerial();
             target->frameBlock = bf2d9::FrameBlock();   // the vector is the source again
             target->effectConstants = true;
         } else {
             auto* target = static_cast<bf2d9::PixelShader*>(static_cast<IDirect3DPixelShader9*>(object->second));
             target->constants.swap(packed);
+            target->constantsWritten = bf2d9::nextSerial();
             target->frameBlock = bf2d9::FrameBlock();
             target->effectConstants = true;
         }

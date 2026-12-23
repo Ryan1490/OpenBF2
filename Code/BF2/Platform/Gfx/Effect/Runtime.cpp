@@ -45,19 +45,37 @@ static size_t memberWords(const Type& m) {return size_t(m.rows)*4*elements(m);}
 static size_t structWords(const Type& t) {size_t n=0;for(const auto& m:t.members)n+=memberWords(m);return n;}
 Runtime::Runtime(Description description):dataOwner_(std::make_shared<Description>(std::move(description))),data_(*dataOwner_) {
     for(const auto& p:data_.parameters) {
-        values_.push_back(p.value.words); versions_.push_back(1); textures_.emplace_back(texture(p.value.type)?elements(p.value.type):0);
+        const auto& t=p.value.type;
+        Slot slot;slot.count=uint32_t(p.value.words.size());slot.elements=t.elements;
+        slot.plain=!structType(t) && numeric(t) && t.type==Float && t.rows<=255 && t.columns>=1 && t.columns<=4;
+        if(slot.plain) {slot.rows=uint8_t(t.rows);slot.columns=uint8_t(t.columns);}
+        values_.push_back(slot);
+        store_.insert(store_.end(),p.value.words.begin(),p.value.words.end());
+        if(texture(t)) textures_.resize(textures_.size()+elements(t));
         if(structType(p.value.type)) try {
             checkStruct(p.value.type);
             if(p.value.words.size()!=structWords(p.value.type)*elements(p.value.type))
                 refuse("Runtime::Runtime","Struct storage differs from its member layout: "+p.value.type.name);
         } catch(const Refused&) {valid_=false;}
     }
+    placeValues();
 }
 Runtime::Runtime(const Runtime& base,bool):dataOwner_(base.dataOwner_),data_(*dataOwner_),valid_(base.valid_) {
     copyValuesFrom(base);
 }
 void Runtime::copyValuesFrom(const Runtime& base) {
-    values_=base.values_; versions_=base.versions_; clock_=base.clock_; textures_=base.textures_;
+    values_=base.values_; store_=base.store_; clock_=base.clock_; textures_=base.textures_;
+    placeValues();
+}
+// Each parameter finds its words and its textures: both follow the order of the description.
+void Runtime::placeValues() {
+    uint32_t* words=store_.data();std::shared_ptr<void>* held=textures_.data();
+    for(size_t i=0;i<values_.size();++i) {
+        Slot& s=values_[i];const Type& t=data_.parameters[i].value.type;
+        s.words=words;words+=s.count;
+        s.held=texture(t)?held:nullptr;
+        if(s.held) held+=elements(t);
+    }
 }
 const Value* Runtime::value(Handle h) const {
     if(h.parameter>=data_.parameters.size()) return nullptr;
@@ -198,27 +216,35 @@ int Runtime::findNextValidTechnique(int previous,Callbacks& callbacks) const {
 }
 // [CHOSEN, not recovered] What a draw sets are float parameters: their rows are copied as they are, four words to a row, with no conversion and no
 // memory of its own. A write that changes nothing leaves the version alone, so the constants made from it stay good. `rowOf` gives row `i`.
-template<class Row> bool Runtime::setRows(Handle h,size_t rows,uint32_t columns,const Row& rowOf) {
-    auto& words=values_[h.parameter];
-    const size_t first=h.element==UINT32_MAX?0:size_t(h.element)*data_.parameters[h.parameter].value.type.rows*4;
-    if(!rows || first+(rows-1)*4+columns>words.size()) return false;
-    uint32_t* out=words.data()+first;bool changed=false;uint32_t room[4];
+template<class Row> bool Runtime::setRows(Slot& slot,uint32_t element,size_t rows,uint32_t columns,const Row& rowOf) {
+    const size_t first=element==UINT32_MAX?0:size_t(element)*slot.rows*4;
+    if(!rows || first+(rows-1)*4+columns>slot.count) return false;
+    uint32_t* out=slot.words+first;bool changed=false;uint32_t room[4];
     for(size_t i=0;i<rows;++i,out+=4) {
         const void* from=rowOf(i,room);
         if(std::memcmp(out,from,columns*4)) {std::memcpy(out,from,columns*4);changed=true;}
     }
-    if(changed) versions_[h.parameter]=++clock_;
+    if(changed) slot.version=++clock_;
     return true;
 }
-// A parameter that setRows can write: all of it or one element, of floats, and no struct.
-bool Runtime::plainFloats(Handle h) const {
-    if(h.member!=UINT32_MAX) return false;
-    auto* v=value(h);
-    return v && !structType(v->type) && numeric(v->type) && v->type.type==Float && v->type.columns<=4;
+// The same for rows of four floats that follow each other in `data`: matrices, and most arrays.
+bool Runtime::setFullRows(Slot& slot,uint32_t element,size_t rows,const void* data) {
+    const size_t first=element==UINT32_MAX?0:size_t(element)*slot.rows*4;
+    if(!rows || first+rows*4>slot.count) return false;
+    uint32_t* const out=slot.words+first;
+    if(std::memcmp(out,data,rows*16)) {std::memcpy(out,data,rows*16);slot.version=++clock_;}
+    return true;
 }
 // Typed scalar/array/vector/matrix access. D3DX9_25 refuses it on a whole struct or struct
 // element (only members and Set/GetValue reach struct storage).
 bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
+    if(Slot* const slot=type==Float && n && data?plainSlot(h):nullptr) {
+        const uint32_t columns=slot->columns;const uint8_t* const from=static_cast<const uint8_t*>(data);
+        if(n>size_t(slot->rows)*columns*(h.element==UINT32_MAX?std::max(1u,slot->elements):1)) return false;
+        if(columns==4 && n%4==0) return setFullRows(*slot,h.element,n/4,from);
+        if(n%columns==0) return setRows(*slot,h.element,n/columns,columns,[&](size_t i,uint32_t*) {return from+i*columns*4;});
+        if(n<columns) return setRows(*slot,h.element,1,uint32_t(n),[&](size_t,uint32_t*) {return from;});
+    }
     if(!numeric(viewShape(h))) return false;
     // [CHOSEN, not recovered] M13: a whole or one-element numeric parameter (no struct member) writes its words without building the component list
     // (one heap allocation per setter call before). Same word order, same refusals as components().
@@ -232,22 +258,19 @@ bool Runtime::setNumeric(Handle h,uint32_t type,const void* data,size_t n) {
             const size_t per=size_t(t.rows)*t.columns,count=(last-first)*per;
             if(!count || n>count || (!data && n)) return false;
             if(((size_t(last-1)*t.rows+t.rows-1)*4+t.columns-1)>=values_[h.parameter].size()) return false;
-            if(type==Float && t.type==Float && t.columns<=4 && n) {
-                const uint8_t* from=static_cast<const uint8_t*>(data);const uint32_t columns=t.columns;
-                if(n%columns==0) return setRows(h,n/columns,columns,[&](size_t i,uint32_t*) {return from+i*columns*4;});
-                if(n<columns) return setRows(h,1,uint32_t(n),[&](size_t,uint32_t*) {return from;});
-            }
-            auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];versions_[h.parameter]=++clock_;
+            auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];bool changed=false;
             for(size_t i=0;i<n;++i) {
                 const size_t e=first+i/per,rc=i%per;
                 const size_t slot=(e*t.rows+rc/t.columns)*4+rc%t.columns;
-                uint32_t w;std::memcpy(&w,p+i*4,4);dst[slot]=word(number(w,type),t.type);
+                uint32_t w;std::memcpy(&w,p+i*4,4);w=word(number(w,type),t.type);
+                if(dst[slot]!=w) {dst[slot]=w;changed=true;}
             }
+            if(changed) dst.version=++clock_;
             return true;
         }
     }
     auto indices=components(h);if(indices.empty() || n>indices.size() || (!data && n)) return false;
-    auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];versions_[h.parameter]=++clock_;
+    auto* p=static_cast<const uint8_t*>(data);auto& dst=values_[h.parameter];dst.version=++clock_;
     for(size_t i=0;i<n;++i) {uint32_t w;std::memcpy(&w,p+i*4,4);dst[indices[i].word]=word(number(w,type),indices[i].type);}return true;
 }
 bool Runtime::getNumeric(Handle h,uint32_t type,void* data,size_t n) const {
@@ -269,14 +292,19 @@ bool Runtime::getIntArray(Handle h,int32_t* p,size_t n) const {return getNumeric
 bool Runtime::setBoolArray(Handle h,const int32_t* p,size_t n) {return setNumeric(h,Bool,p,n);}
 bool Runtime::getBoolArray(Handle h,int32_t* p,size_t n) const {return getNumeric(h,Bool,p,n);}
 bool Runtime::setVector(Handle h,const std::array<float,4>& v) {
+    if(Slot* const slot=plainSlot(h))
+        return slot->rows==1 && setRows(*slot,h.element,1,slot->columns,[&](size_t,uint32_t*) {return v.data();});
     auto t=viewShape(h);return value(h) && t.rows==1 && t.columns<=4 && setNumeric(h,Float,v.data(),t.columns);
 }
 bool Runtime::getVector(Handle h,std::array<float,4>& v) const {
     auto t=viewShape(h);if(!value(h) || t.rows!=1 || t.columns>4) return false;v={};return getNumeric(h,Float,v.data(),t.columns);
 }
 bool Runtime::setVectorArray(Handle h,const float* p,size_t n) {
+    if(Slot* const slot=n && p?plainSlot(h):nullptr) {
+        if(slot->rows!=1 || n>(h.element==UINT32_MAX?std::max(1u,slot->elements):1)) return false;
+        return slot->columns==4?setFullRows(*slot,h.element,n,p):setRows(*slot,h.element,n,slot->columns,[&](size_t i,uint32_t*) {return p+i*4;});
+    }
     auto t=viewShape(h);if(!value(h) || !p || !numeric(t) || t.rows!=1 || t.columns>4 || n>elements(t))return false;
-    if(n && plainFloats(h)) return setRows(h,n,t.columns,[&](size_t i,uint32_t*) {return p+i*4;});
     std::vector<float> packed;for(size_t i=0;i<n;++i)for(uint32_t c=0;c<t.columns;++c)packed.push_back(p[i*4+c]);
     return setNumeric(h,Float,packed.data(),packed.size());
 }
@@ -290,9 +318,10 @@ bool Runtime::getMatrix(Handle h,float* m,bool transpose) const {return getMatri
 bool Runtime::setMatrixArray(Handle h,const float* m,size_t n,bool transpose) {
     auto t=viewShape(h);if(!value(h) || !m || !numeric(t) || t.cls<2 || t.rows>4 || t.columns>4) return false;
     if(n>elements(t)) return false;
-    if(n && plainFloats(h)) {
+    if(Slot* const slot=n?plainSlot(h):nullptr) {
         const uint32_t rows=t.rows,columns=t.columns;
-        return setRows(h,n*rows,columns,[&](size_t i,uint32_t* room)->const void* {
+        if(rows==4 && columns==4 && !transpose) return setFullRows(*slot,h.element,n*4,m);
+        return setRows(*slot,h.element,n*rows,columns,[&](size_t i,uint32_t* room)->const void* {
             const float* from=m+i/rows*16;const size_t r=i%rows;
             if(!transpose) return from+r*4;
             for(uint32_t c=0;c<columns;++c) std::memcpy(room+c,from+c*4+r,4);
@@ -311,16 +340,37 @@ bool Runtime::getMatrixArray(Handle h,float* m,size_t n,bool transpose) const {
     for(size_t e=0;e<n;++e) for(uint32_t r=0;r<t.rows;++r) for(uint32_t c=0;c<t.columns;++c)
         m[e*16+(transpose?c*4+r:r*4+c)]=packed[i++];return true;
 }
+// All of a struct or of an array of them, or one element: the lights of a draw. False for a struct that components() refuses.
+bool Runtime::setStruct(Handle h,const void* data,size_t bytes) {
+    Slot& s=values_[h.parameter];const Type& t=data_.parameters[h.parameter].value.type;
+    auto known=structParts_.find(h.parameter);
+    if(known==structParts_.end()) {
+        Handle one=h;one.element=t.elements?0:UINT32_MAX;
+        known=structParts_.emplace(h.parameter,components(one)).first;
+    }
+    const auto& parts=known->second;const size_t stride=structWords(t);
+    const uint32_t first=h.element==UINT32_MAX?0:h.element,count=h.element==UINT32_MAX?elements(t):1;
+    if(parts.empty() || first+count>elements(t) || (first+count)*stride>s.count || bytes<count*parts.size()*4) return false;
+    const uint8_t* from=static_cast<const uint8_t*>(data);bool changed=false;
+    for(uint32_t e=first;e<first+count;++e) for(const Component& c:parts) {
+        uint32_t w;std::memcpy(&w,from,4);from+=4;
+        if(c.type==Bool) w=w!=0;
+        uint32_t& to=s.words[e*stride+c.word];
+        if(to!=w) {to=w;changed=true;}
+    }
+    if(changed) s.version=++clock_;
+    return true;
+}
 bool Runtime::setValue(Handle h,const void* data,size_t bytes) {
-    if(data && plainFloats(h)) {
-        const auto& t=data_.parameters[h.parameter].value.type;
-        const size_t rows=size_t(t.rows)*(h.element==UINT32_MAX?elements(t):1);const uint32_t columns=t.columns;
+    if(Slot* const slot=data?plainSlot(h):nullptr) {
+        const size_t rows=size_t(slot->rows)*(h.element==UINT32_MAX?std::max(1u,slot->elements):1);const uint32_t columns=slot->columns;
         if(bytes<rows*columns*4) return false;
         const uint8_t* from=static_cast<const uint8_t*>(data);
-        return setRows(h,rows,columns,[&](size_t i,uint32_t*) {return from+i*columns*4;});
+        return columns==4?setFullRows(*slot,h.element,rows,from):setRows(*slot,h.element,rows,columns,[&](size_t i,uint32_t*) {return from+i*columns*4;});
     }
+    if(data && h.parameter<values_.size() && h.member==UINT32_MAX && structType(data_.parameters[h.parameter].value.type) && value(h)) return setStruct(h,data,bytes);
     auto indices=components(h);if(indices.empty() || !data || bytes<indices.size()*4)return false;
-    versions_[h.parameter]=++clock_;
+    values_[h.parameter].version=++clock_;
     for(size_t i=0;i<indices.size();++i) {
         uint32_t w;std::memcpy(&w,static_cast<const uint8_t*>(data)+i*4,4);
         values_[h.parameter][indices[i].word]=indices[i].type==Bool?uint32_t(w!=0):w;
@@ -331,10 +381,15 @@ bool Runtime::getValue(Handle h,void* data,size_t bytes) const {
     for(size_t i=0;i<indices.size();++i)std::memcpy(static_cast<uint8_t*>(data)+i*4,&values_[h.parameter][indices[i].word],4);return true;
 }
 bool Runtime::setTexture(Handle h,std::shared_ptr<void> ptr) {
-    auto* v=value(h);if(!v || !texture(v->type))return false;textures_[h.parameter][h.element==UINT32_MAX?0:h.element]=std::move(ptr);return true;
+    auto* const held=const_cast<std::shared_ptr<void>*>(heldTexture(h));if(!held)return false;*held=std::move(ptr);return true;
+}
+const std::shared_ptr<void>* Runtime::heldTexture(Handle h) const {
+    if(h.parameter>=values_.size() || h.member!=UINT32_MAX || h.memberElement!=UINT32_MAX) return nullptr;
+    const Slot& s=values_[h.parameter];
+    return h.element==UINT32_MAX?s.held:s.held && h.element<s.elements?s.held+h.element:nullptr;
 }
 bool Runtime::getTexture(Handle h,std::shared_ptr<void>& ptr) const {
-    auto* v=value(h);if(!v || !texture(v->type))return false;ptr=textures_[h.parameter][h.element==UINT32_MAX?0:h.element];return true;
+    auto* const held=heldTexture(h);if(!held)return false;ptr=*held;return true;
 }
 
 static void markKnown(uint32_t set,size_t first,size_t extent,Registers& regs);
@@ -344,7 +399,7 @@ static void store(uint32_t set,size_t dst,double n,Registers& regs);
 // column-major matrix (CTAB class 3) one register per column holding that column's rows, a
 // row_major matrix (class 2) one register per row; elements follow each other, and the CTAB
 // register count trims unused trailing registers (D3DX uploads only those).
-static void putStructBinding(const Binding& binding,const Value& v,const Words& words,Registers& regs) {
+template<class Stored> static void putStructBinding(const Binding& binding,const Value& v,const Stored& words,Registers& regs) {
     const auto& t=binding.type;
     if(binding.set!=2) refuse("Runtime::mapConstants","Struct CTAB binding outside the float registers: "+t.name);
     if(v.type.members.size()!=t.members.size()) refuse("Runtime::mapConstants","Struct parameter/CTAB member mismatch: "+t.name);
@@ -382,7 +437,7 @@ static void markKnown(uint32_t set,size_t first,size_t extent,Registers& regs) {
 static void store(uint32_t set,size_t dst,double n,Registers& regs) {
     if(set==2) regs.f[dst]=float(n); else if(set==1) regs.i[dst]=integer(n); else regs.b[dst]=n!=0;
 }
-static void putBinding(const Binding& binding,const Value& v,const Words& words,Registers& regs) {
+template<class Stored> static void putBinding(const Binding& binding,const Value& v,const Stored& words,Registers& regs) {
     const auto& t=binding.type;
     if(structType(v.type) && structType(t)) return putStructBinding(binding,v,words,regs);
     if(!numeric(v.type) || !numeric(t)) refuse("Runtime::mapConstants","Non-numeric CTAB binding: "+t.name);
@@ -417,7 +472,7 @@ uint64_t Runtime::constantsStamp(const Shader& shader) const {
     std::lock_guard<std::recursive_mutex> cacheLock(cacheMutex_);   // [CHOSEN, not recovered] M13: lazy caches are filled by whichever thread uses the effect first (draw-list contexts)
     uint64_t stamp=1;
     const auto& handles=handlesOf(shader);
-    for(size_t bi=0;bi<handles.size();++bi) if(shader.bindings[bi].set!=3 && handles[bi] && versions_[handles[bi].parameter]>stamp) stamp=versions_[handles[bi].parameter];
+    for(size_t bi=0;bi<handles.size();++bi) if(shader.bindings[bi].set!=3 && handles[bi] && values_[handles[bi].parameter].version>stamp) stamp=values_[handles[bi].parameter].version;
     if(!shader.preshader.instructions.empty()) {
         auto cached=programHandles_.find(&shader.preshader);
         if(cached==programHandles_.end()) {
@@ -425,7 +480,7 @@ uint64_t Runtime::constantsStamp(const Shader& shader) const {
             for(const auto& b:shader.preshader.bindings) inputs.push_back(getParameterByName(b.type.name));
             cached=programHandles_.emplace(&shader.preshader,std::move(inputs)).first;
         }
-        for(const Handle& h:cached->second) if(h && versions_[h.parameter]>stamp) stamp=versions_[h.parameter];
+        for(const Handle& h:cached->second) if(h && values_[h.parameter].version>stamp) stamp=values_[h.parameter].version;
     }
     return stamp;
 }
@@ -444,7 +499,43 @@ const Runtime::CopyPlan& Runtime::copyPlanOf(const Shader& shader) const {
         const auto& b=shader.bindings[bi];const auto& t=b.type;
         const Handle h=handles[bi];
         if(!h || b.set>2){plan.valid=false;break;}
-        const Value& v=*value(h);const Words& words=values_[h.parameter];
+        const Value& v=*value(h);const Slot& words=values_[h.parameter];
+        auto copy=[&](size_t src,size_t dst,uint32_t type) {
+            if(!plan.runs.empty()) {
+                CopyRun& last=plan.runs.back();
+                if(last.parameter==h.parameter && last.set==b.set && last.type==type && last.source+last.count==src && last.target+last.count==dst){++last.count;return;}
+            }
+            plan.runs.push_back({h.parameter,uint32_t(src),uint32_t(dst),1,b.set,type});
+        };
+        if(structType(v.type) && structType(t)) {       // the walk of putStructBinding; what it refuses has no plan
+            if(b.set!=2 || v.type.members.size()!=t.members.size() || size_t(b.index)*4+size_t(b.count)*4>65536){plan.valid=false;break;}
+            for(size_t m=0;m<t.members.size();++m) {
+                const auto& c=t.members[m];const auto& p=v.type.members[m];
+                if(structType(p) || !numeric(p) || p.cls==3 || p.rows<1 || p.rows>4 || p.columns<1 || p.columns>4 || c.name!=p.name || c.cls>3 ||
+                   c.rows!=p.rows || c.columns!=p.columns || std::max(1u,c.elements)!=elements(p)) plan.valid=false;
+            }
+            if(!plan.valid) break;
+            const size_t begin=b.index,end=begin+b.count,stride=structWords(v.type);
+            grow(2,end*4);
+            std::fill(plan.known.begin()+begin*4,plan.known.begin()+end*4,1);
+            size_t reg=begin;
+            for(uint32_t e=0;e<elements(t) && reg<end;++e) {
+                size_t offset=e*stride;
+                for(size_t m=0;m<t.members.size() && reg<end;++m) {
+                    const auto& mt=v.type.members[m];
+                    const bool columns=t.members[m].cls==3;
+                    const uint32_t vectors=columns?mt.columns:mt.rows,width=columns?mt.rows:mt.columns;
+                    for(uint32_t me=0;me<elements(mt);++me) for(uint32_t j=0;j<vectors && reg<end;++j,++reg)
+                        for(uint32_t k=0;k<width;++k) {
+                            const size_t src=offset+(me*mt.rows+(columns?k:j))*4+(columns?j:k);
+                            if(src>=words.size()) plan.valid=false; else copy(src,reg*4+k,mt.type);
+                        }
+                    offset+=memberWords(mt);
+                }
+            }
+            if(!plan.valid) break;
+            continue;
+        }
         if(structType(v.type) || structType(t) || !numeric(v.type) || !numeric(t)){plan.valid=false;break;}
         const bool columns=t.cls==3;
         const uint32_t vectors=(t.cls==2 || t.cls==3)?(columns?t.columns:t.rows):t.rows;
@@ -459,11 +550,7 @@ const Runtime::CopyPlan& Runtime::copyPlanOf(const Shader& shader) const {
             const size_t src=(size_t(e)*v.type.rows+(columns?c:r))*4+(columns?r:c);
             if(dst>=first+extent) continue;
             if(src>=words.size()){plan.valid=false;break;}
-            if(!plan.runs.empty()) {
-                CopyRun& last=plan.runs.back();
-                if(last.parameter==h.parameter && last.set==b.set && last.type==v.type.type && last.source+last.count==src && last.target+last.count==dst){++last.count;continue;}
-            }
-            plan.runs.push_back({h.parameter,uint32_t(src),uint32_t(dst),1,b.set,uint32_t(v.type.type)});
+            copy(src,dst,v.type.type);
         }
     }
     for(size_t ci=0;plan.valid && ci<shader.constants.size();++ci) {
@@ -619,6 +706,14 @@ std::vector<float> Runtime::evaluate(const Program& program,std::vector<float> o
         else refuse("Runtime::evaluate","Invalid preshader destination");
     }return output;
 }
+bool Runtime::inputsOf(const Value& state,std::vector<uint32_t>& out) const {
+    out.clear();
+    auto add=[&](const std::string& name) {const Handle h=getParameterByName(name);if(h)out.push_back(h.parameter);return bool(h);};
+    if(state.expressionType==1) return add(state.reference);
+    if(state.expressionType!=0) return false;
+    for(const auto& b:state.program.bindings) if(!add(b.type.name)) return false;
+    return true;
+}
 Value Runtime::evaluate(const Value& value) const {
     if(value.expression.empty()) return value;
     if(value.expressionType==1) {
@@ -626,7 +721,7 @@ Value Runtime::evaluate(const Value& value) const {
         const Value& source=*this->value(h);
         Value v;v.type=source.type;v.semantic=source.semantic;v.text=source.text;v.reference=source.reference;v.expressionType=source.expressionType;
         v.expression=source.expression;v.stateIds=source.stateIds;v.states=source.states; // not the program: it is large and never read from a result
-        v.words=values_[h.parameter];return v;
+        const Slot& s=values_[h.parameter];v.words.assign(s.words,s.words+s.count);return v;
     }
     if(value.expressionType!=0)refuse("Runtime::evaluate","Unsupported state expression type");
     if(value.program.instructions.empty())refuse("Runtime::evaluate","Missing state expression IR");

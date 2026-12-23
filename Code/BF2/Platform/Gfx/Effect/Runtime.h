@@ -118,8 +118,18 @@ public:
     const Value* planValue(Handle h) const { return value(h); }
     // The device shader record of a shader object; `dynamic` is set when the answer depends on parameter values (a selector) or the object is unknown.
     const Shader* planShader(uint32_t object,bool& dynamic) const;
-    uint64_t parameterVersion(uint32_t parameter) const { return versions_[parameter]; }
-    const uint32_t* parameterWords(uint32_t parameter) const { return values_[parameter].data(); }
+    uint64_t parameterVersion(uint32_t parameter) const { return values_[parameter].version; }
+    // [CHOSEN, not recovered] For the calls of a draw, without the copies that getParameterDesc and getTexture make: the type code of what a
+    // handle stands for (0 for none), and the place that holds a texture parameter (null for another type).
+    uint32_t typeOf(Handle h) const { return viewShape(h).type; }
+    // How many elements a parameter has, 1 without an array and 0 for anything but a whole parameter.
+    uint32_t elementsOf(Handle h) const {
+        return h.parameter < values_.size() && h.element == UINT32_MAX && h.member == UINT32_MAX ? std::max(1u, values_[h.parameter].elements) : 0;
+    }
+    const std::shared_ptr<void>* heldTexture(Handle h) const;
+    // The parameters the result of a state with an expression depends on; false when one of them is unknown.
+    bool inputsOf(const Value& state,std::vector<uint32_t>& out) const;
+    const uint32_t* parameterWords(uint32_t parameter) const { return values_[parameter].words; }
     size_t parameterWordCount(uint32_t parameter) const { return values_[parameter].size(); }
 private:
     // [CHOSEN, not recovered] Resolved parameter names (a lookup scanned every parameter and built strings; the
@@ -129,7 +139,7 @@ private:
     // The parameter handle of every binding of a shader, resolved once (applyPass/mapConstants ran a string hash per binding per draw).
     mutable std::unordered_map<const Shader*, std::vector<Handle>> bindingHandles_;
     const std::vector<Handle>& handlesOf(const Shader&) const;
-    // [CHOSEN, not recovered] A shader whose constants are float parameters copied as they are (no preshader, no int/bool/struct binding) gets a
+    // [CHOSEN, not recovered] A shader whose constants are parameters copied as they are (no preshader), structs of floats included, gets a
     // plan made once: the register image with its known flags, the static constants, and the runs of words to copy from the parameters.
     // mapConstantsInto then does plain copies. Anything else keeps the generic conversion. BF2_DX_NOCOPYPLAN=1 turns the plans off.
     mutable std::unordered_map<const Shader*, CopyPlan> copyPlans_;
@@ -140,20 +150,44 @@ private:
     bool valid_ = true;
     std::shared_ptr<Description> dataOwner_;   // shared with the twins
     Description& data_;
-    std::vector<Words> values_;
-    std::vector<uint64_t> versions_;   // per parameter: the value of clock_ at its last write
+    // [CHOSEN, not recovered] What a draw asks of a parameter, side by side for all of them, and their words in one piece of memory. The descriptions
+    // are large and scattered: every write and every read of a parameter waited for memory several times.
+    struct Slot {
+        uint32_t* words = nullptr;             // in store_
+        uint64_t version = 1;                  // the value of clock_ at the last write
+        std::shared_ptr<void>* held = nullptr; // in textures_, for a texture parameter
+        uint32_t count = 0;                    // of words
+        uint32_t elements = 0;                 // 0: no array
+        uint8_t rows = 0, columns = 0;
+        bool plain = false;                    // floats, no struct, at most four to a row: setRows and setFullRows write it
+        size_t size() const { return count; }
+        uint32_t* data() const { return words; }
+        uint32_t& operator[](size_t i) const { return words[i]; }
+    };
+    std::vector<Slot> values_;
+    std::vector<uint32_t> store_;
+    std::vector<std::shared_ptr<void>> textures_;
     uint64_t clock_ = 1;
-    std::vector<std::vector<std::shared_ptr<void>>> textures_;
+    void placeValues();
+    // The slot of all of a parameter or of one element when setRows can write it, else null.
+    Slot* plainSlot(Handle h) {
+        if (h.member != UINT32_MAX || h.parameter >= values_.size()) return nullptr;
+        Slot& s = values_[h.parameter];
+        return s.plain && (h.element == UINT32_MAX || h.element < s.elements) ? &s : nullptr;
+    }
     const Value* value(Handle) const;
     struct Component { size_t word; uint32_t type; };
+    // The components of one element of a struct, in the order of SetValue, by parameter: made at the first write.
+    std::unordered_map<uint32_t, std::vector<Component>> structParts_;
+    bool setStruct(Handle,const void* data,size_t bytes);
     std::vector<Component> components(Handle) const;
     Type viewType(Handle) const;
     // The numeric shape of viewType(h) without copying the name and the member list (setters call it for every parameter write).
     struct Shape { uint32_t type=0,cls=0,rows=0,columns=0,elements=0; };
     Shape viewShape(Handle) const;
     bool setNumeric(Handle,uint32_t,const void*,size_t);
-    template<class Row> bool setRows(Handle,size_t rows,uint32_t columns,const Row& rowOf);
-    bool plainFloats(Handle) const;
+    template<class Row> bool setRows(Slot&,uint32_t element,size_t rows,uint32_t columns,const Row& rowOf);
+    bool setFullRows(Slot&,uint32_t element,size_t rows,const void* data);
     bool getNumeric(Handle,uint32_t,void*,size_t) const;
     const Shader* resolveShader(uint32_t object,uint32_t depth=0) const;
     void applySampler(const Value&,uint32_t stage,uint32_t slot,Callbacks&) const;
