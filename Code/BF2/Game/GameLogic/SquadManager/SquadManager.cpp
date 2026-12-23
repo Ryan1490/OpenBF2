@@ -21,6 +21,7 @@
 #include "../../GameEvents/SetAcceptOrderEvent.h"    // setIsAccepted's broadcast
 #include "../../GameEvents/SetPrivateSquadEvent.h"   // sendSquadManagerState's privacy replay
 #include "../../GameEvents/SetSquadLeaderEvent.h"    // leader-change broadcast
+#include "../../GameEvents/SquadEvents.h"            // orders go to one team
 #include "../../IGame.h"                             // game - sendGameEventToAllConnected (+0x94)
 #include "../../IGameLogic.h"                        // gameLogic - isServer, for getCommander
 #if !DEDICATED
@@ -526,7 +527,9 @@ void SquadManager::issueSquadOrder(int teamId, int squadId, SquadOrder& order,
     if (suppressEvent || !game)
         return;
 
-    game->sendGameEventToAllConnected(
+    // [CHOSEN, not recovered] Retail fix "Squad orders go to their own team only"
+    // (docs/retail-fixes.md). Retail (bf2_w32ded.exe 0x45E3E4) sends them to every client.
+    squadevents::sendToTeam(teamId,
         new IssueSquadOrderEvent(teamId, squadId, &order, static_cast<OrderType>(0)));
 
     for (std::set<int>::iterator it = squad->m_members.begin();
@@ -575,7 +578,9 @@ void SquadManager::issueCommanderOrder(int teamId, int squadId, SquadOrder& orde
     if (suppressEvent || !game)
         return;
 
-    game->sendGameEventToAllConnected(
+    // [CHOSEN, not recovered] Retail fix "Squad orders go to their own team only"
+    // (docs/retail-fixes.md). Retail (bf2_w32ded.exe 0x45E5A7) sends them to every client.
+    squadevents::sendToTeam(teamId,
         new IssueSquadOrderEvent(teamId, squadId, &order, static_cast<OrderType>(1)));
 
     if (getCommander(teamId) == 255)
@@ -629,7 +634,9 @@ void SquadManager::issueRequest(int teamId, int squadId, SquadOrder& order,
     if (suppressEvent || !game)
         return;
 
-    game->sendGameEventToAllConnected(
+    // [CHOSEN, not recovered] Retail fix "Squad orders go to their own team only"
+    // (docs/retail-fixes.md). Retail (bf2_w32ded.exe 0x45E799) sends them to every client.
+    squadevents::sendToTeam(teamId,
         new IssueSquadOrderEvent(teamId, squadId, &order, static_cast<OrderType>(2)));
 
     const int leaderId = squad->m_leaderPlayerId;
@@ -708,7 +715,9 @@ bool SquadManager::setIsAccepted(int teamId, int squadId, bool accepted,
     // looks at the global at all. Reproduced in that order.
     if (!suppressEvent && game)
     {
-        game->sendGameEventToAllConnected(                                     // IGame +0x94
+        // [CHOSEN, not recovered] Retail fix "Squad orders go to their own team only"
+        // (docs/retail-fixes.md). Retail (bf2_w32ded.exe 0x45E305) tells every client.
+        squadevents::sendToTeam(teamId,
             new SetAcceptOrderEvent(teamId, squadId, accepted, orderType, squadOrderType));
     }
 #if !DEDICATED

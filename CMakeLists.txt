@@ -2964,6 +2964,35 @@ if(BUILD_TESTING)
     add_test(NAME bf2_display_mode_policy_check COMMAND bf2_display_mode_policy_check)
 endif()
 
+# [CHOSEN, not recovered] Who may change a squad, which orders exist, how often a client may ask
+# (docs/retail-fixes.md). Content-free.
+add_executable(bf2_squad_rights_check EXCLUDE_FROM_ALL Code/Tests/squad_rights.cpp
+    "${BF2_ROOT}/Game/GameEvents/SquadRights.cpp")
+bf2_configure_cpp_target(bf2_squad_rights_check)
+bf2_set_platform_compat(bf2_squad_rights_check)
+bf2_set_image(bf2_squad_rights_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_squad_rights_check COMMAND bf2_squad_rights_check)
+endif()
+if(MSVC)
+    # The real events on a server of a few lines.
+    add_executable(bf2_squad_events_check EXCLUDE_FROM_ALL Code/Tests/squad_events.cpp)
+    bf2_configure_cpp_target(bf2_squad_events_check)
+    bf2_set_platform_compat(bf2_squad_events_check)
+    bf2_set_image(bf2_squad_events_check 0)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_squad_events_check COMMAND bf2_squad_events_check)
+# [CHOSEN, not recovered] The remote events that a server takes from a client (docs/retail-fixes.md). Content-free.
+if(MSVC)
+    add_executable(bf2_client_events_check EXCLUDE_FROM_ALL Code/Tests/client_events.cpp)
+    bf2_configure_cpp_target(bf2_client_events_check)
+    bf2_set_platform_compat(bf2_client_events_check)
+    bf2_set_image(bf2_client_events_check 0)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_client_events_check COMMAND bf2_client_events_check)
+    endif()
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Retail constants, the AI constructor and UAV numeric arms,
 # without devices. Retire when these cases enter the retail reference suite.
 set(bf2_degree_check_arms client)

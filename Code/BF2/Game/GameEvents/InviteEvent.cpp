@@ -4,6 +4,7 @@
 #include "../GameLogic/SquadManager/ISquadManager.h" // typed SquadManager dispatch
 #include "../../Core/Ids.h"                      // IID_IGameServer
 #include "../../IO/BitStream.h"                  // readBits / writeBits
+#include "SquadRights.h"                         // mayInvite
 
 namespace dice {
 namespace hfe {
@@ -37,7 +38,7 @@ void InviteEvent::executeClient()
 {
 }
 
-// Only the squad leader may issue invitations; non-leaders may withdraw them.
+// Only the squad leader may issue invitations; the invited player may decline his.
 // Authorization compares the full connection id. Accepted changes always notify clients.
 bool InviteEvent::executeServer(int connectionId)
 {
@@ -50,17 +51,14 @@ bool InviteEvent::executeServer(int connectionId)
     const int leader = static_cast<ISquadManager*>(squadManager)->getSquadLeader(
         m_team, m_squadId);                                                           // +0x3C
 
-    bool invited = m_invited;
-    if (leader != connectionId)
-    {
-        // Not the leader: only a withdrawal is allowed through.
-        if (invited)
-            return false;
-        invited = false;
-    }
+    // [CHOSEN, not recovered] Retail fix "The server checks who asks for a squad change"
+    // (docs/retail-fixes.md). Retail (bf2_w32ded.exe 0x53D0D0) lets anybody withdraw anybody's
+    // invitation.
+    if (!squadrights::mayInvite(leader == connectionId, connectionId, m_playerId, m_invited))
+        return false;
 
     static_cast<ISquadManager*>(squadManager)->inviteToSquad(
-        m_team, m_squadId, m_playerId, invited, false);                               // +0x2C
+        m_team, m_squadId, m_playerId, m_invited, false);                             // +0x2C
     return true;
 }
 
