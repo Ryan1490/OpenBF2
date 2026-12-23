@@ -3,6 +3,7 @@
 #if !DEDICATED
 #include "Bf2MenuMapNode.h"
 #include "HudCommander.h"
+#include "OwnWheel.h"
 #include "../Core/EventManager.h"
 #include "../Core/StringUtil.h"
 #include "../Game/Main/BF2ClientSeams.h"
@@ -12,6 +13,7 @@
 #include "../Game/GameServer/ServerSettings.h"   // isRequestAvailable: serverSettings->getNoVehicles
 #include "../Game/Objects/IPlayer.h"
 #include "../Scene/Object/PlayerManager.h"
+#include <algorithm>
 #include <cmath>
 #include <cfloat>
 namespace dice { namespace hfe {
@@ -154,6 +156,30 @@ void BF2HudManager::accept(bool accepted)
     }
 }
 
+// [CHOSEN, not recovered] docs/orders.md: as respondToRequest, at the place of the request and for all who share it. Without the asset, the request
+// stays, and he hears why.
+void BF2HudManager::answerRequest(bool yes, const std::vector<int>& squads, int type, const Vec3& at)
+{
+    static const char* const kWords[] = { "artillery", "uav", "vehicledrop", "supply" };
+    world::IPlayer* const player = world::playerManager->getLocalHumanPlayer();
+    if (!player || type < 0 || type > 3) return;
+    disableVOHelpMessage(37);
+    ISquadManager* const all = static_cast<ISquadManager*>(squadManager);
+    const int team = player->getTeam();
+    bool waits[10] = {};                                // before it is used: that takes the requests away
+    for (int squad = 1; squad < 10; ++squad) {
+        ISquadInfo* const info = all->getSquadInfo(team, squad);
+        waits[squad] = info && info->getIsAccepted(static_cast<SquadOrderType>(type), static_cast<OrderType>(2));
+    }
+    if (yes && !useAt(type, at)) return;
+    for (int squad = 1; squad < 10; ++squad) {
+        const bool his = std::find(squads.begin(), squads.end(), squad) != squads.end();
+        if (!his && !(yes && waits[squad])) continue;   // who wanted it elsewhere cannot have it now
+        all->setIsAccepted(team, squad, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(type), false);
+        sendSquadReply(squad, std::string(kWords[type]) + (yes && his ? "_accept" : "_deny"), his);
+    }
+}
+
 // BF2.exe 0x007AFFE0
 void BF2HudManager::respondToRequest(bool accepted, int /*squad*/, int orderType, int requestType)
 {
@@ -246,6 +272,9 @@ void BF2HudManager::announceSquadRequest(int squad, int type)
     if (!info)
         return;
     if (!info->getIsAccepted(static_cast<SquadOrderType>(type), static_cast<OrderType>(2)))  // +0x08
+        return;
+
+    if (ownWheel().lists && ownWheel().lists())         // [CHOSEN, not recovered] docs/orders.md
         return;
 
     if (isRequestAvailable(type))

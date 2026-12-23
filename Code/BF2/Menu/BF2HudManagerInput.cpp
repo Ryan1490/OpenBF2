@@ -5,6 +5,7 @@
 // [INFERRED] split in the attested BF2HudManager.cpp family. Complete653-byte
 // PE752B00 and its helpers read. Filters stay separate.
 #include "BF2HudManager.h"
+#include "OwnWheel.h"
 #include "HudWidescreen.h"
 #if !defined(_MSC_VER) || !defined(_M_IX86)
 #include "../Math/PortableX87.h"
@@ -209,6 +210,7 @@ void BF2HudManager::movePointerForFrame(bool inputOpen)
     io::mouseframe::take(countX, countY);          // always taken, so nothing piles up while closed
     if (countX != 0 || countY != 0)
         lastMouseCounts = std::chrono::steady_clock::now();
+    if (inputOpen && ownWheel().moves) ownWheel().moves(countX, countY);        // docs/orders.md
     if (!inputOpen || !ref2System || !m_field258 || !frameOwnsPointer()) return;
     if (countX == 0 && countY == 0) return;
     io::IControlMapManager* const maps = static_cast<io::IControlMapManager*>(io::controlMapManager);

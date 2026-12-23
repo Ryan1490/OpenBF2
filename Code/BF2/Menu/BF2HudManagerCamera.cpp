@@ -2,6 +2,7 @@
 #include "BF2HudManager.h"
 #if !DEDICATED
 #include "Bf2MenuMapNode.h"
+#include "OwnWheel.h"
 #include "../Core/Ids.h"
 #include "../Game/IGame.h"
 #include "../Game/IGameLogic.h"
@@ -10,6 +11,7 @@
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/OverheadCameraTemplate.h"
 #include "../Game/GameLogic/SquadManager/ISquadManager.h"
+#include "../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../Scene/Object/PlayerManager.h"
 #include <new>
 namespace dice { namespace hfe {
@@ -30,6 +32,16 @@ float BF2HudManager::getCommanderCameraHeight()
         }
     }
     return m_field2bc;
+}
+
+// [CHOSEN, not recovered] docs/commander.md
+void BF2HudManager::commanderSees(float& above, float& field)
+{
+    world::IObjectTemplate* const made = world::objectTemplateManager
+        ? const_cast<world::IObjectTemplate*>(world::objectTemplateManager->getTemplate(std::string("MultiPlayerOverheadCamera"))) : nullptr;
+    if (!made || made->getClassID() != world::CID_OverheadCameraTemplate) return;
+    above = static_cast<const world::OverheadCameraTemplate*>(made)->m_height;
+    field = static_cast<const world::OverheadCameraTemplate*>(made)->m_activeFOV;
 }
 
 // BF2.exe 0x007B2D20
@@ -54,6 +66,7 @@ bool BF2HudManager::setCommanderCameraPosition(Vec2 position)
 // BF2.exe 0x007B2E00
 Vec2 BF2HudManager::getCommanderPosition(bool relative)
 {
+    if (ownWheel().placed && !relative) return Vec2{ownWheel().x, ownWheel().z};         // [CHOSEN, not recovered] useAt
     Vec3 position(Vec3::getZero());
     Vec2 center{0.0f, 0.0f};
     if (hudMap) {
