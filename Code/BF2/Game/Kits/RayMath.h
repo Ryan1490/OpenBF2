@@ -2,6 +2,9 @@
 #ifndef GAME_KITS_RAYMATH_H
 #define GAME_KITS_RAYMATH_H
 
+#include <cstddef>
+#include <vector>
+
 namespace dice {
 namespace hfe {
 namespace kits {
@@ -37,6 +40,22 @@ float glare(float cosine, float cone);
 
 // Half of the dot of a laser, metres, that far from the weapon.
 float dotSize(float distance);
+
+// How far the rays of all the others go is not asked for in every picture: one question costs as much as a shot, and a server has up to 255
+// soldiers. An answer is good for that many seconds, that many metres away.
+float goodFor(float distance);
+
+// Until then: how far the ray goes when it still falls on the flat thing that it fell on, which is at `place` and faces to `normal`. `last`: how
+// far it went, which is also the answer when it goes past that.
+float along(const float (&from)[3], const float (&way)[3], const float (&place)[3], const float (&normal)[3], float last);
+
+// Can something of the stretch between these two be in the picture? Both as the camera has them: right, up, ahead, metres. `wide`, `high`: how far
+// the picture goes to each side and up, a metre ahead. `room`: around the stretch, metres.
+bool inPicture(const float (&a)[3], const float (&b)[3], float wide, float high, float room);
+
+// Whom to ask about now. `waits`: how long each has waited, in parts of what the last answer was good for; below 1 he is not due. The `most` who
+// have waited longest, the longest first.
+std::vector<std::size_t> nextOnes(const std::vector<float>& waits, std::size_t most);
 
 } // namespace raymath
 } // namespace kits

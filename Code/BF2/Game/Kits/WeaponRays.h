@@ -16,8 +16,8 @@ void pressed(world::IPlayer& player);
 void levelBegins();
 
 #if !DEDICATED
-// Before each picture, once its camera stands.
-void frame(const Mat4& camera, float step);
+// Before each picture, once its camera stands. `projection`: of the last picture, for how wide this one is.
+void frame(const Mat4& camera, const Mat4* projection, float step);
 #endif
 
 } // namespace weaponrays

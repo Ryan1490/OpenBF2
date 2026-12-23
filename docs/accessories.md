@@ -133,7 +133,10 @@ left out: a laser is red and goes 200 m, a lamp goes 40 m with 36 degrees. A wea
 - **His own**: held still, the dot of a laser lies where bullets go. When the weapon moves, with his steps, a shot or a new magazine, the dot goes with it.
 - **Others** see where it falls, a thin line near the weapon, and a glare when it shines into their eyes. Each player who has OpenBF2 sees this; a retail client
   sees nothing of it.
-- The light of a lamp is a dynamic light of the game a little before what it falls on. The six nearest to being needed light up something: his own first.
+- The light of a lamp is a dynamic light of the game a little before what it falls on. The six nearest light up something: his own first.
+- **What it costs**: how far a ray goes is one question to the world, as for a shot. Of the others, only soldiers whose rays can be in the picture are asked
+  about, at most three in each picture: near ones about ten times a second, those 300 m away once or twice. In between the dot glides over the flat thing that
+  it fell on.
 - Whatever stops a bullet stops light. A line that lies in the smoke of a grenade is not hidden by it. Rain, snow and mist ([Weather](weather.md)) leave as much
   of it as of whoever holds the weapon.
 - **On and off**: the key for flares and smoke (`c_PIFlareFire`, X), which does nothing on foot in the game. In a mod whose weapons shine it gets X on foot as
@@ -144,11 +147,12 @@ left out: a laser is red and goes 200 m, a lamp goes 40 m with 36 degrees. A wea
 
 ```
 AccessoryTemplate.dot menu/hud/texture/ingame/crosshair/eotech_ret.dds 0/0.1312/-0.1117 0.0147/0.0117 4.2
-AccessoryTemplate.view night 4 0.35/1/0.45
+AccessoryTemplate.view night 40 0.35/1/0.45
 ```
 
-The world is that many times brighter in the glass of its `.dot`, in one colour and with the grain of such a device; round the glass it stays as it is. Bright
-places do not blind. The renderer does it by itself: nothing is asked of the shaders of the mod.
+The world is brighter in the glass of its `.dot`, in one colour and with the grain of such a device; round the glass it stays as it is. The device finds its
+gain by itself from what is seen through it: hardly any by day, and that many times at most in the dark (40 when it is left out). Bright places do not blind.
+The renderer does it by itself: nothing is asked of the shaders of the mod.
 
 With two scripts instead, `AccessoryTemplate.view scripts/heat_on.con scripts/heat_off.con`, the first one runs when he begins to aim through it and the second one
 when he stops, dies or changes the weapon. That is for mods whose shaders have a view of their own, such as the thermal sights of Project Reality.
@@ -165,6 +169,9 @@ WeaponTemplate.texture usrif_scarh sand usrif_scarh_c.dds usrif_scarh_sand_c.dds
 The mesh is the same one, with other files in the places of some textures: no copy of it is loaded, and a texture only when somebody sees it. The first name is
 that of a file on the mesh, with as much of its folder as one likes; the second one without a folder is looked for among the textures of that mesh. One that is
 not there is told in the renderer's log, and the weapon stays as it is.
+
+Without one the weapon looks as it always did. That can be a camouflage as well: with `texturemanager.customTextureSuffix Forest` in a level, the game loads
+`usrif_scarh_c_forest.dds` wherever there is one. These files are the same ones: a mod that has them for its levels can offer them all.
 
 ## The mesh of an accessory
 

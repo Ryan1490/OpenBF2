@@ -112,29 +112,45 @@ using raymath::Rest;
 
 const float kFar = 350.0f;                      // metres: what shines further away than that is a point nobody sees
 const std::size_t kMostLamps = 6;               // that light up what is around them; each costs as much as a muzzle flash that does not end
+const std::size_t kMostAsked = 3;               // soldiers in one picture: RayMath.h, goodFor
 const char* const kLampName = "openbf2_lamp";
 
-// How far others' rays go is asked for in every third picture; where they come from and point to in each.
+// What was found when it was last asked how far somebody's rays go. Where they come from and point to is looked at in each picture.
 struct Other
 {
     float reach[kMostRays];                     // to what the ray falls on; negative: on nothing
+    Vec3  place[kMostRays], faces[kMostRays];   // where that is, and where it faces to
     bool  dot[kMostRays], source[kMostRays];    // not hidden from the camera
     const world::IObjectTemplate* weapon;
+    float asked;                                // State::now
+};
+
+// One of the others in this picture.
+struct Someone
+{
+    const world::Soldier*   soldier;
+    const world::IObject*   weapon;
+    const std::vector<Ray>* rays;
+    Other*                  known;
+    Vec3                    way, away;          // where he shoots to; from his hands to where others see his weapon
+    float                   apart, waits;       // metres to the camera; RayMath.h, nextOnes
+    bool                    fresh;              // `known` can be shown
 };
 
 struct State
 {
     std::vector<WeaponMark>               marks;
     std::map<int, Other>                  others;
+    std::vector<Someone>                  some;         // of this picture alone
     std::vector<WeakPtr<world::IObject> > lamps;
     const world::IObject*                 body;         // what the player of this computer is, or sits in; of this picture alone
     const world::IObjectTemplate*         weapon;
     Rest                                  rests[2];     // from the hip, and while he aims
     std::string                           off;          // the script that ends what he sees through his sight now
-    unsigned int                          picture;
+    float                                 now;          // seconds, since the level began
     int                                   any, views;   // does anything shine in this mod, has a sight scripts of its own? -1: not asked yet on this level
     bool                                  listens;
-} s = { std::vector<WeaponMark>(), std::map<int, Other>(), std::vector<WeakPtr<world::IObject> >(), 0, 0, { Rest(), Rest() }, std::string(), 0, -1, -1, false };
+} s = { std::vector<WeaponMark>(), std::map<int, Other>(), std::vector<Someone>(), std::vector<WeakPtr<world::IObject> >(), 0, 0, { Rest(), Rest() }, std::string(), 0.0f, -1, -1, false };
 
 Vec3  at(const Vec3& from, const Vec3& way, float metres) { return Vec3{ from.x + way.x * metres, from.y + way.y * metres, from.z + way.z * metres }; }
 float dot(const Vec3& a, const Vec3& b) { return a.x * b.x + a.y * b.y + a.z * b.z; }
@@ -169,8 +185,8 @@ private:
     const world::IObject* m_looks;
 };
 
-// Metres to the first thing on that way; negative: there is nothing within `reach`.
-float stopped(const Vec3& from, const Vec3& way, float reach, const world::IObject* holder, const world::IObject* looks = 0)
+// Metres to the first thing on that way, and where it faces to; negative: there is nothing within `reach`.
+float stopped(const Vec3& from, const Vec3& way, float reach, const world::IObject* holder, const world::IObject* looks = 0, Vec3* faces = 0)
 {
     world::IObject* object = 0;
     Vec3 point = from, normal = { 0.0f, 0.0f, 0.0f };
@@ -181,6 +197,8 @@ float stopped(const Vec3& from, const Vec3& way, float reach, const world::IObje
         return -1.0f;
     float length = 0.0f;
     between(from, point, length);
+    if (faces)
+        *faces = normal;
     return length <= reach ? length : -1.0f;
 }
 
@@ -298,37 +316,74 @@ void own(const world::Soldier& soldier, world::IObject& weapon, const std::vecto
     }
 }
 
-// What another soldier has in his hands.
-void others(int id, const world::IPlayer& player, const world::Soldier& soldier, const world::IObject& weapon, const std::vector<Ray>& rays, const Mat4& camera, std::size_t& lamps)
+// What another soldier has in his hands. false: nothing of it can be in the picture. `wide`, `high`: RayMath.h, inPicture.
+bool mayShow(int id, const world::IPlayer& player, const world::Soldier& soldier, const world::IObject& weapon, const std::vector<Ray>& rays, const Mat4& camera, float wide,
+             float high, Someone& one)
 {
-    const Vec3 eye = { camera.m[12], camera.m[13], camera.m[14] }, view = row(camera, 2);
+    const Vec3 eye = { camera.m[12], camera.m[13], camera.m[14] };
     const Mat4& held = weapon.getAbsoluteTransformation();
-    float apart = 0.0f;
-    between(eye, Vec3{ held.m[12], held.m[13], held.m[14] }, apart);
-    if (apart > kFar || !player.getCamera())
-        return;
+    const Vec3 hands = { held.m[12], held.m[13], held.m[14] };
+    between(eye, hands, one.apart);
+    if (one.apart > kFar || !player.getCamera())
+        return false;
     // Where he looks to, which is where he shoots; his weapon on this computer only follows that.
     const world::IObject* const looks = static_cast<const world::IObject*>(player.getCamera()->queryInterface(world::IID_IObject));
-    const Vec3 way = row(looks ? looks->getAbsoluteTransformation() : held, 2);
-    Vec3 away = { 0.0f, 0.0f, 0.0f };
-    othersAway(weapon, away);
-    Other& known = s.others[id];
-    const bool asks = known.weapon != weapon.getTemplate() || (s.picture + static_cast<unsigned int>(id)) % 3u == 0u;
-    known.weapon = weapon.getTemplate();
-    for (std::size_t i = 0; i < rays.size(); ++i)
+    one.way = row(looks ? looks->getAbsoluteTransformation() : held, 2);
+    float reach = 0.0f, room = 2.0f;
+    for (const Ray& ray : rays)
     {
-        const Ray& ray = rays[i];
-        const Vec3 from = placeIn(held, ray.from, away);
+        reach = (std::max)(reach, static_cast<float>(ray.reach));
+        room = ray.lamp ? 18.0f : room;         // as far as the light of one shines: RayMath.cpp, spotOf
+    }
+    const Vec3 ends[2] = { hands, at(hands, one.way, reach) };
+    float seen[2][3];
+    for (int i = 0; i < 2; ++i)
+        for (int axis = 0; axis < 3; ++axis)
+            seen[i][axis] = dot(Vec3{ ends[i].x - eye.x, ends[i].y - eye.y, ends[i].z - eye.z }, row(camera, axis));
+    if (!raymath::inPicture(seen[0], seen[1], wide, high, room))
+        return false;
+    one.soldier = &soldier;
+    one.weapon = &weapon;
+    one.rays = &rays;
+    one.known = &s.others[id];
+    const float waited = s.now - one.known->asked;
+    one.fresh = one.known->weapon == weapon.getTemplate() && waited < 1.5f;
+    one.waits = one.fresh ? waited / raymath::goodFor(one.apart) : 1.0e3f - one.apart;       // who has just come into it comes first, near ones before others
+    return true;
+}
+
+// How far his rays go, and what of them is not hidden from the camera.
+void ask(const Someone& one, const Vec3& eye, const Vec3& view)
+{
+    Other& known = *one.known;
+    known.weapon = one.weapon->getTemplate();
+    known.asked = s.now;
+    for (std::size_t i = 0; i < one.rays->size(); ++i)
+    {
+        const Ray& ray = (*one.rays)[i];
+        const Vec3 from = placeIn(one.weapon->getAbsoluteTransformation(), ray.from, one.away);
         float length = 0.0f;
         const Vec3 here = between(from, eye, length);
-        if (asks)
-        {
-            known.reach[i] = stopped(from, way, static_cast<float>(ray.reach), &soldier);
-            const Vec3 falls = at(from, way, (std::max)(0.0f, known.reach[i] - 0.02f));
-            known.dot[i] = !ray.lamp && known.reach[i] >= 0.0f && dot(Vec3{ falls.x - eye.x, falls.y - eye.y, falls.z - eye.z }, view) > 0.0f && isSeen(eye, falls, 0);
-            known.source[i] = dot(here, view) < 0.0f && dot(way, here) > 0.0f && isSeen(eye, from, &soldier);
-        }
-        const float met = known.reach[i];
+        known.reach[i] = stopped(from, one.way, static_cast<float>(ray.reach), one.soldier, 0, &known.faces[i]);
+        known.place[i] = at(from, one.way, (std::max)(0.0f, known.reach[i]));
+        const Vec3 falls = at(from, one.way, (std::max)(0.0f, known.reach[i] - 0.02f));
+        known.dot[i] = !ray.lamp && known.reach[i] >= 0.0f && dot(Vec3{ falls.x - eye.x, falls.y - eye.y, falls.z - eye.z }, view) > 0.0f && isSeen(eye, falls, 0);
+        known.source[i] = dot(here, view) < 0.0f && dot(one.way, here) > 0.0f && isSeen(eye, from, one.soldier);
+    }
+}
+
+void show(const Someone& one, const Vec3& eye, std::size_t& lamps)
+{
+    const Other& known = *one.known;
+    const Vec3& way = one.way;
+    for (std::size_t i = 0; i < one.rays->size(); ++i)
+    {
+        const Ray& ray = (*one.rays)[i];
+        const Vec3 from = placeIn(one.weapon->getAbsoluteTransformation(), ray.from, one.away);
+        float length = 0.0f;
+        const Vec3 here = between(from, eye, length);
+        const float met = known.reach[i] < 0.0f ? -1.0f : raymath::along({ from.x, from.y, from.z }, { way.x, way.y, way.z }, { known.place[i].x, known.place[i].y, known.place[i].z },
+            { known.faces[i].x, known.faces[i].y, known.faces[i].z }, known.reach[i]);
         if (ray.lamp && met >= 0.0f)
         {
             const raymath::Spot spot = raymath::spotOf(met, static_cast<float>(ray.reach), static_cast<float>(ray.wide));
@@ -342,6 +397,28 @@ void others(int id, const world::IPlayer& player, const world::Soldier& soldier,
         if (!ray.lamp && length < 60.0f)
             mark(WeaponMark::Line, at(from, way, met >= 0.0f ? (std::min)(met, 5.0f) : 5.0f), 0.0f, ray, 0.06f, &from);
     }
+}
+
+// Of all the others: near ones first, for there are not enough lamps for everybody, and only a few are asked about in one picture.
+void others(const Mat4& camera, std::size_t& lamps)
+{
+    const Vec3 eye = { camera.m[12], camera.m[13], camera.m[14] };
+    std::sort(s.some.begin(), s.some.end(), [](const Someone& a, const Someone& b) { return a.apart < b.apart; });
+    std::vector<float> waits;
+    for (const Someone& one : s.some)
+        waits.push_back(one.waits);
+    for (const std::size_t i : raymath::nextOnes(waits, kMostAsked))
+    {
+        othersAway(*s.some[i].weapon, s.some[i].away);
+        ask(s.some[i], eye, row(camera, 2));
+        s.some[i].fresh = true;
+    }
+    for (Someone& one : s.some)
+        if (one.fresh)
+        {
+            othersAway(*one.weapon, one.away);
+            show(one, eye, lamps);
+        }
 }
 
 // The key for flares has no place on foot in the game. In a mod whose weapons shine it gets the one it has in vehicles, unless he has something
@@ -422,7 +499,7 @@ Teller s_teller;
 
 } // anonymous namespace
 
-void frame(const Mat4& camera, float step)
+void frame(const Mat4& camera, const Mat4* projection, float step)
 {
     s.marks.clear();
     const world::IPlayer* const self = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
@@ -440,27 +517,28 @@ void frame(const Mat4& camera, float step)
         return;
     if (!s.listens && eventManager)
         s.listens = eventManager->registerEventHandler(static_cast<EventCategory>(11), &s_teller, 0);
-    ++s.picture;
+    s.now += step;
+    s.some.clear();
     s.body = self->getVehicle() ? world::getRootParent(self->getVehicle()) : 0;
-    std::size_t lamps = 0;
-    const bool eyes = self->hasFirstPersonView();
-    for (int pass = 0; pass < 2; ++pass)        // his own first: of the lamps there are not enough for everybody
-        for (world::IPlayer* const player : world::playerManager->getPlayers())
-        {
-            if (!player || (player == self) != (pass == 0))
-                continue;
-            world::Soldier* const soldier = soldierOf(*player);
-            world::IObject* const weapon = soldier && shines(soldier->getKit()) ? weaponOf(*soldier) : 0;
-            if (!weapon)
-                continue;
-            const std::vector<Ray>& rays = raysOf(weapon->getTemplate());
-            if (rays.empty())
-                continue;
-            if (pass == 0 && eyes)
-                own(*soldier, *weapon, rays, camera, step, lamps);
-            else
-                others(player->getId(), *player, *soldier, *weapon, rays, camera, lamps);
-        }
+    std::size_t lamps = 0;                      // his own is the first of them
+    const bool  eyes = self->hasFirstPersonView();
+    const float wide = projection && projection->m[0] > 0.01f ? 1.0f / projection->m[0] : 100.0f, high = projection && projection->m[5] > 0.01f ? 1.0f / projection->m[5] : 100.0f;
+    for (world::IPlayer* const player : world::playerManager->getPlayers())
+    {
+        world::Soldier* const soldier = player ? soldierOf(*player) : 0;
+        world::IObject* const weapon = soldier && shines(soldier->getKit()) ? weaponOf(*soldier) : 0;
+        if (!weapon)
+            continue;
+        const std::vector<Ray>& rays = raysOf(weapon->getTemplate());
+        Someone one = Someone();
+        if (rays.empty())
+            continue;
+        if (player == self && eyes)
+            own(*soldier, *weapon, rays, camera, step, lamps);
+        else if (mayShow(player->getId(), *player, *soldier, *weapon, rays, camera, wide, high, one))
+            s.some.push_back(one);
+    }
+    others(camera, lamps);
     for (std::size_t i = lamps; i < s.lamps.size(); ++i)
         if (world::LightSource* const lamp = static_cast<world::LightSource*>(s.lamps[i].get()))
             if (lamp->getEnabled())
@@ -474,6 +552,8 @@ void levelBegins()
 #if !DEDICATED
     s.marks.clear();
     s.others.clear();
+    s.some.clear();
+    s.now = 0.0f;
     s.lamps.clear();                            // the level has taken them with it
     s.weapon = 0;
     s.off.clear();
