@@ -5,6 +5,9 @@
 // Keep request/force position paths and the separate general/near-vehicle shake behavior.
 
 #include "Camera.h"
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+#include "../Game/FirstPersonMotion.h"
+#endif
 #if defined(BF2_CHASE_CLEARANCE) && BF2_CHASE_CLEARANCE && !DEDICATED
 #include "ChaseClearance.h"
 #include "../Game/Soldier.h"
@@ -1096,6 +1099,17 @@ const Mat4& Camera::getTransformationCVMInside(float)
 
         // Client helper 0x5A2800 rotates about the camera's current forward axis and updates
         // only its rotation. The temporary copy is required: Mat4::rotMult does not alias-check.
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+        // [CHOSEN, not recovered] #19. Only observe the explicit render
+        // read. No weapon recoil in this sample, no writes to the camera.
+        if (firstview::enabled()) {
+            auto& film=firstview::local();
+            if (film.requested==static_cast<ICameraObject*>(this)) {
+                film.observed=film.requested;
+                film.in.nativeRoll=m_explosionShakeRoll+m_soldierShakeRoll+m_speedShakeRoll;
+            }
+        }
+#endif
         const float roll = m_explosionShakeRoll + m_soldierShakeRoll
                          + m_cameraRecoilY + m_speedShakeRoll;
         if (fabsf(roll) > 1.1920929e-7f)

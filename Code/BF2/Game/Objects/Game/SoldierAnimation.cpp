@@ -56,6 +56,9 @@
 #if !DEDICATED
 #include "../../Main/SplitStep.h"                              // [CHOSEN, not recovered] docs/split-step.md
 #endif
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+#include "FirstPersonMotion.h"
+#endif
 #if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
 namespace dice { namespace hfe { namespace world { namespace localbody {
 void capture(const void*,float,float,float);
@@ -713,6 +716,18 @@ void Soldier::updateAnimationSystems(float dt)
 #if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
     if (!m_characterMode && !m_byte27F[1])
         localbody::capture(this,movement.x,movement.z,horizontalSpeed);
+#endif
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+    // [CHOSEN, not recovered] #19. Before item animation can turn
+    // an idle stance into a synthetic sprint for its own clip selection.
+    if (!m_characterMode && !m_byte27F[1] && firstview::enabled()) {
+        auto& film=firstview::local();
+        film.moving=this;
+        film.in.speed=horizontalSpeed;
+        film.in.side=movement.x;
+        film.in.forward=movement.z;
+        film.in.vertical=speed.y;
+    }
 #endif
     const float verticalSpeed = speed.y;
     movement.y = speed.y;
