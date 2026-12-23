@@ -823,6 +823,9 @@ bool serverStep(double seconds, int strangers)
     if (!s_server)
         return false;
     s_loading = false;
+    strangers += canBeSeen() ? 0 : 1;                                   // who hosts it, on such a computer
+    // Before any weather is there: one that comes later must not get through for a minute.
+    s_weather.setLimited(s_settings.light == LightAlways || (s_settings.light == LightForStrangers && strangers > 0));
     if (s_waits)
     {
         s_waits = false;
@@ -830,8 +833,6 @@ bool serverStep(double seconds, int strangers)
         obeyAll();
     }
     watch(seconds);
-    strangers += canBeSeen() ? 0 : 1;                                   // who hosts it, on such a computer
-    s_weather.setLimited(s_weather.active() && (s_settings.light == LightAlways || (s_settings.light == LightForStrangers && strangers > 0)));
     s_weather.advance(seconds);
     blow();
     show(seconds);

@@ -131,6 +131,10 @@ void noJumps()
     weather.windAt(weather.now(), lastSpeed, lastFrom);
     std::set<int> seen;
     std::srand(3);
+    const float places[][2] = { { 0.0f, 0.0f }, { -60.0f, 20.0f }, { 8.0f, 9.0f } };
+    Levels lastThere[3];
+    Layer lastLayer[3];
+    float worstThere = 0.0f, worstLayer = 0.0f;
     for (int i = 0; i < 60 * 3600; ++i)
     {
         weather.advance(1.0 / 60.0);
@@ -141,6 +145,23 @@ void noJumps()
             weather.release(kUsual);
         if (i % 9000 == 100)
             weather.setLimited((i / 9000) % 2 == 0);
+        // The limit may leap only where it takes nothing away, neither far away nor of the clouds. An order in the middle of a change
+        // starts from what the middle of the map has: far away that is a step, and not the limit's.
+        const bool order = i % 1500 == 700 || i % 6000 == 3000;
+        for (int k = 0; k < 3; ++k)
+        {
+            Levels there = weather.levelsAt(places[k][0], places[k][1]);
+            if (k == 1)
+                there.sand = 0.0f;                                  // its wall runs past there in two frames
+            const Layer layer = weather.layerAt(places[k][0], places[k][1]);
+            if (i > 0 && !order)
+            {
+                worstThere = std::max(worstThere, largest(there, lastThere[k]));
+                worstLayer = std::max(worstLayer, std::max(std::fabs(layer.base - lastLayer[k].base), std::fabs(layer.deep - lastLayer[k].deep)));
+            }
+            lastThere[k] = there;
+            lastLayer[k] = layer;
+        }
         const Levels here = weather.levels();
         worst = std::max(worst, largest(here, last));
         worstGround = std::max(worstGround, std::max(std::fabs(weather.wet() - lastWet), std::fabs(weather.cover() - lastCover)));
@@ -162,9 +183,11 @@ void noJumps()
     }
     std::printf("  each frame at most: levels %.4f, ground %.4f, wind %.3f m/s, direction %.2f degrees; rain without clouds %.2f; %d kinds\n",
                 worst, worstGround, worstWind, worstTurn, rainWithoutCloud, static_cast<int>(seen.size()));
+    std::printf("  elsewhere: levels %.4f, clouds %.1f m\n", worstThere, worstLayer);
     // A change of a minute goes over one place in 40 seconds, its shortest part 40 % of them with 1.5 times the mean speed; on top of
     // that the limit for a client of the original game, which comes and goes in half a minute.
-    CHECK(worst < 0.003f);
+    CHECK(worst < 0.003f && worstThere < 0.003f);
+    CHECK(worstLayer < 20.0f);
     CHECK(worstGround < 0.01f);
     CHECK(worstWind < 0.1f);
     CHECK(worstTurn < 1.0f);
@@ -489,6 +512,37 @@ void limited()
     weather.setLimited(false);
     weather.advance(90.0);
     CHECK(weather.levels().rain == 1.0f && weather.levels().storm == 1.0f);
+
+    // Who cannot see it is here before it comes: no more than light rain gets through, however fast it was called.
+    for (const float seconds : { 0.0f, 5.0f, 30.0f, 120.0f })
+        for (int before = 0; before < 2; ++before)
+        {
+            if (!before && seconds == 0.0f)
+                continue;                                                       // he came after it: that is a storm that goes away
+            Weather called;
+            called.begin(Original, Clear, Climate(), 7);
+            if (before)
+                called.setLimited(true);
+            called.call(Storm, seconds);
+            called.setLimited(true);
+            float most = 0.0f, tooMuch = 0.0f;
+            for (int i = 0; i < 2000; ++i)
+            {
+                called.advance(0.1);
+                const Levels here = called.levels();
+                most = std::max(most, here.rain);
+                tooMuch = std::max(tooMuch, std::max(std::max(here.storm, here.fog), std::max(here.rain - 0.3501f, here.cloud - 0.8001f)));
+            }
+            CHECK(most > 0.3f && tooMuch <= 0.0f);
+        }
+    // He comes in the middle of a storm: the others see it go away, in a minute.
+    Weather late;
+    late.begin(Fixed, Storm, Climate(), 7);
+    late.setLimited(true);
+    late.advance(1.0);
+    CHECK(late.levels().storm > 0.9f);
+    late.advance(29.0);
+    CHECK(late.levels().storm > 0.1f && late.levels().storm < 0.9f);
 }
 
 void onAClient()

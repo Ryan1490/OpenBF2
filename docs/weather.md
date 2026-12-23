@@ -270,7 +270,8 @@ clocks that run apart. A client makes up for a small difference slowly; the seco
 - Only such clients are told. A retail client never gets the block, and nobody gets one while the mode is `original` and no order is
   given.
 - While a retail client is on the server, rain and snow stay light, there is neither fog nor sand, and the clouds stay out of reach
-  (`openbf2.weather.light`): it does not see them.
+  (`openbf2.weather.light`): it does not see them. What it finds there when it comes goes away in a minute; what comes after it is light
+  from its first drop, however soon it was called.
 - A client never sends weather. What it receives is checked field by field.
 - Kinds travel by their names. A client whose `weather.txt` lacks one has its rain, wind and fog all the same, without its sounds and effects.
 - A demo has the state, and plays the same weather again. In one without weather whoever watches it decides, with the same commands.

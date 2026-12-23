@@ -35,6 +35,7 @@ const Own kOwn[KindCount] = {
 const char* const kModes[ModeCount] = { "original", "fixed", "dynamic" };
 
 const float kLightest = 0.35f;          // the rain and the snow that a client of the original game may miss
+const float kHorizon = 100.0f;          // halves of the map: nothing is seen beyond
 const float kSweep = 0.6f;              // of the time that a change takes in one place: between the one horizon and the other
 const float kFar = 3.0f;                // halves of the map: half of the way to a horizon, for what follows
 const float kWallReach = 1.2f;          // halves of the map: how far from its middle a wall of sand is after a quarter of its time
@@ -411,6 +412,30 @@ bool same(const Levels& a, const Levels& b)
            std::memcmp(a.paints, b.paints, sizeof(a.paints)) == 0;
 }
 
+// Of this weather, what a client of the original game may miss.
+Levels lightOf(Levels levels)
+{
+    levels.rain = std::min(levels.rain, kLightest);
+    levels.snow = std::min(levels.snow, kLightest);
+    levels.cloud = std::min(levels.cloud, 0.8f);
+    levels.storm = levels.fog = levels.sand = levels.lightning = 0.0f;
+    return levels;
+}
+
+// Does one see any more than that, over the map or at the horizons where a change comes in and leaves?
+bool isMoreThanLight(const Weather& weather)
+{
+    const float angle = weather.state().after.from * kPi / 180.0f;
+    for (const float along : { -kHorizon, 0.0f, kHorizon })
+    {
+        const float x = along * std::sin(angle), z = along * std::cos(angle);
+        const Levels here = weather.levelsAt(x, z);
+        if (!same(here, lightOf(here)) || weather.layerAt(x, z).lost > 0.0f)
+            return true;
+    }
+    return false;
+}
+
 } // namespace
 
 bool State::operator==(const State& other) const
@@ -526,9 +551,12 @@ Levels Weather::goalOf(Kind kind)
 void Weather::begin(Mode mode, Kind fixed, const Climate& climate, uint32_t seed)
 {
     const uint16_t orders = static_cast<uint16_t>(m_state.orders + 1);
+    const bool limited = m_state.limited;
     m_state = State();
     m_state.seed = seed;
     m_state.orders = orders;
+    m_state.limited = limited;
+    m_state.limit = limited ? 1.0f : 0.0f;
     m_directs = true;
     m_mode = mode;
     m_fixed = fixed;
@@ -610,7 +638,10 @@ void Weather::setLimited(bool limited)
     if (m_state.limited == limited)
         return;
     m_state.limited = limited;
-    ++m_state.orders;
+    if (m_state.on)
+        ++m_state.orders;                               // tick() has it come
+    else
+        m_state.limit = limited ? 1.0f : 0.0f;          // the next weather begins with it, or without
 }
 
 double Weather::untilNext() const
@@ -739,9 +770,11 @@ void Weather::tick()
 {
     ++m_state.clock;
     const float step = 1.0f / kTicksPerSecond;
-    const float limit = m_state.limited ? 1.0f : 0.0f;
-    if (m_state.limit != limit)
-        m_state.limit = bounded(m_state.limit + (m_state.limited ? step : -step) / 60.0f, 0.0f, 1.0f);
+    // A storm that is there goes away in a minute, and is back in a minute. Where nothing has to go, none gets through meanwhile.
+    if (!m_state.limited)
+        m_state.limit = std::max(0.0f, m_state.limit - step / 60.0f);
+    else if (m_state.limit < 1.0f)
+        m_state.limit = isMoreThanLight(*this) ? std::min(1.0f, m_state.limit + step / 60.0f) : 1.0f;
 
     const Levels here = levels();
     // Rain soaks the ground in half a minute, and it takes minutes to dry; snow needs longer, both ways.
@@ -864,16 +897,7 @@ Levels Weather::levelsAt(float x, float z) const
     if (!m_state.on)
         return Levels();
     Levels here = levelsWith(changeAt(x, z), x, z);
-    if (m_state.limit > 0.0f)
-    {
-        Levels light = here;
-        light.rain = std::min(here.rain, kLightest);
-        light.snow = std::min(here.snow, kLightest);
-        light.cloud = std::min(here.cloud, 0.8f);
-        light.storm = light.fog = light.sand = light.lightning = 0.0f;
-        here = between(here, light, eased(m_state.limit));
-    }
-    return here;
+    return m_state.limit > 0.0f ? between(here, lightOf(here), eased(m_state.limit)) : here;
 }
 
 Layer Weather::layerAt(float x, float z) const
