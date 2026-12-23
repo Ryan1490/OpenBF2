@@ -7,7 +7,7 @@
 
 namespace locomotion { namespace stride {
 struct Speeds { float walk, run, sprint; };
-struct Mix { unsigned first, axis; float t, strength; };
+struct Mix { unsigned first, axis; float t, strength, x, z; };
 // A mod may append equipment or remove unused upper-body bones. Only
 // the pelvis and two five-joint chains have an ordinal contract here.
 template<class Bone>
@@ -24,25 +24,26 @@ inline bool select(Speeds s,float speed,float x,float z,Mix& out) {
     const float norm=x*x+z*z;
     if (!(s.walk>.1f && s.walk<s.run && s.run<s.sprint && s.sprint<30 &&
           speed>.25f && speed<30 && norm>.80f && norm<1.20f)) return false;
-    // Bundle order follows MovementTrigger. Keep the native backward
-    // phase offset and the original diagonal mix between cardinal axes.
-    const bool side=std::fabs(x)>std::fabs(z);
-    const float heading=(side?std::fabs(x):z)/std::sqrt(norm);
-    if (!(heading>.74f)) return false;
-    const unsigned fast=!side && speed>s.run;
+    // Signed squared direction cosines sum to one in absolute value.
+    // Flat derivatives at the cardinal axes suppress quantization noise.
+    const float side=x*std::fabs(x)/norm, along=z*std::fabs(z)/norm;
+    const unsigned axis=std::fabs(x)>std::fabs(z)?(x>0?2u:3u):(z<0?1u:0u);
+    const unsigned fast=speed>s.run;
     const float a=fast?s.run:s.walk, b=fast?s.sprint:s.run;
-    out={fast,side?(x>0 ? 2u:3u):0u,smooth((speed-a)/(b-a)),
-         smooth((heading-.74f)/.23f)*smooth((speed-.25f)/.90f)};
+    out={fast,axis,smooth((speed-a)/(b-a)),smooth((speed-.25f)/.90f),side,along};
     return true;
 }
 inline float wrap(float f) { return f-std::floor(f); }
 struct Clock {
     const void* owner=nullptr;
-    unsigned serial=0,axis=0;
-    float phase=0,age=0;
-    float advance(const void* key,unsigned next,unsigned direction,float reference,
+    unsigned serial=0;
+    float phase=0,age=0,x=0,z=0;
+    bool continuous(const void* key,unsigned next,float dt) const {
+        return key && key==owner && serial+1==next && dt>0 && dt<=.10f;
+    }
+    float advance(const void* key,unsigned next,float reference,
                   float cyclesPerSecond,float dt) {
-        if (key!=owner || serial+1!=next || axis!=direction || !(dt>0 && dt<=.10f)) {
+        if (!continuous(key,next,dt)) {
             age=0;
             phase=wrap(reference);
         } else {
@@ -56,7 +57,7 @@ struct Clock {
             phase=wrap(predicted+(adjust>bound?bound:adjust< -bound?-bound:adjust));
             if (age<1) age+=dt;
         }
-        owner=key; serial=next; axis=direction;
+        owner=key; serial=next;
         return phase;
     }
 };

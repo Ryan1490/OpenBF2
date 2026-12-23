@@ -1431,14 +1431,19 @@ void SkinnedMesh::updateBonePalettes()
                     for (int i=0;i<13;++i) strideBase[i]=base[i];
                     float delta=0;
                     blended=locomotion::stride::apply(strideBase,packet,delta);
+                    // #11. Only on the validated human IK rig. Alternate
+                    // hierarchies receive the rotations alone.
+                    const float lateral=locomotion::stride::smooth(std::fabs(float(state.graph.x))/10.f);
+                    const float clearance=blended?
+                        locomotion::stride::separate(strideBase,packet.strength*lateral):0.f;
                     if (blended) base=strideBase;
                     // [TEMP] One line per sampled frame, bounded across palettes.
                     static thread_local unsigned reports=0,last=0;
                     if (reports<160 && frame!=last && (frame%3==0 || !blended)) {
                         last=frame; ++reports;
-                        std::fprintf(stderr,"BF2_STRIDE frame=%u serial=%u pair=%u axis=%u speed=%u phase=%.5f blend=%.4f amount=%.4f delta=%.5f applied=%d\n",
+                        std::fprintf(stderr,"BF2_STRIDE frame=%u serial=%u pair=%u axis=%u speed=%u phase=%.5f blend=%.4f amount=%.4f delta=%.5f applied=%d clearance=%.5f\n",
                             frame,unsigned(snapshot>>32),packet.pair,packet.direction,
-                            (unsigned(snapshot)>>5)&16383u,packet.phase,packet.blend,packet.strength,delta,int(blended));
+                            (unsigned(snapshot)>>5)&16383u,packet.phase,packet.blend,packet.strength,delta,int(blended),clearance);
                     }
                 }
             }
