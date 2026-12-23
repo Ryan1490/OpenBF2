@@ -129,18 +129,27 @@ void shared()
     // what shines in the glass
     complaints.clear();
     readAccessories("AccessoryTemplate.create holo optic\nAccessoryTemplate.fits picatinny\nAccessoryTemplate.eyePoint 0/0.03/-0.1\n"
-                    "AccessoryTemplate.dot a/ring.dds 0/0.03/0.01 0.014/0.011 2.5 1/0.1/0\n"
+                    "AccessoryTemplate.dot a/ring.dds 0/0.03/0.01 0.014/0.011 2.5 1/0.1/0\nAccessoryTemplate.dot a/marks.dds 0/0.03/0.01 0.014/0.011 25 crosshair\n"
                     "WeaponTemplate.dot famas b/dot.dds 0.001/0.12/0.05 0.012 0.5\nWeaponTemplate.eyePoint famas 0/0.12/-0.2/0.3\n"
                     "WeaponTemplate.dot famas b/dot.dds 0/0.12 0.012 0.5\nAccessoryTemplate.dot a/ring.dds 0/0/0 0 2.5\n", rack, complaints);
     check(complaints.size() == 2, "a place has three numbers, and a glass a size");
-    Dot dot;
     double up = 9.0;
-    check(dotWith(rack, "scar", std::vector<std::string>(1, "holo"), dot, up) && dot.texture == "a/ring.dds" && !dot.round && dot.high == 0.011 && dot.colour[1] == 0.1,
+    std::vector<Dot> dots = dotsWith(rack, "scar", std::vector<std::string>(1, "holo"), up);
+    check(dots.size() == 2 && dots[0].texture == "a/ring.dds" && !dots[0].round && dots[0].high == 0.011 && dots[0].colour[1] == 0.1 && !dots[0].crosshair,
           "a wide glass, and a colour");
-    check(std::fabs(dot.glass[1] - 0.1275) < 1e-9 && std::fabs(dot.glass[2] + 0.06) < 1e-9 && std::fabs(up) < 1e-9, "where the rail brings it, and the weapon is level then");
-    check(!dotWith(rack, "scar", acog, dot, up) && !dotWith(rack, "scar", std::vector<std::string>(), dot, up), "nothing in the others");
-    check(dotWith(rack, "famas", std::vector<std::string>(), dot, up) && dot.round && dot.wide == 0.012 && dot.glass[0] == 0.001 && dot.colour[2] == 1.0
-              && std::fabs(up - 0.3) < 1e-9, "a sight that is a part of the weapon, whose nose points up a little");
+    check(dots.size() == 2 && dots[1].texture == "a/marks.dds" && dots[1].crosshair && dots[1].across == 25.0, "marks over it, in the colour of his crosshair");
+    check(dots.size() == 2 && std::fabs(dots[1].glass[1] - 0.1275) < 1e-9 && std::fabs(dots[0].glass[1] - 0.1275) < 1e-9 && std::fabs(dots[0].glass[2] + 0.06) < 1e-9
+              && std::fabs(up) < 1e-9, "where the rail brings it, and the weapon is level then");
+    check(dotsWith(rack, "scar", acog, up).empty() && dotsWith(rack, "scar", std::vector<std::string>(), up).empty(), "nothing in the others");
+    dots = dotsWith(rack, "famas", std::vector<std::string>(), up);
+    check(dots.size() == 1 && dots[0].round && dots[0].wide == 0.012 && dots[0].glass[0] == 0.001 && dots[0].colour[2] == 1.0 && std::fabs(up - 0.3) < 1e-9,
+          "a sight that is a part of the weapon, whose nose points up a little");
+    complaints.clear();
+    std::string five;
+    for (int i = 0; i < 5; ++i)
+        five += "WeaponTemplate.dot mp5 b/dot.dds 0/0.1/0.05 0.012 0.5\n";
+    readAccessories(five, rack, complaints);
+    check(complaints.size() == 1 && dotsWith(rack, "mp5", std::vector<std::string>(), up).size() == kMostDots, "four over each other are enough");
 }
 
 // A kit of the mod has a weapon that is a variant already.
