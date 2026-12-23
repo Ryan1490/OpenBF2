@@ -31,6 +31,11 @@
 #include "HemiMapManager/HemiMapManager.h"    // g_HemiMapManager - the base hemi map
 #include "MeshTemplate.h"                     // MeshBounds / meshBoundsFinalize
 #include "SkinnedMeshTemplate.h"
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P
+#include "HybridBody.h"
+#include <cstdio>
+#include <windows.h>
+#endif
 #if defined(_WIN32) && !DEDICATED && !defined(BF2_IMAGE_EDITOR) && defined(BF2_ANIM_TRANSITIONS) && BF2_ANIM_TRANSITIONS
 #include "VisualTransitions.h"
 #if defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
@@ -2064,6 +2069,47 @@ void SkinnedMesh::draw(void*, void*, void*)
     const float transparency = m_objectParameters.transparency.value;   // +0x510
     if (transparency < 0.0000099999997f)
         return;
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#19. Only the exact arms
+    // instance can request a local body. The separate instances keep their
+    // own palette, matrices and material references until the queue drains.
+    if (m_fov!=-1.f && m_geomIndex==0 && m_boneTransforms && hybrid::enabled()) {
+        using ReadBody=bool (*)(const void*,const void*,hybrid::Packet*);
+        static const auto read=reinterpret_cast<ReadBody>(
+            GetProcAddress(GetModuleHandleW(nullptr),"BF2_LocalBodyV1"));
+        hybrid::Packet packet{};
+        if (read && read(this,m_boneTransforms,&packet) && packet.transforms) {
+            const unsigned frame=dx9rend::rendererFrameOrdinal();
+            auto submit=[&](void* obj,int geom)->unsigned {
+                if (!obj || *static_cast<void* const**>(obj)!=m_vptr) return 0;
+                SkinnedMesh* proxy=static_cast<SkinnedMesh*>(obj);
+                if (proxy==this || proxy->m_fov!=-1.f || geom<0 ||
+                    geom>=proxy->getGeomCount() || proxy->m_dword20==frame) return 0;
+                auto& mesh=*proxy->m_template;
+                auto& rows=mesh.m_materials[geom];
+                if (mesh.m_geoms[geom].lods.empty() ||
+                    rows.size()!=mesh.m_geoms[geom].lods.size()+1 ||
+                    rows.back().empty() || rows.back().size()!=rows.front().size()) return 0;
+                proxy->setGeomIndex(geom);
+                proxy->setLodIndex(0);
+                proxy->m_lodMaterials=&rows.back();
+                proxy->setGeometryTransformation(m_transform);
+                proxy->setBoneTransforms(static_cast<const Mat4*>(packet.transforms),80);
+                proxy->setTransparency(transparency);
+                proxy->draw(nullptr,nullptr,nullptr);
+                unsigned count=0;
+                for (const auto& m:rows.back()) count+=m.primitiveCount;
+                return count;
+            };
+            const unsigned body=submit(packet.body,1);
+            const unsigned kit=body ? submit(packet.kit,packet.kitGeom) : 0;
+            static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+            if (scripted && frame%30==0)
+                std::fprintf(stderr,"BF2_HYBRID_DRAW frame=%u pose=%u body=%u kit=%u lit=%d\n",
+                    frame,packet.pose,body,kit,int(rendererFlagAt(0x6AB)));
+        }
+    }
+#endif
 
     updateHeightOverTerrain();
 
@@ -2314,7 +2360,7 @@ void SkinnedMesh::draw(void*, void*, void*)
                 && !local->isChildSoldierActive())                    // +0x140
             {
                 world::IPlayerControlObject* const mine =
-                    static_cast<world::IPlayerControlObject*>(staticMeshControlObject(m_ownerObject));
+                    m_ownerObject ? static_cast<world::IPlayerControlObject*>(staticMeshControlObject(m_ownerObject)) : nullptr;
                 if (m_ownerObject && mine && !mine->getNeverDrawAs1p())
                 {
                     firstPerson = staticMeshRootParent(owner->getVehicle())
@@ -2359,6 +2405,9 @@ void SkinnedMesh::draw(void*, void*, void*)
     for (unsigned int i = 0; i < materials; ++i)
     {
         SkinnedMeshMaterial& material = m_lodMaterials->data()[i];
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P
+        if (!material.primitiveCount && hybrid::enabled()) continue;
+#endif
 
         const unsigned int mask = buildShaderDefineMask(&material, false, quality);
 
