@@ -6,6 +6,10 @@
 #include <cstdint>
 #include <cstring>
 #include <cstddef>
+#if defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG && !DEDICATED
+#include "AnimationSystemVisual.h"
+#endif
+namespace dice { namespace anim { class IAnimationSystem; }}
 namespace dice { namespace anim { namespace layers {
 using namespace hfe::geom::body;
 inline unsigned bucket(const void* owner) {
@@ -73,6 +77,8 @@ struct Input {
     std::uint64_t stamp;
     float dt, speed;
     bool firing, aiming, loading;
+    IAnimationSystem* system;
+    IAnimationSystem* weapon;
 };
 inline void update(const Input& input) {
     auto& s=lookup(input.owner);
@@ -86,6 +92,13 @@ inline void update(const Input& input) {
 #if defined(BF2_ANIM_ADDITIVE) && BF2_ANIM_ADDITIVE
     f.response=s.envelope.advance(input.dt,input.speed<.12f && !input.loading && !input.aiming,
                                    input.firing,s.hurt);
+#endif
+#if defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG && !DEDICATED
+    const unsigned raw=unsigned(input.stamp);
+    const unsigned gait=input.speed<.12f?0:((raw>>2)&7)<=2?1:((raw>>2)&7)==4?3:2;
+    const actions::Context context{raw&3,gait,1,unsigned(input.aiming),0,0};
+    if (!VisualBinding::route(input.weapon,context,f.action))
+        VisualBinding::route(input.system,context,f.action);
 #endif
     s.hurt=false;
     if (f.active()) mail(input.key).publish(input.key,input.stamp,f);

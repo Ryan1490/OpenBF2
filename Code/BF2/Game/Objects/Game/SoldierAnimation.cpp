@@ -820,6 +820,7 @@ void Soldier::updateAnimationSystems(float dt)
 #if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
     std::uint64_t layerStamp=0;
     const void* layerOwner=nullptr;
+    anim::IAnimationSystem* layerWeapon=nullptr;
 #endif
     const auto activeSystem = [this]() -> anim::IAnimationSystem*
     {
@@ -1033,6 +1034,9 @@ void Soldier::updateAnimationSystems(float dt)
                 else
                     itemSystem->setTriggerMovement(movementDt, Vec3::getZero(), 0.0f, Vec3::getZero());
                 itemSystem->update(item, dt);                                // +0x10
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+                layerWeapon=itemSystem;
+#endif
 #if BF2_STRIDE_SOURCE
                 if (anim::stride_source::scripted && strideStamp)
                     anim::StrideBinding::reportItem(*itemSystem,unsigned(strideStamp>>32),horizontalSpeed);
@@ -1091,7 +1095,8 @@ void Soldier::updateAnimationSystems(float dt)
         auto* held=item && !(L::flags(item)&1u)
             ?static_cast<IWeaponObject*>(item->queryInterface(IID_IWeaponObject)):nullptr;
         anim::layers::update({this,item,layerOwner,layerStamp,dt,horizontalSpeed,
-            held && held->isFiring(),held && held->getZoom(),held && held->isReloading()});
+            held && held->isFiring(),held && held->getZoom(),held && held->isReloading(),
+            activeSystem(),layerWeapon});
     }
 #endif
 #if BF2_STRIDE_SOURCE

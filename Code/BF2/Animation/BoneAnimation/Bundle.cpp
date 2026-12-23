@@ -1,6 +1,10 @@
 // Animation bundle ownership, events, and script serialization.
 
 #include "Bundle.h"
+#if defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG && !DEDICATED
+#include "ActionCatalog.h"
+#include "../../Core/SettingsRepostitory.h"
+#endif
 #if defined(BF2_ANIM_FOOT_SYNC) && BF2_ANIM_FOOT_SYNC && !DEDICATED
 #include "FootMarkers.h"
 #include "../../Core/SettingsRepostitory.h"
@@ -70,6 +74,9 @@ Bundle::Bundle(BundleManager* manager)
 
 Bundle::~Bundle()
 {
+#if defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG && !DEDICATED
+    actions::catalog().unbind(this);
+#endif
 #if defined(BF2_ANIM_FOOT_SYNC) && BF2_ANIM_FOOT_SYNC && !DEDICATED
     feet::table().unbind(this);
 #endif
@@ -329,6 +336,19 @@ Bundle* BundleManager::createBundle(const std::string& name)
     Bundle* bundle = new Bundle(this);    // operator new(0x20)
     m_activeBundle = bundle;
     m_bundles.insert(std::make_pair(name, bundle));
+#if defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG && !DEDICATED
+    if (hfe::settings) {
+        static const bool configured=[] {
+            const auto mod=hfe::settings->stringGet("GSModDirectory","mods/bf2");
+            auto* file=std::fopen((mod+"/AnimationActions.txt").c_str(),"rb");
+            if (!file) return false;
+            const bool ok=actions::catalog().load(file);
+            std::fclose(file);
+            return ok;
+        }();
+        if (configured) actions::catalog().bind(this,bundle,name.c_str());
+    }
+#endif
 #if defined(BF2_ANIM_FOOT_SYNC) && BF2_ANIM_FOOT_SYNC && !DEDICATED
     // [CHOSEN, not recovered] #11. One mod per client process.
     if (hfe::settings) {
