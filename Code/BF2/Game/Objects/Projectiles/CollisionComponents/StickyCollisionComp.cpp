@@ -222,6 +222,16 @@ void StickyCollisionComp::activate()
             static_cast<GenericProjectile*>(m_initObject));
 }
 
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A charge does not stick to what has just been destroyed": what
+// Object::addChild stops the process for, a host that is gone or one of its own kind.
+static bool canCarry(IObject* host, IObject* projectile)
+{
+    for (IObject* one = host; one; one = one->getParent())
+        if (one->getTemplate() == projectile->getTemplate())
+            return false;
+    return !host->isObjectDestroyed();
+}
+
 // Applies a pending attachment unless the projectile is awaiting destruction.
 // The server broadcasts it; a locally predicting client only applies it locally.
 void StickyCollisionComp::updateComponent(float, unsigned int)
@@ -239,6 +249,11 @@ void StickyCollisionComp::updateComponent(float, unsigned int)
     m_pendingStick = false;
 
     IObject* const host = getHostObject();
+    if (host && !canCarry(host, projectile))
+    {
+        m_hostHandle = WeakPtr<IObject>();      // it flies on to the next thing
+        return;
+    }
     if (host)
         stick(host, m_stickTransform);
     else

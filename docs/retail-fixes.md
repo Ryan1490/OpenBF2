@@ -1847,3 +1847,16 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A charge does not stick to what has just been destroyed
+
+- **Original:** A sticky projectile that hits something is attached to it one update later. `Object::addChild` ends the
+  process when the host has been destroyed meanwhile, or when it, or what carries it, is of the projectile's own
+  template. Read in the recovered code; not observed with the original programs.
+- **OpenBF2:** Such a host is dropped before the attachment, and the projectile flies on to the next thing it hits. No
+  event goes out.
+- **Seen:** a dedicated server with 64 bots stopped after 77 minutes of play (`StickyCollisionComp::stick`,
+  `Object::addChild`).
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/CollisionComponents/StickyCollisionComp.cpp`
