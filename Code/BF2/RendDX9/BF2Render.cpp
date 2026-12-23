@@ -103,6 +103,7 @@
 
 #include <cstdlib>
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <new>
 #include <math.h>
@@ -3934,7 +3935,23 @@ void* requireTailField(unsigned int retailOffset, Renderer::TailKind kind, unsig
                        const char* accessor)
 {
     Renderer* const renderer = publishedRenderer();
+    // [CHOSEN, not recovered] Where a field lies never changes, and the meshes ask for theirs in every draw: the
+    // search through the rows is made once for each. Place, kind and size in one word, null for not asked yet.
+    static std::atomic<unsigned long long> found[0x900];
+    std::atomic<unsigned long long>* const known = retailOffset < 0x900 ? &found[retailOffset] : 0;
+    const unsigned long long wanted = (static_cast<unsigned long long>(kind) + 1) << 40
+                                    | static_cast<unsigned long long>(bytes) << 32;
+    if (known)
+    {
+        const unsigned long long word = known->load(std::memory_order_relaxed);
+        if (word >> 32 == wanted >> 32)
+            return reinterpret_cast<unsigned char*>(renderer) + static_cast<unsigned int>(word);
+    }
     void* const field = renderer->tailField(retailOffset, kind, bytes);
+    if (known && field)
+        known->store(wanted | static_cast<unsigned int>(static_cast<unsigned char*>(field)
+                                                        - reinterpret_cast<unsigned char*>(renderer)),
+                     std::memory_order_relaxed);
     if (!field)
     {
         ::renddx9abi::logf("[FRONTIER] dice::hfe::dx9rend::%s(0x%X): no mapped Renderer tail field "

@@ -3103,6 +3103,15 @@ if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64|X86|i[3-6]86")
     endif()
 endif()
 
+# [CHOSEN, not recovered] The products of matrices that go a row at a time (Math/MatrixArithmetic.h), bit for bit against the loops of the original.
+add_executable(bf2_matrix_arithmetic_check EXCLUDE_FROM_ALL Code/Tests/matrix_arithmetic.cpp)
+bf2_configure_cpp_target(bf2_matrix_arithmetic_check)
+bf2_set_platform_compat(bf2_matrix_arithmetic_check)
+bf2_set_image(bf2_matrix_arithmetic_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_matrix_arithmetic_check COMMAND bf2_matrix_arithmetic_check)
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Content-free check of the anti-aliasing apply rule
 # (RendMisc/AntialiasingPolicy.h, issue #60): no renderer, profile or settings repository.
 add_executable(bf2_antialiasing_policy_check EXCLUDE_FROM_ALL Code/Tests/antialiasing_policy.cpp)
