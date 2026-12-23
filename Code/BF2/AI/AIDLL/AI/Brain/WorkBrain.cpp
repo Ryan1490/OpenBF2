@@ -35,7 +35,7 @@ namespace brain {
 namespace {
 
 const int kWork = 2000000;                  // their tasks, never one of the squad's
-const float kArm = 1.7f;                    // metres to its wall, for the hand
+const float kArm = 1.9f;                    // metres to its wall, for the hand
 const float kClear = 24.0f;                 // metres from a charge that goes off
 const int kCharges = 3;                     // on one installation at a time
 
@@ -108,7 +108,7 @@ bool placeAt(Information* own, const Vec3& object, int skip, Vec3& place, Vec3& 
     FootNavigator feet(own);
     const Vec3 at = standsAt(own);
     std::vector<std::pair<float, std::pair<Vec3, Vec3> > > all;
-    for (float ring = 1.5f; ring < 14.0f; ring += 1.25f)
+    for (float ring = 1.2f; ring < 14.0f; ring += 0.9f)
         for (int i = 0; i < 16; ++i)
         {
             const float angle = 0.39269908f * i;
@@ -116,12 +116,25 @@ bool placeAt(Information* own, const Vec3& object, int skip, Vec3& place, Vec3& 
             one.y = feet.ground(one.x, one.z, object.y + 0.5f);
             if (std::fabs(one.y - object.y) > 5.0f || !feet.reaches(at, one))
                 continue;
+            // A gun is all legs and barrel: something of it at one of these heights, or its middle in reach.
+            static const float heights[] = {1.0f, 0.6f, 1.4f};
             Vec3 hit = object;
-            const Vec3 eyes = above(one, 1.0f);
-            const Vec3 middle = {object.x, eyes.y, object.z};
-            if (!hitsBefore(eyes, middle, own->getAIObject(), hit) || flat(eyes, hit) > kArm || flat(eyes, hit) < 0.25f)
+            bool any = false;
+            for (int h = 0; h < 3 && !any; ++h)
+            {
+                const Vec3 eyes = above(one, heights[h]);
+                const Vec3 middle = {object.x, eyes.y, object.z};
+                any = hitsBefore(eyes, middle, own->getAIObject(), hit) && flat(eyes, hit) <= kArm && flat(eyes, hit) >= 0.2f;
+            }
+            if (!any && ring < kArm + 0.6f)
+            {
+                hit = above(object, 0.8f);
+                any = true;
+            }
+            if (!any)
                 continue;
-            const float away = flat(at, one) + 3.0f * ring;
+            // As close to the middle as it goes: what he has before him is then the thing itself, not what lies around it.
+            const float away = 0.3f * flat(at, one) + 4.0f * flat(hit, object);
             all.push_back(std::make_pair(away, std::make_pair(one, hit)));
         }
     if (all.empty())
@@ -252,7 +265,7 @@ bool workTask(BotMain* bot, Task& task)
             return false;                   // somebody was quicker
         if (!placeAt(own, post->at, 0, job.place, job.wall))
         {
-            giveUp(bot, "finds no place to stand at it", time, 20.0);
+            giveUp(bot, "finds no place to stand at it", time, 60.0);
             return false;
         }
         enter(job, PhaseGoes, time);
@@ -322,8 +335,8 @@ bool workTask(BotMain* bot, Task& task)
     case PhaseFires:
         if (time - job.phaseAt > 7.0)
         {
-            say(LogCommander, "side %d: bot %d has set off %d charges, the installation has %.0f %% of its health left", bot->getSide(),
-                bot->getPlayerId(), job.planted, post->health * 100.0f);
+            say(LogCommander, "side %d: bot %d has set off %d charges %.1f m from the middle of their %s, it has %.0f %% of its health left", bot->getSide(),
+                bot->getPlayerId(), job.planted, flat(job.wall, post->at), command::postName(post->post), post->health * 100.0f);
             job.planted = 0;
             if (toolOf(own, MissionDestroy) < 0 || !placeAt(own, post->at, job.tries, job.place, job.wall))
             {
@@ -392,7 +405,8 @@ void useTool(Bot* bot)
         return;
     Job& job = it->second;
     Information* const own = selfOf(bot);
-    WeaponInfo* const tool = weaponOf(own, armsOf(own)->getActiveWeapon());
+    IPIArmament* const arms = armsOf(own);
+    WeaponInfo* const tool = arms ? weaponOf(own, arms->getActiveWeapon()) : 0;
     io::PlayerInput* const input = bot->getInput();
     if (!tool || !input)
         return;

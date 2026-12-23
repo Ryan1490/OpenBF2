@@ -89,7 +89,7 @@ struct Reader                               // a player who can read what we sen
 };
 
 bool s_serves = false;
-double s_last = 0.0;
+double s_last = 0.0, s_told = 0.0;
 Side s_sides[kTeams];
 std::map<int, Reader> s_readers;
 std::deque<PlayerOrder> s_orders;
@@ -317,6 +317,9 @@ std::string newsOf(State state)
 
 void tell(double time)
 {
+    if (time - s_told < 0.2 && time >= s_told)
+        return;
+    s_told = time;
     const std::list<world::IPlayer*> all = world::playerManager->getPlayers();
     for (std::list<world::IPlayer*>::const_iterator it = all.begin(); it != all.end(); ++it)
     {
@@ -377,6 +380,7 @@ public:
             }
             s_orders.clear();
             s_kept.clear();
+            s_readers.clear();              // a client forgets when it leaves a map: everybody hears the first word again
         }
         s_serves = on;
         s_last = time;
@@ -543,7 +547,14 @@ public:
 
     virtual float scanSeconds() { return gameLogic ? gameLogic->getSatelliteScanVisibleTime() : 0.0f; }
 
-    virtual int commanderOf(int team) { return squadManager && isTeam(team) ? squads()->getCommander(team) : -1; }
+    virtual int commanderOf(int team)
+    {
+        const int commander = squadManager && isTeam(team) ? squads()->getCommander(team) : -1;
+        if (commander < 0 || playerOf(commander))
+            return commander;
+        squads()->setCommander(team, -1);   // a bot who has been taken out of the match to make room for a player
+        return -1;
+    }
 
     virtual bool isElecting(int team)
     {
@@ -759,11 +770,16 @@ IDesk* desk()
     return &one;
 }
 
-bool serves() { return s_serves; }
+// Not for longer than the AI speaks: a level without it, or somebody else's server, is as in retail.
+bool serves()
+{
+    const double since = now() - s_last;
+    return s_serves && gameLogic && gameLogic->isServer() && since > -1.0 && since < 5.0;
+}
 
 bool makesRoom(int team, int squad, int player)
 {
-    if (!s_serves || !isPlayer(playerOf(player)))
+    if (!serves() || !isPlayer(playerOf(player)))
         return false;
     const std::list<world::IPlayer*> mates = world::playerManager->getPlayersInSquad(team, squad);
     world::IPlayer* goes = 0;
@@ -778,7 +794,7 @@ bool makesRoom(int team, int squad, int player)
 
 int leaderAmong(const std::set<int>& members, int first)
 {
-    if (s_serves)
+    if (serves())
         for (std::set<int>::const_iterator it = members.begin(); it != members.end(); ++it)
             if (isPlayer(playerOf(*it)))
                 return *it;
@@ -787,7 +803,7 @@ int leaderAmong(const std::set<int>& members, int first)
 
 void hasJoined(int team, int squad, int player)
 {
-    if (!s_serves || squad <= 0)
+    if (!serves() || squad <= 0)
         return;
     world::IPlayer* const joins = playerOf(player);
     if (!isPlayer(joins))
@@ -803,7 +819,7 @@ void hasJoined(int team, int squad, int player)
 bool takesOver(int team, int player)
 {
     world::IPlayer* const wants = playerOf(player);
-    if (!s_serves || !isTeam(team) || !isPlayer(wants) || wants->getTeam() != team)
+    if (!serves() || !isTeam(team) || !isPlayer(wants) || wants->getTeam() != team)
         return false;
     const int commander = squads()->getCommander(team);
     if (commander < 0 || commander == player || isPlayer(playerOf(commander)))
@@ -820,12 +836,12 @@ bool endsVote(int caster, int target)
 {
     world::IPlayer* const wants = playerOf(caster);
     world::IPlayer* const bot = playerOf(target);
-    return s_serves && isPlayer(wants) && bot && bot->getIsAIPlayer() && bot->getIsCommander() && takesOver(wants->getTeam(), caster);
+    return serves() && isPlayer(wants) && bot && bot->getIsAIPlayer() && bot->getIsCommander() && takesOver(wants->getTeam(), caster);
 }
 
 void received(int connection, const unsigned char* data, unsigned int size)
 {
-    if (!s_serves || !data || size > kOrderBytes || !playerOf(connection))
+    if (!serves() || !data || size > kOrderBytes || !playerOf(connection))
         return;
     std::istringstream in(std::string(reinterpret_cast<const char*>(data), size));
     std::string line;

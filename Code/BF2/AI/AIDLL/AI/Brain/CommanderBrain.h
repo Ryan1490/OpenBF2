@@ -26,7 +26,8 @@ namespace brain {
 command::IDesk* desk();
 bool commands(int side);                    // the layer is on: the shipped strategy leaves the squads alone
 void thinkCommanders();                     // once a frame
-void forgetCommanders();                    // a new map or round
+void forgetCommanders();                    // a new map
+void endRound();                            // the game has taken the post from everybody
 
 // What a squad, or one bot, has been told, whoever told it.
 struct Told

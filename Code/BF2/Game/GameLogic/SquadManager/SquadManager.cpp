@@ -294,7 +294,7 @@ bool SquadManager::addToSquad(int /*unused*/, int squadId, int playerId, int tea
     }
 
     if (world::playerManager->getNrOfPlayersInSquad(teamId, squadId) > 5
-        && !(command::serves() && (!squad->getIsPrivate() || (player->getSquadInviteMask() & (1u << squad->getSquadId())))
+        && !(command::serves() && player->getSquadId() != squadId && (!squad->getIsPrivate() || (player->getSquadInviteMask() & (1u << squad->getSquadId())))
              && command::makesRoom(teamId, squadId, playerId)))         // [CHOSEN, not recovered] docs/bot-commander.md
     {
         if (playerId == 255)

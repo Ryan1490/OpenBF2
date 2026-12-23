@@ -364,6 +364,8 @@ void SquadManager::addSquadMember(int playerId, int side)
         }
     }
 
+    if (brain::commands(side + 1) && selected->getNumberOfSquadMembers() >= maximum && roomFor(side + 1) >= 0)
+        selected = coordinators[roomFor(side + 1)];     // [CHOSEN, not recovered] nobody could be moved: never one too many
     selected->addSquadMember(player);
     Bot* bot = IBotManager::instance->getBotFromPlayerId(playerId);
     if (bot)
@@ -550,6 +552,7 @@ SquadManager::~SquadManager()
 
 void SquadManager::reset()
 {
+    brain::endRound();                      // [CHOSEN, not recovered] docs/bot-commander.md
     unAssignSquads(1);
     unAssignSquads(2);
     clearCommanderMessages();

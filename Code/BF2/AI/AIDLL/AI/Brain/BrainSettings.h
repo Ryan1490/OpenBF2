@@ -130,6 +130,7 @@ namespace brain {
     X(Command, leader, 30, 5, 600)          /* seconds a leader who is a player is gone before his bots go on */     \
     X(Command, style, 0.5f, 0, 1)           /* 0 careful, 1 daring */                                                \
     X(Command, sabotage, 1, 0, 1)           /* 0: nobody goes for their installations; in between, less often */     \
+    X(Command, engineer, 350, 0, 5000)      /* metres from which one with a wrench is sent to a broken installation; 0: nobody */ \
     X(Command, think, 4, 1, 60)             /* seconds between two plans */                                          \
     X(Command, guns, 60, 0, 600)            /* seconds between two salvos he decides on himself, as in retail */     \
     X(Command, settles, 40, 0, 300)         /* seconds a mission stands before another one takes its place */        \

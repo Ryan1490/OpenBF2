@@ -22,6 +22,7 @@ namespace ai {
 
 namespace {
 
+const int kFull = 6;
 const int kStaff = 90;                      // no squad of the game has that number: what is asked about it finds nothing
 
 IAIPlayer* playerOf(int id) { return static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)->getPlayerFromId(id); }
@@ -34,27 +35,68 @@ SquadMember* SquadManager::staffMember(int playerId, int side) const
     return (side == 1 || side == 2) && m_staff[side - 1] ? m_staff[side - 1]->getSquadMember(playerId, place) : 0;
 }
 
+// From the squad he is in, if any, to that one; what was known of him there goes.
+void SquadManager::moveTo(int playerId, int side, SquadCoordinator* to)
+{
+    IAIPlayer* const player = playerOf(playerId);
+    if (!player)
+        return;
+    std::vector<SquadCoordinator*>& squads = m_Squads[side - 1];
+    std::vector<SquadMember*> old;
+    for (unsigned int i = 0; i < squads.size(); ++i)
+    {
+        int place = 0;
+        while (SquadMember* const member = squads[i]->getSquadMember(playerId, place))
+        {
+            squads[i]->removeSquadMember(place);
+            squads[i]->updateSquadLeader();
+            old.push_back(member);
+        }
+    }
+    to->addSquadMember(player);
+    to->updateSquadLeader();
+    forget(playerId, old);
+}
+
+// Records nobody has any more. One a bot still points at stays: what he does asks it, wherever he is.
+void SquadManager::forget(int playerId, const std::vector<SquadMember*>& old)
+{
+    Bot* const bot = IBotManager::instance->getBotFromPlayerId(playerId);
+    for (std::size_t i = 0; i < old.size(); ++i)
+    {
+        if (!bot || bot->getSquadMember() != old[i])
+            delete old[i];
+    }
+}
+
+// The smallest squad with a place left, one that has men before an empty one; -1 when all are full.
+int SquadManager::roomFor(int side) const
+{
+    const std::vector<SquadCoordinator*>& squads = m_Squads[side - 1];
+    int best = -1, empty = -1;
+    for (unsigned int i = 0; i < squads.size(); ++i)
+    {
+        const int men = squads[i]->getNumberOfSquadMembers();
+        if (men >= kFull)
+            continue;
+        if (men == 0 && empty < 0)
+            empty = static_cast<int>(i);
+        else if (men > 0 && (best < 0 || men < squads[best]->getNumberOfSquadMembers()))
+            best = static_cast<int>(i);
+    }
+    return best >= 0 ? best : empty;
+}
+
 void SquadManager::joinStaff(int playerId, int side)
 {
     IAIPlayer* const player = playerOf(playerId);
     if (!player || staffMember(playerId, side))
         return;
-    std::vector<SquadCoordinator*>& squads = m_Squads[side - 1];
-    for (unsigned int i = 0; i < squads.size(); ++i)
-    {
-        int place = 0;
-        if (squads[i]->getSquadMember(playerId, place))
-        {
-            squads[i]->removeSquadMember(place);
-            squads[i]->updateSquadLeader();
-        }
-    }
+    leaveStaff(side);                       // whoever was there
     SquadCoordinator*& staff = m_staff[side - 1];
     if (!staff)
         staff = new SquadCoordinator(side - 1, kStaff);
-    while (staff->getNumberOfSquadMembers() > 0)
-        staff->removeSquadMember(0);
-    staff->addSquadMember(player);
+    moveTo(playerId, side, staff);
     staff->m_squadLeaderIndex = 0;          // the game knows no leader of it
     staff->getSquadMember(0)->setIsSquadLeader(true);
 }
@@ -68,25 +110,15 @@ void SquadManager::leaveStaff(int side)
     const int playerId = was->getPlayerId();
     Bot* const bot = IBotManager::instance->getBotFromPlayerId(playerId);
     staff->removeSquadMember(0);
-    if (!bot || bot->isDeactivated())
-        return;
     // The one at the post goes back among the others; dead, the game takes him in when he is alive again (settle).
-    std::vector<SquadCoordinator*>& squads = m_Squads[side - 1];
-    int best = -1;
-    for (unsigned int i = 0; i < squads.size(); ++i)
-        if (squads[i]->getNumberOfSquadMembers() > 0 && squads[i]->getNumberOfSquadMembers() < 6
-            && (best < 0 || squads[i]->getNumberOfSquadMembers() < squads[best]->getNumberOfSquadMembers()))
-            best = static_cast<int>(i);
-    if (best < 0)
-        addSquadMember(playerId, side);
-    else
+    const int best = !bot || bot->isDeactivated() ? -1 : roomFor(side);
+    if (best >= 0)
     {
-        squads[best]->addSquadMember(bot->getPlayer());
+        m_Squads[side - 1][best]->addSquadMember(bot->getPlayer());
         bot->getBotSquad()->joinSquad(best + 1);
-        squads[best]->updateSquadLeader();
+        m_Squads[side - 1][best]->updateSquadLeader();
     }
-    if (bot->getSquadMember() != was)
-        delete was;
+    forget(playerId, std::vector<SquadMember*>(1, was));
 }
 
 int SquadManager::movable(SquadCoordinator* squad, int side) const
@@ -108,7 +140,13 @@ bool SquadManager::settle(int playerId, int side, int squad)
     SquadMember* const member = getSquadMember(playerId, side);
     if (!member)
     {
-        addSquadMember(playerId, side);
+        const int room = squad > 0 ? squad - 1 : roomFor(side);
+        if (room < 0 || room >= static_cast<int>(m_Squads[side - 1].size()))
+            return false;
+        m_Squads[side - 1][room]->addSquadMember(bot->getPlayer());
+        if (squad == 0)
+            bot->getBotSquad()->joinSquad(room + 1);
+        m_Squads[side - 1][room]->updateSquadLeader();
         return true;
     }
     const int here = member->getSquad()->getSquadId() + 1;
@@ -119,41 +157,20 @@ bool SquadManager::settle(int playerId, int side, int squad)
         return true;
     if (squad > 0 && squad <= static_cast<int>(squads.size()))
     {
-        // He is in another one there: that is where he is.
-        int place = 0;
-        SquadCoordinator* const was = member->getSquad();
-        if (was->getSquadMember(playerId, place))
-            was->removeSquadMember(place);
-        was->updateSquadLeader();
-        squads[squad - 1]->addSquadMember(bot->getPlayer());
-        squads[squad - 1]->updateSquadLeader();
+        moveTo(playerId, side, squads[squad - 1]);  // he is in another one there: that is where he is
         return true;
     }
-    // Closed or full: one that takes him.
-    for (unsigned int i = 0; i < squads.size(); ++i)
-    {
-        if (static_cast<int>(i) + 1 == here || squads[i]->getNumberOfSquadMembers() < 1 || squads[i]->getNumberOfSquadMembers() >= 6)
-            continue;
-        int place = 0;
-        SquadCoordinator* const was = bot->getSquadMember()->getSquad();
-        if (was->getSquadMember(playerId, place))
+    // Closed or full: one that takes him, those with men in them first. He moves here once the game has let him in there.
+    for (int pass = 0; pass < 2; ++pass)
+        for (unsigned int i = 0; i < squads.size(); ++i)
         {
-            was->removeSquadMember(place);
-            was->updateSquadLeader();
-        }
-        if (bot->getBotSquad()->joinSquad(static_cast<int>(i) + 1))
-        {
-            if (!getSquadMember(playerId, side))
-            {
-                squads[i]->addSquadMember(bot->getPlayer());
-                squads[i]->updateSquadLeader();
-            }
+            const int men = squads[i]->getNumberOfSquadMembers();
+            if (static_cast<int>(i) + 1 == here || men >= kFull || (men > 0) != (pass == 0) || !bot->getBotSquad()->joinSquad(static_cast<int>(i) + 1))
+                continue;
+            moveTo(playerId, side, squads[i]);
             return true;
         }
-    }
-    if (!getSquadMember(playerId, side))
-        squads[here - 1]->addSquadMember(bot->getPlayer());         // as it was; again in a while
-    return false;
+    return false;                           // as it was; again in a while
 }
 
 } // namespace ai

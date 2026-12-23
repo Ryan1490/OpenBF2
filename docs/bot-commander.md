@@ -1,0 +1,155 @@
+# Bot commander and the orders of a player
+
+[CHOSEN, not recovered] The top layer of the [bot brain](bot-brain.md): it knows what its side has, gives each
+squad a mission, follows it to its end and writes down why. It also carries what a player orders, to a squad of
+bots or to one bot. Everything runs on the server.
+
+```text
+rem ai\AIDefault.ai
+aiSettings.commanderSystem Advanced
+rem the squads and the soldiers below it
+aiSettings.squadSystem Advanced
+aiSettings.botSystem Advanced
+```
+
+`Legacy` is the default and leaves the shipped commander alone: without that line nothing here runs, and a match
+is the same line for line. With `squadSystem Legacy` the squads get the same orders the shipped way, but only the
+squad layer knows how to destroy, to repair, to follow or to regroup.
+
+## Files
+
+| Where | What |
+|---|---|
+| `Code/BF2/AI/AIDLL/AI/Brain/CommanderBrain.cpp` | the commander of each side: picture, plan, assets, missions, orders of players |
+| `.../Brain/CommandRules.h` | his rules, without the engine; tested by `Code/Tests/bot_commander.cpp` |
+| `.../Brain/WorkBrain.cpp` | a charge at an installation of theirs, a wrench on one of ours |
+| `.../AIBot/SquadManagerStaff.cpp` | the AI squad of the bot at the post; bots without a squad |
+| `Code/BF2/Game/Command/CommandServer.cpp` | the desk: what the server alone judges, and the messages |
+| `Code/BF2/Game/Command/CommandDesk.h` | the interface between the two, `IBFCommander::desk()` |
+| `Code/BF2/Game/Command/CommandLink.h` | the text of the messages, without the engine, same test |
+| `Code/BF2/Game/Command/CommandEngine.h` | for a page of the client: `state()` and `send()` |
+
+`aidll.dll` and the executable go together: the desk is a new virtual slot.
+
+## What he does
+
+Every `Command.think` seconds (twice that without a satellite and without a UAV trailer, if his side had one):
+
+1. **Picture.** His squads, alive and where; his assets and their timers; the installations; the enemies *somebody of
+   his side has seen* in the last `Command.knows` seconds, or whom the drone or the scan shows. Never the real position
+   of anybody else. The drone and the scan are read in one place, `IDesk::sightings`.
+2. **Need.** Tickets, flags and the time left give one number, how badly he has to attack (`needToAttack`).
+3. **Jobs.** Each open objective is one: to take, or to hold when it is his. So is an installation of his with enemies
+   near it, and one of theirs when a squad with a charge is close. When every flag is his, two squads out of three wait
+   before their base. He reads `Objective` and `Stake`, never the mode: roles and sectors count (`isFor`).
+4. **Who.** Always the pair of squad and job that is worth most, by value, distance, how many are on it already, and
+   what the squad has in its hands. Who is on something stays on it. A flag of ours that a squad cannot reach in time
+   is hardly worth it: it is lost before they are there.
+
+A mission ends with a report: `taken`, `destroyed`, `repaired`, `quiet`, `there`; or it is given up: `lost`, `nobody`
+(all dead), `place` (no way), `tool`, `stuck`, `time`. A squad that failed at something does not get it again at once.
+
+The shipped order goes out with each mission, so every player sees it on his map, on any client, and a squad led by a
+player can accept it or not. The shipped strategy keeps the spawn points and gives no orders any more.
+
+### Assets
+
+| Asset | When |
+|---|---|
+| Artillery | on enemies known at a flag that is not ours, `Command.strike`; never within `Command.safe` metres of one of ours, nor of where a squad of ours will be before the last shell; at most every `Command.guns` seconds |
+| Drone | over the place that is about to be attacked and of which the least is known |
+| Scan | every `Command.scan` seconds; what only he sees he tells the nearest squad, once |
+| Crate, vehicle | when a squad asks: hurt, or far to go on foot with nothing to drive |
+
+Measured on the shipped guns: the first shell comes down 16 to 22 s after the word is given, the last after 46 s, up to
+55 m off. Bots of both sides keep clear of a barrage for that long.
+
+A retail dedicated server refuses the commander of the AI his three messages for want of a sender, so it never had any
+of this there. The desk calls the managers of the game itself. Timers are those of the server.
+
+Squad leaders ask by themselves; a player who leads asks with the shipped menu. Several requests for the same thing in
+the same place get one answer, and a refusal says why (`cooldown`, `allies`, `destroyed`, `none`, `place`).
+
+An installation of ours that is damaged gets the nearest bot with a wrench, alone, unless enemies are about; when nobody
+has one, the next to come back to life brings it.
+
+### The post
+
+When nobody has had the post for `Command.wait` seconds and the side has at least `Command.seatFrom` men, a bot takes it:
+one who leads nobody, from the largest squad. He leaves his squad, as a player does, and stays at an installation. A
+player who applies, or who starts a mutiny against him, has the post at once. A bot never takes it from a player, nor
+while a player is a candidate. The side is led all the same when the post is empty.
+
+The seat follows BF2CE (AndreasLauvhjell, commits `cd6737255` and `9ae04211c`, GPL-3.0).
+
+### Beside a player at the post
+
+`Command.assist`: `0` nothing; `1` he proposes, each piece of advice waits 40 s for a yes or a no; `2` (default) he orders
+the squads the player has not ordered, answers requests that lie there for 15 s and uses the assets the player leaves,
+and does everything after `Command.takes` seconds without a sign of him; `3` he decides.
+
+## Orders of a player
+
+From strongest to weakest: what the leader tells one of his bots, what he tells his squad, what a player at the post
+orders, what the AI wants. A weaker word never replaces a stronger one that still runs.
+
+- **To a squad**: the shipped orders, on the map or by radio, and `squad` below. A squad of bots obeys and reports. The
+  bots of a squad led by a player do what *he* orders.
+- **To one bot** of his squad: a mission of his own, or a stance: `follow`, `hold`, `regroup`, `mount`, `free`.
+- **Kit**: with which he comes back to life next time.
+- **A leader who is dead or gone** for `Command.leader` seconds: his bots get missions again until he is back.
+
+And, for squads: a bot gives his place to a player when the squad is full; a player who joins a squad led by a bot leads
+it; when a leader goes, a player comes before a bot; the AI never moves a player to another squad, nor a bot his leader
+wants to keep; a bot the game has not let into a squad gets another one.
+
+## Messages
+
+Two data blocks, `CMDS` (0x434D4453, server to client) and `CMDO` (0x434D444F, client to server). The server says `v 1`
+once to each player; only who answers (`hello`) hears more, at most twice a second and only when something has changed.
+A client that does not know the block throws it away; a client only writes to a server that has spoken.
+
+| Line, server to client | To whom |
+|---|---|
+| `commander bot\|- <assist>` | the side |
+| `asset satellite <health> <standing> <all>` | the side |
+| `timer scan <left> <whole> <because of damage>` | the commander |
+| `squad <n> <mission> <going\|engaged\|done\|abandoned\|refused> <target> <metres> <seconds> <why>` | the commander; a leader for his own |
+| `bot <player> <stance> <kit> <mission> <state>` | the leader |
+| `advice <n> <squad> <mission> <target> <why> <seconds left>`, `repair <post> <player> <metres> <seconds>` | the commander |
+| `down <player> <seconds>` | his squad, the commander |
+| `refused <what> <why>` | whoever asked |
+
+| Line, client to server | Who may |
+|---|---|
+| `squad <n> move\|take\|hold\|destroy\|repair\|none <x/y/z or object>` | the commander; a leader for his own |
+| `bot <player> ...` the same, `stance <player\|all> ...`, `role <player\|all> <0..6\|free>`, `keep <player\|all> yes\|no` | the leader |
+| `advice <n> yes\|no`, `first <guns\|satellite\|uav>`, `asset <name> <x/y/z>` | the commander |
+
+The server judges each line: side, rank, squad, inside the combat area, eight in a row and four a second. An object has to
+be an installation: the place of anything that moves may be unknown to the team.
+
+`aiSettings.command <player | -side> <words>` does the same from the server console; `-1` and `-2` speak for the commander
+of a side, and for the leader of the squad a bot is in.
+
+A client has `openbf2.command.say "<line>"` for the lines of the second table, `openbf2.command.state` for what the server
+has told it, and `openbf2.command.ask post|resign|mutiny|leave|<squad>` for the buttons of the shipped squad menu.
+
+## Settings
+
+`aiSettings.setBrain <name> <value>` or `ai\Brain\Commandant.ai`. Defaults and limits: `BrainSettings.h`, group `Command`.
+`Command.side 1` gives only that side a commander, to compare.
+
+## Log
+
+`Commander.log`: each mission with its reason, each contact, arrival, report and give-up; each asset with its reason or
+why not; every 30 s tickets, flags, squads, what is known and the state of the assets. Each order of a player, and each
+refusal.
+
+## Not done
+
+- Aircraft and boats: a mission says where, how is theirs.
+- A bot told to `mount` gets into a car or armour of his leader, or one close by; not into an aircraft or a boat.
+- Mines (`SquadOrder` 9) are taken as an order to hold the place. Bridges are left to the shipped repair behaviour.
+- The assets are the shipped five. Those a mod adds, the reach of the commander from his post, installations cut off with
+  their flag, jamming and battle plans are designed, not built.

@@ -160,6 +160,9 @@ public:
 private:
     int movable(SquadCoordinator* squad, int side) const;       // who makes room in a full squad, -1 for nobody
     SquadMember* staffMember(int playerId, int side) const;
+    void moveTo(int playerId, int side, SquadCoordinator* to);
+    void forget(int playerId, const std::vector<SquadMember*>& old);
+    int roomFor(int side) const;
     SquadCoordinator* m_staff[2] = {0, 0};
 };
 

@@ -101,6 +101,8 @@ struct Side
     double freeSince = -1.0;
     int first = -1;                         // the installation a player wants repaired first (command::Post)
     double firstUntil = 0.0;
+    std::map<unsigned int, double> later;   // by installation of ours: nobody is sent there alone until then
+    bool wantsWrench = false;               // something is broken, and nobody has one
     int player = -1;                        // the one at the post
     bool had = false, lost = false;         // it had a satellite or a UAV trailer; it has neither now
     double said = -1000.0;
@@ -348,6 +350,14 @@ void echo(Slot& slot)
         return;
     all->unAssignSquad();                   // it takes an order only when it has none
     Vec3 at = slot.told.mission.place;
+    if (side.player >= 0 && !botOf(side.player))
+    {
+        // An order in the name of the player at the post would make his own voice give it: the squad alone is told.
+        if (!advanced(LayerSquad))
+            all->requestMission(slot.told.mission.kind == MissionTake ? BotSquad::OrderAttack : slot.told.mission.kind == MissionHold
+                                    ? BotSquad::OrderDefend : BotSquad::OrderMove, at, 0, true);
+        return;
+    }
     if (slot.told.mission.kind == MissionTake)
         engine()->giveAttackOrder(at, slot.squad, slot.side, 0);
     else if (slot.told.mission.kind == MissionHold)
@@ -370,9 +380,13 @@ void close(Slot& slot, Outcome outcome, const char* why, double time)
     say(LogCommander, "%s: %s: %s %s, %s after %.0f s, %d m from it%s%s", who(slot).c_str(),
         outcome == OutcomeDone ? "reports done" : slot.why == "free" ? "is told to stop" : "gives up", kindName(slot.told.mission.kind), slot.target.c_str(), why, time - slot.since,
         static_cast<int>(slot.metres), slot.told.rank > RankBrain ? "; ordered by " : "", slot.told.rank > RankBrain ? rankName(slot.told.rank) : "");
-    if (slot.bot >= 0)
-        return;
     Side& side = sides[slot.side - 1];
+    if (slot.bot >= 0)
+    {
+        if (slot.told.rank == RankBrain && slot.told.mission.object != kNobody)
+            side.later[slot.told.mission.object] = time + (outcome == OutcomeDone ? 0.0 : 60.0);
+        return;
+    }
     if (outcome == OutcomeAbandoned && slot.told.rank == RankBrain && slot.why != "lost")
     {
         const Barred barred = {keyOfSquad(slot.side, slot.squad), slot.told.mission.kind,
@@ -687,6 +701,8 @@ bool isNew(Echo& echo, bool any, int id, const Vec3& at)
     return other;
 }
 
+bool isPlayerAt(const Side& side) { return side.player >= 0 && !botOf(side.player); }
+
 // The shipped orders of a player, from the map or the radio: they lie with the squad on the server.
 void hearOrders(Side& side, const std::vector<Squad>& squads, double time)
 {
@@ -705,7 +721,7 @@ void hearOrders(Side& side, const std::vector<Squad>& squads, double time)
                 give(side.number, squad.number, -1, RankLeader, side.leaders[squad.number].player,
                      fromOrder(side.number, lies.leaderOrder, lies.leaderPlace), time);
         }
-        else if (commander && side.player >= 0)
+        else if (commander && isPlayerAt(side))
         {
             give(side.number, squad.number, -1, RankCommander, side.player, fromOrder(side.number, lies.commanderOrder, lies.commanderPlace), time);
             side.noTeller[squad.number] = time;
@@ -896,8 +912,6 @@ void hearLines(double time)
 
 // ---- the post
 
-bool isPlayerAt(const Side& side) { return side.player >= 0 && !botOf(side.player); }
-
 int menOf(int side)
 {
     int count = 0;
@@ -959,10 +973,10 @@ void keepPost(Side& side, const std::vector<Squad>& squads, double time)
     {
         // Relieved: by a player, or by the round that is over.
         say(LogCommander, "side %d: bot %d leaves the post%s", side.number, side.post, now >= 0 ? ", a player has it" : "");
-        SquadManager::m_instance->leaveStaff(side.number);
         if (Bot* const bot = botOf(side.post))
             slots.erase(keyOfBot(bot));
-        side.post = -1;
+        side.post = -1;                     // before the next line: he is one of the others again
+        SquadManager::m_instance->leaveStaff(side.number);
         side.freeSince = time;
     }
     if (now != side.player)
@@ -973,6 +987,12 @@ void keepPost(Side& side, const std::vector<Squad>& squads, double time)
             say(LogCommander, "side %d: player %d takes the post; the AI %s", side.number, now,
                 tuning().Command_assist < 1.0f ? "says nothing" : tuning().Command_assist < 2.0f ? "proposes" : tuning().Command_assist < 3.0f
                     ? "fills in what he leaves" : "decides");
+    }
+    Bot* const holder = botOf(now);
+    if (holder && static_cast<BotMain*>(holder)->isDeactivated())
+    {
+        desk()->leavePost(side.number);     // seen as relieved the next time
+        return;
     }
     PostFacts facts;
     facts.wanted = tuning().Command_seat > 0.0f;
@@ -1397,6 +1417,53 @@ void useAssets(Side& side, const std::vector<Squad>& squads, const std::vector<K
     }
 }
 
+// Something of ours is broken: the nearest one with a wrench goes and mends it, alone, unless there are enemies about.
+void sendEngineers(Side& side, const std::vector<Squad>& squads, const std::vector<Known>& enemies, double time)
+{
+    side.wantsWrench = false;
+    for (std::size_t p = 0; p < posts.size(); ++p)
+    {
+        const command::Installation& post = posts[p];
+        if (post.side != side.number || (!post.destroyed && post.health > 0.85f))
+            continue;
+        const std::map<unsigned int, double>::const_iterator later = side.later.find(post.object);
+        bool taken = later != side.later.end() && time < later->second;
+        for (std::map<int, Slot>::const_iterator it = slots.begin(); it != slots.end() && !taken; ++it)
+            taken = it->second.side == side.number && !it->second.over() && it->second.told.mission.object == post.object;
+        if (taken || countNear(enemies, post.at, 60.0f) > 1)
+            continue;
+        SquadMember* best = 0;
+        int squad = 0;
+        // Further the worse it is.
+        float least = tuning().Command_engineer * (post.destroyed ? 1.0f : clamp01(0.1f + 1.3f * (1.0f - post.health)));
+        bool any = false;
+        for (std::size_t i = 0; i < squads.size(); ++i)
+            for (int m = 0; !squads[i].led && m < squads[i].all->getNumberOfSquadMembers(); ++m)
+            {
+                SquadMember* const member = squads[i].all->getSquadMember(m);
+                if (!member->isBot() || !isUp(member->getPlayer()) || isOnHisOwn(member->getBot()) || !hasTool(member->getBot(), MissionRepair))
+                    continue;
+                any = true;
+                Information* const info = infoOf(member->getPlayer(), side.number);
+                const float away = info ? flat(info->getPosition(), post.at) : 1e9f;
+                if (away < least && enemyInSight(member->getBot()) < 0.0f && pressureOn(member->getBot()) < 0.2f)
+                {
+                    least = away;
+                    best = member;
+                    squad = squads[i].number;
+                }
+            }
+        side.wantsWrench = side.wantsWrench || !any;
+        if (!best)
+            continue;
+        Asked asked = askFor(side.number, MissionRepair, kInstallations + static_cast<int>(post.object));
+        char why[96];
+        std::snprintf(why, sizeof(why), "it has %.0f %% of its health left, he has a wrench and is %.0f m away", post.health * 100.0f, least);
+        asked.why = why;
+        give(side.number, squad, best->getPlayerId(), RankBrain, -1, asked, time);
+    }
+}
+
 // ---- the plan
 
 struct Named { std::string target, why; };
@@ -1480,6 +1547,8 @@ void jobsOf(Side& side, const std::vector<Squad>& squads, const std::vector<Know
             const bool broken = post.destroyed || post.health < 0.6f;
             const int known = countNear(enemies, post.at, 60.0f);
             const bool first = side.first == post.post && time < side.firstUntil;
+            if (broken && !first && known < 2)
+                continue;                   // one man is enough (sendEngineers)
             if (broken)
             {
                 job.kind = MissionRepair;
@@ -1767,6 +1836,8 @@ void think(Side& side, double time)
     }
     if (time >= side.nextThink && word != SayNothing)
     {
+        if (word != SayProposes)
+            sendEngineers(side, squads, enemies, time);
         side.nextThink = time + tuning().Command_think * (side.lost ? 2.0f : 1.0f);
         squads = squadsOf(side.number);     // some have ended what they were on
         plan(side, squads, enemies, word, time);
@@ -1800,6 +1871,29 @@ void forgetCommanders()
     nextLook = 0.0;
 }
 
+// Both posts are given up, and those who had them are among the others again.
+void dismiss()
+{
+    for (int i = 0; i < 2; ++i)
+    {
+        sides[i].post = -1;
+        if (desk())
+            desk()->leavePost(i + 1);
+        if (SquadManager::m_instance && IBotManager::instance)
+            SquadManager::m_instance->leaveStaff(i + 1);
+    }
+}
+
+void endRound()
+{
+    if (!served || !SquadManager::m_instance)
+        return;
+    say(LogCommander, "the round is over");
+    dismiss();
+    forgetCommanders();
+    served = false;                         // the desk starts anew, too
+}
+
 void thinkCommanders()
 {
     const bool on = commands(1) || commands(2);
@@ -1807,18 +1901,22 @@ void thinkCommanders()
         return;
     const double time = now();
     if (time < lastTime - 1.0 || on != served)
+    {
+        dismiss();
         forgetCommanders();
+    }
     lastTime = time;
     if (!on)
     {
         served = false;
         if (SquadManager::m_instance)
             SquadManager::m_instance->setBarrage(25.0, 40.0f);
-        for (int side = 1; side <= 2; ++side)
-            desk()->leavePost(side);
-        desk()->serve(false);
+        if (desk())
+            desk()->serve(false);
         return;
     }
+    if (!served)
+        desk()->serve(false);               // whatever is left of the last map
     if (!served)
         say(LogCommander, "%s led by the brain; squads are %s", commands(1) && commands(2) ? "the commanders of both sides are"
                 : commands(1) ? "the commander of side 1 is" : "the commander of side 2 is", advanced(LayerSquad) ? "too" : "as in retail");
@@ -1924,7 +2022,9 @@ int roleOf(Bot* bot)
         return role->second;
     // The squad is to destroy or to repair something, and nobody has what it takes: the first who comes back brings it.
     const Told* const told = toldOf(bot);
-    const MissionKind kind = told ? told->mission.kind : MissionNone;
+    const bool sent = told && (told->mission.kind == MissionDestroy || told->mission.kind == MissionRepair);
+    const bool mends = !sent && !isPosted(bot) && (bot->getSide() == 1 || bot->getSide() == 2) && sides[bot->getSide() - 1].wantsWrench;
+    const MissionKind kind = sent ? told->mission.kind : mends ? MissionRepair : MissionNone;
     SquadCoordinator* const all = squadOf(bot);
     SquadMember* const his = bot->getSquadMember();
     if ((kind != MissionDestroy && kind != MissionRepair) || !all || !his || (his->isSquadLeader() && all->getNumberOfSquadMembers() > 1))
@@ -1935,6 +2035,8 @@ int roleOf(Bot* bot)
         if (mate && mate != his && mate->isBot() && isUp(mate->getPlayer()) && hasTool(mate->getBot(), kind))
             return -1;
     }
+    if (!sent)
+        sides[bot->getSide() - 1].wantsWrench = false;          // one is enough
     const int kit = kind == MissionDestroy ? 0 : 4;     // special forces, engineer
     if (sayDue(0xC0140000u + bot->getBotId(), 20.0))
         say(LogCommander, "side %d: bot %d comes back with kit %d: his squad has nobody for it", bot->getSide(), bot->getPlayerId(), kit);
@@ -1948,7 +2050,7 @@ void works(Bot* bot, bool done, const char* why)
         slot = slots.find(squadKey(bot));
     if (slot == slots.end() || slot->second.over())
         return;
-    say(LogCommander, "%s: bot %d at %s: %s", who(slot->second).c_str(), bot->getPlayerId(), slot->second.target.c_str(), why);
+    say(LogCommander, "%s: bot %d on %s: %s", who(slot->second).c_str(), bot->getPlayerId(), slot->second.target.c_str(), why);
     if (done && slot->second.told.mission.kind == MissionDestroy)
         slot->second.gone = true;
 }
