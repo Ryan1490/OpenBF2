@@ -96,6 +96,16 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Game/AudioSettings.cpp`, `Code/Tests/audio_settings_runtime.cpp`
 
+### Entering a profile does not stop the game for a second
+
+- **Retail:** Every login loads the defaults of the video settings first (`LocalProfileManager::loadCurrentProfile`), and these ask the
+  renderer how fast the computer is (`VideoSettings::detectVideoOptionScheme`). The answer needs the clock of the processor, which
+  `RendDX9.dll` `sub_1000EE70` counts over `Sleep(1000)`, with the whole process held on one core. The menu stands still for that second.
+- **OpenBF2:** The count takes 50 ms. It was always divided by the time that the performance counter says has passed, so the clock comes
+  out the same, and with it the quality that is chosen.
+- **Applies to:** the client on Windows.
+- **Source:** `cpuBenchmarkSpeed` in `Code/BF2/RendDX9/VideoOptions.cpp`.
+
 ### Unsupported stored video mode falls back to the closest supported one
 
 - **Retail:** `VideoOptions::setDynamicOption` accepts only entries of the enumerated resolution and

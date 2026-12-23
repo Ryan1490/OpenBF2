@@ -1348,7 +1348,8 @@ double cpuBenchmarkSpeed()
     const unsigned __int64 startTsc = cpuTimestamp();
     if (!startTsc)
         return 0.0;
-    Sleep(1000);
+    // [CHOSEN, not recovered] Retail fix "Entering a profile does not stop the game for a second" (docs/retail-fixes.md). Retail: Sleep(1000).
+    Sleep(50);
     const unsigned __int64 tscDelta = cpuTimestamp() - startTsc;
     if (!QueryPerformanceCounter(&endQpc))
         return 0.0;
