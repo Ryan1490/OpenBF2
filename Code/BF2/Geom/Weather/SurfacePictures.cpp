@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <vector>
 
 #undef min
@@ -22,7 +23,7 @@ namespace surfaces {
 namespace {
 
 const int kDropSide = 256;
-const int kSnowSide = 512;
+const float kMostSpots = 0.06f;         // how far from its mean the brightness of snow is, as a rule
 
 float bounded(float value) { return std::max(0.0f, std::min(1.0f, value)); }
 unsigned char byteOf(float value) { return static_cast<unsigned char>(bounded(value) * 255.0f + 0.5f); }
@@ -152,34 +153,49 @@ IDirect3DTexture9* makePattern(IDirect3DDevice9* device)
     return textureOf(device, weather::pattern::kSide, weather::pattern::texels());
 }
 
-// Lumps as wide as a hand, longer across the wind that laid them, the crests that it leaves, and grains; a little bluer where it is low.
-IDirect3DTexture9* makeSnow(IDirect3DDevice9* device)
+IDirect3DTexture9* makeSnow(IDirect3DDevice9* device, int side, const std::vector<unsigned char>& texels)
 {
-    std::vector<unsigned char> texels(kSnowSide * kSnowSide * 4);
-    for (int y = 0; y < kSnowSide; ++y)
-        for (int x = 0; x < kSnowSide; ++x)
-        {
-            const float u = (x + 0.5f) / kSnowSide, v = (y + 0.5f) / kSnowSide;
-            float lumps = 0.0f, all = 0.0f, share = 1.0f;
-            for (int cells = 5; cells <= 80; cells *= 2, share *= 0.55f)
-            {
-                lumps += share * smooth(u, v, cells, 2 * cells, 2);
-                all += share;
-            }
-            lumps = (lumps / all - 0.5f) * 1.8f + 0.5f;
-            // Bent by the lumps, or they would show the lattice that they come from.
-            const float bentU = u + 0.05f * lumps, bentV = v + 0.03f * lumps;
-            const float wide = 1.0f - std::fabs(2.0f * smooth(bentU, bentV, 9, 27, 5) - 1.0f), narrow = 1.0f - std::fabs(2.0f * smooth(bentU, bentV, 21, 58, 6) - 1.0f);
-            const float crests = 0.6f * wide * wide + 0.4f * narrow * narrow;
-            const float grains = 0.35f * lattice(x, y, kSnowSide, 3) + 0.65f * smooth(u, v, 128, 128, 4);
-            const float height = bounded(0.62f * lumps + 0.27f * crests + 0.1f * grains), shade = 0.88f + 0.12f * height;
-            unsigned char* const one = &texels[(y * kSnowSide + x) * 4];
-            one[0] = byteOf(shade - 0.03f * (1.0f - height));
-            one[1] = byteOf(shade - 0.012f * (1.0f - height));
-            one[2] = byteOf(shade);
-            one[3] = byteOf(height);
-        }
-    return textureOf(device, kSnowSide, texels);
+    return textureOf(device, side, texels);
+}
+
+void whiten(std::vector<unsigned char>& texels, float strength)
+{
+    const size_t count = texels.size() / 4;
+    double sums[4] = { 0.0, 0.0, 0.0, 0.0 }, squares = 0.0, colours = 0.0;
+    int low = 255, high = 0;
+    for (size_t i = 0; i < count; ++i)
+    {
+        const unsigned char* const one = &texels[4 * i];
+        for (int k = 0; k < 4; ++k)
+            sums[k] += one[k];
+        const double bright = one[0] + one[1] + one[2];
+        squares += bright * bright;
+        colours += std::abs(one[0] - one[1]) + std::abs(one[2] - one[1]);
+        low = std::min<int>(low, one[3]);
+        high = std::max<int>(high, one[3]);
+    }
+    if (!count)
+        return;
+    float usual[4];
+    for (int k = 0; k < 4; ++k)
+        usual[k] = std::max(1.0f, static_cast<float>(sums[k] / count));
+    const double bright = (sums[0] + sums[1] + sums[2]) / count;
+    const float spread = static_cast<float>(std::sqrt(std::max(1.0, squares / count - bright * bright)));
+    // Out of a dark picture a white one would come with spots as strong as on a cow: more than on snow they are not.
+    const float spots = strength * std::min(1.0f, kMostSpots * static_cast<float>(bright) / spread);
+    // What is grey gets the blue that the sky leaves in hollows.
+    const float shares[3] = { 1.25f, 1.0f, 0.65f };
+    const bool grey = colours < 4.0 * count;
+    // The alpha of most textures is something else, or nothing: what shines, or 255 everywhere.
+    const bool says = high - low >= 128 && usual[3] > 32.0f && usual[3] < 223.0f;
+    for (size_t i = 0; i < count; ++i)
+    {
+        unsigned char* const one = &texels[4 * i];
+        const float above = says ? (one[3] - usual[3]) / 255.0f : static_cast<float>(one[0] + one[1] + one[2] - bright) / (6.0f * spread);
+        for (int k = 0; k < 3; ++k)
+            one[k] = byteOf(kSnowWhite * (1.0f + spots * (grey ? shares[k] : 1.0f) * (one[k] / usual[k] - 1.0f)));
+        one[3] = byteOf(0.5f + strength * above);
+    }
 }
 
 } // namespace surfaces

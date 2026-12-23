@@ -26,6 +26,7 @@
 #include "../../Physics/PhysicsSpring.h"
 #include "../../RendMisc/IRenderView.h"
 #include "../../Scene/Object/ObjectManager.h"
+#include "../../Scene/Object/GridSearch.h"
 #include "../../Scene/Object/ObjectPredicator.h"
 #include "../../Scene/Object/PlayerManager.h"
 
@@ -300,7 +301,7 @@ void SplitStep::findInView()
     {
         world::ObjectFlagPredicator predicator(world::IObject::OFIsVisible | world::IObject::OFHasMobilePhysics
                                                | world::IObject::OFIsRootParent);
-        world::objectManager->getObjectsFromGrid(*frustum, m_inView, &predicator, true, 0.0f, 0.0f);
+        world::gridsearch::moving(*frustum, m_inView, predicator);
     }
     world::IPlayer* const player = world::playerManager->getLocalHumanPlayer();
     world::IObject* const vehicle = player ? player->getVehicle() : 0;

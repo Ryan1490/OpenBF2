@@ -52,6 +52,7 @@
 #include "../../Core/LoadTimeline.h"
 #include "../../Core/Jobs.h"
 #include "../Objects/Game/SoldierPoseBatch.h"
+#include "../../Scene/Object/GridSearch.h"
 #include "../../Scene/Object/LineBatch.h"
 #include "../Weather/WeatherEngine.h"
 #include "../GameServer/ServerSettings.h"
@@ -918,6 +919,7 @@ bool BF2Engine::init(const std::string& commandLine)
 #if !DEDICATED
     world::posebatch::registerHost();   // [CHOSEN, not recovered] docs/jobs.md
     world::linebatch::registerHost();   // [CHOSEN, not recovered] docs/jobs.md
+    world::gridsearch::registerHost();  // [CHOSEN, not recovered] docs/grid-search.md
     weather::registerHost();            // [CHOSEN, not recovered] docs/weather.md
 #endif
 
@@ -1074,6 +1076,7 @@ bool BF2Engine::shutdown()
     modern::stop();                     // [CHOSEN, not recovered] docs/graphics-settings.md
     graphics::stopping();
     weather::unregisterHost();          // [CHOSEN, not recovered] docs/weather.md
+    world::gridsearch::unregisterHost();    // [CHOSEN, not recovered] docs/grid-search.md
     world::linebatch::unregisterHost(); // [CHOSEN, not recovered] docs/jobs.md
     world::posebatch::unregisterHost(); // [CHOSEN, not recovered] docs/jobs.md
 #endif

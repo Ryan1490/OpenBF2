@@ -42,6 +42,7 @@ struct Scene
     double   seconds;
     float    sea;                           // its height
     const float* skyAbove;                  // on a clear day, or 0
+    float    snowMetres;                    // that its texture covers
     float    tracks[4];                     // tracks::place
     float    shelter[4];                    // shelter::place
     float    strike[3], strikeLight;        // the way to the lightning, and its light
@@ -64,7 +65,7 @@ inline void skyOnSnow(const Look& look, float light[3])
     const float grey = 0.3f * look.haze[0] + 0.55f * look.haze[1] + 0.15f * look.haze[2];
     const float lit = grey + look.colours.night * std::max(0.0f, 1.3f * look.groundSky - grey);
     for (int k = 0; k < 3; ++k)
-        light[k] = (0.92f + 0.14f * closedSky(look)) * lit * (1.0f + 0.4f * (look.haze[k] / std::max(grey, 0.001f) - 1.0f)) * look.colours.light[k];
+        light[k] = (1.0f + 0.14f * closedSky(look)) * lit * (1.0f + 0.4f * (look.haze[k] / std::max(grey, 0.001f) - 1.0f)) * look.colours.light[k];
 }
 
 inline void fillConstants(const Scene& scene, Constants& c)
@@ -108,6 +109,7 @@ inline void fillConstants(const Scene& scene, Constants& c)
     c[14][0] = ground.middle[0];
     c[14][1] = ground.middle[1];
     c[14][2] = shade ? 1.0f / ground.half : 0.0f;
+    c[14][3] = 1.0f / std::max(0.25f, scene.snowMetres);
 
     // What lies on the ground, before the change that comes over the map and after it.
     const weather::State& state = scene.weather->state();

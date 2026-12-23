@@ -1894,7 +1894,7 @@ include("${BF2_ROOT}/Menu/Modern/ModernMenu.cmake")
 set(BF2_ENGINE_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Code/Shaders")
 file(GLOB BF2_ENGINE_SHADERS CONFIGURE_DEPENDS RELATIVE "${BF2_ENGINE_SHADER_DIR}"
     "${BF2_ENGINE_SHADER_DIR}/*.fx" "${BF2_ENGINE_SHADER_DIR}/*.fxh" "${BF2_ENGINE_SHADER_DIR}/*.wav"
-    "${BF2_ENGINE_SHADER_DIR}/*.txt")
+    "${BF2_ENGINE_SHADER_DIR}/*.ogg" "${BF2_ENGINE_SHADER_DIR}/*.dds" "${BF2_ENGINE_SHADER_DIR}/*.txt")
 list(TRANSFORM BF2_ENGINE_SHADERS PREPEND "${BF2_ENGINE_SHADER_DIR}/" OUTPUT_VARIABLE BF2_ENGINE_SHADER_FILES)
 set(BF2_ENGINE_SHADER_ARCHIVE "${BF2_CLIENT_OUTPUT_DIR}/openbf2_shaders.zip")
 add_custom_command(OUTPUT "${BF2_ENGINE_SHADER_ARCHIVE}"
@@ -3233,6 +3233,18 @@ if(NOT WIN32)
 endif()
 if(BUILD_TESTING)
     add_test(NAME bf2_jobs_check COMMAND bf2_jobs_check)
+endif()
+
+# [TEMP] [CHOSEN, not recovered] Frustum searches for one kind of content (docs/grid-search.md) against BinTreeCuller's shipped one, over
+# random trees, views and changes. No game file is read.
+add_executable(bf2_grid_search_check EXCLUDE_FROM_ALL Code/Tests/grid_search.cpp "${BF2_ROOT}/Scene/Object/BinTreeCuller.cpp"
+    "${BF2_ROOT}/Math/Frustum.cpp" "${BF2_ROOT}/Math/Intersect.cpp" "${BF2_ROOT}/Math/Mat4.cpp" "${BF2_ROOT}/Math/Plane3.cpp"
+    "${BF2_ROOT}/Math/Vec3.cpp")
+bf2_configure_cpp_target(bf2_grid_search_check)
+bf2_set_platform_compat(bf2_grid_search_check)
+bf2_set_image(bf2_grid_search_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_grid_search_check COMMAND bf2_grid_search_check)
 endif()
 
 # [TEMP] [CHOSEN, not recovered] The gas cloud walk the players of a frame share (Game/GameLogic/GasCloudScan.h) against

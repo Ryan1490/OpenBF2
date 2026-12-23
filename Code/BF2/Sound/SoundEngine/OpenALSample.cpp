@@ -1272,13 +1272,14 @@ bool StaticSample::endLoop()
 // StreamingSample
 
 StreamingSample::StreamingSample(const Vec3* position)
-    : OpenALSample(position), m_vorbisFile(0), m_loopsLeft(0), m_bufferIndex(0), m_shared(false), m_frame(0)
+    : OpenALSample(position), m_vorbisFile(0), m_loopsLeft(0), m_bufferIndex(0), m_shared(false), m_frame(0),
+      m_bufferCount(RetailBuffers)
 {
-    m_buffers[0] = m_buffers[1] = m_buffers[2] = m_buffers[3] = 0;
+    std::memset(m_buffers, 0, sizeof(m_buffers));
     m_streaming = true;
 }
 
-// Give the voice back, park the four buffers, close the decoder.
+// Give the voice back, park the buffers, close the decoder.
 // BF2Audio.dll 0x10013ED0.
 StreamingSample::~StreamingSample()
 {
@@ -1289,7 +1290,7 @@ StreamingSample::~StreamingSample()
         releaseSourceToPool(m_source);
         m_source = 0;
     }
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < m_bufferCount; ++i)
         if (m_buffers[i])
             s_streamingBufferPool.push_front(m_buffers[i]);    // _Insert(begin()) - the front
     if (m_vorbisFile)
@@ -1299,10 +1300,54 @@ StreamingSample::~StreamingSample()
     }
 }
 
+// Four buffers are a fifth of a second, and a longer hitch tears a hole in the rain or in the wind of a
+// map. A short recording keeps them: the loop of an engine or of a gun would sound on after its end.
+int StreamingSample::buffersFor(int loops)
+{
+    SoundFile* const file = getSoundFile();
+    const bool isLong = file->m_format.samplesPerSecond > 0
+                        && file->m_numSamples / 10 >= (int) file->m_format.samplesPerSecond;
+    return !loops && isLong && soundmix::enabled() ? MostBuffers : RetailBuffers;
+}
+
+// Two buffers at a time, or four while more than half of them are empty, so the work stays even. A source
+// that ran dry gives all of them back first: started again, it would play once more what it still holds.
+int StreamingSample::refill()
+{
+    ALint processed = 0;
+    al_GetSourcei(m_source, AL_BUFFERS_PROCESSED, &processed);
+    for (; processed > 0; --processed)
+    {
+        ALuint b = 0;
+        al_SourceUnqueueBuffers(m_source, 1, &b);
+        if (b)
+            m_idle.push_back(b);
+    }
+    int filled = 0;
+    const int most = (int) m_idle.size() * 2 > m_bufferCount ? 4 : 2;
+    while (filled < most && !m_idle.empty() && m_loopsLeft > 0)
+    {
+        ALuint b = m_idle.back();
+        if (!bufferData(m_vorbisFile, getSoundFile(), s_streamBuffer, &m_loopsLeft, b, true, m_shared ? &m_frame : 0))
+            break;
+        al_SourceQueueBuffers(m_source, 1, &b);
+        m_idle.pop_back();
+        ++filled;
+    }
+    checkOpenALError("StreamingSample::refill");
+    ALint queued = 0, state = 0;
+    al_GetSourcei(m_source, AL_BUFFERS_QUEUED, &queued);
+    al_GetSourcei(m_source, AL_SOURCE_STATE, &state);
+    if (queued > 0 && state == AL_STOPPED)
+        al_SourcePlay(m_source);
+    return filled;
+}
+
 bool StreamingSample::startBuffers(int startSample, int loops)
 {
     m_loopsLeft = loops ? loops : INT_MAX;
-    for (int i = 0; i < 4; ++i)
+    m_bufferCount = buffersFor(loops);
+    for (int i = 0; i < m_bufferCount; ++i)
         m_buffers[i] = allocateStreamingBuffer();
     m_bufferIndex = 0;
     SoundFile* const file = getSoundFile();
@@ -1323,6 +1368,12 @@ bool StreamingSample::startBuffers(int startSample, int loops)
     else if (streamStart(&m_vorbisFile, getSoundFile(), s_streamBuffer, &m_loopsLeft, startSample,
                     m_source, m_buffers[m_bufferIndex], true))
         ++m_bufferIndex;
+    if (m_bufferCount > RetailBuffers)
+    {
+        m_idle.assign(m_buffers + m_bufferIndex, m_buffers + m_bufferCount);
+        refill();
+        return true;
+    }
     // [CHOSEN, not recovered] Sound rework: retail starts on one buffer of 46 ms and adds one per
     // tick, so a hitch right after an explosion starts tears a hole in it. All four go in now.
     if (soundmix::enabled())
@@ -1335,6 +1386,8 @@ bool StreamingSample::startBuffers(int startSample, int loops)
 // helper recycles processed ones.
 int StreamingSample::updateBuffers()
 {
+    if (m_bufferCount > RetailBuffers)
+        return refill();
     const ALuint next = m_bufferIndex < 4 ? m_buffers[m_bufferIndex] : 0;
     const bool queuedNew = updateSourceBuffers(m_vorbisFile, getSoundFile(), s_streamBuffer, &m_loopsLeft,
                                                m_source, next, true, m_shared ? &m_frame : 0);
@@ -1346,12 +1399,13 @@ int StreamingSample::updateBuffers()
 int StreamingSample::releaseBuffers()
 {
     const int processed = OpenALSample::releaseBuffers();
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < m_bufferCount; ++i)
     {
         if (m_buffers[i])
             s_streamingBufferPool.push_front(m_buffers[i]);   // _Insert(begin()) - the front
         m_buffers[i] = 0;
     }
+    m_idle.clear();
     return processed;
 }
 

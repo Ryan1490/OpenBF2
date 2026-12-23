@@ -51,6 +51,7 @@
 #include "../../Sound/NullSound.h"                        // ISound - setSoundFlags +0x08 / playAt PE +0x18
 #endif
 #include "../Weather/WeatherGround.h"
+#include "../Weather/WeatherTracks.h"
 
 namespace dice {
 namespace hfe {
@@ -353,6 +354,11 @@ void GameLogicCollision::doImpact(int materialA, int materialB, MaterialCollisio
     float decalScale = 1.0f;                                                   // [ebp+34h] = 3F800000h
     if (projectile)
         decalScale = decalSizeModifier(projectile);                            // subtable +0xC8 (1.0f)
+
+    // [CHOSEN, not recovered] docs/weather.md: in snow it leaves a hole. A mod may have a decal for its own snow: that one stays.
+    if (getLowerCase(decalTemplate->getName()).find("snow") == std::string::npos
+        && weather::struck(position, normal.y, static_cast<DecalTemplate*>(decalTemplate)->getSize() * decalScale, materialB))
+        return;
 
     void* decalObject;
     void* collisionMesh;

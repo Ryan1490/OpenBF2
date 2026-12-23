@@ -316,6 +316,14 @@ public:
     void updateObjectInCuller(IObject* object);
     void removeObjectFromCuller(IObject* object);
 
+    // [CHOSEN, not recovered] docs/grid-search.md. For one kind of content (GridSearch.h): getObjectsFromGrid(frustum) if
+    // `collisionObjects`, else getNoCollisionObjectsFromGrid, both testing each object; for kGridMesh, getObjectsFromGridNoCullConst
+    // without that test. A still object may leave a null.
+    void searchGrid(unsigned int wanted, bool collisionObjects, const Frustum& frustum, std::vector<IObject*>& out,
+                    ObjectPredicator* predicator, float fadeStep);
+    // The nodes of the static trees whose content is not what their objects say.
+    unsigned int wrongGridContent() const;
+
 private:
     void getObjectsFromGridByRadiusInternal(bool collisionObjects, bool latencyObjects,
                                             const Vec3& centre, float radius,
@@ -371,13 +379,15 @@ private:
                                     std::vector<IObject*>& out,
                                     ObjectPredicator* predicator,
                                     bool frustumTestEachObject,
-                                    float unused, float fadeStep);
+                                    float unused, float fadeStep,
+                                    unsigned int wanted = 0);   // [CHOSEN, not recovered] docs/grid-search.md
 
     void getObjectsFromGridNoCullConstInternal(bool collisionObjects, const Frustum& frustum,
                                                std::vector<IObject*>& out,
                                                ObjectPredicator* predicator,
                                                bool frustumTestEachObject,
-                                               float unused, float unusedFadeStep);
+                                               float unused, float unusedFadeStep,
+                                               unsigned int wanted = 0);   // the same
 
     // Fades one object, adds it, and recurses into its children.
     void cullAndAddObjectHierarchy(IObject* object, std::vector<IObject*>& out,

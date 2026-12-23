@@ -39,7 +39,9 @@
 #endif
 #include "../Scene/Object/ObjectPredicator.h"
 #include "../Scene/Object/ObjectManager.h"
+#include "../Scene/Object/GridSearch.h"          // [CHOSEN, not recovered] docs/grid-search.md
 #include "../Scene/Object/VisualUpdateBatch.h"   // [CHOSEN, not recovered] docs/jobs.md
+#include "DecalSystem/DecalObject.h"
 #if !defined(_WIN32)
 #include "../Math/Frustum.h"
 #include "../RendDX9/RendDX9Math.h"       // the RendDX9.dll Math copies
@@ -316,6 +318,8 @@ struct ObjectDrawerGeometrySortKey
 {
     bool operator()(world::IObject* lhs, world::IObject* rhs) const
     {
+        if (!lhs || !rhs)       // [CHOSEN, not recovered] docs/grid-search.md. The place of an object without a geometry
+            return false;
         void* const lg = world::object_detail::LayoutAccess::geometry(lhs);
         void* const rg = world::object_detail::LayoutAccess::geometry(rhs);
         if (!lg || !rg)
@@ -398,6 +402,52 @@ void objectDrawerQueryGrid(const void* frustum, ObjectDrawerSet& out,
 #endif
 }
 
+
+// [CHOSEN, not recovered] docs/grid-search.md. Drawing this object changes nothing: objectDrawerVisualDistanceUpdate,
+// objectDrawerDrawObject and objectDrawerDeferredGeometryPass read what is tested here.
+bool objectDrawerIsStill(world::IObject* object)
+{
+    if (world::object_detail::LayoutAccess::geometry(object) || object->getChild() || object->getGeometryPart() > 0
+        || (object->getFlags() & 0x00001000u) != 0)
+        return false;
+    const DecalObject* const decal = static_cast<const DecalObject*>(object->getDecalObject());
+    return !decal || decal->isSettled();
+}
+
+// objectDrawerQueryGrid, then objectDrawerSort. The host may leave a null where a still object was. The sort takes an object without
+// a geometry for the equal of any other, so it gives all others the order that it gave them with the still ones among them.
+template<unsigned int Slot>
+void objectDrawerFindSorted(const ObjectDrawer* self, const void* frustum, ObjectDrawerSet& set,
+                            ObjectDrawerFlagPredicator* predicator, float time)
+{
+    // The culling overlay counts still objects that an occluder hides.
+    const world::GridSearch* const search = self->isCullingDebugEnabled() ? 0 : hostGridSearch();
+    if (!search || !search->drawn(Slot == 0x40, *static_cast<const Frustum*>(frustum), set, time))
+    {
+        objectDrawerQueryGrid<Slot>(frustum, set, predicator, time);
+        objectDrawerSort(set);
+        return;
+    }
+    objectDrawerSort(set);
+    set.erase(std::remove(set.begin(), set.end(), static_cast<world::IObject*>(0)), set.end());
+
+    if (search->checking())
+    {
+        ObjectDrawerSet shipped;
+        objectDrawerQueryGrid<Slot>(frustum, shipped, predicator, 0.0f);        // no time gone by: it fades nothing further
+        objectDrawerSort(shipped);
+        unsigned int at = 0;
+        unsigned int different = 0;
+        for (unsigned int i = 0; i < shipped.size(); ++i)
+        {
+            if (at < set.size() && set[at] == shipped[i])
+                ++at;
+            else if (!objectDrawerIsStill(shipped[i]))
+                ++different;
+        }
+        search->checked(static_cast<unsigned int>(shipped.size()), different + static_cast<unsigned int>(set.size()) - at);
+    }
+}
 
 void objectDrawerBuildOccluders(ObjectDrawer* self, ObjectDrawerSet& set);
 void objectDrawerDebugOccluders(ObjectDrawer* self, ObjectDrawerSet& set);
@@ -653,9 +703,8 @@ void ObjectDrawer::updateVisible(float time)
     ObjectDrawerFlagPredicator predicator(world::IObject::OFIsVisible);   // sub_101C7E90(2)
 
     dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(m_renderView);
-    objectDrawerQueryGrid<0x40>(view->getFrustumPtr(), m_visibleSet, &predicator, time);
-
-    objectDrawerSort(m_visibleSet);
+    // [CHOSEN, not recovered] docs/grid-search.md. Retail: the query of the collision grid, then the sort.
+    objectDrawerFindSorted<0x40>(this, view->getFrustumPtr(), m_visibleSet, &predicator, time);
 
     if (m_byte88)
     {
@@ -703,9 +752,7 @@ void ObjectDrawer::draw(float time)
     objectDrawerClear(m_drawSet);                          // sub_10032330(this+0x40, 0, 0)
 
     dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(m_renderView);
-    objectDrawerQueryGrid<0x4C>(view->getFrustumPtr(), m_drawSet, &predicator, time);
-
-    objectDrawerSort(m_drawSet);
+    objectDrawerFindSorted<0x4C>(this, view->getFrustumPtr(), m_drawSet, &predicator, time);    // [CHOSEN, not recovered] the same
 
     m_dword78 = objectDrawerSetSize(m_drawSet);
 
@@ -1430,6 +1477,15 @@ bool ObjectDrawer::isBoundsOccluded(LocalBoundingBox* bounds)
     return false;
 }
 
+
+// [CHOSEN, not recovered] docs/grid-search.md.
+const world::GridSearch* hostGridSearch()
+{
+    return ::dice::hfe::classManager
+        ? static_cast<const world::GridSearch*>(::dice::hfe::classManager->getSimpleSingleton(
+              renddx9abi::HostString(world::kGridSearchName)))
+        : 0;
+}
 
 // RefFactory_geom_ObjectDrawer - 0x100B0ADE.  operator new(0x8C), the constructor, then
 // queryInterface; the same shape as every other factory in this image.
