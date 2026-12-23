@@ -41,6 +41,38 @@ inline Mat4 carry(const Mat4& bone,const Mat4& oldBase,const Mat4& newBase) {
         localOf(oldBase,ground::sub(ground::pos(bone),ground::pos(oldBase))))));
     return dst;
 }
+struct Q { float x,y,z,w; };
+inline float scalar(Q a,Q b) { return a.x*b.x+a.y*b.y+a.z*b.z+a.w*b.w; }
+inline Q blend(Q a,Q b,float t) {
+    const float s=scalar(a,b)<0?-t:t;
+    const float u=1-t;
+    const Q q={a.x*u+b.x*s,a.y*u+b.y*s,a.z*u+b.z*s,a.w*u+b.w*s};
+    const float k=1.f/std::sqrt(scalar(q,q));
+    return {q.x*k,q.y*k,q.z*k,q.w*k};
+}
+inline Q rotation(const Mat4& m) {
+    const auto& a=m.m;
+    const float trace=a[0]+a[5]+a[10];
+    if (trace>0) {
+        const float k=2*std::sqrt(1+trace);
+        return {(a[9]-a[6])/k,(a[2]-a[8])/k,(a[4]-a[1])/k,k*.25f};
+    }
+    int i=a[5]>a[0]?1:0;
+    if (a[10]>a[i*5]) i=2;
+    const int j=(i+1)%3,k=(i+2)%3;
+    const float s=2*std::sqrt(1+a[5*i]-a[5*j]-a[5*k]);
+    float v[3];
+    v[i]=s*.25f;
+    v[j]=(a[4*i+j]+a[4*j+i])/s;
+    v[k]=(a[4*i+k]+a[4*k+i])/s;
+    return {v[0],v[1],v[2],(a[4*k+j]-a[4*j+k])/s};
+}
+inline void axes(Mat4& dst,Q q) {
+    const float x=q.x,y=q.y,z=q.z,w=q.w;
+    putRow(dst,0,{1-2*(y*y+z*z),2*(x*y-z*w),2*(x*z+y*w)});
+    putRow(dst,4,{2*(x*y+z*w),1-2*(x*x+z*z),2*(y*z-x*w)});
+    putRow(dst,8,{2*(x*z-y*w),2*(y*z+x*w),1-2*(x*x+y*y)});
+}
 struct Rise {
     Mat4 prone[14];
     double time, start;
@@ -68,7 +100,12 @@ struct Rise {
             m=i<13 && lower?lower[i]:src[i];
             if (w==1) m=prone[i];
             else {
-                visual::orient(m,prone[i],w);
+                const Q a=rotation(m),b=rotation(prone[i]);
+                if (!(std::fabs(scalar(a,a)-1)<.01f && std::fabs(scalar(b,b)-1)<.01f)) {
+                    rising=false;
+                    return false;
+                }
+                axes(m,blend(a,b,w));
                 const V d=ground::sub(ground::pos(prone[i]),ground::pos(m));
                 ground::put(m,ground::add(ground::pos(m),ground::mul(d,w)));
             }

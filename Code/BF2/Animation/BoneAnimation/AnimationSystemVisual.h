@@ -22,7 +22,7 @@ struct VisualBinding {
         auto* clip=bundle->getAnimation(0);
         return clip && clip->m_loaded && !clip->m_jitterChance && clip->length>.01f &&
             clip->length<120 && std::fabs(clip->length*clip->m_invLength-1)<.001f &&
-            clip->m_boneCount && clip->m_boneCount<=256 && clip->m_maxBoneId<256 &&
+            clip->m_boneCount>0 && clip->m_boneCount<=256 && clip->m_maxBoneId<256 &&
             clip->m_boneIds && clip->m_boneIdToIndex && clip->m_compressed.boneData &&
             clip->m_compressed.boneCount==clip->m_boneCount && clip->m_compressed.frameCount>1;
     }
@@ -49,7 +49,7 @@ struct VisualBinding {
         for (int i=14;i<=63 && i<=int(clip.m_maxBoneId);++i) if (group(i)&mask) {
             const unsigned id=clip.m_boneIdToIndex[i];
             if (id==0xffff) continue;
-            if (id>=clip.m_boneCount || clip.m_boneIds[id]!=i) return false;
+            if (id>=unsigned(clip.m_boneCount) || clip.m_boneIds[id]!=i) return false;
             hfe::Quat q{};
             hfe::Vec3 t{};
             clip.getValue(i,time,q,t,1.f);
@@ -85,7 +85,7 @@ struct VisualBinding {
         if (!valid(b) || b->isLooping || !b->m_events.empty() ||
             std::fabs(b->length-b->getAnimation(0)->length)>.001f) return nullptr;
         const auto* clip=b->getAnimation(0);
-        for (unsigned i=0;i<clip->m_boneCount;++i) {
+        for (int i=0;i<clip->m_boneCount;++i) {
             const unsigned id=clip->m_boneIds[i];
             if (id>clip->m_maxBoneId || clip->m_boneIdToIndex[id]!=i ||
                 !(id>=11 && id<=30 || id>=45 && id<=47 || id>=72 && id<=74)) return nullptr;

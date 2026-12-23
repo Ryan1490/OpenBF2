@@ -42,5 +42,13 @@ int main() {
         assert(!rise.step(src,nullptr,compatible|2,503,3.02,out));
         assert(!rise.step(src,nullptr,0,504,3.03,out));
     }
-    std::puts("4.5 stand/crouch, live grip, discontinuity, 30-240 Hz OK");
+    Rise half{};
+    Mat4 base[80],shown[80]; init(base);
+    assert(!half.step(base,nullptr,compatible|2,1,1,shown));
+    axes(base[13],{1,0,0,0});
+    assert(half.step(base,nullptr,compatible,2,1.01,shown));
+    assert(half.step(base,nullptr,compatible,3,1.0875,shown));
+    assert(std::fabs(shown[13].m[5])<.001f);
+    assert(std::fabs(std::fabs(shown[13].m[6])-1)<.001f);
+    std::puts("4.5 stand/crouch, live grip, half turn, discontinuity, 30-240 Hz OK");
 }

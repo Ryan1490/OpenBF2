@@ -91,6 +91,14 @@ struct Catalog {
     }
     struct Binding { const void* key; const void* manager; const char* name; };
     Binding bound[1024]{};
+    // Index destination names per template at load time. Use 1-based
+    // slot IDs to retain cheap zero initialization and bounded probes.
+    unsigned short destinations[1024]{};
+    unsigned nameHash(const void* manager,const char* text) const {
+        unsigned n=hash(manager);
+        for (;*text;++text) n=33*n+unsigned(*text>='A'&&*text<='Z'?*text+32:*text);
+        return n&1023;
+    }
     unsigned hash(const void* key) const {
         const auto n=reinterpret_cast<std::uintptr_t>(key)>>4;
         return unsigned(n^(n>>10))&1023;
@@ -100,10 +108,19 @@ struct Catalog {
             const char* n=i>=size?signals[i-size].name:
                 feet::same(text,rows[i].source)?rows[i].source:rows[i].clip;
             if (!feet::same(n,text)) continue;
-            if (!n) continue;
             for (unsigned j=0;j<16;++j) {
-                auto& b=bound[(hash(key)+j)&1023];
-                if (!b.key) { b={key,manager,n}; return; }
+                const unsigned slot=(hash(key)+j)&1023;
+                auto& b=bound[slot];
+                if (b.key) continue;
+                const unsigned start=nameHash(manager,n);
+                for (unsigned k=0;k<16;++k) {
+                    auto& targetId=destinations[(start+k)&1023];
+                    if (targetId) continue;
+                    targetId=static_cast<unsigned short>(slot+1);
+                    b={key,manager,n};
+                    return;
+                }
+                return;
             }
             return;
         }
@@ -112,7 +129,13 @@ struct Catalog {
         if (!size && !signalCount) return;
         for (unsigned j=0;j<16;++j) {
             auto& b=bound[(hash(key)+j)&1023];
-            if (b.key==key) b={};
+            if (b.key!=key) continue;
+            const unsigned start=nameHash(b.manager,b.name);
+            for (unsigned k=0;k<16;++k) {
+                auto& id=destinations[(start+k)&1023];
+                if (id && &bound[id-1]==&b) id=0;
+            }
+            b={};
         }
     }
     const Binding* find(const void* key) const {
@@ -132,8 +155,13 @@ struct Catalog {
         return best;
     }
     const void* target(const Binding& from,const Rule& rule) const {
-        for (const auto& b:bound)
+        const unsigned start=nameHash(from.manager,rule.clip);
+        for(unsigned j=0;j<16;++j) {
+            const unsigned id=destinations[(start+j)&1023];
+            if (!id) continue;
+            const auto& b=bound[id-1];
             if (b.manager==from.manager && b.key && feet::same(b.name,rule.clip)) return b.key;
+        }
         return nullptr;
     }
 };

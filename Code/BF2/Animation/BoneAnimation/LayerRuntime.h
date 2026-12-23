@@ -127,9 +127,10 @@ inline void update(const Input& input) {
         VisualBinding::route(input.system,context,f.action);
 #if defined(BF2_ANIM_GESTURES) && BF2_ANIM_GESTURES && defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG
     auto& g=s.gesture;
+    if (f.action.count) g={};
     const bool priority=input.loading || input.firing || input.aiming || s.hurt ||
                         context.gait==3 || context.pose==2 || context.equipment==1 ||
-                        context.equipment==3 || f.action.count;
+                        context.equipment==3;
     if (g.code && g.advance(input.dt,priority)) {
         const auto* bundle=VisualBinding::gesture(input.system,g.code,g.variant);
         if (!bundle || !VisualBinding::sample(*bundle,g.time,Support|Head,g.weight,f.action))

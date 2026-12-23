@@ -40,6 +40,7 @@
 #define BF2_BODY_COPY 1
 #if defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
 #include "VisualAdditive.h"
+#include <cstdlib>
 #endif
 #endif
 #if defined(BF2_GROUND_IK) && BF2_GROUND_IK
@@ -1621,8 +1622,24 @@ void SkinnedMesh::updateBonePalettes()
         static const auto bodyFrame=reinterpret_cast<ReadBody>(
             GetProcAddress(GetModuleHandleW(nullptr),"BF2_DisplayLayersV1"));
         body::Frame layers;
-        if ((unsigned(snapshot)&body::compatible) && bodyFrame &&
-            bodyFrame(m_boneTransforms,snapshot,&layers) && layers.active()) {
+        const bool available=(unsigned(snapshot)&body::compatible) && bodyFrame &&
+            bodyFrame(m_boneTransforms,snapshot,&layers) && layers.active();
+        // [TEMP] #17. Local scripted validation only. Drop this trace once
+        // the player/observer trials include both a reload and a get-up.
+        static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+        if (scripted && (unsigned(snapshot)&locomotion::local)) {
+            static thread_local unsigned serial=0;
+            const unsigned next=unsigned(snapshot>>32);
+            if (next!=serial && next<6000 && (complete || next%6==0)) {
+                serial=next;
+                std::fprintf(stderr,"BF2_BODY serial=%u pose=%u rig=%d rise=%d active=%d tracks=%u breath=%.4f kick=%.4f hit=%.4f\n",
+                    next,unsigned(snapshot)&3,int((unsigned(snapshot)&body::compatible)!=0),
+                    int(complete),int(available),available?layers.action.count:0,
+                    available?layers.response.breath:0,available?layers.response.kick:0,
+                    available?layers.response.hit:0);
+            }
+        }
+        if (available) {
             if (!complete) for (int i=0;i<80;i++)
                 display[i]=lower && i<13?lower[i]:m_boneTransforms[i];
             complete=body::compose(display,layers) || complete;
