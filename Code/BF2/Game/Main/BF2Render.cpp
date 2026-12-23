@@ -306,12 +306,8 @@ bool g_demoTraceCameraValid = false;
 // on the render thread for its FOV override only. Never return pointers
 // into the soldier or write through the source view.
 extern "C" __declspec(dllexport) bool BF2_WeaponViewV1(const float* src,float* dst) {
-    if (!firstview::enabled() || !src || !dst || src==dst) return false;
-    const auto& o=firstview::local().out;
-    if (!o.x && !o.y && !o.z) return false;
-    std::memcpy(dst,src,16*sizeof(float));
-    firstview::offsetWeapon(dst,o);
-    return true;
+    return firstview::enabled() &&
+           firstview::makeWeaponView(src,dst,firstview::local().out);
 }
 
 static void composeFirstPerson(world::IPlayer* player,float dt,float fov,float* matrix) {

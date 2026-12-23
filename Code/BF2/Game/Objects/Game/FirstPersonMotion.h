@@ -56,8 +56,14 @@ inline void rollView(float* m,float degrees) {
         m[i+4]=s*right+c*up;
     }
 }
-inline void offsetWeapon(float* m,const Output& o) {
-    for (int i=0;i<3;++i) m[12+i]+=o.x*m[i]+o.y*m[4+i]+o.z*m[8+i];
+inline bool makeWeaponView(const float* src,float* dst,const Output& o) {
+    if (!src || !dst || src==dst || (!o.x && !o.y && !o.z)) return false;
+    std::memcpy(dst,src,16*sizeof(float));
+    for (int i=0;i<3;++i)
+        dst[12+i]+=o.x*src[i]+o.y*src[4+i]+o.z*src[8+i];
+    // At large world coordinates a settling spring can be smaller than
+    // one float step. Only override the view for a representable shift.
+    return dst[12]!=src[12] || dst[13]!=src[13] || dst[14]!=src[14];
 }
 
 // A critically damped spring with the exact solution for a constant
