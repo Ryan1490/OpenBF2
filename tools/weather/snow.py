@@ -46,9 +46,15 @@ def heights():
             + broken * (0.22 * blurred(lumps, 2.4) + 0.07 * blurred(crumbs, 1.2)) + 0.006 * noise(10, 90, 300, 0.8))
 
 
+def grains():
+    """Crystals, some of them brighter than the rest: nothing else is as small as what one sees before one's feet."""
+    fine = 0.75 * noise(11, 150, 512, 0.0) + 0.65 * noise(12, 60, 260, 0.6)
+    return np.clip(fine + 0.35 * np.maximum(noise(13, 200, 512, 0.0) - 1.6, 0.0) ** 1.5, -2.5, 4.0)
+
+
 def brightness(high):
-    """What the sky leaves in hollows of four sizes."""
-    light = np.full_like(high, 0.93)
+    """What the sky leaves in hollows of four sizes, and grains."""
+    light = 0.9 + 0.024 * grains()
     for texels, share in ((2, 0.35), (5, 0.55), (13, 0.6), (36, 0.45)):
         above = high - blurred(high, texels)
         light += 0.024 * share * np.where(above < 0.0, above, 0.45 * above) / above.std()

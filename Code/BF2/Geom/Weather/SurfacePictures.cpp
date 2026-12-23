@@ -23,7 +23,9 @@ namespace surfaces {
 namespace {
 
 const int kDropSide = 256;
-const float kMostSpots = 0.06f;         // how far from its mean the brightness of snow is, as a rule
+// How far from its mean the brightness of snow is, as a rule: in patches wider than a hand, and in the lumps and grains within them.
+const float kPatches = 0.06f, kGrains = 0.07f;
+const float kMostGrain = 1.5f;          // what a soft picture gets of its own
 
 float bounded(float value) { return std::max(0.0f, std::min(1.0f, value)); }
 unsigned char byteOf(float value) { return static_cast<unsigned char>(bounded(value) * 255.0f + 0.5f); }
@@ -158,6 +160,43 @@ IDirect3DTexture9* makeSnow(IDirect3DDevice9* device, int side, const std::vecto
     return textureOf(device, side, texels);
 }
 
+namespace {
+
+// The mean of all that is up to `reach` texels away, across and down. The picture goes on at its edges.
+void soften(std::vector<float>& values, int side, int reach)
+{
+    std::vector<float> line(side);
+    std::vector<float> across(values.size());
+    const float share = 1.0f / (2 * reach + 1);
+    for (int y = 0; y < side; ++y)
+    {
+        const float* const from = &values[static_cast<size_t>(y) * side];
+        float sum = 0.0f;
+        for (int x = -reach; x <= reach; ++x)
+            sum += from[(x + side) % side];
+        for (int x = 0; x < side; ++x)
+        {
+            across[static_cast<size_t>(y) * side + x] = sum * share;
+            sum += from[(x + reach + 1) % side] - from[(x - reach + side) % side];
+        }
+    }
+    for (int y = -reach; y <= reach; ++y)
+        for (int x = 0; x < side; ++x)
+            line[x] += across[static_cast<size_t>((y + side) % side) * side + x];
+    for (int y = 0; y < side; ++y)
+    {
+        const float* const comes = &across[static_cast<size_t>((y + reach + 1) % side) * side];
+        const float* const goes = &across[static_cast<size_t>((y - reach + side) % side) * side];
+        for (int x = 0; x < side; ++x)
+        {
+            values[static_cast<size_t>(y) * side + x] = line[x] * share;
+            line[x] += comes[x] - goes[x];
+        }
+    }
+}
+
+} // namespace
+
 void whiten(std::vector<unsigned char>& texels, float strength)
 {
     const size_t count = texels.size() / 4;
@@ -181,8 +220,26 @@ void whiten(std::vector<unsigned char>& texels, float strength)
         usual[k] = std::max(1.0f, static_cast<float>(sums[k] / count));
     const double bright = (sums[0] + sums[1] + sums[2]) / count;
     const float spread = static_cast<float>(std::sqrt(std::max(1.0, squares / count - bright * bright)));
-    // Out of a dark picture a white one would come with spots as strong as on a cow: more than on snow they are not.
-    const float spots = strength * std::min(1.0f, kMostSpots * static_cast<float>(bright) / spread);
+    // Out of a dark picture a white one would come with patches as strong as on a cow: more than on snow they are not. But its grains are
+    // what makes it sharp, and those stay.
+    const auto brightness = [&](size_t i) {
+        return static_cast<float>((texels[4 * i] + texels[4 * i + 1] + texels[4 * i + 2]) / std::max(3.0, bright) - 1.0);
+    };
+    const int side = static_cast<int>(std::sqrt(static_cast<double>(count)) + 0.5);
+    std::vector<float> patches(count);
+    for (size_t i = 0; i < count; ++i)
+        patches[i] = brightness(i);
+    if (static_cast<size_t>(side) * side == count && side >= 64)
+        soften(patches, side, side / 64);
+    double inPatches = 0.0, inGrains = 0.0;
+    for (size_t i = 0; i < count; ++i)
+    {
+        const double grain = brightness(i) - patches[i];
+        inPatches += patches[i] * patches[i];
+        inGrains += grain * grain;
+    }
+    const float ofPatches = strength * std::min(1.0f, kPatches / static_cast<float>(std::sqrt(std::max(1.0e-6, inPatches / count))));
+    const float ofGrains = strength * std::min(kMostGrain, kGrains / static_cast<float>(std::sqrt(std::max(1.0e-6, inGrains / count))));
     // What is grey gets the blue that the sky leaves in hollows.
     const float shares[3] = { 1.25f, 1.0f, 0.65f };
     const bool grey = colours < 4.0 * count;
@@ -192,8 +249,10 @@ void whiten(std::vector<unsigned char>& texels, float strength)
     {
         unsigned char* const one = &texels[4 * i];
         const float above = says ? (one[3] - usual[3]) / 255.0f : static_cast<float>(one[0] + one[1] + one[2] - bright) / (6.0f * spread);
+        // Of its colours a half: compressed pictures have more of them than snow has.
+        const float here = brightness(i), lit = ofPatches * patches[i] + ofGrains * (here - patches[i]);
         for (int k = 0; k < 3; ++k)
-            one[k] = byteOf(kSnowWhite * (1.0f + spots * (grey ? shares[k] : 1.0f) * (one[k] / usual[k] - 1.0f)));
+            one[k] = byteOf(kSnowWhite * (1.0f + (grey ? shares[k] * lit : lit + 0.5f * ofPatches * (one[k] / usual[k] - 1.0f - here))));
         one[3] = byteOf(0.5f + strength * above);
     }
 }

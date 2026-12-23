@@ -562,6 +562,23 @@ int whitens(const char* what, std::vector<unsigned char> texels, const int (&wan
     return 0;
 }
 
+// Snow with patches a third darker and with grains of six hundredths: the patches fade, the grains stay.
+int keepsGrains()
+{
+    const int side = 128;
+    std::vector<unsigned char> texels(side * side * 4);
+    for (int i = 0; i < side * side; ++i)
+        texels[4 * i] = texels[4 * i + 1] = texels[4 * i + 2] = static_cast<unsigned char>((i / side < side / 2 ? 120.0f : 80.0f) * ((i % side + i / side) % 2 ? 1.06f : 0.94f) + 0.5f),
+        texels[4 * i + 3] = 255;
+    geom::surfaces::whiten(texels, 1.0f);
+    const auto at = [&](int x, int y) { return static_cast<float>(texels[(y * side + x) * 4 + 1]) + texels[(y * side + x + 1) * 4 + 1]; };
+    const auto between = [&](int x, int y) { return std::fabs(static_cast<float>(texels[(y * side + x) * 4 + 1]) - texels[(y * side + x + 1) * 4 + 1]); };
+    const float patches = std::fabs(at(40, 32) - at(40, 96)) / (at(40, 32) + at(40, 96)) * 2.0f, grains = between(40, 32) / at(40, 32) * 2.0f;
+    if (patches < 0.16f && patches > 0.04f && grains > 0.1f && grains < 0.14f)
+        return 0;
+    return std::printf("FAILED whiten: patches %.3f (0.04 to 0.16), grains %.3f (0.10 to 0.14)\n", patches, grains), 1;
+}
+
 // The engine's own snow, or that of a mod: WEATHER_SNOW="c:/snow.dds 4.5 1", with the metres that it covers and its strength.
 IDirect3DTexture9* snowAsked(IDirect3DDevice9* d3d, LoadTexture load, float& metres)
 {
@@ -600,7 +617,9 @@ int main(int count, char** words)
     fx::Settings settings = { geom::clouds::Full, true, 1.0f, true, detail, 3, detail };
     const geom::clouds::Detail clouds = static_cast<geom::clouds::Detail>(detail - 1);
     settings.clouds = clouds;
-    const int width = 1280, height = 536;
+    // OPENBF2_BENCH_WIDE=1: as large as a wide screen, for what is seen of a texture from near.
+    const bool wide = std::getenv("OPENBF2_BENCH_WIDE") != 0;
+    const int width = wide ? 3440 : 1280, height = wide ? 1440 : 536;
     std::string paints;
     int first = 4;
     if (count > 5 && std::strcmp(words[4], "-paints") == 0)
@@ -674,7 +693,7 @@ int main(int count, char** words)
     IDirect3DTexture9* large = 0;
     Scenery scenery(d3d, boxes, kBoxes);
     int wrong = whitens("dark and blue", { 40, 60, 90, 255, 60, 90, 135, 255 }, { 192, 192, 192, 85, 216, 216, 216, 170 })
-              + whitens("grey, and how high it is", { 100, 100, 100, 0, 200, 200, 200, 255 }, { 189, 192, 196, 0, 219, 216, 212, 255 });
+              + keepsGrains() + whitens("grey, and how high it is", { 100, 100, 100, 0, 200, 200, 200, 255 }, { 189, 192, 196, 0, 219, 216, 212, 255 });
     const auto bindMaps = [&]() {
         bind(d3d, 12, roofs, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
         bind(d3d, 11, drops, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
@@ -682,7 +701,7 @@ int main(int count, char** words)
         bind(d3d, 9, geom::clouds::ground().texture, D3DTEXF_NONE, D3DTADDRESS_CLAMP);
         bind(d3d, 8, flakes, D3DTEXF_LINEAR, D3DTADDRESS_WRAP);
         d3d->SetSamplerState(8, D3DSAMP_MINFILTER, D3DTEXF_ANISOTROPIC);
-        d3d->SetSamplerState(8, D3DSAMP_MAXANISOTROPY, 8);
+        d3d->SetSamplerState(8, D3DSAMP_MAXANISOTROPY, 16);
         bind(d3d, 7, geom::tracks::texture(), D3DTEXF_NONE, D3DTADDRESS_WRAP);
         for (DWORD sampler = 13; sampler < 16; ++sampler)
             bind(d3d, sampler, shadows.depth, D3DTEXF_NONE, D3DTADDRESS_CLAMP);

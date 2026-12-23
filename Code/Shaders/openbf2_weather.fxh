@@ -68,6 +68,7 @@ sampler WeatherSnow : register(s8);
 sampler WeatherTracks : register(s7);
 
 #define SNOW_WHITE 0.8                  // Geom/Weather/SurfacePictures.h
+#define SNOW_GRAIN 4.7                  // times as fine as it is, it is seen from near once more
 // A map has a light for its ground, one for what is built there, one for its trees and one for what moves, each for paints of its own. Snow is
 // as white on all of them: the sky lights it as WeatherData[29] says, and the sun by so much of what each of them gets.
 #define GROUND_SNOW_SUN 1.15
@@ -670,13 +671,25 @@ float3 WeatheredOpen(OpenSurface s, uniform bool close, out float covered)
 		if (close)
 		{
 			uv /= 0.137;
-			right /= 0.55;
-			down /= 0.55;
+			right *= 0.75 / 0.55;       // a little sharper than each pixel needs
+			down *= 0.75 / 0.55;
 			float4 here = tex2Dgrad(WeatherSnow, uv.xy, right, down);
 			along = tex2Dgrad(WeatherSnow, uv.xy + float2(0.005, 0.0), right, down).a;
 			across = tex2Dgrad(WeatherSnow, uv.xy + float2(0.0, 0.005), right, down).a;
 			white *= here.rgb / SNOW_WHITE;
 			bent.xz += (here.a - float2(along, across)) * 1.5;
+			#if !defined(SNOW_WITHOUT_GRAIN)
+			// Who looks at the ground before his feet sees grains where a texture of a few metres has none left: the same picture finer, and
+			// askew to itself. Further away its smaller levels take it back.
+			float2 finer = float2(uv.x * 0.8 - uv.y * 0.6, uv.x * 0.6 + uv.y * 0.8) * SNOW_GRAIN;
+			right = float2(right.x * 0.8 - right.y * 0.6, right.x * 0.6 + right.y * 0.8) * SNOW_GRAIN;
+			down = float2(down.x * 0.8 - down.y * 0.6, down.x * 0.6 + down.y * 0.8) * SNOW_GRAIN;
+			here = tex2Dgrad(WeatherSnow, finer, right, down);
+			along = tex2Dgrad(WeatherSnow, finer + float2(0.004, 0.003), right, down).a;
+			across = tex2Dgrad(WeatherSnow, finer + float2(-0.003, 0.004), right, down).a;
+			white *= 0.25 + dot(here.rgb, 0.25 / SNOW_WHITE);      // no colours: those are noise by now
+			bent.xz += (here.a - float2(along, across)) * 0.7;
+			#endif
 		}
 	}
 	float2 lean = normalize(bent).xz;
