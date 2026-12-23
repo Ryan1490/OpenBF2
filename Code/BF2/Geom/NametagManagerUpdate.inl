@@ -922,6 +922,9 @@ bool NametagManager::isEnemyInSight(NametagItem* item)
 {
     world::IPlayer* const player = static_cast<PlayerNametagItem*>(item)->m_player.get();
     world::IObject* const vehicle = player->getVehicle();                   // PE +0x44
+    // [CHOSEN, not recovered] docs/weather.md: no name shows in a fog that hides who has it.
+    if (weatherfx::active() && vehicle && !weatherfx::findable(vehicle->getAbsolutePosition()))
+        return false;
     if (m_targetRoot == rootParent(vehicle))
         return true;
 

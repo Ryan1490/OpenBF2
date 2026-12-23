@@ -1526,8 +1526,8 @@ private:
     bool noticeOtherEdits();
     void freshenNavmesh();
     void followNavmesh();
-    // Whether something else than the mesh has been changed, and not undone.
-    bool changedMoreThanNavmesh() const;
+    // Whether something has been changed, and not undone, that a level in archives cannot save: neither the mesh nor the weather.
+    bool changedWhatIsPacked() const;
     // The level's folder on disk, "" when it has none in this mod.
     std::string folderOnDisk() const;
     std::shared_ptr<LevelNavmesh>   m_navmesh;

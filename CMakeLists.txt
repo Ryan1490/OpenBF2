@@ -1893,7 +1893,8 @@ include("${BF2_ROOT}/Menu/Modern/ModernMenu.cmake")
 # [CHOSEN, not recovered] docs/engine-shaders.md: the engine's own shaders, one archive beside BF2.exe.
 set(BF2_ENGINE_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Code/Shaders")
 file(GLOB BF2_ENGINE_SHADERS CONFIGURE_DEPENDS RELATIVE "${BF2_ENGINE_SHADER_DIR}"
-    "${BF2_ENGINE_SHADER_DIR}/*.fx" "${BF2_ENGINE_SHADER_DIR}/*.fxh" "${BF2_ENGINE_SHADER_DIR}/*.wav")
+    "${BF2_ENGINE_SHADER_DIR}/*.fx" "${BF2_ENGINE_SHADER_DIR}/*.fxh" "${BF2_ENGINE_SHADER_DIR}/*.wav"
+    "${BF2_ENGINE_SHADER_DIR}/*.txt")
 list(TRANSFORM BF2_ENGINE_SHADERS PREPEND "${BF2_ENGINE_SHADER_DIR}/" OUTPUT_VARIABLE BF2_ENGINE_SHADER_FILES)
 set(BF2_ENGINE_SHADER_ARCHIVE "${BF2_CLIENT_OUTPUT_DIR}/openbf2_shaders.zip")
 add_custom_command(OUTPUT "${BF2_ENGINE_SHADER_ARCHIVE}"
@@ -2021,7 +2022,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             RendDX9/BF2Render.cpp RendDX9/FrameMeasure.cpp RendDX9/PostProductionFrameWork.cpp RendDX9/RendDX9Init.cpp
             RendDX9/BufferManager.cpp RendDX9/QueryManager.cpp RendDX9/RendDX9Types.cpp
             RendDX9/Texture.cpp RendDX9/TextureManager.cpp RendDX9/TextureAtlas/TextureAtlas.cpp
-            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/SightDotDraw.cpp
+            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/DeepPicture.cpp RendDX9/SightDotDraw.cpp
             RendDX9/ResourceManager.cpp RendDX9/ResourceTracer.cpp RendDX9/VideoOptions.cpp
             RendDX9/Effect.cpp RendDX9/DiceEffect.cpp
             RendDX9/FXParameter.cpp RendDX9/ShaderManager.cpp RendDX9/StateManager.cpp
@@ -2045,8 +2046,10 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/SurroundingPatchEditable.cpp Geom/TerrainLightSampling.cpp
             Geom/LightmapGeneration/LightmapGeneration.cpp
             Geom/LightmapGeneration/MeshLightSampling.cpp Geom/ObjectDrawer.cpp
-            Geom/XpLightManager.cpp Geom/SunShadows.cpp Geom/Weather/WeatherFx.cpp Geom/Weather/WeatherDraw.cpp Geom/Weather/WeatherMirrors.cpp
-            Game/Weather/Weather.cpp Geom/LightMerger.cpp Geom/LightGeometry.cpp Geom/MeshOptimizer.cpp
+            Geom/XpLightManager.cpp Geom/SunShadows.cpp Geom/Weather/WeatherFx.cpp Geom/Weather/WeatherDraw.cpp Geom/Weather/WeatherMirrors.cpp Geom/Weather/SnowInAir.cpp
+            Geom/Weather/CloudField.cpp Geom/Weather/CloudPictures.cpp Geom/Weather/AirPictures.cpp Geom/Weather/ShelterPictures.cpp Geom/Weather/SurfacePictures.cpp
+            Geom/Weather/TrackPictures.cpp
+            Game/Weather/Weather.cpp Game/Weather/WeatherPattern.cpp Game/Weather/WeatherLand.cpp Geom/LightMerger.cpp Geom/LightGeometry.cpp Geom/MeshOptimizer.cpp
             Geom/BundledMeshOptimizer.cpp Geom/StaticMeshOptimizer.cpp Geom/NametagManager.cpp Geom/NameTagRenderer.cpp
             Geom/Overgrowth/OverGrowth.cpp Geom/Overgrowth/OverGrowthLoad.cpp
             Geom/Overgrowth/OverGrowthCells.cpp Geom/Overgrowth/OverGrowthCellRender.cpp
@@ -5170,6 +5173,7 @@ if(BUILD_TESTING AND MSVC)
         "${BF2_ROOT}/Core/StringUtil.cpp"
         "${BF2_ROOT}/Core/Debug.cpp"
         "${BF2_ROOT}/Core/Globals.cpp"
+        "${BF2_ROOT}/Core/FrameClock.cpp"
     )
     target_compile_options(bf2_runtime_pair PRIVATE /Gy)
     target_link_options(bf2_runtime_pair PRIVATE /OPT:REF)

@@ -59,10 +59,15 @@ const Setting kSettings[] =
     { "video.lighting",         "light",    VideoRecord,     "lighting",                         "1 2 3",                             "3 2 2 3 3",                          NextLevel,  0, 2, 0, false },
     { "video.lights",           "light",    VideoRecord,     "lights",                           "0 1 2 3",                           "3 1 2 3 3",                          NextLevel,  2, 1, 0, false },
     { "video.effects",          "light",    VideoRecord,     "effects",                          "1 2 3",                             "3 1 2 3 3",                          NextLevel,  1, 2, 0, false },
-
+    { "image.fineColors",       "light",    ConsoleProperty, "openbf2.image.fineColors",         "0 1",                               "0 0 0 0 1",                          AtOnce,     0, 1, 3, false },
     { "light.sunRays",          "light",    ConsoleProperty, "openbf2.sunRays.enabled",          "0 1",                               "-",                                  AtOnce,     0, 1, 0, false },
 
-    { "weather.surfaces",       "weather",  ConsoleProperty, "openbf2.weatherLook.surfaces",     "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 2, 0, false },
+    { "weather.clouds",         "weather",  ConsoleProperty, "openbf2.weatherLook.clouds",       "0 1 2 3",                           "2 0 1 2 3",                          AtOnce,     0, 2, 1, false },
+    { "weather.cloudShade",     "weather",  ConsoleProperty, "openbf2.weatherLook.cloudShade",   "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 1, 0, false },
+    { "weather.fog",            "weather",  ConsoleProperty, "openbf2.weatherLook.fog",          "1 2 3 4",                           "4 1 2 4 4",                          AtOnce,     0, 2, 1, false },
+    { "weather.ground",         "weather",  ConsoleProperty, "openbf2.weatherLook.ground",       "1 2 3 4",                           "3 1 2 3 4",                          AtOnce,     0, 2, 0, false },
+    { "weather.surfaces",       "weather",  ConsoleProperty, "openbf2.weatherLook.surfaces",     "0 1",                               "1 1 1 1 1",                          AtOnce,     0, 2, 0, false },
+    { "weather.tracks",         "weather",  ConsoleProperty, "openbf2.weatherLook.tracks",       "0 1 2 3",                           "2 0 1 2 3",                          AtOnce,     1, 1, 2, false },
     { "weather.drops",          "weather",  ConsoleProperty, "openbf2.weatherLook.drops",        "0.25 0.5 0.75 1",                   "1 0.5 1 1 1",                        AtOnce,     0, 1, 0, false },
 
     // Tab "sound", below the volumes of the profile (Menu/Modern/ModernMenuPlayer.cpp): shown where the engine has these properties.

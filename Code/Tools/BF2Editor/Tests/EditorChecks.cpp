@@ -1339,6 +1339,19 @@ void checkLevelSettingsFile()
     file.setValue("gameLogic.setTeamName", "1", LevelSettingsFile::Always, "\"MEC\"");
     CHECK(file.render() == init);
 
+    // A file that is not there yet, and commands of two points (openbf2_weather.con).
+    LevelSettingsFile fresh;
+    fresh.parse("");
+    CHECK(!fresh.hasChanges());
+    fresh.setValue("openbf2.weather.mode", "", LevelSettingsFile::Always, "fixed");
+    fresh.setValue("openbf2.weather.hazeColor", "storm", LevelSettingsFile::Always, "0.5/0.4/0.3");
+    fresh.setValue("openbf2.weather.hazeColor", "rain", LevelSettingsFile::Always, "none");
+    CHECK(fresh.render() == "openbf2.weather.mode fixed\r\nopenbf2.weather.hazeColor storm 0.5/0.4/0.3\r\nopenbf2.weather.hazeColor rain none\r\n");
+    LevelSettingsFile again;
+    again.parse(fresh.render());
+    CHECK(again.value("openbf2.weather.hazeColor", "storm", LevelSettingsFile::Always, value) && value == "0.5/0.4/0.3");
+    CHECK(!again.value("openbf2.weather.hazeColor", "snow", LevelSettingsFile::Always, value));
+
     // A statement inside another kind of conditional is none of these (Sky.con's editor-only lines are).
     LevelSettingsFile sky;
     sky.parse("Lightmanager.skycolor 0.80/0.75/0.65\nif v_arg1 == host\nRenderer.fogColor 1/2/3\nendIf\nRenderer.fogColor 163.00/135.00/86.00\n");

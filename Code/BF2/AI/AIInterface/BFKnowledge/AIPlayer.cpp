@@ -19,6 +19,7 @@
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "AIPlayerFactory.h"
 #include "../../../Game/IGameLogic.h"                 // gameLogic - removePlayerFromGame
+#include "../../../Game/Weather/WeatherEngine.h"
 #include "../AIInstance.h"                            // the AI instance test in the destructor
 #include "../../AIDLL/AI/Main/AISettingsInterfaces.h"   // setBotNameUnused                          // the id-to-player mapping pair
 
@@ -384,9 +385,24 @@ float AIPlayer::getStandardFieldOfView()
 // ELF 0x83FC960.
 float AIPlayer::getViewDistance()
 {
+    float distance = m_viewDistance;
     if (getPlayer()->isPlayerInNightMap())
-        return 0.2f * m_viewDistance;
-    return m_viewDistance;
+        distance = 0.2f * m_viewDistance;
+    if (!weather::current().active())
+        return distance;
+    // [CHOSEN, not recovered] docs/weather.md: no further than the players beside it.
+    const Mat4& eye = *static_cast<const Mat4*>(getCameraTransformation());
+    const Vec3 from = { eye.m[12], eye.m[13], eye.m[14] };
+    return weather::sightFrom(from, distance);
+}
+
+bool AIPlayer::sees(const Vec3& place)
+{
+    if (!weather::current().active())
+        return true;
+    const Mat4& eye = *static_cast<const Mat4*>(getCameraTransformation());
+    const Vec3 from = { eye.m[12], eye.m[13], eye.m[14] };
+    return weather::sees(from, place);
 }
 
 // bf2: a plain store to +0x0C.

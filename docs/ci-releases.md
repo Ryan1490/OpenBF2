@@ -220,6 +220,13 @@ omits requested clients and the editor when neither D3DX source is usable.
 Every Windows package also carries the app-local Visual C++ runtime beside its executable
 (below the table); the table lists the OpenBF2 files only.
 
+`[CHOSEN, not recovered]` The engine reads files of its own beside its executable, and the packages need
+them like its binaries: `openbf2_climates.txt` in every Windows and Linux package, `openbf2_shaders.zip` in
+the clients and the editor ([engine-shaders.md](engine-shaders.md)), and the pages of the menus in
+`ModernMenu\` of the clients, one for each file of `Code/BF2/Menu/Modern/pages`. Without them the game
+starts, with the picture and the menus of the original one. The macOS packages do not carry them yet: that
+client is built without them, and on a server without the climates the weather does not change by itself.
+
 | ZIP filename | Runtime contents | Release package |
 | --- | --- | --- |
 | `openbf2-windows-x86-server.zip` | `bf2_w32ded.exe`, `dice_py.dll`, `AIDLL_w32ded.dll`, `BF2VoipServer_w32ded.dll` | `openbf2-windows.zip`, `server\` |

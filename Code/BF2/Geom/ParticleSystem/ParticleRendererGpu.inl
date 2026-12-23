@@ -37,6 +37,59 @@ static void psmParticleCopyParameters(unsigned char* destination, unsigned char*
         psmDrawField<float>(destination, i * 4) = psmDrawField<float>(source, i * 4);
 }
 
+// [CHOSEN, not recovered] docs/weather.md. How much of the light for smoke the technique of this quality gives an effect: as much as it asks for, but
+// in the lowest quality none at all in the game's own shaders, and that of the sun to each effect in those of some mods. Asked once for each effect file.
+struct PsmLight
+{
+    const void*  compiled;
+    unsigned int quality;
+    float        given;                 // less than 0: as much as it asks for
+};
+static PsmLight psmSpriteLight, psmNsaLight, psmTrailLight;
+
+static float psmLit(PsmLight& light, void* effect, const char* const* techniques, float asked)
+{
+    const void* const compiled = dx9rend::effectD3dxHandle(effect);
+    const unsigned int quality = reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_shaderQuality;
+    if (light.compiled != compiled || light.quality != quality)
+    {
+        light.compiled = compiled;
+        light.quality = quality;
+        light.given = -1.0f;
+        if (quality <= 3 && dx9rend::effectHasTechnique(effect, techniques[quality])
+            && !dx9rend::effectTechniqueReads(effect, techniques[quality], "EffectShadowColor"))
+            light.given = dx9rend::effectTechniqueReads(effect, techniques[quality], "EffectSunColor") ? 1.0f : 0.0f;
+    }
+    return light.given < 0.0f ? asked : light.given;
+}
+
+// The third and the fourth of the seven values are the two colours of the effect, and how much of the light it asks for. And the shade and the chance
+// that the game puts into each puff: psmShadeSnow.
+static weatherfx::SnowPuff psmPaint(PsmLight& light, void* effect, const char* const* techniques, unsigned char* parameters,
+    const ::renddx9abi::HostString& name, void* texture, void* region)
+{
+    const weatherfx::SnowPuff none = { 0.0f, 1.0f };
+    if (!weatherfx::active())
+        return none;
+    const float asked = psmDrawField<float>(parameters, 0x2C);
+    return weatherfx::paintSmoke(name, static_cast<const dx9rend::EngineTexture*>(texture), static_cast<const dx9rend::TextureAtlasEntry*>(region),
+                                 &psmDrawField<float>(parameters, 0x20), &psmDrawField<float>(parameters, 0x30), asked,
+                                 psmLit(light, effect, techniques, asked));
+}
+static const ::renddx9abi::HostString psmNoName;
+static const char* const psmSortedTechniques[] = { "ParticleShowFill", "ParticleLow", "ParticleMedium", "ParticleHigh" };
+static weatherfx::SnowPuff psmPuffs[10], psmNsaPuffs[10];          // by the place of the effect in its batch
+
+// `strength`: of one corner, and by how much chance alters it after that.
+static void psmShadeSnow(const weatherfx::SnowPuff& puff, float high, bool upper, float* strength)
+{
+    if (puff.strength <= 0.0f)
+        return;
+    if (!upper)
+        strength[0] = weatherfx::lowerEndOf(puff, high, strength[0]);
+    strength[1] *= puff.left;
+}
+
 // PE 0x1016F740
 static void psmParticleBlend(bool additive)
 {
@@ -124,6 +177,11 @@ static unsigned int psmBatchSortedParticles(unsigned char* renderer, unsigned in
         // PE 100D4CE0 is map::operator[], including insertion on a missing ID.
         unsigned char* descriptor = reinterpret_cast<unsigned char*>(psmLookupParticleTemplate(id));
         psmParticleCopyParameters(psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112, descriptor + 0x13C);
+        // [CHOSEN, not recovered] An additive one that has to be sorted with the rest (+0x78) is a light, and no snow whatever its name.
+        psmPuffs[count] = psmPaint(psmSpriteLight, psmSpriteField<void*>(renderer, 0x1DD0), psmSortedTechniques,
+            psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112,
+            psmDescriptor0<int>(descriptor, 0x78) == 2 ? psmNoName : psmDescriptor0<::renddx9abi::HostString>(descriptor, 0x240),
+            psmParticleDescriptorTexture(descriptor), psmDescriptor0<void*>(descriptor, 0x260));
         ++count;
     }
     psmParticleParameter(renderer, 0x1DE8)->setValue(psmSpriteField<void*>(renderer, 0x1DC8), 0);
@@ -168,12 +226,14 @@ static unsigned int psmBatchAdditiveParticles(unsigned char* renderer, unsigned 
 
 // The identical six 64-byte vertex records in 1016FD50/101705F0. Packed signed UVs,
 // rotation pairs and asymmetric top/bottom size values are copied without reinterpretation.
-static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* particle, unsigned char* output)
+static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* particle, unsigned char* output, bool additive)
 {
     float minimumSize = psmDrawField<float>(particle, 8);
     if (psmDrawField<float>(particle, 0xC) < minimumSize) minimumSize = psmDrawField<float>(particle, 0xC);
     const unsigned short id = psmDrawField<unsigned short>(particle, 4);
     const float descriptorIndex = static_cast<float>(static_cast<signed char>(psmSpriteField<unsigned char*>(renderer, 0x1DC0)[id]));
+    const Vec3& place = *reinterpret_cast<const Vec3*>(particle + 0x18);
+    const float clear = additive ? weatherfx::throughMist(place) : weatherfx::smokeThroughMist(place);  // [CHOSEN, not recovered]
     const int corners[6][2] = { {-1,1}, {1,1}, {-1,-1}, {-1,-1}, {1,1}, {1,-1} };
     for (unsigned int i = 0; i < 6; ++i)
     {
@@ -181,10 +241,13 @@ static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* par
         ::memcpy(vertex, particle + 0x18, 16);
         psmDrawField<float>(vertex, 0x10) = descriptorIndex;
         ::memcpy(vertex + 0x14, particle + 0x28, 12);
+        psmDrawField<float>(vertex, 0x18) *= clear;             // [CHOSEN, not recovered]
         psmDrawField<float>(vertex, 0x20) = static_cast<float>(corners[i][0]) - psmDrawField<float>(particle, 0x34);
         psmDrawField<float>(vertex, 0x24) = static_cast<float>(corners[i][1]) - psmDrawField<float>(particle, 0x38);
         psmDrawField<float>(vertex, 0x28) = corners[i][1] > 0 ? psmDrawField<float>(particle, 0xC) : minimumSize;
         psmDrawField<unsigned int>(vertex, 0x2C) = psmDrawField<unsigned int>(particle, 0x10);
+        if (!additive)                                          // [CHOSEN, not recovered]
+            psmShadeSnow(psmPuffs[static_cast<int>(descriptorIndex)], psmDrawField<float>(particle, 0xC), corners[i][1] > 0, &psmDrawField<float>(vertex, 0x28));
         ::memcpy(vertex + 0x30, particle + 0x3C, 12);
         psmDrawField<short>(vertex, 0x3C) = static_cast<short>(corners[i][0] > 0 ? 0x7FFF : 0x8000);
         psmDrawField<short>(vertex, 0x3E) = static_cast<short>(corners[i][1] > 0 ? 0x7FFF : 0x8000);
@@ -194,11 +257,10 @@ static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* par
 static void psmParticleTechnique(unsigned char* renderer, bool additive)
 {
     ParticleSystemManager* manager = reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
-    static const char* const sortedNames[] = { "ParticleShowFill", "ParticleLow", "ParticleMedium", "ParticleHigh" };
     static const char* const additiveNames[] = { "ParticleShowFill", "AdditiveLow", "AdditiveHigh", "AdditiveHigh" };
     if (manager->m_shaderQuality <= 3)
     {
-        const std::string technique((additive ? additiveNames : sortedNames)[manager->m_shaderQuality]);
+        const std::string technique((additive ? additiveNames : psmSortedTechniques)[manager->m_shaderQuality]);
         dx9rend::effectSetTechniqueByName(psmSpriteField<void*>(renderer, 0x1DD0), technique);
     }
 }
@@ -301,7 +363,7 @@ static bool psmDrawSortedParticles(unsigned char* renderer, float target)
             }
             psmCountParticleDraw(0);   // +0x8C44
         }
-        psmWriteParticleVertices(renderer, particle, output + vertices * 64);
+        psmWriteParticleVertices(renderer, particle, output + vertices * 64, additive);
         vertices += 6;
         ++psmSpriteField<unsigned int>(renderer, 0x1C2C);
         --remaining;
@@ -368,7 +430,7 @@ static bool psmDrawAdditiveParticles(unsigned char* renderer, unsigned int targe
         {
             unsigned char* particle = psmSpriteField<unsigned char**>(renderer, 0x1C)[index - done];
             if (psmDrawField<unsigned int>(particle, 0x14) < target) break;
-            psmWriteParticleVertices(renderer, particle, output + vertices * 64);
+            psmWriteParticleVertices(renderer, particle, output + vertices * 64, true);
             vertices += 6;
             --group->count;
             ++psmSpriteField<unsigned int>(renderer, 0x1C30);

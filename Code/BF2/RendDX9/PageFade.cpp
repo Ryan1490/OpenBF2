@@ -1,6 +1,8 @@
 // [CHOSEN, not recovered] See PageFade.h.
 #include "PageFade.h"
 
+#if defined(_WIN32) || defined(BF2_IMAGE_RENDDX9)    // the image of the game has no use for this, and outside Windows no d3d9.h
+
 #include <d3d9.h>
 
 namespace dice {
@@ -120,3 +122,5 @@ void release()
 } // namespace dx9rend
 } // namespace hfe
 } // namespace dice
+
+#endif // _WIN32 || BF2_IMAGE_RENDDX9

@@ -11,6 +11,7 @@
 #include "../../../Physics/MaterialManager.h"          // getEffectTemplate (+0x5C)
 #include "../../../Scene/Object/ObjectManager.h"       // intersectLine (+0x68)
 #include "../../../Scene/Object/ObjectPredicator.h"    // ObjectFlagPredicator(0x100)
+#include "../../Weather/WeatherGround.h"
 #include <cmath>
 
 namespace dice { namespace hfe {
@@ -118,7 +119,8 @@ void GroundEffectBundle::calculateCurrentDistanceAndEffectPosition()
     IObjectTemplate* const effectTemplate = static_cast<IObjectTemplate*>(
         static_cast<MaterialManager*>(materialManager)->getEffectTemplate(
             static_cast<unsigned int>(L::objectTemplate(this)->getMaterial()),
-            static_cast<unsigned int>(hitMaterial), 0));
+            static_cast<unsigned int>(weather::groundAs(weather::Seen, static_cast<unsigned int>(L::objectTemplate(this)->getMaterial()),
+                                                        hitMaterial, 0, hitPoint, hitNormal.y)), 0));      // docs/weather.md
     if (!effectTemplate)
         return;
 

@@ -94,9 +94,11 @@ The renderer compiles sixty effects of its own (`compileEffectFromFile`) from th
 second, except `TerrainShader.fx`: it has grown with the shadows of the sun and with the weather, and took 1.1 s at every load of a level. During
 that time the loading screen could not be drawn.
 
-It is now kept compiled in `Documents\Battlefield 2\mods\<mod>\cache\OpenBF2_files`. The name of the file holds a hash of all that the compiler
-is given: the source, the files that it includes, the macros and the flags. A shader changed in the mod, another quality or another graphics card
-therefore finds no file and compiles it again. A file that is damaged or that Direct3D refuses is ignored, and written again.
+It is now kept compiled in `Documents\Battlefield 2\mods\<mod>\cache\OpenBF2_files`, and so are the engine's own effects
+([Engine shaders](engine-shaders.md)): the clouds of the [weather](weather.md) take 1.8 s. The name of the file is that of the effect and a hash of all
+that the compiler is given: the source, the files that it includes, the macros, the flags, and which of the compilers it is. A shader changed in
+the mod, another quality or another graphics card therefore finds no file and compiles it again. A file that is damaged or that Direct3D refuses
+is ignored, and written again.
 
 `RendDX9Rebuilt.log` says `KEPT` or `COMPILED` for each load.
 

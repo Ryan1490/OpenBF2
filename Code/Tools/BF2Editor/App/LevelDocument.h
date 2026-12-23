@@ -41,6 +41,11 @@ public:
               std::string& error, GameplayLayerModel* layers = 0,
               const std::function<void(const std::vector<std::string>&)>& runLines = std::function<void(const std::vector<std::string>&)>());
     bool isOpen() const { return m_open; }
+    // A level that is packed in archives cannot be opened, but its weather lies beside them, in a file of its own (docs/weather.md):
+    // that alone can be set and saved. `packed`: what the archives say of it, for a level that has no such file yet.
+    bool openWeather(const std::string& mod, const std::string& level, const std::string& packed);
+    void planSettings(SavePlan& plan, bool always);
+    bool settingsChanged() const;
     // "mods/bf2/Levels/Strike_at_Karkand/", as on disk.
     const std::string& levelDirectory() const { return m_levelDirectory; }
 

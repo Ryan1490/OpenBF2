@@ -1,7 +1,9 @@
 // [CHOSEN, not recovered] docs/weather.md. A block of colours made darker without unpacking it shows what the same block shows when it is
-// unpacked first: BF2/Geom/Weather/DimTexels.h against a decoder that does nothing clever.
+// unpacked first, and how bright a picture or a puff is comes out as from its texels: BF2/Geom/Weather/DimTexels.h against a decoder that does
+// nothing clever.
 #include "../BF2/Geom/Weather/DimTexels.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <random>
@@ -30,6 +32,76 @@ Texel choose(const unsigned char* block, bool ordered, int i)
         texel.c[k] = which == 0 ? c[0][k] : which == 1 ? c[1][k] : four ? (which == 2 ? (2 * c[0][k] + c[1][k]) / 3 : (c[0][k] + 2 * c[1][k]) / 3)
                    : which == 2 ? (c[0][k] + c[1][k]) / 2 : 0.0f;
     return texel;
+}
+
+// How much is seen of a texel: the eight bytes before the colours in DXT3 and DXT5.
+float alphaOf(int kind, const unsigned char* block, int i)
+{
+    if (kind == 3)
+        return (block[i / 2] >> 4 * (i % 2) & 15) / 15.0f;
+    int code = 0;
+    for (int bit = 0; bit < 3; ++bit)
+        code |= (block[2 + (3 * i + bit) / 8] >> (3 * i + bit) % 8 & 1) << bit;
+    const float a = block[0] / 255.0f, b = block[1] / 255.0f;
+    if (code < 2)
+        return code ? b : a;
+    if (block[0] > block[1])
+        return ((8 - code) * a + (code - 1) * b) / 7;
+    return code == 6 ? 0.0f : code == 7 ? 1.0f : ((6 - code) * a + (code - 1) * b) / 5;
+}
+
+// The lower end of a puff of snow: as bright as a whole as with the white that is cut off, and no change where nothing is.
+int puffs(std::mt19937& random)
+{
+    std::uniform_real_distribution<float> share(0.0f, 1.0f);
+    int failed = 0;
+    for (int i = 0; i < 20000; ++i)
+    {
+        const float strength = 6.0f * share(random), high = 0.2f + 0.8f * share(random), low = high * share(random);
+        const float lower = lowerEnd(strength, high, low);
+        double seen = 0.0;
+        for (int k = 0; k < 500; ++k)
+            seen += std::min(strength * (low + (high - low) * (k + 0.5f) / 500.0f), 1.0f) / 500.0;
+        const double now = 0.5 * std::min(strength * high, 1.0f) * (1.0 + lower / high);
+        const bool cut = strength * high > 1.0f;
+        if (std::fabs(seen - now) > 0.002 || lower < low - 0.0001f || lower > high + 0.0001f || (!cut && lower != low))
+            ++failed;
+        const float black = lowerEnd(strength, high, 0.0f), under = lowerEnd(strength, high, -low);        // black is as dark as it gets
+        failed += cut ? under != black || under < 0.0f : under != -low;
+    }
+    if (failed)
+        std::printf("puffs of snow: %d of 20000 have another brightness\n", failed);
+    return failed ? 1 : 0;
+}
+
+int bright(std::mt19937& random)
+{
+    int failed = 0;
+    for (int run = 0; run < 100000; ++run)
+    {
+        const int kind = run % 3 == 0 ? 1 : run % 3 == 1 ? 3 : 5;
+        unsigned char block[16];
+        for (unsigned char& byte : block)
+            byte = static_cast<unsigned char>(random());
+        const unsigned char* const colours = kind == 1 ? block : block + 8;
+        float light = 0.0f, weight = 0.0f;
+        for (int i = 0; i < 16; ++i)
+        {
+            const Texel texel = choose(colours, kind == 1, i);
+            const float alpha = kind == 1 ? (texel.clear ? 0.0f : 1.0f) : alphaOf(kind, block, i);
+            light += alpha * (0.299f * texel.c[0] + 0.587f * texel.c[1] + 0.114f * texel.c[2]);
+            weight += alpha;
+        }
+        Seen seen = { 0.0f, 0.0f };
+        seeBlock(kind, block, seen);
+        failed += std::fabs(seen.light - light) > 1e-3f || std::fabs(seen.weight - weight) > 1e-3f;
+    }
+    Seen seen = { 0.0f, 0.0f };
+    const unsigned char white[4] = { 255, 255, 255, 51 }, red[4] = { 0, 0, 255, 0 };
+    seePlain(white, seen);
+    seePlain(red, seen);                                         // nothing of it is seen
+    failed += std::fabs(seen.light - 0.2f) > 1e-4f || std::fabs(seen.weight - 0.2f) > 1e-4f;
+    return failed;
 }
 
 } // namespace
@@ -71,6 +143,8 @@ int main()
     dimPlain(half, blue, out);
     failed += out[0] != 100 || out[1] != 50 || out[2] != 0 || out[3] != 77;
     failed += turned == 0 || equal == 0 || three == 0;           // each of the cases has been there
+    failed += bright(random);
+    failed += puffs(random);
     std::printf("weather mirrors: %s, %d blocks changed the order of their colours, %d have one colour left\n", failed ? "FAILED" : "all passed", turned, equal);
     return failed ? 1 : 0;
 }

@@ -70,6 +70,9 @@ image.detailFade.unit | # s
 image.softCutouts | Grillages et feuilles lissés | Adoucit le bord des grillages, barbelés et feuillages. Demande l'anticrénelage.
 image.softCutouts=0 | Non
 image.softCutouts=1 | Oui
+image.fineColors | Couleurs fines | Calcule l'image avec 256 fois plus de nuances : plus de bandes dans la brume, le ciel et la nuit. Demande jusqu'à 360 Mo de mémoire vidéo avec l'anticrénelage.
+image.fineColors=0 | Non
+image.fineColors=1 | Oui
 image.loadingPictures | Images de chargement | Quatre photos de la carte, ou un fond dessiné sans image. Le fond léger économise jusqu'à 80 Mo.
 image.loadingPictures=1 | Photos
 image.loadingPictures=0 | Fond léger
@@ -88,9 +91,33 @@ video.viewDistance.unit | %%
 light.sunRays | Rayons de soleil | La lumière se voit dans la brume, entre les arbres et les bâtiments. Demande les ombres du soleil sur toute la carte.
 light.sunRays=0 | Non
 light.sunRays=1 | Oui
+
+weather.clouds | Nuages | La finesse des nuages. Le temps qu'il fait reste le même pour tous les joueurs.
+weather.clouds=0 | Couche plate
+weather.clouds=1 | Volume léger
+weather.clouds=2 | Volume
+weather.clouds=3 | Volume fin
+weather.cloudShade | Ombre des nuages | En passant, les nuages assombrissent le sol, les objets et les soldats.
+weather.cloudShade=0 | Non
+weather.cloudShade=1 | Oui
+weather.fog | Brouillard et sable | Le dessin du brouillard et des tempêtes de sable. On voit aussi loin avec chaque valeur.
+weather.fog=1 | Uniforme
+weather.fog=2 | Nappes
+weather.fog=3 | Nappes et bancs
+weather.fog=4 | Avec rayons et halos
+weather.ground | Finesse du sol mouillé et enneigé | Les flaques, les ronds des gouttes, les reflets et le relief de la neige.
+weather.ground=1 | Couleurs seules
+weather.ground=2 | Relief et flaques
+weather.ground=3 | Ronds et reflets
+weather.ground=4 | Reflets fins
 weather.surfaces | Mouillé et enneigé | Sous la pluie et la neige, les murs, le sol, les véhicules, les soldats et les armes se mouillent ou blanchissent dehors, puis sèchent à l'abri.
 weather.surfaces=0 | Non
 weather.surfaces=1 | Oui
+weather.tracks | Traces dans la neige | Jusqu'où les pas, les roues et les explosions marquent la neige.
+weather.tracks=0 | Aucune
+weather.tracks=1 | 25 m
+weather.tracks=2 | 40 m
+weather.tracks=3 | 80 m
 weather.drops | Gouttes et flocons | Le nombre de gouttes et de flocons dessinés. Moins nombreux, ils sont plus épais : personne n'y gagne en visibilité.
 weather.drops.unit | %%
 
@@ -752,9 +779,9 @@ rule.vehicles1 | Sans aviation
 rule.vehicles2 | Sans blindés
 rule.vehicles3 | Infanterie seule
 rule.weather | Météo
-rule.weather0 | Celle de la carte
+rule.weather0 | Réglages de la carte
 rule.weather1 | Changeante
-rule.weather2 | Clair
+rule.weather2 | Ciel d'origine
 rule.weather3 | Nuageux
 rule.weather4 | Couvert
 rule.weather5 | Pluie fine
@@ -763,6 +790,8 @@ rule.weather7 | Orage
 rule.weather8 | Neige légère
 rule.weather9 | Neige
 rule.weather10 | Tempête de neige
+rule.weather11 | Brouillard
+rule.weather12 | Tempête de sable
 rule.downTime | Temps à terre, pour être relevé
 rule.waitFrom | Attente comptée depuis la mort
 rule.waitFrom.about | Non : le temps passé à terre en est déduit, comme dans le jeu d'origine.

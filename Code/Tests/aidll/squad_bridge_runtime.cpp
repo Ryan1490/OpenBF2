@@ -65,6 +65,7 @@ struct ObservedPlayer : IAIPlayer
     UNUSED(bool getIsAIPlayer())
     UNUSED(const void* getCameraTransformation() const)
     UNUSED(const void* getPlayerInput() const)
+    UNUSED(bool sees(const Vec3&))
 };
 } // ai
 

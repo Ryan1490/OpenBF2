@@ -27,6 +27,7 @@
                                             // whose vtable slot 0 was wrong - see the note below
 #include "../../Core/DebugCounterManager.h" // the per-frame update dispatched from mainLoop
 #include "../IModInfo.h"                    // real IModInfo - replaces a shim whose slot 0 was wrong
+#include "../ModInfo.h"                     // [CHOSEN, not recovered] isNightLevel
 #include "../SingletonServer.h"
 #include "../../IO/File/FileChangeManager.h" // io::FileChangeManager + the fileChangeManager global
 #include "../IGame.h"                       // [INFERRED] path
@@ -44,6 +45,7 @@
 #include "../../IO/SettingsManager.h"       // [INFERRED] path; the class is SettingsManagerBase
 #include "../../IO/Console/Console.h"       // io::OldConsole, io::Console::ignoredString_
 #include "../../IO/File/FileManager.h"      // io::fileManager
+#include "../../IO/Stream/IStream.h"
 #include "../Objects/IObject.h"             // world::Object
 #include "StatusMonitor.h"                  // [INFERRED] path
 #include "../../Core/LoadStat.h"
@@ -1994,10 +1996,32 @@ bool BF2Engine::hostServer(const std::string& level,
     return ok;
 }
 
+// [CHOSEN, not recovered] An archive that a mod has in its folder for this engine alone. The original game never opens it, and no script
+// of the mod names it, so one mod serves both.
+static io::IArchive* mountOfMod(const char* name, const char* where, bool first)
+{
+    const std::string file = settings->stringGet("GSModDirectory", "") + "/" + name;
+    io::FileManager* const files = static_cast<io::FileManager*>(io::fileManager);
+    return files->getBaseSystem()->fileExists(file) ? files->mountArchiveFile(file, where, first) : 0;
+}
+
 #if !DEDICATED
+// What openbf2_version.txt says of the shaders of this archive.
+static std::string shaderVersion(io::IArchive& from)
+{
+    char text[32] = "";
+    io::IStream* const file = from.open("shaders/openbf2_version.txt", io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0);
+    if (!file)
+        return "";
+    const unsigned int read = file->read(text, sizeof(text) - 1);
+    file->release();
+    const std::string all(text, read < sizeof(text) ? read : 0);
+    return all.substr(0, all.find_first_not_of("0123456789"));
+}
+
 // [CHOSEN, not recovered] docs/engine-shaders.md. Mounts openbf2_shaders.zip, which is built and
-// staged beside the executable. Without the file, or with +engineShaders 0 or OPENBF2_SHADERS=0, every
-// shader comes from the mod.
+// staged beside the executable, and before it the one of the mod: its own versions of some of them. Without the
+// file, or with +engineShaders 0 or OPENBF2_SHADERS=0, every shader comes from the mod's own archives.
 static void mountEngineShaders()
 {
     const char* const variable = std::getenv("OPENBF2_SHADERS");
@@ -2011,11 +2035,51 @@ static void mountEngineShaders()
     std::string path(file, length);
     path.resize(path.find_last_of("\\/") + 1);
     path += "openbf2_shaders.zip";
-    if (GetFileAttributesA(path.c_str()) != INVALID_FILE_ATTRIBUTES)
-        static_cast<io::FileManager*>(io::fileManager)->mountArchiveFile(path, "shaders");
+    io::IArchive* const engine = GetFileAttributesA(path.c_str()) == INVALID_FILE_ATTRIBUTES
+        ? 0 : static_cast<io::FileManager*>(io::fileManager)->mountArchiveFile(path, "shaders", true);
+    io::IArchive* const mod = engine ? mountOfMod("openbf2_shaders.zip", "shaders", true) : 0;
+    if (!mod)
+        return;
+    const std::string own = shaderVersion(*engine), theirs = shaderVersion(*mod);
+    if (theirs == own && !own.empty())
+        return;
+    // Changed copies of shaders that have become others would draw nothing at all.
+    std::fprintf(stderr, "Shaders: openbf2_shaders.zip of the mod was made for version %s, this engine has %s: it is left out\n",
+                 theirs.empty() ? "?" : theirs.c_str(), own.c_str());
+    io::fileManager->unmountArchive("*" + settings->stringGet("GSModDirectory", "") + "/openbf2_shaders.zip");
 #endif
 }
 #endif
+
+// [CHOSEN, not recovered] A level whose .desc says isnightmap is lit in another way, by lamps, and drawn by the shaders of the night in
+// mods/xpack (selectShaderArchive of the renderer). The engine's know nothing of that light: houses would be black and weapons white.
+void engineShadersForLevel(const std::string& level)
+{
+#if !DEDICATED
+    static bool s_aside = false;
+    const bool night = isNightLevel(level);
+    if (night == s_aside || isDedicated())
+        return;
+    s_aside = night;
+    if (night)
+        io::fileManager->unmountArchive("*openbf2_shaders.zip");
+    else
+        mountEngineShaders();
+#else
+    (void)level;
+#endif
+}
+
+// [CHOSEN, not recovered] Mounted first, so that their files come before those of the mod: docs/engine-shaders.md, docs/weather.md.
+void BF2Engine::mountOwnArchives()
+{
+#if !DEDICATED
+    if (!isDedicated())
+        mountEngineShaders();
+#endif
+    mountOfMod("openbf2_weather.zip", "weather", true);
+    weather::modIsThere();
+}
 
 // Initializes services after module registration, in dependency order: logging, file
 // system/search paths, archives, localization/settings, status monitor, mod metadata,
@@ -2050,11 +2114,7 @@ bool BF2Engine::initEngine()
     if (!bf2Log->initLogFiles(""))
         return false;
 
-#if !DEDICATED
-    // [CHOSEN, not recovered] docs/engine-shaders.md: mounted first, so its files come before the mod's.
-    if (!isDedicated())
-        mountEngineShaders();
-#endif
+    mountOwnArchives();                         // [CHOSEN, not recovered]
 
     // Archive mounting is only permitted for the duration of this one script.
     io::fileManager->permitMountArchives(true);         // FileManager vptr+0x78

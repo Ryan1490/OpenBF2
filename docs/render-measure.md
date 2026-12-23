@@ -21,6 +21,7 @@ ignored; a line that is not understood is reported in the renderer's log and ski
 | `present <n>` | Show one frame in `n`. The others are drawn but never displayed, so a display limit applies `n` times less often | `1` |
 | `gpu <0 or 1>` | `1` isolates the graphics card time, see below | `0` |
 | `capture <tick> <name>` | Write `Screenshots/<name>.png` in the profile directory from the first frame drawn at that world tick or later. List captures in tick order | none |
+| `command <tick> <line>` | Run a console command at the first frame drawn at that world tick or later, such as a change of the weather. List commands in tick order | none |
 
 While a demo plays with `BF2_MEASURE` set, the client also leaves the loaded-map screen by itself, as if
 the player had pressed JOIN GAME. A measured run therefore needs no input: the retail playback

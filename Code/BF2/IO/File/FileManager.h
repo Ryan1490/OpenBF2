@@ -113,8 +113,8 @@ public:
     virtual bool unmountArchive(const std::string&);                 // +0x80
     virtual void unmountAllArchives();                               // +0x84
     // [CHOSEN, not recovered] docs/engine-shaders.md: mounts an archive given by its own path, not
-    // looked up in the search paths, behind the archives already at that mount point. Not a slot.
-    IArchive* mountArchiveFile(const std::string& file, const std::string& mountPath);
+    // looked up in the search paths, behind the archives already at that mount point, or before them. Not a slot.
+    IArchive* mountArchiveFile(const std::string& file, const std::string& mountPath, bool first = false);
     // appends to the caller's vector rather than replacing its contents.
     virtual void getAllArchives(std::vector<IArchive*>& out);  // +0x88
     virtual bool hasMountedArchives() const;                         // +0x8C

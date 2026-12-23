@@ -180,6 +180,7 @@ public:
     bool getIsPrecaching() const override { unexpected("getIsPrecaching"); }
     void enemySpottedByAI(world::IPlayer*, world::IObject*) const override { unexpected("enemySpottedByAI"); }
     int isInsideGroundCombatArea(const Vec3&) const override { unexpected("isInsideGroundCombatArea"); }
+    bool isVehicleSpawnGroup(int) const override { unexpected("isVehicleSpawnGroup"); }
 };
 
 class CountingDPManager : public IDPManager

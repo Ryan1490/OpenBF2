@@ -1200,8 +1200,8 @@ void seekThrough(Ride& ride, double time)
         const std::vector<WayBlock>& all = wayBlocks();
         for (std::size_t i = 0; i < all.size(); ++i)
         {
-            const std::map<std::pair<unsigned int, unsigned int>, double>::const_iterator not = gaveUp.find(std::make_pair(ride.object, all[i].object));
-            if (!(all[i].bodies >> ride.body & 1) || isClaimed(all[i].object) || (not != gaveUp.end() && time < not->second))
+            const std::map<std::pair<unsigned int, unsigned int>, double>::const_iterator refused = gaveUp.find(std::make_pair(ride.object, all[i].object));
+            if (!(all[i].bodies >> ride.body & 1) || isClaimed(all[i].object) || (refused != gaveUp.end() && time < refused->second))
                 continue;
             const float saves = savesBy(rest, foot, (flat(ride.at, all[i].at) + flat(all[i].at, ride.goal)) * 1.1f, 0.0f);
             if (saves <= most)

@@ -38,18 +38,58 @@ struct Fit
     float factor() const { return kRetailHalf / shownHalf; }
     bool  idle() const { return std::fabs(shownHalf - madeHalf) < 0.5f; }
 
-    // The new position of a point of a quad that reaches from `low` to `high`, from the centre.
-    float place(float x, float low, float high) const
+    // A quad that reaches from `low` to `high`, from the centre: whether it covers the screen, and how far it moves if it does not.
+    bool  covers(float low, float high) const { return low <= 4.0f - madeHalf && high >= madeHalf - 4.0f; }
+    float shift(float low, float high) const
     {
         const float middle = 0.5f * (low + high), away = shownHalf - madeHalf;
-        if (low <= 4.0f - madeHalf && high >= madeHalf - 4.0f)
-            return away > 0.0f ? x * shownHalf / madeHalf : x;      // covers the screen: it still does
-        if (middle < -kRetailHalf)
-            return x - away;
-        if (middle > kRetailHalf)
-            return x + away;
-        return x;
+        return middle < -kRetailHalf ? -away : middle > kRetailHalf ? away : 0.0f;
     }
+
+    // The new position of a point of such a quad.
+    float place(float x, float low, float high) const
+    {
+        if (covers(low, high))
+            return shownHalf > madeHalf ? x * shownHalf / madeHalf : x;     // it still does
+        return x + shift(low, high);
+    }
+};
+
+// Every letter of a text is a quad of its own, after another one for its shadow. The first one of a line says where the others go: a line
+// that reaches over an edge of the 800 units would be torn in two there.
+struct Line
+{
+    Line() : font(0), shadow(0), low(0.0f), high(0.0f), top(0.0f), bottom(0.0f), by(0.0f), away(0.0f) {}
+
+    // How far a quad moves that shows a piece of the picture `of`, from `left` to `right` and from `head` to `foot`.
+    float shift(const Fit& fit, const void* of, float left, float right, float head, float foot)
+    {
+        const float kLetter = 40.0f, kSpace = 12.0f;                        // units: no letter is larger, no space wider
+        const bool letter = of && right - left < kLetter && foot - head < kLetter;
+        // A text that ends at the right is drawn from its end. A shadow may be of another font, and lies under its letter.
+        const bool beside = left <= high + kSpace && right >= low - kSpace;
+        const bool known = of == font || of == shadow || (left < high && right > low);
+        const float shared = (foot < bottom ? foot : bottom) - (head > top ? head : top);
+        const float least = foot - head < bottom - top ? foot - head : bottom - top;
+        const bool goesOn = letter && font && beside && known && shared > 0.3f * least && away == fit.shownHalf - fit.madeHalf;
+        if (!goesOn)
+            by = fit.shift(left, right);
+        shadow = !goesOn ? 0 : of != font ? font : shadow;
+        top = goesOn && top < head ? top : head;
+        bottom = goesOn && bottom > foot ? bottom : foot;
+        away = fit.shownHalf - fit.madeHalf;
+        font = letter ? of : 0;
+        low = left;
+        high = right;
+        return by;
+    }
+
+private:
+    const void* font;                       // the picture of the quad before
+    const void* shadow;                     // and the other one of the line
+    float low, high;                        // of the quad before
+    float top, bottom;                      // of the line so far
+    float by, away;
 };
 
 // For whoever draws a part of the HUD at another place and size (Menu/Ref2System.cpp, addHudNode): the QuadDrawer answers with its own when it is
@@ -60,39 +100,6 @@ struct Plain
 {
     float squeeze;                          // what the shader of the mod multiplies all widths with now; 1 when it does not
     bool  on;                               // quads stay where they are put: nothing is moved with the edges of the screen
-    bool  letter;                           // the next quad is a letter (Ref2System::drawCharacter)
-};
-
-// Letters come one by one, and a line that begins beside the 800 units may well end within them: all of it goes where its first letter goes.
-struct Line
-{
-    Line() : open(false), begun(0.0f), end(0.0f), top(0.0f), bottom(0.0f), moved(0.0f) {}
-
-    bool  open;
-    float begun, end;                       // of the last letter
-    float top, bottom;                      // of the line so far
-    float moved;                            // how far it is moved
-
-    // How far a letter from `low` to `high` is moved; `own` is how far it would be by itself. A letter may come twice, a little beside itself: its outline.
-    float letter(float low, float high, float up, float down, float own)
-    {
-        const float tall = std::fmax(bottom - top, down - up);
-        if (open && low > begun - 0.5f * tall && low < end + 2.0f * tall && up < bottom + 0.5f * tall && down > top - 0.5f * tall)
-        {
-            top = std::fmin(top, up);
-            bottom = std::fmax(bottom, down);
-        }
-        else
-        {
-            moved = own;
-            top = up;
-            bottom = down;
-        }
-        open = true;
-        begun = low;
-        end = high;
-        return moved;
-    }
 };
 
 } // namespace screenfit

@@ -14,33 +14,35 @@ namespace weather {
 
 namespace {
 
-const char* const kKinds[KindCount] = { "clear", "cloudy", "overcast", "lightRain", "rain", "storm", "lightSnow", "snow", "blizzard" };
+struct Own
+{
+    const char* name;
+    float cloud, rain, snow, storm, fog, sand, lightning, wind;
+};
+const Own kOwn[KindCount] = {
+    { "clear",     0.0f,  0.0f,  0.0f,  0.0f, 0.0f, 0.0f, 0.0f, 0.0f },
+    { "cloudy",    0.45f, 0.0f,  0.0f,  0.0f, 0.0f, 0.0f, 0.0f, 2.0f },
+    { "overcast",  0.85f, 0.0f,  0.0f,  0.0f, 0.0f, 0.0f, 0.0f, 4.0f },
+    { "lightRain", 0.8f,  0.35f, 0.0f,  0.0f, 0.0f, 0.0f, 0.0f, 4.0f },
+    { "rain",      1.0f,  0.75f, 0.0f,  0.0f, 0.0f, 0.0f, 0.0f, 6.0f },
+    { "storm",     1.0f,  1.0f,  0.0f,  1.0f, 0.0f, 0.0f, 3.5f, 12.0f },
+    { "lightSnow", 0.75f, 0.0f,  0.35f, 0.0f, 0.0f, 0.0f, 0.0f, 2.0f },
+    { "snow",      0.95f, 0.0f,  0.75f, 0.0f, 0.0f, 0.0f, 0.0f, 4.0f },
+    { "blizzard",  1.0f,  0.0f,  1.0f,  0.0f, 0.0f, 0.0f, 0.0f, 14.0f },
+    { "fog",       0.6f,  0.0f,  0.0f,  0.0f, 1.0f, 0.0f, 0.0f, 1.0f },
+    { "sandstorm", 0.4f,  0.0f,  0.0f,  0.0f, 0.0f, 1.0f, 0.0f, 16.0f },
+};
 const char* const kModes[ModeCount] = { "original", "fixed", "dynamic" };
 
-// Two kinds that are far apart seldom follow each other.
-const int kRank[KindCount] = { 0, 1, 2, 3, 4, 5, 3, 4, 5 };
-
 const float kLightest = 0.35f;          // the rain and the snow that a client of the original game may miss
+const float kHorizon = 100.0f;          // halves of the map: nothing is seen beyond
+const float kSweep = 0.6f;              // of the time that a change takes in one place: between the one horizon and the other
+const float kFar = 3.0f;                // halves of the map: half of the way to a horizon, for what follows
+const float kWallReach = 1.2f;          // halves of the map: how far from its middle a wall of sand is after a quarter of its time
+const float kWallDeep = 0.12f;          // from clear air to all of it
+const float kCloudLost = 0.02f;         // of the light in a metre of a closed cover: one sees 150 metres in it
 const float kPi = 3.14159265f;
-
-std::string lower(std::string text)
-{
-    for (char& one : text)
-        one = static_cast<char>(std::tolower(static_cast<unsigned char>(one)));
-    return text;
-}
-
-bool named(const char* const* names, int count, const std::string& name, int& found)
-{
-    const std::string wanted = lower(name);
-    for (int i = 0; i < count; ++i)
-        if (wanted == lower(names[i]) || wanted == std::to_string(i))
-        {
-            found = i;
-            return true;
-        }
-    return false;
-}
+const Kind  kAnything = -1;
 
 uint32_t mixed(uint32_t value)
 {
@@ -91,60 +93,193 @@ float grown(float before, float after, float progress, float riseBegin, float ri
     return between(before, after, after >= before ? within(progress, riseBegin, riseEnd) : within(progress, fallBegin, fallEnd));
 }
 
+// A colour comes in with its share: where there is none, there is nothing to mix.
+void paint(Levels& here, const Levels& a, const Levels& b, float share)
+{
+    here.mapColor = between(a.mapColor, b.mapColor, share);
+    here.brightness = between(a.brightness, b.brightness, share);
+    for (int i = 0; i < PaintCount; ++i)
+    {
+        const float left = a.paints[i].share * (1.0f - share), come = b.paints[i].share * share, all = left + come;
+        here.paints[i].share = all;
+        for (int k = 0; k < 3 && all > 0.0f; ++k)
+            here.paints[i].color[k] = bounded((a.paints[i].color[k] * left + b.paints[i].color[k] * come) / all, 0.0f, 1.0f);
+    }
+}
+
+// Colours travel as bytes, and a server has them as its clients do.
+float stepped(float value, float steps) { return std::floor(value * steps + 0.5f) / steps; }
+Levels travelling(Levels levels)
+{
+    levels.mapColor = stepped(levels.mapColor, 255.0f);
+    levels.brightness = stepped(levels.brightness, 100.0f);
+    for (Paint& one : levels.paints)
+    {
+        one.share = stepped(one.share, 255.0f);
+        for (float& part : one.color)
+            part = stepped(part, 255.0f);
+    }
+    return levels;
+}
+
 enum { DrawKind = 1, DrawHold, DrawChange, DrawWind, DrawStrike, DrawStrikeX, DrawStrikeZ, DrawStrikeTime, DrawStrikeStrength,
        DrawStrikeInside, DrawGust };
 
 } // namespace
 
-const char* nameOf(Kind kind) { return kind >= 0 && kind < KindCount ? kKinds[kind] : "?"; }
-const char* nameOf(Mode mode) { return mode >= 0 && mode < ModeCount ? kModes[mode] : "?"; }
-
-bool kindOf(const std::string& name, Kind& kind)
+std::string lower(std::string text)
 {
-    int found = 0;
-    if (!named(kKinds, KindCount, name, found))
-        return false;
-    kind = static_cast<Kind>(found);
-    return true;
+    for (char& one : text)
+        one = static_cast<char>(std::tolower(static_cast<unsigned char>(one)));
+    return text;
 }
+
+const char* nameOf(Mode mode) { return mode >= 0 && mode < ModeCount ? kModes[mode] : "?"; }
 
 bool modeOf(const std::string& name, Mode& mode)
 {
-    int found = 0;
-    if (!named(kModes, ModeCount, name, found))
+    const std::string wanted = lower(name);
+    for (int i = 0; i < ModeCount; ++i)
+        if (wanted == kModes[i] || wanted == std::to_string(i))
+        {
+            mode = static_cast<Mode>(i);
+            return true;
+        }
+    return false;
+}
+
+Levels between(const Levels& a, const Levels& b, float share)
+{
+    Levels result;
+    result.cloud = between(a.cloud, b.cloud, share);
+    result.rain = between(a.rain, b.rain, share);
+    result.snow = between(a.snow, b.snow, share);
+    result.storm = between(a.storm, b.storm, share);
+    result.fog = between(a.fog, b.fog, share);
+    result.sand = between(a.sand, b.sand, share);
+    result.lightning = between(a.lightning, b.lightning, share);
+    result.wind = between(a.wind, b.wind, share);
+    result.from = towards(a.from, b.from, share);
+    paint(result, a, b, share);
+    return result;
+}
+
+namespace {
+
+// What each of them takes from the light of a metre, wherever one is. Light rain and light snow take next to nothing: a client of the
+// original game, which sees none of it, must not see further than the others.
+float lostIn(const Levels& levels)
+{
+    return 0.0027f * levels.rain * levels.rain + 0.0023f * levels.storm + 0.0136f * levels.snow * levels.snow * levels.snow
+         + 0.004f * levels.fog * levels.fog;
+}
+
+// A twentieth of the contrast is left there.
+float sightThrough(float lost) { return lost > 3.0f / 8000.0f ? 3.0f / lost : 0.0f; }
+
+} // namespace
+
+float sightIn(const Levels& levels) { return sightThrough(lostIn(levels)); }
+
+Mist mistIn(const Levels& levels)
+{
+    const Mist result = { 0.027f * levels.fog * levels.fog, 12.0f };
+    return result;
+}
+
+Layer layerIn(const Levels& levels, float reach)
+{
+    const float storm = bounded(levels.storm, 0.0f, 1.0f), closed = bounded(std::max(levels.cloud * 3.0f - 1.7f, storm), 0.0f, 1.0f) * reach;
+    const Layer result = { between(1050.0f - 400.0f * storm, 480.0f - 100.0f * storm, closed),
+                           between(between(850.0f, 420.0f, closed), 2200.0f, storm), kCloudLost * closed };
+    return result;
+}
+
+Mist sandIn(const Levels& levels)
+{
+    const Mist result = { 0.05f * levels.sand * levels.sand, 90.0f };
+    return result;
+}
+
+// As MistBefore of openbf2_weather.fxh.
+float mistOver(const Mist& mist, float from, float to, float metres)
+{
+    const float a = std::max(-1.0f, from / mist.high), b = std::max(-1.0f, to / mist.high);
+    const float mean = std::fabs(b - a) > 0.02f ? (std::exp(-a) - std::exp(-b)) / (b - a) : std::exp(-a);
+    return mist.lost * mean * metres;
+}
+
+float sightAt(const Levels& levels, float above)
+{
+    return sightThrough(lostIn(levels) + mistOver(mistIn(levels), above, 0.0f, 1.0f) + mistOver(sandIn(levels), above, 0.0f, 1.0f));
+}
+
+// --- the kinds ---
+
+Kinds::Kinds()
+{
+    m_kinds.reserve(KindCount);
+    for (const Own& own : kOwn)
+    {
+        One one;
+        one.name = own.name;
+        one.levels.cloud = own.cloud;
+        one.levels.rain = own.rain;
+        one.levels.snow = own.snow;
+        one.levels.storm = own.storm;
+        one.levels.fog = own.fog;
+        one.levels.sand = own.sand;
+        one.levels.lightning = own.lightning;
+        one.levels.wind = own.wind;
+        m_kinds.push_back(one);
+    }
+}
+
+const Kinds& ownKinds()
+{
+    static const Kinds kinds;
+    return kinds;
+}
+
+const char* Kinds::nameOf(Kind kind) const { return kind >= 0 && kind < size() ? m_kinds[kind].name.c_str() : "?"; }
+const Levels& Kinds::levelsOf(Kind kind) const { return m_kinds[kind >= 0 && kind < size() ? kind : Clear].levels; }
+
+bool Kinds::find(const std::string& name, Kind& kind) const
+{
+    const std::string wanted = lower(name);
+    for (int i = 0; i < size(); ++i)
+        if (wanted == lower(m_kinds[i].name) || wanted == std::to_string(i))
+        {
+            kind = i;
+            return true;
+        }
+    return false;
+}
+
+int Kinds::rankOf(Kind kind) const
+{
+    const Levels& levels = levelsOf(kind);
+    const float falls = std::max(std::max(levels.rain, levels.snow), std::max(0.5f * levels.fog, levels.sand));
+    if (falls > 0.0f)
+        return levels.storm > 0.5f || falls > 0.8f ? 5 : falls > 0.5f ? 4 : 3;
+    return levels.cloud > 0.6f ? 2 : levels.cloud > 0.0f || levels.wind > 0.0f ? 1 : 0;
+}
+
+bool Kinds::set(const std::string& name, const Levels& levels, Kind& kind)
+{
+    if (name.empty() || !std::isalpha(static_cast<unsigned char>(name[0])))
         return false;
-    mode = static_cast<Mode>(found);
+    if (!find(name, kind))
+    {
+        if (size() >= kMostKinds)
+            return false;
+        kind = size();
+        m_kinds.push_back(One());
+        m_kinds.back().name = name;
+    }
+    m_kinds[kind].levels = levels;
     return true;
 }
-
-Levels levelsOf(Kind kind)
-{
-    static const float kLevels[KindCount][5] =
-    {
-        // cloud  rain   snow   storm  wind
-        { 0.0f,  0.0f,  0.0f,  0.0f,  0.0f },
-        { 0.45f, 0.0f,  0.0f,  0.0f,  2.0f },
-        { 0.85f, 0.0f,  0.0f,  0.0f,  4.0f },
-        { 0.8f,  0.35f, 0.0f,  0.0f,  4.0f },
-        { 1.0f,  0.75f, 0.0f,  0.0f,  6.0f },
-        { 1.0f,  1.0f,  0.0f,  1.0f, 12.0f },
-        { 0.75f, 0.0f,  0.35f, 0.0f,  2.0f },
-        { 0.95f, 0.0f,  0.75f, 0.0f,  4.0f },
-        { 1.0f,  0.0f,  1.0f,  0.0f, 14.0f },
-    };
-    Levels levels;
-    if (kind >= 0 && kind < KindCount)
-    {
-        levels.cloud = kLevels[kind][0];
-        levels.rain = kLevels[kind][1];
-        levels.snow = kLevels[kind][2];
-        levels.storm = kLevels[kind][3];
-        levels.wind = kLevels[kind][4];
-    }
-    return levels;
-}
-
-// --- climates ---
 
 Climate::Climate() : holdLow(240.0f), holdHigh(600.0f), wind(1.0f), from(-1.0f)
 {
@@ -160,127 +295,40 @@ bool Climate::known() const
     return false;
 }
 
-void Climates::read(const std::string& text, std::vector<std::string>* complaints)
-{
-    std::istringstream lines(text);
-    std::string line;
-    int number = 0;
-    int current = -1;                   // in m_climates
-    while (std::getline(lines, line))
-    {
-        ++number;
-        if (number == 1 && line.compare(0, 3, "\xEF\xBB\xBF") == 0)
-            line.erase(0, 3);
-        const size_t comment = line.find('#');
-        if (comment != std::string::npos)
-            line.erase(comment);
-        std::istringstream words(line);
-        std::string word;
-        if (!(words >> word))
-            continue;
-        word = lower(word);
-
-        std::string trouble;
-        if (word == "climate")
-        {
-            std::string name;
-            if (words >> name)
-            {
-                name = lower(name);
-                current = -1;
-                for (size_t i = 0; i < m_climates.size(); ++i)
-                    if (m_climates[i].name == name)
-                        current = static_cast<int>(i);
-                if (current < 0)
-                {
-                    m_climates.push_back(Climate());
-                    current = static_cast<int>(m_climates.size()) - 1;
-                }
-                m_climates[current] = Climate();
-                m_climates[current].name = name;
-            }
-            else
-                trouble = "a climate needs a name";
-        }
-        else if (word == "map")
-        {
-            Place place;
-            if (words >> place.map >> place.climate)
-            {
-                place.map = lower(place.map);
-                place.climate = lower(place.climate);
-                m_places.push_back(place);
-            }
-            else
-                trouble = "map <directory> <climate>";
-        }
-        else if (current < 0)
-            trouble = "no climate begun";
-        else
-        {
-            Climate& climate = m_climates[current];
-            float one = 0.0f, two = 0.0f;
-            Kind kind;
-            if (!(words >> one) || !std::isfinite(one))
-                trouble = "a number is missing";
-            else if (word == "hold")
-            {
-                if (!(words >> two) || !std::isfinite(two))
-                    two = one;
-                climate.holdLow = bounded(std::min(one, two) * 60.0f, 10.0f, 86400.0f);
-                climate.holdHigh = bounded(std::max(one, two) * 60.0f, 10.0f, 86400.0f);
-            }
-            else if (word == "wind")
-                climate.wind = bounded(one, 0.0f, 3.0f);
-            else if (word == "from")
-                climate.from = turned(one);
-            else if (!std::isdigit(static_cast<unsigned char>(word[0])) && kindOf(word, kind))
-                climate.weight[kind] = bounded(one, 0.0f, 1000.0f);
-            else
-                trouble = "'" + word + "' is not known";
-        }
-        if (!trouble.empty() && complaints)
-            complaints->push_back("line " + std::to_string(number) + ": " + trouble);
-    }
-}
-
-bool Climates::named(const std::string& name, Climate& climate) const
-{
-    const std::string wanted = lower(name);
-    for (const Climate& one : m_climates)
-        if (one.name == wanted)
-        {
-            climate = one;
-            return true;
-        }
-    return false;
-}
-
-bool Climates::of(const std::string& map, Climate& climate) const
-{
-    const std::string wanted = lower(map);
-    for (size_t i = m_places.size(); i-- > 0;)          // the last word counts
-        if (m_places[i].map == wanted)
-            return named(m_places[i].climate, climate);
-    return false;
-}
-
 // --- the state on the wire ---
 
 State::State()
-    : on(false), limited(false), kind(Clear), orders(0), seed(0), clock(0), began(0), lasts(0), wet(0), cover(0), limit(0)
+    : on(false), limited(false), kind(Clear), last(Clear), orders(0), seed(0), clock(0), began(0), lasts(0), wet(0), cover(0), limit(0),
+      wetBefore(0), coverBefore(0)
 {
 }
 
 namespace {
 
-const unsigned char kVersion = 1;
-const size_t kPacked = 4 + 2 + 4 * 4 + 2 * 6 * 4 + 3 * 4;
+const unsigned char kVersion = 3;
+const size_t kPacked = 4 + 2 * 4 + 4 * 4 + 2 * (9 * 4 + 2 + 4 * PaintCount) + 5 * 4;
+
+uint32_t signOf(const std::string& name)            // FNV-1a, without regard to upper and lower case
+{
+    uint32_t sign = 2166136261u;
+    for (char one : lower(name))
+        sign = (sign ^ static_cast<unsigned char>(one)) * 16777619u;
+    return sign;
+}
+
+Kind signedBy(const Kinds& kinds, uint32_t sign)
+{
+    for (int i = 0; i < kinds.size(); ++i)
+        if (signOf(kinds.nameOf(i)) == sign)
+            return i;
+    return kNoKind;
+}
 
 struct Writer
 {
     std::vector<unsigned char> bytes;
     void small(unsigned value) { bytes.push_back(static_cast<unsigned char>(value)); }
+    void part(float value, float steps) { small(static_cast<unsigned>(value * steps + 0.5f)); }
     void whole(uint32_t value)
     {
         for (int i = 0; i < 4; ++i)
@@ -320,8 +368,19 @@ void put(Writer& to, const Levels& levels)
     to.real(levels.rain);
     to.real(levels.snow);
     to.real(levels.storm);
+    to.real(levels.fog);
+    to.real(levels.sand);
+    to.real(levels.lightning);
     to.real(levels.wind);
     to.real(levels.from);
+    to.part(levels.mapColor, 255.0f);
+    to.part(levels.brightness, 100.0f);
+    for (const Paint& one : levels.paints)
+    {
+        to.part(one.share, 255.0f);
+        for (float part : one.color)
+            to.part(part, 255.0f);
+    }
 }
 
 bool get(Reader& from, Levels& levels)
@@ -330,34 +389,72 @@ bool get(Reader& from, Levels& levels)
     good &= from.real(levels.rain, 0.0f, 1.0f);
     good &= from.real(levels.snow, 0.0f, 1.0f);
     good &= from.real(levels.storm, 0.0f, 1.0f);
+    good &= from.real(levels.fog, 0.0f, 1.0f);
+    good &= from.real(levels.sand, 0.0f, 1.0f);
+    good &= from.real(levels.lightning, 0.0f, 60.0f);
     good &= from.real(levels.wind, 0.0f, 100.0f);
     good &= from.real(levels.from, 0.0f, 360.0f);
-    return good;
+    levels.mapColor = from.small() / 255.0f;
+    levels.brightness = from.small() / 100.0f;
+    for (Paint& one : levels.paints)
+    {
+        one.share = from.small() / 255.0f;
+        for (float& part : one.color)
+            part = from.small() / 255.0f;
+    }
+    return good && levels.brightness >= kDarkest && levels.brightness <= kBrightest;
 }
 
 bool same(const Levels& a, const Levels& b)
 {
-    return a.cloud == b.cloud && a.rain == b.rain && a.snow == b.snow && a.storm == b.storm && a.wind == b.wind && a.from == b.from;
+    return a.cloud == b.cloud && a.rain == b.rain && a.snow == b.snow && a.storm == b.storm && a.fog == b.fog && a.sand == b.sand &&
+           a.lightning == b.lightning && a.wind == b.wind && a.from == b.from && a.mapColor == b.mapColor && a.brightness == b.brightness &&
+           std::memcmp(a.paints, b.paints, sizeof(a.paints)) == 0;
+}
+
+// Of this weather, what a client of the original game may miss.
+Levels lightOf(Levels levels)
+{
+    levels.rain = std::min(levels.rain, kLightest);
+    levels.snow = std::min(levels.snow, kLightest);
+    levels.cloud = std::min(levels.cloud, 0.8f);
+    levels.storm = levels.fog = levels.sand = levels.lightning = 0.0f;
+    return levels;
+}
+
+// Does one see any more than that, over the map or at the horizons where a change comes in and leaves?
+bool isMoreThanLight(const Weather& weather)
+{
+    const float angle = weather.state().after.from * kPi / 180.0f;
+    for (const float along : { -kHorizon, 0.0f, kHorizon })
+    {
+        const float x = along * std::sin(angle), z = along * std::cos(angle);
+        const Levels here = weather.levelsAt(x, z);
+        if (!same(here, lightOf(here)) || weather.layerAt(x, z).lost > 0.0f)
+            return true;
+    }
+    return false;
 }
 
 } // namespace
 
 bool State::operator==(const State& other) const
 {
-    return on == other.on && limited == other.limited && kind == other.kind && orders == other.orders && seed == other.seed &&
-           clock == other.clock && began == other.began && lasts == other.lasts && same(before, other.before) &&
-           same(after, other.after) && wet == other.wet && cover == other.cover && limit == other.limit;
+    return on == other.on && limited == other.limited && kind == other.kind && last == other.last && orders == other.orders &&
+           seed == other.seed && clock == other.clock && began == other.began && lasts == other.lasts && same(before, other.before) &&
+           same(after, other.after) && wet == other.wet && cover == other.cover && limit == other.limit &&
+           wetBefore == other.wetBefore && coverBefore == other.coverBefore;
 }
 
-std::vector<unsigned char> pack(const State& state)
+std::vector<unsigned char> pack(const State& state, const Kinds& kinds)
 {
     Writer to;
     to.small(kVersion);
     to.small((state.on ? 1u : 0u) | (state.limited ? 2u : 0u));
-    to.small(static_cast<unsigned>(state.kind));
-    to.small(0);
     to.small(state.orders & 255u);
     to.small(state.orders >> 8);
+    to.whole(signOf(kinds.nameOf(state.kind)));
+    to.whole(signOf(kinds.nameOf(state.last)));
     to.whole(state.seed);
     to.whole(state.clock);
     to.whole(state.began);
@@ -367,25 +464,26 @@ std::vector<unsigned char> pack(const State& state)
     to.real(state.wet);
     to.real(state.cover);
     to.real(state.limit);
+    to.real(state.wetBefore);
+    to.real(state.coverBefore);
     return to.bytes;
 }
 
-bool unpack(const unsigned char* data, size_t size, State& state)
+bool unpack(const unsigned char* data, size_t size, const Kinds& kinds, State& state)
 {
     if (!data || size != kPacked || data[0] != kVersion)
         return false;
     Reader from = { data + 1 };
     State read;
     const unsigned flags = from.small();
-    const unsigned kind = from.small();
-    from.small();
-    if (flags > 3 || kind >= KindCount)
+    if (flags > 3)
         return false;
     read.on = (flags & 1) != 0;
     read.limited = (flags & 2) != 0;
-    read.kind = static_cast<Kind>(kind);
     read.orders = static_cast<uint16_t>(from.small());
     read.orders = static_cast<uint16_t>(read.orders | (from.small() << 8));
+    read.kind = signedBy(kinds, from.whole());
+    read.last = signedBy(kinds, from.whole());
     read.seed = from.whole();
     read.clock = from.whole();
     read.began = from.whole();
@@ -395,6 +493,8 @@ bool unpack(const unsigned char* data, size_t size, State& state)
     good &= from.real(read.wet, 0.0f, 1.0f);
     good &= from.real(read.cover, 0.0f, 1.0f);
     good &= from.real(read.limit, 0.0f, 1.0f);
+    good &= from.real(read.wetBefore, 0.0f, 1.0f);
+    good &= from.real(read.coverBefore, 0.0f, 1.0f);
     if (!good || read.began > read.clock)
         return false;
     state = read;
@@ -415,19 +515,29 @@ float Weather::drawn(float low, float high) { return low + (high - low) * chance
 
 float Weather::changeTime(float seconds)
 {
-    if (seconds <= 0.0f)
-        seconds = m_changeTime;
+    if (seconds == 0.0f)
+        return 0.0f;
     if (!(seconds > 0.0f))
-        seconds = drawn(60.0f, 180.0f);
+        seconds = m_changeTime > 0.0f ? m_changeTime : drawn(60.0f, 180.0f);
     return bounded(seconds, 1.0f, 3600.0f);
+}
+
+void Weather::settle()
+{
+    const Levels& there = m_state.after;
+    m_state.before = there;
+    m_state.wet = m_state.wetBefore = there.rain > 0.0f ? bounded(0.4f + there.rain, 0.0f, 1.0f) : 0.0f;
+    m_state.cover = m_state.coverBefore = there.snow > 0.0f ? bounded(0.3f + 0.7f * there.snow, 0.0f, 1.0f) : 0.0f;
 }
 
 Levels Weather::goalOf(Kind kind)
 {
-    Levels goal = levelsOf(kind);
-    goal.wind *= m_climate.wind;
+    Levels goal = m_kinds.levelsOf(kind);
+    goal.wind = std::min(60.0f, goal.wind * m_climate.wind);
     if (kind == Clear)
         goal.from = m_state.after.from;                 // it dies down where it blew from
+    else if (m_mode == Fixed && m_climate.from >= 0.0f)
+        goal.from = m_climate.from;
     else
     {
         const float base = m_climate.from >= 0.0f ? m_climate.from : 360.0f * chance(m_state.seed, DrawWind, 0);
@@ -441,9 +551,12 @@ Levels Weather::goalOf(Kind kind)
 void Weather::begin(Mode mode, Kind fixed, const Climate& climate, uint32_t seed)
 {
     const uint16_t orders = static_cast<uint16_t>(m_state.orders + 1);
+    const bool limited = m_state.limited;
     m_state = State();
     m_state.seed = seed;
     m_state.orders = orders;
+    m_state.limited = limited;
+    m_state.limit = limited ? 1.0f : 0.0f;
     m_directs = true;
     m_mode = mode;
     m_fixed = fixed;
@@ -455,13 +568,11 @@ void Weather::begin(Mode mode, Kind fixed, const Climate& climate, uint32_t seed
     if (mode == Original)
         return;
 
-    const Kind kind = mode == Fixed ? fixed : climate.known() ? draw(KindCount) : Clear;
+    const Kind kind = mode == Fixed ? fixed : climate.known() ? draw(kAnything) : Clear;
     m_state.on = mode == Fixed || climate.known();
-    m_state.kind = kind;
-    m_state.after = goalOf(kind);
-    m_state.before = m_state.after;
-    m_state.wet = m_state.after.rain > 0.0f ? bounded(0.4f + m_state.after.rain, 0.0f, 1.0f) : 0.0f;
-    m_state.cover = m_state.after.snow > 0.0f ? bounded(0.3f + 0.7f * m_state.after.snow, 0.0f, 1.0f) : 0.0f;
+    m_state.kind = m_state.last = kind;
+    m_state.after = travelling(goalOf(kind));
+    settle();
     drawNext(false);
 }
 
@@ -479,6 +590,8 @@ void Weather::call(Kind kind, float seconds)
     m_directs = true;
     m_called = true;
     changeTo(kind, changeTime(seconds));
+    if (seconds == 0.0f)
+        settle();
 }
 
 void Weather::release(float seconds)
@@ -499,6 +612,25 @@ void Weather::release(float seconds)
         changeTo(m_fixed, changeTime(seconds));
     else if (m_state.on)
         changeTo(Clear, changeTime(seconds));           // tick() turns it off when the last drop is dry
+    if (seconds == 0.0f)
+        settle();
+}
+
+void Weather::again(Mode mode, Kind fixed, Kind now, float seconds)
+{
+    m_mode = mode;
+    m_fixed = fixed;
+    if (!m_state.on)
+    {
+        release(seconds);                               // nothing is there yet: what it goes by may have come only now
+        return;
+    }
+    const float from = m_state.after.from;
+    Levels goal = goalOf(now);
+    if (m_mode != Fixed || m_climate.from < 0.0f)
+        goal.from = from;
+    m_state.kind = now;
+    changeTo(now, goal, bounded(seconds, 0.1f, 3600.0f));
 }
 
 void Weather::setLimited(bool limited)
@@ -506,7 +638,10 @@ void Weather::setLimited(bool limited)
     if (m_state.limited == limited)
         return;
     m_state.limited = limited;
-    ++m_state.orders;
+    if (m_state.on)
+        ++m_state.orders;                               // tick() has it come
+    else
+        m_state.limit = limited ? 1.0f : 0.0f;          // the next weather begins with it, or without
 }
 
 double Weather::untilNext() const
@@ -516,15 +651,18 @@ double Weather::untilNext() const
     return m_next > m_state.clock ? static_cast<double>(m_next - m_state.clock) / kTicksPerSecond : 0.0;
 }
 
-void Weather::changeTo(Kind kind, float seconds)
+void Weather::changeTo(Kind kind, const Levels& goal, float seconds)
 {
-    const Levels here = levelsAt(m_state.clock);        // without the limit, which has its own way
-    Levels goal = goalOf(kind);
-    m_state.before = here;
-    if (here.wind <= 0.0f)
+    m_state.before = travelling(levelsWith(changeAt(0.0f, 0.0f), 0.0f, 0.0f));      // without the limit, which has its own way
+    if (m_state.before.wind <= 0.0f)
         m_state.before.from = goal.from;
-    m_state.after = goal;
+    m_state.after = travelling(goal);
+    if (goal.snow <= 0.0f && goal.paints[OfSnow].share <= 0.0f)
+        m_state.after.paints[OfSnow] = m_state.before.paints[OfSnow];                   // of what still lies on the ground
+    m_state.last = m_state.on ? m_state.kind : Clear;
     m_state.kind = kind;
+    m_state.wetBefore = m_state.wet;
+    m_state.coverBefore = m_state.cover;
     m_state.began = m_state.clock;
     m_state.lasts = static_cast<uint32_t>(seconds * kTicksPerSecond + 0.5f);
     m_state.on = true;
@@ -537,36 +675,37 @@ void Weather::drawNext(bool soon)
     m_next = m_state.clock + m_state.lasts + static_cast<uint32_t>((soon ? 0.5f : 1.0f) * hold * kTicksPerSecond);
 }
 
-// `now` KindCount: anything the climate has.
+// `now` kAnything: whatever the climate has.
 Kind Weather::draw(Kind now)
 {
-    float share[KindCount];
+    float share[kMostKinds] = {};
     float all = 0.0f;
-    for (int i = 0; i < KindCount; ++i)
+    for (int i = 0; i < m_kinds.size(); ++i)
     {
         share[i] = i == now ? 0.0f : m_climate.weight[i];
-        if (now != KindCount)
+        if (now != kAnything)
         {
-            const int apart = std::abs(kRank[i] - kRank[now]);
+            const Levels& here = m_kinds.levelsOf(now);
+            const Levels& there = m_kinds.levelsOf(i);
+            const int apart = std::abs(m_kinds.rankOf(i) - m_kinds.rankOf(now));
             share[i] *= apart <= 1 ? 1.0f : apart == 2 ? 0.6f : apart == 3 ? 0.25f : 0.08f;
-            if ((levelsOf(now).rain > 0.0f && levelsOf(static_cast<Kind>(i)).snow > 0.0f) ||
-                (levelsOf(now).snow > 0.0f && levelsOf(static_cast<Kind>(i)).rain > 0.0f))
+            if ((here.rain > 0.0f && there.snow > 0.0f) || (here.snow > 0.0f && there.rain > 0.0f))
                 share[i] *= 0.3f;
         }
         all += share[i];
     }
     if (!(all > 0.0f))
-        return now == KindCount ? Clear : now;
+        return now == kAnything ? static_cast<Kind>(Clear) : now;
     float at = all * chance(m_state.seed, DrawKind, ++m_draws);
     int last = 0;
-    for (int i = 0; i < KindCount; ++i)
+    for (int i = 0; i < m_kinds.size(); ++i)
         if (share[i] > 0.0f)
         {
             last = i;
             if ((at -= share[i]) < 0.0f)
                 break;
         }
-    return static_cast<Kind>(last);
+    return last;
 }
 
 void Weather::follow(const State& state)
@@ -595,8 +734,10 @@ void Weather::follow(const State& state)
 void Weather::forget()
 {
     const float changeTime = m_changeTime;
+    const Kinds kinds = m_kinds;
     *this = Weather();
     m_changeTime = changeTime;
+    m_kinds = kinds;
 }
 
 void Weather::advance(double seconds)
@@ -629,9 +770,11 @@ void Weather::tick()
 {
     ++m_state.clock;
     const float step = 1.0f / kTicksPerSecond;
-    const float limit = m_state.limited ? 1.0f : 0.0f;
-    if (m_state.limit != limit)
-        m_state.limit = bounded(m_state.limit + (m_state.limited ? step : -step) / 60.0f, 0.0f, 1.0f);
+    // A storm that is there goes away in a minute, and is back in a minute. Where nothing has to go, none gets through meanwhile.
+    if (!m_state.limited)
+        m_state.limit = std::max(0.0f, m_state.limit - step / 60.0f);
+    else if (m_state.limit < 1.0f)
+        m_state.limit = isMoreThanLight(*this) ? std::min(1.0f, m_state.limit + step / 60.0f) : 1.0f;
 
     const Levels here = levels();
     // Rain soaks the ground in half a minute, and it takes minutes to dry; snow needs longer, both ways.
@@ -658,7 +801,7 @@ void Weather::tick()
 
     if (m_directs && !m_called && m_mode == Dynamic && m_climate.known() && m_state.clock >= m_next)
     {
-        changeTo(draw(m_state.kind), changeTime(0.0f));
+        changeTo(draw(m_state.kind), changeTime(kUsual));
         drawNext(false);
     }
     // Everything of ours has gone: the map is itself again, to the last pixel. A server says so to its clients.
@@ -678,39 +821,109 @@ float Weather::change() const
     return bounded(static_cast<float>((static_cast<double>(m_state.clock) - m_state.began + m_rest) / m_state.lasts), 0.0f, 1.0f);
 }
 
-float Weather::front() const
+float Weather::changeAt(float x, float z) const
 {
-    const float progress = change();
-    return m_state.after.cloud >= m_state.before.cloud ? within(progress, 0.0f, 0.7f) : within(progress, 0.3f, 1.0f);
+    const float angle = m_state.after.from * kPi / 180.0f;
+    const float along = x * std::sin(angle) + z * std::cos(angle);
+    const float later = 0.5f - 0.5f * along / (std::fabs(along) + kFar);       // 0 at the horizon where it comes in, 1 at the other
+    return bounded(change() * (1.0f + kSweep) - kSweep * later, 0.0f, 1.0f);
 }
 
-Levels Weather::levelsAt(double clock) const
+float Weather::fallenAt(float x, float z) const
+{
+    const float middle = within(changeAt(0.0f, 0.0f), 0.4f, 1.0f);
+    return middle > 0.0f ? bounded(within(changeAt(x, z), 0.4f, 1.0f) / middle, 0.0f, 1.0f) : 0.0f;
+}
+
+Weather::Wall Weather::wall() const
+{
+    // It comes over the horizon, crosses the map in half of the time, and leaves over the other horizon.
+    const float gone = 1.0f - 2.0f * change();
+    const float at = kWallReach * gone / std::max(1.0f - std::fabs(gone), 0.0001f);
+    const float angle = m_state.after.from * kPi / 180.0f, left = 1.0f - eased(m_state.limit);
+    Levels before = m_state.before, after = m_state.after;
+    before.sand *= left;
+    after.sand *= left;
+    const Wall result = { std::sin(angle) / kWallDeep, std::cos(angle) / kWallDeep, 0.5f - at / kWallDeep, sandIn(before).lost, sandIn(after).lost };
+    return result;
+}
+
+// As MistBefore of openbf2_weather.fxh.
+float Weather::mistBetween(const Place& from, const Place& to, float metres) const
+{
+    float mist = mistOver(mistIn(levelsAt(from.x, from.z)), from.up, to.up, metres);
+    const Layer layer = layerAt(from.x, from.z);
+    if (layer.lost > 0.0f && std::max(from.high, to.high) > layer.base)
+    {
+        const float top = layer.base + layer.deep, rise = to.high - from.high;
+        const float part = std::fabs(rise) > 1.0f ? (bounded(to.high, layer.base, top) - bounded(from.high, layer.base, top)) / rise
+                                                  : from.high < top ? 1.0f : 0.0f;
+        mist += layer.lost * part * metres;
+    }
+    const Wall front = wall();
+    if (front.before <= 0.0f && front.after <= 0.0f)
+        return mist;
+    // The wall is a plane here: what of the way lies behind it?
+    const float a = from.x * front.alongX + from.z * front.alongZ + front.come - 0.5f, b = to.x * front.alongX + to.z * front.alongZ + front.come - 0.5f;
+    const float begin = a >= 0.0f ? 0.0f : b > 0.0f ? a / (a - b) : 1.0f, end = b >= 0.0f ? 1.0f : a > 0.0f ? a / (a - b) : 0.0f;
+    const auto over = [&](float one, float other) {
+        const Mist sand = { 1.0f, sandIn(Levels()).high };
+        return other <= one ? 0.0f : mistOver(sand, from.up + (to.up - from.up) * one, from.up + (to.up - from.up) * other, metres * (other - one));
+    };
+    return mist + front.before * over(0.0f, 1.0f) + (front.after - front.before) * over(begin, end);
+}
+
+Levels Weather::levelsWith(float at, float x, float z) const
 {
     const Levels& a = m_state.before;
     const Levels& b = m_state.after;
-    const float at = m_state.lasts ? bounded(static_cast<float>((clock - m_state.began) / m_state.lasts), 0.0f, 1.0f) : 1.0f;
     Levels here;
     here.cloud = grown(a.cloud, b.cloud, at, 0.0f, 0.7f, 0.3f, 1.0f);
     here.rain = grown(a.rain, b.rain, at, 0.4f, 1.0f, 0.0f, 0.6f);
     here.snow = grown(a.snow, b.snow, at, 0.4f, 1.0f, 0.0f, 0.6f);
     here.storm = grown(a.storm, b.storm, at, 0.6f, 1.0f, 0.0f, 0.4f);
+    here.fog = grown(a.fog, b.fog, at, 0.2f, 1.0f, 0.0f, 0.8f);
+    const Wall front = wall();
+    here.sand = std::sqrt(between(a.sand * a.sand, b.sand * b.sand, bounded(x * front.alongX + z * front.alongZ + front.come, 0.0f, 1.0f)));
+    here.lightning = grown(a.lightning, b.lightning, at, 0.6f, 1.0f, 0.0f, 0.4f);
     here.wind = grown(a.wind, b.wind, at, 0.0f, 0.6f, 0.2f, 1.0f);
     here.from = towards(a.from, b.from, within(at, 0.0f, 0.6f));
+    paint(here, a, b, at);
     return here;
 }
 
-Levels Weather::levels() const
+Levels Weather::levelsAt(float x, float z) const
 {
     if (!m_state.on)
         return Levels();
-    Levels here = levelsAt(m_state.clock + m_rest);
-    if (m_state.limit > 0.0f)
+    Levels here = levelsWith(changeAt(x, z), x, z);
+    return m_state.limit > 0.0f ? between(here, lightOf(here), eased(m_state.limit)) : here;
+}
+
+Layer Weather::layerAt(float x, float z) const
+{
+    return layerIn(levelsAt(x, z), 1.0f - eased(m_state.limit));
+}
+
+float Weather::over(const Place& at) const
+{
+    const Layer layer = layerAt(at.x, at.z);
+    return bounded((at.high - layer.base) / layer.deep, 0.0f, 1.0f) * bounded(4.0f * layer.lost / kCloudLost, 0.0f, 1.0f);
+}
+
+Levels Weather::levelsAt(const Place& at) const
+{
+    Levels here = levelsAt(at.x, at.z);
+    const float below = over(at);
+    if (below > 0.0f)
     {
-        const float share = eased(m_state.limit);
-        here.rain = between(here.rain, std::min(here.rain, kLightest), share);
-        here.snow = between(here.snow, std::min(here.snow, kLightest), share);
-        here.storm = between(here.storm, 0.0f, share);
-        here.cloud = between(here.cloud, std::min(here.cloud, 0.8f), share);
+        const float falls = 1.0f - bounded(below * layerAt(at.x, at.z).deep / 100.0f, 0.0f, 1.0f);
+        here.rain *= falls;
+        here.snow *= falls;
+        here.cloud *= 1.0f - below;
+        here.storm *= 1.0f - below;
+        here.fog *= 1.0f - below;                       // it lies on the ground, and the clouds are closed
+        here.sand *= 1.0f - below;
     }
     return here;
 }
@@ -737,14 +950,14 @@ void Weather::windAt(double time, float& speed, float& from) const
 // One draw for each second of the clock.
 void Weather::strikes(double begin, double end, std::vector<Strike>& found) const
 {
-    const float storm = levels().storm;
-    if (!m_state.on || storm <= 0.05f || !(end > begin) || begin < 0.0)
+    const float often = levels().lightning / 60.0f;
+    if (!m_state.on || often <= 0.0f || !(end > begin) || begin < 0.0)
         return;
     if (end - begin > 10.0)
         begin = end - 10.0;             // somebody has been away: not all of them at once
     for (uint32_t second = static_cast<uint32_t>(begin); second <= static_cast<uint32_t>(end); ++second)
     {
-        if (chance(m_state.seed, DrawStrike, second) >= 0.17f * storm)
+        if (chance(m_state.seed, DrawStrike, second) >= often)
             continue;
         Strike one;
         one.time = second + static_cast<double>(chance(m_state.seed, DrawStrikeTime, second));

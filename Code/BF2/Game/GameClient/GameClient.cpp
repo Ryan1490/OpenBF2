@@ -365,6 +365,7 @@ bool GameClient::load()
     levelPath += "/";
     settings->stringSet(std::string("GSLoadLevel"), m_mapInfo.getMapName());
     graphics::levelBegins();                         // [CHOSEN, not recovered] docs/graphics-settings.md
+    engineShadersForLevel(m_mapInfo.getMapName());   // [CHOSEN, not recovered] docs/engine-shaders.md
     eventManager->postEvent(ECCore, 2, const_cast<char*>(m_mapInfo.getMapName().c_str()), 0.0f);
 
     const int resolveMode = io::fileManager->getFileResolveMode();
@@ -2550,7 +2551,8 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
                 Debug(DEBUGTYPE_6, GAMECLIENT_FILE, 1238, "")
                     << "About to send ClientInfo with namehash == 0";
 
-            info.m_seesWeather = true;                                          // [CHOSEN, not recovered] docs/weather.md
+            info.m_ofOurs = true;                                               // [CHOSEN, not recovered] docs/weather.md
+            info.m_seesWeather = weather::canBeDrawn();
 
             DataBlockManager* const blocks = m_connection->getDataBlockManager();   // PE +0x0C = ELF +0x10
             blocks->enqueueDataBlock(1, info.getNetBuffer(), info.getNetBufferSize());   // slot 0

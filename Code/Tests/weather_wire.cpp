@@ -1,9 +1,10 @@
-// [CHOSEN, not recovered] docs/weather.md: the seven bits of ClientInfo that say that a client can show the weather. The block keeps
-// its size and everything that the original game reads in it, and a client that does not say it is told apart.
+// [CHOSEN, not recovered] docs/weather.md: the seven bits of ClientInfo that say that a client is one of ours, and whether it can show the
+// weather. The block keeps its size and everything that the original game reads in it, and a client that says nothing is told apart.
 #include "../BF2/Game/GameServer/ClientInfo.h"
 
 #include "../BF2/Core/Debug.h"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <vector>
@@ -34,8 +35,8 @@ int main()
         for (int tag = 0; tag < 3; ++tag)
             for (int voip = 0; voip < 2; ++voip)
             {
-                ClientInfo original, ours;
-                for (ClientInfo* const one : { &original, &ours })
+                ClientInfo original, ours, plain;
+                for (ClientInfo* const one : { &original, &ours, &plain })
                 {
                     one->m_playerName = std::string(name, 'N');
                     one->m_clanTag = std::string(tag * 3, 'T');
@@ -44,9 +45,15 @@ int main()
                     one->m_usesVoip = voip != 0;
                     one->setGameSpyAuth("ab+/=c");
                 }
-                ours.m_seesWeather = true;
-                const std::vector<unsigned char> was = block(original), now = block(ours);
+                ours.m_ofOurs = ours.m_seesWeather = true;
+                plain.m_ofOurs = true;
+                const std::vector<unsigned char> was = block(original), now = block(ours), without = block(plain);
                 ++blocks;
+                CHECK(without.size() == was.size() && std::equal(was.begin(), was.end() - 1, without.begin()) && (without.back() & 1) == voip);
+                ClientInfo unseeing;
+                unseeing.m_seesWeather = true;
+                unseeing.setFromDataBlock(&without[0], static_cast<unsigned int>(without.size()));
+                CHECK(unseeing.m_ofOurs && !unseeing.m_seesWeather && unseeing.m_usesVoip == (voip != 0));
                 CHECK(was.size() == now.size() && !was.empty());
                 for (size_t i = 0; i + 1 < was.size(); ++i)
                     CHECK(was[i] == now[i]);
@@ -54,10 +61,10 @@ int main()
 
                 ClientInfo stranger, friendly;
                 friendly.m_seesWeather = false;
-                stranger.m_seesWeather = true;
+                stranger.m_ofOurs = stranger.m_seesWeather = true;
                 stranger.setFromDataBlock(&was[0], static_cast<unsigned int>(was.size()));
                 friendly.setFromDataBlock(&now[0], static_cast<unsigned int>(now.size()));
-                CHECK(!stranger.m_seesWeather && friendly.m_seesWeather);
+                CHECK(!stranger.m_seesWeather && friendly.m_seesWeather && !stranger.m_ofOurs && friendly.m_ofOurs);
                 CHECK(friendly.m_playerName == stranger.m_playerName && friendly.m_clanTag == stranger.m_clanTag
                       && friendly.m_playerNameHash == stranger.m_playerNameHash && friendly.m_profileId == stranger.m_profileId
                       && friendly.m_gameSpyAuthString == stranger.m_gameSpyAuthString && friendly.m_usesVoip == stranger.m_usesVoip);
@@ -65,11 +72,11 @@ int main()
 
                 // A block cut short says nothing.
                 ClientInfo cut;
-                cut.m_seesWeather = true;
+                cut.m_ofOurs = cut.m_seesWeather = true;
                 std::vector<unsigned char> part(now.begin(), now.end() - 1);
                 part.reserve(now.size() + 16);
                 cut.setFromDataBlock(&part[0], static_cast<unsigned int>(part.size()));
-                CHECK(!cut.m_seesWeather);
+                CHECK(!cut.m_seesWeather && !cut.m_ofOurs);
             }
     std::printf(s_failed ? "%d FAILED\n" : "weather on the wire: all passed, ", s_failed);
     std::printf("%d blocks\n", blocks);

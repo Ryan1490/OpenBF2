@@ -64,4 +64,9 @@ struct GTSCombatArea : IAIObjectEnvironment {
     void getAICombatArea(std::list<Vec2>& out) const override { std::abort(); }
     void damageSeverelyDamagedVehicles() override { std::abort(); }
     int collideLineWithObjects(const Vec3& from, const Vec3& to, const std::vector<IAIObject*>& ignore, bool a, float b, bool c, bool& hit) override { std::abort(); }
+    void getProjectileThreats(std::vector<ProjectileThreatData>&, const Vec3&, float) const override { std::abort(); }
+    bool bodyMeets(IAIObject*, const Vec3&, const Vec3&, float, const BodyGround&, BodyHit&) const override { std::abort(); }
+    bool bodyRests(IAIObject*, const Vec3&, float, const BodyGround&, BodyFloor&) const override { std::abort(); }
+    void bodyGround(IAIObject*, const Vec3&, float, BodyGround&) const override { std::abort(); }
+    INavmeshWorld* getNavmeshWorld() const override { std::abort(); }
 };

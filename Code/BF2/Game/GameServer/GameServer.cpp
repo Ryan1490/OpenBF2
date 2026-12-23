@@ -672,6 +672,7 @@ bool GameServer::loadPath(const std::string& levelName)
     // c_str()); then (2, 3). Both through EventManager +0x14.
 #if !DEDICATED
     graphics::levelBegins();                                // [CHOSEN, not recovered] docs/graphics-settings.md
+    engineShadersForLevel(levelName);                       // [CHOSEN, not recovered] docs/engine-shaders.md
 #endif
     eventManager->postEvent(static_cast<EventCategory>(5), 2, (void*)levelName.c_str(), 0.0f);
     eventManager->postEvent(static_cast<EventCategory>(2), 3, 0, 0.0f);
@@ -1075,6 +1076,7 @@ void GameServer::handleDataBlock(EventNode* node, void* /*data*/)
         clientInfo.setFromDataBlock(block->m_data, block->m_size);
         if (IClientConnection* const speaker = getClient(connectionId))     // [CHOSEN, not recovered] docs/weather.md
         {
+            asServerConnection(speaker)->m_ofOurs = clientInfo.m_ofOurs;
             asServerConnection(speaker)->m_seesWeather = clientInfo.m_seesWeather;
             asServerConnection(speaker)->m_hasSpoken = true;
         }
@@ -2671,7 +2673,7 @@ void GameServer::tellKitRules(int connectionId)
     for (std::map<unsigned char, IClientConnection*>::iterator it = m_connections.begin(); it != m_connections.end(); ++it)
     {
         ServerConnection* const connection = asServerConnection(it->second);
-        if ((connectionId == -1 || connectionId == it->first) && connection->m_seesWeather && !connection->getIsRecordingConnection())
+        if ((connectionId == -1 || connectionId == it->first) && connection->m_ofOurs && !connection->getIsRecordingConnection())
             it->second->getDataBlockManager()->enqueueDataBlock(kits::kRulesBlock, &block[0], static_cast<int>(block.size()));
     }
 }

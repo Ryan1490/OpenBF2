@@ -47,6 +47,7 @@
 #include "../Geom/WeatherManager.h"          // the typed storm calls (update, render, reset)
 #include "../Geom/Rain/RainManager.h"         // the typed rain calls (update, render, reset)
 #include "../Geom/Weather/WeatherFx.h"        // [CHOSEN, not recovered] docs/weather.md
+#include "../Geom/SunShadows.h"               // [CHOSEN, not recovered] docs/sun-shadows.md
 #include "../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../Geom/Terrain.h"
 #include "../Geom/SkyDome.h"                 // the draw pass's RenderPathListener call
@@ -99,6 +100,7 @@
 #include "../GeomMisc/DebugRenderer.h"    // geom::g_DebugRenderer, flushed by renderFrame
 #include "../AI/AIDLL/AI/Main/BF2AI.h"    // ai::IAI - the "AI" singleton's isInitialized
 #include "SteadyImage.h"                  // [CHOSEN, not recovered] docs/steady-image.md
+#include "DeepPicture.h"                  // [CHOSEN, not recovered] the same, "Fine colours"
 
 #include <cstdlib>
 #include <algorithm>
@@ -1069,6 +1071,10 @@ inline int scaledViewportExtent(float extent, float scale)
 #endif
 }
 
+// [CHOSEN, not recovered] docs/steady-image.md, "Fine colours". The back buffer is copied to two of the textures below, and a copy from one
+// with samples wants the same format at both ends: retail's A8R8G8B8, or that of DeepPicture.h.
+D3DFORMAT s_copyFormat = D3DFMT_A8R8G8B8;
+
 // PE 0x100278B0 (listing read). These are Renderer-owned path targets, created after LightManager's own
 // shadow resources. No failure checks were present in retail; null wrappers remain null and are handled
 // by the same downstream target-selection fallbacks. The hemi scratch texture is the viewport divided by
@@ -1086,7 +1092,7 @@ void createRendererPathResources(Renderer* renderer)
     renderer->setHemiScratchTexture(
         static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(
             static_cast<unsigned int>(scaledWidth), static_cast<unsigned int>(scaledHeight),
-            D3DFMT_A8R8G8B8, 1, D3DUSAGE_RENDERTARGET, 0)));
+            s_copyFormat, 1, D3DUSAGE_RENDERTARGET, 0)));
 
     const bool fullSize = dx9rend::deviceCapsSupportsFullSizeRenderTargets();
     renderer->m_fullSizeRenderTargets = fullSize ? 1u : 0u;              // +0x6BC
@@ -1108,7 +1114,7 @@ void createRendererPathResources(Renderer* renderer)
     pathTarget(renderer, 0x788) =
         static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(
             static_cast<unsigned int>(width), static_cast<unsigned int>(height),
-            D3DFMT_A8R8G8B8, 1, D3DUSAGE_RENDERTARGET, 0));
+            s_copyFormat, 1, D3DUSAGE_RENDERTARGET, 0));
     pathTarget(renderer, 0x7A0) =
         static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerCreateEmpty(
             static_cast<unsigned int>(width), static_cast<unsigned int>(halfHeight),
@@ -1121,6 +1127,37 @@ void createRendererPathResources(Renderer* renderer)
                 D3DFMT_A8R8G8B8, 1, D3DUSAGE_RENDERTARGET, 0));
     }
     dx9rend::textureManagerSwapManaged(oldManaged);
+}
+
+// [CHOSEN, not recovered] The two again, in another format. Whether they have it: without room for both, they stay as they are.
+bool setCopyFormat(Renderer* renderer, D3DFORMAT format)
+{
+    dx9rend::EngineTexture* const scratch = renderer->getHemiScratchTexture();
+    dx9rend::EngineTexture*& scene = pathTarget(renderer, 0x788);
+    if (s_copyFormat == format || !scratch || !scene)
+        return s_copyFormat == format;
+    const dx9rend::EngineTexture* const old[2] = { scratch, scene };
+    dx9rend::EngineTexture* made[2] = {};
+    const int managed = dx9rend::textureManagerSwapManaged(0);
+    for (int i = 0; i < 2; ++i)
+        made[i] = static_cast<dx9rend::EngineTexture*>(
+            dx9rend::textureManagerCreateEmpty(old[i]->width, old[i]->height, format, 1, D3DUSAGE_RENDERTARGET, 0));
+    dx9rend::textureManagerSwapManaged(managed);
+    if (!made[0] || !made[1])
+    {
+        for (dx9rend::EngineTexture*& one : made)
+            if (one)
+                dx9rend::textureReleaseRef(one);
+        return false;
+    }
+    s_copyFormat = format;
+    renderer->releaseHemiScratchTexture();
+    renderer->setHemiScratchTexture(made[0]);
+    dx9rend::textureReleaseRef(scene);
+    scene = made[1];
+    if (geom::g_Terrain)                    // it hands its effect the one with the light on the ground when told to, not in every frame
+        static_cast<geom::Terrain*>(geom::g_Terrain)->onDeviceReset();
+    return true;
 }
 
 // PE 0x10027FD0
@@ -1798,6 +1835,8 @@ bool Renderer::initialize()
                            ::renddx9abi::addr(graphRenderer));
     }
 
+    geom::weatherfx::tellIfSeen();                      // [CHOSEN, not recovered] docs/weather.md
+
     // that IS THE whole OF initialize. Every statement of the shipped body at 0x1002C8C0 is now
     // written, and the original's final act is `return 1`.
     ::renddx9abi::logf("Renderer::initialize: COMPLETE - all 17 steps executed, returning true");
@@ -1914,6 +1953,55 @@ IRenderView* Renderer::getRenderViewDup()
 IRenderView* Renderer::getRenderView2()
 {
     return static_cast<IRenderView*>(reinterpret_cast<RendDX9Base*>(this)->renderView2);
+}
+
+// [CHOSEN, not recovered] docs/steady-image.md, "Fine colours". The world of a frame is drawn in DeepPicture.h's surface, which is the
+// renderer's back buffer for that long, and laid in the device's own before the pages and the console of this engine.
+namespace {
+
+void takeBackBuffer(Renderer* renderer, IDirect3DSurface9* surface)       // with its reference
+{
+    renderer->m_backBuffer->Release();
+    renderer->m_backBuffer = surface;
+    stateManagerSetRenderTarget(0, surface);
+    flushRenderTargetsSeam();
+}
+
+bool beginFineColors(Renderer* renderer)
+{
+    RendDX9Base* const base = reinterpret_cast<RendDX9Base*>(renderer);
+    if (!renderer->m_backBuffer || base->tempBackBuffer || base->currentSwapChain)      // a picture for something else than the screen
+        return false;
+    if (!steady::settings().fineColors)
+        deep::release();
+    IDirect3DSurface9* const fine = steady::settings().fineColors ? deep::target(base->device, renderer->m_backBuffer) : 0;
+    const bool copies = setCopyFormat(renderer, fine ? D3DFMT_A16B16G16R16 : D3DFMT_A8R8G8B8);
+    if (fine && !copies)
+        deep::leave();
+    if (!fine || !copies)
+        return false;
+    fine->AddRef();
+    takeBackBuffer(renderer, fine);
+    return true;
+}
+
+void endFineColors(Renderer* renderer, bool show)
+{
+    IDirect3DDevice9* const device = reinterpret_cast<RendDX9Base*>(renderer)->device;
+    IDirect3DSurface9* back = 0;
+    if (FAILED(device->GetBackBuffer(0, 0, D3DBACKBUFFER_TYPE_MONO, &back)))
+        return;
+    takeBackBuffer(renderer, back);
+    if (show)
+        deep::show(device, back);
+}
+
+} // anonymous namespace
+
+// For what copies the back buffer outside of a frame.
+void rendererPlainCopies()
+{
+    setCopyFormat(static_cast<Renderer*>(g_rendererBase), D3DFMT_A8R8G8B8);
 }
 
 // The scene-bracket slots forward to the RendDX9Draw.cpp bodies (the shipped vtable holds the base
@@ -2541,6 +2629,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             postProductionPrepare();
         }
 
+        const bool fineColors = beginFineColors(this);     // [CHOSEN, not recovered] docs/steady-image.md
         if (beginScene(0, 0))
         {
             steady::finishMipLevels();                     // [CHOSEN, not recovered] docs/steady-image.md
@@ -2557,6 +2646,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
             else
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
+            geom::weatherfx::drawAir();                    // [CHOSEN, not recovered]
 
             // sub_100057E0(7, 0, 1.0f, 0, 0, 0) - the frame clear: RT flush + Clear ALL, black.
             flushRenderTargetsSeam();
@@ -3034,6 +3124,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (g_renderEntryPool)
                 *static_cast<unsigned int*>(g_renderEntryPool) = 0;
 
+            if (fineColors)
+                endFineColors(this, true);                                        // [CHOSEN, not recovered]
             if (rendererOfferOverlay(true)                                        // [CHOSEN, not recovered]
                 && reinterpret_cast<io::OldConsole*>(::dice::hfe::mainConsole)->getConsoleActive() && sw(1716))
                 slot_0x58();                                                      // the console, over the page that has just covered it
@@ -3044,6 +3136,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (movie)
                 movie->captureFrame();                                            // sub_10003510
         }
+        else if (fineColors)
+            endFineColors(this, false);                                           // [CHOSEN, not recovered]
 
         if (presentGate != 0.0)
         {
@@ -5306,6 +5400,7 @@ void Renderer::roadScenePass()
 // ClassManager +0x58 ("AI", aiDebug only).
 bool Renderer::renderScene(double time, const RenderFlags* flags, void* drawObject)
 {
+    rendererPlainCopies();                                                        // [CHOSEN, not recovered] "Fine colours"
     viewSetNearPlane(getRenderView(),    m_f590);                                 // +0x48 -> +0x30
     viewSetNearPlane(getRenderViewDup(), m_f590);                                 // +0x50 -> +0x30
     viewSetNearPlane(getRenderView2(),   m_near);                                 // +0xD4 -> +0x30
@@ -6667,6 +6762,7 @@ void Renderer::handleLevelPreLoad(const char* levelName)
 
         g_shaderSystemReloadPending = 0;
     }
+    geom::sunshadows::shadersChosen();                           // [CHOSEN, not recovered] docs/engine-shaders.md
 
     reinterpret_cast<VoidFn>(
         (*reinterpret_cast<void***>(gtm))[0x48 / 4])(gtm);       // the technique re-arm

@@ -15,6 +15,7 @@
 #include "Core/Ids.h"
 #include "Game/Objects/IObject.h"
 #include "Game/Objects/IObjectTemplate.h"
+#include "Game/Weather/WeatherEngine.h"
 #include "IO/File/File.h"
 #include "Scene/Object/ObjectManager.h"
 #include "Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
@@ -1348,6 +1349,24 @@ std::string writeNumbers(const float* values, int count)
 
 } // namespace
 
+// A look at each weather over this level, whatever the level sets: nothing of it is saved.
+static void drawWeatherShown(EditSession& session)
+{
+    const dice::hfe::weather::Kinds& kinds = dice::hfe::weather::kinds();
+    const dice::hfe::weather::Weather& now = dice::hfe::weather::current();
+    const bool there = now.active();
+    ImGui::SetNextItemWidth(260.0f);
+    if (ImGui::BeginCombo("In the view now", there ? kinds.nameOf(now.state().kind) : "none"))
+    {
+        if (ImGui::Selectable("as the level has it"))
+            session.runCommand("openbf2.weather.stop 0", "settings");
+        for (int i = 0; i < kinds.size(); ++i)
+            if (ImGui::Selectable(kinds.nameOf(i), there && now.state().kind == i))
+                session.runCommand("openbf2.weather.call " + std::string(kinds.nameOf(i)) + " 0", "settings");
+        ImGui::EndCombo();
+    }
+}
+
 void SessionPanels::drawLevelSettings(EditSession& session)
 {
     dockBeside("Properties");
@@ -1356,7 +1375,7 @@ void SessionPanels::drawLevelSettings(EditSession& session)
         ImGui::End();
         return;
     }
-    ImGui::TextDisabled("Init.con, Sky.con and Water.con, edited in place and saved with the level (Ctrl+S).");
+    ImGui::TextDisabled("Init.con, Sky.con, Water.con and openbf2_weather.con, edited in place and saved with the level (Ctrl+S).");
     const std::vector<SettingSpec>& specs = levelSettingSpecs();
     std::string group;
     bool open = false;
@@ -1367,6 +1386,8 @@ void SessionPanels::drawLevelSettings(EditSession& session)
         {
             group = spec.group;
             open = ImGui::CollapsingHeader(spec.group);
+            if (open && group == "Weather")
+                drawWeatherShown(session);
         }
         if (!open)
             continue;
@@ -1458,6 +1479,42 @@ void SessionPanels::drawLevelSettings(EditSession& session)
             }
             break;
         }
+        case SettingKind::Paint:
+        {
+            const bool none = value.empty() || _stricmp(value.c_str(), "none") == 0;
+            readNumbers(none ? "0.5/0.5/0.5" : value, numbers);
+            ImGui::ColorEdit3(spec.label, numbers, ImGuiColorEditFlags_Float);
+            if (ImGui::IsItemDeactivatedAfterEdit())
+            {
+                commit = writeNumbers(numbers, 3);
+                commitNow = true;
+            }
+            ImGui::SameLine();
+            if (none)
+                ImGui::TextDisabled("none: worked out");
+            else if (ImGui::SmallButton("none"))
+            {
+                commit = "none";
+                commitNow = true;
+            }
+            break;
+        }
+        case SettingKind::Choice:
+            if (ImGui::BeginCombo(spec.label, value.c_str()))
+            {
+                const std::string all = std::string(spec.choices) + "|";
+                for (size_t begin = 0, end; (end = all.find('|', begin)) != std::string::npos; begin = end + 1)
+                {
+                    const std::string one = all.substr(begin, end - begin);
+                    if (ImGui::Selectable(one.c_str(), one == value) && one != value)
+                    {
+                        commit = one;
+                        commitNow = true;
+                    }
+                }
+                ImGui::EndCombo();
+            }
+            break;
         case SettingKind::Camera:
         {
             const size_t space = value.find(' ');

@@ -3149,6 +3149,29 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/RendDX9/TextureManager.cpp`
 
+### A pixel shader of more than 16 KB
+
+- **Retail:** To see for which shader model an effect was compiled, the renderer reads the code of its pixel shader into 16384
+  bytes on the stack. It asks for the size first and passes that on without a comparison (`RendDX9.dll` `0x1004BCD0`: the
+  frame takes 0x42DC bytes at `0x1004BCD3`, the size is asked for at `0x1004BDCF`, the code read at `0x1004BDE0`; 1.50 image
+  with MD5 `f22344f3e13fd2370de2cfd528b04650`). A longer shader overwrites the stack, and the game ends while it loads a level.
+  Shader model 3 allows such shaders, and those of a building in the rain are.
+- **OpenBF2:** The room is as large as the shader.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/RendDX9/Ra/RaShader.cpp`
+
+### The screen given back after a shader that does not compile
+
+- **Retail:** An effect whose shader does not compile stays among the effects of the renderer without its Direct3D object. When the device is
+  lost and given back, by Alt+Tab or another resolution, the renderer tells each of them and calls into the missing object: it reads
+  the address and calls it without a comparison (`RendDX9.dll` `0x10022D94` to `0x10022D9D` for `OnLostDevice`, `0x10022EE4` to
+  `0x10022EED` for `OnResetDevice`; 1.50 image with MD5 `f22344f3e13fd2370de2cfd528b04650`). The game ends there.
+- **OpenBF2:** Such an effect is passed over.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/RendDX9/ShaderManager.cpp`
+
 ### Nobody is told that there are too many squads unless he makes one
 
 - **Retail:** Coming in from the spawn screen closes the panel for a new squad (`BF2.exe` `0x74F180` calls `HudSquad::setCreateMode(false)`,

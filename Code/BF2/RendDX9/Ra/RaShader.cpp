@@ -10,6 +10,7 @@
 #include "../../Core/EventManager.h"
 #include "../../Core/StringUtil.h"           // getLowerCase (sub_10074E80)
 #include "../FrameMeasure.h"               // [CHOSEN] BF2_MEASURE, off by default
+#include "../ShaderLoading.h"               // [CHOSEN, not recovered] docs/engine-shaders.md
 #include "../Texture.h"                    // EngineTexture - the engine-texture holder apply
 #include "../../Geom/MeshTemplate.h"       // geom::RaMaterialParameters - the constructor's temporary
 #include "../../Geom/Overgrowth/OverGrowth.h"     // [CHOSEN, not recovered] docs/maps.md
@@ -1102,6 +1103,7 @@ RaShader::RaShader(const std::string& shaderName, void* renderQueue)
     m_softens = false;                                           // [CHOSEN, not recovered]
     m_soaked = 0;                                                // [CHOSEN, not recovered]
     m_soakedSet = false;                                         // [CHOSEN, not recovered]
+    m_meshWorld = 0;                                             // [CHOSEN, not recovered]
 
     // The technique map at +0x158 is constructed empty too (sub_1004CAF0's 24-byte sentinel).
 
@@ -1297,6 +1299,10 @@ void RaShader::applyInstanceParameters(RenderQueueEntry* entry)
                                                            reinterpret_cast<const D3DXVECTOR4*>(soaked));
         m_soakedSet = any;
     }
+    // [CHOSEN, not recovered] docs/weather.md: where a building stands. What the mods list for one says nothing of it.
+    if (m_meshWorld && geom::weatherfx::active())
+        static_cast<ID3DXEffect*>(m_effect)->SetMatrix(::renddx9abi::d3dxHandle(m_meshWorld), reinterpret_cast<const D3DXMATRIX*>(
+            &static_cast<const RaObjectParameters*>(entry->objectParameters)->world.value));
 
     std::vector<unsigned char>& planes = entry->lighting.tail0FC;
     const unsigned int planeCount = static_cast<unsigned int>(planes.size()) / 16;
@@ -1455,8 +1461,8 @@ void* RaShader::loadEffect()
 // PE 0x1004B4E0, slot +0x04: load the effect, choose a technique, measure its shader
 // model with an empty pass, then rebuild vertex elements and parameter bindings.
 // OnResetDevice runs before technique validation; retail calls GetPass, not SetTechnique.
-// Keep the unchecked 16 KiB shader buffer, name-as-D3DXHANDLE lookup and all five
-// registry probes: later hits overwrite earlier ones; unknown names keep block/offset 0.
+// Keep the name-as-D3DXHANDLE lookup and all five registry probes: later hits overwrite
+// earlier ones; unknown names keep block/offset 0.
 bool RaShader::build()
 {
     // -- 1. the effect
@@ -1501,18 +1507,22 @@ bool RaShader::build()
     if (IDirect3DPixelShader9* const pixelShader =
             static_cast<IDirect3DPixelShader9*>(stateManagerCurrentPixelShader()))
     {
-#if defined(__APPLE__) || defined(BF2_LINUX_CLIENT)
-        // [CHOSEN, not recovered] D3D shader tokens are 32-bit even on LP64.
-        DWORD function[16384 / sizeof(DWORD)];
-#else
-        unsigned long function[16384 / sizeof(unsigned long)];
-#endif
-        UINT          size = 0;
+        // [CHOSEN, not recovered] Retail fix "A pixel shader of more than 16 KB" (docs/retail-fixes.md). The shipped body
+        // has 16384 bytes on the stack for it, whatever the size is.
+        UINT size = 0;
         pixelShader->GetFunction(0, &size);
-        pixelShader->GetFunction(function, &size);
-        shaderModel = static_cast<int>((::D3DXGetShaderVersion(function) >> 8) & 0xFFu);
+        std::vector<DWORD> function(size / sizeof(DWORD) + 1);          // D3D shader tokens are 32-bit even on LP64
+        pixelShader->GetFunction(&function[0], &size);
+        shaderModel = static_cast<int>((::D3DXGetShaderVersion(&function[0]) >> 8) & 0xFFu);
     }
     stateManagerPop();
+
+    // [CHOSEN, not recovered] docs/engine-shaders.md
+    if (shaderModel > 1 && standsForVersionOne(m_name))
+    {
+        shaderModel = 1;
+        ::renddx9abi::logf("Shader \"%s\" stands in the place of one of version 1 and gets the lights of that one", m_name.c_str());
+    }
 
     // Elements are borrowed pointers, so emptying the vector releases nothing else.
     m_requiredVertexElements.clear();
@@ -1550,6 +1560,7 @@ bool RaShader::build()
     }
 
     m_soaked = ::renddx9abi::d3dxHandleValue(effect->GetParameterByName(0, "Soaked"));   // [CHOSEN, not recovered]
+    m_meshWorld = ::renddx9abi::d3dxHandleValue(effect->GetParameterByName(0, "MeshWorld"));   // [CHOSEN, not recovered]
     m_soakedSet = false;
 
     // -- 5b. re-bind

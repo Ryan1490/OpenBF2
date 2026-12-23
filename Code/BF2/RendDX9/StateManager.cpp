@@ -1416,6 +1416,19 @@ void stateManagerPreDrawApply()
     preDrawApply(sm());
 }
 
+// [CHOSEN, not recovered] docs/weather.md. A sampler that surfaces read a texture of the engine by, which goes to the device past this
+// mirror: an effect that has put its own there is told to put it there again. Whether one had.
+bool stateManagerClaimSampler(unsigned int stage)
+{
+    StateManager* const self = sm();
+    const StateCell& cell = self->textures.cells[stage];
+    if (!cell.f0Device && !(cell.flags & 2u))
+        return false;
+    blockSet(&self->textures, stage, static_cast<StateValue>(0));
+    blockIssuePending(&self->textures);
+    return true;
+}
+
 // Owner-TU entry points for the three dice binding slots.  Their retail callers dispatch through
 // the primary vtable, but the concrete owner and exact slot bodies are recovered here; direct
 // calls avoid duplicating an x86-only raw-vtable ABI at every wrapper boundary.

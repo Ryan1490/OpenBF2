@@ -4,7 +4,10 @@
 #ifndef GAME_WEATHER_WEATHERENGINE_H
 #define GAME_WEATHER_WEATHERENGINE_H
 
-#include "Weather.h"
+#include "WeatherFile.h"
+#include "WeatherLand.h"
+
+#include "../../Math/Vec3.h"
 
 #include <string>
 
@@ -17,11 +20,23 @@ namespace weather {
 const unsigned int kBlock = 0x57544852u;
 
 const Weather& current();
+// What the engine, the mod and the level say about the weather, one over the other: weather/weather.txt.
+const Kinds& kinds();
+const File&  file();
+float halfOfMap();                      // its half width in metres; 0: not known yet
+const Land& land();                     // not ready before some seconds of weather; on a dedicated server, of one with a mist
+Weather::Place placeOf(const Vec3& at);
+// How far a bot sees from there, metres, that would see `own` on a clear day. The player beside it sees the same through the picture.
+float sightFrom(const Vec3& eye, float own);
+// And whether it sees through what stands on the way to a place, such as the wall of a storm of sand that has not come to the bot yet.
+bool sees(const Vec3& eye, const Vec3& place);
 
 // --- the server, a player's own game among them ---
 // Before the level's scripts. `demo`: one is played back; who watches it decides, unless the demo has a weather of its own.
 void levelBegins(const std::string& levelPath, const std::string& levelName, bool server, bool demo);
+void levelScriptsRan();                 // before the rules of the match speak: what the map sets itself, openbf2_weather.con
 void roundBegins();
+void levelEnds();
 // `strangers`: clients that cannot show the weather. True: tell the others now.
 bool serverStep(double seconds, int strangers);
 std::vector<unsigned char> message(bool everybody);
@@ -40,6 +55,8 @@ struct Settings
     float changeTime;                   // seconds; 0: one to three minutes
     int   light;                        // enum Light
     bool  restarts;                     // with each round
+    bool  maps;                         // what a map asks for counts
+    float from;                         // degrees, where the wind comes from; below 0: as the climate has it
     float log;                          // seconds between two lines on stderr; 0: none
 
     Settings();
@@ -53,7 +70,18 @@ std::string setSeed(int seed);
 std::string setChangeTime(float seconds);
 std::string setLight(int light);
 std::string setRestarts(bool restarts);
+std::string setMaps(bool count);
+std::string setFrom(float degrees);
 void        setLog(float seconds);
+// On this map alone, or on all of them while none is loaded. A part of a weather (WeatherFile.h): of a kind, of "all", or without one of the
+// weather that is there; how often a kind comes, and the minutes that one stays, in the mode "dynamic".
+// "default" takes back what has been set.
+std::string setOnMap(const std::string& part, const std::string& kind, const std::string& value);
+std::string onMap(const std::string& part, const std::string& kind = "");
+std::string setOften(const std::string& kind, float often);
+std::string setHold(float least, float most);
+std::string save();                     // all of that as the openbf2_weather.con of the map
+void        tell(const std::string& text);          // to who has typed it, or with the line of the file that it stands in
 std::string call(const std::string& kind, float seconds);
 std::string stop(float seconds);
 std::string status();
@@ -63,17 +91,33 @@ int  ordered();
 
 // For the renderer, which is another image: `const Shared*` under this name.
 const char kSingleton[] = "OpenBF2Weather";
+struct Tracks;
+class Splashes;
 struct Shared
 {
     const Weather* weather;
     float area;                         // metres from the middle of the map to where lightning strikes at most; 0: not known yet
+    float half;                         // half of the map's width in metres, for Weather::levelsAt; 0: not known yet
+    unsigned level;                     // another number for each level that is loaded
+    char textures[TextureCount][160];   // files of the mod or the level; "": the engine's own
     mutable float soldier[3];           // told by the renderer for the log: the water and the snow on what this player holds, and the
                                         // rain that reaches it, 0 to 1; the first is -1 until there is an answer
+    mutable float shown[2][3];          // told by the renderer for the console: the colours of the haze and of the clouds
     bool hidden;                        // this picture is to show the map in its own weather, whatever falls
+    const Land* land;
+    const Tracks* tracks;               // WeatherTracks.h
+    const Splashes* splashes;           // WeatherSplashes.h
+    bool expected;                      // this level has a weather of ours, or is to have one as soon as it begins
+    mutable bool unseen;                // told by the renderer: this graphics card cannot draw any of it
 };
 void registerHost();
+void modIsThere();                      // its openbf2_weather.zip is mounted: its weather.txt can be read
 void unregisterHost();
-void hide(bool on);                     // before each picture
+void previews();                        // the editor: it is no server, and still has the weather of its maps. serverStep once per picture
+std::string ofLevel();                  // the editor: what openbf2_weather.con of the level says, in its archives or open
+void hide(bool on);                     // before each picture. The commander's view from above hides it as well
+bool canBeDrawn();                      // by this computer: ClientInfo::m_seesWeather
+bool canBeSeen();                       // the same, and this is no night map. If not, nothing of it is heard or thrown up here either
 
 } // namespace weather
 } // namespace hfe

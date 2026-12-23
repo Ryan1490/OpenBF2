@@ -137,7 +137,8 @@ left out: a laser is red and goes 200 m, a lamp goes 40 m with 36 degrees. A wea
 - **What it costs**: how far a ray goes is one question to the world, as for a shot. Of the others, only soldiers whose rays can be in the picture are asked
   about, at most three in each picture: near ones about ten times a second, those 300 m away once or twice. In between the dot glides over the flat thing that
   it fell on.
-- Whatever stops a bullet stops light. A line that lies in the smoke of a grenade is not hidden by it.
+- Whatever stops a bullet stops light. A line that lies in the smoke of a grenade is not hidden by it. Rain, snow and mist ([Weather](weather.md)) leave as much
+  of it as of whoever holds the weapon.
 - **On and off**: the key for flares and smoke (`c_PIFlareFire`, X), which does nothing on foot in the game. In a mod whose weapons shine it gets X on foot as
   well, unless something else is on that; the options page has it as "Laser and lamp of the weapon". The server keeps it with the kit and tells the
   others with what is in that (`KitContentsEvent`).

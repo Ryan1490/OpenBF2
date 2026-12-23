@@ -9,6 +9,7 @@
 #include "ShaderLoading.h"
 #include "Texture.h"
 #include "../Core/EventManager.h"
+#include "../Geom/Weather/WeatherFx.h"
 #include "../RendMisc/IRenderView.h"
 #include "../RendMisc/SightDot.h"
 #include "../RendMisc/WeaponMarks.h"
@@ -284,8 +285,14 @@ void drawRound(IDirect3DDevice9* device, const Corner& middle, float radius, flo
     device->DrawPrimitiveUP(D3DPT_TRIANGLEFAN, edges, fan, sizeof(Corner));
 }
 
-void drawMark(IDirect3DDevice9* device, const D3DVIEWPORT9& screen, IRenderView& world, IRenderView& hands, const WeaponMark& mark)
+void drawMark(IDirect3DDevice9* device, const D3DVIEWPORT9& screen, IRenderView& world, IRenderView& hands, WeaponMark mark)
 {
+    const float left = geom::weatherfx::leftOf(mark.at);                        // docs/weather.md: rain, snow and mist hide it as they hide him
+    if (left < 0.01f)
+        return;
+    mark.red *= left;
+    mark.green *= left;
+    mark.blue *= left;
     const float least = static_cast<float>(screen.Height) / 1080.0f;            // a pixel of a screen of that height
     Corner at = {};
     float metre = 0.0f;

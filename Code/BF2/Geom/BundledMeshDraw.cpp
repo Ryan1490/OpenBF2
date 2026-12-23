@@ -191,6 +191,7 @@ void BundledMesh::draw(void*,void*,void*)
     { m_heightFrame=frame;updateHeightOverTerrain(); }
     void* const view=slot<void*>(dx9rend::g_rendererBase,0x48);
     const Mat4* const transform=getGeometryTransformation();
+    if(weatherfx::inClouds(position(*transform)))return;       // [CHOSEN, not recovered] docs/weather.md: lost in the clouds
     const Mat4& camera=slot<const Mat4&>(view,0x64);
     const Vec3 difference=rendmath::subtract(position(camera),position(*transform));   // PE 0x1007AFE0
     m_distanceToCamera=static_cast<float>(std::sqrt(
@@ -462,7 +463,7 @@ void BundledMesh::draw(void*,void*,void*)
             }
         }
         // [CHOSEN, not recovered] docs/sun-shadows.md: 1 for what is seen in first person.
-        if(sunshadows::active())
+        if(sunshadows::active() || weatherfx::active())
         {
             float marked[4]={firstPerson?1.0f:0.0f,0.0f,0.0f,0.0f};
             if(weatherfx::active())             // docs/weather.md: the water and the snow on it, and the rain
