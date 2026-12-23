@@ -93,6 +93,11 @@ inline float smokeThroughMist(const Vec3& place)
 }
 // The metres within which it hides a spot on a wall. 0: it hides none.
 float mistHides();
+// For a shader that knows nothing of it but the fog of the map, as the one of an editor's ground: that fog, as near as the mist around here is, as if
+// it were the same everywhere. The four numbers of postProductionGetFogState; false: they are as they stand.
+bool evenFog(float range[4]);
+// The four of `own` for this sight in metres. false: that fog is nearer already.
+bool nearerFog(const float own[4], float sight, float given[4]);
 // An effect of smoke or dust by its name, its picture (`part`: what it has of an atlas, or 0) and its two colours, for the light of this picture.
 // `asked`: how much of the light for smoke it asks for, `lit`: how much of it its shader does multiply the colours with, 0 to 1 both. One of snow
 // gets the light of the snow on the ground (SnowInAir.cpp), the others what they ask for.

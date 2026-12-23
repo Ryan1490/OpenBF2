@@ -388,7 +388,7 @@ void apply()
     s_climate = climateHere(mode);
     s_weather.setChangeTime(s_settings.changeTime);
     s_weather.setClimate(s_climate);
-    s_weather.setMode(mode, kindHere(), kUsual);
+    s_weather.setMode(mode, kindHere(), s_alone ? 0.0f : kUsual);      // who makes a map looks at what he has just chosen
 }
 
 // Something of the kinds or of the climate has been changed: what is there goes by it, soon enough for who tries what suits a map.

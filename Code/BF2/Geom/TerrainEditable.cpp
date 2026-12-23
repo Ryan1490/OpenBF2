@@ -21,6 +21,7 @@
 #include "XpLightManager.h"                   // LightManager::getSinglePointColor (+0x1F0)
 #include "StaticMesh.h"                       // staticMeshPackVec4 (sub_1008DD80)
 #include "UndergrowthSystem.h"                // g_UndergrowthSystem, slot +0x54
+#include "Weather/WeatherFx.h"                // [CHOSEN, not recovered] docs/weather.md
 #include "Overgrowth/OverGrowth.h"            // OverGrowth::exportToTerrainTexture (0x100C8F40)
 
 #include "../Core/EventManager.h"             // eventManager's methods, ECEditor
@@ -580,6 +581,16 @@ void TerrainEditable::applyEditorFrameConstants()
     }
     param(m_hFogRange)->setValue(dx9rend::raShaderConstantsAt(0xA8), 0);      // FogRange holder
     param(m_hFogColor)->setValue(dx9rend::raShaderConstantsAt(0xBC), 0);      // FogColor holder
+    float mist[4];
+    if (weatherfx::evenFog(mist))                                             // [CHOSEN, not recovered] docs/weather.md: all it can show of mist
+    {
+        const float* const own = reinterpret_cast<const float*>(dx9rend::raShaderConstantsAt(0xBC));
+        const float scale = 1.0f / (mist[1] - mist[0]);                       // as postProductionUpdateFog has them
+        const float range[4] = { scale, -mist[2] * scale, -mist[0] * scale, mist[1] * scale };
+        const float color[4] = { own[0], own[1], own[2], mist[3] };
+        param(m_hFogRange)->setValue(range, 0);
+        param(m_hFogColor)->setValue(color, 0);
+    }
     param(m_hSunColor)->setValue(&m_sunColor, 0);                             // +0x2E4
     param(m_hGIColor)->setValue(&m_giColor, 0);                               // +0x2F0
 

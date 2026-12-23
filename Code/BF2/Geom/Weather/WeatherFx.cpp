@@ -8,6 +8,7 @@
 #include "CloudPictures.h"
 #include "Soaking.h"
 
+#include "../ITerrainEditable.h"
 #include "../MeshLines.h"
 #include "../StaticMesh.h"
 #include "../SunShadows.h"
@@ -178,24 +179,10 @@ struct Sight
 
 void thicken()
 {
-    g_sight.known = false;
-    const float sight = weather::sightIn(g_look.levels);
-    if (sight <= 0.0f)
-        return;
     dx9rend::postProductionGetFogState(g_sight.own);
-    const float end = g_sight.own[1];
-    if (!(end > 1.0f))
-        return;
-    const float share = bounded((1.3f * end - sight) / (0.8f * end), 0.0f, 1.0f);
-    if (share <= 0.0f)
-        return;
-    // Close to the three twentieths that air of one thickness leaves at that distance, and nothing beyond it.
-    const float through = std::min(sight, end);
-    const float thick[4] = { 0.0f, 1.15f * through, 1.84f, 0.3f };
-    for (int i = 0; i < 4; ++i)
-        g_sight.given[i] = mixed(g_sight.own[i], thick[i], share * share * (3.0f - 2.0f * share));
-    dx9rend::postProductionSetFogState(g_sight.given);
-    g_sight.known = true;
+    g_sight.known = nearerFog(g_sight.own, weather::sightIn(g_look.levels), g_sight.given);
+    if (g_sight.known)
+        dx9rend::postProductionSetFogState(g_sight.given);
 }
 
 void clearUp()
@@ -283,9 +270,10 @@ void colour()
     g_groundSky.given = lighted(under(g_groundSky.own));
     terrain()->setGIColor(g_groundSky.given.x, g_groundSky.given.y, g_groundSky.given.z);
     g_look.groundSky = 0.5f * brightness(&g_groundSky.given.x);
-    // Its shaders go by the shade of the clouds themselves.
+    // Its shaders go by the shade of the clouds themselves. The one of an editor, for a terrain that is being changed, knows of none.
     g_groundSun.own = *terrain()->getSunColor(&temporary);
-    g_groundSun.given = lighted(times(g_groundSun.own, g_look.sunInSand));
+    const float through = terrain()->queryInterface(kIID_ITerrainEditable) ? g_look.sunMean : 1.0f;
+    g_groundSun.given = lighted(times(g_groundSun.own, through * g_look.sunInSand));
     terrain()->setSunColor(g_groundSun.given.x, g_groundSun.given.y, g_groundSun.given.z);
     Vec4 temporary4;
     g_waterOwn = *terrain()->getWaterSpecularColor(&temporary4);
@@ -438,6 +426,22 @@ Settings& settings()
 {
     static Settings value = { clouds::Full, true, 1.0f, true, 3, 2, air::Shafts };
     return value;
+}
+
+bool nearerFog(const float own[4], float sight, float given[4])
+{
+    const float end = own[1];
+    if (sight <= 0.0f || !(end > 1.0f))
+        return false;
+    const float share = bounded((1.3f * end - sight) / (0.8f * end), 0.0f, 1.0f);
+    if (share <= 0.0f)
+        return false;
+    // Close to the three twentieths that air of one thickness leaves at that distance, and nothing beyond it.
+    const float through = std::min(sight, end);
+    const float thick[4] = { 0.0f, 1.15f * through, 1.84f, 0.3f };
+    for (int i = 0; i < 4; ++i)
+        given[i] = mixed(own[i], thick[i], share * share * (3.0f - 2.0f * share));
+    return true;
 }
 
 const std::vector<Bolt>& bolts() { return g_bolts; }

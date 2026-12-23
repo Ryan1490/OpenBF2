@@ -94,9 +94,10 @@ it is read. A dedicated server goes on reading it. The game of a host does not w
 to suit himself. No more than 256 KB of the file count, and no more than 1,000 letters of a line.
 
 **In the editor** (`BF2Editor.exe`) the panel *Level settings* has a group *Weather* for the map and one for each kind, with colours to pick. The view
-shows the weather that is being changed, *In the view now* any other one. Saving the level writes the file; a level that is packed in archives, as
-those of the game are, cannot be saved otherwise, but its weather can: the file lies beside them. The ground that the editor makes
-editable has the shader of the original editor, without water and snow: buildings, trees, roads, sky and mist show them.
+shows the weather that is being changed or chosen, at once, *In the view now* any other one. Saving the level writes the file; a level that is packed in
+archives, as those of the game are, cannot be saved otherwise, but its weather can: the file lies beside them. The ground that the editor makes
+editable has the shader of the original editor, without water, snow and the shade of single clouds. It has the light that the clouds leave on the
+whole, and mist and sand as if they were the same everywhere. Buildings, trees, roads and sky show all of it.
 
 ## How finely it is drawn
 

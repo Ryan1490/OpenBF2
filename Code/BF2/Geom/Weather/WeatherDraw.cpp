@@ -22,6 +22,7 @@
 #include "../../Game/Weather/WeatherSplashes.h"
 #include "../../Game/Weather/WeatherTracks.h"
 #include "../../Physics/HeightmapCluster.h"
+#include "../../RendDX9/PostProductionFrameWork.h"
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/ShaderLoading.h"
 #include "../../RendDX9/ShaderParameter.h"
@@ -1099,6 +1100,27 @@ bool inClouds(const Vec3& place)
     const float x = place.x - g_draw.eye.x, y = place.y - eye, z = place.z - g_draw.eye.z;
     const float inside = std::fabs(place.y - bounded(eye, base, top)), part = std::fabs(y) > 1.0f ? inside / std::fabs(y) : 1.0f;
     return g_look.layer.lost * part * std::sqrt(x * x + y * y + z * z) > 5.0f;
+}
+
+bool evenFog(float range[4])
+{
+    if (!g_look.shown || !g_draw.mist.mode)
+        return false;
+    const weather::Shared& from = *shared();
+    const int kWays = 8;
+    const float metres = 300.0f;
+    float lost = 0.0f;                  // of each metre
+    for (int i = 0; i < kWays; ++i)
+    {
+        const float turn = 6.2831853f * static_cast<float>(i) / static_cast<float>(kWays);
+        Vec3 ground = { g_draw.eye.x + metres * std::cos(turn), 0.0f, g_draw.eye.z + metres * std::sin(turn) };
+        ground.y = 2.0f + (from.land && from.land->ready() ? from.land->levelAt(ground.x, ground.z) : g_draw.level);
+        const float rise = ground.y - g_draw.eye.y;
+        lost -= std::log(std::max(1e-30f, throughMist(ground))) / (static_cast<float>(kWays) * std::sqrt(metres * metres + rise * rise));
+    }
+    float own[4];
+    dx9rend::postProductionGetFogState(own);
+    return nearerFog(own, lost > 0.0f ? 3.0f / lost : 0.0f, range);
 }
 
 float mistHides()
