@@ -3097,3 +3097,16 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   retail behavior. So does a console moved to another key.
 - **Retail clients:** Local keyboard input only. Nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`
+
+### A charge does not stick to what has just been destroyed
+
+- **Original:** A sticky projectile that hits something is attached to it one update later. `Object::addChild` ends the
+  process when the host has been destroyed meanwhile, or when it, or what carries it, is of the projectile's own
+  template. Read in the recovered code; not observed with the original programs.
+- **OpenBF2:** Such a host is dropped before the attachment, and the projectile flies on to the next thing it hits. No
+  event goes out.
+- **Seen:** a dedicated server with 64 bots stopped after 77 minutes of play (`StickyCollisionComp::stick`,
+  `Object::addChild`).
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/CollisionComponents/StickyCollisionComp.cpp`
