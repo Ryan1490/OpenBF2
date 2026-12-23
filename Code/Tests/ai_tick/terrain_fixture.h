@@ -37,4 +37,5 @@ struct TickTerrain : dice::hfe::ai::IAITerrain {
     bool getTriangleNeighbour(const Vec3& a, const Vec3& b, const Vec3& c, unsigned int edge, Vec3& na, Vec3& nb, Vec3& nc, Vec3& normal, unsigned char& material) const override { std::abort(); }
     void getAllTerrainPolygons(std::pair<Vec2, Vec2> bounds, std::vector<Vec3>& vertices, std::vector<std::pair<int, int> >& edges, std::list<triple<int, int, int> >& triangles) const override { std::abort(); }
     void getAllTerrainPolygonsWithinBoundary(std::pair<Vec2, Vec2> bounds, const Vec2& min, const Vec2& max, std::vector<Vec3>& vertices, std::vector<std::pair<int, int> >& edges, std::list<triple<int, int, int> >& triangles) const override { std::abort(); }
+    bool isInsideCombatAreaAt(IAIPlayer*, const Vec3&) const override { std::abort(); }
 };
