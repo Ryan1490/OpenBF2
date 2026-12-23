@@ -211,6 +211,9 @@ void addWeather(std::vector<SettingSpec>& specs)
     add("weather.hold", group, "Minutes that one stays, from / to (dynamic)", "openbf2.weather.hold", "", SettingKind::Numbers, 2, 0, "4/10");
     add("weather.changeTime", group, "Seconds that a change takes (0: drawn)", "openbf2.weather.changeTime", "", SettingKind::Number, 0, 0, "0");
     add("weather.from", group, "Wind from, degrees (0 north, 90 east, -1 drawn)", "openbf2.weather.from", "", SettingKind::Number, 0, 0, "-1");
+    add("weather.snowTexture", group, "Snow on the ground, a .dds of the mod", "openbf2.weather.snowTexture", "", SettingKind::Quoted, 0, 0, "default");
+    add("weather.snowSize", group, "Metres that its texture covers", "openbf2.weather.snowSize", "", SettingKind::Number, 0, 0, "default");
+    add("weather.snowRelief", group, "Its relief (0 smooth, 1 as snow is, up to 4)", "openbf2.weather.snowRelief", "", SettingKind::Number, 0, 0, "default");
     for (int i = 0; i < kinds.size(); ++i)
     {
         const char* const kind = kept(kinds.nameOf(i));

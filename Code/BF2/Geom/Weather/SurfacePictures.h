@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] docs/weather.md. The textures that water and snow on surfaces are made of: samplers s8, s10 and s11 of
-// openbf2_weather.fxh. weather.txt can put textures of a mod in the place of the first and the last. Free of the game.
+// openbf2_weather.fxh. A mod or a map can have textures of its own in the place of the first and the last. Free of the game.
 
 #ifndef GEOM_WEATHER_SURFACEPICTURES_H
 #define GEOM_WEATHER_SURFACEPICTURES_H
