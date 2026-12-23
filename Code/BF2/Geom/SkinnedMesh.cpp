@@ -1266,6 +1266,19 @@ void SkinnedMesh::updateBonePalettes()
         return;
     m_paletteFrameStamp = frame;
 
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(BF2_ANIM_UNIFIED) && BF2_ANIM_UNIFIED
+    // [CHOSEN, not recovered] #19. Only a matching local arms instance
+    // may borrow the support chain. The live weapon palette never changes.
+    const Mat4* support=nullptr;
+    if (m_fov!=-1.f && m_geomIndex==0 && m_boneTransforms && hybrid::enabled()) {
+        using ReadArm=const Mat4* (*)(const void*,const void*);
+        static const auto readArm=reinterpret_cast<ReadArm>(
+            GetProcAddress(GetModuleHandleW(nullptr),"BF2_LocalArmV1"));
+        if (readArm) support=readArm(this,m_boneTransforms);
+        static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+        if (scripted && support) std::fprintf(stderr,"BF2_RADIO_DRAW frame=%u\n",frame);
+    }
+#endif
     const unsigned int count = static_cast<unsigned int>(m_lodMaterials->size());
     if (!count)
         return;
@@ -1672,6 +1685,9 @@ void SkinnedMesh::updateBonePalettes()
                     if (m_excludedPart != partId)
                     {
                         (*palette)->fullMult(part->transform,
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(BF2_ANIM_UNIFIED) && BF2_ANIM_UNIFIED
+                                             support && partId>=2 && partId<28 ? support[partId-2] :
+#endif
 #if BF2_VISUAL_BLEND
 #if BF2_BODY_COPY
                                              complete && static_cast<unsigned>(partId)<80 ? display[partId] :

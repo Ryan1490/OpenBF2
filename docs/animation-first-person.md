@@ -131,3 +131,26 @@ correction de roulis en degrés et des trois décalages en millimètres.
 `BF2_VIEW_DRAW` contrôle la matrice relue dans la vue d’arme. Vérifier la
 visée, les changements d’arme et le retour à l’arrêt avec un parcours témoin
 sans l’option. Ces journaux sont réservés aux essais avec `BF2_INPUT_SCRIPT`.
+
+## Bras et gestes du menu radio
+
+[CHOSEN, not recovered] Ryan1490/OpenBF2#19. Compiler le client et
+RendDX9 avec `BF2_ANIM_UNIFIED=1` en plus des options du corps, des
+épaules, du graphe, des couches, du catalogue et des gestes. Activation
+locale par `BF2_ANIM_BODY1P=1` et `BF2_ANIM_UNIFIED=1`, sur le joueur
+à pied qui héberge. La valeur 0 de `ObjectTemplate.firstPersonShoulderFollow`
+désactive aussi le raccord. Les fichiers du mod restent facultatifs.
+
+Le corps de présentation reprend les deux prises après résolution des
+bras natifs. Seul le bras d’appui 1P peut emprunter les rotations du
+geste 3P. Les deux chaînes restent distinctes pour le dessin. La chaîne
+de tir, la caméra, l’arme et le squelette de collision restent natifs.
+La couche radio garde son horloge en changeant de vue. Aucun second
+message, son, événement ou lecteur de clip n’est créé.
+
+Il faut une association existante du mod, un geste simple sans événement
+et une arme à feu qui autorise les gestes. Le tir, le zoom et la recharge
+rendent la main à sa prise courante. Une autre arme, un squelette inconnu,
+un geste de tête seul ou une piste de bras incomplète gardent les mains
+natives. Voir [gestes radio](radio-emotes.md). Tester les deux architectures
+avec `Code/Tests/animation_unified.cpp` et les assertions actives.

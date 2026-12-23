@@ -7,6 +7,13 @@
 #include <cstring>
 #include <cstddef>
 #include "RadioPose.h"
+#if defined(BF2_ANIM_UNIFIED) && BF2_ANIM_UNIFIED && defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && \
+    defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS && defined(BF2_ANIM_GESTURES) && BF2_ANIM_GESTURES && \
+    defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG && defined(_WIN32) && !DEDICATED
+#define BF2_LOCAL_RADIO 1
+#include "../../Geom/UnifiedArms.h"
+#include "../../Geom/HybridBody.h"
+#endif
 #if defined(BF2_ANIM_CATALOG) && BF2_ANIM_CATALOG && !DEDICATED
 #include "AnimationSystemVisual.h"
 #endif
