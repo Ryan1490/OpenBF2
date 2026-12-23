@@ -1426,6 +1426,7 @@ BF2_CONSOLE_PROPERTY_READONLY_NAMED("shaderCache.state", std::string, true, std:
 BF2_CONSOLE_PROPERTY_READONLY_NAMED("shaderCache.done", int, true, Ra::shaderPreparationDone(), kRendererConsoleTag)
 BF2_CONSOLE_PROPERTY_READONLY_NAMED("shaderCache.total", int, true, Ra::shaderPreparationTotal(), kRendererConsoleTag)
 BF2_CONSOLE_METHOD_0_NAMED("shaderCache.rebuild", Ra::shaderPreparationRebuild, true, kRendererConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("shaderCache.atMenu", bool, true, Ra::shaderPreparationAtMenu(), Ra::shaderPreparationSetAtMenu, kRendererConsoleTag)
 
 } // anonymous namespace
 

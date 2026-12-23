@@ -2,7 +2,9 @@
 //
 // At the menu, unless all of them were there before: the list, a few names in each frame that are looked for in the cache, then a batch
 // of worker threads for those that are missing. Each frame puts what they finished into the cache. A level that begins to load goes before: the threads finish what
-// they have begun and the rest is made when the player is at the menu again. BF2_SHADER_PREPARATION=0 leaves all of it to the levels.
+// they have begun and the rest is made when the player is at the menu again. BF2_SHADER_PREPARATION=0 leaves all of it to the levels, and so
+// does a mod with GSShadersAtMenu 0 in its Settings/Usersettings.con, the one script of a mod that is read before the menu, or the console with
+// openbf2.shaderCache.atMenu 0.
 #ifdef BF2_IMAGE_RENDDX9
 #include "../../../RendDX9Abi/ThunkAbi.h"
 #include "../../../RendDX9Abi/HfeAbi.h"
@@ -74,6 +76,7 @@ struct Work
 };
 
 Work g_work;
+int  g_atMenu = -1;             // openbf2.shaderCache.atMenu; below 0: as the mod says
 bool g_loading = false;
 bool g_handing = false;         // the threads end what they had begun while the level loads its objects
 
@@ -209,6 +212,14 @@ void shaderPreparationFrame(bool atMenu)
         return;
     if (g_loading)
         return;
+    // What the player has asked for is made all the same, and stays told.
+    if (!shaderPreparationAtMenu() && !w.asked && w.state != Work::Done && w.state != Work::Failed)
+    {
+        pause();
+        w.state = Work::Idle;
+        w.frames = 0;
+        return;
+    }
     if (!atMenu)
         return pause();
     switch (w.state)
@@ -283,6 +294,15 @@ void shaderPreparationRebuild()
     g_work.asked = true;
     begin(Work::Listing);
 }
+
+bool shaderPreparationAtMenu()
+{
+    if (g_atMenu < 0)
+        g_atMenu = readBoolSetting("GSShadersAtMenu", true) ? 1 : 0;
+    return g_atMenu != 0;
+}
+
+void shaderPreparationSetAtMenu(bool value) { g_atMenu = value; }
 
 const char* shaderPreparationState()
 {

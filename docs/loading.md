@@ -152,7 +152,8 @@ These effects do not depend on the level: the three kinds of meshes build every 
 | `openbf2.shaderCache.done`, `.total` | effects that are ready, and all of them; 0 while there is no list |
 | `openbf2.shaderCache.rebuild` | at the menu only: deletes the compiled effects of this mod for the renderer in use, with Direct3D 11 and 12 also its shaders and pipelines, and makes them again. The caches of the original game are not touched |
 
-`BF2_SHADER_PREPARATION=0` leaves all of it to the first level. A game that runs as administrator does too: it has no compilers of its own to
+A mod leaves all of it to the first level with `SettingsManager.boolSet GSShadersAtMenu 0` in its `Settings/Usersettings.con`, which the original
+game reads too and makes nothing of; the console does with `openbf2.shaderCache.atMenu 0`, and `BF2_SHADER_PREPARATION=0` in the environment. A game that runs as administrator does too: it has no compilers of its own to
 give to the threads.
 
 ## First use

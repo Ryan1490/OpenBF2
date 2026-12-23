@@ -21,6 +21,9 @@ const char* shaderPreparationState();
 int         shaderPreparationDone();
 int         shaderPreparationTotal();           // 0 while the list is not made
 
+bool        shaderPreparationAtMenu();          // openbf2.shaderCache.atMenu: 0 leaves all of it to the levels, but for a rebuild
+void        shaderPreparationSetAtMenu(bool value);
+
 } // namespace Ra
 } // namespace dx9rend
 } // namespace hfe
