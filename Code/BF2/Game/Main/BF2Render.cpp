@@ -474,7 +474,7 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
             else
             {
                 spawncamera::aim(transform, frameTime);         // [CHOSEN, not recovered] docs/kits.md: behind the page of the spawn
-                kits::weaponrays::frame(transform, static_cast<float>(frameTime));      // [CHOSEN, not recovered] docs/accessories.md
+                kits::weaponrays::frame(transform, m_renderer->getRenderView()->getProjectionMatrixPtr(), static_cast<float>(frameTime));      // [CHOSEN, not recovered] docs/accessories.md
             }
 #endif
             m_renderer->getRenderView()->setAdjustedFov(fov);       // +0x18

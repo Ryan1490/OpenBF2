@@ -133,7 +133,10 @@ left out: a laser is red and goes 200 m, a lamp goes 40 m with 36 degrees. A wea
 - **His own**: held still, the dot of a laser lies where bullets go. When the weapon moves, with his steps, a shot or a new magazine, the dot goes with it.
 - **Others** see where it falls, a thin line near the weapon, and a glare when it shines into their eyes. Each player who has OpenBF2 sees this; a retail client
   sees nothing of it.
-- The light of a lamp is a dynamic light of the game a little before what it falls on. The six nearest to being needed light up something: his own first.
+- The light of a lamp is a dynamic light of the game a little before what it falls on. The six nearest light up something: his own first.
+- **What it costs**: how far a ray goes is one question to the world, as for a shot. Of the others, only soldiers whose rays can be in the picture are asked
+  about, at most three in each picture: near ones about ten times a second, those 300 m away once or twice. In between the dot glides over the flat thing that
+  it fell on.
 - Whatever stops a bullet stops light. A line that lies in the smoke of a grenade is not hidden by it.
 - **On and off**: the key for flares and smoke (`c_PIFlareFire`, X), which does nothing on foot in the game. In a mod whose weapons shine it gets X on foot as
   well, unless something else is on that; the options page has it as "Laser and lamp of the weapon". The server keeps it with the kit and tells the
