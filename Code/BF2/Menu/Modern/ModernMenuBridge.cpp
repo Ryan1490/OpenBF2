@@ -15,6 +15,7 @@
 #include "../BF2HudManager.h"
 #include "../IMenuLogic.h"
 #include "../ISwiffHost.h"
+#include "../../Core/ClassManager.h"
 #include "../../Core/EventManager.h"
 #include "../../Core/Ids.h"
 #include "../../Core/SettingsRepostitory.h"
@@ -40,6 +41,7 @@
 namespace dice {
 namespace hfe {
 
+extern ClassManager* classManager;
 namespace io { extern IBase* inputDeviceManager; }   // Core/Globals.cpp
 
 namespace modern {
