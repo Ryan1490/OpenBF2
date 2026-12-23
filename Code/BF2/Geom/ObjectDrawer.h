@@ -17,7 +17,7 @@ namespace dice {
 namespace hfe {
 
 // Only a pointer to it is stored; Game/Objects/IObject.h is included by the .cpp.
-namespace world { class IObject; }
+namespace world { class IObject; struct GridSearch; }
 struct LocalBoundingBox;   // isBoundsOccluded's argument (Math/LocalBoundingBox.h, included by the .cpp)
 
 namespace geom {
@@ -130,6 +130,10 @@ public:
 // native flavour the two object sets are the host's own twelve-byte std::vector and the object is
 // correspondingly smaller, which is correct rather than a drift: nothing outside this DLL indexes
 // an ObjectDrawer by offset.  Its own factory allocates sizeof(ObjectDrawer).
+
+// [CHOSEN, not recovered] docs/grid-search.md. The host's frustum searches that leave out what has nothing to draw; 0 when the host
+// offers none, and the shipped ones are used.
+const world::GridSearch* hostGridSearch();
 
 // RefFactory_geom_ObjectDrawer, 0x100B0ADE.  registered in ModuleGeom - see the header note.
 IBase* __fastcall createObjectDrawer(unsigned int iid, IBase* outer);

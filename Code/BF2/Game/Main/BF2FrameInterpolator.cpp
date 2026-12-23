@@ -21,6 +21,7 @@
 #include "../../Math/Quat.h"                // fromMat / slerp / toMat - the interpolation itself
 #include "../../RendMisc/IRenderView.h"     // dx9rend::IRenderView - the frustum the visible set comes from
 #include "../../RendMisc/IRenderer.h"
+#include "../../Scene/Object/GridSearch.h"  // [CHOSEN, not recovered] docs/grid-search.md
 #include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/ObjectPredicator.h"
 #include "../../Scene/Object/PlayerManager.h"
@@ -130,8 +131,8 @@ void BF2FrameInterpolator::interpolate(float exactTime, float prevTickTime)
 
     dx9rend::IRenderView* view = renderer->getRenderView();
 
-    world::objectManager->getObjectsFromGrid(*view->getFrustumPtr(), m_objects, &predicator,
-                                             true, 0.0f, 0.0f);
+    // [CHOSEN, not recovered] docs/grid-search.md. Retail: objectManager->getObjectsFromGrid(frustum, m_objects, &predicator, true, 0, 0).
+    world::gridsearch::moving(*view->getFrustumPtr(), m_objects, predicator);
 
     // : everything the query returned except the local player's own vehicle.
     for (std::vector<world::IObject*>::iterator it = m_objects.begin(); it != m_objects.end(); ++it)
@@ -275,8 +276,12 @@ void BF2FrameInterpolator::update(int ticks)
     if (!view)
         Debug(DebugTypeError, kSourcePath, 83, "") << "no renderview";
 
+#if DEDICATED
     world::objectManager->getObjectsFromGrid(*view->getFrustumPtr(), m_objects, &predicator,
                                              true, 0.0f, 0.0f);         // +0x74, then +0x40
+#else
+    world::gridsearch::moving(*view->getFrustumPtr(), m_objects, predicator);   // [CHOSEN, not recovered] the same
+#endif
 
     for (std::vector<world::IObject*>::iterator it = m_objects.begin(); it != m_objects.end(); ++it)
     {

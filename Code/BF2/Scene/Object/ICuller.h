@@ -81,6 +81,16 @@ public:
     // Last in both images.  Itanium emits the ordinary/deleting pair at +0x4C/+0x50; MSVC emits
     // its scalar-deleting entry at +0x4C.
     virtual ~ICuller() {}
+
+    // [CHOSEN, not recovered] docs/grid-search.md. getObjects(frustum), without a visit to the parts where no object holds `wanted`
+    // (GridSearch.h, one of GridContent). For kGridDraws, a still object that belongs in `visible` is a null there. False, with
+    // nothing searched: not offered by this culler.
+    virtual bool getObjectsWith(unsigned int, const Frustum&, std::vector<IObject*>&, std::vector<IObject*>&, ObjectPredicator*)
+    { return false; }
+    // What this object holds may have changed. `marked`: it has a decal, and counts as something to draw for good.
+    virtual void contentChanged(CullerObject*, bool) {}
+    // The nodes whose content is not what their objects say. It asks every object: for checks.
+    virtual unsigned int wrongContent() const { return 0; }
 };
 
 // ELF vtable off_88C8E48 and the PE counterpart are four slots with no destructor:

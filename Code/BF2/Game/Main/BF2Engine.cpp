@@ -46,6 +46,7 @@
 #include "../Objects/IObject.h"             // world::Object
 #include "StatusMonitor.h"                  // [INFERRED] path
 #include "../../Core/LoadStat.h"
+#include "../../Scene/Object/GridSearch.h"
 #include "../GameServer/ServerSettings.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Scene/Object/ObjectManager.h"        // world::ObjectManager + the objectManager global
@@ -900,6 +901,9 @@ bool BF2Engine::init(const std::string& commandLine)
     eventManager->registerEventHandler((EventCategory)10, this, 0);
     frameEventManager->registerEventHandler((EventCategory)10, this, 0);
     eventManager->registerEventHandler((EventCategory)11, this, 0);
+#if !DEDICATED
+    world::gridsearch::registerHost();  // [CHOSEN, not recovered] docs/grid-search.md
+#endif
 
     // ECHud == category 2. The demo recorder listens so it can capture HUD events.
     if (!demo || !eventManager || !eventManager->registerEventHandler((EventCategory)2, demo, 100))
@@ -1049,6 +1053,9 @@ bool BF2Engine::shutdown()
     eventManager->unregisterEventHandler((EventCategory)10, this);
     frameEventManager->unregisterEventHandler((EventCategory)10, this);
     eventManager->unregisterEventHandler((EventCategory)11, this);
+#if !DEDICATED
+    world::gridsearch::unregisterHost();    // [CHOSEN, not recovered] docs/grid-search.md
+#endif
 
     shutdownGame(true);                 // the bool argument is 1 (0x8131d2c-0x8131d31)
 

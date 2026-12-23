@@ -36,12 +36,17 @@ BinTreeCuller::Node::Node(BinTreeCuller* owner)
 {
     position.x = position.y = position.z = 0.0f;
     payload.object = 0;
+    still = 0;
+    content = 0;
+    marked = false;
 }
 
 BinTreeCuller::BinTreeCuller()
     : m_refCount(1)
     , m_root(0)
     , m_locked(false)
+    , m_contentKnown(false)
+    , m_queryWanted(0)
     , m_queryOut(0)
     , m_queryPredicator(0)
     , m_queryRadius(0.0f)
@@ -106,6 +111,8 @@ CullerObject* BinTreeCuller::createObject(const Vec3& position, float radius, IO
     node->position = position;
     node->radius = radius;
     node->payload.object = object;
+    if (m_contentKnown)                     // [CHOSEN, not recovered] docs/grid-search.md
+        readContent(node);
     insertNode(node);
     return node->getCullerObject();
 }
@@ -129,6 +136,8 @@ CullerObject* BinTreeCuller::updateObject(CullerObject* object,
     removeNode(node);
     node->position = position;
     node->radius = radius;
+    if (m_contentKnown)                     // [CHOSEN, not recovered] docs/grid-search.md
+        readContent(node);
     insertNode(node);
     return node->getCullerObject();
 }
@@ -166,6 +175,7 @@ void BinTreeCuller::insertNode(Node* start, Node* node)
     branch->right = node;
     node->parent = branch;
     updateNodePosAndRadius(branch);
+    contentMoved(branch);                   // [CHOSEN, not recovered] docs/grid-search.md
 }
 
 void BinTreeCuller::insertNode(Node* node)
@@ -192,6 +202,7 @@ void BinTreeCuller::insertNode(Node* node)
     branch->right = node;
     node->parent = branch;
     updateNodePosAndRadius(branch);
+    contentMoved(branch);                   // [CHOSEN, not recovered] docs/grid-search.md
 }
 
 void BinTreeCuller::removeNode(Node* node)
@@ -213,6 +224,7 @@ void BinTreeCuller::removeNode(Node* node)
                 grandParent->right = sibling;
             sibling->parent = grandParent;
             updateNodePosAndRadius(grandParent);
+            contentMoved(grandParent);      // [CHOSEN, not recovered] docs/grid-search.md
         }
         else
         {
@@ -293,6 +305,7 @@ void BinTreeCuller::clear()
     if (m_root)
         clear(m_root);
     m_root = 0;
+    m_contentKnown = false;                 // [CHOSEN, not recovered] docs/grid-search.md
 }
 
 // Collects leaves through the current predicator. getAllObjects(vector&) does not clear it,
@@ -460,6 +473,7 @@ void BinTreeCuller::optimize()
 {
     if (!m_root)
         return;
+    m_contentKnown = false;                 // [CHOSEN, not recovered] docs/grid-search.md. Learnt again at the next search
     calcWeightsAndMaxDepths(m_root);
     balanceTree(m_root, 1);
 }
@@ -740,6 +754,145 @@ void BinTreeCuller::getAllObjectsNonPred(Node* node)
         return;
     }
     m_queryOut->push_back(node->payload.object);
+}
+
+// [CHOSEN, not recovered] docs/grid-search.md, down to the stream helpers. A leaf says what its object holds, a branch what the leaves
+// below it do, so that a frustum search leaves a branch that has nothing for it. The tree keeps the shape and the order that the
+// shipped code gives it. Contents are read at the first such search, then follow each change.
+GridMark (*BinTreeCuller::contentOf)(IObject* object, bool marked) = 0;
+
+void BinTreeCuller::readContent(Node* leaf)
+{
+    const GridMark mark = contentOf(leaf->payload.object, leaf->marked);
+    leaf->still = mark.still;
+    leaf->content = mark.content;
+}
+
+bool BinTreeCuller::Node::joinContent()
+{
+    const unsigned int sum = left->still + right->still;
+    const unsigned char all = static_cast<unsigned char>(left->content | right->content);
+    if (sum == still && all == content)
+        return false;
+    still = sum;
+    content = all;
+    return true;
+}
+
+void BinTreeCuller::learnContent(Node* node)
+{
+    if (!node->isInternal())
+    {
+        readContent(node);
+        return;
+    }
+    learnContent(node->left);
+    learnContent(node->right);
+    node->joinContent();
+}
+
+void BinTreeCuller::contentMoved(Node* branch)
+{
+    if (!m_contentKnown)
+        return;
+    while (branch && branch->joinContent())
+        branch = branch->parent;
+}
+
+void BinTreeCuller::contentChanged(CullerObject* object, bool marked)
+{
+    Node* const leaf = static_cast<Node*>(object);
+    if (marked)
+        leaf->marked = true;
+    if (!m_contentKnown)
+        return;
+    const unsigned int still = leaf->still;
+    const unsigned char content = leaf->content;
+    readContent(leaf);
+    if (leaf->still != still || leaf->content != content)
+        contentMoved(leaf->parent);
+}
+
+unsigned int BinTreeCuller::wrongContent(const Node* node)
+{
+    if (node->isInternal())
+    {
+        const bool right = node->still == node->left->still + node->right->still
+                        && node->content == (node->left->content | node->right->content);
+        return (right ? 0u : 1u) + wrongContent(node->left) + wrongContent(node->right);
+    }
+    const GridMark mark = contentOf(node->payload.object, node->marked);
+    return mark.still == node->still && mark.content == node->content ? 0u : 1u;
+}
+
+unsigned int BinTreeCuller::wrongContent() const
+{
+    return m_contentKnown && m_root ? wrongContent(m_root) : 0u;
+}
+
+bool BinTreeCuller::getObjectsWith(unsigned int wanted, const Frustum& frustum, std::vector<IObject*>& visible,
+                                   std::vector<IObject*>& allVisible, ObjectPredicator* predicator)
+{
+    if (!contentOf)
+        return false;
+    if (!m_root)
+        return true;
+    if (!m_contentKnown)
+    {
+        learnContent(m_root);
+        m_contentKnown = true;
+    }
+
+    m_queryPredicator = predicator;
+    m_queryFrustum = frustum;                                   // as getObjects(frustum) above
+    m_queryOrigin = m_queryFrustum.m_center;
+    m_queryRadius = m_queryFrustum.m_boundingRadius;
+    m_queryOut        = &visible;
+    m_queryAllVisible = &allVisible;
+    m_queryWanted     = wanted;
+    getObjectsByFrustumWith(m_root);
+    return true;
+}
+
+// getObjectsByFrustum. Partly in view, still objects are tested one by one as shipped: which of them are seen counts for the sort.
+void BinTreeCuller::getObjectsByFrustumWith(Node* node)
+{
+    if ((node->content & m_queryWanted) == 0 && (m_queryWanted != kGridDraws || node->still == 0))
+        return;
+    bool fullyInside;
+    if (!m_queryFrustum.inside(node->position, node->radius, fullyInside))
+        return;
+    if (fullyInside)
+    {
+        getAllObjectsWith(node);
+        return;
+    }
+    if (node->isInternal())
+    {
+        getObjectsByFrustumWith(node->left);
+        getObjectsByFrustumWith(node->right);
+        return;
+    }
+    if (!m_queryPredicator || m_queryPredicator->predicate(node->payload.object))
+        m_queryAllVisible->push_back(node->payload.object);
+}
+
+// getAllObjects.
+void BinTreeCuller::getAllObjectsWith(Node* node)
+{
+    while ((node->content & m_queryWanted) != 0)
+    {
+        if (!node->isInternal())
+        {
+            if (!m_queryPredicator || m_queryPredicator->predicate(node->payload.object))
+                m_queryOut->push_back(node->payload.object);
+            return;
+        }
+        getAllObjectsWith(node->left);
+        node = node->right;
+    }
+    if (m_queryWanted == kGridDraws)
+        m_queryOut->insert(m_queryOut->end(), node->still, static_cast<IObject*>(0));
 }
 
 // ELF 0x08305870 / 0x08305880: the shipped dedicated bodies do no work.

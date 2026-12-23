@@ -66,6 +66,7 @@
 #include "RendDX9Math.h"                    // the RendDX9.dll Math copies
 #include "../RendMisc/EnvMapSystem/EnvMapManager.h"
 #include "../Scene/Object/ObjectManager.h"
+#include "../Scene/Object/GridSearch.h"      // [CHOSEN, not recovered] docs/grid-search.md
 // HM1: Renderer::setLods walks the geometry-template registry and the three mesh
 // templates' live-instance sets; its object arm reads each object's geometry (IObject +0x38).
 #include "../Geom/GeometryTemplateManager.h"
@@ -174,6 +175,10 @@ void hudPaint(void* hudManager)                                                 
 // (BF2.exe 0x00727F20, recovered in Scene/Object/ObjectManager.cpp).
 void objectManagerQueryFrustum(void* frustum488, std::vector<world::IObject*>& result)  // +0x5C
 {
+    // [CHOSEN, not recovered] docs/grid-search.md. streamTouchGeometry only looks at the objects that have a geometry.
+    const world::GridSearch* const search = geom::hostGridSearch();
+    if (search && search->ahead(*static_cast<const Frustum*>(frustum488), result))
+        return;
     // reinterpret_cast, as BundledMeshHeight.cpp reaches the same singleton: the published IBase*
     // is the object's start, which is what the raw dispatch assumed too.
     reinterpret_cast<world::ObjectManager*>(objectManager)->getObjectsFromGridNoCullConst(

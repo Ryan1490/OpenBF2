@@ -5,6 +5,8 @@
 
 #include "DecalManager.h"
 #include "DecalTemplate.h"
+#include "../ObjectDrawer.h"                             // [CHOSEN, not recovered] docs/grid-search.md
+#include "../../Scene/Object/GridSearch.h"
 
 #include "../../RendDX9/RendDX9Base.h"                // readBoolSetting, readStringSettingDefault
 #include "../../RendDX9/TextureAtlas/TextureAtlas.h"
@@ -263,6 +265,11 @@ void DecalManager::addInstance(void* instance)
         ::renddx9abi::logf("DecalManager.cpp:283 Trying to add already activeInstances");
 
     m_activeInstances.insert(DecalObjectMap::value_type(object, object));
+
+    // [CHOSEN, not recovered] docs/grid-search.md. From its first decal on, an object has something to draw.
+    if (object->ownerObject())
+        if (const world::GridSearch* const search = hostGridSearch())
+            search->marked(object->ownerObject());
 }
 
 // PE 0x10124820
