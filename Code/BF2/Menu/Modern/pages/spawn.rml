@@ -55,6 +55,9 @@
 		<div class="spawnMate act" data-if="!spawnTalks" data-event-click="spawnTalk()"><span>{{spawnTalkKeys}}</span></div>
 	</div>
 
+	<!-- the thing that he has pressed, in three dimensions: the game draws it behind the page -->
+	<div id="spawnShow" data-if="spawnViews" data-event-mousedown="spawnHold()" data-event-drag="spawnTurn()" data-event-mousescroll="spawnNearer()"></div>
+
 	<!-- what he takes with him -->
 	<div id="spawnItems" data-class-open="spawnChoosing" data-class-weighed="spawnWeighed">
 		<div class="spawnItemsHead"><div class="grow">{{spawnItemsOf}}</div><div class="cardClose" data-event-click="spawnSlot(-1)">×</div></div>

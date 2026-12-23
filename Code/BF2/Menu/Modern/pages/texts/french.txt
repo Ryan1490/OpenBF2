@@ -325,6 +325,7 @@ page.spawn | Écran d'apparition | Moderne, avec le kit à composer et la carte 
 page.spawn=modern | Moderne
 page.spawn=original | Celui du mod
 spawn.enters | Entrer dans le soldat | La vue va de l'écran d'apparition jusqu'aux yeux du soldat, au lieu d'y sauter.
+spawn.view | Arme en 3D | L'objet choisi sur l'écran d'apparition se tourne à la souris, avec ses accessoires ; molette : plus près.
 menu.whoPlays | Qui joue ?
 menu.localProfile | Profil sur ce PC
 menu.onlineProfile | Compte en ligne
@@ -905,6 +906,7 @@ arrange.block.weight | Poids
 arrange.block.map | Carte
 arrange.block.places | Points d'apparition
 arrange.block.go | Se déployer
+arrange.block.show | Arme en 3D
 arrange.block.message | Message
 arrange.block.about | Présentation
 arrange.block.work | Ce qui se charge
