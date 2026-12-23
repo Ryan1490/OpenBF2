@@ -49,6 +49,8 @@ struct CallTimer {
 class DeviceLock {
 public:
     DeviceLock();
+    // [CHOSEN, not recovered] Every Direct3D call takes this lock, some ten thousand in a frame, and nearly always one thread alone does. A free
+    // lock costs one exchange of the owner; a taken one is waited for by spinning and then giving the time slice away.
     void lock()
     {
         if (legacy_) { old_.lock(); return; }
@@ -56,35 +58,52 @@ public:
         if (owner_.load(std::memory_order_relaxed) == me) { ++depth_; return; }   // only this thread can have stored its own id
         if (lockStatsOn()) {
             const unsigned c = lockStatsClass();
-            if (!gate_.try_lock()) {
+            if (!take(me)) {
                 const unsigned long long t0 = lockStatsNow();
-                gate_.lock();
+                wait(me);
                 lockStats().waitTicks[c].fetch_add(lockStatsNow() - t0, std::memory_order_relaxed);
                 lockStats().waits[c].fetch_add(1, std::memory_order_relaxed);
             }
             lockStats().takes[c].fetch_add(1, std::memory_order_relaxed);
             holdStart_ = lockStatsNow();
             holdClass_ = c;
-        } else gate_.lock();
-        owner_.store(me, std::memory_order_relaxed);
+        } else if (!take(me)) wait(me);
         depth_ = 1;
         ++takes_;
     }
     void unlock()
     {
         if (legacy_) { old_.unlock(); return; }
-        if (--depth_ == 0) { if (holdStart_) { lockStats().holdTicks[holdClass_].fetch_add(lockStatsNow() - holdStart_, std::memory_order_relaxed); holdStart_ = 0; } owner_.store(0, std::memory_order_relaxed); gate_.unlock(); }
+        if (--depth_ == 0) {
+            if (holdStart_) {
+                lockStats().holdTicks[holdClass_].fetch_add(lockStatsNow() - holdStart_, std::memory_order_relaxed);
+                holdStart_ = 0;
+            }
+            owner_.store(0, std::memory_order_release);
+        }
     }
     // calls by the owner thread and first takes since the last call (for the perf line)
     unsigned long long takes() const { return takes_; }
 private:
+    bool take(DWORD me)
+    {
+        DWORD free = 0;
+        return owner_.compare_exchange_strong(free, me, std::memory_order_acquire, std::memory_order_relaxed);
+    }
+    void wait(DWORD me)
+    {
+        for (unsigned tries = 0; !take(me); ++tries) {
+            if (tries < 2000) YieldProcessor();
+            else if (tries < 4000) SwitchToThread();
+            else Sleep(1);
+        }
+    }
     bool legacy_;
     std::atomic<DWORD> owner_{ 0 };
     unsigned depth_ = 0;
     unsigned long long holdStart_ = 0;   // lock stats: set while this thread holds the gate
     unsigned holdClass_ = 0;
     unsigned long long takes_ = 0;
-    std::mutex gate_;
     std::recursive_mutex old_;
 };
 // [CHOSEN, not recovered] M12c lock split. sharedMutex() is the one process-wide lock (what deviceMutex() always was): resource objects (images, buffers,
