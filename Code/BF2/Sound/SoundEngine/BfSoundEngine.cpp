@@ -1656,6 +1656,17 @@ void BfSoundEngine::updateStats()
     m_stats.maxVoices            = m_maxVoices;
 }
 
+// [CHOSEN, not recovered] #16. Leave space for a burst of direct sounds.
+// The larger start margin prevents restarting beds at the drop threshold.
+bool BfSoundEngine::zoneHeadroom() const
+{
+    const unsigned limit = acoustics::directLimit(m_maxVoices,
+        g_soundProperties->get(SoundProperties::UseSourcePool) >= 0.5f,
+        static_cast<int>(g_soundProperties->get(SoundProperties::MinFreeSources)));
+    const unsigned reserve = m_ambient.layered() ? 4 : 8;
+    return m_playing.size()+m_waiting.size()+m_newSamples.size()+reserve < limit;
+}
+
 // finished samples leave; ready delayed samples enter the waiting list; the
 // waiting list is aged, prioritised and sorted, the playing list re-prioritised and sorted, and
 // waiting samples take voices - stealing from the lowest-priority playing sample while it is beaten
@@ -1678,6 +1689,8 @@ void BfSoundEngine::updateSamples(int steps)
     }
     while (!m_delayed.empty() && !(m_delayed.front()->m_readyFrame > m_frame))
         startDelayed();
+    if (m_ambient.layered() && !zoneHeadroom())
+        m_ambient.dropLayers();
     if (!m_waiting.empty())
     {
         dropStale(m_waiting);
@@ -1978,6 +1991,9 @@ void BfSoundEngine::computePriorities(std::list<Sample*>& l)
                     priority = priority - 1.0f;
             }
         }
+        // [CHOSEN, not recovered] #16. Extra beds never steal a direct voice.
+        else if (m_ambient.secondary(s->m_sound))
+            priority = 0.001f;
         s->m_priority = priority;
     }
 }

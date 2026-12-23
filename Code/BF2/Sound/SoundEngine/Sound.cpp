@@ -744,6 +744,9 @@ float Sound::computeVolume(float x, int sample)
             x = *m_volumeParam;
         v = e->getValue(x, (int) std::floor(x) + sample) * v;
     }
+    // [CHOSEN, not recovered] #16. Leave authored volume envelopes intact.
+    if (m_template->m_zoneReferences)
+        v *= g_soundEngineInstance->m_ambient.gain(this);
     return g_soundEngineInstance->getVolumeForGroup(m_template->getVolumeGroup()) * v;
 }
 

@@ -209,6 +209,28 @@ void SoundTriggerManager::update(const Vec3* listenerPosition)
     {
         fade = g_soundProperties->get(SoundProperties::AmbientFadeTime);
     }
+    // [CHOSEN, not recovered] #16. The normal selection is authoritative.
+    // Only the broadest unbounded-height zone can provide the background.
+    AmbientPlayer& player=g_soundEngineInstance->m_ambient;
+    if (stable && m_selected>=0 && listenerPosition && soundmix::enabled(soundmix::ZoneBlend) &&
+        (numTriggers()<32 || m_zones.ready()) && g_soundEngineInstance->zoneHeadroom())
+    {
+        const Vec3& p=*listenerPosition;
+        const auto primary=zone(m_selected), broad=zone(0);
+        const bool bed=m_selected>0 && broad.height==0 && broad.radius>=256 &&
+                       broad.radius>=2*primary.radius && broad.contains(p.x,p.y,p.z);
+        const int lower=bed ? 1 : 0;
+        int other=-1;
+        if (m_zones.ready())
+            other=m_zones.below(p.x,p.y,p.z,m_selected,lower);
+        else
+            for (int i=m_selected-1;i>=lower;--i)
+                if (zone(i).contains(p.x,p.y,p.z)) { other=i; break; }
+        player.blend(found,other>=0 ? m_triggers[other] : nullptr,bed ? m_triggers[0] : nullptr,
+                     primary.weight(p.x,p.y,p.z),other>=0 ? zone(other).weight(p.x,p.y,p.z) : 0.0f,
+                     bed ? broad.weight(p.x,p.y,p.z) : 0.0f,fade);
+    }
+    else if (player.layered()) player.dropLayers();
     g_soundEngineInstance->playAmbient(found, fade);
 }
 

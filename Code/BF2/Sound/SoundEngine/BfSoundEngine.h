@@ -71,7 +71,7 @@ public:
         MinFreeSources,                 // 4.0    min-free-sources
         RetailCount,
         // [CHOSEN, not recovered] The rework's properties (SoundMix.h) follow the recovered table.
-        Count = RetailCount + 49 + 23 * 8
+        Count = RetailCount + 51 + 23 * 8
     };
 
     SoundProperties();
@@ -273,6 +273,7 @@ public:
     float                       m_tinnitusLevel;        // +0x170 what the samples read
     float                       m_tinnitusFadeOutAt;    // +0x174 = 0; -1 = no forced fade-out point
     AmbientPlayer               m_ambient;              // +0x178
+    bool zoneHeadroom() const; // [CHOSEN, not recovered] #16
     SoundTriggerManager         m_triggers;             // +0x1B0
     bool                        m_interactiveMode;      // +0x1C8
     std::vector<int>            m_unresolvedVector;     // +0x1CC (pad) +0x1D0 first - [UNRESOLVED] no reader

@@ -3,12 +3,14 @@
 #if defined(BF2_IMAGE_BF2AUDIO)
 #include "Ambient.h"
 #include "Sound.h"
+#include "SoundFile.h"
 #include "SoundEvaluator.h"
 #include "BfSoundEngine.h"
 #include "SoundMix.h"
 #include "../../Platform/X87Compat.h"
 
 #include <cmath>
+#include <algorithm>
 
 namespace dice {
 namespace hfe {
@@ -59,6 +61,8 @@ AmbientPlayer::AmbientPlayer()
 // BF2Audio.dll 0x10001770.
 AmbientPlayer::~AmbientPlayer()
 {
+    for (ISound* layer : m_layers)
+        if (layer) layer->release();
     if (m_current) m_current->release();
     if (m_next)    m_next->release();
     if (m_pending) m_pending->release();
@@ -186,6 +190,125 @@ void AmbientPlayer::crossfadeTo(ISound* sound, float fadeSeconds)
     }
 }
 
+// [CHOSEN, not recovered] #16. Only borrow already loaded loops. Never
+// load a new file, pick a random variant or replace a mod's evaluator.
+static SoundFile* bedFile(Sound* sound)
+{
+    if (!sound || sound->getVolumeEvaluator()) return nullptr;
+    SoundTemplate* t = sound->getTemplateImpl();
+    if (!t->m_zoneReferences || t->getSampleCount()!=1 || t->getLoopCount()!=0) return nullptr;
+    SoundFile* file = t->getSoundFile(0);
+    return file && file->m_loaded ? file : nullptr;
+}
+
+void AmbientPlayer::dropLayer(int i)
+{
+    ISound* s=m_layers[i];
+    m_layers[i]=nullptr;
+    m_weights[i]=0;
+    if (!s) return;
+    s->forceStop();
+    s->setObstructionEvaluator(nullptr);
+    s->release();
+}
+
+void AmbientPlayer::dropLayers()
+{
+    dropLayer(0);
+    dropLayer(1);
+    m_lastBlend=-1;
+}
+
+float AmbientPlayer::gain(const ISound* sound) const
+{
+    if (sound==m_current) return (std::max)(0.0f,1.0f-m_weights[0]-m_weights[1]);
+    for (int i=0;i<2;++i)
+        if (sound==m_layers[i]) return m_weights[i];
+    return 1.0f;
+}
+
+void AmbientPlayer::blend(Sound* primary, Sound* local, Sound* bed, float a, float b, float c, float fade)
+{
+    SoundFile* mainFile=bedFile(primary);
+    if (!mainFile || m_next || m_pending || !m_current)
+    {
+        dropLayers();
+        return;
+    }
+    // A removed or edited template must never retain a live secondary voice.
+    for (int i=0;i<2;++i)
+        if (m_layers[i] && !bedFile(static_cast<Sound*>(m_layers[i]))) dropLayer(i);
+    // Keep the playheads when two nested zones exchange roles. A previously
+    // inaudible primary can enter on top of a playing parent without a restart.
+    if (primary!=m_current)
+    {
+        int slot=-1;
+        if (secondary(primary))
+            slot=m_layers[0]==primary ? 0 : 1;
+        else if ((!m_layers[0] || !m_layers[1]) && (m_current==local || m_current==bed))
+        {
+            SoundFile* old=bedFile(static_cast<Sound*>(m_current));
+            if (!old || old==mainFile || bedFile(static_cast<Sound*>(m_layers[0]))==mainFile ||
+                bedFile(static_cast<Sound*>(m_layers[1]))==mainFile)
+            {
+                dropLayers();
+                return;
+            }
+            slot=m_layers[0] ? 1 : 0;
+            primary->addRef();
+            primary->setObstructionEvaluator(this);
+            primary->play();
+        }
+        if (slot<0) { dropLayers(); return; }
+        const float carry=gain(m_current);
+        m_weights[slot]=carry;
+        m_layers[slot]=m_current;
+        m_current=primary;
+    }
+
+    Sound* choices[2]={local,bed};
+    const float exposure=1.0f-(std::min)(1.0f,(std::max)(0.0f,m_smoother.value));
+    const float mix=(std::min)(1.0f,soundmix::value(soundmix::ZoneBlend))*exposure;
+    float target[2]={0,0};
+    const float amounts[2]={0.55f*b*mix,0.25f*c*mix};
+    const float direct=0.2f+0.8f*a;
+    for (int j=0;j<2;++j)
+    {
+        Sound* s=choices[j];
+        SoundFile* file=bedFile(s);
+        if (!file || file==mainFile || amounts[j]<=0.001f) continue;
+        int slot=-1;
+        for (int i=0;i<2;++i)
+        {
+            if (!m_layers[i]) slot=i;
+            else if (bedFile(static_cast<Sound*>(m_layers[i]))==file) { slot=i; break; }
+        }
+        if (slot<0) continue; // wait until the outgoing loop is silent
+        if (!m_layers[slot])
+        {
+            m_layers[slot]=s;
+            s->addRef();
+            s->setObstructionEvaluator(this);
+            s->play();
+            soundmix::count(soundmix::StatZoneLayers);
+        }
+        target[slot]=(std::max)(target[slot],amounts[j]);
+    }
+
+    const int frame=g_soundEngineInstance->m_frame;
+    const int steps=m_lastBlend<0 || frame<m_lastBlend ? 1 : frame-m_lastBlend;
+    m_lastBlend=frame;
+    const float duration=(std::max)(2.0f,(std::min)(15.0f,fade*10.0f));
+    const float rate=(std::min)(1.0f,steps/duration);
+    const float sum=direct+target[0]+target[1];
+    // One interpolation factor preserves the sum, including on reversals.
+    for (int i=0;i<2;++i)
+    {
+        m_weights[i]+=rate*(target[i]/sum-m_weights[i]);
+        if (m_layers[i] && !target[i] && m_weights[i]<0.001f) dropLayer(i);
+    }
+}
+
 // A null sound means the engine's null sound (silence). While a fade is running
 // the request waits behind it - only the latest one.
 // BF2Audio.dll 0x10001480. Retail guards addRef even if the shared null sound is absent.
@@ -193,6 +316,7 @@ void AmbientPlayer::play(ISound* sound, float fadeSeconds)
 {
     if (!sound)
         sound = g_nullSound;
+    if (layered() && sound!=m_current) dropLayers();
     if (m_next)
     {
         // [CHOSEN, not recovered] #16. Turn back at a boundary without
@@ -240,6 +364,7 @@ void AmbientPlayer::play(ISound* sound, float fadeSeconds)
 // BF2Audio.dll 0x100014E0.
 void AmbientPlayer::stopAll(float /*fadeSeconds - unused, as shipped*/)
 {
+    dropLayers();
     stopSlot(&m_current);
     stopSlot(&m_next);
     stopSlot(&m_pending);

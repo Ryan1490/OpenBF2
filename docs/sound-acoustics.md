@@ -132,8 +132,24 @@ reverse the two ramps in place and drop obsolete requests. Their levels and
 playheads continue without another voice. Silence, explicit triggers, live
 editing and custom envelopes keep the queued transition.
 Returning to the incoming zone cancels a stale queued request. Identical first
-files continue without a restart. Only the existing outgoing and incoming
-voices participate. No extra bed or point source is created.
+files continue without a restart. By default only the existing outgoing and
+incoming voices participate.
+
+An independent experiment, `zone-blend` (0 by default, full mix at 1),
+requires stable zones. Blend the primary with one overlapping parent and
+optionally the largest zone as a background when its radius reaches 256 m
+and twice the primary radius, without an authored height limit. The second
+search examines at most 96 tree nodes, or fewer than 32 entries without a
+tree. An exhausted budget omits the second local voice. No new rays.
+
+Only single-file, loaded infinite loops without custom volume envelopes
+participate. Aliases share a recording. The weights follow edge depth and
+indoor obstruction, interpolate with a common coefficient and sum to one
+before applying authored levels. At most three loops play. The ordinary
+two-way fade takes over for unrelated zones. Explicit triggers, editing and
+voice pressure retire extra loops. Leave eight direct slots before starting
+the blend and four to keep it. `stat-zone-layers` counts optional starts
+requested by the mixer, not successful OpenAL allocations.
 
 ## Checks
 

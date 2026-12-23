@@ -96,6 +96,7 @@ enum Property
     StatShockDistance, StatShockPeak,
     EdgeResponse, FacadeDirection, FacadeAxis, FacadeDiagonal,
     Reflections, ProbeIndex, ProbeX, ProbeY, ProbeZ, NormalX, NormalY, NormalZ, StatReturns,
+    ZoneBlend, StatZoneLayers,
     CategoryBase
 };
 
@@ -153,6 +154,8 @@ inline const PropertyDefault* propertyDefaults()
         { "probe-normal-y",            0.0f  },
         { "probe-normal-z",            0.0f  },
         { "stat-returns",              0.0f  },
+        { "zone-blend",                0.0f  }, // [CHOSEN, not recovered] #16
+        { "stat-zone-layers",          0.0f  },
     };
     return kDefaults;
 }

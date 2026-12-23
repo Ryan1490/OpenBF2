@@ -13,6 +13,7 @@ namespace dice {
 namespace hfe {
 
 class SoundEvaluator;
+class Sound;
 
 // Approaches target without overshooting and snaps to zero below 0.001.
 struct AmbientSmoother
@@ -37,6 +38,13 @@ public:
                                                                         // slot stops at once, as shipped)
     void update();                                                      // once per engine update
 
+    // [CHOSEN, not recovered] #16. Only the trigger manager may add beds.
+    void blend(Sound* primary, Sound* local, Sound* bed, float a, float b, float c, float fade);
+    float gain(const ISound* sound) const;
+    bool layered() const { return m_layers[0] || m_layers[1]; }
+    bool secondary(const ISound* sound) const { return sound && (sound==m_layers[0] || sound==m_layers[1]); }
+    void dropLayers();
+
 private:
     // Retained out-of-line helpers; existing callers keep their inlined operations.
     void queuePending(ISound* sound, float fadeSeconds);
@@ -56,6 +64,10 @@ private:
     AmbientSmoother m_smoother;             // +0x24
     SoundEvaluator* m_fadeIn;               // +0x30 0->1 over x 0..1
     SoundEvaluator* m_fadeOut;              // +0x34 1->0 over x 0..1
+    void dropLayer(int i);
+    ISound* m_layers[2] = {};
+    float m_weights[2] = {};
+    int m_lastBlend = -1;
 };
 
 } // namespace hfe

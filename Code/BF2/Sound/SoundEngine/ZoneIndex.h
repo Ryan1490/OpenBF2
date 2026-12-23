@@ -22,6 +22,15 @@ struct Zone {
         inner.height-=(std::min)(0.15f, height*0.05f);
         return inner.contains(x,y,z);
     }
+    float weight(float x,float y,float z) const {
+        if (!(radius>0) || !contains(x,y,z)) return 0;
+        const float dx=x-p[0], dy=y-p[1], dz=z-p[2];
+        const float depth=radius-std::sqrt(dx*dx+dy*dy+dz*dz);
+        float w=depth/(std::min)(6.0f,radius*0.2f);
+        if (height>0)
+            w=(std::min)(w,(height-std::fabs(dy))/(std::min)(2.0f,height*0.2f));
+        return (std::max)(0.0f,(std::min)(1.0f,w));
+    }
 };
 
 // -2 = new view, -1 = silence. Never hold a template outside its authored bounds.
@@ -68,17 +77,19 @@ class ZoneIndex {
         return id;
     }
 
-    void visit(int id,float x,float y,float z,int& best,unsigned* tests) const {
+    template<bool secondary>
+    void visit(int id,float x,float y,float z,int& best,unsigned* tests,int upper,int& budget) const {
+        if (secondary && --budget<0) return;
         const Node& n=nodes[id];
         if (best>=n.best || x<n.low[0] || x>n.high[0] || y<n.low[1] ||
             y>n.high[1] || z<n.low[2] || z>n.high[2]) return;
         if (n.left) {
-            visit(n.left,x,y,z,best,tests);
-            visit(n.right,x,y,z,best,tests);
+            visit<secondary>(n.left,x,y,z,best,tests,upper,budget);
+            visit<secondary>(n.right,x,y,z,best,tests,upper,budget);
             return;
         }
         for (int i=n.begin;i<n.end;++i) {
-            if (zones[i].rank<=best) continue;
+            if (zones[i].rank<=best || (secondary && zones[i].rank>=upper)) continue;
             if (tests) ++*tests;
             if (zones[i].contains(x,y,z)) best=zones[i].rank;
         }
@@ -108,8 +119,15 @@ public:
     }
     int find(float x,float y,float z,unsigned* tests=nullptr) const {
         int best=-1;
-        if (ready()) visit(0,x,y,z,best,tests);
+        int unused=0;
+        if (ready()) visit<false>(0,x,y,z,best,tests,0,unused);
         return best;
+    }
+    // A dense overlap must not turn a decorative second voice into a full scan.
+    int below(float x,float y,float z,int upper,int lower) const {
+        int best=lower-1, budget=96;
+        if (ready() && upper>lower) visit<true>(0,x,y,z,best,nullptr,upper,budget);
+        return budget<0 || best<lower ? -1 : best;
     }
 };
 
