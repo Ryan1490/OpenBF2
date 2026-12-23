@@ -190,6 +190,13 @@ void Home::bind()
     model.Bind("enterIn", &m_enterIn);
     model.Bind("winner", &m_winner);
     model.Bind("roundMap", &m_roundMap);
+    model.Bind("roundNext", &m_roundNext);
+    model.Bind("roundAuto", &m_roundAuto);
+    model.BindEventCallback("roundReady", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { roundReady(); });
+    model.BindEventCallback("roundByItself", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        m_game.sound("buttonPress");
+        m_game.setRoundAuto(!m_roundAuto);
+    });
     model.Bind("team0", &m_team0);
     model.Bind("team1", &m_team1);
     model.Bind("side0", &m_side0);
@@ -324,7 +331,8 @@ void Home::opened(Page page)
 {
     m_page = page;
     m_turns = false;
-    m_roundTold = false;
+    m_roundTold = m_roundWasOver = m_roundSent = false;
+    m_roundSince = Rml::GetSystemInterface()->GetElapsedTime();
     if (page == Page::Loading)
     {
         m_tips.clear();                         // the keys may have changed
@@ -517,6 +525,8 @@ bool Home::back()
 {
     m_next = 0.0;
     m_turns = true;
+    if (m_page == Page::Round)
+        roundReady();
     if (m_page == Page::Loading || m_page == Page::Round)
         return true;                            // nowhere to go back to
     if (m_card.back())
@@ -572,6 +582,8 @@ void Home::accept()
         if (m_ready)
             m_game.enter();
     }
+    else if (m_page == Page::Round)
+        roundReady();
     else if (m_page == Page::Spawn)
         m_spawn.sends() ? void() : m_spawn.go();
     else if (m_page != Page::Home)
@@ -1262,18 +1274,46 @@ void Home::readTips()
         std::rotate(m_tips.begin(), m_tips.begin() + static_cast<long>(std::time(nullptr) % static_cast<long long>(m_tips.size())), m_tips.end());
 }
 
+void Home::roundReady()
+{
+    m_game.sound("buttonPress");
+    m_roundSent = true;
+    m_game.roundReady();
+}
+
 void Home::refreshRound()
 {
     const Round round = m_game.round();
-    const std::string winner = round.winner == 1 || round.winner == 2 ? round.team[round.winner - 1] : std::string();
+    std::string next = m_text(round.over && round.seconds > 0 ? "round.next" : "round.runs");
+    const size_t number = next.find('#');
+    if (number != std::string::npos)
+        next.replace(number, 1, std::to_string(round.seconds));
+    put(m_roundNext, Rml::String(next), "roundNext");
+    put(m_roundAuto, m_game.roundAuto(), "roundAuto");
+    // Never before the next round has begun: until then the scores are what there is to see.
+    const double shown = Rml::GetSystemInterface()->GetElapsedTime() - m_roundSince;
+    m_roundWasOver = m_roundWasOver || round.over;
+    if (m_roundAuto && !m_roundSent && !round.over && shown > (m_roundWasOver ? 1.0 : 20.0))
+    {
+        m_roundSent = true;
+        m_game.roundReady();
+    }
+    // As the other pages call them; a side of a mod that they do not know has its name from the game.
+    std::string sideNames[2];
+    for (int t = 0; t < 2; ++t)
+    {
+        const std::string own = round.side[t].empty() ? std::string() : m_card.teamName(round.side[t]);
+        sideNames[t] = own.empty() || own == round.side[t] ? round.team[t] : own;
+    }
+    const std::string winner = round.winner == 1 || round.winner == 2 ? sideNames[round.winner - 1] : std::string();
     std::string text = m_text(winner.empty() ? "menu.draw" : "menu.winner");
     const size_t at = text.find('#');
     if (at != std::string::npos)
         text.replace(at, 1, winner);
     put(m_winner, Rml::String(text), "winner");
     put(m_roundMap, Rml::String(round.map), "roundMap");
-    put(m_team0, Rml::String(round.team[0]), "team0");
-    put(m_team1, Rml::String(round.team[1]), "team1");
+    put(m_team0, Rml::String(sideNames[0]), "team0");
+    put(m_team1, Rml::String(sideNames[1]), "team1");
     std::vector<ShownPlayer> sides[2];
     for (int t = 0; t < 2; ++t)
         for (const RoundPlayer& one : round.players[t])

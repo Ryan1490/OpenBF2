@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace dice {
 namespace hfe {
@@ -54,6 +55,18 @@ struct Colour
 
 } // anonymous namespace
 
+int squareOf(const std::string& path, const std::string& card, Plan& plan)
+{
+    int east = 0, south = 0;
+    if (path == card + ".tga")
+        return 1024;
+    if (path.compare(0, card.size(), card) != 0 || std::sscanf(path.c_str() + card.size(), ".%d.%d.tga", &east, &south) != 2)
+        return 0;
+    plan.middle.x += east * plan.side;
+    plan.middle.z -= south * plan.side;
+    return 512;
+}
+
 std::string hatchingOf(const Plan& plan, const std::vector<Leg>& legs, int pixels)
 {
     const bool area = plan.area.size() > 2;
@@ -88,7 +101,8 @@ std::string hatchingOf(const Plan& plan, const std::vector<Leg>& legs, int pixel
                 if (outside > 0.0)
                 {
                     colour.lay(0.02, 0.03, 0.05, 0.50 * outside);
-                    const double period = 21.0, across45 = std::fmod((x - y) / unit * 0.70710678 + 8192.0 * period, period);
+                    // 34 stripes on each side of the square, so that they go on in the one beside it
+                    const double period = 1024.0 * 0.70710678 / 34.0, across45 = std::fmod((x - y) / unit * 0.70710678 + 8192.0 * period, period);
                     const double stripe = within(5.0 - std::fabs(across45 - period / 2.0) + 0.5);
                     colour.lay(0.44 + 0.38 * red, 0.45 - 0.35 * red, 0.45 - 0.35 * red, stripe * outside * (0.42 + 0.40 * red));
                 }

@@ -64,6 +64,7 @@ private:
     void refreshServers();
     void refreshLoading();
     void refreshRound();
+    void roundReady();                          // the button of that page, Enter, Space and Escape
     void loginNow();
     void startGame();
     void startList();
@@ -171,6 +172,9 @@ private:
     ServerRow   m_joined;                   // the server chosen in the list, as it answered then
     bool        m_prepared = false;         // the pictures of this level are made, or need not be
     bool        m_roundTold = false;        // the round on the page counts already for its map
+    bool        m_roundWasOver = false, m_roundSent = false, m_roundAuto = false;
+    double      m_roundSince = 0.0;
+    Rml::String m_roundNext;
     bool        m_wasReady = false, m_touched = false;
     double      m_readySince = 0.0;
     int         m_enterIn = 0;              // seconds; 0: a click enters

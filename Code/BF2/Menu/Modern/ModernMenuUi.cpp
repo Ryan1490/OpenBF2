@@ -740,6 +740,11 @@ public:
             return true;
         }
         m_home->touched();
+        if (m_page == Page::Round && virtualKey == VK_SPACE)
+        {
+            m_home->accept();
+            return true;
+        }
         m_letterOfKey = !control && m_home->talkKey(virtualKey);
         if (m_letterOfKey)
             return true;

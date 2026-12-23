@@ -160,6 +160,8 @@ round   | sides.item            | #sides .side                      | one of the
 round   | sides.name            | .sideName                         |
 round   | sides.player          | #sides .player                    |
 round   | sides.player.self     | #sides .player.local              | the player himself
+round   | ready                 | #roundFoot                        | the button to go on, and whether that happens by itself | center bottom
+round   | ready.button          | #roundGo                          |
 leaving | about                 | #leave                            | where it goes | left bottom
 leaving | about.title           | #leave .big                       |
 leaving | bar                   | #leaveBar                         |

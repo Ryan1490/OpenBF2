@@ -727,6 +727,8 @@ public:
         round.team[0] = "USMC";
         round.team[1] = "PLA";
         round.winner = 1;
+        round.over = !roundRuns;
+        round.seconds = 12;
         for (int t = 0; t < 2; ++t)
             for (int i = 0; i < 16; ++i)
             {
@@ -741,6 +743,10 @@ public:
             }
         return round;
     }
+    bool roundRuns = false, byItself = false;                   // "runs": the next round has begun
+    void roundReady() override { std::printf("round: ready\n"); }
+    bool roundAuto() override { return byItself; }
+    void setRoundAuto(bool on) override { byItself = on; }
     bool message(std::string&) override { return false; }
     std::string gameText(const std::string&, const std::string& otherwise) override { return otherwise; }
     std::string title() override { return "AIX EXTENDED"; }
@@ -750,7 +756,8 @@ public:
     {
         if (path.compare(0, 10, "@hatching/") == 0)
         {
-            data = dice::hfe::mapinfo::hatchingOf(plan, legs, 1024);
+            dice::hfe::mapinfo::Plan moved = plan;
+            data = dice::hfe::mapinfo::hatchingOf(moved, legs, dice::hfe::mapinfo::squareOf(path, "@hatching/" + shownKey, moved));
             return !data.empty();
         }
         FILE* file = std::fopen((files + "/" + path).c_str(), "rb");
@@ -983,6 +990,7 @@ int main(int argc, char** argv)
         else if (action == "out") around.who.clear();
         else if (action == "back") std::printf("back: %d\n", ui->back() ? 1 : 0);
         else if (action == "enter") ui->keyDown(VK_RETURN, false, false);
+        else if (action == "runs") around.roundRuns = true;
         else if (action == "arrange") { std::printf("arrange: %d\n", ui->arrange() ? 1 : 0); draw(2); }
         else if (action.compare(0, 5, "code=") == 0) ui->keyDown(std::atoi(with.c_str()), GetKeyState(VK_SHIFT) < 0, false);       // a key by its number
         else if (action.compare(0, 4, "find") == 0)      // "find=cardWiden": a click on the middle of the first thing of that class or id
