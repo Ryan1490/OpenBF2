@@ -174,7 +174,7 @@ struct State {
     }
 };
 
-// One local player. The client publishes the sample during visual update,
+// One local player. The client publishes the sample during frame update,
 // consumes it at most once and exposes only a copy of the secondary view.
 struct Local {
     Input in{};
@@ -188,6 +188,21 @@ struct Local {
         if (in.owner==owner || moving==owner || state.owner==owner) *this={};
     }
     void begin() { out={}; requested=observed=nullptr; }
+    bool consume(const void* owner) {
+        const bool valid=fresh && owner && owner==in.owner &&
+                         requested && requested==observed && requested==in.camera;
+        requested=nullptr;
+        fresh=false;
+        if (!valid) { state={}; out={}; }
+        return valid;
+    }
+    void end() {
+        // A demo or a missing camera can bypass composition entirely.
+        if (fresh || !observed) state={};
+        fresh=false;
+        moving=nullptr;
+        begin();
+    }
 };
 inline Local& local() {
     static thread_local Local value{};

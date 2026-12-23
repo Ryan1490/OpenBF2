@@ -2062,38 +2062,6 @@ void Soldier::handleVisualUpdate(float deltaTime, float)
     }
 
     applyAnimationsOnSkeleton(deltaTime, true);                           // tail call, 0x81B5D60
-#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
-    if (m_characterMode==0 && !m_byte27F[1] && firstview::enabled()) {
-        auto& film=firstview::local();
-        auto* player=playerManager ? playerManager->getLocalHumanPlayer() : nullptr;
-        if (film.moving==this && player && player==getOccupingPlayer() &&
-            !m_ragDoll && !m_isManDown && !m_ladderId && !m_isSwimming && !m_isSkyDiving &&
-            player->hasFirstPersonView() && player->getVehicle()==static_cast<IObject*>(this) &&
-            !m_ownCameras.empty() && player->getCamera()==getSoldierCamera()) {
-            auto& in=film.in;
-            in.owner=static_cast<IObject*>(this);
-            in.camera=getSoldierCamera();
-            in.pose=unsigned(m_pose);
-            in.air=m_byte27D;
-            in.phase=-1;
-            in.health=-1;
-            auto* armor=static_cast<IArmorGLComp*>(getArmorComponent());
-            if (armor && armor->getMaxHitPoints()>0) {
-                const float health=armor->getHitPoints()/armor->getMaxHitPoints();
-                if (health>=0 && health<=1) in.health=health;
-            }
-            IObject* item=getItem(m_activeItemIndex);
-            auto* weapon=item && !(item->getFlags()&1u) ?
-                static_cast<IWeaponObject*>(item->queryInterface(IID_IWeaponObject)) : nullptr;
-            in.item=weapon;
-            in.zoom=weapon && weapon->getZoom();
-            in.reload=weapon && weapon->isReloading();
-            film.fresh=true;
-        } else if (film.moving==this || film.in.owner==static_cast<IObject*>(this)) {
-            film={};
-        }
-    }
-#endif
 #if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
     auto& view=localbody::view;
     if (m_characterMode!=0 || !hybrid::enabled()) return;
@@ -2130,10 +2098,6 @@ void Soldier::handleVisualUpdate(float deltaTime, float)
         view.kitGeom=kit ? geometry_part::getSubgeom(kit) : -1;
     }
     view.ready=solved && view.body.mesh;
-#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
-    if (view.ready && firstview::enabled() && firstview::local().fresh)
-        firstview::local().in.phase=view.phase;
-#endif
     static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
     if (scripted) {
         static unsigned samples=0;
@@ -2224,6 +2188,49 @@ void Soldier::handleFrameUpdate(float deltaTime)
     }
 
     updateAnimationSystems(deltaTime);
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+    // [CHOSEN, not recovered] #19. ObjectDrawer calls handleVisualUpdate
+    // after both view matrices have been set. Publish this frame's motion
+    // here, before BF2Render reads the native camera.
+    if (m_characterMode==0 && !m_byte27F[1] && firstview::enabled()) {
+        auto& film=firstview::local();
+        auto* player=playerManager ? playerManager->getLocalHumanPlayer() : nullptr;
+        if (film.moving==this && player && player==getOccupingPlayer() &&
+            !m_ragDoll && !m_isManDown && !m_ladderId && !m_isSwimming && !m_isSkyDiving &&
+            player->hasFirstPersonView() && player->getVehicle()==static_cast<IObject*>(this) &&
+            !m_ownCameras.empty() && getSoldierCamera()) {
+            auto& in=film.in;
+            in.owner=static_cast<IObject*>(this);
+            in.camera=getSoldierCamera();
+            in.pose=unsigned(m_pose);
+            in.air=m_byte27D;
+            in.phase=-1;
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P
+            // The body advances its clock after sampling for the previous
+            // draw. Its stored phase is the next sample, not the last pose.
+            const auto& body=localbody::view;
+            if (body.ready && body.owner==this && body.pose==in.pose)
+                in.phase=body.phase;
+#endif
+            in.health=-1;
+            auto* armor=static_cast<IArmorGLComp*>(getArmorComponent());
+            const float maximum=armor ? armor->getMaxHitPoints() : 0;
+            if (maximum>0) {
+                const float health=armor->getHitPoints()/maximum;
+                if (health>=0 && health<=1) in.health=health;
+            }
+            IObject* item=getItem(m_activeItemIndex);
+            auto* weapon=item && !(item->getFlags()&1u) ?
+                static_cast<IWeaponObject*>(item->queryInterface(IID_IWeaponObject)) : nullptr;
+            in.item=weapon;
+            in.zoom=weapon && weapon->getZoom();
+            in.reload=weapon && weapon->isReloading();
+            film.fresh=true;
+        } else if (film.moving==this || film.in.owner==static_cast<IObject*>(this)) {
+            film={};
+        }
+    }
+#endif
 
     if (m_deployAnimationActive)
     {

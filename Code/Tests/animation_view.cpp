@@ -73,7 +73,42 @@ static float flick(int hz) {
     assert(o.x>.003f && o.x<.007f);
     return o.x;
 }
+static void viewLifetime() {
+    // BF2Engine updates the soldier, then configures both views, and
+    // finally draws the body. A sample is valid for one render only.
+    Local frame{};
+    int soldier=0,camera=0,other=0;
+    frame.in.owner=&soldier;
+    frame.in.camera=&camera;
+    frame.fresh=true;
+    frame.begin();
+    frame.requested=frame.observed=&camera;
+    assert(frame.consume(&soldier));
+    frame.state.owner=&soldier;
+    frame.out.x=.005f;
+    frame.end();
+    assert(frame.state.owner==&soldier && !frame.fresh && !frame.requested);
+    neutral(frame.out);
+    frame.begin();
+    frame.requested=frame.observed=&camera;
+    assert(!frame.consume(&soldier) && !frame.state.owner);
+    frame.end();
+    for (int i=0;i<3;++i) {
+        frame.fresh=true;
+        frame.begin();
+        frame.requested=&camera;
+        frame.observed=i==0?nullptr:i==1?&other:&camera;
+        assert(!frame.consume(i==2?&other:&soldier));
+        frame.end();
+    }
+    frame.fresh=true;
+    frame.state.owner=&soldier;
+    frame.begin();
+    frame.end(); // playback skipped the human camera
+    assert(!frame.fresh && !frame.state.owner);
+}
 int main() {
+    viewLifetime();
     assert(std::fabs(flick(60)-flick(240))<.00075f);
     const Output ref=pivot(60);
     for (int hz:{30,60,144,240}) {

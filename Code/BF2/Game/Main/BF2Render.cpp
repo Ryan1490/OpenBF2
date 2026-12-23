@@ -316,18 +316,21 @@ extern "C" __declspec(dllexport) bool BF2_WeaponViewV1(const float* src,float* d
 
 static void composeFirstPerson(world::IPlayer* player,float dt,float fov,float* matrix) {
     auto& film=firstview::local();
-    const auto* expected=film.requested;
-    film.requested=nullptr;
     auto& in=film.in;
-    if (!film.fresh || !expected || expected!=film.observed || expected!=in.camera ||
-        !player->hasFirstPersonView() || in.owner!=player->getVehicle()) {
-        film.state={}; return;
+    static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+    const auto* owner=film.fresh && player->hasFirstPersonView() ? player->getVehicle() : nullptr;
+    if (scripted && film.fresh &&
+        (!owner || owner!=in.owner || !film.observed || film.observed!=in.camera)) {
+        static unsigned rejected=0;
+        if ((rejected++%120)==0)
+            std::fprintf(stderr,"BF2_VIEW_SKIP owner=%d observed=%d camera=%d\n",
+                         int(owner==in.owner),int(film.observed!=nullptr),int(film.observed==in.camera));
     }
+    if (!film.consume(owner)) return;
     const float nativeFov=player->getCamera()->getActiveFOV();
     in.zoom=in.zoom || (nativeFov>0 && fov<nativeFov-.001f);
     const auto& o=film.out=film.state.step(in,matrix,dt,firstview::tuning());
     firstview::rollView(matrix,o.roll);
-    static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
     if (scripted) {
         static unsigned n=0;
         if ((n++%5)==0)
@@ -345,10 +348,7 @@ struct FirstPersonFrame {
         if (film) film->begin();
     }
     ~FirstPersonFrame() {
-        if (!film) return;
-        if (!film->observed || !film->fresh) film->state={};
-        film->fresh=false;
-        film->begin();
+        if (film) film->end();
     }
 };
 #endif
