@@ -32,6 +32,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("combat.killerView", int, true, rules().view, setV
 // [TEMP] openbf2.combat.tryHit <damage>, openbf2.combat.tryTake <damage>: CombatEngine.h, tryHit. Below 0: into the head.
 BF2_CONSOLE_PROPERTY_FN_NAMED("combat.tryHit", float, true, 0.0f, hitHim, kTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("combat.tryTake", float, true, 0.0f, hitMe, kTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("combat.tryBurst", int, true, 0, tryBurst, kTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& consoleObjects()
