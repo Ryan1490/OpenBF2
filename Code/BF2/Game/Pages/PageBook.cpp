@@ -35,6 +35,8 @@ const Form kForms[] = {
     { "scaleBlock", "block factor", "All of it larger or smaller; letters stay sharp from 0.8 to 1.25" },
     { "layerBlock", "block layer", "The higher one lies on top" },
     { "showBlock", "block on", "0: it is not there" },
+    { "lockBlock", "block on", "1: players cannot move, size or hide it when they arrange the page" },
+    { "limitBlock", "block least most [alpha]", "How small and how large they may make it, and how pale; 0.7, 1.3 and 0.4 without this line" },
 
     { "setBlockColor", "block red green blue alpha", "What it lies on; colours from 0 to 1, as for hudBuilder.setNodeColor" },
     { "setBlockTexture", "block file [fit]", "A picture behind it, .dds, .tga or .png of the mod. fit: fill, contain, cover or tile" },
@@ -255,6 +257,7 @@ const std::vector<Known>& knownFeatures()
         { "botKits", "bots choose among the guns of their kits" },
         { "accessories", "sights, silencers, ... of Menu/Accessories on the weapons, of bots too" },
         { "weight", "the weights of Menu/KitBuilder count" },
+        { "arrangePages", "players arrange the pages for themselves: they move, size and hide blocks" },
         { "autoPictures", "photos of a level that has none are taken by the game" },
         { "autoMinimap", "and its minimap" },
     };

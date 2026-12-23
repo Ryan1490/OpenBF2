@@ -9,6 +9,7 @@
 #define MENU_MODERN_UI_H
 
 #include "../../Game/Pages/PageBook.h"
+#include "../../Game/Pages/PageLayout.h"
 
 #include <string>
 #include <utility>
@@ -125,6 +126,11 @@ public:
     // What the mod says about the pages: docs/pages.md. Null: nothing. `said` is another number after each change; `outlined`: every block
     // of a page has a frame with its name.
     virtual const dice::hfe::pages::Book* book(unsigned& said, bool& outlined) { said = 0; outlined = false; return nullptr; }
+    // How the player has arranged the pages for himself: docs/pages.md. Null: he cannot.
+    virtual const dice::hfe::pages::Layout* layout() { return nullptr; }
+    virtual void keep(const dice::hfe::pages::Layout&) {}
+    virtual std::string exported(const std::string& page, const std::string& lines) { (void)page; (void)lines; return std::string(); }     // as a file; its name
+    virtual void arrange() {}                                   // the options go, and the page behind them is arranged
 };
 
 // The options, the button in the original main menu that opens them, and the pages of docs/modern-menu.md.
@@ -159,6 +165,9 @@ public:
     virtual Cursor cursor() = 0;                                // what the page wants the pointer to look like there
     virtual bool find(const char* name, int* middle) = 0;       // where the first thing of that id or class is, in pixels: for Code/Tests/ModernMenu
     virtual bool sheet(float* area) = 0;                        // left, top, right, bottom in pixels, a little inside its edge
+    // The page that was drawn last gets a sheet over it, on which the player arranges it, until he is done. False: there is nothing to arrange.
+    virtual bool arrange() = 0;
+    virtual bool arranging() const = 0;
     virtual std::string blocks(const std::string& page) = 0;    // what a mod can name on a page, one in a line; of all pages for an empty name
 };
 

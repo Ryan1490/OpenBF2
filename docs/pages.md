@@ -65,6 +65,8 @@ picture is named from `Menu/HUD/Texture`, as `hudBuilder` does, or with its whol
 | `scaleBlock block factor` | All of it larger or smaller; letters stay sharp from 0.8 to 1.25 |
 | `layerBlock block layer` | The higher one lies on top |
 | `showBlock block on` | 0: it is not there |
+| `lockBlock block on` | 1: players cannot move, size or hide it when they arrange the page |
+| `limitBlock block least most [alpha]` | How small and how large they may make it, and how pale; 0.7, 1.3 and 0.4 without this line |
 
 ### What it looks like
 
@@ -147,10 +149,31 @@ What is only seen goes with `showBlock`. What does something has a name of its o
 | `botKits` | bots choose among the guns of their kits |
 | `accessories` | sights, silencers, ... of Menu/Accessories on the weapons, of bots too |
 | `weight` | the weights of Menu/KitBuilder count |
+| `arrangePages` | players arrange the pages for themselves: they move, size and hide blocks |
 | `autoPictures` | photos of a level that has none are taken by the game |
 | `autoMinimap` | and its minimap |
 
 Whatever is added to the pages later gets its own name here, so that a mod can do without it: a mod about 1944 wants no camera on the shoulder of a mate.
+
+## The player's own arrangement
+
+A player arranges the pages for himself: with the button "Arrange" on the page of the spawn, the key F8 on any page, or from the options. Every block gets a
+frame, which he drags; the round corner sizes it, the bar at the bottom saves, takes back and exports. Edges come to lie on each other and on the margins
+(Shift: not). Arrows move by one, with Shift by ten; Delete hides; Tab goes to the next one.
+
+What he does comes on top of what the mod says, and can be nothing but `moveBlock`, `scaleBlock`, `setBlockAlpha` and `showBlock`: `OpenBF2Pages.con` in his
+profile has these lines, and any other in it is left out. He adds nothing, runs no command, and touches nothing of the HUD. Each kind of window (4:3, 16:10,
+16:9, 21:9, 32:9) has its own arrangement, and a mod with pages of its own has another file, `OpenBF2Pages.<mod>.con`. Part of a block always stays on the screen, and the button to come in, questions and messages cannot be hidden.
+
+A mod sets the limits, for each page and window like all its lines:
+
+```
+pageBuilder.lockBlock  squad 1
+pageBuilder.limitBlock map 0.8 1.2 0.6
+pageBuilder.setFeature arrangePages 0
+```
+
+"Export" writes the arrangement of the page as lines for a mod (`OpenBF2Pages_spawn.con`): the quickest way to a page of one's own.
 
 ## Blocks
 
@@ -159,7 +182,7 @@ Whatever is added to the pages later gets its own name here, so that a mod can d
 | Page | Blocks that can be placed | Others, and parts |
 |---|---|---|
 | every page | `message` | `page`, `button`, `button.hover`, `button.strong`, `button.strong.hover`, `button.off`, `map.title`, `map.kind`, `map.widen`, `map.tabs`, `map.tab`, `map.tab.chosen`, `map.across`, `map.up`, `map.line`, `map.letter`, `map.hatching`, `map.flag`, `map.name`, `map.vehicle`, `map.place`, `map.inset`, `map.tools`, `map.bands`, `map.band.first`, `map.band.second`, `map.band.free`, `map.tickets`, `map.force` |
-| `spawn` | `army`, `classes`, `squad`, `question`, `chat`, `kit`, `choices`, `weight`, `map`, `places`, `go`, `shadeTop`, `shadeBottom`, `shadeLeft`, `shadeRight` | `army.flag`, `army.name`, `army.button`, `army.button.hover`, `classes.item`, `classes.item.hover`, `classes.item.chosen`, `squad.title`, `squad.item`, `squad.item.hover`, `squad.item.gone`, `squad.item.leader`, `squad.icon`, `squad.action`, `squad.commander`, `question.button`, `chat.line`, `chat.line.side`, `chat.line.enemy`, `chat.line.squad`, `chat.to`, `chat.field`, `chat.action`, `kit.item`, `kit.item.hover`, `kit.item.chosen`, `kit.item.fixed`, `kit.kind`, `kit.icon`, `kit.name`, `kit.count`, `choices.title`, `choices.item`, `choices.item.hover`, `choices.item.chosen`, `choices.item.off`, `choices.icon`, `choices.name`, `choices.why`, `choices.accessories`, `choices.accessories.kind`, `choices.accessory`, `choices.accessory.chosen`, `weight.text`, `weight.bar`, `weight.fill`, `places.title`, `places.item`, `places.item.hover`, `places.item.chosen`, `places.item.off`, `places.hint`, `go.hover`, `go.off`, `go.asked` |
+| `spawn` | `army`, `classes`, `squad`, `question`, `chat`, `kit`, `choices`, `weight`, `map`, `places`, `go`, `shadeTop`, `shadeBottom`, `shadeLeft`, `shadeRight` | `army.flag`, `army.name`, `army.button`, `army.button.hover`, `army.arrange`, `classes.item`, `classes.item.hover`, `classes.item.chosen`, `squad.title`, `squad.item`, `squad.item.hover`, `squad.item.gone`, `squad.item.leader`, `squad.icon`, `squad.action`, `squad.commander`, `question.button`, `chat.line`, `chat.line.side`, `chat.line.enemy`, `chat.line.squad`, `chat.to`, `chat.field`, `chat.action`, `kit.item`, `kit.item.hover`, `kit.item.chosen`, `kit.item.fixed`, `kit.kind`, `kit.icon`, `kit.name`, `kit.count`, `choices.title`, `choices.item`, `choices.item.hover`, `choices.item.chosen`, `choices.item.off`, `choices.icon`, `choices.name`, `choices.why`, `choices.accessories`, `choices.accessories.kind`, `choices.accessory`, `choices.accessory.chosen`, `weight.text`, `weight.bar`, `weight.fill`, `places.title`, `places.item`, `places.item.hover`, `places.item.chosen`, `places.item.off`, `places.hint`, `go.hover`, `go.off`, `go.asked` |
 | `loading` | `map`, `about`, `work`, `foot`, `bar`, `veil`, `dusk` | `about.mode`, `about.title`, `about.teams`, `about.text`, `about.goal`, `facts`, `facts.item`, `facts.value`, `tip`, `foot.first`, `foot.step`, `foot.item`, `foot.left`, `foot.percent`, `foot.ready`, `bar.fill`, `picture` |
 | `main` | `login`, `entries`, `player`, `version`, `shadow` | `login.title`, `login.profile`, `login.profile.chosen`, `entries.title`, `entries.item`, `entries.item.hover`, `entries.note`, `sheet`, `sheet.top`, `maps`, `maps.item`, `maps.item.hover`, `maps.item.chosen`, `map`, `setup`, `setup.tab`, `setup.tab.chosen`, `rules.line`, `rules.name`, `rules.advice`, `chip`, `chip.hover`, `chip.chosen`, `servers`, `servers.item`, `servers.item.hover`, `servers.item.chosen` |
 | `pause` | `entries`, `shadow` | `entries.title`, `entries.item`, `entries.item.hover`, `entries.note` |
@@ -180,4 +203,4 @@ arrangement for 4:3.
   `setCorners`, `setMotion` and `setPageChange` say is the look of the mod for a player who has chosen none.
 - `<mod>/ModernMenu/styles/<name>/spawn.rml` takes the place of a whole page. A `blocks.txt` beside the mod's pages names what is on it.
 
-Tests: `bf2_page_book_check`; `page_picture` draws any page with the lines of a file (`PAGE_MOD_LINES`). Code: `Game/Pages`.
+Tests: `bf2_page_book_check`, `bf2_page_layout_check`; `page_picture` draws any page with the lines of a file (`PAGE_MOD_LINES`). Code: `Game/Pages`.

@@ -8,6 +8,7 @@
 
 #include "ModernMenuUi.h"
 #include "ModernMenuGame.h"
+#include "ModernMenuArrange.h"
 #include "ModernMenuHome.h"
 #include "ModernMenuRenderer.h"
 #include "ModernMenuStyle.h"
@@ -330,6 +331,7 @@ public:
 
     ~UiImpl() override
     {
+        m_arranger.reset();                     // its sheet goes with the context
         if (m_started)
             Rml::Shutdown();
     }
@@ -367,7 +369,7 @@ public:
         if (m_book)
             loadOwnFonts();
         m_home.reset(new Home(*m_context, m_game, [this](const std::string& name) { return text(name); },
-                              [this] { m_backend.open(); }));
+                              [this] { m_backend.open(); }, [this] { m_arrangeNext = true; }));
         return true;
     }
 
@@ -388,6 +390,12 @@ public:
         const float top = kept ? kept->GetAbsoluteTop() : 0.0f;
         m_context->SetDensityIndependentPixelRatio(ratio);
         readAgain();
+        if (m_arranger && m_arranger->open())
+            arranged();
+        else if (m_arrangeNext && page == m_page)
+            arrange();
+        m_arrangeNext = false;
+        m_home->mayArrange(m_backend.layout() != nullptr);
         const double shape = static_cast<double>(width) / height;
         if (takeBook())
         {
@@ -396,7 +404,7 @@ public:
             if (m_document)
                 closeDocument();
         }
-        else if (m_document && m_book && !dice::hfe::pages::alike(*m_book, nameOf(m_page), m_shape, shape))
+        else if (m_document && m_book && !dice::hfe::pages::alike(*m_book, nameOf(m_page), m_shape, shape, m_backend.layout()))
             closeDocument();                        // the mod has another page for a window of this shape
         m_shape = shape;
         wearLook();
@@ -434,6 +442,12 @@ public:
                 bringIntoView(*row);
                 m_context->Update();
             }
+        }
+        if (m_arranger && m_arranger->open())
+        {
+            m_home->touched();                  // he is here, though no key says so
+            m_arranger->update();
+            m_context->Update();
         }
         const double laid = SystemInterface::seconds();
         const bool drawn = render(width, height);
@@ -482,8 +496,11 @@ public:
         unsigned said = 0;
         bool outlined = false;
         m_book = m_backend.book(said, outlined);
-        if (said == m_said && outlined == m_outlined)
+        const dice::hfe::pages::Layout* const layout = m_backend.layout();
+        const unsigned laid = layout ? layout->version() : 0;
+        if (said == m_said && outlined == m_outlined && laid == m_laid)
             return false;
+        m_laid = laid;
         m_said = said;
         m_outlined = outlined;
         if (m_book && m_context)
@@ -514,10 +531,10 @@ public:
     void arrangePage(const std::string& file, std::string& rml)
     {
         const std::string name = file == "home" ? "main" : file == "settings" ? "options" : file;
-        if (!m_book || file == "card")
+        if (!m_book || file == "card" || file == "arrange")
             return;
         const dice::hfe::pages::Page page = dice::hfe::pages::arranged(rml, name, m_shape, m_names, *m_book, [this](const std::string& text) { return words(text); }, m_outlined,
-            [this](const std::string& node, double& wide, double& high) { return m_game.hudGroup(node, wide, high); });
+            [this](const std::string& node, double& wide, double& high) { return m_game.hudGroup(node, wide, high); }, m_backend.layout(), m_arranges);
         for (const std::string& complaint : page.complaints)
             m_backend.log("Menu/Pages: " + complaint);
         if (page.text == rml)
@@ -525,6 +542,41 @@ public:
         // "$accent" in what the mod says is a colour of the style, as in our own sheets
         const std::string::size_type from = page.text.find("<style>"), to = page.text.find("</style>");
         rml = page.text.substr(0, from) + m_worn.coloured(page.text.substr(from, to - from), m_look.panel) + page.text.substr(to);
+    }
+
+    // ---- arranged by the player: docs/pages.md
+    bool arrange() override
+    {
+        const bool can = m_page == Page::Home || m_page == Page::Pause || m_page == Page::Loading || m_page == Page::Round || m_page == Page::Spawn;
+        if (arranging() || !m_document || !can || !m_backend.layout())
+            return false;
+        m_arranges = true;
+        closeDocument();                        // the next one shows what he has hidden, too
+        return true;
+    }
+    bool arranging() const override { return m_arranges || (m_arranger && m_arranger->open()); }
+
+    void beginToArrange()
+    {
+        m_arranges = false;
+        if (!m_arranger)
+            m_arranger.reset(new Arranger(*m_context, [this](const std::string& name) { return text(name); }));
+        if (!m_arranger->begin(*m_document, nameOf(m_page), m_shape, m_names, *m_book, *m_backend.layout()))
+            m_backend.log("arrange.rml cannot be read");
+    }
+
+    void arranged()
+    {
+        const Arranger::Done done = m_arranger->done();
+        if (done == Arranger::Done::No)
+            return;
+        const dice::hfe::pages::Layout layout = m_arranger->layout();
+        if (done == Arranger::Done::Export)
+            return m_arranger->tell(replaced(text("arrange.exported"), "#", m_backend.exported(nameOf(m_page), layout.forMod(nameOf(m_page), m_shape))));
+        m_arranger->end();
+        if (done == Arranger::Done::Keep)
+            m_backend.keep(layout);
+        closeDocument();
     }
 
     std::string blocks(const std::string& page) override
@@ -558,7 +610,7 @@ public:
         m_byMouse = m_byMouse || x != m_mouseX || y != m_mouseY;
         m_mouseX = x;
         m_mouseY = y;
-        m_context->ProcessMouseMove(x, y, 0);
+        m_context->ProcessMouseMove(x, y, GetKeyState(VK_SHIFT) & 0x8000 ? Rml::Input::KM_SHIFT : 0);
     }
     void mouseButton(bool down) override
     {
@@ -568,7 +620,8 @@ public:
         if (traced)
             std::fprintf(stderr, "ModernMenu: button %s at %d %d on %s, focus %s\n", down ? "down" : "up", m_mouseX, m_mouseY,
                          called(m_context->GetHoverElement()).c_str(), called(m_context->GetFocusElement()).c_str());
-        clickHudGroup(down);
+        if (!arranging())
+            clickHudGroup(down);
         if (down)
             m_context->ProcessMouseButtonDown(0, 0);
         else
@@ -679,6 +732,13 @@ public:
 
     bool keyDown(int virtualKey, bool shift, bool control) override
     {
+        if (arranging())
+            return m_arranger && m_arranger->key(virtualKey, shift, control);
+        if (virtualKey == VK_F8 && m_backend.layout())
+        {
+            m_arrangeNext = true;
+            return true;
+        }
         m_home->touched();
         m_letterOfKey = !control && m_home->talkKey(virtualKey);
         if (m_letterOfKey)
@@ -708,6 +768,8 @@ public:
     }
     bool writes() const override
     {
+        if (arranging())
+            return false;
         Rml::Element* const focus = m_context->GetFocusElement();
         return focus && focus->GetTagName() == "input" && focus->IsVisible(true);
     }
@@ -723,6 +785,12 @@ public:
     }
     bool back() override
     {
+        if (arranging())
+        {
+            if (m_arranger && m_arranger->open())
+                m_arranger->back();
+            return true;
+        }
         m_home->touched();
         return m_home->back();
     }
@@ -974,6 +1042,8 @@ private:
         select(name, false);
         if (name == "page.key")
             m_backend.changeKey();
+        else if (name == "page.arrange")
+            m_backend.arrange();
         else if (name == "style.name")
             chooseStyle(direction);
         else if (name.compare(0, 7, "colour.") == 0 && name != "colour.palette")
@@ -1370,10 +1440,13 @@ private:
         {
             m_document->Show();
             m_home->opened(page);
+            if (m_arranges && m_book && m_backend.layout())
+                beginToArrange();
         }
         else if (!m_missing)
             m_backend.log(file + " cannot be read");
         m_missing = !m_document;
+        m_arranges = false;
         m_nextRefresh = 0;
         return m_document;
     }
@@ -1421,6 +1494,10 @@ private:
 
     void closeDocument()
     {
+        if (m_arranger && m_arranger->open() && m_arranger->changed())
+            m_backend.keep(m_arranger->layout());               // he has come in meanwhile, or the window is another: nothing of it is lost
+        if (m_arranger)
+            m_arranger->end();
         m_document->Close();
         m_document = nullptr;
         m_missing = false;
@@ -1529,6 +1606,10 @@ private:
     double                             m_paceSince = 0.0, m_paceLast = 0.0, m_paceLongest = 0.0, m_paceDrawn = 0.0;
     Rml::DataModelHandle               m_model;
     std::unique_ptr<Home>              m_home;
+    std::unique_ptr<Arranger>          m_arranger;
+    bool                               m_arranges = false;      // the page that is made next is arranged
+    bool                               m_arrangeNext = false;   // he has pressed the button on it
+    unsigned                           m_laid = 0;
     Shown                              m_shown;
     Rml::String                        m_tab = kTabs[0];
     bool                               m_second = false;        // which of an action's two keys the keyboard aims at

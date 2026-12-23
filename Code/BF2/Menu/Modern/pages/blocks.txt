@@ -1,6 +1,7 @@
 # What a mod can name in Menu/Pages/*.con: docs/pages.md. "page | block | where it is in the page (RCSS) | what it is | from where it grows".
 # A page of * is every page that has the thing. A block with a last column can be placed (pageBuilder.placeBlock); parts of it, "kit.item",
-# can be sized, moved, hidden and dressed. "kit.item.chosen" is a state of a part. A mod with a page of its own adds a file like this one
+# can be sized, moved, hidden and dressed. "kit.item.chosen" is a state of a part. With "mods" behind that a player who arranges
+# the page (docs/pages.md) does not get it. A mod with a page of its own adds a file like this one
 # beside it, <mod>/ModernMenu/blocks.txt.
 
 *       | page                  | #page                             | the whole page
@@ -17,6 +18,7 @@ spawn   | army.flag             | .spawnBanner                      |
 spawn   | army.name             | .spawnArmy                        |
 spawn   | army.button           | #spawnHead .button                |
 spawn   | army.button.hover     | #spawnHead .button:hover          |
+spawn   | army.arrange          | #spawnArrange                     | the button with which a player arranges the page
 spawn   | classes               | #spawnClasses                     | the classes | left top
 spawn   | classes.item          | .spawnClass                       | one of them
 spawn   | classes.item.hover    | .spawnClass:hover                 |
@@ -78,10 +80,10 @@ spawn   | go                    | #spawnGo                          | the button
 spawn   | go.hover              | #spawnGo:hover                    |
 spawn   | go.off                | #spawnGo.off                      |
 spawn   | go.asked              | #spawnGo.asked                    | he waits for it
-spawn   | shadeTop              | #spawnSky                         | the shadows over the picture of the game | left top
-spawn   | shadeBottom           | #spawnGround                      | | left bottom
-spawn   | shadeLeft             | #spawnDawn                        | | left top
-spawn   | shadeRight            | #spawnDusk                        | | right top
+spawn   | shadeTop              | #spawnSky                         | the shadows over the picture of the game | left top | mods
+spawn   | shadeBottom           | #spawnGround                      | | left bottom | mods
+spawn   | shadeLeft             | #spawnDawn                        | | left top | mods
+spawn   | shadeRight            | #spawnDusk                        | | right top | mods
 
 # ---- while a level loads
 loading | map                   | #loadMap                          | the map; its height follows from its width | right top

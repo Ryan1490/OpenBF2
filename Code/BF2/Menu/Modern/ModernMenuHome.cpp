@@ -69,8 +69,8 @@ int nearest(const std::vector<int>& values, int wanted)
 
 } // anonymous namespace
 
-Home::Home(Rml::Context& context, Game& game, Text text, std::function<void()> options)
-    : m_context(context), m_game(game), m_text(std::move(text)), m_options(std::move(options)), m_card(game, context, m_text),
+Home::Home(Rml::Context& context, Game& game, Text text, std::function<void()> options, std::function<void()> arrange)
+    : m_context(context), m_game(game), m_text(std::move(text)), m_options(std::move(options)), m_arrange(std::move(arrange)), m_card(game, context, m_text),
       m_spawn(game, m_card, m_text, [this](const char* field) { type(field); }),
       m_rules(m_setup, m_matches, m_text)
 {
@@ -184,6 +184,7 @@ void Home::bind()
     model.Bind("modeHelp", &m_modeHelp);
     model.Bind("shuffled", &m_shuffled);
     model.Bind("tip", &m_tip);
+    model.Bind("mayArrange", &m_mayArrange);
     model.Bind("percent", &m_percent);
     model.Bind("ready", &m_ready);
     model.Bind("enterIn", &m_enterIn);
@@ -204,6 +205,7 @@ void Home::bind()
     };
     on("go", [this](const Rml::VariantList& with) { go(word(with, 0)); });
     on("act", [this](const Rml::VariantList& with) { act(word(with, 0)); });
+    on("arrange", [this](const Rml::VariantList&) { m_arrange(); });
     on("pageAct", [this](const Rml::VariantList& with) { m_game.pageAct(word(with, 0)); });
 
     on("pickProfile", [this](const Rml::VariantList& with) {

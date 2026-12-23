@@ -4,6 +4,7 @@
 #define GAME_PAGES_PAGESHEETS_H
 
 #include "PageBook.h"
+#include "PageLayout.h"
 
 #include <functional>
 #include <string>
@@ -20,9 +21,10 @@ struct Name
     std::string where;                      // a selector of the sheets, or several with commas
     std::string about;
     std::string from;                       // "left bottom": from where it grows
+    bool        forMods;                    // a player who arranges the page does not get it
 };
 
-// blocks.txt, beside the pages: what can be named and where it is. "page | name | where | about | from"; # begins a remark.
+// blocks.txt, beside the pages: what can be named and where it is. "page | name | where | about | from | mods"; # begins a remark.
 class Names
 {
 public:
@@ -43,12 +45,16 @@ struct Page
 typedef std::function<std::string(const std::string&)> Worded;      // the name of a translation: its words; anything else: as it is
 typedef std::function<bool(const std::string& node, double& width, double& height)> Sized;      // a group of the HUD, in lines of 1080
 
-// `shape` of the window: width by height. `outlined`: every block has a frame and tells its name.
+// `shape` of the window: width by height. `outlined`: every block has a frame and tells its name. `own`: what the player has moved, on top of
+// what the mod says. While he is `arranging` the page, what he has hidden is there, but pale.
 Page arranged(const std::string& rml, const std::string& page, double shape, const Names& names, const Book& book, const Worded& worded,
-              bool outlined = false, const Sized& sized = Sized());
+              bool outlined = false, const Sized& sized = Sized(), const Layout* own = nullptr, bool arranging = false);
 
 // Whether another shape of the window makes another page.
-bool alike(const Book& book, const std::string& page, double shape, double other);
+bool alike(const Book& book, const std::string& page, double shape, double other, const Layout* own = nullptr);
+
+// The corner or the edge of a block that stays where it is when the block gets larger: "right top".
+std::string growsFrom(const Names& names, const Book& book, const std::string& page, double shape, const std::string& block);
 
 } // namespace pages
 } // namespace hfe
