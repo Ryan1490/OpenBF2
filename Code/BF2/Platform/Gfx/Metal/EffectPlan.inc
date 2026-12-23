@@ -44,7 +44,9 @@
         bool direct = false;                // constants: bytes straight from parameter storage (Direct3D 11/12 facade)
         std::vector<std::uint32_t> params;  // parameters of the non-sampler bindings: the stamp is the newest write to any of them
         std::vector<std::uint8_t> base;     // constant buffer bytes with the static constants, zero elsewhere
-        std::vector<DirectRun> runs;
+        std::vector<DirectRun> runs;        // those of one parameter lie together
+        struct Source { std::uint32_t parameter, first, end; };
+        std::vector<Source> sources;        // the parameters of `runs`, each with its part of them
         std::uint64_t stamp = 0;            // the stamp of the bytes last written
         std::uint64_t seenGeneration = 0;   // the effect generation at which the bytes were last known current: equal again = nothing was written (one compare)
         std::thread::id thread;             // the thread that wrote the memory above: another thread (a draw-list context) never trusts it, the bytes are repacked
@@ -204,6 +206,13 @@
 #if defined(BF2_FX_FACADE_D3D11)
                     std::string direct;
                     ps.direct = shader->preshader.instructions.empty() && planDirect(*shader, ps, direct);
+                    if (ps.direct) {
+                        std::stable_sort(ps.runs.begin(), ps.runs.end(), [](const DirectRun& a, const DirectRun& b) { return a.parameter < b.parameter; });
+                        for (std::uint32_t i = 0; i < ps.runs.size(); ++i) {
+                            if (ps.sources.empty() || ps.sources.back().parameter != ps.runs[i].parameter) ps.sources.push_back({ ps.runs[i].parameter, i, i });
+                            ps.sources.back().end = i + 1;
+                        }
+                    }
                     if (!ps.direct) {
                         ps.base.clear(); ps.runs.clear();
                         if (planChecking()) {
@@ -305,7 +314,7 @@
         if (ps.direct) {
             const bf2fx::Runtime& runtime = live().runtime;
             const std::uint64_t generation = live().generation;
-            const auto newest = [&] { std::uint64_t at = 1; for (const std::uint32_t p : ps.params) at = std::max(at, runtime.parameterVersion(p)); return at; };
+            const auto newest = [&] { std::uint64_t at = 1; for (const auto& from : ps.sources) at = std::max(at, runtime.parameterVersion(from.parameter)); return at; };
             std::uint64_t stamp = 0, since = 0;      // since: the bytes are there as of that write, only what was written later goes in
             bf2d9::ContextConstants* const slot = bf2d9::contextConstants(bf2d9::shaderKey(ps.deviceObject, ps.vertex));   // Q1: a recording context packs into its own block
             std::vector<std::uint8_t>& bytes = slot ? slot->bytes : (ps.vertex
@@ -346,18 +355,22 @@
                 }
                 if (fm) since = 0;
                 const auto write = [&](std::uint8_t* out, std::uint64_t after) {
-                    for (const DirectRun& r : ps.runs) {
-                        if (after && runtime.parameterVersion(r.parameter) <= after) continue;
-                        const std::uint32_t* words = runtime.parameterWords(r.parameter) + r.source;
-                        std::uint8_t* to = out + r.byteOffset;
-                        if (r.srcType == bf2fx::Float && r.dstKind == bf2fx::Float) { std::memcpy(to, words, std::size_t(r.words) * 4); continue; }
-                        for (std::uint32_t k = 0; k < r.words; ++k) {   // the conversion of the register image and of packConstantBuffer, word for word
-                            const float f = float(number(words[k], r.srcType));
-                            std::uint32_t bits;
-                            if (r.dstKind == bf2fx::Float) std::memcpy(&bits, &f, 4);
-                            else if (r.dstKind == bf2fx::Bool) bits = f != 0.0f;
-                            else bits = static_cast<std::uint32_t>(static_cast<std::int32_t>(f));
-                            std::memcpy(to + k * 4, &bits, 4);
+                    for (const auto& from : ps.sources) {
+                        if (after && runtime.parameterVersion(from.parameter) <= after) continue;
+                        const std::uint32_t* const parameter = runtime.parameterWords(from.parameter);
+                        for (std::uint32_t at = from.first; at < from.end; ++at) {
+                            const DirectRun& r = ps.runs[at];
+                            const std::uint32_t* words = parameter + r.source;
+                            std::uint8_t* to = out + r.byteOffset;
+                            if (r.srcType == bf2fx::Float && r.dstKind == bf2fx::Float) { std::memcpy(to, words, std::size_t(r.words) * 4); continue; }
+                            for (std::uint32_t k = 0; k < r.words; ++k) {   // the conversion of the register image and of packConstantBuffer, word for word
+                                const float f = float(number(words[k], r.srcType));
+                                std::uint32_t bits;
+                                if (r.dstKind == bf2fx::Float) std::memcpy(&bits, &f, 4);
+                                else if (r.dstKind == bf2fx::Bool) bits = f != 0.0f;
+                                else bits = static_cast<std::uint32_t>(static_cast<std::int32_t>(f));
+                                std::memcpy(to + k * 4, &bits, 4);
+                            }
                         }
                     }
                 };
