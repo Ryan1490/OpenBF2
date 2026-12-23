@@ -44,6 +44,7 @@
 #include "../DemoRecorder/DemoRecorder.h"
 #include "../Objects/ICameraObject.h"            // getTransformation(float) at +0x10
 #include "../Objects/IPlayer.h"                  // getCamera (+0x17C) and getFov (+0x8C)
+#include "../GameClient/ViewField.h"             // [CHOSEN, not recovered] docs/controls.md
 #include "../../Physics/LatencyCompensation.h"   // the two frame-telemetry words render publishes
 #include "../../Physics/CollisionManager.h"
 
@@ -477,7 +478,7 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
                 kits::weaponrays::frame(transform, m_renderer->getRenderView()->getProjectionMatrixPtr(), static_cast<float>(frameTime));      // [CHOSEN, not recovered] docs/accessories.md
             }
 #endif
-            m_renderer->getRenderView()->setAdjustedFov(fov);       // +0x18
+            m_renderer->getRenderView()->setAdjustedFov(viewfield::seen(*player, fov));       // +0x18. [CHOSEN, not recovered] docs/controls.md: the narrowing
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
         }
     }
@@ -594,6 +595,9 @@ void BF2Render::setScreenMode(ScreenMode mode)
     IVideoOptions* const options = m_renderer->getVideoOptions();
     options->setDynamicOption(2, fullscreen ? "Fullscreen" : "Window");
     options->apply();
+    int width = 0, height = 0;
+    if (mode == ScreenWindow && std::sscanf(options->getDynamicOption(1).c_str(), "%dx%d", &width, &height) == 2)
+        m_window->frame(width, height);
     if (leavesFullScreen && mode == ScreenBorderless)
         m_window->setBorderless(true);              // the monitor is as large as the desktop again
 }

@@ -1,4 +1,5 @@
-// [CHOSEN, not recovered] Client console properties openbf2.controls.* (Game/GameClient/InputComfort.h). Not recovered
+// [CHOSEN, not recovered] Client console properties openbf2.controls.* (Game/GameClient/InputComfort.h) and
+// openbf2.view.* (ViewField.h). Not recovered
 // Battlefield 2 1.50 commands. Client images only; the dedicated server does not register them. docs/controls.md
 
 #include "../../Core/ConsoleObjectMacro.h"
@@ -7,6 +8,7 @@
 
 #include "../../IO/Input/RawMouse.h"
 #include "../GameClient/InputComfort.h"
+#include "../GameClient/ViewField.h"
 
 namespace dice {
 namespace hfe {
@@ -40,6 +42,21 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("controls.rawMouse", bool, true, io::raw_mouse::wa
 // openbf2.controls.windowsKey 0/1: outside of the full screen the Windows key works (1, the default) or not (0, retail).
 BF2_CONSOLE_PROPERTY_FN_NAMED("controls.windowsKey", bool, true, input_comfort::settings().windowsKey,
                               input_comfort::setWindowsKey, kControlsConsoleTag)
+
+// openbf2.view.soldier, land, sea, plane, helicopter, free: how much of the field of view of the mod is seen, 0.6 to 1 (retail).
+#define BF2_VIEW_SHARE(name, place)                                                                                                          \
+    BF2_CONSOLE_PROPERTY_FN_NAMED("view." #name, float, true, viewfield::share(viewfield::place),                                            \
+                                  [](float value) { viewfield::setShare(viewfield::place, value); }, kControlsConsoleTag)
+BF2_VIEW_SHARE(soldier, OnFoot)
+BF2_VIEW_SHARE(land, OnLand)
+BF2_VIEW_SHARE(sea, AtSea)
+BF2_VIEW_SHARE(plane, InPlane)
+BF2_VIEW_SHARE(helicopter, InHelicopter)
+BF2_VIEW_SHARE(free, FreeCamera)
+#undef BF2_VIEW_SHARE
+// openbf2.view.freePace 0.1 to 10, openbf2.view.freeLook 0.1 to 5: how fast the free camera flies and turns; 1 is retail.
+BF2_CONSOLE_PROPERTY_FN_NAMED("view.freePace", float, true, viewfield::pace(), viewfield::setPace, kControlsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("view.freeLook", float, true, viewfield::look(), viewfield::setLook, kControlsConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ControlsConsoleObjects()
