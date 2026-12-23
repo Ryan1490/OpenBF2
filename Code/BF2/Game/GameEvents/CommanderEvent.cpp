@@ -7,6 +7,7 @@
 #include "../../Core/Ids.h"                      // IID_IGameServer
 #include "../../IO/BitStream.h"                  // readBits / writeBits
 #include "../GameLogic/SquadManager/ISquadManager.h"   // the nine slots below, typed now
+#include "SquadEvents.h"                         // the sender's team, the orders for a new commander
 
 namespace dice {
 namespace hfe {
@@ -105,15 +106,28 @@ bool CommanderEvent::executeServer(int connectionId)
         squadManagerIface()->getCommander(m_teamId)                    // ISquadManager +0x70
             == static_cast<unsigned char>(connectionId);                    // byte-truncated
 
+    // [CHOSEN, not recovered] Retail fix "The server checks who asks for a squad change"
+    // (docs/retail-fixes.md). Retail (bf2_w32ded.exe 0x53B400, actions 4, 0 and 1 at 0x53B470,
+    // 0x53B497 and 0x53B4BE) takes the team from the packet: a client applies for, and gets, the
+    // command of the other team, and declines for the player who was asked.
+    squadrights::Sender player;
+    const bool ownTeam = squadevents::senderOf(connectionId, player) && player.team == m_teamId;
+
     switch (m_commanderEventId)
     {
     case 0:
-        if (squadManager)
+        if (squadManager && ownTeam)
+        {
             squadManagerIface()->acceptCommander(m_teamId, m_playerId);            // +0x60
+            // [CHOSEN, not recovered] Retail fix "Squad orders go to their own team only"
+            // (docs/retail-fixes.md): a new commander is told the orders of every squad.
+            if (!isCommander && squadManagerIface()->getCommander(m_teamId) == m_playerId)
+                squadevents::sendTeamOrders(connectionId, m_teamId);
+        }
         break;
 
     case 1:
-        if (squadManager)
+        if (squadManager && ownTeam && squadevents::isAskedToCommand(m_teamId, m_playerId))
             squadManagerIface()->declineCommander(m_teamId, m_playerId);           // +0x64
         break;
 
@@ -126,7 +140,7 @@ bool CommanderEvent::executeServer(int connectionId)
         break;                                   // deliberate no-op on the server
 
     case 4:
-        if (squadManager)
+        if (squadManager && ownTeam)
             squadManagerIface()->applyForCommander(m_teamId, m_playerId);          // +0x58
         break;
 

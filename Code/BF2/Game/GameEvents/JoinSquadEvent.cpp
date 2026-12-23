@@ -6,6 +6,7 @@
 #include "../../IO/BitStream.h"                  // readBits / writeBits
 #include "../Objects/IPlayer.h"                  // getTeam - the team check
 #include "../../Scene/Object/PlayerManager.h"    // getPlayerFromId - the team check
+#include "SquadEvents.h"                         // the orders of the squad he joins
 
 namespace dice {
 namespace hfe {
@@ -53,9 +54,12 @@ bool JoinSquadEvent::executeServer(int connectionId)
     if (sender && sender->getTeam() != m_team)
         return true;
 
-    if (squadManager)
-        static_cast<ISquadManager*>(squadManager)->addToSquad(
-            m_team, m_squadId, connectionId);                                  // +0x30
+    // [CHOSEN, not recovered] Retail fix "Squad orders go to their own team only"
+    // (docs/retail-fixes.md): whoever joins is told the orders of this squad.
+    if (squadManager
+        && static_cast<ISquadManager*>(squadManager)->addToSquad(
+               m_team, m_squadId, connectionId))                               // +0x30
+        squadevents::sendOrders(connectionId, m_team, m_squadId);
 
     return true;
 }

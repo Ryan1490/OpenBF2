@@ -1555,6 +1555,84 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/GameEvents/JoinSquadEvent.cpp`,
   `Code/BF2/Game/GameEvents/ChangeSquadNameEvent.cpp`
 
+### The server checks who asks for a squad change
+
+- **Retail:** Six handlers trust what the client writes. `LeaveSquadEvent` (`bf2_w32ded.exe`
+  `0x53AEA0`) lets the leader of any squad, and a connection without a player, remove anybody from
+  any squad of either team. `SetSquadLeaderEvent` (`0x53BBB0`) makes any player of either team the
+  leader of a squad without one, and refuses the member to whom the server itself offers a bot's
+  squad (HUD 36), since the bot still leads it. `ChangeSquadNameEvent` (`0x53C450`) puts the player
+  whom the packet names into the new squad, and so takes him out of his own, whoever sent it.
+  `InviteEvent` (`0x53D0D0`) lets anybody withdraw anybody's invitation. `CommanderEvent`
+  (`0x53B400`) takes the team from the packet when a player applies, accepts or declines: a client
+  gets the command of the other team, with its orders and its assets, or declines for the player who
+  was asked. `RequestEvent` (`0x5406E0`) has the AI repeat its order for any squad of either team.
+  Read in the image, not tried against a retail server.
+- **OpenBF2:** A player leaves by himself or is removed by the leader of that squad. A member takes
+  the lead when nobody has it or a bot does. A squad is created by the player who will be in it. An
+  invitation is withdrawn by the leader, or declined by the player who got it. A player applies for
+  the command of his own team, and only the one who was asked accepts or declines. The AI repeats an
+  order for the leader of the squad or for the commander. Other requests are ignored.
+- **Applies to:** Client and server, wherever a game is hosted; all platforms.
+- **Retail clients:** Nothing on the wire changes. An unmodified client sends each of these requests
+  for its own player, team and squad (`BF2HudManager::createSquad` and `leaveSquad`,
+  `HudSquad::applyInviteList`, `HudQuestionManager`), so they are handled as before. The one that
+  retail refuses by mistake, taking over a bot's squad after the server's own question, now works as
+  it does in a local game.
+- **Source:** `Code/BF2/Game/GameEvents/SquadRights.h`, `SquadRights.cpp`, `SquadEvents.cpp`,
+  `LeaveSquadEvent.cpp`, `SetSquadLeaderEvent.cpp`, `ChangeSquadNameEvent.cpp`, `InviteEvent.cpp`,
+  `CommanderEvent.cpp`, `RequestEvent.cpp`; `Code/Tests/squad_rights.cpp`
+
+### Squad orders outside the game's tables are dropped
+
+- **Retail:** `IssueSquadOrderEvent` carries the number of the order as a byte, which the server
+  passes on unchecked (`bf2_w32ded.exe` `0x53CD60`). For a request, `Squad::issueRequest`
+  (`0x45D730`) uses it, without a bound, as the index into two arrays of four. The client has no mark
+  for a leader's order on a place unless its number is 4 to 9, and ends the game (`OrderMarker`, "No
+  valid orderMarker for ordertype", `BF2.exe` `0x5E6E43`). Read in the images, not tried against a
+  retail server.
+- **OpenBF2:** Client and server drop a request above 3, a leader's order below 4, and any order above
+  9, or above 10 when it names an object (10 is a control point, which has no mark on the ground).
+  Each side writes one stderr line at its first refusal.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** An unmodified client sends requests 0 to 3 (`BF2HudManager::sendRequest`) and
+  orders 4 to 9 (`sendOrder`), and the bots give orders 4 to 6. None of them is refused.
+- **Source:** `Code/BF2/Game/GameEvents/SquadRights.cpp`, `IssueSquadOrderEvent.cpp`;
+  `Code/Tests/squad_rights.cpp`
+
+### The server limits how often a client asks for squad changes
+
+- **Retail:** `ClientConnection::processReceivedPacket` runs every event that it receives. An order, a
+  request, an invitation or a new squad is sent on to a squad, a team or everybody, with the messages
+  and sounds that go with it. Chat and radio messages have a limit, these have none, so one client can
+  flood the others.
+- **OpenBF2:** The ten squad and commander events of a client are counted together: 80 at once, and 10
+  a second after that. The rest is dropped, with one stderr line the first time. Bots and the player
+  who hosts the game do not send events over the network and are not counted.
+- **Applies to:** Client and server, wherever a game is hosted; all platforms.
+- **Retail clients:** The most that an unmodified client sends at once is one event for each player it
+  invites, 63 in a team of 64.
+- **Source:** `Code/BF2/Game/Common/ClientConnection.cpp`,
+  `Code/BF2/Game/GameEvents/SquadEvents.cpp`, `SquadRights.cpp`; `Code/Tests/squad_rights.cpp`
+
+### Squad orders go to their own team only
+
+- **Retail:** `SquadManager` sends the orders of a leader and of the commander, the requests and the
+  answers to every client (`bf2_w32ded.exe` `0x45E3E4`, `0x45E5A7`, `0x45E799`, `0x45E305`). A client
+  shows those of its own team, but a modified one reads where the other team attacks and what it asks
+  its commander for.
+- **OpenBF2:** They go to the players of the team, and to a demo that is being recorded. A client no
+  longer knows the orders of the team that it changes to, so the server sends the orders of a squad to
+  a player who joins it, and those of every squad to a new commander. An order that is gone is sent as
+  declined, which removes it.
+- **Applies to:** Client and server, wherever a game is hosted; all platforms.
+- **Retail clients:** The events and their format stay the same, and only the messages of the other
+  team, which a client never shows, are missing. A player who joins a squad also sees an order that was
+  given before he connected; on a retail server he sees only later ones.
+- **Source:** `Code/BF2/Game/GameLogic/SquadManager/SquadManager.cpp`,
+  `Code/BF2/Game/GameEvents/SquadEvents.cpp`, `JoinSquadEvent.cpp`, `CommanderEvent.cpp`;
+  `Code/Tests/squad_events.cpp`
+
 ### Only the squad leader is told that a member left
 
 - **Retail:** When a player leaves a squad, `Squad::removeFromSquad` sends HUD event 21 to every
