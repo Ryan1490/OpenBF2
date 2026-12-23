@@ -20,6 +20,7 @@ void vehicleType(IObjectTemplate*, int);
 void attach(AbilityGLComp*, AbilityGLCompTemplate*, IObject*);
 void detach(AbilityGLComp*);
 bool configured(IObject*);
+void beginProjectile(IObject*);
 enum Signal { HasSticky, Fired, Hit, Stuck, End };
 void signal(IObject*, Signal, IPlayer* owner = nullptr);
 bool simulateFrame(bool playing = true);
@@ -34,6 +35,9 @@ const std::vector<Point>& visible();
 struct Reading { unsigned key; Point position; double measured, expires; };
 using BotReader = void (*)(IPlayer* recipient, const Reading*, unsigned count);
 void setBotReader(BotReader);
+// [CHOSEN, not recovered] #18. Server only. Test a physical object already
+// encountered by ordinary bot perception. Never bypass its sight/fire checks.
+bool beaconCandidate(IPlayer* observer, IObject* object, float metres);
 
 bool holdLoop(IObject*, IProjectileSoundComp*, bool predicted);
 void replicatedLaunch(IObject*);

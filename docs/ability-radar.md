@@ -1,6 +1,6 @@
 # Optional Ability radar
 
-[CHOSEN, not recovered] Ryan1490/OpenBF2#13 and #14. Experimental feature branch.
+[CHOSEN, not recovered] Ryan1490/OpenBF2#13, #14 and #18. Experimental feature branch.
 
 A positive `ObjectTemplate.Ability.radarRadius` alone retains the existing vehicle path.
 Any extended setting selects server measurements for that component. Healing, repair and
@@ -26,6 +26,9 @@ ObjectTemplate.Ability.radarDetectProne 0
 | radarSeats | All | All, Driver, Passengers or comma-separated nonnegative pcoId values |
 | radarActivation | Auto | Occupied (root), SeatOccupied (child), Driver, Always (living soldier), Equipped (active item), Deployed (projectile) |
 | radarDeployOn | Auto | Sticky when a sticky component is present, otherwise Launch. Explicit Launch, Impact, Rest or Sticky |
+| radarRestSpeed | 0.3 | Maximum absolute speed in m/s for Rest, inclusive |
+| radarRestTime | 0.5 | Consecutive seconds at rest, reset by impact |
+| radarMaxDeployed | 0 | 1–8 per player and model, zero keeps the safety cap of eight. Each recognized launch counts immediately. |
 | radarStartupTime | 0 | Simulation seconds after activation conditions are met |
 | radarActiveTime | 0 | Simulation seconds after startup, zero follows carrier lifetime |
 | radarMode | Rotating | Continuous, Pulse, Rotating, Sector, Fixed |
@@ -42,6 +45,29 @@ ObjectTemplate.Ability.radarDetectProne 0
 | radarMapEffect | see below | Effect name followed by seconds |
 | radarSound | silent | Existing one-shot HUD sound name |
 | radarLoopSound | unchanged | Existing S_<projectile>_Looping projectile sound |
+| radarAITarget | 0 | Allow bot perception to consider the physical, deployed, destructible projectile |
+| radarOcclusion | None | None, Terrain, Static, Full or Optical |
+| radarRequiresEngine | 0 | Require a running engine on the carrier |
+| radarRequiresPower | 0 | Require an operational Electric rule in the functional damage system |
+| radarDamagePart | unset | Armor, Engine, Electric, Rotation, Elevation, Steering, Transmission or Aero |
+| radarDamagedRangeFactor | 1 | Range multiplier during degradation, from zero to one |
+| radarDamagedSweepFactor | 1 | Positive period multiplier during degradation |
+
+Terrain tests the heightmap. Static adds physical world collisions, Full adds
+moving objects, and Optical also checks the smoke service. These are server
+queries after selection and beam tests. A missing required service denies
+measurements. Checks are limited to 64 per sensor and 256 per sample.
+Unchecked targets never refresh a track. A later scan resumes with the next
+sources and targets. Existing readings expire according to their normal memory.
+
+Armor uses critical damage on the root. Other part names require a functional
+profile. The standalone branch does not provide functional damage or smoke.
+Only enable the corresponding options on builds with those services. A failed
+part or lost supply resets startup. Changes of degradation discard old readings.
+The low three bits of each existing channel flags byte indicate root, active
+and degraded. No new fields or events. A reader ignoring the third bit still
+receives only server-authorized measurements but cannot reflect the changed
+range and period. The instrumented version is for matching clients and servers.
 
 Selections accept Ground, Air, Naval, Vehicles, Infantry, Tank, APC, LightVehicle,
 Artillery, MobileAA, StationaryWeapon, Helicopter, Aircraft, Boat, Ship and exact root
@@ -49,8 +75,8 @@ template names. Unknown vehicles can still match their category or model. The se
 type values 0 through 6 map to Tank, APC, Helicopter, LightVehicle, Aircraft, MobileAA and Boat.
 Class thresholds replace global ones. The cylindrical range uses horizontal distance.
 The beam is 15 degrees wide in the antenna frame. A projectile needs a server launch
-and a player owner. Rest requires speed below 0.3 m/s for half a second. Only the
-eight latest sensors per owner and model can remain live.
+and a player owner. A disconnect or team change retires its radar. A new activation
+of a reused projectile starts again without inheriting the last launch or contacts.
 
 ## Map and HUD
 
@@ -89,11 +115,11 @@ hudBuilder.setRadarNodeEffect SweepTrail 0.25
   ContactFlash 0.15, ContactFade 0.5, SweepTrail 0.25 and Pulse 0.4. Zero disables
   the effect. Trail cost is capped at three extra draws per antenna.
 
-The Auto source provides RadarAvailable, RadarActive, RadarStarting, RadarRange
+The Auto source provides RadarAvailable, RadarActive, RadarStarting, RadarDamaged, RadarRange
 (metres), RadarSweepAngle (radians), RadarSweepProgress and RadarStartupProgress
 (fractions). All authorized measurements contribute to RadarContact, RadarNewContact,
 RadarContactCount and RadarContactString. RadarTargetDistance (horizontal metres),
-RadarTargetBearing (radians) and RadarTargetAltitude (relative metres) describe
+RadarTargetBearing and RadarTargetElevation (radians) and RadarTargetAltitude (relative metres) describe
 the nearest point relative to the occupied station.
 
 New readings may play one existing 2D sound per half second after the initial
@@ -125,7 +151,12 @@ the engine's ordered delivery. A stalled acknowledgement stops further snapshots
 An optional server-only setBotReader callback receives a replacement list of measured
 positions for each bot, including empty replacements. It is unset by default and cleared
 at unload. It cannot resolve a target from the opaque reading key.
-No missile or bot behaviour is provided here. No terrain masking or motion prediction. Fast crossings
+For #18, call beaconCandidate(observer, object, metres) on the server simulation
+thread for an object found independently by normal perception. The check rejects
+friendly, non-deployed, unarmored, dead, retired and out-of-range objects.
+It never enumerates beacons or confirms sight. Check visibility and firing
+rules separately and recheck eligibility before acting on a reused projectile.
+No missile or bot behaviour or motion prediction is provided here. Fast crossings
 between samples, zero-memory pulses over a delayed connection, maps beyond the coordinate
 range, model-specific HUD classifications, authority changes under loss and mixed binaries
 need live validation. An old binary cannot enforce a new radar setting in a modified mod.

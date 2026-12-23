@@ -1,6 +1,8 @@
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#14. Handles are borrowed from Ref2System.
 #pragma once
 #if !DEDICATED
+#include "../Core/System.h"
+#include "../Game/IGameLogic.h"
 #include "../Game/Objects/GameLogicComp/AbilityRadarDisplay.h"
 #include "../External/BFMeme/Quad.h"
 #include "../External/BFMeme/System.h"
@@ -45,40 +47,84 @@ inline TextureHandle contact(System* system, const radar::Art& art, radar::Kind 
 }
 inline float flash(const radar::Art& art, const radar::Mark& mark, double now)
 {
-    return art.flash && mark.acquired >= 0 ? float((std::max)(0.,1.-(now-mark.acquired)/art.flash)) : 0.f;
+    if (!art.flash || mark.acquired < 0 || now >= mark.expires) return 0.f;
+    const double t = (std::min)(1., (std::max)(0., (now-mark.acquired)/art.flash));
+    return float((1.-t)*(1.-t));
 }
 inline float alpha(const radar::Art& art, const radar::Mark& mark, double now)
 {
+    if (now >= mark.expires) return 0.f;
     if (!art.fade) return 1.f;
     const double duration = (std::min)(double(art.fade), mark.expires - mark.measured);
-    return duration > 0 ? float((std::min)(1., (mark.expires-now)/duration)) : 1.f;
+    if (duration <= 0.) return 0.f;
+    const double t = (std::min)(1., (mark.expires-now)/duration);
+    return float(t*t*(3.-2.*t));
 }
 
+// [CHOSEN, not recovered] #14. No private art is required by a pulse radar.
+inline TextureHandle ring(System* system)
+{
+    static const std::string path("Ingame/Minimap/Icons/request_circle.tga");
+    return cache().load(system, path);
+}
+
+// [CHOSEN, not recovered] #14. Both draws read the same scaled engine clock.
+// Preserve the fractional remainder across ticks, including multi-tick frames.
+// A stalled simulation can never advance the beam by more than one tick.
+struct SweepClock
+{
+    double previous = -1., world = -1., remainder = 0.;
+    double sample(double now, double exact, double step, bool paused)
+    {
+        const double delta = exact - previous;
+        const double ticks = now - world;
+        if (previous < 0 || delta < 0 || ticks < 0 || ticks > .25 || (ticks > 0 && delta > .25))
+            remainder = 0.;
+        else if (!paused && delta <= .25)
+            remainder = (std::max)(0., (std::min)(step, remainder + delta - ticks));
+        previous = exact;
+        world = now;
+        return remainder;
+    }
+};
+inline double sweepOffset(double now)
+{
+    static SweepClock clock;
+    return hfe::g_system ? clock.sample(now, hfe::g_system->getExactTime(),
+        hfe::WorldPref::getTickTime(), hfe::gameLogic && hfe::gameLogic->getPause()) : 0.;
+}
+inline float bearing(float angle, float yaw, float reference)
+{
+    return angle + (yaw - reference);
+}
 // A maximum of three trail copies. Sample phase locally, including sector reversals.
 template<class Draw>
-void sweep(const radar::Panel& p, const radar::Art& style, Draw draw)
+void sweep(const radar::Panel& p, const radar::Art& style, Draw draw, double offset = 0.)
 {
-    if (!p.active || p.mode == radar::Continuous) return;
+    if (!p.active || p.mode == radar::Continuous || !(p.period > 0)) return;
+    const double cycles = p.phase + offset / p.period;
+    const double head = cycles - std::floor(cycles);
     if (p.mode == radar::Pulse)
     {
         const float span = (std::min)(style.pulse,p.period);
-        if (span > 0 && p.phase*p.period < span)
+        if (span > 0 && head*p.period < span)
         {
-            const float u = p.phase*p.period/span;
-            draw("pulse", 0.f, u, 1.f-u);
+            const float u = float(head*p.period/span);
+            draw("pulse", 0.f, u, (1.f-u)*(1.f+u));
         }
         return;
     }
     const int copies = style.trail > 0 && p.mode != radar::Fixed ? 3 : 0;
     for (int i = copies; i >= 0; --i)
     {
-        const float lag = i * .25f * (std::min)(style.trail, p.period);
-        if (lag > p.elapsed) continue;
-        float phase = p.phase - lag/p.period;
+        const float lag = (i / 3.f) * (std::min)(style.trail, p.period*.75f);
+        if (lag > p.elapsed + offset) continue;
+        float phase = float(head - lag/p.period);
         if (phase < 0) phase += 1.f;
-        const float offset = p.mode == radar::Sector ? .5f - std::abs(phase*2-1) :
+        const float fraction = p.mode == radar::Sector ? .5f - std::abs(phase*2-1) :
                              p.mode == radar::Fixed ? 0.f : phase-.5f;
-        draw("sweep", p.aperture*offset, 1.f, i ? .28f/i : 1.f);
+        const float opacity[] = {1.f,.32f,.15f,.055f};
+        draw("sweep", p.aperture*fraction, 1.f, opacity[i]);
     }
 }
 }}}

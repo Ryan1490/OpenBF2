@@ -52,6 +52,9 @@ public:
     bf2x87::EngineValue getCurrentDifferentialRPM(float relativeX) const;
     static void initSoundTemplates(EngineTemplate* objectTemplate);
 
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#18. Read only on the simulation thread.
+    bool runningForRadar() const { return m_engineRunning && !m_wrecked; }
+
     // A driven wheel's suspension node reads the gear, the sound input and +0x1DC straight out of
     // its engine every tick (PhysicsSpring::updatePhysics' differential branch) - the same
     // precedent as ResponsePhysics' `friend class PhysicsNode`.

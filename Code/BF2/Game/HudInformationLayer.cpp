@@ -673,6 +673,8 @@ namespace {
 struct RadarVariables
 {
     bool available = false, active = false, starting = false, contact = false, acquired = false;
+    bool damaged = false;
+    float elevation = 0;
     int count = 0;
     float range = 0, sweep = 0, progress = 0, readiness = 0, distance = 0, bearing = 0, altitude = 0;
     char buffer[96] = {};
@@ -696,6 +698,7 @@ struct RadarVariables
             available = true;
             active = p.active;
             starting = p.starting;
+            damaged = p.damaged;
             range = p.range;
             sweep = p.angle;
             progress = p.phase;
@@ -703,9 +706,14 @@ struct RadarVariables
         }
         count = static_cast<int>(frame.merged.size());
         contact = count > 0;
+        if (!contact) return;
+        const auto sound = r::takeTone([](const std::string& name) {
+            return g_bfSound && g_bfSound->getSound(name);
+        });
+        if (!sound.empty()) g_bfSound->playSound(sound);
         auto* player = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
         auto* seat = player ? player->getVehicle() : nullptr;
-        if (!contact || !seat) return;
+        if (!seat) return;
         const auto& origin = seat->getAbsolutePosition();
         const auto& m = seat->getAbsoluteTransformation().m;
         const r::Mark* nearest = nullptr;
@@ -720,6 +728,7 @@ struct RadarVariables
                 distance = d;
                 bearing = std::atan2(dx*m[0]+dz*m[2],dx*m[8]+dz*m[10]);
                 altitude = mark.pos.y-origin.y;
+                elevation = std::atan2(altitude, distance);
                 selected = mark.key;
             }
         }
@@ -728,9 +737,6 @@ struct RadarVariables
         std::snprintf(buffer, sizeof(buffer), age >= .5 ? "Contact  %.0f m  %d h  +%.1f s" : "Contact  %.0f m  %d h",
                       double(distance), hour ? hour : 12, age);
         text = buffer;
-        const std::string sound = r::takeTone();
-        if (!sound.empty() && g_bfSound && g_bfSound->getSound(sound))
-            g_bfSound->playSound(sound);
     }
 };
 RadarVariables radarVars;
@@ -1319,6 +1325,7 @@ HudInformationLayer::HudInformationLayer() : m_refCount(1), m_nextId(0)
     registerBool("RadarAvailable", &radarVars.available);
     registerBool("RadarActive", &radarVars.active);
     registerBool("RadarStarting", &radarVars.starting);
+    registerBool("RadarDamaged", &radarVars.damaged);
     registerBool("RadarContact", &radarVars.contact);
     registerBool("RadarNewContact", &radarVars.acquired);
     registerInt("RadarContactCount", &radarVars.count);
@@ -1329,6 +1336,7 @@ HudInformationLayer::HudInformationLayer() : m_refCount(1), m_nextId(0)
     registerFloat("RadarTargetDistance", &radarVars.distance);
     registerFloat("RadarTargetBearing", &radarVars.bearing);
     registerFloat("RadarTargetAltitude", &radarVars.altitude);
+    registerFloat("RadarTargetElevation", &radarVars.elevation);
     registerString("RadarContactString", &radarVars.text);
     m_blinkers = new hud::HudBlinkManager;
     hud::HudFloatBlinker* friendly = new hud::HudFloatBlinker(&m_state.field88,

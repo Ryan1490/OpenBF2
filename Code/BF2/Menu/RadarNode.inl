@@ -42,6 +42,8 @@ public:
         const auto& primary = frame.panels[slot];
         if (!primary.active && !all) return;
         frame.subset(slot, all, contacts, marks);
+        const double offset = art::sweepOffset(frame.now);
+        const double visualTime = frame.now + offset;
         const bool worldView = mode == "world", sector = mode == "sector";
         if (worldView)
         {
@@ -70,7 +72,8 @@ public:
             meme::drawContextTexture(context, system, texture, &quad);
         };
         auto image = [&](const char* name, float scale, float angle, float alpha) {
-            const auto t = art::layer(system, style, name);
+            auto t = art::layer(system, style, name);
+            if (!t && std::strcmp(name,"pulse")==0) t = art::ring(system);
             if (t) draw(t,cx,cy,scale*radius*2,scale*radius*2,angle,{1,1,1,alpha});
             return !!t;
         };
@@ -100,11 +103,21 @@ public:
                 const float scale = p.range/range;
                 image("range",scale,0,1);
                 art::sweep(p,style,[&](const char* name, float angle, float size, float opacity) {
-                    const float a = angle+p.yaw-primary.yaw;
+                    const float a = art::bearing(angle, p.yaw, primary.yaw);
                     if (sector && std::cos(a) < 0) return;
-                    if (!image(name,scale*size,-a,opacity) && p.mode != radar::Pulse)
-                        line(a,0,radius*scale,1.4f,opacity);
-                });
+                    if (image(name,scale*size,-a,opacity)) return;
+                    if (p.mode != radar::Pulse) line(a,0,radius*scale,1.4f,opacity);
+                    else if (size*radius*scale > 1.f)
+                    {
+                        // Missing ring art. Reuse the tick marks' geometry during a pulse.
+                        const float r = size*radius*scale;
+                        for (int j=-12; j<12; ++j) {
+                            const float phi = j*.261799388f;
+                            if (!sector || std::abs(phi) <= (std::min)(1.5707964f,primary.aperture*.5f))
+                                line(phi,(std::max)(0.f,r-2.f),r,1.5f,opacity);
+                        }
+                    }
+                }, offset);
             }
             if (!image("center",.045f,0,1)) draw(0,cx,cy,4,4,0,{.35f,1,.8f,1});
         }
@@ -131,8 +144,8 @@ public:
             }
             if (!(x >= bounds->x && x <= bounds->x+bounds->width && y >= bounds->y && y <= bounds->y+bounds->height)) continue;
             const auto t = art::contact(system,style,mark.kind,0);
-            const float size = (t ? 12.f : 5.f)+art::flash(style,mark,frame.now)*4;
-            const float alpha = art::alpha(style,mark,frame.now);
+            const float size = (t ? 12.f : 5.f)+art::flash(style,mark,visualTime)*4;
+            const float alpha = art::alpha(style,mark,visualTime);
             draw(t,x,y,size,size,t ? 0.f : .785398f,{1.f,t ? 1.f : .47f,t ? 1.f : .17f,alpha});
         }
     }

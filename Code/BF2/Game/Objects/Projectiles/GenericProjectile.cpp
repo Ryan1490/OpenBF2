@@ -1246,6 +1246,8 @@ void GenericProjectile::activate()
 
     m_isActive = true;
     setObjectInDestroyList(false);
+    // [CHOSEN, not recovered] #13. A pooled projectile can retain its Ability component.
+    radar::beginProjectile(this);
     m_playedImpactEffectAtTick = 0;              // the impact-effect throttle, cleared on launch
 
     unsigned int setFlags = 0;

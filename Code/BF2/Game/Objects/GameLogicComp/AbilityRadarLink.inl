@@ -106,7 +106,7 @@ void collect(const Feed& feed, double now, std::vector<Mark>& out)
         for (const auto& entry : tracks)
         {
             const Sample& s = entry.second;
-            const double until = s.time == s.until ? s.time + .1 : s.until;
+            const double until = s.expiry();
             if (until > now)
                 out.push_back({s.position, s.key, s.kind, slot, s.time, now, until, s.tone});
         }
@@ -148,7 +148,7 @@ void queue(Peer& peer, IPlayer* player, const Feed* feed, double now)
         put(dest, c.model);
         put(dest+4, c.seat);
         put(dest+8, static_cast<unsigned>((std::min)(4294967295., (std::max)(0., (now-c.since)*1000.))));
-        dest[12] = (c.root ? 1 : 0) | (c.active ? 2 : 0);
+        dest[12] = (c.root ? 1 : 0) | (c.active ? 2 : 0) | (c.damaged ? 4 : 0);
         b.size += channelBytes;
         ++b.bytes[2];
     }
@@ -230,14 +230,16 @@ Panel resolve(const Channel& c, IPlayer* player, double now)
         const auto& m = o->getAbsoluteTransformation().m;
         const double age = (std::max)(0., now-c.since);
         const double elapsed = (std::max)(0., age-p.startup);
-        const double phase = std::fmod(elapsed, p.period) / p.period;
+        const double period = p.sweepPeriod(c.damaged);
+        const double phase = std::fmod(elapsed, period) / period;
         const double angle = p.mode == Rotating ? phase-.5 : p.mode == Sector ? .5-std::abs(phase*2.-1.) : 0.;
-        panel = {{pos.x,pos.y,pos.z}, float(std::atan2(m[8],m[10])), float(item.second.model->getRadarRadius()),
+        const float range = float(item.second.model->getRadarRadius() * (c.damaged ? p.damagedRange : 1.));
+        panel = {{pos.x,pos.y,pos.z}, float(std::atan2(m[8],m[10])), range,
                  float(phase), p.startup ? float((std::min)(1.,age/p.startup)) : 1.f,
                  float(angle*p.horizontal*.01745329252), float(p.horizontal*.01745329252),
-                 float((std::max)(.0001, (std::min)(p.period,1.e9))), float(elapsed), p.mode,
+                 float((std::max)(.0001, (std::min)(period,1.e9))), float(elapsed), p.mode,
                  c.active, !c.active && age < p.startup, c.root, seat == findOwningPlayerControlObject(player->getVehicle()),
-                 p.id, &p.art};
+                 p.id, &p.art, c.damaged};
     }
     return panel;
 }
@@ -268,7 +270,7 @@ bool outgoing(int player, Block& block)
 void confirm(int player, const unsigned char* b, unsigned size)
 {
     auto it = peers().find(player);
-    if (it == peers().end() || !b || size != 12 || b[0] != version || b[1] != ack) return;
+    if (it == peers().end() || !b || size != 12 || b[0] != version || b[1] != ack || b[2] || b[3]) return;
     Peer& peer = it->second;
     if (peer.waiting && read32(b+4) == peer.session && read32(b+8) == peer.sequence)
         peer.waiting = false;
@@ -279,7 +281,7 @@ bool receive(const unsigned char* b, unsigned size, Block& reply)
     if (!b || size < 12 || b[0] != version || !read32(b+4)) return false;
     View& v = view();
     const unsigned session = read32(b+4), sequence = read32(b+8);
-    if (b[1] == offer && size == 12 && !sequence)
+    if (b[1] == offer && size == 12 && !sequence && !b[2] && !b[3])
     {
         if (v.session && session < v.session) return false;
         if (session != v.session) { v.clear(); v.sequence = 0; v.session = session; }
@@ -287,8 +289,13 @@ bool receive(const unsigned char* b, unsigned size, Block& reply)
         return true;
     }
     if (b[1] != replace || session != v.session || size < header || b[2] > 4 || b[27] > limit ||
-        b[3] > 1 || (!b[3] && size != header) ||
+        b[3] > 1 || b[26] > 1 || (!b[3] && size != header) ||
         size != header + channelBytes*b[2] + markBytes*b[27] || !sequence) return false;
+    // Validate the entire frame before acknowledging or discarding a prior view.
+    for (unsigned i=header; i<header+channelBytes*b[2]; i+=channelBytes)
+        if (b[i+12] & ~7u) return false;
+    for (unsigned i=header+channelBytes*b[2]; i<size; i+=markBytes)
+        if (b[i+6]>100 || b[i+8]/32 > b[2] || (b[i+8]&31) > SeaOther) return false;
     prefix(reply, ack, session, sequence);
     if (sequence <= v.sequence) return true;
     v.sequence = sequence;
@@ -310,7 +317,7 @@ bool receive(const unsigned char* b, unsigned size, Block& reply)
     unsigned i = header;
     for (; i < header + channelBytes*b[2]; i += channelBytes)
         v.sources.push_back({read32(b+i), int(read32(b+i+4)), now-lag-read32(b+i+8)*.001,
-                             bool(b[i+12]&1), bool(b[i+12]&2), nullptr});
+                             bool(b[i+12]&1), bool(b[i+12]&2), nullptr, bool(b[i+12]&4)});
     std::vector<Mark> incoming;
     for (; i < size; i += markBytes)
     {
@@ -319,7 +326,7 @@ bool receive(const unsigned char* b, unsigned size, Block& reply)
             return (n > 32767 ? int(n)-65536 : int(n)) * .25f;
         };
         const double until = now-lag+(std::min)(100,int(b[i+6]))*.01;
-        if (until <= now || b[i+8]/32 > b[2] || (b[i+8]&31) > SeaOther) continue;
+        if (until <= now) continue;
         incoming.push_back({{coord(0), coord(2), coord(4)}, read32(b+i+9), Kind(b[i+8]&31),
                             int(b[i+8]/32)-1, now-lag-b[i+7]*.1, now, until, read32(b+i+13)});
     }
@@ -354,7 +361,7 @@ const std::vector<Point>& visible()
     return v.points;
 }
 
-std::string takeTone()
+std::string takeTone(bool (*ready)(const std::string&))
 {
     View& v = view();
     const unsigned tone = v.pendingTone;
@@ -366,7 +373,15 @@ std::string takeTone()
     for (const auto& cfg : registry().settings)
     {
         const auto& sound = cfg.second.policy.sound;
-        if (toneId(sound) == tone) return sound;
+        if (toneId(sound) != tone) continue;
+        // [CHOSEN, not recovered] #14. Retry only within the same acquisition
+        // window. Every attempt rechecks the recipient and the live contact.
+        if (ready && !ready(sound))
+        {
+            v.pendingTone = tone;
+            return {};
+        }
+        return sound;
     }
     return {};
 }

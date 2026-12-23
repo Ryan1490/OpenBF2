@@ -14,6 +14,17 @@
 #include "../../../IO/Network/INetworkable.h"
 #include "../../../Physics/IPhysicsNode.h"
 #include "../../../Physics/HeightmapCluster.h"
+#include "../Game/EngineBase.h"
+#include "../../../Scene/Object/ObjectManager.h"
+#include "../../../Scene/Object/ObjectPredicator.h"
+#if __has_include("../Projectiles/SmokeClouds.h")
+#include "../Projectiles/SmokeClouds.h"
+#define BF2_RADAR_SMOKE 1
+#endif
+#if __has_include("FunctionalDamage.h")
+#include "FunctionalDamage.h"
+#define BF2_RADAR_SYSTEMS 1
+#endif
 #include "../../../Scene/Object/PlayerManager.h"
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
@@ -32,6 +43,7 @@ struct Settings
     std::string text;
     bool valid = true;
     bool resolved = false;
+    bool warned = false;
     std::map<const IObjectTemplate*, bool> matches;
 };
 
@@ -42,6 +54,8 @@ struct Sample
     unsigned key;
     Kind kind = Unknown;
     unsigned tone = 0;
+    // Zero memory is still one 10 Hz observation, including intervening physics steps.
+    double expiry() const { return time == until ? time + .1 : until; }
 };
 
 struct Source
@@ -53,6 +67,8 @@ struct Source
     double still = -1;
     IProjectileSoundComp* loop = nullptr; // bound only between activate and reset
     bool playing = false, remote = false;
+    bool damaged = false;
+    unsigned nextRay = 0;
     Cycle cycle;
     std::map<unsigned, Sample> contacts;
 };
@@ -84,6 +100,7 @@ struct Channel
     double since;
     bool root, active;
     const Tracks* tracks; // borrowed only during publish()
+    bool damaged = false;
 };
 struct Feed
 {
@@ -104,6 +121,8 @@ struct Registry
     std::map<IObject*, Source> sources;
     unsigned generation = 0;
     double last = -1;
+    unsigned rayStart = 0;
+    bool warnedBudget = false;
 };
 Registry& registry() { static Registry state; return state; }
 
@@ -112,10 +131,21 @@ IPlayerControlObject* control(IObject* object)
     return object ? static_cast<IPlayerControlObject*>(object->queryInterface(IID_IPlayerControlObject)) : nullptr;
 }
 
+// [CHOSEN, not recovered] #14. Reused soldiers and vehicles retain the old
+// queue marker after enableCachedObject. The parked bit is cleared on reuse.
+// Projectiles reset the marker on activation and can still use it during flight.
+bool unavailable(IObject* object)
+{
+    if (!object || object->isObjectDestroyed() || (object->getFlags() & 0x20u)) return true;
+    return object->getObjectInDestroyList() &&
+        (!object->getObjectCacheID() || object->queryInterface(IID_IProjectileObject));
+}
+
 bool destroyed(IObject* object)
 {
+    if (unavailable(object)) return true;
     auto* armor = static_cast<IArmorGLComp*>(Layout::armorComponent(object));
-    return object->getObjectInDestroyList() || (armor && (armor->isDestroyed() || armor->getStatus() == 1));
+    return armor && (armor->isDestroyed() || armor->getStatus() != 0);
 }
 
 bool live(IPlayer* player)
@@ -124,7 +154,7 @@ bool live(IPlayer* player)
     IObject* body = player->getDefaultVehicle();
     IObject* seat = player->getVehicle();
     return body && body->queryInterface(IID_ISoldier) && seat && seat != player->getFreeCamera() &&
-        !body->getObjectInDestroyList() && !seat->getObjectInDestroyList();
+        !unavailable(body) && !unavailable(seat);
 }
 
 double velocity(IObject* o, bool foot)
@@ -159,7 +189,9 @@ bool usable(const Vec3& p)
     return std::abs(p.x) < 1000000 && std::abs(p.z) < 1000000 && std::isfinite(p.y);
 }
 
-void scan(Source& s, Settings& cfg, IObject* antenna, const Grid& grid, double now)
+#include "AbilityRadarEnvironment.inl"
+
+void scan(Source& s, Settings& cfg, IObject* antenna, const Grid& grid, double now, unsigned& budget)
 {
     const Policy& p = cfg.policy;
     const double elapsed = now - s.cycle.since - p.startup;
@@ -168,7 +200,13 @@ void scan(Source& s, Settings& cfg, IObject* antenna, const Grid& grid, double n
     const Vec3& pos = antenna->getAbsolutePosition();
     if (!usable(pos)) return;
     const auto& m = antenna->getAbsoluteTransformation().m;
-    const double radius = s.model->getRadarRadius();
+    const double radius = s.model->getRadarRadius() * (s.damaged ? p.damagedRange : 1.);
+    if (!(radius > 0)) return;
+    std::vector<const Target*> checks;
+    auto record = [&](const Target& t) {
+        const Vec3& q = t.root->getAbsolutePosition();
+        s.contacts[t.root->getObjectId()] = {{q.x, q.y, q.z}, now, now + p.memory, t.key, t.kind, toneId(p.sound)};
+    };
     for (const auto& bin : grid)
     {
         if (std::abs(bin.first.first - cell(pos.x)) > 1 + radius / 256 ||
@@ -187,10 +225,26 @@ void scan(Source& s, Settings& cfg, IObject* antenna, const Grid& grid, double n
             const double up = x*m[4] + y*m[5] + z*m[6];
             const double front = x*m[8] + y*m[9] + z*m[10];
             constexpr double deg = 57.29577951308232;
-            if (!p.beam(std::atan2(right, front)*deg, std::atan2(up, std::hypot(right, front))*deg, elapsed, before)) continue;
-            s.contacts[t.root->getObjectId()] = {{q.x, q.y, q.z}, now, now + p.memory, t.key, t.kind, toneId(p.sound)};
+            if (!p.beam(std::atan2(right, front)*deg, std::atan2(up, std::hypot(right, front))*deg, elapsed, before, s.damaged)) continue;
+            if (p.occlusion == Occlusion::None) record(t);
+            else checks.push_back(&t);
         }
     }
+    if (checks.empty()) return;
+    const unsigned count = static_cast<unsigned>(checks.size());
+    const unsigned steps = (std::min)(budget, (std::min)(count, 64u));
+    if (steps < count && !registry().warnedBudget)
+    {
+        registry().warnedBudget = true;
+        std::fprintf(stderr,"Ability radar visibility budget reached, skipping unchecked contacts\n");
+    }
+    budget -= steps;
+    for (unsigned i=0; i<steps; ++i)
+    {
+        const Target& t = *checks[(s.nextRay+i)%count];
+        if (unobstructed(antenna, t, cfg)) record(t);
+    }
+    s.nextRay = (s.nextRay+steps)%count;
 }
 
 } // anonymous
@@ -227,6 +281,28 @@ std::string script(AbilityGLCompTemplate* model)
 }
 void forget(AbilityGLCompTemplate* model) { registry().settings.erase(model); }
 void setBotReader(BotReader reader) { registry().reader = reader; }
+
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#18. No enumeration, position
+// disclosure or link from a track key to an object. Simulation thread only.
+bool beaconCandidate(IPlayer* observer, IObject* object, float metres)
+{
+    const Registry& r = registry();
+    const auto it = r.sources.find(object);
+    if (it == r.sources.end() || !(metres > 0) || !std::isfinite(metres)) return false;
+    const Source& s = it->second;
+    if (!s.launched || !s.deployed || s.ended || s.remote || s.camp <= 0 ||
+        !live(observer) || !observer->getIsAIPlayer() || observer->getTeam() == s.camp) return false;
+    const auto cfg = r.settings.find(s.model);
+    if (cfg == r.settings.end() || !cfg->second.valid || !cfg->second.policy.aiTarget ||
+        destroyed(object) || !object->queryInterface(IID_IProjectileObject)) return false;
+    auto* armor = static_cast<IArmorGLComp*>(Layout::armorComponent(object));
+    if (!armor || !(armor->getMaxHitPoints() > 0 && armor->getHitPoints() > 0)) return false;
+    const auto& a = observer->getVehicle()->getAbsolutePosition();
+    const auto& b = object->getAbsolutePosition();
+    if (!usable(a) || !usable(b)) return false;
+    const double x = a.x-b.x, y = a.y-b.y, z = a.z-b.z;
+    return x*x + y*y + z*z <= double(metres)*metres;
+}
 void vehicleType(IObjectTemplate* model, int type) { if (model) registry().hud[model] = type; }
 
 void detach(AbilityGLComp* component)
@@ -247,10 +323,32 @@ void attach(AbilityGLComp* component, AbilityGLCompTemplate* model, IObject* obj
     Source& s = r.sources[object];
     s = Source();
     s.model = model;
-    s.generation = ++r.generation;
 }
 
 bool configured(IObject* o) { return o && registry().sources.count(o); }
+
+// [CHOSEN, not recovered] #13. A new launch is the sole rearm point.
+void beginProjectile(IObject* o)
+{
+    Registry& r = registry();
+    if (r.sources.empty()) return;
+    auto it = r.sources.find(o);
+    if (it == r.sources.end()) return;
+    Source& s = it->second;
+    auto* model = s.model;
+    signal(o, End);
+    s = Source();
+    s.model = model;
+}
+
+static void checkRest(Source& s, IObject* o, const Policy& p, double now)
+{
+    if (s.deployed || p.deploy != Rest) return;
+    const double speed = velocity(o, false);
+    if (!(speed <= p.restSpeed)) { s.still = -1; return; }
+    if (s.still < 0 || now < s.still) s.still = now;
+    if (now - s.still >= p.restTime) s.deployed = true;
+}
 
 void signal(IObject* o, Signal event, IPlayer* owner)
 {
@@ -276,19 +374,22 @@ void signal(IObject* o, Signal event, IPlayer* owner)
     {
         s.owner = owner->getId();
         s.camp = owner->getTeam();
+        // Ranked at launch, not component creation or pool checkout.
+        s.generation = ++registry().generation;
         s.launched = true;
         s.deployed = deploy == Launch;
-        if (deploy == Sticky && !s.sticky) s.ended = true;
+        if (s.camp <= 0 || (deploy == Sticky && !s.sticky)) { signal(o, End); return; }
         unsigned count = 0;
-        Source* oldest = &s;
+        IObject* oldest = o;
+        unsigned generation = s.generation;
         for (auto& item : registry().sources)
         {
             Source& other = item.second;
             if (other.owner != s.owner || other.model != s.model || other.ended) continue;
-            if (other.generation < oldest->generation) oldest = &other;
+            if (other.generation < generation) { generation = other.generation; oldest = item.first; }
             ++count;
         }
-        if (count > 8) { oldest->ended = true; oldest->contacts.clear(); }
+        if (count > cfg->second.policy.maximum) signal(oldest, End);
     }
     if (event == Hit) s.still = -1;
     if (s.launched && ((event == Hit && deploy == Impact) || (event == Stuck && deploy == Sticky)))
@@ -338,12 +439,7 @@ void updateLoops()
         auto cfg = registry().settings.find(s.model);
         if (cfg == registry().settings.end() || s.ended || destroyed(entry.first)) { playLoop(s, false); continue; }
         const Policy& p = cfg->second.policy;
-        if (!s.deployed && p.deploy == Rest)
-        {
-            if (velocity(entry.first, false) >= .3) s.still = -1;
-            else if (s.still < 0) s.still = now;
-            else if (now - s.still >= .5) s.deployed = true;
-        }
+        checkRest(s, entry.first, p, now);
         // Replicated physics controls audio only. It never grants a radar observation.
         playLoop(s, s.cycle.active(p, 1, s.deployed, now));
     }
@@ -356,7 +452,7 @@ void lostPlayer(IPlayer* player)
     if (!player) return;
     peers().erase(player->getId());
     for (auto& entry : registry().sources)
-        if (entry.second.owner == player->getId()) entry.second.owner = -1;
+        if (entry.second.owner == player->getId()) signal(entry.first, End);
 }
 
 void shutdown()
@@ -374,6 +470,8 @@ void shutdown()
         cfg.second.resolved = false;
     }
     r.last = -1;
+    r.rayStart = 0;
+    r.warnedBudget = false;
     peers().clear();
     resetView();
 }
@@ -403,6 +501,9 @@ void simulate()
     if (measure) r.last = now;
     Grid grid;
     std::map<int, Viewer> viewers;
+    // Reuse storage between steps. Keep dead owners until disconnect or a team change.
+    static std::vector<std::pair<int,int>> teams;
+    teams.clear();
     std::set<const IObject*> roots;
     auto& alive = r.identities;
     bool height = false;
@@ -421,6 +522,7 @@ void simulate()
     }
     for (IPlayer* player : playerManager->getPlayers())
     {
+        if (player) teams.emplace_back(player->getId(), player->getTeam());
         if (!live(player)) continue;
         IObject* seat = player->getVehicle();
         IObject* root = getRootParent(seat);
@@ -449,13 +551,19 @@ void simulate()
     }
     std::map<int, Tracks> filtered;
     Feeds feeds;
+    unsigned budget = 256;
+    unsigned masked = 0, resume = 0;
     for (auto& item : r.sources)
     {
         IObject* o = item.first;
         Source& s = item.second;
         auto cfg = r.settings.find(s.model);
         if (cfg == r.settings.end() || !cfg->second.valid || s.ended || s.model->getRadarRadius() <= 0 ||
-            destroyed(o)) { playLoop(s, false); s.contacts.clear(); s.cycle = Cycle(); continue; }
+            destroyed(o))
+        {
+            if (s.launched && !s.ended) signal(o, End);
+            playLoop(s, false); s.contacts.clear(); s.cycle = Cycle(); continue;
+        }
         const Policy& p = cfg->second.policy;
         const bool projectile = o->queryInterface(IID_IProjectileObject) != nullptr;
         IObject* root = projectile ? nullptr : getRootParent(o);
@@ -463,7 +571,7 @@ void simulate()
         auto* driver = control(root);
         IPlayer* owner = nullptr;
         bool occupied = false, driving = false, equipped = false;
-        for (const auto& v : viewers)
+        if (!projectile) for (const auto& v : viewers)
         {
             const Viewer& user = v.second;
             if (!projectile && !seat && user.seat->getActiveWeapon(0) == o)
@@ -483,14 +591,11 @@ void simulate()
         {
             if (!s.launched) continue;
             team = s.camp;
+            auto camp = std::find_if(teams.begin(), teams.end(), [&](const auto& pair){ return pair.first == s.owner; });
+            if (camp == teams.end() || camp->second != team) { signal(o, End); continue; }
             auto it = viewers.find(s.owner);
             if (it != viewers.end() && it->second.player->getTeam() == team) owner = it->second.player;
-            if (!s.deployed && p.deploy == Rest)
-            {
-                if (velocity(o, false) >= .3) s.still = -1;
-                else if (s.still < 0) s.still = now;
-                else if (now - s.still >= .5) s.deployed = true;
-            }
+            checkRest(s, o, p, now);
         }
         const bool soldier = o->queryInterface(IID_ISoldier) != nullptr;
         Activation rule = p.activation;
@@ -504,7 +609,19 @@ void simulate()
         if (owner && owner->getTeam() != team) owner = nullptr;
         if (!projectile && !seat && !equipped) eligible = false;
         if (s.cycle.team != team) s.contacts.clear();
+        const auto condition = eligible ? service(root, cfg->second) : Condition::Normal;
+        const bool impaired = condition == Condition::Damaged;
+        if (s.damaged != impaired)
+        {
+            s.cycle.previous = -1;
+            s.contacts.clear();
+            s.damaged = impaired;
+        }
+        if (condition == Condition::Offline) eligible = false;
         const bool active = s.cycle.active(p, team, eligible, now);
+        if (projectile && eligible && p.duration && s.cycle.since >= 0 &&
+            now - s.cycle.since - p.startup >= p.duration)
+        { signal(o, End); continue; }
         playLoop(s, active);
         if (!active) s.contacts.clear();
         if (!eligible || team <= 0) continue;
@@ -517,7 +634,22 @@ void simulate()
                 it = s.contacts.erase(it);
             else ++it;
         }
-        if (active && measure) scan(s, cfg->second, o, grid, now);
+        if (active && measure)
+        {
+            // Resume at the first unserved source without reordering channels.
+            const bool needsRay = p.occlusion != Occlusion::None;
+            const bool scheduled = !needsRay || masked++ >= r.rayStart;
+            if (scheduled && needsRay && !budget)
+            {
+                if (!resume) resume = masked - 1;
+                if (!r.warnedBudget)
+                {
+                    r.warnedBudget = true;
+                    std::fprintf(stderr,"Ability radar visibility budget reached, resuming next scan\n");
+                }
+            }
+            else if (scheduled) scan(s, cfg->second, o, grid, now, budget);
+        }
         for (const auto& v : viewers)
         {
             const Viewer& user = v.second;
@@ -532,7 +664,7 @@ void simulate()
                 if (seat && root == user.root && Layout::objectTemplate(o) && feed.channels.size() < 4)
                 {
                     feed.channels.push_back({Layout::objectTemplate(o)->getId(), seat->getPcoId(),
-                        s.cycle.since, o == root, active, &s.contacts});
+                        s.cycle.since, o == root, active, &s.contacts, s.damaged});
                     continue;
                 }
                 result = &feed.shared;
@@ -545,6 +677,7 @@ void simulate()
             }
         }
     }
+    if (measure) r.rayStart = resume;
     if (r.reader)
     {
         std::vector<Reading> readings;
@@ -558,7 +691,7 @@ void simulate()
                 for (const auto& track : row->second)
                 {
                     const Sample& s = track.second;
-                    readings.push_back({s.key, s.position, s.time, s.until});
+                    if (s.expiry() > now) readings.push_back({s.key, s.position, s.time, s.expiry()});
                 }
                 filtered.erase(row);
             }

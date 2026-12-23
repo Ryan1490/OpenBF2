@@ -18,6 +18,7 @@ enum Activation { Automatic, Occupied, SeatOccupied, Driver, Always, Equipped, D
 enum Trigger { Auto, Launch, Impact, Rest, Sticky };
 enum Scope { Local, Crew, Squad, Team, Commander, Internal };
 enum Seats { All, DriverOnly, Passengers, ById };
+enum class Occlusion { None, Terrain, Static, Full, Optical };
 
 inline Kind classify(int hud, int type, int category)
 {
@@ -144,7 +145,15 @@ struct Policy
     Seats seats = All;
     Trigger deploy = Auto;
     bool detectProne = true;
+    bool aiTarget = false;
+    Occlusion occlusion = Occlusion::None;
+    bool requiresEngine = false, requiresPower = false;
+    std::string damagePart;
+    double damagedRange = 1, damagedSweep = 1;
+    double sweepPeriod(bool damaged) const { return period * (damaged ? damagedSweep : 1.); }
     double startup = 0, duration = 0, memory = 5, period = 3, horizontal = 360, vertical = 180;
+    double restSpeed = .3, restTime = .5;
+    unsigned maximum = 8;
     std::string id;
     Filter include, exclude;
     Bound speed, low, high;
@@ -187,6 +196,15 @@ struct Policy
         if (key == "radarSound") { sound = input; return true; }
         if (key == "radarLoopSound") { loop = lower(input); return true; }
         if (key == "radarMode") return selectOption(mode, word, "continuous pulse rotating sector fixed");
+        if (key == "radarOcclusion") return selectOption(occlusion, word, "none terrain static full optical");
+        if (key == "radarRequiresEngine") { requiresEngine = word == "1"; return requiresEngine || word == "0"; }
+        if (key == "radarRequiresPower") { requiresPower = word == "1"; return requiresPower || word == "0"; }
+        if (key == "radarDamagePart")
+        {
+            for (const char* name : {"Armor","Engine","Rotation","Elevation","Steering","Transmission","Aero","Electric"})
+                if (word == lower(name)) { damagePart = name; return true; }
+            return false;
+        }
         if (key == "radarShare") return selectOption(share, word, "local crew squad team commander none");
         if (key == "radarActivation") return selectOption(activation, word, "auto occupied seatoccupied driver always equipped deployed");
         if (key == "radarDeployOn") return selectOption(deploy, word, "auto launch impact rest sticky");
@@ -205,6 +223,7 @@ struct Policy
             return !ids.empty();
         }
         if (key == "radarDetectProne") { detectProne = word == "1"; return detectProne || word == "0"; }
+        if (key == "radarAITarget") { aiTarget = word == "1"; return aiTarget || word == "0"; }
         char* end = nullptr;
         const double value = std::strtod(word.c_str(), &end);
         if (*end || !std::isfinite(value)) return false;
@@ -217,8 +236,14 @@ struct Policy
         if (value < 0) return false;
         if (key == "radarStartupTime") startup = value;
         else if (key == "radarActiveTime") duration = value;
+        else if (key == "radarRestSpeed") restSpeed = value;
+        else if (key == "radarRestTime") restTime = value;
+        else if (key == "radarMaxDeployed" && value <= 8 && std::floor(value) == value)
+            maximum = value ? unsigned(value) : 8;
         else if (key == "radarContactTime") memory = value;
-        else if (key == "radarSweepTime" && value > 0) period = value;
+        else if (key == "radarSweepTime" && value > 0 && std::isfinite(value*damagedSweep) && value*damagedSweep > 0) period = value;
+        else if (key == "radarDamagedRangeFactor" && value <= 1) damagedRange = value;
+        else if (key == "radarDamagedSweepFactor" && value > 0 && std::isfinite(value*period) && value*period > 0) damagedSweep = value;
         else if (key == "radarHorizontalAngle" && value > 0 && value <= 360) horizontal = value;
         else if (key == "radarVerticalAngle" && value > 0 && value <= 180) vertical = value;
         else return false;
@@ -249,7 +274,7 @@ struct Policy
             (share == Squad && (owner || (squad > 0 && squad == operatorSquad)));
     }
 
-    bool beam(double azimuth, double elevation, double elapsed, double previous) const
+    bool beam(double azimuth, double elevation, double elapsed, double previous, bool damaged = false) const
     {
         const double half = horizontal * .5;
         if (std::abs(azimuth) > half || std::abs(elevation) > vertical * .5) return false;
@@ -257,9 +282,10 @@ struct Policy
         if (mode == Fixed) return std::abs(azimuth) <= 7.5;
         if (previous < 0 && mode == Pulse) return true;
         const double start = (std::max)(0., previous);
-        if (elapsed - start >= period) return true;
-        const double step = (elapsed - start) / period;
-        const double from = std::fmod(start, period) / period;
+        const double interval = sweepPeriod(damaged);
+        if (elapsed - start >= interval) return true;
+        const double step = (elapsed - start) / interval;
+        const double from = std::fmod(start, interval) / interval;
         if (mode == Pulse) return from + step >= 1.;
         // Invert the triangular sweep at both crossings, including a reversal inside the step.
         const double fraction = (azimuth + half) / horizontal;

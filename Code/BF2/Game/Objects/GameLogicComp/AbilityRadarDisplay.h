@@ -12,6 +12,7 @@ struct Panel
     bool active, starting, root, occupied;
     std::string id;
     const Art* art;
+    bool damaged = false;
 };
 struct Mark
 {
@@ -66,7 +67,7 @@ struct Display
     }
 };
 const Display& display();
-std::string takeTone();
+std::string takeTone(bool (*ready)(const std::string&) = nullptr);
 void serverClock(unsigned tick);
 void updateLoops();
 }}}}
