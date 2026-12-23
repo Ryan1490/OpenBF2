@@ -552,8 +552,9 @@ void updateShaderDefines(void* shaderManager, void* base)
                        sm->flag78 ? "ps_2_a" : "ps_2_0",
                        filterQuality, terrain);
     if (shortShaders())
-        ::renddx9abi::logf("Shaders: no weather is shown on this computer: d3dcompiler_47.dll %s, the card takes %u instructions of a pixel shader",
-                           engineshader::available() ? "is there" : "is missing",
+        ::renddx9abi::logf("Shaders: no weather is shown on this computer: %sd3dcompiler_47.dll %s, the card takes %u instructions of a pixel shader",
+                           std::getenv("OPENBF2_SHORT_SHADERS") ? "OPENBF2_SHORT_SHADERS is set, " : "",
+                           engineshader::available() ? "is used" : "is missing or not wanted",
                            capsOf() ? static_cast<unsigned int>(capsOf()->caps.MaxPixelShader30InstructionSlots) : 0u);
 }
 
