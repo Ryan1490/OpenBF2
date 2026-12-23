@@ -1,0 +1,42 @@
+# Direct3D 11 and 12
+
+The renderer speaks Direct3D 9. On Windows a layer with the same interface can translate its calls to Direct3D 11 or 12, so that
+nothing of the renderer changes and the `.fx` files of the game and of mods are read as they are. `[CHOSEN, not recovered]` Client
+only, x64; `Code/BF2/Platform/Gfx11`, `Platform/Gfx/Effect`, `Platform/Gfx/Metal`. The layer is the work of Andreas Lauvhjell
+([OpenBF2CE](https://github.com/AndreasLauvhjell/OpenBF2CE), branch `wip/cedar`, 3ab11134c, GPL-3.0).
+
+| Command line | Environment | Renderer |
+|---|---|---|
+| nothing | nothing | Direct3D 9 |
+| `+dx11 1` | `BF2_GFX_DX11=1` | Direct3D 11 |
+| `+dx12 1` | `BF2_GFX_DX12=1` | Direct3D 12 |
+
+Where Direct3D 12 does not start, 11 is used, and where 11 does not, Direct3D 9. Both libraries are loaded only when asked for.
+
+## Shaders
+
+Effects are compiled to shader model 5 with `d3dcompiler_47.dll`, on all threads ([Loading](loading.md)). The results are kept in
+`dx11-shader-cache` or `dx12-shader-cache` beside the executable, and in `mods/<mod>/cache/OpenBF2dx_*` of the profile.
+
+A pixel shader is linked to its vertex shader, alpha test, fog and shadow maps at the first draw that needs the combination. The
+threads that compile effects ahead make the links that the passes of an effect ask for, so that a level does not stop for them the
+first time it is played. `BF2_DX_LINKLOG=1` writes one line per link, and one per pipeline the driver had to make, with the time it
+took.
+
+## Changes to the layer
+
+| What | Why |
+|---|---|
+| A depth texture (`D16`, `D24X8`, `D24S8`) is compared, not read (`fx/DepthSamplers.cpp`) | Direct3D 9 drivers do so. The effects of the game count on it on NVIDIA cards, and so do the sun shadows. `INTZ`, `DF24` and `DF16` return the depth |
+| Instancing, the `NULL` colour format, `D3DRS_MULTISAMPLEMASK` | sun shadows and the fade between levels of detail |
+| Direct3D 12: a multisampled target stays a target between passes, and depth buffers name the value they are cleared to | every write to a static buffer ends a pass; the card expanded the whole compressed picture each time |
+| `StretchRect` of a multisampled depth buffer, Direct3D 12 | effects that read the depth of the scene |
+| Only the vertices of a draw are converted | smoke and other particles converted their whole buffer for each draw |
+| Float parameters are copied, and a write that changes nothing leaves the constants alone | setting parameters took more time than drawing |
+| The compiled pass plan is on; `BF2_DX_NOPASSPLAN=1` turns it off, `BF2_DX_PLANCHECK=1` compares it with the walk it replaces | the same |
+| `SetStreamSource` of nothing to a stream above 7 succeeds | the game empties the 16 streams of its caps at the end |
+
+## Not taken from OpenBF2CE
+
+Its render thread and its drawing contexts. `BF2_DX_SPLIT=1` still moves the translation and the submission of draws to two threads of the
+layer's own.

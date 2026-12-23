@@ -647,6 +647,21 @@ bf2rhi::StencilOp stencilOf(DWORD v)
     return static_cast<bf2rhi::StencilOp>(v >= 1 && v <= 8 ? v - 1 : 0);
 }
 
+// The pipeline of a draw. BF2_DX_LINKLOG=1 writes a line for each one the driver of the card had to make, with the time it took.
+bf2rhi::PipelineRef pipelineFor(bf2rhi::PipelineCache& cache, bf2rhi::Device& gpu, const bf2rhi::PipelineDesc& d)
+{
+    static const bool timed = std::getenv("BF2_DX_LINKLOG") != nullptr;
+    if (!timed) return cache.get(gpu, d);
+    const size_t before = cache.size();
+    LARGE_INTEGER hz, start, end;
+    QueryPerformanceFrequency(&hz);
+    QueryPerformanceCounter(&start);
+    const bf2rhi::PipelineRef out = cache.get(gpu, d);
+    QueryPerformanceCounter(&end);
+    if (cache.size() != before) log("pipeline %.1f ms", (end.QuadPart - start.QuadPart) * 1000.0 / static_cast<double>(hz.QuadPart));
+    return out;
+}
+
 template<class T> void append(std::string& key, const T& v)
 {
     key.append(reinterpret_cast<const char*>(&v), sizeof v);
@@ -982,7 +997,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     const unsigned long long pipelineStart = perfNow();
     static const bool noPipeCache = std::getenv("BF2_DX_B_NOPIPECACHE") != nullptr; // [TEMP bisect] pipeline cache off: a new pipeline per draw
     if (noPipeCache) pipelines_.clear();
-    const bf2rhi::PipelineRef pipeline = pipelines_.get(*gpuRef_, d);
+    const bf2rhi::PipelineRef pipeline = pipelineFor(pipelines_, *gpuRef_, d);
     perf.pipeline += perfNow() - pipelineStart;
     if (!pipeline) {
         log("pipeline: %s", gpuRef_->lastError().c_str());
@@ -1476,7 +1491,7 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
     bf2rhi::PipelineRef pipeline;
     {
         std::lock_guard<std::mutex> lock(pipelineMutex_);
-        pipeline = pipelines_.get(*gpuRef_, d);
+        pipeline = pipelineFor(pipelines_, *gpuRef_, d);
     }
     if (!pipeline) {
         log("pipeline: %s", gpuRef_->lastError().c_str());
