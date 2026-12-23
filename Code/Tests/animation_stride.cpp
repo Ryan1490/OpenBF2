@@ -11,8 +11,8 @@ int main() {
     const Speeds speeds{1.5f,3.9f,6.3f};
     Mix m{};
     assert(!select({1,1,7},3,0,1,m));
-    assert(!select(speeds,2,0,-1,m));
-    assert(!select(speeds,2,.707f,.707f,m));
+    assert(select(speeds,2,0,-1,m) && m.axis==1);
+    assert(select(speeds,2,.707f,.707f,m) && m.strength>.99f);
     assert(select(speeds,2.7f,0,1,m) && m.first==0 && std::fabs(m.t-.5f)<.00001f);
     assert(select(speeds,5.1f,0,1,m) && m.first==1 && std::fabs(m.t-.5f)<.00001f);
     assert(select(speeds,3,1,0,m) && m.axis==2 && !m.first);
@@ -24,7 +24,7 @@ int main() {
         int wraps=0;
         for (int i=0;i<3*hz;++i) {
             const float ref=wrap(.93f+1.6f*i/hz+(i>=hz?.49f:0.f));
-            const float phase=clock.advance(&clock,1+i,0,ref,1.6f,1.f/hz);
+            const float phase=clock.advance(&clock,1+i,ref,1.6f,1.f/hz);
             assert(phase>=0 && phase<1);
             if (i) {
                 float delta=wrap(phase-previous);
@@ -34,8 +34,9 @@ int main() {
             previous=phase;
         }
         assert(wraps>=4 && wraps<=6);
-        assert(clock.advance(&clock,3*hz+2,0,.25f,1.6f,1.f/hz)==.25f);
-        assert(clock.advance(&clock,3*hz+3,2,.7f,1.6f,1.f/hz)==.7f);
+        assert(clock.advance(&clock,3*hz+2,.25f,1.6f,1.f/hz)==.25f);
+        const float turn=clock.advance(&clock,3*hz+3,.7f,1.6f,1.f/hz);
+        assert(turn>.25f && turn<.25f+2.4f/hz);
         std::printf("stride %d Hz: %d wraps, no reversal across a 49%% native phase reset OK\n",hz,wraps);
     }
     Mat4 rig[13]{};

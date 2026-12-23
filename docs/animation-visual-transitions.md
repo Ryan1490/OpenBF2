@@ -88,15 +88,30 @@ depth limit of ten. Two four-way movement triggers are ordered by their
 configured nominal speeds. A faster single forward loop can supply sprint.
 Neither filenames nor trigger and value-holder labels determine the roles.
 Reject ambiguous trees, unrelated actions, jitter and absent tracks.
-Sample at most two clips at one normalized phase. The native player
+Use the signed squared direction cosines as target weights. A 40 ms
+exponential response gives the same time constant at different display
+rates. Crossing a cardinal boundary keeps the cycle. Opposing directions
+cancel their visual influence through zero, leaving the original turn
+fade underneath. A missing publication or change of owner resets the
+cycle. Read up to four clips (two axes and two gaits) at one normalized
+phase, ten leg tracks each. A forward-only sprint borrows running for
+the lateral component. Use the live `anim_offsetBackwardTime` scaled
+by the authored side/back duration ratio for the backward track.
+
+On the 80-bone contact path, reduce excessive medial ankle travel
+before applying ground contacts. Preserve deliberate steps past the
+other foot in depth. Reject both corrections if either leg cannot bend.
+The adjustment can reduce crossing and does not guarantee sole clearance.
+The native player
 remains the only source of gameplay time and events. Keep root motion,
 joint offsets and upper body native. Only the original 80-bone rig
 receives the prior ground layer. Other supported counts (13–256) need
 the same pelvis and leg chains in slots 0–10. Other layouts keep native
 playback. No file format, public interface layout or mod script changes.
 
-Run `animation_stride.cpp` and `animation_stride_mod.cpp` with C++14
-assertions. Check forward and lateral motion, interruptions, unsupported
+Run `animation_stride.cpp`, `animation_stride_mod.cpp` and
+`animation_stride_direction.cpp` with C++14 assertions. Check the
+four diagonals, opposite directions, interruptions, unsupported
 postures and a renamed, retuned mod with the isolated client.
 
 Run `Code/Tests/animation_weight.cpp` with C++14 assertions enabled for

@@ -8,7 +8,11 @@
 #include "BundlePlayer.h"
 #include "Trigger.h"
 #include "../../Geom/StrideMap.h"
+#include "../../Geom/StrideDirection.h"
+#include "../../Game/Utility/Vars.h"
 #include "../../Math/Mat4.h"
+#include <cstdio>
+#include <cstdlib>
 #include <typeinfo>
 
 namespace dice { namespace anim {
@@ -51,6 +55,10 @@ struct StrideBinding {
 namespace stride_source {
 using namespace locomotion::stride;
 
+// Use the same live cvar handle as BundlePlayer. Bind before gameplay.
+static const float* const backwardOffset=hfe::Vars::getFloat("anim_offsetBackwardTime",.5f);
+static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+
 inline bool valid(BoneAnimation* clip) {
     if (!clip || !clip->m_loaded || !clip->looping || clip->m_jitterChance ||
         !(clip->length>.1f && clip->length<5.f && std::fabs(clip->length*clip->m_invLength-1)<.001f) ||
@@ -59,12 +67,24 @@ inline bool valid(BoneAnimation* clip) {
         !clip->m_compressed.boneData || clip->m_compressed.frameCount<2 ||
         clip->m_compressed.boneCount!=clip->m_boneCount) return false;
     for (unsigned i=1;i<=10;++i)
-        if (clip->m_boneIdToIndex[i]>=clip->m_boneCount) return false;
+        if (clip->m_boneIdToIndex[i]>=clip->m_boneCount ||
+            clip->m_boneIds[clip->m_boneIdToIndex[i]]!=i) return false;
     return true;
 }
 
 inline bool sample(BoneAnimation& clip,float phase,PoseBuffer out) {
-    const auto reader=bafSampler(clip);
+    // Only validated looping clips reach this adapter. Bound work to ten
+    // tracks per contributor even on rigs with many accessory bones.
+    const ClipSampler reader(&clip,[](void* source,float time,PoseBuffer dst) {
+        auto& baf=*static_cast<BoneAnimation*>(source);
+        for (int bone=1;bone<=10;++bone) {
+            hfe::Quat rotation;
+            hfe::Vec3 translation;
+            baf.getValue(bone,time,rotation,translation,1.f);
+            if (!dst.write(bone,rotation,translation)) return false;
+        }
+        return true;
+    });
 #if defined(BF2_ANIM_STRIDE_JOBS) && BF2_ANIM_STRIDE_JOBS
     // The jobs branch supplies LocalFrameCache in the caller.
     return reader.sample(phase*clip.length,out);
@@ -88,49 +108,83 @@ inline bool evaluate(IAnimationSystem& system,const void* key,std::uint64_t stam
     Roles roles{};
     Mix mix{};
     if (!StrideBinding::identify(system,roles,mix,unsigned(stamp),speed)) return false;
-    BoneAnimation* clip[2]{};
-    for (unsigned j=0;j<2;++j) {
-        const auto* b=static_cast<const Bundle*>(roles.gait[mix.first+j].bundle);
+    const unsigned serial=unsigned(stamp>>32);
+    Clock next=clock;
+    const Plan selection=plan(mix,next,key,serial,dt);
+    BoneAnimation* clips[4]{};
+    float offsets[4]{},rate=0;
+    for (unsigned j=0;j<selection.count;++j) {
+        const auto& s=selection.samples[j];
+        const auto& gait=roles.gait[s.gait];
+        const auto* b=static_cast<const Bundle*>(gait.bundle);
         if (!b) return false;
-        clip[j]=b->getAnimation(mix.axis);
-        if (!valid(clip[j])) return false;
+        auto* clip=b->getAnimation(s.axis);
+        if (!valid(clip)) return false;
+        clips[j]=clip;
+        rate+=s.weight*speed/(gait.normal*clip->length);
+        if (s.axis==1) {
+            const auto* side=b->getAnimation(next.x>0?2:3);
+            if (!side || !side->m_loaded || !(side->length>.1f && side->length<5.f) ||
+                !backwardOffset || !std::isfinite(*backwardOffset)) return false;
+            offsets[j]=backPhase(0,*backwardOffset,side->length,clip->length);
+            if (!std::isfinite(offsets[j])) return false;
+        }
     }
-    if (clip[0]==clip[1]) return false;
     float length=-1,time=-1;
     system.getPlayingAnimationLength(length,time,true);
-    if (!(length>.0001f && time>=0 && time<=length && std::isfinite(length))) return false;
-    const float rateA=speed/(roles.gait[mix.first].normal*clip[0]->length);
-    const float rateB=speed/(roles.gait[mix.first+1].normal*clip[1]->length);
-    const float rate=rateA+(rateB-rateA)*mix.t;
-    if (!(rate>0 && rate<=4)) return false;
-    const float phase=clock.advance(key,unsigned(stamp>>32),mix.axis,time/length,rate,dt);
-    const float strength=.82f*mix.strength*smooth(clock.age/.105f);
-    if (strength<=.001f) return false;
+    if (!(length>.0001f && time>=0 && time<=length && std::isfinite(length) &&
+          rate>0 && rate<=4)) return false;
+    const float phase=next.advance(key,serial,time/length,rate,dt);
+    const float strength=.82f*mix.strength*selection.power*smooth(next.age/.105f);
+    if (strength<=.001f) { clock=next; return false; }
 
 #if defined(BF2_ANIM_STRIDE_JOBS) && BF2_ANIM_STRIDE_JOBS
     LocalFrameCache privateFrames;
 #endif
-    PoseStorage<256> a,b;
-    const auto first=a.view(),second=b.view();
-    if (mix.t<1 && !sample(*clip[0],phase,first)) return false;
-    if (mix.t>0 && !sample(*clip[1],phase,second)) return false;
-    for (int i=1;i<=10;++i) {
-        const auto* u=(mix.t<1?first:second).rotation(i);
-        const auto* v=(mix.t>0?second:first).rotation(i);
-        if (!u || !v) return false;
-        // Shortest-arc normalized lerp. Quat::toMat divides by norm squared.
-        const float dot=u->x*v->x+u->y*v->y+u->z*v->z+u->w*v->w;
-        const float l=1-mix.t,r=dot<0?-mix.t:mix.t;
-        const hfe::Quat q{l*u->x+r*v->x,l*u->y+r*v->y,l*u->z+r*v->z,l*u->w+r*v->w};
+    PoseStorage<11> scratch;
+    const auto pose=scratch.view();
+    hfe::Quat rotations[10]{};
+    // Accumulate in the hemisphere of the strongest source. The chosen
+    // reference must not flip one contributor independently at a seam.
+    unsigned first=0;
+    for (unsigned j=1;j<selection.count;++j)
+        if (selection.samples[j].weight>selection.samples[first].weight) first=j;
+    hfe::Quat basis[10];
+    for (unsigned k=0;k<selection.count;++k) {
+        const unsigned j=k==0?first:k==first?0:k;
+        if (!sample(*clips[j],wrap(phase+offsets[j]),pose)) return false;
+        for (int i=0;i<10;++i) {
+            const auto* u=pose.rotation(i+1);
+            if (!u) return false;
+            if (!k) basis[i]=*u;
+            const auto& v=basis[i];
+            const float dot=u->x*v.x+u->y*v.y+u->z*v.z+u->w*v.w;
+            if (!(std::fabs(dot)>.001f && std::fabs(dot)<1.1f)) return false;
+            const float w=(dot<0?-1.f:1.f)*selection.samples[j].weight;
+            auto& q=rotations[i];
+            q.x+=w*u->x; q.y+=w*u->y; q.z+=w*u->z; q.w+=w*u->w;
+        }
+    }
+    for (int i=0;i<10;++i) {
+        const auto& q=rotations[i];
         const float n=q.x*q.x+q.y*q.y+q.z*q.z+q.w*q.w;
         if (!(n>.25f && n<1.1f)) return false;
         hfe::Mat4 local;
         q.toMat(local);
         for (int row=0;row<3;++row) for (int col=0;col<3;++col)
-            out.axis[i-1][3*row+col]=local.m[4*row+col];
+            out.axis[i][3*row+col]=local.m[4*row+col];
     }
+    clock=next;
     out.phase=phase; out.blend=mix.t; out.strength=strength;
     out.pair=mix.first; out.direction=mix.axis;
+    // [TEMP] #11. Bounded directional evidence for the opt-in client.
+    static thread_local unsigned reports=0;
+    if (scripted && reports<360 && serial%3==0) {
+        ++reports;
+        std::fprintf(stderr,"BF2_STRIDE_DIR serial=%u x=%.5f z=%.5f tracks=%u phase=%.6f power=%.5f back=%.5f\n",
+            serial,next.x,next.z,selection.count,phase,selection.power,
+            selection.samples[0].axis==1?offsets[0]:0.f);
+    }
     return true;
 }
 }}}

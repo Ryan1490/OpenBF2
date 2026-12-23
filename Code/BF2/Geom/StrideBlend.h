@@ -49,6 +49,36 @@ inline bool build(const Mat4* base,const Packet& p,Mat4* out,float weight,float&
     return true;
 }
 }
+// BF2's lateral steps deliberately cross in depth. Reduce medial travel
+// when both boots approach the same lane. Keep the higher boot freer to
+// move and leave both legs alone if either bend cannot be solved.
+inline float separate(dice::hfe::Mat4* pose,float amount) {
+    using namespace dice::hfe::ground;
+    if (!pose || !(amount>.001f && amount<=1)) return 0;
+    V lateral=sub(pos(pose[6]),pos(pose[1]));
+    lateral.y=0;
+    const float width=length(lateral);
+    if (!(width>.07f && width<.42f)) return 0;
+    lateral=mul(lateral,1/width);
+    const V feet=sub(pos(pose[9]),pos(pose[4]));
+    const float gap=dot(feet,lateral);
+    const float depth=std::fabs(feet.z*lateral.x-feet.x*lateral.z);
+    const float safe=.115f-.19f*smooth((depth-.055f)/.22f);
+    if (!(gap<safe && gap>-.8f && std::fabs(feet.y)<.65f)) return 0;
+    const float shortage=safe-gap;
+    const float change=amount*.19f*shortage/(.19f+shortage);
+    if (change<.0005f) return 0;
+    const float share=.25f+.5f*smooth(.5f+feet.y/.24f);
+    dice::hfe::Mat4 trial[11];
+    for (int i=1;i<=10;++i) trial[i]=pose[i];
+    const Contact flat{0,0,1,0};
+    if (!solve(trial,1,flat,mul(lateral,-change*(1-share))) ||
+        !solve(trial,6,flat,mul(lateral,change*share))) return 0;
+    const float gain=dot(sub(pos(trial[9]),pos(trial[4])),lateral)-gap;
+    if (!(gain>0 && gain<=change+.002f)) return 0;
+    for (int i=1;i<=10;++i) pose[i]=trial[i];
+    return gain;
+}
 // Trial both legs, limit disagreement with the native phase and never
 // overwrite the pelvis, spine or any part of the upper body.
 inline bool apply(dice::hfe::Mat4* base,const Packet& p,float& delta) {
