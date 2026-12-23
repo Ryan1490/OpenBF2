@@ -81,9 +81,14 @@ std::string textOf(const std::string& path)
     return text.str();
 }
 
+std::string ofTheMod(const char* name) { return textOf(s_folders[1] + "/" + name); }
+
 std::string settings()
 {
     std::string text;
+    const dice::hfe::dx9rend::engineshader::Looks looks = dice::hfe::dx9rend::engineshader::looksOfTheMod(&ofTheMod);
+    for (std::size_t i = 0; i < looks.size(); ++i)
+        text += "#define " + looks[i].first + " " + looks[i].second + "\n";
     const char* const lines[] = { "NVIDIA 1", "ATI 0", "SM30 1", "SM20 1", "RAPATH 0", "HASALPHA2MASK 0", "Alpha2Mask AdaptiveTess_Y", "A2MEnable 0x41415353",
                                   "A2MDisable 0x0", "FILTER_STM_DIFF_MIN LINEAR", "FILTER_STM_DIFF_MAG LINEAR", "FILTER_BM_DIFF_MIN LINEAR",
                                   "FILTER_BM_DIFF_MAG LINEAR", "FILTER_STM_NORM_MIP LINEAR", "FILTER_BM_NORM_MIP LINEAR" };
@@ -132,6 +137,8 @@ Names engineNames()
                                     { "FILTER_ROAD_DIFF_MAG", "LINEAR" }, { "FILTER_TRN_MIP", "LINEAR" }, { "FILTER_ROAD_MIP", "LINEAR" }, { "PSMODEL", "ps_2_a" }, { "VSMODEL", "vs_2_a" },
                                     { "PSVERSION", "21" }, { "HIGHTERRAIN", "1" }, { "MIDTERRAIN", "0" },
                                     { "OPENBF2_LOG_DEPTH", s_reality ? "1" : "0" }, { "OPENBF2_THERMAL", s_reality ? "1" : "0" } };
+    const dice::hfe::dx9rend::engineshader::Looks looks = dice::hfe::dx9rend::engineshader::looksOfTheMod(&ofTheMod);
+    names.insert(names.end(), looks.begin(), looks.end());
     for (unsigned int i = 0; i < sizeof(more) / sizeof(more[0]); ++i)
     {
         for (Names::iterator known = names.begin(); known != names.end();)
@@ -494,7 +501,36 @@ std::string listed(ID3DXEffect* effect)
     return names;
 }
 
-void feed(ID3DXEffect* effect, const Scene& s)
+// The engine sends an effect of the "Ra" family whose pixel shader is of version 1.x the "_1X" form of a colour, where there is one:
+// half of it (RaShader::build, raRegistryIndexOf).
+bool halfColours(ID3DXEffect* effect, D3DXHANDLE technique, const std::string& name)
+{
+    if (_strnicmp(name.c_str(), "rashader", 8) != 0)
+        return false;
+    effect->SetTechnique(technique);
+    UINT passes = 0;
+    IDirect3DPixelShader9* shader = 0;
+    DWORD function[4096] = {};
+    UINT size = sizeof(function);
+    effect->Begin(&passes, 0);
+    effect->BeginPass(0);
+    s_device->GetPixelShader(&shader);
+    if (shader)
+    {
+        UINT needed = 0;
+        shader->GetFunction(0, &needed);
+        if (needed <= size)
+            shader->GetFunction(function, &needed);
+        shader->Release();
+    }
+    effect->EndPass();
+    effect->End();
+    if (std::getenv("SHADER_MATCH_VERSIONS"))
+        std::printf("%s of the mod: pixel shader %u.%u\n", name.c_str(), static_cast<unsigned int>((function[0] >> 8) & 0xFF), static_cast<unsigned int>(function[0] & 0xFF));
+    return ((function[0] >> 8) & 0xFF) == 1;
+}
+
+void feed(ID3DXEffect* effect, const Scene& s, bool halved)
 {
     D3DXEFFECT_DESC all;
     effect->GetDesc(&all);
@@ -536,6 +572,10 @@ void feed(ID3DXEffect* effect, const Scene& s)
                     {
                         std::vector<float> data(v->second);
                         data.resize((std::max)(data.size(), static_cast<size_t>(p.Bytes / 4)), 0.0f);
+                        const bool light = v->first == "Lights";
+                        if (halved && (light || v->first == "StaticSkyColor" || v->first == "StaticSpecularColor" || v->first == "SinglePointColor"))
+                            for (int c = 0; c < (light ? 4 : 3); ++c)
+                                data[(light ? 6 : 0) + c] *= 0.5f;
                         if (p.Type == D3DXPT_INT)
                             effect->SetInt(handle, static_cast<int>(data[0]));
                         else
@@ -554,7 +594,7 @@ const struct { D3DRENDERSTATETYPE state; const char* name; } kStates[] = {
     { D3DRS_ALPHAREF, "AlphaRef" }, { D3DRS_ALPHAFUNC, "AlphaFunc" }, { D3DRS_DEPTHBIAS, "DepthBias" }, { D3DRS_SLOPESCALEDEPTHBIAS, "SlopeScaleDepthBias" },
     { D3DRS_COLORWRITEENABLE, "ColorWriteEnable" }, { D3DRS_STENCILENABLE, "StencilEnable" } };
 
-Picture drawn(ID3DXEffect* effect, D3DXHANDLE technique, UINT pass, const Scene& s)
+Picture drawn(ID3DXEffect* effect, D3DXHANDLE technique, UINT pass, const Scene& s, bool halved)
 {
     Picture picture;
     s_fresh->Apply();
@@ -570,7 +610,7 @@ Picture drawn(ID3DXEffect* effect, D3DXHANDLE technique, UINT pass, const Scene&
     s_device->SetRenderTarget(0, s_target);
     s_device->SetDepthStencilSurface(s_depth);
     s_device->Clear(0, 0, D3DCLEAR_TARGET | D3DCLEAR_ZBUFFER, 0x20406080, 1.0f, 0);
-    feed(effect, s);
+    feed(effect, s, halved);
     effect->SetTechnique(technique);
     UINT passes = 0;
     effect->Begin(&passes, kKeepNothing);
@@ -863,9 +903,13 @@ int main(int count, char** words)
         ID3DXEffect* const effects[2] = { compiled(0, names[n]), compiled(1, names[n]) };
         if (!effects[0] || !effects[1])
         {
-            s_wrong += !effects[0];
+            ++s_wrong;                                      // not compared is not alike
             continue;
         }
+        // What the engine does for its own (standsForVersionOne in RendDX9/ShaderManager.cpp).
+        const bool leaves = names[n].compare(0, 12, "rashaderleaf") == 0, trunk = names[n].compare(0, 13, "rashadertrunk") == 0;
+        const bool halved = (leaves || trunk) && dice::hfe::dx9rend::engineshader::ofVersionOne(
+            ofTheMod(leaves ? "rashaderleaf.fx" : "rashadertrunkstmdetail.fx"));
         D3DXEFFECT_DESC all;
         effects[0]->GetDesc(&all);
         for (UINT t = 0; t < all.Techniques; ++t)
@@ -913,7 +957,7 @@ int main(int count, char** words)
                             s.set(name.c_str(), value[0], value[1], value[2], value[3]);
                         }
                     }
-                    const Picture a = drawn(effects[0], own, pass, s), b = drawn(effects[1], theirs, pass, s);
+                    const Picture a = drawn(effects[0], own, pass, s, halved), b = drawn(effects[1], theirs, pass, s, halfColours(effects[1], theirs, names[n]));
                     std::string what = names[n].substr(0, names[n].size() - 3);
                     if (all.Techniques > 1)
                         what += std::string(" ") + technique.Name;

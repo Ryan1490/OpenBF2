@@ -192,6 +192,11 @@ SETS = {'rashaderstm.fx': static_meshes, 'rashaderbm.fx': bundled_meshes, 'rasha
         'terrainshader.fx': lambda: [{'HIGHTERRAIN': 1, 'MIDTERRAIN': 0}, {'HIGHTERRAIN': 0, 'MIDTERRAIN': 1},
                                      {'HIGHTERRAIN': 0, 'MIDTERRAIN': 0}],
         'rashaderleafog.fx': lambda: [{'HASALPHA2MASK': 0}, {'HASALPHA2MASK': 1}]}
+# What the engine finds changed in the shaders of some mods: looksOfTheMod of RendDX9/EngineShaderCompiler.h.
+LOOKS = {'OPENBF2_GRASS_BOTH_SIDES': 1, 'OPENBF2_GRASS_ALPHA': 127, 'OPENBF2_THICK_GRASS': 1, 'OPENBF2_GRASS_LAMPS': '0.0',
+         'OPENBF2_CALM_TREES': 1, 'OPENBF2_FAINT_LAMPS': 1, 'OPENBF2_WATER_EDGES': 1}
+for changed in ('undergrowth.fx', 'rashaderleaf.fx', 'rashaderleafpointlight.fx', 'rashaderwater3d.fx'):
+    SETS[changed] = lambda: [{}, LOOKS]
 
 
 # The parameters the game's permutation files list. The engine fills no other: a shader that needs one more

@@ -4,6 +4,9 @@
 
 #include "../Core/LoadStat.h"
 #include "../Core/EventManager.h"
+#include <string>
+#include <utility>
+#include <vector>
 #if !defined(_MSC_VER)
 #include "../Platform/X87Compat.h"
 #endif
@@ -18,6 +21,8 @@ struct ModShaderRules
     bool thermal;               // a fog without red means a thermal sight
 };
 const ModShaderRules& modShaderRules();     // ShaderManager.cpp
+bool standsForVersionOne(const std::string& name);      // ShaderManager.cpp; `name`: of a RaShader
+std::vector<std::pair<std::string, std::string> > modLooks();   // ShaderManager.cpp: engineshader::looksOfTheMod
 bool shortShaders();                        // the engine's do without the weather: the card has no room for it, or nothing compiles it in time
 
 // PE 0x10022310; also inlined at 0x10035836..0x10035891.

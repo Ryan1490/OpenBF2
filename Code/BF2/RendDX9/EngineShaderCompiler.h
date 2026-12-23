@@ -10,6 +10,8 @@
 #include <cstddef>
 #include <cstdlib>
 #include <cstring>
+#include <string>
+#include <utility>
 #include <vector>
 #if defined(_WIN32)
 #include <windows.h>
@@ -25,6 +27,68 @@ inline bool isOne(const char* source, std::size_t size)
 {
     static const char kFirst[] = "// OpenBF2 engine shaders";
     return size >= sizeof(kFirst) - 1 && std::memcmp(source, kFirst, sizeof(kFirst) - 1) == 0;
+}
+
+// A shader without its comments, spaces and ends of lines.
+inline std::string bare(const std::string& source)
+{
+    std::string code;
+    for (std::size_t i = 0; i < source.size(); ++i)
+    {
+        const bool line = source.compare(i, 2, "//") == 0;
+        if (!line && source.compare(i, 2, "/*") != 0)
+        {
+            if (static_cast<unsigned char>(source[i]) > ' ')
+                code += source[i];
+            continue;
+        }
+        const std::size_t end = source.find(line ? "\n" : "*/", i + 2);
+        if (end == std::string::npos)
+            break;
+        i = end + (line ? 0 : 1);
+    }
+    return code;
+}
+
+// Whether the game compiles this shader of a mod for version 1 of the pixel shaders: it says PSMODEL, for which the engine tries the oldest
+// version first. Newer ones name their own.
+inline bool ofVersionOne(const std::string& source)
+{
+    return bare(source).find("PSMODEL") != std::string::npos;
+}
+
+// What some mods have changed in their copies of the shaders of the game, for the engine's to do the same: macros and their values.
+// `textOf` reads one of the mod's. Nothing for a mod that has changed none of this.
+typedef std::vector<std::pair<std::string, std::string> > Looks;
+template <typename Text>
+Looks looksOfTheMod(const Text& textOf)
+{
+    Looks looks;
+    const std::string grass = bare(textOf("undergrowth.fx"));
+    if (grass.find("CullMode=NONE;") != std::string::npos)
+        looks.push_back(std::make_pair("OPENBF2_GRASS_BOTH_SIDES", "1"));
+    if (grass.find("#defineFH2_ALPHAREF127") != std::string::npos)
+        looks.push_back(std::make_pair("OPENBF2_GRASS_ALPHA", "127"));
+    if (grass.find("terrainColor.a=base.a*2.0;") != std::string::npos)
+        looks.push_back(std::make_pair("OPENBF2_THICK_GRASS", "1"));
+    // By how much its lamps light the grass: less than the game's, or not at all.
+    static const char kLamps[] = "LightAndScale.rgb*";
+    const std::size_t lamps = grass.find(kLamps);
+    if (lamps != std::string::npos && std::atof(grass.c_str() + lamps + sizeof(kLamps) - 1) == 0.125)
+        looks.push_back(std::make_pair("OPENBF2_GRASS_LAMPS", "0.125"));
+    else if (grass.find("uniformintlightCount") != std::string::npos && grass.find("i<lightCount") == std::string::npos)
+        looks.push_back(std::make_pair("OPENBF2_GRASS_LAMPS", "0.0"));
+    // The game bends a tree by the square of its height. Forgotten Hope 2 has tall ones, and an end to that.
+    const std::string leaves = bare(textOf("rashaderleaf.fx"));
+    if (leaves.find("min(inPos.y,10.0)") != std::string::npos)
+        looks.push_back(std::make_pair("OPENBF2_CALM_TREES", "1"));
+    // Dust has faint lamps on them, that reach far.
+    if (leaves.find("LdotN=0.125;") != std::string::npos && leaves.find("Lights[0].attenuation*0.1)") != std::string::npos)
+        looks.push_back(std::make_pair("OPENBF2_FAINT_LAMPS", "1"));
+    // The water of Forgotten Hope 2 mirrors more and hides more the flatter one looks along it.
+    if (bare(textOf("rashaderwaterbase.fx")).find("pow(fresnel,FRESNEL_POWER)") != std::string::npos)
+        looks.push_back(std::make_pair("OPENBF2_WATER_EDGES", "1"));
+    return looks;
 }
 
 #if defined(_WIN32)

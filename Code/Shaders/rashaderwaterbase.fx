@@ -204,7 +204,11 @@ PixelOut WaterPixel(Water input)
 		float closed = 1.5 - pow(abs(dot(normal, view)), WATER_CLEAR);
 	#elif defined(USE_3DTEXTURE)
 		float mirror = WATER_SKY + shade;
-		#if defined(USE_LIGHTMAP)
+		#if defined(OPENBF2_WATER_EDGES)
+			float edge = 2.0 - saturate(view.y);
+			float closed = pow(edge, 1.5);
+			mirror = saturate(mirror * edge * 0.9);
+		#elif defined(USE_LIGHTMAP)
 			float closed = 1.0;
 		#else
 			float closed = 1.5 - pow(abs(view.y), WATER_CLEAR);

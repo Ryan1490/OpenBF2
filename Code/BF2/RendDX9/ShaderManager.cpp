@@ -344,6 +344,46 @@ const ModShaderRules& modShaderRules()
     return rules;
 }
 
+// [CHOSEN, not recovered] The file of the mod that one of the engine's in shaders/ stands in the place of. Empty when it stands for none.
+static std::string behindTheEngines(const char* name)
+{
+    std::vector<io::IArchive*> archives;
+    fileManager->getAllArchives(archives);
+    bool ours = false;
+    for (std::size_t i = 0; i < archives.size(); ++i)
+    {
+        io::IStream* const file = archives[i]->open(std::string("shaders/") + name, io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0);
+        if (!file)
+            continue;
+        std::string text;
+        char part[4096];
+        while (const unsigned int read = file->read(part, sizeof(part)))
+            text.append(part, read);
+        file->release();
+        if (!text.empty() && readBoolSetting("GSLoadObfuscated", true))
+            deobfuscateShader(reinterpret_cast<unsigned char*>(&text[0]), static_cast<unsigned int>(text.size()));
+        if (!engineshader::isOne(text.data(), text.size()))
+            return ours ? text : std::string();
+        ours = true;
+    }
+    return std::string();
+}
+
+// [CHOSEN, not recovered] docs/engine-shaders.md
+engineshader::Looks modLooks()
+{
+    return engineshader::looksOfTheMod(&behindTheEngines);
+}
+
+// [CHOSEN, not recovered] docs/engine-shaders.md. The engine hands a tree whose pixel shader is of version 1 "Lights_1X", half as strong as
+// the lights of the others. Its own shader draws what the mod's does when it gets what the mod's would.
+bool standsForVersionOne(const std::string& name)
+{
+    const bool leaves = ::_strnicmp(name.c_str(), "leaf", 4) == 0;
+    return (leaves || ::_strnicmp(name.c_str(), "trunk", 5) == 0)
+        && engineshader::ofVersionOne(behindTheEngines(leaves ? "rashaderleaf.fx" : "rashadertrunkstmdetail.fx"));
+}
+
 // [CHOSEN, not recovered] docs/engine-shaders.md. Code/Tests/engine_shaders.py holds the shaders to these lengths.
 // Without the compiler of Windows too: those of the game take five to ten times as long for a shader with the weather in it as for one without,
 // which made seven minutes of the first loading of Dalian on sixteen processors. OPENBF2_SHORT_SHADERS=0 asks for them all the same.
@@ -461,6 +501,13 @@ void updateShaderDefines(void* shaderManager, void* base)
     pushDefine(sm, modShaderRules().logDepth ? "1" : "0");
     pushDefine(sm, "OPENBF2_THERMAL");
     pushDefine(sm, modShaderRules().thermal ? "1" : "0");
+    const engineshader::Looks looks = modLooks();
+    for (std::size_t i = 0; i < looks.size(); ++i)
+    {
+        pushDefine(sm, looks[i].first.c_str());
+        pushDefine(sm, looks[i].second.c_str());
+        ::renddx9abi::logf("Shaders of the mod: %s %s", looks[i].first.c_str(), looks[i].second.c_str());
+    }
     pushDefine(sm, "OPENBF2_SHORT_SHADERS");
     pushDefine(sm, shortShaders() ? "1" : "0");
 

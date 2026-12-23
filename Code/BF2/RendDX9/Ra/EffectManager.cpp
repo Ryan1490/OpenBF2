@@ -524,6 +524,9 @@ void EffectManager::rebuildShaderDefines()
                                                  : "#define OPENBF2_LOG_DEPTH 0\n";
     m_shaderDefines += modShaderRules().thermal ? "#define OPENBF2_THERMAL 1\n" : "#define OPENBF2_THERMAL 0\n";
     m_shaderDefines += shortShaders() ? "#define OPENBF2_SHORT_SHADERS 1\n" : "#define OPENBF2_SHORT_SHADERS 0\n";
+    const std::vector<std::pair<std::string, std::string> > looks = modLooks();
+    for (std::size_t i = 0; i < looks.size(); ++i)
+        m_shaderDefines += "#define " + looks[i].first + " " + looks[i].second + "\n";
     m_shaderDefines += isNvidia() ? "#define NVIDIA 1\n" : "#define NVIDIA 0\n";
     m_shaderDefines += isAti()    ? "#define ATI 1\n"    : "#define ATI 0\n";
 

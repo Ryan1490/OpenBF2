@@ -139,7 +139,12 @@ Leaf LeafVertex(VertexIn input)
 		float3 normal = normalize(input.normal * NormalUnpack.x + NormalUnpack.y);
 		position *= PosUnpack.xyz;
 		float reach = WIND_RADIUS + position.y;
-		position += sin(GlobalTime / reach * (WindSpeed + WIND_ALWAYS)) * reach * reach / WIND_BENDS;
+		#if defined(OPENBF2_CALM_TREES)
+			float bends = (WIND_RADIUS + min(position.y, 10.0)) * (WIND_RADIUS + min(position.y, 5.0));
+		#else
+			float bends = reach * reach;
+		#endif
+		position += sin(GlobalTime / reach * (WindSpeed + WIND_ALWAYS)) * bends / WIND_BENDS;
 		float3 place = position;
 		output.clip = mul(float4(position, 1.0), WorldViewProjection);
 		output.position.xyz = mul(float4(position, 1.0), World).xyz;
@@ -177,7 +182,12 @@ PixelOut LeafPixel(Leaf input)
 		#else
 			float strength = 4.0;
 		#endif
-		strength *= PointFalloff(input.toLamp, Lights[0].attenuation) * LightThroughAir(distance, world);
+		#if defined(OPENBF2_FAINT_LAMPS)
+			strength *= 0.125 * PointFalloff(input.toLamp, 0.1 * Lights[0].attenuation);
+		#else
+			strength *= PointFalloff(input.toLamp, Lights[0].attenuation);
+		#endif
+		strength *= LightThroughAir(distance, world);
 		output.color = float4(leaf.rgb * Lights[0].color.rgb * strength, alpha);
 	#else
 		float grove = input.uv.w;

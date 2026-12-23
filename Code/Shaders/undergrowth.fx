@@ -115,14 +115,23 @@ Grass SimpleGrassVertex(SimpleVertexIn input)
 
 // ---- pixels -------------------------------------------------------------------------------------------
 
-// The lamps of the maps were made for these.
+// The lamps of the maps were made for these. OPENBF2_GRASS_LAMPS: a mod that has its own.
 #if OPENBF2_LOG_DEPTH
 	#define GRASS_LAMPS 1.0
 #else
 	#define GRASS_LAMPS 2.0
 #endif
+#if !defined(OPENBF2_GRASS_LAMPS)
+	#define OPENBF2_GRASS_LAMPS 1.0
+#endif
+// How much of a blade is there. A mod may have thicker ones, whatever the map says.
+#if defined(OPENBF2_THICK_GRASS)
+	#define GRASS_SHOWN(SHARE) (SHARE)
+#else
+	#define GRASS_SHOWN(SHARE) (TransparencyX8.a * 8.0)
+#endif
 
-PixelOut GrassIn(Grass input, float3 ground, float3 lightmap, uniform int lamps, uniform bool shadows, uniform float lampShare)
+PixelOut GrassIn(Grass input, float3 ground, float3 lightmap, uniform int lamps, uniform bool shadows, uniform float lampShare, float shown)
 {
 	PixelOut output = (PixelOut)0;
 	float4 blade = tex2D(BladeSampler, input.uv.xy);
@@ -153,36 +162,45 @@ PixelOut GrassIn(Grass input, float3 ground, float3 lightmap, uniform int lamps,
 		paint = lerp(paint, WeatheredPlant(paint, world, 0.15 + 0.85 * buried, dot(blade.rgb, 0.7),
 			SnowPaint(light, OpenGround(fromSky) * less, fromSun * (GROUND_SNOW_SUN * less))), OpenSkyOnce(world + float3(0.0, 0.5, 0.0)));
 	}
-	output.color = float4(ThroughAir(paint * light, AirDepth(world - CameraPos, input.position.w), world), blade.a * TransparencyX8.a * 8.0);
+	output.color = float4(ThroughAir(paint * light, AirDepth(world - CameraPos, input.position.w), world), blade.a * shown);
 	WRITE_DEPTH(output, input.position.w);
 	return output;
 }
 
 PixelOut GrassPixel(Grass input, uniform int lamps, uniform bool shadows)
 {
-	return GrassIn(input, tex2D(ColorSampler, input.uv.zw).rgb, tex2D(LightmapSampler, input.uv.zw).rgb, lamps, shadows, GRASS_LAMPS);
+	return GrassIn(input, tex2D(ColorSampler, input.uv.zw).rgb, tex2D(LightmapSampler, input.uv.zw).rgb, lamps, shadows, GRASS_LAMPS * OPENBF2_GRASS_LAMPS, GRASS_SHOWN(2.0));
 }
 
 PixelOut SimpleGrassPixel(Grass input, uniform int lamps, uniform bool shadows)
 {
-	return GrassIn(input, input.color, input.lightmap, lamps, shadows, 1.0);
+	return GrassIn(input, input.color, input.lightmap, lamps, shadows, OPENBF2_GRASS_LAMPS > 0.0 ? 1.0 : 0.0, GRASS_SHOWN(1.0));
 }
 
 // Its depth alone, before the rest.
 PixelOut GrassDepthPixel(Grass input)
 {
 	PixelOut output = (PixelOut)0;
-	output.color = tex2D(BladeSampler, input.uv.xy) * float4(1.0, 1.0, 1.0, TransparencyX8.a * 8.0);
+	output.color = tex2D(BladeSampler, input.uv.xy) * float4(1.0, 1.0, 1.0, GRASS_SHOWN(1.0));
 	WRITE_DEPTH(output, input.position.w);
 	return output;
 }
 
 // ---- techniques, by name --------------------------------------------------------------------------------
 
-#if OPENBF2_LOG_DEPTH
+#if defined(OPENBF2_GRASS_ALPHA)
+	#define GRASS_ALPHA OPENBF2_GRASS_ALPHA
+#elif OPENBF2_LOG_DEPTH
 	#define GRASS_ALPHA 127
 #else
 	#define GRASS_ALPHA (AlphaRefValue)
+#endif
+
+// A mod may have grass whose blades have one side only.
+#if defined(OPENBF2_GRASS_BOTH_SIDES)
+	#define GRASS_SIDES NONE
+#else
+	#define GRASS_SIDES CW
 #endif
 
 // Stream, offset by type, usage, index: the engine makes its vertices known to the card by these.
@@ -211,7 +229,7 @@ PixelOut GrassDepthPixel(Grass input)
 	{ \
 		pass Normal \
 		{ \
-			CullMode = CW; \
+			CullMode = GRASS_SIDES; \
 			AlphaTestEnable = TRUE; \
 			AlphaRef = GRASS_ALPHA; \
 			AlphaFunc = GREATER; \
@@ -247,7 +265,7 @@ GRASS_TECHNIQUE(t0_l4_ds_simple, SIMPLE_GRASS_VERTEX, SimpleGrassVertex(), Simpl
 	{ \
 		pass Normal \
 		{ \
-			CullMode = CW; \
+			CullMode = GRASS_SIDES; \
 			AlphaTestEnable = TRUE; \
 			AlphaRef = GRASS_ALPHA; \
 			AlphaFunc = GREATER; \

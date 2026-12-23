@@ -10,6 +10,7 @@
 #include "../../Core/EventManager.h"
 #include "../../Core/StringUtil.h"           // getLowerCase (sub_10074E80)
 #include "../FrameMeasure.h"               // [CHOSEN] BF2_MEASURE, off by default
+#include "../ShaderLoading.h"               // [CHOSEN, not recovered] docs/engine-shaders.md
 #include "../Texture.h"                    // EngineTexture - the engine-texture holder apply
 #include "../../Geom/MeshTemplate.h"       // geom::RaMaterialParameters - the constructor's temporary
 #include "../../Geom/Overgrowth/OverGrowth.h"     // [CHOSEN, not recovered] docs/maps.md
@@ -1515,6 +1516,13 @@ bool RaShader::build()
         shaderModel = static_cast<int>((::D3DXGetShaderVersion(&function[0]) >> 8) & 0xFFu);
     }
     stateManagerPop();
+
+    // [CHOSEN, not recovered] docs/engine-shaders.md
+    if (shaderModel > 1 && standsForVersionOne(m_name))
+    {
+        shaderModel = 1;
+        ::renddx9abi::logf("Shader \"%s\" stands in the place of one of version 1 and gets the lights of that one", m_name.c_str());
+    }
 
     // Elements are borrowed pointers, so emptying the vector releases nothing else.
     m_requiredVertexElements.clear();
