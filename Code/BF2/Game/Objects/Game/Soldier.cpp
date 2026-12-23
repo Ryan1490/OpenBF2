@@ -2074,9 +2074,18 @@ void Soldier::handleVisualUpdate(float deltaTime, float)
     }
     if (view.geometry!=geometry || view.arms!=arms->m_transforms) view.ready=false;
     view.geometry=geometry; view.arms=arms->m_transforms;
-    const bool solved=view.evaluate(m_soldierTemplate->getSkeleton3P(),m_animationSystem3P,
-                                    localbody::motion,unsigned(m_pose),getIsSprinting(),deltaTime);
+    bool solved=view.evaluate(m_soldierTemplate->getSkeleton3P(),m_animationSystem3P,
+                              localbody::motion,unsigned(m_pose),unsigned(m_soldierSpeedIndex),deltaTime);
+    float retreat=0;
     if (solved) {
+        auto* camera=getSoldierCamera();
+        auto* object=camera ? static_cast<IObject*>(camera->queryInterface(IID_IObject)) : nullptr;
+        if (!object) { view.ready=false; return; }
+        const Mat4& eye=object->getRelativeTransformation();
+        retreat=hybrid::clearance(eye.m[14],view.absolute[0].m[14],
+                                  view.absolute[12].m[14],view.absolute[13].m[14]);
+        if (!(std::fabs(eye.m[14])<2 && retreat<1.6f)) { view.ready=false; return; }
+        for (auto& bone:view.absolute) bone.m[14]-=retreat;
         view.body.bind(geometry);
         void* kit=m_kit ? object_detail::LayoutAccess::geometry(m_kit) : nullptr;
         view.kit.bind(kit);
@@ -2087,9 +2096,9 @@ void Soldier::handleVisualUpdate(float deltaTime, float)
     if (scripted) {
         static unsigned samples=0;
         if ((samples++%30)==0)
-            std::fprintf(stderr,"BF2_HYBRID pose=%d speed=%.2f gait=%u phase=%.3f ready=%d kit=%d feet=%.3f/%.3f\n",
+            std::fprintf(stderr,"BF2_HYBRID pose=%d speed=%.2f gait=%u phase=%.3f ready=%d kit=%d feet=%.3f/%.3f retreat=%.3f\n",
                 m_pose,localbody::motion.speed,view.gait,view.phase,int(view.ready),view.kitGeom,
-                view.absolute[3].m[13],view.absolute[8].m[13]);
+                view.absolute[4].m[13],view.absolute[9].m[13],retreat);
     }
 #endif
 }

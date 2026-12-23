@@ -2360,7 +2360,7 @@ void SkinnedMesh::draw(void*, void*, void*)
                 && !local->isChildSoldierActive())                    // +0x140
             {
                 world::IPlayerControlObject* const mine =
-                    m_ownerObject ? static_cast<world::IPlayerControlObject*>(staticMeshControlObject(m_ownerObject)) : nullptr;
+                    static_cast<world::IPlayerControlObject*>(staticMeshControlObject(m_ownerObject));
                 if (m_ownerObject && mine && !mine->getNeverDrawAs1p())
                 {
                     firstPerson = staticMeshRootParent(owner->getVehicle())

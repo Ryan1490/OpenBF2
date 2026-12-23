@@ -1,6 +1,7 @@
 #pragma once
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#19. Private client/renderer
 // contract. No changes to shared game objects or mesh layouts.
+#include "LocomotionGraph.h"
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
@@ -23,10 +24,12 @@ struct Packet {
 };
 struct Motion { float x,z,speed; };
 struct Selection { unsigned gait,primary,secondary; float side; };
-inline Selection select(unsigned pose,bool sprint,Motion v) {
-    const bool moving=v.speed>.18f;
-    const unsigned gait=pose==2 ? (moving?7:6) : pose==1 ? (moving?5:4) :
-                        !moving ? 0 : sprint ? 3 : v.speed>2.25f ? 2 : 1;
+inline Selection select(unsigned pose,locomotion::Gait state,Motion v) {
+    const bool moving=state!=locomotion::Idle;
+    const unsigned gait=pose==2 ? (moving?7:6) : pose==1 ? (moving?5:4) : unsigned(state);
+    // Keep quantization noise near the axes from creating a new crossfade.
+    if (std::fabs(v.x)<.035f) v.x=0;
+    if (std::fabs(v.z)<.035f) v.z=0;
     const float x=std::fabs(v.x), z=std::fabs(v.z);
     const float side=moving && x+z>.001f ? x/(x+z) : 0;
     return {gait,moving && v.z<0?1u:0u,v.x>0?2u:3u,side};
@@ -54,6 +57,14 @@ inline int corner(const unsigned char* vertex,const Parts& parts) {
 }
 inline bool range(unsigned start,unsigned length,unsigned size) {
     return start<=size && length<=size-start;
+}
+// Clearance is measured in soldier space. Move only the render copy,
+// including the equipment. Neither camera pitch nor actual origin changes.
+inline float clearance(float eye,float pelvis,float spine,float chest) {
+    float shift=pelvis+.26f-eye;
+    if (spine+.32f-eye>shift) shift=spine+.32f-eye;
+    if (chest+.37f-eye>shift) shift=chest+.37f-eye;
+    return shift>0 ? shift : 0;
 }
 inline float fade(float elapsed,float duration) {
     if (!(elapsed>0)) return 0;
