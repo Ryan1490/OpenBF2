@@ -394,6 +394,8 @@ is no weather.
 
 `WeatherSound.cpp`. The recordings are made out of numbers by `tools/weather/sounds.py`; a mod can replace each of them. The loops last half a
 minute to a minute, so that none is known by heart after the third time, and are `.ogg`, which the game plays piece by piece out of its memory.
+A long recording that goes round for ever holds most of a second ahead (`StreamingSample::refill`, for the sounds of maps and mods too): with
+the fifth of a second that retail holds, the rain broke off at each hitch of the picture.
 
 - **Rain** outside, on the roof one stands under, on sheet metal and on the vehicle one sits in. **Wind** and **sand** find their way in.
 - **Thunder** as late as it is far away, at 340 metres per second.
