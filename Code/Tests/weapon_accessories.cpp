@@ -247,8 +247,21 @@ void variants()
     check(pressed(rack, "m16", reflex, "silencer") == both && pressed(rack, "l85", both, "acog") == acog, "as near to what was on as the mod can");
 }
 
+// A weapon of the mod that is another one with a sight, by its name alone.
+static void inName()
+{
+    Rack rack;
+    std::vector<std::string> complaints;
+    readAccessories("AccessoryTemplate.create coyote optic\nAccessoryTemplate.create acog optic\n", rack, complaints);
+    check(accessoryInName(rack, "chsht_Hawk_Coyote", "CHSHT_hawk") == "coyote", "by its name it is that weapon with that sight");
+    check(accessoryInName(rack, "chsht_hawk_long", "chsht_hawk").empty(), "a word that is no accessory: another weapon");
+    check(accessoryInName(rack, "chsht_hawk", "chsht_hawk").empty() && accessoryInName(rack, "chsht_hawk", "chsht_hawk_coyote").empty(), "not itself, and not the other way round");
+    check(accessoryInName(rack, "usrif_m4", "").empty(), "nor of nothing");
+}
+
 int main()
 {
+    inName();
     variants();
     shared();
     Rack rack;

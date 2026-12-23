@@ -890,6 +890,15 @@ bool viewWith(const Rack& rack, const std::string& weapon, const std::vector<std
     return view.there;
 }
 
+std::string accessoryInName(const Rack& rack, const std::string& weapon, const std::string& base)
+{
+    const std::string name = lower(weapon), before = lower(base) + '_';
+    if (base.empty() || name.size() <= before.size() || name.compare(0, before.size(), before) != 0)
+        return std::string();
+    const Accessory* const one = accessoryOf(rack, name.substr(before.size()));
+    return one ? one->name : std::string();
+}
+
 std::string variantName(const std::string& weapon, const std::vector<std::string>& accessories)
 {
     std::string name = weapon;

@@ -17,6 +17,7 @@ namespace dx9rend {
 void pathToLower(std::string& value);
 void* textureManagerGetTexture(const std::string& name);
 int textureManagerSwapDefaultMipClass(int value);
+std::string textureManagerKeyOf(const EngineTexture* texture);
 unsigned int rendererRaPath();   // BF2Render.cpp - the Renderer's +0x6CC shader path
 }
 namespace geom {
@@ -298,12 +299,11 @@ BundledMeshState* BundledMeshStateManager::painted(const BundledMeshState& own, 
     for (std::size_t i = 0; i < own.m_textures.size(); ++i)
     {
         dx9rend::EngineTexture* const before = own.m_textures[i];
-        std::string name = before ? before->name : std::string();
-        dx9rend::pathToLower(name);
+        std::string name = before ? dx9rend::textureManagerKeyOf(before) : std::string();
         std::replace(name.begin(), name.end(), '\\', '/');
         for (std::size_t k = 0; before && k < instead.size() && !temp.m_textures[i]; ++k)
         {
-            const std::string& from = instead[k].first;
+            const std::string from = instead[k].first.substr(0, instead[k].first.rfind('.'));
             if (name.size() < from.size() || name.compare(name.size() - from.size(), from.size(), from) != 0
                 || (name.size() > from.size() && name[name.size() - from.size() - 1] != '/'))
                 continue;
