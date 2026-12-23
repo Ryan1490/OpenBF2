@@ -5,6 +5,7 @@
 
 #include "SpawnCamera.h"
 #include "SpawnViews.h"
+#include "WeaponShow.h"
 
 #include "../GameLogic/SpawnSystem/SpawnGroup.h"
 #include "../GameLogic/SpawnSystem/SpawnManager.h"
@@ -242,7 +243,7 @@ bool outside()
     return s.seen && s.wish.enters && !s.wish.still && self() && self()->getIsAlive();
 }
 
-void levelEnds() { s = State(); }
+void levelEnds() { kits::weaponshow::gone(); s = State(); }
 
 float enterSeconds() { return s_enterSeconds; }
 void setEnterSeconds(float seconds) { s_enterSeconds = seconds >= 0.2f && seconds <= 20.0f ? seconds : 0.75f; }
@@ -367,6 +368,7 @@ void aim(Mat4& camera, double seconds)
         shown.pitch += 0.5f * static_cast<float>(std::sin(s.clock * 0.17));
     }
     put(camera, shown);
+    kits::weaponshow::stand(camera);
 }
 
 } // namespace spawncamera

@@ -109,6 +109,16 @@ told where a place is on the map to a few metres, and not how high: the ground t
 - **Into the soldier** (`spawn.enters`): when he comes in, the view goes from there to his eyes in 0.75 s. He can move and shoot from the first
   moment. Until the last tenth of the way his body is drawn as that of anybody else (`Player::hasFirstPersonView`).
 
+### The thing in three dimensions
+
+A press on a place of the kit opens what may go there, and the thing itself stands before him, with the accessories on it as he puts them on: a pull with
+the mouse turns it, the wheel brings it nearer (`spawn.view`, on by default). It is made on his computer alone, from the template that he would come in
+with (`kits::variantOf`), and drawn as the weapon in the hands of a soldier is: after the world and in front of it, in the light of the place that is
+behind the page (`WeaponShow`). It gets no updates, no collision and no number, so a server knows nothing of it. How it stands is worked out by `WeaponStand`:
+it turns about its middle and always fits into the block `show` of the page, which a mod or the player can put somewhere else. `pageBuilder.setFeature
+weaponView 0` does without it.
+
+
 ## Bots
 
 Where a kit may be put together, bots take part (`openbf2.kits.bots`, on by default). A bot chooses among the guns that are offered at the places

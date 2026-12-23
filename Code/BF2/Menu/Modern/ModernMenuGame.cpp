@@ -604,6 +604,8 @@ public:
     void spawnItem(int slot, const std::string& item) override { spawning::item(slot, item); }
     void spawnAt(int group) override { spawning::at(group); }
     void spawnLook(int player) override { spawning::look(player); }
+    bool spawnViews() override { return spawning::views(); }
+    void spawnView(const modernmenu::SpawnView& view) override { spawning::view(view); }
     void spawnSquad(int id) override { spawning::squad(id); }
     void spawnFit(int slot, const std::string& name) override { spawning::fit(slot, name); }
     void spawnLock(bool locks) override { spawning::lock(locks); }

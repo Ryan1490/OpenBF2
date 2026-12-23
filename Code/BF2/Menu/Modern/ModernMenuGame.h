@@ -125,6 +125,15 @@ struct SpawnMate
     bool        alive = false, leader = false;
 };
 
+struct SpawnView                            // the thing of his kit that he turns with the mouse
+{
+    int   slot = -1;                        // SpawnSlot::slot
+    float left = 0.0f, top = 0.0f, width = 1.0f, height = 1.0f;     // where, of the window: 0 to 1
+    float aspect = 1.0f;                    // of the window, width by height
+    float turn = 0.0f, tilt = 0.0f;         // degrees; 0: its right side
+    float larger = 1.0f;                    // 1: as large as there is room
+};
+
 struct SpawnSquad                           // of his side, for one who is in none
 {
     int         id = 0;                     // 1 to 9
@@ -237,6 +246,8 @@ public:
     virtual int  talkKey(int) { return -1; }                    // the player's key for one of these, by its number in Windows; -1: another key
     virtual void spawnCommand(bool) {}                          // he applies for commander, or resigns
     virtual void spawnLook(int) {}                              // SpawnMate::player whose shoulder is looked over; -1: nobody's
+    virtual bool spawnViews() { return false; }                 // whether a thing can stand before him in three dimensions
+    virtual void spawnView(const SpawnView&) {}                 // before every picture while one does
     virtual void spawnNow(bool) {}                              // as soon as he may; false: he changes something first
     virtual void spawnClose() {}                                // a player who is in the game goes on
 
