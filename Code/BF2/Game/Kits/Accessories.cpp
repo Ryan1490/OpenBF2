@@ -609,6 +609,41 @@ std::vector<std::string> chosen(const Rack& rack, const std::string& weapon, con
     }
 }
 
+std::vector<std::string> pressed(const Rack& rack, const std::string& weapon, const std::vector<std::string>& on, const std::string& accessory)
+{
+    std::string base = weapon;
+    std::vector<std::string> with, wanted;
+    isVariant(rack, weapon, base, with);
+    const bool goes = named(on, accessory);
+    if (!goes)
+        wanted.push_back(accessory);                            // the first of its type counts
+    for (const std::string& one : on)
+        if (!same(one, accessory))
+            wanted.push_back(one);
+    const std::vector<std::string> can = chosen(rack, base, wanted);
+    if (goes || named(can, accessory))
+        return can;
+    std::vector<std::string> nearest;
+    int most = -1;
+    const std::string before = lower(base) + kBetween;
+    for (auto made = rack.ready.lower_bound(before); made != rack.ready.end() && made->first.compare(0, before.size(), before) == 0; ++made)
+    {
+        std::vector<std::string> together;
+        int stay = 0;
+        for (const Accessory& one : rack.accessories)
+            if ((made->first + kBetween).find(kBetween + lower(one.name) + kBetween, lower(base).size()) != std::string::npos)
+            {
+                together.push_back(one.name);
+                stay += named(on, one.name) ? 1 : 0;
+            }
+        if (!named(together, accessory) || stay < most || (stay == most && together.size() >= nearest.size()))
+            continue;
+        nearest = together;
+        most = stay;
+    }
+    return nearest;
+}
+
 std::vector<std::string> drawnFor(const Rack& rack, const std::string& weapon, const std::function<int(int)>& dice)
 {
     std::string base;

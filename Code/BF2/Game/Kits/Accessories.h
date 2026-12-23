@@ -89,6 +89,10 @@ bool isVariant(const Rack& rack, const std::string& weapon, std::string& base, s
 std::vector<std::string> worn(const Rack& rack, const std::string& weapon, const std::vector<std::string>& choice);
 std::vector<std::string> choiceFor(const Rack& rack, const std::string& weapon, const std::vector<std::string>& worn);
 
+// What is on it once somebody has pressed `accessory`: it goes when it was `on`, else it comes, in the place of the one of its type. When the mod
+// has it together with others alone, those come with it: of these weapons the one that is nearest to what was on.
+std::vector<std::string> pressed(const Rack& rack, const std::string& weapon, const std::vector<std::string>& on, const std::string& accessory);
+
 // How the weapon moves in the view when he aims with that on it, as Accessory::eye; empty: it does not.
 std::string aimedWith(const Rack& rack, const std::string& weapon, const Accessory& accessory);
 
