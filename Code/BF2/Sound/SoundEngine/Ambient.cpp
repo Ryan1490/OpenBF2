@@ -81,9 +81,15 @@ void AmbientPlayer::stopSlot(ISound** slot)
 {
     if (!*slot)
         return;
-    (*slot)->stop();
     ISound* s = *slot;
     ISoundEvaluator* e = s->getVolumeEvaluator();
+    // [CHOSEN, not recovered] #16. At the end of our own fade-out the
+    // sound is silent. A normal stop can finish the loop after its gain
+    // evaluator is removed, reviving the old bed at full volume.
+    if (e == m_fadeOut && m_fadeOut && soundmix::enabled(soundmix::StableZones))
+        s->forceStop();
+    else
+        s->stop();
     if (e == m_fadeIn || e == m_fadeOut)
         s->setVolumeEvaluator(0, 0);
     (*slot)->setObstructionEvaluator(0);
