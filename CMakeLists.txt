@@ -2876,7 +2876,7 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_layout spawn_views player_career player_awards match_record post_flags command_reach music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan)
+foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_layout spawn_views player_career player_awards match_record post_flags command_reach asset_book music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp")
@@ -2913,6 +2913,8 @@ foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Career/Career.cpp")
     elseif(bf2_menu_check STREQUAL "match_record")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Records/Record.cpp")
+    elseif(bf2_menu_check STREQUAL "asset_book")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Command/AssetBook.cpp")
     elseif(bf2_menu_check STREQUAL "music_book")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Music/MusicBook.cpp")
     elseif(bf2_menu_check STREQUAL "player_awards")

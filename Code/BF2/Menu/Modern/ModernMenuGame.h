@@ -472,13 +472,20 @@ struct CommandAsk                           // what one squad, or several, want 
     double x = 0.0, y = 0.0, z = 0.0;
 };
 
+// What he sets before he uses it, as the mod has written it (docs/command-assets.md). `times`: how much longer it takes with that notch until it is ready again.
+struct CommandDial { std::string name; std::vector<std::string> notches; std::vector<double> times; int start = 0; };
+
 struct CommandAsset                         // what he can use
 {
-    enum { Artillery, Drone, Vehicle, Crate, Scan };
+    enum { Artillery, Drone, Vehicle, Crate, Scan };        // 5 and more: of the mod
     int  number = 0, left = 0, whole = 0, running = 0, damage = 0;       // seconds; damage: how many of them because something is damaged
     std::string name;
     bool lost = false, away = false;        // away: he is too far from what stands of his
     bool cut = false;                       // lost, for it stands at a flag that is not his any more
+    std::string title, hint, icon, why;     // of the mod: a key of the texts or the text; why not now: "few" players, "empty"
+    int  charges = -1;                      // that are left; -1: no end
+    double wait = 0.0;                      // seconds until it is ready again, before the dials
+    std::vector<CommandDial> dials;
 };
 
 struct CommandPost                          // an installation
@@ -709,7 +716,7 @@ public:
     virtual bool commandPage() { return false; }
     virtual CommandScreen commandScreen() { return CommandScreen(); }
     virtual void commandOrder(const std::vector<int>& /*squads*/, int /*orders::Deed*/, double /*x*/, double /*z*/) {}
-    virtual void commandUse(int /*CommandAsset::number*/, double /*x*/, double /*z*/) {}
+    virtual void commandUse(int /*CommandAsset::number*/, double /*x*/, double /*z*/, const std::vector<int>& /*notches*/) {}
     virtual void commandAnswer(const std::string& /*CommandAsk::key*/, bool /*yes*/) {}
     virtual void commandAdvise(int /*number*/, bool /*yes*/) {}
     virtual void commandRepair(int /*CommandPost::number*/) {}

@@ -12,7 +12,7 @@ It uses the orders, the requests, the assets and the votes of the game, by the s
 - **Orders**: attack, defend, go, destroy wait for a click on the map; regroup and hold go to where the leader of the squad is. **The right button** needs no order: on an enemy flag it is an attack, on his own a
   defence, anywhere else the way there.
 - **Requests**: what the squads want, two that want the same as one, and the advice of the AI. *See* shows the place.
-- **Assets**: ready, on, or how long still. A click arms one, the next click on the map uses it there. One that this map does not have is not mentioned; one whose installation is destroyed, or stands at a flag that the side has lost, says so.
+- **Assets**: ready, on, or how long still. A click arms one, the next click on the map uses it there. One that this map does not have is not mentioned; one whose installation is destroyed, or stands at a flag that the side has lost, says so. A mod can change the five of the game, let him choose shells and radius before he fires, and add its own: [command-assets.md](command-assets.md).
 - **Installations**: their state; a click tells the bots to repair that one first.
 - **His men**: *His eyes* shows the picture of [the camera](cameras.md) on the helmet of one of them, and beside it [what he has done in this round](records.md).
 - **The map** is that of the other pages with his side on it, the enemies that the game would mark now, the squads by number, the requests and the drone with its circle.

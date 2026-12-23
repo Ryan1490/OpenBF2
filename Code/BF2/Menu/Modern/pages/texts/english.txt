@@ -567,6 +567,18 @@ command.lost.artillery | guns destroyed
 command.lost.drone | trailer destroyed
 command.lost.scan | dish destroyed
 command.lost.vehicle | not available
+command.lost.own | its installation is destroyed
+command.why.few | not enough players
+command.why.empty | none left
+command.charges | # left
+command.cost | Ready again after this one: #
+dial.shells | Shells
+dial.radius | Radius (m)
+dial.rhythm | Rhythm
+dial.duration | Duration (s)
+dial.count | Number
+dial.height | Height (m)
+dial.kind | Kind
 command.lost.crate | not available
 command.sites | INSTALLATIONS
 command.post.guns | Guns

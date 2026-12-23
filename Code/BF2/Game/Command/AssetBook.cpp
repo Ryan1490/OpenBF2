@@ -1,0 +1,587 @@
+// [CHOSEN, not recovered] See AssetBook.h.
+#include "AssetBook.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+
+namespace dice {
+namespace hfe {
+namespace command {
+
+namespace {
+
+const char* const kKinds[kAssetKinds] = { "scan", "drone", "artillery", "crate", "vehicle", "strike", "drop" };
+const char* const kFroms[] = { "post", "link", "anywhere" };
+
+const unsigned int kAll = ~0u;
+constexpr unsigned int of(int kind) { return 1u << kind; }
+const unsigned int kStrike = of(KindStrike), kFalls = of(KindGuns) | kStrike, kDrops = of(KindCrate) | of(KindVehicle) | of(KindDrop), kSees = of(KindScan) | of(KindDrone);
+
+struct Number { const char* name; float AssetSheet::* field; float least, most; unsigned int kinds; };
+const Number kNumbers[] = {
+    { "reloadtime", &AssetSheet::reloadTime, 5, 3600, kAll },
+    { "first",      &AssetSheet::first,      0, 3600, kAll },
+    { "charges",    &AssetSheet::charges,    0, 99,   kAll },
+    { "minplayers", &AssetSheet::minPlayers, 0, 256,  kAll },
+    { "order",      &AssetSheet::order,      0, 99,   kAll },
+    { "team",       &AssetSheet::team,       0, 2,    kAll },
+    { "safe",       &AssetSheet::safe,       0, 1000, kFalls | kDrops },
+    { "duration",   &AssetSheet::duration,   1, 600,  kSees },
+    { "radius",     &AssetSheet::radius,     0, 2000, kFalls | of(KindDrone) },
+    { "shells",     &AssetSheet::shells,     1, 60,   kFalls },
+    { "rhythm",     &AssetSheet::rhythm,     0, 30,   kStrike },
+    { "delay",      &AssetSheet::delay,      0, 60,   kFalls },
+    { "angle",      &AssetSheet::angle,      10, 90,  kStrike },
+    { "speed",      &AssetSheet::speed,      20, 1000, kStrike },
+    { "height",     &AssetSheet::height,     5, 2000, of(KindDrop) | kStrike },
+    { "count",      &AssetSheet::count,      1, 16,   of(KindDrop) },
+    { "life",       &AssetSheet::life,       5, 3600, of(KindDrop) },
+};
+
+struct Word { const char* name; std::string AssetSheet::* field; unsigned int kinds; std::size_t most; };
+const Word kWords[] = {
+    { "name",       &AssetSheet::name,       kAll,           48 },
+    { "hint",       &AssetSheet::hint,       kAll,           160 },
+    { "icon",       &AssetSheet::icon,       kAll,           120 },
+    { "projectile", &AssetSheet::projectile, of(KindStrike), 64 },
+};
+
+std::string lower(std::string text)
+{
+    std::transform(text.begin(), text.end(), text.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
+    return text;
+}
+
+// Of a line of a .con: what stands between quotes is one word.
+std::vector<std::string> wordsOf(const std::string& line)
+{
+    std::vector<std::string> all;
+    std::string now;
+    bool quoted = false, any = false;
+    for (const char c : line)
+    {
+        if (c == '"')
+        {
+            quoted = !quoted;
+            any = true;
+        }
+        else if (!quoted && (c == ' ' || c == '\t' || c == '\r'))
+        {
+            if (any)
+                all.push_back(now);
+            now.clear();
+            any = false;
+        }
+        else if (c != '\r')
+        {
+            now += c;
+            any = true;
+        }
+    }
+    if (any)
+        all.push_back(now);
+    return all;
+}
+
+bool number(const std::string& text, float& value)
+{
+    char* end = 0;
+    const double read = text.empty() ? 0.0 : std::strtod(text.c_str(), &end);
+    if (text.empty() || !end || *end || !(read > -1.0e6 && read < 1.0e6))
+        return false;
+    value = static_cast<float>(read);
+    return true;
+}
+
+bool isName(const std::string& text, std::size_t most)
+{
+    if (text.empty() || text.size() > most)
+        return false;
+    for (const char c : text)
+        if (!((c >= 'a' && c <= 'z') || (c >= '0' && c <= '9') || c == '_' || c == '-' || c == '.'))
+            return false;
+    return true;
+}
+
+template <std::size_t N>
+int placeOf(const std::string& text, const char* const (&all)[N])
+{
+    for (std::size_t i = 0; i < N; ++i)
+        if (text == all[i])
+            return static_cast<int>(i);
+    return -1;
+}
+
+std::string shortest(float value)
+{
+    char text[32];
+    std::snprintf(text, sizeof(text), "%g", value);
+    return text;
+}
+
+int notchOf(const Dial& dial, const std::vector<int>& notches, std::size_t which)
+{
+    const int count = static_cast<int>(dial.notches.size());
+    return which < notches.size() && notches[which] >= 0 && notches[which] < count ? notches[which] : (std::max)(0, (std::min)(dial.start, count - 1));
+}
+
+// ---- the line that is sent: fields between bars
+
+std::string safe(const std::string& text)
+{
+    std::string out;
+    for (const char c : text)
+        if (c == '|')
+            out += "\\p";
+        else if (c == '\\')
+            out += "\\\\";
+        else if (static_cast<unsigned char>(c) >= 32)
+            out += c;
+    return out;
+}
+
+std::vector<std::string> fieldsOf(const std::string& line)
+{
+    std::vector<std::string> all(1);
+    for (std::size_t i = 0; i < line.size(); ++i)
+        if (line[i] == '|')
+            all.push_back(std::string());
+        else if (line[i] == '\\' && i + 1 < line.size())
+            all.back() += line[++i] == 'p' ? '|' : line[i];
+        else
+            all.back() += line[i];
+    return all;
+}
+
+} // anonymous namespace
+
+AssetBook::AssetBook()
+{
+    const char* const needs[] = { "satellite", "uav", "guns", "", "" };
+    for (int kind = KindScan; kind <= KindVehicle; ++kind)
+    {
+        AssetSheet one;
+        one.id = kKinds[kind];
+        one.kind = kind;
+        one.standard = true;
+        one.needs = needs[kind];
+        one.from = kind == KindCrate || kind == KindVehicle ? FromLink : FromPost;
+        m_all.push_back(one);
+    }
+}
+
+const AssetSheet* AssetBook::find(const std::string& id) const { return const_cast<AssetBook*>(this)->sheet(id); }
+
+void AssetBook::leaveOut(const std::string& id)
+{
+    const AssetSheet* const one = sheet(id);
+    if (one && !one->standard)
+        m_all.erase(m_all.begin() + (one - &m_all[0]));
+}
+
+int AssetBook::indexOf(const std::string& id) const
+{
+    const AssetSheet* const found = find(id);
+    return found ? static_cast<int>(found - &m_all[0]) : -1;
+}
+
+AssetSheet* AssetBook::sheet(const std::string& id)
+{
+    for (AssetSheet& one : m_all)
+        if (one.id == id)
+            return &one;
+    return 0;
+}
+
+void AssetBook::read(const std::string& text, const std::string& file)
+{
+    std::string now;                            // the one that the lines are about
+    bool skips = false;                         // it is none, and that has been told
+    int line = 0;
+    for (std::size_t at = 0; at < text.size();)
+    {
+        const std::size_t end = (std::min)(text.find('\n', at), text.size());
+        const std::vector<std::string> words = wordsOf(text.substr(at, end - at));
+        at = end + 1;
+        ++line;
+        if (words.empty())
+            continue;
+        std::string what = lower(words[0]);
+        if (what.compare(0, 13, "commandasset.") != 0)
+            continue;                           // a remark, or a line of something else
+        what.erase(0, 13);
+        const std::string where = file + ":" + std::to_string(line) + ": ";
+        const auto wrong = [this, &where](const std::string& why) { m_wrong.push_back(where + why); };
+        const std::string id = words.size() > 1 ? lower(words[1]) : std::string();
+        if (what == "edit")
+        {
+            skips = !sheet(id);
+            if (skips)
+                wrong("commandAsset.edit: there is no \"" + id + "\"; the five of the game are scan, drone, artillery, crate, vehicle");
+            now = skips ? std::string() : id;
+        }
+        else if (what == "create")
+        {
+            const int kind = words.size() > 2 ? placeOf(lower(words[2]), kKinds) : -1;
+            now.clear();
+            skips = true;
+            if (!isName(id, 16))
+                wrong("commandAsset.create: a name of up to 16 letters, digits or _ and a kind, as in: commandAsset.create missile strike");
+            else if (sheet(id))
+                wrong("commandAsset.create: \"" + id + "\" is there already; commandAsset.edit changes it");
+            else if (kind < KindStrike)
+                wrong("commandAsset.create " + id + ": the kind is strike or drop");
+            else if (m_all.size() >= static_cast<std::size_t>(kMostAssets))
+                wrong("commandAsset.create " + id + ": there are " + std::to_string(kMostAssets) + " already");
+            else
+            {
+                AssetSheet one;
+                one.id = one.name = id;
+                one.kind = kind;
+                m_all.push_back(one);
+                const Born born = { id, where };
+                m_born.push_back(born);
+                now = id;
+                skips = false;
+                m_changes = true;
+            }
+        }
+        else if (what == "remove")
+        {
+            AssetSheet* const one = sheet(id);
+            if (!one)
+                wrong("commandAsset.remove: there is no \"" + id + "\"");
+            else if (one->standard)
+                one->removed = m_changes = true;
+            else
+                m_all.erase(m_all.begin() + (one - &m_all[0]));
+            now.clear();
+            skips = true;
+        }
+        else if (AssetSheet* const one = now.empty() ? 0 : sheet(now))
+        {
+            std::string why;
+            if (value(*one, what, words, where, why))
+                m_changes = true;
+            else
+                wrong("commandAsset." + what + ": " + why);
+        }
+        else if (!skips)
+        {
+            wrong("commandAsset." + what + ": of which one? commandAsset.edit <name> comes first");
+            skips = true;
+        }
+    }
+}
+
+bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vector<std::string>& words, const std::string& where, std::string& why)
+{
+    const std::string first = words.size() > 1 ? words[1] : std::string();
+    const std::string kind = std::string(" (") + sheet.id + " is a " + kKinds[sheet.kind] + ")";
+    for (const Number& one : kNumbers)
+        if (what == one.name)
+        {
+            float read = 0.0f;
+            if (!(one.kinds & of(sheet.kind)))
+                why = "it has none" + kind;
+            else if (!number(first, read) || read < one.least || read > one.most)
+                why = "a number from " + shortest(one.least) + " to " + shortest(one.most);
+            else
+                sheet.*one.field = read;
+            return why.empty();
+        }
+    for (const Word& one : kWords)
+        if (what == one.name)
+        {
+            const std::string& text = first;
+            if (!(one.kinds & of(sheet.kind)))
+                why = "it has none" + kind;
+            else if (text.empty() || text.size() > one.most)
+                why = "a word of up to " + std::to_string(one.most) + " letters, between quotes if it has spaces";
+            else
+                sheet.*one.field = text;
+            return why.empty();
+        }
+    if (what == "needs")
+    {
+        const std::string post = lower(first);
+        if (post != "satellite" && post != "uav" && post != "guns" && post != "none")
+            why = "satellite, uav, guns or none";
+        else
+            sheet.needs = post == "none" ? std::string() : post;
+    }
+    else if (what == "from")
+    {
+        const int from = placeOf(lower(first), kFroms);
+        if (from < 0)
+            why = "post, link or anywhere";
+        else
+            sheet.from = from;
+    }
+    else if (what == "object")
+    {
+        if (sheet.kind != KindDrop)
+            why = "it has none" + kind;
+        else if (first.empty() || first.size() > 64 || (words.size() > 2 && words[2].size() > 64))
+            why = "the name of an object, and that of the other side if it is another one";
+        else
+        {
+            sheet.object[0] = first;
+            sheet.object[1] = words.size() > 2 ? words[2] : first;
+        }
+    }
+    else if (what == "choice")
+    {
+        const std::string name = lower(first), notch = words.size() > 2 ? lower(words[2]) : std::string(), times = words.size() > 3 ? lower(words[3]) : std::string();
+        float factor = 0.0f;
+        if (!isName(name, 12) || !isName(notch, 12) || times.size() < 2 || times[0] != 'x' || !number(times.substr(1), factor) || factor < 0.1f || factor > 20.0f)
+        {
+            why = "a dial, a notch and how much longer it takes, from x0.1 to x20, as in: commandAsset.choice shells 16 x1.8";
+            return false;
+        }
+        std::size_t at = 0;
+        while (at < sheet.dials.size() && sheet.dials[at].name != name)
+            ++at;
+        if (at == sheet.dials.size())
+        {
+            if (at >= static_cast<std::size_t>(kMostDials))
+            {
+                why = "no more than " + std::to_string(kMostDials) + " dials";
+                return false;
+            }
+            sheet.dials.push_back(Dial());
+            sheet.dials.back().name = name;
+        }
+        Dial& dial = sheet.dials[at];
+        for (Notch& one : dial.notches)
+            if (one.name == notch)
+            {
+                one.factor = factor;            // a map changes what one of them costs
+                return true;
+            }
+        if (dial.notches.size() >= static_cast<std::size_t>(kMostNotches))
+            why = "no more than " + std::to_string(kMostNotches) + " notches";
+        else
+        {
+            Notch one;
+            one.name = notch;
+            one.factor = factor;
+            dial.notches.push_back(one);
+        }
+    }
+    else if (what == "start")
+    {
+        const Start one = { sheet.id, lower(first), words.size() > 2 ? lower(words[2]) : std::string(), where };
+        m_starts.push_back(one);                // its notches may come later
+    }
+    else
+        why = "there is no such line";
+    return why.empty();
+}
+
+std::vector<std::string> AssetBook::finish()
+{
+    for (const Start& start : m_starts)
+    {
+        AssetSheet* const one = sheet(start.id);
+        bool found = !one;                      // taken out again
+        for (std::size_t i = 0; one && i < one->dials.size(); ++i)
+            for (std::size_t j = 0; one->dials[i].name == start.dial && j < one->dials[i].notches.size(); ++j)
+                if (one->dials[i].notches[j].name == start.notch)
+                {
+                    one->dials[i].start = static_cast<int>(j);
+                    found = true;
+                }
+        if (!found)
+            m_wrong.push_back(start.where + "commandAsset.start: \"" + start.dial + "\" of " + start.id + " has no \"" + start.notch + "\"");
+    }
+    m_starts.clear();
+    for (const Born& born : m_born)
+    {
+        const AssetSheet* const one = sheet(born.id);
+        const char* const lacks = !one ? 0 : one->kind == KindStrike && one->projectile.empty() ? "projectile" : one->kind == KindDrop && one->object[0].empty() ? "object" : 0;
+        if (!lacks)
+            continue;
+        m_wrong.push_back(born.where + "commandAsset.create " + born.id + ": left out, for it has no commandAsset." + lacks);
+        m_all.erase(m_all.begin() + (one - &m_all[0]));
+    }
+    m_born.clear();
+    std::vector<std::string> said;
+    said.swap(m_wrong);
+    return said;
+}
+
+namespace {
+
+AssetAnswer no(const char* why)
+{
+    AssetAnswer answer;
+    answer.why = why;
+    return answer;
+}
+
+bool isHis(const AssetSheet& sheet, int team) { return !sheet.removed && (sheet.team < 0.5f || static_cast<int>(sheet.team + 0.5f) == team); }
+
+// What is written beside it, for one that nothing else speaks against.
+AssetAnswer limits(const AssetSheet& sheet, const AssetUse& use, const AssetCase& now, AssetAnswer answer)
+{
+    if (sheet.minPlayers > 0.0f && now.players < sheet.minPlayers)
+        return no("few");
+    if (sheet.charges >= 0.0f && use.used >= static_cast<int>(sheet.charges + 0.5f))
+        return no("empty");
+    const double since = now.now - now.round;
+    if (sheet.first > 0.0f && since >= 0.0 && since < sheet.first)
+    {
+        const float left = static_cast<float>(sheet.first - since);
+        if (left > answer.left)
+        {
+            answer.left = left;
+            answer.whole = sheet.first;
+        }
+        answer.ready = false;
+        answer.why = "cooldown";
+    }
+    return answer;
+}
+
+} // anonymous namespace
+
+AssetAnswer judge(const AssetSheet& sheet, const AssetUse& use, const AssetCase& now)
+{
+    if (!isHis(sheet, now.team) || (!sheet.needs.empty() && !now.had))
+        return no("none");
+    if (!sheet.needs.empty() && !now.stands)
+        return no(now.cut ? "flag" : "destroyed");
+    if (!now.near)
+        return no("far");
+    AssetAnswer answer;
+    answer.whole = use.used > 0 ? use.wait : reloadOf(sheet, std::vector<int>(), 60.0f);
+    const double since = now.now - use.at;
+    answer.left = use.used > 0 && since >= 0.0 && since < use.wait ? static_cast<float>(use.wait - since) : 0.0f;
+    answer.ready = answer.left <= 0.0f;
+    answer.why = answer.ready ? "" : "cooldown";
+    return limits(sheet, use, now, answer);
+}
+
+AssetAnswer limited(const AssetSheet& sheet, const AssetUse& use, const AssetCase& now, const AssetAnswer& game)
+{
+    if (!isHis(sheet, now.team))
+        return no("none");
+    if (!game.ready && std::string(game.why) != "cooldown")
+        return game;
+    return limits(sheet, use, now, game);
+}
+
+float reloadOf(const AssetSheet& sheet, const std::vector<int>& notches, float base, float late, float times)
+{
+    float seconds = sheet.reloadTime >= 0.0f ? sheet.reloadTime : base;
+    for (std::size_t i = 0; i < sheet.dials.size(); ++i)
+        if (!sheet.dials[i].notches.empty())
+            seconds *= sheet.dials[i].notches[notchOf(sheet.dials[i], notches, i)].factor;
+    return (std::max)(5.0f, (seconds + (std::max)(0.0f, late)) * (std::max)(1.0f, times));
+}
+
+float valueOf(const AssetSheet& sheet, const std::vector<int>& notches, const std::string& what, float otherwise)
+{
+    const std::string name = lower(what);
+    for (std::size_t i = 0; i < sheet.dials.size(); ++i)
+    {
+        float chosen = 0.0f;
+        if (sheet.dials[i].name == name && !sheet.dials[i].notches.empty() && number(sheet.dials[i].notches[notchOf(sheet.dials[i], notches, i)].name, chosen))
+            return chosen;
+    }
+    for (const Number& one : kNumbers)
+        if (name == one.name)
+            return sheet.*one.field >= 0.0f ? sheet.*one.field : otherwise;
+    return otherwise;
+}
+
+Shot shotAt(float x, float y, float z, float height, float angle, float turn, float speed, float gravity)
+{
+    const float steep = (std::max)(10.0f, (std::min)(90.0f, angle)) * 0.017453293f, up = (std::max)(1.0f, height);
+    const float back = angle >= 89.5f ? 0.0f : up / std::tan(steep), away = std::sqrt(back * back + up * up), seconds = away / (std::max)(1.0f, speed);
+    Shot shot;
+    shot.x = x - back * std::cos(turn);
+    shot.y = y + up;
+    shot.z = z - back * std::sin(turn);
+    shot.vx = (x - shot.x) / seconds;
+    shot.vz = (z - shot.z) / seconds;
+    shot.vy = -up / seconds + 0.5f * std::fabs(gravity) * seconds;          // what it falls by itself in that time it need not be thrown
+    return shot;
+}
+
+void spread(int number, int all, float radius, unsigned int lot, float& x, float& z)
+{
+    if (all <= 1 || !(radius > 0.0f))
+    {
+        x = z = 0.0f;
+        return;
+    }
+    // Each has a ring of the same area; from one to the next by the golden angle, and a little beside it.
+    const unsigned int one = (lot + static_cast<unsigned int>(number) * 2654435761u) * 1103515245u + 12345u;
+    const float loose = static_cast<float>((one >> 16) & 1023u) / 1023.0f, turn = static_cast<float>(lot % 6283u) * 0.001f + 2.3999632f * static_cast<float>(number);
+    const float away = radius * std::sqrt((static_cast<float>(number) + loose) / static_cast<float>(all));
+    x = away * std::cos(turn);
+    z = away * std::sin(turn);
+}
+
+std::string tellOf(const AssetSheet& sheet)
+{
+    std::string line = safe(sheet.id) + "|" + std::to_string(sheet.kind) + "|" + std::to_string((sheet.standard ? 1 : 0) + (sheet.removed ? 2 : 0) + 4 * sheet.from) + "|" + shortest(sheet.radius)
+        + "|" + shortest(sheet.delay) + "|" + shortest(sheet.order) + "|" + shortest(sheet.duration) + "|" + shortest(sheet.reloadTime) + "|" + safe(sheet.needs) + "|" + safe(sheet.name) + "|" + safe(sheet.hint) + "|" + safe(sheet.icon);
+    for (const Dial& dial : sheet.dials)
+    {
+        line += "|" + safe(dial.name) + "|" + std::to_string(dial.start) + "|" + std::to_string(dial.notches.size());
+        for (const Notch& one : dial.notches)
+            line += "|" + safe(one.name) + "|" + shortest(one.factor);
+    }
+    return line + "|.";
+}
+
+bool readTold(const std::string& line, AssetSheet& sheet)
+{
+    const std::vector<std::string> fields = fieldsOf(line);
+    AssetSheet one;
+    float kind = 0.0f, flags = 0.0f;
+    if (fields.size() < 13 || fields.back() != "." || !isName(fields[0], 16) || !number(fields[1], kind) || kind < 0.0f || kind >= kAssetKinds || !number(fields[2], flags) || flags < 0.0f || flags > 11.0f
+        || !number(fields[3], one.radius) || !number(fields[4], one.delay) || !number(fields[5], one.order) || !number(fields[6], one.duration)
+        || !number(fields[7], one.reloadTime))
+        return false;
+    one.id = fields[0];
+    one.kind = static_cast<int>(kind);
+    one.standard = (static_cast<int>(flags) & 1) != 0;
+    one.removed = (static_cast<int>(flags) & 2) != 0;
+    one.from = static_cast<int>(flags) / 4;
+    one.needs = fields[8];
+    one.name = fields[9];
+    one.hint = fields[10];
+    one.icon = fields[11];
+    for (std::size_t at = 12; at + 1 < fields.size();)
+    {
+        Dial dial;
+        float start = 0.0f, count = 0.0f;
+        if (at + 3 >= fields.size() || !isName(fields[at], 12) || !number(fields[at + 1], start) || !number(fields[at + 2], count) || count < 1.0f || count > kMostNotches || start < 0.0f || start >= count
+            || one.dials.size() >= static_cast<std::size_t>(kMostDials) || at + 3 + 2 * static_cast<std::size_t>(count) >= fields.size())
+            return false;
+        dial.name = fields[at];
+        dial.start = static_cast<int>(start);
+        at += 3;
+        for (int i = 0; i < static_cast<int>(count); ++i, at += 2)
+        {
+            Notch notch;
+            notch.name = fields[at];
+            if (!isName(notch.name, 12) || !number(fields[at + 1], notch.factor) || !(notch.factor >= 0.05f && notch.factor <= 20.0f))
+                return false;
+            dial.notches.push_back(notch);
+        }
+        one.dials.push_back(dial);
+    }
+    sheet = one;
+    return true;
+}
+
+} // namespace command
+} // namespace hfe
+} // namespace dice

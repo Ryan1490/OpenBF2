@@ -4,6 +4,7 @@
 
 #include "ArtilleryHandler.h"
 #include "../../Command/PostFlags.h"           // [CHOSEN, not recovered] docs/commander.md
+#include "../../Command/AssetEngine.h"         // [CHOSEN, not recovered] docs/command-assets.md
 #include "../../../Platform/X87Compat.h"
 #include "ArtilleryArithmetic.h"
 
@@ -278,7 +279,9 @@ void ArtilleryHandler::findArtilleryPieces()
         }
     }
 
-    m_minIntervalTicks = static_cast<int>(longestInterval * 30.0f);
+    m_mostGuns = m_mostGuns > static_cast<int>(m_artillery.size()) ? m_mostGuns : static_cast<int>(m_artillery.size());
+    m_ownInterval = longestInterval;        // [CHOSEN, not recovered] docs/command-assets.md: a mod can have written another one, that of the last salvo goes on
+    m_minIntervalTicks = static_cast<int>(command::waitOf(m_team, command::AssetArtillery, longestInterval) * 30.0f);
 }
 
 // BF2.exe 0x005C55E0; bf2_w32ded.exe 0x00563F10; ELF 0x0816CE20.
@@ -377,6 +380,7 @@ bool ArtilleryHandler::setTarget(IObject* target)
 {
     int attempts = 0;
     int successes = 0;
+    int shell = 0;                          // [CHOSEN, not recovered] docs/command-assets.md
 
     for (std::list<ArtilleryObjectStruct>::iterator it = m_artillery.begin();
          it != m_artillery.end(); ++it)
@@ -419,9 +423,11 @@ bool ArtilleryHandler::setTarget(IObject* target)
             it->horizontalTurnObject->initMission(horizontalDirection);
             it->verticalTurnObject->initMission(verticalDirection);
 
+            firearm->setOwnBurst(command::shellsEach(m_team, m_mostGuns));      // [CHOSEN, not recovered] docs/command-assets.md
             for (int projectile = 0; projectile < firearm->getBurstSize(); ++projectile)
             {
                 Vec3 deviatedTarget = weapon->deviatePosition(to, projectile);
+                command::aside(m_team, shell++, static_cast<int>(m_artillery.size()) * firearm->getBurstSize(), to, deviatedTarget);    // [CHOSEN, not recovered] likewise
                 Vec3 ignoredHorizontal = Vec3::getZero();
                 Vec3 ignoredVertical = Vec3::getZero();
                 calcArtilleryAngles(from, deviatedTarget, firearm->getVelocity(), gravity,
@@ -566,6 +572,9 @@ void ArtilleryHandler::requestFire()
         return;
     }
 
+    // [CHOSEN, not recovered] docs/command-assets.md. Retail: 60 ticks, and what the guns have.
+    m_fireDelayTicks = static_cast<int>(command::lasting(m_team, command::AssetArtillery, "delay", 2.0f) * 30.0f);
+    m_minIntervalTicks = static_cast<int>(command::used(m_team, command::AssetArtillery, m_ownInterval) * 30.0f);
     m_firePending = true;
     m_fireAtTick = WorldPref::getTickCount() + m_fireDelayTicks;
     IObject* target = m_targetObject.get();

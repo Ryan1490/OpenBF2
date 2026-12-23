@@ -1,0 +1,345 @@
+// [CHOSEN, not recovered] docs/command-assets.md: what a mod writes in Command/*.con, what it costs to use it, and what a player is told of it. Without the
+// engine and without files of the game.
+#include "../BF2/Game/Command/AssetBook.h"
+
+#include <cmath>
+#include <cstdio>
+
+using namespace dice::hfe::command;
+
+namespace {
+
+int s_failed = 0;
+
+void check(bool holds, const char* what)
+{
+    if (holds)
+        return;
+    ++s_failed;
+    std::printf("FAILED: %s\n", what);
+}
+
+bool near(float a, float b) { return std::fabs(a - b) < 0.01f; }
+
+const AssetSheet& of(const AssetBook& book, const char* id)
+{
+    static const AssetSheet s_none;
+    const AssetSheet* const found = book.find(id);
+    if (!found)
+        std::printf("no asset %s\n", id);
+    return found ? *found : s_none;
+}
+
+void nothingWritten()
+{
+    AssetBook book;
+    book.read("", "Command/a.con");
+    check(book.finish().empty(), "nothing is wrong with nothing");
+    check(book.all().size() == 5, "the five of the game");
+    check(book.all()[AssetScan].id == "scan" && book.all()[AssetDrone].id == "drone" && book.all()[AssetArtillery].id == "artillery" && book.all()[AssetCrate].id == "crate"
+              && book.all()[AssetVehicle].id == "vehicle", "in the order of the game");
+    for (const AssetSheet& one : book.all())
+        check(one.standard && one.reloadTime < 0.0f && one.duration < 0.0f && one.radius < 0.0f && one.dials.empty() && one.charges < 0.0f, "and nothing about them has changed");
+    check(!book.changes(), "a mod without lines has the original");
+    check(of(book, "scan").needs == "satellite" && of(book, "drone").needs == "uav" && of(book, "artillery").needs == "guns" && of(book, "crate").needs.empty(), "each with what it hangs on");
+}
+
+void edited()
+{
+    AssetBook book;
+    book.read("rem the drone\n"
+              "commandAsset.edit drone\r\n"
+              "commandAsset.duration 45\n"
+              "  CommandAsset.reloadTime   60 \n"
+              "commandAsset.radius 120\n"
+              "ObjectTemplate.create Something\n"
+              "commandAsset.edit crate\n"
+              "commandAsset.reloadTime 30\n",
+              "Command/a.con");
+    check(book.finish().empty(), "all of it is understood");
+    check(near(of(book, "drone").duration, 45) && near(of(book, "drone").reloadTime, 60) && near(of(book, "drone").radius, 120), "its values");
+    check(near(of(book, "crate").reloadTime, 30) && of(book, "crate").duration < 0.0f, "each has its own");
+    check(book.changes(), "something is different now");
+    book.read("commandAsset.edit drone\ncommandAsset.radius 80\n", "Levels/x/Command/a.con");
+    check(near(of(book, "drone").radius, 80) && near(of(book, "drone").duration, 45), "a map changes what the mod has, line by line");
+}
+
+void dials()
+{
+    AssetBook book;
+    book.read("commandAsset.edit artillery\n"
+              "commandAsset.reloadTime 60\n"
+              "commandAsset.choice shells 4 x0.6\n"
+              "commandAsset.choice shells 8 x1\n"
+              "commandAsset.choice shells 16 x1.8\n"
+              "commandAsset.choice radius 25 x1.3\n"
+              "commandAsset.choice radius 50 x1\n"
+              "commandAsset.choice radius 90 x1.1\n"
+              "commandAsset.start shells 8\n"
+              "commandAsset.start radius 50\n",
+              "Command/a.con");
+    check(book.finish().empty(), "dials are understood");
+    const AssetSheet& guns = of(book, "artillery");
+    check(guns.dials.size() == 2 && guns.dials[0].name == "shells" && guns.dials[0].notches.size() == 3 && guns.dials[0].start == 1 && guns.dials[1].start == 1, "two dials, each with where it stands");
+    check(near(reloadOf(guns, { 2, 2 }, 30.0f), 60 * 1.8f * 1.1f), "16 shells over 90 metres: 1 min 59");
+    check(near(reloadOf(guns, { 1, 1 }, 30.0f), 60), "as it stands: what is written");
+    check(near(reloadOf(guns, {}, 30.0f), 60) && near(reloadOf(guns, { 9, -4 }, 30.0f), 60), "who says nothing, or nonsense, has it as it stands");
+    check(near(valueOf(guns, { 2, 0 }, "shells", 5.0f), 16) && near(valueOf(guns, { 2, 0 }, "radius", 5.0f), 25) && near(valueOf(guns, { 2, 0 }, "rhythm", 5.0f), 5), "what has been chosen; what has no dial is as it was");
+    check(near(reloadOf(guns, { 0, 1 }, 30.0f, 15.0f), 60 * 0.6f + 15.0f), "a damaged post costs seconds more");
+    check(near(reloadOf(guns, { 0, 1 }, 30.0f, 15.0f, 2.0f), (60 * 0.6f + 15.0f) * 2.0f), "away from it twice as long");
+    AssetBook plain;
+    plain.finish();
+    check(near(reloadOf(of(plain, "artillery"), {}, 30.0f), 30), "a mod that writes nothing keeps what its guns have");
+    check(near(reloadOf(of(plain, "artillery"), {}, 1.0f), 5), "never below five seconds");
+    check(near(valueOf(of(book, "artillery"), {}, "delay", 2.0f), 2), "a value that nobody has written");
+}
+
+void added()
+{
+    AssetBook book;
+    book.read("commandAsset.create tomahawk strike\n"
+              "commandAsset.name \"Missile de croisi\xC3\xA8re\"\n"
+              "commandAsset.needs satellite\n"
+              "commandAsset.projectile bgm109_tomahawk\n"
+              "commandAsset.shells 1\n"
+              "commandAsset.delay 12\n"
+              "commandAsset.reloadTime 300\n"
+              "commandAsset.safe 120\n"
+              "commandAsset.speed 70\n"
+              "commandAsset.create truck drop\n"
+              "commandAsset.object us_truck ch_truck\n"
+              "commandAsset.from anywhere\n"
+              "commandAsset.charges 3\n"
+              "commandAsset.first 60\n",
+              "Command/t.con");
+    check(book.finish().empty(), "assets of a mod are understood");
+    check(book.all().size() == 7 && book.all()[5].id == "tomahawk" && !book.all()[5].standard && book.all()[5].kind == KindStrike, "after the five");
+    const AssetSheet& missile = of(book, "tomahawk");
+    check(missile.name == "Missile de croisi\xC3\xA8re" && missile.projectile == "bgm109_tomahawk" && near(missile.shells, 1) && near(missile.delay, 12) && near(missile.safe, 120) && near(missile.speed, 70), "with their values");
+    check(missile.from == FromPost && of(book, "truck").from == FromAnywhere && of(book, "scan").from == FromPost && of(book, "crate").from == FromLink, "from where they can be asked for");
+    check(of(book, "truck").object[0] == "us_truck" && of(book, "truck").object[1] == "ch_truck" && near(of(book, "truck").charges, 3) && near(of(book, "truck").first, 60), "an object for each side");
+    check(of(book, "truck").name == "truck", "without a name it is called as it is written");
+    check(book.indexOf("tomahawk") == 5 && book.indexOf("scan") == AssetScan && book.indexOf("nobody") == -1, "each has its number");
+    book.read("commandAsset.create one drop\ncommandAsset.object crate\n", "Command/u.con");
+    check(book.finish().empty() && of(book, "one").object[1] == "crate", "one object is for both");
+}
+
+void wrong()
+{
+    AssetBook book;
+    book.read("commandAsset.radius 40\n"                        // of what?
+              "commandAsset.edit tank\n"                        // there is none
+              "commandAsset.radius 41\n"                        // still of nothing, and one word is enough
+              "commandAsset.edit drone\n"
+              "commandAsset.radius many\n"
+              "commandAsset.radius 90000\n"
+              "commandAsset.radus 50\n"
+              "commandAsset.projectile bomb\n"                  // a drone has none
+              "commandAsset.choice radius 50\n"                 // what does it cost?
+              "commandAsset.choice radius 50 x-1\n"
+              "commandAsset.start radius 70\n"
+              "commandAsset.duration 20\n"
+              "commandAsset.create drone strike\n"              // there is one already
+              "commandAsset.create big\n"
+              "commandAsset.create big bomber\n"
+              "commandAsset.create a|b strike\n"
+              "commandAsset.create empty strike\n"              // never says what falls
+              "commandAsset.create hollow drop\n"
+              "commandAsset.create good strike\n"
+              "commandAsset.projectile shell\n",
+              "Command/w.con");
+    const std::vector<std::string> said = book.finish();
+    check(near(of(book, "drone").duration, 20) && of(book, "drone").radius < 0.0f && of(book, "drone").dials.empty(), "a line that makes no sense changes nothing, the good ones count");
+    check(book.all().size() == 6 && book.find("good") && !book.find("empty") && !book.find("hollow") && !book.find("big"), "what cannot work is not there, the rest is");
+    check(said.size() == 15, "each of them is told once");
+    for (const std::string& one : said)
+        check(one.compare(0, 14, "Command/w.con:") == 0, "with its file");
+    check(!said.empty() && said[0].compare(0, 16, "Command/w.con:1:") == 0, "and its line");
+}
+
+void limits()
+{
+    AssetBook book;
+    std::string text;
+    for (int i = 0; i < 60; ++i)
+        text += "commandAsset.create a" + std::to_string(i) + " strike\ncommandAsset.projectile p\n";
+    text += "commandAsset.edit a1\n";
+    for (int i = 0; i < 20; ++i)
+        text += "commandAsset.choice shells " + std::to_string(i + 1) + " x1\n";
+    for (int i = 0; i < 9; ++i)
+        text += "commandAsset.choice d" + std::to_string(i) + " 1 x1\n";
+    book.read(text, "Command/l.con");
+    check(!book.finish().empty(), "too much is told");
+    check(book.all().size() == static_cast<std::size_t>(kMostAssets), "no more than there can be numbers for");
+    check(of(book, "a1").dials.size() == static_cast<std::size_t>(kMostDials) && of(book, "a1").dials[0].notches.size() == static_cast<std::size_t>(kMostNotches), "nor more dials and notches than a page has room for");
+}
+
+void taken()
+{
+    AssetBook book;
+    book.read("commandAsset.remove scan\ncommandAsset.create x strike\ncommandAsset.projectile p\ncommandAsset.remove x\ncommandAsset.remove nobody\n", "Command/r.con");
+    check(book.finish().size() == 1, "one of them is not there");
+    check(book.all().size() == 5 && of(book, "scan").removed && !book.find("x"), "one of the five keeps its number and is off, another one is gone");
+    check(book.changes(), "that is a change");
+    AssetBook other;
+    other.read("commandAsset.create x strike\ncommandAsset.projectile p\n", "Command/s.con");
+    other.finish();
+    other.leaveOut("scan");
+    other.leaveOut("x");
+    check(other.all().size() == 5 && !other.find("x"), "one that the game cannot make is taken out, one of the five is not");
+}
+
+void told()
+{
+    AssetBook book;
+    book.read("commandAsset.create tomahawk strike\ncommandAsset.name \"Missile | 1\"\ncommandAsset.hint \"Falls after 12 s\"\ncommandAsset.icon Menu/missile.tga\ncommandAsset.projectile p\ncommandAsset.radius 40\ncommandAsset.reloadTime 90\n"
+              "commandAsset.choice shells 1 x1\ncommandAsset.choice shells 3 x2.5\ncommandAsset.start shells 3\ncommandAsset.from anywhere\ncommandAsset.needs satellite\n",
+              "Command/t.con");
+    book.finish();
+    const AssetSheet& sent = of(book, "tomahawk");
+    AssetSheet got;
+    check(readTold(tellOf(sent), got), "what is sent can be read");
+    check(got.id == sent.id && got.kind == sent.kind && got.name == sent.name && got.hint == sent.hint && got.icon == sent.icon && near(got.radius, 40) && near(got.reloadTime, 90) && got.duration < 0.0f && got.from == FromAnywhere && got.needs == "satellite", "it is the same there");
+    check(got.dials.size() == 1 && got.dials[0].notches.size() == 2 && got.dials[0].notches[1].name == "3" && near(got.dials[0].notches[1].factor, 2.5f) && got.dials[0].start == 1, "with its dials");
+    check(got.projectile.empty(), "what falls is the business of the server");
+    AssetSheet bad;
+    check(!readTold("", bad) && !readTold("nonsense", bad) && !readTold(tellOf(sent).substr(0, 9), bad), "half a line is nothing");
+    const std::string whole = tellOf(sent);
+    for (std::size_t i = 0; i < whole.size(); ++i)          // whatever comes over the network, it does not fall
+    {
+        std::string hurt = whole;
+        hurt[i] = static_cast<char>(hurt[i] ^ 0x15);
+        AssetSheet any;
+        readTold(hurt, any);
+        readTold(whole.substr(0, i), any);
+        check(any.dials.size() <= static_cast<std::size_t>(kMostDials), "never more than there can be");
+    }
+}
+
+void falling()
+{
+    for (const float angle : { 90.0f, 60.0f, 20.0f })
+        for (const float gravity : { 0.0f, 14.7f, 73.5f })
+        {
+            const Shot shot = shotAt(100.0f, 50.0f, -30.0f, 400.0f, angle, 1.0f, 150.0f, gravity);
+            float x = shot.x, y = shot.y, z = shot.z, vy = shot.vy;
+            for (int i = 0; i < 200000 && y > 50.0f; ++i)               // step by step, as the engine lets it fall
+            {
+                const float step = 0.0005f;
+                x += shot.vx * step;
+                y += vy * step;
+                z += shot.vz * step;
+                vy -= gravity * step;
+            }
+            check(std::fabs(x - 100.0f) < 1.5f && std::fabs(z + 30.0f) < 1.5f, "it falls where it is wanted, whatever its weight");
+            check(near(shot.y, 450.0f), "from as high as it is written");
+        }
+    float x = 0.0f, z = 0.0f, far = 0.0f, other = 0.0f;
+    spread(0, 1, 40.0f, 7u, x, z);
+    check(x == 0.0f && z == 0.0f, "a single one falls on the place itself");
+    int inner = 0;
+    for (int i = 0; i < 16; ++i)
+    {
+        spread(i, 16, 40.0f, 7u, x, z);
+        const float away = std::sqrt(x * x + z * z);
+        far = away > far ? away : far;
+        inner += away < 20.0f ? 1 : 0;
+        check(away <= 40.01f, "none outside of the circle");
+    }
+    check(far > 30.0f && inner >= 3 && inner <= 6, "all over it, a quarter in the inner half");
+    spread(3, 16, 40.0f, 8u, other, z);
+    spread(3, 16, 40.0f, 7u, x, z);
+    check(!near(x, other), "another strike falls otherwise");
+}
+
+void judged()
+{
+    AssetBook book;
+    book.read("commandAsset.create truck drop\ncommandAsset.object truck\ncommandAsset.needs satellite\ncommandAsset.reloadTime 90\ncommandAsset.first 60\ncommandAsset.charges 2\ncommandAsset.minPlayers 4\n"
+              "commandAsset.team 2\n",
+              "Command/j.con");
+    book.finish();
+    const AssetSheet& truck = of(book, "truck");
+    AssetUse use;
+    AssetCase now;
+    now.now = 1000.0;
+    now.round = 900.0;
+    now.team = 2;
+    now.players = 10;
+    AssetAnswer said = judge(truck, use, now);
+    check(said.ready && said.why[0] == '\0', "all of it is there: ready");
+    now.team = 1;
+    check(std::string(judge(truck, use, now).why) == "none" && !judge(truck, use, now).ready, "the other side does not have it");
+    now.team = 2;
+    now.had = false;
+    check(std::string(judge(truck, use, now).why) == "none", "a map without the post does not speak of it");
+    now.had = true;
+    now.stands = false;
+    check(std::string(judge(truck, use, now).why) == "destroyed", "the post is down");
+    now.cut = true;
+    check(std::string(judge(truck, use, now).why) == "flag", "or it stands at a flag that is lost");
+    now.cut = false;
+    now.stands = true;
+    now.near = false;
+    check(std::string(judge(truck, use, now).why) == "far", "he is too far away");
+    now.near = true;
+    now.players = 3;
+    check(std::string(judge(truck, use, now).why) == "few", "too few are there");
+    now.players = 4;
+    now.round = 970.0;
+    said = judge(truck, use, now);
+    check(!said.ready && std::string(said.why) == "cooldown" && near(said.left, 30) && near(said.whole, 60), "not in the first minute of the round");
+    now.round = 900.0;
+    use.at = 980.0;
+    use.wait = 90.0f;
+    use.used = 1;
+    said = judge(truck, use, now);
+    check(!said.ready && std::string(said.why) == "cooldown" && near(said.left, 70) && near(said.whole, 90), "it has just been used");
+    now.now = 1071.0;
+    check(judge(truck, use, now).ready, "and is ready again");
+    use.used = 2;
+    check(std::string(judge(truck, use, now).why) == "empty", "there were two of them");
+    now.now = 100.0;                            // the clock has begun again
+    check(std::string(judge(truck, use, now).why) == "empty", "and that does not bring them back");
+
+    // One of the five: what the game says of it, and then what the mod wants.
+    AssetBook five;
+    five.read("commandAsset.edit scan\ncommandAsset.charges 1\ncommandAsset.edit drone\ncommandAsset.team 1\ncommandAsset.remove crate\ncommandAsset.edit artillery\ncommandAsset.first 120\n", "Command/k.con");
+    five.finish();
+    AssetAnswer game;
+    game.ready = true;
+    game.why = "";
+    AssetCase here;
+    here.now = 1000.0;
+    here.round = 990.0;
+    here.team = 2;
+    here.players = 1;
+    AssetUse none, once;
+    once.used = 1;
+    check(limited(of(five, "scan"), none, here, game).ready && std::string(limited(of(five, "scan"), once, here, game).why) == "empty", "one scan and no more");
+    check(std::string(limited(of(five, "drone"), none, here, game).why) == "none" && std::string(limited(of(five, "crate"), none, here, game).why) == "none", "not for this side, or not at all");
+    said = limited(of(five, "artillery"), none, here, game);
+    check(std::string(said.why) == "cooldown" && near(said.left, 110) && !said.ready, "the guns wait two minutes at first");
+    game.ready = false;
+    game.why = "destroyed";
+    check(std::string(limited(of(five, "scan"), once, here, game).why) == "destroyed", "what the game says no to stays no");
+    check(limited(of(five, "vehicle"), none, here, AssetAnswer()).why == std::string("none"), "what it does not have it does not get");
+}
+
+} // anonymous namespace
+
+int main()
+{
+    nothingWritten();
+    edited();
+    dials();
+    added();
+    wrong();
+    limits();
+    taken();
+    told();
+    judged();
+    falling();
+    std::printf(s_failed ? "asset book: %d check(s) failed\n" : "asset book: all checks passed\n", s_failed);
+    return s_failed ? 1 : 0;
+}

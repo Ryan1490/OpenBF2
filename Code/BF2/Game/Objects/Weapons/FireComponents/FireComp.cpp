@@ -436,7 +436,7 @@ unsigned int FireComp::getSequenceNr() { return m_sequenceNumber; }
 io::PlayerInputMap FireComp::getFireInput() const { return m_template->getFireInput(); }
 io::PlayerInputMap FireComp::getAltFireInput() const { return m_template->getAltFireInput(); }
 int FireComp::getRoundsPerMinute() const { return m_template->getRoundsPerMinute(); }
-int FireComp::getBurstSize() const { return m_template->getBurstSize(); }
+int FireComp::getBurstSize() const { return m_ownBurst > 0 ? m_ownBurst : m_template->getBurstSize(); }      // [CHOSEN, not recovered] m_ownBurst
 
 void FireComp::setFireState(FireState state) { m_fireState = state; }
 
@@ -505,7 +505,7 @@ void FireComp::fireComplete(unsigned int)
 
     if (m_fireRate == static_cast<FireRate>(1))
     {
-        if (m_sequenceNumber >= static_cast<unsigned int>(m_template->getBurstSize() - 1))
+        if (m_sequenceNumber >= static_cast<unsigned int>((m_ownBurst > 0 ? m_ownBurst : m_template->getBurstSize()) - 1))
         {
             m_sequenceNumber = 0;
         }
@@ -576,7 +576,7 @@ bool FireComp::preUpdate()
 
 void FireComp::outOfAmmo(bool)
 {
-    m_sequenceNumber = static_cast<unsigned int>(m_template->getBurstSize() - 1);
+    m_sequenceNumber = static_cast<unsigned int>((m_ownBurst > 0 ? m_ownBurst : m_template->getBurstSize()) - 1);
 }
 
 void FireComp::reload(ReloadState state)

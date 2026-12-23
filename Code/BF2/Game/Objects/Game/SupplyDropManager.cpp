@@ -6,6 +6,7 @@
 #include <string>
 #include <vector>
 
+#include "../../Command/AssetEngine.h"          // [CHOSEN, not recovered] docs/command-assets.md
 #include "../../../Core/Ids.h"
 #include "../../../Core/EventManager.h"
 #include "../../../Core/System.h"
@@ -77,12 +78,13 @@ bool SupplyDropManager::requestSupplyDrop(unsigned char team, Vec2& where)
         return false;
 
     const float now = static_cast<float>(g_system->getExactTime());
-    if (now - m_lastDropTimes[index] < 59.900002f)
+    if (now - m_lastDropTimes[index] < command::waitOf(team, command::AssetCrate, 59.900002f))      // [CHOSEN, not recovered] docs/command-assets.md: retail has the number alone
         return false;
 
     m_lastDropTimes[index] = now;
     if (game->queryInterface(IID_IGameServer))
     {
+        command::used(team, command::AssetCrate, 59.900002f);
         spawnSupplyDrop(team, where);
         return true;
     }

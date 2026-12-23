@@ -302,6 +302,7 @@ public:
     virtual bool ownsProjectile(IObject*) const;
     virtual bool releaseProjectile(IObject*);
     virtual int getBurstSize() const;
+    void setOwnBurst(int shells) { m_ownBurst = shells; }       // [CHOSEN, not recovered] docs/command-assets.md
     virtual std::vector<IObject*>* getFiredProjectiles();
     virtual int getDummyShotsFired() const;
     virtual int getLastFiredProjectileId() const;
@@ -329,6 +330,7 @@ protected:
     unsigned int m_fireAtTick;
     unsigned int m_reloadAtTick;
     unsigned int m_sequenceNumber;
+    int          m_ownBurst = 0;            // [CHOSEN, not recovered] docs/command-assets.md: shells of this one gun, 0: as its template has it
     int m_maxShots;
 
     // setMaxShots' signed second argument; ExplosivesFireComp tests this count.

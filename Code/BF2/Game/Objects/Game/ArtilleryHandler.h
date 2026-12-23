@@ -46,6 +46,7 @@ public:
     float getSecondsLeft() const;
 
 private:
+    float m_ownInterval = 0.0f;             // [CHOSEN, not recovered] docs/command-assets.md: seconds, as the tweaks of the guns have it
     void findHelperObjects(ArtilleryObjectStruct& artillery);
     bool calcArtilleryAngles(Vec3& from, Vec3& to, float velocity, float gravity,
                              RemoteControlledObject* horizontalTurnObject,
@@ -54,6 +55,7 @@ private:
                              Vec3& verticalDirection);
     void reportFire(const Vec3& position, bool accepted);
 
+    int                              m_mostGuns = 0;        // [CHOSEN, not recovered] docs/command-assets.md: that ever stood at once, in this round
     std::list<ArtilleryObjectStruct> m_artillery;
     int                              m_team;
     WeakPtr<IObject>                 m_targetObject;
