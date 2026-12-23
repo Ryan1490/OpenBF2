@@ -97,7 +97,8 @@ float valueOf(const AssetSheet& sheet, const std::vector<int>& notches, const st
 // Where the shells of a strike come from and how fast, so that each of them falls where it is wanted.
 struct Shot { float x = 0.0f, y = 0.0f, z = 0.0f, vx = 0.0f, vy = 0.0f, vz = 0.0f; };
 // To x, y, z, from `height` metres above it, `angle` degrees against the ground, out of the direction `turn`, at about `speed` metres a second; `gravity`: of that shell, metres a second a second.
-Shot shotAt(float x, float y, float z, float height, float angle, float turn, float speed, float gravity);
+// `least`: it begins no slower. The engine of a missile pushes it where its nose points until it is that fast (GenericProjectile): then it has nothing to add, and falls like any other.
+Shot shotAt(float x, float y, float z, float height, float angle, float turn, float speed, float gravity, float least = 0.0f);
 // The place of shell `number` in a circle of `radius` metres: spread evenly, and never twice the same strike.
 void spread(int number, int all, float radius, unsigned int lot, float& x, float& z);
 

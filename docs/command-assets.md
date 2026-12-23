@@ -35,10 +35,10 @@ that time before he fires. `start` is where the dial stands at first, and what t
 ## Add one
 
 ```
-commandAsset.create tomahawk strike
+commandAsset.create missile strike
 commandAsset.name "Cruise missile"
 commandAsset.needs satellite
-commandAsset.projectile bgm109_tomahawk
+commandAsset.projectile my_cruise_missile
 commandAsset.speed 70
 commandAsset.delay 6
 commandAsset.reloadTime 300

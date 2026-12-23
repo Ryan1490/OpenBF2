@@ -12,6 +12,8 @@
 #include "../Objects/ObjectLayoutAccess.h"
 #include "../Objects/Base/SimpleObjectTemplate.h"
 #include "../Objects/Game/PlayerControlObject.h"
+#include "../Objects/Game/TargetObject.h"
+#include "../Objects/TargetObjectTemplate.h"
 #include "../Objects/Projectiles/GenericProjectile.h"
 #include "../Objects/Projectiles/GenericProjectileTemplate.h"
 #include "../../Core/Ids.h"
@@ -74,6 +76,8 @@ std::vector<int> s_chosen[2];
 double s_round = 0.0;
 std::vector<Falling> s_falling;
 std::vector<Salvo> s_salvos;
+struct Aimed { WeakPtr<world::IObject> target; double until = 0.0; };          // what a guided missile looks for, and when it is of no more use
+std::vector<Aimed> s_aimed;
 struct Traced { int object = -1; Vec3 last = { 0.0f, 0.0f, 0.0f }, wanted = { 0.0f, 0.0f, 0.0f }; double said = 0.0; unsigned int id = 0; };     // with OPENBF2_MENU_TRACE: where a shell has really gone
 std::vector<Traced> s_traced;
 bool tells()
@@ -177,7 +181,8 @@ void shoot(const Salvo& salvo)
     const float tx = salvo.at.x + x, tz = salvo.at.z + z;
     const world::SimpleObjectTemplate* const simple = static_cast<const world::SimpleObjectTemplate*>(const_cast<world::IObjectTemplate*>(salvo.made)->queryImplementation(world::CID_SimpleObjectTemplate));
     const float gravity = static_cast<world::IPhysicsSystem*>(world::basicPhysicsSystem)->getGravity() * (simple ? simple->getGravityModifier() : 1.0f);
-    const Shot shot = shotAt(tx, landAt(tx, tz), tz, salvo.height, salvo.angle, salvo.turn, salvo.speed, gravity);
+    const world::GenericProjectileTemplate* const flies = static_cast<const world::GenericProjectileTemplate*>(const_cast<world::IObjectTemplate*>(salvo.made)->queryImplementation(world::CID_GenericProjectileTemplate));
+    const Shot shot = shotAt(tx, landAt(tx, tz), tz, salvo.height, salvo.angle, salvo.turn, salvo.speed, gravity, flies && flies->getThrust() > 0.0f ? flies->getThrustLimit() : 0.0f);
     const float flat = std::sqrt(shot.vx * shot.vx + shot.vz * shot.vz);
     Mat4 way = Mat4::getIdentity();
     setRotationZXY(way, 0.0f, std::atan2(shot.vy, flat) * 57.295776f, flat > 0.01f ? -std::atan2(shot.vx, shot.vz) * 57.295776f : 0.0f);
@@ -215,6 +220,24 @@ void shoot(const Salvo& salvo)
     }
 }
 
+// As ArtilleryHandler has one for each side: on the server alone, for the missile is what the network carries.
+void aimAt(const Vec3& at, double until)
+{
+    world::TargetObjectTemplate* const made = static_cast<world::TargetObjectTemplate*>(world::objectTemplateManager->getTemplate(std::string("UniqueTarget")));
+    world::TargetObject* const target = made && made->getTargetType() == 3 ? static_cast<world::TargetObject*>(made->createObject()) : 0;
+    if (!target)
+        return;
+    target->init();
+    Vec3 place = at;
+    place.y = landAt(at.x, at.z);
+    target->setAbsolutePosition(place);
+    target->setTargetActive(true, true);
+    Aimed one;
+    one.target = target->getWeakPtr();
+    one.until = until;
+    s_aimed.push_back(one);
+}
+
 const char* strike(int team, const AssetSheet& sheet, const std::vector<int>& notches, const Vec3& at, int player)
 {
     Salvo one;
@@ -236,6 +259,10 @@ const char* strike(int team, const AssetSheet& sheet, const std::vector<int>& no
     one.player = player;
     one.next = now() + valueOf(sheet, notches, "delay", 3.0f);
     s_salvos.push_back(one);
+    // One that looks for the "unique target" of a commander (seek.targetType TTUnique, as the cruise missile of AIX) would else go where the guns have fired last.
+    const world::GenericProjectileTemplate* const flies = static_cast<const world::GenericProjectileTemplate*>(const_cast<world::IObjectTemplate*>(one.made)->queryImplementation(world::CID_GenericProjectileTemplate));
+    if (flies && flies->getThrust() > 0.0f)
+        aimAt(at, one.next + one.rhythm * static_cast<float>(one.shells) + 20.0);
     return 0;
 }
 
@@ -314,6 +341,10 @@ void usesAnew(double time)
         s_chosen[team].clear();
     }
     s_round = time;
+    for (const Aimed& one : s_aimed)                // that is ours alone
+        if (world::IObject* const target = one.target.get())
+            game->destroyObject(target);
+    s_aimed.clear();
     s_falling.clear();                              // the game takes away what is there
     s_salvos.clear();
 }
@@ -443,6 +474,15 @@ const char* letFall(int team, const AssetSheet& sheet, const std::vector<int>& n
 
 void followFalling(double time)
 {
+    for (std::size_t i = 0; i < s_aimed.size();)
+        if (time < s_aimed[i].until && s_aimed[i].target.get())
+            static_cast<world::TargetObject*>(s_aimed[i++].target.get())->setTargetActive(true, false);         // else it goes out after a while
+        else
+        {
+            if (world::IObject* const target = s_aimed[i].target.get())
+                game->destroyObject(target);
+            s_aimed.erase(s_aimed.begin() + i);
+        }
     for (std::size_t i = 0; i < s_traced.size();)
         if (still(s_traced[i]))
         {

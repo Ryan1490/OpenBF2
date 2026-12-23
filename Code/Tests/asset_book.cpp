@@ -234,6 +234,21 @@ void falling()
             check(std::fabs(x - 100.0f) < 1.5f && std::fabs(z + 30.0f) < 1.5f, "it falls where it is wanted, whatever its weight");
             check(near(shot.y, 450.0f), "from as high as it is written");
         }
+    for (const float least : { 40.0f, 70.0f, 300.0f })
+    {
+        const Shot shot = shotAt(0.0f, 0.0f, 0.0f, 400.0f, 75.0f, 0.5f, 70.0f, 19.9f, least);
+        check(std::sqrt(shot.vx * shot.vx + shot.vy * shot.vy + shot.vz * shot.vz) >= least, "a missile begins as fast as its own engine would make it");
+        float px = shot.x, py = shot.y, pz = shot.z, vy = shot.vy;
+        for (int i = 0; i < 200000 && py > 0.0f; ++i)
+        {
+            const float step = 0.0005f, before = vy;
+            px += shot.vx * step;
+            pz += shot.vz * step;
+            vy -= 19.9f * step;
+            py += 0.5f * (before + vy) * step;
+        }
+        check(std::fabs(px) < 1.5f && std::fabs(pz) < 1.5f, "and still falls where it is wanted");
+    }
     float x = 0.0f, z = 0.0f, far = 0.0f, other = 0.0f;
     spread(0, 1, 40.0f, 7u, x, z);
     check(x == 0.0f && z == 0.0f, "a single one falls on the place itself");
