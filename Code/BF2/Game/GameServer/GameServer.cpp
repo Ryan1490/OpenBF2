@@ -18,6 +18,9 @@
 #include "../MatchRulesEngine.h"         // [CHOSEN, not recovered] serverStarts
 #include "../Career/CareerEngine.h"      // [CHOSEN, not recovered] docs/career.md
 #include "../Kits/KitEngine.h"           // [CHOSEN, not recovered] docs/kits.md
+#include "../Combat/CombatEngine.h"      // [CHOSEN, not recovered] docs/combat.md
+#include "../Orders/PlanEngine.h"      // [CHOSEN, not recovered] docs/battle-plan.md
+#include "../Records/RecordEngine.h"   // [CHOSEN, not recovered] docs/records.md
 #include "../Squads/SquadEngine.h"       // [CHOSEN, not recovered] docs/squads.md
 #include "../Kits/KitContentsEvent.h"    // ditto
 #if !DEDICATED
@@ -98,6 +101,7 @@
 #include "../Common/StringManager.h"           // StringReceivedEvent - handleNetworkEvent arm 11
 #include "../Weather/WeatherEngine.h"          // [CHOSEN, not recovered] docs/weather.md
 #include "../Common/DataBlockManager.h"        // DataBlockReadyEvent - handleDataBlock's node
+#include "../Command/CommandServer.h"          // [CHOSEN, not recovered] docs/bot-commander.md
 #include <cstring>                             // strlen - arm 19's "\n"
 #include <cctype>                              // isupper / tolower - handleClientInfo's name hash
 #include "../../IO/Network/NetworkStats.h"     // BasicNetworkStats lifetime, samplers and aggregate update
@@ -1094,6 +1098,12 @@ void GameServer::handleDataBlock(EventNode* node, void* /*data*/)
         kits::lookReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
     else if (blockEventId == squads::kWishBlock)                // [CHOSEN, not recovered] docs/squads.md
         squads::wishReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
+    else if (blockEventId == command::kOrderBlock)              // [CHOSEN, not recovered] docs/bot-commander.md
+        command::received(connectionId, block->m_data, block->m_size);
+    else if (blockEventId == records::kAskBlock)                // [CHOSEN, not recovered] docs/records.md
+        records::askReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
+    else if (blockEventId == plan::kBlock)                      // [CHOSEN, not recovered] docs/battle-plan.md
+        plan::received(connectionId, block->m_data, block->m_size);
     else if (blockEventId == 6)                                 // a python message -> script event 38
     {
         const std::string text(reinterpret_cast<const char*>(block->m_data), block->m_size);
@@ -2700,6 +2710,12 @@ void GameServer::updateUpkeep(int steps, float dt)
         updateWeather(steps * dt);
     if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/squads.md
         squads::step();
+    if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/combat.md
+        combat::step();
+    if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/battle-plan.md
+        plan::step();
+    if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/records.md
+        records::step();
 #if !DEDICATED
     if (steps > 0 && m_loadState == 2)                          // [CHOSEN, not recovered] docs/career.md
         career::step();
@@ -4389,6 +4405,8 @@ void GameServer::destroyPlayer(world::IPlayer* player)
     if (!player)
         return;
     kits::playerLeft(player->getId());                                       // [CHOSEN, not recovered] docs/kits.md
+    records::playerLeft(player->getId());                                    // [CHOSEN, not recovered] docs/records.md
+    combat::playerLeft(player->getId());                                     // [CHOSEN, not recovered] docs/combat.md
     squads::playerLeft(player->getId());                                     // [CHOSEN, not recovered] docs/squads.md
 
     if (world::IObject* vehicle = player->getVehicle())                      // +0x48

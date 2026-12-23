@@ -4,6 +4,7 @@
 #include "../../Core/ConsoleObjectMacro.h"
 
 #include "KitEngine.h"
+#include "../Orders/PlanEngine.h"
 #include "SpawnCamera.h"
 #include "../Objects/IPlayer.h"
 #include "../../Scene/Object/PlayerManager.h"
@@ -61,6 +62,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("kits.waitAfterDown", bool, true, waitAfterDown(),
 BF2_CONSOLE_PROPERTY_FN_NAMED("kits.accessories", bool, true, accessories(), setAccessories, kTag)
 // openbf2.kits.bots 0|1: bots choose among the guns that may go into their kits (the default), or keep those of the mod.
 BF2_CONSOLE_PROPERTY_FN_NAMED("kits.bots", bool, true, botsChoose(), setBotsChoose, kTag)
+// openbf2.command.plans 0|1: on this server a commander can let a plan of several steps run (the default). docs/battle-plan.md
+BF2_CONSOLE_PROPERTY_FN_NAMED("command.plans", bool, true, plan::isOn(), plan::setOn, kTag)
 // openbf2.kits.squadView 0|1: on this server, who waits to come in may look over the shoulder of a mate (the default).
 BF2_CONSOLE_PROPERTY_FN_NAMED("kits.squadView", bool, true, squadView(), setSquadView, kTag)
 #if !DEDICATED

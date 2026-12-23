@@ -67,6 +67,7 @@
 #include "../GameServer/BanList.h"                // endGame's BanList::getInstance()->endOfRound()
 #include "../GameLogic/ScoreSystem/ScoreManager.h"   // reset()'s scoreManager->reset() (+0x50)
 #include "../Objects/SpawnPoint.h"                   // ISpawnPoint - spawnPlayer's spawn transform
+#include "../Records/RecordEngine.h"                 // [CHOSEN, not recovered] docs/records.md
 #include "../Career/CareerEngine.h"                  // [CHOSEN, not recovered] docs/career.md
 #include "../Kits/KitEngine.h"                       // [CHOSEN, not recovered] docs/kits.md
 #include "../Kits/WeaponRays.h"                      // [CHOSEN, not recovered] docs/accessories.md
@@ -3997,6 +3998,10 @@ bool ServerGameLogic::heal(world::IObject* object, float amount, world::IPlayer*
         if (!player->getScoreData()->receiveHealScore(
                 static_cast<world::IScoreManager*>(world::scoreManager)->getHealScoreLimit()))   // +0x2C
             return true;
+        records::did(*player, records::Healed, records::Moment::Heal, occupant);        // [CHOSEN, not recovered] docs/records.md
+#if !DEDICATED                              // [CHOSEN, not recovered] docs/career.md
+        career::did(*player, career::FirstAid);
+#endif
         python::PyRef args = python::buildArgs(player, object);
         python::pythonHost()->handleEvent(static_cast<ScriptEvent>(30), args.get());
         return true;
@@ -4011,6 +4016,10 @@ bool ServerGameLogic::heal(world::IObject* object, float amount, world::IPlayer*
     if (!player->getScoreData()->receiveRepairScore(
             static_cast<world::IScoreManager*>(world::scoreManager)->getRepairScoreLimit()))   // +0x34
         return true;
+    records::did(*player, records::Repaired, records::Moment::Repair, occupant);        // [CHOSEN, not recovered] docs/records.md
+#if !DEDICATED                              // [CHOSEN, not recovered] docs/career.md
+    career::did(*player, career::Repairs);
+#endif
     python::PyRef args = python::buildArgs(player, object);
     python::pythonHost()->handleEvent(static_cast<ScriptEvent>(29), args.get());
     return true;
@@ -4054,6 +4063,10 @@ bool ServerGameLogic::replenishAmmo(world::IObject* object, float amount, world:
         if (player->getScoreData()->receiveAmmoScore(
                 static_cast<world::IScoreManager*>(world::scoreManager)->getAmmoScoreLimit()))   // +0x3C
         {
+            records::did(*player, records::Supplied, records::Moment::Supply, occupant);    // [CHOSEN, not recovered] docs/records.md
+#if !DEDICATED                              // [CHOSEN, not recovered] docs/career.md
+            career::did(*player, career::Resupplies);
+#endif
             python::PyRef args = python::buildArgs(player, object);
             python::pythonHost()->handleEvent(static_cast<ScriptEvent>(31), args.get());
         }
@@ -4245,6 +4258,10 @@ bool ServerGameLogic::resurrect(world::IProjectileObject* projectile, world::IOb
         {
             occupant->setIsManDown(false);
             occupant->setSpawnAtTick(0);
+            records::did(*player, records::Revived, records::Moment::Revive, occupant);     // [CHOSEN, not recovered] docs/records.md
+#if !DEDICATED                              // [CHOSEN, not recovered] docs/career.md
+            career::did(*player, career::FirstAid);
+#endif
             python::PyRef args = python::buildArgs(occupant, player);
             python::pythonHost()->handleEvent(static_cast<ScriptEvent>(2), args.get());
         }

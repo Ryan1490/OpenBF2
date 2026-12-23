@@ -2,6 +2,11 @@
 // [RETIRE-WHEN: aidll-02-skeleton] Validate strategy loading and selection at runtime.
 
 #include "SAI.h"
+#include "../Brain/BrainLog.h"
+#include "../Brain/SpawnWaves.h"            // [CHOSEN, not recovered] docs/bot-waves.md
+#include "../../../../Game/Objects/IPlayer.h"  // getTimeToSpawn
+#include "../Brain/CommanderBrain.h"
+#include "../../../../Game/Command/CommandLink.h"
 #include "../../../../Platform/X87Compat.h"
 #include "../AIUtils/TimerArithmetic.h"
 #include "../AIUtils/SquadTickArithmetic.h"
@@ -57,6 +62,14 @@ namespace hfe {
 namespace ai {
 
 namespace {
+
+// [CHOSEN, not recovered] docs/bot-waves.md
+brain::SpawnWaves& wavesOf(int side)
+{
+    static brain::SpawnWaves waves[2];
+    return waves[side == 2];
+}
+double gameTime() { return static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime(); }
 
 // ELF: std::list<(anonymous)::SquareInfo> nodes carry 8 bytes, {int +0, float +4}; list::sort
 // (0x330C40, merge 0x3317F0) orders ascending by the float. Member names [INFERRED].
@@ -560,7 +573,8 @@ void SAI::update(double budget)
         {
             if (!updateStrategicObjects())
                 return;
-            checkCommanderUseArtillery();
+            if (!brain::commands(m_side))       // [CHOSEN, not recovered] docs/bot-commander.md: he has his own reasons
+                checkCommanderUseArtillery();
         }
         m_int18C = 7;
         if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
@@ -605,14 +619,14 @@ void SAI::update(double budget)
             return;
         // fall through
     case 12:
-        if (!m_flag1D1)
+        if (!m_flag1D1 && !brain::commands(m_side))         // [CHOSEN, not recovered] docs/bot-commander.md: the squads are his
             distributeDefence();
         m_int18C = 13;
         if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
             return;
         // fall through
     case 13:
-        if (!m_flag1D1)
+        if (!m_flag1D1 && !brain::commands(m_side))
             distributeAttack();
         m_int18C = 14;
         if (strategicBudgetExceeded(timer->getUpdateTime(), start, budget))
@@ -626,7 +640,7 @@ void SAI::update(double budget)
         timer->getUpdateTime(); // Shipped final sample, discarded without another budget check.
         return;
     case 15:
-        if (!m_flag1D1)
+        if (!m_flag1D1 && !brain::commands(m_side))
             distributeWithNoAreas();
         m_int18C = 19;
         timer->getUpdateTime();
@@ -679,6 +693,7 @@ void SAI::handleDeadBot(int botId)
     m_map5C.insert(std::make_pair(botId, std::make_pair(object, kit)));
     m_bots[botId]->m_bot->getPlayer()->setSpawnGroup(0);
     m_bots[botId]->setAsDead(this);
+    wavesOf(m_side).died(botId, gameTime());                  // [CHOSEN, not recovered] docs/bot-waves.md
 }
 
 // ELF 0x328AE0: a known, living bot is placed at the closest strategic object to its current
@@ -696,6 +711,7 @@ void SAI::setBotIsAlive(int botId)
     }
     if (m_bots[botId]->m_bot->isDead())
         return;
+    wavesOf(m_side).lives(botId);                             // [CHOSEN, not recovered] docs/bot-waves.md
     Information* const information =
         informationManager->getInformation(m_bots[botId]->m_bot->getCurrentEquipment());
     if (!information || !information->getUnit())
@@ -885,6 +901,8 @@ bool SAI::isPlayerCommander()
 // last call left); the courier passes it on and the engine ignores it. This build answers false.
 bool SAI::playerRequestsArtillery(int playerId, Vec3 position)
 {
+    if (brain::asksCommander(m_side, playerId, command::AssetArtillery, position))      // [CHOSEN, not recovered] docs/bot-commander.md
+        return false;
     if (m_flag1D1)
         return false;
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
@@ -925,6 +943,8 @@ bool SAI::playerRequestsArtillery(int playerId, Vec3 position)
 // [CHOSEN, not recovered] no shipped return value; see playerRequestsArtillery.
 bool SAI::playerRequestsUav(int playerId, Vec3 position)
 {
+    if (brain::asksCommander(m_side, playerId, command::AssetDrone, position))
+        return false;
     if (m_flag1D1)
         return false;
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
@@ -951,6 +971,8 @@ bool SAI::playerRequestsUav(int playerId, Vec3 position)
 // denial type 0. [CHOSEN, not recovered] no shipped return value; see playerRequestsArtillery.
 bool SAI::playerRequestsSupply(int playerId, Vec3 position)
 {
+    if (brain::asksCommander(m_side, playerId, command::AssetCrate, position))
+        return false;
     if (m_flag1D1)
         return false;
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
@@ -977,6 +999,8 @@ bool SAI::playerRequestsSupply(int playerId, Vec3 position)
 // and denial type 4. [CHOSEN, not recovered] no shipped return value; see playerRequestsArtillery.
 bool SAI::playerRequestsVehicleDrop(int playerId, Vec3 position)
 {
+    if (brain::asksCommander(m_side, playerId, command::AssetVehicle, position))
+        return false;
     if (m_flag1D1)
         return false;
     const double now = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
@@ -1001,6 +1025,13 @@ bool SAI::playerRequestsVehicleDrop(int playerId, Vec3 position)
 
 void SAI::updateRequestDenyTimers()
 {
+    if (m_flag1D1 && brain::commands(m_side))       // [CHOSEN, not recovered] docs/bot-commander.md: a player may take the post from a bot with answers under way
+    {
+        for (auto it = m_denyRequests.begin(); it != m_denyRequests.end(); ++it)
+            ::operator delete(*it);
+        m_denyRequests.clear();
+        return;
+    }
     // Cancellation deliberately retains the shipped
     // invalid-iterator defect: erases, then reads the erased
     // node; frees it, then reads [edi]. A nonempty queue
@@ -1710,6 +1741,10 @@ void SAI::prepareUpdate()
         }
     }
 
+    // [CHOSEN, not recovered] docs/bot-waves.md
+    brain::SpawnWaves& waves = wavesOf(m_side);
+    const bool wave = waves.begins(gameTime(), brain::spawnWaves());
+    int called = 0, waiting = 0;
     for (std::map<int, std::pair<int, int> >::iterator it = m_map5C.begin(); it != m_map5C.end();)
     {
         IAISettings* const settings = static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings);
@@ -1722,12 +1757,22 @@ void SAI::prepareUpdate()
         else
         {
             Bot* const bot = info->m_bot;
-            if (settings->isRespawnAllowed())
+            bool may = true;
+            if (brain::spawnWaves() > 0.0f && !brain::isPosted(bot))
+            {
+                world::IPlayer* const player = bot->getPlayer()->getPlayer();
+                may = !player || waves.mayReturn(it->first, player->getTimeToSpawn(), player->getIsManDown());
+                ++(may ? called : waiting);
+            }
+            if (may && settings->isRespawnAllowed())
                 BotSpawner::findSuitableSpawnGroup(m_enemyStrengths, m_enemyCounts,
                     m_friendlyStrengths, m_friendlyCounts, it->second.first, bot);
             ++it;
         }
     }
+
+    if (wave && called + waiting)
+        brain::say(brain::LogSquad, "side %d: a wave of %d comes back, %d wait for the next one", m_side, called, waiting);
 
     for (std::vector<Bot*>::iterator it = m_vectorA0.begin(); it != m_vectorA0.end(); ++it)
     {
@@ -2809,6 +2854,7 @@ bool SAI::reset()
     m_time78 = now + 60.0f;
     m_time88 = 0.0f;
     SquadManager::m_instance->reset();
+    wavesOf(m_side).roundBegins(now);                         // [CHOSEN, not recovered] docs/bot-waves.md
     m_flagAC = true;
     return true;
 }

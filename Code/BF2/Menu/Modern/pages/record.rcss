@@ -1,0 +1,24 @@
+/* What a man has done in this round: docs/records.md. On the pages of the squad and of the commander. */
+.rec { margin-top: 14dp; }
+.recAbout { margin-bottom: 10dp; font-size: 14dp; line-height: 19dp; color: $soft; }
+.recHead { display: flex; align-items: center; margin-bottom: 4dp; }
+.recTick { width: 2dp; height: 12dp; margin-right: 7dp; background-color: $warn; }
+.recUsual { font-size: 12dp; line-height: 16dp; white-space: nowrap; color: $soft; }
+.recGap { margin-top: 14dp; margin-bottom: 4dp; }
+.recRow { display: flex; align-items: center; height: 23dp; }
+.recName { flex: 1 1 0; font-size: 14dp; line-height: 20dp; white-space: nowrap; overflow: hidden; color: $text; }
+.recValue { flex: 0 0 auto; width: 58dp; margin-right: 12dp; font-size: 14dp; line-height: 20dp; font-weight: bold; text-align: right; white-space: nowrap; color: $strong; }
+.recRail { flex: 0 0 auto; position: relative; width: 112dp; height: 5dp; border-radius: 2dp; background-color: $tint/28; }
+.recPart { height: 5dp; border-radius: 2dp; background-color: $accent; }
+.recMean { position: absolute; top: -4dp; width: 2dp; height: 13dp; background-color: $warn; }
+.recRow.good .recPart { background-color: $good; }
+.recRow.little .recPart { background-color: $warn; }
+.recRow.bad .recPart { background-color: $danger; }
+.recRow.bad .recValue { color: $danger; }
+.recWeapon { margin-bottom: 5dp; }
+.recWeaponName { font-size: 14dp; line-height: 19dp; font-weight: bold; white-space: nowrap; overflow: hidden; color: $strong; }
+.recWeaponTold { font-size: 13dp; line-height: 17dp; white-space: nowrap; overflow: hidden; color: $soft; }
+.recMoment { display: flex; font-size: 13dp; line-height: 19dp; color: $text; }
+.recMoment.good { color: $good; }
+.recMoment.bad { color: $danger; }
+.recAgo { flex: 0 0 auto; width: 42dp; color: $soft; }

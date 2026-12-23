@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] docs/match-rules.md
 #include "MatchRulesEngine.h"
 
+#include "Combat/CombatEngine.h"
 #include "GameServer/ServerInfo.h"
 #include "GameServer/ServerSettings.h"
 #include "GeneralSettings.h"
@@ -10,6 +11,7 @@
 #include "MapPlan.h"
 #include "Objects/IObjectTemplate.h"
 #include "Objects/VehicleHudCompTemplate.h"
+#include "Orders/PlanEngine.h"
 #include "../Core/ClassManager.h"
 #include "../Core/Ids.h"
 #include "../Core/SettingsRepostitory.h"
@@ -55,6 +57,8 @@ struct Server
     bool  freeCamera = true, outside = true, nose = true, hits = true;
     bool  waitAfterDown = false;
     int   unlocks = 0;
+    combat::Rules combat;
+    bool  plans = true;
 } s_server;
 
 // Twenty letters that Windows draws; std::random_device is its generator for keys.
@@ -97,7 +101,12 @@ void toServer()
         s_server.hits = serverSettings->m_hitIndicator;
         s_server.waitAfterDown = kits::waitAfterDown();
         s_server.unlocks = kits::unlocks();
+        s_server.combat = combat::rules();
+        s_server.plans = plan::isOn();
     }
+    combat::rules().numbers = s_match.rules[DamageNumbers] != 0;
+    combat::rules().view = viewSeconds(s_match.rules);
+    plan::setOn(s_match.rules[Plans] != 0);
     kits::setWaitAfterDown(s_match.rules[WaitFrom] != 0);
     kits::setUnlocks(s_match.rules[Unlocks]);
     if (s_match.rules[StartDelay] >= 0)
@@ -126,6 +135,8 @@ void putBack()
     serverSettings->setHitIndicator(s_server.hits);
     kits::setWaitAfterDown(s_server.waitAfterDown);
     kits::setUnlocks(s_server.unlocks);
+    combat::rules() = s_server.combat;
+    plan::setOn(s_server.plans);
 }
 
 // What the menu told the server for the first map, for this one. The fields themselves: sv.noVehicles refuses while a server

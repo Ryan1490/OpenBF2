@@ -1,6 +1,7 @@
 // Squad lifetime, membership, orders, and commander control. [INFERRED] source filename.
 
 #include "SquadManager.h"
+#include "../../Command/CommandServer.h"   // [CHOSEN, not recovered] docs/bot-commander.md
 #include "../SpawnSystem/SpawnGroup.h"   // ISpawnGroup::setSquad / setTeam
 #include "../SpawnSystem/SpawnManager.h"   // reAddDynamicSpawnGroups - the spawn-group re-wiring
 
@@ -22,6 +23,9 @@
 #include "../../GameEvents/SetPrivateSquadEvent.h"   // sendSquadManagerState's privacy replay
 #include "../../GameEvents/SetSquadLeaderEvent.h"    // leader-change broadcast
 #include "../../GameEvents/SquadEvents.h"            // orders go to one team
+#include "../../Combat/CombatEngine.h"           // [CHOSEN, not recovered] docs/combat.md
+#include "../../Orders/PlanEngine.h"           // [CHOSEN, not recovered] docs/battle-plan.md
+#include "../../Records/RecordEngine.h"        // [CHOSEN, not recovered] docs/records.md
 #include "../../Squads/SquadEngine.h"                // [CHOSEN, not recovered] docs/squads.md
 #include "../../IGame.h"                             // game - sendGameEventToAllConnected (+0x94)
 #include "../../IGameLogic.h"                        // gameLogic - isServer, for getCommander
@@ -199,6 +203,9 @@ void SquadManager::reset()
     for (std::map<int, Team>::iterator it = m_teams.begin(); it != m_teams.end(); ++it)
         it->second.reset();
     squads::roundBegins();                                  // [CHOSEN, not recovered] docs/squads.md
+    combat::roundBegins();                                  // [CHOSEN, not recovered] docs/combat.md
+    plan::roundBegins();                                    // [CHOSEN, not recovered] docs/battle-plan.md
+    records::roundBegins();                                 // [CHOSEN, not recovered] docs/records.md
 }
 
 // getSquad - ELF 0x811D030, 60 bytes. Two lookups, both null-guarded.
@@ -299,7 +306,9 @@ bool SquadManager::addToSquad(int /*unused*/, int squadId, int playerId, int tea
     if (squads::keepsOut(teamId, squadId, *player))         // [CHOSEN, not recovered] docs/squads.md
         return false;
 
-    if (world::playerManager->getNrOfPlayersInSquad(teamId, squadId) > 5)
+    if (world::playerManager->getNrOfPlayersInSquad(teamId, squadId) > 5
+        && !(command::serves() && player->getSquadId() != squadId && (!squad->getIsPrivate() || (player->getSquadInviteMask() & (1u << squad->getSquadId())))
+             && command::makesRoom(teamId, squadId, playerId)))         // [CHOSEN, not recovered] docs/bot-commander.md
     {
         if (playerId == 255)
             eventManager->postEvent(ECHud, 11, &squadId, 0.0f);
@@ -788,6 +797,8 @@ void* SquadManager::getCommanderCam(int teamId)
 
 void SquadManager::applyForCommander(int teamId, int playerId)
 {
+    if (command::takesOver(teamId, playerId))               // [CHOSEN, not recovered] docs/bot-commander.md
+        return;
     Team* const team = getTeam(teamId);
     if (team)
         team->applyForCommander(playerId);

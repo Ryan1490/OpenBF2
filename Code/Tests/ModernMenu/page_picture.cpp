@@ -12,6 +12,8 @@
 
 #include "../../BF2/RendDX9/PageFade.h"
 #include "../../BF2/RendDX9/SoftBackground.h"
+#include "../../BF2/Game/Career/Awards.h"
+#include "../../BF2/Game/Career/Career.h"
 #include "../../BF2/Game/GraphicsSettings.h"
 #include "../../BF2/Menu/Modern/ModernMenuGame.h"
 #include "../../BF2/Menu/Modern/ModernMenuUi.h"
@@ -550,6 +552,264 @@ public:
     bool squadLeads = true, squadIdle = false;
     int  squadUntil = 0;
     bool squadPage() override { return true; }
+    bool arsenalPage() override { return true; }
+    bool commandPage() override { return true; }
+    int planStep = -2;                          // -2: no plan is on
+    static dice::hfe::plan::Plan planShown(const char* name)
+    {
+        namespace plan = dice::hfe::plan;
+        const auto part = [](plan::Tool tool, int squad, std::vector<plan::Point> path) {
+            plan::Part one;
+            one.tool = tool;
+            one.squad = squad;
+            one.path = std::move(path);
+            return one;
+        };
+        const auto at = [](float x, float z) { plan::Point one; one.x = x; one.z = z; return one; };
+        plan::Plan all;
+        all.name = name;
+        plan::Step one;
+        one.parts = { part(plan::Artillery, 0, { at(150.0f, -140.0f) }), part(plan::Arrow, 1, { at(-120.0f, -60.0f), at(0.0f, -90.0f), at(150.0f, -140.0f) }),
+                      part(plan::Position, 2, { at(-120.0f, 160.0f) }) };
+        all.steps.push_back(one);
+        one = plan::Step();
+        one.when = plan::OnTaken;
+        one.flag = 1;
+        one.parts = { part(plan::Arrow, 3, { at(-260.0f, 30.0f), at(-60.0f, 60.0f), at(120.0f, 40.0f) }), part(plan::Watch, 4, { at(200.0f, 80.0f) }) };
+        all.steps.push_back(one);
+        one = plan::Step();
+        one.when = plan::OnDelay;
+        one.seconds = 60;
+        one.parts = { part(plan::Meet, 0, { at(40.0f, 120.0f) }), part(plan::Crate, 0, { at(30.0f, 100.0f) }) };
+        all.steps.push_back(one);
+        return all;
+    }
+    PlanNow planNow() override
+    {
+        PlanNow now;
+        now.served = true;
+        now.number = 1;
+        if (planStep > -2)
+        {
+            now.plan = planShown("Pincer on the Reactors");
+            now.whole = commandLeads;
+            now.step = planStep;
+        }
+        return now;
+    }
+    std::vector<PlanFile> planFiles() override
+    {
+        std::vector<PlanFile> files(2);
+        files[0].name = "Pincer on the Reactors";
+        files[0].text = dice::hfe::plan::write(planShown("Pincer on the Reactors"));
+        files[1].name = "Hold the Main Entrance";
+        files[1].text = dice::hfe::plan::write(planShown("Hold the Main Entrance"));
+        files[1].ofMod = true;
+        return files;
+    }
+    bool commandLeads = true, commandLost = false;
+    modernmenu::CommandScreen commandScreen() override
+    {
+        modernmenu::CommandScreen now;
+        now.commands = commandLeads;
+        now.alive = now.there = now.speaks = true;
+        now.side = 1;
+        now.assist = 2;
+        now.loose = 3;
+        now.sky = commandLeads && !commandLost ? 240.0 : 0.0;
+        now.skyLost = commandLeads && commandLost ? "dish" : "";
+        now.x = -380.0;
+        now.z = 120.0;
+        if (!commandLeads)
+            now.commander = "R. Kessler", now.mayVote = true;
+        const auto squad = [&now](int number, const char* name, std::vector<double> health, double x, double z, const char* job, const char* place, int progress, int seconds) {
+            modernmenu::CommandSquad one;
+            one.number = number;
+            one.name = name;
+            one.health = std::move(health);
+            for (const double each : one.health)
+                one.standing += each > 0.0;
+            one.x = x;
+            one.z = z;
+            one.there = true;
+            one.job = job;
+            one.place = place;
+            one.progress = progress;
+            one.seconds = seconds;
+            now.squads.push_back(one);
+        };
+        squad(1, "Alpha", { 1.0, 0.8, 0.3, 1.0, 0.9, 1.0 }, 20.0, -60.0, "take", "Power Plant", 1, 0);
+        squad(2, "Bravo", { 1.0, 1.0, 0.0, 0.6, -1.0 }, -120.0, 160.0, "hold", "Construction Site", 0, 34);
+        squad(3, "Charlie", { 0.45, 1.0, 1.0 }, -260.0, 30.0, "move", "Main Entrance", 3, 0);
+        squad(4, "Delta", { 1.0, 1.0, 1.0, 1.0, 1.0 }, -90.0, -210.0, "", "", -1, 0);
+        now.squads[3].vehicle = "M1A2 ABRAMS";
+        now.squads[1].own = !commandLeads;
+        now.squads[0].duty.kind = 5;
+        now.squads[0].duty.x = 160.0;
+        now.squads[0].duty.z = -140.0;
+        const auto asset = [&now](int number, const char* name, int left, int whole, int running, bool lost) {
+            modernmenu::CommandAsset one;
+            one.number = number;
+            one.name = name;
+            one.left = left;
+            one.whole = whole;
+            one.running = running;
+            one.lost = lost;
+            now.assets.push_back(one);
+        };
+        asset(0, "artillery", 0, 60, 0, false);
+        asset(1, "drone", 22, 35, 22, false);
+        asset(4, "scan", commandLost ? 0 : 9, 16, 0, commandLost);
+        asset(3, "crate", 0, 60, 0, false);
+        asset(2, "vehicle", 72, 90, 0, false);
+        now.assets[2].damage = commandLost ? 0 : 4;
+        const auto post = [&now](int number, const char* name, int health, int standing, int total, const char* who) {
+            modernmenu::CommandPost one;
+            one.number = number;
+            one.name = name;
+            one.health = health;
+            one.standing = standing;
+            one.total = total;
+            one.who = who;
+            now.posts.push_back(one);
+        };
+        post(1, "satellite", commandLost ? 0 : 78, commandLost ? 0 : 1, 1, "");
+        post(2, "uav", 100, 1, 1, "");
+        post(0, "guns", 55, 1, 2, "J. Hartling");
+        modernmenu::CommandAsk ask;
+        ask.key = "2 0";
+        ask.name = "artillery";
+        ask.who = "2 Bravo, 3 Charlie";
+        ask.place = "Reactors";
+        ask.seconds = 8;
+        ask.x = 210.0;
+        ask.z = 130.0;
+        modernmenu::CommandAdvice advice;
+        advice.squad = 4;
+        advice.left = 31;
+        advice.name = "4 Delta";
+        advice.job = "hold";
+        advice.place = "Main Entrance";
+        advice.why = "threatened";
+        if (commandLeads)
+        {
+            now.asks.push_back(ask);
+            now.advice.push_back(advice);
+        }
+        for (int i = 0; i < 14; ++i)
+            now.people.push_back({ -260.0 + 37.0 * i, 30.0 + 60.0 * ((i * 7) % 5 - 2), "", modernmenu::CardPerson::Ally });
+        for (int i = 0; i < 5; ++i)
+            now.people.push_back({ 150.0 + 23.0 * i, -100.0 + 31.0 * ((i * 3) % 4), "", modernmenu::CardPerson::Enemy });
+        modernmenu::CardRing ring;
+        ring.x = 40.0;
+        ring.z = -70.0;
+        ring.metres = 100.0;
+        ring.tone = "drone";
+        ring.seconds = 22;
+        now.rings.push_back(ring);
+        modernmenu::FieldMessage told;
+        told.tone = "good";
+        told.who = "2 Bravo";
+        told.says = "\x1fradio.told.done\x1f" "Construction Site";
+        told.seconds = 74;
+        now.log.push_back(told);
+        told.tone = "danger";
+        told.who = "\x1fradio.refused";
+        told.says = "\x1fradio.why.cooldown";
+        told.seconds = 12;
+        now.log.push_back(told);
+        return now;
+    }
+    bool spawnViews() override { return armViews; }
+    bool armViews = false;                      // the thing in three dimensions: only where its labels are to be seen, for nothing draws it here
+    modernmenu::ArsenalThing arsenalHas(int slot) override
+    {
+        modernmenu::ArsenalThing thing;
+        thing.slot = slot;
+        thing.item = slot == 3 ? "scar" : "thing" + std::to_string(slot);
+        for (const modernmenu::SpawnSlot& one : spawnScreen().slots)
+            for (const modernmenu::SpawnItem& item : one.items)
+                if (one.slot == slot && item.chosen)
+                    thing.item = item.id;
+        thing.with = armWith;
+        return thing;
+    }
+    modernmenu::ArsenalThing arsenalPressed(const modernmenu::ArsenalThing& thing, const std::string& fit) override
+    {
+        modernmenu::ArsenalThing next = thing;
+        const auto at = std::find(next.with.begin(), next.with.end(), fit);
+        if (at != next.with.end())
+            next.with.erase(at);
+        else
+            next.with.push_back(fit);
+        return next;
+    }
+    void arsenalTakes(const modernmenu::ArsenalThing& thing) override { armWith = thing.with; }
+    modernmenu::ArsenalSheet arsenalSheet(const modernmenu::ArsenalThing& thing) override
+    {
+        modernmenu::ArsenalSheet sheet;
+        for (const modernmenu::SpawnSlot& one : spawnScreen().slots)
+            for (const modernmenu::SpawnItem& item : one.items)
+                if (item.id == thing.item)
+                    sheet.name = item.name, sheet.icon = item.icon;
+        if (thing.slot != 3)
+            return sheet;
+        static const char* const kFits[][3] = { { "optic", "reflex", "Reflex" }, { "optic", "eotech", "EOTech" }, { "optic", "acog", "ACOG" }, { "optic", "m145", "M145" },
+                                                { "barrel", "silencer", "Silencer" }, { "side", "laser", "Laser" }, { "camo", "camo_desert", "Desert" }, { "camo", "camo_forest", "Forest" },
+                                                { "camo", "camo_snow", "Snow" }, { "camo", "camo_night", "Night" } };
+        for (const auto& one : kFits)
+        {
+            modernmenu::SpawnFit fit;
+            fit.type = one[0];
+            fit.id = one[1];
+            fit.name = one[2];
+            fit.chosen = std::find(thing.with.begin(), thing.with.end(), fit.id) != thing.with.end();
+            fit.why = fit.id == "m145" ? "spawn.locked" : "";
+            sheet.fits.push_back(fit);
+        }
+        namespace arsenal = dice::hfe::arsenal;
+        const bool quiet = std::find(thing.with.begin(), thing.with.end(), "silencer") != thing.with.end(), first = thing.item == arsenalHas(3).item;
+        arsenal::Facts& facts = sheet.facts;
+        facts.value[arsenal::Damage] = quiet ? 31.0 : first ? 34.0 : 29.0;
+        facts.from = quiet ? 80.0 : 100.0;
+        facts.to = quiet ? 170.0 : 200.0;
+        facts.least = quiet ? 11.0 : 14.0;
+        facts.value[arsenal::Shots] = arsenal::shotsAt(facts, 0.0);
+        facts.value[arsenal::Rate] = first ? 600.0 : 800.0;
+        facts.value[arsenal::Standing] = quiet ? 40.0 : 45.0;
+        facts.value[arsenal::Aimed] = quiet ? 32.0 : 36.0;
+        facts.value[arsenal::Recoil] = quiet ? 0.37 : 0.40;
+        facts.value[arsenal::Speed] = quiet ? 860.0 : 980.0;
+        facts.value[arsenal::AimTime] = quiet ? 0.1 : 0.08;
+        facts.value[arsenal::Magazine] = first ? 20.0 : 30.0;
+        facts.value[arsenal::Reload] = 4.4;
+        facts.value[arsenal::Noise] = quiet ? 15.0 : 50.0;
+        return sheet;
+    }
+    dice::hfe::arsenal::Scale arsenalScale() override
+    {
+        dice::hfe::arsenal::Scale scale;
+        for (const double part : { 0.35, 1.0, 1.9 })
+        {
+            modernmenu::ArsenalThing thing = arsenalHas(3);
+            dice::hfe::arsenal::Facts facts = arsenalSheet(thing).facts;
+            for (double& one : facts.value)
+                one *= part;
+            scale.add(facts);
+        }
+        return scale;
+    }
+    modernmenu::ArsenalSpot arsenalSpot(const std::string& type) override
+    {
+        modernmenu::ArsenalSpot spot;
+        spot.there = true;
+        spot.x = type == "barrel" ? 0.34 : type == "optic" ? 0.5 : type == "side" ? 0.41 : 0.6;
+        spot.y = type == "barrel" ? 0.35 : type == "optic" ? 0.3 : type == "side" ? 0.42 : 0.42;
+        return spot;
+    }
+    std::string arsenalBack(const std::string& chosen) override { return armBack = chosen.empty() ? armBack : chosen; }
+    std::vector<std::string> armWith = { "acog", "camo_desert" };
+    std::string armBack = "soft";
     void pageTab(int page) override { std::printf("tab %d\n", page); }
     void squadLead(int player) override { std::printf("lead %d\n", player); }
     void squadTake() override { std::printf("take\n"); }
@@ -633,6 +893,8 @@ public:
         return now;
     }
     int fieldLevel = 1, fieldList = 0, fieldSays = 0;
+    int fieldKiller = 0;                        // 1: he is told who it was, 2: and looks at him
+    bool fieldHits = false;
     modernmenu::FieldScreen fieldScreen() override
     {
         modernmenu::FieldScreen now;
@@ -654,6 +916,170 @@ public:
         }
         now.level = fieldLevel;
         now.list = fieldList;
+        if (fieldKiller)
+        {
+            now.shown = false;
+            modernmenu::FieldKiller& one = now.killer;
+            one.shown = one.may = true;
+            one.watches = fieldKiller > 1;
+            one.left = 4;
+            one.name = "R. Lopez";
+            one.kit = "Anti-Tank";
+            one.squad = "Bravo";
+            one.life = 72;
+            one.key = "X";
+            one.got.damage = 102;
+            one.got.hits = 3;
+            one.got.heads = 1;
+            one.got.metres = 84;
+            one.got.shots = { 34, 34, 34 };
+            one.got.seconds = 0.4;
+            one.got.weapon = "SCAR-H, ACOG";
+            std::string data;
+            const std::string icon = "Menu/HUD/Texture/Ingame/Weapons/Icons/Hud/Selection/usrif_m4_select.tga";
+            one.got.picture = readFile(icon, data) ? "game:" + icon : std::string();
+            one.gave.damage = 28;
+            one.gave.hits = 1;
+            one.gave.metres = 84;
+            one.gave.shots = { 28 };
+            one.gave.weapon = "M16A2";
+        }
+        return now;
+    }
+    int fieldTalks = 0;                         // 1: one message of the radio, 2: the list, 3: and he writes an order
+    modernmenu::FieldRadio fieldRadio() override
+    {
+        modernmenu::FieldRadio now;
+        now.shown = fieldTalks > 0;
+        now.all = fieldTalks > 1;
+        now.yes = "Y";
+        now.no = "U";
+        now.next = "I";
+        now.commander = true;
+        if (!fieldTalks)
+            return now;
+        const auto message = [&now](const char* icon, const char* tone, const std::string& who, const std::string& says, const std::string& asks, int seconds, double part) {
+            modernmenu::FieldMessage one;
+            one.icon = icon;
+            one.tone = tone;
+            one.who = who;
+            one.says = says;
+            one.asks = asks;
+            one.seconds = seconds;
+            one.part = part;
+            now.messages.push_back(one);
+        };
+        if (now.all)
+        {
+            message("hold", "good", "1 Alpha", "\x1fradio.told.done\x1fReactors", "", 7, -1.0);
+        }
+        message("artillery", "ask", "\x1fradio.and\x1f" "2 Bravo\x1f" "3 Charlie", "", "\x1fradio.wants.artillery\x1fPower Plant", 6, 0.6);
+        now.messages.back().chosen = true;
+        now.messages.back().yes = "\x1fradio.fire";
+        now.more = now.all ? 0 : 2;
+        if (now.all)
+        {
+            message("cover", "advice", "\x1fradio.advice", "\x1fradio.because.threatened\x1fMain Entrance", "\x1fradio.advice.hold\x1f" "3 Charlie\x1fMain Entrance", 3, 0.85);
+            message("go", "ask", "\x1fradio.commanderOf\x1fKessler", "", "\x1fradio.order\x1f@squad.order.5\x1f" "330 m", 1, 0.97);
+            message("destroy", "danger", "\x1fradio.refused", "\x1fradio.why.nobodyKnows", "", 0, -1.0);
+        }
+        now.line = fieldTalks > 2;
+        now.typed = "b pow";
+        for (int i = 0; now.line && i < 4; ++i)
+        {
+            modernmenu::FieldGuess one;
+            one.squad = i == 3 ? "" : "Bravo";
+            one.place = "Power Plant";
+            one.deed = i < 2 ? i : -1;
+            one.means = i == 2 ? 0 : i == 3 ? 2 : -1;
+            one.left = i == 2 ? 72 : -1;
+            now.guesses.push_back(one);
+        }
+        return now;
+    }
+    int fieldTurns = 0;                         // 1: a leader has opened the wheel of the orders, 2: a commander
+    modernmenu::FieldWheel fieldWheel() override
+    {
+        modernmenu::FieldWheel now;
+        if (!fieldTurns)
+            return now;
+        now.open = true;
+        now.commander = fieldTurns > 1;
+        now.deed = now.commander ? -1 : 0;
+        now.means = now.commander ? 2 : -1;
+        now.x = now.commander ? 1.0 : 0.05;
+        now.y = now.commander ? 0.35 : -0.75;
+        for (const char* const name : { "attack", "cover", "go", "mount", "hold", "regroup", "follow", "destroy" })
+        {
+            modernmenu::FieldSlice one;
+            one.name = name;
+            one.off = now.commander && (one.name == "mount" || one.name == "hold" || one.name == "regroup" || one.name == "follow");
+            now.deeds.push_back(one);
+        }
+        const int left[] = { 130, 0, 0, 45 };
+        int i = 0;
+        for (const char* const name : { "artillery", "drone", "crate", "vehicle" })
+        {
+            modernmenu::FieldSlice one;
+            one.name = name;
+            one.left = left[i++];
+            now.meansOf.push_back(one);
+        }
+        now.kind = "flag2";
+        now.target = "Reactors";
+        now.metres = 330;
+        now.title = "1 Alpha";
+        static const char* const kMen[][2] = { { "R. Lopez", "Anti-Tank" }, { "J. Persson", "Medic" }, { "J. Hartling", "Engineer" }, { "S. Lindgren", "Support" }, { "D. Mod", "Engineer" } };
+        static const char* const kSquads[] = { "Alpha", "Bravo", "Charlie", "Delta" };
+        for (int k = 0; k < (now.commander ? 4 : 5); ++k)
+        {
+            modernmenu::FieldSeat one;
+            one.number = now.commander ? k + 1 : k + 2;
+            one.name = now.commander ? kSquads[k] : kMen[k][0];
+            one.about = now.commander ? kMen[k][0] : kMen[k][1];
+            one.men = now.commander ? 6 - k : 0;
+            one.health = 1.0 - 0.2 * k;
+            one.metres = now.commander ? -1 : 58 + 9 * k;
+            one.picked = now.commander ? k == 1 : k == 0 || k == 3;
+            one.away = k == 4;
+            one.deaf = !now.commander && k == 2;
+            now.seats.push_back(one);
+        }
+        return now;
+    }
+    modernmenu::FieldMoves fieldMoves() override
+    {
+        modernmenu::FieldMoves now;
+        if (fieldKiller > 1)
+        {
+            now.framed = true;
+            now.left = 0.44;
+            now.top = 0.17;
+            now.width = 0.12;
+            now.height = 0.5;
+        }
+        if (!fieldHits)
+            return now;
+        const int amounts[] = { 34, 34, 68 };
+        for (int i = 0; i < 3; ++i)
+        {
+            modernmenu::FieldNumber one;
+            one.x = 0.5;
+            one.y = 0.44;
+            one.amount = amounts[i];
+            one.above = 2 - i;
+            one.age = 0.9 - 0.4 * i;
+            one.seen = 0.6 + 0.2 * i;
+            one.head = i == 2;
+            now.numbers.push_back(one);
+        }
+        now.lost = 20;
+        now.lostSeen = 1.0;
+        now.barKnown = true;
+        now.barLeft = 0.01;
+        now.barRight = 0.12;
+        now.barTop = 0.96;
+        now.barBottom = 0.966;
         return now;
     }
     modernmenu::SpawnScreen spawnScreen() override
@@ -838,13 +1264,106 @@ public:
         modernmenu::CareerScreen now;
         now.there = true;
         now.rank = 5;
-        now.name = "Staff Sergeant";
-        now.next = "Gunnery Sergeant";
-        now.picture = "game:Menu/External/FlashMenu/images/ranks/front/rank_5.png";
-        now.nextPicture = "game:Menu/External/FlashMenu/images/ranks/front/rank_6.png";
+        namespace hfe = dice::hfe;
+        const hfe::career::Rules rules;
+        const std::string images = "game:Menu/External/FlashMenu/images/";
+        static const char* const kRankNames[] = { "Private", "Private First Class", "Lance Corporal", "Corporal", "Sergeant", "Staff Sergeant", "Gunnery Sergeant", "Master Sergeant",
+                                                  "First Sergeant", "Master Gunnery Sergeant", "Sergeant Major", "Sergeant Major of the Corps", "2nd Lieutenant" };
+        for (int rank = 0; rank < hfe::career::kRanks; ++rank)
+        {
+            modernmenu::CareerRank one;
+            one.name = rank < 13 ? kRankNames[rank] : "Rank " + std::to_string(rank);
+            one.picture = images + "ranks/front/rank_" + std::to_string(rank) + ".png";
+            one.points = hfe::career::pointsOf(rules, rank);
+            one.opens = rules.unlocks[rank];
+            now.ranks.push_back(one);
+        }
         now.points = 5120;
-        now.from = 5000;
-        now.until = 8000;
+        now.roundsLeft = 34;
+        now.lastPlace = "Dalian Plant";
+        now.lastDay = 20261223;
+        now.lastSeconds = 1080;
+        now.lastPoints = 84;
+        now.last = { { "kills", 21 }, { "deaths", 9 }, { "teamwork", 34 }, { "flags", 4 }, { "firstAid", 9 }, { "resupplies", 8 } };
+        hfe::career::Service service;
+        const long kills[] = { 6, 3, 8, 1, 5, 12, 2 };
+        for (int place = 0; place < 7; ++place)
+            service.counted.add(static_cast<hfe::career::Count>(hfe::career::KillsAs0 + place), kills[place]);
+        service.counted.add(hfe::career::Kills, 37);
+        service.counted.add(hfe::career::FirstAid, 3);
+        service.counted.add(hfe::career::KillsPistol, 4);
+        service.counted.add(hfe::career::KillsArmour, 24);
+        service.counted.add(hfe::career::TimeLeads, 1300);
+        service.counted.add(hfe::career::Teamwork, 34);
+        service.counted.add(hfe::career::Third, 1);
+        service.counted.add(hfe::career::Jumps, 4);
+        hfe::career::When when;
+        when.day = 20261223;
+        const hfe::career::Book book = hfe::career::standardBook();
+        hfe::career::got(book, service, when);
+        for (const hfe::career::Award& award : book.awards)
+        {
+            modernmenu::CareerAward one;
+            one.id = award.id;
+            one.kind = award.kind;
+            const auto has = service.has.find(award.id);
+            one.has = has == service.has.end() ? 0 : static_cast<int>(has->second.size());
+            one.about = award.kind ? "Is awarded to personnel for outstanding service during an active tour of duty." : "";
+            for (std::size_t i = 0; i < award.levels.size(); ++i)
+            {
+                modernmenu::CareerLevel level;
+                const std::string id = std::to_string(award.id), number = std::to_string(i + 1);
+                level.name = award.kind ? "Combat Infantry Medal" : std::string(i == 0 ? "Basic" : i == 1 ? "Veteran" : "Expert") + " Assault Combat";
+                level.has = one.has > static_cast<int>(i);
+                level.day = level.has ? 20261223 : 0;
+                level.place = level.has ? "Dalian Plant" : "";
+                level.picture = images + "awards/front/" + (award.kind == 2 ? "Ribbons/" : "") + "AWARD_NAME_" + id + (award.kind ? "" : "_" + number) + ".png";
+                for (const hfe::career::Need& need : award.levels[i])
+                {
+                    modernmenu::CareerNeed told;
+                    told.badges = need.badges;
+                    told.count = hfe::career::countName(need.count);
+                    told.time = !need.badges && hfe::career::isTime(need.count);
+                    told.round = need.round;
+                    told.part = hfe::career::part(std::vector<hfe::career::Need>(1, need), service, told.now, told.least);
+                    level.needs.push_back(told);
+                }
+                one.levels.push_back(level);
+            }
+            now.awards.push_back(one);
+        }
+        for (const hfe::career::Fresh& fresh : hfe::career::soon(book, service, 3))
+            for (std::size_t i = 0; i < book.awards.size(); ++i)
+                if (book.awards[i].id == fresh.id)
+                    now.soon.push_back(std::make_pair(static_cast<int>(i), fresh.level));
+        now.counted = { { "killsAs0", 210 }, { "killsAs2", 640 }, { "killsAs5", 260 }, { "killsKnife", 12 }, { "killsPistol", 44 }, { "killsArmour", 180 }, { "flags", 121 }, { "firstAid", 230 },
+                        { "resupplies", 96 }, { "timeLeads", 21000 } };
+        static const char* const kClassNames[] = { "Special Forces", "Sniper", "Assault", "Support", "Engineer", "Medic", "Anti-Tank" };
+        for (int place = 0; place < 7 && !careerEmpty; ++place)
+        {
+            modernmenu::CareerClass one;
+            one.name = kClassNames[place];
+            one.opened = place == 2 ? 1 : place == 5 ? 2 : 0;
+            for (int level = 0; level < 3; ++level)
+            {
+                modernmenu::CareerGun gun;
+                gun.name = level == 0 ? "SCAR-H" : level == 1 ? "QBZ-03" : "M4";
+                gun.icon = "game:Menu/HUD/Texture/Ingame/Weapons/Icons/Hud/";
+                gun.icon += level == 0 ? "usrif_m16a2.tga" : level == 1 ? "rurif_ak101.tga" : "usrif_m4.tga";
+                gun.level = level;
+                gun.kills = level == 0 ? 17 : 0;
+                gun.facts.value[hfe::arsenal::Damage] = 34.0 - 2 * level;
+                gun.facts.value[hfe::arsenal::Rate] = 600.0 + 100 * level;
+                gun.facts.value[hfe::arsenal::Moving] = 210.0 - 30 * level;
+                gun.facts.value[hfe::arsenal::Recoil] = 1.0 - 0.1 * level;
+                gun.facts.value[hfe::arsenal::AimTime] = 0.22;
+                gun.facts.value[hfe::arsenal::Magazine] = 30.0;
+                gun.fits = { { "Reflex", "", 10 }, { "ACOG", "", 25 }, { "EOTech", "", 40 }, { "M145", "", 60 }, { "Suppressor", "", 80 } };
+                one.guns.push_back(gun);
+            }
+            now.classes.push_back(one);
+        }
+        now.weapons = { { "SCAR-H", "", 412 }, { "M4", "", 230 }, { "M95", "", 96 }, { "AK-101", "", 44 }, { "MP5", "", 21 } };
         now.toOpen = 1;
         now.opened = 3;
         now.teamwork = 1840;
@@ -856,6 +1375,27 @@ public:
         now.hours = 23.4;
         return now;
     }
+    unsigned careerVersion() override { return 1; }
+    int recordOf = -1;
+    unsigned int recordLook(int player) override { recordOf = player; return player < 0 ? 0 : 1; }
+    modernmenu::RecordScreen record() override
+    {
+        modernmenu::RecordScreen now;
+        now.there = true;
+        now.player = recordOf;
+        now.lives = 130;
+        now.health = 64;
+        now.breath = 40;
+        now.underFire = -1;
+        now.deeds = { { "points", 34, 21.0 }, { "killed", 11, 7.0 }, { "fell", 4, 6.3 }, { "helped", 6, 3.4 }, { "destroyed", 3, 0.7 }, { "took", 2, 1.2 }, { "revived", 0, 0.6 }, { "supplied", 4, 1.0 },
+                      { "ownSide", 1, 0.2 } };
+        now.weapons = { { "P90, laser", 212, 51, 7, 38.0 }, { "SMAW", 6, 3, 3, 110.0 }, { "M9A1", 14, 3, 1, 12.0 }, { "Mines", 3, 0, 0, 0.0 } };
+        now.loads = { { "P90, laser", 32, 3, 5 }, { "SMAW", 1, 0, 5 }, { "Mines", 1, 1, 5 } };
+        now.moments = { { 6, "wound", "", "", 36 }, { 22, "wreck", "Type 98", "SMAW", 96 }, { 48, "kill", "M. Kim", "P90, laser", 38 }, { 95, "supply", "S. Lindgren", "", 1 },
+                        { 130, "spawn", "Construction Site", "", 0 } };
+        return now;
+    }
+    bool careerEmpty = false;
     bool spawnDown = false, spawnByItself = false;
     void spawnSquad(int id) override { spawnInSquad = id >= 0; }
     void spawnLock(bool locks) override { spawnLocked = locks; }
@@ -1210,6 +1750,12 @@ int main(int argc, char** argv)
         else if (action == "leaving") page = modernmenu::Page::Leaving;
         else if (action == "spawn") page = modernmenu::Page::Spawn;
         else if (action == "squad") page = modernmenu::Page::Squad;
+        else if (action == "arsenal") page = modernmenu::Page::Arsenal, around.armViews = true;
+        else if (action == "commander") page = modernmenu::Page::Command;
+        else if (action == "commanded") page = modernmenu::Page::Command, around.commandLeads = false;
+        else if (action == "lost") around.commandLost = true;
+        else if (action.compare(0, 5, "plan=") == 0) around.planStep = std::atoi(action.c_str() + 5);         // the step that is on; -1: it waits
+        else if (action == "newcareer") around.careerEmpty = true;
         else if (action == "field") field = true;
         else if (action == "cost")                      // for the processor alone
         {
@@ -1219,6 +1765,14 @@ int main(int argc, char** argv)
         }
         else if (action == "discreet") around.fieldLevel = 0;
         else if (action == "says") around.fieldSays = 2;
+        else if (action == "hits") around.fieldHits = true;
+        else if (action == "wheel") around.fieldTurns = 1;
+        else if (action == "message") around.fieldTalks = 1;
+        else if (action == "radio") around.fieldTalks = 2;
+        else if (action == "line") around.fieldTalks = 3;
+        else if (action == "command") around.fieldTurns = 2;
+        else if (action == "killer") around.fieldKiller = 1;
+        else if (action == "watches") around.fieldKiller = 2;
         else if (action == "full") around.fieldLevel = 2;
         else if (action == "nosquad") around.spawnInSquad = false;
         else if (action == "member") around.squadLeads = false;

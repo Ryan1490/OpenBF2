@@ -45,6 +45,10 @@
 #include "../Objects/ICameraObject.h"            // getTransformation(float) at +0x10
 #include "../Objects/IPlayer.h"                  // getCamera (+0x17C) and getFov (+0x8C)
 #include "../GameClient/ViewField.h"             // [CHOSEN, not recovered] docs/controls.md
+#if !DEDICATED
+#include "../Combat/CombatEngine.h"              // [CHOSEN, not recovered] docs/combat.md
+#include "ViewNow.h"
+#endif
 #include "../../Physics/LatencyCompensation.h"   // the two frame-telemetry words render publishes
 #include "../../Physics/CollisionManager.h"
 
@@ -479,7 +483,15 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
             }
 #endif
             m_renderer->getRenderView()->setAdjustedFov(viewfield::seen(*player, fov));       // +0x18. [CHOSEN, not recovered] docs/controls.md: the narrowing
+#if !DEDICATED
+            if (spawncamera::watches() || spawncamera::mate() >= 0)         // [CHOSEN, not recovered] docs/combat.md: whoever has killed him is seen from nearer
+                m_renderer->getRenderView()->setFov(spawncamera::field(m_renderer->getRenderView()->getFov()));
+#endif
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
+#if !DEDICATED
+            viewnow::set(transform, m_renderer->getRenderView()->getProjectionMatrixPtr());     // [CHOSEN, not recovered] docs/combat.md
+            combat::frame();
+#endif
         }
     }
 
@@ -499,7 +511,8 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
         const float* const port = view->getViewport();
         float width = 0.0f, height = 0.0f, depth = 0.0f;
         static bool s_flat = false;
-        if (mappictures::taking() && mappictures::looksDown(port[2], port[3], width, height, depth))
+        if ((mappictures::taking() && mappictures::looksDown(port[2], port[3], width, height, depth))
+            || (!mappictures::taking() && spawncamera::looksDown(width, height, depth)))
         {
             view->setProjectionMode(dx9rend::kProjectionFromAfar);
             view->setOrthoWidth(width);

@@ -401,6 +401,415 @@ field.squad=never | Never
 field.squad=needed | When it is needed
 field.squad=always | Always
 field.key | Hide everything | A key that takes all of this off the screen, and brings it back.
+tab.arsenal | Arsenal
+arsenal.kit | YOUR KIT
+arsenal.instead | INSTEAD OF: #
+arsenal.back | Behind the arsenal | What is seen behind the weapon that you look at.
+arsenal.behind | BEHIND IT
+arsenal.back=soft | Soft
+arsenal.back=clear | Clear
+arsenal.back=dark | Dark
+arsenal.turn | Drag to turn it, wheel to come nearer
+arsenal.shots | # rounds
+arsenal.does | WHAT IT DOES
+arsenal.with | WITH: #
+arsenal.without | WITHOUT: #
+arsenal.against | COMPARED WITH: #
+arsenal.before | before
+arsenal.after | after
+arsenal.nothing | This is no weapon.
+arsenal.curve | DAMAGE BY DISTANCE
+arsenal.pin | Compare two weapons
+arsenal.unpin | Stop comparing
+arsenal.take | Equip
+arsenal.has | Equipped
+arsenal.open | Unlock this weapon
+arsenal.mayOpen | can be unlocked now
+arrange.arsenal | Arsenal page | Move, enlarge or hide its blocks.
+arrange.arsenal= | Arrange
+fact.damage | Damage, close
+fact.shots | Shots to kill
+fact.blast | Damage of the blast
+fact.radius | Radius of the blast
+fact.rate | Rate of fire
+fact.standing | Spread at 100 m, standing
+fact.moving | Spread at 100 m, on the move
+fact.aimed | Spread at 100 m, aiming
+fact.recoil | Recoil
+fact.speed | Muzzle velocity
+fact.aimTime | Time to aim
+fact.magazine | Magazine
+fact.reload | Reload
+fact.noise | Bots hear it at
+fact.perMinute | /min
+plan.map | Map
+plan.plan | Plan
+plan.steps | THE STEPS
+plan.add | Add a step
+plan.instead | If it goes wrong
+plan.when | STEP # BEGINS
+plan.signal | On my signal
+plan.taken | Flag taken
+plan.lost | Flag lost
+plan.delay | After # s
+plan.placed | All in place
+plan.spotted | Enemy spotted
+plan.title.signal | On my signal
+plan.title.taken | Once # is taken
+plan.title.lost | If # is lost
+plan.title.delay | # s later
+plan.title.placed | Once all are in place
+plan.title.spotted | Once an enemy is spotted
+plan.title.instead | If it goes wrong
+plan.empty | Draw on the map.
+plan.arrow | #1 goes to #2
+plan.attack | #1 attacks #2
+plan.position | #1 holds #2
+plan.watch | #1 watches #2
+plan.meet | #1 meets at #2
+plan.artillery | Artillery: #2
+plan.crate | Supplies: #2
+plan.drone | UAV: #2
+plan.vehicle | Vehicle: #2
+plan.everybody | Everybody
+plan.point | this place
+plan.kept | PLANS FOR THIS MAP
+plan.keptAbout | #1 steps · #2
+plan.mine | yours
+plan.ofMod | comes with the mod
+plan.new | New
+plan.copy | Copy
+plan.erase | Erase
+plan.name | Plan #
+plan.for | DRAW FOR
+plan.all | All
+plan.tool.arrow | Arrow
+plan.tool.position | Position
+plan.tool.watch | Watch
+plan.tool.meet | Meet
+plan.tool.artillery | Artillery
+plan.tool.crate | Crate
+plan.tool.drone | UAV
+plan.tool.vehicle | Vehicle
+plan.hint.none | Choose a squad and a tool. Right click on something drawn: erase it.
+plan.hint.arrow | Press, pull, let go. On a flag the arrow is an attack.
+plan.hint.place | Click the place.
+plan.go | Give the signal
+plan.next | Next signal
+plan.stop | Stop
+plan.begin | Start the plan
+plan.over | Last step
+plan.on | ON: #
+plan.about | about #
+plan.stay | hold
+plan.bots | The bots leave with the step. A player who leads accepts or refuses his part, as any order.
+plan.unserved | This server knows no plans: your squads will get nothing.
+plan.yours | The plan of the commander
+plan.step | Step #
+plan.secret | What follows is for the leaders of squads and the commander.
+tab.command | Command
+camera.look | Picture of the cameras | That of a mate, and the satellite: grain, lines, bent edges. A damaged dish always shows.
+camera.look=full | Like a real camera
+camera.look=low | A little
+camera.look=none | A clear picture
+camera.day | Day
+camera.night | Night
+camera.false | False colours
+command.page | Screen of the commander | With the key of the commander.
+command.page=modern | Ours
+command.page=original | That of the mod
+command.chief | COMMANDER
+command.you | You
+command.nobody | Nobody
+command.free | The post is free.
+command.bot | A bot has the post.
+command.player | A player has the post.
+command.apply | Ask for the post
+command.vote | Vote against him
+command.resign | Leave the post
+command.sure | Sure?
+command.squads | SQUADS
+command.all | all
+command.noSquads | There is no squad on your side.
+command.loose | # players without a squad
+command.looseOne | # player without a squad
+command.noOrder | No order
+command.wishes | REQUESTS
+command.see | See
+command.tools | ASSETS
+command.ready | ready
+command.where | click the place
+command.runs | on, # left
+command.in | in #
+command.slower | slower: damaged
+command.lost.artillery | guns destroyed
+command.lost.drone | trailer destroyed
+command.lost.scan | dish destroyed
+command.lost.vehicle | not available
+command.lost.crate | not available
+command.sites | INSTALLATIONS
+command.post.guns | Guns
+command.post.satellite | Satellite dish
+command.post.uav | UAV trailer
+command.gone | destroyed
+command.repair | Repair this first
+command.repairs | Repair
+command.running | GOING ON ON YOUR SIDE
+command.log | Log
+command.logEmpty | Nothing yet.
+command.minutesAgo | # min ago
+command.assist.0 | AI: does nothing.
+command.assist.1 | AI: proposes.
+command.assist.2 | AI: fills in what you leave.
+command.assist.3 | AI: decides.
+command.attack | Attack
+command.defend | Defend
+command.go | Go there
+command.destroy | Destroy
+command.regroup | Regroup
+command.hold | Hold
+command.direct | Live
+command.eyes | His eyes
+command.camera | CAMERA · LIVE
+command.down | down
+command.live | SATELLITE · LIVE
+command.sky.dish | Dish destroyed: no live view
+command.press | Click the place on the map. Right click: never mind.
+command.pressRight | Choose an order, or right click on the map: attack, defend or go there, as the place asks for.
+command.chooseSquad | Choose a squad: a click, or its number on the keyboard. The circle of the number adds one.
+command.sent | Sent: #
+command.job.other | #
+command.job.move | Goes to #
+command.job.take | Takes #
+command.job.hold | Holds #
+command.job.destroy | Destroys: #
+command.job.repair | Repairs: #
+command.job.transport | Carries to #
+command.job.follow | Follows #
+command.progress.2 | Done
+command.progress.3 | Given up
+command.progress.4 | Refused
+order.scan | Scan
+field.wheel | Wheel of the orders | Squad leader or commander: hold the key of the rose, the mouse chooses, a click gives the order.
+field.wheel=modern | Ours
+field.wheel=original | That of the mod
+field.radio | Radio | Squad leader or commander: what you are asked and what you are told, on the right of the screen.
+field.radio=usual | As the level says
+field.radio=needed | One message at a time
+field.radio=always | The whole list
+field.radio=never | Never: the original game
+record.round | THIS ROUND
+record.usual | average of the side
+record.now | RIGHT NOW
+record.weapons | HIS WEAPONS
+record.moments | HIS LAST TWO MINUTES
+record.sheet | Sheet
+record.tools | Assets
+record.dead | Dead, waiting to come back
+record.lives | Alive for #
+record.underFire | Under fire
+record.breath | Stamina
+record.shots | # shots
+record.hits | # hits
+record.kills | # killed
+record.deed.points | Points
+record.deed.killed | Kills
+record.deed.fell | Deaths
+record.deed.helped | Assists
+record.deed.destroyed | Vehicles destroyed
+record.deed.took | Flags taken
+record.deed.healed | Healed
+record.deed.revived | Revived
+record.deed.repaired | Repairs
+record.deed.supplied | Ammo given
+record.deed.ownSide | Hits on his own side
+record.moment.kill | kills #1, #2, #3 m
+record.moment.killPlain | kills #1
+record.moment.death | killed by #1, #2
+record.moment.deathPlain | killed by #1
+record.moment.wound | hit, #3 health lost
+record.moment.wreck | destroys #1, #2, #3 m
+record.moment.wreckPlain | destroys #1
+record.moment.flag | takes #1
+record.moment.heal | heals #1
+record.moment.revive | revives #1
+record.moment.repair | repairs a vehicle
+record.moment.supply | gives ammunition to #1
+record.moment.spawn | comes in at #1
+record.moment.spawnPlain | comes in
+record.moment.ownSide | hits #1, of his own side
+record.moment.other | -
+radio.yes | Answer yes | Page up always works.
+radio.no | Answer no | Page down always works.
+radio.next | Next message | To answer another message than the first one.
+radio.line | Write an order | Two letters of a squad and of a place are enough: "b pow", then Enter.
+radio.title | RADIO
+radio.ago | # s ago
+radio.now | just now
+radio.more | # more
+radio.mores | # more
+radio.toNext | next
+radio.accept | Accept
+radio.refuse | Refuse
+radio.fire | Fire
+radio.send | Send
+radio.and | #1 and #2
+radio.commander | Commander
+radio.commanderOf | Commander · #1
+radio.order | #1: #2?
+radio.newOrder | A new order. Accept it?
+radio.wantsIn | Wants to join your squad.
+radio.invites | Invites you into his squad.
+radio.post | The post of commander is yours. Take it?
+radio.lead | Take the lead of the squad?
+radio.killedYou | Has killed you, and is on your side.
+radio.forgive | Forgive
+radio.punish | Punish
+radio.vote | Vote of #1
+radio.voteMap | Change the map?
+radio.voteKick | Kick #1?
+radio.voteChief | Replace the commander #1?
+radio.for | For
+radio.against | Against
+radio.wants.artillery | Artillery: #1?
+radio.wants.drone | UAV: #1?
+radio.wants.vehicle | Vehicle: #1?
+radio.wants.crate | Supplies: #1?
+radio.advice | Advice of the AI
+radio.advice.other | Send #1: #2?
+radio.advice.take | Send #1 to take #2?
+radio.advice.hold | Send #1 to hold #2?
+radio.advice.destroy | Send #1 to destroy: #2?
+radio.advice.repair | Send #1 to repair: #2?
+radio.because.other |
+radio.because.free | Hardly defended: #1.
+radio.because.threatened | In danger: #1.
+radio.because.damaged | Damaged: #1.
+radio.because.charge | A charge on: #1.
+radio.told.other | #1
+radio.told.done | Done: #1.
+radio.told.abandoned | Gives up. #1
+radio.told.refused | Refuses. #1
+radio.refused | Refused
+radio.why.other | Not possible now.
+radio.why.cooldown | Not ready yet.
+radio.why.allies | Friends are too close.
+radio.why.destroyed | The installation is destroyed.
+radio.why.none | There is none on this map.
+radio.why.place | Not at this place.
+radio.why.empty | Nothing left to send.
+post.our.guns | our guns
+post.our.satellite | our satellite dish
+post.our.uav | our UAV trailer
+post.their.guns | enemy guns
+post.their.satellite | enemy satellite dish
+post.their.uav | enemy UAV trailer
+line.help | two or three letters are enough · arrows to choose · Esc to close
+line.enter | Enter
+line.ready | ready
+line.in | in #
+line.unknown | No such thing here.
+line.empty | a squad, a place, an order
+line.all | Squad
+line.nearest | The nearest one
+line.attack | attack #
+line.cover | defend #
+line.go | go to #
+line.mount | mount up
+line.hold | hold #
+line.regroup | regroup
+line.follow | follow the leader
+line.destroy | destroy at #
+line.artillery | artillery on #
+line.drone | UAV over #
+line.crate | supplies at #
+line.vehicle | vehicle at #
+order.attack | Attack
+order.cover | Cover
+order.go | Go there
+order.mount | Mount up
+order.hold | Hold here
+order.regroup | Regroup
+order.follow | Follow me
+order.destroy | Destroy
+order.repair | Repair
+order.artillery | Artillery
+order.drone | UAV
+order.crate | Supplies
+order.vehicle | Vehicle
+order.ready | ready
+order.ask | ASK THE COMMANDER
+order.use | YOUR ASSETS
+order.all | the whole squad
+order.nobody | no squad
+order.picked | # soldiers
+order.pickedSquads | # squads
+order.pickedOne | # chosen
+order.man | # man
+order.men | # men
+order.player | player: orders of the squad
+order.squads | Your squads
+order.aim.nothing | Nothing in sight
+order.aim.ground | This place
+order.aim.flag0 | neutral flag
+order.aim.flag1 | our flag
+order.aim.flag2 | enemy flag
+order.aim.machine0 | empty vehicle
+order.aim.machine1 | friendly vehicle
+order.aim.machine2 | enemy vehicle
+order.aim.post0 | installation
+order.aim.post1 | our installation
+order.aim.post2 | enemy installation
+order.keep | the wheel
+order.choose | choose soldiers
+order.chooseSquads | choose squads
+order.click | Click
+order.give | give the order
+order.roll | Wheel
+order.toMeans | requests
+group.combat | COMBAT
+field.hits | Damage that you do | A small number over the one whom you hit. The server can forbid it.
+field.hits=each | Each shot
+field.hits=total | Total
+field.hits=never | Never
+field.hitHead | Headshots in colour | The number of a shot into the head is larger and has another colour.
+field.hurt | Damage that you take | The part of your life that you lose stays red on your bar for a moment, with the number beside it.
+field.hurt=full | Bar and number
+field.hurt=bar | Bar
+field.hurt=never | Never
+field.killer | View of the killer | After your death: who, with what, what you did to each other, and the view of him. The server says for how long, or forbids it.
+field.killer=key | With the key
+field.killer=auto | By itself
+field.killer=never | Never
+field.killerKey | Key for the view of the killer | To go there, and to come back to yourself.
+group.hits | WHEN YOU HIT
+hit.sound | Sound of a hit | A small sound when you hit, another one for the head, a third one when he falls.
+hit.sound=each | Each shot
+hit.sound=head | Head and kill
+hit.sound=never | Never
+hit.volume | Volume of that sound
+hit.volume=low | Low
+hit.volume=normal | Normal
+hit.volume=high | High
+killer.title | VIEW OF THE KILLER
+killer.left | # s left
+killer.back | Back to yourself
+killer.see | See the enemy
+killer.spawn | Kit and spawn point
+killer.by | KILLED BY
+killer.byMate | KILLED BY A FRIEND
+killer.with | WITH
+killer.got | HE DID TO YOU
+killer.gave | YOU DID TO HIM
+killer.squad | squad
+killer.life | He had # % of his life left
+killer.dead | He is dead, too
+killer.shot | # hit
+killer.shots | # hits: %
+killer.nothing | You did not hit him
+killer.in | in
+killer.head | # to the head
+killer.heads | # to the head
 menu.whoPlays | Who is playing?
 menu.localProfile | LOCAL
 menu.onlineProfile | ONLINE
@@ -411,20 +820,204 @@ menu.renameOnline | The name of an online account cannot be changed here.
 menu.entering | Opening the profile...
 menu.thousands | ,
 career.title | Career
+career.tabRank | Rank
+career.tabWeapons | Weapons
+career.tabAwards | Awards
+career.tabNumbers | Statistics
 career.points | # points
-career.left | # points to the next rank
+career.round1 | # round
+career.roundsOf | # rounds
+career.hoursOf | # played
+career.left | # points to go.
+career.leftRound1 | #1 points to go: about one round like your last ones.
+career.leftRounds | #1 points to go: about #2 rounds like your last ones.
 career.last | There is no rank above this one.
-career.toOpen | # weapons to open: click on a locked one on the spawn page, in a match that is set to "By your career".
-career.toOpen1 | One weapon to open: click on a locked one on the spawn page, in a match that is set to "By your career".
-career.toOpen0 | Each new rank, from the second one on, opens a weapon of your choice.
-career.kills | Kills
+career.opensOne | unlocks a weapon
+career.do | To do
+career.toOpen | # weapons to unlock
+career.toOpen1 | A weapon to unlock
+career.toOpen0 | Nothing to unlock for now
+career.chip | # weapons to unlock
+career.chip1 | 1 weapon to unlock
+career.doAbout | Every new rank gives you a weapon of your choice. Unlock it here or on the spawn screen, whenever you like: a choice is never lost.
+career.choose | See my weapons
+career.path | The way
+career.pathHas | weapon chosen
+career.pathAsks | a weapon to choose
+career.pathOne | one weapon
+career.lastRound | Your last round · #1, #2
+career.noRound | No round finished yet
+career.soon | Soon
+career.classes | Classes
+career.order | #: one after the other
+career.gunBase | standard
+career.gunOpen | unlocked
+career.gunMay | to unlock
+career.gunClosed | locked
+career.gain | # · what you gain
+career.gunFacts | # · its numbers
+career.openGun | Unlock: #
+career.openSure | Confirm: #?
+career.openHas | It is yours.
+career.openBase | The standard weapon of the class.
+career.openAfter | A second click confirms. Choices left after that: #.
+career.openOrder | Unlock the one before it first.
+career.openRank | The next rank will give you a choice.
+career.fitsOf | # · accessories, by using it
+career.fitOpen | unlocked
+career.of | #1 of #2
+career.how | How to unlock
+career.howRank | One rank, one weapon of your choice
+career.howRankAbout | Every new rank gives a choice, for the class that you want, the first weapon before the second.
+career.howUse | Accessories, by using the weapon
+career.howUseAbout | Every enemy killed with a weapon counts for its accessories. Camouflages are always free.
+career.howWhere | Nothing is locked in a match set to "All of them", and your career goes on there all the same. With "By your career" you play with what you have unlocked; bots follow the rule of the match.
+career.noWeapons | Play a match with this mod: the weapons of each class will be shown here.
+career.badges | Badges: basic, veteran, expert
+career.medals | Medals
+career.ribbons | Ribbons
+career.summary | Badges: # of # · Medals: # of # · Ribbons: # of #
+career.since | received on #1, #2
+career.sinceDay | received on #1
+career.day | #y-#m-#d
+career.notYet | not received yet
+career.liked | Your favourite weapons, by enemies killed
+career.counted | Counted since the beginning
+career.kills | Enemies killed
 career.ratio | Kills per death
 career.teamwork | Teamwork points
-career.rounds | Rounds
+career.rounds | Rounds played
 career.won | Rounds won
 career.best | Best round, in points
 career.hours | Time played
-career.opened | Weapons opened
+career.opened | Weapons unlocked
+award.level1 | Basic
+award.level2 | Veteran
+award.level3 | Expert
+award.asks | What it takes
+award.1031105 | Engineer
+award.1031109 | Sniper
+award.1031113 | Medic
+award.1031115 | Special forces
+award.1031119 | Assault
+award.1031120 | Anti-tank
+award.1031121 | Support
+award.1031406 | Knife
+award.1031619 | Pistol
+award.1031923 | Ground defense
+award.1032415 | Explosives
+award.1190304 | Command
+award.1190507 | Repairs
+award.1190601 | First aid
+award.1191819 | Resupply
+award.1220104 | Air defense
+award.1220118 | Armor
+award.1220122 | Aviator
+award.1220803 | Helicopters
+award.1222016 | Transport
+award.2051902 | Bronze Star
+award.2051919 | Silver Star
+award.2051907 | Gold Star
+award.2020903 | Infantry
+award.2020913 | Marksman
+award.2020919 | Sharpshooter
+award.2190303 | Combat
+award.2190318 | Armor
+award.2190308 | Helicopters
+award.2190309 | Air combat
+award.2191319 | Merit
+award.2020419 | Distinction
+award.2021322 | Valor
+award.2191608 | Purple Heart
+award.2190703 | Conduct
+award.2021403 | Navy Cross
+award.2020719 | Scimitar
+award.2021613 | Medallion
+award.2270521 | Europe
+need.round | #, in one round
+need.all | #
+need.best | best round: #1 of #2
+need.now | #1 of #2
+need.and | and
+need.badges1 | The basic badge of all seven classes
+need.badges2 | The veteran badge of all seven classes
+need.badges3 | The expert badge of all seven classes
+count.class0 | Special forces
+count.class1 | Sniper
+count.class2 | Assault
+count.class3 | Support
+count.class4 | Engineer
+count.class5 | Medic
+count.class6 | Anti-tank
+count.kills | # enemies killed
+count.killsAs0 | # enemies killed as Special forces
+count.killsAs1 | # enemies killed as Sniper
+count.killsAs2 | # enemies killed as Assault
+count.killsAs3 | # enemies killed as Support
+count.killsAs4 | # enemies killed as Engineer
+count.killsAs5 | # enemies killed as Medic
+count.killsAs6 | # enemies killed as Anti-tank
+count.killsKnife | # enemies killed with the knife
+count.killsPistol | # enemies killed with the pistol
+count.killsBlast | # enemies killed with grenades, mines or charges
+count.killsArmour | # enemies killed from an armored vehicle
+count.killsHeli | # enemies killed from a helicopter
+count.killsAir | # enemies killed from a plane
+count.killsAntiAir | # enemies killed with an anti-air weapon
+count.killsGround | # enemies killed with a stationary weapon
+count.firstAid | # team mates healed or revived
+count.repairs | # repairs
+count.resupplies | # resupplies
+count.flags | # flags taken
+count.flags.1 | A flag taken
+count.jumps | # parachute jumps
+count.points | # points
+count.teamwork | # teamwork points
+count.deaths | # deaths
+count.timeAll | # played
+count.timeCommands | # as commander
+count.timeLeads | # as squad leader
+count.timeSquad | # in a squad
+count.timeArmour | # in an armored vehicle
+count.timeHeli | # in a helicopter
+count.timeAir | # in a plane
+count.timeDrives | # at the wheel, with passengers
+count.timeUs | # with the United States
+count.timeMec | # with the MEC
+count.timeChina | # with China
+count.timeEu | # with the European Union
+count.timeAgainstMec | # against the MEC
+count.timeAgainstChina | # against China
+count.timeAgainstUs | # against the United States
+count.first | # rounds finished at the top of the list
+count.first.1 | A round finished at the top of the list
+count.second | # rounds finished in second place
+count.second.1 | A round finished in second place
+count.third | # rounds finished in third place
+count.third.1 | A round finished in third place
+count.cleanRounds | # rounds without killing a friend
+last.kills | Enemies killed
+last.deaths | Deaths
+last.teamwork | Teamwork points
+last.flags | Flags taken
+last.firstAid | Healed or revived
+last.repairs | Repairs
+last.resupplies | Resupplies
+last.killsAs0 | Killed as Special forces
+last.killsAs1 | Killed as Sniper
+last.killsAs2 | Killed as Assault
+last.killsAs3 | Killed as Support
+last.killsAs4 | Killed as Engineer
+last.killsAs5 | Killed as Medic
+last.killsAs6 | Killed as Anti-tank
+last.killsKnife | Killed with the knife
+last.killsPistol | Killed with the pistol
+last.killsBlast | Killed with explosives
+last.killsArmour | Killed from an armored vehicle
+last.killsHeli | Killed from a helicopter
+last.killsAir | Killed from a plane
+last.timeLeads | Squad leader
+last.timeCommands | Commander
 career.about | Counted in the matches that you host, alone or with others, with bots or without. It stays in your profile, on this computer.
 career.forget | Start over
 career.forgetSure | Erase it all?
@@ -799,6 +1392,18 @@ rule.unlocks | Unlockable weapons
 rule.unlocks0 | Locked
 rule.unlocks1 | All open
 rule.unlocks2 | By your career
+rule.killerView | View of the killer
+rule.killerView.about | Once dead, one can look at whoever did it for that long. A realistic match never allows it.
+rule.untilBack | until one is back
+rule.waves | Bots come back
+rule.waves.about | In waves the dead bots of a side come back together, so that an attack arrives as one.
+rule.waves0 | One by one
+rule.plans | Battle plan
+rule.plans.about | The commander draws a plan of several steps, and each squad gets its part.
+rule.plans0 | Refused
+rule.plans1 | Allowed
+rule.damageNumbers | Damage numbers
+rule.damageNumbers.about | Who hits somebody sees how much it was, and so a little of how the enemy is.
 rule.freeCamera | Free camera
 rule.freeCamera.about | Once dead, one can fly over the map until one comes back. A realistic match never allows it.
 rule.startDelay | Wait at the start
@@ -956,6 +1561,7 @@ spawn.lies | You are down: a medic can still help you up.
 spawn.weight | WEIGHT
 spawn.open | Open it
 spawn.openSure | Are you sure?
+spawn.byUse | #1 of #2 killed with this weapon
 spawn.locked | Not unlocked yet
 spawn.heavy | Too heavy
 fit.none | Nothing
@@ -979,6 +1585,7 @@ fit.is.bipod | Bipod
 spawn.taken | None left
 spawn.squads | SQUADS
 spawn.newSquad | + New squad
+spawn.squadsFull | Nine squads: full
 spawn.leaveSquad | Leave the squad
 spawn.lock | Lock the squad
 spawn.unlock | Open the squad to all

@@ -3,6 +3,7 @@
 	<title>OpenBF2 main menu</title>
 	<link type="text/rcss" href="menu.rcss"/>
 	<link type="text/rcss" href="home.rcss"/>
+	<link type="text/rcss" href="career.rcss"/>
 	<link type="text/template" href="card.rml"/>
 </head>
 <body class="page home" data-model="menu">
@@ -81,26 +82,183 @@
 
 	<!-- what he has done in the matches of this computer: docs/career.md -->
 	<div class="sheet" id="career" data-if="view == 'career'">
-		<div class="top">
+		<div id="careerTop">
 			<div class="round" data-event-click="go('home')">‹</div>
-			<div class="name">{{ 'career.title' | t }}</div>
-			<div class="tag">{{ 'menu.localProfile' | t }}</div>
+			<div id="careerTitle">{{ 'career.title' | t }}</div>
+			<div class="careerTab" data-class-chosen="careerTab == 0" data-event-click="careerTurn(0)">{{ 'career.tabRank' | t }}</div>
+			<div class="careerTab" data-class-chosen="careerTab == 1" data-event-click="careerTurn(1)">{{ 'career.tabWeapons' | t }}</div>
+			<div class="careerTab" data-class-chosen="careerTab == 2" data-event-click="careerTurn(2)">{{ 'career.tabAwards' | t }}</div>
+			<div class="careerTab" data-class-chosen="careerTab == 3" data-event-click="careerTurn(3)">{{ 'career.tabNumbers' | t }}</div>
+			<div class="grow"></div>
+			<div class="careerChip" data-if="careerToOpenShort != ''" data-event-click="careerTurn(1)">{{careerToOpenShort}}</div>
+			<div class="meRank" data-style-decorator="careerPicture"></div>
+			<div id="careerWho"><div class="careerStrong">{{player}}</div><div class="careerFaint">{{careerName}} · {{careerPoints}}</div></div>
 		</div>
-		<div id="careerHead">
-			<div class="careerRank" data-style-decorator="careerPicture"></div>
-			<div class="grow">
-				<div class="big">{{careerName}}</div>
-				<div class="note">{{player}} · {{careerPoints}}</div>
-				<div class="careerRail"><div class="careerFill" data-style-width="careerPart"></div></div>
-				<div class="note">{{careerLeft}}</div>
+
+		<!-- his rank, the way to the next ones, his last round and what comes soon -->
+		<div class="careerSheet" id="careerRank" data-if="careerTab == 0">
+			<div class="careerLineUp">
+				<div class="careerBox grow" id="careerHead">
+					<div id="careerPicture" data-style-decorator="careerPicture"></div>
+					<div class="grow">
+						<div id="careerName">{{careerName}}</div>
+						<div class="careerPlain">{{careerLine}}</div>
+						<div class="careerRail"><div class="careerFill" data-style-width="careerPart"></div></div>
+						<div class="careerEnds"><div>{{careerFrom}}</div><div>{{careerTo}}</div></div>
+						<div class="careerPlain">{{careerLeft}}</div>
+					</div>
+					<div id="careerAfter" data-if="careerNext != 'none'"><div id="careerNext" data-style-decorator="careerNext"></div><div class="careerStrong">{{careerNextName}}</div><div class="careerFaint">{{careerNextOpens}}</div></div>
+				</div>
+				<div class="careerBox" id="careerDo" data-class-asks="careerOpensAll">
+					<div class="careerCaption">{{ 'career.do' | t | caps }}</div>
+					<div class="careerBig">{{careerToOpen}}</div>
+					<div class="careerFaint">{{ 'career.doAbout' | t }}</div>
+					<div class="grow"></div>
+					<div class="button" data-class-strong="careerOpensAll" data-event-click="careerTurn(1)">{{ 'career.choose' | t }}</div>
+				</div>
 			</div>
-			<div class="careerAfter" data-if="careerNext != 'none'"><div class="careerNext" data-style-decorator="careerNext"></div><div class="note">{{careerNextName}}</div></div>
+			<div class="careerCaption">{{ 'career.path' | t | caps }}</div>
+			<div class="careerBox" id="careerPath">
+				<div class="careerStep" data-for="one : careerRanks" data-class-has="one.has" data-class-now="one.now" data-class-asks="one.asks">
+					<div class="careerStepPicture" data-style-decorator="one.picture"></div>
+					<div class="careerStepLine"></div>
+					<div class="careerStepName">{{one.name}}</div>
+					<div class="careerFaint">{{one.points}}</div>
+					<div class="careerStepNote">{{one.note}}</div>
+				</div>
+			</div>
+			<div class="careerLineUp">
+				<div class="careerBox grow" id="careerRound">
+					<div class="careerCaption">{{careerLastTitle | caps }}</div>
+					<div class="careerBig">{{careerLastPoints}}</div>
+					<div id="careerLasts"><div class="careerPair" data-for="one : careerLast"><div class="grow">{{one.name}}</div><div class="careerStrong">{{one.value}}</div></div></div>
+				</div>
+				<div class="careerBox grow" id="careerSoon">
+					<div class="careerCaption">{{ 'career.soon' | t | caps }}</div>
+					<div class="careerNear" data-for="one : careerSoon">
+						<div class="careerNearPicture" data-if="!one.bare" data-style-decorator="one.picture"></div>
+						<div class="grow">
+							<div class="careerNearLine"><div class="careerStrong grow">{{one.name}}</div><div class="careerFaint">{{one.value}}</div></div>
+							<div class="careerFaint">{{one.note}}</div>
+							<div class="careerRail warm"><div class="careerFill" data-style-width="one.part"></div></div>
+						</div>
+					</div>
+				</div>
+				<div class="careerBox" id="careerAbout">
+					<div class="careerFaint grow">{{ 'career.about' | t }}</div>
+					<div class="button danger" data-event-click="careerForget(0)"><span data-if="!careerAsksForget">{{ 'career.forget' | t }}</span><span data-if="careerAsksForget">{{ 'career.forgetSure' | t }}</span></div>
+				</div>
+			</div>
 		</div>
-		<div class="careerOpen">{{careerOpen}}</div>
-		<div id="careerNumbers"><div class="careerNumber" data-for="one : careerNumbers"><div class="careerValue">{{one.label}}</div><div class="note">{{one.note}}</div></div></div>
-		<div id="careerFoot">
-			<div class="note grow">{{ 'career.about' | t }}</div>
-			<div class="button danger" data-event-click="forgetCareer()"><span data-if="!careerAsks">{{ 'career.forget' | t }}</span><span data-if="careerAsks">{{ 'career.forgetSure' | t }}</span></div>
+
+		<!-- the weapons that his ranks open, and what the use of one brings -->
+		<div class="careerSheet careerColumns" data-if="careerTab == 1 && careerNoWeapons"><div class="careerBox careerNothing">{{ 'career.noWeapons' | t }}</div></div>
+		<div class="careerSheet careerColumns" data-if="careerTab == 1 && !careerNoWeapons">
+			<div id="careerClasses">
+				<div class="careerCaption">{{ 'career.classes' | t | caps }}</div>
+				<div class="careerClass" data-for="one, i : careerClasses" data-class-chosen="one.chosen" data-class-off="!one.has" data-event-click="careerClass(i)">
+					<div class="careerClassIcon" data-if="!one.bare" data-style-decorator="one.picture"></div>
+					<div class="grow"><div class="careerStrong">{{one.name}}</div><div class="careerFaint">{{one.note}}</div></div>
+				</div>
+			</div>
+			<div class="grow" id="careerWeapons">
+				<div class="careerCaption">{{careerOrder | caps }}</div>
+				<div id="careerGuns">
+					<div class="careerGun" data-for="one, i : careerGuns" data-class-chosen="one.chosen" data-class-has="one.has" data-class-asks="one.asks" data-event-click="careerGun(i)">
+						<div class="careerGunPicture" data-if="!one.bare" data-style-decorator="one.picture"></div>
+						<div class="careerStrong">{{one.name}}</div>
+						<div class="careerMark">{{one.note}}</div>
+					</div>
+				</div>
+				<div class="careerBox" id="careerFacts">
+					<div class="careerCaption">{{careerFacts | caps }}</div>
+					<div class="careerFact" data-for="one : careerRows" data-class-better="one.better > 0" data-class-worse="one.better < 0">
+						<div class="grow">{{one.name}}</div><div class="careerBefore">{{one.note}}</div><div class="careerNowIs">{{one.value}}</div>
+						<div class="careerRail"><div class="careerFill" data-style-width="one.part"></div></div>
+					</div>
+					<div id="careerOpenLine"><div class="button strong" data-if="careerMayOpen" data-event-click="careerOpenGun(0)">{{careerOpenName}}</div><div class="careerFaint grow">{{careerOpenNote}}</div></div>
+				</div>
+				<div class="careerCaption">{{careerFitsOf | caps }}</div>
+				<div id="careerFits">
+					<div class="careerFit" data-for="one : careerFits" data-class-has="one.has">
+						<div class="careerFitPicture" data-if="!one.bare" data-style-decorator="one.picture"></div>
+						<div class="careerStrong">{{one.name}}</div><div class="careerFaint">{{one.note}}</div>
+						<div class="careerRail warm"><div class="careerFill" data-style-width="one.part"></div></div>
+					</div>
+				</div>
+			</div>
+			<div class="careerBox" id="careerHow">
+				<div class="careerCaption">{{ 'career.how' | t | caps }}</div>
+				<div class="careerRule"><div class="careerStrong">{{ 'career.howRank' | t }}</div><div class="careerFaint">{{ 'career.howRankAbout' | t }}</div></div>
+				<div class="careerRule"><div class="careerStrong">{{ 'career.howUse' | t }}</div><div class="careerFaint">{{ 'career.howUseAbout' | t }}</div></div>
+				<div class="careerPlain">{{ 'career.howWhere' | t }}</div>
+			</div>
+		</div>
+
+		<!-- what he has been given for it -->
+		<div class="careerSheet careerColumns" data-if="careerTab == 2">
+			<div class="grow" id="careerAwards">
+				<div class="careerCaption">{{ 'career.badges' | t | caps }}</div>
+				<div class="careerBoxes">
+					<div class="careerAward" data-for="one : careerBadges" data-class-chosen="one.chosen" data-class-has="one.has" data-event-click="careerAward(one.at)">
+						<div class="careerAwardPicture" data-if="!one.bare" data-style-decorator="one.picture"></div>
+						<div class="careerAwardName">{{one.name}}</div>
+						<div class="careerDots"><div class="careerDot bronze" data-class-has="one.one"></div><div class="careerDot silver" data-class-has="one.two"></div><div class="careerDot gold" data-class-has="one.three"></div></div>
+						<div class="careerRail warm"><div class="careerFill" data-style-width="one.part"></div></div>
+					</div>
+				</div>
+				<div class="careerCaption">{{ 'career.medals' | t | caps }}</div>
+				<div class="careerBoxes">
+					<div class="careerAward medal" data-for="one : careerMedals" data-class-chosen="one.chosen" data-class-has="one.has" data-event-click="careerAward(one.at)">
+						<div class="careerAwardPicture" data-if="!one.bare" data-style-decorator="one.picture"></div>
+						<div class="careerAwardName">{{one.name}}</div>
+					</div>
+				</div>
+				<div class="careerCaption">{{ 'career.ribbons' | t | caps }}</div>
+				<div class="careerBoxes">
+					<div class="careerAward ribbon" data-for="one : careerRibbons" data-class-chosen="one.chosen" data-class-has="one.has" data-event-click="careerAward(one.at)">
+						<div class="careerAwardPicture" data-if="!one.bare" data-style-decorator="one.picture"></div>
+						<div class="careerAwardName" data-if="one.bare">{{one.name}}</div>
+					</div>
+				</div>
+				<div class="careerFaint">{{careerSummary}}</div>
+			</div>
+			<div class="careerBox" id="careerShown">
+				<div id="careerShownPicture" data-if="careerAwardPicture != 'none'" data-class-not="!careerAwardHas" data-style-decorator="careerAwardPicture"></div>
+				<div class="careerBig">{{careerAwardName}}</div>
+				<div id="careerShownSince">{{careerAwardSince}}</div>
+				<div class="careerLevel" data-for="one : careerLevels" data-class-has="one.has">
+					<div class="careerLevelPicture" data-if="!one.bare" data-style-decorator="one.picture"></div>
+					<div class="grow">
+						<div class="careerStrong">{{one.name}}</div>
+						<div class="careerPlain">{{one.note}}</div>
+						<div class="careerRail warm"><div class="careerFill" data-style-width="one.part"></div></div>
+						<div class="careerFaint">{{one.value}}</div>
+					</div>
+				</div>
+				<div class="careerFaint" id="careerShownAbout">{{careerAwardAbout}}</div>
+			</div>
+		</div>
+
+		<!-- numbers -->
+		<div class="careerSheet" id="careerCounted" data-if="careerTab == 3">
+			<div id="careerNumbers"><div class="careerBox careerNumber" data-for="one : careerNumbers"><div class="careerValue">{{one.value}}</div><div class="careerFaint">{{one.name}}</div></div></div>
+			<div class="careerLineUp">
+				<div class="careerBox grow" id="careerLiked">
+					<div class="careerCaption">{{ 'career.liked' | t | caps }}</div>
+					<div class="careerNear" data-for="one : careerWeapons">
+						<div class="careerNearPicture wide" data-if="!one.bare" data-style-decorator="one.picture"></div>
+						<div class="grow">
+							<div class="careerNearLine"><div class="careerStrong grow">{{one.name}}</div><div class="careerStrong">{{one.value}}</div></div>
+							<div class="careerRail"><div class="careerFill" data-style-width="one.part"></div></div>
+						</div>
+					</div>
+				</div>
+				<div class="careerBox grow" id="careerCounts">
+					<div class="careerCaption">{{ 'career.counted' | t | caps }}</div>
+					<div id="careerCountRows"><div class="careerPair" data-for="one : careerCounts"><div class="grow">{{one.name}}</div><div class="careerStrong">{{one.value}}</div></div></div>
+				</div>
+			</div>
 		</div>
 	</div>
 

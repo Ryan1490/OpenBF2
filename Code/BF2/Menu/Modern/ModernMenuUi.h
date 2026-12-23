@@ -140,7 +140,7 @@ public:
 };
 
 // The options, the button in the original main menu that opens them, and the pages of docs/modern-menu.md.
-enum class Page { Settings, Corner, Home, Pause, Loading, Round, Sheet, Leaving, Spawn, Squad };       // Sheet: a map card by itself, for a picture
+enum class Page { Settings, Corner, Home, Pause, Loading, Round, Sheet, Leaving, Spawn, Squad, Arsenal, Command };       // Sheet: a map card by itself, for a picture
 
 enum class Cursor { Arrow, Hand, Text, Move };
 
@@ -161,7 +161,7 @@ public:
     // The page as it was drawn last, because another one takes its place.
     virtual bool drawAgain(void* device, int width, int height) = 0;
     virtual void mouseMove(int x, int y) = 0;                   // pixels of the render target
-    virtual void mouseButton(bool down) = 0;
+    virtual void mouseButton(bool down, int which = 0) = 0;      // 0: the left one, 1: the right one
     virtual void mouseWheel(float notches) = 0;                 // away from the player is positive
     virtual void key(Key key) = 0;                              // on the options
     // On the other pages: a key of Windows, and what it writes. False when the page has no use for the key.

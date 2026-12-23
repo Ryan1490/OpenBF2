@@ -15,10 +15,17 @@ struct Wish
     bool on = false;                        // our page has the screen
     int  group = 0;                         // of ISpawnGroup; 0: none, the level is seen as its maker wanted
     int  mate = -1;                         // the player over whose shoulder one looks; -1: nobody
+    bool commands = false;                  // he lives, and looks through that mate from the page of the commander
     bool enters = true;                     // the view goes into the soldier
     bool still = false;                     // the player wants no movement
     float dies = 0.0f;                      // seconds in which he sees himself from above once he is dead; 0: the game's own view of it
+    int  killer = -1;                       // the player who has killed him and is looked at (docs/combat.md); -1: not now
 };
+
+// docs/commander.md: the level from straight above, without perspective, behind the map of the commander. Metres; `wide` and `high`: of the whole picture.
+struct Sky { bool on = false; float x = 0.0f, z = 0.0f, wide = 0.0f, high = 0.0f, above = 160.0f; };
+void sky(const Sky& now);
+bool looksDown(float& wide, float& high, float& depth);        // by BF2Render: the picture is one of those
 
 void wish(const Wish& now);                 // once for each picture, while the page is there and when it goes
 
@@ -28,9 +35,13 @@ bool leaps();
 void leap();
 
 void aim(Mat4& camera, double seconds);     // by BF2Render, before it sets the view
+float field(float now);                     // the height of the picture, radians: narrower while somebody is looked at so, wide through the camera of a mate
+int   mate();                               // through whose camera one looks now; -1: nobody's
+bool watches();                             // Wish::killer is seen now; the server may not have shown him yet
 // openbf2.kits.enterSeconds: how long the way into the soldier takes, 0.2 to 20.
 float enterSeconds();
 void setEnterSeconds(float seconds);
+float groundAt(float x, float z);           // or the deck of a ship there
 bool outside();                             // on the way in: one's own soldier is drawn as the others are
 void levelEnds();
 

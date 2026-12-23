@@ -1,11 +1,13 @@
 // [CHOSEN, not recovered] See ModernMenuField.h and docs/squads.md.
 #if defined(BF2_MODERN_MENU_UI)              // Menu/Modern/ModernMenu.cmake; nothing in the engine's own objects
 #include "ModernMenuField.h"
+#include "ModernMenuWords.h"
 
 #include "../../Game/Squads/SquadRules.h"
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 
 namespace modernmenu {
 namespace {
@@ -45,6 +47,124 @@ bool Field::start()
         one.RegisterMember("talks", &ShownComrade::talks);
     }
     model.RegisterArray<std::vector<ShownComrade>>();
+    if (auto one = model.RegisterStruct<ShownHit>())
+    {
+        one.RegisterMember("left", &ShownHit::left);
+        one.RegisterMember("top", &ShownHit::top);
+        one.RegisterMember("seen", &ShownHit::seen);
+        one.RegisterMember("amount", &ShownHit::amount);
+        one.RegisterMember("head", &ShownHit::head);
+        one.RegisterMember("kill", &ShownHit::kill);
+    }
+    model.RegisterArray<std::vector<ShownHit>>();
+    model.Bind("fieldHits", &m_hits);
+    if (auto one = model.RegisterStruct<ShownMessage>())
+    {
+        one.RegisterMember("icon", &ShownMessage::icon);
+        one.RegisterMember("tone", &ShownMessage::tone);
+        one.RegisterMember("who", &ShownMessage::who);
+        one.RegisterMember("age", &ShownMessage::age);
+        one.RegisterMember("says", &ShownMessage::says);
+        one.RegisterMember("asks", &ShownMessage::asks);
+        one.RegisterMember("yes", &ShownMessage::yes);
+        one.RegisterMember("no", &ShownMessage::no);
+        one.RegisterMember("left", &ShownMessage::left);
+        one.RegisterMember("chosen", &ShownMessage::chosen);
+        one.RegisterMember("rail", &ShownMessage::rail);
+    }
+    model.RegisterArray<std::vector<ShownMessage>>();
+    if (auto one = model.RegisterStruct<ShownPiece>())
+    {
+        one.RegisterMember("text", &ShownPiece::text);
+        one.RegisterMember("hit", &ShownPiece::hit);
+    }
+    model.RegisterArray<std::vector<ShownPiece>>();
+    if (auto one = model.RegisterStruct<ShownGuess>())
+    {
+        one.RegisterMember("pieces", &ShownGuess::pieces);
+        one.RegisterMember("icon", &ShownGuess::icon);
+        one.RegisterMember("note", &ShownGuess::note);
+        one.RegisterMember("picked", &ShownGuess::picked);
+        one.RegisterMember("waits", &ShownGuess::waits);
+    }
+    model.RegisterArray<std::vector<ShownGuess>>();
+    model.Bind("radio", &m_radio);
+    model.Bind("radioAll", &m_radioAll);
+    model.Bind("radioMessages", &m_messages);
+    model.Bind("radioMore", &m_radioMore);
+    model.Bind("radioYes", &m_radioYes);
+    model.Bind("radioNo", &m_radioNo);
+    model.Bind("radioNext", &m_radioNext);
+    model.Bind("line", &m_line);
+    model.Bind("lineTyped", &m_typed);
+    model.Bind("lineMeant", &m_meant);
+    model.Bind("lineGuesses", &m_guesses);
+    if (auto one = model.RegisterStruct<ShownSlice>())
+    {
+        one.RegisterMember("name", &ShownSlice::name);
+        one.RegisterMember("note", &ShownSlice::note);
+        one.RegisterMember("icon", &ShownSlice::icon);
+        one.RegisterMember("left", &ShownSlice::left);
+        one.RegisterMember("top", &ShownSlice::top);
+        one.RegisterMember("from", &ShownSlice::from);
+        one.RegisterMember("to", &ShownSlice::to);
+        one.RegisterMember("chosen", &ShownSlice::chosen);
+        one.RegisterMember("off", &ShownSlice::off);
+        one.RegisterMember("ready", &ShownSlice::ready);
+    }
+    model.RegisterArray<std::vector<ShownSlice>>();
+    if (auto one = model.RegisterStruct<ShownSeat>())
+    {
+        one.RegisterMember("number", &ShownSeat::number);
+        one.RegisterMember("name", &ShownSeat::name);
+        one.RegisterMember("about", &ShownSeat::about);
+        one.RegisterMember("health", &ShownSeat::health);
+        one.RegisterMember("picked", &ShownSeat::picked);
+        one.RegisterMember("away", &ShownSeat::away);
+        one.RegisterMember("bar", &ShownSeat::bar);
+    }
+    model.RegisterArray<std::vector<ShownSeat>>();
+    model.Bind("wheel", &m_wheel);
+    model.Bind("wheelCommands", &m_commands);
+    model.Bind("wheelAims", &m_aims);
+    model.Bind("wheelSlices", &m_slices);
+    model.Bind("wheelMeans", &m_means);
+    model.Bind("wheelSeats", &m_seats);
+    model.Bind("wheelWho", &m_wheelWho);
+    model.Bind("wheelTarget", &m_wheelTarget);
+    model.Bind("wheelAbout", &m_wheelAbout);
+    model.Bind("wheelTitle", &m_wheelTitle);
+    model.Bind("wheelKey", &m_wheelKey);
+    model.Bind("wheelNeedle", &m_needle);
+    model.Bind("wheelNeedleSeen", &m_needleSeen);
+    model.Bind("lost", &m_lost);
+    model.Bind("lostLeft", &m_lostLeft);
+    model.Bind("lostTop", &m_lostTop);
+    model.Bind("lostSeen", &m_lostSeen);
+    model.Bind("killer", &m_killer);
+    model.Bind("killerWatched", &m_watches);
+    model.Bind("killerMay", &m_may);
+    model.Bind("killerMate", &m_mate);
+    model.Bind("killerFramed", &m_framed);
+    model.Bind("killerName", &m_killerName);
+    model.Bind("killerAbout", &m_killerAbout);
+    model.Bind("killerLife", &m_killerLife);
+    model.Bind("killerLeft", &m_killerLeft);
+    model.Bind("killerKey", &m_killerKey);
+    if (auto fight = model.RegisterStruct<ShownFight>())
+    {
+        fight.RegisterMember("damage", &ShownFight::damage);
+        fight.RegisterMember("shots", &ShownFight::shots);
+        fight.RegisterMember("about", &ShownFight::about);
+        fight.RegisterMember("weapon", &ShownFight::weapon);
+        fight.RegisterMember("picture", &ShownFight::picture);
+    }
+    model.Bind("got", &m_got);
+    model.Bind("gave", &m_gave);
+    model.Bind("frameLeft", &m_frameLeft);
+    model.Bind("frameTop", &m_frameTop);
+    model.Bind("frameWidth", &m_frameWidth);
+    model.Bind("frameHeight", &m_frameHeight);
     model.Bind("fieldMates", &m_mates);
     model.Bind("fieldSays", &m_says);
     model.Bind("fieldDown", &m_down);
@@ -74,6 +194,359 @@ void Field::dress()
     if (m_context)
         load();
     m_next = 0.0;
+}
+
+std::string Field::counted(const char* one, const char* several, int count) const
+{
+    const std::string text = m_text(count == 1 ? one : several);
+    const std::size_t at = text.find('#');
+    return at == std::string::npos ? text : text.substr(0, at) + std::to_string(count) + text.substr(at + 1);
+}
+
+// Who has killed him, with what, and what they had done to each other.
+void Field::tellKiller(const FieldKiller& now)
+{
+    put(m_killer, now.shown, "killer");
+    if (!now.shown)
+        return;
+    const std::string dot = " \xC2\xB7 ";
+    const auto fight = [&](const FieldFight& one, ShownFight& shown, const char* name) {
+        ShownFight next;
+        next.damage = std::to_string(one.damage);
+        std::string shots;
+        for (const int shot : one.shots)
+            shots += (shots.empty() ? "" : ", ") + std::to_string(shot);
+        std::string told = !one.hits ? m_text("killer.nothing") : counted("killer.shot", "killer.shots", one.hits);
+        const std::size_t list = told.find('%');
+        if (list != std::string::npos)
+            told = told.substr(0, list) + (one.hits > static_cast<int>(one.shots.size()) ? "..., " : "") + shots + told.substr(list + 1);
+        next.shots = told;
+        std::string how;
+        if (one.hits > 1)
+        {
+            const int tenths = static_cast<int>(one.seconds * 10.0 + 0.5);
+            how = m_text("killer.in") + " " + std::to_string(tenths / 10) + m_text("squad.comma") + std::to_string(tenths % 10) + " s" + dot;
+        }
+        next.about = !one.hits ? std::string() : how + std::to_string(one.metres) + " m" + (one.heads ? dot + counted("killer.head", "killer.heads", one.heads) : std::string());
+        next.weapon = one.weapon;
+        next.picture = one.picture.empty() ? Rml::String("none") : "image( \"" + one.picture + "\" contain center center )";
+        if (next.damage == shown.damage && next.shots == shown.shots && next.about == shown.about && next.weapon == shown.weapon && next.picture == shown.picture)
+            return;
+        shown = next;
+        m_model.DirtyVariable(name);
+        m_changed = true;
+    };
+    fight(now.got, m_got, "got");
+    fight(now.gave, m_gave, "gave");
+    put(m_killerName, Rml::String(now.name), "killerName");
+    put(m_killerAbout, Rml::String(now.kit + (now.squad.empty() ? std::string() : (now.kit.empty() ? "" : dot) + m_text("killer.squad") + " " + now.squad)), "killerAbout");
+    const std::string life = m_text(now.life > 0 ? "killer.life" : "killer.dead");
+    const std::size_t at = life.find('#');
+    put(m_killerLife, Rml::String(at == std::string::npos ? life : life.substr(0, at) + std::to_string(now.life) + life.substr(at + 1)), "killerLife");
+    put(m_killerLeft, now.left < 0 ? Rml::String() : Rml::String(counted("killer.left", "killer.left", now.left)), "killerLeft");
+    put(m_killerKey, Rml::String(now.key), "killerKey");
+    put(m_watches, now.watches, "killerWatched");
+    put(m_may, now.may, "killerMay");
+    put(m_mate, now.mate, "killerMate");
+}
+
+static Rml::String pixels(double at) { char text[32]; std::snprintf(text, sizeof text, "%.1fpx", at); return text; }
+
+void Field::follow(const FieldMoves& now, int width, int height, float ratio)
+{
+    if (!now.numbers.empty() || !m_hits.empty())
+    {
+        m_hits.resize(now.numbers.size());
+        for (std::size_t i = 0; i < m_hits.size(); ++i)
+        {
+            const FieldNumber& one = now.numbers[i];
+            ShownHit& hit = m_hits[i];
+            // The newest is nearest to him, those before it rise above it. One that has no place in the world is beside the middle.
+            const double up = 27.0 * one.above + 10.0 * std::min(1.0, one.age / 1.4);
+            hit.left = pixels(one.x * width + (one.free ? 74.0 * ratio : 0.0) - 60.0 * ratio);
+            hit.top = pixels(one.y * height - (30.0 + up) * ratio);
+            char seen[16];
+            std::snprintf(seen, sizeof seen, "%.2f", std::max(0.0, std::min(1.0, one.seen)) * (one.above ? 0.8 : 1.0));
+            hit.seen = seen;
+            hit.amount = std::to_string(one.amount);
+            hit.head = one.head;
+            hit.kill = one.kill;
+        }
+        m_model.DirtyVariable("fieldHits");
+        m_changed = true;
+    }
+    put(m_lost, now.lost > 0 ? Rml::String("\xE2\x88\x92" + std::to_string(now.lost)) : Rml::String(), "lost");
+    if (now.lost > 0)
+    {
+        char seen[16];
+        std::snprintf(seen, sizeof seen, "%.2f", std::max(0.0, std::min(1.0, now.lostSeen)));
+        put(m_lostSeen, Rml::String(seen), "lostSeen");
+        // Over the end of the bar, above what a HUD writes beside it; a bar that stands gets it at its side.
+        double left = 150.0 * ratio, top = height - 130.0 * ratio;
+        if (now.barKnown)
+        {
+            const double wide = (now.barRight - now.barLeft) * width, high = (now.barBottom - now.barTop) * height;
+            left = wide >= high ? now.barRight * width - 100.0 * ratio : now.barLeft > 0.5 ? now.barLeft * width - 90.0 * ratio : now.barRight * width + 10.0 * ratio;
+            top = wide >= high ? now.barTop * height - 96.0 * ratio : now.barTop * height;
+        }
+        put(m_lostLeft, pixels(std::max(8.0 * ratio, std::min(width - 90.0 * ratio, left))), "lostLeft");
+        put(m_lostTop, pixels(std::max(0.0, std::min(height - 40.0 * ratio, top))), "lostTop");
+    }
+    put(m_framed, now.framed && m_killer, "killerFramed");
+    if (now.framed)
+    {
+        put(m_frameLeft, pixels(now.left * width), "frameLeft");
+        put(m_frameTop, pixels(now.top * height), "frameTop");
+        put(m_frameWidth, pixels(now.width * width), "frameWidth");
+        put(m_frameHeight, pixels(now.height * height), "frameHeight");
+    }
+    m_followed = !m_hits.empty() || now.lost > 0 || m_framed;
+}
+
+namespace {
+
+const char* const kLineDeeds[] = { "attack", "cover", "go", "mount", "hold", "regroup", "follow", "destroy" };       // orders::Deed, orders::Means
+const char* const kLineMeans[] = { "artillery", "drone", "crate", "vehicle" };
+
+} // anonymous namespace
+
+// The words of a name whose beginning he has typed, apart from the rest.
+std::vector<ShownPiece> Field::marked(const std::string& name, const std::string& typed) const
+{
+    std::vector<ShownPiece> pieces;
+    const auto add = [&pieces](const std::string& text, bool hit) {
+        if (text.empty())
+            return;
+        ShownPiece one;
+        one.text = text;
+        one.hit = hit;
+        pieces.push_back(one);
+    };
+    std::string rest;
+    const std::vector<std::string> words = cut(name, ' '), said = cut(typed, ' ');
+    for (std::size_t i = 0; i < words.size(); ++i)
+    {
+        std::size_t most = 0;
+        for (const std::string& one : said)
+        {
+            std::size_t same = 0;
+            while (same < one.size() && same < words[i].size() && std::tolower(static_cast<unsigned char>(one[same])) == std::tolower(static_cast<unsigned char>(words[i][same])))
+                ++same;
+            if (same == one.size())
+                most = std::max(most, same);
+        }
+        if (i)
+            rest += " ";
+        if (!most)
+        {
+            rest += words[i];
+            continue;
+        }
+        add(rest, false);
+        add(words[i].substr(0, most), true);
+        rest = words[i].substr(most);
+    }
+    add(rest, false);
+    return pieces;
+}
+
+// The radio, and the line in which he writes an order: docs/orders.md
+void Field::tune()
+{
+    const FieldRadio now = m_game.fieldRadio();
+    if (now.line && !m_line)
+    {
+        std::vector<std::string> deeds, means;
+        const auto word = [this](const char* name) { return cut(m_text(std::string("line.") + name), ' ').front(); };
+        for (const char* const one : kLineDeeds)
+            deeds.push_back(word(one));
+        for (const char* const one : kLineMeans)
+            means.push_back(word(one));
+        m_game.fieldWords(deeds, means);
+    }
+    put(m_line, now.line, "line");
+    std::vector<ShownMessage> messages;
+    for (const FieldMessage& message : now.messages)
+    {
+        ShownMessage one;
+        one.icon = message.icon.empty() ? Rml::String("none") : "image( \"images/order_" + message.icon + ".png\" contain center center )";
+        one.tone = message.tone;
+        one.who = spoken(m_text, message.who);
+        one.says = spoken(m_text, message.says);
+        one.asks = spoken(m_text, message.asks);
+        one.yes = message.yes.empty() ? m_text("radio.accept") : spoken(m_text, message.yes);
+        one.no = message.no.empty() ? m_text("radio.refuse") : spoken(m_text, message.no);
+        one.age = message.seconds < 2 ? Rml::String(m_text("radio.now")) : Rml::String(counted("radio.ago", "radio.ago", message.seconds));
+        one.chosen = message.chosen;
+        one.rail = message.part >= 0.0;
+        one.left = std::to_string(static_cast<int>(200.0 * std::max(0.0, std::min(1.0, message.part)) + 0.5) / 2.0).substr(0, 5) + "%";
+        messages.push_back(one);
+    }
+    bool same = messages.size() == m_messages.size();
+    for (std::size_t i = 0; same && i < messages.size(); ++i)
+    {
+        const ShownMessage& a = messages[i];
+        const ShownMessage& b = m_messages[i];
+        same = a.icon == b.icon && a.tone == b.tone && a.who == b.who && a.age == b.age && a.says == b.says && a.asks == b.asks && a.yes == b.yes && a.no == b.no
+            && a.left == b.left && a.chosen == b.chosen && a.rail == b.rail;
+    }
+    if (!same)
+        m_messages.swap(messages), m_model.DirtyVariable("radioMessages"), m_changed = true;
+    put(m_radio, !m_messages.empty(), "radio");
+    put(m_radioAll, now.all, "radioAll");
+    put(m_radioMore, now.more ? Rml::String(counted("radio.more", "radio.mores", now.more)) : Rml::String(), "radioMore");
+    put(m_radioYes, Rml::String(now.yes), "radioYes");
+    put(m_radioNo, Rml::String(now.no), "radioNo");
+    put(m_radioNext, Rml::String(now.next), "radioNext");
+    if (!now.line)
+        return;
+
+    std::vector<ShownGuess> guesses;
+    for (std::size_t i = 0; i < now.guesses.size(); ++i)
+    {
+        const FieldGuess& guess = now.guesses[i];
+        const std::string what = guess.means >= 0 ? kLineMeans[guess.means] : guess.deed >= 0 ? kLineDeeds[guess.deed] : "go";
+        ShownGuess one;
+        one.picked = static_cast<int>(i) == now.picked;
+        one.icon = "image( \"images/order_" + what + ".png\" contain center center )";
+        const std::string text = m_text("line." + what);
+        const std::size_t at = text.find('#');
+        ShownPiece piece;
+        one.pieces = marked(guess.squad.empty() ? m_text(now.commander ? "line.nearest" : "line.all") : guess.squad, guess.squad.empty() ? std::string() : now.typed);
+        piece.text = " : " + text.substr(0, at);
+        one.pieces.push_back(piece);
+        if (at != std::string::npos)
+            for (const ShownPiece& part : marked(guess.place, now.typed))
+                one.pieces.push_back(part);
+        if (guess.left > 0)
+        {
+            char left[16];
+            std::snprintf(left, sizeof left, "%d:%02d", guess.left / 60, guess.left % 60);
+            one.note = filled(m_text("line.in"), "#", left);
+            one.waits = true;
+        }
+        else if (one.picked)
+            one.note = m_text("line.enter");
+        guesses.push_back(one);
+    }
+    same = guesses.size() == m_guesses.size();
+    for (std::size_t i = 0; same && i < guesses.size(); ++i)
+    {
+        same = guesses[i].icon == m_guesses[i].icon && guesses[i].note == m_guesses[i].note && guesses[i].picked == m_guesses[i].picked && guesses[i].pieces.size() == m_guesses[i].pieces.size();
+        for (std::size_t k = 0; same && k < guesses[i].pieces.size(); ++k)
+            same = guesses[i].pieces[k].text == m_guesses[i].pieces[k].text && guesses[i].pieces[k].hit == m_guesses[i].pieces[k].hit;
+    }
+    if (!same)
+        m_guesses.swap(guesses), m_model.DirtyVariable("lineGuesses"), m_changed = true;
+    put(m_typed, Rml::String(now.typed), "lineTyped");
+    std::string meant;
+    if (!now.guesses.empty())
+    {
+        const FieldGuess& first = now.guesses[std::max(0, std::min(now.picked, static_cast<int>(now.guesses.size()) - 1))];
+        meant = first.squad + (first.squad.empty() || first.place.empty() ? "" : ", ") + first.place;
+    }
+    put(m_meant, Rml::String(!now.guesses.empty() ? meant : m_text(now.typed.empty() ? "line.empty" : "line.unknown")), "lineMeant");
+}
+
+// The wheel of the orders: docs/orders.md. The slices stand where Game/Orders/OrderWheel looks for the mouse.
+void Field::turn()
+{
+    const FieldWheel now = m_game.fieldWheel();
+    put(m_wheel, now.open, "wheel");
+    if (!now.open)
+        return;
+    const auto dp = [](double at) { char text[32]; std::snprintf(text, sizeof text, "%.1fdp", at); return Rml::String(text); };
+    const double kHalf = 262.0;                 // of the ring: field.rcss, #wheelRing
+    const auto stands = [&](ShownSlice& one, double turned, double far) {
+        const double at = turned * 3.14159265 / 180.0;
+        one.left = dp(kHalf + far * kHalf * std::sin(at));
+        one.top = dp(kHalf - far * kHalf * std::cos(at));
+    };
+    const auto differs = [](const std::vector<ShownSlice>& a, const std::vector<ShownSlice>& b) {
+        bool same = a.size() == b.size();
+        for (std::size_t i = 0; same && i < a.size(); ++i)
+            same = a[i].name == b[i].name && a[i].note == b[i].note && a[i].chosen == b[i].chosen && a[i].off == b[i].off && a[i].ready == b[i].ready;
+        return !same;
+    };
+    std::vector<ShownSlice> slices, means;
+    const double each = now.deeds.empty() ? 45.0 : 360.0 / now.deeds.size();
+    for (std::size_t i = 0; i < now.deeds.size(); ++i)
+    {
+        const FieldSlice& slice = now.deeds[i];
+        ShownSlice one;
+        one.name = m_text("order." + slice.name);
+        one.icon = "image( \"images/order_" + slice.name + ".png\" contain center center )";
+        one.from = static_cast<float>(each * i - 0.5 * each + 0.7);
+        one.to = static_cast<float>(each * i + 0.5 * each - 0.7);
+        one.chosen = now.deed == static_cast<int>(i);
+        one.off = slice.off;
+        stands(one, each * i, 0.76);
+        slices.push_back(one);
+    }
+    for (std::size_t i = 0; i < now.meansOf.size(); ++i)
+    {
+        const FieldSlice& slice = now.meansOf[i];
+        ShownSlice one;
+        one.name = m_text("order." + slice.name);
+        one.icon = "image( \"images/order_" + slice.name + ".png\" contain center center )";
+        one.from = static_cast<float>(28.0 + 28.0 * i + 0.8);
+        one.to = static_cast<float>(28.0 + 28.0 * (i + 1) - 0.8);
+        one.chosen = now.means == static_cast<int>(i);
+        one.off = slice.off || slice.left > 0;
+        one.ready = slice.left == 0;
+        char note[24] = "";
+        if (slice.left > 0)
+            std::snprintf(note, sizeof note, "%d:%02d", slice.left / 60, slice.left % 60);
+        one.note = slice.left == 0 ? Rml::String(m_text("order.ready")) : Rml::String(note);
+        stands(one, 28.0 * (i + 1.5), 1.16);
+        means.push_back(one);
+    }
+    if (differs(m_slices, slices))
+        m_slices.swap(slices), m_model.DirtyVariable("wheelSlices"), m_changed = true;
+    if (differs(m_means, means))
+        m_means.swap(means), m_model.DirtyVariable("wheelMeans"), m_changed = true;
+
+    std::vector<ShownSeat> seats;
+    int picked = 0;
+    std::string whose;
+    for (const FieldSeat& seat : now.seats)
+    {
+        ShownSeat one;
+        one.number = std::to_string(seat.number);
+        one.name = seat.name;
+        one.picked = seat.picked;
+        one.away = seat.away;
+        one.bar = !now.commander;
+        one.health = std::to_string(static_cast<int>(std::lround(100.0 * std::max(0.0, std::min(1.0, seat.health))))) + "%";
+        const std::string far = seat.metres < 0 ? std::string() : std::to_string(seat.metres) + " m";
+        const std::string about = now.commander ? seat.about + (seat.men ? " \xC2\xB7 " + counted("order.man", "order.men", seat.men) : std::string())
+                                : seat.deaf ? m_text("order.player") : seat.about;
+        one.about = about.empty() || far.empty() ? about + far : about + " \xC2\xB7 " + far;
+        picked += seat.picked;
+        whose = seat.picked ? seat.name : whose;
+        seats.push_back(one);
+    }
+    bool same = seats.size() == m_seats.size();
+    for (std::size_t i = 0; same && i < seats.size(); ++i)
+        same = seats[i].name == m_seats[i].name && seats[i].about == m_seats[i].about && seats[i].health == m_seats[i].health && seats[i].picked == m_seats[i].picked
+            && seats[i].away == m_seats[i].away && seats[i].number == m_seats[i].number;
+    if (!same)
+        m_seats.swap(seats), m_model.DirtyVariable("wheelSeats"), m_changed = true;
+
+    put(m_commands, now.commander, "wheelCommands");
+    put(m_aims, now.kind != "nothing", "wheelAims");
+    put(m_wheelWho, Rml::String(picked == 1 ? whose : picked ? counted("order.pickedOne", now.commander ? "order.pickedSquads" : "order.picked", picked) : m_text(now.commander ? "order.nobody" : "order.all")), "wheelWho");
+    const std::string kind = m_text("order.aim." + now.kind);
+    put(m_wheelTarget, Rml::String(now.target.empty() ? kind : now.target), "wheelTarget");
+    put(m_wheelAbout, Rml::String((now.target.empty() ? std::string() : kind + (now.metres < 0 ? "" : ", ")) + (now.metres < 0 ? std::string() : std::to_string(now.metres) + " m")), "wheelAbout");
+    put(m_wheelTitle, Rml::String(now.commander ? m_text("order.squads") : now.title), "wheelTitle");
+    put(m_wheelKey, Rml::String(m_game.keyOf("radio")), "wheelKey");
+    const double far = std::sqrt(now.x * now.x + now.y * now.y);
+    char needle[48], seen[16];
+    std::snprintf(needle, sizeof needle, "rotate(%.1fdeg)", std::atan2(now.x, -now.y) * 57.29578);
+    std::snprintf(seen, sizeof seen, "%.2f", std::max(0.0, std::min(1.0, (far - 0.12) / 0.2)));
+    put(m_needle, Rml::String(needle), "wheelNeedle");
+    put(m_needleSeen, Rml::String(seen), "wheelNeedleSeen");
 }
 
 void Field::look()
@@ -124,7 +597,8 @@ void Field::look()
         put(m_giveKey, Rml::String(now.key), "downKey");
         put(m_gives, percent(now.gives), "downGives");
     }
-    m_shown = !mates.empty() || !says.empty() || now.down || now.roams;
+    tellKiller(now.killer);
+    m_shown = !mates.empty() || !says.empty() || now.down || now.roams || now.killer.shown;
     m_moves = !says.empty() || now.down;
     for (const ShownComrade& mate : mates)
         m_moves = m_moves || mate.talks;
@@ -141,10 +615,15 @@ bool Field::update(int width, int height, float ratio, double now)
         return false;
     if (now >= m_next || now < m_next - 2.0 * kPause)
     {
-        m_next = now + (m_down ? 0.03 : kPause);            // the key that he holds is seen to work
+        m_next = now + (m_down ? 0.03 : m_killer ? 0.05 : kPause);          // the key that he holds is seen to work
         look();
+        tune();
     }
-    if (!m_shown)
+    else if (m_line)
+        tune();
+    follow(m_game.fieldMoves(), width, height, ratio);
+    turn();
+    if (!m_shown && !m_followed && !m_wheel && !m_radio && !m_line)
         return false;
     const Rml::Vector2i size(width, height);
     if (size != m_context->GetDimensions() || ratio != m_ratio)
@@ -154,7 +633,7 @@ bool Field::update(int width, int height, float ratio, double now)
         m_ratio = ratio;
         m_changed = true;
     }
-    if (m_changed || m_moves)                   // else the last picture still holds: drawing it lays out nothing
+    if (m_changed || m_moves || m_radio || m_line)          // else the last picture still holds: drawing it lays out nothing
         m_context->Update();
     m_changed = false;
     return true;

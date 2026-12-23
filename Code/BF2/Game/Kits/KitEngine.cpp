@@ -1,9 +1,15 @@
 // [CHOSEN, not recovered] See KitEngine.h.
 #include "KitEngine.h"
+#include "../Command/CommandServer.h"
 #include "KitContents.h"
 #include "WeaponRays.h"
 #include "WeaponVariants.h"
+#include "../Arsenal/WeaponReader.h"
+#include "../Combat/CombatEngine.h"
 #include "../Pages/PagesEngine.h"
+#if !DEDICATED
+#include "../Career/CareerEngine.h"
+#endif
 
 #include "../GameClient/GameClient.h"
 #include "../GameLogic/ServerGameLogic.h"
@@ -255,12 +261,20 @@ bool lookReceived(world::IPlayer* player, const void* data, unsigned int size)
 
 world::IPlayer* lookedAt(world::IPlayer& player)
 {
+    const std::map<int, int>::const_iterator asked = s_looks.find(player.getId());
+    if (asked != s_looks.end() && (!player.getIsAlive() || player.getIsManDown()) && combat::looksAt(player.getId(), asked->second))
+    {
+        world::IPlayer* const killer = world::playerManager->getPlayerFromId(asked->second);
+        return killer && killer->getIsAlive() && killer->getCamera() ? killer : 0;
+    }
     const std::map<int, int>::const_iterator one = squadView() ? s_looks.find(player.getId()) : s_looks.end();
-    if (one == s_looks.end() || player.getIsAlive() || !player.getSquadId())
+    // docs/cameras.md: who commands sees through everybody of his side, over the dish; who waits to come in, through his squad.
+    const bool commands = player.getIsCommander() && player.getIsAlive() && command::seesCameras(player.getTeam());
+    if (one == s_looks.end() || (!commands && (player.getIsAlive() || !player.getSquadId())))
         return 0;
     world::IPlayer* const mate = world::playerManager->getPlayerFromId(one->second);
     return mate && mate != &player && mate->getIsAlive() && mate->getCamera() && mate->getTeam() == player.getTeam()
-                   && mate->getSquadId() == player.getSquadId() ? mate : 0;
+                   && (commands || mate->getSquadId() == player.getSquadId()) ? mate : 0;
 }
 
 void openUnlocks()
@@ -326,6 +340,9 @@ void levelBegins()
     s_files.clear();
     s_serverMixing = isGuest() ? s_serverMixing : -1;
     variantsEnd();
+#if !DEDICATED
+    arsenal::forget();
+#endif
     s_wishes.clear();                           // the other level has other armies; each player tells his own again
     s_chosen.clear();
     s_looks.clear();
@@ -489,7 +506,15 @@ void fill(world::IObject* object, world::IPlayer* player)
     const std::vector<Choice> given = accepted(*own, offersFor(team, place), file && pages::feature("weight") ? file->maxWeight : 0.0, wanted,
         [&](const std::string& item) { return carried(team, item); },
         [&](const Offer& offer) { return offer.level == 0 || player->isUnlocked(offer.place, team, offer.level); },
-        [](const std::string& item, const std::vector<std::string>& with) { return s_accessories ? chosen(rack(), item, with) : std::vector<std::string>(); });
+        [&](const std::string& item, const std::vector<std::string>& with) {
+            std::vector<std::string> on = s_accessories ? chosen(rack(), item, with) : std::vector<std::string>();
+#if !DEDICATED
+            // docs/career.md: what the player of this computer has not opened yet, where his career decides.
+            if (!player->getIsAIPlayer() && player == world::playerManager->getLocalHumanPlayer())
+                on.erase(std::remove_if(on.begin(), on.end(), [&](const std::string& name) { long now, least; return career::closed(item, name, now, least); }), on.end());
+#endif
+            return on;
+        });
     std::vector<Thing> things;
     for (const Choice& choice : given)
     {

@@ -143,10 +143,19 @@ What is only seen goes with `showBlock`. What does something has a name of its o
 | `menuPages` | our main menu, loading screen, pause and end of a round; 0: those of the mod |
 | `spawnPage` | our page of the spawn; 0: the one of the mod |
 | `squadPage` | beside that page, the one of the [squad](squads.md): who is in it and how they are |
+| `arsenalPage` | beside that page, the one of the [weapons](arsenal.md): what goes on them and what it changes |
 | `squadList` | while he plays, his squad at the side of the screen |
 | `downScreen` | who lies there sees how long a medic can still help him, and how to give up |
+| `orderWheel` | a leader and a commander hold the key of the rose: our [wheel of the orders](orders.md) opens; 0: the rose of the mod |
+| `radioList` | what waits for the answer of a leader or a commander is a list of ours, with two keys; 0: the lines of the game |
+| `orderLine` | a leader and a commander can write an order: two letters of a squad and of a place |
+| `commandPage` | the tab of [the commander](commander.md), and our page in place of the screen that the mod has for him |
+| `battlePlan` | a commander draws [a plan of several steps](battle-plan.md), and the server sends each squad its part |
+| `commandSky` | his map goes over into the level itself, seen from above, where the camera of the game is allowed to be |
+| `damageNumbers` | over whom he hits, [how much it was](combat.md); the server has a rule of its own, `openbf2.combat.damageNumbers` |
+| `killerView` | who has been killed may look at the one who did it; likewise, `openbf2.combat.killerView` |
 | `squadLead` | a leader names the next one, and members replace one who does nothing for minutes |
-| `mateCamera` | on the page of the spawn, the pointer on a mate of the squad: the view over his shoulder |
+| `mateCamera` | [the camera on the helmet](cameras.md) of a mate: on the pages of the spawn and of the squad, and for the commander |
 | `placeView` | behind that page, the place where he is going to come in; 0: what the game shows a player who waits |
 | `flyIn` | from there into the soldier, when he comes in |
 | `weaponView` | on that page, the thing of the kit that he has pressed stands before him in three dimensions |
@@ -155,10 +164,11 @@ What is only seen goes with `showBlock`. What does something has a name of its o
 | `accessories` | sights, silencers, ... of Menu/Accessories on the weapons, of bots too |
 | `weight` | the weights of Menu/KitBuilder count |
 | `arrangePages` | players arrange the pages for themselves: they move, size and hide blocks |
+| `career` | [the career](career.md) of the player: ranks, weapons that open, badges and medals, and its page; 0: nothing is counted |
 | `autoPictures` | photos of a level that has none are taken by the game |
 | `autoMinimap` | and its minimap |
 
-Whatever is added to the pages later gets its own name here, so that a mod can do without it: a mod about 1944 wants no camera on the shoulder of a mate.
+Whatever is added to the pages later gets its own name here, so that a mod can do without it: a mod about 1944 wants no camera on the helmet of a mate.
 
 ## The player's own arrangement
 

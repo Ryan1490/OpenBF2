@@ -20,6 +20,7 @@
 #include "../Game/GameLogic/SquadManager/ISquadManager.h"
 #include "../Scene/Object/PlayerManager.h"
 #include "BF2HudManager.h"
+#include "OwnWheel.h"
 #include "HudSquad.h"
 #include "../Game/GeneralSettings.h"   // getOutOfVoting, the +0x80 bridge (was HudQuestionSettings.h's seam)
 #include <cmath>
@@ -107,6 +108,7 @@ int voteMinutes(float seconds)
 void HudQuestionManager::displayQuestion(HudQuestion* question)
 {
     if (!question) return;
+    if (ownWheel().lists && ownWheel().lists() && (question->category != 6 || (question->id > 0 && question->id < 4))) return;   // [CHOSEN, not recovered]
     switch (question->category) {
     case 0: {
         world::IPlayer* player = world::playerManager->getPlayerFromId(question->id);

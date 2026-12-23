@@ -17,7 +17,7 @@ come in, and when he opens that page from the match (Enter in retail). Next time
   The order changes with these states alone, not with every point of health: a list that jumps cannot be clicked.
 - **One of them** is chosen: his health, class, vehicle and distance. A leader also sees what the members of his squad hold. Nobody sees
   that of other squads.
-- **While the player is dead** the game is seen over the shoulder of whoever is chosen, under the rules of `openbf2.kits.squadView`. While he lives the map
+- **While the player is dead** the game is seen through [the camera](cameras.md) of whoever is chosen, under the rules of `openbf2.kits.squadView`. While he lives the map
   has the middle of the page, with the squad and its orders on it.
 - **What a leader does**: names the next leader, removes somebody (a second press confirms it), invites players without a squad, locks and opens the squad,
   and accepts or declines the order of the commander. Bots are not in the list of who can be invited: they answer no invitation.

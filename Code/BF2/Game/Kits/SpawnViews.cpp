@@ -137,6 +137,15 @@ View above(const Point& body, const View& from, const Eye& eye)
     return view;
 }
 
+View eyes(const Point& head, float yaw, float pitch, const Eye& eye)
+{
+    // Measured in the game: nearer, or further to the side, it stands inside the helmet.
+    const Point side = along(head, mapviews::directionOf(yaw + 90.0f, 0.0f), 0.07f), on = { side.x, side.y + 0.03f, side.z };
+    const Point ahead = mapviews::directionOf(yaw, pitch);
+    View view = { along(on, ahead, room(on, ahead, 0.22f, eye)), yaw, pitch };
+    return view;
+}
+
 View shoulder(const Point& head, float high, float yaw, float pitch, const Eye& eye)
 {
     // the back of who lies is behind his head: he is seen from a little higher
@@ -153,6 +162,35 @@ View behind(const Point& middle, float radius, float yaw, const Eye& eye)
 {
     const Point back = mapviews::directionOf(yaw + 180.0f, 14.0f);
     View view = { along(middle, back, room(middle, back, (std::max)(5.0f, radius * 2.3f), eye)), yaw, -8.0f };
+    return view;
+}
+
+View facing(const Point& feet, float tall, float radius, float toward, float field, const Eye& eye, float& aside)
+{
+    const float half = std::tan(0.5f * field), high = (std::max)(1.1f, tall), up = radius > 0.0f ? 12.0f : 5.0f;
+    const float want = radius > 0.0f ? (std::max)(7.0f, radius / (0.9f * half)) : high / (2.0f * 0.5f * half);
+    const Point middle = { feet.x, feet.y + (radius > 0.0f ? 0.45f * radius : 0.58f * high), feet.z };
+    const auto free = [&](float turn) { return room(middle, mapviews::directionOf(toward + turn, up), want, eye); };
+    const bool known = std::fabs(aside) <= 360.0f;
+    float far = known ? free(aside) : 0.0f;
+    if (!known || far < 0.7f * want)
+    {
+        // Another side has to be a good deal better, or the view would jump to and fro beside a wall.
+        float most = known ? far / want + 0.25f : -1.0f;
+        for (const float turn : { 26.0f, -26.0f, 50.0f, -50.0f, 80.0f, -80.0f, 115.0f, -115.0f, 150.0f, -150.0f })
+        {
+            const float one = free(turn), worth = one / want - 0.0016f * std::fabs(turn);
+            if (worth <= most)
+                continue;
+            most = worth;
+            far = one;
+            aside = turn;
+        }
+    }
+    View view;
+    view.at = along(middle, mapviews::directionOf(toward + aside, up), (std::max)(0.5f, far));
+    view.yaw = toward + aside + 180.0f;
+    view.pitch = -up - std::atan(0.16f * half) * kDegree;       // the lower part of the picture belongs to the words
     return view;
 }
 

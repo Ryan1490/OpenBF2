@@ -10,6 +10,11 @@
 #include "ModernMenuPlayer.h"
 #include "ModernMenuShaders.h"
 #include "ModernMenuSpawning.h"
+#include "ModernMenuArming.h"
+#include "ModernMenuFighting.h"
+#include "ModernMenuOrdering.h"
+#include "ModernMenuRadio.h"
+#include "ModernMenuCommanding.h"
 #include "ModernMenuSquads.h"
 #include "../../Game/Kits/SpawnCamera.h"
 #include "ModernMenuUi.h"
@@ -156,6 +161,8 @@ public:
                 squading::calls(static_cast<int>(id), *static_cast<const unsigned short*>(data));
             return;
         }
+        if (id == kBackdropEvent && data)
+            *static_cast<Backdrop*>(data) = arming::open() && spawning::shown() ? arming::backdropNow() : commanding::feedNow();
         if (id != kOverlayFrameEvent || !data)
             return;
         const OverlayFrame& frame = *static_cast<const OverlayFrame*>(data);
@@ -177,7 +184,8 @@ public:
     }
 
     bool onOwnPage() const { return !shown && m_page >= static_cast<int>(modernmenu::Page::Home); }
-    bool comesIn() const { return m_page == static_cast<int>(modernmenu::Page::Spawn) || m_page == static_cast<int>(modernmenu::Page::Squad); }
+    bool comesIn() const { return m_page == static_cast<int>(modernmenu::Page::Spawn) || m_page == static_cast<int>(modernmenu::Page::Squad)
+                                        || m_page == static_cast<int>(modernmenu::Page::Arsenal) || m_page == static_cast<int>(modernmenu::Page::Command); }
     bool leavesConsole() const { return spawns && !shown && !paused && !waited && !(m_ui && m_ui->writes()); }
 
     // The page that has the screen in this frame, or -1.
@@ -191,7 +199,7 @@ public:
         if (frame.world && modern::pageWaits())
             return static_cast<int>(Page::Loading);         // it covers the game while the pictures are taken, and until he enters
         if (frame.world && (paused || spawns))
-            return static_cast<int>(paused ? Page::Pause : squading::open() ? Page::Squad : Page::Spawn);
+            return static_cast<int>(paused ? Page::Pause : squading::open() ? Page::Squad : arming::open() ? Page::Arsenal : commanding::open() ? Page::Command : Page::Spawn);
         if (frame.world)
             return -1;
         if (menuLogic && replacesMenu())
@@ -268,8 +276,13 @@ public:
             modern::stopWaiting();                  // the game ended below it
         if ((waited && !waits) || (spawned && !spawns && !paused && !shown))
             giveBack();
-        if (spawned && !spawns)
-            squading::turnTo(0);                    // the next time it opens where he comes in
+        if (spawned && !spawns)                     // the next time it opens where he comes in
+        {
+            squading::turnTo(0);
+            arming::turnTo(0);
+            commanding::turnTo(0);
+            arming::frame(false);
+        }
         waited = waits;
 
         using modernmenu::Page;
@@ -295,6 +308,12 @@ public:
         {
             field(frame);
             fade(frame, false);
+            if (spawncamera::leaps())               // to the one who has killed him, or back: docs/combat.md
+            {
+                if (moves && m_ui)
+                    keep(frame, kTurnSeconds, false);
+                spawncamera::leap();
+            }
             return;
         }
         if (!ui(frame.device))
@@ -353,6 +372,7 @@ public:
         if (page != m_page)
             m_laid = false;
         m_page = page;
+        commanding::frame(page == static_cast<int>(modernmenu::Page::Command));
         m_cornerShown = page == static_cast<int>(modernmenu::Page::Corner);
     }
 
@@ -363,7 +383,7 @@ public:
             return;
         if (squading::lies())
             hudManager->clearDeathMessage();        // ours says it, and how long he still has
-        else if (!squading::roams() && (m_fieldHidden || !squading::plays() || !dice::hfe::pages::feature("squadList")))
+        else if (!squading::roams() && !fighting::covers() && !ordering::open() && (m_fieldHidden || (!fighting::shows() && !radio::offered() && (!squading::plays() || !dice::hfe::pages::feature("squadList")))))
             return;
         modernmenu::Ui* const pages = ui(frame.device);
         m_fieldFailed = !pages || !pages->field(frame.device, frame.width, frame.height);
@@ -534,6 +554,14 @@ public:
         case WM_SYSKEYDOWN:
             return keyDown(wParam, (lParam & (1 << 30)) != 0);
         case WM_CHAR:
+            if (radio::writes() && !shown && !onOwnPage())
+            {
+                wchar_t wide = static_cast<wchar_t>(wParam);
+                const char narrow = static_cast<char>(wParam);
+                if (IsWindowUnicode(window) || MultiByteToWideChar(CP_ACP, 0, &narrow, 1, &wide, 1) == 1)
+                    radio::character(wide);
+                return true;
+            }
             if (onOwnPage() && m_ui)
             {
                 wchar_t wide = static_cast<wchar_t>(wParam);
@@ -558,6 +586,13 @@ public:
                 return false;
             if (m_ui)
                 m_ui->mouseButton(message != WM_LBUTTONUP);
+            return true;
+        case WM_RBUTTONDOWN:
+        case WM_RBUTTONDBLCLK:
+        case WM_RBUTTONUP:
+            if (!onOwnPage() || !m_ui)
+                return false;
+            m_ui->mouseButton(message != WM_RBUTTONUP, 1);
             return true;
         case WM_MOUSEWHEEL:
             if ((shown || onOwnPage()) && m_ui && !player::capturing())
@@ -682,7 +717,7 @@ public:
             { "screen", "display" }, { "rate", "display" }, { "renderer", "display" },
             { "edges", "graphics" }, { "distance", "graphics" }, { "shadows", "graphics" }, { "light", "graphics" }, { "weather", "graphics" },
             { "pictures", "maps" }, { "entering", "maps" }, { "card", "maps" }, { "bots", "maps" },
-            { "volume", "sound" }, { "hud", "hud" }, { "field", "hud" }, { "pointer", "hud" }, { "view", "hud" }, { "free", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
+            { "volume", "sound" }, { "hud", "hud" }, { "field", "hud" }, { "combat", "hud" }, { "hits", "sound" }, { "pointer", "hud" }, { "view", "hud" }, { "free", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
             { "style", "menu" }, { "colours", "menu" }, { "page", "menu" }, { "spawn", "menu" }, { "places", "menu" } };
         const std::string group = one.group;
         if (group == "feet" && player::map() != "InfantryPlayerInputControlMap")
@@ -793,12 +828,15 @@ public:
     {
         close();
         m_arrange = true;
-        m_arrangeOn = page == "spawn" ? static_cast<int>(modernmenu::Page::Spawn) : page == "squad" ? static_cast<int>(modernmenu::Page::Squad) : -1;
+        m_arrangeOn = page == "spawn" ? static_cast<int>(modernmenu::Page::Spawn) : page == "squad" ? static_cast<int>(modernmenu::Page::Squad)
+                    : page == "arsenal" ? static_cast<int>(modernmenu::Page::Arsenal) : page == "command" ? static_cast<int>(modernmenu::Page::Command) : -1;
         m_arrangeAt = GetTickCount64();
         if (m_arrangeOn < 0)
             return;
         closePause();
         squading::turnTo(m_arrangeOn == static_cast<int>(modernmenu::Page::Squad) ? 1 : 0);
+        arming::turnTo(m_arrangeOn == static_cast<int>(modernmenu::Page::Arsenal) ? 2 : 0);
+        commanding::turnTo(m_arrangeOn == static_cast<int>(modernmenu::Page::Command) ? 3 : 0);
         spawning::open();
     }
 
@@ -911,6 +949,10 @@ public:
         if (setting == "page.key")
             return modern::keyLabel(openingKey());
         const std::string chosen = graphics::value(graphics::settingNamed(setting));
+        if (chosen.empty() && setting == "field.killerKey")
+            return "X";
+        if (chosen.empty() && setting.compare(0, 6, "radio.") == 0)
+            return setting == "radio.yes" ? "Y" : setting == "radio.no" ? "U" : setting == "radio.next" ? "I" : "O";
         return chosen.empty() ? chosen : modern::keyLabel(keyNamed(chosen));
     }
     bool waitsForKey(const std::string& setting) override { return m_waitsForKey == setting; }
@@ -1003,6 +1045,11 @@ private:
     {
         if (!started || !graphics::active())
             return false;
+        if (radio::writes() && !shown && !onOwnPage())
+        {
+            radio::typed(static_cast<int>(key));
+            return true;
+        }
         if (shown && player::capturing())           // DirectInput answers (player::frame)
         {
             hold(key);
@@ -1024,6 +1071,12 @@ private:
         if (!repeated && m_inWorld && !menuLogic && !shown && !paused && !spawns && !writing() && keyName(key) == graphics::value(graphics::settingNamed("field.key"))
             && !keyName(key).empty())
             m_fieldHidden = !m_fieldHidden;         // the match gets the key, too
+        if (!repeated && m_inWorld && !menuLogic && !shown && !paused && !spawns && !writing())
+        {
+            fighting::key(keyName(key));
+            if (radio::key(keyName(key)))
+                return true;
+        }
         if (key == openingKey() && !repeated)
         {
             if (!shown && (writing() || !(m_inWorld ? !menuLogic : inMainMenu())))
@@ -1089,6 +1142,11 @@ private:
         if (comesIn() && !m_ui->writes() && !m_ui->arranging() && modern::keyLabel(key) == player::keyOf("scores"))
         {
             m_scoresKey = key;
+            return true;
+        }
+        if (comesIn() && !repeated && !m_ui->writes() && !m_ui->arranging() && modern::keyLabel(key) == player::keyOf("squadScreen"))
+        {
+            commanding::leadersKey();
             return true;
         }
         m_ui->keyDown(static_cast<int>(key), (GetKeyState(VK_SHIFT) & 0x8000) != 0, (GetKeyState(VK_CONTROL) & 0x8000) != 0);
@@ -1219,6 +1277,11 @@ void start()
     if (!uiFactory || overlay().started || !graphics::active())            // the editor has no pages
         return;
     overlay().started = eventManager->registerEventHandler(static_cast<EventCategory>(11), &overlay(), 0);
+    if (overlay().started)
+    {
+        ordering::begins();
+        radio::begins();
+    }
     if (overlay().started)
         eventManager->registerEventHandler(ECHud, &overlay(), 0);
 }

@@ -80,6 +80,12 @@ struct ShownPerson                          // on the page of his squad: where t
     bool        picked = false;
 };
 
+struct ShownRing { Rml::String left, top, wide, high, label; };
+
+struct ShownWay { Rml::String path, left, top, label; int step = 0; bool faint = false; };      // left, top: of the label, in its middle
+
+struct ShownMark { Rml::String left, top, icon = "none", label, wide = "0%", ringLeft = "0%", ringTop = "0%"; int step = 0; bool ringed = false, faint = false; };
+
 struct ShownLine                            // of the grid
 {
     Rml::String place, middle, name, metres;  // `metres` from the corner to where the square begins; empty at the corner
@@ -101,6 +107,20 @@ public:
     void beside(double& x, double& y, std::vector<int>& there) const;       // a mark that comes upon that of a flag goes to its edge
     void places(const std::vector<SpawnPlace>& places, int chosen, const std::function<void(int group)>& choose);
     void people(const std::vector<CardPerson>& people);
+    void rings(const std::vector<CardRing>& rings);
+    // On the page of the commander: a press on the map comes first to it, with the metres there, and is an order if it says so. `right`: of that button.
+    void presses(const std::function<bool(double x, double z, bool right)>& press) { m_press = press; }
+    void showAt(double x, double z);        // a place in the middle, closer than now
+    void ways(const std::vector<CardWay>& ways, const std::vector<CardMark>& marks);
+    // While something is set the left button draws on the map, and does not pull it: 0 it begins, 1 it goes on, 2 it ends there.
+    void draws(const std::function<void(int phase, double x, double z)>& draw) { m_draw = draw; }
+    // The level itself is seen behind the map, from above: `nearest` metres from edge to edge are the least that may be seen then. 0: only the picture.
+    void live(double nearest);
+    void span(double metres);               // so much of it from edge to edge, about the same middle
+    struct Window { double x = 0.0, z = 0.0, metres = 0.0; Rml::Vector2f corner, size; };       // metres: of a pixel; corner and size: on the page
+    bool window(Window& seen) const;
+    bool isLive() const { return m_isLive; }
+    bool showFlags();                       // as near as shows all of them. False: there is nothing to show yet
     void side(int team);                    // his own, which is blue then, as on the map of the game; 0: he has none, and the first side is red
     void ready(const std::vector<CardReady>& ready) { m_ready = ready; }
     bool back();                            // from a photo or the map that has the screen; false: there is none
@@ -125,7 +145,7 @@ private:
     void tellFlag(int flag);
     void place();
     double least() const;                   // as far as one gets away: the frame, or all of the ground on the whole screen
-    double most() const { return m_full ? 12.0 : 6.0; }
+    double most() const { return m_nearest > 0.0 && m_card && m_card->metres > m_nearest ? m_card->metres / m_nearest : m_full ? 12.0 : 6.0; }
     void within(double zoom, double& x, double& y) const;
     void whole();                           // the frame again
     void fullScreen(bool on);
@@ -211,6 +231,17 @@ private:
     bool                          m_ruled = false, m_longTitle = false;
     int                           m_red = 1;        // the side that is red
     std::function<void(int)>      m_choosePlace;
+    std::function<bool(double, double, bool)> m_press;
+    bool pressedAt(double x, double y, bool right);         // 0 to 1 of the plan
+    std::vector<ShownRing>        m_rings;
+    std::function<void(int, double, double)> m_draw;
+    bool                          m_drawing = false;
+    double                        m_lastX = 0.0, m_lastZ = 0.0;
+    bool metresAt(Rml::Event& event, double& x, double& z) const;
+    std::vector<ShownWay>         m_ways;
+    std::vector<ShownMark>        m_marks;
+    double                        m_nearest = 0.0;
+    bool                          m_isLive = false;
 
     int                      m_tab = 0, m_photo = -1;
     std::vector<ShownPhoto>  m_photos;              // those that have been read, and their files

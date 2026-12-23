@@ -37,6 +37,7 @@ namespace dice { namespace hfe { namespace dx9rend { void sightDotRelease(); } }
 #include <d3d9.h>
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "../RendMisc/OverlayFrame.h"   // [CHOSEN, not recovered]
+#include "../RendMisc/ShownThing.h"
 #include "../RendMisc/SightDot.h"
 #include "../RendMisc/WeaponMarks.h"
 #if defined(_WIN32)
@@ -2495,6 +2496,8 @@ void constructD3DHalf(void* renderer)
                                 std::string("OpenBF2SightDot"));        // [CHOSEN, not recovered] RendMisc/SightDot.h
     eventManager->registerEvent(static_cast<EventCategory>(11), kWeaponMarksEvent,
                                 std::string("OpenBF2WeaponMarks"));     // [CHOSEN, not recovered] RendMisc/WeaponMarks.h
+    eventManager->registerEvent(static_cast<EventCategory>(11), kBackdropEvent,
+                                std::string("OpenBF2Backdrop"));        // [CHOSEN, not recovered] RendMisc/ShownThing.h
 
     // dword_1023B970 = this, at the instruction immediately before Direct3DCreate9,
     // and the first thing this constructor does. DX9RendModule::getSingletonList writes the same
@@ -2585,6 +2588,7 @@ void destructD3DHalf(void* renderer)
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kOverlayFrameEvent);     // [CHOSEN, not recovered]
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kSightDotEvent);         // [CHOSEN, not recovered]
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kWeaponMarksEvent);      // ditto
+    eventManager->unregisterEvent(static_cast<EventCategory>(11), kBackdropEvent);
     if (b->renderView2)                                 // +0xFC
         static_cast<IBase*>(b->renderView2)->release();
 

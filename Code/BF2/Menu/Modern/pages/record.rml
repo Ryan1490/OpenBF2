@@ -1,0 +1,16 @@
+<template name="record">
+<head></head>
+<body>
+	<div class="rec" data-if="recOn">
+		<div class="recAbout">{{recAbout}}</div>
+		<div class="recHead"><div class="spawnCaption grow">{{ 'record.round' | t }}</div><div class="recTick"></div><div class="recUsual">{{ 'record.usual' | t }}</div></div>
+		<div class="recRow" data-for="one : recDeeds" data-class-bad="one.tone == 2"><div class="recName">{{one.name}}</div><div class="recValue">{{one.value}}</div><div class="recRail"><div class="recPart" data-style-width="one.part"></div><div class="recMean" data-style-left="one.mean"></div></div></div>
+		<div class="spawnCaption recGap" data-if="recLoads.size &gt; 0">{{ 'record.now' | t }}</div>
+		<div class="recRow" data-for="one : recLoads" data-class-good="one.tone == 1" data-class-bad="one.tone == 2" data-class-little="one.tone == 3"><div class="recName">{{one.name}}</div><div class="recValue">{{one.value}}</div><div class="recRail"><div class="recPart" data-style-width="one.part"></div></div></div>
+		<div class="spawnCaption recGap" data-if="recWeapons.size &gt; 0">{{ 'record.weapons' | t }}</div>
+		<div class="recWeapon" data-for="one : recWeapons"><div class="recWeaponName">{{one.name}}</div><div class="recWeaponTold">{{one.value}}</div></div>
+		<div class="spawnCaption recGap" data-if="recMoments.size &gt; 0">{{ 'record.moments' | t }}</div>
+		<div class="recMoment" data-for="one : recMoments" data-class-good="one.tone == 1" data-class-bad="one.tone == 2"><div class="recAgo">{{one.value}}</div><div class="grow">{{one.name}}</div></div>
+	</div>
+</body>
+</template>

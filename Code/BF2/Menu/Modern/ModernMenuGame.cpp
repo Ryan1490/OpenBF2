@@ -16,6 +16,14 @@
 #include "../../Core/SettingsRepostitory.h"
 #include "ModernMenuGameEngine.h"
 #include "ModernMenuSpawning.h"
+#include "ModernMenuArming.h"
+#include "ModernMenuCareer.h"
+#include "ModernMenuFighting.h"
+#include "ModernMenuOrdering.h"
+#include "ModernMenuRadio.h"
+#include "ModernMenuCommanding.h"
+#include "../../Game/Orders/PlanEngine.h"
+#include "../../Game/Records/RecordEngine.h"
 #include "ModernMenuSquads.h"
 
 #include "../BF2HudManager.h"
@@ -460,6 +468,64 @@ const double kLoadShare = 0.65;                         // of the bar, when the 
 const double kPictureSeconds = 7.0;
 
 const char kMatchesFile[] = "OpenBF2Matches.txt";        // of the profile
+const char kPlansFile[] = "OpenBF2Plans.txt";            // likewise: docs/battle-plan.md
+
+std::string levelNow()
+{
+    std::string name = game ? game->getCurrentMapName() : std::string();
+    for (char& one : name)
+        one = static_cast<char>(one >= 'A' && one <= 'Z' ? one + 32 : one);
+    return name;
+}
+
+bool textOfMod(const std::string& path, std::string& text)
+{
+    io::IStream* const file = io::fileManager && io::fileManager->fileExists(path) ? io::fileManager->open(path, io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0) : 0;
+    if (!file)
+        return false;
+    text.assign(static_cast<std::size_t>((std::min)(65536, (std::max)(0, static_cast<int>(file->getAvailableBytes())))), '\0');
+    if (!text.empty())
+        text.resize(file->read(&text[0], static_cast<unsigned int>(text.size())));
+    file->release();
+    return true;
+}
+
+// What stands between "map <level>" and the next line that begins so.
+std::string sectionOf(const std::string& text, const std::string& level)
+{
+    const std::string head = "map " + level + "\n";
+    std::size_t at = text.compare(0, head.size(), head) == 0 ? 0 : text.find("\n" + head);
+    if (at == std::string::npos)
+        return std::string();
+    at += (at ? 1 : 0) + head.size();
+    const std::size_t end = text.compare(at, 4, "map ") == 0 ? at : text.find("\nmap ", at);
+    return text.substr(at, end == std::string::npos ? std::string::npos : end == at ? 0 : end + 1 - at);
+}
+
+void plansIn(const std::string& text, bool ofMod, std::vector<modernmenu::Game::PlanFile>& files)
+{
+    std::istringstream in(text);
+    std::string line;
+    while (std::getline(in, line))
+    {
+        if (!line.empty() && line.back() == '\r')
+            line.pop_back();
+        if (line.compare(0, 5, "plan ") == 0)
+        {
+            modernmenu::Game::PlanFile file;
+            file.ofMod = ofMod;
+            files.push_back(file);
+        }
+        if (!files.empty() && files.back().ofMod == ofMod && !line.empty() && line.compare(0, 4, "rem ") != 0)
+            files.back().text += line + "\n";
+    }
+    for (modernmenu::Game::PlanFile& file : files)
+    {
+        plan::Plan plan;
+        if (file.ofMod == ofMod && plan::read(file.text, plan))
+            file.name = plan.name;
+    }
+}
 
 class EngineGame : public modernmenu::Game
 {
@@ -646,15 +712,98 @@ public:
         return spawning::screen(m_loadingCard, help());
     }
     bool squadPage() override { return squading::offered(); }
-    void pageTab(int page) override { squading::turnTo(page); }
+    void pageTab(int page) override
+    {
+        squading::turnTo(page);
+        arming::turnTo(page);
+        commanding::turnTo(page);
+    }
+    bool arsenalPage() override { return arming::offered(); }
+    modernmenu::ArsenalThing arsenalHas(int slot) override { return spawning::stands(slot); }
+    modernmenu::ArsenalSheet arsenalSheet(const modernmenu::ArsenalThing& thing) override { return arming::sheet(thing, help()); }
+    modernmenu::ArsenalThing arsenalPressed(const modernmenu::ArsenalThing& thing, const std::string& fit) override { return spawning::pressed(thing, fit); }
+    void arsenalTakes(const modernmenu::ArsenalThing& thing) override { spawning::equip(thing); }
+    dice::hfe::arsenal::Scale arsenalScale() override { return arming::scale(); }
+    modernmenu::ArsenalSpot arsenalSpot(const std::string& type) override { return arming::spot(type); }
+    std::string arsenalBack(const std::string& chosen) override { return arming::behind(chosen); }
+    void arsenalBehind(bool there) override { arming::frame(there); }
     modernmenu::SquadScreen squadScreen() override { return squading::screen(m_loadingCard, help()); }
     modernmenu::FieldScreen fieldScreen() override
     {
         modernmenu::FieldScreen now = squading::field(help());
         if (now.down || (now.roams && serverInfo && serverInfo->m_block.allowFreeCam))
             now.key = player::keyOf("jump");
+        now.killer = fighting::killer(help());
+        if (const IModInfo::Mod* const mod = currentMod())
+            careering::remember(help(), mod->name);
         return now;
     }
+    modernmenu::FieldMoves fieldMoves() override { return fighting::moves(); }
+    modernmenu::FieldWheel fieldWheel() override { return ordering::wheel(m_loadingCard, help()); }
+    modernmenu::FieldRadio fieldRadio() override
+    {
+        radio::frame(m_loadingCard, help());
+        return radio::shown();
+    }
+    bool commandPage() override { return commanding::offered(); }
+    modernmenu::CommandScreen commandScreen() override
+    {
+        radio::frame(m_loadingCard, help());
+        modernmenu::CommandScreen now = commanding::screen(m_loadingCard, help());
+        now.log = radio::log();
+        return now;
+    }
+    void commandOrder(const std::vector<int>& squads, int deed, double x, double z) override { commanding::order(squads, deed, x, z); }
+    void commandUse(int asset, double x, double z) override { commanding::use(asset, x, z); }
+    void commandAnswer(const std::string& ask, bool yes) override { commanding::answer(ask, yes); }
+    void commandAdvise(int number, bool yes) override { commanding::advise(number, yes); }
+    void commandRepair(int post) override { commanding::repair(post); }
+    void commandPost(bool takes) override { commanding::post(takes); }
+    void commandVote() override { commanding::vote(); }
+    std::string commandFilter(const std::string& chosen) override
+    {
+        static const int s_setting = graphics::settingNamed("camera.filter");
+        if (!chosen.empty())
+            graphics::choose(s_setting, chosen);
+        return graphics::value(s_setting);
+    }
+    PlanNow planNow() override
+    {
+        const plan::Shown& shown = plan::shown();
+        PlanNow now;
+        now.served = shown.served;
+        now.whole = shown.whole;
+        now.step = shown.step;
+        now.number = shown.number;
+        now.since = shown.since;
+        now.plan = shown.plan;
+        return now;
+    }
+    void planSay(int word, const plan::Plan& plan) override { plan::send(static_cast<plan::Word>(word), word == plan::Begin ? &plan : 0); }
+    // One file of the profile for all levels: "map <level> <mode>" and the plans that he has drawn there. A mod has its own in Menu/Plans/<level>.con.
+    std::vector<PlanFile> planFiles() override
+    {
+        std::vector<PlanFile> files;
+        std::string text;
+        if (graphics::profileText(kPlansFile, text))
+            plansIn(sectionOf(text, levelNow()), false, files);
+        if (textOfMod("Menu/Plans/" + levelNow() + ".con", text))
+            plansIn(text, true, files);
+        return files;
+    }
+    void planKeep(const std::vector<PlanFile>& files) override
+    {
+        std::string text, rest, own = "map " + levelNow() + "\n";
+        graphics::profileText(kPlansFile, text);
+        const std::string before = sectionOf(text, levelNow());
+        const std::size_t at = before.empty() ? std::string::npos : text.find(before);
+        rest = at == std::string::npos ? text : text.substr(0, text.rfind("map ", at)) + text.substr(at + before.size());
+        for (const PlanFile& file : files)
+            own += file.ofMod ? std::string() : file.text;
+        graphics::keepProfileText(kPlansFile, rest + own);
+    }
+    void commandSky(bool on, double x, double z, double wide, double high) override { commanding::sky(on, x, z, wide, high); }
+    void fieldWords(const std::vector<std::string>& deeds, const std::vector<std::string>& means) override { radio::words(deeds, means); }
     void squadLead(int player) override { squading::lead(player); }
     void squadTake() override { squading::take(); }
     void squadRemove(int player) override { squading::remove(player); }
@@ -691,43 +840,22 @@ public:
     void spawnRoam() override { spawning::roam(); }
     void spawnAlone(bool on) override { spawning::alone(on); }
     void spawnOpen() override { spawning::openNext(); }
+    unsigned int recordLook(int player) override
+    {
+        records::look(player);
+        return records::number();
+    }
+    modernmenu::RecordScreen record() override { return fighting::record(help()); }
     modernmenu::CareerScreen career() override
     {
-        modernmenu::CareerScreen shown;
-        const career::Now now = hfe::career::now();
-        shown.there = now.there && !playerOnline();
-        if (!shown.there)
-            return shown;
-        const spawning::Help words = help();
-        const auto nameOf = [&](int rank) { return words.text("RANK_" + std::to_string(rank), std::to_string(rank)); };
-        // The clear one of the menu; a mod without it has at least that of the HUD.
-        const auto pictureOf = [&](int rank) {
-            const std::string file = "Menu/External/FlashMenu/images/ranks/front/rank_" + std::to_string(rank) + ".png";
-            return io::fileManager && io::fileManager->fileExists(file) ? "game:" + file
-                 : words.picture(std::string("Ingame/GeneralIcons/Ranks/rank_") + (rank < 10 ? "0" : "") + std::to_string(rank) + "_Large.tga");
-        };
-        shown.rank = now.rank;
-        shown.name = nameOf(now.rank);
-        shown.picture = pictureOf(now.rank);
-        shown.points = now.record.all.points;
-        shown.from = hfe::career::pointsOf(now.rules, now.rank);
-        if (now.rank + 1 < hfe::career::kRanks)
-        {
-            shown.next = nameOf(now.rank + 1);
-            shown.nextPicture = pictureOf(now.rank + 1);
-            shown.until = hfe::career::pointsOf(now.rules, now.rank + 1);
-        }
-        shown.toOpen = now.toOpen;
-        shown.opened = hfe::career::opened(now.record);
-        shown.teamwork = now.record.all.teamwork;
-        shown.kills = now.record.all.kills;
-        shown.deaths = now.record.all.deaths;
-        shown.rounds = now.record.rounds;
-        shown.won = now.record.won;
-        shown.best = now.record.best;
-        shown.hours = now.record.all.seconds / 3600.0;
-        shown.ofRound = now.round.points;
-        return shown;
+        const IModInfo::Mod* const mod = currentMod();
+        return playerOnline() || !mod ? modernmenu::CareerScreen() : careering::screen(help(), mod->name);
+    }
+    unsigned careerVersion() override { return playerOnline() ? 0 : careering::version(); }
+    bool careerOpen(int place) override
+    {
+        const IModInfo::Mod* const mod = currentMod();
+        return mod && !playerOnline() && careering::open(place, mod->name);
     }
     void forgetCareer() override { hfe::career::reset(); }
 

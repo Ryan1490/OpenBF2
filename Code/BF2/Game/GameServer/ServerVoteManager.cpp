@@ -1,5 +1,6 @@
 // Server voting and vote-result application.
 #include "ServerVoteManager.h"
+#include "../Command/CommandServer.h"   // [CHOSEN, not recovered] docs/bot-commander.md
 
 #include <cmath>                                   // ceil - calcVotesNeeded
 
@@ -742,6 +743,9 @@ void ServerVoteManager::receiveVote(int playerId, const VoteEvent& event)
             return;
         }
 #endif
+        // [CHOSEN, not recovered] docs/bot-commander.md: before the count of voters, for bots never vote (as BF2CE, 9ae04211c).
+        if (event.m_voteType == Vote::VTMutiny && command::endsVote(playerId, event.m_voteItem))
+            return;
         const int voters = getNumberOfPotentialVoters((Vote::VoteType)event.m_voteType,
                                                       player->getTeam(), playerId);
         if (voters < getMinPlayersForIssue())

@@ -271,6 +271,7 @@ bool rendererEndScene();
 bool rendererPresent(unsigned int mode);
 bool rendererOfferOverlay(bool world);  // RendDX9Draw.cpp - [CHOSEN, not recovered] RendMisc/OverlayFrame.h; true: a page lies over it all
 void drawSightDot(IDirect3DDevice9* device, IRenderView* view);     // SightDotDraw.cpp - [CHOSEN, not recovered] docs/accessories.md
+void rendererSoftenBehind();                                        // RendDX9Draw.cpp - [CHOSEN, not recovered] docs/arsenal.md
 unsigned char statsSwapEnabled(unsigned char value);
 // StateManager.cpp - the render-target flush before a manual Clear; and this file's own
 // getRenderView seam, defined below the class but used by helpers above it.
@@ -2911,6 +2912,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 postProductionPass();
             }
 
+            rendererSoftenBehind();                          // [CHOSEN, not recovered] docs/arsenal.md
             if (m_clearDepthBeforeFirstPerson)
             {
                 // sub_100057E0(2, 0, 1.0f, 0, 0, 0) - the z-only clear before the first-person

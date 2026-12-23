@@ -3138,6 +3138,36 @@ void Bf2MenuMapNode::updateUavTarget(hfe::world::IObject* object,
     }
 }
 
+// [CHOSEN, not recovered] docs/commander.md. The game looks at the turn of the drone and at the line of the scan while it draws this map, so that has to be
+// done here when a page of ours is over it; the marks are the same ones, and go when their time is up.
+void Bf2MenuMapNode::seen(std::vector<MapSeen>& all)
+{
+    std::map<unsigned int, hfe::world::IObject*>* const objects = hfe::gameLogic ? hfe::gameLogic->getPcoMap() : nullptr;
+    if (!objects || !hfe::world::playerManager->getLocalHumanPlayer()) return;
+    for (std::map<unsigned int, hfe::world::IObject*>::iterator it = objects->begin(); it != objects->end(); ++it) {
+        hfe::world::IObject* const object = it->second;
+        hfe::io::INetworkable* const known = object ? object->getNetworkable() : nullptr;
+        if (!known || object->getParent() || (object->getFlags() & 1u) || object->isObjectDestroyed()) continue;
+        hfe::world::IArmorGLComp* const armor = static_cast<hfe::world::IArmorGLComp*>(hfe::world::object_detail::LayoutAccess::armorComponent(object));
+        if (armor && armor->getStatus() == 1) continue;
+        hfe::world::IPlayer* owner = nullptr;
+        if (classifyObjectForMap(object, &owner) != 18) continue;
+        hfe::world::IPlayerControlObject* const pco = static_cast<hfe::world::IPlayerControlObject*>(object->queryInterface(hfe::world::IID_IPlayerControlObject));
+        if (m_satelliteActive && pco && pco->isOccupied()) updateSatelliteTarget(object, known->m_networkableId, m_fielda94);
+        if (!m_uavObjects.empty() && owner && owner->getIsAlive() && !owner->getIsManDown()) updateUavTarget(object, known->m_networkableId, 0);
+        bool marked = resolveTimedMarker(known->m_networkableId, nullptr, nullptr, nullptr, nullptr, nullptr);
+        hfe::io::INetworkable* const body = !marked && owner && owner->getDefaultVehicle() ? owner->getDefaultVehicle()->getNetworkable() : nullptr;
+        if (body) marked = resolveTimedMarker(body->m_networkableId, nullptr, nullptr, nullptr, nullptr, nullptr);
+        if (marked) all.push_back(MapSeen{object, object->getAbsolutePosition()});
+    }
+    for (std::vector<MapTimedMarker>::const_iterator it = m_timedMarkers.begin(); it != m_timedMarkers.end(); ++it)
+        if (it->kind == 3) {
+            hfe::Vec3 at = hfe::Vec3::getZero();
+            mapCoordinatesToWorld(at, it->position);
+            all.push_back(MapSeen{nullptr, at});
+        }
+}
+
 // BF2.exe 0x00783F90
 void Bf2MenuMapNode::collectIconFamily783F90()
 {

@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See ModernMenuSpawn.h and docs/kits.md.
 #if defined(BF2_MODERN_MENU_UI)              // Menu/Modern/ModernMenu.cmake; nothing in the engine's own objects
 #include "ModernMenuSpawn.h"
+#include "ModernMenuWords.h"
 
 #include <algorithm>
 #include <cmath>
@@ -174,6 +175,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
     model.Bind("spawnSquads", &m_squads);
     model.Bind("spawnSquadless", &m_squadless);
     model.Bind("spawnMayJoin", &m_mayJoin);
+    model.Bind("spawnSquadsFull", &m_squadsFull);
     model.Bind("spawnCanCommand", &m_canCommand);
     model.Bind("spawnCommands", &m_commands);
     model.Bind("spawnLeads", &m_leads);
@@ -458,7 +460,7 @@ void Spawn::fillItems()
                 fits.push_back({ type, {} });
                 fits.back().fits.push_back({ "", worded("fit.none", "-"), true });
             }
-            fits.back().fits.push_back({ fit.id, worded("fit.is." + fit.id, fit.name) + (fit.why.empty() ? std::string() : " \xC2\xB7 " + m_text(opening(fit.opens, fit.why))), fit.chosen, !fit.why.empty(), fit.opens });
+            fits.back().fits.push_back({ fit.id, worded("fit.is." + fit.id, fit.name) + (fit.why.empty() ? std::string() : " \xC2\xB7 " + (fit.why[0] == '\x1f' ? spoken(m_text, fit.why) : m_text(opening(fit.opens, fit.why)))), fit.chosen, !fit.why.empty(), fit.opens });
             fits.back().fits.front().chosen = fits.back().fits.front().chosen && !fit.chosen;
         }
     if (items.empty() || (items.size() < 2 && fits.empty() && !m_game.spawnViews()))       // his other class has nothing to choose there
@@ -562,6 +564,7 @@ void Spawn::refresh(bool here)
     put(m_squads, squads, "spawnSquads");
     put(m_squadless, now.squadless, "spawnSquadless");
     put(m_mayJoin, (now.mayJoin && now.mayCreate) || !now.squadless, "spawnMayJoin");
+    put(m_squadsFull, !now.mayCreate, "spawnSquadsFull");
     put(m_canCommand, now.canCommand, "spawnCanCommand");
     put(m_commands, now.commands, "spawnCommands");
     put(m_leads, now.leads, "spawnLeads");

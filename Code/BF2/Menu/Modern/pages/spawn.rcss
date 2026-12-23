@@ -11,7 +11,7 @@
 #pageClose { position: absolute; right: 12dp; top: 12dp; width: 32dp; height: 32dp; border-radius: 16dp; text-align: center; font-size: 22dp; line-height: 29dp; color: $text; opacity: 0.65; cursor: pointer; transition: opacity background-color 0.12s; font-effect: glow( 0dp 3dp $veil/ff ); }
 #pageClose:hover { opacity: 1; color: $strong; background-color: $panel/d8; }
 #spawnHead { position: absolute; left: 56dp; top: 22dp; height: 54dp; display: flex; align-items: center; gap: 10dp; }
-#spawnHead.tabbed { left: 384dp; }
+#spawnHead.tabbed { left: 640dp; }
 .spawnCamp { display: flex; align-items: center; height: 50dp; padding: 0 16dp 0 12dp; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/d8; white-space: nowrap; }
 .spawnCamp.own { border-color: $accent; decorator: vertical-gradient( $accent/48 $accent/48 ); }
 .own .spawnMen { color: $text; }
@@ -164,6 +164,8 @@
 	.spawnAlways { display: none; }          /* nine places take two rows there, and it is nothing to choose */
 	.spawnClass { padding: 9dp 13dp 10dp 11dp; }
 	#spawnHead { gap: 6dp; }
+	#spawnHead.tabbed { left: 470dp; }
+	.tabbed .spawnArmy { display: none; }
 	.spawnCamp { padding: 0 11dp 0 9dp; }
 	.spawnBanner { width: 34dp; height: 23dp; }
 	.spawnCampWords { margin-left: 8dp; }

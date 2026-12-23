@@ -33,7 +33,13 @@ add_library(bf2_modernmenu_ui STATIC EXCLUDE_FROM_ALL
     "${BF2_MODERN_MENU_DIR}/ModernMenuRules.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuSpawn.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuSquad.cpp"
+    "${BF2_MODERN_MENU_DIR}/ModernMenuArsenal.cpp"
+    "${BF2_MODERN_MENU_DIR}/ModernMenuCommand.cpp"
+    "${BF2_MODERN_MENU_DIR}/ModernMenuPlan.cpp"
+    "${BF2_MODERN_MENU_DIR}/ModernMenuArc.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuField.cpp"
+    "${BF2_MODERN_MENU_DIR}/ModernMenuCareerPage.cpp"
+    "${BF2_MODERN_MENU_DIR}/ModernMenuRecord.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuStyle.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuUi.cpp")
 target_include_directories(bf2_modernmenu_ui PRIVATE "${BF2_RMLUI_DIR}/Include")

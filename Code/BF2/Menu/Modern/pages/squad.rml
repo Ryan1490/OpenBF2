@@ -5,7 +5,9 @@
 	<link type="text/rcss" href="home.rcss"/>
 	<link type="text/rcss" href="spawn.rcss"/>
 	<link type="text/rcss" href="squad.rcss"/>
+	<link type="text/rcss" href="record.rcss"/>
 	<link type="text/template" href="card.rml"/>
+	<link type="text/template" href="record.rml"/>
 </head>
 <body class="page spawning squadding" data-model="menu">
 	<div id="spawnSky"></div>
@@ -20,6 +22,8 @@
 	<div id="pageTabs">
 		<div class="pageTab" data-event-click="pageTab(0)">{{ 'tab.deploy' | t }}</div>
 		<div class="pageTab chosen">{{ 'tab.squad' | t }}</div>
+		<div class="pageTab" data-if="tabArsenal" data-event-click="pageTab(2)">{{ 'tab.arsenal' | t }}</div>
+		<div class="pageTab" data-if="tabCommand" data-event-click="pageTab(3)">{{ 'tab.command' | t }}</div>
 	</div>
 	<div id="squadMatch">
 		<div class="squadSide" data-if="squadSide1 != ''"><span>{{squadSide1}}</span><span class="squadTickets">{{squadTickets1}}</span></div>
@@ -82,6 +86,7 @@
 					<div class="squadRail" data-if="one.bar"><div class="squadLife" data-style-width="one.part"></div></div>
 				</div>
 			</div>
+			<div id="squadSheet"><template src="record"></template></div>
 		</div>
 		<div class="squadHint" data-if="squadHint != ''">{{squadHint}}</div>
 	</div>

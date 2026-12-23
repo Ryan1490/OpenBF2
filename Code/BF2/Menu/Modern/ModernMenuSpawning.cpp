@@ -4,7 +4,10 @@
 #if !DEDICATED && defined(_WIN32)
 
 #include "ModernMenuSpawning.h"
+#include "ModernMenuFighting.h"
 #include "ModernMenuSquads.h"
+#include "ModernMenuArming.h"
+#include "ModernMenuCommanding.h"
 
 #include "../BF2HudManager.h"
 #include "../HudKitSelection.h"
@@ -14,6 +17,7 @@
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
 #include "../../Game/Career/CareerEngine.h"
+#include "../../Game/Combat/CombatEngine.h"
 #include "../../Game/GameLogic/ScoreSystem/ScoreManager.h"
 #include "../../Game/GameLogic/SpawnSystem/SpawnGroup.h"
 #include "../../Game/GameLogic/SpawnSystem/SpawnManager.h"
@@ -99,6 +103,7 @@ struct State
     int  last = 0;                              // the place that he had
     bool away = false;                          // he has closed the page while he waits to come in
     bool lived = false, lay = false, stood = false;     // in the picture before
+    bool commanded = false;                     // likewise: the screen of the commander is open
     bool died = false;                          // in this round
     double diedAt = 0.0, opensAt = 0.0;         // 0: not now
     std::string interfaceWas, tagsWere;
@@ -303,6 +308,12 @@ std::vector<modernmenu::SpawnFit> fitsOf(const std::string& weapon, int slot, co
         one.icon = accessory->icon;
         one.type = accessory->type;
         one.chosen = std::find(on.begin(), on.end(), accessory->name) != on.end();
+        long now = 0, least = 0;
+        if (career::closed(weapon, accessory->name, now, least))        // docs/career.md
+        {
+            one.chosen = false;
+            one.why = std::string("\x1f") + "spawn.byUse\x1f" + std::to_string(now) + "\x1f" + std::to_string(least);
+        }
         std::size_t at = fits.size();
         while (at > 0 && fits[at - 1].type != one.type)
             --at;
@@ -832,7 +843,7 @@ std::string plain(const std::wstring& text)
 void show(bool on)
 {
     s.shown = on;
-    const bool hide = on || (s.hidden && spawncamera::outside());
+    const bool hide = on || fighting::covers() || (s.hidden && spawncamera::outside());
     if (hide == s.hidden || !io::mainConsole)
         return;
     s.hidden = hide;
@@ -850,9 +861,11 @@ void show(bool on)
 
 } // anonymous namespace
 
-std::string classOf(world::IPlayer& player, const Help& help, std::string& icon)
+std::string classOf(world::IPlayer& player, const Help& help, std::string& icon) { return classCalled(player.getTeam(), player.getKit(), help, icon); }
+
+std::string classCalled(int team, int place, const Help& help, std::string& icon)
 {
-    world::IObjectTemplate* const kit = gameLogic ? gameLogic->getKitTemplate(player.getTeam(), player.getKit()) : 0;
+    world::IObjectTemplate* const kit = gameLogic ? gameLogic->getKitTemplate(team, place) : 0;
     world::VehicleHudCompTemplate* const hud = kit ? static_cast<world::VehicleHudCompTemplate*>(kit->queryComponent(world::IID_IVehicleHudCompTemplate)) : 0;
     if (hud)
         icon = pictureOf(help, *static_cast<std::string*>(hud->getVehicleIcon(0)));
@@ -864,6 +877,22 @@ std::string weaponName(const std::string& item, const Help& help)
     kits::Offer offer;
     offer.item = item;
     return itemOf(offer, help).name;
+}
+
+std::string vehicleCalled(const std::string& name, const Help& help, std::string& picture)
+{
+    world::IObjectTemplate* const made = world::objectTemplateManager ? const_cast<world::IObjectTemplate*>(world::objectTemplateManager->getTemplate(name)) : 0;
+    world::VehicleHudCompTemplate* const hud = made ? static_cast<world::VehicleHudCompTemplate*>(made->queryComponent(world::IID_IVehicleHudCompTemplate)) : 0;
+    const std::string called = hud ? modernmenu::vehicleName(hud->getHudSid(), help.text) : std::string();
+    picture = hud ? pictureOf(help, hud->getMiniMapIcon()) : std::string();
+    return called.empty() ? plainName(name) : called;
+}
+
+std::string weaponPicture(const std::string& item, const Help& help)
+{
+    kits::Offer offer;
+    offer.item = item;
+    return itemOf(offer, help).icon;
 }
 
 static bool wants(const char* setting, const char* value)
@@ -879,9 +908,11 @@ static void tellCamera()
     wish.on = s.shown;
     wish.group = selection() && pages::feature("placeView") ? selection()->chosenSpawnGroup() : 0;
     wish.mate = s.shown && kits::squadView() ? s.mate : -1;
+    wish.commands = wish.mate >= 0 && self() && self()->getIsCommander();
     wish.enters = !wants("spawn.enters", "0") && pages::feature("flyIn");
     wish.still = wants("style.still", "1");
     wish.dies = wish.enters && hud::ownSpawnPage().asks && !hud::ownSpawnPage().roams && (s.lived || s.opensAt > 0.0) ? static_cast<float>(kDeathSeconds) : 0.0f;
+    wish.killer = s.shown ? -1 : fighting::watches();
     spawncamera::wish(wish);
 }
 
@@ -912,7 +943,9 @@ void view(const modernmenu::SpawnView& view) { s.view = view; }
 static void tellShow()
 {
     const world::IObjectTemplate* thing = 0;
-    if (s.view.slot >= 0 && views() && kits::kitOf(sideNow(), classNow()))
+    if (s.view.slot >= 0 && views() && !s.view.thing.item.empty())
+        thing = templateOf(s.view.thing);
+    else if (s.view.slot >= 0 && views() && kits::kitOf(sideNow(), classNow()))
     {
         const kits::Choice here = standsIn(sideNow(), classNow(), s.view.slot, kits::offersFor(sideNow(), classNow()));
         thing = here.item.empty() || here.with.empty() ? 0 : kits::variantOf(here.item, here.with);
@@ -956,13 +989,15 @@ static void watchLife(world::IPlayer& player)
         page.roams = page.stays = false;
     if (mode == 1)
         s.opensAt = 0.0;
-    if (s.opensAt > 0.0 && now >= s.opensAt && mode == 0)       // not over the scores or a line that he writes
+    if (mode == 1)
+        fighting::skips();                      // he has opened it himself
+    if (s.opensAt > 0.0 && now >= s.opensAt && mode == 0 && !fighting::holds())         // not over the scores or a line that he writes
     {
         s.opensAt = 0.0;
         if (page.asks && !page.roams && !s.asked)
             hudManager->setDone(false);         // BF2HudManager::update opens it
     }
-    if (s.diedAt > 0.0 && now - s.diedAt > kToldSeconds)
+    if (s.diedAt > 0.0 && (now - s.diedAt > kToldSeconds || fighting::covers()))        // ours says it
     {
         s.diedAt = 0.0;
         hudManager->clearDeathMessage();        // retail leaves it there until he is back, over the free camera as well
@@ -998,6 +1033,7 @@ static bool frameOf(bool wanted, bool scores)
             s.mate = -1;
             s.last = 0;
             spawncamera::levelEnds();
+            combat::levelEnds();
         }
         show(false);
         return false;
@@ -1026,16 +1062,34 @@ static bool frameOf(bool wanted, bool scores)
         hudManager->setMode(kScoresMode, true);
     if (!s.asked || hudManager->getMode() == 1)
         s.away = false;
-    show(hudManager->getMode() == 1 || (s.asked && !s.away && !stands && hudManager->getMode() == 0));
+    // The key of the commander opens his page in place of the screen that the mod has for him.
+    const bool commands = player->getIsCommander() && hudManager->isCommanderShown() && commanding::replaces();
+    if (commands != s.commanded)
+    {
+        s.commanded = commands;
+        squading::turnTo(commands ? 3 : 0);
+        arming::turnTo(commands ? 3 : 0);
+        commanding::turnTo(commands ? 3 : 0);
+    }
+    show(commands || hudManager->getMode() == 1 || (s.asked && !s.away && !stands && hudManager->getMode() == 0));
     return s.shown;
 }
+
+std::vector<modernmenu::CardPerson> people(const Help& help)
+{
+    modernmenu::SpawnScreen screen;
+    fillPeople(screen, help);
+    return screen.people;
+}
+
+float groundAt(float x, float z) { return spawncamera::groundAt(x, z); }
 
 bool frame(bool wanted, bool scores)
 {
     const bool there = frameOf(wanted, scores);
     if (!there)
         s.mate = -1;
-    kits::look(there ? s.mate : -1);
+    kits::look(there ? s.mate : fighting::watches());
     tellShow();
     tellCamera();
     return there;
@@ -1217,6 +1271,126 @@ void item(int slot, const std::string& name)
     writeKept();
 }
 
+// With these on it, and no others.
+static void setOn(int slot, kits::Choice here)
+{
+    const int team = sideNow(), place = classNow();
+    const kits::Kit* const own = kits::kitOf(team, place);
+    if (!own)
+        return;
+    std::vector<kits::Choice> choices;
+    for (const kits::Choice& choice : kits::chosen(team, place))
+        if (choice.slot != slot)
+            choices.push_back(choice);
+    bool standard = here.with.empty();
+    for (const kits::Offer& offer : kits::offersFor(team, place))
+        standard = standard && !(offer.slot == slot && offer.item == here.item && !offer.own && !kits::asTheMod(team, place));
+    if (!standard && !here.item.empty())
+        choices.push_back(here);
+    std::sort(choices.begin(), choices.end(), [](const kits::Choice& a, const kits::Choice& b) { return a.slot < b.slot; });
+    kits::choose(team, place, choices);
+    s.kept[own->name] = kits::textOf(choices);
+    writeKept();
+}
+
+// foldAlike: a thing that stands for the one that it was made from has that as its item, and itself among what is on it.
+static std::string otherOf(const modernmenu::ArsenalThing& thing)
+{
+    for (const std::string& one : thing.with)
+        if (!one.empty() && one[0] == kSame)
+            return one.substr(1);
+    return std::string();
+}
+
+modernmenu::ArsenalThing stands(int slot)
+{
+    const int team = sideNow(), place = classNow();
+    const std::vector<kits::Offer> offers = kits::offersFor(team, place);
+    const kits::Choice here = standsIn(team, place, slot, offers);
+    modernmenu::ArsenalThing thing;
+    thing.slot = slot;
+    thing.item = here.item;
+    if (here.item.empty())
+        return thing;
+    thing.with = kits::worn(kits::rack(), here.item, here.with);
+    for (const kits::Offer& offer : offers)
+        if (offer.slot == slot && offer.item != here.item && !kits::accessoryInName(kits::rack(), here.item, offer.item).empty())
+        {
+            thing.item = offer.item;
+            thing.with.assign(1, kSame + here.item);
+            break;
+        }
+    return thing;
+}
+
+std::vector<modernmenu::SpawnFit> fits(const modernmenu::ArsenalThing& thing)
+{
+    const kits::Choice here = { thing.slot, thing.item, kits::choiceFor(kits::rack(), thing.item, thing.with) };
+    std::vector<modernmenu::SpawnFit> all = kits::accessories() || !otherOf(thing).empty() ? fitsOf(thing.item, thing.slot, std::vector<kits::Choice>(1, here)) : std::vector<modernmenu::SpawnFit>();
+    world::IPlayer* const player = self();
+    for (const kits::Offer& offer : kits::offersFor(sideNow(), classNow()))
+    {
+        const std::string name = offer.slot != thing.slot || offer.item == thing.item ? std::string() : kits::accessoryInName(kits::rack(), offer.item, thing.item);
+        const kits::Accessory* const accessory = name.empty() ? 0 : kits::accessoryOf(kits::rack(), name);
+        if (!accessory)
+            continue;
+        modernmenu::SpawnFit one;
+        one.id = kSame + offer.item;
+        one.name = accessory->title;
+        one.icon = accessory->icon;
+        one.type = accessory->type;
+        one.chosen = otherOf(thing) == offer.item;
+        if (offer.level > 0 && player && !player->isUnlocked(offer.place, sideNow(), offer.level))
+            one.why = "spawn.locked";
+        std::size_t at = all.size();
+        while (at > 0 && all[at - 1].type != one.type)
+            --at;
+        all.insert(all.begin() + (at > 0 ? at : all.size()), one);
+    }
+    return all;
+}
+
+modernmenu::ArsenalThing pressed(const modernmenu::ArsenalThing& thing, const std::string& fit)
+{
+    modernmenu::ArsenalThing next = thing;
+    if (!fit.empty() && fit[0] == kSame)
+    {
+        const bool off = otherOf(thing) == fit.substr(1);
+        next.with.clear();
+        if (!off)
+            next.with.push_back(fit);
+        return next;
+    }
+    if (!otherOf(thing).empty())
+        next.with.clear();
+    next.with = kits::pressed(kits::rack(), thing.item, next.with, fit);
+    return next;
+}
+
+const world::IObjectTemplate* templateOf(const modernmenu::ArsenalThing& thing)
+{
+    const std::string other = otherOf(thing);
+    if (!other.empty())
+        return kits::templateOf(other);
+    const world::IObjectTemplate* const made = thing.item.empty() || thing.with.empty() ? 0 : kits::variantOf(thing.item, thing.with);
+    return made ? made : thing.item.empty() ? 0 : kits::templateOf(thing.item);
+}
+
+void equip(const modernmenu::ArsenalThing& thing)
+{
+    const std::string other = otherOf(thing), item0 = other.empty() ? thing.item : other;
+    if (item0.empty())
+        return;
+    const int team = sideNow(), place = classNow();
+    if (standsIn(team, place, thing.slot, kits::offersFor(team, place)).item != item0)
+        item(thing.slot, item0);
+    kits::Choice here = standsIn(team, place, thing.slot, kits::offersFor(team, place));
+    if (here.item != item0 || !other.empty() || !kits::accessories())
+        return;                                 // it cannot be had
+    here.with = kits::choiceFor(kits::rack(), item0, thing.with);
+    setOn(thing.slot, here);
+}
+
 void fit(int slot, const std::string& accessory)
 {
     const int team = sideNow(), place = classNow();
@@ -1239,6 +1413,9 @@ void fit(int slot, const std::string& accessory)
         if (choice.slot != slot)
             choices.push_back(choice);
     kits::Choice here = standsIn(team, place, slot, offers);
+    long now = 0, least = 0;
+    if (career::closed(here.item, accessory, now, least))
+        return;
     here.with = kits::choiceFor(kits::rack(), here.item, kits::pressed(kits::rack(), here.item, kits::worn(kits::rack(), here.item, here.with), accessory));
     bool standard = here.with.empty();
     for (const kits::Offer& offer : offers)
@@ -1326,7 +1503,9 @@ void open()
 
 void close()
 {
-    if (hudManager)
+    if (hudManager && s.commanded)
+        hudManager->toggleHudMode(15);
+    else if (hudManager)
         hudManager->setDone(true);
 }
 
@@ -1334,6 +1513,11 @@ void dismiss()
 {
     if (!hudManager || !gameLogic || !self())
         return;
+    if (s.commanded)
+    {
+        close();
+        return;
+    }
     if (s.asked)
     {
         s.away = true;                          // he comes in all the same

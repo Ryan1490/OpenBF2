@@ -287,6 +287,7 @@ void SquadPage::fill()
     }
     fillMen();
     fillDeeds();
+    m_record.show(m_model, m_now.squadless || !m_hasMan || !m_now.leads ? -1 : m_man);
     fillRows();
     fillDuties();
     fillMap();

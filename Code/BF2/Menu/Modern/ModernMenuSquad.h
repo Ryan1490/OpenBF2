@@ -4,6 +4,7 @@
 #define MENU_MODERN_SQUAD_H
 
 #include "ModernMenuCard.h"
+#include "ModernMenuRecord.h"
 
 namespace modernmenu {
 
@@ -49,7 +50,7 @@ class SquadPage
 public:
     typedef std::function<std::string(const std::string&)> Text;
 
-    SquadPage(Game& game, Card& card, Text text) : m_game(game), m_card(card), m_text(std::move(text)) {}
+    SquadPage(Game& game, Card& card, RecordBlock& record, Text text) : m_game(game), m_card(card), m_record(record), m_text(std::move(text)) {}
 
     void bind(Rml::DataModelConstructor& model);
     void use(Rml::DataModelHandle model) { m_model = model; }
@@ -83,6 +84,7 @@ private:
 
     Game&                m_game;
     Card&                m_card;
+    RecordBlock&         m_record;
     Text                 m_text;
     Rml::DataModelHandle m_model;
     SquadScreen          m_now;

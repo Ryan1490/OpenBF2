@@ -129,7 +129,7 @@ private:
     std::vector<ShownWhere> m_where;
     std::vector<ShownMate>  m_mates;
     std::vector<ShownSquad> m_squads;
-    bool                    m_squadless = false, m_mayJoin = true, m_canCommand = false, m_commands = false, m_leads = false, m_locked = false;
+    bool                    m_squadless = false, m_mayJoin = true, m_squadsFull = false, m_canCommand = false, m_commands = false, m_leads = false, m_locked = false;
     Rml::String             m_commander;
     std::vector<ShownSaid>  m_lines;
     bool                    m_talks = false;

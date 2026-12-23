@@ -135,19 +135,10 @@ modernmenu::SquadMan manOf(world::IPlayer& player, world::IObject* from, bool mi
     return man;
 }
 
-// An order lies on a place, or on an object. The place gets the name of the flag that it is at.
-modernmenu::SquadDuty dutyOf(SquadOrder* order, world::IObject* from, const modernmenu::MapCard* card)
+// The place gets the name of the flag that it is at.
+modernmenu::SquadDuty placedAt(const Vec3& at, world::IObject* from, const modernmenu::MapCard* card)
 {
     modernmenu::SquadDuty duty;
-    if (!order || order->orderId < 4 || order->orderId > 10)
-        return duty;
-    Vec3 at = order->points[0];
-    if (order->targetNetId)
-        if (world::IObject* const target = io::networkManager->getObject(order->targetNetId))
-            at = target->getAbsolutePosition();
-    if (at.x <= -3999.0f)                       // the game's word for "nowhere"
-        return duty;
-    duty.kind = order->orderId;
     duty.x = at.x;
     duty.z = at.z;
     if (from)
@@ -164,6 +155,23 @@ modernmenu::SquadDuty dutyOf(SquadOrder* order, world::IObject* from, const mode
                 duty.place = flag.name;
             }
         }
+    return duty;
+}
+
+// An order lies on a place, or on an object.
+modernmenu::SquadDuty dutyOf(SquadOrder* order, world::IObject* from, const modernmenu::MapCard* card)
+{
+    modernmenu::SquadDuty duty;
+    if (!order || order->orderId < 4 || order->orderId > 10)
+        return duty;
+    Vec3 at = order->points[0];
+    if (order->targetNetId)
+        if (world::IObject* const target = io::networkManager->getObject(order->targetNetId))
+            at = target->getAbsolutePosition();
+    if (at.x <= -3999.0f)                       // the game's word for "nowhere"
+        return duty;
+    duty = placedAt(at, from, card);
+    duty.kind = order->orderId;
     return duty;
 }
 
@@ -204,11 +212,20 @@ bool offered() { return pages::feature("squadPage"); }
 bool open() { return s_page == 1 && offered(); }
 void turnTo(int page) { s_page = page; }
 
+bool watches()
+{
+    world::IPlayer* const player = self();
+    return player && player->getIsAlive() && hudManager && inMatch(hudManager->getMode());
+}
+
 bool plays()
 {
     world::IPlayer* const player = self();
-    return player && player->getIsAlive() && player->getSquadId() && !player->getIsCommander() && hudManager && inMatch(hudManager->getMode());
+    return watches() && player->getSquadId() && !player->getIsCommander();
 }
+
+modernmenu::SquadDuty duty(SquadOrder* order, world::IObject* from, const modernmenu::MapCard* card) { return dutyOf(order, from, card); }
+modernmenu::SquadDuty placed(const Vec3& at, world::IObject* from, const modernmenu::MapCard* card) { return placedAt(at, from, card); }
 
 bool roams()
 {
