@@ -291,6 +291,7 @@ public:
     TextureRef resizeSwapChain(uint32_t width, uint32_t height, bool fullscreen) override;
     bool present(uint32_t interval) override;
     const std::string& adapterName() const override { return adapter_; }
+    bool resolvesDepth() const override { return true; }     // ID3D12GraphicsCommandList1, Windows 10 of 2017
     std::string lastError() const override;
     std::vector<std::string> debugMessages() override;
 
@@ -300,7 +301,7 @@ private:
     bool check(HRESULT hr, const char* what);
     bool createRoot(PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize);
     ComPtr<ID3D12Resource> committed(D3D12_HEAP_TYPE heap, const D3D12_RESOURCE_DESC& desc,
-                                     D3D12_RESOURCE_STATES state, const char* what);
+                                     D3D12_RESOURCE_STATES state, const char* what, const D3D12_CLEAR_VALUE* clear = nullptr);
     Upload uploadBuffer(uint32_t size);
     Allocation allocate(uint32_t size, uint32_t alignment);
     void signal();
@@ -660,12 +661,12 @@ D3D12Device::~D3D12Device()
 }
 
 ComPtr<ID3D12Resource> D3D12Device::committed(D3D12_HEAP_TYPE heap, const D3D12_RESOURCE_DESC& desc,
-                                              D3D12_RESOURCE_STATES state, const char* what)
+                                              D3D12_RESOURCE_STATES state, const char* what, const D3D12_CLEAR_VALUE* clear)
 {
     D3D12_HEAP_PROPERTIES p = {};
     p.Type = heap;
     ComPtr<ID3D12Resource> out;
-    if (!check(device_->CreateCommittedResource(&p, D3D12_HEAP_FLAG_NONE, &desc, state, nullptr, IID_PPV_ARGS(&out)), what))
+    if (!check(device_->CreateCommittedResource(&p, D3D12_HEAP_FLAG_NONE, &desc, state, clear, IID_PPV_ARGS(&out)), what))
         return nullptr;
     wchar_t name[96]; // shown by the debug layer and by PIX
     std::swprintf(name, 96, L"%hs %llux%u heap %d", what, static_cast<unsigned long long>(desc.Width), desc.Height,
@@ -908,7 +909,24 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
     d.SampleDesc.Count = samples;
     if (desc.usage & UsageRenderTarget) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
     if (desc.usage & UsageDepthStencil) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
-    out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, out->rest, "texture");
+    // [CHOSEN, not recovered] The value a card clears to without touching the memory: Direct3D 9 games clear the depth to 1 and the colour
+    // mostly to black. Another colour still works, more slowly.
+    D3D12_CLEAR_VALUE clear = {};
+    if (desc.usage & UsageDepthStencil) {
+        clear.Format = f.depth;
+        clear.DepthStencil.Depth = 1.0f;
+    } else {
+        clear.Format = f.view;
+        clear.Color[3] = 1.0f;
+    }
+    // [CHOSEN, not recovered] No shader reads a multisampled target, so it stays one: every write to a static buffer ends the pass, and with a
+    // change to a readable state the card expanded the whole compressed picture each time (3440x1440 with 8 samples: 316 MB with its depth).
+    if (samples > 1) {
+        out->rest = desc.usage & UsageDepthStencil ? D3D12_RESOURCE_STATE_DEPTH_WRITE : D3D12_RESOURCE_STATE_RENDER_TARGET;
+        if (desc.usage & UsageDepthStencil) d.Flags |= D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE;
+    }
+    out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, out->rest, "texture",
+                              desc.usage & (UsageRenderTarget | UsageDepthStencil) ? &clear : nullptr);
     if (!out->resource) return nullptr;
 
     out->views = views_;
@@ -917,7 +935,8 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
     v.Format = f.view;
     v.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     if (samples > 1) {
-        v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2DMS; // not read by our shaders; the slot only has to hold a valid view
+        v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;   // not read by our shaders; the slot only has to hold a valid view, one of nothing
+        v.Texture2D.MipLevels = 1;
     } else if (volume) {
         v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
         v.Texture3D.MipLevels = desc.levels;
@@ -928,7 +947,7 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
         v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
         v.Texture2D.MipLevels = desc.levels;
     }
-    device_->CreateShaderResourceView(out->resource.Get(), &v, out->view);
+    device_->CreateShaderResourceView(samples > 1 ? nullptr : out->resource.Get(), &v, out->view);
 
     for (uint32_t face = 0; face < faces; ++face) {
         for (uint32_t level = 0; level < desc.levels; ++level) {
@@ -1773,8 +1792,8 @@ struct Replayer final : CommandSink {
                 if (k.placed >= need) continue;
                 const Allocation a = device.allocate(need, 256);
                 if (!a.cpu) return false;
-                std::memset(a.cpu, 0, need);
-                if (k.size) std::memcpy(a.cpu, k.data, k.size);
+                if (k.size) std::memcpy(a.cpu, k.data, k.size);  // this memory is slow to write: each byte once
+                std::memset(a.cpu + k.size, 0, need - k.size);
                 k.placed = need;
                 c->SetGraphicsRootConstantBufferView((stage ? RootPixelConstants : RootVertexConstants) + slot, a.gpu);
             }
@@ -1862,8 +1881,8 @@ struct Replayer final : CommandSink {
                 if (k.placed >= need) continue;
                 const Allocation a = device.allocate(need, 256);
                 if (!a.cpu) return false;
-                std::memset(a.cpu, 0, need);
-                if (k.size) std::memcpy(a.cpu, k.data, k.size);
+                if (k.size) std::memcpy(a.cpu, k.data, k.size);  // this memory is slow to write: each byte once
+                std::memset(a.cpu + k.size, 0, need - k.size);
                 k.placed = need;
                 c->SetGraphicsRootConstantBufferView((stage ? RootPixelConstants : RootVertexConstants) + slot, a.gpu);
             }
@@ -1960,6 +1979,21 @@ struct Replayer final : CommandSink {
         const UINT all = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES;
         const UINT inSub = subresource(*in, from.face, from.level), outSub = subresource(*out, to.face, to.level);
         if (out == in && (inSub == outSub || depthCopy)) return;
+        if (in->samples > 1 && depthCopy) { // [CHOSEN, not recovered] the depth alone, of the nearest sample; the stencil stays behind
+            ComPtr<ID3D12GraphicsCommandList1> list1;
+            if (out->samples != 1 || out->width != in->width || out->height != in->height || out->format != in->format ||
+                FAILED(c->QueryInterface(IID_PPV_ARGS(&list1)))) {
+                device.check(E_INVALIDARG, "copyTexture from a multisampled depth buffer");
+                return;
+            }
+            barrier(in->resource.Get(), in->rest, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, 0);
+            barrier(out->resource.Get(), out->rest, D3D12_RESOURCE_STATE_RESOLVE_DEST, 0);
+            list1->ResolveSubresourceRegion(out->resource.Get(), 0, 0, 0, in->resource.Get(), 0, nullptr, formatInfo(in->format).view,
+                                            D3D12_RESOLVE_MODE_MIN);
+            barrier(in->resource.Get(), D3D12_RESOURCE_STATE_RESOLVE_SOURCE, in->rest, 0);
+            barrier(out->resource.Get(), D3D12_RESOURCE_STATE_RESOLVE_DEST, out->rest, 0);
+            return;
+        }
         if (in->samples > 1) { // multisampled source: resolve the whole surface into an equal-sized single-sample target
             const bool wholeSource = !from.width || (!from.x && !from.y && from.width == in->width && from.height == in->height && !to.x && !to.y);
             if (out->samples != 1 || !wholeSource || out->width != in->width || out->height != in->height || depthCopy ||

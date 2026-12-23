@@ -294,6 +294,8 @@ public:
     virtual bool present(uint32_t interval) = 0;
 
     virtual const std::string& adapterName() const = 0;
+    // [CHOSEN, not recovered] copyTexture can turn a multisampled depth buffer into one with a sample per pixel, the nearest.
+    virtual bool resolvesDepth() const { return false; }
     virtual std::string lastError() const = 0;
     // Messages of the debug layer since the last call (errors and warnings only).
     virtual std::vector<std::string> debugMessages() = 0;

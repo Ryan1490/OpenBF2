@@ -1188,7 +1188,7 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
             const bool direct = whole && m.width == to->image->at(to->face, to->level).width &&
                                 m.height == to->image->at(to->face, to->level).height &&
                                 from->image->texture->format == to->image->texture->format && to->image->texture->samples == 1 &&
-                                !(from->image->usage & D3DUSAGE_DEPTHSTENCIL);
+                                (!(from->image->usage & D3DUSAGE_DEPTHSTENCIL) || gpuRef_->resolvesDepth());
             if (!direct) {
                 if (from->image->usage & D3DUSAGE_DEPTHSTENCIL) { log("StretchRect: partial copy from a multisampled depth surface is not supported"); return D3DERR_INVALIDCALL; }
                 ImageRef temp = createImage(m.width, m.height, 1, 1, 1, D3DUSAGE_RENDERTARGET, from->image->d3dFormat, D3DPOOL_DEFAULT);
@@ -2134,7 +2134,8 @@ HRESULT Device::GetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE id, DWORD* out)
 HRESULT Device::SetStreamSource(UINT stream, IDirect3DVertexBuffer9* buffer, UINT offset, UINT stride)
 {
     D9_DEVICE_LOCK();
-    if (stream >= kStreams) return D3DERR_INVALIDCALL;
+    // The caps promise the 16 streams of a Direct3D 9 card, and at its end the game empties them all.
+    if (stream >= kStreams) return buffer ? D3DERR_INVALIDCALL : D3D_OK;
     touch(state.streams[stream]);
     touch(state.streamOffset[stream]);
     touch(state.streamStride[stream]);
