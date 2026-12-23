@@ -217,7 +217,7 @@ bool viewOf(const std::vector<std::string>& words, std::size_t from, View& view)
     if (one.night)
     {
         double colour[4] = { 0.35, 1.0, 0.45 };
-        one.gain = 4.0;
+        one.gain = 40.0;
         if ((words.size() > from + 1 && (!numberOf(words[from + 1], one.gain) || one.gain <= 0.0)) || (words.size() > from + 2 && numbersOf(words[from + 2], colour) != 3))
             return false;
         std::copy(colour, colour + 3, one.colour);

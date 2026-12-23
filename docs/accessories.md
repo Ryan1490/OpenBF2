@@ -146,11 +146,12 @@ left out: a laser is red and goes 200 m, a lamp goes 40 m with 36 degrees. A wea
 
 ```
 AccessoryTemplate.dot menu/hud/texture/ingame/crosshair/eotech_ret.dds 0/0.1312/-0.1117 0.0147/0.0117 4.2
-AccessoryTemplate.view night 4 0.35/1/0.45
+AccessoryTemplate.view night 40 0.35/1/0.45
 ```
 
-The world is that many times brighter in the glass of its `.dot`, in one colour and with the grain of such a device; round the glass it stays as it is. Bright
-places do not blind. The renderer does it by itself: nothing is asked of the shaders of the mod.
+The world is brighter in the glass of its `.dot`, in one colour and with the grain of such a device; round the glass it stays as it is. The device finds its
+gain by itself from what is seen through it: hardly any by day, and that many times at most in the dark (40 when it is left out). Bright places do not blind.
+The renderer does it by itself: nothing is asked of the shaders of the mod.
 
 With two scripts instead, `AccessoryTemplate.view scripts/heat_on.con scripts/heat_off.con`, the first one runs when he begins to aim through it and the second one
 when he stops, dies or changes the weapon. That is for mods whose shaders have a view of their own, such as the thermal sights of Project Reality.
