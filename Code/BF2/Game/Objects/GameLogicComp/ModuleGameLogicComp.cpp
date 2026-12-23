@@ -228,6 +228,11 @@ RADAR_OPTION(radarId)
 RADAR_OPTION(radarMapTexture)
 RADAR_OPTION(radarMapEffect)
 RADAR_OPTION(radarSound)
+RADAR_OPTION(radarSoundCooldown)
+RADAR_OPTION(radarPowerSound)
+RADAR_OPTION(radarPulseSound)
+RADAR_OPTION(radarLostSound)
+RADAR_OPTION(radarFailureSound)
 RADAR_OPTION(radarLoopSound)
 #undef RADAR_OPTION
 

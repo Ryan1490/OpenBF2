@@ -2514,6 +2514,9 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
                     << "About to send ClientInfo with namehash == 0";
 
             DataBlockManager* const blocks = m_connection->getDataBlockManager();   // PE +0x0C = ELF +0x10
+            // [CHOSEN, not recovered] #20, same final byte as the non-weather client.
+            info.getNetBuffer();
+            world::radar::markClient(info.m_netBuffer);
             blocks->enqueueDataBlock(1, info.getNetBuffer(), info.getNetBufferSize());   // slot 0
         }
         break;

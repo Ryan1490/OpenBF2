@@ -142,7 +142,29 @@ RadarContactCount and RadarContactString. RadarTargetDistance (horizontal metres
 RadarTargetBearing and RadarTargetElevation (radians) and RadarTargetAltitude (relative metres) describe
 the nearest point relative to the occupied station.
 
-New readings may play one existing 2D sound per half second after the initial
+For #20, RadarTargetAvailable, RadarTargetVisible and RadarTargetLost indicate
+selection, camera projection (not line of sight) and one update on loss.
+RadarTargetX/Y are normalized from the upper left when visible. RadarTargetClass
+is the Kind ordinal (0 unknown). RadarTargetAge and RadarTargetTimeLeft describe
+this sample in seconds, including the remote lease cap. RadarTargetSpeed and
+RadarTargetDirection are estimated in m/s and radians clockwise from north after
+two samples on the same authorized channel. Test RadarTargetSpeedKnown first.
+RadarTargetClosingSpeed uses the local vehicle velocity, positive for approach,
+and requires RadarTargetClosingSpeedKnown. RadarHullHeading and RadarTurretHeading
+are root and occupied object yaw in radians. RadarStrength is the effective range
+fraction. RadarTimeLeft is in seconds when RadarTimed is true.
+
+HUD_RADAR_CONTACT and HUD_RADAR_CONTACT_AGE accept #D# (metres), #H# (clock
+bearing) and, on aged measurements, #T# (seconds). English and French use
+the same default notation. Mods can translate the full line. Bind
+RadarContactWideString for Unicode or RadarContactString for legacy labels.
+
+radarSoundCooldown sets the minimum acquisition interval in seconds (default
+0.5). Simultaneous acquisitions share one alert. When several policies use the
+same sound, the longest cooldown applies. radarPowerSound, radarPulseSound,
+radarLostSound and radarFailureSound optionally bind local HUD events on the
+automatic panel to mod-defined 2D sounds. No names are supplied by the engine.
+A new reading may play radarSound after the initial
 snapshot. A token selects a locally configured name. Missing sounds stay silent.
 The optional projectile setting gates the default projectile loop on deployment,
 startup and lifetime. It does not create another sound. Remote audio uses replicated
@@ -155,7 +177,11 @@ each source before merging last measured positions. Seats restrict only people o
 even under Team. A driverless root has no Local operator. An empty seat cannot inherit a
 departed player's rights. The local host reads the filtered view without a network trip.
 
-A remote eligible human gets a private 12-byte version offer in a DataBlockEvent.
+Only clients identified by the existing OpenBF2 weather marker (6e46bd914)
+are eligible for a private 12-byte version offer in a DataBlockEvent. The
+identity uses the same seven padding bits following VoIP, without changing
+ClientInfo size. Preserve the weather implementation on integration. Neither
+identity is an authorization. Clients do not initiate RAD2 with EA servers.
 Only an acknowledgement from the same connection opens delivery. Legacy OpenBF2
 receivers ignore unknown block IDs. No extension traffic is requested for radius-only mods.
 The RAD2 protocol uses little-endian fields, a session and a sequence. The 28-byte

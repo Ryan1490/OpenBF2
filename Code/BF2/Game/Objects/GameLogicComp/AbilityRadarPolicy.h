@@ -144,7 +144,8 @@ inline unsigned toneId(const std::string& name)
 struct Policy
 {
     Art art;
-    std::string sound, loop;
+    std::string sound, loop, powerSound, pulseSound, lostSound, failureSound;
+    double soundCooldown = .5;
     Mode mode = Rotating;
     Shape shape = Shape::Cylinder;
     RangeMode rangeMode = RangeMode::Automatic;
@@ -203,6 +204,10 @@ struct Policy
             id = word;
             return true;
         }
+        if (key == "radarPowerSound") { powerSound = input; return true; }
+        if (key == "radarPulseSound") { pulseSound = input; return true; }
+        if (key == "radarLostSound") { lostSound = input; return true; }
+        if (key == "radarFailureSound") { failureSound = input; return true; }
         if (key == "radarSound") { sound = input; return true; }
         if (key == "radarLoopSound") { loop = lower(input); return true; }
         if (key == "radarMode") return selectOption(mode, word, "continuous pulse rotating sector fixed");
@@ -253,6 +258,7 @@ struct Policy
         else if (key == "radarRestTime") restTime = value;
         else if (key == "radarMaxDeployed" && value <= 8 && std::floor(value) == value)
             maximum = value ? unsigned(value) : 8;
+        else if (key == "radarSoundCooldown") soundCooldown = value;
         else if (key == "radarContactTime") memory = value;
         else if (key == "radarSweepTime" && value > 0 && std::isfinite(value*damagedSweep) && value*damagedSweep > 0) period = value;
         else if (key == "radarDamagedRangeFactor" && value <= 1) damagedRange = value;

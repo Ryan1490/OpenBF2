@@ -42,7 +42,8 @@ struct View
         frame.panels.clear();
         sources.clear();
         initialized = false;
-        pendingTone = 0;
+        pendingTone = pendingKey = 0;
+        lastTone = -1;
     }
     void bind(IPlayer* p)
     {
@@ -63,10 +64,35 @@ struct View
         {
             auto old = std::find_if(frame.merged.begin(), frame.merged.end(),
                 [&](const Mark& m) { return m.key == mark.key && m.expires > now; });
-            if (old != frame.merged.end()) mark.acquired = old->acquired;
-            else if (!initialized || now - mark.measured > .5) mark.acquired = -1;
-            else if (mark.tone && now - lastTone >= .5)
+            if (old != frame.merged.end())
             {
+                mark.acquired = old->acquired;
+                auto prior = std::find_if(frame.marks.begin(),frame.marks.end(),[&](const Mark& m) {
+                    return m.key == mark.key && m.slot == mark.slot && m.kind == mark.kind && m.expires > now;
+                });
+                if (prior == frame.marks.end()) continue;
+                const double dt = mark.measured-prior->measured;
+                if (dt >= .075 && dt <= 10.)
+                {
+                    mark.velocity = {float((mark.pos.x-prior->pos.x)/dt),float((mark.pos.y-prior->pos.y)/dt),
+                                     float((mark.pos.z-prior->pos.z)/dt)};
+                    mark.movingSample = true;
+                }
+                else if (dt > -.11 && dt < .075)
+                {
+                    mark.velocity = prior->velocity;
+                    mark.movingSample = prior->movingSample;
+                }
+            }
+            else if (!initialized || now - mark.measured > .5) mark.acquired = -1;
+            else if (mark.tone && (lastTone < 0 || now > lastTone))
+            {
+                // A tone shared by different configurations uses the longest interval.
+                double gap = 0.;
+                for (const auto& cfg : registry().settings)
+                    if (cfg.second.valid && toneId(cfg.second.policy.sound)==mark.tone)
+                        gap = (std::max)(gap,cfg.second.policy.soundCooldown);
+                if (lastTone >= 0 && now-lastTone < gap) continue;
                 pendingTone = mark.tone;
                 pendingKey = mark.key;
                 lastTone = now;
@@ -239,7 +265,7 @@ Panel resolve(const Channel& c, IPlayer* player, double now)
                  float(angle*p.aperture()*.01745329252), float(p.aperture()*.01745329252),
                  float((std::max)(.0001, (std::min)(period,1.e9))), float(elapsed), p.mode,
                  c.active, !c.active && age < p.startup, c.root, seat == findOwningPlayerControlObject(player->getVehicle()),
-                 p.id, &p.art, c.damaged};
+                 p.id, &p.art, c.damaged, &p};
     }
     return panel;
 }
@@ -368,12 +394,14 @@ std::string takeTone(bool (*ready)(const std::string&))
     v.pendingTone = 0;
     if (!tone) return {};
     const auto& frame = display();
-    if (frame.now - v.lastTone > .5 || std::none_of(frame.merged.begin(), frame.merged.end(),
-        [&](const Mark& mark) { return mark.key == v.pendingKey; })) return {};
+    // A newer silent sample may win the drawing merge. Check the original
+    // authorized channels so a still-live acquisition can play exactly once.
+    if (frame.now - v.lastTone > .5 || std::none_of(frame.marks.begin(), frame.marks.end(),
+        [&](const Mark& mark) { return mark.key == v.pendingKey && mark.tone == tone; })) return {};
     for (const auto& cfg : registry().settings)
     {
         const auto& sound = cfg.second.policy.sound;
-        if (toneId(sound) != tone) continue;
+        if (!cfg.second.valid || toneId(sound) != tone) continue;
         // [CHOSEN, not recovered] #14. Retry only within the same acquisition
         // window. Every attempt rechecks the recipient and the live contact.
         if (ready && !ready(sound))

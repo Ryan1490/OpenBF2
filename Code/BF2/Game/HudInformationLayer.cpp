@@ -4,6 +4,11 @@
 #include "IGameClient.h"
 #if !DEDICATED
 #include "Objects/GameLogicComp/AbilityRadarDisplay.h"
+#include "../IO/Localization/ExcelLexicon.h"
+#include "../Menu/Ref2System.h"
+#include "../Physics/IPhysicsNode.h"
+#include "Objects/ObjectLayoutAccess.h"
+#include <set>
 #include "../Sound/BfSound.h"
 #include <cstdio>
 #include "../Core/Debug.h"
@@ -677,7 +682,44 @@ struct RadarVariables
     float elevation = 0;
     int count = 0;
     float range = 0, sweep = 0, progress = 0, readiness = 0, distance = 0, bearing = 0, altitude = 0;
-    char buffer[96] = {};
+    // [CHOSEN, not recovered] #20. No target object lookups or prediction.
+    bool visible = false, lost = false, speedKnown = false, closingKnown = false, timed = false;
+    float speed = 0, closing = 0, trackAge = 0, life = 0, direction = 0;
+    float targetX = 0, targetY = 0, hull = 0, turret = 0, strength = 0, remaining = 0;
+    int category = 0;
+    std::wstring localized;
+    std::string narrow;
+    const wchar_t* wide = L"";
+    const world::radar::Policy* source = nullptr;
+    double lastEvent = -1.;
+    static std::wstring label(bool aged, double metres, int hour, double age)
+    {
+        static const struct { const char* key; const wchar_t* text; } catalog[] = {
+#include "RadarLabels.inc"
+        };
+        const auto& entry = catalog[aged ? 1 : 0];
+        std::wstring line;
+        if (io::lexicon && hudManager) line = hudManager->getLocalizedString(entry.key);
+        if (line.empty() || line==std::wstring(entry.key,entry.key+std::strlen(entry.key))) line = entry.text;
+        // Never treat a mod string as a printf format.
+        auto replace = [&](const wchar_t* token, const char* number) {
+            const auto at = line.find(token);
+            if (at != std::wstring::npos) line.replace(at,3,std::wstring(number,number+std::strlen(number)));
+        };
+        char buf[48];
+        std::snprintf(buf,sizeof(buf),"%.0f",metres); replace(L"#D#",buf);
+        std::snprintf(buf,sizeof(buf),"%d",hour); replace(L"#H#",buf);
+        std::snprintf(buf,sizeof(buf),"%.1f",age); replace(L"#T#",buf);
+        return line;
+    }
+    static bool ready(const std::string& sound)
+    {
+        if (!g_bfSound || sound.empty()) return false;
+        if (g_bfSound->getSound(sound)) return true;
+        static std::set<std::string> missing;
+        if (missing.insert(sound).second) std::fprintf(stderr,"Radar HUD: unavailable sound %s\n",sound.c_str());
+        return false;
+    }
     const char* text = "";
     unsigned selected = 0;
     double previous = -1;
@@ -688,9 +730,14 @@ struct RadarVariables
         r::updateLoops();
         const auto& frame = r::display();
         const unsigned prior = selected;
+        const auto* oldSource = source;
+        const bool wasActive = active, wasDamaged = damaged, hadContact = contact;
+        const float oldPhase = progress;
+        const double priorEvent = lastEvent;
         const double last = previous;
         *this = RadarVariables();
         previous = frame.now;
+        if (last <= previous) lastEvent = priorEvent;
         const int chosen = frame.select("auto");
         if (chosen >= 0)
         {
@@ -703,19 +750,41 @@ struct RadarVariables
             sweep = p.angle;
             progress = p.phase;
             readiness = p.progress;
+            source = p.options;
+            if (source)
+            {
+                timed = source->duration > 0;
+                if (timed) remaining = float((std::max)(0.,source->duration-p.elapsed));
+                strength = !active ? 0.f : damaged ? float(source->damagedRange) : 1.f;
+            }
         }
         count = static_cast<int>(frame.merged.size());
         contact = count > 0;
-        if (!contact) return;
-        const auto sound = r::takeTone([](const std::string& name) {
-            return g_bfSound && g_bfSound->getSound(name);
-        });
-        if (!sound.empty()) g_bfSound->playSound(sound);
+        const bool same = source && oldSource == source && last >= 0 && last <= previous;
+        lost = same && wasActive && active && hadContact &&
+            std::none_of(frame.merged.begin(),frame.merged.end(),[&](const r::Mark& mark){return mark.key==prior;});
+        // Process a merged acquisition once, irrespective of how many panels are drawn.
+        std::string sound = contact ? r::takeTone(ready) : std::string();
+        if (source && sound.empty() && (lastEvent < 0 || previous-lastEvent >= source->soundCooldown))
+        {
+            if (damaged && same && !wasDamaged) sound = source->failureSound;
+            else if (active && (!same || !wasActive)) sound = source->powerSound;
+            else if (lost) sound = source->lostSound;
+            else if (active && same && wasActive && source->mode == r::Pulse && progress < oldPhase)
+                sound = source->pulseSound;
+        }
+        if (!sound.empty() && ready(sound)) { g_bfSound->playSound(sound); lastEvent = previous; }
+        if (!contact && !available) return;
         auto* player = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
         auto* seat = player ? player->getVehicle() : nullptr;
         if (!seat) return;
         const auto& origin = seat->getAbsolutePosition();
         const auto& m = seat->getAbsoluteTransformation().m;
+        auto* root = world::getRootParent(seat);
+        const auto& base = root ? root->getAbsoluteTransformation().m : m;
+        hull = std::atan2(base[8],base[10]);
+        turret = std::atan2(m[8],m[10]);
+        if (!contact) return;
         const r::Mark* nearest = nullptr;
         for (const auto& mark : frame.merged)
         {
@@ -734,9 +803,39 @@ struct RadarVariables
         }
         const int hour = (int(std::round(bearing*1.909859317f))+12)%12;
         const double age = (std::max)(0.,frame.now-nearest->measured);
-        std::snprintf(buffer, sizeof(buffer), age >= .5 ? "Contact  %.0f m  %d h  +%.1f s" : "Contact  %.0f m  %d h",
-                      double(distance), hour ? hour : 12, age);
-        text = buffer;
+        category = int(nearest->kind);
+        trackAge = float(age);
+        life = float((std::max)(0., nearest->expires-frame.now));
+        if (nearest->movingSample)
+        {
+            const auto& v = nearest->velocity;
+            speed = std::hypot(std::hypot(v.x,v.z),v.y);
+            speedKnown = std::isfinite(speed);
+            direction = std::atan2(v.x,v.z);
+            const float length = std::hypot(distance,altitude);
+            auto* physics = root ? static_cast<world::IPhysicsNode*>(world::object_detail::LayoutAccess::physicsNode(root)) : nullptr;
+            if (physics && length > .01f)
+            {
+                const auto& own = physics->getAbsolutePositionalSpeed();
+                closing = ((own.x-v.x)*(nearest->pos.x-origin.x) + (own.z-v.z)*(nearest->pos.z-origin.z)
+                           + (own.y-v.y)*altitude)/length;
+                closingKnown = std::isfinite(closing);
+            }
+        }
+        auto* ui = hudManager ? hudManager->getSystem() : nullptr;
+        if (ui && ui->getRenderView() && ui->getPreviousRenderView() && player->getCamera() &&
+            ui->getWidth() > 0 && ui->getHeight() > 0)
+        {
+            const auto point = hudManager->worldToScreen({nearest->pos.x, nearest->pos.y, nearest->pos.z});
+            const float x = .5f+point.x/ui->getWidth(), y = .5f+point.y/ui->getHeight();
+            visible = point.z>0 && x>=0 && x<=1 && y>=0 && y<=1;
+            if (visible) { targetX=x; targetY=y; }
+        }
+        localized = label(age>=.5,double(distance),hour ? hour : 12,age);
+        wide = localized.c_str();
+        // Keep the existing narrow binding for mods using single-byte glyphs.
+        for (wchar_t ch : localized) narrow += ch<=255 ? static_cast<char>(ch) : '?';
+        text = narrow.c_str();
     }
 };
 RadarVariables radarVars;
@@ -1338,6 +1437,25 @@ HudInformationLayer::HudInformationLayer() : m_refCount(1), m_nextId(0)
     registerFloat("RadarTargetAltitude", &radarVars.altitude);
     registerFloat("RadarTargetElevation", &radarVars.elevation);
     registerString("RadarContactString", &radarVars.text);
+    registerBool("RadarTargetAvailable", &radarVars.contact);
+    registerBool("RadarTargetVisible", &radarVars.visible);
+    registerBool("RadarTargetLost", &radarVars.lost);
+    registerBool("RadarTargetSpeedKnown", &radarVars.speedKnown);
+    registerBool("RadarTargetClosingSpeedKnown", &radarVars.closingKnown);
+    registerBool("RadarTimed", &radarVars.timed);
+    registerInt("RadarTargetClass", &radarVars.category);
+    registerFloat("RadarTargetAge", &radarVars.trackAge);
+    registerFloat("RadarTargetTimeLeft", &radarVars.life);
+    registerFloat("RadarTargetSpeed", &radarVars.speed);
+    registerFloat("RadarTargetClosingSpeed", &radarVars.closing);
+    registerFloat("RadarTargetDirection", &radarVars.direction);
+    registerFloat("RadarTargetX", &radarVars.targetX);
+    registerFloat("RadarTargetY", &radarVars.targetY);
+    registerFloat("RadarHullHeading", &radarVars.hull);
+    registerFloat("RadarTurretHeading", &radarVars.turret);
+    registerFloat("RadarStrength", &radarVars.strength);
+    registerFloat("RadarTimeLeft", &radarVars.remaining);
+    registerWideString("RadarContactWideString", &radarVars.wide);
     m_blinkers = new hud::HudBlinkManager;
     hud::HudFloatBlinker* friendly = new hud::HudFloatBlinker(&m_state.field88,
         &m_state.FriendlyTicketBleed, true, 1.0f, true);

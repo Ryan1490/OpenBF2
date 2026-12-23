@@ -13,6 +13,7 @@ struct Panel
     std::string id;
     const Art* art;
     bool damaged = false;
+    const Policy* options = nullptr;
 };
 struct Mark
 {
@@ -22,6 +23,9 @@ struct Mark
     int slot; // -1 is shared. No antenna data for external sensors.
     double measured, acquired, expires;
     unsigned tone;
+    // Derived only from consecutive authorized samples of this channel.
+    Point velocity = {};
+    bool movingSample = false;
 };
 struct Display
 {

@@ -277,7 +277,9 @@ void configure(AbilityGLCompTemplate* model, const char* key, const std::string&
     {
         const std::string option(key);
         if (option == "radarMapEffect" || option == "radarMapTexture" || option == "radarSound" ||
-            option == "radarLoopSound" || option == "radarId")
+            option == "radarLoopSound" || option == "radarId" || option == "radarSoundCooldown" ||
+            option == "radarPowerSound" || option == "radarPulseSound" ||
+            option == "radarLostSound" || option == "radarFailureSound")
         {
             std::fprintf(stderr, "Ability.%s invalid, ignoring presentation option\n", key);
             return;
