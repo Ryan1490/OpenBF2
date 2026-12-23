@@ -96,6 +96,7 @@
 #include "../Common/StringManager.h"           // StringReceivedEvent - handleNetworkEvent arm 11
 #include "../Weather/WeatherEngine.h"          // [CHOSEN, not recovered] docs/weather.md
 #include "../Common/DataBlockManager.h"        // DataBlockReadyEvent - handleDataBlock's node
+#include "../Command/CommandServer.h"          // [CHOSEN, not recovered] docs/bot-commander.md
 #include <cstring>                             // strlen - arm 19's "\n"
 #include <cctype>                              // isupper / tolower - handleClientInfo's name hash
 #include "../../IO/Network/NetworkStats.h"     // BasicNetworkStats lifetime, samplers and aggregate update
@@ -1088,6 +1089,8 @@ void GameServer::handleDataBlock(EventNode* node, void* /*data*/)
     }
     else if (blockEventId == kits::kLookBlock)                  // [CHOSEN, not recovered] docs/kits.md
         kits::lookReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
+    else if (blockEventId == command::kOrderBlock)              // [CHOSEN, not recovered] docs/bot-commander.md
+        command::received(connectionId, block->m_data, block->m_size);
     else if (blockEventId == 6)                                 // a python message -> script event 38
     {
         const std::string text(reinterpret_cast<const char*>(block->m_data), block->m_size);

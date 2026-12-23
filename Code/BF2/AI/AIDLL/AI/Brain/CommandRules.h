@@ -102,6 +102,8 @@ inline float worthOf(const JobFacts& job, const SquadFacts& squad, int already)
     float worth = job.value / (1.0f + seconds / 120.0f);
     if (already >= job.wanted)
         worth *= 0.45f;                     // enough of them
+    if (job.kind == MissionHold && seconds > 25.0f)
+        worth *= 25.0f / seconds;           // it is lost before they are there: to take it back is another job
     if (job.kind == MissionDestroy && !squad.charge)
         worth *= 0.15f;
     if (job.kind == MissionRepair && !squad.wrench)

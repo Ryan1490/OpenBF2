@@ -368,7 +368,7 @@ void close(Slot& slot, Outcome outcome, const char* why, double time)
     slot.why = why;
     slot.endedAt = time;
     say(LogCommander, "%s: %s: %s %s, %s after %.0f s, %d m from it%s%s", who(slot).c_str(),
-        outcome == OutcomeDone ? "reports done" : "gives up", kindName(slot.told.mission.kind), slot.target.c_str(), why, time - slot.since,
+        outcome == OutcomeDone ? "reports done" : slot.why == "free" ? "is told to stop" : "gives up", kindName(slot.told.mission.kind), slot.target.c_str(), why, time - slot.since,
         static_cast<int>(slot.metres), slot.told.rank > RankBrain ? "; ordered by " : "", slot.told.rank > RankBrain ? rankName(slot.told.rank) : "");
     if (slot.bot >= 0)
         return;
@@ -760,9 +760,18 @@ const char* takeStance(int side, int squad, int bot, int leader, int stance, dou
     return give(side, squad, bot, RankStance, leader, asked, time);
 }
 
+// For the console, which is nobody: the leader of the squad.
+int leaderFor(const command::PlayerOrder& said)
+{
+    SquadCoordinator* const all = said.player >= 0 || said.squad < 1 ? 0 : SquadManager::m_instance->getSquadFromId(said.squad, said.team);
+    return all && all->getSquadLeaderIndex() >= 0 && all->getSquadLeaderIndex() < all->getNumberOfSquadMembers()
+               ? all->getSquadLeader()->getPlayerId() : said.player;
+}
+
 const char* obey(const command::PlayerOrder& said, double time)
 {
     Side& side = sides[said.team - 1];
+    const int leader = leaderFor(said);
     const command::Order& order = said.order;
     const Vec3 at = {order.x, order.y, order.z};
     static const int ids[command::kJobs] = {0, 4, 5, 6, 8, 7, 4, 4};        // command::Job to SquadOrder::orderId
@@ -793,7 +802,7 @@ const char* obey(const command::PlayerOrder& said, double time)
             return "";
         }
         if (order.job == command::JobFollow || order.job == command::JobTransport)
-            return takeStance(said.team, said.squad, order.who, said.player,
+            return takeStance(said.team, said.squad, order.who, leader,
                               order.job == command::JobFollow ? command::StanceFollow : command::StanceMount, time);
         if (!order.hasPlace)
             return "place";
@@ -822,7 +831,7 @@ const char* obey(const command::PlayerOrder& said, double time)
                 why = "";
             }
             else
-                why = takeStance(said.team, said.squad, member->getPlayerId(), said.player, order.stance, time);
+                why = takeStance(said.team, said.squad, member->getPlayerId(), leader, order.stance, time);
         }
         return why;
     }
@@ -1477,10 +1486,10 @@ void jobsOf(Side& side, const std::vector<Squad>& squads, const std::vector<Know
                 job.value = first ? 0.95f : post.destroyed ? 0.45f : 0.3f;
                 std::snprintf(why, sizeof(why), "%s%s", post.destroyed ? "destroyed" : "damaged", first ? ", a player wants it first" : "");
             }
-            else if (known > 0)
+            else if (known > 1)
             {
                 job.kind = MissionHold;
-                job.value = clamp01(0.35f + 0.1f * known);
+                job.value = clamp01(0.2f + 0.08f * known);
                 std::snprintf(why, sizeof(why), "%d enemies known near it", known);
             }
             else

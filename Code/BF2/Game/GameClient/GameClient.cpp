@@ -88,6 +88,7 @@
 #include "../../Menu/BF2HudManager.h"
 #include "../../Menu/ISwiffHost.h"
 #include "../Common/DataBlockManager.h"              // DataBlockReadyEvent (the node), enqueueDataBlock
+#include "../Command/CommandEngine.h"                 // [CHOSEN, not recovered] docs/bot-commander.md
 #include "../GameEvents/ContentCheckEvent.h"         // the 0x3C event block 2 sends when content checking is on
 #include "../GameServer/ClientInfo.h"                // block 0's answer, data block 1
 #include "../EndOfRoundInfo.h"                       // block 8's compressed post-round payload
@@ -2484,6 +2485,12 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
         kits::rulesReceived(static_cast<DataBlockReadyEvent*>(node)->m_data, static_cast<DataBlockReadyEvent*>(node)->m_size);
         return;
     }
+    if (static_cast<DataBlockReadyEvent*>(node)->m_blockEventId == command::kStateBlock)        // [CHOSEN, not recovered] docs/bot-commander.md
+    {
+        command::received(std::string(reinterpret_cast<const char*>(static_cast<DataBlockReadyEvent*>(node)->m_data),
+                                      static_cast<DataBlockReadyEvent*>(node)->m_size));
+        return;
+    }
     // 4D5A4C: a restarted demo playback has already seen its blocks.
     if (demoPlaybackActive(m_demoRecorder) && m_demoRecorder->playbackPlaying)
         return;
@@ -2513,6 +2520,7 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
             gameLogic->startupVoipClient();                                     // +0x25C
         if (serverInfo->getRequestResponse())
             kits::joins();                                                      // [CHOSEN, not recovered] docs/kits.md
+        command::leaves();                                                      // [CHOSEN, not recovered] docs/bot-commander.md: another server
         // 4D5B71: a demo playback never answers with a ClientInfo.
         if (serverInfo->getRequestResponse() && !demoPlaybackActive(m_demoRecorder))
         {

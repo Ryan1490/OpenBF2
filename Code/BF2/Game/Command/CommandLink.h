@@ -5,8 +5,8 @@
 //
 // A client only writes to a server that has spoken first, and neither does anything to one that does not know the block.
 
-#include <cstdio>
 #include <cstdlib>
+#include <iomanip>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -396,31 +396,34 @@ inline bool read(const std::string& line, Order& order)
 
 inline std::string write(const Order& order)
 {
-    char at[96] = "";
+    // Not snprintf: Python's headers make a macro of that name.
+    std::ostringstream at, who;
+    at << std::fixed << std::setprecision(1);
     if (order.hasPlace)
-        std::snprintf(at, sizeof(at), " %.1f/%.1f/%.1f", order.x, order.y, order.z);
+        at << ' ' << order.x << '/' << order.y << '/' << order.z;
     else if (order.object >= 0)
-        std::snprintf(at, sizeof(at), " %d", order.object);
-    char who[16] = "all";
+        at << ' ' << order.object;
     if (order.who >= 0)
-        std::snprintf(who, sizeof(who), "%d", order.who);
+        who << order.who;
+    else
+        who << "all";
     std::ostringstream out;
     switch (order.kind)
     {
-    case OrderToSquad: out << "squad " << order.who << ' ' << jobName(order.job) << at; break;
-    case OrderToBot: out << "bot " << order.who << ' ' << jobName(order.job) << at; break;
-    case OrderStance: out << "stance " << who << ' ' << stanceName(order.stance); break;
+    case OrderToSquad: out << "squad " << order.who << ' ' << jobName(order.job) << at.str(); break;
+    case OrderToBot: out << "bot " << order.who << ' ' << jobName(order.job) << at.str(); break;
+    case OrderStance: out << "stance " << who.str() << ' ' << stanceName(order.stance); break;
     case OrderRole:
-        out << "role " << who << ' ';
+        out << "role " << who.str() << ' ';
         if (order.role < 0)
             out << "free";
         else
             out << order.role;
         break;
     case OrderAdvice: out << "advice " << order.number << (order.yes ? " yes" : " no"); break;
-    case OrderKeep: out << "keep " << who << (order.yes ? " yes" : " no"); break;
+    case OrderKeep: out << "keep " << who.str() << (order.yes ? " yes" : " no"); break;
     case OrderFirst: out << "first " << postName(order.post); break;
-    case OrderAsset: out << "asset " << assetName(order.asset) << at; break;
+    case OrderAsset: out << "asset " << assetName(order.asset) << at.str(); break;
     }
     return out.str();
 }
