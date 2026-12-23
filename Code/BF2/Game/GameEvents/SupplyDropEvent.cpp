@@ -2,6 +2,7 @@
 
 #include "../../Core/IBase.h"
 #include "../../IO/BitStream.h"                  // readBits / writeBits
+#include "../Command/CommandServer.h"          // [CHOSEN, not recovered] docs/commander.md
 #include "../GameLogic/SquadManager/ISquadManager.h" // typed +0x70 dispatch
 #include "../Objects/Game/SupplyDropManager.h"
 
@@ -60,7 +61,8 @@ bool SupplyDropEvent::executeServer(int connectionId)
         return true;
 #endif
 
-    world::supplyDropManager->requestSupplyDrop(static_cast<unsigned char>(team), m_position);
+    if (command::mayUse(team, command::AssetCrate))         // [CHOSEN, not recovered] docs/commander.md: not from too far away
+        world::supplyDropManager->requestSupplyDrop(static_cast<unsigned char>(team), m_position);
 
     return true;
 }

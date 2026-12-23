@@ -3,6 +3,7 @@
 // firearm sequence and matrix/Euler call order cross-checked in bf2_w32ded.exe.
 
 #include "ArtilleryHandler.h"
+#include "../../Command/PostFlags.h"           // [CHOSEN, not recovered] docs/commander.md
 #include "../../../Platform/X87Compat.h"
 #include "ArtilleryArithmetic.h"
 
@@ -257,7 +258,8 @@ void ArtilleryHandler::findArtilleryPieces()
         RemoteControlledObject* object = static_cast<RemoteControlledObject*>(it->second);
         const RemoteControlledObjectTemplate* objectTemplate =
             static_cast<const RemoteControlledObjectTemplate*>(object->getTemplate());
-        if (objectTemplate->rcType == 1 && object->getTeam() == m_team)
+        if (objectTemplate->rcType == 1 && object->getTeam() == m_team
+            && command::postServes(*object))                    // [CHOSEN, not recovered] docs/commander.md
         {
             IArmorGLComp* armor = armorOf(object);
             if (!armor || !armor->isDestroyed())

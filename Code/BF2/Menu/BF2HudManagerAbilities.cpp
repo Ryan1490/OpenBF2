@@ -21,6 +21,7 @@
 #include "../Game/GameEvents/UAVEvent.h"
 #include "../Game/GameEvents/ArtilleryEvent.h"
 #include "../Game/GameEvents/DropVehicleEvent.h"
+#include "../Game/Command/CommandServer.h"       // [CHOSEN, not recovered] docs/commander.md
 #include "../Game/GameLogic/SquadManager/ISquadManager.h"
 #include "../Game/Objects/IPlayer.h"
 #include "../Game/Objects/IObject.h"
@@ -331,7 +332,7 @@ bool BF2HudManager::supplies(bool silent)
         g_bfSound->playSound(std::string("mapAction"));
         Vec2 position = getCommanderPosition(false);
         const int team = player->getTeam();
-        if (!world::supplyDropManager->requestSupplyDrop(static_cast<unsigned char>(team), position))
+        if (!command::mayUse(team, command::AssetCrate) || !world::supplyDropManager->requestSupplyDrop(static_cast<unsigned char>(team), position))
             return false;
         const double now = WorldPref::getWorldTime();
         HudCommander* commander = m_field13c;

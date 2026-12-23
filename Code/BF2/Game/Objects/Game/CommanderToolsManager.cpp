@@ -34,6 +34,8 @@
 #include <string>
 #include <vector>
 #include "../../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
+#include "../../Command/CommandServer.h"        // [CHOSEN, not recovered] docs/commander.md
+#include "../../Command/PostFlags.h"    // [CHOSEN, not recovered] docs/commander.md
 
 namespace dice {
 namespace hfe {
@@ -427,6 +429,14 @@ void CommanderToolsManager::handleEvent(EventCategory category, unsigned int id,
 
     const CommanderToolNotification* const notification =
         static_cast<const CommanderToolNotification*>(userData);
+    // [CHOSEN, not recovered] docs/commander.md: what a player asks for, from where he is.
+    if (id == 17u || id == 18u || id == 21u)
+    {
+        IPlayer* const who = id != 18u ? 0 : notification->id == -1 ? playerManager->getLocalHumanPlayer() : playerManager->getPlayerFromId(notification->id);
+        const int team = id != 18u ? notification->id : who ? who->getTeam() : 0;
+        if (!command::mayUse(team, id == 17u ? command::AssetDrone : id == 18u ? command::AssetScan : command::AssetVehicle))
+            return;
+    }
     if (id == 18u)
         handleSatelliteEvent(notification->id);
     else if (id == 21u)
@@ -437,6 +447,7 @@ void CommanderToolsManager::handleEvent(EventCategory category, unsigned int id,
 
 void CommanderToolsManager::update(float deltaTime)
 {
+    command::follow();                                      // [CHOSEN, not recovered] docs/commander.md
     m_teamStates[0].update(deltaTime);
     m_teamStates[1].update(deltaTime);
     updateCommanderToys();
@@ -626,6 +637,8 @@ void CommanderToolsManager::updateCommanderToys()
         if (static_cast<unsigned int>(team - 1) > 1u)
             continue;
         if (type != 1 && type != 2 && type != 3)
+            continue;
+        if (!command::postServes(*object))                      // [CHOSEN, not recovered] docs/commander.md
             continue;
 
         float currentHitPoints = 0.0f;

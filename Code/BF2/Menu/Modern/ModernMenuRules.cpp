@@ -274,6 +274,8 @@ std::string Rules::told(const std::string& name, int value) const
         return value ? std::to_string(value / 60) + " min" : m_text("rule.never");
     if (name == "waves")
         return value ? std::to_string(value) + " s" : m_text("rule.waves0");
+    if (name == "commandRange")
+        return value ? std::to_string(value) + " m" : m_text("rule.commandRange0");
     if (name == "killerView")
         return !value ? m_text("rule.never") : value == UntilBack ? m_text("rule.untilBack") : std::to_string(value) + " s";
     if (name == "spawnTime" || name == "downTime" || name == "startDelay")
@@ -391,11 +393,14 @@ void Rules::show(const MapCard* card, const std::string (&names)[2], int downTim
     }
     else if (m_tab == "rules")
         for (const char* one : { "kits", "startDelay", "vehicleDelay", "regen", "regenSpeed", "hurtSoldiers", "hurtVehicles", "blastSoldiers",
-                                 "blastVehicles", "mines", "damageNumbers", "killerView", "freeCamera", "plans", "realistic", "idleLeader" })
+                                 "blastVehicles", "mines", "damageNumbers", "killerView", "freeCamera", "realistic", "idleLeader" })
             if ((std::string(one) != "idleLeader" || m_setup.open)      // alone with bots nobody waits for a leader
                 && ((std::string(one) != "freeCamera" && std::string(one) != "killerView" && std::string(one) != "damageNumbers") || !m_setup.rules[Realistic])      // which has none
                 && (std::string(one) != "regenSpeed" || m_setup.rules[Regen] != NoHealing))
                 row(rows, one);
+    else if (m_tab == "command")
+        for (const char* one : { "commandRange", "lostFlag", "mateCameras", "plans" })
+            row(rows, one);
     if (differs(m_rows, rows))
     {
         m_rows.swap(rows);

@@ -26,4 +26,7 @@ Both renderers have it. The live view of [the commander](commander.md) gets the 
 **What a damaged satellite dish does to the picture is not a setting**: below 60 per cent rows jump and the grain grows, below 25 much more. The server says how the dish is; one that does not say it, or a map without
 a dish, leaves the picture as it is.
 
+**The cameras of the mates come over the dish as well**, for the commander and for who waits to come back: destroyed, or at a flag that is lost, there are none, and a map without a dish has none.
+`openbf2.command.cameras 1` on the server: always; `2`: never. The page *Create a match* has it on the tab *Commander*. The server says so to each player and refuses what somebody asks for all the same.
+
 `pageBuilder.setFeature mateCamera 0` takes the camera of the mates away.
