@@ -4,7 +4,6 @@
 
 #include <cmath>
 #include <cstdint>
-#include <initializer_list>
 
 namespace dice { namespace hfe { namespace acoustics {
 
@@ -34,21 +33,44 @@ inline float direct(float cover, bool filtered) {
     return 1.0f-(filtered ? 0.52f : 0.85f)*unit(cover);
 }
 
-// Sound user word 1 retains the original two ray-index bits. The other bits form a
-// short-lived location fingerprint and the geometric contribution before weather.
-// Word 2 still holds the full obstruction and countdown. Neither word owns a pointer.
-inline unsigned location(float x,float y,float z,float a,float b,float c,unsigned view) {
-    unsigned h=view;
-    for (float v : {x,y,z,a,b,c}) {
-        const float safe=std::fabs(v)<1.0e8f ? v : 0;
-        h=(h ^ static_cast<unsigned>(static_cast<int>(std::floor(safe*0.5f))))*16777619u;
+// Word 1 retains the ray index and geometric contribution. Its 20-bit ticket
+// addresses a bounded game-thread history. Word 2 owns the original countdown.
+struct Path {
+    float x,y,z; // listener
+    float a,b,c; // emitter
+    unsigned view;
+};
+
+struct PathHistory {
+    static constexpr unsigned capacity=1024;
+    struct Entry { Path path; unsigned ticket; };
+    Entry entries[capacity]={};
+    unsigned serial=0;
+
+    unsigned remember(const Path& path) {
+        const unsigned ticket=(++serial & 0xfffffu);
+        entries[ticket%capacity]={path,ticket};
+        return ticket<<10;
     }
-    return ((h^(h>>19))&0x7ffffu)<<10;
-}
+
+    bool matches(unsigned word,const Path& p,float distance) const {
+        if (!(word&0x40000000u)) return false;
+        const unsigned ticket=(word>>10)&0xfffffu;
+        const Entry& e=entries[ticket%capacity];
+        const Path& old=e.path;
+        if (e.ticket!=ticket || old.view!=p.view) return false;
+        // Anchor both ends at the last measurement. Jitter at cell edges no
+        // longer forces early renewals. A sequence of small moves still adds up.
+        const float ear=2.0f+4.0f*unit(distance/200.0f);
+        const float source=2.0f+46.0f*unit(distance/400.0f);
+        const float dx=p.x-old.x, dy=p.y-old.y, dz=p.z-old.z;
+        const float da=p.a-old.a, db=p.b-old.b, dc=p.c-old.c;
+        return dx*dx+dy*dy+dz*dz<=ear*ear && da*da+db*db+dc*dc<=source*source;
+    }
+};
 inline unsigned tag(unsigned key,float cover,unsigned ray) {
     return 0x40000000u | key | (static_cast<unsigned>(unit(cover)*255+0.5f)<<2) | (ray&3);
 }
-inline bool matches(unsigned word,unsigned key) { return (word&0x7ffffc00u)==(0x40000000u|key); }
 inline float wall(unsigned word,float fallback) {
     return (word&0x40000000u) ? ((word>>2)&255)/255.0f : unit(fallback);
 }

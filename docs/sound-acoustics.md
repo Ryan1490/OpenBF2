@@ -43,11 +43,14 @@ voice start can cause shock, including after a propagation delay. A resumed
 voice cannot fire a second shock. With cover c, the shock multiplier is
 1 - 0.90c and the ducking multiplier is 1 - 0.72c.
 
-Sound user word 1 retains the last clear ray in two bits, plus a location
-fingerprint and a quantized geometric value before atmospheric attenuation.
-Word 2 still carries the total and its countdown. The fingerprint covers
-both endpoints in 2 m cells and the listener view generation. It is an
-approximation, not a scene revision. A fixed table of 512 exact-key entries
+Sound user word 1 retains the last clear ray in two bits, plus a ticket
+and a quantized geometric value before atmospheric attenuation. Word 2
+still carries the total and its countdown. A 32 KiB ring records up to
+1,024 measured pairs of endpoints and their listener view generation.
+Overwritten entries miss. Reuse compares displacement since measurement,
+independent of grid boundaries. Listener tolerance grows from 2 to 6 m by
+200 m, emitter tolerance from 2 to 48 m by 400 m. A changed view rejects
+all previous paths. A separate table of 512 exact-key entries
 shares one update's answers. Hash collisions cause fresh queries. Fresh voices
 remain eligible immediately. The existing limit of 24 renewals applies even
 after a camera cut. Deferred invalid answers contribute no cover. A moving or

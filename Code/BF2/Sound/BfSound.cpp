@@ -222,6 +222,7 @@ float computeListenerReverb(const Vec3& position)                       // [CHOS
 // [CHOSEN, not recovered] #16. Only the game thread touches the scene. The
 // zero-step listener placement path does not start a new measurement budget.
 acoustics::Room s_room;
+acoustics::PathHistory s_history;
 acoustics::Budget s_budget;
 unsigned s_view = 0, s_rays = 0, s_reuse = 0;
 bool s_cover = false, s_havePosition = false;
@@ -1398,9 +1399,9 @@ float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
     }
 
     const unsigned word = static_cast<unsigned>(reinterpret_cast<size_t>(sound->getUserData(1)));
-    const unsigned key = s_cover ? acoustics::location(listener->x, listener->y, listener->z,
-                                                       position->x, position->y, position->z, s_view) : 0;
-    const bool valid = s_cover ? acoustics::matches(word, key) : word <= 2;
+    const acoustics::Path path = {listener->x, listener->y, listener->z,
+                                  position->x, position->y, position->z, s_view};
+    const bool valid = s_cover ? s_history.matches(word, path, distance) : word <= 2;
     if (*s_obstructionOpt1)
     {
         const unsigned int cached = static_cast<unsigned int>(reinterpret_cast<size_t>(sound->getUserData(2)));
@@ -1434,6 +1435,7 @@ float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
     const SharedObstruction place = { soundOwner ? world::getRootParent(soundOwner) : 0,
                                       static_cast<int>(floorf(position->x)), static_cast<int>(floorf(position->y)),
                                       static_cast<int>(floorf(position->z)), s_cover ? radius : 0.0f };
+    const unsigned key = s_cover ? s_history.remember(path) : 0;
     CachedAnswer& shared = s_sharedObstruction[place.slot()];
     if (*s_obstructionOpt1 && shared.generation == s_generation && place == shared.place)
     {
