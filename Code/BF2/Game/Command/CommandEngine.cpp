@@ -2,6 +2,7 @@
 
 #include "CommandEngine.h"
 
+#include "AssetEngine.h"
 #include "CommandServer.h"
 #include "../GameClient/GameClient.h"
 #include "../IGame.h"
@@ -84,6 +85,7 @@ void leaves()
     if (s_state.speaks)
         ++s_number;
     s_state = State();
+    bookLeaves();
 }
 
 } // namespace command

@@ -31,6 +31,9 @@ struct ShownTool                            // what he can use, or an order
     bool        armed = false, off = false;
 };
 
+struct ShownNotch { Rml::String name; bool on = false; };
+struct ShownDial { Rml::String name; std::vector<ShownNotch> notches; };                // what he sets before he uses it
+
 struct ShownSite { Rml::String name, told; int tone = 0; bool wanted = false; };        // an installation: 0 fine, 1 damaged, 2 it is gone
 
 struct ShownEntry { Rml::String at, who, text; int tone = 0; };     // of the log
@@ -97,6 +100,9 @@ private:
     void fillSquads();
     void fillWishes();
     void fillTools();
+    void fillDials();
+    std::vector<int> notchesOf(const CommandAsset& asset) const;
+    void dialTo(int dial, int notch);
     void fillSites();
     void fillLog();
     void fillMap();
@@ -161,6 +167,10 @@ private:
     std::vector<ShownTroop> m_troops;
     std::vector<ShownWish>  m_wishes;
     std::vector<ShownTool>  m_tools, m_orders, m_running;
+    std::vector<ShownDial>  m_dials;            // of what is armed
+    Rml::String             m_cost;             // how long until the next one with them
+    bool                    m_narrowTools = false;                  // more of them than there is room for
+    std::map<int, std::vector<int>> m_notches;  // CommandAsset::number: as he has left them
     std::vector<ShownSite>  m_sites;
     std::vector<ShownEntry> m_log;
 };

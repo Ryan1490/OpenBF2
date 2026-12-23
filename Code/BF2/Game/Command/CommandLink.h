@@ -77,6 +77,8 @@ inline std::string word(const std::string& text)
 struct PostState { int post = PostGuns; int health = 100; int standing = 0; int total = 0; int cut = 0; };
 // Seconds left and in all; `damage`: how many of those because what it needs is damaged (0 as long as nothing says so).
 struct TimerState { int asset = AssetScan; int left = 0; int whole = 0; int damage = 0; };
+// Of the assets that a mod has written (docs/command-assets.md): its place in what the server has told, how many there are left (-1: no end), why not now.
+struct OwnState { int asset = 0; int left = 0, whole = 0, charges = -1; std::string why; };
 struct SquadState
 {
     int squad = 0;
@@ -103,6 +105,7 @@ struct State
     bool cameras = true;                    // whether the cameras of the mates can be looked through now (docs/cameras.md)
     std::vector<PostState> posts;
     std::vector<TimerState> timers;
+    std::vector<OwnState> owns;
     std::vector<SquadState> squads;
     std::vector<BotState> bots;
     std::vector<AdviceState> advice;
@@ -127,6 +130,8 @@ inline std::string write(const State& state)
     for (std::size_t i = 0; i < state.timers.size(); ++i)
         out << "timer " << assetName(state.timers[i].asset) << ' ' << state.timers[i].left << ' ' << state.timers[i].whole << ' '
             << state.timers[i].damage << '\n';
+    for (std::size_t i = 0; i < state.owns.size(); ++i)
+        out << "own " << state.owns[i].asset << ' ' << state.owns[i].left << ' ' << state.owns[i].whole << ' ' << state.owns[i].charges << ' ' << word(state.owns[i].why) << '\n';
     for (std::size_t i = 0; i < state.squads.size(); ++i)
     {
         const SquadState& one = state.squads[i];
@@ -241,6 +246,14 @@ inline bool read(const std::string& text, State& state)
             if (one.asset >= 0 && link::wholes(words, 2, values, 3))
                 next.timers.push_back(one);
         }
+        else if (what == "own" && words.size() >= 6)
+        {
+            OwnState one;
+            int* const values[] = {&one.asset, &one.left, &one.whole, &one.charges};
+            one.why = words[5] == "-" ? std::string() : words[5];
+            if (link::wholes(words, 1, values, 4) && one.asset >= 0)
+                next.owns.push_back(one);
+        }
         else if (what == "squad" && words.size() >= 8)
         {
             SquadState one;
@@ -316,7 +329,9 @@ struct Order
     int number = 0;                         // of the advice
     bool yes = false;                       // of the advice; of who is to stay
     int post = PostGuns;                    // OrderFirst
-    int asset = AssetScan;                  // OrderAsset
+    int asset = AssetScan;                  // OrderAsset; -1: one of the mod, by its name
+    std::string own;
+    std::vector<int> notches;               // of its dials, in their order; what is not there stands as the mod has set it
 };
 
 namespace link {
@@ -348,6 +363,30 @@ inline bool target(const std::string& text, Order& order)
         return false;
     order.object = object;
     return true;
+}
+inline bool isName(const std::string& text)
+{
+    if (text.empty() || text.size() > 16)
+        return false;
+    for (std::size_t i = 0; i < text.size(); ++i)
+        if (!((text[i] >= 'a' && text[i] <= 'z') || (text[i] >= '0' && text[i] <= '9') || text[i] == '_' || text[i] == '-' || text[i] == '.'))
+            return false;
+    return true;
+}
+// "1,0,2"
+inline bool notches(const std::string& text, std::vector<int>& all)
+{
+    all.clear();
+    std::istringstream in(text);
+    std::string one;
+    while (std::getline(in, one, ','))
+    {
+        int notch = 0;
+        if (all.size() >= 4 || !whole(one, notch) || notch < 0 || notch > 7)
+            return false;
+        all.push_back(notch);
+    }
+    return !all.empty();
 }
 inline bool someone(const std::string& text, int& who)
 {
@@ -415,7 +454,12 @@ inline bool read(const std::string& line, Order& order)
     {
         next.kind = OrderAsset;
         next.asset = numberOf(assetName, kAssets, words[1]);
-        good = next.asset >= 0 && (count >= 3 ? link::place(words[2], next) : next.asset == AssetScan);
+        if (next.asset < 0 && link::isName(words[1]))
+            next.own = words[1];
+        const bool dials = count >= 3 && words[count - 1].find('/') == std::string::npos;       // "1,0,2", the last word: a place has strokes
+        const std::size_t told = dials ? count - 1 : count;
+        good = (next.asset >= 0 || !next.own.empty()) && (told >= 3 ? link::place(words[2], next) : next.asset == AssetScan)
+               && (!dials || link::notches(words[count - 1], next.notches));
     }
     if (good)
         order = next;
@@ -451,7 +495,11 @@ inline std::string write(const Order& order)
     case OrderAdvice: out << "advice " << order.number << (order.yes ? " yes" : " no"); break;
     case OrderKeep: out << "keep " << who.str() << (order.yes ? " yes" : " no"); break;
     case OrderFirst: out << "first " << postName(order.post); break;
-    case OrderAsset: out << "asset " << assetName(order.asset) << at.str(); break;
+    case OrderAsset:
+        out << "asset " << (order.own.empty() ? std::string(assetName(order.asset)) : order.own) << at.str();
+        for (std::size_t i = 0; i < order.notches.size(); ++i)
+            out << (i ? "," : " ") << order.notches[i];
+        break;
     }
     return out.str();
 }

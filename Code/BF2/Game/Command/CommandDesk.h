@@ -8,21 +8,13 @@
 #include <string>
 #include <vector>
 
+#include "AssetBook.h"
 #include "CommandLink.h"
 #include "../../Math/Vec3.h"
 
 namespace dice {
 namespace hfe {
 namespace command {
-
-// Whether a side has an asset now. `why` is "" when it does, else none (it never had what that needs), destroyed,
-// flag (it stands, at a flag that the side has lost), far, cooldown or empty (no more of them).
-struct AssetAnswer
-{
-    bool ready = false;
-    const char* why = "none";
-    float left = 0.0f, whole = 0.0f;        // seconds until it is ready again, and from one use to the next
-};
 
 // What stands on the map for a commander: his guns, his satellite trailer, his UAV trailer.
 struct Installation
@@ -79,9 +71,11 @@ public:
     // Once a frame while commanderSystem is Advanced; false: it no longer is.
     virtual void serve(bool on) = 0;
 
+    // What there is: the five of the game, then those of the mod (docs/command-assets.md). Their place there is the number of an asset.
+    virtual const std::vector<AssetSheet>& assets() = 0;
     virtual void assetOf(int team, int asset, AssetAnswer& answer) = 0;
-    // 0 when it is on its way, else why not. No message to the server: the original's is refused without a sender.
-    virtual const char* useAsset(int team, int asset, const Vec3& at) = 0;
+    // 0 when it is on its way, else why not. No message to the server: the original's is refused without a sender. `notches`: of its dials.
+    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& notches = std::vector<int>()) = 0;
     virtual void installations(std::vector<Installation>& all) = 0;
     virtual void sightings(int team, std::vector<Sighting>& all) = 0;
     virtual float scanSeconds() = 0;        // that a contact of the scan stays on the commander's map

@@ -295,6 +295,15 @@ public:
     virtual const std::string& getTeamLanguage(int) const;                  // +0x1FC
     virtual float getTimeToNextStateChange();                               // +0x16C
     virtual float getTimeUntilRestartMap();                                 // +0x138
+    // [CHOSEN, not recovered] docs/command-assets.md: what a mod has written for the drone and the scan of a commander.
+    void setAssetTimes(float droneActive, float droneReload, float droneRadius, float scanActive, float scanReload)
+    {
+        m_uavActiveTime = droneActive;
+        m_uavReloadTime = droneReload;
+        m_uavRadius = droneRadius;
+        m_satelliteScanActiveTime = scanActive;
+        m_satelliteScanReloadTime = scanReload;
+    }
     virtual float getUAVActiveTime() const;                                 // +0x288
     virtual float getUAVRadius() const;                                     // +0x294
     virtual float getUAVReloadTime() const;                                 // +0x290

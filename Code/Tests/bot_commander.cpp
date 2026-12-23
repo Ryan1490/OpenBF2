@@ -245,7 +245,8 @@ static void orders()
     using namespace command;
     static const char* const good[] = {"bot 217 take 120.5/153.2/-26.7", "bot 217 repair 4012", "bot 217 none", "bot 3 follow", "squad 4 hold 1.0/2.0/3.0",
                                        "stance all regroup", "stance 217 hold", "role 217 4", "role 217 free", "role all 0", "advice 12 yes", "advice 12 no",
-                                       "first satellite", "keep 217 yes", "keep all no", "asset artillery 1.0/2.0/3.0", "asset scan"};
+                                       "first satellite", "keep 217 yes", "keep all no", "asset artillery 1.0/2.0/3.0", "asset scan",
+                                      "asset tomahawk 1.0/2.0/3.0", "asset tomahawk 1.0/2.0/3.0 1,0,2", "asset scan 2", "asset drone 1.0/2.0/3.0 0"};
     for (std::size_t i = 0; i < sizeof(good) / sizeof(good[0]); ++i)
     {
         Order one, again;
@@ -254,7 +255,8 @@ static void orders()
     }
     static const char* const bad[] = {"", "bot", "bot 217", "bot 217 take", "bot -4 take 1/2/3", "bot x take 1/2/3", "bot 217 take 1/2", "bot 217 take 1/2/3/4",
                                       "bot 217 take nan/2/3", "bot 217 take 1e9/2/3", "bot 217 fly 1/2/3", "bot 217 take 70000", "stance 217 dance", "role 217 7",
-                                      "role 217 -1", "advice x yes", "advice 3 maybe", "first moon", "asset artillery", "asset bomb 1/2/3", "keep 1 perhaps", "lines 1 2 3",
+                                      "role 217 -1", "advice x yes", "advice 3 maybe", "first moon", "asset artillery", "asset Bomb! 1/2/3", "asset bomb", "asset bomb 1", "asset bomb 1/2/3 ,", "asset bomb 1/2/3 1,x", "asset bomb 1/2/3 9", "asset bomb 1/2/3 1,1,1,1,1",
+                                     "asset aname_that_is_far_too_long 1/2/3", "keep 1 perhaps", "lines 1 2 3",
                                       "squad all take 1/2/3"};
     for (std::size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i)
     {
@@ -282,6 +284,18 @@ static void states()
     post.standing = post.total = 1;
     full.posts.push_back(post);
     TimerState timer;
+    OwnState own;
+    own.asset = 5;
+    own.left = 12;
+    own.whole = 90;
+    own.charges = 2;
+    own.why = "cooldown";
+    full.owns.push_back(own);
+    own.asset = 6;
+    own.left = own.whole = 0;
+    own.charges = -1;
+    own.why = "";
+    full.owns.push_back(own);
     timer.asset = AssetDrone;
     timer.left = 12;
     timer.whole = 35;
@@ -325,6 +339,7 @@ static void states()
     CHECK(!back.speaks && read(text, back) && back.speaks && write(back) == text);
     CHECK(back.posts.size() == 1 && back.posts[0].health == 22 && back.squads[0].target == "our_satellite" && back.squads[0].why == "-");
     CHECK(back.bots[0].player == 217 && back.advice[0].left == 40 && back.refusals[0].why == "rank" && back.assist == 3 && back.botCommands);
+    CHECK(back.owns.size() == 2 && back.owns[0].asset == 5 && back.owns[0].charges == 2 && back.owns[0].why == "cooldown" && back.owns[1].charges == -1 && back.owns[1].why.empty());
     CHECK(!read(std::string("hello"), back) && back.speaks);                // no state: nothing changes
     CHECK(read(text + "weather rain 4\nsquad x\nasset moon 1 2 3\nbot 5\n", back) && write(back) == text);     // from a newer server, or garbled
     CHECK(read(std::string("v 2\n"), back) && back.speaks && back.posts.empty());

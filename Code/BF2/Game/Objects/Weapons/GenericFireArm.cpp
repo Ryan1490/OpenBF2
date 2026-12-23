@@ -2646,6 +2646,12 @@ int GenericFireArm::getReloadState()
     return 0;
 }
 
+void GenericFireArm::setOwnBurst(int shells)
+{
+    if (m_fireComp)
+        static_cast<FireComp*>(m_fireComp)->setOwnBurst(shells);
+}
+
 int GenericFireArm::getBurstSize() const
 {
     return m_fireComp ? m_fireComp->getBurstSize() : 0;

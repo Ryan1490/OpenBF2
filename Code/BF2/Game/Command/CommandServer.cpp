@@ -3,6 +3,7 @@
 #include "CommandServer.h"
 #include "PostFlags.h"
 
+#include "AssetEngine.h"
 #include "CommandEngine.h"
 #include "../Common/DataBlockManager.h"
 #include "../Common/IClientConnection.h"
@@ -23,6 +24,8 @@
 #include "../Objects/Game/RemoteControlledObject.h"
 #include "../Objects/Game/SupplyDropManager.h"
 #include "../Objects/GameLogicComp/IArmorGLComp.h"
+#include "../Objects/ControlPointTemplate.h"
+#include "../Objects/IControlPoint.h"
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
@@ -51,7 +54,6 @@ namespace {
 
 const int kTeams = 2, kHost = 255;
 const float kDropEvery = 59.900002f;        // seconds, of crates and of vehicles (SupplyDropManager, CommanderToolsManager)
-const float kDroneSees = 100.0f;            // metres: Bf2MenuMapNode::m_uavRadius
 const double kSends = 0.5;                  // seconds between two states to the same player
 
 struct Side
@@ -95,6 +97,7 @@ struct Side
 struct Reader                               // a player who can read what we send
 {
     bool answers = false, told = false;     // he has spoken; he has got the first word
+    bool book = false;                      // and has been told what the mod has written of the assets
     double sent = -1.0e9;
     std::string last;
     Allowance allowance;
@@ -228,9 +231,9 @@ void followTimers(int team, double time)
     Vec3 at = {0.0f, 0.0f, 0.0f};
     const bool drone = tools->getUAVActive(&at), scan = tools->getScanActive();
     if (drone && !side.droneUp)
-        side.droneUntil = time + gameLogic->getUAVActiveTime() + gameLogic->getUAVReloadTime();
+        side.droneUntil = time + waitOf(team, AssetDrone, gameLogic->getUAVActiveTime() + gameLogic->getUAVReloadTime());
     if (scan && !side.scanUp)
-        side.scanUntil = time + gameLogic->getSatelliteScanActiveTime() + gameLogic->getSatelliteScanReloadTime();
+        side.scanUntil = time + waitOf(team, AssetScan, gameLogic->getSatelliteScanActiveTime() + gameLogic->getSatelliteScanReloadTime());
     side.droneUp = drone;
     side.scanUp = scan;
     if (tools->getDropVehicleCount() > side.vehicles)
@@ -274,19 +277,19 @@ void followPlayer(int team, double time)
 // A retail client never gets a block of ours: who has answered that of the kits (docs/kits.md) knows such things.
 bool isOurs(int player) { return server() && server()->knowsKits(player); }
 
-void enqueue(int player, const std::string& text)
+void enqueue(int player, const std::string& text, unsigned int block = kStateBlock)
 {
 #if !DEDICATED
     if (player == kHost)
     {
-        received(text);                     // the host reads it where it was written
+        block == kBookBlock ? bookReceived(text) : received(text);      // the host reads it where it was written
         return;
     }
 #endif
     GameServer* const host = server();
     IClientConnection* const connection = host ? host->getClient(player) : 0;
     if (connection && connection->getDataBlockManager())
-        connection->getDataBlockManager()->enqueueDataBlock(kStateBlock, text.data(), static_cast<int>(text.size()));
+        connection->getDataBlockManager()->enqueueDataBlock(block, text.data(), static_cast<int>(text.size()));
 }
 
 int inTens(float metres) { return static_cast<int>(metres / 10.0f + 0.5f) * 10; }
@@ -360,6 +363,21 @@ State stateFor(world::IPlayer* player)
             timer.whole = static_cast<int>(answer.whole + 0.5f);
             state.timers.push_back(timer);
         }
+        for (std::size_t i = 0; book().changes() && i < book().all().size(); ++i)
+        {
+            const AssetSheet& sheet = book().all()[i];
+            AssetAnswer answer;
+            desk()->assetOf(team, static_cast<int>(i), answer);
+            if (std::string(answer.why) == "none")
+                continue;
+            OwnState one;
+            one.asset = static_cast<int>(i);
+            one.left = answer.left > 0.0f ? static_cast<int>(std::ceil(answer.left)) : 0;
+            one.whole = static_cast<int>(answer.whole + 0.5f);
+            one.charges = sheet.charges < 0.0f ? -1 : std::max(0, static_cast<int>(sheet.charges + 0.5f) - useOf(team, static_cast<int>(i)).used);
+            one.why = answer.why;
+            state.owns.push_back(one);
+        }
         state.squads = all.squads;
         state.advice = all.advice;
         state.repairs = all.repairs;
@@ -396,6 +414,8 @@ std::string newsOf(State state)
 {
     for (std::size_t i = 0; i < state.timers.size(); ++i)
         state.timers[i].left = state.timers[i].left > 0 ? 1 : 0;
+    for (std::size_t i = 0; i < state.owns.size(); ++i)
+        state.owns[i].left = state.owns[i].left > 0 ? 1 : 0;
     for (std::size_t i = 0; i < state.downs.size(); ++i)
         state.downs[i].seconds = 0;
     for (std::size_t i = 0; i < state.advice.size(); ++i)
@@ -428,6 +448,13 @@ void tell(double time)
             State first;
             enqueue(player->getId(), write(first));
         }
+        if (reader.answers && !reader.book)
+        {
+            reader.book = true;
+            const std::string text = bookText();
+            if (!text.empty())
+                enqueue(player->getId(), text, kBookBlock);
+        }
         if (!reader.answers || time - reader.sent < kSends)
             continue;
         State state = stateFor(player);
@@ -456,6 +483,25 @@ bool isInside(const Vec3& at)
     return all.empty() || areas->isAiPositionInside(at, all);
 }
 
+int postNamed(const std::string& name) { return numberOf(postName, kPosts, name); }
+
+// docs/command-assets.md: how it stands for what a mod has written of one.
+AssetCase caseOf(int team, const AssetSheet& sheet)
+{
+    const Side& side = s_sides[team - 1];
+    const int post = postNamed(sheet.needs);
+    AssetCase now_;
+    now_.now = now();
+    now_.round = roundBegan();
+    now_.team = team;
+    now_.players = static_cast<int>(world::playerManager->getPlayers().size());
+    now_.had = post < 0 || side.had[post];
+    now_.stands = post < 0 || stands(team, post);
+    now_.cut = !now_.stands && isCut(team, post);
+    now_.near = sheet.from == FromAnywhere || side.reach == AtPost || (sheet.from == FromLink && side.reach == InTouch);
+    return now_;
+}
+
 class Desk : public IDesk
 {
 public:
@@ -473,9 +519,25 @@ public:
         s_last = time;
     }
 
+    virtual const std::vector<AssetSheet>& assets() { return book().all(); }
+
     virtual void assetOf(int team, int asset, AssetAnswer& answer)
     {
         answer = AssetAnswer();
+        const std::vector<AssetSheet>& all = book().all();
+        if (!isTeam(team) || asset < 0 || asset >= static_cast<int>(all.size()) || !world::playerManager)
+            return;
+        if (asset < kAssets)
+            original(team, asset, answer);
+        if (!book().changes())
+            return;
+        const AssetCase now_ = caseOf(team, all[asset]);
+        answer = asset < kAssets ? limited(all[asset], useOf(team, asset), now_, answer) : command::judge(all[asset], useOf(team, asset), now_);
+    }
+
+    // Of one of the five, as the game counts it.
+    void original(int team, int asset, AssetAnswer& answer)
+    {
         const world::CommanderToolState* const tools =
             isTeam(team) && world::commanderToolsManager ? world::commanderToolsManager->getToolStateForTeam(team) : 0;
         if (!tools || !gameLogic)
@@ -489,8 +551,8 @@ public:
         if (asset == AssetScan || asset == AssetDrone)
         {
             const bool scan = asset == AssetScan;
-            answer.whole = scan ? gameLogic->getSatelliteScanActiveTime() + gameLogic->getSatelliteScanReloadTime()
-                                : gameLogic->getUAVActiveTime() + gameLogic->getUAVReloadTime();
+            answer.whole = waitOf(team, asset, scan ? gameLogic->getSatelliteScanActiveTime() + gameLogic->getSatelliteScanReloadTime()
+                                                    : gameLogic->getUAVActiveTime() + gameLogic->getUAVReloadTime());
             answer.left = static_cast<float>((scan ? side.scanUntil : side.droneUntil) - time);
             ready = scan ? tools->getScanIsReady() : tools->getUAVIsReady();
         }
@@ -508,7 +570,7 @@ public:
         {
             if (!world::supplyDropManager)
                 return;
-            answer.whole = kDropEvery * waitTimes(side.reach);
+            answer.whole = waitOf(team, AssetCrate, kDropEvery) * waitTimes(side.reach);
             answer.left = answer.whole - static_cast<float>(time - world::supplyDropManager->m_lastDropTimes[team - 1]);
             ready = answer.left <= 0.0f;
         }
@@ -517,7 +579,7 @@ public:
             const std::string& name = gameLogic->getTeamDropVehicle(team);
             if (name.empty() || !world::objectTemplateManager->getTemplate(name) || gameLogic->getNumDropVehiclesForTeam(team) <= 0)
                 return;
-            answer.whole = kDropEvery * waitTimes(side.reach);
+            answer.whole = waitOf(team, AssetVehicle, kDropEvery) * waitTimes(side.reach);
             answer.left = answer.whole - static_cast<float>(time - side.vehicleAt);
             ready = answer.left <= 0.0f;
             if (tools->getDropVehicleCount() >= gameLogic->getNumDropVehiclesForTeam(team))
@@ -527,17 +589,27 @@ public:
             }
         }
         answer.left = std::max(answer.left, 0.0f);
-        const bool lost = post >= 0 && !stands(team, post), away = !reaches(side.reach, asset);
+        const bool lost = post >= 0 && !stands(team, post), away = !(book().changes() ? caseOf(team, book().all()[asset]).near : reaches(side.reach, asset));
         answer.ready = ready && !lost && !away;
         answer.why = lost ? isCut(team, post) ? "flag" : "destroyed" : away ? "far" : ready ? "" : "cooldown";
     }
 
-    virtual const char* useAsset(int team, int asset, const Vec3& at)
+    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& notches)
     {
         AssetAnswer answer;
         assetOf(team, asset, answer);
         if (!answer.ready)
             return answer.why;
+        choose(team, notches);
+        const char* const why = asset < kAssets ? useOriginal(team, asset, at) : begin(team, book().all()[asset], notches, at, squads()->getCommander(team));
+        if (!why && asset >= kAssets)
+            used(team, asset, 60.0f);
+        choose(team, std::vector<int>());       // it was for this one alone
+        return why;
+    }
+
+    const char* useOriginal(int team, int asset, const Vec3& at)
+    {
         world::CommanderToolState* const tools = world::commanderToolsManager->getToolStateForTeam(team);
         Vec2 on;
         on.x = at.x;
@@ -549,7 +621,7 @@ public:
             if (isPlayer(playerOf(commander)))
                 world::commanderToolsManager->handleSatelliteEvent(commander);
             else
-                tools->startScan();
+                world::commanderToolsManager->startScan(team);
             return tools->getScanActive() ? 0 : "cooldown";
         }
         if (asset == AssetDrone)
@@ -614,7 +686,7 @@ public:
             Sighting one;
             one.at = world::getRootParent(vehicle)->getAbsolutePosition();
             const float x = one.at.x - drone.x, z = one.at.z - drone.z;
-            one.wide = !(sees && x * x + z * z < kDroneSees * kDroneSees);
+            one.wide = !(sees && x * x + z * z < gameLogic->getUAVRadius() * gameLogic->getUAVRadius());
             if (one.wide && !scans)
                 continue;
             one.player = enemy->getId();
@@ -694,10 +766,18 @@ public:
 
     virtual const char* order(int player, int team, const std::string& line)
     {
+        Order one;
+        const bool good = read(line, one);
+        if (good && one.kind == OrderAsset && player >= 0)
+        {
+            const char* const no = ask(player, one);        // docs/command-assets.md: a player at the post needs no AI for that
+            if (no)
+                refuse(player, orderName(one.kind), no);
+            return no;
+        }
         if (!s_serves)
             return "nobody";                // it is the AI that listens
-        Order one;
-        const char* const why = !read(line, one) ? "nonsense" : judge(player, team, one);
+        const char* const why = !good ? "nonsense" : judge(player, team, one);
         if (why && player >= 0)
         {
             refuse(player, orderName(one.kind), why);
@@ -755,6 +835,46 @@ public:
     }
 
 private:
+    // A commander wants to use one, from our page.
+    const char* ask(int player, const Order& order)
+    {
+        world::IPlayer* const who = playerOf(player);
+        const int team = isPlayer(who) ? who->getTeam() : 0;
+        if (!isTeam(team) || !squadManager || squads()->getCommander(team) != player)
+            return "rank";
+        if (!s_readers[player].allowance.spend(now()))
+            return "rate";
+        const int asset = order.own.empty() ? order.asset : book().indexOf(order.own);
+        if (asset < 0)
+            return "none";
+        if (!order.hasPlace && asset != AssetScan)
+            return "place";
+        const Vec3 at = {order.x, order.y, order.z};
+        const AssetSheet& sheet = book().all()[asset];
+        if (order.hasPlace && !isInside(at))
+            return "place";
+        if (sheet.safe > 0.0f && nearBase(3 - team, at, sheet.safe))
+            return "base";
+        s_sides[team - 1].gesture = now();
+        return useAsset(team, asset, at, order.notches);
+    }
+
+    // The bases that cannot be taken: nothing falls into them.
+    static bool nearBase(int team, const Vec3& at, float metres)
+    {
+        const std::map<unsigned int, world::IObject*>* const all = gameLogic->getControlPointMap();
+        for (std::map<unsigned int, world::IObject*>::const_iterator it = all ? all->begin() : std::map<unsigned int, world::IObject*>::const_iterator(); all && it != all->end(); ++it)
+        {
+            world::IControlPoint* const flag = it->second ? static_cast<world::IControlPoint*>(it->second->queryInterface(world::IID_IControlPoint)) : 0;
+            if (!flag || flag->getTeam() != team || !static_cast<const world::ControlPointTemplate*>(it->second->getTemplate())->getUnableToChangeTeam())
+                continue;
+            const Vec3 there = it->second->getAbsolutePosition();
+            if (std::hypot(there.x - at.x, there.z - at.z) < metres)
+                return true;
+        }
+        return false;
+    }
+
     // Whether he may, and what he means: 0 when it has been put with the others.
     const char* judge(int player, int team, Order order)
     {
@@ -874,8 +994,16 @@ void follow()
         if (time < s_followed || time - s_followed > 0.5)
             s_readers.clear();              // another level: a client forgets when it leaves one, and everybody hears the first word again
     }
+    if (s_anew)
+    {
+        bookOfLevel();                      // docs/command-assets.md
+        usesAnew(time);
+        for (std::map<int, Reader>::iterator it = s_readers.begin(); it != s_readers.end(); ++it)
+            it->second.book = false;
+    }
     s_anew = false;
     s_followed = time;
+    followFalling(time);
     lookAtPosts();
     followPosts(time);
     followReach(time);
@@ -893,6 +1021,14 @@ void roundBegins()
     s_anew = true;
 }
 
+void readAgainAssets()
+{
+    readBook();
+    usesAnew(now());
+    for (std::map<int, Reader>::iterator it = s_readers.begin(); it != s_readers.end(); ++it)
+        it->second.book = false;
+}
+
 const ReachRule& reachRule() { return s_reach; }
 void setReachRule(float post, float link)
 {
@@ -903,6 +1039,12 @@ void setReachRule(float post, float link)
 
 bool mayUse(int team, int asset)
 {
+    if (isTeam(team) && book().changes())
+    {
+        AssetAnswer answer;
+        desk()->assetOf(team, asset, answer);
+        return answer.ready;
+    }
     if (!s_reach.isOn() || !isTeam(team))
         return true;
     const Reach reach = s_sides[team - 1].reach;
@@ -997,12 +1139,11 @@ void received(int connection, const unsigned char* data, unsigned int size)
     if (!data || size > kOrderBytes || !playerOf(connection))
         return;
     s_readers[connection].answers = true;
-    if (!serves())
-        return;
+    const bool listens = serves();          // else it is as in retail, but for the assets of the mod
     std::istringstream in(std::string(reinterpret_cast<const char*>(data), size));
     std::string line;
     for (int lines = 0; lines < 32 && std::getline(in, line); ++lines)
-        if (!line.empty() && line.compare(0, 5, "hello") != 0)
+        if (!line.empty() && line.compare(0, 5, "hello") != 0 && (listens || line.compare(0, 6, "asset ") == 0))
             desk()->order(connection, 0, line);
 }
 

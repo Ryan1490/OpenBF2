@@ -31,6 +31,7 @@ bool looksAt(int dead, int killer);             // he asks for the view of the o
 // [TEMP] For the scripts of Platform/InputScript, and only while OPENBF2_MENU_TRACE is set: the player of this computer hits the enemy who is nearest to him,
 // or is hit by him, for so many hit points. Through the way that every hit goes.
 void tryHit(float damage, bool head, bool byHim);
+void tryBurst(int hits);                    // likewise, one after the other as from a rifle
 
 // ---- the player of this computer
 void hitsReceived(const void* data, unsigned int size);         // kHitsBlock

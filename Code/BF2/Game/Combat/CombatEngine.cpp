@@ -13,6 +13,7 @@
 #include "../GameServer/GameServer.h"
 #include "../GameServer/ServerSettings.h"
 #include "../IGame.h"
+#include "../Main/ViewNow.h"
 #include "../IGameLogic.h"
 #include "../Kits/WeaponVariants.h"
 #include "../Objects/Game/Soldier.h"
@@ -383,6 +384,9 @@ bool looksAt(int dead, int killer)
     return clock() < look.ends;
 }
 
+static int s_burst = 0;
+static double s_nextOfBurst = 0.0;
+
 void tryHit(float damage, bool head, bool byHim)
 {
     world::IPlayer* const self = std::getenv("OPENBF2_MENU_TRACE") && hosts() ? world::playerManager->getLocalHumanPlayer() : 0;
@@ -394,7 +398,10 @@ void tryHit(float damage, bool head, bool byHim)
     for (world::IPlayer* const one : world::playerManager->getPlayers())
         if (one && one->getTeam() != self->getTeam() && one->getIsAlive() && !one->getIsManDown() && one->getVehicle() && one->getVehicle() == one->getDefaultVehicle())
         {
-            const float away = metresBetween(one->getVehicle()->getAbsolutePosition(), body->getAbsolutePosition());
+            const Vec3 there = one->getVehicle()->getAbsolutePosition();
+            float x = 0.0f, y = 0.0f;
+            const bool shown = viewnow::place(there, x, y) && x > 0.1f && x < 0.9f && y > 0.1f && y < 0.9f;       // whom he sees comes first
+            const float away = metresBetween(there, body->getAbsolutePosition()) + (shown ? 0.0f : 1.0e6f);
             if (away < nearest)
             {
                 nearest = away;
@@ -415,6 +422,11 @@ void tryHit(float damage, bool head, bool byHim)
     world::IPlayerControlObject* const seat = seatOf(*by.getVehicle());
     const Vec3 from = by.getVehicle()->getAbsolutePosition(), way = { 0.0f, 0.0f, 1.0f };
     gameLogic->giveDamage(hit, damage, &by, 0, 0, by.getTeam(), seat ? seat->getActiveWeapon(0) : 0, 0, from, way, 0, true, true, false);
+}
+
+void tryBurst(int hits)
+{
+    s_burst = std::getenv("OPENBF2_MENU_TRACE") ? (std::max)(0, (std::min)(60, hits)) : 0;
 }
 
 double now() { return clock(); }
@@ -487,6 +499,12 @@ void frame()
     if (!s_ruled)
         readRules();
     const double now = clock();
+    if (s_burst > 0 && (now >= s_nextOfBurst || now < s_nextOfBurst - 1.0))
+    {
+        --s_burst;
+        s_nextOfBurst = now + 0.12;
+        tryHit(7.0f, s_burst % 5 == 4, true);
+    }
     s_here.numbers.step(now);
     world::IPlayer* const player = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
     const bool lives = player && player->getIsAlive() && !player->getIsManDown();

@@ -5,10 +5,12 @@
 
 #include "../../Core/ConsoleObjectMacro.h"
 
+#include "AssetEngine.h"
 #include "CommandEngine.h"
 #include "../Common/ClientVoteManager.h"
 #include "../GameLogic/SquadManager/ISquadInfo.h"
 #include "../GameLogic/SquadManager/ISquadManager.h"
+#include "../IGameLogic.h"
 #include "../Objects/IPlayer.h"
 #include "../../Scene/Object/PlayerManager.h"
 
@@ -71,6 +73,27 @@ std::string ask(const std::string& what)
     return "asked: " + what;
 }
 
+std::string listAssets()
+{
+    const bool serves_ = gameLogic && gameLogic->isServer();
+    const std::vector<AssetSheet>& all = serves_ ? book().all() : sheets();
+    if (all.empty() || (serves_ && !book().changes()))
+        return "the five of the game";
+    std::string text;
+    for (std::size_t i = 0; i < all.size(); ++i)
+        text += (i ? "\n" : "") + tellOf(all[i]);
+    return text;
+}
+
+// In a match of one's own: the files again, and nobody has used anything.
+std::string readAgain()
+{
+    if (!gameLogic || !gameLogic->isServer())
+        return "only where the match runs";
+    readAgainAssets();
+    return listAssets();
+}
+
 } // namespace
 
 // Access 1, so the typed in-game console can use them too.
@@ -82,6 +105,10 @@ BF2_CONSOLE_METHOD_1_RET_STATIC_ACTIVE(command.say, say, std::string, true, std:
 BF2_CONSOLE_METHOD_1_RET_STATIC_ACTIVE(command.ask, ask, std::string, true, std::string, kTag)
 // openbf2.command.state: what the server has told this client.
 BF2_CONSOLE_PROPERTY_READONLY(command.state, std::string, true, write(state()), kTag)
+
+// docs/command-assets.md. openbf2.command.assets: what the commander of this match can use, as the players are told; openbf2.command.readAssets: the files again.
+BF2_CONSOLE_PROPERTY_READONLY(command.assets, std::string, true, listAssets(), kTag)
+BF2_CONSOLE_PROPERTY_READONLY(command.readAssets, std::string, true, readAgain(), kTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& consoleObjects()

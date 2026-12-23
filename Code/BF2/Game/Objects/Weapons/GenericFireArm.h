@@ -245,6 +245,7 @@ public:
     int getFireState();
     int getReloadState();
     int getBurstSize() const;
+    void setOwnBurst(int shells);           // [CHOSEN, not recovered] docs/command-assets.md
     void setTargetObject(IObject*);
     void processStateSyncedData();
 

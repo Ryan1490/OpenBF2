@@ -568,6 +568,18 @@ command.lost.drone | station détruite
 command.lost.scan | antenne détruite
 command.lost.vehicle | indisponible
 command.lost.crate | indisponible
+command.lost.own | installation détruite
+command.why.few | pas assez de joueurs
+command.why.empty | plus aucun
+command.charges | reste #
+command.cost | Recharge après ce tir : #
+dial.shells | Obus
+dial.radius | Rayon (m)
+dial.rhythm | Rythme
+dial.duration | Durée (s)
+dial.count | Nombre
+dial.height | Hauteur (m)
+dial.kind | Type
 command.sites | INSTALLATIONS
 command.post.guns | Canons
 command.post.satellite | Antenne

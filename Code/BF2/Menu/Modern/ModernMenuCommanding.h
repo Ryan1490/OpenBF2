@@ -23,7 +23,7 @@ void frame(bool there);                         // once for each picture
 modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help);
 
 void order(const std::vector<int>& squads, int deed, double x, double z);           // orders::Deed; to hold and to regroup need no place
-void use(int asset, double x, double z);        // CommandAsset::number
+void use(int asset, double x, double z, const std::vector<int>& notches);           // CommandAsset::number; of its dials
 void answer(const std::string& ask, bool yes);  // CommandAsk::key
 void advise(int number, bool yes);
 void repair(int post);                          // the bots see to this one first
