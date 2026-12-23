@@ -19,6 +19,18 @@ namespace dice { namespace anim {
 // Read-only access, no new fields, virtual slots or asset references held
 // after sampling. Match getPlayingAnimationLength(...,true)'s player.
 struct StrideBinding {
+    // [TEMP] #11. Correlate item movement players with the final hand
+    // and mesh samples in scripted local trials. No extra player update.
+    static void reportItem(IAnimationSystem& system,unsigned serial,float speed) {
+        const auto* rig=dynamic_cast<const AnimationSystem*>(&system);
+        if (!rig || serial>4500 || serial%6 || rig->m_players.size()>64) return;
+        std::fprintf(stderr,"BF2_ITEM_GAIT serial=%u speed=%.5f item=%.5f",serial,speed,rig->m_movementSpeed);
+        for (auto* p:rig->m_players) {
+            if (p && p->m_bundle && p->getSlerpFactor()>.001f)
+                std::fprintf(stderr," %.48s=%.4f",p->m_bundle->getName().c_str(),p->getSlerpFactor());
+        }
+        std::fputc('\n',stderr);
+    }
     using Candidate=locomotion::stride::Candidate;
     static Candidate describe(const Trigger* t) {
         if (t->m_bundles.size()!=1) return {};

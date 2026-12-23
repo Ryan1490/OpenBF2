@@ -1007,6 +1007,10 @@ void Soldier::updateAnimationSystems(float dt)
                 else
                     itemSystem->setTriggerMovement(movementDt, Vec3::getZero(), 0.0f, Vec3::getZero());
                 itemSystem->update(item, dt);                                // +0x10
+#if BF2_STRIDE_SOURCE
+                if (anim::stride_source::scripted && strideStamp)
+                    anim::StrideBinding::reportItem(*itemSystem,unsigned(strideStamp>>32),horizontalSpeed);
+#endif
             }
         }
     }
@@ -1178,6 +1182,24 @@ void Soldier::applyAnimationsOnSkeleton(float dt, bool updateGeometry)
             const int base = boneBase[m_characterMode];
             const Mat4* const bone = (base < 0) ? &Mat4::getIdentity()
                                                 : &skeleton->m_transforms[base];
+#if BF2_STRIDE_SOURCE
+            // [TEMP] #11. Log the native local pose before publication.
+            // Restrict ordinal diagnostics to the known hand attachment.
+            if (anim::stride_source::scripted && m_characterMode==1 &&
+                skeleton->m_boneCount==80 && skeleton->m_boneTemplates &&
+                skeleton->m_boneTemplates[64].m_parentIndex==34) {
+                const auto stamp=localDisplay.read(skeleton->m_transforms,nullptr);
+                const auto serial=unsigned(stamp>>32);
+                if (stamp && serial<=4500 && serial%3==0) {
+                    const auto* pose=skeleton->m_transforms;
+                    std::fprintf(stderr,"BF2_ITEM_POSE serial=%u speed=%u pose=%u sprint=%d pos=%.4f,%.4f yaw=%.4f,%.4f hip=%.4f,%.4f,%.4f hand=%.4f,%.4f,%.4f gun=%.4f,%.4f,%.4f axis=%.4f,%.4f,%.4f\n",
+                        serial,(unsigned(stamp)>>5)&16383u,unsigned(stamp)&3u,int(getIsSprinting()),
+                        soldierTransform->m[12],soldierTransform->m[14],soldierTransform->m[8],soldierTransform->m[10],
+                        pose[0].m[12],pose[0].m[13],pose[0].m[14],pose[34].m[12],pose[34].m[13],pose[34].m[14],
+                        bone->m[12],bone->m[13],bone->m[14],bone->m[8],bone->m[9],bone->m[10]);
+                }
+            }
+#endif
             item->setRelativeTransformation(*bone);                           // slot 59 +0xEC
             item->getAbsoluteTransformation();                                // slot 33 forces the
                                                                               // recompute; discarded
