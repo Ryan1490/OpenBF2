@@ -73,7 +73,7 @@ std::string store(uint32_t token, const std::string& value)
 } // namespace
 
 bool translatePs1(const bf2fx::Bytes& bytecode, unsigned cubeStages, std::string& hlsl, std::string& error,
-                  const std::vector<Varying>* varyings)
+                  const std::vector<Varying>* varyings, unsigned depthStages)
 {
     std::vector<uint32_t> t(bytecode.size() / 4);
     if (t.empty()) { error = "empty bytecode"; return false; }
@@ -91,6 +91,11 @@ bool translatePs1(const bf2fx::Bytes& bytecode, unsigned cubeStages, std::string
     auto sample = [&](uint32_t stage, const std::string& uv) {
         stages.insert(stage);
         const std::string n = std::to_string(stage);
+        if (depthStages & (1u << stage)) {
+            const std::string i = coordinate(stage); // both the place and the depth it is compared with
+            return "bf2_t" + n + ".SampleCmpLevelZero(bf2_s" + n + ", " + i + ".xy / " + i + ".w, saturate(" + i +
+                   ".z / " + i + ".w)).xxxx";
+        }
         const char* swizzle = (cubeStages & (1u << stage)) ? ".xyz" : ".xy";
         return "bf2_t" + n + ".Sample(bf2_s" + n + ", (" + uv + ")" + swizzle + ")";
     };
@@ -199,7 +204,8 @@ bool translatePs1(const bf2fx::Bytes& bytecode, unsigned cubeStages, std::string
     out << "cbuffer BF2Ps1 : register(b0) { float4 bf2_c[8]; };\n";
     for (uint32_t s : stages) {
         out << ((cubeStages & (1u << s)) ? "TextureCube" : "Texture2D") << " bf2_t" << s << " : register(t" << s
-            << ");\nSamplerState bf2_s" << s << " : register(s" << s << ");\n";
+            << ");\n" << ((depthStages & (1u << s)) ? "SamplerComparisonState" : "SamplerState") << " bf2_s" << s
+            << " : register(s" << s << ");\n";
     }
     if (!varyings) {
         out << "float4 main(float4 v0 : COLOR0, float4 v1 : COLOR1";

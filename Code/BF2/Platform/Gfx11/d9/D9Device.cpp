@@ -2073,6 +2073,10 @@ HRESULT Device::SetTexture(DWORD stage, IDirect3DBaseTexture9* texture)
     if (i < 0) return D3DERR_INVALIDCALL;
     touch(state.textures[i]);
     bindHeld(state.textures[i], texture);
+    const BaseTexture* t = fromInterface(texture);
+    const DWORD depth = t && t->image && comparesDepth(t->image->d3dFormat) ? 1 : 0;
+    touch(state.sampler[i][0]);
+    state.sampler[i][0] = depth;
     return D3D_OK;
 }
 
@@ -2108,7 +2112,7 @@ HRESULT Device::SetSamplerState(DWORD stage, D3DSAMPLERSTATETYPE id, DWORD value
     D9_DEVICE_LOCK();
     if (stage == D3DDMAPSAMPLER) return D3D_OK; // displacement mapping: no such stage in D3D11
     const int i = stageIndex(stage);
-    if (i < 0 || static_cast<unsigned>(id) >= 14) return D3DERR_INVALIDCALL;
+    if (i < 0 || static_cast<unsigned>(id) >= 14 || !static_cast<unsigned>(id)) return D3DERR_INVALIDCALL;
     touch(state.sampler[i][id]);
     state.sampler[i][id] = value;
     return D3D_OK;

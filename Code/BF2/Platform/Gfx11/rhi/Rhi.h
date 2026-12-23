@@ -69,6 +69,7 @@ struct SamplerState {
     Filter min = Filter::Point, mag = Filter::Point, mip = Filter::Point;
     Address u = Address::Wrap, v = Address::Wrap, w = Address::Wrap;
     bool noMips = false;       // D3D9 MIPFILTER none
+    bool compare = false;      // a comparison sampler: 1 where the reference is less than or equal to the texel
     uint8_t anisotropy = 1;
     float lodBias = 0.0f, minLod = 0.0f;
     float border[4] = { 0, 0, 0, 0 };

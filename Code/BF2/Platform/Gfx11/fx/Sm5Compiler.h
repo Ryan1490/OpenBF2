@@ -3,6 +3,7 @@
 #pragma once
 #include "../../Gfx/Effect/FxBuild.h"
 #include "../../Gfx/Effect/FxParser.h"
+#include "DepthSamplers.h"
 #include "Sm5Link.h"
 #include <map>
 #include <memory>
@@ -36,8 +37,9 @@ struct PixelSource {
     bf2fx::ShaderJob job;
     mutable std::shared_ptr<bf2fx::src::Effect> parsed;
 };
+// `depth`: the samplers that read a depth texture in this link; they compare instead of returning the depth.
 bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,
-                     bf2fx::Bytes& linked, std::string& error);
+                     bf2fx::Bytes& linked, std::string& error, const std::vector<StageSampler>& depth = {});
 
 // ShaderBackend for bf2fx::build. asm vertex shaders are not translated yet and report an error.
 class Sm5Backend : public bf2fx::ShaderBackend {

@@ -475,7 +475,8 @@ SamplerRef D3D11Device::createSampler(const SamplerState& s)
     d.AddressW = address(s.w);
     d.MipLODBias = s.lodBias;
     d.MaxAnisotropy = std::max<uint32_t>(1, std::min<uint32_t>(16, s.anisotropy));
-    d.ComparisonFunc = D3D11_COMPARISON_NEVER;
+    if (s.compare) d.Filter = static_cast<D3D11_FILTER>(d.Filter | 0x80); // D3D11_FILTER_COMPARISON_*
+    d.ComparisonFunc = s.compare ? D3D11_COMPARISON_LESS_EQUAL : D3D11_COMPARISON_NEVER;
     std::memcpy(d.BorderColor, s.border, sizeof d.BorderColor);
     d.MinLOD = s.minLod;
     d.MaxLOD = s.noMips ? s.minLod : D3D11_FLOAT32_MAX;

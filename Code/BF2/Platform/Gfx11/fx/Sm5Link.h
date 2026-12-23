@@ -37,6 +37,7 @@ bool linkWrapper(const bf2fx::src::Effect& effect, const bf2fx::ShaderJob& job, 
 struct PostProcess {
     uint32_t alphaFunc = 0; // 0 = no alpha test, else D3DCMPFUNC
     uint32_t fog = 0;       // 0 none, 1 vertex (FOG varying), 2 linear, 3 exp, 4 exp2 (from the depth w)
+    uint32_t depthStages = 0; // stages with a depth texture, which Direct3D 9 compares (DepthSamplers.h); no work after the shader
     bool none() const { return !alphaFunc && !fog; }
 };
 // The constant buffer (slot b1) the post process reads.

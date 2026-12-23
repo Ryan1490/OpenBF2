@@ -259,6 +259,17 @@ struct Level {
     std::vector<uint8_t> memory; // the D3D9 format; allocated at the first lock
 };
 
+// [CHOSEN, not recovered] The depth formats a Direct3D 9 driver compares when a shader reads them (hardware shadow maps). INTZ, DF24 and DF16
+// were made to read the depth itself.
+inline bool comparesDepth(D3DFORMAT format)
+{
+    switch (format) {
+    case D3DFMT_D16: case D3DFMT_D16_LOCKABLE: case D3DFMT_D15S1: case D3DFMT_D24X8: case D3DFMT_D24S8: case D3DFMT_D24X4S4:
+    case D3DFMT_D24FS8: case D3DFMT_D32: case D3DFMT_D32F_LOCKABLE: return true;
+    default: return false;
+    }
+}
+
 // Storage shared by a texture and its surfaces.
 struct Image {
     Device* device = nullptr;

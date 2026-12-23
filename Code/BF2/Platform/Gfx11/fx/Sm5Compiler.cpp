@@ -59,7 +59,7 @@ bool readCached(const std::string& path, bf2fx::Bytes& bytecode)
 void writeCached(const std::string& path, const bf2fx::Bytes& bytecode)
 {
     // written under another name first: a killed game leaves no half file behind
-    const std::string temporary = path + "." + std::to_string(GetCurrentProcessId());
+    const std::string temporary = path + "." + std::to_string(GetCurrentProcessId()) + "." + std::to_string(GetCurrentThreadId());
     {
         std::ofstream file(temporary, std::ios::binary);
         file.write(reinterpret_cast<const char*>(bytecode.data()), static_cast<std::streamsize>(bytecode.size()));
@@ -178,13 +178,15 @@ bool Sm5Backend::compileJob(const bf2fx::ShaderJob& job, const std::string& shad
 }
 
 bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,
-                     bf2fx::Bytes& linked, std::string& error)
+                     bf2fx::Bytes& linked, std::string& error, const std::vector<StageSampler>& depth)
 {
     const bf2fx::ShaderJob& job = source.job;
     if (!job.asmText.empty()) {
         bf2fx::Bytes d3d9;
         std::string hlsl;
-        if (!assembleBlock(job.asmText, d3d9, error) || !translatePs1(d3d9, 0, hlsl, error, &varyings)) return false;
+        unsigned depthStages = 0;
+        for (const StageSampler& s : depth) depthStages |= 1u << s.stage;
+        if (!assembleBlock(job.asmText, d3d9, error) || !translatePs1(d3d9, 0, hlsl, error, &varyings, depthStages)) return false;
         if (post.none()) return compileSm5(hlsl, "main", job.stage, linked, error);
         return compileSm5(hlsl + postWrapper(post, varyings, "main", "float4", ""), "bf2_post", job.stage, linked,
                           error);
@@ -209,6 +211,12 @@ bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& vary
         }
         wrapper += postWrapper(post, varyings, "bf2_link", returns, member);
         entry = "bf2_post";
+    }
+    if (!depth.empty()) {
+        std::string text, jobWrapper = job.wrapper;
+        const bool projected = job.profile == "ps_1_1" || job.profile == "ps_1_2" || job.profile == "ps_1_3";
+        if (!compareDepth(*source.text, *source.parsed, depth, projected, text, jobWrapper, error)) return false;
+        return compileSm5(kD3d9Math + text + jobWrapper + wrapper, entry, job.stage, linked, error);
     }
     return compileSm5(kD3d9Math + *source.text + job.wrapper + wrapper, entry, job.stage, linked, error);
 }

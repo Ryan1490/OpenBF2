@@ -49,6 +49,10 @@ void describePixel(const bf2fx::Bytes& code, PixelShader::Linked& out)
         D3D11_SHADER_INPUT_BIND_DESC b = {};
         r->GetResourceBindingDesc(i, &b);
         if (b.Type == D3D_SIT_SAMPLER) samplers.emplace_back(b.Name, b.BindPoint);
+        if (b.Type == D3D_SIT_SAMPLER) {
+            if (b.uFlags & D3D_SIF_COMPARISON_SAMPLER) out.compareStages |= 1u << b.BindPoint;
+            else out.samplers.push_back({ b.Name, b.BindPoint });
+        }
         if (b.Type == D3D_SIT_TEXTURE) textures.emplace_back(b.Name, b.BindPoint);
         if (b.Type == D3D_SIT_CBUFFER && b.BindPoint == 0) {
             D3D11_SHADER_BUFFER_DESC buffer = {};
@@ -379,6 +383,14 @@ bf2rhi::SamplerRef Device::samplerFor(const DWORD (&s)[14])
     return samplerBuild(s, slotCache);
 }
 
+const DWORD (&Device::samplerOf(uint32_t compareStages, uint32_t stage, const DWORD (&s)[14], DWORD (&plain)[14]))[14]
+{
+    if (!s[0] || (stage < 32 && (compareStages >> stage & 1))) return s;
+    std::memcpy(plain, s, sizeof plain);
+    plain[0] = 0;
+    return plain;
+}
+
 // The part of samplerFor that needs no device lock: the string key, the map and the sampler creation. The translation of deferred draws calls it
 // from the submit thread with the sampler state of its packet.
 bf2rhi::SamplerRef Device::samplerBuild(const DWORD (&s)[14], SamplerSlot* slotCache)
@@ -415,6 +427,7 @@ bf2rhi::SamplerRef Device::samplerBuild(const DWORD (&s)[14], SamplerSlot* slotC
     d.lodBias = asFloat(s[D3DSAMP_MIPMAPLODBIAS]);
     d.minLod = static_cast<float>(s[D3DSAMP_MAXMIPLEVEL]);
     d.noMips = s[D3DSAMP_MIPFILTER] == D3DTEXF_NONE;
+    d.compare = s[0] != 0;
     static const bool forceMip0 = std::getenv("BF2_DX_FORCEMIP0") != nullptr;   // [TEMP] every sampler reads level 0 only (trunk test); RETIRE-WHEN: trunk mip fault closed
     if (forceMip0) d.noMips = true;
     const DWORD c = s[D3DSAMP_BORDERCOLOR];
@@ -523,7 +536,18 @@ PixelShader::Linked* Device::linkPixel(PixelShader& pixel, VertexShader& vertex,
 PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader& vertex, const bf2gfx11::PostProcess& post)
 {
     const unsigned alphaBits = post.alphaFunc & 15, fogBits = post.fog & 15;
-    if (pixel.lastLinked && pixel.lastAlpha == alphaBits && pixel.lastFog == fogBits && pixel.lastLayout == vertex.layout)
+    if (!pixel.samplersRead) {
+        pixel.samplersRead = true;
+        if (pixel.source) {
+            PixelShader::Linked plain;
+            describePixel(pixel.code, plain);
+            pixel.samplers = plain.samplers;
+            for (const auto& s : pixel.samplers) pixel.samplerStages |= 1u << s.stage;
+        }
+    }
+    const unsigned depthBits = post.depthStages & pixel.samplerStages;
+    if (pixel.lastLinked && pixel.lastAlpha == alphaBits && pixel.lastFog == fogBits && pixel.lastDepth == depthBits &&
+        pixel.lastLayout == vertex.layout)
         return pixel.lastLinked;
     // one key per draw: build it in a reused buffer, not in fresh strings
     static thread_local std::string key;
@@ -532,21 +556,40 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
     key += static_cast<char>('0' + (post.alphaFunc & 15));
     key += ',';
     key += static_cast<char>('0' + (post.fog & 15));
+    if (depthBits) { key += ','; key += std::to_string(depthBits); }
     auto found = pixel.linked.find(key);
     if (found != pixel.linked.end()) {
         if (!found->second.shader) return nullptr;
-        pixel.lastLinked = &found->second; pixel.lastLayout = vertex.layout; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits;
+        pixel.lastLinked = &found->second; pixel.lastLayout = vertex.layout; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits;
         return &found->second;
     }
     PixelShader::Linked& out = pixel.linked[key];
     bf2fx::Bytes code;
     std::string error;
-    if (!bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, post, code, error)) {
+    bool made = false;
+    if (depthBits) {
+        // [CHOSEN, not recovered] A depth texture is bound where this shader reads: Direct3D 9 would compare (DepthSamplers.h).
+        std::vector<bf2gfx11::StageSampler> depth;
+        for (const auto& s : pixel.samplers) if (depthBits >> s.stage & 1) depth.push_back(s);
+        made = bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, post, code, error, depth);
+        if (made) {
+            describePixel(code, out);
+            // the other samplers must have kept their stages: the effect sets their textures by them
+            for (const auto& s : out.samplers)
+                for (const auto& before : pixel.samplers)
+                    if (s.name == before.name && s.stage != before.stage) made = false;
+            if (!made) { error = "a sampler moved"; out = PixelShader::Linked(); }
+        }
+        if (!made) log("shader link %s: its depth texture is read as it is, without the comparison: %s",
+                       pixel.source->job.function.c_str(), error.c_str());
+        error.clear();
+    }
+    if (!made && !bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, post, code, error)) {
         log("shader link %s: %s", pixel.source->job.function.c_str(), error.c_str());
         return nullptr;
     }
     out.shader = gpuRef_->createShader(bf2rhi::Stage::Pixel, code.data(), code.size());
-    describePixel(code, out);
+    if (!made) describePixel(code, out);
     {   // [TEMP] BF2_DX_ROWMASK=1: which cb0 rows each linked pixel shader reads (input of the draw merge key); one line per link, RETIRE-WHEN the merge code uses it
         static const bool rowMask = std::getenv("BF2_DX_ROWMASK") != nullptr;
         if (rowMask) {
@@ -560,7 +603,7 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
     }
     if (out.constantSize > pixel.linkedConstantMax.load(std::memory_order_relaxed)) pixel.linkedConstantMax.store(out.constantSize, std::memory_order_relaxed);
     if (!out.shader) return nullptr;
-    pixel.lastLinked = &out; pixel.lastLayout = vertex.layout; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits;
+    pixel.lastLinked = &out; pixel.lastLayout = vertex.layout; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits;
     return &out;
 }
 
@@ -756,6 +799,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         const DWORD table = rs[D3DRS_FOGTABLEMODE];
         post.fog = table == D3DFOG_LINEAR ? 2 : table == D3DFOG_EXP ? 3 : table == D3DFOG_EXP2 ? 4 : 1;
     }
+    for (uint32_t i = 0; i < kVertexStage0; ++i) post.depthStages |= state.sampler[i][0] << i;
     if (deferred_) return captureDraw(type, declaration, vs, ps, post);
     const unsigned long long linkStart = perfNow();
     PixelShader::Linked* linked = linkPixel(*ps, *vs, post);
@@ -1015,14 +1059,16 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         }
         const bf2rhi::TextureRef texture = t && t->image->texture ? t->image->texture : nullptr;
         emitTexture(stage, slot, readable(texture));
-        emitSampler(stage, slot, samplerFor(state.sampler[d3dStage]));
+        DWORD plain[14];
+        emitSampler(stage, slot, samplerFor(samplerOf(0, d3dStage, state.sampler[d3dStage], plain)));
     };
     for (const auto& s : linked->slots) {
         if (s.first >= 16) continue;
         BaseTexture* t = fromInterface(state.textures[s.first]);
         emitTexture(bf2rhi::Stage::Pixel, s.second,
                          readable(t && t->image->texture ? t->image->texture : black_));
-        emitSampler(bf2rhi::Stage::Pixel, s.first, samplerFor(state.sampler[s.first]));
+        DWORD plain[14];
+        emitSampler(bf2rhi::Stage::Pixel, s.first, samplerFor(samplerOf(linked->compareStages, s.first, state.sampler[s.first], plain)));
     }
     for (uint32_t i = 0; i < 4; ++i)
         if (state.textures[kVertexStage0 + i]) bind(bf2rhi::Stage::Vertex, i, kVertexStage0 + i);
@@ -1483,12 +1529,14 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
         if (s.first >= 16) continue;
         const bf2rhi::TextureRef& t = k.texture[s.first];
         emitTexture(bf2rhi::Stage::Pixel, s.second, readable(t ? t : black_));
-        emitSampler(bf2rhi::Stage::Pixel, s.first, samplerShared(s.first, k.sampler[s.first]));
+        DWORD plain[14];
+        emitSampler(bf2rhi::Stage::Pixel, s.first, samplerShared(s.first, samplerOf(linked->compareStages, s.first, k.sampler[s.first], plain)));
     }
     for (uint32_t i = 0; i < 4; ++i) {
         if (!k.vertexStageBound[i]) continue;
         emitTexture(bf2rhi::Stage::Vertex, i, readable(k.texture[kVertexStage0 + i]));
-        emitSampler(bf2rhi::Stage::Vertex, i, samplerShared(kVertexStage0 + i, k.sampler[kVertexStage0 + i]));
+        DWORD plain[14];
+        emitSampler(bf2rhi::Stage::Vertex, i, samplerShared(kVertexStage0 + i, samplerOf(0, kVertexStage0 + i, k.sampler[kVertexStage0 + i], plain)));
     }
     for (uint32_t s = 0; s < kStreams; ++s)
         if (k.stream[s].set) out.setVertexBuffer(s, k.stream[s].buffer, k.stream[s].offset, k.stream[s].stride);

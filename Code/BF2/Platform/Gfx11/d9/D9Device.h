@@ -108,6 +108,8 @@ public:
     struct Linked {
         bf2rhi::ShaderRef shader;
         std::vector<std::pair<uint32_t, uint32_t>> slots; // (D3D9 stage, texture register)
+        std::vector<bf2gfx11::StageSampler> samplers;     // by name, without those that compare
+        uint32_t compareStages = 0;           // stages whose sampler compares a depth texture
         uint32_t constantSize = 0;
         bool usesDeviceRegisters = false;     // asm block: cbuffer bf2_c is c0..c7
         std::vector<uint32_t> usedRows;       // [CHOSEN, not recovered] rows of cb0 the pixel shader reads (bit per 16 bytes); filled with BF2_DX_ROWMASK=1
@@ -116,7 +118,11 @@ public:
     std::map<std::string, Linked> linked;     // vertex layout + post process
     // Last successful lookup of linked: the same vertex layout + alpha test + fog again costs one string compare, no key and no map search.
     std::string lastLayout;
-    unsigned lastAlpha = 0, lastFog = 0;
+    unsigned lastAlpha = 0, lastFog = 0, lastDepth = 0;
+    // [CHOSEN, not recovered] The samplers of `code`, read once (samplersRead). Only the stages among them can ask for a version that compares.
+    std::vector<bf2gfx11::StageSampler> samplers;
+    uint32_t samplerStages = 0;
+    bool samplersRead = false;
     Linked* lastLinked = nullptr;
     HRESULT STDMETHODCALLTYPE GetFunction(void* out, UINT* size) override { return functionBytes(code, out, size); }
 };
@@ -156,7 +162,7 @@ enum : uint32_t { kStages = 20, kVertexStage0 = 16, kStreams = 8 };
 
 struct State {
     DWORD render[256] = {};
-    DWORD sampler[kStages][14] = {};
+    DWORD sampler[kStages][14] = {};          // [stage][0] is no D3DSAMP: 1 while the texture of the stage is a depth texture
     DWORD stage[8][33] = {};
     IDirect3DBaseTexture9* textures[kStages] = {};
     VertexBuffer* streams[kStreams] = {};
@@ -674,6 +680,8 @@ private:
     // costs one memcmp instead of a string key and a map lookup. BF2_DX_NOSAMPLERFAST=1 turns it off.
     struct SamplerSlot { DWORD key[14]; bf2rhi::SamplerRef ref; bool valid = false; };
     SamplerSlot samplerSlot_[kStages];
+    // The sampler state of a stage, as a comparison sampler only where the linked shader compares.
+    static const DWORD (&samplerOf(uint32_t compareStages, uint32_t stage, const DWORD (&s)[14], DWORD (&plain)[14]))[14];
     std::map<std::string, std::unique_ptr<VertexDeclaration>> fvfDeclarations_;
     std::map<std::string, VertexShader*> fixedVertex_;
     std::map<std::string, PixelShader*> fixedPixel_;

@@ -14,7 +14,9 @@ namespace bf2gfx11 {
 // `cubeStages` has bit n set when stage n is bound to a cube map. Returns false with a reason for an instruction
 // the translator does not know.
 // With `varyings` the inputs are declared as that vertex shader's outputs (see Sm5Link.h).
+// `depthStages` has bit n set when stage n is bound to a depth texture: it is compared (DepthSamplers.h), at the
+// coordinate divided by its w, as the effects ask with TextureTransformFlags = PROJECTED.
 bool translatePs1(const bf2fx::Bytes& bytecode, unsigned cubeStages, std::string& hlsl, std::string& error,
-                  const std::vector<Varying>* varyings = nullptr);
+                  const std::vector<Varying>* varyings = nullptr, unsigned depthStages = 0);
 
 } // namespace bf2gfx11
