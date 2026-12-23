@@ -68,6 +68,45 @@ float glare(float cosine, float cone)
 
 float dotSize(float distance) { return 0.004f + 0.0006f * (std::max)(0.0f, distance); }
 
+float goodFor(float distance) { return 0.05f + 0.002f * (std::max)(0.0f, distance); }
+
+float along(const float (&from)[3], const float (&way)[3], const float (&place)[3], const float (&normal)[3], float last)
+{
+    float into = 0.0f, apart = 0.0f;
+    for (int i = 0; i < 3; ++i)
+    {
+        into += normal[i] * way[i];
+        apart += normal[i] * (place[i] - from[i]);
+    }
+    if (std::fabs(into) < 0.02f)
+        return last;
+    const float far = apart / into;
+    return far > 0.0f && far < 2.0f * last + 1.0f ? far : last;
+}
+
+bool inPicture(const float (&a)[3], const float (&b)[3], float wide, float high, float room)
+{
+    if (a[2] < -room && b[2] < -room)
+        return false;
+    const float across = room * std::sqrt(1.0f + wide * wide), over = room * std::sqrt(1.0f + high * high);
+    for (const float side : { 1.0f, -1.0f })
+        if ((side * a[0] - wide * a[2] > across && side * b[0] - wide * b[2] > across) || (side * a[1] - high * a[2] > over && side * b[1] - high * b[2] > over))
+            return false;
+    return true;
+}
+
+std::vector<std::size_t> nextOnes(const std::vector<float>& waits, std::size_t most)
+{
+    std::vector<std::size_t> due;
+    for (std::size_t i = 0; i < waits.size(); ++i)
+        if (waits[i] >= 1.0f)
+            due.push_back(i);
+    const std::size_t count = (std::min)(most, due.size());
+    std::partial_sort(due.begin(), due.begin() + count, due.end(), [&waits](std::size_t a, std::size_t b) { return waits[a] > waits[b] || (waits[a] == waits[b] && a < b); });
+    due.resize(count);
+    return due;
+}
+
 } // namespace raymath
 } // namespace kits
 } // namespace hfe
