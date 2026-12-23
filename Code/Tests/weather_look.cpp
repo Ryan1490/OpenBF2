@@ -121,6 +121,31 @@ bool madeOutOfSight()
     return true;
 }
 
+// The light under a storm of sand: warm on the bluest of maps and as bright as before, with next to none of it straight from the sun.
+int lightInSand()
+{
+    const float blue[3] = { 0.44f, 0.67f, 0.84f }, sun[3] = { 1.0f, 0.95f, 0.85f };
+    const auto bright = [](const float* color) { return 0.3f * color[0] + 0.55f * color[1] + 0.15f * color[2]; };
+    weather::Levels levels;
+    const geom::clouds::Colours clear = geom::clouds::coloursFor(levels, blue, sun, 0.0f);
+    int wrong = clear.light[0] != 1.0f || clear.light[1] != 1.0f || clear.light[2] != 1.0f || geom::clouds::sunThroughSand(levels) != 1.0f;
+    levels.cloud = 0.4f;
+    levels.sand = 1.0f;
+    const geom::clouds::Colours dusty = geom::clouds::coloursFor(levels, blue, sun, 0.0f);
+    const float through = geom::clouds::sunThroughSand(levels), left = geom::clouds::skyGain(levels, 0.5f, 0.5f, 0.0f) * 0.5f + through * 0.5f;
+    wrong += dusty.light[0] < 1.3f * dusty.light[2] || std::fabs(bright(dusty.light) - 1.0f) > 0.02f;
+    wrong += through > 0.2f || left < 0.7f || left > 0.9f;
+    // A map that gives the light a colour means that one.
+    for (float& part : levels.paints[weather::OfLight].color)
+        part = 1.0f;
+    levels.paints[weather::OfLight].share = 1.0f;
+    const geom::clouds::Colours own = geom::clouds::coloursFor(levels, blue, sun, 0.0f);
+    wrong += own.light[0] != 1.0f || own.light[1] != 1.0f || own.light[2] != 1.0f;
+    std::printf("light in sand   %.2f %.2f %.2f, %.0f%% of the sun, %.0f%% of a clear day%s\n", dusty.light[0], dusty.light[1], dusty.light[2],
+                100.0f * through, 100.0f * left, wrong ? "  WRONG" : "");
+    return wrong;
+}
+
 } // namespace
 
 int main(int count, char** words)
@@ -161,7 +186,7 @@ int main(int count, char** words)
     const float fog[3] = { 0.62f, 0.68f, 0.74f }, sunColor[3] = { 1.0f, 0.93f, 0.8f };
     const float length = std::sqrt(0.55f * 0.55f + 0.62f * 0.62f + 0.4f * 0.4f);
     const Vec3 sun = { 0.55f / length, 0.62f / length, -0.4f / length };
-    int wrong = 0;
+    int wrong = lightInSand();
     for (const View& view : kViews)
     {
         bool wanted = count <= 4;

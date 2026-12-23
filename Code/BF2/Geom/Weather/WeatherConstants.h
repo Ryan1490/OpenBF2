@@ -98,7 +98,7 @@ inline void fillConstants(const Scene& scene, Constants& c)
     const bool shade = scene.shade && ground.shade[2] > 0.0f;
     const float steep = std::max(0.2f, look.sun.y);
     c[9][0] = look.skyShare;
-    c[9][1] = look.sunShare;
+    c[9][1] = look.sunShare * look.sunInSand;
     c[9][2] = look.sun.x / steep;
     c[9][3] = look.sun.z / steep;
     c[6][0] = shade ? ground.shade[0] + c[9][2] * scene.shadeHeight * ground.shade[2] : 0.0f;

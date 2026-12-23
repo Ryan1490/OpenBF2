@@ -77,7 +77,7 @@ All of the commands above work there, and these. They are for the map that is lo
 | `brightness` | 0.25 to 2 | Of the light and of all the colours that are worked out |
 | `hazeColor` | a colour | Of the horizon, the distance and the mist on the ground |
 | `cloudColor` | a colour | Of a closed sky, from below |
-| `lightColor` | a colour | Times the light that is left: `1/1/1` changes nothing, `1/0.9/0.75` is warm |
+| `lightColor` | a colour | Times the light that is left: `1/1/1` changes nothing, `1/0.9/0.75` is warm. Without one a storm of sand has the light in the colour of the sand |
 | `snowColor` | a colour | Of what lies on the ground and of the flakes: ash is `0.35/0.33/0.32` |
 | `sandColor` | a colour | Of a storm of sand, and of the horizon in it |
 | `color` | a colour | The haze, the clouds and the sand in one |
@@ -252,7 +252,8 @@ is not in it keeps its own weather in the mode `dynamic`.
   for the sand that lie on the ground, or on the water where there is some, thicker in hollows. From a hill or a plane one looks over them.
   The picture and the bots use the same numbers.
 - **A storm of sand** comes as a wall (`Weather::wall`), some hundred metres high. It shows over the horizon, crosses the map in half of the
-  time that the change takes, and leaves over the other horizon. The air before it stays clear; behind it one sees sixty metres.
+  time that the change takes, and leaves over the other horizon. The air before it stays clear; behind it one sees sixty metres. The light
+  there has the colour of the sand and four fifths of the strength of a clear day, an eighth of the sun's own: next to no shadows.
 - **A closed cover of clouds** (`layerIn`) hangs 380 to 480 metres over the highest ground of the map, low enough to fly into. Among the
   clouds one sees 150 metres; above them, 420 metres further up, it does not rain and the sun shines (`levelsAt` for a `Place`). A storm is
   2,200 metres deep. Clouds with gaps between them stay above whoever flies.
@@ -297,7 +298,8 @@ shown on this computer" there, and `RendDX9Rebuilt.log` says which of them it is
 What it needs is made behind the loading screen of a map that has a weather. On the others only the shaders are read; the first order for one there
 has the clouds made beside the game, at half of the cores, for a second or so. All of it is given back at the end of the level.
 
-- **Colours** (`weatherfx::Frame`): sun, sky, fog and water get those of the weather for the length of a picture, then theirs again. They follow
+- **Colours** (`weatherfx::Frame`): sun, sky, fog and water get those of the weather for the length of a picture, then theirs again. Who is under
+  water sees the map's own, as dark as the day has become, and no mist, snow or drops. They follow
   from those of the map: clouds take the blue out of a day, but not out of a night (`Colours::night`, from the brightness of its fog), and where
   the horizon is almost white they are darker than it. A thermal sight sees through all of it (of a mod whose
   shaders know one by a fog without red). So does the commander's live view from above, which the game takes the fog of the level out of: in a

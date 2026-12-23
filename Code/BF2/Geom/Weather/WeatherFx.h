@@ -138,6 +138,7 @@ struct Look
     float  over;                        // how much of them is below it, 0 to 1
     float  wet, cover;
     float  sunLeft, sunMean, trunks;    // what the clouds leave of the sun: over the camera, and on the whole
+    float  sunInSand;                   // and what sand in the air leaves of that
     float  skyShare, sunShare;          // of the light that a colour has baked in, a place under the sky and the sun is left so much
     float  groundSky;                   // how bright the light of the sky on the ground is, as its shader gets it
     Vec3   smoke;                       // the light that the map has for smoke and dust, on a clear day

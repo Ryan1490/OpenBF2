@@ -526,6 +526,7 @@ fx::Look lookAt(const weather::Weather& weather, const Vec3& eye, const Vec3& su
         const Vec3 place = { (std::fmod(i * 0.754877666f, 1.0f) - 0.5f) * 8000.0f, 0.0f, (std::fmod(i * 0.569840291f, 1.0f) - 0.5f) * 8000.0f };
         look.sunMean += geom::clouds::sunThrough(look.field, place, sun) / 64.0f;
     }
+    look.sunInSand = geom::clouds::sunThroughSand(look.levels);
     look.colours = geom::clouds::coloursFor(look.levels, fog, sunColor, look.over);
     std::memcpy(look.haze, look.colours.haze, sizeof(look.haze));
     look.skyShare = 0.45f;
@@ -746,11 +747,14 @@ int main(int count, char** words)
 
         const float cloud = look.levels.cloud, grey = 0.3f * ownSky[0] + 0.55f * ownSky[1] + 0.15f * ownSky[2];
         const float sunny = 0.5f * (0.3f * ownSun[0] + 0.55f * ownSun[1] + 0.15f * ownSun[2]);
-        const float strength = geom::clouds::skyGain(look.levels, grey, sunny, look.colours.night), share = 0.75f * cloud;      // `under` of WeatherFx.cpp
+        const float strength = geom::clouds::skyGain(look.levels, grey, sunny, look.colours.night);
+        const float share = 0.78f * (std::max)(cloud, look.levels.sand), direct = look.sunLeft * look.sunInSand;    // `under` and `lighted` of WeatherFx.cpp
+        const float* const light = look.colours.light;
         const float sight = weather::sightIn(look.levels) > 0.0f ? (std::min)(1600.0f, weather::sightIn(look.levels)) : hazy ? 610.0f : 1600.0f;
         const D3DXVECTOR4 eyeOf(eye.x, eye.y, eye.z, paints.empty() ? 0.0f : 1.0f), toSun(toLight.x, toLight.y, toLight.z, 0),
-            sky((ownSky[0] + (grey - ownSky[0]) * share) * strength, (ownSky[1] + (grey - ownSky[1]) * share) * strength, (ownSky[2] + (grey - ownSky[2]) * share) * strength, 0),
-            sunLight(ownSun[0] * look.sunLeft, ownSun[1] * look.sunLeft, ownSun[2] * look.sunLeft, 0), haze(look.haze[0], look.haze[1], look.haze[2], 1.0f / sight);
+            sky((ownSky[0] + (grey - ownSky[0]) * share) * strength * light[0], (ownSky[1] + (grey - ownSky[1]) * share) * strength * light[1],
+                (ownSky[2] + (grey - ownSky[2]) * share) * strength * light[2], 0),
+            sunLight(ownSun[0] * direct * light[0], ownSun[1] * direct * light[1], ownSun[2] * direct * light[2], 0), haze(look.haze[0], look.haze[1], look.haze[2], 1.0f / sight);
         constants[29][3] = 1.0f / (0.3f * sky.x + 0.55f * sky.y + 0.15f * sky.z);
         if (hazy)
             constants[23][3] = 0.9f;                        // nearly all its light is the sun's

@@ -144,14 +144,14 @@ bool g_coloured = false;
 
 inline bool same(const Vec3& a, const Vec3& b) { return a.x == b.x && a.y == b.y && a.z == b.z; }
 
-// How much of its colour the light has lost: in clouds, and as much in the fog. The blue of the night is that of the map, not of a sky.
+// How much of its colour the light has lost: in clouds, and as much in fog and in sand. The blue of the night is that of the map, not of a sky.
 inline float greyed()
 {
-    return 0.78f * std::max(g_look.levels.cloud, bounded(g_look.levels.fog, 0.0f, 1.0f))
+    return 0.78f * std::max(g_look.levels.cloud, bounded(std::max(g_look.levels.fog, g_look.levels.sand), 0.0f, 1.0f))
          * (1.0f - std::max(0.7f * g_look.colours.night, bounded(g_look.levels.mapColor, 0.0f, 1.0f)));
 }
 
-// In the light that the map gives this weather.
+// In the colour that the light has in this weather.
 inline Vec3 lighted(const Vec3& color)
 {
     const float* const light = g_look.colours.light;
@@ -232,7 +232,7 @@ float leftForGround()
         return 1.0f;
     g_look.skyShare = brightness(&under(sky).x) / own;
     g_look.sunShare = 0.5f * brightness(&sun.x) / own;
-    return g_look.skyShare + g_look.sunShare * g_look.sunLeft;
+    return g_look.skyShare + g_look.sunShare * g_look.sunLeft * g_look.sunInSand;
 }
 
 // Trees have a light of their own, most of it from the sky on many maps: under clouds they would shine beside a ground that has lost
@@ -256,10 +256,10 @@ Vec3 inTheOpen(const Vec3& own, float ground)
 void colour()
 {
     LightManager& lights = *g_LightManager;
-    const float ground = leftForGround();
-    const float trees = leftForTrees(lights.getTreeSunColor(), lights.getTreeAmbientColor(), times(lights.getTreeSunColor(), g_look.sunLeft),
+    const float ground = leftForGround(), direct = g_look.sunLeft * g_look.sunInSand;
+    const float trees = leftForTrees(lights.getTreeSunColor(), lights.getTreeAmbientColor(), times(lights.getTreeSunColor(), direct),
                                      under(lights.getTreeAmbientColor()), ground);
-    g_look.trunks = leftForTrees(lights.getStaticSunColor(), lights.getStaticSkyColor(), times(lights.getStaticSunColor(), g_look.sunLeft),
+    g_look.trunks = leftForTrees(lights.getStaticSunColor(), lights.getStaticSkyColor(), times(lights.getStaticSunColor(), direct),
                                  under(lights.getStaticSkyColor()), ground);
     for (int i = 0; i < kColourCount; ++i)
     {
@@ -267,9 +267,9 @@ void colour()
         Vec3 given = own;
         switch (kColours[i].light)
         {
-        case Sun:     given = times(own, g_look.sunLeft); break;     // our own shaders go by the shade of the clouds beside that
+        case Sun:     given = times(own, direct); break;     // our own shaders go by the shade of the clouds beside that
         case Sky:     given = under(own); break;
-        case TreeSun: given = times(own, trees * g_look.sunLeft); break;
+        case TreeSun: given = times(own, trees * direct); break;
         case TreeSky: given = times(under(own), trees); break;
         case Open:    given = inTheOpen(own, ground); g_look.smoke = own; break;
         }
@@ -285,14 +285,14 @@ void colour()
     g_look.groundSky = 0.5f * brightness(&g_groundSky.given.x);
     // Its shaders go by the shade of the clouds themselves.
     g_groundSun.own = *terrain()->getSunColor(&temporary);
-    g_groundSun.given = lighted(g_groundSun.own);
+    g_groundSun.given = lighted(times(g_groundSun.own, g_look.sunInSand));
     terrain()->setSunColor(g_groundSun.given.x, g_groundSun.given.y, g_groundSun.given.z);
     Vec4 temporary4;
     g_waterOwn = *terrain()->getWaterSpecularColor(&temporary4);
     g_waterGiven = g_waterOwn;
-    g_waterGiven.x *= g_look.sunLeft * g_look.colours.light[0];
-    g_waterGiven.y *= g_look.sunLeft * g_look.colours.light[1];
-    g_waterGiven.z *= g_look.sunLeft * g_look.colours.light[2];
+    g_waterGiven.x *= direct * g_look.colours.light[0];
+    g_waterGiven.y *= direct * g_look.colours.light[1];
+    g_waterGiven.z *= direct * g_look.colours.light[2];
     terrain()->setWaterSpecularColor(g_waterGiven.x, g_waterGiven.y, g_waterGiven.z, g_waterGiven.w);
     g_waterPaint = terrain()->getWaterColor();
     terrain()->setWaterColor(lighted(under(g_waterPaint)));
@@ -540,6 +540,7 @@ Frame::Frame(double seconds)
     else
         g_look.sunLeft += (left - g_look.sunLeft) * (1.0f - std::exp(-static_cast<float>(seconds) / 0.4f));
     g_look.sunMean = volume ? meanSun() : g_look.sunLeft;
+    g_look.sunInSand = clouds::sunThroughSand(g_look.levels);
     g_state.sunKnown = true;
 
     if (!g_state.leaves)
@@ -571,7 +572,7 @@ Frame::~Frame()
 }
 
 bool active() { return g_look.shown; }
-float sunLeft() { return g_look.shown ? g_look.sunLeft : 1.0f; }
+float sunLeft() { return g_look.shown ? g_look.sunLeft * g_look.sunInSand : 1.0f; }
 float trunkLight() { return g_look.shown ? g_look.trunks : 1.0f; }
 
 float leafWind(float shipped)
@@ -660,7 +661,7 @@ void forgetState()
     g_fog.known = g_seaA.known = g_seaB.known = false;
     g_bolts.clear();
     g_look = Look();
-    g_look.sunLeft = 1.0f;
+    g_look.sunLeft = g_look.sunInSand = 1.0f;
 }
 
 } // namespace weatherfx

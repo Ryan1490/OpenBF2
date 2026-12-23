@@ -261,14 +261,22 @@ float sunThrough(const Field& field, const Vec3& place, const Vec3& sun)
     return mixed(kShadeKeeps, 1.0f, std::exp(-all * 0.125f * through * field.loss * 0.45f));
 }
 
+float sunThroughSand(const weather::Levels& levels)
+{
+    const weather::Mist sand = weather::sandIn(levels);
+    return std::exp(-0.45f * sand.lost * sand.high);
+}
+
 float skyGain(const weather::Levels& levels, float sky, float sun, float night)
 {
     if (sky < 0.001f)
         return 1.0f;
-    const float own = sky + sun;
-    const float kept = std::pow(mixed(0.9f, 0.76f, bounded(levels.storm, 0.0f, 1.0f)), bounded(own, 0.4f, 1.0f) * (1.0f - 0.6f * night));
+    const float own = sky + sun, less = bounded(own, 0.4f, 1.0f) * (1.0f - 0.6f * night);
+    const float kept = std::pow(mixed(0.9f, 0.76f, bounded(levels.storm, 0.0f, 1.0f)), less);
     const float closed = bounded((kept * own - 0.08f * sun) / sky, 0.6f, 1.5f);         // the last is what thick clouds let through
-    return mixed(1.0f, closed, bounded(levels.cloud, 0.0f, 1.0f));
+    const float clouded = mixed(1.0f, closed, bounded(levels.cloud, 0.0f, 1.0f));
+    const float through = sunThroughSand(levels);
+    return mixed(clouded, bounded((std::pow(0.8f, less) * own - through * sun) / sky, 0.6f, 1.9f), 1.0f - through);
 }
 
 // What openbf2_clouds.fx makes of a bright colour, and back: it never gets to the end of the scale.
@@ -334,11 +342,17 @@ Colours coloursFor(const weather::Levels& levels, const float fog[3], const floa
         result.skyLight[k] = mixed(result.skyLight[k], unheld(clouds.color[k] * dark) / kFromBelow, there * clouds.share);
         result.sunLight[k] *= mixed(1.0f, clouds.color[k] / cloudy, there * clouds.share);
         result.within[k] = mixed(0.6f, 1.08f, over) * result.skyLight[k] + mixed(0.04f, 0.5f, over * over) * result.sunLight[k];
-        result.light[k] = brighter * mixed(1.0f, paints[weather::OfLight].color[k], there * paints[weather::OfLight].share);
         // The light of the day on it is about one and a half: what is painted is as bright as one sees it, but white stays white.
         const weather::Paint& snow = paints[weather::OfSnow];
         result.snow[k] = mixed(kSnow[k], snow.color[k] * (0.7f + 0.3f * std::pow(std::max(snow.color[k], 0.0f), 4.0f)), snow.share);
         result.flake[k] = mixed(1.0f, std::min(1.0f, snow.color[k] / kSnow[k]), snow.share);
+    }
+    // What comes through flying sand has its colour. A map that gives the light one means that.
+    const float dusty = brightness(result.dust);
+    for (int k = 0; k < 3; ++k)
+    {
+        const float hue = dusty > 0.02f ? std::min(1.6f, result.dust[k] / dusty) : 1.0f;
+        result.light[k] = brighter * mixed(mixed(1.0f, hue, 0.6f * sand), paints[weather::OfLight].color[k], there * paints[weather::OfLight].share);
     }
     return result;
 }

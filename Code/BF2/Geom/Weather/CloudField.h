@@ -52,6 +52,8 @@ void place(Field& field, const weather::Layer& layer, float top, float eye);
 // What of the sun comes through them to a place, 0 to 1. `sun`: the way to it.
 float sunThrough(const Field& field, const Vec3& place, const Vec3& sun);
 const float kShadeKeeps = 0.05f;        // of the sun, under the thickest
+// And what of it comes through the sand in the air: a storm of it leaves next to no shadows, and lights the day from all sides instead.
+float sunThroughSand(const weather::Levels& levels);
 
 // How much light of the sky a ground under these clouds gets, against what it has on a clear day: `sky` and `sun` are what each of the two
 // gives a ground in the open there. Clouds spread the light of the sun, so that the ground keeps most of its light; a storm takes more; a dark
