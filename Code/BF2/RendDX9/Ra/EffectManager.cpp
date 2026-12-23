@@ -600,8 +600,9 @@ void EffectManager::rebuildShaderDefines()
     // "AdaptiveTess_Y" is nvidia's documented alpha-to-coverage trigger - a magic FOURCC written
     // into a render state. On anything else the define falls back to PointSize, which is the same
     // trick played through a different state.
-    m_shaderDefines += isNvidia() ? "#define Alpha2Mask AdaptiveTess_Y \n"
-                                  : "#define Alpha2Mask PointSize \n";
+    // [CHOSEN, not recovered] And what a card of another maker has answered for: as in ShaderManager.cpp.
+    m_shaderDefines += isNvidia() || g_transparencyAAState == 0xB5u ? "#define Alpha2Mask AdaptiveTess_Y \n"
+                                                                    : "#define Alpha2Mask PointSize \n";
 
     // the shared transparency-AA codes, see transparencyAACode above.
     ::sprintf_s(line, "#define A2MEnable 0x%X \n", transparencyAACode(g_transparencyAAOn));

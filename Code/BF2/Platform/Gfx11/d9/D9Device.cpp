@@ -337,8 +337,20 @@ HRESULT Direct3D::CheckDeviceType(UINT, D3DDEVTYPE type, D3DFORMAT, D3DFORMAT ba
     return back == D3DFMT_X8R8G8B8 || back == D3DFMT_A8R8G8B8 || back == D3DFMT_UNKNOWN ? D3D_OK : D3DERR_NOTAVAILABLE;
 }
 
+bool knowsAlphaCoverage()
+{
+    static const bool on = [] { const char* v = std::getenv("BF2_DX_A2C"); return !v || v[0] != '0'; }();
+    return on;
+}
+
 HRESULT Direct3D::CheckDeviceFormat(UINT, D3DDEVTYPE, D3DFORMAT, DWORD usage, D3DRESOURCETYPE type, D3DFORMAT format)
 {
+    // Those of AMD say no, so that leaves are as thick with this layer as with the Direct3D 9 of the same card.
+    if (static_cast<DWORD>(format) == kAtoc) {
+        D3DADAPTER_IDENTIFIER9 card = {};
+        const bool amd = SUCCEEDED(GetAdapterIdentifier(0, 0, &card)) && card.VendorId == 0x1002;
+        return knowsAlphaCoverage() && !amd && !usage && type == D3DRTYPE_SURFACE ? D3D_OK : D3DERR_NOTAVAILABLE;
+    }
     // The answers of this PC's D3D9 runtime, so the engine takes the same paths as with D3D9.
     int use = -1;
     if (usage & D3DUSAGE_QUERY_POSTPIXELSHADER_BLENDING) use = 7;

@@ -832,6 +832,17 @@ uint32_t Device::targetsWithoutAlpha() const
     return mask;
 }
 
+// [CHOSEN, not recovered] Leaves and fences with soft edges. Where a program has written 'ATOC' to D3DRS_ADAPTIVETESS_Y, a Direct3D 9 driver of NVIDIA
+// makes the alpha test into coverage: the alpha says how many samples of a pixel the leaf takes, and none is thrown away for being below the reference.
+// Without the alpha test that state does nothing. AMD's word is 'A2M1' in D3DRS_POINTSIZE. The HUD and the last passes know one sample only.
+// BF2_DX_A2C=0 leaves the test, and Direct3D::CheckDeviceFormat says that there is no such thing.
+bool Device::alphaCovers(const DWORD (&rs)[256], const bf2rhi::PassDesc& pass)
+{
+    if (!knowsAlphaCoverage()) return false;
+    const bool asked = (rs[D3DRS_ADAPTIVETESS_Y] == kAtoc && rs[D3DRS_ALPHATESTENABLE]) || rs[D3DRS_POINTSIZE] == MAKEFOURCC('A', '2', 'M', '1');
+    return asked && pass.colorCount && pass.color[0].texture && pass.color[0].texture->samples > 1 && (pass.depth || rs[D3DRS_MULTISAMPLEANTIALIAS]);
+}
+
 // The pipeline of a draw, for prepareDraw and translateDraw. Empty when the graphics card refuses it.
 const bf2rhi::PipelineRef& Device::drawPipeline(const DWORD (&rs)[256], const bf2rhi::PassDesc& pass, D3DPRIMITIVETYPE type, const VertexShader& vs,
                                                 const PixelShader::Linked& linked, uint64_t layout, const std::vector<bf2rhi::VertexElement>& elements,
@@ -845,16 +856,18 @@ const bf2rhi::PipelineRef& Device::drawPipeline(const DWORD (&rs)[256], const bf
         D3DRS_ALPHABLENDENABLE, D3DRS_SRCBLEND, D3DRS_DESTBLEND, D3DRS_BLENDOP, D3DRS_SEPARATEALPHABLENDENABLE,
         D3DRS_SRCBLENDALPHA, D3DRS_DESTBLENDALPHA, D3DRS_BLENDOPALPHA,
         D3DRS_COLORWRITEENABLE, D3DRS_COLORWRITEENABLE1, D3DRS_COLORWRITEENABLE2, D3DRS_COLORWRITEENABLE3,
-        D3DRS_ADAPTIVETESS_Y, D3DRS_POINTSIZE, D3DRS_MULTISAMPLEMASK, D3DRS_MULTISAMPLEANTIALIAS };
+        D3DRS_MULTISAMPLEMASK, D3DRS_MULTISAMPLEANTIALIAS };
     PipelineInputs in;
     std::memset(&in, 0, sizeof in);
-    static_assert(sizeof kPipelineStates / sizeof kPipelineStates[0] <= sizeof in.render / sizeof in.render[0], "room for every state");
+    static_assert(sizeof kPipelineStates / sizeof kPipelineStates[0] < sizeof in.render / sizeof in.render[0], "room for every state and the coverage");
     const bf2rhi::TextureRef& depth = pass.depth;
     in.vertex = vs.shader->id;
     in.pixel = linked.shader ? linked.shader->id : 0;
     in.layout = layout;
     std::memcpy(in.frequency, frequency, sizeof in.frequency);
     for (size_t i = 0; i < sizeof kPipelineStates / sizeof kPipelineStates[0]; ++i) in.render[i] = rs[kPipelineStates[i]];
+    const bool covers = alphaCovers(rs, pass);
+    in.render[sizeof kPipelineStates / sizeof kPipelineStates[0]] = covers;
     for (uint32_t i = 0; i < pass.colorCount; ++i)
         if (pass.color[i].texture) in.color[i] = 1 + static_cast<uint32_t>(pass.color[i].texture->format);
     if (depth) in.depth = 1 + static_cast<uint32_t>(depth->format);
@@ -930,15 +943,7 @@ const bf2rhi::PipelineRef& Device::drawPipeline(const DWORD (&rs)[256], const bf
 
     for (uint32_t i = 0; i < pass.colorCount; ++i)
         if (pass.color[i].texture) d.colorFormats[i] = pass.color[i].texture->format;
-    // Transparency AA (alpha to coverage): the engine turns it on with a vendor render state, D3DRS_ADAPTIVETESS_Y = 'ATOC' (NVIDIA) or
-    // D3DRS_POINTSIZE = 'A2M1' (AMD), only while the target is multisampled. Named policy, BF2_DX_A2C=0 disables.
-    {
-        static const bool a2cOff = [] { const char* v = std::getenv("BF2_DX_A2C"); return v && v[0] == '0' && !v[1]; }();
-        const bool multisampled = pass.colorCount && pass.color[0].texture && pass.color[0].texture->samples > 1;
-        if (multisampled && !a2cOff &&
-            (rs[D3DRS_ADAPTIVETESS_Y] == 0x434F5441u /* 'ATOC' */ || rs[D3DRS_POINTSIZE] == 0x314D3241u /* 'A2M1' */))
-            d.blend.alphaToCoverage = true;
-    }
+    d.blend.alphaToCoverage = covers;
     if (depth) d.depthFormat = depth->format;
     d.samples = in.samples;
     if (d.samples > 1) d.sampleMask = rs[D3DRS_MULTISAMPLEMASK];
@@ -946,7 +951,6 @@ const bf2rhi::PipelineRef& Device::drawPipeline(const DWORD (&rs)[256], const bf
     // samples the first row and column of the screen would be covered by half.
     if (d.samples > 1 && !depth && !rs[D3DRS_MULTISAMPLEANTIALIAS]) {
         d.raster.pixelCentre = true;
-        d.blend.alphaToCoverage = false;
     }
     slot.pipeline = pipelineFor(pipelines_, *gpuRef_, d);
     slot.in = in;
@@ -1081,8 +1085,9 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
                          rs[D3DRS_ALPHATESTENABLE], rs[D3DRS_ALPHAFUNC], rs[D3DRS_ALPHAREF], rs[D3DRS_ALPHABLENDENABLE],
                          rs[D3DRS_SRCBLEND], rs[D3DRS_DESTBLEND], rs[D3DRS_ZENABLE], rs[D3DRS_ZWRITEENABLE], rs[D3DRS_CULLMODE]);
     }
+    const bf2rhi::PassDesc pass = drawPass();
     bf2gfx11::PostProcess post;
-    if (rs[D3DRS_ALPHATESTENABLE] && rs[D3DRS_ALPHAFUNC] != D3DCMP_ALWAYS) post.alphaFunc = rs[D3DRS_ALPHAFUNC];
+    if (rs[D3DRS_ALPHATESTENABLE] && rs[D3DRS_ALPHAFUNC] != D3DCMP_ALWAYS && !alphaCovers(rs, pass)) post.alphaFunc = rs[D3DRS_ALPHAFUNC];
     // D3D9 does not fog the output of a ps_3_0 shader
     const bool sm3 = ps->source && ps->source->job.profile.compare(0, 4, "ps_3") == 0;
     if (rs[D3DRS_FOGENABLE] && !sm3) {
@@ -1096,8 +1101,6 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
     perf.link += perfNow() - linkStart;
     if (!linked) { ++perf.dropLink; return false; }
 
-    // targets
-    const bf2rhi::PassDesc pass = drawPass();
     usePass(pass);
 
     // pipeline

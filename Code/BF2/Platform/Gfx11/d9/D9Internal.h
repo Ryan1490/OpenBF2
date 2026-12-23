@@ -318,6 +318,11 @@ inline bool comparesDepth(D3DFORMAT format)
     }
 }
 
+// [CHOSEN, not recovered] 'ATOC', the format by which a program asks a Direct3D 9 driver whether it makes the alpha test into coverage, and by which
+// it turns that on (Device::alphaCovers).
+constexpr DWORD kAtoc = MAKEFOURCC('A', 'T', 'O', 'C');
+bool knowsAlphaCoverage();      // D9Device.cpp; false with BF2_DX_A2C=0
+
 // Storage shared by a texture and its surfaces.
 struct Image {
     Device* device = nullptr;

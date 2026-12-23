@@ -725,6 +725,7 @@ private:
                                             const PixelShader::Linked& linked, uint64_t layout, const std::vector<bf2rhi::VertexElement>& elements,
                                             const UINT (&frequency)[kStreams], uint32_t x8Mask);
     uint32_t targetsWithoutAlpha() const;     // a bit per X8R8G8B8 target
+    static bool alphaCovers(const DWORD (&rs)[256], const bf2rhi::PassDesc& pass);     // the alpha test of this draw is made into coverage
     void finishDraw();
     void pixelProbe();
     const ElementPlan& planFor(VertexShader& vs, const VertexDeclaration& declaration);
