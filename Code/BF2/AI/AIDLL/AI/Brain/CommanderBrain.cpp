@@ -1329,7 +1329,7 @@ void askForSquads(Side& side, const std::vector<Squad>& squads, double time)
             request.at = squad.facts.at;
         }
         else if (squad.facts.men > 1 && !squad.facts.busy && squad.facts.speed < 5.0f && plan && !plan->owned && plan->length > tuning().Command_drop
-                 && !seatsNear(side.number, squad.facts.at, tuning().Board_furthest))
+                 && crewsServe() && !seatsNear(side.number, squad.facts.at, tuning().Board_furthest))
         {
             asset = command::AssetVehicle;
             request.at = squad.facts.at;

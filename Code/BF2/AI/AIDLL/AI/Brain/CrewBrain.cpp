@@ -1841,11 +1841,14 @@ struct Chance
     int seats;
 };
 
+// Nothing without the navigation mesh: it says whether one can drive away from there, and the crews need it to drive.
 std::vector<Chance> unused(int side, double time)
 {
+    std::vector<Chance> free;
+    if (!crewsServe())
+        return free;
     std::vector<unsigned int> handles;
     static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)->getAllInformation(handles, side, true, 0, 0);
-    std::vector<Chance> free;
     NavmeshSystem& mesh = NavmeshSystem::instance();
     for (std::size_t i = 0; i < handles.size(); ++i)
     {
