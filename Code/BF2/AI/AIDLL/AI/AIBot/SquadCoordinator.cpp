@@ -5,6 +5,7 @@
 #include "../../../../Platform/X87Compat.h" // [CHOSEN, not recovered] Native numeric backend policy.
 #endif
 #include "SquadCoordinator.h"
+#include "../Brain/CommanderBrain.h"
 #include "../AIUtils/EventArithmetic.h"
 #include "../AIUtils/SquadTickArithmetic.h"
 
@@ -434,7 +435,8 @@ void SquadCoordinator::updateRepairRequest(double time)
 // [RETIRE-WHEN: aidll-02-skeleton] Complete and validate the corresponding SquadCoordinator operation.
 void SquadCoordinator::updateNeedOrdersMessage(double time)
 {
-    if (IAIMain::m_instance->getSAI(m_side + 1)->isPlayerCommander() && !isSquadTakingFlag())
+    // [CHOSEN, not recovered] docs/bot-commander.md: beside a player at the post nobody asks for orders every 20 s.
+    if (!brain::commands(m_side + 1) && IAIMain::m_instance->getSAI(m_side + 1)->isPlayerCommander() && !isSquadTakingFlag())
     {
         const int orderState = m_i40;
         if (orderState == 0 || orderState == 2 || orderState == 4)

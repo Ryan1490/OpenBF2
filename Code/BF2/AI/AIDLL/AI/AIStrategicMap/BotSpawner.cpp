@@ -1,5 +1,6 @@
 #include "BotSpawner.h"
 #include "../Brain/CrewBrain.h"
+#include "../Brain/CommanderBrain.h"
 #include <cfloat>
 #include <cmath>
 // <iostream>'s ios_base::Init object, m_kitWeightVector and m_pointWeightVector, in that order, are
@@ -468,6 +469,9 @@ bool BotSpawner::isAllowedKit(SquadMember* member, KitType kit)
 int BotSpawner::findSuitableKit(const float*, const float*, const float*, const float*,
     AIStrategicObject* object, int side, Bot* bot)
 {
+    const int role = brain::roleOf(bot);    // [CHOSEN, not recovered] docs/bot-commander.md: his leader wants it, or his squad's mission does
+    if (role >= 0)
+        return role;
     GetRandomKit(bot->getSquadMember());
     const std::vector<IKitTemplate*>& templates =
         static_cast<IKitTemplateManager*>(CommonSingletonServer::m_iKitTemplateManager)->getAllTemplates();

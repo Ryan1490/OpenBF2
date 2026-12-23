@@ -1,6 +1,7 @@
 // [INFERRED] Source placement.
 
 #include "BFCommander.h"
+#include "../../../Game/Command/CommandServer.h"   // [CHOSEN, not recovered] docs/bot-commander.md
 
 #include "IAIObject.h"
 #include "AIPlayer.h"
@@ -47,6 +48,8 @@ void playCommanderMessage(int team, const char* name)
             team, messageId, voiceId, filterId);
 }
 }
+
+command::IDesk* BFCommander::desk() { return command::desk(); }
 
 // First wins in, exact match out.
 // BF2.exe 0x00825F00; bf2_w32ded.exe 0x00752C10.

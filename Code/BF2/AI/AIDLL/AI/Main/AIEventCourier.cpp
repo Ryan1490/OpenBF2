@@ -313,8 +313,10 @@ void AIEventCourier::event_appliedForCommander(int playerId)
 }
 
 // ELF 0x399060: the second argument's SAI gets SAI +0x4C setPlayerIsCommander(true), unguarded.
-void AIEventCourier::event_acceptedCommander(int, int side)
+void AIEventCourier::event_acceptedCommander(int playerId, int side)
 {
+    if (IBotManager::instance->getBotFromPlayerId(playerId))        // [CHOSEN, not recovered] docs/bot-commander.md: he is the strategy's own man
+        return;
     IAIMain::m_instance->getSAI(side)->setPlayerIsCommander(true);
 }
 

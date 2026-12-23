@@ -52,6 +52,7 @@ bool plants(Bot* bot, Information* target); // whether he may run at this one wi
 float targetFactor(Bot* bot, const SensedObject* target);
 // Whether another plan of ours may run instead (he travels or watches), and that one does.
 bool isIdle(BotMain* bot);
+bool isWorking(Bot* bot);                   // at an installation: the hands are the tool's (WorkBrain.h)
 void lend(BotMain* bot, bool lent);
 bool isLent(BotMain* bot);
 unsigned int aimedAt(BotMain* bot);         // whom he shoots at: another one needs another plan

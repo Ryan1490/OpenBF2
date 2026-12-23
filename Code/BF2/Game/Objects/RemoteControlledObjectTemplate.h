@@ -59,6 +59,9 @@ public:
     virtual IObject* createObject() const;
     virtual bool  makeScript(io::IStream*);      // complete, emits type/cooldown
 
+    // [CHOSEN, not recovered] docs/bot-commander.md: 1 artillery, 2 satellite, 3 UAV.
+    int getRcType() const { return rcType; }
+
 protected:
     /* 0x17C */ int   m_refCount;                 // read directly from addRef / getRef
 

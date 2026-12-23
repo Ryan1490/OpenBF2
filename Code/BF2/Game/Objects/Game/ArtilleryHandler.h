@@ -41,6 +41,10 @@ public:
     // the list header at +4 against its first node.
     bool hasArtilleryPieces() const { return !m_artillery.empty(); }
 
+    // [CHOSEN, not recovered] docs/bot-commander.md: seconds from one salvo to the next, and until requestFire takes another one.
+    float getSecondsBetween() const { return m_minIntervalTicks / 30.0f; }
+    float getSecondsLeft() const;
+
 private:
     void findHelperObjects(ArtilleryObjectStruct& artillery);
     bool calcArtilleryAngles(Vec3& from, Vec3& to, float velocity, float gravity,

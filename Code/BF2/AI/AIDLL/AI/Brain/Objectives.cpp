@@ -3,6 +3,7 @@
 #include "Objectives.h"
 
 #include "BrainWorld.h"
+#include "CommanderBrain.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/SquadCoordinator.h"
 #include "../AIKnowledge/IPIMobile.h"
@@ -11,6 +12,7 @@
 #include "../AIStrategicEntity/AIStrategicObjectManager.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../../../AIInterface/BFKnowledge/BFGame.h"
+#include "../../../../Game/Command/CommandDesk.h"
 
 namespace dice {
 namespace hfe {
@@ -91,6 +93,7 @@ Stake stake()
     Stake now;
     for (int side = 1; side <= 2; ++side)
         now.lives[side - 1] = game()->getTickets(side);
+    now.left = desk() ? desk()->roundLeft() : 0.0f;
     return now;
 }
 

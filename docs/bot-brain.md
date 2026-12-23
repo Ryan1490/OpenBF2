@@ -12,8 +12,8 @@ aiSettings.botDifficulty Veteran
 aiSettings.botDifficulty Impitoyable 2
 ```
 
-`aiSettings.commanderSystem Legacy|Advanced` exists too; nothing is behind it yet, and `Advanced` changes
-nothing.
+`aiSettings.commanderSystem Legacy|Advanced` adds the commander of a side and the orders of a player:
+[bot-commander.md](bot-commander.md).
 
 ## Why
 
@@ -25,6 +25,7 @@ competition knows that a soldier is under fire in the open, so he walks on, upri
 
 | Layer | Files (`Code/BF2/AI/AIDLL/AI/Brain`) | Job |
 |---|---|---|
+| Commander | `CommanderBrain`, `CommandRules.h`, `WorkBrain` | who goes where and why, the assets, orders of players ([bot-commander.md](bot-commander.md)) |
 | Squad | `SquadBrain` | turns the strategic order into tasks: travel, bounds, capture, hold |
 | Objectives | `Objectives` | what there is to do, whatever the mode |
 | Crews | `CrewBrain`, `CrewRules.h` | who rides in what on the ground, whom the driver waits for, where it stops |
@@ -42,7 +43,7 @@ competition knows that a soldier is under fire in the open, so he walks on, upri
 A squad reads a list of objectives (`Objective` in `BrainContracts.h`): what to do there, where, for which side, whether it
 is locked, open, armed or over, in which sector. No layer of the brain asks which mode is played. `Objectives.cpp` is the
 one place that fills the list. Today that is every flag of conquest, for both sides; a mode without a word of its own gets
-the same. `ObjectiveDestroy`, sectors, roles and `Stake` are there for modes that need them, and nothing sets them yet.
+the same. The commander reads roles, sectors and `Stake` (tickets and time left); `ObjectiveDestroy` is there for modes that need it.
 
 The arbiter takes the highest level that has an option worth doing, then the best score in that level; what runs
 already gets a bonus (`Arbiter.inertia`). Where a shipped behaviour does the job (firing, healing, boarding), the

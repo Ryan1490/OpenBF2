@@ -5,6 +5,7 @@
 #include "BrainRules.h"
 #include "BrainWorld.h"
 #include "SoldierBrain.h"
+#include "WorkBrain.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/BotNavigation.h"
 #include "../AIBot/SquadManager.h"
@@ -209,9 +210,40 @@ private:
     int m_key;
 };
 
+class UseTools : public BAPAction
+{
+public:
+    explicit UseTools(int patternId) : m_works(false)
+    {
+        m_patternId = patternId;
+        m_controls = 0;
+    }
+    virtual bool execute(Bot* bot, bool& ok, bool& failed)
+    {
+        ok = true;
+        failed = false;
+        const bool works = isWorking(bot);
+        if (works)
+            useTool(bot);
+        else if (m_works)
+        {
+            bot->getInput()->setInput(io::PIFire, 0.0f);
+            bot->getInput()->setInput(io::PIAltFire, 0.0f);
+        }
+        m_works = works;
+        return true;
+    }
+    virtual BAPStatementType getId() const { return BAPSTChangeWeapon; }
+    virtual bool hasDefault() { return true; }
+
+private:
+    bool m_works;
+};
+
 } // namespace
 
 BAPStatement* keepGun(int patternId) { return checkPointer(new KeepGun(patternId)); }
+BAPStatement* useTools(int patternId) { return checkPointer(new UseTools(patternId)); }
 
 BotScript* lookAsTold(Bot* bot)
 {

@@ -3,6 +3,7 @@
 // path: [INFERRED] filename in the attested SquadManager/ directory.
 
 #include "Squad.h"
+#include "../../Command/CommandServer.h"   // [CHOSEN, not recovered] docs/bot-commander.md
 
 #include "Team.h"
 #include "ISquadManager.h"                           // reset goes out through the global and back in
@@ -316,6 +317,7 @@ bool Squad::addToSquad(int playerId)
     player->setSquadId(m_squadId);
     player->setSquadInviteMask(player->getSquadInviteMask() & ~(1u << m_squadId));
     m_members.insert(playerId);
+    command::hasJoined(oldTeamId, m_squadId, playerId);     // [CHOSEN, not recovered] docs/bot-commander.md
 
     if (gameLogic->isServer())
     {
@@ -424,7 +426,7 @@ bool Squad::removeFromSquad(int playerId, bool skipScriptEvent, bool kicked)
         if (!m_members.empty())                                                 // +0x144
         {
             static_cast<ISquadManager*>(squadManager)->setSquadLeader(          // +0x38
-                player->getTeam(), m_squadId, *m_members.begin(), false);       // player unchecked
+                player->getTeam(), m_squadId, command::leaderAmong(m_members, *m_members.begin()), false);     // player unchecked
         }
         else
         {

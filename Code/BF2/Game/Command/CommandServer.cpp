@@ -1,0 +1,869 @@
+// [CHOSEN, not recovered] docs/bot-commander.md. See CommandServer.h.
+
+#include "CommandServer.h"
+
+#include "CommandEngine.h"
+#include "../Common/DataBlockManager.h"
+#include "../Common/IClientConnection.h"
+#include "../GameLogic/CombatArea.h"
+#include "../GameLogic/CombatAreaManager.h"
+#include "../GameLogic/SquadManager/ISquadManager.h"
+#include "../GameLogic/SquadManager/Squad.h"
+#include "../GameLogic/SquadManager/SquadManager.h"
+#include "../GameLogic/SquadManager/SquadOrder.h"
+#include "../GameLogic/SquadManager/Team.h"
+#include "../GameServer/GameServer.h"
+#include "../GameServer/ServerSettings.h"
+#include "../IGame.h"
+#include "../IGameLogic.h"
+#include "../Main/Game.h"
+#include "../Objects/Game/ArtilleryHandler.h"
+#include "../Objects/Game/CommanderToolsManager.h"
+#include "../Objects/Game/RemoteControlledObject.h"
+#include "../Objects/Game/SupplyDropManager.h"
+#include "../Objects/GameLogicComp/IArmorGLComp.h"
+#include "../Objects/IObject.h"
+#include "../Objects/IObjectTemplate.h"
+#include "../Objects/IPlayer.h"
+#include "../Objects/RemoteControlledObjectTemplate.h"
+#include "../../Core/Ids.h"
+#include "../../Core/System.h"
+#include "../../IO/Network/NetworkManager.h"
+#include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
+#include "../../Scene/Object/PlayerManager.h"
+
+#include <algorithm>
+#include <cmath>
+#include <cstring>
+#include <deque>
+#include <list>
+#include <map>
+
+namespace dice {
+namespace hfe {
+
+extern IBase* squadManager;
+
+namespace command {
+
+namespace {
+
+const int kTeams = 2, kHost = 255;
+const float kDropEvery = 59.900002f;        // seconds, of crates and of vehicles (SupplyDropManager, CommanderToolsManager)
+const float kDroneSees = 100.0f;            // metres: Bf2MenuMapNode::m_uavRadius
+const double kSends = 0.5;                  // seconds between two states to the same player
+
+struct Side
+{
+    bool had[kPosts];                       // it stood there at some time in this round
+    int vehicles;                           // that have been dropped, and when the last one was
+    double vehicleAt;
+    double droneUntil, scanUntil;           // when they are ready again, as far as time goes
+    bool droneUp, scanUp;
+    // the player at the post
+    int player;
+    double gesture;
+    bool ordered[10];
+    SquadOrder orders[10];
+    Side() { reset(); }
+    void reset()
+    {
+        for (int i = 0; i < kPosts; ++i)
+            had[i] = false;
+        for (int i = 0; i < 10; ++i)
+            ordered[i] = false;
+        vehicles = 0;
+        droneUntil = scanUntil = gesture = -1.0e9;
+        vehicleAt = 0.0;                    // as CommanderToolsManager: none in the first minute of the server
+        droneUp = scanUp = false;
+        player = -1;
+    }
+};
+
+struct Reader                               // a player who can read what we send
+{
+    bool answers = false, told = false;     // he has spoken; he has got the first word
+    double sent = -1.0e9;
+    std::string last;
+    Allowance allowance;
+    std::vector<Refusal> refusals;
+};
+
+bool s_serves = false;
+double s_last = 0.0, s_told = 0.0;
+Side s_sides[kTeams];
+std::map<int, Reader> s_readers;
+std::deque<PlayerOrder> s_orders;
+std::set<int> s_kept;
+TeamState s_states[kTeams];
+
+ISquadManager* squads() { return static_cast<ISquadManager*>(squadManager); }
+double now() { return g_system ? g_system->getExactTime() : 0.0; }
+bool isTeam(int team) { return team == 1 || team == 2; }
+world::IPlayer* playerOf(int id) { return id < 0 || !world::playerManager ? 0 : world::playerManager->getPlayerFromId(id); }
+bool isPlayer(world::IPlayer* player) { return player && !player->getIsAIPlayer(); }
+GameServer* server()
+{
+    return game ? static_cast<GameServer*>(static_cast<IGameServer*>(game->queryInterface(IID_IGameServer))) : 0;
+}
+
+world::IArmorGLComp* armourOf(world::IObject* object)
+{
+    world::IObject* const root = object ? world::getRootParent(object) : 0;
+    return root ? static_cast<world::IArmorGLComp*>(root->getArmorComponent()) : 0;
+}
+
+typedef std::map<unsigned int, world::IObject*> Remotes;
+const Remotes* remotes() { return gameLogic ? static_cast<const Remotes*>(gameLogic->getRemoteControlledObjectMap()) : 0; }
+
+// 1 guns, 2 satellite, 3 UAV: RemoteControlledObjectTemplate::rcType.
+int postOf(world::IObject* object)
+{
+    const int type = static_cast<const world::RemoteControlledObjectTemplate*>(object->getTemplate())->getRcType();
+    return type == 1 ? PostGuns : type == 2 ? PostSatellite : type == 3 ? PostUav : -1;
+}
+
+void lookAtPosts()
+{
+    const Remotes* const all = remotes();
+    for (Remotes::const_iterator it = all ? all->begin() : Remotes::const_iterator(); all && it != all->end(); ++it)
+    {
+        const int post = postOf(it->second), team = static_cast<world::RemoteControlledObject*>(it->second)->getTeam();
+        if (post >= 0 && isTeam(team))
+            s_sides[team - 1].had[post] = true;
+    }
+}
+
+bool stands(int team, int post)
+{
+    const Remotes* const all = remotes();
+    for (Remotes::const_iterator it = all ? all->begin() : Remotes::const_iterator(); all && it != all->end(); ++it)
+    {
+        if (postOf(it->second) != post || static_cast<world::RemoteControlledObject*>(it->second)->getTeam() != team)
+            continue;
+        world::IArmorGLComp* const armour = armourOf(it->second);
+        if (!armour || (!armour->isDestroyed() && armour->getHitPoints() > 0.0f))
+            return true;
+    }
+    return false;
+}
+
+// Their timers do not say how much is left: that is counted from when they are seen to start.
+void followTimers(int team, double time)
+{
+    const world::CommanderToolState* const tools =
+        world::commanderToolsManager ? world::commanderToolsManager->getToolStateForTeam(team) : 0;
+    if (!tools)
+        return;
+    Side& side = s_sides[team - 1];
+    Vec3 at = {0.0f, 0.0f, 0.0f};
+    const bool drone = tools->getUAVActive(&at), scan = tools->getScanActive();
+    if (drone && !side.droneUp)
+        side.droneUntil = time + gameLogic->getUAVActiveTime() + gameLogic->getUAVReloadTime();
+    if (scan && !side.scanUp)
+        side.scanUntil = time + gameLogic->getSatelliteScanActiveTime() + gameLogic->getSatelliteScanReloadTime();
+    side.droneUp = drone;
+    side.scanUp = scan;
+    if (tools->getDropVehicleCount() > side.vehicles)
+        side.vehicleAt = time;
+    side.vehicles = tools->getDropVehicleCount();
+}
+
+bool sameOrder(const SquadOrder& a, const SquadOrder& b)
+{
+    return a.orderId == b.orderId && a.targetNetId == b.targetNetId && std::fabs(a.points[0].x - b.points[0].x) < 0.01f
+           && std::fabs(a.points[0].z - b.points[0].z) < 0.01f;
+}
+
+// Whether the player at the post does anything: an order that was not there, or his eyes on the map from above.
+void followPlayer(int team, double time)
+{
+    Side& side = s_sides[team - 1];
+    const int commander = squads()->getCommander(team);
+    world::IPlayer* const player = playerOf(commander);
+    if (commander != side.player)
+    {
+        side.player = commander;
+        side.gesture = time;
+    }
+    if (!isPlayer(player))
+        return;
+    if (player->getOverheadCameraEnabled())
+        side.gesture = time;
+    for (int squad = 1; squad < 10; ++squad)
+    {
+        ISquadInfo* const info = squads()->getSquadInfo(team, squad);
+        SquadOrder* const order = info ? info->getCommanderOrders() : 0;
+        if (order && (!side.ordered[squad] || !sameOrder(*order, side.orders[squad])))
+            side.gesture = time;
+        side.ordered[squad] = order != 0;
+        if (order)
+            side.orders[squad] = *order;
+    }
+}
+
+void enqueue(int player, const std::string& text)
+{
+#if !DEDICATED
+    if (player == kHost)
+    {
+        received(text);                     // the host reads it where it was written
+        return;
+    }
+#endif
+    GameServer* const host = server();
+    IClientConnection* const connection = host ? host->getClient(player) : 0;
+    if (connection && connection->getDataBlockManager())
+        connection->getDataBlockManager()->enqueueDataBlock(kStateBlock, text.data(), static_cast<int>(text.size()));
+}
+
+int inTens(float metres) { return static_cast<int>(metres / 10.0f + 0.5f) * 10; }
+
+State stateFor(world::IPlayer* player)
+{
+    State state;
+    const int team = player->getTeam(), id = player->getId();
+    if (!isTeam(team))
+        return state;
+    const TeamState& all = s_states[team - 1];
+    const int commander = squads()->getCommander(team);
+    const bool commands = commander == id, leads = player->getIsSquadLeader() && player->getSquadId() > 0;
+    state.botCommands = commander >= 0 && !isPlayer(playerOf(commander));
+    state.assist = all.assist;
+    PostState posts[kPosts];
+    const Remotes* const objects = remotes();
+    for (int i = 0; i < kPosts; ++i)
+    {
+        posts[i].post = i;
+        posts[i].health = 0;
+    }
+    float left[kPosts] = {0.0f, 0.0f, 0.0f}, most[kPosts] = {0.0f, 0.0f, 0.0f};
+    for (Remotes::const_iterator it = objects ? objects->begin() : Remotes::const_iterator(); objects && it != objects->end(); ++it)
+    {
+        const int post = postOf(it->second);
+        if (post < 0 || static_cast<world::RemoteControlledObject*>(it->second)->getTeam() != team)
+            continue;
+        world::IArmorGLComp* const armour = armourOf(it->second);
+        const float health = armour ? std::max(armour->getHitPoints(), 0.0f) : 1.0f;
+        left[post] += health;
+        most[post] += armour ? armour->getMaxHitPoints() : 1.0f;
+        ++posts[post].total;
+        posts[post].standing += !armour || (!armour->isDestroyed() && health > 0.0f) ? 1 : 0;
+    }
+    for (int i = 0; i < kPosts; ++i)
+        if (s_sides[team - 1].had[i])
+        {
+            posts[i].health = most[i] > 0.0f ? static_cast<int>(std::ceil(left[i] / most[i] * 100.0f)) : 0;
+            state.posts.push_back(posts[i]);
+        }
+    if (commands)
+    {
+        for (int i = 0; i < kAssets; ++i)
+        {
+            AssetAnswer answer;
+            desk()->assetOf(team, i, answer);
+            if (std::string(answer.why) == "none")
+                continue;
+            TimerState timer;
+            timer.asset = i;
+            // The page counts down by itself: said again only when it starts, or is over.
+            timer.left = answer.left > 0.0f ? static_cast<int>(std::ceil(answer.left)) : 0;
+            timer.whole = static_cast<int>(answer.whole + 0.5f);
+            state.timers.push_back(timer);
+        }
+        state.squads = all.squads;
+        state.advice = all.advice;
+        state.repairs = all.repairs;
+    }
+    else if (leads)
+        for (std::size_t i = 0; i < all.squads.size(); ++i)
+            if (all.squads[i].squad == player->getSquadId())
+                state.squads.push_back(all.squads[i]);
+    for (std::size_t i = 0; i < state.squads.size(); ++i)
+    {
+        state.squads[i].metres = inTens(static_cast<float>(state.squads[i].metres));
+        state.squads[i].seconds = inTens(static_cast<float>(state.squads[i].seconds));
+    }
+    for (std::size_t i = 0; leads && i < all.bots.size(); ++i)
+    {
+        world::IPlayer* const bot = playerOf(all.bots[i].player);
+        if (bot && bot->getTeam() == team && bot->getSquadId() == player->getSquadId())
+            state.bots.push_back(all.bots[i]);
+    }
+    const std::list<world::IPlayer*>& mates = world::playerManager->getPlayers(team);
+    for (std::list<world::IPlayer*>::const_iterator it = mates.begin(); it != mates.end(); ++it)
+        if ((*it)->getIsManDown() && (commands || (player->getSquadId() > 0 && (*it)->getSquadId() == player->getSquadId())))
+        {
+            DownState down;
+            down.player = (*it)->getId();
+            down.seconds = static_cast<int>(std::ceil(std::max((*it)->getManDownTimeLeft(), 0.0f)));
+            state.downs.push_back(down);
+        }
+    return state;
+}
+
+// Without the countdowns: those alone are no news.
+std::string newsOf(State state)
+{
+    for (std::size_t i = 0; i < state.timers.size(); ++i)
+        state.timers[i].left = state.timers[i].left > 0 ? 1 : 0;
+    for (std::size_t i = 0; i < state.downs.size(); ++i)
+        state.downs[i].seconds = 0;
+    for (std::size_t i = 0; i < state.advice.size(); ++i)
+        state.advice[i].left = 0;
+    for (std::size_t i = 0; i < state.squads.size(); ++i)
+        state.squads[i].seconds = 0;
+    return write(state);
+}
+
+void tell(double time)
+{
+    if (time - s_told < 0.2 && time >= s_told)
+        return;
+    s_told = time;
+    const std::list<world::IPlayer*> all = world::playerManager->getPlayers();
+    for (std::list<world::IPlayer*>::const_iterator it = all.begin(); it != all.end(); ++it)
+    {
+        world::IPlayer* const player = *it;
+        if (!isPlayer(player))
+            continue;
+        Reader& reader = s_readers[player->getId()];
+#if !DEDICATED
+        reader.answers = reader.answers || player->getId() == kHost;
+#endif
+        if (!reader.told)
+        {
+            // Who does not know the block throws it away and never hears of it again.
+            reader.told = true;
+            State first;
+            enqueue(player->getId(), write(first));
+        }
+        if (!reader.answers || time - reader.sent < kSends)
+            continue;
+        State state = stateFor(player);
+        const std::string news = newsOf(state);
+        if (news == reader.last && reader.refusals.empty())
+            continue;
+        state.refusals.swap(reader.refusals);
+        reader.last = news;
+        reader.sent = time;
+        enqueue(player->getId(), write(state));
+    }
+    for (std::map<int, Reader>::iterator it = s_readers.begin(); it != s_readers.end();)
+        if (!playerOf(it->first))
+            s_readers.erase(it++);
+        else
+            ++it;
+}
+
+bool isInside(const Vec3& at)
+{
+    CombatAreaManager* const areas = CombatAreaManager::getInstance();
+    std::vector<CombatArea*> all;
+    if (!areas)
+        return true;
+    areas->getAiCombatAreas(all);
+    return all.empty() || areas->isAiPositionInside(at, all);
+}
+
+class Desk : public IDesk
+{
+public:
+    virtual void serve(bool on)
+    {
+        const double time = now();
+        if (on != s_serves || time < s_last - 1.0)
+        {
+            for (int i = 0; i < kTeams; ++i)
+            {
+                s_sides[i].reset();
+                s_states[i] = TeamState();
+            }
+            s_orders.clear();
+            s_kept.clear();
+            s_readers.clear();              // a client forgets when it leaves a map: everybody hears the first word again
+        }
+        s_serves = on;
+        s_last = time;
+        if (!on || !gameLogic || !gameLogic->isServer() || !squadManager || !world::playerManager)
+            return;
+        lookAtPosts();
+        for (int team = 1; team <= kTeams; ++team)
+        {
+            followTimers(team, time);
+            followPlayer(team, time);
+        }
+        tell(time);
+    }
+
+    virtual void assetOf(int team, int asset, AssetAnswer& answer)
+    {
+        answer = AssetAnswer();
+        const world::CommanderToolState* const tools =
+            isTeam(team) && world::commanderToolsManager ? world::commanderToolsManager->getToolStateForTeam(team) : 0;
+        if (!tools || !gameLogic)
+            return;
+        const Side& side = s_sides[team - 1];
+        const double time = now();
+        const int post = asset == AssetScan ? PostSatellite : asset == AssetDrone ? PostUav : asset == AssetArtillery ? PostGuns : -1;
+        if (post >= 0 && !side.had[post])
+            return;                         // "none"
+        bool ready = true;
+        if (asset == AssetScan || asset == AssetDrone)
+        {
+            const bool scan = asset == AssetScan;
+            answer.whole = scan ? gameLogic->getSatelliteScanActiveTime() + gameLogic->getSatelliteScanReloadTime()
+                                : gameLogic->getUAVActiveTime() + gameLogic->getUAVReloadTime();
+            answer.left = static_cast<float>((scan ? side.scanUntil : side.droneUntil) - time);
+            ready = scan ? tools->getScanIsReady() : tools->getUAVIsReady();
+        }
+        else if (asset == AssetArtillery)
+        {
+            world::ArtilleryHandler* const guns =
+                world::artilleryManager ? world::artilleryManager->getHandler(static_cast<unsigned char>(team)) : 0;
+            if (!guns)
+                return;
+            answer.whole = guns->getSecondsBetween();
+            answer.left = guns->getSecondsLeft();
+            ready = answer.left <= 0.0f;
+        }
+        else if (asset == AssetCrate)
+        {
+            if (!world::supplyDropManager)
+                return;
+            answer.whole = kDropEvery;
+            answer.left = kDropEvery - static_cast<float>(time - world::supplyDropManager->m_lastDropTimes[team - 1]);
+            ready = answer.left <= 0.0f;
+        }
+        else
+        {
+            const std::string& name = gameLogic->getTeamDropVehicle(team);
+            if (name.empty() || !world::objectTemplateManager->getTemplate(name) || gameLogic->getNumDropVehiclesForTeam(team) <= 0)
+                return;
+            answer.whole = kDropEvery;
+            answer.left = kDropEvery - static_cast<float>(time - side.vehicleAt);
+            ready = answer.left <= 0.0f;
+            if (tools->getDropVehicleCount() >= gameLogic->getNumDropVehiclesForTeam(team))
+            {
+                answer.why = "empty";
+                return;
+            }
+        }
+        answer.left = std::max(answer.left, 0.0f);
+        const bool lost = post >= 0 && !stands(team, post);
+        answer.ready = ready && !lost;
+        answer.why = lost ? "destroyed" : ready ? "" : "cooldown";
+    }
+
+    virtual const char* useAsset(int team, int asset, const Vec3& at)
+    {
+        AssetAnswer answer;
+        assetOf(team, asset, answer);
+        if (!answer.ready)
+            return answer.why;
+        world::CommanderToolState* const tools = world::commanderToolsManager->getToolStateForTeam(team);
+        Vec2 on;
+        on.x = at.x;
+        on.y = at.z;
+        if (asset == AssetScan)
+        {
+            // Whoever holds the post sees it on his map; without anybody there it is the side's all the same.
+            const int commander = squads()->getCommander(team);
+            if (isPlayer(playerOf(commander)))
+                world::commanderToolsManager->handleSatelliteEvent(commander);
+            else
+                tools->startScan();
+            return tools->getScanActive() ? 0 : "cooldown";
+        }
+        if (asset == AssetDrone)
+        {
+            world::commanderToolsManager->handleUAVEvent(at, team);
+            Vec3 where = {0.0f, 0.0f, 0.0f};
+            return tools->getUAVActive(&where) ? 0 : "cooldown";
+        }
+        if (asset == AssetArtillery)
+        {
+            world::ArtilleryHandler* const guns = world::artilleryManager->getHandler(static_cast<unsigned char>(team));
+            if (!guns->setTarget(on))
+                return "range";
+            guns->requestFire();
+            return guns->getSecondsLeft() > 0.0f ? 0 : "cooldown";
+        }
+        if (asset == AssetCrate)
+            return world::supplyDropManager->requestSupplyDrop(static_cast<unsigned char>(team), on) ? 0 : "cooldown";
+        const int before = tools->getDropVehicleCount();
+        world::commanderToolsManager->handleDropVehicleEvent(at, team);
+        return tools->getDropVehicleCount() > before ? 0 : "cooldown";
+    }
+
+    virtual void installations(std::vector<Installation>& all)
+    {
+        all.clear();
+        const Remotes* const objects = remotes();
+        for (Remotes::const_iterator it = objects ? objects->begin() : Remotes::const_iterator(); objects && it != objects->end(); ++it)
+        {
+            Installation one;
+            one.post = postOf(it->second);
+            one.side = static_cast<world::RemoteControlledObject*>(it->second)->getTeam();
+            if (one.post < 0 || !isTeam(one.side))
+                continue;
+            world::IObject* const root = world::getRootParent(it->second);
+            world::IArmorGLComp* const armour = armourOf(it->second);
+            one.object = it->first;
+            one.at = root->getAbsolutePosition();
+            one.health = armour && armour->getMaxHitPoints() > 0.0f
+                             ? std::max(armour->getHitPoints(), 0.0f) / armour->getMaxHitPoints() : 1.0f;
+            one.destroyed = armour && (armour->isDestroyed() || !(armour->getHitPoints() > 0.0f));
+            all.push_back(one);
+        }
+    }
+
+    virtual void sightings(int team, std::vector<Sighting>& all)
+    {
+        all.clear();
+        const world::CommanderToolState* const tools =
+            isTeam(team) && world::commanderToolsManager ? world::commanderToolsManager->getToolStateForTeam(team) : 0;
+        Vec3 drone = {0.0f, 0.0f, 0.0f};
+        const bool sees = tools && tools->getUAVActive(&drone), scans = tools && tools->getScanActive();
+        if (!sees && !scans)
+            return;
+        const std::list<world::IPlayer*>& enemies = world::playerManager->getPlayers(3 - team);
+        for (std::list<world::IPlayer*>::const_iterator it = enemies.begin(); it != enemies.end(); ++it)
+        {
+            world::IPlayer* const enemy = *it;
+            world::IObject* const vehicle = enemy->getIsAlive() && !enemy->getIsManDown() ? enemy->getVehicle() : 0;
+            if (!vehicle)
+                continue;
+            Sighting one;
+            one.at = world::getRootParent(vehicle)->getAbsolutePosition();
+            const float x = one.at.x - drone.x, z = one.at.z - drone.z;
+            one.wide = !(sees && x * x + z * z < kDroneSees * kDroneSees);
+            if (one.wide && !scans)
+                continue;
+            one.player = enemy->getId();
+            one.soldier = vehicle->queryInterface(world::IID_ISoldier) != 0;
+            all.push_back(one);
+        }
+    }
+
+    virtual float scanSeconds() { return gameLogic ? gameLogic->getSatelliteScanVisibleTime() : 0.0f; }
+
+    virtual int commanderOf(int team)
+    {
+        const int commander = squadManager && isTeam(team) ? squads()->getCommander(team) : -1;
+        if (commander < 0 || playerOf(commander))
+            return commander;
+        squads()->setCommander(team, -1);   // a bot who has been taken out of the match to make room for a player
+        return -1;
+    }
+
+    virtual bool isElecting(int team)
+    {
+        const Team* const one = squadManager && isTeam(team) ? static_cast<SquadManager*>(squads())->getTeam(team) : 0;
+        return one && (one->m_commanderManager.m_proposedCommander >= 0 || !one->m_commanderManager.m_applicants.empty());
+    }
+
+    virtual bool takePost(int team, int player)
+    {
+        world::IPlayer* const bot = playerOf(player);
+        if (!squadManager || !isTeam(team) || !bot || bot->getTeam() != team || squads()->getCommander(team) != -1)
+            return false;
+        squads()->setCommander(team, player);
+        return squads()->getCommander(team) == player;
+    }
+
+    virtual void leavePost(int team)
+    {
+        if (squadManager && isTeam(team) && squads()->getCommander(team) >= 0 && !isPlayer(playerOf(squads()->getCommander(team))))
+            squads()->setCommander(team, -1);
+    }
+
+    virtual float quietFor(int team) { return isTeam(team) ? static_cast<float>(now() - s_sides[team - 1].gesture) : 0.0f; }
+
+    virtual void ordersOf(int team, int squad, SquadOrders& orders)
+    {
+        orders = SquadOrders();
+        ISquadInfo* const info = squadManager && isTeam(team) && squad > 0 && squad < 10 ? squads()->getSquadInfo(team, squad) : 0;
+        if (!info)
+            return;
+        if (const SquadOrder* const order = info->getCommanderOrders())
+        {
+            orders.byCommander = true;
+            orders.commanderOrder = order->orderId;
+            orders.commanderPlace = order->points[0];
+        }
+        if (const SquadOrder* const order = info->getSquadOrders())
+        {
+            orders.byLeader = true;
+            orders.leaderOrder = order->orderId;
+            orders.leaderPlace = order->points[0];
+        }
+    }
+
+    virtual void clearCommanderOrder(int team, int squad)
+    {
+        if (squadManager && isTeam(team) && squad > 0)
+            squads()->setIsAccepted(team, squad, false, static_cast<OrderType>(1), static_cast<SquadOrderType>(5), false);
+    }
+
+    virtual bool nextOrder(PlayerOrder& order)
+    {
+        if (s_orders.empty())
+            return false;
+        order = s_orders.front();
+        s_orders.pop_front();
+        return true;
+    }
+
+    virtual const char* order(int player, int team, const std::string& line)
+    {
+        Order one;
+        const char* const why = !read(line, one) ? "nonsense" : judge(player, team, one);
+        if (why && player >= 0)
+        {
+            refuse(player, orderName(one.kind), why);
+            world::IPlayer* const who = playerOf(player);
+            if (who && std::strcmp(why, "rate") != 0 && s_orders.size() < 200)
+            {
+                PlayerOrder told;           // for the log
+                told.player = player;
+                told.team = who->getTeam();
+                told.order = one;
+                told.refused = why;
+                s_orders.push_back(told);
+            }
+        }
+        return why;
+    }
+
+    virtual void refuse(int player, const char* what, const char* why)
+    {
+        std::vector<Refusal>& mine = s_readers[player].refusals;
+        if (!playerOf(player) || mine.size() >= 8)
+            return;
+        Refusal one;
+        one.what = what;
+        one.why = why;
+        mine.push_back(one);
+    }
+
+    virtual void answered(int team, int squad, int asset)
+    {
+        const int type = asset == AssetArtillery ? 0 : asset == AssetDrone ? 1 : asset == AssetVehicle ? 2 : asset == AssetCrate ? 3 : -1;
+        if (squadManager && isTeam(team) && squad > 0 && type >= 0)
+            squads()->setIsAccepted(team, squad, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(type), false);
+    }
+
+    virtual int squadOf(int player)
+    {
+        world::IPlayer* const one = playerOf(player);
+        return one ? one->getSquadId() : 0;
+    }
+
+    virtual bool isKept(int player) { return s_kept.count(player) != 0; }
+
+    virtual void publish(int team, const TeamState& state)
+    {
+        if (isTeam(team))
+            s_states[team - 1] = state;
+    }
+
+    virtual float roundLeft()
+    {
+        const int ends = gameLogic ? static_cast<int>(gameLogic->getNextStateChangeAtTick()) : 0;
+        return ends > 0 && serverSettings && serverSettings->m_timeLimit > 0
+                   ? std::max((ends - WorldPref::getTickCount()) / 30.0f, 0.0f) : 0.0f;
+    }
+
+private:
+    // Whether he may, and what he means: 0 when it has been put with the others.
+    const char* judge(int player, int team, Order order)
+    {
+        if (!s_serves || !squadManager)
+            return "off";
+        world::IPlayer* const who = playerOf(player);
+        if (player >= 0)
+        {
+            if (!isPlayer(who) || !isTeam(who->getTeam()))
+                return "rank";
+            if (!s_readers[player].allowance.spend(now()))
+                return "rate";
+            team = who->getTeam();
+        }
+        if (!isTeam(team))
+            return "rank";
+        PlayerOrder one;
+        one.player = player;
+        one.team = team;
+        const bool commander = player < 0 || squads()->getCommander(team) == player;
+        const int his = who ? who->getSquadId() : 0;
+        const bool leader = who && who->getIsSquadLeader() && his > 0;
+        if (order.kind == OrderToSquad)
+        {
+            if (order.who < 1 || order.who > 9 || !world::playerManager->getNrOfPlayersInSquad(team, order.who))
+                return "nobody";
+            if (!commander && !(leader && his == order.who))
+                return "rank";
+            one.squad = order.who;
+            one.commands = commander;
+        }
+        else if (order.kind == OrderToBot || order.kind == OrderStance || order.kind == OrderRole || order.kind == OrderKeep)
+        {
+            if (player >= 0 && !leader)
+                return "rank";
+            world::IPlayer* const bot = playerOf(order.who);
+            if (order.who != kEveryone && (!bot || !bot->getIsAIPlayer() || bot->getTeam() != team))
+                return "nobody";
+            if (player >= 0 && bot && bot->getSquadId() != his)
+                return "rank";              // one of his own only
+            one.squad = bot ? bot->getSquadId() : his;
+            if (order.who == kEveryone && player < 0)
+                return "nobody";            // whose, the console does not say
+        }
+        else if (!commander)
+            return "rank";
+        else
+            one.commands = true;
+        if (order.object >= 0)
+        {
+            // What moves may be somewhere his team does not know: only what is built there has a number that counts.
+            world::IObject* const object = io::networkManager ? io::networkManager->getObject(static_cast<unsigned short>(order.object)) : 0;
+            if (!object || !isInstallation(object))
+                return "object";
+            const Vec3 at = world::getRootParent(object)->getAbsolutePosition();
+            order.x = at.x;
+            order.y = at.y;
+            order.z = at.z;
+            order.hasPlace = true;
+        }
+        if (order.hasPlace)
+        {
+            const Vec3 at = {order.x, order.y, order.z};
+            if (!isInside(at))
+                return "place";
+        }
+        if (order.kind == OrderKeep)
+        {
+            const std::list<world::IPlayer*>& mates = world::playerManager->getPlayersInSquad(team, one.squad);
+            for (std::list<world::IPlayer*>::const_iterator it = mates.begin(); it != mates.end(); ++it)
+                if ((*it)->getIsAIPlayer() && (order.who == kEveryone || order.who == (*it)->getId()))
+                {
+                    if (order.yes)
+                        s_kept.insert((*it)->getId());
+                    else
+                        s_kept.erase((*it)->getId());
+                }
+            return 0;
+        }
+        if (commander && player >= 0)
+            s_sides[team - 1].gesture = now();
+        if (s_orders.size() > 200)
+            return "rate";
+        one.order = order;
+        s_orders.push_back(one);
+        return 0;
+    }
+
+    static bool isInstallation(world::IObject* object)
+    {
+        world::IObject* const root = world::getRootParent(object);
+        const Remotes* const all = remotes();
+        for (Remotes::const_iterator it = all ? all->begin() : Remotes::const_iterator(); all && it != all->end(); ++it)
+            if (postOf(it->second) >= 0 && world::getRootParent(it->second) == root)
+                return true;
+        return false;
+    }
+};
+
+} // namespace
+
+IDesk* desk()
+{
+    static Desk one;
+    return &one;
+}
+
+// Not for longer than the AI speaks: a level without it, or somebody else's server, is as in retail.
+bool serves()
+{
+    const double since = now() - s_last;
+    return s_serves && gameLogic && gameLogic->isServer() && since > -1.0 && since < 5.0;
+}
+
+bool makesRoom(int team, int squad, int player)
+{
+    if (!serves() || !isPlayer(playerOf(player)))
+        return false;
+    const std::list<world::IPlayer*> mates = world::playerManager->getPlayersInSquad(team, squad);
+    world::IPlayer* goes = 0;
+    for (std::list<world::IPlayer*>::const_iterator it = mates.begin(); it != mates.end(); ++it)
+        if ((*it)->getIsAIPlayer() && !s_kept.count((*it)->getId()) && (!goes || goes->getIsSquadLeader()))
+            goes = *it;
+    if (!goes)
+        return false;
+    squads()->removeFromSquad(team, squad, goes->getId(), false);
+    return true;
+}
+
+int leaderAmong(const std::set<int>& members, int first)
+{
+    if (serves())
+        for (std::set<int>::const_iterator it = members.begin(); it != members.end(); ++it)
+            if (isPlayer(playerOf(*it)))
+                return *it;
+    return first;
+}
+
+void hasJoined(int team, int squad, int player)
+{
+    if (!serves() || squad <= 0)
+        return;
+    world::IPlayer* const joins = playerOf(player);
+    if (!isPlayer(joins))
+    {
+        s_kept.erase(player);               // whoever wanted him to stay was his leader somewhere else
+        return;
+    }
+    const int leader = squads()->getSquadLeader(team, squad);
+    if (leader >= 0 && leader != player && !isPlayer(playerOf(leader)))
+        squads()->setSquadLeader(team, squad, player, false);
+}
+
+bool takesOver(int team, int player)
+{
+    world::IPlayer* const wants = playerOf(player);
+    if (!serves() || !isTeam(team) || !isPlayer(wants) || wants->getTeam() != team)
+        return false;
+    const int commander = squads()->getCommander(team);
+    if (commander < 0 || commander == player || isPlayer(playerOf(commander)))
+        return false;
+    // Whoever has been voted out waits as long as he would without a bot.
+    if (wants->getCommanderReapplyWaitTime() > std::fabs(now() - wants->getLastTimeCommander()) / 60.0)
+        return false;
+    squads()->setCommander(team, -1);
+    squads()->setCommander(team, player);
+    return squads()->getCommander(team) == player;
+}
+
+bool endsVote(int caster, int target)
+{
+    world::IPlayer* const wants = playerOf(caster);
+    world::IPlayer* const bot = playerOf(target);
+    return serves() && isPlayer(wants) && bot && bot->getIsAIPlayer() && bot->getIsCommander() && takesOver(wants->getTeam(), caster);
+}
+
+void received(int connection, const unsigned char* data, unsigned int size)
+{
+    if (!serves() || !data || size > kOrderBytes || !playerOf(connection))
+        return;
+    std::istringstream in(std::string(reinterpret_cast<const char*>(data), size));
+    std::string line;
+    s_readers[connection].answers = true;
+    for (int lines = 0; lines < 32 && std::getline(in, line); ++lines)
+        if (!line.empty() && line.compare(0, 5, "hello") != 0)
+            desk()->order(connection, 0, line);
+}
+
+} // namespace command
+} // namespace hfe
+} // namespace dice

@@ -1,6 +1,7 @@
 // Squad lifetime, membership, orders, and commander control. [INFERRED] source filename.
 
 #include "SquadManager.h"
+#include "../../Command/CommandServer.h"   // [CHOSEN, not recovered] docs/bot-commander.md
 #include "../SpawnSystem/SpawnGroup.h"   // ISpawnGroup::setSquad / setTeam
 #include "../SpawnSystem/SpawnManager.h"   // reAddDynamicSpawnGroups - the spawn-group re-wiring
 
@@ -292,7 +293,9 @@ bool SquadManager::addToSquad(int /*unused*/, int squadId, int playerId, int tea
         return false;
     }
 
-    if (world::playerManager->getNrOfPlayersInSquad(teamId, squadId) > 5)
+    if (world::playerManager->getNrOfPlayersInSquad(teamId, squadId) > 5
+        && !(command::serves() && player->getSquadId() != squadId && (!squad->getIsPrivate() || (player->getSquadInviteMask() & (1u << squad->getSquadId())))
+             && command::makesRoom(teamId, squadId, playerId)))         // [CHOSEN, not recovered] docs/bot-commander.md
     {
         if (playerId == 255)
             eventManager->postEvent(ECHud, 11, &squadId, 0.0f);
@@ -773,6 +776,8 @@ void* SquadManager::getCommanderCam(int teamId)
 
 void SquadManager::applyForCommander(int teamId, int playerId)
 {
+    if (command::takesOver(teamId, playerId))               // [CHOSEN, not recovered] docs/bot-commander.md
+        return;
     Team* const team = getTeam(teamId);
     if (team)
         team->applyForCommander(playerId);

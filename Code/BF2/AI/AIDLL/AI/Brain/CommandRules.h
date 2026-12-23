@@ -1,0 +1,312 @@
+#pragma once
+// [CHOSEN, not recovered] docs/bot-commander.md: how the commander of a side decides; nothing here needs the engine.
+// Tested by Code/Tests/bot_commander.cpp.
+
+#include <cmath>
+#include <vector>
+
+#include "BrainContracts.h"
+
+namespace dice {
+namespace hfe {
+namespace ai {
+namespace brain {
+
+// ---- whose word counts
+
+enum Rank                                   // the higher one wins
+{
+    RankBrain,                              // the commander of the AI
+    RankCommander,                          // a player at the post
+    RankLeader,                             // the player who leads the squad
+    RankStance                              // what that leader has told one of his bots
+};
+
+inline const char* rankName(int rank)
+{
+    static const char* const names[] = {"the commander", "a player who commands", "their leader", "his leader"};
+    return rank >= RankBrain && rank <= RankStance ? names[rank] : "?";
+}
+
+// Whether a new order takes the place of the one that runs. `over`: that one has ended.
+inline bool outranks(int next, int runs, bool over) { return over || next >= runs; }
+
+// ---- the round
+
+struct StakeFacts
+{
+    int lives = 0, theirLives = 0;          // tickets
+    int flags = 0, theirFlags = 0;          // that can be taken
+    float left = 0.0f;                      // seconds of the round, 0 without a limit
+    float style = 0.5f;                     // 0 careful .. 1 daring
+};
+
+// How badly they have to attack, 0..1: with fewer flags they lose tickets all the time, and those behind have to turn it
+// round before the time is over.
+inline float needToAttack(const StakeFacts& in)
+{
+    const float all = static_cast<float>(in.flags + in.theirFlags);
+    const float ground = all > 0.0f ? (in.theirFlags - in.flags) / all : 0.0f;              // -1 all ours .. 1 all theirs
+    const float most = static_cast<float>(in.lives > in.theirLives ? in.lives : in.theirLives);
+    const float behind = most > 0.0f ? (in.theirLives - in.lives) / most : 0.0f;             // the same for the tickets
+    const float late = in.left > 0.0f && in.left < 300.0f ? 1.0f - in.left / 300.0f : 0.0f;
+    return clamp01(0.5f + 0.35f * ground + 0.3f * behind * (1.0f + late) + 0.5f * (in.style - 0.5f));
+}
+
+// ---- what there is to do, and who does it
+
+struct JobFacts
+{
+    MissionKind kind = MissionNone;
+    int goal = -1;                          // the objective, or the number of the installation
+    Vec3 at = {0.0f, 0.0f, 0.0f};
+    float value = 0.0f;                     // 0..1
+    int wanted = 1;                         // squads
+    int most = 1;                           // more of them than that are in each other's way
+};
+
+struct SquadFacts
+{
+    int key = 0;
+    Vec3 at = {0.0f, 0.0f, 0.0f};
+    int men = 0;                            // alive
+    float speed = 4.0f;                     // metres a second: more with a seat for everyone
+    bool charge = false, wrench = false;    // somebody has one
+    bool busy = false;                      // it fights, gathers or takes a flag: only for something much better
+    MissionKind kind = MissionNone;         // what it is on
+    int goal = -1;
+};
+
+struct Barred { int squad; MissionKind kind; int goal; double until; };     // it has tried that, in vain
+
+// A flag to take. `known`: enemies seen there lately; `on`: squads of ours that go there; `lost`: times we were beaten back.
+inline float takeValue(bool theirs, int known, int lost, float need)
+{
+    const float easy = (theirs ? 0.62f : 0.72f) - 0.05f * (known > 4 ? 4 : known) - 0.06f * (lost > 3 ? 3 : lost);
+    return clamp01(easy * (0.6f + 0.8f * need));
+}
+inline int takersFor(int known, bool theirs) { return known >= 4 ? 3 : known >= 2 || theirs ? 2 : 1; }
+
+// A flag of ours: `known` enemies near it, `taken` 0..1 of it gone already. A squad holds it against a few; against six and more
+// it loses it within a minute (three times in four, measured), and is of more use on another one.
+inline float holdValue(int known, float taken, float need)
+{
+    const float danger = clamp01(0.3f * known + 1.2f * taken);
+    const float hope = known <= 4 ? 1.0f : known >= 8 ? 0.35f : 1.0f - 0.1625f * (known - 4);
+    return clamp01((0.18f + 0.5f * danger) * hope * (1.35f - 0.9f * need));
+}
+
+inline float worthOf(const JobFacts& job, const SquadFacts& squad, int already)
+{
+    if (squad.men < 1 || already >= job.most)
+        return 0.0f;
+    const float seconds = flat(job.at, squad.at) / (squad.speed > 1.0f ? squad.speed : 1.0f);
+    float worth = job.value / (1.0f + seconds / 120.0f);
+    if (already >= job.wanted)
+        worth *= 0.45f;                     // enough of them
+    if (job.kind == MissionHold && seconds > 25.0f)
+        worth *= 25.0f / seconds;           // it is lost before they are there: to take it back is another job
+    if (job.kind == MissionDestroy && !squad.charge)
+        worth *= 0.15f;
+    if (job.kind == MissionRepair && !squad.wrench)
+        worth *= 0.35f;
+    if (job.kind == MissionTake && job.wanted > 1 && squad.men < 2)
+        worth *= 0.7f;
+    if (squad.kind == job.kind && squad.goal == job.goal)
+        worth *= squad.busy ? 3.0f : 1.7f;  // who is on it stays on it
+    return worth;
+}
+
+// For each squad the number of its job, -1 for none: always the pair that is worth most. Nothing below `least`.
+inline std::vector<int> assign(const std::vector<JobFacts>& jobs, const std::vector<SquadFacts>& squads,
+                               const std::vector<Barred>& barred, double time, float least = 0.02f)
+{
+    std::vector<int> chosen(squads.size(), -1), given(jobs.size(), 0);
+    for (std::size_t round = 0; round < squads.size(); ++round)
+    {
+        float best = least;
+        int who = -1, what = -1;
+        for (std::size_t s = 0; s < squads.size(); ++s)
+        {
+            if (chosen[s] >= 0)
+                continue;
+            for (std::size_t j = 0; j < jobs.size(); ++j)
+            {
+                float worth = worthOf(jobs[j], squads[s], given[j]);
+                for (std::size_t b = 0; b < barred.size() && worth > 0.0f; ++b)
+                    if (barred[b].squad == squads[s].key && barred[b].kind == jobs[j].kind && barred[b].goal == jobs[j].goal
+                        && time < barred[b].until)
+                        worth *= 0.1f;
+                if (worth > best)
+                {
+                    best = worth;
+                    who = static_cast<int>(s);
+                    what = static_cast<int>(j);
+                }
+            }
+        }
+        if (who < 0)
+            break;
+        chosen[who] = what;
+        ++given[what];
+    }
+    return chosen;
+}
+
+// ---- what becomes of a mission
+
+enum Outcome { OutcomeGoing, OutcomeEngaged, OutcomeDone, OutcomeAbandoned };
+
+struct MissionFacts
+{
+    MissionKind kind = MissionNone;
+    int rank = RankBrain;
+    bool flag = false, ours = false, changed = false;       // it is about a flag; it is ours; it has changed hands since
+    bool gone = false, whole = false;       // the object is destroyed; it is as good as new
+    int men = 0;                            // of those who have it, alive
+    double without = 0.0;                   // seconds nobody of them has been
+    float metres = 0.0f, radius = 10.0f;
+    bool contact = false;
+    double since = 0.0;                     // seconds it has been going on
+    double still = 0.0;                     // seconds without getting nearer, out of contact
+    double there = -1.0;                    // seconds since they arrived, < 0: not yet
+    double quiet = 0.0;                     // seconds without an enemy near
+    bool noWay = false, noTool = false;
+    double longest = 420.0, holds = 90.0;   // seconds an own order may take; one is held when nothing happens
+};
+
+struct Ending { Outcome outcome; const char* why; };      // `why`: one word, as the pages know it
+
+inline Ending judge(const MissionFacts& in)
+{
+    const Ending going = {in.contact ? OutcomeEngaged : OutcomeGoing, ""};
+    const bool ordered = in.rank > RankBrain;               // a player's: it ends when it is done, or cannot be
+    if (in.kind == MissionTake && in.flag && in.ours)
+        return Ending{OutcomeDone, "taken"};
+    if (in.kind == MissionDestroy && in.gone)
+        return Ending{OutcomeDone, "destroyed"};
+    if (in.kind == MissionRepair && in.whole)
+        return Ending{OutcomeDone, "repaired"};
+    if (in.kind == MissionHold && in.flag && !in.ours && (in.changed || !ordered))
+        return Ending{OutcomeAbandoned, "lost"};
+    if (in.men < 1 && in.without > (ordered ? 60.0 : 25.0))
+        return Ending{OutcomeAbandoned, "nobody"};
+    if (in.noWay)
+        return Ending{OutcomeAbandoned, "place"};
+    if (in.noTool)
+        return Ending{OutcomeAbandoned, "tool"};
+    if (in.kind == MissionFollow)
+        return going;                       // until it is called off
+    const bool reached = in.there >= 0.0;
+    if (in.kind == MissionTransport && reached)
+        return Ending{OutcomeDone, "there"};
+    if (in.kind == MissionHold && reached && in.quiet > in.holds && in.there > in.holds)
+        return Ending{OutcomeDone, "quiet"};
+    if (in.kind == MissionTake && !in.flag && reached)
+        return Ending{OutcomeDone, "there"};
+    if (!reached && in.still > (ordered ? 150.0 : 75.0))
+        return Ending{OutcomeAbandoned, "stuck"};
+    if (!ordered && in.since > in.longest)
+        return Ending{OutcomeAbandoned, "time"};
+    return going;
+}
+
+// ---- artillery
+
+struct StrikeFacts
+{
+    int men = 0, vehicles = 0;              // enemies known within the blast
+    float age = 0.0f;                       // seconds, of what is known there on the whole
+    int held = 0;                           // of the men: at a flag, where they will still be when the shells come down
+    float friendly = 1000.0f;               // metres from the middle to the nearest of ours, now or by then
+    bool asked = false;                     // by a squad
+};
+
+struct StrikeRules
+{
+    float safe = 60.0f;                     // metres
+    float least = 1.8f;                     // worth from which it is fired
+    float stale = 20.0f;                    // seconds after which they are somewhere else
+};
+
+// 0 when it must not be fired.
+inline float strikeWorth(const StrikeFacts& in, const StrikeRules& rules)
+{
+    if (in.friendly < rules.safe || in.men + in.vehicles < 1)
+        return 0.0f;
+    const float fresh = clamp01(1.0f - in.age / rules.stale);
+    const int passing = in.men > in.held ? in.men - in.held : 0;
+    return (in.held * 0.9f + passing * 0.3f + in.vehicles * 0.6f) * fresh * (in.asked ? 1.5f : 1.0f);
+}
+
+// Where he will be when the shells come down, if he goes on like that; nobody runs straight on for longer than `most`.
+inline Vec3 ahead(const Vec3& at, const Vec3& speed, float seconds, float most = 6.0f)
+{
+    const float time = seconds < most ? seconds : most;
+    const Vec3 there = {at.x + speed.x * time, at.y, at.z + speed.z * time};
+    return there;
+}
+
+// The metres of a man to the line from `a` to `b`, seen from above.
+inline float beside(const Vec3& at, const Vec3& a, const Vec3& b)
+{
+    const float x = b.x - a.x, z = b.z - a.z, length = x * x + z * z;
+    const float along = length > 0.0f ? clamp01(((at.x - a.x) * x + (at.z - a.z) * z) / length) : 0.0f;
+    const Vec3 near = {a.x + x * along, at.y, a.z + z * along};
+    return flat(at, near);
+}
+
+// ---- the post
+
+struct PostFacts
+{
+    bool wanted = true;                     // Command.seat
+    bool taken = false, byPlayer = false, electing = false;
+    double free = 0.0;                      // seconds nobody has had it
+    double wait = 20.0;
+    int men = 0;                            // of the side, players included
+    int least = 6;                          // with fewer nobody can be spared
+};
+enum PostWord { PostKeep, PostTake, PostLeave };
+
+inline PostWord postWord(const PostFacts& in)
+{
+    if (in.taken && in.byPlayer)
+        return PostKeep;
+    if (in.taken)
+        return in.wanted && in.men >= in.least - 1 ? PostKeep : PostLeave;
+    return in.wanted && !in.electing && in.men >= in.least && in.free > in.wait ? PostTake : PostKeep;
+}
+
+// ---- beside a player at the post
+
+enum Assist { AssistNone, AssistProposes, AssistCompletes, AssistDecides };
+
+struct AssistFacts
+{
+    bool byPlayer = false;                  // a player has the post
+    int assist = AssistCompletes;
+    float quiet = 0.0f;                     // seconds since he did anything
+    float takes = 60.0f;                    // from then on everything is done for him
+};
+enum Say { SayNothing, SayProposes, SayFills, SayAll };
+
+inline Say sayOf(const AssistFacts& in)
+{
+    if (!in.byPlayer || in.assist >= AssistDecides)
+        return SayAll;
+    if (in.assist <= AssistNone)
+        return SayNothing;
+    if (in.assist == AssistProposes)
+        return SayProposes;
+    return in.quiet > in.takes ? SayAll : SayFills;
+}
+
+// ---- a leader who is a player: his bots are on their own when he has been away for that long
+
+inline bool isAway(double without, double most = 30.0) { return without > most; }
+
+} // namespace brain
+} // namespace ai
+} // namespace hfe
+} // namespace dice

@@ -73,6 +73,10 @@ void watchesHealth(Bot* bot);               // says so when he does not get out 
 float boardsAbove(Information* seat, int side);
 float armourComing(int side, const Vec3& place);    // seconds until armour of that side covers it, < 0: none is on its way
 bool seatTask(BotMain* bot, Task& task);    // for one on foot who has a seat
+// Whether something that rolls stands there with a free wheel, nobody going to it.
+bool seatsNear(int side, const Vec3& at, float metres);
+// A free seat in what `his` sits in, else in the closest vehicle to him with room for two.
+bool seatBeside(BotMain* bot, Information* his, unsigned int& seat, Vec3& at);
 void missesSeat(BotMain* bot, const char* why);     // he does not get to it
 
 } // namespace brain

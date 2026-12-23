@@ -6,6 +6,7 @@
 #endif
 #include "SquadMember.h"
 #include "../Brain/CrewBrain.h"
+#include "../Brain/SoldierBrain.h"
 #include <cmath>
 #include <iostream>
 // static init: ELF 0x1B56E0, 0x1B5740, 0x1B5770: iostream Init only.
@@ -284,7 +285,7 @@ void SquadMember::update(double time)
         }
     }
 
-    if (m_bot && !m_bot->isFiring())
+    if (m_bot && !m_bot->isFiring() && !brain::isWorking(m_bot))       // [CHOSEN, not recovered] docs/bot-commander.md
     {
         // [PLATFORM] PE reads the manager after getCurrentEquipment; ELF captures
         // it first. Both reload the bot after isFiring and preserve pool semantics.

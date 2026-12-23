@@ -1865,6 +1865,41 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
     BF2_CC_COMMON_HOOKS
 };
 BF2_CC_NAME consoleObjectBrainReload;
+
+// [CHOSEN, not recovered] docs/bot-commander.md: aiSettings.command <player | -side> <up to four words of an order>, as a
+// client would send it (Game/Command/CommandLink.h). -1 and -2 speak for the commander of side 1 and 2.
+#undef BF2_CC_NAME
+#define BF2_CC_NAME ConsoleClassBrainCommand
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
+{
+    BF2_CC_HEAD_NAMED("command", 0, 2, 5, "void", false)
+            m_argTypes[0] = "int";
+            m_argTypes[1] = "std::string";
+            m_argTypes[2] = "std::string";
+            m_argTypes[3] = "std::string";
+            m_argTypes[4] = "std::string";
+    AIMODULE_CC_TAIL(5)
+    virtual bool isObjectActive() const { return true; }
+    virtual void executeObjectMethod()
+    {
+        m_hasReturnValue = false;
+        std::string line;
+        for (int i = 1; i < m_argCount; ++i)
+            line += (i > 1 ? " " : "") + BF2_CC_ARG(std::string, i);
+        ::dice::hfe::ai::brain::commandLine(BF2_CC_ARG(int, 0), line);
+    }
+    virtual void setArgFromString(int index, const std::string& value)
+    {
+        AIMODULE_CC_EXTRACT(int, 1)
+        AIMODULE_CC_EXTRACT(std::string, 2)
+        AIMODULE_CC_EXTRACT(std::string, 3)
+        AIMODULE_CC_EXTRACT(std::string, 4)
+        AIMODULE_CC_EXTRACT(std::string, 5)
+    }
+    BF2_CC_NO_RETURN_AS_STRING
+    BF2_CC_COMMON_HOOKS
+};
+BF2_CC_NAME consoleObjectBrainCommand;
 // ConsoleClass260 aiSettings.maxBotsIncludeHumans: method, 1..1 arguments, no result.
 // ELF isObjectActive 0x425080, executeObjectMethod 0x4253E0,
 // setArgFromString 0x4251A0, getReturnValueAsString 0x425040, D1 0x425020, D0 0x424FE0.

@@ -88,6 +88,7 @@
 #include "../GameEvents/DestroyObjectEvent.h"  // handleNetworkEvent arm 17's broadcast
 #include "../Common/StringManager.h"           // StringReceivedEvent - handleNetworkEvent arm 11
 #include "../Common/DataBlockManager.h"        // DataBlockReadyEvent - handleDataBlock's node
+#include "../Command/CommandServer.h"          // [CHOSEN, not recovered] docs/bot-commander.md
 #include <cstring>                             // strlen - arm 19's "\n"
 #include <cctype>                              // isupper / tolower - handleClientInfo's name hash
 #include "../../IO/Network/NetworkStats.h"     // BasicNetworkStats lifetime, samplers and aggregate update
@@ -1053,6 +1054,8 @@ void GameServer::handleDataBlock(EventNode* node, void* /*data*/)
         clientInfo.setFromDataBlock(block->m_data, block->m_size);
         handleClientInfo(connectionId, &clientInfo);           // the join step itself
     }
+    else if (blockEventId == command::kOrderBlock)              // [CHOSEN, not recovered] docs/bot-commander.md
+        command::received(connectionId, block->m_data, block->m_size);
     else if (blockEventId == 6)                                 // a python message -> script event 38
     {
         const std::string text(reinterpret_cast<const char*>(block->m_data), block->m_size);

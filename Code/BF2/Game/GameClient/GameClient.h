@@ -30,6 +30,9 @@ namespace io {
 class GameClient : public Game, public IGameClient, public IEventListener
 {
 public:
+    // [CHOSEN, not recovered] docs/bot-commander.md. To the server, once it has said that it knows the number.
+    void sendBlock(unsigned int number, const void* data, int size);
+
     GameClient();                                          // named in the PE
     virtual ~GameClient();
     static IBase* create(unsigned int iid, IBase* outer);  // the class-table factory

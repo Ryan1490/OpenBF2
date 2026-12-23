@@ -2,6 +2,7 @@
 // [RETIRE-WHEN: aidll-02-skeleton] Complete and validate the remaining SquadManager operations.
 
 #include "SquadManager.h"
+#include "../Brain/CommanderBrain.h"
 #include "../AIUtils/SquadTickArithmetic.h"
 #include "../AIKnowledge/IPIArmament.h"
 #include "../AIKnowledge/WeaponInfo.h"
@@ -70,6 +71,7 @@ SquadManager* SquadManager::m_instance = 0;
 // index or null guard exists. The size-minus-one comparison is unsigned, including underflow.
 void SquadManager::update(double time)
 {
+    brain::thinkCommanders();               // [CHOSEN, not recovered] docs/bot-commander.md
     updateArtilleryStatus(time);
     updateCommanderMessages();
     m_sideCursor = m_sideCursor == 0;
@@ -82,6 +84,9 @@ void SquadManager::update(double time)
         {
             m_squadCursor = 0;
             updateHumanPlayers(time);
+            for (int side = 0; side < 2; ++side)
+                if (m_staff[side] && m_staff[side]->getNumberOfSquadMembers() > 0)
+                    m_staff[side]->update(time);
         }
     }
 }
@@ -300,6 +305,12 @@ void SquadManager::clearPlayerValidPositions()
 // There is no side-range, empty-roster or player-null guard in either image.
 void SquadManager::addSquadMember(int playerId, int side)
 {
+    if (brain::commands(side) && IBotManager::instance->getBotFromPlayerId(playerId)
+        && brain::isPosted(IBotManager::instance->getBotFromPlayerId(playerId)))
+    {
+        joinStaff(playerId, side);          // [CHOSEN, not recovered] docs/bot-commander.md
+        return;
+    }
     --side;
     IAIPlayer* player = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)
         ->getPlayerFromId(playerId);
@@ -328,15 +339,16 @@ void SquadManager::addSquadMember(int playerId, int side)
         if (compareIgnoreCase(mode, std::string("gpm_coop")) == 0)
             splitAt = maximum - 1;
         best = selected->getNumberOfSquadMembers();
-        if (best >= splitAt)
+        const int last = movable(selected, side + 1);       // the last one, as in retail, unless the commander is the brain's
+        if (best >= splitAt && last >= 0)
         {
             // ELF 0x1AF21A: the last member moves to the next (empty) squad: it is unlinked,
             // the old squad re-elects its leader, the engine squad is left (IBFSquad +0x10
             // exitSquad), the member's player joins the next coordinator - a bot through its
             // BotSquad, a human through IBFSquad +0x0C joinSquad - and the record is deleted.
             // The new player then joins that next squad too.
-            SquadMember* const moved = selected->getSquadMember(best - 1);
-            selected->removeSquadMember(best - 1);
+            SquadMember* const moved = selected->getSquadMember(last);
+            selected->removeSquadMember(last);
             selected->updateSquadLeader();
             IBFSquad* const squads = static_cast<IBFSquad*>(CommonSingletonServer::m_iBFSquad);
             squads->exitSquad(selected->getSquadId() + 1, moved->getPlayer());
@@ -352,6 +364,8 @@ void SquadManager::addSquadMember(int playerId, int side)
         }
     }
 
+    if (brain::commands(side + 1) && selected->getNumberOfSquadMembers() >= maximum && roomFor(side + 1) >= 0)
+        selected = coordinators[roomFor(side + 1)];     // [CHOSEN, not recovered] nobody could be moved: never one too many
     selected->addSquadMember(player);
     Bot* bot = IBotManager::instance->getBotFromPlayerId(playerId);
     if (bot)
@@ -387,7 +401,7 @@ SquadMember* SquadManager::getSquadMember(int playerId, int side)
         if (member)
             return member;
     }
-    return 0;
+    return staffMember(playerId, side);
 }
 
 // The side is one-based and unchecked. Keep the live
@@ -402,7 +416,7 @@ SquadCoordinator* SquadManager::getSquadFromPlayer(int playerId, int side)
         if (coordinators[i]->getSquadMember(playerId, memberIndex))
             return coordinators[i];
     }
-    return 0;
+    return staffMember(playerId, side) ? m_staff[side - 1] : 0;
 }
 
 // ELF 0x1AF6A0: the player's squad on side 1, else on side 2; returns the side searched last.
@@ -531,11 +545,14 @@ SquadManager::~SquadManager()
     }
     clearCommanderMessages();
     clearPlayerValidPositions();
+    for (int side = 0; side < 2; ++side)
+        delete m_staff[side];
     m_instance = 0;
 }
 
 void SquadManager::reset()
 {
+    brain::endRound();                      // [CHOSEN, not recovered] docs/bot-commander.md
     unAssignSquads(1);
     unAssignSquads(2);
     clearCommanderMessages();
@@ -795,6 +812,9 @@ void SquadManager::incomingArtillery(Vec3 position, int side)
     const bf2x87::Real halfX = bf2x87::Real(half);
     const bf2x87::Real delay = halfX + (bf2x87::Real(static_cast<double>(r)) * bf2x87::Real(2.3283064e-10f)) * halfX;
     block.m_artilleryDelay = bf2x87::storeDouble(delay); // ELF 001B0AAC
+    // [CHOSEN, not recovered] docs/bot-commander.md: the first shell of the guns comes down 16 to 22 s after the word is given.
+    if (brain::commands(side))
+        block.m_artilleryDelay = 17.0 + static_cast<double>(r) * 2.3283064e-10 * 6.0;
     other.m_validFlee0 = false;
     other.m_validFlee1 = false;
 }
@@ -845,6 +865,12 @@ bool SquadManager::isInArtilleryDangerZone(Vec3 position, int side, double& sinc
 // engine squad (IBFSquad::exitSquad, squad id + 1) and re-elects its leader.
 void SquadManager::removeSquadMember(int playerId, int side)
 {
+    int place = 0;
+    if (m_staff[side - 1] && m_staff[side - 1]->getSquadMember(playerId, place))
+    {
+        m_staff[side - 1]->removeSquadMember(place);
+        return;
+    }
     std::vector<SquadCoordinator*>& coordinators = m_Squads[side - 1];
     for (unsigned int i = 0; i < coordinators.size(); ++i)
     {
@@ -864,6 +890,9 @@ void SquadManager::removeSquadMember(int playerId, int side)
 // ELF 0x1AE000: both sides' squads are emptied, then every active bot is added again.
 void SquadManager::removeAllSquads()
 {
+    for (int side = 0; side < 2; ++side)
+        if (m_staff[side])
+            m_staff[side]->removeAll();
     for (unsigned int i = 0; i < m_Squads[0].size(); ++i)
         m_Squads[0][i]->removeAll();
     for (unsigned int i = 0; i < m_Squads[1].size(); ++i)
@@ -886,6 +915,12 @@ void SquadManager::removeAllSquads()
 // ELF 0x1B0010: removeSquadMember's search, but the coordinator destroys the member record.
 void SquadManager::destroySquadMember(int playerId, int side)
 {
+    int place = 0;
+    if (m_staff[side - 1] && m_staff[side - 1]->getSquadMember(playerId, place))
+    {
+        m_staff[side - 1]->destroySquadMember(place);
+        return;
+    }
     std::vector<SquadCoordinator*>& coordinators = m_Squads[side - 1];
     for (unsigned int i = 0; i < coordinators.size(); ++i)
     {

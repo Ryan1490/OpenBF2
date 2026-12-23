@@ -1,0 +1,464 @@
+#pragma once
+// [CHOSEN, not recovered] docs/bot-commander.md: what the server tells a client about the command of his team, and what
+// he may ask for. Text, one fact a line, the first line "v 1"; a line nobody knows is skipped, so either side may be
+// newer than the other. Nothing here needs the engine: Code/Tests/bot_commander.cpp.
+//
+// A client only writes to a server that has spoken first, and neither does anything to one that does not know the block.
+
+#include <cstdlib>
+#include <iomanip>
+#include <sstream>
+#include <string>
+#include <vector>
+
+namespace dice {
+namespace hfe {
+namespace command {
+
+const unsigned int kStateBlock = 0x434D4453u;       // "CMDS", server to client
+const unsigned int kOrderBlock = 0x434D444Fu;       // "CMDO", client to server
+const std::size_t kOrderBytes = 2048;               // of one block of orders; more is thrown away
+
+// ---- names, as they are written
+
+enum Post { PostGuns, PostSatellite, PostUav, kPosts };
+enum Asset { AssetScan, AssetDrone, AssetArtillery, AssetCrate, AssetVehicle, kAssets };
+enum Job { JobNone, JobMove, JobTake, JobHold, JobDestroy, JobRepair, JobTransport, JobFollow, kJobs };
+enum Progress { ProgressGoing, ProgressEngaged, ProgressDone, ProgressAbandoned, ProgressRefused, kProgresses };
+enum Stance { StanceFree, StanceFollow, StanceHold, StanceRegroup, StanceMount, kStances };
+
+inline const char* postName(int post)
+{
+    static const char* const names[kPosts] = {"guns", "satellite", "uav"};
+    return post >= 0 && post < kPosts ? names[post] : "none";
+}
+inline const char* assetName(int asset)
+{
+    static const char* const names[kAssets] = {"scan", "drone", "artillery", "crate", "vehicle"};
+    return asset >= 0 && asset < kAssets ? names[asset] : "none";
+}
+inline const char* jobName(int job)
+{
+    static const char* const names[kJobs] = {"none", "move", "take", "hold", "destroy", "repair", "transport", "follow"};
+    return job >= 0 && job < kJobs ? names[job] : "none";
+}
+inline const char* progressName(int progress)
+{
+    static const char* const names[kProgresses] = {"going", "engaged", "done", "abandoned", "refused"};
+    return progress >= 0 && progress < kProgresses ? names[progress] : "going";
+}
+inline const char* stanceName(int stance)
+{
+    static const char* const names[kStances] = {"free", "follow", "hold", "regroup", "mount"};
+    return stance >= 0 && stance < kStances ? names[stance] : "free";
+}
+// The number of a name in one of the lists above, -1 for a stranger.
+inline int numberOf(const char* (*nameOf)(int), int count, const std::string& name)
+{
+    for (int i = 0; i < count; ++i)
+        if (name == nameOf(i))
+            return i;
+    return -1;
+}
+
+// A name of the level or of a player as one word.
+inline std::string word(const std::string& text)
+{
+    std::string one = text;
+    for (std::size_t i = 0; i < one.size(); ++i)
+        if (static_cast<unsigned char>(one[i]) <= ' ')
+            one[i] = '_';
+    return one.empty() ? "-" : one;
+}
+
+// ---- the state, server to client
+
+struct PostState { int post = PostGuns; int health = 100; int standing = 0; int total = 0; };       // health in per cent
+// Seconds left and in all; `damage`: how many of those because what it needs is damaged (0 as long as nothing says so).
+struct TimerState { int asset = AssetScan; int left = 0; int whole = 0; int damage = 0; };
+struct SquadState
+{
+    int squad = 0;
+    int job = JobNone, progress = ProgressGoing;
+    std::string target;
+    int metres = 0, seconds = 0;
+    std::string why;
+};
+struct BotState { int player = -1; int stance = StanceFree; int role = -1; int job = JobNone, progress = ProgressGoing; };
+struct AdviceState { int number = 0, squad = 0; int job = JobNone; std::string target, why; int left = 0; };
+struct RepairState { int post = PostGuns; int player = -1, metres = 0, seconds = 0; };
+struct DownState { int player = -1, seconds = 0; };         // who lies there, and for how long he can be helped up
+struct Refusal { std::string what, why; };
+
+struct State
+{
+    bool speaks = false;                    // false: the server does not know any of this
+    bool botCommands = false;               // a bot holds the post of commander
+    int assist = 2;                         // what the AI does beside a player at the post: 0 nothing .. 3 decides
+    std::vector<PostState> posts;
+    std::vector<TimerState> timers;
+    std::vector<SquadState> squads;
+    std::vector<BotState> bots;
+    std::vector<AdviceState> advice;
+    std::vector<RepairState> repairs;
+    std::vector<DownState> downs;
+    std::vector<Refusal> refusals;          // of what this client asked for since the last one
+};
+
+inline std::string write(const State& state)
+{
+    std::ostringstream out;
+    out << "v 1\n";
+    out << "commander " << (state.botCommands ? "bot" : "-") << ' ' << state.assist << '\n';
+    for (std::size_t i = 0; i < state.posts.size(); ++i)
+        out << "asset " << postName(state.posts[i].post) << ' ' << state.posts[i].health << ' ' << state.posts[i].standing << ' '
+            << state.posts[i].total << '\n';
+    for (std::size_t i = 0; i < state.timers.size(); ++i)
+        out << "timer " << assetName(state.timers[i].asset) << ' ' << state.timers[i].left << ' ' << state.timers[i].whole << ' '
+            << state.timers[i].damage << '\n';
+    for (std::size_t i = 0; i < state.squads.size(); ++i)
+    {
+        const SquadState& one = state.squads[i];
+        out << "squad " << one.squad << ' ' << jobName(one.job) << ' ' << progressName(one.progress) << ' ' << word(one.target) << ' '
+            << one.metres << ' ' << one.seconds << ' ' << word(one.why) << '\n';
+    }
+    for (std::size_t i = 0; i < state.bots.size(); ++i)
+    {
+        const BotState& one = state.bots[i];
+        out << "bot " << one.player << ' ' << stanceName(one.stance) << ' ' << one.role << ' ' << jobName(one.job) << ' '
+            << progressName(one.progress) << '\n';
+    }
+    for (std::size_t i = 0; i < state.advice.size(); ++i)
+    {
+        const AdviceState& one = state.advice[i];
+        out << "advice " << one.number << ' ' << one.squad << ' ' << jobName(one.job) << ' ' << word(one.target) << ' ' << word(one.why)
+            << ' ' << one.left << '\n';
+    }
+    for (std::size_t i = 0; i < state.repairs.size(); ++i)
+        out << "repair " << postName(state.repairs[i].post) << ' ' << state.repairs[i].player << ' ' << state.repairs[i].metres << ' '
+            << state.repairs[i].seconds << '\n';
+    for (std::size_t i = 0; i < state.downs.size(); ++i)
+        out << "down " << state.downs[i].player << ' ' << state.downs[i].seconds << '\n';
+    for (std::size_t i = 0; i < state.refusals.size(); ++i)
+        out << "refused " << word(state.refusals[i].what) << ' ' << word(state.refusals[i].why) << '\n';
+    return out.str();
+}
+
+namespace link {
+
+inline std::vector<std::string> wordsOf(const std::string& line)
+{
+    std::vector<std::string> words;
+    std::istringstream in(line);
+    std::string one;
+    while (words.size() < 12 && in >> one)
+        words.push_back(one);
+    return words;
+}
+inline bool whole(const std::string& text, int& value)
+{
+    char* end = 0;
+    const long read = std::strtol(text.c_str(), &end, 10);
+    if (end == text.c_str() || *end || read < -1000000 || read > 1000000)
+        return false;
+    value = static_cast<int>(read);
+    return true;
+}
+// Without a break: more than one number is all or nothing.
+inline bool wholes(const std::vector<std::string>& words, std::size_t from, int* const* values, std::size_t count)
+{
+    if (words.size() < from + count)
+        return false;
+    for (std::size_t i = 0; i < count; ++i)
+        if (!whole(words[from + i], *values[i]))
+            return false;
+    return true;
+}
+
+} // namespace link
+
+// Text that is not a state leaves `state` as it was and answers false; a line that makes no sense is skipped.
+inline bool read(const std::string& text, State& state)
+{
+    std::istringstream in(text);
+    std::string line;
+    if (!std::getline(in, line) || line.compare(0, 2, "v ") != 0)
+        return false;
+    State next;
+    next.speaks = true;
+    while (std::getline(in, line))
+    {
+        const std::vector<std::string> words = link::wordsOf(line);
+        if (words.empty())
+            continue;
+        const std::string& what = words[0];
+        if (what == "commander" && words.size() >= 3)
+        {
+            next.botCommands = words[1] == "bot";
+            link::whole(words[2], next.assist);
+        }
+        else if (what == "asset" && words.size() >= 5)
+        {
+            PostState one;
+            one.post = numberOf(postName, kPosts, words[1]);
+            int* const values[] = {&one.health, &one.standing, &one.total};
+            if (one.post >= 0 && link::wholes(words, 2, values, 3))
+                next.posts.push_back(one);
+        }
+        else if (what == "timer" && words.size() >= 5)
+        {
+            TimerState one;
+            one.asset = numberOf(assetName, kAssets, words[1]);
+            int* const values[] = {&one.left, &one.whole, &one.damage};
+            if (one.asset >= 0 && link::wholes(words, 2, values, 3))
+                next.timers.push_back(one);
+        }
+        else if (what == "squad" && words.size() >= 8)
+        {
+            SquadState one;
+            one.job = numberOf(jobName, kJobs, words[2]);
+            one.progress = numberOf(progressName, kProgresses, words[3]);
+            one.target = words[4];
+            one.why = words[7];
+            int* const values[] = {&one.metres, &one.seconds};
+            if (link::whole(words[1], one.squad) && one.job >= 0 && one.progress >= 0 && link::wholes(words, 5, values, 2))
+                next.squads.push_back(one);
+        }
+        else if (what == "bot" && words.size() >= 6)
+        {
+            BotState one;
+            one.stance = numberOf(stanceName, kStances, words[2]);
+            one.job = numberOf(jobName, kJobs, words[4]);
+            one.progress = numberOf(progressName, kProgresses, words[5]);
+            if (link::whole(words[1], one.player) && link::whole(words[3], one.role) && one.stance >= 0 && one.job >= 0 && one.progress >= 0)
+                next.bots.push_back(one);
+        }
+        else if (what == "advice" && words.size() >= 7)
+        {
+            AdviceState one;
+            one.job = numberOf(jobName, kJobs, words[3]);
+            one.target = words[4];
+            one.why = words[5];
+            int* const values[] = {&one.number, &one.squad};
+            if (one.job >= 0 && link::wholes(words, 1, values, 2) && link::whole(words[6], one.left))
+                next.advice.push_back(one);
+        }
+        else if (what == "repair" && words.size() >= 5)
+        {
+            RepairState one;
+            one.post = numberOf(postName, kPosts, words[1]);
+            int* const values[] = {&one.player, &one.metres, &one.seconds};
+            if (one.post >= 0 && link::wholes(words, 2, values, 3))
+                next.repairs.push_back(one);
+        }
+        else if (what == "down" && words.size() >= 3)
+        {
+            DownState one;
+            int* const values[] = {&one.player, &one.seconds};
+            if (link::wholes(words, 1, values, 2))
+                next.downs.push_back(one);
+        }
+        else if (what == "refused" && words.size() >= 3)
+        {
+            Refusal one;
+            one.what = words[1];
+            one.why = words[2];
+            next.refusals.push_back(one);
+        }
+    }
+    state = next;
+    return true;
+}
+
+// ---- an order, client to server
+
+enum OrderKind { OrderNothing, OrderToSquad, OrderToBot, OrderStance, OrderRole, OrderAdvice, OrderFirst, OrderKeep, OrderAsset };
+const int kEveryone = -1;
+
+struct Order
+{
+    int kind = OrderNothing;
+    int who = kEveryone;                    // the squad for OrderToSquad, else a player; kEveryone: every bot of his squad
+    int job = JobNone;
+    bool hasPlace = false;
+    float x = 0.0f, y = 0.0f, z = 0.0f;
+    int object = -1;                        // by its number on the network, instead of a place
+    int stance = StanceFree;
+    int role = -1;                          // a kit, 0..6; -1: his own choice
+    int number = 0;                         // of the advice
+    bool yes = false;                       // of the advice; of who is to stay
+    int post = PostGuns;                    // OrderFirst
+    int asset = AssetScan;                  // OrderAsset
+};
+
+namespace link {
+
+inline bool place(const std::string& text, Order& order)
+{
+    float at[3] = {0.0f, 0.0f, 0.0f};
+    const char* from = text.c_str();
+    for (int i = 0; i < 3; ++i)
+    {
+        char* end = 0;
+        at[i] = static_cast<float>(std::strtod(from, &end));
+        if (end == from || *end != (i < 2 ? '/' : '\0') || !(at[i] > -20000.0f && at[i] < 20000.0f))
+            return false;
+        from = end + 1;
+    }
+    order.x = at[0];
+    order.y = at[1];
+    order.z = at[2];
+    order.hasPlace = true;
+    return true;
+}
+inline bool target(const std::string& text, Order& order)
+{
+    if (place(text, order))
+        return true;
+    int object = -1;
+    if (!whole(text, object) || object < 0 || object > 0xFFFF)
+        return false;
+    order.object = object;
+    return true;
+}
+inline bool someone(const std::string& text, int& who)
+{
+    if (text == "all")
+    {
+        who = kEveryone;
+        return true;
+    }
+    return whole(text, who) && who >= 0;
+}
+
+} // namespace link
+
+// One line; false and OrderNothing for what makes no sense.
+inline bool read(const std::string& line, Order& order)
+{
+    order = Order();
+    Order next;
+    const std::vector<std::string> words = link::wordsOf(line);
+    const std::size_t count = words.size();
+    if (count < 2)
+        return false;
+    const std::string& what = words[0];
+    bool good = false;
+    if ((what == "squad" || what == "bot") && count >= 3)
+    {
+        next.kind = what == "squad" ? OrderToSquad : OrderToBot;
+        next.job = numberOf(jobName, kJobs, words[2]);
+        // "none": what was ordered before is over; follow and transport need no place.
+        const bool alone = next.job == JobNone || next.job == JobFollow || next.job == JobTransport;
+        good = link::whole(words[1], next.who) && next.who >= 0 && next.job >= 0
+               && (count >= 4 ? link::target(words[3], next) : alone);
+    }
+    else if (what == "stance" && count >= 3)
+    {
+        next.kind = OrderStance;
+        next.stance = numberOf(stanceName, kStances, words[2]);
+        good = link::someone(words[1], next.who) && next.stance >= 0;
+    }
+    else if (what == "role" && count >= 3)
+    {
+        next.kind = OrderRole;
+        good = link::someone(words[1], next.who)
+               && (words[2] == "free" || (link::whole(words[2], next.role) && next.role >= 0 && next.role <= 6));
+    }
+    else if (what == "advice" && count >= 3)
+    {
+        next.kind = OrderAdvice;
+        next.yes = words[2] == "yes";
+        good = link::whole(words[1], next.number) && (next.yes || words[2] == "no");
+    }
+    else if (what == "keep" && count >= 3)
+    {
+        next.kind = OrderKeep;
+        next.yes = words[2] == "yes";
+        good = link::someone(words[1], next.who) && (next.yes || words[2] == "no");
+    }
+    else if (what == "first")
+    {
+        next.kind = OrderFirst;
+        next.post = numberOf(postName, kPosts, words[1]);
+        good = next.post >= 0;
+    }
+    else if (what == "asset" && count >= 2)
+    {
+        next.kind = OrderAsset;
+        next.asset = numberOf(assetName, kAssets, words[1]);
+        good = next.asset >= 0 && (count >= 3 ? link::place(words[2], next) : next.asset == AssetScan);
+    }
+    if (good)
+        order = next;
+    return good;
+}
+
+inline std::string write(const Order& order)
+{
+    // Not snprintf: Python's headers make a macro of that name.
+    std::ostringstream at, who;
+    at << std::fixed << std::setprecision(1);
+    if (order.hasPlace)
+        at << ' ' << order.x << '/' << order.y << '/' << order.z;
+    else if (order.object >= 0)
+        at << ' ' << order.object;
+    if (order.who >= 0)
+        who << order.who;
+    else
+        who << "all";
+    std::ostringstream out;
+    switch (order.kind)
+    {
+    case OrderToSquad: out << "squad " << order.who << ' ' << jobName(order.job) << at.str(); break;
+    case OrderToBot: out << "bot " << order.who << ' ' << jobName(order.job) << at.str(); break;
+    case OrderStance: out << "stance " << who.str() << ' ' << stanceName(order.stance); break;
+    case OrderRole:
+        out << "role " << who.str() << ' ';
+        if (order.role < 0)
+            out << "free";
+        else
+            out << order.role;
+        break;
+    case OrderAdvice: out << "advice " << order.number << (order.yes ? " yes" : " no"); break;
+    case OrderKeep: out << "keep " << who.str() << (order.yes ? " yes" : " no"); break;
+    case OrderFirst: out << "first " << postName(order.post); break;
+    case OrderAsset: out << "asset " << assetName(order.asset) << at.str(); break;
+    }
+    return out.str();
+}
+
+// What an order is called in a refusal.
+inline const char* orderName(int kind)
+{
+    static const char* const names[] = {"nothing", "squad", "bot", "stance", "role", "advice", "first", "keep", "asset"};
+    return kind >= 0 && kind < 9 ? names[kind] : "nothing";
+}
+
+// ---- how many orders a player may give: `rate` a second, `most` in a row
+
+struct Allowance
+{
+    double at = -1.0e9;
+    float left = 8.0f;
+    bool spend(double now, float rate = 4.0f, float most = 8.0f)
+    {
+        if (now < at)                       // the clock starts anew
+        {
+            at = now;
+            left = most;
+        }
+        left = static_cast<float>(left + (now - at) * rate);
+        if (!(left < most))
+            left = most;
+        at = now;
+        if (left < 1.0f)
+            return false;
+        left -= 1.0f;
+        return true;
+    }
+};
+
+} // namespace command
+} // namespace hfe
+} // namespace dice

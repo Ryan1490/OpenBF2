@@ -32,7 +32,7 @@ bool isLand(const Vec3& at);                // the ground there is out of the wa
 bool isFree(BotMain* bot, Information* own);        // the brain may move him
 SquadCoordinator* squadOf(Bot* bot);
 int squadKey(Bot* bot);                     // the same for all the bots of a squad
-bool ledByPlayer(Bot* bot);                 // his squad is led by a human
+bool ledByPlayer(Bot* bot);                 // his squad is led by a human, who has not been gone for long
 
 inline Vec3 above(Vec3 point, float metres)
 {
@@ -68,6 +68,9 @@ struct Contact
 
 inline Vec3 eyesOf(const Contact& contact) { return above(contact.place, contact.soldier ? kEyes : kTurret); }
 IAIObject* objectOf(const Contact& contact);
+// What any squad of that side knows, each enemy once; and what the commander tells a squad (squadKey): there is somebody.
+void teamContacts(int side, double age, std::vector<Contact>& out);
+void tellSquad(int key, const Vec3& at, bool soldier);
 
 void noteSeen(Bot* bot);                    // what he sees goes to his squad
 void noteFire(Bot* bot, const Vec3& from);  // rounds came in from there

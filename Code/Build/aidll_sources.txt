@@ -18,6 +18,7 @@ AI/AIDLL/AI/AIBot/SensedObject.cpp
 AI/AIDLL/AI/AIBot/SquadCoordinator.cpp
 AI/AIDLL/AI/AIBot/SquadFormation.cpp
 AI/AIDLL/AI/AIBot/SquadManager.cpp
+AI/AIDLL/AI/AIBot/SquadManagerStaff.cpp
 AI/AIDLL/AI/AIBot/SquadMember.cpp
 AI/AIDLL/AI/AIBot/UrgencyMerger.cpp
 AI/AIDLL/AI/AIBot/WPAltitudeCloseTo.cpp
@@ -45,6 +46,8 @@ AI/AIDLL/AI/Brain/Supplies.cpp
 AI/AIDLL/AI/Brain/DriverBody.cpp
 AI/AIDLL/AI/Brain/MeshNavigator.cpp
 AI/AIDLL/AI/Brain/CoverMap.cpp
+AI/AIDLL/AI/Brain/CommanderBrain.cpp
+AI/AIDLL/AI/Brain/WorkBrain.cpp
 AI/AIDLL/AI/Brain/Detour.cpp
 AI/AIDLL/AI/Brain/Objectives.cpp
 AI/AIDLL/AI/Brain/SoldierBrain.cpp

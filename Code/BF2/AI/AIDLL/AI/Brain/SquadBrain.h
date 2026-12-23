@@ -60,6 +60,7 @@ bool goalOf(BotMain* bot, Information* own, SquadPlan& plan, int& goal);
 const SquadPlan* knownPlan(BotMain* bot);
 const SquadPlan* missionPlan(int key);      // of a squad, by squadKey, with something to do; also while he is dead
 
+int beatenBack(int side, int goal);         // times lately
 void forgetSquads();                        // a new map
 
 } // namespace brain

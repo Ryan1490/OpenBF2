@@ -9,6 +9,7 @@
 
 #include "BrainLog.h"
 #include "BrainSettings.h"
+#include "CommanderBrain.h"
 #include "CrewRules.h"
 #include "Objectives.h"
 #include "SoldierBrain.h"
@@ -303,7 +304,8 @@ void muster(double time)
     {
         BotMain* const bot = static_cast<BotMain*>(IBotManager::instance->getBotFromId(i));
         if (!bot || !leads(bot) || bot->isDeactivated() || bot->isDead() || bot->getManDown() || !bot->getPlayer()
-            || !bot->getPlayer()->getIsAlive() || (bot->getSide() != 1 && bot->getSide() != 2) || ledByPlayer(bot))
+            || !bot->getPlayer()->getIsAlive() || (bot->getSide() != 1 && bot->getSide() != 2) || (ledByPlayer(bot) && !toldOf(bot))
+            || isPosted(bot))
             continue;
         Information* const own = selfOf(bot);
         if (!own)
@@ -313,7 +315,7 @@ void muster(double time)
         man.own = own;
         man.id = bot->getBotId();
         man.side = bot->getSide();
-        man.key = squadKey(bot);
+        man.key = isOnHisOwn(bot) ? 200000 + static_cast<int>(man.id) : squadKey(bot);
         man.at = own->getPosition();
         if (own->isOfType(ITSoldier))
             man.foot = isFree(bot, own);
@@ -1199,8 +1201,8 @@ void seekThrough(Ride& ride, double time)
         const std::vector<WayBlock>& all = wayBlocks();
         for (std::size_t i = 0; i < all.size(); ++i)
         {
-            const std::map<std::pair<unsigned int, unsigned int>, double>::const_iterator not = gaveUp.find(std::make_pair(ride.object, all[i].object));
-            if (!(all[i].bodies >> ride.body & 1) || isClaimed(all[i].object) || (not != gaveUp.end() && time < not->second))
+            const std::map<std::pair<unsigned int, unsigned int>, double>::const_iterator refused = gaveUp.find(std::make_pair(ride.object, all[i].object));
+            if (!(all[i].bodies >> ride.body & 1) || isClaimed(all[i].object) || (refused != gaveUp.end() && time < refused->second))
                 continue;
             const float saves = savesBy(rest, foot, (flat(ride.at, all[i].at) + flat(all[i].at, ride.goal)) * 1.1f, 0.0f);
             if (saves <= most)
@@ -1838,11 +1840,14 @@ struct Chance
     int seats;
 };
 
+// Nothing without the navigation mesh: it says whether one can drive away from there, and the crews need it to drive.
 std::vector<Chance> unused(int side, double time)
 {
+    std::vector<Chance> free;
+    if (!crewsServe())
+        return free;
     std::vector<unsigned int> handles;
     static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)->getAllInformation(handles, side, true, 0, 0);
-    std::vector<Chance> free;
     NavmeshSystem& mesh = NavmeshSystem::instance();
     for (std::size_t i = 0; i < handles.size(); ++i)
     {
@@ -2145,9 +2150,12 @@ int spawnsAt(BotMain* bot)
 {
     const int side = bot->getSide();
     SquadCoordinator* const squad = squadOf(bot);
-    const SquadPlan* const plan = missionPlan(squadKey(bot));
-    if (!crewsServe() || !(tuning().Squad_together > 0.0f) || !leads(bot) || !squad || ledByPlayer(bot) || !plan)
+    // Who has a mission of his own, the commander among them, comes back near it.
+    const Told* const told = isOnHisOwn(bot) ? toldOf(bot) : 0;
+    const SquadPlan* const plan = told ? 0 : missionPlan(squadKey(bot));
+    if (!crewsServe() || !(tuning().Squad_together > 0.0f) || !leads(bot) || !squad || (ledByPlayer(bot) && !told) || !(plan || told))
         return 0;
+    const Vec3 goal = told ? told->mission.place : plan->objective;
     IAIGame* const game = static_cast<IAIGame*>(CommonSingletonServer::m_iaiGame);
     const double time = now();
     // Beside his leader, who moves, he is asked again and again until he is back.
@@ -2167,7 +2175,7 @@ int spawnsAt(BotMain* bot)
             continue;
         const Vec3 at = game->getSpawnPointPosition(*it);
         SpawnFacts facts;
-        facts.away = flat(at, plan->objective);
+        facts.away = flat(at, goal);
         for (int i = 0; i < squad->getNumberOfSquadMembers(); ++i)
         {
             SquadMember* const member = squad->getSquadMember(i);
@@ -2346,6 +2354,11 @@ bool bailsOut(Bot* bot)
     Information* const seat = infoOf(bot->getCurrentEquipment());
     if (!seat || seat->isOfType(ITSoldier))
         return false;
+    if (isPosted(bot))                      // the commander is nobody's crew
+    {
+        Information* const all = seat->isPrimary() ? seat : infoOf(seat->getPrimaryObject(bot->getSide()));
+        return all && !(all->isOfType(ITAir) && seat == all);
+    }
     const float below = bailsOutBelow(bot->getBotId(), seat, bot->getSide());
     Information* const primary = below < 0.0f ? 0 : seat->isPrimary() ? seat : infoOf(seat->getPrimaryObject(bot->getSide()));
     if (!primary || !primary->getPhysical() || !(healthOf(primary) < below))
@@ -2414,6 +2427,51 @@ bool seatTask(BotMain* bot, Task& task)
     task.since = seat->since;
     task.until = seat->since + 60.0;
     return true;
+}
+
+bool seatsNear(int side, const Vec3& at, float metres)
+{
+    const std::vector<Chance> free = unused(side, now());
+    for (std::size_t i = 0; i < free.size(); ++i)
+        if (flat(free[i].primary->getPosition(), at) < metres)
+            return true;
+    return false;
+}
+
+bool seatBeside(BotMain* bot, Information* his, unsigned int& seat, Vec3& at)
+{
+    const int side = bot->getSide();
+    Information* whole = his->isOfType(ITSoldier) ? 0 : his->isPrimary() ? his : infoOf(his->getPrimaryObject(side));
+    if (!whole)
+    {
+        float least = 60.0f;
+        const std::vector<Chance> free = unused(side, now());
+        for (std::size_t i = 0; i < free.size(); ++i)
+            if (free[i].seats > 1 && flat(free[i].primary->getPosition(), his->getPosition()) < least)
+            {
+                least = flat(free[i].primary->getPosition(), his->getPosition());
+                whole = free[i].primary;
+            }
+    }
+    if (!whole || flat(whole->getPosition(), standsAt(selfOf(bot))) > 90.0f)
+        return false;
+    const std::vector<unsigned int> seats = seatsOf(whole, side);
+    // The wheel is for the leader, who is not in it yet.
+    for (std::size_t i = 1; i < seats.size(); ++i)
+    {
+        Information* const one = infoOf(seats[i]);
+        if (!one || !one->getUnit() || one->getUnit()->isOccupied())
+            continue;
+        bool meant = false;
+        for (std::map<unsigned int, Wish>::const_iterator it = wishes.begin(); it != wishes.end() && !meant; ++it)
+            meant = it->first != bot->getBotId() && it->second.first == seats[i] && now() < it->second.second;
+        if (meant)
+            continue;
+        seat = seats[i];
+        at = whole->getPosition();
+        return true;
+    }
+    return false;
 }
 
 void missesSeat(BotMain* bot, const char* why)
