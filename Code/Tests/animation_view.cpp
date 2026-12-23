@@ -47,8 +47,7 @@ static Output pivot(int hz) {
     rollView(world,turn.roll);
     for (int k=8;k<16;++k) assert(world[k]==run.m[k]); // bore and eye
     assert(std::fabs(world[0]*world[0]+world[1]*world[1]+world[2]*world[2]-1)<.00001f);
-    std::memcpy(weapon,world,sizeof world);
-    offsetWeapon(weapon,turn);
+    assert(makeWeaponView(world,weapon,turn));
     assert(std::memcmp(world,weapon,12*sizeof(float))==0);
     assert(weapon[12]!=world[12] || weapon[14]!=world[14]);
     for (int i=0;i<hz/2;++i) {
@@ -107,7 +106,25 @@ static void viewLifetime() {
     frame.end(); // playback skipped the human camera
     assert(!frame.fresh && !frame.state.owner);
 }
+static void weaponPrecision() {
+    Run run(60);
+    run.m[12]=8192.f;
+    float weapon[16]{};
+    const Output tail{0,.000003f,0,0};
+    assert(!makeWeaponView(run.m,weapon,tail));
+    assert(!makeWeaponView(run.m,run.m,tail));
+    assert(!makeWeaponView(run.m,weapon,{}));
+    // The same impulse still matters near the origin. Do not dead-zone it.
+    run.m[12]=0;
+    assert(makeWeaponView(run.m,weapon,tail) && weapon[12]==tail.x);
+    run.m[12]=8192.f;
+    assert(makeWeaponView(run.m,weapon,{0,.005f,0,0}));
+    assert(weapon[12]>run.m[12] && run.m[12]==8192.f);
+    assert(makeWeaponView(run.m,weapon,{0,tail.x,.002f,0}));
+    assert(weapon[12]==run.m[12] && weapon[13]>run.m[13]);
+}
 int main() {
+    weaponPrecision();
     viewLifetime();
     assert(std::fabs(flick(60)-flick(240))<.00075f);
     const Output ref=pivot(60);
