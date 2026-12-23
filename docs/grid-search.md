@@ -49,5 +49,14 @@ shipped.
 | `BF2_GRID_CHECK=1` | repeats every search as shipped and compares the lists object by object, in order; does it again after `ObjectDrawer`'s sort, where every object left out must have nothing to draw; reads all the contents again every two seconds. The log then ends with the objects compared, those that differed, and the nodes whose content was wrong |
 | `BF2_GRID_CHECK=2` | also calls one object in 64 still when it is not, to show that a difference is reported |
 
+Measured on a mod level with 47,801 trees, 77,281 objects in the grid, in a recorded fly-by at 3440x1440 with Direct3D 12: a frame asked
+the static trees for 77,900 nodes, and 9,590 of the 11,018 objects found for the drawing were still. The game thread goes from 3.23 to
+2.23 ms a frame, more than the searches alone cost: those objects no longer go through the sort, the occluders and the visual update
+either. The first searches after a level is loaded read every content, once, some 10 ms there. A node takes 72 bytes instead of 64.
+
+With `BF2_GRID_CHECK=1`, 863 million objects compared and none different: six levels with 314 to 47,801 trees, up to 4 km wide, then
+matches with up to 64 bots, local, hosted with a guest who joined under way, and on a dedicated server, over a new round and a change of
+level.
+
 `bf2_grid_search_check` needs no game file. It compares the searches with the shipped one over random trees, views and changes.
 `bf2_grid_search_check time` prints what both cost in a forest.
