@@ -14,6 +14,7 @@
 #include "BF2ClientSeams.h"     // BF2Render::toggleFullscreen - game.toggleFullscreen's target
 #if !DEDICATED
 #include "SplitStep.h"          // game.splitStep
+#include "../../Scene/Object/GridSearch.h"      // game.gridSearch
 #endif
 #include <string>
 #include <utility>
@@ -145,6 +146,9 @@ BF2_CONSOLE_PROPERTY(allowToggleFullscreen, bool, ::dice::hfe::bf2Engine, setAll
 // [CHOSEN, not recovered] docs/split-step.md: game.splitStep 0|1, open to the line typed in the game, like game.lockFps.
 BF2_CONSOLE_PROPERTY_FN(splitStep, bool, true, ::dice::hfe::SplitStep::isEnabled(), ::dice::hfe::SplitStep::setEnabled,
                         kGameConsoleTag)
+// [CHOSEN, not recovered] docs/grid-search.md: game.gridSearch 0|1, for a mod's .con and the line typed in the game, like game.lockFps.
+BF2_CONSOLE_PROPERTY_FN(gridSearch, bool, true, ::dice::hfe::world::gridsearch::isEnabled(),
+                        ::dice::hfe::world::gridsearch::setEnabled, kGameConsoleTag)
 #endif
 
 // game.toggleFullscreen - PE ctor 0x435015: type 0, argc 0, "void", static. isObjectActive 0x435067

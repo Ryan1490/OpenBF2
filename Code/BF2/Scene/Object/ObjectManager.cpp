@@ -27,6 +27,7 @@
 #include "ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Core/StringUtil.h"
 #include "ICuller.h"
+#include "GridSearch.h"                      // [CHOSEN, not recovered] docs/grid-search.md
 #include "LineReader.h"          // [CHOSEN, not recovered] docs/jobs.md
 #include "ObjectPredicator.h"
 #include "../../Core/ClassManager.h"  // classManager - the ctor builds its cullers through it
@@ -1135,6 +1136,18 @@ void ObjectManager::cullAndAddObjectHierarchy(IObject* object, std::vector<IObje
 // only writer adds the number of objects the grid query finally handed back.
 unsigned int g_rendCulledObjectCount = 0;
 
+// [CHOSEN, not recovered] docs/grid-search.md. A static tree searched for one kind of content, or as shipped where that is not offered.
+static void searchStatic(ICuller* culler, unsigned int wanted, const Frustum& frustum, std::vector<IObject*>& visible,
+                         std::vector<IObject*>& allVisible, ObjectPredicator* predicator)
+{
+#ifdef OPENBF2_INSTRUMENTATION
+    if (obf2diag::selecting())              // a sampled frame of the monitor lists what each filter refuses
+        wanted = 0;
+#endif
+    if (!wanted || !culler->getObjectsWith(wanted, frustum, visible, allVisible, predicator))
+        culler->getObjects(frustum, visible, allVisible, predicator);
+}
+
 // Collects frustum-visible objects from the collision or no-collision culler pair.
 // Predicate flag 0x01000000 returns visible objects before distance/fade settings are read.
 // Otherwise applies per-object frustum and distance/fade tests; the first float parameter is unused.
@@ -1147,7 +1160,7 @@ void ObjectManager::getObjectsFromGridInternal(bool collisionObjects, const Frus
                                                std::vector<IObject*>& out,
                                                ObjectPredicator* predicator,
                                                bool frustumTestEachObject,
-                                               float unused, float fadeStep)
+                                               float unused, float fadeStep, unsigned int wanted)
 {
     (void)unused;                       // see the note above - the shipped body never reads it
 
@@ -1164,8 +1177,8 @@ void ObjectManager::getObjectsFromGridInternal(bool collisionObjects, const Frus
 
     if (collisionObjects)
     {
-        m_gridCuller->getObjects(frustum, m_rendVisibleObjects,
-                                 m_rendAllVisibleObjects, predicator);      // +0x10
+        searchStatic(m_gridCuller, wanted, frustum, m_rendVisibleObjects,
+                     m_rendAllVisibleObjects, predicator);                  // +0x10
 #ifdef OPENBF2_INSTRUMENTATION
         binary = candidateCount();
 #endif
@@ -1174,8 +1187,8 @@ void ObjectManager::getObjectsFromGridInternal(bool collisionObjects, const Frus
     }
     else
     {
-        m_noCollisionGridCuller->getObjects(frustum, m_rendVisibleObjects,
-                                            m_rendAllVisibleObjects, predicator);      // +0x14
+        searchStatic(m_noCollisionGridCuller, wanted, frustum, m_rendVisibleObjects,
+                     m_rendAllVisibleObjects, predicator);                             // +0x14
 #ifdef OPENBF2_INSTRUMENTATION
         binary = candidateCount();
 #endif
@@ -1282,6 +1295,11 @@ void ObjectManager::getObjectsFromGridInternal(bool collisionObjects, const Frus
          it != m_rendVisibleObjects.end(); ++it)
     {
         IObject* const object = *it;
+        if (!object)                        // [CHOSEN, not recovered] docs/grid-search.md. The place of a still object
+        {
+            out.push_back(0);
+            continue;
+        }
         setObjectCullConsts(object, consts, subConsts);
         cullAndAddObjectHierarchy(object, out, predicator, consts, subConsts);
     }
@@ -1327,22 +1345,22 @@ void ObjectManager::getObjectsFromGridNoCullConstInternal(bool collisionObjects,
                                                          std::vector<IObject*>& out,
                                                          ObjectPredicator* predicator,
                                                          bool frustumTestEachObject,
-                                                         float, float)
+                                                         float, float, unsigned int wanted)
 {
     m_rendAllVisibleObjects.resize(0);
     m_rendVisibleObjects.resize(0);
 
     if (collisionObjects)
     {
-        m_gridCuller->getObjects(frustum, m_rendVisibleObjects,
-                                 m_rendAllVisibleObjects, predicator);
+        searchStatic(m_gridCuller, wanted, frustum, m_rendVisibleObjects,
+                     m_rendAllVisibleObjects, predicator);
         m_quadTreeCuller->getObjects(frustum, m_rendVisibleObjects,
                                      m_rendAllVisibleObjects, predicator);
     }
     else
     {
-        m_noCollisionGridCuller->getObjects(frustum, m_rendVisibleObjects,
-                                            m_rendAllVisibleObjects, predicator);
+        searchStatic(m_noCollisionGridCuller, wanted, frustum, m_rendVisibleObjects,
+                     m_rendAllVisibleObjects, predicator);
         m_noCollisionQuadTreeCuller->getObjects(frustum, m_rendVisibleObjects,
                                                 m_rendAllVisibleObjects, predicator);
     }
@@ -1376,6 +1394,21 @@ void ObjectManager::getObjectsFromGridNoCullConstInternal(bool collisionObjects,
         out.assign(m_rendVisibleObjects.begin(), m_rendVisibleObjects.end());
     }
 }
+// [CHOSEN, not recovered] docs/grid-search.md.
+void ObjectManager::searchGrid(unsigned int wanted, bool collisionObjects, const Frustum& frustum, std::vector<IObject*>& out,
+                               ObjectPredicator* predicator, float fadeStep)
+{
+    if (wanted == kGridMesh)
+        getObjectsFromGridNoCullConstInternal(collisionObjects, frustum, out, predicator, false, 0.0f, 0.0f, wanted);
+    else
+        getObjectsFromGridInternal(collisionObjects, frustum, out, predicator, true, 0.0f, fadeStep, wanted);
+}
+
+unsigned int ObjectManager::wrongGridContent() const
+{
+    return m_gridCuller->wrongContent() + m_noCollisionGridCuller->wrongContent();
+}
+
 // Appends swept-line candidates in culler order, without sorting or deduplication.
 // testCollisionMesh enables exact intersection; firstHit stops after the first accepted result.
 // [PLATFORM] Use typed dispatch because the logical method has different caller-facing slots across ports.

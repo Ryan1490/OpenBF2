@@ -3235,6 +3235,18 @@ if(BUILD_TESTING)
     add_test(NAME bf2_jobs_check COMMAND bf2_jobs_check)
 endif()
 
+# [TEMP] [CHOSEN, not recovered] Frustum searches for one kind of content (docs/grid-search.md) against BinTreeCuller's shipped one, over
+# random trees, views and changes. No game file is read.
+add_executable(bf2_grid_search_check EXCLUDE_FROM_ALL Code/Tests/grid_search.cpp "${BF2_ROOT}/Scene/Object/BinTreeCuller.cpp"
+    "${BF2_ROOT}/Math/Frustum.cpp" "${BF2_ROOT}/Math/Intersect.cpp" "${BF2_ROOT}/Math/Mat4.cpp" "${BF2_ROOT}/Math/Plane3.cpp"
+    "${BF2_ROOT}/Math/Vec3.cpp")
+bf2_configure_cpp_target(bf2_grid_search_check)
+bf2_set_platform_compat(bf2_grid_search_check)
+bf2_set_image(bf2_grid_search_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_grid_search_check COMMAND bf2_grid_search_check)
+endif()
+
 # [TEMP] [CHOSEN, not recovered] The gas cloud walk the players of a frame share (Game/GameLogic/GasCloudScan.h) against
 # retail's walk for each player, on made-up systems. No game file is read.
 add_executable(bf2_gas_cloud_scan_check EXCLUDE_FROM_ALL Code/Tests/gas_cloud_scan.cpp)

@@ -174,6 +174,8 @@ public:
     bool&         renderFlag()            { return m_visible; }       // +0x19  render reads and
                                                                       //        clears 0x101AAAEB
     world::IObject* ownerObject() const   { return m_owner; }         // +0x1C  render 0x101A9BA4
+    // [CHOSEN, not recovered] docs/grid-search.md. No decal, and setVisible(true) would change nothing.
+    bool          isSettled() const       { return m_visible && m_wasVisible && m_count == 0 && m_staticCount == 0; }
     void*         ownerGeometry() const   { return m_ownerGeometry; } // +0x20  render 0x101A9B2C
     DecalRecord** ringRecords() const     { return m_ring; }          // +0x28  render 0x101AA9D0
     DecalRecord** staticRecords() const   { return m_static; }        // +0x2C  render 0x101AA996
