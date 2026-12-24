@@ -50,7 +50,13 @@ bool sameValue(const std::string& a, const std::string& b); // 1 and 1.0 are the
 bool validValue(const Setting& setting, const std::string& value);
 bool ofPicture(const Setting& setting);                     // not of the keys, the mouse or the pages themselves
 std::string screenFormat(int width, int height);            // "4:3", "16:10", "16:9", "21:9" or "32:9", the nearest
-std::string presetValue(const Setting& setting, Preset preset);     // empty when the preset leaves it alone
+std::string presetValue(const Setting& setting, Preset preset);     // empty when the preset leaves it alone; the mod's where it has said one
+std::string startValue(int setting);                        // of an OwnValue that nobody has touched: the mod's, else the first that the page offers
+
+// What a mod has chosen for its players, out of its openbf2.con. Empty when it can be used, else what is wrong with it.
+std::string startOfMod(const std::string& name, const std::string& value);                  // openbf2.options.start
+std::string presetsOfMod(const std::string& name, const std::vector<std::string>& values);  // openbf2.options.presets: Origin, Low, Medium, High and Ultra, or "-" alone
+void        forgetMod();
 
 // The renderer that is wanted, the one that was wanted when the game was started, and the one that draws. A card that cannot
 // do what was wanted gets a simpler one: then the page must not promise that the next start will help. The command line may

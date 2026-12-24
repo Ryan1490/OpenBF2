@@ -67,6 +67,18 @@ struct PlacedSpawner
     double  x, z;
 };
 
+std::vector<std::pair<std::string, std::string> > s_vehicles;       // a part of the name, and the kind
+std::vector<std::string> s_armyScripts, s_rangeScripts;
+
+bool isOneOf(const std::vector<std::string>& parts, const std::string& path)
+{
+    const std::string there = lower(path);
+    for (const std::string& part : parts)
+        if (!part.empty() && there.find(part) != std::string::npos)
+            return true;
+    return false;
+}
+
 double sizeOfArea(const std::vector<Place>& corners)
 {
     double twice = 0.0;
@@ -81,22 +93,29 @@ double sizeOfArea(const std::vector<Place>& corners)
 
 } // anonymous namespace
 
+void callThem(const std::vector<std::string>& vehicles, const std::vector<std::string>& armyScripts, const std::vector<std::string>& rangeScripts)
+{
+    s_vehicles.clear();
+    for (const std::string& one : vehicles)
+    {
+        const std::string::size_type is = one.find('=');
+        if (is != std::string::npos && is != 0)
+            s_vehicles.push_back(std::make_pair(lower(one.substr(0, is)), one.substr(is + 1)));
+    }
+    s_armyScripts.clear();
+    for (const std::string& one : armyScripts)
+        s_armyScripts.push_back(lower(one));
+    s_rangeScripts.clear();
+    for (const std::string& one : rangeScripts)
+        s_rangeScripts.push_back(lower(one));
+}
+
 std::string kindOf(const std::string& vehicle)
 {
-    // The usual parts of BF2's names: "ustnk_m1a2", "us_tnk_m1a2", "ch_the_z8", "usair_f18". The first that fits counts.
-    static const char* const kParts[][2] = {
-        { "wasp", "" }, { "tower", "" }, { "radar", "" }, { "crate", "" }, { "aav_", "antiair" }, { "zu232", "antiair" },
-        { "tnk", "tank" }, { "apc", "apc" }, { "ifv", "apc" }, { "lav25", "apc" },
-        { "ahe", "attackHelicopter" }, { "tiger", "attackHelicopter" }, { "ah64", "attackHelicopter" },
-        { "the_", "helicopter" }, { "she_", "helicopter" }, { "che_", "helicopter" }, { "littlebird", "helicopter" },
-        { "artil", "artillery" }, { "art_", "artillery" }, { "ars_", "artillery" }, { "usart", "artillery" },
-        { "jet", "jet" }, { "air_", "jet" }, { "afb_", "jet" }, { "eurofighter", "jet" }, { "fantan", "jet" },
-        { "jep", "jeep" }, { "jeep", "jeep" }, { "_atv", "jeep" }, { "faav", "jeep" }, { "hmmwv", "jeep" }, { "musclecar", "jeep" }, { "civiliancar", "jeep" },
-        { "_semi", "jeep" }, { "boat", "boat" } };
     const std::string name = lower(vehicle);
-    for (const auto& part : kParts)
-        if (name.find(part[0]) != std::string::npos)
-            return part[1];
+    for (const auto& part : s_vehicles)
+        if (name.find(part.first) != std::string::npos)
+            return part.second;
     return std::string();
 }
 
@@ -215,9 +234,7 @@ Plan planOf(const std::string& objects, const std::string& terrain, const std::s
         const int team = std::atoi(words[1].c_str());
         if (words[0] == "gamelogic.setteamname" && words.size() > 2 && (team == 1 || team == 2))
             plan.team[team] = words[2];
-        // AIX: run ../../Objects/faction_init.con 1 "ch"
-        else if (words[0] == "run" && words.size() > 3 && lower(words[1]).find("faction_init") != std::string::npos
-                 && (words[2] == "1" || words[2] == "2"))
+        else if (words[0] == "run" && words.size() > 3 && (words[2] == "1" || words[2] == "2") && isOneOf(s_armyScripts, words[1]))
         {
             std::string side = words[3];
             for (std::size_t i = 0; i < side.size(); ++i)
@@ -238,8 +255,8 @@ Plan planOf(const std::string& objects, const std::string& terrain, const std::s
     std::vector<int> areaFor;               // CombatArea.vehicles: 0 land, 1 sea, 2 air, 3 helicopters, 4 all, 5 both of the air
     eachLine(objects, [&](const std::vector<std::string>& words) {
         const std::string& what = words[0];
-        if (what == "weapontemplate.maxrange" || (what == "run" && lower(words[1]).find("/ranges_") != std::string::npos))
-            plan.ranges = true;                 // the second one is AIX: Objects/mapsettings/ranges_64.con
+        if (what == "weapontemplate.maxrange" || (what == "run" && isOneOf(s_rangeScripts, words[1])))
+            plan.ranges = true;
         if (what == "objecttemplate.create" && words.size() > 2)
         {
             flag = 0;

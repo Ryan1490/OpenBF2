@@ -171,7 +171,7 @@ video.antialiasing=2Samples | 2×
 video.antialiasing=4Samples | 4×
 video.antialiasing=8Samples | 8×
 video.antialiasing=16Samples | 16×
-screen.fitHud | Interface in the screen's format | For a mod whose in-game interface was made for one format, such as AIX in 21:9: it keeps its proportions and stays at the edges in 16:9, 16:10 or 32:9.
+screen.fitHud | Interface in the screen's format | For a mod whose in-game interface was made for one format, such as 21:9: it keeps its proportions and stays at the edges in 16:9, 16:10 or 32:9.
 screen.fitHud=0 | No
 screen.fitHud=1 | Yes
 screen.wantedRate | Wanted frame rate | Below this rate the game itself reduces the range of shadows, their update in the distance and the distance of detailed models, then raises them again. Never the view distance or the grass.

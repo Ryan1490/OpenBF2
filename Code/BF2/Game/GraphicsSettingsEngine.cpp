@@ -798,7 +798,7 @@ std::string value(int index)
     if (index == rendererSetting())
         return rendererWanted();
     const std::string own = s.choices.value(index);
-    return own.empty() && *one.values ? words(one.values).front() : own;
+    return own.empty() ? startValue(index) : own;
 }
 
 bool waits(int index)
@@ -1021,9 +1021,67 @@ BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 // openbf2.graphics.preset Automatic|Origin|Low|Medium|High|Ultra: chooses a preset for this player, as the page does.
 BF2_CONSOLE_PROPERTY_FN_NAMED("graphics.preset", std::string, active(), consolePreset(), setConsolePreset, kConsoleTag)
 
+namespace {
+
+// openbf2.options.start <option> <value>: what it is for a player who has not touched it.
+// openbf2.options.presets <option> <Origin> <Low> <Medium> <High> <Ultra>: what the presets make of it in this mod; - alone: they leave it as it is.
+class OfMod : public ConsoleObjectBaseImpl
+{
+public:
+    explicit OfMod(bool presets) : m_presets(presets)
+    {
+        m_objectName = "openbf2";
+        m_functionName = presets ? "options.presets" : "options.start";
+        m_access = 1;
+        m_category = 0;
+        m_type = 0;
+        m_minNoArgs = 2;
+        m_maxNoArgs = presets ? 6 : 2;
+        m_returnType = "std::string";
+        m_hasReturnValue = true;
+        m_isDynamic = false;
+        m_argCount = 0;
+        for (int i = 0; i < 10; ++i)
+        {
+            m_args[i] = 0;
+            m_argTypes[i] = "std::string";
+            m_argNeedsConversion[i] = 0;
+        }
+    }
+    bool isObjectActive() const override { return true; }
+    void executeObjectMethod() override
+    {
+        std::vector<std::string> words;
+        for (int i = 0; i < m_argCount && i < 6; ++i)
+            words.push_back(*m_args[i]);
+        m_told = words.size() < 2 ? std::string("an option and what it is to be are needed")
+               : !functions::readsMod() ? std::string("this is for openbf2.con of a mod")
+               : m_presets ? presetsOfMod(words[0], std::vector<std::string>(words.begin() + 1, words.end())) : startOfMod(words[0], words[1]);
+        if (!m_told.empty())
+            functions::complain(m_functionName, m_told);
+    }
+    std::string getReturnValueAsString() const override { return m_told; }
+    BF2_CC_COMMON_HOOKS
+
+private:
+    bool        m_presets;
+    std::string m_told;
+};
+
+} // anonymous namespace
+
 ConsoleObjectList& consoleObjects()
 {
-    return consoleBindingList(kConsoleTag);
+    static OfMod s_start(false), s_presets(true);
+    static bool s_made = false;
+    ConsoleObjectList& list = consoleBindingList(kConsoleTag);
+    if (!s_made)
+    {
+        list.push_back(&s_start);
+        list.push_back(&s_presets);
+    }
+    s_made = true;
+    return list;
 }
 
 } // namespace graphics

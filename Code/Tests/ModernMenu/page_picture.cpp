@@ -16,6 +16,7 @@
 #include "../../BF2/Game/Career/Awards.h"
 #include "../../BF2/Game/Career/Career.h"
 #include "../../BF2/Game/GraphicsSettings.h"
+#include "../../BF2/Game/MapPlan.h"
 #include "../../BF2/Game/Pages/PageContents.h"
 #include "../../BF2/Menu/Modern/ModernMenuGame.h"
 #include "../../BF2/Menu/Modern/ModernMenuUi.h"
@@ -68,6 +69,7 @@ const Contents& contents()
     text << file.rdbuf();
     std::vector<std::string> complaints;
     s_contents.take(text.str(), bookOfMod().lines(), complaints);
+    mapinfo::callThem(s_contents.list("vehicles.named"), s_contents.list("level.armyScripts"), s_contents.list("level.rangeScripts"));
     for (const std::string& complaint : complaints)
         std::printf("page: %s\n", complaint.c_str());
     return s_contents;

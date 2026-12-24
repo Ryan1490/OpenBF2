@@ -147,6 +147,42 @@ pageBuilder.addToList vehicles aaGun
 pageBuilder.addToList vehicles atGun
 pageBuilder.addToList vehicles mortar
 pageBuilder.addToList vehicles mg
+rem What a vehicle is whose own files have no ObjectTemplate.vehicleHud.vehicleType, and which helicopters attack: a part of its name, and one of the
+rem kinds above. The first that fits counts; with nothing behind the = it is no vehicle. addToList vehicles.named buggy=jeep tnk=tank puts one before another
+pageBuilder.setList vehicles.named wasp= tower= radar= crate= aav_=antiair zu232=antiair tnk=tank apc=apc ifv=apc
+pageBuilder.addToList vehicles.named lav25=apc
+pageBuilder.addToList vehicles.named ahe=attackHelicopter
+pageBuilder.addToList vehicles.named tiger=attackHelicopter
+pageBuilder.addToList vehicles.named ah64=attackHelicopter
+pageBuilder.addToList vehicles.named the_=helicopter
+pageBuilder.addToList vehicles.named she_=helicopter
+pageBuilder.addToList vehicles.named che_=helicopter
+pageBuilder.addToList vehicles.named littlebird=helicopter
+pageBuilder.addToList vehicles.named artil=artillery
+pageBuilder.addToList vehicles.named art_=artillery
+pageBuilder.addToList vehicles.named ars_=artillery
+pageBuilder.addToList vehicles.named usart=artillery
+pageBuilder.addToList vehicles.named jet=jet
+pageBuilder.addToList vehicles.named air_=jet
+pageBuilder.addToList vehicles.named afb_=jet
+pageBuilder.addToList vehicles.named eurofighter=jet
+pageBuilder.addToList vehicles.named fantan=jet
+pageBuilder.addToList vehicles.named jep=jeep
+pageBuilder.addToList vehicles.named jeep=jeep
+pageBuilder.addToList vehicles.named _atv=jeep
+pageBuilder.addToList vehicles.named faav=jeep
+pageBuilder.addToList vehicles.named hmmwv=jeep
+pageBuilder.addToList vehicles.named musclecar=jeep
+pageBuilder.addToList vehicles.named civiliancar=jeep
+pageBuilder.addToList vehicles.named _semi=jeep
+pageBuilder.addToList vehicles.named boat=boat
+pageBuilder.allowInList vehicles.named *
+rem Scripts of a mod that its levels run instead of a line of the game; a part of the path is enough. armyScripts: run <script> <1 or 2> <army>, as
+rem gameLogic.setTeamName; rangeScripts: whatever sets how far the weapons reach, as weaponTemplate.maxRange
+pageBuilder.setList level.armyScripts
+pageBuilder.allowInList level.armyScripts *
+pageBuilder.setList level.rangeScripts
+pageBuilder.allowInList level.rangeScripts *
 pageBuilder.setValue map.rideIcons Ingame/Vehicles/Icons/Minimap/mini_
 pageBuilder.setValue map.assetIcons Ingame/Minimap/Icons/
 pageBuilder.setValue vehicle.tank.icon Tank
@@ -377,6 +413,12 @@ pageBuilder.addToList career.counts timeCommands
 pageBuilder.allowInList career.counts *
 pageBuilder.setList career.last kills deaths teamwork flags firstAid repairs resupplies
 pageBuilder.allowInList career.last *
+rem As which of the four armies of the awards of the game an army counts, by its name in gameLogic.setTeamName: us, mec, china or eu
+pageBuilder.setValue career.army.us us
+pageBuilder.setValue career.army.mec mec
+pageBuilder.setValue career.army.ch china
+pageBuilder.setValue career.army.china china
+pageBuilder.setValue career.army.eu eu
 rem Where the pictures of ranks and awards are, and those of a mod without them
 pageBuilder.setValue career.pictures Menu/External/FlashMenu/images/
 pageBuilder.setValue career.rankPicture Ingame/GeneralIcons/Ranks/rank_##_Large.tga
