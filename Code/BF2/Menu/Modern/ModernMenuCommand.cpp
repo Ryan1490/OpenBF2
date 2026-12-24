@@ -282,7 +282,7 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
             return;
         m_game.sound("buttonPress");
         const CardFlag* lost = nullptr;         // it stands at a flag that is not his any more: the flag has to come back first
-        if (m_now.posts[at].cut > 0 && !m_now.posts[at].standing && m_spawn.card)
+        if (m_now.posts[at].cut > 0 && !m_now.posts[at].standing && !m_now.posts[at].back && m_spawn.card)
             for (const CardFlag& flag : m_spawn.card->flags)
                 if (flag.told.id == m_now.posts[at].flag)
                     lost = &flag;
@@ -1028,9 +1028,9 @@ void CommandPage::fillTools()
         one.armed = m_tool == asset.number;
         one.key = m_now.commands && asset.number < 5 ? m_game.commandKey(asset.name) : std::string();       // those of a mod have none
         const bool runs = asset.running > 0;
-        one.tone = asset.lost || asset.why == "empty" ? 3 : runs ? 1 : asset.away || asset.left > 0 || !asset.why.empty() ? 2 : 0;
+        one.tone = asset.cut && asset.back > 0 ? 2 : asset.lost || asset.why == "empty" ? 3 : runs ? 1 : asset.away || asset.left > 0 || !asset.why.empty() ? 2 : 0;
         one.off = one.tone != 0;
-        one.told = asset.lost ? m_text(asset.cut ? "command.cut" : asset.number < 5 ? "command.lost." + asset.name : "command.lost.own") : !asset.why.empty() ? asset.why == "busy" ? filled(m_text("command.why.busy"), "#", clock(asset.left)) : m_text("command.why." + asset.why) : runs ? filled(m_text("command.runs"), "#", clock(asset.running))
+        one.told = asset.cut && asset.back > 0 ? filled(m_text("command.back"), "#", clock(asset.back)) : asset.lost ? m_text(asset.cut ? "command.cut" : asset.number < 5 ? "command.lost." + asset.name : "command.lost.own") : !asset.why.empty() ? asset.why == "busy" ? filled(m_text("command.why.busy"), "#", clock(asset.left)) : m_text("command.why." + asset.why) : runs ? filled(m_text("command.runs"), "#", clock(asset.running))
                  : asset.away ? m_text(!m_now.alive ? m_now.lived ? "command.dead" : "command.notIn" : m_now.reach.post > 0 && !m_now.reach.stands ? "command.noPost" : "command.away")
                  : asset.left > 0 ? filled(m_text("command.in"), "#", clock(asset.left)) : m_text(one.armed ? "command.where" : "command.ready");
         if (asset.left > 0 && asset.damage > 0 && !asset.away)
@@ -1107,19 +1107,19 @@ void CommandPage::fillSites()
     {
         ShownSite one;
         one.name = m_text("command.post." + post.name);
-        one.tone = !post.standing ? 2 : post.health < 60 || post.standing < post.total ? 1 : 0;
+        one.tone = !post.standing && post.back > 0 ? 1 : !post.standing ? 2 : post.health < 60 || post.standing < post.total ? 1 : 0;
         std::string flag;                       // that it hangs on, and that is not his now
         if (post.cut && m_spawn.card)
             for (const CardFlag& known : m_spawn.card->flags)
                 if (known.told.id == post.flag)
                     flag = known.name;
         const bool cut = !post.standing && post.cut;
-        one.told = cut ? joined(m_text("command.cut"), flag) : !post.standing ? m_text("command.gone") : std::to_string(post.health) + " %";
+        one.told = cut && post.back > 0 ? filled(m_text("command.back"), "#", clock(post.back)) : cut ? joined(m_text("command.cut"), flag) : !post.standing ? m_text("command.gone") : std::to_string(post.health) + " %";
         if (post.total > 1 && !cut)
             one.told = joined(one.told, std::to_string(post.standing) + " / " + std::to_string(post.total));
         if (!post.who.empty())
             one.told = joined(one.told, post.who);
-        else if (one.tone && m_now.commands && m_now.speaks)
+        else if (one.tone && m_now.commands && m_now.speaks && !(cut && post.back > 0))      // nothing to do but wait
             one.deed = cut ? flag.empty() ? std::string() : m_text("command.takeBack") : m_text("command.repair");
         sites.push_back(one);
     }

@@ -3,6 +3,7 @@
 #ifndef GAME_COMMAND_FLAGWATCH_H
 #define GAME_COMMAND_FLAGWATCH_H
 
+#include <algorithm>
 #include <map>
 
 namespace dice {
@@ -32,6 +33,12 @@ public:
         else
             one.cut = one.cut || now - one.since >= kNobody;
         return !one.cut;
+    }
+    // Seconds until a post whose flag is his again serves; 0: it does, or the flag is not his.
+    double back(unsigned int post, int side, double now) const
+    {
+        const std::map<unsigned int, One>::const_iterator it = m_all.find(post);
+        return it == m_all.end() || !it->second.cut || it->second.flag != side ? 0.0 : std::max(0.0, kBack - (now - it->second.since));
     }
     void clear() { m_all.clear(); }
 

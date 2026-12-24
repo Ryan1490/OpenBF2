@@ -497,6 +497,7 @@ struct CommandAsset                         // what he can use
     std::string name;
     bool lost = false, away = false;        // away: he is too far from what stands of his
     bool cut = false;                       // lost, for it stands at a flag that is not his any more
+    int  back = 0;                          // cut, but the flag is his again: seconds until it serves
     std::string title, hint, icon, why;     // of the mod: a key of the texts or the text; why not now: "few" players, "empty"
     int  charges = -1;                      // that are left; -1: no end
     double wait = 0.0;                      // seconds until it is ready again, before the dials
@@ -512,6 +513,7 @@ struct CommandPost                          // an installation
     int  number = 0, health = 0, standing = 0, total = 0, seconds = 0;
     int  cut = 0;                           // those at a flag that the side has lost: they do not serve it
     int  flag = -1;                         // mapinfo::Flag::id of that flag
+    int  back = 0;                          // the flag is his again: seconds until they serve
     std::string name, who;                  // who is on his way to repair it
 };
 

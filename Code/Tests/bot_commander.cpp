@@ -303,6 +303,9 @@ static void states()
     post.post = PostSatellite;
     post.health = 22;
     post.standing = post.total = 1;
+    post.cut = 1;
+    post.flag = 104;
+    post.back = 9;
     full.posts.push_back(post);
     TimerState timer;
     OwnState own;

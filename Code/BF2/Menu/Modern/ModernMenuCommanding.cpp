@@ -247,6 +247,9 @@ bool ownPart(int number, modernmenu::CommandAsset& one)
         one.cut = told->why == "flag";
         one.lost = one.cut || told->why == "destroyed";
         one.away = told->why == "far";
+        for (const command::PostState& post : command::state().posts)
+            if (one.cut && post.back > 0 && sheet.needs == command::postName(post.post))
+                one.back = (std::max)(1, command::secondsLeft(post.back));
         one.title = sheet.name;
     }
     else if (sheet.name != sheet.id)
@@ -325,7 +328,11 @@ void fillAssets(modernmenu::CommandScreen& now_)
         one.radius = one.falls ? kGunsSpread : number == modernmenu::CommandAsset::Drone && gameLogic ? gameLogic->getUAVRadius() : 0.0;
         const int post = number == 0 ? command::PostGuns : number == 1 ? command::PostUav : number == 4 ? command::PostSatellite : -1;
         for (const command::PostState& state : told.posts)
-            one.cut = one.cut || (one.lost && state.post == post && state.cut > 0);
+            if (one.lost && state.post == post && state.cut > 0)
+            {
+                one.cut = true;
+                one.back = state.back > 0 ? (std::max)(1, command::secondsLeft(state.back)) : 0;
+            }
         const hud::BF2HudManager::AssetTimes times = hudManager->assetTimes(number);
         one.left = static_cast<int>(std::ceil(times.left));
         one.whole = static_cast<int>(times.whole);
@@ -372,6 +379,7 @@ void fillPosts(modernmenu::CommandScreen& now_)
             one.total = post.total;
             one.cut = post.cut;
             one.flag = post.flag;
+            one.back = post.cut && post.back > 0 ? (std::max)(1, command::secondsLeft(post.back)) : 0;
             for (const command::RepairState& repair : told.repairs)
                 if (repair.post == post.post)
                     if (world::IPlayer* const who = world::playerManager->getPlayerFromId(repair.player))
@@ -704,17 +712,18 @@ modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard
         }
     }
     fillPosts(now_);
-    bool dish = false, gone = false, cut = false;   // the picture comes over the dish: without one on this map there is none
+    bool dish = false, gone = false, cut = false, back = false;     // the picture comes over the dish: without one on this map there is none
     for (const modernmenu::CommandPost& one : now_.posts)
         if (one.number == command::PostSatellite)
         {
             (one.standing ? dish : gone) = true;
             cut = !one.standing && one.cut > 0;
+            back = cut && one.back > 0;
         }
     if (now_.commands && pages::feature("commandSky"))
     {
         now_.sky = dish && now_.alive ? nearest() : 0.0;
-        now_.skyLost = !dish && gone ? cut ? "flag" : "dish" : dish && !now_.alive ? "dead" : "";
+        now_.skyLost = !dish && gone ? cut ? back ? "back" : "flag" : "dish" : dish && !now_.alive ? "dead" : "";
     }
     fillMap(now_, *player, help);
     now_.eyes = now_.commands && now_.alive && pages::feature("commandSky") && (told.speaks ? told.cameras : now_.sky > 0.0);

@@ -64,7 +64,7 @@ Further away than that it is always the picture of the level with what his side 
 
 The dish, the drone trailer and the guns of a side serve it while the flag that they stand at is its own. Taken by the enemy, they are off at once, for the one who has lost them; they never go over to
 whoever has taken the flag, with `teamOnVehicle` neither. Nobody's flag turns them off after 10 seconds, so that an enemy who only comes by does not, and 15 seconds after the flag is back they serve again.
-What no flag owns is never touched. In the original game all of it went on serving the loser until somebody blew it up. The page says "flag lost"; requests for it are refused by the server, whatever a client
+What no flag owns is never touched. In the original game all of it went on serving the loser until somebody blew it up. The page says "flag lost", and during those 15 seconds "back in 0:12"; requests for it are refused by the server, whatever a client
 shows, and the bots neither use nor repair it meanwhile.
 
 `openbf2.command.lostFlag 1` on the server, in any `.con` of a mod or of a level: as in the original game. The rule without the engine is `Game/Command/FlagWatch.h` (`Code/Tests/post_flags.cpp`),
