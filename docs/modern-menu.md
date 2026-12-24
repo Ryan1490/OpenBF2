@@ -143,6 +143,8 @@ again nor makes its letters anew.
 - A new match: the loading page comes first, and the match is started when it is there (`pageBegins`, `beginNow` in
   `ModernMenuGameEngine.h`). The stall at the beginning of a load falls on a page that is complete.
 - The map of a card zooms to where it was sent in a few pictures; the point below the pointer stays where it is.
+- An animation without an end moves things with `transform`, never with `top`, `left`, a width or a margin: those have the whole page laid out anew with every picture, 9 ms on the page of the
+  squads, and an animation goes on in what is hidden. In lengths: a `translateY` in per cents does not move.
 - *No animations* in the options (`style.still`) leaves all of this out.
 
 A picture of a page that took more than a quarter of a second is told in the error stream, with what took the time.
@@ -154,7 +156,7 @@ afterwards as those scripts have left it. On a screen of 60, 144 or 165 Hz a map
 has the main menu, the loop waits for Windows to show a picture instead (`DwmFlush`), so each picture of the page is one of the screen, no more and no
 fewer. In exclusive full screen it takes the rate of that screen. A game that runs, a load, and the original menu keep their own pace.
 
-`OPENBF2_MENU_TRACE=1` writes how many pictures a page had in each second, and the longest time between two; and for each picture that took more
+`OPENBF2_MENU_TRACE=1` writes how many pictures a page had in each second, the longest time between two, and what one took on average to read, to lay out and to draw; and for each picture that took more
 than 20 ms, what it was made of. `BF2_FRAME_LOG=1` writes `FrameTime.log`: a line `SLOW` for a picture that took much longer than those before it,
 with the part of the engine that took the time, and a line `MARK` when something begins that may cost one (`frameclock::mark`), such as the way into the soldier.
 
