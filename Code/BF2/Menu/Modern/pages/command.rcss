@@ -31,7 +31,7 @@
 .cmdManIcon { flex: 0 0 auto; width: 18dp; height: 18dp; margin-right: 8dp; }
 .cmdManName { flex: 0 1 auto; font-size: 13dp; line-height: 26dp; font-weight: bold; white-space: nowrap; overflow: hidden; color: $strong; }
 .cmdStar { flex: 0 0 auto; width: 12dp; height: 12dp; margin-left: 5dp; decorator: image( "images/order_star.png" contain center center ); image-color: #ffc93d; }
-.cmdManTold { flex: 1 1 0; margin-left: 7dp; font-size: 12dp; line-height: 26dp; white-space: nowrap; overflow: hidden; color: $soft; }
+.cmdManTold { flex: 1 1 0; margin-left: 7dp; font-size: 12dp; line-height: 26dp; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: $soft; }
 .cmdMan.chosen .cmdManTold { color: $onAccent; } .cmdMan.chosen .cmdManName { color: $onAccent; }
 .cmdMan.down .cmdManTold { color: $danger; font-weight: bold; }
 .cmdManRail { flex: 0 0 auto; width: 34dp; height: 4dp; margin-left: 6dp; border-radius: 2dp; background-color: $tint/28; }
@@ -317,6 +317,7 @@
 	#cmdZoom { right: 354dp; }
 	.commanding #spawnQuestion { left: 326dp; }
 	#cmdTo { width: 130dp; }
+	.cmdToolRail { width: 50dp; margin-left: 8dp; }
 }
 @media (max-aspect-ratio: 3/2) {
 	#cmdLeft { left: 26dp; width: 240dp; }

@@ -135,6 +135,64 @@ void point(Rml::Element* element, bool already, std::vector<Place>& places)
         point(element->GetChild(i), hand, places);
 }
 
+// The element that a click there goes to is the thing itself, a part of it, or what holds it.
+bool own(Rml::Element* thing, Rml::Element* there)
+{
+    for (Rml::Element* one = there; one; one = one->GetParentNode())
+        if (one == thing)
+            return true;
+    for (Rml::Element* one = thing; one; one = one->GetParentNode())
+        if (one == there)
+            return true;
+    return false;
+}
+
+// What lies over it takes nearly the whole window, as a map does that he has made as large as that, or it is a frame of the page where he arranges the others.
+bool sheet(Rml::Element* thing, Rml::Element* over, Rml::Vector2i window)
+{
+    for (Rml::Element* one = over; one; one = one->GetParentNode())
+    {
+        for (Rml::Element* holds = thing; holds; holds = holds->GetParentNode())
+            if (holds == one)
+                return false;
+        const Rml::Vector2f size = one->GetBox().GetSize(Rml::BoxArea::Border);
+        if (one->IsClassSet("frame") || (size.x > 0.85f * window.x && size.y > 0.8f * window.y))
+            return true;
+    }
+    return false;
+}
+
+void below(Rml::Element* element, bool already, std::vector<std::string>& found)
+{
+    if (!element->IsVisible() || element->GetComputedValues().opacity() < 0.05f || element->GetId() == "cardMap" || element->IsClassSet("cardMap"))
+        return;
+    const bool hand = element->GetComputedValues().cursor() == "pointer";
+    Rml::Context* const context = element->GetContext();
+    if (hand && !already && context)
+    {
+        const Rml::Vector2f from = element->GetAbsoluteOffset(Rml::BoxArea::Border), size = element->GetBox().GetSize(Rml::BoxArea::Border);
+        const Area area = areaOf(element->GetParentNode() ? element->GetParentNode() : element);
+        if (size.x > 2.0f && size.y > 2.0f)
+            for (const float part : { 0.5f, 0.12f, 0.88f })
+            {
+                const Rml::Vector2f at(from.x + part * size.x, from.y + size.y / 2.0f);
+                if (at.x <= area.x0 || at.x >= area.x1 || at.y <= area.y0 || at.y >= area.y1)
+                    continue;
+                Rml::Element* const there = context->GetElementAtPoint(at);
+                if (!there || own(element, there))
+                    continue;
+                if (sheet(element, there, context->GetDimensions()))
+                    break;
+                char where[80];
+                std::snprintf(where, sizeof where, " at %.0f, %.0f below ", at.x, at.y);
+                found.push_back("not to be clicked: " + nameOf(element) + where + nameOf(there));
+                break;
+            }
+    }
+    for (int i = 0; i < element->GetNumChildren(); ++i)
+        below(element->GetChild(i), hand, found);
+}
+
 std::string plain(const std::string& words)
 {
     std::string kept;
@@ -175,6 +233,13 @@ std::vector<std::string> lost()
         std::vector<Name> names;
         look(page, found, names);
     });
+    return found;
+}
+
+std::vector<std::string> covered()
+{
+    std::vector<std::string> found;
+    everyPage([&](Rml::Element* page) { below(page, false, found); });
     return found;
 }
 

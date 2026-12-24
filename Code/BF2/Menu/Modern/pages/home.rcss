@@ -678,7 +678,7 @@ body.loading { background-color: $ground; }
 @media (max-aspect-ratio: 17/10) {
 	#maps { width: 230dp; }
 	.ruleControl { width: 300dp; }
-	.ruleNumber { width: 88dp; }
+	.ruleNumber { width: 88dp; font-size: 14dp; }
 	.tabs .tab { font-size: 15dp; }
 }
 @media (max-aspect-ratio: 3/2) {

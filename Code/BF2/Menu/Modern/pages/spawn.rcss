@@ -191,8 +191,15 @@
 
 /* 16:10 with a thing in nearly every place: what the place is for takes two lines */
 @media (min-aspect-ratio: 3/2) and (max-aspect-ratio: 17/10) {
-	#spawnSlots.nine .spawnKind { white-space: normal; height: 38dp; }
-	#spawnSlots.nine .spawnIcon { margin-top: 0; height: 47dp; }
+	#spawnSlots.eight .spawnKind, #spawnSlots.nine .spawnKind { white-space: normal; height: 38dp; }
+	#spawnSlots.eight .spawnIcon, #spawnSlots.nine .spawnIcon { margin-top: 0; height: 47dp; }
+	/* the card begins earlier there, and the way out of his life stays in front of it */
+	#spawnHead { gap: 8dp; }
+	#spawnHead.tabbed { left: 545dp; }
+	.spawnCamp { padding: 0 11dp 0 9dp; }
+	.spawnBanner { width: 34dp; height: 23dp; }
+	.spawnCampWords { margin-left: 8dp; }
+	#spawnHead .button { padding: 0 13dp; }
 }
 
 /* a small window: as at the end of home.rcss */
