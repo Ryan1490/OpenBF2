@@ -170,6 +170,17 @@ The optional projectile setting gates the default projectile loop on deployment,
 startup and lifetime. It does not create another sound. Remote audio uses replicated
 projectile events and may be late or absent under loss or on late join.
 
+## Missions
+
+A commander has sensors without a carrier: his drone, and what a mod adds to it (`docs/command-assets.md`, *Drones*). `radar::beginMission` takes a side, a place, a radius, an end and the same settings as
+`ObjectTemplate.Ability`; `moveMission` and `endMission` do what they say. A mission measures, forgets and is sent like any other sensor and has no panel. As delivered it is a beam that turns once in 1.57 s, for the whole
+side, and forgets after 1.5 s: what the drone of the original game showed. The page of the commander can restrict it to him or to a squad.
+
+`radar::setJams` lets the rest of the game say what a sensor cannot see (`hides`), who is told nothing (`deaf`) and which men are not there (`ghosts`). Decoys are marks like any other: the client gets no
+reference to an object with either of them, and so cannot tell them apart.
+
+`radar::delivered(player)` is true for a client that has answered the offer: only then may the server stop sending the enemies themselves for his drone.
+
 ## Data flow and limits
 
 The simulation visits player roots in occupied 256 m cells at up to 10 Hz. It filters

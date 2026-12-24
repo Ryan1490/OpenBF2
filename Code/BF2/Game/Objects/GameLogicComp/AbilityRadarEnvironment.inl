@@ -77,12 +77,13 @@ public:
     }
 };
 
-bool unobstructed(IObject* antenna, const Target& t, Settings& cfg)
+// `antenna`: none for a mission, which looks from a place in the sky.
+bool unobstructed(Vec3 a, IObject* antenna, const Target& t, Settings& cfg)
 {
     const auto mode = cfg.policy.occlusion;
-    Vec3 a = antenna->getAbsolutePosition(), b = t.root->getAbsolutePosition();
+    Vec3 b = t.root->getAbsolutePosition();
     // Only the visibility ray is raised above a soldier's ground pivot.
-    if (antenna->queryInterface(IID_ISoldier)) a.y += 1.f;
+    if (antenna && antenna->queryInterface(IID_ISoldier)) a.y += 1.f;
     if (t.kind == Infantry) b.y += t.prone ? .25f : 1.f;
     auto* terrain = reinterpret_cast<IHeightmapCluster*>(heightmapCluster);
     if (!terrain || !terrain->getHeightmapInWorldCoords(a.x, a.z) ||
@@ -94,7 +95,7 @@ bool unobstructed(IObject* antenna, const Target& t, Settings& cfg)
     if (mode == Occlusion::Terrain) return true;
     if (!objectManager) return false;
     // A mobile sticky host becomes the projectile's parent after stick().
-    SightFilter filter(getRootParent(antenna), t.root);
+    SightFilter filter(antenna ? getRootParent(antenna) : nullptr, t.root);
     IObject* obstacle = nullptr;
     int part = 0;
     const Vec3 delta{b.x-a.x,b.y-a.y,b.z-a.z};
