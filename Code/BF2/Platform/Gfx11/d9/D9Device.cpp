@@ -1501,8 +1501,11 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
     // A multisampled source is resolved first: whole and same-size copies go straight to the resolve in copyTexture,
     // anything else (sub-rectangle, scaling) resolves to a temporary single-sample image that then acts as the source.
     // a reversed depth buffer has a stencil or none (Image::other): the copy as the source has it now
-    if (bf2rhi::formatIsReversedDepth(from->image->texture->format) && bf2rhi::formatIsReversedDepth(to->image->texture->format))
-        useDepth(*to->image, from->image->texture->format);
+    if (bf2rhi::formatIsReversedDepth(from->image->texture->format) && bf2rhi::formatIsReversedDepth(to->image->texture->format) &&
+        from->image->texture->format != to->image->texture->format && useDepth(*to->image, from->image->texture->format)) {
+        to->image->otherFresh = false;
+        noteAll();                      // it may be bound to be read
+    }
     ImageRef sourceImage = from->image;
     uint32_t sourceFace = from->face, sourceLevel = from->level;
     {
@@ -1685,8 +1688,6 @@ void Device::chooseDepth(Image& image) const
     image.bothAsked = false;
     const bf2rhi::Format wanted = image.bothLeft ? bf2rhi::Format::ReversedDepthStencil : bf2rhi::Format::ReversedDepth;
     if (image.texture->format == wanted || !useDepth(image, wanted)) return;
-    image.otherFresh = false;
-    image.otherMarked = true;           // the marks of the one that goes stand until they are cleared
     static std::atomic<unsigned> told{ 0 };
     if (told.fetch_add(1) < 8) log("depth: %s", image.bothLeft ? "a draw wants the stencil and the depth, both are kept" : "without a stencil again");
 }
@@ -1803,11 +1804,18 @@ HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR c
     const bool whole = !count && l && !v.X && !v.Y && v.Width >= l->width && v.Height >= l->height &&
                        !(state.render[D3DRS_SCISSORTESTENABLE]);
     if ((flags & D3DCLEAR_ZBUFFER) && (whole || !l)) {
-        const bf2rhi::TextureRef before = depth_.image->texture;
-        chooseDepth(*depth_.image);
-        if (depth_.image->texture != before && !(flags & D3DCLEAR_STENCIL)) {
-            flags |= D3DCLEAR_STENCIL;                      // another image: nothing has been written to it, or something old
-            stencil = 0;
+        Image& image = *depth_.image;
+        const bf2rhi::TextureRef before = image.texture;
+        chooseDepth(image);
+        if (image.texture != before) {
+            noteAll();                                      // the next draw opens a pass and takes a pipeline, though no state is another
+            if (bf2rhi::formatHasStencil(image.texture->format)) {
+                if (image.otherFresh && !(flags & D3DCLEAR_STENCIL)) {
+                    flags |= D3DCLEAR_STENCIL;              // it has never been written
+                    stencil = 0;
+                }
+                image.otherFresh = false;
+            } else image.otherMarked = true;                // what the stencil holds stays until it is cleared
         }
     }
     if (flags & D3DCLEAR_STENCIL) depth_.image->worldMarks = false;
@@ -1826,6 +1834,7 @@ HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR c
                     masks.depth = image.other;
                     usePass(masks);
                     list_.clear(bf2rhi::ClearDepth | bf2rhi::ClearStencil, nullptr, 1.0f, static_cast<uint8_t>(stencil));
+                    noteAll();                              // the pass that is open now is not that of the draws
                     image.otherFresh = image.otherMarked = false;
                     image.otherStencil = static_cast<uint8_t>(stencil);
                 }

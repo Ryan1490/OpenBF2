@@ -181,6 +181,7 @@ const std::string kD3d9Math =
     "#define pow(a, b) bf2_pow(a, b)\n"
     // D3D9 makes nothing of a vector without length, SM5 makes no number of it, and what is lit with that is black: some models of the game have corners
     // without a tangent. The smallest number that has a finite inverse square root stands in for zero.
+    "float bf2_normalize(float a) { return a * rsqrt(max(a * a, 1e-37f)); }\n"
     "float2 bf2_normalize(float2 a) { return a * rsqrt(max(dot(a, a), 1e-37f)); }\n"
     "float3 bf2_normalize(float3 a) { return a * rsqrt(max(dot(a, a), 1e-37f)); }\n"
     "float4 bf2_normalize(float4 a) { return a * rsqrt(max(dot(a, a), 1e-37f)); }\n"

@@ -29,7 +29,8 @@ ShaderBindings reflectBindings(const void* bytecode, size_t size)
                     D3D11_SHADER_TYPE_DESC type;
                     ID3D11ShaderReflectionVariable* const variable = block->GetVariableByIndex(v);
                     out.matrix = SUCCEEDED(variable->GetDesc(&one)) && (one.uFlags & D3D_SVF_USED) && SUCCEEDED(variable->GetType()->GetDesc(&type)) &&
-                                 (type.Class == D3D_SVC_MATRIX_ROWS || type.Class == D3D_SVC_MATRIX_COLUMNS || type.Class == D3D_SVC_STRUCT);
+                                 (type.Class == D3D_SVC_MATRIX_ROWS || type.Class == D3D_SVC_MATRIX_COLUMNS || type.Class == D3D_SVC_STRUCT ||
+                                  (type.Class == D3D_SVC_VECTOR && type.Elements >= 4));    // one may be written as its rows
                 }
             }
             else if (bind.Type == D3D_SIT_TEXTURE) out.textures |= 1u << slot;

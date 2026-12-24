@@ -639,25 +639,40 @@ void releaseShaderSource(const void* data)
     if (shaderSourceScope) shaderSourceScope->parents.erase(data);
 }
 
-// [CHOSEN, not recovered] docs/direct3d-12.md, "Depth". With a reversed depth the shaders of the mod write no logarithmic one: the card then leaves out what
-// is hidden before it works on it, which on a level of AIX is nearly half of its time. The one line that asks for it, in the text itself.
-static void writeNoLogDepth(const char* path, unsigned char* source, unsigned int size)
+// [CHOSEN, not recovered] docs/direct3d-12.md, "Depth". What two files of a mod have to say otherwise with a reversed depth, in the text itself and at the
+// same length.
+static void fitReversedDepth(const char* path, unsigned char* source, unsigned int size)
 {
     std::string name(path ? path : "");
     std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    if (!source || name.find("settingsdefines.fxh") == std::string::npos)
+    if (!source)
         return;
     const std::string text(reinterpret_cast<const char*>(source), size);
-    for (size_t at = 0; (at = text.find('#', at)) != std::string::npos; ++at)
+    if (name.find("settingsdefines.fxh") != std::string::npos)
     {
-        char what[16] = "", define[64] = "", value[16] = "";
-        const std::string line = text.substr(at, text.find('\n', at) - at);
-        if (std::sscanf(line.c_str(), "# %15s %63s %15s", what, define, value) < 2 || std::strcmp(what, "define") != 0)
-            continue;
-        if (std::strcmp(define, "LOG_DEPTH") == 0)              // asked for by being there
-            source[at] = source[at + 1] = '/';
-        else if (std::strcmp(define, "PR_LOG_DEPTH") == 0 && value[0] && !value[1])
-            source[at + line.find(value, line.find(define) + std::strlen(define))] = '0';
+        // No logarithmic depth is written: the card then leaves out what is hidden before it works on it, which on a level of AIX is nearly half of its time.
+        for (size_t at = 0; (at = text.find('#', at)) != std::string::npos; ++at)
+        {
+            char what[16] = "", define[64] = "", value[16] = "";
+            const std::string line = text.substr(at, text.find('\n', at) - at);
+            if (std::sscanf(line.c_str(), "# %15s %63s %15s", what, define, value) < 2 || std::strcmp(what, "define") != 0)
+                continue;
+            if (std::strcmp(define, "LOG_DEPTH") == 0)              // asked for by being there
+                source[at] = source[at + 1] = '/';
+            else if (std::strcmp(define, "PR_LOG_DEPTH") == 0 && value[0] && !value[1])
+                source[at + line.find(value, line.find(define) + std::strlen(define))] = '0';
+        }
+    }
+    else if (name.find("decals.fx") != std::string::npos)
+    {
+        // Marks fade with the distance, which the game takes from the z of the corner before it is divided: metres, less the 4 cm of the near plane.
+        // That is w now. The only shader of the game and of the eleven mods that were read that takes a distance from there.
+        for (size_t at = 0; (at = text.find("HPos.z", at)) != std::string::npos; ++at)
+        {
+            const size_t next = text.find_first_not_of(" \t", at + 6);
+            if (next != std::string::npos && text[next] == '-')
+                source[at + 5] = 'w';
+        }
     }
 }
 
@@ -670,7 +685,7 @@ void prepareShaderSource(const char* path, unsigned char* source, unsigned int& 
                          bool obfuscated, const void* parentData)
 {
     if (obfuscated) deobfuscateShader(source, size);
-    if (bf2depth::reversed()) writeNoLogDepth(path, source, size);
+    if (bf2depth::reversed()) fitReversedDepth(path, source, size);
     if (!shaderSourceScope) return;
     std::string modPath;
     readStringSettingDefault("GSModDirectory", "mods/bf2", modPath);

@@ -98,7 +98,7 @@ are from OpenBF2CE (f218fb06e).
 
 Mods made for a **logarithmic depth**, AIX and Project Reality, solve the same thing with Direct3D 9: every pixel shader writes the depth of its
 pixel. The card then cannot leave out what is hidden before it has worked on it. Here it has no use, so the line of `SettingsDefines.fxh` that asks
-for it is left out while the shaders are read (`writeNoLogDepth`, `RendDX9/ShaderManager.cpp`). Roads and marks of such a mod get no bias either:
+for it is left out while the shaders are read (`fitReversedDepth`, `RendDX9/ShaderManager.cpp`). Roads and marks of such a mod get no bias either:
 with Direct3D 9 a written depth is not moved by one.
 
 @@MESURES@@
