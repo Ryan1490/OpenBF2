@@ -160,7 +160,7 @@ bool partDown(IObject* object,int index) {
     const Runtime* r=lookup(object);
     return r && index>=0 && static_cast<std::size_t>(index)<r->parts.size() && r->parts[index].broken;
 }
-bool partsNeedRepair(IObject* object) {
+bool needsRepair(IObject* object) {
     const Runtime* r=lookup(object);
     return r && r->needsRepair(*r->profile);
 }
@@ -176,29 +176,56 @@ static bool identify(IObject* owner,State& s) {
     s.model=modelHash(owner->getTemplate()->getName());
     return true;
 }
-static void publish(IObject* owner,Runtime& r) {
-    State s=r.capture();
-    r.pending=false;
-    if (r.told?s.same(r.sent):s.neutral()) return;
-    const unsigned tick=static_cast<unsigned>(WorldPref::getTickCount());
-    // Output that only drifts with health goes out five times a second at most.
-    if (r.told && !s.urgent(r.sent) && int(tick-r.toldTick)<6) { r.pending=true;return; }
-    if (!identify(owner,s)) return;
-    r.sent=s;r.told=true;r.toldTick=tick;
+static void send(int connectionId,const State& s) {
     unsigned char wire[StateSize];
     encode(s,wire);
-    openbf2_channel::serverSendFunctional(-1,wire,StateSize);
+    openbf2_channel::serverSendFunctional(connectionId,wire,StateSize);
 }
-void sendAll(int connectionId) {
-    for (auto& entry:db().live) {
-        State s=entry.second.capture();
-        if (s.neutral() || !identify(entry.first,s)) continue;
-        s.baseline=true;
-        unsigned char wire[StateSize];
-        encode(s,wire);
-        openbf2_channel::serverSendFunctional(connectionId,wire,StateSize);
+// Tells each player of ours what he may know of this vehicle and does not know yet.
+static void publish(IObject* owner,const Profile& p,Runtime& r,bool news) {
+    r.pending=false;
+    State full=r.capture();
+    if ((full.neutral() && r.book.told.empty()) || !identify(owner,full)) return;
+    const std::vector<int> players=openbf2_channel::serverPeers(openbf2_channel::CAP_FUNCTIONAL);
+    if (players.empty()) return;
+    const Outside shown=outside(p);
+    auto* const seat=static_cast<IPlayerControlObject*>(owner->queryInterface(IID_IPlayerControlObject));
+    const int team=seat?seat->getTeam():0;
+    const Vec3 at=owner->getAbsolutePosition();
+    const unsigned tick=static_cast<unsigned>(WorldPref::getTickCount());
+    for (const int id:players) {
+        IPlayer* const player=playerManager?playerManager->getPlayerFromId(id):nullptr;
+        IObject* const body=player?player->getVehicle():nullptr;     // his soldier, his seat, or the free camera
+        Audience who=Nobody;
+        if (body) {
+            const Vec3& eye=body->getAbsolutePosition();
+            const float x=eye.x-at.x,y=eye.y-at.y,z=eye.z-at.z;
+            who=audience(getRootParent(body)==owner,x*x+y*y+z*z,p.range,r.book.known(id));
+        }
+        State out;
+        const Book::Send answer=r.book.tell(id,who,seenFrom(full,who,shown,player && (team<=0 || player->getTeam()==team)),news,tick,out);
+        if (answer==Book::Now) send(id,out);
+        else if (answer==Book::Later) r.pending=true;
     }
 }
+// Has a player of ours just climbed in? His game foresees the motion from now on, so it needs the exact state.
+static bool boarded(IObject* owner,const Runtime& r) {
+    auto* const seat=static_cast<IPlayerControlObject*>(owner->queryInterface(IID_IPlayerControlObject));
+    if (!seat || !seat->getPcos()) return false;
+    for (const auto& entry:*seat->getPcos()) {
+        IPlayer* const player=entry.second?entry.second->getOccupingPlayer():nullptr;
+        if (player && !player->getIsAIPlayer() && r.book.known(player->getId())!=Crew &&
+            (openbf2_channel::serverClientCapabilities(player->getId())&openbf2_channel::CAP_FUNCTIONAL)) return true;
+    }
+    return false;
+}
+// The players move while the vehicle does not change. One that has something to tell looks for them twice a
+// second, and for its crew at every step.
+static bool looksAround(IObject* owner,const Runtime& r) {
+    if (r.shown.neutral() && r.book.told.empty()) return false;
+    return (static_cast<unsigned>(WorldPref::getTickCount())+r.phase)%15==0 || boarded(owner,r);
+}
+void forgetPlayer(int connectionId) { for (auto& entry:db().live) entry.second.book.told.erase(connectionId); }
 static void follow(IObject* owner,const void* model,float hp);
 void receive(const void* payload) {
     if (!gameLogic || gameLogic->isServer()) return;
@@ -230,17 +257,14 @@ static void clear(IObject* object) {
         down.erase(object);anyDown.store(!down.empty(),std::memory_order_relaxed);
     }
     stopPresentation(object,r);
-    if (r.told) {
-        if (serving()) {
-            State s;s.object=r.sent.object;s.model=r.sent.model;s.cleared=true;
-            unsigned char wire[StateSize];
-            encode(s,wire);
-            openbf2_channel::serverSendFunctional(-1,wire,StateSize);
-        } else {
-            auto slot=data.received.find(r.sent.object);
-            if (slot!=data.received.end()) slot->second.applied=false;
+    if (r.following) {
+        const auto slot=data.received.find(r.phase);
+        if (slot!=data.received.end()) slot->second.applied=false;
+    } else if (serving())
+        for (const auto& entry:r.book.told) {
+            State s;s.object=entry.second.state.object;s.model=entry.second.state.model;s.cleared=true;
+            send(entry.first,s);
         }
-    }
     data.live.erase(it);
 }
 void forgetModel(const void* model) {
@@ -283,8 +307,8 @@ static void follow(IObject* owner,const void* model,float hp) {
     const unsigned broken=r.broken();
     const int starter=r.starter();
     r.restore(p,s);
+    r.following=true;
     noteStart(owner,p,r,starter);
-    r.sent=s;r.told=true;
     if (broken!=r.broken()) listWeapons(owner,&p,&r);
     noteChanges(owner,p,r,before,broken);
     announce(owner,p,r,before,broken,s.baseline);
@@ -327,7 +351,10 @@ static void step(IObject* owner,const Profile& p,Runtime& r,float ratio,float dt
         announce(owner,p,r,before,r.shownBroken,fresh && dt>0);
         r.shownBroken=now;
     }
-    publish(owner,r);
+    const State state=r.capture();
+    const bool moved=!state.same(r.shown);
+    r.shown=state;
+    if (moved || r.pending || looksAround(owner,r)) publish(owner,p,r,transition && !(fresh && dt>0));
 #ifdef OPENBF2_INSTRUMENTATION
     if (obf2diag::armorEnabled() && (fresh || changed || transition || due)) {
         for(int k=0;k<Count;++k) if (p.rules[k].active || ((r.whole>>k)&1) || before[k]!=r.stages[k]) {
@@ -431,7 +458,10 @@ static void update(IObject* owner,const void* model,float hp,float maximum,float
     const float ratio=clamp(hp/maximum);
     if (dt>0) trace(owner,p,r,ratio);
     if (!fresh && ratio==r.previous && r.id==owner->getObjectId() && !p.automatic && !r.pending &&
-        !r.anyBroken() && r.factor[Motor]*r.factor[Transmission]>0) return;
+        !r.anyBroken() && r.factor[Motor]*r.factor[Transmission]>0) {
+        if (dt>0 && looksAround(owner,r)) publish(owner,p,r,false);
+        return;
+    }
     step(owner,p,r,ratio,dt,regen,fresh);
 }
 

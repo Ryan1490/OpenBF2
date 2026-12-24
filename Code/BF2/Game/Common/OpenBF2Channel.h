@@ -27,6 +27,8 @@
 
 #include "../IEventListener.h"
 
+#include <vector>
+
 namespace dice {
 namespace hfe {
 namespace openbf2_channel {
@@ -39,7 +41,7 @@ enum MessageType
 {
     MSG_HELLO         = 0,   // client -> server, once after joining: Handshake
     MSG_WELCOME       = 3,   // server -> client, the answer to MSG_HELLO: Handshake
-    MSG_FUNCTIONAL    = 32   // server -> CAP_FUNCTIONAL clients: GameLogicComp/FunctionalNet.h, on change
+    MSG_FUNCTIONAL    = 32   // server -> one CAP_FUNCTIONAL client: GameLogicComp/FunctionalNet.h, on change
 };
 
 // Capability bits, announced in MSG_HELLO (what the client can use) and MSG_WELCOME (what the server
@@ -84,8 +86,11 @@ unsigned int serverClientCapabilities(int connectionId);
 // The capabilities the server announces now (from the features' server settings).
 unsigned int serverCapabilities();
 
-// Sends one encoded vehicle state to a connection that announced CAP_FUNCTIONAL, or to all of them
-// when connectionId is -1.
+// The connections that announced this capability.
+std::vector<int> serverPeers(unsigned int capability);
+
+// Sends one encoded vehicle state to a connection that announced CAP_FUNCTIONAL. The caller decides who may
+// know what (FunctionalNet.h, Book).
 void serverSendFunctional(int connectionId, const void* state, unsigned int size);
 
 // Sends a new welcome to every handshaked connection whose announced capabilities no longer match.

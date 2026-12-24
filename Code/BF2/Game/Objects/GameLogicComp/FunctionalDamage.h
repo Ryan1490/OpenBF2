@@ -180,6 +180,7 @@ struct Profile {
     float cabinSound=0;                             // with engineSound: what is left of the ambience
     bool ai=true,abandon=true,wait=true,repair=true,independent=false,stepped=false,automatic=false;
     float timeout=15,margin=0,delay=5,rate=.02f,interval=1;
+    float range=300;                                 // metres within which somebody outside is told what he can see and hear
     Rule rules[Count];
     std::vector<Part> parts;
     std::vector<Effect> effects;
@@ -219,6 +220,34 @@ struct Profile {
         return -1;
     }
 };
+// The systems and parts whose failure shows outside the vehicle: a sound, an effect, the noise and the smoke
+// of its engine. One bit each.
+struct Outside { unsigned systems=0,parts=0; };
+inline Outside outside(const Profile& p) {
+    Outside o;
+    const auto add=[&](int source) { if (source<Count) o.systems|=1u<<source; else o.parts|=1u<<(source-Count); };
+    if (p.sounds) for (const auto& a:p.alerts) if (a.outside) add(a.source);
+    if (p.visuals) for (const auto& e:p.effects) add(e.source);
+    if (p.engineSound || p.engineEffects) add(Motor);
+    return o;
+}
+// The vehicle as this player may know it. From outside: no health, power in eighths, and that a wrench would
+// help only for its own side.
+inline State seenFrom(const State& s,Audience who,const Outside& o,bool friendly) {
+    if (who==Crew) return s;
+    State v;v.object=s.object;v.model=s.model;
+    if (who==Nobody) return v;
+    v.broken=static_cast<unsigned short>(s.broken&o.parts);
+    v.whole=static_cast<unsigned char>(s.whole&o.systems);
+    v.cranking=s.cranking && (o.systems&(1u<<Motor));
+    v.repair=s.repair && friendly;
+    for (int i=0;i<Count;++i) if ((o.systems>>i)&1) {
+        const int eighths=(s.factor[i]+16)/32*32;
+        v.stages[i]=s.stages[i];
+        v.factor[i]=static_cast<unsigned char>(s.factor[i]==0 || s.factor[i]==255?s.factor[i]:eighths<32?32:eighths>224?224:eighths);
+    }
+    return v;
+}
 struct Runtime {
     const Profile* profile=nullptr;
     unsigned id=0;
@@ -238,10 +267,12 @@ struct Runtime {
     std::vector<std::vector<unsigned>> effects;      // live effect ids per source
     struct Emission { std::size_t alert;void* sound;void* node; };
     std::vector<Emission> heard;                     // the sounds this vehicle makes outside (FunctionalAudio.inl)
-    // Server: what the clients were last told.
-    State sent;
-    bool told=false,pending=false;
-    unsigned toldTick=0;
+    // Server: what each player knows of the vehicle, and the state last compared with it.
+    Book book;
+    State shown;
+    bool pending=false;
+    // Client: this state comes from the server.
+    bool following=false,workLeft=false;
     Runtime() { for(int i=0;i<Count;++i) hp[i]=factor[i]=1; }
 
     int starter() const { return cranking?2:ready?1:0; }
@@ -284,7 +315,7 @@ struct Runtime {
     }
     // Is there anything here for a wrench, even at full health?
     bool needsRepair(const Profile& p) const {
-        if (anyBroken()) return true;
+        if (workLeft || anyBroken()) return true;
         for (int i=0;i<Count;++i) if (worn(p,i)) return true;
         return false;
     }
@@ -411,6 +442,7 @@ struct Runtime {
         s.broken=static_cast<unsigned short>(broken());
         s.whole=static_cast<unsigned char>(whole);
         s.cranking=cranking;
+        s.repair=profile && needsRepair(*profile);
         for (int i=0;i<Count;++i) {
             s.stages[i]=static_cast<unsigned char>(stages[i]);
             s.hp[i]=toByte(hp[i]);
@@ -423,6 +455,7 @@ struct Runtime {
         for (std::size_t i=0;i<parts.size() && i<MaxParts;++i) parts[i].broken=((s.broken>>i)&1)!=0;
         whole=s.whole;
         cranking=s.cranking;
+        workLeft=s.repair;
         for (int i=0;i<Count;++i) {
             stages[i]=s.stages[i];
             hp[i]=fromByte(s.hp[i]);
@@ -466,12 +499,12 @@ private:
     friend std::string blow(IObject*);
 };
 void struck(IObject* owner,float loss);
-// Server: a wrench or depot repair. mendParts returns whether a part was waiting for it.
+// Server: a wrench or depot repair. mendParts returns whether something was waiting for it.
 bool mendParts(IObject* owner,float share);
-bool partsNeedRepair(IObject* object);
+bool needsRepair(IObject* object);               // also at full health
 
 // Network (Game/Common/OpenBF2Channel.cpp calls them).
-void sendAll(int connectionId);
+void forgetPlayer(int connectionId);             // server: he is told again what is damaged around him
 void receive(const void* payload);
 void forgetServer();
 // Settings of a destroyed armor template.

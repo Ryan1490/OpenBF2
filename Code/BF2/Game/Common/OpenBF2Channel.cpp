@@ -8,7 +8,7 @@
 #include "../IGame.h"
 #include "../../Core/EventManager.h"
 #include "../../Core/System.h"                         // the welcome timeout clock
-#include "../Objects/GameLogicComp/FunctionalDamage.h"  // sendAll / receive / forgetServer
+#include "../Objects/GameLogicComp/FunctionalDamage.h"  // forgetPlayer / receive / forgetServer
 
 #include <cstdio>
 #include <cstring>
@@ -83,7 +83,7 @@ void serverHandleHello(int connectionId, const void* payload)
     peer.capabilities          = hello.capabilities;
     peer.announcedCapabilities = serverCapabilities();
     sendHandshake(static_cast<unsigned int>(connectionId), MSG_WELCOME, peer.announcedCapabilities, false);
-    world::functional::sendAll(connectionId);         // the vehicles already damaged when it joins
+    world::functional::forgetPlayer(connectionId);    // his game starts from nothing: the damaged vehicles around him tell him again
 }
 
 // The server's category 7 listener. Only MSG_HELLO is meant for it; everything else is ignored.
@@ -164,6 +164,7 @@ void serverUnregisterListener()
 void serverForgetConnection(int connectionId)
 {
     peers().erase(connectionId);
+    world::functional::forgetPlayer(connectionId);    // the next one gets this number
 }
 
 unsigned int serverClientCapabilities(int connectionId)
@@ -177,20 +178,24 @@ unsigned int serverCapabilities()
     return CAP_FUNCTIONAL;
 }
 
+std::vector<int> serverPeers(unsigned int capability)
+{
+    std::vector<int> found;
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+        if (it->second.capabilities & capability)
+            found.push_back(it->first);
+    return found;
+}
+
 void serverSendFunctional(int connectionId, const void* state, unsigned int size)
 {
-    if (!game || !state || size > sizeof(PostRemoteEvent().m_payload))
+    if (!game || !state || size > sizeof(PostRemoteEvent().m_payload)
+        || !(serverClientCapabilities(connectionId) & CAP_FUNCTIONAL))
         return;
     unsigned char copy[sizeof(PostRemoteEvent().m_payload)];   // PostRemoteEvent takes a non-const payload
     std::memcpy(copy, state, size);
-    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
-    {
-        if ((connectionId >= 0 && it->first != connectionId) || !(it->second.capabilities & CAP_FUNCTIONAL))
-            continue;
-        PostRemoteEvent* const event = new PostRemoteEvent(kCategory, static_cast<unsigned int>(MSG_FUNCTIONAL),
-                                                           false, copy, size, 0.0f);
-        game->sendGameEventIfConnected(static_cast<unsigned int>(it->first), event);
-    }
+    game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId),
+                                   new PostRemoteEvent(kCategory, static_cast<unsigned int>(MSG_FUNCTIONAL), false, copy, size, 0.0f));
 }
 
 void serverCapabilitiesChanged()

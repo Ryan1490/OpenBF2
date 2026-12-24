@@ -3920,7 +3920,7 @@ bool ServerGameLogic::heal(world::IObject* object, float amount, world::IPlayer*
     }
 
     // [CHOSEN, not recovered] Ryan1490/OpenBF2#4: repairing a part counts as work at full health.
-    const bool partWork = world::functional::partsNeedRepair(armor->getObject());
+    const bool partWork = world::functional::needsRepair(armor->getObject());
     const float before = armor->getHitPoints();                              // +0x3C - armor unchecked
     armor->heal(healAmount);                                                 // +0x44
     const float healed  = armor->getHitPoints() - before;

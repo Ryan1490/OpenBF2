@@ -3462,7 +3462,7 @@ bool GameLogic::heal(world::IObject* object, float amount, world::IPlayer* playe
         return false;
     if (armor->getHitPoints() > 0.0f || armorTemplate->getCanBeRepairedWhenWreck())   // +0x3C / +0x100
         return armor->getMaxHitPoints() > armor->getHitPoints()              // +0x84 / +0x3C
-            || world::functional::partsNeedRepair(armor->getObject());       // [CHOSEN, not recovered] #4
+            || world::functional::needsRepair(armor->getObject());       // [CHOSEN, not recovered] #4
     return false;
 }
 
