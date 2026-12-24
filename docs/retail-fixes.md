@@ -3472,7 +3472,9 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail:** `ClusterNodeManager::getNeighbourOfNode` steps to the next portal and reads it before it checks that there is one. For the last
   cluster and the last kind of vehicle that record lies behind the table of portals. The result is thrown away, so this only ends the server
   when nothing is mapped there.
-- **OpenBF2:** It checks first.
+  `ClusterGraph::getCostBetweenClustersPortals` reads the entry before the pair when both portals are the same one, for the first pair the
+  four bytes in front of the table.
+- **OpenBF2:** It checks first. What would lie in front of the table counts as no way.
 - **Seen:** With AddressSanitizer on Berezan_Island of AIX, 32 players, bots.
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
@@ -3497,3 +3499,5 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Server, and a client that hosts; all platforms.
 - **Retail clients:** They ask for squads 1 to 9. To be without a squad they send `LeaveSquadEvent`.
 - **Source:** `Code/BF2/Game/GameEvents/JoinSquadEvent.cpp`, `Code/BF2/Game/GameLogic/SquadManager/Squad.cpp`
+
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterNodeManager.cpp`, `ClusterGraph.cpp`
