@@ -1,4 +1,5 @@
 // [CHOSEN, not recovered] A client that repeats its hello does not make the server repeat its answer.
+#include "../BF2/Game/Common/ClientEventRefusal.h"
 #include "../BF2/Game/Common/OpenBF2Hello.h"
 #include <cstdio>
 using namespace dice::hfe::openbf2_channel;
@@ -14,6 +15,9 @@ int main() {
     CHECK(answers>=9 && answers<=11);
     CHECK(gate.opens(3));                            // a clock that starts again never shuts a client out
     HelloGate other;CHECK(other.opens(200));         // another client is not held back by it
+    // The server posts the hello of a client, and nothing else of our channel that a client could make up.
+    CHECK(dice::hfe::isClientRemoteEvent(7,0,0));
+    CHECK(!dice::hfe::isClientRemoteEvent(7,0,1) && !dice::hfe::isClientRemoteEvent(7,3,0) && !dice::hfe::isClientRemoteEvent(7,32,0));
     // On our server: everybody but an EA client at the controls.
     CHECK(movesAlike(true,HandNobody,false) && movesAlike(true,HandBot,false) && movesAlike(true,HandHere,false));
     CHECK(movesAlike(true,HandElsewhere,true));
