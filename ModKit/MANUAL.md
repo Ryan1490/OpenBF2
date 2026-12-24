@@ -42,6 +42,18 @@ These lines are read in files, not on the console of a running match.
 
 @FUNCTIONS@
 
+**What a line needs.** Most stand by themselves: a mod can take our page of the spawn and keep a menu of its own. The others are seen on a page:
+
+- `pages.squad`, `pages.arsenal`, `pages.command` and the three lines `spawn.` open from `openbf2.pages.spawn`;
+- `pages.career` opens from `openbf2.pages.menu`;
+- `squads.nameAgain`, `squads.idleLeader`, `squads.cameras` and `squads.records` are seen on `openbf2.pages.squad`;
+- `command.plans`, `command.sky` and `command.cameras` are seen on `openbf2.pages.command`;
+- `command.linkRange` goes with `openbf2.command.range`;
+- `kits.bots` chooses among what `openbf2.kits.mixing` or `openbf2.kits.accessories` give;
+- `kits.unlocks 2` goes by the career, and so by `openbf2.pages.career`.
+
+Where one is missing, `OpenBF2.log` tells which.
+
 **The options of the players.** Two more lines, in `openbf2.con` alone:
 
 | Line | What it changes |

@@ -308,7 +308,7 @@ void CommandPage::bindPlan(Rml::DataModelConstructor& model)
 
 void CommandPage::planView(bool on)
 {
-    m_planning = on && m_now.commands;
+    m_planning = on && m_now.commands && m_now.plans;
     m_model.DirtyVariable("planning");
     m_order = m_tool = -1;
     if (m_planning && !m_filesRead)
@@ -514,7 +514,8 @@ void CommandPage::fillPlan()
     m_onNow = m_game.planNow();
     const bool on = !m_onNow.plan.steps.empty();
     put(m_isOn, on, "planIsOn");
-    if (m_planning && !m_now.commands)
+    put(m_mayPlan, m_now.commands && m_now.plans, "cmdMayPlan");
+    if (m_planning && !m_mayPlan)
         planView(false);
     const Plan& shown = m_planning && !(on && m_onNow.whole) ? m_plan : m_onNow.plan;       // while one runs that is the one to look at
     const bool running = &shown == &m_onNow.plan && on;
@@ -604,9 +605,9 @@ void CommandPage::fillPlan()
     change(m_fors, fors, m_model, "planFors");
     change(m_kept, kept, m_model, "planKept");
     put(m_whenTitle, Rml::String(filled(m_text("plan.when"), "#", std::to_string(m_step + 1))), "planWhenTitle");
-    put(m_planHint, Rml::String(m_text(!m_onNow.served ? "plan.unserved" : m_planTool < 0 ? "plan.hint.none" : m_planTool == Arrow ? "plan.hint.arrow" : "plan.hint.place")), "planHint");
+    put(m_planHint, Rml::String(m_text(m_planTool < 0 ? "plan.hint.none" : m_planTool == Arrow ? "plan.hint.arrow" : "plan.hint.place")), "planHint");
     std::string why;
-    put(m_planGo, Rml::String(on ? m_text(m_atEnd ? "plan.over" : "plan.next") : m_planning && m_onNow.served && fits(m_plan, 8192.0f, why) ? m_text("plan.begin") : std::string()), "planGo");
+    put(m_planGo, Rml::String(on ? m_text(m_atEnd ? "plan.over" : "plan.next") : m_planning && fits(m_plan, 8192.0f, why) ? m_text("plan.begin") : std::string()), "planGo");
 }
 
 } // namespace modernmenu

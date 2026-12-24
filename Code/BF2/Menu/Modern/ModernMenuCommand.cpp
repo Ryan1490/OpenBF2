@@ -251,6 +251,8 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         handle.DirtyVariable("cmdSheet");
     });
     model.Bind("cmdMayLook", &m_mayLook);
+    model.Bind("cmdMayPlan", &m_mayPlan);
+    model.Bind("cmdHasEyes", &m_hasEyes);
     model.Bind("cmdEyesKey", &m_eyesKey);
     model.Bind("cmdAsks", &m_asks);
     model.Bind("cmdReach", &m_reach);
@@ -480,6 +482,8 @@ bool CommandPage::back()
 // The three views of the middle. The cameras begin with the one he has looked through last, of the squad that he has chosen if there is one.
 void CommandPage::views(int which)
 {
+    if ((which == 1 && !m_mayPlan) || (which == 2 && !m_mayLook))
+        return;
     if (which == 2)
     {
         planView(false);
@@ -652,7 +656,7 @@ bool CommandPage::pressed(int virtualKey)
         return eyesTurn(0), true;
     if (is("live") && m_eyes < 0 && (m_card.isLive() || m_now.sky > 0.0))
         return spanTo(m_card.isLive() ? 3 : 0), true;
-    if (is("plan") && m_eyes < 0)
+    if (is("plan") && m_eyes < 0 && m_mayPlan)
     {
         m_game.sound("buttonPress");
         return planView(!m_planning), true;
@@ -1095,6 +1099,7 @@ void CommandPage::look()
     put(m_gunner, m_eyes == kGunner, "cmdGunner");
     m_record.show(m_model, m_sheet && m_eyes != kGunner ? m_eyes : -1);
     put(m_mayLook, m_now.commands && m_now.eyes, "cmdMayLook");
+    put(m_hasEyes, m_now.commands && m_now.looks, "cmdHasEyes");
     put(m_eyesKey, m_now.commands ? Rml::String(m_game.commandKey("eyes")) : Rml::String(), "cmdEyesKey");
     put(m_eyesTold, Rml::String(who), "cmdEyesTold");
     put(m_filter, Rml::String(m_game.commandFilter(std::string())), "cmdFilter");

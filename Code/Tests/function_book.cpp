@@ -67,6 +67,34 @@ int main()
         book.forget(OfLevel);                       // on the next level the same host has it no more
         CHECK(!book.on(CommandPlans));
     }
+    {   // A line that has no effect as long as another one is missing is told, with that one; nothing that a mod writes is silently in vain.
+        Book book;
+        CHECK(book.unseen().empty() && says(book, OfMod, "pages.squad", "1") && book.unseen().size() == 1);
+        CHECK(book.unseen()[0].first == "openbf2.con:3" && book.unseen()[0].second == "openbf2.pages.squad does nothing without openbf2.pages.spawn");
+        CHECK(says(book, OfMod, "pages.spawn", "0") && book.unseen().empty());               // whoever makes a match can turn it on
+        CHECK(says(book, OfMod, "squads.records", "1") && book.unseen().empty() && says(book, OfMod, "command.plans", "1") && book.unseen().size() == 1);
+        CHECK(book.unseen()[0].second.find("openbf2.pages.command") != std::string::npos);
+        CHECK(says(book, OfLevel, "pages.command", "1") && book.unseen().empty());
+        book.forget(OfLevel);
+        CHECK(book.unseen().size() == 1);
+    }
+    {
+        Book book;
+        CHECK(says(book, OfMod, "squads.records", "1") && book.unseen().size() == 1 && book.unseen()[0].second.find("openbf2.pages.squad or openbf2.pages.command") != std::string::npos);
+        Book career;
+        CHECK(says(career, OfMod, "kits.unlocks", "2") && career.unseen().size() == 1 && says(career, OfMod, "kits.unlocks", "1") && career.unseen().empty());
+        Book whole;                                 // all that ModKit/openbf2.con has
+        for (const Function& one : all())
+            CHECK(says(whole, OfMod, one.name, "1"));
+        CHECK(whole.unseen().empty());
+        for (int i = 0; i < kFunctions; ++i)        // nobody waits for himself, nor two for each other
+            for (const int other : needs(i))
+            {
+                CHECK(other != i && other >= 0 && other < kFunctions);
+                for (const int again : needs(other))
+                    CHECK(again != i);
+            }
+    }
     {   // What is wrong with a line is told, and changes nothing else.
         Book book;
         std::string why;

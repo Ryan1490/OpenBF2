@@ -24,6 +24,22 @@ Battlefield 2 1.50 never opens `openbf2.con`, `openbf2_weather.con` or the folde
 - **A line with 0** (`Legacy` for the bots): the mod offers it, and it is off until whoever makes the match turns it on.
 - **A line with 1** or another number (`Advanced`): it is on from the start, and whoever makes the match can turn it off.
 
+**One that needs another one.** Most lines stand by themselves: a mod can have our page of the spawn and keep a main menu of its own, or have the numbers of a hit and nothing else. These do not:
+
+| Line | Without this one nobody gets to see it |
+|---|---|
+| `pages.squad`, `pages.arsenal`, `pages.command`, `spawn.placeView`, `spawn.flyIn`, `spawn.weaponView` | `pages.spawn`, from where they open |
+| `pages.career` | `pages.menu` |
+| `pages.arrange` | `pages.menu` or `pages.spawn` |
+| `squads.nameAgain`, `squads.idleLeader`, `squads.cameras` | `pages.squad` |
+| `squads.records` | `pages.squad` or `pages.command` |
+| `command.plans`, `command.sky`, `command.cameras` | `pages.command` |
+| `command.linkRange` | `command.range` |
+| `kits.bots` | `kits.mixing` or `kits.accessories` |
+| `kits.unlocks 2` | `pages.career` |
+
+`OpenBF2.log` tells each line that waits for another one (`needs` in `FunctionBook.cpp`).
+
 ## openbf2.con
 
 In the folder of the mod, beside `Init.con`; not in an archive. The game reads it when it starts, and a dedicated server as well. `rem`, `if` and `include` work as in any `.con`. The same lines count in

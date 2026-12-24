@@ -674,6 +674,7 @@ public:
         return files;
     }
     bool commandLeads = true, commandLost = false;
+    bool commandPlain = false;                          // a mod that has neither the plan nor the cameras
     int  commandFar = -1;                   // the level of CommandScreen::Near, -1: he may go where he likes
     bool commandOwn = false;                // the mod has written assets of its own
     bool commandLands = false;                          // men out of the sky: one is open, and he can have another
@@ -743,6 +744,9 @@ public:
         now.sky = commandLeads && !commandLost ? 240.0 : 0.0;
         now.skyLost = commandLeads && commandLost ? "dish" : "";
         now.eyes = now.sky > 0.0 && (commandFar < 0 || commandFar == 2);
+        now.plans = commandLeads && !commandPlain;
+        now.looks = commandLeads && !commandPlain;
+        now.eyes = now.eyes && now.looks;
         now.x = -380.0;
         now.z = 120.0;
         now.lived = true;
@@ -2261,6 +2265,7 @@ int main(int argc, char** argv)
         else if (action == "watches") around.fieldKiller = 2;
         else if (action == "full") around.fieldLevel = 2;
         else if (action == "nosquad") around.spawnInSquad = false;
+        else if (action == "plaincommand") around.commandPlain = true;
         else if (action == "squadcommands") around.squadCommands = true;
         else if (action == "member") around.squadLeads = false;
         else if (action == "idle") around.squadIdle = true;

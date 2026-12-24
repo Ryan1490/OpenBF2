@@ -41,6 +41,6 @@ a third of the time below 25 or where the enemy jams. The server says how the di
 rule for both).
 
 **The cameras of the mates come over the dish as well**, for the commander and for who waits to come back: destroyed, or at a flag that is lost, there are none, and a map without a dish has none.
-`openbf2.command.cameras 1` on the server: always; `2`: never. The page *Create a match* has it on the tab *Commander*. The server says so to each player and refuses what somebody asks for all the same.
+That is `openbf2.command.cameras 1`; `2`: always, and without a dish as well; `0`: never. The page *Create a match* has it on the tab *Commander*. The server says so to each player and refuses what somebody asks for all the same.
 
 The camera of the mates is there with `openbf2.squads.cameras`, and for the commander with `openbf2.command.cameras`, [a line of the mod](mod-functions.md) each.

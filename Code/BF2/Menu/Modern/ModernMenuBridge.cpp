@@ -181,10 +181,16 @@ public:
             && !graphics::levelLoading() && graphics::profileChosen();
     }
 
+    bool works() const { return started && !m_failed && graphics::active(); }
     // docs/modern-menu.md: this menu in place of the original one.
     bool replacesMenu() const
     {
-        return started && !m_failed && graphics::active() && dice::hfe::functions::on(dice::hfe::functions::PagesMenu) && graphics::value(graphics::settingNamed("page.menu")) != "original";
+        return works() && dice::hfe::functions::on(dice::hfe::functions::PagesMenu) && graphics::value(graphics::settingNamed("page.menu")) != "original";
+    }
+    // docs/kits.md: and the page of the spawn, with those beside it; a mod can have it and keep a menu of its own.
+    bool replacesSpawn() const
+    {
+        return works() && dice::hfe::functions::on(dice::hfe::functions::PagesSpawn) && graphics::value(graphics::settingNamed("page.spawn")) == "modern";
     }
 
     bool onOwnPage() const { return !shown && m_page >= static_cast<int>(modernmenu::Page::Home); }
@@ -276,8 +282,7 @@ public:
             }
         }
         const bool spawned = spawns;
-        spawns = spawning::frame(frame.world && !menuLogic && replacesMenu() && dice::hfe::functions::on(dice::hfe::functions::PagesSpawn) && graphics::value(graphics::settingNamed("page.spawn")) == "modern",
-                                 m_scoresKey != 0);
+        spawns = spawning::frame(frame.world && !menuLogic && replacesSpawn(), m_scoresKey != 0);
         if (spawns && !spawned)
         {
             m_cameAt = GetTickCount64();

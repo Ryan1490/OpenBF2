@@ -949,7 +949,7 @@ static void tellCamera()
     spawncamera::Wish wish;
     wish.on = s.shown;
     wish.group = selection() && functions::on(functions::SpawnPlaceView) ? selection()->chosenSpawnGroup() : 0;
-    wish.mate = s.shown && kits::squadView() ? s.mate : -1;
+    wish.mate = s.shown && (kits::squadView() || (self() && self()->getIsCommander() && kits::sideView())) ? s.mate : -1;
     wish.commands = wish.mate >= 0 && self() && (self()->getIsCommander() || (self()->getIsSquadLeader() && self()->getIsAlive()));
     wish.enters = !wants("spawn.enters", "0") && functions::on(functions::SpawnFlyIn);
     wish.still = wants("style.still", "1");

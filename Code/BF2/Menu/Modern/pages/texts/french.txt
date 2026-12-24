@@ -514,7 +514,6 @@ plan.on | EN COURS : #
 plan.about | environ #
 plan.stay | tenir
 plan.bots | Les bots partent à l'étape. Un chef joueur accepte ou refuse sa part, comme un ordre normal.
-plan.unserved | Ce serveur ne connaît pas les plans : vos escouades ne recevront rien.
 plan.yours | Le plan du commandant
 plan.step | Étape #
 plan.secret | La suite est réservée aux chefs d'escouade et au commandant.

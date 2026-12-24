@@ -514,7 +514,6 @@ plan.on | ON: #
 plan.about | about #
 plan.stay | hold
 plan.bots | The bots leave with the step. A player who leads accepts or refuses his part, as any order.
-plan.unserved | This server knows no plans: your squads will get nothing.
 plan.yours | The plan of the commander
 plan.step | Step #
 plan.secret | What follows is for the leaders of squads and the commander.
