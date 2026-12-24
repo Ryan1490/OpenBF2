@@ -43,6 +43,7 @@ enum Rule
     MateCameras,                // enum Watching
     Commander,                  // of the bots, docs/bot-commander.md: 0 none of ours; 1 proposes, 2 fills in, 3 decides beside a player at the post; -1: as the mod has it
     Jammer,                     // whether a commander has the drone that jams, where no file of the mod speaks of one (docs/command-assets.md)
+    Paradrop,                   // likewise the men out of the sky
     RuleCount
 };
 enum Brains { ModBrain, BotBrain, OriginalBots };

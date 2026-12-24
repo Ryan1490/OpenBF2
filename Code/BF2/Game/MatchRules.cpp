@@ -53,7 +53,8 @@ const Offer& offer(Rule rule)
         { "commandRange", 0, { 0, 60, 120, 200, 300 } },
         { "mateCameras", OverTheDish, { OverTheDish, AlwaysWatching, NeverWatching } },
         { "commander", -1, { -1, 0, 1, 2, 3 } },
-        { "jammer", 1, yes } };
+        { "jammer", 1, yes },
+        { "paradrop", 1, yes } };
     return offers[rule];
 }
 
@@ -193,6 +194,8 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
         lines.push_back(line("openbf2.command.cameras", rules[MateCameras]));
     if (!rules[Jammer])
         lines.push_back("openbf2.command.jammer 0");
+    if (!rules[Paradrop])
+        lines.push_back("openbf2.command.paradrop 0");
     if (rules[Weather] == ChangingWeather)
         lines.push_back("openbf2.weather.mode dynamic");
     else if (rules[Weather] == FirstWeather + weather::Clear)
@@ -210,7 +213,7 @@ std::vector<std::string> linesToUndo()
     return { "aiSettings.botSystem Legacy", "aiSettings.squadSystem Legacy", "aiSettings.commanderSystem Legacy",
              "aiSettings.botDifficulty -1", "gameLogic.regenEnabled 1", "gameLogic.regenSoldierDefault 0",
              "gameLogic.regenAIEnabled 1", "gameLogic.regenAIDefault 0", "gameLogic.regenRateMultiplier 1", "openbf2.kits.mixing 0",
-             "openbf2.squads.idleLeader 180", "openbf2.command.lostFlag 0", "openbf2.command.range 0", "openbf2.command.cameras 0", "openbf2.command.jammer -1",
+             "openbf2.squads.idleLeader 180", "openbf2.command.lostFlag 0", "openbf2.command.range 0", "openbf2.command.cameras 0", "openbf2.command.jammer -1", "openbf2.command.paradrop -1",
              "aiSettings.navigationSystem Legacy", "aiSettings.setBrain Command.assist 2" };
 }
 

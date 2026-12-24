@@ -437,7 +437,7 @@ int SingleFireComp::fire(bool, int)
     m_fireAtTick = static_cast<unsigned int>(WorldPref::getTickCount());
     enableTimeEvents(WTPostFire);
     m_fireCompleteAtTick =
-        m_fireAtTick + static_cast<unsigned int>(m_singleFireTemplate->getTimePerRound());
+        m_fireAtTick + ticksPerRound(static_cast<float>(m_singleFireTemplate->getTimePerRound()));      // [CHOSEN, not recovered] ticksPerRound
     setFireState(static_cast<FireState>(4));
     launchProjectile(-1);
     return m_singleFireTemplate->getFireLaunchDelayInTicks() == 0;

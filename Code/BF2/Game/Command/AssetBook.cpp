@@ -13,13 +13,13 @@ namespace command {
 
 namespace {
 
-const char* const kKinds[kAssetKinds] = { "scan", "drone", "artillery", "crate", "vehicle", "strike", "drop", "recon", "jam" };
+const char* const kKinds[kAssetKinds] = { "scan", "drone", "artillery", "crate", "vehicle", "strike", "drop", "recon", "jam", "reinforce", "aircraft" };
 const char* const kFroms[] = { "post", "link", "anywhere" };
 
 const unsigned int kAll = ~0u;
 constexpr unsigned int of(int kind) { return 1u << kind; }
 const unsigned int kStrike = of(KindStrike), kFalls = of(KindGuns) | kStrike, kDrops = of(KindCrate) | of(KindVehicle) | of(KindDrop), kLooks = of(KindDrone) | of(KindRecon),
-                   kFlies = kLooks | of(KindJam), kSees = of(KindScan) | kFlies;
+                   kFlies = kLooks | of(KindJam), kSees = of(KindScan) | kFlies, kMen = of(KindReinforce), kShip = of(KindAircraft);
 
 struct Number { const char* name; float AssetSheet::* field; float least, most; unsigned int kinds; };
 const Number kNumbers[] = {
@@ -29,20 +29,24 @@ const Number kNumbers[] = {
     { "minplayers", &AssetSheet::minPlayers, 0, 256,  kAll },
     { "order",      &AssetSheet::order,      0, 99,   kAll },
     { "team",       &AssetSheet::team,       0, 2,    kAll },
-    { "safe",       &AssetSheet::safe,       0, 1000, kFalls | kDrops },
-    { "duration",   &AssetSheet::duration,   1, 600,  kSees },
-    { "radius",     &AssetSheet::radius,     0, 2000, kFalls | kFlies },
+    { "safe",       &AssetSheet::safe,       0, 1000, kFalls | kDrops | kMen | kShip },
+    { "duration",   &AssetSheet::duration,   1, 600,  kSees | kMen | kShip },
+    { "radius",     &AssetSheet::radius,     0, 2000, kFalls | kFlies | kMen | kShip },
     { "follow",     &AssetSheet::follow,     0.1f, 20, kFlies },
     { "burn",       &AssetSheet::burn,       0, 1000, of(KindJam) },
     { "top",        &AssetSheet::top,        10, 5000, of(KindJam) },
     { "shells",     &AssetSheet::shells,     1, 60,   kFalls },
-    { "rhythm",     &AssetSheet::rhythm,     0, 30,   kStrike },
-    { "delay",      &AssetSheet::delay,      0, 60,   kFalls },
+    { "rhythm",     &AssetSheet::rhythm,     0, 30,   kFalls },
+    { "delay",      &AssetSheet::delay,      0, 60,   kFalls | kMen | kShip },
     { "angle",      &AssetSheet::angle,      10, 90,  kStrike },
-    { "speed",      &AssetSheet::speed,      20, 1000, kStrike },
-    { "height",     &AssetSheet::height,     5, 2000, of(KindDrop) | kStrike },
+    { "speed",      &AssetSheet::speed,      20, 1000, kStrike | kShip },
+    { "height",     &AssetSheet::height,     0, 2000, of(KindDrop) | kStrike | kMen | kShip },
     { "count",      &AssetSheet::count,      1, 16,   of(KindDrop) },
     { "life",       &AssetSheet::life,       5, 3600, of(KindDrop) },
+    { "places",     &AssetSheet::places,     1, 64,   kMen },
+    { "clear",      &AssetSheet::clear,      0, 1000, kMen },
+    { "glide",      &AssetSheet::glide,      0, 5,    kMen },
+    { "health",     &AssetSheet::health,     1, 100000, kShip },
 };
 
 struct Word { const char* name; std::string AssetSheet::* field; unsigned int kinds; std::size_t most; };
@@ -60,12 +64,20 @@ const Choice kChoices[] = {
     { "targets", &AssetSheet::targets, kFlies,      "all, or some of foot, ground, air, sea" },
     { "share",   &AssetSheet::share,   kLooks,      "commander, squad or team" },
     { "measure", &AssetSheet::measure, kLooks,      "radar or original" },
+    { "mode",    &AssetSheet::mode,    kLooks,      "sweep, cone, pulse or steady" },
+    { "who",     &AssetSheet::who,     kMen,        "squad or team" },
+    { "gunner",  &AssetSheet::gunner,  kShip,       "commander, auto or none" },
 };
 bool isChoice(const std::string& of, const std::string& word)
 {
     return of == "effect" ? jam::effectOf(word) != 0 : of == "targets" ? jam::whoOf(word) != 0
-         : of == "share" ? word == "commander" || word == "squad" || word == "team" : word == "radar" || word == "original";
+         : of == "share" ? word == "commander" || word == "squad" || word == "team" : of == "who" ? word == "squad" || word == "team"
+         : of == "gunner" ? word == "commander" || word == "auto" || word == "none"
+         : of == "mode" ? word == "sweep" || word == "cone" || word == "pulse" || word == "steady" : word == "radar" || word == "original";
 }
+
+// What the engine itself has for every mod, as long as the match allows it.
+bool isOfEngine(const std::string& id) { return id == "jammer" || id == "paradrop"; }
 
 std::string lower(std::string text)
 {
@@ -142,8 +154,8 @@ std::string shortest(float value)
 
 int notchOf(const Dial& dial, const std::vector<int>& notches, std::size_t which)
 {
-    const int count = static_cast<int>(dial.notches.size());
-    return which < notches.size() && notches[which] >= 0 && notches[which] < count ? notches[which] : (std::max)(0, (std::min)(dial.start, count - 1));
+    const int count = placesOf(dial);
+    return which < notches.size() && notches[which] >= 0 && notches[which] < count ? notches[which] : (std::max)(goes(dial) ? -1 : 0, (std::min)(dial.start, count - 1));
 }
 
 // ---- the line that is sent: fields between bars
@@ -208,6 +220,24 @@ int AssetBook::indexOf(const std::string& id) const
     return found ? static_cast<int>(found - &m_all[0]) : -1;
 }
 
+void AssetBook::fit(int asset, const std::string& dial, float own)
+{
+    if (asset < 0 || asset >= static_cast<int>(m_all.size()) || !(own > 0.0f))
+        return;
+    AssetSheet& one = m_all[asset];
+    for (const Number& known : kNumbers)
+        if (dial == known.name && one.*known.field >= 0.0f)
+            return;
+    for (Dial& each : one.dials)
+        if (goes(each) && each.name == dial)
+        {
+            each.own = own;
+            each.least = (std::min)(each.least, own);
+            while (each.most < own)
+                each.most += each.step;
+        }
+}
+
 AssetSheet* AssetBook::sheet(const std::string& id)
 {
     for (AssetSheet& one : m_all)
@@ -239,13 +269,20 @@ void AssetBook::read(const std::string& text, const std::string& file)
         if (what == "edit")
         {
             skips = !sheet(id);
-            if (skips)
+            if (skips && !isOfEngine(id))       // the match has none
                 wrong("commandAsset.edit: there is no \"" + id + "\"; the five of the game are scan, drone, artillery, crate, vehicle");
             now = skips ? std::string() : id;
         }
         else if (what == "create")
         {
             const int kind = words.size() > 2 ? placeOf(lower(words[2]), kKinds) : -1;
+            const auto ours = std::find_if(m_born.begin(), m_born.end(), [&id](const Born& one) { return one.id == id && one.where.compare(0, 10, "the engine") == 0; });
+            if (ours != m_born.end() && kind >= KindStrike)         // the mod has its own of that name
+            {
+                m_born.erase(ours);
+                m_starts.erase(std::remove_if(m_starts.begin(), m_starts.end(), [&id](const Start& one) { return one.id == id; }), m_starts.end());
+                m_all.erase(m_all.begin() + indexOf(id));
+            }
             now.clear();
             skips = true;
             if (!isName(id, 16))
@@ -253,7 +290,7 @@ void AssetBook::read(const std::string& text, const std::string& file)
             else if (sheet(id))
                 wrong("commandAsset.create: \"" + id + "\" is there already; commandAsset.edit changes it");
             else if (kind < KindStrike)
-                wrong("commandAsset.create " + id + ": the kind is strike, drop, recon or jam");
+                wrong("commandAsset.create " + id + ": the kind is strike, drop, recon, jam, reinforce or aircraft");
             else if (m_all.size() >= static_cast<std::size_t>(kMostAssets))
                 wrong("commandAsset.create " + id + ": there are " + std::to_string(kMostAssets) + " already");
             else
@@ -272,7 +309,9 @@ void AssetBook::read(const std::string& text, const std::string& file)
         else if (what == "remove")
         {
             AssetSheet* const one = sheet(id);
-            if (!one)
+            if (!one && isOfEngine(id))
+                ;
+            else if (!one)
                 wrong("commandAsset.remove: there is no \"" + id + "\"");
             else if (one->standard)
                 one->removed = m_changes = true;
@@ -377,9 +416,43 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
         else
             sheet.from = from;
     }
-    else if (what == "object")
+    else if (what == "orbit")
     {
-        if (!(of(sheet.kind) & (of(KindDrop) | of(KindRecon) | of(KindJam))))
+        float high = 0.0f, wide = 0.0f;
+        if (!(kShip & of(sheet.kind)))
+            why = "it has none" + kind;
+        else if (!number(first, high) || words.size() < 3 || !number(words[2], wide) || high < 50.0f || high > 2000.0f || wide < 50.0f || wide > 3000.0f)
+            why = "how high (50 to 2000) and how far from the place (50 to 3000), metres, as in: commandAsset.orbit 250 600";
+        else
+        {
+            sheet.height = high;
+            sheet.circle = wide;
+        }
+    }
+    else if (what == "gun")
+    {
+        Gun gun;
+        float shells = 0.0f;
+        const bool fast = words.size() < 5 || (number(words[4], gun.speed) && gun.speed >= 20.0f && gun.speed <= 1500.0f);
+        gun.projectile = first;
+        if (!(kShip & of(sheet.kind)))
+            why = "it has none" + kind;
+        else if (first.empty() || first.size() > 64 || words.size() < 4 || !number(words[2], shells) || !number(words[3], gun.every) || shells < 1.0f || shells > 60.0f || gun.every < 0.2f
+                 || gun.every > 120.0f || !fast)
+            why = "a projectile, how many shells (1 to 60), every so many seconds (0.2 to 120), and how fast they go (20 to 1500; 300), as in: commandAsset.gun my_shell_105 1 6";
+        else if (sheet.guns.size() >= static_cast<std::size_t>(kMostGuns))
+            why = "no more than " + std::to_string(kMostGuns) + " guns";
+        else
+        {
+            gun.shells = static_cast<int>(shells + 0.5f);
+            sheet.guns.push_back(gun);
+        }
+    }
+    else if (what == "nogun" && (kShip & of(sheet.kind)))           // a level gives it others
+        sheet.guns.clear();
+    else if (what == "object" || (what == "body" && (kShip & of(sheet.kind))))
+    {
+        if (!(of(sheet.kind) & (of(KindDrop) | of(KindRecon) | of(KindJam) | kShip)))
             why = "it has none" + kind;
         else if (first.empty() || first.size() > 64 || (words.size() > 2 && words[2].size() > 64))
             why = "the name of an object, and that of the other side if it is another one";
@@ -408,10 +481,11 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
         while (at < sheet.dials.size() && sheet.dials[at].name != name)
             ++at;
         const bool ours = where.compare(0, 10, "the engine") == 0;
-        if (at < sheet.dials.size() && sheet.dials[at].ours && !ours)       // the mod has a dial of its own there, or none
+        if (at < sheet.dials.size() && ((sheet.dials[at].ours && !ours) || goes(sheet.dials[at])))      // the mod has a dial of its own there, or none
         {
             sheet.dials[at] = Dial();
             sheet.dials[at].name = name;
+            sheet.dials[at].ours = ours;
             for (std::size_t i = 0; i < m_starts.size();)
                 if (m_starts[i].id == sheet.id && m_starts[i].dial == name && m_starts[i].where.compare(0, 10, "the engine") == 0)
                     m_starts.erase(m_starts.begin() + i);
@@ -446,6 +520,34 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
             dial.notches.push_back(one);
         }
     }
+    else if (what == "range")
+    {
+        const std::string name = lower(first);
+        Dial dial;
+        dial.name = name;
+        dial.start = -1;
+        dial.ours = where.compare(0, 10, "the engine") == 0;
+        const auto cost = [&words](std::size_t at, float& factor) {
+            return words.size() <= at || (words[at].size() > 1 && lower(words[at])[0] == 'x' && number(words[at].substr(1), factor) && factor >= 0.1f && factor <= 20.0f);
+        };
+        const bool known = std::any_of(std::begin(kNumbers), std::end(kNumbers), [&name](const Number& one) { return name == one.name; });
+        if (!known || words.size() < 5 || !number(words[2], dial.least) || !number(words[3], dial.most) || !number(words[4], dial.step) || !(dial.least >= 0.0f) || !(dial.most > dial.least)
+            || !(dial.step > 0.0f) || dial.most > 20000.0f || (dial.most - dial.least) / dial.step > kMostSteps || !cost(5, dial.low) || !cost(6, dial.high))
+        {
+            why = "a number, from, to, by, and how much longer it takes at either end, as in: commandAsset.range radius 20 200 5 x0.7 x2";
+            return false;
+        }
+        std::size_t at = 0;
+        while (at < sheet.dials.size() && sheet.dials[at].name != name)
+            ++at;
+        if (at < sheet.dials.size())
+            sheet.dials[at] = dial;
+        else if (at >= static_cast<std::size_t>(kMostDials))
+            why = "no more than " + std::to_string(kMostDials) + " dials";
+        else
+            sheet.dials.push_back(dial);
+        m_starts.erase(std::remove_if(m_starts.begin(), m_starts.end(), [&](const Start& one) { return one.id == sheet.id && one.dial == name; }), m_starts.end());
+    }
     else if (what == "nochoice")                // it stays as it is; without a name: all of them
     {
         const std::string name = lower(first);
@@ -468,6 +570,13 @@ std::vector<std::string> AssetBook::finish()
     {
         AssetSheet* const one = sheet(start.id);
         bool found = !one;                      // taken out again
+        float number_ = 0.0f;
+        for (std::size_t i = 0; one && i < one->dials.size(); ++i)
+            if (one->dials[i].name == start.dial && goes(one->dials[i]) && number(start.notch, number_))
+            {
+                one->dials[i].start = placeOf(one->dials[i], number_);
+                found = true;
+            }
         for (std::size_t i = 0; one && i < one->dials.size(); ++i)
             for (std::size_t j = 0; one->dials[i].name == start.dial && j < one->dials[i].notches.size(); ++j)
                 if (one->dials[i].notches[j].name == start.notch)
@@ -479,10 +588,22 @@ std::vector<std::string> AssetBook::finish()
             m_wrong.push_back(start.where + "commandAsset.start: \"" + start.dial + "\" of " + start.id + " has no \"" + start.notch + "\"");
     }
     m_starts.clear();
+    // One that goes stands at what the asset does by itself, and reaches at least as far as that.
+    for (AssetSheet& one : m_all)
+        for (Dial& dial : one.dials)
+            for (const Number& known : kNumbers)
+                if (goes(dial) && dial.name == known.name && one.*known.field >= 0.0f)
+                {
+                    dial.own = one.*known.field;
+                    dial.least = (std::min)(dial.least, dial.own);
+                    while (dial.most < dial.own)
+                        dial.most += dial.step;
+                }
     for (const Born& born : m_born)
     {
         const AssetSheet* const one = sheet(born.id);
-        const char* const lacks = !one ? 0 : one->kind == KindStrike && one->projectile.empty() ? "projectile" : one->kind == KindDrop && one->object[0].empty() ? "object" : 0;
+        const char* const lacks = !one ? 0 : one->kind == KindStrike && one->projectile.empty() ? "projectile" : one->kind == KindDrop && one->object[0].empty() ? "object"
+                                : one->kind == KindAircraft && one->guns.empty() ? "gun" : 0;
         if (!lacks)
             continue;
         m_wrong.push_back(born.where + "commandAsset.create " + born.id + ": left out, for it has no commandAsset." + lacks);
@@ -552,6 +673,9 @@ AssetAnswer judge(const AssetSheet& sheet, const AssetUse& use, const AssetCase&
     answer.whole = use.used > 0 ? use.wait : reloadOf(sheet, std::vector<int>(), 60.0f);
     const double since = now.now - use.at;
     answer.left = use.used > 0 && since >= 0.0 && since < use.wait ? static_cast<float>(use.wait - since) : 0.0f;
+    const float barred = static_cast<float>((std::min)(600.0, use.barred - now.now));
+    if (barred > answer.left)
+        answer.left = answer.whole = barred;
     answer.ready = answer.left <= 0.0f;
     answer.why = answer.ready ? "" : "cooldown";
     return held(limits(sheet, use, now, answer), now);
@@ -566,14 +690,39 @@ AssetAnswer limited(const AssetSheet& sheet, const AssetUse& use, const AssetCas
     return held(limits(sheet, use, now, game), now);
 }
 
+float lastsOf(const AssetSheet& sheet)
+{
+    return sheet.kind == KindRecon || sheet.kind == KindJam ? 30.0f : sheet.kind == KindReinforce ? 45.0f : sheet.kind == KindAircraft ? 60.0f : 0.0f;
+}
+
+int placesOf(const Dial& dial) { return goes(dial) ? static_cast<int>((dial.most - dial.least) / dial.step + 0.001f) + 1 : static_cast<int>(dial.notches.size()); }
+
+float numberAt(const Dial& dial, int place) { return place < 0 ? dial.own : (std::min)(dial.most, dial.least + dial.step * static_cast<float>(place)); }
+
+int placeOf(const Dial& dial, float number)
+{
+    return (std::max)(0, (std::min)(placesOf(dial) - 1, static_cast<int>(std::floor((number - dial.least) / dial.step + 0.5f))));
+}
+
+float costAt(const Dial& dial, int place)
+{
+    if (!goes(dial))
+        return dial.notches.empty() ? 1.0f : dial.notches[(std::max)(0, (std::min)(placesOf(dial) - 1, place))].factor;
+    if (place < 0)
+        return 1.0f;
+    const float own = dial.own > 0.0f ? dial.own : 0.5f * (dial.least + dial.most), number = numberAt(dial, place);
+    if (number <= own)
+        return own > dial.least ? dial.low + (1.0f - dial.low) * (number - dial.least) / (own - dial.least) : 1.0f;
+    return 1.0f + (dial.high - 1.0f) * (number - own) / (dial.most - own);
+}
+
 float reloadOf(const AssetSheet& sheet, const std::vector<int>& notches, float base, float late, float times)
 {
     float seconds = sheet.reloadTime >= 0.0f ? sheet.reloadTime : base;
     for (std::size_t i = 0; i < sheet.dials.size(); ++i)
-        if (!sheet.dials[i].notches.empty())
-            seconds *= sheet.dials[i].notches[notchOf(sheet.dials[i], notches, i)].factor;
+        seconds *= costAt(sheet.dials[i], notchOf(sheet.dials[i], notches, i));
     // However cheap its notches are, there is a time without it.
-    const float least = sheet.kind == KindRecon || sheet.kind == KindJam ? valueOf(sheet, notches, "duration", 30.0f) + 15.0f : 5.0f;
+    const float least = lastsOf(sheet) > 0.0f ? valueOf(sheet, notches, "duration", lastsOf(sheet)) + 15.0f : 5.0f;
     return (std::max)(least, (seconds + (std::max)(0.0f, late)) * (std::max)(1.0f, times));
 }
 
@@ -595,6 +744,9 @@ float valueOf(const AssetSheet& sheet, const std::vector<int>& notches, const st
     float times = 1.0f;
     if (!timesOf(sheet, notches, name, times))
         times = 1.0f;
+    for (std::size_t i = 0; i < sheet.dials.size(); ++i)
+        if (sheet.dials[i].name == name && goes(sheet.dials[i]) && notchOf(sheet.dials[i], notches, i) >= 0)
+            return numberAt(sheet.dials[i], notchOf(sheet.dials[i], notches, i));
     for (std::size_t i = 0; i < sheet.dials.size(); ++i)
     {
         float chosen = 0.0f;
@@ -621,23 +773,32 @@ std::string wordOf(const AssetSheet& sheet, const std::vector<int>& notches, con
 const char* dialsText()
 {
     return "commandAsset.edit artillery\n"
-           "commandAsset.choice shells x0.5 x0.6\n"
-           "commandAsset.choice shells x1 x1\n"
-           "commandAsset.choice shells x2 x1.8\n"
-           "commandAsset.start shells x1\n"
-           "commandAsset.choice radius x0.6 x1.3\n"
-           "commandAsset.choice radius x1 x1\n"
-           "commandAsset.choice radius x1.6 x1\n"
-           "commandAsset.start radius x1\n"
+           "commandAsset.range shells 1 60 1 x0.4 x2.7\n"         // as many for each gun: AssetEngine
+           "commandAsset.range radius 15 150 5 x1.4 x1\n"
+           "commandAsset.range rhythm 0.5 6 0.5 x1.2 x0.9\n"
            "commandAsset.edit drone\n"
-           "commandAsset.choice radius x0.7 x0.8\n"
-           "commandAsset.choice radius x1 x1\n"
-           "commandAsset.choice radius x1.5 x1.5\n"
-           "commandAsset.start radius x1\n"
-           "commandAsset.choice duration x0.6 x0.7\n"
-           "commandAsset.choice duration x1 x1\n"
-           "commandAsset.choice duration x1.6 x1.6\n"
-           "commandAsset.start duration x1\n";
+           "commandAsset.choice mode sweep x1\n"
+           "commandAsset.choice mode cone x1\n"
+           "commandAsset.choice mode pulse x0.8\n"
+           "commandAsset.choice mode steady x2\n"
+           "commandAsset.start mode sweep\n"
+           "commandAsset.range radius 40 300 10 x0.5 x2.6\n"
+           "commandAsset.range duration 10 90 5 x0.5 x2.4\n"
+           "commandAsset.choice targets all x1\n"
+           "commandAsset.choice targets foot x0.8\n"
+           "commandAsset.choice targets ground x0.8\n"
+           "commandAsset.choice targets air x0.8\n"
+           "commandAsset.edit scan\n"
+           "commandAsset.range duration 4 40 1 x0.6 x2.8\n"
+           "commandAsset.edit crate\n"
+           "commandAsset.choice count 1 x1\n"
+           "commandAsset.choice count 2 x1.9\n"
+           "commandAsset.choice count 3 x2.8\n"
+           "commandAsset.start count 1\n"
+           "commandAsset.edit vehicle\n"
+           "commandAsset.choice count 1 x1\n"
+           "commandAsset.choice count 2 x2\n"
+           "commandAsset.start count 1\n";
 }
 
 const char* jammerText()
@@ -660,14 +821,30 @@ const char* jammerText()
            "commandAsset.choice targets foot x0.8\n"
            "commandAsset.choice targets ground x0.8\n"
            "commandAsset.choice targets air x0.8\n"
-           "commandAsset.choice radius 60 x0.7\n"
-           "commandAsset.choice radius 100 x1\n"
-           "commandAsset.choice radius 150 x1.6\n"
-           "commandAsset.start radius 100\n"
-           "commandAsset.choice duration 20 x0.8\n"
-           "commandAsset.choice duration 30 x1\n"
-           "commandAsset.choice duration 45 x1.5\n"
-           "commandAsset.start duration 30\n";
+           "commandAsset.radius 100\n"
+           "commandAsset.range radius 40 250 10 x0.6 x2.6\n"
+           "commandAsset.duration 30\n"
+           "commandAsset.range duration 10 60 5 x0.6 x2\n";
+}
+
+const char* paradropText()
+{
+    return "commandAsset.create paradrop reinforce\n"
+           "commandAsset.name command.asset.paradrop\n"
+           "commandAsset.hint command.paradrop.hint\n"
+           "commandAsset.height 200\n"
+           "commandAsset.places 6\n"
+           "commandAsset.duration 45\n"
+           "commandAsset.radius 25\n"
+           "commandAsset.range places 1 16 1 x0.5 x2.4\n"
+           "commandAsset.range radius 10 80 5 x1 x1\n"
+           "commandAsset.range height 80 500 20 x1 x1.2\n"
+           "commandAsset.range duration 20 90 5 x0.7 x1.7\n"
+           "commandAsset.who squad\n"
+           "commandAsset.clear 80\n"
+           "commandAsset.safe 150\n"
+           "commandAsset.first 60\n"
+           "commandAsset.reloadTime 180\n";
 }
 
 Shot shotAt(float x, float y, float z, float height, float angle, float turn, float speed, float gravity, float least)
@@ -685,6 +862,24 @@ Shot shotAt(float x, float y, float z, float height, float angle, float turn, fl
     shot.vx = (x - shot.x) / seconds;
     shot.vz = (z - shot.z) / seconds;
     shot.vy = -up / seconds + 0.5f * std::fabs(gravity) * seconds;          // what it falls by itself in that time it need not be thrown
+    return shot;
+}
+
+Shot shotFrom(float x, float y, float z, float toX, float toY, float toZ, float speed, float gravity, float least)
+{
+    const float dx = toX - x, dy = toY - y, dz = toZ - z, away = std::sqrt(dx * dx + dy * dy + dz * dz);
+    float seconds = away / (std::max)(1.0f, speed);
+    for (int i = 0; i < 200 && least > 0.0f; ++i, seconds *= 0.97f)
+        if (std::hypot(std::hypot(dx, dz) / seconds, dy / seconds + 0.5f * std::fabs(gravity) * seconds) >= 1.02f * least)
+            break;
+    Shot shot;
+    shot.x = x;
+    shot.y = y;
+    shot.z = z;
+    seconds = (std::max)(0.01f, seconds);
+    shot.vx = dx / seconds;
+    shot.vz = dz / seconds;
+    shot.vy = dy / seconds + 0.5f * std::fabs(gravity) * seconds;
     return shot;
 }
 
@@ -710,6 +905,8 @@ std::string tellOf(const AssetSheet& sheet)
     for (const Dial& dial : sheet.dials)
     {
         line += "|" + safe(dial.name) + "|" + std::to_string(dial.start) + "|" + std::to_string(dial.notches.size());
+        if (goes(dial))
+            line += "|" + shortest(dial.least) + "|" + shortest(dial.most) + "|" + shortest(dial.step) + "|" + shortest(dial.low) + "|" + shortest(dial.high) + "|" + shortest(dial.own);
         for (const Notch& one : dial.notches)
             line += "|" + safe(one.name) + "|" + shortest(one.factor);
     }
@@ -738,12 +935,24 @@ bool readTold(const std::string& line, AssetSheet& sheet)
     {
         Dial dial;
         float start = 0.0f, count = 0.0f;
-        if (at + 3 >= fields.size() || !isName(fields[at], 12) || !number(fields[at + 1], start) || !number(fields[at + 2], count) || count < 1.0f || count > kMostNotches || start < 0.0f || start >= count
-            || one.dials.size() >= static_cast<std::size_t>(kMostDials) || at + 3 + 2 * static_cast<std::size_t>(count) >= fields.size())
+        if (at + 3 >= fields.size() || !isName(fields[at], 12) || !number(fields[at + 1], start) || !number(fields[at + 2], count) || count < 0.0f || count > kMostNotches || start < -1.0f
+            || one.dials.size() >= static_cast<std::size_t>(kMostDials) || at + 3 + (count < 1.0f ? 6 : 2 * static_cast<std::size_t>(count)) >= fields.size())
             return false;
         dial.name = fields[at];
         dial.start = static_cast<int>(start);
         at += 3;
+        if (count < 1.0f)                       // one that goes
+        {
+            float* const numbers[] = { &dial.least, &dial.most, &dial.step, &dial.low, &dial.high, &dial.own };
+            for (float* const each : numbers)
+                if (!number(fields[at++], *each))
+                    return false;
+            if (!(dial.least >= 0.0f) || !(dial.most > dial.least) || !(dial.step > 0.0f) || (dial.most - dial.least) / dial.step > kMostSteps || !(dial.low >= 0.05f && dial.low <= 20.0f)
+                || !(dial.high >= 0.05f && dial.high <= 20.0f) || !(dial.own >= 0.0f) || dial.start >= placesOf(dial))
+                return false;
+        }
+        else if (start < 0.0f || start >= count)
+            return false;
         for (int i = 0; i < static_cast<int>(count); ++i, at += 2)
         {
             Notch notch;

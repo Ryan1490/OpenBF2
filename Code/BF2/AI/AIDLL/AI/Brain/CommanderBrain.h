@@ -19,6 +19,7 @@ namespace command { class IDesk; }
 namespace ai {
 
 class Bot;
+class Information;
 class BotMain;
 
 namespace brain {
@@ -50,6 +51,8 @@ bool isOrdered(Bot* bot, MissionKind kind); // his squad is to do that, or he is
 // The object of the mission is as it was wanted, or cannot be: by whoever works on it.
 void works(Bot* bot, bool done, const char* why);
 
+// His leader wants him to keep a place, or to stay with him: he does not go and get into that by himself, unless his leader sits in it. 0: into anything.
+bool keepsOff(Bot* bot, Information* vehicle);
 // A bot who is to ride with his leader: into a seat beside him, or into something close to him that has room.
 bool mountTask(BotMain* bot, Task& task);
 

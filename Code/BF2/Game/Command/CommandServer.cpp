@@ -6,6 +6,8 @@
 #include "AssetEngine.h"
 #include "CommandEngine.h"
 #include "Flights.h"
+#include "Landings.h"
+#include "Ships.h"
 #include "../Common/DataBlockManager.h"
 #include "../Common/IClientConnection.h"
 #include "../GameLogic/CombatArea.h"
@@ -58,6 +60,8 @@ const int kTeams = 2, kHost = 255;
 const float kDropEvery = 59.900002f;        // seconds, of crates and of vehicles (SupplyDropManager, CommanderToolsManager)
 const double kSends = 0.5;                  // seconds between two states to the same player
 
+const float kTurnsBack = 20.0f;             // seconds until another landing, when there were enemies where the last one was wanted
+
 struct Side
 {
     bool had[kPosts];                       // it stood there at some time in this round
@@ -100,6 +104,7 @@ struct Reader                               // a player who can read what we sen
 {
     bool answers = false, told = false;     // he has spoken; he has got the first word
     bool book = false;                      // and has been told what the mod has written of the assets
+    int  stamp = 0;                         // of what he has been told: his side has other guns than the other one, or one more than before
     double sent = -1.0e9;
     std::string last;
     Allowance allowance;
@@ -412,6 +417,8 @@ State stateFor(world::IPlayer* player)
             state.downs.push_back(down);
         }
     tellFlights(*player, state);
+    tellLandings(*player, state);
+    tellShips(*player, state);
     return state;
 }
 
@@ -430,6 +437,12 @@ std::string newsOf(State state)
         state.squads[i].seconds = 0;
     for (std::size_t i = 0; i < state.zones.size(); ++i)
         state.zones[i].left = state.zones[i].left > 0 ? 1 : state.zones[i].left;
+    for (std::size_t i = 0; i < state.landings.size(); ++i)
+        state.landings[i].left = 1;
+    for (std::size_t i = 0; i < state.ships.size(); ++i)
+        state.ships[i].left = state.ships[i].angle = 0;             // a player reckons on by himself
+    for (std::size_t i = 0; i < state.posts.size(); ++i)
+        state.posts[i].back = state.posts[i].back > 0 ? 1 : 0;
     state.reach.seconds = state.reach.seconds > 0 ? 1 : 0;
     return write(state);
 }
@@ -456,10 +469,11 @@ void tell(double time)
             State first;
             enqueue(player->getId(), write(first));
         }
-        if (reader.answers && !reader.book)
+        if (reader.answers && (!reader.book || reader.stamp != bookStamp(player->getTeam())))
         {
             reader.book = true;
-            const std::string text = bookText();
+            reader.stamp = bookStamp(player->getTeam());
+            const std::string text = bookText(player->getTeam());
             if (!text.empty())
                 enqueue(player->getId(), text, kBookBlock);
         }
@@ -479,16 +493,6 @@ void tell(double time)
             s_readers.erase(it++);
         else
             ++it;
-}
-
-bool isInside(const Vec3& at)
-{
-    CombatAreaManager* const areas = CombatAreaManager::getInstance();
-    std::vector<CombatArea*> all;
-    if (!areas)
-        return true;
-    areas->getAiCombatAreas(all);
-    return all.empty() || areas->isAiPositionInside(at, all);
 }
 
 int postNamed(const std::string& name) { return numberOf(postName, kPosts, name); }
@@ -604,19 +608,26 @@ public:
         answer.why = lost ? isCut(team, post) ? "flag" : "destroyed" : away ? "far" : ready ? "" : "cooldown";
     }
 
-    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& notches, int squad)
+    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& notches, int squad, int heading)
     {
+        if (isTeam(team) && asset >= 0 && asset < static_cast<int>(book().all().size()) && book().all()[asset].safe > 0.0f && nearBase(3 - team, at, book().all()[asset].safe))
+            return "base";                  // for a commander who is a bot as well
+        if (isTeam(team) && asset >= kAssets && shipFlies(team, asset))
+            return aimShip(team, asset, at, squads()->getCommander(team));
         AssetAnswer answer;
         assetOf(team, asset, answer);
         if (!answer.ready)
             return answer.why;
         const AssetSheet& sheet = book().all()[asset];
         const bool flies = sheet.kind == KindRecon || sheet.kind == KindJam;
-        choose(team, notches, sheet.follow > 0.0f && squad > 0 && squad < 10 ? squad : 0);
-        const char* const why = asset < kAssets ? useOriginal(team, asset, at)
+        choose(team, notches, sheet.follow > 0.0f && squad > 0 && squad < 10 ? squad : 0, heading);
+        const char* const why = asset < kAssets ? useOriginal(team, asset, at) : sheet.kind == KindReinforce ? openLanding(team, sheet, notches, at, squad)
+                              : sheet.kind == KindAircraft ? sendShip(team, asset, sheet, notches, at, squads()->getCommander(team))
                               : flies ? takeOff(team, asset, sheet, notches, at, chosenSquad(team)) : begin(team, sheet, notches, at, squads()->getCommander(team));
         if (!why && asset >= kAssets)
             used(team, asset, 60.0f);
+        else if (why && std::string(why) == "enemies")
+            bar(team, asset, kTurnsBack);       // nobody finds out where they are by asking for a landing here and there
         choose(team, std::vector<int>());       // it was for this one alone
         return why;
     }
@@ -731,6 +742,8 @@ public:
         return !rides ? DropOther : rides->getVehicleType() == 9 ? DropWeapon : DropRide;       // 9: a gun that stands somewhere (docs/ability-radar.md)
     }
 
+    virtual int landingFor(int team, int squad) { return command::landingFor(team, squad); }
+    virtual bool shipReaches(int team, int asset, Vec3& over, float& metres) { return command::shipReaches(team, asset, over, metres); }
     virtual void threats(int team, std::vector<Threat>& all) { threatsOf(team, all); }
     virtual bool isJammed(int team) { return isTeam(team) && jamsFor(3 - team, 10.0); }
 
@@ -790,6 +803,12 @@ public:
     {
         if (squadManager && isTeam(team) && squad > 0)
             squads()->setIsAccepted(team, squad, false, static_cast<OrderType>(1), static_cast<SquadOrderType>(5), false);
+    }
+
+    virtual void clearLeaderOrder(int team, int squad)
+    {
+        if (squadManager && isTeam(team) && squad > 0)
+            squads()->setIsAccepted(team, squad, false, static_cast<OrderType>(0), static_cast<SquadOrderType>(5), false);
     }
 
     virtual bool nextOrder(PlayerOrder& order)
@@ -886,7 +905,15 @@ private:
             return "none";
         const AssetSheet& sheet = book().all()[asset];
         Vec3 at = {order.x, order.y, order.z};
-        if (order.follows > 0)
+        if (order.follows > 0 && sheet.kind == KindReinforce)
+        {
+            const ISquadInfo* const squad = squads()->getSquadInfo(team, order.follows);
+            if (!squad || world::playerManager->getPlayersInSquad(team, order.follows).empty())
+                return "nobody";
+            if (!order.hasPlace)
+                return "place";
+        }
+        else if (order.follows > 0)
         {
             if (!(sheet.follow > 0.0f))
                 return "place";
@@ -899,10 +926,8 @@ private:
             return "place";
         if (order.hasPlace && !isInside(at))
             return "place";
-        if (sheet.safe > 0.0f && nearBase(3 - team, at, sheet.safe))
-            return "base";
         s_sides[team - 1].gesture = now();
-        return useAsset(team, asset, at, order.notches, order.follows);
+        return useAsset(team, asset, at, order.notches, order.follows, order.heading);
     }
 
     // The bases that cannot be taken: nothing falls into them.
@@ -1053,6 +1078,8 @@ void follow()
     s_followed = time;
     followFalling(time);
     followFlights(time);
+    followLandings(time);
+    followShips(time);
     lookAtPosts();
     followPosts(time);
     followReach(time);
@@ -1062,6 +1089,16 @@ void follow()
         followPlayer(team, time);
     }
     tell(time);
+}
+
+bool isInside(const Vec3& at)
+{
+    CombatAreaManager* const areas = CombatAreaManager::getInstance();
+    std::vector<CombatArea*> all;
+    if (!areas)
+        return true;
+    areas->getAiCombatAreas(all);
+    return all.empty() || areas->isAiPositionInside(at, all);
 }
 
 void roundBegins()

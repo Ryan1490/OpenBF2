@@ -172,6 +172,7 @@ struct MissionFacts
     double there = -1.0;                    // seconds since they arrived, < 0: not yet
     double quiet = 0.0;                     // seconds without an enemy near
     bool noWay = false, noTool = false;
+    bool along = false;                     // it is where his leader is, who moves, and may stand where nobody can walk to
     double longest = 420.0, holds = 90.0;   // seconds an own order may take; one is held when nothing happens
 };
 
@@ -191,7 +192,7 @@ inline Ending judge(const MissionFacts& in)
         return Ending{OutcomeAbandoned, "lost"};
     if (in.men < 1 && in.without > (ordered ? 60.0 : 25.0))
         return Ending{OutcomeAbandoned, "nobody"};
-    if (in.noWay)
+    if (in.noWay && !in.along)
         return Ending{OutcomeAbandoned, "place"};
     if (in.noTool)
         return Ending{OutcomeAbandoned, "tool"};
@@ -211,6 +212,13 @@ inline Ending judge(const MissionFacts& in)
     return going;
 }
 
+// Whether a bot gets into what stands there without having been told to. Not who has been told by his leader to keep a place, nor who is to stay with him, unless
+// that one sits in it.
+inline bool getsInto(bool toldByLeader, MissionKind kind, bool along, bool withHim)
+{
+    return !toldByLeader || (kind != MissionHold && (!along || withHim));
+}
+
 // ---- artillery
 
 struct StrikeFacts
@@ -220,7 +228,15 @@ struct StrikeFacts
     int held = 0;                           // of the men: at a flag, where they will still be when the shells come down
     float friendly = 1000.0f;               // metres from the middle to the nearest of ours, now or by then
     bool asked = false;                     // by a squad
+    float spread = 0.0f;                    // metres from the middle to the farthest of them
 };
+
+// How wide it fires, where the guns can be told: on those it has seen, and a little more, for they move until then; never as far as its own side. Metres.
+inline float strikeWidth(const StrikeFacts& in)
+{
+    const float wide = 1.2f * in.spread + (in.held ? 12.0f : 25.0f), most = in.friendly - 40.0f;
+    return (std::max)(15.0f, (std::min)((std::min)(wide, 90.0f), most));
+}
 
 struct StrikeRules
 {
@@ -257,6 +273,21 @@ inline float blindWorth(const FlightFacts& in)
         return 0.0f;
     return (in.takes ? 0.45f : 0.25f) + (in.engaged ? 0.2f : 0.0f) + 0.07f * (in.known < 5 ? in.known : 5);
 }
+
+// Men out of the sky, for a squad of whom some wait to come back: worth the more of them there are, and the farther everything is where they could come back else.
+struct LandingFacts
+{
+    int   waiting = 0;                      // of his men, who are not there
+    float away = 0.0f;                      // metres from the nearest of those places to what the squad is on
+    bool  takes = false;                    // it goes for something that is not ours
+};
+inline float landingWorth(const LandingFacts& in)
+{
+    if (in.waiting < 2 || in.away < 180.0f)
+        return 0.0f;
+    return 0.22f * (in.waiting < 4 ? in.waiting : 4) * (0.5f + 0.5f * clamp01((in.away - 180.0f) / 420.0f)) * (in.takes ? 1.0f : 0.85f);
+}
+const float kLandingWorth = 0.3f;
 
 // Where he will be when the shells come down, if he goes on like that; nobody runs straight on for longer than `most`.
 inline Vec3 ahead(const Vec3& at, const Vec3& speed, float seconds, float most = 6.0f)

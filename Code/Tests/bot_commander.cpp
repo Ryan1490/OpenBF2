@@ -182,6 +182,38 @@ static void strikes()
     StrikeRules rules;
     StrikeFacts facts;
     CHECK(strikeWorth(facts, rules) == 0.0f);
+    {
+        MissionFacts back;                      // "regroup": to where he is, also when he stands on a roof
+        back.kind = MissionTransport;
+        back.rank = RankStance;
+        back.men = 1;
+        back.metres = 90.0f;
+        back.since = back.still = 17.0;
+        back.noWay = true;
+        CHECK(judge(back).outcome == OutcomeAbandoned);
+        back.along = true;
+        CHECK(judge(back).outcome == OutcomeGoing);
+        back.there = 0.0;
+        CHECK(judge(back).outcome == OutcomeDone);
+        CHECK(getsInto(false, MissionHold, false, false) && getsInto(true, MissionTake, false, false));                                // sent somewhere: by whatever takes him there
+        CHECK(!getsInto(true, MissionHold, false, false) && !getsInto(true, MissionFollow, true, false) && getsInto(true, MissionFollow, true, true));
+        CHECK(!getsInto(true, MissionTransport, true, false) && getsInto(true, MissionTransport, false, false));
+    }
+    {
+        StrikeFacts seen;                       // as wide as they are apart, and never as far as its own side
+        CHECK(strikeWidth(seen) == 25.0f);
+        seen.spread = 40.0f;
+        CHECK(std::fabs(strikeWidth(seen) - 73.0f) < 0.01f);
+        seen.held = 3;
+        CHECK(std::fabs(strikeWidth(seen) - 60.0f) < 0.01f);
+        seen.friendly = 75.0f;
+        CHECK(std::fabs(strikeWidth(seen) - 35.0f) < 0.01f);
+        seen.friendly = 41.0f;
+        CHECK(strikeWidth(seen) == 15.0f);
+        seen.friendly = 1000.0f;
+        seen.spread = 500.0f;
+        CHECK(strikeWidth(seen) == 90.0f);
+    }
     facts.men = 4;
     CHECK(strikeWorth(facts, rules) < rules.least);         // passing by: gone when the shells come down
     facts.held = 4;
@@ -218,6 +250,31 @@ static void flights()
     CHECK(blindWorth(facts) > before);
     facts.known = 40;
     CHECK(blindWorth(facts) <= 1.0f);
+}
+
+static void landings()
+{
+    LandingFacts facts;
+    facts.waiting = 4;
+    facts.away = 500.0f;
+    facts.takes = true;
+    const float four = landingWorth(facts);
+    CHECK(four > kLandingWorth && four <= 1.0f);
+    facts.waiting = 1;
+    CHECK(landingWorth(facts) == 0.0f);                     // for one man nobody flies
+    facts.waiting = 3;
+    CHECK(landingWorth(facts) > kLandingWorth && landingWorth(facts) < four);
+    facts.takes = false;
+    CHECK(landingWorth(facts) < four);
+    facts.away = 100.0f;
+    CHECK(landingWorth(facts) == 0.0f);                     // they walk
+    facts.takes = true;
+    facts.waiting = 2;
+    facts.away = 250.0f;
+    CHECK(landingWorth(facts) < kLandingWorth);             // two men, and not far: for another time
+    facts.waiting = 20;
+    facts.away = 5000.0f;
+    CHECK(landingWorth(facts) <= 1.0f);
 }
 
 static void post()
@@ -267,7 +324,8 @@ static void orders()
                                        "stance all regroup", "stance 217 hold", "role 217 4", "role 217 free", "role all 0", "advice 12 yes", "advice 12 no",
                                        "first satellite", "keep 217 yes", "keep all no", "asset artillery 1.0/2.0/3.0", "asset scan",
                                       "asset tomahawk 1.0/2.0/3.0", "asset tomahawk 1.0/2.0/3.0 1,0,2", "asset scan 2", "asset drone 1.0/2.0/3.0 0",
-                                      "asset jammer s3", "asset jammer s3 1,0,2"};
+                                      "asset jammer s3", "asset jammer s3 1,0,2", "asset paradrop 1.0/2.0/3.0 s3", "asset paradrop 1.0/2.0/3.0 s3 1,0",
+                                      "asset drone 1.0/2.0/3.0 h270 1,-1,12,2", "asset drone 1.0/2.0/3.0 h0", "asset artillery 1.0/2.0/3.0 -1,40,3", "asset paradrop 1.0/2.0/3.0 s3 h90 2"};
     for (std::size_t i = 0; i < sizeof(good) / sizeof(good[0]); ++i)
     {
         Order one, again;
@@ -276,8 +334,8 @@ static void orders()
     }
     static const char* const bad[] = {"", "bot", "bot 217", "bot 217 take", "bot -4 take 1/2/3", "bot x take 1/2/3", "bot 217 take 1/2", "bot 217 take 1/2/3/4",
                                       "bot 217 take nan/2/3", "bot 217 take 1e9/2/3", "bot 217 fly 1/2/3", "bot 217 take 70000", "stance 217 dance", "role 217 7",
-                                      "role 217 -1", "advice x yes", "advice 3 maybe", "first moon", "asset artillery", "asset Bomb! 1/2/3", "asset bomb", "asset bomb 1", "asset bomb 1/2/3 ,", "asset bomb 1/2/3 1,x", "asset bomb 1/2/3 9", "asset bomb 1/2/3 1,1,1,1,1",
-                                     "asset aname_that_is_far_too_long 1/2/3", "keep 1 perhaps", "lines 1 2 3", "asset jammer s0", "asset jammer s12 1", "asset jammer x3",
+                                      "role 217 -1", "advice x yes", "advice 3 maybe", "first moon", "asset artillery", "asset Bomb! 1/2/3", "asset bomb", "asset bomb 1", "asset bomb 1/2/3 ,", "asset bomb 1/2/3 1,x", "asset bomb 1/2/3 1000", "asset bomb 1/2/3 1,1,1,1,1,1,1", "asset bomb 1/2/3 -2", "asset bomb 1/2/3 h360", "asset bomb h20 1/2/3", "asset bomb 1/2/3 hx", "asset bomb 1/2/3 h20 h30",
+                                     "asset aname_that_is_far_too_long 1/2/3", "keep 1 perhaps", "lines 1 2 3", "asset jammer s0", "asset jammer s12 1", "asset jammer x3", "asset paradrop 1/2/3 s0", "asset paradrop s3 s4", "asset paradrop s3 1/2/3",
                                       "squad all take 1/2/3"};
     for (std::size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i)
     {
@@ -365,11 +423,44 @@ static void states()
     zone.effect = "both";
     zone.squad = 3;
     full.zones.push_back(zone);
+    zone.effect = "look";
+    zone.mode = "cone";
+    zone.heading = 270;
+    full.zones.push_back(zone);
+    zone.mode.clear();
+    zone.heading = 0;
     zone.other = true;
     zone.left = -1;
     zone.effect = "";
     zone.squad = 0;
     full.zones.push_back(zone);
+    LandingState land;
+    land.group = 201;
+    land.squad = 4;
+    land.x = -310;
+    land.z = 95;
+    land.radius = 25;
+    land.places = 6;
+    land.left = 44;
+    full.landings.push_back(land);
+    ShipState ship;
+    ship.id = 3;
+    ship.asset = 7;
+    ship.x = -1200;
+    ship.z = 800;
+    ship.high = 250;
+    ship.wide = 600;
+    ship.angle = 730;
+    ship.speed = 70;
+    ship.left = 51;
+    ship.guns = ship.aims = true;
+    ship.aimX = -1180;
+    ship.aimZ = 790;
+    full.ships.push_back(ship);
+    ship = ShipState();
+    ship.id = 4;
+    ship.wide = 500;
+    full.ships.push_back(ship);
     Refusal refusal;
     refusal.what = "squad";
     refusal.why = "rank";
@@ -380,12 +471,42 @@ static void states()
     CHECK(back.posts.size() == 1 && back.posts[0].health == 22 && back.squads[0].target == "our_satellite" && back.squads[0].why == "-");
     CHECK(back.bots[0].player == 217 && back.advice[0].left == 40 && back.refusals[0].why == "rank" && back.assist == 3 && back.botCommands);
     CHECK(back.owns.size() == 2 && back.owns[0].asset == 5 && back.owns[0].charges == 2 && back.owns[0].why == "cooldown" && back.owns[1].charges == -1 && back.owns[1].why.empty());
-    CHECK(back.measured && back.jam.map && !back.jam.lock && back.jam.camera && back.zones.size() == 2);
+    CHECK(back.measured && back.jam.map && !back.jam.lock && back.jam.camera && back.zones.size() == 3);
+    CHECK(back.zones[1].mode == "cone" && back.zones[1].heading == 270 && back.zones[0].mode.empty() && back.zones[2].mode.empty());
+    {
+        float x = 1.0f, z = 2.0f, metres = 3.0f;
+        CHECK(!droneCircle(back.zones, x, z, metres) && x == 1.0f && z == 2.0f && metres == 3.0f);         // none of them is the drone of the game
+        std::vector<ZoneState> over(1);
+        over[0].id = kDroneZone;
+        over[0].x = 100;
+        over[0].z = -50;
+        over[0].radius = 200;
+        over[0].effect = "look";
+        CHECK(droneCircle(over, x, z, metres) && x == 100.0f && z == -50.0f && metres == 200.0f);
+        over[0].mode = "cone";
+        over[0].heading = 90;
+        CHECK(droneCircle(over, x, z, metres) && std::fabs(metres - 122.08f) < 0.1f && std::fabs(x - 222.08f) < 0.1f && std::fabs(z + 50.0f) < 0.01f);
+        // The three corners of the cone lie on it: the drone itself, and the two ends of the arc.
+        const float left = (90.0f - kConeHalf) * 3.14159265f / 180.0f;
+        CHECK(std::fabs(std::sqrt((x - 100.0f) * (x - 100.0f) + (z + 50.0f) * (z + 50.0f)) - metres) < 0.01f);
+        const float ex = 100.0f + 200.0f * std::sin(left) - x, ez = -50.0f + 200.0f * std::cos(left) - z;
+        CHECK(std::fabs(std::sqrt(ex * ex + ez * ez) - metres) < 0.05f);
+        State flies, arrives;                   // and what the server says of it comes through whole
+        flies.speaks = true;
+        flies.zones = over;
+        CHECK(read(write(flies), arrives) && arrives.zones.size() == 1 && droneCircle(arrives.zones, x, z, metres) && arrives.zones[0].mode == "cone" && arrives.zones[0].heading == 90);
+        over[0].other = true;
+        CHECK(!droneCircle(over, x, z, metres));
+    }
     CHECK(!back.zones[0].other && back.zones[0].x == -120 && back.zones[0].left == 22 && back.zones[0].effect == "both" && back.zones[0].squad == 3);
-    CHECK(back.zones[1].other && back.zones[1].left == -1 && back.zones[1].effect.empty());
+    CHECK(back.zones[2].other && back.zones[2].left == -1 && back.zones[2].effect.empty());
+    CHECK(back.landings.size() == 1 && back.landings[0].group == 201 && back.landings[0].squad == 4 && back.landings[0].x == -310 && back.landings[0].places == 6 && back.landings[0].left == 44);
+    CHECK(back.ships.size() == 2 && back.ships[0].asset == 7 && back.ships[0].aims && back.ships[0].x == -1200 && back.ships[0].z == 800 && back.ships[0].angle == 730 && back.ships[0].guns && back.ships[0].aimZ == 790
+          && back.ships[1].asset == 0 && !back.ships[1].aims && !back.ships[1].guns);
+    CHECK(read(text + "land 0 1 2 3 4 5 6\nland 201 1 2 3 4 0 6\nland 201 1 2\nship 5 7 12 1 2 3 4 5 1 1 7/8\nship 5 7 1/2 1 0 3 4 5 1 1 7/8\nship 5 7 1/2 1 9 3 4 5 1 1 7\n", back) && write(back) == text);
     CHECK(!read(std::string("hello"), back) && back.speaks);                // no state: nothing changes
     CHECK(read(text + "weather rain 4\nsquad x\nasset moon 1 2 3\nbot 5\n", back) && write(back) == text);     // from a newer server, or garbled
-    CHECK(read(std::string("v 2\n"), back) && back.speaks && back.posts.empty() && !back.jam.map && back.zones.empty() && !back.measured);
+    CHECK(read(std::string("v 2\n"), back) && back.speaks && back.posts.empty() && !back.jam.map && back.zones.empty() && back.landings.empty() && back.ships.empty() && !back.measured);
 }
 
 int main()
@@ -396,6 +517,7 @@ int main()
     endings();
     strikes();
     flights();
+    landings();
     post();
     orders();
     states();

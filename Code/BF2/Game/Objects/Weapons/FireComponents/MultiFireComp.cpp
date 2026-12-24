@@ -207,7 +207,7 @@ int MultiFireComp::fire(bool, int)
     int result = 0;
     m_fireAtTick = static_cast<unsigned int>(WorldPref::getTickCount());
     m_fireCompleteAtTick =
-        m_fireAtTick + static_cast<unsigned int>(m_multiTemplate->getTimePerRound());
+        m_fireAtTick + ticksPerRound(static_cast<float>(m_multiTemplate->getTimePerRound()));           // [CHOSEN, not recovered] ticksPerRound
     setFireState(static_cast<FireState>(2));
     m_firedProjectiles.clear();
 

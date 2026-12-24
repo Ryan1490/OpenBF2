@@ -43,7 +43,12 @@ public:
 
     // [CHOSEN, not recovered] docs/bot-commander.md: seconds from one salvo to the next, and until requestFire takes another one.
     float getSecondsBetween() const { return m_minIntervalTicks / 30.0f; }
+    // [CHOSEN, not recovered] docs/command-assets.md: how many guns ever stood at once in this round, how many shells they fire together by themselves, and the seconds
+    // between two of one gun. false: there is none.
+    bool ownSalvo(int& guns, int& shells, float& every) const;
+    float ownSpread() const;                // likewise: metres around the place that they fire at; 0: not known
     float getSecondsLeft() const;
+    float getOwnInterval() const { return m_ownInterval; }      // [CHOSEN, not recovered] docs/command-assets.md
 
 private:
     float m_ownInterval = 0.0f;             // [CHOSEN, not recovered] docs/command-assets.md: seconds, as the tweaks of the guns have it

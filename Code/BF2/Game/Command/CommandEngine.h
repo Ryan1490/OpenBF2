@@ -11,6 +11,7 @@ namespace command {
 const State& state();                       // `speaks` is false until the server has said something
 unsigned int stateNumber();                 // another one each time something new has come in
 int secondsLeft(int told);                  // of a countdown in state(): the server says it once, and again when it is over
+double stateAge();                          // seconds since the server has said it, to the fraction of a picture
 void send(const Order& order);
 
 void received(const std::string& text);     // a kStateBlock

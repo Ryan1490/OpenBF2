@@ -82,11 +82,13 @@ public:
     virtual void assetOf(int team, int asset, AssetAnswer& answer) = 0;
     // 0 when it is on its way, else why not. No message to the server: the original's is refused without a sender. `notches`: of its dials. `squad`: it goes along
     // with that one, if it can (AssetSheet::follow); 0: it stays there.
-    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& notches = std::vector<int>(), int squad = 0) = 0;
+    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& notches = std::vector<int>(), int squad = 0, int heading = -1) = 0;
     virtual void installations(std::vector<Installation>& all) = 0;
     virtual void sightings(int team, std::vector<Sighting>& all) = 0;
     virtual float scanSeconds() = 0;        // that a contact of the scan stays on the commander's map
     virtual int  dropKind(int team, int asset) = 0;         // enum DropKind
+    virtual int  landingFor(int team, int squad) = 0;       // the spawn group where that squad comes out of the sky now (Landings.h); 0: there is none
+    virtual bool shipReaches(int team, int asset, Vec3& over, float& metres) = 0;          // that one flies, and shoots where useAsset() says next (Ships.h); how far out
     virtual void threats(int team, std::vector<Threat>& all) = 0;           // of the last seconds
     virtual bool isJammed(int team) = 0;    // their enemy jams, and they have had the time to find out
 
@@ -98,6 +100,7 @@ public:
 
     virtual void ordersOf(int team, int squad, SquadOrders& orders) = 0;
     virtual void clearCommanderOrder(int team, int squad) = 0;
+    virtual void clearLeaderOrder(int team, int squad) = 0;
     virtual bool nextOrder(PlayerOrder& order) = 0;
     // A line as a client would send it. The console has -1 for `player` and is believed: `team` is the side it speaks for.
     virtual const char* order(int player, int team, const std::string& line) = 0;

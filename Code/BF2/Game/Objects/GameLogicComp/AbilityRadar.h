@@ -47,12 +47,14 @@ struct Mission
     int team = 0, squad = 0; // squad: whose, for radarShare Squad
     Point at = {};           // the middle of what it covers, on the ground
     float radius = 0, height = 120; // height: from where it looks, for radarOcclusion
+    float heading = 0;       // degrees from north, clockwise: where the middle of its sector or cone is
     double until = 0;
 };
 // `settings`: "radarTargets", "Infantry" as after ObjectTemplate.Ability. What is not there is a turning beam for the whole team.
 // A line that makes no sense is told once and skipped. 0: there is no mission.
 unsigned beginMission(const Mission&, const std::vector<std::pair<std::string, std::string>>& settings);
 void moveMission(unsigned, const Point& at);
+void turnMission(unsigned, float heading);
 void endMission(unsigned);
 struct Seen { unsigned object; Point at; double measured; bool soldier; };
 void missionSees(unsigned, std::vector<Seen>&); // what it knows now, by the number of the root object

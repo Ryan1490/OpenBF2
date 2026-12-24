@@ -192,6 +192,8 @@ float TargetDeviationComp::getMaxDeviation() const
     return m_targetTemplate->getFireDevMax() + m_targetTemplate->getMinDev();
 }
 
+float TargetDeviationComp::ownRadius() const { return m_targetTemplate ? m_targetTemplate->getRadius() : 0.0f; }
+
 void TargetDeviationComp::setAIDeviation(float deviation)
 {
     m_aiDeviation = deviation;

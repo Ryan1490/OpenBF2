@@ -98,6 +98,10 @@ orders, what the AI wants. A weaker word never replaces a stronger one that stil
 - **To a squad**: the shipped orders, on the map or by radio, and `squad` below. A squad of bots obeys and reports. The
   bots of a squad led by a player do what *he* orders.
 - **To one bot** of his squad: a mission of his own, or a stance: `follow`, `hold`, `regroup`, `mount`, `free`.
+- **The last word counts.** An order to the whole squad ends what he has told all of them before (`stance all ...`), and `follow`, `hold` or `regroup` to all of them ends the order of the squad, on their
+  maps too. A bot whom he has posted somewhere alone stays there, whatever the squad is told.
+- **With him, or where he was put.** Who is to follow, to regroup or to hold does not go off to get into something by himself, as the shipped AI has him do: only into what his leader sits in, or with
+  `mount`. And as long as he is to come to his leader, no way to him is no reason to give up: that one may stand on a roof, so they get as near as they can.
 - **Kit**: with which he comes back to life next time.
 - **A leader who is dead or gone** for `Command.leader` seconds: his bots get missions again until he is back.
 
