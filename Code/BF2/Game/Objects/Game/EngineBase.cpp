@@ -1,6 +1,8 @@
 // Engine input, lifecycle, and sound-template setup.
 
 #include "EngineBase.h"
+#include "../GameLogicComp/FunctionalDamage.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
+#include "../Fx/EffectBundleTemplate.h"
 #include "CarEngine.h"
 #include "Engine.h"
 #include <typeinfo>
@@ -160,6 +162,9 @@ void EngineBase::reset()
     m_wrecked = false;
     m_byte1DC = false;
     m_byte208 = false;
+    m_powerTime = 0.0f;   // [CHOSEN, not recovered] #4: a recycled vehicle starts its engine from cold
+    m_engineSound->syncMotor(false,false);
+    m_engineSound->changeExhaust(false);
     m_engineSound->setIsRunning(false, true, false);
     updateEngineSound();
     m_rotatesContinuously = true;                                                    // +0x196
@@ -402,8 +407,41 @@ void EngineBase::handleMessage(TemplateMessage message, IPlayer* player, bool fl
             ? static_cast<IGameClient*>(game->queryInterface(IID_IGameClient)) : 0;
         const bool notLocal = !client || client->getIsReady();
         const bool force = m_template->m_constantRpm != 0 || m == 24;                // template +0x5C8
+        const auto fd=functional::feedback(this);
+        if (fd.sound && fd.stalled) m_engineSound->syncMotor(true,false);
         m_engineSound->setIsRunning(m_engineRunning, force, notLocal);
+        if (!requested()) m_engineSound->syncStarter(nullptr,true);
     }
+}
+
+// [CHOSEN, not recovered] #4.
+const ISoundTemplate* EngineBase::idleClip() const { return m_engineSound?m_engineSound->idleClip():nullptr; }
+
+// [CHOSEN, not recovered] #4.
+void EngineBase::updatePower(float dt)
+{
+    const float before = m_powerTime;
+    if (!m_engineRunning || functional::feedback(this).stalled)
+        m_powerTime = 0.0f;
+    else if (m_powerTime < 1000.0f)
+        m_powerTime += dt;
+    const float full = m_template->m_powerDelay + m_template->m_powerRampUp;
+    if (full > 0.0f && (before > 0.0f) != (m_powerTime > 0.0f))
+        functional::logFor(this, m_powerTime > 0.0f ? "engine started, power rises" : "engine stopped, no power");
+    else if (before < full && m_powerTime >= full)
+        functional::logFor(this, "engine at full power");
+}
+
+float EngineBase::drivePower() const
+{
+    return functional::drive(const_cast<EngineBase*>(this))
+         * functional::rampUp(m_powerTime, m_template->m_powerDelay, m_template->m_powerRampUp);
+}
+
+// [CHOSEN, not recovered] #4. The running request survives a functional outage.
+bool EngineBase::runningForRegeneration() const
+{
+    return m_engineRunning && !functional::feedback(const_cast<EngineBase*>(this)).stalled;
 }
 
 // updateEngineSound - 0x82A37B0, 284 B: the sound's velocity from the root's physics node; the
@@ -436,18 +474,36 @@ void EngineBase::updateEngineSound()
         rpm = m_input;
         if (rpm < -1.0f) rpm = -1.0f; else if (rpm > 1.0f) rpm = 1.0f;
     }
-    m_soundRpm = rpm;                                                                // +0x1C0
+    const auto fd=functional::feedback(this);
+    const bool stalled=fd.sound && fd.stalled;
+    m_engineSound->syncMotor(stalled,m_engineRunning && !m_wrecked);
+    m_engineSound->syncStarter(stalled && requested()?static_cast<ISoundTemplate*>(fd.starter):nullptr,
+        stalled || !requested(),fd.placed);
+    if (m_engineSound->changeExhaust(fd.effects && fd.stalled) && m_engineRunning && !m_wrecked) {
+        // Only engine start/stop bundles. Never broadcast to gameplay or damage children.
+        for (IObject* child=getChild();child;) {
+            IObject* next=child->getSibling();
+            if (child->getTemplate()->getClassID()==CID_EffectBundleTemplate) {
+                const auto* t=static_cast<const EffectBundleTemplate*>(child->getTemplate());
+                if ((t->m_field330&32) && (t->m_field334&64))
+                    child->handleMessage(static_cast<TemplateMessage>(fd.stalled?5:4),nullptr,false);
+            }
+            child=next;
+        }
+    }
+    m_soundRpm = fd.sound ? rpm*fd.power : rpm;
 #if !DEDICATED
     if (m_engineRunning && m_template->m_engineSound.flyby.peak > 0.0f)              // [CHOSEN, not recovered]
         m_engineSound->updateFlyby();
 #endif
     float rotational = 0.0f;
-    if (m_engineRunning)
+    if (m_engineRunning && !stalled)
     {
         const int material = getWheelMaterials(m_driveWheel, 0);
-        m_engineSound->update(m_rotationInput.z != 0.0f, m_soundInput, material);           // +0x160 +0x1E4
+        m_engineSound->update(m_rotationInput.z != 0.0f, fd.sound?m_soundInput*fd.power:m_soundInput, material);           // +0x160 +0x1E4
         rotational = m_soundRpm;
     }
+    m_engineSound->updateTracks(fd.sound && !m_wrecked);
     RotationalBundle::updateRotationalSound(false, rotational);
 }
 

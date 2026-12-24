@@ -17,6 +17,7 @@
 namespace dice {
 namespace anim { class IAnimationSystem; }
 namespace hfe {
+class ScaleEvaluator;                                // Sound/ISoundEvaluator.h - m_cabinScale
 
 // Tracks held fire input and emits start, continued-fire and stop events.
 // The counter may become negative after release; the no-input sentinel emits no event.
@@ -221,6 +222,7 @@ public:
     void getUnmannedInput(io::PlayerInput& input);   // ; dormant stock gate
     void setProperKitGeometry();
     void updateAmbientSound();
+    void updateCabinSound(float dt);                 // [CHOSEN, not recovered] Ryan1490/OpenBF2#4; dt < 0: just entered
     bool vehicleIsUsed() const;                      // 0x819C6B0 - any pco in m_pcos isOccupied
     void enableHandleUpdate(bool enable);            // 0x8196BC0 - the 0x800 update flag / the 3 s run-out
     void updateTeam();                               // 0x819D390 - the occupants' team onto every pco
@@ -340,6 +342,8 @@ public:
     const std::string& getAutoControllerTemplateName() const;
 private:
     bool enterSeat(IPlayer* player, bool asAutoController);
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Volume of the ambience of a dead engine; null until one fails.
+    ScaleEvaluator* m_cabinScale = 0;
 };
 
 // Walks siblings before children; the starting object must be nonnull.

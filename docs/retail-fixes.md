@@ -3309,3 +3309,7 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Applies to:** Client; Windows.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/RendDX9/ShaderManager.cpp`, `Code/BF2/RendDX9/Ra/EffectManager.cpp`
+
+  a tank with 10/10/10 turned at 20 degrees per second instead of 45, for every later round.
+- **Change** `ArmorGLComp::destroy` restores the intact values before the component goes.
+- **Compatibility** Only templates that use the `...ForWreck` settings.

@@ -1,6 +1,7 @@
 // Light state, attenuation, projection, and shadow queries.
 
 #include "LightSource.h"
+#include "../GameLogicComp/FunctionalDamage.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
 #include "LightDirectionArithmetic.h"
 #include "../ObjectTickArithmetic.h"
 
@@ -401,8 +402,8 @@ void LightSource::setAttenuationRange2(float range)
     m_lightDirty = true;
 }
 
-float LightSource::getAttenuationRange1() const { return m_attenuationRange1; }
-float LightSource::getAttenuationRange2() const { return m_attenuationRange2; }
+float LightSource::getAttenuationRange1() const { return m_attenuationRange1*functional::factor(const_cast<LightSource*>(this),functional::Electric); }
+float LightSource::getAttenuationRange2() const { return m_attenuationRange2*functional::factor(const_cast<LightSource*>(this),functional::Electric); }
 
 void LightSource::setColor(const Vec3& color)         { m_color = color; }
 const Vec3& LightSource::getColor() const             { return m_color; }
