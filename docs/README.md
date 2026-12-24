@@ -34,6 +34,7 @@ contribution workflow and validation requirements.
 | The simulation step of a local game spread over several frames, `game.splitStep` | [Split step](split-step.md) |
 | Editor console commands and script undo | [Editor console guide](editor-console.md) |
 | Per-frame processor and graphics card times, draws and captures during a demo | [Render measurements](render-measure.md) |
+| The editor's fast lightmap trace: method, use, differences from retail | [Editor lightmaps](editor-lightmaps.md) |
 | macOS port status, port rules and the client/Metal frontier | [macOS port](macos-port.md) |
 | CD keys without the registry: `Registry.con` and the Windows `Registry.dat` contract | [Client registry file](registry-file.md) |
 

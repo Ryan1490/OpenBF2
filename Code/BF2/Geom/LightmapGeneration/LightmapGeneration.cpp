@@ -17,6 +17,7 @@
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
 #include "../../Platform/X87Compat.h"
 #endif
+#include "FastLightmapTrace.h"              // [CHOSEN, not recovered] the editor's fast trace
 #include "ILightSampleable.h"
 #include "MeshLightSampling.h"              // MeshSampleTriangle - LightSampleBlock::triangles' element
 #include "../IGeometryTemplate.h"
@@ -1839,6 +1840,12 @@ bool LightmapGeneration::traceRecord(OccluderRecord* record, int objectIndex, in
 // PE 0x100ADC60
 bool LightmapGeneration::traceTerrain(int patch)
 {
+#if defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR
+    // [CHOSEN, not recovered] The editor's fast trace, unless it declines (FastLightmapTrace.h).
+    bool traced = false;
+    if (fastTraceTerrain(*this, patch, traced))
+        return traced;
+#endif
     if (m_enableIntensityLightmaps)
         return traceIntensity(0, -1, -1, patch);
     return traceColour(0, -1, -1, patch);
@@ -1875,12 +1882,73 @@ bool LightmapGeneration::traceObjectRecord(OccluderRecord* record, int objectInd
     return true;
 }
 
+#if defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR
+// [CHOSEN, not recovered] FastLightmapTrace.h: traceAllObjects' selection below, and rebuildOccluders' without
+// its tree.
+void lightmapTracedObjects(std::vector<OccluderRecord>& out)
+{
+    OccluderRecord record;
+    for (RegisteredObjectWalk walk; !walk.done(); walk.next())
+    {
+        if (!fillObjectRecord(walk.object(), &record))
+            continue;
+        IBase* const geometry =
+            static_cast<IBase*>(world::object_detail::LayoutAccess::geometry(record.object));
+        ILightSampleable* const sampleable =
+            geometry ? static_cast<ILightSampleable*>(geometry->queryInterface(kIIDLightSampleable)) : 0;
+        if (sampleable && sampleable->isLightSampleable())
+            out.push_back(record);
+    }
+}
+
+void lightmapOccluderObjects(LightmapGeneration& generator, std::vector<OccluderRecord>& out)
+{
+    for (RegisteredObjectWalk walk; !walk.done(); walk.next())
+    {
+        world::IObject* const object = walk.object();
+        void* const geometry = object ? world::object_detail::LayoutAccess::geometry(object) : 0;
+        if (!geometry)
+            continue;
+        IGeometryTemplate* const tmpl = geometryGetTemplate(geometry);
+        if (tmpl->getClassId() == kStaticMeshTemplateClassId
+            && (static_cast<StaticMeshTemplate*>(tmpl)->m_isRoad || tmpl->getDoNotGenerateLightmaps()))
+            continue;
+        generator.addOccluder(object, &out);
+    }
+}
+
+void lightmapLamps(std::vector<world::LightSource*>& out)
+{
+    std::vector<world::LightSource*> lights;
+    g_LightManager->getLightsByMask(lights, 0x1F11u, 0u);
+    for (size_t i = 0; i < lights.size(); ++i)
+    {
+        const int type = lightSourceTemplatePointer(lights[i])->getLightTypeEnum();
+        if ((type != 1 && type != 2) || (lightSourceFlags(lights[i]) & world::IObject::OFIsDisabled))
+            continue;
+        const void* const parent = staticMeshRootParent(lights[i]);
+        if (!parent || !(static_cast<const world::IObject*>(parent)->getFlags() & world::IObject::OFIsDisabled))
+            out.push_back(lights[i]);
+    }
+}
+#endif
+
 // The registered objects are copied, the ones without a sampleable geometry removed,
 // and the rest traced in key order with their index and the remaining count; a callback abort
 // stops after the current object. Always true.
 // PE 0x100ADDA0
 bool LightmapGeneration::traceAllObjects()
 {
+#if defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR
+    // [CHOSEN, not recovered] The editor's fast trace, unless it declines (FastLightmapTrace.h).
+    {
+        std::vector<OccluderRecord> records;
+        lightmapTracedObjects(records);
+        bool traced = false;
+        if (fastTraceObjects(*this, records, -1, -1, traced))
+            return traced;
+    }
+#endif
     g_traceAborted = false;
     std::map<unsigned int, world::IObject*> objects;
     copyRegisteredObjects(objects);
@@ -1929,6 +1997,13 @@ bool LightmapGeneration::traceActiveObjectProgress(int index, int count)
     g_traceObjectCount = 0;
     if (!fillObjectRecord(hostObjectManager()->getActiveObject(), &record))  // +0x90
         return false;
+#if defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR
+    // [CHOSEN, not recovered] The editor's fast trace, unless it declines (FastLightmapTrace.h).
+    std::vector<OccluderRecord> records(1, record);
+    bool traced = false;
+    if (fastTraceObjects(*this, records, index, count, traced))
+        return traced;
+#endif
     return traceObjectRecord(&record, index, count, -1);
 }
 
@@ -1941,6 +2016,13 @@ bool LightmapGeneration::traceObject(const LightmapGenerationString& name)
     world::IObject* const object = hostObjectManager()->getObjectFromNameHash(hostStdString(name));
     if (!fillObjectRecord(object, &record))
         return false;
+#if defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR
+    // [CHOSEN, not recovered] The editor's fast trace, unless it declines (FastLightmapTrace.h).
+    std::vector<OccluderRecord> records(1, record);
+    bool traced = false;
+    if (fastTraceObjects(*this, records, -1, -1, traced))
+        return traced;
+#endif
     return traceObjectRecord(&record, -1, -1, -1);
 }
 

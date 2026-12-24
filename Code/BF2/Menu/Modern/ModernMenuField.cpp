@@ -690,7 +690,9 @@ bool Field::update(int width, int height, float ratio, double now)
         m_ratio = ratio;
         m_changed = true;
     }
-    if (m_changed || m_moves || m_radio || m_line)          // else the last picture still holds: drawing it lays out nothing
+    if (m_changed)
+        m_settles = now + 0.4;              // colours glide for a moment, and what opens comes in: without that the slice on which he is stayed one notch behind the wheel of his mouse
+    if (m_changed || (now < m_settles && now > m_settles - 1.0) || m_moves || m_radio || m_line)          // else the last picture still holds: drawing it lays out nothing
         m_context->Update();
     m_changed = false;
     return true;

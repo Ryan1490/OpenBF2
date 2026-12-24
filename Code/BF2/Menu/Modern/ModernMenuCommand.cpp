@@ -1512,7 +1512,8 @@ void CommandPage::fillTools()
             ShownRide shown;
             shown.icon = ride.icon.empty() ? picture(asset.name) : Rml::String("image( \"") + ride.icon + "\" contain center center )";
             shown.name = ride.name;
-            shown.told = toldOf(ride);
+            shown.told = ride.why == "cooldown" && ride.left < asset.left ? filled(m_text("command.in"), "#", clock(asset.left)) : ride.why.empty() && asset.left > 0
+                       ? filled(m_text("command.in"), "#", clock(asset.left)) : toldOf(ride);         // nothing falls before the asset itself is ready
             shown.left = ride.remain > 0 ? filled(m_text("ride.left"), "#", std::to_string(ride.remain)) : std::string();
             shown.on = falls == &ride || (falls && falls->vehicle == ride.vehicle);
             shown.off = !ride.why.empty();

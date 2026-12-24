@@ -37,6 +37,7 @@
 #include "Framework/SavePlan.h"
 #include "Framework/TextDiff.h"
 #include "Framework/LightmapAtlas.h"
+#include "Geom/LightmapGeneration/LightmapImage.h"
 #include "Framework/ModScaffold.h"
 #include "Framework/ObjectArchives.h"
 #include "Framework/ObjectLibrary.h"
@@ -3856,7 +3857,8 @@ void checkRoadFiles()
 }
 
 // The object lightmap atlas (Framework/LightmapAtlas): an index line read; a texture cut out of a synthetic DXT1 page with
-// its mip chain, block for block; a rectangle off the blocks refused. With the staged Karkand, its LightmapAtlas.tai read
+// its mip chain, block for block; a rectangle off the blocks refused; lightmaps of every size packed into pages and cut back
+// out unchanged. With the staged Karkand, its LightmapAtlas.tai read
 // whole and every entry cut out of its page, each one's top level the page's blocks.
 void checkLightmapAtlas()
 {
@@ -3922,6 +3924,118 @@ void checkLightmapAtlas()
     CHECK(same);
     entry.rect[0] = 0.5f + 2.0f / 64.0f;        // two texels off the blocks
     CHECK(!cutAtlasTexture(page, entry, texture, error));
+
+    // Packed: more than a page of lightmaps, 1024 down to 16 texels square and two oblong ones, each of one colour. Every
+    // one comes back with its blocks at the levels of 4 texels and more, no two overlap, and the small levels keep the
+    // lightmap's colour, or a mean with its neighbours'.
+    {
+        std::vector<AtlasTexture> lightmaps;
+        const unsigned sides[][2] = { { 16, 16 }, { 1024, 1024 }, { 512, 512 }, { 256, 512 }, { 1024, 1024 }, { 32, 32 },
+                                      { 1024, 1024 }, { 16, 16 }, { 512, 512 }, { 1024, 1024 }, { 128, 16 }, { 64, 64 } };
+        for (size_t i = 0; i < sizeof(sides) / sizeof(sides[0]); ++i)
+        {
+            const unsigned colour = 0xFF000000u | (static_cast<unsigned>(i + 1) * 16u) << 8;
+            std::vector<unsigned char> file;
+            dice::hfe::geom::makeLightmapFile(std::vector<unsigned>(sides[i][0] * sides[i][1], colour).data(), sides[i][0],
+                                              sides[i][1], file);
+            AtlasTexture lightmap;
+            lightmap.name = "l" + std::to_string(i) + ".dds";
+            lightmap.data.assign(file.begin(), file.end());
+            lightmaps.push_back(lightmap);
+        }
+        std::string index;
+        std::vector<std::string> sheets;
+        CHECK(packAtlas(lightmaps, "levels/x/lightmaps/objects/", index, sheets, error) && sheets.size() == 2);
+        CHECK(parseAtlasIndex(index, entries, error) && entries.size() == lightmaps.size());
+        // The stock indexes end every line with CR LF.
+        CHECK(std::count(index.begin(), index.end(), '\n') == 14 + static_cast<int>(lightmaps.size()));
+        for (size_t end = index.find('\n'); end != std::string::npos; end = index.find('\n', end + 1))
+            if (end == 0 || index[end - 1] != '\r')
+            {
+                CHECK(!"a line of the packed index ends with LF alone");
+                break;
+            }
+        std::vector<std::string> covered(sheets.size(), std::string(512 * 512, '\0'));
+        size_t whole = 0;
+        bool apart = true;
+        for (size_t i = 0; i < entries.size(); ++i)
+        {
+            const size_t which = static_cast<size_t>(std::atoi(atlasFileName(entries[i].texture).c_str() + 1));
+            const std::string& sheet = sheets[static_cast<size_t>(entries[i].page)];
+            if (!cutAtlasTexture(sheet, entries[i], texture, error))
+                continue;
+            const unsigned w = sides[which][0], h = sides[which][1];
+            size_t bytes = 0;                   // of the levels of 4 texels and more
+            for (unsigned m = 0; (w >> m) >= 4 && (h >> m) >= 4; ++m)
+                bytes += static_cast<size_t>((w >> m) / 4) * ((h >> m) / 4) * 8;
+            unsigned last[16];                  // the cut texture's last level: one block of the page's
+            dice::hfe::geom::decodeDxt1Block(reinterpret_cast<const unsigned char*>(texture.data()) + texture.size() - 8, last);
+            whole += texture.compare(128, bytes, lightmaps[which].data, 128, bytes) == 0 && ((last[0] >> 8) & 255u) >= 8 ? 1 : 0;
+            unsigned sheetSize[2];
+            std::memcpy(sheetSize, sheet.data() + 12, 8);
+            for (unsigned y = 0; y < h / 4; ++y)
+                for (unsigned x = 0; x < w / 4; ++x)
+                {
+                    char& cell = covered[static_cast<size_t>(entries[i].page)]
+                        [(static_cast<size_t>(std::lround(entries[i].rect[1] * sheetSize[0])) / 4 + y) * 512
+                         + static_cast<size_t>(std::lround(entries[i].rect[0] * sheetSize[1])) / 4 + x];
+                    apart = apart && !cell;
+                    cell = 1;
+                }
+        }
+        CHECK(whole == lightmaps.size() && apart);
+        lightmaps[0].data.replace(84, 4, "DXT5");
+        CHECK(!packAtlas(lightmaps, "x/", index, sheets, error) && error.find("l0.dds") == 0);
+    }
+
+    // Lightmaps of one light: a place without a size in the middle of their texels, so whatever coordinates a mesh has
+    // it reads that one light, eight texels of it all round; equal ones share the place, and each is cut out as it was.
+    {
+        const unsigned side = dice::hfe::geom::kOneLightSide;
+        const unsigned colours[] = { 0xFF1040C0u, 0xFF00FF80u, 0xFF1040C0u, 0xFFFFFFFFu };
+        std::vector<AtlasTexture> lightmaps;
+        for (int i = 0; i < 5; ++i)
+        {
+            std::vector<unsigned> texels(side * side, colours[i % 4]);
+            if (i == 4)
+                texels[5] = 0xFF00FF00u;        // the same size, but a picture
+            std::vector<unsigned char> file;
+            dice::hfe::geom::makeLightmapFile(texels.data(), side, side, file);
+            AtlasTexture lightmap;
+            lightmap.name = "o" + std::to_string(i) + ".dds";
+            lightmap.data.assign(file.begin(), file.end());
+            lightmaps.push_back(lightmap);
+        }
+        std::string index;
+        std::vector<std::string> sheets;
+        CHECK(packAtlas(lightmaps, "x/", index, sheets, error) && sheets.size() == 1);
+        CHECK(parseAtlasIndex(index, entries, error) && entries.size() == 5);
+        std::map<std::string, AtlasEntry> places;
+        for (size_t i = 0; i < entries.size(); ++i)
+            places[atlasFileName(entries[i].texture)] = entries[i];
+        unsigned sheetSize[2];
+        std::memcpy(sheetSize, sheets[0].data() + 12, 8);
+        CHECK(sheetSize[0] * sheetSize[1] == 4 * side * side);
+        for (int i = 0; i < 5; ++i)
+        {
+            const AtlasEntry& place = places["o" + std::to_string(i) + ".dds"];
+            CHECK((place.rect[2] == 0.0f && place.rect[3] == 0.0f) == (i < 4));
+            const std::string& whole = lightmaps[static_cast<size_t>(i)].data;
+            CHECK(cutAtlasTexture(sheets[0], place, texture, error));
+            if (i == 4)
+            {
+                CHECK(texture.compare(128, 85 * 8, whole, 128, 85 * 8) == 0);      // its levels down to 4 texels
+                continue;
+            }
+            CHECK(texture == whole);
+            const long x = std::lround(place.rect[0] * sheetSize[1]), y = std::lround(place.rect[1] * sheetSize[0]);
+            CHECK(x % side == side / 2 && y % side == side / 2);
+        }
+        CHECK(places["o0.dds"].rect[0] == places["o2.dds"].rect[0] && places["o0.dds"].rect[1] == places["o2.dds"].rect[1]);
+        AtlasEntry outside = places["o0.dds"];
+        outside.rect[0] = 1.0f;
+        CHECK(!cutAtlasTexture(sheets[0], outside, texture, error));
+    }
 
     const char* const level = std::getenv("BF2_EDITOR_KARKAND_DIR");
     if (!level)

@@ -1266,11 +1266,32 @@ void EditorShell::drawLightmapsPopup()
                        "Lightmaps/ - the ring patches' into Editor/Lightmaps/ -, and the static objects', lit by "
                        "Editor/ObjectLight.con, into Lightmaps/Objects/ with their atlas. The editor is busy until the "
                        "trace ends.");
+    ImGui::SeparatorText("Method");
+    const auto toggle = [](const char* label, const char* property, const char* tip) {
+        bool on = runConsoleLine(std::string("lightmapGeneration.") + property).output == "1";
+        if (ImGui::Checkbox(label, &on))
+            runConsoleLine(std::string("lightmapGeneration.") + property + (on ? " 1" : " 0"));
+        ImGui::SetItemTooltip("%s", tip);
+        return on;
+    };
+    const bool fast = toggle("Fast (Direct3D 11)", "fastTrace",
+                             "Seconds for a level. Off, or without Direct3D 11: the retail generator, hours for a level.");
+    ImGui::SameLine();
+    ImGui::BeginDisabled(!fast);
+    toggle("Keep old lamp light", "fastTraceKeepLampLight",
+           "Objects keep the lamp light of the lightmap they had where it is the brighter: for a level whose lamps were "
+           "taken away after its lightmaps were made.");
+    ImGui::Checkbox("Only what changed since the last trace", &m_lightmapChanged);
+    ImGui::SetItemTooltip("Traces only what the objects moved, added or removed since can shade. The first fast trace of "
+                          "a level does all of it. Not with Selected only, Only nearest or Resume previous.");
+    ImGui::EndDisabled();
     ImGui::SeparatorText("Lightmap generation");
     ImGui::Checkbox("Trace terrain", &m_lightmapTerrain);
     ImGui::Checkbox("Trace objects", &m_lightmapObjects);
-    ImGui::SetItemTooltip("Every static object, traced from its mesh's .samples file (bf2editor/LightmapSamples*.zip, "
-                          "mounted at Objects), then the atlas the game reads.");
+    ImGui::SetItemTooltip("%s", fast
+                          ? "Every static object with lightmap coordinates, then the atlas the game reads."
+                          : "Every static object, traced from its mesh's .samples file (bf2editor/LightmapSamples*.zip, "
+                            "mounted at Objects), then the atlas the game reads.");
     ImGui::SameLine();
     ImGui::Checkbox("Selected only", &m_lightmapSelected);
     ImGui::SetItemTooltip("Only the selected objects. The atlas is packed again only when the level keeps its single "
@@ -1310,7 +1331,7 @@ void EditorShell::drawLightmapsPopup()
                          : m_lightmapPrimary && m_lightmapSecondary ? "both" : m_lightmapPrimary ? "primary" : "secondary";
         if (m_lightmapObjects)
             what += std::string(what.empty() ? "" : "+") + (m_lightmapSelected ? "selected" : "objects");
-        const char* const options = m_lightmapNearest && resume ? "nearest+resume" : m_lightmapNearest ? "nearest"
+        const char* const options = fast && m_lightmapChanged ? "changed" : m_lightmapNearest && resume ? "nearest+resume" : m_lightmapNearest ? "nearest"
                                   : resume ? "resume" : "-";
         char line[160];
         std::snprintf(line, sizeof(line), "EditorLighting.lightmaps %d %s %s", m_lightmapQuality, what.c_str(), options);

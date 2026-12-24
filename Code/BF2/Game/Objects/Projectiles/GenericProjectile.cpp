@@ -27,6 +27,7 @@
 #include "../../../Core/FrameClock.h"            // [CHOSEN] measurement, off by default
 #include "SmokeClouds.h"                             // [CHOSEN] Smoke hides from bots
 #include "../../GameEvents/MissileInitEvent.h"
+#include "../../GameServer/AutoControllerNumbers.h"  // [CHOSEN, not recovered] sentPlayerId
 #include "../../IGame.h"
 #include "../../IGameLogic.h"                       // gameLogic - launch authority/list gate
 #include "../../SingletonServer.h"
@@ -1743,9 +1744,13 @@ void GenericProjectile::sendMissileInitEvent()
     if (weaponIndex == -1)
         return;
 
+    // [CHOSEN, not recovered] AIX: the missile of an autoController was put down to player 0, and every client looked
+    // for the launcher in his vehicle. The message must still go out, it is what starts the missile there.
+    const int playerId = autocontroller::sentPlayerId(player->getId(),
+        [](int id) { return playerManager->getPlayerFromId(id) != 0; });
     io::INetworkable* const networkable = getNetworkable();
     MissileInitEvent* const event = new MissileInitEvent(
-        networkable->m_networkableId, player->getId(), weaponIndex, useDefaultVehicle);
+        networkable->m_networkableId, playerId, weaponIndex, useDefaultVehicle);
     game->sendGameEventToAllConnected(event);
 }
 

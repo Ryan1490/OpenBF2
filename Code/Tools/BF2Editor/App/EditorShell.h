@@ -226,14 +226,15 @@ private:
     bool m_newLevelOpen = true;
     std::string m_newLevelResult;
     bool m_openLightmaps = false;
-    int  m_lightmapQuality = 1;        // the retail dialog's resolutions: 0.25, 0.5, 1, 2
+    int  m_lightmapQuality = 3;        // the retail dialog's resolutions: 0.25, 0.5, 1, 2; the stock levels', seconds with the fast trace
     bool m_lightmapPrimary = true;
     bool m_lightmapSecondary = true;
     bool m_lightmapTerrain = true;      // the terrain part (Primary / Secondary)
-    bool m_lightmapObjects = false;     // the objects' part
+    bool m_lightmapObjects = true;      // the objects' part
     bool m_lightmapSelected = false;    // the objects' part: the selected ones only
     bool m_lightmapNearest = false;
     bool m_lightmapResume = false;
+    bool m_lightmapChanged = false;     // only what the objects moved since the last trace change
     std::string m_lightmapResult;
     std::string m_capturing;        // the action whose new key the Keyboard shortcuts window waits for
     int  m_captureCooldown;         // frames left in which shortcuts stay off after a capture

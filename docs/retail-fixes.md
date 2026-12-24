@@ -3316,8 +3316,18 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   Windows programs: `abort`). Read in the recovered code; not observed with the original programs.
 - **OpenBF2:** He leaves that vehicle first, as `Soldier::onExit` has it, and the log names both: a mistake in the script of a vehicle, or
   in the bots, no longer takes the server with it.
-- **Seen:** Berezan_Island of AIX with bots, 16 players: a bot on foot, some fifteen seconds after the start, twice out of two. How he came to be
-  counted there is not known.
+- **Seen:** Berezan_Island of AIX with bots, 16 players: a bot on foot, some fifteen seconds after the start, twice out of two. He had been in the
+  `mec_jeep_paratrooper` of that mod, whose `.tweak` names parts that its `.con` does not have, and whose templates for the AI do not exist.
 - **Applies to:** Client and server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Game/Objects/Game/Soldier.cpp`
+
+### A squad does not count a gunner whose seat is gone
+
+- **Retail:** `SquadCoordinator::chooseSquadManeuver` reads the vehicle of every member who fires without checking that it still exists
+  (both images, as recovered). In the original game the gunner dies with his vehicle, so it does not show.
+- **OpenBF2:** A member without a vehicle or a body is not counted.
+- **Seen:** Dalian_plant of AIX, 64 players, bots: the server stopped about a second after an occupied automatic turret was destroyed.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBot/SquadCoordinator.cpp`
