@@ -81,7 +81,7 @@ public:
     // folder the patches read their textures from, and the patches reload them. The two switches also gate the
     // terrain's draw, so they are put back after (retail left them as set). The generator's settings are the caller's.
     // `files` lists the lightmaps written, as {staged path, path relative to the level folder}.
-    bool traceLightmaps(bool primary, bool surrounding, std::vector<std::pair<std::string, std::string> >& files,
+    bool traceLightmaps(bool primary, bool surrounding, bool changedOnly, std::vector<std::pair<std::string, std::string> >& files,
                         std::string& result);
 
     // The painted maps written by the renderer into the staging folder (save flag 2: the editor detail maps; +0x18:
