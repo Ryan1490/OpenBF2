@@ -154,6 +154,49 @@ int main()
     check(std::fabs(card.across(card.flags[0].told.x) - card.flags[0].x) < 1e-9 && std::fabs(card.down(card.flags[0].told.z) - card.flags[0].y) < 1e-9
           && std::fabs(card.across(card.flags[1].told.x) - card.flags[1].x) < 1e-9, "a place of the world is found on the card");
 
+    // What is written below the zones: in the frame, and none on another.
+    const auto apart = [](const std::vector<MapLabel>& all) {
+        for (std::size_t i = 0; i < all.size(); ++i)
+            for (std::size_t k = i + 1; k < all.size(); ++k)
+                if (all[i].seen && all[k].seen && all[i].x < all[k].x + all[k].wide && all[k].x < all[i].x + all[i].wide && all[i].y < all[k].y + all[k].high && all[k].y < all[i].y + all[i].high)
+                    return false;
+        return true;
+    };
+    const auto inside = [](const std::vector<MapLabel>& all, double wide, double high) {
+        for (const MapLabel& one : all)
+            if (one.seen && (one.x < 0.0 || one.y < 0.0 || one.x + one.wide > wide || one.y + one.high > high))
+                return false;
+        return true;
+    };
+    const auto labelAt = [](double x, double y, double wide, bool seen) { MapLabel one; one.x = x; one.y = y; one.wide = wide; one.high = 24.0; one.seen = seen; return one; };
+    std::vector<MapLabel> labels = { labelAt(400, 300, 200, true), labelAt(1100, 500, 260, true), labelAt(420, 310, 180, true), labelAt(390, 330, 210, true) };
+    settle(labels, 1144, 874);
+    check(labels[0].x == 400 && labels[0].y == 300, "what has room stays where it is");
+    check(labels[1].x == 1144 - 6 - 260 && labels[1].y == 500, "what hangs over the edge comes back into the frame");
+    check(labels[2].x == 420 && labels[2].y == 327 && labels[3].y == 354, "and what lies on another goes below it, one after the other");
+    check(apart(labels) && inside(labels, 1144, 874), "none is on another");
+    labels = { labelAt(500, 860, 200, true), labelAt(520, 855, 200, true), labelAt(510, 850, 200, true) };
+    settle(labels, 1144, 874);
+    check(apart(labels) && inside(labels, 1144, 874) && labels[1].y < labels[0].y && labels[2].y < labels[1].y, "at the lower edge they go up instead");
+    labels = { labelAt(500, 2000, 200, false), labelAt(500, 300, 200, true), labelAt(500, 300, 0, true) };
+    settle(labels, 1144, 874);
+    check(labels[0].y == 2000 && labels[1].y == 300 && labels[2].x == 500, "a zone out of sight keeps its label with it, and pushes nobody");
+    labels = { labelAt(300, -10, 200, true), labelAt(320, 20, 200, true) };
+    settle(labels, 1144, 874, 44);
+    check(labels[0].y == 50 && labels[1].y == 77, "below the buttons that lie over the upper edge");
+    unsigned int dice = 7;
+    for (int round = 0; round < 400; ++round)
+    {
+        labels.clear();
+        for (int i = 0; i < 8; ++i)
+        {
+            const auto next = [&dice](int below) { dice = dice * 1103515245u + 12345u; return static_cast<double>((dice >> 16) % below); };
+            labels.push_back(labelAt(next(1300) - 100, next(1000) - 60, 120 + next(180), true));
+        }
+        settle(labels, 1144, 874);
+        check(apart(labels) && inside(labels, 1144, 874), "wherever eight of them are");
+    }
+
     std::printf(s_failed ? "%d FAILED\n" : "map card: all checks passed\n", s_failed);
     return s_failed != 0;
 }

@@ -58,6 +58,9 @@ who is on the way, how many enemies have been seen, and what the flag is worth; 
 `chief.stock` (vehicles at the flags), `chief.orders`, `chief.soldiers`, `chief.rides`, `chief.enemies`, `chief.cross` (never, to aim, always) and `chief.reach`: 0 never, 2 close by, 1 always. The maps of
 the other pages have the same three levels for their own ones, `card.*`. Close by is where a metre is as large as a dp of the page (`kClose` in `ModernMenuCard.cpp`).
 
+What is written below a zone, a drone, a jammer or a drop, stays in the frame of the map and below the buttons over it, and never lies on another one: `settle` in `ModernMenuCards.cpp`, tested by
+`Code/Tests/map_card.cpp`. A zone out of sight takes it along. How wide the circle is that he aims with is written below it, above it or in it, wherever there is room.
+
 ## The level itself behind the map
 
 Close enough, the map goes over into the level: the picture of the ground gives way to the world, seen from straight above, and everything that is drawn on the map stays where it is. *Live* over the map goes there at once.

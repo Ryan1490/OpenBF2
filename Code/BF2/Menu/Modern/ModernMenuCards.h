@@ -14,6 +14,12 @@
 
 namespace modernmenu {
 
+// What is written below a zone on the map, a drone, a jammer or a drop: its upper left corner and its size in pixels of the frame. `seen`: the zone is in the frame, at
+// least a part of it. settle() brings each into the frame, below what lies over its upper `top` pixels, and below the ones that are there already, or above them where
+// there is no room.
+struct MapLabel { double x = 0.0, y = 0.0, wide = 0.0, high = 0.0; bool seen = true; };
+void settle(std::vector<MapLabel>& labels, double wide, double high, double top = 0.0);
+
 struct CardFlag
 {
     std::string name, icon;

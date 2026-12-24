@@ -214,6 +214,8 @@ void Card::bind(Rml::DataModelConstructor& model)
     model.Bind("aimCone", &m_aimCone);
     model.Bind("aimTurn", &m_aimTurn);
     model.Bind("aimTold", &m_aimTold);
+    model.Bind("aimAbove", &m_aimAbove);
+    model.Bind("aimInside", &m_aimInside);
     model.Bind("cardIsLive", &m_isLive);
     if (auto one = model.RegisterStruct<ShownWay>())
     {
@@ -1442,6 +1444,60 @@ void Card::moveAll()
                 }
         }
     }
+    labels(*sheet);
+}
+
+// Over the map of a commander there is a row of buttons.
+double Card::tools() const { return m_chief ? 44.0 * m_context.GetDensityIndependentPixelRatio() : 0.0; }
+
+void Card::labels(Rml::Element& sheet)
+{
+    if (m_ringGlides.empty())
+        return;
+    const double size = m_pixels * m_zoom, wide = m_wide * m_pixels, high = m_high * m_pixels, top = tools();
+    std::vector<MapLabel> all;
+    std::vector<std::pair<std::size_t, Rml::Element*>> whose;
+    std::size_t ring = 0;
+    for (int i = 0; i < sheet.GetNumChildren() && ring < m_ringGlides.size(); ++i)
+    {
+        Rml::Element* const one = sheet.GetChild(i);
+        if (one->HasAttribute("data-for") || !one->IsClassSet("cardAir"))
+            continue;
+        const Glide& place = m_ringGlides[ring];
+        for (int k = 0; k < one->GetNumChildren(); ++k)
+        {
+            Rml::Element* const told = one->GetChild(k);
+            Rml::Element* const pill = told->IsClassSet("cardAirTold") && told->IsVisible() ? told->GetFirstChild() : nullptr;
+            if (!pill)
+                continue;
+            MapLabel label;
+            label.wide = pill->GetOffsetWidth();
+            label.high = pill->GetOffsetHeight();
+            label.x = place.told[0] + m_sheetAt[0] + told->GetOffsetLeft() + 0.5 * (told->GetOffsetWidth() - label.wide);
+            label.y = place.told[1] + m_sheetAt[1] + told->GetOffsetTop();
+            const double x = place.now[0] * size + m_sheetAt[0], y = place.now[1] * size + m_sheetAt[1], reach = place.now[2] * size;
+            label.seen = x + reach > 0.0 && x - reach < wide && y + reach > 0.0 && y - reach < high && !(ring < m_rings.size() && m_rings[ring].gone);
+            all.push_back(label);
+            whose.push_back({ ring, told });
+        }
+        ++ring;
+    }
+    std::vector<MapLabel> settled = all;
+    settle(settled, wide, high, top);
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        if (!all[i].seen && !(whose[i].first < m_rings.size() && m_rings[whose[i].first].gone))
+            settled[i].x = wide + 20.0;         // it goes out of sight with its zone, and leaves no piece of itself at the edge
+        Glide& place = m_ringGlides[whose[i].first];
+        const double aside[2] = { std::floor(settled[i].x - all[i].x + 0.5), std::floor(settled[i].y - all[i].y + 0.5) };
+        if (all[i].wide <= 0.0 || (place.label == whose[i].second ? aside[0] == place.aside[0] && aside[1] == place.aside[1] : aside[0] == 0.0 && aside[1] == 0.0))
+            continue;
+        Rml::Transform::PrimitiveList list;
+        list.push_back(Rml::Transforms::Translate2D(static_cast<float>(aside[0]), static_cast<float>(aside[1])));
+        whose[i].second->SetProperty(Rml::PropertyId::Transform, Rml::Transform::MakeProperty(std::move(list)));
+        place.label = whose[i].second;
+        std::copy(aside, aside + 2, place.aside);
+    }
 }
 
 void Card::placing(bool on)
@@ -1804,6 +1860,11 @@ void Card::aimAt(double across, double down)
     put(m_aimTop, part(down - size), "aimTop");
     put(m_aimWide, part(2.0 * size), "aimWide");
     put(m_aimTold, Rml::String(std::to_string(static_cast<int>(m_aims + 0.5)) + " m"), "aimTold");
+    const double frame = m_high * m_pixels, room = 24.0 * m_context.GetDensityIndependentPixelRatio(), reach = size * m_zoom * m_pixels;
+    const double y = (down - m_y) * m_zoom * m_pixels;
+    const bool below = frame <= 0.0 || y + reach + room <= frame, above = y - reach - room >= tools();
+    put(m_aimAbove, !below && above, "aimAbove");
+    put(m_aimInside, !below && !above, "aimInside");
 }
 
 // A cone: it stands there from now on, and he turns it. Else it goes along with the pointer again.
