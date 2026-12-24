@@ -1859,3 +1859,14 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterNodeManager.cpp`
+
+### The search for a way out of a cluster ends at its last portal
+
+- **Retail:** `ClusterNodeManager::getNeighbourOfNode` steps to the next portal and reads it before it checks that there is one. For the last
+  cluster and the last kind of vehicle that record lies behind the table of portals. The result is thrown away, so this only ends the server
+  when nothing is mapped there.
+- **OpenBF2:** It checks first.
+- **Seen:** With AddressSanitizer on Berezan_Island of AIX, 32 players, bots.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterNodeManager.cpp`
