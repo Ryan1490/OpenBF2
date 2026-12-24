@@ -1045,7 +1045,12 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
     else if (mode == SquadCapture)
         spread(squad, key, time, TaskCapture, std::max(plan.radius * 0.8f, 3.0f));
     else if (mode == SquadHold)
-        spread(squad, key, time, TaskHold, t.Squad_holdRadius);
+    {
+        // "Hold", from his leader to one of them: there, and not somewhere about.
+        const Told* const told = toldOf(bot);
+        const bool there = told && told->rank == RankStance && told->mission.kind == MissionHold;
+        spread(squad, key, time, TaskHold, there ? std::min(t.Squad_holdRadius, told->mission.radius) : t.Squad_holdRadius);
+    }
     else if (mode == SquadTravel)
         travel(squad, time);
     else if (mode == SquadGather)

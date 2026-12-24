@@ -753,6 +753,11 @@ public:
             return a.text != b.text || a.ground != b.ground || a.image != b.image || std::fabs(a.opacity - b.opacity) > 0.01f || std::fabs(a.at.x - b.at.x) > 0.05f || std::fabs(a.at.y - b.at.y) > 0.05f || std::fabs(a.size.x - b.size.x) > 0.05f || std::fabs(a.size.y - b.size.y) > 0.05f;
         };
         int count = 0;
+        // On a map everything lies over the ground, each at its own place: what is in the flow there has no style on this page, and its words stand about.
+        for (const Stand& one : quick)
+            if (!count && one.element->GetParentNode() && one.element->GetParentNode()->IsClassSet("cardSheet") && one.size.y > 0.0f
+                && one.element->GetPosition() == Rml::Style::Position::Static && one.element->HasChildNodes() && !one.element->GetClassNames().empty())
+                first = one.element->GetAddress(false, false) + " lies on the map without a place", ++count;
         if (quick.size() != whole.size())
             first = std::to_string(quick.size()) + " things are seen, and " + std::to_string(whole.size()) + " should be", ++count;
         for (std::size_t i = 0; !count && i < quick.size() && whole.size() == again.size(); ++i)
