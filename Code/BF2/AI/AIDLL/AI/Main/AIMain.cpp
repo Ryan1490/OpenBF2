@@ -473,6 +473,11 @@ void AIMain::switchSides(int side, int playerId)
                     bot->setSide(side);
 
                     getSAI(side)->addBot(bot);
+
+                    // [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives". His body or his vehicle has
+                    // another record for the new side: he takes it now.
+                    if (bot->getPlayer() && bot->getPlayer()->getIsAlive())
+                        IBotManager::instance->setBotChangedVehicle(playerId, bot->getPlayer()->getCurrentVehicle());
                 }
             }
         }

@@ -1847,3 +1847,14 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A bot may change sides while he lives
+
+- **Retail:** `player.setTeam()` in Python on a living bot gives his body to the other side, but the bot keeps the number of its old record.
+  The next step that looks for obstacles around him (`BotNavigation::updateObstacles`) reads a null record and ends the process. Seen with the
+  original `bf2_w32ded.exe` 1.50 on Dalian_plant, 16 players.
+- **OpenBF2:** The bot takes the record of his body or vehicle for his new side at once. The steps of the bot manager that did not check for a
+  record now pass over a bot who has none for a moment.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp`, `Code/BF2/AI/AIDLL/AI/Main/BotManager.cpp`

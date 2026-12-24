@@ -51,6 +51,13 @@ namespace ai {
 
 int BotManager::s_tabLevel = 0;
 
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives". The steps that decide, act and
+// sense already pass over a bot without a record of his body or vehicle; the ones that ask here did not.
+static bool hasEquipment(Bot* bot)
+{
+    return informationManager->getInformation(bot->getCurrentEquipment()) != 0;
+}
+
 // Runs the scheduled bot work within the supplied time budget.
 // ELF 0x3DD580
 void BotManager::action(const double& budget)
@@ -390,7 +397,7 @@ void BotManager::actionUpdateNavPoints()
             continue;
         m_navPointCursor = (m_navPointCursor + 1) % static_cast<unsigned int>(m_bots.size());
         ++visited;
-        if (bot->isDead() || bot->getManDown())
+        if (bot->isDead() || bot->getManDown() || !hasEquipment(bot))
             continue;
         bot->getBotNavigation()->updateObstacles();
         if (bot->getBotNavigation()->isActive())
@@ -555,7 +562,7 @@ void BotManager::actionPathfinding(const double& slice)
     {
         BotInfo* const info = m_bots[i];
         Bot* const bot = info->m_bot;
-        if (bot && !bot->isDead() && !bot->isDeactivated() && bot->getSquadMember()
+        if (bot && !bot->isDead() && !bot->isDeactivated() && bot->getSquadMember() && hasEquipment(bot)
             && info->m_bot->getBotNavigation()->isSearchActive()
             && info->m_bot->getBotNavigation()->isRunning())
         {
