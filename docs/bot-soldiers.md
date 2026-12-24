@@ -1,0 +1,107 @@
+# Bot soldiers: cover, covering fire, gadgets, ropes
+
+What a bot on foot does with the wall he stands behind and with what he carries besides his gun. It belongs to the brain of
+[bot-brain.md](bot-brain.md): it runs under `aiSettings.botSystem Advanced` with the navigation mesh of [navmesh.md](navmesh.md), on the
+server alone. With `Legacy`, the default, nothing here runs. None of it is recovered from the game: it is ours, marked
+`[CHOSEN, not recovered]` in the source.
+
+## What a weapon is for
+
+The brain knows no weapon by its name. The mod says in the weapon's AI template what it is for, and the bot goes by that:
+
+```
+aiTemplate.create weaponTemplate ...
+weaponTemplate.weaponType MineAT
+```
+
+| Type | What a bot does with it |
+|---|---|
+| `MineAT`, `MineAP` | lays them on the way the enemy comes to a flag of his side: across a road, in a passage |
+| `C4` | on vehicles and on the commander's installations; one or two of them at a flag he leaves or keeps, set off when enemies stand there |
+| `Flash` | thrown like a grenade at soldiers behind cover, never where it would blind his own |
+| `TearGas` | the same, once every 25 seconds at the same place |
+| `Binoculars` | looks far while it is quiet, and reports whom he sees: the voice, and the mark on the map |
+| `Grapple` | throws it onto a roof nothing else leads to, when that roof overlooks what his squad is after |
+| `Zipline` | shoots a line down to where he goes, from a roof or over a drop |
+| `Support` | a gun made for it: more and longer covering fire |
+
+`Healing`, `Repair`, `Ammo`, `Revive`, `Smoke`, `AntiTank`, `Grenade`, `Sniper` and `Default` are described in
+[retail-fixes.md](retail-fixes.md), "Weapons say what bots use them for". A weapon without a type is what the original takes it for,
+with one exception: a round that sticks (`StickyCollisionComp`) no longer makes a weapon C4. It is a charge only when it has a trigger
+as well (`ExplosivesFireComp`).
+
+Settings of the weapon, in the same template:
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `weaponTemplate.mine.most` | 3 | of one bot, lying there at a time |
+| `weaponTemplate.mine.delay` | 6 | seconds between two places |
+| `weaponTemplate.mine.apart` | 6 | metres between two of his side |
+| `weaponTemplate.c4.traps` | 1 | 0: on vehicles and installations alone |
+| `weaponTemplate.c4.most` | 2 | charges at one flag |
+| `weaponTemplate.c4.reach` | 6 | metres to a charge that kill |
+| `weaponTemplate.binoculars.every`, `.lasts`, `.range` | 35, 6, 300 | seconds between two looks, seconds of one, metres |
+| `weaponTemplate.grapple.highest` | 12 | metres of wall |
+| `weaponTemplate.suppress.shortest`, `.longest` | 1.5, 4 | seconds of fire at where somebody was seen last |
+
+## Behind a wall
+
+A place that hides him is not enough: he has to be able to fight from it.
+
+- He goes to the end of what hides him, and works out how he will show himself there: over it, past its left or its right edge, or up from
+  the ground.
+- Behind it he looks along the wall to its open side, where somebody may come round, and never at the wall. Nowhere does he look at
+  anything closer than a few metres when there is a direction with something to see.
+- He looks out for a second or so, fires, and goes back in. The more fire he is under, the longer he stays in. He changes his magazine
+  behind it, before the old one is empty.
+
+## Covering fire
+
+He fires short bursts at where an enemy was seen last while others of his squad move, or to keep him down; a gun of type `Support` does it
+longest. Not without a clear line, not past a friend, not with his last magazine. What a round presses is counted by the gun that fires it:
+a pistol less than a rifle, a heavy machine gun more, a sniper's round more still.
+
+## Blinded
+
+What blinds a player blinds a bot, as long and as far off (`detonation.flashbang...` of the projectile): he sees nobody, keeps down and turns
+his head. In tear gas he sees a few metres and gets out of it; whoever wears a mask or sits in a closed vehicle does not notice it.
+
+## Ropes and lines
+
+The mesh knows the roofs nothing leads to: those somebody can only jump off. A soldier with a hook looks for one close by that overlooks what
+his squad is after. He works out the flight of his hook with the values of the mod's rope (`throwStrength`, `setMaxRopeLength`...),
+stands where it comes down behind the edge, throws, climbs, and keeps the roof until his squad goes elsewhere. Others of his squad use the same
+rope. With a line in his kit he leaves by it, else he jumps.
+
+## The pose
+
+Other players see him lean out of his cover, hold his gun up or down behind it, and turn his back to the wall. The game has no
+animation for that: the engine turns the bones of the third-person skeleton on top of the one that plays, with a spring so that nothing jumps.
+The server tells the clients that know it (`CAP_COVER_POSE`). The skeleton that is seen is the one rounds hit: with a player about whose game
+does not show the pose, nobody takes one.
+
+## Settings of the brain
+
+`aiSettings.setBrain <name> <value>`, as in [bot-brain.md](bot-brain.md).
+
+| Setting | Default | Meaning |
+|---|---|---|
+| `Cover.eyes` | 1 | 0: he looks towards the enemy, whatever is in between |
+| `Cover.peeks` | 1 | 0: he stays behind it, or in the open |
+| `Cover.poses` | 1 | 0: no pose |
+| `Gear.active` | 1 | 0: no mines, no traps, no glasses, whatever he carries |
+| `Rope.active` | 1 | 0: no hook, no line |
+| `Suppress.active` | 1 | 0: nobody fires at where he no longer sees anybody |
+| `Suppress.weight` | 1 | times what a round that passes close presses |
+| `Blind.longest` | 8 | seconds a flash blinds at the most; 0: not at all |
+| `Blind.gas` | 6 | metres he sees in tear gas |
+
+`BF2_COVER_POSE="lean gun hips;..."` (environment) makes the bots hold these poses, one each in turn, from -1 to 1, to look at them.
+
+## What the logs say
+
+`BotBrain.log`: `behind it, round its left, 0.7 m to the side`, `fires at where one was`, `new magazine behind it`, `mines a road, number 1 at`,
+`his charges are off`, `reports ... through his glasses`, `blinded for`, `a flash at`, `rope: he is up there after`.
+`BotStats.log`: `eyes` (how long somebody who stands still has a wall before his eyes), `behind` (how he uses his cover), `staring`.
+
+Tests: `Code/Tests/bot_soldier_rules.cpp`, `rope_flight_rules.cpp`, `cover_pose_rules.cpp`, `gadget_rules.cpp`.

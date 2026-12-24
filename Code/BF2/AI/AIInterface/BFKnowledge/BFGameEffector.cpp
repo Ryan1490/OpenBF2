@@ -2,6 +2,7 @@
 
 #include "BFGameEffector.h"
 #include "../../../Game/Objects/Projectiles/SmokeClouds.h"   // [CHOSEN] Smoke hides from bots
+#include "../../../Game/Objects/Game/HangingRopes.h"         // [CHOSEN] docs/bot-soldiers.md
 
 #include "../../AIDLL/AI/Main/CommonSingletonServer.h"
 #include "../../AIDLL/AI/Main/AISettingsInterfaces.h"   // IAISettings::getBotName
@@ -384,6 +385,9 @@ bool BFGameEffector::gasAt(const Vec3& at, world::IPlayer* player, Vec3& middle,
 {
     return world::smoke::gasAt(at, middle, radius) && !(player && static_cast<Player*>(player)->isSafeFromGas());
 }
+
+void BFGameEffector::hangingRopes(std::vector<world::HangingRope>& out) { world::hangingRopes(out); }
+bool BFGameEffector::ropeThrowOf(const std::string& weapon, world::RopeThrow& how) { return world::ropeThrowOf(weapon, how); }
 
 } // namespace ai
 } // namespace hfe

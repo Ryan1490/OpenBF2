@@ -644,7 +644,10 @@ void GrapplingHookRopeContainer::handleClimber()
 
     if (m_soldier && m_soldier->getOccupingPlayer())
     {
-        if (m_soldier->getOccupingPlayer() == playerManager->getLocalHumanPlayer())
+        // [CHOSEN, not recovered] docs/retail-fixes.md: A bot on a rope gets nowhere. Whoever climbs tells the others where he is, and
+        // nobody does it for a bot: its server does.
+        if (m_soldier->getOccupingPlayer() == playerManager->getLocalHumanPlayer()
+            || (gameLogic->isServer() && m_soldier->getOccupingPlayer()->getIsAIPlayer()))
         {
             const Vec3& start = m_segment->m_startParticle->m_position;
             const Vec3& end = m_segment->m_endParticle->m_position;

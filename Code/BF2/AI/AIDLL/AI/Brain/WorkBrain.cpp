@@ -11,6 +11,7 @@
 #include "BrainWorld.h"
 #include "CommanderBrain.h"
 #include "GearBrain.h"
+#include "RopeBrain.h"
 #include "SoldierBrain.h"
 #include "ToolUse.h"
 #include "../AIBot/BotMain.h"
@@ -205,6 +206,7 @@ int othersAt(BotMain* bot, unsigned int object)
 void forgetWork()
 {
     forgetGear();
+    forgetRopes();
     jobs.clear();
     shuns.clear();
 }
@@ -352,6 +354,8 @@ bool workTask(BotMain* bot, Task& task)
 
 bool isAtWork(Bot* bot)
 {
+    if (hasRopeJob(bot))
+        return isAtRope(bot);
     if (hasGearJob(bot))
         return isAtGear(bot);
     const std::map<unsigned int, Job>::const_iterator job = jobs.find(bot->getBotId());
@@ -371,6 +375,8 @@ bool lookAtWork(Bot* bot, Vec3& at)
 
 int toolToHold(Bot* bot)
 {
+    if (hasRopeJob(bot))
+        return ropeToHold(bot);
     if (hasGearJob(bot))
         return gearToHold(bot);
     const std::map<unsigned int, Job>::const_iterator job = jobs.find(bot->getBotId());
@@ -390,6 +396,11 @@ int toolToHold(Bot* bot)
 
 void useTool(Bot* bot)
 {
+    if (hasRopeJob(bot))
+    {
+        useRope(bot);
+        return;
+    }
     if (hasGearJob(bot))
     {
         useGear(bot);

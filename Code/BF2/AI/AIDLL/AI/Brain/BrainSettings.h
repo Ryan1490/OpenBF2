@@ -78,6 +78,7 @@ namespace brain {
     X(Cover, patience, 1.8f, 0, 60)         /* seconds in their sight on the way before he takes the nearest one */  \
     X(Cover, peeks, 1, 0, 1)                /* 0: he waits behind it until somebody shows himself, as before */        \
     X(Blind, gas, 6, 0, 60)                 /* metres he sees in tear gas */                                         \
+    X(Cover, eyes, 1, 0, 1)                 /* 0: he looks towards them also when a wall is all he sees, as before */  \
     X(Cover, poses, 1, 0, 1)                /* 0: he does not lean, nor stand with his back to a wall */              \
     X(Blind, longest, 8, 0, 30)             /* seconds a flash blinds a bot at most; 0: not at all */                \
     X(Suppress, active, 1, 0, 1)            /* 0: nobody fires at where he no longer sees anybody */                 \
@@ -111,6 +112,7 @@ namespace brain {
     X(Squad, gather, 12, 0, 60)             /* seconds the first ones wait there for the others */                   \
     X(Squad, support, 25, 0, 120)           /* seconds one half shoots from there while the other goes */            \
     X(Gear, active, 1, 0, 1)                /* 0: no mines, no traps, no glasses, whatever he carries */             \
+    X(Rope, active, 1, 0, 1)                /* 0: no hook onto a roof, no line down from one */                      \
     X(Supply, active, 1, 0, 1)              /* who runs short goes to a crate, a bag or a vehicle that has some */   \
     X(Supply, ammo, 0.25, 0, 1)             /* below that part of what his gun can have */                           \
     X(Supply, health, 0.4, 0, 1)            /* or below that health */                                               \

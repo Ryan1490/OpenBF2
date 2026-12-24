@@ -682,7 +682,7 @@ bool holds(Bot* bot, WeaponInfo* weapon, Information* target, const SensedObject
         why = "a friend is too close";
     else if (use.role == WRFlash && blindsOwn(bot, at, blast * 1.4f))
         why = "it would blind one of his own";
-    else if (use.role == WRTearGas && !target->isOfType(ITSoldier))
+    else if ((use.role == WRTearGas || use.role == WRFlash) && !target->isOfType(ITSoldier))
         why = "gas is for men";
     else
         why = grenades.refuses(now, bot->getBotId(), bot->getSide(), squadOf(bot), at.x, at.z, use.grenade.delay,

@@ -55,10 +55,12 @@ struct Job
     std::vector<Where> at;
     std::size_t on = 0;
     Vec3 place = {0.0f, 0.0f, 0.0f}, aim = {0.0f, 0.0f, 0.0f};
-    double since = 0.0, stepAt = 0.0;
+    double since = 0.0, stepAt = 0.0, longest = 0.0;    // `longest`: seconds he gives himself for the way
     int rounds = -1, laid = 0, posture = Crouching;
     KeyPress fire, other;
     Vec3 from = {0.0f, 0.0f, 0.0f};         // where whoever is to step on it comes from
+    Vec3 keep = {0.0f, 0.0f, 0.0f};         // the place it is there for
+    bool stays = false;                     // his squad keeps that place; else it is about to leave it
     int body = BodyTank;
     bool fired = false;
 };
@@ -84,20 +86,6 @@ std::map<unsigned int, Mind> minds;         // by bot
 std::map<unsigned int, Mine> mines;         // by the number of the round
 int lastTask = 0;
 
-bool isDeclared(const WeaponInfo* weapon, WeaponRole role) { return weapon && weapon->getUse().role == role; }
-
-// The weapon of that kind he has rounds for, -1 without one.
-int gearOf(Information* own, WeaponRole role)
-{
-    for (int i = 0; i < countOfWeapons(own); ++i)
-    {
-        WeaponInfo* const one = weaponOf(own, i);
-        if (isDeclared(one, role) && isKey(one->getWeaponActivate()) && isKey(one->getWeaponFire()) && (role == WRBinoculars || roundsOf(one) > 0))
-            return i;
-    }
-    return -1;
-}
-
 void enter(Job& job, Step step, double time)
 {
     job.step = step;
@@ -105,6 +93,15 @@ void enter(Job& job, Step step, double time)
     job.task = -(kGear + ++lastTask);
     job.fire = job.other = KeyPress();
     job.rounds = -1;
+    job.longest = 0.0;
+}
+
+// To where the next one goes. His task has to name the place from the first: he asks for it once.
+void goesTo(Job& job, double time)
+{
+    job.place = job.at[job.on].stand;
+    job.aim = job.at[job.on].aim;
+    enter(job, StepGoes, time);
 }
 
 void drop(Bot* bot, Mind& mind, const char* why, double time, double pause)
@@ -408,6 +405,34 @@ void reports(BotMain* bot, Mind& mind, double time)
 
 // ---- what to do next
 
+// The place he leaves something at: the one his squad keeps, or a flag of ours he is still at. A squad seldom stays where it has
+// won: whoever has mines or a charge puts them there, then runs after the others.
+bool keepsOne(BotMain* bot, Information* own, const SquadPlan& plan, const Task& given, Vec3& place, Vec3& pole, bool& flag, bool& stays)
+{
+    const Vec3 at = standsAt(own);
+    stays = plan.owned && plan.mode == SquadHold && flat(at, plan.objective) < 60.0f;
+    if (stays)
+    {
+        place = plan.objective;
+        pole = plan.pole;
+        flag = plan.flag;
+        return given.kind == TaskHold || given.kind == TaskCover;
+    }
+    if (given.kind != TaskTravel && given.kind != TaskBound && given.kind != TaskCover && given.kind != TaskHold)
+        return false;
+    const std::vector<Objective>& all = objectives();
+    float best = 32.0f;
+    for (std::size_t i = 0; i < all.size(); ++i)
+        if (all[i].action == ObjectiveTake && isOpen(all[i]) && isOurs(all[i], bot->getSide()) && flat(all[i].place, at) < best)
+        {
+            best = flat(all[i].place, at);
+            place = orderPlace(all[i], own, bot->getSide());
+            pole = all[i].place;
+            flag = true;
+        }
+    return best < 32.0f;
+}
+
 bool begins(BotMain* bot, Information* own, Mind& mind, Chore chore, int weapon, double time)
 {
     mind.has = true;
@@ -425,12 +450,17 @@ bool begins(BotMain* bot, Information* own, Mind& mind, Chore chore, int weapon,
 bool chooses(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, const Task& given, double time)
 {
     const unsigned int id = bot->getBotId();
-    const bool keeps = plan.owned && plan.mode == SquadHold && given.kind == TaskHold;
-    if (time < mind.next || !plan.threats.empty() || pressureOn(bot) > 0.05f || enemyInSight(bot) >= 0.0f || (!keeps && given.kind != TaskCover))
+    if (time < mind.next || pressureOn(bot) > 0.05f || enemyInSight(bot) >= 0.0f
+        || (!plan.threats.empty() && flat(plan.threats[0].place, standsAt(own)) < 70.0f))
+        return false;
+    Vec3 keep = plan.objective, pole = plan.pole;
+    bool flag = false, stays = false;
+    const bool keeps = keepsOne(bot, own, plan, given, keep, pole, flag, stays);
+    if (!keeps && given.kind != TaskCover && given.kind != TaskHold)
         return false;
     mind.next = time + 3.0 + 2.0 * chance(id, static_cast<unsigned int>(time), 79);
     const Vec3 at = standsAt(own);
-    if (keeps && flat(at, plan.objective) < 60.0f)
+    if (keeps)
     {
         const WeaponRole roles[2] = {WRMineAT, WRMineAP};
         for (int i = 0; i < 2; ++i)
@@ -439,7 +469,9 @@ bool chooses(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, 
             if (weapon < 0 || minesOf(id, bot->getSide(), i == 0) >= weaponOf(own, weapon)->getUse().mine.most)
                 continue;
             begins(bot, own, mind, i == 0 ? ChoreMineAT : ChoreMineAP, weapon, time);
-            if (!theirPlace(bot->getSide(), plan.objective, mind.job.from))
+            mind.job.keep = keep;
+            mind.job.stays = stays;
+            if (!theirPlace(bot->getSide(), keep, mind.job.from))
             {
                 mind.noWayUntil[i] = time + 60.0;
                 drop(bot, mind, "nobody knows where they come from", time, 5.0);
@@ -450,30 +482,39 @@ bool chooses(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, 
                     --mind.job.body;
             return i > 0 || mind.job.body > BodySoldier;
         }
-        const int charge = mind.charges.empty() && plan.flag ? gearOf(own, WRC4) : -1;
+        const int charge = mind.charges.empty() && flag ? gearOf(own, WRC4) : -1;
         if (charge >= 0 && weaponOf(own, charge)->getUse().c4.traps && isKey(weaponOf(own, charge)->getWeaponAltFire())
-            && nearestMine(bot->getSide(), false, plan.pole) > 3.0f)
+            && nearestMine(bot->getSide(), false, pole) > 3.0f)
         {
             // One of them to a flag.
             for (std::map<unsigned int, Mind>::const_iterator it = minds.begin(); it != minds.end(); ++it)
                 for (std::size_t c = 0; c < it->second.charges.size(); ++c)
-                    if (flat(it->second.charges[c], plan.pole) < 12.0f)
+                    if (flat(it->second.charges[c], pole) < 12.0f)
                         return false;
             begins(bot, own, mind, ChoreCharge, charge, time);
+            mind.job.keep = keep;
+            mind.job.stays = stays;
             FootNavigator feet(own);
             const int count = std::min(weaponOf(own, charge)->getUse().c4.most, roundsOf(weaponOf(own, charge)));
-            for (int i = 0; i < 12 && static_cast<int>(mind.job.at.size()) < count; ++i)
+            const float first = chance(id, static_cast<unsigned int>(time), 83);
+            for (int i = 0; i < 24 && static_cast<int>(mind.job.at.size()) < count; ++i)
             {
-                const float angle = 6.2831853f * (chance(id, i, 83) + i / 12.0f);
+                // Close to the pole, where whoever wants the flag stands; a step further off where there is no room.
+                const float angle = 6.2831853f * (first + i / 8.0f), off = 1.6f + 1.1f * (i / 8);
                 Where one;
-                one.aim.x = plan.pole.x + std::cos(angle) * 1.6f;
-                one.aim.y = plan.pole.y;
-                one.aim.z = plan.pole.z + std::sin(angle) * 1.6f;
-                one.stand.x = plan.pole.x + std::cos(angle) * 2.9f;
-                one.stand.y = plan.pole.y;
-                one.stand.z = plan.pole.z + std::sin(angle) * 2.9f;
+                one.aim.x = pole.x + std::cos(angle) * off;
+                one.aim.y = pole.y;
+                one.aim.z = pole.z + std::sin(angle) * off;
+                one.stand.x = pole.x + std::cos(angle) * (off + 1.3f);
+                one.stand.y = keep.y;
+                one.stand.z = pole.z + std::sin(angle) * (off + 1.3f);
                 const Vec3 wanted = one.stand;
-                if (!feet.settle(at, one.stand) || flat(one.stand, wanted) > 1.0f)
+                if (!feet.settle(at, one.stand) || flat(one.stand, wanted) > 1.2f)
+                    continue;
+                bool apart = true;
+                for (std::size_t j = 0; j < mind.job.at.size(); ++j)
+                    apart = apart && flat(mind.job.at[j].aim, one.aim) > 1.8f;
+                if (!apart)
                     continue;
                 one.aim.y = feet.ground(one.aim.x, one.aim.z, one.stand.y + 0.5f);
                 mind.job.at.push_back(one);
@@ -483,12 +524,12 @@ bool chooses(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, 
                 drop(bot, mind, "no room for it at the flag", time, 60.0);
                 return false;
             }
-            enter(mind.job, StepGoes, time);
+            goesTo(mind.job, time);
             return true;
         }
     }
     const int glasses = time > mind.watchAt ? gearOf(own, WRBinoculars) : -1;
-    if (glasses >= 0 && own->getMobile() && own->getMobile()->getSpeedMagnitude() < 0.3f)
+    if (glasses >= 0 && own->getMobile() && own->getMobile()->getSpeedMagnitude() < kStands)
     {
         const WeaponUse& use = weaponOf(own, glasses)->getUse();
         mind.watchAt = time + use.binoculars.every * (0.7f + 0.6f * chance(id, static_cast<unsigned int>(time), 89));
@@ -512,7 +553,8 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
     const bool disturbed = job.chore != ChoreSpring
                            && (enemyInSight(bot) >= 0.0f || pressureOn(bot) > (waits ? 0.35f : 0.15f)
                                || (!plan.threats.empty() && flat(plan.threats[0].place, at) < 55.0f && !waits)
-                               || (given.kind != TaskHold && given.kind != TaskCover));
+                               || (given.kind != TaskHold && given.kind != TaskCover
+                                   && (job.chore == ChoreWatch || (given.kind != TaskTravel && given.kind != TaskBound))));
     // Through his glasses he looks for them: one far off is what he wants to see.
     if (disturbed && !(job.chore == ChoreWatch && enemyInSight(bot) > 70.0f && pressureOn(bot) < 0.1f))
     {
@@ -535,7 +577,7 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
         if (vehicles)
         {
             Vec3 from, to;
-            failed = !snap(job.body, job.from, from) || !snap(job.body, plan.objective, to);
+            failed = !snap(job.body, job.from, from) || !snap(job.body, job.keep, to);
             std::vector<WayPoint> points;
             const NavmeshWays::Answer answer =
                 failed ? NavmeshWays::None : NavmeshSystem::instance().ways(job.body).ask(kWheelWay + id, from, to, points);
@@ -554,7 +596,7 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
             FootNavigator feet(own);
             Vec3 from = job.from;
             failed = !feet.settle(at, from);
-            found = !failed && feet.route(kFootWay + static_cast<int>(id), from, plan.objective, way, failed);
+            found = !failed && feet.route(kFootWay + static_cast<int>(id), from, job.keep, way, failed);
         }
         if (!found && !failed && time - job.stepAt < 6.0)
             return true;
@@ -570,19 +612,23 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
             return false;
         }
         say(LogBot, "bot %u: %s at %.0f/%.0f, %.0f m wide, %.0f m before %.0f/%.0f, %.0f m to go, score %.2f", id, choreName(job.chore), pick.at.x, pick.at.z,
-            pick.width, pick.before, plan.objective.x, plan.objective.z, flat(at, pick.at), pick.score);
-        job.place = job.at[0].stand;
-        job.aim = job.at[0].aim;
-        enter(job, StepGoes, time);
+            pick.width, pick.before, job.keep.x, job.keep.z, flat(at, pick.at), pick.score);
+        goesTo(job, time);
         return true;
     }
     case StepGoes:
-        job.place = job.at[job.on].stand;
-        job.aim = job.at[job.on].aim;
-        if (flat(at, job.place) < 0.75f)
-            enter(job, StepUses, time);
-        else if (time - job.stepAt > 8.0 + flat(at, job.place) / 1.5f)
+        if (!(job.longest > 0.0))
+            job.longest = 10.0 + metresTo(at, job.place) / 1.8f;
+        // Close by and he does not get on: from there his arm does it too.
+        if (flat(at, job.place) < 0.75f || (flat(at, job.place) < 2.0f && time - job.stepAt > 1.5 && own->getMobile()->getSpeedMagnitude() < kStands))
         {
+            job.place = at;
+            enter(job, StepUses, time);
+        }
+        else if (time - job.stepAt > job.longest)
+        {
+            say(LogBot, "bot %u: %s: %.1f m left to his place, %.1f to where it goes, %.1f m/s, %s", id, choreName(job.chore), flat(at, job.place),
+                flat(at, job.aim), own->getMobile()->getSpeedMagnitude(), isWorking(bot) ? "at work" : "not at work");
             drop(bot, mind, "does not get there", time, 20.0);
             return false;
         }
@@ -629,12 +675,17 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
             say(LogBot, "bot %u: %s, number %d at %.0f/%.0f, %d left", id, choreName(job.chore), job.laid, job.aim.x, job.aim.z, roundsOf(weapon));
             if (++job.on < job.at.size())
             {
-                enter(job, StepGoes, time);
+                goesTo(job, time);
                 return true;
             }
             if (job.chore != ChoreCharge)
             {
                 drop(bot, mind, "done", time, weapon->getUse().mine.delay);
+                return false;
+            }
+            if (!job.stays)
+            {
+                drop(bot, mind, "done, on with the others", time, 6.0);     // whoever sees them there tells him
                 return false;
             }
             if (!overlook(own, mind.charges, mind.reach, job.place))
@@ -674,7 +725,7 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
 Mind* mindOf(Bot* bot)
 {
     const std::map<unsigned int, Mind>::iterator it = minds.find(bot->getBotId());
-    return it == minds.end() || !it->second.has || it->second.soldier != bot->getCurrentEquipment() ? 0 : &it->second;
+    return it == minds.end() || !it->second.has || it->second.soldier != bot->getCurrentEquipment() || now() - it->second.askedAt > 0.6 ? 0 : &it->second;
 }
 
 } // namespace
@@ -701,7 +752,7 @@ bool gearTask(BotMain* bot, const SquadPlan& plan, const Task& given, Task& task
     }
     mind.askedAt = time;
     mind.answer = false;
-    if (!mind.charges.empty() && (time - mind.chargedAt > 240.0 || flat(mind.charges[0], standsAt(own)) > 90.0f))
+    if (!mind.charges.empty() && (time - mind.chargedAt > 300.0 || flat(mind.charges[0], standsAt(own)) > 260.0f))
         mind.charges.clear();               // he has left them behind
     if (!mind.charges.empty() && (!mind.has || mind.job.chore != ChoreSpring) && setsOff(aboutCharges(bot, own, mind, time), mind.reach))
     {

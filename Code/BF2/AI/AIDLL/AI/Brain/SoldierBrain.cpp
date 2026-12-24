@@ -16,6 +16,7 @@
 #include "CrewBrain.h"
 #include "Detour.h"
 #include "GearBrain.h"
+#include "RopeBrain.h"
 #include "GearRules.h"
 #include "SquadBrain.h"
 #include "ToolUse.h"
@@ -170,6 +171,10 @@ struct Mind
     int burstRounds = 0;
     double reloadAt = 0.0;
     bool reloads = false;
+
+    double viewUntil = -1.0;                // until then he looks `viewTurn` past where he would: there is a wall there
+    float viewTurn = 0.0f, viewFor = 0.0f;
+    Vec3 viewAt = {0.0f, 0.0f, 0.0f};
 
     double blindSince = -1000.0, blindUntil = -1000.0;
     double gassed = -1000.0;                // when he last stood in tear gas
@@ -732,7 +737,7 @@ void settleBehind(BotMain* bot, Information* own, Mind& mind, const Task& task, 
     }
     // They have moved, or he has come to the middle of a long wall: along it to where it ends.
     if (mind.stance.kind == StanceNone && !mind.threats.empty() && (mind.hidden.standing || mind.hidden.crouched) && time > mind.edgeAt + 2.0
-        && mind.hunter == kNobody && pressure < 0.6f && !coverBusy())
+        && task.kind != TaskWork && mind.hunter == kNobody && pressure < 0.6f && !coverBusy())
     {
         mind.edgeAt = time;
         Vec3 edge = at;
@@ -1728,6 +1733,19 @@ std::string doingWhat(Bot* bot)
     return text;
 }
 
+float gunReach(Information* own) { return own->getArmament() ? gunRange(own) : 0.0f; }
+
+std::string howBehind(Bot* bot)
+{
+    const Mind* const mind = active(bot);
+    if (!mind || !mind->hasPlace)
+        return ", no place";
+    if (!mind->arrived)
+        return ", on his way";
+    return std::string(", ") + (mind->stance.looked < 0.0 ? "not looked" : stanceName(mind->stance.kind)) + (mind->stance.blind ? ", walled in" : "")
+           + (mind->out ? ", out" : "");
+}
+
 bool leadsLegs(Bot* bot)
 {
     const Mind* const mind = active(bot);
@@ -1783,9 +1801,41 @@ bool drives(Bot* bot, bool& sprint)
     return true;
 }
 
+namespace {
+
+// Nobody stares at a wall an arm's length away: the nearest direction to that one in which there is something to see.
+float openView(Bot* bot, Mind& mind, Information* own, const Vec3& at, float eyes, float angle, double time)
+{
+    const float turned = std::remainder(angle - mind.viewFor, 2.0f * kPi);
+    if (time < mind.viewUntil && std::fabs(turned) < 0.3f && flat(at, mind.viewAt) < 0.6f)
+        return angle + mind.viewTurn;
+    const Vec3 from = above(at, eyes);
+    const auto sees = [&](float to, float metres) {
+        const Vec3 end = {from.x + std::cos(to) * metres, from.y, from.z + std::sin(to) * metres};
+        return clearLine(from, end, own->getAIObject());
+    };
+    static const float turns[] = {0.0f, 0.35f, -0.35f, 0.7f, -0.7f, 1.1f, -1.1f, 1.6f, -1.6f, 2.2f, -2.2f, 3.1f};
+    const float first = bot->getBotId() & 1 ? 1.0f : -1.0f;
+    mind.viewTurn = 0.0f;
+    bool found = false;
+    for (int pass = 0; pass < 2 && !found; ++pass)
+        for (std::size_t i = 0; i < sizeof(turns) / sizeof(turns[0]) && !found; ++i)
+            if (sees(angle + turns[i] * first, pass ? 3.0f : 8.0f))
+            {
+                mind.viewTurn = turns[i] * first;
+                found = true;
+            }
+    mind.viewFor = angle;
+    mind.viewAt = at;
+    mind.viewUntil = time + 0.8 + 0.5 * chance(bot->getBotId(), static_cast<unsigned int>(time * 2.0), 109);
+    return angle + mind.viewTurn;
+}
+
+} // namespace
+
 bool gaze(Bot* bot, Vec3& direction)
 {
-    const Mind* const mind = active(bot);
+    Mind* const mind = active(bot);
     if (mind && bot->getBotNavigation()->looksAlongWay(direction))
         return true;                        // whatever he is about: without his eyes on it he never gets onto it
     if (!mind || mind->lent || mind->act == ActEvade)
@@ -1796,6 +1846,8 @@ bool gaze(Bot* bot, Vec3& direction)
     const unsigned int id = bot->getBotId();
     const Vec3 at = standsAt(own);
     Vec3 wall = at;
+    if (mind->act == ActWork && looksAtRope(bot, direction))
+        return true;                        // docs/bot-soldiers.md: up a wall, steeper than anybody looks at anything else
     if (mind->act == ActWork && lookAtWork(bot, wall))
     {
         const float metres = std::max(flat(at, wall), 0.3f);
@@ -1826,7 +1878,7 @@ bool gaze(Bot* bot, Vec3& direction)
     }
     if (mind->act == ActSuppress)
         return towards(mind->fireOn, 0.0f);
-    if (mind->arrived && mind->stance.looked > 0.0 && (mind->act == ActPeek || mind->act == ActDuck || mind->act == ActWatch))
+    if (mind->arrived && mind->stance.looked > 0.0 && t.Cover_eyes > 0.0f && (mind->act == ActPeek || mind->act == ActDuck || mind->act == ActWatch))
     {
         // Out of it he looks at them; behind it past its edge, where one may come round, and never at the wall.
         const Vec3 there = above(mind->stance.against, mind->threats.empty() ? 1.4f : 1.1f);
@@ -1866,6 +1918,8 @@ bool gaze(Bot* bot, Vec3& direction)
         const float sector = any ? std::atan2(watched.z - at.z, watched.x - at.x) : std::atan2(stands.m[10], stands.m[8]);
         angle = any ? sector + sweep(id, time, t.Eyes_every * 0.7f, wide * 1.3f) : sector;
     }
+    if (!moves && t.Cover_eyes > 0.0f && mind->act != ActFire)
+        angle = openView(bot, *mind, own, at, eyes, angle, time);
     direction.x = std::cos(angle);
     direction.y = std::max(-0.6f, std::min(height, 0.6f));
     direction.z = std::sin(angle);
@@ -2006,6 +2060,7 @@ void flash(const Vec3& at, float radius, float shortest, float longest)
     if (!advanced(LayerBot) || !(t.Blind_longest > 0.0f))
         return;
     const double time = now();
+    int near = 0, blinded = 0;
     for (std::map<unsigned int, Mind>::iterator it = minds.begin(); it != minds.end(); ++it)
     {
         Mind& mind = it->second;
@@ -2016,6 +2071,7 @@ void flash(const Vec3& at, float radius, float shortest, float longest)
         const Vec3 eyes = above(standsAt(own), pose == SPLying ? kFlatEyes : pose == SPCrouching ? kKneeEyes : kEyes);
         const float x = eyes.x - at.x, y = eyes.y - at.y, z = eyes.z - at.z;
         const float seconds = std::min(blindFor(std::sqrt(x * x + y * y + z * z), radius, shortest, longest), t.Blind_longest);
+        near += seconds > 0.0f ? 1 : 0;
         if (!(seconds > 0.0f) || !clearLine(above(at, 0.1f), eyes, own->getAIObject()))
             continue;
         mind.blindSince = time;
@@ -2024,8 +2080,10 @@ void flash(const Vec3& at, float radius, float shortest, float longest)
         mind.firstSaw = -1.0;               // he has to find them again
         mind.lastSaw = -1000.0;
         mind.next = std::min(mind.next, time + 0.1);
+        ++blinded;
         say(LogBot, "bot %u: blinded for %.1f s, a flash %.0f m away", it->first, seconds, std::sqrt(x * x + y * y + z * z));
     }
+    say(LogBot, "a flash at %.0f/%.0f/%.0f, %.0f m around: %d bots near enough, %d of them blinded", at.x, at.y, at.z, radius, near, blinded);
 }
 
 // ---- his finger, while no plan of the original aims

@@ -111,16 +111,14 @@ void set(int playerId, const Pose& pose)
         all()[playerId].wanted = *always;
         return;
     }
-    const bool shows = seenByAll();
-    const Told told = {static_cast<unsigned char>(playerId), packed(shows ? pose.lean : 0.0f), packed(pose.gun), packed(pose.hips)};
+    const Pose wanted = seenByAll() ? pose : Pose();
+    const Told told = {static_cast<unsigned char>(playerId), packed(wanted.lean), packed(wanted.gun), packed(wanted.hips)};
     const bool none = told.lean == 0 && told.gun == 0 && told.hips == 0;
     const std::map<int, Kept>::iterator has = all().find(playerId);
     if (has == all().end() && none)
         return;
     Kept& kept = has == all().end() ? all()[playerId] : has->second;
-    kept.wanted.lean = shows ? pose.lean : 0.0f;
-    kept.wanted.gun = pose.gun;
-    kept.wanted.hips = pose.hips;
+    kept.wanted = wanted;
     if (told.lean == kept.told.lean && told.gun == kept.told.gun && told.hips == kept.told.hips)
         return;
     kept.told = told;

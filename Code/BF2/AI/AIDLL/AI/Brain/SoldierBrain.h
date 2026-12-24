@@ -74,6 +74,7 @@ HeldStats& heldStats(int side);
 // What he is at, for the observer, also with the details; 0 or empty without the brain.
 const char* doing(Bot* bot);
 std::string doingWhat(Bot* bot);
+std::string howBehind(Bot* bot);            // and how he uses what hides him
 bool knowsThreat(Bot* bot);
 bool knows(Bot* bot, unsigned int enemy);
 float aimSkill(Bot* bot, float skill);
@@ -85,6 +86,7 @@ float pressureOn(Bot* bot);                 // 0 calm .. 1 pinned down
 // Why he may not leave what he is at for a vehicle so far off; 0 = he may. `called`: back to the one that has brought him.
 const char* busyFor(BotMain* bot, float away, bool called = false);
 float enemyInSight(Bot* bot);               // metres to the nearest enemy soldier he sees; < 0 without one
+float gunReach(Information* own);           // metres from which the gun in his hands is at its best, 0 = any
 
 // ---- what happens to him
 

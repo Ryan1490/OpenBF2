@@ -12,6 +12,7 @@
 #include "CrewBrain.h"
 #include "CrewRules.h"
 #include "GearBrain.h"
+#include "RopeBrain.h"
 #include "Objectives.h"
 #include "SoldierBrain.h"
 #include "Supplies.h"
@@ -1146,7 +1147,7 @@ const Task& taskOf(BotMain* bot)
     if (member == squad->second.members.end())
         return none;
     // docs/bot-soldiers.md: with nothing better to do, what he carries for such times.
-    return gearTask(bot, plan, member->second.task, board) ? board : member->second.task;
+    return ropeTask(bot, plan, member->second.task, board) || gearTask(bot, plan, member->second.task, board) ? board : member->second.task;
 }
 
 void report(BotMain* bot, int task, ReportState state, const char* why)

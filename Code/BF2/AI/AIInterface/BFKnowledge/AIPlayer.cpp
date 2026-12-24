@@ -12,6 +12,7 @@
 #include "../../../Core/Ids.h"                        // CID_LadderContainerTemplate, CID_Parachute*
 #include "../../../Game/GameLogic/Player.h"           // world::IPlayer - every forward's target
 #include "../../../Game/Objects/Game/CoverPose.h"            // [CHOSEN, not recovered]
+#include "../../../Game/Objects/Game/HangingRopes.h"         // [CHOSEN, not recovered] docs/bot-soldiers.md
 #include "../../../Game/Objects/IObject.h"            // getTemplate
 #include "../../../Game/Objects/IObjectTemplate.h"    // getClassID
 #include "../../../Game/Objects/ICameraObject.h"      // getCameraTransformation
@@ -414,6 +415,8 @@ void AIPlayer::setCoverPose(float lean, float gun, float hips)
     pose.hips = hips;
     coverpose::set(m_player->getId(), pose);
 }
+
+int AIPlayer::hangsOn() const { return static_cast<int>(world::hangsOn(m_player)); }
 
 // bf2: a plain store to +0x0C.
 // ELF 0x83FC9A0.
