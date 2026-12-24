@@ -474,7 +474,7 @@ public:
         const double ended = SystemInterface::seconds();
         static const bool s_traced = std::getenv("OPENBF2_MENU_TRACE") != nullptr;
         if (s_traced)
-            tracePace(static_cast<int>(page), begun, ended);
+            tracePace(static_cast<int>(page), begun, told, laid, ended);
         if (ended - begun > (s_traced ? 0.02 : 0.25))
         {
             char line[160];
@@ -486,26 +486,30 @@ public:
     }
 
     // OPENBF2_MENU_TRACE: how evenly the pictures of a page follow each other, once a second.
-    void tracePace(int page, double begun, double ended)
+    void tracePace(int page, double begun, double told, double laid, double ended)
     {
         if (page == m_pacePage && m_paceLast > 0.0)
         {
             m_paceLongest = std::max(m_paceLongest, begun - m_paceLast);
             m_paceDrawn = std::max(m_paceDrawn, ended - begun);
+            m_paceParts[0] += told - begun;
+            m_paceParts[1] += laid - told;
+            m_paceParts[2] += ended - laid;
             ++m_paceCount;
         }
         m_paceLast = begun;
         if (page != m_pacePage || begun - m_paceSince > 1.0)
         {
-            char line[160];
-            std::snprintf(line, sizeof(line), "pace of page %d: %d pictures in %.2f s, %.1f ms between two at most, %.1f ms to draw at most", m_pacePage,
-                          m_paceCount, begun - m_paceSince, 1000.0 * m_paceLongest, 1000.0 * m_paceDrawn);
+            char line[240];
+            const double each = 1000.0 / std::max(1, m_paceCount);
+            std::snprintf(line, sizeof(line), "pace of page %d: %d pictures in %.2f s, %.1f ms between two at most, %.1f ms to draw at most; each %.2f ms to read, %.2f to lay out, %.2f to draw",
+                          m_pacePage, m_paceCount, begun - m_paceSince, 1000.0 * m_paceLongest, 1000.0 * m_paceDrawn, each * m_paceParts[0], each * m_paceParts[1], each * m_paceParts[2]);
             if (m_paceCount)
                 m_backend.log(line);
             m_pacePage = page;
             m_paceSince = begun;
             m_paceCount = 0;
-            m_paceLongest = m_paceDrawn = 0.0;
+            m_paceLongest = m_paceDrawn = m_paceParts[0] = m_paceParts[1] = m_paceParts[2] = 0.0;
         }
     }
 
@@ -1819,7 +1823,7 @@ private:
     bool                               m_turns = false, m_turned = false;      // much of the page changes; the last picture is that before
     bool                               m_toTop = false;         // the list of the settings goes back to its beginning
     int                                m_pacePage = -1, m_paceCount = 0;        // tracePace
-    double                             m_paceSince = 0.0, m_paceLast = 0.0, m_paceLongest = 0.0, m_paceDrawn = 0.0;
+    double                             m_paceSince = 0.0, m_paceLast = 0.0, m_paceLongest = 0.0, m_paceDrawn = 0.0, m_paceParts[3] = { 0.0, 0.0, 0.0 };
     Rml::DataModelHandle               m_model;
     std::unique_ptr<Home>              m_home;
     std::unique_ptr<Arranger>          m_arranger;
