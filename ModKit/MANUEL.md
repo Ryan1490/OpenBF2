@@ -70,7 +70,7 @@ Dans `ai\AIDefault_openbf2.ai` :
 
 Ils se déclarent comme l'artillerie du jeu : des gabarits dans `Objects\Weapons\common\RemoteControlledObjects`. `OpenBF2_objects_server.zip` en contient trois lots :
 
-- `ZZ_OpenBF2_Commander.con` : ce que le commandant peut régler sur les cinq moyens d'origine (nombre d'obus, rayon, durée du drone, balayage…) ;
+- `Weapons\ZZ_OpenBF2\Commander.con` : ce que le commandant peut régler sur les cinq moyens d'origine (nombre d'obus, rayon, durée du drone, balayage…). Les dossiers sont lus dans l'ordre alphabétique : celui-ci passe après tous ceux qui créent ces objets ;
 - `JammerControlObject` : un drone qui brouille la carte ou les missiles des ennemis ;
 - `ParadropControlObject` : un lieu d'apparition en parachute.
 
@@ -146,6 +146,6 @@ La ligne est donnée à la console une fois la carte chargée ; `#` devient la v
 
 ## Quand quelque chose ne marche pas
 
-- Le journal d'erreurs du jeu dit ce qui est mal écrit, avec le fichier, la ligne et ce qui était sans doute voulu : `Functions: openbf2.con:12: there is no openbf2.combat.damageNumber; did you mean openbf2.combat.damageNumbers?` Rien ne s'arrête pour une faute de frappe.
+- **Ouvrez `OpenBF2.log`**, à côté de `BF2.exe` (dans `Documents\Battlefield 2` si ce dossier est protégé ; `OpenBF2_server.log` pour un serveur dédié). Il dit ce que le mod déclare, ce qu'il ne déclare pas et, après un `!`, ce qui est mal écrit, avec le fichier, la ligne et ce qui était sans doute voulu : `Scripts: openbf2.con(12): openbf2.combat.damageNumber: there is no such line; did you mean openbf2.combat.damageNumbers?` Il est refait à chaque lancement. Rien ne s'arrête pour une faute de frappe.
 - Dans la console : `openbf2.functions` liste ce qui est en place et qui l'a dit, `openbf2.command.assets` les moyens du commandant.
 - Les accessoires d'armes (`Menu\Accessories`), les kits à composer (`Menu\KitBuilder`) et les musiques (`Menu\Music.con`) n'ont pas besoin de ligne : leur fichier suffit.

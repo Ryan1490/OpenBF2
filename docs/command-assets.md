@@ -26,11 +26,12 @@ ObjectTemplate.asset.radius 120
 | Supply crate | `SupplyObject supply_crate` |
 | Vehicle | `DropVehicle dropVehicle`: see *Vehicles* |
 
-A mod need not touch the files of the game for that. The engine reads the `.con` of a folder in the order of their names, so a file of the mod's own beside them, `ZZ_Mine.con`, comes last and adds its lines.
+A mod need not touch the files of the game for that. The engine reads everything below `Objects` in the order of the names, folders called `common` first, so a folder of the mod's own such as `Weapons/ZZ_Mine` comes last and adds its lines.
+A line about an object that is not there yet changes nothing; `OpenBF2.log` tells it ([mod-functions.md](mod-functions.md#openbf2log)).
 
 ## Let the commander choose
 
-The five have dials when the mod gives them some; [ZZ_OpenBF2_Commander.con](../ModKit/Objects/Weapons/common/RemoteControlledObjects/ZZ_OpenBF2_Commander.con) has those that suit most mods. The guns: how many shells, how wide, how fast one after
+The five have dials when the mod gives them some; [Commander.con](../ModKit/Objects/Weapons/ZZ_OpenBF2/Commander.con) has those that suit most mods. The guns: how many shells, how wide, how fast one after
 the other. The drone: how it searches, how wide, for how long, for whom. The scan: for how long. One, two or three crates; one or two vehicles, as long as the side has some left. Where they stand at first, it is the original to the second.
 `ObjectTemplate.asset.noChoice radius` takes one away in a level, `ObjectTemplate.asset.noChoice` all of them.
 
