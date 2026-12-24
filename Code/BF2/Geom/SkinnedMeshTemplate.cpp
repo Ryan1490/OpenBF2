@@ -584,7 +584,6 @@ void SkinnedMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* strea
 
                 textureVectorResize(textures, textureCount);
 
-                bool hasRealSecondTexture = false;                  // the shipped `v57`
                 for (unsigned int t = 0; t < textureCount; ++t)
                 {
                     unsigned int textureNameLength = 0;
@@ -633,14 +632,25 @@ void SkinnedMeshTemplate::readMaterials(::renddx9abi::HostNonlinearStream* strea
                         if (!textures.empty())
                             textures[t] = static_cast<dx9rend::EngineTexture*>(texture);
 
-                        // Slot 1 counts as a real texture only when it is not a SpecularLUT.
+                        // Slot 1 holds a normal map only when it is not a SpecularLUT.
                         if (t == 1 && !std::strstr(name.c_str(), "SpecularLUT"))
-                            hasRealSecondTexture = true;
+                            scratchMaterial.hasNormalMap = 1;       // +0x188, PE 0x10110394
                     }
 
                     ::renddx9abi::engineFree(rawName);
                 }
-                (void)hasRealSecondTexture;
+                // The shader name sets the other flags, after the textures and before the commit.
+                if (scratchMaterial.hasNormalMap && !std::strstr(shaderName, "tangent"))
+                    scratchMaterial.objSpaceNormalMap = 1;          // +0x189, PE 0x101103F9
+                if (std::strstr(shaderName, "alpha_test"))
+                {
+                    scratchMaterial.isAlpha = 1;                    // +0x18A, PE 0x10110422
+                    lodRecord->hasAlphaTest = 1;                    // lod +0x81, PE 0x10110429
+                }
+                if (std::strstr(shaderName, "envmap"))
+                    scratchMaterial.hasEnvMap = 1;                  // +0x18B, PE 0x1011044F
+                if (!scratchMaterial.hasNormalMap && std::strstr(shaderName, "colormapgloss"))
+                    scratchMaterial.flag18C = 1;                    // +0x18C, PE 0x1011047E
 
                 // Read draw-range values directly into the material record.
                 stream->read(&scratchMaterial.vertexStart, 4);    // +0x18 baseVertex
