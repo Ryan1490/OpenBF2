@@ -26,9 +26,11 @@ float angleOf(float x, float y)             // from the top, clockwise, 0 to 360
 
 } // anonymous namespace
 
-void Wheel::opens(Chair chair)
+void Wheel::opens(Chair chair, int rides)
 {
     m_open = true;
+    m_rides = rides;
+    m_ride = 0;
     m_chair = chair;
     m_x = m_y = 0.0f;
     m_picks.clear();
@@ -50,7 +52,14 @@ void Wheel::rolls(int notches)
 {
     if (!notches)
         return;
-    const int now = means();
+    const int now = means(), ride = m_ride + (notches > 0 ? 1 : -1);
+    if (now == Vehicle && m_rides > 1 && ride >= 0 && ride < m_rides)
+    {
+        m_ride = ride;
+        return;
+    }
+    if (now != Vehicle)
+        m_ride = now < 0 && notches < 0 && m_rides > 0 ? m_rides - 1 : 0;         // from the other end the last one comes first
     const int next = now < 0 ? (notches > 0 ? 0 : kMeans - 1) : now + (notches > 0 ? 1 : -1);
     if (next < 0 || next >= kMeans)
     {

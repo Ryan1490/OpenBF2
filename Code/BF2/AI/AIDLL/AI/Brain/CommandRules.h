@@ -255,6 +255,30 @@ inline float strikeWorth(const StrikeFacts& in, const StrikeRules& rules)
     return (in.held * 0.9f + passing * 0.3f + in.vehicles * 0.6f) * fresh * (in.asked ? 1.5f : 1.0f);
 }
 
+// docs/command-assets.md. Which of the vehicles that can fall serves a squad best: one that takes all of them along, and something with a gun where armour of the enemy is about.
+struct FallFacts
+{
+    int men = 1;                            // of the squad
+    int armour = 0;                         // vehicles of the enemy known near there
+};
+inline float fallWorth(const std::string& kind, int remain, const FallFacts& facts)
+{
+    struct Known { const char* kind; float seats, against, always; };                   // against: what it is worth more where armour is about
+    static const Known all[] = { { "tank", 2.0f, 1.7f, 0.1f }, { "apc", 6.0f, 0.7f, 0.2f }, { "jeep", 4.0f, -0.2f, 0.1f }, { "antiair", 2.0f, 0.0f, -0.3f },
+        { "attackHelicopter", 2.0f, 0.9f, -0.6f }, { "helicopter", 6.0f, -0.1f, -0.6f }, { "jet", 1.0f, 0.4f, -1.2f }, { "boat", 4.0f, 0.0f, -2.0f }, { "artillery", 1.0f, 0.0f, -1.0f } };
+    float seats = 3.0f, against = 0.0f, always = 0.0f;
+    for (const Known& one : all)
+        if (kind == one.kind)
+        {
+            seats = one.seats;
+            against = one.against;
+            always = one.always;
+        }
+    const float men = static_cast<float>((std::max)(1, facts.men));
+    const float few = remain > 0 && remain <= 1 && !facts.armour && against > 0.5f ? 0.8f : 0.0f;       // the last tank of the round is for when it is needed
+    return (std::min)(men, seats) / men + always + (facts.armour ? against : 0.0f) - few;
+}
+
 // docs/command-assets.md. One trailer, one craft in the air at a time: to look, or to blind them. Of the fight of one squad.
 struct FlightFacts
 {

@@ -120,10 +120,19 @@ arc { position: absolute; left: 0; top: 0; width: 524dp; height: 524dp; }
 .wheelLabel.chosen .wheelIcon { image-color: $onAccent; }
 .wheelLabel.chosen .wheelName { color: $onAccent; }
 .wheelLabel.means { width: 230dp; height: 32dp; margin: -16dp 0 0 -15dp; text-align: left; }
+.wheelLabel.means.chosen .wheelIcon { image-color: $strong; }
 .wheelLabel.means .wheelIcon { position: absolute; left: 0; top: 1dp; margin: 0; }
 .wheelLabel.means .wheelName { margin: 0 0 0 46dp; line-height: 32dp; color: $strong; font-effect: glow( 0dp 2dp $veil/ff ); }
 .wheelNote { margin-left: 6dp; font-weight: normal; color: $warn; }
 .wheelNote.ready { color: $good; }
+#wheelFalls { position: absolute; left: 508dp; top: 466dp; width: 330dp; animation: 0.14s cubic-out 1 downComes; }
+.wheelFall { display: flex; align-items: center; height: 32dp; margin-bottom: 3dp; padding: 0 12dp 0 9dp; box-sizing: border-box; border-radius: 9dp; border: 1dp $tint/16; background-color: $panel/dc; }
+.wheelFall.on { border-color: $accent; background-color: $accent/66; }
+.wheelFall.off .wheelFallName, .wheelFall.off .wheelFallIcon { opacity: 0.5; }
+.wheelFallIcon { flex: 0 0 auto; width: 24dp; height: 24dp; margin-right: 10dp; image-color: $strong; }
+.wheelFallName { flex: 1 1 0; overflow: hidden; white-space: nowrap; font-size: 14dp; line-height: 30dp; font-weight: bold; color: $strong; }
+.wheelFallTold { flex: 0 0 auto; margin-left: 8dp; white-space: nowrap; font-size: 12dp; line-height: 30dp; color: $soft; }
+.wheelFallHint { margin: 4dp 0 0 3dp; font-size: 12dp; line-height: 16dp; color: $soft; font-effect: glow( 0dp 2dp $veil/ff ); }
 #wheelNeedle { position: absolute; left: 258dp; top: 134dp; width: 8dp; height: 52dp; decorator: vertical-gradient( $accent/ff $accent/00 ); clip: always; transform-origin: 50% 128dp; opacity: 0; }
 #fieldSquad.below { display: none; }
 #wheelMiddle { position: absolute; left: 142dp; top: 196dp; width: 240dp; text-align: center; }

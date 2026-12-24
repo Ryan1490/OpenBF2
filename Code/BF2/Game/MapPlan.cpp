@@ -100,6 +100,11 @@ std::string kindOf(const std::string& vehicle)
     return std::string();
 }
 
+void eachWords(const std::string& text, const std::function<void(const std::string& what, const std::vector<std::string>& with)>& line)
+{
+    eachLine(text, [&line](const std::vector<std::string>& words) { line(words[0], std::vector<std::string>(words.begin() + 1, words.end())); });
+}
+
 std::string withRuns(const std::string& path, const std::function<std::string(const std::string&)>& read, int deep)
 {
     std::string all;

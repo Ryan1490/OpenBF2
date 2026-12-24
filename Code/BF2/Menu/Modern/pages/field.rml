@@ -99,6 +99,10 @@
 			<arc class="wheelMeans" data-for="one : wheelMeans" inner="0.867" outer="1" data-attr-from="one.from" data-attr-to="one.to" data-class-chosen="one.chosen" data-class-off="one.off" data-class-ready="one.ready"></arc>
 			<div class="wheelLabel" data-for="one : wheelSlices" data-class-chosen="one.chosen" data-class-off="one.off" data-style-left="one.left" data-style-top="one.top"><div class="wheelIcon" data-style-decorator="one.icon"></div><div class="wheelName">{{one.name}}</div></div>
 			<div class="wheelLabel means" data-for="one : wheelMeans" data-class-chosen="one.chosen" data-class-off="one.off" data-style-left="one.left" data-style-top="one.top"><div class="wheelIcon" data-style-decorator="one.icon"></div><div class="wheelName">{{one.name}} <span class="wheelNote" data-class-ready="one.ready">{{one.note}}</span></div></div>
+			<div id="wheelFalls" data-if="wheelFalls.size &gt; 0">
+				<div class="wheelFall" data-for="one : wheelFalls" data-class-on="one.on" data-class-off="one.off"><div class="wheelFallIcon" data-style-decorator="one.icon"></div><div class="wheelFallName">{{one.name}}</div><div class="wheelFallTold">{{one.told}}</div></div>
+				<div class="wheelFallHint" data-if="wheelFalls.size &gt; 1">{{ 'ride.wheel' | t }}</div>
+			</div>
 			<div id="wheelMiddle"><div id="wheelWho">{{wheelWho}}</div><div id="wheelTarget">{{wheelTarget}}</div><div id="wheelAbout">{{wheelAbout}}</div></div>
 			<div id="wheelAsk"><span data-if="!wheelCommands">{{ 'order.ask' | t }}</span><span data-if="wheelCommands">{{ 'order.use' | t }}</span></div>
 		</div>

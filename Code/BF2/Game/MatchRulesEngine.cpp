@@ -330,6 +330,18 @@ bool leavesOut(const std::string& vehicle, const world::IObjectTemplate* objectT
     return out;
 }
 
+std::string kindOfRide(const std::string& vehicle, const world::IObjectTemplate* objectTemplate) { return kindOf(vehicle, objectTemplate); }
+
+bool removesRide(const std::string& vehicle, const world::IObjectTemplate* objectTemplate)
+{
+    return s_match.on && s_match.rules[Vehicles] != EveryVehicle && removes(s_match.rules[Vehicles], kindOf(vehicle, objectTemplate));
+}
+
+std::string dropsOfMatch()
+{
+    return s_match.on && s_match.at >= 0 && s_match.at < static_cast<int>(s_match.maps.size()) ? s_match.maps[s_match.at].drops : std::string();
+}
+
 float rangeShare() { return s_match.on ? s_match.rules[Range] / 100.0f : 1.0f; }
 
 float delayShare(const std::string& vehicle, const world::IObjectTemplate* objectTemplate)

@@ -507,6 +507,7 @@ struct CommandSquad                         // docs/commander.md
 struct CommandAsk                           // what one squad, or several, want of him
 {
     std::string key, name, who, place;
+    std::string wish, wished;               // of a vehicle: the one that they would like, and how that is called; empty: any
     int    type = 0, seconds = 0;
     std::vector<int> squads;
     double x = 0.0, y = 0.0, z = 0.0;
@@ -540,6 +541,14 @@ struct CommandDial
     }
 };
 
+struct CommandRide                          // one of the vehicles that he can let fall (docs/command-assets.md)
+{
+    std::string vehicle, name, icon;        // vehicle: as the server calls it
+    std::string why;                        // not now: "cooldown", "there" as many as may stand on the map, "empty" none left in this round, "few" players
+    int  left = 0, whole = 0;               // seconds until the next one of it
+    int  remain = -1, there = 0;            // in this round, -1: no end; how many stand on the map
+};
+
 struct CommandAsset                         // what he can use
 {
     enum { Artillery, Drone, Vehicle, Crate, Scan };        // 5 and more: of the mod
@@ -561,6 +570,7 @@ struct CommandAsset                         // what he can use
     bool   men = false;                     // they come down there: those of the squad that he has chosen, else of his whole side
     bool   aims = false;                    // it flies, and he says where it shoots: commandShip()
     std::vector<CommandDial> dials;
+    std::vector<CommandRide> rides;         // where the server lets him choose the vehicle
 };
 
 struct CommandPost                          // an installation
@@ -613,12 +623,20 @@ struct FieldSeat                            // whom he can choose with a number:
     bool        picked = false, away = false, deaf = false;     // deaf: a player, who gets the orders of the squad alone
 };
 
+struct FieldRide                            // a vehicle that can fall, on the wheel
+{
+    std::string name, icon, why;            // why: not now, as CommandRide::why
+    int  left = 0, remain = -1;
+    bool on = false;
+};
+
 struct FieldWheel
 {
     bool open = false, commander = false;
     int  deed = -1, means = -1;             // on which slice the mouse is
     double x = 0.0, y = 0.0;                // the mouse, 1: the rim
     std::vector<FieldSlice> deeds, meansOf; // clockwise from the top; the means from above
+    std::vector<FieldRide> rides;           // while he is on that slice, and there is one to choose
     std::string kind, target;               // what he looks at: "flag2", its name
     int  metres = -1;
     std::string title;                      // of the list
@@ -717,6 +735,13 @@ public:
     virtual bool sheet(GameSetup& setup) = 0;                   // the layout whose card is wanted on Page::Sheet
     // Seconds that the server has for "downTime" or "startDelay" where the player chooses nothing; -1: not told.
     virtual int standard(const std::string&) { return -1; }
+    // Every vehicle of the mod that one drives, some more with each call; `done`: that is all of them.
+    virtual const std::vector<CardRide>& ridesOfMod(bool& done)
+    {
+        static const std::vector<CardRide> none;
+        done = true;
+        return none;
+    }
     // What the maps of the pages show, by the name of the setting, as "card.names" or "chief.soldiers": "0" never, "1" always, "2" from close by.
     virtual void showOnCard(const std::string& setting, const std::string& how) = 0;
     virtual std::string cardShows(const std::string& setting) = 0;
@@ -802,6 +827,7 @@ public:
     virtual bool commandPage() { return false; }
     virtual CommandScreen commandScreen() { return CommandScreen(); }
     virtual void commandOrder(const std::vector<int>& /*squads*/, int /*orders::Deed*/, double /*x*/, double /*z*/) {}
+    virtual void commandPick(const std::string& /*CommandRide::vehicle*/) {}           // for the next commandUse(); empty: the first one that is ready
     virtual void commandUse(int /*CommandAsset::number*/, double /*x*/, double /*z*/, const std::vector<int>& /*notches*/, int /*squad*/ = 0, int /*heading*/ = -1,
                             const std::vector<std::pair<double, double>>& /*way*/ = std::vector<std::pair<double, double>>()) {}      // squad: it goes along with that one
     virtual void commandAnswer(const std::string& /*CommandAsk::key*/, bool /*yes*/) {}

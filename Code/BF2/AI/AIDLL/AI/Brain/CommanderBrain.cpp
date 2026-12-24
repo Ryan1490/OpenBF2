@@ -937,7 +937,7 @@ const char* obey(const command::PlayerOrder& said, double time)
         for (int i = 0; !order.own.empty() && i < static_cast<int>(desk()->assets().size()); ++i)
             asset = desk()->assets()[i].id == order.own ? i : asset;
         const char* const why = asset < 0 ? "none" : !order.way.empty() && !command::canRoute(desk()->assets()[asset]) ? "place"
-                              : desk()->useAsset(said.team, asset, at, order.notches, order.follows, order.heading, order.way);
+                              : desk()->useAsset(said.team, asset, at, order.notches, order.follows, order.heading, order.way, order.pick);
         say(LogCommander, "side %d: a player wants %s at %.0f/%.0f: %s", said.team, asset < 0 ? order.own.c_str() : calledAsset(asset).c_str(), at.x, at.z, why ? why : "on its way");
         if (!why && (asset == command::AssetArtillery || desk()->assets()[asset].kind == command::KindStrike))
             SquadManager::m_instance->incomingArtillery(at, said.team);
@@ -1288,10 +1288,10 @@ bool flownOver(int side, const Vec3& at, double time)
 }
 
 bool use(Side& side, int asset, const Vec3& at, const char* why, double time, const std::vector<int>& notches = std::vector<int>(), int squad = 0,
-         const std::vector<command::route::Place>& way = std::vector<command::route::Place>())
+         const std::vector<command::route::Place>& way = std::vector<command::route::Place>(), const std::string& pick = std::string())
 {
-    const char* const no = desk()->useAsset(side.number, asset, at, notches, squad, -1, way);
-    say(LogCommander, "side %d: %s at %.0f/%.0f, %s: %s", side.number, calledAsset(asset).c_str(), at.x, at.z, why, no ? no : "on its way");
+    const char* const no = desk()->useAsset(side.number, asset, at, notches, squad, -1, way, pick);
+    say(LogCommander, "side %d: %s%s%s at %.0f/%.0f, %s: %s", side.number, calledAsset(asset).c_str(), pick.empty() ? "" : " ", pick.c_str(), at.x, at.z, why, no ? no : "on its way");
     if (no)
         return false;
     side.lastUse[asset] = time;
@@ -1395,6 +1395,39 @@ bool notchesFor(const command::AssetSheet& sheet, const std::string& effect, std
     return has ? found : sheet.effect == effect || ((sheet.effect.empty() || sheet.effect == "both") && (effect == "map" || effect == "lock"));
 }
 
+// Which of the vehicles that can fall it is to be: the one that the squad has asked for, if it is there, else the one that serves it best. Empty: there is one at the most.
+std::string rideFor(Side& side, const Request& request, const std::vector<Known>& enemies)
+{
+    std::vector<command::Ride> all;
+    desk()->rides(side.number, all);
+    if (all.size() < 2)
+        return std::string();
+    const std::string wish = request.player ? desk()->wishOf(side.number, request.squad) : std::string();
+    FallFacts facts;
+    for (std::size_t i = 0; i < enemies.size(); ++i)
+        facts.armour += !enemies[i].soldier && flat(enemies[i].at, request.at) < 300.0f ? 1 : 0;
+    const std::vector<Squad> squads = squadsOf(side.number);
+    for (std::size_t i = 0; i < squads.size(); ++i)
+        if (squads[i].number == request.squad)
+            facts.men = std::max(1, squads[i].facts.men);
+    std::string best;
+    float most = -1000.0f;
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        if (!all[i].ready)
+            continue;
+        if (!wish.empty() && command::drops::alike(all[i].vehicle, wish))
+            return all[i].vehicle;
+        const float worth = fallWorth(all[i].kind, all[i].remain, facts);
+        if (worth > most)
+        {
+            most = worth;
+            best = all[i].vehicle;
+        }
+    }
+    return best;
+}
+
 void deny(int side, int squad, int asset, const char* why)
 {
     if (squad <= 0)
@@ -1456,7 +1489,8 @@ void answer(Side& side, const Request& request, const std::vector<Known>& enemie
     }
     char text[96];
     std::snprintf(text, sizeof(text), "asked for by %s of squad %d", from, request.squad);
-    if (ready && use(side, with, request.at, text, time))
+    const std::string pick = ready && with == command::AssetVehicle ? rideFor(side, request, enemies) : std::string();
+    if (ready && use(side, with, request.at, text, time, std::vector<int>(), 0, std::vector<command::route::Place>(), pick))
         desk()->answered(side.number, request.squad, request.asset);
     else
     {

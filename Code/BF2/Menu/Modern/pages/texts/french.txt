@@ -589,6 +589,13 @@ command.lost.vehicle | indisponible
 command.lost.crate | indisponible
 command.lost.own | installation détruite
 command.why.few | pas assez de joueurs
+ride.cooldown | en recharge
+ride.there | un autre est encore sur la carte
+ride.empty | plus aucun pour cette manche
+ride.few | pas assez de joueurs
+ride.left | reste #
+ride.wheel | Molette : quel véhicule
+command.why.there | déjà tous sur la carte
 command.why.empty | plus aucun
 command.why.busy | remorque prise : #
 command.asset.jammer | Brouilleur
@@ -843,6 +850,8 @@ radio.why.destroyed | L'installation est détruite.
 radio.why.none | Il n'y en a pas sur cette carte.
 radio.why.place | Pas à cet endroit.
 radio.why.empty | Plus rien à envoyer.
+radio.why.there | Un autre est encore sur la carte.
+radio.why.few | Pas assez de joueurs.
 radio.why.enemies | Des ennemis sont trop près, l'avion a fait demi-tour.
 radio.why.sky | Pas de ciel ouvert à cet endroit.
 radio.why.base | Trop près d'une base ennemie.
@@ -1550,6 +1559,33 @@ rule.tab.bots | Bots
 rule.tab.rules | Règles
 rule.tab.command | Commandant
 rule.commandNote | Chaque camp a un commandant, joueur ou bot. Il donne des ordres aux escouades et se sert de ses moyens : artillerie, drone, balayage, caisse, véhicule, brouilleur.
+drop.title | Véhicules largués
+drop.about | Lesquels, leur recharge et leur nombre, pour chaque camp.
+drop.note | Ce que le commandant de ce camp peut faire tomber du ciel. La carte donne la liste de départ ; vos changements valent pour cette partie et cette carte.
+drop.tag | par défaut
+drop.plain | sans limite, une fois par minute
+drop.removed | absent : la règle « Véhicules » l'enlève
+drop.none | Aucun véhicule : ce commandant ne peut pas en larguer.
+drop.together | En même temps, tous confondus
+drop.together.about | Véhicules largués encore debout sur la carte.
+drop.add | Ajouter un véhicule
+drop.back | Comme la carte
+drop.all | Tous les véhicules du mod
+drop.reads | Lecture des véhicules…
+drop.reload | Recharge
+drop.reload.none | 1 min
+drop.reload.told | # de recharge
+drop.limit | Par manche
+drop.limit.none | sans limite
+drop.limit.told | # par manche
+drop.atonce | En même temps
+drop.atonce.none | sans limite
+drop.atonce.told | # à la fois
+drop.first.none | dès le début
+drop.first.told | pas avant #
+drop.first | Pas avant
+drop.players | Joueurs minimum
+drop.players.none | aucun
 rule.savedNote | Une configuration garde tous les onglets, bots compris, et sert sur n'importe quelle carte.
 config.title | CONFIGURATION
 config.mod | Réglages du mod

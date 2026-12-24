@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] docs/command-assets.md. See AssetEngine.h.
 
 #include "AssetEngine.h"
+#include "DropVehicles.h"
 #include "Flights.h"
 #include "Landings.h"
 #include "Ships.h"
@@ -432,6 +433,7 @@ void usesAnew(double time)
         s_along[team] = 0;
     }
     s_round = time;
+    drops::roundBegins();
     flightsAnew();
     landingsAnew();
     shipsAnew();
@@ -718,6 +720,7 @@ void bookReceived(const std::string& text)
 
 void bookLeaves()
 {
+    drops::leaves();
     if (!s_sheets.empty())
         ++s_number;
     s_sheets.clear();

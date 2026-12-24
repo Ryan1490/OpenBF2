@@ -181,6 +181,37 @@ input selection { background-color: $accent/80; }
 .ruleNumber { min-width: 104dp; white-space: nowrap; text-align: right; font-size: 16dp; line-height: 34dp; font-weight: bold; color: $strong; }
 .ruleButtons { display: flex; flex-wrap: wrap; gap: 8dp; margin-top: 12dp; }
 /* what what he has chosen does */
+/* the vehicles that fall for a commander */
+.falls { margin-bottom: 3dp; }
+.fallFold { display: flex; align-items: center; min-height: 42dp; padding: 3dp 10dp; box-sizing: border-box; border-radius: 10dp; background-color: $tint/08; cursor: pointer; }
+.fallFold:hover { background-color: $tint/14; }
+.fallFold.open { border-radius: 10dp 10dp 0 0; background-color: $tint/14; }
+.fallFold.open .fallArrow { margin-top: 5dp; transform: rotate(225deg); }
+.fallSum { margin-left: 12dp; white-space: nowrap; font-size: 14dp; line-height: 19dp; color: $soft; }
+.fallSum.own { font-weight: bold; color: $strong; }
+.fallBody { margin-bottom: 8dp; padding: 9dp 10dp 11dp 10dp; border-radius: 0 0 10dp 10dp; background-color: $tint/06; }
+.fall { margin-bottom: 4dp; border-radius: 10dp; background-color: $tint/08; }
+.fall.open { background-color: $tint/12; }
+.fallTop { display: flex; align-items: center; min-height: 44dp; padding: 3dp 10dp; border-radius: 10dp; cursor: pointer; }
+.fallTop:hover { background-color: $tint/14; }
+.fallIcon { width: 30dp; height: 30dp; margin-right: 11dp; image-color: $strong; }
+.fallLine { display: flex; align-items: center; }
+.fallTag { margin-left: 9dp; padding: 0 7dp; border-radius: 7dp; font-size: 11dp; line-height: 15dp; color: $accent; background-color: $accent/22; }
+.fallTold { font-size: 13dp; line-height: 17dp; color: $soft; }
+.fallName { overflow: hidden; white-space: nowrap; font-size: 14dp; line-height: 18dp; color: $text; }
+.fallArrow { width: 9dp; height: 9dp; margin: -5dp 6dp 0 12dp; border: 0dp $soft; border-right-width: 2dp; border-bottom-width: 2dp; transform: rotate(45deg); }
+.fall.open .fallArrow { margin-top: 5dp; transform: rotate(225deg); }
+.fallSets { padding: 2dp 12dp 9dp 51dp; }
+.fallSet { display: flex; align-items: center; height: 30dp; font-size: 14dp; line-height: 30dp; color: $soft; }
+.fallSet .arrow, .falls .ruleLine .arrow { width: 28dp; }
+.fallValue { width: 130dp; text-align: center; white-space: nowrap; font-size: 14dp; line-height: 30dp; color: $soft; }
+.fallValue.own, .falls .ruleLine .fallValue { color: $strong; font-weight: bold; }
+.fallNone { margin-top: 4dp; }
+.fallOffers { display: flex; flex-wrap: wrap; gap: 5dp; margin-top: 10dp; padding: 9dp; border-radius: 12dp; background-color: $tint/06; }
+.fallOffer { display: flex; align-items: center; width: 32.2%; height: 42dp; padding: 0 9dp; border-radius: 9dp; background-color: $tint/10; cursor: pointer; }
+.fallOffer:hover { background-color: $accent/33; }
+.fallOffer .grow { overflow: hidden; }
+.fallOffers .button { width: 100%; }
 .ruleDoes { margin-top: 2dp; padding-right: 8dp; font-size: 13dp; line-height: 17dp; color: $accent; }
 #config { position: relative; margin-bottom: 9dp; }
 .configLine { display: flex; align-items: center; gap: 7dp; }

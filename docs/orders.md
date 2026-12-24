@@ -20,6 +20,7 @@ installation, or the ground.
 - **2 to 6** choose soldiers of his squad, else all are meant. An order to some alone reaches bots; a player gets the orders of the squad. For a commander 1 to 9 are squads; without a choice
   it is the one that is nearest to the place.
 - **The wheel of the mouse** goes to the requests on the right: artillery, drone, supplies, a vehicle. For a commander they are his own means, with the seconds that they still need.
+  Where a map gives several vehicles it goes on through them, in a list below the last one: which one falls, or which one a leader asks for (`docs/command-assets.md`, *Vehicles*).
 - What makes no sense there is dim.
 - A member of a squad, and a mod that says `pageBuilder.setFeature orderWheel 0`, keep the rose of the mod. So does who sets `field.wheel` to `original`.
 
