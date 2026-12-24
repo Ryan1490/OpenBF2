@@ -164,7 +164,14 @@ Facts read(const world::IObjectTemplate* thing, int enemy)
     if (ammunition && ammunition->getReloadTime() > 0.0f && ammunition->getNrOfMags() != 1)
         facts.value[Reload] = ammunition->getReloadTime();
     if (fire && fire->getRoundsPerMinute() > 0 && facts.value[Magazine] > 1.0)
+    {
         facts.value[Rate] = fire->getRoundsPerMinute();
+        // The numbers of ObjectTemplate.fire.addFireRate; without one it fires as long as the trigger is held (FireComp).
+        for (const world::FireRate mode : fire->getFireRates())
+            facts.modes |= static_cast<int>(mode) == 0 ? Single : static_cast<int>(mode) == 1 ? Burst : static_cast<int>(mode) == 2 ? Automatic : 0;
+        facts.modes = facts.modes ? facts.modes : static_cast<int>(Automatic);
+        facts.burst = facts.modes & Burst ? fire->getBurstSize() : 0;
+    }
     if (weapon.m_velocity > 0.0f && !(shot && facts.value[Magazine] < 0.0))
         facts.value[Speed] = weapon.m_velocity;
     world::DeviationCompTemplate* const spread = part<world::DeviationCompTemplate>(thing, world::IID_IWeaponDeviationCompTemplate);
@@ -190,6 +197,10 @@ Facts read(const world::IObjectTemplate* thing, int enemy)
         if (zoom->getClassID() == world::CID_DefaultZoomCompTemplate && static_cast<world::DefaultZoomCompTemplate*>(zoom)->getZoomFactors().size() > 1)
             facts.value[AimTime] = static_cast<world::DefaultZoomCompTemplate*>(zoom)->getZoomDelay();
     facts.value[Noise] = heardOf(weapon);
+    if (ammunition && ammunition->getNrOfMags() > 0)
+        facts.value[Magazines] = ammunition->getNrOfMags();
+    if (facts.value[Magazine] <= 1.0)
+        facts.value[Magazine] = -1.0;           // a rocket, a grenade: only their number tells anything
     return facts;
 }
 

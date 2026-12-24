@@ -14,6 +14,7 @@ namespace modernmenu {
 
 // As every page writes them: "34", "3 \xC3\x97 12", "0.22 s". The name is that of the text "fact.<name>".
 const char* factName(dice::hfe::arsenal::Fact fact);
+std::string modesTold(const std::function<std::string(const std::string&)>& text, const dice::hfe::arsenal::Facts& facts);
 std::string factTold(const std::function<std::string(const std::string&)>& text, dice::hfe::arsenal::Fact fact, const dice::hfe::arsenal::Facts& facts);
 
 struct ShownArm                             // a place of his kit, or a weapon that could be there
@@ -39,6 +40,7 @@ struct ShownStat
 {
     Rml::String name, before, after, part = "0%", from = "0%", gain = "0%";        // the bar that both have, then what one of them has more
     int         better = 0;
+    bool        plain = false;              // words: there is no bar
 };
 
 struct ShownStroke                          // of the picture of the damage

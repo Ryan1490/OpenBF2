@@ -85,7 +85,7 @@ Backdrop backdropNow()
 {
     Backdrop back;
     const std::string chosen = s_there ? graphics::value(backSetting()) : std::string("clear");
-    if (chosen == "clear" || !spawning::views())
+    if (chosen == "clear" || !spawning::views(true))
         return back;
     back.soft = 1.0f;
     back.light = chosen == "dark" ? 0.32f : 0.85f;

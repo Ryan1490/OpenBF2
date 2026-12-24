@@ -7,6 +7,7 @@
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/ObjectLayoutAccess.h"
+#include "../../Core/FrameClock.h"
 #include "../../Core/WeakPtr.h"
 #include "../../RendMisc/ShownThing.h"
 
@@ -87,6 +88,8 @@ void show(const world::IObjectTemplate* thing, const Region& region, const Turne
         drop();
 }
 
+bool stands() { return s.thing != 0; }
+
 void gone()
 {
     s.thing = 0;
@@ -101,6 +104,7 @@ void stand(const Mat4& camera)
         s.made = s.thing;                       // tried: not again with every picture
         if (world::IObject* const object = s.thing ? s.thing->createObject() : 0)
         {
+            frameclock::mark("a thing for the page");
             object->setAbsoluteTransformation(camera);
             object->init();
             // It is seen and moved; it does not act, and nothing runs into it.

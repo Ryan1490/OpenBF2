@@ -12,15 +12,20 @@ is `Menu/Modern/ModernMenuArsenal.cpp` and `pages/arsenal.rml`.
 | Damage, close | `ObjectTemplate.damage` of the projectile times `damageMod` of its material against that of a chest |
 | Shots to kill | the same, against the hit points of the soldier of the other side |
 | Rate of fire | `fire.roundsPerMinute`, or what the bolt and the bursts leave of it |
+| Fire modes | `fire.addFireRate` 0, 1 and 2: single, bursts of `fire.burstSize`, automatic |
+| Rounds in a magazine, magazines | `ammo.magSize`, `ammo.nrOfMags`, the one in the weapon counted; a rocket or a grenade has its number alone |
 | Spread at 100 m, standing and aiming | `deviation`: a part of the velocity, so metres at a distance; shown in centimetres |
 | Recoil | the middle of the two bounds of `recoil.recoilForceUp` |
-| Muzzle velocity, time to aim, magazine, reload | their own lines |
+| Muzzle velocity, time to aim, reload | their own lines |
 | Bots hear it at | `soundSphereRadius` of its AI template; a silencer has its own |
 
 The bars are drawn against the weakest and the strongest weapon of the same slot in this mod, so they say something in any mod. For a bar that fills up, more is always better:
 the spread, the recoil and the times run the other way. The curve is the damage over the distance (`distToStartLoseDamage`, `distToMinDamage`, `minDamage`).
 
 What a mod does not say is not shown. Battlefield 2 knows no weight, so there is none here.
+
+The weapon stands there while he lives as well: before his own eyes, and what he has in his hands is not drawn for so long (`spawncamera::handsAway`). Things stand there as large as they are beside each other: what is a
+metre long fills the place, a pistol is smaller and a grenade smaller still, though not quite as small as it would be (`WeaponStand`). A pull with the mouse takes the side that one sees along with it.
 
 ## What it does not do
 

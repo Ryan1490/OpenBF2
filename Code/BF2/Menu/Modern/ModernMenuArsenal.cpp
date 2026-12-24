@@ -14,7 +14,7 @@ namespace {
 namespace arsenal = dice::hfe::arsenal;
 
 const double kPause = 0.25;                     // seconds between two looks at his kit
-const char* const kFacts[] = { "damage", "shots", "blast", "radius", "rate", "standing", "aimed", "moving", "recoil", "speed", "aimTime", "magazine", "reload", "noise" };
+const char* const kFacts[] = { "damage", "shots", "blast", "radius", "rate", "standing", "aimed", "moving", "recoil", "speed", "aimTime", "magazine", "magazines", "reload", "noise" };
 static_assert(sizeof(kFacts) / sizeof(kFacts[0]) == arsenal::FactCount, "a text for each");
 const int kLong = 14;                           // letters: a name that is longer gets smaller ones
 
@@ -80,6 +80,7 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("from", &ShownStat::from);
         one.RegisterMember("gain", &ShownStat::gain);
         one.RegisterMember("better", &ShownStat::better);
+        one.RegisterMember("plain", &ShownStat::plain);
     }
     model.RegisterArray<std::vector<ShownStat>>();
     if (auto one = model.RegisterStruct<ShownStroke>())
@@ -209,12 +210,12 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
         const Rml::Element* const area = event.GetCurrentElement();
         const float whole = area && area->GetContext() ? static_cast<float>(std::max(1, area->GetContext()->GetDimensions().y)) : 1080.0f;
         m_view.turn = std::remainder(m_view.turn - 300.0f * (x - m_fromX) / whole, 360.0f);
-        m_view.tilt = std::max(-80.0f, std::min(80.0f, m_view.tilt + 200.0f * (y - m_fromY) / whole));
+        m_view.tilt = std::max(-80.0f, std::min(80.0f, m_view.tilt - 200.0f * (y - m_fromY) / whole));       // the side that he sees follows the hand, both ways
         m_fromX = x;
         m_fromY = y;
     });
     model.BindEventCallback("armNearer", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
-        m_view.larger = std::max(0.6f, std::min(2.5f, m_view.larger * std::pow(1.12f, -event.GetParameter<float>("wheel_delta_y", 0.0f))));
+        m_view.larger = std::max(0.6f, std::min(5.0f, m_view.larger * std::pow(1.12f, -event.GetParameter<float>("wheel_delta_y", 0.0f))));
         event.StopPropagation();
     });
 }
@@ -287,6 +288,20 @@ std::string ArsenalPage::number(double value, int places) const { return numberT
 const char* factName(arsenal::Fact fact) { return kFacts[fact]; }
 
 std::string ArsenalPage::value(arsenal::Fact fact, const arsenal::Facts& facts) const { return factTold(m_text, fact, facts); }
+
+// "auto, ×3, single": in the order in which a soldier would say it.
+std::string modesTold(const std::function<std::string(const std::string&)>& text, const arsenal::Facts& facts)
+{
+    std::string told;
+    const auto add = [&told](const std::string& one) { told += (told.empty() ? "" : ", ") + one; };
+    if (facts.modes & arsenal::Automatic)
+        add(text("fact.auto"));
+    if (facts.modes & arsenal::Burst)
+        add("\xC3\x97" + std::to_string(facts.burst > 1 ? facts.burst : 3));
+    if (facts.modes & arsenal::Single)
+        add(text(facts.modes == arsenal::Single ? "fact.singleOnly" : "fact.single"));
+    return told;
+}
 
 std::string factTold(const std::function<std::string(const std::string&)>& text, arsenal::Fact fact, const arsenal::Facts& facts)
 {
@@ -439,7 +454,18 @@ void ArsenalPage::fillStats()
         one.from = percent(low);
         one.gain = percent(row.better ? high - low : 0.0);
         one.better = row.better;
+        if (row.fact == arsenal::Magazines && after.value[arsenal::Magazine] < 0.0)
+            one.name = m_text("fact.carried");
         m_stats.push_back(one);
+        if (row.fact == arsenal::Rate && after.modes)
+        {
+            ShownStat modes;
+            modes.name = m_text("fact.modes");
+            modes.before = differs ? Rml::String(modesTold(m_text, before)) : Rml::String();
+            modes.after = modesTold(m_text, after);
+            modes.plain = true;
+            m_stats.push_back(modes);
+        }
     }
     m_model.DirtyVariable("armStats");
 
@@ -545,7 +571,7 @@ void ArsenalPage::fillLabels()
 // The weapon in three dimensions: the game draws it behind the page, where the page has left room.
 void ArsenalPage::view()
 {
-    put(m_views, m_game.spawnViews() && !m_tried.item.empty(), "armViews");
+    put(m_views, m_game.arsenalViews() && !m_tried.item.empty(), "armViews");
     Rml::Element* const area = m_views ? m_find("armShow") : nullptr;
     if (!area || !area->IsVisible(true))
         return;
@@ -591,9 +617,15 @@ void ArsenalPage::refresh(const SpawnScreen& spawn, double now)
         const SpawnItem* const item = tried();
         put(m_name, Rml::String(m_sheet.name), "armName");
         std::string about;
-        for (const arsenal::Fact fact : { arsenal::Magazine, arsenal::Rate })
-            if (m_sheet.facts.value[fact] > 0.0)
-                about += (about.empty() ? "" : " \xC2\xB7 ") + (fact == arsenal::Magazine ? withWord(m_text("arsenal.shots"), number(m_sheet.facts.value[fact], 0)) : value(fact, m_sheet.facts));
+        const arsenal::Facts& facts = m_sheet.facts;
+        const auto add = [&about](const std::string& more) { about += (about.empty() || more.empty() ? "" : " \xC2\xB7 ") + more; };
+        if (facts.value[arsenal::Magazine] > 0.0)
+            add(withWord(m_text("arsenal.shots"), number(facts.value[arsenal::Magazine], 0)) + (facts.value[arsenal::Magazines] > 0.0 ? " \xC3\x97 " + number(facts.value[arsenal::Magazines], 0) : ""));
+        else if (facts.value[arsenal::Magazines] > 0.0)
+            add("\xC3\x97 " + number(facts.value[arsenal::Magazines], 0));
+        if (facts.value[arsenal::Rate] > 0.0)
+            add(value(arsenal::Rate, facts));
+        add(modesTold(m_text, facts));
         put(m_about, Rml::String(about), "armAbout");
         put(m_otherOf, Rml::String(withWord(m_text("arsenal.instead"), m_game.arsenalSheet(m_held).name)), "armOtherOf");
         put(m_pins, !m_pinned.item.empty(), "armPins");
