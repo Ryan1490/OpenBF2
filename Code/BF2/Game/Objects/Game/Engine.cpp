@@ -30,6 +30,7 @@
 #include "../ObjectLayoutAccess.h"
 #include "../Visual/LightSource.h"
 #include "../Visual/LightSourceTemplate.h"
+#include "DriveFixes.h"
 
 namespace dice {
 namespace hfe {
@@ -400,7 +401,8 @@ void Engine::handleUpdate(float dt, unsigned int flags)
     {
         if (m_windAffector)
             windAffectorSetActive(m_windAffector, false);
-        nextInput = 0.0f;
+        // [CHOSEN, not recovered] docs/retail-fixes.md: A tank rolls out when its driver leaves. Retail: 0 at once, for all.
+        nextInput = tracked && !m_wrecked ? rollOut(m_input, m_template->m_differential, dt) : 0.0f;
         m_input = 0.0f;
         m_currentAngle = 0.0f;
     }

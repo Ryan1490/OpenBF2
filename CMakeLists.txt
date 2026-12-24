@@ -4939,7 +4939,7 @@ if(BUILD_TESTING AND MSVC)
 endif()
 
 # [CHOSEN, not recovered] How vehicles get along: slopes, gears and the speed that is shown (docs/retail-fixes.md). Content-free.
-foreach(bf2_drive_check slope_pull speedometer)
+foreach(bf2_drive_check slope_pull speedometer drive_fixes)
     add_executable(bf2_${bf2_drive_check}_check EXCLUDE_FROM_ALL Code/Tests/${bf2_drive_check}.cpp)
     bf2_configure_cpp_target(bf2_${bf2_drive_check}_check)
     bf2_set_platform_compat(bf2_${bf2_drive_check}_check)
