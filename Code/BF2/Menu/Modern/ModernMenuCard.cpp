@@ -1011,6 +1011,11 @@ void Card::whole()
 
 void Card::rests()
 {
+    // What was going to fade away would stay for ever, for the next page tells nothing of it.
+    m_rings.clear();
+    m_ringGlides.clear();
+    m_goneAt.clear();
+    m_model.DirtyVariable("cardRings");
     whole();
     m_zoom = m_toZoom;
     m_x = m_toX;
