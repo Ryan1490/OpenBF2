@@ -17,6 +17,7 @@
 
 #if defined(BF2_IMAGE_EDITOR) && BF2_IMAGE_EDITOR
 
+#include "FastLightmapTrace.h"
 #include "LightmapGeneration.h"
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../../Core/ConsoleObjects.h"
@@ -93,6 +94,7 @@ void consoleCreateLight()
 void setRenderTerrain(bool value) { generator()->m_renderTerrain = value; }
 void setResolutionModifier(float value) { generator()->m_resolutionModifier = value; }
 void setLogPath(const std::string& value) { generator()->m_logPath = value.c_str(); }
+std::string consoleFastTraceReport() { return fastLightmapTraceReport(); }
 std::string getLogPath() { return std::string(generator()->m_logPath.c_str()); }
 
 BF2_CONSOLE_OBJECT("LightmapGeneration", 2, 0)
@@ -164,6 +166,20 @@ BF2_CONSOLE_FIELD(lightmapFormat, int, generator(), m_lightmapFormat, kLightmapG
 BF2_CONSOLE_FIELD(skyWhite, float, generator(), m_skyWhite, kLightmapGenerationConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(useLog, std::string, generatorExists(), getLogPath(), setLogPath,
                         kLightmapGenerationConsoleTag)
+// [CHOSEN, not recovered] The fast trace's switches, its scene files and what its last run did (FastLightmapTrace.h);
+// the 2006 editor had none of them.
+BF2_CONSOLE_PROPERTY_FN(fastTrace, bool, true, fastLightmapTraceEnabled(), setFastLightmapTraceEnabled,
+                        kLightmapGenerationConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(fastTraceKeepLampLight, bool, true, fastLightmapTraceKeepsLampLight(),
+                        setFastLightmapTraceKeepsLampLight, kLightmapGenerationConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(fastTraceSceneBefore, std::string, true, fastLightmapTraceSceneBefore(),
+                        setFastLightmapTraceSceneBefore, kLightmapGenerationConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(fastTraceSceneAfter, std::string, true, fastLightmapTraceSceneAfter(),
+                        setFastLightmapTraceSceneAfter, kLightmapGenerationConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(fastTraceOldLightmaps, std::string, true, fastLightmapTraceOldLightmaps(),
+                        setFastLightmapTraceOldLightmaps, kLightmapGenerationConsoleTag)
+BF2_CONSOLE_METHOD_0_RET_STATIC_ACTIVE(fastTraceReport, consoleFastTraceReport, std::string, true,
+                                       kLightmapGenerationConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(light.direction, Vec3, currentLightExists(),
                         currentLight()->getDirection(), currentLight()->setDirection,
                         kLightmapGenerationConsoleTag)
