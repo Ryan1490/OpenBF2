@@ -3461,3 +3461,14 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Retail clients:** They send places on the map.
 - **Source:** `Code/BF2/Game/Common/ClientEventRefusal.h`, `Code/BF2/Game/GameEvents/ArtilleryEvent.cpp`, `CommanderCamEvent.cpp`,
   `DropVehicleEvent.cpp`, `IssueSquadOrderEvent.cpp`, `SupplyDropEvent.cpp`, `UAVEvent.cpp`; `Code/Tests/client_packets.cpp`
+
+### The search for a way out of a cluster ends at its last portal
+
+- **Retail:** `ClusterNodeManager::getNeighbourOfNode` steps to the next portal and reads it before it checks that there is one. For the last
+  cluster and the last kind of vehicle that record lies behind the table of portals. The result is thrown away, so this only ends the server
+  when nothing is mapped there.
+- **OpenBF2:** It checks first.
+- **Seen:** With AddressSanitizer on Berezan_Island of AIX, 32 players, bots.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterNodeManager.cpp`
