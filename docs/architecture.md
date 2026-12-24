@@ -1248,15 +1248,24 @@ single-subject template use `ObjectTemplate.soundCategory ambience` and
 `vegetation`. Use `bed` to preserve the original level. The three internal
 template bits used for explosion bass carry the control only for Ambience.
 There is no new virtual method or file format. `sound.setProperty "local-ambience" 0`
-disables both observations and gain changes. Disabling the sound rework does the same.
+disables observation, timing and wind adjustments as well as local gain changes.
+Disabling the sound rework does the same.
 
 At audio ticks the OpenAL voice reports nearby audible weapon events and blasts.
 A moving aircraft loop above the listener can also disturb wildlife. The engine
 retains sixteen neighbourhoods, keyed by distance in three dimensions. A 2D
-ambient samples the listener position, a 3D source its own. Wind and foliage
-follow the existing shelter signal. No additional rays, voices or object scans
-are needed. The effect changes gain only, so authored timing, object stops and
-the weather and speed loops remain independent.
+ambient samples the listener position, a 3D source its own. Independent wildlife
+playlists check up to eight alternatives for duplicate file references. Only
+unattached wildlife loops outside zones with no parameter drivers, explicit
+intro and outro markers and a loop of at least two seconds qualify for a
+0–2 tick onset offset and up to 0.6% rate variation. Existing seeds supply
+both variations. Markers and object stops remain under the author's control.
+
+At each audio update the client combines the existing shelter and seat signals
+with height above terrain or water, facing, and the global weather wind.
+The internal `listener-air` value scales map wind and foliage. The seat still
+gates the separate travel loop. The loop fades at 0.35 m/s or below even in
+strong weather. No additional rays, voices or object scans are needed.
 
 `EngineSound::driveState` is a client snapshot for the current engine update,
 after computing the normalized audio RPM. Supply the actual wheel material or a
