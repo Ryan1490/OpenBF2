@@ -7,6 +7,7 @@
 #include "INetworkable.h"
 #include "INetworkableObject.h"
 #include "NetworkableInfo.h"                      // INetworkableInfo::getForceNetworkableId
+#include "../../Core/ContentError.h"
 #include "../../Core/Debug.h"
 #include "../../Core/EventManager.h"
 #include "../../Core/Ids.h"
@@ -307,8 +308,13 @@ unsigned short NetworkManager::analyseObject(world::IObject* object, unsigned sh
             }
             else
             {
-                Debug(DEBUGTYPE_6, "IO/Network/NetworkManager.cpp", 706, __FUNCTION__)
-                    << "PCO of template " << L::objectTemplate(pcoObject)->getName() << " is not networkable.";
+                // [CHOSEN, not recovered] Retail fix "A vehicle that is not whole does not end the game" (docs/retail-fixes.md). Retail: Error, and the seats after
+                // this one take the plan of their neighbour. Its own is empty, so that nothing of it is sent.
+                reportContentError("IO/Network/NetworkManager.cpp", 706,
+                                   std::string("PCO of template ") + L::objectTemplate(pcoObject)->getName().c_str() + " is not networkable.");
+                DescDescriptor none;
+                none.dword0 = 0;
+                plan.push_back(none);
             }
         }
         ObjectDescriptor objectDescriptor;

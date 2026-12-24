@@ -986,7 +986,8 @@ Bot* BotManager::getBotFromId(unsigned int id) const
 // ELF 0x3E0A80
 Bot* BotManager::getBotFromPlayerId(int playerId) const
 {
-    if (m_botByPlayerId[playerId] == -1)
+    // [CHOSEN, not recovered] Retail fix "No bot has a player id below zero" (docs/retail-fixes.md). Retail read what lies in front of the array.
+    if (playerId < 0 || static_cast<std::size_t>(playerId) >= m_botByPlayerId.size() || m_botByPlayerId[playerId] == -1)
         return 0;
 
     // the same element, read A second time.
