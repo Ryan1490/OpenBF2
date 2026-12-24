@@ -451,6 +451,7 @@ for %%F in (%SOURCES2%) do (
 rem Second loop continues the same OBJN so object numbering stays unique across both lists.
 if defined DX11_LINK for %%F in (%SOURCES3%) do (
     set /a OBJN+=1
+    if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
     cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
     if errorlevel 1 (
         set /a BAD+=1
@@ -462,6 +463,7 @@ if defined DX11_LINK for %%F in (%SOURCES3%) do (
 )
 if defined DX11_LINK for %%F in (%SOURCES4%) do (
     set /a OBJN+=1
+    if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
     cl %FLAGS% /DBF2_D3DX_PORT=1 /DNOMINMAX /FI"%BF2%\Platform\Gfx11\d9\D9D3dxNames.h" /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
     if errorlevel 1 (
         set /a BAD+=1
