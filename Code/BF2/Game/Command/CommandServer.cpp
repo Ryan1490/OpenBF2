@@ -5,6 +5,7 @@
 
 #include "AssetEngine.h"
 #include "CommandEngine.h"
+#include "Flights.h"
 #include "../Common/DataBlockManager.h"
 #include "../Common/IClientConnection.h"
 #include "../GameLogic/CombatArea.h"
@@ -29,6 +30,7 @@
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
+#include "../Objects/PlayerControlObjectTemplate.h"
 #include "../Objects/RemoteControlledObjectTemplate.h"
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
@@ -406,6 +408,7 @@ State stateFor(world::IPlayer* player)
             down.seconds = static_cast<int>(std::ceil(std::max((*it)->getManDownTimeLeft(), 0.0f)));
             state.downs.push_back(down);
         }
+    tellFlights(*player, state);
     return state;
 }
 
@@ -422,6 +425,8 @@ std::string newsOf(State state)
         state.advice[i].left = 0;
     for (std::size_t i = 0; i < state.squads.size(); ++i)
         state.squads[i].seconds = 0;
+    for (std::size_t i = 0; i < state.zones.size(); ++i)
+        state.zones[i].left = state.zones[i].left > 0 ? 1 : state.zones[i].left;
     state.reach.seconds = state.reach.seconds > 0 ? 1 : 0;
     return write(state);
 }
@@ -499,6 +504,8 @@ AssetCase caseOf(int team, const AssetSheet& sheet)
     now_.stands = post < 0 || stands(team, post);
     now_.cut = !now_.stands && isCut(team, post);
     now_.near = sheet.from == FromAnywhere || side.reach == AtPost || (sheet.from == FromLink && side.reach == InTouch);
+    now_.busyFor = busyFor(team, sheet.group);
+    now_.busy = now_.busyFor > 0.0f;
     return now_;
 }
 
@@ -594,14 +601,17 @@ public:
         answer.why = lost ? isCut(team, post) ? "flag" : "destroyed" : away ? "far" : ready ? "" : "cooldown";
     }
 
-    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& notches)
+    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& notches, int squad)
     {
         AssetAnswer answer;
         assetOf(team, asset, answer);
         if (!answer.ready)
             return answer.why;
-        choose(team, notches);
-        const char* const why = asset < kAssets ? useOriginal(team, asset, at) : begin(team, book().all()[asset], notches, at, squads()->getCommander(team));
+        const AssetSheet& sheet = book().all()[asset];
+        const bool flies = sheet.kind == KindRecon || sheet.kind == KindJam;
+        choose(team, notches, sheet.follow > 0.0f && squad > 0 && squad < 10 ? squad : 0);
+        const char* const why = asset < kAssets ? useOriginal(team, asset, at)
+                              : flies ? takeOff(team, asset, sheet, notches, at, chosenSquad(team)) : begin(team, sheet, notches, at, squads()->getCommander(team));
         if (!why && asset >= kAssets)
             used(team, asset, 60.0f);
         choose(team, std::vector<int>());       // it was for this one alone
@@ -672,8 +682,16 @@ public:
         all.clear();
         const world::CommanderToolState* const tools =
             isTeam(team) && world::commanderToolsManager ? world::commanderToolsManager->getToolStateForTeam(team) : 0;
+        if (!tools)
+            return;
+        decoysFor(team, all);
+        // docs/ability-radar.md: what the server has measured for that side, which is what its players see.
+        const bool measured = droneSees(team, all);
+        std::set<int> told;
+        for (std::size_t i = 0; i < all.size(); ++i)
+            told.insert(all[i].player);
         Vec3 drone = {0.0f, 0.0f, 0.0f};
-        const bool sees = tools && tools->getUAVActive(&drone), scans = tools && tools->getScanActive();
+        const bool sees = tools->getUAVActive(&drone) && !measured, scans = tools->getScanActive();
         if (!sees && !scans)
             return;
         const std::list<world::IPlayer*>& enemies = world::playerManager->getPlayers(3 - team);
@@ -685,6 +703,8 @@ public:
                 continue;
             Sighting one;
             one.at = world::getRootParent(vehicle)->getAbsolutePosition();
+            if (told.count(enemy->getId()) || hiddenFrom(team, one.at))
+                continue;
             const float x = one.at.x - drone.x, z = one.at.z - drone.z;
             one.wide = !(sees && x * x + z * z < gameLogic->getUAVRadius() * gameLogic->getUAVRadius());
             if (one.wide && !scans)
@@ -696,6 +716,20 @@ public:
     }
 
     virtual float scanSeconds() { return gameLogic ? gameLogic->getSatelliteScanVisibleTime() : 0.0f; }
+
+    virtual int dropKind(int team, int asset)
+    {
+        const std::vector<AssetSheet>& all = book().all();
+        const bool drops = isTeam(team) && asset >= 0 && asset < static_cast<int>(all.size()) && all[asset].kind == KindDrop;
+        world::IObjectTemplate* const made = drops && world::objectTemplateManager ? world::objectTemplateManager->getTemplate(all[asset].object[team - 1]) : 0;
+        if (made && made->getClassID() == world::CID_SupplyObjectTemplate)
+            return DropSupplies;
+        world::PlayerControlObjectTemplate* const rides = made ? static_cast<world::PlayerControlObjectTemplate*>(made->queryImplementation(world::CID_PlayerControlObjectTemplate)) : 0;
+        return !rides ? DropOther : rides->getVehicleType() == 9 ? DropWeapon : DropRide;       // 9: a gun that stands somewhere (docs/ability-radar.md)
+    }
+
+    virtual void threats(int team, std::vector<Threat>& all) { threatsOf(team, all); }
+    virtual bool isJammed(int team) { return isTeam(team) && jamsFor(3 - team, 10.0); }
 
     virtual int commanderOf(int team)
     {
@@ -847,16 +881,25 @@ private:
         const int asset = order.own.empty() ? order.asset : book().indexOf(order.own);
         if (asset < 0)
             return "none";
-        if (!order.hasPlace && asset != AssetScan)
-            return "place";
-        const Vec3 at = {order.x, order.y, order.z};
         const AssetSheet& sheet = book().all()[asset];
+        Vec3 at = {order.x, order.y, order.z};
+        if (order.follows > 0)
+        {
+            if (!(sheet.follow > 0.0f))
+                return "place";
+            world::IPlayer* const head = headOf(team, order.follows);
+            if (!head)
+                return "nobody";
+            at = world::getRootParent(head->getVehicle())->getAbsolutePosition();
+        }
+        else if (!order.hasPlace && asset != AssetScan)
+            return "place";
         if (order.hasPlace && !isInside(at))
             return "place";
         if (sheet.safe > 0.0f && nearBase(3 - team, at, sheet.safe))
             return "base";
         s_sides[team - 1].gesture = now();
-        return useAsset(team, asset, at, order.notches);
+        return useAsset(team, asset, at, order.notches, order.follows);
     }
 
     // The bases that cannot be taken: nothing falls into them.
@@ -994,6 +1037,8 @@ void follow()
         if (time < s_followed || time - s_followed > 0.5)
             s_readers.clear();              // another level: a client forgets when it leaves one, and everybody hears the first word again
     }
+    if (!s_anew && bookIsStale())           // a rule of the match has been changed under way
+        readAgainAssets();
     if (s_anew)
     {
         bookOfLevel();                      // docs/command-assets.md
@@ -1004,6 +1049,7 @@ void follow()
     s_anew = false;
     s_followed = time;
     followFalling(time);
+    followFlights(time);
     lookAtPosts();
     followPosts(time);
     followReach(time);
@@ -1054,6 +1100,12 @@ bool mayUse(int team, int asset)
     if (reach != AtPost)
         desk()->assetOf(team, asset, answer);
     return !(answer.left > 0.0f);           // the original waits only half as long for the next one
+}
+
+bool postServesFor(int team, const std::string& needs)
+{
+    const int post = postNamed(needs);
+    return post < 0 || stands(team, post);
 }
 
 bool seesCameras(int team)

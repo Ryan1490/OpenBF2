@@ -1,6 +1,8 @@
 // Runtime ability flags and radar settings.
 
+#include "AbilityRadar.h"
 #include "AbilityGLComp.h"
+#include "AbilityRadarRuntime.inl"
 
 #include "../AbilityGLCompTemplate.h"
 #include "../../../Core/Ids.h"
@@ -18,10 +20,9 @@ AbilityGLComp::AbilityGLComp(AbilityGLCompTemplate* objectTemplate)
 {
 }
 
-// vptr store only; no members need teardown.
-AbilityGLComp::~AbilityGLComp()
-{
-}
+// [CHOSEN, not recovered] Also cover components released without entering the cache.
+AbilityGLComp::~AbilityGLComp() { radar::detach(this); }
+void AbilityGLComp::destroy() { radar::detach(this); }
 
 // IBase - the standard component quartet (0x8216990 / 0x82169A0 / 0x82169B0 / 0x82169F0).
 // release() dispatches the deleting destructor through the vtable (+0x40, the Itanium D0), and
@@ -52,7 +53,11 @@ void* AbilityGLComp::queryInterface(unsigned int iid) const
 unsigned int AbilityGLComp::getInterfaceID() const  { return IID_IAbilityGLComp; }
 
 // the base default is empty; this override stores the object, same as setObject.
-void AbilityGLComp::init(IObject* object)       { m_object = object; }
+void AbilityGLComp::init(IObject* object)
+{
+    m_object = object;
+    radar::attach(this, m_template, object);
+}
 void AbilityGLComp::setObject(IObject* object)  { m_object = object; }
 IObject* AbilityGLComp::getObject() const       { return m_object; }
 

@@ -96,6 +96,11 @@ struct Refusal { std::string what, why; };
 // still has; x, z: the installation that is nearest to him, if one stands.
 struct ReachState { int level = 2; int post = 0, link = 0, seconds = 0; bool stands = false; int x = 0, z = 0; };
 
+// docs/command-assets.md: what is jammed for this player now. camera: the picture that he looks at, from above or through the eyes of somebody.
+struct JamState { bool map = false, lock = false, camera = false; };
+// A jammed place, for who commands, and for the whole side that jams. other: it is the enemy's, and as wide as he is known to be about; left: seconds, -1: not known.
+struct ZoneState { int id = 0; bool other = false; int x = 0, z = 0, radius = 0, left = -1; std::string effect; int squad = 0; };
+
 struct State
 {
     bool speaks = false;                    // false: the server does not know any of this
@@ -103,6 +108,9 @@ struct State
     int assist = 2;                         // what the AI does beside a player at the post: 0 nothing .. 3 decides; -1: there is none
     ReachState reach;
     bool cameras = true;                    // whether the cameras of the mates can be looked through now (docs/cameras.md)
+    bool measured = false;                  // what the drone of his side sees comes as measurements of the server (docs/ability-radar.md): the map marks nobody by itself
+    JamState jam;
+    std::vector<ZoneState> zones;
     std::vector<PostState> posts;
     std::vector<TimerState> timers;
     std::vector<OwnState> owns;
@@ -121,6 +129,16 @@ inline std::string write(const State& state)
     out << "commander " << (state.botCommands ? "bot" : "-") << ' ' << state.assist << '\n';
     if (!state.cameras)
         out << "cameras 0\n";
+    if (state.measured)
+        out << "measured 1\n";
+    if (state.jam.map || state.jam.lock || state.jam.camera)
+        out << "jam " << (state.jam.map ? 1 : 0) << ' ' << (state.jam.lock ? 1 : 0) << ' ' << (state.jam.camera ? 1 : 0) << '\n';
+    for (std::size_t i = 0; i < state.zones.size(); ++i)
+    {
+        const ZoneState& one = state.zones[i];
+        out << "zone " << one.id << ' ' << (one.other ? "other" : "own") << ' ' << one.x << ' ' << one.z << ' ' << one.radius << ' ' << one.left << ' ' << word(one.effect) << ' '
+            << one.squad << '\n';
+    }
     if (state.reach.post > 0)
         out << "reach " << state.reach.level << ' ' << state.reach.post << ' ' << state.reach.link << ' ' << state.reach.seconds << ' ' << (state.reach.stands ? 1 : 0) << ' '
             << state.reach.x << ' ' << state.reach.z << '\n';
@@ -215,6 +233,23 @@ inline bool read(const std::string& text, State& state)
         }
         else if (what == "cameras" && words.size() >= 2)
             next.cameras = words[1] != "0";
+        else if (what == "measured" && words.size() >= 2)
+            next.measured = words[1] != "0";
+        else if (what == "jam" && words.size() >= 4)
+        {
+            next.jam.map = words[1] == "1";
+            next.jam.lock = words[2] == "1";
+            next.jam.camera = words[3] == "1";
+        }
+        else if (what == "zone" && words.size() >= 9)
+        {
+            ZoneState one;
+            int* const values[] = {&one.x, &one.z, &one.radius, &one.left};
+            one.other = words[2] == "other";
+            one.effect = words[7] == "-" ? std::string() : words[7];
+            if (link::whole(words[1], one.id) && link::wholes(words, 3, values, 4) && link::whole(words[8], one.squad) && one.radius > 0 && next.zones.size() < 8)
+                next.zones.push_back(one);
+        }
         else if (what == "reach" && words.size() >= 8)
         {
             ReachState one;
@@ -331,6 +366,7 @@ struct Order
     int post = PostGuns;                    // OrderFirst
     int asset = AssetScan;                  // OrderAsset; -1: one of the mod, by its name
     std::string own;
+    int follows = 0;                        // a squad that it goes along with, instead of a place
     std::vector<int> notches;               // of its dials, in their order; what is not there stands as the mod has set it
 };
 
@@ -371,6 +407,14 @@ inline bool isName(const std::string& text)
     for (std::size_t i = 0; i < text.size(); ++i)
         if (!((text[i] >= 'a' && text[i] <= 'z') || (text[i] >= '0' && text[i] <= '9') || text[i] == '_' || text[i] == '-' || text[i] == '.'))
             return false;
+    return true;
+}
+// "s3"
+inline bool squad(const std::string& text, int& number)
+{
+    if (text.size() != 2 || text[0] != 's' || text[1] < '1' || text[1] > '9')
+        return false;
+    number = text[1] - '0';
     return true;
 }
 // "1,0,2"
@@ -456,9 +500,9 @@ inline bool read(const std::string& line, Order& order)
         next.asset = numberOf(assetName, kAssets, words[1]);
         if (next.asset < 0 && link::isName(words[1]))
             next.own = words[1];
-        const bool dials = count >= 3 && words[count - 1].find('/') == std::string::npos;       // "1,0,2", the last word: a place has strokes
+        const bool dials = count >= 3 && words[count - 1].find('/') == std::string::npos && words[count - 1][0] != 's';     // "1,0,2", the last word: a place has strokes
         const std::size_t told = dials ? count - 1 : count;
-        good = (next.asset >= 0 || !next.own.empty()) && (told >= 3 ? link::place(words[2], next) : next.asset == AssetScan)
+        good = (next.asset >= 0 || !next.own.empty()) && (told >= 3 ? link::place(words[2], next) || link::squad(words[2], next.follows) : next.asset == AssetScan)
                && (!dials || link::notches(words[count - 1], next.notches));
     }
     if (good)
@@ -497,6 +541,8 @@ inline std::string write(const Order& order)
     case OrderFirst: out << "first " << postName(order.post); break;
     case OrderAsset:
         out << "asset " << (order.own.empty() ? std::string(assetName(order.asset)) : order.own) << at.str();
+        if (order.follows > 0 && !order.hasPlace)
+            out << " s" << order.follows;
         for (std::size_t i = 0; i < order.notches.size(); ++i)
             out << (i ? "," : " ") << order.notches[i];
         break;

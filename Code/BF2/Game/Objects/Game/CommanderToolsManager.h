@@ -81,6 +81,7 @@ class CommanderToolsManager : public IEventListener
 public:
     CommanderToolsManager();
 
+    void endUAV(int team);                                  // [CHOSEN, not recovered] docs/command-assets.md: its craft has been shot down. What it needs until the next one goes on
     bool startScan(int team);                               // [CHOSEN, not recovered] docs/command-assets.md: with what the mod has written for it
 
     // IEventListener has no virtual destructor. Declaration order therefore fixes the recovered

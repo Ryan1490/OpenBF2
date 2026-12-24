@@ -20,14 +20,17 @@ const AssetBook& book();                            // of this level
 void readBook();                                    // Menu/Command/*.con and Command/*.con of the mod, then Command/*.con of the level
 void bookOfLevel();                                 // likewise, if another level has been loaded since
 void readAgainAssets();                             // from the console: the files again, and everybody is told
+void bookIsOld();                                   // a rule of the match has changed what there is: likewise, as soon as the server goes on
+bool bookIsStale();
 std::string bookText();                             // of a kBookBlock; empty: there is nothing to tell
 void usesAnew(double time);                         // a round begins: nobody has used anything
 const AssetUse& useOf(int team, int asset);
 double roundBegan();
 
 // What a page has chosen for the next use of that side; whoever asks in another way has it as the mod has set it.
-void choose(int team, const std::vector<int>& notches);
+void choose(int team, const std::vector<int>& notches, int squad = 0);           // squad: that it goes along with
 const std::vector<int>& chosen(int team);
+int chosenSquad(int team);
 // How long what is begun now goes on.
 float lasting(int team, int asset, const char* what, float original);
 // It has just been used. Seconds until the next one: `running`, and what the mod has written or `original` after that.

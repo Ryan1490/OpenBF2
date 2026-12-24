@@ -24,6 +24,8 @@
 #include "../IPlayer.h"
 #include "../RemoteControlledObjectTemplate.h"
 #include "RemoteControlledObject.h"
+#include "UAVVehicleManager.h"           // [CHOSEN, not recovered] docs/command-assets.md
+#include "../../Command/Flights.h"
 #include "../../../Scene/Object/PlayerManager.h"
 
 #include <cmath>
@@ -471,6 +473,11 @@ void CommanderToolsManager::handleUAVEvent(const Vec3& position, int team)
 
     // BF2.exe 0x5C6CC9..0x5C6CDE copies the position before notifying players.
     Vec3 payload = position;
+    // [CHOSEN, not recovered] docs/command-assets.md. A page and a bot do not send event 17: without this their drone had no craft.
+    if (uavVehicleManager && !uavVehicleManager->hasUAVVehicle(team))
+        uavVehicleManager->createUAVVehicle(payload, team);
+    payload = position;
+    command::droneFlies(team, position, m_teamStates[team - 1].m_uavActiveTime);
     const std::list<IPlayer*>& players = playerManager->getPlayers(team);
     for (std::list<IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
     {
@@ -492,6 +499,13 @@ void CommanderToolsManager::handleUAVEvent(const Vec3& position, int team)
         eventManager->postEvent(ECHud, 40u, &payload, 0.0f);
     }
 #endif
+}
+
+// [CHOSEN, not recovered] docs/command-assets.md
+void CommanderToolsManager::endUAV(int team)
+{
+    if (static_cast<unsigned int>(team - 1) <= 1u)
+        m_teamStates[team - 1].m_uavActiveTime = 0.0f;
 }
 
 // [CHOSEN, not recovered] docs/command-assets.md

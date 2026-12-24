@@ -4,6 +4,7 @@
 #define GAME_OBJECTS_GAME_UAVVEHICLEMANAGER_H
 
 #include "../../../Math/Vec3.h"
+#include <string>
 #include "../../IEventListener.h"
 
 namespace dice {
@@ -27,8 +28,13 @@ public:
     void removeAll();
     void removeUAVVehicle(int team);
     void update(float deltaTime);
-    void createUAVVehicle(Vec3& position, int team);
+    // [CHOSEN, not recovered] docs/command-assets.md: `model`, another craft than that of UAVControlObject.
+    void createUAVVehicle(Vec3& position, int team, const std::string& model = std::string());
     void initUAVVehicle(int team);
+    bool hasUAVVehicle(int team) const                      // [CHOSEN, not recovered] docs/command-assets.md: the pointer alone is kept too long
+    {
+        return static_cast<unsigned int>(team - 1) <= 1u && m_uavActive[team - 1];
+    }
 
     // [CHOSEN] typed view replacing UAVVehicle.cpp's old TU-local layout declaration.
     UAVVehicle* getUAVVehicleForTeam(int team) const

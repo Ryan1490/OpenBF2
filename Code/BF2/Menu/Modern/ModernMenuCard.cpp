@@ -174,9 +174,13 @@ void Card::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("high", &ShownRing::high);
         one.RegisterMember("label", &ShownRing::label);
         one.RegisterMember("limit", &ShownRing::limit);
+        one.RegisterMember("jam", &ShownRing::jam);
+        one.RegisterMember("foe", &ShownRing::foe);
     }
     model.RegisterArray<std::vector<ShownRing>>();
     model.Bind("cardRings", &m_rings);
+    model.Bind("cardJammed", &m_jammed);
+    model.Bind("cardSnow", &m_snow);
     model.Bind("cardIsLive", &m_isLive);
     if (auto one = model.RegisterStruct<ShownWay>())
     {
@@ -1059,6 +1063,14 @@ void Card::people(const std::vector<CardPerson>& people)
         tellPerson();
 }
 
+void Card::jammed(bool on)
+{
+    if (on == m_jammed)
+        return;
+    m_jammed = on;
+    m_model.DirtyVariable("cardJammed");
+}
+
 void Card::rings(const std::vector<CardRing>& rings)
 {
     std::vector<ShownRing> now;
@@ -1071,12 +1083,15 @@ void Card::rings(const std::vector<CardRing>& rings)
             one.top = part(m_card->down(ring.z) - size);
             one.wide = one.high = part(2.0 * size);
             one.label = ring.label;
+            one.tone = ring.tone;
             one.limit = ring.tone == "limit";
+            one.jam = ring.tone == "jam";
+            one.foe = ring.tone == "foe";
             now.push_back(one);
         }
     bool same = now.size() == m_rings.size();
     for (std::size_t i = 0; same && i < now.size(); ++i)
-        same = now[i].left == m_rings[i].left && now[i].top == m_rings[i].top && now[i].wide == m_rings[i].wide && now[i].label == m_rings[i].label;
+        same = now[i].left == m_rings[i].left && now[i].top == m_rings[i].top && now[i].wide == m_rings[i].wide && now[i].label == m_rings[i].label && now[i].tone == m_rings[i].tone;
     if (same)
         return;
     m_rings.swap(now);
@@ -1895,6 +1910,13 @@ void Card::tellFlag(int flag)
 // By equal parts of the ground that is seen, so that the point which was zoomed to stays below the pointer on the way.
 void Card::move(double seconds)
 {
+    m_snowFor += seconds;
+    if (m_jammed && m_snowFor > 0.09)
+    {
+        m_snowFor = 0.0;
+        m_snow = (m_snow + 1) % 4;
+        m_model.DirtyVariable("cardSnow");
+    }
     readPhotos();
     measure();
     slide(seconds);

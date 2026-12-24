@@ -18,6 +18,7 @@
 #include "../../IGameLogic.h"
 #include "../../Main/Game.h"
 #include "../../../Core/EventManager.h"
+#include "../../../Core/Ids.h"
 #include "../../../Core/IBase.h"
 #include "../../../IO/Network/INetworkable.h"
 #include "../../../Physics/HeightmapCluster.h"
@@ -135,7 +136,9 @@ void UAVVehicleManager::handleEvent(EventCategory category, unsigned int id,
     {
         CommanderToolNotification* const notification =
             static_cast<CommanderToolNotification*>(userData);
-        createUAVVehicle(notification->position, notification->id);
+        // [CHOSEN, not recovered] docs/command-assets.md. CommanderToolsManager has it made with its launch, whoever asked; and one of ours may be up already.
+        if (notification->id >= 1 && notification->id <= 2 && !m_uavActive[notification->id - 1])
+            createUAVVehicle(notification->position, notification->id);
     }
 }
 
@@ -147,7 +150,7 @@ void UAVVehicleManager::update(float deltaTime)
         m_uavVehicles[1]->update(deltaTime);
 }
 
-void UAVVehicleManager::createUAVVehicle(Vec3& position, int team)
+void UAVVehicleManager::createUAVVehicle(Vec3& position, int team, const std::string& model)
 {
     RemoteControlledObjectTemplate* const controlTemplate =
         static_cast<RemoteControlledObjectTemplate*>(
@@ -156,7 +159,10 @@ void UAVVehicleManager::createUAVVehicle(Vec3& position, int team)
         return;
 
     IObjectTemplate* const vehicleTemplate =
-        objectTemplateManager->getTemplate(controlTemplate->uavVehicleTemplate);
+        objectTemplateManager->getTemplate(model.empty() ? controlTemplate->uavVehicleTemplate : model);
+    // [CHOSEN, not recovered] A mod may have no such craft: retail makes an object of nothing.
+    if (!vehicleTemplate || vehicleTemplate->getClassID() != CID_UAVVehicleTemplate)
+        return;
     Vec3 rotation;
     rotation.x = 0.0f;
     rotation.y = 0.0f;
@@ -164,6 +170,8 @@ void UAVVehicleManager::createUAVVehicle(Vec3& position, int team)
 
     m_uavVehicles[team - 1] = static_cast<UAVVehicle*>(
         game->createObjectOnAllClients(vehicleTemplate, position, rotation, true, 0, 0));
+    if (!m_uavVehicles[team - 1])                           // [CHOSEN, not recovered] likewise
+        return;
     initUAVVehicle(team);
 
     int payload[2];

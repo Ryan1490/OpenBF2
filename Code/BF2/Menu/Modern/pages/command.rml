@@ -129,7 +129,7 @@
 				<div class="cmdToolRail"><div class="cmdToolPart" data-style-width="one.part"></div></div>
 			</div>
 			<div id="cmdDials" data-if="cmdDials.size &gt; 0">
-				<div class="cmdDial" data-for="dial, d : cmdDials"><div class="cmdDialName">{{dial.name}}</div><div class="cmdNotch" data-for="notch, n : dial.notches" data-class-on="notch.on" data-event-click="cmdDial(d, n)">{{notch.name}}</div></div>
+				<div class="cmdDial" data-for="dial, d : cmdDials" data-class-many="dial.notches.size &gt; 4"><div class="cmdDialName">{{dial.name}}</div><div class="cmdNotch" data-for="notch, n : dial.notches" data-class-on="notch.on" data-event-click="cmdDial(d, n)">{{notch.name}}</div></div>
 				<div class="cmdSoft">{{cmdCost}}</div>
 			</div>
 		</div>

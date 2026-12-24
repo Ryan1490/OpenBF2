@@ -81,7 +81,7 @@ struct ShownPerson                          // on the page of his squad: where t
     bool        beyond = false;             // near the right edge of the map: what is written there goes to the left
 };
 
-struct ShownRing { Rml::String left, top, wide, high, label; bool limit = false; };     // limit: a line alone
+struct ShownRing { Rml::String left, top, wide, high, label, tone; bool limit = false, jam = false, foe = false; };     // limit: a line alone; foe: what the enemy jams, about there
 
 struct ShownWay { Rml::String path, left, top, label; int step = 0; bool faint = false; };      // left, top: of the label, in its middle
 
@@ -109,6 +109,7 @@ public:
     void places(const std::vector<SpawnPlace>& places, int chosen, const std::function<void(int group)>& choose);
     void people(const std::vector<CardPerson>& people);
     void rings(const std::vector<CardRing>& rings);
+    void jammed(bool on);                   // docs/command-assets.md: snow over it
     // On the page of the commander: a press on the map comes first to it, with the metres there, and is an order if it says so. `right`: of that button.
     void presses(const std::function<bool(double x, double z, bool right)>& press) { m_press = press; }
     void showAt(double x, double z);        // a place in the middle, closer than now
@@ -235,6 +236,9 @@ private:
     std::function<bool(double, double, bool)> m_press;
     bool pressedAt(double x, double y, bool right);         // 0 to 1 of the plan
     std::vector<ShownRing>        m_rings;
+    bool                          m_jammed = false;
+    int                           m_snow = 0;           // which way the snow lies now
+    double                        m_snowFor = 0.0;
     std::function<void(int, double, double)> m_draw;
     bool                          m_drawing = false;
     double                        m_lastX = 0.0, m_lastZ = 0.0;

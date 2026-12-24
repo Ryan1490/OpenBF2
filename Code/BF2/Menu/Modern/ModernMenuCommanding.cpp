@@ -24,6 +24,7 @@
 #include "../../Game/IGameLogic.h"
 #include "../../Game/Kits/SpawnCamera.h"
 #include "../../Game/Main/ViewNow.h"
+#include "../../Game/Objects/GameLogicComp/AbilityRadar.h"
 #include "../../Game/Objects/IObject.h"
 #include "../../Game/Objects/IObjectTemplate.h"
 #include "../../Game/Objects/IPlayer.h"
@@ -227,7 +228,10 @@ bool ownPart(int number, modernmenu::CommandAsset& one)
     const std::vector<command::AssetSheet>& all = command::sheets();
     const std::size_t place = number < 5 ? kAssetOfLink[number] : number;
     if (place >= all.size())
+    {
+        one.follow = number == modernmenu::CommandAsset::Drone && command::state().speaks ? 1.5 : 0.0;
         return true;                            // the server has said nothing: the five are as they are
+    }
     const command::AssetSheet& sheet = all[place];
     if (sheet.removed)
         return false;
@@ -248,8 +252,16 @@ bool ownPart(int number, modernmenu::CommandAsset& one)
     }
     else if (sheet.name != sheet.id)
         one.title = sheet.name;
-    if (told->why == "few" || told->why == "empty")
+    if (told->why == "few" || told->why == "empty" || told->why == "busy")
         one.why = told->why;
+    if (one.why == "busy")
+    {
+        one.left = command::secondsLeft(told->left);
+        one.whole = told->whole;
+    }
+    const bool flies = sheet.kind == command::KindRecon || sheet.kind == command::KindJam;
+    one.follow = sheet.follow > 0.0f ? sheet.follow : 0.0;
+    one.lasts = flies ? sheet.duration > 0.0f ? sheet.duration : 30.0 : 0.0;
     one.hint = sheet.hint;
     one.icon = sheet.icon;
     one.charges = told->charges;
@@ -324,7 +336,8 @@ void fillAssets(modernmenu::CommandScreen& now_)
     {
         modernmenu::CommandAsset one;
         one.number = static_cast<int>(place);
-        one.name = command::sheets()[place].kind == command::KindDrop ? "crate" : "artillery";     // its picture, if the mod has none
+        const int kind = command::sheets()[place].kind;             // its picture, if the mod has none
+        one.name = kind == command::KindDrop ? "crate" : kind == command::KindJam ? "jam" : kind == command::KindRecon ? "drone" : "artillery";
         if (ownPart(static_cast<int>(place), one))
             now_.assets.push_back(one);
     }
@@ -397,9 +410,27 @@ void fillMap(modernmenu::CommandScreen& now_, world::IPlayer& player, const spaw
         }
         now_.people.push_back(one);
     }
+    for (const world::radar::Point& at : world::radar::visible())      // what the server has measured for him: a place, and nobody's name
+        now_.people.push_back(modernmenu::CardPerson(at.x, at.z, std::string(), modernmenu::CardPerson::Enemy));
+    const command::State& told = command::state();
+    now_.jammed = told.jam.map;
+    bool goes = false;                          // the drone goes along with a squad: its circle is no longer where it began
+    for (const command::ZoneState& zone : told.zones)
+    {
+        modernmenu::CardRing ring;
+        ring.x = zone.x;
+        ring.z = zone.z;
+        ring.metres = zone.radius;
+        ring.tone = zone.other ? "foe" : zone.effect == "look" ? "drone" : "jam";
+        ring.what = zone.effect == "look" ? std::string() : zone.effect;
+        ring.squad = zone.squad;
+        ring.seconds = zone.left > 0 ? command::secondsLeft(zone.left) : 0;
+        now_.rings.push_back(ring);
+        goes = goes || (!zone.other && zone.effect == "look" && zone.id == 1000000 + command::AssetDrone);
+    }
     Vec3 drone = { 0.0f, 0.0f, 0.0f };
     float metres = 0.0f, left = 0.0f;
-    if (hudManager->droneNow(drone, metres, left))
+    if (!goes && hudManager->droneNow(drone, metres, left))
     {
         modernmenu::CardRing ring;
         ring.x = drone.x;
@@ -546,6 +577,12 @@ Backdrop feedNow()
     {
         feed.torn = dish < 0.25f ? 1.0f : 0.45f;
         feed.grain = (std::max)(feed.grain, dish < 0.25f ? 0.22f : 0.12f);
+    }
+    if (command::state().jam.camera)            // docs/command-assets.md: he looks at a place that the enemy jams, or through somebody who stands in one
+    {
+        feed.torn = 1.0f;
+        feed.grain = 0.85f;
+        feed.grey = 1.0f;
     }
     back.feeds = much > 0.0f || feed.torn > 0.0f || feed.tint[3] > 0.0f;
 
@@ -745,20 +782,21 @@ void order(const std::vector<int>& squads, int deed, double x, double z)
     }
 }
 
-void use(int asset, double x, double z, const std::vector<int>& notches)
+void use(int asset, double x, double z, const std::vector<int>& notches, int squad)
 {
     if (!hudManager || !self() || !self()->getIsCommander() || asset < 0)
         return;
-    if (!command::sheets().empty() && command::state().speaks)      // a server that has such a list takes it with the notches, and says why not
+    if ((!command::sheets().empty() || squad > 0) && command::state().speaks)       // a server that has such a list takes it with the notches, and says why not
     {
         const std::size_t place = asset < 5 ? kAssetOfLink[asset] : asset;
-        if (place >= command::sheets().size())
+        if (asset >= 5 && place >= command::sheets().size())
             return;
         command::Order order;
         order.kind = command::OrderAsset;
         order.asset = asset < 5 ? kAssetOfLink[asset] : -1;
         order.own = asset < 5 ? std::string() : command::sheets()[place].id;
-        order.hasPlace = order.asset != command::AssetScan;
+        order.follows = squad;
+        order.hasPlace = order.asset != command::AssetScan && squad <= 0;
         order.x = static_cast<float>(x);
         order.y = order.hasPlace ? spawning::groundAt(static_cast<float>(x), static_cast<float>(z)) : 0.0f;
         order.z = static_cast<float>(z);

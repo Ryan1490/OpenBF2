@@ -36,6 +36,12 @@ struct Sighting
     bool wide = false;                      // from the scan: only the commander sees it
 };
 
+// A missile has just found one of a side: what he hears in there anyway. squad: 0 for none.
+struct Threat { int squad = 0; Vec3 at = {0.0f, 0.0f, 0.0f}; float speed = 0.0f; double time = 0.0; };
+
+// What a drop of a mod brings.
+enum DropKind { DropOther, DropSupplies, DropRide, DropWeapon };
+
 // The orders that lie with a squad on the server, whoever gave them.
 struct SquadOrders
 {
@@ -74,11 +80,15 @@ public:
     // What there is: the five of the game, then those of the mod (docs/command-assets.md). Their place there is the number of an asset.
     virtual const std::vector<AssetSheet>& assets() = 0;
     virtual void assetOf(int team, int asset, AssetAnswer& answer) = 0;
-    // 0 when it is on its way, else why not. No message to the server: the original's is refused without a sender. `notches`: of its dials.
-    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& notches = std::vector<int>()) = 0;
+    // 0 when it is on its way, else why not. No message to the server: the original's is refused without a sender. `notches`: of its dials. `squad`: it goes along
+    // with that one, if it can (AssetSheet::follow); 0: it stays there.
+    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& notches = std::vector<int>(), int squad = 0) = 0;
     virtual void installations(std::vector<Installation>& all) = 0;
     virtual void sightings(int team, std::vector<Sighting>& all) = 0;
     virtual float scanSeconds() = 0;        // that a contact of the scan stays on the commander's map
+    virtual int  dropKind(int team, int asset) = 0;         // enum DropKind
+    virtual void threats(int team, std::vector<Threat>& all) = 0;           // of the last seconds
+    virtual bool isJammed(int team) = 0;    // their enemy jams, and they have had the time to find out
 
     virtual int commanderOf(int team) = 0;  // a player's number, -1 for none
     virtual bool isElecting(int team) = 0;  // a player has applied, and nobody has the post yet

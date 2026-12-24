@@ -288,6 +288,15 @@ modernmenu::FieldScreen field(const spawning::Help& help)
     now.roams = roams();
     if (lies())
         fillDown(now, *player);
+    const command::JamState& jam = command::state().jam;            // docs/command-assets.md
+    if ((jam.map || jam.lock) && player && player->getIsAlive() && spawning::interfaceDrawn())
+    {
+        float x = 0.0f, y = 0.0f, wide = 0.0f, high = 0.0f;
+        now.jamMap = jam.map && command::mapDrawnAt(x, y, wide, high);
+        now.jamLock = jam.lock;
+        now.mapX = x + 0.5 * wide;
+        now.mapY = y + 0.5 * high;
+    }
     if (!now.shown)
         return now;
     now.says = !player->getIsTalking() ? 0 : bf2VoipClient && bf2VoipClient->getUsingLeaderChannel() ? 2 : 1;

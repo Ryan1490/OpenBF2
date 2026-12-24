@@ -26,6 +26,7 @@ public:
     virtual void* queryInterface(unsigned int iid) const;
     virtual unsigned int getInterfaceID() const;                    // IID_IAbilityGLComp
     virtual void  init(IObject* object);                            // stores m_object
+    void destroy() override; // [CHOSEN, not recovered] stop on cache return
     virtual void  setObject(IObject* object);
     virtual IObject* getObject() const;
     virtual void  handleUpdate(float deltaTime);                    // empty

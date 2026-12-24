@@ -2,6 +2,8 @@
 // GameServer owns level loading, client admission, simulation and outgoing game state.
 // Keep the recovered lifecycle and dispatch ordering; method-level exceptions remain at their sites.
 
+#include "../Objects/GameLogicComp/AbilityRadar.h"
+#include <set>
 #if defined(__APPLE__) && !DEDICATED
 #include "../../Platform/macOS/Warmup.h"   // [CHOSEN] +warmupLevel (port addition)
 #endif
@@ -101,6 +103,7 @@
 #include "../Common/StringManager.h"           // StringReceivedEvent - handleNetworkEvent arm 11
 #include "../Weather/WeatherEngine.h"          // [CHOSEN, not recovered] docs/weather.md
 #include "../Common/DataBlockManager.h"        // DataBlockReadyEvent - handleDataBlock's node
+#include "../Command/Flights.h"
 #include "../Command/CommandServer.h"          // [CHOSEN, not recovered] docs/bot-commander.md
 #include <cstring>                             // strlen - arm 19's "\n"
 #include <cctype>                              // isupper / tolower - handleClientInfo's name hash
@@ -156,6 +159,10 @@
 
 namespace dice {
 namespace hfe {
+namespace {
+    // [CHOSEN, not recovered] #20. Connection lifetime, independent of player/round IDs.
+    std::set<const IClientConnection*> radarClients;
+}
 
 extern ServerSettings* serverSettings;      // ds:0x8AAB7A0 - attested type (ServerSettings::load)
 extern ReservedSlots*  reservedSlots;       // ds:0x8AAB768 - attested type (ReservedSlots::load)
@@ -551,6 +558,7 @@ bool GameServer::startServer(const std::string& a1, int port, int /* dead - neve
 
     if (!m_connections.empty())                             // the SGI-layout clear at 0x80A9F12
         m_connections.clear();
+    radarClients.clear();
 
     m_port = port;                                          // +0x94 - the first int argument
     if (m_netServer)
@@ -1074,6 +1082,13 @@ void GameServer::handleDataBlock(EventNode* node, void* /*data*/)
     const unsigned int blockEventId = block->m_blockEventId;
     const int          connectionId = block->m_connectionId;
 
+    if (blockEventId == world::radar::blockId)
+    {
+        IClientConnection* c = getClient(connectionId);
+        if (c && radarClients.count(c) && c->getPlayer())
+            world::radar::confirm(c->getPlayer()->getId(), block->m_data, block->m_size);
+        return;
+    }
     if (blockEventId == 1)                                      // client info -> the join
     {
         ClientInfo clientInfo;
@@ -1083,6 +1098,10 @@ void GameServer::handleDataBlock(EventNode* node, void* /*data*/)
             asServerConnection(speaker)->m_ofOurs = clientInfo.m_ofOurs;
             asServerConnection(speaker)->m_seesWeather = clientInfo.m_seesWeather;
             asServerConnection(speaker)->m_hasSpoken = true;
+            if (world::radar::compatibleClient(static_cast<const unsigned char*>(block->m_data), block->m_size))     // docs/ability-radar.md
+                radarClients.insert(speaker);
+            else
+                radarClients.erase(speaker);
         }
         handleClientInfo(connectionId, &clientInfo);           // the join step itself
         tellWeather(connectionId);                             // [CHOSEN, not recovered] docs/weather.md
@@ -1494,6 +1513,7 @@ bool GameServer::unload()
         destroyPlayer(*it);
     }
 
+    world::radar::shutdown();
     const bool unloaded = gameLogic->unload();
     if (unloaded)
         m_loadState = 0;
@@ -3037,6 +3057,18 @@ void GameServer::simulateCollisions(float dt, bool moved)
         world::physicsNodeManager->postFrameUpdate();
         world::responsePhysicsManager->postFrameUpdate();
         updatePortals(dt);
+        // [CHOSEN, not recovered] Authoritative post-physics samples. No broadcast.
+        if (world::radar::simulateFrame(gameLogic->getGameStatus() == GameStatus_Playing))
+        {
+            for (const auto& peer : m_connections)
+            {
+                world::IPlayer* receiver = peer.second->getPlayer();
+                world::radar::Block block;
+                if (receiver && !receiver->getIsAIPlayer() && clientConnectionState(peer.second) > 2 &&
+                    radarClients.count(peer.second) && world::radar::outgoing(receiver->getId(), block))
+                    sendDataBlock(peer.first, world::radar::blockId, block.bytes, block.size, true);
+            }
+        }
     }
     ++m_frameCount;                                             // +0x60
     memory::nextPhysicFrame();
@@ -3113,6 +3145,7 @@ bool GameServer::onNewConnection(int connectionId)
         return false;                                    // dead - operator new throws
 
     conn->setConnectionId(connectionId);
+    radarClients.erase(static_cast<IClientConnection*>(conn));
     m_connections.insert(std::make_pair(static_cast<unsigned char>(connectionId),
                                         static_cast<IClientConnection*>(conn)));   // byte key
 
@@ -3802,6 +3835,8 @@ void GameServer::sendMissileMessageToOccupyingPlayers(
     }
     if (!rootPco)
         return;
+    if (message.field04 != -1)
+        command::warned(object);                    // [CHOSEN, not recovered] docs/command-assets.md
 
     const std::map<int, world::IPlayerControlObject*> pcos(*rootPco->getPcos());
     for (std::map<int, world::IPlayerControlObject*>::const_iterator it = pcos.begin();
@@ -4400,6 +4435,7 @@ int GameServer::IEventWrapper::getTargetId()
 // The optional AI remote-player cleanup is omitted until its entry interface is available.
 void GameServer::destroyPlayer(world::IPlayer* player)
 {
+    world::radar::lostPlayer(player);
     typedef world::object_detail::LayoutAccess L;
 
     if (!player)
@@ -4473,6 +4509,7 @@ void GameServer::closeClientConnection(int connectionId, unsigned int reason, co
         return;
 
     const int gameId = static_cast<ServerConnection*>(connection)->m_gameId;   // +0x184, read first
+    radarClients.erase(connection);
     m_connections.erase(static_cast<unsigned char>(connectionId));            // +0x74
     delete connection;
 
