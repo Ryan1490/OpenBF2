@@ -2094,20 +2094,6 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Common/ClientConnection.cpp`,
   `Code/BF2/Game/GameEvents/SquadEvents.cpp`, `SquadRights.cpp`; `Code/Tests/squad_rights.cpp`
 
-### The server posts only the remote events that a client sends
-
-- **Retail:** `PostRemoteEvent::executeServer` (`bf2_w32ded.exe` `0x53A180`) posts whatever event the
-  packet names into the server's event manager. Most of these events are the server's own.
-- **OpenBF2:** From a client the server takes the ten connection events that a client sends (loaded,
-  database received, reset, spawn group, team, kit, giving up, and three of a light map node) and a
-  squad leader's answer to a player who wants to join (HUD 18 and 19), none of them delayed. Others
-  are dropped, with one stderr line the first time.
-- **Applies to:** Client and server, wherever a game is hosted; all platforms.
-- **Retail clients:** These are all the remote events that an unmodified client sends (`GameClient`,
-  `ClientGameLogic`, `DistributedLightRenderer`, `HudQuestionManager`).
-- **Source:** `Code/BF2/Game/Common/ClientEventRefusal.h`, `Code/BF2/Game/Common/GameEvent.cpp`;
-  `Code/Tests/client_events.cpp`
-
 ### Squad orders go to their own team only
 
 - **Retail:** `SquadManager` sends the orders of a leader and of the commander, the requests and the
@@ -3619,3 +3605,15 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Server, and a client that hosts; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AISettings.cpp`
+
+### The effects over the whole screen are drawn with antialiasing too
+
+- **Retail:** With antialiasing the scene is copied to a target of one sample, and the effects over the whole screen are drawn there.
+  The renderer takes the depth buffer away for that, but each pass of the FSQuadDrawer puts it back behind it (`RendDX9.dll`
+  `0x100859F0`), with the 2 to 8 samples of the back buffer. The last draw of the gas mask (`0x1004E970`) and of the flash grenade
+  (`0x10050AE0`), and the first of the glow (`0x1004EF80`), then have a target and a depth buffer that do not go together: Direct3D 9
+  draws nothing and reports no error. Whoever turns antialiasing on is not blinded by a flash grenade.
+- **OpenBF2:** The depth buffer is taken away for these three draws, which do not test it, and bound again behind them.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/RendDX9/PostProductionFrameWork.cpp` (`WithoutDepth`)
