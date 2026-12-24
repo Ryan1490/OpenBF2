@@ -14,15 +14,15 @@ namespace modernmenu {
 
 struct ShownRule
 {
-    Rml::String name, title, value, advice, fill = "0%";
+    Rml::String name, title, value, advice, does, fill = "0%";              // does: what comes of the value that it has now
     bool        rail = false, choice = false, toggle = false, on = false, first = false, last = false, met = false;
     bool        own = false;                // chosen: a click on its advice takes it back
 };
 
-struct ShownMatch
+struct ShownMatch                           // a configuration; without a name: that of the mod
 {
-    Rml::String name, note;
-    bool        chosen = false;
+    Rml::String name, label, note;
+    bool        chosen = false, asks = false;       // asks: whether it is to be deleted
 };
 
 class Rules
@@ -40,7 +40,16 @@ public:
     // seconds on the ground and until a round begins; -1: not told.
     void show(const MapCard* card, const std::string (&names)[2], int downTime, int startDelay);
 
-    void showTab(const std::string& tab);   // "match", "bots", "rules", "command", "list" or "saved"
+    void showTab(const std::string& tab);   // "match", "bots", "rules", "command" or "list"
+    bool names() const { return m_names; }  // he writes the name of a configuration: Enter is for that
+    bool types()                            // its field has just opened and wants the keyboard; asked once
+    {
+        const bool now = m_types;
+        m_types = false;
+        return now;
+    }
+    void save();
+    bool back();                            // Escape: what is open folds
     bool changed();                         // whether the file is to be written; asked once
     bool turns()                            // another tab with this picture; asked once
     {
@@ -60,6 +69,8 @@ private:
     void             set(const std::string& name, int value);
     void             row(std::vector<ShownRule>& rows, const std::string& name, const std::string& title = std::string());
     void             pick(const std::string& name);
+    void             showConfig();
+    void             name(bool on);
 
     GameSetup&           m_setup;
     Matches&             m_matches;
@@ -72,6 +83,8 @@ private:
     int            m_downTime = -1, m_startDelay = -1;
 
     Rml::String             m_tab = "match", m_name;    // the name that is being typed
+    Rml::String             m_config, m_dropping;       // how the configuration is called; which one he is asked about
+    bool                    m_opens = false, m_names = false, m_differs = false, m_kept = false, m_types = false;       // m_kept: it has a name, and can be saved again
     bool                    m_changed = false, m_own = false, m_met = false, m_turns = false;
     std::vector<ShownRule>  m_rows;
     std::vector<ShownMatch> m_saved;
