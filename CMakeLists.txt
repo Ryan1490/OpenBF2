@@ -2910,7 +2910,8 @@ endif()
 foreach(bf2_menu_check IN ITEMS function_book map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound flight_route drop_list)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
-        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp"
+            "${BF2_ROOT}/Game/Pages/PageBook.cpp" "${BF2_ROOT}/Game/Pages/PageContents.cpp")
     elseif(bf2_menu_check STREQUAL "map_card")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/Modern/ModernMenuCards.cpp" "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp"
             "${BF2_ROOT}/Game/MapDescription.cpp" "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Functions/FunctionBook.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp"

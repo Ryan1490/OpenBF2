@@ -40,6 +40,15 @@ Ces lignes se lisent dans les fichiers, pas dans la console d'une partie en cour
 
 @FONCTIONS@
 
+**Les options du joueur.** Deux lignes de plus, seulement dans `openbf2.con` :
+
+| Ligne | Ce qu'elle change |
+|---|---|
+| `openbf2.options.start card.grid 1` | La valeur d'une option pour qui n'y a pas touché. Le joueur garde la main |
+| `openbf2.options.presets shadows.size 1024 1024 2048 2048 4096` | Ce que valent Origine, Bas, Moyen, Haut et Ultra pour ce réglage dans ce mod ; `-` seul : les préréglages n'y touchent plus |
+
+Le nom d'une option est celui de `OpenBF2Graphics.txt`, dans le profil d'un joueur ; un nom faux est signalé avec ceux qui lui ressemblent. Une option qui a sa propre ligne, comme `openbf2.hud.fitScreen`, se règle par elle.
+
 ## Les bots
 
 Dans `ai\AIDefault_openbf2.ai` :
@@ -113,6 +122,8 @@ Nos pages remplacent les menus du mod si `openbf2.con` le dit. Tout se change da
 | Un texte | `setText clé "texte" french` |
 | Ce qui est listé, et dans quel ordre | `setList`, `addToList`, `removeFromList` |
 | Une durée, un nombre, une icône, une touche | `setValue nom valeur` |
+
+**Les noms de votre mod.** La carte range les véhicules d'après `vehicleHud.vehicleType` de leur `.tweak`, sinon d'après leur nom : `pageBuilder.addToList vehicles.named buggy=jeep`. Si vos cartes donnent l'armée d'un camp par un script au lieu de `gameLogic.setTeamName`, dites lequel : `pageBuilder.addToList level.armyScripts faction_init`. Une armée à vous compte pour les médailles d'origine comme l'une des leurs : `pageBuilder.setValue career.army.ru mec`.
 
 Tous les noms sont dans `ModernMenu\contents.con` à côté de `BF2.exe`. Dans la console du jeu : `pageBuilder.contents spawn` donne tout ce qui contient « spawn », `pageBuilder.list` les blocs de la page affichée, `pageBuilder.outline 1` les encadre.
 

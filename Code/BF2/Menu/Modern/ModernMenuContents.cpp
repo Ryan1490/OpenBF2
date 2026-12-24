@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] docs/pages.md. What the pages list and count with: contents.con as it comes with them, beside the program, and over it what
 // the mod says in Menu/Pages/*.con. The tool that draws the pages without the game has its own: Code/Tests/ModernMenu/page_picture.cpp
+#include "../../Game/MapPlan.h"
 #include "../../Game/Pages/PageContents.h"
 #include "../../Game/Pages/PagesEngine.h"
 
@@ -51,6 +52,7 @@ const Contents& contents()
     s_of = now;
     std::vector<std::string> complaints;
     s_contents.take(shippedContents(), book().lines(), complaints);
+    mapinfo::callThem(s_contents.list("vehicles.named"), s_contents.list("level.armyScripts"), s_contents.list("level.rangeScripts"));
     for (const std::string& one : complaints)
         std::fprintf(stderr, "Pages: %s\n", one.c_str());
     return s_contents;

@@ -1,8 +1,9 @@
 // Flags, combat area and vehicles out of a level's scripts (Game/MapPlan.h).
-// cl /std:c++14 /EHsc map_plan.cpp ..\BF2\Game\MapPlan.cpp ..\BF2\Game\MapHatching.cpp ..\BF2\Game\MapDescription.cpp && map_plan
+// cl /std:c++14 /EHsc map_plan.cpp ..\BF2\Game\MapPlan.cpp ..\BF2\Game\MapHatching.cpp ..\BF2\Game\MapDescription.cpp ..\BF2\Game\Pages\PageBook.cpp ..\BF2\Game\Pages\PageContents.cpp && map_plan
 // With arguments, GamePlayObjects.con Heightdata.con Init.con: tells what it finds in them.
 #include "../BF2/Game/MapHatching.h"
 #include "../BF2/Game/MapPlan.h"
+#include "shipped_contents.h"
 
 #include <cmath>
 #include <cstdio>
@@ -74,6 +75,12 @@ static const char kTaken[] =
 
 int main(int count, char** given)
 {
+    const dice::hfe::pages::Contents& shipped = dice::hfe::pages::contents();
+    callThem(std::vector<std::string>(), std::vector<std::string>(), std::vector<std::string>());
+    check(kindOf("ustnk_m1a2").empty() && kindOf("ustnk_m1a2", "tank") == "tank" && planOf("", "", "run ../../Objects/faction_init.con 1 \"ch\"\n").team[1].empty()
+          && !planOf("run ../../../../../Objects/mapsettings/ranges_64.con\n", "", "").ranges, "without a list a name says nothing, and neither does a script");
+    // The two scripts are those of a mod: contents.con has none.
+    callThem(shipped.list("vehicles.named"), std::vector<std::string>(1, "Faction_Init"), std::vector<std::string>(1, "/ranges_"));
     check(!planOf("ObjectTemplate.create ObjectSpawner a\n", "", "").ranges && planOf("run ../../../../../Objects/mapsettings/ranges_64.con\n", "", "").ranges
           && planOf("weaponTemplate.maxRange 140\n", "", "").ranges, "whether a layout sets the reach of the weapons");
     if (count > 3)

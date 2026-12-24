@@ -31,6 +31,7 @@ struct State
 {
     Book  book;
     bool  files = false;                    // a script of the mod or of a level runs
+    bool  quiet = false;                    // it is read again later, and what is wrong with it is told then
     Voice voice = OfMod;                    // of which it is
 } s;
 
@@ -67,7 +68,7 @@ std::string answer(int id, const std::vector<std::string>& words)
     const unsigned before = s.book.version();
     std::string complaint;
     s.book.say(voice, all()[id].name, words[0], where, complaint);
-    if (!complaint.empty())
+    if (!complaint.empty() && !s.quiet)
         tell(where, std::string("openbf2.") + all()[id].name + ": " + complaint);
     if (!s.files && s.book.version() != before && gameLogic && gameLogic->isServer())
         kits::tellRules();                  // in the middle of a match: the clients know some of them
@@ -152,7 +153,7 @@ void lookForUnknown(const std::string& path)
                 one = one >= 'A' && one <= 'Z' ? static_cast<char>(one + 32) : one;
             ofPlayers = ofPlayers || target == word;
         }
-        if (ofPlayers)
+        if (ofPlayers || (isDedicated() && word.compare(0, 16, "openbf2.options.") == 0))
             continue;
 #if !DEDICATED
         if (word == "openbf2.addmoddll")            // for a server alone
@@ -206,18 +207,28 @@ const Book& book() { return s.book; }
 
 bool listens() { return s.files || isDedicated() || tries(); }
 
+bool readsMod() { return (s.files && s.voice == OfMod) || tries(); }
+
+void complain(const std::string& line, const std::string& what)
+{
+    if (!s.quiet)
+        tell(placeNow(), "openbf2." + line + ": " + what);
+}
+
 void readMod(const std::string& path, bool last)
 {
     if (!io::fileManager || !io::mainConsole)
         return;
     s.book.forget(OfMod);
+    graphics::forgetMod();
     if (io::fileManager->fileExists(path))
     {
         s.files = true;
+        s.quiet = !last;
         s.voice = OfMod;
         std::string out;
         io::mainConsole->runFullAccess(path, "", "", "", "", "", "", "", "", out);
-        s.files = false;
+        s.files = s.quiet = false;
         if (last)
             lookForUnknown(path);
     }

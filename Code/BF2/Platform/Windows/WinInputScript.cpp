@@ -395,7 +395,8 @@ void winInputScriptPump(HWND window, bool menuActive)
     ++s.pumps;
     inputScript().tick(s);
     std::string label;
-    while (inputScript().takeCaptureRequest(label))
+    const char* const copies = std::getenv("BF2_PRESENT_PNG");      // without it the engine asks the renderer for a screenshot, which works for a hidden window as well (BF2Engine.cpp)
+    while (copies && *copies && inputScript().takeCaptureRequest(label))
     {
         for (char& c : label)                   // a file-name component
             if (!std::isalnum(static_cast<unsigned char>(c)) && c != '-' && c != '_')
