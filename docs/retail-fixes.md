@@ -3309,3 +3309,15 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Applies to:** Client; Windows.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/RendDX9/ShaderManager.cpp`, `Code/BF2/RendDX9/Ra/EffectManager.cpp`
+
+### A soldier who still counts as sitting somewhere gets out first
+
+- **Retail:** `Soldier::onEnter` ends the process when the soldier who gets into something still has a vehicle that he uses (ELF and both
+  Windows programs: `abort`). Read in the recovered code; not observed with the original programs.
+- **OpenBF2:** He leaves that vehicle first, as `Soldier::onExit` has it, and the log names both: a mistake in the script of a vehicle, or
+  in the bots, no longer takes the server with it.
+- **Seen:** Berezan_Island of AIX with bots, 16 players: a bot on foot, some fifteen seconds after the start, twice out of two. How he came to be
+  counted there is not known.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Objects/Game/Soldier.cpp`
