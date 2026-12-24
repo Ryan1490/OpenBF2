@@ -29,6 +29,7 @@
 #include "../Scene/Object/PlayerManager.h"
 #include "../Sound/BfSound.h"
 #include "MinimapTexture.h"
+#include "OwnSpawnPage.h"
 #include <cstring>
 #include <utility>
 
@@ -192,7 +193,8 @@ void BF2HudManager::handleGameEvent(unsigned int id, EventNode*, void* data)
         m_field2ec = -1;
     } else if (id == 6) {
         auto* player = static_cast<world::IPlayer*>(data);
-        if (!player || !local || !m_field248) return;
+        // [CHOSEN, not recovered] docs/kits.md. Below our page as well: what waits for this is that he may change sides again.
+        if (!player || !local || !(m_field248 || ownSpawnPage().hides)) return;
         const int localId = local->getId();
         if (player->getId() != localId) return;
         eventManager->postEvent(ECHud, 31, this, 0.0f);
