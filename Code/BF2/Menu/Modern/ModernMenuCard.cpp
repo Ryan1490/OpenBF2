@@ -227,6 +227,10 @@ void Card::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("faint", &ShownWay::faint);
         one.RegisterMember("thin", &ShownWay::thin);
         one.RegisterMember("lit", &ShownWay::lit);
+        one.RegisterMember("air", &ShownWay::air);
+        one.RegisterMember("never", &ShownWay::never);
+        one.RegisterMember("plan", &ShownWay::plan);
+        one.RegisterMember("marked", &ShownWay::marked);
     }
     model.RegisterArray<std::vector<ShownWay>>();
     model.Bind("cardWays", &m_ways);
@@ -242,6 +246,7 @@ void Card::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("step", &ShownMark::step);
         one.RegisterMember("ringed", &ShownMark::ringed);
         one.RegisterMember("faint", &ShownMark::faint);
+        one.RegisterMember("air", &ShownMark::air);
     }
     model.RegisterArray<std::vector<ShownMark>>();
     model.Bind("cardMarks", &m_marks);
@@ -1636,6 +1641,10 @@ void Card::ways(const std::vector<CardWay>& ways, const std::vector<CardMark>& m
         ShownWay one;
         one.thin = !way.from.empty();
         one.lit = way.lit;
+        one.never = way.never;
+        one.air = way.air && !way.never;
+        one.marked = way.marked;
+        one.plan = !one.thin && !way.air;
         for (const std::pair<double, double>& point : way.path)
         {
             char text[48];
@@ -1665,6 +1674,7 @@ void Card::ways(const std::vector<CardWay>& ways, const std::vector<CardMark>& m
         one.label = mark.label;
         one.step = mark.step;
         one.faint = mark.faint;
+        one.air = mark.air;
         places.push_back(one);
     }
     bool same = lines.size() == m_ways.size() && places.size() == m_marks.size();

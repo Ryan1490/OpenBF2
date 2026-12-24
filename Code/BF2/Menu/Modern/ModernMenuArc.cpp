@@ -202,7 +202,8 @@ protected:
 
     void trace(Rml::Mesh& mesh, Rml::Vector2f size, float dp, Rml::ColourbPremultiplied full) override
     {
-        const float half = 0.5f * dp * GetAttribute<float>("wide", 10.0f), head = dp * GetAttribute<float>("head", 0.0f);
+        const float half = 0.5f * dp * GetAttribute<float>("wide", 10.0f), head = dp * GetAttribute<float>("head", 0.0f), dash = dp * GetAttribute<float>("dash", 0.0f);
+        const bool straight = GetAttribute<int>("straight", 0) != 0;
         const Rml::String told = GetAttribute<Rml::String>("path", "");
         std::vector<Rml::Vector2f> corners, line;
         const char* at = told.c_str();
@@ -224,7 +225,7 @@ protected:
         for (std::size_t i = 0; i + 1 < corners.size(); ++i)            // Catmull-Rom
         {
             const Rml::Vector2f a = corners[i ? i - 1 : 0], b = corners[i], c = corners[i + 1], d = corners[std::min(i + 2, corners.size() - 1)];
-            const int steps = corners.size() == 2 ? 1 : 10;
+            const int steps = corners.size() == 2 || straight ? 1 : 10;
             for (int k = 0; k < steps; ++k)
             {
                 const float t = static_cast<float>(k) / static_cast<float>(steps);
@@ -242,15 +243,48 @@ protected:
             line.back() = far > 0.9f * head ? tip - way * (0.8f * head / far) : line[line.size() - 2] + way * 0.2f;
         }
         const float across[4] = { -half - 0.5f, -half + 0.5f, half - 0.5f, half + 0.5f };
-        for (std::size_t i = 0; i < line.size(); ++i)
+        const auto band = [&](const std::vector<Rml::Vector2f>& piece) {
+            for (std::size_t i = 0; i < piece.size(); ++i)
+            {
+                Rml::Vector2f along = piece[std::min(i + 1, piece.size() - 1)] - piece[i ? i - 1 : 0];
+                const float far = length(along);
+                along = far > 0.001f ? along / far : Rml::Vector2f(1.0f, 0.0f);
+                for (int k = 0; k < 4; ++k)
+                    put(mesh, piece[i] + Rml::Vector2f(-along.y, along.x) * across[k], k == 0 || k == 3 ? kNone : full);
+                if (i)
+                    join(mesh);
+            }
+        };
+        if (dash <= 0.0f)
+            band(line);
+        else
         {
-            Rml::Vector2f along = line[std::min(i + 1, line.size() - 1)] - line[i ? i - 1 : 0];
-            const float far = length(along);
-            along = far > 0.001f ? along / far : Rml::Vector2f(1.0f, 0.0f);
-            for (int k = 0; k < 4; ++k)
-                put(mesh, line[i] + Rml::Vector2f(-along.y, along.x) * across[k], k == 0 || k == 3 ? kNone : full);
-            if (i)
-                join(mesh);
+            std::vector<Rml::Vector2f> piece(1, line[0]);
+            float left = dash;                  // of the dash, or of the gap after it
+            bool on = true;
+            for (std::size_t i = 1; i < line.size(); ++i)
+            {
+                const Rml::Vector2f way = line[i] - line[i - 1];
+                const float leg = length(way);
+                float gone = 0.0f;
+                while (leg - gone > left)
+                {
+                    gone += left;
+                    const Rml::Vector2f here = line[i - 1] + way * (gone / leg);
+                    if (on)
+                    {
+                        piece.push_back(here);
+                        band(piece);
+                    }
+                    piece.assign(1, here);
+                    on = !on;
+                    left = dash;
+                }
+                left -= leg - gone;
+                piece.push_back(line[i]);
+            }
+            if (on && piece.size() > 1)
+                band(piece);
         }
         if (head > 0.0f)
         {

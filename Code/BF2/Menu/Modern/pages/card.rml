@@ -73,12 +73,14 @@
 				</div>
 				</div>
 				<div class="cardPlace" data-for="one : cardPlaces" data-class-chosen="one.chosen" data-class-off="!one.open" data-class-leader="one.leader" data-class-carried="one.carried"><div class="placeMark" data-event-click="cardPlace(it_index)"><div class="placeIcon" data-if="one.carried" data-style-decorator="one.icon"></div></div></div>
-				<div class="cardWay" data-for="one : cardWays" data-class-faint="one.faint" data-class-s1="one.step == 1" data-class-s2="one.step == 2" data-class-s3="one.step == 3" data-class-s4="one.step == 4" data-class-s5="one.step &gt; 4" data-class-thin="one.thin" data-class-lit="one.lit">
-					<way class="wayEdge" data-if="!one.thin" wide="17" head="42" data-attr-path="one.path"></way><way class="wayBody" data-if="!one.thin" wide="12" head="34" data-attr-path="one.path"></way>
+				<div class="cardWay" data-for="one : cardWays" data-class-faint="one.faint" data-class-s1="one.step == 1" data-class-s2="one.step == 2" data-class-s3="one.step == 3" data-class-s4="one.step == 4" data-class-s5="one.step &gt; 4" data-class-thin="one.thin" data-class-lit="one.lit" data-class-air="one.air" data-class-never="one.never">
+					<way class="wayEdge" data-if="one.plan" wide="17" head="42" data-attr-path="one.path"></way><way class="wayBody" data-if="one.plan" wide="12" head="34" data-attr-path="one.path"></way>
+					<way class="wayEdge" data-if="one.air" wide="7.5" data-attr-head="one.marked ? 0 : 23" straight="1" data-attr-path="one.path"></way><way class="wayBody" data-if="one.air" wide="4" data-attr-head="one.marked ? 0 : 18" straight="1" data-attr-path="one.path"></way>
+					<way class="wayBody" data-if="one.never" wide="3" dash="9" straight="1" data-attr-path="one.path"></way>
 					<way class="wayEdge" data-if="one.thin" wide="5" head="17" data-attr-path="one.path"></way><way class="wayBody" data-if="one.thin" wide="2.6" head="13" data-attr-path="one.path"></way>
 					<div class="wayNumber" data-if="one.label != ''" data-style-left="one.left" data-style-top="one.top"><div>{{one.label}}</div></div>
 				</div>
-				<div class="cardMark" data-for="one : cardMarks" data-class-faint="one.faint" data-class-s1="one.step == 1" data-class-s2="one.step == 2" data-class-s3="one.step == 3" data-class-s4="one.step == 4" data-class-s5="one.step &gt; 4">
+				<div class="cardMark" data-for="one : cardMarks" data-class-faint="one.faint" data-class-s1="one.step == 1" data-class-s2="one.step == 2" data-class-s3="one.step == 3" data-class-s4="one.step == 4" data-class-s5="one.step &gt; 4" data-class-air="one.air">
 					<div class="markRing" data-if="one.ringed" data-style-left="one.ringLeft" data-style-top="one.ringTop" data-style-width="one.wide" data-style-height="one.wide"></div>
 					<div class="markPlace" data-style-left="one.left" data-style-top="one.top"><div class="markIcon" data-style-decorator="one.icon"></div><div class="markLabel" data-if="one.label != ''">{{one.label}}</div></div>
 				</div>

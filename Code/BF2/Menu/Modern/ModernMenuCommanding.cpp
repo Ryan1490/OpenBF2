@@ -296,6 +296,8 @@ bool ownPart(int number, modernmenu::CommandAsset& one)
     else if (one.men)
         one.radius = 25.0;
     one.follow = sheet.follow > 0.0f ? sheet.follow : 0.0;
+    one.speed = !command::canRoute(sheet) ? 0.0 : sheet.speed > 0.0f ? sheet.speed : command::route::kSpeed;
+    one.path = sheet.path;
     one.lasts = sheet.duration > 0.0f && command::lastsOf(sheet) > 0.0f ? sheet.duration : command::lastsOf(sheet);
     one.hint = sheet.hint;
     one.icon = sheet.icon;
@@ -494,6 +496,9 @@ void fillMap(modernmenu::CommandScreen& now_, world::IPlayer& player, const spaw
         ring.squad = zone.squad;
         ring.seconds = zone.left > 0 ? command::secondsLeft(zone.left) : 0;
         ring.key = std::to_string(zone.id);
+        for (const command::route::Place& place : zone.way)
+            ring.way.push_back(std::make_pair(place.x, place.z));
+        ring.end = zone.end;
         now_.rings.push_back(ring);
         goes = goes || (!zone.other && zone.effect == "look" && zone.id == command::kDroneZone);
     }
@@ -919,7 +924,7 @@ void order(const std::vector<int>& squads, int deed, double x, double z)
     }
 }
 
-void use(int asset, double x, double z, const std::vector<int>& notches, int squad, int heading)
+void use(int asset, double x, double z, const std::vector<int>& notches, int squad, int heading, const std::vector<std::pair<double, double>>& way)
 {
     if (!hudManager || !self() || !self()->getIsCommander() || asset < 0)
         return;
@@ -940,6 +945,13 @@ void use(int asset, double x, double z, const std::vector<int>& notches, int squ
         order.z = static_cast<float>(z);
         order.notches = notches;
         order.heading = heading;
+        for (const std::pair<double, double>& place : way)
+        {
+            command::route::Place one;
+            one.x = static_cast<float>(place.first);
+            one.z = static_cast<float>(place.second);
+            order.way.push_back(one);
+        }
         command::send(order);
         return;
     }

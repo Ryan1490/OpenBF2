@@ -27,6 +27,7 @@
 #include <cstdlib>
 #include <map>
 #include <set>
+#include <sstream>
 
 namespace graphics = dice::hfe::graphics;
 
@@ -623,6 +624,8 @@ public:
     bool commandShips = false;                          // something flies for him and shoots
     bool commandRanges = false;                         // the dials of the engine, that go by the wheel
     std::string commandLooks;                           // how his drone does so: "cone", "pulse", "steady"
+    std::string commandRoute;                           // how the dial of its way stands: "once", "back", "loop"
+    bool commandFlies = false;                          // it flies along one
     bool lives = false;                                 // a full match, in which everybody goes somewhere: what the pages cost while it does
     static double seconds()
     {
@@ -792,13 +795,16 @@ public:
             now.assets[0].dials = { range("shells", 1, 60, 1, 0.4, 2.7, 21), range("radius", 15, 150, 5, 1.4, 1, 50), range("rhythm", 0.5, 6, 0.5, 1.2, 0.9, 1.5) };
             now.assets[0].wait = 30.0;
             now.assets[0].radius = 50.0;
-            now.assets[1].dials = { words("mode", { "sweep", "cone", "pulse", "steady" }, { 1, 1, 0.8, 2 }), range("radius", 40, 300, 10, 0.5, 2.6, 100), range("duration", 10, 90, 5, 0.5, 2.4, 35),
+            now.assets[1].dials = { words("mode", { "sweep", "cone", "pulse", "steady" }, { 1, 1, 0.8, 2 }), words("path", { "still", "once", "back", "loop" }, { 1, 1.3, 1.3, 1.3 }), range("radius", 40, 300, 10, 0.5, 2.6, 100), range("duration", 10, 90, 5, 0.5, 2.4, 35),
                                     words("targets", { "all", "foot", "ground", "air" }, { 1, 0.8, 0.8, 0.8 }) };
             now.assets[1].left = now.assets[1].running = 0;
             now.assets[1].wait = 25.0;
             now.assets[1].runsFirst = true;
             now.assets[1].radius = 100.0;
             now.assets[1].follow = 1.5;
+            now.assets[1].speed = 22.0;
+            now.assets[1].dials[1].start = commandRoute == "once" ? 1 : commandRoute == "back" ? 2 : commandRoute == "loop" ? 3 : 0;
+            now.assets[1].dials[3].own = 30.0;
             now.assets[2].left = 0;
             now.assets[2].dials = { range("duration", 4, 40, 1, 0.6, 2.8, 10) };
             now.assets[2].wait = 20.0;
@@ -966,6 +972,11 @@ public:
             ring.tone = "foe";
             ring.what.clear();
             ring.squad = ring.seconds = 0;
+        }
+        if (commandFlies && ring.tone == "drone")
+        {
+            ring.way = { { -160.0, 60.0 }, { 40.0, -70.0 }, { 190.0, -60.0 }, { 260.0, 160.0 } };
+            ring.end = commandRoute.empty() ? "once" : commandRoute;
         }
         if (!commandLooks.empty() && ring.tone == "drone")
         {
@@ -1765,6 +1776,16 @@ public:
         setup.size = layoutSize;
         return true;
     }
+    void commandUse(int asset, double x, double z, const std::vector<int>& notches, int squad, int heading, const std::vector<std::pair<double, double>>& way) override
+    {
+        std::printf("uses %d at %.0f/%.0f, squad %d, heading %d, notches", asset, x, z, squad, heading);
+        for (const int one : notches)
+            std::printf(" %d", one);
+        std::printf(", way of %d:", static_cast<int>(way.size()));
+        for (const std::pair<double, double>& one : way)
+            std::printf(" %.0f/%.0f", one.first, one.second);
+        std::printf("\n");
+    }
     int cameraVolume(int percent) override { return cameraLoud = percent < 0 ? cameraLoud : percent; }
     int cameraLoud = 70;
     void showOnCard(const std::string& setting, const std::string& how) override { shownAs[setting] = how; }
@@ -2222,6 +2243,7 @@ int main(int argc, char** argv)
         else if (action.compare(0, 7, "preset=") == 0) game.choosePreset(with);
         else if (action.compare(0, 5, "move=") == 0) ui->mouseMove(x, y);
         else if (action.compare(0, 6, "click=") == 0) { ui->mouseMove(x, y); draw(1); ui->mouseButton(true); ui->mouseButton(false); }
+        else if (action.compare(0, 7, "rclick=") == 0) { ui->mouseMove(x, y); draw(1); ui->mouseButton(true, 1); ui->mouseButton(false, 1); }
         else if (action.compare(0, 5, "hold=") == 0)
         {
             ui->mouseMove(x, y);
@@ -2249,9 +2271,24 @@ int main(int argc, char** argv)
             ui->mouseButton(false);
             std::printf("slid to %.2f\n", game.slid);
         }
+        else if (action.compare(0, 6, "trace=") == 0)     // held down at the first place and drawn over the others, by a hand that trembles; "release" lets go
+        {
+            std::vector<int> all;
+            std::istringstream in(action.substr(6));
+            for (std::string one; std::getline(in, one, ':');)
+                all.push_back(std::atoi(one.c_str()));
+            ui->mouseMove(all[0], all[1]);
+            ui->mouseButton(true);
+            for (std::size_t i = 2; i + 1 < all.size(); i += 2)
+                for (int k = 1; k <= 30; ++k)
+                    ui->mouseMove(all[i - 2] + (all[i] - all[i - 2]) * k / 30 + (k % 3 - 1), all[i - 1] + (all[i + 1] - all[i - 1]) * k / 30 + (k % 2 ? 2 : -2));
+        }
+        else if (action == "release") ui->mouseButton(false);
         else if (action == "live") around.lives = true;
         else if (action == "ranges") around.commandRanges = true;
         else if (action.compare(0, 6, "looks=") == 0) around.commandLooks = with;
+        else if (action.compare(0, 6, "route=") == 0) around.commandRoute = with;
+        else if (action == "flies") around.commandFlies = true;
         else if (action.compare(0, 6, "ctrl=") == 0) ui->mouseWheel(static_cast<float>(std::atof(with.c_str())), true);
         else if (action == "check") checks = true;      // after everything from here on: nothing was forgotten in laying it out
         else if (action.compare(0, 6, "moves=") == 0)     // nothing, a pull of 90 frames in circles from there, then the wheel: what each frame costs

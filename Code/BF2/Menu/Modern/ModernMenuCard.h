@@ -87,7 +87,7 @@ struct ShownPerson                          // on the page of his squad: where t
 // limit: a line alone; foe: what the enemy jams, about there; drone: it looks, and its beam goes round; fire: shells fall there; gone: it fades away
 struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none"; bool limit = false, jam = false, foe = false, drone = false, fire = false, land = false, ship = false, gone = false, cone = false, pulse = false, steady = false; };
 
-struct ShownWay { Rml::String path, left, top, label; int step = 0; bool faint = false, thin = false, lit = false; };      // left, top: of the label, in its middle
+struct ShownWay { Rml::String path, left, top, label; int step = 0; bool faint = false, thin = false, lit = false, air = false, never = false, plan = true, marked = false; };      // left, top: of the label, in its middle
 
 // Where something on the map was, is shown now and is going to be, in parts of the map: the match is looked at a few times in a second, and drawn with every picture.
 struct Glide
@@ -104,7 +104,7 @@ struct Glide
     double aside[2] = { 0.0, 0.0 };
 };
 
-struct ShownMark { Rml::String left, top, icon = "none", label, wide = "0%", ringLeft = "0%", ringTop = "0%"; int step = 0; bool ringed = false, faint = false; };
+struct ShownMark { Rml::String left, top, icon = "none", label, wide = "0%", ringLeft = "0%", ringTop = "0%"; int step = 0; bool ringed = false, faint = false, air = false; };
 
 struct ShownLine                            // of the grid
 {

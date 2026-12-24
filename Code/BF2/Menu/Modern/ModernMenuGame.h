@@ -314,6 +314,8 @@ struct CardRing                             // around a place on the map: what i
     double turn = 0.0;                      // of a cone: degrees from the top, clockwise
     int    squad = 0;                       // that it goes along with, or that comes down there
     int    room = 0;                        // "land": how many can still come
+    std::vector<std::pair<double, double>> way;     // that it flies along: metres, x and z
+    std::string end;                        // of that way: "once", "back" or "loop" (Game/Command/Route.h)
 };
 
 struct CardWay                              // of a plan of the commander: docs/battle-plan.md
@@ -324,6 +326,8 @@ struct CardWay                              // of a plan of the commander: docs/
     std::string label;
     std::string from;                       // CardPerson::key: a thin line that begins where that one is now, to what he has been told to do; empty: a way of a plan
     bool lit = false;
+    bool air = false, never = false;        // of what flies along one, straight from place to place; never: it does not come so far
+    bool marked = false;                    // there is a mark at its end: it needs no head
 };
 
 struct CardMark                             // likewise: a place in it
@@ -332,6 +336,7 @@ struct CardMark                             // likewise: a place in it
     std::string icon, label;                // order_<icon>.png
     int  step = 0;
     bool faint = false;
+    bool air = false;                       // of the way of what flies
 };
 
 struct SpawnScreen
@@ -547,6 +552,8 @@ struct CommandAsset                         // what he can use
     int  charges = -1;                      // that are left; -1: no end
     double wait = 0.0;                      // seconds until it is ready again, before the dials
     double follow = 0.0;                    // how much longer if it goes along with a squad; 0: it stays where it is
+    double speed = 0.0;                     // of what can fly along a way: metres a second; 0: it cannot
+    std::string path;                       // what it does at the end of that, without a dial that says it
     double lasts = 0.0;                     // seconds in the air, of what cannot be ready again before; a dial "duration" goes before it
     double radius = 0.0;                    // metres about the place, without a dial that says it; 0: a point
     bool   falls = false;                   // shells or a missile
@@ -794,7 +801,8 @@ public:
     virtual bool commandPage() { return false; }
     virtual CommandScreen commandScreen() { return CommandScreen(); }
     virtual void commandOrder(const std::vector<int>& /*squads*/, int /*orders::Deed*/, double /*x*/, double /*z*/) {}
-    virtual void commandUse(int /*CommandAsset::number*/, double /*x*/, double /*z*/, const std::vector<int>& /*notches*/, int /*squad*/ = 0, int /*heading*/ = -1) {}      // squad: it goes along with that one
+    virtual void commandUse(int /*CommandAsset::number*/, double /*x*/, double /*z*/, const std::vector<int>& /*notches*/, int /*squad*/ = 0, int /*heading*/ = -1,
+                            const std::vector<std::pair<double, double>>& /*way*/ = std::vector<std::pair<double, double>>()) {}      // squad: it goes along with that one
     virtual void commandAnswer(const std::string& /*CommandAsk::key*/, bool /*yes*/) {}
     virtual void commandAdvise(int /*number*/, bool /*yes*/) {}
     virtual void commandRepair(int /*CommandPost::number*/) {}
