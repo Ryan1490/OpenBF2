@@ -63,18 +63,16 @@ static Runtime* lookup(IObject* object) {
     auto it=live.find(getRootParent(object));
     return it==live.end()?nullptr:&it->second;
 }
-static bool aimedAt(const Rule& rule,IObject* object) {
-    return rule.targets.empty() || (object->getTemplate() && rule.aims(object->getTemplate()->getName()));
+static const std::string& nameOf(IObject* object) {
+    static const std::string none;
+    return object && object->getTemplate()?object->getTemplate()->getName():none;
 }
 EngineFeedback feedback(IObject* engine) {
     Runtime* r=lookup(engine);
     if (!r) return {};
     const Profile& p=*r->profile;
-    const unsigned bit=1u<<Motor;
-    bool concerned=(r->whole&bit) || (p.rules[Motor].active && aimedAt(p.rules[Motor],engine));
-    for (const auto& part:p.parts) if (part.systems&bit) concerned=true;
-    if (!concerned) return {};
-    EngineFeedback result={p.engineSound,p.engineEffects,factor(engine,Motor),r->stages[Motor]==3};
+    if (!r->governs(p,nameOf(engine))) return {};
+    EngineFeedback result={p.engineSound,p.engineEffects,factor(engine,Motor),r->stalled(p,nameOf(engine))};
     if (r->cranking && p.sounds)
         for (const Alert& alert:p.alerts)
             if (alert.source==Motor && alert.event==StarterEvent && (alert.outside || localCrew(getRootParent(engine)))) {
@@ -114,10 +112,8 @@ float cabinTarget(IObject* seat) {
     return dead && !alive?r->profile->cabinSound:1;
 }
 float factor(IObject* object,int system) {
-    Runtime* r=lookup(object);
-    if (!r || r->factor[system]==1) return 1;
-    if (!((r->whole>>system)&1) && !aimedAt(r->profile->rules[system],object)) return 1;
-    return r->factor[system];
+    const Runtime* r=lookup(object);
+    return r?r->output(*r->profile,system,nameOf(object),static_cast<unsigned>(WorldPref::getTickCount())):1;
 }
 void failedAttempt(IObject* object,int system) {
     Runtime* const r=lookup(object);
@@ -166,14 +162,17 @@ bool partDown(IObject* object,int index) {
 }
 bool partsNeedRepair(IObject* object) {
     const Runtime* r=lookup(object);
-    return r && r->anyBroken();
+    return r && r->needsRepair(*r->profile);
 }
 
 // ---- Network.
-static bool identify(IObject* owner,State& s) {
+static unsigned networkId(IObject* owner) {
     const io::INetworkable* const net=owner->getNetworkable();
-    if (!net || !owner->getTemplate()) return false;
-    s.object=net->m_networkableId;
+    return net?net->m_networkableId:0;
+}
+static bool identify(IObject* owner,State& s) {
+    if (!owner->getNetworkable() || !owner->getTemplate()) return false;
+    s.object=static_cast<unsigned short>(networkId(owner));
     s.model=modelHash(owner->getTemplate()->getName());
     return true;
 }
@@ -278,7 +277,7 @@ static void follow(IObject* owner,const void* model,float hp) {
     slot->second.applied=true;
     const Profile& p=i->second;
     Runtime& r=data.live[owner];
-    r.profile=&p;r.id=owner->getObjectId();
+    r.profile=&p;r.id=owner->getObjectId();r.phase=networkId(owner);
     int before[Count];
     for(int k=0;k<Count;++k) before[k]=r.stages[k];
     const unsigned broken=r.broken();
@@ -296,12 +295,12 @@ static void step(IObject* owner,const Profile& p,Runtime& r,float ratio,float dt
     const bool changed=ratio!=r.previous;
     const float oldTime=r.disabledTime;
     const unsigned priorId=r.id;
-    r.id=owner->getObjectId();
+    r.id=owner->getObjectId();r.phase=networkId(owner);
     const bool idChanged=!fresh && r.id!=priorId;
     int before[Count];
     for(int k=0;k<Count;++k) before[k]=r.stages[k];
     const int starter=r.starter();
-    r.advance(p,ratio,dt,regen,static_cast<unsigned>(WorldPref::getTickCount()),manned(owner,p,r));
+    r.advance(p,ratio,dt,regen,manned(owner,p,r));
     noteStart(owner,p,r,starter);
     const unsigned now=r.broken();
     bool transition=r.shownBroken!=now;
@@ -431,7 +430,7 @@ static void update(IObject* owner,const void* model,float hp,float maximum,float
     r.profile=&p;
     const float ratio=clamp(hp/maximum);
     if (dt>0) trace(owner,p,r,ratio);
-    if (!fresh && ratio==r.previous && r.id==owner->getObjectId() && !p.automatic && !r.cycling && !r.pending &&
+    if (!fresh && ratio==r.previous && r.id==owner->getObjectId() && !p.automatic && !r.pending &&
         !r.anyBroken() && r.factor[Motor]*r.factor[Transmission]>0) return;
     step(owner,p,r,ratio,dt,regen,fresh);
 }

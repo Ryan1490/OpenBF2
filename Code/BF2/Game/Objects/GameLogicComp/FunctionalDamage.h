@@ -222,6 +222,7 @@ struct Profile {
 struct Runtime {
     const Profile* profile=nullptr;
     unsigned id=0;
+    unsigned phase=0;                                // network id: both sides misfire at the same steps
     int stages[Count]={};
     int own[Count]={};                               // the stage health alone gives
     unsigned whole=0;                                // systems a part stopped, named child or not
@@ -231,7 +232,7 @@ struct Runtime {
     float restartTime=0;
     bool ready=false;                                // server: repaired enough, only the start is missing
     bool cranking=false;                             // ready, and a driver is on the starter
-    bool cycling=false,weak=false;
+    bool weak=false;
     unsigned nextAttempt=0,nextNote=0;
     unsigned shownBroken=0;                          // server: the parts last announced
     std::vector<std::vector<unsigned>> effects;      // live effect ids per source
@@ -261,6 +262,32 @@ struct Runtime {
         return best;
     }
     bool anyBroken() const { for (const auto& s:parts) if (s.broken) return true; return false; }
+    // Share of the movement this system leaves to the child of that name at this step. A system that names
+    // children holds only those back, also when a part stopped it: a jammed turret does not lock the wheels.
+    float output(const Profile& p,int system,const std::string& name,unsigned tick) const {
+        const Rule& r=p.rules[system];
+        const bool misfires=r.cycle && stages[system]==2;
+        if ((factor[system]==1 && !misfires) || !r.aims(name)) return 1;
+        return misfires && (tick+phase+unsigned(system))%r.cycle<r.cut?0:factor[system];
+    }
+    // Do the engine settings of the vehicle concern the engine of that name, and is it dead?
+    bool governs(const Profile& p,const std::string& engine) const {
+        if (!p.rules[Motor].aims(engine)) return false;
+        if (p.rules[Motor].active || ((whole>>Motor)&1)) return true;
+        for (const auto& part:p.parts) if (part.systems&(1u<<Motor)) return true;
+        return false;
+    }
+    bool stalled(const Profile& p,const std::string& engine) const { return governs(p,engine) && stages[Motor]==3; }
+    // A system with a health of its own that a repair can still raise.
+    bool worn(const Profile& p,int system) const {
+        return p.independent && p.staged && p.repair && p.rules[system].active && p.rules[system].repair>0 && hp[system]<1;
+    }
+    // Is there anything here for a wrench, even at full health?
+    bool needsRepair(const Profile& p) const {
+        if (anyBroken()) return true;
+        for (int i=0;i<Count;++i) if (worn(p,i)) return true;
+        return false;
+    }
     unsigned broken() const {
         unsigned bits=0;
         for (std::size_t i=0;i<parts.size() && i<MaxParts;++i) if (parts[i].broken) bits|=1u<<i;
@@ -297,7 +324,7 @@ struct Runtime {
         }
         return fresh;
     }
-    // A wrench or a depot brought this share of full health. True when a part was waiting for it.
+    // A wrench or a depot brought this share of full health. True when something was waiting for it.
     bool mend(const Profile& p,float share) {
         if (!(share>0)) return false;
         bool work=false;
@@ -308,10 +335,15 @@ struct Runtime {
             s.mended+=share;
             if (s.mended+1.e-5f>=p.parts[i].repair) s=PartState();
         }
+        // What does not fit into the health any more goes straight to the systems that keep a health of their
+        // own; advance() gives them the rest, with the health itself.
+        const float spare=share-clamp(1-previous);
+        for (int i=0;i<Count;++i)
+            if (spare>0 && worn(p,i)) { hp[i]=clamp(hp[i]+spare*p.rules[i].repair);work=true; }
         return work;
     }
     // manned: somebody asks for the engine. An empty vehicle waits, ready, for its next driver.
-    void advance(const Profile& p,float ratio,float dt,bool regen,unsigned tick=0,bool manned=true) {
+    void advance(const Profile& p,float ratio,float dt,bool regen,bool manned=true) {
         parts.resize(p.parts.size());
         for (std::size_t i=0;i<parts.size();++i) {
             PartState& s=parts[i];
@@ -320,7 +352,7 @@ struct Runtime {
             if (p.selfRepair && p.parts[i].selfRepair>0 && s.time+1.e-4f>=p.parts[i].selfRepair) s=PartState();
         }
         const unsigned forced=stopped(p);
-        cycling=ready=cranking=false;
+        ready=cranking=false;
         const float delta=ratio-previous;
         if (delta<0) quiet=0;
         else quiet+=dt;
@@ -356,12 +388,9 @@ struct Runtime {
             if (cut) whole|=1u<<i;
             else if (next!=3) whole&=~(1u<<i);
             stages[i]=next;
-            float f=next==3?0:staged?r.scale(hp[i],next,p.stepped):1;
-            if (staged && r.cycle && next==2) {
-                cycling=true;
-                if ((tick+id+unsigned(i))%r.cycle<r.cut) f=0;
-            }
-            // The exact value the clients receive, so both sides drive with the same power.
+            const float f=next==3?0:staged?r.scale(hp[i],next,p.stepped):1;
+            // The exact value the clients receive, so both sides drive with the same power. Misfires are not in
+            // it: output() cuts them out of it, at the same steps on both sides.
             factor[i]=fromByte(toByte(f));
         }
         previous=ratio;

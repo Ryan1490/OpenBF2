@@ -26,10 +26,19 @@ int main(){
     p.automatic=true;p.delay=5;
     r.advance(p,.9f,3,false);CHECK(r.hp[Motor]>.35f);
     p.automatic=false;p.independent=false;e.cycle=60;e.cut=10;
-    r.advance(p,.2f,1,false,3);
-    CHECK(r.stages[Motor]==2 && r.factor[Motor]==0 && r.disabledTime==0);
-    r.advance(p,.2f,1,false,15);
-    CHECK(r.factor[Motor]>0 && r.disabledTime==0);
+    r.advance(p,.2f,1,false);
+    CHECK(r.stages[Motor]==2 && r.output(p,Motor,"Engine",3)==0 && r.output(p,Motor,"Engine",15)>0 && r.disabledTime==0);
+    {   // Each side works the misfires out from the number of the step: what goes over the wire does not move for them.
+        const State sent=r.capture();
+        Runtime client;client.restore(p,sent);
+        int moved=0,apart=0;
+        for (unsigned tick=0;tick<120;++tick) {
+            r.advance(p,.2f,1/30.f,false);
+            if (!r.capture().same(sent)) ++moved;
+            if (client.output(p,Motor,"Engine",tick)!=r.output(p,Motor,"Engine",tick)) ++apart;
+        }
+        CHECK(moved==0);CHECK(apart==0);
+    }
     // A real stall requires sustained recovery. Intermittent loss never latches.
     e.cycle=e.cut=0;p.restartHealth=.3f;p.restartDelay=2;
     r.advance(p,.08f,0,false);CHECK(r.stages[Motor]==3);
@@ -161,7 +170,7 @@ int main(){
     {   // the restart delay is the time a driver spends on the starter
         Profile q;q.rules[Motor].active=true;q.restartHealth=.3f;q.restartDelay=2;
         Runtime v;
-        const auto tick=[&](float ratio,float dt,bool manned) { v.advance(q,ratio,dt,false,0,manned); };
+        const auto tick=[&](float ratio,float dt,bool manned) { v.advance(q,ratio,dt,false,manned); };
         tick(.05f,0,true);CHECK(v.stages[Motor]==3 && !v.ready && !v.cranking && v.steady(q,Motor)==0);
         tick(.2f,1,true);CHECK(!v.ready && !v.cranking && v.disabledTime>0);      // still below the restart health
         // Repaired while empty: nothing turns, however long, and the bots may come back to it.
@@ -233,6 +242,41 @@ int main(){
         v.cranking=true;CHECK(v.cabinLoop(q)==&q.alerts[1] && !v.lasts(q.alerts[4])); // the starter takes over
         v.parts[0].broken=true;CHECK(v.cabinLoop(q)==&q.alerts[3]);
         v.parts[0].broken=false;v.cranking=false;v.stages[Motor]=v.stages[Rotation]=0;CHECK(!v.cabinLoop(q));
+    }
+    {   // A jammed turret leaves the steered wheels of an APC alone: a system that names children stops only those.
+        Profile q;q.select("Rotation");q.addTarget("Turret");
+        q.addPart("Ring");q.parts[0].hitChance=1;q.parts[0].systems=(1u<<Rotation)|(1u<<Motor);
+        Runtime v;v.hit(q,1,false,0,any,yes);v.advance(q,1,0,false);
+        CHECK(v.stages[Rotation]==3 && v.output(q,Rotation,"turret",0)==0);
+        CHECK(v.output(q,Rotation,"Wheel_LF",0)==1);
+        CHECK(v.output(q,Motor,"Engine",0)==0);              // no addDamageSystem line names anything: the whole vehicle
+        CHECK(v.steady(q,Rotation)==0);                      // still a loss for the bots
+    }
+    {   // Two engines and one of them named: the other runs on, whatever parts the vehicle has.
+        Profile q;q.select("Engine");q.addTarget("Left");q.addPart("Rear");q.parts[0].systems=1u<<Motor;
+        Runtime v;v.advance(q,.05f,0,false);
+        CHECK(v.stages[Motor]==3 && v.stalled(q,"left") && v.governs(q,"left"));
+        CHECK(!v.stalled(q,"Right") && !v.governs(q,"Right"));
+    }
+    {   // Independent: a system still worn when the health is full can be repaired.
+        Profile q;q.independent=true;q.rules[Motor].active=true;
+        Runtime v;v.advance(q,1,0,false);CHECK(!v.needsRepair(q));
+        v.advance(q,.05f,1,false);v.advance(q,1,1,true);     // the health came back alone, the engine did not
+        CHECK(v.stages[Motor]==3 && v.needsRepair(q));
+        CHECK(v.mend(q,.5f));v.advance(q,1,0,false);
+        CHECK(v.stages[Motor]==1 && v.hp[Motor]>.54f && v.hp[Motor]<.56f);
+        CHECK(v.mend(q,.5f));v.advance(q,1,0,false);
+        CHECK(v.hp[Motor]==1 && !v.needsRepair(q) && !v.mend(q,.1f));
+    }
+    {   // One repair is one repair: what fits into the health goes there, only the rest goes straight to the systems.
+        Profile q;q.independent=true;q.rules[Motor].active=true;
+        Runtime v;v.advance(q,1,0,false);v.advance(q,.3f,1,false);v.advance(q,.8f,1,true);
+        CHECK(v.hp[Motor]>.29f && v.hp[Motor]<.31f);
+        v.mend(q,.4f);v.advance(q,1,0,false);                // .2 into the health, .2 left over
+        CHECK(v.hp[Motor]>.69f && v.hp[Motor]<.71f);
+        q.repair=false;v.advance(q,.5f,1,false);v.advance(q,1,1,true);
+        const float worn=v.hp[Motor];
+        CHECK(!v.needsRepair(q) && !v.mend(q,1) && v.hp[Motor]==worn);   // functionalDamageRepair 0
     }
     if (!failures) std::puts("Functional damage OK: stages, restart, ramp, critical hits, bursts, repairs, switches, client state, cabin, targets, starter, sounds");
     return failures!=0;
