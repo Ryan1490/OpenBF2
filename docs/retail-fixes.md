@@ -1865,8 +1865,10 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Retail:** `ClusterNodeManager::getNeighbourOfNode` steps to the next portal and reads it before it checks that there is one. For the last
   cluster and the last kind of vehicle that record lies behind the table of portals. The result is thrown away, so this only ends the server
   when nothing is mapped there.
-- **OpenBF2:** It checks first.
+  `ClusterGraph::getCostBetweenClustersPortals` reads the entry before the pair when both portals are the same one, for the first pair the
+  four bytes in front of the table.
+- **OpenBF2:** It checks first. What would lie in front of the table counts as no way.
 - **Seen:** With AddressSanitizer on Berezan_Island of AIX, 32 players, bots.
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
-- **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterNodeManager.cpp`
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterNodeManager.cpp`, `ClusterGraph.cpp`

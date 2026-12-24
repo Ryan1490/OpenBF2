@@ -946,6 +946,10 @@ float ClusterGraph::getCostBetweenClustersPortals(unsigned short cluster, unsign
     const unsigned short within = static_cast<unsigned short>(
         pairs - tail + static_cast<unsigned short>(hi - lo));
     const int index = record.m_firstPortalCost + pairs * costType + within;
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "The search for a way out of a cluster ends at its last portal": from a portal
+    // to itself the table has no entry, and retail reads the one before. The first has none before it.
+    if (index < 1)
+        return -1.0f;
     return m_portalCosts[index - 1];
 }
 
