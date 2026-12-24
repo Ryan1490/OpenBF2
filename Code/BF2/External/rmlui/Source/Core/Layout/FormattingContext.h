@@ -30,6 +30,10 @@ public:
 		FormattingContextType backup_context);
 
 protected:
+	/// OpenBF2: An element out of the flow whose box, as it has just been built, is the one that it has, and in which nothing has changed: all in it
+	/// stands as it should.
+	static bool StaysAsItIs(Element* element, const Box& box);
+
 	FormattingContext() = default;
 	~FormattingContext() = default;
 };

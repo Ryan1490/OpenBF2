@@ -37,6 +37,8 @@
 #include "../Objects/IItemContainerObject.h"       // handlePickupOnItem +0x24 / handleDropOnItem +0x28
 #include "../../Core/StringUtil.h"                 // compareIgnoreCase - uPlaying's "gpm_coop"
 #include "../GameEvents/BeginRoundEvent.h"          // uPlaying's round-start broadcast
+#include "../Command/Landings.h"
+#include "../Command/Ships.h"
 #include "SpawnSystem/SpawnManager.h"                // spawnManager - uPlayingSpawning
 #include <cmath>                                    // floor - uPlayingInsideGameArea
 #include "SpawnSystem/SpawnGroup.h"                  // ISpawnGroup::getActive / getTeam / getSpawnPoint
@@ -845,7 +847,16 @@ void ServerGameLogic::uPlayingSpawning(float)                                   
                         <= static_cast<unsigned int>(WorldPref::getTickCount()) + 1;
         }
         if (ready && player->getSpawnGroup())
-            spawnPlayer(player, 0);
+        {
+            std::pair<Vec3, Vec3> begins;   // [CHOSEN, not recovered] docs/command-assets.md, "Men out of the sky"
+            const int group = player->getSpawnGroup();
+            const command::Entrance entrance = command::entranceOf(*player, begins.first, begins.second);
+            if (entrance == command::EntersLater)
+                continue;
+            spawnPlayer(player, entrance == command::EntersThere ? &begins : 0);
+            if (entrance == command::EntersThere && player->getIsAlive())
+                command::hasEntered(*player, group);
+        }
     }
     spawnDelay = 2;
 }
@@ -3174,6 +3185,7 @@ bool ServerGameLogic::giveDamage(world::IObject* object, float damage, world::IP
     bool teamHit = false;
     if (!(damage >= 0.1f))
         return false;
+    damage *= command::partOfHit(object);                                             // [CHOSEN, not recovered] docs/command-assets.md, "The gunship"
 
     world::IPlayerControlObject* sourcePco = 0;
     if (sourceObject)

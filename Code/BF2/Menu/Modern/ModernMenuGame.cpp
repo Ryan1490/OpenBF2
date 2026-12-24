@@ -713,6 +713,7 @@ public:
         return spawning::screen(m_loadingCard, help());
     }
     bool squadPage() override { return squading::offered(); }
+    void whereNow(std::vector<modernmenu::CardStand>& all) override { squading::whereNow(all); }
     void pageTab(int page) override
     {
         squading::turnTo(page);
@@ -764,7 +765,7 @@ public:
         return now;
     }
     void commandOrder(const std::vector<int>& squads, int deed, double x, double z) override { commanding::order(squads, deed, x, z); }
-    void commandUse(int asset, double x, double z, const std::vector<int>& notches, int squad = 0) override { commanding::use(asset, x, z, notches, squad); }
+    void commandUse(int asset, double x, double z, const std::vector<int>& notches, int squad = 0, int heading = -1) override { commanding::use(asset, x, z, notches, squad, heading); }
     void commandAnswer(const std::string& ask, bool yes) override { commanding::answer(ask, yes); }
     void commandAdvise(int number, bool yes) override { commanding::advise(number, yes); }
     void commandRepair(int post) override { commanding::repair(post); }
@@ -813,6 +814,7 @@ public:
         graphics::keepProfileText(kPlansFile, rest + own);
     }
     void commandSky(bool on, double x, double z, double wide, double high) override { commanding::sky(on, x, z, wide, high); }
+    bool commandShip(bool on) override { return commanding::ship(on); }
     bool commandPoint(double across, double down, double& x, double& z) override { return commanding::pointAt(across, down, x, z); }
     void fieldWords(const std::vector<std::string>& deeds, const std::vector<std::string>& means) override { radio::words(deeds, means); }
     void squadLead(int player) override { squading::lead(player); }
@@ -999,8 +1001,8 @@ public:
     {
         return matchrules::serverStandard(rule == "downTime" ? matchrules::DownTime : rule == "startDelay" ? matchrules::StartDelay : matchrules::RuleCount);
     }
-    void showOnCard(const std::string& part, bool on) override { graphics::choose(graphics::settingNamed("card." + part), on ? "1" : "0"); }
-    bool cardShows(const std::string& part) override { return graphics::value(graphics::settingNamed("card." + part)) == "1"; }
+    void showOnCard(const std::string& setting, const std::string& how) override { graphics::choose(graphics::settingNamed(setting), how); }
+    std::string cardShows(const std::string& setting) override { return graphics::value(graphics::settingNamed(setting)); }
 
     modernmenu::Matches matches() override
     {

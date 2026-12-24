@@ -592,6 +592,13 @@ command.why.empty | none left
 command.why.busy | the trailer is busy, # left
 command.asset.jammer | Jammer
 command.jammer.hint | a place, or a squad to follow
+command.asset.paradrop | Paradrop
+command.paradrop.hint | a place, for the chosen squad or the whole side
+command.room | # left
+command.forSquad | for squad #
+command.aims | # left · click to aim
+command.aiming | # left · you aim from up there
+command.pressGunner | Click the place in the picture: it shoots there for 15 s.
 command.whereOrSquad | a place, or a squad to follow
 command.along | along with squad #
 command.costAlong | along with a squad: #
@@ -610,10 +617,18 @@ dial.radius | Radius
 dial.rhythm | Rhythm
 dial.duration | Duration
 dial.count | Number
+dial.places | Places
 dial.height | Height (m)
+dial.mode | Search
+dial.own | as it is
+notch.mode.sweep | sweep
+notch.mode.cone | cone
+notch.mode.pulse | pulses
+notch.mode.steady | steady
 dial.kind | Kind
 dial.effect | Jams
 dial.targets | Aims at
+dial.targets.look | Looks for
 dial.share | For
 dial.measure | Measured
 notch.shells.x0.5 | half
@@ -687,6 +702,10 @@ command.reach.dead | You are dead: supplies and vehicle alone, by radio
 command.reach.notIn | Not in the field yet: supplies and vehicle alone, by radio
 command.reach.soon | cut in # s
 command.press | Click the place on the map. Right click: never mind.
+command.pressWheel | Click the place. Wheel: the radius; Ctrl and wheel: the map. Right click: never mind.
+command.pressTurn | Turn the cone to what it has to see, then click. Right click: never mind.
+command.pressScan | Click the scan once more to start it. Right click: never mind.
+command.again | click once more
 command.pressRight | Choose an order, then click the place. Right click: no squad any more.
 command.chooseSquad | Choose a squad: in the list, on the map, or with its number on the keyboard. The circle of the number adds one.
 command.sent | Sent: #
@@ -813,6 +832,11 @@ radio.why.destroyed | The installation is destroyed.
 radio.why.none | There is none on this map.
 radio.why.place | Not at this place.
 radio.why.empty | Nothing left to send.
+radio.why.enemies | Enemies are too close, the plane has turned back.
+radio.why.sky | No open sky there.
+radio.why.base | Too close to an enemy base.
+radio.why.nobody | There is no such squad.
+radio.landing | Paradrop open, #1 left. Choose it to come back.
 post.our.guns | our guns
 post.our.satellite | our satellite dish
 post.our.uav | our UAV trailer
@@ -851,6 +875,8 @@ order.repair | Repair
 order.artillery | Artillery
 order.drone | UAV
 order.jam | Jammer
+order.land | Paradrop
+order.ship | Gunship
 order.crate | Supplies
 order.vehicle | Vehicle
 order.ready | ready
@@ -1390,6 +1416,49 @@ page.autoEnter=1 | Yes
 page.quietEnd | No sound at the end of a load | No sound when the map is ready, and the music is not turned down.
 page.quietEnd=0 | No
 page.quietEnd=1 | Yes
+command.here | Squads there
+command.comes | Squads on the way
+command.seen | Enemies seen there
+group.chief | MAP OF THE COMMANDER
+chief.names | Names of the flags | Beside each flag, where they cover nothing.
+chief.names=0 | Never
+chief.names=2 | Close by
+chief.names=1 | Always
+chief.stock | Vehicles at the flags | How many of each sort, below the name of the flag. With the pointer on the flag, or a press on it, they are always told.
+chief.stock=0 | Never
+chief.stock=2 | Close by
+chief.stock=1 | Always
+chief.orders | Orders of the squads | A few words, and an arrow to where they are going. A squad that is chosen always shows its own.
+chief.orders=0 | Never
+chief.orders=2 | Close by
+chief.orders=1 | Always
+chief.soldiers | Soldiers | Those of your side. Those of a squad that is chosen are always seen.
+chief.soldiers=0 | Never
+chief.soldiers=2 | Close by
+chief.soldiers=1 | Always
+chief.rides | Vehicles in use | Those of your side with somebody in them.
+chief.rides=0 | Never
+chief.rides=2 | Close by
+chief.rides=1 | Always
+chief.enemies | Enemies who are seen | By your soldiers, a UAV or a scan.
+chief.enemies=0 | Never
+chief.enemies=2 | Close by
+chief.enemies=1 | Always
+chief.cross | Cross and distances | Two lines and the metres, below the pointer.
+chief.cross=0 | Never
+chief.cross=2 | To aim
+chief.cross=1 | Always
+chief.reach | Capture zones | How far a flag can be taken from, drawn to scale.
+chief.reach=0 | Never
+chief.reach=2 | Close by
+chief.reach=1 | Always
+card.level0 | What counts
+card.level1 | Usual
+card.level2 | Everything
+card.note | Point at a flag, or press it: the rest comes by itself.
+chief.note | Point at a flag, or press it or a squad: the rest comes by itself.
+card.atPlaces | CLOSE BY, AROUND THE FLAGS
+card.ground | GROUND
 group.card | MAP CARD
 card.vehicles | Vehicles | Where armour, planes and helicopters stand.
 card.map | Map
@@ -1566,6 +1635,12 @@ rule.jammer0.about | Neither players nor bots can send it.
 rule.jammer1.about | In its circle the enemy loses his map or his locks.
 rule.jammer0 | Forbidden
 rule.jammer1 | Allowed
+rule.paradrop | Paradrop
+rule.paradrop.about | For the commander, unless the mod says otherwise. A place to come back by parachute, for a squad, for a few men and a few seconds.
+rule.paradrop0.about | Neither players nor bots can open one.
+rule.paradrop1.about | Refused with enemies within 80 m, or without open sky.
+rule.paradrop0 | Forbidden
+rule.paradrop1 | Allowed
 rule.damageNumbers | Damage numbers
 rule.damageNumbers.about | Who hits somebody sees how much it was, and so a little of how the enemy is.
 rule.freeCamera | Free camera
@@ -1712,6 +1787,7 @@ spawn.men | soldiers
 spawn.refusedSide | Refused: the sides are kept even
 spawn.sureSide | You will die. Click again
 spawn.vehicle | Vehicle (#)
+spawn.landing | Paradrop · #1 left · #2
 spawn.end | Give up
 spawn.die | Suicide
 spawn.sureEnd | Are you sure?

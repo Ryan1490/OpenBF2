@@ -14,6 +14,9 @@ public:
 	/// @param[in] element The element to lay out.
 	/// @param[in] containing_block The size of the containing block.
 	static void FormatElement(Element* element, Vector2f containing_block);
+
+	/// OpenBF2: Formats what is inside a positioned element once more. Its own box, and where it is, stay as they are.
+	static void FormatContents(Element* element);
 };
 
 } // namespace Rml

@@ -40,7 +40,7 @@ struct ShownTool                            // what he can use, or an order
 };
 
 struct ShownNotch { Rml::String name; bool on = false; };
-struct ShownDial { Rml::String name; std::vector<ShownNotch> notches; };                // what he sets before he uses it
+struct ShownDial { Rml::String name; std::vector<ShownNotch> notches; bool goes = false, own = false; Rml::String value; };                // what he sets before he uses it
 
 struct ShownSite { Rml::String name, told, deed; int tone = 0; };       // an installation: 0 fine, 1 damaged, 2 it is gone; deed: what a press on it does
 
@@ -108,14 +108,19 @@ private:
     void fillTools();
     void fillDials();
     std::vector<int> notchesOf(const CommandAsset& asset) const;
+    void turnDial(int dial, int by);        // a number of the asset that he is about to use goes up or down
+    bool wheel(float by, bool ctrl);        // over the map: its radius
     void dialTo(int dial, int notch);
     void fillSites();
     void fillLog();
     void fillMap();
+    std::vector<std::pair<std::string, std::string>> atFlag(int flag) const;
     void look();                                // the level behind the map
     bool aimed(double x, double y, bool right); // in the picture of a camera, pixels
     bool pressed(double x, double z, bool right);           // on the map. True: it was an order
     bool goesAlong(int squad);
+    bool coneOf(const CommandAsset& asset) const;
+    const char* pressText() const;
     void choose(int squad, bool more);
     std::vector<int> chosen() const;            // those that are still there; none: nobody
     std::string clock(int seconds) const;
@@ -156,6 +161,7 @@ private:
     void spanTo(int at);
     void eyes(int player);                      // through whose camera he looks; -1: the map again
     void nextEyes(int by);
+    static const int kGunner = 1000000;         // m_eyes: he looks from what flies for him, and aims its guns
     int         m_eyes = -1;
     bool        m_sheet = true;             // beside the picture out of his eyes: what he has done, else the assets
     bool        m_looks = false, m_mayLook = false;
@@ -173,6 +179,9 @@ private:
     Rml::String m_eyesKey;                  // the letter of "through his eyes"
     Rml::String m_reach;                    // how far he is from what stands of his
     int         m_reachTone = 0;            // 0 he has everything, 1 he is about to lose something or has, 2 nothing is left
+    bool        m_gunner = false, m_refused = false;
+    bool        m_apexed = false;           // what looks one way: the place is chosen, and he turns it
+    double      m_apex[2] = { 0.0, 0.0 };
     Rml::String m_eyesTold, m_filter = "day";
     bool        m_mayLive = false;
     int         m_near = 3;                     // which of the four buttons: 0 live, 1, 2, 3 all of it

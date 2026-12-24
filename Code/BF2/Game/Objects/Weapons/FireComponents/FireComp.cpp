@@ -436,6 +436,11 @@ unsigned int FireComp::getSequenceNr() { return m_sequenceNumber; }
 io::PlayerInputMap FireComp::getFireInput() const { return m_template->getFireInput(); }
 io::PlayerInputMap FireComp::getAltFireInput() const { return m_template->getAltFireInput(); }
 int FireComp::getRoundsPerMinute() const { return m_template->getRoundsPerMinute(); }
+void FireComp::templateBurst(int& shells, float& every) const       // [CHOSEN, not recovered] docs/command-assets.md
+{
+    shells = m_template->getBurstSize();
+    every = 60.0f / static_cast<float>((std::max)(1, m_template->getRoundsPerMinute()));
+}
 int FireComp::getBurstSize() const { return m_ownBurst > 0 ? m_ownBurst : m_template->getBurstSize(); }      // [CHOSEN, not recovered] m_ownBurst
 
 void FireComp::setFireState(FireState state) { m_fireState = state; }

@@ -50,10 +50,11 @@ struct ShownFact                            // about a flag
     Rml::String label, value;
 };
 
-struct ShownChoice                          // of what is on the map
+struct ShownChoice                          // of what is on the map: yes or no, or never, from close by, always; `head`: the name of what follows
 {
-    Rml::String name, label;
-    bool        on = true;
+    Rml::String name, label, never, closeBy, always;
+    bool        on = true, three = false, head = false;
+    int         how = 0;
 };
 
 struct ShownTile                            // of the ground beside the square of the card: its hatching
@@ -79,10 +80,12 @@ struct ShownPerson                          // on the page of his squad: where t
     int         kind = 0;                   // CardPerson::Kind
     bool        picked = false, lit = false;
     bool        beyond = false;             // near the right edge of the map: what is written there goes to the left
+    bool        turns = false;
+    int         tone = 0;
 };
 
 // limit: a line alone; foe: what the enemy jams, about there; drone: it looks, and its beam goes round; fire: shells fall there; gone: it fades away
-struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none"; bool limit = false, jam = false, foe = false, drone = false, fire = false, gone = false; };
+struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none"; bool limit = false, jam = false, foe = false, drone = false, fire = false, land = false, ship = false, gone = false, cone = false, pulse = false, steady = false; };
 
 struct ShownWay { Rml::String path, left, top, label; int step = 0; bool faint = false, thin = false, lit = false; };      // left, top: of the label, in its middle
 
@@ -90,8 +93,13 @@ struct ShownWay { Rml::String path, left, top, label; int step = 0; bool faint =
 struct Glide
 {
     std::string key;
-    double x = 0.0, y = 0.0, size = 0.0, from[3] = { 0.0, 0.0, 0.0 }, to[3] = { 0.0, 0.0, 0.0 };
+    double now[4] = { 0.0, 0.0, 0.0, 0.0 }, from[4] = { 0.0, 0.0, 0.0, 0.0 }, to[4] = { 0.0, 0.0, 0.0, 0.0 };       // across, down, size, turn in degrees
     double at = 0.0, lasts = 0.2;           // when it set out, and how long it takes
+    int    player = CardStand::kNobody;     // of CardPerson
+    unsigned int thing = 0;
+    bool   turns = false, live = false;     // live: it has been seen with the last picture
+    const void* element = nullptr;          // that it has been told to last, and what
+    double told[3] = { 0.0, 0.0, 0.0 };
 };
 
 struct ShownMark { Rml::String left, top, icon = "none", label, wide = "0%", ringLeft = "0%", ringTop = "0%"; int step = 0; bool ringed = false, faint = false; };
@@ -120,8 +128,11 @@ public:
     void rings(const std::vector<CardRing>& rings);
     void placing(bool on);                  // a press is meant for a place, and not for what is drawn there
     void jammed(bool on);                   // docs/command-assets.md: snow over it
-    void aims(double metres);               // a circle goes with the pointer: so wide is what he is about to use. 0: none
+    void aims(double metres, bool cone = false);    // a circle goes with the pointer: so wide is what he is about to use. 0: none
+    void aimFrom(bool fixed, double x = 0.0, double z = 0.0);
+    int  aimHeading() const { return m_aimHeading; }
     // On the page of the commander: a press on the map comes first to it, with the metres there, and is an order if it says so. `right`: of that button.
+    void turns(const std::function<bool(float by, bool ctrl)>& turn) { m_turn = turn; }        // the wheel over the map; false: it brings the map closer
     void presses(const std::function<bool(double x, double z, bool right)>& press) { m_press = press; }
     void showAt(double x, double z);        // a place in the middle, closer than now
     void rests();                           // another page has it from now on: all of it, at once
@@ -143,11 +154,21 @@ public:
     bool turns();                           // much of it changes at one stroke with this picture; asked once
     std::string teamName(const std::string& team) const;
     static std::string ticketsOf(const MapCard& card, int side, int percent);     // empty: not told
+    // The map of a commander: it has choices of its own, and by itself it shows what he decides by. The rest comes from close by, or with a press on what he wants to
+    // know more about.
+    void chiefs(bool on);
+    int pickedFlag() const { return m_pick; }           // the one that is told about, -1: none
+    void tells(const std::vector<std::pair<std::string, std::string>>& facts);      // what the page knows of it, above the rest
+    // What is drawn, each with a setting "card.<name>" or, on that map, "chief.<name>". From Stock on they are only his to choose.
+    enum Layer { Hatching, Grid, Names, Inset, Vehicles, Light, Later, Assets, Guns, Delays, Poles, Reach, People, Stock, Orders, Soldiers, Rides, Enemies, Cross, LayerCount };
+    bool shows(Layer layer) const { return howOf(layer) == '1' || (howOf(layer) == '2' && m_close); }
 
 private:
-    // What is drawn, each with a setting "card.<name>".
-    enum Layer { Hatching, Grid, Names, Inset, Vehicles, Light, Later, Assets, Guns, Delays, Poles, Reach, People, LayerCount };
-    bool shows(Layer layer) const { return m_options.size() > static_cast<std::size_t>(layer) && m_options[layer] == '1'; }
+    char howOf(Layer layer) const { return m_options.size() > static_cast<std::size_t>(layer) ? m_options[layer] : '0'; }
+    std::string settingOf(Layer layer) const;       // empty: there is no choice
+    void choices();                         // the list of them
+    void lay();                             // what depends on how close it is
+    bool stocked() const;                   // what waits at each flag is told below its name
 
     void fill(const MapCard& card);
     void fillVehicles(const MapCard& card);
@@ -155,7 +176,7 @@ private:
     Rml::Element* element(const char* id) const;
     void measure();                         // how large the plan is on the page
     void settleNames(Rml::Element& plan, const Rml::Vector2f& size);
-    std::vector<std::pair<int, int>> standsAt(int flag) const;      // of MapCard::vehicles and how many, for who holds it
+    std::vector<std::pair<int, int>> standsAt(int flag, bool all) const;      // of MapCard::vehicles and how many, for who holds it
     void glance(double seconds);            // at the flag below the pointer: a few words beside it
     void tellFlag(int flag);
     void place();
@@ -223,7 +244,18 @@ private:
     std::vector<ShownPlace>       m_places;
     std::vector<ShownPerson>      m_people;
     std::vector<CardPerson>       m_persons;
-    std::vector<Glide>            m_glides, m_ringGlides;       // beside m_people and m_rings
+    std::vector<Glide>            m_glides, m_ringGlides, m_placeGlides;        // beside m_people, m_rings and m_places
+    std::vector<CardStand>        m_stands;
+    std::vector<Glide*>           m_followed;       // beside m_stands
+    double                        m_pixels = 0.0;   // of the shorter side of the plan
+    const void*                   m_sheet = nullptr;        // the ground, and where it has been told to be
+    double                        m_sheetAt[2] = { 0.0, 0.0 };
+    bool standsStill() const { return m_zoom == m_toZoom && m_x == m_toX && m_y == m_toY && m_glideX == 0.0 && m_glideY == 0.0; }
+    void aim(Glide& one, const double* to) const;   // it is going to be there
+    void follow();                                  // where they are now
+    void stand(Rml::Element& one, Glide& place, double left, double top, bool noses) const;
+    void shift();                                   // the ground itself
+    void travel(double seconds);
     double                        m_clock = 0.0;    // seconds, of the pictures
     void glides(std::vector<Glide>& all, std::vector<Glide>& now) const;
     void moveAll();                                 // what glides goes on a little, without the page being laid out anew
@@ -255,6 +287,12 @@ private:
     int                           m_red = 1;        // the side that is red
     std::function<void(int)>      m_choosePlace;
     std::function<bool(double, double, bool)> m_press;
+    std::function<bool(float, bool)> m_turn;
+    bool                          m_aimCone = false, m_aimFixed = false;        // what he aims looks one way; it stands there, and he turns it
+    double                        m_aimAt[2] = { 0.0, 0.0 };        // across and down
+    int                           m_aimHeading = 0;
+    Rml::String                   m_aimTurn = "none", m_aimTold;
+    void aimAt(double across, double down);
     bool pressedAt(double x, double y, bool right);         // 0 to 1 of the plan
     std::vector<ShownRing>        m_rings;
     bool                          m_placing = false;
@@ -293,7 +331,10 @@ private:
     std::vector<ShownFact>    m_pickedFacts;
     std::vector<ShownVehicle> m_pickedVehicles[2];
     Rml::String m_times = "1";                      // how much closer
-    std::vector<ShownChoice>  m_choices;
+    std::vector<ShownChoice>  m_choices, m_levels;
+    std::vector<ShownFact>    m_pickedMore;
+    Rml::String               m_note;
+    bool                      m_chief = false, m_close = false;     // close: a metre is large enough for a soldier and what stands beside him
     std::vector<ShownFlag>    m_flags, m_spots;
     Rml::String               m_links[3];           // from what stands somewhere to the flag that it comes with: nobody's, side 1, side 2
     Rml::String               m_linksLit;           // the same, of what is pointed at

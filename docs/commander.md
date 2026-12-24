@@ -48,6 +48,16 @@ own. That key closes the page as well. The two keys of the voice work while the 
 | R | regroup | 1 to 9 | that squad | J | vehicle |
 | H | hold the position | B | repair | | |
 
+## What his map shows
+
+By itself it shows what he decides by: the flags with their names, a mark with a number for each squad, the enemies who have been seen, what he has in the air, and what is asked of him. An orange mark has
+nothing to do, a red one has given up what it was told. The rest comes when he wants to know more: the pointer on a flag tells what waits there; a press on it takes the map there and tells who of his is there,
+who is on the way, how many enemies have been seen, and what the flag is worth; a squad that he has chosen shows its order, the way to it and its men; and from close by soldiers and vehicles appear by themselves.
+
+*Show*, above the map, has three levels for one press, *What counts*, *Usual* and *Everything*, and below them each thing: never, close by, always. These are settings of their own, `chief.names`,
+`chief.stock` (vehicles at the flags), `chief.orders`, `chief.soldiers`, `chief.rides`, `chief.enemies`, `chief.cross` (never, to aim, always) and `chief.reach`: 0 never, 2 close by, 1 always. The maps of
+the other pages have the same three levels for their own ones, `card.*`. Close by is where a metre is as large as a dp of the page (`kClose` in `ModernMenuCard.cpp`).
+
 ## The level itself behind the map
 
 Close enough, the map goes over into the level: the picture of the ground gives way to the world, seen from straight above, and everything that is drawn on the map stays where it is. *Live* over the map goes there at once.
@@ -96,7 +106,7 @@ A mod or a level writes the same lines in any `.con` that the server reads.
 map, so this has to be asked with every picture while the page covers it. Nothing is shown here that is not on that map. What the server measures, for his drone or for a radar, comes from `radar::visible` and is a dot
 without a name: the client does not know who it is.
 
-Circles: a drone is green with a beam that goes round, his own jammer violet, about where the enemy jams magenta, where shells will fall orange. Each comes and goes softly and has its word below it: what it does, how
+Circles: a drone is green with a beam that goes round, his own jammer violet, about where the enemy jams magenta, where shells will fall orange, a place for men out of the sky blue, what his gunship reaches yellow with the ship on its way around it. Each comes and goes softly and has its word below it: what it does, how
 long still and whom it goes along with. While somebody jams his own map there is moving snow over it and no enemy on it ([assets](command-assets.md#the-jammer)).
 
 ## When he leaves it

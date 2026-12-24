@@ -134,6 +134,82 @@ void StyleSheetNode::BuildIndex(StyleSheetIndex& styled_node_index) const
 		child->BuildIndex(styled_node_index);
 }
 
+bool StyleSheetNode::CouldMatch(const Element* element, const String& name) const
+{
+	if ((!selector.tag.empty() && selector.tag != element->GetTagName()) || (!selector.id.empty() && selector.id != element->GetId()))
+		return false;
+	for (const String& one : selector.class_names)
+		if (one != name && !element->IsClassSet(one))
+			return false;
+	for (const String& one : selector.pseudo_class_names)
+		if (one != name && !element->IsPseudoClassSet(one))
+			return false;
+	return true;
+}
+
+void StyleSheetNode::BuildConcerns(StyleSheet::ConcernMap& classes, StyleSheet::ConcernMap& pseudo_classes, StyleSheet::ConcernMap& attributes) const
+{
+	// The element that this node matches, those below it, or those beside it (and all below them).
+	int concerns = properties.Empty() ? 0 : StyleSheet::ConcernsItself;
+	for (const auto& child : children)
+	{
+		const SelectorCombinator how = child->selector.combinator;
+		const bool below = how == SelectorCombinator::Descendant || how == SelectorCombinator::Child;
+		concerns |= below ? StyleSheet::ConcernsInside : StyleSheet::ConcernsSiblings;
+	}
+	const auto add = [&](const CompoundSelector& one, const StyleSheetNode* node, int whom) {
+		if (!whom)
+			return;
+		for (const String& name : one.class_names)
+			classes[name].emplace_back(node, whom);
+		for (const String& name : one.pseudo_class_names)
+			pseudo_classes[name].emplace_back(node, whom);
+		for (const AttributeSelector& attribute : one.attributes)
+			attributes[attribute.name].emplace_back(node, whom);
+	};
+	add(selector, this, concerns);
+
+	// What is told inside ":not(...)" counts as if it stood outside. Whatever is more than one simple selector there concerns everybody, to be sure.
+	const int everybody = StyleSheet::ConcernsItself | StyleSheet::ConcernsInside | StyleSheet::ConcernsSiblings;
+	for (const StructuralSelector& structural : selector.structural_selectors)
+		if (structural.selector_tree)
+			for (const StyleSheetNode* leaf : structural.selector_tree->leafs)
+			{
+				const bool simple = structural.type == StructuralSelectorType::Not && leaf->parent && !leaf->parent->parent &&
+					leaf->selector.structural_selectors.empty();
+				if (simple)
+					add(leaf->selector, this, concerns);
+				else
+					for (const StyleSheetNode* one = leaf; one; one = one->parent)
+					{
+						add(one->selector, nullptr, everybody);
+						one->BuildNestedConcerns(classes, pseudo_classes, attributes);
+					}
+			}
+
+	for (const auto& child : children)
+		child->BuildConcerns(classes, pseudo_classes, attributes);
+}
+
+void StyleSheetNode::BuildNestedConcerns(StyleSheet::ConcernMap& classes, StyleSheet::ConcernMap& pseudo_classes,
+	StyleSheet::ConcernMap& attributes) const
+{
+	const int everybody = StyleSheet::ConcernsItself | StyleSheet::ConcernsInside | StyleSheet::ConcernsSiblings;
+	for (const StructuralSelector& structural : selector.structural_selectors)
+		if (structural.selector_tree)
+			for (const StyleSheetNode* leaf : structural.selector_tree->leafs)
+				for (const StyleSheetNode* one = leaf; one; one = one->parent)
+				{
+					for (const String& name : one->selector.class_names)
+						classes[name].emplace_back(nullptr, everybody);
+					for (const String& name : one->selector.pseudo_class_names)
+						pseudo_classes[name].emplace_back(nullptr, everybody);
+					for (const AttributeSelector& attribute : one->selector.attributes)
+						attributes[attribute.name].emplace_back(nullptr, everybody);
+					one->BuildNestedConcerns(classes, pseudo_classes, attributes);
+				}
+}
+
 int StyleSheetNode::GetSpecificity() const
 {
 	return specificity;

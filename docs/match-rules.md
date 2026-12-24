@@ -118,6 +118,7 @@ whether it has bots, where the engine would go by the one before.
 | Installations at a lost flag | `openbf2.command.lostFlag`: off for whoever has lost it, or as in the original game |
 | Cameras of the mates | `openbf2.command.cameras`: over the [dish](cameras.md), always, never |
 | Jamming drone | `openbf2.command.jammer`: whether a commander has [the drone that jams](command-assets.md) |
+| Paradrop | `openbf2.command.paradrop`: likewise the place where [men come out of the sky](command-assets.md#men-out-of-the-sky) |
 | An idle squad leader is replaced | `openbf2.squads.idleLeader` of [the squads](squads.md), for a match that others can join; alone with bots nobody waits for a leader |
 | Realistic | no mark on a hit, no view from outside, no free camera |
 | Rounds, tickets, time, respawn, friendly fire | the server's settings |

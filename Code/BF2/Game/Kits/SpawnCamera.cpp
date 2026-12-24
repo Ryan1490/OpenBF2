@@ -57,6 +57,7 @@ struct State
 {
     Wish  wish;
     Sky   sky;
+    Ship  ship;
     float lies = 0.0f;                      // 0 to 1: the one whose camera it is has fallen
     bool  worn = false;                     // it is a camera on a helmet, or on the hull of a vehicle
     bool  rides = false;                    // the latter: it leans with that
@@ -449,10 +450,12 @@ void wish(const Wish& now)
 bool leaps() { return s.leaps; }
 bool watches() { return s.watched >= 0; }
 
-int mate() { return s.mate >= 0 && s.worn && !s.sky.on ? s.mate : -1; }
+int mate() { return s.mate >= 0 && s.worn && !s.sky.on && !s.ship.on ? s.mate : -1; }
 
 float field(float now)
 {
+    if (s.ship.on)
+        return s.ship.field;
     if (mate() >= 0)
         return now + (kWorn - now) * (s.part < 1.0f ? spawnviews::eased(s.part) : 1.0f);
     return s.narrow > 0.0f && kNarrow < now ? now + (kNarrow - now) * spawnviews::eased(s.narrow) : now;
@@ -522,6 +525,31 @@ void leap()
 
 // Asked before aim() in the picture in which he comes in, too: his hands would hang in the air there.
 void sky(const Sky& now) { s.sky = now; }
+void ship(const Ship& now) { s.ship = now; }
+
+bool fromShip(float& depth)
+{
+    if (!s.ship.on || s.sky.on)
+        return false;
+    const float x = s.ship.toX - s.ship.x, y = s.ship.toY - s.ship.y, z = s.ship.toZ - s.ship.z;
+    depth = 2.0f * std::sqrt(x * x + y * y + z * z) + 200.0f;
+    return true;
+}
+
+// Level with the horizon, whichever way it leans itself.
+static void lookFromShip(Mat4& camera)
+{
+    float x = s.ship.toX - s.ship.x, y = s.ship.toY - s.ship.y, z = s.ship.toZ - s.ship.z;
+    const float flat = (std::max)(0.01f, std::sqrt(x * x + z * z)), length = (std::max)(0.01f, std::sqrt(flat * flat + y * y));
+    const float right[3] = { z / flat, 0.0f, -x / flat };
+    x /= length;
+    y /= length;
+    z /= length;
+    const float up[3] = { y * right[2] - z * right[1], z * right[0] - x * right[2], x * right[1] - y * right[0] };
+    const float ahead = (std::min)(25.0f, 0.5f * length);       // from where its shells begin: a wing would be in the way
+    const float all[16] = { right[0], right[1], right[2], 0.0f, up[0], up[1], up[2], 0.0f, x, y, z, 0.0f, s.ship.x + ahead * x, s.ship.y + ahead * y, s.ship.z + ahead * z, 1.0f };
+    std::copy(all, all + 16, camera.m);
+}
 
 bool looksDown(float& wide, float& high, float& depth)
 {
@@ -561,7 +589,7 @@ bool handsAway() { return s.lived && s.wish.on && kits::weaponshow::stands(); }
 
 bool outside()
 {
-    if (s.sky.on || s.ordered)
+    if (s.sky.on || s.ship.on || s.ordered)
         return true;
     if (s.enters > 0.0f)
         return s.enters < kEyes;
@@ -571,7 +599,7 @@ bool outside()
 void levelEnds()
 {
     kits::weaponshow::gone();
-    if (s.sky.on)
+    if (s.sky.on || s.ship.on)
         mappictures::clearFog(false);       // before the next level sets its own
     s = State();
 }
@@ -584,9 +612,9 @@ void aim(Mat4& camera, double seconds)
     const float step = static_cast<float>((std::max)(0.0, (std::min)(seconds, 0.05)));
     world::IPlayer* const player = self();
     const bool alive = player && player->getIsAlive();
-    if (s.sky.on)
+    if (s.sky.on || s.ship.on)
     {
-        lookDown(camera);
+        s.sky.on ? lookDown(camera) : lookFromShip(camera);
         s.seen = s.leaps = false;           // afterwards the view of the game is simply there again
         s.part = 1.0f;
         s.lived = alive;

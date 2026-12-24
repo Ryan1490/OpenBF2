@@ -163,7 +163,7 @@ public:
     virtual void comesBack() = 0;                               // the page that was closed is opened once more
     virtual void mouseMove(int x, int y) = 0;                   // pixels of the render target
     virtual void mouseButton(bool down, int which = 0) = 0;      // 0: the left one, 1: the right one
-    virtual void mouseWheel(float notches) = 0;                 // away from the player is positive
+    virtual void mouseWheel(float notches, bool ctrl = false) = 0;                 // away from the player is positive
     virtual void key(Key key) = 0;                              // on the options
     // On the other pages: a key of Windows, and what it writes. False when the page has no use for the key.
     virtual bool keyDown(int virtualKey, bool shift, bool control) = 0;
@@ -173,6 +173,8 @@ public:
     virtual bool pointerOnPage() = 0;                           // over something that is drawn
     virtual Cursor cursor() = 0;                                // what the page wants the pointer to look like there
     virtual bool find(const char* name, int* middle) = 0;       // where the first thing of that id or class is, in pixels: for Code/Tests/ModernMenu
+    // How many things would stand elsewhere, or be larger or smaller, if every page was laid out from scratch, and which one is the first: likewise.
+    virtual int layoutDiffers(std::string& first) = 0;
     virtual bool sheet(float* area) = 0;                        // left, top, right, bottom in pixels, a little inside its edge
     // The page that was drawn last gets a sheet over it, on which the player arranges it, until he is done. False: there is nothing to arrange.
     virtual bool arrange() = 0;

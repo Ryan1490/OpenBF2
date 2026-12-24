@@ -144,6 +144,11 @@ private:
 	void DirtyLayout() override;
 	/// Returns true if the document has been marked as needing a re-layout.
 	bool IsLayoutDirty() override;
+	/// OpenBF2: something inside this element needs a re-layout. Only the closest element around it whose own box does not depend on that is formatted
+	/// again, or the whole document if there is none.
+	void DirtyLayoutIn(Element* element);
+	/// Formats those alone. @returns False when the whole document has to be.
+	bool UpdateLayoutIslands();
 
 	/// Notify the document that media query-related properties have changed and that style sheets need to be re-evaluated.
 	void DirtyMediaQueries();
@@ -171,7 +176,9 @@ private:
 
 	bool layout_dirty;
 	bool position_dirty;
+	Vector<ObserverPtr<Element>> layout_islands;
 
+	friend class Rml::Element;
 	friend class Rml::Context;
 	friend class Rml::Factory;
 };

@@ -39,6 +39,7 @@
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../AIInterface/BFKnowledge/BFGame.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
+#include "../../../../Game/Command/CommandDesk.h"
 #include "../../../../IO/Input/PlayerInput.h"
 #include "../../../../Math/Mat4.h"
 
@@ -318,7 +319,7 @@ void muster(double time)
         man.key = isOnHisOwn(bot) ? 200000 + static_cast<int>(man.id) : squadKey(bot);
         man.at = own->getPosition();
         if (own->isOfType(ITSoldier))
-            man.foot = isFree(bot, own);
+            man.foot = isFree(bot, own) && !keepsOff(bot, 0);
         else
         {
             man.seat = own->getHandle();
@@ -2152,6 +2153,11 @@ bool refusesVehicle(Bot* bot, Information* vehicle)
 int spawnsAt(BotMain* bot)
 {
     const int side = bot->getSide();
+    // docs/command-assets.md: his commander has opened one for his squad, where he wants to have them.
+    if (command::IDesk* const has = desk())
+        if (const int landing = has->landingFor(side, has->squadOf(bot->getPlayer()->getId())))
+            if (static_cast<IAIGame*>(CommonSingletonServer::m_iaiGame)->isEligibleSpawnpoint(side, landing))
+                return landing;
     SquadCoordinator* const squad = squadOf(bot);
     // Who has a mission of his own, the commander among them, comes back near it.
     const Told* const told = isOnHisOwn(bot) ? toldOf(bot) : 0;

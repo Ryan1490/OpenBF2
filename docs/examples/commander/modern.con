@@ -1,0 +1,51 @@
+rem Assets of a commander for a modern mod. Put this file into the folder Command of the mod, and the names of its own objects where it says my_...
+rem Every line: docs/command-assets.md. A line that is not there leaves the value of the engine. What names an object that the mod does not have is left out, and the log says so.
+
+rem ---- a cruise missile: my_cruise_missile is a GenericProjectile with ObjectTemplate.setNetworkableInfo
+commandAsset.create missile strike
+commandAsset.name "Cruise missile"
+commandAsset.needs satellite
+commandAsset.projectile my_cruise_missile
+commandAsset.shells 1
+commandAsset.speed 70
+commandAsset.height 600
+commandAsset.delay 12
+commandAsset.safe 120
+commandAsset.first 180
+commandAsset.reloadTime 300
+
+rem ---- a gunship: my_ac130 is a UAVVehicle with a geometry of its own; without that line nobody sees it
+commandAsset.create gunship aircraft
+commandAsset.name "AC-130"
+commandAsset.body my_ac130
+commandAsset.orbit 250 600
+commandAsset.speed 70
+commandAsset.duration 60
+commandAsset.health 1500
+commandAsset.gun my_shell_105 1 6
+commandAsset.gun my_shell_40 4 2.5 450
+commandAsset.gunner commander
+commandAsset.needs uav
+commandAsset.safe 150
+commandAsset.first 240
+commandAsset.reloadTime 420
+
+rem ---- a drone that looks from higher up: vehicles and aircraft alone, and only for the commander
+commandAsset.create high recon
+commandAsset.name "High altitude"
+commandAsset.needs uav
+commandAsset.group uav
+commandAsset.radius 250
+commandAsset.duration 40
+commandAsset.targets ground air
+commandAsset.share commander
+commandAsset.reloadTime 90
+
+rem ---- two that the engine has already: the paradrop and the jammer
+commandAsset.edit paradrop
+commandAsset.places 6
+commandAsset.height 200
+commandAsset.reloadTime 180
+
+commandAsset.edit jammer
+commandAsset.charges 6

@@ -591,7 +591,7 @@ public:
 	const ComputedValues& GetComputedValues() const;
 
 protected:
-	void Update(float dp_ratio, Vector2f vp_dimensions);
+	void Update(float dp_ratio, Vector2f vp_dimensions, bool force_descendants);
 	void Render();
 
 	/// Updates definition, computed values, and runs OnPropertyChange on this element.
@@ -633,6 +633,15 @@ protected:
 
 	/// Forces a re-layout of this element, and any other elements required.
 	virtual void DirtyLayout();
+	/// OpenBF2: as above, when its children are others and its own box is not concerned.
+	void DirtyLayoutInside();
+
+public:
+	/// OpenBF2: whether something of it or in it has changed since it was formatted. If not, and its box is the same, there is nothing to format.
+	bool IsLayoutStale() const { return layout_stale; }
+	void SetLayoutStale(bool stale) { layout_stale = stale; }
+
+protected:
 	/// Returns true if the element has been marked as needing a re-layout.
 	virtual bool IsLayoutDirty();
 
@@ -674,6 +683,7 @@ private:
 	Element* ClosestStackingContextContainer();
 
 	void UpdateDefinition();
+	void DirtyDefinitionOf(int concerns); // OpenBF2: StyleSheet::Concerns
 
 	void DirtyTransformState(bool perspective_dirty, bool transform_dirty);
 	void UpdateTransformState();
@@ -719,11 +729,14 @@ private:
 
 	bool dirty_definition : 1; // Implies dirty child definitions as well.
 	bool dirty_child_definitions : 1;
+	bool dirty_own_definition = false; // OpenBF2: as dirty_definition, but nobody below it is concerned.
 
 	bool dirty_animation : 1;
 	bool dirty_transition : 1;
 	bool dirty_transform : 1;
 	bool dirty_perspective : 1;
+
+	bool layout_stale = true;
 
 	OwnedElementList children;
 	int num_non_dom_children;

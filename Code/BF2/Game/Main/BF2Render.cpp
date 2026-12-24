@@ -490,7 +490,8 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
 #endif
             m_renderer->getRenderView()->setAdjustedFov(viewfield::seen(*player, fov));       // +0x18. [CHOSEN, not recovered] docs/controls.md: the narrowing
 #if !DEDICATED
-            if (spawncamera::watches() || spawncamera::mate() >= 0)         // [CHOSEN, not recovered] docs/combat.md: whoever has killed him is seen from nearer
+            float depth = 0.0f;
+            if (spawncamera::watches() || spawncamera::mate() >= 0 || spawncamera::fromShip(depth))         // [CHOSEN, not recovered] docs/combat.md: whoever has killed him is seen from nearer
                 m_renderer->getRenderView()->setFov(spawncamera::field(m_renderer->getRenderView()->getFov()));
 #endif
             m_renderer->getRenderView()->setViewMatrix(transform.m);// +0x60
@@ -517,9 +518,11 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
         static bool s_flat = false;
         const bool taking = mappictures::taking();
         // docs/commander.md: the commander's picture from above. The game takes the fog of the level out of its own (Player::setOverheadCameraTopDownView).
-        const bool commands = !taking && spawncamera::looksDown(width, height, depth);
+        const bool commands = !taking && spawncamera::looksDown(width, height, depth), ship = !taking && !commands && spawncamera::fromShip(depth);
         if (!taking)
-            mappictures::clearFog(commands);
+            mappictures::clearFog(commands || ship);
+        if (ship)
+            view->setFarPlane((std::max)(depth, view->getFarPlane()));
         // docs/weather.md: pictures that are kept show the level in its own weather. A commander has whatever falls between him and the ground.
         weather::hide(taking);
         if (commands || (taking && mappictures::looksDown(port[2], port[3], width, height, depth)))

@@ -245,7 +245,10 @@ public:
     int getFireState();
     int getReloadState();
     int getBurstSize() const;
+    void setOwnRate(float seconds);         // [CHOSEN, not recovered] likewise: between two shells; 0: as its template has it
+    void ownBurst(int& shells, float& every) const;     // what its template has
     void setOwnBurst(int shells);           // [CHOSEN, not recovered] docs/command-assets.md
+    float ownSpread() const;                // [CHOSEN, not recovered] likewise: metres around the target, of a gun that fires at a place; 0: it does not
     void setTargetObject(IObject*);
     void processStateSyncedData();
 

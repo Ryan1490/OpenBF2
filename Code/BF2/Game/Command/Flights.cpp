@@ -64,6 +64,9 @@ struct Flight
     bool         hasCraft = false;
     Vec3         at = { 0.0f, 0.0f, 0.0f }, drift = { 0.0f, 0.0f, 0.0f };
     float        radius = 0.0f, high = 0.0f;        // high: of the craft above the ground there
+    std::string  mode;                              // how it looks: "sweep", "cone", "pulse", "steady"
+    float        heading = 0.0f;                    // of a cone: degrees from north
+    bool         plain = false;                     // the drone of the game, as every client shows it by itself
     double       since = 0.0, until = 0.0;
 };
 
@@ -147,6 +150,34 @@ void ghosts(int team, std::vector<world::radar::Ghost>& all)
 
 // ---- in the air
 
+// A cone looks twice as far as a circle, and only ahead of the place: about as much ground. Degrees from edge to edge.
+const float kConeReach = 2.0f;
+const char* const kConeWide = "70";
+
+// From whoever holds the post, or from the trailer, over that place, unless he has said it.
+float outwards(int team, const Vec3& at)
+{
+    if (chosenHeading(team) >= 0)
+        return static_cast<float>(chosenHeading(team));
+    ISquadManager* const all = static_cast<ISquadManager*>(squadManager);
+    world::IPlayer* const chief = all && world::playerManager ? world::playerManager->getPlayerFromId(all->getCommander(team)) : 0;
+    world::IObject* const body = chief && chief->getIsAlive() ? chief->getVehicle() : 0;
+    if (!body)
+        return 0.0f;
+    const Vec3 from = body->getAbsolutePosition();
+    const float turn = 57.2957795f * std::atan2(at.x - from.x, at.z - from.z);
+    return turn < 0.0f ? turn + 360.0f : turn;
+}
+
+void looks(Flight& one, const AssetSheet& sheet, const std::vector<int>& notches)
+{
+    one.mode = wordOf(sheet, notches, "mode", "sweep");
+    if (one.mode != "cone")
+        return;
+    one.radius *= kConeReach;
+    one.heading = outwards(one.team, one.at);
+}
+
 // What the dials and the file say, as the radar wants to read it.
 unsigned int observe(const Flight& one, const AssetSheet& sheet, const std::vector<int>& notches, float seconds)
 {
@@ -155,6 +186,7 @@ unsigned int observe(const Flight& one, const AssetSheet& sheet, const std::vect
     mission.squad = one.squad;
     mission.at = { one.at.x, one.at.y, one.at.z };
     mission.radius = one.radius;
+    mission.heading = one.heading;
     mission.height = one.high > 0.0f ? one.high : 120.0f;
     mission.until = WorldPref::getWorldTime() + seconds + 5.0;      // it is ended from here; that is only in case nobody does
     std::vector<std::pair<std::string, std::string> > lines;
@@ -163,6 +195,27 @@ unsigned int observe(const Flight& one, const AssetSheet& sheet, const std::vect
         lines.push_back(std::make_pair(std::string("radarTargets"),
                                        std::string(who & jam::Foot ? "infantry " : "") + (who & jam::Ground ? "ground " : "") + (who & jam::Air ? "air " : "") + (who & jam::Sea ? "naval " : "")));
     lines.push_back(std::make_pair(std::string("radarShare"), wordOf(sheet, notches, "share", "team")));
+    // docs/ability-radar.md; what the mod writes itself comes after it, and goes before it.
+    const auto line = [&lines](const char* what, const char* value) { lines.push_back(std::make_pair(std::string(what), std::string(value))); };
+    if (one.mode == "cone")
+    {
+        line("radarMode", "Sector");
+        line("radarShape", "Sector");
+        line("radarHorizontalAngle", kConeWide);
+        line("radarBeamWidth", "20");
+        line("radarSweepTime", "1.2");
+    }
+    else if (one.mode == "pulse")               // everybody at once, and then nobody for a while
+    {
+        line("radarMode", "Pulse");
+        line("radarSweepTime", "4");
+        line("radarContactTime", "2.5");
+    }
+    else if (one.mode == "steady")
+    {
+        line("radarMode", "Continuous");
+        line("radarContactTime", "0.5");
+    }
     lines.insert(lines.end(), sheet.radar.begin(), sheet.radar.end());
     return world::radar::beginMission(mission, lines);
 }
@@ -232,6 +285,13 @@ void goAlong(Flight& one, float seconds)
     one.at.y = landAt(one.at.x, one.at.z);
     if (one.mission)
         world::radar::moveMission(one.mission, { one.at.x, one.at.y, one.at.z });
+    if (one.mission && one.mode == "cone")      // it looks where the leader does, a little later
+    {
+        const Mat4& stands = body->getAbsoluteTransformation();
+        const float by = std::remainder(57.2957795f * std::atan2(stands.m[8], stands.m[10]) - one.heading, 360.0f), most = 60.0f * seconds;
+        one.heading = std::fmod(one.heading + (std::max)(-most, (std::min)(most, by)) + 360.0f, 360.0f);
+        world::radar::turnMission(one.mission, one.heading);
+    }
     one.zone.x = one.at.x;
     one.zone.y = one.at.y;
     one.zone.z = one.at.z;
@@ -341,6 +401,7 @@ const char* takeOff(int team, int asset, const AssetSheet& sheet, const std::vec
     start(one, sheet.object[team - 1]);
     if (sheet.kind == KindRecon)
     {
+        looks(one, sheet, notches);
         one.mission = observe(one, sheet, notches, seconds);
         if (!one.mission)
             return "object";
@@ -374,6 +435,8 @@ void droneFlies(int team, const Vec3& at, float seconds)
     one.group = sheet.group;
     one.at = Vec3{ at.x, landAt(at.x, at.z), at.z };
     one.radius = lasting(team, AssetDrone, "radius", gameLogic->getUAVRadius());
+    looks(one, sheet, chosen(team));
+    one.plain = one.mode == "sweep" && std::fabs(one.radius - gameLogic->getUAVRadius()) < 1.0f;
     one.since = now();
     one.until = one.since + seconds;
     start(one, std::string());
@@ -620,11 +683,11 @@ void tellFlights(world::IPlayer& player, State& state)
     {
         const bool own = one.team == team;
         // The drone that stays where it is has always been on the map of its side. Whoever lays false tracks does not say so.
-        if (own ? one.ofGame && !one.squad : !commands || !(one.zone.effect & ~jam::Decoys))
+        if (own ? one.plain && !one.squad : !commands || !(one.zone.effect & ~jam::Decoys))
             continue;
         ZoneState it;
         it.other = !own;
-        it.id = own ? (one.zone.effect ? one.zone.id : 1000000 + one.asset) : one.zone.id;
+        it.id = own ? (one.zone.effect ? one.zone.id : kDroneZone - AssetDrone + one.asset) : one.zone.id;
         float x = one.at.x, z = one.at.z, radius = one.radius;
         if (!own)
         {
@@ -638,6 +701,8 @@ void tellFlights(world::IPlayer& player, State& state)
             it.left = (std::max)(0, static_cast<int>(std::ceil(one.until - time)));
             it.effect = one.zone.effect ? jam::effectName(one.zone.effect) : "look";
             it.squad = one.squad;
+            it.mode = one.zone.effect ? std::string() : one.mode;
+            it.heading = static_cast<int>(one.heading / 5.0f + 0.5f) * 5 % 360;
         }
         // In steps: a circle that creeps along is no news every time.
         it.x = static_cast<int>(std::floor(x / 5.0f + 0.5f)) * 5;

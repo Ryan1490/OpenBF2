@@ -8,6 +8,7 @@
 #include <typeinfo>
 
 #include "BrainBody.h"
+#include "CommanderBrain.h"
 #include "BrainLog.h"
 #include "BrainSettings.h"
 #include "CoverMap.h"
@@ -798,7 +799,7 @@ float boarding(BotMain* bot, Information* own, const Mind& mind, BotBehaviour* b
 {
     const unsigned int handle = board->targetOf(bot->getBotId());
     Information* const vehicle = informationManager->getInformation(handle);
-    if (!vehicle || (handle == mind.vehicleNot && time < mind.vehicleNotUntil))
+    if (!vehicle || (handle == mind.vehicleNot && time < mind.vehicleNotUntil) || keepsOff(bot, vehicle))
         return 0.0f;
     const float away = flat(vehicle->getPosition(), standsAt(own));
     const float threat = mind.threats.empty() ? 1000.0f : flat(mind.threats[0].place, standsAt(own));

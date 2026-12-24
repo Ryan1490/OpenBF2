@@ -145,6 +145,13 @@ again nor makes its letters anew.
 - The map of a card zooms to where it was sent in a few pictures; the point below the pointer stays where it is.
 - An animation without an end moves things with `transform`, never with `top`, `left`, a width or a margin: those have the whole page laid out anew with every picture, 9 ms on the page of the
   squads, and an animation goes on in what is hidden. In lengths: a `translateY` in per cents does not move.
+- **Only what has changed is worked out anew.** As it comes, RmlUi lays out the whole page when one word on it changes, and looks up the styles of everything beside and below an element that gets a class or the
+  pointer: 5 to 15 ms on the page of the commander, several times a second. `External/rmlui` has it otherwise (`OpenBF2:` in the comments): an element out of the flow (`position: absolute`) with a width and a
+  height of its own is laid out by itself; one in which nothing has changed is left as it is; a class or a pseudo class has only those looked up again that a selector with its name can concern. So give a panel a
+  place and a size. `Ui::layoutDiffers` compares that with a page that is laid out from scratch: `check` in `Tests/ModernMenu/page_picture.cpp`, after every step.
+- **What moves on a map** is drawn by parts of a pixel, with a `transform` that `Card::stand` sets: soldiers, vehicles, circles, and the ground under them. Where they are is asked for with every picture
+  (`Game::whereNow`), and only what is written about them five times a second. Such a mark is not seen until it has got its first place. Soldiers and vehicles are turned to where they look or go, as on the map of the
+  game; an enemy soldier is not, for that one does not tell it either. `images/man.png` and `images/nose.png` are ours, and a mod can have its own.
 - *No animations* in the options (`style.still`) leaves all of this out.
 
 A picture of a page that took more than a quarter of a second is told in the error stream, with what took the time.

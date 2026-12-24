@@ -550,10 +550,16 @@ void SquadPage::fillMap()
                 continue;
             people.push_back({ one.x, one.z, std::to_string(numbers.at(one.player)), one.player == m_man ? CardPerson::Chosen : one.state <= 1 ? CardPerson::Hurt : CardPerson::Mate });
             people.back().key = "p" + std::to_string(one.player);
+            people.back().player = one.player;
+            people.back().turns = one.state > 0;        // who lies there looks nowhere
         }
     }
     if (m_now.alive)
+    {
         people.push_back({ m_now.x, m_now.z, std::string(), CardPerson::Himself });
+        people.back().player = CardStand::kSelf;
+        people.back().turns = true;
+    }
     for (const SquadDuty* const order : { &m_now.fromLeader, &m_now.fromCommander })
         if (order->kind && (order == &m_now.fromLeader || m_now.leads))
             people.push_back({ order->x, order->z, m_text("squad.order." + std::to_string(order->kind)), CardPerson::Order });

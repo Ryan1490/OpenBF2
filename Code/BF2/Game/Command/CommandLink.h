@@ -5,6 +5,7 @@
 //
 // A client only writes to a server that has spoken first, and neither does anything to one that does not know the block.
 
+#include <cmath>
 #include <cstdlib>
 #include <iomanip>
 #include <sstream>
@@ -100,7 +101,38 @@ struct ReachState { int level = 2; int post = 0, link = 0, seconds = 0; bool sta
 // docs/command-assets.md: what is jammed for this player now. camera: the picture that he looks at, from above or through the eyes of somebody.
 struct JamState { bool map = false, lock = false, camera = false; };
 // A jammed place, for who commands, and for the whole side that jams. other: it is the enemy's, and as wide as he is known to be about; left: seconds, -1: not known.
-struct ZoneState { int id = 0; bool other = false; int x = 0, z = 0, radius = 0, left = -1; std::string effect; int squad = 0; };
+// mode: how what looks does so, "sweep", "cone", "pulse" or "steady"; heading: of a cone, degrees from north.
+struct ZoneState { int id = 0; bool other = false; int x = 0, z = 0, radius = 0, left = -1; std::string effect; int squad = 0; std::string mode; int heading = 0; };
+
+// The drone of the game on the small map of the game, which knows circles alone: where it looks now, and how wide. A cone is the smallest circle around it. False: it is
+// where the game has it.
+const float kConeHalf = 35.0f;              // degrees to either side: Flights.cpp
+const int kDroneZone = 900000 + AssetDrone; // its number among the zones: beyond those that are counted, and small enough for link::whole
+inline bool droneCircle(const std::vector<ZoneState>& zones, float& x, float& z, float& metres)
+{
+    for (std::size_t i = 0; i < zones.size(); ++i)
+    {
+        const ZoneState& one = zones[i];
+        if (one.other || one.effect != "look" || one.id != kDroneZone || one.radius <= 0)
+            continue;
+        const float turn = 3.14159265f / 180.0f;
+        const bool cone = one.mode == "cone";
+        metres = static_cast<float>(one.radius);
+        if (cone)
+            metres /= 2.0f * std::cos(kConeHalf * turn);
+        x = one.x + (cone ? metres * std::sin(one.heading * turn) : 0.0f);
+        z = one.z + (cone ? metres * std::cos(one.heading * turn) : 0.0f);
+        return true;
+    }
+    return false;
+}
+
+// Where men of his side come out of the sky now (docs/command-assets.md), for those who may: the number of that place to come in, the squad it is for (0: everybody), how
+// many can still come and for how many seconds.
+struct LandingState { int group = 0, squad = 0, x = 0, z = 0, radius = 0, places = 0, left = 0; };
+// What flies about a place for his side and shoots (likewise). asset: its place in the book; x, z, high, wide: metres; angle: where it is on its circle when this is said, in
+// thousandths of a turn, clockwise from north (Orbit.h); speed: metres a second; guns: he is the one who aims; aims: where it shoots now, for the commander.
+struct ShipState { int id = 0, asset = 0, x = 0, z = 0, high = 0, wide = 0, angle = 0, speed = 0, left = 0; bool guns = false, aims = false; int aimX = 0, aimZ = 0; };
 
 struct State
 {
@@ -112,6 +144,8 @@ struct State
     bool measured = false;                  // what the drone of his side sees comes as measurements of the server (docs/ability-radar.md): the map marks nobody by itself
     JamState jam;
     std::vector<ZoneState> zones;
+    std::vector<LandingState> landings;
+    std::vector<ShipState> ships;
     std::vector<PostState> posts;
     std::vector<TimerState> timers;
     std::vector<OwnState> owns;
@@ -138,7 +172,21 @@ inline std::string write(const State& state)
     {
         const ZoneState& one = state.zones[i];
         out << "zone " << one.id << ' ' << (one.other ? "other" : "own") << ' ' << one.x << ' ' << one.z << ' ' << one.radius << ' ' << one.left << ' ' << word(one.effect) << ' '
-            << one.squad << '\n';
+            << one.squad;
+        if (!one.mode.empty())
+            out << ' ' << word(one.mode) << ' ' << one.heading;
+        out << '\n';
+    }
+    for (std::size_t i = 0; i < state.landings.size(); ++i)
+    {
+        const LandingState& one = state.landings[i];
+        out << "land " << one.group << ' ' << one.squad << ' ' << one.x << ' ' << one.z << ' ' << one.radius << ' ' << one.places << ' ' << one.left << '\n';
+    }
+    for (std::size_t i = 0; i < state.ships.size(); ++i)
+    {
+        const ShipState& one = state.ships[i];
+        out << "ship " << one.id << ' ' << one.asset << ' ' << one.x << '/' << one.z << ' ' << one.high << ' ' << one.wide << ' ' << one.angle << ' ' << one.speed << ' ' << one.left << ' '
+            << (one.guns ? 1 : 0) << ' ' << (one.aims ? 1 : 0) << ' ' << one.aimX << '/' << one.aimZ << '\n';
     }
     if (state.reach.post > 0)
         out << "reach " << state.reach.level << ' ' << state.reach.post << ' ' << state.reach.link << ' ' << state.reach.seconds << ' ' << (state.reach.stands ? 1 : 0) << ' '
@@ -199,6 +247,12 @@ inline bool whole(const std::string& text, int& value)
     value = static_cast<int>(read);
     return true;
 }
+// "-120/340"
+inline bool pair(const std::string& text, int& x, int& z)
+{
+    const std::string::size_type stroke = text.find('/');
+    return stroke != std::string::npos && whole(text.substr(0, stroke), x) && whole(text.substr(stroke + 1), z);
+}
 // Without a break: more than one number is all or nothing.
 inline bool wholes(const std::vector<std::string>& words, std::size_t from, int* const* values, std::size_t count)
 {
@@ -249,7 +303,31 @@ inline bool read(const std::string& text, State& state)
             one.other = words[2] == "other";
             one.effect = words[7] == "-" ? std::string() : words[7];
             if (link::whole(words[1], one.id) && link::wholes(words, 3, values, 4) && link::whole(words[8], one.squad) && one.radius > 0 && next.zones.size() < 8)
+            {
+                if (words.size() >= 11 && link::whole(words[10], one.heading))
+                    one.mode = words[9] == "-" ? std::string() : words[9];
                 next.zones.push_back(one);
+            }
+        }
+        else if (what == "land" && words.size() >= 8)
+        {
+            LandingState one;
+            int* const values[] = {&one.group, &one.squad, &one.x, &one.z, &one.radius, &one.places, &one.left};
+            if (link::wholes(words, 1, values, 7) && one.group > 0 && one.squad >= 0 && one.places > 0 && next.landings.size() < 8)
+                next.landings.push_back(one);
+        }
+        else if (what == "ship" && words.size() >= 12)
+        {
+            ShipState one;
+            int guns = 0, aims = 0;
+            int* const values[] = {&one.high, &one.wide, &one.angle, &one.speed, &one.left, &guns, &aims};
+            if (link::whole(words[1], one.id) && link::whole(words[2], one.asset) && link::pair(words[3], one.x, one.z) && link::wholes(words, 4, values, 7)
+                && link::pair(words[11], one.aimX, one.aimZ) && one.wide > 0 && one.asset >= 0 && next.ships.size() < 8)
+            {
+                one.guns = guns != 0;
+                one.aims = aims != 0;
+                next.ships.push_back(one);
+            }
         }
         else if (what == "reach" && words.size() >= 8)
         {
@@ -371,8 +449,9 @@ struct Order
     int post = PostGuns;                    // OrderFirst
     int asset = AssetScan;                  // OrderAsset; -1: one of the mod, by its name
     std::string own;
-    int follows = 0;                        // a squad that it goes along with, instead of a place
-    std::vector<int> notches;               // of its dials, in their order; what is not there stands as the mod has set it
+    int follows = 0;                        // a squad that it goes along with, instead of a place; with a place: the squad it is for
+    std::vector<int> notches;               // of its dials, in their order; what is not there, or -1, stands as the mod has set it
+    int heading = -1;                       // degrees from north, clockwise, where it looks; -1: he has not said it
 };
 
 namespace link {
@@ -431,7 +510,7 @@ inline bool notches(const std::string& text, std::vector<int>& all)
     while (std::getline(in, one, ','))
     {
         int notch = 0;
-        if (all.size() >= 4 || !whole(one, notch) || notch < 0 || notch > 7)
+        if (all.size() >= 6 || !whole(one, notch) || notch < -1 || notch > 999)
             return false;
         all.push_back(notch);
     }
@@ -505,10 +584,12 @@ inline bool read(const std::string& line, Order& order)
         next.asset = numberOf(assetName, kAssets, words[1]);
         if (next.asset < 0 && link::isName(words[1]))
             next.own = words[1];
-        const bool dials = count >= 3 && words[count - 1].find('/') == std::string::npos && words[count - 1][0] != 's';     // "1,0,2", the last word: a place has strokes
-        const std::size_t told = dials ? count - 1 : count;
+        const bool dials = count >= 3 && words[count - 1].find('/') == std::string::npos && std::string("-0123456789").find(words[count - 1][0]) != std::string::npos;      // "1,0,2", the last word: a place has strokes
+        std::size_t told = dials ? count - 1 : count;
+        const bool turned = told >= 4 && words[told - 1].size() > 1 && words[told - 1][0] == 'h' && link::whole(words[told - 1].substr(1), next.heading) && next.heading >= 0 && next.heading < 360;
+        told -= turned ? 1 : 0;
         good = (next.asset >= 0 || !next.own.empty()) && (told >= 3 ? link::place(words[2], next) || link::squad(words[2], next.follows) : next.asset == AssetScan)
-               && (!dials || link::notches(words[count - 1], next.notches));
+               && (told < 4 || (next.hasPlace && link::squad(words[3], next.follows))) && (!dials || link::notches(words[count - 1], next.notches));
     }
     if (good)
         order = next;
@@ -546,8 +627,10 @@ inline std::string write(const Order& order)
     case OrderFirst: out << "first " << postName(order.post); break;
     case OrderAsset:
         out << "asset " << (order.own.empty() ? std::string(assetName(order.asset)) : order.own) << at.str();
-        if (order.follows > 0 && !order.hasPlace)
+        if (order.follows > 0)
             out << " s" << order.follows;
+        if (order.heading >= 0 && order.hasPlace)
+            out << " h" << order.heading % 360;
         for (std::size_t i = 0; i < order.notches.size(); ++i)
             out << (i ? "," : " ") << order.notches[i];
         break;

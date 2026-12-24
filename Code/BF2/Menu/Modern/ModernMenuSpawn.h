@@ -43,7 +43,7 @@ struct ShownFits                                // of one type, for the weapon t
 struct ShownWhere
 {
     Rml::String name;
-    bool        chosen = false, open = true;
+    bool        chosen = false, open = true, lands = false;
 };
 
 struct ShownMate
@@ -80,6 +80,7 @@ public:
     void opened();                              // its page has been loaded
     void refresh(bool here);                    // before every frame. `here`: its own page has the screen, not the one beside it
     const SpawnScreen& now() const { return m_now; }
+    void again() { m_next = 0.0; }              // he has done something: what comes of it is there with the next picture
     bool back();                                // Escape. False: it is for the page itself
     void talk(int to);                          // SpawnLine::From: a line to write to them is opened
     bool talks() const { return m_talks; }
@@ -109,6 +110,8 @@ private:
     float                m_fromX = 0.0f, m_fromY = 0.0f;            // where the mouse was when it turned the thing last
     Rml::DataModelHandle m_model;
     SpawnScreen          m_now;
+    double               m_next = 0.0;          // when the match is looked at again
+    bool                 m_here = false;
     int                  m_open = -1;           // ObjectTemplate.itemIndex, as the places of another class are others
     int                  m_over = -1;           // the row of the mates that the pointer is on
 

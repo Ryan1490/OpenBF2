@@ -35,6 +35,8 @@ public:
     virtual float getMaxDeviation() const;
     virtual void setAIDeviation(float);
 
+    float ownRadius() const;                // [CHOSEN, not recovered] docs/command-assets.md: as its template has it
+
 private:
     /* ELF +0x2C */ int m_targetRefCount;
     /* ELF +0x30 */ Random m_targetRandom;

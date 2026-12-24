@@ -593,6 +593,13 @@ command.why.empty | plus aucun
 command.why.busy | remorque prise : #
 command.asset.jammer | Brouilleur
 command.jammer.hint | un lieu, ou une escouade à suivre
+command.asset.paradrop | Parachutage
+command.paradrop.hint | un lieu, pour l'escouade choisie ou tout le camp
+command.room | places : #
+command.forSquad | pour l'escouade #
+command.aims | encore # · cliquez pour viser
+command.aiming | encore # · visée depuis l'avion
+command.pressGunner | Cliquez l'endroit dans l'image : l'avion y tire pendant 15 s.
 command.whereOrSquad | un lieu, ou une escouade à suivre
 command.along | suit l'escouade #
 command.costAlong | en suivant une escouade : #
@@ -612,9 +619,17 @@ dial.rhythm | Rythme
 dial.duration | Durée
 dial.count | Nombre
 dial.height | Hauteur (m)
+dial.places | Places
 dial.kind | Type
+dial.mode | Recherche
+dial.own | d'origine
+notch.mode.sweep | tournante
+notch.mode.cone | cône
+notch.mode.pulse | impulsions
+notch.mode.steady | continue
 dial.effect | Brouille
 dial.targets | Vise
+dial.targets.look | Cherche
 dial.share | Pour
 dial.measure | Mesure
 notch.shells.x0.5 | moitié
@@ -687,6 +702,10 @@ command.reach.dead | Vous êtes mort : caisse et véhicule seulement, par radio
 command.reach.notIn | Pas encore sur le terrain : caisse et véhicule seulement, par radio
 command.reach.soon | coupé dans # s
 command.press | Cliquez l'endroit sur la carte. Clic droit : annuler.
+command.pressWheel | Cliquez l'endroit. Molette : le rayon ; Ctrl et molette : la carte. Clic droit : annuler.
+command.pressTurn | Tournez le cône vers ce qu'il doit voir, puis cliquez. Clic droit : annuler.
+command.pressScan | Cliquez encore sur le balayage pour le lancer. Clic droit : annuler.
+command.again | cliquez encore
 command.pressRight | Choisissez un ordre, puis cliquez l'endroit. Clic droit : ne plus choisir d'escouade.
 command.chooseSquad | Choisissez une escouade : dans la liste, sur la carte, ou par son numéro au clavier. Le rond du numéro en ajoute une.
 command.sent | Envoyé : #
@@ -813,6 +832,11 @@ radio.why.destroyed | L'installation est détruite.
 radio.why.none | Il n'y en a pas sur cette carte.
 radio.why.place | Pas à cet endroit.
 radio.why.empty | Plus rien à envoyer.
+radio.why.enemies | Des ennemis sont trop près, l'avion a fait demi-tour.
+radio.why.sky | Pas de ciel ouvert à cet endroit.
+radio.why.base | Trop près d'une base ennemie.
+radio.why.nobody | Cette escouade n'existe pas.
+radio.landing | Parachutage ouvert, places : #1. Choisis-le pour revenir.
 post.our.guns | nos canons
 post.our.satellite | notre antenne
 post.our.uav | notre station de drone
@@ -851,6 +875,8 @@ order.repair | Réparer
 order.artillery | Artillerie
 order.drone | Drone
 order.jam | Brouilleur
+order.land | Parachutage
+order.ship | Avion d'appui
 order.crate | Ravitaillement
 order.vehicle | Véhicule
 order.ready | prêt
@@ -1390,6 +1416,49 @@ page.autoEnter=1 | Oui
 page.quietEnd | Fin de chargement sans son | Ni son quand la carte est prête, ni musique baissée.
 page.quietEnd=0 | Non
 page.quietEnd=1 | Oui
+command.here | Escouades sur place
+command.comes | Escouades en route
+command.seen | Ennemis repérés ici
+group.chief | CARTE DU COMMANDANT
+chief.names | Noms des drapeaux | À côté de chaque drapeau, là où ils ne couvrent rien.
+chief.names=0 | Jamais
+chief.names=2 | De près
+chief.names=1 | Toujours
+chief.stock | Véhicules aux drapeaux | Combien de chaque sorte, sous le nom du drapeau. Passer sur le drapeau, ou cliquer dessus, les dit toujours.
+chief.stock=0 | Jamais
+chief.stock=2 | De près
+chief.stock=1 | Toujours
+chief.orders | Ordres des escouades | Quelques mots et une flèche jusqu'au but. Une escouade choisie montre toujours le sien.
+chief.orders=0 | Jamais
+chief.orders=2 | De près
+chief.orders=1 | Toujours
+chief.soldiers | Soldats | Ceux de votre camp. Ceux d'une escouade choisie se voient toujours.
+chief.soldiers=0 | Jamais
+chief.soldiers=2 | De près
+chief.soldiers=1 | Toujours
+chief.rides | Véhicules occupés | Ceux de votre camp, avec quelqu'un dedans.
+chief.rides=0 | Jamais
+chief.rides=2 | De près
+chief.rides=1 | Toujours
+chief.enemies | Ennemis repérés | Vus par vos soldats, un drone ou un balayage.
+chief.enemies=0 | Jamais
+chief.enemies=2 | De près
+chief.enemies=1 | Toujours
+chief.cross | Croix et distances | Deux lignes et les mètres, sous le pointeur.
+chief.cross=0 | Jamais
+chief.cross=2 | En visant
+chief.cross=1 | Toujours
+chief.reach | Zones de prise | Jusqu'où un drapeau se prend, dessiné à l'échelle.
+chief.reach=0 | Jamais
+chief.reach=2 | De près
+chief.reach=1 | Toujours
+card.level0 | Essentiel
+card.level1 | Normal
+card.level2 | Tout
+card.note | Passez sur un drapeau, ou cliquez dessus : le reste vient de lui-même.
+chief.note | Passez sur un drapeau, ou cliquez sur lui ou sur une escouade : le reste vient de lui-même.
+card.atPlaces | DE PRÈS, AUTOUR DES DRAPEAUX
+card.ground | FOND DE CARTE
 group.card | FICHE DE LA CARTE
 card.vehicles | Véhicules | Où sont les blindés, les avions et les hélicoptères.
 card.map | Carte
@@ -1566,6 +1635,12 @@ rule.jammer0.about | Ni les joueurs ni les bots ne peuvent l'envoyer.
 rule.jammer1.about | Dans son cercle, l'ennemi perd sa carte ou ses verrouillages.
 rule.jammer0 | Interdit
 rule.jammer1 | Permis
+rule.paradrop | Parachutage
+rule.paradrop.about | Pour le commandant, sauf si le mod en décide autrement. Un lieu d'apparition en parachute, pour une escouade, quelques places et quelques secondes.
+rule.paradrop0.about | Ni les joueurs ni les bots ne peuvent l'ouvrir.
+rule.paradrop1.about | Refusé s'il y a des ennemis à moins de 80 m, ou pas de ciel ouvert.
+rule.paradrop0 | Interdit
+rule.paradrop1 | Permis
 rule.damageNumbers | Nombre des dégâts
 rule.damageNumbers.about | Celui qui touche voit combien il a fait, donc un peu de la vie de l'ennemi.
 rule.freeCamera | Caméra libre
@@ -1712,6 +1787,7 @@ spawn.men | soldats
 spawn.sureSide | Vous allez mourir. Cliquez encore
 spawn.refusedSide | Refusé : camps à garder égaux
 spawn.vehicle | Véhicule (#)
+spawn.landing | Parachutage · places : #1 · #2
 spawn.end | Abandonner
 spawn.die | Suicide
 spawn.sureEnd | Confirmer ?

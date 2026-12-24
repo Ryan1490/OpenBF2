@@ -305,7 +305,9 @@ body.loading { background-color: $ground; }
 .cardMap:active { cursor: move; }
 .cardSpot div, .cardPole { cursor: pointer; }
 .ruled .cardMap { position: absolute; left: 34dp; top: 20dp; width: 504dp; height: 504dp; }
-.cardSheet { position: absolute; }
+.cardSheet { position: absolute; left: 0; top: 0; }
+/* What moves on it is drawn by parts of a pixel, and turned: Card::stand. Until that knows where, it is not seen. */
+.cardPerson, .cardPlace, .cardAir { left: 0; top: 0; visibility: hidden; }
 .cardGround { position: absolute; }
 .cardBeside { overflow: hidden; clip: always; }
 .cardTile { position: absolute; }
@@ -435,6 +437,17 @@ body.loading { background-color: $ground; }
 .cardChoice .switch { width: 38dp; height: 20dp; border-radius: 10dp; }
 .cardChoice .knob { left: 3dp; top: 3dp; width: 14dp; height: 14dp; border-radius: 7dp; }
 .cardChoice .switch.on .knob { left: 21dp; }
+.cardChoice.head, .cardChoice.head:hover { height: 26dp; margin-top: 4dp; font-size: 11dp; letter-spacing: 1dp; color: $soft; background-color: transparent; cursor: arrow; }
+.cardChoice.three, .cardChoice.three:hover { background-color: transparent; cursor: arrow; }
+.cardLevels { display: flex; gap: 5dp; padding: 3dp 6dp 7dp 6dp; }
+.cardLevel { flex: 1 1 0; height: 27dp; line-height: 25dp; text-align: center; font-size: 13dp; color: $text; border-radius: 7dp; background-color: $tint/14; cursor: pointer; transition: background-color 0.1s; }
+.cardLevel:hover { background-color: $accent/60; color: $strong; }
+.cardLevel.chosen { background-color: $accent; color: $onAccent; font-weight: bold; }
+.cardHow { display: flex; border-radius: 6dp; background-color: $tint/14; }
+.cardHow div { width: 60dp; height: 22dp; line-height: 20dp; text-align: center; font-size: 12dp; color: $soft; border-radius: 6dp; cursor: pointer; }
+.cardHow div:hover { color: $strong; background-color: $accent/60; }
+.cardHow div.chosen { color: $onAccent; background-color: $accent; font-weight: bold; }
+.cardNote { padding: 6dp 10dp 5dp 10dp; font-size: 12dp; line-height: 16dp; color: $soft; }
 .cardLegends {
 	position: absolute; z-index: 3; left: 42dp; bottom: 8dp; width: 214dp; padding: 6dp 0 7dp 0; border-radius: 10dp; border: 1dp $tint/26; background-color: $panel/f0;
 	opacity: 0; visibility: hidden; pointer-events: none; transition: opacity visibility 0.15s;

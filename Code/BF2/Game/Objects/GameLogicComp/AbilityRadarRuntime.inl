@@ -374,6 +374,11 @@ void moveMission(unsigned number, const Point& at)
     auto it = registry().flights.find(number);
     if (it != registry().flights.end()) it->second.mission.at = at;
 }
+void turnMission(unsigned number, float heading)
+{
+    auto it = registry().flights.find(number);
+    if (it != registry().flights.end()) it->second.mission.heading = heading;
+}
 void endMission(unsigned number) { registry().flights.erase(number); }
 void missionSees(unsigned number, std::vector<Seen>& all)
 {
@@ -791,7 +796,6 @@ void simulate()
         }
     }
     // [CHOSEN, not recovered] docs/ability-radar.md, Missions.
-    static const float level[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
     for (auto it = r.flights.begin(); it != r.flights.end(); )
     {
         Registry::Flight& flight = it->second;
@@ -804,6 +808,8 @@ void simulate()
         if (active && measure)
         {
             const Vec3 pos = {mission.at.x, mission.at.y, mission.at.z}, eye = {pos.x, pos.y + mission.height, pos.z};
+            const float turn = mission.heading * .017453293f, c = std::cos(turn), s_ = std::sin(turn);
+            const float level[16] = {c,0,-s_,0, 0,1,0,0, s_,0,c,0, 0,0,0,1};
             scan(s, flight.cfg, nullptr, pos, eye, level, mission.radius, grid, now, budget);
         }
         for (const auto& v : viewers)

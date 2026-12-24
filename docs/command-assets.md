@@ -5,6 +5,8 @@ before he uses them, take one away, and add its own, in `Command/*.con`: a folde
 after those of the mod. The original engine
 never reads that folder, so the same mod still runs on it. **Nothing written: the original, to the second, and nothing goes over the network for it.**
 
+Two whole files to begin with: [a modern mod](examples/commander/modern.con) and [one of the forties](examples/commander/ww2.con).
+
 ## Change one of the five
 
 ```
@@ -16,9 +18,20 @@ commandAsset.radius 120
 
 ## Let the commander choose
 
-The guns and the drone have dials without a line of the mod: half, whole or double the shells, a tight, normal or wide salvo; a small, normal or large circle of the drone, for a short, normal or long time. In
-the middle, where they stand, it is the original to the second. `x2` as a notch means twice what the asset has by itself. A line of the mod for one of these dials takes its place;
+The five have dials without a line of the mod. The guns: how many shells, how wide, how fast one after the other. The drone: how it searches, how wide, for how long, for whom. The scan: for how long. One, two or
+three crates; one or two vehicles, as long as the side has some left. Where they stand at first, it is the original to the second. A line of the mod for one of these dials takes its place;
 `commandAsset.noChoice radius` takes one away, `commandAsset.noChoice` all of them.
+
+**A dial is a number that goes, or a few notches.** One that goes is set with the wheel over it, or with its two buttons; the radius with the wheel over the map as well, where the circle grows or shrinks
+under the pointer (with Ctrl the wheel moves the map closer, as it always does).
+
+```
+commandAsset.edit artillery
+commandAsset.range radius 15 150 5 x1.4 x1
+```
+
+From 15 to 150 metres by 5. At 15 it takes 1.4 times as long until the guns are ready again, at 150 as long as ever, and in between as much as lies between: where the asset stands by itself (`commandAsset.radius`,
+or what the guns, the drone and the scan of the mod do) it costs nothing. `commandAsset.start radius 60` has it stand somewhere else at first. Up to 400 steps.
 
 ```
 commandAsset.edit artillery
@@ -33,7 +46,7 @@ commandAsset.start shells 15
 commandAsset.start radius 50
 ```
 
-Up to four dials of eight notches. A dial has the name of a line, and its notch is the value of that line for this one use; the factor is how much longer it takes until it is ready again. The page shows
+`x2` as a notch means twice what the asset has by itself. Up to six dials, of eight notches at most. A dial has the name of a line, and its notch is the value of that line for this one use; the factor is how much longer it takes until it is ready again. The page shows
 that time before he fires. `start` is where the dial stands at first, and what the AI or a client of the original game gets.
 
 ## Add one
@@ -61,6 +74,8 @@ commandAsset.charges 3
 | `drop` | Lets an object of the mod come down on a parachute: a vehicle, a gun, a crate. It must be on the network as well |
 | `recon` | Another drone that looks, with a sensor of its own: see *Drones* |
 | `jam` | A drone that jams a place: see *The jammer* |
+| `reinforce` | A place where men of the side come to life for a while, by parachute or on the ground: see *Men out of the sky* |
+| `aircraft` | What flies about a place and shoots: see *The gunship* |
 
 ## Drones
 
@@ -69,6 +84,9 @@ server says. A client of the original game still gets the enemies in it, as befo
 
 - **Along with a squad.** `.follow 1.5`: the drone can go along with a squad instead of staying over a place, and needs that much longer until the next one. It follows whoever leads it, some metres behind,
   22 m/s at most. The `drone` has 1.5 as delivered; a line with another number changes it.
+- **How it searches.** `.mode sweep`, a beam that goes round, as in the original; `cone`, 70 degrees ahead of the place and twice as far, which the commander turns with a second click, or which looks where the
+  squad does that it goes along with; `pulse`, everybody in the circle at once every four seconds, and nobody in between; `steady`, everybody all the time. A dial of the `drone` as delivered; `steady` takes twice as
+  long until the next one. A `.radar` line goes before it.
 - **What it looks for.** `.targets all`, or some of `foot`, `ground`, `air`, `sea`; `.share team`, `squad` (the one that it goes along with) or `commander`. Both can be dials.
 - **Its sensor.** `.radar <key> <value>` takes any line of `docs/ability-radar.md` that says how something is measured: `commandAsset.radar radarDetectProne 0`.
 - **One in the air.** `.group <word>`: no more than one asset of a group flies for a side at a time. `drone` and `jammer` are both of the group `uav`, for there is one trailer: one looks or one blinds.
@@ -112,12 +130,68 @@ Snow over the maps and the words *jammed* and *lock jammed* are for the eye alon
 that the mod has for the names of its flags; both words are texts of the pages (`jam.told.map`, `jam.told.lock`). A client of the original game has no snow. It is told that the drone is gone as long as it
 stands in the circle, and its missiles find nothing; enemies near enough to be in its world anyway may still show on its map.
 
+## Men out of the sky
+
+There without a line of the mod where the match allows it: *Paradrop* on the tab *Commander*, or `openbf2.command.paradrop` on a server, with the values of the jammer above. A mod changes it with
+`commandAsset.edit paradrop`, takes it out with `commandAsset.remove paradrop`, or writes its own in its place with `commandAsset.create paradrop <kind>`; `jammer` likewise. As a mod would have written it:
+
+```
+commandAsset.create paradrop reinforce
+commandAsset.height 200
+commandAsset.places 6
+commandAsset.duration 45
+commandAsset.who squad
+commandAsset.clear 80
+commandAsset.safe 150
+commandAsset.first 60
+commandAsset.reloadTime 180
+```
+
+- The commander presses a place on his map. With `.who squad` it is for the squad that he has chosen, and for the whole side if he has chosen none; with `team` always for the side. Its leader may use it like the others.
+- It is a spawn group like that of a squad leader. Whoever waits to come in chooses it on his page or on the map, where the place, how many can still come and for how long is told. A client of the original game sees
+  it on its map as well, but there a leader cannot choose that of his own squad: the original keeps him out of it.
+- Everybody jumps on the way from his own base and comes down in the circle (`.radius`, 25) if he does not steer: the server lets him begin so far before it that the parachute carries him there. `.glide` is how many
+  metres that one goes ahead for each metre down: 1.5, as that of the original does without a hand on it. With `OPENBF2_MENU_TRACE` the log says what it has been for each of them, for a mod with another parachute.
+- The parachute opens by itself after a second. Whoever has none in his kit, and everybody with `.height 0`, begins on the ground there.
+- **Refused**: with an enemy within `.clear` metres (80). The plane has turned back then, and there is no other one for 20 seconds, so that nobody looks for enemies in this way. Without open sky: something stands on every
+  one of twelve ways in, from the full height, half and a quarter of it. Beyond the map, or within `.safe` metres of a base that cannot be taken.
+- No model and no sound of a plane: the original has none.
+
+## The gunship
+
+Nothing of the kind in the original, so there is none before a mod writes one:
+
+```
+commandAsset.create gunship aircraft
+commandAsset.name "AC-130"
+commandAsset.body my_ac130
+commandAsset.orbit 250 600
+commandAsset.speed 70
+commandAsset.duration 60
+commandAsset.health 1500
+commandAsset.gun my_shell_105 1 6
+commandAsset.gun my_shell_40 4 2.5 450
+commandAsset.gunner commander
+commandAsset.needs uav
+commandAsset.safe 150
+commandAsset.reloadTime 420
+```
+
+- It turns to the left about the place, `.orbit` metres above the ground there and away from it, at `.speed` metres a second. Nobody sits in it.
+- `.gun <projectile> <shells> <seconds> [<speed>]`, up to three: a projectile of the mod that the network carries, how many shells in one burst, seconds between two bursts, metres a second (300). A level that wants others
+  begins with `.nogun`. `.radius` is how far from the aim they fall (4), `.delay` the seconds until the first one (3).
+- `.gunner commander`: he looks from up there, without colours, and presses a place in the picture: the guns shoot there for 15 seconds, or until he presses another one. They reach 0.7 of the way out to its circle.
+  `auto`: it looks for itself, once a second, and shoots at the enemy whom it sees nearest to its last aim: nobody behind something, nobody whom a drone hides, nobody within 25 metres of one of its own. `none`: at the place where it was sent.
+- `.body` is optional: an object of the class `UAVVehicle` with a geometry of its own, the only one that the network moves without anybody in it. Without a body nobody sees it, and it cannot be shot down. `.health` is what it
+  takes, whatever hit points the armour of the object has; without that line it is those. For bots at a gun against aircraft it needs an `aiTemplate`, like any other object.
+- It leaves when its time is up, when it has been shot down, or with the installation that it needs.
+
 ## All lines
 
 | Line | For | Meaning |
 |---|---|---|
 | `commandAsset.edit <name>` | | What follows is about this one: `scan`, `drone`, `artillery`, `crate`, `vehicle`, or one of the mod |
-| `commandAsset.create <name> <kind>` | | A new one, `strike`, `drop`, `recon` or `jam`; up to 24 with the five |
+| `commandAsset.create <name> <kind>` | | A new one of the kinds above; up to 24 with the five |
 | `commandAsset.remove <name>` | | Takes it away |
 | `.name`, `.hint`, `.icon` | all | A key of `ModernMenu/texts/<language>.txt` or the text itself, a line of explanation, a picture |
 | `.order` | all | 0 to 99: its place on the page, 50 without the line |
@@ -128,15 +202,18 @@ stands in the circle, and its missiles find nothing; enemies near enough to be i
 | `.charges` | all | How often in a round |
 | `.minPlayers` | all | Players in the match, bots included |
 | `.team 0` \| `1` \| `2` | all | One side alone; 0: both |
-| `.choice`, `.start` | all | Dials, as above |
+| `.choice`, `.range`, `.start`, `.noChoice` | all | Dials, as above |
 | `.safe` | not the scan, not the drone | Metres around a base of the enemy that cannot be taken, where our page does not let it be used |
-| `.duration` | scan, drone, recon, jam | Seconds that it runs |
-| `.radius` | drone, artillery, strike, recon, jam | Metres |
+| `.duration` | scan, drone, recon, jam, reinforce, aircraft | Seconds that it runs |
+| `.radius` | drone, artillery, strike, recon, jam, reinforce, aircraft | Metres |
 | `.targets`, `.follow`, `.group` | drone, recon, jam (`.group`: all) | Whom it looks for or jams; along with a squad; one of a group at a time |
 | `.share`, `.measure`, `.radar` | drone, recon | See *Drones* |
 | `.effect`, `.burn`, `.top` | jam | See *The jammer* |
+| `.height`, `.places`, `.who`, `.clear`, `.glide` | reinforce | See *Men out of the sky* |
+| `.body`, `.orbit`, `.speed`, `.health`, `.gun`, `.nogun`, `.gunner` | aircraft | See *The gunship* |
 | `.shells` | artillery, strike | How many, of all guns together; a gun that is destroyed takes its share with it |
-| `.delay` | artillery, strike | Seconds until the first one |
+| `.rhythm` | artillery, strike | Seconds from one shell to the next, of each gun |
+| `.delay` | artillery, strike, aircraft | Seconds until the first one |
 | `.projectile`, `.speed`, `.angle`, `.height`, `.rhythm` | strike | What falls, metres a second (150), degrees against the ground (75), from how high (400), seconds between two (0.4) |
 | `.object <side 1> [<side 2>]`, `.count`, `.height`, `.life` | drop | What comes down, how many, from how high, seconds until it is taken away again |
 
@@ -153,15 +230,20 @@ charges and the enemy bases, and answers why not. Everything is counted for a si
 in `GameLogic` (30 and 5 s, 100 m, 11 and 16 s), `SupplyDropManager` and `CommanderToolsManager` (59.9 s) and `ArtilleryHandler` (2 s, and `minTimeBetweenActivation` of the guns).
 
 What flies is in `Game/Command/Flights`: its craft, its mission, its zone, whom it goes along with and when it ends. `JamField.h` has the rules of a zone, without the engine (`Code/Tests/jam_field.cpp`).
+`Landings` opens and closes a place for men out of the sky, `DropPlan.h` says where they jump (`Code/Tests/drop_plan.cpp`); `ServerGameLogic::uPlayingSpawning` asks it where somebody begins. `Ships` leads what flies about
+a place and shoots, `Orbit.h` where it is, for the server and for the picture of whoever aims (`Code/Tests/ship_orbit.cpp`).
 
 ## Bots
 
 A commander who is a bot uses whatever his side has, those of a mod among them. A strike goes where the artillery would, never where the last one is still coming down, and in place of the guns when a squad asks while they
 are not ready. A crate or a vehicle of the mod stands in for that of the game in the same way; a gun that is dropped goes to a squad that holds something against several. Of his drones he takes one that looks where
 little is known of the place that a squad is about to attack, and one that jams maps where he knows enough. He covers one of ours whom a missile has just found, and now and then he lays false tracks far from the attack.
+He opens a paradrop for the squad of whom most wait to come back, when every flag of his is far from what it is on: beside that place, on his own side of it, away from the enemies he knows of. The bots of that squad come back
+there. A gunship goes where the artillery would, and from then on he aims it at whatever he has seen in the last seconds.
 He is touched like a player: his drone and his scan do not see into a circle, decoys are enemies to him, his men get no lock.
 
 ## Not yet
 
 - A client of the original game keeps its own countdowns on its screen, whatever the server counts.
 - A jammer that is carried by a vehicle or by a soldier.
+- The sound of a plane that a mod could give to a paradrop, or to a gunship without a body.

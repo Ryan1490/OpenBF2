@@ -553,6 +553,18 @@ void CommanderToolsManager::handleDropVehicleEvent(const Vec3& position, int tea
 
     m_lastDropVehicleTimes[team] = now;
     command::used(team, command::AssetVehicle, 59.900002f);
+    // [CHOSEN, not recovered] docs/command-assets.md. Several at once, where the commander has asked for them: the others beside the first.
+    dropVehicleAt(position, team);
+    for (int i = 1; i < command::several(team, command::AssetVehicle) && m_teamStates[team - 1].getDropVehicleCount() < gameLogic->getNumDropVehiclesForTeam(team); ++i)
+    {
+        const Vec3 beside = { position.x + 14.0f * std::cos(2.1f * i), position.y, position.z + 14.0f * std::sin(2.1f * i) };
+        dropVehicleAt(beside, team);
+    }
+}
+
+// The rest of handleDropVehicleEvent, for one of them.
+void CommanderToolsManager::dropVehicleAt(const Vec3& position, int team)
+{
     const int objectId = m_teamStates[team - 1].dropVehicle(position, team);
     if (objectId == -1)
         return;
