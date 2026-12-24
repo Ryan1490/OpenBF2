@@ -698,9 +698,11 @@ unsigned int NetServer::handleConnectRequest()
     m_bitStreamIn->readBits(&clientHasPb, 1);
     char reconnectPassword[4];
     m_bitStreamIn->readBits(reconnectPassword, 32);
-    char password[32];
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "The texts of a connection request end inside their fields": one byte more than
+    // the wire has. Retail's fields have none, and a full one goes on into the stack.
+    char password[33] = {};
     m_bitStreamIn->readBits(password, 256);
-    char modName[32];
+    char modName[33] = {};
     m_bitStreamIn->readBits(modName, 256);
 
     if (m_bitStreamIn->hasError())                          // truncated - drop it, send nothing
