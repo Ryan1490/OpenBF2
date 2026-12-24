@@ -100,6 +100,8 @@ struct Glide
     bool   turns = false, live = false;     // live: it has been seen with the last picture
     const void* element = nullptr;          // that it has been told to last, and what
     double told[3] = { 0.0, 0.0, 0.0 };
+    const void* label = nullptr;            // of a zone: what is written below it, and how far that is moved to be read
+    double aside[2] = { 0.0, 0.0 };
 };
 
 struct ShownMark { Rml::String left, top, icon = "none", label, wide = "0%", ringLeft = "0%", ringTop = "0%"; int step = 0; bool ringed = false, faint = false; };
@@ -126,6 +128,8 @@ public:
     void places(const std::vector<SpawnPlace>& places, int chosen, const std::function<void(int group)>& choose);
     void people(const std::vector<CardPerson>& people);
     void rings(const std::vector<CardRing>& rings);
+    void labels(Rml::Element& sheet);               // of those: in the frame, and none on another
+    double tools() const;                           // how much of the frame is covered at its upper edge, in pixels
     void placing(bool on);                  // a press is meant for a place, and not for what is drawn there
     void jammed(bool on);                   // docs/command-assets.md: snow over it
     void aims(double metres, bool cone = false);    // a circle goes with the pointer: so wide is what he is about to use. 0: none
@@ -292,6 +296,7 @@ private:
     double                        m_aimAt[2] = { 0.0, 0.0 };        // across and down
     int                           m_aimHeading = 0;
     Rml::String                   m_aimTurn = "none", m_aimTold;
+    bool                          m_aimAbove = false, m_aimInside = false;      // where that is written, when there is no room for it below the circle
     void aimAt(double across, double down);
     bool pressedAt(double x, double y, bool right);         // 0 to 1 of the plan
     std::vector<ShownRing>        m_rings;

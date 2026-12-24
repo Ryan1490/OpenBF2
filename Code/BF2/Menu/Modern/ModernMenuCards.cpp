@@ -322,6 +322,41 @@ MapCard underRules(const MapCard& card, const dice::hfe::matchrules::Rules& rule
     return under;
 }
 
+void settle(std::vector<MapLabel>& labels, double wide, double high, double top)
+{
+    const double edge = 6.0, gap = 3.0, near = 0.01;
+    std::vector<const MapLabel*> there;
+    for (MapLabel& one : labels)
+    {
+        if (!one.seen || one.wide <= 0.0 || one.high <= 0.0)
+            continue;
+        one.x = std::max(edge, std::min(one.x, wide - edge - one.wide));
+        one.y = std::max(top + edge, std::min(one.y, high - edge - one.high));
+        for (const bool down : { true, false })
+        {
+            double y = one.y;
+            bool moved = true;
+            for (std::size_t step = 0; moved && step <= there.size(); ++step)
+            {
+                moved = false;
+                for (const MapLabel* const other : there)
+                    if (one.x + near < other->x + other->wide + gap && other->x + near < one.x + one.wide + gap && y + near < other->y + other->high + gap
+                        && other->y + near < y + one.high + gap)
+                    {
+                        y = down ? other->y + other->high + gap : other->y - one.high - gap;
+                        moved = true;
+                    }
+            }
+            if (!moved && y >= top + edge - near && y + one.high <= high - edge + near)
+            {
+                one.y = y;
+                break;
+            }
+        }
+        there.push_back(&one);
+    }
+}
+
 dice::hfe::matchrules::Ground groundOf(const MapCard& card)
 {
     dice::hfe::matchrules::Ground ground;
