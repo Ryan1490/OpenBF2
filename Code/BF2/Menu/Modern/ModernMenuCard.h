@@ -296,6 +296,7 @@ private:
     std::vector<ShownChoice>  m_choices;
     std::vector<ShownFlag>    m_flags, m_spots;
     Rml::String               m_links[3];           // from what stands somewhere to the flag that it comes with: nobody's, side 1, side 2
+    Rml::String               m_linksLit;           // the same, of what is pointed at
     std::vector<ShownLine>    m_columns, m_rows;
     std::vector<ShownTile>    m_tiles;
     Rml::String               m_tileSize;
