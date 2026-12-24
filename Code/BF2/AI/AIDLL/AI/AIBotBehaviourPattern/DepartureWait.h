@@ -15,6 +15,7 @@
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/Information.h"
+#include "../AIUtils/AixSettings.h"
 #include "../AIUtils/checkPointer.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IBotManager.h"
@@ -107,6 +108,8 @@ inline float nearestPassenger(Bot* driver, Information* vehicle, int side)
 
 inline bool waitsForPassengers(Bot* bot)
 {
+    if (!aixsettings::advancedVehicles())
+        return false;
     Information* const vehicle = informationManager->getInformation(bot->getCurrentEquipment());
     if (!vehicle || !vehicle->isPrimary() || vehicle->isOfType(ITSoldier) || !vehicle->getMobile())
         return false;

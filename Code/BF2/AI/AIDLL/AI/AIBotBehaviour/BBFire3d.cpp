@@ -378,7 +378,7 @@ float BBFire3d::updateUrgencyWithTarget(unsigned int target, Information* info, 
         // [CHOSEN, not recovered] AIX: an area weapon (explosion radius over 5 m) gains 1.5 per other
         // enemy within its radius (15 m at least) of the target, at most +6, so a group or a convoy
         // draws the bombs and rockets and a lone soldier the gun.
-        if (strength > 0.0f && weapon->getExplosionRadius() > 5.0f)
+        if (aixsettings::advancedFlight() && strength > 0.0f && weapon->getExplosionRadius() > 5.0f)
         {
             std::vector<unsigned int> around;
             aixsense::EnemyArmedPred enemy(bot->getSide(), false);

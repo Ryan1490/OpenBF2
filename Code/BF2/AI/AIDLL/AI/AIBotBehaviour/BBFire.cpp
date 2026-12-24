@@ -11,6 +11,7 @@
 #include "../../../AIInterface/AutoControllerTemplate.h"   // [CHOSEN] AIX autoControllers
 #include "../AIBotBehaviourPattern/BBPFire.h"
 #include "../AIBot/BotMemory.h"
+#include "../AIUtils/AixSettings.h"   // [CHOSEN, not recovered] aiSettings.vehicleSystem
 #include "../Brain/SoldierBrain.h"
 #include "../AIBot/SensedObject.h"
 #include "../AIKnowledge/Information.h"
@@ -271,7 +272,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
     // is kept below at half weight when it lies in the seat's yaw range. Retail needed the gun's
     // own camera to see the target, which forced mods to raise artillery cameras.
     float indirectRange = 0.0f;
-    if (!mobile)
+    if (!mobile && aixsettings::advancedVehicles())
     {
         const std::vector<unsigned int>& ownWeapons = armament->getWeapons();
         for (std::vector<unsigned int>::const_iterator w = ownWeapons.begin(); w != ownWeapons.end(); ++w)

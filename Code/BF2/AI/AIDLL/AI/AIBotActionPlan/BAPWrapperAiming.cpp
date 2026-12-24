@@ -23,6 +23,7 @@
 
 #include <cmath>
 #include "../AIBot/GadgetUse.h"   // [CHOSEN, not recovered]
+#include "../Brain/BrainSettings.h"   // [CHOSEN, not recovered] aiSettings.botSystem
 
 namespace dice {
 namespace hfe {
@@ -256,7 +257,7 @@ bool BAPWrapperAiming::execute(Bot* bot, bool& ok, bool& done)
         // [CHOSEN, not recovered] AIX: a soldier with a long-range rifle (maxRange of its AI
         // template 170 m or more, no explosion: the sniper templates) aims at the head of a soldier
         // it sees, at the height of its pose above the soldier's position.
-        if (!explosive && !weapon->getIndirect() && weapon->getMaxRange() >= 170.0f
+        if (brain::advanced(brain::LayerBot) && !explosive && !weapon->getIndirect() && weapon->getMaxRange() >= 170.0f
             && self->isOfType(ITSoldier) && target->isOfType(ITSoldier))
         {
             float head = 1.6f;
