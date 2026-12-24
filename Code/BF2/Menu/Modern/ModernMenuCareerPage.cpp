@@ -4,6 +4,8 @@
 #include "ModernMenuArsenal.h"
 #include "ModernMenuWords.h"
 
+#include "../../Game/Pages/PageContents.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
@@ -12,10 +14,11 @@ namespace modernmenu {
 
 namespace arsenal = dice::hfe::arsenal;
 
+using dice::hfe::pages::contents;
+
 namespace {
 
-const std::size_t kPath = 10;               // ranks beside each other
-const double kAsks = 5.0;                   // seconds that a question stands
+double sureSeconds() { return contents().number("career.sureSeconds"); }   // that a question stands
 
 Rml::String image(const std::string& file) { return file.empty() ? Rml::String("none") : "image( \"" + file + "\" contain center center )"; }
 
@@ -135,14 +138,14 @@ void CareerPage::bind(Rml::DataModelConstructor& model)
         if (sure)
             m_game.careerOpen(m_class);
         m_asked = sure ? 0 : 1;
-        m_until = clock() + kAsks;
+        m_until = clock() + sureSeconds();
     });
     on("careerForget", [this](int) {
         const bool sure = m_asked == 2 && clock() < m_until;
         if (sure)
             m_game.forgetCareer();
         m_asked = sure ? 0 : 2;
-        m_until = clock() + kAsks;
+        m_until = clock() + sureSeconds();
     });
 }
 
@@ -391,12 +394,12 @@ void CareerPage::fillWeapons()
         for (const CareerGun& gun : one.guns)
             scale.add(gun.facts);
     // What tells two rifles apart; the arsenal has all of it.
-    static const arsenal::Fact kShown[] = { arsenal::Damage, arsenal::Rate, arsenal::Moving, arsenal::Recoil, arsenal::AimTime, arsenal::Magazine };
     const std::vector<arsenal::Row> rows = arsenal::rows(differs ? base.facts : shown.facts, shown.facts, scale);
-    for (const arsenal::Fact fact : kShown)
+    for (const std::string& name : contents().list("career.facts"))
         for (const arsenal::Row& row : rows)
-            if (row.fact == fact)
+            if (name == factName(row.fact))
             {
+                const arsenal::Fact fact = row.fact;
                 ShownCareerRow one;
                 one.name = m_text(std::string("fact.") + factName(fact));
                 one.note = differs ? factTold(m_text, fact, base.facts) : std::string();
@@ -453,9 +456,9 @@ void CareerPage::fill(Rml::DataModelHandle& model, const Rml::String& player)
         m_opensAll = m_now.toOpen > 0;
 
         m_ranks.clear();
-        const int first = std::max(0, std::min(rank - 5, last + 1 - static_cast<int>(kPath)));
+        const int beside = std::max(1, contents().whole("career.ranks")), first = std::max(0, std::min(rank - beside / 2, last + 1 - beside));
         int waits = m_now.toOpen;           // the weapons of his last ranks are those that he has not chosen
-        for (int i = std::min(last, first + static_cast<int>(kPath) - 1); i >= first; --i)
+        for (int i = std::min(last, first + beside - 1); i >= first; --i)
         {
             const CareerRank& from2 = m_now.ranks[i];
             ShownRank one;
@@ -525,9 +528,7 @@ void CareerPage::fill(Rml::DataModelHandle& model, const Rml::String& player)
         }
 
         m_counts.clear();
-        static const char* const kCounts[] = { "killsAs0", "killsAs1", "killsAs2", "killsAs3", "killsAs4", "killsAs5", "killsAs6", "killsKnife", "killsPistol", "killsBlast",
-                                               "killsArmour", "killsHeli", "killsAir", "flags", "firstAid", "repairs", "resupplies", "timeLeads", "timeCommands" };
-        for (const char* const name : kCounts)
+        for (const std::string& name : contents().list("career.counts"))
         {
             const auto from2 = m_now.counted.find(name);
             if (from2 == m_now.counted.end())

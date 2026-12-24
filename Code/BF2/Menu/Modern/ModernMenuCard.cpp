@@ -2,29 +2,29 @@
 #if defined(BF2_MODERN_MENU_UI)              // Menu/Modern/ModernMenu.cmake; nothing in the engine's own objects
 #include "ModernMenuCard.h"
 
+#include "../../Game/Pages/PageContents.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <map>
 
 namespace modernmenu {
+
+using dice::hfe::pages::contents;
+
 namespace {
 
 const char* const kLayers[] = { "hatching", "grid", "names", "inset", "vehicles", "light", "later", "assets", "guns", "delays", "poles", "reach", "people",
                                   "stock", "orders", "soldiers", "rides", "enemies", "cross", "air", "ways" };     // Card::Layer
 const char* const kStrips[] = { "cardStrip0", "cardStrip1", "cardStrip2" };
-// How wide the frame is on the page, in dp and by how much closer one is: from there on what waits at a flag is told below its name, and then where it stands.
-const double kNear = 860.0, kDetailed = 1950.0;
-const double kClose = 1.0;                      // dp to a metre, from which on a map has room for every soldier
-struct Level { Card::Layer layer; const char* how; };                   // what one press sets: only what counts, as usual, everything
-const std::vector<Level> kChiefs = { { Card::Names, "111" }, { Card::Stock, "211" }, { Card::Orders, "011" }, { Card::Ways, "111" }, { Card::Soldiers, "211" }, { Card::Rides, "211" },
-                                     { Card::Enemies, "111" }, { Card::Cross, "221" }, { Card::Reach, "001" } };
-const std::vector<Level> kMaps = { { Card::People, "011" }, { Card::Poles, "111" }, { Card::Names, "111" }, { Card::Reach, "001" }, { Card::Vehicles, "011" },
-                                   { Card::Light, "011" }, { Card::Later, "011" }, { Card::Assets, "011" }, { Card::Guns, "011" }, { Card::Grid, "001" },
-                                   { Card::Air, "111" }, { Card::Ways, "001" } };
-// The marks of card.rml: half a flag and half of the chosen one with what is round them, a thing below the name, the words about a flag.
-const double kDisc = 15.0, kChosen = 20.0, kThing = 36.0, kGlance = 236.0;
-const std::size_t kThings = 5, kGlanced = 8;
+
+// "001" of "map.reach.levels" or "chief.reach.levels": how one press on each of the three buttons sets it. Only what counts, as usual, everything.
+char levelOf(bool chief, const std::string& layer, int level)
+{
+    const std::string how = chief ? contents().word("chief." + layer + ".levels") : contents().word("map." + layer + ".levels");
+    return level < static_cast<int>(how.size()) ? how[level] : '0';
+}
 
 Rml::String part(double value)
 {
@@ -520,8 +520,8 @@ void Card::bind(Rml::DataModelConstructor& model)
         if (level < 0 || level > 2)
             return;
         m_game.sound("buttonPress");
-        for (const Level& one : m_chief ? kChiefs : kMaps)
-            m_game.showOnCard(settingOf(one.layer), std::string(1, one.how[level]));
+        for (const std::string& kind : contents().between(m_chief ? "chief." : "map.", ".levels"))
+            m_game.showOnCard((m_chief ? "chief." : "card.") + kind, std::string(1, levelOf(m_chief, kind, level)));
     });
     model.BindEventCallback("cardDrag", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
         double x, z;
@@ -691,7 +691,7 @@ void Card::tells(const std::vector<std::pair<std::string, std::string>>& facts)
 
 std::string Card::settingOf(Layer layer) const
 {
-    const bool his = m_chief && std::any_of(kChiefs.begin(), kChiefs.end(), [layer](const Level& one) { return one.layer == layer; });
+    const bool his = m_chief && contents().has(std::string("chief.") + kLayers[layer] + ".levels");
     return !his && layer >= Stock && layer != Air && layer != Ways ? std::string() : std::string(his ? "chief." : "card.") + kLayers[layer];
 }
 
@@ -704,7 +704,10 @@ void Card::choices()
         one.label = m_text(name);
         m_choices.push_back(one);
     };
-    const auto add = [this](Layer layer) {
+    const auto add = [this](const std::string& name) {
+        const Layer layer = static_cast<Layer>(std::find(std::begin(kLayers), std::end(kLayers), name) - std::begin(kLayers));
+        if (layer >= LayerCount || (!m_chief && !m_live && (layer == People || layer == Air || layer == Ways)))        // before a match there is nobody
+            return;
         ShownChoice one;
         const std::string setting = settingOf(layer);
         one.name = setting;
@@ -722,27 +725,31 @@ void Card::choices()
     };
     if (m_chief)
     {
-        for (const Layer one : { Names, Stock, Orders, Ways, Soldiers, Rides, Enemies, Cross, Reach })
+        for (const std::string& one : contents().list("chief.choices"))
             add(one);
-        head("card.atPlaces");
-        for (const Layer one : { Vehicles, Light, Later, Assets, Guns })
+        if (!contents().list("chief.atPlaces").empty())
+            head("card.atPlaces");
+        for (const std::string& one : contents().list("chief.atPlaces"))
             add(one);
-        head("card.ground");
-        for (const Layer one : { Hatching, Grid, Inset })
+        if (!contents().list("chief.ground").empty())
+            head("card.ground");
+        for (const std::string& one : contents().list("chief.ground"))
             add(one);
     }
     else
-        for (const Layer one : { People, Poles, Names, Reach, Air, Ways, Vehicles, Light, Later, Assets, Guns, Hatching, Grid, Inset })
-            if ((one != People && one != Air && one != Ways) || m_live)     // before a match there is nobody
-                add(one);
+        for (const std::string& one : contents().list("map.choices"))
+            add(one);
     m_model.DirtyVariable("cardChoices");
     m_levels.clear();
-    const std::vector<Level>& all = m_chief ? kChiefs : kMaps;
+    const std::vector<std::string> all = contents().between(m_chief ? "chief." : "map.", ".levels");
     for (int level = 0; level < 3; ++level)
     {
         ShownChoice one;
         one.label = m_text("card.level" + std::to_string(level));
-        one.on = std::all_of(all.begin(), all.end(), [&](const Level& each) { return howOf(each.layer) == each.how[level]; });
+        one.on = std::all_of(all.begin(), all.end(), [&](const std::string& each) {
+            const std::size_t layer = std::find(std::begin(kLayers), std::end(kLayers), each) - std::begin(kLayers);
+            return layer >= LayerCount || howOf(static_cast<Layer>(layer)) == levelOf(m_chief, each, level);
+        });
         m_levels.push_back(one);
     }
     m_model.DirtyVariable("cardLevels");
@@ -760,7 +767,7 @@ void Card::lay()
 bool Card::stocked() const
 {
     const double size = m_side * m_toZoom;
-    return size < kDetailed && (m_chief ? shows(Stock) : size >= kNear);
+    return size < contents().number("map.standsFrom") && (m_chief ? shows(Stock) : size >= contents().number("map.stockFrom"));
 }
 
 void Card::fill(const MapCard& card)
@@ -801,7 +808,7 @@ void Card::fill(const MapCard& card)
             const std::size_t same = std::find(kinds.begin(), kinds.end(), kind) - kinds.begin();
             if (same < kinds.size())
                 shown.things[same].count = std::to_string(std::atoi(shown.things[same].count.c_str()) + one.second);
-            else if (kinds.size() < kThings)
+            else if (static_cast<int>(kinds.size()) < contents().whole("map.things"))
             {
                 kinds.push_back(kind);
                 shown.things.push_back({ image(vehicle.icon, "contain"), std::to_string(one.second) });
@@ -2290,14 +2297,14 @@ void Card::measure()
         return;
     m_side = side / m_context.GetDensityIndependentPixelRatio();
     m_pixels = side;
-    const bool close = m_card && m_card->metres > 0.0 && m_side * m_toZoom / m_card->metres >= kClose;
+    const bool close = m_card && m_card->metres > 0.0 && m_side * m_toZoom / m_card->metres >= contents().number("map.closeFrom");
     if (close != m_close)
     {
         m_close = close;
         lay();
     }
     put(m_near, stocked(), "cardNear");
-    put(m_detailed, m_side * m_toZoom >= kDetailed, "cardDetailed");
+    put(m_detailed, m_side * m_toZoom >= contents().number("map.standsFrom"), "cardDetailed");
     const double wide = size.x / side, high = size.y / side;
     if (std::fabs(wide - m_wide) + std::fabs(high - m_high) >= 0.001)
     {
@@ -2375,6 +2382,7 @@ void Card::settleNames(Rml::Element& plan, const Rml::Vector2f& size)
         return one.x0 < other.x1 + 2.0 && other.x0 < one.x1 + 2.0 && one.y0 < other.y1 + 1.0 && other.y0 < one.y1 + 1.0;
     };
     const std::size_t count = std::min(m_flags.size(), m_card->flags.size());
+    const double disc = contents().number("map.flagSize"), picked = contents().number("map.chosenSize"), thing = contents().number("map.thingSize");
     std::vector<Taken> discs(count), words;
     std::vector<bool> away(count);
     std::vector<std::size_t> order(count);
@@ -2382,7 +2390,7 @@ void Card::settleNames(Rml::Element& plan, const Rml::Vector2f& size)
     for (std::size_t i = 0; i < count; ++i)
     {
         const double x = (m_card->flags[i].x - m_toX) * side, y = (m_card->flags[i].y - m_toY) * side;
-        discs[i] = { x - kDisc * dp, y - kDisc * dp, x + kDisc * dp, y + kDisc * dp };
+        discs[i] = { x - disc * dp, y - disc * dp, x + disc * dp, y + disc * dp };
         away[i] = x < 0.0 || y < 0.0 || x > size.x || y > size.y;
         order[i] = i;
     }
@@ -2392,7 +2400,7 @@ void Card::settleNames(Rml::Element& plan, const Rml::Vector2f& size)
     {
         ShownFlag& one = m_flags[i];
         const bool chosen = one.place == 2;
-        const double head = tall + (chosen ? 6.0 * dp : 0.0), gap = (chosen ? kChosen : kDisc) * dp + 3.0 * dp;
+        const double head = tall + (chosen ? 6.0 * dp : 0.0), gap = (chosen ? picked : disc) * dp + 3.0 * dp;
         const double plain = Rml::ElementUtilities::GetStringWidth(chosen && mark ? mark : name, one.name) + (chosen ? 20.0 : 3.0) * dp;
         const double x = (discs[i].x0 + discs[i].x1) / 2.0, y = (discs[i].y0 + discs[i].y1) / 2.0;
         const bool stocked = stock && !one.things.empty();
@@ -2401,7 +2409,7 @@ void Card::settleNames(Rml::Element& plan, const Rml::Vector2f& size)
         Taken taken = { 0.0, 0.0, 0.0, 0.0 };
         for (int turn = stocked ? 0 : 1; turn < 2 && at < 0 && !away[i]; ++turn)      // with what waits there, or else the name alone
         {
-            const double wide = turn ? plain : std::max(plain, (12.0 + kThing * one.things.size()) * dp), high = turn ? head : head + 26.0 * dp;
+            const double wide = turn ? plain : std::max(plain, (12.0 + thing * one.things.size()) * dp), high = turn ? head : head + 26.0 * dp;
             const Taken places[] = { { x + gap, y - head / 2.0, x + gap + wide, y - head / 2.0 + high }, { x - gap - wide, y - head / 2.0, x - gap, y - head / 2.0 + high },
                                      { x - wide / 2.0, y + gap, x + wide / 2.0, y + gap + high }, { x - wide / 2.0, y - gap - high, x + wide / 2.0, y - gap } };
             for (int way = 0; way < 4 && at < 0; ++way)
@@ -2508,10 +2516,11 @@ void Card::tellFlag(int flag)
         things[i].count = !now ? "\xC3\x97 " + std::to_string(counts[i]) : now->ready == 1 ? m_text("card.readyOne") : now->ready ? with("card.ready", std::to_string(now->ready))
                         : now->next >= 0.0 ? with("card.readyIn", std::to_string(static_cast<int>(std::ceil(now->next)))) : m_text("card.away");
     }
-    if (things.size() > kGlanced)
+    const std::size_t glanced = static_cast<std::size_t>(std::max(1, contents().whole("map.glanced")));
+    if (things.size() > glanced)
     {
-        const std::size_t more = things.size() - kGlanced + 1;
-        things.resize(kGlanced);
+        const std::size_t more = things.size() - glanced + 1;
+        things.resize(glanced);
         things.back() = ShownVehicle();
         things.back().name = with("card.more", std::to_string(more));
         things.back().icon = "none";
@@ -2526,10 +2535,11 @@ void Card::tellFlag(int flag)
         m_model.DirtyVariable("glanceThings");
     }
     // On the side where there is room, and never over the flag itself.
-    const double wide = m_side * m_wide, tall = m_side * m_high, x = (one.x - m_x) * m_zoom * m_side, y = (one.y - m_y) * m_zoom * m_side, gap = kChosen + 4.0;
-    const bool left = x + gap + kGlance > wide - 4.0 && x - gap - kGlance > 0.0;
+    const double wide = m_side * m_wide, tall = m_side * m_high, x = (one.x - m_x) * m_zoom * m_side, y = (one.y - m_y) * m_zoom * m_side, gap = contents().number("map.chosenSize") + 4.0,
+                 words = contents().number("map.glanceWidth");
+    const bool left = x + gap + words > wide - 4.0 && x - gap - words > 0.0;
     const auto dp = [](double value) { return Rml::String(std::to_string(static_cast<int>(std::floor(value + 0.5))) + "dp"); };
-    put(m_glanceLeft, dp(left ? x - gap - kGlance : std::max(4.0, std::min(wide - kGlance - 4.0, x + gap))), "glanceLeft");
+    put(m_glanceLeft, dp(left ? x - gap - words : std::max(4.0, std::min(wide - words - 4.0, x + gap))), "glanceLeft");
     put(m_glanceTop, dp(std::max(4.0, std::min(tall - high - 4.0, y - high * 0.6))), "glanceTop");
 }
 

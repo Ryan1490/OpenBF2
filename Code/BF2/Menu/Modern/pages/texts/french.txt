@@ -1606,7 +1606,6 @@ rule.level | Niveau
 rule.count | Nombre de bots
 rule.range | Portée des armes
 rule.brain | Intelligence des bots
-rule.brain0 | Réglage du mod
 rule.brain1 | Bot Brain
 rule.brain2 | IA d'origine
 rule.tickets | Tickets
@@ -1652,7 +1651,7 @@ rule.plans1.about | Les chefs voient les étapes suivantes ; leurs soldats, l'é
 rule.plans0 | Refusé
 rule.plans1 | Permis
 rule.commander | Commandant bot
-rule.commander.about | Sans joueur au poste, c'est lui qui commande. À côté d'un joueur, il fait ce qui est écrit ici. Le choisir active aussi nos bots et leurs escouades.
+rule.commander.about | Sans joueur au poste, c'est lui qui commande. À côté d'un joueur, il fait ce qui est écrit ici. Le choisir active aussi nos bots.
 rule.commander0.about | Sans joueur au poste, personne ne commande.
 rule.commander1.about | Ses conseils s'affichent sur la page du commandant ; rien ne part sans votre clic.
 rule.commander2.about | Il ne s'occupe que des escouades que vous laissez sans ordre.
@@ -1680,18 +1679,6 @@ rule.mateCameras2.about | Ni pour le commandant, ni pour l'escouade.
 rule.mateCameras0 | Avec l'antenne
 rule.mateCameras1 | Toujours
 rule.mateCameras2 | Jamais
-rule.jammer | Drone brouilleur
-rule.jammer.about | Pour le commandant, sauf si le mod en décide autrement. Il part de la remorque du drone : carte des ennemis, missiles, protection ou leurres.
-rule.jammer0.about | Ni les joueurs ni les bots ne peuvent l'envoyer.
-rule.jammer1.about | Dans son cercle, l'ennemi perd sa carte ou ses verrouillages.
-rule.jammer0 | Interdit
-rule.jammer1 | Permis
-rule.paradrop | Parachutage
-rule.paradrop.about | Pour le commandant, sauf si le mod en décide autrement. Un lieu d'apparition en parachute, pour une escouade, quelques places et quelques secondes.
-rule.paradrop0.about | Ni les joueurs ni les bots ne peuvent l'ouvrir.
-rule.paradrop1.about | Refusé s'il y a des ennemis à moins de 80 m, ou pas de ciel ouvert.
-rule.paradrop0 | Interdit
-rule.paradrop1 | Permis
 rule.damageNumbers | Nombre des dégâts
 rule.damageNumbers.about | Celui qui touche voit combien il a fait, donc un peu de la vie de l'ennemi.
 rule.freeCamera | Caméra libre
@@ -2009,8 +1996,13 @@ gpm_coop.missing | pas de bots
 gpm_cq.missing | coopération seulement
 rule.default | Par défaut
 rule.isDefault | par défaut
+rule.lacks | Ce mod ne le propose pas. À écrire par le mod : #1, dans #2
+rule.lacking1 | 1 réglage que ce mod ne propose pas
+rule.lacking | # réglages que ce mod ne propose pas
+rule.asMod | réglage du mod
+rule.on | oui
+rule.off | non
 rule.byDefault | par défaut :
-rule.ofMod | celle du mod
 
 # Entre une partie et le menu
 leave.menu | Retour au menu principal

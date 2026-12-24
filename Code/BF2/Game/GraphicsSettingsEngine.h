@@ -40,6 +40,7 @@ void levelBegins();                         // right before ECCore 2: what waite
 // Around the mod's GameLogicInit.con, at the start of every level: what it leaves changed is the mod's value.
 void modScriptsBegin();
 void modScriptsEnd();
+void modIsRead();                           // openbf2.con has been run again, now that the renderer knows its lines: what it says of a setting is the mod's value
 void levelLoaded();
 bool levelLoading();                        // between the two
 

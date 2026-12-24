@@ -39,6 +39,26 @@ void slices()
         one.moves(0.8f * std::sin(turned), -0.8f * std::cos(turned));
         check(one.deed() == i && one.means() < 0, "each slice where it is drawn");
     }
+    // A mod can have fewer slices, in an order of its own.
+    Wheel four;
+    four.has({ Hold, Follow, Regroup, Attack }, { Crate, Vehicle });
+    four.opens(Leader, 2);
+    four.moves(0.0f, -0.8f);
+    check(four.deed() == Hold && four.slice() == 0, "the first slice of a mod is at the top");
+    four.moves(0.8f, 0.8f);
+    check(four.deed() == Follow, "and each of four has a quarter");
+    four.opens(Leader, 2);
+    four.rolls(-1);
+    check(four.means() == Vehicle && four.ride() == 1, "from the other end: its last one, with the last vehicle");
+    four.rolls(-1);
+    check(four.means() == Vehicle && four.ride() == 0, "then the vehicle before it");
+    four.rolls(-1);
+    check(four.means() == Crate, "and what comes before");
+    four.has({}, {});
+    four.opens(Leader);
+    four.moves(0.0f, -0.8f);
+    four.rolls(1);
+    check(four.deed() < 0 && four.means() < 0, "a wheel with nothing on it chooses nothing");
     wheel.moves(9.0f, 0.0f);
     check(wheel.x() < 1.4f && wheel.deed() < 0 && wheel.means() >= 0, "beyond the rim on the right are the means");
     wheel.moves(-9.0f, 0.0f);

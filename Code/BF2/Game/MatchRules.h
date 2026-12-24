@@ -9,6 +9,7 @@
 
 #include "Functions/FunctionBook.h"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -16,7 +17,7 @@ namespace dice {
 namespace hfe {
 namespace matchrules {
 
-// The order is that of the text: new ones go to the end.
+// The order is that of the numbers in a text of before the rules had names: new ones go to the end.
 enum Rule
 {
     LevelOne, LevelTwo,         // of the bots of a side: 0 to 4; -1: the mod's
@@ -43,9 +44,7 @@ enum Rule
     LostFlag,                   // whether what stands at a flag that a side has lost still serves it (docs/commander.md)
     CommandRange,               // metres that a commander may go from what stands of his, 0: as far as he likes
     MateCameras,                // enum Watching
-    Commander,                  // of the bots, docs/bot-commander.md: 0 none of ours; 1 proposes, 2 fills in, 3 decides beside a player at the post; -1: as the mod has it
-    Jammer,                     // whether a commander has the drone that jams, where no file of the mod speaks of one (docs/command-assets.md)
-    Paradrop,                   // likewise the men out of the sky
+    Commander,                  // of the bots, docs/bot-commander.md: 0 none of ours; 1 proposes, 2 fills in, 3 decides beside a player at the post
     RuleCount
 };
 enum Brains { ModBrain, BotBrain, OriginalBots };
@@ -57,46 +56,54 @@ enum Unlocking { NoUnlocks, AllUnlocks, CareerUnlocks };
 enum Looking { UntilBack = 99 };
 enum Watching { OverTheDish, AlwaysWatching, NeverWatching };      // when the cameras of the mates can be looked through
 
+struct Defaults;
+
 struct Offer
 {
-    const char*      name;                  // of its text on the page: "rule.<name>"
-    int              standard;
-    std::vector<int> values;                // from the lowest
+    const char* name;                       // of its text on the page, "rule.<name>", and of its values in ModernMenu/contents.con
+    int         standard;                   // what counts where nobody says anything
+    int         least, most;                // what the game can do with
+    const char* line;                       // what the mod has to have a line for, "openbf2.command.plans"; empty: nothing
+    const char* file;                       // where that line stands
 };
 const Offer& offer(Rule rule);
+int          ruleNamed(const std::string& name);        // -1: there is none
+// A value as ModernMenu/contents.con writes it: a number, or the word for it, "noAircraft". What nobody knows is the standard one.
+int          valueOf(Rule rule, const std::string& word);
 
-// The next value that is offered, `by` places further; the first or the last one at the end.
-int stepped(Rule rule, int value, int by);
-
+// What a player has chosen. The rest is as the mod, the level and the server have it: a match does not touch it.
 struct Rules
 {
-    int value[RuleCount];
+    int  value[RuleCount];                  // the standard one of what is not chosen
+    bool chosen[RuleCount];
+    std::map<std::string, int> own;         // the rules that a mod has added to the page: docs/match-rules.md
 
-    Rules();                                // the standard ones
-    int& operator[](Rule rule) { return value[rule]; }
+    Rules();
     int  operator[](Rule rule) const { return value[rule]; }
+    void choose(Rule rule, int to);         // within what the game can do with
+    void leave(Rule rule);                  // as the mod has it, again
     bool operator==(const Rules& other) const;
 };
-
-int viewSeconds(const Rules& rules);        // of KillerView, as openbf2.combat.killerView has them
 
 // Those of the bots, which are kept for each map; the others are for the match.
 bool ofBots(Rule rule);
 
-// Digits, '-' and '_' only. What is missing or not offered comes back as the standard value.
+// "spawnTime=5_regen=2": what is chosen, with its name. What nobody knows here is kept out, and the text of before, numbers alone, is still read:
+// in it only what was not the standard value counts as chosen.
 std::string textOf(const Rules& rules);
 Rules       rulesOf(const std::string& text);
 
 // `kind` is one of mapinfo::kindOf. Boats stay always: a side that begins on a ship has no other way to the land.
 bool removes(int allowed, const std::string& kind);
 
-// Console lines for after the level's own scripts, which else have the last word. `count` below 0: the level's number. `open`:
-// others can join, and each who does takes the place of a bot; the player of this computer takes none.
 // What a match wants of the functions that the mod has (Game/Functions); what the mod does not have stays away all the same.
 struct Wanted { functions::Id id; double value; };
 std::vector<Wanted> functionsOf(const Rules& rules);
 
-std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool open = false);
+// Console lines for after the level's own scripts, which else have the last word. `count` below 0: the level's number. `open`:
+// others can join, and each who does takes the place of a bot; the player of this computer takes none. `mod`: what the mod and the level
+// say; a system of the bots for which they have no line is not turned on.
+std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool open, const Defaults& mod);
 // For before the scripts of the next match: the engine's own values, where a mod may leave them unsaid.
 std::vector<std::string> linesToUndo();
 
@@ -121,8 +128,15 @@ struct Defaults
     int bots;                               // -1: as many as the size of the layout
     int level[2];                           // of each side, 0 to 4; -1: not told
     int brain;                              // BotBrain or OriginalBots
+    std::map<std::string, std::string> said;        // "openbf2.command.plans" and the last word for it: each line that a rule can need
+    bool has(const std::string& line) const;        // in any case of its letters
 };
 Defaults defaultsOf(const std::string& scripts);
+
+// Whether there is anything to set there: the mod or the level has the line that the rule needs.
+bool isThere(Rule rule, const Defaults& mod);
+// What the rule is as long as the player leaves it alone; -1: not told, for the skill of the bots and for the times of the server.
+int ofMod(Rule rule, const Defaults& mod);
 
 // For PlayerManager::getTeamToAddPlayer.
 void weightsOf(const Rules& rules, float& one, float& two);

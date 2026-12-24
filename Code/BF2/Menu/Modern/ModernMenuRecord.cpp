@@ -3,6 +3,8 @@
 #include "ModernMenuRecord.h"
 #include "ModernMenuWords.h"
 
+#include "../../Game/Pages/PageContents.h"
+
 #include <algorithm>
 #include <cstdio>
 
@@ -131,7 +133,7 @@ void RecordBlock::fill(Rml::DataModelHandle& model)
                               : moment.who.empty() && moment.what == "spawn" ? "Plain" : "")), "#1", moment.who), "#2", moment.with), "#3", std::to_string(moment.amount));
             one.tone = moment.what == "kill" || moment.what == "wreck" || moment.what == "flag" || moment.what == "revive" ? 1 : moment.what == "death" || moment.what == "wound" || moment.what == "ownSide" ? 2 : 0;
             m_moments.push_back(one);
-            if (m_moments.size() >= 8)
+            if (static_cast<int>(m_moments.size()) >= dice::hfe::pages::contents().whole("record.moments"))
                 break;
         }
     }

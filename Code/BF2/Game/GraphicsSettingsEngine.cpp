@@ -55,7 +55,8 @@ struct State
     Choices                  choices;
     std::string              profile;       // directory below the profiles' folder
     std::vector<std::string> defaults;      // the engine's value of each console property
-    std::vector<std::string> base;          // that, or the mod's
+    std::vector<std::string> atStart;       // that, or what openbf2.con of the mod says
+    std::vector<std::string> base;          // that, or what its scripts say when a level begins
     std::vector<bool>        fromMod;
     Conditions               conditions;
     Machine                  machine;
@@ -616,7 +617,7 @@ void started()
         return;
     for (int i = 0; i < settingCount(); ++i)
         s.defaults.push_back(setting(i).place == ConsoleProperty ? readProperty(setting(i).target) : std::string());
-    s.base = s.defaults;
+    s.base = s.atStart = s.defaults;
     s.fromMod.assign(s.defaults.size(), false);
     s.machine = askMachine();
     s.conditions.machine = machinePreset(s.machine);
@@ -703,7 +704,22 @@ void modScriptsBegin()
     s.inScripts = s.loading = true;
     for (int i = 0; i < settingCount(); ++i)
         if (setting(i).place == ConsoleProperty && !s.defaults[i].empty())
-            writeProperty(setting(i).target, s.defaults[i]);
+            writeProperty(setting(i).target, s.atStart[i]);
+}
+
+void modIsRead()
+{
+    State& s = state();
+    for (int i = 0; s.active && i < settingCount(); ++i)
+    {
+        if (setting(i).place != ConsoleProperty || s.defaults[i].empty())
+            continue;
+        s.base[i] = s.atStart[i] = readProperty(setting(i).target);
+        s.fromMod[i] = !sameValue(s.base[i], s.defaults[i]);
+    }
+    s.conditions.presets = functions::on(functions::ImagePresets);
+    if (s.active)
+        applyProperties();
 }
 
 void modScriptsEnd()

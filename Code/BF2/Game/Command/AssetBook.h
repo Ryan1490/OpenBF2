@@ -84,6 +84,7 @@ public:
     int  indexOf(const std::string& id) const;                  // in all(), -1: there is none
     bool changes() const { return m_changes; }
     void leaveOut(const std::string& id);                       // one of the mod that the game cannot make
+    void without(const std::string& id);                        // any of them: nobody has it in this match
     void fit(int asset, const std::string& dial, float own);    // what it does by itself, where nobody has written that
 
 private:
@@ -118,7 +119,7 @@ struct AssetCase
     int    team = 1, players = 0;
     bool   had = true, stands = true;       // the post that it needs: ever there on this map, and one of them up and in the hands of that side
     bool   cut = false;                     // none does, but one is up at a flag that the side has lost
-    bool   near = true;                     // the commander is where he has to be for it (Reach.h)
+    bool   inReach = true;                  // the commander is where he has to be for it (Reach.h)
     bool   busy = false;                    // another one of its group is in the air, for so many seconds
     float  busyFor = 0.0f;
 };

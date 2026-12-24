@@ -70,6 +70,13 @@ const Form kForms[] = {
     { "setMotion", "factor", "How long movements last: 0 none, 1 as ours" },
     { "setPageChange", "change", "How one page gives way to the next: fade, slide, zoom or none" },
     { "setText", "key text [language]", "Other words in place of ours: the names are in ModernMenu/texts/english.txt" },
+
+    { "setList", "list [item1 item2 item3 item4 item5 item6 item7 item8 item9]", "What the pages list, and in which order: the names are in ModernMenu/contents.con, or: pageBuilder.contents" },
+    { "addToList", "list item [before]", "One more of them, before another one or at the end; one that is there already moves" },
+    { "removeFromList", "list item", "Without that one" },
+    { "setValue", "value word", "How long, how many, which icon: the names are in ModernMenu/contents.con, or: pageBuilder.contents" },
+    { "allowInList", "list item1 [item2 item3 item4 item5 item6 item7 item8 item9]", "For contents.con alone: what else a list can have, * anything" },
+    { "limitValue", "value least most", "For contents.con alone: from where to where a number goes" },
 };
 
 const std::vector<Known>& pagesKnown()
@@ -100,16 +107,16 @@ std::vector<std::string> split(const std::string& text, char at)
     return parts;
 }
 
-// What a word has to be one of, "" for a number, "*" for any text, "#" for a name.
+// What a word has to be one of, "" for a number, "*" for any text, "?" for one that can be empty, "#" for a name.
 std::string kindOf(const std::string& word)
 {
     static const std::map<std::string, std::string> kinds = {
         { "across", "left center right wide" }, { "down", "top middle bottom tall" }, { "on", "0 1" }, { "flow", "row rows column" }, { "align", "left center right" },
         { "case", "asis upper lower" }, { "effect", "none shadow outline glow" }, { "fit", "fill contain cover tile" }, { "weight", "normal bold" },
         { "change", "fade slide zoom none" }, { "block", "*" }, { "file", "*" }, { "file2", "*" }, { "text", "*" }, { "command", "*" }, { "key", "*" }, { "selector", "*" },
-        { "properties", "*" }, { "node", "*" }, { "family", "*" }, { "role", "*" }, { "language", "*" }, { "name", "#" }, { "page", "page" } };
+        { "properties", "*" }, { "node", "*" }, { "family", "*" }, { "role", "*" }, { "language", "*" }, { "list", "*" }, { "value", "*" }, { "word", "?" }, { "before", "*" }, { "name", "#" }, { "page", "page" } };
     const auto found = kinds.find(word);
-    return found == kinds.end() ? std::string() : found->second;
+    return found != kinds.end() ? found->second : word.compare(0, 4, "item") == 0 ? "*" : std::string();
 }
 
 std::string listed(const std::vector<std::string>& names)
@@ -144,6 +151,8 @@ std::string wrong(const std::string& name, std::string& word)
         return numberOf(word, number) ? std::string() : "a number";
     if (kind == "*")
         return word.empty() ? "some text" : std::string();
+    if (kind == "?")
+        return std::string();
     if (kind == "#")
         return !word.empty() && std::all_of(word.begin(), word.end(), [](char one) { return std::isalnum(static_cast<unsigned char>(one)) || one == '_'; })
             ? std::string() : "letters and figures";
@@ -172,6 +181,8 @@ bool sameThing(const Line& a, const Line& b)
 {
     if (a.command != b.command || a.page != b.page || a.from != b.from || a.to != b.to)
         return false;
+    if (a.command == "addToList" || a.command == "removeFromList" || a.command == "allowInList")       // one after the other
+        return a.words == b.words;
     if (a.words.empty() || b.words.empty() || lowered(a.words[0]) != lowered(b.words[0]))
         return a.words.empty() || b.words.empty() || a.command == "setCorners" || a.command == "setMotion" || a.command == "setPageChange" || a.command == "setFont";
     if (a.command == "setBlockStyle" || a.command == "setStyle")
@@ -187,7 +198,7 @@ bool sameThing(const Line& a, const Line& b)
 bool isForAll(const std::string& command)
 {
     static const char* const names[] = { "setColor", "setFont", "setCorners", "setMotion", "setPageChange", "setText", "addFont" };
-    return std::find(std::begin(names), std::end(names), command) != std::end(names);
+    return std::find(std::begin(names), std::end(names), command) != std::end(names) || isContent(command);
 }
 
 std::string shortly(double value)
@@ -235,6 +246,12 @@ std::string quoted(const std::string& word)
 
 } // anonymous namespace
 
+bool isContent(const std::string& command)
+{
+    static const char* const names[] = { "setList", "addToList", "removeFromList", "setValue", "allowInList", "limitValue" };
+    return std::find(std::begin(names), std::end(names), command) != std::end(names);
+}
+
 std::string lowered(std::string text)
 {
     std::transform(text.begin(), text.end(), text.begin(), [](char one) { return static_cast<char>(std::tolower(static_cast<unsigned char>(one))); });
@@ -276,7 +293,7 @@ void Book::begin(const std::string& page)
             m_page = known.name;
 }
 
-bool Book::say(const std::string& command, const std::vector<std::string>& given, std::string& complaint)
+bool Book::say(const std::string& command, const std::vector<std::string>& given, std::string& complaint, const std::string& where)
 {
     const Form* const form = formOf(command);
     if (!form)
@@ -320,6 +337,7 @@ bool Book::say(const std::string& command, const std::vector<std::string>& given
         Line line;
         line.command = name;
         line.words = words;
+        line.where = where;
         if (!isForAll(name))
         {
             line.page = m_page;

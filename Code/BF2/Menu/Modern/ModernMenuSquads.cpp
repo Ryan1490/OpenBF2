@@ -34,6 +34,7 @@
 #include "../../Game/Objects/VehicleHudCompTemplate.h"
 #include "../../Game/Objects/WeaponHudCompTemplate.h"
 #include "../../Game/Functions/FunctionEngine.h"
+#include "../../Game/Pages/PageContents.h"
 #include "../../Game/Squads/SquadEngine.h"
 #include "../../Game/VoipClient/BF2VoipClient.h"
 #include "../../IO/Network/NetworkManager.h"
@@ -58,8 +59,7 @@ namespace squading {
 namespace {
 
 const int kSquads = 9;
-const int kMedic = 5;                           // the class whose kit has the defibrillator, in every army
-const double kCall = 12.0;                      // seconds: as long as the map of the game shows it (Bf2MenuMapNode)
+using pages::contents;                          // which kit has the defibrillator, how long a call for a medic stands
 int s_page = 0;
 
 struct Call { int what; double at; };
@@ -73,7 +73,7 @@ double seconds() { return g_system ? g_system->getWallClockTime() : 0.0; }
 int callOf(int player)
 {
     const std::map<int, Call>::const_iterator call = s_calls.find(player);
-    return call != s_calls.end() && std::fabs(seconds() - call->second.at) < kCall ? call->second.what : 0;
+    return call != s_calls.end() && std::fabs(seconds() - call->second.at) < contents().number("squad.callSeconds") ? call->second.what : 0;
 }
 
 world::IPlayer* self() { return world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0; }
@@ -147,7 +147,7 @@ modernmenu::SquadDuty placedAt(const Vec3& at, world::IObject* from, const moder
     duty.z = at.z;
     if (from)
         duty.metres = static_cast<int>(apart(at, from->getAbsolutePosition()) + 0.5);
-    double nearest = 160.0;
+    double nearest = contents().number("squad.flagWithin");
     if (card)
         for (const modernmenu::CardFlag& flag : card->flags)
         {
@@ -292,12 +292,12 @@ static void fillDown(modernmenu::FieldScreen& now, world::IPlayer& player)
     now.part = all > 0 && now.left >= 0 ? (std::min)(1.0, static_cast<double>(now.left) / all) : 0.0;
     now.gives = input_comfort::givesUp();
     world::IObject* const body = player.getDefaultVehicle();
-    double nearest = 150.0;
+    double nearest = contents().number("squad.medicWithin");
     if (!body || !world::playerManager)
         return;
     for (world::IPlayer* const one : world::playerManager->getPlayers())
     {
-        world::IObject* const other = one && one != &player && one->getTeam() == player.getTeam() && one->getIsAlive() && !one->getIsManDown() && one->getKit() == kMedic
+        world::IObject* const other = one && one != &player && one->getTeam() == player.getTeam() && one->getIsAlive() && !one->getIsManDown() && one->getKit() == contents().whole("squad.medicKit")
             ? one->getVehicle() : 0;
         const double far = other ? apart(other->getAbsolutePosition(), body->getAbsolutePosition()) : nearest;
         if (far >= nearest)

@@ -17,6 +17,7 @@
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../Game/Main/Game.h"
 #include "../../Game/Functions/FunctionEngine.h"
+#include "../../Game/Pages/PageContents.h"
 #include "../../IO/Input/ControlMapManager.h"
 #include "../../IO/Input/Input.h"
 
@@ -44,6 +45,7 @@ namespace {
 
 using modernmenu::Kind;
 using modernmenu::SettingRow;
+using pages::contents;
 
 IAudioSettings*         audio()    { return static_cast<IAudioSettings*>(g_audioSettings); }
 GeneralSettings*        general()  { return static_cast<GeneralSettings*>(static_cast<IGeneralSettings*>(g_generalSettings)); }
@@ -92,7 +94,6 @@ struct Amount
 {
     const char* name;
     const char* group;
-    float       low, high, step;
     float (*get)();
     void  (*set)(float);
 };
@@ -107,22 +108,23 @@ struct Choice
 
 #define BF2_OF(Type, object, Name) [] { return static_cast<Type>(object()->get##Name()); }, [](Type v) { object()->set##Name(v); }
 #define BF2_OF_255(Name) [] { return general()->get##Name() / 255.0f; }, [](float v) { general()->set##Name(v * 255.0f); }
+// How far each goes is in contents.con, "option.<name>.most", and 1 without it.
 const Amount kAmounts[] = {
-    { "sound.effects",       "volume",  0.0f, 1.0f, 0.05f, BF2_OF(float, audio, EffectsVolume) },
-    { "sound.music",         "volume",  0.0f, 1.0f, 0.05f, BF2_OF(float, audio, MusicVolume) },
-    { "sound.voices",        "volume",  0.0f, 1.0f, 0.05f, BF2_OF(float, audio, HelpVoiceVolume) },
-    { "sound.voipReceive",   "voip",    0.0f, 1.0f, 0.05f, BF2_OF(float, audio, VoipPlaybackVolume) },
-    { "sound.voipSend",      "voip",    0.0f, 1.0f, 0.05f, BF2_OF(float, audio, VoipCaptureVolume) },
-    { "sound.voipThreshold", "voip",    0.0f, 1.0f, 0.05f, BF2_OF(float, audio, VoipCaptureThreshold) },
-    { "controls.mouse",      "mouse",   0.0f, 5.0f, 0.05f, BF2_OF(float, settings, MouseSensitivity) },
-    { "controls.yaw",        "mouse",   0.0f, 3.0f, 0.05f, BF2_OF(float, settings, YawFactor) },
-    { "controls.pitch",      "mouse",   0.0f, 3.0f, 0.05f, BF2_OF(float, settings, PitchFactor) },
-    { "game.crosshairAlpha", "sight",   0.0f, 1.0f, 0.05f, [] { return general()->getCrosshairColor().alpha / 255.0f; },
+    { "sound.effects",       "volume",  BF2_OF(float, audio, EffectsVolume) },
+    { "sound.music",         "volume",  BF2_OF(float, audio, MusicVolume) },
+    { "sound.voices",        "volume",  BF2_OF(float, audio, HelpVoiceVolume) },
+    { "sound.voipReceive",   "voip",    BF2_OF(float, audio, VoipPlaybackVolume) },
+    { "sound.voipSend",      "voip",    BF2_OF(float, audio, VoipCaptureVolume) },
+    { "sound.voipThreshold", "voip",    BF2_OF(float, audio, VoipCaptureThreshold) },
+    { "controls.mouse",      "mouse",   BF2_OF(float, settings, MouseSensitivity) },
+    { "controls.yaw",        "mouse",   BF2_OF(float, settings, YawFactor) },
+    { "controls.pitch",      "mouse",   BF2_OF(float, settings, PitchFactor) },
+    { "game.crosshairAlpha", "sight",   [] { return general()->getCrosshairColor().alpha / 255.0f; },
       [](float v) { const GeneralSettingsRgba now = general()->getCrosshairColor();
                     general()->setCrosshairColor(now.red, now.green, now.blue, static_cast<int>(v * 255.0f + 0.5f)); } },
-    { "game.minimapAlpha",   "map",     0.0f, 1.0f, 0.05f, BF2_OF_255(MinimapTransparency) },
-    { "game.iconAlpha",      "map",     0.0f, 1.0f, 0.05f, BF2_OF_255(MapIconAlphaTransparency) },
-    { "game.hudAlpha",       "map",     0.0f, 1.0f, 0.05f, BF2_OF_255(HUDTransparency) },
+    { "game.minimapAlpha",   "map",     BF2_OF_255(MinimapTransparency) },
+    { "game.iconAlpha",      "map",     BF2_OF_255(MapIconAlphaTransparency) },
+    { "game.hudAlpha",       "map",     BF2_OF_255(HUDTransparency) },
 };
 const Choice kChoices[] = {
     { "sound.englishVoices", "volume",  BF2_OF(bool, audio, EnglishOnlyVoices) },
@@ -140,6 +142,13 @@ const Choice kChoices[] = {
 };
 #undef BF2_OF_255
 #undef BF2_OF
+
+float highest(const Amount& one)
+{
+    const std::string name = one.name;
+    return contents().has("option." + name + ".most") ? static_cast<float>(contents().number("option." + name + ".most")) : 1.0f;
+}
+float oneStep() { return (std::max)(0.01f, static_cast<float>(contents().number("option.step"))); }
 
 const Amount* amountNamed(const std::string& name)
 {
@@ -222,7 +231,7 @@ SettingRow rowOf(const Amount& one)
     row.kind = Kind::Slider;
     const float value = one.get();
     row.value = written(value);
-    row.fraction = (std::min)(1.0f, (std::max)(0.0f, (value - one.low) / (one.high - one.low)));
+    row.fraction = (std::min)(1.0f, (std::max)(0.0f, value / highest(one)));
     return row;
 }
 
@@ -252,8 +261,8 @@ SettingRow rowOf(const std::string& name, const std::vector<std::string>& names,
 
 void setAmount(const Amount& one, float value)
 {
-    value = std::floor(value / one.step + 0.5f) * one.step;
-    value = (std::min)(one.high, (std::max)(one.low, value));
+    value = std::floor(value / oneStep() + 0.5f) * oneStep();
+    value = (std::min)(highest(one), (std::max)(0.0f, value));
     if (std::fabs(value - one.get()) > 0.001f)
         one.set(value);
 }
@@ -261,25 +270,28 @@ void setAmount(const Amount& one, float value)
 // ---- the game: General.con ----
 
 const char kCrosshair[] = "game.crosshairColour";
-const struct { const char* name; int red, green, blue; } kColours[] = {
-    { "white", 255, 255, 255 }, { "green", 90, 255, 90 }, { "yellow", 255, 255, 0 }, { "orange", 255, 150, 40 },
-    { "red", 255, 70, 60 }, { "cyan", 70, 230, 255 }, { "pink", 255, 110, 220 } };
-
-std::vector<std::string> sightColours()
+// "sight.white.colour ffffff" of contents.con.
+struct Sight { std::string name; int red, green, blue; };
+std::vector<Sight> sights()
 {
-    std::vector<std::string> names;
-    for (const auto& one : kColours)
-        names.push_back(one.name);
-    return names;
+    std::vector<Sight> all;
+    for (const std::string& name : contents().list("options.sights"))
+    {
+        const unsigned long colour = std::strtoul(contents().word("sight." + name + ".colour").c_str(), 0, 16);
+        all.push_back(Sight{ name, static_cast<int>(colour >> 16 & 255), static_cast<int>(colour >> 8 & 255), static_cast<int>(colour & 255) });
+    }
+    return all;
 }
+
+std::vector<std::string> sightColours() { return contents().list("options.sights"); }
 
 // The nearest of the offered ones: the original menu has three free amounts.
 std::string sightColour()
 {
     const GeneralSettingsRgba now = general()->getCrosshairColor();
-    const char* best = kColours[0].name;
+    std::string best;
     int least = 1 << 30;
-    for (const auto& one : kColours)
+    for (const Sight& one : sights())
     {
         const int away = std::abs(now.red - one.red) + std::abs(now.green - one.green) + std::abs(now.blue - one.blue);
         if (away < least)
@@ -302,7 +314,7 @@ void stepGame(const std::string& name, int direction)
     if (!general())
         return;
     if (const Amount* const amount = amountNamed(name))
-        setAmount(*amount, amount->get() + amount->step * (direction ? direction : 1));
+        setAmount(*amount, amount->get() + oneStep() * (direction ? direction : 1));
     else if (const Choice* const choice = choiceNamed(name))
     {
         const bool now = choice->get();
@@ -319,8 +331,8 @@ void stepGame(const std::string& name, int direction)
             place = 0;
         if (place < 0 || place >= count)
             return;
-        general()->setCrosshairColor(kColours[place].red, kColours[place].green, kColours[place].blue,
-                                     general()->getCrosshairColor().alpha);
+        const Sight chosen = sights()[place];
+        general()->setCrosshairColor(chosen.red, chosen.green, chosen.blue, general()->getCrosshairColor().alpha);
     }
     useGame();
 }
@@ -441,6 +453,12 @@ bool onPage(const Action& action, const std::string& map)
     return map == action.map || (map == INF && (std::string(action.map) == SHR || std::string(action.map) == GAM));
 }
 bool ofGame(const Action& action) { return std::string(action.map) == GAM; }
+
+// The list of contents.con with the headings of that way to move.
+const std::vector<std::string>& headingsOf(const std::string& map)
+{
+    return contents().list(map == LND ? "keys.land" : map == AIR ? "keys.plane" : map == HEL ? "keys.helicopter" : map == SEA ? "keys.boat" : map == kCommander ? "keys.commander" : "keys.soldier");
+}
 bool isAxis(const Action& action) { return !ofGame(action) && action.input >= 0 && action.input < 8; }   // axisPlayerInputs
 
 const Action* actionNamed(const std::string& name)
@@ -800,7 +818,7 @@ void step(const std::string& name, int direction)
         if (!ofSound && !edited.valid())
             return;
         if (const Amount* const amount = amountNamed(name))
-            setAmount(*amount, amount->get() + amount->step * (direction ? direction : 1));
+            setAmount(*amount, amount->get() + oneStep() * (direction ? direction : 1));
         else if (const Choice* const choice = choiceNamed(name))
         {
             const bool now = choice->get();
@@ -838,14 +856,14 @@ void slide(const std::string& name, float fraction, bool done)
     {
         if (!general())
             return;
-        setAmount(*amount, amount->low + (amount->high - amount->low) * fraction);
+        setAmount(*amount, highest(*amount) * fraction);
         return useGame();
     }
     {
         const Edited edited(state().map);
         if (!ofSound && !edited.valid())
             return;
-        setAmount(*amount, amount->low + (amount->high - amount->low) * fraction);
+        setAmount(*amount, highest(*amount) * fraction);
     }
     if (ofSound)
         useSound();                         // a volume is heard while it moves
@@ -883,6 +901,13 @@ std::vector<std::string> maps()
 
 std::string map() { return state().map; }
 
+bool offers(const std::string& group)
+{
+    if (group == "feet" && map() != INF)
+        return false;
+    return (group == "command") == (map() == kCommander) || (group != "command" && group != "mouse" && group != "keyboard");       // his keys alone, and those of nobody else
+}
+
 void chooseMap(const std::string& name)
 {
     endCapture();
@@ -893,9 +918,10 @@ std::vector<modernmenu::BindingRow> bindings()
 {
     std::vector<modernmenu::BindingRow> rows;
     const State& s = state();
+    const std::vector<std::string>& headings = headingsOf(s.map);
     for (int i = 0; i < kActionCount; ++i)
     {
-        if (!onPage(kActions[i], s.map))
+        if (!onPage(kActions[i], s.map) || std::find(headings.begin(), headings.end(), kActions[i].group) == headings.end() || contents().lists("keys.hidden", kActions[i].text))
             continue;
         const Edited edited(kActions[i].map);
         if (!edited.valid())
@@ -909,6 +935,8 @@ std::vector<modernmenu::BindingRow> bindings()
         row.waits = s.waits == i ? (s.second ? 2 : 1) : 0;
         rows.push_back(row);
     }
+    const auto place = [&headings](const modernmenu::BindingRow& one) { return std::find(headings.begin(), headings.end(), one.group) - headings.begin(); };
+    std::stable_sort(rows.begin(), rows.end(), [&place](const modernmenu::BindingRow& a, const modernmenu::BindingRow& b) { return place(a) < place(b); });
     return rows;
 }
 

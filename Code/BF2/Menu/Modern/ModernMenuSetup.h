@@ -34,7 +34,11 @@ struct GameSetup
     int         tickets = 100;              // percent
     dice::hfe::matchrules::Rules rules;
     std::string drops;                      // the vehicles of the commanders on that map, write() of Command/DropList.h; empty: as the map has them
+    std::string without;                    // what the commanders do not have in this match, "jammercontrolobject,uavcontrolobject": docs/command-assets.md
 };
+
+// Something that the commanders of the mod have, on the page of a match: docs/command-assets.md. `name` and `about` are keys of the texts, or texts.
+struct AssetOffer { std::string id, name, about; };
 
 // Co-operative and everything of Solo is with bots, the others are for people: one choice, not two that can disagree.
 inline void chooseMode(GameSetup& setup, const std::string& mode)
@@ -46,10 +50,10 @@ inline void chooseMode(GameSetup& setup, const std::string& mode)
 inline bool operator==(const GameSetup& a, const GameSetup& b)
 {
     return a.map == b.map && a.mode == b.mode && a.size == b.size && a.bots == b.bots && a.open == b.open && a.botCount == b.botCount
-        && a.minutes == b.minutes && a.tickets == b.tickets && a.rules == b.rules && a.drops == b.drops;
+        && a.minutes == b.minutes && a.tickets == b.tickets && a.rules == b.rules && a.drops == b.drops && a.without == b.without;
 }
 
-// map:mode:size:bots:count:skill:minutes:tickets:friendly fire:rules:open, and :vehicles where there are some. Skill and friendly fire are of before the rules.
+// map:mode:size:bots:count:skill:minutes:tickets:friendly fire:rules:open, and :vehicles:without where there are some. Skill and friendly fire are of before the rules.
 inline std::string textOf(const GameSetup& setup)
 {
     std::string name = setup.map;
@@ -58,7 +62,7 @@ inline std::string textOf(const GameSetup& setup)
             letter = '+';
     return name + ":" + setup.mode + ":" + std::to_string(setup.size) + (setup.bots ? ":1:" : ":0:") + std::to_string(setup.botCount) + ":0:"
          + std::to_string(setup.minutes) + ":" + std::to_string(setup.tickets) + ":0:" + dice::hfe::matchrules::textOf(setup.rules) + (setup.open ? ":1" : ":0")
-         + (setup.drops.empty() ? std::string() : ":" + setup.drops);
+         + (setup.drops.empty() && setup.without.empty() ? std::string() : ":" + setup.drops) + (setup.without.empty() ? std::string() : ":" + setup.without);
 }
 
 inline bool setupOf(const std::string& text, GameSetup& setup)
@@ -91,9 +95,10 @@ inline bool setupOf(const std::string& text, GameSetup& setup)
     using namespace dice::hfe::matchrules;
     setup.rules = rulesOf(parts.size() > 9 ? parts[9] : std::string());
     setup.drops = parts.size() > 11 ? dice::hfe::command::drops::write(dice::hfe::command::drops::matchOf(parts[11])) : std::string();
+    setup.without = parts.size() > 12 && parts[12].find_first_not_of("abcdefghijklmnopqrstuvwxyz0123456789_,") == std::string::npos ? parts[12] : std::string();
     if (parts.size() == 9 && parts[8] == "1")
         for (const Rule rule : { HurtSoldiers, HurtVehicles, BlastSoldiers, BlastVehicles })
-            setup.rules[rule] = 1;
+            setup.rules.choose(rule, 1);
     return true;
 }
 
@@ -280,9 +285,8 @@ inline GameSetup lastOf(const Matches& matches, bool open)
 
 inline bool ownBots(const GameSetup& setup)
 {
-    const dice::hfe::matchrules::Rules standard;
     for (int i = 0; i < dice::hfe::matchrules::RuleCount; ++i)
-        if (dice::hfe::matchrules::ofBots(static_cast<dice::hfe::matchrules::Rule>(i)) && setup.rules.value[i] != standard.value[i])
+        if (dice::hfe::matchrules::ofBots(static_cast<dice::hfe::matchrules::Rule>(i)) && setup.rules.chosen[i])
             return true;
     return setup.botCount >= 0;
 }
@@ -292,8 +296,18 @@ inline void takeBots(GameSetup& setup, const GameSetup& from)
 {
     for (int i = 0; i < dice::hfe::matchrules::RuleCount; ++i)
         if (dice::hfe::matchrules::ofBots(static_cast<dice::hfe::matchrules::Rule>(i)))
+        {
             setup.rules.value[i] = from.rules.value[i];
+            setup.rules.chosen[i] = from.rules.chosen[i];
+        }
     setup.botCount = from.botCount;
+}
+
+// One without an end would never reach the next map of a list.
+inline void twoRounds(GameSetup& setup)
+{
+    if (setup.rules[dice::hfe::matchrules::Rounds] == 0)
+        setup.rules.choose(dice::hfe::matchrules::Rounds, 2);
 }
 
 // The bots that were chosen for this layout, else for another one of the map, else for every map, else the mod's.
@@ -438,8 +452,7 @@ inline bool addToList(Matches& matches, GameSetup setup)
 {
     if (setup.map.empty() || matches.list.size() >= kLongestList)
         return false;
-    if (setup.rules[dice::hfe::matchrules::Rounds] == 0)
-        setup.rules[dice::hfe::matchrules::Rounds] = 2;
+    twoRounds(setup);
     matches.list.push_back(setup);
     return true;
 }
@@ -489,8 +502,7 @@ inline void rulesForList(Matches& matches, const GameSetup& setup)
         one.open = entry.open;
         one.drops = entry.drops;
         takeBots(one, entry);
-        if (one.rules[dice::hfe::matchrules::Rounds] == 0)
-            one.rules[dice::hfe::matchrules::Rounds] = 2;
+        twoRounds(one);
         entry = one;
     }
 }
@@ -502,8 +514,8 @@ inline std::vector<GameSetup> matchesOfList(const Matches& matches, const GameSe
     for (GameSetup& one : all)
     {
         one.open = with.open;
-        if (all.size() > 1 && one.rules[dice::hfe::matchrules::Rounds] == 0)    // a file that was changed by hand
-            one.rules[dice::hfe::matchrules::Rounds] = 2;
+        if (all.size() > 1)
+            twoRounds(one);                     // a file that was changed by hand
     }
     if (matches.shuffled)
         for (std::size_t i = all.size(); i > 1; --i)

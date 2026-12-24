@@ -128,7 +128,7 @@ void original(int team, const std::string& vehicle)
 
 void hear(const std::string& what, const std::vector<std::string>& with)
 {
-    static const bool s_tests = std::getenv("OPENBF2_DROP_LINES") != 0;            // for trials of the engine itself
+    static const bool s_tests = std::getenv("OPENBF2_CONSOLE_LINES") != 0;         // for trials of the engine itself, as for Game/Functions
     std::string why, all;
     for (const std::string& one : with)
         all += " " + one;

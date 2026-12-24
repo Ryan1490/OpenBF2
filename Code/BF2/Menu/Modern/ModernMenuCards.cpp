@@ -1,6 +1,8 @@
 // [CHOSEN, not recovered] See ModernMenuCards.h.
 #include "ModernMenuCards.h"
 
+#include "../../Game/Pages/PageContents.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cstring>
@@ -9,30 +11,15 @@
 namespace modernmenu {
 
 using namespace dice::hfe;
+using dice::hfe::pages::contents;
 
 namespace {
 
-struct Kind
-{
-    const char* name;
-    bool        heavy;                      // worth a place on the map
-    const char* icon;                       // when the vehicle has none of its own
-};
-const char kMini[] = "Ingame/Vehicles/Icons/Minimap/mini_", kMarks[] = "Ingame/Minimap/Icons/";
-const Kind kKinds[] = {                     // the heaviest first, as one asks for them
-    { "tank", true, "Tank" }, { "apc", true, "APC" }, { "antiair", true, "AAVehicle" },
-    { "attackHelicopter", true, "attack_Heli" }, { "helicopter", true, "Transport_Heli" }, { "jet", true, "Jet" },
-    { "jeep", false, "jeep" }, { "boat", false, "rib" },
-    { "artillery", true, "icon_artillery" }, { "radar", true, "icon_radar" }, { "uav", true, "icon_UAV" }, { "asset", true, "" },
-    { "aaGun", true, "stinger" }, { "atGun", true, "tow" }, { "mortar", true, "mortar" }, { "mg", true, "mg" } };
-const std::size_t kKindCount = sizeof(kKinds) / sizeof(kKinds[0]);
-
+// The heaviest first, as one asks for them; and what each looks like: contents.con. A mod can have kinds of its own.
 std::size_t placeOf(const std::string& kind)
 {
-    std::size_t place = 0;
-    while (place < kKindCount && kind != kKinds[place].name)
-        ++place;
-    return place;
+    const std::vector<std::string>& kinds = contents().list("vehicles");
+    return static_cast<std::size_t>(std::find(kinds.begin(), kinds.end(), kind) - kinds.begin());
 }
 
 struct Shown                                // how one vehicle is called and drawn
@@ -48,19 +35,18 @@ Shown shownAs(const std::string& vehicle, const CardFiles& files)
     shown.kind = !look.asset.empty() ? look.asset : !look.gun.empty() ? look.gun : mapinfo::kindOf(vehicle, look.kind);
     // The artillery of BF2 is the commander's, also in a mod that does not say so.
     shown.sort = !look.asset.empty() || shown.kind == "artillery" ? Asset : !look.gun.empty() ? Gun : Driven;
-    const std::size_t place = placeOf(shown.kind);
-    if (place == kKindCount)
+    if (!contents().lists("vehicles", shown.kind))
         return Shown();
     // The marks of the commander's own map are white and take the colour of a side; the icons of the objects are dark drawings. A mod whose
     // archives have no such marks gets those of the page: its objects often share one icon.
-    const std::string mark = kKinds[place].icon, own = shown.sort == Asset ? look.assetIcon : look.icon;
-    std::string icon = shown.sort == Asset && !mark.empty() ? files.picture(kMarks + mark) : std::string();
+    const std::string mark = contents().word("vehicle." + shown.kind + ".icon"), own = shown.sort == Asset ? look.assetIcon : look.icon;
+    std::string icon = shown.sort == Asset && !mark.empty() ? files.picture(contents().word("map.assetIcons") + mark) : std::string();
     if (icon.empty() && shown.sort == Asset && !mark.empty())
         icon = "page:/images/asset_" + shown.kind + ".png";
     if (icon.empty() && !own.empty())
         icon = files.picture(own);
     if (icon.empty())
-        icon = files.picture(kMini + (shown.sort == Asset ? "artillery" : mark));
+        icon = files.picture(contents().word("map.rideIcons") + (shown.sort == Asset ? "artillery" : mark));
     shown.icon = icon;
     if (look.name.empty() || shown.sort == Asset)
         shown.name = files.text("", "");            // the caller has a word for the kind
@@ -161,7 +147,9 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
     plan = mapinfo::planOf(objects, files.level("Heightdata.con"), init + "\n" + objects);
     legs.clear();
     card.ranges = plan.ranges;
-    card.defaults = matchrules::defaultsOf(files.game("AI/AIDefault.ai") + "\n" + init + "\n" + mapinfo::outsideRuns(objects, files.game) + "\n" + objects);
+    card.defaults = matchrules::defaultsOf(mapinfo::withRuns("openbf2.con", files.game) + "\n" + mapinfo::withRuns("GameLogicInit.con", files.game) + "\n"
+                                           + mapinfo::withRuns("AI/AIDefault.ai", files.game) + "\n"
+                                           + files.level("openbf2_weather.con") + "\n" + init + "\n" + mapinfo::outsideRuns(objects, files.game) + "\n" + objects);
     if (card.defaults.bots < 0)
         card.defaults.bots = mode == "sp1" ? 16 : size;         // BFGame::getAISettingsFromGame
 
@@ -263,7 +251,7 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
             if (shared && card.spots.back().later)
                 card.spots.back().team = 0;
             const CardSpot spot = { shown.icon, placed.team, (placed.x - west) / plan.side, (north - placed.z) / plan.side,
-                                    static_cast<int>(same - &card.vehicles[0]), kKinds[placeOf(shown.kind)].heavy, placed.later, shared, placed.flag,
+                                    static_cast<int>(same - &card.vehicles[0]), contents().lists("map.heavy", shown.kind), placed.later, shared, placed.flag,
                                     shown.sort, held };
             card.spots.push_back(spot);
             spawner = placed.spawner;
