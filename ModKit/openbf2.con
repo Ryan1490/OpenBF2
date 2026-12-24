@@ -94,7 +94,12 @@ rem ---- Picture
 rem what OpenBF2 adds to the picture is set by what the computer can do, for a player who has chosen nothing
 openbf2.image.presets 1
 
+rem What the presets make of a setting in this mod: Original, Low, Medium, High and Ultra. Take away the rem to try it
+rem openbf2.options.presets shadows.size 1024 1024 2048 2048 4096
+
 rem ---- What a player finds set when he has chosen nothing himself (Options). The original value stands behind each.
+rem and an option without a line of its own, by its name in OpenBF2Graphics.txt of a player
+rem openbf2.options.start card.grid 1
 openbf2.controls.parachuteOnJump 1
 rem 0: only the key of the parachute opens it
 openbf2.controls.windowsKey 1

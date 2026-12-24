@@ -40,6 +40,15 @@ These lines are read in files, not on the console of a running match.
 
 @FUNCTIONS@
 
+**The options of the players.** Two more lines, in `openbf2.con` alone:
+
+| Line | What it changes |
+|---|---|
+| `openbf2.options.start card.grid 1` | What an option is for whoever has not touched it. The player still has the last word |
+| `openbf2.options.presets shadows.size 1024 1024 2048 2048 4096` | What Original, Low, Medium, High and Ultra make of this setting in this mod; `-` alone: the presets leave it as it is |
+
+An option has the name that it has in `OpenBF2Graphics.txt`, in the profile of a player; one that there is not is told with those like it. An option with a line of its own, such as `openbf2.hud.fitScreen`, is set by that line.
+
 ## The bots
 
 In `ai\AIDefault_openbf2.ai`:
@@ -113,6 +122,8 @@ Our pages take the place of the menus of the mod if `openbf2.con` says so. All o
 | A text | `setText key "text" english` |
 | What is listed, and in which order | `setList`, `addToList`, `removeFromList` |
 | A time, a number, an icon, a key | `setValue name value` |
+
+**The names of your mod.** The map sorts vehicles by `vehicleHud.vehicleType` in their `.tweak`, else by their names: `pageBuilder.addToList vehicles.named buggy=jeep`. If your levels give a side its army by a script instead of `gameLogic.setTeamName`, say which: `pageBuilder.addToList level.armyScripts faction_init`. An army of your own counts for the awards of the game as one of theirs: `pageBuilder.setValue career.army.ru mec`.
 
 All names are in `ModernMenu\contents.con` beside `BF2.exe`. On the console of the game `pageBuilder.contents spawn` tells everything with "spawn" in its name, `pageBuilder.list` the blocks of the page on the screen, and `pageBuilder.outline 1` puts a frame around them.
 

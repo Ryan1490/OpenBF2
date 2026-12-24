@@ -1,9 +1,7 @@
 rem An example for docs/pages.md: the page of the spawn for a mod of the Second World War.
 rem As Pages/Spawn.con in Menu_server.zip of the mod. Battlefield 2 1.50 does not read this folder.
 
-rem ---- nothing that there was not
-pageBuilder.setFeature       mateCamera 0
-pageBuilder.setFeature       flyIn 0
+rem ---- nothing that there was not: openbf2.con of the mod has no line for openbf2.squads.cameras and openbf2.spawn.flyIn
 
 rem ---- colours and corners of all pages
 pageBuilder.setColor         accent 0.78 0.64 0.35

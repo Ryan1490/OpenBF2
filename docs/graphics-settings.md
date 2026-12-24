@@ -30,6 +30,11 @@ The engine's default, then the mod's value, then the player's choice.
 
 - The mod's value is what differs from the default after its `GameLogicInit.con`, at the start of each level. The settings
   are put back to their defaults before that script runs, so a value never leaks from one level or player to the next.
+- `openbf2.con` of the mod counts as well, for every level. It is run a second time when the renderer has brought its lines (`modIsRead`), so
+  that the main menu shows the mod's values too.
+- `openbf2.options.presets <setting> <Origin> <Low> <Medium> <High> <Ultra>` in `openbf2.con` replaces a row of the table; `-` alone takes the
+  setting out of the presets. `openbf2.options.start <setting> <value>` is for a setting without a console property (`OwnValue`): what it is for a
+  player who has not touched it. Both stand in `openbf2.con` alone; what cannot be used is told with what can.
 - A preset is a choice of the player: it comes before the mod.
 - **Automatic**, which is also what counts while nothing was chosen, keeps the mod's value unless the preset it stands for
   is lighter. That preset comes from the graphics card's memory and family and the threads of the processor

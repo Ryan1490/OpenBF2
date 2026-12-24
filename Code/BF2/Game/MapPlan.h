@@ -81,6 +81,12 @@ int ticketsOf(const std::string& scripts, const std::string& mode, int size, int
 // Each line of a script as it stands there: the command, and its words without their quotes. Comments are left out.
 void eachWords(const std::string& text, const std::function<void(const std::string& what, const std::vector<std::string>& with)>& line);
 
+// What a mod calls its things; contents.con of the pages says it, and a mod changes it there (docs/pages.md). `vehicles`: "tnk=tank", a part of the
+// name of a vehicle and its kind, the first that fits counts; "crate=" is none. The others are parts of the paths of scripts that a level runs:
+// run <script> <1 or 2> <army> gives a side its army, and one of `rangeScripts` sets how far the weapons reach. A dedicated server has no pages: it
+// knows a vehicle by the type in its own files.
+void callThem(const std::vector<std::string>& vehicles, const std::vector<std::string>& armyScripts, const std::vector<std::string>& rangeScripts);
+
 // Out of the name of a vehicle, for those whose .tweak says nothing. Empty: a gun, a kit, a crate.
 std::string kindOf(const std::string& vehicle);
 std::string kindOfType(int vehicleHudType);                         // empty: none of those that one drives

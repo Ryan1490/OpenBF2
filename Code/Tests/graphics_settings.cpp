@@ -327,8 +327,31 @@ static void windows()
     check(sizeForWindow(modes, 640, 480, 640, 480).empty() && sizeForWindow({ "x" }, 3000, 2000, 1920, 1080).empty(), "none fits, none can be read");
 }
 
+// What a mod chooses for its players: openbf2.options.start and openbf2.options.presets.
+void theMod()
+{
+    const int grid = settingNamed("card.grid"), shadows = settingNamed("shadows.size");
+    check(startValue(grid) == words(setting(grid).values).front(), "without a mod the first value counts");
+    check(startOfMod("card.grid", "1").empty() && startValue(grid) == "1", "a mod chooses another one");
+    check(!startOfMod("card.grid", "7").empty() && startValue(grid) == "1", "but none that there is not");
+    check(startOfMod("shadows.size", "4096").find("openbf2.sunShadows.size") != std::string::npos, "one with a line of its own names it");
+    check(!startOfMod("video.textures", "1").empty() && !startOfMod("screen.mode", "window").empty() && !startOfMod("screen.renderer", "dx12").empty()
+          && !startOfMod("last.match", "1").empty(), "and there are some that a mod does not choose");
+    check(startOfMod("card.gird", "1").find("card.grid") != std::string::npos, "a name that there is not, and those like it");
+    const std::string before = presetValue(setting(shadows), High);
+    check(presetsOfMod("shadows.size", words("1024 1024 1024 2048 4096")).empty() && presetValue(setting(shadows), High) == "2048" && presetValue(setting(shadows), Ultra) == "4096",
+          "the presets of a mod");
+    check(!presetsOfMod("shadows.size", words("1024 2048")).empty() && !presetsOfMod("shadows.size", words("1024 1024 1024 2048 100000")).empty()
+          && !presetsOfMod("shadows.size", words("1024 1024 - 2048 4096")).empty() && presetValue(setting(shadows), High) == "2048", "five values, and only what there is");
+    check(!presetsOfMod("card.grid", words("0 0 0 0 1")).empty(), "a preset is about the picture");
+    check(presetsOfMod("shadows.size", words("-")).empty() && presetValue(setting(shadows), High).empty(), "a setting that the presets of a mod leave alone");
+    forgetMod();
+    check(presetValue(setting(shadows), High) == before && startValue(grid) == words(setting(grid).values).front(), "another mod begins anew");
+}
+
 int main(int argc, char** argv)
 {
+    theMod();
     windows();
     theList();
     theRenderer();

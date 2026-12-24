@@ -171,7 +171,7 @@ video.antialiasing=2Samples | 2×
 video.antialiasing=4Samples | 4×
 video.antialiasing=8Samples | 8×
 video.antialiasing=16Samples | 16×
-screen.fitHud | Interface au format de l'écran | Pour un mod dont l'interface en jeu est faite pour un seul format, comme AIX en 21:9 : elle garde ses proportions et reste aux bords en 16:9, 16:10 ou 32:9.
+screen.fitHud | Interface au format de l'écran | Pour un mod dont l'interface en jeu est faite pour un seul format, comme le 21:9 : elle garde ses proportions et reste aux bords en 16:9, 16:10 ou 32:9.
 screen.fitHud=0 | Non
 screen.fitHud=1 | Oui
 screen.wantedRate | Cadence visée | Sous cette cadence, le jeu réduit de lui-même la portée des ombres, leur mise à jour au loin et la distance des modèles détaillés, puis les remonte. Jamais la distance de vue ni l'herbe.

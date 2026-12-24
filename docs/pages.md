@@ -141,6 +141,9 @@ of them and leaves the rest. A name that is not there, an item that a list canno
 Pages: Menu/Pages/mine.con(4): there is no list "option.tabs"; is it "options.tabs"? (pageBuilder.contents lists them)
 ```
 
+`vehicles.named` tells what a vehicle is by a part of its name, for those whose files have no `vehicleHud.vehicleType`; `level.armyScripts` and `level.rangeScripts` name scripts that a mod's levels run instead of `gameLogic.setTeamName` and
+`weaponTemplate.maxRange`; `career.army.<army>` says as which of the four armies of the original awards one counts.
+
 Some have room for names of the mod's own: a kind of vehicle (`setValue vehicle.submarine.icon ...` and `addToList vehicles submarine`), a place on a weapon (`spot.drum.up`), and a line on the page of a match with whatever the
 console is told for it ([match-rules.md](match-rules.md#lines-of-a-mods-own)).
 
@@ -169,8 +172,9 @@ A mod sets the limits, for each page and window like all its lines:
 ```
 pageBuilder.lockBlock  squad 1
 pageBuilder.limitBlock map 0.8 1.2 0.6
-pageBuilder.setFeature arrangePages 0
 ```
+
+`openbf2.pages.arrange 0` in `openbf2.con` takes all of it away ([mod-functions.md](mod-functions.md)).
 
 "Export" writes the arrangement of the page as lines for a mod (`OpenBF2Pages_spawn.con`): the quickest way to a page of one's own.
 
