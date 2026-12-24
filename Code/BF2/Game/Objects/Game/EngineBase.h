@@ -103,7 +103,8 @@ protected:
 
 public:
     // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Share of the engine force left by damage and by the
-    // rise after a start; 1 without any setting. updatePower runs once per simulation step.
+    // rise after a start; 1 without any setting. The rise only counts when the game of the driver knows it too
+    // (openbf2_channel::movesAlike). updatePower runs once per simulation step.
     void updatePower(float dt);
     float drivePower() const;
 };

@@ -6,6 +6,9 @@
 
 #include "GameEvent.h"
 #include "../IGame.h"
+#include "../IGameLogic.h"                             // isServer
+#include "../Objects/IPlayer.h"
+#include "../../Scene/Object/PlayerManager.h"
 #include "../../Core/EventManager.h"
 #include "../../Core/System.h"                         // the welcome timeout clock
 #include "../Objects/GameLogicComp/FunctionalDamage.h"  // forgetPlayer / receive / forgetServer
@@ -22,6 +25,8 @@ namespace openbf2_channel {
 static_assert(sizeof(Handshake) == 12, "Handshake is a 12-byte wire payload");
 
 namespace {
+
+const unsigned int kOurCapabilities = CAP_FUNCTIONAL | CAP_HANDLING;
 
 // Reads a handshake from a received 52-byte event buffer. False for a foreign layout.
 bool readHandshake(const void* payload, Handshake& out)
@@ -175,7 +180,7 @@ unsigned int serverClientCapabilities(int connectionId)
 
 unsigned int serverCapabilities()
 {
-    return CAP_FUNCTIONAL;
+    return kOurCapabilities;
 }
 
 std::vector<int> serverPeers(unsigned int capability)
@@ -234,7 +239,7 @@ void clientSendHello()
     c.serverCaps     = 0;
     // The client can use every message this build knows.
     world::functional::forgetServer();
-    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_FUNCTIONAL, true);
+    sendHandshake(0xFFFFFFFFu, MSG_HELLO, kOurCapabilities, true);
 }
 
 void clientHandleWelcome(const void* payload)
@@ -276,6 +281,17 @@ unsigned int clientServerProtocolVersion()
 unsigned int clientServerCapabilities()
 {
     return clientState() == CLIENT_OPENBF2 ? client().serverCaps : 0u;
+}
+
+// ---- Both ----
+
+bool movesAlike(world::IPlayer* player)
+{
+    if (!gameLogic || !gameLogic->isServer())
+        return movesAlike(false, HandHere, (clientServerCapabilities() & CAP_HANDLING) != 0);
+    const Hand hand = !player ? HandNobody : player->getIsAIPlayer() ? HandBot
+        : world::playerManager && player == world::playerManager->getLocalHumanPlayer() ? HandHere : HandElsewhere;
+    return movesAlike(true, hand, player && (serverClientCapabilities(player->getId()) & CAP_HANDLING));
 }
 
 } // namespace openbf2_channel

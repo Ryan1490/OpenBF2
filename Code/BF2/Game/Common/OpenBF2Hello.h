@@ -1,4 +1,5 @@
-// [CHOSEN, not recovered] How often the server answers the hello of one client (OpenBF2Channel.h).
+// [CHOSEN, not recovered] Rules of the hello between our client and our server (OpenBF2Channel.h), without
+// any engine type: Code/Tests/openbf2_hello.cpp runs them alone.
 #ifndef GAME_COMMON_OPENBF2HELLO_H
 #define GAME_COMMON_OPENBF2HELLO_H
 
@@ -27,6 +28,17 @@ private:
     bool   m_heard = false;
     double m_at    = 0.0;
 };
+
+// Who holds the controls of a vehicle, seen from this program.
+enum Hand { HandNobody, HandBot, HandHere, HandElsewhere };
+
+// Do both sides move that vehicle by the same rules? The game of a driver foresees his own motion. An EA client
+// does it without the settings that only we know, and an EA server moves him without them: applied on one side
+// alone, they set the vehicle back at every correction. understands: the other side announced that it knows them.
+inline bool movesAlike(bool server, Hand hand, bool understands)
+{
+    return understands || (server && hand != HandElsewhere);
+}
 
 } // namespace openbf2_channel
 } // namespace hfe

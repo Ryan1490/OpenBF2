@@ -2,6 +2,7 @@
 
 #include "RotationalBundle.h"
 #include "../GameLogicComp/FunctionalDamage.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
+#include "../../Common/OpenBF2Channel.h"        // [CHOSEN, not recovered] movesAlike
 #include "../../../Platform/X87Compat.h"
 #include "../../../Physics/RotationSoundArithmetic.h"
 #include "../../../Physics/RotationAxisArithmetic.h"
@@ -887,6 +888,12 @@ void RotationalBundle::cancelParentRotation(const RotationalBundleTemplate* t)
     const bool yaw = fraction.x != 0.0f && t->m_maxSpeed.x != 0.0f;
     const bool pitch = fraction.y != 0.0f && t->m_maxSpeed.y != 0.0f;
     if (!yaw && !pitch)
+        return;
+    // Not for an EA client that aims it, nor on an EA server: the other side turns it with the hull.
+    IPlayerControlObject* seat = 0;
+    for (IObject* node = this; node && !seat; node = node->getParent())
+        seat = static_cast<IPlayerControlObject*>(node->queryInterface(IID_IPlayerControlObject));
+    if (!openbf2_channel::movesAlike(seat ? seat->getOccupingPlayer() : 0))
         return;
 
     const Mat4& transform = getAbsoluteTransformation();

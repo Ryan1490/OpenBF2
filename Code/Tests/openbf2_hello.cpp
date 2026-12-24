@@ -14,6 +14,13 @@ int main() {
     CHECK(answers>=9 && answers<=11);
     CHECK(gate.opens(3));                            // a clock that starts again never shuts a client out
     HelloGate other;CHECK(other.opens(200));         // another client is not held back by it
-    if (!failures) std::puts("OpenBF2 hello OK: first, repeated, flood, next map, clock, other client");
+    // On our server: everybody but an EA client at the controls.
+    CHECK(movesAlike(true,HandNobody,false) && movesAlike(true,HandBot,false) && movesAlike(true,HandHere,false));
+    CHECK(movesAlike(true,HandElsewhere,true));
+    CHECK(!movesAlike(true,HandElsewhere,false));
+    // Our client: only on a server that knows the settings.
+    CHECK(movesAlike(false,HandHere,true));
+    CHECK(!movesAlike(false,HandHere,false));
+    if (!failures) std::puts("OpenBF2 hello OK: first, repeated, flood, next map, clock, other client, EA client, EA server");
     return failures!=0;
 }
