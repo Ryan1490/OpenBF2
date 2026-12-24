@@ -22,6 +22,8 @@ This folder has all the lines to take over. The original game never opens `openb
 
 Each step stands by itself. Without step 3, for example, the bots stay those of the game.
 
+**If your mod already has one of these lines**, keep yours and take ours out of the file that you have copied: the last one that is read counts. After the first start, `OpenBF2.log` beside `BF2.exe` tells what is in place and what is written wrong.
+
 ## No line, 0 or 1
 
 | In the mod | What comes of it |
