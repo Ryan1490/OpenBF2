@@ -3501,3 +3501,14 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Source:** `Code/BF2/Game/GameEvents/JoinSquadEvent.cpp`, `Code/BF2/Game/GameLogic/SquadManager/Squad.cpp`
 
 - **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterNodeManager.cpp`, `ClusterGraph.cpp`
+
+### A squad may look at a vehicle that has no record yet
+
+- **Retail:** `SquadMember::updateMemberPos` asks for the record of the vehicle that a member sits in and uses it without a check. Right after
+  `admin.restartMap` a member may sit in a vehicle that has none for his side: the server reads a null record and ends. Seen once in thirty games
+  under AddressSanitizer on GreatWall of AIX, 16 players.
+- **OpenBF2:** The place of this member counts as unknown for this step, as for one without a vehicle.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBot/SquadMember.cpp`
+
