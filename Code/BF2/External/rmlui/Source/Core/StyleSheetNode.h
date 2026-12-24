@@ -1,6 +1,7 @@
 #pragma once
 
 #include "../../Include/RmlUi/Core/PropertyDictionary.h"
+#include "../../Include/RmlUi/Core/StyleSheet.h"
 #include "../../Include/RmlUi/Core/Types.h"
 #include "StyleSheetSelector.h"
 
@@ -31,6 +32,12 @@ public:
 	UniquePtr<StyleSheetNode> DeepCopy(StyleSheetNode* parent = nullptr) const;
 	/// Builds up a style sheet's index recursively.
 	void BuildIndex(StyleSheetIndex& styled_node_index) const;
+
+	/// OpenBF2: Adds, for each name that a selector asks for, whom it concerns: StyleSheet::Concerns.
+	void BuildConcerns(StyleSheet::ConcernMap& classes, StyleSheet::ConcernMap& pseudo_classes, StyleSheet::ConcernMap& attributes) const;
+	void BuildNestedConcerns(StyleSheet::ConcernMap& classes, StyleSheet::ConcernMap& pseudo_classes, StyleSheet::ConcernMap& attributes) const;
+	/// OpenBF2: Whether the element is what this node asks for, its own selector alone, apart from a class or a pseudo class of that name.
+	bool CouldMatch(const Element* element, const String& name) const;
 
 	/// Imports properties from a single rule definition into the node's properties and sets the appropriate specificity on them. Any existing
 	/// attributes sharing a key with a new attribute will be overwritten if they are of a lower specificity.

@@ -30,6 +30,8 @@ struct ShownFight
     Rml::String damage, shots, about, weapon, picture = "none";
 };
 
+struct ShownFall { Rml::String icon = "none", name, told; bool on = false, off = false; };         // a vehicle that can fall
+
 struct ShownSlice                               // of the wheel of the orders
 {
     Rml::String name, note, icon = "none", left = "0dp", top = "0dp";
@@ -107,6 +109,7 @@ private:
     void turn();                                // the wheel
     bool                      m_wheel = false, m_commands = false, m_aims = false;
     std::vector<ShownSlice>   m_slices, m_means;
+    std::vector<ShownFall>    m_falls;
     std::vector<ShownSeat>    m_seats;
     Rml::String               m_wheelWho, m_wheelTarget, m_wheelAbout, m_wheelTitle, m_wheelKey, m_needle = "rotate(0deg)", m_needleSeen = "0";
     std::vector<ShownHit>     m_hits;

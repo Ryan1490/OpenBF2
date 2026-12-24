@@ -303,6 +303,9 @@ public:
     virtual bool releaseProjectile(IObject*);
     virtual int getBurstSize() const;
     void setOwnBurst(int shells) { m_ownBurst = shells; }       // [CHOSEN, not recovered] docs/command-assets.md
+    void setOwnRate(float seconds) { m_ownTicks = seconds > 0.0f ? static_cast<unsigned int>(seconds * 30.0f + 0.5f) : 0u; }        // likewise
+    void templateBurst(int& shells, float& every) const;
+    unsigned int ticksPerRound(float ticks) const { return m_ownTicks ? m_ownTicks : static_cast<unsigned int>(ticks); }
     virtual std::vector<IObject*>* getFiredProjectiles();
     virtual int getDummyShotsFired() const;
     virtual int getLastFiredProjectileId() const;
@@ -330,6 +333,7 @@ protected:
     unsigned int m_fireAtTick;
     unsigned int m_reloadAtTick;
     unsigned int m_sequenceNumber;
+    unsigned int m_ownTicks = 0;            // [CHOSEN, not recovered] likewise: from one of them to the next
     int          m_ownBurst = 0;            // [CHOSEN, not recovered] docs/command-assets.md: shells of this one gun, 0: as its template has it
     int m_maxShots;
 

@@ -35,6 +35,7 @@
 #include "../TargetObjectTemplate.h"
 #include "../Weapons/GenericFireArm.h"
 
+#include <algorithm>
 #include <cfloat>
 #include <cmath>
 #include <map>
@@ -376,6 +377,29 @@ bool ArtilleryHandler::setTarget(Vec2& target)
     return false;
 }
 
+bool ArtilleryHandler::ownSalvo(int& guns, int& shells, float& every) const
+{
+    guns = m_mostGuns;
+    for (std::list<ArtilleryObjectStruct>::const_iterator it = m_artillery.begin(); it != m_artillery.end(); ++it)
+        if (it->artillery && it->artillery->m_weapon)
+        {
+            int each = 0;
+            static_cast<GenericFireArm*>(it->artillery->m_weapon)->ownBurst(each, every);
+            shells = guns * each;
+            return guns > 0 && each > 0;
+        }
+    return false;
+}
+
+float ArtilleryHandler::ownSpread() const
+{
+    float widest = 0.0f;
+    for (std::list<ArtilleryObjectStruct>::const_iterator it = m_artillery.begin(); it != m_artillery.end(); ++it)
+        if (it->artillery && it->artillery->m_weapon)
+            widest = (std::max)(widest, static_cast<GenericFireArm*>(it->artillery->m_weapon)->ownSpread());
+    return widest;
+}
+
 bool ArtilleryHandler::setTarget(IObject* target)
 {
     int attempts = 0;
@@ -425,6 +449,7 @@ bool ArtilleryHandler::setTarget(IObject* target)
 
             firearm->setOwnBurst(0);                                            // [CHOSEN, not recovered] docs/command-assets.md
             firearm->setOwnBurst(command::shellsEach(m_team, m_mostGuns, firearm->getBurstSize()));
+            firearm->setOwnRate(command::lasting(m_team, command::AssetArtillery, "rhythm", 0.0f));
             for (int projectile = 0; projectile < firearm->getBurstSize(); ++projectile)
             {
                 Vec3 deviatedTarget = weapon->deviatePosition(to, projectile);

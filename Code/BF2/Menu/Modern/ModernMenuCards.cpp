@@ -69,6 +69,17 @@ Shown shownAs(const std::string& vehicle, const CardFiles& files)
     return shown;
 }
 
+CardRide rideFrom(const std::string& vehicle, const Shown& shown, int team)
+{
+    CardRide ride;
+    ride.vehicle = vehicle;
+    ride.name = shown.name;
+    ride.icon = shown.icon;
+    ride.kind = shown.sort == Driven ? shown.kind : std::string();
+    ride.team = team;
+    return ride;
+}
+
 // "32" and "SP32", the part of a flag's name that says for how many players its layout is.
 bool saysSize(const std::string& part)
 {
@@ -137,6 +148,8 @@ std::string shortName(const std::string& name)
         part.pop_back();
     return part + "\xE2\x80\xA6";
 }
+
+CardRide rideOf(const std::string& vehicle, const CardFiles& files) { return rideFrom(vehicle, shownAs(mapinfo::lower(vehicle), files), 0); }
 
 MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const mapinfo::Description& map, mapinfo::Plan& plan,
                std::vector<mapinfo::Leg>& legs)
@@ -220,6 +233,11 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
         const Shown& shown = known[vehicle];
         if (shown.kind.empty())
             continue;
+        const auto told = std::find_if(card.rides.begin(), card.rides.end(), [&placed](const CardRide& one) { return command::drops::alike(one.vehicle, placed.vehicle); });
+        if (told == card.rides.end() && shown.sort == Driven)
+            card.rides.push_back(rideFrom(placed.vehicle, shown, placed.team));
+        else if (told != card.rides.end() && !told->team)
+            told->team = placed.team;
         // It belongs to its side as long as that has the flag.
         const mapinfo::Flag* const flag = placed.flag >= 0 && placed.flag < static_cast<int>(plan.flags.size()) ? &plan.flags[placed.flag] : 0;
         const bool held = !placed.later && placed.team && flag && !flag->base && (flag->only == 0 || flag->only != placed.team);
@@ -251,6 +269,19 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
             spawner = placed.spawner;
         }
     }
+    mapinfo::eachWords(mapinfo::withRuns("Init.con", files.level) + "\n" + objects, [&card](const std::string& what, const std::vector<std::string>& with) {
+        std::string why;
+        command::drops::line(card.drops, what, with, why);
+    });
+    for (int team = 1; team <= 2; ++team)
+        for (const command::drops::Choice& one : card.drops.of(team))
+            if (std::none_of(card.rides.begin(), card.rides.end(), [&one](const CardRide& ride) { return command::drops::alike(ride.vehicle, one.vehicle); }))
+            {
+                CardRide ride = rideOf(one.vehicle, files);
+                ride.team = team;
+                card.rides.push_back(ride);
+            }
+    std::stable_sort(card.rides.begin(), card.rides.end(), [](const CardRide& a, const CardRide& b) { return placeOf(a.kind) != placeOf(b.kind) ? placeOf(a.kind) < placeOf(b.kind) : a.name < b.name; });
     std::vector<int> order(card.vehicles.size());
     for (std::size_t i = 0; i < order.size(); ++i)
         order[i] = static_cast<int>(i);
@@ -320,6 +351,41 @@ MapCard underRules(const MapCard& card, const dice::hfe::matchrules::Rules& rule
             under.spots.push_back(spot);
         }
     return under;
+}
+
+void settle(std::vector<MapLabel>& labels, double wide, double high, double top)
+{
+    const double edge = 6.0, gap = 3.0, near = 0.01;
+    std::vector<const MapLabel*> there;
+    for (MapLabel& one : labels)
+    {
+        if (!one.seen || one.wide <= 0.0 || one.high <= 0.0)
+            continue;
+        one.x = std::max(edge, std::min(one.x, wide - edge - one.wide));
+        one.y = std::max(top + edge, std::min(one.y, high - edge - one.high));
+        for (const bool down : { true, false })
+        {
+            double y = one.y;
+            bool moved = true;
+            for (std::size_t step = 0; moved && step <= there.size(); ++step)
+            {
+                moved = false;
+                for (const MapLabel* const other : there)
+                    if (one.x + near < other->x + other->wide + gap && other->x + near < one.x + one.wide + gap && y + near < other->y + other->high + gap
+                        && other->y + near < y + one.high + gap)
+                    {
+                        y = down ? other->y + other->high + gap : other->y - one.high - gap;
+                        moved = true;
+                    }
+            }
+            if (!moved && y >= top + edge - near && y + one.high <= high - edge + near)
+            {
+                one.y = y;
+                break;
+            }
+        }
+        there.push_back(&one);
+    }
 }
 
 dice::hfe::matchrules::Ground groundOf(const MapCard& card)

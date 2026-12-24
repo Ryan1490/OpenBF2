@@ -38,6 +38,7 @@
 #include "../../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 #include "../../Command/CommandServer.h"        // [CHOSEN, not recovered] docs/commander.md
 #include "../../Command/AssetEngine.h"          // [CHOSEN, not recovered] docs/command-assets.md
+#include "../../Command/DropVehicles.h"         // [CHOSEN, not recovered] docs/command-assets.md
 #include "../../Command/PostFlags.h"    // [CHOSEN, not recovered] docs/commander.md
 
 namespace dice {
@@ -205,13 +206,15 @@ int CommanderToolState::dropVehicle(const Vec3& position, int team)
     Vec3 landingPosition = position;
     findValidLandingPositionForDropVehicle(landingPosition);
 
+    const int which = command::drops::falls(team);          // [CHOSEN, not recovered] docs/command-assets.md: retail has one alone, getTeamDropVehicle
     IObjectTemplate* const vehicleTemplate =
-        objectTemplateManager->getTemplate(gameLogic->getTeamDropVehicle(team));
+        objectTemplateManager->getTemplate(which < 0 ? gameLogic->getTeamDropVehicle(team) : command::drops::of(team)[which].vehicle);
     const Vec3 zero = { 0.0f, 0.0f, 0.0f };
     IObject* const vehicle = game->createObjectOnAllClients(
         vehicleTemplate, landingPosition, zero, true, 0, 0);
     if (!vehicle)
         return -1;
+    command::drops::fell(team, vehicle);
 
     int networkableId = -1;
     io::INetworkable* const networkable = vehicle->getNetworkable();
@@ -550,9 +553,23 @@ void CommanderToolsManager::handleDropVehicleEvent(const Vec3& position, int tea
     const double now = g_system->getExactTime();
     if (now - m_lastDropVehicleTimes[team] < command::waitOf(team, command::AssetVehicle, 59.900002f))      // [CHOSEN, not recovered] docs/command-assets.md: retail has the number alone
         return;
+    if (command::drops::takes(team) < 0)                    // [CHOSEN, not recovered] docs/command-assets.md: the side has none, or none is ready
+        return;
 
     m_lastDropVehicleTimes[team] = now;
     command::used(team, command::AssetVehicle, 59.900002f);
+    // [CHOSEN, not recovered] docs/command-assets.md. Several at once, where the commander has asked for them: the others beside the first.
+    dropVehicleAt(position, team);
+    for (int i = 1; i < command::several(team, command::AssetVehicle) && m_teamStates[team - 1].getDropVehicleCount() < gameLogic->getNumDropVehiclesForTeam(team) && command::drops::another(team); ++i)
+    {
+        const Vec3 beside = { position.x + 14.0f * std::cos(2.1f * i), position.y, position.z + 14.0f * std::sin(2.1f * i) };
+        dropVehicleAt(beside, team);
+    }
+}
+
+// The rest of handleDropVehicleEvent, for one of them.
+void CommanderToolsManager::dropVehicleAt(const Vec3& position, int team)
+{
     const int objectId = m_teamStates[team - 1].dropVehicle(position, team);
     if (objectId == -1)
         return;

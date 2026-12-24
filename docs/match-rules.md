@@ -90,6 +90,15 @@ and 1.4 times as far on 2 km. These numbers are those of AIX, which sets 1.2 and
 players. A layout that sets ranges itself is advised 1.0: ranges set weapon by weapon say more than one factor for all, so they are
 worth keeping. The factor of the page multiplies what they give.
 
+## Vehicles of the commander
+
+*Commander*, *Dropped vehicles*: which vehicles the commander of each side can let fall (`docs/command-assets.md`, *Vehicles*). The list begins with what the scripts of the map give. Each can be taken out, moved to the
+front, and set: its time, how many in a round and at the same time, not before, with how many players. *Add a vehicle* offers those of the map, those of that side first, and then every vehicle of the mod.
+What is changed is for this match and is remembered for that map, with its bots; *As on the map* takes it back. A side with an empty list has no vehicles. The rule *Vehicles* goes before it: without tanks none falls either.
+
+It is one word at the end of the line of a match in `OpenBF2Matches.txt`, with the name of the map (`write` and `matchOf` in `Game/Command/DropList.h`); on another map it says nothing. `matchrules::plan` hands it to the
+server, and `drops::levelRan` puts it in the place of what the map has said, once its scripts have run. The page is `ModernMenuDrops`.
+
 ## Several maps
 
 A list of layouts that follow each other, up to 64 on each side, kept in the same file (`list` lines, `shuffled`). Each entry has all of its own
@@ -118,6 +127,7 @@ whether it has bots, where the engine would go by the one before.
 | Installations at a lost flag | `openbf2.command.lostFlag`: off for whoever has lost it, or as in the original game |
 | Cameras of the mates | `openbf2.command.cameras`: over the [dish](cameras.md), always, never |
 | Jamming drone | `openbf2.command.jammer`: whether a commander has [the drone that jams](command-assets.md) |
+| Paradrop | `openbf2.command.paradrop`: likewise the place where [men come out of the sky](command-assets.md#men-out-of-the-sky) |
 | An idle squad leader is replaced | `openbf2.squads.idleLeader` of [the squads](squads.md), for a match that others can join; alone with bots nobody waits for a leader |
 | Realistic | no mark on a hit, no view from outside, no free camera |
 | Rounds, tickets, time, respawn, friendly fire | the server's settings |

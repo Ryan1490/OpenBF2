@@ -31,6 +31,7 @@ add_library(bf2_modernmenu_ui STATIC EXCLUDE_FROM_ALL
     "${BF2_MODERN_MENU_DIR}/ModernMenuHome.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuCard.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuRules.cpp"
+    "${BF2_MODERN_MENU_DIR}/ModernMenuDrops.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuSpawn.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuSquad.cpp"
     "${BF2_MODERN_MENU_DIR}/ModernMenuArsenal.cpp"

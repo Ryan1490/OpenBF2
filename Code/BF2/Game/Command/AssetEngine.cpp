@@ -1,7 +1,10 @@
 // [CHOSEN, not recovered] docs/command-assets.md. See AssetEngine.h.
 
 #include "AssetEngine.h"
+#include "DropVehicles.h"
 #include "Flights.h"
+#include "Landings.h"
+#include "Ships.h"
 
 #include "../Common/GameEvent.h"
 #include "../GameLogic/GameLogic.h"
@@ -12,6 +15,7 @@
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/ObjectLayoutAccess.h"
 #include "../Objects/Base/SimpleObjectTemplate.h"
+#include "../Objects/Game/ArtilleryHandler.h"
 #include "../Objects/Game/PlayerControlObject.h"
 #include "../Objects/Game/TargetObject.h"
 #include "../Objects/TargetObjectTemplate.h"
@@ -74,6 +78,8 @@ std::string s_level;
 bool s_read = false, s_told = false;
 AssetUse s_uses[2][kMostAssets];
 std::vector<int> s_chosen[2];
+int s_heading[2] = { -1, -1 };
+std::vector<route::Place> s_way[2];
 int s_along[2] = { 0, 0 };
 bool s_old = false;
 double s_round = 0.0;
@@ -176,23 +182,26 @@ void tellAll(unsigned int event, int number)
     game->sendGameEventToAll(new PostRemoteEvent(ECGameLogic, event, false, &number, 4u, 0.0f));
 }
 
-// A shell of its own, as FireComp::launchProjectile lets one go, without a weapon. It is on the network like that of the guns, so every client sees it.
-void shoot(const Salvo& salvo)
+// Metres a second a second that it falls, and how fast it has to begin at least.
+float fallOf(const world::IObjectTemplate* made, float& least)
 {
-    float x = 0.0f, z = 0.0f;
-    spread(salvo.fired, salvo.shells, salvo.radius, salvo.lot, x, z);
-    const float tx = salvo.at.x + x, tz = salvo.at.z + z;
-    const world::SimpleObjectTemplate* const simple = static_cast<const world::SimpleObjectTemplate*>(const_cast<world::IObjectTemplate*>(salvo.made)->queryImplementation(world::CID_SimpleObjectTemplate));
-    const float gravity = static_cast<world::IPhysicsSystem*>(world::basicPhysicsSystem)->getGravity() * (simple ? simple->getGravityModifier() : 1.0f);
-    const world::GenericProjectileTemplate* const flies = static_cast<const world::GenericProjectileTemplate*>(const_cast<world::IObjectTemplate*>(salvo.made)->queryImplementation(world::CID_GenericProjectileTemplate));
-    const Shot shot = shotAt(tx, landAt(tx, tz), tz, salvo.height, salvo.angle, salvo.turn, salvo.speed, gravity, flies && flies->getThrust() > 0.0f ? flies->getThrustLimit() : 0.0f);
+    world::IObjectTemplate* const one = const_cast<world::IObjectTemplate*>(made);
+    const world::SimpleObjectTemplate* const simple = static_cast<const world::SimpleObjectTemplate*>(one->queryImplementation(world::CID_SimpleObjectTemplate));
+    const world::GenericProjectileTemplate* const flies = static_cast<const world::GenericProjectileTemplate*>(one->queryImplementation(world::CID_GenericProjectileTemplate));
+    least = flies && flies->getThrust() > 0.0f ? flies->getThrustLimit() : 0.0f;
+    return static_cast<world::IPhysicsSystem*>(world::basicPhysicsSystem)->getGravity() * (simple ? simple->getGravityModifier() : 1.0f);
+}
+
+// A shell of its own, as FireComp::launchProjectile lets one go, without a weapon. It is on the network like that of the guns, so every client sees it.
+void launch(const world::IObjectTemplate* made, const Shot& shot, int team, int player, const Vec3& wanted, int number, int all)
+{
     const float flat = std::sqrt(shot.vx * shot.vx + shot.vz * shot.vz);
     Mat4 way = Mat4::getIdentity();
     setRotationZXY(way, 0.0f, std::atan2(shot.vy, flat) * 57.295776f, flat > 0.01f ? -std::atan2(shot.vx, shot.vz) * 57.295776f : 0.0f);
     float zDegrees = 0.0f, xDegrees = 0.0f, yDegrees = 0.0f;
     getRotationZXY(way, zDegrees, xDegrees, yDegrees);
     const Vec3 from = { shot.x, shot.y, shot.z }, turned = { -yDegrees, -xDegrees, -zDegrees }, speed = { shot.vx, shot.vy, shot.vz };
-    world::IObject* const object = gameLogic->spawnObject(salvo.made, from, turned, 1);
+    world::IObject* const object = gameLogic->spawnObject(made, from, turned, 1);
     world::IProjectileObject* const face = object ? static_cast<world::IProjectileObject*>(object->queryInterface(world::IID_IProjectileObject)) : 0;
     if (!face)
     {
@@ -201,9 +210,9 @@ void shoot(const Salvo& salvo)
         return;
     }
     world::GenericProjectile* const shell = static_cast<world::GenericProjectile*>(face);
-    shell->setTeam(salvo.team);
+    shell->setTeam(team);
     shell->activate();
-    shell->setPlayer(salvo.player >= 0 && world::playerManager ? world::playerManager->getPlayerFromId(salvo.player) : 0);
+    shell->setPlayer(player >= 0 && world::playerManager ? world::playerManager->getPlayerFromId(player) : 0);
     if (world::IPhysicsNode* const node = static_cast<world::IPhysicsNode*>(world::object_detail::LayoutAccess::physicsNode(object)))
     {
         node->setIsAwake();
@@ -212,15 +221,24 @@ void shoot(const Salvo& salvo)
     shell->initOnLaunch();
     if (tells())
     {
-        std::fprintf(stderr, "Command assets: shell %d of %d from %.0f/%.0f/%.0f to %.0f/%.0f/%.0f at %.0f/%.0f/%.0f\n", salvo.fired + 1, salvo.shells, from.x, from.y, from.z, tx, landAt(tx, tz), tz, speed.x,
+        std::fprintf(stderr, "Command assets: shell %d of %d from %.0f/%.0f/%.0f to %.0f/%.0f/%.0f at %.0f/%.0f/%.0f\n", number, all, from.x, from.y, from.z, wanted.x, wanted.y, wanted.z, speed.x,
                      speed.y, speed.z);
         Traced one;
         one.object = object->getNetworkable() ? object->getNetworkable()->m_networkableId : -1;
         one.last = from;
         one.id = object->getObjectId();
-        one.wanted = Vec3{ tx, landAt(tx, tz), tz };
+        one.wanted = wanted;
         s_traced.push_back(one);
     }
+}
+
+void shoot(const Salvo& salvo)
+{
+    float x = 0.0f, z = 0.0f, least = 0.0f;
+    spread(salvo.fired, salvo.shells, salvo.radius, salvo.lot, x, z);
+    const Vec3 to = { salvo.at.x + x, landAt(salvo.at.x + x, salvo.at.z + z), salvo.at.z + z };
+    const float gravity = fallOf(salvo.made, least);
+    launch(salvo.made, shotAt(to.x, to.y, to.z, salvo.height, salvo.angle, salvo.turn, salvo.speed, gravity, least), salvo.team, salvo.player, to, salvo.fired + 1, salvo.shells);
 }
 
 // As ArtilleryHandler has one for each side: on the server alone, for the missile is what the network carries.
@@ -278,8 +296,23 @@ void checkBook()
     for (const AssetSheet& one : all)
     {
         const std::string names[2] = { one.kind == KindStrike ? one.projectile : one.object[0], one.kind == KindStrike ? one.projectile : one.object[1] };
-        const bool craft = one.kind == KindRecon || one.kind == KindJam;
-        for (int i = 0; i < 2 && !one.standard; ++i)
+        const bool craft = one.kind == KindRecon || one.kind == KindJam || one.kind == KindAircraft;
+        bool shoots = true;
+        for (const Gun& gun : one.guns)
+        {
+            world::IObjectTemplate* const made = world::objectTemplateManager ? world::objectTemplateManager->getTemplate(gun.projectile) : 0;
+            if (made && !made->getNetworkableInfo().empty() && made->queryImplementation(world::CID_GenericProjectileTemplate))
+                continue;
+            std::fprintf(stderr, "Command assets: %s is left out, for \"%s\" is no projectile that everybody would see\n", one.id.c_str(), gun.projectile.c_str());
+            shoots = false;
+            break;
+        }
+        if (!shoots)
+        {
+            s_book.leaveOut(one.id);
+            continue;
+        }
+        for (int i = 0; i < 2 && !one.standard && one.kind != KindReinforce; ++i)
         {
             if (craft && (names[i].empty() || names[i] == "none"))
                 continue;                           // that of the game, or none that one could see
@@ -320,6 +353,8 @@ void readBook()
     s_book.read(dialsText(), "the engine");         // before those of the mod, which can change it or take it out
     if (hasJammer())
         s_book.read(jammerText(), "the engine");
+    if (hasParadrop())
+        s_book.read(paradropText(), "the engine");
     // The engine lists what lies loose in a folder only where no archive is mounted: so a mod has its folder of that name, or one in its Menu_server.zip.
     int files = add("Menu/Command") + add("Command");
     if (!level.empty())
@@ -335,14 +370,56 @@ void readBook()
 void bookIsOld() { s_old = true; }
 bool bookIsStale() { return s_read && s_old; }
 
-std::string bookText()
+// What the book cannot know: what the guns, the drone and the scan of this match do by themselves.
+const float kGunsSpread = 35.0f;                    // metres, while there is no gun that could tell it
+
+void fit(int team)
 {
+    int guns = 0, shells = 0;
+    float every = 0.0f;
+    world::ArtilleryHandler* const all = isTeam(team) && world::artilleryManager ? world::artilleryManager->getHandler(static_cast<unsigned char>(team)) : 0;
+    if (all && all->ownSalvo(guns, shells, every))
+    {
+        s_book.fit(AssetArtillery, "shells", static_cast<float>(shells));
+        s_book.fit(AssetArtillery, "rhythm", every);
+    }
+    const float around = all ? all->ownSpread() : 0.0f;
+    s_book.fit(AssetArtillery, "radius", around > 0.0f ? around : kGunsSpread);
+    if (!gameLogic)
+        return;
+    s_book.fit(AssetDrone, "radius", gameLogic->getUAVRadius());
+    s_book.fit(AssetDrone, "duration", gameLogic->getUAVActiveTime());
+    s_book.fit(AssetScan, "duration", gameLogic->getSatelliteScanActiveTime());
+}
+
+float ownInterval(int team)
+{
+    world::ArtilleryHandler* const all = isTeam(team) && world::artilleryManager ? world::artilleryManager->getHandler(static_cast<unsigned char>(team)) : 0;
+    return all ? all->getOwnInterval() : -1.0f;
+}
+
+int bookStamp(int team)
+{
+    int guns = 0, shells = 0;
+    float every = 0.0f;
+    world::ArtilleryHandler* const all = isTeam(team) && world::artilleryManager ? world::artilleryManager->getHandler(static_cast<unsigned char>(team)) : 0;
+    return all && all->ownSalvo(guns, shells, every) ? 4000 * team + shells + (all->ownSpread() > 0.0f ? 2000 : 0) : 4000 * team;
+}
+
+std::string bookText(int team)
+{
+    fit(team);
     if (!s_book.changes() && !s_told)
         return std::string();
     s_told = true;                                  // from now on also that it is as in the original again
     std::string text = "v 1\n";
-    for (const AssetSheet& one : s_book.all())
+    for (std::size_t i = 0; i < s_book.all().size(); ++i)
+    {
+        AssetSheet one = s_book.all()[i];
+        if (one.reloadTime < 0.0f && i < static_cast<std::size_t>(kAssets) && gameLogic)      // a page tells what a dial costs before it is used
+            one.reloadTime = i == AssetArtillery ? ownInterval(team) : i == AssetDrone ? gameLogic->getUAVReloadTime() : i == AssetScan ? gameLogic->getSatelliteScanReloadTime() : 60.0f;
         text += tellOf(one) + "\n";
+    }
     return text;
 }
 
@@ -356,7 +433,10 @@ void usesAnew(double time)
         s_along[team] = 0;
     }
     s_round = time;
+    drops::roundBegins();
     flightsAnew();
+    landingsAnew();
+    shipsAnew();
     for (const Aimed& one : s_aimed)                // that is ours alone
         if (world::IObject* const target = one.target.get())
             game->destroyObject(target);
@@ -373,10 +453,21 @@ const AssetUse& useOf(int team, int asset)
 
 double roundBegan() { return s_round; }
 
-void choose(int team, const std::vector<int>& notches, int squad)
+int chosenHeading(int team) { return isTeam(team) ? s_heading[team - 1] : -1; }
+
+const std::vector<route::Place>& chosenWay(int team)
+{
+    static const std::vector<route::Place> s_none;
+    return isTeam(team) ? s_way[team - 1] : s_none;
+}
+
+void choose(int team, const std::vector<int>& notches, int squad, int heading, const std::vector<route::Place>& way)
 {
     if (!isTeam(team))
         return;
+    fit(team);
+    s_heading[team - 1] = heading;
+    s_way[team - 1] = way;
     s_chosen[team - 1] = notches;
     s_along[team - 1] = squad;
 }
@@ -393,6 +484,8 @@ float lasting(int team, int asset, const char* what, float original)
     return isTeam(team) && asset >= 0 && asset < static_cast<int>(s_book.all().size()) ? valueOf(s_book.all()[asset], s_chosen[team - 1], what, original) : original;
 }
 
+int several(int team, int asset) { return (std::max)(1, (std::min)(4, static_cast<int>(lasting(team, asset, "count", 1.0f) + 0.5f))); }
+
 float used(int team, int asset, float original, float running)
 {
     if (!isTeam(team) || asset < 0 || asset >= static_cast<int>(s_book.all().size()))
@@ -404,6 +497,12 @@ float used(int team, int asset, float original, float running)
     const float along = s_along[team - 1] > 0 && sheet.follow > 0.0f ? sheet.follow : 1.0f;
     use.wait = running + (sheet.reloadTime < 0.0f && sheet.dials.empty() ? original * along : reloadOf(sheet, s_chosen[team - 1], original, 0.0f, along));
     return use.wait;
+}
+
+void bar(int team, int asset, float seconds)
+{
+    if (isTeam(team) && asset >= 0 && asset < static_cast<int>(s_book.all().size()))
+        s_uses[team - 1][asset].barred = now() + seconds;
 }
 
 float waitOf(int team, int asset, float original)
@@ -498,6 +597,14 @@ const char* letFall(int team, const AssetSheet& sheet, const std::vector<int>& n
 }
 
 } // anonymous namespace
+
+void shootFrom(const world::IObjectTemplate* made, const Vec3& from, const Vec3& to, float speed, int team, int player)
+{
+    float least = 0.0f;
+    const float gravity = made ? fallOf(made, least) : 0.0f;
+    if (made)
+        launch(made, shotFrom(from.x, from.y, from.z, to.x, to.y, to.z, speed, gravity, least), team, player, to, 1, 1);
+}
 
 void followFalling(double time)
 {
@@ -613,6 +720,7 @@ void bookReceived(const std::string& text)
 
 void bookLeaves()
 {
+    drops::leaves();
     if (!s_sheets.empty())
         ++s_number;
     s_sheets.clear();

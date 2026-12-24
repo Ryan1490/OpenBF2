@@ -181,6 +181,37 @@ input selection { background-color: $accent/80; }
 .ruleNumber { min-width: 104dp; white-space: nowrap; text-align: right; font-size: 16dp; line-height: 34dp; font-weight: bold; color: $strong; }
 .ruleButtons { display: flex; flex-wrap: wrap; gap: 8dp; margin-top: 12dp; }
 /* what what he has chosen does */
+/* the vehicles that fall for a commander */
+.falls { margin-bottom: 3dp; }
+.fallFold { display: flex; align-items: center; min-height: 42dp; padding: 3dp 10dp; box-sizing: border-box; border-radius: 10dp; background-color: $tint/08; cursor: pointer; }
+.fallFold:hover { background-color: $tint/14; }
+.fallFold.open { border-radius: 10dp 10dp 0 0; background-color: $tint/14; }
+.fallFold.open .fallArrow { margin-top: 5dp; transform: rotate(225deg); }
+.fallSum { margin-left: 12dp; white-space: nowrap; font-size: 14dp; line-height: 19dp; color: $soft; }
+.fallSum.own { font-weight: bold; color: $strong; }
+.fallBody { margin-bottom: 8dp; padding: 9dp 10dp 11dp 10dp; border-radius: 0 0 10dp 10dp; background-color: $tint/06; }
+.fall { margin-bottom: 4dp; border-radius: 10dp; background-color: $tint/08; }
+.fall.open { background-color: $tint/12; }
+.fallTop { display: flex; align-items: center; min-height: 44dp; padding: 3dp 10dp; border-radius: 10dp; cursor: pointer; }
+.fallTop:hover { background-color: $tint/14; }
+.fallIcon { width: 30dp; height: 30dp; margin-right: 11dp; image-color: $strong; }
+.fallLine { display: flex; align-items: center; }
+.fallTag { margin-left: 9dp; padding: 0 7dp; border-radius: 7dp; font-size: 11dp; line-height: 15dp; color: $accent; background-color: $accent/22; }
+.fallTold { font-size: 13dp; line-height: 17dp; color: $soft; }
+.fallName { overflow: hidden; white-space: nowrap; font-size: 14dp; line-height: 18dp; color: $text; }
+.fallArrow { width: 9dp; height: 9dp; margin: -5dp 6dp 0 12dp; border: 0dp $soft; border-right-width: 2dp; border-bottom-width: 2dp; transform: rotate(45deg); }
+.fall.open .fallArrow { margin-top: 5dp; transform: rotate(225deg); }
+.fallSets { padding: 2dp 12dp 9dp 51dp; }
+.fallSet { display: flex; align-items: center; height: 30dp; font-size: 14dp; line-height: 30dp; color: $soft; }
+.fallSet .arrow, .falls .ruleLine .arrow { width: 28dp; }
+.fallValue { width: 130dp; text-align: center; white-space: nowrap; font-size: 14dp; line-height: 30dp; color: $soft; }
+.fallValue.own, .falls .ruleLine .fallValue { color: $strong; font-weight: bold; }
+.fallNone { margin-top: 4dp; }
+.fallOffers { display: flex; flex-wrap: wrap; gap: 5dp; margin-top: 10dp; padding: 9dp; border-radius: 12dp; background-color: $tint/06; }
+.fallOffer { display: flex; align-items: center; width: 32.2%; height: 42dp; padding: 0 9dp; border-radius: 9dp; background-color: $tint/10; cursor: pointer; }
+.fallOffer:hover { background-color: $accent/33; }
+.fallOffer .grow { overflow: hidden; }
+.fallOffers .button { width: 100%; }
 .ruleDoes { margin-top: 2dp; padding-right: 8dp; font-size: 13dp; line-height: 17dp; color: $accent; }
 #config { position: relative; margin-bottom: 9dp; }
 .configLine { display: flex; align-items: center; gap: 7dp; }
@@ -305,7 +336,9 @@ body.loading { background-color: $ground; }
 .cardMap:active { cursor: move; }
 .cardSpot div, .cardPole { cursor: pointer; }
 .ruled .cardMap { position: absolute; left: 34dp; top: 20dp; width: 504dp; height: 504dp; }
-.cardSheet { position: absolute; }
+.cardSheet { position: absolute; left: 0; top: 0; }
+/* What moves on it is drawn by parts of a pixel, and turned: Card::stand. Until that knows where, it is not seen. */
+.cardPerson, .cardPlace, .cardAir { left: 0; top: 0; visibility: hidden; }
 .cardGround { position: absolute; }
 .cardBeside { overflow: hidden; clip: always; }
 .cardTile { position: absolute; }
@@ -435,6 +468,17 @@ body.loading { background-color: $ground; }
 .cardChoice .switch { width: 38dp; height: 20dp; border-radius: 10dp; }
 .cardChoice .knob { left: 3dp; top: 3dp; width: 14dp; height: 14dp; border-radius: 7dp; }
 .cardChoice .switch.on .knob { left: 21dp; }
+.cardChoice.head, .cardChoice.head:hover { height: 26dp; margin-top: 4dp; font-size: 11dp; letter-spacing: 1dp; color: $soft; background-color: transparent; cursor: arrow; }
+.cardChoice.three, .cardChoice.three:hover { background-color: transparent; cursor: arrow; }
+.cardLevels { display: flex; gap: 5dp; padding: 3dp 6dp 7dp 6dp; }
+.cardLevel { flex: 1 1 0; height: 27dp; line-height: 25dp; text-align: center; font-size: 13dp; color: $text; border-radius: 7dp; background-color: $tint/14; cursor: pointer; transition: background-color 0.1s; }
+.cardLevel:hover { background-color: $accent/60; color: $strong; }
+.cardLevel.chosen { background-color: $accent; color: $onAccent; font-weight: bold; }
+.cardHow { display: flex; border-radius: 6dp; background-color: $tint/14; }
+.cardHow div { width: 60dp; height: 22dp; line-height: 20dp; text-align: center; font-size: 12dp; color: $soft; border-radius: 6dp; cursor: pointer; }
+.cardHow div:hover { color: $strong; background-color: $accent/60; }
+.cardHow div.chosen { color: $onAccent; background-color: $accent; font-weight: bold; }
+.cardNote { padding: 6dp 10dp 5dp 10dp; font-size: 12dp; line-height: 16dp; color: $soft; }
 .cardLegends {
 	position: absolute; z-index: 3; left: 42dp; bottom: 8dp; width: 214dp; padding: 6dp 0 7dp 0; border-radius: 10dp; border: 1dp $tint/26; background-color: $panel/f0;
 	opacity: 0; visibility: hidden; pointer-events: none; transition: opacity visibility 0.15s;

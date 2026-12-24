@@ -95,6 +95,7 @@ public:
     void handleUAVEvent(const Vec3& position, int team);
     void handleSatelliteEvent(int playerId);
     void handleDropVehicleEvent(const Vec3& position, int team);
+    void dropVehicleAt(const Vec3& position, int team);         // [CHOSEN, not recovered] docs/command-assets.md
     bool getUAVActive(int team, Vec3* position);
     bool getUAVArmor(int team);
     bool getSatelliteScanActive(int team);

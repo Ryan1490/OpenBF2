@@ -229,6 +229,11 @@ int main()
     check(linesOf(jams, false, 0) == std::vector<std::string>({ "openbf2.command.jammer 0" }) && rulesOf(textOf(jams)) == jams, "or not");
     const std::vector<std::string> next = linesToUndo();
     check(std::count(next.begin(), next.end(), std::string("openbf2.command.jammer -1")) == 1, "and the next match has it again");
+    Rules drops;
+    check(drops[Paradrop] == 1 && linesOf(drops, false, 0).empty() && !ofBots(Paradrop), "and he has men out of the sky");
+    drops[Paradrop] = 0;
+    check(linesOf(drops, false, 0) == std::vector<std::string>({ "openbf2.command.paradrop 0" }) && rulesOf(textOf(drops)) == drops, "or not");
+    check(std::count(next.begin(), next.end(), std::string("openbf2.command.paradrop -1")) == 1, "and has them again");
     const auto without = [](std::string text, int last) {
         while (last-- > 0)
             text = text.substr(0, text.rfind('_'));
@@ -248,8 +253,9 @@ int main()
     orders = linesOf(led, true, -1);
     check(std::count(orders.begin(), orders.end(), std::string("aiSettings.commanderSystem Advanced")) == 0 && std::count(orders.begin(), orders.end(), std::string("aiSettings.commanderSystem Legacy")) == 1,
           "the original bots have the original commander");
-    const std::string newest = without(textOf(farther), 5), newer = without(newest, 2), earlier = without(newer, 2), shorter = without(earlier, 1);
-    check(rulesOf(without(textOf(farther), 1))[Jammer] == 1 && rulesOf(without(textOf(farther), 1))[Commander] == farther[Commander], "a match of before the jammer keeps its commander");
+    const std::string newest = without(textOf(farther), 6), newer = without(newest, 2), earlier = without(newer, 2), shorter = without(earlier, 1);
+    check(rulesOf(without(textOf(farther), 2))[Jammer] == 1 && rulesOf(without(textOf(farther), 2))[Commander] == farther[Commander], "a match of before the jammer keeps its commander");
+    check(rulesOf(without(textOf(farther), 1))[Paradrop] == 1 && rulesOf(without(textOf(farther), 1))[Jammer] == farther[Jammer], "and one of before the men its jammer");
     check(rulesOf(newest)[CommandRange] == 0 && rulesOf(newest)[MateCameras] == 0 && rulesOf(newest)[Commander] == -1 && rulesOf(newest)[Plans] == farther[Plans], "a match of before the rules of the commander has the standard ones");
     check(rulesOf(newer)[Waves] == 0 && rulesOf(newer)[Plans] == 1 && rulesOf(newer)[DamageNumbers] == 1, "and bots who come back one by one, and plans");
     Rules waves;

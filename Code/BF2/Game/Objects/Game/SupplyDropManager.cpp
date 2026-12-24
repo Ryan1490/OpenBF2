@@ -2,6 +2,7 @@
 
 #include "SupplyDropManager.h"
 
+#include <cmath>
 #include <list>
 #include <string>
 #include <vector>
@@ -86,6 +87,11 @@ bool SupplyDropManager::requestSupplyDrop(unsigned char team, Vec2& where)
     {
         command::used(team, command::AssetCrate, 59.900002f);
         spawnSupplyDrop(team, where);
+        for (int i = 1; i < command::several(team, command::AssetCrate); ++i)       // [CHOSEN, not recovered] docs/command-assets.md: the others beside it
+        {
+            const Vec2 beside = { where.x + 6.0f * std::cos(2.1f * i), where.y + 6.0f * std::sin(2.1f * i) };
+            spawnSupplyDrop(team, beside);
+        }
         return true;
     }
 

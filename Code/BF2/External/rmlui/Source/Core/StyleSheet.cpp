@@ -67,7 +67,25 @@ void StyleSheet::BuildNodeIndex()
 	RMLUI_ZoneScoped;
 	styled_node_index = {};
 	root->BuildIndex(styled_node_index);
+	class_concerns.clear();
+	pseudo_class_concerns.clear();
+	attribute_concerns.clear();
+	root->BuildConcerns(class_concerns, pseudo_class_concerns, attribute_concerns);
 }
+
+static int ConcernsOf(const StyleSheet::ConcernMap& concerns, const Element* element, const String& name)
+{
+	int whom = StyleSheet::ConcernsNobody;
+	auto it = concerns.find(name);
+	if (it != concerns.end())
+		for (const auto& one : it->second)
+			if ((whom | one.second) != whom && (!one.first || one.first->CouldMatch(element, name)))
+				whom |= one.second;
+	return whom;
+}
+int StyleSheet::GetConcernsOfClass(const Element* element, const String& name) const { return ConcernsOf(class_concerns, element, name); }
+int StyleSheet::GetConcernsOfPseudoClass(const Element* element, const String& name) const { return ConcernsOf(pseudo_class_concerns, element, name); }
+int StyleSheet::GetConcernsOfAttribute(const Element* element, const String& name) const { return ConcernsOf(attribute_concerns, element, name); }
 
 const NamedDecorator* StyleSheet::GetNamedDecorator(const String& name) const
 {

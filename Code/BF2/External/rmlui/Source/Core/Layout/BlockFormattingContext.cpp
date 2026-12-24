@@ -100,7 +100,11 @@ UniquePtr<LayoutBox> BlockFormattingContext::Format(ContainerBox* parent_contain
 	if (override_initial_box)
 		box = *override_initial_box;
 	else
+	{
 		LayoutDetails::BuildBox(box, containing_block, element);
+		if (StaysAsItIs(element, box))
+			return nullptr;
+	}
 
 	float min_height, max_height;
 	LayoutDetails::GetDefiniteMinMaxHeight(min_height, max_height, element->GetComputedValues(), box, containing_block.y);

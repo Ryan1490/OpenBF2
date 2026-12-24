@@ -5,6 +5,7 @@
 
 #include "ModernMenuCard.h"
 #include "ModernMenuCareerPage.h"
+#include "ModernMenuDrops.h"
 #include "ModernMenuRecord.h"
 #include "ModernMenuGame.h"
 #include "ModernMenuRules.h"
@@ -119,6 +120,9 @@ private:
     CommandPage           m_command;
     CareerPage            m_career;
     Rml::String           m_cameraVolume = "70%";
+    bool                  m_cameraMuted = false;
+    int                   m_cameraBefore = 70;          // as loud as it was before he took it away
+    void                  loud(int percent);            // -1: as it is
     bool                  m_tabbed = false;         // the page of the spawn has one beside it
     bool                  m_tabSquad = false, m_tabArsenal = false, m_tabCommand = false;
     static bool comesIn(Page page) { return page == Page::Spawn || page == Page::Squad || page == Page::Arsenal || page == Page::Command; }
@@ -154,6 +158,7 @@ private:
     GameSetup              m_setup;
     Matches                m_matches;
     Rules                  m_rules;
+    DropsPanel             m_drops;
     std::string            m_layout;        // whose bots m_setup has
     std::vector<Named>     m_list;          // name: its place
     Rml::String            m_listText, m_listTab, m_editName, m_modeHelp;

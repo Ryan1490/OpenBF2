@@ -48,6 +48,29 @@ own. That key closes the page as well. The two keys of the voice work while the 
 | R | regroup | 1 to 9 | that squad | J | vehicle |
 | H | hold the position | B | repair | | |
 
+## What his map shows
+
+By itself it shows what he decides by: the flags with their names, a mark with a number for each squad, the enemies who have been seen, what he has in the air, and what is asked of him. An orange mark has
+nothing to do, a red one has given up what it was told. The rest comes when he wants to know more: the pointer on a flag tells what waits there; a press on it takes the map there and tells who of his is there,
+who is on the way, how many enemies have been seen, and what the flag is worth; a squad that he has chosen shows its order, the way to it and its men; and from close by soldiers and vehicles appear by themselves.
+
+*Show*, above the map, has three levels for one press, *What counts*, *Usual* and *Everything*, and below them each thing: never, close by, always. These are settings of their own, `chief.names`,
+`chief.stock` (vehicles at the flags), `chief.orders`, `chief.soldiers`, `chief.rides`, `chief.enemies`, `chief.cross` (never, to aim, always) and `chief.reach`: 0 never, 2 close by, 1 always. The maps of
+the other pages have the same three levels for their own ones, `card.*`. Close by is where a metre is as large as a dp of the page (`kClose` in `ModernMenuCard.cpp`).
+
+What can be set of an asset is folded up below it: an arrow at the end of its line opens it, one at a time, and without arming it, so it can be set while it is not ready yet. Folded up, the line of the asset that he
+has in his hand says it in a few words. The rest of the list stays as short as it was.
+
+For a drone or a jammer the dial *Way* has more than one place: he draws the way with the button held down, and it leaves when he lets go; or he clicks it place by place, takes the last one back with the right
+button and sends it with Enter or with another click on the last place. Green is what it has the time for, dots what it never comes to, and at the end stands how long it takes. Around the corners the way is a curve,
+and that is what it flies (`route::legs`). While it is in the air what is still ahead of it stays on the map: *Ways* in the list of the map, `chief.ways` for the commander, 1 as delivered. On the maps of the pages
+*Deploy* and *Squad* everybody has the drones, the jammers and the drops of his side (`card.air`, 1), and their ways if he wants to (`card.ways`, 0).
+
+A way, an arrow of the plan and the line to what a squad is on are drawn by one element, `<way>` in `ModernMenuArc.cpp`: they come out of nothing, widen, end in a slender head, and lie on a soft shadow.
+
+What is written below a zone, a drone, a jammer or a drop, stays in the frame of the map and below the buttons over it, and never lies on another one: `settle` in `ModernMenuCards.cpp`, tested by
+`Code/Tests/map_card.cpp`. A zone out of sight takes it along. How wide the circle is that he aims with is written below it, above it or in it, wherever there is room.
+
 ## The level itself behind the map
 
 Close enough, the map goes over into the level: the picture of the ground gives way to the world, seen from straight above, and everything that is drawn on the map stays where it is. *Live* over the map goes there at once.
@@ -96,7 +119,7 @@ A mod or a level writes the same lines in any `.con` that the server reads.
 map, so this has to be asked with every picture while the page covers it. Nothing is shown here that is not on that map. What the server measures, for his drone or for a radar, comes from `radar::visible` and is a dot
 without a name: the client does not know who it is.
 
-Circles: a drone is green with a beam that goes round, his own jammer violet, about where the enemy jams magenta, where shells will fall orange. Each comes and goes softly and has its word below it: what it does, how
+Circles: a drone is green with a beam that goes round, his own jammer violet, about where the enemy jams magenta, where shells will fall orange, a place for men out of the sky blue, what his gunship reaches yellow with the ship on its way around it. Each comes and goes softly and has its word below it: what it does, how
 long still and whom it goes along with. While somebody jams his own map there is moving snow over it and no enemy on it ([assets](command-assets.md#the-jammer)).
 
 ## When he leaves it

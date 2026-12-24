@@ -41,19 +41,20 @@ struct Act                                  // one thing that is sent
 class Wheel
 {
 public:
-    void opens(Chair chair);
+    void opens(Chair chair, int rides = 0);         // rides: how many vehicles there are to choose from, docs/command-assets.md
     void closes() { m_open = false; }
     bool isOpen() const { return m_open; }
     Chair chair() const { return m_chair; }
 
     void moves(float right, float down);    // of the mouse, 1: from the middle to the rim
-    void rolls(int notches);                // from the orders to the means, and through them
+    void rolls(int notches);                // from the orders to the means, and through them; on the last one through the vehicles
     void picks(int number);                 // a soldier or a squad by its number, on and off
     bool picked(int number) const;
     const std::vector<int>& picks() const { return m_picks; }
 
     int  deed() const;                      // Deed, -1: none
     int  means() const;                     // Means, -1: none
+    int  ride() const { return means() == Vehicle && m_rides > 0 ? m_ride : -1; }           // which vehicle, -1: whichever it is
     float x() const { return m_x; }
     float y() const { return m_y; }
 
@@ -64,6 +65,7 @@ private:
     bool  m_open = false;
     Chair m_chair = Member;
     float m_x = 0.0f, m_y = 0.0f;
+    int   m_rides = 0, m_ride = 0;
     std::vector<int> m_picks;
 };
 

@@ -520,7 +520,7 @@ bool bringsIn(world::IObject* thing, int deep = 0)
 
 // The vehicle that a place to come in is in: the nearest one that brings somebody in. A server tells its clients where the group is to some metres and
 // not how high, and shows them only the vehicles near them.
-struct Carrier { std::string name, icon; double until; };
+struct Carrier { std::string name, icon; double until; unsigned int object; };
 
 typedef std::map<unsigned int, world::IObject*> Objects;
 
@@ -540,6 +540,7 @@ const Carrier& carrierOf(int id, const Vec3& at, const std::vector<unsigned int>
         return one;
     one.name.clear();
     one.icon.clear();
+    one.object = 0;
     one.until = now + 1.0;
     if (!world::objectManager)
         return one;
@@ -565,6 +566,7 @@ const Carrier& carrierOf(int id, const Vec3& at, const std::vector<unsigned int>
         one.name = modernmenu::vehicleName(hud->getHudSid(), help.text);
         one.name = one.name.empty() ? plainName(made->getName()) : one.name;
         one.icon = pictureOf(help, hud->getMiniMapIcon());
+        one.object = number;
     }
     return one;
 }
@@ -575,7 +577,11 @@ void fillPlaces(modernmenu::SpawnScreen& screen, const Help& help)
     world::IPlayer* const player = self();
     if (!manager || !player)
         return;
-    const std::list<int> groups = manager->getGroupsForPlayer(player);
+    std::list<int> groups = manager->getGroupsForPlayer(player);
+    const std::vector<command::LandingState>& landings = command::state().landings;
+    for (const command::LandingState& land : landings)              // the game keeps a leader out of the group of his own squad
+        if (std::find(groups.begin(), groups.end(), land.group) == groups.end())
+            groups.push_back(land.group);
     static const std::vector<unsigned int> s_none;
     const std::vector<unsigned int>& vehicles = world::objectManager ? s.vehicles.look(world::objectManager->getAllRegisteredObjects(), kLookedThrough, rides) : s_none;
     for (const int id : groups)
@@ -589,6 +595,21 @@ void fillPlaces(modernmenu::SpawnScreen& screen, const Help& help)
         place.x = group->getPos().x;
         place.z = group->getPos().z;
         place.leader = group->getSquad() > 0;       // -1: of no squad
+        const auto land = std::find_if(landings.begin(), landings.end(), [id](const command::LandingState& one) { return one.group == id; });
+        if (land != landings.end())                 // docs/command-assets.md, "Men out of the sky"
+        {
+            const int left = command::secondsLeft(land->left);
+            if (left <= 0 || group->getTeam() != player->getTeam())
+                continue;
+            place.x = land->x;                      // the group itself is told to some metres
+            place.z = land->z;
+            place.leader = false;
+            place.room = land->places;
+            place.left = left;
+            place.icon = "images/order_land.png";
+            screen.places.push_back(place);
+            continue;
+        }
         const bool moves = id > 191;                // with a leader or a vehicle, wherever it is: SpawnManager::createDynamicSpawnGroup
         if (screen.card && !moves)
             for (const modernmenu::CardFlag& flag : screen.card->flags)
@@ -600,7 +621,10 @@ void fillPlaces(modernmenu::SpawnScreen& screen, const Help& help)
         if (place.leader && world::playerManager)
             for (world::IPlayer* const mate : world::playerManager->getPlayersInSquad(player->getTeam(), group->getSquad()))
                 if (mate && mate->getIsSquadLeader())
+                {
                     place.name = mate->getName();
+                    place.player = mate->getId();
+                }
         if (screen.card && place.name.empty())      // the points of some levels do not say which flag they belong to
         {
             double nearest = 1.0e9;
@@ -624,6 +648,7 @@ void fillPlaces(modernmenu::SpawnScreen& screen, const Help& help)
             place.name = carrier.name.empty() ? place.name : carrier.name + " (" + place.name + ")";
             place.icon = carrier.icon;
             place.vehicle = true;
+            place.thing = carrier.object;
         }
         screen.places.push_back(place);
     }
@@ -638,20 +663,21 @@ void fillPlaces(modernmenu::SpawnScreen& screen, const Help& help)
             const int number = ++nth[kind(place)];
             place.name += " " + std::to_string(number);
         }
+    std::stable_partition(screen.places.begin(), screen.places.end(), [](const modernmenu::SpawnPlace& place) { return place.room > 0; });      // first: it is over soon
     const hud::HudKitSelection* const chosen = selection();
     const int wanted = chosen ? chosen->chosenSpawnGroup() : 0;
     for (const modernmenu::SpawnPlace& place : screen.places)
         if (place.group == wanted && place.open)
+        {
             screen.place = wanted;
+            s.last = place.room > 0 ? s.last : wanted;
+        }
     if (screen.place)
-    {
-        s.last = screen.place;
         return;
-    }
     // None yet, or it has been lost: where he was last, or else the first one that is not his leader.
     for (int turn = 0; turn < 3 && !screen.place; ++turn)
         for (const modernmenu::SpawnPlace& place : screen.places)
-            if (!screen.place && place.open && (turn == 0 ? place.group == s.last : turn == 2 || !place.leader))
+            if (!screen.place && place.open && (turn == 0 ? place.group == s.last : turn == 2 || (!place.leader && place.room <= 0)))      // nobody falls from the sky unasked
                 screen.place = place.group;
     if (screen.place)
         at(screen.place);
@@ -746,6 +772,8 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
             world::IObjectTemplate* const made = const_cast<world::IObjectTemplate*>(vehicle->getTemplate());
             world::VehicleHudCompTemplate* const hud = made ? static_cast<world::VehicleHudCompTemplate*>(made->queryComponent(world::IID_IVehicleHudCompTemplate)) : 0;
             ride.id = "v" + std::to_string(vehicle->getObjectId());
+            ride.thing = static_cast<unsigned int>(vehicle->getObjectId());
+            ride.turns = true;
             ride.name = man.vehicle;
             ride.squad = one->getSquadId();
             ride.icon = hud ? pictureOf(help, hud->getMiniMapIcon()) : std::string();
@@ -761,6 +789,8 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
         modernmenu::CardPerson soldier(man.x, man.z, std::string(), squad && squad == player->getSquadId() ? modernmenu::CardPerson::Own : modernmenu::CardPerson::Ally);
         ISquadInfo* const info = squads && squad ? squads->getSquadInfo(player->getTeam(), squad) : 0;
         soldier.id = "p" + std::to_string(man.player);
+        soldier.player = man.player;
+        soldier.turns = true;
         soldier.name = man.name;
         soldier.squad = squad;
         soldier.state = man.kind;
@@ -1238,6 +1268,8 @@ modernmenu::SpawnScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     now.jammed = now.alive && command::state().jam.map;
     if (now.jammed)
         now.people.clear();                     // his map in the HUD shows him nobody, either
+    else
+        commanding::airNow(now.air);
     now.mayEnd = player->getIsAlive();
     now.mayRoam = !player->getIsAlive() && s.died && serverInfo && serverInfo->m_block.allowFreeCam;       // not before he has been in the match
     now.mayClose = player->getIsAlive() || s.died || s.asked;       // before his first life there is nothing behind the page to go back to

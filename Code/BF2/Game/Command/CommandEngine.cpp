@@ -61,6 +61,8 @@ int secondsLeft(int told)
     return told > 0 ? (std::max)(1, told - static_cast<int>((std::max)(0.0, (std::min)(since, 1.0e6)))) : told;
 }
 
+double stateAge() { return g_system ? (std::max)(0.0, g_system->getExactTime() - s_heard) : 0.0; }
+
 void send(const Order& order)
 {
     if (s_state.speaks && order.kind != OrderNothing)

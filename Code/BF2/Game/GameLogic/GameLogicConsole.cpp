@@ -2,6 +2,7 @@
 // Console bindings for authored combat boundaries and their active-area cursor.
 // ELF console helpers belong to ModuleGameLogic.cpp; current filename [INFERRED].
 // create/active select the area modified by subsequent properties; registration order is retained.
+#include "../Command/DropVehicles.h"            // [CHOSEN, not recovered] docs/command-assets.md
 #include "../../Core/BuildConfig.h"
 #include "../Objects/GameLogicComp/ArmorRegen.h"
 #include "BotAutoVoice.h"   // [CHOSEN, not recovered] automatic voices
@@ -451,6 +452,20 @@ void gameLogicSetTeamDropVehicle(int team, const std::string& name)
 {
     gameLogic->setTeamDropVehicle(team, name);
 }
+
+// [CHOSEN, not recovered] docs/command-assets.md, "Vehicles": more than one vehicle for a side, and how often each. Heard while the scripts of a level run, and never later.
+void hearDropLine(const char* what, int team, const std::string& vehicle, const std::string& value)
+{
+    command::drops::hear(what, { std::to_string(team), vehicle, value });
+}
+void addTeamDropVehicle(int team, const std::string& vehicle) { command::drops::hear("addTeamDropVehicle", { std::to_string(team), vehicle }); }
+void clearTeamDropVehicles(int team) { command::drops::hear("clearTeamDropVehicles", { std::to_string(team) }); }
+void setDropVehicleReload(int team, const std::string& vehicle, const std::string& seconds) { hearDropLine("setDropVehicleReload", team, vehicle, seconds); }
+void setDropVehicleFirst(int team, const std::string& vehicle, const std::string& seconds) { hearDropLine("setDropVehicleFirst", team, vehicle, seconds); }
+void setDropVehicleLimit(int team, const std::string& vehicle, const std::string& count) { hearDropLine("setDropVehicleLimit", team, vehicle, count); }
+void setDropVehicleAtOnce(int team, const std::string& vehicle, const std::string& count) { hearDropLine("setDropVehicleAtOnce", team, vehicle, count); }
+void setDropVehiclePlayers(int team, const std::string& vehicle, const std::string& count) { hearDropLine("setDropVehiclePlayers", team, vehicle, count); }
+void setDropVehicleName(int team, const std::string& vehicle, const std::string& name) { hearDropLine("setDropVehicleName", team, vehicle, name); }
 
 // The no-vehicles omit list. Takes the name BY value because the virtual does - the executor
 // (PE 0x416F70) copy-constructs a std::string from its argument slot and pushes all seven dwords
@@ -947,6 +962,15 @@ BF2_CONSOLE_PROPERTY(feslEnvironment, int, gameLogic,
                      setFeslEnvironment, getFeslEnvironment, kGameLogicConsoleTag)
 BF2_CONSOLE_METHOD_2_VALUE_ACTIVE(setTeamDropVehicle, gameLogicSetTeamDropVehicle, gameLogic != 0,
                                    int, std::string, kGameLogicConsoleTag)
+// [CHOSEN, not recovered] docs/command-assets.md, "Vehicles". For the Init.con of a level; the game of the original does not know them and goes on.
+BF2_CONSOLE_METHOD_2_VALUE_ACTIVE(addTeamDropVehicle, addTeamDropVehicle, true, int, std::string, kGameLogicConsoleTag)
+BF2_CONSOLE_METHOD_1_VALUE_ACTIVE(clearTeamDropVehicles, clearTeamDropVehicles, true, int, kGameLogicConsoleTag)
+BF2_CONSOLE_METHOD_3_VALUE_ACTIVE(setDropVehicleReload, setDropVehicleReload, true, int, std::string, std::string, kGameLogicConsoleTag)
+BF2_CONSOLE_METHOD_3_VALUE_ACTIVE(setDropVehicleFirst, setDropVehicleFirst, true, int, std::string, std::string, kGameLogicConsoleTag)
+BF2_CONSOLE_METHOD_3_VALUE_ACTIVE(setDropVehicleLimit, setDropVehicleLimit, true, int, std::string, std::string, kGameLogicConsoleTag)
+BF2_CONSOLE_METHOD_3_VALUE_ACTIVE(setDropVehicleAtOnce, setDropVehicleAtOnce, true, int, std::string, std::string, kGameLogicConsoleTag)
+BF2_CONSOLE_METHOD_3_VALUE_ACTIVE(setDropVehiclePlayers, setDropVehiclePlayers, true, int, std::string, std::string, kGameLogicConsoleTag)
+BF2_CONSOLE_METHOD_3_VALUE_ACTIVE(setDropVehicleName, setDropVehicleName, true, int, std::string, std::string, kGameLogicConsoleTag)
 BF2_CONSOLE_METHOD_1_RET_ACTIVE(getTeamDropVehicle, gameLogicGetTeamDropVehicle, std::string,
                                 gameLogic != 0, int, kGameLogicConsoleTag)
 BF2_CONSOLE_METHOD_2_STATIC_ACTIVE(setNumDropVehiclesForTeam,

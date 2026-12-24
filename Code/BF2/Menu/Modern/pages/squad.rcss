@@ -100,7 +100,11 @@
 #squadLive { position: absolute; left: 464dp; top: 96dp; display: flex; align-items: center; font-size: 17dp; line-height: 24dp; font-weight: bold; color: $strong; }
 /* how loud the camera is, beside its picture: on the page of the commander, too */
 .camSound { display: flex; align-items: center; height: 30dp; margin-left: 18dp; padding: 0 12dp 0 9dp; border-radius: 10dp; background-color: $panel/dc; }
-.camSpeaker { width: 16dp; height: 16dp; margin-right: 8dp; decorator: image( "images/speaker.png" contain center center ); image-color: $soft; }
+.camMute { position: relative; width: 24dp; height: 30dp; margin-left: -4dp; cursor: pointer; }
+.camSpeaker { width: 16dp; height: 16dp; margin: 7dp 0 0 4dp; decorator: image( "images/speaker.png" contain center center ); image-color: $soft; pointer-events: none; }
+.camMute:hover .camSpeaker { image-color: $strong; }
+.muted .camSpeaker { image-color: $danger; }
+.camCross { position: absolute; left: 2dp; top: 14dp; width: 20dp; height: 2dp; border-radius: 1dp; background-color: $danger; transform: rotate(-45deg); pointer-events: none; }
 .camRail { width: 110dp; height: 30dp; cursor: pointer; drag: drag; }
 .camGroove { height: 5dp; margin-top: 12dp; border-radius: 2dp; background-color: $tint/33; }
 .camLoud { height: 5dp; border-radius: 2dp; background-color: $accent; }
@@ -154,14 +158,23 @@
 .cardPerson.ally, .cardPerson.own, .cardPerson.ride { z-index: 0; }
 .cardPerson div { position: absolute; left: -11dp; top: -11dp; width: 20dp; height: 20dp; border-radius: 11dp; border: 1dp #ffffff; font-size: 13dp; line-height: 19dp; font-weight: bold; text-align: center; color: #07121f; background-color: $good; }
 .cardPerson.hurt div { background-color: $warn; }
+/* what points to where he looks: around the circle with his number; the small ones are one picture with it, that is turned as a whole */
+.cardPerson nose { display: block; position: absolute; left: -22dp; top: -22dp; width: 44dp; height: 44dp; decorator: image( "images/nose.png" contain ); image-color: #ffffff; pointer-events: none; }
+.cardPerson.ally nose, .cardPerson.own nose, .cardPerson.ride nose, .cardPerson.enemyRide nose { display: none; }
+.cardPerson.chosen nose, .cardPerson.troop nose, .cardPerson.troopChosen nose { left: -26dp; top: -26dp; width: 52dp; height: 52dp; }
+.cardPerson.himself nose { left: -17dp; top: -17dp; width: 34dp; height: 34dp; }
 /* the others of his side, and what they drive: each can be pressed */
 .cardPerson.ally div, .cardPerson.own div { left: -5dp; top: -5dp; width: 8dp; height: 8dp; border-radius: 90px; border: 1dp #05080c; background-color: $accent; cursor: pointer; pointer-events: auto; }
 .cardPerson.own div { background-color: $good; }
+.cardPerson.turns.ally div, .cardPerson.turns.own div { left: -11dp; top: -11dp; width: 22dp; height: 22dp; border-width: 0; border-radius: 0; background-color: transparent; image-color: $accent; }
+.cardPerson.turns.own div { image-color: $good; }
 .cardPerson.lit { z-index: 2; }
 .cardPerson.ally.lit div, .cardPerson.own.lit div { left: -7dp; top: -7dp; width: 11dp; height: 11dp; border: 2dp #ffffff; background-color: #ffc93d; }
+.cardPerson.turns.ally.lit div, .cardPerson.turns.own.lit div { left: -14dp; top: -14dp; width: 28dp; height: 28dp; image-color: #ffc93d; }
 .cardPerson.ride div { left: -9dp; top: -9dp; width: 18dp; height: 18dp; border-width: 0; border-radius: 4dp; background-color: transparent; image-color: $accent; cursor: pointer; pointer-events: auto; }
 .cardPerson.ride.lit div { image-color: #ffc93d; background-color: #00000070; }
 .cardPerson.ally div:hover, .cardPerson.own div:hover, .cardPerson.picked div { border-color: #ffffff; }
+.cardPerson.turns.ally div:hover, .cardPerson.turns.own div:hover, .cardPerson.turns.ally.picked div, .cardPerson.turns.own.picked div { image-color: #ffffff; }
 .cardPerson.ride div:hover, .cardPerson.ride.picked div { background-color: #00000090; image-color: #ffffff; }
 .cardPerson.picked { z-index: 4; }
 .cardPerson.chosen div { left: -14dp; top: -14dp; width: 25dp; height: 25dp; line-height: 24dp; border-radius: 14dp; border-width: 2dp; }

@@ -22,13 +22,19 @@ void turnTo(int page);                          // 3: this one
 void frame(bool there);                         // once for each picture
 modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help);
 
+void airNow(std::vector<modernmenu::CardRing>& rings);          // drones, jammers and drops, as far as he may know of them
 void order(const std::vector<int>& squads, int deed, double x, double z);           // orders::Deed; to hold and to regroup need no place
-void use(int asset, double x, double z, const std::vector<int>& notches, int squad = 0);           // CommandAsset::number; of its dials; along with that squad
+// CommandAsset::number; of its dials; along with that squad; where it looks; the way that it flies along
+void ridesNow(std::vector<modernmenu::CommandRide>& rides, const spawning::Help& help);
+void pick(const std::string& vehicle);              // for the next use(): docs/command-assets.md, "Vehicles"
+void use(int asset, double x, double z, const std::vector<int>& notches, int squad = 0, int heading = -1,
+         const std::vector<std::pair<double, double>>& way = std::vector<std::pair<double, double>>());
 void answer(const std::string& ask, bool yes);  // CommandAsk::key
 void advise(int number, bool yes);
 void repair(int post);                          // the bots see to this one first
 void post(bool takes);                          // he asks for the post, or gives it back
 void vote();                                    // against who has it
+bool ship(bool on);                             // the picture from what flies for him; for each picture. false: nothing does that he aims
 void sky(bool on, double x, double z, double wide, double high);        // the level from above, behind the map
 void levelEnds();
 bool pointAt(double across, double down, double& x, double& z);

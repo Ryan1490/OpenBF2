@@ -123,6 +123,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("name", &ShownWhere::name);
         one.RegisterMember("chosen", &ShownWhere::chosen);
         one.RegisterMember("open", &ShownWhere::open);
+        one.RegisterMember("lands", &ShownWhere::lands);
     }
     model.RegisterArray<std::vector<ShownWhere>>();
     if (auto one = model.RegisterStruct<ShownMate>())
@@ -475,6 +476,12 @@ void Spawn::fillItems()
 
 void Spawn::refresh(bool here)
 {
+    // Often enough for whatever is written there. Who moves on the map does so by himself, with every picture: Card::follow.
+    const double clock = Rml::GetSystemInterface()->GetElapsedTime();
+    if (here == m_here && clock < m_next && m_next - clock < 1.0)
+        return;
+    m_next = clock + 0.05;
+    m_here = here;
     m_now = m_game.spawnScreen();
     const SpawnScreen& now = m_now;
     m_card.show(now.card, 100);
@@ -487,6 +494,7 @@ void Spawn::refresh(bool here)
     if (here)                                   // the other pages have those of their own there
     {
         m_card.people(now.people);
+        m_card.air(now.air);
         m_card.jammed(now.jammed);
     }
     const std::string own = now.side == 1 || now.side == 2 ? now.team[now.side - 1] : std::string();
@@ -552,8 +560,17 @@ void Spawn::refresh(bool here)
         return text.find('#') == std::string::npos ? text : text.replace(text.find('#'), 1, name);
     };
     std::vector<ShownWhere> where;
+    const auto landing = [this](const SpawnPlace& place) {
+        std::string text = m_text("spawn.landing");
+        const std::pair<const char*, std::string> parts[] = { { "#1", std::to_string(place.room) },
+                                                              { "#2", std::to_string(place.left / 60) + (place.left % 60 < 10 ? ":0" : ":") + std::to_string(place.left % 60) } };
+        for (const auto& part : parts)
+            if (text.find(part.first) != std::string::npos)
+                text.replace(text.find(part.first), 2, part.second);
+        return text;
+    };
     for (const SpawnPlace& place : now.places)
-        where.push_back({ place.vehicle && place.icon.empty() ? vehicleAt(place.name) : place.name, place.group == now.place, place.open });
+        where.push_back({ place.room > 0 ? landing(place) : place.vehicle && place.icon.empty() ? vehicleAt(place.name) : place.name, place.group == now.place, place.open, place.room > 0 });
     put(m_where, where, "spawnWhere");
 
     std::vector<ShownMate> mates;

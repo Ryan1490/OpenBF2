@@ -36,6 +36,8 @@ public:
     // Otherwise destroys the UAV.
     void update(float dt);                           // recovered above
 
+    void setSide(int team) { m_team = team; }        // [CHOSEN, not recovered] docs/command-assets.md: one that the manager does not have
+
 private:
     friend class UAVVehicleManager;
     /* 0x13C */ const UAVVehicleTemplate* m_template;

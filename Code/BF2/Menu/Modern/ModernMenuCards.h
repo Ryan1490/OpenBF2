@@ -4,6 +4,7 @@
 #ifndef MENU_MODERN_CARDS_H
 #define MENU_MODERN_CARDS_H
 
+#include "../../Game/Command/DropList.h"
 #include "../../Game/MapDescription.h"
 #include "../../Game/MapHatching.h"
 #include "../../Game/MatchRules.h"
@@ -13,6 +14,12 @@
 #include <vector>
 
 namespace modernmenu {
+
+// What is written below a zone on the map, a drone, a jammer or a drop: its upper left corner and its size in pixels of the frame. `seen`: the zone is in the frame, at
+// least a part of it. settle() brings each into the frame, below what lies over its upper `top` pixels, and below the ones that are there already, or above them where
+// there is no room.
+struct MapLabel { double x = 0.0, y = 0.0, wide = 0.0, high = 0.0; bool seen = true; };
+void settle(std::vector<MapLabel>& labels, double wide, double high, double top = 0.0);
 
 struct CardFlag
 {
@@ -51,6 +58,12 @@ struct CardSpot                             // where a vehicle stands
     bool        held;                       // as CardVehicle::held
 };
 
+struct CardRide                             // a vehicle that could fall for a commander
+{
+    std::string vehicle, name, icon, kind;  // vehicle: as the scripts call it
+    int         team = 0;                   // the side that has it on this map; 0: neither
+};
+
 struct MapCard
 {
     std::string level, title, mode;         // `mode` is the name of a text
@@ -67,6 +80,8 @@ struct MapCard
     dice::hfe::matchrules::Defaults defaults;           // its bots where the player chooses nothing
     int         tickets[2] = { -1, -1 };    // before the percentage of the server; negative: not told
     std::vector<std::string> photos;        // the pictures of its loading screen
+    dice::hfe::command::drops::List drops;  // what its scripts let fall for the commanders
+    std::vector<CardRide> rides;            // each vehicle that one drives on it, and those of `drops`, once
 
     // Where a place of the world is, in sizes of the frame.
     double across(double x) const { return metres > 0.0 ? (x + left * metres + zoom * metres / 2.0) / metres : 0.0; }
@@ -88,6 +103,9 @@ struct CardFiles
 // `plan` and `legs` are for mapinfo::hatchingOf. The caller fills level, title, mode, ground, hatching and photos.
 MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const dice::hfe::mapinfo::Description& map,
                dice::hfe::mapinfo::Plan& plan, std::vector<dice::hfe::mapinfo::Leg>& legs);
+
+// How a vehicle is called and drawn; without a kind: nobody drives it.
+CardRide rideOf(const std::string& vehicle, const CardFiles& files);
 
 // How a flag is called: the words of the game for its key, else those for the same flag in another layout of the level, else the part of the key that is its own.
 std::string flagName(const std::string& flag, const std::function<std::string(const std::string& key, const std::string& otherwise)>& text);

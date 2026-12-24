@@ -1,6 +1,7 @@
 #include "FormattingContext.h"
 #include "../../../Include/RmlUi/Core/ComputedValues.h"
 #include "../../../Include/RmlUi/Core/Element.h"
+#include "../../../Include/RmlUi/Core/ElementDocument.h"
 #include "../../../Include/RmlUi/Core/Profiling.h"
 #include "BlockFormattingContext.h"
 #include "FlexFormattingContext.h"
@@ -9,6 +10,14 @@
 #include "TableFormattingContext.h"
 
 namespace Rml {
+
+bool FormattingContext::StaysAsItIs(Element* element, const Box& box)
+{
+	const Vector2f size = box.GetSize();
+	const Style::Position position = element->GetComputedValues().position();
+	return !element->IsLayoutStale() && size.x >= 0.f && size.y >= 0.f && (position == Style::Position::Absolute || position == Style::Position::Fixed) &&
+		element->GetOwnerDocument() != element && element->GetBox() == box;
+}
 
 UniquePtr<LayoutBox> FormattingContext::FormatIndependent(ContainerBox* parent_container, Element* element, const Box* override_initial_box,
 	FormattingContextType backup_context)
@@ -38,15 +47,17 @@ UniquePtr<LayoutBox> FormattingContext::FormatIndependent(ContainerBox* parent_c
 		type = FormattingContextType::Block;
 	}
 
+	UniquePtr<LayoutBox> layout_box;
 	switch (type)
 	{
-	case FormattingContextType::Block: return BlockFormattingContext::Format(parent_container, element, override_initial_box);
-	case FormattingContextType::Table: return TableFormattingContext::Format(parent_container, element, override_initial_box);
-	case FormattingContextType::Flex: return FlexFormattingContext::Format(parent_container, element, override_initial_box);
+	case FormattingContextType::Block: layout_box = BlockFormattingContext::Format(parent_container, element, override_initial_box); break;
+	case FormattingContextType::Table: layout_box = TableFormattingContext::Format(parent_container, element, override_initial_box); break;
+	case FormattingContextType::Flex: layout_box = FlexFormattingContext::Format(parent_container, element, override_initial_box); break;
 	case FormattingContextType::None: break;
 	}
+	element->SetLayoutStale(false);
 
-	return nullptr;
+	return layout_box;
 }
 
 } // namespace Rml

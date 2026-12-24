@@ -11,6 +11,7 @@
 #include "BrainSettings.h"
 #include "BrainWorld.h"
 #include "CrewBrain.h"
+#include "MeshNavigator.h"
 #include "Objectives.h"
 #include "SoldierBrain.h"
 #include "SquadBrain.h"
@@ -65,6 +66,7 @@ struct Slot
     Vec3 following = {0.0f, 0.0f, 0.0f};    // MissionFollow: where he was when the place was last set
     int leader = -1;                        // MissionFollow: whom
     double until = 0.0;                     // of a regroup, 0 = no end
+    bool everybody = false;                 // of a bot: his leader has told all of them, not him alone
     bool over() const { return outcome == OutcomeDone || outcome == OutcomeAbandoned; }
 };
 
@@ -635,6 +637,7 @@ void look(Slot& slot, const std::vector<Squad>& squads, const std::vector<Known>
     facts.whole = slot.whole;
     facts.noWay = slot.noWay >= 3;
     facts.noTool = slot.noTool;
+    facts.along = slot.leader >= 0;
     facts.longest = tuning().Command_longest;
     facts.holds = slot.told.rank > RankBrain ? tuning().Command_holds * 1.5f : tuning().Command_holds;
     Ending ending = judge(facts);
@@ -711,6 +714,30 @@ bool isNew(Echo& echo, bool any, int id, const Vec3& at)
 
 bool isPlayerAt(const Side& side) { return side.player >= 0 && !botOf(side.player); }
 
+// The last word of a leader counts. His squad is sent somewhere: what he has told all of them before is over, but not whom he has posted somewhere alone.
+void endStances(int side, int squad, double time)
+{
+    for (std::map<int, Slot>::iterator it = slots.begin(); it != slots.end(); ++it)
+        if (it->second.bot >= 0 && it->second.everybody && it->second.side == side && it->second.squad == squad && !it->second.over())
+        {
+            stances.erase(it->second.bot);
+            close(it->second, OutcomeAbandoned, "free", time);
+        }
+}
+
+// And the other way round: all of them are to follow him, to gather or to stay where they are, so nobody is under way to where he had sent them.
+void endSquadOrder(int side, int squad, double time)
+{
+    const std::map<int, Slot>::iterator slot = slots.find(keyOfSquad(side, squad));
+    if (slot != slots.end() && !slot->second.over() && slot->second.told.rank == RankLeader)
+        close(slot->second, OutcomeAbandoned, "free", time);
+    // It goes from their maps as well, so that the same place counts as a new order the next time.
+    command::SquadOrders lies;
+    desk()->ordersOf(side, squad, lies);
+    if (lies.byLeader)
+        desk()->clearLeaderOrder(side, squad);
+}
+
 // The shipped orders of a player, from the map or the radio: they lie with the squad on the server.
 void hearOrders(Side& side, const std::vector<Squad>& squads, double time)
 {
@@ -726,8 +753,11 @@ void hearOrders(Side& side, const std::vector<Squad>& squads, double time)
         if (squad.led)
         {
             if (leader)
+            {
+                endStances(side.number, squad.number, time);
                 give(side.number, squad.number, -1, RankLeader, side.leaders[squad.number].player,
                      fromOrder(side.number, lies.leaderOrder, lies.leaderPlace), time);
+            }
         }
         else if (commander && isPlayerAt(side))
         {
@@ -812,6 +842,8 @@ const char* obey(const command::PlayerOrder& said, double time)
         if ((order.job == command::JobDestroy || order.job == command::JobRepair) && asked.object == kNobody)
             return "object";
         side.noTeller[said.squad] = time;
+        if (!said.commands)
+            endStances(said.team, said.squad, time);
         return give(said.team, said.squad, -1, said.commands ? RankCommander : RankLeader, said.player, asked, time);
     }
     if (order.kind == command::OrderToBot)
@@ -855,8 +887,16 @@ const char* obey(const command::PlayerOrder& said, double time)
                 why = "";
             }
             else
+            {
                 why = takeStance(said.team, said.squad, member->getPlayerId(), leader, order.stance, time);
+                const std::map<int, Slot>::iterator his = slots.find(keyOfBot(member->getBot()));
+                if (!*why && his != slots.end())
+                    his->second.everybody = order.who == command::kEveryone;
+            }
         }
+        if (order.kind == command::OrderStance && order.who == command::kEveryone && !*why
+            && (order.stance == command::StanceFollow || order.stance == command::StanceHold || order.stance == command::StanceRegroup))
+            endSquadOrder(said.team, said.squad, time);
         return why;
     }
     if (order.kind == command::OrderFirst)
@@ -896,7 +936,8 @@ const char* obey(const command::PlayerOrder& said, double time)
         int asset = order.asset;                // docs/command-assets.md: one of the mod has a name
         for (int i = 0; !order.own.empty() && i < static_cast<int>(desk()->assets().size()); ++i)
             asset = desk()->assets()[i].id == order.own ? i : asset;
-        const char* const why = asset < 0 ? "none" : desk()->useAsset(said.team, asset, at, order.notches, order.follows);
+        const char* const why = asset < 0 ? "none" : !order.way.empty() && !command::canRoute(desk()->assets()[asset]) ? "place"
+                              : desk()->useAsset(said.team, asset, at, order.notches, order.follows, order.heading, order.way, order.pick);
         say(LogCommander, "side %d: a player wants %s at %.0f/%.0f: %s", said.team, asset < 0 ? order.own.c_str() : calledAsset(asset).c_str(), at.x, at.z, why ? why : "on its way");
         if (!why && (asset == command::AssetArtillery || desk()->assets()[asset].kind == command::KindStrike))
             SquadManager::m_instance->incomingArtillery(at, said.team);
@@ -1188,6 +1229,7 @@ StrikeFacts strikeAt(int side, const Vec3& at, const std::vector<Known>& enemies
         if (flat(enemies[i].at, at) > tuning().Command_blast)
             continue;
         (enemies[i].soldier ? facts.men : facts.vehicles) += 1;
+        facts.spread = std::max(facts.spread, flat(enemies[i].at, at));
         ages += static_cast<float>(time - enemies[i].time);
         ++count;
     }
@@ -1245,10 +1287,11 @@ bool flownOver(int side, const Vec3& at, double time)
     return false;
 }
 
-bool use(Side& side, int asset, const Vec3& at, const char* why, double time, const std::vector<int>& notches = std::vector<int>(), int squad = 0)
+bool use(Side& side, int asset, const Vec3& at, const char* why, double time, const std::vector<int>& notches = std::vector<int>(), int squad = 0,
+         const std::vector<command::route::Place>& way = std::vector<command::route::Place>(), const std::string& pick = std::string())
 {
-    const char* const no = desk()->useAsset(side.number, asset, at, notches, squad);
-    say(LogCommander, "side %d: %s at %.0f/%.0f, %s: %s", side.number, calledAsset(asset).c_str(), at.x, at.z, why, no ? no : "on its way");
+    const char* const no = desk()->useAsset(side.number, asset, at, notches, squad, -1, way, pick);
+    say(LogCommander, "side %d: %s%s%s at %.0f/%.0f, %s: %s", side.number, calledAsset(asset).c_str(), pick.empty() ? "" : " ", pick.c_str(), at.x, at.z, why, no ? no : "on its way");
     if (no)
         return false;
     side.lastUse[asset] = time;
@@ -1293,6 +1336,45 @@ int likeIt(int side, int asset)
     return -1;
 }
 
+// Its dials with one of them at that number, or as near as it goes, and the others as they stand.
+std::vector<int> dialed(const command::AssetSheet& sheet, const char* name, float number)
+{
+    std::vector<int> all;
+    for (std::size_t i = 0; i < sheet.dials.size(); ++i)
+    {
+        const command::Dial& dial = sheet.dials[i];
+        const float to = std::max(dial.least, std::min(dial.most, number));
+        all.push_back(dial.name == name && command::goes(dial) ? static_cast<int>((to - dial.least) / dial.step + 0.5f) : dial.start);
+    }
+    return all;
+}
+
+// Likewise with one of them at that word. Where there is none it is as the mod has written it.
+std::vector<int> worded(const command::AssetSheet& sheet, const char* name, const std::string& word)
+{
+    std::vector<int> all;
+    for (std::size_t i = 0; i < sheet.dials.size(); ++i)
+    {
+        int at = sheet.dials[i].start;
+        for (std::size_t j = 0; sheet.dials[i].name == name && j < sheet.dials[i].notches.size(); ++j)
+            at = sheet.dials[i].notches[j].name == word ? static_cast<int>(j) : at;
+        all.push_back(at);
+    }
+    return all;
+}
+
+// What a dial of that name stands at by itself, else what is written, else `otherwise`.
+float stands(const command::AssetSheet& sheet, const char* name, float written, float otherwise)
+{
+    for (std::size_t i = 0; i < sheet.dials.size(); ++i)
+        if (sheet.dials[i].name == name && command::goes(sheet.dials[i]))
+        {
+            const float number = sheet.dials[i].start < 0 ? sheet.dials[i].own : sheet.dials[i].least + sheet.dials[i].step * static_cast<float>(sheet.dials[i].start);
+            return number > 0.0f ? number : otherwise;
+        }
+    return written > 0.0f ? written : otherwise;
+}
+
 // The notches that make it do that: "map", "cover" ... False: it cannot.
 bool notchesFor(const command::AssetSheet& sheet, const std::string& effect, std::vector<int>& notches)
 {
@@ -1311,6 +1393,39 @@ bool notchesFor(const command::AssetSheet& sheet, const std::string& effect, std
         notches.push_back(at);
     }
     return has ? found : sheet.effect == effect || ((sheet.effect.empty() || sheet.effect == "both") && (effect == "map" || effect == "lock"));
+}
+
+// Which of the vehicles that can fall it is to be: the one that the squad has asked for, if it is there, else the one that serves it best. Empty: there is one at the most.
+std::string rideFor(Side& side, const Request& request, const std::vector<Known>& enemies)
+{
+    std::vector<command::Ride> all;
+    desk()->rides(side.number, all);
+    if (all.size() < 2)
+        return std::string();
+    const std::string wish = request.player ? desk()->wishOf(side.number, request.squad) : std::string();
+    FallFacts facts;
+    for (std::size_t i = 0; i < enemies.size(); ++i)
+        facts.armour += !enemies[i].soldier && flat(enemies[i].at, request.at) < 300.0f ? 1 : 0;
+    const std::vector<Squad> squads = squadsOf(side.number);
+    for (std::size_t i = 0; i < squads.size(); ++i)
+        if (squads[i].number == request.squad)
+            facts.men = std::max(1, squads[i].facts.men);
+    std::string best;
+    float most = -1000.0f;
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        if (!all[i].ready)
+            continue;
+        if (!wish.empty() && command::drops::alike(all[i].vehicle, wish))
+            return all[i].vehicle;
+        const float worth = fallWorth(all[i].kind, all[i].remain, facts);
+        if (worth > most)
+        {
+            most = worth;
+            best = all[i].vehicle;
+        }
+    }
+    return best;
 }
 
 void deny(int side, int squad, int asset, const char* why)
@@ -1374,7 +1489,8 @@ void answer(Side& side, const Request& request, const std::vector<Known>& enemie
     }
     char text[96];
     std::snprintf(text, sizeof(text), "asked for by %s of squad %d", from, request.squad);
-    if (ready && use(side, with, request.at, text, time))
+    const std::string pick = ready && with == command::AssetVehicle ? rideFor(side, request, enemies) : std::string();
+    if (ready && use(side, with, request.at, text, time, std::vector<int>(), 0, std::vector<command::route::Place>(), pick))
         desk()->answered(side.number, request.squad, request.asset);
     else
     {
@@ -1429,7 +1545,7 @@ void askForSquads(Side& side, const std::vector<Squad>& squads, double time)
 }
 
 // Whether to look at it or to blind them there, and false tracks somewhere else: whatever of that he has, the craft of the game and those of the mod.
-void fly(Side& side, const std::vector<Known>& enemies, double time)
+void fly(Side& side, const std::vector<Squad>& squads, const std::vector<Known>& enemies, double time)
 {
     const std::vector<command::AssetSheet>& all = desk()->assets();
     int looks = -1;
@@ -1468,6 +1584,7 @@ void fly(Side& side, const std::vector<Known>& enemies, double time)
     float best = 0.35f;
     bool blinds = false;
     const Slot* over = 0;
+    std::vector<std::pair<float, const Slot*> > worth;      // what there is to see, and where
     const int blind = jamWith("map");
     for (std::map<int, Slot>::const_iterator it = slots.begin(); it != slots.end(); ++it)
     {
@@ -1480,6 +1597,8 @@ void fly(Side& side, const std::vector<Known>& enemies, double time)
         facts.metres = slot.metres;
         facts.known = countNear(enemies, slot.told.mission.place, 100.0f);
         const float sees = looks >= 0 ? lookWorth(facts) : 0.0f, dark = blind >= 0 ? blindWorth(facts) : 0.0f;
+        if (sees > 0.35f && !facts.engaged)
+            worth.push_back(std::make_pair(sees, &slot));
         if (std::max(sees, dark) > best)
         {
             best = std::max(sees, dark);
@@ -1511,7 +1630,38 @@ void fly(Side& side, const std::vector<Known>& enemies, double time)
             side.jammedAt = time;
     }
     else
-        use(side, looks, at, why, time);
+    {
+        const command::AssetSheet& sheet = all[looks];
+        WayFacts facts;
+        facts.place = at;
+        facts.metres = over->metres;
+        facts.engaged = over->outcome == OutcomeEngaged;
+        for (std::size_t i = 0; i < squads.size(); ++i)
+            facts.squad = squads[i].number == over->squad ? squads[i].facts.at : facts.squad;
+        float most = 0.0f;
+        for (std::size_t i = 0; i < worth.size(); ++i)
+            if (worth[i].second != over && worth[i].first > most && flat(worth[i].second->told.mission.place, at) > 120.0f)
+            {
+                most = worth[i].first;
+                facts.other = true;
+                facts.second = worth[i].second->told.mission.place;
+            }
+        facts.reach = stands(sheet, "speed", sheet.speed, command::route::kSpeed) * stands(sheet, "duration", sheet.duration, 30.0f);
+        bool back = false;
+        const std::vector<Vec3> places = command::canRoute(sheet) ? lookWay(facts, back) : std::vector<Vec3>();
+        std::vector<command::route::Place> way;
+        for (std::size_t i = 0; i < places.size(); ++i)
+        {
+            command::route::Place one;
+            one.x = places[i].x;
+            one.z = places[i].z;
+            way.push_back(one);
+        }
+        if (way.size() > 1 && use(side, looks, places[0], (std::string(why) + (back ? ", and back from the next one" : ", from the squad on")).c_str(), time, worded(sheet, "path", back ? "back" : "once"), 0, way))
+            return;
+        if (way.size() < 2 || isReady(side.number, looks))
+            use(side, looks, at, why, time);
+    }
 }
 
 // What a mod lets fall that is neither a crate nor a car, a gun for one: to a squad that holds something against several, once in a while.
@@ -1537,6 +1687,124 @@ void helpOut(Side& side, const std::vector<Squad>& squads, const std::vector<Kno
             return;
         }
     }
+}
+
+// What flies about a place and shoots: over the fight where they know most of the enemy, and then from one of them to the next.
+void flyShips(Side& side, const std::vector<Known>& enemies, double time)
+{
+    const std::vector<command::AssetSheet>& all = desk()->assets();
+    for (int i = command::kAssets; i < static_cast<int>(all.size()); ++i)
+    {
+        if (all[i].kind != command::KindAircraft)
+            continue;
+        Vec3 over = {0.0f, 0.0f, 0.0f};
+        float metres = 0.0f;
+        char why[128];
+        if (desk()->shipReaches(side.number, i, over, metres))
+        {
+            if (time - side.lastUse[i] < 4.0)
+                continue;
+            std::vector<Known> within;          // what has been seen a while ago is not there any more
+            for (std::size_t k = 0; k < enemies.size(); ++k)
+                if (time - enemies[k].time < 12.0 && flat(enemies[k].at, over) < metres)
+                    within.push_back(enemies[k]);
+            const Strike strike = bestStrike(side.number, within, time);
+            if (strike.worth <= 0.0f)
+                continue;
+            std::snprintf(why, sizeof(why), "it aims at %d men and %d vehicles", strike.facts.men, strike.facts.vehicles);
+            use(side, i, strike.at, why, time);
+        }
+        else if (time - side.lastUse[i] > 15.0 && isReady(side.number, i))
+        {
+            const Strike strike = bestStrike(side.number, enemies, time);
+            if (strike.worth < 0.8f * tuning().Command_strike)
+                continue;
+            std::snprintf(why, sizeof(why), "%d men and %d vehicles known there%s%s", strike.facts.men, strike.facts.vehicles, strike.on.empty() ? "" : " by ", strike.on.c_str());
+            use(side, i, strike.at, why, time);
+        }
+    }
+}
+
+// Men out of the sky for the squad that needs them most: beside what it is on, on the side from which its own come, and out of the way of those that he knows of.
+void bringIn(Side& side, const std::vector<Squad>& squads, const std::vector<Known>& enemies, double time)
+{
+    const std::vector<command::AssetSheet>& all = desk()->assets();
+    int with = -1;
+    for (int i = command::kAssets; with < 0 && i < static_cast<int>(all.size()); ++i)
+        if (all[i].kind == command::KindReinforce && time - side.lastUse[i] > 15.0 && isReady(side.number, i))
+            with = i;
+    if (with < 0)
+        return;
+    IAIGame* const game = static_cast<IAIGame*>(CommonSingletonServer::m_iaiGame);
+    const std::list<int> groups = game->getSpawnPointList(side.number);
+    const Squad* whom = 0;
+    const Slot* on = 0;
+    Vec3 nearest = {0.0f, 0.0f, 0.0f};
+    LandingFacts why;
+    float best = kLandingWorth;
+    for (std::size_t s = 0; s < squads.size(); ++s)
+    {
+        const std::map<int, Slot>::const_iterator slot = slots.find(squads[s].facts.key);
+        if (slot == slots.end() || slot->second.over() || desk()->landingFor(side.number, squads[s].number))
+            continue;
+        const MissionKind kind = slot->second.told.mission.kind;
+        if (kind != MissionTake && kind != MissionHold && kind != MissionDestroy)
+            continue;
+        const Vec3 goal = slot->second.told.mission.place;
+        LandingFacts facts;
+        facts.waiting = squads[s].bots + squads[s].humans - squads[s].facts.men;
+        facts.takes = kind != MissionHold;
+        Vec3 from = goal;
+        facts.away = 1.0e6f;
+        for (std::list<int>::const_iterator it = groups.begin(); it != groups.end(); ++it)          // the flags; what moves is gone when they come back
+        {
+            const float metres = *it > 0 && *it <= 191 && game->isEligibleSpawnpoint(side.number, *it) ? flat(game->getSpawnPointPosition(*it), goal) : 1.0e6f;
+            if (metres < facts.away)
+            {
+                facts.away = metres;
+                from = game->getSpawnPointPosition(*it);
+            }
+        }
+        SquadCoordinator* const them = squads[s].all;
+        SquadMember* const leader = them->getSquadLeaderIndex() >= 0 && them->getSquadLeaderIndex() < them->getNumberOfSquadMembers() ? them->getSquadLeader() : 0;
+        Information* const leads = leader && isUp(leader->getPlayer()) ? infoOf(leader->getPlayer(), side.number) : 0;
+        if (leads)                          // they can come back beside him
+            facts.away = std::min(facts.away, flat(leads->getPosition(), goal));
+        const float worth = facts.away < 1.0e6f ? landingWorth(facts) : 0.0f;
+        if (worth > best)
+        {
+            best = worth;
+            whom = &squads[s];
+            on = &slot->second;
+            nearest = from;
+            why = facts;
+        }
+    }
+    if (!whom)
+        return;
+    const Vec3 goal = on->told.mission.place;
+    const float clear = (all[with].clear >= 0.0f ? all[with].clear : 80.0f) + 20.0f;
+    MeshNavigator mesh;
+    std::vector<std::pair<float, Vec3> > places;
+    for (int ring = 0; ring < 3; ++ring)
+        for (int i = 0; i < 12; ++i)
+        {
+            const float metres = 80.0f + 45.0f * ring, turn = 0.5235988f * i;
+            Vec3 at = {goal.x + metres * std::sin(turn), 0.0f, goal.z + metres * std::cos(turn)};
+            at.y = groundAt(at.x, at.z);
+            const bool wet = static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain)->getWaterLevel(at.x, at.z) > at.y + 0.5f;
+            if (wet || countNear(enemies, at, clear) || (MeshNavigator::serves() && !mesh.stands(at)) || !openSky(at))
+                continue;
+            places.push_back(std::make_pair(flat(at, nearest) + 0.5f * metres, at));
+        }
+    std::sort(places.begin(), places.end(), [](const std::pair<float, Vec3>& a, const std::pair<float, Vec3>& b) { return a.first < b.first; });
+    char text[128];
+    std::snprintf(text, sizeof(text), "%d of squad %d wait, which %s %s, %.0f m from the nearest place of ours", why.waiting, whom->number, kindName(on->told.mission.kind),
+                  on->target.c_str(), why.away);
+    for (std::size_t i = 0; i < places.size() && i < 4 && isReady(side.number, with); ++i)
+        if (use(side, with, places[i].second, text, time, std::vector<int>(), whom->number))
+            return;
+    side.lastUse[with] = time;              // there is no such place now
 }
 
 void useAssets(Side& side, const std::vector<Squad>& squads, const std::vector<Known>& enemies, Say word, double time)
@@ -1584,7 +1852,7 @@ void useAssets(Side& side, const std::vector<Squad>& squads, const std::vector<K
         {
             std::snprintf(why, sizeof(why), "%d men and %d vehicles known there%s%s, seen %.0f s ago on the whole, the nearest of ours %.0f m away",
                           strike.facts.men, strike.facts.vehicles, strike.on.empty() ? "" : " by ", strike.on.c_str(), strike.facts.age, strike.facts.friendly);
-            use(side, command::AssetArtillery, strike.at, why, time);
+            use(side, command::AssetArtillery, strike.at, why, time, dialed(desk()->assets()[command::AssetArtillery], "radius", strikeWidth(strike.facts)));
         }
         else if (strike.worth > 0.0f && sayDue(0xC0120000u + side.number, 30.0))
             say(LogCommander, "side %d: keeps his artillery: the best place is worth %.1f, %.1f is asked for", side.number, strike.worth, tuning().Command_strike);
@@ -1608,7 +1876,9 @@ void useAssets(Side& side, const std::vector<Squad>& squads, const std::vector<K
         break;
     }
     helpOut(side, squads, enemies, time);
-    fly(side, enemies, time);
+    bringIn(side, squads, enemies, time);
+    flyShips(side, enemies, time);
+    fly(side, squads, enemies, time);
     if (isReady(side.number, command::AssetScan) && time - side.lastUse[command::AssetScan] > tuning().Command_scan)
     {
         const Vec3 nowhere = {0.0f, 0.0f, 0.0f};
@@ -2255,6 +2525,35 @@ void works(Bot* bot, bool done, const char* why)
     say(LogCommander, "%s: bot %d on %s: %s", who(slot->second).c_str(), bot->getPlayerId(), slot->second.target.c_str(), why);
     if (done && slot->second.told.mission.kind == MissionDestroy)
         slot->second.gone = true;
+}
+
+bool keepsOff(Bot* bot, Information* vehicle)
+{
+    if (!served || !bot || slots.empty())
+        return false;
+    const std::map<int, Slot>::const_iterator slot = slots.find(keyOfBot(bot));
+    if (slot == slots.end() || slot->second.over() || stanceOf(bot->getPlayerId()) == command::StanceMount)
+        return false;
+    const int side = bot->getSide();
+    const bool along = slot->second.leader >= 0;
+    IAIPlayer* const leader = along ? players()->getPlayerFromId(slot->second.leader) : 0;
+    Information* const his = vehicle && isUp(leader) ? infoOf(leader, side) : 0;
+    const auto whole = [side](Information* one) { return one->isPrimary() ? one->getHandle() : one->getPrimaryObject(side); };
+    const bool withHim = his && !his->isOfType(ITSoldier) && whole(his) == whole(vehicle);
+    return !getsInto(slot->second.told.rank == RankStance, slot->second.told.mission.kind, along, withHim);
+}
+
+bool leavesPost(Bot* bot)
+{
+    if (!served || !bot || slots.empty())
+        return false;
+    const std::map<int, Slot>::const_iterator slot = slots.find(keyOfBot(bot));
+    if (slot == slots.end() || slot->second.over() || slot->second.told.rank != RankStance || slot->second.leader < 0
+        || stanceOf(bot->getPlayerId()) == command::StanceMount)
+        return false;
+    Information* const own = selfOf(bot);
+    Information* const whole = !own || own->isOfType(ITSoldier) || own->isPrimary() ? own : informationManager->getInformation(own->getPrimaryObject(bot->getSide()));
+    return whole && !whole->isOfType(ITSoldier) && !whole->getMobile();
 }
 
 bool mountTask(BotMain* bot, Task& task)

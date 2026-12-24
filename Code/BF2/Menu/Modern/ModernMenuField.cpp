@@ -132,6 +132,16 @@ bool Field::start()
     model.Bind("wheelAims", &m_aims);
     model.Bind("wheelSlices", &m_slices);
     model.Bind("wheelMeans", &m_means);
+    if (auto one = model.RegisterStruct<ShownFall>())
+    {
+        one.RegisterMember("icon", &ShownFall::icon);
+        one.RegisterMember("name", &ShownFall::name);
+        one.RegisterMember("told", &ShownFall::told);
+        one.RegisterMember("on", &ShownFall::on);
+        one.RegisterMember("off", &ShownFall::off);
+    }
+    model.RegisterArray<std::vector<ShownFall>>();
+    model.Bind("wheelFalls", &m_falls);
     model.Bind("wheelSeats", &m_seats);
     model.Bind("wheelWho", &m_wheelWho);
     model.Bind("wheelTarget", &m_wheelTarget);
@@ -516,6 +526,30 @@ void Field::turn()
         stands(one, 28.0 * (i + 1.5), 1.16);
         means.push_back(one);
     }
+    // The vehicles that can fall, six of them about the one on which he is.
+    std::vector<ShownFall> falls;
+    std::size_t on = 0;
+    for (std::size_t i = 0; i < now.rides.size(); ++i)
+        on = now.rides[i].on ? i : on;
+    const std::size_t kFalls = 6, from = now.rides.size() <= kFalls || on < 3 ? 0 : std::min(on - 2, now.rides.size() - kFalls);
+    for (std::size_t i = from; i < now.rides.size() && i < from + kFalls; ++i)
+    {
+        const FieldRide& ride = now.rides[i];
+        ShownFall one;
+        char left[24];
+        std::snprintf(left, sizeof left, "%d:%02d", ride.left / 60, ride.left % 60);
+        one.icon = ride.icon.empty() ? Rml::String("image( \"images/order_vehicle.png\" contain center center )") : Rml::String("image( \"") + ride.icon + "\" contain center center )";
+        one.name = ride.name;
+        one.told = ride.why == "cooldown" ? std::string(left) : !ride.why.empty() ? m_text("ride." + ride.why) : ride.remain > 0 ? filled(m_text("ride.left"), "#", std::to_string(ride.remain)) : m_text("order.ready");
+        one.on = ride.on;
+        one.off = !ride.why.empty();
+        falls.push_back(one);
+    }
+    bool alike = falls.size() == m_falls.size();
+    for (std::size_t i = 0; alike && i < falls.size(); ++i)
+        alike = falls[i].name == m_falls[i].name && falls[i].told == m_falls[i].told && falls[i].on == m_falls[i].on && falls[i].off == m_falls[i].off && falls[i].icon == m_falls[i].icon;
+    if (!alike)
+        m_falls.swap(falls), m_model.DirtyVariable("wheelFalls"), m_changed = true;
     if (differs(m_slices, slices))
         m_slices.swap(slices), m_model.DirtyVariable("wheelSlices"), m_changed = true;
     if (differs(m_means, means))

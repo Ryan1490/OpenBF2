@@ -27,6 +27,11 @@ struct Sky { bool on = false; float x = 0.0f, z = 0.0f, wide = 0.0f, high = 0.0f
 void sky(const Sky& now);
 bool looksDown(float& wide, float& high, float& depth);        // by BF2Render: the picture is one of those
 
+// docs/command-assets.md, "What flies about a place and shoots": the level from there, as whoever aims its guns sees it. `field`: the height of the picture, radians.
+struct Ship { bool on = false; float x = 0.0f, y = 0.0f, z = 0.0f, toX = 0.0f, toY = 0.0f, toZ = 0.0f, field = 0.2f; };
+void ship(const Ship& now);
+bool fromShip(float& depth);                // by BF2Render: the picture is one of those, and so many metres deep
+
 void wish(const Wish& now);                 // once for each picture, while the page is there and when it goes
 
 // The next picture is of another place, which the view cannot glide to: what is on the screen is kept and laid over it. leap() says that

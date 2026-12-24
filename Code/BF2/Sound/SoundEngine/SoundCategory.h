@@ -68,6 +68,31 @@ inline const char* categoryName(int category)
 
 inline bool has(const std::string& s, const char* what) { return s.find(what) != std::string::npos; }
 
+// docs/cameras.md: how much of a sound is left for an ear that is on the camera of a mate. level is how loud that camera is, 0 to 1; below 0 the ear is his own.
+// What is around the camera is as loud as that. What is played without a place is his own radio and menus, which stay as they are, what the land sounds like, or
+// his own gun, steps and vehicle, which are not there.
+inline float throughCamera(float level, int category, bool placed)
+{
+    if (level < 0.0f)
+        return 1.0f;
+    if (placed || category == Ambience || category == Other || category == Explosion || category == Projectile || category == Death || category == Impact)
+        return level < 1.0f ? level : 1.0f;
+    return category == Voice || category == Interface ? 1.0f : 0.0f;
+}
+
+// What is left at that second of the sound of a camera whose picture is torn (Game/Command/CommandLink.h, torn): it is weaker, and gone for an eighth of a second now
+// and then, for a third of the time where the picture is hardly one any more.
+inline float throughTorn(float torn, double seconds)
+{
+    if (!(torn > 0.0f))
+        return 1.0f;
+    unsigned int noise = static_cast<unsigned int>(std::fmod(seconds, 100000.0) * 8.0) * 2654435761u;
+    noise = (noise ^ (noise >> 15)) * 2246822519u;
+    noise ^= noise >> 13;
+    const unsigned int gone = torn < 1.0f ? 100u : 350u;        // of a thousand
+    return noise % 1000u < gone ? 0.0f : 1.0f - 0.35f * (torn < 1.0f ? torn : 1.0f);
+}
+
 // The fallback: the file's path, lower-cased, with forward slashes.
 inline Category classify(const std::string& name)
 {

@@ -37,6 +37,7 @@
 #include "../../Game/Squads/SquadEngine.h"
 #include "../../Game/VoipClient/BF2VoipClient.h"
 #include "../../IO/Network/NetworkManager.h"
+#include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/PlayerManager.h"
 
 #include <algorithm>
@@ -210,6 +211,36 @@ std::vector<modernmenu::SquadMan> menOf(world::IPlayer& player, world::IObject* 
 } // anonymous namespace
 
 modernmenu::SquadMan man(world::IPlayer& player, const spawning::Help& help) { return manOf(player, 0, false, help); }
+
+// Those are asked for whom a page shows already; here is only where they are when this picture is drawn, as the map of the game has it.
+void whereNow(std::vector<modernmenu::CardStand>& all)
+{
+    if (!world::playerManager || !world::objectManager)
+        return;
+    const std::map<unsigned int, world::IObject*>& objects = world::objectManager->getAllRegisteredObjects();
+    for (modernmenu::CardStand& one : all)
+    {
+        world::IObject* object = 0;
+        if (one.thing)
+        {
+            const std::map<unsigned int, world::IObject*>::const_iterator known = objects.find(one.thing);
+            object = known == objects.end() ? 0 : known->second;
+        }
+        else if (world::IPlayer* const player = one.player == modernmenu::CardStand::kSelf ? self() : one.player >= 0 ? world::playerManager->getPlayerFromId(one.player) : 0)
+        {
+            world::IObject* const body = there(*player) ? player->getDefaultVehicle() : 0;
+            world::IObject* const seat = body ? player->getVehicle() : 0;
+            object = seat && seat != body ? world::getRootParent(seat) : body;
+        }
+        one.there = object != 0;
+        if (!object)
+            continue;
+        const Mat4& stands = object->getAbsoluteTransformation();
+        one.x = stands.m[12];
+        one.z = stands.m[14];
+        one.turn = 57.2957795 * std::atan2(stands.m[8], stands.m[10]);      // as Bf2MenuMapNode::projectObject
+    }
+}
 
 bool offered() { return pages::feature("squadPage"); }
 bool open() { return s_page == 1 && offered(); }

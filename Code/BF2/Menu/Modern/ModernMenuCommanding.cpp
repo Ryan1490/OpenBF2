@@ -14,6 +14,7 @@
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
 #include "../../Game/Command/AssetEngine.h"
+#include "../../Game/Command/DropVehicles.h"
 #include "../../Game/Command/CommandEngine.h"
 #include "../../Game/Command/Reach.h"
 #include "../../Game/Common/ClientVoteManager.h"
@@ -29,6 +30,7 @@
 #include "../../Game/Objects/IObjectTemplate.h"
 #include "../../Game/Objects/IPlayer.h"
 #include "../../Game/Objects/VehicleHudCompTemplate.h"
+#include "../../Game/Command/Orbit.h"
 #include "../../Game/Orders/OrderWheel.h"
 #include "../../Game/Pages/PagesEngine.h"
 #include "../../RendMisc/ShownThing.h"
@@ -75,6 +77,10 @@ struct State
     float  toldX = 1.0e9f, toldZ = 1.0e9f, above = 160.0f, nearest = 0.0f;
     int    chief = -1;
     bool   lived = false;                           // he has been in the match since the level or the round began
+    bool   ship = false;                            // he looks from what flies for him:
+    int    shipNumber = 0;                          // that one, and where it looks
+    float  lookX = 0.0f, lookZ = 0.0f;
+    double lookAt = 0.0;
 } s;
 
 double now() { return GetTickCount64() * 0.001; }
@@ -123,6 +129,18 @@ orders::Aim aimAtFlag(double x, double z, const modernmenu::MapCard* card, int t
 }
 
 std::shared_ptr<const modernmenu::MapCard> s_card;
+
+command::orbit::Orbit orbitOf(const command::ShipState& ship)
+{
+    command::orbit::Orbit on;
+    on.x = static_cast<float>(ship.x);
+    on.z = static_cast<float>(ship.z);
+    on.high = static_cast<float>(ship.high);
+    on.wide = static_cast<float>(ship.wide);
+    on.speed = static_cast<float>(ship.speed);
+    on.begins = 0.001f * static_cast<float>(ship.angle);
+    return on;
+}
 
 void fillSquads(modernmenu::CommandScreen& now_, world::IPlayer& player, const modernmenu::MapCard* card, const spawning::Help& help)
 {
@@ -198,16 +216,21 @@ void fillAsks(modernmenu::CommandScreen& now_, world::IPlayer& player, const mod
             for (modernmenu::CommandAsk& one : now_.asks)
                 if (one.type == type && std::hypot(one.x - x, one.z - z) < 60.0)
                     same = &one;
+            std::string wish;
+            for (const command::WishState& told : command::state().wishes)
+                wish = type == modernmenu::CommandAsset::Vehicle && told.squad == squad ? told.vehicle : wish;
             if (same)
             {
                 same->who += ", " + name;
                 same->squads.push_back(squad);
+                same->wish = same->wish.empty() ? wish : same->wish;
                 continue;
             }
             modernmenu::CommandAsk one;
             one.key = std::to_string(squad) + " " + std::to_string(type);
             one.type = type;
             one.name = kAssets[type];
+            one.wish = wish;
             one.who = name;
             one.squads.push_back(squad);
             one.x = x;
@@ -254,6 +277,12 @@ bool ownPart(int number, modernmenu::CommandAsset& one)
     }
     else if (sheet.name != sheet.id)
         one.title = sheet.name;
+    for (const command::ShipState& ship : command::state().ships)
+        if (sheet.kind == command::KindAircraft && ship.asset == static_cast<int>(place))
+        {
+            one.running = command::secondsLeft(ship.left);
+            one.aims = ship.guns;
+        }
     if (told->why == "few" || told->why == "empty" || told->why == "busy")
         one.why = told->why;
     if (one.why == "busy")
@@ -263,18 +292,24 @@ bool ownPart(int number, modernmenu::CommandAsset& one)
     }
     const bool flies = sheet.kind == command::KindRecon || sheet.kind == command::KindJam;
     one.falls = sheet.kind == command::KindStrike || sheet.kind == command::KindGuns;
+    one.men = sheet.kind == command::KindReinforce;
     if (sheet.radius > 0.0f)
         one.radius = sheet.radius;
     else if (flies)
         one.radius = 100.0;
     else if (sheet.kind == command::KindStrike && sheet.shells > 1.0f)
         one.radius = 25.0;
+    else if (one.men)
+        one.radius = 25.0;
     one.follow = sheet.follow > 0.0f ? sheet.follow : 0.0;
-    one.lasts = flies ? sheet.duration > 0.0f ? sheet.duration : 30.0 : 0.0;
+    one.speed = !command::canRoute(sheet) ? 0.0 : sheet.speed > 0.0f ? sheet.speed : command::route::kSpeed;
+    one.path = sheet.path;
+    one.lasts = sheet.duration > 0.0f && command::lastsOf(sheet) > 0.0f ? sheet.duration : command::lastsOf(sheet);
     one.hint = sheet.hint;
     one.icon = sheet.icon;
     one.charges = told->charges;
     one.wait = sheet.reloadTime > 0.0f ? sheet.reloadTime : one.whole;
+    one.runsFirst = sheet.reloadTime > 0.0f && (sheet.kind == command::KindDrone || sheet.kind == command::KindScan);
     for (const command::Dial& dial : sheet.dials)
     {
         modernmenu::CommandDial shown;
@@ -285,13 +320,22 @@ bool ownPart(int number, modernmenu::CommandAsset& one)
             shown.notches.push_back(notch.name);
             shown.times.push_back(notch.factor);
         }
+        if (command::goes(dial))
+        {
+            shown.least = dial.least;
+            shown.most = dial.most;
+            shown.step = dial.step;
+            shown.low = dial.low;
+            shown.high = dial.high;
+            shown.own = dial.own > 0.0f ? dial.own : dial.name == "radius" ? one.radius : 0.0;
+        }
         one.dials.push_back(shown);
     }
     return true;
 }
 
 // What he can use, by what the game counts for him. A server with our bots says it to the second, and why it takes longer.
-void fillAssets(modernmenu::CommandScreen& now_)
+void fillAssets(modernmenu::CommandScreen& now_, const spawning::Help& help)
 {
     const command::State& told = command::state();
     const auto standsOf = [&](int post, bool enabled, float health) {
@@ -316,6 +360,8 @@ void fillAssets(modernmenu::CommandScreen& now_)
             break;
         case 2:
             stands = hudManager->getVehicleDropAvailability() > 0.0f ? 1 : -1;
+            if (told.speaks && !told.timers.empty())        // the server knows it better: it may have others than the map says, none at all, or some that are all out
+                stands = std::any_of(told.timers.begin(), told.timers.end(), [](const command::TimerState& one) { return one.asset == command::AssetVehicle; }) ? 1 : -1;
             break;
         case 4:
             stands = standsOf(command::PostSatellite, hudManager->getSatelliteEnabled(), hudManager->getSatelliteAvailability());
@@ -344,6 +390,8 @@ void fillAssets(modernmenu::CommandScreen& now_)
                 one.whole = timer.whole;
                 one.damage = timer.damage;
             }
+        if (number == modernmenu::CommandAsset::Vehicle)
+            ridesNow(one.rides, help);
         if (ownPart(number, one))
             now_.assets.push_back(one);
     }
@@ -352,7 +400,8 @@ void fillAssets(modernmenu::CommandScreen& now_)
         modernmenu::CommandAsset one;
         one.number = static_cast<int>(place);
         const int kind = command::sheets()[place].kind;             // its picture, if the mod has none
-        one.name = kind == command::KindDrop ? "crate" : kind == command::KindJam ? "jam" : kind == command::KindRecon ? "drone" : "artillery";
+        one.name = kind == command::KindDrop ? "crate" : kind == command::KindJam ? "jam" : kind == command::KindRecon ? "drone" : kind == command::KindReinforce ? "land"
+                 : kind == command::KindAircraft ? "ship" : "artillery";
         if (ownPart(static_cast<int>(place), one))
             now_.assets.push_back(one);
     }
@@ -432,7 +481,9 @@ void fillMap(modernmenu::CommandScreen& now_, world::IPlayer& player, const spaw
             one.kind = modernmenu::CardPerson::EnemyRide;
             one.name = spawning::vehicleCalled(made->getName(), help, one.icon);
             one.id = "e" + std::to_string(root->getObjectId());
+            one.turns = true;                   // as on the map of the game, which does not tell it of a soldier who has been seen
         }
+        one.thing = root ? static_cast<unsigned int>(root->getObjectId()) : 0;
         now_.people.push_back(one);
     }
     for (const world::radar::Point& at : world::radar::visible())      // what the server has measured for him: a place, and nobody's name
@@ -442,33 +493,34 @@ void fillMap(modernmenu::CommandScreen& now_, world::IPlayer& player, const spaw
     }
     const command::State& told = command::state();
     now_.jammed = told.jam.map;
-    bool goes = false;                          // the drone goes along with a squad: its circle is no longer where it began
-    for (const command::ZoneState& zone : told.zones)
+    airNow(now_.rings);
+    for (const command::ShipState& ship : told.ships)
     {
+        const command::orbit::Place there = command::orbit::placeAt(orbitOf(ship), static_cast<float>(command::stateAge()));
         modernmenu::CardRing ring;
-        ring.x = zone.x;
-        ring.z = zone.z;
-        ring.metres = zone.radius;
-        ring.tone = zone.other ? "foe" : zone.effect == "look" ? "drone" : "jam";
-        ring.what = zone.effect == "look" ? std::string() : zone.effect;
-        ring.squad = zone.squad;
-        ring.seconds = zone.left > 0 ? command::secondsLeft(zone.left) : 0;
-        ring.key = std::to_string(zone.id);
+        ring.x = ship.x;
+        ring.z = ship.z;
+        ring.metres = command::orbit::kReach * static_cast<float>(ship.wide);
+        ring.tone = "ship";
+        ring.seconds = command::secondsLeft(ship.left);
+        ring.key = std::to_string(ship.id);
         now_.rings.push_back(ring);
-        goes = goes || (!zone.other && zone.effect == "look" && zone.id == 1000000 + command::AssetDrone);
-    }
-    Vec3 drone = { 0.0f, 0.0f, 0.0f };
-    float metres = 0.0f, left = 0.0f;
-    if (!goes && hudManager->droneNow(drone, metres, left))
-    {
-        modernmenu::CardRing ring;
-        ring.x = drone.x;
-        ring.z = drone.z;
-        ring.metres = metres;
-        ring.tone = "drone";
-        ring.key = "own";
-        ring.seconds = static_cast<int>(std::ceil(left));
-        now_.rings.push_back(ring);
+        if (ship.aims)
+        {
+            ring.x = ship.aimX;
+            ring.z = ship.aimZ;
+            ring.metres = 12.0;
+            ring.tone = "fire";
+            ring.key = "ship";
+            now_.rings.push_back(ring);
+        }
+        modernmenu::CardPerson one(there.x, there.z, std::string(), modernmenu::CardPerson::Ride);
+        one.icon = "images/order_ship.png";
+        one.key = "ship" + std::to_string(ship.id);
+        const command::orbit::Place next = command::orbit::placeAt(orbitOf(ship), static_cast<float>(command::stateAge()) + 0.1f);
+        one.turns = true;
+        one.turn = 57.2957795 * std::atan2(next.x - there.x, next.z - there.z);
+        now_.people.push_back(one);
     }
     world::IObject* const body = player.getIsAlive() && !player.getIsManDown() ? player.getVehicle() : 0;
     now_.there = body != 0;
@@ -495,6 +547,84 @@ double nearest()
 }
 
 } // anonymous namespace
+
+// The vehicles that can fall for his side, as the server tells them; none where there is only that of the original.
+void ridesNow(std::vector<modernmenu::CommandRide>& rides, const spawning::Help& help)
+{
+    rides.clear();
+    const command::State& told = command::state();
+    for (std::size_t i = 0; i < command::drops::known().size(); ++i)
+    {
+        const command::drops::Choice& known = command::drops::known()[i];
+        modernmenu::CommandRide one;
+        one.vehicle = known.vehicle;
+        const std::string called = spawning::vehicleCalled(known.vehicle, help, one.icon), own = known.name.empty() ? std::string() : help.text(known.name, known.name);
+        one.name = own.empty() ? called : own;
+        for (const command::DropState& state : told.drops)
+            if (state.place == static_cast<int>(i))
+            {
+                one.left = command::secondsLeft(state.left);
+                one.whole = state.whole;
+                one.remain = state.remain;
+                one.there = state.there;
+                one.why = state.why;
+            }
+        if (one.why == "cooldown" && one.left <= 0)
+            one.why.clear();                    // it is over by now: the server says it again in a moment
+        rides.push_back(one);
+    }
+}
+
+// What is in the air over a place for his side, or against him: the same for the map of a commander and for those of his men. The server tells each what he may know.
+void airNow(std::vector<modernmenu::CardRing>& rings)
+{
+    const command::State& told = command::state();
+    bool goes = false;                          // the drone goes along with a squad: its circle is no longer where it began
+    for (const command::ZoneState& zone : told.zones)
+    {
+        modernmenu::CardRing ring;
+        ring.x = zone.x;
+        ring.z = zone.z;
+        ring.metres = zone.radius;
+        ring.tone = zone.other ? "foe" : zone.effect == "look" ? "drone" : "jam";
+        ring.what = zone.effect == "look" ? zone.mode : zone.effect;
+        ring.turn = zone.heading;
+        ring.squad = zone.squad;
+        ring.seconds = zone.left > 0 ? command::secondsLeft(zone.left) : 0;
+        ring.key = std::to_string(zone.id);
+        for (const command::route::Place& place : zone.way)
+            ring.way.push_back(std::make_pair(place.x, place.z));
+        ring.end = zone.end;
+        rings.push_back(ring);
+        goes = goes || (!zone.other && zone.effect == "look" && zone.id == command::kDroneZone);
+    }
+    for (const command::LandingState& land : told.landings)
+    {
+        modernmenu::CardRing ring;
+        ring.x = land.x;
+        ring.z = land.z;
+        ring.metres = land.radius;
+        ring.tone = "land";
+        ring.squad = land.squad;
+        ring.room = land.places;
+        ring.seconds = command::secondsLeft(land.left);
+        ring.key = std::to_string(land.group);
+        rings.push_back(ring);
+    }
+    Vec3 drone = { 0.0f, 0.0f, 0.0f };
+    float metres = 0.0f, left = 0.0f;
+    if (!goes && hudManager->droneNow(drone, metres, left))
+    {
+        modernmenu::CardRing ring;
+        ring.x = drone.x;
+        ring.z = drone.z;
+        ring.metres = metres;
+        ring.tone = "drone";
+        ring.key = "own";
+        ring.seconds = static_cast<int>(std::ceil(left));
+        rings.push_back(ring);
+    }
+}
 
 bool offered() { return pages::feature("commandPage") && squading::offered(); }
 
@@ -568,20 +698,65 @@ void sky(bool on, double x, double z, double wide, double high)
     hudManager->setCommanderCameraPosition(Vec2{ now_.x, now_.z });
 }
 
+// As above: a server sends what is where he looks. The picture goes over to where he has aimed; how the ship shakes is not in it.
+bool ship(bool on)
+{
+    world::IPlayer* const player = self();
+    const command::ShipState* mine = 0;
+    for (const command::ShipState& one : command::state().ships)
+        if (on && one.guns && command::secondsLeft(one.left) > 0 && player && player->getIsCommander() && player->getIsAlive() && manager() && hudManager)
+            mine = &one;
+    spawncamera::Ship now_;
+    const double time = now();
+    if (mine)
+    {
+        const command::orbit::Place at = command::orbit::placeAt(orbitOf(*mine), static_cast<float>(command::stateAge()));
+        const float toX = static_cast<float>(mine->aims ? mine->aimX : s.ship ? s.lookX : mine->x), toZ = static_cast<float>(mine->aims ? mine->aimZ : s.ship ? s.lookZ : mine->z);
+        const bool anew = !s.ship || s.shipNumber != mine->id;
+        const float part = anew ? 1.0f : 1.0f - std::exp(-4.0f * static_cast<float>((std::max)(0.0, (std::min)(0.2, time - s.lookAt))));
+        s.shipNumber = mine->id;
+        s.lookAt = time;
+        s.lookX = anew ? toX : s.lookX + (toX - s.lookX) * part;
+        s.lookZ = anew ? toZ : s.lookZ + (toZ - s.lookZ) * part;
+        now_.on = true;
+        now_.x = at.x;
+        now_.z = at.z;
+        now_.y = spawncamera::groundAt(static_cast<float>(mine->x), static_cast<float>(mine->z)) + static_cast<float>(mine->high);
+        now_.toX = s.lookX;
+        now_.toZ = s.lookZ;
+        now_.toY = spawncamera::groundAt(s.lookX, s.lookZ) + 1.0f;
+    }
+    spawncamera::ship(now_);
+    if (now_.on != s.ship && player && manager())
+    {
+        s.ship = now_.on;
+        s.toldX = 1.0e9f;
+        if (now_.on)
+            manager()->setCommanderToOverheadCamMode(player->getId());
+        else
+            manager()->setCommanderToSoldierMode(player->getId());
+    }
+    if (now_.on && time - s.toldAt >= 0.2 && std::fabs(now_.toX - s.toldX) + std::fabs(now_.toZ - s.toldZ) >= 4.0f)
+    {
+        s.toldAt = time;
+        s.toldX = now_.toX;
+        s.toldZ = now_.toZ;
+        hudManager->setCommanderCameraPosition(Vec2{ now_.toX, now_.toZ });
+    }
+    return now_.on;
+}
+
 // How much of it a player wants is his own; what a damaged dish does to the picture is not, and is the same for everybody.
 Backdrop feedNow()
 {
     Backdrop back;
     const int mate = spawncamera::mate();
-    if (!s.sky && mate < 0)
+    if (!s.sky && !s.ship && mate < 0)
         return back;
     static const int s_strength = graphics::settingNamed("camera.look"), s_filter = graphics::settingNamed("camera.filter");
     const std::string strength = graphics::value(s_strength), filter = s.sky ? graphics::value(s_filter) : std::string("day");
     const float much = strength == "none" ? 0.0f : strength == "low" ? 0.45f : 1.0f;
-    float dish = 1.0f;
-    for (const command::PostState& post : command::state().posts)
-        if (post.post == command::PostSatellite && post.total > 0)
-            dish = post.standing > 0 ? 0.01f * post.health : 0.0f;
+    const float torn = command::torn(command::state());
     Feed& feed = back.feed;
     feed.time = static_cast<float>(std::fmod(now(), 3600.0));
     feed.lens = mate >= 0 ? 0.13f * much : 0.0f;
@@ -590,6 +765,16 @@ Backdrop feedNow()
     feed.grey = (mate >= 0 ? 0.22f : 0.35f) * much;
     feed.grain = (mate >= 0 ? 0.075f : 0.055f) * much;
     feed.lines = (mate >= 0 ? 0.09f : 0.12f) * much;
+    if (s.ship)                                 // the picture of a gun camera has no colours, whatever he has chosen
+    {
+        feed.grey = 1.0f;
+        feed.light = 1.12f;
+        feed.corners = (std::max)(feed.corners, 0.2f);
+        feed.grain = (std::max)(feed.grain, 0.05f);
+        feed.lines = (std::max)(feed.lines, 0.08f);
+        back.feeds = true;
+        return back;                            // it is not the dish that brings it
+    }
     if (filter == "night")
     {
         const float green[4] = { 0.35f, 1.0f, 0.45f, 0.92f };
@@ -603,14 +788,13 @@ Backdrop feedNow()
         std::copy(amber, amber + 4, feed.tint);
         feed.light = 1.15f;
     }
-    if (dish < 0.6f)
+    if (torn > 0.0f)
     {
-        feed.torn = dish < 0.25f ? 1.0f : 0.45f;
-        feed.grain = (std::max)(feed.grain, dish < 0.25f ? 0.22f : 0.12f);
+        feed.torn = torn;
+        feed.grain = (std::max)(feed.grain, torn < 1.0f ? 0.12f : 0.22f);
     }
     if (command::state().jam.camera)            // docs/command-assets.md: he looks at a place that the enemy jams, or through somebody who stands in one
     {
-        feed.torn = 1.0f;
         feed.grain = 0.85f;
         feed.grey = 1.0f;
     }
@@ -624,13 +808,13 @@ void levelEnds() { s = State(); }
 bool pointAt(double across, double down, double& x, double& z)
 {
     const viewnow::Sight& seen = viewnow::sight();
-    if (!seen.known || spawncamera::mate() < 0 || !world::objectManager || !(seen.across > 0.01f) || !(seen.down > 0.01f))
+    if (!seen.known || (spawncamera::mate() < 0 && !s.ship) || !world::objectManager || !(seen.across > 0.01f) || !(seen.down > 0.01f))
         return false;
     const float* const m = seen.camera.m;
     const float right = static_cast<float>(2.0 * across - 1.0) / seen.across, up = static_cast<float>(1.0 - 2.0 * down) / seen.down;
     Vec3 way = { m[8] + right * m[0] + up * m[4], m[9] + right * m[1] + up * m[5], m[10] + right * m[2] + up * m[6] };
     const float length = std::sqrt(way.x * way.x + way.y * way.y + way.z * way.z);
-    const float far_ = 1000.0f, step = 2.0f;
+    const float far_ = s.ship ? 3000.0f : 1000.0f, step = 2.0f;
     const Vec3 from = { m[12] + way.x / length, m[13] + way.y / length, m[14] + way.z / length };       // a metre ahead: not himself
     float meets = far_;
     for (float gone = 0.0f; gone < far_; gone += step)
@@ -659,6 +843,8 @@ void frame(bool there)
 {
     if (!there && s.sky)
         sky(false, 0.0, 0.0, 0.0, 0.0);
+    if (!there && s.ship)
+        ship(false);
     s.seen.clear();
     meme::Bf2MenuMapNode* const map = there && hudManager ? hudManager->getMap() : 0;
     if (map && self())
@@ -697,7 +883,7 @@ modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard
     if (now_.commands)
     {
         fillAsks(now_, *player, card.get());
-        fillAssets(now_);
+        fillAssets(now_, help);
         for (const command::AdviceState& one : told.advice)
         {
             modernmenu::CommandAdvice advice;
@@ -782,11 +968,17 @@ void order(const std::vector<int>& squads, int deed, double x, double z)
     }
 }
 
-void use(int asset, double x, double z, const std::vector<int>& notches, int squad)
+static std::string s_pick;                          // which vehicle falls next
+
+void pick(const std::string& vehicle) { s_pick = vehicle; }
+
+void use(int asset, double x, double z, const std::vector<int>& notches, int squad, int heading, const std::vector<std::pair<double, double>>& way)
 {
     if (!hudManager || !self() || !self()->getIsCommander() || asset < 0)
         return;
-    if ((!command::sheets().empty() || squad > 0) && command::state().speaks)       // a server that has such a list takes it with the notches, and says why not
+    const std::string picked = asset == modernmenu::CommandAsset::Vehicle ? s_pick : std::string();
+    s_pick.clear();
+    if ((!command::sheets().empty() || squad > 0 || !picked.empty()) && command::state().speaks)       // a server that has such a list takes it with the notches, and says why not
     {
         const std::size_t place = asset < 5 ? kAssetOfLink[asset] : asset;
         if (asset >= 5 && place >= command::sheets().size())
@@ -796,11 +988,21 @@ void use(int asset, double x, double z, const std::vector<int>& notches, int squ
         order.asset = asset < 5 ? kAssetOfLink[asset] : -1;
         order.own = asset < 5 ? std::string() : command::sheets()[place].id;
         order.follows = squad;
-        order.hasPlace = order.asset != command::AssetScan && squad <= 0;
+        const bool men = asset >= 5 && command::sheets()[place].kind == command::KindReinforce;         // for that squad, but there
+        order.hasPlace = order.asset != command::AssetScan && (squad <= 0 || men);
         order.x = static_cast<float>(x);
         order.y = order.hasPlace ? spawning::groundAt(static_cast<float>(x), static_cast<float>(z)) : 0.0f;
         order.z = static_cast<float>(z);
         order.notches = notches;
+        order.pick = picked;
+        order.heading = heading;
+        for (const std::pair<double, double>& place : way)
+        {
+            command::route::Place one;
+            one.x = static_cast<float>(place.first);
+            one.z = static_cast<float>(place.second);
+            order.way.push_back(one);
+        }
         command::send(order);
         return;
     }
@@ -816,7 +1018,12 @@ void answer(const std::string& ask, bool yes)
         return;
     fillAsks(now_, *player, s_card.get());
     for (const modernmenu::CommandAsk& one : now_.asks)
-        if (one.key == ask)
+        if (one.key == ask && yes && !one.wish.empty())             // the message of the game does not say which one: the server closes the request with it
+        {
+            pick(one.wish);
+            use(one.type, one.x, one.z, std::vector<int>(), 0, -1, std::vector<std::pair<double, double>>());
+        }
+        else if (one.key == ask)
             hudManager->answerRequest(yes, one.squads, one.type, Vec3{ static_cast<float>(one.x), static_cast<float>(one.y), static_cast<float>(one.z) });
 }
 

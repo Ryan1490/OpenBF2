@@ -4,6 +4,7 @@
 #ifndef MENU_MODERN_SETUP_H
 #define MENU_MODERN_SETUP_H
 
+#include "../../Game/Command/DropList.h"
 #include "../../Game/MatchRules.h"
 
 #include <cctype>
@@ -32,6 +33,7 @@ struct GameSetup
     int         minutes = 0;                // 0: no limit
     int         tickets = 100;              // percent
     dice::hfe::matchrules::Rules rules;
+    std::string drops;                      // the vehicles of the commanders on that map, write() of Command/DropList.h; empty: as the map has them
 };
 
 // Co-operative and everything of Solo is with bots, the others are for people: one choice, not two that can disagree.
@@ -44,10 +46,10 @@ inline void chooseMode(GameSetup& setup, const std::string& mode)
 inline bool operator==(const GameSetup& a, const GameSetup& b)
 {
     return a.map == b.map && a.mode == b.mode && a.size == b.size && a.bots == b.bots && a.open == b.open && a.botCount == b.botCount
-        && a.minutes == b.minutes && a.tickets == b.tickets && a.rules == b.rules;
+        && a.minutes == b.minutes && a.tickets == b.tickets && a.rules == b.rules && a.drops == b.drops;
 }
 
-// map:mode:size:bots:count:skill:minutes:tickets:friendly fire:rules:open. Skill and friendly fire are of before the rules.
+// map:mode:size:bots:count:skill:minutes:tickets:friendly fire:rules:open, and :vehicles where there are some. Skill and friendly fire are of before the rules.
 inline std::string textOf(const GameSetup& setup)
 {
     std::string name = setup.map;
@@ -55,7 +57,8 @@ inline std::string textOf(const GameSetup& setup)
         if (letter == ' ')
             letter = '+';
     return name + ":" + setup.mode + ":" + std::to_string(setup.size) + (setup.bots ? ":1:" : ":0:") + std::to_string(setup.botCount) + ":0:"
-         + std::to_string(setup.minutes) + ":" + std::to_string(setup.tickets) + ":0:" + dice::hfe::matchrules::textOf(setup.rules) + (setup.open ? ":1" : ":0");
+         + std::to_string(setup.minutes) + ":" + std::to_string(setup.tickets) + ":0:" + dice::hfe::matchrules::textOf(setup.rules) + (setup.open ? ":1" : ":0")
+         + (setup.drops.empty() ? std::string() : ":" + setup.drops);
 }
 
 inline bool setupOf(const std::string& text, GameSetup& setup)
@@ -87,6 +90,7 @@ inline bool setupOf(const std::string& text, GameSetup& setup)
     setup.tickets = number(7, 1, 1000);
     using namespace dice::hfe::matchrules;
     setup.rules = rulesOf(parts.size() > 9 ? parts[9] : std::string());
+    setup.drops = parts.size() > 11 ? dice::hfe::command::drops::write(dice::hfe::command::drops::matchOf(parts[11])) : std::string();
     if (parts.size() == 9 && parts[8] == "1")
         for (const Rule rule : { HurtSoldiers, HurtVehicles, BlastSoldiers, BlastVehicles })
             setup.rules[rule] = 1;
@@ -306,6 +310,7 @@ inline void recallBots(const Matches& matches, GameSetup& setup)
                 same = &one;
         }
     takeBots(setup, same ? *same : map ? *map : any ? *any : GameSetup());
+    setup.drops = same ? same->drops : map ? map->drops : std::string();        // the vehicles are those of one map
     if (!same && map)
         setup.botCount = -1;                // a number is for one size
 }
@@ -318,6 +323,7 @@ inline void keepBots(Matches& matches, const GameSetup& setup, const std::string
     kept.mode = map == "*" ? "*" : setup.mode;
     kept.size = map == "*" ? 1 : setup.size;
     takeBots(kept, setup);
+    kept.drops = map == "*" ? std::string() : setup.drops;
     for (std::size_t i = matches.maps.size(); i-- > 0;)
         if (matches.maps[i].map == kept.map && matches.maps[i].mode == kept.mode && matches.maps[i].size == kept.size)
             matches.maps.erase(matches.maps.begin() + i);
@@ -371,6 +377,8 @@ inline GameSetup recalled(const GameSetup& saved, const GameSetup& now)
 {
     GameSetup setup = saved;
     setup.map = now.map;
+    if (!dice::hfe::command::drops::alike(dice::hfe::command::drops::matchOf(saved.drops).map, now.map))
+        setup.drops = now.drops;            // it was saved on another map, or says nothing of the vehicles
     if (saved.open != now.open)
     {
         setup.mode = now.mode;
@@ -479,6 +487,7 @@ inline void rulesForList(Matches& matches, const GameSetup& setup)
         one.size = entry.size;
         one.bots = entry.bots;
         one.open = entry.open;
+        one.drops = entry.drops;
         takeBots(one, entry);
         if (one.rules[dice::hfe::matchrules::Rounds] == 0)
             one.rules[dice::hfe::matchrules::Rounds] = 2;

@@ -5,6 +5,10 @@
 //
 // A client only writes to a server that has spoken first, and neither does anything to one that does not know the block.
 
+#include "DropList.h"
+#include "Route.h"
+
+#include <cmath>
 #include <cstdlib>
 #include <iomanip>
 #include <sstream>
@@ -80,6 +84,10 @@ struct PostState { int post = PostGuns; int health = 100; int standing = 0; int 
 struct TimerState { int asset = AssetScan; int left = 0; int whole = 0; int damage = 0; };
 // Of the assets that a mod has written (docs/command-assets.md): its place in what the server has told, how many there are left (-1: no end), why not now.
 struct OwnState { int asset = 0; int left = 0, whole = 0, charges = -1; std::string why; };
+// Of the vehicles that can fall (DropList.h), by their place there: seconds until the next one of it, how many there still are in this round (-1: no end), how many stand on the
+// map, why not now. And what a squad would like to have when it asks for one.
+struct DropState { int place = 0; int left = 0, whole = 0, remain = -1, there = 0; std::string why; };
+struct WishState { int squad = 0; std::string vehicle; };
 struct SquadState
 {
     int squad = 0;
@@ -100,7 +108,40 @@ struct ReachState { int level = 2; int post = 0, link = 0, seconds = 0; bool sta
 // docs/command-assets.md: what is jammed for this player now. camera: the picture that he looks at, from above or through the eyes of somebody.
 struct JamState { bool map = false, lock = false, camera = false; };
 // A jammed place, for who commands, and for the whole side that jams. other: it is the enemy's, and as wide as he is known to be about; left: seconds, -1: not known.
-struct ZoneState { int id = 0; bool other = false; int x = 0, z = 0, radius = 0, left = -1; std::string effect; int squad = 0; };
+// mode: how what looks does so, "sweep", "cone", "pulse" or "steady"; heading: of a cone, degrees from north.
+struct ZoneState { int id = 0; bool other = false; int x = 0, z = 0, radius = 0, left = -1; std::string effect; int squad = 0; std::string mode; int heading = 0;
+    std::string end; std::vector<route::Place> way;         // the way that it flies along, and what it does at the end of it (Route.h)
+};
+
+// The drone of the game on the small map of the game, which knows circles alone: where it looks now, and how wide. A cone is the smallest circle around it. False: it is
+// where the game has it.
+const float kConeHalf = 35.0f;              // degrees to either side: Flights.cpp
+const int kDroneZone = 900000 + AssetDrone; // its number among the zones: beyond those that are counted, and small enough for link::whole
+inline bool droneCircle(const std::vector<ZoneState>& zones, float& x, float& z, float& metres)
+{
+    for (std::size_t i = 0; i < zones.size(); ++i)
+    {
+        const ZoneState& one = zones[i];
+        if (one.other || one.effect != "look" || one.id != kDroneZone || one.radius <= 0)
+            continue;
+        const float turn = 3.14159265f / 180.0f;
+        const bool cone = one.mode == "cone";
+        metres = static_cast<float>(one.radius);
+        if (cone)
+            metres /= 2.0f * std::cos(kConeHalf * turn);
+        x = one.x + (cone ? metres * std::sin(one.heading * turn) : 0.0f);
+        z = one.z + (cone ? metres * std::cos(one.heading * turn) : 0.0f);
+        return true;
+    }
+    return false;
+}
+
+// Where men of his side come out of the sky now (docs/command-assets.md), for those who may: the number of that place to come in, the squad it is for (0: everybody), how
+// many can still come and for how many seconds.
+struct LandingState { int group = 0, squad = 0, x = 0, z = 0, radius = 0, places = 0, left = 0; };
+// What flies about a place for his side and shoots (likewise). asset: its place in the book; x, z, high, wide: metres; angle: where it is on its circle when this is said, in
+// thousandths of a turn, clockwise from north (Orbit.h); speed: metres a second; guns: he is the one who aims; aims: where it shoots now, for the commander.
+struct ShipState { int id = 0, asset = 0, x = 0, z = 0, high = 0, wide = 0, angle = 0, speed = 0, left = 0; bool guns = false, aims = false; int aimX = 0, aimZ = 0; };
 
 struct State
 {
@@ -112,9 +153,13 @@ struct State
     bool measured = false;                  // what the drone of his side sees comes as measurements of the server (docs/ability-radar.md): the map marks nobody by itself
     JamState jam;
     std::vector<ZoneState> zones;
+    std::vector<LandingState> landings;
+    std::vector<ShipState> ships;
     std::vector<PostState> posts;
     std::vector<TimerState> timers;
     std::vector<OwnState> owns;
+    std::vector<DropState> drops;
+    std::vector<WishState> wishes;
     std::vector<SquadState> squads;
     std::vector<BotState> bots;
     std::vector<AdviceState> advice;
@@ -122,6 +167,24 @@ struct State
     std::vector<DownState> downs;
     std::vector<Refusal> refusals;          // of what this client asked for since the last one
 };
+
+// docs/cameras.md: how torn what comes over the satellite dish of a side is, 0 to 1, for the picture of a camera and for its sound alike. Where there is no dish, or the server
+// does not say how it is, both are whole.
+const float kWorn = 0.45f;
+inline float torn(const State& state)
+{
+    if (state.jam.camera)
+        return 1.0f;
+    for (std::size_t i = 0; i < state.posts.size(); ++i)
+    {
+        const PostState& post = state.posts[i];
+        if (post.post != PostSatellite || post.total <= 0)
+            continue;
+        const int health = post.standing > 0 ? post.health : 0;
+        return health < 25 ? 1.0f : health < 60 ? kWorn : 0.0f;
+    }
+    return 0.0f;
+}
 
 inline std::string write(const State& state)
 {
@@ -138,7 +201,23 @@ inline std::string write(const State& state)
     {
         const ZoneState& one = state.zones[i];
         out << "zone " << one.id << ' ' << (one.other ? "other" : "own") << ' ' << one.x << ' ' << one.z << ' ' << one.radius << ' ' << one.left << ' ' << word(one.effect) << ' '
-            << one.squad << '\n';
+            << one.squad;
+        if (!one.mode.empty() || !one.way.empty())
+            out << ' ' << word(one.mode) << ' ' << one.heading;
+        if (!one.way.empty())
+            out << ' ' << word(one.end) << ' ' << route::write(one.way);
+        out << '\n';
+    }
+    for (std::size_t i = 0; i < state.landings.size(); ++i)
+    {
+        const LandingState& one = state.landings[i];
+        out << "land " << one.group << ' ' << one.squad << ' ' << one.x << ' ' << one.z << ' ' << one.radius << ' ' << one.places << ' ' << one.left << '\n';
+    }
+    for (std::size_t i = 0; i < state.ships.size(); ++i)
+    {
+        const ShipState& one = state.ships[i];
+        out << "ship " << one.id << ' ' << one.asset << ' ' << one.x << '/' << one.z << ' ' << one.high << ' ' << one.wide << ' ' << one.angle << ' ' << one.speed << ' ' << one.left << ' '
+            << (one.guns ? 1 : 0) << ' ' << (one.aims ? 1 : 0) << ' ' << one.aimX << '/' << one.aimZ << '\n';
     }
     if (state.reach.post > 0)
         out << "reach " << state.reach.level << ' ' << state.reach.post << ' ' << state.reach.link << ' ' << state.reach.seconds << ' ' << (state.reach.stands ? 1 : 0) << ' '
@@ -151,6 +230,11 @@ inline std::string write(const State& state)
             << state.timers[i].damage << '\n';
     for (std::size_t i = 0; i < state.owns.size(); ++i)
         out << "own " << state.owns[i].asset << ' ' << state.owns[i].left << ' ' << state.owns[i].whole << ' ' << state.owns[i].charges << ' ' << word(state.owns[i].why) << '\n';
+    for (std::size_t i = 0; i < state.drops.size(); ++i)
+        out << "drop " << state.drops[i].place << ' ' << state.drops[i].left << ' ' << state.drops[i].whole << ' ' << state.drops[i].remain << ' ' << state.drops[i].there << ' '
+            << word(state.drops[i].why) << '\n';
+    for (std::size_t i = 0; i < state.wishes.size(); ++i)
+        out << "wish " << state.wishes[i].squad << ' ' << word(state.wishes[i].vehicle) << '\n';
     for (std::size_t i = 0; i < state.squads.size(); ++i)
     {
         const SquadState& one = state.squads[i];
@@ -186,7 +270,7 @@ inline std::vector<std::string> wordsOf(const std::string& line)
     std::vector<std::string> words;
     std::istringstream in(line);
     std::string one;
-    while (words.size() < 12 && in >> one)
+    while (words.size() < 16 && in >> one)
         words.push_back(one);
     return words;
 }
@@ -198,6 +282,12 @@ inline bool whole(const std::string& text, int& value)
         return false;
     value = static_cast<int>(read);
     return true;
+}
+// "-120/340"
+inline bool pair(const std::string& text, int& x, int& z)
+{
+    const std::string::size_type stroke = text.find('/');
+    return stroke != std::string::npos && whole(text.substr(0, stroke), x) && whole(text.substr(stroke + 1), z);
 }
 // Without a break: more than one number is all or nothing.
 inline bool wholes(const std::vector<std::string>& words, std::size_t from, int* const* values, std::size_t count)
@@ -249,7 +339,33 @@ inline bool read(const std::string& text, State& state)
             one.other = words[2] == "other";
             one.effect = words[7] == "-" ? std::string() : words[7];
             if (link::whole(words[1], one.id) && link::wholes(words, 3, values, 4) && link::whole(words[8], one.squad) && one.radius > 0 && next.zones.size() < 8)
+            {
+                if (words.size() >= 11 && link::whole(words[10], one.heading))
+                    one.mode = words[9] == "-" ? std::string() : words[9];
+                if (words.size() >= 13 && route::read(words[12], one.way))
+                    one.end = words[11];
                 next.zones.push_back(one);
+            }
+        }
+        else if (what == "land" && words.size() >= 8)
+        {
+            LandingState one;
+            int* const values[] = {&one.group, &one.squad, &one.x, &one.z, &one.radius, &one.places, &one.left};
+            if (link::wholes(words, 1, values, 7) && one.group > 0 && one.squad >= 0 && one.places > 0 && next.landings.size() < 8)
+                next.landings.push_back(one);
+        }
+        else if (what == "ship" && words.size() >= 12)
+        {
+            ShipState one;
+            int guns = 0, aims = 0;
+            int* const values[] = {&one.high, &one.wide, &one.angle, &one.speed, &one.left, &guns, &aims};
+            if (link::whole(words[1], one.id) && link::whole(words[2], one.asset) && link::pair(words[3], one.x, one.z) && link::wholes(words, 4, values, 7)
+                && link::pair(words[11], one.aimX, one.aimZ) && one.wide > 0 && one.asset >= 0 && next.ships.size() < 8)
+            {
+                one.guns = guns != 0;
+                one.aims = aims != 0;
+                next.ships.push_back(one);
+            }
         }
         else if (what == "reach" && words.size() >= 8)
         {
@@ -293,6 +409,21 @@ inline bool read(const std::string& text, State& state)
             one.why = words[5] == "-" ? std::string() : words[5];
             if (link::wholes(words, 1, values, 4) && one.asset >= 0)
                 next.owns.push_back(one);
+        }
+        else if (what == "drop" && words.size() >= 7)
+        {
+            DropState one;
+            int* const values[] = {&one.place, &one.left, &one.whole, &one.remain, &one.there};
+            one.why = words[6] == "-" ? std::string() : words[6];
+            if (link::wholes(words, 1, values, 5) && one.place >= 0 && one.place < static_cast<int>(drops::kMost) && next.drops.size() < drops::kMost)
+                next.drops.push_back(one);
+        }
+        else if (what == "wish" && words.size() >= 3)
+        {
+            WishState one;
+            one.vehicle = words[2];
+            if (link::whole(words[1], one.squad) && one.squad > 0 && one.squad < 10 && drops::isVehicle(one.vehicle) && next.wishes.size() < 9)
+                next.wishes.push_back(one);
         }
         else if (what == "squad" && words.size() >= 8)
         {
@@ -353,7 +484,7 @@ inline bool read(const std::string& text, State& state)
 
 // ---- an order, client to server
 
-enum OrderKind { OrderNothing, OrderToSquad, OrderToBot, OrderStance, OrderRole, OrderAdvice, OrderFirst, OrderKeep, OrderAsset };
+enum OrderKind { OrderNothing, OrderToSquad, OrderToBot, OrderStance, OrderRole, OrderAdvice, OrderFirst, OrderKeep, OrderAsset, OrderWish };
 const int kEveryone = -1;
 
 struct Order
@@ -371,8 +502,11 @@ struct Order
     int post = PostGuns;                    // OrderFirst
     int asset = AssetScan;                  // OrderAsset; -1: one of the mod, by its name
     std::string own;
-    int follows = 0;                        // a squad that it goes along with, instead of a place
-    std::vector<int> notches;               // of its dials, in their order; what is not there stands as the mod has set it
+    int follows = 0;                        // a squad that it goes along with, instead of a place; with a place: the squad it is for
+    std::vector<int> notches;               // of its dials, in their order; what is not there, or -1, stands as the mod has set it
+    int heading = -1;                       // degrees from north, clockwise, where it looks; -1: he has not said it
+    std::vector<route::Place> way;          // of what flies along one: all of its places, and the first one is the place above
+    std::string pick;                       // of a vehicle: which one, "v=ustnk_m1a2"; empty: the first one that is ready. OrderWish: the one that his squad would like; empty: any
 };
 
 namespace link {
@@ -431,7 +565,7 @@ inline bool notches(const std::string& text, std::vector<int>& all)
     while (std::getline(in, one, ','))
     {
         int notch = 0;
-        if (all.size() >= 4 || !whole(one, notch) || notch < 0 || notch > 7)
+        if (all.size() >= 6 || !whole(one, notch) || notch < -1 || notch > 999)
             return false;
         all.push_back(notch);
     }
@@ -505,10 +639,23 @@ inline bool read(const std::string& line, Order& order)
         next.asset = numberOf(assetName, kAssets, words[1]);
         if (next.asset < 0 && link::isName(words[1]))
             next.own = words[1];
-        const bool dials = count >= 3 && words[count - 1].find('/') == std::string::npos && words[count - 1][0] != 's';     // "1,0,2", the last word: a place has strokes
-        const std::size_t told = dials ? count - 1 : count;
+        const bool dials = count >= 3 && words[count - 1].find('/') == std::string::npos && std::string("-0123456789").find(words[count - 1][0]) != std::string::npos;      // "1,0,2", the last word: a place has strokes
+        std::size_t told = dials ? count - 1 : count;
+        const bool picks = told >= 4 && words[told - 1].compare(0, 2, "v=") == 0;
+        next.pick = picks ? words[told - 1].substr(2) : std::string();
+        told -= picks ? 1 : 0;
+        told -= told >= 4 && route::read(words[told - 1], next.way) ? 1 : 0;
+        const bool turned = told >= 4 && words[told - 1].size() > 1 && words[told - 1][0] == 'h' && link::whole(words[told - 1].substr(1), next.heading) && next.heading >= 0 && next.heading < 360;
+        told -= turned ? 1 : 0;
         good = (next.asset >= 0 || !next.own.empty()) && (told >= 3 ? link::place(words[2], next) || link::squad(words[2], next.follows) : next.asset == AssetScan)
-               && (!dials || link::notches(words[count - 1], next.notches));
+               && (told < 4 || (next.hasPlace && link::squad(words[3], next.follows))) && (!dials || link::notches(words[count - 1], next.notches))
+               && (!picks || (next.asset == AssetVehicle && drops::isVehicle(next.pick)));
+    }
+    else if (what == "wish")
+    {
+        next.kind = OrderWish;
+        next.pick = words[1] == "-" ? std::string() : words[1];
+        good = next.pick.empty() || drops::isVehicle(next.pick);
     }
     if (good)
         order = next;
@@ -546,11 +693,18 @@ inline std::string write(const Order& order)
     case OrderFirst: out << "first " << postName(order.post); break;
     case OrderAsset:
         out << "asset " << (order.own.empty() ? std::string(assetName(order.asset)) : order.own) << at.str();
-        if (order.follows > 0 && !order.hasPlace)
+        if (order.follows > 0)
             out << " s" << order.follows;
+        if (order.heading >= 0 && order.hasPlace)
+            out << " h" << order.heading % 360;
+        if (order.way.size() > 1 && order.hasPlace)
+            out << ' ' << route::write(order.way);
+        if (!order.pick.empty() && order.hasPlace)
+            out << " v=" << order.pick;
         for (std::size_t i = 0; i < order.notches.size(); ++i)
             out << (i ? "," : " ") << order.notches[i];
         break;
+    case OrderWish: out << "wish " << word(order.pick); break;
     }
     return out.str();
 }
@@ -558,8 +712,8 @@ inline std::string write(const Order& order)
 // What an order is called in a refusal.
 inline const char* orderName(int kind)
 {
-    static const char* const names[] = {"nothing", "squad", "bot", "stance", "role", "advice", "first", "keep", "asset"};
-    return kind >= 0 && kind < 9 ? names[kind] : "nothing";
+    static const char* const names[] = {"nothing", "squad", "bot", "stance", "role", "advice", "first", "keep", "asset", "wish"};
+    return kind >= 0 && kind < 10 ? names[kind] : "nothing";
 }
 
 // ---- how many orders a player may give: `rate` a second, `most` in a row

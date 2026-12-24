@@ -28,7 +28,11 @@ UniquePtr<LayoutBox> FlexFormattingContext::Format(ContainerBox* parent_containe
 	if (override_initial_box)
 		box = *override_initial_box;
 	else
+	{
 		LayoutDetails::BuildBox(box, containing_block, element, BuildBoxMode::Block);
+		if (StaysAsItIs(element, box))
+			return nullptr;
+	}
 
 	// Start with any auto-scrollbars off.
 	flex_container_box->ResetScrollbars(box);

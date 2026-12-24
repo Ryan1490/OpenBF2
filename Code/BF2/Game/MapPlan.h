@@ -78,6 +78,9 @@ std::string outsideRuns(const std::string& scripts, const std::function<std::str
 // them, in the order in which it runs. Co-operative always takes those of 16 players. Negative: not told.
 int ticketsOf(const std::string& scripts, const std::string& mode, int size, int team);
 
+// Each line of a script as it stands there: the command, and its words without their quotes. Comments are left out.
+void eachWords(const std::string& text, const std::function<void(const std::string& what, const std::vector<std::string>& with)>& line);
+
 // Out of the name of a vehicle, for those whose .tweak says nothing. Empty: a gun, a kit, a crate.
 std::string kindOf(const std::string& vehicle);
 std::string kindOfType(int vehicleHudType);                         // empty: none of those that one drives

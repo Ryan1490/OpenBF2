@@ -10,6 +10,7 @@
 #include "../../../Platform/X87Compat.h"
 #include "../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
 #include "../Game/TriggerManager.h"
+#include "DeviationComponents/TargetDeviationComp.h"
 #include "FireComponents/FireComp.h"
 #include "AmmoComponents/AmmoComp.h"           // IWeaponAmmoComp - the typed ammo delegates
 #include "AnimationComponents/AnimationComp.h"
@@ -2646,10 +2647,28 @@ int GenericFireArm::getReloadState()
     return 0;
 }
 
+void GenericFireArm::setOwnRate(float seconds)
+{
+    if (m_fireComp)
+        static_cast<FireComp*>(m_fireComp)->setOwnRate(seconds);
+}
+
+void GenericFireArm::ownBurst(int& shells, float& every) const
+{
+    if (m_fireComp)
+        static_cast<const FireComp*>(m_fireComp)->templateBurst(shells, every);
+}
+
 void GenericFireArm::setOwnBurst(int shells)
 {
     if (m_fireComp)
         static_cast<FireComp*>(m_fireComp)->setOwnBurst(shells);
+}
+
+float GenericFireArm::ownSpread() const
+{
+    const TargetDeviationComp* const around = dynamic_cast<const TargetDeviationComp*>(m_deviationComp);
+    return around ? around->ownRadius() : 0.0f;
 }
 
 int GenericFireArm::getBurstSize() const

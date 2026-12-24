@@ -10,6 +10,7 @@
 #include <windows.h>
 #include <d3d9.h>
 
+#include "../../BF2/Menu/Modern/ModernMenuWords.h"
 #include "../../BF2/RendDX9/PageFade.h"
 #include "../../BF2/RendDX9/SoftBackground.h"
 #include "../../BF2/Game/Career/Awards.h"
@@ -27,6 +28,7 @@
 #include <cstdlib>
 #include <map>
 #include <set>
+#include <sstream>
 
 namespace graphics = dice::hfe::graphics;
 
@@ -148,7 +150,7 @@ public:
             const std::string group = one.group;
             static const std::map<std::string, std::string> tabs = {        // as ModernMenuBridge.cpp has them
                 { "screen", "display" }, { "rate", "display" }, { "renderer", "display" }, { "edges", "graphics" }, { "distance", "graphics" }, { "shadows", "graphics" },
-                { "light", "graphics" }, { "weather", "graphics" }, { "pictures", "maps" }, { "entering", "maps" }, { "card", "maps" }, { "bots", "maps" },
+                { "light", "graphics" }, { "weather", "graphics" }, { "pictures", "maps" }, { "entering", "maps" }, { "card", "maps" }, { "chief", "maps" }, { "bots", "maps" },
                 { "hud", "hud" }, { "pointer", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
                 { "style", "menu" }, { "colours", "menu" }, { "page", "menu" }, { "spawn", "menu" }, { "places", "menu" }, { "view", "hud" }, { "free", "hud" }, { "field", "hud" } };
             if (!tabs.count(group) || tabs.at(group) != tab)
@@ -345,7 +347,7 @@ private:
             return choices.value(index);
         if (std::string(graphics::setting(index).values) == "1 0" && choices.value(index).empty())
             return "1";
-        const bool style = group == "style" || group == "colours" || group == "card";       // the first value is the usual one
+        const bool style = group == "style" || group == "colours" || group == "card" || group == "chief";       // the first value is the usual one
         const std::string value = graphics::resolved(graphics::setting(index), index, choices,
                                                      places.empty() ? "" : style ? places.front() : places.back(), false, conditions);
         return value.empty() ? "Pause" : value;
@@ -501,6 +503,24 @@ public:
     // Out of the level's own scripts, in @server/<level> of PAGE_GAME_FILES: tweak/<vehicle>.tweak beside them.
     std::string leaving(std::string& level, int& percent) override { level = "Dalian Plant"; percent = 15; return "leave.menu"; }
     int standard(const std::string& rule) override { return rule == "downTime" ? 12 : 1; }
+    std::vector<modernmenu::CardRide> everything;
+    const std::vector<modernmenu::CardRide>& ridesOfMod(bool& done) override
+    {
+        static const char* const all[][3] = { { "rutnk_t90", "T-90", "tank" }, { "gbtnk_challenger", "Challenger 2", "tank" }, { "apc_btr90", "BTR-90", "apc" }, { "gbapc_warrior", "Warrior", "apc" },
+            { "jep_mec_paratrooper", "GAZ-3937 Vodnik", "jeep" }, { "gbjep_landrover", "Land Rover", "jeep" }, { "ahe_havoc", "Mi-28 Havoc", "attackHelicopter" }, { "chhe_z8", "Z-8", "helicopter" } };
+        done = everything.size() >= 8;
+        if (!done && shown)
+        {
+            modernmenu::CardRide one;
+            one.vehicle = all[everything.size()][0];
+            one.name = all[everything.size()][1];
+            one.kind = all[everything.size()][2];
+            for (const modernmenu::CardRide& ride : shown->rides)
+                one.icon = ride.kind == one.kind ? ride.icon : one.icon;
+            everything.push_back(one);
+        }
+        return everything;
+    }
     std::shared_ptr<const modernmenu::MapCard> card(const modernmenu::GameSetup& chosen) override
     {
         modernmenu::GameSetup setup = chosen;
@@ -511,7 +531,13 @@ public:
             return shown;
         const auto whole = [this](const std::string& path) { std::string data; return readFile(path, data) ? data : std::string(); };
         modernmenu::CardFiles from;
-        from.level = [&](const std::string& path) { return whole("@server/" + setup.map + "/" + path); };
+        from.level = [&](const std::string& path) {
+            std::string text = whole("@server/" + setup.map + "/" + path);
+            if (const char* const lines = path == "Init.con" ? std::getenv("PAGE_DROP_LINES") : 0)          // "gameLogic.addTeamDropVehicle 2 ustnk_m1a2;..."
+                for (const std::string& one : modernmenu::cut(lines, ';'))
+                    text += "\n" + one;
+            return text;
+        };
         from.game = whole;
         from.tweak = [&](const std::string& vehicle) { return whole("tweak/" + vehicle + ".tweak"); };
         from.picture = [&](std::string path) {
@@ -619,6 +645,61 @@ public:
     bool commandLeads = true, commandLost = false;
     int  commandFar = -1;                   // the level of CommandScreen::Near, -1: he may go where he likes
     bool commandOwn = false;                // the mod has written assets of its own
+    bool commandLands = false;                          // men out of the sky: one is open, and he can have another
+    bool commandShips = false;                          // something flies for him and shoots
+    bool commandRanges = false;                         // the dials of the engine, that go by the wheel
+    std::string commandLooks;                           // how his drone does so: "cone", "pulse", "steady"
+    std::string commandRoute;                           // how the dial of its way stands: "once", "back", "loop"
+    bool commandFlies = false;                          // it flies along one
+    bool lives = false;                                 // a full match, in which everybody goes somewhere: what the pages cost while it does
+    static double seconds()
+    {
+        LARGE_INTEGER now, second;
+        QueryPerformanceCounter(&now);
+        QueryPerformanceFrequency(&second);
+        return static_cast<double>(now.QuadPart) / second.QuadPart;
+    }
+    static void walk(int who, double& x, double& z, double& turn)
+    {
+        const double at = seconds() * (0.05 + 0.004 * (who % 11)) + 0.7 * who, wide = 60.0 + 13.0 * (who % 17);
+        x = -180.0 + 41.0 * (who % 13) + wide * std::sin(at);
+        z = -160.0 + 37.0 * (who % 9) + wide * std::cos(at);
+        turn = 57.29578 * std::atan2(std::cos(at), -std::sin(at));
+    }
+    void whereNow(std::vector<modernmenu::CardStand>& all) override
+    {
+        for (modernmenu::CardStand& one : all)
+            if ((one.there = lives && one.player != modernmenu::CardStand::kSelf))
+                walk(one.thing ? static_cast<int>(one.thing) - 1000 : one.player >= 1000 ? one.player - 1000 : one.player / 10 - 1, one.x, one.z, one.turn);
+    }
+    static std::vector<modernmenu::CardPerson> crowd(int friends, int rides, int foes, const std::string& icon)
+    {
+        std::vector<modernmenu::CardPerson> all;
+        for (int i = 0; i < friends + rides + foes; ++i)
+        {
+            double turn = 0.0;
+            const bool foe = i >= friends + rides, ride = i >= friends && !foe;
+            if (std::sin(seconds() * 0.9 + 1.7 * i) > 0.75)         // he is dead for a while: those behind him move up in the list
+                continue;
+            modernmenu::CardPerson one(0.0, 0.0, "", foe ? modernmenu::CardPerson::Enemy : ride ? modernmenu::CardPerson::Ride : i % 6 ? modernmenu::CardPerson::Ally : modernmenu::CardPerson::Own);
+            walk(i, one.x, one.z, turn);
+            one.id = (ride ? "v" : foe ? "e" : "p") + std::to_string(i);
+            if (ride || foe)
+                one.thing = 1000 + i;
+            else
+                one.player = 1000 + i;
+            one.turns = !foe;
+            one.turn = turn;
+            one.name = "Somebody " + std::to_string(i);
+            one.state = "Medic";
+            one.squad = i % 9 + 1;
+            one.health = 0.5 + 0.5 * std::sin(seconds() * 0.3 + i);
+            one.icon = ride ? icon : std::string();
+            all.push_back(one);
+        }
+        return all;
+    }
+    bool commandShip(bool on) override { return on && commandShips; }
     bool commandJams = false, commandDark = false;      // there is a drone that jams, and one is up; the enemy jams his map
     modernmenu::CommandScreen commandScreen() override
     {
@@ -720,7 +801,104 @@ public:
             now.assets.back().title = "Paratroopers";
             now.assets.back().why = "few";
         }
+        if (commandRanges)
+        {
+            const auto range = [](const char* name, double least, double most, double step, double low, double high, double own) {
+                modernmenu::CommandDial one;
+                one.name = name;
+                one.start = -1;
+                one.least = least, one.most = most, one.step = step, one.low = low, one.high = high, one.own = own;
+                return one;
+            };
+            const auto words = [](const char* name, std::vector<std::string> notches, std::vector<double> times) {
+                modernmenu::CommandDial one;
+                one.name = name;
+                one.notches = notches;
+                one.times = times;
+                return one;
+            };
+            now.assets[0].dials = { range("shells", 1, 60, 1, 0.4, 2.7, 21), range("radius", 15, 150, 5, 1.4, 1, 50), range("rhythm", 0.5, 6, 0.5, 1.2, 0.9, 1.5) };
+            now.assets[0].wait = 30.0;
+            now.assets[0].radius = 50.0;
+            now.assets[1].dials = { words("mode", { "sweep", "cone", "pulse", "steady" }, { 1, 1, 0.8, 2 }), words("path", { "still", "once", "back", "loop" }, { 1, 1.3, 1.3, 1.3 }), range("radius", 40, 300, 10, 0.5, 2.6, 100), range("duration", 10, 90, 5, 0.5, 2.4, 35),
+                                    words("targets", { "all", "foot", "ground", "air" }, { 1, 0.8, 0.8, 0.8 }) };
+            now.assets[1].left = now.assets[1].running = 0;
+            now.assets[1].wait = 25.0;
+            now.assets[1].runsFirst = true;
+            now.assets[1].radius = 100.0;
+            now.assets[1].follow = 1.5;
+            now.assets[1].speed = 22.0;
+            now.assets[1].dials[1].start = commandRoute == "once" ? 1 : commandRoute == "back" ? 2 : commandRoute == "loop" ? 3 : 0;
+            now.assets[1].dials[3].own = 30.0;
+            now.assets[2].left = 0;
+            now.assets[2].dials = { range("duration", 4, 40, 1, 0.6, 2.8, 10) };
+            now.assets[2].wait = 20.0;
+            now.assets[2].runsFirst = true;
+        }
+        if (commandRides)                       // the vehicles that a map lets fall, one of each state
+        {
+            static const struct { const char* vehicle; const char* name; const char* icon; const char* why; int left, remain, there; } all[] = {
+                { "usjep_hmmwv", "HMMWV", "jeep", "", 0, -1, 1 }, { "usapc_lav25", "LAV-25", "APC", "", 0, 3, 0 }, { "ustnk_m1a2", "M1A2 Abrams", "Tank", "cooldown", 134, 1, 0 },
+                { "usaav_m6", "M6 Linebacker", "AAVehicle", "there", 0, 1, 1 }, { "ustnk_m1a1", "M1A1", "Tank", "empty", 0, 0, 0 } };
+            for (const auto& one : all)
+            {
+                modernmenu::CommandRide ride;
+                ride.vehicle = one.vehicle;
+                ride.name = one.name;
+                ride.icon = std::string("game:Menu/HUD/Texture/Ingame/Vehicles/Icons/Minimap/mini_") + one.icon + ".dds";
+                ride.why = one.why;
+                ride.left = one.left;
+                ride.remain = one.remain;
+                ride.there = one.there;
+                for (modernmenu::CommandAsset& asset : now.assets)
+                    if (asset.number == modernmenu::CommandAsset::Vehicle)
+                    {
+                        asset.left = asset.running = 0;
+                        asset.damage = 0;
+                        asset.dials.clear();
+                        asset.rides.push_back(ride);
+                    }
+            }
+        }
         now.jammed = commandDark;
+        if (lives)
+        {
+            static const char* const kNames[] = { "Alpha", "Bravo", "Charlie", "Delta", "Echo", "Foxtrot", "Golf", "Hotel", "India" };
+            now.squads.clear();
+            for (int i = 0; i < 9; ++i)
+            {
+                double x, z, turn;
+                walk(i, x, z, turn);
+                std::vector<double> health;
+                for (int k = 0; k < 6; ++k)
+                    health.push_back(std::max(0.0, 0.6 + 0.5 * std::sin(seconds() * (0.4 + 0.07 * k) + i)));
+                squad(i + 1, kNames[i], health, x, z, i % 2 ? "take" : "move", "Power Plant", 1, 0);
+                now.squads.back().duty.metres = static_cast<int>(std::fabs(x) + std::fabs(z));
+                now.squads.back().duty.kind = 4 + i % 2;
+                now.squads.back().duty.x = 160.0 - 40.0 * i;
+                now.squads.back().duty.z = -140.0 + 30.0 * i;
+                now.squads.back().duty.place = "Power Plant";
+            }
+            now.people = crowd(31, 8, 14, "images/order_ship.png");
+        }
+        if (commandShips)
+        {
+            asset(9, "ship", 392, 420, 48, false);
+            now.assets.back().title = "AC-130";
+            now.assets.back().aims = true;
+            now.assets.back().lasts = 60.0;
+            now.assets.back().wait = 420.0;
+        }
+        if (commandLands)
+        {
+            asset(8, "land", 0, 0, 0, false);
+            now.assets.back().title = "command.asset.paradrop";
+            now.assets.back().hint = "command.paradrop.hint";
+            now.assets.back().men = true;
+            now.assets.back().lasts = 45.0;
+            now.assets.back().wait = 180.0;
+            now.assets.back().radius = 25.0;
+        }
         if (commandJams)                        // docs/command-assets.md, The jammer
         {
             const auto dial = [](const char* name, std::vector<std::string> notches, std::vector<double> times, int start) {
@@ -845,7 +1023,49 @@ public:
             ring.what.clear();
             ring.squad = ring.seconds = 0;
         }
+        if (commandFlies && ring.tone == "drone")
+        {
+            ring.way = { { -160.0, 60.0 }, { 40.0, -70.0 }, { 190.0, -60.0 }, { 260.0, 160.0 } };
+            ring.end = commandRoute.empty() ? "once" : commandRoute;
+        }
+        if (!commandLooks.empty() && ring.tone == "drone")
+        {
+            ring.what = commandLooks;
+            ring.turn = 60.0;
+            ring.metres = commandLooks == "cone" ? 220.0 : 110.0;
+        }
         now.rings.push_back(ring);
+        if (commandShips)
+        {
+            ring = modernmenu::CardRing();
+            ring.x = 60.0;
+            ring.z = 20.0;
+            ring.metres = 420.0;
+            ring.tone = "ship";
+            ring.seconds = 48;
+            now.rings.push_back(ring);
+            ring.x = 120.0;
+            ring.z = -40.0;
+            ring.metres = 12.0;
+            ring.tone = "fire";
+            now.rings.push_back(ring);
+            modernmenu::CardPerson one(60.0 - 520.0, 20.0 + 300.0, std::string(), modernmenu::CardPerson::Ride);
+            one.icon = "images/order_ship.png";
+            one.key = "ship1";
+            now.people.push_back(one);
+        }
+        if (commandLands)
+        {
+            ring = modernmenu::CardRing();
+            ring.x = 260.0;
+            ring.z = 120.0;
+            ring.metres = 25.0;
+            ring.tone = "land";
+            ring.squad = 3;
+            ring.room = 4;
+            ring.seconds = 32;
+            now.rings.push_back(ring);
+        }
         modernmenu::FieldMessage told;
         told.tone = "good";
         told.who = "2 Bravo";
@@ -1158,6 +1378,7 @@ public:
         }
         return now;
     }
+    bool commandRides = false;
     int fieldTurns = 0;                         // 1: a leader has opened the wheel of the orders, 2: a commander
     modernmenu::FieldWheel fieldWheel() override
     {
@@ -1185,6 +1406,26 @@ public:
             one.name = name;
             one.left = left[i++];
             now.meansOf.push_back(one);
+        }
+        if (commandRides)                       // the mouse is on the vehicles
+        {
+            now.deed = -1;
+            now.means = 3;
+            now.x = 0.94;
+            now.y = 0.68;
+            int k = 0;
+            for (const modernmenu::CommandAsset& asset : commandScreen().assets)
+                for (const modernmenu::CommandRide& ride : asset.rides)
+                {
+                    modernmenu::FieldRide one;
+                    one.name = ride.name;
+                    one.icon = ride.icon;
+                    one.why = ride.why;
+                    one.left = ride.left;
+                    one.remain = ride.remain;
+                    one.on = k++ == 1;
+                    now.rides.push_back(one);
+                }
         }
         now.kind = "flag2";
         now.target = "Reactors";
@@ -1271,6 +1512,18 @@ public:
         now.mayEnd = spawnAlive || spawnDown;
         now.mayRoam = !now.mayEnd;
         now.jammed = commandDark && spawnAlive;
+        if (commandFlies)
+        {
+            modernmenu::CardRing ring;
+            ring.x = 60.0;
+            ring.z = -72.0;
+            ring.metres = 100.0;
+            ring.tone = "drone";
+            ring.seconds = 22;
+            ring.way = { { -160.0, 60.0 }, { 40.0, -70.0 }, { 190.0, -60.0 }, { 260.0, 160.0 } };
+            ring.end = commandRoute.empty() ? "once" : commandRoute;
+            now.air.push_back(ring);
+        }
         now.mayClose = true;
         now.alone = spawnByItself;
         for (int i = 0; i < 9; ++i)
@@ -1289,6 +1542,8 @@ public:
                 one.icon = now.card->vehicles.empty() ? std::string() : now.card->vehicles[0].icon;
             now.people.push_back(one);
         }
+        if (lives)
+            now.people = crowd(31, 8, 0, now.card->vehicles.empty() ? std::string() : now.card->vehicles[0].icon);
         now.chosen = spawnClassNow;
         struct Thing { int slot; const char* id; const char* name; const char* icon; double weight; const char* why; };
         static const Thing kThings[] = {
@@ -1330,6 +1585,17 @@ public:
                     slot.fits.push_back({ name, name, "", name == "silencer" || name == "Muzzle brake" ? "barrel" : name == "foregrip" || name == "bipod" ? "under" : "optic",
                                           name == "PSO-1" ? "spawn.locked" : "", spawnFits.count(name) != 0 });
                 }
+        if (commandLands)
+        {
+            modernmenu::SpawnPlace place;
+            place.group = 200;
+            place.room = 4;
+            place.left = 32;
+            place.x = 260.0;
+            place.z = 120.0;
+            place.icon = "images/order_land.png";
+            now.places.push_back(place);
+        }
         int group = 1;
         for (const modernmenu::CardFlag& flag : now.card->flags)
             if (flag.team == now.side)
@@ -1593,18 +1859,29 @@ public:
         setup.size = layoutSize;
         return true;
     }
-    void showOnCard(const std::string& part, bool on) override
+    void commandUse(int asset, double x, double z, const std::vector<int>& notches, int squad, int heading, const std::vector<std::pair<double, double>>& way) override
     {
-        const std::size_t at = hidden.find(part);
-        if (on && at != std::string::npos)
-            hidden.erase(at, part.size());
-        else if (!on)
-            hidden += "," + part;
+        std::printf("uses %d at %.0f/%.0f, squad %d, heading %d, notches", asset, x, z, squad, heading);
+        for (const int one : notches)
+            std::printf(" %d", one);
+        std::printf(", way of %d:", static_cast<int>(way.size()));
+        for (const std::pair<double, double>& one : way)
+            std::printf(" %.0f/%.0f", one.first, one.second);
+        std::printf("\n");
     }
-    bool cardShows(const std::string& part) override { return hidden.find(part) == std::string::npos; }
+    int cameraVolume(int percent) override { return cameraLoud = percent < 0 ? cameraLoud : percent; }
+    int cameraLoud = 70;
+    void showOnCard(const std::string& setting, const std::string& how) override { shownAs[setting] = how; }
+    std::string cardShows(const std::string& setting) override
+    {
+        const auto chosen = shownAs.find(setting);
+        const int index = graphics::settingNamed(setting);
+        return chosen != shownAs.end() ? chosen->second : index < 0 ? std::string("0") : graphics::words(graphics::setting(index).values).front();
+    }
+    std::map<std::string, std::string> shownAs;
     std::shared_ptr<const modernmenu::MapCard> shown;
     std::map<std::string, std::string> texts;
-    std::string shownKey, hidden = ",hatching,grid,inset,reach", layoutMode = "gpm_coop", levelShown;
+    std::string shownKey, layoutMode = "gpm_coop", levelShown;
     int layoutSize = 64;
     dice::hfe::mapinfo::Plan plan;
     std::vector<dice::hfe::mapinfo::Leg> legs;
@@ -1845,6 +2122,7 @@ int main(int argc, char** argv)
     std::printf("started in %.1f ms\n", 1000.0 * (after.QuadPart - before.QuadPart) / second.QuadPart);
 
     bool field = false;                             // what lies over the match, in place of a page
+    bool checks = false;
     float step = 1.0f;                              // of what fades, in seconds between two frames
     double spent = 0.0, longest = 0.0;
     int frames = 0;
@@ -1922,6 +2200,8 @@ int main(int argc, char** argv)
         else if (action == "lost") around.commandLost = true;
         else if (action == "own") around.commandOwn = true;
         else if (action == "jams") around.commandJams = true;
+        else if (action == "lands") around.commandLands = true;
+        else if (action == "ships") around.commandShips = true;
         else if (action == "dark") around.commandDark = true;
         else if (action == "cut") around.commandCut = true;
         else if (action == "returned") around.commandCut = around.commandBack = true;
@@ -1940,6 +2220,7 @@ int main(int argc, char** argv)
         else if (action == "says") around.fieldSays = 2;
         else if (action == "hits") around.fieldHits = true;
         else if (action == "wheel") around.fieldTurns = 1;
+        else if (action == "rides") around.commandRides = true;
         else if (action == "message") around.fieldTalks = 1;
         else if (action == "radio") around.fieldTalks = 2;
         else if (action == "line") around.fieldTalks = 3;
@@ -1967,7 +2248,9 @@ int main(int argc, char** argv)
             around.layoutMode = with.substr(first + 1, second - first - 1);
             around.layoutSize = std::atoi(with.c_str() + second + 1);
         }
-        else if (action.compare(0, 5, "hide=") == 0) around.hidden = with;
+        else if (action.compare(0, 5, "hide=") == 0)      // of the card: these, and nothing else
+            for (const char* part : { "hatching", "grid", "names", "inset", "vehicles", "light", "later", "assets", "guns", "delays", "poles", "reach", "people" })
+                around.shownAs[std::string("card.") + part] = with.find(part) == std::string::npos ? "1" : "0";
         else if (action == "out") around.who.clear();
         else if (action == "back") std::printf("back: %d\n", ui->back() ? 1 : 0);
         else if (action == "enter") ui->keyDown(VK_RETURN, false, false);
@@ -2044,6 +2327,7 @@ int main(int argc, char** argv)
         else if (action.compare(0, 7, "preset=") == 0) game.choosePreset(with);
         else if (action.compare(0, 5, "move=") == 0) ui->mouseMove(x, y);
         else if (action.compare(0, 6, "click=") == 0) { ui->mouseMove(x, y); draw(1); ui->mouseButton(true); ui->mouseButton(false); }
+        else if (action.compare(0, 7, "rclick=") == 0) { ui->mouseMove(x, y); draw(1); ui->mouseButton(true, 1); ui->mouseButton(false, 1); }
         else if (action.compare(0, 5, "hold=") == 0)
         {
             ui->mouseMove(x, y);
@@ -2071,11 +2355,49 @@ int main(int argc, char** argv)
             ui->mouseButton(false);
             std::printf("slid to %.2f\n", game.slid);
         }
-        else if (action.compare(0, 6, "moves=") == 0)     // a pull of 90 frames in circles from there, then the wheel: what each frame costs
+        else if (action.compare(0, 6, "trace=") == 0)     // held down at the first place and drawn over the others, by a hand that trembles; "release" lets go
         {
+            std::vector<int> all;
+            std::istringstream in(action.substr(6));
+            for (std::string one; std::getline(in, one, ':');)
+                all.push_back(std::atoi(one.c_str()));
+            ui->mouseMove(all[0], all[1]);
+            ui->mouseButton(true);
+            for (std::size_t i = 2; i + 1 < all.size(); i += 2)
+                for (int k = 1; k <= 30; ++k)
+                    ui->mouseMove(all[i - 2] + (all[i] - all[i - 2]) * k / 30 + (k % 3 - 1), all[i - 1] + (all[i + 1] - all[i - 1]) * k / 30 + (k % 2 ? 2 : -2));
+        }
+        else if (action == "release") ui->mouseButton(false);
+        else if (action == "live") around.lives = true;
+        else if (action == "ranges") around.commandRanges = true;
+        else if (action.compare(0, 6, "looks=") == 0) around.commandLooks = with;
+        else if (action.compare(0, 6, "route=") == 0) around.commandRoute = with;
+        else if (action == "flies") around.commandFlies = true;
+        else if (action.compare(0, 5, "show=") == 0)       // "show=card.ways:1": as the list of the map sets it
+            around.shownAs[with.substr(0, with.find(':'))] = with.substr(with.find(':') + 1);
+        else if (action.compare(0, 6, "ctrl=") == 0) ui->mouseWheel(static_cast<float>(std::atof(with.c_str())), true);
+        else if (action == "check") checks = true;      // after everything from here on: nothing was forgotten in laying it out
+        else if (action.compare(0, 6, "moves=") == 0)     // nothing, a pull of 90 frames in circles from there, then the wheel: what each frame costs
+        {
+            const auto told = [](const char* name, std::vector<double> each) {
+                double sum = 0.0;
+                for (const double one : each)
+                    sum += one;
+                std::sort(each.begin(), each.end());
+                std::printf("%s: %.2f ms per frame, middle %.2f, one of 20 above %.2f, worst %.2f\n", name, sum / each.size(), each[each.size() / 2], each[each.size() * 19 / 20], each.back());
+            };
+            std::vector<double> still;
+            for (int i = 0; i < 240; ++i)
+            {
+                const double already = spent;
+                draw(1);
+                still.push_back(spent - already);
+                Sleep(4);
+            }
+            told("still", still);
             for (int part = 0; part < 2; ++part)
             {
-                double sum = 0.0, worst = 0.0;
+                std::vector<double> each;
                 ui->mouseMove(x, y);
                 draw(1);
                 if (part == 0)
@@ -2088,13 +2410,12 @@ int main(int argc, char** argv)
                         ui->mouseWheel(i < 45 ? 1.0f : -1.0f);
                     const double already = spent;
                     draw(1);
-                    sum += spent - already;
-                    worst = std::max(worst, spent - already);
+                    each.push_back(spent - already);
                     Sleep(3);
                 }
                 if (part == 0)
                     ui->mouseButton(false);
-                std::printf("%s: %.2f ms per frame, worst %.2f ms\n", part ? "wheel" : "pull", sum / 90.0, worst);
+                told(part ? "wheel" : "pull", each);
             }
         }
         else if (action.compare(0, 5, "film=") == 0)
@@ -2119,8 +2440,14 @@ int main(int argc, char** argv)
         else { std::printf("unknown action %s\n", action.c_str()); return 2; }
         if (at < actions.size() && actions.compare(at, 5, "film=") == 0)
             continue;                               // it begins with what this has changed
-        Sleep(250);                                 // the page asks the game a few times a second
+        Sleep(checks ? 30 : 250);                   // the page asks the game a few times a second
         draw(3);
+        std::string first;
+        if (checks && ui->layoutDiffers(first))
+        {
+            std::printf("page: after %s it is not laid out as it should be: %s\n", action.c_str(), first.c_str());
+            ++game.complaints;
+        }
     }
     Sleep(600);
     draw(40);

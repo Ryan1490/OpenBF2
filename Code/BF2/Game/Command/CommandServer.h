@@ -48,6 +48,8 @@ bool squadSees(int team);                       // the same for who waits to com
 int  cameras();
 void setCameras(int how);
 
+bool isInside(const Vec3& at);                  // of where one may fight on this level
+
 void received(int connection, const unsigned char* data, unsigned int size);        // a kOrderBlock
 
 } // namespace command

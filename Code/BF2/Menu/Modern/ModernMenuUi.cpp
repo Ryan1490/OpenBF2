@@ -472,13 +472,14 @@ public:
         const double laid = SystemInterface::seconds();
         const bool drawn = render(width, height);
         const double ended = SystemInterface::seconds();
-        static const bool s_traced = std::getenv("OPENBF2_MENU_TRACE") != nullptr;
-        if (s_traced)
+        static const char* const s_trace = std::getenv("OPENBF2_MENU_TRACE");       // above 1: the milliseconds from which one is told
+        static const double s_slow = !s_trace ? 0.25 : std::atof(s_trace) > 1.0 ? std::atof(s_trace) / 1000.0 : 0.02;
+        if (s_trace)
             tracePace(static_cast<int>(page), begun, told, laid, ended);
-        if (ended - begun > (s_traced ? 0.02 : 0.25))
+        if (ended - begun > s_slow)
         {
             char line[160];
-            std::snprintf(line, sizeof(line), "page %d took %.0f ms: %.0f to read, %.0f to lay out, %.0f to draw", static_cast<int>(page),
+            std::snprintf(line, sizeof(line), "page %d took %.1f ms: %.1f to read, %.1f to lay out, %.1f to draw", static_cast<int>(page),
                           1000.0 * (ended - begun), 1000.0 * (told - begun), 1000.0 * (laid - told), 1000.0 * (ended - laid));
             m_backend.log(line);
         }
@@ -698,9 +699,78 @@ public:
             std::fprintf(stderr, "ModernMenu: then on %s, focus %s\n", called(m_context->GetHoverElement()).c_str(),
                          called(m_context->GetFocusElement()).c_str());
     }
-    void mouseWheel(float notches) override { m_context->ProcessMouseWheel(Rml::Vector2f(0.0f, -notches), 0); }
+    void mouseWheel(float notches, bool ctrl) override { m_context->ProcessMouseWheel(Rml::Vector2f(0.0f, -notches), ctrl ? Rml::Input::KM_CTRL : 0); }
     bool pointerOnPage() override { return m_context->IsMouseInteracting(); }
     Cursor cursor() override { return m_system.cursor(); }
+    // docs/modern-menu.md: only what has changed is laid out, or gets its styles anew. This is the proof that nothing is forgotten.
+    int layoutDiffers(std::string& first) override
+    {
+        struct Stand { Rml::Element* element; Rml::Vector2f at, size; Rml::Colourb text, ground, image; float opacity; };
+        const auto stands = [this]() {
+            std::vector<Stand> all;
+            std::vector<Rml::Element*> next(1, m_context->GetRootElement());
+            while (!next.empty())
+            {
+                Rml::Element* const one = next.back();
+                next.pop_back();
+                if (one != m_context->GetRootElement() && one->GetTagName() != "#text" && one->IsVisible(true) && one->GetDisplay() != Rml::Style::Display::None)
+                {
+                    const Rml::ComputedValues& worn = one->GetComputedValues();
+                    all.push_back({ one, one->GetAbsoluteOffset(Rml::BoxArea::Border), one->GetBox().GetSize(Rml::BoxArea::Border), worn.color(), worn.background_color(), worn.image_color(),
+                                    worn.opacity() });
+                }
+                for (int i = 0; i < one->GetNumChildren(true); ++i)
+                    next.push_back(one->GetChild(i));
+            }
+            return all;
+        };
+        const auto anew = [this]() {
+            std::vector<Rml::Element*> next(1, m_context->GetRootElement());
+            while (!next.empty())
+            {
+                Rml::Element* const one = next.back();
+                next.pop_back();
+                one->SetLayoutStale(true);
+                for (int i = 0; i < one->GetNumChildren(true); ++i)
+                    next.push_back(one->GetChild(i));
+            }
+            for (int i = 0; i < m_context->GetNumDocuments(); ++i)
+            {
+                Rml::ElementDocument* const page = m_context->GetDocument(i);
+                page->SetAttribute("id", page->GetId());        // the styles of all that is in it are looked up again
+                page->GetLocalProperty(Rml::PropertyId::MinHeight) ? page->RemoveProperty(Rml::PropertyId::MinHeight)
+                                                                   : static_cast<void>(page->SetProperty(Rml::PropertyId::MinHeight, Rml::Property(1.0f, Rml::Unit::PX)));
+            }
+            m_context->Update();
+        };
+        m_context->Update();
+        const std::vector<Stand> quick = stands();
+        anew();
+        const std::vector<Stand> whole = stands();
+        anew();
+        const std::vector<Stand> again = stands();
+        const auto apart = [](const Stand& a, const Stand& b) {
+            return a.text != b.text || a.ground != b.ground || a.image != b.image || std::fabs(a.opacity - b.opacity) > 0.01f || std::fabs(a.at.x - b.at.x) > 0.05f || std::fabs(a.at.y - b.at.y) > 0.05f || std::fabs(a.size.x - b.size.x) > 0.05f || std::fabs(a.size.y - b.size.y) > 0.05f;
+        };
+        int count = 0;
+        // On a map everything lies over the ground, each at its own place: what is in the flow there has no style on this page, and its words stand about.
+        for (const Stand& one : quick)
+            if (!count && one.element->GetParentNode() && one.element->GetParentNode()->IsClassSet("cardSheet") && one.size.y > 0.0f
+                && one.element->GetPosition() == Rml::Style::Position::Static && one.element->HasChildNodes() && !one.element->GetClassNames().empty())
+                first = one.element->GetAddress(false, false) + " lies on the map without a place", ++count;
+        if (quick.size() != whole.size())
+            first = std::to_string(quick.size()) + " things are seen, and " + std::to_string(whole.size()) + " should be", ++count;
+        for (std::size_t i = 0; !count && i < quick.size() && whole.size() == again.size(); ++i)
+            if (quick[i].element == whole[i].element && whole[i].element == again[i].element && apart(quick[i], whole[i]) && !apart(whole[i], again[i]) && ++count == 1)
+            {
+                char told[160];
+                std::snprintf(told, sizeof(told), " at %.1f %.1f, %.1f x %.1f, and should be at %.1f %.1f, %.1f x %.1f", quick[i].at.x, quick[i].at.y, quick[i].size.x, quick[i].size.y,
+                              whole[i].at.x, whole[i].at.y, whole[i].size.x, whole[i].size.y);
+                first = quick[i].element->GetAddress(false, true) + told + (quick[i].text != whole[i].text || quick[i].ground != whole[i].ground || quick[i].image != whole[i].image
+                                                                                || std::fabs(quick[i].opacity - whole[i].opacity) > 0.01f ? ", in other colours" : "");
+            }
+        return count;
+    }
     bool find(const char* name, int* middle) override
     {
         Rml::ElementList all;

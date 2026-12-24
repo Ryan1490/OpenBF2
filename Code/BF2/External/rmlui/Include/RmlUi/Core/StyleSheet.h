@@ -50,6 +50,14 @@ public:
 	/// subobjects around.
 	const Sprite* GetSprite(const String& name) const;
 
+	/// OpenBF2: Whose definition can be another one when this element gets or loses a class, a pseudo class or an attribute of that name.
+	enum Concerns { ConcernsNobody = 0, ConcernsItself = 1, ConcernsInside = 2, ConcernsSiblings = 4 };
+	int GetConcernsOfClass(const Element* element, const String& name) const;
+	int GetConcernsOfPseudoClass(const Element* element, const String& name) const;
+	int GetConcernsOfAttribute(const Element* element, const String& name) const;
+	/// For each name that selectors ask for: the nodes that do, or null for whatever element it is, and whom it concerns when the element could match.
+	using ConcernMap = UnorderedMap<String, Vector<Pair<const StyleSheetNode*, int>>>;
+
 	/// Returns the compiled element definition for a given element and its hierarchy.
 	SharedPtr<const ElementDefinition> GetElementDefinition(const Element* element) const;
 
@@ -81,6 +89,9 @@ private:
 
 	// Map of all styled nodes, that is, they have one or more properties.
 	StyleSheetIndex styled_node_index;
+
+	// OpenBF2: What the selectors ask for, and whom that concerns.
+	ConcernMap class_concerns, pseudo_class_concerns, attribute_concerns;
 
 	// Index of node sets to element definitions.
 	using ElementDefinitionCache = UnorderedMap<StyleSheetIndex::NodeList, SharedPtr<const ElementDefinition>>;

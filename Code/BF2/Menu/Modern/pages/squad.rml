@@ -94,7 +94,7 @@
 	</div>
 
 	<!-- through whose eyes he looks: the game draws it behind the page -->
-	<div id="squadLive" data-if="squadLive"><div class="squadDot"></div><div>{{squadManName}}</div><div class="camSound"><div class="camSpeaker"></div><div class="camRail" data-event-mousedown="camLoud()" data-event-drag="camLoud()"><div class="camGroove"><div class="camLoud" data-style-width="camVolume"></div></div></div></div></div>
+	<div id="squadLive" data-if="squadLive"><div class="squadDot"></div><div>{{squadManName}}</div><div class="camSound" data-class-muted="camMuted" data-event-mousescroll="camWheel()"><div class="camMute" data-event-click="camMute()"><div class="camSpeaker"></div><div class="camCross" data-if="camMuted"></div></div><div class="camRail" data-event-mousedown="camLoud()" data-event-drag="camLoud()"><div class="camGroove"><div class="camLoud" data-style-width="camVolume"></div></div></div></div></div>
 
 	<!-- whoever is chosen -->
 	<div id="squadOne" data-class-beside="squadLives" data-class-listed="squadLists">
