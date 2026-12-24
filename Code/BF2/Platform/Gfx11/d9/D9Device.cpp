@@ -413,7 +413,8 @@ HRESULT Direct3D::CreateDevice(UINT adapter, D3DDEVTYPE, HWND window, DWORD, D3D
     desc.gpuValidation = gpuValidation;
     std::unique_ptr<bf2rhi::Device> gpu;
     if (d3d12) {
-        gpu = bf2rhi::createD3D12Device(desc, error);
+        if (std::getenv("BF2_DX_NOD3D12")) error = "BF2_DX_NOD3D12";       // as with a card that cannot, for checks
+        else gpu = bf2rhi::createD3D12Device(desc, error);
         if (gpu) { log("CreateDevice: Direct3D 12 on %s", gpu->adapterName().c_str()); bf2gfx11::setRendererInUse("dx12"); }
         else log("CreateDevice: Direct3D 12 failed (%s), using Direct3D 11", error.c_str());
     }

@@ -83,7 +83,7 @@ The time of the card that a measure shows with Direct3D 12 holds the waits for t
 ## In the menu
 
 *Renderer* in the options is Direct3D 9 or Direct3D 12, from the next start on ([Renderer and shaders](graphics-settings.md#renderer-and-shaders)).
-The command line and the environment go before it. `openbf2.renderer.inUse` is what draws: `d3d9`, `dx11` or `dx12`.
+The command line and the environment go before it. `openbf2.renderer.inUse` is what draws: `d3d9`, `dx11` or `dx12`. A card that cannot do Direct3D 12 draws with Direct3D 11 (`BF2_DX_NOD3D12=1` to see it).
 
 ## Not taken from OpenBF2CE
 
