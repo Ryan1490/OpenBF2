@@ -46,6 +46,7 @@
 #include "../Game/Objects/GenericFireArmTemplate.h"   // the four crosshair fields (PE +0x2F0..+0x2FC)
 #include "../Game/Objects/WarningHudCompTemplate.h"   // IWarningHudComp +0x38..+0x44, WarningHudInfo
 #include "../Game/IGame.h"                     // world::MissileLockMessage
+#include "Speedometer.h"
 #include <cstdio>
 #include <cstdlib>
 
@@ -568,13 +569,10 @@ void HudVehicleInformation::updateVehicleAngles(world::IObject* vehicle)
         const double vx = velocity.x;
         const double vy = velocity.y;
         const double vz = velocity.z;
-#if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
-        const int speed = bf2x87::toIntTruncate(std::sqrt((vx * vx + vy * vy) + vz * vz));   // fsqrt, fistp
-#else
-        const int speed = static_cast<int>(std::sqrt((vx * vx + vy * vy) + vz * vz));   // fsqrt, fistp
-#endif
+        // [CHOSEN, not recovered] docs/retail-fixes.md: The speed of a vehicle in kilometres an hour. Retail truncates metres a
+        // second and shows ten times that.
         assignString(m_speedString,                                     // +0x280
-                     formatString("%i", speed * 10).c_str());           // *10 after the truncation
+                     formatString("%i", speedometer::shown(std::sqrt((vx * vx + vy * vy) + vz * vz))).c_str());
 
         // m_physicsNode is RE-read and the velocity fetched a second time (78CE1E), as shipped.
         const Vec3& climb =

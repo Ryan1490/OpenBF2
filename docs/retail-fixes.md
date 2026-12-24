@@ -1864,3 +1864,13 @@ Each entry is a heading that names the fix, followed by these fields:
   next state of the server, a centimetre or two, and is put back.
 - **Source:** `Code/BF2/Physics/SlopePull.h`, `ResponsePhysics.cpp`, `ResponseContactFriction.inl`, `ResponseWheelFriction.inl`;
   `Code/Tests/slope_pull.cpp`
+
+### The speed of a vehicle in kilometres an hour
+
+- **Retail:** `SpeedString`, which the HUD of every vehicle shows as its speed, is the speed in metres a second, truncated, with a
+  zero behind it (`HudVehicleInformation::updateVehicleData`, `BF2.exe` `0x78CDD0` and after: `fsqrt`, `fistp`, times 10). At
+  36 km/h it says 100, a tank at its fastest 130, and it moves in steps of ten.
+- **OpenBF2:** Kilometres an hour, rounded, and 0 for what only moves on its springs.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Menu/Speedometer.h`, `HudVehicleFrontiers.cpp`; `Code/Tests/speedometer.cpp`
