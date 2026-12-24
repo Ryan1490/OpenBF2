@@ -70,8 +70,6 @@ const Form kForms[] = {
     { "setMotion", "factor", "How long movements last: 0 none, 1 as ours" },
     { "setPageChange", "change", "How one page gives way to the next: fade, slide, zoom or none" },
     { "setText", "key text [language]", "Other words in place of ours: the names are in ModernMenu/texts/english.txt" },
-
-    { "setFeature", "feature on", "What the pages can do, one by one; pageBuilder.help setFeature names them" },
 };
 
 const std::vector<Known>& pagesKnown()
@@ -109,7 +107,7 @@ std::string kindOf(const std::string& word)
         { "across", "left center right wide" }, { "down", "top middle bottom tall" }, { "on", "0 1" }, { "flow", "row rows column" }, { "align", "left center right" },
         { "case", "asis upper lower" }, { "effect", "none shadow outline glow" }, { "fit", "fill contain cover tile" }, { "weight", "normal bold" },
         { "change", "fade slide zoom none" }, { "block", "*" }, { "file", "*" }, { "file2", "*" }, { "text", "*" }, { "command", "*" }, { "key", "*" }, { "selector", "*" },
-        { "properties", "*" }, { "node", "*" }, { "family", "*" }, { "role", "*" }, { "language", "*" }, { "name", "#" }, { "page", "page" }, { "feature", "feature" } };
+        { "properties", "*" }, { "node", "*" }, { "family", "*" }, { "role", "*" }, { "language", "*" }, { "name", "#" }, { "page", "page" } };
     const auto found = kinds.find(word);
     return found == kinds.end() ? std::string() : found->second;
 }
@@ -149,7 +147,7 @@ std::string wrong(const std::string& name, std::string& word)
     if (kind == "#")
         return !word.empty() && std::all_of(word.begin(), word.end(), [](char one) { return std::isalnum(static_cast<unsigned char>(one)) || one == '_'; })
             ? std::string() : "letters and figures";
-    std::vector<std::string> choices = kind == "page" ? namesOf(knownPages()) : kind == "feature" ? namesOf(knownFeatures()) : split(kind, ' ');
+    std::vector<std::string> choices = kind == "page" ? namesOf(knownPages()) : split(kind, ' ');
     if (kind == "page")
         choices.push_back("all");
     for (const std::string& choice : choices)
@@ -188,7 +186,7 @@ bool sameThing(const Line& a, const Line& b)
 // Said of all pages and every window, wherever the line stands.
 bool isForAll(const std::string& command)
 {
-    static const char* const names[] = { "setColor", "setFont", "setCorners", "setMotion", "setPageChange", "setText", "setFeature", "addFont" };
+    static const char* const names[] = { "setColor", "setFont", "setCorners", "setMotion", "setPageChange", "setText", "addFont" };
     return std::find(std::begin(names), std::end(names), command) != std::end(names);
 }
 
@@ -245,42 +243,6 @@ std::string lowered(std::string text)
 
 const std::vector<Known>& knownPages() { return pagesKnown(); }
 
-const std::vector<Known>& knownFeatures()
-{
-    static const std::vector<Known> features = {
-        { "menuPages", "our main menu, loading screen, pause and end of a round; 0: those of the mod" },
-        { "spawnPage", "our page of the spawn; 0: the one of the mod" },
-        { "squadPage", "beside that page, the one of his squad: who is in it and how they are" },
-        { "arsenalPage", "beside that page, the one of the weapons: what goes on them and what it changes" },
-        { "squadList", "while he plays, his squad at the side of the screen: who is hurt comes first" },
-        { "downScreen", "who lies there sees how long a medic can still help him, and how to give up" },
-        { "orderWheel", "a leader and a commander hold the key of the rose: our wheel of the orders opens; 0: the rose of the mod" },
-        { "commandPage", "the tab of the commander, and our page in place of the screen that the mod has for him" },
-        { "battlePlan", "a commander draws a plan of several steps, and the server sends each squad its part" },
-        { "playerSheet", "what a man of his squad or of his side has done in this round, for the leader and the commander; the server counts it" },
-        { "commandSky", "his map goes over into the level itself, seen from above, where the camera of the game is allowed to be" },
-        { "radioList", "what waits for the answer of a leader or a commander is a list of ours, with two keys; 0: the lines of the game" },
-        { "orderLine", "a leader and a commander can write an order: two letters of a squad and of a place" },
-        { "damageNumbers", "over whom he hits, how much it was; the server has a rule of its own, openbf2.combat.damageNumbers" },
-        { "healthLoss", "on the bar of his life in the HUD of the mod, what he has just lost of it" },
-        { "killerView", "who has been killed may look at the one who did it; likewise, openbf2.combat.killerView" },
-        { "music", "what the mod wants to be heard at its menu and on our pages, in Menu/Music.con; 0: as in the original game" },
-        { "squadLead", "a leader names the next one, and members replace one who does nothing for minutes" },
-        { "mateCamera", "the camera on the helmet of a mate: on the pages of the spawn and of the squad, and for the commander" },
-        { "placeView", "behind that page, the place where he is going to come in; 0: what the game shows a player who waits" },
-        { "flyIn", "from there into the soldier, when he comes in" },
-        { "weaponView", "on that page, the thing of the kit that he has pressed stands before him in three dimensions" },
-        { "kitChoice", "players put their kits together; 0: only what the mod unlocks, and the files of Menu/KitBuilder" },
-        { "botKits", "bots choose among the guns of their kits" },
-        { "accessories", "sights, silencers, ... of Menu/Accessories on the weapons, of bots too" },
-        { "weight", "the weights of Menu/KitBuilder count" },
-        { "arrangePages", "players arrange the pages for themselves: they move, size and hide blocks" },
-        { "career", "the career of the player: ranks, weapons that open, badges and medals, and its page; 0: nothing is counted" },
-        { "autoPictures", "photos of a level that has none are taken by the game" },
-        { "autoMinimap", "and its minimap" },
-    };
-    return features;
-}
 
 std::vector<std::string> commands()
 {
@@ -299,8 +261,8 @@ std::string help(const std::string& command)
     for (const Form& form : kForms)
         if (!one || one == &form)
             text += std::string("pageBuilder.") + form.name + (*form.words ? " " : "") + form.words + (*form.about ? "\n    " : "") + form.about + "\n";
-    if (one && (std::string(one->name) == "setFeature" || std::string(one->name) == "page"))
-        for (const Known& known : std::string(one->name) == "page" ? knownPages() : knownFeatures())
+    if (one && std::string(one->name) == "page")
+        for (const Known& known : knownPages())
             text += std::string("    ") + known.name + ": " + known.about + "\n";
     return text;
 }
@@ -419,14 +381,6 @@ void Book::clear()
     m_lines.clear();
     begin(std::string());
     ++m_version;
-}
-
-bool Book::feature(const std::string& name) const
-{
-    for (const Line& line : m_lines)
-        if (line.command == "setFeature" && lowered(line.words[0]) == lowered(name))
-            return line.words[1] != "0";
-    return true;
 }
 
 std::string Book::look() const

@@ -1985,12 +1985,12 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
 };
 BF2_CC_NAME consoleObjectBrainSpawnWaves;
 
-// [CHOSEN, not recovered] AIX build: aiSettings.setFlightSystem Legacy|Advanced (AixSettings.h).
+// [CHOSEN, not recovered] AIX build: aiSettings.flightSystem Legacy|Advanced (AixSettings.h).
 #undef BF2_CC_NAME
 #define BF2_CC_NAME ConsoleClassAixFlightSystem
 class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
 {
-    BF2_CC_HEAD_NAMED("setFlightSystem", 0, 1, 1, "void", false)
+    BF2_CC_HEAD_NAMED("flightSystem", 0, 1, 1, "void", false)
             m_argTypes[0] = "std::string";
     AIMODULE_CC_TAIL(1)
     virtual bool isObjectActive() const { return true; }
@@ -1999,11 +1999,7 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
         if (m_argCount == 1)
         {
             m_hasReturnValue = false;
-            std::string name = BF2_CC_ARG(std::string, 0);
-            for (std::size_t i = 0; i < name.size(); ++i)
-                if (name[i] >= 'A' && name[i] <= 'Z') name[i] = static_cast<char>(name[i] - 'A' + 'a');
-            // Anything but Legacy (or 0) keeps the advanced flight: the default.
-            ::dice::hfe::ai::aixsettings::advancedFlight() = !(name == "legacy" || name == "0");
+            ::dice::hfe::ai::brain::parseSystem(BF2_CC_ARG(std::string, 0), ::dice::hfe::ai::aixsettings::advancedFlight());
         }
     }
     virtual void setArgFromString(int index, const std::string& value)
@@ -2014,6 +2010,32 @@ class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
     BF2_CC_COMMON_HOOKS
 };
 BF2_CC_NAME consoleObjectAixFlightSystem;
+
+// [CHOSEN, not recovered] AIX build: aiSettings.vehicleSystem Legacy|Advanced (AixSettings.h).
+#undef BF2_CC_NAME
+#define BF2_CC_NAME ConsoleClassAixVehicleSystem
+class BF2_CC_NAME : public ::dice::hfe::ConsoleObjectBaseImpl
+{
+    BF2_CC_HEAD_NAMED("vehicleSystem", 0, 1, 1, "void", false)
+            m_argTypes[0] = "std::string";
+    AIMODULE_CC_TAIL(1)
+    virtual bool isObjectActive() const { return true; }
+    virtual void executeObjectMethod()
+    {
+        if (m_argCount == 1)
+        {
+            m_hasReturnValue = false;
+            ::dice::hfe::ai::brain::parseSystem(BF2_CC_ARG(std::string, 0), ::dice::hfe::ai::aixsettings::advancedVehicles());
+        }
+    }
+    virtual void setArgFromString(int index, const std::string& value)
+    {
+        AIMODULE_CC_EXTRACT(std::string, 1)
+    }
+    BF2_CC_NO_RETURN_AS_STRING
+    BF2_CC_COMMON_HOOKS
+};
+BF2_CC_NAME consoleObjectAixVehicleSystem;
 
 // [CHOSEN, not recovered] AIX build: aiSettings.setHeliCruiseHeight <attack m> <transport m> (AixSettings.h).
 #undef BF2_CC_NAME

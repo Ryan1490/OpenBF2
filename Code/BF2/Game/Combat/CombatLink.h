@@ -19,8 +19,8 @@ const unsigned int kDeathBlock = 0x434D4244u;           // "CMBD", server to cli
 
 struct Rules                                            // of the server
 {
-    bool numbers = true;                                // it says how much was done to whom
-    int  view = 5;                                      // seconds that the dead may look at the one who killed him; 0: not at all, -1: until he is back
+    bool numbers = false;                               // it says how much was done to whom
+    int  view = 0;                                      // seconds that the dead may look at the one who killed him; 0: not at all, -1: until he is back
 };
 
 inline std::string write(const Rules& rules, const std::vector<Hit>& hits)

@@ -69,7 +69,6 @@ Limits limitsOf(const Book& book, const std::string& page, double shape, const s
 {
     Limits limits;
     limits.stays = block == "go" || block == "question" || block == "message" || block == "entries" || block == "login" || block == "foot" || block == "ready";
-    limits.fixed = !book.feature("arrangePages");
     for (const Line& line : book.lines())
     {
         if (line.words.empty() || lowered(line.words[0]) != block || !counts(line, page, shape))

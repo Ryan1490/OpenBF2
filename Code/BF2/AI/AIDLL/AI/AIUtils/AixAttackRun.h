@@ -7,6 +7,7 @@
 #include <cmath>
 #include <map>
 #include "AixSense.h"
+#include "AixSettings.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"   // [CHOSEN] AIX
 #include "../../../../IO/Input/PlayerInput.h"   // [CHOSEN] AIX
 #include "../AIBot/BotMain.h"

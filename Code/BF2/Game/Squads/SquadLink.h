@@ -19,6 +19,7 @@ const std::size_t kWishBytes = 64;                      // more is no wish
 struct Lead                                             // of the squad that he is in
 {
     bool speaks = false;                                // false: the server does not know any of this
+    bool names = false;                                 // a leader may name the next one
     int  change = 0;                                    // seconds until another one may be named
     int  spawn = 0;                                     // seconds until the squad may come in at its leader
     bool idle = false;                                  // the leader does nothing: a member may take the lead
@@ -58,7 +59,7 @@ inline bool number(const std::string& text, int low, int high, int& value)
 inline std::string write(const Lead& lead)
 {
     std::ostringstream out;
-    out << "v 1\nchange " << lead.change << "\nspawn " << lead.spawn << "\nidle " << (lead.idle ? 1 : 0) << "\nlies " << lead.lies << '\n';
+    out << "v 1\nchange " << lead.change << "\nspawn " << lead.spawn << "\nidle " << (lead.idle ? 1 : 0) << "\nlies " << lead.lies << "\nnames " << (lead.names ? 1 : 0) << '\n';
     return out.str();
 }
 inline std::string write(const Wish& wish)
@@ -96,6 +97,8 @@ inline bool read(const std::string& text, Lead& lead)
             number(value, 0, 3600, next.lies);
         else if (what == "idle" && number(value, 0, 1, idle))
             next.idle = idle != 0;
+        else if (what == "names" && number(value, 0, 1, idle))
+            next.names = idle != 0;
     }
     lead = next;
     return true;

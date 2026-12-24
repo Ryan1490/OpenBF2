@@ -32,6 +32,7 @@
 #include "../../Game/IEventListener.h"
 #include "../../Game/IModInfo.h"
 #include "../../Game/MapPictures.h"
+#include "../../Game/Functions/FunctionEngine.h"
 #include "../../Game/Pages/PagesEngine.h"
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../Game/Main/BF2Engine.h"
@@ -182,7 +183,7 @@ public:
     // docs/modern-menu.md: this menu in place of the original one.
     bool replacesMenu() const
     {
-        return started && !m_failed && graphics::active() && dice::hfe::pages::feature("menuPages") && graphics::value(graphics::settingNamed("page.menu")) != "original";
+        return started && !m_failed && graphics::active() && dice::hfe::functions::on(dice::hfe::functions::PagesMenu) && graphics::value(graphics::settingNamed("page.menu")) != "original";
     }
 
     bool onOwnPage() const { return !shown && m_page >= static_cast<int>(modernmenu::Page::Home); }
@@ -268,7 +269,7 @@ public:
             }
         }
         const bool spawned = spawns;
-        spawns = spawning::frame(frame.world && !menuLogic && replacesMenu() && dice::hfe::pages::feature("spawnPage") && graphics::value(graphics::settingNamed("page.spawn")) == "modern",
+        spawns = spawning::frame(frame.world && !menuLogic && replacesMenu() && dice::hfe::functions::on(dice::hfe::functions::PagesSpawn) && graphics::value(graphics::settingNamed("page.spawn")) == "modern",
                                  m_scoresKey != 0);
         if (spawns && !spawned)
         {
@@ -400,7 +401,7 @@ public:
             return;
         if (squading::lies())
             hudManager->clearDeathMessage();        // ours says it, and how long he still has
-        else if (!squading::roams() && !fighting::covers() && !ordering::open() && (m_fieldHidden || (!fighting::shows() && !radio::offered() && (!squading::plays() || !dice::hfe::pages::feature("squadList")))))
+        else if (!squading::roams() && !fighting::covers() && !ordering::open() && (m_fieldHidden || (!fighting::shows() && !radio::offered() && (!squading::plays() || !dice::hfe::functions::on(dice::hfe::functions::HudSquadList)))))
             return;
         modernmenu::Ui* const pages = ui(frame.device);
         m_fieldFailed = !pages || !pages->field(frame.device, frame.width, frame.height);
@@ -843,7 +844,7 @@ public:
     // Beside his settings; read again with each page, since another profile may have been chosen.
     const dice::hfe::pages::Layout* layout() override
     {
-        if (!dice::hfe::pages::feature("arrangePages") || !graphics::profileChosen())
+        if (!dice::hfe::functions::on(dice::hfe::functions::PagesArrange) || !graphics::profileChosen())
             return nullptr;
         if (m_layoutFile.empty())
             m_layoutFile = layoutFile();

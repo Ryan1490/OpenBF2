@@ -33,7 +33,7 @@
 #include "../../Game/Kits/WeaponVariants.h"
 #include "../../Game/Kits/SpawnCamera.h"
 #include "../../Game/Kits/WeaponShow.h"
-#include "../../Game/Pages/PagesEngine.h"
+#include "../../Game/Functions/FunctionEngine.h"
 #include "../../Game/Objects/IControlPoint.h"
 #include "../../Game/Objects/GameLogicComp/IArmorGLComp.h"
 #include "../../Game/Objects/IObject.h"
@@ -374,7 +374,7 @@ void fillKit(modernmenu::SpawnScreen& screen, const Help& help)
         levelKept(team, place, own->name + kUnlocks, offers);
     else if (player)
         setLevel(team, place, 0);               // each thing is asked for by itself, and takes the place of what the mod has there
-    screen.maxWeight = file && pages::feature("weight") ? file->maxWeight : 0.0;
+    screen.maxWeight = file ? file->maxWeight : 0.0;
     // One after the other: the second one of a class once he has the first.
     bool mayOpen = false;
     int next = 0;
@@ -948,10 +948,10 @@ static void tellCamera()
 {
     spawncamera::Wish wish;
     wish.on = s.shown;
-    wish.group = selection() && pages::feature("placeView") ? selection()->chosenSpawnGroup() : 0;
+    wish.group = selection() && functions::on(functions::SpawnPlaceView) ? selection()->chosenSpawnGroup() : 0;
     wish.mate = s.shown && kits::squadView() ? s.mate : -1;
     wish.commands = wish.mate >= 0 && self() && (self()->getIsCommander() || (self()->getIsSquadLeader() && self()->getIsAlive()));
-    wish.enters = !wants("spawn.enters", "0") && pages::feature("flyIn");
+    wish.enters = !wants("spawn.enters", "0") && functions::on(functions::SpawnFlyIn);
     wish.still = wants("style.still", "1");
     wish.dies = wish.enters && hud::ownSpawnPage().asks && !hud::ownSpawnPage().roams && (s.lived || s.opensAt > 0.0) ? static_cast<float>(kDeathSeconds) : 0.0f;
     wish.killer = s.shown ? -1 : fighting::watches();
@@ -979,7 +979,7 @@ bool lookedIn() { return s.shown && self() && self()->getIsAlive() && !self()->g
 bool views(bool alive)
 {
     world::IPlayer* const player = self();
-    return s.shown && player && (alive || !player->getIsAlive()) && !wants("spawn.view", "0") && pages::feature("weaponView");
+    return s.shown && player && (alive || !player->getIsAlive()) && !wants("spawn.view", "0") && functions::on(functions::SpawnWeaponView);
 }
 
 void view(const modernmenu::SpawnView& view) { s.view = view; }

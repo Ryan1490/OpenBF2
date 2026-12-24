@@ -27,7 +27,7 @@
 #include "../../Game/Objects/IPlayer.h"
 #include "../../Game/Orders/OrderWheel.h"
 #include "../../Game/Orders/RadioList.h"
-#include "../../Game/Pages/PagesEngine.h"
+#include "../../Game/Functions/FunctionEngine.h"
 #include "../../Game/Squads/SquadEngine.h"
 #include "../../IO/Network/NetworkManager.h"
 #include "../../Scene/Object/PlayerManager.h"
@@ -331,7 +331,7 @@ void reports(world::IPlayer& player, const modernmenu::MapCard* card)
 bool wanted()
 {
     static const int s_setting = graphics::settingNamed("field.radio");
-    return pages::feature("radioList") && graphics::value(s_setting) != "never";
+    return functions::on(functions::HudRadioList) && graphics::value(s_setting) != "never";
 }
 
 const std::string& keyFor(const char* setting, const std::string& otherwise)
@@ -515,7 +515,7 @@ bool key(const std::string& name)
             return true;
         }
     }
-    if (name == keyFor("radio.line", "O") && pages::feature("orderLine") && chair() != orders::Member && !ordering::open())
+    if (name == keyFor("radio.line", "O") && functions::on(functions::HudOrderLine) && chair() != orders::Member && !ordering::open())
     {
         opens(0);
         s.places.clear();                       // the next picture has the card, and the names on it

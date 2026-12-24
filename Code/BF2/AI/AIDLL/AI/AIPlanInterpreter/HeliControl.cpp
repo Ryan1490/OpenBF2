@@ -277,7 +277,7 @@ int HeliControl::moveToPoint(Bot* bot, const Vec3& point, float height, const Ve
     static float maxAccelerationDiff = 6.0f;
     static float maxDiff = 0.2f;
     static float maxInput = 1.0f;
-    // [CHOSEN, not recovered] AIX: with aiSettings.setFlightSystem Advanced (the default) a bot pilot
+    // [CHOSEN, not recovered] AIX: with aiSettings.flightSystem Advanced a bot pilot
     // flies with AixHeli.h: anticipated terrain, measured airframe, missions (docs/retail-fixes.md does
     // not apply: a fork feature, not a retail fix).
     if (Information* const heli = aixheli::pilotedHelicopter(bot))

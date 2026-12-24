@@ -24,7 +24,7 @@
 #include "../Objects/IPlayer.h"
 #include "../Objects/IWeaponObject.h"
 #include "../Objects/ObjectLayoutAccess.h"
-#include "../Pages/PagesEngine.h"
+#include "../Functions/FunctionEngine.h"
 
 #include <algorithm>
 #include <cmath>
@@ -64,7 +64,7 @@ struct Here
 
 double clock() { return g_system ? g_system->getExactTime() : 0.0; }
 bool   hosts() { return gameLogic && gameLogic->isServer() && world::playerManager; }
-bool   on() { return pages::feature("playerSheet"); }
+bool   on() { return functions::on(functions::SquadsRecords); }
 GameServer* serverOf() { return game ? static_cast<GameServer*>(static_cast<IGameServer*>(game->queryInterface(IID_IGameServer))) : 0; }
 
 bool isLocal(int player)

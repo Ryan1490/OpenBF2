@@ -17,6 +17,7 @@
 #include "BAPAAimAt3d.h"
 #include "BAPActionInline.h"
 #include "WeatherSight.h"
+#include "../AIUtils/AixSettings.h"   // [CHOSEN] AIX: aiSettings.flightSystem
 
 namespace dice {
 namespace hfe {
@@ -73,7 +74,8 @@ bool BAPCConPrecision3d::evaluate(Bot* bot)
     // [CHOSEN, not recovered] AIX: the allowed miss grows with range (3 % of it), so a gun firing
     // from 700 m in a dive is not held for a 15 m miss its own dispersion already exceeds.
     float precisionSq = m_precisionSq;
-    if (Information* const self = bapinline::info(bot->getCurrentEquipment()))
+    Information* const self = aixsettings::advancedFlight() || static_cast<BotMain*>(bot)->isAutoController() ? bapinline::info(bot->getCurrentEquipment()) : 0;
+    if (self)
     {
         const float range = std::sqrt(bapinline::lengthSqr(bapinline::sub(bapinline::info(m_object)->getPosition(),
                                                                           self->getPosition())));

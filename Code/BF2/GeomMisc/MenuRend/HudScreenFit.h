@@ -18,7 +18,7 @@ const float kMarker = 0.01f;                // the alpha by which AIX's shader k
 
 inline bool& wanted()                       // openbf2.hud.fitScreen
 {
-    static bool value = true;
+    static bool value = false;
     return value;
 }
 

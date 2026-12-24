@@ -1,66 +1,73 @@
 rem Assets of a commander for a mod of the forties: no satellite, no drone, no jammer. Put this file into the folder Command of the mod, and the names of its own objects where
 rem it says my_... Every line: docs/command-assets.md.
 
-commandAsset.remove scan
-commandAsset.remove drone
-commandAsset.remove jammer
+ObjectTemplate.activeSafe RemoteControlledObject SatelliteControlObject
+ObjectTemplate.asset.enabled 0
+ObjectTemplate.activeSafe RemoteControlledObject UAVControlObject
+ObjectTemplate.asset.enabled 0
 
 rem ---- the guns fire longer, over a wider place, and need longer to be ready again
-commandAsset.edit artillery
-commandAsset.name "Barrage"
-commandAsset.nochoice
-commandAsset.radius 70
-commandAsset.reloadTime 180
+ObjectTemplate.activeSafe RemoteControlledObject ArtilleryControlObjectUS
+ObjectTemplate.asset.name "Barrage"
+ObjectTemplate.asset.noChoice
+ObjectTemplate.asset.radius 70
+ObjectTemplate.asset.reloadTime 180
 
 rem ---- a dive bomber: two bombs, steep
-commandAsset.create dive strike
-commandAsset.name "Dive bombers"
-commandAsset.projectile my_bomb_250
-commandAsset.shells 2
-commandAsset.radius 12
-commandAsset.rhythm 1.5
-commandAsset.height 500
-commandAsset.angle 70
-commandAsset.speed 120
-commandAsset.delay 15
-commandAsset.safe 150
-commandAsset.reloadTime 240
+ObjectTemplate.create RemoteControlledObject DiveControlObject
+ObjectTemplate.saveInSeparateFile 1
+ObjectTemplate.rcType RCStrike
+ObjectTemplate.asset.name "Dive bombers"
+ObjectTemplate.asset.projectile my_bomb_250
+ObjectTemplate.asset.shells 2
+ObjectTemplate.asset.radius 12
+ObjectTemplate.asset.rhythm 1.5
+ObjectTemplate.asset.height 500
+ObjectTemplate.asset.angle 70
+ObjectTemplate.asset.speed 120
+ObjectTemplate.asset.delay 15
+ObjectTemplate.asset.safe 150
+ObjectTemplate.asset.reloadTime 240
 
 rem ---- a level bomber: a row of bombs over a wide place
-commandAsset.create carpet strike
-commandAsset.name "Bombers"
-commandAsset.projectile my_bomb_250
-commandAsset.shells 24
-commandAsset.radius 90
-commandAsset.rhythm 0.3
-commandAsset.height 800
-commandAsset.angle 80
-commandAsset.speed 120
-commandAsset.delay 30
-commandAsset.safe 200
-commandAsset.charges 2
-commandAsset.reloadTime 600
+ObjectTemplate.create RemoteControlledObject CarpetControlObject
+ObjectTemplate.saveInSeparateFile 1
+ObjectTemplate.rcType RCStrike
+ObjectTemplate.asset.name "Bombers"
+ObjectTemplate.asset.projectile my_bomb_250
+ObjectTemplate.asset.shells 24
+ObjectTemplate.asset.radius 90
+ObjectTemplate.asset.rhythm 0.3
+ObjectTemplate.asset.height 800
+ObjectTemplate.asset.angle 80
+ObjectTemplate.asset.speed 120
+ObjectTemplate.asset.delay 30
+ObjectTemplate.asset.safe 200
+ObjectTemplate.asset.charges 2
+ObjectTemplate.asset.reloadTime 600
 
 rem ---- a reconnaissance plane: what it sees comes late and is only for the commander. my_storch is a UAVVehicle; "none" flies unseen
-commandAsset.create scout recon
-commandAsset.name "Reconnaissance"
-commandAsset.needs none
-commandAsset.object none
-commandAsset.radius 180
-commandAsset.duration 45
+ObjectTemplate.create RemoteControlledObject ScoutControlObject
+ObjectTemplate.saveInSeparateFile 1
+ObjectTemplate.rcType RCRecon
+ObjectTemplate.asset.name "Reconnaissance"
+ObjectTemplate.asset.post none
+ObjectTemplate.asset.object none
+ObjectTemplate.asset.radius 180
+ObjectTemplate.asset.duration 45
 rem It flies once along the way that he draws, and is fast.
-commandAsset.path once
-commandAsset.speed 60
-commandAsset.share commander
-commandAsset.radar radarSweepTime 8
-commandAsset.reloadTime 120
+ObjectTemplate.asset.path once
+ObjectTemplate.asset.speed 60
+ObjectTemplate.asset.share commander
+ObjectTemplate.asset.radar radarSweepTime 8
+ObjectTemplate.asset.reloadTime 120
 
 rem ---- paratroopers: lower, more of them, for the whole side. A round parachute hardly carries anybody ahead
-commandAsset.edit paradrop
-commandAsset.name "Paratroopers"
-commandAsset.who team
-commandAsset.places 12
-commandAsset.height 120
-commandAsset.glide 0.3
-commandAsset.radius 45
-commandAsset.reloadTime 240
+ObjectTemplate.activeSafe RemoteControlledObject ParadropControlObject
+ObjectTemplate.asset.name "Paratroopers"
+ObjectTemplate.asset.who team
+ObjectTemplate.asset.places 12
+ObjectTemplate.asset.height 120
+ObjectTemplate.asset.glide 0.3
+ObjectTemplate.asset.radius 45
+ObjectTemplate.asset.reloadTime 240

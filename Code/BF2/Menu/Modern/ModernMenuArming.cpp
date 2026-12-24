@@ -11,7 +11,7 @@
 #include "../../Game/Kits/WeaponShow.h"
 #include "../../Game/Objects/IObjectTemplate.h"
 #include "../../Game/Objects/IPlayer.h"
-#include "../../Game/Pages/PagesEngine.h"
+#include "../../Game/Functions/FunctionEngine.h"
 #include "../../RendMisc/ShownThing.h"
 #include "../../Scene/Object/PlayerManager.h"
 
@@ -33,7 +33,7 @@ int backSetting()
 
 } // anonymous namespace
 
-bool offered() { return pages::feature("arsenalPage"); }
+bool offered() { return functions::on(functions::PagesArsenal); }
 bool open() { return s_page == 2 && offered(); }
 void turnTo(int page) { s_page = page; }
 

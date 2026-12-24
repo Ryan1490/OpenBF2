@@ -123,7 +123,7 @@ extern IBase* heightmapCluster;                  // ds:0x8ABAF24 - Core/Globals.
 extern IBase* materialManager;                   // ds:0x8AD2820 - Core/Globals.cpp
 
 // [CHOSEN, not recovered] docs/retail-fixes.md: Soldiers wade. Share of the speed lost in neck-deep water.
-static float* const g_wadeSlowdown = Vars::getFloat("phy-soldier-wade-slowdown", 0.4f);
+static float* const g_wadeSlowdown = Vars::getFloat("phy-soldier-wade-slowdown", 0.0f);
 
 // Console-backed soldier tuning. Pose and speed tables capture values at static initialization.
 // Swim pose rows reuse sprint variable names, so their values alias the sprint row.

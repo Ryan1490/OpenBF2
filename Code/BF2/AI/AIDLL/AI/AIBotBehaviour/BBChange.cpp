@@ -546,10 +546,10 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
         bestHandle = equipment;                     // no seat is worth anything: keep this one
         bestInfo = equipmentInfo;
     }
-    const bool swims = isAir && equipmentInfo->getSoldierPose() == SPSwimming;
+    const bool swims = aixsettings::advancedVehicles() && isAir && equipmentInfo->getSoldierPose() == SPSwimming;
     // [CHOSEN, not recovered] docs/retail-fixes.md: Bots use boats to cross water.
     water::Crossing crossing;
-    if (isAir)
+    if (isAir && aixsettings::advancedVehicles())
     {
         water::boatMemory(botId).walk();
         // Retail forgets it only where it makes a bot leave a vehicle: one stuck in a landing craft got
@@ -674,7 +674,7 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             if (swims && !worthSwimmingTo(vehicle, botId))
                 continue;                           // [CHOSEN, not recovered]
             // [CHOSEN, not recovered] docs/retail-fixes.md: Bots use boats to cross water.
-            const bool boat = isAir && water::isBoat(vehicle);
+            const bool boat = aixsettings::advancedVehicles() && isAir && water::isBoat(vehicle);
             const char* boatRefusal = "not worth it";
             const BoatLogLine boatLine(logBoats && boat, botId, vehicle, pos, crossing, boatRefusal, best, bestHandle);
             if (boat && callingHandle != handle)
@@ -1059,7 +1059,7 @@ bool BBChange::staysAboard(Information* primary, unsigned int botId) const
 {
     if (primary && primary->isOfType(ITAir))        // docs/bot-brain.md: not onto a roof or into a yard without a way out
         return brain::keepsAboard(IBotManager::instance->getBotFromId(botId), primary);
-    if (!primary || primary->isOfType(ITSoldier) || !primary->getMobile())
+    if (!aixsettings::advancedVehicles() || !primary || primary->isOfType(ITSoldier) || !primary->getMobile())
         return false;
     IPIPhysical* const physical = primary->getPhysical();
     if (!physical || !physical->isInWater() || isUpsideDown(primary, 0, 0.0f))

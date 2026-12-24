@@ -33,11 +33,6 @@ void hasEntered(world::IPlayer& player, int group);         // the one that he h
 int  landingFor(int team, int squad);                       // the spawn group of the one that is open for that squad alone; 0: there is none
 void tellLandings(world::IPlayer& player, State& state);    // those that he may use, and for the commander all of his side
 
-// openbf2.command.paradrop: whether there is one although no mod has written it. -1: in a local match, not on a dedicated server; 0: no; 1: yes
-int  paradropRule();
-void setParadropRule(int rule);
-bool hasParadrop();
-
 } // namespace command
 } // namespace hfe
 } // namespace dice

@@ -27,7 +27,7 @@
 #include "../Objects/IPlayer.h"
 #include "../Objects/IPlayerControlObjectTemplate.h"
 #include "../Objects/VehicleHudCompTemplate.h"
-#include "../Pages/PagesEngine.h"
+#include "../Functions/FunctionEngine.h"
 
 #include <algorithm>
 #include <cmath>
@@ -90,7 +90,7 @@ void write()
 // The record of the profile that is chosen now. Another player's is written before.
 bool ready()
 {
-    if (!pages::feature("career"))
+    if (!functions::on(functions::PagesCareer))
         return false;
     if (!s.ruled)
     {

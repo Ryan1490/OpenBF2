@@ -187,14 +187,19 @@ int main()
     Rules mixed;
     check(mixed[Kits] == ModKits && linesOf(mixed, false, 0).empty(), "kits: those of the mod, and nothing is said");
     mixed[Kits] = ArmyKits;
-    check(linesOf(mixed, false, 0) == std::vector<std::string>(1, "openbf2.kits.mixing 2") && rulesOf(textOf(mixed)) == mixed && !ofBots(Kits), "kits: things of the same army");
-    const std::vector<std::string> undone = linesToUndo();
-    check(std::find(undone.begin(), undone.end(), "openbf2.kits.mixing 0") != undone.end(), "kits: the next match begins with those of its mod");
+    namespace functions = dice::hfe::functions;
+    const auto wanted = [](const Rules& rules, functions::Id id) {
+        for (const Wanted& one : functionsOf(rules))
+            if (one.id == id)
+                return one.value;
+        return -99.0;
+    };
+    check(wanted(Rules(), functions::KitsMixing) == -99.0 && wanted(mixed, functions::KitsMixing) == 2.0 && linesOf(mixed, false, 0).empty() && rulesOf(textOf(mixed)) == mixed && !ofBots(Kits),
+          "kits: things of the same army");
     Rules quiet;
     check(quiet[IdleLeader] == 180 && linesOf(quiet, false, 0).empty(), "a quiet leader: three minutes, and nothing is said");
     quiet[IdleLeader] = 0;
-    check(linesOf(quiet, false, 0) == std::vector<std::string>(1, "openbf2.squads.idleLeader 0") && rulesOf(textOf(quiet)) == quiet && !ofBots(IdleLeader), "he may stay as long as he likes");
-    check(has(undone, "openbf2.squads.idleLeader 180"), "the next match begins with three minutes again");
+    check(wanted(quiet, functions::SquadsIdleLeader) == 0.0 && wanted(Rules(), functions::SquadsIdleLeader) == 180.0 && rulesOf(textOf(quiet)) == quiet && !ofBots(IdleLeader), "he may stay as long as he likes");
 
     Rules lying;
     check(lying[WaitFrom] == 0 && lying[Unlocks] == AllUnlocks && linesOf(lying, false, 0).empty(), "the wait is that of the original game, everything is open; the server is told without a line");
@@ -216,9 +221,18 @@ int main()
     post[LostFlag] = 1;
     post[CommandRange] = 120;
     post[MateCameras] = 2;
-    check(linesOf(post, false, 0) == std::vector<std::string>({ "openbf2.command.lostFlag 1", "openbf2.command.range 120", "openbf2.command.cameras 2" }) && rulesOf(textOf(post)) == post
-              && !ofBots(LostFlag) && !ofBots(CommandRange) && !ofBots(MateCameras), "or he stays near his guns, and that is kept with the match");
-    for (const char* const line : { "openbf2.command.lostFlag 0", "openbf2.command.range 0", "openbf2.command.cameras 0" })
+    const auto wants = [&post](functions::Id id) {
+        for (const Wanted& one : functionsOf(post))
+            if (one.id == id)
+                return one.value;
+        return -99.0;
+    };
+    check(linesOf(post, false, 0).empty() && wants(functions::CommandPostsNeedFlag) == 0.0 && wants(functions::CommandRange) == 120.0 && wants(functions::CommandCameras) == 0.0
+              && wants(functions::SquadsCameras) == 0.0 && rulesOf(textOf(post)) == post && !ofBots(LostFlag) && !ofBots(CommandRange) && !ofBots(MateCameras),
+          "or he stays near his guns, and that is kept with the match");
+    post = Rules();
+    check(wants(functions::CommandCameras) == 1.0 && wants(functions::SquadsCameras) == -99.0 && wants(functions::CommandPostsNeedFlag) == 1.0, "as it is when nobody touches it");
+    for (const char* const line : { "aiSettings.navigationSystem Legacy", "gameLogic.regenEnabled 1" })
     {
         const std::vector<std::string> again = linesToUndo();
         check(std::count(again.begin(), again.end(), std::string(line)) == 1, "the next match begins as the mod has it");

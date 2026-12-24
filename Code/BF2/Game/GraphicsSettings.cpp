@@ -80,8 +80,8 @@ const Setting kSettings[] =
 
     // Tab "maps".
     { "image.loadingPictures",  "pictures", ConsoleProperty, "openbf2.maps.loadingPictures",     "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 0, 1, false },
-    { "image.autoPictures",     "pictures", ConsoleProperty, "openbf2.maps.autoPictures",        "1 0",                               "-",                                  AtOnce,     0, 0, 1, false },
-    { "image.autoMinimap",      "pictures", ConsoleProperty, "openbf2.maps.autoMinimap",         "1 0",                               "-",                                  AtOnce,     0, 0, 1, false },
+    { "image.autoPictures",     "pictures", ConsoleProperty, "openbf2.maps.autoPictures",        "0 1",                               "-",                                  AtOnce,     0, 0, 1, false },
+    { "image.autoMinimap",      "pictures", ConsoleProperty, "openbf2.maps.autoMinimap",         "0 1",                               "-",                                  AtOnce,     0, 0, 1, false },
 
     { "page.autoEnter",         "entering", OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "page.quietEnd",          "entering", OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
@@ -560,12 +560,13 @@ int levelSteps(const Level& level)
 std::string resolved(const Setting& setting, int index, const Choices& choices, const std::string& base, bool fromMod,
                      const Conditions& conditions)
 {
-    const Preset chosen = choices.preset() == NoPreset ? Automatic : choices.preset();
+    const Preset chosen = choices.preset() == NoPreset && conditions.presets ? Automatic : choices.preset();
     std::string value = choices.value(index);
     int steps = 0;
     if (value.empty())
-    {
         value = base;
+    if (choices.value(index).empty() && chosen != NoPreset)
+    {
         const std::string preset = presetValue(setting, chosen == Automatic ? conditions.machine : chosen);
         if (!preset.empty())
             value = chosen == Automatic && fromMod ? lighter(setting, base, preset) : preset;

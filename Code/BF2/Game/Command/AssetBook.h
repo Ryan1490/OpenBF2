@@ -1,10 +1,12 @@
-// [CHOSEN, not recovered] docs/command-assets.md. What a commander can call for, as a mod writes it in Command/*.con: the five of the game with other values, and
-// its own. The original engine never reads that folder. Text and numbers alone, without the engine: Code/Tests/asset_book.cpp.
+// [CHOSEN, not recovered] docs/command-assets.md. What a commander can call for, as a mod writes it beside UAVControlObject in Weapons/common/RemoteControlledObjects: the
+// five of the game with other values, and its own. The original engine knows none of these lines and leaves them out. Text and numbers alone, without the engine:
+// Code/Tests/asset_book.cpp.
 #ifndef GAME_COMMAND_ASSETBOOK_H
 #define GAME_COMMAND_ASSETBOOK_H
 
 #include "Route.h"
 
+#include <map>
 #include <string>
 #include <utility>
 #include <vector>
@@ -22,8 +24,7 @@ enum AssetKind { KindScan, KindDrone, KindGuns, KindCrate, KindVehicle, KindStri
 enum AssetFrom { FromPost, FromLink, FromAnywhere };    // where the commander has to be, when the match has such a rule (Reach.h)
 
 struct Notch { std::string name; float factor = 1.0f; };            // `factor`: how much longer until it is ready again
-// A notch is a word, the number itself, or "x2": so many times what it would be by itself. `ours`: nobody has written it, the engine has it for a mod that says
-// nothing of that.
+// A notch is a word, the number itself, or "x2": so many times what it would be by itself.
 // Or it has none and is a number that goes from `least` to `most` by `step`: then it costs `low` at the one end and `high` at the other, and nothing more at `own`, what the
 // asset does by itself (0: nobody has said it). `start` -1: it stands there, which need not be one of its steps.
 struct Dial
@@ -31,7 +32,6 @@ struct Dial
     std::string name;
     std::vector<Notch> notches;
     int start = 0;
-    bool ours = false;
     float least = 0.0f, most = 0.0f, step = 0.0f, low = 1.0f, high = 1.0f, own = 0.0f;
 };
 inline bool goes(const Dial& dial) { return dial.step > 0.0f; }
@@ -48,7 +48,7 @@ struct AssetSheet
     int  kind = KindStrike;
     bool standard = false, removed = false;
     std::string name, hint, icon;           // a key of the texts, or the text itself
-    std::string needs;                      // "satellite", "uav", "guns"; empty: nothing
+    std::string needs;                      // "satellite", "uav", "guns" of the game, or the template that something on the level carries; empty: nothing
     int  from = FromPost;
     std::string projectile, object[2];      // what falls, or flies; of side 1, of side 2
     std::string group;                      // no more than one of these is in the air at a time; empty: whenever it is ready
@@ -70,8 +70,12 @@ class AssetBook
 public:
     AssetBook();                            // the five of the game
 
-    // One file; later ones add to the earlier ones, so a map can change what its mod has. A line that makes no sense changes nothing.
-    void read(const std::string& text, const std::string& file);
+    // A template and its type ("RCJammer", "SupplyObject"), and a line of it: what comes after "ObjectTemplate.asset.". Later ones go over earlier ones, so a map can
+    // change what its mod has. A line that makes no sense changes nothing.
+    void made(const std::string& owner, const std::string& type, const std::string& where);
+    void say(const std::string& owner, const std::vector<std::string>& words, const std::string& where);
+    void read(const std::string& text, const std::string& file);        // both, out of a .con or a .tweak
+    static const std::vector<std::string>& lines();                     // the names of all that can be said
     // Once all of them have been read. What cannot work is taken out. Returns what was wrong, "file:line: ...", since the last time.
     std::vector<std::string> finish();
 
@@ -85,6 +89,7 @@ public:
 private:
     struct Start { std::string id, dial, notch, where; };
     struct Born { std::string id, where; };
+    struct Waits { std::vector<std::string> words; std::string where; };
 
     AssetSheet* sheet(const std::string& id);
     bool value(AssetSheet& sheet, const std::string& what, const std::vector<std::string>& words, const std::string& where, std::string& why);
@@ -93,6 +98,8 @@ private:
     std::vector<Start>       m_starts;
     std::vector<Born>        m_born;
     std::vector<std::string> m_wrong;
+    std::map<std::string, std::string> m_owners;                // of a template, in small letters: the one that it is
+    std::map<std::string, std::vector<Waits> > m_waits;         // lines of one whose type has not been said yet
     bool m_changes = false;
 };
 
@@ -146,12 +153,6 @@ inline bool canRoute(const AssetSheet& sheet)
 }
 std::vector<int> stillOf(const AssetSheet& sheet, std::vector<int> notches);
 
-// The drone that jams, as a mod could have written it: there in every mod where the match has one (matchrules), and changed or taken out like any other.
-const char* jammerText();
-// Likewise the men out of the sky.
-const char* paradropText();
-// What a commander can set of the guns and of the drone of the original game. As they stand they are the original, to the second.
-const char* dialsText();
 // How many times its own value: true, when that is how the dial stands.
 bool timesOf(const AssetSheet& sheet, const std::vector<int>& notches, const std::string& what, float& times);
 

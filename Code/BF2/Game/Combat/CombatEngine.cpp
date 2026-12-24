@@ -24,7 +24,7 @@
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
 #include "../Objects/ObjectLayoutAccess.h"
-#include "../Pages/PagesEngine.h"
+#include "../Functions/FunctionEngine.h"
 #include "../Records/RecordEngine.h"
 #if !DEDICATED
 #include "../Career/CareerEngine.h"
@@ -141,10 +141,9 @@ void send(int player, unsigned int block, const std::string& text)
 
 Rules inForce()
 {
-    Rules now = s.rules;
-    now.numbers = now.numbers && serverSettings && serverSettings->m_hitIndicator && pages::feature("damageNumbers");       // no mark on a hit: no number either
-    if (!pages::feature("killerView"))
-        now.view = 0;
+    Rules now;
+    now.numbers = functions::on(functions::CombatDamageNumbers) && serverSettings && serverSettings->m_hitIndicator;        // no mark on a hit: no number either
+    now.view = static_cast<int>(functions::number(functions::CombatKillerView));
     return now;
 }
 
@@ -200,7 +199,6 @@ void dies(const Death& death, double now)
 
 } // anonymous namespace
 
-Rules& rules() { return s.rules; }
 std::string nameOf(world::IObject* weapon, world::IObject* vehicle) { return named(weapon, vehicle); }
 
 void took(world::IObject& owner, world::IArmorGLComp& armor, float before, world::IPlayer* attacker, world::IObject* weapon, world::IObject* vehicle, const Vec3& position, bool blast,
@@ -519,7 +517,7 @@ void frame()
         s_here.loss.step(life, now);
     s_here.lived = lives;
     bar.late = s_here.loss.late();
-    bar.shows = lives && pages::feature("healthLoss") && chosen("field.hurt") != "never";
+    bar.shows = lives && functions::on(functions::HudHealthLoss) && chosen("field.hurt") != "never";
     s_here.killer.step(now, s_here.rules.view, lookNamed(chosen("field.killer")), player && player->getIsAlive() && player->getIsManDown());
     hitsound::step();
 }

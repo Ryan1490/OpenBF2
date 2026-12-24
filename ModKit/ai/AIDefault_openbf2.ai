@@ -1,0 +1,11 @@
+rem Lines for ai/AIDefault.ai of the mod. One that is not there: the bots of the original game. Legacy: they are, and who makes a match can turn ours on.
+aiSettings.navigationSystem Advanced
+aiSettings.squadSystem Advanced
+aiSettings.botSystem Advanced
+aiSettings.commanderSystem Advanced
+rem Helicopters and planes: attack runs, heights, coming home to be repaired
+aiSettings.flightSystem Advanced
+rem Boats across water, waiting for passengers, guns that fire at what their side has seen
+aiSettings.vehicleSystem Advanced
+rem How often bots come in at a vehicle, as a part of the nearest flag: 0 never, 1 as often
+aiSettings.setVehicleSpawnWeight 0.1
