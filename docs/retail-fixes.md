@@ -3603,3 +3603,15 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Client and server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Game/Objects/Game/Kit.cpp`
+
+### The number of bots may change while they play
+
+- **Retail:** Each behaviour has tables with one place for each bot, made for the number that `aiSettings.setMaxNBots` had when the level was
+  loaded. Several run over their tables up to the number of now, whenever a bot changes his vehicle (`BBIdle::reset`). Raised from the console
+  during a game, which is what players do to get more bots, the command writes behind the tables, and the server ends some seconds later.
+- **OpenBF2:** The tables are made for at least 128 bots, or the number of the start when it is higher, and the behaviours keep to that. The
+  number may go up and down during a game below it; above it the command takes the highest and says so.
+- **Seen:** On 17 maps of 17 of the base game, 32 bots raised to 48.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/Main/AISettings.cpp`
