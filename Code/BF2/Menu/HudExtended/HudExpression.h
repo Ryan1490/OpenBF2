@@ -1,0 +1,115 @@
+// [CHOSEN, not recovered] docs/hud-extended.md. What a HUD file can calculate with: hudBuilder.setNodeShowIf "PrimaryAmmo < 8 && !PrimaryReloadTimeShow".
+// The HUD of 2005 knows equal, and, or and not. No engine here: Code/Tests/hud_extended.cpp; the editor reads the same.
+#ifndef MENU_HUDEXTENDED_HUDEXPRESSION_H
+#define MENU_HUDEXTENDED_HUDEXPRESSION_H
+
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace dice {
+namespace hfe {
+namespace hud {
+namespace extended {
+
+// The time of the HUD: one step for each picture.
+struct Clock
+{
+    double   now = 0.0;                     // seconds
+    unsigned frame = 1;                     // another one for each picture
+};
+
+// Where a name gets its number or its words from.
+struct Source
+{
+    enum Kind { None, Bool, Int, Float, Double, Text, WideText, Constant, Event };
+    Kind        kind = None;
+    const void* at = nullptr;               // bool*, int*, float*, double*, const char**, const wchar_t**; of an event: double*, when it was last
+    double      fixed = 0.0;                // of a constant
+};
+
+class Names
+{
+public:
+    virtual ~Names() {}
+    virtual Source      find(const std::string& name) const = 0;
+    virtual std::string meant(const std::string& name) const = 0;       // the one that looks like it, or none
+};
+
+// A function that a calculation can call, for the manual, the editor and what is told about a mistake.
+struct Function
+{
+    const char* name;
+    const char* wants;                      // "x, seconds"
+    int         least, most;
+    const char* about;
+};
+const std::vector<Function>& functions();
+
+class Expression
+{
+public:
+    ~Expression();
+
+    // Null: `error` says what is wrong, and `at` is the letter where.
+    static std::unique_ptr<Expression> read(const std::string& text, const Names& names, std::string& error, int& at);
+
+    double             value(const Clock& clock);           // worked out once for each picture
+    bool               isTrue(const Clock& clock) { return value(clock) != 0.0; }
+    void               forget();                            // a new round: what it has kept over time is gone
+    bool               fixed() const;                       // no variable, no time
+    const std::string& text() const { return m_text; }
+    const std::vector<std::string>& uses() const { return m_uses; }     // the names in it
+
+    struct Step;
+
+private:
+    friend class Reader;
+    Expression();
+    double run(int step, const Clock& clock);
+
+    std::vector<Step>        m_steps;
+    int                      m_first = -1;
+    std::string              m_text;
+    std::vector<std::string> m_uses;
+    double                   m_value = 0.0;
+    unsigned                 m_frame = 0;
+};
+
+// Words with variables in them: "{SpeedKmh:%d} km/h", "{TimeLeft:%t}", "{PlayerHealth < 0.3 ? 1 : 0}".
+class Template
+{
+public:
+    ~Template();
+    static std::unique_ptr<Template> read(const std::string& text, const Names& names, std::string& error, int& at);
+
+    const std::string& words(const Clock& clock);
+    const std::string& text() const { return m_text; }
+    bool               fixed() const;
+    void               forget();
+
+private:
+    Template();
+    struct Part
+    {
+        std::string                 words;          // as they are
+        std::unique_ptr<Expression> value;          // or worked out
+        Source                      source;         // or the words of a variable
+        char                        kind = 0;       // d, f, t (minutes and seconds), s
+        int                         width = 0, digits = -1;
+        bool                        zeros = false, sign = false;
+    };
+    std::vector<Part> m_parts;
+    std::string       m_text, m_words;
+    unsigned          m_frame = 0;
+};
+
+std::string formatted(double value, char kind, int width, int digits, bool zeros, bool sign);
+std::string wordsOf(const Source& source);          // of a Text or a WideText, in UTF-8
+
+} // namespace extended
+} // namespace hud
+} // namespace hfe
+} // namespace dice
+
+#endif // MENU_HUDEXTENDED_HUDEXPRESSION_H
