@@ -13,11 +13,14 @@
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 #include <algorithm>
+#include <condition_variable>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
+#include <mutex>
+#include <set>
 
 namespace bf2gfx11 {
 
@@ -26,12 +29,14 @@ const char* sm5Profile(uint32_t stage) { return stage == bf2fx::VertexShader ? "
 namespace {
 
 std::string g_cache;
-const UINT kCompileFlags = D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY | D3DCOMPILE_IEEE_STRICTNESS;
+// [TEMP] BF2_DX_FLAGS=<n>: other flags of D3DCompile, to compare.
+const UINT kCompileFlags = std::getenv("BF2_DX_FLAGS") ? static_cast<UINT>(std::atoi(std::getenv("BF2_DX_FLAGS")))
+                                                       : D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY | D3DCOMPILE_IEEE_STRICTNESS;
 
 // Two FNV-1a runs with different offsets: the file name of one compile.
-std::string cacheName(const std::string& source, const std::string& entry, uint32_t stage)
+std::string cacheName(const std::string& source, const std::string& entry, uint32_t stage, UINT flags)
 {
-    const std::string key = std::string(sm5Profile(stage)) + ' ' + entry + ' ' + std::to_string(kCompileFlags) + ' ' +
+    const std::string key = std::string(sm5Profile(stage)) + ' ' + entry + ' ' + std::to_string(flags) + ' ' +
                             std::to_string(D3D_COMPILER_VERSION) + '\n' + source;
     uint64_t a = 14695981039346656037ull, b = 0x9E3779B97F4A7C15ull;
     for (unsigned char c : key) {
@@ -79,15 +84,59 @@ void setShaderCache(const std::string& folder)
 }
 
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
-                bf2fx::Bytes& bytecode, std::string& error)
+                bf2fx::Bytes& bytecode, std::string& error, bool toRead)
 {
-    const std::string cached = g_cache.empty() ? std::string() : cacheName(source, entry, stage);
+    const UINT flags = toRead ? kCompileFlags | D3DCOMPILE_SKIP_OPTIMIZATION : kCompileFlags;
+    const std::string cached = g_cache.empty() ? std::string() : cacheName(source, entry, stage, flags);
+    if (!cached.empty() && readCached(cached, bytecode)) return true;
+    // Effects are compiled ahead by a dozen threads, and variants of one effect ask for the same shader at the same time: one makes it, the others wait.
+    static std::mutex door;
+    static std::condition_variable left;
+    static std::set<std::string> inside;
+    struct Making {
+        const std::string& name;
+        explicit Making(const std::string& n) : name(n)
+        {
+            if (name.empty()) return;
+            std::unique_lock<std::mutex> lock(door);
+            left.wait(lock, [&] { return inside.insert(name).second; });
+        }
+        ~Making()
+        {
+            if (name.empty()) return;
+            { std::lock_guard<std::mutex> lock(door); inside.erase(name); }
+            left.notify_all();
+        }
+    } making(cached);
     if (!cached.empty() && readCached(cached, bytecode)) return true;
     ID3DBlob* code = nullptr;
     ID3DBlob* log = nullptr;
+    // [TEMP] BF2_DX_COMPILELOG=<folder>: one line for each compile, and with BF2_DX_COMPILETEXT=1 its text, to see where the time goes
+    static const char* const timed = std::getenv("BF2_DX_COMPILELOG");
+    LARGE_INTEGER started = {};
+    if (timed) QueryPerformanceCounter(&started);
     // Backwards compatibility lets the SM1-SM3 source (tex2D, COLOR/POSITION semantics) compile as SM5.
     const HRESULT hr = D3DCompile(source.data(), source.size(), "effect", nullptr, nullptr, entry.c_str(),
-                                  sm5Profile(stage), kCompileFlags, 0, &code, &log);
+                                  sm5Profile(stage), flags, 0, &code, &log);
+    if (timed) {
+        LARGE_INTEGER ended, hz;
+        QueryPerformanceCounter(&ended);
+        QueryPerformanceFrequency(&hz);
+        static std::mutex one;
+        static unsigned number = 0;
+        std::lock_guard<std::mutex> guard(one);
+        static std::FILE* const list = std::fopen((std::string(timed) + "/compiles.txt").c_str(), "w");
+        static const bool texts = std::getenv("BF2_DX_COMPILETEXT") != nullptr;
+        if (list) {
+            std::fprintf(list, "%u;%.2f;%s;%s;%u;%u;%s\n", ++number, (ended.QuadPart - started.QuadPart) * 1000.0 / static_cast<double>(hz.QuadPart), sm5Profile(stage),
+                         entry.c_str(), static_cast<unsigned>(source.size()), code ? static_cast<unsigned>(code->GetBufferSize()) : 0u, cached.c_str() + cached.find_last_of("/\\") + 1);
+            std::fflush(list);
+        }
+        if (texts && number <= 400) {
+            std::ofstream copy(std::string(timed) + "/" + std::to_string(number) + ".hlsl", std::ios::binary);
+            copy << source;
+        }
+    }
     if (log) {
         error.assign(static_cast<const char*>(log->GetBufferPointer()), log->GetBufferSize());
         log->Release();
@@ -144,14 +193,23 @@ bool assembleBlock(const std::string& source, bf2fx::Bytes& out, std::string& er
 bool Sm5Backend::compile(const bf2fx::ShaderJob& job, const std::string& shaderText, bf2fx::Bytes& bytecode,
                          std::string& error)
 {
-    if (!compileJob(job, shaderText, bytecode, error)) return false;
+    // BF2_DX_WHOLETEXT=1: every shader from the whole text of its effect.
+    static const bool apart = std::getenv("BF2_DX_WHOLETEXT") == nullptr;
+    auto text = std::make_shared<std::string>();
+    bool reduced = false;
+    if (apart && job.asmText.empty()) {
+        std::unique_ptr<EffectText>& whole = whole_[job.stage == bf2fx::PixelShader];
+        if (!whole || whole->text() != shaderText) whole.reset(new EffectText(shaderText));
+        reduced = whole->shader(job.wrapper.empty() ? job.entry : job.wrapper, *text) && compileJob(job, *text, bytecode, error);
+    }
+    if (!reduced) {
+        *text = shaderText;
+        if (!compileJob(job, shaderText, bytecode, error)) return false;
+    }
     if (job.stage != bf2fx::PixelShader) return true;
     auto source = std::make_shared<PixelSource>();
     source->job = job;
-    if (job.asmText.empty()) {
-        if (!text_ || *text_ != shaderText) text_ = std::make_shared<std::string>(shaderText);
-        source->text = text_;
-    }
+    if (job.asmText.empty()) source->text = text;
     pixels_[bytecode] = source;
     return true;
 }
@@ -174,9 +232,9 @@ bool Sm5Backend::compileJob(const bf2fx::ShaderJob& job, const std::string& shad
             return false;
         }
         if (!translatePs1(d3d9, 0, hlsl, error)) return false;
-        return compileSm5(hlsl, "main", job.stage, bytecode, error);
+        return compileSm5(hlsl, "main", job.stage, bytecode, error, true);
     }
-    return compileSm5(kD3d9Math + shaderText + job.wrapper, job.entry, job.stage, bytecode, error);
+    return compileSm5(kD3d9Math + shaderText + job.wrapper, job.entry, job.stage, bytecode, error, job.stage == bf2fx::PixelShader);    // drawn as linked
 }
 
 bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,

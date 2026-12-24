@@ -4,6 +4,7 @@
 #include "../../Gfx/Effect/FxBuild.h"
 #include "../../Gfx/Effect/FxParser.h"
 #include "DepthSamplers.h"
+#include "EffectText.h"
 #include "Sm5Link.h"
 #include <map>
 #include <memory>
@@ -18,8 +19,9 @@ const char* sm5Profile(uint32_t stage);
 void setShaderCache(const std::string& folder);
 
 // Compiles `source` (effect text plus wrapper) at `entry`. Returns false with the compiler log.
+// `toRead`: nobody draws with it, it is only asked for its constants and textures. Without optimisation those are the same, and it takes a third of the time.
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
-                bf2fx::Bytes& bytecode, std::string& error);
+                bf2fx::Bytes& bytecode, std::string& error, bool toRead = false);
 
 // Constant buffer bytes of a shader this backend reflected, from the runtime's register values.
 // Shader::uniforms holds one entry per variable: kind = FX type (1 bool, 2 int, 3 float), index = byte offset in
@@ -33,7 +35,7 @@ void packConstantBufferInto(const bf2fx::Shader& shader, const std::vector<float
 
 // Everything needed to compile a pixel shader again for another vertex shader or post process.
 struct PixelSource {
-    std::shared_ptr<const std::string> text; // the effect text; null for an asm block
+    std::shared_ptr<const std::string> text; // what the shader reads of the effect text (EffectText.h); null for an asm block
     bf2fx::ShaderJob job;
     mutable std::shared_ptr<bf2fx::src::Effect> parsed;
 };
@@ -57,8 +59,7 @@ private:
     bool compileJob(const bf2fx::ShaderJob& job, const std::string& shaderText, bf2fx::Bytes& bytecode,
                     std::string& error);
     std::map<bf2fx::Bytes, std::shared_ptr<const PixelSource>> pixels_;
-    std::shared_ptr<const std::string> text_;
-    std::shared_ptr<bf2fx::src::Effect> parsed_; // shared by the pixel shaders of text_
+    std::unique_ptr<EffectText> whole_[2];                  // the text of the effect for vertex and for pixel shaders
 };
 
 } // namespace bf2gfx11

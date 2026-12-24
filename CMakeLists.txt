@@ -3214,6 +3214,11 @@ add_executable(bf2_effect_version_one_check EXCLUDE_FROM_ALL
     "${BF2_ROOT}/Platform/Gfx11/fx/VersionOne.cpp"
     "${BF2_ROOT}/Platform/Gfx/Effect/FxParser.cpp")
 target_compile_definitions(bf2_effect_version_one_check PRIVATE BF2_GFX_DX11)
+add_executable(bf2_effect_text_check EXCLUDE_FROM_ALL
+    Code/Tests/effect_text.cpp
+    "${BF2_ROOT}/Platform/Gfx11/fx/EffectText.cpp"
+    "${BF2_ROOT}/Platform/Gfx/Effect/FxParser.cpp")
+target_compile_definitions(bf2_effect_text_check PRIVATE BF2_GFX_DX11)
 add_library(bf2_test_minizip_writer OBJECT EXCLUDE_FROM_ALL
     "${BF2_EXTERNAL_ROOT}/zlib-1.2.3/contrib/minizip/zip.c")
 bf2_set_image(bf2_test_minizip_writer 0)
@@ -3245,7 +3250,7 @@ foreach(bf2_check bf2_archive_read_ahead_check bf2_zip_archive_read_ahead_check)
     endif()
 endforeach()
 foreach(bf2_check bf2_loading_repaint_check bf2_effect_sources_check bf2_effect_compile_ahead_check
-        bf2_effect_version_one_check
+        bf2_effect_version_one_check bf2_effect_text_check
         bf2_archive_read_ahead_check bf2_zip_archive_read_ahead_check)
     bf2_configure_cpp_target(${bf2_check})
     bf2_set_platform_compat(${bf2_check})

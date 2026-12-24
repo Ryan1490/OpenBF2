@@ -2351,7 +2351,7 @@ std::string EffectManager::effectCachePath(const std::string& name, unsigned lon
     if (bf2gfx11::active())
     {
         format = "OpenBF2dx_%016llX";                        // the layer's compiled effects are its own
-        settingsHash = sourceHash("as Direct3D 9 ends", 18, settingsHash);      // since refusedByDirect3D9
+        settingsHash = sourceHash("each shader by itself", 21, settingsHash);   // since EffectText.h: the compiled ones have other names
     }
 #endif
     ::sprintf_s(directory, format, settingsHash);
