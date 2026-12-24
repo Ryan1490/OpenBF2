@@ -85,6 +85,22 @@ static void leading()
     check(leads.name(rules, 500.0, alpha, 12, 11, 13, true, false) == Answer::NotLeader, "a member names nobody");
     check(leads.name(rules, 500.0, alpha, 12, 12, 30, false, false) == Answer::NotMember, "nor the leader somebody of another squad");
     check(leads.name(rules, 500.0, alpha, 12, 12, 14, true, true) == Answer::NotMember, "nor a bot");
+    Called bot;
+    bot.mate = bot.stands = true;
+    check(callOf(bot, 1) == Call::Now && callOf(bot, 5) == Call::Now, "a leader calls a bot, who comes");
+    check(callOf(bot, 6) == Call::Never, "not to a squad that is full");
+    bot.stands = false;
+    check(callOf(bot, 2) == Call::Later, "one who lies there comes once he stands");
+    bot.led = true;
+    check(callOf(bot, 2) == Call::Never, "one whose leader is another player stays with him");
+    bot = Called();
+    bot.stands = true;
+    check(callOf(bot, 2) == Call::Never, "nobody calls a bot of the other side");
+    bot.mate = bot.here = true;
+    check(callOf(bot, 2) == Call::Never, "nor one who is there already");
+    bot.here = false;
+    bot.commands = true;
+    check(callOf(bot, 2) == Call::Never, "nor the commander");
     check(leads.name(rules, 500.0, alpha, 12, 12, 12, true, false) == Answer::NotMember, "nor himself");
 
     check(leads.take(rules, 900.0, alpha, 12, 13, true, 179.0) == Answer::Busy, "a leader who does something keeps the lead");

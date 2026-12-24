@@ -101,9 +101,12 @@ orders, what the AI wants. A weaker word never replaces a stronger one that stil
 - **Kit**: with which he comes back to life next time.
 - **A leader who is dead or gone** for `Command.leader` seconds: his bots get missions again until he is back.
 
-And, for squads: a bot gives his place to a player when the squad is full; a player who joins a squad led by a bot leads
-it; when a leader goes, a player comes before a bot; the AI never moves a player to another squad, nor a bot his leader
-wants to keep; a bot the game has not let into a squad gets another one.
+And, for squads: a bot gives his place to a player when the squad is full; a player who joins a squad led by a bot is
+asked whether he wants to lead it; when a leader goes, a player comes before a bot; the AI never moves a player to another squad, nor a bot his leader
+wants to keep, or has invited; a bot the game has not let into a squad gets another one.
+
+The two commanders do not send a drone over the same place at the same time: while one of the enemy flies within 220 metres, or has done so a moment ago, a bot takes another place or waits. Covering somebody whom a
+missile has found is the exception.
 
 ## Messages
 
