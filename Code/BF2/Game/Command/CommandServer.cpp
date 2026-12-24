@@ -11,6 +11,7 @@
 #include "Ships.h"
 #include "../Common/DataBlockManager.h"
 #include "../Common/IClientConnection.h"
+#include "../Functions/FunctionEngine.h"
 #include "../GameLogic/CombatArea.h"
 #include "../GameLogic/CombatAreaManager.h"
 #include "../GameLogic/SquadManager/ISquadManager.h"
@@ -37,6 +38,7 @@
 #include "../Objects/PlayerControlObjectTemplate.h"
 #include "../Objects/RemoteControlledObjectTemplate.h"
 #include "../../Core/Ids.h"
+#include "../../Core/StringUtil.h"
 #include "../../Core/System.h"
 #include "../../IO/Network/NetworkManager.h"
 #include "../../Physics/HeightmapCluster.h"
@@ -69,6 +71,7 @@ const float kTurnsBack = 20.0f;             // seconds until another landing, wh
 struct Side
 {
     bool had[kPosts];                       // it stood there at some time in this round
+    std::set<int> others;                   // likewise of what the mod has given a post of its own: postNamed
     int vehicles;                           // that have been dropped, and when the last one was
     double vehicleAt;
     double droneUntil, scanUntil;           // when they are ready again, as far as time goes
@@ -89,6 +92,7 @@ struct Side
     {
         for (int i = 0; i < kPosts; ++i)
             had[i] = false;
+        others.clear();
         for (int i = 0; i < 10; ++i)
             ordered[i] = false;
         vehicles = 0;
@@ -119,8 +123,7 @@ struct Reader                               // a player who can read what we sen
 
 bool s_serves = false, s_anew = true;       // the AI speaks; another round has begun
 double s_last = 0.0, s_told = 0.0, s_followed = -1.0e9, s_reached = -1.0e9;
-ReachRule s_reach;
-int s_cameras = 0;
+ReachRule s_reach;                                  // openbf2.command.range, linkRange
 Side s_sides[kTeams];
 std::map<int, Reader> s_readers;
 std::deque<PlayerOrder> s_orders;
@@ -154,6 +157,37 @@ int postOf(world::IObject* object)
     return type == 1 ? PostGuns : type == 2 ? PostSatellite : type == 3 ? PostUav : -1;
 }
 
+// The templates that assets of the mod hang on, besides those of the three types of the game: post kPosts is the first of them.
+std::vector<std::string> s_names;
+
+// "satellite", "uav", "guns", else a template that something on the level carries; -1: nothing is needed.
+int postNamed(const std::string& name)
+{
+    if (name.empty())
+        return -1;
+    const int known = numberOf(postName, kPosts, name);
+    if (known >= 0)
+        return known;
+    for (std::size_t i = 0; i < s_names.size(); ++i)
+        if (compareIgnoreCase(s_names[i], name) == 0)
+            return kPosts + static_cast<int>(i);
+    s_names.push_back(name);
+    return kPosts + static_cast<int>(s_names.size()) - 1;
+}
+
+bool isPost(world::IObject* object, int post)
+{
+    return post < kPosts ? postOf(object) == post : compareIgnoreCase(object->getTemplate()->getName(), s_names[post - kPosts]) == 0;
+}
+
+bool isAnyPost(world::IObject* object)
+{
+    bool any = postOf(object) >= 0;
+    for (std::size_t i = 0; !any && i < s_names.size(); ++i)
+        any = isPost(object, kPosts + static_cast<int>(i));
+    return any;
+}
+
 void lookAtPosts()
 {
     const Remotes* const all = remotes();
@@ -162,6 +196,9 @@ void lookAtPosts()
         const int post = postOf(it->second), team = static_cast<world::RemoteControlledObject*>(it->second)->getTeam();
         if (post >= 0 && isTeam(team))
             s_sides[team - 1].had[post] = true;
+        for (std::size_t i = 0; isTeam(team) && i < s_names.size(); ++i)
+            if (isPost(it->second, kPosts + static_cast<int>(i)))
+                s_sides[team - 1].others.insert(kPosts + static_cast<int>(i));
     }
 }
 
@@ -170,7 +207,7 @@ bool stands(int team, int post)
     const Remotes* const all = remotes();
     for (Remotes::const_iterator it = all ? all->begin() : Remotes::const_iterator(); all && it != all->end(); ++it)
     {
-        if (postOf(it->second) != post || static_cast<world::RemoteControlledObject*>(it->second)->getTeam() != team || !postServes(*it->second))
+        if (!isPost(it->second, post) || static_cast<world::RemoteControlledObject*>(it->second)->getTeam() != team || !postServes(*it->second))
             continue;
         world::IArmorGLComp* const armour = armourOf(it->second);
         if (!armour || (!armour->isDestroyed() && armour->getHitPoints() > 0.0f))
@@ -185,7 +222,7 @@ bool isCut(int team, int post)
     const Remotes* const all = remotes();
     for (Remotes::const_iterator it = all ? all->begin() : Remotes::const_iterator(); all && it != all->end(); ++it)
     {
-        if (postOf(it->second) != post || static_cast<world::RemoteControlledObject*>(it->second)->getTeam() != team || postServes(*it->second))
+        if (!isPost(it->second, post) || static_cast<world::RemoteControlledObject*>(it->second)->getTeam() != team || postServes(*it->second))
             continue;
         world::IArmorGLComp* const armour = armourOf(it->second);
         if (!armour || (!armour->isDestroyed() && armour->getHitPoints() > 0.0f))
@@ -197,8 +234,11 @@ bool isCut(int team, int post)
 // A bot at the post, or nobody: as if somebody stood beside what is still there.
 void followReach(double time)
 {
-    if (time - s_reached < 0.5 && time >= s_reached)
+    const float post = static_cast<float>(functions::number(functions::CommandRange)), link = static_cast<float>(functions::number(functions::CommandLinkRange));
+    if (post == s_reach.post && link == s_reach.link && time - s_reached < 0.5 && time >= s_reached)
         return;
+    s_reach.post = post;
+    s_reach.link = link;
     s_reached = time;
     const Remotes* const all = remotes();
     for (int team = 1; team <= kTeams; ++team)
@@ -211,7 +251,7 @@ void followReach(double time)
         float metres = -1.0f;
         for (Remotes::const_iterator it = all ? all->begin() : Remotes::const_iterator(); s_reach.isOn() && all && it != all->end(); ++it)
         {
-            if (postOf(it->second) < 0 || static_cast<world::RemoteControlledObject*>(it->second)->getTeam() != team || !postServes(*it->second))
+            if (!isAnyPost(it->second) || static_cast<world::RemoteControlledObject*>(it->second)->getTeam() != team || !postServes(*it->second))
                 continue;
             world::IArmorGLComp* const armour = armourOf(it->second);
             if (armour && (armour->isDestroyed() || !(armour->getHitPoints() > 0.0f)))
@@ -532,8 +572,6 @@ void tell(double time)
             ++it;
 }
 
-int postNamed(const std::string& name) { return numberOf(postName, kPosts, name); }
-
 // docs/command-assets.md: how it stands for what a mod has written of one.
 AssetCase caseOf(int team, const AssetSheet& sheet)
 {
@@ -544,7 +582,7 @@ AssetCase caseOf(int team, const AssetSheet& sheet)
     now_.round = roundBegan();
     now_.team = team;
     now_.players = static_cast<int>(world::playerManager->getPlayers().size());
-    now_.had = post < 0 || side.had[post];
+    now_.had = post < 0 || (post < kPosts ? side.had[post] : side.others.count(post) != 0);
     now_.stands = post < 0 || stands(team, post);
     now_.cut = !now_.stands && isCut(team, post);
     now_.near = sheet.from == FromAnywhere || side.reach == AtPost || (sheet.from == FromLink && side.reach == InTouch);
@@ -1205,7 +1243,10 @@ void follow()
     {
         for (int i = 0; i < kTeams; ++i)
             s_wishes[i].clear();
+        s_names.clear();
         bookOfLevel();                      // docs/command-assets.md
+        for (const AssetSheet& one : book().all())
+            postNamed(one.needs);
         usesAnew(time);
         for (std::map<int, Reader>::iterator it = s_readers.begin(); it != s_readers.end(); ++it)
             it->second.book = false;
@@ -1252,12 +1293,6 @@ void readAgainAssets()
 }
 
 const ReachRule& reachRule() { return s_reach; }
-void setReachRule(float post, float link)
-{
-    s_reach.post = post > 0.0f ? (std::min)(post, 10000.0f) : 0.0f;
-    s_reach.link = link > 0.0f ? (std::min)(link, 10000.0f) : 0.0f;
-    s_reached = -1.0e9;
-}
 
 bool mayUse(int team, int asset)
 {
@@ -1286,11 +1321,11 @@ bool postServesFor(int team, const std::string& needs)
 
 bool seesCameras(int team)
 {
-    return s_cameras == 1 || (s_cameras == 0 && isTeam(team) && stands(team, PostSatellite) && reaches(s_sides[team - 1].reach, AssetScan));
+    const int how = static_cast<int>(functions::number(functions::CommandCameras));
+    return how == 2 || (how == 1 && isTeam(team) && stands(team, PostSatellite) && reaches(s_sides[team - 1].reach, AssetScan));
 }
-bool squadSees(int team) { return s_cameras == 1 || (s_cameras == 0 && isTeam(team) && stands(team, PostSatellite)); }
-int  cameras() { return s_cameras; }
-void setCameras(int how) { s_cameras = how == 1 || how == 2 ? how : 0; }
+// What a squad sees of itself hangs on the dish only where the commander has the cameras, and for him it does.
+bool squadSees(int team) { return functions::number(functions::CommandCameras) != 1.0 || (isTeam(team) && stands(team, PostSatellite)); }
 
 // Not for longer than the AI speaks: a level without it, or somebody else's server, is as in retail.
 

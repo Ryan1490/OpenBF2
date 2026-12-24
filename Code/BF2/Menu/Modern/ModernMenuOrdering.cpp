@@ -29,7 +29,7 @@
 #include "../../Game/Objects/ObjectLayoutAccess.h"
 #include "../../Game/Objects/VehicleHudCompTemplate.h"
 #include "../../Game/Orders/OrderWheel.h"
-#include "../../Game/Pages/PagesEngine.h"
+#include "../../Game/Functions/FunctionEngine.h"
 #include "../../IO/Input/PlayerInput.h"
 #include "../../IO/Network/INetworkable.h"
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
@@ -311,7 +311,7 @@ bool gives()
 bool offered()
 {
     static const int s_setting = graphics::settingNamed("field.wheel");
-    return pages::feature("orderWheel") && graphics::value(s_setting) != "original";
+    return functions::on(functions::HudOrderWheel) && graphics::value(s_setting) != "original";
 }
 
 bool key(bool down)

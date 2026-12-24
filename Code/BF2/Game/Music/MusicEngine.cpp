@@ -7,7 +7,6 @@
 
 #include "../GraphicsSettingsEngine.h"
 #include "../Main/BF2Engine.h"
-#include "../Pages/PagesEngine.h"
 #include "../../Core/System.h"
 #include "../../IO/File/FileManager.h"
 #include "../../Sound/BfSound.h"
@@ -145,8 +144,7 @@ void goes(bool menuAfter)
 
 bool plays(Moment moment, const std::string& level)
 {
-    if (!pages::feature("music"))
-        return false;
+    // Without Menu/Music.con of the mod the book is empty, and all is as in the original game.
     // The menu is there again, and the piece of the way back is still heard: it goes away first (frame).
     if (moment == InMenu && s.moment == OnLeaving)
     {
@@ -167,8 +165,6 @@ bool plays(Moment moment, const std::string& level)
 
 void frame(bool leaves, bool waits, const std::string& army, const std::string& level)
 {
-    if (!pages::feature("music"))
-        return;
     if (s.moment >= 0)
         loudness();
     if (s.going && now() >= s.goneAt)

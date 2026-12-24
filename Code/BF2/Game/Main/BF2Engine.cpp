@@ -54,6 +54,7 @@
 #include "../Objects/Game/SoldierPoseBatch.h"
 #include "../../Scene/Object/GridSearch.h"
 #include "../../Scene/Object/LineBatch.h"
+#include "../Functions/FunctionEngine.h"
 #include "../Weather/WeatherEngine.h"
 #include "../GameServer/ServerSettings.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
@@ -2145,6 +2146,8 @@ bool BF2Engine::initEngine()
 
     io::fileManager->permitMountArchives(false);
     weather::modIsThere();                              // [CHOSEN, not recovered] docs/weather.md: before any settings
+    if (!isDedicated())                                 // a server reads it where it has always done so: GameServer::init
+        functions::readMod("openbf2.con");              // [CHOSEN, not recovered] docs/mod-functions.md
 
     if (!initLocalization())
         return false;

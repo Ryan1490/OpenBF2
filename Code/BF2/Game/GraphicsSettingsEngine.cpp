@@ -14,6 +14,7 @@
 #include "../IO/Stream/IStream.h"
 #include "../RendMisc/IRenderer.h"
 #include "../Scene/Object/ObjectManager.h"
+#include "Functions/FunctionEngine.h"
 #include "IGame.h"
 #include "LocalProfileManager.h"
 #include "Main/BF2ClientSeams.h"
@@ -619,6 +620,7 @@ void started()
     s.fromMod.assign(s.defaults.size(), false);
     s.machine = askMachine();
     s.conditions.machine = machinePreset(s.machine);
+    s.conditions.presets = functions::on(functions::ImagePresets);
     s.active = true;
     rendererAtStart();
     log("\"" + s.machine.card + "\", " + std::to_string(s.machine.videoMegabytes) + " MB, "
@@ -717,6 +719,7 @@ void modScriptsEnd()
         s.base[i] = readProperty(setting(i).target);
         s.fromMod[i] = !sameValue(s.base[i], s.defaults[i]);
     }
+    s.conditions.presets = functions::on(functions::ImagePresets);
     s.conditions.levelSteps = s.conditions.rateSteps = 0;
     s.rate.reset();
     applyProperties();
@@ -912,7 +915,7 @@ Preset preset()
     const State& s = state();
     const Preset chosen = s.choices.preset();
     if (chosen == NoPreset)                     // nothing chosen: Video.con is as the player left it
-        return Automatic;
+        return s.conditions.presets ? Automatic : Origin;
     if (chosen == Custom)
         return Custom;
     const Preset column = chosen == Automatic ? s.conditions.machine : chosen;

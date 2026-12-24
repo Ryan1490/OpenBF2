@@ -9,6 +9,7 @@
 #endif
 #include "GameServer.h"
 #include "../../Core/FrameClock.h"
+#include "../Functions/FunctionEngine.h" // [CHOSEN, not recovered] docs/mod-functions.md
 #include "../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
 #include "VoipServerConnection.h"
 #include "ClientInfo.h"                    // handleDataBlock parses a block-id-1 payload into one
@@ -288,14 +289,10 @@ bool GameServer::init()
     {
         const std::string openBf2Con =
             settings->stringGet(std::string("GSModDirectory"), std::string("mods/bf2")) + "/openbf2.con";
-        if (io::fileManager->fileExists(openBf2Con))
-        {
-            const bool useRelative = io::mainConsole->getUseRelativePaths();
-            io::mainConsole->setUseRelativePaths(false);
-            std::string out;
-            io::mainConsole->runFullAccess(openBf2Con, "", "", "", "", "", "", "", "", out);
-            io::mainConsole->setUseRelativePaths(useRelative);
-        }
+        const bool useRelative = io::mainConsole->getUseRelativePaths();
+        io::mainConsole->setUseRelativePaths(false);
+        functions::readMod(openBf2Con);         // it also says which functions of OpenBF2 the mod has: docs/mod-functions.md
+        io::mainConsole->setUseRelativePaths(useRelative);
     }
 
     if (!python::pythonHost()->initialize(false))

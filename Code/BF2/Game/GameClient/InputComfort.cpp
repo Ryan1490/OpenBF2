@@ -51,7 +51,7 @@ struct State
 
 State& state()
 {
-    static State s = { { true, false, false, false, 1.0f, true }, 0, 0, false, false, false, false, false, false, false, false, 0, 0, 0, 0 };
+    static State s = { { false, false, false, false, 1.0f, false }, 0, 0, false, false, false, false, false, false, false, false, 0, 0, 0, 0 };
     return s;
 }
 

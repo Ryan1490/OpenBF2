@@ -24,7 +24,7 @@
 #include "../../Game/Objects/IObjectTemplate.h"
 #include "../../Game/Objects/IPlayer.h"
 #include "../../Game/Objects/ObjectLayoutAccess.h"
-#include "../../Game/Pages/PagesEngine.h"
+#include "../../Game/Functions/FunctionEngine.h"
 #include "../../Game/Records/RecordEngine.h"
 #include "../../Scene/Object/PlayerManager.h"
 
@@ -231,7 +231,7 @@ modernmenu::FieldMoves moves()
         }
     }
     const float lost = combat::loss().lost(clock);
-    if (stands && lost > 0.0f && pages::feature("healthLoss") && chosen(s_hurt) == "full")
+    if (stands && lost > 0.0f && functions::on(functions::HudHealthLoss) && chosen(s_hurt) == "full")
     {
         world::IObject* const body = player->getDefaultVehicle();
         world::IArmorGLComp* const armor = body ? static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(body)) : 0;

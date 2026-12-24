@@ -18,7 +18,7 @@
 #include "../Objects/IControlPoint.h"
 #include "../Objects/IObject.h"
 #include "../Objects/IPlayer.h"
-#include "../Pages/PagesEngine.h"
+#include "../Functions/FunctionEngine.h"
 #include "../../Physics/HeightmapCluster.h"
 
 #include <algorithm>
@@ -54,7 +54,6 @@ struct Side
 
 struct Server
 {
-    bool   on = true;
     Side   sides[3];
     double looked = 0.0, told = 0.0;
     std::map<int, std::string> said;        // to each player: what he knows
@@ -259,7 +258,7 @@ void word(world::IPlayer& player, const std::string& text)
     {
         Plan plan;
         std::string why;
-        if (!s.on || text.size() > kBytes || !read(text.substr(what.size() + 1 <= text.size() ? what.size() + 1 : text.size()), plan) || !fits(plan, kHalf, why))
+        if (!isOn() || text.size() > kBytes || !read(text.substr(what.size() + 1 <= text.size() ? what.size() + 1 : text.size()), plan) || !fits(plan, kHalf, why))
         {
             command::desk()->refuse(player.getId(), "plan", "place");
             return;
@@ -280,19 +279,18 @@ void word(world::IPlayer& player, const std::string& text)
 
 } // anonymous namespace
 
-bool isOn() { return s.on; }
-void setOn(bool on)
-{
-    s.on = on;
-    for (Side& side : s.sides)
-        if (!on)
-            side.runner.stop();
-}
+bool isOn() { return functions::on(functions::CommandPlans); }
 
 void step()
 {
-    if (!hosts() || !squads() || !pages::feature("battlePlan"))
+    if (!hosts() || !squads())
         return;
+    if (!isOn())
+    {
+        for (Side& side : s.sides)
+            side.runner.stop();
+        return;
+    }
     const double now = clock();
     if (now - s.looked >= kLook || now < s.looked)
     {

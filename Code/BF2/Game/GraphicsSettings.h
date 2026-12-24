@@ -122,14 +122,16 @@ int levelSteps(const Level& level);         // how much lighter Automatic makes 
 // Everything that decides a value besides the player.
 struct Conditions
 {
-    Conditions() : machine(High), levelSteps(0), rateSteps(0) {}
+    Conditions() : presets(false), machine(High), levelSteps(0), rateSteps(0) {}
 
+    bool   presets;         // openbf2.image.presets: the mod wants them for a player who has chosen nothing
     Preset machine;
     int    levelSteps, rateSteps;
 };
 
 // The value in force: the player's own, else the preset's, else `base`, which is the engine's default or the mod's
-// (`fromMod`). Automatic keeps a mod's value unless the preset of the machine is lighter.
+// (`fromMod`). Automatic keeps a mod's value unless the preset of the machine is lighter. A player who has chosen nothing
+// has Automatic where the mod wants it, and `base` everywhere else: the game as it has always been.
 std::string resolved(const Setting& setting, int index, const Choices& choices, const std::string& base, bool fromMod,
                      const Conditions& conditions);
 

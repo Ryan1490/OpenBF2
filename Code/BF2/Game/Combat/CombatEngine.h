@@ -16,7 +16,6 @@ namespace world { class IPlayer; class IObject; class IArmorGLComp; }
 
 namespace combat {
 
-Rules& rules();                                 // of the matches of this server
 
 // ---- the server
 // After something has been done to the armor of `owner`, which had `before` hit points.

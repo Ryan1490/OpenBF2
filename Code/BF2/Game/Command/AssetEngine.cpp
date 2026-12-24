@@ -23,7 +23,7 @@
 #include "../Objects/Projectiles/GenericProjectileTemplate.h"
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
-#include "../../IO/File/FileManager.h"
+#include "../../IO/Console/Console.h"
 #include "../../IO/Network/INetworkable.h"
 #include "../../IO/Network/NetworkManager.h"
 #include "../../Math/Mat4.h"
@@ -74,6 +74,8 @@ struct Salvo                                        // a strike that goes on
 };
 
 AssetBook s_book;
+struct Said { bool type; std::string owner; std::vector<std::string> words; std::string where; };
+std::vector<Said> s_said;                           // by the templates, in the order of the files
 std::string s_level;
 bool s_read = false, s_told = false;
 AssetUse s_uses[2][kMostAssets];
@@ -99,39 +101,6 @@ unsigned int s_number = 0;
 
 bool isTeam(int team) { return team == 1 || team == 2; }
 double now() { return g_system ? g_system->getExactTime() : 0.0; }
-
-std::string textOf(const std::string& path)
-{
-    io::IStream* const file = io::fileManager->open(path.c_str(), io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0);
-    if (!file)
-        return std::string();
-    std::string text(static_cast<std::size_t>((std::min)(262144, (std::max)(0, static_cast<int>(file->getAvailableBytes())))), '\0');
-    if (!text.empty())
-        text.resize(file->read(&text[0], static_cast<unsigned int>(text.size())));
-    file->release();
-    return text;
-}
-
-// All .con files there, by their names.
-int add(const std::string& folder)
-{
-    std::list<io::FileInfo> files;
-    io::fileManager->findFiles(folder, false, files);
-    std::vector<std::string> names;
-    for (const io::FileInfo& file : files)
-    {
-        const std::string::size_type slash = file.name.find_last_of("/\\");
-        std::string name = slash == std::string::npos ? file.name : file.name.substr(slash + 1);
-        std::transform(name.begin(), name.end(), name.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
-        if (!file.isDirectory && name.size() > 4 && name.compare(name.size() - 4, 4, ".con") == 0)
-            names.push_back(name);
-    }
-    std::sort(names.begin(), names.end());
-    names.erase(std::unique(names.begin(), names.end()), names.end());
-    for (const std::string& name : names)
-        s_book.read(textOf(folder + "/" + name), folder + "/" + name);
-    return static_cast<int>(names.size());
-}
 
 // The times that the game has as numbers of its own: 30 and 5 seconds of the drone, 11 and 16 of the scan, 100 metres of the drone.
 void setTimes(const AssetSheet* drone, const AssetSheet* scan)
@@ -329,9 +298,31 @@ void checkBook()
     }
 }
 
+std::string placeNow() { return io::mainConsole ? io::mainConsole->getWorkingFileAndLine() + ": " : std::string(); }
+
 } // anonymous namespace
 
 const AssetBook& book() { return s_book; }
+
+void templateIs(const std::string& owner, const std::string& type)
+{
+    const Said one = { true, owner, std::vector<std::string>(1, type), placeNow() };
+    s_said.push_back(one);
+    s_old = true;
+}
+
+void templateSays(const std::string& owner, const std::vector<std::string>& words)
+{
+    const Said one = { false, owner, words, placeNow() };
+    s_said.push_back(one);
+    s_old = true;
+}
+
+void templatesGone()
+{
+    s_said.clear();
+    s_old = true;
+}
 
 void bookOfLevel()
 {
@@ -344,26 +335,20 @@ void bookOfLevel()
 void readBook()
 {
     const std::string level = game ? game->getCurrentMapLevelPath() : std::string();
-    if (!io::fileManager)
-        return;
     s_book = AssetBook();
     s_level = level;
     s_read = true;
     s_old = false;
-    s_book.read(dialsText(), "the engine");         // before those of the mod, which can change it or take it out
-    if (hasJammer())
-        s_book.read(jammerText(), "the engine");
-    if (hasParadrop())
-        s_book.read(paradropText(), "the engine");
-    // The engine lists what lies loose in a folder only where no archive is mounted: so a mod has its folder of that name, or one in its Menu_server.zip.
-    int files = add("Menu/Command") + add("Command");
-    if (!level.empty())
-        files += add(level + (level[level.size() - 1] == '/' ? "Command" : "/Command"));
+    for (const Said& one : s_said)
+        if (one.type)
+            s_book.made(one.owner, one.words[0], one.where);
+        else
+            s_book.say(one.owner, one.words, one.where);
     for (const std::string& line : s_book.finish())
         std::fprintf(stderr, "Command assets: %s\n", line.c_str());
     checkBook();
-    if (files)
-        std::fprintf(stderr, "Command assets: %u in %d files\n", static_cast<unsigned int>(s_book.all().size()), files);
+    if (s_book.changes())
+        std::fprintf(stderr, "Command assets: %u, %u lines of the mod and of the level\n", static_cast<unsigned int>(s_book.all().size()), static_cast<unsigned int>(s_said.size()));
     setTimes(s_book.find("drone"), s_book.find("scan"));
 }
 

@@ -13,7 +13,6 @@ namespace world { class IPlayer; }
 
 namespace squads {
 
-Rules& rules();                                 // of the matches of this server
 
 // ---- the server. The shipped code of the squads asks this, one line each.
 // A leader who is a player calls a bot of his side, also out of the squad of another bot. False: it is none of ours, and goes as in retail.
