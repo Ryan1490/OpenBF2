@@ -468,7 +468,7 @@ void ElementDocument::UpdateDocument()
 {
 	const float dp_ratio = (context ? context->GetDensityIndependentPixelRatio() : 1.0f);
 	const Vector2f vp_dimensions = (context ? Vector2f(context->GetDimensions()) : Vector2f(1.0f));
-	Update(dp_ratio, vp_dimensions);
+	Update(dp_ratio, vp_dimensions, true);
 	UpdateLayout();
 	UpdatePosition();
 }
@@ -477,7 +477,7 @@ void ElementDocument::UpdateLayout()
 {
 	// Note: Carefully consider when to call this function for performance reasons.
 	// Ideally, only called once per update loop.
-	if (layout_dirty)
+	if (layout_dirty || !UpdateLayoutIslands())
 	{
 		RMLUI_ZoneScoped;
 		RMLUI_ZoneText(source_url.c_str(), source_url.size());
@@ -491,7 +491,72 @@ void ElementDocument::UpdateLayout()
 		// Ignore dirtied layout during document formatting. Layouting must not require re-iteration.
 		// In particular, scrollbars being enabled may set the dirty flag, but this case is already handled within the layout engine.
 		layout_dirty = false;
+		layout_islands.clear();
 	}
+}
+
+// OpenBF2: it is out of the flow, and as wide and as high as it is told: whatever is in it, nothing around it moves.
+static bool IsLayoutIsland(Element* element)
+{
+	const ComputedValues& computed = element->GetComputedValues();
+	if (computed.position() != Style::Position::Absolute && computed.position() != Style::Position::Fixed)
+		return false;
+	const bool wide = computed.width().type != Style::Width::Auto || (computed.left().type != Style::Left::Auto && computed.right().type != Style::Right::Auto);
+	const bool high = computed.height().type != Style::Height::Auto || (computed.top().type != Style::Top::Auto && computed.bottom().type != Style::Bottom::Auto);
+	const Style::Display display = computed.display();
+	return wide && high && (display == Style::Display::Block || display == Style::Display::FlowRoot || display == Style::Display::Flex) && !element->IsReplaced();
+}
+
+void ElementDocument::DirtyLayoutIn(Element* element)
+{
+	for (Element* one = element; one; one = one->GetParentNode())
+		one->SetLayoutStale(true);
+	if (layout_dirty)
+		return;
+	Element* island = nullptr;
+	for (Element* one = element; one && one != this; one = one->GetParentNode())
+	{
+		// What is not shown is formatted once it is: that dirties what is around it.
+		if (one->GetComputedValues().display() == Style::Display::None)
+			return;
+		if (!island && IsLayoutIsland(one))
+			island = one;
+	}
+	if (!island)
+	{
+		layout_dirty = true;
+		return;
+	}
+	for (const ObserverPtr<Element>& one : layout_islands)
+		if (one.get() == island)
+			return;
+	layout_islands.push_back(island->GetObserverPtr());
+}
+
+bool ElementDocument::UpdateLayoutIslands()
+{
+	if (layout_islands.empty())
+		return true;
+	RMLUI_ZoneScoped;
+	Vector<ObserverPtr<Element>> islands;
+	islands.swap(layout_islands);
+	for (const ObserverPtr<Element>& one : islands)
+		if (one && one->GetOwnerDocument() == this && !IsLayoutIsland(one.get()))
+			return false;		// it was one, and is no longer
+	for (const ObserverPtr<Element>& one : islands)
+	{
+		Element* island = one.get();
+		if (!island || island->GetOwnerDocument() != this)
+			continue;
+		bool within = false;		// another one, which brings it along
+		for (Element* around = island->GetParentNode(); around && !within; around = around->GetParentNode())
+			for (const ObserverPtr<Element>& other : islands)
+				within = within || other.get() == around;
+		if (!within)
+			LayoutEngine::FormatContents(island);
+	}
+	layout_islands.clear();		// as for the document: formatting itself may set it, and has seen to it
+	return true;
 }
 
 void ElementDocument::UpdatePosition()

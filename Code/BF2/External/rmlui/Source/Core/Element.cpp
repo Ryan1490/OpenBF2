@@ -117,7 +117,7 @@ Element::~Element()
 	num_non_dom_children = 0;
 }
 
-void Element::Update(float dp_ratio, Vector2f vp_dimensions)
+void Element::Update(float dp_ratio, Vector2f vp_dimensions, bool force_descendants)
 {
 #ifdef RMLUI_TRACY_PROFILING
 	auto name = GetAddress(false, false);
@@ -145,8 +145,10 @@ void Element::Update(float dp_ratio, Vector2f vp_dimensions)
 
 	meta->effects.InstanceEffects();
 
-	for (size_t i = 0; i < children.size(); i++)
-		children[i]->Update(dp_ratio, vp_dimensions);
+	// OpenBF2: from upstream, commit 3f0414b12 "Skip element update for invisible elements". They are updated once they are shown.
+	if (force_descendants || meta->computed_values.display() != Style::Display::None)
+		for (size_t i = 0; i < children.size(); i++)
+			children[i]->Update(dp_ratio, vp_dimensions, force_descendants);
 
 	if (!animations.empty() && IsVisible(true))
 	{
@@ -260,7 +262,10 @@ ElementPtr Element::Clone() const
 void Element::SetClass(const String& class_name, bool activate)
 {
 	if (meta->style.SetClass(class_name, activate))
-		DirtyDefinition(DirtyNodes::SelfAndSiblings);
+	{
+		const StyleSheet* sheet = GetStyleSheet();
+		DirtyDefinitionOf(sheet ? sheet->GetConcernsOfClass(this, class_name) : StyleSheet::ConcernsSiblings);
+	}
 }
 
 bool Element::IsClassSet(const String& class_name) const
@@ -810,7 +815,8 @@ void Element::SetPseudoClass(const String& pseudo_class, bool activate)
 	if (meta->style.SetPseudoClass(pseudo_class, activate, false))
 	{
 		// Include siblings in case of RCSS presence of sibling combinators '+', '~'.
-		DirtyDefinition(DirtyNodes::SelfAndSiblings);
+		const StyleSheet* sheet = GetStyleSheet();
+		DirtyDefinitionOf(sheet ? sheet->GetConcernsOfPseudoClass(this, pseudo_class) : StyleSheet::ConcernsSiblings);
 		OnPseudoClassChange(pseudo_class, activate);
 	}
 }
@@ -1366,7 +1372,7 @@ Element* Element::AppendChild(ElementPtr child, bool dom_element)
 	DirtyDefinition(DirtyNodes::Self);
 
 	if (dom_element)
-		DirtyLayout();
+		DirtyLayoutInside();
 
 	return child_ptr;
 }
@@ -1400,7 +1406,7 @@ Element* Element::InsertBefore(ElementPtr child, Element* adjacent_element)
 		if ((int)child_index >= GetNumChildren())
 			num_non_dom_children++;
 		else
-			DirtyLayout();
+			DirtyLayoutInside();
 
 		children.insert(children.begin() + child_index, std::move(child));
 		child_ptr->SetParent(this);
@@ -1493,7 +1499,7 @@ ElementPtr Element::RemoveChild(Element* child)
 
 			detached_child->SetParent(nullptr);
 
-			DirtyLayout();
+			DirtyLayoutInside();
 			DirtyStackingContext();
 			DirtyDefinition(DirtyNodes::Self);
 
@@ -1803,7 +1809,13 @@ void Element::OnAttributeChange(const ElementAttributes& changed_attributes)
 
 	// Any change to the attributes may affect which styles apply to the current element, in particular due to attribute selectors, ID selectors, and
 	// class selectors. This can further affect all siblings or descendants due to sibling or descendant combinators.
-	DirtyDefinition(DirtyNodes::SelfAndSiblings);
+	const StyleSheet* sheet = GetStyleSheet();
+	int concerns = sheet ? 0 : StyleSheet::ConcernsSiblings;
+	if (sheet)
+		for (const auto& element_attribute : changed_attributes)
+			concerns |= element_attribute.first == "id" || element_attribute.first == "class" ? StyleSheet::ConcernsSiblings
+																							  : sheet->GetConcernsOfAttribute(this, element_attribute.first);
+	DirtyDefinitionOf(concerns);
 }
 
 void Element::OnPropertyChange(const PropertyIdSet& changed_properties)
@@ -1816,8 +1828,7 @@ void Element::OnPropertyChange(const PropertyIdSet& changed_properties)
 		changed_properties.Contains(PropertyId::Left)      //
 	);
 
-	// See if the document layout needs to be updated.
-	if (!IsLayoutDirty())
+	// See if the document layout needs to be updated. OpenBF2: also when it does already, for it has to be known what is stale.
 	{
 		// Force a relayout if any of the changed properties require it.
 		const PropertyIdSet changed_properties_forcing_layout =
@@ -1984,8 +1995,15 @@ void Element::OnChildRemove(Element* /*child*/) {}
 
 void Element::DirtyLayout()
 {
-	if (Element* document = GetOwnerDocument())
-		document->DirtyLayout();
+	layout_stale = true;
+	if (ElementDocument* document = GetOwnerDocument())
+		document->DirtyLayoutIn(parent);
+}
+
+void Element::DirtyLayoutInside()
+{
+	if (ElementDocument* document = GetOwnerDocument())
+		document->DirtyLayoutIn(this);
 }
 
 bool Element::IsLayoutDirty()
@@ -2519,8 +2537,22 @@ void Element::DirtyDefinition(DirtyNodes dirty_nodes)
 	}
 }
 
+void Element::DirtyDefinitionOf(int concerns)
+{
+	if (concerns & StyleSheet::ConcernsSiblings)
+		DirtyDefinition(DirtyNodes::SelfAndSiblings);
+	else if (concerns & StyleSheet::ConcernsInside)
+		DirtyDefinition(DirtyNodes::Self);
+	else if (concerns & StyleSheet::ConcernsItself)
+		dirty_own_definition = true;
+}
+
 void Element::UpdateDefinition()
 {
+	if (dirty_own_definition && !dirty_definition)
+		GetStyle()->UpdateDefinition();
+	dirty_own_definition = false;
+
 	if (dirty_definition)
 	{
 		dirty_definition = false;

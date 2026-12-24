@@ -30,4 +30,14 @@ void LayoutEngine::FormatElement(Element* element, Vector2f containing_block)
 	}
 }
 
+void LayoutEngine::FormatContents(Element* element)
+{
+	// The least and the greatest height can be told in parts of what is around it.
+	Element* around = element->GetOffsetParent();
+	RootBox root(around ? around->GetBox().GetSize(BoxArea::Padding) : Vector2f());
+	const Box box = element->GetBox();
+	FormattingContext::FormatIndependent(&root, element, &box, FormattingContextType::Block);
+	element->ClampScrollOffsetRecursive();
+}
+
 } // namespace Rml
