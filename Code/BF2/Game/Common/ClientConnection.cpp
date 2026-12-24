@@ -9,6 +9,7 @@
 #include "PlayerActionManager.h"
 #include "../GameLogic/ActionBuffer.h"
 #include "GameEventManager.h"                    // ditto
+#include "../GameEvents/SquadEvents.h"           // how often a client may ask for squad changes
 
 #include <cmath>                                 // the ping guard - see bf2IsFinite below
 #include <cfloat>
@@ -423,7 +424,12 @@ bool ClientConnection::processReceivedPacket(io::BitStream* stream)
 
         event->logInfo(false, m_connectionId);           // vslot - the connection id, not a ping
         if (m_executeServer)
-            event->executeServer(m_connectionId);
+        {
+            // [CHOSEN, not recovered] Retail fix "The server limits how often a client asks for
+            // squad changes" (docs/retail-fixes.md).
+            if (squadevents::mayRun(m_connectionId, event->getType()))
+                event->executeServer(m_connectionId);
+        }
         else
             event->executeClient();
         ranAnEvent = true;
