@@ -65,6 +65,8 @@ public:
     virtual const void* getPlayerInput() const = 0;                 // +0x90 [INFERRED]
     // [CHOSEN, not recovered] docs/weather.md: whether the weather lets it see as far as this place. True without one.
     virtual bool sees(const Vec3& place) = 0;
+    // [CHOSEN, not recovered] docs/bot-soldiers.md: how he stands at a wall, -1 .. 1 each (Game/Objects/Game/CoverPose.h).
+    virtual void setCoverPose(float lean, float gun, float hips) = 0;
 };
 
 // Forwards player state and actions to a borrowed world::IPlayer.
@@ -112,6 +114,7 @@ public:
     virtual const void* getCameraTransformation() const;
     virtual const void* getPlayerInput() const;
     virtual bool sees(const Vec3& place);
+    virtual void setCoverPose(float lean, float gun, float hips);
 
     // ds: - one `Mat4`, allocated by whichever `AIPlayer` is constructed first and never
     // freed. See the class note. [INFERRED] name; the lazy-init shape and the identity fill are read.

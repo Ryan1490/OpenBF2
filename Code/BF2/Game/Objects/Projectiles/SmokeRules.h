@@ -17,7 +17,7 @@ const float kClearMetres = 5.0f;
 struct Settings
 {
     Settings() : radius(0.0f), startDelay(1.5f), growTime(3.0f), duration(25.0f), fadeTime(6.0f), density(1.0f),
-                 fromImpact(false) {}
+                 fromImpact(false), gas(false) {}
     bool used() const { return radius > 0.0f; }
     float lifetime() const { return startDelay + duration + (fadeTime > 0.0f ? fadeTime : 0.0f); }
     float radius;       // metres, full grown
@@ -27,6 +27,7 @@ struct Settings
     float fadeTime;     // seconds it takes to be gone
     float density;      // 2 hides twice as well
     bool  fromImpact;   // a shell: no smoke in flight, the cloud begins where it lands
+    bool  gas;          // tear gas: whoever stands in it sees nothing and shoots at nobody (docs/bot-soldiers.md)
 };
 
 // `age` is the time since the launch, or the impact.

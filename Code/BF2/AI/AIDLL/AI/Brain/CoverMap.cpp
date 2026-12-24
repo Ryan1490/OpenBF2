@@ -166,6 +166,59 @@ Hidden hiddenAt(const Vec3& at, IAIObject* own, const std::vector<Contact>& thre
     return hidden;
 }
 
+bool coverEdge(const CoverQuery& query, const std::vector<Contact>& threats, Vec3& place)
+{
+    if (threats.empty() || threats[0].armoured)
+        return false;
+    IAIObject* const self = query.own->getAIObject();
+    const Contact& main = threats[0];
+    if (!hides(main, place, kKneeHead, self) || !hides(main, place, kHead, self))
+        return false;                       // he looks over it
+    const float away = std::max(flat(main.place, place), 0.1f);
+    const float x = (main.place.x - place.x) / away, z = (main.place.z - place.z) / away;
+    FootNavigator feet(query.own);
+    const double time = now();
+    float nearest = 100.0f;
+    Vec3 best = place;
+    for (int side = -1; side <= 1; side += 2)
+    {
+        Vec3 last = place;
+        for (float step = 0.5f; step <= 7.0f && step - 0.5f < nearest; step += 0.5f)
+        {
+            Vec3 on = {place.x + z * step * side, last.y, place.z - x * step * side};
+            Vec3 end = last;
+            if (!feet.straight(last, on, end) || flat(end, on) > 0.15f)
+                break;
+            on.y = groundAt(feet, on);
+            if (hides(main, on, kKneeHead, self))
+            {
+                last = on;
+                continue;
+            }
+            // The step before is behind it by a hand's breadth or by half a metre: he keeps off the very edge.
+            const Vec3 beside = {last.x + z * 0.2f * side, last.y, last.z - x * 0.2f * side};
+            if (!hides(main, beside, kKneeHead, self))
+            {
+                last.x -= z * 0.25f * side;
+                last.z += x * 0.25f * side;
+            }
+            bool free = !(query.bounded && flat(last, query.centre) > query.within) && !isWet(last, kWades) && !isForsaken(query.side, last);
+            for (std::map<unsigned int, Taken>::const_iterator it = taken.begin(); it != taken.end() && free; ++it)
+                free = it->first == query.bot || it->second.side != query.side || time - it->second.time > 60.0 || flat(it->second.at, last) > 1.5f;
+            if (free)
+            {
+                nearest = step - 0.5f;
+                best = last;
+            }
+            break;
+        }
+    }
+    if (nearest >= 100.0f)
+        return false;
+    place = best;
+    return true;
+}
+
 bool findCover(const CoverQuery& query, float worst, Place& out)
 {
     coverBusy();                            // a new frame has a new budget
@@ -352,6 +405,9 @@ bool findCover(const CoverQuery& query, float worst, Place& out)
     }
     if (found)
     {
+        // Deep behind a house nobody sees him, and he sees nobody: to its corner.
+        if (!out.spot.view && coverEdge(query, threats, out.at))
+            out.spot.view = true;
         ++stats.found;
         const Taken mine = {out.at, query.side, now()};
         taken[query.bot] = mine;

@@ -11,6 +11,7 @@
 #include "../../AIDLL/AI/AIUtils/checkPointer.h"
 #include "../../../Core/Ids.h"                        // CID_LadderContainerTemplate, CID_Parachute*
 #include "../../../Game/GameLogic/Player.h"           // world::IPlayer - every forward's target
+#include "../../../Game/Objects/Game/CoverPose.h"            // [CHOSEN, not recovered]
 #include "../../../Game/Objects/IObject.h"            // getTemplate
 #include "../../../Game/Objects/IObjectTemplate.h"    // getClassID
 #include "../../../Game/Objects/ICameraObject.h"      // getCameraTransformation
@@ -403,6 +404,15 @@ bool AIPlayer::sees(const Vec3& place)
     const Mat4& eye = *static_cast<const Mat4*>(getCameraTransformation());
     const Vec3 from = { eye.m[12], eye.m[13], eye.m[14] };
     return weather::sees(from, place);
+}
+
+void AIPlayer::setCoverPose(float lean, float gun, float hips)
+{
+    coverpose::Pose pose;
+    pose.lean = lean;
+    pose.gun = gun;
+    pose.hips = hips;
+    coverpose::set(m_player->getId(), pose);
 }
 
 // bf2: a plain store to +0x0C.

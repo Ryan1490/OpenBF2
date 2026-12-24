@@ -11,6 +11,7 @@
 #include "CommanderBrain.h"
 #include "CrewBrain.h"
 #include "CrewRules.h"
+#include "GearBrain.h"
 #include "Objectives.h"
 #include "SoldierBrain.h"
 #include "Supplies.h"
@@ -1099,6 +1100,27 @@ const SquadPlan* knownPlan(BotMain* bot)
     return squad == squads.end() ? 0 : &squad->second.plan;
 }
 
+bool coversOthers(BotMain* bot)
+{
+    const std::map<int, Squad>::const_iterator at = squads.find(keyOf(bot));
+    if (at == squads.end() || at->second.plan.threats.empty())
+        return false;
+    const Squad& squad = at->second;
+    const std::map<unsigned int, Member>::const_iterator own = squad.members.find(bot->getBotId());
+    if (own == squad.members.end() || own->second.moves)
+        return false;
+    int rank = 0;
+    const double time = now();
+    for (std::map<unsigned int, Member>::const_iterator it = squad.members.begin(); it != squad.members.end(); ++it, ++rank)
+    {
+        if (it == own && supports(squad, rank, time))
+            return true;
+        if (it != own && it->second.moves && !it->second.arrived && squad.plan.mode == SquadBounds)
+            return true;
+    }
+    return false;
+}
+
 const SquadPlan* missionPlan(int key)
 {
     const std::map<int, Squad>::const_iterator squad = squads.find(key);
@@ -1121,7 +1143,10 @@ const Task& taskOf(BotMain* bot)
     if (supplyTask(bot, plan.objective, plan.hasObjective, plan.mode == SquadCapture, board))
         return board;
     const std::map<unsigned int, Member>::const_iterator member = squad->second.members.find(bot->getBotId());
-    return member == squad->second.members.end() ? none : member->second.task;
+    if (member == squad->second.members.end())
+        return none;
+    // docs/bot-soldiers.md: with nothing better to do, what he carries for such times.
+    return gearTask(bot, plan, member->second.task, board) ? board : member->second.task;
 }
 
 void report(BotMain* bot, int task, ReportState state, const char* why)

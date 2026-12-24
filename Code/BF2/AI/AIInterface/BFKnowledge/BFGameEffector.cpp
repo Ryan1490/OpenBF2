@@ -380,6 +380,11 @@ bool BFGameEffector::smokeHides(const Vec3& from, const Vec3& to)
     return world::smoke::hides(from, to);
 }
 
+bool BFGameEffector::gasAt(const Vec3& at, world::IPlayer* player, Vec3& middle, float& radius)
+{
+    return world::smoke::gasAt(at, middle, radius) && !(player && static_cast<Player*>(player)->isSafeFromGas());
+}
+
 } // namespace ai
 } // namespace hfe
 } // namespace dice

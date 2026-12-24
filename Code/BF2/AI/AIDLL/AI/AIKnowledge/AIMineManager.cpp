@@ -12,6 +12,7 @@
 #include "../../../../Core/ClassManager.h"
 #include "../../../AIInterface/BFKnowledge/BFObjectEnvironment.h"   // IAIObjectEnvironment::isAsleep
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"               // IBFTimer::getGameTime
+#include "../Brain/GearBrain.h"                                    // [CHOSEN, not recovered]
 #include "../Main/AIRandom.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IAIPathfinding.h"
@@ -497,6 +498,8 @@ void AIMineManager::removeOtherMineFromPolygon(MineType type, unsigned int islan
 // ELF 0x2DFF00
 void AIMineManager::minePlaced(MineType type, unsigned int id, const Mat4& transform, float radius)
 {
+    const Vec3 at = {transform.m[12], transform.m[13], transform.m[14]};
+    brain::mineLies(id, type == 1, at);                         // [CHOSEN, not recovered] docs/bot-soldiers.md
     if (type == 1)
     {
         // insert, not operator[] - a repeated id is dropped rather than overwriting the entry
@@ -564,6 +567,7 @@ cosf
 // ELF 0x2DFE10
 void AIMineManager::mineRemoved(unsigned int id)
 {
+    brain::mineGone(id);                                        // [CHOSEN, not recovered] docs/bot-soldiers.md
     const std::map<unsigned int, MineInfo>::iterator settling = m_settlingMines.find(id);
     if (settling == m_settlingMines.end())
     {

@@ -18,6 +18,7 @@ class BotMain;
 class Information;
 class BotScript;
 class SensedObject;
+class IAIObject;
 
 namespace brain {
 
@@ -87,8 +88,18 @@ float enemyInSight(Bot* bot);               // metres to the nearest enemy soldi
 
 // ---- what happens to him
 
-void shotNear(Bot* bot, float miss, const Vec3& from, bool hit);
+// `weight`: of the round, weightOf whoever fires it.
+void shotNear(Bot* bot, float miss, const Vec3& from, bool hit, float weight);
+float weightOf(IAIObject* shooter);
 void explosion(const Vec3& at, float radius);
+// Blinds whoever is that close and has it in a clear line, for so many seconds: `shortest` at the edge, `longest` in the middle.
+void flash(const Vec3& at, float radius, float shortest, float longest);
+bool isBlind(Bot* bot);
+
+// ---- how he uses what he hides behind (docs/bot-soldiers.md)
+
+void pullsTrigger(Bot* bot);                // each frame: fire at where he saw one, a new magazine behind his cover
+void showsPose(Bot* bot);                   // to those who see him: how he leans, stands and holds his gun
 
 } // namespace brain
 } // namespace ai

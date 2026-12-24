@@ -2,6 +2,7 @@
 // The third-person rig also provides server collision poses; geometry updates are client-side.
 
 #include "Soldier.h"
+#include "CoverPose.h"                               // [CHOSEN, not recovered] docs/bot-soldiers.md
 #include "../../Kits/WeaponVariants.h"      // [CHOSEN, not recovered] docs/accessories.md
 #include "../../../Scene/Object/PlayerManager.h"
 #include "SoldierPoseBatch.h"                                     // [CHOSEN, not recovered] docs/jobs.md
@@ -234,6 +235,14 @@ anim::Skeleton* characterSkeleton(Soldier* soldier, int mode, void* skeleton1P, 
 
 // The +0x40 override matrix of one bone, allocated on first use - the ELF's inline
 // `operator new(0x40)` plus an identity fill, then the copy.
+// [CHOSEN, not recovered] `first`, then `then`, both about the axes of the soldier.
+Mat4 turnedBy(const Mat4& first, const Mat4& then)
+{
+    Mat4 both = Mat4::getIdentity();
+    both.rotMult(first, then);
+    return both;
+}
+
 void setBoneOverride(anim::Skeleton* skeleton, int boneIndex, const Mat4& m)
 {
     anim::Skeleton::Bone& bone = skeleton->m_bones[boneIndex];               // +0x04 each
@@ -1088,25 +1097,38 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
     Mat4 rotateY = Mat4::getIdentity();
     Mat4 combined = Mat4::getIdentity();
 
-    setRotateXDeg(rotateX, pitchQuarter);
-    setRotateYDeg(rotateY, yawThird);
-    combined.rotMult(rotateX, rotateY);
-    setBoneOverride(skeleton, 11, combined);
+    // [CHOSEN, not recovered] docs/bot-soldiers.md, "The pose": over all that, how he uses the wall he stands at.
+    coverpose::Turns cover;
+    IPlayer* const himself = L::parent(this) || m_isSkyDiving || pose > 1 ? 0 : getOccupingPlayer();
+    const bool atCover = himself && coverpose::turnsOf(himself->getId(), yawDeg, cover);
 
     setRotateXDeg(rotateX, pitchQuarter);
     setRotateYDeg(rotateY, yawThird);
     combined.rotMult(rotateX, rotateY);
-    setBoneOverride(skeleton, 12, combined);
+    setBoneOverride(skeleton, 11, atCover ? turnedBy(combined, cover.spine) : combined);
 
     setRotateXDeg(rotateX, pitchQuarter);
     setRotateYDeg(rotateY, yawThird);
     combined.rotMult(rotateX, rotateY);
-    setBoneOverride(skeleton, 13, combined);
+    setBoneOverride(skeleton, 12, atCover ? turnedBy(combined, cover.spine) : combined);
+
+    setRotateXDeg(rotateX, pitchQuarter);
+    setRotateYDeg(rotateY, yawThird);
+    combined.rotMult(rotateX, rotateY);
+    setBoneOverride(skeleton, 13, atCover ? turnedBy(combined, cover.spine) : combined);
 
     setRotateXDeg(rotateX, pitchQuarter);
     setRotateYDeg(rotateY, headYaw);
     combined.rotMult(rotateX, rotateY);
-    setBoneOverride(skeleton, 47, combined);
+    setBoneOverride(skeleton, 47, atCover ? turnedBy(combined, cover.head) : combined);
+
+    // His collars, 14 and 30, carry the arms and what they hold. Nothing else turns them: back to rest after it.
+    if (atCover || m_posedAtCover)
+    {
+        setBoneOverride(skeleton, 14, atCover ? cover.arms : Mat4::getIdentity());
+        setBoneOverride(skeleton, 30, atCover ? cover.arms : Mat4::getIdentity());
+        m_posedAtCover = atCover;
+    }
 
     setRotateXDeg(combined, -pitchQuarter);
     setBoneOverride(skeleton, 74, combined);
@@ -1166,9 +1188,13 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
     }
 
     Mat4 root = Mat4::getIdentity();
-    root.m[12] = 0.0f;
+    if (atCover)
+        root = cover.root;
+    else
+        root.m[12] = 0.0f;
     root.m[13] = -1.0f;
-    root.m[14] = 0.0f;
+    if (!atCover)
+        root.m[14] = 0.0f;
     if (updateGeometry)
     {
         if (void* const geometry = L::geometry(this))
