@@ -32,6 +32,10 @@ int main() {
     Mat4 palmFrame{};
     assert(palm(arms,7,12,16,palmFrame));
     assert(!palm(arms,7,12,12,palmFrame));
+    Mat4 digit=arms[12];
+    assert(!alignSegment(digit,{0,1,0},{1,0,0}));
+    assert(alignDirections(digit,{0,1,0},{1,0,0}));
+    assert(length(sub(axisOf(digit,4),V{1,0,0}))<1.e-6f);
     Layer l{}; l.mask=geom::body::Support; l.weight=1;
     for (int i=14;i<=29;i++) assert(l.add(i,i==15?Q{0,0,.6f,.8f}:Q{0,0,0,1}));
     SupportPose s{};
