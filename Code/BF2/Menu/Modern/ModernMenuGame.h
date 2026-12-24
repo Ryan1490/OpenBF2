@@ -372,6 +372,7 @@ struct SpawnScreen
     bool        alone = false;              // he comes back by himself, without being asked: a setting of his profile
     std::shared_ptr<const MapCard> card;    // with the flags and tickets of now
     std::vector<CardPerson> people;         // of his side
+    std::vector<CardRing> air;              // drones, jammers and drops of his side
     bool        jammed = false;             // docs/command-assets.md: the enemy jams the map of whoever stands where he does
     std::vector<CardReady>  ready;
 };

@@ -209,3 +209,88 @@
 	.spawnCaption, .spawnKind, .spawnWhy { font-size: 14dp; }
 	.spawnHint { font-size: 16dp; line-height: 21dp; }
 }
+
+/* what is in the air over the map, and ways and places drawn on it: also on the pages of who does not command */
+.cardWay, .cardMark { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
+.cardWay way { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.wayBody { color: #4da3ff; }
+.s2 .wayBody { color: #ffb454; }
+.s3 .wayBody { color: #7ddf8c; }
+.s4 .wayBody { color: #c79bff; }
+.s5 .wayBody { color: #ff9ac2; }
+.cardWay.faint, .cardMark.faint { opacity: 0.4; }
+/* to what a squad has been told to do */
+.cardWay.thin { z-index: 1; opacity: 0.55; }
+.cardWay.thin.lit { opacity: 1; }
+/* the way of a drone, and what of it is too far */
+.air .wayBody { color: #5dffb0; }
+.never .wayBody { color: #ffffff90; }
+.thin .wayBody { color: #bfe0ff; }
+.thin.lit .wayBody { color: #ffe08a; }
+.wayNumber { position: absolute; width: 0; height: 0; }
+/* what is written on a way or beside it is dark, with the colour of the way around it */
+.wayNumber div { position: absolute; left: -10dp; top: -10dp; width: 20dp; height: 20dp; border-radius: 10dp; border: 1.5dp #4da3ff; box-sizing: border-box; font-size: 12dp; line-height: 17dp; font-weight: bold; text-align: center; color: #ffffff; background-color: #07101bf0; }
+.s2 .wayNumber div, .s2 .markPlace { border-color: #ffb454; }
+.s3 .wayNumber div, .s3 .markPlace { border-color: #7ddf8c; }
+.s4 .wayNumber div, .s4 .markPlace { border-color: #c79bff; }
+.s5 .wayNumber div, .s5 .markPlace { border-color: #ff9ac2; }
+.s2 .markIcon { image-color: #ffb454; }
+.s3 .markIcon { image-color: #7ddf8c; }
+.s4 .markIcon { image-color: #c79bff; }
+.s5 .markIcon { image-color: #ff9ac2; }
+.markRing { position: absolute; border-radius: 9000px; border: 2dp #4da3ff; box-sizing: border-box; background-color: #4da3ff30; }
+.s2 .markRing { border-color: #ffb454; background-color: #ffb45430; }
+.s3 .markRing { border-color: #7ddf8c; background-color: #7ddf8c30; }
+.s4 .markRing { border-color: #c79bff; background-color: #c79bff30; }
+.s5 .markRing { border-color: #ff9ac2; background-color: #ff9ac230; }
+.markPlace { position: absolute; display: flex; align-items: center; height: 24dp; margin: -12dp 0 0 -13dp; padding: 0 5dp 0 4dp; box-sizing: border-box; border-radius: 12dp; border: 1.5dp #4da3ff; background-color: #07101bf0; }
+.markIcon { width: 15dp; height: 15dp; image-color: #8cc4ff; }
+.markLabel { margin: 0 4dp 0 5dp; font-size: 13dp; line-height: 21dp; white-space: nowrap; color: #ffffff; }
+.cardMark.air .markPlace { margin: 11dp 0 0 -14dp; border: 1dp #5dffb0a0; }
+.cardMark.air .markIcon { image-color: #5dffb0; }
+
+/* What is in the air has colours that no side has: green for a drone that looks, violet for what jams, orange for shells. It comes and goes softly. */
+.cardAir { position: absolute; z-index: 1; pointer-events: none; animation: 0.55s cubic-out 1 airComes; transition: opacity 0.5s cubic-out; }
+.cardAir .airBody { animation: 0.55s cubic-out 1 airGrows; }
+.cardAir.gone { opacity: 0; }
+@keyframes airComes { from { opacity: 0; } to { opacity: 1; } }
+@keyframes airGrows { from { transform: scale(0.72); } to { transform: scale(1); } }
+@keyframes airTurns { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
+@keyframes airBreathes { from { opacity: 0.55; } to { opacity: 1; } }
+.airBody { position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; border-radius: 9000px; }
+.airWaves, .airBeam { display: none; position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
+.drone .airBody { border: 2dp #5dffb0c0; background-color: #5dffb012; }
+.airCone { display: none; }
+.drone.cone .airBody, .cardAim.cone .airBody { display: none; }
+.drone.cone nose, .cardAim.cone .airCone { display: block; position: absolute; left: 0; top: 0; width: 100%; height: 100%; decorator: image( "images/cone.png" fill ); image-color: #5dffb0; }
+.cardAim.cone .airCone { image-color: #ff9d45; }
+.cardAim.above .aimTold { top: 0; margin-top: -20dp; }
+.cardAim.inside .aimTold, .cardAim.cone .aimTold { top: 50%; margin-top: 9dp; }
+.drone.cone .airBeam, .drone.pulse .airBeam, .drone.steady .airBeam { display: none; }
+.drone.pulse .airPulse { display: block; }
+.airPulse { display: none; position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; border-radius: 9000px; border: 2dp #5dffb0; animation: 4s linear infinite airPulses; }
+.drone.steady .airBody { background-color: #5dffb034; }
+@keyframes airPulses { 0% { opacity: 0.9; transform: scale(0.02); } 45% { opacity: 0.5; transform: scale(1); } 60% { opacity: 0; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
+.aimTold { position: absolute; left: 50%; top: 100%; width: 80dp; margin: 3dp 0 0 -40dp; font-size: 13dp; line-height: 16dp; font-weight: bold; text-align: center; color: #ffc48d; }
+.drone .airBeam { display: block; decorator: image( "images/sweep.png" fill ); image-color: #5dffb0; animation: 1.571s linear infinite airTurns; }
+.jam .airBody { background-color: #b18cff2c; }
+.jam .airWaves { display: block; color: #c9b0ff; animation: 14s linear infinite airTurns; }
+.foe .airBody { background-color: #ff5fc824; animation: 1.3s sine-in-out infinite alternate airBreathes; }
+.foe .airWaves { display: block; color: #ff8ad8; animation: 9s linear infinite airTurns; }
+.fire .airBody, .cardAim .airBody { border: 2dp #ff9d45; background-color: #ff8a2a30; }
+.fire .airBody { animation: 0.45s sine-in-out infinite alternate airBreathes; }
+.land .airBody { border: 2dp #7cc8ff; background-color: #4aa8ff26; }
+.ship .airBody { border: 1dp #ffd27ca0; background-color: #ffd27c10; }
+.limit .airBody { border: 1dp #ffffff70; }
+.cardAim { position: absolute; z-index: 5; pointer-events: none; }
+.aimDot { position: absolute; left: 50%; top: 50%; width: 6dp; height: 6dp; margin: -3dp 0 0 -3dp; border-radius: 3dp; background-color: #ff9d45; }
+.cardAirTold { position: absolute; left: 50%; bottom: -14dp; width: 520dp; margin-left: -260dp; display: flex; justify-content: center; }
+.drone.cone .cardAirTold { bottom: auto; top: 50%; margin-top: 12dp; }
+.airPill { flex: 0 0 auto; display: flex; align-items: center; height: 24dp; padding: 0 11dp 0 7dp; border-radius: 12dp; border: 1dp $tint/60; font-size: 13dp; line-height: 23dp; white-space: nowrap; color: #ffffff; background-color: $panel/ec; }
+.airIcon { flex: 0 0 auto; width: 16dp; height: 16dp; margin-right: 6dp; }
+.drone .airIcon { image-color: #5dffb0; } .drone .airPill { border-color: #5dffb0a0; }
+.jam .airIcon { image-color: #c9b0ff; } .jam .airPill { border-color: #c9b0ffa0; }
+.foe .airIcon { image-color: #ff8ad8; } .foe .airPill { border-color: #ff8ad8a0; }
+.fire .airIcon { image-color: #ff9d45; } .fire .airPill { border-color: #ff9d45a0; }
+.ship .airIcon { image-color: #ffd27c; } .ship .airPill { border-color: #ffd27ca0; }
+.land .airIcon { image-color: #7cc8ff; } .land .airPill { border-color: #7cc8ffa0; }

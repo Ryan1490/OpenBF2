@@ -1441,6 +1441,18 @@ public:
         now.mayEnd = spawnAlive || spawnDown;
         now.mayRoam = !now.mayEnd;
         now.jammed = commandDark && spawnAlive;
+        if (commandFlies)
+        {
+            modernmenu::CardRing ring;
+            ring.x = 60.0;
+            ring.z = -72.0;
+            ring.metres = 100.0;
+            ring.tone = "drone";
+            ring.seconds = 22;
+            ring.way = { { -160.0, 60.0 }, { 40.0, -70.0 }, { 190.0, -60.0 }, { 260.0, 160.0 } };
+            ring.end = commandRoute.empty() ? "once" : commandRoute;
+            now.air.push_back(ring);
+        }
         now.mayClose = true;
         now.alone = spawnByItself;
         for (int i = 0; i < 9; ++i)
@@ -2289,6 +2301,8 @@ int main(int argc, char** argv)
         else if (action.compare(0, 6, "looks=") == 0) around.commandLooks = with;
         else if (action.compare(0, 6, "route=") == 0) around.commandRoute = with;
         else if (action == "flies") around.commandFlies = true;
+        else if (action.compare(0, 5, "show=") == 0)       // "show=card.ways:1": as the list of the map sets it
+            around.shownAs[with.substr(0, with.find(':'))] = with.substr(with.find(':') + 1);
         else if (action.compare(0, 6, "ctrl=") == 0) ui->mouseWheel(static_cast<float>(std::atof(with.c_str())), true);
         else if (action == "check") checks = true;      // after everything from here on: nothing was forgotten in laying it out
         else if (action.compare(0, 6, "moves=") == 0)     // nothing, a pull of 90 frames in circles from there, then the wheel: what each frame costs

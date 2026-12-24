@@ -11,16 +11,17 @@ namespace modernmenu {
 namespace {
 
 const char* const kLayers[] = { "hatching", "grid", "names", "inset", "vehicles", "light", "later", "assets", "guns", "delays", "poles", "reach", "people",
-                                  "stock", "orders", "soldiers", "rides", "enemies", "cross" };     // Card::Layer
+                                  "stock", "orders", "soldiers", "rides", "enemies", "cross", "air", "ways" };     // Card::Layer
 const char* const kStrips[] = { "cardStrip0", "cardStrip1", "cardStrip2" };
 // How wide the frame is on the page, in dp and by how much closer one is: from there on what waits at a flag is told below its name, and then where it stands.
 const double kNear = 860.0, kDetailed = 1950.0;
 const double kClose = 1.0;                      // dp to a metre, from which on a map has room for every soldier
 struct Level { Card::Layer layer; const char* how; };                   // what one press sets: only what counts, as usual, everything
-const std::vector<Level> kChiefs = { { Card::Names, "111" }, { Card::Stock, "211" }, { Card::Orders, "011" }, { Card::Soldiers, "211" }, { Card::Rides, "211" },
+const std::vector<Level> kChiefs = { { Card::Names, "111" }, { Card::Stock, "211" }, { Card::Orders, "011" }, { Card::Ways, "111" }, { Card::Soldiers, "211" }, { Card::Rides, "211" },
                                      { Card::Enemies, "111" }, { Card::Cross, "221" }, { Card::Reach, "001" } };
 const std::vector<Level> kMaps = { { Card::People, "011" }, { Card::Poles, "111" }, { Card::Names, "111" }, { Card::Reach, "001" }, { Card::Vehicles, "011" },
-                                   { Card::Light, "011" }, { Card::Later, "011" }, { Card::Assets, "011" }, { Card::Guns, "011" }, { Card::Grid, "001" } };
+                                   { Card::Light, "011" }, { Card::Later, "011" }, { Card::Assets, "011" }, { Card::Guns, "011" }, { Card::Grid, "001" },
+                                   { Card::Air, "111" }, { Card::Ways, "001" } };
 // The marks of card.rml: half a flag and half of the chosen one with what is round them, a thing below the name, the words about a flag.
 const double kDisc = 15.0, kChosen = 20.0, kThing = 36.0, kGlance = 236.0;
 const std::size_t kThings = 5, kGlanced = 8;
@@ -691,7 +692,7 @@ void Card::tells(const std::vector<std::pair<std::string, std::string>>& facts)
 std::string Card::settingOf(Layer layer) const
 {
     const bool his = m_chief && std::any_of(kChiefs.begin(), kChiefs.end(), [layer](const Level& one) { return one.layer == layer; });
-    return !his && layer >= Stock ? std::string() : std::string(his ? "chief." : "card.") + kLayers[layer];
+    return !his && layer >= Stock && layer != Air && layer != Ways ? std::string() : std::string(his ? "chief." : "card.") + kLayers[layer];
 }
 
 void Card::choices()
@@ -721,7 +722,7 @@ void Card::choices()
     };
     if (m_chief)
     {
-        for (const Layer one : { Names, Stock, Orders, Soldiers, Rides, Enemies, Cross, Reach })
+        for (const Layer one : { Names, Stock, Orders, Ways, Soldiers, Rides, Enemies, Cross, Reach })
             add(one);
         head("card.atPlaces");
         for (const Layer one : { Vehicles, Light, Later, Assets, Guns })
@@ -731,8 +732,8 @@ void Card::choices()
             add(one);
     }
     else
-        for (const Layer one : { People, Poles, Names, Reach, Vehicles, Light, Later, Assets, Guns, Hatching, Grid, Inset })
-            if (one != People || m_live)        // before a match there is nobody
+        for (const Layer one : { People, Poles, Names, Reach, Air, Ways, Vehicles, Light, Later, Assets, Guns, Hatching, Grid, Inset })
+            if ((one != People && one != Air && one != Ways) || m_live)     // before a match there is nobody
                 add(one);
     m_model.DirtyVariable("cardChoices");
     m_levels.clear();
@@ -1606,6 +1607,60 @@ void Card::rings(const std::vector<CardRing>& rings)
         return;
     m_rings.swap(now);
     m_model.DirtyVariable("cardRings");
+}
+
+void Card::wayOf(const std::vector<dice::hfe::command::route::Place>& line, bool never, bool marked, std::vector<CardWay>& ways)
+{
+    CardWay way;
+    way.air = true;
+    way.never = never;
+    way.marked = marked;
+    for (const dice::hfe::command::route::Place& place : line)
+        way.path.push_back(std::make_pair(place.x, place.z));
+    if (line.size() > 1)
+        ways.push_back(way);
+}
+
+void Card::waysOf(const CardRing& ring, std::vector<CardWay>& ways)
+{
+    namespace route = dice::hfe::command::route;
+    std::vector<route::Place> path, gone, ahead;
+    for (const std::pair<double, double>& at : ring.way)
+    {
+        route::Place place;
+        place.x = static_cast<float>(at.first);
+        place.z = static_cast<float>(at.second);
+        path.push_back(place);
+    }
+    const std::vector<route::Place> line = route::legs(path, route::endOf(ring.end));
+    if (route::endOf(ring.end) != route::Once)          // it comes by there again
+        return wayOf(line, false, false, ways);
+    route::Place now;
+    now.x = static_cast<float>(ring.x);
+    now.z = static_cast<float>(ring.z);
+    route::split(line, route::along(line, now), gone, ahead);
+    wayOf(ahead, false, false, ways);
+}
+
+void Card::air(const std::vector<CardRing>& all)
+{
+    std::vector<CardRing> seen;
+    std::vector<CardWay> lines;
+    for (CardRing ring : all)
+    {
+        if (ring.tone != "drone" && ring.tone != "jam" && ring.tone != "land")
+            continue;
+        if (shows(Ways))
+            waysOf(ring, lines);
+        if (!shows(Air))
+            continue;
+        char text[16];
+        std::snprintf(text, sizeof text, "%d:%02d", ring.seconds / 60, ring.seconds % 60);
+        ring.label = m_text("order." + ring.tone) + " \xC2\xB7 " + text;
+        seen.push_back(ring);
+    }
+    rings(seen);
+    ways(lines, std::vector<CardMark>());
 }
 
 bool Card::pressedAt(double x, double y, bool right)

@@ -435,6 +435,7 @@ void Home::opened(Page page)
         m_card.side(0);
         m_card.places(std::vector<SpawnPlace>(), 0, std::function<void(int)>());
         m_card.people(std::vector<CardPerson>());
+        m_card.air(std::vector<CardRing>());
         m_card.jammed(false);
     }
     if (page == Page::Squad)

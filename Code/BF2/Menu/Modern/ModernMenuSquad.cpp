@@ -258,6 +258,7 @@ void SquadPage::leaves()
 {
     m_game.spawnLook(-1);
     m_card.people(std::vector<CardPerson>());
+    m_card.air(std::vector<CardRing>());
     m_card.jammed(false);
 }
 
@@ -567,6 +568,7 @@ void SquadPage::fillMap()
     if (m_spawn.jammed)
         people.clear();
     m_card.people(people);
+    m_card.air(m_spawn.air);
     m_card.jammed(m_spawn.jammed);
 }
 

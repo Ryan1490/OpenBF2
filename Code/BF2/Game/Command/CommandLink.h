@@ -105,7 +105,7 @@ struct JamState { bool map = false, lock = false, camera = false; };
 // A jammed place, for who commands, and for the whole side that jams. other: it is the enemy's, and as wide as he is known to be about; left: seconds, -1: not known.
 // mode: how what looks does so, "sweep", "cone", "pulse" or "steady"; heading: of a cone, degrees from north.
 struct ZoneState { int id = 0; bool other = false; int x = 0, z = 0, radius = 0, left = -1; std::string effect; int squad = 0; std::string mode; int heading = 0;
-    std::string end; std::vector<route::Place> way;         // for the commander of that side: the way that it flies along, and what it does at the end of it (Route.h)
+    std::string end; std::vector<route::Place> way;         // the way that it flies along, and what it does at the end of it (Route.h)
 };
 
 // The drone of the game on the small map of the game, which knows circles alone: where it looks now, and how wide. A cone is the smallest circle around it. False: it is

@@ -1455,6 +1455,10 @@ chief.enemies | Ennemis repérés | Vus par vos soldats, un drone ou un balayage
 chief.enemies=0 | Jamais
 chief.enemies=2 | De près
 chief.enemies=1 | Toujours
+chief.ways | Trajets | Le chemin du drone ou du brouilleur en vol. Celui que vous dessinez se voit toujours.
+chief.ways=0 | Jamais
+chief.ways=2 | De près
+chief.ways=1 | Toujours
 chief.cross | Croix et distances | Deux lignes et les mètres, sous le pointeur.
 chief.cross=0 | Jamais
 chief.cross=2 | En visant
@@ -1752,6 +1756,12 @@ ui.lightness | Clarté
 ui.backToStyle | Celle du style
 
 # Fiche d'une carte
+card.air | Drones et brouilleurs | Ceux de votre camp, avec le temps qu'il leur reste, et les parachutages.
+card.air=1 | Oui
+card.air=0 | Non
+card.ways | Trajets des drones | Le chemin que le commandant a dessiné, tant qu'ils volent.
+card.ways=1 | Oui
+card.ways=0 | Non
 card.reach | Zones de prise | Jusqu'où un drapeau se prend, dessiné à l'échelle.
 card.reach=1 | Oui
 card.reach=0 | Non

@@ -610,9 +610,15 @@ public:
         answer.why = lost ? isCut(team, post) ? "flag" : "destroyed" : away ? "far" : ready ? "" : "cooldown";
     }
 
-    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& set, int squad, int heading, const std::vector<route::Place>& way)
+    virtual const char* useAsset(int team, int asset, const Vec3& place, const std::vector<int>& set, int squad, int heading, const std::vector<route::Place>& way)
     {
         const std::vector<int> notches = way.empty() && isTeam(team) && asset >= 0 && asset < static_cast<int>(book().all().size()) ? stillOf(book().all()[asset], set) : set;
+        Vec3 at = place;
+        if (way.size() > 1 && asset >= 0 && asset < static_cast<int>(book().all().size()))      // a loop begins behind its first corner
+        {
+            const std::vector<route::Place> line = route::legs(way, route::endOf(wordOf(book().all()[asset], notches, "path", "still")));
+            at = Vec3{ line.front().x, place.y, line.front().z };
+        }
         if (isTeam(team) && asset >= 0 && asset < static_cast<int>(book().all().size()) && book().all()[asset].safe > 0.0f && nearBase(3 - team, at, book().all()[asset].safe))
             return "base";                  // for a commander who is a bot as well
         if (isTeam(team) && asset >= kAssets && shipFlies(team, asset))

@@ -66,7 +66,7 @@ struct Flight
     float        heading = 0.0f;                    // of a cone: degrees from north
     bool         plain = false;                     // the drone of the game, as every client shows it by itself
     float        speed = route::kSpeed;             // metres a second: behind whom it goes along with at most, and along its way
-    std::vector<route::Place> way;                  // that it flies along; fewer than two places: it has none
+    std::vector<route::Place> way, line;            // that it flies along; fewer than two places: it has none. line: around the corners in a curve
     int          end = route::Still;
     float        flown = 0.0f;                      // metres of it
     double       since = 0.0, until = 0.0;
@@ -188,8 +188,9 @@ void sendAlong(Flight& one, const AssetSheet& sheet, const std::vector<int>& not
     one.way = one.squad > 0 || one.end == route::Still ? std::vector<route::Place>() : chosenWay(one.team);
     if (one.way.size() < 2)
         one.way.clear();
-    else if (one.mode == "cone")
-        one.heading = route::after(one.way, one.end, 0.0f).heading;
+    one.line = route::legs(one.way, one.end);
+    if (!one.line.empty() && one.mode == "cone")
+        one.heading = route::after(one.line, one.end, 0.0f).heading;
 }
 
 // What the dials and the file say, as the radar wants to read it.
@@ -302,7 +303,7 @@ void goOn(Flight& one, float seconds)
     if (seconds <= 0.0f)
         return;
     one.flown += one.speed * seconds;
-    const route::Stand now = route::after(one.way, one.end, one.flown);
+    const route::Stand now = route::after(one.line, one.end, one.flown);
     one.drift.x = (now.at.x - one.at.x) / seconds;
     one.drift.z = (now.at.z - one.at.z) / seconds;
     one.at.x = now.at.x;
@@ -747,7 +748,7 @@ void tellFlights(world::IPlayer& player, State& state)
             it.squad = one.squad;
             it.mode = one.zone.effect ? std::string() : one.mode;
             it.heading = static_cast<int>(one.heading / 5.0f + 0.5f) * 5 % 360;
-            if (commands && !one.way.empty())
+            if (!one.way.empty())
             {
                 it.way = one.way;
                 it.end = one.end == route::Loop ? "loop" : one.end == route::Back ? "back" : "once";
