@@ -2,6 +2,7 @@
 // See OpenBF2Channel.h.
 
 #include "OpenBF2Channel.h"
+#include "OpenBF2Hello.h"
 
 #include "GameEvent.h"
 #include "../IGame.h"
@@ -31,6 +32,11 @@ bool readHandshake(const void* payload, Handshake& out)
     return out.version == kHandshakeVersion && out.magic == kMagic;
 }
 
+double now()
+{
+    return g_system ? g_system->getWallClockTime() : 0.0;
+}
+
 void sendHandshake(unsigned int connectionId, MessageType type, unsigned int capabilities, bool toServer)
 {
     if (!game)
@@ -53,9 +59,10 @@ void sendHandshake(unsigned int connectionId, MessageType type, unsigned int cap
 
 struct Peer
 {
-    unsigned int protocolVersion;
-    unsigned int capabilities;           // what the client announced
-    unsigned int announcedCapabilities;  // what the last welcome to it said
+    unsigned int protocolVersion = 0;
+    unsigned int capabilities = 0;       // what the client announced
+    unsigned int announcedCapabilities = 0;   // what the last welcome to it said
+    HelloGate    gate;
 };
 
 std::map<int, Peer>& peers()
@@ -69,11 +76,12 @@ void serverHandleHello(int connectionId, const void* payload)
     Handshake hello;
     if (connectionId < 0 || !readHandshake(payload, hello))
         return;                                       // malformed or foreign: ignored
-    Peer peer;
+    Peer& peer = peers()[connectionId];
+    if (!peer.gate.opens(now()))
+        return;
     peer.protocolVersion       = hello.protocolVersion;
     peer.capabilities          = hello.capabilities;
     peer.announcedCapabilities = serverCapabilities();
-    peers()[connectionId] = peer;
     sendHandshake(static_cast<unsigned int>(connectionId), MSG_WELCOME, peer.announcedCapabilities, false);
     world::functional::sendAll(connectionId);         // the vehicles already damaged when it joins
 }
@@ -111,11 +119,6 @@ ClientState& client()
 {
     static ClientState value = { CLIENT_NOT_CONNECTED, 0.0, 0, 0 };
     return value;
-}
-
-double clientNow()
-{
-    return g_system ? g_system->getWallClockTime() : 0.0;
 }
 
 // The client's category 7 listener: the welcome. Unknown message types (and the server-bound hello)
@@ -221,7 +224,7 @@ void clientSendHello()
 {
     ClientState& c = client();
     c.state          = CLIENT_WAITING;
-    c.helloTime      = clientNow();
+    c.helloTime      = now();
     c.serverProtocol = 0;
     c.serverCaps     = 0;
     // The client can use every message this build knows.
@@ -253,7 +256,7 @@ void clientReset()
 ClientHandshakeState clientState()
 {
     ClientState& c = client();
-    if (c.state == CLIENT_WAITING && clientNow() - c.helloTime > kWelcomeTimeoutSeconds)
+    if (c.state == CLIENT_WAITING && now() - c.helloTime > kWelcomeTimeoutSeconds)
     {
         c.state = CLIENT_VANILLA;
     }
