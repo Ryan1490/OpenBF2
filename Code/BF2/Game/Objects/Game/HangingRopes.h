@@ -22,6 +22,7 @@ struct HangingRope
     Vec3 hook = {0.0f, 0.0f, 0.0f};
     int riders = 0;
     int owner = -1;                                 // the player who has thrown it; -1 for a line
+    float thrown = 0.0f;                            // at how many degrees
 };
 
 enum HangsOn { HangsOnNothing, HangsOnRope, HangsOnLine };

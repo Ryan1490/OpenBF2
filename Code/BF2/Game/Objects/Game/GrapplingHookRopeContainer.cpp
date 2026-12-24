@@ -513,7 +513,8 @@ void GrapplingHookRopeContainer::handlePlayerInput(IPlayer* player,
     else if (throttle > 1.0f)
         throttle = 1.0f;
     m_eventField18 = throttle;
-    if (m_soldier->m_lookUpDownAngle > 0.0f)
+    // [CHOSEN, not recovered] docs/retail-fixes.md: A bot on a rope gets nowhere. For a player forwards is where he looks; for a bot it is up.
+    if (m_soldier->m_lookUpDownAngle > 0.0f && !player->getIsAIPlayer())
         m_eventField18 = -throttle;
 }
 // . State 1 follows the currently playing clip's time while its

@@ -15,6 +15,9 @@
 #include "../TemplateLeaves.h"                     // ZiplineTemplate + its own fields
 #include "../IPlayerControlObjectTemplate.h"       // container seat-animation setup
 #include "../IPlayer.h"                            // getVehicle (+0x48) / getDefaultVehicle (+0xA4)
+#include <cstdio>                                  // [TEMP]
+#include <cstdlib>
+
 #include "../IObject.h"                            // getAbsolutePosition (+0x6C)
 #include "../ObjectLayoutAccess.h"                 // the raw +0x14 template reads
 #include "../ObjectTemplate.h"                     // getClassID on the read template
@@ -643,8 +646,19 @@ void Zipline::destroyZipline()
 // soldier's radial distance along the line; the signed 0.3-metre vertical gate selects the travel
 // direction. Repeated occupying-player calls, the old-id map operator[] and the two-axis reversal
 // are all observable shipped behaviour.
+static bool ropeTrace()                         // [TEMP]
+{
+    static const bool on = std::getenv("BF2_ROPE_TRACE") != 0;
+    return on;
+}
+
 void Zipline::attachSoldier(ISoldier* soldier)
 {
+    if (ropeTrace())
+        std::fprintf(stderr, "[ROPE] attach line %d: usable %d id %d fresh %d timeout %.2f start %.1f/%.1f/%.1f end %.1f/%.1f/%.1f at %.1f/%.1f/%.1f\n", m_networkableId,
+                     _byte17D ? 1 : 0, m_networkableId, _byte18C ? 0 : 1, (double) m_timeout, (double) m_startPoint.x, (double) m_startPoint.y, (double) m_startPoint.z,
+                     (double) m_endPoint.x, (double) m_endPoint.y, (double) m_endPoint.z, (double) static_cast<Soldier*>(soldier)->getAbsolutePosition().x,
+                     (double) static_cast<Soldier*>(soldier)->getAbsolutePosition().y, (double) static_cast<Soldier*>(soldier)->getAbsolutePosition().z);
     if (!soldier->getOccupingPlayer())
         return;
     if (!_byte17D && gameLogic->isServer())
@@ -773,6 +787,9 @@ bool Zipline::detachSoldier(ISoldier* soldier)
     _byte17C = false;
     if (soldier->getZiplineId() != static_cast<unsigned int>(m_networkableId))
         return false;
+    if (ropeTrace())
+        std::fprintf(stderr, "[ROPE] detach line %d at %.1f/%.1f/%.1f\n", m_networkableId, (double) static_cast<Soldier*>(soldier)->getAbsolutePosition().x,
+                     (double) static_cast<Soldier*>(soldier)->getAbsolutePosition().y, (double) static_cast<Soldier*>(soldier)->getAbsolutePosition().z);
 
     std::list<ISoldier*>::iterator found = m_soldiers.begin();
     while (found != m_soldiers.end() && *found != soldier)

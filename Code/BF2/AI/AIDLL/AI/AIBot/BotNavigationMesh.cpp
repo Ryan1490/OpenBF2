@@ -14,6 +14,7 @@
 #include "../AIKnowledge/Information.h"
 #include "../AIPathFinding/NavMesh/QuadTree.h"
 #include "../Brain/BrainSettings.h"
+#include "../Brain/RopeBrain.h"
 #include "../Brain/BrainWorld.h"
 #include "../Brain/SoldierBrain.h"
 #include "../Main/CommonSingletonServer.h"
@@ -58,7 +59,8 @@ bool isLow(dtPolyRef polygon)
     return !dtStatusFailed(NavmeshSystem::instance().store(BodySoldier).mesh()->getPolyArea(polygon, &area)) && area == AreaCrouch;
 }
 
-bool isWalked(const WayPoint& point) { return point.crossing != CrossLadder && point.crossing != CrossLeap; }
+bool isHung(const WayPoint& point) { return point.crossing == CrossRope || point.crossing == CrossZipline; }
+bool isWalked(const WayPoint& point) { return point.crossing != CrossLadder && point.crossing != CrossLeap && !isHung(point); }
 
 Vec3 forwardOf(Bot* bot)                // of his eyes
 {
@@ -282,7 +284,21 @@ bool BotNavigation::followMesh(Vec2& point, bool& arrived, bool& direct)
         std::vector<WayPoint> way;
         const NavmeshWays::Answer answer = mesh.ways().ask(m_bot->getBotId(), at, m_mesh.to, way);
         if (answer == NavmeshWays::Found)
+        {
+            // docs/bot-soldiers.md: a rope of theirs that nobody of his side has seen is no way for him.
+            for (std::size_t i = 1; i < way.size(); ++i)
+                if (isHung(way[i]) && !brain::knowsRope(m_bot, way[i - 1].at, way[i].at))
+                {
+                    if (mesh.ways().shun(m_bot->getBotId(), way[i - 1].at, 45.0))
+                    {
+                        askAgain(at);
+                        return true;
+                    }
+                    m_mesh.asked = false;
+                    return giveUp();
+                }
             takeWay(way);
+        }
         else if (answer == NavmeshWays::None)
         {
             m_mesh.asked = false;
@@ -307,6 +323,15 @@ bool BotNavigation::followMesh(Vec2& point, bool& arrived, bool& direct)
         return mount(at, next, point, direct, time);
     if (next.crossing == CrossLeap)
         return leap(at, next, point, direct, time);
+    if (isHung(next))
+    {
+        // To where it hangs; there his hands take over, and what he does next starts from where they have brought him.
+        const Vec3 begins = m_currentPoint ? m_mesh.points[m_currentPoint - 1].at : at;
+        brain::comesToRope(m_bot, begins, next.at, next.crossing == CrossZipline);
+        point.x = begins.x;
+        point.y = begins.z;
+        return true;
+    }
     const bool last = m_currentPoint + 1 == m_mesh.points.size();
     const float away = aside(at, next.at);
     m_sentinel188 = away;

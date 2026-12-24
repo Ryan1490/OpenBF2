@@ -16,6 +16,7 @@ struct RopeThrow
     int links = 28;
     float strength = 0.00125f, up = 0.5f, fades = 0.8f;             // of the first push, and what is left of it from link to link
     float strength2 = 0.0012f, up2 = 0.39f, fades2 = 0.98f;         // of the second
+    float swing = 1.0f;                                             // seconds he swings it for all of that: with less it only drops
 };
 
 struct RopePoint { float away, height; };                           // metres from the hand it leaves

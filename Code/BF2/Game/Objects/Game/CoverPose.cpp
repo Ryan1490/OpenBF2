@@ -80,7 +80,7 @@ bool seenByAll()
     return seen;
 }
 
-// BF2_COVER_POSE="lean gun hips;lean gun hips;...": the bots hold these, one each in turn, to look at them.
+// BF2_COVER_POSE="lean gun hips;lean gun hips;...": everybody holds these on this machine, one each in turn, to look at them.
 const Pose* shown(int playerId)
 {
     static std::vector<Pose> poses;
@@ -105,11 +105,6 @@ void set(int playerId, const Pose& pose)
     {
         send();                             // those of the frame before, together
         sentAt = time;
-    }
-    if (const Pose* const always = shown(playerId))
-    {
-        all()[playerId].wanted = *always;
-        return;
     }
     const Pose wanted = seenByAll() ? pose : Pose();
     const Told told = {static_cast<unsigned char>(playerId), packed(wanted.lean), packed(wanted.gun), packed(wanted.hips)};
@@ -154,10 +149,14 @@ void receive(const void* payload)
 
 bool turnsOf(int playerId, float yawDegrees, Turns& turns)
 {
+    static Kept posing[256];
+    const Pose* const always = playerId >= 0 && playerId < 256 ? shown(playerId) : 0;
     const std::map<int, Kept>::iterator has = all().find(playerId);
-    if (has == all().end())
+    if (has == all().end() && !always)
         return false;
-    Kept& kept = has->second;
+    Kept& kept = always ? posing[playerId] : has->second;
+    if (always)
+        kept.wanted = *always;
     const double time = WorldPref::getWorldTime();
     const float passed = kept.time < 0.0 || time < kept.time || time - kept.time > 1.0 ? 1.0f : static_cast<float>(time - kept.time);
     kept.time = time;

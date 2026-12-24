@@ -849,6 +849,18 @@ void useGear(Bot* bot)
     const io::PlayerInputMap other = static_cast<io::PlayerInputMap>(tool->getWeaponAltFire());
     const bool wants = job.chore == ChoreSpring, holds = tool->getWeaponState() == 1;
     const bool may = time - job.stepAt > (wants ? 0.15 : 0.7);
+    if (wants && !holds && job.fire.count > 0 && !job.fired)
+    {
+        // Set off: the game has put the next charge into his hands already.
+        job.fired = true;
+        job.stepAt = time;
+    }
+    if (job.fired)
+    {
+        input->setInput(fire, 0.0f);
+        input->setInput(other, 0.0f);
+        return;
+    }
     if (wants != holds)
     {
         input->setInput(fire, 0.0f);

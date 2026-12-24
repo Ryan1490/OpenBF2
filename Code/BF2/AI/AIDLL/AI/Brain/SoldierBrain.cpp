@@ -1452,6 +1452,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     {
         tidyAt = time + 0.5;
         tidyWorld();
+        watchRopes();
     }
     Mind& mind = minds[id];
     if (!controls(bot))

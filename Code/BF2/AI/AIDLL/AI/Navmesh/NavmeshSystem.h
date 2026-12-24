@@ -55,6 +55,9 @@ public:
     // Somebody jumps off the edge there that brings him down here, or does not get off it. One that holds two running leaves the
     // ways for a while.
     void leaps(const Vec3& from, const Vec3& down, bool good);
+    // The ropes and lines that hang now, in place of those before: each a way for a soldier, from where he takes hold of it to where
+    // it takes him (CrossRope, CrossZipline). How many of them could be laid.
+    int hang(const std::vector<NavmeshJoin>& ways);
     // What he has to jump over on that way off a roof, NavmeshLeaps.h.
     float leapsOver(const Vec3& at, const Vec3& along, float& metres) const;
     // Somebody asked for a way that does not exist. Who wants something there asks again and again: it is said once in a while.

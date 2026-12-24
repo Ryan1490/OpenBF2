@@ -261,7 +261,9 @@ float crossingCost(int crossing, const Vec3& from, const Vec3& to)
 {
     const float x = to.x - from.x, y = to.y - from.y, z = to.z - from.z;
     const float metres = std::sqrt(x * x + y * y + z * z);
-    return crossing == CrossLadder ? 15.0f + 4.0f * std::fabs(y) : crossing == CrossWalk ? metres : 4.0f + metres;
+    if (crossing == CrossRope)                  // quicker than a ladder, and he has to get hold of it
+        return std::max(metres, 12.0f + 3.0f * std::fabs(y));
+    return crossing == CrossLadder ? 15.0f + 4.0f * std::fabs(y) : crossing == CrossWalk ? metres : (crossing == CrossZipline ? 8.0f : 4.0f) + metres;
 }
 
 NavmeshStore::NavmeshStore() : m_mesh(0), m_grid(), m_tiles(0)
@@ -279,6 +281,7 @@ void NavmeshStore::close()
     m_tiles = 0;
     m_squares.clear();
     m_changed.clear();
+    m_farFrom.clear();
     m_joins.clear();
     m_laid.clear();
     m_old.clear();
@@ -527,12 +530,28 @@ NavmeshStore::Laid NavmeshStore::place(const NavmeshJoin& join) const
         return laid;
     NavmeshSpot from, to;
     const bool stands = find(join.from, 0.8f, 0.6f, 1.0f, -1, from), swims = !stands && ladder && findWater(join.from, 0.8f, 0.6f, 1.0f, -1, from);
-    if ((!stands && !swims) || !find(join.to, 0.8f, 0.6f, std::max(1.0f, join.fall), -1, to) || !areNeighbours(from.at, to.at))
+    if ((!stands && !swims) || !find(join.to, 0.8f, 0.6f, std::max(1.0f, join.fall), -1, to))
         return laid;
+    laid.far = !areNeighbours(from.at, to.at);
+    if (laid.far && join.crossing != CrossZipline)
+        return Laid();
     laid.from = from.at;
     laid.to = to.at;
+    laid.starts = from.polygon;
+    laid.ends = to.polygon;
     laid.ways = join.bothWays && (!ladder || to.at.y > join.to.y - 1.1f) ? 2 : 1;
     return laid;
+}
+
+bool NavmeshStore::isFar(std::size_t join, NavmeshSpot& from, NavmeshSpot& to) const
+{
+    if (join >= m_laid.size() || !m_laid[join].ways || !m_laid[join].far)
+        return false;
+    from.polygon = m_laid[join].starts;
+    from.at = m_laid[join].from;
+    to.polygon = m_laid[join].ends;
+    to.at = m_laid[join].to;
+    return true;
 }
 
 void NavmeshStore::lay(int square)
@@ -545,7 +564,7 @@ void NavmeshStore::lay(int square)
     int ending = 0;
     for (std::size_t i = 0; i < m_joins.size(); ++i)
     {
-        if (!m_laid[i].ways)
+        if (!m_laid[i].ways || m_laid[i].far)
             continue;
         ending += squareAt(m_laid[i].to) == square;
         if (squareAt(m_laid[i].from) != square)
@@ -743,6 +762,17 @@ void NavmeshStore::findDoors(int square)
                 }
             }
         }
+    for (std::size_t i = 0; i < m_laid.size(); ++i)
+    {
+        const Laid& one = m_laid[i];
+        const unsigned int from = one.ways && one.far ? roomOf(one.starts) : kNoRoom;       // it may start on the very edge of its square
+        const unsigned int to = from == kNoRoom ? kNoRoom : roomOf(one.ends);
+        if (to == kNoRoom || from == to || from >> 12 != static_cast<unsigned int>(square))
+            continue;
+        NavmeshRoom::Door door = {to, one.from, one.to, 0.0f, room(to)->wet, false, false, static_cast<short>(i)};
+        door.cost = crossingCost(m_joins[i].crossing, door.at, door.to);
+        here.rooms[from & 0xFFF].doors.push_back(door);
+    }
 }
 
 void NavmeshStore::findWaysBack(int square)
@@ -821,6 +851,28 @@ void NavmeshStore::join()
                 if (x + dx >= 0 && z + dz >= 0 && x + dx < m_grid.across && z + dz < m_grid.along)
                     around.push_back(static_cast<unsigned int>((z + dz) * m_grid.across + x + dx));
     }
+    around.insert(around.end(), m_farFrom.begin(), m_farFrom.end());           // those that go take their doors with them
+    m_farFrom.clear();
+    for (std::size_t i = 0; i < m_laid.size(); ++i)
+    {
+        Laid& one = m_laid[i];
+        if (!one.ways || !one.far)
+            continue;
+        // Every polygon of a square has a new number once that has been laid again, and where it ends the rooms may have too.
+        NavmeshSpot from, to;
+        if (!find(one.from, 0.3f, 0.4f, 0.4f, -1, from) || !find(one.to, 0.3f, 0.4f, 0.4f, -1, to))
+        {
+            one.ways = 0;
+            continue;
+        }
+        one.starts = from.polygon;
+        one.ends = to.polygon;
+        const dtMeshTile* tile = 0;
+        const dtPoly* polygon = 0;
+        if (!dtStatusFailed(m_mesh->getTileAndPolyByRef(one.starts, &tile, &polygon)))
+            m_farFrom.push_back(static_cast<unsigned int>(tile->header->y * m_grid.across + tile->header->x));
+    }
+    around.insert(around.end(), m_farFrom.begin(), m_farFrom.end());
     std::sort(around.begin(), around.end());
     around.erase(std::unique(around.begin(), around.end()), around.end());
     std::vector<std::vector<NavmeshRoom> > before(around.size());

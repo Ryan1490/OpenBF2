@@ -1448,6 +1448,79 @@ void sameBytes()
     check(navmeshHash(&first[0], first.size(), 0) != navmeshHash(&second[0], second.size(), 0), "another level, another key");
 }
 
+// docs/bot-soldiers.md: the ropes and lines somebody throws during the game. A line is longer than two squares, which is as far as
+// Detour joins them.
+void hungWays()
+{
+    World world;
+    NavmeshShape house;
+    box(house, -30.0f, -1.0f, -6.0f, -20.0f, 9.0f, 6.0f);
+    add(world.scene, house);
+    world.build();
+    const Vec3 roof = {-27.0f, 9.0f, 0.0f}, goal = {29.0f, 0.0f, -9.0f};
+    NavmeshStore& store = world.stores[BodySoldier];
+    NavmeshWays ways;
+    ways.open(store, BodySoldier, 0.3f, 0, 16);
+    std::vector<WayPoint> way;
+    check(!goes(ways, kEast, roof, way) && !goes(ways, roof, goal, way), "nothing leads up to a roof, and nothing down");
+    const auto crossings = [&](int crossing) {
+        int count = 0;
+        for (std::size_t i = 0; i < way.size(); ++i)
+            count += way[i].crossing == crossing;
+        return count;
+    };
+    const auto lay = [&](const std::vector<NavmeshJoin>& joins) {
+        ways.rest();
+        store.setJoins(joins);
+        store.join();
+        ways.changed();
+    };
+    const NavmeshJoin rope = {{-19.3f, 0.0f, 1.0f}, {-20.6f, 9.0f, 1.0f}, CrossRope, false, -1, 0.0f};
+    const NavmeshJoin line = {{-20.6f, 9.0f, 0.0f}, {22.0f, 0.0f, 4.0f}, CrossZipline, false, -1, 0.0f};
+    lay({rope, line});
+    NavmeshSpot from, to;
+    check(store.laid(0) == 1 && store.laid(1) == 1 && !store.isFar(0, from, to) && store.isFar(1, from, to), "both are ways, one way each");
+    check(goes(ways, kEast, roof, way) && crossings(CrossRope) == 1 && !crossings(CrossZipline), "he goes up the rope, not up the line");
+    check(goes(ways, roof, goal, way) && crossings(CrossZipline) == 1 && !crossings(CrossRope), "and down the line");
+    bool starts = false, comes = false;
+    for (std::size_t i = 1; i < way.size(); ++i)
+        if (way[i].crossing == CrossZipline)
+        {
+            starts = std::fabs(way[i - 1].at.x + 20.6f) < 0.8f && way[i - 1].at.y > 8.0f;
+            comes = std::fabs(way[i].at.x - 22.0f) < 0.8f && std::fabs(way[i].at.y) < 0.5f && i + 1 < way.size();
+        }
+    check(starts && comes && std::fabs(way.back().at.x - goal.x) < 0.5f && std::fabs(way.back().at.z - goal.z) < 0.5f,
+          "to where it begins, along it, and on from where it ends");
+    check(goes(ways, kWest, goal, way) && !crossings(CrossRope) && !crossings(CrossZipline), "who is down there stays there: it is no shorter");
+    // Whatever changes in the squares it leaves, crosses or ends in, it goes on leading there.
+    const NavmeshGrid& grid = store.grid();
+    for (int square = 0; square < grid.count(); ++square)
+    {
+        ways.rest();
+        store.put(square % grid.across, square / grid.across, world.tiles[BodySoldier][square]);
+        store.join();
+        ways.changed();
+        check(goes(ways, roof, goal, way) && crossings(CrossZipline) == 1, "a square made again does not cut the line");
+    }
+    ways.rest();
+    const int last = static_cast<int>((22.0f - grid.originX) / grid.size) + static_cast<int>((4.0f - grid.originZ) / grid.size) * grid.across;
+    store.put(last % grid.across, last / grid.across, NavmeshTile());
+    store.join();
+    ways.changed();
+    check(store.laid(1) == 0 && !goes(ways, roof, goal, way), "without a floor where it ends it is no way");
+    ways.rest();
+    store.put(last % grid.across, last / grid.across, world.tiles[BodySoldier][last]);
+    store.join();
+    ways.changed();
+    check(goes(ways, roof, goal, way) && crossings(CrossZipline) == 1, "with the floor it is back");
+    NavmeshJoin jump = line;
+    jump.crossing = CrossJump;
+    lay({rope, jump});
+    check(store.laid(1) == 0 && !goes(ways, roof, goal, way), "nobody jumps that far");
+    lay(std::vector<NavmeshJoin>());
+    check(!goes(ways, kEast, roof, way) && !goes(ways, roof, goal, way), "gone, they lead nowhere");
+}
+
 // Squares that somebody has tampered with. What passes for sound is used as the game uses it: nothing may look beyond its bytes,
 // and everything has to come to an end.
 
@@ -3572,6 +3645,7 @@ int main()
     ways();
     slopes();
     sameBytes();
+    hungWays();
     tampered();
     folded();
     crowded();

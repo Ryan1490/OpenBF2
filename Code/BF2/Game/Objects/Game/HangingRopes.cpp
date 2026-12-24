@@ -2,7 +2,7 @@
 
 #include "HangingRopes.h"
 
-#include <cmath>
+#include <algorithm>
 #include <map>
 
 #include "../../../Core/Ids.h"
@@ -11,7 +11,9 @@
 #include "../GenericFireArmTemplate.h"
 #include "../GrapplingHookRopeTemplate.h"
 #include "../IObject.h"
+#include "../IObjectTemplateComponent.h"
 #include "../ObjectTemplate.h"
+#include "../ThrownFireCompTemplate.h"
 #include "GrapplingHookRope.h"
 #include "Zipline.h"
 
@@ -55,6 +57,10 @@ bool ropeThrowOf(const std::string& weapon, RopeThrow& how)
     if (!round || round->getClassID() != CID_GrapplingHookRopeTemplate)
         return false;
     static_cast<const GrapplingHookRopeTemplate*>(round)->throwsAs(how);
+    IObjectTemplateComponent* const fire = arm->queryComponent(IID_IWeaponFireCompTemplate);
+    if (fire && fire->getClassID() == CID_ThrownFireCompTemplate)
+        how.swing = std::max(static_cast<ThrownFireCompTemplate*>(fire)->getPullbackTime(),
+                             static_cast<ThrownFireCompTemplate*>(fire)->getTimeToReachMaxStrengthSlow());
     return true;
 }
 

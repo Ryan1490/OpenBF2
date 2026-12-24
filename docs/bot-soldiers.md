@@ -68,8 +68,12 @@ his head. In tear gas he sees a few metres and gets out of it; whoever wears a m
 
 ## Ropes and lines
 
-The mesh knows the roofs nothing leads to: those somebody can only jump off. A soldier with a hook looks for one close by that overlooks what
-his squad is after. He works out the flight of his hook with the values of the mod's rope (`throwStrength`, `setMaxRopeLength`...),
+Whoever is led by a player follows him: up the rope he has thrown, down the line he has hung, when no other way leads to where he is. Any bot uses
+a rope he sees when the roof overlooks what his squad is after, and a line when it takes him there sooner than his legs do, whoever has
+thrown it.
+
+Bots throw their own as well. The mesh knows the roofs nothing leads to: those somebody can only jump off. A soldier with a hook looks for one
+close by that overlooks what his squad is after. He works out the flight of his hook with the values of the mod's rope (`throwStrength`, `setMaxRopeLength`...),
 stands where it comes down behind the edge, throws, climbs, and keeps the roof until his squad goes elsewhere. Others of his squad use the same
 rope. With a line in his kit he leaves by it, else he jumps.
 
@@ -90,13 +94,15 @@ does not show the pose, nobody takes one.
 | `Cover.peeks` | 1 | 0: he stays behind it, or in the open |
 | `Cover.poses` | 1 | 0: no pose |
 | `Gear.active` | 1 | 0: no mines, no traps, no glasses, whatever he carries |
-| `Rope.active` | 1 | 0: no hook, no line |
+| `Rope.active` | 1 | 0: they leave ropes and lines alone |
+| `Rope.throws` | 1 | 0: they use those that hang, a player's above all, and throw none |
+| `Rope.follows` | 1 | up and down after their leader: 1 = when he is a player, 2 = after a bot as well, 0 = no |
 | `Suppress.active` | 1 | 0: nobody fires at where he no longer sees anybody |
 | `Suppress.weight` | 1 | times what a round that passes close presses |
 | `Blind.longest` | 8 | seconds a flash blinds at the most; 0: not at all |
 | `Blind.gas` | 6 | metres he sees in tear gas |
 
-`BF2_COVER_POSE="lean gun hips;..."` (environment) makes the bots hold these poses, one each in turn, from -1 to 1, to look at them.
+`BF2_COVER_POSE="lean gun hips;..."` (environment) makes everybody hold these poses on that machine, one each in turn, from -1 to 1, to look at them.
 
 ## What the logs say
 

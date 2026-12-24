@@ -112,7 +112,9 @@ namespace brain {
     X(Squad, gather, 12, 0, 60)             /* seconds the first ones wait there for the others */                   \
     X(Squad, support, 25, 0, 120)           /* seconds one half shoots from there while the other goes */            \
     X(Gear, active, 1, 0, 1)                /* 0: no mines, no traps, no glasses, whatever he carries */             \
-    X(Rope, active, 1, 0, 1)                /* 0: no hook onto a roof, no line down from one */                      \
+    X(Rope, active, 1, 0, 1)                /* 0: they leave ropes and lines alone */                                 \
+    X(Rope, throws, 1, 0, 1)                /* 0: they use those that hang, a player's above all, and throw none */   \
+    X(Rope, follows, 1, 0, 2)               /* up and down after their leader: 1 = a player, 2 = a bot too, 0 = no */ \
     X(Supply, active, 1, 0, 1)              /* who runs short goes to a crate, a bag or a vehicle that has some */   \
     X(Supply, ammo, 0.25, 0, 1)             /* below that part of what his gun can have */                           \
     X(Supply, health, 0.4, 0, 1)            /* or below that health */                                               \

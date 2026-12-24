@@ -22,8 +22,14 @@ const char* ropeDoing(Bot* bot);
 int ropeToHold(Bot* bot);                   // the weapon, -1 when he has it in his hands or needs none
 bool looksAtRope(Bot* bot, Vec3& direction);
 void useRope(Bot* bot);                     // each frame while he is at it
-// He hangs on a rope or on a line: the keys that take him on. False when he does not.
+// Each frame, after his plan: he hangs on a rope or on a line, and these keys take him on. False when he does not.
 bool climbsRope(Bot* bot);
+// Once a second, whoever throws them: what hangs becomes a way of the navigation mesh, and is none any more when it goes.
+void watchRopes();
+// His way over the mesh has brought him to one: from there on his hands do it.
+void comesToRope(Bot* bot, const Vec3& from, const Vec3& to, bool line);
+// Whether his side knows it: one of theirs has thrown it, or seen it hang.
+bool knowsRope(Bot* bot, const Vec3& from, const Vec3& to);
 void forgetRopes();
 
 } // namespace brain

@@ -172,6 +172,7 @@ bool GrapplingHookRope::hangs(HangingRope& rope) const
     rope.holds = _byte1C8;
     rope.riders = m_riderCount;
     rope.owner = m_ownerPlayerId;
+    rope.thrown = std::atan2(m_creationDirection.y, std::sqrt(m_creationDirection.x * m_creationDirection.x + m_creationDirection.z * m_creationDirection.z)) * 57.29578f;
     float best = 0.0f;
     for (std::size_t i = 1; i + 1 < m_ropeLinks.size(); ++i)
     {
