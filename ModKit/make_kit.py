@@ -70,13 +70,12 @@ def table(french):
 # Headings, paragraphs, lists, tables and code: as much of Markdown as the manuals use.
 def page(text, title):
     def inline(line):
-        parts = re.split(r'(`[^`]*`)', line)
-        for i, part in enumerate(parts):
-            if part.startswith('`') and part.endswith('`') and len(part) > 1:
-                parts[i] = '<code>' + html.escape(part[1:-1]) + '</code>'
-            else:
-                parts[i] = re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', html.escape(part, quote=False))
-        return ''.join(parts)
+        codes = []                          # put aside first: bold words can have a name of a file in them, and a name can have asterisks
+        def aside(found):
+            codes.append('<code>' + html.escape(found.group(1)) + '</code>')
+            return '\0%d\0' % (len(codes) - 1)
+        line = html.escape(re.sub(r'`([^`]+)`', aside, line), quote=False)
+        return re.sub('\0(\\d+)\0', lambda found: codes[int(found.group(1))], re.sub(r'\*\*(.+?)\*\*', r'<b>\1</b>', line))
     out, lines, i = [], text.split('\n'), 0
     while i < len(lines):
         line = lines[i]

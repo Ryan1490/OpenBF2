@@ -22,6 +22,8 @@ Ce dossier contient toutes les lignes à reprendre. Le jeu d'origine n'ouvre jam
 
 Chaque étape est indépendante. Sans l'étape 3, par exemple, les bots restent ceux du jeu.
 
+**Pour jouer en ligne, faites-en un mod à part plutôt que de modifier `bf2`.** Un serveur dont le mod a ses fichiers `std_archive.md5` et `bst_archive.md5`, comme `bf2`, compare les fichiers de chaque joueur aux siens et refuse les autres : c'est ainsi depuis 2005. Un mod sans ces fichiers n'est pas contrôlé.
+
 **Si votre mod a déjà une de ces lignes**, gardez la vôtre et retirez la nôtre du fichier copié : c'est la dernière lue qui compte. Au premier lancement, `OpenBF2.log` à côté de `BF2.exe` dit ce qui est en place et ce qui est mal écrit.
 
 ## Pas de ligne, 0 ou 1
