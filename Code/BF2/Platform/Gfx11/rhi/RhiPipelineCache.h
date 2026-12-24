@@ -3,8 +3,10 @@
 #include "Rhi.h"
 #include <array>
 #include <condition_variable>
+#include <deque>
 #include <map>
 #include <mutex>
+#include <set>
 #include <thread>
 #include <unordered_map>
 
@@ -34,16 +36,22 @@ public:
     void close();
     // The pipelines of earlier sessions that this one has not used leave the file.
     void forget();
+    // Two shaders that a draw may put together later, on any thread. The driver of the card keeps what it has compiled of them, 5 to 150 ms a pair, whatever
+    // else belongs to the pipeline: the threads of the archive make one, with nothing else to do, and let it go. Those of the draws take a third of a
+    // millisecond then, instead of a stop at the first shot, blast or vehicle of the first match. Nothing without open().
+    using Code = std::shared_ptr<const std::vector<uint8_t>>;
+    void warm(const Code& vertex, const Code& pixel);
 
 private:
     using Content = std::array<uint64_t, 2>;
-    using Code = std::shared_ptr<const std::vector<uint8_t>>;
+    using Pair = std::array<uint64_t, 4>;               // the contents of two shaders
     struct Blob { Stage stage = Stage::Vertex; Code code; ShaderRef shader; };
     struct Entry;                                       // a pipeline of the archive
 
     static void build(std::string& key, const PipelineDesc& desc);
     void archivist(Device& device);                     // the thread that reads the file, makes its pipelines with a few others, and saves new ones now and then
     size_t make(Device& device);
+    void warmUp(Device& device);
     void read();
     void write(std::unique_lock<std::mutex>& lock);
     void keep(const Shader* shader);
@@ -62,6 +70,11 @@ private:
 
     size_t next_ = 0;                                   // the first of entries_ that no thread has looked at
     size_t added_ = 0, written_ = 0;                    // entries that this session added, and those of them in the file
+
+    std::deque<std::pair<Code, Code>> cold_;            // what warm() was given
+    std::set<Pair> known_;                              // all of that so far, and what the archive has
+    size_t warmed_ = 0, told_ = 0, cannot_ = 0;         // pairs made, those of them that the log knows of, and pairs that the card has refused
+    double spent_ = 0;                                  // seconds, of all threads
 };
 
 } // namespace bf2rhi

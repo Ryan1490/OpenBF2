@@ -69,7 +69,7 @@ std::string parseContext(const std::string& text, const std::string& error)
 // the ones StateManager starts with are taken (alpha function "greater", no fog), and an alpha test that a parameter turns on gets both links: meshes of
 // both kinds share the pass. So does one that the pass leaves as the pass before has set it. A wrong guess costs one compile here and one at the draw.
 // `apart`: an effect that the game's thread compiles. Threads take one link each, and a pass that always tests gets one without too, for
-// Device::alphaCovers draws the grass that way.
+// Device::alphaCovers draws the grass that way. The driver of the card then gets the vertex and the pixel shader ahead as well (bf2d9::warmPipeline).
 std::vector<std::function<void()>> linksOf(const bf2fx::Description& d, const bf2gfx11::Sm5Backend& backend, bool apart)
 {
     enum : std::uint32_t { AlphaTestEnable = 4, AlphaFunc = 11, FogEnable = 14, FogTableMode = 17, VertexShaderState = 146, PixelShaderState = 147,
@@ -84,9 +84,18 @@ std::vector<std::function<void()>> linksOf(const bf2fx::Description& d, const bf
         const auto shader = s.selectorElement < held.size() ? shaders.find(held[s.selectorElement]) : shaders.end();
         if (shader != shaders.end()) shaders.emplace(s.object, shader->second);
     }
-    std::set<std::string> done;
+    struct Link {
+        std::shared_ptr<bf2gfx11::PixelSource> own;
+        std::vector<bf2gfx11::Varying> varyings;
+        bf2gfx11::PostProcess post;
+        std::vector<bf2gfx11::StageSampler> maps;
+        std::vector<std::shared_ptr<const bf2fx::Bytes>> vertices;      // whose outputs these are
+    };
+    std::map<std::string, std::shared_ptr<Link>> done;
     // The first link of a source parses it (`parsed`), and the draws have the registered one: a copy for the thread that makes all of these, or one each.
     std::map<const bf2gfx11::PixelSource*, std::shared_ptr<bf2gfx11::PixelSource>> copies;
+    std::map<const bf2fx::Shader*, std::shared_ptr<const bf2fx::Bytes>> codes;
+    const bool warm = bf2d9::warmsPipelines();
     for (const bf2fx::Technique& technique : d.techniques) {
         bool left = false;                                              // the alpha test, as the pass before leaves it
         for (const bf2fx::Pass& pass : technique.passes) {
@@ -109,6 +118,8 @@ std::vector<std::function<void()>> linksOf(const bf2fx::Description& d, const bf
             }
             left = alphaTest != 0 || alphaAsked;
             if (!stage[0] || !stage[1]) continue;
+            std::shared_ptr<const bf2fx::Bytes>& vertex = codes[stage[0]];
+            if (warm && !vertex) vertex = std::make_shared<const bf2fx::Bytes>(stage[0]->bytecode);
             const std::shared_ptr<const bf2gfx11::PixelSource> source = backend.source(stage[1]->bytecode);
             std::vector<bf2gfx11::Varying> varyings;
             std::string error;
@@ -125,23 +136,34 @@ std::vector<std::function<void()>> linksOf(const bf2fx::Description& d, const bf
                 post.alphaFunc = test && alphaFunc != D3DCMP_ALWAYS ? alphaFunc : 0;
                 std::string key = bf2gfx11::linkParameters(varyings) + '|' + std::to_string(post.alphaFunc) + ',' + std::to_string(post.fog) + '|';
                 key.append(reinterpret_cast<const char*>(stage[1]->bytecode.data()), stage[1]->bytecode.size());
-                if (!done.insert(std::move(key)).second) continue;
-                std::shared_ptr<bf2gfx11::PixelSource> own = apart ? nullptr : copies[source.get()];
-                if (!own) {
-                    own = std::make_shared<bf2gfx11::PixelSource>();
-                    own->text = source->text;
-                    own->job = source->job;
-                    if (!apart) copies[source.get()] = own;
+                std::shared_ptr<Link>& link = done[std::move(key)];
+                const bool known = link != nullptr;
+                if (!known) link = std::make_shared<Link>();
+                if (vertex && std::find(link->vertices.begin(), link->vertices.end(), vertex) == link->vertices.end()) link->vertices.push_back(vertex);
+                if (known) continue;
+                link->varyings = varyings;
+                link->post = post;
+                link->maps = maps;
+                if (!apart) link->own = copies[source.get()];
+                if (!link->own) {
+                    link->own = std::make_shared<bf2gfx11::PixelSource>();
+                    link->own->text = source->text;
+                    link->own->job = source->job;
+                    if (!apart) copies[source.get()] = link->own;
                 }
-                (alphaTest != 0 && !test ? last : links).push_back([own, varyings, post, maps] {
+                (alphaTest != 0 && !test ? last : links).push_back([link] {
                     bf2fx::Bytes linked;
                     std::string refused;
-                    bf2gfx11::linkPixelShader(*own, varyings, post, linked, refused, maps);
+                    if (bf2gfx11::linkPixelShader(*link->own, link->varyings, link->post, linked, refused, link->maps) && !link->vertices.empty()) {
+                        const auto pixel = std::make_shared<const bf2fx::Bytes>(std::move(linked));
+                        for (const auto& code : link->vertices) bf2d9::warmPipeline(code, pixel);
+                    }
                     static const bool said = std::getenv("BF2_DX_LINKLOG") != nullptr;
                     if (!said) return;
                     unsigned stages = 0;
-                    for (const bf2gfx11::StageSampler& s : maps) stages |= 1u << s.stage;
-                    bf2d9::log("ahead %s %s: alpha %u fog %u depth 0x%x", own->job.function.c_str(), own->job.profile.c_str(), post.alphaFunc, post.fog, stages);
+                    for (const bf2gfx11::StageSampler& s : link->maps) stages |= 1u << s.stage;
+                    bf2d9::log("ahead %s %s: alpha %u fog %u depth 0x%x", link->own->job.function.c_str(), link->own->job.profile.c_str(), link->post.alphaFunc, link->post.fog,
+                               stages);
                 });
             }
         }

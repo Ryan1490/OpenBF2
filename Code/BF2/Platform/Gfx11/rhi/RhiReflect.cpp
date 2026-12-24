@@ -31,4 +31,27 @@ ShaderBindings reflectBindings(const void* bytecode, size_t size)
     return out;
 }
 
+std::vector<VertexElement> reflectInputs(const void* bytecode, size_t size, std::vector<std::string>& names)
+{
+    std::vector<VertexElement> out;
+    Microsoft::WRL::ComPtr<ID3D11ShaderReflection> reflection;
+    D3D11_SHADER_DESC desc;
+    if (FAILED(D3DReflect(bytecode, size, __uuidof(ID3D11ShaderReflection), reinterpret_cast<void**>(reflection.GetAddressOf()))) ||
+        FAILED(reflection->GetDesc(&desc))) return out;
+    names.clear();
+    names.reserve(desc.InputParameters);
+    for (UINT i = 0; i < desc.InputParameters; ++i) {
+        D3D11_SIGNATURE_PARAMETER_DESC p;
+        if (FAILED(reflection->GetInputParameterDesc(i, &p)) || p.SystemValueType != D3D_NAME_UNDEFINED) continue;
+        names.push_back(p.SemanticName);
+        VertexElement e = {};
+        e.semantic = names.back().c_str();
+        e.semanticIndex = p.SemanticIndex;
+        e.offset = static_cast<uint32_t>(out.size()) * 16;
+        e.format = p.ComponentType == D3D_REGISTER_COMPONENT_UINT32 ? Format::UByte4 : p.ComponentType == D3D_REGISTER_COMPONENT_SINT32 ? Format::Short4 : Format::Float4;
+        out.push_back(e);
+    }
+    return out;
+}
+
 } // namespace bf2rhi

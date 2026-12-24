@@ -89,8 +89,26 @@ namespace { thread_local DeviceLock* t_contextLock = nullptr; }
 namespace {
 thread_local bool t_drawThread = false;
 }
-namespace { bf2rhi::PipelineCache* g_archive = nullptr; }      // of the device in use; the thread that draws makes and asks
-void forgetPipelines() { if (g_archive) g_archive->forget(); }
+namespace {
+bf2rhi::PipelineCache* g_archive = nullptr;                     // of the device in use
+std::mutex g_archiveLock;                                       // the threads that compile effects ask for it too
+}
+void forgetPipelines()
+{
+    std::lock_guard<std::mutex> guard(g_archiveLock);
+    if (g_archive) g_archive->forget();
+}
+bool warmsPipelines()
+{
+    static const bool off = std::getenv("BF2_DX_WARM") && std::getenv("BF2_DX_WARM")[0] == '0';
+    std::lock_guard<std::mutex> guard(g_archiveLock);
+    return g_archive && !off;
+}
+void warmPipeline(const std::shared_ptr<const bf2fx::Bytes>& vertex, const std::shared_ptr<const bf2fx::Bytes>& pixel)
+{
+    std::lock_guard<std::mutex> guard(g_archiveLock);
+    if (g_archive) g_archive->warm(vertex, pixel);
+}
 LockStats& lockStats() { static LockStats s = {}; return s; }
 const bool g_lockStats = std::getenv("BF2_DX_LOCKSTATS") != nullptr;
 bool fastQueryOn() { static const bool on = std::getenv("BF2_DX_SLOWQUERY") == nullptr; return on; }
@@ -602,6 +620,7 @@ Device::Device(Direct3D* parent, std::unique_ptr<bf2rhi::Device> gpu) : parent_(
     if (gpuRef_->makesWholePipelines() && !(archive && archive[0] == '0'))
     {
         pipelines_.open(*gpuRef_, bf2gfx11::pipelineArchive(), [](const char* line) { log("%s", line); });
+        std::lock_guard<std::mutex> guard(g_archiveLock);
         g_archive = &pipelines_;
     }
     if (async_) submitThread_ = std::thread([this] { submitMain(); });
@@ -879,7 +898,10 @@ Device::~Device()
         if (translateThread_.joinable()) translateThread_.join();
         submitThread_.join();
     }
-    if (g_archive == &pipelines_) g_archive = nullptr;
+    {
+        std::lock_guard<std::mutex> guard(g_archiveLock);
+        if (g_archive == &pipelines_) g_archive = nullptr;
+    }
     pipelines_.close();
     for (Held* h : held_) h->drop();
     held_.clear();

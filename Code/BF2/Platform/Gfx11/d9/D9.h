@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] DX11 renderer: entry points of the D3D9 shaped layer. d3d9.h must be included first.
 #pragma once
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -14,6 +15,9 @@ std::vector<std::string> debugMessages(IDirect3DDevice9* device);
 unsigned stubCount();
 // [CHOSEN, not recovered] bf2rhi::PipelineCache::forget of the device in use.
 void forgetPipelines();
+// Whether the device in use makes something of warmPipeline (bf2rhi::PipelineCache::warm). On any thread. BF2_DX_WARM=0: it never does.
+bool warmsPipelines();
+void warmPipeline(const std::shared_ptr<const std::vector<unsigned char>>& vertex, const std::shared_ptr<const std::vector<unsigned char>>& pixel);
 
 } // namespace bf2d9
 

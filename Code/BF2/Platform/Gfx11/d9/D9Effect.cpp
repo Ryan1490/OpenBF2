@@ -2,6 +2,7 @@
 // layer. The facade is the one the macOS and Linux ports use (Platform/Gfx/Metal/Effect.cpp); only the compile
 // route and the shader constants differ. Entry points: bf2d9_D3DXCreateEffect and friends (D9.h).
 #include "D9Device.h"
+#include "D9.h"
 #include "../DirectPass.h"
 #include "../Switch.h"
 #include "../fx/Sm5Compiler.h"

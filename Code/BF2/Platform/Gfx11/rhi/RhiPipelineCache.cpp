@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] DX11 renderer: pipeline cache. No graphics API here.
 #include "RhiPipelineCache.h"
+#include "RhiReflect.h"
 #include <algorithm>
 #include <atomic>
 #include <chrono>
@@ -199,6 +200,9 @@ PipelineRef PipelineCache::get(Device& device, const PipelineDesc& desc)
             archive_.emplace(content, entry);
             keep(desc.vertex.get());
             keep(desc.pixel.get());
+            Pair pair;
+            std::memcpy(pair.data(), content.data(), sizeof pair);
+            known_.insert(pair);
             ++added_;
         }
         if (entry) {
@@ -268,6 +272,8 @@ void PipelineCache::close()
     archive_.clear();
     entries_.clear();
     blobs_.clear();
+    cold_.clear();
+    known_.clear();
 }
 
 void PipelineCache::forget()
@@ -290,32 +296,80 @@ void PipelineCache::keep(const Shader* shader)
 
 void PipelineCache::archivist(Device& device)
 {
-#ifdef _WIN32
-    SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-#endif
+    // Few threads, and none of a lower priority than the game's: one that Windows lets wait while it has a lock of the driver holds the game up, 35 ms at a time.
     const auto start = std::chrono::steady_clock::now();
     read();
     std::vector<std::thread> others;
     const unsigned count = std::min(4u, std::max(1u, std::thread::hardware_concurrency() / 4));
-    std::atomic<size_t> made{ 0 };
-    for (unsigned i = 1; i < count; ++i) others.emplace_back([this, &device, &made] {
-#ifdef _WIN32
-        SetThreadPriority(GetCurrentThread(), THREAD_PRIORITY_BELOW_NORMAL);
-#endif
-        made += make(device);
+    size_t made = 0;                                    // with `left`, under the lock
+    unsigned left = count;
+    for (unsigned i = 0; i < count; ++i) others.emplace_back([this, &device, &made, &left] {
+        const size_t mine = make(device);
+        {
+            std::lock_guard<std::mutex> guard(lock_);
+            made += mine;
+            --left;
+        }
+        changed_.notify_all();
+        warmUp(device);
     });
-    made += make(device);
-    for (std::thread& t : others) t.join();
+    char line[160];
+    std::unique_lock<std::mutex> lock(lock_);
+    changed_.wait(lock, [&left] { return left == 0; });
     if (made && say_) {
-        char line[160];
-        std::snprintf(line, sizeof line, "pipelines: %u of earlier sessions made ahead in %.1f s, %u threads", static_cast<unsigned>(made.load()),
+        std::snprintf(line, sizeof line, "pipelines: %u of earlier sessions made ahead in %.1f s, %u threads", static_cast<unsigned>(made),
                       std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count(), count);
         say_(line);
     }
-    std::unique_lock<std::mutex> lock(lock_);
     while (!stop_) {                                    // a game that does not end well keeps most of what it has added
         changed_.wait_for(lock, std::chrono::seconds(20), [this] { return stop_; });
+        if (say_ && told_ != warmed_ && (stop_ || cold_.empty())) {
+            std::snprintf(line, sizeof line, "pipelines: the driver has the shaders of %u pairs ahead, %.1f s of %u threads, %u refused, %u left",
+                          static_cast<unsigned>(warmed_), spent_, count, static_cast<unsigned>(cannot_), static_cast<unsigned>(cold_.size()));
+            told_ = warmed_;
+            say_(line);
+        }
         if (!stop_ && added_ != written_) write(lock);
+    }
+    lock.unlock();
+    for (std::thread& t : others) t.join();
+}
+
+void PipelineCache::warm(const Code& vertex, const Code& pixel)
+{
+    uint64_t of[2][2];
+    contentOf(vertex->data(), vertex->size(), of[0]);
+    contentOf(pixel->data(), pixel->size(), of[1]);
+    const Pair pair = { of[0][0], of[0][1], of[1][0], of[1][1] };
+    {
+        std::lock_guard<std::mutex> guard(lock_);
+        if (!open_ || stop_ || !known_.insert(pair).second) return;
+        cold_.emplace_back(vertex, pixel);
+    }
+    changed_.notify_all();
+}
+
+void PipelineCache::warmUp(Device& device)
+{
+    std::unique_lock<std::mutex> lock(lock_);
+    for (;;) {
+        changed_.wait(lock, [this] { return stop_ || !cold_.empty(); });
+        if (stop_) return;
+        const std::pair<Code, Code> pair = std::move(cold_.front());
+        cold_.pop_front();
+        lock.unlock();
+        const auto start = std::chrono::steady_clock::now();
+        std::vector<std::string> names;
+        PipelineDesc desc;
+        desc.vertex = device.createShader(Stage::Vertex, pair.first->data(), pair.first->size());
+        desc.pixel = device.createShader(Stage::Pixel, pair.second->data(), pair.second->size());
+        desc.elements = reflectInputs(pair.first->data(), pair.first->size(), names);
+        desc.colorFormats[0] = Format::BGRA8;           // as nearly every draw, for a driver that looks at more than the shaders
+        desc.depthFormat = Format::D24S8;
+        const bool made = desc.vertex && desc.pixel && device.createPipeline(desc);
+        lock.lock();
+        ++(made ? warmed_ : cannot_);
+        spent_ += std::chrono::duration<double>(std::chrono::steady_clock::now() - start).count();
     }
 }
 
@@ -407,6 +461,9 @@ void PipelineCache::read()
         std::string key(s.at, bytes);
         s.at += bytes;
         if (archive_.count(key)) continue;              // a draw has asked for it already
+        Pair pair;
+        std::memcpy(pair.data(), key.data(), sizeof pair);
+        known_.insert(pair);
         for (int k = 0; k < 2; ++k) {
             Content of;
             std::memcpy(&of, key.data() + k * sizeof of, sizeof of);
