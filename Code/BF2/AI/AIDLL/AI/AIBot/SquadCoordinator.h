@@ -48,6 +48,7 @@ public:
     ~SquadCoordinator();                            // ELF 0x1A3270 (D1)
 
     void update(double time);                    // complete order
+    bool membersKnown();                         // [CHOSEN, not recovered] docs/retail-fixes.md, "A squad may look at a vehicle that has no record yet"
     void updateSquadPosition();                  // complete
     void updateShotsFired();                     // complete
     void updateRepairRequest(double time);       // PE inlined at ; complete

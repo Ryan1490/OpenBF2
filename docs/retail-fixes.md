@@ -1863,11 +1863,12 @@ Each entry is a heading that names the fix, followed by these fields:
   `Code/BF2/AI/AIDLL/AI/AIBot/SquadMember.cpp`
 ### A squad may look at a vehicle that has no record yet
 
-- **Retail:** `SquadMember::updateMemberPos` asks for the record of the vehicle that a member sits in and uses it without a check. Right after
-  `admin.restartMap` a member may sit in a vehicle that has none for his side: the server reads a null record and ends. Seen once in thirty games
-  under AddressSanitizer on GreatWall of AIX, 16 players.
-- **OpenBF2:** The place of this member counts as unknown for this step, as for one without a vehicle.
-- **Applies to:** Server; all platforms.
+- **Retail:** What a squad of bots does in one step asks for the record of what each member sits in, in some twenty places of `SquadMember`,
+  `SquadCoordinator` and `SquadFormation`, and uses it without a check. Right after `admin.restartMap` a member may sit in something that has none
+  for his side: the server reads a null record and ends. `SquadManager::shotsFired` does the same.
+- **OpenBF2:** The step of a squad waits until each living member has his record. The place of a member without one counts as unknown.
+- **Seen:** On GreatWall of AIX and Gulf_of_Oman of the base game, 16 players, once in some thirty games with restarts.
+- **Applies to:** Server, and a client that hosts; all platforms.
 - **Retail clients:** Nothing changes on the wire.
-- **Source:** `Code/BF2/AI/AIDLL/AI/AIBot/SquadMember.cpp`
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBot/SquadCoordinator.cpp`, `SquadManager.cpp`, `SquadMember.cpp`
 
