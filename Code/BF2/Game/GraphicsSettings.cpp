@@ -100,6 +100,16 @@ const Setting kSettings[] =
     { "card.grid",              "card",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "card.inset",             "card",     OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
 
+    // What the map of the commander shows: 0 never, 1 always, 2 from close by. The first one is what it is without a choice.
+    { "chief.names",           "chief",    OwnValue,        "",                                 "1 2 0",                            "-",                                  AtOnce,     0, 0, 0, false },
+    { "chief.stock",           "chief",    OwnValue,        "",                                 "2 1 0",                            "-",                                  AtOnce,     0, 0, 0, false },
+    { "chief.orders",          "chief",    OwnValue,        "",                                 "0 2 1",                            "-",                                  AtOnce,     0, 0, 0, false },
+    { "chief.soldiers",        "chief",    OwnValue,        "",                                 "2 1 0",                            "-",                                  AtOnce,     0, 0, 0, false },
+    { "chief.rides",           "chief",    OwnValue,        "",                                 "2 1 0",                            "-",                                  AtOnce,     0, 0, 0, false },
+    { "chief.enemies",         "chief",    OwnValue,        "",                                 "1 2 0",                            "-",                                  AtOnce,     0, 0, 0, false },
+    { "chief.cross",           "chief",    OwnValue,        "",                                 "2 1 0",                            "-",                                  AtOnce,     0, 0, 0, false },
+    { "chief.reach",           "chief",    OwnValue,        "",                                 "0 2 1",                            "-",                                  AtOnce,     0, 0, 0, false },
+
     { "bots.makeNavmesh",       "bots",     OwnValue,        "",                                 "0 1",                               "-",                                  NextLevel,  0, 0, 0, false },
 
     // Tab "hud".

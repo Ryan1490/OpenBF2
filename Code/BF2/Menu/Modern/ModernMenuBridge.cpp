@@ -640,7 +640,7 @@ public:
             return true;
         case WM_MOUSEWHEEL:
             if ((shown || onOwnPage()) && m_ui && !player::capturing())
-                m_ui->mouseWheel(static_cast<float>(GET_WHEEL_DELTA_WPARAM(wParam)) / WHEEL_DELTA);
+                m_ui->mouseWheel(static_cast<float>(GET_WHEEL_DELTA_WPARAM(wParam)) / WHEEL_DELTA, (GET_KEYSTATE_WPARAM(wParam) & MK_CONTROL) != 0);
             return shown || onOwnPage();
         case WM_KEYUP:
             if (wParam == m_scoresKey)
@@ -760,7 +760,7 @@ public:
         static const char* const kTabOf[][2] = {
             { "screen", "display" }, { "rate", "display" }, { "renderer", "display" },
             { "edges", "graphics" }, { "distance", "graphics" }, { "shadows", "graphics" }, { "light", "graphics" }, { "weather", "graphics" },
-            { "pictures", "maps" }, { "entering", "maps" }, { "card", "maps" }, { "bots", "maps" },
+            { "pictures", "maps" }, { "entering", "maps" }, { "card", "maps" }, { "chief", "maps" }, { "bots", "maps" },
             { "volume", "sound" }, { "hud", "hud" }, { "field", "hud" }, { "combat", "hud" }, { "hits", "sound" }, { "music", "sound" }, { "command", "controls" }, { "pointer", "hud" }, { "view", "hud" }, { "free", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
             { "style", "menu" }, { "colours", "menu" }, { "page", "menu" }, { "spawn", "menu" }, { "places", "menu" } };
         const std::string group = one.group;

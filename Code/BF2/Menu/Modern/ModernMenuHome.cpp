@@ -675,6 +675,7 @@ bool Home::step(int by) { return m_card.step(by); }
 
 void Home::touched()
 {
+    m_spawn.again();
     if (m_page == Page::Loading && m_ready)
         m_touched = true;
 }

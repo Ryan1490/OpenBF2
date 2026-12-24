@@ -4952,6 +4952,10 @@ void Bf2MenuMapNode::collectIconFamily77FC30()
             if (m_uavActive) {
                 position = m_uavPosition;
                 radius = m_uavRadius;
+                // [CHOSEN, not recovered] docs/command-assets.md: as wide as the commander has set it, and along with whom it goes
+                float metres = 0.0f;
+                if (hfe::command::droneCircle(hfe::command::state().zones, position.x, position.z, metres))
+                    radius = static_cast<int>(metres + 0.5f);
                 rotation = m_fieldabc;
                 texture = m_uavTexture;
                 emit = true;

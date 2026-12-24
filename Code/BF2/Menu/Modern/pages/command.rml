@@ -106,6 +106,7 @@
 	<div id="cmdSky" data-if="cmdSkyTold != ''" data-class-live="cardIsLive || cmdLooks"><div class="cmdDot" data-if="cardIsLive || cmdLooks"></div><div>{{cmdSkyTold}}</div></div>
 	<div id="cmdFilters" data-if="cardIsLive"><div class="cardTool wide" data-class-chosen="cmdFilter == 'day'" data-event-click="cmdFilterTo('day')">{{ 'camera.day' | t }}</div><div class="cardTool wide" data-class-chosen="cmdFilter == 'night'" data-event-click="cmdFilterTo('night')">{{ 'camera.night' | t }}</div><div class="cardTool wide" data-class-chosen="cmdFilter == 'false'" data-event-click="cmdFilterTo('false')">{{ 'camera.false' | t }}</div></div>
 	<div id="cmdPicture" data-if="cmdLooks &amp;&amp; cmdCommands" data-event-mousedown="cmdAim()"></div>
+	<div id="cmdSight" data-if="cmdGunner"><div class="sightBox"></div><div class="sightAcross left"></div><div class="sightAcross right"></div><div class="sightDown top"></div><div class="sightDown bottom"></div></div>
 	<div id="cmdEyes" data-if="cmdLooks"><div class="cardTool" data-event-click="cmdEyes(-1)">‹</div><div class="cmdEyesTold">{{cmdEyesTold}}</div><div class="cardTool" data-event-click="cmdEyes(1)">›</div><div class="camSound"><div class="camSpeaker"></div><div class="camRail" data-event-mousedown="camLoud()" data-event-drag="camLoud()"><div class="camGroove"><div class="camLoud" data-style-width="camVolume"></div></div></div></div></div>
 	<div id="cmdFoot">
 		<div id="cmdTo" data-if="cmdCommands &amp;&amp; !planning">{{cmdWho}}</div>
@@ -115,7 +116,7 @@
 		<div id="cmdOrders" data-if="cmdCommands &amp;&amp; !planning &amp;&amp; planOn == ''">
 			<div class="cmdDeed" data-for="one : cmdOrders" data-class-armed="one.armed" data-class-off="one.off" data-event-click="cmdOrder(it_index)"><div class="cmdIcon" data-style-decorator="one.icon"></div><div>{{one.name}}</div><div class="cmdKey" data-if="one.key != ''">{{one.key}}</div></div>
 		</div>
-		<div id="cmdHint" data-class-armed="cmdArms"><span data-if="!planning">{{cmdHint}}</span><span data-if="planning">{{planHint}}</span></div>
+		<div id="cmdHint" data-class-armed="cmdArms" data-class-refused="cmdRefused"><span data-if="!planning">{{cmdHint}}</span><span data-if="planning">{{planHint}}</span></div>
 	</div>
 
 	<!-- what he can use, and what it hangs on -->
@@ -138,7 +139,7 @@
 				<div class="cmdToolRail" data-if="one.tone == 1 || one.tone == 2"><div class="cmdToolPart" data-style-width="one.part"></div></div>
 			</div>
 			<div id="cmdDials" data-if="cmdDials.size &gt; 0">
-				<div class="cmdDial" data-for="dial, d : cmdDials" data-class-many="dial.notches.size &gt; 4"><div class="cmdDialName">{{dial.name}}</div><div class="cmdNotch" data-for="notch, n : dial.notches" data-class-on="notch.on" data-event-click="cmdDial(d, n)">{{notch.name}}</div></div>
+				<div class="cmdDial" data-for="dial, d : cmdDials" data-class-many="dial.notches.size &gt; 3" data-event-mousescroll="cmdScroll(d)"><div class="cmdDialName">{{dial.name}}</div><div class="cmdNotch" data-if="dial.goes" data-event-click="cmdTurn(d, -1)">−</div><div class="cmdValue" data-if="dial.goes" data-class-own="dial.own">{{dial.value}}</div><div class="cmdNotch" data-if="dial.goes" data-event-click="cmdTurn(d, 1)">+</div><div class="cmdNotch" data-for="notch, n : dial.notches" data-class-on="notch.on" data-event-click="cmdDial(d, n)">{{notch.name}}</div></div>
 				<div class="cmdSoft">{{cmdCost}}</div>
 			</div>
 		</div>

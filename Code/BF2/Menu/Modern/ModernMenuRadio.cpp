@@ -36,6 +36,7 @@
 #include <algorithm>
 #include <cmath>
 #include <map>
+#include <set>
 
 namespace dice {
 namespace hfe {
@@ -65,6 +66,7 @@ struct State
     double       looked = 0.0;
     unsigned int heard = 0;
     std::map<int, int> progress;                // of the squads, and of the bots beyond a thousand
+    std::set<int> landings;                     // that he has been told of
     int          team = 0;
     bool         shown = false, all = false;
     std::vector<std::pair<double, orders::Message>> told;
@@ -304,6 +306,11 @@ void reports(world::IPlayer& player, const modernmenu::MapCard* card)
     const command::State& told = command::state();
     for (const command::Refusal& one : told.refusals)
         tell("refused", "destroy", "danger", says("radio.refused"), says("radio.why." + one.why));
+    std::set<int> landings;
+    for (const command::LandingState& one : told.landings)          // for his squad, or for everybody; whoever has opened it knows
+        if (landings.insert(one.group).second && !first && !s.landings.count(one.group) && !player.getIsCommander())
+            tell("landing " + std::to_string(one.group), "land", "good", says("order.land"), says("radio.landing", { std::to_string(one.places) }));
+    s.landings.swap(landings);
     std::map<int, int> before;
     before.swap(s.progress);
     const auto turned = [&](int number, int progress) {

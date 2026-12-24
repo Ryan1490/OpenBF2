@@ -196,8 +196,19 @@ struct SpawnClass
     std::string name, icon;
 };
 
+struct CardStand                            // somebody who is on a map, or a vehicle: where it is, asked for with every picture
+{
+    enum { kNobody = -1, kSelf = -2 };
+    int          player = kNobody;
+    unsigned int thing = 0;                 // IObject::getObjectId; 0: it is a player
+    bool         there = false;
+    double       x = 0.0, z = 0.0, turn = 0.0;      // degrees from the top of the map, clockwise
+};
+
 struct SpawnPlace
 {
+    int         player = CardStand::kNobody;        // of a squad leader; as in CardPerson
+    unsigned int thing = 0;                 // of a vehicle
     int         group = 0;
     std::string name;                       // of the flag, or of the leader of the squad
     double      x = 0.0, z = 0.0;           // in the world
@@ -205,6 +216,7 @@ struct SpawnPlace
     int         flag = -1;                  // of MapCard::flags: it is one of its places
     std::string icon;                       // of the vehicle that it is in
     bool        vehicle = false;            // in one; without an icon nobody has told this computer which
+    int         room = 0, left = 0;         // out of the sky, where a commander wants them: how many can still come, and for how many seconds; 0: it is no such place
 };
 
 struct CardReady                            // at a flag of his side, where the server runs on this computer: what waits there at this moment
@@ -283,6 +295,11 @@ struct CardPerson                           // on the map: of the page of his sq
     std::string key;                        // who it is from one look at the match to the next, for it glides between the two; empty: `id`
     int         squad = 0;                  // of his side; 0: in none
     bool        lit = false;                // of a squad that is chosen
+    int         player = CardStand::kNobody;        // who that is, or which vehicle: then it is followed with every picture (Game::whereNow)
+    unsigned int thing = 0;
+    bool        turns = false;              // it is told where he looks, and where a vehicle goes
+    int         tone = 0;                   // of a Troop: 3 it has given up what it was told, 4 it has nothing to do
+    double      turn = 0.0;                 // as in CardStand
 
     CardPerson(double x = 0.0, double z = 0.0, const std::string& label = std::string(), int kind = Mate) : x(x), z(z), label(label), kind(kind), health(-1.0) {}
 };
@@ -293,8 +310,10 @@ struct CardRing                             // around a place on the map: what i
     std::string tone, label;                // "drone", "jam", "foe" (what jams is about there), "limit", "fire" (where shells fall)
     std::string key;                        // which one it is from one look to the next
     int    seconds = 0;
-    std::string what;                       // of one that jams: "map", "lock", "both", "cover", "decoys"
-    int    squad = 0;                       // that it goes along with
+    std::string what;                       // of one that jams: "map", "lock", "both", "cover", "decoys"; of a drone: "cone", "pulse", "steady", else it goes round
+    double turn = 0.0;                      // of a cone: degrees from the top, clockwise
+    int    squad = 0;                       // that it goes along with, or that comes down there
+    int    room = 0;                        // "land": how many can still come
 };
 
 struct CardWay                              // of a plan of the commander: docs/battle-plan.md
@@ -488,7 +507,32 @@ struct CommandAsk                           // what one squad, or several, want 
 };
 
 // What he sets before he uses it, as the mod has written it (docs/command-assets.md). `times`: how much longer it takes with that notch until it is ready again.
-struct CommandDial { std::string name; std::vector<std::string> notches; std::vector<double> times; int start = 0; };
+// Notches, or a number that goes from `least` to `most` by `step`: command::Dial (AssetBook.h) has the same, and what it costs. Place -1: its own.
+struct CommandDial
+{
+    std::string name;
+    std::vector<std::string> notches;
+    std::vector<double> times;
+    int start = 0;
+    double least = 0.0, most = 0.0, step = 0.0, low = 1.0, high = 1.0, own = 0.0;
+    bool   goes() const { return step > 0.0; }
+    int    places() const { return goes() ? static_cast<int>((most - least) / step + 0.001) + 1 : static_cast<int>(notches.size()); }
+    double numberAt(int place) const { return place < 0 ? own : least + step * place < most ? least + step * place : most; }
+    int    placeOf(double number) const
+    {
+        const int place = static_cast<int>((number - least) / step + 0.5);
+        return number <= least || place < 0 ? 0 : place >= places() ? places() - 1 : place;
+    }
+    double costAt(int place) const
+    {
+        if (!goes())
+            return place >= 0 && place < static_cast<int>(times.size()) ? times[place] : 1.0;
+        if (place < 0)
+            return 1.0;
+        const double by = own > 0.0 ? own : 0.5 * (least + most), number = numberAt(place);
+        return number <= by ? by > least ? low + (1.0 - low) * (number - least) / (by - least) : 1.0 : 1.0 + (high - 1.0) * (number - by) / (most - by);
+    }
+};
 
 struct CommandAsset                         // what he can use
 {
@@ -498,6 +542,7 @@ struct CommandAsset                         // what he can use
     bool lost = false, away = false;        // away: he is too far from what stands of his
     bool cut = false;                       // lost, for it stands at a flag that is not his any more
     int  back = 0;                          // cut, but the flag is his again: seconds until it serves
+    bool runsFirst = false;                 // it is ready again so long after it is over, and not after it has begun
     std::string title, hint, icon, why;     // of the mod: a key of the texts or the text; why not now: "few" players, "empty"
     int  charges = -1;                      // that are left; -1: no end
     double wait = 0.0;                      // seconds until it is ready again, before the dials
@@ -505,6 +550,8 @@ struct CommandAsset                         // what he can use
     double lasts = 0.0;                     // seconds in the air, of what cannot be ready again before; a dial "duration" goes before it
     double radius = 0.0;                    // metres about the place, without a dial that says it; 0: a point
     bool   falls = false;                   // shells or a missile
+    bool   men = false;                     // they come down there: those of the squad that he has chosen, else of his whole side
+    bool   aims = false;                    // it flies, and he says where it shoots: commandShip()
     std::vector<CommandDial> dials;
 };
 
@@ -662,8 +709,9 @@ public:
     virtual bool sheet(GameSetup& setup) = 0;                   // the layout whose card is wanted on Page::Sheet
     // Seconds that the server has for "downTime" or "startDelay" where the player chooses nothing; -1: not told.
     virtual int standard(const std::string&) { return -1; }
-    virtual void showOnCard(const std::string& part, bool on) = 0;
-    virtual bool cardShows(const std::string& part) = 0;        // "hatching", "grid", "names", "inset", "vehicles", "delays"
+    // What the maps of the pages show, by the name of the setting, as "card.names" or "chief.soldiers": "0" never, "1" always, "2" from close by.
+    virtual void showOnCard(const std::string& setting, const std::string& how) = 0;
+    virtual std::string cardShows(const std::string& setting) = 0;
     virtual Matches matches() = 0;                              // of the profile, out of its file
     virtual void keep(const Matches& matches) = 0;
     virtual std::string create(const std::vector<GameSetup>& matches) = 0;     // one, or a list of maps that follow each other
@@ -737,6 +785,7 @@ public:
     virtual bool squadPage() { return false; }                  // there is one
     virtual void pageTab(int) {}                                // 0: Page::Spawn, 1: Page::Squad, 2: Page::Arsenal
     virtual SquadScreen squadScreen() { return SquadScreen(); }
+    virtual void whereNow(std::vector<CardStand>&) {}       // with every picture of a page with a map
     virtual FieldScreen fieldScreen() { return FieldScreen(); }
     virtual FieldMoves fieldMoves() { return FieldMoves(); }
     virtual void mapWord(const std::string& /*word*/) {}        // what stands on the small map of the game while somebody jams it
@@ -745,7 +794,7 @@ public:
     virtual bool commandPage() { return false; }
     virtual CommandScreen commandScreen() { return CommandScreen(); }
     virtual void commandOrder(const std::vector<int>& /*squads*/, int /*orders::Deed*/, double /*x*/, double /*z*/) {}
-    virtual void commandUse(int /*CommandAsset::number*/, double /*x*/, double /*z*/, const std::vector<int>& /*notches*/, int /*squad*/ = 0) {}      // squad: it goes along with that one
+    virtual void commandUse(int /*CommandAsset::number*/, double /*x*/, double /*z*/, const std::vector<int>& /*notches*/, int /*squad*/ = 0, int /*heading*/ = -1) {}      // squad: it goes along with that one
     virtual void commandAnswer(const std::string& /*CommandAsk::key*/, bool /*yes*/) {}
     virtual void commandAdvise(int /*number*/, bool /*yes*/) {}
     virtual void commandRepair(int /*CommandPost::number*/) {}
@@ -759,6 +808,7 @@ public:
     virtual std::vector<PlanFile> planFiles() { return std::vector<PlanFile>(); }       // for this level and mode
     virtual void planKeep(const std::vector<PlanFile>&) {}                              // his own ones, all of them
     virtual void commandSky(bool /*on*/, double /*x*/, double /*z*/, double /*wide*/, double /*high*/) {}       // metres of the whole picture; for each picture
+    virtual bool commandShip(bool /*on*/) { return false; }     // the picture is what whoever aims the guns of his ship sees; for each picture. false: there is none
     // The wall of the cameras (docs/cameras.md): where the last picture of a squad is to be seen, in pixels of the page. For each picture.
     // What lies there in the picture of the camera, 0 to 1 from the left and from the top. false: the sky.
     virtual bool commandPoint(double /*across*/, double /*down*/, double& /*x*/, double& /*z*/) { return false; }

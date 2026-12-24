@@ -112,7 +112,7 @@
 	<div id="spawnWhere">
 		<div class="spawnCaption">{{ 'spawn.at' | t }}</div>
 		<div class="spawnPlaces">
-			<div class="spawnPlace" data-for="one : spawnWhere" data-class-chosen="one.chosen" data-class-off="!one.open" data-event-click="spawnAt(it_index)">{{one.name}}</div>
+			<div class="spawnPlace" data-for="one : spawnWhere" data-class-chosen="one.chosen" data-class-off="!one.open" data-class-lands="one.lands" data-event-click="spawnAt(it_index)">{{one.name}}</div>
 		</div>
 		<div class="spawnHint">{{spawnHint}}</div>
 		<div id="spawnByItself" data-event-click="spawnTurnAlone()">

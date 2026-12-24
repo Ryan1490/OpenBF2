@@ -25,6 +25,7 @@ bool roams();                                   // he is dead and looks around w
 bool lies();                                    // he waits for a medic, and nothing else has the screen
 modernmenu::FieldScreen field(const spawning::Help& help);
 modernmenu::SquadMan man(world::IPlayer& player, const spawning::Help& help);           // how anybody of his side is, and where
+void whereNow(std::vector<modernmenu::CardStand>& all);         // each of these players and vehicles, at this moment
 modernmenu::SquadDuty duty(SquadOrder* order, world::IObject* from, const modernmenu::MapCard* card);
 modernmenu::SquadDuty placed(const Vec3& at, world::IObject* from, const modernmenu::MapCard* card);        // the flag there, and how far it is
 
