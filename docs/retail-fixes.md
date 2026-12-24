@@ -1869,6 +1869,8 @@ Each entry is a heading that names the fix, followed by these fields:
   administration script is dropped, and the conversion of a player for the next event ends the process ("failed to convert IPlayer* to a python
   Player object").
 - **OpenBF2:** The error is cleared behind each call of a script, before each step of the host and before a player is converted.
+- **Seen:** With the original `bf2_w32ded.exe` 1.50 on Dalian_plant of AIX: from the first such error on, the timer of another script no longer
+  runs. The rebuilt server ended at the next death of a player.
 - **Applies to:** Server, and a client that hosts; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Game/Python/PythonHost.cpp`
