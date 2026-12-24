@@ -3349,8 +3349,8 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Retail:** `player.setTeam()` in Python on a living bot gives his body to the other side, but the bot keeps the number of its old record.
   The next step that looks for obstacles around him (`BotNavigation::updateObstacles`) reads a null record and ends the process. Seen with the
   original `bf2_w32ded.exe` 1.50 on Dalian_plant, 16 players.
-- **OpenBF2:** The bot takes the record of his body or vehicle for his new side at once. The steps of the bot manager that did not check for a
-  record now pass over a bot who has none for a moment.
+- **OpenBF2:** The bot gets out of the vehicle of his old side, and his body takes a record of its own for the new side at once. The steps of the
+  bot manager and of his squad that did not check for a record now pass over a bot who has none for a moment.
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp`, `Code/BF2/AI/AIDLL/AI/Main/BotManager.cpp`
@@ -3377,3 +3377,6 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterNodeManager.cpp`
+
+- **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp`, `Code/BF2/AI/AIDLL/AI/Main/BotManager.cpp`,
+  `Code/BF2/AI/AIDLL/AI/AIBot/SquadMember.cpp`
