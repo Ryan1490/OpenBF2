@@ -126,8 +126,8 @@ means that something was not drawn.
 | Command | Default | |
 |---|---|---|
 | `openbf2.maps.loadingPictures` | 1 | 0: a drawn ground in place of the pictures, which takes no memory |
-| `openbf2.maps.autoPictures` | 1 | 0: none are taken |
-| `openbf2.maps.autoMinimap` | 1 | 0: no minimap is made |
+| `openbf2.maps.autoPictures` | 0 | 1: taken where a level has none; a line for `openbf2.con` |
+| `openbf2.maps.autoMinimap` | 0 | 1: a minimap is made where a level has none; likewise |
 | `openbf2.maps.exportCards` | | 1, or a folder: the card of every layout of every level as a picture |
 
 `OPENBF2_MAP_PICTURES=0` forbids it for one start of the game, for tools; a folder in place of the 0 gets the pictures. The error

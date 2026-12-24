@@ -1,4 +1,5 @@
-rem Lines for Settings/Sound.con of the mod. Without the first one the mix is that of the original game, and the others count for nothing.
+rem The mod runs this file at the end of its Settings/Sound.con: run Sound_openbf2.con
+rem The first line turns on the mix of OpenBF2: categories, ducking, distances. Without it the sound is the one of the original game, and the others count for nothing.
 sound.setProperty "sound-rework" 1
 sound.setProperty "acoustic-cover" 1
 sound.setProperty "room-response" 1

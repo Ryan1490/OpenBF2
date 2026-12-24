@@ -1,0 +1,140 @@
+# OpenBF2 : manuel pour les mods
+
+OpenBF2 fait tourner Battlefield 2 et corrige ses défauts. Tout le reste, il l'ajoute seulement si le mod le demande. **Sans une ligne du mod, c'est le jeu de 2005** : ses menus, son interface, ses bots, son son, son image.
+
+Ce dossier contient toutes les lignes à reprendre. Le jeu d'origine n'ouvre jamais `openbf2.con` et ignore les lignes qu'il ne connaît pas : un seul mod sert pour les deux.
+
+## Installer
+
+`<mod>` est le dossier de votre mod, par exemple `mods\bf2`.
+
+1. Copiez `openbf2.con` dans `<mod>`, à côté de `Init.con`. C'est la liste des fonctions, une ligne chacune.
+2. Copiez `OpenBF2_objects_server.zip` dans `<mod>` et ajoutez cette ligne à la fin de `<mod>\ServerArchives.con` :
+   `fileManager.mountArchive OpenBF2_objects_server.zip Objects`
+3. Copiez `ai\AIDefault_openbf2.ai` dans `<mod>\ai` et ajoutez à la fin de `<mod>\ai\AIDefault.ai` :
+   `run AIDefault_openbf2.ai`
+4. Copiez `Settings\Sound_openbf2.con` dans `<mod>\Settings` et ajoutez à la fin de `<mod>\Settings\Sound.con` :
+   `run Sound_openbf2.con`
+5. Copiez `GameLogicInit_openbf2.con` dans `<mod>` et ajoutez à la fin de `<mod>\GameLogicInit.con` :
+   `run GameLogicInit_openbf2.con`
+6. Pour changer l'allure ou le contenu des menus : copiez `OpenBF2_menu_client.zip` dans `<mod>` et ajoutez à la fin de `<mod>\ClientArchives.con` :
+   `fileManager.mountArchive OpenBF2_menu_client.zip Menu`
+
+Chaque étape est indépendante. Sans l'étape 3, par exemple, les bots restent ceux du jeu.
+
+## Pas de ligne, 0 ou 1
+
+| Dans le mod | Résultat |
+|---|---|
+| Pas de ligne | La fonction n'existe pas. À la création de partie, son réglage est grisé et dit quelle ligne manque |
+| `0` (`Legacy` pour les bots) | Proposée, éteinte au départ : celui qui crée la partie peut l'allumer |
+| `1` ou un nombre (`Advanced` pour les bots) | Allumée au départ : celui qui crée la partie peut l'éteindre |
+
+Ces lignes se lisent dans les fichiers, pas dans la console d'une partie en cours.
+
+**Pour une seule carte** : les mêmes lignes dans l'`Init.con` de la carte. Elles passent après celles du mod et s'oublient à la fin de la carte.
+
+**Serveur dédié** : son fichier de réglages peut éteindre ou changer ce que le mod propose, jamais ajouter ce qu'il n'a pas.
+
+## openbf2.con
+
+@FONCTIONS@
+
+## Les bots
+
+Dans `ai\AIDefault_openbf2.ai` :
+
+| Ligne | Ce qu'elle apporte |
+|---|---|
+| `aiSettings.navigationSystem` | Nos déplacements, sur un maillage calculé une fois par carte |
+| `aiSettings.squadSystem` | Des escouades qui avancent et se couvrent ensemble |
+| `aiSettings.botSystem` | Bot Brain : combat, couverture, cinq niveaux |
+| `aiSettings.commanderSystem` | Un commandant qui donne des ordres et se sert de ses moyens |
+| `aiSettings.flightSystem` | Hélicoptères et avions : passes d'attaque, altitude, retour à la base |
+| `aiSettings.vehicleSystem` | Bateaux pour traverser l'eau, attente des passagers, tourelles |
+| `aiSettings.setVehicleSpawnWeight` | Apparition des bots dans les véhicules : 0 jamais, 0.1 parfois, 1 autant qu'aux drapeaux |
+| `aiSettings.spawnWaves` | Retour des bots par vagues, en secondes ; 0 : un par un |
+
+`Legacy` ou `Advanced`, comme expliqué plus haut.
+
+## Les moyens du commandant
+
+Ils se déclarent comme l'artillerie du jeu : des gabarits dans `Objects\Weapons\common\RemoteControlledObjects`. `OpenBF2_objects_server.zip` en contient trois lots :
+
+- `ZZ_OpenBF2_Commander.con` : ce que le commandant peut régler sur les cinq moyens d'origine (nombre d'obus, rayon, durée du drone, balayage…) ;
+- `JammerControlObject` : un drone qui brouille la carte ou les missiles des ennemis ;
+- `ParadropControlObject` : un lieu d'apparition en parachute.
+
+Pour en ajouter un, un `.con` et un `.tweak` :
+
+```
+rem MissileControlObject.con
+ObjectTemplate.create RemoteControlledObject MissileControlObject
+ObjectTemplate.rcType RCStrike
+include MissileControlObject.tweak
+
+rem MissileControlObject.tweak
+ObjectTemplate.activeSafe RemoteControlledObject MissileControlObject
+ObjectTemplate.asset.name "Missile de croisière"
+ObjectTemplate.asset.post RCSatellite
+ObjectTemplate.asset.projectile mon_missile
+ObjectTemplate.asset.reloadTime 300
+```
+
+| `ObjectTemplate.rcType` | Effet |
+|---|---|
+| `RCStrike` | Fait tomber un projectile du mod |
+| `RCDrop` | Largue un objet du mod en parachute |
+| `RCRecon` | Un autre drone d'observation |
+| `RCJammer` | Un drone brouilleur |
+| `RCParadrop` | Un lieu d'apparition en parachute |
+| `RCGunship` | Un avion qui tourne autour d'un lieu et tire |
+
+**Le bâtiment dont il dépend** : `ObjectTemplate.addTemplate MissileControlObject` dans le gabarit d'un bâtiment, comme l'artillerie ; ou `ObjectTemplate.asset.post RCUav`, `RCSatellite`, `RCArtillery` pour la remorque, l'antenne et les canons du jeu ; ou `none`. Bâtiment détruit, moyen perdu.
+
+Toutes les lignes `ObjectTemplate.asset.*` : `docs/command-assets.md` du dépôt.
+
+**Véhicules largués**, par carte, dans son `Init.con` : voir « Vehicles » dans la même fiche.
+
+## Météo, soins, son
+
+- **Météo** : `openbf2.weather.mode original` dans `openbf2.con` la propose sans rien changer. Une carte peut avoir la sienne dans `openbf2_weather.con`, à côté de son `Init.con` (`docs/weather.md`).
+- **Soins** : `ObjectTemplate.armor.regenEnabled 1` dans le gabarit d'un soldat ou d'un véhicule (`docs/armor-regeneration.md`).
+- **Son** : `Sound_openbf2.con` allume notre mixage ; murs et résonance se coupent un par un.
+
+## Les menus
+
+Nos pages remplacent les menus du mod si `openbf2.con` le dit. Tout se change dans `Menu\Pages\*.con` (dans `OpenBF2_menu_client.zip`, le fichier `Pages\Mod.con` a des exemples) :
+
+| Pour changer | Commande |
+|---|---|
+| Couleurs, polices, arrondis, animations | `pageBuilder.setColor`, `setFont`, `setCorners`, `setMotion` |
+| Place, taille, image de fond d'un bloc | `placeBlock`, `sizeBlock`, `setBlockTexture`, `showBlock` |
+| Un texte | `setText clé "texte" french` |
+| Ce qui est listé, et dans quel ordre | `setList`, `addToList`, `removeFromList` |
+| Une durée, un nombre, une icône, une touche | `setValue nom valeur` |
+
+Tous les noms sont dans `ModernMenu\contents.con` à côté de `BF2.exe`. Dans la console du jeu : `pageBuilder.contents spawn` donne tout ce qui contient « spawn », `pageBuilder.list` les blocs de la page affichée, `pageBuilder.outline 1` les encadre.
+
+**Remplacer un fichier entier** : une page, une feuille de style ou une image du même nom dans `Menu\Pages` (`Pages\home.rml`, `Pages\images\order_attack.png`…) prend la place de la nôtre. Les textes de `Pages\texts\french.txt` s'ajoutent aux nôtres : une traduction n'a pas besoin d'être complète.
+
+## La création de partie
+
+Un réglage que le mod ne déclare pas est grisé, replié en bas de l'onglet, avec la ligne à écrire. Un réglage auquel le joueur ne touche pas garde la valeur du mod.
+
+Le mod choisit les onglets, les lignes et les valeurs proposées, et peut ajouter les siennes :
+
+```
+pageBuilder.addToList match.rules night
+pageBuilder.setList match.night.values 0 1 2
+pageBuilder.setValue match.night.line "run scripts/night.con #"
+pageBuilder.setText rule.night "Combat de nuit" french
+```
+
+La ligne est donnée à la console une fois la carte chargée ; `#` devient la valeur choisie.
+
+## Quand quelque chose ne marche pas
+
+- Le journal d'erreurs du jeu dit ce qui est mal écrit, avec le fichier, la ligne et ce qui était sans doute voulu : `Functions: openbf2.con:12: there is no openbf2.combat.damageNumber; did you mean openbf2.combat.damageNumbers?` Rien ne s'arrête pour une faute de frappe.
+- Dans la console : `openbf2.functions` liste ce qui est en place et qui l'a dit, `openbf2.command.assets` les moyens du commandant.
+- Les accessoires d'armes (`Menu\Accessories`), les kits à composer (`Menu\KitBuilder`) et les musiques (`Menu\Music.con`) n'ont pas besoin de ligne : leur fichier suffit.
