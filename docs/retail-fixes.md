@@ -1874,3 +1874,14 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Server, and a client that hosts; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Game/Python/PythonHost.cpp`
+
+### A wrong call of a script gets an error
+
+- **Retail:** Two functions of the module `host` end the process instead of raising an error: `pers_getStatsKeyVal` as long as no statistics were
+  downloaded, which is always so on a server without ranks, and `pmgr_setScore` without its third argument.
+- **OpenBF2:** The first raises the error that retail has for it ("there is no current persistence object downloaded"), the second an
+  `IndexError`.
+- **Seen:** With 32000 random calls of the 48 functions of the module against a server built with AddressSanitizer; the other 46 raise errors.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Python/PythonHost.cpp`

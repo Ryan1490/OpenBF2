@@ -1569,6 +1569,8 @@ PyObject* pmgr_setScore(PyObject*, PyObject* args)
         return 0;
 
     PyObject* const valueObject = PyTuple_GetItem(args, 2);
+    if (!valueObject)                                        // [CHOSEN, not recovered] docs/retail-fixes.md, "A wrong call of a script gets an
+        return 0;                                            // error": the index error of the tuple goes to the script
     unsigned int integerValue = 0;
     double doubleValue = 0.0;
     bool isDouble = false;
@@ -1784,8 +1786,10 @@ PyObject* pers_getStatsKeyVal(PyObject*, PyObject* args)
     IGameServer* gameServer = 0;
     if (game)
         gameServer = static_cast<IGameServer*>(game->queryInterface(IID_IGameServer));
-    IBase* const persistence = gameServer->getCurrentPersistenceObject();
-    IPlayerStats* const stats = static_cast<IPlayerStats*>(
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A wrong call of a script gets an error": retail asks a null object as long as nothing was
+    // downloaded, and has the text for it below.
+    IBase* const persistence = gameServer ? gameServer->getCurrentPersistenceObject() : 0;
+    IPlayerStats* const stats = !persistence ? 0 : static_cast<IPlayerStats*>(
         persistence->queryInterface(IID_IPlayerStats));
     if (!stats)
     {
