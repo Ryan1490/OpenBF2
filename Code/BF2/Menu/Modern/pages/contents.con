@@ -177,12 +177,6 @@ pageBuilder.addToList vehicles.named civiliancar=jeep
 pageBuilder.addToList vehicles.named _semi=jeep
 pageBuilder.addToList vehicles.named boat=boat
 pageBuilder.allowInList vehicles.named *
-rem Scripts of a mod that its levels run instead of a line of the game; a part of the path is enough. armyScripts: run <script> <1 or 2> <army>, as
-rem gameLogic.setTeamName; rangeScripts: whatever sets how far the weapons reach, as weaponTemplate.maxRange
-pageBuilder.setList level.armyScripts
-pageBuilder.allowInList level.armyScripts *
-pageBuilder.setList level.rangeScripts
-pageBuilder.allowInList level.rangeScripts *
 pageBuilder.setValue map.rideIcons Ingame/Vehicles/Icons/Minimap/mini_
 pageBuilder.setValue map.assetIcons Ingame/Minimap/Icons/
 pageBuilder.setValue vehicle.tank.icon Tank
@@ -436,6 +430,7 @@ pageBuilder.setList match.bots count share level range brain waves
 pageBuilder.setList match.rules kits startDelay vehicleDelay regen regenSpeed hurtSoldiers hurtVehicles blastSoldiers blastVehicles
 pageBuilder.addToList match.rules mines
 pageBuilder.addToList match.rules damageNumbers
+pageBuilder.addToList match.rules killerPanel
 pageBuilder.addToList match.rules killerView
 pageBuilder.addToList match.rules freeCamera
 pageBuilder.addToList match.rules realistic

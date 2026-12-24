@@ -76,7 +76,7 @@ static const CardSpot* spotOf(const MapCard& card, const char* name)
 int main()
 {
     const dice::hfe::pages::Contents& shipped = dice::hfe::pages::contents();
-    dice::hfe::mapinfo::callThem(shipped.list("vehicles.named"), shipped.list("level.armyScripts"), shipped.list("level.rangeScripts"));
+    dice::hfe::mapinfo::callThem(shipped.list("vehicles.named"));
     check(shortName("Main Entrance") == "Main Entrance" && shortName("Japan: Main Island: Destroy enemy hangar, fuel tanks and radar sites.") == "Japan: Main Island: Destroy enemy\xE2\x80\xA6",
           "the goals of a match as the name of a flag");
     check(shortName(std::string(30, 'x') + "\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9\xC3\xA9").size() == 30 + 10 + 3, "one long word: not within a letter");

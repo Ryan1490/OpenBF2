@@ -20,9 +20,8 @@ rem pageBuilder.setValue match.night.line "run scripts/night.con #"
 rem pageBuilder.setText rule.night "Night" english
 rem pageBuilder.setText rule.night "Nuit" french
 
-rem Vehicles whose files do not say what they are, scripts that give a side its army, and what that army counts as for the awards of the game
+rem Vehicles whose files do not say what they are, and what an army of this mod counts as for the awards of the game
 rem pageBuilder.addToList vehicles.named buggy=jeep
-rem pageBuilder.addToList level.armyScripts faction_init
 rem pageBuilder.setValue career.army.ru mec
 
 rem Words of the pages: the names are in ModernMenu/texts/english.txt

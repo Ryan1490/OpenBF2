@@ -96,6 +96,17 @@ std::string place()
     return lowerWord(there.substr(0, folder.size())) == folder ? there.substr(folder.size()) : there;
 }
 
+// aiSettings is an object of the original game, with these lines of ours in it. What a mod says to the others is as it has always been.
+bool ofOurBots(const std::string& word)
+{
+    static const char* const kLines[] = { "botdifficulty", "botsystem", "command", "commandersystem", "flightsystem", "navigationsystem", "preparenavmeshes", "reloadbrain", "setbrain",
+                                          "sethelicruiseheight", "setheliretreathealth", "setnavmesh", "setvehiclespawnweight", "shownavmesh", "spawnwaves", "squadsystem", "vehiclesystem" };
+    for (const char* const line : kLines)
+        if (word == std::string("aisettings.") + line)
+            return true;
+    return false;
+}
+
 // Of the console: every line of a script, after it has been carried out.
 void heard(const std::string& line, bool refused, const std::string& why)
 {
@@ -140,6 +151,8 @@ void heard(const std::string& line, bool refused, const std::string& why)
     const std::string meant = unknown ? nearest(word, any) : std::string();
     if (!any || (unknown && lowerWord(meant) == word && word.compare(0, 15, "objecttemplate.") != 0))
         return;                                     // it is there and only not now: a line for a server, at one of its players
+    if (word.compare(0, 11, "aisettings.") == 0 && !ofOurBots(unknown ? lowerWord(meant) : word))
+        return;
     const std::string told = !unknown ? why : !meant.empty() && lowerWord(meant) == word
                            ? std::string("the template that is active here is of another kind, or is not there yet")
                            : meant.empty() ? std::string("there is no such line") : "there is no such line; did you mean " + meant + "?";
