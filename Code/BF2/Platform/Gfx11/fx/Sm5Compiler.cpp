@@ -4,6 +4,7 @@
 #endif
 #include "Sm5Compiler.h"
 #include "Ps1Translate.h"
+#include "VersionOne.h"
 #include "../../Gfx/Effect/D3DAsm.h"
 #ifndef NOMINMAX
 #define NOMINMAX
@@ -13,6 +14,7 @@
 #include <wrl/client.h>
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <fstream>
 #include <iterator>
@@ -212,13 +214,21 @@ bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& vary
         wrapper += postWrapper(post, varyings, "bf2_link", returns, member);
         entry = "bf2_post";
     }
+    const auto compileText = [&](const std::string& text) {
+        static const bool limits = [] { const char* v = std::getenv("BF2_DX_LIMITS"); return !v || v[0] != '0'; }();
+        if (limits && job.profile.compare(0, 5, "ps_1_") == 0) {
+            if (compileSm5(kD3d9Math + limitConstants(text, *source.parsed), entry, job.stage, linked, error)) return true;
+            std::fprintf(stderr, "bf2dx11: %s: its constants are not held between -1 and 1: %s\n", job.function.c_str(), error.c_str());
+        }
+        return compileSm5(kD3d9Math + text, entry, job.stage, linked, error);
+    };
     if (!depth.empty()) {
         std::string text, jobWrapper = job.wrapper;
         const bool projected = job.profile == "ps_1_1" || job.profile == "ps_1_2" || job.profile == "ps_1_3";
         if (!compareDepth(*source.text, *source.parsed, depth, projected, text, jobWrapper, error)) return false;
-        return compileSm5(kD3d9Math + text + jobWrapper + wrapper, entry, job.stage, linked, error);
+        return compileText(text + jobWrapper + wrapper);
     }
-    return compileSm5(kD3d9Math + *source.text + job.wrapper + wrapper, entry, job.stage, linked, error);
+    return compileText(*source.text + job.wrapper + wrapper);
 }
 
 bool Sm5Backend::link(const bf2fx::Bytes& vertex, const bf2fx::Bytes& pixel, bf2fx::Bytes& linked, std::string& error)

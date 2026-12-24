@@ -373,6 +373,7 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\fx\Ps1Translate.cpp" ^
  "%BF2%\Platform\Gfx11\fx\Sm5Link.cpp" ^
  "%BF2%\Platform\Gfx11\fx\DepthSamplers.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\VersionOne.cpp" ^
  "%BF2%\Platform\Gfx\Effect\FxBuild.cpp" ^
  "%BF2%\Platform\Gfx\Effect\FxParser.cpp" ^
  "%BF2%\Platform\Gfx\Effect\FxStates.cpp" ^
