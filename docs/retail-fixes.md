@@ -1854,16 +1854,19 @@ Each entry is a heading that names the fix, followed by these fields:
   with the plain gravity (`BF2.exe` `0x6E4DE2`, dedicated `0x6998D2`, Linux `0x836B536` for the wheels of a `c_ETNewCar2`; Linux
   `0x836C3D0` and after for tracks and the other engines). Gravity itself pulls with the vehicle's own `gravityModifier`
   (`PhysicsNode::updatePhysics`), 1.5 for the tanks of the game. The rest of it, half a gravity, is left to the vehicle at each
-  step: it creeps down while it stands, 3 to 14 cm/s on 8 to 25 degrees for a tank of 1.55, until it falls asleep after some five
-  seconds, and again after every shot and every push. On 30 degrees it slides at more than 1 m/s.
-- **OpenBF2:** The same calculation with the gravity of that vehicle (`slopePull`), and the most that its wheels hold grows by what
-  the slope pulls on top (`slopeHold`; `slopeStand` for wheels of a `c_ETNewCar2`, and only while it stands). A vehicle without a
-  `gravityModifier` moves as before, and so does any on level ground.
+  step, and so is what its springs push along the slope where the ground is uneven: it creeps while it stands, 3 to 14 cm/s on 8 to
+  25 degrees for a tank of 1.55, until it falls asleep after some five seconds, and again after every shot and every push. On 30
+  degrees it slides at more than 1 m/s.
+- **OpenBF2:** The wheels are as they were. But while nobody presses the throttle they tell the hull what they stand on, and the hull,
+  which knows all that pushes it, takes away exactly what would set it moving (`StandingHold`), as long as it goes slower than
+  0.3 m/s and by no more than what tracks grip with in the shipped game. One that slides on blocked wheels or tracks, after a fall or a hit,
+  is held against its whole gravity, so that it comes to rest again. A vehicle that rolls or drives moves as before, and so does any
+  aircraft. On the deck of a ship it stands on the deck.
 - **Applies to:** Client and server; all platforms.
 - **Retail clients:** Nothing changes on the wire. A retail client that drives a vehicle on our server foresees the creep until the
   next state of the server, a centimetre or two, and is put back.
-- **Source:** `Code/BF2/Physics/SlopePull.h`, `ResponsePhysics.cpp`, `ResponseContactFriction.inl`, `ResponseWheelFriction.inl`;
-  `Code/Tests/slope_pull.cpp`
+- **Source:** `Code/BF2/Physics/StandingHold.h`, `ResponsePhysics.cpp` (`tellStanding`), `PhysicsNode.cpp`;
+  `Code/Tests/standing_hold.cpp`
 
 ### The speed of a vehicle in kilometres an hour
 
@@ -1875,22 +1878,11 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Menu/Speedometer.h`, `HudVehicleFrontiers.cpp`; `Code/Tests/speedometer.cpp`
 
-### A wheeled vehicle changes gear on a slope
-
-- **Retail:** The gearbox of a `c_ETNewCar2` does not change up while the vehicle climbs by more than 0.174, ten degrees
-  (`CarEngine::handleUpdate`, ELF `0x8AB07B8`, `BF2.exe` `0x6821AB`). What starts there stays in its first gear, 16 km/h for a LAV-25
-  of AIX and 20 for a Humvee, on eleven degrees as on thirty, while one that arrives in its fifth climbs the same slope at 60.
-- **OpenBF2:** It changes up to the third as far as fourteen degrees and to the second as far as twenty (`slopeGear`): 36 and
-  27 km/h for the LAV. Steeper, and below ten degrees, nothing changes.
-- **Applies to:** Client and server; all platforms.
-- **Retail clients:** Nothing changes on the wire. A retail client that drives foresees the first gear and is put right by the server.
-- **Source:** `Code/BF2/Game/Objects/Game/DriveFixes.h`, `CarEngine.cpp`; `Code/Tests/drive_fixes.cpp`
-
 ### A tank rolls out when its driver leaves
 
 - **Retail:** A tracked vehicle whose engine stops asks a speed of 0 of its tracks in the same step (`Engine::handleUpdate`, ELF
   `0x82A0A70`, PE `0x62A420`), and grip stops it from 50 km/h within six metres, at more than one and a half times gravity.
-- **OpenBF2:** That speed falls by 4 m/s in a second (`rollOut`): 24 metres from 50 km/h, 4 from 20. Wrecks are as before.
+- **OpenBF2:** That speed falls by 4 m/s in a second (`rollOut`): 20 metres from 48 km/h. Wrecks are as before.
 - **Applies to:** Client and server; all platforms.
 - **Retail clients:** Nothing changes on the wire: a vehicle without a driver goes where the server says.
 - **Source:** `Code/BF2/Game/Objects/Game/DriveFixes.h`, `Engine.cpp`; `Code/Tests/drive_fixes.cpp`

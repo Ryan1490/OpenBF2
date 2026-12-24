@@ -14,6 +14,7 @@ namespace dice {
 namespace hfe {
 namespace world {
 
+class EngineBase;
 class EngineTemplate;
 class IObjectTemplate;
 
@@ -74,6 +75,7 @@ public:
     void computeFriction(Vec3*, float*, float*, const EngineTemplate*, const Vec3&, float,
                          const Vec3&, const Vec3&, bool);
     void addFrictionNew(IPhysicsNode*);
+    void tellStanding(IPhysicsNode* node, EngineBase* engine);   // [CHOSEN, not recovered] docs/retail-fixes.md
     void addEffect(int, int, Vec3, float, const Vec3&, const Vec3&);
     void playCollisionEffect(const Vec3&, const IObjectTemplate*, const Vec3&, const Vec3&);   // ELF 13 B empty / BF2.exe 0x6E5EF0
     bool getShouldTestDeathMaterial();                             // the

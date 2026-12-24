@@ -26,7 +26,6 @@
 #include "../Game/Objects/Game/Spring.h"              // getEngine
 #include "../Game/Objects/GameLogicComp/IArmorGLComp.h"
 #include "PhysicsSpring.h"                            // the wheel node: m_wheelSpin, m_wheelAngle, getWheelRadius
-#include "SlopePull.h"
 #include "../Game/IGameLogic.h"                       // gameLogic->isServer - solveImpulse
 #include "../Math/LocalBoundingBox.h"
 #include "../Math/Mat4.h"
@@ -2407,9 +2406,6 @@ void ResponsePhysics::computeFriction(Vec3* out, float* outLong, float* outLat,
 #endif
     }
     power = store(powerValue);
-    // [CHOSEN, not recovered] docs/retail-fixes.md: A vehicle keeps its place on a slope.
-    if (IPhysicsNode* const ownNode = static_cast<IPhysicsNode*>(object_detail::LayoutAccess::physicsNode(m_object)))
-        power *= slopeStand(ownNode->getRootNode()->getGravityModifier(), m_averageNormal.y, forwardSpeed);
 
 #if !DEDICATED || defined(_WIN32)
     Real longSlip = add(add(mul(forward.z, relativeSpeed.z), mul(forward.y, relativeSpeed.y)),
@@ -2466,6 +2462,22 @@ void ResponsePhysics::computeFriction(Vec3* out, float* outLong, float* outLat,
         *outLat = store(latForce);
 }
 
+// [CHOSEN, not recovered] docs/retail-fixes.md: A vehicle keeps its place on a slope. A wheel of a vehicle on wheels or tracks that nobody
+// drives on tells the hull what it stands on; PhysicsNode::updatePhysics does the rest.
+void ResponsePhysics::tellStanding(IPhysicsNode* node, EngineBase* engine)
+{
+    if (!engine || m_contactCount < 1 || (engine->m_engineRunning && std::fabs(engine->m_rotationInput.z) > 0.01f))
+        return;
+    const int type = engine->getEngineType();
+    IPhysicsNode* const root = node->getRootNode();
+    if (((type & 6) != 6 && (type & 0xC0) == 0) || !root || !root->getIsMobile() || root->getIsPoint())
+        return;
+    const Vec3& at = node->getAbsolutePosition();
+    const Vec3 own = root->getTangentSpeed({m_averagePosition.x + at.x, m_averagePosition.y + at.y, m_averagePosition.z + at.z});
+    static_cast<PhysicsNode*>(root)->standing().wheel(m_averageNormal, {own.x - m_averageSpeed.x, own.y - m_averageSpeed.y, own.z - m_averageSpeed.z},
+                                                      m_averageFriction, std::fabs(static_cast<PhysicsSpring*>(node)->m_wheelSpin) < 0.01f);
+}
+
 // Applies spring-wheel traction and rolling resistance to the root physics node.
 // Other templates return immediately; newCar2 engines delegate to addFrictionNew.
 // Grip flags select geared, tracked or lateral behavior and transition between grip and sliding.
@@ -2508,8 +2520,7 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
     getRootResponse();                                                    // +0x94 - result unused, as shipped
 
     Vec3 speed = m_averageSpeed;
-    // [CHOSEN, not recovered] docs/retail-fixes.md: A vehicle keeps its place on a slope. Retail takes the plain gravity.
-    speed.y = slopePull(static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity(), rootNode->getGravityModifier()) + speed.y;
+    speed.y = static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity() / 30.0f + speed.y;
     Vec3 normalPart;
     alongNormal(speed, m_averageNormal, normalPart);
     Vec3 tangent;
@@ -2749,8 +2760,6 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
     // the force limit
     Vec3 out;
     out.x = out.y = out.z = 0.0f;
-    // [CHOSEN, not recovered] docs/retail-fixes.md: A vehicle keeps its place on a slope.
-    const float holds = slopeHold(static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity(), rootNode->getGravityModifier(), m_averageNormal.y);
     if (engine && (engine->getEngineType() & 0x40) != 0)
     {
         out.x = relative.x * s_frictionForceScale;
@@ -2765,8 +2774,8 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
         float power = ny;
         for (int i = s_normalPowerExtra; i > 0; --i)
             power = power * ny;
-        const float gripping = s_grippingFrictionFactor * m_averageFriction * s_carFrictionScale * power + holds;
-        const float sliding = power * (s_slidingFrictionFactor * m_averageFriction * s_carFrictionScale) + holds;
+        const float gripping = s_grippingFrictionFactor * m_averageFriction * s_carFrictionScale * power;
+        const float sliding = power * (s_slidingFrictionFactor * m_averageFriction * s_carFrictionScale);
         if ((m_grip & 0x40) != 0)
         {
             if (clampLength(out, gripping))
@@ -2784,8 +2793,8 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
     else
     {
         const float ny = m_averageNormal.y;
-        const float gripping = m_averageFriction * 2.25f * 9.8199997f / 30.0f * ny + holds;
-        const float sliding = ny * (9.8199997f * (m_averageFriction * 1.5f) / 30.0f) + holds;
+        const float gripping = m_averageFriction * 2.25f * 9.8199997f / 30.0f * ny;
+        const float sliding = ny * (9.8199997f * (m_averageFriction * 1.5f) / 30.0f);
         out = relative;
         if ((m_grip & 0x40) == 0)
         {
@@ -2842,6 +2851,7 @@ void ResponsePhysics::addFriction(IPhysicsNode* node)
     where.x = m_averagePosition.x + at.x;
     where.y = m_averagePosition.y + at.y;
     where.z = m_averagePosition.z + at.z;
+    tellStanding(node, engine);                                          // [CHOSEN, not recovered] docs/retail-fixes.md
     rootNode->addFrictionAtAbsolutePosition(where, impulse);              // +0x98
     if (m_averageSpeed.x * m_averageSpeed.x + m_averageSpeed.y * m_averageSpeed.y
             + m_averageSpeed.z * m_averageSpeed.z > 0.1f
@@ -2882,11 +2892,10 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
     // BF2.exe 6E4DE2 / dedicated PE 6998D2 multiply by binary32 1/30;
     // ELF 836B536 divides by 30 before the float store.
 #if !DEDICATED || defined(_WIN32)
-    // [CHOSEN, not recovered] docs/retail-fixes.md: A vehicle keeps its place on a slope. Retail takes the plain gravity.
-    speed.y = store(add(slopePull(gravity, rootNode->getGravityModifier()), speed.y));
+    speed.y = store(add(mul(gravity, 0.033333335f), speed.y));
 #else
     // ELF 836B54A..836B568 uses FST, keeping the sum for 836C380's projection.
-    const Real speedY = add(slopePull(gravity, rootNode->getGravityModifier()), speed.y);      // [CHOSEN], as above
+    const Real speedY = add(div(gravity, 30.0f), speed.y);
     speed.y = store(speedY);
 #endif
 #if !DEDICATED || defined(_WIN32)
@@ -3125,6 +3134,7 @@ void ResponsePhysics::addFrictionNew(IPhysicsNode* node)
         where.x = m_averagePosition.x + at.x;
         where.y = m_averagePosition.y + at.y;
         where.z = m_averagePosition.z + at.z;
+        tellStanding(node, engine);                                          // [CHOSEN, not recovered] docs/retail-fixes.md
         rootNode->addFrictionAtAbsolutePosition(where, impulse);          // +0x98
     }
     if (add(add(mul(m_averageSpeed.x, m_averageSpeed.x), mul(m_averageSpeed.y, m_averageSpeed.y)),

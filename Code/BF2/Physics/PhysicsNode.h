@@ -8,6 +8,7 @@
 #define PHYSICS_PHYSICSNODE_H
 
 #include "PointPhysicsNode.h"
+#include "StandingHold.h"
 #include "../Math/Quat.h"
 #include "../Platform/X87Compat.h"
 
@@ -97,6 +98,9 @@ public:
     void updatePositionalPhysics(float dt);
     void updateRotationalPhysics(float dt);
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md: A vehicle keeps its place on a slope.
+    StandingHold& standing() { return m_standing; }
+
 protected:
     // Original rigid-body layout. [UNRESOLVED] Fields retain unknown meanings where integrator
     // accesses alone do not establish their roles.
@@ -137,6 +141,7 @@ protected:
     /* +0x224 */ int     m_gravityCompensateOnContact;    // -1 = not computed; the 253-B getter's cache
     /* +0x228 */ bool    m_hasContact;               // false
     /* +0x229 */ bool    m_isInAir;                  // true
+    StandingHold         m_standing;                 // [CHOSEN, not recovered] what its wheels told in the last step
 };
 
 } // namespace world

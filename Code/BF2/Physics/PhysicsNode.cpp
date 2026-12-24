@@ -1093,6 +1093,14 @@ void PhysicsNode::updatePhysics(float dt)
                 }
             }
         }
+        if (m_standing.any())                                                        // [CHOSEN, not recovered] docs/retail-fixes.md: A vehicle keeps its place on a slope
+        {
+            const Vec3 speed = {m_positionalSpeed.x + m_localLinearSpeed.x, m_positionalSpeed.y + m_localLinearSpeed.y, m_positionalSpeed.z + m_localLinearSpeed.z};
+            const Vec3 left = {0.0f, static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity() * (m_gravityModifier > 1.0f ? m_gravityModifier - 1.0f : 0.0f), 0.0f};
+            const Vec3 holds = m_standing.holds(speed, m_positionalAcceleration, left, m_positionalFriction, dt);
+            m_positionalFriction = {m_positionalFriction.x + holds.x, m_positionalFriction.y + holds.y, m_positionalFriction.z + holds.z};
+            m_standing = StandingHold();
+        }
         updateRotationalPhysics(dt);
         updatePositionalPhysics(dt);
         float g = 1.0f;

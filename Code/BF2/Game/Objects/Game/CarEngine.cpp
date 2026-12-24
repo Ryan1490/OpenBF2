@@ -29,7 +29,6 @@
 #include "../ObjectLayoutAccess.h"
 #include "../Visual/LightSource.h"
 #include "../Visual/LightSourceTemplate.h"
-#include "DriveFixes.h"
 
 namespace dice {
 namespace hfe {
@@ -460,9 +459,6 @@ void CarEngine::handleUpdate(float dt, unsigned int flags)
             // unordered skips shifting, as does an ordered positive velocity.
             shift = velocity <= wide(0.0f);
         }
-        // [CHOSEN, not recovered] docs/retail-fixes.md: A wheeled vehicle changes gear on a slope.
-        if (!shift && signedLowByteIsNegative(m_template->getEngineType()))
-            shift = m_gear < slopeGear(forward.y);
         if (shift)
         {
             m_gearChange = 1;
