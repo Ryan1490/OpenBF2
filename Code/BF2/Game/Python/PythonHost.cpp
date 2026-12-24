@@ -293,6 +293,7 @@ PyObject* to_py(world::IPlayer* player)
     if (args)
     {
         PyTuple_SetItem(args, 0, PyInt_FromLong(player->getId()));   // IPlayer vtable +0x54
+        PyErr_Clear();                                       // [CHOSEN, not recovered] whose error it is, it is not about this player
         PyObject* result = PyObject_CallObject(playerClass, args);
         if (result)
         {
@@ -890,10 +891,9 @@ void PythonHost::handleEvent(ScriptEvent eventId, PyObject* args)
         if (!run)
             continue;
         PyObject* result = PyObject_CallObject(handler.get(), args);
-        if (result)
-            Py_DECREF(result);
-        else
-            PyErr_Clear();
+        Py_XDECREF(result);
+        PyErr_Clear();                                       // [CHOSEN, not recovered] docs/retail-fixes.md, "An error that a script leaves behind hits nobody else":
+                                                             // also behind a result
     }
 }
 
@@ -932,6 +932,7 @@ void PythonHost::removePlayer(world::IPlayer* player)
     if (converter)
     {
         PyTuple_SetItem(args, 0, PyInt_FromLong(player->getId()));
+        PyErr_Clear();                                       // [CHOSEN, not recovered] as above
         if (!PyObject_CallObject(converter, args))
         {
             Debug(DEBUGTYPE_6, "Game/Python/PythonHost.cpp", 951)
@@ -1015,6 +1016,7 @@ void PythonHost::handleEvent(EventCategory category, unsigned int id, EventNode*
         }
 
         Py_XDECREF(result);
+        PyErr_Clear();                                       // [CHOSEN, not recovered] also behind a result
     }
 }
 
@@ -2459,6 +2461,10 @@ void PythonHost::update()
     if (!m_data->m_initialized)
         return;
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "An error that a script leaves behind hits nobody else". With one pending the
+    // hook of the administration is dropped below, and every timer after it.
+    PyErr_Clear();
+
     if (m_data->m_adminScriptUpdate)
     {
         // Format string NULL - no arguments. `PyObject_CallFunction(fn, 0)` at 0x815FDBB.
@@ -2478,6 +2484,7 @@ void PythonHost::update()
         }
 
         Py_XDECREF(result);
+        PyErr_Clear();                                       // [CHOSEN, not recovered]
     }
 
     if (!m_data->m_byte4C)
@@ -2541,6 +2548,7 @@ void PythonHost::updateTimers()
             drop = true;
         if (!extractField<int>(timer, "alwaysTrigger", alwaysTrigger))
             alwaysTrigger = 0;                               // the only forgiving one
+        PyErr_Clear();                                       // [CHOSEN, not recovered] a timer without its fields goes alone
 
         if (!drop && now >= triggerTime)
         {
@@ -2553,6 +2561,7 @@ void PythonHost::updateTimers()
                 if (result)
                 {
                     Py_DECREF(result);
+                    PyErr_Clear();                           // [CHOSEN, not recovered] the next timer reads its time with this pending
                 }
                 else
                 {
@@ -2654,8 +2663,7 @@ void PythonHost::fireTriggerEvent(RadiusTrigger& trigger, TriggerMode mode, worl
     }
 
     PyObject* const result = PyObject_CallObject(trigger.m_callback.get(), args);
-    if (!result)
-        PyErr_Clear();                       // swallowed, as shipped
+    PyErr_Clear();                           // swallowed, as shipped; [CHOSEN, not recovered] also behind a result
     Py_XDECREF(result);
     Py_DECREF(args);
 }

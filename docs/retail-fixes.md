@@ -1860,3 +1860,15 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Server, and a client that hosts; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Game/Python/PythonHost.cpp`
+
+### An error that a script leaves behind hits nobody else
+
+- **Retail:** Some functions of the module `host` return a value and set a Python error as well, for example `pers_gamespyStatsSendSnapshotFinal`
+  with a text for a number. When such a call is the last thing that a script does, the error stays pending. The host clears it only behind a
+  script that failed. The next one to call Python finds it: every timer that is read after it is thrown away, the update hook of the
+  administration script is dropped, and the conversion of a player for the next event ends the process ("failed to convert IPlayer* to a python
+  Player object").
+- **OpenBF2:** The error is cleared behind each call of a script, before each step of the host and before a player is converted.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Python/PythonHost.cpp`
