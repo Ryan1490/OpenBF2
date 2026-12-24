@@ -602,6 +602,7 @@ void Field::look()
     const auto percent = [](double part) { return Rml::String(std::to_string(static_cast<int>(1000.0 * std::max(0.0, std::min(1.0, part)) + 0.5) / 10.0).substr(0, 5) + "%"); };
     put(m_down, now.down, "fieldDown");
     put(m_roams, now.roams, "fieldRoams");
+    m_game.mapWord(m_text("jam.told.map"));
     put(m_jamMap, now.jamMap, "jamMap");
     put(m_jamLock, now.jamLock, "jamLock");
     if (now.jamMap)

@@ -104,7 +104,8 @@ not on a dedicated server; 0: no; 1: yes. A mod changes it with `commandAsset.ed
 - The page never says how many it touches. The server refuses the target only after it has tested everything else, so that a refusal tells nothing about what stands behind a hill.
 - It cannot be ready again before it has been away for 15 seconds, whatever its notches cost.
 
-Snow over the maps and the words *jammed* and *lock jammed* are for the eye alone: the server has not sent what they hide. A client of the original game has no snow. It is told that the drone is gone as long as it
+Snow over the maps and the words *jammed* and *lock jammed* are for the eye alone: the server has not sent what they hide. The small map has the word in the letters
+that the mod has for the names of its flags; both words are texts of the pages (`jam.told.map`, `jam.told.lock`). A client of the original game has no snow. It is told that the drone is gone as long as it
 stands in the circle, and its missiles find nothing; enemies near enough to be in its world anyway may still show on its map.
 
 ## All lines

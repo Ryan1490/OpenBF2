@@ -149,7 +149,7 @@
 /* on the card: where one can come in */
 .cardPlace { position: absolute; z-index: 2; width: 0; height: 0; }
 /* a place of its own: the leader of the squad, or a vehicle. One at a flag is told by the mark of the flag, card.rml */
-.placeMark { position: absolute; left: -9dp; top: -9dp; width: 18dp; height: 18dp; border-radius: 900px; border: 2dp #ffffff; background-color: $accent; cursor: pointer; transition: all 0.14s cubic-out; }
+.placeMark { position: absolute; left: -9dp; top: -9dp; width: 18dp; height: 18dp; border-radius: 900px; border: 2dp #ffffff; background-color: $accent; cursor: pointer; transition: left top width height background-color 0.14s cubic-out; }
 .carried .placeMark { left: -12dp; top: -12dp; width: 24dp; height: 24dp; background-color: #0c1016; }
 .placeIcon { position: absolute; left: 2dp; top: 2dp; width: 16dp; height: 16dp; image-color: #ffffff; }
 .cardPlace.leader .placeMark { border-radius: 5dp; }

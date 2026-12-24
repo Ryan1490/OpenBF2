@@ -718,6 +718,7 @@ public:
     virtual SquadScreen squadScreen() { return SquadScreen(); }
     virtual FieldScreen fieldScreen() { return FieldScreen(); }
     virtual FieldMoves fieldMoves() { return FieldMoves(); }
+    virtual void mapWord(const std::string& /*word*/) {}        // what stands on the small map of the game while somebody jams it
     virtual FieldWheel fieldWheel() { return FieldWheel(); }        // for every picture while it is open
     virtual FieldRadio fieldRadio() { return FieldRadio(); }
     virtual bool commandPage() { return false; }
