@@ -103,6 +103,7 @@
 #include "../Common/StringManager.h"           // StringReceivedEvent - handleNetworkEvent arm 11
 #include "../Weather/WeatherEngine.h"          // [CHOSEN, not recovered] docs/weather.md
 #include "../Common/DataBlockManager.h"        // DataBlockReadyEvent - handleDataBlock's node
+#include "../Command/Flights.h"
 #include "../Command/CommandServer.h"          // [CHOSEN, not recovered] docs/bot-commander.md
 #include <cstring>                             // strlen - arm 19's "\n"
 #include <cctype>                              // isupper / tolower - handleClientInfo's name hash
@@ -3834,6 +3835,8 @@ void GameServer::sendMissileMessageToOccupyingPlayers(
     }
     if (!rootPco)
         return;
+    if (message.field04 != -1)
+        command::warned(object);                    // [CHOSEN, not recovered] docs/command-assets.md
 
     const std::map<int, world::IPlayerControlObject*> pcos(*rootPco->getPcos());
     for (std::map<int, world::IPlayerControlObject*>::const_iterator it = pcos.begin();

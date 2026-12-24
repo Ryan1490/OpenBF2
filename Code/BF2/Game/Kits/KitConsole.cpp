@@ -5,6 +5,7 @@
 
 #include "KitEngine.h"
 #include "../Command/CommandServer.h"
+#include "../Command/Flights.h"
 #include "../Command/PostFlags.h"
 #include "../Orders/PlanEngine.h"
 #include "SpawnCamera.h"
@@ -72,6 +73,7 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("command.lostFlag", bool, true, command::lostFlagS
 BF2_CONSOLE_PROPERTY_FN_NAMED("command.range", float, true, command::reachRule().post, setCommandRange, kTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("command.linkRange", float, true, command::reachRule().link, setCommandLinkRange, kTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("command.cameras", int, true, command::cameras(), command::setCameras, kTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("command.jammer", int, true, command::jammerRule(), command::setJammerRule, kTag)                // docs/command-assets.md
 BF2_CONSOLE_PROPERTY_FN_NAMED("command.plans", bool, true, plan::isOn(), plan::setOn, kTag)
 // openbf2.kits.squadView 0|1: on this server, who waits to come in may look over the shoulder of a mate (the default).
 BF2_CONSOLE_PROPERTY_FN_NAMED("kits.squadView", bool, true, squadView(), setSquadView, kTag)

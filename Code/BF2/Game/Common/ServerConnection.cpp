@@ -3,6 +3,7 @@
 #include "ServerConnection.h"
 #include "../Kits/KitContentsEvent.h"      // [CHOSEN, not recovered] docs/kits.md
 #include "../Kits/KitEngine.h"
+#include "../Command/Flights.h"            // [CHOSEN, not recovered] docs/command-assets.md
 
 #include "../../IO/Network/NetworkManager.h"     // the three descriptor tables
 #include "../../IO/Network/INetworkable.h"       // m_networkableId (+0x04) - networkableNetId reads it
@@ -554,7 +555,8 @@ void ServerConnection::updateGhostManager(float dt)
         {
             getRelevantEnemyObjects(centre, -1.0f);                      // Negative radius selects the whole map.
         }
-        else if (commanderToolsUAVActive(player->getTeam(), &centre))
+        else if (commanderToolsUAVActive(player->getTeam(), &centre)
+                 && !command::measures(*player))                         // [CHOSEN, not recovered] docs/ability-radar.md: he gets what it sees as measurements
         {
             getRelevantEnemyObjects(centre, gameLogic->getUAVRadius());
         }
@@ -806,6 +808,9 @@ void ServerConnection::getRelevantEnemyObjects(const Vec3& centre, float radius)
         enemyTeam = 1;
     }
 
+    if (command::mapJammed(*player))                     // [CHOSEN, not recovered] docs/command-assets.md: nobody tells him where the enemy is
+        return;
+
     const float radiusSq = (radius > 0.0f) ? radius * radius : -1.0f;   // negative = no limit
 
     const std::list<world::IPlayer*>& enemies =
@@ -836,6 +841,9 @@ void ServerConnection::getRelevantEnemyObjects(const Vec3& centre, float radius)
             const float dz = position.z - centre.z;
             inRange = dz * dz + dy * dy + dx * dx <= radiusSq;
         }
+        // [CHOSEN, not recovered] docs/command-assets.md: nothing from above looks into a place that they jam
+        if (inRange && command::hiddenFrom(player->getTeam(), enemy->getVehicle()->getAbsolutePosition()))
+            inRange = false;
         if (inRange)
         {
             m_ghostManager->ghostObject(

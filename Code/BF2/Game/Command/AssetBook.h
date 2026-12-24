@@ -4,6 +4,7 @@
 #define GAME_COMMAND_ASSETBOOK_H
 
 #include <string>
+#include <utility>
 #include <vector>
 
 #include "CommandLink.h"
@@ -15,7 +16,7 @@ namespace command {
 const int kMostAssets = 24, kMostDials = 4, kMostNotches = 8;
 
 // The first five are the assets of the game and in their order (enum Asset).
-enum AssetKind { KindScan, KindDrone, KindGuns, KindCrate, KindVehicle, KindStrike, KindDrop, kAssetKinds };
+enum AssetKind { KindScan, KindDrone, KindGuns, KindCrate, KindVehicle, KindStrike, KindDrop, KindRecon, KindJam, kAssetKinds };
 enum AssetFrom { FromPost, FromLink, FromAnywhere };    // where the commander has to be, when the match has such a rule (Reach.h)
 
 struct Notch { std::string name; float factor = 1.0f; };            // `factor`: how much longer until it is ready again
@@ -29,10 +30,14 @@ struct AssetSheet
     std::string name, hint, icon;           // a key of the texts, or the text itself
     std::string needs;                      // "satellite", "uav", "guns"; empty: nothing
     int  from = FromPost;
-    std::string projectile, object[2];      // what falls; of side 1, of side 2
+    std::string projectile, object[2];      // what falls, or flies; of side 1, of side 2
+    std::string group;                      // no more than one of these is in the air at a time; empty: whenever it is ready
+    std::string effect, targets, share, measure;        // of what jams or looks; a dial of that name goes before it. JamField.h has the words of the first two
+    std::vector<std::pair<std::string, std::string> > radar;        // "radarMode", "Continuous": as after ObjectTemplate.Ability. (docs/ability-radar.md)
     // Below 0: not written. The five of the game then have their own value.
     float reloadTime = -1.0f, first = -1.0f, charges = -1.0f, duration = -1.0f, radius = -1.0f, height = -1.0f, life = -1.0f, delay = -1.0f, rhythm = -1.0f, angle = -1.0f, speed = -1.0f,
           shells = -1.0f, count = -1.0f, safe = -1.0f, minPlayers = -1.0f, order = -1.0f, team = -1.0f;
+    float follow = -1.0f, burn = -1.0f, top = -1.0f;    // follow: how much longer until it is ready again if it goes along with a squad; below 0: it cannot
     std::vector<Dial> dials;
 };
 
@@ -82,6 +87,8 @@ struct AssetCase
     bool   had = true, stands = true;       // the post that it needs: ever there on this map, and one of them up and in the hands of that side
     bool   cut = false;                     // none does, but one is up at a flag that the side has lost
     bool   near = true;                     // the commander is where he has to be for it (Reach.h)
+    bool   busy = false;                    // another one of its group is in the air, for so many seconds
+    float  busyFor = 0.0f;
 };
 // Of one of the mod.
 AssetAnswer judge(const AssetSheet& sheet, const AssetUse& use, const AssetCase& now);
@@ -93,6 +100,11 @@ AssetAnswer limited(const AssetSheet& sheet, const AssetUse& use, const AssetCas
 float reloadOf(const AssetSheet& sheet, const std::vector<int>& notches, float base, float late = 0.0f, float times = 1.0f);
 // "radius", "shells" ...: what the dial of that name has been set to, else what is written, else `otherwise`.
 float valueOf(const AssetSheet& sheet, const std::vector<int>& notches, const std::string& what, float otherwise);
+// Likewise "effect", "targets", "share", "measure".
+std::string wordOf(const AssetSheet& sheet, const std::vector<int>& notches, const std::string& what, const std::string& otherwise);
+
+// The drone that jams, as a mod could have written it: there in every mod where the match has one (matchrules), and changed or taken out like any other.
+const char* jammerText();
 
 // Where the shells of a strike come from and how fast, so that each of them falls where it is wanted.
 struct Shot { float x = 0.0f, y = 0.0f, z = 0.0f, vx = 0.0f, vy = 0.0f, vz = 0.0f; };

@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] docs/command-assets.md. See AssetEngine.h.
 
 #include "AssetEngine.h"
+#include "Flights.h"
 
 #include "../Common/GameEvent.h"
 #include "../GameLogic/GameLogic.h"
@@ -73,6 +74,8 @@ std::string s_level;
 bool s_read = false, s_told = false;
 AssetUse s_uses[2][kMostAssets];
 std::vector<int> s_chosen[2];
+int s_along[2] = { 0, 0 };
+bool s_old = false;
 double s_round = 0.0;
 std::vector<Falling> s_falling;
 std::vector<Salvo> s_salvos;
@@ -275,11 +278,15 @@ void checkBook()
     for (const AssetSheet& one : all)
     {
         const std::string names[2] = { one.kind == KindStrike ? one.projectile : one.object[0], one.kind == KindStrike ? one.projectile : one.object[1] };
+        const bool craft = one.kind == KindRecon || one.kind == KindJam;
         for (int i = 0; i < 2 && !one.standard; ++i)
         {
+            if (craft && (names[i].empty() || names[i] == "none"))
+                continue;                           // that of the game, or none that one could see
             world::IObjectTemplate* const made = world::objectTemplateManager ? world::objectTemplateManager->getTemplate(names[i]) : 0;
             const char* const why = !made ? "is not there" : made->getNetworkableInfo().empty() ? "has no ObjectTemplate.setNetworkableInfo, so nobody would see it"
-                                  : one.kind == KindStrike && !made->queryImplementation(world::CID_GenericProjectileTemplate) ? "is not a projectile" : 0;
+                                  : one.kind == KindStrike && !made->queryImplementation(world::CID_GenericProjectileTemplate) ? "is not a projectile"
+                                  : craft && made->getClassID() != world::CID_UAVVehicleTemplate ? "is not a UAVVehicle" : 0;
             if (!why)
                 continue;
             std::fprintf(stderr, "Command assets: %s is left out, for \"%s\" %s\n", one.id.c_str(), names[i].c_str(), why);
@@ -295,7 +302,7 @@ const AssetBook& book() { return s_book; }
 
 void bookOfLevel()
 {
-    if (s_read && (!game || game->getCurrentMapLevelPath() == s_level))
+    if (s_read && !s_old && (!game || game->getCurrentMapLevelPath() == s_level))
         return;
     s_told = false;
     readBook();
@@ -309,6 +316,9 @@ void readBook()
     s_book = AssetBook();
     s_level = level;
     s_read = true;
+    s_old = false;
+    if (hasJammer())
+        s_book.read(jammerText(), "the engine");    // before those of the mod, which can change it or take it out
     // The engine lists what lies loose in a folder only where no archive is mounted: so a mod has its folder of that name, or one in its Menu_server.zip.
     int files = add("Menu/Command") + add("Command");
     if (!level.empty())
@@ -320,6 +330,9 @@ void readBook()
         std::fprintf(stderr, "Command assets: %u in %d files\n", static_cast<unsigned int>(s_book.all().size()), files);
     setTimes(s_book.find("drone"), s_book.find("scan"));
 }
+
+void bookIsOld() { s_old = true; }
+bool bookIsStale() { return s_read && s_old; }
 
 std::string bookText()
 {
@@ -339,8 +352,10 @@ void usesAnew(double time)
         for (int i = 0; i < kMostAssets; ++i)
             s_uses[team][i] = AssetUse();
         s_chosen[team].clear();
+        s_along[team] = 0;
     }
     s_round = time;
+    flightsAnew();
     for (const Aimed& one : s_aimed)                // that is ours alone
         if (world::IObject* const target = one.target.get())
             game->destroyObject(target);
@@ -357,11 +372,14 @@ const AssetUse& useOf(int team, int asset)
 
 double roundBegan() { return s_round; }
 
-void choose(int team, const std::vector<int>& notches)
+void choose(int team, const std::vector<int>& notches, int squad)
 {
-    if (isTeam(team))
-        s_chosen[team - 1] = notches;
+    if (!isTeam(team))
+        return;
+    s_chosen[team - 1] = notches;
+    s_along[team - 1] = squad;
 }
+int chosenSquad(int team) { return isTeam(team) ? s_along[team - 1] : 0; }
 
 const std::vector<int>& chosen(int team)
 {
@@ -382,8 +400,8 @@ float used(int team, int asset, float original, float running)
     AssetUse& use = s_uses[team - 1][asset];
     use.at = now();
     ++use.used;
-    use.wait = running + (sheet.reloadTime < 0.0f && sheet.dials.empty() ? original : reloadOf(sheet, s_chosen[team - 1], original));
-    s_chosen[team - 1].clear();
+    const float along = s_along[team - 1] > 0 && sheet.follow > 0.0f ? sheet.follow : 1.0f;
+    use.wait = running + (sheet.reloadTime < 0.0f && sheet.dials.empty() ? original * along : reloadOf(sheet, s_chosen[team - 1], original, 0.0f, along));
     return use.wait;
 }
 
