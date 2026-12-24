@@ -586,9 +586,10 @@ int SquadCoordinator::chooseSquadManeuver()
             const unsigned int handle = bot->getCurrentEquipment();
             Information* const information = manager->getInformation(handle);
 #endif
-            if (bot->isFiring())
+            // [CHOSEN, not recovered] docs/retail-fixes.md: neither image checks for null. A bot whose seat was destroyed
+            // under him, and who has no body to die with (an autoController of AIX), still fires from nowhere.
+            if (bot->isFiring() && information)
             {
-                // No information-null guard exists in either image.
                 if (!information->isOfType(ITAir) && !information->isOfType(ITHelicopter) &&
                     !information->isOfType(ITNaval) &&
                     member->getPosition(position) &&

@@ -1847,3 +1847,13 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A squad does not count a gunner whose seat is gone
+
+- **Retail:** `SquadCoordinator::chooseSquadManeuver` reads the vehicle of every member who fires without checking that it still exists
+  (both images, as recovered). In the original game the gunner dies with his vehicle, so it does not show.
+- **OpenBF2:** A member without a vehicle or a body is not counted.
+- **Seen:** Dalian_plant of AIX, 64 players, bots: the server stopped about a second after an occupied automatic turret was destroyed.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBot/SquadCoordinator.cpp`
