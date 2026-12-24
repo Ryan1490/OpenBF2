@@ -417,6 +417,7 @@ DepthUse depthUse(const bf2fx::Bytes& vertex)
         const std::string op = instruction(text.substr(from, end - from), o);
         if (op == "dcl_output_siv" && o.size() > 1 && o[1].name == "position") position = o[0].name;
         if (o.empty() || op.compare(0, 4, "dcl_") == 0) continue;
+        if (o.size() == 1) continue;        // a condition or a case: these only read, and what has a result reads something for it
         // sincos, udiv and their like have two results
         const size_t results = o.size() > 2 && (op == "sincos" || op == "udiv" || op == "umul" || op == "imul") ? 2 : 1;
         const size_t all = op.compare(0, 2, "dp") == 0 && op.size() > 2 ? static_cast<size_t>(op[2] - '0') : 0;      // dp3: three of each, whatever it goes to
@@ -521,9 +522,9 @@ bool mendDepth(std::string& text, bf2fx::ShaderJob& job, const DepthUse& use, st
                              (returns == "void" ? "" : "    " + returns + " bf2_o;\n");
     const std::string tail = returns == "void" ? "}\n" : "    return bf2_o;\n}\n";
     job.entry = "bf2_mended";
+    job.wrapper += "\ncbuffer BF2Target : register(b1) { float bf2_turned; };\n";
     if (use.kind == DepthUse::Screen) {
-        job.wrapper += "\ncbuffer BF2Target : register(b1) { float bf2_turned; };\n" + head + "    " + run + "    " + position + ".z += bf2_turned * (" + position +
-                       ".w - 2 * " + position + ".z);\n" + tail;
+        job.wrapper += head + "    " + run + "    " + position + ".z += saturate(bf2_turned) * (" + position + ".w - 2 * " + position + ".z);\n" + tail;
         return true;
     }
     const std::string seen = "bf2_seen_" + matrix;
@@ -531,7 +532,8 @@ bool mendDepth(std::string& text, bf2fx::ShaderJob& job, const DepthUse& use, st
     // The z that comes out is a * z + b, whatever the shader does. It is asked for b, for a * w + b and for the reversed one, which gives w - (a * z + b)
     // without ever taking a large number from another. The last run is the one that counts for everything else.
     job.wrapper += "\n#undef " + matrix + "\n" + head + "    float4x4 bf2_m = " + matrix + ";\n"
-                   "    float4 bf2_z = bf2_m._13_23_33_43, bf2_w = bf2_m._14_24_34_44;\n    bool bf2_r = dot(bf2_z.xyz, bf2_w.xyz) < 0;\n" +
+                   "    float4 bf2_z = bf2_m._13_23_33_43, bf2_w = bf2_m._14_24_34_44;\n"
+                   "    bool bf2_r = bf2_turned > 0 || (bf2_turned < 0 && dot(bf2_z.xyz, bf2_w.xyz) < 0);\n" +
                    with("(float4)0") + "    float bf2_b = " + position + ".z;\n" + with("bf2_w") + "    float bf2_aw = " + position + ".z;\n" +
                with("bf2_z") + "    float bf2_az = " + position + ".z;\n" + with("bf2_w - bf2_z") +
                "    " + position + ".z = bf2_r ? (bf2_az - bf2_b) + (" + position + ".w - bf2_aw) : " + position + ".z;\n" + tail;

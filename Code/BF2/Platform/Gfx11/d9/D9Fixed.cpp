@@ -164,7 +164,7 @@ VertexShader* Device::fixedVertex(const VertexDeclaration& declaration)
             // screen coordinates back to clip space; rhw keeps perspective correct interpolation
             hlsl += "    float w = position.w != 0 ? 1 / position.w : 1;\n"
                     "    float2 n = (position.xy - bf2_viewport.xy) / bf2_viewport.zw;\n"
-                    "    o.position = float4(n.x * 2 - 1, 1 - n.y * 2, position.z + bf2_turned * (1 - 2 * position.z), 1) * w;\n";
+                    "    o.position = float4(n.x * 2 - 1, 1 - n.y * 2, position.z + saturate(bf2_turned) * (1 - 2 * position.z), 1) * w;\n";
         } else {
             hlsl += "    o.position = mul(float4(position.xyz, 1), bf2_transform);\n";
         }

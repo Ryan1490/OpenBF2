@@ -29,6 +29,9 @@ const char* sm5Profile(uint32_t stage) { return stage == bf2fx::VertexShader ? "
 
 namespace {
 
+// Part of the name under which mendDepth keeps a shader. Raise it when Sm5Link.cpp finds or mends one differently.
+const char* const kMending = "depth 2 ";
+
 std::string g_cache;
 
 // [CHOSEN, not recovered] Vertex shaders do their sums to the letter: the passes over one object have a shader each, and all of them have to come to the
@@ -242,7 +245,7 @@ void Sm5Backend::mendDepth(const bf2fx::ShaderJob& job, std::string& text, bf2fx
 {
     // What comes of it is kept beside the compiled shaders, for to look into one takes longer than to read it, and it would be done for all of them at
     // every loading of a level.
-    std::string kept = g_cache.empty() ? std::string() : cacheName(text + job.wrapper, job.entry, job.stage, compileFlags(job.stage));
+    std::string kept = g_cache.empty() ? std::string() : cacheName(kMending + text + job.wrapper, job.entry, job.stage, compileFlags(job.stage));
     if (!kept.empty()) kept.insert(kept.size() - 5, "-depth");
     if (!kept.empty() && readCached(kept, bytecode)) return;
     const DepthUse use = depthUse(bytecode);

@@ -36,11 +36,12 @@ struct DepthUse {
     std::string matrix; // Otherwise: the one that the position comes from
 };
 DepthUse depthUse(const bf2fx::Bytes& vertex);
-// Puts a function around the shader of `job` that sets this right. Otherwise: the shader sees the z of Direct3D 9 wherever it looks, while its position keeps
-// the exact reversed one, with whatever the shader does to it; the matrix is looked at each time, and with one that is not reversed (a shadow map) the shader
-// stays what it is. Screen: turns the z round if the depth buffer is reversed, which the constant buffer in slot 1 says (VertexTarget).
-// `text`: that of the effect, changed here. False: it cannot be done, and neither of the two is changed.
+// Puts a function around the shader of `job` that sets this right where the depth buffer is reversed; elsewhere, in a shadow map, the shader stays what it is.
+// Otherwise: it sees the z of Direct3D 9 wherever it looks, while its position keeps the exact reversed one, with whatever the shader does to it.
+// Screen: its z is turned round. `text`: that of the effect, changed here. False: it cannot be done, and neither of the two is changed.
 bool mendDepth(std::string& text, bf2fx::ShaderJob& job, const DepthUse& use, std::string& error);
+// What such a shader is told in the constant buffer of slot 1. 1: the depth buffer of the pass is reversed. 0: it is not. -1: the pass has none, and only the
+// projection itself can tell. The matrix of a shadow map can not: its columns for z and w have nothing to do with each other.
 struct VertexTarget { float turned, unused[3]; };
 
 // Parameter list "float4 bf2_v0 : SV_Position, ..." for `varyings`.

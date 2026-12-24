@@ -992,11 +992,11 @@ void Device::emitDrawConstants(VertexShader* vs, PixelShader* ps, const PixelSha
     }
 }
 
-// What a vertex shader that gives its corners on the screen has to know of the pass (Sm5Link.h, DepthUse::Screen).
+// What a vertex shader that was mended has to know of the pass (Sm5Link.h, mendDepth).
 void Device::emitVertexTarget(const VertexShader& vs, const bf2rhi::PassDesc& pass)
 {
     if (!(vs.shader->bindings.constants & 2)) return;
-    const bf2gfx11::VertexTarget target = { pass.depth && bf2rhi::formatIsReversedDepth(pass.depth->format) ? 1.0f : 0.0f, {} };
+    const bf2gfx11::VertexTarget target = { !pass.depth ? -1.0f : bf2rhi::formatIsReversedDepth(pass.depth->format) ? 1.0f : 0.0f, {} };
     emitConstants(bf2rhi::Stage::Vertex, 1, &target, sizeof target);
 }
 
