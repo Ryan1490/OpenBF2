@@ -923,7 +923,7 @@ const bf2rhi::PipelineRef& Device::drawPipeline(const DWORD (&rs)[256], const bf
     d.depth.test = depth && rs[D3DRS_ZENABLE] != 0;
     d.depth.write = d.depth.test && rs[D3DRS_ZWRITEENABLE] != 0;
     d.depth.compare = compareOf(rs[D3DRS_ZFUNC]);
-    d.depth.stencil = depth && rs[D3DRS_STENCILENABLE] != 0;
+    d.depth.stencil = depth && rs[D3DRS_STENCILENABLE] != 0 && bf2rhi::formatHasStencil(depth->format);
     d.depth.readMask = static_cast<uint8_t>(rs[D3DRS_STENCILMASK]);
     d.depth.writeMask = static_cast<uint8_t>(rs[D3DRS_STENCILWRITEMASK]);
     d.depth.front = { stencilOf(rs[D3DRS_STENCILFAIL]), stencilOf(rs[D3DRS_STENCILZFAIL]),
@@ -1098,6 +1098,8 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
                          rs[D3DRS_SRCBLEND], rs[D3DRS_DESTBLEND], rs[D3DRS_ZENABLE], rs[D3DRS_ZWRITEENABLE], rs[D3DRS_CULLMODE]);
     }
     const bf2rhi::PassDesc pass = drawPass();
+    // The picture in which a stencil and the depth are asked for together for the first time (Image::other) goes without what is drawn by that stencil.
+    if (rs[D3DRS_STENCILENABLE] && rs[D3DRS_STENCILFUNC] != D3DCMP_ALWAYS && pass.depth && pass.depth->format == bf2rhi::Format::ReversedDepth) return false;
     bf2gfx11::PostProcess post;
     if (rs[D3DRS_ALPHATESTENABLE] && rs[D3DRS_ALPHAFUNC] != D3DCMP_ALWAYS && !alphaCovers(rs, pass)) post.alphaFunc = rs[D3DRS_ALPHAFUNC];
     // D3D9 does not fog the output of a ps_3_0 shader

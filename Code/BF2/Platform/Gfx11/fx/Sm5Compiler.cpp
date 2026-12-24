@@ -179,6 +179,12 @@ const std::string kD3d9Math =
     "float4 bf2_pow(float4 a, float4 b) { return pow(abs(a), b) * ((b == 3 || b == 5) ? (float4)sign(a) : (float4)1); }\n"
     "float4 bf2_pow(float4 a, float b) { return pow(abs(a), b) * ((b == 3 || b == 5) ? (float4)sign(a) : (float4)1); }\n"
     "#define pow(a, b) bf2_pow(a, b)\n"
+    // D3D9 makes nothing of a vector without length, SM5 makes no number of it, and what is lit with that is black: some models of the game have corners
+    // without a tangent. The smallest number that has a finite inverse square root stands in for zero.
+    "float2 bf2_normalize(float2 a) { return a * rsqrt(max(dot(a, a), 1e-37f)); }\n"
+    "float3 bf2_normalize(float3 a) { return a * rsqrt(max(dot(a, a), 1e-37f)); }\n"
+    "float4 bf2_normalize(float4 a) { return a * rsqrt(max(dot(a, a), 1e-37f)); }\n"
+    "#define normalize bf2_normalize\n"
     // SM5 would want a Texture1D; D3D9 samples the bound 2D texture with the coordinate in both axes.
     "float4 bf2_tex1D(sampler s, float x) { return tex2D(s, float2(x, x)); }\n"
     "#define tex1D(s, x) bf2_tex1D(s, x)\n";

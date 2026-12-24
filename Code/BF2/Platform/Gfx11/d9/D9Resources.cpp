@@ -58,12 +58,16 @@ const FormatMap* findFormat(D3DFORMAT format)
     for (const FormatMap& f : kFormats)
         if (f.d3d == format) {
             // Core/DepthMode.h: the depth buffers of the world. D24X8 and D16 are shadow maps, with projections of their own.
-            if (bf2depth::reversed() && f.rhi == Format::D24S8 && format != D3DFMT_D24X8) {
-                static const FormatMap kReversed = { D3DFMT_D24S8, Format::D32FS8, 8, false, Convert::None };
-                static const FormatMap kReversedIntz = { static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z')), Format::D32FS8, 8, false, Convert::None };
-                static const FormatMap kReversedDf24 = { static_cast<D3DFORMAT>(MAKEFOURCC('D', 'F', '2', '4')), Format::D32FS8, 8, false, Convert::None };
-                return format == D3DFMT_D24S8 ? &kReversed : format == static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z')) ? &kReversedIntz : &kReversedDf24;
-            }
+            static const FormatMap kReversed[] = {
+                { D3DFMT_D24S8, Format::ReversedDepth, 4, false, Convert::None },
+                { static_cast<D3DFORMAT>(MAKEFOURCC('I', 'N', 'T', 'Z')), Format::ReversedDepth, 4, false, Convert::None },
+                { static_cast<D3DFORMAT>(MAKEFOURCC('D', 'F', '2', '4')), Format::ReversedDepth, 4, false, Convert::None },
+                { D3DFMT_D32, Format::ReversedDepth, 4, false, Convert::None },
+                { D3DFMT_D32F_LOCKABLE, Format::ReversedDepth, 4, false, Convert::None },
+            };
+            if (bf2depth::reversed())
+                for (const FormatMap& r : kReversed)
+                    if (r.d3d == format) return &r;
             return &f;
         }
     return nullptr;

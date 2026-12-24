@@ -73,6 +73,36 @@ spent on it, and that of the driver.
 | No object of the card is held by a static or by a thread: the last pipeline of each thread, 2,048 replaced vertex buffers | the last of them went when this library was unloaded; the driver then waits for its own threads for ever, and the game did not close |
 | `BF2_DX_WATCHDOG=1` for the line about a picture that does not come; its thread is not started otherwise | it wrote one during every loading |
 
+## Depth
+
+Direct3D 9 keeps the depth in whole numbers of 24 bits, 0 at the eye and 1 far away, and with a near plane of 4 cm the first metres take
+nearly all of them: two surfaces get different ones when they are 13 cm apart at 300 m, 1.5 m at 1,000 m. What is closer flickers. With
+Direct3D 11 and 12 the depth buffers of the world hold it the other way round, 1 at the eye and 0 far away, in 32 bits of floating point:
+a tenth of a millimetre at 1,000 m. `BF2_DX_REVDEPTH=0` goes back to that of Direct3D 9. The projection, the format and the turned compare
+are from OpenBF2CE (f218fb06e).
+
+- **The projection** gives the reversed depth itself (`RenderView`, `Core/DepthMode.h`): turned round behind it, the large numbers would
+  have lost what is wanted. Everything else, the engine and the shaders, goes on giving the depths of Direct3D 9.
+- **The layer turns round** what is cleared and compared, the slope of the bias, the range of the viewport, a depth that a pixel shader
+  writes (`PostProcess::turnDepth`), and the z of corners that are given on the screen: those of a vertex shader that reads no matrix.
+- **The constant bias** goes into the range of the viewport (`depthRangeFor`). In a buffer of floating point the one of the rasterizer is a
+  share of the depth it meets; a road a kilometre away would not come forward any more.
+- **A stencil** stands in a second image (`Image::other`), made when it is first drawn to: with both in one, four bytes more for each sample, every
+  draw costs the card a fifth more. The masks of the menus want the stencil alone and get that image. A mod that draws with a stencil and
+  a depth together gets a buffer with both, from the next clear on and as long as it goes on (`Device::chooseDepth`; stderr says so).
+  The engine does without: the sky is as far away as there is, so the clouds of the [weather](weather.md) know it by its depth, and the grass that was drawn
+  into the depth first is known by its own.
+- **Shadow maps** keep their depth: `D16` and `D24X8`, with projections of their own.
+- **Code that works with the depth of the projection** takes `projectionOfDirect3D9` (`RendMisc/IRenderView.h`). The marks of the HUD
+  divide by it.
+
+Mods made for a **logarithmic depth**, AIX and Project Reality, solve the same thing with Direct3D 9: every pixel shader writes the depth of its
+pixel. The card then cannot leave out what is hidden before it has worked on it. Here it has no use, so the line of `SettingsDefines.fxh` that asks
+for it is left out while the shaders are read (`writeNoLogDepth`, `RendDX9/ShaderManager.cpp`). Roads and marks of such a mod get no bias either:
+with Direct3D 9 a written depth is not moved by one.
+
+@@MESURES@@
+
 ## Speed
 
 A replayed demo, 3440x1440, 8 samples, everything at its highest, on a GeForce RTX 4070 Ti ([Render measure](render-measure.md)), milliseconds. "Shown" are the

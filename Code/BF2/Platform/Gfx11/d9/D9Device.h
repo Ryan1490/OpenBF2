@@ -802,6 +802,9 @@ private:
     PipelineSlot* lastSlot_ = nullptr;       // of the last draw, in pipelineSlots_
     // Opens a pass for these targets unless the open pass already has them.
     void usePass(const bf2rhi::PassDesc& pass);
+    // The two images of a reversed depth buffer (Image::other).
+    bool useDepth(Image& image, bf2rhi::Format format) const;           // makes the one of this format `texture`
+    void chooseDepth(Image& image) const;                               // when the whole depth is cleared
     bf2rhi::PassDesc targetPass() const; // the pass of SetRenderTarget and SetDepthStencilSurface
     // The pass of a draw: targetPass(), with the read-only depth view when the draw writes no depth or stencil and (it reads the bound depth texture, or the open pass already is
     // read-only). Otherwise exactly targetPass(). BF2_DX_NOREADONLYDEPTH=1 turns it off.

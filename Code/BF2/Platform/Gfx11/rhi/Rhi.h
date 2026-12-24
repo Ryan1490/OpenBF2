@@ -28,7 +28,8 @@ enum class Format : uint8_t {
     R32F, RG32F, RGBA32F, RG8Snorm, RGBA8Snorm, BC1, BC2, BC3, D16, D24S8, D32F,
     // vertex attribute formats
     Float1, Float2, Float3, Float4, UByte4, UByte4N, Short2, Short4, Short2N, Short4N, BGRA8Vertex, Half2, Half4, UShort2N, UShort4N,
-    D32FS8    // the depth of the world when it is reversed (Core/DepthMode.h); last, for the archives of pipelines keep these numbers
+    // the depth of the world when it is reversed (Core/DepthMode.h), without a stencil and with one; last, for the archives of pipelines keep these numbers
+    ReversedDepth, ReversedDepthStencil
 };
 
 enum class Stage : uint8_t { Vertex, Pixel };
@@ -96,9 +97,9 @@ struct Buffer : Object { uint32_t size = 0; BufferKind kind = BufferKind::Vertex
 // What a texture is for, declared at creation. Copying from and to it is always allowed.
 enum : uint32_t { UsageSampled = 1, UsageRenderTarget = 2, UsageDepthStencil = 4, UsagePresent = 8 };
 
-inline bool formatHasStencil(Format f) { return f == Format::D24S8 || f == Format::D32FS8; }
-inline bool formatIsFloatDepth(Format f) { return f == Format::D32F || f == Format::D32FS8; }
-inline bool formatIsReversedDepth(Format f) { return f == Format::D32FS8; }   // the one place that says which depth buffers hold near = 1
+inline bool formatHasStencil(Format f) { return f == Format::D24S8 || f == Format::ReversedDepthStencil; }
+inline bool formatIsReversedDepth(Format f) { return f == Format::ReversedDepth || f == Format::ReversedDepthStencil; }     // 1 at the eye
+inline bool formatIsFloatDepth(Format f) { return f == Format::D32F || formatIsReversedDepth(f); }
 // What the layer turns round for a pass or pipeline whose depth format is reversed, so that the game goes on giving the depths of Direct3D 9. Stencil
 // compares are not depth compares: they stay.
 inline Compare reverseDepthCompare(Compare c)

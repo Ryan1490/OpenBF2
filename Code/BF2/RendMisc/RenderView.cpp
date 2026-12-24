@@ -611,12 +611,10 @@ Mat4* RenderView::getLinearProjectionMatrixPtr()
         m_matrix[5] = m_matrix[4];                         // sub_10030E80, the sixteen-float copy
         m_matrix[5].m[10] = 1.0f;                          // +0x1A4
         m_matrix[5].m[14] = -m_nearPlane;                  // +0x1B4 from +0x28
-        // [CHOSEN, not recovered] Core/DepthMode.h. The sky is at (z - near) / z, reversed near / z.
+        // [CHOSEN, not recovered] Core/DepthMode.h. Only the sky is drawn with this one. It is as far away as there is, which is what the depth buffer was
+        // cleared to: whoever wants to know where nothing but sky is asks the depth (Weather/WeatherDraw.cpp, drawSky).
         if (::bf2depth::reversed())
-        {
-            m_matrix[5].m[10] = 0.0f;
-            m_matrix[5].m[14] = m_nearPlane;
-        }
+            m_matrix[5].m[10] = m_matrix[5].m[14] = 0.0f;
 
         m_dirty428 &= ~2u;                                 // bit 1, see above
     }

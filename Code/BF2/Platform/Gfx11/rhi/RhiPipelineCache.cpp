@@ -366,7 +366,7 @@ void PipelineCache::warmUp(Device& device)
         desc.pixel = device.createShader(Stage::Pixel, pair.second->data(), pair.second->size());
         desc.elements = reflectInputs(pair.first->data(), pair.first->size(), names);
         desc.colorFormats[0] = Format::BGRA8;           // as nearly every draw, for a driver that looks at more than the shaders
-        desc.depthFormat = bf2depth::reversed() ? Format::D32FS8 : Format::D24S8;
+        desc.depthFormat = bf2depth::reversed() ? Format::ReversedDepth : Format::D24S8;
         const bool made = desc.vertex && desc.pixel && device.createPipeline(desc);
         lock.lock();
         ++(made ? warmed_ : cannot_);

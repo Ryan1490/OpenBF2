@@ -71,7 +71,8 @@ FormatInfo formatInfo(Format f)
     case Format::D24S8: return { DXGI_FORMAT_R24G8_TYPELESS, DXGI_FORMAT_R24_UNORM_X8_TYPELESS,
                                  DXGI_FORMAT_D24_UNORM_S8_UINT, 4, false };
     case Format::D32F: return { DXGI_FORMAT_R32_TYPELESS, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_D32_FLOAT, 4, false };
-    case Format::D32FS8: return { DXGI_FORMAT_R32G8X24_TYPELESS, DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS, DXGI_FORMAT_D32_FLOAT_S8X24_UINT, 8, false };
+    case Format::ReversedDepth: return { DXGI_FORMAT_R32_TYPELESS, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_D32_FLOAT, 4, false };
+    case Format::ReversedDepthStencil: return { DXGI_FORMAT_R32G8X24_TYPELESS, DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS, DXGI_FORMAT_D32_FLOAT_S8X24_UINT, 8, false };
     default: return { none, none, none, 0, false };
     }
 }
@@ -1153,7 +1154,7 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
     D3D12_CLEAR_VALUE clear = {};
     if (desc.usage & UsageDepthStencil) {
         clear.Format = f.depth;
-        clear.DepthStencil.Depth = 1.0f;
+        clear.DepthStencil.Depth = depthClearFor(1.0f, desc.format);
     } else {
         clear.Format = f.view;
         clear.Color[3] = desc.opaque ? 1.0f : 0.0f;

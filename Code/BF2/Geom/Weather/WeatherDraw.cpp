@@ -1262,6 +1262,8 @@ void markSky(bool begin)
         return;
     }
     dx9rend::stateManagerPush();
+    if (bf2depth::reversed())               // the depth tells the sky from the rest (openbf2_clouds.fx, SKY_PASS)
+        return;
     dx9rend::stateManagerSetRenderState(D3DRS_STENCILENABLE, TRUE);
     dx9rend::stateManagerSetRenderState(D3DRS_STENCILFUNC, D3DCMP_ALWAYS);
     dx9rend::stateManagerSetRenderState(D3DRS_STENCILREF, 128);
