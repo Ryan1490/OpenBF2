@@ -465,10 +465,16 @@ void SquadMember::updateMemberPos()
 #if DEDICATED && !defined(_MSC_VER)
     InformationManager* const vehicleManager=informationManager; // ELF 001B1AAE
     Information* const info=vehicleManager->getInformation(vehicle->getInformation(m_side+1));
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A squad may look at a vehicle that has no record yet".
+    if (!info)
+        return;
     InformationManager* const primaryManager=informationManager; // ELF 001B1AE9
     Information* const primary=primaryManager->getInformation(info->getPrimaryObject(m_side+1));
 #else
     Information* const info = informationManager->getInformation(vehicle->getInformation(m_side + 1));
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A squad may look at a vehicle that has no record yet".
+    if (!info)
+        return;
     Information* const primary = informationManager->getInformation(info->getPrimaryObject(m_side + 1));
 #endif
     if (primary && primary->getUnit())
