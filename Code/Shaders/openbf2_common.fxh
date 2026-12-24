@@ -46,9 +46,6 @@ float SurfaceDepth(float w)
 	#define WRITE_DEPTH(output, w)
 #endif
 
-// The z of a corner that is given on the screen, w = 1, as far away as there is.
-#define FARTHEST (OPENBF2_DEPTH == 2 ? 0.0 : 1.0)
-
 // ---- fog ----------------------------------------------------------------------------------------------
 
 float4 FogRange : fogRange;     // two lines over the distance: scale in xy, offset in zw

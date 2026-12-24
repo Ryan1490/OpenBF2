@@ -242,7 +242,7 @@ SkyVertex SkyCorner(float3 corner : POSITION)
 {
 	SkyVertex output;
 	corner.xy *= 1.02;                          // the outermost pixels too, which lie half outside
-	output.clip = float4(corner.xy, FARTHEST, 1.0);
+	output.clip = float4(corner.xy, 1.0, 1.0);
 	output.way = WeatherRays[0].xyz * corner.x + WeatherRays[1].xyz * corner.y + WeatherRays[2].xyz;
 	output.pixel = corner.xy * 0.5 / CloudTexel.xy;
 	return output;
