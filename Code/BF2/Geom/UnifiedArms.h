@@ -46,6 +46,22 @@ inline bool align(Mat4& dst,V from,V to) {
         putRow(dst,j,shoulders1p::rotate(axisOf(dst,j),sine,1/(1+c)));
     return true;
 }
+// The authored thumbs sit on opposite local X axes. Build a common
+// palm basis from the knuckles instead of copying a bind-pose wrist roll.
+inline bool palm(const Mat4* rig,int wrist,int index,int ring,Mat4& frame) {
+    V side=sub(pos(rig[index]),pos(rig[ring]));
+    V ahead=sub(mul(add(pos(rig[index]),pos(rig[ring])),.5f),pos(rig[wrist]));
+    const float span=length(side);
+    if (!(span>.012f && span<.15f)) return false;
+    side=mul(side,1/span);
+    ahead=sub(ahead,mul(side,dot(ahead,side)));
+    const float reach=length(ahead);
+    if (!(reach>.025f && reach<.24f)) return false;
+    ahead=mul(ahead,1/reach);
+    frame=rig[wrist];
+    putRow(frame,0,side); putRow(frame,4,ahead); putRow(frame,8,cross(side,ahead));
+    return true;
+}
 // Only a complete support chain may detach the hand. A head-only
 // gesture, an unknown layout or a non-rigid transform leaves the grip.
 struct SupportPose {
@@ -63,6 +79,9 @@ struct SupportPose {
         Layer full=action;
         full.weight=1;
         if (!apply(posed,full)) return false;
+        Mat4 hand{},base{},target{};
+        if (!palm(ref,7,12,16,hand) || !palm(body,20,24,21,base) ||
+            !palm(posed,20,24,21,target)) return false;
         const float w=action.weight;
         for (int i=2;i<=27;++i) {
             if (!rigid(live[i]) || !rigid(ref[i])) return false;
@@ -74,18 +93,18 @@ struct SupportPose {
                 Mat4 bind=ref[i];
                 if (i<7 && !align(bind,sub(pos(ref[i+1]),pos(ref[i])),
                                        sub(pos(body[src+1]),pos(body[src])))) return false;
-                const Mat4 world=carry(bind,body[src],posed[src]);
+                const Mat4 world=i==7?carry(ref[i],hand,target):carry(bind,body[src],posed[src]);
                 const Mat4 view=carry(world,ref[0],live[0]);
                 axes(out,blend(rotation(live[i]),rotation(view),w));
-            } else if (i%4!=3) {
-                // Thumb, pointing finger and the three fingers that curl
-                // together on the low-detail hand. End sites follow only.
+            } else if (i%4!=3 && full.count==16) {
+                // Three low-detail fingers drive five, keeping all 1P
+                // offsets and end sites. Retain the twist of the receiver.
                 const int src=(i<12?27:i<16?24:21)+i%4;
-                const int base=parent(src);
-                const Mat4 zero=carry(body[src],body[base],posed[base]);
-                const Mat4 delta=carry(ref[i],zero,posed[src]);
-                const Mat4 target=carry(delta,ref[p],bones[p-2]);
-                axes(out,blend(rotation(out),rotation(target),w));
+                Mat4 finger=carry(ref[i],hand,base);
+                if (!align(finger,axisOf(finger,4),axisOf(body[src],4))) return false;
+                const Mat4 world=carry(finger,body[src],posed[src]);
+                const Mat4 view=carry(world,ref[0],live[0]);
+                axes(out,blend(rotation(live[i]),rotation(view),w));
             }
             if (!rigid(out)) return false;
         }
