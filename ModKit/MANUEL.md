@@ -80,17 +80,19 @@ Pour en ajouter un, un `.con` et un `.tweak` :
 
 ```
 rem MissileControlObject.con
-ObjectTemplate.create RemoteControlledObject MissileControlObject
+ObjectTemplate.create CommanderAsset MissileControlObject
 ObjectTemplate.rcType RCStrike
 include MissileControlObject.tweak
 
 rem MissileControlObject.tweak
-ObjectTemplate.activeSafe RemoteControlledObject MissileControlObject
+ObjectTemplate.activeSafe CommanderAsset MissileControlObject
 ObjectTemplate.asset.name "Missile de croisière"
 ObjectTemplate.asset.post RCSatellite
 ObjectTemplate.asset.projectile mon_missile
 ObjectTemplate.asset.reloadTime 300
 ```
+
+La classe `CommanderAsset` n'existe que dans OpenBF2. Le jeu d'origine passe ces lignes, et un joueur qui n'a pas votre fichier reste d'accord avec les autres sur tout le reste : le moyen appartient au serveur.
 
 | `ObjectTemplate.rcType` | Effet |
 |---|---|

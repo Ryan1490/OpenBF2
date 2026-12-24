@@ -64,16 +64,16 @@ that time before he fires. `start` is where the dial stands at first, and what t
 
 ## Add one
 
-A template of the class `RemoteControlledObject`, as the artillery of the game has one, with a type that says what it does:
+A template of the class `CommanderAsset`, beside those of the game's artillery and drone, with a type that says what it does:
 
 ```
 rem Weapons/common/RemoteControlledObjects/MissileControlObject.con
-ObjectTemplate.create RemoteControlledObject MissileControlObject
+ObjectTemplate.create CommanderAsset MissileControlObject
 ObjectTemplate.rcType RCStrike
 include MissileControlObject.tweak
 
 rem Weapons/common/RemoteControlledObjects/MissileControlObject.tweak
-ObjectTemplate.activeSafe RemoteControlledObject MissileControlObject
+ObjectTemplate.activeSafe CommanderAsset MissileControlObject
 ObjectTemplate.asset.name "Cruise missile"
 ObjectTemplate.asset.post RCSatellite
 ObjectTemplate.asset.projectile my_cruise_missile
@@ -82,6 +82,10 @@ ObjectTemplate.asset.delay 6
 ObjectTemplate.asset.reloadTime 300
 ObjectTemplate.asset.safe 120
 ```
+
+**Why a class of its own.** Battlefield 2 numbers its templates in the order in which it reads them, and a server speaks of them by these numbers. `CommanderAsset` is a class that only OpenBF2 has: the original game makes nothing of it, and
+OpenBF2 counts it apart. So one player with this file, one without it and one with the original game still mean the same by every other number, and the asset is the server's: it tells each commander what he has. A type of the table below on
+a `RemoteControlledObject` is refused, and `OpenBF2.log` tells it. Whatever the asset throws or drops is a template of the mod like all others, which every player needs.
 
 **It needs a building**, like the drone its trailer: destroyed, the asset is gone until somebody repairs it. Which one, there are three ways to say:
 
@@ -120,7 +124,7 @@ server says. A client of the original game still gets the enemies in it, as befo
   the original game went on until its time was up.
 
 ```
-ObjectTemplate.create RemoteControlledObject HighDroneControlObject
+ObjectTemplate.create CommanderAsset HighDroneControlObject
 ObjectTemplate.rcType RCRecon
 ObjectTemplate.asset.name "High altitude"
 ObjectTemplate.asset.post RCUav
@@ -161,7 +165,7 @@ stands in the circle, and its missiles find nothing; enemies near enough to be i
 [ParadropControlObject.con and .tweak](../ModKit/Objects/Weapons/common/RemoteControlledObjects/ParadropControlObject.tweak) of ModKit:
 
 ```
-ObjectTemplate.create RemoteControlledObject ParadropControlObject
+ObjectTemplate.create CommanderAsset ParadropControlObject
 ObjectTemplate.rcType RCParadrop
 ObjectTemplate.asset.post none
 ObjectTemplate.asset.height 200
@@ -189,7 +193,7 @@ ObjectTemplate.asset.reloadTime 180
 Nothing of the kind in the original, so there is none before a mod writes one:
 
 ```
-ObjectTemplate.create RemoteControlledObject GunshipControlObject
+ObjectTemplate.create CommanderAsset GunshipControlObject
 ObjectTemplate.rcType RCGunship
 ObjectTemplate.asset.name "AC-130"
 ObjectTemplate.asset.body my_ac130

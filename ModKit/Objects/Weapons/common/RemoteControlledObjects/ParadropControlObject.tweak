@@ -1,4 +1,4 @@
-ObjectTemplate.activeSafe RemoteControlledObject ParadropControlObject
+ObjectTemplate.activeSafe CommanderAsset ParadropControlObject
 ObjectTemplate.asset.post none
 ObjectTemplate.asset.name command.asset.paradrop
 ObjectTemplate.asset.hint command.paradrop.hint

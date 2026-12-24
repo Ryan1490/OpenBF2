@@ -14,7 +14,7 @@ ObjectTemplate.asset.radius 70
 ObjectTemplate.asset.reloadTime 180
 
 rem ---- a dive bomber: two bombs, steep
-ObjectTemplate.create RemoteControlledObject DiveControlObject
+ObjectTemplate.create CommanderAsset DiveControlObject
 ObjectTemplate.saveInSeparateFile 1
 ObjectTemplate.rcType RCStrike
 ObjectTemplate.asset.name "Dive bombers"
@@ -30,7 +30,7 @@ ObjectTemplate.asset.safe 150
 ObjectTemplate.asset.reloadTime 240
 
 rem ---- a level bomber: a row of bombs over a wide place
-ObjectTemplate.create RemoteControlledObject CarpetControlObject
+ObjectTemplate.create CommanderAsset CarpetControlObject
 ObjectTemplate.saveInSeparateFile 1
 ObjectTemplate.rcType RCStrike
 ObjectTemplate.asset.name "Bombers"
@@ -47,7 +47,7 @@ ObjectTemplate.asset.charges 2
 ObjectTemplate.asset.reloadTime 600
 
 rem ---- a reconnaissance plane: what it sees comes late and is only for the commander. my_storch is a UAVVehicle; "none" flies unseen
-ObjectTemplate.create RemoteControlledObject ScoutControlObject
+ObjectTemplate.create CommanderAsset ScoutControlObject
 ObjectTemplate.saveInSeparateFile 1
 ObjectTemplate.rcType RCRecon
 ObjectTemplate.asset.name "Reconnaissance"
@@ -63,7 +63,7 @@ ObjectTemplate.asset.radar radarSweepTime 8
 ObjectTemplate.asset.reloadTime 120
 
 rem ---- paratroopers: lower, more of them, for the whole side. A round parachute hardly carries anybody ahead
-ObjectTemplate.activeSafe RemoteControlledObject ParadropControlObject
+ObjectTemplate.activeSafe CommanderAsset ParadropControlObject
 ObjectTemplate.asset.name "Paratroopers"
 ObjectTemplate.asset.who team
 ObjectTemplate.asset.places 12

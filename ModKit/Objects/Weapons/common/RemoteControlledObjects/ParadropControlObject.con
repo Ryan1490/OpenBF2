@@ -1,5 +1,5 @@
 rem A place where men of the side come to life for a while, by parachute. It needs nothing that stands.
-ObjectTemplate.create RemoteControlledObject ParadropControlObject
+ObjectTemplate.create CommanderAsset ParadropControlObject
 ObjectTemplate.saveInSeparateFile 1
 ObjectTemplate.rcType RCParadrop
 include ParadropControlObject.tweak
