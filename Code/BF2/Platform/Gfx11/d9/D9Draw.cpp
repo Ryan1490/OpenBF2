@@ -937,20 +937,8 @@ const bf2rhi::PipelineRef& Device::drawPipeline(const DWORD (&rs)[256], const bf
                               rs[D3DRS_COLORWRITEENABLE3] };
     for (int i = 0; i < 4; ++i) {
         d.blend.writeMask[i] = static_cast<uint8_t>(writes[i] & 15);
-        // [CHOSEN, not recovered] An X8 target has no alpha: its place is left alone, or, where nobody sees what it holds (opaqueWhenRead), written with the
-        // colour. A draw that leaves out a part of the pixel takes an RTX 4070 Ti 40 % longer with 4 or 8 samples, and D3D9 has no such part.
-        if (!((x8Mask >> i) & 1)) continue;
-        d.blend.writeMask[i] &= 7;
-        static const bool kept = std::getenv("BF2_DX_KEEPALPHA") != nullptr;      // [TEMP] to compare
-        if (d.blend.writeMask[i] == 7 && !kept && gpuRef_->opaqueWhenRead()) d.blend.writeMask[i] = 15;
-    }
-    if (d.blend.enable && (x8Mask & 1)) {       // the alpha there is, for D3D9, is 1
-        const auto known = [](bf2rhi::Blend b) {
-            return b == bf2rhi::Blend::DestAlpha ? bf2rhi::Blend::One
-                 : b == bf2rhi::Blend::InvDestAlpha || b == bf2rhi::Blend::SrcAlphaSat ? bf2rhi::Blend::Zero : b;
-        };
-        d.blend.src = known(d.blend.src);
-        d.blend.dst = known(d.blend.dst);
+        // an X8 target keeps alpha 1, so blending with destination alpha behaves as on D3D9
+        if ((x8Mask >> i) & 1) d.blend.writeMask[i] &= 7;
     }
 
     for (uint32_t i = 0; i < pass.colorCount; ++i)

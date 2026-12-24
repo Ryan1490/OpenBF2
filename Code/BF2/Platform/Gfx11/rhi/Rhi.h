@@ -169,7 +169,7 @@ struct TextureDesc {
     uint32_t usage = UsageSampled;
     uint32_t samples = 1; // 2..8: multisampled render target / depth buffer; a backend that cannot do it ignores this (see supportedSamples)
     bool light = false;   // BGRA8 with samples: copyTexture and readTexture put them together in the light that the numbers stand for (sRGB), not as numbers
-    bool opaque = false;  // a target whose alpha is 1 whatever is drawn; it is cleared to 1 as well. See Device::opaqueWhenRead
+    bool opaque = false;  // a target whose alpha is 1 whatever is drawn; it is cleared to 1 as well
 };
 struct Region { uint32_t level = 0, face = 0, x = 0, y = 0, z = 0, width = 0, height = 0, depth = 1; };
 struct Viewport { float x = 0, y = 0, width = 0, height = 0, minDepth = 0, maxDepth = 1; };
@@ -337,8 +337,6 @@ public:
     virtual uint64_t frameNumber() const = 0;
     // The sample count a back buffer of `format` can really use: `requested` or the next lower supported one, 1 = none.
     virtual uint32_t supportedSamples(Format format, uint32_t requested) { (void)format; (void)requested; return 1; }
-    // Whether shaders read 1 as the alpha of a texture described as opaque, whatever it holds. Draws may then write it.
-    virtual bool opaqueWhenRead() const { return false; }
     virtual ShaderRef createShader(Stage stage, const void* bytecode, size_t size) = 0;
     virtual PipelineRef createPipeline(const PipelineDesc& desc) = 0;
     virtual SamplerRef createSampler(const SamplerState& state) = 0;

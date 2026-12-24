@@ -92,9 +92,9 @@ void setShaderCache(const std::string& folder)
 }
 
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
-                bf2fx::Bytes& bytecode, std::string& error, bool toRead)
+                bf2fx::Bytes& bytecode, std::string& error, bool toRead, bool strict)
 {
-    const UINT flags = compileFlags(stage) | (toRead ? D3DCOMPILE_SKIP_OPTIMIZATION : 0);
+    const UINT flags = compileFlags(stage) | (toRead ? D3DCOMPILE_SKIP_OPTIMIZATION : 0) | (strict ? D3DCOMPILE_IEEE_STRICTNESS : 0);
     const std::string cached = g_cache.empty() ? std::string() : cacheName(source, entry, stage, flags);
     if (!cached.empty() && readCached(cached, bytecode)) return true;
     // Effects are compiled ahead by a dozen threads, and variants of one effect ask for the same shader at the same time: one makes it, the others wait.
@@ -124,8 +124,13 @@ bool compileSm5(const std::string& source, const std::string& entry, uint32_t st
     LARGE_INTEGER started = {};
     if (timed) QueryPerformanceCounter(&started);
     // Backwards compatibility lets the SM1-SM3 source (tex2D, COLOR/POSITION semantics) compile as SM5.
-    const HRESULT hr = D3DCompile(source.data(), source.size(), "effect", nullptr, nullptr, entry.c_str(),
-                                  sm5Profile(stage), flags, 0, &code, &log);
+    HRESULT hr = D3DCompile(source.data(), source.size(), "effect", nullptr, nullptr, entry.c_str(),
+                            sm5Profile(stage), flags, 0, &code, &log);
+    if (FAILED(hr) && toRead) {         // some loops and array reads are only possible once they are worked out
+        if (log) { log->Release(); log = nullptr; }
+        hr = D3DCompile(source.data(), source.size(), "effect", nullptr, nullptr, entry.c_str(),
+                        sm5Profile(stage), flags & ~D3DCOMPILE_SKIP_OPTIMIZATION, 0, &code, &log);
+    }
     if (timed) {
         LARGE_INTEGER ended, hz;
         QueryPerformanceCounter(&ended);
@@ -242,7 +247,10 @@ bool Sm5Backend::compileJob(const bf2fx::ShaderJob& job, const std::string& shad
         if (!translatePs1(d3d9, 0, hlsl, error)) return false;
         return compileSm5(hlsl, "main", job.stage, bytecode, error, true);
     }
-    return compileSm5(kD3d9Math + shaderText + job.wrapper, job.entry, job.stage, bytecode, error, job.stage == bf2fx::PixelShader);    // drawn as linked
+    // It is drawn as linked. source() finds it again by its code, and only a pixel shader of version 1 has its constants limited then: the same function compiled
+    // for a later version too is not the same code, for this one is strict.
+    const bool pixel = job.stage == bf2fx::PixelShader;
+    return compileSm5(kD3d9Math + shaderText + job.wrapper, job.entry, job.stage, bytecode, error, pixel, pixel && job.profile.compare(0, 5, "ps_1_") == 0);
 }
 
 bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& varyings, const PostProcess& post,

@@ -380,7 +380,6 @@ public:
         if (now || all || eventWaits_ || (worked_ && fence_->GetCompletedValue() >= parts_[0])) execute();
     }
     bool worksInSubmit() const override { return true; }
-    bool opaqueWhenRead() const override { return true; }
     bool makesWholePipelines() const override { return true; }
     bool resolvesDepth() const override { return true; }     // ID3D12GraphicsCommandList1, Windows 10 of 2017
     size_t uploadMemory() const override
@@ -1115,8 +1114,7 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
     }
     D3D12_SHADER_RESOURCE_VIEW_DESC v = {};
     v.Format = f.view;
-    v.Shader4ComponentMapping = !desc.opaque ? D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING
-        : D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(0, 1, 2, D3D12_SHADER_COMPONENT_MAPPING_FORCE_VALUE_1);      // opaqueWhenRead
+    v.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     if (volume) {
         v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
         v.Texture3D.MipLevels = desc.levels;
@@ -1338,7 +1336,6 @@ bool D3D12Device::newSamplerHeap()
     return check(device_->CreateDescriptorHeap(&d, IID_PPV_ARGS(&samplerHeap_)), "sampler heap");
 }
 
-// The first `count` textures: a shader reads no further, and what lies behind them in the heap does not matter.
 D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::samplerTable(Sampler* const* samplers)
 {
     uint64_t ids[TableSize];

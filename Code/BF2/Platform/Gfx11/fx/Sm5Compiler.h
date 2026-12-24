@@ -20,8 +20,9 @@ void setShaderCache(const std::string& folder);
 
 // Compiles `source` (effect text plus wrapper) at `entry`. Returns false with the compiler log.
 // `toRead`: nobody draws with it, it is only asked for its constants and textures. Without optimisation those are the same, and it takes a third of the time.
+// `strict`: a pixel shader that keeps to the rules of IEEE, as vertex shaders do.
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
-                bf2fx::Bytes& bytecode, std::string& error, bool toRead = false);
+                bf2fx::Bytes& bytecode, std::string& error, bool toRead = false, bool strict = false);
 
 // Constant buffer bytes of a shader this backend reflected, from the runtime's register values.
 // Shader::uniforms holds one entry per variable: kind = FX type (1 bool, 2 int, 3 float), index = byte offset in

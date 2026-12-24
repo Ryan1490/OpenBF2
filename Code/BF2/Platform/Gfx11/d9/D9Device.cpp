@@ -373,11 +373,11 @@ HRESULT Direct3D::CheckDeviceFormat(UINT, D3DDEVTYPE, D3DFORMAT, DWORD usage, D3
 HRESULT Direct3D::CheckDeviceMultiSampleType(UINT, D3DDEVTYPE, D3DFORMAT, BOOL, D3DMULTISAMPLE_TYPE type, DWORD* quality)
 {
     if (quality) *quality = 1;
-    // Multisampling applies to the back buffer and its auto depth buffer only (the device clamps the count to what the GPU
-    // supports; a backend without it renders without AA and logs that). BF2_DX_MSAA=0 offers "none" only.
+    // 2, 4 and 8 samples, as the drivers of Direct3D 9. The device does without where the card has fewer for a back buffer (Reset); a target or a depth buffer
+    // of another count is refused (sampledSurface). BF2_DX_MSAA=0 offers "none" only.
     static const bool off = [] { const char* v = std::getenv("BF2_DX_MSAA"); return v && v[0] == '0' && !v[1]; }();
     if (type == D3DMULTISAMPLE_NONE) return D3D_OK;
-    return !off && type >= D3DMULTISAMPLE_2_SAMPLES && type <= D3DMULTISAMPLE_8_SAMPLES ? D3D_OK : D3DERR_NOTAVAILABLE;
+    return !off && (type == D3DMULTISAMPLE_2_SAMPLES || type == D3DMULTISAMPLE_4_SAMPLES || type == D3DMULTISAMPLE_8_SAMPLES) ? D3D_OK : D3DERR_NOTAVAILABLE;
 }
 
 HRESULT Direct3D::CheckDepthStencilMatch(UINT, D3DDEVTYPE, D3DFORMAT, D3DFORMAT, D3DFORMAT) { return D3D_OK; }
@@ -887,7 +887,6 @@ Device::~Device()
     state = State();
     early_.reset();
     list_.reset();
-    between_.reset();
     resetEmitted();
     for (auto& v : fixedVertex_) v.second->Release();
     for (auto& v : fixedPixel_) v.second->Release();
@@ -1475,9 +1474,6 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
     // anything else (sub-rectangle, scaling) resolves to a temporary single-sample image that then acts as the source.
     ImageRef sourceImage = from->image;
     uint32_t sourceFace = from->face, sourceLevel = from->level;
-    // [CHOSEN, not recovered] What an X8 image holds in the place of an alpha is not for others to see (drawPipeline). Into an image with alpha it is drawn: 1.
-    const bool drawn = from->image->d3dFormat == D3DFMT_X8R8G8B8 && to->image->d3dFormat != D3DFMT_X8R8G8B8 && gpuRef_->opaqueWhenRead() &&
-                       (to->image->texture->usage & bf2rhi::UsageRenderTarget);
     {
         const Level& m = from->image->at(from->face, from->level);
         if (from->image->texture->samples > 1) {
@@ -1488,13 +1484,11 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
                                             toRect->bottom == static_cast<LONG>(to->image->at(to->face, to->level).height)));
             const bool direct = whole && m.width == to->image->at(to->face, to->level).width &&
                                 m.height == to->image->at(to->face, to->level).height &&
-                                from->image->texture->format == to->image->texture->format && to->image->texture->samples == 1 && !drawn &&
+                                from->image->texture->format == to->image->texture->format && to->image->texture->samples == 1 &&
                                 (!(from->image->usage & D3DUSAGE_DEPTHSTENCIL) || gpuRef_->resolvesDepth());
             if (!direct) {
                 if (from->image->usage & D3DUSAGE_DEPTHSTENCIL) { log("StretchRect: partial copy from a multisampled depth surface is not supported"); return D3DERR_INVALIDCALL; }
-                if (!between_ || between_->d3dFormat != from->image->d3dFormat || between_->at(0, 0).width != m.width || between_->at(0, 0).height != m.height)
-                    between_ = createImage(m.width, m.height, 1, 1, 1, D3DUSAGE_RENDERTARGET, from->image->d3dFormat, D3DPOOL_DEFAULT);
-                const ImageRef temp = between_;
+                ImageRef temp = createImage(m.width, m.height, 1, 1, 1, D3DUSAGE_RENDERTARGET, from->image->d3dFormat, D3DPOOL_DEFAULT);
                 if (!temp || !temp->texture) return D3DERR_INVALIDCALL;
                 bf2rhi::Region all;
                 list_.copyTexture(temp->texture, all, from->image->texture, all);
@@ -1512,7 +1506,7 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
     if (toRect) w = *toRect;
     const bool sameSize = r.right - r.left == w.right - w.left && r.bottom - r.top == w.bottom - w.top;
     const bool depth = (sourceImage->usage & D3DUSAGE_DEPTHSTENCIL) != 0;
-    if (sameSize && sourceImage->texture->format == to->image->texture->format && to->image->texture->samples == 1 && !drawn) {
+    if (sameSize && sourceImage->texture->format == to->image->texture->format && to->image->texture->samples == 1) {
         bf2rhi::Region src, dst;
         src.face = sourceFace;
         src.level = sourceLevel;
@@ -1883,7 +1877,6 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     }
     for (Target& t : targets_) setTarget(t, nullptr);
     setTarget(depth_, nullptr);
-    between_.reset();
     if (backBuffer_) backBuffer_->Release();
     if (autoDepth_) autoDepth_->Release();
     backBuffer_ = autoDepth_ = nullptr;
@@ -2739,7 +2732,7 @@ HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
         return S_OK;
     }
     uint64_t data[2] = {};
-    if (!device->gpu().queryAnswer(query, data, sizeof data)) {
+    if (device->deferredDraws() || !device->gpu().queryAnswer(query, data, sizeof data)) {      // deferred: nothing tells when the list has been replayed
         // The submit thread may be replaying a list; the draw thread does not wait for it (it can be a whole chunk): the answer is
         // "not ready" and the engine asks again. Without the submit thread the lock is never taken by anyone else.
         std::unique_lock<std::mutex> gpu(device->gpuMutex(), std::try_to_lock);

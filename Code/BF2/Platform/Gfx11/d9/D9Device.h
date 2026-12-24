@@ -318,6 +318,7 @@ public:
     uint64_t sentLists() const { return sentLists_; }    // lists handed to the graphics card so far (draw thread)
     std::atomic<uint64_t> timestampRate{ 0 };            // how fast the card's clock runs, as of the last disjoint query that was answered
     // Whether the submit thread has come to the end of that list: before, an answer to a question in it belongs to an earlier one.
+    bool deferredDraws() const { return deferred_; }
     bool listReplayed(uint64_t list) const { return !async_ || deferred_ || replayedLists_.load(std::memory_order_acquire) > list; }
     void sendEvent();
     void sendUploads();                          // after a texture was written into the list
@@ -789,7 +790,6 @@ private:
     bf2rhi::TextureRef swapTexture_;
     SwapChain* swapChain_ = nullptr;
     Target targets_[4];
-    ImageRef between_;                                // StretchRect: the samples of a picture put together, on their way to an image of another size or format
     Target depth_;
     D3DGAMMARAMP gamma_ = {};
     bf2rhi::PipelineCache pipelines_;
