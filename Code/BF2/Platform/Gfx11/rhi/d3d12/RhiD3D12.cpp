@@ -101,12 +101,12 @@ const D3D12_RESOURCE_STATES kVertexRead = static_cast<D3D12_RESOURCE_STATES>(
     D3D12_RESOURCE_STATE_VERTEX_AND_CONSTANT_BUFFER | D3D12_RESOURCE_STATE_INDEX_BUFFER);
 
 enum : uint32_t {
-    TableSize = MaxTextures, ViewHeapSize = 65536, SamplerHeapSize = 2048, QueryHeapSize = 8192,
+    TableSize = MaxTextures, VertexTextures = 4, ViewHeapSize = 65536, SamplerHeapSize = 2048, QueryHeapSize = 8192,
     UploadPageSize = 4u << 20, DrawsPerExecute = 2000, SwapBuffers = 2, MaxSwapBuffers = 4
 };
-enum : uint32_t { // root parameters
-    RootVertexConstants = 0, RootPixelConstants = 4, RootVertexViews = 8, RootPixelViews = 9,
-    RootVertexSamplers = 10, RootPixelSamplers = 11, RootCount = 12
+enum : uint32_t { // root parameters: one for each texture a shader may read (Direct3D 9 has four for a vertex shader)
+    RootVertexConstants = 0, RootPixelConstants = 4, RootPixelViews = 8, RootVertexViews = RootPixelViews + TableSize,
+    RootVertexSamplers = RootVertexViews + VertexTextures, RootPixelSamplers, RootCount
 };
 
 uint32_t align(uint32_t value, uint32_t to) { return (value + to - 1) / to * to; }
@@ -199,18 +199,35 @@ private:
     }
 };
 
+// [CHOSEN, not recovered] Every texture has one place, for good, in the heap that the shaders read, and a draw says where each of its textures is. Before, a
+// table was put together for each set of textures, with the same one in many places, and a card looks up every place anew: a draw that changed its set cost an
+// RTX 4070 Ti 0.17 us and a GeForce 940MX 1.4 us more than one that did not, now half of it.
+struct ViewPlaces {
+    ComPtr<ID3D12DescriptorHeap> heap;
+    D3D12_CPU_DESCRIPTOR_HANDLE cpu = {};
+    uint32_t step = 0, next = 1;            // 0: no texture
+    std::vector<uint32_t> free;
+    uint32_t take()
+    {
+        if (!free.empty()) { const uint32_t place = free.back(); free.pop_back(); return place; }
+        return next < ViewHeapSize ? next++ : 0;
+    }
+    D3D12_CPU_DESCRIPTOR_HANDLE at(uint32_t place) const { return { cpu.ptr + static_cast<SIZE_T>(place) * step }; }
+};
+
 struct Graveyard {
     std::mutex lock;
     BufferHeaps heaps;
+    ViewPlaces views;
     uint64_t next = 1; // the fence value that covers everything recorded so far
     bool closed = false; // the device is gone and idle
-    struct Item { uint64_t fence; BufferHeaps::Place place; ComPtr<IUnknown> object; };        // the heap goes after what lies in it
+    struct Item { uint64_t fence; BufferHeaps::Place place; ComPtr<IUnknown> object; uint32_t view; };        // the heap goes after what lies in it
     std::vector<Item> items;
 
-    void bury(IUnknown* object, const BufferHeaps::Place& place = BufferHeaps::Place())
+    void bury(IUnknown* object, const BufferHeaps::Place& place = BufferHeaps::Place(), uint32_t view = 0)
     {
         std::lock_guard<std::mutex> guard(lock);
-        if (object && !closed) items.push_back({ next, place, object });
+        if (object && !closed) items.push_back({ next, place, object, view });
     }
     void collect(uint64_t done)
     {
@@ -220,6 +237,7 @@ struct Graveyard {
             if (i.fence > done) { if (&items[kept] != &i) items[kept] = std::move(i); ++kept; continue; }
             i.object.Reset();
             if (i.place.pages) heaps.give(i.place);
+            if (i.view) views.free.push_back(i.view);
         }
         items.resize(kept);
     }
@@ -252,9 +270,13 @@ struct D3D12Buffer : Buffer {
 struct D3D12Texture : Texture {
     ComPtr<ID3D12Resource> resource;
     D3D12_RESOURCE_STATES rest = kShaderRead;
+    // [CHOSEN, not recovered] A target in one piece stays in the state of its last use until the next one needs another. Taken back to its rest state at the end
+    // of every pass, a picture without antialiasing and its depth were expanded each time, and a frame has some ten passes over them.
+    bool follows = false;
+    D3D12_RESOURCE_STATES now = kShaderRead;
     ComPtr<ID3D12Resource> light;     // TextureDesc::light: one sample for each pixel, on the way to a typed image; rests as RESOLVE_DEST
-    PoolRef views, targetViews, depthViews;
-    D3D12_CPU_DESCRIPTOR_HANDLE view = {};
+    PoolRef targetViews, depthViews;
+    uint32_t place = 0;               // ViewPlaces
     std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> targets, depths; // face * levels + level
     std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> depthsReadOnly;  // the same, D3D12_DSV_FLAG_READ_ONLY_*: depth test, no write, readable as a shader resource
     // the swap chain's back buffer: resource and target view follow the current index
@@ -267,9 +289,8 @@ struct D3D12Texture : Texture {
     ~D3D12Texture() override
     {
         // the swap chain's buffers must go at once, or ResizeBuffers fails; the device is idle then
-        if (graveyard && !swap) graveyard->bury(resource.Get());
+        if (graveyard && !swap) graveyard->bury(resource.Get(), BufferHeaps::Place(), place);
         if (graveyard && light) graveyard->bury(light.Get());
-        if (views) views->give(view);
         if (targetViews)
             for (const auto& h : swap ? std::vector<D3D12_CPU_DESCRIPTOR_HANDLE>(bufferViews, bufferViews + bufferCount)
                                       : targets) targetViews->give(h);
@@ -362,6 +383,7 @@ public:
         if (now || all || eventWaits_ || (worked_ && fence_->GetCompletedValue() >= parts_[0])) execute();
     }
     bool worksInSubmit() const override { return true; }
+    bool opaqueWhenRead() const override { return true; }
     bool makesWholePipelines() const override { return true; }
     bool resolvesDepth() const override { return true; }     // ID3D12GraphicsCommandList1, Windows 10 of 2017
     size_t uploadMemory() const override
@@ -392,17 +414,13 @@ private:
                  UINT subresource = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES);
     void beginSegment(D3D12Query& query);
     void endSegment(D3D12Query& query);
-    D3D12_GPU_DESCRIPTOR_HANDLE viewTable(Texture* const* textures, uint32_t count = TableSize);
     // Parallel recording (BF2_DX12_PARALLEL=<workers>, default 0 = off). These take resourceLock_ while lists record at once.
-    D3D12_GPU_DESCRIPTOR_HANDLE viewTableShared(Texture* const* textures, ID3D12DescriptorHeap*& heap);
     D3D12_GPU_DESCRIPTOR_HANDLE samplerTableShared(Sampler* const* samplers, ID3D12DescriptorHeap*& heap);
-    ID3D12DescriptorHeap* currentViewHeapShared();
     ID3D12DescriptorHeap* samplerHeapShared();
     bool updateDynamic(D3D12Buffer& b, uint32_t offset, const void* data, uint32_t size, bool discard);
     void recordParallel(const CommandList* const* lists, size_t count, const std::vector<size_t>& groupStart);
     bool ensureRecorders(size_t count);
     D3D12_GPU_DESCRIPTOR_HANDLE samplerTable(Sampler* const* samplers);
-    ID3D12DescriptorHeap* currentViewHeap();
     bool newSamplerHeap();
     void releaseChain();
 
@@ -414,9 +432,6 @@ private:
     uint64_t signalled_ = 0;
     uint64_t parts_[2] = {};        // what the last two parts signalled, the older one first
     bool worked_ = false;           // the open list draws, clears or copies pictures
-    // A card of the first binding tier (Intel up to the fifth generation, the first NVIDIA cards with Direct3D 12) wants a view at every place of a table
-    // when a draw runs, those the shader never reads included. The others are given what the shader reads. BF2_DX_WHOLETABLES=1 fills them on every card.
-    bool wholeTables_ = true;
     bool eventWaits_ = false;       // and somebody will ask whether the card has come to a place in it
     ComPtr<ID3D12GraphicsCommandList> list_;
     bool open_ = false;
@@ -452,8 +467,9 @@ private:
     ComPtr<ID3D12RootSignature> root_;
     GraveyardRef graveyard_ = std::make_shared<Graveyard>();
 
-    PoolRef views_, targetViews_, depthViews_, samplers_;
-    D3D12_CPU_DESCRIPTOR_HANDLE nullView_ = {}, nullSampler_ = {};
+    PoolRef targetViews_, depthViews_, samplers_;
+    D3D12_CPU_DESCRIPTOR_HANDLE nullSampler_ = {};
+    D3D12_GPU_DESCRIPTOR_HANDLE viewsAt_ = {};              // the start of graveyard_->views.heap, as the card sees it
     uint32_t viewStep_ = 0, samplerStep_ = 0;
     ComPtr<ID3D12DescriptorHeap> samplerHeap_;
     uint32_t samplerUsed_ = 0;
@@ -471,26 +487,24 @@ private:
     double gpuBusy_ = 0, gpuLongest_ = 0, gpuGap_ = 0;
     uint64_t gpuLists_ = 0, gpuReports_ = 0;
     static constexpr uint32_t GpuTimeSlots = 512;
+    struct Asked { uint64_t draws, indices, fromMemory, indicesFromMemory, blocks, blockBytes, textures, pipelines, passes, barriers, vertexViews; } asked_ = {};
+    struct Memory { uint64_t draws = 0, vertices = 0, instances = 0; };
+    std::map<std::pair<uint32_t, uint32_t>, Memory> memory_;      // [TEMP] dynamic buffers that draws read, by size and stride      // [TEMP] with it: what the draws ask for
     uint32_t occlusionNext_ = 0, timestampNext_ = 0;
+    // [CHOSEN, not recovered] The answers that the open list has got, to be copied at its end. A copy in the middle of a picture makes the card finish all it has begun.
+    std::vector<uint32_t> occlusionsEnded_, timestampsEnded_;
+    void copyAnswers();
     std::vector<std::shared_ptr<Object>> running_;    // occlusion queries between begin and end
     std::vector<std::shared_ptr<Object>> unexecuted_; // ended queries waiting for the next execute
 
     std::mutex pendingLock_;
     std::vector<std::pair<std::shared_ptr<D3D12Buffer>, std::vector<uint8_t>>> pending_; // initial data of static buffers
     uint64_t openList_ = 1;                   // the number of the open command list; the state of a buffer (D3D12Buffer::state) ends with it
-    // [CHOSEN, not recovered] The tables of textures and of samplers that were placed last, by what is in them: many draws of a frame read the same.
-    // `made` tells whether a table still is where it was put: tablesMade_ counts on when a frame gives its heaps back or a new heap begins.
+    // [CHOSEN, not recovered] The tables of samplers that were placed last, by what is in them: many draws of a frame read the same.
+    // `made` tells whether a table still is where it was put: samplersMade_ counts on when a new heap begins.
     struct Placed { uint64_t ids[TableSize]; uint64_t made = 0; uint32_t count = 0; D3D12_GPU_DESCRIPTOR_HANDLE at = {}; };
-    Placed viewsPlaced_[2048], samplersPlaced_[128];
-    // [CHOSEN, not recovered] The tables of textures stay from one image to the next: a material has the same one in all of them, and a view never changes
-    // (createTexture). They fill a heap one behind the other. A full one rests until the card is done with it, and the tables begin anew in another.
-    struct ViewHeap { ComPtr<ID3D12DescriptorHeap> heap; uint64_t fence = 0; };
-    std::vector<ViewHeap> viewHeaps_;
-    size_t viewHeap_ = 0;
-    uint32_t viewUsed_ = 0;
-    bool addViewHeap();
-    void nextViewHeap();
-    uint64_t viewsMade_ = 1, samplersMade_ = 1;
+    Placed samplersPlaced_[128];
+    uint64_t samplersMade_ = 1;
     template<size_t N, class T> static Placed& placedAs(Placed (&all)[N], T* const* objects, uint32_t count, uint64_t (&ids)[TableSize])
     {
         uint64_t hash = count;
@@ -625,12 +639,11 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
         D3D12_FEATURE_DATA_D3D12_OPTIONS options = {};
         LARGE_INTEGER driver = {};
         const bool told = SUCCEEDED(device_->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof options));
-        if (told && options.ResourceBindingTier >= D3D12_RESOURCE_BINDING_TIER_2 && !std::getenv("BF2_DX_WHOLETABLES")) wholeTables_ = false;
+        (void)told;
         if (adapter) adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &driver);
         char more[120];
-        std::snprintf(more, sizeof more, ", driver %u.%u.%u.%u, binding tier %d, heap tier %d%s", HIWORD(driver.HighPart), LOWORD(driver.HighPart),
-                      HIWORD(driver.LowPart), LOWORD(driver.LowPart), static_cast<int>(options.ResourceBindingTier), static_cast<int>(options.ResourceHeapTier),
-                      wholeTables_ ? ", whole tables" : "");
+        std::snprintf(more, sizeof more, ", driver %u.%u.%u.%u, binding tier %d, heap tier %d", HIWORD(driver.HighPart), LOWORD(driver.HighPart),
+                      HIWORD(driver.LowPart), LOWORD(driver.LowPart), static_cast<int>(options.ResourceBindingTier), static_cast<int>(options.ResourceHeapTier));
         adapter_ += more;
     }
     if (desc.debugLayer && SUCCEEDED(device_.As(&messages_))) {
@@ -674,8 +687,6 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
     }
     list_->Close();
 
-    views_ = std::make_shared<DescriptorPool>();
-    views_->init(device_.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     targetViews_ = std::make_shared<DescriptorPool>();
     targetViews_->init(device_.Get(), D3D12_DESCRIPTOR_HEAP_TYPE_RTV);
     depthViews_ = std::make_shared<DescriptorPool>();
@@ -685,13 +696,21 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
     viewStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
     samplerStep_ = device_->GetDescriptorHandleIncrementSize(D3D12_DESCRIPTOR_HEAP_TYPE_SAMPLER);
 
-    nullView_ = views_->take();
+    ViewPlaces& views = graveyard_->views;
+    const D3D12_DESCRIPTOR_HEAP_DESC places = { D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, ViewHeapSize, D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0 };
+    if (!check(device_->CreateDescriptorHeap(&places, IID_PPV_ARGS(&views.heap)), "view heap")) {
+        error = lastError();
+        return false;
+    }
+    views.cpu = views.heap->GetCPUDescriptorHandleForHeapStart();
+    views.step = viewStep_;
+    viewsAt_ = views.heap->GetGPUDescriptorHandleForHeapStart();
     D3D12_SHADER_RESOURCE_VIEW_DESC none = {};
     none.Format = DXGI_FORMAT_R8G8B8A8_UNORM;
     none.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
     none.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     none.Texture2D.MipLevels = 1;
-    device_->CreateShaderResourceView(nullptr, &none, nullView_);
+    device_->CreateShaderResourceView(nullptr, &none, views.at(0));
     nullSampler_ = samplers_->take();
     D3D12_SAMPLER_DESC plain = {};
     plain.AddressU = plain.AddressV = plain.AddressW = D3D12_TEXTURE_ADDRESS_MODE_CLAMP;
@@ -734,24 +753,25 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
     return true;
 }
 
-// b0..b3 of each stage as root descriptors, t0..t15 and s0..s15 of each stage as tables.
+// b0..b3 of each stage as root descriptors, each texture as a table of one (ViewPlaces), s0..s15 of each stage as a table.
 bool D3D12Device::createRoot(PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize)
 {
     D3D12_ROOT_PARAMETER p[RootCount] = {};
-    D3D12_DESCRIPTOR_RANGE ranges[4] = {};
+    D3D12_DESCRIPTOR_RANGE ranges[RootCount] = {};
     for (uint32_t i = 0; i < 2 * MaxConstantSlots; ++i) {
         p[i].ParameterType = D3D12_ROOT_PARAMETER_TYPE_CBV;
         p[i].Descriptor.ShaderRegister = i % MaxConstantSlots;
         p[i].ShaderVisibility = i < MaxConstantSlots ? D3D12_SHADER_VISIBILITY_VERTEX : D3D12_SHADER_VISIBILITY_PIXEL;
     }
-    for (uint32_t i = 0; i < 4; ++i) {
-        ranges[i].RangeType = i < 2 ? D3D12_DESCRIPTOR_RANGE_TYPE_SRV : D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER;
-        ranges[i].NumDescriptors = TableSize;
-        D3D12_ROOT_PARAMETER& out = p[RootVertexViews + i];
-        out.ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
-        out.DescriptorTable.NumDescriptorRanges = 1;
-        out.DescriptorTable.pDescriptorRanges = &ranges[i];
-        out.ShaderVisibility = i % 2 ? D3D12_SHADER_VISIBILITY_PIXEL : D3D12_SHADER_VISIBILITY_VERTEX;
+    for (uint32_t i = RootPixelViews; i < RootCount; ++i) {
+        const bool samplers = i >= RootVertexSamplers;
+        ranges[i].RangeType = samplers ? D3D12_DESCRIPTOR_RANGE_TYPE_SAMPLER : D3D12_DESCRIPTOR_RANGE_TYPE_SRV;
+        ranges[i].NumDescriptors = samplers ? TableSize : 1;
+        ranges[i].BaseShaderRegister = samplers ? 0 : i - (i < RootVertexViews ? RootPixelViews : RootVertexViews);
+        p[i].ParameterType = D3D12_ROOT_PARAMETER_TYPE_DESCRIPTOR_TABLE;
+        p[i].DescriptorTable.NumDescriptorRanges = 1;
+        p[i].DescriptorTable.pDescriptorRanges = &ranges[i];
+        p[i].ShaderVisibility = i < RootVertexViews || i == RootPixelSamplers ? D3D12_SHADER_VISIBILITY_PIXEL : D3D12_SHADER_VISIBILITY_VERTEX;
     }
     D3D12_ROOT_SIGNATURE_DESC d = {};
     d.NumParameters = RootCount;
@@ -869,8 +889,21 @@ void D3D12Device::endSegment(D3D12Query& q)
     if (!q.running) return;
     const uint32_t slot = q.slots.back();
     list_->EndQuery(occlusionHeap_.Get(), D3D12_QUERY_TYPE_OCCLUSION, slot);
-    list_->ResolveQueryData(occlusionHeap_.Get(), D3D12_QUERY_TYPE_OCCLUSION, slot, 1, occlusionData_.Get(), slot * 8ull);
+    occlusionsEnded_.push_back(slot);
     q.running = false;
+}
+
+void D3D12Device::copyAnswers()
+{
+    const auto copy = [this](std::vector<uint32_t>& slots, ID3D12QueryHeap* heap, D3D12_QUERY_TYPE type, ID3D12Resource* to) {
+        for (size_t i = 0, n; i < slots.size(); i += n) {           // they were taken one after the other
+            for (n = 1; i + n < slots.size() && slots[i + n] == slots[i] + n;) ++n;
+            list_->ResolveQueryData(heap, type, slots[i], static_cast<UINT>(n), to, slots[i] * 8ull);
+        }
+        slots.clear();
+    };
+    copy(occlusionsEnded_, occlusionHeap_.Get(), D3D12_QUERY_TYPE_OCCLUSION, occlusionData_.Get());
+    copy(timestampsEnded_, timestampHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, timestampData_.Get());
 }
 
 void D3D12Device::open()
@@ -890,6 +923,7 @@ void D3D12Device::execute()
 {
     if (!open_) return;
     for (const auto& q : running_) endSegment(static_cast<D3D12Query&>(*q));
+    copyAnswers();
     open_ = false;
     ++openList_;
     if (gpuTime_) {
@@ -964,6 +998,26 @@ void D3D12Device::reclaim(Frame& f)
                              gpuBusy_ / 120.0, gpuLongest_, gpuGap_ / 120.0, double(gpuLists_) / 120.0);
                 std::fflush(stderr);
                 gpuBusy_ = gpuLongest_ = gpuGap_ = 0; gpuLists_ = 0;
+                const double n = 120.0;
+                std::fprintf(stderr, "[TEMP asked] a frame: %.0f draws, %.0f indices; vertices from the computer's memory: %.0f draws, %.0f indices; constants %.0f blocks, %.1f KB; %.0f textures, %.0f pipelines, %.0f vertex views, %.1f passes, %.1f barriers\n",
+                             asked_.draws / n, asked_.indices / n, asked_.fromMemory / n, asked_.indicesFromMemory / n, asked_.blocks / n, asked_.blockBytes / n / 1024, asked_.textures / n, asked_.pipelines / n, asked_.vertexViews / n, asked_.passes / n, asked_.barriers / n);
+                asked_ = {};
+                ComPtr<IDXGIAdapter3> card;      // [TEMP]
+                if (SUCCEEDED(factory_->EnumAdapterByLuid(device_->GetAdapterLuid(), IID_PPV_ARGS(&card)))) {
+                    DXGI_QUERY_VIDEO_MEMORY_INFO own = {}, shared = {};
+                    card->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &own);
+                    card->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &shared);
+                    std::fprintf(stderr, "[TEMP card] its memory: %llu MB of %llu; the computer's: %llu MB of %llu\n", own.CurrentUsage >> 20, own.Budget >> 20, shared.CurrentUsage >> 20, shared.Budget >> 20);
+                }
+                std::vector<std::pair<uint64_t, std::string>> most;
+                for (const auto& m : memory_) {
+                    char text[160];
+                    std::snprintf(text, sizeof text, "%u bytes, stride %u: %.1f draws, %.0f indices, %.0f instances", m.first.first, m.first.second, m.second.draws / n, m.second.vertices / n, m.second.instances / n);
+                    most.push_back({ m.second.vertices, text });
+                }
+                std::sort(most.rbegin(), most.rend());
+                for (size_t i = 0; i < most.size() && i < 8; ++i) std::fprintf(stderr, "[TEMP memory] %s\n", most[i].second.c_str());
+                memory_.clear();
             }
         }
         f.gpuSlots.clear();
@@ -1066,6 +1120,9 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
         out->rest = desc.usage & UsageDepthStencil ? D3D12_RESOURCE_STATE_DEPTH_WRITE : D3D12_RESOURCE_STATE_RENDER_TARGET;
         if (desc.usage & UsageDepthStencil) d.Flags |= D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE;
     }
+    static const bool settled = std::getenv("BF2_DX_SETTLE") != nullptr;      // [TEMP] every pass puts its targets back, to compare
+    out->follows = !settled && !parallelWorkers_ && (desc.usage & (UsageRenderTarget | UsageDepthStencil)) && desc.levels == 1 && !desc.cube && !volume;
+    out->now = out->rest;
     out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, out->rest, "texture",
                               desc.usage & (UsageRenderTarget | UsageDepthStencil) ? &clear : nullptr);
     if (!out->resource) return nullptr;
@@ -1078,15 +1135,17 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
         if (!out->light) return nullptr;
     }
 
-    out->views = views_;
-    out->view = views_->take();
+    if (samples == 1) {                 // no shader reads the others
+        std::lock_guard<std::mutex> guard(graveyard_->lock);
+        out->place = graveyard_->views.take();
+        static bool full = false;
+        if (!out->place && !full) { full = true; std::fprintf(stderr, "bf2rhi: D3D12: %u textures at once, the next ones stay black\n", ViewHeapSize); }
+    }
     D3D12_SHADER_RESOURCE_VIEW_DESC v = {};
     v.Format = f.view;
-    v.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
-    if (samples > 1) {
-        v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;   // not read by our shaders; the slot only has to hold a valid view, one of nothing
-        v.Texture2D.MipLevels = 1;
-    } else if (volume) {
+    v.Shader4ComponentMapping = !desc.opaque ? D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING
+        : D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(0, 1, 2, D3D12_SHADER_COMPONENT_MAPPING_FORCE_VALUE_1);      // opaqueWhenRead
+    if (volume) {
         v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
         v.Texture3D.MipLevels = desc.levels;
     } else if (desc.cube) {
@@ -1096,7 +1155,7 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
         v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE2D;
         v.Texture2D.MipLevels = desc.levels;
     }
-    device_->CreateShaderResourceView(samples > 1 ? nullptr : out->resource.Get(), &v, out->view);
+    if (out->place) device_->CreateShaderResourceView(out->resource.Get(), &v, graveyard_->views.at(out->place));
 
     for (uint32_t face = 0; face < faces; ++face) {
         for (uint32_t level = 0; level < desc.levels; ++level) {
@@ -1294,35 +1353,6 @@ SamplerRef D3D12Device::createSampler(const SamplerState& s)
     return out;
 }
 
-bool D3D12Device::addViewHeap()
-{
-    const D3D12_DESCRIPTOR_HEAP_DESC d = { D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV, ViewHeapSize,
-                                           D3D12_DESCRIPTOR_HEAP_FLAG_SHADER_VISIBLE, 0 };
-    ViewHeap made;
-    if (!check(device_->CreateDescriptorHeap(&d, IID_PPV_ARGS(&made.heap)), "view heap")) return false;
-    viewHeaps_.push_back(std::move(made));
-    return true;
-}
-
-ID3D12DescriptorHeap* D3D12Device::currentViewHeap()
-{
-    if (viewHeaps_.empty() && !addViewHeap()) return nullptr;
-    return viewHeaps_[viewHeap_].heap.Get();
-}
-
-void D3D12Device::nextViewHeap()
-{
-    if (viewHeaps_.empty()) return;
-    viewHeaps_[viewHeap_].fence = signalled_ + 1;       // the open list reads it
-    const uint64_t done = fence_->GetCompletedValue();
-    size_t next = 0;
-    while (next < viewHeaps_.size() && viewHeaps_[next].fence > done) ++next;
-    if (next == viewHeaps_.size() && !addViewHeap()) return;
-    viewHeap_ = next;
-    viewUsed_ = 0;
-    ++viewsMade_;
-}
-
 bool D3D12Device::newSamplerHeap()
 {
     if (samplerHeap_) frames_[frameNumber_ % FramesInFlight].retiredHeaps.push_back(samplerHeap_);
@@ -1337,34 +1367,6 @@ bool D3D12Device::newSamplerHeap()
 }
 
 // The first `count` textures: a shader reads no further, and what lies behind them in the heap does not matter.
-D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTable(Texture* const* textures, uint32_t count)
-{
-    uint64_t ids[TableSize];
-    Placed& placed = placedAs(viewsPlaced_, textures, count, ids);
-    if (placed.made == viewsMade_ && placed.count == count && !std::memcmp(placed.ids, ids, count * sizeof ids[0])) return placed.at;
-    ID3D12DescriptorHeap* heap = viewHeaps_[viewHeap_].heap.Get();
-    D3D12_CPU_DESCRIPTOR_HANDLE to = heap->GetCPUDescriptorHandleForHeapStart();
-    D3D12_GPU_DESCRIPTOR_HANDLE out = heap->GetGPUDescriptorHandleForHeapStart();
-    to.ptr += static_cast<SIZE_T>(viewUsed_) * viewStep_;
-    out.ptr += static_cast<UINT64>(viewUsed_) * viewStep_;
-    // One CopyDescriptors call for the whole table (one destination range, single sources) instead of one for each.
-    D3D12_CPU_DESCRIPTOR_HANDLE sources[TableSize];
-    UINT sourceSizes[TableSize];
-    for (uint32_t i = 0; i < count; ++i) {
-        D3D12Texture* t = static_cast<D3D12Texture*>(textures[i]);
-        sources[i] = t && t->view.ptr ? t->view : nullView_;
-        sourceSizes[i] = 1;
-    }
-    const UINT destinationSize = count;
-    device_->CopyDescriptors(1, &to, &destinationSize, count, sources, sourceSizes, D3D12_DESCRIPTOR_HEAP_TYPE_CBV_SRV_UAV);
-    viewUsed_ += count;
-    std::memcpy(placed.ids, ids, count * sizeof ids[0]);
-    placed.made = viewsMade_;
-    placed.count = count;
-    placed.at = out;
-    return out;
-}
-
 D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::samplerTable(Sampler* const* samplers)
 {
     uint64_t ids[TableSize];
@@ -1461,29 +1463,14 @@ void D3D12Device::Pool::shutdown()
     threads.clear();
 }
 
-ID3D12DescriptorHeap* D3D12Device::currentViewHeapShared()
-{
-    std::lock_guard<std::mutex> shared(resourceLock_);
-    return currentViewHeap();
-}
-
 ID3D12DescriptorHeap* D3D12Device::samplerHeapShared()
 {
     std::lock_guard<std::mutex> shared(resourceLock_);
     return samplerHeap_.Get();
 }
 
-// The same table as viewTable(), taken while other lists record: the slice is reserved under the lock, and the heap it
-// lives in is returned (a full heap moves the frame to the next one; a list that holds the old heap rebinds).
-D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::viewTableShared(Texture* const* textures, ID3D12DescriptorHeap*& heap)
-{
-    std::lock_guard<std::mutex> shared(resourceLock_);
-    if (viewUsed_ + TableSize > ViewHeapSize) nextViewHeap();
-    heap = currentViewHeap();
-    if (!heap) return {};
-    return viewTable(textures);
-}
-
+// The same table as samplerTable(), taken while other lists record: the slice is reserved under the lock, and the heap it
+// lives in is returned (a full heap is left for a new one; a list that holds the old heap rebinds).
 D3D12_GPU_DESCRIPTOR_HANDLE D3D12Device::samplerTableShared(Sampler* const* samplers, ID3D12DescriptorHeap*& heap)
 {
     std::lock_guard<std::mutex> shared(resourceLock_);
@@ -1691,6 +1678,7 @@ struct Replayer final : CommandSink {
     D3D12_RECT scissorSet = { -1, -1, -1, -1 };
     void setPipeline()
     {
+        ++device.asked_.pipelines;
         c->SetPipelineState(bound->state.Get());
         if (bound->topology != topologySet) c->IASetPrimitiveTopology(topologySet = bound->topology);
     }
@@ -1715,7 +1703,7 @@ struct Replayer final : CommandSink {
             last = i;
         }
         streamsKnown = true;
-        if (first <= last) c->IASetVertexBuffers(first, last - first + 1, streamsSet + first);
+        if (first <= last) { c->IASetVertexBuffers(first, last - first + 1, streamsSet + first); ++device.asked_.vertexViews; }
         if (indices && indexOffset < indices->size) {
             const D3D12_INDEX_BUFFER_VIEW v = { address(indices) + indexOffset, indices->size - indexOffset,
                                                 wide ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT };
@@ -1723,8 +1711,9 @@ struct Replayer final : CommandSink {
             indicesSet = v;
         }
     }
-    bool texturesDirty[2] = { true, true }, samplersDirty[2] = { true, true };
-    uint32_t tableSlots[2] = {};              // textures in the bound tables
+    bool samplersDirty[2] = { true, true };
+    uint32_t texturesSet[2] = {};             // a bit for each slot whose texture the command list has (texturePlaces)
+    uint32_t texturePlaces[2][TableSize] = {};
 
     explicit Replayer(D3D12Device& d, ID3D12GraphicsCommandList* list) : device(d), c(list) {}
 
@@ -1733,7 +1722,6 @@ struct Replayer final : CommandSink {
     size_t addressAt = 0, stagedAt = 0;
     std::unordered_map<Buffer*, uint64_t> dynamicAddress;     // dynamic buffers: the address as of this point of the list
     std::map<ID3D12Resource*, D3D12_RESOURCE_STATES> localStates;
-    ID3D12DescriptorHeap* boundViewHeap = nullptr;
     ID3D12DescriptorHeap* boundSamplerHeap = nullptr;
     uint32_t draws = 0;
 
@@ -1747,6 +1735,7 @@ struct Replayer final : CommandSink {
         b.Transition.Subresource = subresource;
         b.Transition.StateBefore = before;
         b.Transition.StateAfter = after;
+        ++device.asked_.barriers;
         c->ResourceBarrier(1, &b);
     }
     // End of a list recorded in parallel: buffers go back to the common state, so the next list starts from a known one.
@@ -1759,6 +1748,57 @@ struct Replayer final : CommandSink {
     static D3D12Texture* native(Texture* t) { return static_cast<D3D12Texture*>(t); }
     static UINT subresource(const D3D12Texture& t, uint32_t face, uint32_t level) { return face * t.levels + level; }
 
+    // A texture into `state` for one use, and out of it again.
+    void enter(D3D12Texture* t, D3D12_RESOURCE_STATES state, UINT sub = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES)
+    {
+        if (!t->follows) return barrier(t->resource.Get(), t->rest, state, sub);
+        barrier(t->resource.Get(), t->now, state);
+        t->now = state;
+    }
+    void leave(D3D12Texture* t, D3D12_RESOURCE_STATES state, UINT sub = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES)
+    {
+        if (!t->follows) barrier(t->resource.Get(), state, t->rest, sub);
+    }
+    // A texture that the next draw reads: one that was a target has to be readable. One that is a target of this very pass stays as it is.
+    void makeReadable(D3D12Texture* t)
+    {
+        if (t->usage == UsageSampled || !t->follows || (t->now & kShaderRead) == kShaderRead || t->samples > 1 || t == pass.depth) return;
+        for (uint32_t k = 0; k < pass.colorCount; ++k)
+            if (t == pass.color[k].texture) return;
+        enter(t, kShaderRead);
+    }
+    // The heaps and the root signature, in a list that has neither. That drops every argument; a card of the first binding tier wants one for every table.
+    void setRoot(ID3D12DescriptorHeap* samplerHeap)
+    {
+        ID3D12DescriptorHeap* heaps[] = { device.graveyard_->views.heap.Get(), samplerHeap };
+        c->SetDescriptorHeaps(2, heaps);
+        c->SetGraphicsRootSignature(device.root_.Get());
+        for (uint32_t i = RootPixelViews; i < RootVertexSamplers; ++i) c->SetGraphicsRootDescriptorTable(i, device.viewsAt_);
+        std::memset(texturePlaces, 0, sizeof texturePlaces);
+        texturesSet[0] = texturesSet[1] = 0;
+        samplersDirty[0] = samplersDirty[1] = true;
+        for (auto& stage : constant)
+            for (auto& k : stage) k.placed = 0;
+    }
+    // The textures of a stage among those its shader reads.
+    void setTextures(uint32_t stage, uint32_t read)
+    {
+        const uint32_t slots = stage ? static_cast<uint32_t>(TableSize) : static_cast<uint32_t>(VertexTextures);
+        read &= (1u << slots) - 1u;
+        for (uint32_t left = read & ~texturesSet[stage]; left; left &= left - 1) {
+            unsigned long slot;
+            _BitScanForward(&slot, left);
+            D3D12Texture* t = native(textures[stage][slot]);
+            if (t) makeReadable(t);
+            const uint32_t place = t ? t->place : 0;
+            if (texturePlaces[stage][slot] == place) continue;
+            texturePlaces[stage][slot] = place;
+            ++device.asked_.textures;
+            c->SetGraphicsRootDescriptorTable((stage ? RootPixelViews : RootVertexViews) + slot, { device.viewsAt_.ptr + static_cast<UINT64>(place) * device.viewStep_ });
+        }
+        texturesSet[stage] |= read;
+    }
+
     // The target of one colour attachment, or all of a depth texture, from its rest state into `state` or back.
     void transitionPass(bool begin)
     {
@@ -1766,14 +1806,15 @@ struct Replayer final : CommandSink {
             D3D12Texture* t = native(pass.color[i].texture);
             if (!t) continue;
             const UINT sub = subresource(*t, pass.color[i].face, pass.color[i].level);
-            barrier(t->resource.Get(), begin ? t->rest : D3D12_RESOURCE_STATE_RENDER_TARGET,
-                           begin ? D3D12_RESOURCE_STATE_RENDER_TARGET : t->rest, sub);
+            if (begin) enter(t, D3D12_RESOURCE_STATE_RENDER_TARGET, sub);
+            else leave(t, D3D12_RESOURCE_STATE_RENDER_TARGET, sub);
         }
         if (D3D12Texture* d = native(pass.depth)) {
             // a read-only pass keeps the texture readable by shaders: DEPTH_READ together with the shader-read states
             const D3D12_RESOURCE_STATES during = depthReadOnlyNow ? static_cast<D3D12_RESOURCE_STATES>(D3D12_RESOURCE_STATE_DEPTH_READ | kShaderRead)
                                                                   : D3D12_RESOURCE_STATE_DEPTH_WRITE;
-            barrier(d->resource.Get(), begin ? d->rest : during, begin ? during : d->rest);
+            if (begin) enter(d, during);
+            else leave(d, during);
         }
     }
 
@@ -1788,7 +1829,11 @@ struct Replayer final : CommandSink {
         }
         for (auto& stage : textures)
             for (Texture*& t : stage) t = nullptr;
-        texturesDirty[0] = texturesDirty[1] = true;
+        texturesSet[0] = texturesSet[1] = 0;
+        // [CHOSEN, not recovered] The pipeline is set again after the targets, also when it is the same one. NVIDIA's driver draws an antialiased picture tile by
+        // tile, in the card's fast memory, only from a pipeline that was set after them: without, a draw over the whole screen takes five times as long.
+        pipelineDirty = true;
+        ++device.asked_.passes;
         transitionPass(true);
         uint32_t count = 0;
         for (uint32_t i = 0; i < MaxTargets; ++i) {
@@ -1893,7 +1938,7 @@ struct Replayer final : CommandSink {
     {
         if (slot >= TableSize || textures[static_cast<int>(stage)][slot] == t) return;
         textures[static_cast<int>(stage)][slot] = t;
-        texturesDirty[static_cast<int>(stage)] = true;
+        texturesSet[static_cast<int>(stage)] &= ~(1u << slot);
     }
     void sampler(Stage stage, uint32_t slot, Sampler* s) override
     {
@@ -1936,40 +1981,23 @@ struct Replayer final : CommandSink {
     bool prepareParallel()
     {
         if (!bound || !inPass) return false;
-        D3D12_GPU_DESCRIPTOR_HANDLE viewTables[2] = {}, samplerTables[2] = {};
+        D3D12_GPU_DESCRIPTOR_HANDLE samplerTables[2] = {};
         for (;;) {
-            ID3D12DescriptorHeap* lastView = nullptr;
-            ID3D12DescriptorHeap* lastSampler = nullptr;
-            bool consistent = boundViewHeap && boundSamplerHeap;
+            ID3D12DescriptorHeap* last = nullptr;
+            bool consistent = boundSamplerHeap != nullptr;
             for (uint32_t stage = 0; stage < 2; ++stage) {
-                if (texturesDirty[stage]) {
-                    ID3D12DescriptorHeap* h = nullptr;
-                    viewTables[stage] = device.viewTableShared(textures[stage], h);
-                    if (!h) return false;
-                    consistent = consistent && h == boundViewHeap;
-                    lastView = h;
-                }
-                if (samplersDirty[stage]) {
-                    ID3D12DescriptorHeap* h = nullptr;
-                    samplerTables[stage] = device.samplerTableShared(samplers[stage], h);
-                    if (!h) return false;
-                    consistent = consistent && h == boundSamplerHeap;
-                    lastSampler = h;
-                }
+                if (!samplersDirty[stage]) continue;
+                ID3D12DescriptorHeap* h = nullptr;
+                samplerTables[stage] = device.samplerTableShared(samplers[stage], h);
+                if (!h) return false;
+                consistent = consistent && h == boundSamplerHeap;
+                last = h;
             }
             if (consistent) break;
-            if (!lastView) lastView = boundViewHeap ? boundViewHeap : device.currentViewHeapShared();
-            if (!lastSampler) lastSampler = boundSamplerHeap ? boundSamplerHeap : device.samplerHeapShared();
-            if (!lastView || !lastSampler) return false;
-            ID3D12DescriptorHeap* heaps[] = { lastView, lastSampler };
-            c->SetDescriptorHeaps(2, heaps);
-            c->SetGraphicsRootSignature(device.root_.Get());
-            boundViewHeap = lastView;
-            boundSamplerHeap = lastSampler;
-            // a new root signature binding drops every argument: the tables are taken again, the constants placed again
-            texturesDirty[0] = texturesDirty[1] = samplersDirty[0] = samplersDirty[1] = true;
-            for (auto& stage : constant)
-                for (auto& k : stage) k.placed = 0;
+            if (!last) last = device.samplerHeapShared();
+            if (!last) return false;
+            setRoot(last);                  // the tables are taken again, the constants placed again
+            boundSamplerHeap = last;
         }
         if (pipelineDirty) {
             setPipeline();
@@ -2009,10 +2037,7 @@ struct Replayer final : CommandSink {
                 k.placed = need;
                 c->SetGraphicsRootConstantBufferView((stage ? RootPixelConstants : RootVertexConstants) + slot, a.gpu);
             }
-            if (texturesDirty[stage]) {
-                c->SetGraphicsRootDescriptorTable(stage ? RootPixelViews : RootVertexViews, viewTables[stage]);
-                texturesDirty[stage] = false;
-            }
+            setTextures(stage, b.textures);
             if (samplersDirty[stage]) {
                 c->SetGraphicsRootDescriptorTable(stage ? RootPixelSamplers : RootVertexSamplers, samplerTables[stage]);
                 samplersDirty[stage] = false;
@@ -2026,21 +2051,11 @@ struct Replayer final : CommandSink {
     {
         if (plan) return prepareParallel();
         if (!bound || !inPass) return false;
-        if (device.viewUsed_ + 2 * TableSize > ViewHeapSize) {
-            device.nextViewHeap();
-            device.heapsChanged_ = true;
-        }
         if (device.samplerUsed_ + 2 * TableSize > SamplerHeapSize) device.newSamplerHeap();
         if (device.heapsChanged_) {
-            ID3D12DescriptorHeap* heaps[] = { device.currentViewHeap(), device.samplerHeap_.Get() };
-            if (!heaps[0] || !heaps[1]) return false;
-            c->SetDescriptorHeaps(2, heaps);
-            c->SetGraphicsRootSignature(device.root_.Get());
+            if (!device.samplerHeap_) return false;
+            setRoot(device.samplerHeap_.Get());
             device.heapsChanged_ = false;
-            // a new root signature binding drops every argument
-            texturesDirty[0] = texturesDirty[1] = samplersDirty[0] = samplersDirty[1] = true;
-            for (auto& stage : constant)
-                for (auto& k : stage) k.placed = 0;
         }
         if (pipelineDirty) {
             setPipeline();
@@ -2081,16 +2096,10 @@ struct Replayer final : CommandSink {
                 if (k.size) std::memcpy(a.cpu, k.data, k.size);  // this memory is slow to write: each byte once
                 std::memset(a.cpu + k.size, 0, need - k.size);
                 k.placed = need;
+                ++device.asked_.blocks; device.asked_.blockBytes += need;
                 c->SetGraphicsRootConstantBufferView((stage ? RootPixelConstants : RootVertexConstants) + slot, a.gpu);
             }
-            uint32_t reads = device.wholeTables_ ? TableSize : 0;      // up to the last texture the shader declares
-            while (reads < TableSize && b.textures >> reads) ++reads;
-            if (reads && (texturesDirty[stage] || reads > tableSlots[stage])) {
-                c->SetGraphicsRootDescriptorTable(stage ? RootPixelViews : RootVertexViews,
-                                                  device.viewTable(textures[stage], reads));
-                texturesDirty[stage] = false;
-                tableSlots[stage] = reads;
-            }
+            setTextures(stage, b.textures);
             if (samplersDirty[stage]) {
                 c->SetGraphicsRootDescriptorTable(stage ? RootPixelSamplers : RootVertexSamplers,
                                                   device.samplerTable(samplers[stage]));
@@ -2105,10 +2114,29 @@ struct Replayer final : CommandSink {
     void draw(uint32_t vertices, uint32_t firstVertex) override
     {
         if (prepare() && !skipDraws()) c->DrawInstanced(vertices, 1, firstVertex, 0);
+        if (device.gpuTime_)
+            for (const auto& s : streams)
+                if (s.stride && s.buffer && static_cast<D3D12Buffer*>(s.buffer)->dynamic) {
+                    auto& m = device.memory_[{ s.buffer->size, s.stride }];
+                    ++m.draws; m.vertices += vertices; ++m.instances;
+                }
     }
     void drawIndexed(uint32_t count, uint32_t firstIndex, int32_t baseVertex, uint32_t instances) override
     {
         if (indices && prepare() && !skipDraws()) c->DrawIndexedInstanced(count, instances, firstIndex, baseVertex, 0);
+        if (device.gpuTime_) {
+            ++device.asked_.draws; device.asked_.indices += uint64_t(count) * instances;
+            bool memory = static_cast<D3D12Buffer*>(indices) && static_cast<D3D12Buffer*>(indices)->dynamic;
+            for (const auto& s : streams) memory = memory || (s.buffer && static_cast<D3D12Buffer*>(s.buffer)->dynamic && s.stride);
+            const auto note = [&](Buffer* b, uint32_t stride) {
+                if (!b || !static_cast<D3D12Buffer*>(b)->dynamic) return;
+                auto& m = device.memory_[{ b->size, stride }];
+                ++m.draws; m.vertices += count; m.instances += instances;
+            };
+            for (const auto& s : streams) if (s.stride) note(s.buffer, s.stride);
+            note(indices, 0);
+            if (memory) { ++device.asked_.fromMemory; device.asked_.indicesFromMemory += uint64_t(count) * instances; }
+        }
     }
 
     void updateBuffer(Buffer* buffer, uint32_t offset, const void* data, uint32_t size, bool discard) override
@@ -2172,9 +2200,9 @@ struct Replayer final : CommandSink {
         from.Type = D3D12_TEXTURE_COPY_TYPE_PLACED_FOOTPRINT;
         from.PlacedFootprint.Offset = a.offset;
         from.PlacedFootprint.Footprint = { f.resource, width, height, depthSlices, pitch };
-        barrier(t->resource.Get(), t->rest, D3D12_RESOURCE_STATE_COPY_DEST, to.SubresourceIndex);
+        enter(t, D3D12_RESOURCE_STATE_COPY_DEST, to.SubresourceIndex);
         c->CopyTextureRegion(&to, r.x, r.y, r.z, &from, nullptr);
-        barrier(t->resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, t->rest, to.SubresourceIndex);
+        leave(t, D3D12_RESOURCE_STATE_COPY_DEST, to.SubresourceIndex);
     }
 
     void copyTexture(Texture* destination, const Region& to, Texture* source, const Region& from) override
@@ -2198,12 +2226,12 @@ struct Replayer final : CommandSink {
                 device.check(E_INVALIDARG, "copyTexture from a multisampled depth buffer");
                 return;
             }
-            barrier(in->resource.Get(), in->rest, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, 0);
-            barrier(out->resource.Get(), out->rest, D3D12_RESOURCE_STATE_RESOLVE_DEST, 0);
+            enter(in, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, 0);
+            enter(out, D3D12_RESOURCE_STATE_RESOLVE_DEST, 0);
             list1->ResolveSubresourceRegion(out->resource.Get(), 0, 0, 0, in->resource.Get(), 0, nullptr, formatInfo(in->format).view,
                                             D3D12_RESOLVE_MODE_MIN);
-            barrier(in->resource.Get(), D3D12_RESOURCE_STATE_RESOLVE_SOURCE, in->rest, 0);
-            barrier(out->resource.Get(), D3D12_RESOURCE_STATE_RESOLVE_DEST, out->rest, 0);
+            leave(in, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, 0);
+            leave(out, D3D12_RESOURCE_STATE_RESOLVE_DEST, 0);
             return;
         }
         if (in->samples > 1) { // multisampled source: resolve the whole surface into an equal-sized single-sample target
@@ -2220,31 +2248,31 @@ struct Replayer final : CommandSink {
                 return;
             }
             if (in->light) {
-                barrier(in->resource.Get(), in->rest, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, inSub);
+                enter(in, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, inSub);
                 c->ResolveSubresource(in->light.Get(), 0, in->resource.Get(), inSub, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB);
-                barrier(in->resource.Get(), D3D12_RESOURCE_STATE_RESOLVE_SOURCE, in->rest, inSub);
+                leave(in, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, inSub);
                 barrier(in->light.Get(), D3D12_RESOURCE_STATE_RESOLVE_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE, 0);
-                barrier(out->resource.Get(), out->rest, D3D12_RESOURCE_STATE_COPY_DEST, outSub);
+                enter(out, D3D12_RESOURCE_STATE_COPY_DEST, outSub);
                 D3D12_TEXTURE_COPY_LOCATION whole = {}, target = {};
                 whole.pResource = in->light.Get();
                 target.pResource = out->resource.Get();
                 whole.Type = target.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
                 target.SubresourceIndex = outSub;
                 c->CopyTextureRegion(&target, 0, 0, 0, &whole, nullptr);
-                barrier(out->resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, out->rest, outSub);
+                leave(out, D3D12_RESOURCE_STATE_COPY_DEST, outSub);
                 barrier(in->light.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RESOLVE_DEST, 0);
                 return;
             }
-            barrier(in->resource.Get(), in->rest, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, inSub);
-            barrier(out->resource.Get(), out->rest, D3D12_RESOURCE_STATE_RESOLVE_DEST, outSub);
+            enter(in, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, inSub);
+            enter(out, D3D12_RESOURCE_STATE_RESOLVE_DEST, outSub);
             c->ResolveSubresource(out->resource.Get(), outSub, in->resource.Get(), inSub, formatInfo(in->format).view);
-            barrier(in->resource.Get(), D3D12_RESOURCE_STATE_RESOLVE_SOURCE, in->rest, inSub);
-            barrier(out->resource.Get(), D3D12_RESOURCE_STATE_RESOLVE_DEST, out->rest, outSub);
+            leave(in, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, inSub);
+            leave(out, D3D12_RESOURCE_STATE_RESOLVE_DEST, outSub);
             return;
         }
         if (out->samples > 1) return; // into a multisampled target: not supported
-        barrier(in->resource.Get(), in->rest, D3D12_RESOURCE_STATE_COPY_SOURCE, depthCopy ? all : inSub);
-        barrier(out->resource.Get(), out->rest, D3D12_RESOURCE_STATE_COPY_DEST, depthCopy ? all : outSub);
+        enter(in, D3D12_RESOURCE_STATE_COPY_SOURCE, depthCopy ? all : inSub);
+        enter(out, D3D12_RESOURCE_STATE_COPY_DEST, depthCopy ? all : outSub);
         for (UINT plane = 0; plane < planes; ++plane) {
             D3D12_TEXTURE_COPY_LOCATION a = {}, b = {};
             a.pResource = out->resource.Get();
@@ -2263,8 +2291,8 @@ struct Replayer final : CommandSink {
                 c->CopyTextureRegion(&a, to.x, to.y, to.z, &b, &box);
             }
         }
-        barrier(in->resource.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, in->rest, depthCopy ? all : inSub);
-        barrier(out->resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, out->rest, depthCopy ? all : outSub);
+        leave(in, D3D12_RESOURCE_STATE_COPY_SOURCE, depthCopy ? all : inSub);
+        leave(out, D3D12_RESOURCE_STATE_COPY_DEST, depthCopy ? all : outSub);
     }
 
     std::shared_ptr<Object> keep(const CommandList& list, const Object* object) const
@@ -2306,8 +2334,7 @@ struct Replayer final : CommandSink {
             const uint32_t slot = device.timestampNext_++ % QueryHeapSize;
             q->slots.assign(1, slot);
             c->EndQuery(device.timestampHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, slot);
-            c->ResolveQueryData(device.timestampHeap_.Get(), D3D12_QUERY_TYPE_TIMESTAMP, slot, 1,
-                                device.timestampData_.Get(), slot * 8ull);
+            device.timestampsEnded_.push_back(slot);
         }
         device.unexecuted_.push_back(keep(*source, q));
     }
@@ -2535,7 +2562,8 @@ bool D3D12Device::readTexture(const TextureRef& texture, uint32_t level, uint32_
     auto t = std::static_pointer_cast<D3D12Texture>(texture);
     if (!t || t->depth > 1) return false;
     ID3D12Resource* source = t->swap ? t->buffers[chain_->GetCurrentBackBufferIndex()].Get() : t->resource.Get();
-    D3D12_RESOURCE_STATES sourceRest = t->rest;
+    const D3D12_RESOURCE_STATES has = t->follows ? t->now : t->rest;
+    D3D12_RESOURCE_STATES sourceRest = has;
     ComPtr<ID3D12Resource> resolved;
     if (t->samples > 1) { // resolve into a single-sample copy first
         D3D12_RESOURCE_DESC rd = t->resource->GetDesc();
@@ -2545,9 +2573,9 @@ bool D3D12Device::readTexture(const TextureRef& texture, uint32_t level, uint32_
         resolved = committed(D3D12_HEAP_TYPE_DEFAULT, rd, D3D12_RESOURCE_STATE_RESOLVE_DEST, "resolve for readback");
         if (!resolved) return false;
         open();
-        barrier(source, t->rest, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, 0);
+        barrier(source, has, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, 0);
         list_->ResolveSubresource(resolved.Get(), 0, source, 0, t->light ? DXGI_FORMAT_B8G8R8A8_UNORM_SRGB : formatInfo(t->format).view);
-        barrier(source, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, t->rest, 0);
+        barrier(source, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, has, 0);
         barrier(resolved.Get(), D3D12_RESOURCE_STATE_RESOLVE_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE, 0);
         source = resolved.Get();
         sourceRest = D3D12_RESOURCE_STATE_COPY_SOURCE;

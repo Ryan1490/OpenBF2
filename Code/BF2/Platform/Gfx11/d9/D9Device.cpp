@@ -887,6 +887,7 @@ Device::~Device()
     state = State();
     early_.reset();
     list_.reset();
+    between_.reset();
     resetEmitted();
     for (auto& v : fixedVertex_) v.second->Release();
     for (auto& v : fixedPixel_) v.second->Release();
@@ -1072,6 +1073,14 @@ void Device::enqueue(bool present, uint32_t interval, bool now)
                     [this] { return queue_.size() - pendingJobs_ < (chunkDraws_ || aheadDraws_ ? 8u : 2u); }, [this] { return queueState(); });
         stallTicks_ += perfNow() - waitStart;
         if (!free_.empty()) { job = std::move(free_.back()); free_.pop_back(); }
+        // A level has more lists on their way while it loads than a frame has later. The jobs that no frame came down to go, and their memory with them.
+        unusedJobs_ = std::min(unusedJobs_, free_.size());
+        if (present && ++unusedFor_ >= 128) {
+            for (size_t i = 0; i < unusedJobs_; ++i) for (Held* h : free_[i]->held) h->drop();
+            free_.erase(free_.begin(), free_.begin() + static_cast<std::ptrdiff_t>(unusedJobs_));
+            unusedJobs_ = SIZE_MAX;
+            unusedFor_ = 0;
+        }
     }
     if (!job) job.reset(new Job);
     if (deferred_) {
@@ -1466,6 +1475,9 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
     // anything else (sub-rectangle, scaling) resolves to a temporary single-sample image that then acts as the source.
     ImageRef sourceImage = from->image;
     uint32_t sourceFace = from->face, sourceLevel = from->level;
+    // [CHOSEN, not recovered] What an X8 image holds in the place of an alpha is not for others to see (drawPipeline). Into an image with alpha it is drawn: 1.
+    const bool drawn = from->image->d3dFormat == D3DFMT_X8R8G8B8 && to->image->d3dFormat != D3DFMT_X8R8G8B8 && gpuRef_->opaqueWhenRead() &&
+                       (to->image->texture->usage & bf2rhi::UsageRenderTarget);
     {
         const Level& m = from->image->at(from->face, from->level);
         if (from->image->texture->samples > 1) {
@@ -1476,11 +1488,13 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
                                             toRect->bottom == static_cast<LONG>(to->image->at(to->face, to->level).height)));
             const bool direct = whole && m.width == to->image->at(to->face, to->level).width &&
                                 m.height == to->image->at(to->face, to->level).height &&
-                                from->image->texture->format == to->image->texture->format && to->image->texture->samples == 1 &&
+                                from->image->texture->format == to->image->texture->format && to->image->texture->samples == 1 && !drawn &&
                                 (!(from->image->usage & D3DUSAGE_DEPTHSTENCIL) || gpuRef_->resolvesDepth());
             if (!direct) {
                 if (from->image->usage & D3DUSAGE_DEPTHSTENCIL) { log("StretchRect: partial copy from a multisampled depth surface is not supported"); return D3DERR_INVALIDCALL; }
-                ImageRef temp = createImage(m.width, m.height, 1, 1, 1, D3DUSAGE_RENDERTARGET, from->image->d3dFormat, D3DPOOL_DEFAULT);
+                if (!between_ || between_->d3dFormat != from->image->d3dFormat || between_->at(0, 0).width != m.width || between_->at(0, 0).height != m.height)
+                    between_ = createImage(m.width, m.height, 1, 1, 1, D3DUSAGE_RENDERTARGET, from->image->d3dFormat, D3DPOOL_DEFAULT);
+                const ImageRef temp = between_;
                 if (!temp || !temp->texture) return D3DERR_INVALIDCALL;
                 bf2rhi::Region all;
                 list_.copyTexture(temp->texture, all, from->image->texture, all);
@@ -1498,7 +1512,7 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
     if (toRect) w = *toRect;
     const bool sameSize = r.right - r.left == w.right - w.left && r.bottom - r.top == w.bottom - w.top;
     const bool depth = (sourceImage->usage & D3DUSAGE_DEPTHSTENCIL) != 0;
-    if (sameSize && sourceImage->texture->format == to->image->texture->format && to->image->texture->samples == 1) {
+    if (sameSize && sourceImage->texture->format == to->image->texture->format && to->image->texture->samples == 1 && !drawn) {
         bf2rhi::Region src, dst;
         src.face = sourceFace;
         src.level = sourceLevel;
@@ -1869,6 +1883,7 @@ HRESULT Device::Reset(D3DPRESENT_PARAMETERS* p)
     }
     for (Target& t : targets_) setTarget(t, nullptr);
     setTarget(depth_, nullptr);
+    between_.reset();
     if (backBuffer_) backBuffer_->Release();
     if (autoDepth_) autoDepth_->Release();
     backBuffer_ = autoDepth_ = nullptr;
@@ -2147,8 +2162,10 @@ HRESULT Device::Present(const RECT*, const RECT*, HWND, const RGNDATA*)
     const unsigned long long now = perfNow();
     perf.present += now - started;
     if (drawStatsOn()) drawStatsFrame();   // [TEMP] BF2_DX_DRAWSTATS
-    if (!perf.lastWall) if (const char* n = std::getenv("BF2_DX_PERF")) if (std::atoi(n) > 1) perf.period = static_cast<unsigned>(std::atoi(n));
-    if (++perf.frames >= perf.period) {
+    static const char* const told = std::getenv("BF2_DX_PERF");             // nothing is written about it otherwise
+    if (told && !perf.lastWall && std::atoi(told) > 1) perf.period = static_cast<unsigned>(std::atoi(told));
+    if (++perf.frames >= perf.period && !told && !drawStatsOn() && !lockStatsOn()) perf.frames = 0;
+    else if (perf.frames >= perf.period) {
         if (drawStatsOn()) drawStatsReport(perf.frames);   // [TEMP] BF2_DX_DRAWSTATS
         if (lockStatsOn()) lockStatsReport(perf.frames);   // [TEMP] BF2_DX_LOCKSTATS
         LARGE_INTEGER hz;
@@ -2716,8 +2733,8 @@ HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
     }
     polls = 0;
     if (type == D3DQUERYTYPE_TIMESTAMPFREQ) {
-        // D3D11 reports the frequency together with the disjoint flag of a finished frame.
-        const UINT64 frequency = 1000000000ULL;
+        // The backends tell it with the disjoint flag of a finished frame, which is asked for first: 1 GHz on NVIDIA cards, 100 MHz on those of AMD.
+        const UINT64 known = device->timestampRate.load(std::memory_order_relaxed), frequency = known ? known : 1000000000ULL;
         if (out) std::memcpy(out, &frequency, std::min<DWORD>(size, sizeof frequency));
         return S_OK;
     }
@@ -2733,6 +2750,7 @@ HRESULT Query::GetData(void* out, DWORD size, DWORD flags)
     if (out && size) {
         if (type == D3DQUERYTYPE_TIMESTAMPDISJOINT) {
             const BOOL disjoint = static_cast<BOOL>(data[1] & 0xFFFFFFFF);
+            device->timestampRate.store(data[0], std::memory_order_relaxed);
             std::memcpy(out, &disjoint, std::min<DWORD>(size, sizeof disjoint));
         } else {
             std::memcpy(out, data, std::min<DWORD>(size, GetDataSize()));

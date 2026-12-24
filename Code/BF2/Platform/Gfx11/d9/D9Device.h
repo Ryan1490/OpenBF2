@@ -316,6 +316,7 @@ public:
     std::unique_lock<std::mutex> lockGpu();      // gpuMutex(), for the thread of the window: answers its messages while it waits
     bf2rhi::CommandList& commands() { return list_; }
     uint64_t sentLists() const { return sentLists_; }    // lists handed to the graphics card so far (draw thread)
+    std::atomic<uint64_t> timestampRate{ 0 };            // how fast the card's clock runs, as of the last disjoint query that was answered
     // Whether the submit thread has come to the end of that list: before, an answer to a question in it belongs to an earlier one.
     bool listReplayed(uint64_t list) const { return !async_ || deferred_ || replayedLists_.load(std::memory_order_acquire) > list; }
     void sendEvent();
@@ -745,6 +746,8 @@ private:
     std::condition_variable queueCv_;
     std::deque<std::unique_ptr<Job>> queue_;
     std::vector<std::unique_ptr<Job>> free_;
+    size_t unusedJobs_ = SIZE_MAX;                    // the fewest there were in free_ over the last unusedFor_ frames: those at its bottom were not needed
+    unsigned unusedFor_ = 0;
     // BF2_DX_FRAMEMEM (see frame-memory-design-2026-12-23.md). Draw thread only. arena_ takes the blocks of the chunk being recorded; enqueue() moves it into the job. A finished
     // job's arena waits two more enqueues in limbo_ before it is reset, because a shader may still hold a block of the previous chunks (the effect re-packs a block older than one chunk).
     bool frameMem_ = false;
@@ -786,6 +789,7 @@ private:
     bf2rhi::TextureRef swapTexture_;
     SwapChain* swapChain_ = nullptr;
     Target targets_[4];
+    ImageRef between_;                                // StretchRect: the samples of a picture put together, on their way to an image of another size or format
     Target depth_;
     D3DGAMMARAMP gamma_ = {};
     bf2rhi::PipelineCache pipelines_;

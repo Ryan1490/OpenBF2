@@ -186,6 +186,8 @@ bool Image::download(uint32_t sub)
     for (uint32_t y = 0; y < rows && static_cast<size_t>(y + 1) * columns <= pixels.size(); ++y)
         std::memcpy(l.memory.data() + static_cast<size_t>(y) * l.pitch,
                     pixels.data() + static_cast<size_t>(y) * columns, columns);
+    if (d3dFormat == D3DFMT_X8R8G8B8)                       // draws leave anything there (drawPipeline)
+        for (size_t at = 3; at < l.memory.size(); at += 4) l.memory[at] = 255;
     return true;
 }
 

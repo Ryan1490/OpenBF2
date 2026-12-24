@@ -169,7 +169,7 @@ struct TextureDesc {
     uint32_t usage = UsageSampled;
     uint32_t samples = 1; // 2..8: multisampled render target / depth buffer; a backend that cannot do it ignores this (see supportedSamples)
     bool light = false;   // BGRA8 with samples: copyTexture and readTexture put them together in the light that the numbers stand for (sRGB), not as numbers
-    bool opaque = false;  // a target whose alpha is 1 whatever is drawn; it is cleared to 1 as well
+    bool opaque = false;  // a target whose alpha is 1 whatever is drawn; it is cleared to 1 as well. See Device::opaqueWhenRead
 };
 struct Region { uint32_t level = 0, face = 0, x = 0, y = 0, z = 0, width = 0, height = 0, depth = 1; };
 struct Viewport { float x = 0, y = 0, width = 0, height = 0, minDepth = 0, maxDepth = 1; };
@@ -214,13 +214,22 @@ public:
     const uint8_t* data() const { return bytes_.get(); }
     const uint8_t& operator[](size_t i) const { return bytes_[i]; }
     size_t room() const { return room_; }
-    // A frame writes a megabyte or two; a list that has carried the textures of a level does not keep their place.
+    // A frame writes a megabyte or two in several lists; one that has carried the textures of a level does not keep their place for long.
     void clear()
     {
-        if (room_ > (16u << 20)) { bytes_.reset(); room_ = 0; }
+        most_ = std::max(most_, size_);
+        if (room_ > (16u << 20) || (++clears_ >= 64 && room_ > (1u << 20) && most_ < room_ / 4)) { bytes_.reset(); room_ = 0; }
+        if (clears_ >= 64) { clears_ = 0; most_ = 0; }
         size_ = 0;
     }
-    void swap(CommandBytes& other) noexcept { bytes_.swap(other.bytes_); std::swap(size_, other.size_); std::swap(room_, other.room_); }
+    void swap(CommandBytes& other) noexcept
+    {
+        bytes_.swap(other.bytes_);
+        std::swap(size_, other.size_);
+        std::swap(room_, other.room_);
+        std::swap(most_, other.most_);
+        std::swap(clears_, other.clears_);
+    }
     uint8_t* grow(size_t more)
     {
         if (size_ + more > room_) {
@@ -237,6 +246,8 @@ public:
 private:
     std::unique_ptr<uint8_t[]> bytes_;
     size_t size_ = 0, room_ = 0;
+    size_t most_ = 0;           // the largest of the last lists,
+    uint32_t clears_ = 0;       // and how many those are
 };
 
 class CommandList {
@@ -326,6 +337,8 @@ public:
     virtual uint64_t frameNumber() const = 0;
     // The sample count a back buffer of `format` can really use: `requested` or the next lower supported one, 1 = none.
     virtual uint32_t supportedSamples(Format format, uint32_t requested) { (void)format; (void)requested; return 1; }
+    // Whether shaders read 1 as the alpha of a texture described as opaque, whatever it holds. Draws may then write it.
+    virtual bool opaqueWhenRead() const { return false; }
     virtual ShaderRef createShader(Stage stage, const void* bytecode, size_t size) = 0;
     virtual PipelineRef createPipeline(const PipelineDesc& desc) = 0;
     virtual SamplerRef createSampler(const SamplerState& state) = 0;

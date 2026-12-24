@@ -29,9 +29,17 @@ const char* sm5Profile(uint32_t stage) { return stage == bf2fx::VertexShader ? "
 namespace {
 
 std::string g_cache;
-// [TEMP] BF2_DX_FLAGS=<n>: other flags of D3DCompile, to compare.
-const UINT kCompileFlags = std::getenv("BF2_DX_FLAGS") ? static_cast<UINT>(std::atoi(std::getenv("BF2_DX_FLAGS")))
-                                                       : D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY | D3DCOMPILE_IEEE_STRICTNESS;
+
+// [CHOSEN, not recovered] Vertex shaders do their sums to the letter: the passes over one object have a shader each, and all of them have to come to the
+// same depth. A pixel shader has nothing of the kind to keep to. Without that rule it has 13 % fewer instructions, and the driver may join a multiplication
+// and an addition, as it does with the shaders of Direct3D 9.
+UINT compileFlags(uint32_t stage)
+{
+    // [TEMP] BF2_DX_FLAGS=<n>: other flags of D3DCompile, for both, to compare.
+    static const char* const asked = std::getenv("BF2_DX_FLAGS");
+    if (asked) return static_cast<UINT>(std::atoi(asked));
+    return D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY | (stage == bf2fx::VertexShader ? D3DCOMPILE_IEEE_STRICTNESS : 0);
+}
 
 // Two FNV-1a runs with different offsets: the file name of one compile.
 std::string cacheName(const std::string& source, const std::string& entry, uint32_t stage, UINT flags)
@@ -86,7 +94,7 @@ void setShaderCache(const std::string& folder)
 bool compileSm5(const std::string& source, const std::string& entry, uint32_t stage,
                 bf2fx::Bytes& bytecode, std::string& error, bool toRead)
 {
-    const UINT flags = toRead ? kCompileFlags | D3DCOMPILE_SKIP_OPTIMIZATION : kCompileFlags;
+    const UINT flags = compileFlags(stage) | (toRead ? D3DCOMPILE_SKIP_OPTIMIZATION : 0);
     const std::string cached = g_cache.empty() ? std::string() : cacheName(source, entry, stage, flags);
     if (!cached.empty() && readCached(cached, bytecode)) return true;
     // Effects are compiled ahead by a dozen threads, and variants of one effect ask for the same shader at the same time: one makes it, the others wait.
