@@ -1,5 +1,7 @@
 // HUD map rendering, interaction and event handling.
+#include "../Game/Objects/GameLogicComp/AbilityRadar.h"
 #include "Bf2MenuMapNode.h"
+#include "RadarArt.h"
 #include "HudWidescreen.h"
 #include <list>
 #if !DEDICATED
@@ -178,6 +180,8 @@ void Bf2MenuMapNode::addUavObject(hfe::world::IObject* object)
 // even though its result does not participate in the radar-radius decision.
 void Bf2MenuMapNode::addVehicleRadar(hfe::world::IObject* object)
 {
+    // [CHOSEN, not recovered] Extended sources never enter the live UAV scan.
+    if (hfe::world::radar::configured(object)) return;
     hfe::settings->intGet("GSViewDistance", 500);
     hfe::world::IPlayer* const local = hfe::world::playerManager->getLocalHumanPlayer();
     if (!local || !local->getVehicle() || !object)
@@ -951,6 +955,7 @@ Bf2MenuMapNode::Bf2MenuMapNode(System* system, const char* name, int, int, int, 
 // BF2.exe 0x0077A760
 Bf2MenuMapNode::~Bf2MenuMapNode()
 {
+    radarArt::cache().textures.clear();
     hfe::IEventListener* listener = this;
     hfe::eventManager->unregisterEventHandler(static_cast<hfe::EventCategory>(2), listener);
     hfe::eventManager->unregisterEventHandler(static_cast<hfe::EventCategory>(5), listener);
@@ -2079,17 +2084,15 @@ void Bf2MenuMapNode::clearMapIcons()
     for (int category = 0; category != 43; ++category) m_icons[category].clear();
 }
 
-// 7746E0, virtual +124. [INFERRED] void return/name.
-// BF2.exe 0x007746E0
-void Bf2MenuMapNode::paintMapIcon(hfe::Vec2 position, float rotation,
-                                  hfe::Vec2 size, std::uintptr_t texture, System* system,
-                                  const Rect* adjusted, const Rect* bounds,
-                                  const Color* color, RenderContext* context)
+// [CHOSEN, not recovered] #14. Share the pixel rounding and rotation of 7746E0.
+// Only extended radar contacts and strokes may submit solid quads without a texture.
+static void submitMapIcon(hfe::Vec2 position, float rotation, hfe::Vec2 size,
+                          std::uintptr_t texture, System* system,
+                          const Rect* adjusted, const Rect* bounds,
+                          const Color* color, RenderContext* context, float mapAngle,
+                          TextureHandle mask, bool flipSweep, bool radarContact, float radialOffset = 0.f, TextureHandle outside = 0)
 {
-    // [CHOSEN, not recovered] Retail fix "Map icons are drawn for texture handles with the top bit
-    // set" (docs/retail-fixes.md): retail also returns when the handle is negative as a signed
-    // 32-bit value.
-    if (texture == 0) return;
+    if (flipSweep) size.y = -size.y;
     position.x -= static_cast<float>(std::floor(position.x + 0.5f));
     position.y -= static_cast<float>(std::floor(position.y + 0.5f));
     const float left = adjusted->x + adjusted->width * 0.5f
@@ -2104,19 +2107,62 @@ void Bf2MenuMapNode::paintMapIcon(hfe::Vec2 position, float rotation,
         0.0f
     };
     Quad quad(&destination, bounds);
+    if (flipSweep)
+    {
+        std::swap(quad.corners[0].y, quad.corners[3].y);
+        std::swap(quad.corners[1].y, quad.corners[2].y);
+    }
     const float iconCenter[2] = {
         destination.x + destination.width * 0.5f,
         destination.y + destination.height * 0.5f
     };
-    rotateQuad(&quad, iconCenter, rotation - m_field76c);
+    // [CHOSEN, not recovered] #20. Offset a radial stroke before rotating it
+    // around the sensor, then apply the same map transform and mask as an icon.
+    if (radialOffset > 0.f)
+        for (auto& corner : quad.corners) corner.y -= radialOffset;
+    rotateQuad(&quad, iconCenter, rotation - mapAngle);
     const float boundsCenter[2] = {
         bounds->x + bounds->width * 0.5f,
         bounds->y + bounds->height * 0.5f
     };
-    rotateQuad(&quad, boundsCenter, m_field76c);
+    rotateQuad(&quad, boundsCenter, mapAngle);
+    if (radarContact)
+    {
+        const float x = (quad.corners[0].x + quad.corners[2].x) * .5f;
+        const float y = (quad.corners[0].y + quad.corners[2].y) * .5f;
+        if (!(x >= bounds->x && x < bounds->x + bounds->width &&
+              y >= bounds->y && y < bounds->y + bounds->height))
+        {
+            if (!outside || bounds->width <= 18 || bounds->height <= 18) return;
+            const float dx = x-boundsCenter[0], dy = y-boundsCenter[1];
+            const float u = dx/(bounds->width*.5f-9.f), v = dy/(bounds->height*.5f-9.f);
+            const float k = mask ? std::hypot(u,v) : (std::max)(std::abs(u),std::abs(v));
+            if (!(k > 0) || !std::isfinite(k)) return;
+            const float target[2] = {boundsCenter[0]+dx/k,boundsCenter[1]+dy/k};
+            for (auto& corner : quad.corners) { corner.x += target[0]-x; corner.y += target[1]-y; }
+            rotateQuad(&quad,target,std::atan2(-dx,-dy)-rotation);
+            texture = outside;
+        }
+    }
     colorQuad(&quad, color);
-    if (shouldUseSecondaryIconTexture()) quad.texture2 = m_field928[1];
+    if (mask) quad.texture2 = mask;
     drawContextTexture(context, system, texture, &quad);
+}
+
+// 7746E0, virtual +124. [INFERRED] void return/name.
+// BF2.exe 0x007746E0
+void Bf2MenuMapNode::paintMapIcon(hfe::Vec2 position, float rotation,
+                                  hfe::Vec2 size, std::uintptr_t texture, System* system,
+                                  const Rect* adjusted, const Rect* bounds,
+                                  const Color* color, RenderContext* context)
+{
+    // [CHOSEN, not recovered] Retail fix "Map icons are drawn for texture handles with the top bit
+    // set" (docs/retail-fixes.md): retail also returns when the handle is negative as a signed
+    // 32-bit value.
+    if (texture == 0) return;
+    submitMapIcon(position, rotation, size, texture, system, adjusted, bounds, color, context,
+                  m_field76c, shouldUseSecondaryIconTexture() ? m_field928[1] : 0,
+                  size.y < 0 && texture == m_uavTexture, false);
 }
 
 // 778520, virtual +128. The local typed copy is observable in the PE and
@@ -2157,6 +2203,34 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
     if (!local) return;
     if (local->getVehicle())
         local->getVehicle()->queryInterface(hfe::world::IID_IPlayerControlObject);
+
+    // [CHOSEN, not recovered] #13. The main map can be created after the entry
+    // callback. Reconcile only the two local, confirmed seats, never a remote
+    // vehicle or a private sensor. Do not retain a source missing from the grid.
+    auto* used = local->getVehicle();
+    if (used && used != local->getDefaultVehicle() && local->getIsAlive() &&
+        !local->getIsManDown() && local->getTeam() > 0 && hfe::hudManager &&
+        hfe::hudManager->getMap() == this && hfe::world::objectManager)
+    {
+        auto* seat = hfe::world::findOwningPlayerControlObject(used);
+        auto* root = hfe::world::getRootParent(used);
+        if (seat && root && seat->getOccupingPlayer() == local && local->getDefaultVehicle() &&
+            seat->getOccupingObject() == local->getDefaultVehicle() && seat->getTeam() == local->getTeam())
+        {
+            auto repair = [&](hfe::world::IObject* o) {
+                using Access = hfe::world::object_detail::LayoutAccess;
+                auto* ability = static_cast<hfe::world::IAbilityGLComp*>(Access::abilityGLComponent(o));
+                if (!ability || m_uavObjects.count(o->getObjectId()) || hfe::world::radar::configured(o)) return;
+                const auto* info = ability->getGLInfo();
+                if (!info || info->radarRadius <= 0 || o->isObjectDestroyed()) return;
+                auto* armor = static_cast<hfe::world::IArmorGLComp*>(Access::armorComponent(o));
+                if (armor && (armor->isDestroyed() || armor->getStatus() != 0)) return;
+                if (hfe::world::objectManager->getObjectFromGrid(o->getObjectId()) == o) addVehicleRadar(o);
+            };
+            repair(root);
+            if (used != root) repair(used);
+        }
+    }
 
     updateFilterActiveFlags();
     updatePaintCenter();
@@ -2234,6 +2308,51 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
     if (isMapFilterEnabled(31) && m_field708[0] > 0.01) collectSpawnGroupIcons();
     if (isMapFilterEnabled(30)) collectIconFamily7820E0();
     if (isMapFilterEnabled(32)) collectIconFamily77FC30();
+    const auto& radarFrame = hfe::world::radar::display();
+    const double radarOffset = radarFrame.panels.empty() && radarFrame.merged.empty()
+        ? 0. : radarArt::sweepOffset(radarFrame.now);
+    const double radarTime = radarFrame.now + radarOffset;
+    if (isMapFilterEnabled(32))
+    {
+        for (const auto& panel : radarFrame.panels)
+        {
+            if (!panel.active || !panel.art) continue;
+            MapIconRecord icon = {};
+            icon.clampToVisibleMap = false;
+            const float diameter = panel.range * 2.f * m_worldToMapScale * getZoomScale(false).y * getSize().x;
+            projectWorldPosition(hfe::Vec3{panel.origin.x, panel.origin.y, panel.origin.z}, &icon);
+            auto draw = [&](const char* key, float angle, float scale, float alpha) {
+                icon.texture = radarArt::layer(system, *panel.art, key);
+                if (!(scale > 0) || !(alpha > 0)) return;
+                const float bearing = radarArt::bearing(angle, panel.yaw, m_field76c);
+                if (!icon.texture)
+                {
+                    const bool pulse = std::strcmp(key, "pulse") == 0;
+                    if (!pulse && std::strcmp(key,"sweep") != 0 && std::strcmp(key,"trail") != 0) return;
+                    const auto mask = shouldUseSecondaryIconTexture() ? m_field928[1] : 0;
+                    const auto cover = mask ? mask : radarArt::layer(system,*panel.art,"mask");
+                    radarArt::strokes(pulse, bearing, diameter*scale*.5f, alpha,
+                        [&](float phi, float start, float end, float width, float opacity) {
+                            const Color tint{.33f,.98f,.79f,m_field6fc*opacity};
+                            submitMapIcon(icon.position,-phi,{width,end-start},0,system,&m_fieldb5c,
+                                          bounds,&tint,context,m_field76c,cover,false,false,(start+end)*.5f);
+                        });
+                    return;
+                }
+                icon.size = hfe::Vec2{diameter*scale,diameter*scale};
+                icon.rotation = -bearing;
+                icon.color = Color{1.f,1.f,1.f,m_field6fc*alpha};
+                if (!shouldUseSecondaryIconTexture() && panel.art->textures.count("mask"))
+                    submitMapIcon(icon.position,icon.rotation,icon.size,icon.texture,system,&m_fieldb5c,bounds,
+                                  &icon.color,context,m_field76c,radarArt::layer(system,*panel.art,"mask"),false,false);
+                else addMapIcon(32u, icon);
+            };
+            draw("range", 0, 1, 1);
+            radarArt::sweep(panel, *panel.art, draw, radarOffset);
+            draw("center", 0, .08f, 1);
+            draw("border", 0, 1, 1);
+        }
+    }
     if (isMapFilterEnabled(33) && m_airstrikeActive) collectAirstrikeIcon();
     if (isMapFilterEnabled(34) && m_suppliesActive) collectSuppliesIcon();
     if (isMapFilterEnabled(35)) {
@@ -2243,6 +2362,60 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
     }
 
     paintMapIcons(system, &m_fieldb5c, bounds, context);
+    // [CHOSEN, not recovered] #14. Paint authorized tracks above the sweep.
+    // Keep contacts legible at every zoom, including mods with blank spotted art.
+    if (!radarFrame.merged.empty() && isMapFilterEnabled(24))
+    {
+        static const hfe::world::radar::Art generic;
+        const auto mask = shouldUseSecondaryIconTexture() ? m_field928[1] : 0;
+        const int chosen = radarFrame.select("auto");
+        const auto* selected = chosen < 0 ? nullptr : hfe::world::radar::Display::closest(
+            radarFrame.merged, radarFrame.panels[chosen].origin);
+        for (const auto& mark : radarFrame.merged)
+        {
+            const auto* style = mark.slot < 0 ? nullptr : radarFrame.panels[mark.slot].art;
+            const auto& art = style ? *style : generic;
+            const auto cover = mask ? mask : radarArt::layer(system,art,"mask");
+            const auto outside = radarArt::layer(system,art,"offscreen");
+            const float alpha = m_field6fc * radarArt::alpha(art, mark, radarTime);
+            if (!(alpha > 0.f)) continue;
+            const auto& point = mark.pos;
+            hfe::Vec2 pos;
+            projectWorldPosition(hfe::Vec3{point.x, point.y, point.z}, &pos);
+            const auto texture = radarArt::contact(system, art, mark.kind, 0);
+            const float flash = radarArt::flash(art, mark, radarTime);
+            if (const auto glow = radarArt::layer(system, art, "contactglow"))
+            {
+                const float size = 2.f * (texture ? 12.f + 5.f*flash : 10.f + 4.f*flash);
+                const Color tint{1.f,1.f,1.f,alpha};
+                submitMapIcon(pos,0,{size,size},glow,system,&m_fieldb5c,bounds,&tint,context,
+                              m_field76c,cover,false,true);
+            }
+            if (&mark == selected)
+                if (const auto focus = radarArt::layer(system,art,"selected"))
+                {
+                    const Color tint{1.f,1.f,1.f,alpha};
+                    submitMapIcon(pos,0,{24,24},focus,system,&m_fieldb5c,bounds,&tint,context,
+                                  m_field76c,cover,false,true);
+                }
+            auto draw = [&](float size, Color color, bool front = true) {
+                submitMapIcon(pos, texture ? 0.f : .78539816f, {size,size}, texture, system,
+                              &m_fieldb5c, bounds, &color, context, m_field76c, cover, false, true, 0.f, front ? outside : 0);
+            };
+            if (texture)
+            {
+                Color tint = hfe::hud::mapObjectColors[1];
+                tint.a = alpha;
+                draw(12.f + 5.f*flash, tint);
+            }
+            else
+            {
+                const float side = 10.f + 4.f*flash;
+                draw(side + 4.f, { .08f, .025f, .01f, alpha }, false);
+                draw(side, { 1.f, .32f + .38f*flash, .06f, alpha });
+            }
+        }
+    }
     if (m_satelliteActive) drawSatellite(system, bounds, context);
     if (isMapFilterEnabled(41)
             && ((!m_field68d && !m_field68c && !m_expandedMap)

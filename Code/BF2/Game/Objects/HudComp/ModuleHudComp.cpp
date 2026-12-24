@@ -1,4 +1,5 @@
 // HUD-component console registration.
+#include "../GameLogicComp/AbilityRadar.h"
 #include "ModuleHudComp.h"
 #include "../../../Core/ConsoleObjectMacro.h"
 #include "../../../Scene/Object/ObjectTemplateUtil.h"
@@ -255,7 +256,13 @@ HUD_PROPERTY(vehicleHud.maxClimbSpeed, int, activeVehicleHud(), setMaxClimbSpeed
 HUD_CAMERA_MODE_PROPERTY(vehicleHud.showOnCamMode, activeVehicleHud(), setShowOnCamMode)
 HUD_METHOD_1_RET(vehicleHud.getShowOnCamMode, activeVehicleHud()->getShowOnCamMode, bool, activeVehicleHud() != 0, int)
 HUD_METHOD_1_STATIC(vehicleHud.addShowOnCamMode, activeVehicleHud()->addShowOnCamMode, activeVehicleHud() != 0, int)
-HUD_PROPERTY(vehicleHud.vehicleType, int, activeVehicleHud(), setVehicleType, getVehicleType)
+// [CHOSEN, not recovered] Mirror the authoritative model metadata for listen servers.
+static void captureRadarType(int value)
+{
+    activeVehicleHud()->setVehicleType(value);
+    radar::vehicleType(getActiveTemplate(CID_ObjectTemplate), value);
+}
+HUD_PROPERTY_FN(vehicleHud.vehicleType, int, activeVehicleHud() != 0, activeVehicleHud()->getVehicleType(), captureRadarType)
 HUD_PROPERTY(vehicleHud.typeIcon, std::string, activeVehicleHud(), setTypeIcon, getTypeIcon)
 HUD_PROPERTY(vehicleHud.useSelectionIcons, bool, activeVehicleHud(), setUseSelectionIcons, getUseSelectionIcons)
 HUD_PROPERTY(vehicleHud.displaySelectionOnEnter, bool, activeVehicleHud(), setDisplaySelectionOnEnter, getDisplaySelectionOnEnter)
