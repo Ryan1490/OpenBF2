@@ -88,11 +88,12 @@ environment, comes before that.
   writes (`PostProcess::turnDepth`).
 - **Vertex shaders** go on in the depth of Direct3D 9. What one does with it shows in its compiled code (`depthUse`, `fx/Sm5Link.h`). Most only pass
   the z of the projection on. The others are compiled again inside a function that sets it right (`mendDepth`), and kept with the rest in the
-  folder of the compiled shaders:
+  folder of the compiled shaders. The pass tells them whether its depth is reversed (`VertexTarget`); into a shadow map they give what they
+  always gave:
   - One that makes more of that z than a position sees the straight one. The marks of every mod fade by it, and the expansion pack takes the
     fog of its vehicles, its roads and its far terrain from it. Only the position keeps the reversed z, with whatever the shader adds to it.
-  - One that gives a corner on the screen turns it round when the target has a reversed depth (`VertexTarget`). A range of the viewport from 1 to 0
-    would do that too, but Direct3D 11 refuses one, and with 12 it is up to the driver.
+  - One that gives a corner on the screen turns it round. A range of the viewport from 1 to 0 would do that too, but Direct3D 11 refuses one, and
+    with 12 it is up to the driver.
 - **The constant bias** goes into the range of the viewport (`depthRangeFor`). In a buffer of floating point the one of the rasterizer is a
   share of the depth it meets; a road a kilometre away would not come forward any more.
 - **A stencil** stands in a second image (`Image::other`), made when it is first drawn to: with both in one, four bytes more for each sample, every
