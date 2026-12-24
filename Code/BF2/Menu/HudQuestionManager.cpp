@@ -20,6 +20,7 @@
 #include "../Game/GameLogic/SquadManager/ISquadManager.h"
 #include "../Scene/Object/PlayerManager.h"
 #include "BF2HudManager.h"
+#include "HudQuestionWalk.h"
 #include "OwnWheel.h"
 #include "HudSquad.h"
 #include "../Game/GeneralSettings.h"   // getOutOfVoting, the +0x80 bridge (was HudQuestionSettings.h's seam)
@@ -385,13 +386,9 @@ void HudQuestionManager::replyCategory(int category, bool affirmative,
                                       bool silent, bool redisplay)
 {
     category = clampCategory(category);
-    auto& questions = m_questions[category];
-    // Keep the shipped live end/empty checks and iterator advance across replies.
-    // A reply may mutate this vector; no iterator repair was present in retail.
-    for (auto it = questions.begin(); it != questions.end(); ++it) {
-        if (questions.empty()) break;
-        replyQuestion(*it, affirmative, silent, redisplay);
-    }
+    // Retail went on with an iterator into a list that the reply may have replaced.
+    // [CHOSEN, not recovered] Retail fix "A question of the HUD that runs out while another takes its place" (docs/retail-fixes.md).
+    eachQuestion(m_questions[category], [&](HudQuestion* question) { replyQuestion(question, affirmative, silent, redisplay); });
     clearCategory(category);
 }
 
@@ -480,16 +477,14 @@ void HudQuestionManager::clear()
 // BF2.exe 0x00789020
 void HudQuestionManager::update(float elapsed)
 {
+    // [CHOSEN, not recovered] Retail fix, as in replyCategory: the answer to one that has run out may bring the next.
     for (int category = 0; category != 7; ++category) {
-        auto& questions = m_questions[category];
-        for (auto it = questions.begin(); it != questions.end(); ++it) {
-            if (questions.empty()) break;
-            HudQuestion* question = *it;
-            if (question && question->remainingTime > 0.0) {
+        eachQuestion(m_questions[category], [&](HudQuestion* question) {
+            if (question->remainingTime > 0.0) {
                 question->remainingTime -= elapsed;
                 if (question->remainingTime <= 0.0) expireQuestion(question);
             }
-        }
+        });
     }
     if (m_displayDelay > 0.0) {
         m_displayDelay -= elapsed;
@@ -500,15 +495,11 @@ void HudQuestionManager::update(float elapsed)
 // BF2.exe 0x007890E0
 void HudQuestionManager::removeMatchingQuestions(int category, int id)
 {
-    auto& questions = m_questions[category];
-    // Shipped iterator invalidation is intentional here: the iterator advances
-    // even after erase, skipping the shifted record. Do not replace with erase's
-    // returned iterator or add an end guard absent from PE78912C/78912F.
-    for (auto it = questions.begin(); it != questions.end(); ++it) {
-        if (questions.empty()) break;
-        HudQuestion* question = *it;
-        if (question && question->id == id) removeQuestion(question, false);
-    }
+    // Retail advanced its iterator after the erase as well (PE78912C/78912F), past the end when the last of several went.
+    // [CHOSEN, not recovered] Retail fix, as in replyCategory.
+    eachQuestion(m_questions[category], [&](HudQuestion* question) {
+        if (question->id == id) removeQuestion(question, false);
+    });
 }
 
 // BF2.exe 0x00789140

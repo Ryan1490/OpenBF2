@@ -2141,6 +2141,27 @@ Each entry is a heading that names the fix, followed by these fields:
   client.
 - **Source:** `Code/BF2/Game/GameServer/GameServer.cpp`
 
+### A question of the HUD that runs out while another takes its place
+
+- **Retail:** `HudQuestionManager::update` (`BF2.exe` `0x789020`), `replyCategory` (`0x789240`) and `removeMatchingQuestions` (`0x7890E0`) go through a list of
+  questions with an iterator while the answer to one of them changes that list. `addQuestion` (`0x7892F0`) gives the list back with its memory
+  (`clearCategory`, `0x788490`) before it puts the new question in. The post of the commander does that: the time to answer runs out, the player declines, and he
+  is asked once more. The loop then reads memory that is no longer the list.
+- **OpenBF2:** the three loops read a copy, and leave out a question that has gone meanwhile (`HudQuestionWalk.h`). What is asked, and what is answered, is the same.
+- **Applies to:** the client
+- **Retail clients:** not concerned. The crash was seen with OpenBF2 on 24 December 2026: 0xC0000005 in `HudQuestionManager::update`.
+- **Source:** `Code/BF2/Menu/HudQuestionManager.cpp`, `Code/Tests/hud_question_walk.cpp`
+
+### A way point to an unknown area does not end the game
+
+- **Retail:** `AIStrategicObjectManager::addWayPoint` reports a name that no strategic area has with Error (Debug type 6), then returns without a way point.
+  One such line ships with the original game: `Levels/Dalian_plant/server.zip`, `GameModes/gpm_cq/16/ai/StrategicAreas.ai`, line 54, asks for
+  `CPNAME_DP_SP16_powerplant`, a name of the single player layout, in the conquest one. Whoever loads bots there loses the game while it loads.
+- **OpenBF2:** the same words go to the log (Debug type 8), and that way point is left out. The two other errors of the function are as they were.
+- **Applies to:** the bots of a match on this computer and of a dedicated server
+- **Retail clients:** not concerned. `+loadLevel Dalian_plant +maxPlayers 16` with bots ended there before.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIStrategicEntity/AIStrategicObjectManager.cpp`
+
 ### Content errors are logged without ending the game
 
 - **Retail:** Four content checks emit Error (Debug type 6), which ends the process when
