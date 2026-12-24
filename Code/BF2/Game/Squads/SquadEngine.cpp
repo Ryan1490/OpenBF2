@@ -6,6 +6,7 @@
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
 #include "../../Scene/Object/PlayerManager.h"
+#include "../Command/CommandServer.h"
 #include "../Common/GameEvent.h"
 #include "../GameClient/GameClient.h"
 #include "../GameLogic/ActionBuffer.h"
@@ -20,6 +21,7 @@
 
 #include <algorithm>
 #include <cstdlib>
+#include <iterator>
 #include <list>
 #include <map>
 #include <set>
@@ -34,6 +36,8 @@ namespace squads {
 namespace {
 
 struct Told { int team, squad; Lead lead; double at; };
+struct Waited { Squad squad; double at; };
+const double kWaits = 60.0;                     // seconds that a squad waits for a bot who cannot come yet
 
 struct Server
 {
@@ -43,6 +47,7 @@ struct Server
     Removals            removals;
     std::map<int, Told> told;                   // to a player, and when
     std::set<int>       held;                   // new leaders whom the squad will be able to come in at
+    std::map<int, Waited> waited;               // bots who have been called and lie there, or wait to come back
     double              next = 0.0;
 } s;
 
@@ -133,15 +138,49 @@ void judge(world::IPlayer& player, const Wish& wish)
     {
         next = wish.player;
         answer = s.leads.name(s.rules, now, squad, leader, player.getId(), next,
-                              to->getTeam() == squad.team && to->getSquadId() == squad.number, to->getIsAIPlayer());
+                              to->getTeam() == squad.team && to->getSquadId() == squad.number, to->getIsAIPlayer() && !command::serves());
     }
     if (answer == Answer::Yes)
         manager()->setSquadLeader(squad.team, squad.number, next, false);       // everybody in the squad hears of it (HUD 24)
 }
 
+// True: he is there, or will never be.
+bool comes(world::IPlayer& bot, const Squad& squad)
+{
+    world::IPlayer* const chief = playerOf(manager()->getSquadLeader(squad.team, squad.number));
+    world::IPlayer* const has = bot.getSquadId() ? playerOf(manager()->getSquadLeader(bot.getTeam(), bot.getSquadId())) : 0;
+    Called called;
+    called.mate = bot.getTeam() == squad.team;
+    called.here = bot.getSquadId() == squad.number;
+    called.commands = bot.getIsCommander();
+    called.led = has && has != chief && !has->getIsAIPlayer();
+    called.stands = bot.getIsAlive() && !bot.getIsManDown();
+    const Call call = !chief || chief->getIsAIPlayer() ? Call::Never : callOf(called, world::playerManager->getNrOfPlayersInSquad(squad.team, squad.number));
+    if (call == Call::Later)
+        return false;
+    if (call == Call::Now && manager()->addToSquad(squad.team, squad.number, bot.getId()))
+        command::called(bot.getId());
+    return true;
+}
+
 } // anonymous namespace
 
 Rules& rules() { return s.rules; }
+
+bool calls(int team, int number, int player)
+{
+    const Squad squad = { team, number };
+    world::IPlayer* const bot = judges() && command::serves() ? playerOf(player) : 0;
+    if (!bot || !bot->getIsAIPlayer() || !number)
+        return false;
+    s.waited.erase(player);
+    if (!comes(*bot, squad))
+    {
+        const Waited waited = { squad, clock() };
+        s.waited[player] = waited;
+    }
+    return true;
+}
 
 bool keepsOut(int team, int squad, world::IPlayer& player)
 {
@@ -191,6 +230,7 @@ void roundBegins()
     s.removals.clear();
     s.held.clear();
     s.told.clear();
+    s.waited.clear();
 }
 
 void playerLeft(int player)
@@ -199,6 +239,7 @@ void playerLeft(int player)
     s.quiet.leaves(player);
     s.told.erase(player);
     s.held.erase(player);
+    s.waited.erase(player);
 }
 
 void step()
@@ -213,6 +254,12 @@ void step()
             there.insert(squadOf(*player));
     s.leads.keepOnly(there);
     s.removals.keepOnly(there);
+    for (std::map<int, Waited>::iterator at = s.waited.begin(); at != s.waited.end();)
+    {
+        world::IPlayer* const bot = playerOf(at->first);
+        const bool over = !bot || !bot->getIsAIPlayer() || now - at->second.at > kWaits || now < at->second.at || comes(*bot, at->second.squad);
+        at = over ? s.waited.erase(at) : std::next(at);
+    }
     for (std::set<int>::iterator at = s.held.begin(); at != s.held.end();)
     {
         world::IPlayer* const leader = playerOf(*at);

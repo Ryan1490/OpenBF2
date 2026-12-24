@@ -16,6 +16,10 @@ commandAsset.radius 120
 
 ## Let the commander choose
 
+The guns and the drone have dials without a line of the mod: half, whole or double the shells, a tight, normal or wide salvo; a small, normal or large circle of the drone, for a short, normal or long time. In
+the middle, where they stand, it is the original to the second. `x2` as a notch means twice what the asset has by itself. A line of the mod for one of these dials takes its place;
+`commandAsset.noChoice radius` takes one away, `commandAsset.noChoice` all of them.
+
 ```
 commandAsset.edit artillery
 commandAsset.reloadTime 60

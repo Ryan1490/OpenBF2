@@ -77,7 +77,7 @@
 			<div class="armNothing" data-if="!armKnown">{{ 'arsenal.nothing' | t }}</div>
 			<div class="armStat" data-for="one : armStats" data-class-better="one.better > 0" data-class-worse="one.better < 0">
 				<div class="armStatLine"><div class="grow">{{one.name}}</div><div class="armBefore">{{one.before}}</div><div class="armAfter">{{one.after}}</div></div>
-				<div class="armRail"><div class="armFill" data-style-width="one.part"></div><div class="armGain" data-style-left="one.from" data-style-width="one.gain"></div></div>
+				<div class="armRail" data-if="!one.plain"><div class="armFill" data-style-width="one.part"></div><div class="armGain" data-style-left="one.from" data-style-width="one.gain"></div></div>
 			</div>
 			<div class="spawnCaption armCurveOf" data-if="armKnown">{{ 'arsenal.curve' | t }}</div>
 			<div id="armCurve" data-class-none="!armKnown">

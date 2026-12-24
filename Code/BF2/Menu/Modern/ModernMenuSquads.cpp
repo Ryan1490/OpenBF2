@@ -326,25 +326,40 @@ modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     now.views = kits::squadView() && command::state().cameras;
     now.voices = !gameLogic->isServer() && serverInfo && serverInfo->m_block.voipEnabled;
 
-    for (int id = 1; id <= kSquads; ++id)
+    now.self = manOf(*player, 0, true, help);
+
+    // A leader with room left asks whom he likes; a bot whose leader is another player stays where he is (Game/Squads/SquadEngine.cpp).
+    const bool calls = number && player->getIsSquadLeader() && membersOf(team, number).size() < 6;
+    const bool rooms = command::state().speaks;                 // there, a bot gives his place to a player
+    for (int id = 0; id <= kSquads; ++id)
     {
-        if (id == number)
+        if (id && id == number)
             continue;
         const std::vector<world::IPlayer*> members = membersOf(team, id);
-        ISquadInfo* const info = members.empty() ? 0 : manager()->getSquadInfo(team, id);
-        if (!info)
+        ISquadInfo* const info = !id || members.empty() ? 0 : manager()->getSquadInfo(team, id);
+        if (id && !info)
             continue;
         modernmenu::SquadOther other;
         other.id = id;
-        other.name = info->getSquadName();
-        other.asks = info->getIsPrivate();
+        other.name = info ? info->getSquadName() : std::string();
+        other.asks = info && info->getIsPrivate();
+        bool led = false, bots = false;
         for (world::IPlayer* const one : members)
-            if (one)
+            led = led || (one && one->getIsSquadLeader() && !one->getIsAIPlayer());
+        for (world::IPlayer* const one : members)
+            if (one && (id || (one != player && !one->getIsCommander())))
+            {
                 other.men.push_back(manOf(*one, 0, false, help));
+                other.men.back().calls = calls && (!one->getIsAIPlayer() || !led);
+                bots = bots || one->getIsAIPlayer();
+            }
         std::stable_sort(other.men.begin(), other.men.end(), [](const modernmenu::SquadMan& a, const modernmenu::SquadMan& b) { return a.leader && !b.leader; });
-        other.open = other.men.size() < 6;
-        now.others.push_back(other);
+        other.open = other.men.size() < 6 || (rooms && bots);
+        if (!other.men.empty())
+            now.others.push_back(other);
     }
+    if (!now.others.empty() && !now.others.front().id)          // whoever has none comes last
+        std::rotate(now.others.begin(), now.others.begin() + 1, now.others.end());
     ISquadInfo* const own = number ? manager()->getSquadInfo(team, number) : 0;
     if (!own)
         return now;
@@ -357,14 +372,10 @@ modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     now.men = menOf(*player, from, now.leads, help, chief);
     if (chief)
         now.leader = chief->getName();
-    if (now.leads)
-        for (world::IPlayer* const one : world::playerManager->getPlayers())
-            if (one && one != player && !one->getIsAIPlayer() && one->getTeam() == team && !one->getSquadId() && !one->getIsCommander())      // a bot answers no invitation
-                now.free.push_back(manOf(*one, 0, false, help));
 
     const squads::Lead lead = squads::lead();
     now.speaks = lead.speaks;
-    now.yields = command::state().speaks;
+    now.botsLead = rooms;
     now.idle = lead.speaks && (lead.idle || (chief && chief->getIsAIPlayer()));
     now.untilNamed = chief && chief->getIsAIPlayer() ? 0 : lead.change;
     now.untilSpawn = lead.spawn;

@@ -97,11 +97,10 @@
 		<div class="spawnRail"><div class="spawnFill" data-style-width="spawnWeightPart"></div></div>
 	</div></div>
 	<div id="spawnSlots" data-class-eight="spawnSlots.size > 6 &amp;&amp; spawnSlots.size < 9" data-class-nine="spawnSlots.size > 8">
-		<div class="spawnSlot" data-for="one : spawnSlots" data-class-open="one.open" data-class-fixed="one.count == ''" data-event-click="spawnSlot(it_index)">
+		<div class="spawnSlot" data-for="one : spawnSlots" data-class-open="one.open" data-class-fixed="!one.opens" data-event-click="spawnSlot(it_index)">
 			<div class="spawnKind">{{one.kind}}</div>
 			<div class="spawnKey" data-if="one.key != ''">{{one.key}}</div>
 			<div class="spawnIcon" data-style-decorator="one.icon"></div>
-			<div class="spawnCount" data-if="one.count != ''">{{one.count}}</div>
 			<div class="spawnName" data-class-narrow="one.narrow"><div>{{one.name}}</div></div>
 		</div>
 		<div class="spawnAlways" data-if="spawnAlways != ''"><div class="spawnKind">{{ 'spawn.always' | t }}</div><div class="spawnAlwaysName">{{spawnAlways}}</div></div>

@@ -146,6 +146,27 @@ View eyes(const Point& head, float yaw, float pitch, const Eye& eye)
     return view;
 }
 
+float roofOver(const std::function<float(float high)>& under)
+{
+    // From just above him upwards: the first place that has air below it, and then the hull.
+    for (const float high : { 0.6f, 1.0f, 1.5f, 2.2f, 3.0f, 4.0f })
+    {
+        const float down = under(high);
+        if (down >= 0.25f && down < high)
+            return high - down;
+    }
+    return 0.0f;
+}
+
+View mounted(const View& his, const Point& up, float roof, const Eye& eye)
+{
+    if (roof <= 0.0f)
+        return eyes(his.at, his.yaw, his.pitch, eye);
+    const Point over = along(his.at, up, room(his.at, up, roof + 0.32f, eye)), back = mapviews::directionOf(his.yaw + 180.0f, 0.0f);
+    const View view = { along(over, back, room(over, back, 0.7f, eye)), his.yaw, his.pitch - 3.0f };
+    return view;
+}
+
 View shoulder(const Point& head, float high, float yaw, float pitch, const Eye& eye)
 {
     // the back of who lies is behind his head: he is seen from a little higher

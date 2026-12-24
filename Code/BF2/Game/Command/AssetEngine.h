@@ -43,7 +43,7 @@ const char* begin(int team, const AssetSheet& sheet, const std::vector<int>& not
 void followFalling(double time);
 
 // Of the guns of a side: how many shells each of `guns` fires, 0: as many as it has; and where one of them is to fall, if the mod says how far apart.
-int  shellsEach(int team, int guns);
+int  shellsEach(int team, int guns, int own);         // own: of one gun, as its file has it
 void aside(int team, int shell, int all, const Vec3& target, Vec3& place);
 
 // ---- the client

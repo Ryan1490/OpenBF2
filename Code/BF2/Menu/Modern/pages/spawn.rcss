@@ -87,7 +87,6 @@
 /* what he has anyway, and what no picture shows */
 .spawnAlways { flex: 0 0 auto; max-width: 150dp; }
 .spawnAlwaysName { margin: 4dp 4dp 0 12dp; font-size: 15dp; line-height: 19dp; color: $text; }
-.spawnCount { position: absolute; right: 9dp; top: 33dp; width: 20dp; height: 18dp; border-radius: 9dp; font-size: 13dp; line-height: 17dp; text-align: center; letter-spacing: 0; color: $strong; background-color: $tint/26; }
 .spawnIcon { margin: 6dp 12dp 0 12dp; height: 62dp; }
 /* two lines where one is not enough, from the foot upwards: no name is cut */
 .spawnName { display: flex; align-items: flex-end; margin: 2dp 10dp 0 12dp; height: 42dp; font-size: 16dp; line-height: 19dp; font-weight: bold; color: $strong; }
@@ -142,7 +141,7 @@
 .spawnByName { font-size: 15dp; line-height: 20dp; font-weight: bold; color: $strong; }
 .spawnByTold { font-size: 13dp; line-height: 17dp; color: $soft; }
 #spawnGo { height: 52dp; line-height: 50dp; padding: 0; font-size: 19dp; text-align: center; border-radius: 26dp; }
-#spawnGo.off { opacity: 0.5; cursor: arrow; }
+#spawnGo.off { opacity: 0.5; font-weight: bold; color: $onAccent; background-color: $accent; cursor: arrow; }
 #spawnGo.asked { animation: 0.8s sine-in-out infinite alternate waits; }
 @keyframes waits { from { opacity: 1; } to { opacity: 0.72; } }
 
@@ -198,6 +197,6 @@
 
 /* a small window: as at the end of home.rcss */
 @media (max-height: 900px) {
-	.spawnCaption, .spawnKind, .spawnCount, .spawnWhy { font-size: 14dp; }
+	.spawnCaption, .spawnKind, .spawnWhy { font-size: 14dp; }
 	.spawnHint { font-size: 16dp; line-height: 21dp; }
 }

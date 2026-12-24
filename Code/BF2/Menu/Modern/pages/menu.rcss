@@ -286,7 +286,7 @@ body.page { left: 0; top: 0; right: 0; bottom: 0; }
 .button.strong { color: $onAccent; font-weight: bold; background-color: $accent; }
 .button.strong:hover { background-color: $accentLight; }
 .button.small { padding: 5dp 14dp; font-size: 14dp; line-height: 20dp; border-radius: 15dp; }
-.button.off { opacity: 0.35; }
+.button.off, .button.off:hover { font-weight: normal; color: $soft; background-color: $tint/12; cursor: arrow; }
 
 /* ---- the question after another display mode ---- */
 

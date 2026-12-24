@@ -44,6 +44,7 @@
 #include "../IO/File/FileManager.h"
 #include "../IO/Stream/IStream.h"
 #include "../Physics/IPhysicsNode.h"
+#include "../Game/Kits/CameraSound.h"
 #include "../Scene/Object/ObjectManager.h"
 #include "../Scene/Object/ObjectPredicator.h"
 #include "../Scene/Object/PlayerManager.h"
@@ -454,9 +455,21 @@ void BfSound::runUpdate(int steps)
     if (player)
     {
         world::ICameraObject* camera = player->getCamera();
+#if !DEDICATED
+        const Mat4* const other = camerasound::ear();       // [CHOSEN, not recovered] docs/cameras.md
+        if (other)
+        {
+            listener = *other;
+            if (world::IObject* const hull = camerasound::aboard())
+                m_ignoreObject = hull->getWeakPtr();
+        }
+        else
+#else
+        const Mat4* const other = 0;
+#endif
         if (camera)
             listener = camera->getTransformation(0.0f);
-        if (player->hasFirstPersonView())
+        if (!other && player->hasFirstPersonView())
         {
             world::IObject* vehicle = player->getVehicle();
             if (vehicle)
@@ -502,7 +515,13 @@ void BfSound::refreshListener()
     s_heldThisFrame = false;
     frameclock::Scope clock(frameclock::Sound);
     g_system->storeAndTurnOffFPUExceptions();
+#if !DEDICATED
+    const Mat4* const other = camerasound::ear();           // [CHOSEN, not recovered] docs/cameras.md
+    m_listenerMatrix = other ? *other : camera->getTransformation(0.0f);
+    camerasound::level(*engine());
+#else
     m_listenerMatrix = camera->getTransformation(0.0f);
+#endif
     engine()->update(0);
     g_system->restoreFPUExceptions();
 }
@@ -1540,6 +1559,8 @@ float BfSound::evaluate(ISound* sound, const Math::Vec3* position)
     // [CHOSEN, not recovered] docs/weather.md: nothing at all without snow, mist or sand.
     if (const float muffled = weather::sounds::muffled(distance))
         obstruction = 1.0f - (1.0f - obstruction) * (1.0f - muffled);
+    if (const float dull = camerasound::dull())             // docs/cameras.md: the microphone of a camera
+        obstruction = 1.0f - (1.0f - obstruction) * (1.0f - dull);
     if (*s_obstructionOpt1)
     {
         shared = CachedAnswer{place, obstruction, saved, s_generation};
@@ -1892,6 +1913,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("audio.spottedVolume", int, true, radio_mix::level
                              radio_mix::setVolume, kBfSoundConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("audio.spottedRepeat", int, true, radio_mix::levels().repeat.percent,
                              radio_mix::setRepeat, kBfSoundConsoleTag)
+// [CHOSEN, not recovered] docs/cameras.md: how loud the camera of a mate is.
+BF2_CONSOLE_PROPERTY_FN_NAMED("audio.cameraVolume", int, true, camerasound::volume(), camerasound::setVolume, kBfSoundConsoleTag)
 #endif
 ConsoleObjectList& bfSoundConsoleObjects() { return consoleBindingList(kBfSoundConsoleTag); }
 

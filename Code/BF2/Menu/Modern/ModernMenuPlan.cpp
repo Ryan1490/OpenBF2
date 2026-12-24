@@ -503,9 +503,7 @@ void CommandPage::fillPlan()
     const int last = static_cast<int>(shown.steps.size()) - (shown.instead > 0 ? 1 : 0);
     put(m_atEnd, on && m_onNow.step + 1 >= last, "planAtEnd");
     if (m_planning || on)
-        showPlan(shown, running ? std::max(0, m_onNow.step) : m_step, !running || m_onNow.whole);
-    else
-        m_card.ways(std::vector<CardWay>(), std::vector<CardMark>());
+        showPlan(shown, running ? std::max(0, m_onNow.step) : m_step, !running || m_onNow.whole);       // without one fillMap() has its lines there
 
     std::vector<ShownStep> steps;
     for (std::size_t i = 0; i < shown.steps.size() && (m_planning || on); ++i)

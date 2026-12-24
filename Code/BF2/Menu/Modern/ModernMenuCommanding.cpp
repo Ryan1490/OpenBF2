@@ -59,6 +59,7 @@ namespace {
 
 const int kSquads = 9;
 const int kPage = 3;
+const double kGunsSpread = 50.0;                    // metres: about where the shells of the original guns come down
 // By the number of the request of the game; the last one is asked for by nobody.
 const char* const kAssets[5] = { "artillery", "drone", "vehicle", "crate", "scan" };
 const int kAssetOfLink[5] = { command::AssetArtillery, command::AssetDrone, command::AssetVehicle, command::AssetCrate, command::AssetScan };
@@ -73,10 +74,7 @@ struct State
     double toldAt = 0.0;                            // when the server was told where he looks
     float  toldX = 1.0e9f, toldZ = 1.0e9f, above = 160.0f, nearest = 0.0f;
     int    chief = -1;
-    int    watched = -1;                            // through whom he looks, and since when
-    double watchedSince = 0.0, stillsAt = -1.0e9;
-    std::vector<double> keptAt = std::vector<double>(kStills, -1.0);        // when the last picture of a squad was taken; below 0: never
-    std::vector<modernmenu::Game::CommandStill> stills;
+    bool   lived = false;                           // he has been in the match since the level or the round began
 } s;
 
 double now() { return GetTickCount64() * 0.001; }
@@ -151,6 +149,7 @@ void fillSquads(modernmenu::CommandScreen& now_, world::IPlayer& player, const m
             const double health = !member->getIsAlive() ? -1.0 : member->getIsManDown() ? 0.0 : man.health;
             one.health.insert(leads ? one.health.begin() : one.health.end(), health);
             one.men.insert(leads ? one.men.begin() : one.men.end(), std::make_pair(member->getId(), man.name));
+            one.soldiers.insert(leads ? one.soldiers.begin() : one.soldiers.end(), man);
             one.standing += there;
             if (!leads)
                 continue;
@@ -260,6 +259,13 @@ bool ownPart(int number, modernmenu::CommandAsset& one)
         one.whole = told->whole;
     }
     const bool flies = sheet.kind == command::KindRecon || sheet.kind == command::KindJam;
+    one.falls = sheet.kind == command::KindStrike || sheet.kind == command::KindGuns;
+    if (sheet.radius > 0.0f)
+        one.radius = sheet.radius;
+    else if (flies)
+        one.radius = 100.0;
+    else if (sheet.kind == command::KindStrike && sheet.shells > 1.0f)
+        one.radius = 25.0;
     one.follow = sheet.follow > 0.0f ? sheet.follow : 0.0;
     one.lasts = flies ? sheet.duration > 0.0f ? sheet.duration : 30.0 : 0.0;
     one.hint = sheet.hint;
@@ -315,6 +321,8 @@ void fillAssets(modernmenu::CommandScreen& now_)
         if (stands < 0)
             continue;                           // there is none on this map: the page does not speak of it
         one.lost = !stands;
+        one.falls = number == modernmenu::CommandAsset::Artillery;
+        one.radius = one.falls ? kGunsSpread : number == modernmenu::CommandAsset::Drone && gameLogic ? gameLogic->getUAVRadius() : 0.0;
         const int post = number == 0 ? command::PostGuns : number == 1 ? command::PostUav : number == 4 ? command::PostSatellite : -1;
         for (const command::PostState& state : told.posts)
             one.cut = one.cut || (one.lost && state.post == post && state.cut > 0);
@@ -363,6 +371,7 @@ void fillPosts(modernmenu::CommandScreen& now_)
             one.standing = post.standing;
             one.total = post.total;
             one.cut = post.cut;
+            one.flag = post.flag;
             for (const command::RepairState& repair : told.repairs)
                 if (repair.post == post.post)
                     if (world::IPlayer* const who = world::playerManager->getPlayerFromId(repair.player))
@@ -394,6 +403,13 @@ void fillPosts(modernmenu::CommandScreen& now_)
         }
 }
 
+// For a mark that nobody can tell from the next one: it does not glide to where another one is seen.
+std::string nobody()
+{
+    static unsigned int s_number = 0;
+    return "?" + std::to_string(++s_number);
+}
+
 void fillMap(modernmenu::CommandScreen& now_, world::IPlayer& player, const spawning::Help& help)
 {
     now_.people = spawning::people(help);
@@ -401,6 +417,7 @@ void fillMap(modernmenu::CommandScreen& now_, world::IPlayer& player, const spaw
     {
         modernmenu::CardPerson one(seen.at.x, seen.at.z, std::string(), modernmenu::CardPerson::Enemy);
         world::IObject* const root = seen.object ? world::getRootParent(seen.object) : 0;
+        one.key = root ? "e" + std::to_string(root->getObjectId()) : nobody();
         const world::IObjectTemplate* const made = root ? root->getTemplate() : 0;
         if (made && made->getClassID() != world::CID_SoldierTemplate)
         {
@@ -411,7 +428,10 @@ void fillMap(modernmenu::CommandScreen& now_, world::IPlayer& player, const spaw
         now_.people.push_back(one);
     }
     for (const world::radar::Point& at : world::radar::visible())      // what the server has measured for him: a place, and nobody's name
+    {
         now_.people.push_back(modernmenu::CardPerson(at.x, at.z, std::string(), modernmenu::CardPerson::Enemy));
+        now_.people.back().key = nobody();
+    }
     const command::State& told = command::state();
     now_.jammed = told.jam.map;
     bool goes = false;                          // the drone goes along with a squad: its circle is no longer where it began
@@ -425,6 +445,7 @@ void fillMap(modernmenu::CommandScreen& now_, world::IPlayer& player, const spaw
         ring.what = zone.effect == "look" ? std::string() : zone.effect;
         ring.squad = zone.squad;
         ring.seconds = zone.left > 0 ? command::secondsLeft(zone.left) : 0;
+        ring.key = std::to_string(zone.id);
         now_.rings.push_back(ring);
         goes = goes || (!zone.other && zone.effect == "look" && zone.id == 1000000 + command::AssetDrone);
     }
@@ -437,6 +458,7 @@ void fillMap(modernmenu::CommandScreen& now_, world::IPlayer& player, const spaw
         ring.z = drone.z;
         ring.metres = metres;
         ring.tone = "drone";
+        ring.key = "own";
         ring.seconds = static_cast<int>(std::ceil(left));
         now_.rings.push_back(ring);
     }
@@ -479,7 +501,7 @@ void turnTo(int page) { s.page = page; }
 
 std::string keyMeant(const std::string& deed)
 {
-    static const char* const kMeant[][2] = { { "attack", "A" }, { "defend", "D" }, { "go", "G" }, { "destroy", "X" }, { "regroup", "R" }, { "hold", "H" }, { "all", "S" }, { "eyes", "E" }, { "live", "L" }, { "plan", "P" }, { "artillery", "F" }, { "drone", "U" }, { "scan", "N" }, { "crate", "C" }, { "vehicle", "J" } };
+    static const char* const kMeant[][2] = { { "attack", "A" }, { "defend", "D" }, { "go", "G" }, { "destroy", "X" }, { "repair", "B" }, { "regroup", "R" }, { "hold", "H" }, { "all", "S" }, { "eyes", "E" }, { "live", "L" }, { "plan", "P" }, { "artillery", "F" }, { "drone", "U" }, { "scan", "N" }, { "crate", "C" }, { "vehicle", "J" } };
     static std::string s_voice[2];              // he talks with the page open as well: a key of his voice does nothing else
     static double s_asked = -10.0;
     if (now() - s_asked > 2.0 || now() < s_asked)
@@ -585,54 +607,10 @@ Backdrop feedNow()
         feed.grey = 1.0f;
     }
     back.feeds = much > 0.0f || feed.torn > 0.0f || feed.tint[3] > 0.0f;
-
-    // The wall: each second a picture of the camera that he looks through, for when it is that of somebody else.
-    const double time = now();
-    if (mate != s.watched)
-    {
-        s.watched = mate;
-        s.watchedSince = time;
-    }
-    world::IPlayer* const man = mate >= 0 && open() ? world::playerManager->getPlayerFromId(mate) : 0;
-    const int squad = man ? man->getSquadId() : 0;
-    if (squad > 0 && squad < kStills && time - s.watchedSince > 0.6 && !(time - s.keptAt[squad] < 1.0 && time >= s.keptAt[squad]))
-    {
-        const viewnow::Sight& seen = viewnow::sight();
-        const float shape = seen.across > 0.01f ? seen.down / seen.across : 1.78f;       // of the screen
-        const float high = 0.62f, wide = (std::min)(1.0f, high * (16.0f / 9.0f) / shape);
-        back.keep = squad;
-        back.part[0] = 0.5f - 0.5f * wide;
-        back.part[1] = 0.5f - 0.5f * high;
-        back.part[2] = 0.5f + 0.5f * wide;
-        back.part[3] = 0.5f + 0.5f * high;
-        s.keptAt[squad] = time;
-    }
-    if (open() && time - s.stillsAt < 2.0)      // a slow picture between two looks of the page must not take them away
-        for (const modernmenu::Game::CommandStill& one : s.stills)
-            if (back.stills < kStills && one.squad > 0 && one.squad < kStills && s.keptAt[one.squad] >= 0.0)
-            {
-                Still& still = back.still[back.stills++];
-                still.place = one.squad;
-                still.left = static_cast<float>(one.left);
-                still.top = static_cast<float>(one.top);
-                still.right = static_cast<float>(one.right);
-                still.bottom = static_cast<float>(one.bottom);
-            }
     return back;
 }
 
-void stills(const std::vector<modernmenu::Game::CommandStill>& all)
-{
-    s.stills = all;
-    s.stillsAt = now();
-}
-
 void levelEnds() { s = State(); }
-
-int seenAgo(int squad)
-{
-    return squad > 0 && squad < kStills && s.keptAt[squad] >= 0.0 ? static_cast<int>((std::max)(0.0, now() - s.keptAt[squad])) : -1;
-}
 
 // Along the view through that point until it meets something: the ground, or what a man could stand on.
 bool pointAt(double across, double down, double& x, double& z)
@@ -690,6 +668,8 @@ modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard
     const command::State& told = command::state();
     now_.side = team;
     now_.alive = player->getIsAlive() && !player->getIsManDown();
+    s.lived = s.lived || now_.alive;
+    now_.lived = s.lived;
     now_.commands = player->getIsCommander();
     now_.speaks = told.speaks;
     now_.assist = told.speaks ? told.assist : -1;
@@ -724,14 +704,17 @@ modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard
         }
     }
     fillPosts(now_);
-    bool dish = false, gone = false;                // the picture comes over the dish: without one on this map there is none
+    bool dish = false, gone = false, cut = false;   // the picture comes over the dish: without one on this map there is none
     for (const modernmenu::CommandPost& one : now_.posts)
         if (one.number == command::PostSatellite)
+        {
             (one.standing ? dish : gone) = true;
-    if (now_.commands && now_.alive && pages::feature("commandSky"))
+            cut = !one.standing && one.cut > 0;
+        }
+    if (now_.commands && pages::feature("commandSky"))
     {
-        now_.sky = dish ? nearest() : 0.0;
-        now_.skyLost = !dish && gone ? "dish" : "";
+        now_.sky = dish && now_.alive ? nearest() : 0.0;
+        now_.skyLost = !dish && gone ? cut ? "flag" : "dish" : dish && !now_.alive ? "dead" : "";
     }
     fillMap(now_, *player, help);
     now_.eyes = now_.commands && now_.alive && pages::feature("commandSky") && (told.speaks ? told.cameras : now_.sky > 0.0);
@@ -768,6 +751,14 @@ void order(const std::vector<int>& squads, int deed, double x, double z)
     {
         orders::Aim aim = aimAtFlag(x, z, s_card.get(), player->getTeam());
         int what = deed;
+        if (deed == modernmenu::kDeedRepair)                        // of the wheel it is the same slice as to destroy, on what is ours
+        {
+            aim = aimAt(x, z);
+            aim.kind = orders::Aim::Post;
+            aim.side = 1;
+            aim.broken = true;
+            what = orders::Destroy;
+        }
         if (deed == orders::Hold || deed == orders::Regroup)        // where its leader is: the game has no such order
         {
             world::IPlayer* const leader = world::playerManager->getPlayerFromId(manager()->getSquadLeader(player->getTeam(), squad));

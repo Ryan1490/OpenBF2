@@ -79,6 +79,33 @@ void dials()
               "commandAsset.start radius 50\n",
               "Command/a.con");
     check(book.finish().empty(), "dials are understood");
+    {
+        // what the engine has for a mod that says nothing of the guns and of the drone
+        AssetBook plain;
+        plain.read(dialsText(), "the engine");
+        check(plain.finish().empty(), "its own lines are understood");
+        const AssetSheet his = *plain.find("artillery"), drone = *plain.find("drone");
+        const std::vector<int> none;
+        check(near(valueOf(his, none, "shells", 24.0f), 24) && near(reloadOf(his, none, 60.0f), 60) && near(valueOf(drone, none, "duration", 35.0f), 35)
+              && near(valueOf(drone, none, "radius", 100.0f), 100) && near(reloadOf(drone, none, 60.0f), 60), "as it stands it is the original");
+        check(near(valueOf(his, { 2, 0 }, "shells", 24.0f), 48) && near(reloadOf(his, { 2, 1 }, 60.0f), 108), "twice the shells take longer");
+        float times = 0.0f;
+        check(timesOf(his, { 1, 0 }, "radius", times) && near(times, 0.6f), "a tight salvo");
+        check(near(valueOf(his, { 1, 0 }, "radius", -1.0f), -1.0f), "what nobody knows stays unknown");
+        plain.read("commandAsset.edit artillery\ncommandAsset.choice shells 6 x0.6\ncommandAsset.choice shells 15 x1\ncommandAsset.start shells 15\n"
+                   "commandAsset.edit drone\ncommandAsset.noChoice radius\ncommandAsset.duration 50\n", "mod.con");
+        check(plain.finish().empty(), "a mod writes its own");
+        const AssetSheet own = *plain.find("artillery"), looks = *plain.find("drone");
+        check(own.dials.size() == 2 && own.dials[0].name == "shells" && own.dials[0].notches.size() == 2 && near(valueOf(own, none, "shells", 24.0f), 15),
+              "which stands there instead of ours, and the other one stays");
+        check(looks.dials.size() == 1 && looks.dials[0].name == "duration" && near(valueOf(looks, { 2 }, "duration", 35.0f), 80), "one is taken away; so many times what the mod has written");
+        AssetBook early;
+        early.read(dialsText(), "the engine");
+        early.read("commandAsset.edit artillery\ncommandAsset.choice radius 25 x1\n", "mod.con");
+        check(early.finish().empty(), "our own start does not look for a notch that has gone");
+        early.read("commandAsset.edit artillery\ncommandAsset.noChoice\n", "map.con");
+        check(early.finish().empty() && early.find("artillery")->dials.empty(), "a map takes them all away");
+    }
     const AssetSheet& guns = of(book, "artillery");
     check(guns.dials.size() == 2 && guns.dials[0].name == "shells" && guns.dials[0].notches.size() == 3 && guns.dials[0].start == 1 && guns.dials[1].start == 1, "two dials, each with where it stands");
     check(near(reloadOf(guns, { 2, 2 }, 30.0f), 60 * 1.8f * 1.1f), "16 shells over 90 metres: 1 min 59");

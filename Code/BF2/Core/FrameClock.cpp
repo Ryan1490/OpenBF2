@@ -37,7 +37,25 @@ Clock::time_point s_last, s_window;
 long long         s_counters[CounterCount];
 long long         s_ticks;
 
+std::FILE*        s_file = 0;
+Clock::time_point s_start;
+double            s_drawn = 0.0;            // milliseconds, of the last few frames
+
 double milliseconds(Clock::duration d) { return std::chrono::duration<double, std::milli>(d).count(); }
+
+// One that everybody sees: by itself, with what took its time. The rest of it is the driver, or what nobody counts yet.
+void tellSlow(double ms, Clock::time_point now)
+{
+    const bool slow = ms > 33.0 && ms > 2.5 * s_drawn && s_drawn > 0.0;
+    s_drawn = s_drawn > 0.0 ? s_drawn + 0.05 * ((slow ? s_drawn : ms) - s_drawn) : ms;
+    if (!slow || !s_file)
+        return;
+    std::fprintf(s_file, "SLOW  %.1f s: %.1f ms |", milliseconds(now - s_start) / 1000.0, ms);
+    for (int i = 0; i < StageCount; ++i)
+        if (s_current[i] >= 1.0)
+            std::fprintf(s_file, " %s=%.1f", kNames[i], s_current[i]);
+    std::fputc('\n', s_file);
+}
 
 } // namespace
 
@@ -51,21 +69,28 @@ void add(Stage stage, double ms) { s_current[stage] += ms; }
 
 void count(Counter counter, int amount) { if (armed()) s_counters[counter] += amount; }
 
+void mark(const char* what)
+{
+    if (armed() && s_file)
+        std::fprintf(s_file, "MARK  %.1f s: %s\n", milliseconds(Clock::now() - s_start) / 1000.0, what);
+}
+
 void frame(int ticks)
 {
     if (!armed())
         return;
     const Clock::time_point now = Clock::now();
     static bool first = true;
-    static std::FILE* file = 0;
+    std::FILE*& file = s_file;
     if (first)
     {
         first = false;
         file  = std::fopen("FrameTime.log", "w");
-        s_last = s_window = now;
+        s_last = s_window = s_start = now;
         return;
     }
     const double ms = milliseconds(now - s_last);
+    tellSlow(ms, now);
     s_last = now;
     s_ticks += ticks;
     Kind& kind = s_kinds[ticks > 0 ? 1 : 0];

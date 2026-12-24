@@ -694,6 +694,9 @@ Asked fromOrder(int side, int order, const Vec3& at)        // SquadOrder::order
         const Asked flag = askFor(side, asked.kind, goal);
         return flag;
     }
+    const int near = nearestObjective(at, 120.0f, side, -1);    // a place without a name is called after the flag beside it
+    if (near >= 0)
+        asked.target = objectives()[near].name;
     return asked;
 }
 
@@ -1226,6 +1229,22 @@ Strike bestStrike(int side, const std::vector<Known>& enemies, double time)
     return best;
 }
 
+// What the two of them have sent into the air, and where.
+struct Sent { int side; Vec3 at; double time; };
+std::vector<Sent> sent;
+
+// The other side has a drone over that place, or has just sent one. Both would look at the same fight at the same moment: whoever comes second takes another
+// one, or waits until the sky is free.
+bool flownOver(int side, const Vec3& at, double time)
+{
+    for (std::size_t i = sent.size(); i-- > 0;)
+        if (time < sent[i].time || time - sent[i].time > 34.0)
+            sent.erase(sent.begin() + i);
+        else if (sent[i].side != side && flat(sent[i].at, at) < 220.0f)
+            return true;
+    return false;
+}
+
 bool use(Side& side, int asset, const Vec3& at, const char* why, double time, const std::vector<int>& notches = std::vector<int>(), int squad = 0)
 {
     const char* const no = desk()->useAsset(side.number, asset, at, notches, squad);
@@ -1233,6 +1252,12 @@ bool use(Side& side, int asset, const Vec3& at, const char* why, double time, co
     if (no)
         return false;
     side.lastUse[asset] = time;
+    const int kind = desk()->assets()[asset].kind;
+    if (kind == command::KindDrone || kind == command::KindRecon || kind == command::KindJam)
+    {
+        const Sent one = { side.number, at, time };
+        sent.push_back(one);
+    }
     if (asset == command::AssetArtillery || desk()->assets()[asset].kind == command::KindStrike)
     {
         SquadManager::m_instance->incomingArtillery(at, side.number);
@@ -1447,7 +1472,7 @@ void fly(Side& side, const std::vector<Known>& enemies, double time)
     for (std::map<int, Slot>::const_iterator it = slots.begin(); it != slots.end(); ++it)
     {
         const Slot& slot = it->second;
-        if (slot.side != side.number || slot.over() || slot.bot >= 0 || slot.metres > 260.0f)
+        if (slot.side != side.number || slot.over() || slot.bot >= 0 || slot.metres > 260.0f || flownOver(side.number, slot.told.mission.place, time))
             continue;
         FlightFacts facts;
         facts.takes = slot.told.mission.kind == MissionTake || slot.told.mission.kind == MissionDestroy;
@@ -2038,6 +2063,7 @@ void forgetCommanders()
     roles.clear();
     stances.clear();
     posts.clear();
+    sent.clear();
     forgetWork();
     for (int i = 0; i < 2; ++i)
     {

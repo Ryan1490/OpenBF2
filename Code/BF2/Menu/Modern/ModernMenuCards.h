@@ -71,6 +71,9 @@ struct MapCard
     // Where a place of the world is, in sizes of the frame.
     double across(double x) const { return metres > 0.0 ? (x + left * metres + zoom * metres / 2.0) / metres : 0.0; }
     double down(double z) const { return metres > 0.0 ? (top * metres + zoom * metres / 2.0 - z) / metres : 0.0; }
+    // And back.
+    double eastOf(double across_) const { return across_ * metres - left * metres - zoom * metres / 2.0; }
+    double northOf(double down_) const { return top * metres + zoom * metres / 2.0 - down_ * metres; }
 };
 
 struct CardFiles

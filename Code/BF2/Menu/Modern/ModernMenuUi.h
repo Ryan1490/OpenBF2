@@ -160,6 +160,7 @@ public:
     virtual Change change() = 0;
     // The page as it was drawn last, because another one takes its place.
     virtual bool drawAgain(void* device, int width, int height) = 0;
+    virtual void comesBack() = 0;                               // the page that was closed is opened once more
     virtual void mouseMove(int x, int y) = 0;                   // pixels of the render target
     virtual void mouseButton(bool down, int which = 0) = 0;      // 0: the left one, 1: the right one
     virtual void mouseWheel(float notches) = 0;                 // away from the player is positive

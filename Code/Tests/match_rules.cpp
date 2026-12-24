@@ -344,6 +344,23 @@ int main()
           && read.maps.back() == matches.maps.back(), "the file comes back whole");
     check(modernmenu::matchesOf("last\r\nmap x\nsaved ::\n\nfoo a:b:1:1:1:0:0:100:0\n").maps.empty(), "a damaged file is empty lines");
     {
+        // the configuration that he works with
+        Matches with = matches;
+        check(modernmenu::configured(with, dalian) == modernmenu::plainOf(dalian) && modernmenu::plainOf(dalian).tickets == 100 && modernmenu::plainOf(dalian).map == dalian.map,
+              "without one it is that of the mod, on his map");
+        with.config = "Infanterie 64 \xC3\x89lite";
+        const Matches again = modernmenu::matchesOf(modernmenu::textOf(with));
+        check(again.config == with.config && again.saved.size() == 2, "its name is in the file");
+        modernmenu::GameSetup now = modernmenu::configured(with, karkand);
+        check(now.tickets == 200 && now.map == karkand.map, "what was saved, on another map");
+        modernmenu::dropMatch(with, "Deux");
+        check(with.config == again.config, "another one goes: he keeps his");
+        modernmenu::dropMatch(with, with.config);
+        check(with.config.empty() && with.saved.empty(), "his own goes: that of the mod again");
+        with.config = "nobody";
+        check(modernmenu::configured(with, dalian) == modernmenu::plainOf(dalian), "one that is not there is that of the mod");
+    }
+    {
         Matches told;
         modernmenu::addToTally(told, "Dalian_plant", true, 40);
         modernmenu::addToTally(told, "Dalian_plant", false, 64);

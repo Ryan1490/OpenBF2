@@ -10,12 +10,20 @@ namespace modernmenu {
 
 struct ShownBar { Rml::String part = "0%"; int state = 0; };        // of one man: 0 fine, 1 hurt, 2 down, 3 away
 
+struct ShownSoldier                         // of a squad that is unfolded
+{
+    Rml::String name, icon = "none", told, part = "0%";
+    int         id = -1, state = 4;         // state: dice::hfe::squads::State
+    bool        leader = false, seen = false, chosen = false;       // seen: he has a camera that can be looked through now
+};
+
 struct ShownTroop                           // a squad
 {
-    Rml::String number, name, count, told;
+    Rml::String number, name, count, told, metres;  // metres: how far it has still to go
     int         tone = 0;                   // 0 nothing to say, 1 on its way, 2 done, 3 it does not work out, 4 it has no order
-    bool        chosen = false, own = false;
+    bool        chosen = false, own = false, open = false;
     std::vector<ShownBar> bars;
+    std::vector<ShownSoldier> men;
 };
 
 struct ShownWish                            // of a squad, or advice of the AI
@@ -34,11 +42,9 @@ struct ShownTool                            // what he can use, or an order
 struct ShownNotch { Rml::String name; bool on = false; };
 struct ShownDial { Rml::String name; std::vector<ShownNotch> notches; };                // what he sets before he uses it
 
-struct ShownSite { Rml::String name, told; int tone = 0; bool wanted = false; };        // an installation: 0 fine, 1 damaged, 2 it is gone
+struct ShownSite { Rml::String name, told, deed; int tone = 0; };       // an installation: 0 fine, 1 damaged, 2 it is gone; deed: what a press on it does
 
 struct ShownEntry { Rml::String at, who, text; int tone = 0; };     // of the log
-
-struct ShownCamera { Rml::String name, told, age; bool seen = false, alarm = false; int squad = 0, man = -1; };    // of the wall: the last picture of a squad
 
 struct ShownDuty2 { Rml::String icon = "none", text; };             // what somebody does in a step
 
@@ -107,8 +113,6 @@ private:
     void fillLog();
     void fillMap();
     void look();                                // the level behind the map
-    void fillWall();
-    void placeWall();                           // tells the game where the pictures are, once they have been laid out
     bool aimed(double x, double y, bool right); // in the picture of a camera, pixels
     bool pressed(double x, double z, bool right);           // on the map. True: it was an order
     bool goesAlong(int squad);
@@ -155,9 +159,17 @@ private:
     int         m_eyes = -1;
     bool        m_sheet = true;             // beside the picture out of his eyes: what he has done, else the assets
     bool        m_looks = false, m_mayLook = false;
-    std::vector<ShownCamera> m_wall;
-    bool        m_wallOn = false;
     std::map<int, int> m_lastMan;           // squad -> the one of it that he has looked through
+    void views(int which);                  // 0 the map, 1 the plan, 2 the cameras
+    int  squadOf(int player) const;         // 0: none of his squads
+    bool atPlace(int order, double& x, double& z) const;            // what the order means there: a flag, an installation. True: there is one
+    double wideOf(const CommandAsset& asset) const;                 // metres around the place, as its dials stand; 0: a point
+    std::vector<int> m_unfolded;            // squads whose men are shown
+    double      m_asked = -100.0;           // when he has asked for the post
+    bool        m_asks = false;
+    struct Fired { double x, z, metres, until; };
+    std::vector<Fired> m_fired;             // where he has just let something fall
+    double      m_clock = 0.0;              // of refresh()
     Rml::String m_eyesKey;                  // the letter of "through his eyes"
     Rml::String m_reach;                    // how far he is from what stands of his
     int         m_reachTone = 0;            // 0 he has everything, 1 he is about to lose something or has, 2 nothing is left

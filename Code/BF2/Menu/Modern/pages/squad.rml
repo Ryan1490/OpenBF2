@@ -30,38 +30,59 @@
 		<div class="squadSide" data-if="squadSide2 != ''"><span>{{squadSide2}}</span><span class="squadTickets">{{squadTickets2}}</span></div>
 	</div>
 
-	<!-- who is in it, or which one he may join -->
+	<!-- his squad, or all of them -->
 	<div id="squadLeft">
-		<div class="squadHead">
-			<div class="squadNumber" data-if="squadNumber != ''">{{squadNumber}}</div>
-			<div class="squadName">{{squadName}}</div>
-			<div class="squadChief">{{squadChief}}</div>
+		<div id="squadViews">
+			<div class="squadView" data-class-chosen="!squadLists" data-class-off="squadNone" data-event-click="squadView(false)">{{ 'squad.mine' | t }}</div>
+			<div class="squadView" data-class-chosen="squadLists" data-event-click="squadView(true)">{{ 'squad.all' | t }}</div>
 		</div>
-		<div id="squadMen" data-if="!squadless &amp;&amp; !squadUnfolded">
-			<div class="squadMan" data-for="one : squadMen" data-class-chosen="one.chosen" data-class-down="one.state == 0" data-class-hurt="one.state == 1" data-class-asks="one.state == 2" data-class-away="one.state == 4" data-event-click="squadChoose(it_index)">
-				<div class="squadStripe"></div>
+
+		<div id="squadMine" data-if="!squadLists">
+			<div class="squadHead">
+				<div class="squadNumber" data-if="squadNumber != ''">{{squadNumber}}</div>
+				<div class="squadName">{{squadName}}</div>
+				<div class="squadLock" data-class-shut="squadLocked" data-class-still="!squadLeads" data-event-click="squadLock()"><div class="squadLockIcon"></div><div>{{squadLock}}</div></div>
+				<div class="squadFull">{{squadFull}}</div>
+			</div>
+			<div class="squadMan" data-for="one : squadMen" data-class-chosen="one.chosen" data-class-self="one.self" data-class-down="one.state == 0" data-class-hurt="one.state == 1" data-class-asks="one.state == 2" data-class-away="one.state == 4" data-event-click="squadChoose(one.player)">
+				<div class="squadBadge">{{one.number}}</div>
 				<div class="squadManIcon" data-style-decorator="one.icon"></div>
 				<div class="squadWho">
-					<div class="squadLine"><div class="squadManName" data-class-leads="one.leader">{{one.name}}</div><div class="squadTalks" data-if="one.talks"></div><div class="squadMetres">{{one.metres}}</div></div>
-					<div class="squadAbout">{{one.about}}</div>
+					<div class="squadLine"><div class="squadManName">{{one.name}}</div><div class="squadTag" data-if="one.tag != ''">{{one.tag}}</div><div class="squadTalks" data-if="one.talks"></div><div class="squadMetres">{{one.metres}}</div></div>
+					<div class="squadLine"><div class="squadAbout">{{one.about}}</div></div>
 					<div class="squadLine"><div class="squadTold">{{one.told}}</div><div class="squadRail"><div class="squadLife" data-style-width="one.health"></div></div></div>
 				</div>
 			</div>
+			<div class="squadActs">
+				<div class="button" data-if="squadLeads" data-event-click="squadView(true)"><div class="squadActIcon invite"></div><div>{{ 'squad.invite' | t }}</div></div>
+				<div class="button" data-event-click="squadEnter(-1)"><div class="squadActIcon leave"></div><div>{{ 'spawn.leaveSquad' | t }}</div></div>
+			</div>
 		</div>
-		<div id="squadFolds" data-if="!squadless &amp;&amp; !squadUnfolded">
-			<div class="squadFold" data-for="one : squadFolds" data-event-click="squadOpen(one.id)"><div class="grow">{{one.name}}</div><div class="squadFoldTold">{{one.told}}</div></div>
-		</div>
-		<div id="squadRows" data-if="squadless || squadUnfolded">
-			<div class="squadBack" data-if="squadUnfolded" data-event-click="squadOpen('')">‹ {{ 'squad.back' | t }}</div>
-			<div class="spawnCaption">{{squadTitle}}</div>
+
+		<div id="squadLists" data-if="squadLists">
+			<div class="squadListHead"><div class="spawnCaption grow">{{squadTitle}}</div><div class="squadAllOpen" data-if="squadAll.size &gt; 0" data-event-click="squadUnfoldAll()">{{squadUnfolds}}</div></div>
+			<div class="squadHint" data-if="squadListHint != ''">{{squadListHint}}</div>
 			<div class="squadList">
-				<div class="squadRow" data-for="one : squadRows" data-class-chosen="one.chosen" data-class-off="one.off" data-event-click="squadRow(it_index)">
-					<div class="grow"><div class="squadRowName">{{one.name}}</div><div class="squadAbout">{{one.told}}</div></div>
-					<div class="button small" data-if="one.deed != ''" data-class-off="one.off">{{one.deed}}</div>
+				<div class="squadCard" data-for="one : squadAll" data-class-own="one.own" data-class-open="one.open" data-class-loose="one.id == 0">
+					<div class="squadCardHead" data-event-click="squadUnfold(one.id)">
+						<div class="squadNumber" data-if="one.id &gt; 0">{{one.number}}</div>
+						<div class="squadCardName">{{one.name}}</div>
+						<div class="squadLockIcon" data-if="one.id &gt; 0" data-class-shut="one.locked"></div>
+						<div class="squadFull">{{one.full}}</div>
+						<div class="button small" data-if="one.deed != ''" data-class-strong="!one.leaves" data-class-off="one.off" data-event-click="squadEnter(one.id)">{{one.deed}}</div>
+						<div class="squadArrow"></div>
+					</div>
+					<div class="squadMates" data-if="one.open">
+						<div class="squadMate" data-for="man : one.men" data-class-self="man.self" data-class-down="man.state == 0" data-class-away="man.state == 4">
+							<div class="squadMateIcon" data-style-decorator="man.icon"></div>
+							<div class="squadMateName">{{man.name}}</div><div class="squadStar" data-if="man.leader"></div>
+							<div class="squadMateTold">{{man.told}}</div>
+							<div class="squadCall" data-if="man.deed != ''" data-class-off="man.off" data-event-click="squadCall(man.player)">{{man.deed}}</div>
+						</div>
+					</div>
 				</div>
 			</div>
 			<div class="button wide" id="squadCreate" data-if="squadless" data-class-off="!squadMayCreate" data-event-click="squadCreate()">{{ 'spawn.newSquad' | t }}</div>
-			<div class="squadHint" data-if="squadless">{{ 'squad.noneHint' | t }}</div>
 		</div>
 	</div>
 
@@ -73,10 +94,10 @@
 	</div>
 
 	<!-- through whose eyes he looks: the game draws it behind the page -->
-	<div id="squadLive" data-if="squadLive"><div class="squadDot"></div>{{squadManName}}</div>
+	<div id="squadLive" data-if="squadLive"><div class="squadDot"></div><div>{{squadManName}}</div><div class="camSound"><div class="camSpeaker"></div><div class="camRail" data-event-mousedown="camLoud()" data-event-drag="camLoud()"><div class="camGroove"><div class="camLoud" data-style-width="camVolume"></div></div></div></div></div>
 
 	<!-- whoever is chosen -->
-	<div id="squadOne" data-class-beside="squadLives">
+	<div id="squadOne" data-class-beside="squadLives" data-class-listed="squadLists">
 		<div data-if="squadHasMan">
 			<div class="squadOneHead"><div class="squadManIcon" data-style-decorator="squadManIcon"></div><div class="squadOneName">{{squadManName}}</div></div>
 			<div class="squadDeeds"><div class="button" data-for="one : squadDeeds" data-class-strong="one.strong" data-class-danger="one.danger" data-class-off="one.off" data-event-click="squadDeed(one.id)">{{one.name}}</div></div>
@@ -89,13 +110,6 @@
 			<div id="squadSheet"><template src="record"></template></div>
 		</div>
 		<div class="squadHint" data-if="squadHint != ''">{{squadHint}}</div>
-	</div>
-
-	<!-- the squad that he may join -->
-	<div id="squadInside" data-if="squadless &amp;&amp; squadInsideName != ''">
-		<div class="squadOneName">{{squadInsideName}}</div>
-		<div class="squadRow" data-for="one : squadInside" data-class-chosen="one.chosen"><div class="grow squadRowName">{{one.name}}</div><div class="squadAbout">{{one.told}}</div></div>
-		<div class="button strong wide" data-class-off="!squadMayJoin" data-event-click="squadJoin()">{{squadJoinText}}</div>
 	</div>
 
 	<!-- what is said -->

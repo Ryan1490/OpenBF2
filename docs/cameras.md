@@ -9,20 +9,22 @@ above it, 22 cm before it, with a picture of 77 degrees. Nearer, or further to t
 
 - Nothing smooths it: his steps shake it and his looks turn it. His hands and his weapon are seen, himself never.
 - When he falls the camera falls with him and lies there on its side, as long as he can be helped up; when he is, it goes up with him.
-- In a vehicle it is the view from behind that there was before.
+- In a vehicle the camera is on its roof over his seat, 32 cm above it and a little behind, looks where he looks and leans with the hull: with the turret of a tank, over the nose of an aircraft. How high the roof
+  is over his eyes is measured once, with lines against that hull alone (`spawnviews::roofOver`; the blades of a helicopter are no roof). Without a roof it is on his helmet.
+
+## What is heard
+
+Whoever looks through such a camera hears what is there and not what is around his own body, dulled as by its small microphone (`Game/Kits/CameraSound`; `camera.look` `low` dulls it half as much, `none` not at all).
+How loud is up to him: the slider beside the picture, or *Options, Sound* (`sound.camera`, `openbf2.audio.cameraVolume 0` to `100`, 70 as delivered). Nothing more is sent to him: he hears what his computer knows of anyway.
 
 `Game/Kits/SpawnViews` (`eyes`, tested by `Code/Tests/spawn_views.cpp`) says where it is, `SpawnCamera` moves it. What a server sends has not changed: what is around that mate, and only while the player waits.
 
 A squad leader has the men of his squad while he fights as well: *His eyes* on the page of the squad. Everybody else sees through them only while he waits to come back.
 
-## The wall of the commander
+## In the hands of the commander
 
-Below the live picture of the man through whom a commander looks, there is one of each of his other squads: the last thing that he saw there, and how long ago. A click makes it the live one. Only one camera is ever
-drawn, so the wall costs nothing more: while he looks, the game keeps a small copy of the middle of the screen each second (`Still` in `RendMisc/ShownThing.h`, `SoftBackground::keep` and `stills`), and draws those that
-are not live behind the page, in the places that the page tells. A squad through which he has never looked says so. They go with the level, and with the device when Windows takes it away.
-
-The right button in the picture sends the squad of that man to the place that he sees there: it attacks a flag of theirs, defends one of ours, or goes there. What he has armed, an order or his guns, goes there with the
-left one. `command.wall` turns the wall off, as does its button.
+The page of [the commander](commander.md) has a view of its own for them. The list of his squads, all of them unfolded, says who can be looked through; the arrows below the picture go to the next one. An order or an
+asset that he has armed goes to the place that he clicks in the picture. (`RendMisc/ShownThing.h` and `SoftBackground` can still keep small pictures and draw them behind a page, `Still`; no page asks for that now.)
 
 ## The picture
 

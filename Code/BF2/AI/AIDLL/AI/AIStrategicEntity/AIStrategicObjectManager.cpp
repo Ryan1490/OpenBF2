@@ -1208,14 +1208,15 @@ void AIStrategicObjectManager::addWayPoint(const Vec3& position, const std::stri
     std::map<std::string, AIStrategicArea*>::iterator a = m_strategicAreaMap.find(first);
     if (a == m_strategicAreaMap.end())
     {
-        Debug(DebugTypeError, "AI/AIDLL/AI/AIStrategicEntity/AIStrategicObjectManager.cpp", 1144, "")
+        // Retail: Debug(DebugTypeError, ...). [CHOSEN, not recovered] Retail fix "A way point to an unknown area does not end the game" (docs/retail-fixes.md).
+        Debug(DebugTypeLog, "AI/AIDLL/AI/AIStrategicEntity/AIStrategicObjectManager.cpp", 1144, "")
             << first << " is not the name of a valid strategic area.";
         return;
     }
     std::map<std::string, AIStrategicArea*>::iterator b = m_strategicAreaMap.find(second);
     if (b == m_strategicAreaMap.end())
     {
-        Debug(DebugTypeError, "AI/AIDLL/AI/AIStrategicEntity/AIStrategicObjectManager.cpp", 1151, "")
+        Debug(DebugTypeLog, "AI/AIDLL/AI/AIStrategicEntity/AIStrategicObjectManager.cpp", 1151, "")      // as above
             << second << " is not the name of a valid strategic area.";
         return;
     }

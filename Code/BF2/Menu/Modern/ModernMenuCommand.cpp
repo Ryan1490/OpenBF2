@@ -4,6 +4,7 @@
 #include "ModernMenuWords.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 
@@ -18,9 +19,14 @@ template <class T> bool sameAs(const std::vector<T>& a, const std::vector<T>& b)
         all = a[i] == b[i];
     return all;
 }
+bool operator==(const ShownSoldier& a, const ShownSoldier& b)
+{
+    return a.id == b.id && a.name == b.name && a.icon == b.icon && a.told == b.told && a.part == b.part && a.state == b.state && a.leader == b.leader && a.seen == b.seen && a.chosen == b.chosen;
+}
 bool operator==(const ShownTroop& a, const ShownTroop& b)
 {
-    return a.number == b.number && a.name == b.name && a.count == b.count && a.told == b.told && a.tone == b.tone && a.chosen == b.chosen && a.own == b.own && sameAs(a.bars, b.bars);
+    return a.number == b.number && a.name == b.name && a.count == b.count && a.told == b.told && a.metres == b.metres && a.tone == b.tone && a.chosen == b.chosen && a.own == b.own && a.open == b.open
+        && sameAs(a.bars, b.bars) && sameAs(a.men, b.men);
 }
 bool operator==(const ShownWish& a, const ShownWish& b)
 {
@@ -30,11 +36,7 @@ bool operator==(const ShownTool& a, const ShownTool& b)
 {
     return a.icon == b.icon && a.name == b.name && a.told == b.told && a.key == b.key && a.part == b.part && a.tone == b.tone && a.armed == b.armed && a.off == b.off;
 }
-bool operator==(const ShownCamera& a, const ShownCamera& b)
-{
-    return a.name == b.name && a.told == b.told && a.age == b.age && a.seen == b.seen && a.alarm == b.alarm && a.squad == b.squad && a.man == b.man;
-}
-bool operator==(const ShownSite& a, const ShownSite& b) { return a.name == b.name && a.told == b.told && a.tone == b.tone && a.wanted == b.wanted; }
+bool operator==(const ShownSite& a, const ShownSite& b) { return a.name == b.name && a.told == b.told && a.tone == b.tone && a.deed == b.deed; }
 bool operator==(const ShownEntry& a, const ShownEntry& b) { return a.at == b.at && a.who == b.who && a.text == b.text && a.tone == b.tone; }
 
 const double kPause = 0.2;                      // seconds between two looks at the match
@@ -43,12 +45,20 @@ const std::size_t kLabels = 4;                  // squads that say on the map wh
 
 struct Order { const char* icon; const char* name; int deed; bool placed; };       // deed: orders::Deed
 const Order kOrders[] = { { "attack", "command.attack", 0, true }, { "defend", "command.defend", 1, true }, { "go", "command.go", 2, true },
-                          { "destroy", "command.destroy", 7, true }, { "regroup", "command.regroup", 5, false }, { "hold", "command.hold", 4, false } };
-const int kDefault[2] = { 0, 1 };               // an enemy flag, his own
+                          { "destroy", "command.destroy", 7, true }, { "repair", "command.mend", kDeedRepair, true }, { "regroup", "command.regroup", 5, false },
+                          { "hold", "command.hold", 4, false } };
+const int kDestroy = 3, kRepair = 4;            // of those
+const double kAsked = 20.0;                     // seconds for which the button says that he has asked for the post
 
 Rml::String picture(const std::string& name) { return "image( \"images/order_" + name + ".png\" contain center center )"; }
 Rml::String percent(double part) { return std::to_string(static_cast<int>(std::lround(100.0 * std::max(0.0, std::min(1.0, part))))) + "%"; }
-std::string joined(const std::string& a, const std::string& b) { return a.empty() ? b : b.empty() ? a : a + " \xC2\xB7 " + b; }
+// A full stop at the end of the first goes with it: there is more to come.
+std::string joined(const std::string& a, const std::string& b)
+{
+    if (a.empty() || b.empty())
+        return a.empty() ? b : a;
+    return (a.back() == '.' && a.compare(0, 3, "...") != 0 ? a.substr(0, a.size() - 1) : a) + " \xC2\xB7 " + b;
+}
 
 } // anonymous namespace
 
@@ -68,16 +78,32 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("state", &ShownBar::state);
     }
     model.RegisterArray<std::vector<ShownBar>>();
+    if (auto one = model.RegisterStruct<ShownSoldier>())
+    {
+        one.RegisterMember("name", &ShownSoldier::name);
+        one.RegisterMember("icon", &ShownSoldier::icon);
+        one.RegisterMember("told", &ShownSoldier::told);
+        one.RegisterMember("part", &ShownSoldier::part);
+        one.RegisterMember("id", &ShownSoldier::id);
+        one.RegisterMember("state", &ShownSoldier::state);
+        one.RegisterMember("leader", &ShownSoldier::leader);
+        one.RegisterMember("seen", &ShownSoldier::seen);
+        one.RegisterMember("chosen", &ShownSoldier::chosen);
+    }
+    model.RegisterArray<std::vector<ShownSoldier>>();
     if (auto one = model.RegisterStruct<ShownTroop>())
     {
         one.RegisterMember("number", &ShownTroop::number);
         one.RegisterMember("name", &ShownTroop::name);
         one.RegisterMember("count", &ShownTroop::count);
         one.RegisterMember("told", &ShownTroop::told);
+        one.RegisterMember("metres", &ShownTroop::metres);
         one.RegisterMember("tone", &ShownTroop::tone);
         one.RegisterMember("chosen", &ShownTroop::chosen);
         one.RegisterMember("own", &ShownTroop::own);
         one.RegisterMember("bars", &ShownTroop::bars);
+        one.RegisterMember("open", &ShownTroop::open);
+        one.RegisterMember("men", &ShownTroop::men);
     }
     model.RegisterArray<std::vector<ShownTroop>>();
     if (auto one = model.RegisterStruct<ShownWish>())
@@ -107,7 +133,7 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("name", &ShownSite::name);
         one.RegisterMember("told", &ShownSite::told);
         one.RegisterMember("tone", &ShownSite::tone);
-        one.RegisterMember("wanted", &ShownSite::wanted);
+        one.RegisterMember("deed", &ShownSite::deed);
     }
     model.RegisterArray<std::vector<ShownSite>>();
     if (auto one = model.RegisterStruct<ShownEntry>())
@@ -174,17 +200,7 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
     });
     model.Bind("cmdMayLook", &m_mayLook);
     model.Bind("cmdEyesKey", &m_eyesKey);
-    if (auto one = model.RegisterStruct<ShownCamera>())
-    {
-        one.RegisterMember("name", &ShownCamera::name);
-        one.RegisterMember("told", &ShownCamera::told);
-        one.RegisterMember("age", &ShownCamera::age);
-        one.RegisterMember("seen", &ShownCamera::seen);
-        one.RegisterMember("alarm", &ShownCamera::alarm);
-    }
-    model.RegisterArray<std::vector<ShownCamera>>();
-    model.Bind("cmdWall", &m_wall);
-    model.Bind("cmdWallOn", &m_wallOn);
+    model.Bind("cmdAsks", &m_asks);
     model.Bind("cmdReach", &m_reach);
     model.Bind("cmdReachTone", &m_reachTone);
     model.Bind("cmdEyesTold", &m_eyesTold);
@@ -201,6 +217,41 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         if (goesAlong(m_now.squads[at].number))
             return;
         choose(m_now.squads[at].number, told.size() > 1 || event.GetParameter<int>("ctrl_key", 0) != 0);
+    });
+    model.BindEventCallback("cmdUnfold", [this, place](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) {
+        const int at = place(told);
+        event.StopPropagation();
+        if (at < 0 || at >= static_cast<int>(m_now.squads.size()))
+            return;
+        m_game.sound("buttonPress");
+        const int squad = m_now.squads[at].number;
+        const auto there = std::find(m_unfolded.begin(), m_unfolded.end(), squad);
+        if (there == m_unfolded.end())
+            m_unfolded.push_back(squad);
+        else
+            m_unfolded.erase(there);
+        fill();
+    });
+    // A soldier of the list: through his camera if there is a picture of it, else where he is on the map.
+    model.BindEventCallback("cmdSoldier", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) {
+        const int player = told.empty() ? -1 : told[0].Get<int>(-1);
+        event.StopPropagation();
+        for (const CommandSquad& squad : m_now.squads)
+            for (const SquadMan& man : squad.soldiers)
+            {
+                if (man.player != player)
+                    continue;
+                m_game.sound("buttonPress");
+                if (m_now.commands && m_now.eyes && man.state != 4 && (m_eyes >= 0 || told.size() > 1))
+                    eyes(player);
+                else if (man.state != 4)
+                    m_card.showAt(man.x, man.z);
+            }
+        fill();
+    });
+    model.BindEventCallback("cmdView", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
+        m_game.sound("buttonPress");
+        views(place(told));
     });
     model.BindEventCallback("cmdAll", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { allOrNone(); });
     model.BindEventCallback("cmdOrder", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) { orderAt(place(told)); });
@@ -227,11 +278,37 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
     });
     model.BindEventCallback("cmdSite", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         const int at = place(told);
-        if (!m_now.commands || !m_now.speaks || at < 0 || at >= static_cast<int>(m_now.posts.size()) || !m_sites[at].tone)
+        if (!m_now.commands || !m_now.speaks || at < 0 || at >= static_cast<int>(m_now.posts.size()) || m_sites[at].deed.empty())
             return;
         m_game.sound("buttonPress");
+        const CardFlag* lost = nullptr;         // it stands at a flag that is not his any more: the flag has to come back first
+        if (m_now.posts[at].cut > 0 && !m_now.posts[at].standing && m_spawn.card)
+            for (const CardFlag& flag : m_spawn.card->flags)
+                if (flag.told.id == m_now.posts[at].flag)
+                    lost = &flag;
+        if (lost)
+        {
+            std::vector<int> squads = chosen();
+            double nearest = 1.0e9;
+            if (squads.empty())                 // whoever is near and has nothing to do
+                for (const CommandSquad& squad : m_now.squads)
+                {
+                    const double far = std::hypot(squad.x - lost->told.x, squad.z - lost->told.z) + (squad.duty.kind ? 400.0 : 0.0);
+                    if (squad.there && far < nearest)
+                    {
+                        nearest = far;
+                        squads.assign(1, squad.number);
+                    }
+                }
+            m_game.commandOrder(squads, kOrders[0].deed, lost->told.x, lost->told.z);
+            m_said = "command.attack";
+            m_sent = -1.0;
+            m_next = 0.0;
+            fill();
+            return;
+        }
         m_game.commandRepair(m_now.posts[at].number);
-        m_said = "command.repairs";
+        m_said = "command.mend";
         m_sent = -1.0;
         fill();
     });
@@ -239,25 +316,15 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         m_game.sound("buttonPress");
         const bool sure = m_sure;
         m_sure = !m_now.mayApply && !sure;
-        if (m_now.mayApply)
+        if (m_now.mayApply && !m_asks)
+        {
             m_game.commandPost(true);
+            m_asked = m_clock;
+        }
         else if (sure)
             m_now.commands ? m_game.commandPost(false) : m_game.commandVote();
         m_next = 0.0;
         fill();
-    });
-    model.BindEventCallback("cmdWatch", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        const int at = place(told);
-        if (at < 0 || at >= static_cast<int>(m_wall.size()))
-            return;
-        m_game.sound("buttonPress");
-        m_picked.assign(1, m_wall[at].squad);
-        eyes(m_wall[at].man);
-        fill();
-    });
-    model.BindEventCallback("cmdWallTurn", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
-        m_game.commandWall(!m_wallOn);
     });
     model.BindEventCallback("cmdAim", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
         aimed(event.GetParameter<float>("mouse_x", 0.0f), event.GetParameter<float>("mouse_y", 0.0f), event.GetParameter<int>("button", 0) == 1);
@@ -291,6 +358,10 @@ void CommandPage::leaves()
     planView(false);
     m_card.ways(std::vector<CardWay>(), std::vector<CardMark>());
     m_card.presses(std::function<bool(double, double, bool)>());
+    m_card.aims(0.0);
+    m_card.jammed(false);
+    m_card.placing(false);
+    m_fired.clear();
     eyes(-1);
     m_card.live(0.0);
     m_game.commandSky(false, 0.0, 0.0, 0.0, 0.0);
@@ -314,13 +385,69 @@ bool CommandPage::back()
         fill();
         return true;
     }
-    if (m_order < 0 && m_tool < 0 && m_open.empty())
+    if (m_order < 0 && m_tool < 0 && m_open.empty() && m_picked.empty())
         return false;
-    if (m_order < 0 && m_tool < 0)
+    if (m_order < 0 && m_tool < 0 && m_open.empty())
+        m_picked.clear();
+    else if (m_order < 0 && m_tool < 0)
         m_open.clear();
     m_order = m_tool = -1;
     fill();
     return true;
+}
+
+// The three views of the middle. The cameras begin with the one he has looked through last, of the squad that he has chosen if there is one.
+void CommandPage::views(int which)
+{
+    if (which == 2)
+    {
+        planView(false);
+        if (m_eyes < 0)
+            eyesTurn(0);
+        else
+            fill();
+        return;
+    }
+    eyes(-1);
+    planView(which == 1);
+    fill();
+}
+
+int CommandPage::squadOf(int player) const
+{
+    for (const CommandSquad& squad : m_now.squads)
+        for (const std::pair<int, std::string>& man : squad.men)
+            if (man.first == player)
+                return squad.number;
+    return 0;
+}
+
+// He presses on a mark, which is much larger than the place that it stands for: whatever his pointer touches is meant, and by its name.
+bool CommandPage::atPlace(int order, double& x, double& z) const
+{
+    if (!m_spawn.card || order < 0)
+        return false;
+    const double touches = std::max(45.0, m_card.metresOf(24.0));
+    double nearest = touches, atX = x, atZ = z;
+    const auto near = [&](double px, double pz) {
+        const double far = std::hypot(px - x, pz - z);
+        if (far >= nearest)
+            return;
+        nearest = far;
+        atX = px;
+        atZ = pz;
+    };
+    const MapCard& card = *m_spawn.card;
+    if (order == kDestroy || order == kRepair)
+        for (const CardSpot& spot : card.spots)         // what the commanders have there
+            if (spot.sort == 1 && spot.team && (spot.team == m_now.side) == (order == kRepair))
+                near(card.eastOf(spot.x), card.northOf(spot.y));
+    if (nearest == touches)
+        for (const CardFlag& flag : card.flags)
+            near(flag.told.x, flag.told.z);
+    x = atX;
+    z = atZ;
+    return nearest < touches;
 }
 
 void CommandPage::allOrNone()
@@ -380,11 +507,20 @@ void CommandPage::eyesTurn(int by)
     else if (m_eyes >= 0)
         eyes(-1);
     else
-        for (const CommandSquad& squad : m_now.squads)
-            if (m_eyes < 0 && !chosen().empty() && squad.number == chosen().front())
-                for (std::size_t i = 0; i < squad.men.size() && m_eyes < 0; ++i)
-                    if (squad.health[i] >= 0.0)
-                        eyes(squad.men[i].first);
+    {
+        const std::vector<int> picked = chosen();
+        for (int pass = picked.empty() ? 1 : 0; pass < 2 && m_eyes < 0; ++pass)         // the chosen squad first, then any
+            for (const CommandSquad& squad : m_now.squads)
+            {
+                if (m_eyes >= 0 || (!pass && squad.number != picked.front()))
+                    continue;
+                const auto last = m_lastMan.find(squad.number);
+                for (std::size_t i = 0; i < squad.men.size(); ++i)
+                    if (squad.health[i] >= 0.0 && (m_eyes < 0 || (last != m_lastMan.end() && last->second == squad.men[i].first)))
+                        m_eyes = squad.men[i].first;
+            }
+        eyes(m_eyes);
+    }
     fill();
 }
 
@@ -478,38 +614,45 @@ std::string CommandPage::clock(int seconds) const
 
 std::string CommandPage::distance(int metres) const { return metres < 0 ? std::string() : std::to_string(metres) + " m"; }
 
-// The right button gives the order that suits the place, without one having been chosen first.
+// The left button does it: on a squad it chooses that one, and with an order or a means in the hand it gives that. The right one puts away, first what is in the
+// hand, then whom he has chosen.
 bool CommandPage::pressed(double x, double z, bool right)
 {
     if (!m_now.commands)
         return false;
     if (m_planning)
         return right && erased(x, z);
-    if (right && (m_order >= 0 || m_tool >= 0))
+    if (right)
     {
+        if (m_order < 0 && m_tool < 0 && m_picked.empty())
+            return false;
+        m_game.sound("buttonPress");
+        if (m_order < 0 && m_tool < 0)
+            m_picked.clear();
         m_order = m_tool = -1;
         fill();
         return true;
     }
-    if (m_tool >= 0 && !right)
+    int near = 0;                               // the squad whose mark he presses
+    double least = m_card.metresOf(17.0);
+    for (const CommandSquad& squad : m_now.squads)
+        if (squad.there && std::hypot(squad.x - x, squad.z - z) < least)
+        {
+            least = std::hypot(squad.x - x, squad.z - z);
+            near = squad.number;
+        }
+    if (m_tool >= 0)
     {
         m_game.sound("buttonPress");
-        int near = 0;                           // on the mark of a squad: what can do so goes along with it
-        Card::Window seen;
-        double least = 16.0 * (m_card.window(seen) ? (std::max)(0.3, seen.metres) : 1.0);
-        for (const CommandSquad& squad : m_now.squads)
-            if (squad.there && std::hypot(squad.x - x, squad.z - z) < least)
-            {
-                least = std::hypot(squad.x - x, squad.z - z);
-                near = squad.number;
-            }
-        if (near && goesAlong(near))
+        if (near && goesAlong(near))            // what can do so goes along with it
             return true;
         for (const CommandAsset& one : m_now.assets)
             if (one.number == m_tool)
             {
                 m_game.commandUse(m_tool, x, z, notchesOf(one));
                 m_said = one.title.empty() ? "order." + one.name : one.title;
+                if (one.falls)
+                    m_fired.push_back({ x, z, wideOf(one), m_clock + 25.0 });
             }
         m_tool = -1;
         m_sent = -1.0;
@@ -518,17 +661,18 @@ bool CommandPage::pressed(double x, double z, bool right)
         return true;
     }
     const std::vector<int> squads = chosen();
-    if (squads.empty() || (!right && m_order < 0))
-        return false;
-    int order = m_order;
-    if (right)
+    if (m_order < 0 || squads.empty())
     {
-        order = 2;                              // to go there, unless a flag is near
-        if (m_spawn.card)
-            for (const CardFlag& flag : m_spawn.card->flags)
-                if (std::hypot(flag.told.x - x, flag.told.z - z) < 60.0)
-                    order = kDefault[flag.team == m_now.side];
+        if (near)
+        {
+            m_game.sound("buttonPress");
+            choose(near, false);
+            return true;
+        }
+        return false;
     }
+    const int order = m_order;
+    atPlace(order, x, z);
     m_game.sound("buttonPress");
     m_game.commandOrder(squads, kOrders[order].deed, x, z);
     m_said = kOrders[order].name;
@@ -559,6 +703,8 @@ bool CommandPage::goesAlong(int squad)
 void CommandPage::eyes(int player)
 {
     m_eyes = player;
+    if (const int squad = squadOf(player))
+        m_lastMan[squad] = player;
     m_game.spawnLook(player);
 }
 
@@ -576,84 +722,17 @@ void CommandPage::nextEyes(int by)
     eyes(all[at == count ? 0 : (at + by + count) % count]);
 }
 
-// The other squads, each through the one of it whom he has seen last, else its first man with a camera.
-void CommandPage::fillWall()
-{
-    std::vector<ShownCamera> wall;
-    int own = 0;
-    for (const CommandSquad& squad : m_now.squads)
-        for (const std::pair<int, std::string>& man : squad.men)
-            if (man.first == m_eyes)
-                own = squad.number;
-    if (own)
-        m_lastMan[own] = m_eyes;
-    const bool on = m_eyes >= 0 && m_game.commandWall();
-    for (const CommandSquad& squad : m_now.squads)
-    {
-        ShownCamera one;
-        std::string who;
-        for (std::size_t i = 0; i < squad.men.size(); ++i)
-            if (squad.health[i] >= 0.0 && (one.man < 0 || (m_lastMan.count(squad.number) && m_lastMan[squad.number] == squad.men[i].first)))
-            {
-                one.man = squad.men[i].first;
-                who = squad.men[i].second;
-            }
-        if (!on || squad.number == own || one.man < 0)
-            continue;
-        for (const double health : squad.health)
-            one.alarm = one.alarm || (health >= 0.0 && health <= 0.0);
-        const int ago = m_game.commandSeen(squad.number);
-        one.squad = squad.number;
-        one.seen = ago >= 0;
-        one.age = ago < 0 ? m_text("command.wall.none") : filled(m_text("radio.ago"), "#", std::to_string(ago));
-        one.name = std::to_string(squad.number) + " " + squad.name + " \xC2\xB7 " + who;
-        for (const ShownTroop& troop : m_troops)
-            if (troop.number == std::to_string(squad.number))
-                one.told = troop.told;
-        wall.push_back(one);
-    }
-    put(m_wall, wall, "cmdWall");
-    put(m_wallOn, m_game.commandWall(), "cmdWallOn");
-}
-
-void CommandPage::placeWall()
-{
-    std::vector<Game::CommandStill> all;
-    Rml::Element* const strip = m_find("cmdWall");
-    std::size_t at = 0;
-    for (int i = 0; strip && i < strip->GetNumChildren(); ++i)
-    {
-        Rml::Element* const tile = strip->GetChild(i);
-        if (!tile->IsClassSet("wallTile") || !tile->IsVisible())
-            continue;                           // what a list of the page is made from is an element as well, which is not seen
-        if (at >= m_wall.size())
-            break;
-        const ShownCamera& one = m_wall[at++];
-        Rml::Element* const picture = tile->GetFirstChild();
-        if (!one.seen || !picture)
-            continue;
-        const Rml::Vector2f from = picture->GetAbsoluteOffset(Rml::BoxArea::Border), size = picture->GetBox().GetSize(Rml::BoxArea::Border);
-        Game::CommandStill still;
-        still.squad = one.squad;
-        still.left = from.x;
-        still.top = from.y;
-        still.right = from.x + size.x;
-        still.bottom = from.y + size.y;
-        if (size.x > 1.0f && size.y > 1.0f)
-            all.push_back(still);
-    }
-    m_game.commandStills(all);
-}
-
 // An order, or something he uses, to where the picture shows: to the squad of the man who carries the camera.
 bool CommandPage::aimed(double x, double y, bool right)
 {
     const Rml::Vector2i whole = m_size();
     double east = 0.0, north = 0.0;
-    if (m_eyes < 0 || !m_now.commands || whole.x <= 0 || whole.y <= 0 || (!right && m_order < 0 && m_tool < 0))
+    if (m_eyes < 0 || !m_now.commands || whole.x <= 0 || whole.y <= 0)
         return false;
-    if (right && (m_order >= 0 || m_tool >= 0))
+    if (right)
         return pressed(0.0, 0.0, true);         // what is armed is put away
+    if (m_order < 0 && m_tool < 0)
+        return false;
     if (!m_game.commandPoint(x / whole.x, y / whole.y, east, north))
         return false;
     for (const CommandSquad& squad : m_now.squads)
@@ -671,22 +750,34 @@ void CommandPage::look()
         for (std::size_t i = 0; i < squad.men.size(); ++i)
             if (squad.men[i].first == m_eyes && squad.health[i] >= 0.0)
                 who = std::to_string(squad.number) + " " + squad.name + " \xC2\xB7 " + squad.men[i].second + (squad.health[i] <= 0.0 ? " \xC2\xB7 " + m_text("command.down") : std::string());
-    if (m_eyes >= 0 && (who.empty() || !m_now.eyes))                    // he has died, or the dish is gone
+    if (m_eyes >= 0 && !m_now.eyes)                                     // the dish is gone
         eyes(-1);
+    else if (m_eyes >= 0 && who.empty())                                // he has died: the next one of his squad, and nobody has to choose again
+    {
+        const int squad = squadOf(m_eyes);
+        int next = -1;
+        for (const CommandSquad& one : m_now.squads)
+            for (std::size_t i = 0; i < one.men.size(); ++i)
+                if (one.health[i] > 0.0 && (next < 0 || (one.number == squad && squadOf(next) != squad)))
+                    next = one.men[i].first;
+        eyes(next);
+        for (const CommandSquad& one : m_now.squads)
+            for (std::size_t i = 0; i < one.men.size() && next >= 0; ++i)
+                if (one.men[i].first == next)
+                    who = std::to_string(one.number) + " " + one.name + " \xC2\xB7 " + one.men[i].second;
+    }
     m_game.spawnLook(m_eyes);                                           // the game forgets him with the page, which may have been closed meanwhile
     put(m_looks, m_eyes >= 0, "cmdLooks");
     m_record.show(m_model, m_sheet ? m_eyes : -1);
-    put(m_mayLook, m_now.commands && m_now.eyes && (m_eyes >= 0 || !chosen().empty()), "cmdMayLook");
+    put(m_mayLook, m_now.commands && m_now.eyes, "cmdMayLook");
     put(m_eyesKey, m_now.commands ? Rml::String(m_game.commandKey("eyes")) : Rml::String(), "cmdEyesKey");
     put(m_eyesTold, Rml::String(who), "cmdEyesTold");
     put(m_filter, Rml::String(m_game.commandFilter(std::string())), "cmdFilter");
-    fillWall();
     if (m_eyes >= 0)
     {
         m_card.live(0.0);
         m_game.commandSky(false, 0.0, 0.0, 0.0, 0.0);
         put(m_skyTold, Rml::String(m_text("command.camera")), "cmdSkyTold");
-        placeWall();
         return;
     }
     m_card.live(m_now.sky);
@@ -709,6 +800,7 @@ void CommandPage::look()
 void CommandPage::refresh(const SpawnScreen& spawn, double now)
 {
     m_spawn = spawn;
+    m_clock = now;
     if (!m_framed)
         m_framed = m_card.showFlags();
     const bool said = now - m_sent < kSaid;
@@ -733,6 +825,7 @@ void CommandPage::fill()
 {
     put(m_commands, m_now.commands, "cmdCommands");
     put(m_apply, m_now.mayApply, "cmdMayApply");
+    put(m_asks, m_now.mayApply && m_clock - m_asked < kAsked && m_clock >= m_asked, "cmdAsks");
     put(m_vote, m_now.mayVote, "cmdMayVote");
     put(m_postSure, m_sure, "cmdSure");
     put(m_speaks, m_now.speaks, "cmdSpeaks");
@@ -740,7 +833,7 @@ void CommandPage::fill()
     put(m_loose, m_now.loose > 0, "cmdLoose");
     put(m_looseTold, Rml::String(filled(m_text(m_now.loose == 1 ? "command.looseOne" : "command.loose"), "#", std::to_string(m_now.loose))), "cmdLooseTold");
     put(m_chief, Rml::String(m_now.commands ? m_text("command.you") : m_now.commander.empty() ? m_text("command.nobody") : m_now.commander), "cmdChief");
-    put(m_chiefTold, Rml::String(m_now.commands ? std::string() : m_now.commander.empty() ? m_text("command.free") : m_text(m_now.bot ? "command.bot" : "command.player")), "cmdChiefTold");
+    put(m_chiefTold, Rml::String(m_now.commands ? m_now.alive ? std::string() : m_text(m_now.lived ? "command.dead" : "command.notIn") : m_asks ? m_text("command.asked") : m_now.commander.empty() ? m_text("command.free") : m_text(m_now.bot ? "command.bot" : "command.player")), "cmdChiefTold");
     put(m_assist, Rml::String(m_now.assist < 0 ? std::string() : m_text("command.assist." + std::to_string(m_now.assist))), "cmdAssist");
     static const char* const kSides[] = { "cmdSide1", "cmdSide2" };
     static const char* const kTickets[] = { "cmdTickets1", "cmdTickets2" };
@@ -773,15 +866,18 @@ void CommandPage::fillSquads()
         one.chosen = std::find(picked.begin(), picked.end(), squad.number) != picked.end();
         if (squad.progress >= 0)
         {
-            one.told = joined(filled(m_text("command.job." + squad.job), "#", squad.place), squad.progress == 0 && squad.seconds > 0 ? "~" + clock(squad.seconds) : std::string());
+            // Somewhere without a flag the server only has numbers for it.
+            const bool bare = !squad.place.empty() && squad.place.find_first_not_of("-0123456789/") == std::string::npos;
+            const std::string does = filled(m_text("command.job." + squad.job), "#", bare ? m_text("command.spot") : part(m_text, squad.place));
+            one.told = joined(does, squad.progress == 0 && squad.seconds > 0 ? "~" + clock(squad.seconds) : std::string());
             one.tone = squad.progress == 2 ? 2 : squad.progress >= 3 ? 3 : 1;
             if (squad.progress >= 2)
-                one.told = joined(m_text("command.progress." + std::to_string(squad.progress)), filled(m_text("command.job." + squad.job), "#", squad.place));
+                one.told = joined(m_text("command.progress." + std::to_string(squad.progress)), does);
         }
         else if (squad.duty.kind)
         {
             one.told = m_text("squad.order." + std::to_string(squad.duty.kind)) + (squad.duty.place.empty() ? std::string() : " " + squad.duty.place);
-            one.told = joined(one.told, distance(squad.duty.metres));
+            one.metres = distance(squad.duty.metres);
             one.tone = 1;
         }
         else
@@ -797,6 +893,22 @@ void CommandPage::fillSquads()
                 bar.state = health < 0.0 ? 3 : health <= 0.0 ? 2 : health < 0.5 ? 1 : 0;
                 one.bars.push_back(bar);
             }
+        one.open = m_eyes >= 0 || std::find(m_unfolded.begin(), m_unfolded.end(), squad.number) != m_unfolded.end();
+        for (std::size_t i = 0; one.open && i < squad.soldiers.size(); ++i)
+        {
+            const SquadMan& man = squad.soldiers[i];
+            ShownSoldier soldier;
+            soldier.id = man.player;
+            soldier.name = man.name;
+            soldier.icon = man.icon.empty() ? Rml::String("none") : Rml::String("image( \"") + man.icon + "\" contain center center )";
+            soldier.state = man.state;
+            soldier.leader = man.leader;
+            soldier.told = man.state == 4 ? m_text("squad.state.4") : man.state == 0 ? m_text("command.down") : man.vehicle;
+            soldier.part = man.state == 4 || man.state == 0 ? "0%" : percent(man.health);
+            soldier.seen = m_now.commands && m_now.eyes && man.state != 4;
+            soldier.chosen = man.player == m_eyes;
+            one.men.push_back(soldier);
+        }
         if (one.chosen)
             who += (who.empty() ? "" : ", ") + std::to_string(squad.number) + " " + squad.name;
         troops.push_back(one);
@@ -875,7 +987,11 @@ void CommandPage::fillDials()
                 {
                     ShownNotch notch;
                     const std::string word = "notch." + asset.dials[i].notches[j], said = m_text(word);
-                    notch.name = said == word ? asset.dials[i].notches[j] : said;
+                    const std::string own = "notch." + asset.dials[i].name + "." + asset.dials[i].notches[j], exact = m_text(own);        // "tight" says more than half
+                    notch.name = exact != own ? exact : said == word ? asset.dials[i].notches[j] : said;
+                    const std::string& told = asset.dials[i].notches[j];
+                    if (!told.empty() && std::isdigit(static_cast<unsigned char>(told[0])))
+                        notch.name += asset.dials[i].name == "radius" || asset.dials[i].name == "height" ? " m" : asset.dials[i].name == "duration" ? " s" : "";
                     notch.on = static_cast<int>(j) == stand[i];
                     dial.notches.push_back(notch);
                 }
@@ -914,7 +1030,7 @@ void CommandPage::fillTools()
         one.tone = asset.lost || asset.why == "empty" ? 3 : runs ? 1 : asset.away || asset.left > 0 || !asset.why.empty() ? 2 : 0;
         one.off = one.tone != 0;
         one.told = asset.lost ? m_text(asset.cut ? "command.cut" : asset.number < 5 ? "command.lost." + asset.name : "command.lost.own") : !asset.why.empty() ? asset.why == "busy" ? filled(m_text("command.why.busy"), "#", clock(asset.left)) : m_text("command.why." + asset.why) : runs ? filled(m_text("command.runs"), "#", clock(asset.running))
-                 : asset.away ? m_text("command.away")
+                 : asset.away ? m_text(!m_now.alive ? m_now.lived ? "command.dead" : "command.notIn" : m_now.reach.post > 0 && !m_now.reach.stands ? "command.noPost" : "command.away")
                  : asset.left > 0 ? filled(m_text("command.in"), "#", clock(asset.left)) : m_text(one.armed ? "command.where" : "command.ready");
         if (asset.left > 0 && asset.damage > 0 && !asset.away)
             one.told = joined(one.told, m_text("command.slower"));
@@ -927,7 +1043,7 @@ void CommandPage::fillTools()
         one.part = asset.lost || !asset.why.empty() ? "0%" : asset.left <= 0 || runs ? "100%" : percent(asset.whole > 0 ? 1.0 - static_cast<double>(asset.left) / asset.whole : 0.0);
         tools.push_back(one);
     }
-    const bool some = !chosen().empty();
+    const bool some = !chosen().empty() || m_eyes >= 0;                 // through a camera it goes to the squad of that man
     for (int i = 0; m_now.commands && i < static_cast<int>(sizeof kOrders / sizeof kOrders[0]); ++i)
     {
         ShownTool one;
@@ -957,9 +1073,30 @@ void CommandPage::fillTools()
     put(m_orders, orders, "cmdOrders");
     put(m_running, running, "cmdRunning");
     put(m_arms, m_order >= 0 || m_tool >= 0, "cmdArms");
-    put(m_hint, Rml::String(m_order >= 0 || m_tool >= 0 ? m_text("command.press") : !m_said.empty() ? filled(m_text("command.sent"), "#", m_text(m_said))
+    put(m_hint, Rml::String(m_order >= 0 || m_tool >= 0 ? m_text(m_eyes >= 0 ? "command.pressImage" : "command.press") : !m_said.empty() ? filled(m_text("command.sent"), "#", m_text(m_said))
                             : !m_now.commands ? std::string() : m_eyes >= 0 ? m_text("command.pressPicture") : some ? m_text("command.pressRight")
                             : m_text("command.chooseSquad")), "cmdHint");
+    double wide = 0.0;
+    for (const CommandAsset& asset : m_now.assets)
+        if (asset.number == m_tool)
+            wide = wideOf(asset);
+    m_card.aims(m_eyes < 0 ? wide : 0.0);
+    m_card.placing(m_eyes < 0 && (m_tool >= 0 || m_order >= 0));
+}
+
+double CommandPage::wideOf(const CommandAsset& asset) const
+{
+    const std::vector<int> stand = notchesOf(asset);
+    double wide = asset.radius;
+    for (std::size_t i = 0; i < asset.dials.size() && i < stand.size(); ++i)
+        if (asset.dials[i].name == "radius")
+        {
+            const std::string& told = asset.dials[i].notches[stand[i]];
+            const bool times = told.size() > 1 && told[0] == 'x';
+            const double number = std::atof(told.c_str() + (times ? 1 : 0));
+            wide = times && number > 0.0 ? number * asset.radius : number > 0.0 ? number : wide;
+        }
+    return wide;
 }
 
 void CommandPage::fillSites()
@@ -970,14 +1107,19 @@ void CommandPage::fillSites()
         ShownSite one;
         one.name = m_text("command.post." + post.name);
         one.tone = !post.standing ? 2 : post.health < 60 || post.standing < post.total ? 1 : 0;
-        one.told = !post.standing ? m_text(post.cut ? "command.cut" : "command.gone") : std::to_string(post.health) + " %";
-        if (post.total > 1)
+        std::string flag;                       // that it hangs on, and that is not his now
+        if (post.cut && m_spawn.card)
+            for (const CardFlag& known : m_spawn.card->flags)
+                if (known.told.id == post.flag)
+                    flag = known.name;
+        const bool cut = !post.standing && post.cut;
+        one.told = cut ? joined(m_text("command.cut"), flag) : !post.standing ? m_text("command.gone") : std::to_string(post.health) + " %";
+        if (post.total > 1 && !cut)
             one.told = joined(one.told, std::to_string(post.standing) + " / " + std::to_string(post.total));
         if (!post.who.empty())
-        {
             one.told = joined(one.told, post.who);
-            one.wanted = true;
-        }
+        else if (one.tone && m_now.commands && m_now.speaks)
+            one.deed = cut ? flag.empty() ? std::string() : m_text("command.takeBack") : m_text("command.repair");
         sites.push_back(one);
     }
     put(m_sites, sites, "cmdSites");
@@ -987,7 +1129,7 @@ void CommandPage::fillSites()
     if (reach.post > 0 && !reach.stands)
         told = m_text("command.reach.gone");
     else if (reach.post > 0 && reach.metres < 0)
-        told = m_text("command.reach.dead");
+        told = m_text(m_now.lived ? "command.reach.dead" : "command.reach.notIn");
     else if (reach.post > 0)
         told = filled(filled(m_text("command.reach." + std::to_string(reach.level)), "#1", std::to_string(reach.metres)), "#2", std::to_string(reach.level == 2 ? reach.post : reach.link));
     if (reach.seconds > 0 && !told.empty())
@@ -1016,6 +1158,9 @@ void CommandPage::fillMap()
 {
     std::vector<CardPerson> people = m_now.people;
     const std::vector<int> picked = chosen();
+    for (CardPerson& person : people)
+        person.lit = person.squad && std::find(picked.begin(), picked.end(), person.squad) != picked.end();
+    std::vector<CardWay> ways;
     for (const CommandSquad& squad : m_now.squads)
     {
         if (!squad.there)
@@ -1029,17 +1174,48 @@ void CommandPage::fillMap()
         CardPerson one(squad.x, squad.z, std::to_string(squad.number) + (told.empty() || (!his && m_now.squads.size() > kLabels) ? "" : "  " + told), CardPerson::Troop);
         if (his)
             one.kind = CardPerson::TroopChosen;
+        one.key = "s" + std::to_string(squad.number);
         people.push_back(one);
-        if (squad.duty.kind && one.kind == CardPerson::TroopChosen)
-            people.push_back({ squad.duty.x, squad.duty.z, m_text("squad.order." + std::to_string(squad.duty.kind)), CardPerson::Order });
+        if (squad.duty.kind && std::hypot(squad.duty.x - squad.x, squad.duty.z - squad.z) > 20.0)
+        {
+            CardWay way;                        // from where it is to what it has been told to do
+            way.path = { { squad.x, squad.z }, { squad.duty.x, squad.duty.z } };
+            way.from = one.key;
+            way.lit = his;
+            ways.push_back(way);
+        }
+        if (squad.duty.kind && his)
+        {
+            CardPerson goal(squad.duty.x, squad.duty.z, joined(m_text("squad.order." + std::to_string(squad.duty.kind)), squad.duty.place), CardPerson::Order);
+            goal.key = "o" + std::to_string(squad.number);
+            people.push_back(goal);
+        }
     }
+    if (!m_planning && m_planOn.empty())
+        m_card.ways(ways, std::vector<CardMark>());
     for (const CommandAsk& ask : m_now.asks)
         people.push_back({ ask.x, ask.z, m_text("order." + ask.name) + " ?", CardPerson::Wish });
     if (m_now.there)
         people.push_back({ m_now.x, m_now.z, std::string(), CardPerson::Himself });
     std::vector<CardRing> rings = m_now.rings;
+    m_fired.erase(std::remove_if(m_fired.begin(), m_fired.end(), [this](const Fired& one) { return m_clock > one.until || one.until - m_clock > 60.0; }), m_fired.end());
+    for (const Fired& one : m_fired)
+    {
+        CardRing ring;
+        ring.x = one.x;
+        ring.z = one.z;
+        ring.metres = std::max(12.0, one.metres);
+        ring.tone = "fire";
+        ring.key = std::to_string(static_cast<long>(one.x)) + "/" + std::to_string(static_cast<long>(one.z));
+        rings.push_back(ring);
+    }
     for (CardRing& ring : rings)
     {
+        if (ring.tone == "fire")
+        {
+            ring.label = m_text("command.falls");
+            continue;
+        }
         ring.label = ring.tone == "foe" ? m_text("command.foe") : joined(m_text(ring.what.empty() ? "order." + ring.tone : "jam." + ring.what), clock(ring.seconds));
         if (ring.squad > 0)
             ring.label = joined(ring.label, filled(m_text("command.along"), "#", std::to_string(ring.squad)));

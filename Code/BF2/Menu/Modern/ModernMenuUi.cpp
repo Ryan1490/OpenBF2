@@ -475,7 +475,7 @@ public:
         static const bool s_traced = std::getenv("OPENBF2_MENU_TRACE") != nullptr;
         if (s_traced)
             tracePace(static_cast<int>(page), begun, ended);
-        if (ended - begun > 0.25)
+        if (ended - begun > (s_traced ? 0.02 : 0.25))
         {
             char line[160];
             std::snprintf(line, sizeof(line), "page %d took %.0f ms: %.0f to read, %.0f to lay out, %.0f to draw", static_cast<int>(page),
@@ -648,6 +648,12 @@ public:
         return true;
     }
 
+    void comesBack() override
+    {
+        if (m_home)
+            m_home->comesBack();
+    }
+
     bool drawAgain(void* d3dDevice, int width, int height) override
     {
         if (!m_document || m_look.still || Rml::Vector2i(width, height) != m_context->GetDimensions())
@@ -672,6 +678,7 @@ public:
             return;
         }
         m_home->touched();
+        m_byKeys = m_byKeys && !down;
         const bool traced = std::getenv("OPENBF2_MENU_TRACE") != nullptr;
         const auto called = [](Rml::Element* element) { return element ? element->GetAddress(false, false) : Rml::String("-"); };
         if (traced)
@@ -820,6 +827,11 @@ public:
             Rml::Element* const focus = m_context->GetFocusElement();
             const bool field = focus && focus->GetTagName() == "input";
             if ((virtualKey == VK_LEFT || virtualKey == VK_RIGHT) && !field && m_home->step(virtualKey == VK_LEFT ? -1 : 1))
+                return true;
+            // Enter is for the page itself, and not for what he has pressed last with the mouse: that would be pressed again, and he would not come in.
+            // Whoever goes over the page with Tab presses what he is on.
+            m_byKeys = m_byKeys || virtualKey == VK_TAB;
+            if (virtualKey == VK_RETURN && !field && !m_byKeys && m_home->enters())
                 return true;
             const bool unused = m_context->ProcessKeyDown(one.name, modifiers);
             if (virtualKey == VK_RETURN && (field || unused))
@@ -1823,6 +1835,7 @@ private:
     bool                               m_second = false;        // which of an action's two keys the keyboard aims at
     std::string                        m_selected, m_language;
     bool                               m_byMouse = false;
+    bool                               m_byKeys = false;        // he goes over the page with Tab
     bool                               m_letterOfKey = false;   // the next letter is that of the key which has opened a field
     int                                m_mouseX = -1, m_mouseY = -1;
     std::map<std::string, std::string> m_texts;

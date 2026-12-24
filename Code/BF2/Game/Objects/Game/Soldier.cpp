@@ -98,6 +98,7 @@
 #include "../../../Scene/Object/WorldObjTemplPortal/PortalManager.h"   // purgePortalPassingObject (SimpleObject)
 #include "../../../Scene/Object/ObjectUtil.h"    // setNetworkableComp
 #include "../../Weather/WeatherGround.h"
+#include "../../Kits/SpawnCamera.h"
 
 namespace dice {
 namespace hfe {
@@ -2332,7 +2333,11 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
     }
 
     if (isLocalPlayersSoldier && getOccupingPlayer()
+#if !DEDICATED
+        && (holdingDevice || !hasHandWeaponActive() || m_weaponStowed || spawncamera::handsAway()))         // [CHOSEN, not recovered] docs/arsenal.md
+#else
         && (holdingDevice || !hasHandWeaponActive() || m_weaponStowed))
+#endif
     {
         getOccupingPlayer()->getCamera();                                       // result discarded
         if (getOccupingPlayer()->hasFirstPersonView())

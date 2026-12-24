@@ -813,10 +813,6 @@ public:
         graphics::keepProfileText(kPlansFile, rest + own);
     }
     void commandSky(bool on, double x, double z, double wide, double high) override { commanding::sky(on, x, z, wide, high); }
-    void commandStills(const std::vector<CommandStill>& all) override { commanding::stills(all); }
-    int  commandSeen(int squad) override { return commanding::seenAgo(squad); }
-    bool commandWall() override { return graphics::value(graphics::settingNamed("command.wall")) != "0"; }
-    void commandWall(bool on) override { graphics::choose(graphics::settingNamed("command.wall"), on ? "1" : "0"); }
     bool commandPoint(double across, double down, double& x, double& z) override { return commanding::pointAt(across, down, x, z); }
     void fieldWords(const std::vector<std::string>& deeds, const std::vector<std::string>& means) override { radio::words(deeds, means); }
     void squadLead(int player) override { squading::lead(player); }
@@ -831,6 +827,14 @@ public:
     void spawnAt(int group) override { spawning::at(group); }
     void spawnLook(int player) override { spawning::look(player); }
     bool spawnViews() override { return spawning::views(); }
+    int  cameraVolume(int percent) override
+    {
+        static const int s_setting = graphics::settingNamed("sound.camera");
+        if (percent >= 0)
+            graphics::choose(s_setting, std::to_string(percent));
+        return std::atoi(graphics::value(s_setting).c_str());
+    }
+    bool arsenalViews() override { return spawning::views(true); }
     void spawnView(const modernmenu::SpawnView& view) override { spawning::view(view); }
     void spawnSquad(int id) override { spawning::squad(id); }
     void spawnFit(int slot, const std::string& name) override { spawning::fit(slot, name); }

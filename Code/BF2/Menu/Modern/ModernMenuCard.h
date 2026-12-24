@@ -77,13 +77,22 @@ struct ShownPerson                          // on the page of his squad: where t
 {
     Rml::String left, top, label, icon = "none";
     int         kind = 0;                   // CardPerson::Kind
-    bool        picked = false;
+    bool        picked = false, lit = false;
     bool        beyond = false;             // near the right edge of the map: what is written there goes to the left
 };
 
-struct ShownRing { Rml::String left, top, wide, high, label, tone; bool limit = false, jam = false, foe = false; };     // limit: a line alone; foe: what the enemy jams, about there
+// limit: a line alone; foe: what the enemy jams, about there; drone: it looks, and its beam goes round; fire: shells fall there; gone: it fades away
+struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none"; bool limit = false, jam = false, foe = false, drone = false, fire = false, gone = false; };
 
-struct ShownWay { Rml::String path, left, top, label; int step = 0; bool faint = false; };      // left, top: of the label, in its middle
+struct ShownWay { Rml::String path, left, top, label; int step = 0; bool faint = false, thin = false, lit = false; };      // left, top: of the label, in its middle
+
+// Where something on the map was, is shown now and is going to be, in parts of the map: the match is looked at a few times in a second, and drawn with every picture.
+struct Glide
+{
+    std::string key;
+    double x = 0.0, y = 0.0, size = 0.0, from[3] = { 0.0, 0.0, 0.0 }, to[3] = { 0.0, 0.0, 0.0 };
+    double at = 0.0, lasts = 0.2;           // when it set out, and how long it takes
+};
 
 struct ShownMark { Rml::String left, top, icon = "none", label, wide = "0%", ringLeft = "0%", ringTop = "0%"; int step = 0; bool ringed = false, faint = false; };
 
@@ -109,11 +118,14 @@ public:
     void places(const std::vector<SpawnPlace>& places, int chosen, const std::function<void(int group)>& choose);
     void people(const std::vector<CardPerson>& people);
     void rings(const std::vector<CardRing>& rings);
+    void placing(bool on);                  // a press is meant for a place, and not for what is drawn there
     void jammed(bool on);                   // docs/command-assets.md: snow over it
+    void aims(double metres);               // a circle goes with the pointer: so wide is what he is about to use. 0: none
     // On the page of the commander: a press on the map comes first to it, with the metres there, and is an order if it says so. `right`: of that button.
     void presses(const std::function<bool(double x, double z, bool right)>& press) { m_press = press; }
     void showAt(double x, double z);        // a place in the middle, closer than now
     void ways(const std::vector<CardWay>& ways, const std::vector<CardMark>& marks);
+    double metresOf(double size) const;     // so many dp of the page, as near as the map is now
     // While something is set the left button draws on the map, and does not pull it: 0 it begins, 1 it goes on, 2 it ends there.
     void draws(const std::function<void(int phase, double x, double z)>& draw) { m_draw = draw; }
     // The level itself is seen behind the map, from above: `nearest` metres from edge to edge are the least that may be seen then. 0: only the picture.
@@ -210,6 +222,14 @@ private:
     std::vector<ShownPlace>       m_places;
     std::vector<ShownPerson>      m_people;
     std::vector<CardPerson>       m_persons;
+    std::vector<Glide>            m_glides, m_ringGlides;       // beside m_people and m_rings
+    double                        m_clock = 0.0;    // seconds, of the pictures
+    void glides(std::vector<Glide>& all, std::vector<Glide>& now) const;
+    void moveAll();                                 // what glides goes on a little, without the page being laid out anew
+    std::vector<double>           m_goneAt;         // beside m_rings: since when it fades away; below 0: it is there
+    double                        m_aims = 0.0;
+    Rml::String                   m_aimLeft = "0%", m_aimTop = "0%", m_aimWide = "0%";
+    bool                          m_aiming = false;
     std::string                   m_who;            // CardPerson::id that is told about
     int                           m_pickedLine = -1;
     bool                          m_live = false;   // there are people on it
@@ -236,14 +256,16 @@ private:
     std::function<bool(double, double, bool)> m_press;
     bool pressedAt(double x, double y, bool right);         // 0 to 1 of the plan
     std::vector<ShownRing>        m_rings;
-    bool                          m_jammed = false;
+    bool                          m_placing = false;
+    bool                          m_jammed = false, m_snows = false;     // m_snows: it is still to be seen, while it fades away
     int                           m_snow = 0;           // which way the snow lies now
-    double                        m_snowFor = 0.0;
+    double                        m_snowFor = 0.0, m_clearFor = 0.0;
     std::function<void(int, double, double)> m_draw;
     bool                          m_drawing = false;
     double                        m_lastX = 0.0, m_lastZ = 0.0;
     bool metresAt(Rml::Event& event, double& x, double& z) const;
     std::vector<ShownWay>         m_ways;
+    std::vector<CardWay>          m_lines;              // beside m_ways
     std::vector<ShownMark>        m_marks;
     double                        m_nearest = 0.0;
     bool                          m_isLive = false;
@@ -272,6 +294,7 @@ private:
     Rml::String m_times = "1";                      // how much closer
     std::vector<ShownChoice>  m_choices;
     std::vector<ShownFlag>    m_flags, m_spots;
+    Rml::String               m_links[3];           // from what stands somewhere to the flag that it comes with: nobody's, side 1, side 2
     std::vector<ShownLine>    m_columns, m_rows;
     std::vector<ShownTile>    m_tiles;
     Rml::String               m_tileSize;
