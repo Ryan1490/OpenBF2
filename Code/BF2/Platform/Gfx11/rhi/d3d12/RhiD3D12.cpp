@@ -270,10 +270,6 @@ struct D3D12Buffer : Buffer {
 struct D3D12Texture : Texture {
     ComPtr<ID3D12Resource> resource;
     D3D12_RESOURCE_STATES rest = kShaderRead;
-    // [CHOSEN, not recovered] A target in one piece stays in the state of its last use until the next one needs another. Taken back to its rest state at the end
-    // of every pass, a picture without antialiasing and its depth were expanded each time, and a frame has some ten passes over them.
-    bool follows = false;
-    D3D12_RESOURCE_STATES now = kShaderRead;
     ComPtr<ID3D12Resource> light;     // TextureDesc::light: one sample for each pixel, on the way to a typed image; rests as RESOLVE_DEST
     PoolRef targetViews, depthViews;
     uint32_t place = 0;               // ViewPlaces
@@ -489,9 +485,6 @@ private:
     double gpuBusy_ = 0, gpuLongest_ = 0, gpuGap_ = 0;
     uint64_t gpuLists_ = 0, gpuReports_ = 0;
     static constexpr uint32_t GpuTimeSlots = 512;
-    struct Asked { uint64_t draws, indices, fromMemory, indicesFromMemory, blocks, blockBytes, textures, pipelines, passes, barriers, vertexViews; } asked_ = {};
-    struct Memory { uint64_t draws = 0, vertices = 0, instances = 0; };
-    std::map<std::pair<uint32_t, uint32_t>, Memory> memory_;      // [TEMP] dynamic buffers that draws read, by size and stride      // [TEMP] with it: what the draws ask for
     uint32_t occlusionNext_ = 0, timestampNext_ = 0;
     // [CHOSEN, not recovered] The answers that the open list has got, to be copied at its end. A copy in the middle of a picture makes the card finish all it has begun.
     std::vector<uint32_t> occlusionsEnded_, timestampsEnded_;
@@ -640,8 +633,7 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
     {
         D3D12_FEATURE_DATA_D3D12_OPTIONS options = {};
         LARGE_INTEGER driver = {};
-        const bool told = SUCCEEDED(device_->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof options));
-        (void)told;
+        device_->CheckFeatureSupport(D3D12_FEATURE_D3D12_OPTIONS, &options, sizeof options);      // for the log
         if (adapter) adapter->CheckInterfaceSupport(__uuidof(IDXGIDevice), &driver);
         char more[120];
         std::snprintf(more, sizeof more, ", driver %u.%u.%u.%u, binding tier %d, heap tier %d", HIWORD(driver.HighPart), LOWORD(driver.HighPart),
@@ -1001,26 +993,6 @@ void D3D12Device::reclaim(Frame& f)
                              gpuBusy_ / 120.0, gpuLongest_, gpuGap_ / 120.0, double(gpuLists_) / 120.0);
                 std::fflush(stderr);
                 gpuBusy_ = gpuLongest_ = gpuGap_ = 0; gpuLists_ = 0;
-                const double n = 120.0;
-                std::fprintf(stderr, "[TEMP asked] a frame: %.0f draws, %.0f indices; vertices from the computer's memory: %.0f draws, %.0f indices; constants %.0f blocks, %.1f KB; %.0f textures, %.0f pipelines, %.0f vertex views, %.1f passes, %.1f barriers\n",
-                             asked_.draws / n, asked_.indices / n, asked_.fromMemory / n, asked_.indicesFromMemory / n, asked_.blocks / n, asked_.blockBytes / n / 1024, asked_.textures / n, asked_.pipelines / n, asked_.vertexViews / n, asked_.passes / n, asked_.barriers / n);
-                asked_ = {};
-                ComPtr<IDXGIAdapter3> card;      // [TEMP]
-                if (SUCCEEDED(factory_->EnumAdapterByLuid(device_->GetAdapterLuid(), IID_PPV_ARGS(&card)))) {
-                    DXGI_QUERY_VIDEO_MEMORY_INFO own = {}, shared = {};
-                    card->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_LOCAL, &own);
-                    card->QueryVideoMemoryInfo(0, DXGI_MEMORY_SEGMENT_GROUP_NON_LOCAL, &shared);
-                    std::fprintf(stderr, "[TEMP card] its memory: %llu MB of %llu; the computer's: %llu MB of %llu\n", own.CurrentUsage >> 20, own.Budget >> 20, shared.CurrentUsage >> 20, shared.Budget >> 20);
-                }
-                std::vector<std::pair<uint64_t, std::string>> most;
-                for (const auto& m : memory_) {
-                    char text[160];
-                    std::snprintf(text, sizeof text, "%u bytes, stride %u: %.1f draws, %.0f indices, %.0f instances", m.first.first, m.first.second, m.second.draws / n, m.second.vertices / n, m.second.instances / n);
-                    most.push_back({ m.second.vertices, text });
-                }
-                std::sort(most.rbegin(), most.rend());
-                for (size_t i = 0; i < most.size() && i < 8; ++i) std::fprintf(stderr, "[TEMP memory] %s\n", most[i].second.c_str());
-                memory_.clear();
             }
         }
         f.gpuSlots.clear();
@@ -1123,9 +1095,6 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
         out->rest = desc.usage & UsageDepthStencil ? D3D12_RESOURCE_STATE_DEPTH_WRITE : D3D12_RESOURCE_STATE_RENDER_TARGET;
         if (desc.usage & UsageDepthStencil) d.Flags |= D3D12_RESOURCE_FLAG_DENY_SHADER_RESOURCE;
     }
-    static const bool settled = std::getenv("BF2_DX_SETTLE") != nullptr;      // [TEMP] every pass puts its targets back, to compare
-    out->follows = !settled && !parallelWorkers_ && (desc.usage & (UsageRenderTarget | UsageDepthStencil)) && desc.levels == 1 && !desc.cube && !volume;
-    out->now = out->rest;
     out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, out->rest, "texture",
                               desc.usage & (UsageRenderTarget | UsageDepthStencil) ? &clear : nullptr);
     if (!out->resource) return nullptr;
@@ -1681,7 +1650,6 @@ struct Replayer final : CommandSink {
     D3D12_RECT scissorSet = { -1, -1, -1, -1 };
     void setPipeline()
     {
-        ++device.asked_.pipelines;
         c->SetPipelineState(bound->state.Get());
         if (bound->topology != topologySet) c->IASetPrimitiveTopology(topologySet = bound->topology);
     }
@@ -1706,7 +1674,7 @@ struct Replayer final : CommandSink {
             last = i;
         }
         streamsKnown = true;
-        if (first <= last) { c->IASetVertexBuffers(first, last - first + 1, streamsSet + first); ++device.asked_.vertexViews; }
+        if (first <= last) c->IASetVertexBuffers(first, last - first + 1, streamsSet + first);
         if (indices && indexOffset < indices->size) {
             const D3D12_INDEX_BUFFER_VIEW v = { address(indices) + indexOffset, indices->size - indexOffset,
                                                 wide ? DXGI_FORMAT_R32_UINT : DXGI_FORMAT_R16_UINT };
@@ -1738,7 +1706,6 @@ struct Replayer final : CommandSink {
         b.Transition.Subresource = subresource;
         b.Transition.StateBefore = before;
         b.Transition.StateAfter = after;
-        ++device.asked_.barriers;
         c->ResourceBarrier(1, &b);
     }
     // End of a list recorded in parallel: buffers go back to the common state, so the next list starts from a known one.
@@ -1754,21 +1721,11 @@ struct Replayer final : CommandSink {
     // A texture into `state` for one use, and out of it again.
     void enter(D3D12Texture* t, D3D12_RESOURCE_STATES state, UINT sub = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES)
     {
-        if (!t->follows) return barrier(t->resource.Get(), t->rest, state, sub);
-        barrier(t->resource.Get(), t->now, state);
-        t->now = state;
+        barrier(t->resource.Get(), t->rest, state, sub);
     }
     void leave(D3D12Texture* t, D3D12_RESOURCE_STATES state, UINT sub = D3D12_RESOURCE_BARRIER_ALL_SUBRESOURCES)
     {
-        if (!t->follows) barrier(t->resource.Get(), state, t->rest, sub);
-    }
-    // A texture that the next draw reads: one that was a target has to be readable. One that is a target of this very pass stays as it is.
-    void makeReadable(D3D12Texture* t)
-    {
-        if (t->usage == UsageSampled || !t->follows || (t->now & kShaderRead) == kShaderRead || t->samples > 1 || t == pass.depth) return;
-        for (uint32_t k = 0; k < pass.colorCount; ++k)
-            if (t == pass.color[k].texture) return;
-        enter(t, kShaderRead);
+        barrier(t->resource.Get(), state, t->rest, sub);
     }
     // The heaps and the root signature, in a list that has neither. That drops every argument; a card of the first binding tier wants one for every table.
     void setRoot(ID3D12DescriptorHeap* samplerHeap)
@@ -1792,11 +1749,9 @@ struct Replayer final : CommandSink {
             unsigned long slot;
             _BitScanForward(&slot, left);
             D3D12Texture* t = native(textures[stage][slot]);
-            if (t) makeReadable(t);
             const uint32_t place = t ? t->place : 0;
             if (texturePlaces[stage][slot] == place) continue;
             texturePlaces[stage][slot] = place;
-            ++device.asked_.textures;
             c->SetGraphicsRootDescriptorTable((stage ? RootPixelViews : RootVertexViews) + slot, { device.viewsAt_.ptr + static_cast<UINT64>(place) * device.viewStep_ });
         }
         texturesSet[stage] |= read;
@@ -1836,7 +1791,6 @@ struct Replayer final : CommandSink {
         // [CHOSEN, not recovered] The pipeline is set again after the targets, also when it is the same one. NVIDIA's driver draws an antialiased picture tile by
         // tile, in the card's fast memory, only from a pipeline that was set after them: without, a draw over the whole screen takes five times as long.
         pipelineDirty = true;
-        ++device.asked_.passes;
         transitionPass(true);
         uint32_t count = 0;
         for (uint32_t i = 0; i < MaxTargets; ++i) {
@@ -2099,7 +2053,6 @@ struct Replayer final : CommandSink {
                 if (k.size) std::memcpy(a.cpu, k.data, k.size);  // this memory is slow to write: each byte once
                 std::memset(a.cpu + k.size, 0, need - k.size);
                 k.placed = need;
-                ++device.asked_.blocks; device.asked_.blockBytes += need;
                 c->SetGraphicsRootConstantBufferView((stage ? RootPixelConstants : RootVertexConstants) + slot, a.gpu);
             }
             setTextures(stage, b.textures);
@@ -2117,29 +2070,10 @@ struct Replayer final : CommandSink {
     void draw(uint32_t vertices, uint32_t firstVertex) override
     {
         if (prepare() && !skipDraws()) c->DrawInstanced(vertices, 1, firstVertex, 0);
-        if (device.gpuTime_)
-            for (const auto& s : streams)
-                if (s.stride && s.buffer && static_cast<D3D12Buffer*>(s.buffer)->dynamic) {
-                    auto& m = device.memory_[{ s.buffer->size, s.stride }];
-                    ++m.draws; m.vertices += vertices; ++m.instances;
-                }
     }
     void drawIndexed(uint32_t count, uint32_t firstIndex, int32_t baseVertex, uint32_t instances) override
     {
         if (indices && prepare() && !skipDraws()) c->DrawIndexedInstanced(count, instances, firstIndex, baseVertex, 0);
-        if (device.gpuTime_) {
-            ++device.asked_.draws; device.asked_.indices += uint64_t(count) * instances;
-            bool memory = static_cast<D3D12Buffer*>(indices) && static_cast<D3D12Buffer*>(indices)->dynamic;
-            for (const auto& s : streams) memory = memory || (s.buffer && static_cast<D3D12Buffer*>(s.buffer)->dynamic && s.stride);
-            const auto note = [&](Buffer* b, uint32_t stride) {
-                if (!b || !static_cast<D3D12Buffer*>(b)->dynamic) return;
-                auto& m = device.memory_[{ b->size, stride }];
-                ++m.draws; m.vertices += count; m.instances += instances;
-            };
-            for (const auto& s : streams) if (s.stride) note(s.buffer, s.stride);
-            note(indices, 0);
-            if (memory) { ++device.asked_.fromMemory; device.asked_.indicesFromMemory += uint64_t(count) * instances; }
-        }
     }
 
     void updateBuffer(Buffer* buffer, uint32_t offset, const void* data, uint32_t size, bool discard) override
@@ -2567,8 +2501,7 @@ bool D3D12Device::readTexture(const TextureRef& texture, uint32_t level, uint32_
     auto t = std::static_pointer_cast<D3D12Texture>(texture);
     if (!t || t->depth > 1) return false;
     ID3D12Resource* source = t->swap ? t->buffers[chain_->GetCurrentBackBufferIndex()].Get() : t->resource.Get();
-    const D3D12_RESOURCE_STATES has = t->follows ? t->now : t->rest;
-    D3D12_RESOURCE_STATES sourceRest = has;
+    D3D12_RESOURCE_STATES sourceRest = t->rest;
     ComPtr<ID3D12Resource> resolved;
     if (t->samples > 1) { // resolve into a single-sample copy first
         D3D12_RESOURCE_DESC rd = t->resource->GetDesc();
@@ -2578,9 +2511,9 @@ bool D3D12Device::readTexture(const TextureRef& texture, uint32_t level, uint32_
         resolved = committed(D3D12_HEAP_TYPE_DEFAULT, rd, D3D12_RESOURCE_STATE_RESOLVE_DEST, "resolve for readback");
         if (!resolved) return false;
         open();
-        barrier(source, has, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, 0);
+        barrier(source, t->rest, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, 0);
         list_->ResolveSubresource(resolved.Get(), 0, source, 0, t->light ? DXGI_FORMAT_B8G8R8A8_UNORM_SRGB : formatInfo(t->format).view);
-        barrier(source, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, has, 0);
+        barrier(source, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, t->rest, 0);
         barrier(resolved.Get(), D3D12_RESOURCE_STATE_RESOLVE_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE, 0);
         source = resolved.Get();
         sourceRest = D3D12_RESOURCE_STATE_COPY_SOURCE;
