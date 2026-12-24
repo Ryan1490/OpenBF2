@@ -1765,6 +1765,8 @@ public:
         setup.size = layoutSize;
         return true;
     }
+    int cameraVolume(int percent) override { return cameraLoud = percent < 0 ? cameraLoud : percent; }
+    int cameraLoud = 70;
     void showOnCard(const std::string& setting, const std::string& how) override { shownAs[setting] = how; }
     std::string cardShows(const std::string& setting) override
     {

@@ -507,6 +507,9 @@ void BfSound::refreshListener()
     world::ICameraObject* camera = player ? player->getCamera() : 0;
     if (!camera)
         return;
+#if !DEDICATED
+    camerasound::level(*engine());                          // [CHOSEN, not recovered] docs/cameras.md
+#endif
     if (s_heldSteps && !s_heldThisFrame)
     {
         runUpdate(s_heldSteps);
@@ -518,7 +521,6 @@ void BfSound::refreshListener()
 #if !DEDICATED
     const Mat4* const other = camerasound::ear();           // [CHOSEN, not recovered] docs/cameras.md
     m_listenerMatrix = other ? *other : camera->getTransformation(0.0f);
-    camerasound::level(*engine());
 #else
     m_listenerMatrix = camera->getTransformation(0.0f);
 #endif

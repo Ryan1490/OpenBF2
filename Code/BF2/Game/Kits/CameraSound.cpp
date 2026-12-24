@@ -5,6 +5,7 @@
 
 #include "CameraSound.h"
 #include "SpawnCamera.h"
+#include "../Command/CommandEngine.h"
 #include "../GraphicsSettingsEngine.h"
 #include "../Main/ViewNow.h"
 #include "../Objects/IObject.h"
@@ -12,8 +13,10 @@
 #include "../Objects/IPlayer.h"
 #include "../../Core/FrameClock.h"
 #include "../../Core/Ids.h"
+#include "../../Core/System.h"
 #include "../../Scene/Object/PlayerManager.h"
 #include "../../Sound/NullSound.h"
+#include "../../Sound/SoundEngine/SoundCategory.h"
 
 #include <algorithm>
 #include <cmath>
@@ -27,7 +30,8 @@ namespace camerasound {
 namespace {
 
 int   s_volume = 70;
-float s_level = 1.0f;                       // of the whole, as it was set here last
+float s_level = -1.0f;                      // as it was told to the engine last; -1: the ear is his own
+int   s_told = 70;                          // the volume that FrameTime.log knows of
 bool  s_away = false;                       // the ear is on a camera
 
 // FrameTime.log says where it is (BF2_FRAME_LOG).
@@ -36,6 +40,7 @@ void tell(bool away)
     if (away == s_away)
         return;
     s_away = away;
+    s_told = s_volume;
     const Mat4* const there = ear();
     world::IPlayer* const self = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
     world::IObject* const body = self ? self->getVehicle() : 0;
@@ -69,16 +74,21 @@ float dull()
     return look == "none" ? 0.0f : look == "low" ? 0.25f : 0.5f;
 }
 
-// The game sets the whole to 1, and to 0 while its window is not in front: that is left alone.
+// The engine asks for it with every sound (SoundCategory.h, throughCamera). Not the volume of the whole: the main loop sets that anew for every frame, to 1, or to 0
+// while the window is not in front, and his radio goes by it too. Told again while the ear is away, for the engine may have been started anew since. The sound of a
+// camera comes over the satellite dish as its picture does, and drops out where that is torn.
 void level(ISoundEngine& engine)
 {
-    tell(ear() != 0);
-    const float wanted = ear() ? 0.01f * s_volume : 1.0f, now = engine.getMasterVolume();
-    if (now != wanted && now != s_level && now != 1.0f)
+    const bool away = ear() != 0;
+    tell(away);
+    const float wanted = away ? 0.01f * s_volume * soundmix::throughTorn(command::torn(command::state()), g_system->getExactTime()) : -1.0f;
+    if (!away && wanted == s_level)
         return;
-    if (now != wanted)
-        engine.setMasterVolume(wanted);
+    if (s_told != s_volume)
+        frameclock::mark(("the camera is as loud as " + std::to_string(s_volume) + " %").c_str());
+    s_told = s_volume;
     s_level = wanted;
+    engine.setProperty("camera-level", wanted);
 }
 
 int  volume() { return s_volume; }

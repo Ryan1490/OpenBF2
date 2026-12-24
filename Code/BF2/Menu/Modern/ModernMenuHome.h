@@ -119,6 +119,9 @@ private:
     CommandPage           m_command;
     CareerPage            m_career;
     Rml::String           m_cameraVolume = "70%";
+    bool                  m_cameraMuted = false;
+    int                   m_cameraBefore = 70;          // as loud as it was before he took it away
+    void                  loud(int percent);            // -1: as it is
     bool                  m_tabbed = false;         // the page of the spawn has one beside it
     bool                  m_tabSquad = false, m_tabArsenal = false, m_tabCommand = false;
     static bool comesIn(Page page) { return page == Page::Spawn || page == Page::Squad || page == Page::Arsenal || page == Page::Command; }

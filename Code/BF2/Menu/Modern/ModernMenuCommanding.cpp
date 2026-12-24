@@ -707,10 +707,7 @@ Backdrop feedNow()
     static const int s_strength = graphics::settingNamed("camera.look"), s_filter = graphics::settingNamed("camera.filter");
     const std::string strength = graphics::value(s_strength), filter = s.sky ? graphics::value(s_filter) : std::string("day");
     const float much = strength == "none" ? 0.0f : strength == "low" ? 0.45f : 1.0f;
-    float dish = 1.0f;
-    for (const command::PostState& post : command::state().posts)
-        if (post.post == command::PostSatellite && post.total > 0)
-            dish = post.standing > 0 ? 0.01f * post.health : 0.0f;
+    const float torn = command::torn(command::state());
     Feed& feed = back.feed;
     feed.time = static_cast<float>(std::fmod(now(), 3600.0));
     feed.lens = mate >= 0 ? 0.13f * much : 0.0f;
@@ -742,14 +739,13 @@ Backdrop feedNow()
         std::copy(amber, amber + 4, feed.tint);
         feed.light = 1.15f;
     }
-    if (dish < 0.6f)
+    if (torn > 0.0f)
     {
-        feed.torn = dish < 0.25f ? 1.0f : 0.45f;
-        feed.grain = (std::max)(feed.grain, dish < 0.25f ? 0.22f : 0.12f);
+        feed.torn = torn;
+        feed.grain = (std::max)(feed.grain, torn < 1.0f ? 0.12f : 0.22f);
     }
     if (command::state().jam.camera)            // docs/command-assets.md: he looks at a place that the enemy jams, or through somebody who stands in one
     {
-        feed.torn = 1.0f;
         feed.grain = 0.85f;
         feed.grey = 1.0f;
     }

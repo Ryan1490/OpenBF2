@@ -126,7 +126,21 @@ void Home::bind()
         const float part = (event.GetParameter<float>("mouse_x", 0.0f) - rail->GetAbsoluteOffset(Rml::BoxArea::Content).x) / wide;
         const int percent = 5 * static_cast<int>(std::lround(20.0f * std::max(0.0f, std::min(1.0f, part))));
         if (percent != std::atoi(m_cameraVolume.c_str()))
-            put(m_cameraVolume, Rml::String(std::to_string(m_game.cameraVolume(percent)) + "%"), "camVolume");
+            loud(percent);
+    });
+    model.Bind("camMuted", &m_cameraMuted);
+    model.BindEventCallback("camMute", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        m_game.sound("buttonPress");
+        const int now = m_game.cameraVolume(-1);
+        loud(now > 0 ? 0 : std::max(5, m_cameraBefore));
+        if (now > 0)
+            m_cameraBefore = now;
+    });
+    model.BindEventCallback("camWheel", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+        const float by = event.GetParameter<float>("wheel_delta_y", 0.0f);
+        if (by != 0.0f)
+            loud(std::max(0, std::min(100, m_game.cameraVolume(-1) + (by < 0.0f ? 5 : -5))));
+        event.StopPropagation();
     });
     model.Bind("tabSquad", &m_tabSquad);
     model.Bind("tabArsenal", &m_tabArsenal);
@@ -385,6 +399,13 @@ void Home::bind()
     m_squad.use(m_model);
     m_arsenal.use(m_model);
     m_command.use(m_model);
+}
+
+void Home::loud(int percent)
+{
+    const int now = m_game.cameraVolume(percent);
+    put(m_cameraVolume, Rml::String(std::to_string(now) + "%"), "camVolume");
+    put(m_cameraMuted, now <= 0, "camMuted");
 }
 
 // ---- moving about ----
@@ -776,7 +797,7 @@ void Home::refresh(Page page, bool still)
         put(m_tabbed, m_tabSquad || m_tabArsenal || m_tabCommand, "tabbed");
     }
     if (page == Page::Squad || page == Page::Command)
-        put(m_cameraVolume, Rml::String(std::to_string(m_game.cameraVolume(-1)) + "%"), "camVolume");
+        loud(-1);
     if (page == Page::Squad)
         m_squad.refresh(m_spawn.now(), now);
     if (page == Page::Arsenal)

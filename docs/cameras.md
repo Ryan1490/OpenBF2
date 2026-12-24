@@ -15,7 +15,7 @@ above it, 22 cm before it, with a picture of 77 degrees. Nearer, or further to t
 ## What is heard
 
 Whoever looks through such a camera hears what is there and not what is around his own body, dulled as by its small microphone (`Game/Kits/CameraSound`; `camera.look` `low` dulls it half as much, `none` not at all).
-How loud is up to him: the slider beside the picture, or *Options, Sound* (`sound.camera`, `openbf2.audio.cameraVolume 0` to `100`, 70 as delivered). Nothing more is sent to him: he hears what his computer knows of anyway.
+How loud is up to him: the slider beside the picture, the wheel over it, a press on the loudspeaker, which takes the sound away and brings it back, or *Options, Sound* (`sound.camera`, `openbf2.audio.cameraVolume 0` to `100`, 70 as delivered). It goes for what is around the camera and for what the land sounds like. The voices on his radio, the menus and the music stay as loud as they were, and his own gun, steps and vehicle are not heard, for he is not there. The level is worked into every sound (`throughCamera`), not into the volume of the whole: the main loop sets that one anew for every frame, and two levels in turn within one frame are heard as something between them. Nothing more is sent to him: he hears what his computer knows of anyway.
 
 `Game/Kits/SpawnViews` (`eyes`, tested by `Code/Tests/spawn_views.cpp`) says where it is, `SpawnCamera` moves it. What a server sends has not changed: what is around that mate, and only while the player waits.
 
@@ -36,8 +36,9 @@ Both renderers have it. The live view of [the commander](commander.md) gets the 
 | `camera.look` | `full`, `low`, `none` | How much of it. `none` is a clear picture |
 | `camera.filter` | `day`, `night`, `false` | Of the live view from above: another colour, nothing more to see |
 
-**What a damaged satellite dish does to the picture is not a setting**: below 60 per cent rows jump and the grain grows, below 25 much more. The server says how the dish is; one that does not say it, or a map without
-a dish, leaves the picture as it is.
+**What a damaged satellite dish does to the picture is not a setting**: below 60 per cent rows jump and the grain grows, below 25 much more. The sound goes with it: weaker, and gone for an eighth of a second now and then, for
+a third of the time below 25 or where the enemy jams. The server says how the dish is; one that does not say it, or a map without a dish, leaves both as they are (`torn` in `Game/Command/CommandLink.h`, one
+rule for both).
 
 **The cameras of the mates come over the dish as well**, for the commander and for who waits to come back: destroyed, or at a flag that is lost, there are none, and a map without a dish has none.
 `openbf2.command.cameras 1` on the server: always; `2`: never. The page *Create a match* has it on the tab *Commander*. The server says so to each player and refuses what somebody asks for all the same.

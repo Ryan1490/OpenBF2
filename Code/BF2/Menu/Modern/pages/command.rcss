@@ -98,7 +98,8 @@
 #cmdPicture { position: absolute; left: 378dp; right: 394dp; top: 88dp; bottom: 112dp; }
 #cmdEyes { position: absolute; left: 378dp; right: 394dp; bottom: 126dp; display: flex; justify-content: center; align-items: center; gap: 8dp; }
 #cmdEyes .cardTool { background-color: $panel/ec; }
-.cmdEyesTold { padding: 5dp 16dp 6dp 16dp; border-radius: 9dp; font-size: 15dp; line-height: 21dp; font-weight: bold; white-space: nowrap; color: $strong; background-color: $panel/ec; }
+/* as wide for every name: the arrows beside it stay below the pointer */
+.cmdEyesTold { width: 250dp; box-sizing: border-box; padding: 5dp 12dp 6dp 12dp; border-radius: 9dp; font-size: 15dp; line-height: 21dp; font-weight: bold; text-align: center; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: $strong; background-color: $panel/ec; }
 .cmdFrame { position: absolute; background-color: $veil/e4; }
 .cmdFrame.left { left: 0; top: 0; bottom: 0; width: 378dp; }
 .cmdFrame.right { right: 0; top: 0; bottom: 0; width: 394dp; }

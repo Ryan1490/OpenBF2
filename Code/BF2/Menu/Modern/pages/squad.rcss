@@ -100,7 +100,11 @@
 #squadLive { position: absolute; left: 464dp; top: 96dp; display: flex; align-items: center; font-size: 17dp; line-height: 24dp; font-weight: bold; color: $strong; }
 /* how loud the camera is, beside its picture: on the page of the commander, too */
 .camSound { display: flex; align-items: center; height: 30dp; margin-left: 18dp; padding: 0 12dp 0 9dp; border-radius: 10dp; background-color: $panel/dc; }
-.camSpeaker { width: 16dp; height: 16dp; margin-right: 8dp; decorator: image( "images/speaker.png" contain center center ); image-color: $soft; }
+.camMute { position: relative; width: 24dp; height: 30dp; margin-left: -4dp; cursor: pointer; }
+.camSpeaker { width: 16dp; height: 16dp; margin: 7dp 0 0 4dp; decorator: image( "images/speaker.png" contain center center ); image-color: $soft; pointer-events: none; }
+.camMute:hover .camSpeaker { image-color: $strong; }
+.muted .camSpeaker { image-color: $danger; }
+.camCross { position: absolute; left: 2dp; top: 14dp; width: 20dp; height: 2dp; border-radius: 1dp; background-color: $danger; transform: rotate(-45deg); pointer-events: none; }
 .camRail { width: 110dp; height: 30dp; cursor: pointer; drag: drag; }
 .camGroove { height: 5dp; margin-top: 12dp; border-radius: 2dp; background-color: $tint/33; }
 .camLoud { height: 5dp; border-radius: 2dp; background-color: $accent; }
