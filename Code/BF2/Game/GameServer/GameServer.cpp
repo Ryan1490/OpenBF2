@@ -2700,6 +2700,8 @@ void GameServer::tellWeather(int connectionId)
 // [CHOSEN, not recovered] docs/kits.md. An older client of ours drops the block; who answers it can read KitContentsEvent.
 void GameServer::tellKitRules(int connectionId)
 {
+    if (!functions::has(functions::KitsMixing) && !functions::has(functions::KitsAccessories) && !functions::has(functions::SquadsCameras))
+        return;                                             // the mod has none of what it is about
     const std::vector<unsigned char> block = kits::rulesMessage();
     for (std::map<unsigned char, IClientConnection*>::iterator it = m_connections.begin(); it != m_connections.end(); ++it)
     {

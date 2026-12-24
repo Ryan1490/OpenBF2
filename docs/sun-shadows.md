@@ -12,7 +12,7 @@ lightmaps. OpenBF2 draws the sun's shadows of the whole level in three depth map
 
 | Console property | Default | Effect |
 |---|---|---|
-| `openbf2.sunShadows.enabled` | 1 | 0: the shadows of the retail game, moving objects alone up to the level's own range (40 m), in the near map; everything else from the lightmaps |
+| `openbf2.sunShadows.enabled` | 0 | 0: the shadows of the retail game, moving objects alone up to the level's own range (40 m), in the near map; everything else from the lightmaps |
 | `openbf2.sunShadows.size` | 4096 | Side of each map: 1024, 2048, 4096 or 8192 texels (12, 48, 192 or 768 MB for the three) |
 | `openbf2.sunShadows.nearRange` | 80 | Metres, 20 to 200 |
 | `openbf2.sunShadows.farRange` | 300 | Metres, up to 1000, in a level whose fog closes at 600 metres or nearer |

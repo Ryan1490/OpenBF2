@@ -29,6 +29,8 @@ struct Planned
     int         minutes, tickets;       // 0: no limit; percent
     bool        bots;
     std::string drops;                  // the vehicles of the commanders, write() of Command/DropList.h; empty: as the map has them
+    std::string without;                // what the commanders do not have in it, "drone,jammercontrolobject"
+    Defaults    mod;                    // what the mod and the level have a line for
 };
 void plan(const std::vector<Planned>& maps);
 void serverStarts();                    // just before the server tells the network its password
@@ -46,6 +48,9 @@ bool  leavesOut(const std::string& vehicle, const world::IObjectTemplate* object
 std::string kindOfRide(const std::string& vehicle, const world::IObjectTemplate* objectTemplate);              // mapinfo::kindOf, by its name and by its files
 bool  removesRide(const std::string& vehicle, const world::IObjectTemplate* objectTemplate);   // likewise, for what a commander lets fall
 std::string dropsOfMatch();             // Planned::drops of the map that is being loaded
+std::string withoutOfMatch();           // and Planned::without
+// What the console is told for a rule that a mod has added to the page, "run scripts/night.con #"; by the pages, which have contents.con.
+void setOwnLines(std::string (*lineOf)(const std::string& rule));
 float rangeShare();                                                                            // of what a bot's weapon reaches
 float delayShare(const std::string& vehicle, const world::IObjectTemplate* objectTemplate);    // of the time until it is back
 

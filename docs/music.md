@@ -24,7 +24,7 @@ Music.none load@strike_at_karkand
 - `Music.none` is silence, also where the game has something of its own. What is not written is as in the original game, and a mod without the file has nothing new.
 - Files are those that the sounds of the game use (`.ogg`, `.wav`). One that is not there is silence with a word in the log; a line that makes no sense is left out, with its number in the log.
 - How loud: the music volume of the player, times that of the line. *Options, Sound, Music of the pages* (`music.pages`: never, low, normal, high) is for `leave` and `spawn` alone.
-- `pageBuilder.setFeature music 0` takes all of it away. `openbf2.music.state` in the console says what is played.
+- A mod without `Menu/Music.con` has none of it. `openbf2.music.state` in the console says what is played.
 
 Nothing goes over the network, so it is the same on any server, and nothing is delivered with the engine. There is one piece at a time, as in the original (`Sound/SoundEngine/Music.cpp`): a second one ends the first.
 

@@ -3,6 +3,7 @@
 
 #include "FunctionEngine.h"
 
+#include "../GraphicsSettings.h"
 #include "../IGameLogic.h"
 #include "../Kits/KitEngine.h"
 #include "../Main/Game.h"
@@ -143,12 +144,43 @@ void lookForUnknown(const std::string& path)
         const std::string ours = "openbf2.";
         if (out || word.compare(0, ours.size(), ours) != 0 || (mainConsoleObjects && mainConsoleObjects->getConsoleObject("openbf2", word.substr(ours.size()))))
             continue;
+        bool ofPlayers = false;                     // an option of the players, which a server does not have
+        for (int i = 0; isDedicated() && i < graphics::settingCount(); ++i)
+        {
+            std::string target = graphics::setting(i).target;
+            for (char& one : target)
+                one = one >= 'A' && one <= 'Z' ? static_cast<char>(one + 32) : one;
+            ofPlayers = ofPlayers || target == word;
+        }
+        if (ofPlayers)
+            continue;
 #if !DEDICATED
         if (word == "openbf2.addmoddll")            // for a server alone
             continue;
 #endif
         const std::string meant = nearest(word.substr(ours.size()));
         tell(path + ":" + std::to_string(number), "there is no " + word + (meant.empty() ? std::string() : "; did you mean openbf2." + meant + "?"));
+    }
+}
+
+// The lines of GameLogicInit.con count with each level that is loaded, and the menu wants to know of them before the first one.
+void readAhead(const std::string& path)
+{
+    std::istringstream lines(textOf(path));
+    int number = 0;
+    bool out = false;
+    for (std::string line; std::getline(lines, line);)
+    {
+        ++number;
+        std::istringstream words(line);
+        std::string word, value, complaint;
+        words >> word >> value;
+        for (char& one : word)
+            one = one >= 'A' && one <= 'Z' ? static_cast<char>(one + 32) : one;
+        out = word == "beginrem" || (out && word != "endrem");
+        const int id = !out && word.compare(0, 8, "openbf2.") == 0 ? named(word.substr(8)) : -1;
+        if (id >= 0 && !value.empty())
+            s.book.say(OfMod, all()[id].name, value, path + ":" + std::to_string(number), complaint);
     }
 }
 
@@ -174,7 +206,7 @@ const Book& book() { return s.book; }
 
 bool listens() { return s.files || isDedicated() || tries(); }
 
-void readMod(const std::string& path)
+void readMod(const std::string& path, bool last)
 {
     if (!io::fileManager || !io::mainConsole)
         return;
@@ -186,8 +218,10 @@ void readMod(const std::string& path)
         std::string out;
         io::mainConsole->runFullAccess(path, "", "", "", "", "", "", "", "", out);
         s.files = false;
-        lookForUnknown(path);
+        if (last)
+            lookForUnknown(path);
     }
+    readAhead("GameLogicInit.con");
     // What stands there can mean nothing else. A line has the last word.
     const std::string rack = firstIn("Menu/Accessories"), kits = firstIn("Menu/KitBuilder");
     if (!rack.empty())
@@ -195,7 +229,8 @@ void readMod(const std::string& path)
     if (!kits.empty())
         s.book.declare(KitsMixing, 0.0, kits);
     const std::string text = s.book.text();
-    tell(std::string(), text.empty() ? "none; the mod has no line for them in " + std::string(kFile) : std::to_string(std::count(text.begin(), text.end(), '\n')) + " are there");
+    if (last)
+        tell(std::string(), text.empty() ? "none; the mod has no line for them in " + std::string(kFile) : std::to_string(std::count(text.begin(), text.end(), '\n')) + " are there");
 }
 
 void modScripts(bool run)

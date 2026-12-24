@@ -219,6 +219,15 @@ void AssetBook::leaveOut(const std::string& id)
         m_all.erase(m_all.begin() + (one - &m_all[0]));
 }
 
+void AssetBook::without(const std::string& id)
+{
+    AssetSheet* const one = sheet(id);
+    if (one && one->standard)
+        one->removed = true;
+    else
+        leaveOut(id);
+}
+
 int AssetBook::indexOf(const std::string& id) const
 {
     const AssetSheet* const found = find(id);
@@ -700,7 +709,7 @@ AssetAnswer judge(const AssetSheet& sheet, const AssetUse& use, const AssetCase&
         return no("none");
     if (!sheet.needs.empty() && !now.stands)
         return no(now.cut ? "flag" : "destroyed");
-    if (!now.near)
+    if (!now.inReach)
         return no("far");
     AssetAnswer answer;
     answer.whole = use.used > 0 ? use.wait : reloadOf(sheet, std::vector<int>(), 60.0f);

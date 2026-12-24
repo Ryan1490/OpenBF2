@@ -3,6 +3,9 @@
 #include "ModernMenuField.h"
 #include "ModernMenuWords.h"
 
+#include "../../Game/Orders/OrderWheel.h"
+#include "../../Game/Pages/PageContents.h"
+
 #include "../../Game/Squads/SquadRules.h"
 
 #include <algorithm>
@@ -12,6 +15,10 @@
 #include <vector>
 
 namespace modernmenu {
+
+namespace orders = dice::hfe::orders;
+using dice::hfe::pages::contents;
+
 namespace {
 
 namespace squads = dice::hfe::squads;
@@ -328,13 +335,6 @@ void Field::follow(const FieldMoves& now, int width, int height, float ratio)
     m_followed = !m_hits.empty() || now.lost > 0 || m_framed;
 }
 
-namespace {
-
-const char* const kLineDeeds[] = { "attack", "cover", "go", "mount", "hold", "regroup", "follow", "destroy" };       // orders::Deed, orders::Means
-const char* const kLineMeans[] = { "artillery", "drone", "crate", "vehicle" };
-
-} // anonymous namespace
-
 // The words of a name whose beginning he has typed, apart from the rest.
 std::vector<ShownPiece> Field::marked(const std::string& name, const std::string& typed) const
 {
@@ -383,10 +383,10 @@ void Field::tune()
     {
         std::vector<std::string> deeds, means;
         const auto word = [this](const char* name) { return cut(m_text(std::string("line.") + name), ' ').front(); };
-        for (const char* const one : kLineDeeds)
-            deeds.push_back(word(one));
-        for (const char* const one : kLineMeans)
-            means.push_back(word(one));
+        for (int i = 0; i < orders::kDeeds; ++i)        // one that the wheel does not have is not written either
+            deeds.push_back(contents().lists("wheel.orders", orders::nameOf(static_cast<orders::Deed>(i))) ? word(orders::nameOf(static_cast<orders::Deed>(i))) : std::string());
+        for (int i = 0; i < orders::kMeans; ++i)
+            means.push_back(contents().lists("wheel.asks", orders::nameOf(static_cast<orders::Means>(i))) ? word(orders::nameOf(static_cast<orders::Means>(i))) : std::string());
         m_game.fieldWords(deeds, means);
     }
     put(m_line, now.line, "line");
@@ -430,7 +430,7 @@ void Field::tune()
     for (std::size_t i = 0; i < now.guesses.size(); ++i)
     {
         const FieldGuess& guess = now.guesses[i];
-        const std::string what = guess.means >= 0 ? kLineMeans[guess.means] : guess.deed >= 0 ? kLineDeeds[guess.deed] : "go";
+        const std::string what = guess.means >= 0 ? orders::nameOf(static_cast<orders::Means>(guess.means)) : guess.deed >= 0 ? orders::nameOf(static_cast<orders::Deed>(guess.deed)) : "go";
         ShownGuess one;
         one.picked = static_cast<int>(i) == now.picked;
         one.icon = "image( \"images/order_" + what + ".png\" contain center center )";
@@ -481,7 +481,7 @@ void Field::turn()
     if (!now.open)
         return;
     const auto dp = [](double at) { char text[32]; std::snprintf(text, sizeof text, "%.1fdp", at); return Rml::String(text); };
-    const double kHalf = 262.0;                 // of the ring: field.rcss, #wheelRing
+    const double kHalf = contents().number("wheel.radius");             // field.rcss, #wheelRing
     const auto stands = [&](ShownSlice& one, double turned, double far) {
         const double at = turned * 3.14159265 / 180.0;
         one.left = dp(kHalf + far * kHalf * std::sin(at));
@@ -531,7 +531,7 @@ void Field::turn()
     std::size_t on = 0;
     for (std::size_t i = 0; i < now.rides.size(); ++i)
         on = now.rides[i].on ? i : on;
-    const std::size_t kFalls = 6, from = now.rides.size() <= kFalls || on < 3 ? 0 : std::min(on - 2, now.rides.size() - kFalls);
+    const std::size_t kFalls = static_cast<std::size_t>(std::max(1, contents().whole("wheel.vehicles"))), from = now.rides.size() <= kFalls || on < 3 ? 0 : std::min(on - 2, now.rides.size() - kFalls);
     for (std::size_t i = from; i < now.rides.size() && i < from + kFalls; ++i)
     {
         const FieldRide& ride = now.rides[i];

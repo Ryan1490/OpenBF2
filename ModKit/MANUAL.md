@@ -1,0 +1,140 @@
+# OpenBF2: a manual for mods
+
+OpenBF2 runs Battlefield 2 and mends its faults. Everything else it adds only when a mod asks for it. **Without a line of the mod the game is the one of 2005**: its menus, its interface, its bots, its sound, its picture.
+
+This folder has all the lines to take over. The original game never opens `openbf2.con` and ignores lines that it does not know: one mod serves both.
+
+## Installing it
+
+`<mod>` is the folder of your mod, `mods\bf2` for example.
+
+1. Copy `openbf2.con` into `<mod>`, beside `Init.con`. It is the list of the functions, one line for each.
+2. Copy `OpenBF2_objects_server.zip` into `<mod>` and add this line at the end of `<mod>\ServerArchives.con`:
+   `fileManager.mountArchive OpenBF2_objects_server.zip Objects`
+3. Copy `ai\AIDefault_openbf2.ai` into `<mod>\ai` and add at the end of `<mod>\ai\AIDefault.ai`:
+   `run AIDefault_openbf2.ai`
+4. Copy `Settings\Sound_openbf2.con` into `<mod>\Settings` and add at the end of `<mod>\Settings\Sound.con`:
+   `run Sound_openbf2.con`
+5. Copy `GameLogicInit_openbf2.con` into `<mod>` and add at the end of `<mod>\GameLogicInit.con`:
+   `run GameLogicInit_openbf2.con`
+6. To change how the menus look or what they list: copy `OpenBF2_menu_client.zip` into `<mod>` and add at the end of `<mod>\ClientArchives.con`:
+   `fileManager.mountArchive OpenBF2_menu_client.zip Menu`
+
+Each step stands by itself. Without step 3, for example, the bots stay those of the game.
+
+## No line, 0 or 1
+
+| In the mod | What comes of it |
+|---|---|
+| No line | The function is not there. On the page of a match its setting is grey and tells which line is missing |
+| `0` (`Legacy` for the bots) | Offered, and off at first: whoever makes the match can turn it on |
+| `1` or a number (`Advanced` for the bots) | On at first: whoever makes the match can turn it off |
+
+These lines are read in files, not on the console of a running match.
+
+**For one level alone**: the same lines in the `Init.con` of the level. They go over those of the mod and are forgotten with the level.
+
+**Dedicated server**: its file of settings can turn off or change what the mod offers, never add what it does not have.
+
+## openbf2.con
+
+@FUNCTIONS@
+
+## The bots
+
+In `ai\AIDefault_openbf2.ai`:
+
+| Line | What it brings |
+|---|---|
+| `aiSettings.navigationSystem` | Our ways, on a mesh that is made once for each level |
+| `aiSettings.squadSystem` | Squads that advance and cover each other |
+| `aiSettings.botSystem` | Bot Brain: fighting, cover, five levels |
+| `aiSettings.commanderSystem` | A commander who gives orders and uses what he has |
+| `aiSettings.flightSystem` | Helicopters and planes: attack runs, heights, the way home |
+| `aiSettings.vehicleSystem` | Boats across water, waiting for passengers, turrets |
+| `aiSettings.setVehicleSpawnWeight` | How often bots come in at a vehicle: 0 never, 0.1 now and then, 1 as often as at a flag |
+| `aiSettings.spawnWaves` | Bots come back in waves, every so many seconds; 0: one by one |
+
+`Legacy` or `Advanced`, as told above.
+
+## What a commander has
+
+It is declared like the artillery of the game: templates in `Objects\Weapons\common\RemoteControlledObjects`. `OpenBF2_objects_server.zip` has three things:
+
+- `ZZ_OpenBF2_Commander.con`: what the commander can set of the five things of the original game (how many shells, how wide, how long the drone flies, how it searches...);
+- `JammerControlObject`: a drone that jams the map or the missiles of the enemy;
+- `ParadropControlObject`: a place to come in by parachute.
+
+Another one takes a `.con` and a `.tweak`:
+
+```
+rem MissileControlObject.con
+ObjectTemplate.create RemoteControlledObject MissileControlObject
+ObjectTemplate.rcType RCStrike
+include MissileControlObject.tweak
+
+rem MissileControlObject.tweak
+ObjectTemplate.activeSafe RemoteControlledObject MissileControlObject
+ObjectTemplate.asset.name "Cruise missile"
+ObjectTemplate.asset.post RCSatellite
+ObjectTemplate.asset.projectile my_missile
+ObjectTemplate.asset.reloadTime 300
+```
+
+| `ObjectTemplate.rcType` | What it does |
+|---|---|
+| `RCStrike` | Lets a projectile of the mod fall |
+| `RCDrop` | Lets an object of the mod come down on a parachute |
+| `RCRecon` | Another drone that looks |
+| `RCJammer` | A drone that jams |
+| `RCParadrop` | A place to come in by parachute |
+| `RCGunship` | A plane that circles about a place and shoots |
+
+**The building that it needs**: `ObjectTemplate.addTemplate MissileControlObject` in the template of a building, like the artillery; or `ObjectTemplate.asset.post RCUav`, `RCSatellite`, `RCArtillery` for the trailer, the dish and the guns of the game; or `none`. With the building destroyed it is gone.
+
+All lines `ObjectTemplate.asset.*`: `docs/command-assets.md` of the repository.
+
+**Vehicles that are dropped**, for each level, in its `Init.con`: see "Vehicles" there.
+
+## Weather, healing, sound
+
+- **Weather**: `openbf2.weather.mode original` in `openbf2.con` offers it and changes nothing. A level can have its own in `openbf2_weather.con`, beside its `Init.con` (`docs/weather.md`).
+- **Healing**: `ObjectTemplate.armor.regenEnabled 1` in the template of a soldier or a vehicle (`docs/armor-regeneration.md`).
+- **Sound**: `Sound_openbf2.con` turns our mix on; walls and rooms can be taken out one by one.
+
+## The menus
+
+Our pages take the place of the menus of the mod if `openbf2.con` says so. All of them can be changed in `Menu\Pages\*.con` (in `OpenBF2_menu_client.zip` the file `Pages\Mod.con` has examples):
+
+| To change | Command |
+|---|---|
+| Colours, letters, corners, movements | `pageBuilder.setColor`, `setFont`, `setCorners`, `setMotion` |
+| Place, size and background of a block | `placeBlock`, `sizeBlock`, `setBlockTexture`, `showBlock` |
+| A text | `setText key "text" english` |
+| What is listed, and in which order | `setList`, `addToList`, `removeFromList` |
+| A time, a number, an icon, a key | `setValue name value` |
+
+All names are in `ModernMenu\contents.con` beside `BF2.exe`. On the console of the game `pageBuilder.contents spawn` tells everything with "spawn" in its name, `pageBuilder.list` the blocks of the page on the screen, and `pageBuilder.outline 1` puts a frame around them.
+
+**A whole file**: a page, a sheet or a picture of the same name in `Menu\Pages` (`Pages\home.rml`, `Pages\images\order_attack.png`...) takes the place of ours. The texts of `Pages\texts\german.txt` go over ours: a translation need not be complete.
+
+## The page of a match
+
+A setting that the mod does not declare is grey, folded away at the bottom of its tab, with the line that it takes. A setting that the player leaves alone keeps the value of the mod.
+
+The mod chooses the tabs, the lines and the values, and can add its own:
+
+```
+pageBuilder.addToList match.rules night
+pageBuilder.setList match.night.values 0 1 2
+pageBuilder.setValue match.night.line "run scripts/night.con #"
+pageBuilder.setText rule.night "Night" english
+```
+
+The console is told that line once the level is there; `#` becomes the value that was chosen.
+
+## When something does not work
+
+- The error log of the game tells what is written wrong, with the file, the line and what was probably meant: `Functions: openbf2.con:12: there is no openbf2.combat.damageNumber; did you mean openbf2.combat.damageNumbers?` Nothing stops for a letter too many.
+- On the console: `openbf2.functions` lists what there is and who has said it, `openbf2.command.assets` what the commander has.
+- Accessories of weapons (`Menu\Accessories`), kits to put together (`Menu\KitBuilder`) and music (`Menu\Music.con`) need no line: their file is enough.

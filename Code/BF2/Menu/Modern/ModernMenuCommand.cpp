@@ -3,12 +3,17 @@
 #include "ModernMenuCommand.h"
 #include "ModernMenuWords.h"
 
+#include "../../Game/Pages/PageContents.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
 #include <cstdio>
 
 namespace modernmenu {
+
+using dice::hfe::pages::contents;
+
 
 namespace route = dice::hfe::command::route;
 
@@ -48,14 +53,24 @@ bool operator==(const ShownEntry& a, const ShownEntry& b) { return a.at == b.at 
 
 const double kPause = 0.2;                      // seconds between two looks at the match
 const double kConeReach = 2.0;                  // times its radius: Game/Command/Flights.cpp
-const double kSaid = 3.0;                       // seconds: what he has sent stands below the map
 
 struct Order { const char* icon; const char* name; int deed; bool placed; };       // deed: orders::Deed
 const Order kOrders[] = { { "attack", "command.attack", 0, true }, { "defend", "command.defend", 1, true }, { "go", "command.go", 2, true },
                           { "destroy", "command.destroy", 7, true }, { "repair", "command.mend", kDeedRepair, true }, { "regroup", "command.regroup", 5, false },
                           { "hold", "command.hold", 4, false } };
-const int kDestroy = 3, kRepair = 4;            // of those
-const double kAsked = 20.0;                     // seconds for which the button says that he has asked for the post
+
+const Order& named(const std::string& name)
+{
+    return *std::find_if(std::begin(kOrders), std::end(kOrders) - 1, [&name](const Order& one) { return one.icon == name; });
+}
+// Those that the page has, in the order of contents.con.
+std::vector<Order> ordersNow()
+{
+    std::vector<Order> all;
+    for (const std::string& name : contents().list("command.orders"))
+        all.push_back(named(name));
+    return all;
+}
 
 Rml::String picture(const std::string& name) { return "image( \"images/order_" + name + ".png\" contain center center )"; }
 Rml::String percent(double part) { return std::to_string(static_cast<int>(std::lround(100.0 * std::max(0.0, std::min(1.0, part))))) + "%"; }
@@ -342,7 +357,7 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
                         squads.assign(1, squad.number);
                     }
                 }
-            m_game.commandOrder(squads, kOrders[0].deed, lost->told.x, lost->told.z);
+            m_game.commandOrder(squads, named("attack").deed, lost->told.x, lost->told.z);
             m_said = "command.attack";
             m_sent = -1.0;
             m_next = 0.0;
@@ -504,9 +519,11 @@ bool CommandPage::atPlace(int order, double& x, double& z) const
         atZ = pz;
     };
     const MapCard& card = *m_spawn.card;
-    if (order == kDestroy || order == kRepair)
+    const std::vector<Order> all = ordersNow();
+    const std::string what = order >= 0 && order < static_cast<int>(all.size()) ? all[order].icon : "";
+    if (what == "destroy" || what == "repair")
         for (const CardSpot& spot : card.spots)         // what the commanders have there
-            if (spot.sort == 1 && spot.team && (spot.team == m_now.side) == (order == kRepair))
+            if (spot.sort == 1 && spot.team && (spot.team == m_now.side) == (what == "repair"))
                 near(card.eastOf(spot.x), card.northOf(spot.y));
     if (nearest == touches)
         for (const CardFlag& flag : card.flags)
@@ -529,17 +546,18 @@ void CommandPage::allOrNone()
 
 void CommandPage::orderAt(int at)
 {
-    if (at < 0 || at >= static_cast<int>(m_orders.size()) || m_orders[at].off)
+    const std::vector<Order> all = ordersNow();
+    if (at < 0 || at >= static_cast<int>((std::min)(all.size(), m_orders.size())) || m_orders[at].off)
         return;
     m_game.sound("buttonPress");
     m_tool = -1;
-    if (kOrders[at].placed)
+    if (all[at].placed)
         m_order = m_order == at ? -1 : at;
     else
     {
         m_order = -1;
-        m_game.commandOrder(chosen(), kOrders[at].deed, 0.0, 0.0);
-        m_said = kOrders[at].name;
+        m_game.commandOrder(chosen(), all[at].deed, 0.0, 0.0);
+        m_said = all[at].name;
         m_sent = -1.0;                      // refresh() knows the time
         m_next = 0.0;
     }
@@ -621,8 +639,9 @@ bool CommandPage::pressed(int virtualKey)
         return false;
     const std::string key = letter ? std::string(1, static_cast<char>(virtualKey)) : "F" + std::to_string(virtualKey - 0x70 + 1);
     const auto is = [&](const std::string& deed) { return m_game.commandKey(deed) == key; };
-    for (std::size_t i = 0; i < m_orders.size() && !m_planning; ++i)
-        if (is(kOrders[i].icon))
+    const std::vector<Order> all = ordersNow();
+    for (std::size_t i = 0; i < m_orders.size() && i < all.size() && !m_planning; ++i)
+        if (is(all[i].icon))
             return orderAt(static_cast<int>(i)), true;
     for (std::size_t i = 0; i < m_now.assets.size() && !m_planning; ++i)
         if (m_now.assets[i].number < 5 && is(m_now.assets[i].name))
@@ -778,8 +797,11 @@ bool CommandPage::pressed(double x, double z, bool right)
     const int order = m_order;
     atPlace(order, x, z);
     m_game.sound("buttonPress");
-    m_game.commandOrder(squads, kOrders[order].deed, x, z);
-    m_said = kOrders[order].name;
+    const std::vector<Order> all = ordersNow();
+    if (order < 0 || order >= static_cast<int>(all.size()))
+        return false;
+    m_game.commandOrder(squads, all[order].deed, x, z);
+    m_said = all[order].name;
     m_sent = -1.0;
     m_order = -1;
     m_next = 0.0;
@@ -1106,7 +1128,7 @@ void CommandPage::refresh(const SpawnScreen& spawn, double now)
     m_clock = now;
     if (!m_framed)
         m_framed = m_card.showFlags();
-    const bool said = now - m_sent < kSaid;
+    const bool said = now - m_sent < contents().number("command.saidSeconds");
     if (m_sent < 0.0 && m_sent > -5.0)
         m_sent = now;
     if (now >= m_next || now < m_next - 2.0 * kPause)
@@ -1118,7 +1140,7 @@ void CommandPage::refresh(const SpawnScreen& spawn, double now)
             m_picked.clear(), m_order = m_tool = -1, m_sure = false;
         m_arms = said;
         fill();
-        if (!(now - m_sent < kSaid))
+        if (!(now - m_sent < contents().number("command.saidSeconds")))
             m_said.clear();
     }
     look();
@@ -1128,7 +1150,7 @@ void CommandPage::fill()
 {
     put(m_commands, m_now.commands, "cmdCommands");
     put(m_apply, m_now.mayApply, "cmdMayApply");
-    put(m_asks, m_now.mayApply && m_clock - m_asked < kAsked && m_clock >= m_asked, "cmdAsks");
+    put(m_asks, m_now.mayApply && m_clock - m_asked < contents().number("command.askedSeconds") && m_clock >= m_asked, "cmdAsks");
     put(m_vote, m_now.mayVote, "cmdMayVote");
     put(m_postSure, m_sure, "cmdSure");
     put(m_speaks, m_now.speaks, "cmdSpeaks");
@@ -1537,14 +1559,15 @@ void CommandPage::fillTools()
         tools.push_back(one);
     }
     const bool some = !chosen().empty() || m_eyes >= 0;                 // through a camera it goes to the squad of that man
-    for (int i = 0; m_now.commands && i < static_cast<int>(sizeof kOrders / sizeof kOrders[0]); ++i)
+    const std::vector<Order> all = m_now.commands ? ordersNow() : std::vector<Order>();
+    for (std::size_t i = 0; i < all.size(); ++i)
     {
         ShownTool one;
-        one.icon = picture(kOrders[i].icon);
-        one.name = m_text(kOrders[i].name);
-        one.armed = m_order == i;
+        one.icon = picture(all[i].icon);
+        one.name = m_text(all[i].name);
+        one.armed = m_order == static_cast<int>(i);
         one.off = !some;
-        one.key = m_game.commandKey(kOrders[i].icon);
+        one.key = m_game.commandKey(all[i].icon);
         orders.push_back(one);
     }
     for (const CardRing& ring : m_now.rings)

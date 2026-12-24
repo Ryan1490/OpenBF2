@@ -372,9 +372,9 @@ void judged()
     check(std::string(judge(truck, use, now).why) == "flag", "or it stands at a flag that is lost");
     now.cut = false;
     now.stands = true;
-    now.near = false;
+    now.inReach = false;
     check(std::string(judge(truck, use, now).why) == "far", "he is too far away");
-    now.near = true;
+    now.inReach = true;
     now.players = 3;
     check(std::string(judge(truck, use, now).why) == "few", "too few are there");
     now.players = 4;

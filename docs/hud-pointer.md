@@ -9,11 +9,11 @@ per rendered frame. The distance per mouse count is the retail one.
 
 | Console property | Default | Effect |
 |---|---|---|
-| `openbf2.hud.pointer.perFrame` | 1 | 1: once per frame; 0: once per step, as retail |
+| `openbf2.hud.pointer.perFrame` | 0 | 1: once per frame; 0: once per step, as retail |
 | `openbf2.hud.pointer.speed` | 1.0 | Pointer travel per mouse count, 0.05 to 10 |
 | `openbf2.hud.pointer.screenPixels` | 0 | 1: at speed 1.0 one mouse count is one screen pixel at any resolution; 0: retail travel |
 
-The environment variable `OPENBF2_HUD_POINTER=0` starts the client with the retail pointer.
+A mod turns it on with that line in its `openbf2.con` ([mod-functions.md](mod-functions.md)). The environment variable `OPENBF2_HUD_POINTER=1` starts the client with it.
 
 ## How it works
 

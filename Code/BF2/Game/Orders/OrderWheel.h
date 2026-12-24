@@ -41,6 +41,12 @@ struct Act                                  // one thing that is sent
 class Wheel
 {
 public:
+    Wheel();
+    // Which slices it has, clockwise from the top, and what the commander can be asked for, from above. All of them without this.
+    void has(const std::vector<Deed>& deeds, const std::vector<Means>& asks);
+    const std::vector<Deed>&  deeds() const { return m_deeds; }
+    const std::vector<Means>& asks() const { return m_asks; }
+
     void opens(Chair chair, int rides = 0);         // rides: how many vehicles there are to choose from, docs/command-assets.md
     void closes() { m_open = false; }
     bool isOpen() const { return m_open; }
@@ -52,8 +58,10 @@ public:
     bool picked(int number) const;
     const std::vector<int>& picks() const { return m_picks; }
 
-    int  deed() const;                      // Deed, -1: none
-    int  means() const;                     // Means, -1: none
+    int  slice() const;                     // where in deeds() he is, -1: nowhere
+    int  ask() const;                       // where in asks()
+    int  deed() const { return slice() < 0 ? -1 : m_deeds[slice()]; }          // Deed, -1: none
+    int  means() const { return ask() < 0 ? -1 : m_asks[ask()]; }              // Means, -1: none
     int  ride() const { return means() == Vehicle && m_rides > 0 ? m_ride : -1; }           // which vehicle, -1: whichever it is
     float x() const { return m_x; }
     float y() const { return m_y; }
@@ -66,8 +74,13 @@ private:
     Chair m_chair = Member;
     float m_x = 0.0f, m_y = 0.0f;
     int   m_rides = 0, m_ride = 0;
-    std::vector<int> m_picks;
+    std::vector<int>   m_picks;
+    std::vector<Deed>  m_deeds;
+    std::vector<Means> m_asks;
 };
+
+const char* nameOf(Deed deed);              // "attack", as the pages and contents.con call it
+const char* nameOf(Means means);            // "artillery"
 
 // `bots` and `men`: whom he means, by the numbers of the players; both empty: all of his squad. `squads`: for a commander.
 std::vector<Act> actsOf(Chair chair, Deed deed, const Aim& aim, const std::vector<int>& bots, const std::vector<int>& squads);

@@ -17,6 +17,7 @@ struct Line
     std::vector<std::string> words;
     std::string              page;          // it counts for that one; empty: for every page
     double                   from = 0.0, to = 0.0;      // and for windows of that shape, width by height; to 0: and wider
+    std::string              where;         // "Menu/Pages/mine.con(12)"; empty: on the console, or in a text
 };
 
 class Book
@@ -25,7 +26,7 @@ public:
     // The lines that follow are of another file: about `page` until one of them says else, and for every window.
     void begin(const std::string& page);
     // "pageBuilder.<command> <words>". False: `complaint` says what is wrong, and nothing has changed. The last line about a thing counts.
-    bool say(const std::string& command, const std::vector<std::string>& words, std::string& complaint);
+    bool say(const std::string& command, const std::vector<std::string>& words, std::string& complaint, const std::string& where = std::string());
     // A whole text, for tests and tools. The console of the game, which reads the files of a mod, knows more: if, include, var.
     void read(const std::string& text, std::vector<std::string>& complaints);
     std::string text() const;               // all of it, as a file that says the same
@@ -64,6 +65,7 @@ std::string help(const std::string& command);
 std::vector<std::string> commands();
 
 std::string lowered(std::string text);
+bool        isContent(const std::string& command);      // a line about what the pages list and count with: PageContents.h
 
 } // namespace pages
 } // namespace hfe

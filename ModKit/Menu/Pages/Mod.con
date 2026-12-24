@@ -1,0 +1,24 @@
+rem How the pages of OpenBF2 look and what they list, in this mod. Every line here is an example: take away its rem to try it. All commands, on the
+rem console of the game: pageBuilder.help; all lists and values: pageBuilder.contents, or contents.con in the folder ModernMenu beside BF2.exe
+
+rem The colours of all pages, red green blue from 0 to 1
+rem pageBuilder.setColor accent 0.85 0.62 0.25
+rem pageBuilder.setColor panel 0.08 0.08 0.06
+
+rem Tabs and headings of the options that this mod does without
+rem pageBuilder.removeFromList options.tabs maps
+rem pageBuilder.addToList options.hidden weather.clouds
+
+rem The wheel of the orders, with six slices
+rem pageBuilder.setList wheel.orders attack cover go regroup follow destroy
+
+rem The page of a match: other times to come back, and a line of the mod's own
+rem pageBuilder.setList match.spawnTime.values 3 5 10 15 30
+rem pageBuilder.addToList match.rules night
+rem pageBuilder.setList match.night.values 0 1
+rem pageBuilder.setValue match.night.line "run scripts/night.con #"
+rem pageBuilder.setText rule.night "Night" english
+rem pageBuilder.setText rule.night "Nuit" french
+
+rem Words of the pages: the names are in ModernMenu/texts/english.txt
+rem pageBuilder.setText menu.start "To battle" english

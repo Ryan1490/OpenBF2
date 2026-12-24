@@ -12,6 +12,7 @@
 #include "../../Game/Objects/IObjectTemplate.h"
 #include "../../Game/Objects/IPlayer.h"
 #include "../../Game/Functions/FunctionEngine.h"
+#include "../../Game/Pages/PageContents.h"
 #include "../../RendMisc/ShownThing.h"
 #include "../../Scene/Object/PlayerManager.h"
 
@@ -19,6 +20,8 @@ namespace dice {
 namespace hfe {
 namespace modern {
 namespace arming {
+
+using pages::contents;
 
 namespace {
 
@@ -54,16 +57,9 @@ modernmenu::ArsenalSheet sheet(const modernmenu::ArsenalThing& thing, const spaw
 // line on the page need not be more exact.
 modernmenu::ArsenalSpot spot(const std::string& type)
 {
-    struct Place { const char* type; float up, ahead; };
-    static const Place kPlaces[] = { { "optic", 0.86f, 0.44f }, { "barrel", 0.62f, 0.95f }, { "under", 0.34f, 0.70f }, { "grip", 0.34f, 0.66f }, { "side", 0.56f, 0.74f },
-                                     { "magazine", 0.20f, 0.46f }, { "ammo", 0.24f, 0.48f }, { "stock", 0.46f, 0.10f }, { "camo", 0.44f, 0.24f } };
-    float up = 0.5f, ahead = 0.5f;
-    for (const Place& place : kPlaces)
-        if (type == place.type)
-        {
-            up = place.up;
-            ahead = place.ahead;
-        }
+    // Of the kinds of accessories that contents.con knows, those of the mod included; another one is told in the middle.
+    const bool known = contents().has("spot." + type + ".up") && contents().has("spot." + type + ".ahead");
+    const float up = known ? static_cast<float>(contents().number("spot." + type + ".up")) : 0.5f, ahead = known ? static_cast<float>(contents().number("spot." + type + ".ahead")) : 0.5f;
     modernmenu::ArsenalSpot spot;
     float x = 0.0f, y = 0.0f;
     spot.there = kits::weaponshow::spot(up, ahead, x, y);

@@ -867,7 +867,10 @@ public:
     virtual std::string version() = 0;
     virtual ShaderWork shaderWork() { return ShaderWork(); }
     virtual void sound(const std::string& name) = 0;            // Menu/MenuSounds.con
+    virtual std::vector<AssetOffer> assetsOfMod() { return std::vector<AssetOffer>(); }       // what its commanders have, whatever the map
     virtual bool readFile(const std::string& path, std::string& data) = 0;          // of the game and its archives
+    virtual bool hasFile(const std::string& path) { std::string data; return readFile(path, data); }
+    virtual std::vector<std::string> filesIn(const std::string&) { return std::vector<std::string>(); }        // and below, without that folder
 };
 
 } // namespace modernmenu

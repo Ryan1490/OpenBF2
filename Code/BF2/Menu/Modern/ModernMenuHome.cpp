@@ -3,6 +3,8 @@
 #include "ModernMenuHome.h"
 #include "ModernMenuWords.h"
 
+#include "../../Game/Pages/PageContents.h"
+
 #include <algorithm>
 #include <cctype>
 #include <cmath>
@@ -11,9 +13,10 @@
 #include <ctime>
 
 namespace modernmenu {
-namespace {
 
-const int kMostServers = 200;
+using dice::hfe::pages::contents;
+
+namespace {
 
 std::string word(const Rml::VariantList& with, size_t place)
 {
@@ -1051,7 +1054,7 @@ void Home::refreshPlay()
     m_card.show(ruled(card, m_setup), m_setup.tickets);
     const std::string sides[2] = { card && !card->team[0].empty() ? m_card.teamName(card->team[0]) : std::string(),
                                    card && !card->team[1].empty() ? m_card.teamName(card->team[1]) : std::string() };
-    m_rules.show(card.get(), sides, m_game.standard("downTime"), m_game.standard("startDelay"));
+    m_rules.show(card.get(), sides, m_game.standard("downTime"), m_game.standard("startDelay"), m_view == "play" ? m_game.assetsOfMod() : std::vector<AssetOffer>(), m_matches.edited >= 0);
     const double time = Rml::GetSystemInterface()->GetElapsedTime();
     if (m_rules.types())
         type("configName");
@@ -1201,8 +1204,8 @@ void Home::startList()
 void Home::refreshServers()
 {
     std::vector<Named> sources;
-    for (const char* name : { "inet", "lan", "favourites", "history" })
-        sources.push_back({ name, m_text(std::string("menu.") + name), "", m_source == name });
+    for (const std::string& name : contents().list("servers.from"))
+        sources.push_back({ name, m_text("menu." + name), "", m_source == name });
     if (replace(m_sources, sources))
         m_model.DirtyVariable("sources");
 
@@ -1218,7 +1221,7 @@ void Home::refreshServers()
             continue;
         if (!wanted.empty() && lower(row.name + " " + row.map + " " + row.mod).find(wanted) == std::string::npos)
             continue;
-        if (++fitting > kMostServers)
+        if (++fitting > contents().whole("servers.most"))
             continue;
         ShownServer shown;
         shown.name = row.name.empty() ? row.address : row.name;
@@ -1313,7 +1316,7 @@ void Home::refreshLoading()
     int enterIn = 0;
     if (now.ready && !m_touched && m_game.entersAlone())
     {
-        const double left = 3.0 - (Rml::GetSystemInterface()->GetElapsedTime() - m_readySince);
+        const double left = contents().number("loading.entersAfter") - (Rml::GetSystemInterface()->GetElapsedTime() - m_readySince);
         enterIn = static_cast<int>(std::ceil(left));
         if (left <= 0.0)
         {
@@ -1498,7 +1501,7 @@ void Home::refreshRound()
     // Never before the next round has begun: until then the scores are what there is to see.
     const double shown = Rml::GetSystemInterface()->GetElapsedTime() - m_roundSince;
     m_roundWasOver = m_roundWasOver || round.over;
-    if (m_roundAuto && !m_roundSent && !round.over && shown > (m_roundWasOver ? 1.0 : 20.0))
+    if (m_roundAuto && !m_roundSent && !round.over && shown > (m_roundWasOver ? contents().number("round.leavesWhenNext") : contents().number("round.leavesAfter")))
     {
         m_roundSent = true;
         m_game.roundReady();
