@@ -1,4 +1,5 @@
 #include "UAVEvent.h"
+#include "../Common/ClientEventRefusal.h"
 
 #include "../../Core/EventManager.h"             // eventManager->postEvent
 #include "../../Core/IBase.h"
@@ -65,6 +66,10 @@ void UAVEvent::executeClient()
 // Missing manager and unauthorized requests still return true.
 bool UAVEvent::executeServer(int connectionId)
 {
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A place that a client sends is a number".
+    if (!isPlace(m_positionX, m_positionZ))
+        return true;
+
     if (!squadManager)
         return true;
 

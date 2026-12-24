@@ -1,6 +1,7 @@
 #include "VerifyPlayerTeamEvent.h"
 
 #include "FixPlayerTeamEvent.h"                  // executeServer's answer
+#include "../Common/ClientEventRefusal.h"
 #include "../IGame.h"                            // sendGameEvent
 #include "../Objects/IPlayer.h"                  // getId / getTeam
 #include "../../IO/BitStream.h"                  // readBits / writeBits
@@ -39,8 +40,12 @@ void VerifyPlayerTeamEvent::executeClient()
 // Sends a team correction to m_localPlayerId only when the subject's team differs.
 // Ignores connectionId; the payload selects the recipient. Missing players return
 // false, while an already-correct team returns true without sending.
-bool VerifyPlayerTeamEvent::executeServer(int /*connectionId*/)
+bool VerifyPlayerTeamEvent::executeServer(int connectionId)
 {
+    static bool reported = false;                // [CHOSEN, not recovered] docs/retail-fixes.md, "A client speaks for its own player only"
+    if (!speaksForHimself(reported, "VerifyPlayerTeamEvent::executeServer", connectionId, m_localPlayerId))
+        return true;
+
     world::IPlayer* player = world::playerManager->getPlayerFromId(m_playerId);        // +0x20
     world::IPlayer* local  = world::playerManager->getPlayerFromId(m_localPlayerId);   // +0x20
 

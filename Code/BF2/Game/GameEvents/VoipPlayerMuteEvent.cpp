@@ -1,6 +1,7 @@
 #include "VoipPlayerMuteEvent.h"
 
 #include "../IGame.h"                            // isPlayingDemo, sendGameEvent(IfConnected)
+#include "../Common/ClientEventRefusal.h"
 #include "../Main/Game.h"
 #include "../GameLogic/Player.h"                 // setIsMuted - the +0x288 slot
 #include "../../Core/EventManager.h"             // eventManager->postEvent
@@ -64,8 +65,13 @@ void VoipPlayerMuteEvent::executeClient()
 
 // Delivers locally to a hosting target, otherwise forwards by payload id.
 // A local target in dedicated mode is refused; connectionId is unused.
-bool VoipPlayerMuteEvent::executeServer(int /*connectionId*/)
+bool VoipPlayerMuteEvent::executeServer(int connectionId)
 {
+    static bool reported = false;                // [CHOSEN, not recovered] docs/retail-fixes.md, "A client speaks for its own player only"
+    if (connectionId != m_mutedPlayerId
+        && !speaksForHimself(reported, "VoipPlayerMuteEvent::executeServer", connectionId, m_targetPlayerId))
+        return true;
+
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();               // +0x30
 #if !DEDICATED
     // BF2.exe 0x542176..0x5421DB snapshots the HUD payload before testing the target.

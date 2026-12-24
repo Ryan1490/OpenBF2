@@ -127,6 +127,14 @@ bool PlayerActionManager::processReceivedPacket(io::BitStream* stream)
     unsigned int count = 0;
     stream->readBits(&count, 4);                         // 0..15 against a 6-slot array
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A packet holds no more actions than the server has room for": retail reads
+    // up to fifteen into the six of m_recvActions, its last member. An unmodified client sends three.
+    if (count > sizeof(m_recvActions) / sizeof(m_recvActions[0]))
+    {
+        m_error = 2;
+        return false;
+    }
+
     unsigned int interpolationTime = 0;
     stream->readBits(&interpolationTime, 9);
     m_playerInterpolationTime = static_cast<int>(interpolationTime);   // +0x080
