@@ -22,6 +22,7 @@
 #include "ModernMenuOrdering.h"
 #include "ModernMenuRadio.h"
 #include "ModernMenuCommanding.h"
+#include "../../Game/Command/CommandEngine.h"
 #include "../../Game/Orders/PlanEngine.h"
 #include "../../Game/Records/RecordEngine.h"
 #include "ModernMenuSquads.h"
@@ -739,6 +740,15 @@ public:
         return now;
     }
     modernmenu::FieldMoves fieldMoves() override { return fighting::moves(); }
+    void mapWord(const std::string& word) override
+    {
+        if (word == m_mapWord)
+            return;
+        m_mapWord = word;
+        std::wstring wide(word.size(), L'\0');
+        wide.resize(static_cast<std::size_t>(word.empty() ? 0 : MultiByteToWideChar(CP_UTF8, 0, word.c_str(), static_cast<int>(word.size()), &wide[0], static_cast<int>(wide.size()))));
+        command::setMapWord(wide);
+    }
     modernmenu::FieldWheel fieldWheel() override { return ordering::wheel(m_loadingCard, help()); }
     modernmenu::FieldRadio fieldRadio() override
     {
@@ -1927,6 +1937,7 @@ private:
     modernmenu::MapChoice                    m_loadingMap;
     std::vector<std::string>                 m_loadingPictures;
     std::string                              m_loadingPath;     // the folder of the level, by its name alone
+    std::string                              m_mapWord;
     std::vector<modernmenu::GameSetup>       m_started;         // the maps of this match, while matchrules::chosen() is not null
     std::vector<modernmenu::GameSetup>       m_sheets;          // whose cards are wanted as pictures
     std::string                              m_sheetFolder;

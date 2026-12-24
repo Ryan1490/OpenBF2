@@ -437,6 +437,7 @@ private:
     void drawSatellite(System*, const Rect*, RenderContext*);
     void drawMapShadow(TextureHandle texture, const Rect*, System*, RenderContext*);
     void drawMapFrame(TextureHandle texture, const Rect*, System*, RenderContext*);
+    void drawWord(System*, const NodeState*, const Rect*, RenderContext*, const std::wstring&, const Color&);          // [CHOSEN, not recovered] in the middle of the map, as the names of the flags
     void drawControlPointLabels(System*, const NodeState*, const Rect*,
                                 const Rect*, RenderContext*);
     hfe::geom::IMemeTexture* combatAreaTexture() const;
