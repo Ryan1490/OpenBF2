@@ -252,6 +252,7 @@ struct D3D12Buffer : Buffer {
 struct D3D12Texture : Texture {
     ComPtr<ID3D12Resource> resource;
     D3D12_RESOURCE_STATES rest = kShaderRead;
+    ComPtr<ID3D12Resource> light;     // TextureDesc::light: one sample for each pixel, on the way to a typed image; rests as RESOLVE_DEST
     PoolRef views, targetViews, depthViews;
     D3D12_CPU_DESCRIPTOR_HANDLE view = {};
     std::vector<D3D12_CPU_DESCRIPTOR_HANDLE> targets, depths; // face * levels + level
@@ -267,6 +268,7 @@ struct D3D12Texture : Texture {
     {
         // the swap chain's buffers must go at once, or ResizeBuffers fails; the device is idle then
         if (graveyard && !swap) graveyard->bury(resource.Get());
+        if (graveyard && light) graveyard->bury(light.Get());
         if (views) views->give(view);
         if (targetViews)
             for (const auto& h : swap ? std::vector<D3D12_CPU_DESCRIPTOR_HANDLE>(bufferViews, bufferViews + bufferCount)
@@ -331,7 +333,7 @@ public:
         const FormatInfo f = formatInfo(format);
         for (uint32_t n = std::min<uint32_t>(requested, 8); n > 1; --n) {
             D3D12_FEATURE_DATA_MULTISAMPLE_QUALITY_LEVELS q = {};
-            q.Format = f.view;
+            q.Format = f.depth != DXGI_FORMAT_UNKNOWN ? f.depth : f.view;
             q.SampleCount = n;
             if (SUCCEEDED(device_->CheckFeatureSupport(D3D12_FEATURE_MULTISAMPLE_QUALITY_LEVELS, &q, sizeof q)) && q.NumQualityLevels > 0) return n;
         }
@@ -1040,7 +1042,11 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
     d.Height = desc.height;
     d.DepthOrArraySize = static_cast<UINT16>(volume ? desc.depth : faces);
     d.MipLevels = static_cast<UINT16>(desc.levels);
-    d.Format = f.resource;
+    // [CHOSEN, not recovered] The drivers of Direct3D 9 put the samples of 8 bits together in the light that they stand for: half white and half black is
+    // 188 of 255, not 127 (measured on an RTX 4070 Ti; every share of 2, 4 and 8 samples comes out the same). A resolve does so when it is told the sRGB
+    // format, and that may be told only of two images that have no format of their own. So the samples are put together in `light`, which is then copied.
+    const bool light = desc.light && samples > 1 && desc.format == Format::BGRA8;
+    d.Format = light ? DXGI_FORMAT_B8G8R8A8_TYPELESS : f.resource;
     d.SampleDesc.Count = samples;
     if (desc.usage & UsageRenderTarget) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_RENDER_TARGET;
     if (desc.usage & UsageDepthStencil) d.Flags |= D3D12_RESOURCE_FLAG_ALLOW_DEPTH_STENCIL;
@@ -1063,6 +1069,14 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
     out->resource = committed(D3D12_HEAP_TYPE_DEFAULT, d, out->rest, "texture",
                               desc.usage & (UsageRenderTarget | UsageDepthStencil) ? &clear : nullptr);
     if (!out->resource) return nullptr;
+    if (light) {
+        D3D12_RESOURCE_DESC one = d;
+        one.SampleDesc.Count = 1;
+        one.Alignment = 0;
+        one.Flags = D3D12_RESOURCE_FLAG_NONE;
+        out->light = committed(D3D12_HEAP_TYPE_DEFAULT, one, D3D12_RESOURCE_STATE_RESOLVE_DEST, "samples put together");
+        if (!out->light) return nullptr;
+    }
 
     out->views = views_;
     out->view = views_->take();
@@ -2205,6 +2219,22 @@ struct Replayer final : CommandSink {
             }
                 return;
             }
+            if (in->light) {
+                barrier(in->resource.Get(), in->rest, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, inSub);
+                c->ResolveSubresource(in->light.Get(), 0, in->resource.Get(), inSub, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB);
+                barrier(in->resource.Get(), D3D12_RESOURCE_STATE_RESOLVE_SOURCE, in->rest, inSub);
+                barrier(in->light.Get(), D3D12_RESOURCE_STATE_RESOLVE_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE, 0);
+                barrier(out->resource.Get(), out->rest, D3D12_RESOURCE_STATE_COPY_DEST, outSub);
+                D3D12_TEXTURE_COPY_LOCATION whole = {}, target = {};
+                whole.pResource = in->light.Get();
+                target.pResource = out->resource.Get();
+                whole.Type = target.Type = D3D12_TEXTURE_COPY_TYPE_SUBRESOURCE_INDEX;
+                target.SubresourceIndex = outSub;
+                c->CopyTextureRegion(&target, 0, 0, 0, &whole, nullptr);
+                barrier(out->resource.Get(), D3D12_RESOURCE_STATE_COPY_DEST, out->rest, outSub);
+                barrier(in->light.Get(), D3D12_RESOURCE_STATE_COPY_SOURCE, D3D12_RESOURCE_STATE_RESOLVE_DEST, 0);
+                return;
+            }
             barrier(in->resource.Get(), in->rest, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, inSub);
             barrier(out->resource.Get(), out->rest, D3D12_RESOURCE_STATE_RESOLVE_DEST, outSub);
             c->ResolveSubresource(out->resource.Get(), outSub, in->resource.Get(), inSub, formatInfo(in->format).view);
@@ -2516,7 +2546,7 @@ bool D3D12Device::readTexture(const TextureRef& texture, uint32_t level, uint32_
         if (!resolved) return false;
         open();
         barrier(source, t->rest, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, 0);
-        list_->ResolveSubresource(resolved.Get(), 0, source, 0, formatInfo(t->format).view);
+        list_->ResolveSubresource(resolved.Get(), 0, source, 0, t->light ? DXGI_FORMAT_B8G8R8A8_UNORM_SRGB : formatInfo(t->format).view);
         barrier(source, D3D12_RESOURCE_STATE_RESOLVE_SOURCE, t->rest, 0);
         barrier(resolved.Get(), D3D12_RESOURCE_STATE_RESOLVE_DEST, D3D12_RESOURCE_STATE_COPY_SOURCE, 0);
         source = resolved.Get();

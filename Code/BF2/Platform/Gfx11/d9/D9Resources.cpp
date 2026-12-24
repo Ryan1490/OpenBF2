@@ -255,7 +255,8 @@ void describe(const Image& image, uint32_t level, D3DRESOURCETYPE type, D3DSURFA
     out->Type = type;
     out->Usage = image.usage;
     out->Pool = image.pool;
-    out->MultiSampleType = D3DMULTISAMPLE_NONE;
+    const uint32_t samples = image.texture ? image.texture->samples : 1;
+    out->MultiSampleType = samples > 1 ? static_cast<D3DMULTISAMPLE_TYPE>(samples) : D3DMULTISAMPLE_NONE;
     out->MultiSampleQuality = 0;
     out->Width = l.width;
     out->Height = l.height;

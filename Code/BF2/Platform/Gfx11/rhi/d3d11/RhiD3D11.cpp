@@ -90,6 +90,7 @@ DXGI_FORMAT vertexFormat(Format f)
 struct D3D11Buffer : Buffer { ComPtr<ID3D11Buffer> buffer; };
 struct D3D11Texture : Texture {
     ComPtr<ID3D11Resource> resource;
+    ComPtr<ID3D11Texture2D> light;    // TextureDesc::light: one sample for each pixel, on the way to a typed image
     ComPtr<ID3D11ShaderResourceView> view;
     std::vector<ComPtr<ID3D11RenderTargetView>> targets; // face * levels + level
     std::vector<ComPtr<ID3D11DepthStencilView>> depths;
@@ -389,7 +390,7 @@ uint32_t D3D11Device::supportedSamples(Format format, uint32_t requested)
     const FormatInfo f = formatInfo(format);
     for (uint32_t n = std::min<uint32_t>(requested, 8); n > 1; --n) {
         UINT quality = 0;
-        if (SUCCEEDED(device_->CheckMultisampleQualityLevels(f.resource, n, &quality)) && quality > 0) return n;
+        if (SUCCEEDED(device_->CheckMultisampleQualityLevels(f.depth != DXGI_FORMAT_UNKNOWN ? f.depth : f.view, n, &quality)) && quality > 0) return n;
     }
     return 1;
 }
@@ -429,13 +430,20 @@ TextureRef D3D11Device::createTexture(const TextureDesc& desc)
         d.Height = desc.height;
         d.MipLevels = desc.levels;
         d.ArraySize = desc.cube ? 6 : 1;
-        d.Format = f.resource;
+        // [CHOSEN, not recovered] As the drivers of Direct3D 9 put samples together; see D3D12Device::createTexture.
+        const bool light = desc.light && samples > 1 && desc.format == Format::BGRA8;
+        d.Format = light ? DXGI_FORMAT_B8G8R8A8_TYPELESS : f.resource;
         d.SampleDesc.Count = samples;
         d.BindFlags = bind;
         d.MiscFlags = desc.cube ? D3D11_RESOURCE_MISC_TEXTURECUBE : 0;
         ComPtr<ID3D11Texture2D> t;
         if (!check(device_->CreateTexture2D(&d, nullptr, &t), "CreateTexture2D")) return nullptr;
         out->resource = t;
+        if (light) {
+            d.SampleDesc.Count = 1;
+            d.BindFlags = D3D11_BIND_SHADER_RESOURCE;
+            if (!check(device_->CreateTexture2D(&d, nullptr, &out->light), "samples put together")) return nullptr;
+        }
     }
     if (!createViews(*out)) return nullptr;
     return out;
@@ -849,7 +857,11 @@ struct Replayer final : CommandSink {
             return;
         }
         if (in->samples > 1) {   // multisampled source: resolve (whole surface, equal size) into a single-sample target
-            if (out->samples == 1 && out->width == in->width && out->height == in->height && !from.width) {
+            if (out->samples == 1 && in->light) {
+                c->ResolveSubresource(in->light.Get(), 0, in->resource.Get(), 0, DXGI_FORMAT_B8G8R8A8_UNORM_SRGB);
+                const D3D11_BOX box = { from.x, from.y, from.z, from.x + from.width, from.y + from.height, from.z + from.depth };
+                c->CopySubresourceRegion(out->resource.Get(), subresource(*out, to), to.x, to.y, to.z, in->light.Get(), 0, from.width ? &box : nullptr);
+            } else if (out->samples == 1 && out->width == in->width && out->height == in->height && !from.width) {
                 c->ResolveSubresource(out->resource.Get(), subresource(*out, to), in->resource.Get(), 0, formatInfo(in->format).view);
             } else if (out->samples == 1) {   // partial or scaled: resolve to a temporary, then copy the box
                 D3D11_TEXTURE2D_DESC td = {};
@@ -975,7 +987,7 @@ bool D3D11Device::readTexture(const TextureRef& texture, uint32_t level, uint32_
         rd.SampleDesc.Count = 1; rd.BindFlags = 0; rd.MiscFlags = 0; rd.CPUAccessFlags = 0; rd.Usage = D3D11_USAGE_DEFAULT;
         ComPtr<ID3D11Texture2D> resolved;
         if (!check(device_->CreateTexture2D(&rd, nullptr, &resolved), "resolve texture")) return false;
-        context_->ResolveSubresource(resolved.Get(), 0, source.Get(), 0, d.Format);
+        context_->ResolveSubresource(resolved.Get(), 0, source.Get(), 0, t->light ? DXGI_FORMAT_B8G8R8A8_UNORM_SRGB : d.Format);
         source = resolved;
         source->GetDesc(&d);
     }

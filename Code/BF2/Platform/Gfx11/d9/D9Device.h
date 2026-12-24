@@ -520,9 +520,10 @@ private:
     Job* placeholder_ = nullptr;                // context, ordered: its reserved job in the owner's queue_
     unsigned pendingJobs_ = 0;                  // owner: reserved jobs not filled yet (queueMutex_); they do not count against the queue limit
     bool ordered_ = false;                      // owner: the open contexts reserve their place (the seal does not wait for them)
-    uint32_t creatingSamples_ = 1;   // sample count for the render target / depth images created now (back buffer and auto depth only)
+    uint32_t creatingSamples_ = 1;   // sample count for the render target / depth images created now
     struct Target { ImageRef image; uint32_t face = 0, level = 0; Surface* surface = nullptr; };
     Surface* standaloneSurface(UINT width, UINT height, D3DFORMAT format, DWORD usage, D3DPOOL pool);
+    Surface* sampledSurface(UINT width, UINT height, D3DFORMAT format, DWORD usage, D3DMULTISAMPLE_TYPE type);
     ImageRef createImage(UINT width, UINT height, UINT depth, UINT faces, UINT levels, DWORD usage, D3DFORMAT format,
                          D3DPOOL pool);
     void setTarget(Target& target, IDirect3DSurface9* surface);

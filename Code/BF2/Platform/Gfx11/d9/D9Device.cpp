@@ -1227,6 +1227,9 @@ ImageRef Device::createImage(UINT width, UINT height, UINT depth, UINT faces, UI
         if (usage & D3DUSAGE_DEPTHSTENCIL) d.usage |= bf2rhi::UsageDepthStencil;
         // StretchRect may need to draw into an image that was not created as a target (none so far).
         if ((d.usage & bf2rhi::UsageRenderTarget) && d.format == Format::BGRX8) d.format = Format::BGRA8; // copy compatible with the back buffer
+        // BF2_DX_RESOLVE=plain: the average of the numbers, as DXVK's d3d9.dll makes it, for pictures that are compared with that one.
+        static const bool plain = [] { const char* v = std::getenv("BF2_DX_RESOLVE"); return v && !std::strcmp(v, "plain"); }();
+        d.light = d.samples > 1 && d.format == Format::BGRA8 && !plain;
         image->texture = gpuRef_->createTexture(d);
         if (!image->texture) {
             log("texture creation failed: %s", gpuRef_->lastError().c_str());
@@ -1324,21 +1327,33 @@ Surface* Device::standaloneSurface(UINT width, UINT height, D3DFORMAT format, DW
     return image ? new Surface(image, 0, 0, nullptr) : nullptr;
 }
 
-HRESULT Device::CreateRenderTarget(UINT w, UINT h, D3DFORMAT format, D3DMULTISAMPLE_TYPE, DWORD, BOOL,
+// As Direct3D 9: the samples that were asked for or no surface at all. With others it could not be drawn into together with the depth buffer.
+Surface* Device::sampledSurface(UINT width, UINT height, D3DFORMAT format, DWORD usage, D3DMULTISAMPLE_TYPE type)
+{
+    const uint32_t samples = type >= D3DMULTISAMPLE_2_SAMPLES ? static_cast<uint32_t>(type) : 1u;
+    const FormatMap* f = findFormat(format);
+    if (samples > 1 && (!f || gpuRef_->supportedSamples(f->rhi, samples) != samples)) return nullptr;
+    creatingSamples_ = samples;
+    Surface* const made = standaloneSurface(width, height, format, usage, D3DPOOL_DEFAULT);
+    creatingSamples_ = 1;
+    return made;
+}
+
+HRESULT Device::CreateRenderTarget(UINT w, UINT h, D3DFORMAT format, D3DMULTISAMPLE_TYPE type, DWORD, BOOL,
                                    IDirect3DSurface9** out, HANDLE*)
 {
     D9_DEVICE_LOCK();
     if (!out) return D3DERR_INVALIDCALL;
-    *out = standaloneSurface(w, h, format, D3DUSAGE_RENDERTARGET, D3DPOOL_DEFAULT);
+    *out = sampledSurface(w, h, format, D3DUSAGE_RENDERTARGET, type);
     return *out ? D3D_OK : D3DERR_INVALIDCALL;
 }
 
-HRESULT Device::CreateDepthStencilSurface(UINT w, UINT h, D3DFORMAT format, D3DMULTISAMPLE_TYPE, DWORD, BOOL,
+HRESULT Device::CreateDepthStencilSurface(UINT w, UINT h, D3DFORMAT format, D3DMULTISAMPLE_TYPE type, DWORD, BOOL,
                                           IDirect3DSurface9** out, HANDLE*)
 {
     D9_DEVICE_LOCK();
     if (!out) return D3DERR_INVALIDCALL;
-    *out = standaloneSurface(w, h, format, D3DUSAGE_DEPTHSTENCIL, D3DPOOL_DEFAULT);
+    *out = sampledSurface(w, h, format, D3DUSAGE_DEPTHSTENCIL, type);
     return *out ? D3D_OK : D3DERR_INVALIDCALL;
 }
 

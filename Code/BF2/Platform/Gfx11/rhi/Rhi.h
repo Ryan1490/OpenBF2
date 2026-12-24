@@ -168,6 +168,7 @@ struct TextureDesc {
     bool cube = false;
     uint32_t usage = UsageSampled;
     uint32_t samples = 1; // 2..8: multisampled render target / depth buffer; a backend that cannot do it ignores this (see supportedSamples)
+    bool light = false;   // BGRA8 with samples: copyTexture and readTexture put them together in the light that the numbers stand for (sRGB), not as numbers
     bool opaque = false;  // a target whose alpha is 1 whatever is drawn; it is cleared to 1 as well
 };
 struct Region { uint32_t level = 0, face = 0, x = 0, y = 0, z = 0, width = 0, height = 0, depth = 1; };
