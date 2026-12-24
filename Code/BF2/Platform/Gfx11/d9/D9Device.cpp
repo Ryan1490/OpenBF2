@@ -100,7 +100,12 @@ void forgetPipelines()
 }
 bool warmsPipelines()
 {
-    static const bool off = std::getenv("BF2_DX_WARM") && std::getenv("BF2_DX_WARM")[0] == '0';
+    // Not on a processor of two or three cores: the work goes on for minutes there, in the middle of the match, and a graphics card that shares the power with it
+    // draws slower. An Intel HD 520 takes a second for a pair, and the driver of a GeForce 940MX, NVIDIA 388, compiles for each pipeline all the same.
+    static const bool off = [] {
+        const char* const asked = std::getenv("BF2_DX_WARM");
+        return asked ? asked[0] == '0' : std::thread::hardware_concurrency() < 8;
+    }();
     std::lock_guard<std::mutex> guard(g_archiveLock);
     return g_archive && !off;
 }
