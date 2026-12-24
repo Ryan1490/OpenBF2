@@ -1847,3 +1847,13 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A kit may name a thing that does not exist
+
+- **Retail:** `findTemplateChildsOfType`, which collects the item containers of a kit, stops the process when one of them has no template: a
+  breakpoint in `BF2.exe` and the dedicated server, `abort` on Linux. The spawn page and the check of an unlock ask for them.
+- **OpenBF2:** The thing is left out of the kit, and one line names it.
+- **Seen:** 19680321_Battle_of_Karameh_1 of the mod IDF, 16 players.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Objects/Game/Kit.cpp`

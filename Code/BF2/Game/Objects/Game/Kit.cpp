@@ -22,9 +22,6 @@
 #include "../ObjectLayoutAccess.h"                // m_geometry (+0x38) - updateGeometry's gate
 #include <cstdlib>                                // the shipped aborts
 #include <set>                                    // updateUnlockStatus' two working sets
-#if defined(_MSC_VER)
-#include <intrin.h>                               // retail Win32 missing-template breakpoint
-#endif
 
 namespace dice {
 namespace hfe {
@@ -44,13 +41,12 @@ void findTemplateChildsOfType(std::vector<BundleTemplate::TemplateInfo*>& childr
         IObjectTemplate* const objectTemplate = objectTemplateManager->getTemplate((*it)->m_templateName);
         if (!objectTemplate)
         {
-            // [PLATFORM] PE traps then skips this entry if a debugger resumes; ELF aborts.
-#if defined(_WIN32)
-            __debugbreak();
+            // [CHOSEN, not recovered] docs/retail-fixes.md, "A kit may name a thing that does not exist". PE traps here and would skip the entry
+            // if a debugger resumed; ELF aborts.
+            static std::set<std::string> told;
+            if (told.insert((*it)->m_templateName).second)
+                std::fprintf(stderr, "Kits: %s is not in this mod: left out\n", (*it)->m_templateName.c_str());
             continue;
-#else
-            std::abort();
-#endif
         }
         if ((!classId && !interfaceId) || objectTemplate->queryInterface(interfaceId) ||
             objectTemplate->getClassID() == classId)
