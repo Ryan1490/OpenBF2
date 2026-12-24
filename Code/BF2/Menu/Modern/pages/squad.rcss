@@ -5,6 +5,7 @@
 .pageTab { padding: 0 22dp; height: 40dp; line-height: 39dp; border-radius: 21dp; font-size: 17dp; font-weight: bold; color: $soft; background-color: $panel/d0; border: 1dp $tint/1c; white-space: nowrap; cursor: pointer; transition: background-color color 0.12s; }
 .pageTab:hover { color: $strong; background-color: $accent/60; }
 .pageTab.chosen { color: $onAccent; background-color: $accent; cursor: arrow; }
+@media (max-aspect-ratio: 17/10) { #pageTabs { gap: 7dp; } .pageTab { padding: 0 15dp; font-size: 16dp; } }
 @media (max-aspect-ratio: 3/2) { #pageTabs { gap: 5dp; } .pageTab { padding: 0 12dp; font-size: 15dp; } }
 
 #squadSheet { width: 440dp; max-height: 430dp; margin-top: 10dp; border-radius: 12dp; background-color: $panel/ee; overflow: hidden auto; }

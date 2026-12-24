@@ -2166,6 +2166,27 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Retail clients:** not concerned. `+loadLevel Dalian_plant +maxPlayers 16` with bots ended there before.
 - **Source:** `Code/BF2/AI/AIDLL/AI/AIStrategicEntity/AIStrategicObjectManager.cpp`
 
+### A vehicle that is not whole does not end the game
+
+- **Retail:** two checks of a vehicle's templates report with Error (Debug type 6) and end the game: `NetworkManager::analyseObject`, line 706, a seat without
+  `ObjectTemplate.setNetworkableInfo`, and `PlayerControlObject::enter`, line 771, a seat without `ObjectTemplate.aiTemplate` that someone enters while bots are in the match.
+  After the first one the seats that follow would take the plan of their neighbour, and after the second one the player would be left half in the vehicle.
+- **OpenBF2:** both are written once per template as Error, through `reportContentError`, and the match goes on. The seat that the network does not know has a plan
+  with nothing in it, so nothing of it is sent. A bot does not get into a vehicle that is not made for bots. A player does, and the bots are not told, neither then nor when he leaves.
+- **Applies to:** the client and the server, all platforms
+- **Retail clients:** no message changes. Seen with a jeep of a mod whose `.tweak` names other templates than its `.con`.
+- **Source:** `Code/BF2/IO/Network/NetworkManager.cpp`, `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp`
+
+### No bot has a player id below zero
+
+- **Retail:** `BotManager::getBotFromPlayerId` looks the id up in an array without a look at the id. A target that no player drives any more, an empty vehicle or a soldier who has
+  just died, answers -1, and the four bytes in front of the array are read. As long as they are not -1 as well, the answer is the bot of that number, or a read out of the list of bots.
+- **OpenBF2:** no bot for an id below zero or above the array.
+- **Applies to:** the bots of a match on this computer and of a dedicated server
+- **Retail clients:** not concerned. AddressSanitizer reported it 18 times in three minutes with 63 bots, from `BBFire::chooseWeapon`, `BBFire3d::calculateUrgency`,
+  `BBPFireInfantery::createPlanInternal` and `BAPIWFire::~BAPIWFire`.
+- **Source:** `Code/BF2/AI/AIDLL/AI/Main/BotManager.cpp`
+
 ### Content errors are logged without ending the game
 
 - **Retail:** Four content checks emit Error (Debug type 6), which ends the process when

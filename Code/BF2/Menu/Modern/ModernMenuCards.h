@@ -89,6 +89,9 @@ struct CardFiles
 MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const dice::hfe::mapinfo::Description& map,
                dice::hfe::mapinfo::Plan& plan, std::vector<dice::hfe::mapinfo::Leg>& legs);
 
+// How a flag is called: the words of the game for its key, else those for the same flag in another layout of the level, else the part of the key that is its own.
+std::string flagName(const std::string& flag, const std::function<std::string(const std::string& key, const std::string& otherwise)>& text);
+
 // How a vehicle is called in the language of the player: `told` is the hudName of its files, `text` finds the words of the game. Empty: it has none.
 std::string vehicleName(const std::string& told, const std::function<std::string(const std::string& key, const std::string& otherwise)>& text);
 

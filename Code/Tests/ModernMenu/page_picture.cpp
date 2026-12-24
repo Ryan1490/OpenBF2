@@ -1267,6 +1267,7 @@ public:
         now.down = spawnDown;
         now.mayEnd = spawnAlive || spawnDown;
         now.mayRoam = !now.mayEnd;
+        now.jammed = commandDark && spawnAlive;
         now.mayClose = true;
         now.alone = spawnByItself;
         for (int i = 0; i < 9; ++i)
@@ -1990,6 +1991,9 @@ int main(int argc, char** argv)
                         std::printf("WORDS %s%s\n", one.c_str(), under.empty() ? "" : ("  [mouse on " + under + "]").c_str());
             };
             tell("");
+            for (const std::string& one : pagetexts::covered())
+                if (told.insert(one).second)
+                    std::printf("WORDS %s\n", one.c_str());
             const std::vector<pagetexts::Place> places = pagetexts::toPoint();
             for (const pagetexts::Place& place : places)
             {

@@ -484,9 +484,11 @@ void Spawn::refresh(bool here)
         m_game.sound("buttonPress");
         m_game.spawnAt(group);
     });
-    if (here)                                   // the page of his squad has those of its own there
+    if (here)                                   // the other pages have those of their own there
+    {
         m_card.people(now.people);
         m_card.jammed(now.jammed);
+    }
     const std::string own = now.side == 1 || now.side == 2 ? now.team[now.side - 1] : std::string();
     const std::string other = now.side == 1 || now.side == 2 ? now.team[2 - now.side] : std::string();
     put(m_army, own.empty() ? Rml::String() : Rml::String(m_card.teamName(own)), "spawnArmy");

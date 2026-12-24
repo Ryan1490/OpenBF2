@@ -23,3 +23,11 @@
 .recMoment.good { color: $good; }
 .recMoment.bad { color: $danger; }
 .recAgo { flex: 0 0 auto; width: 42dp; color: $soft; }
+@media (max-aspect-ratio: 17/10) {
+	.recValue { width: 54dp; margin-right: 8dp; }
+	.recRail { width: 66dp; }
+}
+@media (max-aspect-ratio: 3/2) {
+	.recValue { width: 50dp; margin-right: 8dp; }
+	.recRail { width: 52dp; }
+}

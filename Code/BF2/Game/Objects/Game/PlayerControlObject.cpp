@@ -50,6 +50,7 @@
 #include <cfloat>                                  // FLT_EPSILON - SprintState::handleUpdate
 #include <cmath>                                   // floor / sqrt - calcAmmoStatus, handleUpdate
 #include "../ICameraObject.h"
+#include "../../../Core/ContentError.h"
 #include "../../../Core/Debug.h"            // setActiveCamera's "TBM: No camera!" site                      // getActiveCamera()->getViewMode / queryInterface - handleUpdate
 #include "../ObjectLayoutAccess.h"                 // +0x44 physicsNode - handleUpdate
 #include "../../GameServer/ServerSettings.h"       // serverSettings->getNoVehicles - SprintState::handleUpdate
@@ -2566,12 +2567,30 @@ const std::string& PlayerControlObject::getAutoControllerTemplateName() const
     return m_template->m_autoControllerTemplateName;
 }
 
+// What a soldier climbs, hangs from or slides along: it is entered like a vehicle, and the bots have no plan for it.
+static bool hasNoMindOfItsOwn(const IObjectTemplate* tpl)
+{
+    return tpl->getClassID() == CID_LadderContainerTemplate || tpl->getClassID() == CID_ParachuteTemplate ||
+           tpl->getClassID() == CID_ZiplineContainerTemplate || tpl->getClassID() == CID_GrapplingHookRopeContainerTemplate;
+}
+
 bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
 {
     typedef object_detail::LayoutAccess L;
 
     if (!player)
         return false;
+
+    // [CHOSEN, not recovered] Retail fix "A vehicle that is not whole does not end the game" (docs/retail-fixes.md): retail let him get in, and ended the game
+    // with an Error (line 771) when it came to tell the bots.
+    const bool strangeToBots = !asAutoController && ai::g_aiInstance && ai::aiInstance()->isInitialized() && !L::aiObject(this) && !hasNoMindOfItsOwn(L::objectTemplate(this));
+    if (strangeToBots)
+    {
+        reportContentError("Game/Objects/Game/PlayerControlObject.cpp", 771,
+                           std::string("You have tried to enter a vehicle that is not prepared for use with AI: ") + m_template->getName().c_str());
+        if (player->getIsAIPlayer())
+            return false;
+    }
 
     _byte3B9 = true;                                                     // +0x3B9 before the gate
 
@@ -2705,14 +2724,7 @@ bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
     // 9. the ECAI notify - see the in the header block
     if (ai::g_aiInstance && ai::aiInstance()->isInitialized())           // ds:0x8AC37F8 / +0x1C
     {
-        bool specialContainer = false;
-        if (objectTemplate->getClassID() == CID_LadderContainerTemplate ||
-            objectTemplate->getClassID() == CID_ParachuteTemplate ||
-            objectTemplate->getClassID() == CID_ZiplineContainerTemplate ||
-            objectTemplate->getClassID() == CID_GrapplingHookRopeContainerTemplate)
-        {
-            specialContainer = true;
-        }
+        const bool specialContainer = hasNoMindOfItsOwn(objectTemplate);
 
         // 20 bytes on the stack: this seat's AI object, the body's AI object, team, id, the flag.
         struct AiEnterNote
@@ -2736,14 +2748,8 @@ bool PlayerControlObject::enterSeat(IPlayer* player, bool asAutoController)
                               m_template->getName().c_str());
             return false;
         }
-        if (!specialContainer && !note.seatAiObject)
-        {
-            Debug(DEBUGTYPE_6, "Game/Objects/Game/PlayerControlObject.cpp", 771, __FILE__)
-                << "You have tried to enter a vehicle that is not prepared for use with AI: "
-                << m_template->getName();                                // IObjectTemplate +0x2C
-            return false;
-        }
-        eventManager->postEvent(ECAI, 1, &note, 0.0f);
+        if (!strangeToBots)                                             // see the top of the function. When he leaves, they are not told either
+            eventManager->postEvent(ECAI, 1, &note, 0.0f);
     }
 
     if (asAutoController) autoControllerLog("enterSeat %s: ai notified", m_template->getName().c_str());

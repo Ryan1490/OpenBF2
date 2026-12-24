@@ -110,7 +110,6 @@ struct State
     bool commanded = false;                     // likewise: the screen of the commander is open
     bool died = false;                          // in this round
     double diedAt = 0.0, opensAt = 0.0;         // 0: not now
-    std::string interfaceWas, tagsWere;
     std::map<std::string, std::string> kept;    // what he takes with him, by the name of the kit
     std::set<std::string> told;                 // the kits of this level whose choices the server has
     std::set<std::string> levelled;             // those whose unlocks have been asked for as he had them the last time
@@ -853,17 +852,8 @@ void show(bool on)
     const bool hide = on || fighting::covers() || (s.hidden && spawncamera::outside());
     if (hide == s.hidden || !io::mainConsole)
         return;
-    s.hidden = hud::ownSpawnPage().hides = hide;
-    if (hide)
-    {
-        s.interfaceWas = console("renderer.drawHud");
-        s.tagsWere = console("renderer.drawNametags");
-        console("renderer.drawHud 0");
-        console("renderer.drawNametags 0");
-        return;
-    }
-    console("renderer.drawHud " + (s.interfaceWas.empty() ? std::string("1") : s.interfaceWas));
-    console("renderer.drawNametags " + (s.tagsWere.empty() ? std::string("1") : s.tagsWere));
+    s.hidden = hide;
+    hud::interfaceLight().putOut(hud::InterfaceLight::Pages, hide, console);
 }
 
 } // anonymous namespace
@@ -1192,12 +1182,25 @@ modernmenu::SpawnScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
         now.classes.push_back(one);             // an empty one keeps its number
     }
     now.chosen = classNow();
+    static const bool s_times = std::getenv("OPENBF2_MENU_TRACE") != 0;         // what of it takes long, on a slow computer
+    double at[7] = {};
+    const auto tick = [&at](int part) { at[part] = s_times && g_system ? g_system->getWallClockTime() : 0.0; };
+    tick(0);
     now.card = cardNow(card, help);
+    tick(1);
     fillKit(now, help);
+    tick(2);
     fillPlaces(now, help);
+    tick(3);
     fillSquad(now, help);
+    tick(4);
     fillPeople(now, help);
+    tick(5);
     fillReady(now, help);
+    tick(6);
+    if (at[6] - at[0] > 0.006)
+        std::fprintf(stderr, "Spawn: %.1f ms to read: card %.1f, kit %.1f, places %.1f, squad %.1f, people %.1f, ready %.1f\n", 1000.0 * (at[6] - at[0]), 1000.0 * (at[1] - at[0]),
+                     1000.0 * (at[2] - at[1]), 1000.0 * (at[3] - at[2]), 1000.0 * (at[4] - at[3]), 1000.0 * (at[5] - at[4]), 1000.0 * (at[6] - at[5])), std::fflush(stderr);
     const double clock = g_system ? g_system->getWallClockTime() : 0.0;
     for (std::size_t i = s.heard.size() > kLinesShown ? s.heard.size() - kLinesShown : 0; i < s.heard.size(); ++i)
     {

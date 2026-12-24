@@ -14,6 +14,7 @@
 #include "../IO/Console/Console.h"
 #include "../IO/File/ZipPeek.h"
 #include "../Math/Vec3.h"
+#include "../Menu/OwnSpawnPage.h"
 #include "../Physics/HeightmapCluster.h"
 #include "../RendMisc/IRenderView.h"
 #if !defined(_MSC_VER)
@@ -91,7 +92,6 @@ struct Session
     std::size_t at = 0;
     int         frames = 0;
     ULONGLONG   began = 0, since = 0;
-    std::string interfaceWas, tagsWere;         // the interface; names and flags that hang in the air
     bool        minimap = false;                // to be made, after the pictures
     std::shared_ptr<minimap::File> file;        // while it is made; also held by the works
     std::vector<std::future<bool> > works;      // the squares that were drawn and are put into it, on other threads
@@ -210,6 +210,8 @@ std::string digits(std::string text)
     text.erase(std::remove_if(text.begin(), text.end(), [](char c) { return c < '0' || c > '9'; }), text.end());
     return text;
 }
+
+std::string numberOf(const std::string& line) { return digits(console(line)); }
 
 } // anonymous namespace
 
@@ -370,8 +372,7 @@ void finish(const char* why)
     asBefore();
     s.works.clear();                            // waits for them
     s.file.reset();
-    console("renderer.drawHud " + (s.interfaceWas.empty() ? std::string("1") : s.interfaceWas));
-    console("renderer.drawNametags " + (s.tagsWere.empty() ? std::string("1") : s.tagsWere));
+    hud::interfaceLight().putOut(hud::InterfaceLight::Pictures, false, numberOf);
     std::fprintf(stderr, "MapPictures: %s, %d of %d picture(s) in %.1f s%s%s, %s\n", s.level.c_str(), done(), total(),
                  (GetTickCount64() - s.began) / 1000.0, why[0] ? ", " : "", why, s.folder.c_str());
     s.taking = false;
@@ -458,10 +459,7 @@ bool begin(const std::string& level, const std::string& folder)
         return s.taking;
     s.taking = true;
     s.began = s.since = GetTickCount64();
-    s.interfaceWas = digits(console("renderer.drawHud"));
-    s.tagsWere = digits(console("renderer.drawNametags"));
-    console("renderer.drawHud 0");
-    console("renderer.drawNametags 0");
+    hud::interfaceLight().putOut(hud::InterfaceLight::Pictures, true, numberOf);
     return true;
 }
 
