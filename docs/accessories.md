@@ -209,7 +209,7 @@ gets the silencer with it.
 
 ## Who decides
 
-The server (`openbf2.kits.accessories`, on by default, and "Accessories" among the match rules). It takes what fits: known accessories with a rail of
+The server (`openbf2.kits.accessories`: a file in `Menu/Accessories` says so by itself, and "Accessories" among the match rules). It takes what fits: known accessories with a rail of
 that weapon, the first of each type. A client whose mod has other accessories than the server gets none, and sees weapons without them
 (`printOf`). A retail client gets and sees the weapon as the mod has it. What is made here has numbers of its own
 (`ObjectTemplateManager::OfItsOwn`): the number of a template is its place in the order in which all were made, and a client without these weapons would

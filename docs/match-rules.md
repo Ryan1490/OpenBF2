@@ -1,7 +1,39 @@
 # Rules of a match on one's own computer
 
 What *Solo* and *Create a match* of [the menu](modern-menu.md) set beside the map: the bots, the vehicles, who heals, who can be hurt.
-`[CHOSEN, not recovered]` Every rule has a standard value that leaves the mod alone, and no mod has to know of them.
+`[CHOSEN, not recovered]` What a player leaves alone is as the mod, the level and the server have it, and nothing is said about it.
+
+## What the mod does not have
+
+Some rules need something of the mod: [a function](mod-functions.md), a system of the bots, healing, weather. The page reads the files of the mod and of the level (`matchrules::defaultsOf`), and a rule without its line there is grey, below the others
+of its tab: *This mod does not offer it. The mod has to write: openbf2.combat.killerView, in openbf2.con*. It cannot be set, and a match that was saved in another mod does not turn it on either (`linesOf`, `functions::host`).
+
+| Rule | Line | File |
+|---|---|---|
+| Intelligence of the bots | `aiSettings.botSystem` | `ai/AIDefault.ai` |
+| Bot commander | `aiSettings.commanderSystem` | `ai/AIDefault.ai` |
+| Bots return in waves | `aiSettings.spawnWaves` | `ai/AIDefault.ai` |
+| Healing, and how fast | `gameLogic.regenEnabled` | `GameLogicInit.con` |
+| Weather | `openbf2.weather.mode` | `openbf2.con`, or `openbf2_weather.con` of the level |
+| Kits, idle leader, wait counted from the death, unlockable weapons, card of the killer, look at the killer, numbers of a hit, battle plan, installations at a lost flag, range of the commander, cameras of the mates | `openbf2.kits.mixing`, `squads.idleLeader`, `kits.waitAfterDown`, `kits.unlocks`, `combat.killerPanel`, `combat.killerView`, `combat.damageNumbers`, `command.plans`, `command.postsNeedFlag`, `command.range`, `command.cameras` | `openbf2.con` |
+
+*Bot Brain* turns on each system of the bots that the mod has a line for, its navigation as well, and no other one.
+
+## Lines of a mod's own
+
+The tabs, their lines and what each can be set to are lists of [contents.con](pages.md#what-the-pages-list-and-how-long-and-how-many): `match.tabs`, `match.rules`, `match.spawnTime.values`, ... A mod takes lines away, moves them, offers other values, and adds its own:
+
+```
+rem Menu/Pages/Night.con
+pageBuilder.addToList match.rules night
+pageBuilder.setList match.night.values 0 1 2
+pageBuilder.setValue match.night.line "run scripts/night.con #"
+pageBuilder.setText rule.night "Night" english
+pageBuilder.setText rule.night2 "Without a moon" english
+```
+
+The console is told that line when the scripts of the level have run, with the value in the place of `#`, on the computer that makes the match. `match.night.start` is what it is until somebody changes it; then nothing is told. Without a
+list of values it is off or on. The value is kept with the match under its name; another mod does not know it and leaves it alone.
 
 | Part | Where |
 |---|---|
@@ -58,8 +90,8 @@ A level's scripts run after the server's settings and have the last word: `aiSet
 `Objects/` or run by `GamePlayObjects.con` overrides whatever a menu asked for. The rules are therefore said **after**
 `GamePlayObjects.con` (`matchrules::levelScriptsRan`, called by `GameLogic`), and only those that were chosen.
 
-What was not chosen is told as well: the page shows the value that the scripts come to, with *default* below its name
-(`matchrules::defaultsOf`, out of `AI/AIDefault.ai`, the scripts of the layout and the files of the mod that they run; the seconds on the
+What was not chosen is told as well: the page shows the value that the scripts come to, with *default* or *as the mod has it* below its name
+(`matchrules::defaultsOf`, `ofMod`, out of `AI/AIDefault.ai`, the scripts of the layout and the files of the mod that they run; the seconds on the
 ground and before a round are those of the server's own file). A value that was changed has the default beside it.
 
 They end with the match: `hostServer` and `joinServer` forget them, the console lines are undone before the next level's
@@ -99,6 +131,11 @@ What is changed is for this match and is remembered for that map, with its bots;
 It is one word at the end of the line of a match in `OpenBF2Matches.txt`, with the name of the map (`write` and `matchOf` in `Game/Command/DropList.h`); on another map it says nothing. `matchrules::plan` hands it to the
 server, and `drops::levelRan` puts it in the place of what the map has said, once its scripts have run. The page is `ModernMenuDrops`.
 
+## What the commanders have
+
+*Commander* has a switch for each thing that the commanders of this mod have, the five of the game and those in `Weapons/common/RemoteControlledObjects` ([command-assets.md](command-assets.md)). One that is switched off is not there for either side in this
+match, for players and for bots. It is a word at the end of the line of a match, `drone,jammercontrolobject` (`GameSetup::without`), and `matchrules::withoutOfMatch` tells it when the book of the assets is read.
+
 ## Several maps
 
 A list of layouts that follow each other, up to 64 on each side, kept in the same file (`list` lines, `shuffled`). Each entry has all of its own
@@ -118,18 +155,18 @@ whether it has bots, where the engine would go by the one before.
 | Weather | `openbf2.weather.*` of [the weather](weather.md): what the map [sets itself](weather.md#the-weather-of-a-map), its original sky without any weather, one that changes as the climate of the map has it, or one kind for the whole match |
 | Kits to put together | `openbf2.kits.mixing` of [the kits](kits.md) |
 | Wait counted from the death | `openbf2.kits.waitAfterDown`: with it the time on the ground and the wait are two numbers of their own; without it, as in retail, the first is taken off the second |
-| Unlockable weapons | `openbf2.kits.unlocks`: locked, all open (what a match begins with), or by [the career](career.md) of the player |
+| Unlockable weapons | `openbf2.kits.unlocks`: locked, all open, or by [the career](career.md) of the player |
 | Free camera | `sv.allowFreeCam`: whether the dead may fly over the map; a realistic match never has it |
 | Bots return | one after the other, or a whole side together every 10 to 60 seconds: `aiSettings.spawnWaves` of [bots in waves](bot-waves.md) |
 | Battle plan | `openbf2.command.plans`: whether the commander may lead his side by [a plan](battle-plan.md) |
-| Bot commander | `aiSettings.commanderSystem` and `Command.assist` of [the bot commander](bot-commander.md): as the mod has it (nothing is said), off, or ours, who then has our bots, our squads and our navigation with him. Not with the original bots |
+| Bot commander | `aiSettings.commanderSystem` and `Command.assist` of [the bot commander](bot-commander.md): as the mod has it (nothing is said), off, or ours, who then has with him those of our bots, squads and navigation that the mod has a line for. Not with the original bots |
 | Commander near his installations | `openbf2.command.range`, [how far he may go](commander.md): anywhere, 60, 120, 200 or 300 m |
-| Installations at a lost flag | `openbf2.command.lostFlag`: off for whoever has lost it, or as in the original game |
+| Installations at a lost flag | `openbf2.command.postsNeedFlag`: off for whoever has lost it, or as in the original game |
 | Cameras of the mates | `openbf2.command.cameras`: over the [dish](cameras.md), always, never |
-| Jamming drone | `openbf2.command.jammer`: whether a commander has [the drone that jams](command-assets.md) |
-| Paradrop | `openbf2.command.paradrop`: likewise the place where [men come out of the sky](command-assets.md#men-out-of-the-sky) |
 | An idle squad leader is replaced | `openbf2.squads.idleLeader` of [the squads](squads.md), for a match that others can join; alone with bots nobody waits for a leader |
 | Realistic | no mark on a hit, no view from outside, no free camera |
 | Rounds, tickets, time, respawn, friendly fire | the server's settings |
+
+In `OpenBF2Matches.txt` a rule stands with its name, `spawnTime=5_regen=2`, and only if it was chosen (`textOf`). The lines of before, numbers in a fixed order, are still read.
 
 `MatchRules:` on stderr tells what was said, and what the console answered to it.

@@ -3,11 +3,16 @@
 #include "ModernMenuSpawn.h"
 #include "ModernMenuWords.h"
 
+#include "../../Game/Pages/PageContents.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 
 namespace modernmenu {
+
+using dice::hfe::pages::contents;
+
 namespace {
 
 bool operator==(const ShownClass& a, const ShownClass& b) { return a.name == b.name && a.icon == b.icon && a.chosen == b.chosen; }
@@ -317,13 +322,14 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         const float x = event.GetParameter<float>("mouse_x", 0.0f), y = event.GetParameter<float>("mouse_y", 0.0f);
         const Rml::Element* const area = event.GetCurrentElement();
         const float whole = area && area->GetContext() ? static_cast<float>(std::max(1, area->GetContext()->GetDimensions().y)) : 1080.0f;
-        m_view.turn = std::remainder(m_view.turn - 300.0f * (x - m_fromX) / whole, 360.0f);
-        m_view.tilt = std::max(-80.0f, std::min(80.0f, m_view.tilt - 200.0f * (y - m_fromY) / whole));
+        m_view.turn = std::remainder(m_view.turn - static_cast<float>(contents().number("weapon.turns")) * (x - m_fromX) / whole, 360.0f);
+        m_view.tilt = std::max(-80.0f, std::min(80.0f, m_view.tilt - static_cast<float>(contents().number("weapon.tilts")) * (y - m_fromY) / whole));
         m_fromX = x;
         m_fromY = y;
     });
     model.BindEventCallback("spawnNearer", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
-        m_view.larger = std::max(0.6f, std::min(5.0f, m_view.larger * std::pow(1.12f, -event.GetParameter<float>("wheel_delta_y", 0.0f))));
+        const double larger = m_view.larger * std::pow(contents().number("weapon.notch"), -event.GetParameter<float>("wheel_delta_y", 0.0f));
+        m_view.larger = static_cast<float>(std::max(contents().number("weapon.smallest"), std::min(contents().number("weapon.largest"), larger)));
         event.StopPropagation();
     });
     model.BindEventCallback("spawnGo", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { go(); });
@@ -344,7 +350,7 @@ bool Spawn::sure(const char* what)
     const double now = Rml::GetSystemInterface()->GetElapsedTime();
     const bool again = m_asks == what && now < m_asksUntil;
     m_asks = again ? "" : what;
-    m_asksUntil = now + 4.0;
+    m_asksUntil = now + contents().number("spawn.sureSeconds");
     return again;
 }
 

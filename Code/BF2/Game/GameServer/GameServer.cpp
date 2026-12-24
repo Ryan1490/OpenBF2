@@ -9,6 +9,7 @@
 #endif
 #include "GameServer.h"
 #include "../../Core/FrameClock.h"
+#include "../Functions/FunctionEngine.h" // [CHOSEN, not recovered] docs/mod-functions.md
 #include "../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
 #include "VoipServerConnection.h"
 #include "ClientInfo.h"                    // handleDataBlock parses a block-id-1 payload into one
@@ -140,6 +141,7 @@
 #include "../Objects/Game/StickyProjectileManager.h" // ctor/shutdown-owned singleton
 #include "../Objects/ObjectLayoutAccess.h"      // simulatePlayersUpdate reads the vehicle's parent link
 #include "../Utility/Vars.h"                    // coll-dump-all-tests
+#include "../Common/OpenBF2Channel.h"           // [CHOSEN, not recovered] extension-channel handshake
 #include "../../Scene/Object/PlayerManager.h"   // playerManager - the local human player, the player list
 #include "../../Physics/PhysicsNodeManager.h"   // physicsNodeManager->update / postFrameUpdate
 #include "../../Physics/ResponsePhysicsManager.h"   // responsePhysicsManager - the frame protocol
@@ -288,14 +290,10 @@ bool GameServer::init()
     {
         const std::string openBf2Con =
             settings->stringGet(std::string("GSModDirectory"), std::string("mods/bf2")) + "/openbf2.con";
-        if (io::fileManager->fileExists(openBf2Con))
-        {
-            const bool useRelative = io::mainConsole->getUseRelativePaths();
-            io::mainConsole->setUseRelativePaths(false);
-            std::string out;
-            io::mainConsole->runFullAccess(openBf2Con, "", "", "", "", "", "", "", "", out);
-            io::mainConsole->setUseRelativePaths(useRelative);
-        }
+        const bool useRelative = io::mainConsole->getUseRelativePaths();
+        io::mainConsole->setUseRelativePaths(false);
+        functions::readMod(openBf2Con);         // it also says which functions of OpenBF2 the mod has: docs/mod-functions.md
+        io::mainConsole->setUseRelativePaths(useRelative);
     }
 
     if (!python::pythonHost()->initialize(false))
@@ -2054,6 +2052,7 @@ void GameServer::shutdown()
     eventManager->unregisterEventHandler(ECNetwork, this);
     eventManager->unregisterEventHandler(ECCore, this);
     eventManager->unregisterEventHandler(ECHud, this);
+    openbf2_channel::serverUnregisterListener();   // [CHOSEN, not recovered]
 }
 
 GameServer::GameServer()
@@ -2104,6 +2103,8 @@ GameServer::GameServer()
     eventManager->registerEventHandler(ECCore, this, 0);
     eventManager->registerEventHandler(ECHud, this, 0);
     eventManager->registerEventHandler(ECGameLogic, this, 0);
+    // [CHOSEN, not recovered] the OpenBF2 extension channel's hello listener (event category 7).
+    openbf2_channel::serverRegisterListener();
 
     (void)new world::StickyProjectileManager;
     m_networkableStats = new io::BasicNetworkStats;
@@ -2703,6 +2704,9 @@ void GameServer::tellWeather(int connectionId)
 // [CHOSEN, not recovered] docs/kits.md. An older client of ours drops the block; who answers it can read KitContentsEvent.
 void GameServer::tellKitRules(int connectionId)
 {
+    if (!functions::has(functions::KitsMixing) && !functions::has(functions::KitsAccessories) && !functions::has(functions::SquadsCameras)
+        && !functions::has(functions::CommandCameras))
+        return;                                             // the mod has none of what it is about
     const std::vector<unsigned char> block = kits::rulesMessage();
     for (std::map<unsigned char, IClientConnection*>::iterator it = m_connections.begin(); it != m_connections.end(); ++it)
     {
@@ -4250,8 +4254,14 @@ bool GameServer::enterVehicle(world::IPlayer* player, world::IObject* object, bo
         static_cast<world::PlayerControlObject*>(pco)->enterAsAutoController(player);
         world::autoControllerLog("enterVehicle: camera");
     }
-    else
-        pco->enter(player);                                                // ipco +0x1C
+    else if (!pco->enter(player))                                          // ipco +0x1C
+    {
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A refused seat leaves the player where he was". Step 5 has told his body
+        // that it rides this vehicle; retail ignores the refusal, and the body believes it for good.
+        if (oldPco)
+            oldPco->onExit();                                              // ipco +0x2C
+        return false;
+    }
 
     // 6. carry the orientation across. Both ports dispatch interface-relative +0x108 here
     // (ELF 0x80AF286, PE 0x44520B): getMaintainCameraOnEnter, not SimpleObjectTemplate's
@@ -4516,6 +4526,7 @@ void GameServer::closeClientConnection(int connectionId, unsigned int reason, co
     radarClients.erase(connection);
     m_connections.erase(static_cast<unsigned char>(connectionId));            // +0x74
     delete connection;
+    openbf2_channel::serverForgetConnection(connectionId);                    // [CHOSEN, not recovered]
 
     m_netServer->closeConnection(connectionId, reason, text);                 // +0x64 -> +0x5C
     m_matchMakingServer->getAuthenticator()->disconnectPlayer(gamespy::g_gameID, connectionId);   // +0x14

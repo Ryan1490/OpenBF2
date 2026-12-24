@@ -2,6 +2,7 @@
 
 #include "DropVehicles.h"
 #include "AssetEngine.h"
+#include "../Functions/ModLog.h"
 
 #include "../GameServer/ServerSettings.h"
 #include "../IGameLogic.h"
@@ -91,7 +92,7 @@ void look()
         {
             const world::IObjectTemplate* const made = madeOf(one.vehicle);
             if (!made && s_missed.insert(key(one.vehicle)).second)
-                std::fprintf(stderr, "Vehicles: side %d: there is no \"%s\" in this mod\n", team, one.vehicle.c_str());
+                modlog::wrong("Vehicles: side %d: there is no \"%s\" in this mod", team, one.vehicle.c_str());
             if (made && !matchrules::removesRide(one.vehicle, made))
                 all.push_back(one);
         }
@@ -128,7 +129,7 @@ void original(int team, const std::string& vehicle)
 
 void hear(const std::string& what, const std::vector<std::string>& with)
 {
-    static const bool s_tests = std::getenv("OPENBF2_DROP_LINES") != 0;            // for trials of the engine itself
+    static const bool s_tests = std::getenv("OPENBF2_CONSOLE_LINES") != 0;         // for trials of the engine itself, as for Game/Functions
     std::string why, all;
     for (const std::string& one : with)
         all += " " + one;
@@ -137,7 +138,7 @@ void hear(const std::string& what, const std::vector<std::string>& with)
     else
         line(s_list, "gameLogic." + what, with, why);
     if (!why.empty())
-        std::fprintf(stderr, "Vehicles: gameLogic.%s%s: %s\n", what.c_str(), all.c_str(), why.c_str());
+        modlog::wrong("Vehicles: gameLogic.%s%s: %s", what.c_str(), all.c_str(), why.c_str());
 }
 
 void levelRan(const std::string& ofMatch)

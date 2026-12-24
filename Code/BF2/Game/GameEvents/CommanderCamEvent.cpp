@@ -1,4 +1,5 @@
 #include "CommanderCamEvent.h"
+#include "../Common/ClientEventRefusal.h"
 
 #include "../IGame.h"                            // game->queryInterface(IID_IGameServer)
 #include "../Objects/IObject.h"                  // getTemplate
@@ -52,6 +53,10 @@ void CommanderCamEvent::executeClient()
 // The non-commander path requires squadManager and retains its discarded lookup calls.
 bool CommanderCamEvent::executeServer(int connectionId)
 {
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A place that a client sends is a number".
+    if (!isPlace(m_position.x, m_position.y, m_position.z))
+        return true;
+
     if (!game->queryInterface(IID_IGameServer))
         return false;
 

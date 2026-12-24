@@ -22,6 +22,7 @@
 #include "ModernMenuOrdering.h"
 #include "ModernMenuRadio.h"
 #include "ModernMenuCommanding.h"
+#include "../../Game/Command/AssetBook.h"
 #include "../../Game/Command/CommandEngine.h"
 #include "../../Game/Orders/PlanEngine.h"
 #include "../../Game/Records/RecordEngine.h"
@@ -57,6 +58,9 @@
 #include "../../Game/MapList.h"
 #include "../../Game/MapPictures.h"
 #include "../../Game/MapPlan.h"
+#include "../../Game/Functions/ModLog.h"
+#include "../../Game/Functions/FunctionEngine.h"
+#include "../../Game/Pages/PageContents.h"
 #include "../../Game/Pages/PagesEngine.h"
 #include "../../Game/Weather/WeatherEngine.h"
 #include "../../IO/Console/Console.h"
@@ -225,10 +229,11 @@ std::string planOf(const std::string& path, const std::string& mode, int size)
 {
     for (const std::string& one : { mode, std::string("gpm_cq") })
         for (int players : { size, 64, 32, 16 })
-            for (const char* kind : { "mapOverview_#.png", "#_menuMap.png" })
+            for (const std::string& kind : pages::contents().list("loading.plans"))
             {
                 std::string name = kind;
-                name.replace(name.find('#'), 1, one + "_" + std::to_string(players));
+                if (name.find('#') != std::string::npos)
+                    name.replace(name.find('#'), 1, one + "_" + std::to_string(players));
                 const std::string found = infoFile(path, name);
                 if (!found.empty())
                     return found;
@@ -240,8 +245,7 @@ std::string planOf(const std::string& path, const std::string& mode, int size)
 std::string pictureOf(const std::string& path)
 {
     const IModInfo::Mod* const mod = currentMod();
-    for (const char* name : { "loadbackground1.png", "loadbackground1.jpg", "loadmap.png", "favoriteMap.png", "gpm_cq_64_menuMap.png", "gpm_cq_16_menuMap.png",
-                              "gpm_coop_16_menuMap.png" })
+    for (const std::string& name : pages::contents().list("loading.pictures"))
     {
         const std::string file = "Levels/" + path + "/Info/" + name;
         if (io::fileManager->fileExists(file) || (mod && io::fileManager->fileExists(mod->path + "/" + file)))
@@ -284,7 +288,7 @@ bool hasLayout(const std::string& level, const std::string& mode, int size)
 void complain(const std::string& file, const std::vector<std::string>& complaints)
 {
     for (std::size_t i = 0; i < complaints.size(); ++i)
-        std::fprintf(stderr, "Maps: %s, %s: not understood, left out\n", file.c_str(), complaints[i].c_str());
+        dice::hfe::modlog::wrong("Maps: %s, %s: not understood, left out", file.c_str(), complaints[i].c_str());
 }
 
 std::string gameFile(const std::string& path)
@@ -383,15 +387,15 @@ void writeDescriptions(const IModInfo::Mod& mod, const std::string& folder, cons
                  missing.empty() ? "no text waits for a translation" : ("texts to be translated in " + name).c_str());
 }
 
-// The .tweak of a thing that a level places. All of a folder are looked for at once, as the folders are not named after them: first the
-// vehicles, then the weapons that stay where they are, then the buildings, among which are the radar and the drone of the commander.
+// The .tweak of a thing that a level places. All of a folder are looked for at once, as the folders are not named after them: contents.con has
+// first the vehicles, then the weapons that stay where they are, then the buildings, among which are the radar and the drone of the commander.
 // `all`: also the names of those of the vehicles.
 std::string tweakOf(const std::string& vehicle, std::vector<std::string>* all = 0)
 {
-    static const char* const kFolders[] = { "Objects/Vehicles/", "Objects/Weapons/", "Objects/StaticObjects/" };
+    const std::vector<std::string>& folders = pages::contents().list("objects.folders");
     static std::string s_mod;
     static std::map<std::string, std::string> s_paths;
-    static int s_read = 0;                      // of kFolders
+    static std::size_t s_read = 0;              // of the folders
     const IModInfo::Mod* const mod = currentMod();
     if (mod && s_mod != mod->path)
     {
@@ -401,9 +405,9 @@ std::string tweakOf(const std::string& vehicle, std::vector<std::string>* all = 
     }
     const std::string wanted = lower(vehicle);
     std::map<std::string, std::string>::const_iterator found = s_paths.find(wanted);
-    while (mod && found == s_paths.end() && s_read < 3)
+    while (mod && found == s_paths.end() && s_read < folders.size())
     {
-        const std::string folder = kFolders[s_read++];
+        const std::string folder = folders[s_read++];
         const unsigned long long begun = GetTickCount64();
         std::list<io::FileInfo> files;
         io::fileManager->findFiles(folder, true, files);
@@ -421,7 +425,7 @@ std::string tweakOf(const std::string& vehicle, std::vector<std::string>* all = 
             break;
     }
     for (std::map<std::string, std::string>::const_iterator it = s_paths.begin(); all && it != s_paths.end(); ++it)
-        if (it->second.compare(0, std::strlen(kFolders[0]), kFolders[0]) == 0)
+        if (!folders.empty() && it->second.compare(0, folders[0].size(), folders[0]) == 0)
             all->push_back(it->first);
     return found == s_paths.end() || all ? std::string() : gameFile(found->second);
 }
@@ -471,8 +475,7 @@ std::string layerOf(const std::string& level, const std::string& mode, int size)
     return mode == modernmenu::kCoop && !layoutsIn(level).empty() && !botsPlay(level, mode, size) && botsPlay(level, "gpm_cq", size) ? "gpm_cq" : mode;
 }
 
-const double kLoadShare = 0.65;                         // of the bar, when the pictures of the level come after
-const double kPictureSeconds = 7.0;
+double loadShare() { return pages::contents().number("loading.partOfLevel"); }        // of the bar, when the pictures of the level come after
 
 const char kMatchesFile[] = "OpenBF2Matches.txt";        // of the profile
 const char kPlansFile[] = "OpenBF2Plans.txt";            // likewise: docs/battle-plan.md
@@ -716,7 +719,7 @@ public:
     {
         if (!m_atlases.empty() && GetTickCount64() - m_atlasesAt > 4000)
             std::vector<std::pair<std::string, std::string>>().swap(m_atlases);
-        return spawning::screen(m_loadingCard, help());
+        return spawning::screen(levelCard(), help());
     }
     bool squadPage() override { return squading::offered(); }
     void whereNow(std::vector<modernmenu::CardStand>& all) override { squading::whereNow(all); }
@@ -735,7 +738,7 @@ public:
     modernmenu::ArsenalSpot arsenalSpot(const std::string& type) override { return arming::spot(type); }
     std::string arsenalBack(const std::string& chosen) override { return arming::behind(chosen); }
     void arsenalBehind(bool there) override { arming::frame(there); }
-    modernmenu::SquadScreen squadScreen() override { return squading::screen(m_loadingCard, help()); }
+    modernmenu::SquadScreen squadScreen() override { return squading::screen(levelCard(), help()); }
     modernmenu::FieldScreen fieldScreen() override
     {
         modernmenu::FieldScreen now = squading::field(help());
@@ -756,16 +759,16 @@ public:
         wide.resize(static_cast<std::size_t>(word.empty() ? 0 : MultiByteToWideChar(CP_UTF8, 0, word.c_str(), static_cast<int>(word.size()), &wide[0], static_cast<int>(wide.size()))));
         command::setMapWord(wide);
     }
-    modernmenu::FieldWheel fieldWheel() override { return ordering::wheel(m_loadingCard, help()); }
+    modernmenu::FieldWheel fieldWheel() override { return ordering::wheel(levelCard(), help()); }
     modernmenu::FieldRadio fieldRadio() override
     {
-        radio::frame(m_loadingCard, help());
+        radio::frame(levelCard(), help());
         return radio::shown();
     }
     bool commandPage() override { return commanding::offered(); }
     modernmenu::CommandScreen commandScreen() override
     {
-        radio::frame(m_loadingCard, help());
+        radio::frame(levelCard(), help());
         modernmenu::CommandScreen now = commanding::screen(m_loadingCard, help());
         now.log = radio::log();
         return now;
@@ -941,8 +944,7 @@ public:
                         continue;
                     if (!hasLayout(map.path, one.name, type.players))
                     {
-                        std::fprintf(stderr, "Maps: %s says %s for %d players, which is not in its server.zip: left out\n",
-                                     map.path.c_str(), one.name.c_str(), type.players);
+                        dice::hfe::modlog::wrong("Maps: %s says %s for %d players, which is not in its server.zip: left out", map.path.c_str(), one.name.c_str(), type.players);
                         continue;
                     }
                     if (row.mode != modernmenu::kCoop)
@@ -952,8 +954,7 @@ public:
                     if (botsPlay(map.path, row.mode, type.players))
                         coop.sizes.push_back(type.players);
                     else
-                        std::fprintf(stderr, "Maps: %s says that bots play %s for %d players, but has no strategic areas there: no bots\n",
-                                     map.path.c_str(), one.name.c_str(), type.players);
+                        dice::hfe::modlog::wrong("Maps: %s says that bots play %s for %d players, but has no strategic areas there: no bots", map.path.c_str(), one.name.c_str(), type.players);
                 }
                 if (!row.sizes.empty())
                     others.push_back(row);
@@ -1031,6 +1032,32 @@ public:
         }
         done = m_rideNames.empty();
         return m_rides;
+    }
+
+    // The five of the game, and what the mod has made beside them. A level can have others of its own; those are not switched off from here.
+    std::vector<modernmenu::AssetOffer> assetsOfMod() override
+    {
+        const IModInfo::Mod* const mod = currentMod();
+        const std::string of = mod ? mod->path + "|" + pages::contents().word("assets.folder") : std::string();
+        if (of == m_assetsOf || !io::fileManager)
+            return m_assets;
+        m_assetsOf = of;
+        m_assets.clear();
+        const std::string folder = pages::contents().word("assets.folder");
+        std::vector<std::string> names = filesIn(folder);
+        std::sort(names.begin(), names.end(), [](const std::string& a, const std::string& b) { return lower(a) < lower(b); });
+        command::AssetBook book;
+        for (const std::string& name : names)
+            if (name.size() > 4 && lower(name.substr(name.size() - 4)) == ".con")
+            {
+                book.read(gameFile(folder + name), name);
+                book.read(gameFile(folder + name.substr(0, name.size() - 4) + ".tweak"), name.substr(0, name.size() - 4) + ".tweak");
+            }
+        book.finish();
+        for (const command::AssetSheet& sheet : book.all())
+            if (!sheet.removed)
+                m_assets.push_back({ sheet.id, sheet.name.empty() ? "order." + sheet.id : sheet.name, std::string() });
+        return m_assets;
     }
 
     int standard(const std::string& rule) override
@@ -1139,9 +1166,12 @@ public:
         {
             const std::string layer = layerOf(one.map, one.mode, one.size);
             h->addServerEntry(one.map, layer, one.size);
+            const std::shared_ptr<const modernmenu::MapCard> known = card(one);
             maps.push_back({ one.map, layer, one.size, one.rules, one.botCount, one.minutes, one.tickets, one.bots,
-                             command::drops::alike(command::drops::matchOf(one.drops).map, one.map) ? one.drops : std::string() });
+                             command::drops::alike(command::drops::matchOf(one.drops).map, one.map) ? one.drops : std::string(), one.without,
+                             known ? known->defaults : matchrules::Defaults() });
         }
+        matchrules::setOwnLines([](const std::string& rule) { return pages::contents().word("match." + rule + ".line"); });
         // dice.bf2.Multiplay.createServer
         std::string address;
         int queryPort = 0, port = 0;
@@ -1349,6 +1379,66 @@ public:
         return m_glided;
     }
 
+    // What the pages tell of a level. Its archives are searched once for each layout; `called`: the mode that the card has for it.
+    void levelIs(const std::string& current, const std::string& mode, int size, const std::string& called)
+    {
+        const std::string layout = plain(current) + "/" + mode + "/" + std::to_string(size);
+        if (m_loadingName == layout)
+            return;
+        m_loadingName = layout;
+        m_loadingPictures.clear();
+        m_loadingPath.clear();
+        m_loadingCard.reset();
+        m_loadingGoal.clear();
+        m_makes = false;
+        m_loadingMode = mode;
+        m_loadingCalled = called;
+        m_loadingLayout = mode + "_" + std::to_string(size);
+        m_loadingMap = modernmenu::MapChoice();
+        m_loadingMap.name = utf8(current);
+        const std::string wanted = plain(current);
+        if (const IModInfo::Mod* const mod = currentMod())
+            for (const IModInfo::Map& map : mod->maps)
+                if (plain(map.path) == wanted || plain(map.name) == wanted)
+                {
+                    m_loadingMap.name = utf8(map.name.empty() ? map.path : map.name);
+                    m_loadingMap.description = localized(map.briefingLocId, utf8(map.briefing));
+                    const std::string played = mode.compare(0, 2, "sp") == 0 ? std::string("gpm_cq") : mode;
+                    m_loadingPath = map.path;
+                    m_makes = mappictures::needed(map.path, mod->path + "/Levels/" + map.path);
+                    m_loadingPictures = picturesOf(map.path, m_loadingLayout);
+                    if (m_loadingPictures.size() > 1)       // another one first each time
+                        std::rotate(m_loadingPictures.begin(), m_loadingPictures.begin() + GetTickCount() / 16 % m_loadingPictures.size(), m_loadingPictures.end());
+                    m_loadingCard = cardOf(map.path, mode, size, called);
+                    const mapinfo::Description own = descriptionOf(map.path, pageLanguage());
+                    if (!own.name.empty())
+                        m_loadingMap.name = own.name;
+                    if (!own.text.empty())
+                        m_loadingMap.description = own.text;
+                    for (const IModInfo::GameMode& one : map.gameModes)
+                        for (const IModInfo::MapType& type : one.mapTypes)
+                            if (lower(one.name) == played && (type.players == size || m_loadingGoal.empty()))
+                                m_loadingGoal = localized(type.locId, utf8(type.description));
+                    if (own.goals.count(played))
+                        m_loadingGoal = own.goals.find(played)->second;
+                    break;
+                }
+    }
+
+    // docs/kits.md. The page of a load has made it. Where the mod keeps that page of its own, the first one in the match that wants it does.
+    const std::shared_ptr<const modernmenu::MapCard>& levelCard()
+    {
+        const std::string level = levelNow();
+        if (!level.empty() && hfe::settings && (!replacesMenu() || plain(m_loadingPath) != plain(level)))
+        {
+            const std::string mode = lower(hfe::settings->stringGet("GSGameMode", "gpm_cq"));
+            const bool ownBots = game->queryInterface(IID_IGameServer) && general() && general()->getUseBots();
+            levelIs(level, mode, hfe::settings->intGet("GSMaxNrOfPlayers", 64),
+                    matchrules::closed() ? std::string(kSolo) : ownBots && mode == "gpm_cq" ? std::string(modernmenu::kCoop) : mode);
+        }
+        return m_loadingCard;
+    }
+
     modernmenu::Loading loadingNow()
     {
         if (m_waits)                                // the match has begun, and its menu is gone
@@ -1358,7 +1448,7 @@ public:
             m_heldLoading.picture = taking ? (std::min)(mappictures::done() + 1, mappictures::total()) : 0;
             m_heldLoading.pictureOf = taking ? mappictures::total() : 0;
             m_heldLoading.minimapPart = taking ? mappictures::minimapPart() : -1.0f;
-            m_heldLoading.progress = taking ? (std::max)(m_heldLoading.progress, kLoadShare + (1.0 - kLoadShare) * mappictures::allParts()) : 1.0;
+            m_heldLoading.progress = taking ? (std::max)(m_heldLoading.progress, loadShare() + (1.0 - loadShare()) * mappictures::allParts()) : 1.0;
             m_heldLoading.secondsLeft = taking ? mappictures::secondsLeft() : -1.0;
             if (!taking && !m_shows)                // what was just made is on the page at once
             {
@@ -1411,48 +1501,7 @@ public:
         now.mode = modeText(called);
         if (const std::string* const welcome = h->getServerNameString())
             now.welcome = utf8(*welcome);
-        const std::string layout = plain(current) + "/" + mode + "/" + std::to_string(now.size);
-        if (m_loadingName != layout)                // the archives are searched once for each layout
-        {
-            m_loadingName = layout;
-            m_loadingPictures.clear();
-            m_loadingPath.clear();
-            m_loadingCard.reset();
-            m_loadingGoal.clear();
-            m_makes = false;
-            m_loadingMode = mode;
-            m_loadingCalled = called;
-            m_loadingLayout = mode + "_" + std::to_string(now.size);
-            m_loadingMap = modernmenu::MapChoice();
-            m_loadingMap.name = utf8(current);
-            const std::string wanted = plain(current);
-            if (const IModInfo::Mod* const mod = currentMod())
-                for (const IModInfo::Map& map : mod->maps)
-                    if (plain(map.path) == wanted || plain(map.name) == wanted)
-                    {
-                        m_loadingMap.name = utf8(map.name.empty() ? map.path : map.name);
-                        m_loadingMap.description = localized(map.briefingLocId, utf8(map.briefing));
-                        const std::string played = mode.compare(0, 2, "sp") == 0 ? std::string("gpm_cq") : mode;
-                        m_loadingPath = map.path;
-                        m_makes = mappictures::needed(map.path, mod->path + "/Levels/" + map.path);
-                        m_loadingPictures = picturesOf(map.path, m_loadingLayout);
-                        if (m_loadingPictures.size() > 1)       // another one first each time
-                            std::rotate(m_loadingPictures.begin(), m_loadingPictures.begin() + GetTickCount() / 16 % m_loadingPictures.size(), m_loadingPictures.end());
-                        m_loadingCard = cardOf(map.path, mode, now.size, called);
-                        const mapinfo::Description own = descriptionOf(map.path, pageLanguage());
-                        if (!own.name.empty())
-                            m_loadingMap.name = own.name;
-                        if (!own.text.empty())
-                            m_loadingMap.description = own.text;
-                        for (const IModInfo::GameMode& one : map.gameModes)
-                            for (const IModInfo::MapType& type : one.mapTypes)
-                                if (lower(one.name) == played && (type.players == now.size || m_loadingGoal.empty()))
-                                    m_loadingGoal = localized(type.locId, utf8(type.description));
-                        if (own.goals.count(played))
-                            m_loadingGoal = own.goals.find(played)->second;
-                        break;
-                    }
-        }
+        levelIs(current, mode, now.size, called);
         now.map = m_loadingMap.name;
         now.description = m_loadingMap.description;
         now.level = m_loadingPath;
@@ -1466,8 +1515,8 @@ public:
             now.own = true;
             if (m_makes)                            // the bar goes on with them, and never back
             {
-                now.progress *= kLoadShare;
-                now.secondsLeft += now.secondsLeft >= 0.0 ? kPictureSeconds : 0.0;
+                now.progress *= loadShare();
+                now.secondsLeft += now.secondsLeft >= 0.0 ? pages::contents().number("loading.pictureSeconds") : 0.0;
             }
             const std::vector<modernmenu::GameSetup>& maps = told ? m_started : m_planned;
             if ((!told || matchrules::chosen()) && !maps.empty())
@@ -1487,7 +1536,7 @@ public:
                 now.setup.botCount = general()->getMaxBots();
                 now.setup.minutes = server()->getTimeLimit() / 60;
                 now.setup.tickets = server()->getTicketRatio();
-                now.setup.rules[matchrules::HurtSoldiers] = server()->getSoldierFF() != 0;
+                now.setup.rules.choose(matchrules::HurtSoldiers, server()->getSoldierFF() != 0);
             }
         }
         for (int t = 0; t < 2; ++t)
@@ -1709,6 +1758,20 @@ public:
             host()->playSound(name);
     }
 
+    bool hasFile(const std::string& path) override { return io::fileManager && io::fileManager->fileExists(path); }
+
+    std::vector<std::string> filesIn(const std::string& folder) override
+    {
+        std::vector<std::string> names;
+        std::list<io::FileInfo> files;
+        if (io::fileManager)
+            io::fileManager->findFiles(folder, true, files);
+        for (const io::FileInfo& file : files)
+            if (!file.isDirectory)
+                names.push_back(file.name);
+        return names;
+    }
+
     bool readFile(const std::string& path, std::string& data) override
     {
         if (path.compare(0, 8, "@client/") == 0)    // of a level whose archive is not mounted yet
@@ -1878,6 +1941,9 @@ private:
         files.text = [](const std::string& text, const std::string& otherwise) { return localized(text, otherwise); };
         const mapinfo::Description own = descriptionOf(level, pageLanguage());
         const std::shared_ptr<modernmenu::MapCard> card(new modernmenu::MapCard(modernmenu::cardOf(mode, size, files, own, m_cardPlan, m_cardLegs)));
+        for (int i = 0; i < functions::kFunctions; ++i)         // those that a file of the mod declares by being there
+            if (functions::has(static_cast<functions::Id>(i)))
+                card->defaults.said.insert(std::make_pair("openbf2." + lower(functions::all()[i].name), std::to_string(functions::number(static_cast<functions::Id>(i)))));
         card->level = level;
         card->mode = modeText(called);
         card->title = own.name;
@@ -2008,6 +2074,8 @@ private:
     std::vector<modernmenu::CardRide>        m_rides;           // ridesOfMod
     std::vector<std::string>                 m_rideNames;       // that are still to be read
     std::string                              m_ridesOf;         // the mod and the language
+    std::vector<modernmenu::AssetOffer>      m_assets;
+    std::string                              m_assetsOf = "?";
     std::vector<std::pair<std::string, std::string>> m_atlases;                  // large pictures of the HUD, for a moment
     ULONGLONG                m_atlasesAt = 0;
     mapinfo::Plan                            m_cardPlan;

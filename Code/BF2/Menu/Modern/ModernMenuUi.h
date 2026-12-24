@@ -93,9 +93,10 @@ class Backend
 public:
     virtual ~Backend() {}
     virtual void log(const std::string& line) = 0;
+    virtual void wrong(const std::string& line) { log(line); }          // about a file of the mod, or of the pages
     virtual std::string language() = 0;                         // the name of a file in pages/texts
 
-    // The tabs are those of kTabs in ModernMenuUi.cpp.
+    // The tabs are options.tabs of contents.con.
     virtual std::vector<SettingRow> settings(const std::string& tab) = 0;       // those that exist, in order
     virtual void set(const std::string& name, const std::string& value) = 0;    // of a colour or the style; empty: the default
     virtual void step(const std::string& name, int direction) = 0;              // 0: the value itself was clicked
@@ -134,6 +135,7 @@ public:
     virtual const dice::hfe::pages::Book* book(unsigned& said, bool& outlined) { said = 0; outlined = false; return nullptr; }
     // How the player has arranged the pages for himself: docs/pages.md. Null: he cannot.
     virtual const dice::hfe::pages::Layout* layout() { return nullptr; }
+    virtual void readAgain() {}                                 // a file of the pages has been written: contents.con as well, for all we know
     virtual void keep(const dice::hfe::pages::Layout&) {}
     virtual std::string exported(const std::string& page, const std::string& lines) { (void)page; (void)lines; return std::string(); }     // as a file; its name
     virtual void arrange(const std::string&) {}                                   // the options go, and the page behind them is arranged

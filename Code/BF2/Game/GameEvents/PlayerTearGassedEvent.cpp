@@ -1,6 +1,7 @@
 #include "PlayerTearGassedEvent.h"
 
 #include "../IGame.h"                            // game->queryInterface(IID_IGameServer)
+#include "../Common/ClientEventRefusal.h"
 #include "../GameLogic/Player.h"                 // setBlurryVision - the +0x2B4 slot
 #include "../../Core/Ids.h"                      // IID_IGameServer
 #include "../../IO/BitStream.h"                  // readBits / writeBits
@@ -38,7 +39,7 @@ void PlayerTearGassedEvent::executeClient()
 // Applies tear gas to the packet's player ID; connectionId is ignored. This does
 // not authenticate that player's ownership. setBlurryVision handles rebroadcast,
 // accumulation, and the local player's sound.
-bool PlayerTearGassedEvent::executeServer(int /*connectionId*/)
+bool PlayerTearGassedEvent::executeServer(int connectionId)
 {
     if (!game->queryInterface(IID_IGameServer))
         return false;
@@ -46,6 +47,17 @@ bool PlayerTearGassedEvent::executeServer(int /*connectionId*/)
     world::IPlayer* player = world::playerManager->getPlayerFromId(m_playerId);      // +0x20
     if (!player)
         return false;
+
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client speaks for its own player only". Each client tells of everybody
+    // whom it sees in the gas; the others tell of themselves, and only a bot has nobody to do it.
+    static bool reported = false;
+    if (!player->getIsAIPlayer() && player->getId() != connectionId)
+        return true;
+    if (!(m_gasDamage >= 0.0f && m_gasDamage <= 60.0f && m_field14 >= 0.0f && m_field14 <= 60.0f))
+    {
+        reportRefusedClientEvent(reported, "PlayerTearGassedEvent::executeServer", "no such gas", connectionId, m_playerId);
+        return true;
+    }
 
     static_cast<Player*>(player)->setBlurryVision(m_gasDamage, m_field14, m_field18);  // +0x2B4
     return true;

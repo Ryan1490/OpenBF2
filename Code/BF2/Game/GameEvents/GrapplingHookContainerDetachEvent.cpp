@@ -1,5 +1,6 @@
 #include "GrapplingHookContainerDetachEvent.h"
 
+#include "../Common/ClientEventRefusal.h"
 #include "../IGame.h"                            // queryInterface(IID_IGameServer)
 #include "../Objects/IObject.h"                  // getTemplate, destroy
 #include "../Objects/IObjectTemplate.h"          // getClassID
@@ -88,8 +89,13 @@ void GrapplingHookContainerDetachEvent::executeClient()
 
 // Unhooks, positions, then destroys the container. Does not rebroadcast or
 // authenticate m_playerId against the transport sender.
-bool GrapplingHookContainerDetachEvent::executeServer(int /*connectionId*/)
+bool GrapplingHookContainerDetachEvent::executeServer(int connectionId)
 {
+    static bool reported = false;                // [CHOSEN, not recovered] docs/retail-fixes.md, "A client speaks for its own player only"
+    if (!speaksForHimself(reported, "GrapplingHookContainerDetachEvent::executeServer", connectionId, m_playerId)
+        || !isPlace(m_position.x, m_position.y, m_position.z))
+        return true;
+
     if (!game->queryInterface(IID_IGameServer))
         return false;
 

@@ -2,6 +2,7 @@
 #include "CombatEngine.h"
 
 #include "HitSound.h"
+#include "../Functions/ModLog.h"
 #include "../../Animation/BoneAnimation/BoneManager.h"
 #include "../../Animation/BoneAnimation/Skeleton.h"
 #include "../../Core/IBase.h"
@@ -24,7 +25,7 @@
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
 #include "../Objects/ObjectLayoutAccess.h"
-#include "../Pages/PagesEngine.h"
+#include "../Functions/FunctionEngine.h"
 #include "../Records/RecordEngine.h"
 #if !DEDICATED
 #include "../Career/CareerEngine.h"
@@ -141,10 +142,10 @@ void send(int player, unsigned int block, const std::string& text)
 
 Rules inForce()
 {
-    Rules now = s.rules;
-    now.numbers = now.numbers && serverSettings && serverSettings->m_hitIndicator && pages::feature("damageNumbers");       // no mark on a hit: no number either
-    if (!pages::feature("killerView"))
-        now.view = 0;
+    Rules now;
+    now.numbers = functions::on(functions::CombatDamageNumbers) && serverSettings && serverSettings->m_hitIndicator;        // no mark on a hit: no number either
+    now.view = static_cast<int>(functions::number(functions::CombatKillerView));
+    now.panel = functions::on(functions::CombatKillerPanel);
     return now;
 }
 
@@ -200,7 +201,6 @@ void dies(const Death& death, double now)
 
 } // anonymous namespace
 
-Rules& rules() { return s.rules; }
 std::string nameOf(world::IObject* weapon, world::IObject* vehicle) { return named(weapon, vehicle); }
 
 void took(world::IObject& owner, world::IArmorGLComp& armor, float before, world::IPlayer* attacker, world::IObject* weapon, world::IObject* vehicle, const Vec3& position, bool blast,
@@ -281,14 +281,17 @@ void took(world::IObject& owner, world::IArmorGLComp& armor, float before, world
 #if !DEDICATED
         career::killed(*attacker, *one, weapon, vehicle, blast);        // docs/career.md
 #endif
-        if (one == attacker || one->getIsAIPlayer())
+        const Rules now = inForce();
+        if (one == attacker || one->getIsAIPlayer() || (!now.panel && !now.view))
             continue;
         Death death;
         death.by = attacker->getId();
-        death.life = lifeOf(*attacker);
-        death.got = s.log.between(attacker->getId(), one->getId());
-        death.gave = s.log.between(one->getId(), attacker->getId());
-        const Rules now = inForce();
+        if (now.panel)                          // else no more than whom he may look at: it tells of an enemy
+        {
+            death.life = lifeOf(*attacker);
+            death.got = s.log.between(attacker->getId(), one->getId());
+            death.gave = s.log.between(one->getId(), attacker->getId());
+        }
         Gaze look;
         look.killer = death.by;
         look.seconds = now.view;
@@ -310,7 +313,7 @@ void step()
         return;
     const double now = clock();
     const Rules force = inForce();
-    if (force.numbers != s.said.numbers || force.view != s.said.view)
+    if (force.numbers != s.said.numbers || force.view != s.said.view || force.panel != s.said.panel)
         s.greeted.clear();
     s.said = force;
     for (world::IPlayer* const player : world::playerManager->getPlayers())
@@ -433,6 +436,7 @@ double now() { return clock(); }
 const Rules& told() { return s_here.rules; }
 const std::vector<Number>& numbers() { return s_here.numbers.all(); }
 const Loss& loss() { return s_here.loss; }
+bool panel() { return s_here.rules.panel; }
 const Death& death() { return s_here.death; }
 Killer& killer() { return s_here.killer; }
 
@@ -456,6 +460,7 @@ void joins()
     s_here = Here();
     s_here.rules.numbers = false;               // a server that does not speak of it does not have it
     s_here.rules.view = 0;
+    s_here.rules.panel = false;
 }
 
 void levelEnds()
@@ -491,6 +496,8 @@ static void readRules()
         if (what == "combat.loss" && words >> colour[0] >> colour[1] >> colour[2])
             for (int i = 0; i < 3; ++i)
                 hud::healthLoss().colour[i] = (std::max)(0.0f, (std::min)(1.0f, colour[i]));
+        else if (!what.empty() && what != "rem")
+            modlog::wrong("Combat: %s: \"%s\": it knows Combat.loss <red> <green> <blue>, each from 0 to 1", rules, line.substr(0, line.find('\r')).c_str());
     }
 }
 
@@ -519,7 +526,7 @@ void frame()
         s_here.loss.step(life, now);
     s_here.lived = lives;
     bar.late = s_here.loss.late();
-    bar.shows = lives && pages::feature("healthLoss") && chosen("field.hurt") != "never";
+    bar.shows = lives && functions::on(functions::HudHealthLoss) && chosen("field.hurt") != "never";
     s_here.killer.step(now, s_here.rules.view, lookNamed(chosen("field.killer")), player && player->getIsAlive() && player->getIsManDown());
     hitsound::step();
 }

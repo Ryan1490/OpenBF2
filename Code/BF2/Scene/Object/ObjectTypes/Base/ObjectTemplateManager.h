@@ -44,6 +44,11 @@ public:
         ~OfItsOwn();
     };
     unsigned int getTemplateCount() const { return m_objectTemplateIdCounter; }        // of the others
+    static bool  isOfItsOwn(unsigned int id);
+
+    // [CHOSEN, not recovered] docs/command-assets.md, "Add one". ObjectTemplate.create CommanderAsset <name>: a RemoteControlledObject with a number of its
+    // own. Battlefield 2 1.50 has no such class and makes nothing of the line, so all other templates have the same numbers for everybody, whoever has the file.
+    static const char* const kCommanderAsset;
 
     // IBase quartet, slots +0x00..+0x0C
     virtual void  addRef();                                          // +0x00

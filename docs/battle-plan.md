@@ -65,4 +65,4 @@ part arrow 1 0 0 100 -180
 `plan <version> <number of the step for when it goes wrong, -1: none> <name>`, `step <signal|taken|lost|delay|placed|spotted> <control point> <seconds>`, `part <tool> <squad, 0: all> <x z> ...` in metres.
 A plan of the mod is not changed: what a player draws on it becomes one of his own.
 
-`pageBuilder.setFeature battlePlan 0` takes all of it away.
+All of it is there with `openbf2.command.plans`, [a line of the mod](mod-functions.md).

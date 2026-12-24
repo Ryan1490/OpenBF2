@@ -56,7 +56,7 @@ screen still covers a wider one (`GeomMisc/MenuRend/HudScreenFit.h`). A line of 
 is drawn on its own, and goes where the first one went. On the screen the HUD was made for nothing changes, and neither do
 mods without the parameter. AIX's markers, which its shader leaves alone, are left alone here as well.
 
-`openbf2.hud.fitScreen 0` keeps the mod's own factor.
+`openbf2.hud.fitScreen 1` does all this, for a player who wants it (*Options*, *Interface in the screen's format*) or by a line of the mod in its `openbf2.con`. 0, without either: the mod's own factor.
 
 ## Implementation contracts
 

@@ -150,17 +150,18 @@ void wire()
     Rules rules, told;
     rules.numbers = false;
     rules.view = -1;
+    rules.panel = true;
     std::vector<Hit> hits;
     Hit hit = shot(1, 2, 34.4f, 5.0, Head);
     hit.x = -512.25f;
     hit.y = 31.0f;
     hit.z = 1024.5f;
     const std::string text = write(rules, { hit, shot(1, -1, 250.0f, 5.0, Machine | Blast) });
-    check(read(text, told, hits) && !told.numbers && told.view == -1 && hits.size() == 2, "the rules and two hits");
+    check(read(text, told, hits) && !told.numbers && told.view == -1 && told.panel && hits.size() == 2, "the rules and two hits");
     check(hits[0].to == 2 && std::fabs(hits[0].damage - 34.4f) < 0.06f && hits[0].flags == Head && std::fabs(hits[0].x + 512.25f) < 0.06f && std::fabs(hits[0].z - 1024.5f) < 0.06f && hits[1].to == -1, "as they were sent");
     hits.clear();
     check(!read("hello", told, hits) && !read("", told, hits) && hits.empty(), "what is no such text changes nothing");
-    check(read("v 2\nnew thing 5\nhit 3\nhit a b c\nhit 3 9 -5 0 1 1 1\nrules 1 900\n", told, hits) && hits.empty() && told.numbers && told.view == 60, "nor do lines that nobody knows or that are broken");
+    check(read("v 2\nnew thing 5\nhit 3\nhit a b c\nhit 3 9 -5 0 1 1 1\nrules 1 900\n", told, hits) && hits.empty() && told.numbers && told.view == 60 && !told.panel, "nor do lines that nobody knows or that are broken");
     std::string flood = "v 1\n";
     for (int i = 0; i < 5000; ++i)
         flood += "hit 3 9 5 0 1 1 1\n";

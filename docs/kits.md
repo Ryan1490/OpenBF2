@@ -65,9 +65,9 @@ A wish belongs to one army and one class, and lasts until the level ends.
 
 ## The page of the spawn
 
-*Spawn screen* in the options, *Interface* (`page.spawn`), puts a page of ours in place of the one that the mod draws with its HUD
-(`Menu/Modern/pages/spawn.rml`, `spawn.rcss`). It is the default, and that of the mod is one choice away. It shows the classes, the kit with one
-box for each place, what may go there, the map card with the places to come in, the squad, and the time that is left. What a player takes is kept
+With `openbf2.pages.spawn` in the mod, a page of ours stands in place of the one that the mod draws with its HUD (`Menu/Modern/pages/spawn.rml`,
+`spawn.rcss`), whether the mod has our main menu or one of its own. *Spawn screen* in the options, *Interface* (`page.spawn`), brings that of the mod back. It shows the classes, the kit with one
+box for each place, what may go there, the map card with the places to come in, the squad, and the time that is left. Icons of a mod that are black shapes, for a light HUD, get the colour of the words. What a player takes is kept
 in `OpenBF2Kits.txt` of his profile, by the name of the kit, and under `<kit>#unlocks` where nothing is exchanged.
 
 - The place where he was last is chosen when the page opens, or else the first one that is open. A place that is lost gives way to another.
@@ -142,7 +142,7 @@ told where a place is on the map to a few metres, and not how high: the ground t
   that of his eyes, not of the camera he uses, which for a bot is metres behind him. On somebody else's server the
   client says at whom he looks (data block `KITV`), and the server sends what is around that mate as long as the one who asks waits to come in,
   the mate lives and both are in the same squad. It asks itself each time, and `openbf2.kits.squadView 0` refuses, as does a mod
-  with `pageBuilder.setFeature mateCamera 0`; the pages of the clients know it and do not offer the view. Bots can be looked at like people.
+  without `openbf2.squads.cameras`; the pages of the clients know it and do not offer the view. Bots can be looked at like people.
 - From one to the other the view glides for 0.8 s when it is no farther than 80 m and nothing is in the way. Otherwise one picture gives way to
   the next. *No animations* leaves out both, and the slow sway.
 - **Into the soldier** (`spawn.enters`): when he comes in, the view goes from there to his eyes in 0.75 s. He can move and shoot from the first
@@ -154,13 +154,13 @@ A press on a place of the kit opens what may go there, and the thing itself stan
 the mouse turns it, the wheel brings it nearer (`spawn.view`, on by default). It is made on his computer alone, from the template that he would come in
 with (`kits::variantOf`), and drawn as the weapon in the hands of a soldier is: after the world and in front of it, in the light of the place that is
 behind the page and of two lamps of its own (`WeaponShow`, `kShownField`). It gets no updates, no collision and no number, so a server knows nothing of it. How it stands is worked out by `WeaponStand`:
-it turns about its middle, is as large as it is beside other things, and always fits into the block `show` of the page, which a mod or the player can put somewhere else. `pageBuilder.setFeature
-weaponView 0` does without it.
+it turns about its middle, is as large as it is beside other things, and always fits into the block `show` of the page, which a mod or the player can put somewhere else. It takes
+`openbf2.spawn.weaponView`, [a line of the mod](mod-functions.md).
 
 
 ## Bots
 
-Where a kit may be put together, bots take part (`openbf2.kits.bots`, on by default). A bot chooses among the guns that are offered at the places
+Where a kit may be put together, bots take part (`openbf2.kits.bots`, [a line of the mod](mod-functions.md)). A bot chooses among the guns that are offered at the places
 where he has one anyway, his own twice as often as any other (`drawn`). A gun is a weapon that the bots of the mod know (`aiTemplate`) and whose
 shots neither heal nor stick nor hurt around them when they hit (`detonation.explosionDamage` above 5; mods give bullets a blast without damage,
 to keep heads down). Bags, tools, launchers and grenades stay as they are, because what a bot does with them hangs on his class.

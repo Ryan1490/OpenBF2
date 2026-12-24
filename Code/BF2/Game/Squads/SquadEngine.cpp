@@ -17,7 +17,7 @@
 #include "../IGame.h"
 #include "../IGameLogic.h"
 #include "../Objects/IPlayer.h"
-#include "../Pages/PagesEngine.h"
+#include "../Functions/FunctionEngine.h"
 
 #include <algorithm>
 #include <cstdlib>
@@ -41,7 +41,6 @@ const double kWaits = 60.0;                     // seconds that a squad waits fo
 
 struct Server
 {
-    Rules               rules;
     Leads               leads;
     Quiet               quiet;
     Removals            removals;
@@ -79,19 +78,31 @@ unsigned int handsOf(world::IPlayer& player)
     return (sum ^ now.m_flag) * 16777619u;
 }
 
+// Of the matches of this server. Without a line of the mod nobody is named and nobody replaced.
+Rules rulesNow()
+{
+    Rules rules;
+    rules.change = static_cast<int>(functions::number(functions::SquadsNameAgain));
+    rules.spawn = static_cast<int>(functions::number(functions::SquadsSpawnAfter));
+    rules.idle = static_cast<int>(functions::number(functions::SquadsIdleLeader));
+    return rules;
+}
+
 Lead leadFor(world::IPlayer& player, double now)
 {
+    const Rules rules = rulesNow();
     Lead lead;
-    lead.speaks = pages::feature("squadLead");
+    lead.names = rules.change > 0;
+    lead.speaks = lead.names || rules.idle > 0;
     lead.lies = serverSettings ? (std::max)(0, static_cast<int>(serverSettings->getManDownTime() + 0.5f)) : 0;
     const Squad squad = squadOf(player);
     const int leader = squad.number ? manager()->getSquadLeader(squad.team, squad.number) : -1;
     world::IPlayer* const chief = playerOf(leader);
     if (!chief)
         return lead;
-    lead.change = s.leads.untilChange(s.rules, now, squad, leader);
-    lead.spawn = s.leads.untilSpawn(s.rules, now, squad, leader);
-    lead.idle = chief != &player && !chief->getIsAIPlayer() && s.rules.idle > 0 && s.quiet.since(leader, now) >= s.rules.idle;
+    lead.change = s.leads.untilChange(rules, now, squad, leader);
+    lead.spawn = s.leads.untilSpawn(rules, now, squad, leader);
+    lead.idle = chief != &player && !chief->getIsAIPlayer() && rules.idle > 0 && s.quiet.since(leader, now) >= rules.idle;
     return lead;
 }
 
@@ -102,7 +113,7 @@ void tell(world::IPlayer& player, double now)
 {
     const Lead lead = leadFor(player, now);
     const std::map<int, Told>::iterator last = s.told.find(player.getId());
-    if (last != s.told.end() && last->second.team == player.getTeam() && last->second.squad == player.getSquadId() && last->second.lead.speaks == lead.speaks
+    if (last != s.told.end() && last->second.team == player.getTeam() && last->second.squad == player.getSquadId() && last->second.lead.speaks == lead.speaks && last->second.lead.names == lead.names
         && last->second.lead.idle == lead.idle && last->second.lead.lies == lead.lies && std::abs(rest(last->second.lead.change, last->second.at, now) - lead.change) <= 1
         && std::abs(rest(last->second.lead.spawn, last->second.at, now) - lead.spawn) <= 1)
         return;
@@ -125,7 +136,8 @@ void tell(world::IPlayer& player, double now)
 
 void judge(world::IPlayer& player, const Wish& wish)
 {
-    if (!judges() || !pages::feature("squadLead") || player.getIsAIPlayer() || !player.getSquadId())
+    const Rules rules = rulesNow();
+    if (!judges() || (wish.what == Wish::Take ? rules.idle : rules.change) <= 0 || player.getIsAIPlayer() || !player.getSquadId())
         return;
     const double now = clock();
     const Squad squad = squadOf(player);
@@ -133,11 +145,11 @@ void judge(world::IPlayer& player, const Wish& wish)
     Answer answer = Answer::NotMember;
     int next = player.getId();
     if (wish.what == Wish::Take)
-        answer = s.leads.take(s.rules, now, squad, leader, next, true, s.quiet.since(leader, now));
+        answer = s.leads.take(rules, now, squad, leader, next, true, s.quiet.since(leader, now));
     else if (world::IPlayer* const to = playerOf(wish.player))
     {
         next = wish.player;
-        answer = s.leads.name(s.rules, now, squad, leader, player.getId(), next,
+        answer = s.leads.name(rules, now, squad, leader, player.getId(), next,
                               to->getTeam() == squad.team && to->getSquadId() == squad.number, to->getIsAIPlayer() && !command::serves());
     }
     if (answer == Answer::Yes)
@@ -164,8 +176,6 @@ bool comes(world::IPlayer& bot, const Squad& squad)
 }
 
 } // anonymous namespace
-
-Rules& rules() { return s.rules; }
 
 bool calls(int team, int number, int player)
 {
@@ -217,7 +227,7 @@ void invited(int team, int squad, int player)
 
 bool holdsBack(world::IPlayer& leader)
 {
-    if (!judges() || s.leads.untilSpawn(s.rules, clock(), squadOf(leader), leader.getId()) == 0)
+    if (!judges() || s.leads.untilSpawn(rulesNow(), clock(), squadOf(leader), leader.getId()) == 0)
         return false;
     s.held.insert(leader.getId());
     return true;
@@ -263,7 +273,7 @@ void step()
     for (std::set<int>::iterator at = s.held.begin(); at != s.held.end();)
     {
         world::IPlayer* const leader = playerOf(*at);
-        if (leader && leader->getIsSquadLeader() && s.leads.untilSpawn(s.rules, now, squadOf(*leader), *at) > 0)
+        if (leader && leader->getIsSquadLeader() && s.leads.untilSpawn(rulesNow(), now, squadOf(*leader), *at) > 0)
         {
             ++at;
             continue;

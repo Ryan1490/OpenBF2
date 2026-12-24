@@ -1,6 +1,7 @@
 #include "VoipOnOffEvent.h"
 
 #include "../IGame.h"                            // isPlayingDemo, queryInterface
+#include "../Common/ClientEventRefusal.h"
 #include "../IGameServer.h"                      // updatePlayersVoipStatusOnAllClients
 #include "../GameLogic/Player.h"                 // setVoipEnabled - the +0x290 slot
 #include "../../Core/Ids.h"                      // IID_IGameServer
@@ -48,8 +49,12 @@ void VoipOnOffEvent::executeClient()
 // connected client. Nothing is written to a Player here.
 // THE packet'S player ID IS passed through unchecked - the connection id is never read. A client
 // can therefore announce anybody's VOIP status. Reproduced.
-bool VoipOnOffEvent::executeServer(int /*connectionId*/)
+bool VoipOnOffEvent::executeServer(int connectionId)
 {
+    static bool reported = false;                // [CHOSEN, not recovered] docs/retail-fixes.md, "A client speaks for its own player only"
+    if (!speaksForHimself(reported, "VoipOnOffEvent::executeServer", connectionId, m_playerId))
+        return true;
+
     IGameServer* server = static_cast<IGameServer*>(game->queryInterface(IID_IGameServer));
     if (!server)
         return false;

@@ -89,9 +89,9 @@ All of them go up to 3600. The page *Create a match* has the last one for a matc
 |---|---|---|
 | a player | *Options, Interface* | `field.level`, `field.squad`, `field.key` |
 | a player | *Arrange this page* | where the blocks of the page of the squad stand |
-| a mod | `pageBuilder.setFeature squadPage 0` | no page of the squad, and no tabs |
-| a mod | `pageBuilder.setFeature squadList 0` | nothing at the side of the screen |
-| a mod | `pageBuilder.setFeature squadLead 0` | nobody is named or replaced; on the server |
+| a mod | `openbf2.pages.squad` | the page of the squad, and the tabs |
+| a mod | `openbf2.hud.squadList` | his squad at the side of the screen |
+| a mod | `openbf2.squads.nameAgain`, `openbf2.squads.idleLeader` | leaders are named and replaced, and after how many seconds; on the server |
 | a mod | `Menu/Pages/squad.con`, `Menu/Pages/field.con` | place, size, colours and letters of every block ([pages](pages.md)) |
 
 None of it needs Python or a file of the mod.

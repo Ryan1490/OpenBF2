@@ -15,6 +15,7 @@
 #include "ModernMenuRenderer.h"
 #include "ModernMenuStyle.h"
 #include "../MenuViewport.h"
+#include "../../Game/Pages/PageContents.h"
 #include "../../Game/Pages/PageSheets.h"
 
 #include <RmlUi/Core.h>
@@ -101,7 +102,7 @@ public:
     bool LogMessage(Rml::Log::Type type, const Rml::String& message) override
     {
         if (type == Rml::Log::LT_ERROR || type == Rml::Log::LT_WARNING || type == Rml::Log::LT_ASSERT)
-            m_backend.log(message);
+            m_backend.wrong(message);
         return true;
     }
 
@@ -120,8 +121,10 @@ private:
     double   m_time = 0.0, m_last = seconds();
 };
 
-// "page:/<name>" in the first folder that has it, "game:<path>" a file of the game or its archives. What the chosen style brings
-// itself goes before that: its styles/<style>/home.rml is used in place of home.rml.
+const char kOfMod[] = "Menu/Pages/";                    // in the mod or its archives: a file there goes before ours of that name
+
+// "page:/<name>" in Menu/Pages of the mod or else in the first folder that has it, "game:<path>" a file of the game or its archives. What the
+// chosen style brings itself goes before that: its styles/<style>/home.rml is used in place of home.rml.
 class PageFiles : public Rml::FileInterface
 {
 public:
@@ -130,13 +133,33 @@ public:
     std::string find(const std::string& name) const
     {
         for (const std::string& within : { "styles/" + m_folder + "/", std::string() })
+        {
+            if (m_folder.empty() && !within.empty())
+                continue;
+            if (m_game.hasFile(kOfMod + within + name))
+                return "game:" + (kOfMod + within + name);
             for (const std::string& folder : m_folders)
-                if ((!m_folder.empty() || within.empty()) && GetFileAttributesA((folder + "/" + within + name).c_str()) != INVALID_FILE_ATTRIBUTES)
+                if (GetFileAttributesA((folder + "/" + within + name).c_str()) != INVALID_FILE_ATTRIBUTES)
                     return folder + "/" + within + name;
+        }
         return std::string();
     }
-    static bool whole(const std::string& path, std::string& data)
+    // Each file of that name, ours first: of what adds up, as the texts and the names of the blocks.
+    std::vector<std::string> each(const std::string& name) const
     {
+        std::vector<std::string> all;
+        for (std::size_t i = m_folders.size(); i-- > 0;)
+            if (GetFileAttributesA((m_folders[i] + "/" + name).c_str()) != INVALID_FILE_ATTRIBUTES)
+                all.push_back(m_folders[i] + "/" + name);
+        if (m_game.hasFile(kOfMod + name))
+            all.push_back("game:" + (kOfMod + name));
+        return all;
+    }
+    // As find() has it.
+    bool whole(const std::string& path, std::string& data) const
+    {
+        if (path.compare(0, 5, "game:") == 0)
+            return m_game.readFile(path.substr(5), data);
         FILE* file = nullptr;
         if (path.empty() || fopen_s(&file, path.c_str(), "rb") != 0)
             return false;
@@ -213,9 +236,16 @@ private:
 };
 
 // The names of the folders below styles/ that have a style.txt, those of the mod first.
-std::vector<std::string> stylesIn(const std::vector<std::string>& folders)
+std::vector<std::string> stylesIn(const std::vector<std::string>& folders, Game& game)
 {
     std::vector<std::string> names;
+    for (std::string file : game.filesIn(std::string(kOfMod) + "styles/"))
+    {
+        std::replace(file.begin(), file.end(), '\\', '/');
+        const std::size_t slash = file.find('/');
+        if (slash != std::string::npos && file.compare(slash, std::string::npos, "/style.txt") == 0 && std::find(names.begin(), names.end(), file.substr(0, slash)) == names.end())
+            names.push_back(file.substr(0, slash));
+    }
     for (const std::string& folder : folders)
     {
         WIN32_FIND_DATAA found;
@@ -242,7 +272,7 @@ unsigned long long newestWriteTime(const std::vector<std::string>& folders, cons
 {
     unsigned long long newest = 0;
     for (const std::string& folder : folders)
-        for (const std::string& pattern : { std::string("/*.r*"), std::string("/*.txt"), std::string("/texts/*.txt"), "/styles/" + style + "/*.*" })
+        for (const std::string& pattern : { std::string("/*.r*"), std::string("/*.txt"), std::string("/*.con"), std::string("/texts/*.txt"), "/styles/" + style + "/*.*" })
         {
             WIN32_FIND_DATAA found;
             const HANDLE search = FindFirstFileA((folder + pattern).c_str(), &found);
@@ -333,11 +363,7 @@ bool same(const ShownRow& a, const ShownRow& b)
 
 bool same(const ShownColumn& a, const ShownColumn& b) { return same(a.rows, b.rows); }
 
-const char* const kTabs[] = { "display", "graphics", "sound", "controls", "game", "hud", "maps", "menu" };
-
-// The colours that are offered at one click; every other one can be mixed.
-const char* const kSwatches[] = { "4da3ff", "6fd6ff", "4fd0c8", "5fd38a", "b6d94c", "ffe14d", "ffb454", "ff8f45", "ff746b", "ff7ab8", "b492ff",
-                                  "8f9dff", "e9eef5", "a4b0c0", "3a4452", "0c1016" };
+using dice::hfe::pages::contents;
 
 class UiImpl : public Ui
 {
@@ -543,10 +569,11 @@ public:
     void readNames()
     {
         m_names = dice::hfe::pages::Names();
-        for (const std::string& folder : m_folders)
+        std::vector<std::string> files = m_files.each("blocks.txt");
+        for (std::size_t i = files.size(); i-- > 0;)
         {
             std::string text;
-            PageFiles::whole(folder + "/blocks.txt", text);
+            m_files.whole(files[i], text);
             m_names.read(text);
         }
     }
@@ -561,7 +588,7 @@ public:
         const dice::hfe::pages::Page page = dice::hfe::pages::arranged(rml, name, m_shape, m_names, *m_book, [this](const std::string& text) { return words(text); }, m_outlined,
             [this](const std::string& node, double& wide, double& high) { return m_game.hudGroup(node, wide, high); }, m_backend.layout(), m_arranges);
         for (const std::string& complaint : page.complaints)
-            m_backend.log("Menu/Pages: " + complaint);
+            m_backend.wrong("Menu/Pages: " + complaint);
         if (page.text == rml)
             return;
         // "$accent" in what the mod says is a colour of the style, as in our own sheets
@@ -809,11 +836,11 @@ public:
         m_byMouse = false;
         if (key == Key::NextTab || key == Key::PreviousTab)
         {
-            const int count = static_cast<int>(sizeof(kTabs) / sizeof(kTabs[0]));
-            int place = 0;
-            while (place < count - 1 && m_tab != kTabs[place])
-                ++place;
-            return chooseTab(kTabs[(place + (key == Key::NextTab ? 1 : count - 1)) % count]);
+            const std::vector<std::string> tabs = contents().list("options.tabs");
+            const int count = static_cast<int>(tabs.size()), place = static_cast<int>(std::find(tabs.begin(), tabs.end(), m_tab) - tabs.begin()) % std::max(1, count);
+            if (count > 1)
+                chooseTab(tabs[(place + (key == Key::NextTab ? 1 : count - 1)) % count]);
+            return;
         }
         if (key == Key::Accept && m_shown.confirming)
             return m_backend.confirm(true);
@@ -977,14 +1004,21 @@ private:
     // One text per line: "name | text", for a setting "name | label | help".
     void readTexts(const std::string& name)
     {
-        Rml::String all;
-        if (!m_files.LoadFile(name, all))
-            return;
+        for (const std::string& file : m_files.each(name))      // those of the mod over ours: it need not have them all
+        {
+            std::string all;
+            m_files.whole(file, all);
+            takeTexts(all);
+        }
+    }
+
+    void takeTexts(const std::string& all)
+    {
         size_t at = all.compare(0, 3, "\xEF\xBB\xBF") == 0 ? 3 : 0;
         while (at < all.size())
         {
             size_t end = all.find('\n', at);
-            if (end == Rml::String::npos)
+            if (end == std::string::npos)
                 end = all.size();
             std::string line = all.substr(at, end - at);
             at = end + 1;
@@ -1289,12 +1323,13 @@ private:
     void findStyles()
     {
         m_styles.clear();
-        for (const std::string& name : stylesIn(m_folders))
+        for (const std::string& name : stylesIn(m_folders, m_game))
         {
             Style style;
             std::string lines;
-            for (size_t i = 0; i < m_folders.size() && lines.empty(); ++i)
-                PageFiles::whole(m_folders[i] + "/styles/" + name + "/style.txt", lines);
+            const std::vector<std::string> files = m_files.each("styles/" + name + "/style.txt");
+            if (!files.empty())
+                m_files.whole(files.back(), lines);
             style.read(lines);
             m_styles.emplace_back(name, style);
         }
@@ -1312,8 +1347,9 @@ private:
     // change that style, so that a mod can have its colours without a folder of its own.
     std::string defaultStyle(std::string& lines) const
     {
-        for (size_t i = 0; i < m_folders.size() && lines.empty(); ++i)
-            PageFiles::whole(m_folders[i] + "/style.txt", lines);
+        const std::vector<std::string> files = m_files.each("style.txt");
+        if (!files.empty())
+            m_files.whole(files.back(), lines);
         Style named;
         named.read(lines);
         return named.line("style", "modern");
@@ -1515,13 +1551,16 @@ private:
         m_shown.rows.swap(rows);
 
         std::vector<ShownName> tabs, chips, swatches;
-        for (const char* name : kTabs)
-            tabs.push_back({ name, text(std::string("tab.") + name), m_tab == name });
+        const std::vector<std::string>& there = contents().list("options.tabs");
+        if (!there.empty() && std::find(there.begin(), there.end(), m_tab) == there.end())
+            m_tab = there[0];                   // the mod has taken away the one that was open
+        for (const std::string& name : there)
+            tabs.push_back({ name, text("tab." + name), m_tab == name });
         putAll(m_shown.tabs, tabs, "tabs");
         put(m_shown.tabName, Rml::String(text("tab." + m_tab)), "tabName");
         put(m_shown.tabHelp, Rml::String(textOrNothing("tab." + m_tab + ".help")), "tabHelp");
-        for (const char* colour : kSwatches)
-            swatches.push_back({ std::string("#") + colour, "", false });
+        for (const std::string& colour : contents().list("options.colours"))
+            swatches.push_back({ "#" + colour, "", false });
         putAll(m_shown.swatches, swatches, "swatches");
         if (m_tab == "graphics")
         {
@@ -1591,11 +1630,7 @@ private:
             auto known = m_previews.find(name);
             if (known == m_previews.end())
             {
-                std::string data;
-                bool there = false;
-                for (std::size_t i = 0; i < m_folders.size() && !there; ++i)
-                    there = PageFiles::whole(m_folders[i] + "/previews/" + name + ".jpg", data);
-                known = m_previews.emplace(name, there).first;
+                known = m_previews.emplace(name, !m_files.find("previews/" + name + ".jpg").empty()).first;
             }
             if (known->second)
                 return "image( \"page:/previews/" + name + ".jpg\" contain center top )";
@@ -1730,7 +1765,7 @@ private:
                 beginToArrange();
         }
         else if (!m_missing)
-            m_backend.log(file + " cannot be read");
+            m_backend.wrong(file + " cannot be read");
         m_missing = !m_document;
         m_arranges = false;
         m_nextRefresh = 0;
@@ -1766,6 +1801,12 @@ private:
         m_worn = styleNamed(m_style) ? *styleNamed(m_style) : Style();
         if (!chosen)
             m_worn.read(lines + "\n" + (m_book ? m_book->look() : std::string()));
+        for (const dice::hfe::pages::Line& line : m_book ? m_book->lines() : std::vector<dice::hfe::pages::Line>())
+        {
+            const std::string meant = line.command == "setColor" ? Style::nearColour(line.words[0]) : std::string();
+            if (!meant.empty())                 // another name can be one of the mod's own, for its own sheets
+                m_backend.wrong(line.where + ": pageBuilder.setColor: there is no " + line.words[0] + " in our pages; did you mean " + meant + "?");
+        }
         m_worn.setPalette(wanted.palette);
         for (const auto& colour : wanted.colours)
             m_worn.setColour(colour.first, colour.second);
@@ -1820,6 +1861,7 @@ private:
         if (newest == m_written)
             return;
         m_written = newest;
+        m_backend.readAgain();
         readNames();
         findStyles();
         wearLook(true);
@@ -1838,29 +1880,29 @@ private:
                 continue;
             m_styleFonts[key] = loadFont("game:" + font.file, font.bold ? Rml::Style::FontWeight::Bold : Rml::Style::FontWeight::Normal, font.family.c_str(), false);
             if (!m_styleFonts[key])
-                m_backend.log("Menu/Pages: no font can be read from " + font.file);
+                m_backend.wrong("Menu/Pages: no font can be read from " + font.file);
         }
     }
 
-    // One family, "Interface": Segoe UI as Windows has it, else the free font that comes with the pages. Windows' font is
-    // read where it is, never copied.
+    // One family, "Interface": Segoe UI as Windows has it, else the free font that comes with the pages, as contents.con says. Windows' font
+    // is read where it is, never copied.
     bool loadFonts()
     {
-        char windows[MAX_PATH] = "";
-        GetWindowsDirectoryA(windows, MAX_PATH);
-        const std::string system = std::string(windows) + "/Fonts/";
-        loadFont(system + "seguisym.ttf", Rml::Style::FontWeight::Normal, "Symbols");      // the star of a favourite
-        if (loadFont(system + "segoeui.ttf", Rml::Style::FontWeight::Normal)
-            && loadFont(system + "seguisb.ttf", Rml::Style::FontWeight::Bold))
-            return true;
-        return loadFont(m_files.find("fonts/RobotoCondensed-Regular.ttf"), Rml::Style::FontWeight::Normal)
-            && loadFont(m_files.find("fonts/RobotoCondensed-SemiBold.ttf"), Rml::Style::FontWeight::Bold);
+        const auto load = [this](const std::string& name, Rml::Style::FontWeight weight, const char* family = "Interface") {
+            const std::string windows = "windows:";
+            char folder[MAX_PATH] = "";
+            GetWindowsDirectoryA(folder, MAX_PATH);
+            return loadFont(name.compare(0, windows.size(), windows) == 0 ? std::string(folder) + "/Fonts/" + name.substr(windows.size()) : m_files.find(name), weight, family);
+        };
+        load(contents().word("page.fontSigns"), Rml::Style::FontWeight::Normal, "Symbols");        // the star of a favourite
+        return (load(contents().word("page.font"), Rml::Style::FontWeight::Normal) && load(contents().word("page.fontBold"), Rml::Style::FontWeight::Bold))
+            || (load(contents().word("page.fontElse"), Rml::Style::FontWeight::Normal) && load(contents().word("page.fontElseBold"), Rml::Style::FontWeight::Bold));
     }
 
     bool loadFont(const std::string& path, Rml::Style::FontWeight weight, const char* family = "Interface", bool forOthers = true)
     {
         std::string data;
-        if (path.compare(0, 5, "game:") == 0 ? !m_game.readFile(path.substr(5), data) : !PageFiles::whole(path, data))
+        if (!m_files.whole(path, data))
             return false;
         m_fonts.emplace_back(data.begin(), data.end());
         const std::vector<char>& font = m_fonts.back();
@@ -1901,7 +1943,7 @@ private:
     bool                               m_arrangeNext = false;   // he has pressed the button on it
     unsigned                           m_laid = 0;
     Shown                              m_shown;
-    Rml::String                        m_tab = kTabs[0];
+    Rml::String                        m_tab = "display";
     std::string                        m_forgets;               // the tab whose "back" has been pressed once
     double                             m_forgetsUntil = 0.0;
     std::map<std::string, bool>        m_previews;              // the pictures that are there

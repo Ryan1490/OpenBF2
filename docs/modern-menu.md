@@ -18,7 +18,7 @@ its way into the frame.
 
 `page.menu` in the player's file is `modern` or `original`; the main menu and the options page both change it. A mod whose
 own Flash menu does more than the retail one keeps it with `original`. `OPENBF2_GRAPHICS_SETTINGS=0`, a missing page or a font that cannot
-be read give the original menu too.
+be read give the original menu too. The page of the spawn and those beside it have a setting and a line of the mod of their own ([kits](kits.md)): they are there with either menu.
 
 `MainMenuLogic` and `BetweenRoundsLogic` still exist and hold the Flash movie. While ours has the screen they neither draw
 nor, for the main menu, run it (`modern::replacesMenu`). Two things that only the movie's script did are done here: the

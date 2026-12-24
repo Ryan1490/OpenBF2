@@ -464,6 +464,7 @@ struct FieldKiller                          // who has killed him
 {
     bool shown = false;
     bool may = false, watches = false;      // his key takes him there; he is there
+    bool card = true;                       // and the server tells the rest of this
     int  left = -1;                         // seconds that he may still look; -1: until he is back
     std::string name, kit, squad;
     bool mate = false;                      // of his own side
@@ -600,7 +601,9 @@ struct CommandScreen
     std::vector<CardRing>      rings;
     std::vector<struct FieldMessage> log;   // what he has been told, the last one at the end
     bool jammed = false;                    // his map: docs/command-assets.md
-    bool eyes = false;                      // whether he can look through the cameras of his men now
+    bool plans = false;                     // this match has the plan of battle
+    bool looks = false;                     // and the cameras of his men,
+    bool eyes = false;                      // which he can look through now
     double sky = 0.0;                       // metres from edge to edge of what he sees live from above at its nearest; 0: he does not, and why:
     std::string skyLost;                    // "dish", "flag", "far", "dead"; empty: it is not for him
     // How far he may go from what stands of his (docs/commander.md). post 0: as far as he likes; level 2: he has everything, 1: a radio, 0: his voice.
@@ -867,7 +870,10 @@ public:
     virtual std::string version() = 0;
     virtual ShaderWork shaderWork() { return ShaderWork(); }
     virtual void sound(const std::string& name) = 0;            // Menu/MenuSounds.con
+    virtual std::vector<AssetOffer> assetsOfMod() { return std::vector<AssetOffer>(); }       // what its commanders have, whatever the map
     virtual bool readFile(const std::string& path, std::string& data) = 0;          // of the game and its archives
+    virtual bool hasFile(const std::string& path) { std::string data; return readFile(path, data); }
+    virtual std::vector<std::string> filesIn(const std::string&) { return std::vector<std::string>(); }        // and below, without that folder
 };
 
 } // namespace modernmenu

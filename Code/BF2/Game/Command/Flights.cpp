@@ -74,7 +74,7 @@ struct Flight
 
 std::vector<Flight> s_flights;
 std::vector<jam::Zone> s_zones;                     // of those that jam, for whoever asks many times a second
-int s_number = 0, s_rule = -1;
+int s_number = 0;
 double s_moved = 0.0, s_told = 0.0, s_logged = 0.0;
 std::map<int, double> s_refused;                    // when the missile of a player has last found nothing because of one
 struct Warned { int team = 0; Threat threat; };
@@ -804,17 +804,6 @@ bool jamsFor(int team, double seconds)
             return true;
     return false;
 }
-
-int jammerRule() { return s_rule; }
-void setJammerRule(int rule)
-{
-    const int wanted = rule < 0 ? -1 : rule ? 1 : 0;
-    if (wanted == s_rule)
-        return;
-    s_rule = wanted;
-    bookIsOld();
-}
-bool hasJammer() { return s_rule < 0 ? !isDedicated() : s_rule > 0; }
 
 } // namespace command
 } // namespace hfe

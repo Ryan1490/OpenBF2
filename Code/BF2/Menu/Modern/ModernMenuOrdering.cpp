@@ -29,7 +29,8 @@
 #include "../../Game/Objects/ObjectLayoutAccess.h"
 #include "../../Game/Objects/VehicleHudCompTemplate.h"
 #include "../../Game/Orders/OrderWheel.h"
-#include "../../Game/Pages/PagesEngine.h"
+#include "../../Game/Functions/FunctionEngine.h"
+#include "../../Game/Pages/PageContents.h"
 #include "../../IO/Input/PlayerInput.h"
 #include "../../IO/Network/INetworkable.h"
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
@@ -54,11 +55,24 @@ namespace ordering {
 
 namespace {
 
-const float kCounts = 230.0f;                   // of the mouse, from the middle to the rim
-const float kFar = 1000.0f;                     // metres: what the rose of the game reaches
+using pages::contents;                          // which slices the wheel has, and how far it reaches
 const int   kSquads = 9;
-const char* const kDeeds[orders::kDeeds] = { "attack", "cover", "go", "mount", "hold", "regroup", "follow", "destroy" };
-const char* const kMeans[orders::kMeans] = { "artillery", "drone", "crate", "vehicle" };
+
+// As contents.con has them.
+void dress(orders::Wheel& wheel)
+{
+    std::vector<orders::Deed> deeds;
+    std::vector<orders::Means> asks;
+    for (const std::string& name : contents().list("wheel.orders"))
+        for (int i = 0; i < orders::kDeeds; ++i)
+            if (name == orders::nameOf(static_cast<orders::Deed>(i)))
+                deeds.push_back(static_cast<orders::Deed>(i));
+    for (const std::string& name : contents().list("wheel.asks"))
+        for (int i = 0; i < orders::kMeans; ++i)
+            if (name == orders::nameOf(static_cast<orders::Means>(i)))
+                asks.push_back(static_cast<orders::Means>(i));
+    wheel.has(deeds, asks);
+}
 
 struct Seat { int number, id; bool bot; };      // of the list beside the wheel: a soldier or a squad
 
@@ -103,7 +117,7 @@ void look(world::IPlayer& player)
     world::IObject* object = 0;
     Vec3 at = { 0.0f, 0.0f, 0.0f };
     const Vec3 from = player.getVehicle()->getAbsolutePosition();
-    if (hudManager->findSpottedTarget(object, at, kFar, false))
+    if (hudManager->findSpottedTarget(object, at, static_cast<float>(contents().number("wheel.reach")), false))
     {
         s.aim.kind = orders::Aim::Ground;
         world::IObject* const root = object ? world::getRootParent(object) : 0;
@@ -172,6 +186,7 @@ void seat(world::IPlayer& player)
 
 void opens(world::IPlayer& player)
 {
+    dress(s.wheel);
     s.wheel.opens(chairOf(&player), static_cast<int>(command::drops::known().size()));      // docs/command-assets.md: one of them, or whichever the original has
     s.up = 0;
     s.fire = s.second = true;
@@ -301,7 +316,7 @@ bool gives()
         : deed >= 0 ? orders::actsOf(chair, static_cast<orders::Deed>(deed), s.aim, bots, squads) : std::vector<orders::Act>();
     static const bool s_tells = std::getenv("OPENBF2_MENU_TRACE") != 0;
     if (s_tells)
-        std::fprintf(stderr, "Orders: %s, %d thing(s) sent, aim %d side %d at %.0f/%.0f/%.0f, %d m\n", means >= 0 ? kMeans[means] : deed >= 0 ? kDeeds[deed] : "nothing",
+        std::fprintf(stderr, "Orders: %s, %d thing(s) sent, aim %d side %d at %.0f/%.0f/%.0f, %d m\n", means >= 0 ? orders::nameOf(static_cast<orders::Means>(means)) : deed >= 0 ? orders::nameOf(static_cast<orders::Deed>(deed)) : "nothing",
                      static_cast<int>(acts.size()), s.aim.kind, s.aim.side, s.aim.x, s.aim.y, s.aim.z, s.metres), std::fflush(stderr);
     for (const orders::Act& act : acts)
         send(*player, act, s.aim);
@@ -311,7 +326,7 @@ bool gives()
 bool offered()
 {
     static const int s_setting = graphics::settingNamed("field.wheel");
-    return pages::feature("orderWheel") && graphics::value(s_setting) != "original";
+    return functions::on(functions::HudOrderWheel) && graphics::value(s_setting) != "original";
 }
 
 bool key(bool down)
@@ -338,7 +353,10 @@ bool key(bool down)
 void moves(long x, long y)
 {
     if (s.wheel.isOpen())
-        s.wheel.moves(static_cast<float>(x) / kCounts, static_cast<float>(y) / kCounts);
+    {
+        const float counts = (std::max)(1.0f, static_cast<float>(contents().number("wheel.mouse")));       // from the middle to the rim
+        s.wheel.moves(static_cast<float>(x) / counts, static_cast<float>(y) / counts);
+    }
 }
 
 bool pressed(const io::PlayerInput& input, int which) { return (input.mappingFlags & (1ULL << which)) && input.inputs[which] != 0.0f; }
@@ -445,28 +463,28 @@ modernmenu::FieldWheel wheel(const std::shared_ptr<const modernmenu::MapCard>& c
     const orders::Chair chair = s.wheel.chair();
     shown.open = true;
     shown.commander = chair == orders::Commander;
-    shown.deed = s.wheel.deed();
-    shown.means = s.wheel.means();
+    shown.deed = s.wheel.slice();
+    shown.means = s.wheel.ask();
     shown.x = s.wheel.x();
     shown.y = s.wheel.y();
-    for (int i = 0; i < orders::kDeeds; ++i)
+    for (const orders::Deed deed : s.wheel.deeds())
     {
         modernmenu::FieldSlice one;
-        one.name = kDeeds[i];
-        one.off = !orders::makesSense(chair, static_cast<orders::Deed>(i), s.aim);
-        if (i == orders::Destroy && s.aim.side == 1 && (s.aim.kind == orders::Aim::Post || s.aim.kind == orders::Aim::Machine))
+        one.name = orders::nameOf(deed);
+        one.off = !orders::makesSense(chair, deed, s.aim);
+        if (deed == orders::Destroy && s.aim.side == 1 && (s.aim.kind == orders::Aim::Post || s.aim.kind == orders::Aim::Machine))
             one.name = "repair";
         shown.deeds.push_back(one);
     }
     static const int kAssets[orders::kMeans] = { command::AssetArtillery, command::AssetDrone, command::AssetCrate, command::AssetVehicle };
     const command::State& told = command::state();
-    for (int i = 0; i < orders::kMeans; ++i)
+    for (const orders::Means means : s.wheel.asks())
     {
         modernmenu::FieldSlice one;
-        one.name = kMeans[i];
+        one.name = orders::nameOf(means);
         one.off = s.aim.kind == orders::Aim::Nothing;
         for (const command::TimerState& timer : told.timers)
-            if (timer.asset == kAssets[i])
+            if (timer.asset == kAssets[means])
                 one.left = command::secondsLeft(timer.left);
         shown.meansOf.push_back(one);
     }

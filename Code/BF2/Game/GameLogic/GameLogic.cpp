@@ -19,6 +19,7 @@
 #include "../Objects/ObjectLayoutAccess.h"           // heal / replenishAmmo walk +0x3C / +0x28
 #include "../Objects/GameLogicComp/IArmorGLComp.h"    // heal's hit-point tests
 #include "../Objects/GameLogicComp/ArmorGLCompTemplate.h"   // getCanBeRepairedWhenWreck (+0x100)
+#include "../Objects/GameLogicComp/FunctionalDamage.h"   // [CHOSEN, not recovered]
 #include "../Objects/IWeaponObject.h"                 // reloadAmmoPercent (+0x80)
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // getPcos / getWeapons / getAmmoStatus
 #include "../../Physics/MaterialManager.h"             // getDamageMod (+0x58); getMaterialPtr (+0x24)
@@ -122,7 +123,9 @@
 #include "Player.h"                            // the +0xD8 kill latch (friend) + hfe::getPlayer
 #include "../GameServer/AutoControllerSeats.h"   // [CHOSEN] AIX autoController seats
 #include "../MatchRulesEngine.h"              // [CHOSEN, not recovered] docs/match-rules.md
+#include "../Functions/FunctionEngine.h"      // [CHOSEN, not recovered] docs/mod-functions.md
 #include "../Kits/KitEngine.h"                // [CHOSEN, not recovered] docs/kits.md
+#include "../Command/AssetEngine.h"           // [CHOSEN, not recovered] docs/command-assets.md
 #include "../Command/Flights.h"               // [CHOSEN, not recovered] docs/command-assets.md
 #include "../Command/CommandEngine.h"
 #include "../Command/DropVehicles.h"
@@ -214,6 +217,8 @@ bool GameLogic::unload()
     if (!isDedicated())
         g_bfSound->engine()->removeAllTriggers();
     weather::levelEnds();                                   // [CHOSEN, not recovered] docs/weather.md
+    functions::levelEnds();                                 // [CHOSEN, not recovered] docs/mod-functions.md
+    command::templatesGone();                               // [CHOSEN, not recovered] docs/command-assets.md
     tellStep("sounds");
     eventManager->postEvent(ECCore, 13, 0, 0.0f);
     tellStep("those that are told");
@@ -615,6 +620,7 @@ bool GameLogic::load(const std::string& levelPath)
                             const_cast<char*>("Loading Templates.."), 0.0f);
     runScript(std::string("Settings/ScoreManagerSetup.con"));
 
+    functions::levelBegins();                                  // [CHOSEN, not recovered] docs/mod-functions.md
     kits::levelBegins();                                       // [CHOSEN, not recovered] docs/kits.md
     matchrules::levelBegins(isServer());                       // [CHOSEN, not recovered] docs/match-rules.md
     command::drops::levelBegins();                             // [CHOSEN, not recovered] docs/command-assets.md
@@ -693,6 +699,8 @@ bool GameLogic::load(const std::string& levelPath)
     }
     weather::levelScriptsRan();                                // [CHOSEN, not recovered] docs/weather.md
     matchrules::levelScriptsRan();                             // [CHOSEN, not recovered] docs/match-rules.md
+    functions::levelScriptsRan();                              // [CHOSEN, not recovered] docs/mod-functions.md
+    kits::openUnlocks();
     command::drops::levelRan(matchrules::dropsOfMatch());      // [CHOSEN, not recovered] docs/command-assets.md
     if (m_byte1B0)
         return false;
@@ -2533,9 +2541,11 @@ void GameLogic::handleEvent(EventCategory category, unsigned int id, EventNode* 
 #if !DEDICATED
                 graphics::modScriptsBegin();                    // [CHOSEN, not recovered] docs/graphics-settings.md
 #endif
+                functions::modScripts(true);                    // [CHOSEN, not recovered] docs/mod-functions.md
                 io::mainConsole->runFullAccess(std::string("GameLogicInit.con"),
                                                empty, empty, empty, empty,
                                                empty, empty, empty, empty, out);
+                functions::modScripts(false);
 #if !DEDICATED
                 graphics::modScriptsEnd();
 #endif
@@ -3352,6 +3362,22 @@ bool GameLogic::killPlayer(world::IPlayer* player, bool a4, bool a5)
         if (!postLoopVehicle || postLoopVehicle == player->getFreeCamera())    // vt +0xA8
             break;
         game->exitVehicle(player, false, a4);                                  // IGame +0xA8
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A refused seat leaves the player where he was". The exit asks the vehicle
+        // that his body believes it rides. Should that not be his own, nothing changes, and retail asks again for ever: the
+        // body forgets the vehicle, then he leaves the body.
+        if (player->getVehicle() == postLoopVehicle)
+        {
+            for (world::IObject* walk = postLoopVehicle; walk; walk = world::object_detail::LayoutAccess::parent(walk))
+                if (world::IPlayerControlObject* const pco = static_cast<world::IPlayerControlObject*>(
+                        walk->queryInterface(world::IID_IPlayerControlObject)))
+                {
+                    pco->onExit();
+                    break;
+                }
+            game->exitVehicle(player, false, a4);
+            if (player->getVehicle() == postLoopVehicle)
+                player->setVehicle(0, -1);                                     // vt +0x4C: the free camera
+        }
     }
 
     player->setDefaultVehicle(0);                                              // vt +0xA0
@@ -3548,7 +3574,8 @@ bool GameLogic::heal(world::IObject* object, float amount, world::IPlayer* playe
     if (!armorTemplate)
         return false;
     if (armor->getHitPoints() > 0.0f || armorTemplate->getCanBeRepairedWhenWreck())   // +0x3C / +0x100
-        return armor->getMaxHitPoints() > armor->getHitPoints();             // +0x84 / +0x3C
+        return armor->getMaxHitPoints() > armor->getHitPoints()              // +0x84 / +0x3C
+            || world::functional::needsRepair(armor->getObject());       // [CHOSEN, not recovered] #4
     return false;
 }
 

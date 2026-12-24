@@ -47,6 +47,7 @@
 #include "CommonSingletonServer.h"                   // + AISingletonServerUpdater, step 3
 #include "../Brain/BrainSettings.h"   // [CHOSEN, not recovered]
 #include "../Brain/SpawnWaves.h"      // [CHOSEN, not recovered]
+#include "../AIUtils/AixSettings.h"   // [CHOSEN, not recovered]
 
 namespace dice {
 namespace hfe {
@@ -400,7 +401,11 @@ bool BF2AI::clear()
     if (BotPlacementManager::m_instance)
         delete BotPlacementManager::m_instance;
 
-    brain::spawnWaves() = 0.0f;                               // [CHOSEN, not recovered] docs/bot-waves.md
+    // [CHOSEN, not recovered] docs/mod-functions.md: the next level begins as its own files and those of the mod have it.
+    brain::spawnWaves() = 0.0f;
+    for (int layer = 0; layer < brain::kLayers; ++layer)
+        brain::advanced(static_cast<brain::Layer>(layer)) = false;
+    aixsettings::forget();
     m_initialized = false;
     return true;
 }

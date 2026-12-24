@@ -4,6 +4,7 @@
 // have been read in both shipped ports.
 
 #include "Engine.h"
+#include "../GameLogicComp/FunctionalDamage.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
 #include <typeinfo>
 #include "../../../Physics/EngineArithmetic.h"
 #include "../../../Physics/ResponseArithmetic.h"
@@ -199,6 +200,9 @@ void Engine::handleUpdate(float dt, unsigned int flags)
     IPhysicsNode* const physicsNode = static_cast<IPhysicsNode*>(
         object_detail::LayoutAccess::physicsNode(root));
 
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. What the driver asks for: two kinds of engine replace it below.
+    const float asked = m_template->m_remoteEngineInput == io::PINone ? m_rotationInput.z : m_rotationInput.x;
+
     float xRotationRatio = 0.0f;
     const int engineType = m_template->getEngineType();
     if ((engineType & 0x20) != 0 && m_engineRunning)
@@ -266,6 +270,13 @@ void Engine::handleUpdate(float dt, unsigned int flags)
         xRotationRatio = m_currentRotation.x / m_template->m_maxRotation.x;
 #endif
 
+    updatePower(dt);
+    const float engineOutput=drivePower();
+    if (requested() && std::fabs(asked)>.01f) {
+        if (functional::stopped(this,functional::Motor)) functional::failedAttempt(this,functional::Motor);
+        else if (functional::stopped(this,functional::Transmission)) functional::failedAttempt(this,functional::Transmission);
+    }
+    xRotationRatio *= functional::factor(this,functional::Steering)*engineOutput;
     if ((flags & 4u) == 0 && m_soundInput > 0.0f)
     {
 #if DEDICATED && !defined(_MSC_VER)
@@ -556,7 +567,8 @@ void Engine::updatePhysics(float dt)
             skipPropulsion = true;
         }
 
-        if (!skipPropulsion)
+        const float output=drivePower();
+        if (!skipPropulsion && output>0)
         {
             if ((engineType & 0x20) != 0)
             {
@@ -608,6 +620,7 @@ void Engine::updatePhysics(float dt)
                         forceScalar += m_template->m_spinWhenNoEngineInAir * sidewaysSpeed;
                 }
 
+                forceScalar *= output;
                 if (m_template->getPureRotational())
                 {
                     Vec3 force = scaled(forward, forceScalar * 0.5f);
@@ -710,6 +723,7 @@ void Engine::updatePhysics(float dt)
                 IPlayerControlObject* const pco = findParentPlayerControlObject(this);
                 if (pco && pco->getIsSprinting())
                     force = scaled(force, pco->getSprintFactor());
+                if (output<1) force=scaled(force,output);
                 physicsNode->addAccelerationAtAbsolutePosition(enginePosition, force);
             }
         }

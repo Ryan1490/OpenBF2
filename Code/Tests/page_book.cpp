@@ -69,7 +69,6 @@ void nothing()
     const pages::Page page = made("");
     check(page.text == kPage && page.complaints.empty(), "without a line the page is the one of OpenBF2, letter for letter");
     pages::Book book;
-    check(book.feature("mateCamera"), "everything is on that no line turns off");
     check(book.version() == 0, "nothing has been said");
 }
 
@@ -100,17 +99,18 @@ void again()
     pages::Book book;
     std::vector<std::string> wrong;
     const char* const con = "pageBuilder.showBlock classes 0\npageBuilder.page loading\npageBuilder.forWindow 2.1 0\npageBuilder.moveBlock map 10 -5.5\n"
-                            "pageBuilder.forEveryWindow\npageBuilder.setText a.b \"say \"\npageBuilder.page all\npageBuilder.setFeature mateCamera 0\n";
+                            "pageBuilder.forEveryWindow\npageBuilder.setText a.b \"say \"\npageBuilder.page all\npageBuilder.setMotion 0.5\n";
     book.begin("spawn");
     book.read(con, wrong);
     check(wrong.empty(), "all of it is understood");
     pages::Book other;
     other.read(book.text(), wrong);
     check(wrong.empty() && other.text() == book.text() && other.lines().size() == book.lines().size(), "what is written out is read back the same");
-    check(!other.feature("mateCamera") && !other.feature("MATECAMERA") && other.feature("weight"), "one feature is off, and that one alone");
+    std::string complaint;
+    check(!other.say("setFeature", Words{ "mateCamera", "0" }, complaint), "what a mod has is said in its openbf2.con, not here");
     check(has(book.text(), "pageBuilder.page spawn") && has(book.text(), "pageBuilder.forWindow 2.1 0"), "with the page and the window it counts for");
     book.clear();
-    check(book.lines().empty() && book.feature("mateCamera"), "forgotten");
+    check(book.lines().empty(), "forgotten");
 }
 
 void placed()

@@ -168,6 +168,10 @@ input selection { background-color: $accent/80; }
 .ruleLine { display: flex; align-items: center; min-height: 36dp; margin-bottom: 3dp; padding: 3dp 10dp; border-radius: 10dp; background-color: $tint/08; }
 .ruleLine:hover { background-color: $tint/14; }
 .ruleName { flex: 1 1 0; }
+.ruleLine.off, .ruleLine.off:hover { background-color: $tint/04; }
+.ruleLine.off .ruleTitle { opacity: 0.45; }
+.lacking { margin-top: 8dp; }
+.lacking .fallFold { min-height: 32dp; background-color: transparent; }
 .ruleTitle { font-size: 16dp; line-height: 19dp; color: $text; }
 .ruleAdvice { padding-right: 8dp; font-size: 12dp; line-height: 15dp; color: $warn; }
 .ruleAdvice.met { color: $faint; }

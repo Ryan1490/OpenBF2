@@ -12,64 +12,113 @@ namespace dice {
 namespace hfe {
 namespace matchrules {
 
+// What the pages offer of it is in ModernMenu/contents.con; here is what the game can do with, and what the mod has to have a line for.
 const Offer& offer(Rule rule)
 {
-    static const std::vector<int> levels = { -1, 0, 1, 2, 3, 4 }, yes = { 0, 1 };
+    static const char kMod[] = "openbf2.con", kBots[] = "ai/AIDefault.ai", kGame[] = "GameLogicInit.con";
     static const Offer offers[RuleCount] = {
-        { "level1", -1, levels },
-        { "level2", -1, levels },
-        { "brain", ModBrain, { ModBrain, BotBrain, OriginalBots } },
-        { "share", 50, { 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 75, 80, 85, 90 } },
-        { "spawnTime", 15, { 0, 5, 10, 15, 20, 30, 45, 60 } },
-        { "downTime", -1, { -1, 5, 10, 15, 20, 30, 45, 60 } },
-        { "startDelay", -1, { -1, 0, 5, 10, 15, 30, 60 } },
-        { "rounds", 0, { 0, 1, 2, 3, 5, 10 } },
-        { "hurtSoldiers", 0, yes },
-        { "hurtVehicles", 0, yes },
-        { "blastSoldiers", 0, yes },
-        { "blastVehicles", 0, yes },
-        { "mines", 0, yes },
-        { "regen", ModHealing, { ModHealing, NoHealing, HealPlayers, HealEveryone } },
-        { "regenSpeed", 100, { 50, 100, 150, 200, 300 } },
-        { "vehicles", EveryVehicle, { EveryVehicle, NoAircraft, NoArmour, OnFoot } },
-        { "vehicleDelay", 100, { 25, 50, 100, 200, 300 } },
-        { "realistic", 0, yes },
-        { "range", 100, { 50, 60, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 170, 180, 190, 200, 250, 300 } },
-        // The clear one is the sky that the map was made with, whatever it says about a weather.
-        { "weather", MapWeather, { MapWeather, FirstWeather + weather::Clear, ChangingWeather, FirstWeather + weather::Cloudy, FirstWeather + weather::Overcast,
-                                   FirstWeather + weather::Fog, FirstWeather + weather::Sandstorm,
-                                   FirstWeather + weather::LightRain, FirstWeather + weather::Rain, FirstWeather + weather::Storm,
-                                   FirstWeather + weather::LightSnow, FirstWeather + weather::Snow, FirstWeather + weather::Blizzard } },
-        { "kits", ModKits, { ModKits, ClassKits, ArmyKits, AllKits } },
-        { "idleLeader", 180, { 0, 60, 120, 180, 300, 600 } },
-        { "waitFrom", 0, yes },
-        { "unlocks", AllUnlocks, { NoUnlocks, AllUnlocks, CareerUnlocks } },
-        { "freeCamera", 1, yes },
-        { "killerView", 5, { 0, 3, 5, 10, UntilBack } },
-        { "damageNumbers", 1, yes },
-        { "waves", 0, { 0, 10, 15, 20, 30, 45, 60 } },
-        { "plans", 1, yes },
-        { "lostFlag", 0, yes },
-        { "commandRange", 0, { 0, 60, 120, 200, 300 } },
-        { "mateCameras", OverTheDish, { OverTheDish, AlwaysWatching, NeverWatching } },
-        { "commander", -1, { -1, 0, 1, 2, 3 } },
-        { "jammer", 1, yes },
-        { "paradrop", 1, yes } };
+        { "level1", -1, -1, 4, "", "" },
+        { "level2", -1, -1, 4, "", "" },
+        { "brain", ModBrain, ModBrain, OriginalBots, "aiSettings.botSystem", kBots },
+        { "share", 50, 0, 100, "", "" },
+        { "spawnTime", 15, 0, 300, "", "" },
+        { "downTime", -1, -1, 300, "", "" },
+        { "startDelay", -1, -1, 600, "", "" },
+        { "rounds", 0, 0, 99, "", "" },
+        { "hurtSoldiers", 0, 0, 1, "", "" },
+        { "hurtVehicles", 0, 0, 1, "", "" },
+        { "blastSoldiers", 0, 0, 1, "", "" },
+        { "blastVehicles", 0, 0, 1, "", "" },
+        { "mines", 0, 0, 1, "", "" },
+        { "regen", ModHealing, ModHealing, HealEveryone, "gameLogic.regenEnabled", kGame },
+        { "regenSpeed", 100, 1, 1000, "gameLogic.regenEnabled", kGame },
+        { "vehicles", EveryVehicle, EveryVehicle, OnFoot, "", "" },
+        { "vehicleDelay", 100, 1, 1000, "", "" },
+        { "realistic", 0, 0, 1, "", "" },
+        { "range", 100, 1, 1000, "", "" },
+        { "weather", MapWeather, MapWeather, FirstWeather + weather::KindCount - 1, "openbf2.weather.mode", kMod },
+        { "kits", ModKits, ModKits, AllKits, "openbf2.kits.mixing", kMod },
+        { "idleLeader", 180, 0, 3600, "openbf2.squads.idleLeader", kMod },
+        { "waitFrom", 0, 0, 1, "openbf2.kits.waitAfterDown", kMod },
+        { "unlocks", AllUnlocks, NoUnlocks, CareerUnlocks, "openbf2.kits.unlocks", kMod },
+        { "freeCamera", 1, 0, 1, "", "" },
+        { "killerView", 5, 0, UntilBack, "openbf2.combat.killerView", kMod },
+        { "damageNumbers", 1, 0, 1, "openbf2.combat.damageNumbers", kMod },
+        { "waves", 0, 0, 600, "aiSettings.spawnWaves", kBots },
+        { "plans", 1, 0, 1, "openbf2.command.plans", kMod },
+        { "lostFlag", 0, 0, 1, "openbf2.command.postsNeedFlag", kMod },
+        { "commandRange", 0, 0, 5000, "openbf2.command.range", kMod },
+        { "mateCameras", OverTheDish, OverTheDish, NeverWatching, "openbf2.command.cameras", kMod },
+        { "commander", -1, -1, 3, "aiSettings.commanderSystem", kBots },
+        { "killerPanel", 1, 0, 1, "openbf2.combat.killerPanel", kMod } };
     return offers[rule];
 }
 
-int viewSeconds(const Rules& rules) { return rules[Realistic] ? 0 : rules[KillerView] == UntilBack ? -1 : rules[KillerView]; }
-
-int stepped(Rule rule, int value, int by)
+int ruleNamed(const std::string& name)
 {
-    const std::vector<int>& values = offer(rule).values;
-    // One that is not offered lies between two of a scale. The weathers are none: they stand in the order that one looks for them.
-    std::vector<int>::const_iterator at = std::find(values.begin(), values.end(), value);
-    const bool offered = at != values.end();
-    if (!offered)
-        at = std::find_if(values.begin(), values.end(), [value](int one) { return one > value; });
-    const int place = static_cast<int>(at - values.begin()) + (offered || by <= 0 ? by : by - 1);
-    return values[(std::max)(0, (std::min)(static_cast<int>(values.size()) - 1, place))];
+    for (int i = 0; i < RuleCount; ++i)
+        if (name == offer(static_cast<Rule>(i)).name)
+            return i;
+    return -1;
+}
+
+int valueOf(Rule rule, const std::string& word)
+{
+    char* end = 0;
+    const long number = std::strtol(word.c_str(), &end, 10);
+    if (!word.empty() && !*end)
+        return (std::max)(offer(rule).least, (std::min)(offer(rule).most, static_cast<int>(number)));
+    if (rule == KillerView && word == "untilBack")
+        return UntilBack;
+    if (rule == Weather)
+        for (int kind = 0; kind < weather::KindCount; ++kind)
+            if (word == weather::nameOf(static_cast<weather::Kind>(kind)))
+                return FirstWeather + kind;
+    static const struct { Rule rule; const char* words; } kWords[] = {          // from 0
+        { Brain, "mod ours original" }, { Regen, "mod nobody players everybody" }, { Vehicles, "all noAircraft noArmour onFoot" }, { Weather, "map changing" },
+        { Kits, "mod class army all" }, { Unlocks, "closed open career" }, { MateCameras, "dish always never" }, { Commander, "none proposes helps decides" } };
+    for (const auto& one : kWords)
+    {
+        std::istringstream words(one.words);
+        int value = 0;
+        for (std::string each; one.rule == rule && words >> each; ++value)
+            if (each == word)
+                return value;
+    }
+    return offer(rule).standard;
+}
+
+static std::string lowered(std::string text)
+{
+    for (char& letter : text)
+        letter = letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
+    return text;
+}
+
+bool Defaults::has(const std::string& line) const { return said.count(lowered(line)) != 0; }
+
+bool isThere(Rule rule, const Defaults& mod) { return !*offer(rule).line || mod.has(offer(rule).line); }
+
+int ofMod(Rule rule, const Defaults& mod)
+{
+    const Offer& one = offer(rule);
+    const auto said = [&mod](const char* line, double otherwise) {
+        const std::map<std::string, std::string>::const_iterator at = mod.said.find(lowered(line));
+        return at == mod.said.end() ? otherwise : std::atof(at->second.c_str());
+    };
+    switch (rule)
+    {
+    case LevelOne: case LevelTwo: return mod.level[rule == LevelTwo];
+    case Brain: return mod.brain;
+    case Commander:
+        return !mod.has(one.line) || mod.said.find(lowered(one.line))->second != "advanced" ? 0 : static_cast<int>(said("aiSettings.setBrain Command.assist", 2.0));
+    case KillerView: return said(one.line, 0.0) < 0.0 ? UntilBack : static_cast<int>(said(one.line, 0.0));
+    case LostFlag: return said(one.line, 0.0) != 0.0 ? 0 : 1;
+    case MateCameras: return said(one.line, 0.0) == 0.0 ? NeverWatching : said(one.line, 0.0) == 2.0 ? AlwaysWatching : OverTheDish;
+    case Kits: case IdleLeader: case WaitFrom: case Unlocks: case KillerPanel: case DamageNumbers: case Waves: case Plans: case CommandRange:
+        return static_cast<int>(said(one.line, 0.0));
+    default: return one.standard;
+    }
 }
 
 bool ofBots(Rule rule)
@@ -80,20 +129,36 @@ bool ofBots(Rule rule)
 Rules::Rules()
 {
     for (int i = 0; i < RuleCount; ++i)
-        value[i] = offer(static_cast<Rule>(i)).standard;
+        leave(static_cast<Rule>(i));
+}
+
+void Rules::choose(Rule rule, int to)
+{
+    value[rule] = (std::max)(offer(rule).least, (std::min)(offer(rule).most, to));
+    chosen[rule] = true;
+}
+
+void Rules::leave(Rule rule)
+{
+    value[rule] = offer(rule).standard;
+    chosen[rule] = false;
 }
 
 bool Rules::operator==(const Rules& other) const
 {
-    return std::equal(value, value + RuleCount, other.value);
+    return std::equal(value, value + RuleCount, other.value) && std::equal(chosen, chosen + RuleCount, other.chosen) && own == other.own;
 }
 
 std::string textOf(const Rules& rules)
 {
     std::string text;
+    const auto add = [&text](const std::string& name, int value) { text += (text.empty() ? "" : "_") + name + "=" + std::to_string(value); };
     for (int i = 0; i < RuleCount; ++i)
-        text += (i ? "_" : "") + std::to_string(rules.value[i]);
-    return text;
+        if (rules.chosen[i])
+            add(offer(static_cast<Rule>(i)).name, rules.value[i]);
+    for (const std::pair<const std::string, int>& one : rules.own)
+        add("own." + one.first, one.second);
+    return text.empty() ? "none" : text;
 }
 
 Rules rulesOf(const std::string& text)
@@ -101,13 +166,25 @@ Rules rulesOf(const std::string& text)
     Rules rules;
     std::istringstream parts(text);
     std::string part;
-    for (int i = 0; i < RuleCount && std::getline(parts, part, '_'); ++i)
+    const bool old = text.find('=') == std::string::npos;       // numbers alone, in the order of Rule
+    for (int i = 0; std::getline(parts, part, '_'); ++i)
     {
-        const std::vector<int>& values = offer(static_cast<Rule>(i)).values;
+        const std::string::size_type mark = part.find('=');
+        const std::string name = mark == std::string::npos ? std::string() : part.substr(0, mark), number = mark == std::string::npos ? part : part.substr(mark + 1);
         char* end = 0;
-        const long value = std::strtol(part.c_str(), &end, 10);
-        if (!part.empty() && !*end && std::find(values.begin(), values.end(), static_cast<int>(value)) != values.end())
-            rules.value[i] = static_cast<int>(value);
+        const long value = std::strtol(number.c_str(), &end, 10);
+        if (number.empty() || *end || value < -1000000 || value > 1000000)
+            continue;
+        if (name.compare(0, 4, "own.") == 0 && name.size() > 4)
+        {
+            rules.own[name.substr(4)] = static_cast<int>(value);
+            continue;
+        }
+        const int rule = !name.empty() ? ruleNamed(name) : old && i < RuleCount ? i : -1;
+        if (rule < 0 || value < offer(static_cast<Rule>(rule)).least || value > offer(static_cast<Rule>(rule)).most
+            || (name.empty() && value == offer(static_cast<Rule>(rule)).standard))
+            continue;
+        rules.choose(static_cast<Rule>(rule), static_cast<int>(value));
     }
     return rules;
 }
@@ -128,9 +205,44 @@ static std::string line(const char* what, double value)
     return text.str();
 }
 
-std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool open)
+std::vector<Wanted> functionsOf(const Rules& rules)
+{
+    using namespace functions;
+    std::vector<Wanted> all;
+    const auto add = [&](Rule rule, Id id, double value) {
+        if (rules.chosen[rule])
+            all.push_back({ id, value });
+    };
+    add(DamageNumbers, CombatDamageNumbers, rules[DamageNumbers]);
+    add(KillerPanel, CombatKillerPanel, rules[KillerPanel]);
+    add(KillerView, CombatKillerView, rules[KillerView] == UntilBack ? -1.0 : rules[KillerView]);
+    add(Plans, CommandPlans, rules[Plans]);
+    add(WaitFrom, KitsWaitAfterDown, rules[WaitFrom]);
+    add(matchrules::Unlocks, KitsUnlocks, rules[matchrules::Unlocks]);
+    add(IdleLeader, SquadsIdleLeader, rules[IdleLeader]);
+    add(LostFlag, CommandPostsNeedFlag, rules[LostFlag] ? 0.0 : 1.0);
+    add(matchrules::CommandRange, functions::CommandRange, rules[matchrules::CommandRange]);
+    add(MateCameras, CommandCameras, rules[MateCameras] == NeverWatching ? 0.0 : rules[MateCameras] == AlwaysWatching ? 2.0 : 1.0);
+    add(Kits, KitsMixing, rules[Kits]);
+    if (rules.chosen[MateCameras] && rules[MateCameras] == NeverWatching)
+        all.push_back({ SquadsCameras, 0.0 });
+    if (rules[Realistic])                       // no mark on a hit, no look at anybody
+    {
+        all.push_back({ CombatDamageNumbers, 0.0 });
+        all.push_back({ CombatKillerPanel, 0.0 });
+        all.push_back({ CombatKillerView, 0.0 });
+    }
+    return all;
+}
+
+std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool open, const Defaults& mod)
 {
     std::vector<std::string> lines;
+    const auto turn = [&](const char* system, bool advanced) {
+        const std::string line = std::string("aiSettings.") + system;
+        if (mod.has(line))                      // what the mod does not have is not turned on here
+            lines.push_back(line + (advanced ? " Advanced" : " Legacy"));
+    };
     if (bots)
     {
         if (count >= 0)
@@ -138,23 +250,19 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
             lines.push_back(line("aiSettings.maxBotsIncludeHumans", open ? 1 : 0));
             lines.push_back(line("aiSettings.setMaxNBots", count + (open ? 1 : 0)));
         }
-        const std::string system = rules[Brain] == BotBrain ? " Advanced" : " Legacy";
-        if (rules[Brain] != ModBrain)
+        const bool original = rules.chosen[Brain] && rules[Brain] == OriginalBots;
+        if (rules.chosen[Brain] && rules[Brain] != ModBrain)
+            for (const char* const system : { "navigationSystem", "squadSystem", "botSystem", "flightSystem", "vehicleSystem" })
+                turn(system, !original);
+        if (original || (rules.chosen[Commander] && rules[Commander] == 0))
+            turn("commanderSystem", false);
+        else if (rules.chosen[Commander] && rules[Commander] > 0 && mod.has("aiSettings.commanderSystem"))
         {
-            lines.push_back("aiSettings.botSystem" + system);
-            lines.push_back("aiSettings.squadSystem" + system);
-        }
-        if (rules[Brain] == OriginalBots)       // ours has no commander that is meant for everybody yet: the mod says
-            lines.push_back("aiSettings.commanderSystem" + system);
-        if (rules[Commander] == 0 && rules[Brain] != OriginalBots)
-            lines.push_back("aiSettings.commanderSystem Legacy");
-        else if (rules[Commander] > 0 && rules[Brain] != OriginalBots)
-        {
-            for (const char* const one : { "navigationSystem", "squadSystem", "botSystem", "commanderSystem" })     // he gives his orders to bots of ours
-                lines.push_back(std::string("aiSettings.") + one + " Advanced");
+            for (const char* const system : { "navigationSystem", "squadSystem", "botSystem", "commanderSystem" })     // he gives his orders to bots of ours
+                turn(system, true);
             lines.push_back(line("aiSettings.setBrain Command.assist", rules[Commander]));
         }
-        if (rules[Waves] > 0)
+        if (rules.chosen[Waves] && mod.has(offer(Waves).line))
             lines.push_back(line("aiSettings.spawnWaves", rules[Waves]));
         int known = 0, sum = 0;
         for (int side = 1; side <= 2; ++side)
@@ -169,7 +277,9 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
         if (known)                              // the original bots have one skill, 0 to 1, for both sides
             lines.push_back(line("aiSettings.setBotSkill", sum / (4.0 * known)));
     }
-    if (rules[Regen] != ModHealing)
+    if (!mod.has(offer(Regen).line))
+        ;                                       // nobody heals by himself in this mod
+    else if (rules[Regen] != ModHealing)
     {
         lines.push_back(line("gameLogic.regenEnabled", rules[Regen] != NoHealing));
         if (rules[Regen] != NoHealing)
@@ -179,24 +289,12 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
             lines.push_back(line("gameLogic.regenAIDefault", rules[Regen] == HealEveryone));
         }
     }
-    if (rules[Regen] != NoHealing && rules[RegenSpeed] != 100)
+    if (mod.has(offer(Regen).line) && rules[Regen] != NoHealing && rules[RegenSpeed] != 100)
         lines.push_back(line("gameLogic.regenRateMultiplier", rules[RegenSpeed] / 100.0));
     // What a level's script says of the weather ends with the level by itself: nothing to undo.
-    if (rules[Kits] != ModKits)
-        lines.push_back(line("openbf2.kits.mixing", rules[Kits]));
-    if (rules[IdleLeader] != offer(IdleLeader).standard)
-        lines.push_back(line("openbf2.squads.idleLeader", rules[IdleLeader]));
-    if (rules[LostFlag])
-        lines.push_back("openbf2.command.lostFlag 1");
-    if (rules[CommandRange])
-        lines.push_back(line("openbf2.command.range", rules[CommandRange]));
-    if (rules[MateCameras] != OverTheDish)
-        lines.push_back(line("openbf2.command.cameras", rules[MateCameras]));
-    if (!rules[Jammer])
-        lines.push_back("openbf2.command.jammer 0");
-    if (!rules[Paradrop])
-        lines.push_back("openbf2.command.paradrop 0");
-    if (rules[Weather] == ChangingWeather)
+    if (!mod.has(offer(Weather).line))
+        ;
+    else if (rules[Weather] == ChangingWeather)
         lines.push_back("openbf2.weather.mode dynamic");
     else if (rules[Weather] == FirstWeather + weather::Clear)
         lines.push_back("openbf2.weather.mode original");
@@ -212,8 +310,7 @@ std::vector<std::string> linesToUndo()
 {
     return { "aiSettings.botSystem Legacy", "aiSettings.squadSystem Legacy", "aiSettings.commanderSystem Legacy",
              "aiSettings.botDifficulty -1", "gameLogic.regenEnabled 1", "gameLogic.regenSoldierDefault 0",
-             "gameLogic.regenAIEnabled 1", "gameLogic.regenAIDefault 0", "gameLogic.regenRateMultiplier 1", "openbf2.kits.mixing 0",
-             "openbf2.squads.idleLeader 180", "openbf2.command.lostFlag 0", "openbf2.command.range 0", "openbf2.command.cameras 0", "openbf2.command.jammer -1", "openbf2.command.paradrop -1",
+             "gameLogic.regenAIEnabled 1", "gameLogic.regenAIDefault 0", "gameLogic.regenRateMultiplier 1",
              "aiSettings.navigationSystem Legacy", "aiSettings.setBrain Command.assist 2" };
 }
 
@@ -241,21 +338,29 @@ Defaults defaultsOf(const std::string& scripts)
     int most = -1;
     double skill = -1.0;
     std::istringstream lines(scripts);
+    bool out = false;                       // between beginrem and endrem
     for (std::string line; std::getline(lines, line);)
     {
         std::istringstream words(line);
         std::string what, value, side;
         words >> what >> value >> side;
-        for (std::string* const word : { &what, &value })
-            for (char& letter : *word)
-                letter = letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter - 'A' + 'a') : letter;
+        what = lowered(what);
+        value = lowered(value);
+        out = what == "beginrem" || (out && what != "endrem");
+        if (out)
+            continue;
         if (what == "aisettings.overridemenusettings")
             over = value == "1";
         else if (what == "aisettings.setmaxnbots")
             most = std::atoi(value.c_str());
         else if (what == "aisettings.setbotskill")
             skill = std::atof(value.c_str());
-        else if (what == "aisettings.botsystem")
+        if (what.compare(0, 8, "openbf2.") == 0 || what.compare(0, 15, "gamelogic.regen") == 0
+            || (what.compare(0, 11, "aisettings.") == 0 && (what.find("system") != std::string::npos || what == "aisettings.spawnwaves")))
+            told.said[what] = value;            // an empty word as well: the line is there
+        else if (what == "aisettings.setbrain" && value == "command.assist")
+            told.said["aisettings.setbrain command.assist"] = side;
+        if (what == "aisettings.botsystem")
             told.brain = value == "advanced" ? BotBrain : OriginalBots;
         else if (what == "aisettings.botdifficulty")
         {

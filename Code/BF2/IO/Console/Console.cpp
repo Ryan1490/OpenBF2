@@ -342,16 +342,23 @@ std::string firstWord(const std::string& line)
 // entire file. Per-line buffer is 1023 bytes.
 // BF2VoipServer.dll 0x1001A200; identity only, this voice copy differs from the current implementation
 // BF2VoipServer.exe 0x004141A0; identity only, this voice copy differs from the current implementation
+// [CHOSEN, not recovered] docs/mod-functions.md. The next call has the text of a script: its lines are counted, for getWorkingFileAndLine, and each is told to who listens.
+static bool s_ofScript = false;
+void (*scriptLineHeard)(const std::string& line, bool refused, const std::string& why) = 0;
+
 void OldConsole::executeLine(const std::string& command, std::string& out,
                              bool outputToConsole, bool outputError,
                              bool addToHistory, bool suppressEcho, bool fullAccess)
 {
     std::istringstream stream(command);
     char buf[1024];
+    const bool ofScript = s_ofScript;
+    s_ofScript = false;
 
     while (stream.getline(buf, 1023, '\n'))
     {
         std::string line(buf);
+        m_currentScriptLine += ofScript;
 
         if (!line.empty() && line[line.size() - 1] == '\r')
             line.erase(line.size() - 1);                // tolerate CRLF
@@ -384,6 +391,8 @@ void OldConsole::executeLine(const std::string& command, std::string& out,
 
         std::string result;
         const int status = handleCommand(line, result, access);
+        if (ofScript && scriptLineHeard)
+            scriptLineHeard(line, status == 2, result);
 
         switch (status)
         {
@@ -2026,6 +2035,7 @@ bool OldConsole::run(const std::string& filePath,
 
         // Pass the entire script to executeLine, which handles line splitting.
         std::string discarded;
+        s_ofScript = true;
         executeLine(std::string(text), discarded, false, false, false, false, true);
 
         // The script's return value comes back through the variable, not through executeLine.
@@ -2175,6 +2185,7 @@ bool OldConsole::include(const std::string& file,
         // The whole file as one string, exactly as run() does it - the line splitting lives inside
         // executeLine. The five trailing flags are literal in both ports.
         std::string discarded;
+        s_ofScript = true;
         executeLine(std::string(text), discarded, false, false, false, false, true);
 
         exchangeVariable("v_result", result);

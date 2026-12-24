@@ -4,7 +4,6 @@
 #if !DEDICATED && defined(_WIN32)
 
 #include "MapPictures.h"
-#include "Pages/PagesEngine.h"
 #include "MapViews.h"
 #include "MinimapFile.h"
 #include "../Core/ClassManager.h"
@@ -423,7 +422,7 @@ std::string placeOf(const std::string& level, const std::string& folder)
 
 bool needed(const std::string& level, const std::string& folder)
 {
-    const bool pictures = wanted() && automatic() && pages::feature("autoPictures"), minimap = minimapAutomatic() && pages::feature("autoMinimap");
+    const bool pictures = wanted() && automatic(), minimap = minimapAutomatic();
     if (s.taking || (!pictures && !minimap) || level.empty())
         return s.taking;
     const char* const elsewhere = std::getenv("OPENBF2_MAP_PICTURES");

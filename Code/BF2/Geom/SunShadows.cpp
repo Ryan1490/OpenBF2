@@ -1529,7 +1529,7 @@ void drawRun(unsigned int first, unsigned int count, int model, unsigned int fir
 
 Settings& settings()
 {
-    static Settings value = { true, 4096, 80.0f, 300.0f, 100.0f, 3, 8.0f, false, true };
+    static Settings value = { false, 4096, 80.0f, 300.0f, 100.0f, 3, 8.0f, false, true };
     return value;
 }
 

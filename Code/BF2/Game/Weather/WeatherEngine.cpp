@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] docs/weather.md
 #include "WeatherEngine.h"
+#include "../Functions/ModLog.h"
 
 #include "../IGameLogic.h"
 #include "../ModInfo.h"
@@ -84,6 +85,14 @@ uint16_t s_told = 0;                    // State::orders of the last message
 bool     s_toldOn = false;
 double   s_sinceTold = 0.0, s_sinceLog = 0.0;
 
+// About a file of the mod or of the level.
+void wrong(const char* format, const std::string& what)
+{
+    char text[512];
+    std::snprintf(text, sizeof(text), format, what.c_str());
+    modlog::wrong("Weather: %s", text);
+}
+
 void say(const char* format, const std::string& what)
 {
     std::fprintf(stderr, "Weather: ");
@@ -151,7 +160,7 @@ void shorten(std::string& text, const std::string& name)
     if (text.size() <= kMostText)
         return;
     text.erase(text.find_last_of('\n', kMostText) + 1);
-    say("%s is too long: only its first 256 KB count", name);
+    wrong("%s is too long: only its first 256 KB count", name);
 }
 
 bool textOf(const std::string& name, std::string& text)
@@ -187,11 +196,11 @@ const Files& ofTheMod()
         std::stringstream text;
         text << file.rdbuf();
         if (!file || text.str().empty())
-            say("%s is missing: without a climate the weather does not change by itself", path);
+            wrong("%s is missing: without a climate the weather does not change by itself", path);
         std::vector<std::string> complaints;
         s_ofMod.files.file.read(text.str(), s_ofMod.files.kinds, &complaints);
         for (const std::string& one : complaints)
-            say("%s", "openbf2_climates.txt, " + one);
+            wrong("%s", "openbf2_climates.txt, " + one);
     }
     if (!s_ofMod.mod && s_modIsThere)
     {
@@ -278,7 +287,7 @@ void share(bool again = false)
         char (&to)[sizeof(s_shared.textures[0])] = s_shared.textures[i];
         if (name.size() >= sizeof(to))
         {
-            say("the way to %s is too long", name);
+            wrong("the way to %s is too long", name);
             name.clear();
         }
         same = same && name == to;
@@ -493,7 +502,7 @@ void run(std::string text, const std::string& name)
         }
         if (trouble.empty())
             continue;
-        say("%s", name + ", line " + std::to_string(line.number) + ": " + trouble);
+        wrong("%s", name + ", line " + std::to_string(line.number) + ": " + trouble);
         io::mainConsole->output(name + ", line " + std::to_string(line.number) + ": " + trouble + "\n");
     }
 }

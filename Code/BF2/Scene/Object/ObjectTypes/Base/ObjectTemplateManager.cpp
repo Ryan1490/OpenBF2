@@ -148,11 +148,14 @@ void ObjectTemplateManager::readBinary(const std::string& /*file*/)
 // Sound templates use their own ID sequence. The first defining console file remains associated
 // with the ID. Failure clears the active template and returns null; preserve the local name copy.
 
+static const unsigned int kFirstOwnId = 0x40000000u;
 static int          s_ofItsOwn = 0;
-static unsigned int s_ownIdCounter = 0x40000000u;
+static unsigned int s_ownIdCounter = kFirstOwnId;
+const char* const   ObjectTemplateManager::kCommanderAsset = "CommanderAsset";
 
 ObjectTemplateManager::OfItsOwn::OfItsOwn() { ++s_ofItsOwn; }
 ObjectTemplateManager::OfItsOwn::~OfItsOwn() { --s_ofItsOwn; }
+bool ObjectTemplateManager::isOfItsOwn(unsigned int id) { return id >= kFirstOwnId; }
 
 IObjectTemplate* ObjectTemplateManager::createTemplate(unsigned int classId, const std::string& name)
 {
@@ -231,6 +234,11 @@ IObjectTemplate* ObjectTemplateManager::createTemplate(unsigned int classId, con
 IObjectTemplate* ObjectTemplateManager::createTemplate(const std::string& className,
                                                        const std::string& name)
 {
+    if (compareIgnoreCase(className, std::string(kCommanderAsset)) == 0)   // [CHOSEN, not recovered] kCommanderAsset
+    {
+        const OfItsOwn numbers;
+        return createTemplate(CID_RemoteControlledObjectTemplate, name);
+    }
     const unsigned int cid = getClassIDFromTemplateClassName(className);   // slot +0x20
     return createTemplate(cid, name);                                      // slot +0x58
 }
@@ -298,7 +306,7 @@ unsigned int ObjectTemplateManager::getClassIDFromTemplateClassName(const std::s
             return it->first;
         }
     }
-    return 0;
+    return compareIgnoreCase(name, std::string(kCommanderAsset)) == 0 ? CID_RemoteControlledObjectTemplate : 0;      // [CHOSEN, not recovered] for activeSafe
 }
 
 

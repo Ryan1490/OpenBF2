@@ -33,7 +33,8 @@
 #include "../../Game/Kits/WeaponVariants.h"
 #include "../../Game/Kits/SpawnCamera.h"
 #include "../../Game/Kits/WeaponShow.h"
-#include "../../Game/Pages/PagesEngine.h"
+#include "../../Game/Functions/FunctionEngine.h"
+#include "../../Game/Pages/PageContents.h"
 #include "../../Game/Objects/IControlPoint.h"
 #include "../../Game/Objects/GameLogicComp/IArmorGLComp.h"
 #include "../../Game/Objects/IObject.h"
@@ -93,10 +94,7 @@ const int  kClasses = 7;
 const std::size_t kLookedThrough = 2000;        // objects at each look of the page, for the vehicles among them: a second or two for a large level
 const char kFile[] = "OpenBF2Kits.txt";         // of the profile
 const char kUnlocks[] = "#unlocks";             // after the name of a kit there: what he takes where nothing is exchanged
-const std::size_t kLinesKept = 40, kLinesShown = 7;
-const double kDeathSeconds = 1.8;               // he sees himself die before he is asked anything
-const double kToldSeconds = 5.0;                // and what has killed him is told for so long
-const double kLineSeconds = 60.0;               // a line of the chat stays for so long
+using pages::contents;                          // how long he sees himself die before he is asked anything, how long a line of the chat stays
 
 struct State
 {
@@ -374,7 +372,7 @@ void fillKit(modernmenu::SpawnScreen& screen, const Help& help)
         levelKept(team, place, own->name + kUnlocks, offers);
     else if (player)
         setLevel(team, place, 0);               // each thing is asked for by itself, and takes the place of what the mod has there
-    screen.maxWeight = file && pages::feature("weight") ? file->maxWeight : 0.0;
+    screen.maxWeight = file ? file->maxWeight : 0.0;
     // One after the other: the second one of a class once he has the first.
     bool mayOpen = false;
     int next = 0;
@@ -486,12 +484,22 @@ std::shared_ptr<const modernmenu::MapCard> cardNow(const std::shared_ptr<const m
         for (int team = 1; team <= 2; ++team)
             if (score->getTeamScore(team))
                 tickets[team - 1] = static_cast<int>(score->getTeamScore(team)->m_tickets);
-    std::string key = std::to_string(tickets[0]) + "/" + std::to_string(tickets[1]);
+    // The game knows the armies once the level is there, however the mod has set them.
+    std::string armies[2];
+    for (int t = 0; t < 2; ++t)
+        armies[t] = gameLogic->getTeamName(t + 1).empty() ? card->team[t] : gameLogic->getTeamName(t + 1);
+    std::string key = std::to_string(tickets[0]) + "/" + std::to_string(tickets[1]) + "/" + armies[0] + "/" + armies[1];
     for (const auto& one : owners)
         key += ":" + std::to_string(one.first) + "=" + std::to_string(one.second);
     if (s.card && s.from == card && key == s.owners)
         return s.card;
     const std::shared_ptr<modernmenu::MapCard> now(new modernmenu::MapCard(*card));
+    for (int t = 0; t < 2; ++t)
+        if (now->team[t] != armies[t])
+        {
+            now->team[t] = armies[t];
+            now->banner[t] = help.picture("Ingame/Flags/Icons/Hud/Score/" + armies[t] + "/scoreBoard_Flag");
+        }
     for (modernmenu::CardFlag& flag : now->flags)
     {
         const auto owner = owners.find(flag.told.id);
@@ -634,8 +642,10 @@ void fillPlaces(modernmenu::SpawnScreen& screen, const Help& help)
                 if (far >= nearest)
                     continue;
                 nearest = far;
-                place.flag = far < 200.0 && !moves ? static_cast<int>(&flag - screen.card->flags.data()) : -1;
-                place.name = modernmenu::shortName(flag.name) + (far < 200.0 ? std::string() : ", " + std::to_string(static_cast<int>(far / 50.0 + 0.5) * 50) + " m");
+                const bool there = far < contents().number("spawn.flagWithin");
+                const int step = (std::max)(1, contents().whole("spawn.metresStep"));
+                place.flag = there && !moves ? static_cast<int>(&flag - screen.card->flags.data()) : -1;
+                place.name = modernmenu::shortName(flag.name) + (there ? std::string() : ", " + std::to_string(static_cast<int>(far / step + 0.5) * step) + " m");
             }
         }
         if (place.name.empty())
@@ -948,12 +958,12 @@ static void tellCamera()
 {
     spawncamera::Wish wish;
     wish.on = s.shown;
-    wish.group = selection() && pages::feature("placeView") ? selection()->chosenSpawnGroup() : 0;
-    wish.mate = s.shown && kits::squadView() ? s.mate : -1;
+    wish.group = selection() && functions::on(functions::SpawnPlaceView) ? selection()->chosenSpawnGroup() : 0;
+    wish.mate = s.shown && (kits::squadView() || (self() && self()->getIsCommander() && kits::sideView())) ? s.mate : -1;
     wish.commands = wish.mate >= 0 && self() && (self()->getIsCommander() || (self()->getIsSquadLeader() && self()->getIsAlive()));
-    wish.enters = !wants("spawn.enters", "0") && pages::feature("flyIn");
+    wish.enters = !wants("spawn.enters", "0") && functions::on(functions::SpawnFlyIn);
     wish.still = wants("style.still", "1");
-    wish.dies = wish.enters && hud::ownSpawnPage().asks && !hud::ownSpawnPage().roams && (s.lived || s.opensAt > 0.0) ? static_cast<float>(kDeathSeconds) : 0.0f;
+    wish.dies = wish.enters && hud::ownSpawnPage().asks && !hud::ownSpawnPage().roams && (s.lived || s.opensAt > 0.0) ? static_cast<float>(contents().number("spawn.asksAfter")) : 0.0f;
     wish.killer = s.shown ? -1 : fighting::watches();
     spawncamera::wish(wish);
 }
@@ -979,7 +989,7 @@ bool lookedIn() { return s.shown && self() && self()->getIsAlive() && !self()->g
 bool views(bool alive)
 {
     world::IPlayer* const player = self();
-    return s.shown && player && (alive || !player->getIsAlive()) && !wants("spawn.view", "0") && pages::feature("weaponView");
+    return s.shown && player && (alive || !player->getIsAlive()) && !wants("spawn.view", "0") && functions::on(functions::SpawnWeaponView);
 }
 
 void view(const modernmenu::SpawnView& view) { s.view = view; }
@@ -1026,7 +1036,7 @@ static void watchLife(world::IPlayer& player)
     {
         s.died = true;
         s.diedAt = now;
-        s.opensAt = now + (s.lay || wants("style.still", "1") ? 0.4 : kDeathSeconds);
+        s.opensAt = now + (s.lay || wants("style.still", "1") ? contents().number("spawn.asksAtOnceAfter") : contents().number("spawn.asksAfter"));
     }
     s.lived = lives;
     if (lives || mode == 1)
@@ -1041,7 +1051,7 @@ static void watchLife(world::IPlayer& player)
         if (page.asks && !page.roams && !s.asked)
             hudManager->setDone(false);         // BF2HudManager::update opens it
     }
-    if (s.diedAt > 0.0 && (now - s.diedAt > kToldSeconds || fighting::covers()))        // ours says it
+    if (s.diedAt > 0.0 && (now - s.diedAt > contents().number("spawn.killerSeconds") || fighting::covers()))        // ours says it
     {
         s.diedAt = 0.0;
         hudManager->clearDeathMessage();        // retail leaves it there until he is back, over the free camera as well
@@ -1165,7 +1175,7 @@ void heard(const std::wstring& text, world::IPlayer* player, bool squad)
     if (one.text.empty() || (!s.heard.empty() && s.heard.back().text == one.text && one.at - s.heard.back().at < 0.1))
         return;
     s.heard.push_back(one);
-    if (s.heard.size() > kLinesKept)
+    if (static_cast<int>(s.heard.size()) > (std::max)(1, contents().whole("chat.kept")))
         s.heard.pop_front();
 }
 
@@ -1248,9 +1258,10 @@ modernmenu::SpawnScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
         std::fprintf(stderr, "Spawn: %.1f ms to read: card %.1f, kit %.1f, places %.1f, squad %.1f, people %.1f, ready %.1f\n", 1000.0 * (at[6] - at[0]), 1000.0 * (at[1] - at[0]),
                      1000.0 * (at[2] - at[1]), 1000.0 * (at[3] - at[2]), 1000.0 * (at[4] - at[3]), 1000.0 * (at[5] - at[4]), 1000.0 * (at[6] - at[5])), std::fflush(stderr);
     const double clock = g_system ? g_system->getWallClockTime() : 0.0;
-    for (std::size_t i = s.heard.size() > kLinesShown ? s.heard.size() - kLinesShown : 0; i < s.heard.size(); ++i)
+    const std::size_t lines = static_cast<std::size_t>((std::max)(0, contents().whole("chat.shown")));
+    for (std::size_t i = s.heard.size() > lines ? s.heard.size() - lines : 0; i < s.heard.size(); ++i)
     {
-        if (clock - s.heard[i].at > kLineSeconds)
+        if (clock - s.heard[i].at > contents().number("chat.seconds"))
             continue;
         modernmenu::SpawnLine line;
         line.text = s.heard[i].text;

@@ -171,7 +171,7 @@ video.antialiasing=2Samples | 2×
 video.antialiasing=4Samples | 4×
 video.antialiasing=8Samples | 8×
 video.antialiasing=16Samples | 16×
-screen.fitHud | Interface au format de l'écran | Pour un mod dont l'interface en jeu est faite pour un seul format, comme AIX en 21:9 : elle garde ses proportions et reste aux bords en 16:9, 16:10 ou 32:9.
+screen.fitHud | Interface au format de l'écran | Pour un mod dont l'interface en jeu est faite pour un seul format, comme le 21:9 : elle garde ses proportions et reste aux bords en 16:9, 16:10 ou 32:9.
 screen.fitHud=0 | Non
 screen.fitHud=1 | Oui
 screen.wantedRate | Cadence visée | Sous cette cadence, le jeu réduit de lui-même la portée des ombres, leur mise à jour au loin et la distance des modèles détaillés, puis les remonte. Jamais la distance de vue ni l'herbe.
@@ -514,7 +514,6 @@ plan.on | EN COURS : #
 plan.about | environ #
 plan.stay | tenir
 plan.bots | Les bots partent à l'étape. Un chef joueur accepte ou refuse sa part, comme un ordre normal.
-plan.unserved | Ce serveur ne connaît pas les plans : vos escouades ne recevront rien.
 plan.yours | Le plan du commandant
 plan.step | Étape #
 plan.secret | La suite est réservée aux chefs d'escouade et au commandant.
@@ -1558,7 +1557,7 @@ rule.tab.match | Partie
 rule.tab.bots | Bots
 rule.tab.rules | Règles
 rule.tab.command | Commandant
-rule.commandNote | Chaque camp a un commandant, joueur ou bot. Il donne des ordres aux escouades et se sert de ses moyens : artillerie, drone, balayage, caisse, véhicule, brouilleur.
+rule.commandNote | Chaque camp a un commandant, joueur ou bot. Il donne des ordres aux escouades et se sert de ses moyens, listés plus bas.
 drop.title | Véhicules largués
 drop.about | Lesquels, leur recharge et leur nombre, pour chaque camp.
 drop.note | Ce que le commandant de ce camp peut faire tomber du ciel. La carte donne la liste de départ ; vos changements valent pour cette partie et cette carte.
@@ -1606,7 +1605,6 @@ rule.level | Niveau
 rule.count | Nombre de bots
 rule.range | Portée des armes
 rule.brain | Intelligence des bots
-rule.brain0 | Réglage du mod
 rule.brain1 | Bot Brain
 rule.brain2 | IA d'origine
 rule.tickets | Tickets
@@ -1639,6 +1637,8 @@ rule.unlocks | Armes à débloquer
 rule.unlocks0 | Verrouillées
 rule.unlocks1 | Toutes ouvertes
 rule.unlocks2 | Selon votre carrière
+rule.killerPanel | Fiche du tueur
+rule.killerPanel.about | Une fois mort, on lit qui vous a tué, avec quoi, de quelle distance et la vie qui lui reste. Le mode réaliste ne le dit jamais.
 rule.killerView | Vue du tueur
 rule.killerView.about | Une fois mort, on peut regarder celui qui vous a tué, pendant ce temps-là. Le mode réaliste la refuse toujours.
 rule.untilBack | jusqu'au retour
@@ -1652,7 +1652,7 @@ rule.plans1.about | Les chefs voient les étapes suivantes ; leurs soldats, l'é
 rule.plans0 | Refusé
 rule.plans1 | Permis
 rule.commander | Commandant bot
-rule.commander.about | Sans joueur au poste, c'est lui qui commande. À côté d'un joueur, il fait ce qui est écrit ici. Le choisir active aussi nos bots et leurs escouades.
+rule.commander.about | Sans joueur au poste, c'est lui qui commande. À côté d'un joueur, il fait ce qui est écrit ici. Le choisir active aussi nos bots.
 rule.commander0.about | Sans joueur au poste, personne ne commande.
 rule.commander1.about | Ses conseils s'affichent sur la page du commandant ; rien ne part sans votre clic.
 rule.commander2.about | Il ne s'occupe que des escouades que vous laissez sans ordre.
@@ -1680,18 +1680,6 @@ rule.mateCameras2.about | Ni pour le commandant, ni pour l'escouade.
 rule.mateCameras0 | Avec l'antenne
 rule.mateCameras1 | Toujours
 rule.mateCameras2 | Jamais
-rule.jammer | Drone brouilleur
-rule.jammer.about | Pour le commandant, sauf si le mod en décide autrement. Il part de la remorque du drone : carte des ennemis, missiles, protection ou leurres.
-rule.jammer0.about | Ni les joueurs ni les bots ne peuvent l'envoyer.
-rule.jammer1.about | Dans son cercle, l'ennemi perd sa carte ou ses verrouillages.
-rule.jammer0 | Interdit
-rule.jammer1 | Permis
-rule.paradrop | Parachutage
-rule.paradrop.about | Pour le commandant, sauf si le mod en décide autrement. Un lieu d'apparition en parachute, pour une escouade, quelques places et quelques secondes.
-rule.paradrop0.about | Ni les joueurs ni les bots ne peuvent l'ouvrir.
-rule.paradrop1.about | Refusé s'il y a des ennemis à moins de 80 m, ou pas de ciel ouvert.
-rule.paradrop0 | Interdit
-rule.paradrop1 | Permis
 rule.damageNumbers | Nombre des dégâts
 rule.damageNumbers.about | Celui qui touche voit combien il a fait, donc un peu de la vie de l'ennemi.
 rule.freeCamera | Caméra libre
@@ -2009,8 +1997,13 @@ gpm_coop.missing | pas de bots
 gpm_cq.missing | coopération seulement
 rule.default | Par défaut
 rule.isDefault | par défaut
+rule.lacks | Ce mod ne le propose pas. À écrire par le mod : #1, dans #2
+rule.lacking1 | 1 réglage que ce mod ne propose pas
+rule.lacking | # réglages que ce mod ne propose pas
+rule.asMod | réglage du mod
+rule.on | oui
+rule.off | non
 rule.byDefault | par défaut :
-rule.ofMod | celle du mod
 
 # Entre une partie et le menu
 leave.menu | Retour au menu principal

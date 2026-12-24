@@ -1,5 +1,5 @@
 #pragma once
-// [CHOSEN, not recovered] AIX: bot helicopters (aiSettings.setFlightSystem Advanced, the default).
+// [CHOSEN, not recovered] AIX: bot helicopters (aiSettings.flightSystem Advanced).
 // Design: Ryan's workshop, docs\OpenBf2\bots\helicopteres.md. Retail flew every helicopter from
 // HeliControl: a fixed 20 m ground clearance for the whole trip, no anticipation of the terrain, no
 // landing, and an attack that closed to 25 m, backed away and came back twice.

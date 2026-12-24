@@ -31,6 +31,7 @@ void bind(const std::string& name, bool second);            // the next key, but
 void clear(const std::string& name, bool second);
 bool capturing();                           // the keyboard and the mouse belong to the capture
 std::string keyOf(const std::string& action);       // of a soldier's action, as BindingRow::first
+bool offers(const std::string& group);      // whether the settings below that heading belong to the keys that are chosen: those of a soldier on foot, of the commander
 bool canExchange();                         // the action that lost its key can have the one its thief had
 void exchange();
 std::string notice(std::string& about);     // the name of a text, and of the action it is about

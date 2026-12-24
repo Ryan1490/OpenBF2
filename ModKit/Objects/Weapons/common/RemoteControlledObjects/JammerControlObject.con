@@ -1,0 +1,5 @@
+rem A drone that jams a place. It hangs on the trailer that carries UAVControlObject: when that is destroyed there is none, and one of the two is in the air at a time.
+ObjectTemplate.create CommanderAsset JammerControlObject
+ObjectTemplate.saveInSeparateFile 1
+ObjectTemplate.rcType RCJammer
+include JammerControlObject.tweak

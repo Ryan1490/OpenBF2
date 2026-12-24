@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] See ModernMenuStyle.h.
 #include "ModernMenuStyle.h"
+#include "../../Core/NearWord.h"
 
 #include <algorithm>
 #include <cctype>
@@ -201,6 +202,16 @@ void Style::setColour(const std::string& role, const std::string& colour)
         follow("soft", mixed(text, panel, 0.28));
         follow("faint", mixed(text, panel, 0.42));
     }
+}
+
+std::string Style::nearColour(const std::string& role)
+{
+    std::vector<std::string> names;
+    for (const auto& one : kColours)
+        names.push_back(one[0]);
+    for (const auto& one : kMade)
+        names.push_back(one.role);
+    return std::find(names.begin(), names.end(), role) != names.end() ? std::string() : dice::hfe::nearWord(role, names, 2);
 }
 
 void Style::setPalette(const std::string& palette)

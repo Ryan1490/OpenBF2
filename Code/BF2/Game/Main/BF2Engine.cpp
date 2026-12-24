@@ -54,6 +54,7 @@
 #include "../Objects/Game/SoldierPoseBatch.h"
 #include "../../Scene/Object/GridSearch.h"
 #include "../../Scene/Object/LineBatch.h"
+#include "../Functions/FunctionEngine.h"
 #include "../Weather/WeatherEngine.h"
 #include "../GameServer/ServerSettings.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
@@ -2146,6 +2147,8 @@ bool BF2Engine::initEngine()
 
     io::fileManager->permitMountArchives(false);
     weather::modIsThere();                              // [CHOSEN, not recovered] docs/weather.md: before any settings
+    if (!isDedicated())                                 // a server reads it where it has always done so: GameServer::init
+        functions::readMod("openbf2.con", false);       // [CHOSEN, not recovered] docs/mod-functions.md
 
     if (!initLocalization())
         return false;
@@ -2186,6 +2189,8 @@ bool BF2Engine::initEngine()
             static_cast<LocalProfileManager*>(static_cast<ILocalProfileManager*>(
                 classManager->getSingleton("LocalProfileManager")))->applyFirstStartVideoDefaults();
             graphics::started();        // [CHOSEN, not recovered] docs/graphics-settings.md
+            functions::readMod("openbf2.con");          // once more: the renderer has brought its own lines
+            graphics::modIsRead();
             modern::start();
 #endif
             if (!static_cast<io::IInputManager*>(io::inputManager)->init(1087))   // vslot +0x10, device mask 1087
@@ -2511,6 +2516,12 @@ bool BF2Engine::mainLoop()
     if (hudManager)
         hudManager->movePointerForFrame(game && !isMoviePlaying() && !getMenuActive() && !menuLogic && !modern::holdsInput()
                                         && !bf2Console->getConsoleActive());
+#endif
+#if !DEDICATED && defined(_WIN32)
+    // [TEMP] "capture" of an input script: a screenshot of the menu of the mod too, where neither the key nor the console of the game answers.
+    std::string captured;
+    if (inputscript::inputScript().takeCaptureRequest(captured) && io::mainConsole)
+        io::mainConsole->executeLine(std::string("renderer.dumpScreen\n"), io::Console::ignoredString_, false, false, false, false, false);
 #endif
     if (!isMoviePlaying())
     {

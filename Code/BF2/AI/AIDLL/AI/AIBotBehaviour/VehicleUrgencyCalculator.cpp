@@ -31,6 +31,7 @@
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
+#include "../AIUtils/FunctionalMobility.h"
 #include "../AIStrategic/SAI.h"
 #include "../AIStrategicEntity/AIStrategicArea.h"
 #include "../AIStrategicEntity/AIStrategicObjectManager.h"
@@ -686,9 +687,36 @@ float calculateVehicleUrgency(Bot* bot, Information* vehicle, const float* stren
         return 0.0f;
     if (!his)                                       // above his limit its health does not drive him out
         urgency = urgency * health;
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Let the engine's remaining delay expire
+    // before functional damage changes vehicle choice. An airborne aircraft keeps its
+    // current urgency so mobility damage alone cannot make its occupants bail in flight.
+    float mobilityTimeout = -1.0f, control=1.0f;
+    Information* mobilityObject = vehicle;
+    if (!vehicle->isPrimary())
+    {
+        Information* primary = informationManager->getInformation(vehicle->getPrimaryObject(side));
+        if (primary)
+            mobilityObject = primary;
+    }
+    float mobility = mobilityObject->getAIObject()
+        ? functional_mobility::query(static_cast<int>(mobilityObject->getObjectId()), mobilityTimeout,&control) : -1.f;
+    if (mobility < 0.0f && control==1 && mobilityObject != vehicle && vehicle->getAIObject())
+        mobility = functional_mobility::query(static_cast<int>(vehicle->getObjectId()), mobilityTimeout);
+    const IPIPhysical* const mobilityPhysical = mobilityObject->getPhysical();
+    const bool airborneAircraft = mobilityObject->isOfType(ITAir) && mobilityPhysical
+                                  && mobilityPhysical->isInAir();
+    if (!airborneAircraft && fire+move>0.01f && (control<1 || mobility>=0)) {
+        // Preserve the use of a mobile chassis when only its controls fail.
+        // A slower vehicle counts at once. A stopped one waits for its repair until the timeout;
+        // a negative timeout means the settings never let damage decide.
+        const bool counts=mobility>=0 && (mobilityTimeout==0 || (mobility>0 && mobilityTimeout>0));
+        const float travel=counts?mobility:1.f;
+        const float weighted=(move*travel+fire*control)/(fire+move);
+        if (weighted<1) urgency*=weighted>0?weighted:0.f;
+    }
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     // [CHOSEN, not recovered] docs/retail-fixes.md: Bots keep out of the water. A swimmer does not wait.
-    const bool swims = current->isOfType(ITSoldier) && current->getSoldierPose() == SPSwimming;
+    const bool swims = aixsettings::advancedVehicles() && current->isOfType(ITSoldier) && current->getSoldierPose() == SPSwimming;
     if (vehicle->getSide() == side && !swims)
     {
         const double since = now - unit->getLastPlayerPossesionTime();

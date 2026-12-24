@@ -19,14 +19,15 @@ const unsigned int kDeathBlock = 0x434D4244u;           // "CMBD", server to cli
 
 struct Rules                                            // of the server
 {
-    bool numbers = true;                                // it says how much was done to whom
-    int  view = 5;                                      // seconds that the dead may look at the one who killed him; 0: not at all, -1: until he is back
+    bool numbers = false;                               // it says how much was done to whom
+    int  view = 0;                                      // seconds that the dead may look at the one who killed him; 0: not at all, -1: until he is back
+    bool panel = false;                                 // he is told with what, from how far, and what the two did to each other
 };
 
 inline std::string write(const Rules& rules, const std::vector<Hit>& hits)
 {
     std::ostringstream out;
-    out << "v 1\nrules " << (rules.numbers ? 1 : 0) << ' ' << rules.view << '\n' << std::fixed << std::setprecision(1);
+    out << "v 1\nrules " << (rules.numbers ? 1 : 0) << ' ' << rules.view << ' ' << (rules.panel ? 1 : 0) << '\n' << std::fixed << std::setprecision(1);
     for (const Hit& hit : hits)
         out << "hit " << hit.to << ' ' << hit.thing << ' ' << hit.damage << ' ' << hit.flags << ' ' << hit.x << ' ' << hit.y << ' ' << hit.z << '\n';
     return out.str();
@@ -56,6 +57,8 @@ inline bool read(const std::string& text, Rules& rules, std::vector<Hit>& hits)
             {
                 rules.numbers = numbers != 0;
                 rules.view = view < 0 ? -1 : (std::min)(view, 60);
+                int panel = 0;
+                rules.panel = (words >> panel) && panel != 0;
             }
         }
         else if (what == "hit")

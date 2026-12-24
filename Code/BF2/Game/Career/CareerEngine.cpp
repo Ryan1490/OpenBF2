@@ -27,7 +27,9 @@
 #include "../Objects/IPlayer.h"
 #include "../Objects/IPlayerControlObjectTemplate.h"
 #include "../Objects/VehicleHudCompTemplate.h"
-#include "../Pages/PagesEngine.h"
+#include "../Functions/FunctionEngine.h"
+#include "../Functions/ModLog.h"
+#include "../Pages/PageContents.h"
 
 #include <algorithm>
 #include <cmath>
@@ -90,7 +92,7 @@ void write()
 // The record of the profile that is chosen now. Another player's is written before.
 bool ready()
 {
-    if (!pages::feature("career"))
+    if (!functions::on(functions::PagesCareer))
         return false;
     if (!s.ruled)
     {
@@ -110,7 +112,7 @@ bool ready()
         readRules(text, s.rules, complaints);
         readBook(text, s.book, complaints);
         for (const std::string& complaint : complaints)
-            std::fprintf(stderr, "Career: %s, %s\n", kRules, complaint.c_str());
+            modlog::wrong("Career: %s, %s", kRules, complaint.c_str());
     }
     const std::string profile = profileNow();
     if (profile == s.profile)
@@ -207,12 +209,12 @@ std::string lower(std::string text)
     return text;
 }
 
-int sideOf(int team)                        // of gameLogic.setTeamName: 0 US, 1 MEC, 2 China, 3 Europe
+int sideOf(int team)                        // 0 US, 1 MEC, 2 China, 3 Europe: the four that the awards of the game know; contents.con has the name of gameLogic.setTeamName for each
 {
-    static const char* const kNames[][2] = { { "us", "us" }, { "mec", "mec" }, { "ch", "china" }, { "eu", "eu" } };
-    const std::string name = lower(gameLogic->getTeamName(team));
+    static const char* const kArmies[] = { "us", "mec", "china", "eu" };
+    const std::string counts = pages::contents().word("career.army." + lower(gameLogic->getTeamName(team)));
     for (int i = 0; i < 4; ++i)
-        if (name == kNames[i][0] || name == kNames[i][1])
+        if (counts == kArmies[i])
             return i;
     return -1;
 }

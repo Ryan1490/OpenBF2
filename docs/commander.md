@@ -32,7 +32,7 @@ of other squads are is for the commander alone.
 
 | `command.key.attack` to `command.key.vehicle` | a letter, a digit or a key F | What this key does on his page |
 
-`pageBuilder.setFeature commandPage 0` takes the tab away, and the key opens the screen of the mod.
+The tab is there with `openbf2.pages.command`, [a line of the mod](mod-functions.md); without it the key opens the screen of the mod.
 
 ### His keys
 
@@ -79,7 +79,7 @@ Close enough, the map goes over into the level: the picture of the ground gives 
   perspective, from the same height, so models and what a server sends are those of that camera. The fog of the level is not in it, as it is not in that of the game; its [weather](weather.md) is.
 - The camera of the game goes along (`setCommanderToOverheadCamMode`, `CommanderCamEvent`): a server sends what is around the place that he looks at, and his soldier stays where he is, as with the original screen.
 - **It comes over the satellite dish.** Destroyed: no live picture, the map stays. A map without one has none.
-- `pageBuilder.setFeature commandSky 0` leaves the map alone.
+- It takes `openbf2.command.sky`, [a line of the mod](mod-functions.md); without it the map stays a map.
 
 Further away than that it is always the picture of the level with what his side knows on it: that costs the same on any map.
 
@@ -90,7 +90,7 @@ whoever has taken the flag, with `teamOnVehicle` neither. Nobody's flag turns th
 What no flag owns is never touched. In the original game all of it went on serving the loser until somebody blew it up. The page says "flag lost", and during those 15 seconds "back in 0:12"; requests for it are refused by the server, whatever a client
 shows, and the bots neither use nor repair it meanwhile.
 
-`openbf2.command.lostFlag 1` on the server, in any `.con` of a mod or of a level: as in the original game. The rule without the engine is `Game/Command/FlagWatch.h` (`Code/Tests/post_flags.cpp`),
+That takes `openbf2.command.postsNeedFlag 1`, [a line of the mod](mod-functions.md) or of a level; without it a post serves its side as in the original game. The rule without the engine is `Game/Command/FlagWatch.h` (`Code/Tests/post_flags.cpp`),
 `PostFlags` ties it to the spawners: a post belongs to the flag whose spawner has put it there.
 
 ## How far he may go
@@ -110,8 +110,8 @@ shows, and the bots neither use nor repair it meanwhile.
 
 ## The rules of a match
 
-The tab *Commander* of the page *Create a match* has `openbf2.command.range`, `openbf2.command.lostFlag`, `openbf2.command.cameras` ([cameras](cameras.md)), `openbf2.command.jammer` ([the jammer](command-assets.md)) and `openbf2.command.plans` ([the plan](battle-plan.md)).
-A mod or a level writes the same lines in any `.con` that the server reads.
+The tab *Commander* of the page *Create a match* has `openbf2.command.range`, `openbf2.command.postsNeedFlag`, `openbf2.command.cameras` ([cameras](cameras.md)), `openbf2.command.plans` ([the plan](battle-plan.md)) and a switch for each thing that a commander has.
+A rule for which the mod has no line is grey there ([match-rules.md](match-rules.md)).
 
 ## The enemies on it
 

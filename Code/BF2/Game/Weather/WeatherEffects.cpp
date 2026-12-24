@@ -4,6 +4,7 @@
 #include "WeatherEffects.h"
 
 #include "WeatherEngine.h"
+#include "../Functions/ModLog.h"
 #include "WeatherGround.h"
 
 #include "../GameLogic/GameLogicCollision.h"
@@ -71,7 +72,7 @@ world::EffectBundle* made(Playing& playing)
     if (!object)
     {
         playing.missing = true;
-        std::fprintf(stderr, "Weather: this level has no EffectBundle %s\n", playing.name.c_str());
+        modlog::wrong("Weather: this level has no EffectBundle %s", playing.name.c_str());
         std::fflush(stderr);
         return 0;
     }
@@ -106,7 +107,7 @@ void struck(const Weather& weather, float half, float area)
         {
             static std::string said;
             if (said != look->strike)
-                std::fprintf(stderr, "Weather: this level has no EffectBundle %s\n", look->strike.c_str());
+                modlog::wrong("Weather: this level has no EffectBundle %s", look->strike.c_str());
             std::fflush(stderr);
             said = look->strike;
             continue;

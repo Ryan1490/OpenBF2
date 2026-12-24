@@ -19,8 +19,6 @@ void followPosts(double time);                  // looks at the flags, once a se
 void postsAnew();                               // another round
 
 // openbf2.command.lostFlag 1: as in the original game.
-bool lostFlagServes();
-void setLostFlagServes(bool on);
 
 } // namespace command
 } // namespace hfe

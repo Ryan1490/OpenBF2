@@ -1,0 +1,489 @@
+rem [CHOSEN, not recovered] docs/pages.md. What the pages of OpenBF2 list and count with. None of it is in the code.
+rem A mod changes any of it in a file of its own, Menu/Pages/<any name>.con, with four commands:
+rem   pageBuilder.setList <list> <items>               these and no others, in this order; nine on a line, more with addToList
+rem   pageBuilder.addToList <list> <item> [<other>]    one more: before the other one, or at the end
+rem   pageBuilder.removeFromList <list> <item>         without that one
+rem   pageBuilder.setValue <name> <value>
+rem "pageBuilder.contents spawn" on the console tells what counts now of all that has "spawn" in its name.
+rem allowInList and limitValue are for this file alone: what a list can have besides what is in it, and how far a number goes.
+
+rem ---- the pages ----
+
+rem Seconds: a page over the match, another page, much of a page, the page goes, from the loading screen into the match, what is behind goes out of focus
+pageBuilder.setValue page.openSeconds 0.26
+pageBuilder.setValue page.turnSeconds 0.34
+pageBuilder.setValue page.tabSeconds 0.24
+pageBuilder.setValue page.closeSeconds 0.24
+pageBuilder.setValue page.enterSeconds 0.6
+pageBuilder.setValue page.softSeconds 0.2
+pageBuilder.limitValue page.openSeconds 0 3
+pageBuilder.limitValue page.turnSeconds 0 3
+pageBuilder.limitValue page.tabSeconds 0 3
+pageBuilder.limitValue page.closeSeconds 0 3
+pageBuilder.limitValue page.enterSeconds 0 5
+pageBuilder.limitValue page.softSeconds 0.01 3
+
+rem The letters: a file of the pages, or windows:<file> for one that Windows has. The second line counts where the first is not there. setFont changes them too
+pageBuilder.setValue page.font windows:segoeui.ttf
+pageBuilder.setValue page.fontBold windows:seguisb.ttf
+pageBuilder.setValue page.fontElse fonts/RobotoCondensed-Regular.ttf
+pageBuilder.setValue page.fontElseBold fonts/RobotoCondensed-SemiBold.ttf
+pageBuilder.setValue page.fontSigns windows:seguisym.ttf
+
+rem ---- servers, loading, end of a round ----
+
+pageBuilder.setList servers.from inet lan favourites history
+pageBuilder.setValue servers.most 200
+pageBuilder.limitValue servers.most 1 5000
+
+rem Seconds until the match begins by itself when the level is there
+pageBuilder.setValue loading.entersAfter 3
+pageBuilder.limitValue loading.entersAfter 0 600
+rem When the pictures of a level are taken after it: the part of the bar that is the level, and how long the pictures take
+pageBuilder.setValue loading.partOfLevel 0.65
+pageBuilder.limitValue loading.partOfLevel 0.1 1
+pageBuilder.setValue loading.pictureSeconds 7
+pageBuilder.limitValue loading.pictureSeconds 0 600
+rem In Info/ of the level, the first one that is there: its picture, and the view from above (# is the mode and the size, gpm_cq_64)
+pageBuilder.setList loading.pictures loadbackground1.png loadbackground1.jpg loadmap.png favoriteMap.png gpm_cq_64_menuMap.png gpm_cq_16_menuMap.png gpm_coop_16_menuMap.png
+pageBuilder.allowInList loading.pictures *
+pageBuilder.setList loading.plans mapOverview_#.png #_menuMap.png
+pageBuilder.allowInList loading.plans *
+
+rem Where the objects of the mod are: first the vehicles, then the weapons that stay in their place, then the buildings
+pageBuilder.setList objects.folders Objects/Vehicles/ Objects/Weapons/ Objects/StaticObjects/
+pageBuilder.allowInList objects.folders *
+
+rem Seconds after the scores of a round until the next one is asked for, and after it has begun
+pageBuilder.setValue round.leavesAfter 20
+pageBuilder.limitValue round.leavesAfter 1 3600
+pageBuilder.setValue round.leavesWhenNext 1
+pageBuilder.limitValue round.leavesWhenNext 0 60
+
+rem ---- the options ----
+
+rem The tabs, and the headings in each. A setting in options.hidden is not shown: pageBuilder.addToList options.hidden weather.clouds
+pageBuilder.setList options.tabs display graphics sound controls game hud maps menu
+pageBuilder.setList options.display screen rate renderer
+pageBuilder.setList options.graphics edges distance shadows light weather
+pageBuilder.setList options.sound volume device voip hits music
+pageBuilder.setList options.controls mouse keyboard feet command
+pageBuilder.setList options.game play
+pageBuilder.setList options.hud sight map hud view free pointer field combat
+pageBuilder.setList options.maps pictures entering card chief bots
+pageBuilder.setList options.menu style colours page spawn places
+pageBuilder.setList options.hidden
+pageBuilder.allowInList options.hidden *
+
+rem What is drawn as a rail, and what has two ways that both have a name instead of a switch
+pageBuilder.setList options.rails shadows.farRange shadows.nearRange shadows.soldierRange image.detailDistance video.viewDistance pointer.speed feet.aimSpeed sound.spotted
+pageBuilder.addToList options.rails sound.spottedRepeat
+pageBuilder.addToList options.rails sound.camera
+pageBuilder.addToList options.rails view.soldier
+pageBuilder.addToList options.rails view.land
+pageBuilder.addToList options.rails view.sea
+pageBuilder.addToList options.rails view.plane
+pageBuilder.addToList options.rails view.helicopter
+pageBuilder.addToList options.rails free.view
+pageBuilder.addToList options.rails free.pace
+pageBuilder.addToList options.rails free.look
+pageBuilder.allowInList options.rails *
+pageBuilder.setList options.named shadows.level feet.holdToAim feet.crouchToggle feet.sprintToggle
+pageBuilder.allowInList options.named *
+
+rem How far the mouse can be set, and by how much at a step
+pageBuilder.setValue option.controls.mouse.most 5
+pageBuilder.setValue option.controls.yaw.most 3
+pageBuilder.setValue option.controls.pitch.most 3
+pageBuilder.limitValue option.controls.mouse.most 0.1 20
+pageBuilder.limitValue option.controls.yaw.most 0.1 20
+pageBuilder.limitValue option.controls.pitch.most 0.1 20
+pageBuilder.setValue option.step 0.05
+pageBuilder.limitValue option.step 0.01 0.5
+
+rem The colours at one click, red green blue
+pageBuilder.setList options.colours 4da3ff 6fd6ff 4fd0c8 5fd38a b6d94c ffe14d ffb454 ff8f45 ff746b
+pageBuilder.addToList options.colours ff7ab8
+pageBuilder.addToList options.colours b492ff
+pageBuilder.addToList options.colours 8f9dff
+pageBuilder.addToList options.colours e9eef5
+pageBuilder.addToList options.colours a4b0c0
+pageBuilder.addToList options.colours 3a4452
+pageBuilder.addToList options.colours 0c1016
+pageBuilder.allowInList options.colours *
+
+rem The colours of the crosshair, the names are texts: sight.<name>
+pageBuilder.setList options.sights white green yellow orange red cyan pink
+pageBuilder.allowInList options.sights *
+pageBuilder.setValue sight.white.colour ffffff
+pageBuilder.setValue sight.green.colour 5aff5a
+pageBuilder.setValue sight.yellow.colour ffff00
+pageBuilder.setValue sight.orange.colour ff9628
+pageBuilder.setValue sight.red.colour ff463c
+pageBuilder.setValue sight.cyan.colour 46e6ff
+pageBuilder.setValue sight.pink.colour ff6edc
+
+rem The keys, for each way to move: the headings, and what is below each
+pageBuilder.setList keys.soldier movement weapon talk game seats
+pageBuilder.setList keys.land movement weapon camera seats
+pageBuilder.setList keys.plane movement weapon camera seats
+pageBuilder.setList keys.helicopter movement weapon camera seats
+pageBuilder.setList keys.boat movement weapon camera seats
+pageBuilder.setList keys.commander talk game
+rem A key that is not to be shown: pageBuilder.addToList keys.hidden map3d
+pageBuilder.setList keys.hidden
+pageBuilder.allowInList keys.hidden *
+
+rem ---- the map ----
+
+rem The kinds of what a level places, in the order in which the lists have them. An icon is a file name behind map.rideIcons or, for what is the
+rem commander's, behind map.assetIcons; heavy: it is worth a place on the map
+pageBuilder.setList vehicles tank apc antiair attackHelicopter helicopter jet jeep boat
+pageBuilder.addToList vehicles artillery
+pageBuilder.addToList vehicles radar
+pageBuilder.addToList vehicles uav
+pageBuilder.addToList vehicles asset
+pageBuilder.addToList vehicles aaGun
+pageBuilder.addToList vehicles atGun
+pageBuilder.addToList vehicles mortar
+pageBuilder.addToList vehicles mg
+rem What a vehicle is whose own files have no ObjectTemplate.vehicleHud.vehicleType, and which helicopters attack: a part of its name, and one of the
+rem kinds above. The first that fits counts; with nothing behind the = it is no vehicle. addToList vehicles.named buggy=jeep tnk=tank puts one before another
+pageBuilder.setList vehicles.named wasp= tower= radar= crate= aav_=antiair zu232=antiair tnk=tank apc=apc ifv=apc
+pageBuilder.addToList vehicles.named lav25=apc
+pageBuilder.addToList vehicles.named ahe=attackHelicopter
+pageBuilder.addToList vehicles.named tiger=attackHelicopter
+pageBuilder.addToList vehicles.named ah64=attackHelicopter
+pageBuilder.addToList vehicles.named the_=helicopter
+pageBuilder.addToList vehicles.named she_=helicopter
+pageBuilder.addToList vehicles.named che_=helicopter
+pageBuilder.addToList vehicles.named littlebird=helicopter
+pageBuilder.addToList vehicles.named artil=artillery
+pageBuilder.addToList vehicles.named art_=artillery
+pageBuilder.addToList vehicles.named ars_=artillery
+pageBuilder.addToList vehicles.named usart=artillery
+pageBuilder.addToList vehicles.named jet=jet
+pageBuilder.addToList vehicles.named air_=jet
+pageBuilder.addToList vehicles.named afb_=jet
+pageBuilder.addToList vehicles.named eurofighter=jet
+pageBuilder.addToList vehicles.named fantan=jet
+pageBuilder.addToList vehicles.named jep=jeep
+pageBuilder.addToList vehicles.named jeep=jeep
+pageBuilder.addToList vehicles.named _atv=jeep
+pageBuilder.addToList vehicles.named faav=jeep
+pageBuilder.addToList vehicles.named hmmwv=jeep
+pageBuilder.addToList vehicles.named musclecar=jeep
+pageBuilder.addToList vehicles.named civiliancar=jeep
+pageBuilder.addToList vehicles.named _semi=jeep
+pageBuilder.addToList vehicles.named boat=boat
+pageBuilder.allowInList vehicles.named *
+pageBuilder.setValue map.rideIcons Ingame/Vehicles/Icons/Minimap/mini_
+pageBuilder.setValue map.assetIcons Ingame/Minimap/Icons/
+pageBuilder.setValue vehicle.tank.icon Tank
+pageBuilder.setValue vehicle.apc.icon APC
+pageBuilder.setValue vehicle.antiair.icon AAVehicle
+pageBuilder.setValue vehicle.attackHelicopter.icon attack_Heli
+pageBuilder.setValue vehicle.helicopter.icon Transport_Heli
+pageBuilder.setValue vehicle.jet.icon Jet
+pageBuilder.setValue vehicle.jeep.icon jeep
+pageBuilder.setValue vehicle.boat.icon rib
+pageBuilder.setValue vehicle.artillery.icon icon_artillery
+pageBuilder.setValue vehicle.radar.icon icon_radar
+pageBuilder.setValue vehicle.uav.icon icon_UAV
+pageBuilder.setValue vehicle.asset.icon ""
+pageBuilder.setValue vehicle.aaGun.icon stinger
+pageBuilder.setValue vehicle.atGun.icon tow
+pageBuilder.setValue vehicle.mortar.icon mortar
+pageBuilder.setValue vehicle.mg.icon mg
+pageBuilder.setList map.heavy tank apc antiair attackHelicopter helicopter jet
+pageBuilder.addToList map.heavy artillery
+pageBuilder.addToList map.heavy radar
+pageBuilder.addToList map.heavy uav
+pageBuilder.addToList map.heavy asset
+pageBuilder.addToList map.heavy aaGun
+pageBuilder.addToList map.heavy atGun
+pageBuilder.addToList map.heavy mortar
+pageBuilder.addToList map.heavy mg
+pageBuilder.allowInList map.heavy jeep boat
+
+rem What one can turn on and off below "Display", and for a commander: his own, what stands at the flags, the ground
+pageBuilder.setList map.choices people poles names reach air ways vehicles light later
+pageBuilder.addToList map.choices assets
+pageBuilder.addToList map.choices guns
+pageBuilder.addToList map.choices hatching
+pageBuilder.addToList map.choices grid
+pageBuilder.addToList map.choices inset
+pageBuilder.setList chief.choices names stock orders ways soldiers rides enemies cross reach
+pageBuilder.setList chief.atPlaces vehicles light later assets guns
+pageBuilder.setList chief.ground hatching grid inset
+rem The three buttons above them: only what counts, as usual, everything. 0: off, 1: on, 2: when one is close
+pageBuilder.setValue map.people.levels 011
+pageBuilder.setValue map.poles.levels 111
+pageBuilder.setValue map.names.levels 111
+pageBuilder.setValue map.reach.levels 001
+pageBuilder.setValue map.vehicles.levels 011
+pageBuilder.setValue map.light.levels 011
+pageBuilder.setValue map.later.levels 011
+pageBuilder.setValue map.assets.levels 011
+pageBuilder.setValue map.guns.levels 011
+pageBuilder.setValue map.grid.levels 001
+pageBuilder.setValue map.air.levels 111
+pageBuilder.setValue map.ways.levels 001
+pageBuilder.setValue chief.names.levels 111
+pageBuilder.setValue chief.stock.levels 211
+pageBuilder.setValue chief.orders.levels 011
+pageBuilder.setValue chief.ways.levels 111
+pageBuilder.setValue chief.soldiers.levels 211
+pageBuilder.setValue chief.rides.levels 211
+pageBuilder.setValue chief.enemies.levels 111
+pageBuilder.setValue chief.cross.levels 221
+pageBuilder.setValue chief.reach.levels 001
+
+rem How wide the map is drawn, zoom included, from which on what waits at a flag is told below its name, and from which on where it stands
+pageBuilder.setValue map.stockFrom 860
+pageBuilder.setValue map.standsFrom 1950
+rem How much of the page a metre has from which on there is room for every soldier
+pageBuilder.setValue map.closeFrom 1
+rem Sizes of card.rml that the names are kept clear of: half a flag, half the chosen one, a thing below a name, the words about a flag
+pageBuilder.setValue map.flagSize 15
+pageBuilder.setValue map.chosenSize 20
+pageBuilder.setValue map.thingSize 36
+pageBuilder.setValue map.glanceWidth 236
+rem How many things stand below a name, and in the words about a flag
+pageBuilder.setValue map.things 5
+pageBuilder.setValue map.glanced 8
+pageBuilder.limitValue map.things 0 20
+pageBuilder.limitValue map.glanced 1 40
+
+rem ---- where to come back, the squad, the arsenal ----
+
+rem Seconds after a death until the page asks, and with no way to look at oneself falling; and how long it tells who it was
+pageBuilder.setValue spawn.asksAfter 1.8
+pageBuilder.setValue spawn.asksAtOnceAfter 0.4
+pageBuilder.setValue spawn.killerSeconds 5
+pageBuilder.limitValue spawn.asksAfter 0 30
+pageBuilder.limitValue spawn.asksAtOnceAfter 0 30
+pageBuilder.limitValue spawn.killerSeconds 0 60
+rem A second press within these seconds, where the page asks whether he is sure
+pageBuilder.setValue spawn.sureSeconds 4
+pageBuilder.limitValue spawn.sureSeconds 1 30
+rem A place so near to a flag is called like it, in metres; further away the distance is told, rounded to so much
+pageBuilder.setValue spawn.flagWithin 200
+pageBuilder.setValue spawn.metresStep 50
+pageBuilder.limitValue spawn.metresStep 1 1000
+rem The weapon in large: degrees for the height of the page, sideways and up; how near one gets and by how much at a notch
+pageBuilder.setValue weapon.turns 300
+pageBuilder.setValue weapon.tilts 200
+pageBuilder.setValue weapon.smallest 0.6
+pageBuilder.setValue weapon.largest 5
+pageBuilder.setValue weapon.notch 1.12
+pageBuilder.limitValue weapon.smallest 0.1 1
+pageBuilder.limitValue weapon.largest 1 20
+pageBuilder.limitValue weapon.notch 1.01 2
+
+rem Lines of the chat: how many are kept, how many are shown, and for how many seconds
+pageBuilder.setValue chat.kept 40
+pageBuilder.setValue chat.shown 7
+pageBuilder.setValue chat.seconds 60
+pageBuilder.limitValue chat.kept 1 500
+pageBuilder.limitValue chat.shown 0 40
+pageBuilder.limitValue chat.seconds 1 3600
+
+rem Which kit of the army has the defibrillator, counted from 0, and how far away he is told, in metres
+pageBuilder.setValue squad.medicKit 5
+pageBuilder.limitValue squad.medicKit 0 6
+pageBuilder.setValue squad.medicWithin 150
+pageBuilder.setValue squad.flagWithin 160
+rem Seconds that a call for a medic or for ammunition stands beside a name
+pageBuilder.setValue squad.callSeconds 12
+pageBuilder.limitValue squad.callSeconds 1 120
+
+rem What is told about a weapon, in this order: all of it in the arsenal, some of it in the career
+pageBuilder.setList arsenal.facts damage shots blast radius rate standing aimed moving recoil
+pageBuilder.addToList arsenal.facts speed
+pageBuilder.addToList arsenal.facts aimTime
+pageBuilder.addToList arsenal.facts magazine
+pageBuilder.addToList arsenal.facts magazines
+pageBuilder.addToList arsenal.facts reload
+pageBuilder.addToList arsenal.facts noise
+rem Where on a weapon the line to an accessory ends: from below to above, from the tail to the muzzle, 0 to 1. A kind of the mod's own has lines of its own
+pageBuilder.setValue spot.optic.up 0.86
+pageBuilder.setValue spot.optic.ahead 0.44
+pageBuilder.setValue spot.barrel.up 0.62
+pageBuilder.setValue spot.barrel.ahead 0.95
+pageBuilder.setValue spot.under.up 0.34
+pageBuilder.setValue spot.under.ahead 0.70
+pageBuilder.setValue spot.grip.up 0.34
+pageBuilder.setValue spot.grip.ahead 0.66
+pageBuilder.setValue spot.side.up 0.56
+pageBuilder.setValue spot.side.ahead 0.74
+pageBuilder.setValue spot.magazine.up 0.20
+pageBuilder.setValue spot.magazine.ahead 0.46
+pageBuilder.setValue spot.ammo.up 0.24
+pageBuilder.setValue spot.ammo.ahead 0.48
+pageBuilder.setValue spot.stock.up 0.46
+pageBuilder.setValue spot.stock.ahead 0.10
+pageBuilder.setValue spot.camo.up 0.44
+pageBuilder.setValue spot.camo.ahead 0.24
+rem The words at its end, in dp: arsenal.rcss
+pageBuilder.setValue arsenal.labelWidth 176
+pageBuilder.setValue arsenal.labelHeight 58
+pageBuilder.setValue arsenal.labelGap 14
+
+rem ---- the commander, the wheel of the orders, the plan, the radio ----
+
+rem His orders, from the first one
+pageBuilder.setList command.orders attack defend go destroy repair regroup hold
+rem The key of each thing he does, until the player has another one: the options, "Controls". A key that his voice has does nothing here
+pageBuilder.setValue command.attack.key A
+pageBuilder.setValue command.defend.key D
+pageBuilder.setValue command.go.key G
+pageBuilder.setValue command.destroy.key X
+pageBuilder.setValue command.repair.key B
+pageBuilder.setValue command.regroup.key R
+pageBuilder.setValue command.hold.key H
+pageBuilder.setValue command.all.key S
+pageBuilder.setValue command.eyes.key E
+pageBuilder.setValue command.live.key L
+pageBuilder.setValue command.plan.key P
+pageBuilder.setValue command.artillery.key F
+pageBuilder.setValue command.drone.key U
+pageBuilder.setValue command.scan.key N
+pageBuilder.setValue command.crate.key C
+pageBuilder.setValue command.vehicle.key J
+rem Seconds: how long what he has sent stands below the map, and that he has asked for the post
+pageBuilder.setValue command.saidSeconds 3
+pageBuilder.setValue command.askedSeconds 20
+rem Metres round its aim in which the shells of the game's own artillery come down
+pageBuilder.setValue command.shellsWithin 50
+
+rem The wheel: the slices, clockwise from the top; outside of them, on the right from above, what the commander can be asked for
+pageBuilder.setList wheel.orders attack cover go mount hold regroup follow destroy
+pageBuilder.setList wheel.asks artillery drone crate vehicle
+rem Steps of the mouse from the middle to the rim, metres that the aim goes, half of the ring in dp (field.rcss), vehicles that are shown at once
+pageBuilder.setValue wheel.mouse 230
+pageBuilder.setValue wheel.reach 1000
+pageBuilder.setValue wheel.radius 262
+pageBuilder.setValue wheel.vehicles 6
+pageBuilder.limitValue wheel.mouse 20 5000
+pageBuilder.limitValue wheel.reach 10 10000
+pageBuilder.limitValue wheel.vehicles 1 20
+
+rem What the plan of battle can be drawn with, the seconds that a step can wait, and in metres: how near to a flag an arrow ends on it, the shortest arrow
+pageBuilder.setList plan.tools go defend cover regroup artillery crate drone vehicle
+pageBuilder.setList plan.waits 15 30 60 120 180
+pageBuilder.allowInList plan.waits *
+pageBuilder.setValue plan.flagWithin 60
+pageBuilder.setValue plan.shortest 25
+
+rem Seconds that a message of the radio stands: what a squad wants, what is only told; metres within which two of them are one
+pageBuilder.setValue radio.wantsSeconds 25
+pageBuilder.setValue radio.toldSeconds 8
+pageBuilder.setValue radio.sameWithin 60
+pageBuilder.limitValue radio.wantsSeconds 1 600
+pageBuilder.limitValue radio.toldSeconds 1 600
+
+rem ---- the career ----
+
+rem Ranks beside each other, and the seconds of its questions
+pageBuilder.setValue career.ranks 10
+pageBuilder.limitValue career.ranks 1 21
+pageBuilder.setValue career.sureSeconds 5
+pageBuilder.limitValue career.sureSeconds 1 60
+rem What tells two rifles apart, out of arsenal.facts; what is counted; what is told about the last round
+pageBuilder.setList career.facts damage rate moving recoil aimTime magazine
+pageBuilder.allowInList career.facts shots blast radius standing aimed speed magazines reload noise
+pageBuilder.setList career.counts killsAs0 killsAs1 killsAs2 killsAs3 killsAs4 killsAs5 killsAs6 killsKnife killsPistol
+pageBuilder.addToList career.counts killsBlast
+pageBuilder.addToList career.counts killsArmour
+pageBuilder.addToList career.counts killsHeli
+pageBuilder.addToList career.counts killsAir
+pageBuilder.addToList career.counts flags
+pageBuilder.addToList career.counts firstAid
+pageBuilder.addToList career.counts repairs
+pageBuilder.addToList career.counts resupplies
+pageBuilder.addToList career.counts timeLeads
+pageBuilder.addToList career.counts timeCommands
+pageBuilder.allowInList career.counts *
+pageBuilder.setList career.last kills deaths teamwork flags firstAid repairs resupplies
+pageBuilder.allowInList career.last *
+rem As which of the four armies of the awards of the game an army counts, by its name in gameLogic.setTeamName: us, mec, china or eu
+pageBuilder.setValue career.army.us us
+pageBuilder.setValue career.army.mec mec
+pageBuilder.setValue career.army.ch china
+pageBuilder.setValue career.army.china china
+pageBuilder.setValue career.army.eu eu
+rem Where the pictures of ranks and awards are, and those of a mod without them
+pageBuilder.setValue career.pictures Menu/External/FlashMenu/images/
+pageBuilder.setValue career.rankPicture Ingame/GeneralIcons/Ranks/rank_##_Large.tga
+rem Moments of a round that his sheet has at most
+pageBuilder.setValue record.moments 8
+pageBuilder.limitValue record.moments 0 50
+
+rem ---- a match of one's own ----
+
+rem The tabs, and the lines of each. A line for which the mod says nothing yet is grey, and tells what is missing. level: one for each side; assets:
+rem a switch for each thing that the commanders of the mod have
+pageBuilder.setList match.tabs match bots rules command list
+pageBuilder.setList match.match rounds tickets minutes spawnTime downTime waitFrom vehicles weather unlocks
+pageBuilder.setList match.bots count share level range brain waves
+pageBuilder.setList match.rules kits startDelay vehicleDelay regen regenSpeed hurtSoldiers hurtVehicles blastSoldiers blastVehicles
+pageBuilder.addToList match.rules mines
+pageBuilder.addToList match.rules damageNumbers
+pageBuilder.addToList match.rules killerPanel
+pageBuilder.addToList match.rules killerView
+pageBuilder.addToList match.rules freeCamera
+pageBuilder.addToList match.rules realistic
+pageBuilder.addToList match.rules idleLeader
+pageBuilder.setList match.command commander commandRange lostFlag mateCameras plans assets
+rem A line may stand on another tab, and a mod can have lines of its own. Say yours is "night":
+rem   pageBuilder.addToList match.rules night
+rem   pageBuilder.setList match.night.values 0 1 2
+rem   pageBuilder.setValue match.night.line "run scripts/night.con #"       what the console is told when the level is there; # is the value
+rem   pageBuilder.setText rule.night "Night" english                        and rule.night0, rule.night1, ... for its values
+pageBuilder.allowInList match.match *
+pageBuilder.allowInList match.bots *
+pageBuilder.allowInList match.rules *
+pageBuilder.allowInList match.command *
+pageBuilder.allowInList match.*.values *
+pageBuilder.setValue match.*.line ""
+pageBuilder.setValue match.*.start 0
+
+rem What each can be set to: numbers, 10-90/5 for those from 10 to 90 by 5, or words. A line without such a list is off or on
+pageBuilder.setValue match.mostBots 63
+pageBuilder.limitValue match.mostBots 1 255
+pageBuilder.setList match.rounds.values 0 1 2 3 5 10
+pageBuilder.setList match.tickets.values 10-200/5 210-400/10
+pageBuilder.setList match.minutes.values 0 10-30/5 40 45 60 90 120
+pageBuilder.setList match.spawnTime.values 0-20/5 30 45 60
+pageBuilder.setList match.downTime.values 5-20/5 30 45 60
+pageBuilder.setList match.startDelay.values 0-15/5 30 60
+pageBuilder.setList match.vehicles.values all noAircraft noArmour onFoot
+pageBuilder.setList match.weather.values map clear changing cloudy overcast fog sandstorm lightRain rain
+pageBuilder.addToList match.weather.values storm
+pageBuilder.addToList match.weather.values lightSnow
+pageBuilder.addToList match.weather.values snow
+pageBuilder.addToList match.weather.values blizzard
+pageBuilder.setList match.unlocks.values closed open career
+pageBuilder.setList match.share.values 10-90/5
+pageBuilder.setList match.level1.values 0 1 2 3 4
+pageBuilder.setList match.level2.values 0 1 2 3 4
+pageBuilder.setList match.range.values 50-200/10 250 300
+pageBuilder.setList match.brain.values ours original
+pageBuilder.setList match.waves.values 0 10 15 20 30 45 60
+pageBuilder.setList match.kits.values mod class army all
+pageBuilder.setList match.vehicleDelay.values 25 50 100 200 300
+pageBuilder.setList match.regen.values mod nobody players everybody
+pageBuilder.setList match.regenSpeed.values 50 100 150 200 300
+pageBuilder.setList match.killerView.values 0 3 5 10 untilBack
+pageBuilder.setList match.idleLeader.values 0 60 120 180 300 600
+pageBuilder.setList match.commander.values none proposes helps decides
+pageBuilder.setList match.commandRange.values 0 60 120 200 300
+pageBuilder.setList match.mateCameras.values dish always never
+rem Those that are told by a word between two arrows, and not on a rail
+pageBuilder.setList match.words level1 level2 brain regen vehicles rounds weather kits unlocks
+pageBuilder.addToList match.words commander
+pageBuilder.addToList match.words mateCameras
+pageBuilder.allowInList match.words *
+rem Where the templates of what the commanders have are looked for, so that the page can list them
+pageBuilder.setValue assets.folder Objects/Weapons/common/RemoteControlledObjects/

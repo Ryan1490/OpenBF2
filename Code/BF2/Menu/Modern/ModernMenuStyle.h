@@ -35,6 +35,7 @@ public:
     void read(const std::string& text);
     // A colour of the player: those that follow from it in the pages do so again, whatever the style said of them.
     void setColour(const std::string& role, const std::string& colour);
+    static std::string nearColour(const std::string& role);     // the one that was meant when there is none of this name; empty: there is, or nothing is like it
     // Colours that the eye tells apart where red and green, or blue and yellow, are alike: "deutan" or "tritan". Others: nothing.
     void setPalette(const std::string& palette);
 

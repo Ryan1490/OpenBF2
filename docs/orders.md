@@ -22,7 +22,7 @@ installation, or the ground.
 - **The wheel of the mouse** goes to the requests on the right: artillery, drone, supplies, a vehicle. For a commander they are his own means, with the seconds that they still need.
   Where a map gives several vehicles it goes on through them, in a list below the last one: which one falls, or which one a leader asks for (`docs/command-assets.md`, *Vehicles*).
 - What makes no sense there is dim.
-- A member of a squad, and a mod that says `pageBuilder.setFeature orderWheel 0`, keep the rose of the mod. So does who sets `field.wheel` to `original`.
+- A member of a squad, and a mod without `openbf2.hud.orderWheel`, keep the rose of the mod. So does who sets `field.wheel` to `original`.
 
 He keeps walking and looking where he looked: only the mouse and the two triggers are for the wheel while it is open.
 
@@ -51,5 +51,5 @@ one of his bots in place of a squad. While it is open the keyboard is for the li
 
 ## For a mod
 
-`orderWheel`, `radioList` and `orderLine` can be taken away one by one with `pageBuilder.setFeature`. The pictures are `images/order_*.png`, the words `order.*`, `radio.*` and `line.*` in the texts of the
+`openbf2.hud.orderWheel`, `hud.radioList` and `hud.orderLine` are [a line of the mod](mod-functions.md) each. Which slices the wheel has: `wheel.orders` and `wheel.asks` of [contents.con](pages.md). The pictures are `images/order_*.png`, the words `order.*`, `radio.*` and `line.*` in the texts of the
 pages; both can be replaced ([the pages](pages.md)).

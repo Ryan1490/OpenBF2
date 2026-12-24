@@ -4,10 +4,10 @@
 #if !DEDICATED
 
 #include "MusicEngine.h"
+#include "../Functions/ModLog.h"
 
 #include "../GraphicsSettingsEngine.h"
 #include "../Main/BF2Engine.h"
-#include "../Pages/PagesEngine.h"
 #include "../../Core/System.h"
 #include "../../IO/File/FileManager.h"
 #include "../../Sound/BfSound.h"
@@ -64,7 +64,7 @@ void read()
     std::vector<std::string> wrong;
     s.book = readBook(text, &wrong);
     for (const std::string& line : wrong)
-        std::fprintf(stderr, "Music: %s, line %s\n", kRules, line.c_str());
+        modlog::wrong("Music: %s, line %s", kRules, line.c_str());
 }
 
 // What the player has chosen for the music of our pages; that of the menu and of the loading page is as loud as he has it in the game.
@@ -145,8 +145,7 @@ void goes(bool menuAfter)
 
 bool plays(Moment moment, const std::string& level)
 {
-    if (!pages::feature("music"))
-        return false;
+    // Without Menu/Music.con of the mod the book is empty, and all is as in the original game.
     // The menu is there again, and the piece of the way back is still heard: it goes away first (frame).
     if (moment == InMenu && s.moment == OnLeaving)
     {
@@ -167,8 +166,6 @@ bool plays(Moment moment, const std::string& level)
 
 void frame(bool leaves, bool waits, const std::string& army, const std::string& level)
 {
-    if (!pages::feature("music"))
-        return;
     if (s.moment >= 0)
         loudness();
     if (s.going && now() >= s.goneAt)

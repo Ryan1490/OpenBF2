@@ -1,7 +1,8 @@
 // [CHOSEN, not recovered] docs/match-rules.md
 #include "MatchRulesEngine.h"
 
-#include "Combat/CombatEngine.h"
+#include "Functions/FunctionEngine.h"
+#include "Functions/ModLog.h"
 #include "GameServer/ServerInfo.h"
 #include "GameServer/ServerSettings.h"
 #include "GeneralSettings.h"
@@ -11,7 +12,6 @@
 #include "MapPlan.h"
 #include "Objects/IObjectTemplate.h"
 #include "Objects/VehicleHudCompTemplate.h"
-#include "Orders/PlanEngine.h"
 #include "../Core/ClassManager.h"
 #include "../Core/Ids.h"
 #include "../Core/SettingsRepostitory.h"
@@ -46,6 +46,12 @@ struct Match
     std::string password, before;       // of a match that is not open; what the server's own file says
 };
 Match s_match;
+std::string (*s_lineOf)(const std::string& rule) = 0;
+
+const Planned* plannedNow()
+{
+    return s_match.on && s_match.at >= 0 && s_match.at < static_cast<int>(s_match.maps.size()) ? &s_match.maps[s_match.at] : 0;
+}
 
 // What the server's own file says of the values below, to be put back: a match does not change that file.
 struct Server
@@ -55,10 +61,6 @@ struct Server
     float downTime = 10.0f;
     bool  balance = false;
     bool  freeCamera = true, outside = true, nose = true, hits = true;
-    bool  waitAfterDown = false;
-    int   unlocks = 0;
-    combat::Rules combat;
-    bool  plans = true;
 } s_server;
 
 // Twenty letters that Windows draws; std::random_device is its generator for keys.
@@ -80,7 +82,12 @@ void run(const std::vector<std::string>& lines)
         std::string answer;
         io::mainConsole->executeLine(line + "\n", answer, false, false, false, false, true);
         if (!answer.empty())
-            std::fprintf(stderr, "MatchRules: %s: %s\n", line.c_str(), answer.c_str());
+        {
+            if (answer[answer.size() - 1] == '!')           // the console's own words when a line did nothing
+                modlog::wrong("MatchRules: %s: %s", line.c_str(), answer.c_str());
+            else
+                std::fprintf(stderr, "MatchRules: %s: %s\n", line.c_str(), answer.c_str());
+        }
     }
 }
 
@@ -99,16 +106,11 @@ void toServer()
         s_server.outside = serverSettings->m_allowExternalViews;
         s_server.nose = serverSettings->m_allowNoseCam;
         s_server.hits = serverSettings->m_hitIndicator;
-        s_server.waitAfterDown = kits::waitAfterDown();
-        s_server.unlocks = kits::unlocks();
-        s_server.combat = combat::rules();
-        s_server.plans = plan::isOn();
     }
-    combat::rules().numbers = s_match.rules[DamageNumbers] != 0;
-    combat::rules().view = viewSeconds(s_match.rules);
-    plan::setOn(s_match.rules[Plans] != 0);
-    kits::setWaitAfterDown(s_match.rules[WaitFrom] != 0);
-    kits::setUnlocks(s_match.rules[Unlocks]);
+    for (const Wanted& one : functionsOf(s_match.rules))
+        if (functions::has(one.id))             // a level can bring some of them: this is done again when its scripts have run
+            functions::host(one.id, one.value);
+    kits::openUnlocks();
     if (s_match.rules[StartDelay] >= 0)
         serverSettings->m_startDelay = s_match.rules[StartDelay];
     if (s_match.rules[DownTime] >= 0)
@@ -133,10 +135,7 @@ void putBack()
     serverSettings->setAllowExternalViews(s_server.outside);
     serverSettings->setAllowNoseCam(s_server.nose);
     serverSettings->setHitIndicator(s_server.hits);
-    kits::setWaitAfterDown(s_server.waitAfterDown);
-    kits::setUnlocks(s_server.unlocks);
-    combat::rules() = s_server.combat;
-    plan::setOn(s_server.plans);
+    functions::hostIsGone();
 }
 
 // What the menu told the server for the first map, for this one. The fields themselves: sv.noVehicles refuses while a server
@@ -309,13 +308,26 @@ void levelScriptsRan()
     if (!s_match.on)
         return;
     toServer();
-    const std::vector<std::string> lines = linesOf(s_match.rules, s_match.bots, s_match.count, s_match.open);
+    const Planned* const now = plannedNow();
+    std::vector<std::string> lines = linesOf(s_match.rules, s_match.bots, s_match.count, s_match.open, now ? now->mod : Defaults());
+    for (const std::pair<const std::string, int>& own : s_match.rules.own)
+    {
+        std::string line = s_lineOf ? s_lineOf(own.first) : std::string();
+        if (line.empty())
+            continue;                           // of another mod
+        for (std::size_t at = 0; (at = line.find('#', at)) != std::string::npos; at += std::to_string(own.second).size())
+            line.replace(at, 1, std::to_string(own.second));
+        lines.push_back(line);
+    }
     run(lines);
     s_match.spoken = true;
     std::fprintf(stderr, "MatchRules: %d bots, %s to others, %s, %d lines, %d vehicles left out\n", s_match.bots ? s_match.count : 0,
                  s_match.closed ? "closed" : "open", textOf(s_match.rules).c_str(),
                  static_cast<int>(lines.size()), s_match.leftOut);
 }
+
+std::string withoutOfMatch() { return plannedNow() ? plannedNow()->without : std::string(); }
+void setOwnLines(std::string (*lineOf)(const std::string& rule)) { s_lineOf = lineOf; }
 
 void weightSides(float& one, float& two)
 {

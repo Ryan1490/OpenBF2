@@ -454,6 +454,13 @@ int main(int argc, char** argv)
     intRefDataCases();
     logicalDataCases();
     commandCases();
+    {   // A HUD file can ask for a variable before it binds one.
+        Bf2HudBuilder asking;
+        CHECK(asking.hasVariable("FixtureGuiIndex"));
+        CHECK(asking.hasVariable("FixtureShowFlag"));
+        CHECK(!asking.hasVariable("FixtureAbsent"));
+        CHECK(!asking.hasVariable(""));
+    }
     damageFadeCases();
     suspendedFadeCases();
     std::printf("HUD logic cull %d/%d checks passed\n", checks - failures, checks);

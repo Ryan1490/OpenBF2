@@ -78,9 +78,6 @@ bool isChoice(const std::string& of, const std::string& word)
          : of == "mode" ? word == "sweep" || word == "cone" || word == "pulse" || word == "steady" : word == "radar" || word == "original";
 }
 
-// What the engine itself has for every mod, as long as the match allows it.
-bool isOfEngine(const std::string& id) { return id == "jammer" || id == "paradrop"; }
-
 std::string lower(std::string text)
 {
     std::transform(text.begin(), text.end(), text.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c - 'A' + 'a') : c; });
@@ -160,6 +157,13 @@ int notchOf(const Dial& dial, const std::vector<int>& notches, std::size_t which
     return which < notches.size() && notches[which] >= 0 && notches[which] < count ? notches[which] : (std::max)(goes(dial) ? -1 : 0, (std::min)(dial.start, count - 1));
 }
 
+// What a template is, and what that makes of it. The names of the crate and of the vehicle are those that the original game itself looks for.
+struct Type { const char* name; int kind; const char* owner; };
+const Type kTypes[] = {
+    { "rcsatellite", KindScan, 0 }, { "rcuav", KindDrone, 0 }, { "rcartillery", KindGuns, 0 }, { "supplyobject", KindCrate, "supply_crate" }, { "dropvehicle", KindVehicle, "dropvehicle" },
+    { "rcstrike", KindStrike, 0 }, { "rcdrop", KindDrop, 0 }, { "rcrecon", KindRecon, 0 }, { "rcjammer", KindJam, 0 }, { "rcparadrop", KindReinforce, 0 }, { "rcgunship", KindAircraft, 0 } };
+const char kLine[] = "ObjectTemplate.asset.";
+
 // ---- the line that is sent: fields between bars
 
 std::string safe(const std::string& text)
@@ -202,7 +206,6 @@ AssetBook::AssetBook()
         one.needs = needs[kind];
         one.from = kind == KindCrate || kind == KindVehicle ? FromLink : FromPost;
         one.group = kind == KindDrone ? "uav" : "";
-        one.follow = kind == KindDrone ? 1.5f : -1.0f;
         m_all.push_back(one);
     }
 }
@@ -214,6 +217,15 @@ void AssetBook::leaveOut(const std::string& id)
     const AssetSheet* const one = sheet(id);
     if (one && !one->standard)
         m_all.erase(m_all.begin() + (one - &m_all[0]));
+}
+
+void AssetBook::without(const std::string& id)
+{
+    AssetSheet* const one = sheet(id);
+    if (one && one->standard)
+        one->removed = true;
+    else
+        leaveOut(id);
 }
 
 int AssetBook::indexOf(const std::string& id) const
@@ -248,92 +260,117 @@ AssetSheet* AssetBook::sheet(const std::string& id)
     return 0;
 }
 
+// The template `owner` is of that type: from now on its lines mean something.
+void AssetBook::made(const std::string& owner, const std::string& type, const std::string& where)
+{
+    const std::string name = lower(owner), is = lower(type);
+    const Type* found = 0;
+    for (const Type& one : kTypes)
+        if (is == one.name && (!one.owner || name == one.owner))
+            found = &one;
+    if (!found || m_owners.count(name))
+        return;
+    const std::string id = found->kind < KindStrike ? kKinds[found->kind] : name;
+    if (found->kind >= KindStrike)
+    {
+        if (!isName(id, 40) || sheet(id))
+            m_wrong.push_back(where + owner + ": left out, for its name is one of the game or longer than 40 letters");
+        else if (m_all.size() >= static_cast<std::size_t>(kMostAssets))
+            m_wrong.push_back(where + owner + ": left out, for there are " + std::to_string(kMostAssets) + " already");
+        else
+        {
+            AssetSheet one;
+            one.id = id;
+            one.name = owner;
+            one.kind = found->kind;
+            one.needs = owner;                  // as the drone hangs on the trailer that carries UAVControlObject
+            m_all.push_back(one);
+            const Born born = { id, where };
+            m_born.push_back(born);
+            m_changes = true;
+        }
+    }
+    m_owners[name] = id;
+    std::vector<Waits> waited;
+    waited.swap(m_waits[name]);
+    m_waits.erase(name);
+    for (const Waits& one : waited)
+        say(owner, one.words, one.where);
+}
+
+// `words`: what stands after "ObjectTemplate.asset."
+void AssetBook::say(const std::string& owner, const std::vector<std::string>& words, const std::string& where)
+{
+    const std::string name = lower(owner);
+    const std::map<std::string, std::string>::const_iterator known = m_owners.find(name);
+    if (words.empty())
+        return;
+    if (known == m_owners.end())                // its type may be said later
+    {
+        const Waits one = { words, where };
+        m_waits[name].push_back(one);
+        return;
+    }
+    AssetSheet* const one = sheet(known->second);
+    std::string why;
+    const std::string what = lower(words[0]);
+    if (!one)
+        return;                                 // left out, and that has been told
+    if (what == "enabled")                      // a level does without it
+    {
+        if (words.size() != 2 || (words[1] != "0" && words[1] != "1"))
+            why = "0 or 1";
+        else
+        {
+            one->removed = words[1] == "0";
+            m_changes = true;
+        }
+    }
+    else if (value(*one, what, words, where, why))
+        m_changes = true;
+    if (!why.empty())
+        m_wrong.push_back(where + kLine + words[0] + ": " + why);
+}
+
+const std::vector<std::string>& AssetBook::lines()
+{
+    static const std::vector<std::string> all = { "enabled", "name", "hint", "icon", "post", "from", "group", "team", "order", "minPlayers", "reloadTime", "first", "charges", "choice", "range",
+        "noChoice", "start", "radius", "duration", "follow", "path", "speed", "mode", "targets", "share", "measure", "radar", "effect", "burn", "top", "projectile", "shells", "rhythm", "delay",
+        "angle", "height", "safe", "object", "count", "life", "who", "places", "clear", "glide", "orbit", "gun", "noGun", "gunner", "health", "body" };
+    return all;
+}
+
+// A .con or a .tweak as it stands in a mod, for who has no console: the page where a match is made, and the tests.
 void AssetBook::read(const std::string& text, const std::string& file)
 {
-    std::string now;                            // the one that the lines are about
-    bool skips = false;                         // it is none, and that has been told
+    std::string owner;                          // the template that is active
     int line = 0;
+    bool out = false;
     for (std::size_t at = 0; at < text.size();)
     {
         const std::size_t end = (std::min)(text.find('\n', at), text.size());
-        const std::vector<std::string> words = wordsOf(text.substr(at, end - at));
+        std::vector<std::string> words = wordsOf(text.substr(at, end - at));
         at = end + 1;
         ++line;
         if (words.empty())
             continue;
-        std::string what = lower(words[0]);
-        if (what.compare(0, 13, "commandasset.") != 0)
-            continue;                           // a remark, or a line of something else
-        what.erase(0, 13);
-        const std::string where = file + ":" + std::to_string(line) + ": ";
-        const auto wrong = [this, &where](const std::string& why) { m_wrong.push_back(where + why); };
-        const std::string id = words.size() > 1 ? lower(words[1]) : std::string();
-        if (what == "edit")
+        const std::string what = lower(words[0]), where = file + ":" + std::to_string(line) + ": ";
+        out = what == "beginrem" || (out && what != "endrem");
+        if (out)
+            continue;
+        if ((what == "objecttemplate.create" || what == "objecttemplate.activesafe") && words.size() > 2)
         {
-            skips = !sheet(id);
-            if (skips && !isOfEngine(id))       // the match has none
-                wrong("commandAsset.edit: there is no \"" + id + "\"; the five of the game are scan, drone, artillery, crate, vehicle");
-            now = skips ? std::string() : id;
+            owner = words[2];
+            made(owner, words[1], where);       // SupplyObject and DropVehicle are types by themselves
         }
-        else if (what == "create")
+        else if (what == "objecttemplate.active" && words.size() > 1)
+            owner = words[1];
+        else if (what == "objecttemplate.rctype" && words.size() > 1)
+            made(owner, words[1], where);
+        else if (what.compare(0, sizeof(kLine) - 1, lower(kLine)) == 0)
         {
-            const int kind = words.size() > 2 ? placeOf(lower(words[2]), kKinds) : -1;
-            const auto ours = std::find_if(m_born.begin(), m_born.end(), [&id](const Born& one) { return one.id == id && one.where.compare(0, 10, "the engine") == 0; });
-            if (ours != m_born.end() && kind >= KindStrike)         // the mod has its own of that name
-            {
-                m_born.erase(ours);
-                m_starts.erase(std::remove_if(m_starts.begin(), m_starts.end(), [&id](const Start& one) { return one.id == id; }), m_starts.end());
-                m_all.erase(m_all.begin() + indexOf(id));
-            }
-            now.clear();
-            skips = true;
-            if (!isName(id, 16))
-                wrong("commandAsset.create: a name of up to 16 letters, digits or _ and a kind, as in: commandAsset.create missile strike");
-            else if (sheet(id))
-                wrong("commandAsset.create: \"" + id + "\" is there already; commandAsset.edit changes it");
-            else if (kind < KindStrike)
-                wrong("commandAsset.create " + id + ": the kind is strike, drop, recon, jam, reinforce or aircraft");
-            else if (m_all.size() >= static_cast<std::size_t>(kMostAssets))
-                wrong("commandAsset.create " + id + ": there are " + std::to_string(kMostAssets) + " already");
-            else
-            {
-                AssetSheet one;
-                one.id = one.name = id;
-                one.kind = kind;
-                m_all.push_back(one);
-                const Born born = { id, where };
-                m_born.push_back(born);
-                now = id;
-                skips = false;
-                m_changes = true;
-            }
-        }
-        else if (what == "remove")
-        {
-            AssetSheet* const one = sheet(id);
-            if (!one && isOfEngine(id))
-                ;
-            else if (!one)
-                wrong("commandAsset.remove: there is no \"" + id + "\"");
-            else if (one->standard)
-                one->removed = m_changes = true;
-            else
-                m_all.erase(m_all.begin() + (one - &m_all[0]));
-            now.clear();
-            skips = true;
-        }
-        else if (AssetSheet* const one = now.empty() ? 0 : sheet(now))
-        {
-            std::string why;
-            if (value(*one, what, words, where, why))
-                m_changes = true;
-            else
-                wrong("commandAsset." + what + ": " + why);
-        }
-        else if (!skips)
-        {
-            wrong("commandAsset." + what + ": of which one? commandAsset.edit <name> comes first");
-            skips = true;
+            words[0].erase(0, sizeof(kLine) - 1);
+            say(owner, words, where);
         }
     }
 }
@@ -402,19 +439,19 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
         if (!(kLooks & of(sheet.kind)))
             why = "it has none" + kind;
         else if (lower(first).compare(0, 5, "radar") != 0 || value.empty() || first.size() > 32 || value.size() > 200)
-            why = "what comes after ObjectTemplate.Ability. in the file of a radar, as in: commandAsset.radar radarDetectProne 0";
+            why = "what comes after ObjectTemplate.Ability. in the file of a radar, as in: ObjectTemplate.asset.radar radarDetectProne 0";
         else if (sheet.radar.size() >= 24)
             why = "no more than 24 of them";
         else
             sheet.radar.push_back(std::make_pair(first, value));
     }
-    else if (what == "needs")
+    else if (what == "post")
     {
         const std::string post = lower(first);
-        if (post != "satellite" && post != "uav" && post != "guns" && post != "none")
-            why = "satellite, uav, guns or none";
+        if (first.empty() || first.size() > 64)
+            why = "RCSatellite, RCUav, RCArtillery, the name of a template that something on the level carries, or none";
         else
-            sheet.needs = post == "none" ? std::string() : post;
+            sheet.needs = post == "none" ? std::string() : post == "rcsatellite" ? "satellite" : post == "rcuav" ? "uav" : post == "rcartillery" ? "guns" : first;
     }
     else if (what == "from")
     {
@@ -430,7 +467,7 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
         if (!(kShip & of(sheet.kind)))
             why = "it has none" + kind;
         else if (!number(first, high) || words.size() < 3 || !number(words[2], wide) || high < 50.0f || high > 2000.0f || wide < 50.0f || wide > 3000.0f)
-            why = "how high (50 to 2000) and how far from the place (50 to 3000), metres, as in: commandAsset.orbit 250 600";
+            why = "how high (50 to 2000) and how far from the place (50 to 3000), metres, as in: ObjectTemplate.asset.orbit 250 600";
         else
         {
             sheet.height = high;
@@ -447,7 +484,7 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
             why = "it has none" + kind;
         else if (first.empty() || first.size() > 64 || words.size() < 4 || !number(words[2], shells) || !number(words[3], gun.every) || shells < 1.0f || shells > 60.0f || gun.every < 0.2f
                  || gun.every > 120.0f || !fast)
-            why = "a projectile, how many shells (1 to 60), every so many seconds (0.2 to 120), and how fast they go (20 to 1500; 300), as in: commandAsset.gun my_shell_105 1 6";
+            why = "a projectile, how many shells (1 to 60), every so many seconds (0.2 to 120), and how fast they go (20 to 1500; 300), as in: ObjectTemplate.asset.gun my_shell_105 1 6";
         else if (sheet.guns.size() >= static_cast<std::size_t>(kMostGuns))
             why = "no more than " + std::to_string(kMostGuns) + " guns";
         else
@@ -476,7 +513,7 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
         float factor = 0.0f;
         if (!isName(name, 12) || !isName(notch, 12) || times.size() < 2 || times[0] != 'x' || !number(times.substr(1), factor) || factor < 0.1f || factor > 20.0f)
         {
-            why = "a dial, a notch and how much longer it takes, from x0.1 to x20, as in: commandAsset.choice shells 16 x1.8";
+            why = "a dial, a notch and how much longer it takes, from x0.1 to x20, as in: ObjectTemplate.asset.choice shells 16 x1.8";
             return false;
         }
         for (const Choice& one : kChoices)
@@ -488,17 +525,10 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
         std::size_t at = 0;
         while (at < sheet.dials.size() && sheet.dials[at].name != name)
             ++at;
-        const bool ours = where.compare(0, 10, "the engine") == 0;
-        if (at < sheet.dials.size() && ((sheet.dials[at].ours && !ours) || goes(sheet.dials[at])))      // the mod has a dial of its own there, or none
+        if (at < sheet.dials.size() && goes(sheet.dials[at]))       // a level has notches where the mod has a number that goes
         {
             sheet.dials[at] = Dial();
             sheet.dials[at].name = name;
-            sheet.dials[at].ours = ours;
-            for (std::size_t i = 0; i < m_starts.size();)
-                if (m_starts[i].id == sheet.id && m_starts[i].dial == name && m_starts[i].where.compare(0, 10, "the engine") == 0)
-                    m_starts.erase(m_starts.begin() + i);
-                else
-                    ++i;
         }
         if (at == sheet.dials.size())
         {
@@ -509,7 +539,6 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
             }
             sheet.dials.push_back(Dial());
             sheet.dials.back().name = name;
-            sheet.dials.back().ours = ours;
         }
         Dial& dial = sheet.dials[at];
         for (Notch& one : dial.notches)
@@ -534,7 +563,6 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
         Dial dial;
         dial.name = name;
         dial.start = -1;
-        dial.ours = where.compare(0, 10, "the engine") == 0;
         const auto cost = [&words](std::size_t at, float& factor) {
             return words.size() <= at || (words[at].size() > 1 && lower(words[at])[0] == 'x' && number(words[at].substr(1), factor) && factor >= 0.1f && factor <= 20.0f);
         };
@@ -542,7 +570,7 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
         if (!known || words.size() < 5 || !number(words[2], dial.least) || !number(words[3], dial.most) || !number(words[4], dial.step) || !(dial.least >= 0.0f) || !(dial.most > dial.least)
             || !(dial.step > 0.0f) || dial.most > 20000.0f || (dial.most - dial.least) / dial.step > kMostSteps || !cost(5, dial.low) || !cost(6, dial.high))
         {
-            why = "a number, from, to, by, and how much longer it takes at either end, as in: commandAsset.range radius 20 200 5 x0.7 x2";
+            why = "a number, from, to, by, and how much longer it takes at either end, as in: ObjectTemplate.asset.range radius 20 200 5 x0.7 x2";
             return false;
         }
         std::size_t at = 0;
@@ -593,7 +621,7 @@ std::vector<std::string> AssetBook::finish()
                     found = true;
                 }
         if (!found)
-            m_wrong.push_back(start.where + "commandAsset.start: \"" + start.dial + "\" of " + start.id + " has no \"" + start.notch + "\"");
+            m_wrong.push_back(start.where + kLine + "start: \"" + start.dial + "\" of " + start.id + " has no \"" + start.notch + "\"");
     }
     m_starts.clear();
     // One that goes stands at what the asset does by itself, and reaches at least as far as that.
@@ -607,6 +635,9 @@ std::vector<std::string> AssetBook::finish()
                     while (dial.most < dial.own)
                         dial.most += dial.step;
                 }
+    for (std::size_t i = m_all.size(); i-- > static_cast<std::size_t>(KindStrike);)      // one of the five keeps its number
+        if (m_all[i].removed)
+            m_all.erase(m_all.begin() + i);
     for (const Born& born : m_born)
     {
         const AssetSheet* const one = sheet(born.id);
@@ -614,10 +645,13 @@ std::vector<std::string> AssetBook::finish()
                                 : one->kind == KindAircraft && one->guns.empty() ? "gun" : 0;
         if (!lacks)
             continue;
-        m_wrong.push_back(born.where + "commandAsset.create " + born.id + ": left out, for it has no commandAsset." + lacks);
+        m_wrong.push_back(born.where + one->name + ": left out, for it has no " + kLine + lacks);
         m_all.erase(m_all.begin() + (one - &m_all[0]));
     }
     m_born.clear();
+    for (const auto& one : m_waits)
+        m_wrong.push_back(one.second.front().where + "nobody calls for that: it has no ObjectTemplate.rcType of a commander");
+    m_waits.clear();
     std::vector<std::string> said;
     said.swap(m_wrong);
     return said;
@@ -675,7 +709,7 @@ AssetAnswer judge(const AssetSheet& sheet, const AssetUse& use, const AssetCase&
         return no("none");
     if (!sheet.needs.empty() && !now.stands)
         return no(now.cut ? "flag" : "destroyed");
-    if (!now.near)
+    if (!now.inReach)
         return no("far");
     AssetAnswer answer;
     answer.whole = use.used > 0 ? use.wait : reloadOf(sheet, std::vector<int>(), 60.0f);
@@ -790,93 +824,6 @@ std::vector<int> stillOf(const AssetSheet& sheet, std::vector<int> notches)
     return notches;
 }
 
-const char* dialsText()
-{
-    return "commandAsset.edit artillery\n"
-           "commandAsset.range shells 1 60 1 x0.4 x2.7\n"         // as many for each gun: AssetEngine
-           "commandAsset.range radius 15 150 5 x1.4 x1\n"
-           "commandAsset.range rhythm 0.5 6 0.5 x1.2 x0.9\n"
-           "commandAsset.edit drone\n"
-           "commandAsset.choice mode sweep x1\n"
-           "commandAsset.choice mode cone x1\n"
-           "commandAsset.choice mode pulse x0.8\n"
-           "commandAsset.choice mode steady x2\n"
-           "commandAsset.start mode sweep\n"
-           "commandAsset.choice path still x1\n"
-           "commandAsset.choice path once x1.3\n"
-           "commandAsset.choice path back x1.3\n"
-           "commandAsset.choice path loop x1.3\n"
-           "commandAsset.start path still\n"
-           "commandAsset.range radius 40 300 10 x0.5 x2.6\n"
-           "commandAsset.range duration 10 90 5 x0.5 x2.4\n"
-           "commandAsset.choice targets all x1\n"
-           "commandAsset.choice targets foot x0.8\n"
-           "commandAsset.choice targets ground x0.8\n"
-           "commandAsset.choice targets air x0.8\n"
-           "commandAsset.edit scan\n"
-           "commandAsset.range duration 4 40 1 x0.6 x2.8\n"
-           "commandAsset.edit crate\n"
-           "commandAsset.choice count 1 x1\n"
-           "commandAsset.choice count 2 x1.9\n"
-           "commandAsset.choice count 3 x2.8\n"
-           "commandAsset.start count 1\n"
-           "commandAsset.edit vehicle\n"
-           "commandAsset.choice count 1 x1\n"
-           "commandAsset.choice count 2 x2\n"
-           "commandAsset.start count 1\n";
-}
-
-const char* jammerText()
-{
-    return "commandAsset.create jammer jam\n"
-           "commandAsset.name command.asset.jammer\n"
-           "commandAsset.hint command.jammer.hint\n"
-           "commandAsset.needs uav\n"
-           "commandAsset.group uav\n"
-           "commandAsset.reloadTime 60\n"
-           "commandAsset.first 60\n"
-           "commandAsset.follow 1.5\n"
-           "commandAsset.choice effect map x1\n"
-           "commandAsset.choice effect lock x1\n"
-           "commandAsset.choice effect both x1.6\n"
-           "commandAsset.choice effect cover x1.2\n"
-           "commandAsset.choice effect decoys x1.3\n"
-           "commandAsset.start effect both\n"
-           "commandAsset.choice path still x1\n"
-           "commandAsset.choice path once x1.3\n"
-           "commandAsset.choice path back x1.3\n"
-           "commandAsset.choice path loop x1.3\n"
-           "commandAsset.start path still\n"
-           "commandAsset.choice targets all x1\n"
-           "commandAsset.choice targets foot x0.8\n"
-           "commandAsset.choice targets ground x0.8\n"
-           "commandAsset.choice targets air x0.8\n"
-           "commandAsset.radius 100\n"
-           "commandAsset.range radius 40 250 10 x0.6 x2.6\n"
-           "commandAsset.duration 30\n"
-           "commandAsset.range duration 10 60 5 x0.6 x2\n";
-}
-
-const char* paradropText()
-{
-    return "commandAsset.create paradrop reinforce\n"
-           "commandAsset.name command.asset.paradrop\n"
-           "commandAsset.hint command.paradrop.hint\n"
-           "commandAsset.height 200\n"
-           "commandAsset.places 6\n"
-           "commandAsset.duration 45\n"
-           "commandAsset.radius 25\n"
-           "commandAsset.range places 1 16 1 x0.5 x2.4\n"
-           "commandAsset.range radius 10 80 5 x1 x1\n"
-           "commandAsset.range height 80 500 20 x1 x1.2\n"
-           "commandAsset.range duration 20 90 5 x0.7 x1.7\n"
-           "commandAsset.who squad\n"
-           "commandAsset.clear 80\n"
-           "commandAsset.safe 150\n"
-           "commandAsset.first 60\n"
-           "commandAsset.reloadTime 180\n";
-}
-
 Shot shotAt(float x, float y, float z, float height, float angle, float turn, float speed, float gravity, float least)
 {
     const float steep = (std::max)(10.0f, (std::min)(90.0f, angle)) * 0.017453293f, up = (std::max)(1.0f, height);
@@ -948,7 +895,7 @@ bool readTold(const std::string& line, AssetSheet& sheet)
     const std::vector<std::string> fields = fieldsOf(line);
     AssetSheet one;
     float kind = 0.0f, flags = 0.0f;
-    if (fields.size() < 16 || fields.back() != "." || !isName(fields[0], 16) || !number(fields[1], kind) || kind < 0.0f || kind >= kAssetKinds || !number(fields[2], flags) || flags < 0.0f || flags > 11.0f
+    if (fields.size() < 16 || fields.back() != "." || !isName(fields[0], 40) || !number(fields[1], kind) || kind < 0.0f || kind >= kAssetKinds || !number(fields[2], flags) || flags < 0.0f || flags > 11.0f
         || !number(fields[3], one.radius) || !number(fields[4], one.delay) || !number(fields[5], one.order) || !number(fields[6], one.duration)
         || !number(fields[7], one.reloadTime) || !number(fields[12], one.follow) || !number(fields[13], one.speed))
         return false;

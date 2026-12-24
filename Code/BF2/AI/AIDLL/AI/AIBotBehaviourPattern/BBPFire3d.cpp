@@ -235,7 +235,7 @@ BotScript* BBPFire3d::createPlan(Bot* bot)
         // [CHOSEN, not recovered] AIX: a plane chasing a helicopter (mode 0) circled it until it hit the
         // ground; a plane now attacks a helicopter with an attack run, like a ground target.
         const bool flag40 = targetInfo->isOfType(ITGround)
-            || (targetInfo->isOfType(ITHelicopter) && self->isOfType(ITAir) && !self->isOfType(ITHelicopter));
+            || (aixsettings::advancedFlight() && targetInfo->isOfType(ITHelicopter) && self->isOfType(ITAir) && !self->isOfType(ITHelicopter));
         if (!self->getMobile())
         {
             data.m_mode = 3;
@@ -344,8 +344,19 @@ BAPStatement* BBPFire3d::createPlanInternal(Bot* bot, BBPFire3d::FireData& data)
         BAPConInsideBattleZone* const inside = checkPointer(new BAPConInsideBattleZone(150.0f));
         // [CHOSEN, not recovered] AIX: an attack run (AixAttackRun.h) replaces retail's range and
         // in-front test: the attack block runs during the dive, the approach steers the other phases.
-        BAPCondition* const inRange = checkPointer(new AixRunCondition(target, data.m_mode,
-            weapon->getMaxRange(), weapon->getBombingAltitude()));
+        const bool runs = aixsettings::advancedFlight();
+        BAPCondition* inRange = 0;
+        if (runs)
+            inRange = checkPointer(new AixRunCondition(target, data.m_mode, weapon->getMaxRange(), weapon->getBombingAltitude()));
+        else
+        {
+            BAPConAnd* const both = checkPointer(new BAPConAnd());
+            BAPConObjectInFront* const inFront = checkPointer(new BAPConObjectInFront(target, 10.0f, 0.0f));
+            BAPConObjectDistance* const distance = checkPointer(new BAPConObjectDistance(target, 0.9f, weapon->getMaxRange(), false, false));
+            both->addCondition(bomb ? static_cast<BAPCondition*>(distance) : inFront);
+            both->addCondition(bomb ? static_cast<BAPCondition*>(inFront) : distance);
+            inRange = both;
+        }
         BAPCombinerParallel* const attackBlock = checkPointer(new BAPCombinerParallel(m_patternId, -1, false));
         BAPICTurnLock* const lock = checkPointer(new BAPICTurnLock(true));
         BAPStatement* const attack = createMobileLessAttackPlan(bot, data);
@@ -356,8 +367,8 @@ BAPStatement* BBPFire3d::createPlanInternal(Bot* bot, BBPFire3d::FireData& data)
         BAPCombinerSerial* const approach = checkPointer(new BAPCombinerSerial(m_patternId, -1));
         approach->addStatement(checkPointer(new BAPAMoveTo3dObject(
             target, data.m_approachRadius, mobile->getMaxSpeed(), mobile->getMaxSpeed(),
-            bomb ? (weapon->getBombingAltitude() > 0.0f ? weapon->getBombingAltitude() + 60.0f : 180.0f)
-                 : 120.0f,   // [CHOSEN, not recovered] AIX: retail approached 350 / 200 m above the ground
+            !runs ? (bomb ? 350.0f : 200.0f)     // [CHOSEN, not recovered] AIX: retail's height above the ground, and that of an attack run
+                  : bomb ? (weapon->getBombingAltitude() > 0.0f ? weapon->getBombingAltitude() + 60.0f : 180.0f) : 120.0f,
             checkPointer(new BAPConFalse()), controlInfo->getDriveControls(), m_patternId)));
         approachBlock->addStatement(unlock);
         approachBlock->addStatement(approach);
@@ -469,8 +480,8 @@ BAPStatement* BBPFire3d::createMobileLessAttackPlan(Bot* bot, BBPFire3d::FireDat
                                                  controlInfo->getAimControls(), m_patternId,
                                                  // [CHOSEN, not recovered] AIX: retail keeps 40 m above
                                                  // the ground on a bombing run (mode 2), into every
-                                                 // light AA; the bomber now stays 120 m up.
-                                                 data.m_mode == 2
+                                                 // light AA; in an attack run the bomber stays 120 m up.
+                                                 data.m_mode == 2 && aixsettings::advancedFlight()
                                                      ? (weapon->getBombingAltitude() > 0.0f ? weapon->getBombingAltitude() : 120.0f)
                                                      : (data.m_mode != 1 ? 40.0f : 50.0f), 350.0f));
     }

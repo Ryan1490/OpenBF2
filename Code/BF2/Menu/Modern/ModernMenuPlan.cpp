@@ -4,11 +4,16 @@
 #include "ModernMenuCommand.h"
 #include "ModernMenuWords.h"
 
+#include "../../Game/Pages/PageContents.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 
 namespace modernmenu {
+
+using dice::hfe::pages::contents;
+
 
 using namespace dice::hfe::plan;
 
@@ -38,9 +43,17 @@ template <class T> void change(std::vector<T>& where, std::vector<T>& with, Rml:
 }
 
 const char* const kIcons[kTools] = { "go", "defend", "cover", "regroup", "artillery", "crate", "drone", "vehicle" };
-const int kDelays[] = { 15, 30, 60, 120, 180 };
-const double kFlagNear = 60.0;                  // metres: what is drawn to a flag ends on it
-const double kShort = 25.0;                     // an arrow that is shorter is a slip of the hand
+
+// What there is to draw with, out of contents.con.
+std::vector<int> toolsNow()
+{
+    std::vector<int> tools;
+    for (const std::string& name : contents().list("plan.tools"))
+        for (int i = 0; i < kTools; ++i)
+            if (name == kIcons[i])
+                tools.push_back(i);
+    return tools;
+}
 
 Rml::String picture(const std::string& name) { return "image( \"images/order_" + name + ".png\" contain center center )"; }
 double apart(double x, double z, const Point& point) { return std::hypot(point.x - x, point.z - z); }
@@ -238,7 +251,9 @@ void CommandPage::bindPlan(Rml::DataModelConstructor& model)
     });
     on("planWhen", [this, place](Rml::Event&, const Rml::VariantList& told) { changeWhen(static_cast<Trigger>(std::max(0, std::min(place(told), kTriggers - 1)))); });
     on("planTool", [this, place](Rml::Event&, const Rml::VariantList& told) {
-        m_planTool = m_planTool == place(told) ? -1 : place(told);
+        const std::vector<int> tools = toolsNow();
+        const int chosen = place(told) >= 0 && place(told) < static_cast<int>(tools.size()) ? tools[place(told)] : -1;
+        m_planTool = m_planTool == chosen ? -1 : chosen;
         planView(true);
     });
     on("planFor", [this, place](Rml::Event&, const Rml::VariantList& told) {
@@ -293,7 +308,7 @@ void CommandPage::bindPlan(Rml::DataModelConstructor& model)
 
 void CommandPage::planView(bool on)
 {
-    m_planning = on && m_now.commands;
+    m_planning = on && m_now.commands && m_now.plans;
     m_model.DirtyVariable("planning");
     m_order = m_tool = -1;
     if (m_planning && !m_filesRead)
@@ -352,10 +367,12 @@ void CommandPage::changeWhen(Trigger when)
     step.when = when;
     if (when == OnDelay && again)               // the same button again: the next time, the next flag
     {
+        const std::vector<std::string>& waits = contents().list("plan.waits");
         std::size_t at = 0;
-        while (at < sizeof kDelays / sizeof kDelays[0] && kDelays[at] <= step.seconds)
+        while (at < waits.size() && std::atoi(waits[at].c_str()) <= step.seconds)
             ++at;
-        step.seconds = kDelays[at % (sizeof kDelays / sizeof kDelays[0])];
+        if (!waits.empty())
+            step.seconds = std::max(1, std::min(3600, std::atoi(waits[at % waits.size()].c_str())));
     }
     if ((when == OnTaken || when == OnLost) && m_spawn.card && !m_spawn.card->flags.empty())
     {
@@ -384,7 +401,7 @@ void CommandPage::drawn(int phase, double x, double z)
     }
     m_line.push_back(pointAt(x, z));
     Point end = m_line.back();
-    double nearest = kFlagNear;
+    double nearest = contents().number("plan.flagWithin");
     if (m_spawn.card)
         for (const CardFlag& flag : m_spawn.card->flags)
             if (std::hypot(flag.told.x - x, flag.told.z - z) < nearest)
@@ -399,7 +416,7 @@ void CommandPage::drawn(int phase, double x, double z)
     part.path.back() = end;
     m_line.clear();
     std::vector<Part>& parts = m_plan.steps[m_step].parts;
-    if (part.tool == Arrow && metresOf(part) < kShort)
+    if (part.tool == Arrow && metresOf(part) < contents().number("plan.shortest"))
     {
         fill();
         return;
@@ -497,7 +514,8 @@ void CommandPage::fillPlan()
     m_onNow = m_game.planNow();
     const bool on = !m_onNow.plan.steps.empty();
     put(m_isOn, on, "planIsOn");
-    if (m_planning && !m_now.commands)
+    put(m_mayPlan, m_now.commands && m_now.plans, "cmdMayPlan");
+    if (m_planning && !m_mayPlan)
         planView(false);
     const Plan& shown = m_planning && !(on && m_onNow.whole) ? m_plan : m_onNow.plan;       // while one runs that is the one to look at
     const bool running = &shown == &m_onNow.plan && on;
@@ -552,7 +570,7 @@ void CommandPage::fillPlan()
             one.armed = step.when == i;
             whens.push_back(one);
         }
-        for (int i = 0; i < kTools; ++i)
+        for (const int i : toolsNow())
         {
             ShownTool one;
             one.name = m_text(std::string("plan.tool.") + toolName(i));
@@ -587,9 +605,9 @@ void CommandPage::fillPlan()
     change(m_fors, fors, m_model, "planFors");
     change(m_kept, kept, m_model, "planKept");
     put(m_whenTitle, Rml::String(filled(m_text("plan.when"), "#", std::to_string(m_step + 1))), "planWhenTitle");
-    put(m_planHint, Rml::String(m_text(!m_onNow.served ? "plan.unserved" : m_planTool < 0 ? "plan.hint.none" : m_planTool == Arrow ? "plan.hint.arrow" : "plan.hint.place")), "planHint");
+    put(m_planHint, Rml::String(m_text(m_planTool < 0 ? "plan.hint.none" : m_planTool == Arrow ? "plan.hint.arrow" : "plan.hint.place")), "planHint");
     std::string why;
-    put(m_planGo, Rml::String(on ? m_text(m_atEnd ? "plan.over" : "plan.next") : m_planning && m_onNow.served && fits(m_plan, 8192.0f, why) ? m_text("plan.begin") : std::string()), "planGo");
+    put(m_planGo, Rml::String(on ? m_text(m_atEnd ? "plan.over" : "plan.next") : m_planning && fits(m_plan, 8192.0f, why) ? m_text("plan.begin") : std::string()), "planGo");
 }
 
 } // namespace modernmenu

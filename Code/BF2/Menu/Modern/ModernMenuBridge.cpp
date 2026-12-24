@@ -5,6 +5,7 @@
 #if !DEDICATED && defined(_WIN32)
 
 #include "ModernMenuBridge.h"
+#include "../../Game/Functions/ModLog.h"
 #include "ModernMenuBots.h"
 #include "ModernMenuGame.h"
 #include "ModernMenuGameEngine.h"
@@ -32,6 +33,8 @@
 #include "../../Game/IEventListener.h"
 #include "../../Game/IModInfo.h"
 #include "../../Game/MapPictures.h"
+#include "../../Game/Functions/FunctionEngine.h"
+#include "../../Game/Pages/PageContents.h"
 #include "../../Game/Pages/PagesEngine.h"
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../Game/Main/BF2Engine.h"
@@ -60,9 +63,8 @@ modernmenu::UiFactory uiFactory = 0;        // ModernMenuFactory.cpp, in an imag
 
 namespace {
 
-const float kSoftSeconds = 0.2f;            // until the game behind the page is sharp, or out of focus again
-// One picture gives way to the next: a page over the game, another page, much of a page, a page that goes.
-const float kOpenSeconds = 0.26f, kPageSeconds = 0.34f, kTurnSeconds = 0.24f, kCloseSeconds = 0.24f, kEnterSeconds = 0.6f;
+// Until the game behind the page is sharp, or out of focus again; and how one picture gives way to the next: contents.con.
+float seconds(const char* name) { return static_cast<float>(dice::hfe::pages::contents().number(name)); }
 const char kDefaultKey[] = "Pause";         // the game and AIX use every F key, and letters are for the chat
 
 void log(const std::string& line)
@@ -179,10 +181,16 @@ public:
             && !graphics::levelLoading() && graphics::profileChosen();
     }
 
+    bool works() const { return started && !m_failed && graphics::active(); }
     // docs/modern-menu.md: this menu in place of the original one.
     bool replacesMenu() const
     {
-        return started && !m_failed && graphics::active() && dice::hfe::pages::feature("menuPages") && graphics::value(graphics::settingNamed("page.menu")) != "original";
+        return works() && dice::hfe::functions::on(dice::hfe::functions::PagesMenu) && graphics::value(graphics::settingNamed("page.menu")) != "original";
+    }
+    // docs/kits.md: and the page of the spawn, with those beside it; a mod can have it and keep a menu of its own.
+    bool replacesSpawn() const
+    {
+        return works() && dice::hfe::functions::on(dice::hfe::functions::PagesSpawn) && graphics::value(graphics::settingNamed("page.spawn")) == "modern";
     }
 
     bool onOwnPage() const { return !shown && m_page >= static_cast<int>(modernmenu::Page::Home); }
@@ -214,7 +222,13 @@ public:
             if (menuLogic->getClassId() == CID_MainMenuLogic)
                 return static_cast<int>(modern::sheetsWanted() ? Page::Sheet : modern::pageBegins() ? Page::Loading : Page::Home);
         }
-        return inMainMenu() ? static_cast<int>(Page::Corner) : -1;
+        return inMainMenu() && dice::hfe::functions::on(dice::hfe::functions::PagesOptions) ? static_cast<int>(Page::Corner) : -1;
+    }
+
+    // docs/mod-functions.md: without a line of the mod there is neither the button nor the key of our options.
+    static bool hasOptions()
+    {
+        return dice::hfe::functions::on(dice::hfe::functions::PagesOptions) || dice::hfe::functions::on(dice::hfe::functions::PagesMenu);
     }
 
     // One menu serves the loading of a level and the end of a round. A load raises its flag before the menu opens; the end of
@@ -256,7 +270,7 @@ public:
         if (paused && !frame.world)
             paused = false;                         // the game ended below it
         m_cornerShown = false;
-        if (!m_keysOffered && !shown && graphics::active() && graphics::profileChosen())
+        if (!m_keysOffered && !shown && graphics::active() && graphics::profileChosen() && hasOptions())
         {
             m_keysOffered = true;
             static const int kNear = graphics::settingNamed("keys.near");
@@ -268,8 +282,7 @@ public:
             }
         }
         const bool spawned = spawns;
-        spawns = spawning::frame(frame.world && !menuLogic && replacesMenu() && dice::hfe::pages::feature("spawnPage") && graphics::value(graphics::settingNamed("page.spawn")) == "modern",
-                                 m_scoresKey != 0);
+        spawns = spawning::frame(frame.world && !menuLogic && replacesSpawn(), m_scoresKey != 0);
         if (spawns && !spawned)
         {
             m_cameAt = GetTickCount64();
@@ -312,7 +325,7 @@ public:
             fade(frame, false);
             if (again)
             {
-                keep(frame, page >= 0 ? kPageSeconds : before == static_cast<int>(Page::Loading) ? kEnterSeconds : kCloseSeconds, true);
+                keep(frame, seconds(page >= 0 ? "page.turnSeconds" : before == static_cast<int>(Page::Loading) ? "page.enterSeconds" : "page.closeSeconds"), true);
                 if (before == static_cast<int>(Page::Loading) && frame.world)
                 {
                     m_settleFrom = m_settleLast = seconds();
@@ -329,7 +342,7 @@ public:
             if (spawncamera::leaps())               // to the one who has killed him, or back: docs/combat.md
             {
                 if (moves && m_ui)
-                    keep(frame, kTurnSeconds, false);
+                    keep(frame, seconds("page.tabSeconds"), false);
                 spawncamera::leap();
             }
             return;
@@ -351,7 +364,7 @@ public:
             if (overFilm(frame, page) && frame.film)
                 frame.film();
             fade(frame, false);
-            keep(frame, kOpenSeconds, false);       // what the player sees now, without the page
+            keep(frame, seconds("page.openSeconds"), false);       // what the player sees now, without the page
         }
         ground(frame, page);
         frame.covers = page != static_cast<int>(Page::Corner);
@@ -371,7 +384,7 @@ public:
         fade(frame, loading);
         // [CHOSEN, not recovered] docs/kits.md: the game behind the page of the spawn is about to be seen from another place.
         if (moves && (m_ui->turned() || spawncamera::leaps()))
-            keep(frame, kTurnSeconds, false);
+            keep(frame, seconds("page.tabSeconds"), false);
         if (spawncamera::leaps())
             spawncamera::leap();
         if (loading && m_fade <= 0.0f)
@@ -400,7 +413,7 @@ public:
             return;
         if (squading::lies())
             hudManager->clearDeathMessage();        // ours says it, and how long he still has
-        else if (!squading::roams() && !fighting::covers() && !ordering::open() && (m_fieldHidden || (!fighting::shows() && !radio::offered() && (!squading::plays() || !dice::hfe::pages::feature("squadList")))))
+        else if (!squading::roams() && !fighting::covers() && !ordering::open() && (m_fieldHidden || (!fighting::shows() && !radio::offered() && (!squading::plays() || !dice::hfe::functions::on(dice::hfe::functions::HudSquadList)))))
             return;
         modernmenu::Ui* const pages = ui(frame.device);
         m_fieldFailed = !pages || !pages->field(frame.device, frame.width, frame.height);
@@ -545,7 +558,7 @@ public:
     void soften(const OverlayFrame& frame, bool withSheet)
     {
         const double now = seconds();
-        const float step = static_cast<float>((std::min)(0.04, now - m_softenedAt)) / kSoftSeconds;
+        const float step = static_cast<float>((std::min)(0.04, now - m_softenedAt)) / seconds("page.softSeconds");
         m_softenedAt = now;
         const bool sharp = frame.world && GetTickCount64() < m_sharpUntil;
         m_softness = sharp ? (std::max)(0.0f, m_softness - step) : (std::min)(1.0f, m_softness + step);
@@ -676,6 +689,7 @@ public:
     // ---- what the page asks ----
 
     void log(const std::string& line) override { modern::log(line); }
+    void wrong(const std::string& line) override { dice::hfe::modlog::wrong("ModernMenu: %s", line.c_str()); }
 
     std::string language() override
     {
@@ -696,11 +710,12 @@ public:
             rows = player::play(tab == "hud");
         if (tab == "controls")
             rows = player::controls();
+        rows.erase(std::remove_if(rows.begin(), rows.end(), [&tab](const modernmenu::SettingRow& one) { return !onTab(tab, one.group, one.name); }), rows.end());
         for (int i = 0; i < graphics::settingCount(); ++i)
         {
             const graphics::Setting& one = graphics::setting(i);
             const std::string group = one.group;
-            if (tabOf(one) != tab || !graphics::available(i) || (group == "bots" && !bots::isShown()))
+            if (!onTab(tab, group, one.name) || !player::offers(group) || !graphics::available(i) || (group == "bots" && !bots::isShown()))
                 continue;
             modernmenu::SettingRow row;
             row.name = one.name;
@@ -712,7 +727,7 @@ public:
             row.fraction = row.places > 1 ? static_cast<float>(row.place) / (row.places - 1) : 0.0f;
             row.kind = group == "colours" && places.empty() ? modernmenu::Kind::Colour : places.empty() ? modernmenu::Kind::Button
                      : isSwitch(one.name, places) ? modernmenu::Kind::Switch
-                     : isSlider(one.name) ? modernmenu::Kind::Slider : modernmenu::Kind::Choice;
+                     : dice::hfe::pages::contents().lists("options.rails", one.name) ? modernmenu::Kind::Slider : modernmenu::Kind::Choice;
             if (row.kind == modernmenu::Kind::Choice && places.size() <= 3)
                 row.all = places;
             row.when = one.when == graphics::AtOnce ? modernmenu::AtOnce
@@ -744,34 +759,23 @@ public:
                 --after;
             rows.insert(after == rows.begin() ? rows.end() : after, row);
         }
-        if (tab == "maps")
+        if (tab == "maps" && dice::hfe::pages::contents().lists("options.maps", "bots"))
             bots::add(rows);
-        if (tab == "display")
+        if (tab == "display" && dice::hfe::pages::contents().lists("options.display", "renderer"))
             shaders::add(rows, m_inWorld);
+        const std::vector<std::string>& headings = dice::hfe::pages::contents().list("options." + tab);
+        const auto place = [&headings](const modernmenu::SettingRow& one) { return std::find(headings.begin(), headings.end(), one.group) - headings.begin(); };
+        std::stable_sort(rows.begin(), rows.end(), [&place](const modernmenu::SettingRow& a, const modernmenu::SettingRow& b) { return place(a) < place(b); });
         return rows;
     }
 
     // Drawn from the depth of the picture, which the game's own Direct3D 9 does not hand out.
     static bool readsDepth(const std::string& name) { return name == "shadows.contact" || name == "light.sunRays"; }
 
-    // The tab that shows a setting. What a soldier's keys do on foot is with the other keys of the soldier.
-    static std::string tabOf(const graphics::Setting& one)
+    // Whether that tab has the heading, and the mod does not hide the setting: contents.con.
+    static bool onTab(const std::string& tab, const std::string& group, const std::string& name)
     {
-        static const char* const kTabOf[][2] = {
-            { "screen", "display" }, { "rate", "display" }, { "renderer", "display" },
-            { "edges", "graphics" }, { "distance", "graphics" }, { "shadows", "graphics" }, { "light", "graphics" }, { "weather", "graphics" },
-            { "pictures", "maps" }, { "entering", "maps" }, { "card", "maps" }, { "chief", "maps" }, { "bots", "maps" },
-            { "volume", "sound" }, { "hud", "hud" }, { "field", "hud" }, { "combat", "hud" }, { "hits", "sound" }, { "music", "sound" }, { "command", "controls" }, { "pointer", "hud" }, { "view", "hud" }, { "free", "hud" }, { "mouse", "controls" }, { "keyboard", "controls" }, { "feet", "controls" },
-            { "style", "menu" }, { "colours", "menu" }, { "page", "menu" }, { "spawn", "menu" }, { "places", "menu" } };
-        const std::string group = one.group;
-        if (group == "feet" && player::map() != "InfantryPlayerInputControlMap")
-            return std::string();
-        if ((group == "command") != (player::map() == player::kCommander) && (group == "command" || group == "mouse" || group == "keyboard"))
-            return std::string();                   // his keys alone, and those of nobody else
-        for (const auto& place : kTabOf)
-            if (group == place[0])
-                return place[1];
-        return std::string();
+        return dice::hfe::pages::contents().lists("options." + tab, group) && !dice::hfe::pages::contents().lists("options.hidden", name);
     }
 
     // The values of a setting as the page shows them, off before on. A list starts with its default, which may be on.
@@ -785,21 +789,7 @@ public:
 
     static bool isSwitch(const std::string& name, const std::vector<std::string>& places)
     {
-        for (const char* one : { "shadows.level", "feet.holdToAim", "feet.crouchToggle", "feet.sprintToggle" })
-            if (name == one)
-                return false;                   // two ways, each with its name
-        return places.size() == 2 && places[0] == "0" && places[1] == "1";
-    }
-
-    // Distances and speeds; the others have a name for each of their few values.
-    static bool isSlider(const std::string& name)
-    {
-        for (const char* one : { "shadows.farRange", "shadows.nearRange", "shadows.soldierRange",
-                                 "image.detailDistance", "video.viewDistance", "pointer.speed", "feet.aimSpeed", "sound.spotted", "sound.spottedRepeat", "sound.camera",
-                                 "view.soldier", "view.land", "view.sea", "view.plane", "view.helicopter", "free.view", "free.pace", "free.look" })
-            if (name == one)
-                return true;
-        return false;
+        return places.size() == 2 && places[0] == "0" && places[1] == "1" && !dice::hfe::pages::contents().lists("options.named", name);
     }
 
     void slide(const std::string& name, float fraction, bool done) override
@@ -840,10 +830,12 @@ public:
         return &book;
     }
 
+    void readAgain() override { dice::hfe::pages::changed(); }
+
     // Beside his settings; read again with each page, since another profile may have been chosen.
     const dice::hfe::pages::Layout* layout() override
     {
-        if (!dice::hfe::pages::feature("arrangePages") || !graphics::profileChosen())
+        if (!dice::hfe::functions::on(dice::hfe::functions::PagesArrange) || !graphics::profileChosen())
             return nullptr;
         if (m_layoutFile.empty())
             m_layoutFile = layoutFile();
@@ -959,7 +951,7 @@ public:
     {
         std::vector<int> own;
         for (int i = 0; i < graphics::settingCount(); ++i)
-            if (tabOf(graphics::setting(i)) == tab && std::strcmp(graphics::setting(i).name, "page.key") != 0)
+            if (onTab(tab, graphics::setting(i).group, graphics::setting(i).name) && player::offers(graphics::setting(i).group) && std::strcmp(graphics::setting(i).name, "page.key") != 0)
                 own.push_back(i);               // the way back here stays the same
         if (tab == "graphics")
         {
@@ -1125,7 +1117,7 @@ private:
             if (radio::key(keyName(key)))
                 return true;
         }
-        if (key == openingKey() && !repeated)
+        if (key == openingKey() && !repeated && (shown || hasOptions()))
         {
             if (!shown && (writing() || !(m_inWorld ? !menuLogic : inMainMenu())))
                 return false;
@@ -1271,6 +1263,7 @@ private:
         m_ui = uiFactory ? uiFactory(*this, engineGame(), device, folders) : 0;
         m_failed = !m_ui;
         dice::hfe::pages::setLister(blocksOf);
+        dice::hfe::pages::setTeller([](const std::string& part) { return dice::hfe::pages::contents().text(part); });
         QueryPerformanceCounter(&ended);
         modern::log(m_ui ? "ready after " + std::to_string((ended.QuadPart - begun.QuadPart) * 1000 / second.QuadPart) + " ms"
                          : std::string("no page of graphics settings; the settings themselves work as before"));

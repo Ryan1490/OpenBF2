@@ -14,6 +14,7 @@
 #include "../IO/Stream/IStream.h"
 #include "../RendMisc/IRenderer.h"
 #include "../Scene/Object/ObjectManager.h"
+#include "Functions/FunctionEngine.h"
 #include "IGame.h"
 #include "LocalProfileManager.h"
 #include "Main/BF2ClientSeams.h"
@@ -54,7 +55,8 @@ struct State
     Choices                  choices;
     std::string              profile;       // directory below the profiles' folder
     std::vector<std::string> defaults;      // the engine's value of each console property
-    std::vector<std::string> base;          // that, or the mod's
+    std::vector<std::string> atStart;       // that, or what openbf2.con of the mod says
+    std::vector<std::string> base;          // that, or what its scripts say when a level begins
     std::vector<bool>        fromMod;
     Conditions               conditions;
     Machine                  machine;
@@ -615,10 +617,11 @@ void started()
         return;
     for (int i = 0; i < settingCount(); ++i)
         s.defaults.push_back(setting(i).place == ConsoleProperty ? readProperty(setting(i).target) : std::string());
-    s.base = s.defaults;
+    s.base = s.atStart = s.defaults;
     s.fromMod.assign(s.defaults.size(), false);
     s.machine = askMachine();
     s.conditions.machine = machinePreset(s.machine);
+    s.conditions.presets = functions::on(functions::ImagePresets);
     s.active = true;
     rendererAtStart();
     log("\"" + s.machine.card + "\", " + std::to_string(s.machine.videoMegabytes) + " MB, "
@@ -701,7 +704,22 @@ void modScriptsBegin()
     s.inScripts = s.loading = true;
     for (int i = 0; i < settingCount(); ++i)
         if (setting(i).place == ConsoleProperty && !s.defaults[i].empty())
-            writeProperty(setting(i).target, s.defaults[i]);
+            writeProperty(setting(i).target, s.atStart[i]);
+}
+
+void modIsRead()
+{
+    State& s = state();
+    for (int i = 0; s.active && i < settingCount(); ++i)
+    {
+        if (setting(i).place != ConsoleProperty || s.defaults[i].empty())
+            continue;
+        s.base[i] = s.atStart[i] = readProperty(setting(i).target);
+        s.fromMod[i] = !sameValue(s.base[i], s.defaults[i]);
+    }
+    s.conditions.presets = functions::on(functions::ImagePresets);
+    if (s.active)
+        applyProperties();
 }
 
 void modScriptsEnd()
@@ -717,6 +735,7 @@ void modScriptsEnd()
         s.base[i] = readProperty(setting(i).target);
         s.fromMod[i] = !sameValue(s.base[i], s.defaults[i]);
     }
+    s.conditions.presets = functions::on(functions::ImagePresets);
     s.conditions.levelSteps = s.conditions.rateSteps = 0;
     s.rate.reset();
     applyProperties();
@@ -779,7 +798,7 @@ std::string value(int index)
     if (index == rendererSetting())
         return rendererWanted();
     const std::string own = s.choices.value(index);
-    return own.empty() && *one.values ? words(one.values).front() : own;
+    return own.empty() ? startValue(index) : own;
 }
 
 bool waits(int index)
@@ -912,7 +931,7 @@ Preset preset()
     const State& s = state();
     const Preset chosen = s.choices.preset();
     if (chosen == NoPreset)                     // nothing chosen: Video.con is as the player left it
-        return Automatic;
+        return s.conditions.presets ? Automatic : Origin;
     if (chosen == Custom)
         return Custom;
     const Preset column = chosen == Automatic ? s.conditions.machine : chosen;
@@ -1002,9 +1021,67 @@ BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 // openbf2.graphics.preset Automatic|Origin|Low|Medium|High|Ultra: chooses a preset for this player, as the page does.
 BF2_CONSOLE_PROPERTY_FN_NAMED("graphics.preset", std::string, active(), consolePreset(), setConsolePreset, kConsoleTag)
 
+namespace {
+
+// openbf2.options.start <option> <value>: what it is for a player who has not touched it.
+// openbf2.options.presets <option> <Origin> <Low> <Medium> <High> <Ultra>: what the presets make of it in this mod; - alone: they leave it as it is.
+class OfMod : public ConsoleObjectBaseImpl
+{
+public:
+    explicit OfMod(bool presets) : m_presets(presets)
+    {
+        m_objectName = "openbf2";
+        m_functionName = presets ? "options.presets" : "options.start";
+        m_access = 1;
+        m_category = 0;
+        m_type = 0;
+        m_minNoArgs = 2;
+        m_maxNoArgs = presets ? 6 : 2;
+        m_returnType = "std::string";
+        m_hasReturnValue = true;
+        m_isDynamic = false;
+        m_argCount = 0;
+        for (int i = 0; i < 10; ++i)
+        {
+            m_args[i] = 0;
+            m_argTypes[i] = "std::string";
+            m_argNeedsConversion[i] = 0;
+        }
+    }
+    bool isObjectActive() const override { return true; }
+    void executeObjectMethod() override
+    {
+        std::vector<std::string> words;
+        for (int i = 0; i < m_argCount && i < 6; ++i)
+            words.push_back(*m_args[i]);
+        m_told = words.size() < 2 ? std::string("an option and what it is to be are needed")
+               : !functions::readsMod() ? std::string("this is for openbf2.con of a mod")
+               : m_presets ? presetsOfMod(words[0], std::vector<std::string>(words.begin() + 1, words.end())) : startOfMod(words[0], words[1]);
+        if (!m_told.empty())
+            functions::complain(m_functionName, m_told);
+    }
+    std::string getReturnValueAsString() const override { return m_told; }
+    BF2_CC_COMMON_HOOKS
+
+private:
+    bool        m_presets;
+    std::string m_told;
+};
+
+} // anonymous namespace
+
 ConsoleObjectList& consoleObjects()
 {
-    return consoleBindingList(kConsoleTag);
+    static OfMod s_start(false), s_presets(true);
+    static bool s_made = false;
+    ConsoleObjectList& list = consoleBindingList(kConsoleTag);
+    if (!s_made)
+    {
+        list.push_back(&s_start);
+        list.push_back(&s_presets);
+    }
+    s_made = true;
+    return list;
 }
 
 } // namespace graphics

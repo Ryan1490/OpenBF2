@@ -72,7 +72,9 @@ void message()
     state.assist = -1;
     State back;
     check(read(write(state), back) && back.reach.level == InTouch && back.reach.post == 120 && back.reach.link == 300 && back.reach.seconds == 7 && back.reach.stands && back.reach.x == -512
-              && back.reach.z == 78 && back.assist == -1 && !back.cameras, "the page hears the same");
+              && back.reach.z == 78 && back.assist == -1 && !back.cameras && back.looks, "the page hears the same");
+    state.looks = false;
+    check(read(write(state), back) && !back.cameras && !back.looks, "a match without the cameras is told apart from a dish that is down");
     check(read("v 1\nreach 9 120 300 0 1 0 0\nreach 1 nonsense\n", back) && back.reach.post == 0 && back.reach.level == AtPost && back.cameras, "a line that makes no sense limits nobody");
 }
 

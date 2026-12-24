@@ -1,5 +1,5 @@
 #pragma once
-// [CHOSEN, not recovered] docs/command-assets.md. The assets of a mod in the game. The server reads the files, keeps what each side has used and lets fall what is asked for; the
+// [CHOSEN, not recovered] docs/command-assets.md. The assets of a mod in the game. The server has them from the templates, keeps what each side has used and lets fall what is asked for; the
 // players are told what there is. A mod without these files has the original, and nobody is told anything.
 
 #include "AssetBook.h"
@@ -20,9 +20,13 @@ const unsigned int kBookBlock = 0x434D4442u;        // "CMDB", server to client:
 // ---- the server
 
 const AssetBook& book();                            // of this level
-void readBook();                                    // Menu/Command/*.con and Command/*.con of the mod, then Command/*.con of the level
+// What the templates of the mod and then the files of the level say: AssetConsole.cpp, and ObjectTemplate.rcType. They are gone with the level.
+void templateIs(const std::string& owner, const std::string& type);
+void templateSays(const std::string& owner, const std::vector<std::string>& words);
+void templatesGone();
+void readBook();                                    // all of that, without what the match does without
 void bookOfLevel();                                 // likewise, if another level has been loaded since
-void readAgainAssets();                             // from the console: the files again, and everybody is told
+void readAgainAssets();                             // under way: anew, and everybody is told
 void bookIsOld();                                   // a rule of the match has changed what there is: likewise, as soon as the server goes on
 bool bookIsStale();
 std::string bookText(int team);                             // of a kBookBlock; empty: there is nothing to tell

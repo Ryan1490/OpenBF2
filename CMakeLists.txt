@@ -1287,6 +1287,9 @@ if(BF2_BUILD_LINUX)
     endif()
     target_link_options("${BF2_DEDICATED_TARGET}" PRIVATE
         -pthread
+        # [CHOSEN, not recovered] Ryan1490/OpenBF2#4: the symbols the AI library looks up here.
+        "-Wl,--export-dynamic-symbol=bf2FunctionalMobility"
+        "-Wl,--export-dynamic-symbol=bf2FunctionalCondition"
         "-Wl,-Map=${BF2_DEDICATED_OUTPUT_DIR}/${BF2_DEDICATED_OUTPUT_NAME}.map"
     )
 elseif(BF2_BUILD_MACOS)
@@ -2417,7 +2420,9 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
         bf2_vorbis_static bf2_expat_static bf2_plugin_kit_static
         Threads::Threads ${CMAKE_DL_LIBS} ${CURSES_LIBRARIES})
     if(BF2_LINUX_CLIENT)
-        target_link_options(bf2_client PRIVATE "-Wl,-Map,${BF2_DEDICATED_OUTPUT_DIR}/bf2_client.map")
+        target_link_options(bf2_client PRIVATE "-Wl,-Map,${BF2_DEDICATED_OUTPUT_DIR}/bf2_client.map"
+            "-Wl,--export-dynamic-symbol=bf2FunctionalMobility"   # [CHOSEN, not recovered] Ryan1490/OpenBF2#4
+            "-Wl,--export-dynamic-symbol=bf2FunctionalCondition")
     else()
         target_link_options(bf2_client PRIVATE "-Wl,-map,${BF2_DEDICATED_OUTPUT_DIR}/bf2_client.map")
     endif()
@@ -2879,6 +2884,17 @@ foreach(bf2_bitstream_arm IN LISTS bf2_bitstream_arms)
     endif()
 endforeach()
 
+# [CHOSEN, not recovered] Ryan1490/OpenBF2#4 and #2: functional damage, what the server tells of it, regeneration. Content-free.
+foreach(bf2_damage_check IN ITEMS functional_damage functional_net functional_audience openbf2_hello armor_regen armor_crossing wreck)
+    add_executable(bf2_${bf2_damage_check}_check EXCLUDE_FROM_ALL Code/Tests/${bf2_damage_check}.cpp)
+    bf2_configure_cpp_target(bf2_${bf2_damage_check}_check)
+    bf2_set_platform_compat(bf2_${bf2_damage_check}_check)
+    bf2_set_image(bf2_${bf2_damage_check}_check 0)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_${bf2_damage_check}_check COMMAND bf2_${bf2_damage_check}_check)
+    endif()
+endforeach()
+
 # [TEMP] Issue #33: content-free policy checks, with no renderer or gameplay claim.
 add_executable(bf2_hud_widescreen_check EXCLUDE_FROM_ALL
     Code/Tests/hud_widescreen_policy.cpp
@@ -2891,13 +2907,15 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound flight_route drop_list)
+foreach(bf2_menu_check IN ITEMS function_book map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound flight_route drop_list)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
-        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp"
+            "${BF2_ROOT}/Game/Pages/PageBook.cpp" "${BF2_ROOT}/Game/Pages/PageContents.cpp")
     elseif(bf2_menu_check STREQUAL "map_card")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/Modern/ModernMenuCards.cpp" "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp"
-            "${BF2_ROOT}/Game/MapDescription.cpp" "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp")
+            "${BF2_ROOT}/Game/MapDescription.cpp" "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Functions/FunctionBook.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp"
+            "${BF2_ROOT}/Game/Pages/PageBook.cpp" "${BF2_ROOT}/Game/Pages/PageContents.cpp")
     elseif(bf2_menu_check STREQUAL "menu_style")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/Modern/ModernMenuStyle.cpp")
     elseif(bf2_menu_check STREQUAL "map_description")
@@ -2918,6 +2936,8 @@ foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/RendMisc/SightDot.cpp")
     elseif(bf2_menu_check STREQUAL "page_book")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Pages/PageBook.cpp" "${BF2_ROOT}/Game/Pages/PageLayout.cpp" "${BF2_ROOT}/Game/Pages/PageSheets.cpp")
+    elseif(bf2_menu_check STREQUAL "page_contents")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Pages/PageBook.cpp" "${BF2_ROOT}/Game/Pages/PageContents.cpp")
     elseif(bf2_menu_check STREQUAL "page_layout")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Pages/PageBook.cpp" "${BF2_ROOT}/Game/Pages/PageLayout.cpp" "${BF2_ROOT}/Game/Pages/PageSheets.cpp")
     elseif(bf2_menu_check STREQUAL "menu_atlas")
@@ -2945,7 +2965,9 @@ foreach(bf2_menu_check IN ITEMS map_plan map_card menu_style map_description map
     elseif(bf2_menu_check STREQUAL "battle_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Orders/BattlePlan.cpp")
     elseif(bf2_menu_check STREQUAL "match_rules")
-        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Functions/FunctionBook.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp")
+    elseif(bf2_menu_check STREQUAL "function_book")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Functions/FunctionBook.cpp")
     endif()
     add_executable(bf2_${bf2_menu_check}_check EXCLUDE_FROM_ALL ${bf2_menu_check_sources})
     bf2_configure_cpp_target(bf2_${bf2_menu_check}_check)
@@ -3031,6 +3053,15 @@ if(MSVC)
     bf2_set_image(bf2_client_events_check 0)
     if(BUILD_TESTING)
         add_test(NAME bf2_client_events_check COMMAND bf2_client_events_check)
+    endif()
+
+    # What a modified client can put into a packet: too many actions, a text without its header.
+    add_executable(bf2_client_packets_check EXCLUDE_FROM_ALL Code/Tests/client_packets.cpp)
+    bf2_configure_cpp_target(bf2_client_packets_check)
+    bf2_set_platform_compat(bf2_client_packets_check)
+    bf2_set_image(bf2_client_packets_check 1)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_client_packets_check COMMAND bf2_client_packets_check)
     endif()
 endif()
 

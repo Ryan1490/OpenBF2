@@ -16,6 +16,8 @@
 #include "../../BF2/Game/Career/Awards.h"
 #include "../../BF2/Game/Career/Career.h"
 #include "../../BF2/Game/GraphicsSettings.h"
+#include "../../BF2/Game/MapPlan.h"
+#include "../../BF2/Game/Pages/PageContents.h"
 #include "../../BF2/Menu/Modern/ModernMenuGame.h"
 #include "../../BF2/Menu/Modern/ModernMenuUi.h"
 #include "page_texts.h"
@@ -32,6 +34,48 @@
 
 namespace graphics = dice::hfe::graphics;
 
+static std::string s_pages;                     // the folder of the pages
+
+// PAGE_MOD_LINES: a file as a mod has it in Menu/Pages, about the page that it names, with "pageBuilder.page" in it.
+static const dice::hfe::pages::Book& bookOfMod()
+{
+    static dice::hfe::pages::Book s_book;
+    static bool s_read = false;
+    const char* const path = std::getenv("PAGE_MOD_LINES");
+    if (path && !s_read)
+    {
+        std::ifstream file(path, std::ios::binary);
+        std::ostringstream text;
+        text << file.rdbuf();
+        std::vector<std::string> complaints;
+        s_book.read(text.str(), complaints);
+        for (const std::string& complaint : complaints)
+            std::printf("page: %s\n", complaint.c_str());
+    }
+    s_read = true;
+    return s_book;
+}
+
+namespace dice { namespace hfe { namespace pages {
+const Contents& contents()
+{
+    static Contents s_contents;
+    static bool s_read = false;
+    if (s_read)
+        return s_contents;
+    s_read = true;
+    std::ifstream file(s_pages + "/contents.con", std::ios::binary);
+    std::ostringstream text;
+    text << file.rdbuf();
+    std::vector<std::string> complaints;
+    s_contents.take(text.str(), bookOfMod().lines(), complaints);
+    mapinfo::callThem(s_contents.list("vehicles.named"), s_contents.list("level.armyScripts"), s_contents.list("level.rangeScripts"));
+    for (const std::string& complaint : complaints)
+        std::printf("page: %s\n", complaint.c_str());
+    return s_contents;
+}
+} } }
+
 namespace {
 
 class Invented : public modernmenu::Backend
@@ -46,31 +90,11 @@ public:
     void log(const std::string& line) override { std::printf("page: %s\n", line.c_str()); ++complaints; }
     std::string language() override { return m_language; }
 
-    // PAGE_MOD_LINES: a file as a mod has it in Menu/Pages, about the page that it names, with "pageBuilder.page" in it.
     const dice::hfe::pages::Book* book(unsigned& said, bool& outlined) override
     {
-        static dice::hfe::pages::Book s_book;
-        static bool s_read = false;
-        const char* const path = std::getenv("PAGE_MOD_LINES");
-        if (path && !s_read)
-        {
-            std::string text;
-            std::vector<std::string> complaints;
-            if (std::FILE* const file = std::fopen(path, "rb"))
-            {
-                char piece[4096];
-                for (size_t got; (got = std::fread(piece, 1, sizeof(piece), file)) != 0;)
-                    text.append(piece, got);
-                std::fclose(file);
-            }
-            s_book.read(text, complaints);
-            for (const std::string& complaint : complaints)
-                log(complaint);
-        }
-        s_read = true;
-        said = s_book.version();
+        said = bookOfMod().version();
         outlined = std::getenv("PAGE_OUTLINE") != nullptr;
-        return &s_book;
+        return &bookOfMod();
     }
     // PAGE_LAYOUT: the file of the player.
     dice::hfe::pages::Layout own;
@@ -341,6 +365,7 @@ private:
     std::string value(int index)
     {
         graphics::Conditions conditions;
+        conditions.presets = true;              // as in a mod with openbf2.image.presets
         const std::vector<std::string> places = offered(index);
         const std::string group = graphics::setting(index).group, name = graphics::setting(index).name;
         if (name == "style.name")
@@ -447,8 +472,9 @@ public:
                 kept.tallies.push_back({ map.path, 12, 7, 64 });
         modernmenu::GameSetup one = kept.last;
         one.botCount = 48;
-        one.rules[dice::hfe::matchrules::LevelOne] = one.rules[dice::hfe::matchrules::LevelTwo] = 3;
-        one.rules[dice::hfe::matchrules::Vehicles] = dice::hfe::matchrules::OnFoot;
+        one.rules.choose(dice::hfe::matchrules::LevelOne, 3);
+        one.rules.choose(dice::hfe::matchrules::LevelTwo, 3);
+        one.rules.choose(dice::hfe::matchrules::Vehicles, dice::hfe::matchrules::OnFoot);
         modernmenu::keepMatch(kept, one, "Infanterie 64 \xC3\x89lite");
         one.rules = dice::hfe::matchrules::Rules();
         one.botCount = 63;
@@ -520,6 +546,11 @@ public:
             everything.push_back(one);
         }
         return everything;
+    }
+    std::vector<modernmenu::AssetOffer> assetsOfMod() override
+    {
+        return { { "artillery", "order.artillery", "" }, { "drone", "order.drone", "" }, { "scan", "order.scan", "" }, { "vehicle", "order.vehicle", "" }, { "crate", "order.crate", "" },
+                 { "jammercontrolobject", "command.asset.jammer", "" }, { "paradropcontrolobject", "command.asset.paradrop", "" } };
     }
     std::shared_ptr<const modernmenu::MapCard> card(const modernmenu::GameSetup& chosen) override
     {
@@ -643,6 +674,7 @@ public:
         return files;
     }
     bool commandLeads = true, commandLost = false;
+    bool commandPlain = false;                          // a mod that has neither the plan nor the cameras
     int  commandFar = -1;                   // the level of CommandScreen::Near, -1: he may go where he likes
     bool commandOwn = false;                // the mod has written assets of its own
     bool commandLands = false;                          // men out of the sky: one is open, and he can have another
@@ -712,6 +744,9 @@ public:
         now.sky = commandLeads && !commandLost ? 240.0 : 0.0;
         now.skyLost = commandLeads && commandLost ? "dish" : "";
         now.eyes = now.sky > 0.0 && (commandFar < 0 || commandFar == 2);
+        now.plans = commandLeads && !commandPlain;
+        now.looks = commandLeads && !commandPlain;
+        now.eyes = now.eyes && now.looks;
         now.x = -380.0;
         now.z = 120.0;
         now.lived = true;
@@ -1910,8 +1945,8 @@ public:
         now.size = 32;
         now.own = true;
         now.setup.botCount = 48;
-        now.setup.rules[dice::hfe::matchrules::LevelOne] = 2;
-        now.setup.rules[dice::hfe::matchrules::LevelTwo] = 3;
+        now.setup.rules.choose(dice::hfe::matchrules::LevelOne, 2);
+        now.setup.rules.choose(dice::hfe::matchrules::LevelTwo, 3);
         now.setup.tickets = 300;
         now.phase = "Geometries";
         now.item = "ustnk_m1a2";
@@ -2072,6 +2107,7 @@ int main(int argc, char** argv)
 {
     if (argc < 5)
         return std::printf("page_picture <pages> <picture.bmp> <width> <height> [language] [background] [actions]\n"), 2;
+    s_pages = argv[1];
     const int width = std::atoi(argv[3]), height = std::atoi(argv[4]);
     Invented game(argc > 5 ? argv[5] : "english");
 
@@ -2229,6 +2265,7 @@ int main(int argc, char** argv)
         else if (action == "watches") around.fieldKiller = 2;
         else if (action == "full") around.fieldLevel = 2;
         else if (action == "nosquad") around.spawnInSquad = false;
+        else if (action == "plaincommand") around.commandPlain = true;
         else if (action == "squadcommands") around.squadCommands = true;
         else if (action == "member") around.squadLeads = false;
         else if (action == "idle") around.squadIdle = true;

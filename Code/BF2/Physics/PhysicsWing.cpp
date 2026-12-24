@@ -1,6 +1,7 @@
 // Wing lift and airflow integration. [INFERRED] Source path.
 
 #include "PhysicsWing.h"
+#include "../Game/Objects/GameLogicComp/FunctionalDamage.h" // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
 #include "WingArithmetic.h"
 
 #include <math.h>
@@ -293,7 +294,7 @@ void PhysicsWing::updatePhysics(float)                                          
     if (f > 200.0f)  f = 200.0f;
     if (f < -200.0f) f = -200.0f;
 
-    const float along = -f;
+    const float along = -f*functional::factor(m_object,functional::Aero);
     Vec3 force;
     force.x = m_matrix.m[4] * along;
     force.y = m_matrix.m[5] * along;

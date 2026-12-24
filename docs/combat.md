@@ -25,11 +25,12 @@
 
 | Command | Default | |
 |---|---|---|
-| `openbf2.combat.damageNumbers` | 1 | It tells who hits somebody how much it was. Never without `sv.hitIndicator` |
-| `openbf2.combat.killerView` | 5; 0 on a dedicated server | Seconds that the dead may look at who has killed them. 0: not at all, -1: until they are back |
+| `openbf2.combat.damageNumbers` | as the mod has it | It tells who hits somebody how much it was. Never without `sv.hitIndicator` |
+| `openbf2.combat.killerPanel` | as the mod has it | It tells who has been killed by whom, with what, from how far, how much life that one has left, and what the two did to each other |
+| `openbf2.combat.killerView` | as the mod has it | Seconds that the dead may look at who has killed them. 0: not at all, -1: until they are back |
 
-A dedicated server has no view of the killer until somebody turns it on: it says where an enemy is to a player who may tell his mates. A match that is
-made in the menu has two lines for this (Rules), and a realistic match has neither.
+Without [a line of the mod](mod-functions.md) there is none of them, and nothing about the killer is sent. With the view alone the server tells whom to look at and no more. Whoever has a dedicated server may want the view of the killer at 0 in its settings: it says where an enemy is to a player who may tell his mates. A match that is
+made in the menu has a line for each (Rules), and a realistic match has none.
 
 The server counts by itself (`CombatLog`): what one player has done to another since that one came to life, whatever the weapon. It tells
 only the one who has hit, and only the one who has died. The seconds of the view begin when he asks for it and are counted on the server too; the
@@ -62,7 +63,7 @@ those of the HUD of the mod.
 Combat.loss 1 0.32 0.26
 ```
 
-`pageBuilder.setFeature damageNumbers 0`, `healthLoss 0` and `killerView 0` take each of them out of the mod. The page
+What he has just lost, on the bar of his life, is `openbf2.hud.healthLoss`, [a line of the mod](mod-functions.md) as well. The page
 `field` can be replaced as any other ([the pages](pages.md)): `fieldHits` is the list of the numbers, `lost` what he has just lost, `killer...`, `got` and
 `gave` the panel.
 

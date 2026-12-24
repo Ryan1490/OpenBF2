@@ -34,7 +34,7 @@ goes the same way as on the first tab, and the server checks it ([the kits](kits
 
 ## For a mod
 
-`pageBuilder.setFeature arsenalPage 0` takes the tab away. The page can be replaced or styled as any other ([the pages](pages.md)). Nothing has to be written for a new weapon: it is
+The tab is there with `openbf2.pages.arsenal 1`, [a line of the mod](mod-functions.md). The page can be replaced or styled as any other ([the pages](pages.md)). Nothing has to be written for a new weapon: it is
 read out of its own templates.
 
 | Setting | Values | |

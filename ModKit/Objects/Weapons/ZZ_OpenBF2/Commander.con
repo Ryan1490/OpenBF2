@@ -1,0 +1,46 @@
+rem What a commander can set of the five of the game before he uses them. Folders are read in the order of their names: this one comes after those that
+rem make these objects, whichever folder a mod has them in. A line about an object that is not there yet changes nothing, and OpenBF2.log tells it.
+rem Take a line out, and that is again as it was in 2005. What each line can say: the manual, "Commander".
+
+rem The guns: how many shells, how wide, how fast one after the other. ArtilleryControlObjectMEC has the same ones: both sides share them.
+ObjectTemplate.activeSafe RemoteControlledObject ArtilleryControlObjectUS
+ObjectTemplate.asset.range shells 1 60 1 x0.4 x2.7
+ObjectTemplate.asset.range radius 15 150 5 x1.4 x1
+ObjectTemplate.asset.range rhythm 0.5 6 0.5 x1.2 x0.9
+
+rem The drone: how it searches, along which way, how wide, for how long, for whom.
+ObjectTemplate.activeSafe RemoteControlledObject UAVControlObject
+ObjectTemplate.asset.follow 1.5
+ObjectTemplate.asset.choice mode sweep x1
+ObjectTemplate.asset.choice mode cone x1
+ObjectTemplate.asset.choice mode pulse x0.8
+ObjectTemplate.asset.choice mode steady x2
+ObjectTemplate.asset.start mode sweep
+ObjectTemplate.asset.choice path still x1
+ObjectTemplate.asset.choice path once x1.3
+ObjectTemplate.asset.choice path back x1.3
+ObjectTemplate.asset.choice path loop x1.3
+ObjectTemplate.asset.start path still
+ObjectTemplate.asset.range radius 40 300 10 x0.5 x2.6
+ObjectTemplate.asset.range duration 10 90 5 x0.5 x2.4
+ObjectTemplate.asset.choice targets all x1
+ObjectTemplate.asset.choice targets foot x0.8
+ObjectTemplate.asset.choice targets ground x0.8
+ObjectTemplate.asset.choice targets air x0.8
+
+rem The scan: for how long.
+ObjectTemplate.activeSafe RemoteControlledObject SatelliteControlObject
+ObjectTemplate.asset.range duration 4 40 1 x0.6 x2.8
+
+rem The supply crate: how many at once.
+ObjectTemplate.activeSafe SupplyObject supply_crate
+ObjectTemplate.asset.choice count 1 x1
+ObjectTemplate.asset.choice count 2 x1.9
+ObjectTemplate.asset.choice count 3 x2.8
+ObjectTemplate.asset.start count 1
+
+rem The vehicle: how many at once, as long as the side has some left.
+ObjectTemplate.activeSafe DropVehicle dropVehicle
+ObjectTemplate.asset.choice count 1 x1
+ObjectTemplate.asset.choice count 2 x2
+ObjectTemplate.asset.start count 1

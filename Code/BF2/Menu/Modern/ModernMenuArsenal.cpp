@@ -3,12 +3,17 @@
 #include "ModernMenuArsenal.h"
 #include "ModernMenuWords.h"
 
+#include "../../Game/Pages/PageContents.h"
+
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <set>
 
 namespace modernmenu {
+
+using dice::hfe::pages::contents;
+
 namespace {
 
 namespace arsenal = dice::hfe::arsenal;
@@ -16,7 +21,6 @@ namespace arsenal = dice::hfe::arsenal;
 const double kPause = 0.25;                     // seconds between two looks at his kit
 const char* const kFacts[] = { "damage", "shots", "blast", "radius", "rate", "standing", "aimed", "moving", "recoil", "speed", "aimTime", "magazine", "magazines", "reload", "noise" };
 static_assert(sizeof(kFacts) / sizeof(kFacts[0]) == arsenal::FactCount, "a text for each");
-const int kLong = 14;                           // letters: a name that is longer gets smaller ones
 
 bool same(const ArsenalThing& a, const ArsenalThing& b)
 {
@@ -443,8 +447,14 @@ void ArsenalPage::fillStats()
 
     const arsenal::Scale scale = m_game.arsenalScale();
     m_stats.clear();
-    for (const arsenal::Row& row : arsenal::rows(differs ? before : after, after, scale))
+    std::vector<arsenal::Row> facts = arsenal::rows(differs ? before : after, after, scale);
+    const std::vector<std::string>& wanted = contents().list("arsenal.facts");
+    const auto place = [&wanted](const arsenal::Row& row) { return std::find(wanted.begin(), wanted.end(), kFacts[row.fact]) - wanted.begin(); };
+    std::stable_sort(facts.begin(), facts.end(), [&place](const arsenal::Row& a, const arsenal::Row& b) { return place(a) < place(b); });
+    for (const arsenal::Row& row : facts)
     {
+        if (place(row) == static_cast<std::ptrdiff_t>(wanted.size()))
+            continue;
         ShownStat one;
         one.name = m_text(std::string("fact.") + kFacts[row.fact]);
         one.before = differs ? Rml::String(value(row.fact, before)) : Rml::String();
@@ -533,7 +543,7 @@ void ArsenalPage::fillLabels()
             anchors.push_back(at);
             labels.push_back(label);
         }
-    const double wide = 176.0 * ratio, high = 58.0 * ratio, gap = 14.0 * ratio;
+    const double wide = contents().number("arsenal.labelWidth") * ratio, high = contents().number("arsenal.labelHeight") * ratio, gap = contents().number("arsenal.labelGap") * ratio;
     for (const bool over : { true, false })
     {
         std::vector<std::size_t> row;

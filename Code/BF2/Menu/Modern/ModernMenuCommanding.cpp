@@ -23,6 +23,7 @@
 #include "../../Game/GameLogic/SquadManager/SquadOrder.h"
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/IGameLogic.h"
+#include "../../Game/Kits/KitEngine.h"
 #include "../../Game/Kits/SpawnCamera.h"
 #include "../../Game/Main/ViewNow.h"
 #include "../../Game/Objects/GameLogicComp/AbilityRadar.h"
@@ -32,7 +33,9 @@
 #include "../../Game/Objects/VehicleHudCompTemplate.h"
 #include "../../Game/Command/Orbit.h"
 #include "../../Game/Orders/OrderWheel.h"
-#include "../../Game/Pages/PagesEngine.h"
+#include "../../Game/Orders/PlanEngine.h"
+#include "../../Game/Functions/FunctionEngine.h"
+#include "../../Game/Pages/PageContents.h"
 #include "../../RendMisc/ShownThing.h"
 #include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/ObjectPredicator.h"
@@ -61,7 +64,7 @@ namespace {
 
 const int kSquads = 9;
 const int kPage = 3;
-const double kGunsSpread = 50.0;                    // metres: about where the shells of the original guns come down
+using pages::contents;                              // the keys of his page, and how far apart the shells of the original guns come down
 // By the number of the request of the game; the last one is asked for by nobody.
 const char* const kAssets[5] = { "artillery", "drone", "vehicle", "crate", "scan" };
 const int kAssetOfLink[5] = { command::AssetArtillery, command::AssetDrone, command::AssetVehicle, command::AssetCrate, command::AssetScan };
@@ -371,7 +374,7 @@ void fillAssets(modernmenu::CommandScreen& now_, const spawning::Help& help)
             continue;                           // there is none on this map: the page does not speak of it
         one.lost = !stands;
         one.falls = number == modernmenu::CommandAsset::Artillery;
-        one.radius = one.falls ? kGunsSpread : number == modernmenu::CommandAsset::Drone && gameLogic ? gameLogic->getUAVRadius() : 0.0;
+        one.radius = one.falls ? contents().number("command.shellsWithin") : number == modernmenu::CommandAsset::Drone && gameLogic ? gameLogic->getUAVRadius() : 0.0;
         const int post = number == 0 ? command::PostGuns : number == 1 ? command::PostUav : number == 4 ? command::PostSatellite : -1;
         for (const command::PostState& state : told.posts)
             if (one.lost && state.post == post && state.cut > 0)
@@ -626,7 +629,7 @@ void airNow(std::vector<modernmenu::CardRing>& rings)
     }
 }
 
-bool offered() { return pages::feature("commandPage") && squading::offered(); }
+bool offered() { return functions::on(functions::PagesCommand); }
 
 bool replaces()
 {
@@ -639,7 +642,6 @@ void turnTo(int page) { s.page = page; }
 
 std::string keyMeant(const std::string& deed)
 {
-    static const char* const kMeant[][2] = { { "attack", "A" }, { "defend", "D" }, { "go", "G" }, { "destroy", "X" }, { "repair", "B" }, { "regroup", "R" }, { "hold", "H" }, { "all", "S" }, { "eyes", "E" }, { "live", "L" }, { "plan", "P" }, { "artillery", "F" }, { "drone", "U" }, { "scan", "N" }, { "crate", "C" }, { "vehicle", "J" } };
     static std::string s_voice[2];              // he talks with the page open as well: a key of his voice does nothing else
     static double s_asked = -10.0;
     if (now() - s_asked > 2.0 || now() < s_asked)
@@ -648,10 +650,8 @@ std::string keyMeant(const std::string& deed)
         s_voice[1] = player::keyOf("leaderChannel");
         s_asked = now();
     }
-    for (const auto& one : kMeant)
-        if (deed == one[0])
-            return s_voice[0] == one[1] || s_voice[1] == one[1] ? "" : one[1];
-    return std::string();
+    const std::string meant = contents().word("command." + deed + ".key");
+    return s_voice[0] == meant || s_voice[1] == meant ? std::string() : meant;
 }
 
 void leadersKey()
@@ -906,13 +906,16 @@ modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard
             cut = !one.standing && one.cut > 0;
             back = cut && one.back > 0;
         }
-    if (now_.commands && pages::feature("commandSky"))
+    if (now_.commands && functions::on(functions::CommandSky))
     {
         now_.sky = dish && now_.alive ? nearest() : 0.0;
         now_.skyLost = !dish && gone ? cut ? back ? "back" : "flag" : "dish" : dish && !now_.alive ? "dead" : "";
     }
     fillMap(now_, *player, help);
-    now_.eyes = now_.commands && now_.alive && pages::feature("commandSky") && (told.speaks ? told.cameras : now_.sky > 0.0);
+    // The mod has a line for each, and the server the last word. One of the original game knows no plans; the eyes of his men are for this computer to look through.
+    now_.plans = now_.commands && plan::shown().served && (gameLogic->isServer() ? functions::on(functions::CommandPlans) : functions::has(functions::CommandPlans));
+    now_.looks = now_.commands && kits::sideView() && (!told.speaks || told.looks);
+    now_.eyes = now_.looks && now_.alive && (told.speaks ? told.cameras : dish);
     if (now_.commands && told.reach.post > 0)
     {
         modernmenu::CommandScreen::Near& reach = now_.reach;

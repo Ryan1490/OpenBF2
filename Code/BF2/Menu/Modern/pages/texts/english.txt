@@ -171,7 +171,7 @@ video.antialiasing=2Samples | 2×
 video.antialiasing=4Samples | 4×
 video.antialiasing=8Samples | 8×
 video.antialiasing=16Samples | 16×
-screen.fitHud | Interface in the screen's format | For a mod whose in-game interface was made for one format, such as AIX in 21:9: it keeps its proportions and stays at the edges in 16:9, 16:10 or 32:9.
+screen.fitHud | Interface in the screen's format | For a mod whose in-game interface was made for one format, such as 21:9: it keeps its proportions and stays at the edges in 16:9, 16:10 or 32:9.
 screen.fitHud=0 | No
 screen.fitHud=1 | Yes
 screen.wantedRate | Wanted frame rate | Below this rate the game itself reduces the range of shadows, their update in the distance and the distance of detailed models, then raises them again. Never the view distance or the grass.
@@ -514,7 +514,6 @@ plan.on | ON: #
 plan.about | about #
 plan.stay | hold
 plan.bots | The bots leave with the step. A player who leads accepts or refuses his part, as any order.
-plan.unserved | This server knows no plans: your squads will get nothing.
 plan.yours | The plan of the commander
 plan.step | Step #
 plan.secret | What follows is for the leaders of squads and the commander.
@@ -1558,7 +1557,7 @@ rule.tab.match | Match
 rule.tab.bots | Bots
 rule.tab.rules | Rules
 rule.tab.command | Commander
-rule.commandNote | Each side has a commander, a player or a bot. He gives orders to the squads and has assets of his own: artillery, UAV, scan, supplies, vehicle, jammer.
+rule.commandNote | Each side has a commander, a player or a bot. He gives orders to the squads and has assets of his own, which are listed below.
 drop.title | Dropped vehicles
 drop.about | Which ones, how fast they reload and how many there are, for each side.
 drop.note | What the commander of this side can let fall from the sky. The map gives the list to begin with; your changes are for this match and this map.
@@ -1606,7 +1605,6 @@ rule.level | Level
 rule.count | Number of bots
 rule.range | Reach of the weapons
 rule.brain | How the bots think
-rule.brain0 | As the mod says
 rule.brain1 | Bot Brain
 rule.brain2 | Original AI
 rule.tickets | Tickets
@@ -1639,6 +1637,8 @@ rule.unlocks | Unlockable weapons
 rule.unlocks0 | Locked
 rule.unlocks1 | All open
 rule.unlocks2 | By your career
+rule.killerPanel | Card of the killer
+rule.killerPanel.about | Once dead, one reads who did it, with what, from how far, and how much life he has left. A realistic match never tells.
 rule.killerView | View of the killer
 rule.killerView.about | Once dead, one can look at whoever did it for that long. A realistic match never allows it.
 rule.untilBack | until one is back
@@ -1680,18 +1680,6 @@ rule.mateCameras2.about | Neither for the commander nor for the squad.
 rule.mateCameras0 | Over the dish
 rule.mateCameras1 | Always
 rule.mateCameras2 | Never
-rule.jammer | Jamming drone
-rule.jammer.about | For the commander, unless the mod says otherwise. It starts from the UAV trailer: maps of the enemy, missiles, cover or decoys.
-rule.jammer0.about | Neither players nor bots can send it.
-rule.jammer1.about | In its circle the enemy loses his map or his locks.
-rule.jammer0 | Forbidden
-rule.jammer1 | Allowed
-rule.paradrop | Paradrop
-rule.paradrop.about | For the commander, unless the mod says otherwise. A place to come back by parachute, for a squad, for a few men and a few seconds.
-rule.paradrop0.about | Neither players nor bots can open one.
-rule.paradrop1.about | Refused with enemies within 80 m, or without open sky.
-rule.paradrop0 | Forbidden
-rule.paradrop1 | Allowed
 rule.damageNumbers | Damage numbers
 rule.damageNumbers.about | Who hits somebody sees how much it was, and so a little of how the enemy is.
 rule.freeCamera | Free camera
@@ -2009,8 +1997,13 @@ gpm_coop.missing | no bots
 gpm_cq.missing | cooperative only
 rule.default | Default
 rule.isDefault | default
+rule.lacks | This mod does not offer it. The mod has to write: #1, in #2
+rule.lacking1 | 1 setting that this mod does not offer
+rule.lacking | # settings that this mod does not offer
+rule.asMod | as the mod has it
+rule.on | on
+rule.off | off
 rule.byDefault | default:
-rule.ofMod | the mod's
 
 # Between a match and the menu
 leave.menu | Back to the main menu

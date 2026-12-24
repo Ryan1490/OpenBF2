@@ -80,8 +80,8 @@ const Setting kSettings[] =
 
     // Tab "maps".
     { "image.loadingPictures",  "pictures", ConsoleProperty, "openbf2.maps.loadingPictures",     "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 0, 1, false },
-    { "image.autoPictures",     "pictures", ConsoleProperty, "openbf2.maps.autoPictures",        "1 0",                               "-",                                  AtOnce,     0, 0, 1, false },
-    { "image.autoMinimap",      "pictures", ConsoleProperty, "openbf2.maps.autoMinimap",         "1 0",                               "-",                                  AtOnce,     0, 0, 1, false },
+    { "image.autoPictures",     "pictures", ConsoleProperty, "openbf2.maps.autoPictures",        "0 1",                               "-",                                  AtOnce,     0, 0, 1, false },
+    { "image.autoMinimap",      "pictures", ConsoleProperty, "openbf2.maps.autoMinimap",         "0 1",                               "-",                                  AtOnce,     0, 0, 1, false },
 
     { "page.autoEnter",         "entering", OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "page.quietEnd",          "entering", OwnValue,        "",                                 "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
@@ -221,6 +221,9 @@ const char* const kPresetNames[PresetCount] =
 {
     "None", "Automatic", "Origin", "Low", "Medium", "High", "Ultra", "Custom"
 };
+
+std::map<int, std::vector<std::string> > s_presetsOfMod;
+std::map<int, std::string> s_startsOfMod;
 
 bool sameWord(const std::string& a, const std::string& b)
 {
@@ -393,9 +396,70 @@ std::string presetValue(const Setting& setting, Preset preset)
 {
     if (preset < Origin || preset > Ultra)
         return std::string();
-    const std::vector<std::string> values = words(setting.presets);
+    const std::ptrdiff_t index = &setting - kSettings;
+    const std::map<int, std::vector<std::string> >::const_iterator own = index >= 0 && index < kSettingCount ? s_presetsOfMod.find(static_cast<int>(index)) : s_presetsOfMod.end();
+    const std::vector<std::string> values = own != s_presetsOfMod.end() ? own->second : words(setting.presets);
     const std::size_t column = static_cast<std::size_t>(preset - Origin);
     return column < values.size() && values[column] != "-" ? values[column] : std::string();
+}
+
+std::string startValue(int setting)
+{
+    const std::map<int, std::string>::const_iterator own = s_startsOfMod.find(setting);
+    return own != s_startsOfMod.end() ? own->second : *kSettings[setting].values ? words(kSettings[setting].values).front() : std::string();
+}
+
+void forgetMod()
+{
+    s_presetsOfMod.clear();
+    s_startsOfMod.clear();
+}
+
+static std::string notThere(const std::string& name)
+{
+    std::string near;
+    const std::string group = name.substr(0, name.find('.') + 1);       // "weather.cloud": all of the weather
+    for (int i = 0; !group.empty() && i < kSettingCount; ++i)
+        if (std::strcmp(kSettings[i].group, "hidden") != 0 && std::string(kSettings[i].name).compare(0, group.size(), group) == 0)
+            near += (near.empty() ? "" : ", ") + std::string(kSettings[i].name);
+    return "there is no option " + name + (near.empty() ? std::string("; docs/graphics-settings.md has them") : "; there are " + near);
+}
+
+std::string startOfMod(const std::string& name, const std::string& value)
+{
+    const int index = settingNamed(name);
+    if (index < 0 || std::strcmp(kSettings[index].group, "hidden") == 0)
+        return notThere(name);
+    const Setting& one = kSettings[index];
+    if (one.place == ConsoleProperty)
+        return name + std::string(" has a line of its own: ") + one.target;
+    if (one.place == VideoRecord)
+        return name + std::string(" is in the Video.con of each player");
+    if (one.when == AtStart || std::strcmp(one.name, "screen.mode") == 0)
+        return name + std::string(" is needed before there is a mod");
+    if (!validValue(one, value))
+        return value + " is none of its values: " + one.values;
+    s_startsOfMod[index] = value;
+    return std::string();
+}
+
+std::string presetsOfMod(const std::string& name, const std::vector<std::string>& values)
+{
+    const int index = settingNamed(name);
+    if (index < 0 || std::strcmp(kSettings[index].group, "hidden") == 0)
+        return notThere(name);
+    const Setting& one = kSettings[index];
+    if (one.place == OwnValue || !ofPicture(one))
+        return name + std::string(" is not of the picture: no preset has it");
+    if (values.size() != 5 && !(values.size() == 1 && values[0] == "-"))
+        return std::string("one value each for Origin, Low, Medium, High and Ultra is needed, or - alone");
+    for (const std::string& value : values)
+        if (value != "-" && !validValue(one, value))
+            return value + " is none of its values: " + one.values;
+    if (values.size() == 5 && std::count(values.begin(), values.end(), std::string("-")) != 0)
+        return std::string("- stands alone: a setting is in all presets or in none");
+    s_presetsOfMod[index] = values;
+    return std::string();
 }
 
 std::string lightened(const Setting& setting, const std::string& value, int steps)
@@ -560,12 +624,13 @@ int levelSteps(const Level& level)
 std::string resolved(const Setting& setting, int index, const Choices& choices, const std::string& base, bool fromMod,
                      const Conditions& conditions)
 {
-    const Preset chosen = choices.preset() == NoPreset ? Automatic : choices.preset();
+    const Preset chosen = choices.preset() == NoPreset && conditions.presets ? Automatic : choices.preset();
     std::string value = choices.value(index);
     int steps = 0;
     if (value.empty())
-    {
         value = base;
+    if (choices.value(index).empty() && chosen != NoPreset)
+    {
         const std::string preset = presetValue(setting, chosen == Automatic ? conditions.machine : chosen);
         if (!preset.empty())
             value = chosen == Automatic && fromMod ? lighter(setting, base, preset) : preset;

@@ -29,7 +29,8 @@ inline void reportRefusedClientEvent(bool& reported, const char* site, const cha
 // Whether a client posts this event into the server's event manager with PostRemoteEvent: the steps of
 // joining, of a reset and of rendering light maps, the choice of team, kit and spawn group, giving up
 // (ECNetwork, 6), and a squad leader's answer to who wants to join (ECHud, 2). None of them is delayed.
-// The other events of these and of all other categories are the server's own.
+// The other events of these and of all other categories are the server's own, but for the hello of a client of ours
+// (OpenBF2Channel.h, MSG_HELLO): without it the server tells it nothing of the damage of vehicles.
 // [CHOSEN, not recovered] Retail fix "The server posts only the remote events that a client sends"
 // (docs/retail-fixes.md).
 inline bool isClientRemoteEvent(int category, unsigned int eventId, float delay)
@@ -38,6 +39,8 @@ inline bool isClientRemoteEvent(int category, unsigned int eventId, float delay)
         return false;
     if (category == 2)
         return eventId == 18 || eventId == 19;
+    if (category == 7)
+        return eventId == 0;
     if (category != 6)
         return false;
     switch (eventId)
@@ -50,6 +53,24 @@ inline bool isClientRemoteEvent(int category, unsigned int eventId, float delay)
     default:
         return false;
     }
+}
+
+// Whether an event that names a player comes from him. Retail believes whatever name it reads.
+// [CHOSEN, not recovered] Retail fix "A client speaks for its own player only" (docs/retail-fixes.md).
+inline bool speaksForHimself(bool& reported, const char* site, int connectionId, int playerId)
+{
+    if (connectionId == playerId)
+        return true;
+    reportRefusedClientEvent(reported, site, "speaks for another player", connectionId, playerId);
+    return false;
+}
+
+// Whether what a client sends as a place is one. Every comparison with not-a-number is false, so such a place passes the checks
+// that keep a tool, a shell or an object on the map. [CHOSEN, not recovered] Retail fix "A place that a client sends is a number".
+inline bool isPlace(float x, float y, float z = 0.0f)
+{
+    const float limit = 1.0e6f;
+    return x > -limit && x < limit && y > -limit && y < limit && z > -limit && z < limit;
 }
 
 } // namespace hfe
