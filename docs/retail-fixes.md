@@ -3472,3 +3472,13 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterNodeManager.cpp`
+
+### The texts of a connection request end inside their fields
+
+- **Retail:** `NetServer::handleConnectRequest` reads the password and the name of the mod into 32 bytes each, and makes strings of them up to
+  the first zero. Without one in the packet the string goes on into the stack behind it. Anybody who can reach the port can send this, before
+  he has connected.
+- **OpenBF2:** Each field has a zero behind it.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes: they fill the rest of the field with zeros.
+- **Source:** `Code/BF2/IO/Network/ProtocolLayer/NetServer.cpp`
