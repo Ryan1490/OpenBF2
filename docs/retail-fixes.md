@@ -1847,3 +1847,24 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A packet is read no further than it came
+
+- **Retail:** A packet of game data states its own length in 16 bits. `SWConnection::getPacketPtrFromRecvQueue` takes it as it is: with 65535 in a
+  packet of thirteen bytes the game reads 64 KB, over the other packets of the queue and, from its last slots, over what lies behind them. A
+  packet that ends before its length takes the bytes that the slot held before. Whoever has got a connection can send this, before he has shown
+  who he is; a server can send it to a client in the same way. `getPacketFromRecvQueue` limits the length by the sequence number of the packet
+  instead of by what is left, and ends the process on an empty one.
+- **OpenBF2:** The length ends where the packet ends. A packet without content is passed over.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes: the length that they state is the one that they send.
+- **Source:** `Code/BF2/IO/Network/ProtocolLayer/SWConnection.cpp`, `Code/Tests/connection_queue.cpp`
+
+### A client does not choose the kind of an event
+
+- **Retail:** A client says why he leaves with a number, and `NetServer::handleDisconnect` queues that number as the kind of an event. With 1 the
+  server takes him for a new connection and makes a second one over his own, which nothing frees; with 0 it reads a packet that is not there.
+- **OpenBF2:** 0, 1 and 8 (an empty queue) are not queued. The connection closes as before, by the event that follows.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes: they leave with 13.
+- **Source:** `Code/BF2/IO/Network/ProtocolLayer/NetServer.cpp`

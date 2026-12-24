@@ -333,6 +333,19 @@ int SWConnection::addPacketToRecvQueue(Packet& packet)
     return m_recvBuffer->insert(packet);                // +0x3C - the 0x100-slot receive ring
 }
 
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A packet is read no further than it came". How many bytes of its content a queued packet
+// holds: the length that it states, and no more than came. 0 for one that ends before its length, which a slot of the queue follows
+// with what it held before. Retail takes the stated length as it is.
+static unsigned int contentLength(const Packet& packet, const unsigned char* slot)
+{
+    if (packet.size < packet.currBytePositionBitStream + 2)
+        return 0;
+    unsigned short stated;
+    std::memcpy(&stated, slot, sizeof(stated));
+    const unsigned int came = packet.size - packet.currBytePositionBitStream - 2;
+    return stated < came ? stated : came;
+}
+
 int SWConnection::getPacketPtrFromRecvQueue(unsigned char** buff, unsigned int* length)
 {
     Packet* const front = m_recvBuffer->getFront();
@@ -340,26 +353,17 @@ int SWConnection::getPacketPtrFromRecvQueue(unsigned char** buff, unsigned int* 
         return 8;                                                // 8 = the queue is empty
 
     const int ev = front->connectionEventType;                   // +0x0C
-    if (ev == 0 && front->size != 0)
+    if (ev == 0)
     {
         const unsigned char* const slot =
             static_cast<const unsigned char*>(front->pvoid14) + front->currBytePositionBitStream;
-
-#if defined(_WIN32)
-        const unsigned int len = *reinterpret_cast<const unsigned short*>(slot);
-#else
-        // [CHOSEN, not recovered] POSIX packet prefixes need not be aligned for a short load.
-        unsigned short encodedLength;
-        std::memcpy(&encodedLength, slot, sizeof(encodedLength));
-        const unsigned int len = encodedLength;
-#endif
+        const unsigned int len = contentLength(*front, slot);
         if (len == 0)
         {
             m_recvBuffer->popFront();
             return 9;                                            // 9 = a zero-length payload
         }
 
-        // The encoded length is not clamped to the received buffer size.
         *length = len;
         *buff   = const_cast<unsigned char*>(slot) + 2;           // past the prefix
     }
@@ -375,30 +379,16 @@ int SWConnection::getPacketFromRecvQueue(unsigned char* dest, unsigned int* leng
         return 8;
 
     const int ev = front->connectionEventType;
-    if (ev == 0 && front->size != 0)
+    if (ev == 0)
     {
         const unsigned char* const slot =
             static_cast<const unsigned char*>(front->pvoid14) + front->currBytePositionBitStream;
 
-#if defined(_WIN32)
-        unsigned int len = *reinterpret_cast<const unsigned short*>(slot);
-#else
-        // [CHOSEN, not recovered] Preserve the little-endian prefix without a typed overlay.
-        unsigned short encodedLength;
-        std::memcpy(&encodedLength, slot, sizeof(encodedLength));
-        unsigned int len = encodedLength;
-#endif
-
-        // the clamp its sibling does not have. Note that it clamps to `size - dword8`, not to
-        // `size - currBytePositionBitStream`, so whatever +0x08 counts is what bounds the tail.
-        if (len + front->currBytePositionBitStream > front->size)
-            len = front->size - front->dword8;
-
+        // Retail limits the length to size - dword8 here, which is not what is left, and ends the process on an empty packet
+        // ("how did we end up here?", a Debug of type 6).
+        const unsigned int len = contentLength(*front, slot);
         if (len == 0)
         {
-            // [FRONTIER-ADJACENT] Debug type 6 aborts on this build.
-            Debug(DEBUGTYPE_6, "IO/Network/ProtocolLayer/SWConnection.cpp", 574)
-                << "how did we end up here?";
             m_recvBuffer->popFront();
             return 9;
         }

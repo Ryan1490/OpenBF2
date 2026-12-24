@@ -1275,7 +1275,10 @@ void NetServer::handleDisconnect(int connectionId)
         m_bitStreamIn->clearError();
         return;                                          // ELF returns 9 - malformed, dropped
     }
-    storeConnectionEvent(connectionId, static_cast<PResult>(reason));   // the wire-supplied reason
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client does not choose the kind of an event". The game reads a stored reason as
+    // the kind of the event: 0 is a packet, 1 a new connection, 8 an empty queue. The event below closes the connection anyway.
+    if (reason > 1 && reason != 8)
+        storeConnectionEvent(connectionId, static_cast<PResult>(reason));   // the wire-supplied reason
     storeConnectionEvent(connectionId, PResult_13);      // ELF returns 0
 }
 
