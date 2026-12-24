@@ -1,4 +1,5 @@
 // [CHOSEN, not recovered] docs/retail-fixes.md: A vehicle keeps its place on a slope.
+#undef NDEBUG                   // these checks are asserts, also in an optimized build
 #include "../BF2/Physics/SlopePull.h"
 
 #include <cassert>

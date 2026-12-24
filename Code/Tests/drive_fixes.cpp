@@ -1,4 +1,5 @@
 // [CHOSEN, not recovered] docs/retail-fixes.md: A wheeled vehicle changes gear on a slope; A tank rolls out when its driver leaves.
+#undef NDEBUG                   // these checks are asserts, also in an optimized build
 #include "../BF2/Game/Objects/Game/DriveFixes.h"
 
 #include <cassert>

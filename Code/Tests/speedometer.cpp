@@ -1,4 +1,5 @@
 // [CHOSEN, not recovered] docs/retail-fixes.md: The speed of a vehicle in kilometres an hour.
+#undef NDEBUG                   // these checks are asserts, also in an optimized build
 #include "../BF2/Menu/Speedometer.h"
 
 #include <cassert>
