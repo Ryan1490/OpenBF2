@@ -618,6 +618,7 @@ public:
     bool commandLeads = true, commandLost = false;
     int  commandFar = -1;                   // the level of CommandScreen::Near, -1: he may go where he likes
     bool commandOwn = false;                // the mod has written assets of its own
+    bool commandJams = false, commandDark = false;      // there is a drone that jams, and one is up; the enemy jams his map
     modernmenu::CommandScreen commandScreen() override
     {
         modernmenu::CommandScreen now;
@@ -696,6 +697,30 @@ public:
             now.assets.back().title = "Paratroopers";
             now.assets.back().why = "few";
         }
+        now.jammed = commandDark;
+        if (commandJams)                        // docs/command-assets.md, The jammer
+        {
+            const auto dial = [](const char* name, std::vector<std::string> notches, std::vector<double> times, int start) {
+                modernmenu::CommandDial one;
+                one.name = name;
+                one.notches = notches;
+                one.times = times;
+                one.start = start;
+                return one;
+            };
+            asset(7, "jam", 0, 0, 0, false);
+            modernmenu::CommandAsset& jammer = now.assets.back();
+            jammer.title = "command.asset.jammer";
+            jammer.hint = "command.jammer.hint";
+            jammer.follow = 1.5;
+            jammer.lasts = 30.0;
+            jammer.wait = 60.0;
+            jammer.dials = { dial("effect", { "map", "lock", "both", "cover", "decoys" }, { 1.0, 1.0, 1.6, 1.2, 1.3 }, 2), dial("targets", { "all", "foot", "ground", "air" }, { 1.0, 0.8, 0.8, 0.8 }, 0),
+                             dial("radius", { "60", "100", "150" }, { 0.7, 1.0, 1.6 }, 1), dial("duration", { "20", "30", "45" }, { 0.8, 1.0, 1.5 }, 1) };
+            now.assets[1].left = 24;
+            now.assets[1].running = 0;
+            now.assets[1].why = "busy";
+        }
         const auto post = [&now](int number, const char* name, int health, int standing, int total, const char* who) {
             modernmenu::CommandPost one;
             one.number = number;
@@ -754,6 +779,21 @@ public:
         ring.metres = 100.0;
         ring.tone = "drone";
         ring.seconds = 22;
+        if (commandJams)
+        {
+            ring.x = 170.0;
+            ring.z = -90.0;
+            ring.tone = "jam";
+            ring.what = "both";
+            ring.squad = 1;
+            now.rings.push_back(ring);
+            ring.x = -150.0;
+            ring.z = 190.0;
+            ring.metres = 160.0;
+            ring.tone = "foe";
+            ring.what.clear();
+            ring.squad = ring.seconds = 0;
+        }
         now.rings.push_back(ring);
         modernmenu::FieldMessage told;
         told.tone = "good";
@@ -952,6 +992,9 @@ public:
         spawnAlive = alive;
         now.shown = true;
         now.says = fieldSays;
+        now.jamMap = now.jamLock = commandDark;
+        now.mapX = 0.745;
+        now.mapY = 0.133;
         if (spawnDown)
         {
             now.down = true;
@@ -1807,6 +1850,8 @@ int main(int argc, char** argv)
         else if (action == "commanded") page = modernmenu::Page::Command, around.commandLeads = false;
         else if (action == "lost") around.commandLost = true;
         else if (action == "own") around.commandOwn = true;
+        else if (action == "jams") around.commandJams = true;
+        else if (action == "dark") around.commandDark = true;
         else if (action.compare(0, 4, "far=") == 0) around.commandFar = std::atoi(with.c_str());
         else if (action.compare(0, 5, "plan=") == 0) around.planStep = std::atoi(action.c_str() + 5);         // the step that is on; -1: it waits
         else if (action == "newcareer") around.careerEmpty = true;

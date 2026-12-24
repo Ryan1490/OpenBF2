@@ -87,6 +87,8 @@ private:
     Rml::String               m_says;                                  // to whom he talks
     bool                      m_down = false;                          // he lies there
     bool                      m_roams = false;                         // or is dead and flies about
+    bool                      m_jamMap = false, m_jamLock = false;      // docs/command-assets.md
+    Rml::String               m_jamLeft = "0px", m_jamTop = "0px";
     Rml::String               m_left, m_part = "0%", m_medic, m_giveKey, m_gives = "0%";
     template <class T> void put(T& where, const T& value, const char* name)
     {

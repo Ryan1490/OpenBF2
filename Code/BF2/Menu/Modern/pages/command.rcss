@@ -204,6 +204,9 @@
 .cmdDial { display: flex; align-items: center; margin-bottom: 7dp; }
 .cmdDialName { flex: 1 1 auto; font-size: 13dp; line-height: 24dp; color: $text; }
 .cmdNotch { flex: 0 0 auto; min-width: 22dp; height: 24dp; line-height: 24dp; margin-left: 5dp; padding: 0 8dp; border-radius: 7dp; font-size: 13dp; text-align: center; color: $text; background-color: $tint/1c; cursor: pointer; transition: background-color 0.12s; }
+.cmdDial.many { flex-wrap: wrap; }
+.cmdDial.many .cmdDialName { flex: 1 1 100%; line-height: 20dp; }
+.cmdDial.many .cmdNotch { margin: 0 4dp 0 0; padding: 0 6dp; }
 .cmdNotch:hover { background-color: $tint/38; }
 .cmdNotch.on { color: $strong; background-color: $accent; }
 .cmdToolRail { flex: 0 0 auto; width: 96dp; height: 5dp; margin-left: 12dp; border-radius: 2dp; background-color: $tint/28; }
@@ -245,7 +248,15 @@
 .cardPerson.enemy div { left: -5dp; top: -5dp; width: 8dp; height: 8dp; border-radius: 90px; border: 1dp #05080c; background-color: $danger; }
 .cardPerson.enemyRide div { left: -9dp; top: -9dp; width: 18dp; height: 18dp; border-width: 0; border-radius: 4dp; background-color: transparent; image-color: $danger; }
 .cardAir { position: absolute; z-index: 1; border-radius: 9000px; border: 2dp $accentLight; background-color: $accent/18; box-sizing: border-box; pointer-events: none; }
+.cardAir.jam { border-color: $warn; background-color: $warn/26; }
+.cardAir.foe { border-color: $danger; background-color: $danger/20; }
 .cardAir.limit { background-color: transparent; border: 1dp $good/b0; }
+/* the enemy jams his map: docs/command-assets.md. The picture is ours and a mod can put its own in its place */
+.cardSnow { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 6; pointer-events: none; background-color: #0a0d12b4; decorator: image( "images/snow.png" repeat 0px 0px ); }
+.cardSnow.n1 { decorator: image( "images/snow.png" repeat 71px 113px ); }
+.cardSnow.n2 { decorator: image( "images/snow.png" repeat 157px 39px ); }
+.cardSnow.n3 { decorator: image( "images/snow.png" repeat 29px 197px ); }
+.cardSnowTold { position: absolute; left: 50%; top: 50%; width: 200dp; height: 38dp; margin: -19dp 0 0 -100dp; line-height: 36dp; text-align: center; border-radius: 9dp; border: 2dp $warn; background-color: $panel/e8; font-size: 22dp; font-weight: bold; color: $warn; }
 .cardAirTold { position: absolute; left: 50%; bottom: -14dp; width: 200dp; margin-left: -100dp; font-size: 13dp; line-height: 18dp; text-align: center; color: #ffffff; font-effect: glow( 0dp 2dp #05080c ); }
 
 @media (max-aspect-ratio: 17/10) {

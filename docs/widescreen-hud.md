@@ -73,6 +73,9 @@ mods without the parameter. AIX's markers, which its shader leaves alone, are le
 - `TransformNode` and `Bf2TransformNode` use the same optional bounds filter for
   painting, visiting and hit testing. It never writes authored node geometry;
   recomputing bounds cannot accumulate offsets across frames or resolutions.
+- A HUD that was made for another shape of the screen moves with its edges
+  (`HudScreenFit.h`), quad by quad. The map moves as one piece: its marks are
+  quads too, and those on the other side of the line would stay behind, beside it.
 - The collapsed minimap animates toward its right-edge anchor; expanded maps
   retain centered targets. Crosshair maximum deviation retains its clamp and
   authored horizontal center.

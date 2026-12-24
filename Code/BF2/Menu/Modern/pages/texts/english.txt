@@ -570,6 +570,20 @@ command.lost.vehicle | not available
 command.lost.own | its installation is destroyed
 command.why.few | not enough players
 command.why.empty | none left
+command.why.busy | the trailer is busy, # left
+command.asset.jammer | Jammer
+command.jammer.hint | a place, or a squad to follow
+command.whereOrSquad | a place, or a squad to follow
+command.along | along with squad #
+command.costAlong | along with a squad: #
+command.foe | the enemy jams, about here
+jam.map | Maps jammed
+jam.lock | Missiles jammed
+jam.both | Maps and missiles jammed
+jam.cover | Covered against missiles
+jam.decoys | Decoys
+jam.told.map | JAMMED
+jam.told.lock | LOCK JAMMED
 command.charges | # left
 command.cost | Ready again after this one: #
 dial.shells | Shells
@@ -579,6 +593,25 @@ dial.duration | Duration (s)
 dial.count | Number
 dial.height | Height (m)
 dial.kind | Kind
+dial.effect | Jams
+dial.targets | Aims at
+dial.share | For
+dial.measure | Measured
+notch.map | map
+notch.lock | missiles
+notch.both | both
+notch.cover | cover
+notch.decoys | decoys
+notch.all | all
+notch.foot | on foot
+notch.ground | vehicles
+notch.air | air
+notch.sea | boats
+notch.team | the side
+notch.squad | the squad
+notch.commander | me
+notch.radar | radar
+notch.original | original
 command.lost.crate | not available
 command.sites | INSTALLATIONS
 command.post.guns | Guns
@@ -786,6 +819,7 @@ order.destroy | Destroy
 order.repair | Repair
 order.artillery | Artillery
 order.drone | UAV
+order.jam | Jammer
 order.crate | Supplies
 order.vehicle | Vehicle
 order.ready | ready
@@ -1475,6 +1509,10 @@ rule.mateCameras.about | For the commander, and for who waits to come back to hi
 rule.mateCameras0 | Over the dish
 rule.mateCameras1 | Always
 rule.mateCameras2 | Never
+rule.jammer | Jamming drone
+rule.jammer.about | For the commander, unless the mod says otherwise. It starts from the UAV trailer: maps of the enemy, missiles, cover or decoys.
+rule.jammer0 | Forbidden
+rule.jammer1 | Allowed
 rule.damageNumbers | Damage numbers
 rule.damageNumbers.about | Who hits somebody sees how much it was, and so a little of how the enemy is.
 rule.freeCamera | Free camera

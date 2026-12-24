@@ -111,6 +111,7 @@ private:
     void placeWall();                           // tells the game where the pictures are, once they have been laid out
     bool aimed(double x, double y, bool right); // in the picture of a camera, pixels
     bool pressed(double x, double z, bool right);           // on the map. True: it was an order
+    bool goesAlong(int squad);
     void choose(int squad, bool more);
     std::vector<int> chosen() const;            // those that are still there; none: nobody
     std::string clock(int seconds) const;

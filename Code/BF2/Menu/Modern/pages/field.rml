@@ -22,6 +22,10 @@
 		<div class="downKey" data-if="downKey != ''">{{downKey}}</div><div class="roamDoes" data-if="downKey != ''">{{ 'roam.follow' | t }}</div>
 	</div>
 
+	<!-- the enemy jams his map, or the missile that he aims. docs/command-assets.md -->
+	<div class="jam" data-if="jamMap" data-style-left="jamLeft" data-style-top="jamTop"><div>{{ 'jam.told.map' | t }}</div></div>
+	<div class="jam lock" data-if="jamLock"><div>{{ 'jam.told.lock' | t }}</div></div>
+
 	<!-- over the one whom he hits: how much it was. docs/combat.md -->
 	<div class="hit" data-for="one : fieldHits" data-class-head="one.head" data-class-kill="one.kill" data-class-grows="one.grows" data-style-left="one.left" data-style-top="one.top" data-style-opacity="one.seen">{{one.amount}}</div>
 	<!-- and what he has just lost himself, beside the bar of his life -->
