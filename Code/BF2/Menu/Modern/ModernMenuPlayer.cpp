@@ -16,7 +16,7 @@
 #include "../../Game/LocalProfileManager.h"
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../Game/Main/Game.h"
-#include "../../Game/Pages/PagesEngine.h"
+#include "../../Game/Functions/FunctionEngine.h"
 #include "../../IO/Input/ControlMapManager.h"
 #include "../../IO/Input/Input.h"
 
@@ -876,7 +876,7 @@ std::vector<std::string> maps()
     for (const char* name : kMaps)
         if (io::controlMapManager && managed()->getControlMap(std::string("_") + name))
             names.push_back(name);
-    if (!names.empty() && pages::feature("commandPage"))
+    if (!names.empty() && functions::on(functions::PagesCommand))
         names.push_back(kCommander);
     return names;
 }

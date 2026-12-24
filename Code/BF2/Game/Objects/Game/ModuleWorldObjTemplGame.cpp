@@ -8,6 +8,7 @@
 #include "../../../Core/StringUtil.h"                     // equalsIgnoreCase
 #include "../../../Core/Types.h"                          // U32 - the metadata's spelling
 #include "../../../Scene/Object/ObjectTemplateUtil.h"     // world::getActiveTemplate
+#include "../../Command/AssetEngine.h"                    // [CHOSEN, not recovered] docs/command-assets.md
 #include "../../../Scene/Object/ObjectManager.h"          // objectManager->getActiveObject() - the spawner block
 #include "../../../Scene/Object/ObjectPredicator.h"
 #include "../../../Math/Vec3.h"                           // Vec2 / Vec3 and their text forms
@@ -312,6 +313,13 @@ std::ostream& operator<<(std::ostream& stream, RemoteControlledObjectType type)
     case 3: stream << "RCUav";            break;
     case 4: stream << "RCHorizontalTurn"; break;
     case 5: stream << "RCVerticalTurn";   break;
+    // [CHOSEN, not recovered] docs/command-assets.md: what a mod can give its commander besides. The original keeps RCNone.
+    case RCStrike:   stream << "RCStrike";   break;
+    case RCDrop:     stream << "RCDrop";     break;
+    case RCRecon:    stream << "RCRecon";    break;
+    case RCJammer:   stream << "RCJammer";   break;
+    case RCParadrop: stream << "RCParadrop"; break;
+    case RCGunship:  stream << "RCGunship";  break;
     default:                               break;
     }
     return stream;
@@ -340,6 +348,18 @@ std::istream& operator>>(std::istream& stream, RemoteControlledObjectType& type)
         type = RCHorizontalTurn;
     else if (equalsIgnoreCase(token, "RCVerticalTurn"))
         type = RCVerticalTurn;
+    else if (equalsIgnoreCase(token, "RCStrike"))
+        type = RCStrike;
+    else if (equalsIgnoreCase(token, "RCDrop"))
+        type = RCDrop;
+    else if (equalsIgnoreCase(token, "RCRecon"))
+        type = RCRecon;
+    else if (equalsIgnoreCase(token, "RCJammer"))
+        type = RCJammer;
+    else if (equalsIgnoreCase(token, "RCParadrop"))
+        type = RCParadrop;
+    else if (equalsIgnoreCase(token, "RCGunship"))
+        type = RCGunship;
     return stream;
 }
 
@@ -1025,6 +1045,9 @@ struct GameTemplateConsoleAccess
     static void setRemoteType(RemoteControlledObjectType value)
     {
         remote()->rcType = static_cast<int>(value);
+        std::ostringstream name;                // [CHOSEN, not recovered] docs/command-assets.md
+        name << value;
+        command::templateIs(remote()->getName(), name.str());
     }
     static float getMinTimeBetweenActivation() { return remote()->minTimeBetweenActivation; }
     static void setMinTimeBetweenActivation(float value) { remote()->minTimeBetweenActivation = value; }
@@ -4039,7 +4062,7 @@ BF2_CONSOLE_PROPERTY_FN_RANGED(rcType, RemoteControlledObjectType,
                                getActiveTemplate(CID_RemoteControlledObjectTemplate) != 0,
                                GameTemplateConsoleAccess::getRemoteType(),
                                GameTemplateConsoleAccess::setRemoteType,
-                               0, 6, kObjTemplGameConsoleTag)
+                               0, RCGunship, kObjTemplGameConsoleTag)     // [CHOSEN, not recovered] 6 in retail
 BF2_CONSOLE_PROPERTY_FN(minTimeBetweenActivation, float,
                         getActiveTemplate(CID_RemoteControlledObjectTemplate) != 0,
                         GameTemplateConsoleAccess::getMinTimeBetweenActivation(),

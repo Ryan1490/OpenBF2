@@ -1,0 +1,17 @@
+ObjectTemplate.activeSafe RemoteControlledObject ParadropControlObject
+ObjectTemplate.asset.post none
+ObjectTemplate.asset.name command.asset.paradrop
+ObjectTemplate.asset.hint command.paradrop.hint
+ObjectTemplate.asset.height 200
+ObjectTemplate.asset.places 6
+ObjectTemplate.asset.duration 45
+ObjectTemplate.asset.radius 25
+ObjectTemplate.asset.range places 1 16 1 x0.5 x2.4
+ObjectTemplate.asset.range radius 10 80 5 x1 x1
+ObjectTemplate.asset.range height 80 500 20 x1 x1.2
+ObjectTemplate.asset.range duration 20 90 5 x0.7 x1.7
+ObjectTemplate.asset.who squad
+ObjectTemplate.asset.clear 80
+ObjectTemplate.asset.safe 150
+ObjectTemplate.asset.first 60
+ObjectTemplate.asset.reloadTime 180

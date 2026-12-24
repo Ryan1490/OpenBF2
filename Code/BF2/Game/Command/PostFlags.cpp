@@ -1,5 +1,7 @@
 // [CHOSEN, not recovered] See PostFlags.h.
 #include "PostFlags.h"
+
+#include "../Functions/FunctionEngine.h"
 #include "FlagWatch.h"
 
 #include "../../Core/IBase.h"
@@ -31,7 +33,6 @@ std::set<unsigned int> s_cut;                   // the posts that do not serve n
 std::map<unsigned int, int> s_flags;            // of each post
 std::map<unsigned int, int> s_back;             // of those whose flag is back: seconds until they serve
 double s_looked = -1.0e9;
-bool s_serves = false;                          // openbf2.command.lostFlag
 
 const Objects* spawners() { return gameLogic ? static_cast<const Objects*>(gameLogic->getObjectSpawnerMap()) : 0; }
 
@@ -48,10 +49,11 @@ int flagOf(unsigned int thing)
     return -1;
 }
 
+bool needFlag() { return functions::on(functions::CommandPostsNeedFlag); }
+
 } // anonymous namespace
 
-bool postServes(world::IObject& post) { return s_serves || s_cut.empty() || !s_cut.count(post.getObjectId()); }
-bool lostFlagServes() { return s_serves; }
+bool postServes(world::IObject& post) { return !needFlag() || s_cut.empty() || !s_cut.count(post.getObjectId()); }
 
 int flagOfPost(world::IObject& post)
 {
@@ -62,13 +64,7 @@ int flagOfPost(world::IObject& post)
 int backOfPost(world::IObject& post)
 {
     const std::map<unsigned int, int>::const_iterator known = s_back.find(post.getObjectId());
-    return s_serves || known == s_back.end() ? 0 : known->second;
-}
-
-void setLostFlagServes(bool on)
-{
-    s_serves = on;
-    s_looked = -1.0e9;
+    return !needFlag() || known == s_back.end() ? 0 : known->second;
 }
 
 void postsAnew()
@@ -90,7 +86,7 @@ void followPosts(double time)
     std::set<unsigned int> cut;
     s_flags.clear();
     s_back.clear();
-    for (const auto& one : posts && !s_serves ? *posts : Objects())
+    for (const auto& one : posts && needFlag() ? *posts : Objects())
     {
         world::RemoteControlledObject* const post = static_cast<world::RemoteControlledObject*>(one.second);
         const int side = post ? post->getTeam() : 0;

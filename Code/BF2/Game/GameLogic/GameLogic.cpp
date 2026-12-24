@@ -123,7 +123,9 @@
 #include "Player.h"                            // the +0xD8 kill latch (friend) + hfe::getPlayer
 #include "../GameServer/AutoControllerSeats.h"   // [CHOSEN] AIX autoController seats
 #include "../MatchRulesEngine.h"              // [CHOSEN, not recovered] docs/match-rules.md
+#include "../Functions/FunctionEngine.h"      // [CHOSEN, not recovered] docs/mod-functions.md
 #include "../Kits/KitEngine.h"                // [CHOSEN, not recovered] docs/kits.md
+#include "../Command/AssetEngine.h"           // [CHOSEN, not recovered] docs/command-assets.md
 #include "../Command/Flights.h"               // [CHOSEN, not recovered] docs/command-assets.md
 #include "../Command/CommandEngine.h"
 #include "../Command/DropVehicles.h"
@@ -215,6 +217,8 @@ bool GameLogic::unload()
     if (!isDedicated())
         g_bfSound->engine()->removeAllTriggers();
     weather::levelEnds();                                   // [CHOSEN, not recovered] docs/weather.md
+    functions::levelEnds();                                 // [CHOSEN, not recovered] docs/mod-functions.md
+    command::templatesGone();                               // [CHOSEN, not recovered] docs/command-assets.md
     tellStep("sounds");
     eventManager->postEvent(ECCore, 13, 0, 0.0f);
     tellStep("those that are told");
@@ -616,6 +620,7 @@ bool GameLogic::load(const std::string& levelPath)
                             const_cast<char*>("Loading Templates.."), 0.0f);
     runScript(std::string("Settings/ScoreManagerSetup.con"));
 
+    functions::levelBegins();                                  // [CHOSEN, not recovered] docs/mod-functions.md
     kits::levelBegins();                                       // [CHOSEN, not recovered] docs/kits.md
     matchrules::levelBegins(isServer());                       // [CHOSEN, not recovered] docs/match-rules.md
     command::drops::levelBegins();                             // [CHOSEN, not recovered] docs/command-assets.md
@@ -694,6 +699,8 @@ bool GameLogic::load(const std::string& levelPath)
     }
     weather::levelScriptsRan();                                // [CHOSEN, not recovered] docs/weather.md
     matchrules::levelScriptsRan();                             // [CHOSEN, not recovered] docs/match-rules.md
+    functions::levelScriptsRan();                              // [CHOSEN, not recovered] docs/mod-functions.md
+    kits::openUnlocks();
     command::drops::levelRan(matchrules::dropsOfMatch());      // [CHOSEN, not recovered] docs/command-assets.md
     if (m_byte1B0)
         return false;
@@ -2534,9 +2541,11 @@ void GameLogic::handleEvent(EventCategory category, unsigned int id, EventNode* 
 #if !DEDICATED
                 graphics::modScriptsBegin();                    // [CHOSEN, not recovered] docs/graphics-settings.md
 #endif
+                functions::modScripts(true);                    // [CHOSEN, not recovered] docs/mod-functions.md
                 io::mainConsole->runFullAccess(std::string("GameLogicInit.con"),
                                                empty, empty, empty, empty,
                                                empty, empty, empty, empty, out);
+                functions::modScripts(false);
 #if !DEDICATED
                 graphics::modScriptsEnd();
 #endif

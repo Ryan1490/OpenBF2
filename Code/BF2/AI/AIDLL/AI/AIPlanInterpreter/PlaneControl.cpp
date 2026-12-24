@@ -20,6 +20,7 @@
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/IPIControlInfo.h"
 #include "../AIUtils/AixSense.h"   // [CHOSEN] AIX
+#include "../AIUtils/AixSettings.h"   // [CHOSEN] AIX: aiSettings.flightSystem
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"   // [CHOSEN] AIX
 #include "../AIPathFinding/AerialHeightMap/AerialHeightMap.h"
 #include "../Main/CommonSingletonServer.h"
@@ -276,7 +277,8 @@ bool PlaneControl::towardsPoint(Bot* bot, Information* equipment, Vec3 target, f
         bool reverse = direction.y < -0.7f;
         // [CHOSEN, not recovered] AIX: retail extended to 500 m before turning back on a target it had
         // passed, so a ground attack was a few seconds of fire and a long loop; 350 m.
-        if (!reverse && horizontalDistanceSq < 122500.0f)
+        const bool runs = aixsettings::advancedFlight();
+        if (!reverse && horizontalDistanceSq < (runs ? 122500.0f : 250000.0f))
         {
             const Mat4& current = equipment->getTransformation();
 #if DEDICATED && !defined(_MSC_VER)
@@ -292,12 +294,13 @@ bool PlaneControl::towardsPoint(Bot* bot, Information* equipment, Vec3 target, f
             direction.x = -direction.x; direction.z = -direction.z;
             // [CHOSEN, not recovered] AIX: retail extended level; the plane now climbs 100 m and bears
             // 40 deg away from the nearest enemy anti-air within 1.5 km (looked up every 2 s).
-            heightError += 100.0f;
+            if (runs)
+                heightError += 100.0f;
             struct AaSide { double time; float sign; };
             static std::map<int, AaSide> s_aaSide;
             AaSide& aa = s_aaSide[bot->getBotId()];
             const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
-            if (now - aa.time >= 2.0 || now < aa.time)
+            if (runs && (now - aa.time >= 2.0 || now < aa.time))
             {
                 aa.time = now;
                 aa.sign = 0.0f;
@@ -318,7 +321,7 @@ bool PlaneControl::towardsPoint(Bot* bot, Information* equipment, Vec3 target, f
                         }
                     }
             }
-            if (aa.sign != 0.0f)
+            if (runs && aa.sign != 0.0f)
             {
                 const float c = 0.766f, s = 0.643f * -aa.sign;   // 40 deg, turning away from the AA
                 const float x = direction.x * c - direction.z * s;

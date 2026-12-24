@@ -50,7 +50,8 @@ std::list<ConsoleObject*>& banListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& spawnSystemConsoleObjects();     // Game/GameLogic/SpawnSystem/SpawnSystemConsole.cpp
 namespace weather { std::list<ConsoleObject*>& consoleObjects(); }   // Game/Weather/WeatherConsole.cpp [CHOSEN, not recovered]
 namespace kits { std::list<ConsoleObject*>& consoleObjects(); }   // Game/Kits/KitConsole.cpp [CHOSEN, not recovered]
-namespace squads { std::list<ConsoleObject*>& consoleObjects(); } // Game/Squads/SquadConsole.cpp [CHOSEN, not recovered]
+namespace command { std::list<ConsoleObject*>& assetConsoleObjects(); } // Game/Command/AssetConsole.cpp [CHOSEN, not recovered]
+namespace functions { std::list<ConsoleObject*>& consoleObjects(); } // Game/Functions/FunctionEngine.cpp [CHOSEN, not recovered]
 namespace combat { std::list<ConsoleObject*>& consoleObjects(); } // Game/Combat/CombatConsole.cpp [CHOSEN, not recovered]
 #if !DEDICATED
 namespace music { std::list<ConsoleObject*>& consoleObjects(); }  // Game/Music/MusicConsole.cpp [CHOSEN, not recovered]
@@ -1016,7 +1017,8 @@ bool ModuleBF2::init()
 #endif
     consoleObjects()->registerConsoleObjects(weather::consoleObjects());        // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(kits::consoleObjects());        // [CHOSEN, not recovered]
-    consoleObjects()->registerConsoleObjects(squads::consoleObjects());      // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(functions::consoleObjects());   // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(command::assetConsoleObjects());   // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(combat::consoleObjects());      // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(pages::consoleObjects());        // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
@@ -1041,7 +1043,8 @@ bool ModuleBF2::close()
 #endif
     consoleObjects()->unregisterConsoleObjects(weather::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(kits::consoleObjects());
-    consoleObjects()->unregisterConsoleObjects(squads::consoleObjects());
+    consoleObjects()->unregisterConsoleObjects(functions::consoleObjects());
+    consoleObjects()->unregisterConsoleObjects(command::assetConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(combat::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(pages::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));

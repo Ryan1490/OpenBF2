@@ -12,7 +12,7 @@ namespace hfe {
 
 namespace {
 const char* const kMapsConsoleTag = "openbf2.maps.console";
-bool s_pictures = true, s_automatic = true, s_minimap = true;
+bool s_pictures = true, s_automatic = false, s_minimap = false;
 std::string s_cards;
 }
 
@@ -34,10 +34,10 @@ BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 BF2_CONSOLE_PROPERTY_FN_NAMED("maps.loadingPictures", bool, true, mappictures::wanted(), mappictures::want, kMapsConsoleTag)
 
 // openbf2.maps.autoPictures 0/1: a level without pictures gets four, taken by the game when a match on this computer begins
-// (1, the default), into Levels/<level>/Info. Never one that somebody else made.
+// (1), into Levels/<level>/Info. Never one that somebody else made. 0, the default: no file is written.
 BF2_CONSOLE_PROPERTY_FN_NAMED("maps.autoPictures", bool, true, mappictures::automatic(), mappictures::setAutomatic, kMapsConsoleTag)
 
-// openbf2.maps.autoMinimap 0/1: the same for its minimap, seen from straight above (1, the default): Levels/<level>/Info/ingameMap.dds.
+// openbf2.maps.autoMinimap 0/1: the same for its minimap, seen from straight above: Levels/<level>/Info/ingameMap.dds.
 BF2_CONSOLE_PROPERTY_FN_NAMED("maps.autoMinimap", bool, true, mappictures::minimapAutomatic(), mappictures::setMinimapAutomatic, kMapsConsoleTag)
 
 // openbf2.maps.exportCards 1, or a folder: the map card of every mode and size of every level as a picture, one after the other,

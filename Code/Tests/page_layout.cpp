@@ -92,8 +92,6 @@ void limits()
     wanted.hidden = true;
     check(!within(wanted, limitsOf(Book(), "spawn", kWide, "go"), button, "right bottom", 1920.0, 1080.0).hidden, "and cannot be hidden");
     check(!within(wanted, limitsOf(book, "spawn", kWide, "squad"), rest, "left top", 1920.0, 1080.0).any(), "what the mod holds stays where it is");
-    book.read("pageBuilder.setFeature arrangePages 0\n", complaints);
-    check(limitsOf(book, "spawn", kWide, "kit").fixed, "a mod can hold everything");
 }
 
 void snaps()

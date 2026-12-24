@@ -32,7 +32,9 @@ enum RemoteControlledObjectType : int
     RCSatellite = 2,
     RCUav = 3,
     RCHorizontalTurn = 4,
-    RCVerticalTurn = 5
+    RCVerticalTurn = 5,
+    // [CHOSEN, not recovered] docs/command-assets.md
+    RCStrike = 10, RCDrop, RCRecon, RCJammer, RCParadrop, RCGunship
 };
 
 std::ostream& operator<<(std::ostream&, RemoteControlledObjectType);

@@ -716,7 +716,7 @@ float calculateVehicleUrgency(Bot* bot, Information* vehicle, const float* stren
     }
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     // [CHOSEN, not recovered] docs/retail-fixes.md: Bots keep out of the water. A swimmer does not wait.
-    const bool swims = current->isOfType(ITSoldier) && current->getSoldierPose() == SPSwimming;
+    const bool swims = aixsettings::advancedVehicles() && current->isOfType(ITSoldier) && current->getSoldierPose() == SPSwimming;
     if (vehicle->getSide() == side && !swims)
     {
         const double since = now - unit->getLastPlayerPossesionTime();

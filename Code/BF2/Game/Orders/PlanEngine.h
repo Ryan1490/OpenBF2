@@ -16,7 +16,6 @@ void step();                                // with every step of the match
 void received(int connection, const unsigned char* data, unsigned int size);
 void roundBegins();
 bool isOn();                                // openbf2.command.plans
-void setOn(bool on);
 
 // ---- this client
 

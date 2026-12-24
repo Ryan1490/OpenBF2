@@ -62,11 +62,6 @@ bool jamsFor(int team, double seconds);                     // something of that
 // Whoever leads that squad, else one of the others who live; 0: nobody does.
 world::IPlayer* headOf(int team, int squad);
 
-// openbf2.command.jammer: whether there is a drone that jams although no mod has written one. -1: in a local match, not on a dedicated server; 0: no; 1: yes
-int  jammerRule();
-void setJammerRule(int rule);
-bool hasJammer();
-
 } // namespace command
 } // namespace hfe
 } // namespace dice

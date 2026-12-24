@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] docs/pages.md. The lines of the mod about our pages, and the console object pageBuilder that takes them. In both
-// images: a server is asked for the features too.
+// images, though a server has no pages: the same files are there.
 #ifndef GAME_PAGES_PAGESENGINE_H
 #define GAME_PAGES_PAGESENGINE_H
 
@@ -12,7 +12,6 @@ namespace hfe {
 namespace pages {
 
 const Book& book();                         // Menu/Pages/*.con, read at the first question, and what the console said since
-bool        feature(const char* name);
 bool        outlined();                     // pageBuilder.outline 1: every block shows where it is and what it is called
 unsigned    said();                         // another number after every change
 

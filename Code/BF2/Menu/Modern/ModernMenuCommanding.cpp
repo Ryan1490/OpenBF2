@@ -32,7 +32,7 @@
 #include "../../Game/Objects/VehicleHudCompTemplate.h"
 #include "../../Game/Command/Orbit.h"
 #include "../../Game/Orders/OrderWheel.h"
-#include "../../Game/Pages/PagesEngine.h"
+#include "../../Game/Functions/FunctionEngine.h"
 #include "../../RendMisc/ShownThing.h"
 #include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/ObjectPredicator.h"
@@ -626,7 +626,7 @@ void airNow(std::vector<modernmenu::CardRing>& rings)
     }
 }
 
-bool offered() { return pages::feature("commandPage") && squading::offered(); }
+bool offered() { return functions::on(functions::PagesCommand) && squading::offered(); }
 
 bool replaces()
 {
@@ -906,13 +906,13 @@ modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard
             cut = !one.standing && one.cut > 0;
             back = cut && one.back > 0;
         }
-    if (now_.commands && pages::feature("commandSky"))
+    if (now_.commands && functions::on(functions::CommandSky))
     {
         now_.sky = dish && now_.alive ? nearest() : 0.0;
         now_.skyLost = !dish && gone ? cut ? back ? "back" : "flag" : "dish" : dish && !now_.alive ? "dead" : "";
     }
     fillMap(now_, *player, help);
-    now_.eyes = now_.commands && now_.alive && pages::feature("commandSky") && (told.speaks ? told.cameras : now_.sky > 0.0);
+    now_.eyes = now_.commands && now_.alive && functions::on(functions::CommandSky) && (told.speaks ? told.cameras : now_.sky > 0.0);
     if (now_.commands && told.reach.post > 0)
     {
         modernmenu::CommandScreen::Near& reach = now_.reach;

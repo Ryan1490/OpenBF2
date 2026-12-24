@@ -685,9 +685,9 @@ void BotMain::planExecution(const double& slice)
     // [CHOSEN, not recovered] AIX: afterburner and gun-with-bombs for jet pilots (AixAttackRun.h).
     {
         Information* const jet = informationManager->getInformation(m_currentEquipment);
-        if (!invalid && jet && jet->isOfType(ITAir) && !jet->isOfType(ITHelicopter) && jet->hasArmament())
+        if (aixsettings::advancedFlight() && !invalid && jet && jet->isOfType(ITAir) && !jet->isOfType(ITHelicopter) && jet->hasArmament())
             aixrun::planeExtras(this, jet, m_playerInput);
-        if (jet && !jet->isOfType(ITSoldier) && jet->hasArmament())
+        if ((aixsettings::advancedVehicles() || m_isAutoController) && jet && !jet->isOfType(ITSoldier) && jet->hasArmament())
             aixrun::vehicleMissiles(this, jet, m_playerInput);
         if (jet && jet->isOfType(ITHelicopter) && aixheli::pilotedHelicopter(this))
             aixheli::pilotFire(this, m_playerInput);

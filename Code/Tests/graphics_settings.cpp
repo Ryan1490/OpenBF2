@@ -205,6 +205,13 @@ void whatDecides()
     Conditions strong, weak;
     strong.machine = High;
     weak.machine = Low;
+    checkEqual(resolvedValue("shadows.farRange", none, "300", false, weak), "300", "nothing chosen, and the mod says nothing: the game as it is");
+    checkEqual(resolvedValue("shadows.level", none, "0", false, strong), "0", "whatever the computer can do");
+    checkEqual(resolvedValue("shadows.level", none, "1", true, weak), "1", "what the mod says is taken as it is");
+    Choices automatic;
+    automatic.setPreset(Automatic);
+    checkEqual(resolvedValue("shadows.farRange", automatic, "300", false, weak), "100", "a player who chooses Automatic has it everywhere");
+    strong.presets = weak.presets = true;
     checkEqual(resolvedValue("pointer.speed", none, "1", false), "1", "the engine's default");
     checkEqual(resolvedValue("pointer.speed", none, "1.4", true), "1.4", "the mod's value before the default");
     checkEqual(resolvedValue("shadows.farRange", none, "300", false, weak), "100", "nothing chosen is Automatic");

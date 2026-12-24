@@ -36,7 +36,7 @@ struct Settings
 inline bool perFrameAtStart()
 {
     const char* const text = std::getenv("OPENBF2_HUD_POINTER");
-    return !text || std::strcmp(text, "0") != 0;
+    return text && std::strcmp(text, "1") == 0;
 }
 
 inline Settings& settings()

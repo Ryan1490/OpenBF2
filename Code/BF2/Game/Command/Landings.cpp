@@ -50,7 +50,6 @@ namespace command {
 
 namespace {
 
-const int kChute = 9;                               // the item with which every kit of the game opens its parachute
 const double kCord = 0.6;                           // seconds after the jump it is opened for him, as soon as he falls fast enough (SpawnObjectFireComp::isSelectable)
 const float kStands = 1.02f;                        // of a soldier over the ground: SpawnPointTemplate has the same
 
@@ -76,7 +75,6 @@ struct Jumper                                       // until he stands on his fe
 
 std::vector<Landing> s_landings;
 std::vector<Jumper> s_jumpers;
-int s_rule = -1;
 
 bool isTeam(int team) { return team == 1 || team == 2; }
 double now() { return g_system ? g_system->getExactTime() : 0.0; }
@@ -241,8 +239,8 @@ Landing* of(int group)
 
 bool isOpen(const Landing& one) { return one.used < one.places && now() < one.until; }
 
-// What he comes with has one: an item of the ninth place that puts a parachute over whoever takes it.
-bool hasChute(world::IPlayer& player)
+// The place in his kit of what puts a parachute over whoever takes it, whatever the mod has put there; -1: he comes without one.
+int chuteOf(world::IPlayer& player)
 {
     world::IObjectTemplate* const one = gameLogic->getKitTemplate(player.getTeam(), player.getKit());
     world::KitTemplate* const kit = one ? static_cast<world::KitTemplate*>(one->queryImplementation(world::CID_KitTemplate)) : 0;
@@ -251,22 +249,22 @@ bool hasChute(world::IPlayer& player)
     {
         world::IObjectTemplate* const made = (*items)[i];
         world::IItemTemplate* const item = made ? static_cast<world::IItemTemplate*>(made->queryInterface(world::IID_IItemTemplate)) : 0;
-        if (!item || item->getItemIndex() != kChute)
+        if (!item)
             continue;
         world::GenericFireArmTemplate* const opens = static_cast<world::GenericFireArmTemplate*>(made->queryImplementation(world::CID_GenericFireArmTemplate));
         world::IObjectTemplate* const chute = opens ? opens->getProjectileTemplate() : 0;
         if (chute && chute->getClassID() == world::CID_ParachuteTemplate)
-            return true;
+            return item->getItemIndex();
     }
-    return false;
+    return -1;
 }
 
 // As if he had pressed its key: Soldier refuses as long as he does not fall fast enough, or something is in the way.
-void pullCord(world::IObject* own)
+void pullCord(world::IObject* own, int place)
 {
     world::ISoldier* const face = static_cast<world::ISoldier*>(own->queryInterface(world::IID_ISoldier));
     world::Soldier* const soldier = face ? static_cast<world::Soldier*>(face) : 0;
-    if (world::IObject* const chute = soldier ? soldier->getWeaponFromIndex(kChute) : 0)
+    if (world::IObject* const chute = soldier && place >= 0 ? soldier->getWeaponFromIndex(place) : 0)
         soldier->setActiveWeapon(chute, 0);
 }
 
@@ -321,7 +319,7 @@ void followJumpers(double time)
         {
             over = time - one.since > 15.0;         // he stands somewhere
             if (!over)
-                pullCord(own);
+                pullCord(own, chuteOf(*player));
         }
         if (over)
             s_jumpers.erase(s_jumpers.begin() + i);
@@ -440,7 +438,7 @@ Entrance entranceOf(world::IPlayer& player, Vec3& at, Vec3& turned)
         return EntersLater;
     const Vec3 spot = one->spots[one->used % one->spots.size()];
     at = Vec3{ spot.x, topAt(spot.x, spot.z) + kStands, spot.z };
-    if (one->height > 0.0f && hasChute(player))
+    if (one->height > 0.0f && chuteOf(player) >= 0)
     {
         const drop::Jump jump = drop::jumpTo(spot.x, spot.z, one->height, one->glide, one->way);
         at = Vec3{ jump.x, landAt(spot.x, spot.z) + jump.height, jump.z };
@@ -495,19 +493,6 @@ void tellLandings(world::IPlayer& player, State& state)
         state.landings.push_back(it);
     }
 }
-
-int paradropRule() { return s_rule; }
-
-void setParadropRule(int rule)
-{
-    const int wanted = rule < 0 ? -1 : rule ? 1 : 0;
-    if (wanted == s_rule)
-        return;
-    s_rule = wanted;
-    bookIsOld();
-}
-
-bool hasParadrop() { return s_rule < 0 ? !isDedicated() : s_rule > 0; }
 
 } // namespace command
 } // namespace hfe

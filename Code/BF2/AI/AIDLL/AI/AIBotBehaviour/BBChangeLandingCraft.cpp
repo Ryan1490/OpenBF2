@@ -184,7 +184,7 @@ float BBChangeLandingCraft::calculateUrgency(Bot* bot, bool evaluate, float)
     // is not sent off again because the boat still touches the shore, and none is put on an islet.
     water::BoatMemory& boatMemory = water::boatMemory(bot->getBotId());
     const double boatNow = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
-    const bool boat = !air && water::isBoat(primary);
+    const bool boat = aixsettings::advancedVehicles() && !air && water::isBoat(primary);
     const Vec3& boatAt = primary->getPosition();
     const double aboardFor = boat ? boatMemory.sit(primary->getHandle(), boatNow, boatAt.x, boatAt.z) : 0.0;
     if (boat && canDisembark && !boatMemory.justLeft(primary->getHandle(), boatNow, true)   // it is already getting out

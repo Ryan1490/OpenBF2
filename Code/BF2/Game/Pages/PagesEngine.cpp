@@ -142,18 +142,6 @@ const Book& book()
     return s.book;
 }
 
-bool feature(const char* name)                  // asked for every frame and every bot
-{
-    static std::map<std::string, bool> s_known;
-    static unsigned s_version = ~0u;
-    const Book& all = book();
-    if (s_version != all.version())
-        for (const Known& known : knownFeatures())
-            s_known[known.name] = all.feature(known.name);
-    s_version = all.version();
-    const std::map<std::string, bool>::const_iterator found = s_known.find(name);
-    return found == s_known.end() || found->second;
-}
 bool outlined() { return s.outlined; }
 unsigned said() { return book().version() + s.more; }
 void setLister(std::string (*lister)(const std::string& page)) { s.lister = lister; }

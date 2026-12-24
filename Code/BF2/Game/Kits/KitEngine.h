@@ -11,9 +11,8 @@ namespace hfe {
 namespace world { class IObject; class IObjectTemplate; class IPlayer; }
 namespace kits {
 
-// openbf2.kits.mixing, enum Mixing: what may be exchanged where the mod has no file for a kit.
+// openbf2.kits.mixing, enum Mixing: what may be exchanged where the mod has no file for a kit. This line and those below: docs/mod-functions.md.
 int  mixing();
-void setMixing(int value);
 // Nothing is exchanged in this kit: what the mod has unlocked is chosen as the mod does it, which every server understands.
 bool asTheMod(int team, int place);
 
@@ -22,24 +21,18 @@ bool asTheMod(int team, int place);
 // never calls). OfCareer: so have the others, but the player of this computer what his career has opened (Game/Career).
 enum Unlocks { EarnedUnlocks, EveryUnlock, OfCareer };
 int  unlocks();
-void setUnlocks(int value);
-// openbf2.kits.unlockAll 0|1, the same in short.
-bool unlockAll();
-void setUnlockAll(bool on);
+void openUnlocks();                             // once the level and the match have said who has them
 
 // openbf2.kits.waitAfterDown: on this server, whoever has died waits as long as the server says. Otherwise, as in retail, the time that he lay
 // there and could be helped up is taken off.
 bool waitAfterDown();
-void setWaitAfterDown(bool on);
 
 // openbf2.kits.accessories: on this server, weapons may have what the mod offers for them (WeaponVariants.h).
 bool accessories();
-void setAccessories(bool on);
 std::vector<const Accessory*> accessoriesFor(const std::string& weapon);       // for the player of this computer, wherever the server is
 
 // openbf2.kits.bots: bots choose among the guns that are offered to them. What they do with the rest hangs on their class, and stays.
 bool botsChoose();
-void setBotsChoose(bool on);
 
 void levelBegins();                             // the kits are those of its armies
 void joins();                                   // this client is about to come to a server
@@ -65,10 +58,9 @@ void fill(world::IObject* kit, world::IPlayer* player);
 // Somebody takes a kit from the ground: whose game cannot be told what is in it gets it as the mod has it.
 void beforePickup(world::IObject* kit, world::IPlayer* player);
 
-// openbf2.kits.squadView: a player who waits to come in may look over the shoulder of a mate of his squad. A server sends its clients what
+// openbf2.squads.cameras: a player who waits to come in may look over the shoulder of a mate of his squad. A server sends its clients what
 // is around their own camera alone, so it has to know whom they look at, and says whether they may.
 bool squadView();
-void setSquadView(bool on);
 void look(int mate);                            // the player of this computer; -1: at nobody
 world::IPlayer* lookedAt(world::IPlayer& player);       // on the server, asked anew each time; 0: nobody
 
@@ -78,6 +70,7 @@ std::vector<unsigned char> numbersOf(const std::vector<std::string>& accessories
 std::vector<std::string>   namesOf(const std::vector<unsigned char>& numbers);
 bool lookReceived(world::IPlayer* player, const void* data, unsigned int size);
 std::vector<unsigned char> rulesMessage();
+void tellRules();                               // they are others than before, in the middle of a match
 void rulesReceived(const void* data, unsigned int size);        // by a client, which answers with a wish even when it has none
 bool wishReceived(world::IPlayer* player, const void* data, unsigned int size);        // false: not one of these
 

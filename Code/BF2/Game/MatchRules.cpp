@@ -128,6 +128,21 @@ static std::string line(const char* what, double value)
     return text.str();
 }
 
+std::vector<Wanted> functionsOf(const Rules& rules)
+{
+    using namespace functions;
+    std::vector<Wanted> all = {
+        { CombatDamageNumbers, static_cast<double>(rules[DamageNumbers]) }, { CombatKillerView, static_cast<double>(viewSeconds(rules)) },
+        { CommandPlans, static_cast<double>(rules[Plans]) }, { KitsWaitAfterDown, static_cast<double>(rules[WaitFrom]) }, { KitsUnlocks, static_cast<double>(rules[Unlocks]) },
+        { SquadsIdleLeader, static_cast<double>(rules[IdleLeader]) }, { CommandPostsNeedFlag, rules[LostFlag] ? 0.0 : 1.0 }, { functions::CommandRange, static_cast<double>(rules[matchrules::CommandRange]) },
+        { CommandCameras, rules[MateCameras] == NeverWatching ? 0.0 : rules[MateCameras] == AlwaysWatching ? 2.0 : 1.0 } };
+    if (rules[MateCameras] == NeverWatching)
+        all.push_back({ SquadsCameras, 0.0 });
+    if (rules[Kits] != ModKits)
+        all.push_back({ KitsMixing, static_cast<double>(rules[Kits]) });
+    return all;
+}
+
 std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool open)
 {
     std::vector<std::string> lines;
@@ -182,20 +197,6 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
     if (rules[Regen] != NoHealing && rules[RegenSpeed] != 100)
         lines.push_back(line("gameLogic.regenRateMultiplier", rules[RegenSpeed] / 100.0));
     // What a level's script says of the weather ends with the level by itself: nothing to undo.
-    if (rules[Kits] != ModKits)
-        lines.push_back(line("openbf2.kits.mixing", rules[Kits]));
-    if (rules[IdleLeader] != offer(IdleLeader).standard)
-        lines.push_back(line("openbf2.squads.idleLeader", rules[IdleLeader]));
-    if (rules[LostFlag])
-        lines.push_back("openbf2.command.lostFlag 1");
-    if (rules[CommandRange])
-        lines.push_back(line("openbf2.command.range", rules[CommandRange]));
-    if (rules[MateCameras] != OverTheDish)
-        lines.push_back(line("openbf2.command.cameras", rules[MateCameras]));
-    if (!rules[Jammer])
-        lines.push_back("openbf2.command.jammer 0");
-    if (!rules[Paradrop])
-        lines.push_back("openbf2.command.paradrop 0");
     if (rules[Weather] == ChangingWeather)
         lines.push_back("openbf2.weather.mode dynamic");
     else if (rules[Weather] == FirstWeather + weather::Clear)
@@ -212,8 +213,7 @@ std::vector<std::string> linesToUndo()
 {
     return { "aiSettings.botSystem Legacy", "aiSettings.squadSystem Legacy", "aiSettings.commanderSystem Legacy",
              "aiSettings.botDifficulty -1", "gameLogic.regenEnabled 1", "gameLogic.regenSoldierDefault 0",
-             "gameLogic.regenAIEnabled 1", "gameLogic.regenAIDefault 0", "gameLogic.regenRateMultiplier 1", "openbf2.kits.mixing 0",
-             "openbf2.squads.idleLeader 180", "openbf2.command.lostFlag 0", "openbf2.command.range 0", "openbf2.command.cameras 0", "openbf2.command.jammer -1", "openbf2.command.paradrop -1",
+             "gameLogic.regenAIEnabled 1", "gameLogic.regenAIDefault 0", "gameLogic.regenRateMultiplier 1",
              "aiSettings.navigationSystem Legacy", "aiSettings.setBrain Command.assist 2" };
 }
 

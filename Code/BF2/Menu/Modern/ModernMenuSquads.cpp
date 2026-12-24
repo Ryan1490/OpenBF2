@@ -33,7 +33,7 @@
 #include "../../Game/Objects/ObjectLayoutAccess.h"
 #include "../../Game/Objects/VehicleHudCompTemplate.h"
 #include "../../Game/Objects/WeaponHudCompTemplate.h"
-#include "../../Game/Pages/PagesEngine.h"
+#include "../../Game/Functions/FunctionEngine.h"
 #include "../../Game/Squads/SquadEngine.h"
 #include "../../Game/VoipClient/BF2VoipClient.h"
 #include "../../IO/Network/NetworkManager.h"
@@ -242,7 +242,7 @@ void whereNow(std::vector<modernmenu::CardStand>& all)
     }
 }
 
-bool offered() { return pages::feature("squadPage"); }
+bool offered() { return functions::on(functions::PagesSquad); }
 bool open() { return s_page == 1 && offered(); }
 void turnTo(int page) { s_page = page; }
 
@@ -280,7 +280,7 @@ bool roams()
 bool lies()
 {
     world::IPlayer* const player = self();
-    return player && player->getIsAlive() && player->getIsManDown() && hudManager && hudManager->getMode() == 0 && pages::feature("downScreen");
+    return player && player->getIsAlive() && player->getIsManDown() && hudManager && hudManager->getMode() == 0 && functions::on(functions::HudDownScreen);
 }
 
 // He waits for a medic: how long he still can, and who is near.
@@ -405,7 +405,7 @@ modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
         now.leader = chief->getName();
 
     const squads::Lead lead = squads::lead();
-    now.speaks = lead.speaks;
+    now.speaks = lead.names;
     now.botsLead = rooms;
     now.idle = lead.speaks && (lead.idle || (chief && chief->getIsAIPlayer()));
     now.untilNamed = chief && chief->getIsAIPlayer() ? 0 : lead.change;

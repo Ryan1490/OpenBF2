@@ -104,7 +104,7 @@ inline const PropertyDefault* propertyDefaults()
 {
     static const PropertyDefault kDefaults[CategoryBase - SoundProperties::RetailCount] =
     {
-        { "sound-rework",              1.0f  },
+        { "sound-rework",              0.0f  }, // a mod turns it on in its Settings/Sound.con; the ones below count with it
         { "sound-impact",              1.0f  },
         { "shot-variation-exact",      1.0f  },
         { "resume-cut-sounds",         1.0f  },

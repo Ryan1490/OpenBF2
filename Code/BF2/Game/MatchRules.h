@@ -7,6 +7,8 @@
 #ifndef GAME_MATCHRULES_H
 #define GAME_MATCHRULES_H
 
+#include "Functions/FunctionBook.h"
+
 #include <string>
 #include <vector>
 
@@ -90,6 +92,10 @@ bool removes(int allowed, const std::string& kind);
 
 // Console lines for after the level's own scripts, which else have the last word. `count` below 0: the level's number. `open`:
 // others can join, and each who does takes the place of a bot; the player of this computer takes none.
+// What a match wants of the functions that the mod has (Game/Functions); what the mod does not have stays away all the same.
+struct Wanted { functions::Id id; double value; };
+std::vector<Wanted> functionsOf(const Rules& rules);
+
 std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool open = false);
 // For before the scripts of the next match: the engine's own values, where a mod may leave them unsaid.
 std::vector<std::string> linesToUndo();

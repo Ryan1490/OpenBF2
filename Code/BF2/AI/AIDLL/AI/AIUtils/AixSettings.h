@@ -3,18 +3,26 @@
 namespace dice { namespace hfe { namespace ai { namespace aixsettings {
 
 // aiSettings.setVehicleSpawnWeight: a vehicle spawn group's weight in the bot spawn choice, as a
-// fraction of its nearest control point's (0 = never, as retail; 1 = as much as the flag).
+// fraction of its nearest control point's (0 = never, as retail and without a line; 1 = as much as the flag).
 inline float& vehicleSpawnWeight()
 {
-    static float weight = 0.1f;
+    static float weight = 0.0f;
     return weight;
 }
 
-// aiSettings.setFlightSystem Legacy|Advanced: Advanced (default) flies bot helicopters with AixHeli.h,
-// Legacy with the retail controls.
+// aiSettings.flightSystem Legacy|Advanced: Advanced flies bot helicopters with AixHeli.h and has planes attack in
+// runs (AixAttackRun.h); Legacy, without a line, is retail.
 inline bool& advancedFlight()
 {
-    static bool advanced = true;
+    static bool advanced = false;
+    return advanced;
+}
+
+// aiSettings.vehicleSystem Legacy|Advanced: Advanced has bots take boats across water and stay aboard over deep water
+// (BoatUse.h), drivers wait for passengers (DepartureWait.h), and missiles fire beside the gun; Legacy, without a line, is retail.
+inline bool& advancedVehicles()
+{
+    static bool advanced = false;
     return advanced;
 }
 
@@ -37,6 +45,15 @@ inline float& heliRetreatHealth()
 {
     static float share = 0.35f;
     return share;
+}
+
+inline void forget()                    // as without a line
+{
+    vehicleSpawnWeight() = 0.0f;
+    advancedFlight() = advancedVehicles() = false;
+    heliCruiseAttack() = 60.0f;
+    heliCruiseTransport() = 100.0f;
+    heliRetreatHealth() = 0.35f;
 }
 
 }}}} // namespace dice::hfe::ai::aixsettings

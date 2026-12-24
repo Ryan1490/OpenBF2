@@ -34,7 +34,7 @@ namespace steady {
 
 Settings& settings()
 {
-    static Settings value = { true, true, 0.25f, 1.0f, false };
+    static Settings value = { false, false, 0.0f, 1.0f, false };        // as the original draws it, until the player or his mod wants it
     return value;
 }
 

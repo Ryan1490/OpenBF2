@@ -6,7 +6,7 @@
 #include "WeaponVariants.h"
 #include "../Arsenal/WeaponReader.h"
 #include "../Combat/CombatEngine.h"
-#include "../Pages/PagesEngine.h"
+#include "../Functions/FunctionEngine.h"
 #if !DEDICATED
 #include "../Career/CareerEngine.h"
 #endif
@@ -65,7 +65,6 @@ struct Wishes
 };
 
 
-int                 s_mixing = AsTheMod;
 int                 s_serverMixing = -1;        // of the server that this client is on; -1: it has not said
 bool                s_listed = false;
 std::vector<Kit>    s_kits;
@@ -212,25 +211,21 @@ int throwDice(int sides)
     return sides > 0 ? static_cast<int>(s_seed % static_cast<unsigned int>(sides)) : 0;
 }
 
-bool s_accessories = true;
 bool s_sameRack = false;                        // the server that this client is on allows accessories, and its mod has the same ones
-bool s_botsChoose = true;
-bool s_squadView = true;
-bool s_mateHere = true;                         // the server that this client is on lets him look over the shoulder of a mate
-int  s_unlocks = EarnedUnlocks;
-bool s_waitAfterDown = false;
+bool s_mateHere = false;                        // the server that this client is on lets him look over the shoulder of a mate
+int  s_opened = EarnedUnlocks;                  // what the logic of this level has been told
 bool s_toldGuns = false;
 std::map<int, int> s_looks;                     // on the server: at whom a player looks
 int  s_looksAt = -1;                            // the player of this computer
 
 } // anonymous namespace
 
-bool squadView() { return (isGuest() ? s_mateHere : s_squadView) && pages::feature("mateCamera"); }
-void setSquadView(bool on)
+bool squadView() { return isGuest() ? s_mateHere && functions::has(functions::SquadsCameras) : functions::on(functions::SquadsCameras); }
+
+void tellRules()
 {
-    const bool before = s_squadView;
-    s_squadView = on;
-    if (on != before && !isGuest() && server())
+    openUnlocks();
+    if (!isGuest() && server())
         server()->tellKitRules(-1);
 }
 
@@ -280,41 +275,22 @@ world::IPlayer* lookedAt(world::IPlayer& player)
 
 void openUnlocks()
 {
-    if (gameLogic && gameLogic->isServer())
-        static_cast<ServerGameLogic*>(gameLogic)->setUnlockAll(s_unlocks != EarnedUnlocks);
-}
-
-int  unlocks() { return s_unlocks; }
-void setUnlocks(int value)
-{
-    const int wanted = value == EveryUnlock || value == OfCareer ? value : EarnedUnlocks;
-    if (wanted == s_unlocks)
+    if (unlocks() == s_opened || !gameLogic || !gameLogic->isServer())
         return;
-    s_unlocks = wanted;
-    openUnlocks();
+    s_opened = unlocks();
+    static_cast<ServerGameLogic*>(gameLogic)->setUnlockAll(s_opened != EarnedUnlocks);
 }
-bool unlockAll() { return s_unlocks == EveryUnlock; }
-void setUnlockAll(bool on) { setUnlocks(on ? EveryUnlock : EarnedUnlocks); }
 
-bool waitAfterDown() { return s_waitAfterDown; }
-void setWaitAfterDown(bool on) { s_waitAfterDown = on; }
-
-bool accessories() { return (isGuest() ? s_sameRack : s_accessories) && pages::feature("accessories"); }
-void setAccessories(bool on)
-{
-    const bool before = s_accessories;
-    s_accessories = on;
-    if (on != before && !isGuest() && server())
-        server()->tellKitRules(-1);
-}
+int  unlocks() { return static_cast<int>(functions::number(functions::KitsUnlocks)); }
+bool waitAfterDown() { return functions::on(functions::KitsWaitAfterDown); }
+bool accessories() { return isGuest() ? s_sameRack && functions::has(functions::KitsAccessories) : functions::on(functions::KitsAccessories); }
 
 std::vector<const Accessory*> accessoriesFor(const std::string& weapon)
 {
     return accessories() ? fitting(rack(), weapon) : std::vector<const Accessory*>();
 }
 
-bool botsChoose() { return s_botsChoose && pages::feature("botKits"); }
-void setBotsChoose(bool on) { s_botsChoose = on; }
+bool botsChoose() { return functions::on(functions::KitsBots); }
 
 // Somebody else's server: false for the one in this program.
 bool isGuest() { return gameLogic && !gameLogic->isServer(); }
@@ -324,15 +300,7 @@ GameServer* server()
     return game ? static_cast<GameServer*>(static_cast<IGameServer*>(game->queryInterface(IID_IGameServer))) : 0;
 }
 
-int mixing() { return !pages::feature("kitChoice") ? static_cast<int>(AsTheMod) : isGuest() ? (std::max)(0, s_serverMixing) : s_mixing; }
-
-void setMixing(int value)
-{
-    const int before = s_mixing;
-    s_mixing = value < AsTheMod || value > Everything ? AsTheMod : value;
-    if (s_mixing != before && !isGuest() && server())
-        server()->tellKitRules(-1);
-}
+int mixing() { return isGuest() ? (std::max)(0, s_serverMixing) : static_cast<int>(functions::number(functions::KitsMixing)); }
 
 void levelBegins()
 {
@@ -350,8 +318,7 @@ void levelBegins()
     weaponrays::levelBegins();
     s_looksAt = -1;
     s_toldGuns = false;
-    if (s_unlocks != EarnedUnlocks)
-        openUnlocks();                          // the logic of the level is a new one
+    s_opened = EarnedUnlocks;                   // the logic of the level is a new one
 }
 
 // What the last server has said does not hold on the next one, which may be a server of retail and say nothing.
@@ -359,7 +326,7 @@ void joins()
 {
     s_serverMixing = -1;
     s_sameRack = false;
-    s_mateHere = true;
+    s_mateHere = false;
 }
 
 void playerLeft(int id)
@@ -405,7 +372,7 @@ void preCacheThings()
         for (const Offer& offer : file.second.offers)
             if (add(offer.item))
                 preCache(templateOf(offer.item));           // no kit has it
-    if (isGuest() || s_accessories)
+    if (isGuest() ? functions::has(functions::KitsAccessories) : accessories())
         preCacheVariants(weapons);
     dotsBegin();
     // None: else somebody whose mod has other files here would call all later ones by other numbers.
@@ -484,7 +451,7 @@ void fill(world::IObject* object, world::IPlayer* player)
     std::vector<Choice> wanted = !player->getIsAIPlayer() ? wishOf(player->getId(), team, place)
         : botsChoose() && (mixing() != AsTheMod || fileOf(team, place)) ? drawn(offersFor(team, place), gunOfBots, throwDice)
                                                                         : std::vector<Choice>();
-    if (player->getIsAIPlayer() && s_botsChoose && s_accessories && !rack().accessories.empty())
+    if (player->getIsAIPlayer() && botsChoose() && accessories() && !rack().accessories.empty())
         for (int slot = kFirstSlot; slot <= kLastSlot; ++slot)
         {
             const auto taken = std::find_if(wanted.begin(), wanted.end(), [&](const Choice& choice) { return choice.slot == slot; });
@@ -504,11 +471,11 @@ void fill(world::IObject* object, world::IPlayer* player)
     if (!own)
         return;
     const File* const file = fileOf(team, place);
-    const std::vector<Choice> given = accepted(*own, offersFor(team, place), file && pages::feature("weight") ? file->maxWeight : 0.0, wanted,
+    const std::vector<Choice> given = accepted(*own, offersFor(team, place), file ? file->maxWeight : 0.0, wanted,
         [&](const std::string& item) { return carried(team, item); },
         [&](const Offer& offer) { return offer.level == 0 || player->isUnlocked(offer.place, team, offer.level); },
         [&](const std::string& item, const std::vector<std::string>& with) {
-            std::vector<std::string> on = s_accessories ? chosen(rack(), item, with) : std::vector<std::string>();
+            std::vector<std::string> on = accessories() ? chosen(rack(), item, with) : std::vector<std::string>();
 #if !DEDICATED
             // docs/career.md: what the player of this computer has not opened yet, where his career decides.
             if (!player->getIsAIPlayer() && player == world::playerManager->getLocalHumanPlayer())
@@ -582,8 +549,8 @@ std::vector<std::string> namesOf(const std::vector<unsigned char>& numbers)
 std::vector<unsigned char> rulesMessage()
 {
     std::vector<unsigned char> block(1, kVersion);
-    block.push_back(static_cast<unsigned char>(s_mixing));
-    block.push_back(s_accessories && !rack().accessories.empty() ? 1 : 0);
+    block.push_back(static_cast<unsigned char>(mixing()));
+    block.push_back(accessories() && !rack().accessories.empty() ? 1 : 0);
     for (int shift = 0; shift < 32; shift += 8)
         block.push_back(static_cast<unsigned char>(printOf(rack()) >> shift));
     block.push_back(squadView() ? 0 : 1);
