@@ -844,7 +844,8 @@ void OpenALSample::startSub()
     float distance = 0.0f;
     placeSource(&distance);
     updateSub(clamp01(m_sound->computeVolume(0.0f, m_volumeSeed) * g_soundEngineInstance->m_gain3d
-                      * m_sound->getTemplateImpl()->gainScale()));
+                      * m_sound->getTemplateImpl()->gainScale()
+                      * soundmix::throughCamera(soundmix::value(soundmix::CameraLevel), category(), true)));
     al_SourcePlay(m_subSource);
 }
 
@@ -943,7 +944,8 @@ void OpenALSample::update(int steps)
     // [CHOSEN, not recovered] Sound rework: the level of the category and of this template, after the
     // authored one is clamped - OpenAL caps the result at full scale once the distance is in.
     const float boost = t->gainScale() * layer;
-    gain = clamp01(volume * groupGain) * boost * gain * airFactor * mixGain(kind);
+    gain = clamp01(volume * groupGain) * boost * gain * airFactor * mixGain(kind)
+         * soundmix::throughCamera(soundmix::value(soundmix::CameraLevel), kind, is3D());      // docs/cameras.md
     al_Sourcef(m_source, AL_GAIN, gain);
 #if defined(_WIN64)
     // [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Sample at start and once per

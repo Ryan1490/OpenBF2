@@ -157,6 +157,24 @@ struct State
     std::vector<Refusal> refusals;          // of what this client asked for since the last one
 };
 
+// docs/cameras.md: how torn what comes over the satellite dish of a side is, 0 to 1, for the picture of a camera and for its sound alike. Where there is no dish, or the server
+// does not say how it is, both are whole.
+const float kWorn = 0.45f;
+inline float torn(const State& state)
+{
+    if (state.jam.camera)
+        return 1.0f;
+    for (std::size_t i = 0; i < state.posts.size(); ++i)
+    {
+        const PostState& post = state.posts[i];
+        if (post.post != PostSatellite || post.total <= 0)
+            continue;
+        const int health = post.standing > 0 ? post.health : 0;
+        return health < 25 ? 1.0f : health < 60 ? kWorn : 0.0f;
+    }
+    return 0.0f;
+}
+
 inline std::string write(const State& state)
 {
     std::ostringstream out;
