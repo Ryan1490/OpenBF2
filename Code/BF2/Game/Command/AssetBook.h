@@ -20,7 +20,9 @@ enum AssetKind { KindScan, KindDrone, KindGuns, KindCrate, KindVehicle, KindStri
 enum AssetFrom { FromPost, FromLink, FromAnywhere };    // where the commander has to be, when the match has such a rule (Reach.h)
 
 struct Notch { std::string name; float factor = 1.0f; };            // `factor`: how much longer until it is ready again
-struct Dial { std::string name; std::vector<Notch> notches; int start = 0; };
+// A notch is a word, the number itself, or "x2": so many times what it would be by itself. `ours`: nobody has written it, the engine has it for a mod that says
+// nothing of that.
+struct Dial { std::string name; std::vector<Notch> notches; int start = 0; bool ours = false; };
 
 struct AssetSheet
 {
@@ -105,6 +107,10 @@ std::string wordOf(const AssetSheet& sheet, const std::vector<int>& notches, con
 
 // The drone that jams, as a mod could have written it: there in every mod where the match has one (matchrules), and changed or taken out like any other.
 const char* jammerText();
+// What a commander can set of the guns and of the drone of the original game. As they stand they are the original, to the second.
+const char* dialsText();
+// How many times its own value: true, when that is how the dial stands.
+bool timesOf(const AssetSheet& sheet, const std::vector<int>& notches, const std::string& what, float& times);
 
 // Where the shells of a strike come from and how fast, so that each of them falls where it is wanted.
 struct Shot { float x = 0.0f, y = 0.0f, z = 0.0f, vx = 0.0f, vy = 0.0f, vz = 0.0f; };

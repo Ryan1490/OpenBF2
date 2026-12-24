@@ -317,8 +317,9 @@ void readBook()
     s_level = level;
     s_read = true;
     s_old = false;
+    s_book.read(dialsText(), "the engine");         // before those of the mod, which can change it or take it out
     if (hasJammer())
-        s_book.read(jammerText(), "the engine");    // before those of the mod, which can change it or take it out
+        s_book.read(jammerText(), "the engine");
     // The engine lists what lies loose in a folder only where no archive is mounted: so a mod has its folder of that name, or one in its Menu_server.zip.
     int files = add("Menu/Command") + add("Command");
     if (!level.empty())
@@ -418,17 +419,25 @@ const char* begin(int team, const AssetSheet& sheet, const std::vector<int>& not
     return !isTeam(team) || !gameLogic || !game ? "none" : sheet.kind == KindDrop ? letFall(team, sheet, notches, at) : sheet.kind == KindStrike ? strike(team, sheet, notches, at, player) : "none";
 }
 
-int shellsEach(int team, int guns)
+int shellsEach(int team, int guns, int own)
 {
-    const float all = lasting(team, AssetArtillery, "shells", -1.0f);
-    return all > 0.0f && guns > 0 ? (std::max)(1, static_cast<int>(all / static_cast<float>(guns) + 0.5f)) : 0;
+    const float before = static_cast<float>(guns * own), all = lasting(team, AssetArtillery, "shells", before);
+    return all > 0.0f && all != before && guns > 0 ? (std::max)(1, static_cast<int>(all / static_cast<float>(guns) + 0.5f)) : 0;
 }
 
 void aside(int team, int shell, int all, const Vec3& target, Vec3& place)
 {
     const float radius = lasting(team, AssetArtillery, "radius", -1.0f);
-    if (radius < 0.0f)
-        return;                                     // as the guns have it
+    float times = 1.0f;
+    if (radius < 0.0f)                              // as the guns have it, or so many times as wide
+    {
+        if (!isTeam(team) || !timesOf(s_book.all()[AssetArtillery], s_chosen[team - 1], "radius", times) || times == 1.0f)
+            return;
+        place.x = target.x + times * (place.x - target.x);
+        place.z = target.z + times * (place.z - target.z);
+        place.y = landAt(place.x, place.z);
+        return;
+    }
     float x = 0.0f, z = 0.0f;
     spread(shell, (std::max)(shell + 1, all), radius, static_cast<unsigned int>(WorldPref::getTickCount()), x, z);
     place.x = target.x + x;

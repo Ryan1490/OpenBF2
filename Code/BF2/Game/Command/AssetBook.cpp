@@ -407,6 +407,17 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
         std::size_t at = 0;
         while (at < sheet.dials.size() && sheet.dials[at].name != name)
             ++at;
+        const bool ours = where.compare(0, 10, "the engine") == 0;
+        if (at < sheet.dials.size() && sheet.dials[at].ours && !ours)       // the mod has a dial of its own there, or none
+        {
+            sheet.dials[at] = Dial();
+            sheet.dials[at].name = name;
+            for (std::size_t i = 0; i < m_starts.size();)
+                if (m_starts[i].id == sheet.id && m_starts[i].dial == name && m_starts[i].where.compare(0, 10, "the engine") == 0)
+                    m_starts.erase(m_starts.begin() + i);
+                else
+                    ++i;
+        }
         if (at == sheet.dials.size())
         {
             if (at >= static_cast<std::size_t>(kMostDials))
@@ -416,6 +427,7 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
             }
             sheet.dials.push_back(Dial());
             sheet.dials.back().name = name;
+            sheet.dials.back().ours = ours;
         }
         Dial& dial = sheet.dials[at];
         for (Notch& one : dial.notches)
@@ -433,6 +445,12 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
             one.factor = factor;
             dial.notches.push_back(one);
         }
+    }
+    else if (what == "nochoice")                // it stays as it is; without a name: all of them
+    {
+        const std::string name = lower(first);
+        sheet.dials.erase(std::remove_if(sheet.dials.begin(), sheet.dials.end(), [&](const Dial& one) { return name.empty() || one.name == name; }), sheet.dials.end());
+        m_starts.erase(std::remove_if(m_starts.begin(), m_starts.end(), [&](const Start& one) { return one.id == sheet.id && (name.empty() || one.dial == name); }), m_starts.end());
     }
     else if (what == "start")
     {
@@ -559,9 +577,24 @@ float reloadOf(const AssetSheet& sheet, const std::vector<int>& notches, float b
     return (std::max)(least, (seconds + (std::max)(0.0f, late)) * (std::max)(1.0f, times));
 }
 
+bool timesOf(const AssetSheet& sheet, const std::vector<int>& notches, const std::string& what, float& times)
+{
+    for (std::size_t i = 0; i < sheet.dials.size(); ++i)
+    {
+        if (sheet.dials[i].name != what || sheet.dials[i].notches.empty())
+            continue;
+        const std::string& notch = sheet.dials[i].notches[notchOf(sheet.dials[i], notches, i)].name;
+        return notch.size() > 1 && notch[0] == 'x' && number(notch.substr(1), times) && times > 0.0f;
+    }
+    return false;
+}
+
 float valueOf(const AssetSheet& sheet, const std::vector<int>& notches, const std::string& what, float otherwise)
 {
     const std::string name = lower(what);
+    float times = 1.0f;
+    if (!timesOf(sheet, notches, name, times))
+        times = 1.0f;
     for (std::size_t i = 0; i < sheet.dials.size(); ++i)
     {
         float chosen = 0.0f;
@@ -569,9 +602,9 @@ float valueOf(const AssetSheet& sheet, const std::vector<int>& notches, const st
             return chosen;
     }
     for (const Number& one : kNumbers)
-        if (name == one.name)
-            return sheet.*one.field >= 0.0f ? sheet.*one.field : otherwise;
-    return otherwise;
+        if (name == one.name && sheet.*one.field >= 0.0f)
+            return times * sheet.*one.field;
+    return otherwise >= 0.0f ? times * otherwise : otherwise;
 }
 
 std::string wordOf(const AssetSheet& sheet, const std::vector<int>& notches, const std::string& what, const std::string& otherwise)
@@ -583,6 +616,28 @@ std::string wordOf(const AssetSheet& sheet, const std::vector<int>& notches, con
         if (what == one.name && !(sheet.*one.field).empty())
             return sheet.*one.field;
     return otherwise;
+}
+
+const char* dialsText()
+{
+    return "commandAsset.edit artillery\n"
+           "commandAsset.choice shells x0.5 x0.6\n"
+           "commandAsset.choice shells x1 x1\n"
+           "commandAsset.choice shells x2 x1.8\n"
+           "commandAsset.start shells x1\n"
+           "commandAsset.choice radius x0.6 x1.3\n"
+           "commandAsset.choice radius x1 x1\n"
+           "commandAsset.choice radius x1.6 x1\n"
+           "commandAsset.start radius x1\n"
+           "commandAsset.edit drone\n"
+           "commandAsset.choice radius x0.7 x0.8\n"
+           "commandAsset.choice radius x1 x1\n"
+           "commandAsset.choice radius x1.5 x1.5\n"
+           "commandAsset.start radius x1\n"
+           "commandAsset.choice duration x0.6 x0.7\n"
+           "commandAsset.choice duration x1 x1\n"
+           "commandAsset.choice duration x1.6 x1.6\n"
+           "commandAsset.start duration x1\n";
 }
 
 const char* jammerText()
