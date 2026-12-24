@@ -73,8 +73,9 @@ inline std::string word(const std::string& text)
 
 // ---- the state, server to client
 
-// health in per cent; cut: those that stand at a flag which the side has lost (PostFlags.h), and that do not serve it; flag: that one, -1: none
-struct PostState { int post = PostGuns; int health = 100; int standing = 0; int total = 0; int cut = 0; int flag = -1; };
+// health in per cent; cut: those that stand at a flag which the side has lost (PostFlags.h), and that do not serve it; flag: that one, -1: none; back: the flag
+// is his again, and in so many seconds they serve
+struct PostState { int post = PostGuns; int health = 100; int standing = 0; int total = 0; int cut = 0; int flag = -1; int back = 0; };
 // Seconds left and in all; `damage`: how many of those because what it needs is damaged (0 as long as nothing says so).
 struct TimerState { int asset = AssetScan; int left = 0; int whole = 0; int damage = 0; };
 // Of the assets that a mod has written (docs/command-assets.md): its place in what the server has told, how many there are left (-1: no end), why not now.
@@ -144,7 +145,7 @@ inline std::string write(const State& state)
             << state.reach.x << ' ' << state.reach.z << '\n';
     for (std::size_t i = 0; i < state.posts.size(); ++i)
         out << "asset " << postName(state.posts[i].post) << ' ' << state.posts[i].health << ' ' << state.posts[i].standing << ' '
-            << state.posts[i].total << ' ' << state.posts[i].cut << ' ' << state.posts[i].flag << '\n';
+            << state.posts[i].total << ' ' << state.posts[i].cut << ' ' << state.posts[i].flag << ' ' << state.posts[i].back << '\n';
     for (std::size_t i = 0; i < state.timers.size(); ++i)
         out << "timer " << assetName(state.timers[i].asset) << ' ' << state.timers[i].left << ' ' << state.timers[i].whole << ' '
             << state.timers[i].damage << '\n';
@@ -272,6 +273,8 @@ inline bool read(const std::string& text, State& state)
                     link::whole(words[5], one.cut);
                 if (words.size() >= 7)
                     link::whole(words[6], one.flag);
+                if (words.size() >= 8)
+                    link::whole(words[7], one.back);
                 next.posts.push_back(one);
             }
         }

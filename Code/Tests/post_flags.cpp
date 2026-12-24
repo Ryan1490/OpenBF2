@@ -20,6 +20,13 @@ int main()
     CHECK(!watch.serves(1, 1, 1, 201.0) && !watch.serves(1, 1, 0, 214.0) && !watch.serves(1, 1, 1, 215.0) && watch.serves(1, 1, 1, 230.0));
     CHECK(watch.serves(2, 2, 2, 230.0));                                             // each for itself
     CHECK(!watch.serves(3, 1, 2, 0.0) && !watch.serves(4, 1, 0, 0.0));              // as the round begins
+    watch.serves(5, 1, 1, 0.0);                                                      // how long the player still waits, once the flag is his again
+    CHECK(watch.back(5, 1, 1.0) == 0.0 && watch.back(99, 1, 1.0) == 0.0);
+    watch.serves(5, 1, 2, 10.0);
+    CHECK(watch.back(5, 1, 11.0) == 0.0);
+    watch.serves(5, 1, 1, 20.0);
+    CHECK(watch.back(5, 1, 20.0) == 15.0 && watch.back(5, 1, 28.0) == 7.0 && watch.back(5, 2, 28.0) == 0.0);
+    CHECK(watch.back(5, 1, 40.0) == 0.0 && watch.serves(5, 1, 1, 40.0) && watch.back(5, 1, 40.0) == 0.0);
     watch.clear();
     CHECK(watch.serves(1, 1, 1, 0.0));
     CHECK(watch.serves(1, 1, 0, 1.0) && watch.serves(1, 1, 0, 0.5));                // another clock

@@ -1460,6 +1460,10 @@ IClientConnection* GameServer::getClient(int connectionId) const
 // Narrows the ID to an unsigned byte before lookup, so ID 256 aliases ID 0.
 IClientConnection* GameServer::getConnection(int connectionId) const
 {
+    // [CHOSEN, not recovered] AIX: the players of the autoControllers have the numbers from 256 on (AutoControllerSeats.cpp) and nobody at the other end. What
+    // was meant for the guns of a ship went to the first who had joined.
+    if (connectionId > 0xFF)
+        return 0;
     const unsigned char key = (unsigned char)connectionId;   // silent narrowing - see above
 
     std::map<unsigned char, IClientConnection*>::const_iterator it = m_connections.find(key);

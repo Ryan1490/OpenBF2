@@ -581,7 +581,7 @@ command.ready | prêt
 command.where | cliquez l'endroit
 command.runs | en cours, encore #
 command.in | dans #
-command.slower | plus lent : abîmé
+command.slower | ralenti : abîmé
 command.lost.artillery | canons détruits
 command.lost.drone | station détruite
 command.lost.scan | antenne détruite
@@ -590,7 +590,7 @@ command.lost.crate | indisponible
 command.lost.own | installation détruite
 command.why.few | pas assez de joueurs
 command.why.empty | plus aucun
-command.why.busy | remorque prise, encore #
+command.why.busy | remorque prise : #
 command.asset.jammer | Brouilleur
 command.jammer.hint | un lieu, ou une escouade à suivre
 command.whereOrSquad | un lieu, ou une escouade à suivre
@@ -648,6 +648,7 @@ command.post.guns | Canons
 command.post.satellite | Antenne
 command.post.uav | Station de drone
 command.cut | drapeau perdu
+command.back | de retour dans #
 command.gone | détruit
 command.repair | Faire réparer
 command.running | EN COURS, CHEZ VOUS
@@ -674,6 +675,7 @@ command.down | à terre
 command.live | SATELLITE · EN DIRECT
 command.sky.dish | Antenne détruite : pas de vue en direct
 command.sky.flag | Drapeau de l'antenne perdu : pas de vue en direct
+command.sky.back | Drapeau de l'antenne repris : la vue en direct revient dans quelques secondes
 command.sky.dead | Vue en direct : une fois sur le terrain
 command.sky.far | Trop loin de vos installations : pas de vue en direct
 command.away | trop loin de vos installations
