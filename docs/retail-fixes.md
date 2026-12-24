@@ -3354,3 +3354,14 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp`, `Code/BF2/AI/AIDLL/AI/Main/BotManager.cpp`
+
+### A refused seat leaves the player where he was
+
+- **Retail:** `enterVehicle` tells the body of the player that it rides the vehicle (`Soldier::onEnter`), then asks the seat. A seat that a
+  human holds refuses, and nobody tells the body. The player walks on, but each later exit asks that vehicle instead of his body. When he
+  is killed at the end of a round or at `admin.restartMap`, `GameLogic::killPlayer` asks him to get out for ever, and the server stands still.
+- **OpenBF2:** A refusal takes the news back, and `enterVehicle` answers false without telling the clients. Should a body still
+  believe that it rides elsewhere, `killPlayer` makes it forget that instead of asking again.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** They no longer hear that a player has entered his own body.
+- **Source:** `Code/BF2/Game/GameServer/GameServer.cpp`, `Code/BF2/Game/GameClient/GameClient.cpp`, `Code/BF2/Game/GameLogic/GameLogic.cpp`
