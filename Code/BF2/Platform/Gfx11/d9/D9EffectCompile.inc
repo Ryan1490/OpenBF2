@@ -67,9 +67,10 @@ std::string parseContext(const std::string& text, const std::string& error)
 
 // [CHOSEN, not recovered] See linkPassesToo in Switch.h. The states of a pass say which links its first draw asks for; where they come from a parameter,
 // the ones StateManager starts with are taken (alpha function "greater", no fog), and an alpha test that a parameter turns on gets both links: meshes of
-// both kinds share the pass. So does one that the pass leaves as the pass before has set it. `covered`: a pass that always tests gets one without too, for
-// Device::alphaCovers draws the grass that way. A wrong guess costs one compile here and one at the draw.
-std::vector<std::function<void()>> linksOf(const bf2fx::Description& d, const bf2gfx11::Sm5Backend& backend, bool covered)
+// both kinds share the pass. So does one that the pass leaves as the pass before has set it. A wrong guess costs one compile here and one at the draw.
+// `apart`: an effect that the game's thread compiles. Threads take one link each, and a pass that always tests gets one without too, for
+// Device::alphaCovers draws the grass that way.
+std::vector<std::function<void()>> linksOf(const bf2fx::Description& d, const bf2gfx11::Sm5Backend& backend, bool apart)
 {
     enum : std::uint32_t { AlphaTestEnable = 4, AlphaFunc = 11, FogEnable = 14, FogTableMode = 17, VertexShaderState = 146, PixelShaderState = 147,
                            SamplerState = 178 };
@@ -84,6 +85,8 @@ std::vector<std::function<void()>> linksOf(const bf2fx::Description& d, const bf
         if (shader != shaders.end()) shaders.emplace(s.object, shader->second);
     }
     std::set<std::string> done;
+    // The first link of a source parses it (`parsed`), and the draws have the registered one: a copy for the thread that makes all of these, or one each.
+    std::map<const bf2gfx11::PixelSource*, std::shared_ptr<bf2gfx11::PixelSource>> copies;
     for (const bf2fx::Technique& technique : d.techniques) {
         bool left = false;                                              // the alpha test, as the pass before leaves it
         for (const bf2fx::Pass& pass : technique.passes) {
@@ -118,23 +121,27 @@ std::vector<std::function<void()>> linksOf(const bf2fx::Description& d, const bf
                 if (b.set == 3 && (b.type.name == "ShadowMapSampler" || b.type.name == "SunNearMap" || b.type.name == "SunFarMap" ||
                                    b.type.name == "SunLevelMap"))
                     maps.push_back({ b.type.name, b.index });
-            for (const bool test : { alphaTest != 0, alphaTest != 0 ? !covered : alphaAsked }) {
+            for (const bool test : { alphaTest != 0, alphaTest != 0 ? !apart : alphaAsked }) {
                 post.alphaFunc = test && alphaFunc != D3DCMP_ALWAYS ? alphaFunc : 0;
                 std::string key = bf2gfx11::linkParameters(varyings) + '|' + std::to_string(post.alphaFunc) + ',' + std::to_string(post.fog) + '|';
                 key.append(reinterpret_cast<const char*>(stage[1]->bytecode.data()), stage[1]->bytecode.size());
                 if (!done.insert(std::move(key)).second) continue;
-                bf2gfx11::PixelSource own;                              // `parsed` is made by the first link: each thread has its own
-                own.text = source->text;
-                own.job = source->job;
+                std::shared_ptr<bf2gfx11::PixelSource> own = apart ? nullptr : copies[source.get()];
+                if (!own) {
+                    own = std::make_shared<bf2gfx11::PixelSource>();
+                    own->text = source->text;
+                    own->job = source->job;
+                    if (!apart) copies[source.get()] = own;
+                }
                 (alphaTest != 0 && !test ? last : links).push_back([own, varyings, post, maps] {
                     bf2fx::Bytes linked;
                     std::string refused;
-                    bf2gfx11::linkPixelShader(own, varyings, post, linked, refused, maps);
+                    bf2gfx11::linkPixelShader(*own, varyings, post, linked, refused, maps);
                     static const bool said = std::getenv("BF2_DX_LINKLOG") != nullptr;
                     if (!said) return;
                     unsigned stages = 0;
                     for (const bf2gfx11::StageSampler& s : maps) stages |= 1u << s.stage;
-                    bf2d9::log("ahead %s %s: alpha %u fog %u depth 0x%x", own.job.function.c_str(), own.job.profile.c_str(), post.alphaFunc, post.fog, stages);
+                    bf2d9::log("ahead %s %s: alpha %u fog %u depth 0x%x", own->job.function.c_str(), own->job.profile.c_str(), post.alphaFunc, post.fog, stages);
                 });
             }
         }

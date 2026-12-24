@@ -425,7 +425,8 @@ void PipelineCache::write(std::unique_lock<std::mutex>& lock)
     std::vector<std::pair<uint16_t, std::string>> lines;
     std::map<Content, Blob> blobs;
     for (const auto& e : entries_) {
-        if ((e->state == Entry::Made && !e->pipeline) || e->unused > Forget) continue;    // refused, or forgotten
+        const bool refused = e->state == Entry::Made && (!e->pipeline || e->pipeline->refused.load(std::memory_order_relaxed));
+        if (refused || e->unused > Forget) continue;    // or forgotten
         lines.emplace_back(e->unused, e->key);
         for (int k = 0; k < 2; ++k) {
             Content of;

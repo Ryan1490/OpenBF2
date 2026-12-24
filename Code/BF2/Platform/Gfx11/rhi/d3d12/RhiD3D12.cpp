@@ -20,6 +20,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -334,8 +335,10 @@ public:
         changed_.notify_all();
         for (std::thread& t : threads_) t.join();
         threads_.clear();
+        std::lock_guard<std::mutex> guard(lock_);
         for (Task& t : tasks_) t.pipeline->underWay.store(false, std::memory_order_relaxed);
         tasks_.clear();
+        changed_.notify_all();
     }
 
 private:
@@ -1271,8 +1274,14 @@ PipelineRef D3D12Device::createPipelineSoon(const PipelineDesc& desc)
     for (const VertexElement& e : desc.elements) kept->names.push_back(e.semantic);
     for (size_t i = 0; i < kept->names.size(); ++i) kept->desc.elements[i].semantic = kept->names[i].c_str();
     makers_.add(out, [this, out, kept] {
+        static const bool timed = std::getenv("BF2_DX_LINKLOG") != nullptr;
         static std::atomic<int> told{ 0 };
-        if (!makePipeline(*out, kept->desc) && told.fetch_add(1) < 8) std::fprintf(stderr, "bf2rhi: D3D12 refuses a pipeline, its draws are left out: %s\n", lastError().c_str());
+        const auto start = std::chrono::steady_clock::now();
+        const bool made = makePipeline(*out, kept->desc);
+        if (timed) std::fprintf(stderr, "bf2dx12: pipeline made in %.1f ms\n", std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count());
+        if (made) return;
+        out->refused.store(true, std::memory_order_relaxed);
+        if (told.fetch_add(1) < 8) std::fprintf(stderr, "bf2dx12: the card refuses a pipeline, its draws are left out: %s\n", lastError().c_str());
     });
     return out;
 }

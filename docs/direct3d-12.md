@@ -23,8 +23,8 @@ A pixel shader is linked to its vertex shader, alpha test, fog and shadow maps a
 links that the passes of an effect ask for are made ahead, so that a level does not stop for them the first time it is played: by the
 threads that compile the effect, or, for the ground, the roads, the grass and the smoke, which the game's thread compiles, by threads of
 their own while the map loads. A pass whose alpha test comes from a parameter, or from the pass before it, gets both links.
-`BF2_DX_LINKLOG=1` writes one line per link made ahead, one per link that a draw asks for, and one per pipeline the driver had to make, with
-the time it took.
+`BF2_DX_LINKLOG=1` writes one line per link made ahead, one per link that a draw asks for, and two per new pipeline: the time that the draw
+spent on it, and that of the driver.
 
 ## Changes to the layer
 

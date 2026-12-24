@@ -27,6 +27,7 @@ public:
     void add(std::vector<std::function<void()>>&& tasks)
     {
         std::lock_guard<std::mutex> guard(lock_);
+        if (stop_) return;
         for (std::function<void()>& task : tasks) tasks_.push_back(std::move(task));
         const size_t most = std::min(8u, std::max(1u, std::thread::hardware_concurrency() / 2));
         while (threads_.size() < most && threads_.size() < tasks_.size() + busy_) {
@@ -38,10 +39,11 @@ public:
     // What has not begun is left to the draws.
     void close()
     {
-        { std::lock_guard<std::mutex> guard(lock_); stop_ = true; tasks_.clear(); }
+        std::vector<std::thread> threads;
+        { std::lock_guard<std::mutex> guard(lock_); stop_ = true; tasks_.clear(); threads.swap(threads_); }
         changed_.notify_all();
-        for (std::thread& t : threads_) t.join();
-        threads_.clear();
+        for (std::thread& t : threads) t.join();
+        std::lock_guard<std::mutex> guard(lock_);
         stop_ = false;
     }
 

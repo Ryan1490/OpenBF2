@@ -13,6 +13,7 @@
 //  - Creating resources and state objects is allowed from any thread.
 #pragma once
 #include <iterator>
+#include <atomic>
 #include <cstdint>
 #include <cstring>
 #include <algorithm>
@@ -154,6 +155,7 @@ struct Pipeline : Object {
     Format depthFormat = Format::Unknown;
     uint32_t samples = 1;
     ShaderBindings vertexBindings, pixelBindings;
+    std::atomic<bool> refused{ false };     // by the card, after createPipelineSoon: its draws are left out
 };
 enum class QueryKind : uint8_t { Occlusion, Event, Timestamp, TimestampDisjoint };
 struct Query : Object { QueryKind kind = QueryKind::Event; };

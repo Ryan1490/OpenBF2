@@ -698,7 +698,7 @@ bf2rhi::StencilOp stencilOf(DWORD v)
     return static_cast<bf2rhi::StencilOp>(v >= 1 && v <= 8 ? v - 1 : 0);
 }
 
-// The pipeline of a draw. BF2_DX_LINKLOG=1 writes a line for each one the driver of the card had to make, with the time it took.
+// The pipeline of a draw. BF2_DX_LINKLOG=1 writes a line for each new one, with the time that this thread spent on it; "pipeline made in" is the driver's.
 bf2rhi::PipelineRef pipelineFor(bf2rhi::PipelineCache& cache, bf2rhi::Device& gpu, const bf2rhi::PipelineDesc& d)
 {
     static const bool timed = std::getenv("BF2_DX_LINKLOG") != nullptr;
