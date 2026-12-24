@@ -1,5 +1,6 @@
 #include "ToggleFreeCameraEvent.h"
 
+#include "../Common/ClientEventRefusal.h"
 #include "../Common/IClientConnection.h"          // getPlayer
 #include "../IGame.h"                            // game->queryInterface(IID_IGameServer)
 #include "../IGameServer.h"                      // getConnection / toggleFreeCamera
@@ -41,7 +42,10 @@ bool ToggleFreeCameraEvent::executeServer(int connectionId)
     if (!player)
         return false;
 
-    server->toggleFreeCamera(player);                                           // +0x48
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client does not free its camera on the server": what the server sends is
+    // chosen around the player's camera, and no unmodified client asks for this. A game with sv.allowFreeCam does it by itself.
+    static bool reported = false;
+    reportRefusedClientEvent(reported, "ToggleFreeCameraEvent::executeServer", "the camera is the server's", connectionId, 0);
     return true;
 }
 

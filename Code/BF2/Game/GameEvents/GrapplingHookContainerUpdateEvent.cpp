@@ -101,6 +101,11 @@ void GrapplingHookContainerUpdateEvent::executeClient()
 // the packet's player ID against the transport sender.
 bool GrapplingHookContainerUpdateEvent::executeServer(int connectionId)
 {
+    static bool foreign = false;                 // [CHOSEN, not recovered] docs/retail-fixes.md, "A client speaks for its own player only"
+    if (!speaksForHimself(foreign, "GrapplingHookContainerUpdateEvent::executeServer", connectionId, m_playerId)
+        || !(m_t >= -1.0f && m_t <= 2.0f))
+        return true;
+
     if (!game->queryInterface(IID_IGameServer))
         return false;
 

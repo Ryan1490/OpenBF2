@@ -2,6 +2,7 @@
 
 #include <vector>
 
+#include "../Common/ClientEventRefusal.h"
 #include "../Objects/IPlayer.h"                  // getIsAIPlayer (+0x64)
 #include "../Python/PyRef.h"
 #include "../Python/PythonHost.h"                // pythonHost, buildArgs, handleEvent
@@ -59,7 +60,7 @@ PythonCommandEvent::PythonCommandEvent(int commandId, int playerId, bool execute
         if (asClient)
             executeClient();
         else
-            executeServer(0);                                // see the note above
+            executeServer(playerId);                         // [CHOSEN, not recovered] retail: 0, and does not look at it
     }
 }
 
@@ -97,8 +98,14 @@ void PythonCommandEvent::executeClient()
 
 // Forwards recognized players' commands to Python without validating the command ID.
 // Always passes four arguments, including zero-filled trimmed values, then notifies the local host.
-bool PythonCommandEvent::executeServer(int /*connectionId*/)
+bool PythonCommandEvent::executeServer(int connectionId)
 {
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client speaks for its own player only": tk_punish.py takes the punishment
+    // of a team kill, which may ban the killer, from whoever is named here.
+    static bool reported = false;
+    if (!speaksForHimself(reported, "PythonCommandEvent::executeServer", connectionId, m_playerId))
+        return true;
+
     world::IPlayer* player = world::playerManager->getPlayerFromId(m_playerId);   // +0x20
     if (!player)
         return true;

@@ -35,6 +35,7 @@
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/IPIPhysical.h"
 #include "../AIKnowledge/IPIUnit.h"
+#include "../AIUtils/FunctionalMobility.h"
 #include "../AIKnowledge/Information.h"
 #include "../Main/InformationManager.h"
 #include "../AIStrategicEntity/AIStrategicArea.h"
@@ -525,6 +526,19 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
         }
     }
 
+    // Apply the chassis result to passengers as well as the driver. The export's timeout
+    // delays the decision; a zero factor becomes an exit only when the timer reaches zero.
+    float functionalTimeout = -1.0f;
+    const float functionalFactor = primaryInfo && primaryInfo->getAIObject()
+        ? functional_mobility::query(static_cast<int>(primaryInfo->getObjectId()), functionalTimeout) : -1.f;
+    const IPIPhysical* const functionalPhysical = functionalFactor>=0?primaryInfo->getPhysical():nullptr;
+    const bool functionalAircraftInFlight = functionalPhysical && primaryInfo->isOfType(ITAir)
+                                            && functionalPhysical->isInAir();
+    const bool functionalAbandonmentReady = functionalFactor >= 0.0f && functionalTimeout == 0.0f
+                                             && !functionalAircraftInFlight;
+    if (functionalAbandonmentReady && functionalFactor == 0.0f)
+        currentUrgency = 0.0f;
+
     // ELF 0x201175: getting out, against the radio message type 0 list.
     const unsigned int soldier = bot->getPlayer()->getSoldier()->getInformation(side);
     const std::list<AIRadioMessageInfo>& requests = comm->getReceivedMessages(static_cast<AIRadioMessageType>(0));   // -0x224
@@ -582,6 +596,9 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             candidate = 10000.0f;   // rodata 0x49F4C0
         if (inArtillery)
             candidate = 10000.0f;
+        const bool waitingForRepair = functionalFactor==0 && functionalTimeout!=0;
+        if (bot->isBotStuck() && waitingForRepair)
+            bot->setBotStuck(false);
         if (bot->isBotStuck() && soldierInfo)
         {
             bot->setBotStuck(false);
@@ -666,6 +683,11 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                 continue;
             // [CHOSEN, not recovered] AIX: not back into the helicopter that just dropped it (AixHeli.h).
             if (aixheli::refusesBoarding(bot->getPlayer(), vehicle))
+                continue;
+            // An immobilized chassis must not be selected from on foot, including through
+            // one of its otherwise attractive seats.
+            float mobilityTimeout = -1.0f;
+            if (vehicle->getAIObject() && functional_mobility::query(static_cast<int>(vehicle->getObjectId()), mobilityTimeout) == 0.0f)
                 continue;
             if (requestedByHuman && handle != requestedPrimary)
                 continue;
@@ -878,6 +900,10 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
         }
     }
 
+    // Do this before the no-change branch so an airborne bot does not
+    // initiate a repeated change to its own seat.
+    if (functionalAircraftInFlight && bestInfo && bestInfo->getPrimaryObject(side)!=primary)
+        bestHandle=equipment;
     // ---- ELF 0x2015B0: commit the choice.
     if (bestHandle == equipment)
     {

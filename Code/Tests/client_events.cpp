@@ -122,6 +122,7 @@ int main()
                 sent = sent || (category == ECNetwork && id == one);
             for (unsigned int one : hud)
                 sent = sent || (category == ECHud && id == one);
+            sent = sent || (category == 7 && id == 0);          // the hello of a client of ours, OpenBF2Channel.h
             check(posted(category, id, 0.0f) == sent, sent ? "a client's event is lost" : "an event of the server's own", category, id);
             check(!posted(category, id, 1.0f), "a client delays none", category, id);
         }

@@ -486,12 +486,24 @@ void AIMain::switchSides(int side, int playerId)
             {
                 if (side)
                 {
+                    // [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives". He gets out first: the
+                    // vehicle stays with his old side. While he sits in it a seat may borrow the record of his weapons, and
+                    // BotMain::setSide, which moves what he rides, would free that record twice.
+                    IAIPlayer* const player = bot->getPlayer();
+                    const bool lives = player && player->getIsAlive();
+                    if (lives && player->getDefaultVehicle() && player->getCurrentVehicle() != player->getDefaultVehicle())
+                        static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->exitVehicle(player);
+
                     // Remove from the opposite side before updating the bot.
                     getSAI((side == 1) + 1)->removeBot(bot);
 
                     bot->setSide(side);
 
                     getSAI(side)->addBot(bot);
+
+                    // [CHOSEN, not recovered] His body has another record for the new side: he takes it now.
+                    if (lives)
+                        IBotManager::instance->setBotChangedVehicle(playerId, player->getCurrentVehicle());
                 }
             }
         }

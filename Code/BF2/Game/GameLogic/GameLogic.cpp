@@ -19,6 +19,7 @@
 #include "../Objects/ObjectLayoutAccess.h"           // heal / replenishAmmo walk +0x3C / +0x28
 #include "../Objects/GameLogicComp/IArmorGLComp.h"    // heal's hit-point tests
 #include "../Objects/GameLogicComp/ArmorGLCompTemplate.h"   // getCanBeRepairedWhenWreck (+0x100)
+#include "../Objects/GameLogicComp/FunctionalDamage.h"   // [CHOSEN, not recovered]
 #include "../Objects/IWeaponObject.h"                 // reloadAmmoPercent (+0x80)
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"   // getPcos / getWeapons / getAmmoStatus
 #include "../../Physics/MaterialManager.h"             // getDamageMod (+0x58); getMaterialPtr (+0x24)
@@ -3361,6 +3362,22 @@ bool GameLogic::killPlayer(world::IPlayer* player, bool a4, bool a5)
         if (!postLoopVehicle || postLoopVehicle == player->getFreeCamera())    // vt +0xA8
             break;
         game->exitVehicle(player, false, a4);                                  // IGame +0xA8
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A refused seat leaves the player where he was". The exit asks the vehicle
+        // that his body believes it rides. Should that not be his own, nothing changes, and retail asks again for ever: the
+        // body forgets the vehicle, then he leaves the body.
+        if (player->getVehicle() == postLoopVehicle)
+        {
+            for (world::IObject* walk = postLoopVehicle; walk; walk = world::object_detail::LayoutAccess::parent(walk))
+                if (world::IPlayerControlObject* const pco = static_cast<world::IPlayerControlObject*>(
+                        walk->queryInterface(world::IID_IPlayerControlObject)))
+                {
+                    pco->onExit();
+                    break;
+                }
+            game->exitVehicle(player, false, a4);
+            if (player->getVehicle() == postLoopVehicle)
+                player->setVehicle(0, -1);                                     // vt +0x4C: the free camera
+        }
     }
 
     player->setDefaultVehicle(0);                                              // vt +0xA0
@@ -3557,7 +3574,8 @@ bool GameLogic::heal(world::IObject* object, float amount, world::IPlayer* playe
     if (!armorTemplate)
         return false;
     if (armor->getHitPoints() > 0.0f || armorTemplate->getCanBeRepairedWhenWreck())   // +0x3C / +0x100
-        return armor->getMaxHitPoints() > armor->getHitPoints();             // +0x84 / +0x3C
+        return armor->getMaxHitPoints() > armor->getHitPoints()              // +0x84 / +0x3C
+            || world::functional::needsRepair(armor->getObject());       // [CHOSEN, not recovered] #4
     return false;
 }
 

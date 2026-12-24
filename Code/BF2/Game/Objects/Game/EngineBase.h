@@ -12,6 +12,7 @@
 namespace dice {
 namespace hfe {
 class EngineSound;
+class ISoundTemplate;
 class EngineNetworkable;                    // the wire's typed field reads
 namespace world {
 
@@ -47,7 +48,9 @@ public:
     void  updateEngineSound();
     float getEngineIntensity();
     // [CHOSEN, not recovered] Ryan1490/OpenBF2#2. Read-only, no new virtual slot.
-    bool runningForRegeneration() const { return m_engineRunning; }
+    bool runningForRegeneration() const;
+    bool requested() const { return m_engineRunning && !m_wrecked; }   // [CHOSEN, not recovered] #4: by its driver
+    const ISoundTemplate* idleClip() const;                            // [CHOSEN, not recovered] #4: null without one
     float mapInputToWantedAngle(float, float, float);
     LiveScalar mapWantedAngleToAngle(float, float, float, float);
     void  accumulate(IPlayer*, Vec3&, float);
@@ -99,6 +102,14 @@ protected:
     /* 0x204 */ int   m_dword204;
     /* 0x208 */ bool  m_byte208;
     /* 0x20C */ float m_runningTimer;
+    float m_powerTime = 0.0f;                 // [CHOSEN, not recovered] #4: seconds since the engine (re)started
+
+public:
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Share of the engine force left by damage and by the
+    // rise after a start; 1 without any setting. The rise only counts when the game of the driver knows it too
+    // (openbf2_channel::movesAlike). updatePower runs once per simulation step.
+    void updatePower(float dt);
+    float drivePower() const;
 };
 
 } // namespace world

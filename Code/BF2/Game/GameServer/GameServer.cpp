@@ -141,6 +141,7 @@
 #include "../Objects/Game/StickyProjectileManager.h" // ctor/shutdown-owned singleton
 #include "../Objects/ObjectLayoutAccess.h"      // simulatePlayersUpdate reads the vehicle's parent link
 #include "../Utility/Vars.h"                    // coll-dump-all-tests
+#include "../Common/OpenBF2Channel.h"           // [CHOSEN, not recovered] extension-channel handshake
 #include "../../Scene/Object/PlayerManager.h"   // playerManager - the local human player, the player list
 #include "../../Physics/PhysicsNodeManager.h"   // physicsNodeManager->update / postFrameUpdate
 #include "../../Physics/ResponsePhysicsManager.h"   // responsePhysicsManager - the frame protocol
@@ -2051,6 +2052,7 @@ void GameServer::shutdown()
     eventManager->unregisterEventHandler(ECNetwork, this);
     eventManager->unregisterEventHandler(ECCore, this);
     eventManager->unregisterEventHandler(ECHud, this);
+    openbf2_channel::serverUnregisterListener();   // [CHOSEN, not recovered]
 }
 
 GameServer::GameServer()
@@ -2101,6 +2103,8 @@ GameServer::GameServer()
     eventManager->registerEventHandler(ECCore, this, 0);
     eventManager->registerEventHandler(ECHud, this, 0);
     eventManager->registerEventHandler(ECGameLogic, this, 0);
+    // [CHOSEN, not recovered] the OpenBF2 extension channel's hello listener (event category 7).
+    openbf2_channel::serverRegisterListener();
 
     (void)new world::StickyProjectileManager;
     m_networkableStats = new io::BasicNetworkStats;
@@ -4249,8 +4253,14 @@ bool GameServer::enterVehicle(world::IPlayer* player, world::IObject* object, bo
         static_cast<world::PlayerControlObject*>(pco)->enterAsAutoController(player);
         world::autoControllerLog("enterVehicle: camera");
     }
-    else
-        pco->enter(player);                                                // ipco +0x1C
+    else if (!pco->enter(player))                                          // ipco +0x1C
+    {
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A refused seat leaves the player where he was". Step 5 has told his body
+        // that it rides this vehicle; retail ignores the refusal, and the body believes it for good.
+        if (oldPco)
+            oldPco->onExit();                                              // ipco +0x2C
+        return false;
+    }
 
     // 6. carry the orientation across. Both ports dispatch interface-relative +0x108 here
     // (ELF 0x80AF286, PE 0x44520B): getMaintainCameraOnEnter, not SimpleObjectTemplate's
@@ -4515,6 +4525,7 @@ void GameServer::closeClientConnection(int connectionId, unsigned int reason, co
     radarClients.erase(connection);
     m_connections.erase(static_cast<unsigned char>(connectionId));            // +0x74
     delete connection;
+    openbf2_channel::serverForgetConnection(connectionId);                    // [CHOSEN, not recovered]
 
     m_netServer->closeConnection(connectionId, reason, text);                 // +0x64 -> +0x5C
     m_matchMakingServer->getAuthenticator()->disconnectPlayer(gamespy::g_gameID, connectionId);   // +0x14

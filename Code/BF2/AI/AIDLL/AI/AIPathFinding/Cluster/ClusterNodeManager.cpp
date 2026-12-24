@@ -41,6 +41,16 @@ bool checkHeritage(ClusterNode* node)
     return true;
 }
 
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A cluster route does not bite its own tail". Whether the way to `parent` went
+// through `existing`. The chain always ends at the start: this very question keeps it open.
+bool leadsThrough(const ClusterNode* existing, const ClusterNode* parent)
+{
+    for (const ClusterNode* ancestor = parent; ancestor != 0; ancestor = ancestor->m_parent)
+        if (ancestor == existing)
+            return true;
+    return false;
+}
+
 } // namespace
 
 // ClusterNodeManager
@@ -208,7 +218,13 @@ ClusterNode* ClusterNodeManager::getNeighbourOfNode(ClusterNode* node, unsigned 
         if (cost >= 0.0f && neighbourPortal != 0xFFFF && node->m_portal != portal &&
             bestPortal >= portal)
             break;
-        ++portal;
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "The search for a way out of a cluster ends at its last portal": retail asks
+        // for one more, which for the last cluster lies behind the whole table.
+        if (++portal >= cluster.m_numberOfPortals)
+        {
+            status = nodeStatus::kInvalid;
+            return 0;
+        }
         cost = findBestPortalAndCost(bestPortal, neighbourPortal, node, node->m_portal, portal,
                                      node->m_key);
     }
@@ -345,6 +361,8 @@ bool ClusterNodeManager::updateNode(ClusterNode* parent, ClusterNode* existing,
     const float f = calculateHeuristicCost(cost, neighbourPortal, existing);
 #endif
     if (f >= existing->m_f)
+        return false;
+    if (leadsThrough(existing, parent))                 // [CHOSEN, not recovered] see above
         return false;
 
     existing->m_portal =

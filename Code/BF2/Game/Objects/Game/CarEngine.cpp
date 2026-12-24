@@ -176,6 +176,7 @@ void CarEngine::applyBrakes(float throttle, float threshold)
 // int, so spelling those tests as ordinary signed-int comparisons changes the model completely.
 void CarEngine::handleUpdate(float dt, unsigned int flags)
 {
+    updatePower(dt);   // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
     using namespace bf2x87;
     const bool skipSound = (flags & 4u) != 0;
     if (!skipSound && m_float1F4 > 0.0f)
