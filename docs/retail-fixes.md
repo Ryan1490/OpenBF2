@@ -3543,3 +3543,14 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Server, and a client that hosts; all platforms.
 - **Retail clients:** Nothing changes: they leave with 13.
 - **Source:** `Code/BF2/IO/Network/ProtocolLayer/NetServer.cpp`
+
+### A mod without a strategy for its bots does not end the server
+
+- **Retail:** `SAI::chooseStrategy` uses the active strategy of a side without a check, also when no strategy was loaded: the pointer is null and
+  the process ends at the first strategic step of the map. A mod gets there when the files that its `AIDefaultStrategies.ai` runs are missing,
+  for example those of another mod that is not installed.
+- **OpenBF2:** The strategic steps are left out as long as there is no strategy, as for a map without strategic areas, and one line says so. The
+  bots spawn, move and fight.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIStrategic/SAI.cpp`
