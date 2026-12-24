@@ -4,6 +4,7 @@
 
 #include "../IGame.h"                            // game->queryInterface(IID_IGameServer)
 #include "../Objects/IObject.h"                  // getNetworkable, the parent walk
+#include "../Objects/IPlayer.h"                  // the gunner
 #include "../Objects/IWeaponObject.h"            // setTargetDirection
 #include "../../Core/Debug.h"                    // executeClient's abort
 #include "../Common/ClientEventRefusal.h"        // executeServer's refused-event report
@@ -116,6 +117,13 @@ bool TargetDirectionEvent::executeServer(int connectionId)
                                  static_cast<int>(m_netId));
         return true;
     }
+
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client speaks for its own player only": he steers what he sits at.
+    static bool foreign = false;
+    world::IPlayer* const gunner = pco->getOccupingPlayer();
+    if (!speaksForHimself(foreign, "TargetDirectionEvent::executeServer", connectionId, gunner ? gunner->getId() : -1)
+        || !isPlace(m_field0C.x, m_field0C.y, m_field0C.z) || !isPlace(m_field18.x, m_field18.y, m_field18.z))
+        return true;
 
     // getWeapons' return is a { begin, end } pair of IObject* - see the note above.
     world::IObject** const* weapons =

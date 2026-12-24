@@ -1976,3 +1976,68 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A packet holds no more actions than the server has room for
+
+- **Retail:** `PlayerActionManager::processReceivedPacket` reads a count of four bits and up to fifteen actions into `m_recvActions`, which
+  has six and is the last member of the object. A client that sends more writes up to 252 bytes of its choice behind it, in the memory of the
+  server.
+- **OpenBF2:** A packet with more than six is refused, and the connection closes as after any other bad packet (reason 29).
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** They send three.
+- **Source:** `Code/BF2/Game/Common/PlayerActionManager.cpp`; `Code/Tests/client_packets.cpp`
+
+### A text is not shorter than its own header
+
+- **Retail:** `StringManager` finds the twelve bytes of a text's header at its announced end. For a text of eight bytes it reads four bytes in
+  front of the buffer, and takes 8 - 12 = 4294967292 bytes for the length of the message: the copy of it ends the server. A text that the
+  server drops, for its type or its channel, is never freed.
+- **OpenBF2:** A text shorter than its header is refused, and a dropped one is freed.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** They always send the header.
+- **Source:** `Code/BF2/Game/Common/StringManager.cpp`; `Code/Tests/client_packets.cpp`
+
+### A client does not free its camera on the server
+
+- **Retail:** `ToggleFreeCameraEvent` turns on the free camera of the sender, alive or not. From then on his keys fly it, and the server sends
+  what is around the camera, not around his soldier: he looks at the other side from his base.
+- **OpenBF2:** The server drops the event. `sv.allowFreeCam` works as before, without it.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** They have no key for it.
+- **Source:** `Code/BF2/Game/GameEvents/ToggleFreeCameraEvent.cpp`
+
+### A client speaks for its own player only
+
+- **Retail:** Nine events name a player, and the server believes the name: the answer to a team kill, which `tk_punish.py` counts and bans
+  for (`PythonCommandEvent`), voice on and off, mute, the check of a team, a place on a rope, the shape of a rope, the direction of a guided
+  weapon, tear gas, and a target or a call for help. The last one also posts any HUD event that it names into every client. The radio takes
+  the two channels of the server from a client.
+- **OpenBF2:** The server drops what is not the sender's own, with one line on stderr for each kind. A client may still tell of a bot in the
+  gas. A target or a call carries the sender's own body, and is one of the six HUD events of the game (43, 46 to 50). The five that a player
+  sends by hand are limited to ten a second, after eighty at once.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** They only speak for themselves, but for the gas: there each of them speaks for itself as well.
+- **Source:** `Code/BF2/Game/Common/ClientEventRefusal.h`, `Code/BF2/Game/GameEvents/SquadEvents.cpp`, `GrapplingHookContainerDetachEvent.cpp`,
+  `GrapplingHookContainerUpdateEvent.cpp`, `GrapplingHookUpdateEvent.cpp`, `PlayerTearGassedEvent.cpp`, `PythonCommandEvent.cpp`,
+  `RadioMessageEvent.cpp`, `SpottedEvent.cpp`, `TargetDirectionEvent.cpp`, `VerifyPlayerTeamEvent.cpp`, `VoipOnOffEvent.cpp`,
+  `VoipPlayerMuteEvent.cpp`
+
+### Calls and targets go to their own side only
+
+- **Retail:** `SpottedEvent` sends the target that a player has seen, and his calls for a medic, ammunition or repair, to everybody. A client
+  shows those of its own side, but a modified one knows who has been seen, and by whom.
+- **OpenBF2:** They go to the side of the sender, and to a demo that is being recorded. A target that lies on the ground still goes to all:
+  everybody near hears the taunt.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** They show and play the same.
+- **Source:** `Code/BF2/Game/GameEvents/SpottedEvent.cpp`
+
+### A place that a client sends is a number
+
+- **Retail:** The places of artillery, a drone, a supply crate, a vehicle drop, the commander's camera and a squad order come from the packet as
+  they are. Not-a-number and infinity pass every check of a map's edge, for each comparison with them is false.
+- **OpenBF2:** The server drops an event with such a place.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** They send places on the map.
+- **Source:** `Code/BF2/Game/Common/ClientEventRefusal.h`, `Code/BF2/Game/GameEvents/ArtilleryEvent.cpp`, `CommanderCamEvent.cpp`,
+  `DropVehicleEvent.cpp`, `IssueSquadOrderEvent.cpp`, `SupplyDropEvent.cpp`, `UAVEvent.cpp`; `Code/Tests/client_packets.cpp`

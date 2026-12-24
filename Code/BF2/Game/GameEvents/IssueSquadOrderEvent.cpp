@@ -127,6 +127,11 @@ bool IssueSquadOrderEvent::executeServer(int connectionId)
         return true;
     }
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A place that a client sends is a number".
+    for (int point = 0; point < 3; ++point)
+        if (!isPlace(m_points[point].x, m_points[point].y, m_points[point].z))
+            return true;
+
     const int sender = static_cast<int>(static_cast<unsigned char>(connectionId));   // truncated
 
     const bool isSquadLeader =

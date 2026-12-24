@@ -52,6 +52,24 @@ inline bool isClientRemoteEvent(int category, unsigned int eventId, float delay)
     }
 }
 
+// Whether an event that names a player comes from him. Retail believes whatever name it reads.
+// [CHOSEN, not recovered] Retail fix "A client speaks for its own player only" (docs/retail-fixes.md).
+inline bool speaksForHimself(bool& reported, const char* site, int connectionId, int playerId)
+{
+    if (connectionId == playerId)
+        return true;
+    reportRefusedClientEvent(reported, site, "speaks for another player", connectionId, playerId);
+    return false;
+}
+
+// Whether what a client sends as a place is one. Every comparison with not-a-number is false, so such a place passes the checks
+// that keep a tool, a shell or an object on the map. [CHOSEN, not recovered] Retail fix "A place that a client sends is a number".
+inline bool isPlace(float x, float y, float z = 0.0f)
+{
+    const float limit = 1.0e6f;
+    return x > -limit && x < limit && y > -limit && y < limit && z > -limit && z < limit;
+}
+
 } // namespace hfe
 } // namespace dice
 

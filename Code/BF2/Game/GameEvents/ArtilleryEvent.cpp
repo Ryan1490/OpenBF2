@@ -118,6 +118,10 @@ bool ArtilleryEvent::executeServer(int connectionId)
         return false;
     }
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A place that a client sends is a number".
+    if (!isPlace(m_target.x, m_target.y))
+        return true;
+
     if (m_team < 1 || m_team > 2)
     {
         static bool reported = false;

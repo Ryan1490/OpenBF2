@@ -1,6 +1,7 @@
 #include "RadioMessageEvent.h"
 
 #include "../IGame.h"                            // game->queryInterface
+#include "../Common/ClientEventRefusal.h"
 #include "../IGameServer.h"                      // getConnection (+0x3C), enqueueRadioMessage (+0xA4)
 #include "../IGameClient.h"                      // getConnection (+0x20) - executeClient's guard
 #include "../../Core/EventManager.h"             // eventManager->postEvent(cat, EventNode*, float)
@@ -69,6 +70,15 @@ bool RadioMessageEvent::executeServer(int connectionId)
     IGameServer* server = static_cast<IGameServer*>(game->queryInterface(IID_IGameServer));
     if (!server)
         return false;
+
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client speaks for its own player only": 12 and 13 are the voice of the
+    // server. StringManager keeps them from a client's texts, and nothing did from his radio.
+    if (m_channel == 12 || m_channel == 13)
+    {
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "RadioMessageEvent::executeServer", "the server's own channel", connectionId, m_channel);
+        return true;
+    }
 
     if (server->getConnection(connectionId))                                       // +0x3C
     {

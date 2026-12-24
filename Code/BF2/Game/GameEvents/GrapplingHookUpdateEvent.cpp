@@ -97,6 +97,11 @@ bool GrapplingHookUpdateEvent::executeServer(int connectionId)
 
     world::GrapplingHookRope* rope = static_cast<world::GrapplingHookRope*>(
         io::networkManager->getObject(m_ropeNetId));
+
+    static bool foreign = false;                 // [CHOSEN, not recovered] docs/retail-fixes.md, "A client speaks for its own player only"
+    if (!speaksForHimself(foreign, "GrapplingHookUpdateEvent::executeServer", connectionId, rope->m_ownerPlayerId)
+        || !isPlace(m_start.x, m_start.y, m_start.z) || !isPlace(m_end.x, m_end.y, m_end.z))
+        return true;
     // [CHOSEN, not recovered] Retail fix "The server drops game events that a client may not send
     // or that name entries outside its tables" (docs/retail-fixes.md). Retail indexes the rope's
     // particles with the unchecked wire byte; an index past the end is dropped instead.

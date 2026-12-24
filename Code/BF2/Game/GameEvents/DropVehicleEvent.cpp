@@ -1,4 +1,5 @@
 #include "DropVehicleEvent.h"
+#include "../Common/ClientEventRefusal.h"
 
 #include "../../Core/EventManager.h"             // eventManager->postEvent
 #include "../../Core/IBase.h"
@@ -70,6 +71,10 @@ void DropVehicleEvent::executeClient()
 // vehicle creation is handled by the listener.
 bool DropVehicleEvent::executeServer(int connectionId)
 {
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A place that a client sends is a number".
+    if (!isPlace(m_positionX, m_positionZ))
+        return true;
+
     if (squadManagerIface()->getCommander(m_team)                            // +0x70
             != static_cast<unsigned char>(connectionId))                     // byte-truncated
         return false;

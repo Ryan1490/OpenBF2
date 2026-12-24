@@ -2814,6 +2814,15 @@ if(MSVC)
     if(BUILD_TESTING)
         add_test(NAME bf2_client_events_check COMMAND bf2_client_events_check)
     endif()
+
+    # What a modified client can put into a packet: too many actions, a text without its header.
+    add_executable(bf2_client_packets_check EXCLUDE_FROM_ALL Code/Tests/client_packets.cpp)
+    bf2_configure_cpp_target(bf2_client_packets_check)
+    bf2_set_platform_compat(bf2_client_packets_check)
+    bf2_set_image(bf2_client_packets_check 1)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_client_packets_check COMMAND bf2_client_packets_check)
+    endif()
 endif()
 
 # [CHOSEN, not recovered] Who may change a squad, which orders exist, how often a client may ask

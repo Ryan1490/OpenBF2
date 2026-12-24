@@ -1,4 +1,5 @@
 #include "SupplyDropEvent.h"
+#include "../Common/ClientEventRefusal.h"
 
 #include "../../Core/IBase.h"
 #include "../../IO/BitStream.h"                  // readBits / writeBits
@@ -42,6 +43,10 @@ int SupplyDropEvent::getType() const
 // requests still return true. Commander ID and team comparisons use their low bytes.
 bool SupplyDropEvent::executeServer(int connectionId)
 {
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A place that a client sends is a number".
+    if (!isPlace(m_position.x, m_position.y))
+        return true;
+
     if (!squadManager)
         return true;
 

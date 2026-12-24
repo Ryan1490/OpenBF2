@@ -62,6 +62,7 @@ const squadrights::Sender* senderOf(int connectionId, squadrights::Sender& sende
 
 bool mayRun(int connectionId, int eventType)
 {
+    bool talks = false;
     switch (eventType)
     {
     case 16: case 17:                            // JoinSquadEvent, LeaveSquadEvent
@@ -70,17 +71,21 @@ bool mayRun(int connectionId, int eventType)
     case 25: case 27: case 28:                   // Invite-, SetAcceptOrder-, SetSquadLeaderEvent
     case 50:                                     // RequestEvent
         break;
+    case 20: case 29: case 49:                   // RadioMessage-, Spotted-, PythonCommandEvent
+    case 35: case 38:                            // VoipOnOff-, VoipPlayerMuteEvent
+        talks = true;                            // the server queues each radio message, and tells the others of most of these
+        break;
     default:
         return true;
     }
 
     // One for each connection number. The next player with the number finds it refilled.
-    static squadrights::Allowance s_allowances[256];
-    if (s_allowances[static_cast<unsigned char>(connectionId)].take(g_system->getExactTime()))
+    static squadrights::Allowance s_allowances[2][256];
+    if (s_allowances[talks][static_cast<unsigned char>(connectionId)].take(g_system->getExactTime()))
         return true;
 
     static bool reported = false;
-    reportRefusedClientEvent(reported, "squad and commander requests", "too many", connectionId,
+    reportRefusedClientEvent(reported, "squad and commander requests, radio and calls", "too many", connectionId,
                              eventType);
     return false;
 }

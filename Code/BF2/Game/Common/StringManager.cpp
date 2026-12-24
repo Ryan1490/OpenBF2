@@ -148,6 +148,11 @@ bool StringManager::newStringDataBlock(unsigned int size)
     if (m_receiving)
         return false;                           // already assembling one
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A text is not shorter than its own header": retail reads the header in front
+    // of the buffer, and takes a length of four thousand million bytes for what is left.
+    if (size < sizeof(StringDataHeader) || size > 255u)
+        return false;
+
     StringDataBlock* const block = new StringDataBlock;
     block->m_size     = 0;
     block->m_position = 0;
@@ -206,6 +211,8 @@ bool StringManager::addStringDataChunk(void* chunk, int length, bool trustSender
                                     m_receiving->m_data);
         eventManager->postEvent(ECNetwork, received, 0.0f);
     }
+    else
+        delete[] m_receiving->m_data;           // [CHOSEN, not recovered] retail leaks it, for as long as a client goes on
 
     delete m_receiving;                         // the block only - see above
     m_receiving = 0;

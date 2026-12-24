@@ -2,8 +2,16 @@
 
 // PostRemoteEvent is declared alongside GameEvent, in Game/Common/GameEvent.h - already included
 // through SpottedEvent.h. No separate header exists.
+#include "../Common/ClientEventRefusal.h"
+#include "../IGame.h"
 #include "../Objects/IObject.h"                  // m_aiObject (+0x34) via LayoutAccess
+#include "../Objects/IPlayer.h"
 #include "../Objects/ObjectLayoutAccess.h"
+#include "../../Core/Ids.h"                      // IID_IPlayerControlObject
+#include "../../IO/Network/INetworkable.h"
+#include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include "../../Scene/Object/PlayerManager.h"
+#include "SquadEvents.h"                         // sendToTeam
 #include "../Python/PyRef.h"
 #include "../Python/PythonHost.h"                // pythonHost, buildArgs, handleEvent
 #include "../../AI/AIInterface/AIInstance.h"     // aiInstance()->isBotsGame()  (ds:0x8AC37F8)
@@ -34,6 +42,15 @@ struct AiSpottedNotification
     void*         aiObject;      // IObject +0x34
     unsigned char team;          // the low byte of m_team
 };
+
+// [CHOSEN, not recovered] Everybody near hears the taunt at a man who lies on the ground (Bf2MenuMapNode, event 43).
+bool isManDown(world::IObject* target)
+{
+    world::IPlayerControlObject* const pco = target
+        ? static_cast<world::IPlayerControlObject*>(target->queryInterface(world::IID_IPlayerControlObject)) : 0;
+    world::IPlayer* const player = pco ? pco->getOccupingPlayer() : 0;
+    return player && player->getIsManDown();
+}
 } // namespace
 
 // Initializes only the two fields below; the remaining payload is filled by deserialization.
@@ -59,6 +76,24 @@ void SpottedEvent::executeClient()
 // The received HUD event ID is forwarded without validation.
 bool SpottedEvent::executeServer(int connectionId)
 {
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client speaks for its own player only". 43 is a target, 46 to 50 are the
+    // calls for a medic, ammunition and repair (Game::sendSpottedMessage, callForSpecialist): retail posts any event into the
+    // HUD of every player. -1 is the server itself.
+    world::IPlayer* const sender = connectionId == -1 ? 0 : world::playerManager->getPlayerFromId(connectionId);
+    if ((m_hudEventId != 43 && (m_hudEventId < 46 || m_hudEventId > 50)) || !isPlace(m_position.x, m_position.y)
+        || (connectionId != -1 && (!sender || sender->getTeam() != m_team)))
+    {
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "SpottedEvent::executeServer", "not a call of this player", connectionId, m_hudEventId);
+        return true;
+    }
+    if (sender)
+    {
+        world::IObject* const body = sender->getDefaultVehicle();
+        io::INetworkable* const known = body ? body->getNetworkable() : 0;
+        m_spotterVehicleNetId = known ? static_cast<unsigned short>(known->m_networkableId) : 0;
+    }
+
     {
         python::PyRef args = python::buildArgs(connectionId);
         python::pythonHost()->handleEvent(static_cast<ScriptEvent>(SCRIPT_EVENT_SPOTTED),
@@ -88,7 +123,11 @@ bool SpottedEvent::executeServer(int connectionId)
         &m_spotterVehicleNetId,                  // +0x0C
         24,                                      // +0x0C..+0x23 - the whole payload
         0.0f);
-    game->sendGameEventToAllPlaying(broadcast);                                  // +0x84
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "Calls and targets go to their own side only".
+    if (m_hudEventId == 43 && isManDown(game->getObjectFromNetworkableId(m_targetNetId)))
+        game->sendGameEventToAllPlaying(broadcast);                              // +0x84
+    else
+        squadevents::sendToTeam(m_team, broadcast);
 
 #if !DEDICATED
     // BF2.exe 0x540034..0x540051: a non-dedicated server also posts the event to its own HUD,
