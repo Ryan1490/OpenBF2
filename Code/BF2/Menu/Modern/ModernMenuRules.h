@@ -40,6 +40,7 @@ public:
     // seconds on the ground and until a round begins; -1: not told.
     void show(const MapCard* card, const std::string (&names)[2], int downTime, int startDelay);
 
+    std::string tab() const { return m_tab; }
     void showTab(const std::string& tab);   // "match", "bots", "rules", "command" or "list"
     bool names() const { return m_names; }  // he writes the name of a configuration: Enter is for that
     bool types()                            // its field has just opened and wants the keyboard; asked once

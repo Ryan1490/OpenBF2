@@ -12,6 +12,8 @@
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
 #include "../../Game/Command/CommandEngine.h"
+#include "../../Game/Command/DropVehicles.h"
+#include "ModernMenuCommanding.h"
 #include "../../Game/GameEvents/SquadRights.h"
 #include "../../Game/GameLogic/SquadManager/ISquadInfo.h"
 #include "../../Game/GameLogic/SquadManager/ISquadManager.h"
@@ -170,7 +172,7 @@ void seat(world::IPlayer& player)
 
 void opens(world::IPlayer& player)
 {
-    s.wheel.opens(chairOf(&player));
+    s.wheel.opens(chairOf(&player), static_cast<int>(command::drops::known().size()));      // docs/command-assets.md: one of them, or whichever the original has
     s.up = 0;
     s.fire = s.second = true;
     for (bool& one : s.numbers)
@@ -215,6 +217,13 @@ void meant(world::IPlayer& player, std::vector<int>& bots, std::vector<int>& squ
         squads.push_back(nearestSquad(player, s.aim));
 }
 
+// The vehicle on which the wheel of the mouse stands; empty: whichever is ready.
+std::string ridePicked()
+{
+    const int at = s.wheel.ride();
+    return at < 0 || at >= static_cast<int>(command::drops::known().size()) ? std::string() : command::drops::known()[at].vehicle;
+}
+
 void send(world::IPlayer& player, const orders::Act& act, const orders::Aim& aim)
 {
     const Vec3 own = player.getVehicle()->getAbsolutePosition(), there = { aim.x, aim.y, aim.z };
@@ -231,6 +240,13 @@ void send(world::IPlayer& player, const orders::Act& act, const orders::Aim& aim
             return;                             // the server asks the same of others; here he may be the server himself
         if (act.kind == orders::Act::Request)
         {
+            if (act.order == orders::AsksVehicle && !command::drops::known().empty() && command::state().speaks)       // the game has no word for which one
+            {
+                command::Order wish;
+                wish.kind = command::OrderWish;
+                wish.pick = ridePicked();
+                command::send(wish);
+            }
             hudManager->requestAt(act.order, at);           // with what the game asks first: a commander, whether the place will do
             return;
         }
@@ -242,6 +258,12 @@ void send(world::IPlayer& player, const orders::Act& act, const orders::Aim& aim
         manager()->issueCommanderOrder(player.getTeam(), act.who, order, false);
         unsigned int told[3] = { static_cast<unsigned int>(act.who), 0xC57A0000u, 0u };          // BF2HudManager::sendOrder
         eventManager->postEvent(ECHud, 25, told, 0.0f);
+        return;
+    }
+    if (act.kind == orders::Act::Use && act.job == command::AssetVehicle && !ridePicked().empty() && command::state().speaks)
+    {
+        commanding::pick(ridePicked());
+        commanding::use(modernmenu::CommandAsset::Vehicle, at.x, at.z, std::vector<int>(), 0, -1, std::vector<std::pair<double, double>>());
         return;
     }
     if (act.kind == orders::Act::Use)           // as from the map of the game, so that every server knows it
@@ -447,6 +469,22 @@ modernmenu::FieldWheel wheel(const std::shared_ptr<const modernmenu::MapCard>& c
             if (timer.asset == kAssets[i])
                 one.left = command::secondsLeft(timer.left);
         shown.meansOf.push_back(one);
+    }
+    if (s.wheel.ride() >= 0)
+    {
+        std::vector<modernmenu::CommandRide> rides;
+        commanding::ridesNow(rides, help);
+        for (std::size_t i = 0; i < rides.size(); ++i)
+        {
+            modernmenu::FieldRide one;
+            one.name = rides[i].name;
+            one.icon = rides[i].icon;
+            one.why = rides[i].why;
+            one.left = rides[i].left;
+            one.remain = rides[i].remain;
+            one.on = s.wheel.ride() == static_cast<int>(i);
+            shown.rides.push_back(one);
+        }
     }
     if (s.aim.kind == orders::Aim::Flag && card)
         for (const modernmenu::CardFlag& flag : card->flags)

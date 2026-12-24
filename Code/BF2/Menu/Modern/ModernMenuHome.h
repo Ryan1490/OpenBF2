@@ -5,6 +5,7 @@
 
 #include "ModernMenuCard.h"
 #include "ModernMenuCareerPage.h"
+#include "ModernMenuDrops.h"
 #include "ModernMenuRecord.h"
 #include "ModernMenuGame.h"
 #include "ModernMenuRules.h"
@@ -157,6 +158,7 @@ private:
     GameSetup              m_setup;
     Matches                m_matches;
     Rules                  m_rules;
+    DropsPanel             m_drops;
     std::string            m_layout;        // whose bots m_setup has
     std::vector<Named>     m_list;          // name: its place
     Rml::String            m_listText, m_listTab, m_editName, m_modeHelp;

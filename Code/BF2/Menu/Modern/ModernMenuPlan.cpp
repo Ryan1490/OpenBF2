@@ -488,6 +488,7 @@ void CommandPage::showPlan(const Plan& plan, int looked, bool whole)
         way.step = m_step + 1;
         ways.push_back(way);
     }
+    airWays(ways, marks);
     m_card.ways(ways, marks);
 }
 

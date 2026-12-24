@@ -314,6 +314,8 @@ struct CardRing                             // around a place on the map: what i
     double turn = 0.0;                      // of a cone: degrees from the top, clockwise
     int    squad = 0;                       // that it goes along with, or that comes down there
     int    room = 0;                        // "land": how many can still come
+    std::vector<std::pair<double, double>> way;     // that it flies along: metres, x and z
+    std::string end;                        // of that way: "once", "back" or "loop" (Game/Command/Route.h)
 };
 
 struct CardWay                              // of a plan of the commander: docs/battle-plan.md
@@ -324,6 +326,8 @@ struct CardWay                              // of a plan of the commander: docs/
     std::string label;
     std::string from;                       // CardPerson::key: a thin line that begins where that one is now, to what he has been told to do; empty: a way of a plan
     bool lit = false;
+    bool air = false, never = false;        // of what flies along one, straight from place to place; never: it does not come so far
+    bool marked = false;                    // there is a mark at its end: it needs no head
 };
 
 struct CardMark                             // likewise: a place in it
@@ -332,6 +336,7 @@ struct CardMark                             // likewise: a place in it
     std::string icon, label;                // order_<icon>.png
     int  step = 0;
     bool faint = false;
+    bool air = false;                       // of the way of what flies
 };
 
 struct SpawnScreen
@@ -367,6 +372,7 @@ struct SpawnScreen
     bool        alone = false;              // he comes back by himself, without being asked: a setting of his profile
     std::shared_ptr<const MapCard> card;    // with the flags and tickets of now
     std::vector<CardPerson> people;         // of his side
+    std::vector<CardRing> air;              // drones, jammers and drops of his side
     bool        jammed = false;             // docs/command-assets.md: the enemy jams the map of whoever stands where he does
     std::vector<CardReady>  ready;
 };
@@ -501,6 +507,7 @@ struct CommandSquad                         // docs/commander.md
 struct CommandAsk                           // what one squad, or several, want of him
 {
     std::string key, name, who, place;
+    std::string wish, wished;               // of a vehicle: the one that they would like, and how that is called; empty: any
     int    type = 0, seconds = 0;
     std::vector<int> squads;
     double x = 0.0, y = 0.0, z = 0.0;
@@ -534,6 +541,14 @@ struct CommandDial
     }
 };
 
+struct CommandRide                          // one of the vehicles that he can let fall (docs/command-assets.md)
+{
+    std::string vehicle, name, icon;        // vehicle: as the server calls it
+    std::string why;                        // not now: "cooldown", "there" as many as may stand on the map, "empty" none left in this round, "few" players
+    int  left = 0, whole = 0;               // seconds until the next one of it
+    int  remain = -1, there = 0;            // in this round, -1: no end; how many stand on the map
+};
+
 struct CommandAsset                         // what he can use
 {
     enum { Artillery, Drone, Vehicle, Crate, Scan };        // 5 and more: of the mod
@@ -547,12 +562,15 @@ struct CommandAsset                         // what he can use
     int  charges = -1;                      // that are left; -1: no end
     double wait = 0.0;                      // seconds until it is ready again, before the dials
     double follow = 0.0;                    // how much longer if it goes along with a squad; 0: it stays where it is
+    double speed = 0.0;                     // of what can fly along a way: metres a second; 0: it cannot
+    std::string path;                       // what it does at the end of that, without a dial that says it
     double lasts = 0.0;                     // seconds in the air, of what cannot be ready again before; a dial "duration" goes before it
     double radius = 0.0;                    // metres about the place, without a dial that says it; 0: a point
     bool   falls = false;                   // shells or a missile
     bool   men = false;                     // they come down there: those of the squad that he has chosen, else of his whole side
     bool   aims = false;                    // it flies, and he says where it shoots: commandShip()
     std::vector<CommandDial> dials;
+    std::vector<CommandRide> rides;         // where the server lets him choose the vehicle
 };
 
 struct CommandPost                          // an installation
@@ -605,12 +623,20 @@ struct FieldSeat                            // whom he can choose with a number:
     bool        picked = false, away = false, deaf = false;     // deaf: a player, who gets the orders of the squad alone
 };
 
+struct FieldRide                            // a vehicle that can fall, on the wheel
+{
+    std::string name, icon, why;            // why: not now, as CommandRide::why
+    int  left = 0, remain = -1;
+    bool on = false;
+};
+
 struct FieldWheel
 {
     bool open = false, commander = false;
     int  deed = -1, means = -1;             // on which slice the mouse is
     double x = 0.0, y = 0.0;                // the mouse, 1: the rim
     std::vector<FieldSlice> deeds, meansOf; // clockwise from the top; the means from above
+    std::vector<FieldRide> rides;           // while he is on that slice, and there is one to choose
     std::string kind, target;               // what he looks at: "flag2", its name
     int  metres = -1;
     std::string title;                      // of the list
@@ -709,6 +735,13 @@ public:
     virtual bool sheet(GameSetup& setup) = 0;                   // the layout whose card is wanted on Page::Sheet
     // Seconds that the server has for "downTime" or "startDelay" where the player chooses nothing; -1: not told.
     virtual int standard(const std::string&) { return -1; }
+    // Every vehicle of the mod that one drives, some more with each call; `done`: that is all of them.
+    virtual const std::vector<CardRide>& ridesOfMod(bool& done)
+    {
+        static const std::vector<CardRide> none;
+        done = true;
+        return none;
+    }
     // What the maps of the pages show, by the name of the setting, as "card.names" or "chief.soldiers": "0" never, "1" always, "2" from close by.
     virtual void showOnCard(const std::string& setting, const std::string& how) = 0;
     virtual std::string cardShows(const std::string& setting) = 0;
@@ -794,7 +827,9 @@ public:
     virtual bool commandPage() { return false; }
     virtual CommandScreen commandScreen() { return CommandScreen(); }
     virtual void commandOrder(const std::vector<int>& /*squads*/, int /*orders::Deed*/, double /*x*/, double /*z*/) {}
-    virtual void commandUse(int /*CommandAsset::number*/, double /*x*/, double /*z*/, const std::vector<int>& /*notches*/, int /*squad*/ = 0, int /*heading*/ = -1) {}      // squad: it goes along with that one
+    virtual void commandPick(const std::string& /*CommandRide::vehicle*/) {}           // for the next commandUse(); empty: the first one that is ready
+    virtual void commandUse(int /*CommandAsset::number*/, double /*x*/, double /*z*/, const std::vector<int>& /*notches*/, int /*squad*/ = 0, int /*heading*/ = -1,
+                            const std::vector<std::pair<double, double>>& /*way*/ = std::vector<std::pair<double, double>>()) {}      // squad: it goes along with that one
     virtual void commandAnswer(const std::string& /*CommandAsk::key*/, bool /*yes*/) {}
     virtual void commandAdvise(int /*number*/, bool /*yes*/) {}
     virtual void commandRepair(int /*CommandPost::number*/) {}

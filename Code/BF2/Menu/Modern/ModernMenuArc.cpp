@@ -190,21 +190,75 @@ protected:
     }
 };
 
-// A way over the map: <way path="0.1 0.2 0.5 0.4" wide="12" head="30"/>. The points in parts of its own size; it goes through all of them in one curve and ends in a
-// head when that is not 0. wide and head in dp.
+// A way over the map, "x y x y ..." in parts of the element: <way path="..." wide="7" tail="2" head="24" fade="0.25" halo="4"/>, in dp. It widens from `tail` to `wide`, comes
+// out of nothing at its beginning (`fade`: how much of it is there), ends in a slender head, and lies on a soft shadow (`halo`), so that it can be seen over snow as well.
+// ticks="64": small arrows along it, so far apart. ends="1": a dot where it begins and a ring where it ends. dots="8": nothing but dots, so far apart. It goes around the
+// corners in a curve, unless straight="1": then it is one already.
 class Way final : public Traced
 {
 public:
     explicit Way(const Rml::String& tag) : Traced(tag) {}
 
 protected:
-    static float length(Rml::Vector2f v) { return std::sqrt(v.x * v.x + v.y * v.y); }
+    typedef Rml::Vector2f Place;
 
-    void trace(Rml::Mesh& mesh, Rml::Vector2f size, float dp, Rml::ColourbPremultiplied full) override
+    static float length(Place v) { return std::sqrt(v.x * v.x + v.y * v.y); }
+    static Place across(Place v) { return Place(-v.y, v.x); }
+    static Rml::ColourbPremultiplied part(Rml::ColourbPremultiplied c, float much)
     {
-        const float half = 0.5f * dp * GetAttribute<float>("wide", 10.0f), head = dp * GetAttribute<float>("head", 0.0f);
+        const auto of = [much](Rml::byte value) { return static_cast<Rml::byte>(static_cast<float>(value) * std::max(0.0f, std::min(1.0f, much)) + 0.5f); };
+        return Rml::ColourbPremultiplied(of(c.red), of(c.green), of(c.blue), of(c.alpha));
+    }
+
+    // Around a middle from which all of its corners can be seen; its edge fades out over a pixel.
+    static void shape(Rml::Mesh& mesh, Place middle, const std::vector<Place>& corners, Rml::ColourbPremultiplied colour)
+    {
+        const int first = static_cast<int>(mesh.vertices.size()), count = static_cast<int>(corners.size());
+        put(mesh, middle, colour);
+        for (const Place& corner : corners)
+        {
+            const Place out = corner - middle;
+            const float away = std::max(0.001f, length(out));
+            put(mesh, corner - out * (std::min(0.5f, 0.5f * away) / away), colour);
+            put(mesh, corner + out * (0.6f / away), kNone);
+        }
+        for (int i = 0; i < count; ++i)
+        {
+            const int here = first + 1 + 2 * i, next = first + 1 + 2 * ((i + 1) % count);
+            for (const int index : { first, here, next, here, here + 1, next, next, here + 1, next + 1 })
+                mesh.indices.push_back(index);
+        }
+    }
+    static void disc(Rml::Mesh& mesh, Place middle, float wide, Rml::ColourbPremultiplied colour)
+    {
+        std::vector<Place> corners;
+        for (int i = 0; i < 14; ++i)
+            corners.push_back(middle + Place(std::cos(6.2831853f * i / 14.0f), std::sin(6.2831853f * i / 14.0f)) * wide);
+        shape(mesh, middle, corners, colour);
+    }
+
+    // `half`: of its width at each point; `edge`: over how many pixels it fades out on either side. A line that is thinner than a pixel is a paler one.
+    template <class Half, class Seen>
+    static void band(Rml::Mesh& mesh, const std::vector<Place>& line, Half half, float edge, Rml::ColourbPremultiplied colour, Seen seen)
+    {
+        for (std::size_t i = 0; i < line.size(); ++i)
+        {
+            Place along = line[std::min(i + 1, line.size() - 1)] - line[i ? i - 1 : 0];
+            const float far_ = length(along), wide = half(i), inner = std::max(0.0f, wide - 0.5f * std::min(1.0f, edge)), outer = wide + (edge > 1.0f ? edge : 0.5f);
+            along = far_ > 0.001f ? along / far_ : Place(1.0f, 0.0f);
+            const Rml::ColourbPremultiplied here = part(colour, seen(i) * std::min(1.0f, 2.0f * wide));
+            const float places[4] = { -outer, -inner, inner, outer };
+            for (int k = 0; k < 4; ++k)
+                put(mesh, line[i] + across(along) * places[k], k == 0 || k == 3 ? kNone : here);
+            if (i)
+                join(mesh);
+        }
+    }
+
+    std::vector<Place> placesOf(Rml::Vector2f size) const
+    {
         const Rml::String told = GetAttribute<Rml::String>("path", "");
-        std::vector<Rml::Vector2f> corners, line;
+        std::vector<Place> corners;
         const char* at = told.c_str();
         for (;;)
         {
@@ -217,59 +271,116 @@ protected:
             if (end == at)
                 break;
             at = end;
-            corners.push_back(Rml::Vector2f(x * size.x, y * size.y));
+            const Place one(x * size.x, y * size.y);
+            if (corners.empty() || length(one - corners.back()) > 0.3f)
+                corners.push_back(one);
         }
-        if (corners.size() < 2)
-            return;
-        for (std::size_t i = 0; i + 1 < corners.size(); ++i)            // Catmull-Rom
+        return corners;
+    }
+
+    static std::vector<Place> curve(const std::vector<Place>& corners)          // Catmull-Rom
+    {
+        std::vector<Place> line;
+        for (std::size_t i = 0; i + 1 < corners.size(); ++i)
         {
-            const Rml::Vector2f a = corners[i ? i - 1 : 0], b = corners[i], c = corners[i + 1], d = corners[std::min(i + 2, corners.size() - 1)];
-            const int steps = corners.size() == 2 ? 1 : 10;
-            for (int k = 0; k < steps; ++k)
+            const Place a = corners[i ? i - 1 : 0], b = corners[i], c = corners[i + 1], d = corners[std::min(i + 2, corners.size() - 1)];
+            for (int k = 0; k < 14; ++k)
             {
-                const float t = static_cast<float>(k) / static_cast<float>(steps);
+                const float t = static_cast<float>(k) / 14.0f;
                 line.push_back(0.5f * (2.0f * b + (c - a) * t + (2.0f * a - 5.0f * b + 4.0f * c - d) * (t * t) + (3.0f * b - a - 3.0f * c + d) * (t * t * t)));
             }
         }
         line.push_back(corners.back());
-        const Rml::Vector2f tip = line.back();
-        if (head > 0.0f)                        // the band ends where the head begins
+        return line;
+    }
+
+    void trace(Rml::Mesh& mesh, Rml::Vector2f size, float dp, Rml::ColourbPremultiplied full) override
+    {
+        const auto told = [this, dp](const char* name, float otherwise) { return dp * GetAttribute<float>(name, otherwise); };
+        const std::vector<Place> corners = placesOf(size);
+        if (corners.size() < 2)
+            return;
+        std::vector<Place> line = GetAttribute<int>("straight", 0) ? corners : curve(corners);
+        std::vector<float> gone(1, 0.0f);
+        for (std::size_t i = 1; i < line.size(); ++i)
+            gone.push_back(gone.back() + length(line[i] - line[i - 1]));
+        const float whole = gone.back();
+        const auto at = [&](float far_, Place& along) {
+            std::size_t i = 1;
+            while (i + 1 < line.size() && gone[i] < far_)
+                ++i;
+            const Place leg = line[i] - line[i - 1];
+            const float metres = std::max(0.001f, gone[i] - gone[i - 1]);
+            along = leg / metres;
+            return line[i - 1] + leg * std::max(0.0f, std::min(1.0f, (far_ - gone[i - 1]) / metres));
+        };
+        Place way;
+        if (const float dots = told("dots", 0.0f))
         {
-            while (line.size() > 2 && length(line[line.size() - 2] - tip) < 0.8f * head)
-                line.pop_back();
-            const Rml::Vector2f way = tip - line[line.size() - 2];
-            const float far = length(way);
-            line.back() = far > 0.9f * head ? tip - way * (0.8f * head / far) : line[line.size() - 2] + way * 0.2f;
+            for (float far_ = 0.6f * dots; far_ < whole; far_ += dots)
+                disc(mesh, at(far_, way), 1.5f * dp, full);
+            return;
         }
-        const float across[4] = { -half - 0.5f, -half + 0.5f, half - 0.5f, half + 0.5f };
-        for (std::size_t i = 0; i < line.size(); ++i)
+        const bool ends = GetAttribute<int>("ends", 0) != 0;
+        const float wide = told("wide", 4.0f), tail = told("tail", wide / dp), head = std::min(told("head", 0.0f), 0.6f * whole), halo = told("halo", 0.0f), ring = ends ? 5.0f * dp : 0.0f;
+        const float fade = GetAttribute<float>("fade", 1.0f), stops = whole - (head > 0.0f ? 0.74f * head : ring);
+        const Place tip = line.back(), last = at(whole, way), from = line.front();
+        // The band ends where the head or the ring begins, in points close enough for its width and its shade.
+        std::vector<Place> body;
+        std::vector<float> parts;
+        for (std::size_t i = 0; i < line.size() && gone[i] < stops; ++i)
         {
-            Rml::Vector2f along = line[std::min(i + 1, line.size() - 1)] - line[i ? i - 1 : 0];
-            const float far = length(along);
-            along = far > 0.001f ? along / far : Rml::Vector2f(1.0f, 0.0f);
-            for (int k = 0; k < 4; ++k)
-                put(mesh, line[i] + Rml::Vector2f(-along.y, along.x) * across[k], k == 0 || k == 3 ? kNone : full);
-            if (i)
-                join(mesh);
-        }
-        if (head > 0.0f)
-        {
-            Rml::Vector2f along = tip - line.back();
-            const float far = length(along);
-            along = far > 0.001f ? along / far : Rml::Vector2f(1.0f, 0.0f);
-            const Rml::Vector2f side(-along.y, along.x), base = tip - along * head;
-            const Rml::Vector2f points[3] = { tip, base + side * (0.62f * head), base - side * (0.62f * head) };
-            const Rml::Vector2f middle = (points[0] + points[1] + points[2]) / 3.0f;
-            const int first = static_cast<int>(mesh.vertices.size());
-            for (const Rml::Vector2f& point : points)
+            const float leg = i ? gone[i] - gone[i - 1] : 0.0f;
+            for (int k = 1, pieces = static_cast<int>(leg / (24.0f * dp)); k <= pieces; ++k)
             {
-                const Rml::Vector2f out = point - middle;
-                const float away = std::max(0.001f, length(out));
-                put(mesh, point - out * (0.6f / away), full);
-                put(mesh, point + out * (0.9f / away), kNone);
+                parts.push_back((gone[i - 1] + leg * k / (pieces + 1)) / whole);
+                body.push_back(line[i - 1] + (line[i] - line[i - 1]) * (static_cast<float>(k) / static_cast<float>(pieces + 1)));
             }
-            for (const int index : { 0, 2, 4, 0, 1, 2, 2, 1, 3, 2, 3, 4, 4, 3, 5, 4, 5, 0, 0, 5, 1 })
-                mesh.indices.push_back(first + index);
+            body.push_back(line[i]);
+            parts.push_back(gone[i] / whole);
+        }
+        if (stops > 0.0f)
+        {
+            Place along;
+            body.push_back(at(stops, along));
+            parts.push_back(stops / whole);
+        }
+        const auto half = [&](std::size_t i) { return 0.5f * (tail + (wide - tail) * parts[i]); };
+        const auto seen = [&](std::size_t i) { return fade + (1.0f - fade) * std::min(1.0f, 1.6f * parts[i]); };
+        const Place side = across(way);
+        const std::vector<Place> arrow = { tip, tip - way * head + side * (0.40f * head), tip - way * (0.74f * head), tip - way * head - side * (0.40f * head) };
+        const Rml::ColourbPremultiplied dark(0, 0, 0, static_cast<Rml::byte>(0.45f * static_cast<float>(full.alpha)));
+        if (halo > 0.0f && body.size() > 1)
+            band(mesh, body, half, halo, dark, seen);
+        if (halo > 0.0f && head > 0.0f)
+        {
+            const Place middle = tip - way * (0.5f * head);
+            std::vector<Place> around;
+            for (const Place& corner : arrow)
+                around.push_back(corner + (corner - middle) * (0.35f * halo / std::max(1.0f, length(corner - middle))));
+            shape(mesh, middle, around, dark);
+        }
+        if (body.size() > 1)
+            band(mesh, body, half, 1.0f, full, seen);
+        if (head > 0.0f)
+            shape(mesh, tip - way * (0.5f * head), arrow, full);
+        if (const float ticks = told("ticks", 0.0f))
+            for (float far_ = ticks; far_ < stops - 0.35f * ticks; far_ += ticks)
+            {
+                Place along;
+                const Place here = at(far_, along), wing = across(along) * (3.6f * dp);
+                const std::vector<Place> small = { here - along * (2.6f * dp) + wing, here + along * (1.6f * dp), here - along * (2.6f * dp) - wing };
+                const float shade = fade + (1.0f - fade) * std::min(1.0f, 1.6f * far_ / whole);
+                band(mesh, small, [dp](std::size_t) { return 0.85f * dp; }, 1.0f, full, [shade](std::size_t) { return shade; });
+            }
+        if (ends)
+        {
+            disc(mesh, from, 3.0f * dp, full);
+            std::vector<Place> circle;
+            for (int i = 0; i <= 28; ++i)
+                circle.push_back(last + Place(std::cos(6.2831853f * i / 28.0f), std::sin(6.2831853f * i / 28.0f)) * ring);
+            band(mesh, circle, [dp](std::size_t) { return 0.9f * dp; }, 1.0f, full, [](std::size_t) { return 1.0f; });
+            disc(mesh, last, 1.6f * dp, full);
         }
     }
 };

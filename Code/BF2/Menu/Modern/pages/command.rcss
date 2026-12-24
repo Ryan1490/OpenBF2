@@ -22,7 +22,7 @@
 .cmdUnfold { flex: 0 0 auto; width: 30dp; height: 30dp; margin: -3dp -7dp 0 4dp; border-radius: 8dp; cursor: pointer; }
 .cmdUnfold:hover { background-color: $accent/60; }
 .cmdArrow { width: 16dp; height: 16dp; margin: 7dp; decorator: image( "images/order_down.png" contain center center ); image-color: $soft; transition: transform 0.15s cubic-out; }
-.cmdSquad.open .cmdArrow { transform: rotate(180deg); }
+.cmdSquad.open .cmdArrow, .cmdAsset.open .cmdArrow { transform: rotate(180deg); }
 .cmdMen { margin: 8dp -4dp -2dp -2dp; padding-top: 5dp; border-top: 1dp $tint/22; }
 .cmdMan { display: flex; align-items: center; height: 28dp; padding: 0 5dp; border-radius: 7dp; cursor: pointer; }
 .cmdMan:hover { background-color: $tint/1c; }
@@ -153,39 +153,10 @@
 .planTime.on { border-color: $strong; }
 .planTime.past { opacity: 0.5; }
 .planBar { position: absolute; left: 10dp; right: 10dp; bottom: 3dp; height: 3dp; border-radius: 1dp; background-color: #4da3ff; }
-.s2 .planNumber, .s2 .planBar, .s2 .markPlace { background-color: #ffb454; }
-.s3 .planNumber, .s3 .planBar, .s3 .markPlace { background-color: #7ddf8c; }
-.s4 .planNumber, .s4 .planBar, .s4 .markPlace { background-color: #c79bff; }
-.s5 .planNumber, .s5 .planBar, .s5 .markPlace { background-color: #ff9ac2; }
-.cardWay, .cardMark { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; z-index: 2; }
-.cardWay way { position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-.wayEdge { color: #f4f8ffd0; }
-.wayBody { color: #4da3ff; }
-.s2 .wayBody { color: #ffb454; }
-.s3 .wayBody { color: #7ddf8c; }
-.s4 .wayBody { color: #c79bff; }
-.s5 .wayBody { color: #ff9ac2; }
-.cardWay.faint, .cardMark.faint { opacity: 0.4; }
-/* to what a squad has been told to do */
-.cardWay.thin { z-index: 1; opacity: 0.55; }
-.cardWay.thin.lit { opacity: 1; }
-.thin .wayEdge { color: #05080cb0; }
-.thin .wayBody { color: #bfe0ff; }
-.thin.lit .wayBody { color: #ffe08a; }
-.wayNumber { position: absolute; width: 0; height: 0; }
-.wayNumber div { position: absolute; left: -11dp; top: -11dp; width: 22dp; height: 22dp; border-radius: 12dp; border: 1dp #f4f8ff; font-size: 13dp; line-height: 21dp; font-weight: bold; text-align: center; color: #07121f; background-color: #4da3ff; }
-.s2 .wayNumber div { background-color: #ffb454; }
-.s3 .wayNumber div { background-color: #7ddf8c; }
-.s4 .wayNumber div { background-color: #c79bff; }
-.s5 .wayNumber div { background-color: #ff9ac2; }
-.markRing { position: absolute; border-radius: 9000px; border: 2dp #4da3ff; box-sizing: border-box; background-color: #4da3ff30; }
-.s2 .markRing { border-color: #ffb454; background-color: #ffb45430; }
-.s3 .markRing { border-color: #7ddf8c; background-color: #7ddf8c30; }
-.s4 .markRing { border-color: #c79bff; background-color: #c79bff30; }
-.s5 .markRing { border-color: #ff9ac2; background-color: #ff9ac230; }
-.markPlace { position: absolute; display: flex; align-items: center; height: 24dp; margin: -12dp 0 0 -13dp; padding: 0 7dp 0 5dp; border-radius: 13dp; background-color: #4da3ff; }
-.markIcon { width: 17dp; height: 17dp; image-color: #07121f; }
-.markLabel { margin-left: 5dp; font-size: 13dp; line-height: 23dp; font-weight: bold; white-space: nowrap; color: #07121f; }
+.s2 .planNumber, .s2 .planBar { background-color: #ffb454; }
+.s3 .planNumber, .s3 .planBar { background-color: #7ddf8c; }
+.s4 .planNumber, .s4 .planBar { background-color: #c79bff; }
+.s5 .planNumber, .s5 .planBar { background-color: #ff9ac2; }
 #cmdFoot { position: absolute; left: 378dp; right: 394dp; bottom: 36dp; height: 62dp; }
 #cmdTo { position: absolute; left: 0; top: 0; width: 210dp; font-size: 16dp; line-height: 38dp; font-weight: bold; white-space: nowrap; overflow: hidden; color: $strong; }
 #cmdOrders { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; gap: 7dp; }
@@ -204,7 +175,8 @@
 #cmdHint.refused { font-weight: bold; color: $danger; }
 
 #cmdTools, #cmdSites, #cmdRuns { margin-bottom: 20dp; }
-.cmdTool { position: relative; display: flex; align-items: center; height: 58dp; margin-bottom: 7dp; padding: 0 16dp; box-sizing: border-box; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; cursor: pointer; transition: background-color border-color 0.1s; }
+.cmdAsset, #cmdRuns .cmdTool { margin-bottom: 7dp; }
+.cmdTool { position: relative; display: flex; align-items: center; height: 58dp; padding: 0 16dp; box-sizing: border-box; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; cursor: pointer; transition: background-color border-color 0.1s; }
 .cmdTool:hover { border-color: $accent; }
 .cmdTool.off { cursor: arrow; }
 .cmdTool.off:hover { border-color: $tint/22; }
@@ -214,14 +186,26 @@
 .cmdTool.waits .cmdIcon { image-color: $warn; }
 .cmdTool.lost .cmdIcon { image-color: $danger; }
 .cmdToolName { font-size: 15dp; line-height: 20dp; font-weight: bold; color: $strong; }
-.cmdToolTold { font-size: 13dp; line-height: 18dp; white-space: nowrap; color: $soft; }
+.cmdToolTold { font-size: 13dp; line-height: 18dp; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: $soft; }
 .cmdTool.runs .cmdToolTold { color: $accentLight; }
 .cmdTool.waits .cmdToolTold { color: $warn; }
 .cmdTool.lost .cmdToolTold { color: $danger; }
-.tight .cmdTool { height: 44dp; margin-bottom: 5dp; }
+.tight .cmdAsset { margin-bottom: 5dp; }
+.tight .cmdTool { height: 44dp; }
 .tight .cmdToolName { font-size: 14dp; line-height: 17dp; }
 .tight .cmdToolTold { font-size: 12dp; line-height: 15dp; }
-#cmdDials { padding: 10dp 14dp 9dp 14dp; border-radius: 12dp; border: 1dp $accent/55; background-color: $panel/dc; }
+/* what can be set of it, unfolded below it */
+.cmdAsset.open .cmdTool { border-radius: 12dp 12dp 0 0; }
+.cmdRide { display: flex; align-items: center; min-height: 38dp; margin: 0 -7dp 3dp -7dp; padding: 2dp 9dp; box-sizing: border-box; border-radius: 9dp; border: 1dp $tint/00; cursor: pointer; }
+.cmdRide:hover { background-color: $tint/14; }
+.cmdRide.on { border-color: $accent; background-color: $accent/33; }
+.cmdRide.off .cmdRideName, .cmdRide.off .cmdRideIcon { opacity: 0.5; }
+.cmdRideIcon { width: 26dp; height: 26dp; margin-right: 10dp; image-color: $strong; }
+.cmdRideName { overflow: hidden; white-space: nowrap; font-size: 14dp; line-height: 17dp; font-weight: bold; color: $strong; }
+.cmdRideLeft { margin-left: 8dp; white-space: nowrap; font-size: 12dp; line-height: 16dp; color: $soft; }
+.cmdDials { padding: 10dp 14dp 9dp 14dp; border-radius: 0 0 12dp 12dp; border: 1dp $tint/22; border-top-width: 0; background-color: $panel/ec; animation: 0.18s cubic-out 1 setsUnfold; }
+@keyframes setsUnfold { from { opacity: 0; } to { opacity: 1; } }
+.cmdHintLine { margin-bottom: 7dp; }
 .cmdDial { display: flex; align-items: center; margin-bottom: 7dp; }
 .cmdDialName { flex: 1 1 auto; font-size: 13dp; line-height: 24dp; color: $text; }
 .cmdNotch { flex: 0 0 auto; min-width: 22dp; height: 24dp; line-height: 24dp; margin-left: 5dp; padding: 0 8dp; border-radius: 7dp; font-size: 13dp; text-align: center; color: $text; background-color: $tint/1c; cursor: pointer; transition: background-color 0.12s; }
@@ -280,51 +264,6 @@
 .sightAcross.left { left: -210dp; } .sightAcross.right { left: 60dp; }
 .sightDown { position: absolute; left: -1dp; width: 2dp; height: 90dp; background-color: #ffffffb0; }
 .sightDown.top { top: -140dp; } .sightDown.bottom { top: 50dp; }
-/* What is in the air has colours that no side has: green for a drone that looks, violet for what jams, orange for shells. It comes and goes softly. */
-.cardAir { position: absolute; z-index: 1; pointer-events: none; animation: 0.55s cubic-out 1 airComes; transition: opacity 0.5s cubic-out; }
-.cardAir .airBody { animation: 0.55s cubic-out 1 airGrows; }
-.cardAir.gone { opacity: 0; }
-@keyframes airComes { from { opacity: 0; } to { opacity: 1; } }
-@keyframes airGrows { from { transform: scale(0.72); } to { transform: scale(1); } }
-@keyframes airTurns { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
-@keyframes airBreathes { from { opacity: 0.55; } to { opacity: 1; } }
-.airBody { position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; border-radius: 9000px; }
-.airWaves, .airBeam { display: none; position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
-.drone .airBody { border: 2dp #5dffb0c0; background-color: #5dffb012; }
-.airCone { display: none; }
-.drone.cone .airBody, .cardAim.cone .airBody { display: none; }
-.drone.cone nose, .cardAim.cone .airCone { display: block; position: absolute; left: 0; top: 0; width: 100%; height: 100%; decorator: image( "images/cone.png" fill ); image-color: #5dffb0; }
-.cardAim.cone .airCone { image-color: #ff9d45; }
-.cardAim.above .aimTold { top: 0; margin-top: -20dp; }
-.cardAim.inside .aimTold, .cardAim.cone .aimTold { top: 50%; margin-top: 9dp; }
-.drone.cone .airBeam, .drone.pulse .airBeam, .drone.steady .airBeam { display: none; }
-.drone.pulse .airPulse { display: block; }
-.airPulse { display: none; position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; border-radius: 9000px; border: 2dp #5dffb0; animation: 4s linear infinite airPulses; }
-.drone.steady .airBody { background-color: #5dffb034; }
-@keyframes airPulses { 0% { opacity: 0.9; transform: scale(0.02); } 45% { opacity: 0.5; transform: scale(1); } 60% { opacity: 0; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
-.aimTold { position: absolute; left: 50%; top: 100%; width: 80dp; margin: 3dp 0 0 -40dp; font-size: 13dp; line-height: 16dp; font-weight: bold; text-align: center; color: #ffc48d; }
-.drone .airBeam { display: block; decorator: image( "images/sweep.png" fill ); image-color: #5dffb0; animation: 1.571s linear infinite airTurns; }
-.jam .airBody { background-color: #b18cff2c; }
-.jam .airWaves { display: block; color: #c9b0ff; animation: 14s linear infinite airTurns; }
-.foe .airBody { background-color: #ff5fc824; animation: 1.3s sine-in-out infinite alternate airBreathes; }
-.foe .airWaves { display: block; color: #ff8ad8; animation: 9s linear infinite airTurns; }
-.fire .airBody, .cardAim .airBody { border: 2dp #ff9d45; background-color: #ff8a2a30; }
-.fire .airBody { animation: 0.45s sine-in-out infinite alternate airBreathes; }
-.land .airBody { border: 2dp #7cc8ff; background-color: #4aa8ff26; }
-.ship .airBody { border: 1dp #ffd27ca0; background-color: #ffd27c10; }
-.limit .airBody { border: 1dp #ffffff70; }
-.cardAim { position: absolute; z-index: 5; pointer-events: none; }
-.aimDot { position: absolute; left: 50%; top: 50%; width: 6dp; height: 6dp; margin: -3dp 0 0 -3dp; border-radius: 3dp; background-color: #ff9d45; }
-.cardAirTold { position: absolute; left: 50%; bottom: -14dp; width: 520dp; margin-left: -260dp; display: flex; justify-content: center; }
-.drone.cone .cardAirTold { bottom: auto; top: 50%; margin-top: 12dp; }
-.airPill { flex: 0 0 auto; display: flex; align-items: center; height: 24dp; padding: 0 11dp 0 7dp; border-radius: 12dp; border: 1dp $tint/60; font-size: 13dp; line-height: 23dp; white-space: nowrap; color: #ffffff; background-color: $panel/ec; }
-.airIcon { flex: 0 0 auto; width: 16dp; height: 16dp; margin-right: 6dp; }
-.drone .airIcon { image-color: #5dffb0; } .drone .airPill { border-color: #5dffb0a0; }
-.jam .airIcon { image-color: #c9b0ff; } .jam .airPill { border-color: #c9b0ffa0; }
-.foe .airIcon { image-color: #ff8ad8; } .foe .airPill { border-color: #ff8ad8a0; }
-.fire .airIcon { image-color: #ff9d45; } .fire .airPill { border-color: #ff9d45a0; }
-.ship .airIcon { image-color: #ffd27c; } .ship .airPill { border-color: #ffd27ca0; }
-.land .airIcon { image-color: #7cc8ff; } .land .airPill { border-color: #7cc8ffa0; }
 
 @media (max-aspect-ratio: 17/10) {
 	#cmdLeft { left: 36dp; width: 274dp; }

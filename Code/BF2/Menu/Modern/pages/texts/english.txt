@@ -588,6 +588,13 @@ command.lost.scan | dish destroyed
 command.lost.vehicle | not available
 command.lost.own | its installation is destroyed
 command.why.few | not enough players
+ride.cooldown | reloading
+ride.there | another one still stands on the map
+ride.empty | none left in this round
+ride.few | not enough players
+ride.left | # left
+ride.wheel | Mouse wheel: which vehicle
+command.why.there | all of them on the map
 command.why.empty | none left
 command.why.busy | the trailer is busy, # left
 command.asset.jammer | Jammer
@@ -620,6 +627,13 @@ dial.count | Number
 dial.places | Places
 dial.height | Height (m)
 dial.mode | Search
+sum.shells | # shells
+sum.places | # men
+dial.path | Way
+notch.still | none
+notch.once | one way
+notch.back | there and back
+notch.loop | loop
 dial.own | as it is
 notch.mode.sweep | sweep
 notch.mode.cone | cone
@@ -703,6 +717,10 @@ command.reach.notIn | Not in the field yet: supplies and vehicle alone, by radio
 command.reach.soon | cut in # s
 command.press | Click the place on the map. Right click: never mind.
 command.pressWheel | Click the place. Wheel: the radius; Ctrl and wheel: the map. Right click: never mind.
+command.pressWay | Draw its way with the button held down, or click it place by place. Wheel: the radius; Ctrl and wheel: the map.
+command.pressWayOn | #. Enter, or a click on the last place: off it goes. Right click: take that away.
+command.whereWay | draw its way
+command.wayEnds | it stops there: #
 command.pressTurn | Turn the cone to what it has to see, then click. Right click: never mind.
 command.pressScan | Click the scan once more to start it. Right click: never mind.
 command.again | click once more
@@ -832,6 +850,8 @@ radio.why.destroyed | The installation is destroyed.
 radio.why.none | There is none on this map.
 radio.why.place | Not at this place.
 radio.why.empty | Nothing left to send.
+radio.why.there | Another one still stands on the map.
+radio.why.few | Not enough players.
 radio.why.enemies | Enemies are too close, the plane has turned back.
 radio.why.sky | No open sky there.
 radio.why.base | Too close to an enemy base.
@@ -1444,6 +1464,10 @@ chief.enemies | Enemies who are seen | By your soldiers, a UAV or a scan.
 chief.enemies=0 | Never
 chief.enemies=2 | Close by
 chief.enemies=1 | Always
+chief.ways | Ways | Where the drone or the jammer in the air goes. The one that you draw can always be seen.
+chief.ways=0 | Never
+chief.ways=2 | Close by
+chief.ways=1 | Always
 chief.cross | Cross and distances | Two lines and the metres, below the pointer.
 chief.cross=0 | Never
 chief.cross=2 | To aim
@@ -1535,6 +1559,33 @@ rule.tab.bots | Bots
 rule.tab.rules | Rules
 rule.tab.command | Commander
 rule.commandNote | Each side has a commander, a player or a bot. He gives orders to the squads and has assets of his own: artillery, UAV, scan, supplies, vehicle, jammer.
+drop.title | Dropped vehicles
+drop.about | Which ones, how fast they reload and how many there are, for each side.
+drop.note | What the commander of this side can let fall from the sky. The map gives the list to begin with; your changes are for this match and this map.
+drop.tag | by default
+drop.plain | no limit, once a minute
+drop.removed | not there: the rule "Vehicles" takes it away
+drop.none | No vehicle: this commander cannot drop any.
+drop.together | At the same time, all together
+drop.together.about | Dropped vehicles that still stand on the map.
+drop.add | Add a vehicle
+drop.back | As on the map
+drop.all | Every vehicle of the mod
+drop.reads | Reading the vehicles…
+drop.reload | Reload
+drop.reload.none | 1 min
+drop.reload.told | # to reload
+drop.limit | In a round
+drop.limit.none | no limit
+drop.limit.told | # in a round
+drop.atonce | At the same time
+drop.atonce.none | no limit
+drop.atonce.told | # at a time
+drop.first.none | from the start
+drop.first.told | not before #
+drop.first | Not before
+drop.players | Players needed
+drop.players.none | none
 rule.savedNote | A configuration has every tab, the bots too, and is good for any map.
 config.title | CONFIGURATION
 config.mod | As the mod has it
@@ -1741,6 +1792,12 @@ ui.lightness | Lightness
 ui.backToStyle | That of the style
 
 # Card of a map
+card.air | Drones and jammers | Those of your side, with the time that they have left, and drops.
+card.air=1 | Yes
+card.air=0 | No
+card.ways | Ways of the drones | Where the commander has sent them, while they fly.
+card.ways=1 | Yes
+card.ways=0 | No
 card.reach | Capture zones | How far a flag is taken from, drawn to scale.
 card.reach=1 | Yes
 card.reach=0 | No

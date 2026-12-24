@@ -589,6 +589,13 @@ command.lost.vehicle | indisponible
 command.lost.crate | indisponible
 command.lost.own | installation détruite
 command.why.few | pas assez de joueurs
+ride.cooldown | en recharge
+ride.there | un autre est encore sur la carte
+ride.empty | plus aucun pour cette manche
+ride.few | pas assez de joueurs
+ride.left | reste #
+ride.wheel | Molette : quel véhicule
+command.why.there | déjà tous sur la carte
 command.why.empty | plus aucun
 command.why.busy | remorque prise : #
 command.asset.jammer | Brouilleur
@@ -622,6 +629,13 @@ dial.height | Hauteur (m)
 dial.places | Places
 dial.kind | Type
 dial.mode | Recherche
+sum.shells | # obus
+sum.places | # places
+dial.path | Trajet
+notch.still | fixe
+notch.once | aller
+notch.back | aller-retour
+notch.loop | boucle
 dial.own | d'origine
 notch.mode.sweep | tournante
 notch.mode.cone | cône
@@ -703,6 +717,10 @@ command.reach.notIn | Pas encore sur le terrain : caisse et véhicule seulement,
 command.reach.soon | coupé dans # s
 command.press | Cliquez l'endroit sur la carte. Clic droit : annuler.
 command.pressWheel | Cliquez l'endroit. Molette : le rayon ; Ctrl et molette : la carte. Clic droit : annuler.
+command.pressWay | Dessinez son trajet en gardant le clic, ou cliquez étape par étape. Molette : le rayon ; Ctrl et molette : la carte.
+command.pressWayOn | #. Entrée, ou un clic sur la dernière étape : il part. Clic droit : l'enlever.
+command.whereWay | dessinez son trajet
+command.wayEnds | il s'arrête là : #
 command.pressTurn | Tournez le cône vers ce qu'il doit voir, puis cliquez. Clic droit : annuler.
 command.pressScan | Cliquez encore sur le balayage pour le lancer. Clic droit : annuler.
 command.again | cliquez encore
@@ -832,6 +850,8 @@ radio.why.destroyed | L'installation est détruite.
 radio.why.none | Il n'y en a pas sur cette carte.
 radio.why.place | Pas à cet endroit.
 radio.why.empty | Plus rien à envoyer.
+radio.why.there | Un autre est encore sur la carte.
+radio.why.few | Pas assez de joueurs.
 radio.why.enemies | Des ennemis sont trop près, l'avion a fait demi-tour.
 radio.why.sky | Pas de ciel ouvert à cet endroit.
 radio.why.base | Trop près d'une base ennemie.
@@ -1444,6 +1464,10 @@ chief.enemies | Ennemis repérés | Vus par vos soldats, un drone ou un balayage
 chief.enemies=0 | Jamais
 chief.enemies=2 | De près
 chief.enemies=1 | Toujours
+chief.ways | Trajets | Le chemin du drone ou du brouilleur en vol. Celui que vous dessinez se voit toujours.
+chief.ways=0 | Jamais
+chief.ways=2 | De près
+chief.ways=1 | Toujours
 chief.cross | Croix et distances | Deux lignes et les mètres, sous le pointeur.
 chief.cross=0 | Jamais
 chief.cross=2 | En visant
@@ -1535,6 +1559,33 @@ rule.tab.bots | Bots
 rule.tab.rules | Règles
 rule.tab.command | Commandant
 rule.commandNote | Chaque camp a un commandant, joueur ou bot. Il donne des ordres aux escouades et se sert de ses moyens : artillerie, drone, balayage, caisse, véhicule, brouilleur.
+drop.title | Véhicules largués
+drop.about | Lesquels, leur recharge et leur nombre, pour chaque camp.
+drop.note | Ce que le commandant de ce camp peut faire tomber du ciel. La carte donne la liste de départ ; vos changements valent pour cette partie et cette carte.
+drop.tag | par défaut
+drop.plain | sans limite, une fois par minute
+drop.removed | absent : la règle « Véhicules » l'enlève
+drop.none | Aucun véhicule : ce commandant ne peut pas en larguer.
+drop.together | En même temps, tous confondus
+drop.together.about | Véhicules largués encore debout sur la carte.
+drop.add | Ajouter un véhicule
+drop.back | Comme la carte
+drop.all | Tous les véhicules du mod
+drop.reads | Lecture des véhicules…
+drop.reload | Recharge
+drop.reload.none | 1 min
+drop.reload.told | # de recharge
+drop.limit | Par manche
+drop.limit.none | sans limite
+drop.limit.told | # par manche
+drop.atonce | En même temps
+drop.atonce.none | sans limite
+drop.atonce.told | # à la fois
+drop.first.none | dès le début
+drop.first.told | pas avant #
+drop.first | Pas avant
+drop.players | Joueurs minimum
+drop.players.none | aucun
 rule.savedNote | Une configuration garde tous les onglets, bots compris, et sert sur n'importe quelle carte.
 config.title | CONFIGURATION
 config.mod | Réglages du mod
@@ -1741,6 +1792,12 @@ ui.lightness | Clarté
 ui.backToStyle | Celle du style
 
 # Fiche d'une carte
+card.air | Drones et brouilleurs | Ceux de votre camp, avec le temps qu'il leur reste, et les parachutages.
+card.air=1 | Oui
+card.air=0 | Non
+card.ways | Trajets des drones | Le chemin que le commandant a dessiné, tant qu'ils volent.
+card.ways=1 | Oui
+card.ways=0 | Non
 card.reach | Zones de prise | Jusqu'où un drapeau se prend, dessiné à l'échelle.
 card.reach=1 | Oui
 card.reach=0 | Non

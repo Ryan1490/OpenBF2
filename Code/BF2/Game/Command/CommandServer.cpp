@@ -5,6 +5,7 @@
 
 #include "AssetEngine.h"
 #include "CommandEngine.h"
+#include "DropVehicles.h"
 #include "Flights.h"
 #include "Landings.h"
 #include "Ships.h"
@@ -21,6 +22,7 @@
 #include "../GameServer/ServerSettings.h"
 #include "../IGame.h"
 #include "../IGameLogic.h"
+#include "../MatchRulesEngine.h"
 #include "../Main/Game.h"
 #include "../Objects/Game/ArtilleryHandler.h"
 #include "../Objects/Game/CommanderToolsManager.h"
@@ -37,6 +39,7 @@
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
 #include "../../IO/Network/NetworkManager.h"
+#include "../../Physics/HeightmapCluster.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Scene/Object/PlayerManager.h"
 
@@ -51,6 +54,7 @@ namespace dice {
 namespace hfe {
 
 extern IBase* squadManager;
+namespace world { extern IBase* heightmapCluster; }
 
 namespace command {
 
@@ -104,6 +108,8 @@ struct Reader                               // a player who can read what we sen
 {
     bool answers = false, told = false;     // he has spoken; he has got the first word
     bool book = false;                      // and has been told what the mod has written of the assets
+    unsigned int rides = 0;                 // drops::stamp() of the vehicles that he has been told, and of which side; 0: none yet
+    int  ridesOf = 0;
     int  stamp = 0;                         // of what he has been told: his side has other guns than the other one, or one more than before
     double sent = -1.0e9;
     std::string last;
@@ -119,6 +125,7 @@ Side s_sides[kTeams];
 std::map<int, Reader> s_readers;
 std::deque<PlayerOrder> s_orders;
 std::set<int> s_kept;
+std::map<int, std::string> s_wishes[kTeams];        // by squad: the vehicle that its leader would like
 TeamState s_states[kTeams];
 
 ISquadManager* squads() { return static_cast<ISquadManager*>(squadManager); }
@@ -289,7 +296,7 @@ void enqueue(int player, const std::string& text, unsigned int block = kStateBlo
 #if !DEDICATED
     if (player == kHost)
     {
-        block == kBookBlock ? bookReceived(text) : received(text);      // the host reads it where it was written
+        block == kBookBlock ? bookReceived(text) : block == drops::kRidesBlock ? drops::received(text) : received(text);       // the host reads it where it was written
         return;
     }
 #endif
@@ -388,6 +395,13 @@ State stateFor(world::IPlayer* player)
             one.why = answer.why;
             state.owns.push_back(one);
         }
+        for (std::map<int, std::string>::const_iterator it = s_wishes[team - 1].begin(); it != s_wishes[team - 1].end(); ++it)
+        {
+            WishState one;
+            one.squad = it->first;
+            one.vehicle = it->second;
+            state.wishes.push_back(one);
+        }
         state.squads = all.squads;
         state.advice = all.advice;
         state.repairs = all.repairs;
@@ -396,6 +410,19 @@ State stateFor(world::IPlayer* player)
         for (std::size_t i = 0; i < all.squads.size(); ++i)
             if (all.squads[i].squad == player->getSquadId())
                 state.squads.push_back(all.squads[i]);
+    if ((commands || leads) && !drops::plain(team))
+        for (int i = 0; i < static_cast<int>(drops::of(team).size()); ++i)
+        {
+            const drops::Answer answer = drops::answerOf(team, i);
+            DropState one;
+            one.place = i;
+            one.left = answer.left > 0.0f ? static_cast<int>(std::ceil(answer.left)) : 0;
+            one.whole = static_cast<int>(answer.whole + 0.5f);
+            one.remain = answer.remain;
+            one.there = drops::there(team, i);
+            one.why = answer.why;
+            state.drops.push_back(one);
+        }
     for (std::size_t i = 0; i < state.squads.size(); ++i)
     {
         state.squads[i].metres = inTens(static_cast<float>(state.squads[i].metres));
@@ -429,6 +456,8 @@ std::string newsOf(State state)
         state.timers[i].left = state.timers[i].left > 0 ? 1 : 0;
     for (std::size_t i = 0; i < state.owns.size(); ++i)
         state.owns[i].left = state.owns[i].left > 0 ? 1 : 0;
+    for (std::size_t i = 0; i < state.drops.size(); ++i)
+        state.drops[i].left = state.drops[i].left > 0 ? 1 : 0;
     for (std::size_t i = 0; i < state.downs.size(); ++i)
         state.downs[i].seconds = 0;
     for (std::size_t i = 0; i < state.advice.size(); ++i)
@@ -476,6 +505,14 @@ void tell(double time)
             const std::string text = bookText(player->getTeam());
             if (!text.empty())
                 enqueue(player->getId(), text, kBookBlock);
+        }
+        if (reader.answers && (reader.rides != drops::stamp() || reader.ridesOf != player->getTeam()))
+        {
+            const std::string text = drops::told(player->getTeam());
+            if (!text.empty() || reader.ridesOf)                        // also that he is now where there is only the one of the original
+                enqueue(player->getId(), text.empty() ? std::string("v 1\n") : text, drops::kRidesBlock);
+            reader.ridesOf = reader.ridesOf || !text.empty() ? player->getTeam() : 0;
+            reader.rides = drops::stamp();
         }
         if (!reader.answers || time - reader.sent < kSends)
             continue;
@@ -590,16 +627,25 @@ public:
         }
         else
         {
-            const std::string& name = gameLogic->getTeamDropVehicle(team);
-            if (name.empty() || !world::objectTemplateManager->getTemplate(name) || gameLogic->getNumDropVehiclesForTeam(team) <= 0)
+            drops::Answer first;            // of the vehicles that can fall, the one that is ready, or will be next
+            if (drops::nearest(team, first) < 0 || gameLogic->getNumDropVehiclesForTeam(team) <= 0)
                 return;
             answer.whole = waitOf(team, AssetVehicle, kDropEvery) * waitTimes(side.reach);
             answer.left = answer.whole - static_cast<float>(time - side.vehicleAt);
             ready = answer.left <= 0.0f;
             if (tools->getDropVehicleCount() >= gameLogic->getNumDropVehiclesForTeam(team))
             {
-                answer.why = "empty";
+                answer.why = drops::plain(team) ? "empty" : "there";
                 return;
+            }
+            if (!first.ready)
+            {
+                answer.why = first.why;
+                if (std::string(first.why) != "cooldown")
+                    return;
+                answer.whole = first.left > answer.left ? first.whole : answer.whole;
+                answer.left = std::max(first.left, answer.left);
+                ready = false;
             }
         }
         answer.left = std::max(answer.left, 0.0f);
@@ -608,8 +654,38 @@ public:
         answer.why = lost ? isCut(team, post) ? "flag" : "destroyed" : away ? "far" : ready ? "" : "cooldown";
     }
 
-    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& notches, int squad, int heading)
+    virtual void rides(int team, std::vector<Ride>& all)
     {
+        all.clear();
+        for (int i = 0; i < static_cast<int>(drops::of(team).size()); ++i)
+        {
+            const drops::Answer answer = drops::answerOf(team, i);
+            Ride one;
+            one.vehicle = drops::of(team)[i].vehicle;
+            one.kind = matchrules::kindOfRide(one.vehicle, world::objectTemplateManager->getTemplate(one.vehicle));
+            one.ready = answer.ready;
+            one.remain = answer.remain;
+            all.push_back(one);
+        }
+    }
+
+    virtual std::string wishOf(int team, int squad)
+    {
+        if (!isTeam(team))
+            return std::string();
+        const std::map<int, std::string>::const_iterator found = s_wishes[team - 1].find(squad);
+        return found == s_wishes[team - 1].end() ? std::string() : found->second;
+    }
+
+    virtual const char* useAsset(int team, int asset, const Vec3& place, const std::vector<int>& set, int squad, int heading, const std::vector<route::Place>& way, const std::string& pick)
+    {
+        const std::vector<int> notches = way.empty() && isTeam(team) && asset >= 0 && asset < static_cast<int>(book().all().size()) ? stillOf(book().all()[asset], set) : set;
+        Vec3 at = place;
+        if (way.size() > 1 && asset >= 0 && asset < static_cast<int>(book().all().size()))      // a loop begins behind its first corner
+        {
+            const std::vector<route::Place> line = route::legs(way, route::endOf(wordOf(book().all()[asset], notches, "path", "still")));
+            at = Vec3{ line.front().x, place.y, line.front().z };
+        }
         if (isTeam(team) && asset >= 0 && asset < static_cast<int>(book().all().size()) && book().all()[asset].safe > 0.0f && nearBase(3 - team, at, book().all()[asset].safe))
             return "base";                  // for a commander who is a bot as well
         if (isTeam(team) && asset >= kAssets && shipFlies(team, asset))
@@ -618,9 +694,16 @@ public:
         assetOf(team, asset, answer);
         if (!answer.ready)
             return answer.why;
+        if (asset == AssetVehicle && !pick.empty())
+        {
+            const drops::Answer one = drops::answerOf(team, drops::placeOf(drops::of(team), pick));
+            if (!one.ready)
+                return one.why;
+        }
+        drops::wants(team, asset == AssetVehicle ? pick : std::string());
         const AssetSheet& sheet = book().all()[asset];
         const bool flies = sheet.kind == KindRecon || sheet.kind == KindJam;
-        choose(team, notches, sheet.follow > 0.0f && squad > 0 && squad < 10 ? squad : 0, heading);
+        choose(team, notches, sheet.follow > 0.0f && squad > 0 && squad < 10 ? squad : 0, heading, way);
         const char* const why = asset < kAssets ? useOriginal(team, asset, at) : sheet.kind == KindReinforce ? openLanding(team, sheet, notches, at, squad)
                               : sheet.kind == KindAircraft ? sendShip(team, asset, sheet, notches, at, squads()->getCommander(team))
                               : flies ? takeOff(team, asset, sheet, notches, at, chosenSquad(team)) : begin(team, sheet, notches, at, squads()->getCommander(team));
@@ -629,6 +712,7 @@ public:
         else if (why && std::string(why) == "enemies")
             bar(team, asset, kTurnsBack);       // nobody finds out where they are by asking for a landing here and there
         choose(team, std::vector<int>());       // it was for this one alone
+        drops::wants(team, std::string());
         return why;
     }
 
@@ -831,6 +915,13 @@ public:
                 refuse(player, orderName(one.kind), no);
             return no;
         }
+        if (good && one.kind == OrderWish && player >= 0)
+        {
+            const char* const no = wish(player, one);
+            if (no)
+                refuse(player, orderName(one.kind), no);
+            return no;
+        }
         if (!s_serves)
             return "nobody";                // it is the AI that listens
         const char* const why = !good ? "nonsense" : judge(player, team, one);
@@ -924,10 +1015,53 @@ private:
         }
         else if (!order.hasPlace && asset != AssetScan)
             return "place";
-        if (order.hasPlace && !isInside(at))
+        if (order.hasPlace && !(order.way.empty() ? isInside(at) : isOver(at.x, at.z)))
             return "place";
+        if (!order.way.empty())
+        {
+            if (order.follows > 0 || !canRoute(sheet) || route::endOf(wordOf(sheet, order.notches, "path", "still")) == route::Still)
+                return "place";
+            for (const route::Place& one : order.way)
+                if (!isOver(one.x, one.z))
+                    return "place";
+        }
         s_sides[team - 1].gesture = now();
-        return useAsset(team, asset, at, order.notches, order.follows, order.heading);
+        const char* const no = useAsset(team, asset, at, order.notches, order.follows, order.heading, order.way, order.pick);
+        for (int squad = 1; !no && asset == AssetVehicle && squad <= 9; ++squad)      // who has asked for one there has it now
+        {
+            ISquadInfo* const info = squads()->getSquadInfo(team, squad);
+            const SquadOrder* const asked = info && info->getIsAccepted(static_cast<SquadOrderType>(2), static_cast<OrderType>(2)) ? info->getRequest(static_cast<SquadOrderType>(2)) : 0;
+            if (asked && std::hypot(asked->points[0].x - at.x, asked->points[0].z - at.z) < 60.0f)
+                answered(team, squad, asset);
+        }
+        return no;
+    }
+
+    // Which vehicle his squad would like: the request itself is that of the game, which knows one alone.
+    static const char* wish(int player, const Order& order)
+    {
+        world::IPlayer* const who = playerOf(player);
+        const int team = isPlayer(who) ? who->getTeam() : 0, his = isTeam(team) ? who->getSquadId() : 0;
+        if (his <= 0 || !who->getIsSquadLeader())
+            return "rank";
+        if (!s_readers[player].allowance.spend(now()))
+            return "rate";
+        const int place = drops::placeOf(drops::of(team), order.pick);
+        if (!order.pick.empty() && place < 0)
+            return "none";
+        if (order.pick.empty())
+            s_wishes[team - 1].erase(his);
+        else
+            s_wishes[team - 1][his] = drops::of(team)[place].vehicle;
+        return 0;
+    }
+
+    // Over the land of the level: what flies may leave the combat area for a while.
+    static bool isOver(float x, float z)
+    {
+        world::IHeightmapCluster* const land = static_cast<world::IHeightmapCluster*>(world::heightmapCluster);
+        const float half = land ? 0.5f * static_cast<float>(land->getWorldSize()) : 0.0f;
+        return half > 0.0f ? std::fabs(x) <= half && std::fabs(z) <= half : isInside(Vec3{ x, 0.0f, z });
     }
 
     // The bases that cannot be taken: nothing falls into them.
@@ -1069,6 +1203,8 @@ void follow()
         readAgainAssets();
     if (s_anew)
     {
+        for (int i = 0; i < kTeams; ++i)
+            s_wishes[i].clear();
         bookOfLevel();                      // docs/command-assets.md
         usesAnew(time);
         for (std::map<int, Reader>::iterator it = s_readers.begin(); it != s_readers.end(); ++it)
@@ -1232,7 +1368,7 @@ void received(int connection, const unsigned char* data, unsigned int size)
     std::istringstream in(std::string(reinterpret_cast<const char*>(data), size));
     std::string line;
     for (int lines = 0; lines < 32 && std::getline(in, line); ++lines)
-        if (!line.empty() && line.compare(0, 5, "hello") != 0 && (listens || line.compare(0, 6, "asset ") == 0))
+        if (!line.empty() && line.compare(0, 5, "hello") != 0 && (listens || line.compare(0, 6, "asset ") == 0 || line.compare(0, 5, "wish ") == 0))
             desk()->order(connection, 0, line);
 }
 

@@ -255,6 +255,30 @@ inline float strikeWorth(const StrikeFacts& in, const StrikeRules& rules)
     return (in.held * 0.9f + passing * 0.3f + in.vehicles * 0.6f) * fresh * (in.asked ? 1.5f : 1.0f);
 }
 
+// docs/command-assets.md. Which of the vehicles that can fall serves a squad best: one that takes all of them along, and something with a gun where armour of the enemy is about.
+struct FallFacts
+{
+    int men = 1;                            // of the squad
+    int armour = 0;                         // vehicles of the enemy known near there
+};
+inline float fallWorth(const std::string& kind, int remain, const FallFacts& facts)
+{
+    struct Known { const char* kind; float seats, against, always; };                   // against: what it is worth more where armour is about
+    static const Known all[] = { { "tank", 2.0f, 1.7f, 0.1f }, { "apc", 6.0f, 0.7f, 0.2f }, { "jeep", 4.0f, -0.2f, 0.1f }, { "antiair", 2.0f, 0.0f, -0.3f },
+        { "attackHelicopter", 2.0f, 0.9f, -0.6f }, { "helicopter", 6.0f, -0.1f, -0.6f }, { "jet", 1.0f, 0.4f, -1.2f }, { "boat", 4.0f, 0.0f, -2.0f }, { "artillery", 1.0f, 0.0f, -1.0f } };
+    float seats = 3.0f, against = 0.0f, always = 0.0f;
+    for (const Known& one : all)
+        if (kind == one.kind)
+        {
+            seats = one.seats;
+            against = one.against;
+            always = one.always;
+        }
+    const float men = static_cast<float>((std::max)(1, facts.men));
+    const float few = remain > 0 && remain <= 1 && !facts.armour && against > 0.5f ? 0.8f : 0.0f;       // the last tank of the round is for when it is needed
+    return (std::min)(men, seats) / men + always + (facts.armour ? against : 0.0f) - few;
+}
+
 // docs/command-assets.md. One trailer, one craft in the air at a time: to look, or to blind them. Of the fight of one squad.
 struct FlightFacts
 {
@@ -265,6 +289,32 @@ struct FlightFacts
 
 // The less one knows there the more there is to see.
 inline float lookWorth(const FlightFacts& in) { return (in.takes ? 0.7f : 0.3f) + (in.engaged ? 0.3f : 0.0f) - 0.08f * in.known; }
+
+// Along what way a drone looks that can fly along one (Game/Command/Route.h): from a squad to where it goes, as long as that is well ahead of it, and there it stays; or to
+// and fro between two places that ours are both on their way to. Fewer than two places: it stays where it is, for who fights there needs it there.
+struct WayFacts
+{
+    Vec3  squad = {0.0f, 0.0f, 0.0f}, place = {0.0f, 0.0f, 0.0f};
+    float metres = 0.0f;                    // to go
+    bool  engaged = false;
+    bool  other = false;                    // there is another place worth a look
+    Vec3  second = {0.0f, 0.0f, 0.0f};
+    float reach = 660.0f;                   // metres that it can fly
+};
+inline std::vector<Vec3> lookWay(const WayFacts& in, bool& back)
+{
+    std::vector<Vec3> all;
+    back = false;
+    if (in.engaged)
+        return all;
+    const float apart = flat(in.place, in.second);
+    back = in.other && apart > 120.0f && 2.0f * apart <= 0.8f * in.reach;
+    if (!back && !(in.metres > 120.0f && flat(in.squad, in.place) > 80.0f && flat(in.squad, in.place) < 0.6f * in.reach))
+        return all;
+    all.push_back(back ? in.place : in.squad);
+    all.push_back(back ? in.second : in.place);
+    return all;
+}
 
 // Their maps go dark where one knows them to be, just before ours come: not for one man, nor long before.
 inline float blindWorth(const FlightFacts& in)

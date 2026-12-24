@@ -352,6 +352,47 @@
 					<div class="whole ruleNote" data-if="ruleTab == 'match' &amp;&amp; modeHelp != ''">{{modeHelp}}</div>
 					<div class="whole ruleNote" data-if="ruleTab == 'bots'">{{ 'rule.botsNote' | t }}</div>
 					<div class="whole ruleNote" data-if="ruleTab == 'command'">{{ 'rule.commandNote' | t }}</div>
+					<!-- what falls for the commander of each side -->
+					<div class="whole falls" data-if="ruleTab == 'command'">
+						<div class="fallFold" data-class-open="dropFolds" data-event-click="dropFold()">
+							<div class="grow"><div class="ruleTitle">{{ 'drop.title' | t }}</div><div class="fallTold">{{ 'drop.about' | t }}</div></div>
+							<div class="fallSum" data-class-own="dropAny">{{dropSum}}</div>
+							<div class="fallArrow"></div>
+						</div>
+						<div class="fallBody" data-if="dropFolds">
+						<div class="chips"><div class="cell"><div class="chip" data-class-chosen="dropSide == 1" data-event-click="dropShow(1)">{{dropFirst}}</div></div><div class="cell"><div class="chip" data-class-chosen="dropSide == 2" data-event-click="dropShow(2)">{{dropSecond}}</div></div></div>
+						<div class="ruleNote">{{ 'drop.note' | t }}</div>
+						<div class="fall" data-for="one : drops" data-class-open="one.open">
+							<div class="fallTop" data-event-click="dropOpen(it_index)">
+								<div class="fallIcon" data-style-decorator="one.icon"></div>
+								<div class="grow">
+									<div class="fallLine"><div class="ruleTitle">{{one.name}}</div><div class="fallTag" data-if="one.first">{{ 'drop.tag' | t }}</div></div>
+									<div class="fallTold">{{one.told}}</div>
+								</div>
+								<div class="listMove" data-class-off="one.first" data-event-click="dropUp(it_index)">▲</div>
+								<div class="savedDrop" data-event-click="dropOut(it_index)">×</div>
+								<div class="fallArrow"></div>
+							</div>
+							<div class="fallSets" data-if="one.open">
+								<div class="fallSet" data-for="set, s : one.sets"><div class="grow">{{set.name}}</div><div class="arrow" data-class-end="set.first" data-event-click="dropSet(it_index, s, -1)">‹</div><div class="fallValue" data-class-own="set.own">{{set.value}}</div><div class="arrow" data-class-end="set.last" data-event-click="dropSet(it_index, s, 1)">›</div></div>
+							</div>
+						</div>
+						<div class="ruleNote fallNone" data-if="drops.size == 0">{{ 'drop.none' | t }}</div>
+						<div class="ruleLine" data-if="drops.size &gt; 0">
+							<div class="ruleName"><div class="ruleTitle">{{ 'drop.together' | t }}</div><div class="ruleAdvice met">{{ 'drop.together.about' | t }}</div></div>
+							<div class="arrow" data-event-click="dropMany(-1)">‹</div><div class="fallValue">{{dropTogether}}</div><div class="arrow" data-event-click="dropMany(1)">›</div>
+						</div>
+						<div class="ruleButtons">
+							<div class="button small" data-class-chosen="dropAdds" data-event-click="dropMore()">{{ 'drop.add' | t }}</div>
+							<div class="button small" data-class-off="!dropOwn" data-event-click="dropBack()">{{ 'drop.back' | t }}</div>
+						</div>
+						<div class="fallOffers" data-if="dropAdds">
+							<div class="fallOffer" data-for="one : dropOffers" data-event-click="dropAdd(it_index)"><div class="fallIcon" data-style-decorator="one.icon"></div><div class="grow"><div class="fallName">{{one.name}}</div><div class="fallTold">{{one.kind}}</div></div></div>
+							<div class="button small" data-if="!dropAll" data-event-click="dropEvery()">{{ 'drop.all' | t }}</div>
+							<div class="ruleNote" data-if="dropReads">{{ 'drop.reads' | t }}</div>
+						</div>
+						</div>
+					</div>
 					<div class="whole" data-if="ruleTab == 'list'">
 						<div class="ruleNote">{{ 'list.note' | t }}</div>
 						<div class="savedMatch" data-for="one : list">

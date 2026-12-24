@@ -1268,6 +1268,8 @@ modernmenu::SpawnScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     now.jammed = now.alive && command::state().jam.map;
     if (now.jammed)
         now.people.clear();                     // his map in the HUD shows him nobody, either
+    else
+        commanding::airNow(now.air);
     now.mayEnd = player->getIsAlive();
     now.mayRoam = !player->getIsAlive() && s.died && serverInfo && serverInfo->m_block.allowFreeCam;       // not before he has been in the match
     now.mayClose = player->getIsAlive() || s.died || s.asked;       // before his first life there is nothing behind the page to go back to

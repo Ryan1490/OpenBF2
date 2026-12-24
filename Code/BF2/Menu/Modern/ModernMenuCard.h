@@ -4,6 +4,7 @@
 #define MENU_MODERN_CARD_H
 
 #include "ModernMenuGame.h"
+#include "../../Game/Command/Route.h"
 
 #include <RmlUi/Core.h>
 
@@ -87,7 +88,7 @@ struct ShownPerson                          // on the page of his squad: where t
 // limit: a line alone; foe: what the enemy jams, about there; drone: it looks, and its beam goes round; fire: shells fall there; gone: it fades away
 struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none"; bool limit = false, jam = false, foe = false, drone = false, fire = false, land = false, ship = false, gone = false, cone = false, pulse = false, steady = false; };
 
-struct ShownWay { Rml::String path, left, top, label; int step = 0; bool faint = false, thin = false, lit = false; };      // left, top: of the label, in its middle
+struct ShownWay { Rml::String path, left, top, label; int step = 0; bool faint = false, thin = false, lit = false, air = false, never = false, plan = true, marked = false; };      // left, top: of the label, in its middle
 
 // Where something on the map was, is shown now and is going to be, in parts of the map: the match is looked at a few times in a second, and drawn with every picture.
 struct Glide
@@ -104,7 +105,7 @@ struct Glide
     double aside[2] = { 0.0, 0.0 };
 };
 
-struct ShownMark { Rml::String left, top, icon = "none", label, wide = "0%", ringLeft = "0%", ringTop = "0%"; int step = 0; bool ringed = false, faint = false; };
+struct ShownMark { Rml::String left, top, icon = "none", label, wide = "0%", ringLeft = "0%", ringTop = "0%"; int step = 0; bool ringed = false, faint = false, air = false; };
 
 struct ShownLine                            // of the grid
 {
@@ -128,6 +129,9 @@ public:
     void places(const std::vector<SpawnPlace>& places, int chosen, const std::function<void(int group)>& choose);
     void people(const std::vector<CardPerson>& people);
     void rings(const std::vector<CardRing>& rings);
+    void air(const std::vector<CardRing>& rings);           // likewise on the maps of who does not command, as he wants to have it: their labels, and the ways that they fly along
+    static void waysOf(const CardRing& ring, std::vector<CardWay>& ways);          // what is still ahead of it
+    static void wayOf(const std::vector<dice::hfe::command::route::Place>& line, bool never, bool marked, std::vector<CardWay>& ways);
     void labels(Rml::Element& sheet);               // of those: in the frame, and none on another
     double tools() const;                           // how much of the frame is covered at its upper edge, in pixels
     void placing(bool on);                  // a press is meant for a place, and not for what is drawn there
@@ -164,7 +168,7 @@ public:
     int pickedFlag() const { return m_pick; }           // the one that is told about, -1: none
     void tells(const std::vector<std::pair<std::string, std::string>>& facts);      // what the page knows of it, above the rest
     // What is drawn, each with a setting "card.<name>" or, on that map, "chief.<name>". From Stock on they are only his to choose.
-    enum Layer { Hatching, Grid, Names, Inset, Vehicles, Light, Later, Assets, Guns, Delays, Poles, Reach, People, Stock, Orders, Soldiers, Rides, Enemies, Cross, LayerCount };
+    enum Layer { Hatching, Grid, Names, Inset, Vehicles, Light, Later, Assets, Guns, Delays, Poles, Reach, People, Stock, Orders, Soldiers, Rides, Enemies, Cross, Air, Ways, LayerCount };
     bool shows(Layer layer) const { return howOf(layer) == '1' || (howOf(layer) == '2' && m_close); }
 
 private:

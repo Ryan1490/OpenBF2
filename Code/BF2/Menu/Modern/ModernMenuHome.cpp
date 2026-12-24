@@ -92,7 +92,8 @@ Home::Home(Rml::Context& context, Game& game, Text text, std::function<void()> o
           return found;
       }),
       m_career(game, m_text),
-      m_rules(m_setup, m_matches, m_text)
+      m_rules(m_setup, m_matches, m_text),
+      m_drops(m_setup, m_matches, m_text)
 {
     bind();
 }
@@ -146,6 +147,12 @@ void Home::bind()
     model.Bind("tabArsenal", &m_tabArsenal);
     model.Bind("tabCommand", &m_tabCommand);
     m_rules.bind(model, [this](bool click) {
+        if (click)
+            m_game.sound("buttonPress");
+        m_next = 0.0;
+    });
+    m_drops.rides([this](bool& done) -> const std::vector<CardRide>& { return m_game.ridesOfMod(done); });
+    m_drops.bind(model, [this](bool click) {
         if (click)
             m_game.sound("buttonPress");
         m_next = 0.0;
@@ -395,6 +402,7 @@ void Home::bind()
     m_model = model.GetModelHandle();
     m_card.use(m_model);
     m_rules.use(m_model);
+    m_drops.use(m_model);
     m_spawn.use(m_model);
     m_squad.use(m_model);
     m_arsenal.use(m_model);
@@ -435,6 +443,7 @@ void Home::opened(Page page)
         m_card.side(0);
         m_card.places(std::vector<SpawnPlace>(), 0, std::function<void(int)>());
         m_card.people(std::vector<CardPerson>());
+        m_card.air(std::vector<CardRing>());
         m_card.jammed(false);
     }
     if (page == Page::Squad)
@@ -732,7 +741,7 @@ void Home::accept()
     else if (m_page == Page::Round)
         roundReady();
     else if (comesIn(m_page))
-        m_spawn.sends() ? void() : m_spawn.go(true);
+        (m_page == Page::Command && m_command.departs()) || m_spawn.sends() ? void() : m_spawn.go(true);
     else if (m_page != Page::Home)
         return;
     else if (m_view == "login")
@@ -1046,7 +1055,8 @@ void Home::refreshPlay()
     const double time = Rml::GetSystemInterface()->GetElapsedTime();
     if (m_rules.types())
         type("configName");
-    if (m_rules.changed())
+    m_drops.show(card.get(), sides, m_view == "play" && m_rules.tab() == "command");
+    if (int(m_rules.changed()) | int(m_drops.changed()))            // both, whatever the first says
         m_keepAt = time + 1.0;
     else if (m_keepAt > 0.0 && time > m_keepAt)
         keepMatches();

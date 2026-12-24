@@ -90,6 +90,15 @@ and 1.4 times as far on 2 km. These numbers are those of AIX, which sets 1.2 and
 players. A layout that sets ranges itself is advised 1.0: ranges set weapon by weapon say more than one factor for all, so they are
 worth keeping. The factor of the page multiplies what they give.
 
+## Vehicles of the commander
+
+*Commander*, *Dropped vehicles*: which vehicles the commander of each side can let fall (`docs/command-assets.md`, *Vehicles*). The list begins with what the scripts of the map give. Each can be taken out, moved to the
+front, and set: its time, how many in a round and at the same time, not before, with how many players. *Add a vehicle* offers those of the map, those of that side first, and then every vehicle of the mod.
+What is changed is for this match and is remembered for that map, with its bots; *As on the map* takes it back. A side with an empty list has no vehicles. The rule *Vehicles* goes before it: without tanks none falls either.
+
+It is one word at the end of the line of a match in `OpenBF2Matches.txt`, with the name of the map (`write` and `matchOf` in `Game/Command/DropList.h`); on another map it says nothing. `matchrules::plan` hands it to the
+server, and `drops::levelRan` puts it in the place of what the map has said, once its scripts have run. The page is `ModernMenuDrops`.
+
 ## Several maps
 
 A list of layouts that follow each other, up to 64 on each side, kept in the same file (`list` lines, `shuffled`). Each entry has all of its own

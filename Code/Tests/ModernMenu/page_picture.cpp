@@ -10,6 +10,7 @@
 #include <windows.h>
 #include <d3d9.h>
 
+#include "../../BF2/Menu/Modern/ModernMenuWords.h"
 #include "../../BF2/RendDX9/PageFade.h"
 #include "../../BF2/RendDX9/SoftBackground.h"
 #include "../../BF2/Game/Career/Awards.h"
@@ -27,6 +28,7 @@
 #include <cstdlib>
 #include <map>
 #include <set>
+#include <sstream>
 
 namespace graphics = dice::hfe::graphics;
 
@@ -501,6 +503,24 @@ public:
     // Out of the level's own scripts, in @server/<level> of PAGE_GAME_FILES: tweak/<vehicle>.tweak beside them.
     std::string leaving(std::string& level, int& percent) override { level = "Dalian Plant"; percent = 15; return "leave.menu"; }
     int standard(const std::string& rule) override { return rule == "downTime" ? 12 : 1; }
+    std::vector<modernmenu::CardRide> everything;
+    const std::vector<modernmenu::CardRide>& ridesOfMod(bool& done) override
+    {
+        static const char* const all[][3] = { { "rutnk_t90", "T-90", "tank" }, { "gbtnk_challenger", "Challenger 2", "tank" }, { "apc_btr90", "BTR-90", "apc" }, { "gbapc_warrior", "Warrior", "apc" },
+            { "jep_mec_paratrooper", "GAZ-3937 Vodnik", "jeep" }, { "gbjep_landrover", "Land Rover", "jeep" }, { "ahe_havoc", "Mi-28 Havoc", "attackHelicopter" }, { "chhe_z8", "Z-8", "helicopter" } };
+        done = everything.size() >= 8;
+        if (!done && shown)
+        {
+            modernmenu::CardRide one;
+            one.vehicle = all[everything.size()][0];
+            one.name = all[everything.size()][1];
+            one.kind = all[everything.size()][2];
+            for (const modernmenu::CardRide& ride : shown->rides)
+                one.icon = ride.kind == one.kind ? ride.icon : one.icon;
+            everything.push_back(one);
+        }
+        return everything;
+    }
     std::shared_ptr<const modernmenu::MapCard> card(const modernmenu::GameSetup& chosen) override
     {
         modernmenu::GameSetup setup = chosen;
@@ -511,7 +531,13 @@ public:
             return shown;
         const auto whole = [this](const std::string& path) { std::string data; return readFile(path, data) ? data : std::string(); };
         modernmenu::CardFiles from;
-        from.level = [&](const std::string& path) { return whole("@server/" + setup.map + "/" + path); };
+        from.level = [&](const std::string& path) {
+            std::string text = whole("@server/" + setup.map + "/" + path);
+            if (const char* const lines = path == "Init.con" ? std::getenv("PAGE_DROP_LINES") : 0)          // "gameLogic.addTeamDropVehicle 2 ustnk_m1a2;..."
+                for (const std::string& one : modernmenu::cut(lines, ';'))
+                    text += "\n" + one;
+            return text;
+        };
         from.game = whole;
         from.tweak = [&](const std::string& vehicle) { return whole("tweak/" + vehicle + ".tweak"); };
         from.picture = [&](std::string path) {
@@ -623,6 +649,8 @@ public:
     bool commandShips = false;                          // something flies for him and shoots
     bool commandRanges = false;                         // the dials of the engine, that go by the wheel
     std::string commandLooks;                           // how his drone does so: "cone", "pulse", "steady"
+    std::string commandRoute;                           // how the dial of its way stands: "once", "back", "loop"
+    bool commandFlies = false;                          // it flies along one
     bool lives = false;                                 // a full match, in which everybody goes somewhere: what the pages cost while it does
     static double seconds()
     {
@@ -792,17 +820,45 @@ public:
             now.assets[0].dials = { range("shells", 1, 60, 1, 0.4, 2.7, 21), range("radius", 15, 150, 5, 1.4, 1, 50), range("rhythm", 0.5, 6, 0.5, 1.2, 0.9, 1.5) };
             now.assets[0].wait = 30.0;
             now.assets[0].radius = 50.0;
-            now.assets[1].dials = { words("mode", { "sweep", "cone", "pulse", "steady" }, { 1, 1, 0.8, 2 }), range("radius", 40, 300, 10, 0.5, 2.6, 100), range("duration", 10, 90, 5, 0.5, 2.4, 35),
+            now.assets[1].dials = { words("mode", { "sweep", "cone", "pulse", "steady" }, { 1, 1, 0.8, 2 }), words("path", { "still", "once", "back", "loop" }, { 1, 1.3, 1.3, 1.3 }), range("radius", 40, 300, 10, 0.5, 2.6, 100), range("duration", 10, 90, 5, 0.5, 2.4, 35),
                                     words("targets", { "all", "foot", "ground", "air" }, { 1, 0.8, 0.8, 0.8 }) };
             now.assets[1].left = now.assets[1].running = 0;
             now.assets[1].wait = 25.0;
             now.assets[1].runsFirst = true;
             now.assets[1].radius = 100.0;
             now.assets[1].follow = 1.5;
+            now.assets[1].speed = 22.0;
+            now.assets[1].dials[1].start = commandRoute == "once" ? 1 : commandRoute == "back" ? 2 : commandRoute == "loop" ? 3 : 0;
+            now.assets[1].dials[3].own = 30.0;
             now.assets[2].left = 0;
             now.assets[2].dials = { range("duration", 4, 40, 1, 0.6, 2.8, 10) };
             now.assets[2].wait = 20.0;
             now.assets[2].runsFirst = true;
+        }
+        if (commandRides)                       // the vehicles that a map lets fall, one of each state
+        {
+            static const struct { const char* vehicle; const char* name; const char* icon; const char* why; int left, remain, there; } all[] = {
+                { "usjep_hmmwv", "HMMWV", "jeep", "", 0, -1, 1 }, { "usapc_lav25", "LAV-25", "APC", "", 0, 3, 0 }, { "ustnk_m1a2", "M1A2 Abrams", "Tank", "cooldown", 134, 1, 0 },
+                { "usaav_m6", "M6 Linebacker", "AAVehicle", "there", 0, 1, 1 }, { "ustnk_m1a1", "M1A1", "Tank", "empty", 0, 0, 0 } };
+            for (const auto& one : all)
+            {
+                modernmenu::CommandRide ride;
+                ride.vehicle = one.vehicle;
+                ride.name = one.name;
+                ride.icon = std::string("game:Menu/HUD/Texture/Ingame/Vehicles/Icons/Minimap/mini_") + one.icon + ".dds";
+                ride.why = one.why;
+                ride.left = one.left;
+                ride.remain = one.remain;
+                ride.there = one.there;
+                for (modernmenu::CommandAsset& asset : now.assets)
+                    if (asset.number == modernmenu::CommandAsset::Vehicle)
+                    {
+                        asset.left = asset.running = 0;
+                        asset.damage = 0;
+                        asset.dials.clear();
+                        asset.rides.push_back(ride);
+                    }
+            }
         }
         now.jammed = commandDark;
         if (lives)
@@ -966,6 +1022,11 @@ public:
             ring.tone = "foe";
             ring.what.clear();
             ring.squad = ring.seconds = 0;
+        }
+        if (commandFlies && ring.tone == "drone")
+        {
+            ring.way = { { -160.0, 60.0 }, { 40.0, -70.0 }, { 190.0, -60.0 }, { 260.0, 160.0 } };
+            ring.end = commandRoute.empty() ? "once" : commandRoute;
         }
         if (!commandLooks.empty() && ring.tone == "drone")
         {
@@ -1317,6 +1378,7 @@ public:
         }
         return now;
     }
+    bool commandRides = false;
     int fieldTurns = 0;                         // 1: a leader has opened the wheel of the orders, 2: a commander
     modernmenu::FieldWheel fieldWheel() override
     {
@@ -1344,6 +1406,26 @@ public:
             one.name = name;
             one.left = left[i++];
             now.meansOf.push_back(one);
+        }
+        if (commandRides)                       // the mouse is on the vehicles
+        {
+            now.deed = -1;
+            now.means = 3;
+            now.x = 0.94;
+            now.y = 0.68;
+            int k = 0;
+            for (const modernmenu::CommandAsset& asset : commandScreen().assets)
+                for (const modernmenu::CommandRide& ride : asset.rides)
+                {
+                    modernmenu::FieldRide one;
+                    one.name = ride.name;
+                    one.icon = ride.icon;
+                    one.why = ride.why;
+                    one.left = ride.left;
+                    one.remain = ride.remain;
+                    one.on = k++ == 1;
+                    now.rides.push_back(one);
+                }
         }
         now.kind = "flag2";
         now.target = "Reactors";
@@ -1430,6 +1512,18 @@ public:
         now.mayEnd = spawnAlive || spawnDown;
         now.mayRoam = !now.mayEnd;
         now.jammed = commandDark && spawnAlive;
+        if (commandFlies)
+        {
+            modernmenu::CardRing ring;
+            ring.x = 60.0;
+            ring.z = -72.0;
+            ring.metres = 100.0;
+            ring.tone = "drone";
+            ring.seconds = 22;
+            ring.way = { { -160.0, 60.0 }, { 40.0, -70.0 }, { 190.0, -60.0 }, { 260.0, 160.0 } };
+            ring.end = commandRoute.empty() ? "once" : commandRoute;
+            now.air.push_back(ring);
+        }
         now.mayClose = true;
         now.alone = spawnByItself;
         for (int i = 0; i < 9; ++i)
@@ -1764,6 +1858,16 @@ public:
         setup.mode = layoutMode;
         setup.size = layoutSize;
         return true;
+    }
+    void commandUse(int asset, double x, double z, const std::vector<int>& notches, int squad, int heading, const std::vector<std::pair<double, double>>& way) override
+    {
+        std::printf("uses %d at %.0f/%.0f, squad %d, heading %d, notches", asset, x, z, squad, heading);
+        for (const int one : notches)
+            std::printf(" %d", one);
+        std::printf(", way of %d:", static_cast<int>(way.size()));
+        for (const std::pair<double, double>& one : way)
+            std::printf(" %.0f/%.0f", one.first, one.second);
+        std::printf("\n");
     }
     int cameraVolume(int percent) override { return cameraLoud = percent < 0 ? cameraLoud : percent; }
     int cameraLoud = 70;
@@ -2116,6 +2220,7 @@ int main(int argc, char** argv)
         else if (action == "says") around.fieldSays = 2;
         else if (action == "hits") around.fieldHits = true;
         else if (action == "wheel") around.fieldTurns = 1;
+        else if (action == "rides") around.commandRides = true;
         else if (action == "message") around.fieldTalks = 1;
         else if (action == "radio") around.fieldTalks = 2;
         else if (action == "line") around.fieldTalks = 3;
@@ -2222,6 +2327,7 @@ int main(int argc, char** argv)
         else if (action.compare(0, 7, "preset=") == 0) game.choosePreset(with);
         else if (action.compare(0, 5, "move=") == 0) ui->mouseMove(x, y);
         else if (action.compare(0, 6, "click=") == 0) { ui->mouseMove(x, y); draw(1); ui->mouseButton(true); ui->mouseButton(false); }
+        else if (action.compare(0, 7, "rclick=") == 0) { ui->mouseMove(x, y); draw(1); ui->mouseButton(true, 1); ui->mouseButton(false, 1); }
         else if (action.compare(0, 5, "hold=") == 0)
         {
             ui->mouseMove(x, y);
@@ -2249,9 +2355,26 @@ int main(int argc, char** argv)
             ui->mouseButton(false);
             std::printf("slid to %.2f\n", game.slid);
         }
+        else if (action.compare(0, 6, "trace=") == 0)     // held down at the first place and drawn over the others, by a hand that trembles; "release" lets go
+        {
+            std::vector<int> all;
+            std::istringstream in(action.substr(6));
+            for (std::string one; std::getline(in, one, ':');)
+                all.push_back(std::atoi(one.c_str()));
+            ui->mouseMove(all[0], all[1]);
+            ui->mouseButton(true);
+            for (std::size_t i = 2; i + 1 < all.size(); i += 2)
+                for (int k = 1; k <= 30; ++k)
+                    ui->mouseMove(all[i - 2] + (all[i] - all[i - 2]) * k / 30 + (k % 3 - 1), all[i - 1] + (all[i + 1] - all[i - 1]) * k / 30 + (k % 2 ? 2 : -2));
+        }
+        else if (action == "release") ui->mouseButton(false);
         else if (action == "live") around.lives = true;
         else if (action == "ranges") around.commandRanges = true;
         else if (action.compare(0, 6, "looks=") == 0) around.commandLooks = with;
+        else if (action.compare(0, 6, "route=") == 0) around.commandRoute = with;
+        else if (action == "flies") around.commandFlies = true;
+        else if (action.compare(0, 5, "show=") == 0)       // "show=card.ways:1": as the list of the map sets it
+            around.shownAs[with.substr(0, with.find(':'))] = with.substr(with.find(':') + 1);
         else if (action.compare(0, 6, "ctrl=") == 0) ui->mouseWheel(static_cast<float>(std::atof(with.c_str())), true);
         else if (action == "check") checks = true;      // after everything from here on: nothing was forgotten in laying it out
         else if (action.compare(0, 6, "moves=") == 0)     // nothing, a pull of 90 frames in circles from there, then the wheel: what each frame costs

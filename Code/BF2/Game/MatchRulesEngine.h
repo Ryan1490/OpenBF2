@@ -28,6 +28,7 @@ struct Planned
     int         count;                  // of bots; -1: what the map says
     int         minutes, tickets;       // 0: no limit; percent
     bool        bots;
+    std::string drops;                  // the vehicles of the commanders, write() of Command/DropList.h; empty: as the map has them
 };
 void plan(const std::vector<Planned>& maps);
 void serverStarts();                    // just before the server tells the network its password
@@ -42,6 +43,9 @@ void levelScriptsRan();                 // after GamePlayObjects.con: a level ca
 int   serverStandard(Rule rule);        // seconds of DownTime or StartDelay in the server's own file; -1: another rule
 void  weightSides(float& one, float& two);                                                     // for the next bot
 bool  leavesOut(const std::string& vehicle, const world::IObjectTemplate* objectTemplate);     // not in this match
+std::string kindOfRide(const std::string& vehicle, const world::IObjectTemplate* objectTemplate);              // mapinfo::kindOf, by its name and by its files
+bool  removesRide(const std::string& vehicle, const world::IObjectTemplate* objectTemplate);   // likewise, for what a commander lets fall
+std::string dropsOfMatch();             // Planned::drops of the map that is being loaded
 float rangeShare();                                                                            // of what a bot's weapon reaches
 float delayShare(const std::string& vehicle, const world::IObjectTemplate* objectTemplate);    // of the time until it is back
 

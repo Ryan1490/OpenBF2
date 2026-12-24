@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] docs/command-assets.md. See AssetEngine.h.
 
 #include "AssetEngine.h"
+#include "DropVehicles.h"
 #include "Flights.h"
 #include "Landings.h"
 #include "Ships.h"
@@ -78,6 +79,7 @@ bool s_read = false, s_told = false;
 AssetUse s_uses[2][kMostAssets];
 std::vector<int> s_chosen[2];
 int s_heading[2] = { -1, -1 };
+std::vector<route::Place> s_way[2];
 int s_along[2] = { 0, 0 };
 bool s_old = false;
 double s_round = 0.0;
@@ -431,6 +433,7 @@ void usesAnew(double time)
         s_along[team] = 0;
     }
     s_round = time;
+    drops::roundBegins();
     flightsAnew();
     landingsAnew();
     shipsAnew();
@@ -452,12 +455,19 @@ double roundBegan() { return s_round; }
 
 int chosenHeading(int team) { return isTeam(team) ? s_heading[team - 1] : -1; }
 
-void choose(int team, const std::vector<int>& notches, int squad, int heading)
+const std::vector<route::Place>& chosenWay(int team)
+{
+    static const std::vector<route::Place> s_none;
+    return isTeam(team) ? s_way[team - 1] : s_none;
+}
+
+void choose(int team, const std::vector<int>& notches, int squad, int heading, const std::vector<route::Place>& way)
 {
     if (!isTeam(team))
         return;
     fit(team);
     s_heading[team - 1] = heading;
+    s_way[team - 1] = way;
     s_chosen[team - 1] = notches;
     s_along[team - 1] = squad;
 }
@@ -710,6 +720,7 @@ void bookReceived(const std::string& text)
 
 void bookLeaves()
 {
+    drops::leaves();
     if (!s_sheets.empty())
         ++s_number;
     s_sheets.clear();

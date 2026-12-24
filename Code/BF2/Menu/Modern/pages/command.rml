@@ -133,14 +133,19 @@
 		</div>
 		<div id="cmdTools" data-class-tight="cmdNarrow" data-if="cmdCommands &amp;&amp; !cmdLogOpen &amp;&amp; !planning &amp;&amp; !(cmdLooks &amp;&amp; cmdSheet)">
 			<div class="spawnCaption">{{ 'command.tools' | t }}</div>
-			<div class="cmdTool" data-for="one : cmdTools" data-class-armed="one.armed" data-class-off="one.off" data-class-runs="one.tone == 1" data-class-waits="one.tone == 2" data-class-lost="one.tone == 3" data-event-click="cmdTool(it_index)">
+			<div class="cmdAsset" data-for="one : cmdTools" data-class-open="one.open">
+			<div class="cmdTool" data-class-armed="one.armed" data-class-off="one.off" data-class-runs="one.tone == 1" data-class-waits="one.tone == 2" data-class-lost="one.tone == 3" data-event-click="cmdTool(it_index)">
 				<div class="cmdIcon" data-style-decorator="one.icon"></div>
 				<div class="grow"><div class="cmdToolLine"><div class="cmdToolName">{{one.name}}</div><div class="cmdKey" data-if="one.key != ''">{{one.key}}</div></div><div class="cmdToolTold">{{one.told}}</div></div>
 				<div class="cmdToolRail" data-if="one.tone == 1 || one.tone == 2"><div class="cmdToolPart" data-style-width="one.part"></div></div>
+				<div class="cmdUnfold" data-if="one.sets" data-event-click="cmdSets(it_index)"><div class="cmdArrow"></div></div>
 			</div>
-			<div id="cmdDials" data-if="cmdDials.size &gt; 0">
-				<div class="cmdDial" data-for="dial, d : cmdDials" data-class-many="dial.notches.size &gt; 3" data-event-mousescroll="cmdScroll(d)"><div class="cmdDialName">{{dial.name}}</div><div class="cmdNotch" data-if="dial.goes" data-event-click="cmdTurn(d, -1)">−</div><div class="cmdValue" data-if="dial.goes" data-class-own="dial.own">{{dial.value}}</div><div class="cmdNotch" data-if="dial.goes" data-event-click="cmdTurn(d, 1)">+</div><div class="cmdNotch" data-for="notch, n : dial.notches" data-class-on="notch.on" data-event-click="cmdDial(d, n)">{{notch.name}}</div></div>
-				<div class="cmdSoft">{{cmdCost}}</div>
+			<div class="cmdDials" data-if="one.open">
+				<div class="cmdSoft cmdHintLine" data-if="one.hint != ''">{{one.hint}}</div>
+				<div class="cmdRide" data-for="ride, r : one.rides" data-class-on="ride.on" data-class-off="ride.off" data-event-click="cmdRide(r)"><div class="cmdRideIcon" data-style-decorator="ride.icon"></div><div class="grow"><div class="cmdRideName">{{ride.name}}</div><div class="cmdSoft">{{ride.told}}</div></div><div class="cmdRideLeft" data-if="ride.left != ''">{{ride.left}}</div></div>
+				<div class="cmdDial" data-for="dial, d : one.dials" data-class-many="dial.notches.size &gt; 3" data-event-mousescroll="cmdScroll(d)"><div class="cmdDialName">{{dial.name}}</div><div class="cmdNotch" data-if="dial.goes" data-event-click="cmdTurn(d, -1)">−</div><div class="cmdValue" data-if="dial.goes" data-class-own="dial.own">{{dial.value}}</div><div class="cmdNotch" data-if="dial.goes" data-event-click="cmdTurn(d, 1)">+</div><div class="cmdNotch" data-for="notch, n : dial.notches" data-class-on="notch.on" data-event-click="cmdDial(d, n)">{{notch.name}}</div></div>
+				<div class="cmdSoft" data-if="one.cost != ''">{{one.cost}}</div>
+			</div>
 			</div>
 		</div>
 		<div id="cmdSites" data-if="cmdSites.size &gt; 0 &amp;&amp; !cmdLogOpen &amp;&amp; !planning &amp;&amp; !(cmdLooks &amp;&amp; cmdSheet)">
