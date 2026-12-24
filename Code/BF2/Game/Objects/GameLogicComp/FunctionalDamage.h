@@ -220,15 +220,15 @@ struct Profile {
         return -1;
     }
 };
-// The systems and parts whose failure shows outside the vehicle: a sound, an effect, the noise and the smoke
-// of its engine. One bit each.
-struct Outside { unsigned systems=0,parts=0; };
+// The systems and parts whose failure shows outside the vehicle, one bit each. What moves it and its lights always
+// do: whoever watches it computes its motion between two messages and needs the same power as the server. A jammed
+// turret or a dead gun only do with a sound or an effect of their own.
+struct Outside { unsigned systems=(1u<<Motor)|(1u<<Transmission)|(1u<<Steering)|(1u<<Aero)|(1u<<Electric),parts=0; };
 inline Outside outside(const Profile& p) {
     Outside o;
     const auto add=[&](int source) { if (source<Count) o.systems|=1u<<source; else o.parts|=1u<<(source-Count); };
     if (p.sounds) for (const auto& a:p.alerts) if (a.outside) add(a.source);
     if (p.visuals) for (const auto& e:p.effects) add(e.source);
-    if (p.engineSound || p.engineEffects) add(Motor);
     return o;
 }
 // The vehicle as this player may know it. From outside: no health, power in eighths, and that a wrench would

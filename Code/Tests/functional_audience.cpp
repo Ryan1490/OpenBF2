@@ -19,14 +19,17 @@ int main() {
         CHECK(audience(false,1,0,Nobody)==Nobody && audience(true,1,0,Nobody)==Crew);                        // range 0: the crew alone
         CHECK(audience(false,NAN,300,Near)==Nobody);
     }
+    // Whoever watches a vehicle computes its motion between two messages, and sees its lights: he needs those systems
+    // as they are, whatever the settings say about sounds and effects.
+    const unsigned motion=(1u<<Motor)|(1u<<Transmission)|(1u<<Steering)|(1u<<Aero)|(1u<<Electric);
     {   // what shows outside
         const Outside o=outside(p);
-        CHECK(o.systems==(1u<<Motor) && o.parts==0);
+        CHECK(o.systems==motion && o.parts==0);
         Profile q=p;q.alerts.push_back(alert(Count,"OnDisabled",true));CHECK(outside(q).parts==1);
-        q.effects.push_back({Elevation,"DamagedLoop","e_smoke"});CHECK(outside(q).systems==((1u<<Motor)|(1u<<Elevation)));
-        q.visuals=false;CHECK(outside(q).systems==(1u<<Motor));
-        q.sounds=false;CHECK(outside(q).parts==0 && outside(q).systems==(1u<<Motor));        // the noise of the engine is not an alert
-        q.engineSound=false;CHECK(outside(q).systems==0);
+        q.effects.push_back({Elevation,"DamagedLoop","e_smoke"});CHECK(outside(q).systems==(motion|(1u<<Elevation)));
+        q.visuals=false;CHECK(outside(q).systems==motion);
+        q.sounds=false;CHECK(outside(q).parts==0 && outside(q).systems==motion);
+        q.engineSound=false;CHECK(outside(q).systems==motion);
     }
     Runtime v;v.advance(p,1,0,false);
     v.parts[0].broken=true;v.advance(p,.12f,0,false);v.stages[Rotation]=3;v.factor[Rotation]=0;
@@ -37,6 +40,11 @@ int main() {
         const State near=seenFrom(full,Near,o,true);
         CHECK(near.stages[Motor]==full.stages[Motor] && near.hp[Motor]==255);
         CHECK(near.broken==0 && near.stages[Rotation]==0 && near.factor[Rotation]==255);
+        {   // a dead gearbox makes no noise here, but it holds the vehicle back for whoever watches it
+            State gear;gear.stages[Transmission]=3;gear.factor[Transmission]=0;gear.stages[Rotation]=3;gear.factor[Rotation]=0;
+            const State seen=seenFrom(gear,Near,o,true);
+            CHECK(seen.stages[Transmission]==3 && seen.factor[Transmission]==0 && seen.stages[Rotation]==0 && seen.factor[Rotation]==255);
+        }
         CHECK(near.repair && !seenFrom(full,Near,o,false).repair);           // the enemy is not told that a wrench would help
         unsigned char wire[StateSize];State back;
         encode(near,wire);CHECK(decode(wire,StateSize,back) && back.same(near) && back.repair);
