@@ -14,6 +14,7 @@
 
 #include "../../../AIInterface/BFKnowledge/BFObjectEnvironment.h"
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"
+#include "../../../../Core/GameLogs.h"
 #include "../Main/AISettings.h"
 #include "../Main/CommonSingletonServer.h"
 #include "../Main/IAIPathfinding.h"
@@ -175,10 +176,10 @@ void NavmeshSystem::put(const std::string& line)
     if (!m_log)
         m_log = openLog();
     std::FILE* const out = static_cast<std::FILE*>(m_log);
-    if (!out)
+    if (!logHasRoom(out))
         return;
-    std::fprintf(out, "[%8.2f] %s\n", gameTime(), line.c_str());
-    std::fflush(out);
+    std::fprintf(out, "[%8.2f] %s", gameTime(), line.c_str());
+    endLogLine(out);
 }
 
 void NavmeshSystem::stop()

@@ -118,15 +118,14 @@ void logLine(const char* format, ...)
     static std::FILE* file = 0;
     if (!file)
         file = std::fopen("AutoVoice.log", "w");
-    if (!file)
+    if (!logHasRoom(file))
         return;
     std::fprintf(file, "%9.2f ", WorldPref::getWorldTime());
     va_list args;
     va_start(args, format);
     std::vfprintf(file, format, args);
     va_end(args);
-    std::fputc('\n', file);
-    std::fflush(file);
+    endLogLine(file);
 }
 
 const char* nameOf(world::IPlayer* player)

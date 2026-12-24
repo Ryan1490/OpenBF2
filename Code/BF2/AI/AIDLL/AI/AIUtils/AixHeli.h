@@ -44,6 +44,7 @@
 #include "../Main/IAIPathfinding.h"
 #include "../Main/IBotManager.h"
 #include "../AIBot/CommunicationAgent.h"
+#include "../../../../Core/GameLogs.h"
 #include "../AIBot/SquadCoordinator.h"
 #include "../AIBot/SquadMember.h"
 #include "../AIBot/SquadManager.h"
@@ -198,7 +199,7 @@ inline std::FILE* logFile()
     if (!opened)
     {
         opened = true;
-        file = std::fopen("HeliFlight.log", "w");
+        file = writesGameLogs() ? std::fopen("HeliFlight.log", "w") : 0;
         if (file)
         {
             std::fprintf(file, "# OpenBF2 AIX bot helicopters (AixHeli.h). One status line per helicopter and second, events in between.\n"
@@ -213,15 +214,15 @@ inline std::FILE* logFile()
 inline void logLine(const char* format, ...)
 {
     std::FILE* const file = logFile();
-    if (!file)
+    if (!logHasRoom(file))
         return;
     char line[640];
     va_list args;
     va_start(args, format);
     std::vsnprintf(line, sizeof(line), format, args);
     va_end(args);
-    std::fprintf(file, "%s\n", line);
-    std::fflush(file);
+    std::fputs(line, file);
+    endLogLine(file);
 }
 
 inline void event(Bot* bot, Information* heli, const char* format, ...)

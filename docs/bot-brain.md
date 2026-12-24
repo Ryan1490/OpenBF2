@@ -302,6 +302,7 @@ level works without the brain too).
 | `Commander.log` | how each squad takes a defended place: from where, with how many, in what time, and where it was beaten back |
 
 `Log.every 0` keeps only tasks and refusals; `Log.follow <bot>` writes every decision of one bot.
+No log of the engine grows beyond 48 MB (`Core/GameLogs.h`): its last line then says so. The next start begins anew.
 
 ## Not done yet
 

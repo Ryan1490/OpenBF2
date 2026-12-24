@@ -364,8 +364,6 @@ void logSettings()
 
 namespace {
 
-const long kLogBytes = 48L << 20;           // a file does not grow beyond this
-
 // The library is loaded again for each map: the files start anew with the game, the later maps go to their end.
 bool isFirstLoad()
 {
@@ -415,7 +413,7 @@ void say(LogFile file, const char* format, ...)
         if (out && !logs.first)
             std::fputs("==== next map or round\n", out);
     }
-    if (!out)
+    if (!logHasRoom(out))
         return;
     const IBFTimer* const timer = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer);
     std::fprintf(out, "[%8.2f] ", timer ? timer->getGameTime() : 0.0);
@@ -423,14 +421,7 @@ void say(LogFile file, const char* format, ...)
     va_start(args, format);
     std::vfprintf(out, format, args);
     va_end(args);
-    std::fputc('\n', out);
-    std::fflush(out);
-    if (std::ftell(out) > kLogBytes)
-    {
-        std::fputs("==== this file is full\n", out);
-        std::fclose(out);
-        out = 0;
-    }
+    endLogLine(out);
 }
 
 bool sayDue(unsigned int key, double period)

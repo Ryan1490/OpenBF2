@@ -5394,6 +5394,15 @@ if(BF2_BUILD_MACOS)
     endif()
 endif()
 
+# [CHOSEN, not recovered] The logs of a game have an end (Core/GameLogs.h). Content-free.
+if(MSVC)
+    add_executable(bf2_game_logs_check EXCLUDE_FROM_ALL Code/Tests/game_logs.cpp)
+    bf2_configure_cpp_target(bf2_game_logs_check)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_game_logs_check COMMAND bf2_game_logs_check)
+    endif()
+endif()
+
 # [CHOSEN, not recovered] What a datagram may claim about its own length (docs/retail-fixes.md). Content-free.
 if(MSVC)
     add_executable(bf2_connection_queue_check EXCLUDE_FROM_ALL Code/Tests/connection_queue.cpp)
