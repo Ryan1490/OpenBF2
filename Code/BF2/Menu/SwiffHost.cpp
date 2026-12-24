@@ -2457,9 +2457,14 @@ bool SwiffHost::isRunningWithUnsupportedDrivers()
     IBase* render = classManager->getSingleton(std::string("SwiffRender"));
     // 0x00488EE3 passes an eight-byte local: the provider stores the driver version's low and
     // high words. 0x00488EEF/0x00488EF5 compare the low word as a signed value (jge).
+    // [CHOSEN, not recovered] Retail fix "A new NVIDIA driver is not taken for an old one" (docs/retail-fixes.md): 663051 is the
+    // low word of 6.14.10.7691, and the high word counts as well.
     unsigned int version[2] = { 0, 0 };
-    return render && static_cast<ui::ISwiffRender*>(render)->isNvidia()
-        && static_cast<int>(*static_cast<ui::ISwiffRender*>(render)->getDriverVersion(version)) < 663051;
+    if (!render || !static_cast<ui::ISwiffRender*>(render)->isNvidia())
+        return false;
+    static_cast<ui::ISwiffRender*>(render)->getDriverVersion(version);
+    const unsigned int least = 6u << 16 | 14u;
+    return version[1] < least || (version[1] == least && version[0] < 663051u);
 }
 // BF2.exe 0x00488F10.
 float SwiffHost::getFloatF0C()                                { return m_floatF0C; }

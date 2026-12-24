@@ -111,6 +111,17 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/RendDX9/VideoOptions.cpp`; [#4](https://github.com/kr4uzi/OpenBF2/issues/4)
 
+### A new NVIDIA driver is not taken for an old one
+
+- **Retail:** The main menu asks whoever has an NVIDIA card for a newer driver when
+  `isRunningWithUnsupportedDrivers` is true. It compares only the low word of the version that Direct3D
+  reports, as a signed number, with 663051 (`BF2.exe` `0x00488EA0`), the low word of 6.14.10.7691. Of
+  10.18.10.4358 that word is lower although the driver is ten years younger. DXVK's `d3d9.dll` reports the
+  highest version there is, whose low word is -1: every start then opens with the message.
+- **OpenBF2:** Compares the high word first, then the low one, both without a sign.
+- **Applies to:** Client; Windows.
+- **Source:** `Code/BF2/Menu/SwiffHost.cpp`
+
 ### Depth-stencil surface saved for the multisampled overlay passes is released
 
 - **Retail:** With a multisampled back buffer, `Renderer::renderFrame` saves the depth-stencil
