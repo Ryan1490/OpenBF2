@@ -242,7 +242,7 @@ SkyVertex SkyCorner(float3 corner : POSITION)
 {
 	SkyVertex output;
 	corner.xy *= 1.02;                          // the outermost pixels too, which lie half outside
-	output.clip = float4(corner.xy, 1.0, 1.0);
+	output.clip = float4(corner.xy, FARTHEST, 1.0);
 	output.way = WeatherRays[0].xyz * corner.x + WeatherRays[1].xyz * corner.y + WeatherRays[2].xyz;
 	output.pixel = corner.xy * 0.5 / CloudTexel.xy;
 	return output;
@@ -439,7 +439,7 @@ FloorOut FloorPixel(SkyVertex input, uniform bool volume)
 	FloorOut output;
 	output.color = float4(color, alpha);
 	float metres = CloudFloor.x / down * dot(way, WeatherRays[2].xyz);
-	#if OPENBF2_LOG_DEPTH
+	#if OPENBF2_DEPTH == 1
 		output.depth = SurfaceDepth(metres + 1.0);
 	#else
 		output.depth = min(CloudFloor.y + CloudFloor.z / max(metres, 0.1), 0.99999);

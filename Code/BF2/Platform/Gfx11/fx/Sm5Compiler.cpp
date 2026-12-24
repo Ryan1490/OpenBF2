@@ -279,13 +279,13 @@ bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& vary
     std::string wrapper;
     if (!linkWrapper(*source.parsed, job, varyings, wrapper, error)) return false;
     std::string entry = "bf2_link";
-    if (!post.none()) {
+    if (!post.none() || post.turnDepth) {
         std::string returns, member;
         if (!colorOutput(*source.parsed, job, returns, member)) {
             error = "link: no colour output in " + job.function;
             return false;
         }
-        wrapper += postWrapper(post, varyings, "bf2_link", returns, member);
+        wrapper += postWrapper(post, varyings, "bf2_link", returns, member, depthOutput(*source.parsed, job));
         entry = "bf2_post";
     }
     const auto compileText = [&](const std::string& text) {

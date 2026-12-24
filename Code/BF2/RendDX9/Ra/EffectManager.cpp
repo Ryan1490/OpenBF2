@@ -555,6 +555,7 @@ void EffectManager::rebuildShaderDefines()
 
     m_shaderDefines += modShaderRules().logDepth ? "#define OPENBF2_LOG_DEPTH 1\n"      // [CHOSEN, not recovered]
                                                  : "#define OPENBF2_LOG_DEPTH 0\n";
+    m_shaderDefines += std::string("#define OPENBF2_DEPTH ") + depthOfTheShaders() + "\n";
     m_shaderDefines += modShaderRules().thermal ? "#define OPENBF2_THERMAL 1\n" : "#define OPENBF2_THERMAL 0\n";
     m_shaderDefines += shortShaders() ? "#define OPENBF2_SHORT_SHADERS 1\n" : "#define OPENBF2_SHORT_SHADERS 0\n";
     const std::vector<std::pair<std::string, std::string> > looks = modLooks();

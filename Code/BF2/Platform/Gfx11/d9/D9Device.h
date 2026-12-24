@@ -122,16 +122,19 @@ public:
         bool usesDeviceRegisters = false;     // asm block: cbuffer bf2_c is c0..c7
         std::vector<uint32_t> usedRows;       // [CHOSEN, not recovered] rows of cb0 the pixel shader reads (bit per 16 bytes); filled with BF2_DX_ROWMASK=1
         bool rowsDynamic = false;             // a read with a run time index: all rows count
+        bool writesDepth = false;
     };
     std::map<std::string, Linked> linked;     // vertex layout + post process
     // Last successful lookup of linked: the same vertex layout + alpha test + fog again costs one string compare, no key and no map search.
     std::string lastLayout;
     uint64_t lastVertex = 0;                 // serial of a vertex shader with that layout
     unsigned lastAlpha = 0, lastFog = 0, lastDepth = 0;
+    bool lastTurned = false;
     // [CHOSEN, not recovered] The samplers of `code`, read once (samplersRead). Only the stages among them can ask for a version that compares.
     std::vector<bf2gfx11::StageSampler> samplers;
     uint32_t samplerStages = 0;
     bool samplersRead = false;
+    bool writesDepth = false;                // read with them
     Linked* lastLinked = nullptr;
     HRESULT STDMETHODCALLTYPE GetFunction(void* out, UINT* size) override { return functionBytes(code, out, size); }
 };

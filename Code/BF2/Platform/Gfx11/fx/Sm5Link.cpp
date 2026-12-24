@@ -236,8 +236,34 @@ bool colorOutput(const Effect& effect, const bf2fx::ShaderJob& job, std::string&
     return !member.empty();
 }
 
+bool writesDepth(const bf2fx::Bytes& pixel)
+{
+    Microsoft::WRL::ComPtr<ID3D11ShaderReflection> r;
+    D3D11_SHADER_DESC desc = {};
+    if (FAILED(D3DReflect(pixel.data(), pixel.size(), IID_ID3D11ShaderReflection, reinterpret_cast<void**>(r.GetAddressOf()))) || FAILED(r->GetDesc(&desc)))
+        return false;
+    for (UINT i = 0; i < desc.OutputParameters; ++i) {
+        D3D11_SIGNATURE_PARAMETER_DESC p = {};
+        if (SUCCEEDED(r->GetOutputParameterDesc(i, &p)) && p.SystemValueType == D3D_NAME_DEPTH) return true;
+    }
+    return false;
+}
+
+std::string depthOutput(const Effect& effect, const bf2fx::ShaderJob& job)
+{
+    const Function* function = effect.findFunction(job.function);
+    const StructDef* def = function && function->returns.base == Base::Struct ? effect.findStruct(function->returns.structName) : nullptr;
+    for (const auto& m : def ? def->members : std::vector<bf2fx::src::StructMember>()) {
+        std::string name;
+        uint32_t index;
+        splitSemantic(m.semantic, name, index);
+        if (name == "DEPTH" || name == "SV_DEPTH") return m.name;
+    }
+    return std::string();
+}
+
 std::string postWrapper(const PostProcess& post, const std::vector<Varying>& varyings, const std::string& entry,
-                        const std::string& returns, const std::string& colorMember)
+                        const std::string& returns, const std::string& colorMember, const std::string& depthMember)
 {
     std::string args, fogInput, depth;
     for (size_t i = 0; i < varyings.size(); ++i) {
@@ -269,6 +295,7 @@ std::string postWrapper(const PostProcess& post, const std::vector<Varying>& var
         }
         out += "    " + color + ".xyz = lerp(bf2_fogColor.xyz, " + color + ".xyz, " + factor + ");\n";
     }
+    if (post.turnDepth && !depthMember.empty()) out += "    r." + depthMember + " = 1.0f - r." + depthMember + ";\n";
     return out + "    return r;\n}\n";
 }
 

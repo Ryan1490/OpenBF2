@@ -5,6 +5,8 @@
 //   OPENBF2_LOG_DEPTH  the mod writes a logarithmic depth; its fog then goes by the distance to the eye, and
 //                      its surfaces are lit as LIGHT_CURVE says
 //   OPENBF2_THERMAL    a fog without red means a thermal sight
+//   OPENBF2_DEPTH      what the depth buffer holds: 0 the depth of the projection, 1 the logarithmic one, which every
+//                      shader has to write, 2 the depth of the projection reversed (Direct3D 11 and 12, Core/DepthMode.h)
 // Both come from Project Reality and the mods derived from it. A third one is about the graphics card:
 //   OPENBF2_SHORT_SHADERS  it takes pixel shaders of 512 instructions, which is all that shader model 3 promises
 // Effects made from a permutation file get them,
@@ -19,10 +21,14 @@
 
 // ---- depth --------------------------------------------------------------------------------------------
 
+#if !defined(OPENBF2_DEPTH)
+	#define OPENBF2_DEPTH OPENBF2_LOG_DEPTH
+#endif
+
 struct PixelOut
 {
 	float4 color : COLOR0;
-	#if OPENBF2_LOG_DEPTH
+	#if OPENBF2_DEPTH == 1
 		float depth : DEPTH;
 	#endif
 };
@@ -34,11 +40,14 @@ float SurfaceDepth(float w)
 	return saturate(log2(w) * scale);
 }
 
-#if OPENBF2_LOG_DEPTH
+#if OPENBF2_DEPTH == 1
 	#define WRITE_DEPTH(output, w) output.depth = SurfaceDepth(w)
 #else
 	#define WRITE_DEPTH(output, w)
 #endif
+
+// The z of a corner that is given on the screen, w = 1, as far away as there is.
+#define FARTHEST (OPENBF2_DEPTH == 2 ? 0.0 : 1.0)
 
 // ---- fog ----------------------------------------------------------------------------------------------
 

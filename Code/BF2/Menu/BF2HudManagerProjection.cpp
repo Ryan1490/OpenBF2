@@ -182,7 +182,8 @@ Vec3 BF2HudManager::worldToScreen(Vec3 position)
     const Mat4 source(camera);
     fullInvert(source, camera);
     const Vec3 cameraPoint = affineInOrder(camera, position, 0, 1, 2);
-    const Vec3 clip = affineInOrder(*scene->getProjectionMatrixPtr(), cameraPoint, 1, 2, 0);
+    // [CHOSEN, not recovered] projectionOfDirect3D9: projectToScreen divides by the depth.
+    const Vec3 clip = affineInOrder(dx9rend::projectionOfDirect3D9(*scene->getProjectionMatrixPtr()), cameraPoint, 1, 2, 0);
     const float halfWidth = ui->getOrthoWidth() * 0.5f;
     const float height = ui->getOrthoHeight();
     projectToScreen(clip, halfWidth, height, result);

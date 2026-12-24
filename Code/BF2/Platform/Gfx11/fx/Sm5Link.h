@@ -38,18 +38,24 @@ struct PostProcess {
     uint32_t alphaFunc = 0; // 0 = no alpha test, else D3DCMPFUNC
     uint32_t fog = 0;       // 0 none, 1 vertex (FOG varying), 2 linear, 3 exp, 4 exp2 (from the depth w)
     uint32_t depthStages = 0; // stages with a depth texture, which Direct3D 9 compares (DepthSamplers.h); no work after the shader
-    bool none() const { return !alphaFunc && !fog; }
+    bool turnDepth = false; // the shader writes a depth, and the depth buffer is a reversed one (Core/DepthMode.h)
+    bool none() const { return !alphaFunc && !fog; }     // nothing that reads PostConstants
 };
 // The constant buffer (slot b1) the post process reads.
 struct PostConstants { float fogColor[4]; float alphaRef, fogStart, fogEnd, fogDensity; };
 
 // HLSL that calls `entry(varyings)` and applies `post` to its colour, as the entry point "bf2_post". `colorMember`
 // is empty when the entry returns the colour itself, else the struct member that holds COLOR0 of type `returns`.
+// `depthMember`: the one that holds DEPTH, for turnDepth.
 std::string postWrapper(const PostProcess& post, const std::vector<Varying>& varyings, const std::string& entry,
-                        const std::string& returns, const std::string& colorMember);
+                        const std::string& returns, const std::string& colorMember, const std::string& depthMember = std::string());
 
 // Return type of a pixel function and the member that holds the colour (empty for a plain colour).
 bool colorOutput(const bf2fx::src::Effect& effect, const bf2fx::ShaderJob& job, std::string& returns,
                  std::string& member);
+// Whether a compiled pixel shader writes a depth of its own.
+bool writesDepth(const bf2fx::Bytes& pixel);
+// The member that holds the depth a pixel function writes. Empty: it writes none.
+std::string depthOutput(const bf2fx::src::Effect& effect, const bf2fx::ShaderJob& job);
 
 } // namespace bf2gfx11

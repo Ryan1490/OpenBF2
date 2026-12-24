@@ -6,6 +6,7 @@
 #include "../DirectPass.h"
 #include "../Switch.h"
 #include "../fx/Sm5Compiler.h"
+#include "../../../Core/DepthMode.h"
 #include <d3dcompiler.h>
 #include <wrl/client.h>
 #include <condition_variable>

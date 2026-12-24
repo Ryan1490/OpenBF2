@@ -21,8 +21,16 @@ ShaderBindings reflectBindings(const void* bytecode, size_t size)
             if (bind.Type == D3D_SIT_CBUFFER) {
                 out.constants |= 1u << slot;
                 D3D11_SHADER_BUFFER_DESC buffer;
-                if (slot < 4 && SUCCEEDED(reflection->GetConstantBufferByName(bind.Name)->GetDesc(&buffer)))
-                    out.constantSize[slot] = buffer.Size;
+                ID3D11ShaderReflectionConstantBuffer* const block = reflection->GetConstantBufferByName(bind.Name);
+                if (slot >= 4 || FAILED(block->GetDesc(&buffer))) continue;
+                out.constantSize[slot] = buffer.Size;
+                for (UINT v = 0; v < buffer.Variables && !out.matrix; ++v) {
+                    D3D11_SHADER_VARIABLE_DESC one;
+                    D3D11_SHADER_TYPE_DESC type;
+                    ID3D11ShaderReflectionVariable* const variable = block->GetVariableByIndex(v);
+                    out.matrix = SUCCEEDED(variable->GetDesc(&one)) && (one.uFlags & D3D_SVF_USED) && SUCCEEDED(variable->GetType()->GetDesc(&type)) &&
+                                 (type.Class == D3D_SVC_MATRIX_ROWS || type.Class == D3D_SVC_MATRIX_COLUMNS || type.Class == D3D_SVC_STRUCT);
+                }
             }
             else if (bind.Type == D3D_SIT_TEXTURE) out.textures |= 1u << slot;
             else if (bind.Type == D3D_SIT_SAMPLER) out.samplers |= 1u << slot;

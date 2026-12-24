@@ -61,6 +61,7 @@ FormatInfo formatInfo(Format f)
     case Format::D24S8: return { DXGI_FORMAT_R24G8_TYPELESS, DXGI_FORMAT_R24_UNORM_X8_TYPELESS,
                                  DXGI_FORMAT_D24_UNORM_S8_UINT, 4, false };
     case Format::D32F: return { DXGI_FORMAT_R32_TYPELESS, DXGI_FORMAT_R32_FLOAT, DXGI_FORMAT_D32_FLOAT, 4, false };
+    case Format::D32FS8: return { DXGI_FORMAT_R32G8X24_TYPELESS, DXGI_FORMAT_R32_FLOAT_X8X24_TYPELESS, DXGI_FORMAT_D32_FLOAT_S8X24_UINT, 8, false };
     default: return { none, none, none, 0, false };
     }
 }
@@ -109,6 +110,7 @@ struct D3D11Pipeline : Pipeline {
     ComPtr<ID3D11BlendState> blend;
     D3D11_PRIMITIVE_TOPOLOGY topology;
     UINT sampleMask = 0xFFFFFFFF;
+    DepthRange range;                           // depthRangeFor
 };
 struct D3D11Sampler : Sampler { ComPtr<ID3D11SamplerState> state; };
 struct D3D11Query : Query { ComPtr<ID3D11Query> query; bool ended = false; };
@@ -255,21 +257,22 @@ void D3D11Device::resolveDepth(D3D11Texture& to, D3D11Texture& from)
             "{\n"
             "    uint width, height, count;\n"
             "    samples.GetDimensions(width, height, count);\n"
-            "    float depth = 1.0;\n"
-            "    for (uint i = 0; i < count; ++i) depth = min(depth, samples.Load(int2(at.xy), i));\n"
+            "    float depth = samples.Load(int2(at.xy), 0);\n"
+            "    for (uint i = 1; i < count; ++i) depth = NEARER(depth, samples.Load(int2(at.xy), i));\n"
             "    return depth;\n"
             "}\n";
         depthFailed_ = true;
         ComPtr<ID3D11Device1> device1;
         ComPtr<ID3DBlob> vertex, pixel, log;
         const D3D_FEATURE_LEVEL level = device_->GetFeatureLevel();
+        const D3D_SHADER_MACRO macros[] = { { "NEARER", formatIsReversedDepth(from.format) ? "max" : "min" }, { nullptr, nullptr } };
         D3D11_DEPTH_STENCIL_DESC d = {};
         d.DepthEnable = TRUE;
         d.DepthWriteMask = D3D11_DEPTH_WRITE_MASK_ALL;
         d.DepthFunc = D3D11_COMPARISON_ALWAYS;
         if (!check(device_.As(&device1), "ID3D11Device1") ||
             !check(D3DCompile(kSource, sizeof kSource - 1, "depth", nullptr, nullptr, "cover", "vs_5_0", 0, 0, &vertex, &log), "depth vertex shader") ||
-            !check(D3DCompile(kSource, sizeof kSource - 1, "depth", nullptr, nullptr, "nearest", "ps_5_0", 0, 0, &pixel, &log), "depth pixel shader") ||
+            !check(D3DCompile(kSource, sizeof kSource - 1, "depth", macros, nullptr, "nearest", "ps_5_0", 0, 0, &pixel, &log), "depth pixel shader") ||
             !check(device_->CreateVertexShader(vertex->GetBufferPointer(), vertex->GetBufferSize(), nullptr, &depthVertex_), "depth vertex shader") ||
             !check(device_->CreatePixelShader(pixel->GetBufferPointer(), pixel->GetBufferSize(), nullptr, &depthPixel_), "depth pixel shader") ||
             !check(device_->CreateDepthStencilState(&d, &depthWrites_), "depth state") ||
@@ -374,7 +377,7 @@ bool D3D11Device::createViews(D3D11Texture& t)
                 if (!check(device_->CreateDepthStencilView(t.resource.Get(), &v, &t.depths.back()),
                            "CreateDepthStencilView")) return false;
                 if (!t.cube && t.samples <= 1 && (t.usage & UsageSampled)) {
-                    v.Flags = D3D11_DSV_READ_ONLY_DEPTH | (f.depth == DXGI_FORMAT_D24_UNORM_S8_UINT ? D3D11_DSV_READ_ONLY_STENCIL : 0);
+                    v.Flags = D3D11_DSV_READ_ONLY_DEPTH | (f.depth == DXGI_FORMAT_D24_UNORM_S8_UINT || f.depth == DXGI_FORMAT_D32_FLOAT_S8X24_UINT ? D3D11_DSV_READ_ONLY_STENCIL : 0);
                     t.depthsReadOnly.emplace_back();
                     if (!check(device_->CreateDepthStencilView(t.resource.Get(), &v, &t.depthsReadOnly.back()),
                                "CreateDepthStencilView (read-only)")) return false;
@@ -491,8 +494,8 @@ PipelineRef D3D11Device::createPipeline(const PipelineDesc& desc)
     r.DepthClipEnable = TRUE;
     r.MultisampleEnable = TRUE; // D3D9 behaviour with a multisampled target; no effect on single-sample ones
     // D3D9 bias is a fraction of the depth range; D3D11 counts 24-bit depth steps.
-    r.DepthBias = depthBiasSteps(desc.raster.depthBias, desc.depthFormat == Format::D16, desc.depthFormat == Format::D32F);
-    r.SlopeScaledDepthBias = desc.raster.slopeBias;
+    r.DepthBias = depthBiasSteps(rasterBiasOf(desc.raster.depthBias, desc.depthFormat), desc.depthFormat == Format::D16, formatIsFloatDepth(desc.depthFormat));
+    r.SlopeScaledDepthBias = desc.raster.slopeBias * depthBiasSign(desc.depthFormat);
     if (desc.raster.pixelCentre) {
         const D3D11_RASTERIZER_DESC1 one = { r.FillMode, r.CullMode, r.FrontCounterClockwise, r.DepthBias, r.DepthBiasClamp, r.SlopeScaledDepthBias,
                                              r.DepthClipEnable, r.ScissorEnable, r.MultisampleEnable, r.AntialiasedLineEnable, 1 };
@@ -507,7 +510,7 @@ PipelineRef D3D11Device::createPipeline(const PipelineDesc& desc)
     D3D11_DEPTH_STENCIL_DESC d = {};
     d.DepthEnable = desc.depth.test;
     d.DepthWriteMask = desc.depth.write ? D3D11_DEPTH_WRITE_MASK_ALL : D3D11_DEPTH_WRITE_MASK_ZERO;
-    d.DepthFunc = compare(desc.depth.compare);
+    d.DepthFunc = compare(depthCompareFor(desc.depth.compare, desc.depthFormat));
     d.StencilEnable = desc.depth.stencil;
     d.StencilReadMask = desc.depth.readMask;
     d.StencilWriteMask = desc.depth.writeMask;
@@ -554,6 +557,8 @@ PipelineRef D3D11Device::createPipeline(const PipelineDesc& desc)
         D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP };
     out->topology = kTopology[static_cast<int>(desc.topology)];
     out->sampleMask = desc.sampleMask;
+    out->range.shift = depthShiftOf(desc.raster.depthBias, desc.depthFormat);
+    out->range.screen = !desc.vertex->bindings.matrix;
     return out;
 }
 
@@ -616,6 +621,7 @@ struct Replayer final : CommandSink {
     ID3D11RenderTargetView* targets[MaxTargets] = {};
     ID3D11DepthStencilView* depth = nullptr;
     bool depthReadOnly = false;               // the bound depth view is the read-only one (no clears)
+    Format depthFormatNow = Format::Unknown;  // of the bound depth texture
     uint32_t targetCount = 0;
     const D3D11Pipeline* bound = nullptr;
     UINT stencil = 0;
@@ -636,7 +642,7 @@ struct Replayer final : CommandSink {
     UINT haveMask = 0xFFFFFFFF;
     float haveFactor[4] = { 1, 1, 1, 1 };
     bool haveViewport = false, haveScissor = false;
-    D3D11_VIEWPORT viewportNow = {};
+    D3D11_VIEWPORT viewportNow = {}, viewportAsked = {};    // as the card has it, and before depthRangeFor
     D3D11_RECT scissorNow = {};
     struct { ID3D11Buffer* buffer; UINT offset, stride; } haveStream[MaxStreams + 1] = {};
     ID3D11Buffer* haveIndex = nullptr;
@@ -678,6 +684,9 @@ struct Replayer final : CommandSink {
         D3D11Texture* d = static_cast<D3D11Texture*>(pass.depth);
         depth = nullptr;
         depthReadOnly = false;
+        const bool turns = formatIsReversedDepth(depthFormatNow) != formatIsReversedDepth(d ? d->format : Format::Unknown);
+        depthFormatNow = d ? d->format : Format::Unknown;
+        if (turns) setView();
         if (d && pass.depthReadOnly && !d->depthsReadOnly.empty()) { depth = d->depthsReadOnly[0].Get(); depthReadOnly = true; }
         else if (d && !d->depths.empty()) depth = d->depths[0].Get();
         else if (d) refusedTarget("depth", 0, 0, d->depths.size(), d);
@@ -691,13 +700,20 @@ struct Replayer final : CommandSink {
             if (targets[i] && pass.color[i].load == LoadOp::Clear)
                 c->ClearRenderTargetView(targets[i], pass.color[i].clear);
         if (depth && !depthReadOnly && pass.depthLoad == LoadOp::Clear)
-            c->ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, pass.clearDepth, pass.clearStencil);
+            c->ClearDepthStencilView(depth, D3D11_CLEAR_DEPTH | D3D11_CLEAR_STENCIL, depthClearFor(pass.clearDepth, depthFormatNow), pass.clearStencil);
     }
     // D3D11 has no resource states: the targets stay bound until the next pass or copy.
     void endPass() override {}
     void viewport(const Viewport& v) override
     {
-        const D3D11_VIEWPORT out = { v.x, v.y, v.width, v.height, v.minDepth, v.maxDepth };
+        viewportAsked = { v.x, v.y, v.width, v.height, v.minDepth, v.maxDepth };
+        setView();
+    }
+    void setView()
+    {
+        D3D11_VIEWPORT out = viewportAsked;
+        if (!(out.Width > 0.0f)) return;
+        depthRangeFor(out.MinDepth, out.MaxDepth, depthFormatNow, bound ? bound->range : DepthRange());
         if (filter && haveViewport && !std::memcmp(&out, &viewportNow, sizeof out)) return;
         viewportNow = out;
         haveViewport = true;
@@ -719,7 +735,7 @@ struct Replayer final : CommandSink {
         UINT what = 0;
         if (flags & ClearDepth) what |= D3D11_CLEAR_DEPTH;
         if (flags & ClearStencil) what |= D3D11_CLEAR_STENCIL;
-        if (what && depth && !depthReadOnly) c->ClearDepthStencilView(depth, what, z, s);
+        if (what && depth && !depthReadOnly) c->ClearDepthStencilView(depth, what, depthClearFor(z, depthFormatNow), s);
     }
     // Depth-stencil and blend state go together with the stencil reference and the blend factor.
     void applyOutputMerger()
@@ -741,8 +757,10 @@ struct Replayer final : CommandSink {
     }
     void pipeline(Pipeline* p) override
     {
+        const DepthRange before = bound ? bound->range : DepthRange();
         bound = static_cast<D3D11Pipeline*>(p);
         if (!bound) return;
+        if (bound->range != before) setView();
         auto* vs = static_cast<D3D11Shader*>(bound->vertexShader.get());
         auto* ps = static_cast<D3D11Shader*>(bound->pixelShader.get());
         ID3D11InputLayout* layout = bound->layout.Get();

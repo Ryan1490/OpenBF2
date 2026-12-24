@@ -3,6 +3,7 @@
 #include "VertexConvert.h"
 #include <intrin.h>   // __rdtsc, __cpuid, _umul128 (perfNow)
 #include "../fx/Sm5Link.h"
+#include "../../../Core/DepthMode.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -92,6 +93,10 @@ void describePixel(const bf2fx::Bytes& code, PixelShader::Linked& out)
             out.constantSize = buffer.Size;
             out.usesDeviceRegisters = !std::strcmp(b.Name, "BF2Ps1");
         }
+    }
+    for (UINT i = 0; i < desc.OutputParameters; ++i) {
+        D3D11_SIGNATURE_PARAMETER_DESC p = {};
+        if (SUCCEEDED(r->GetOutputParameterDesc(i, &p)) && p.SystemValueType == D3D_NAME_DEPTH) out.writesDepth = true;
     }
     for (const auto& t : textures) {
         uint32_t stage = t.second;
@@ -591,11 +596,13 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
             PixelShader::Linked plain;
             describePixel(pixel.code, plain);
             pixel.samplers = plain.samplers;
+            pixel.writesDepth = plain.writesDepth;
             for (const auto& s : pixel.samplers) pixel.samplerStages |= 1u << s.stage;
         }
     }
     const unsigned depthBits = post.depthStages & pixel.samplerStages;
-    if (pixel.lastLinked && pixel.lastAlpha == alphaBits && pixel.lastFog == fogBits && pixel.lastDepth == depthBits &&
+    const bool turned = post.turnDepth && pixel.writesDepth;
+    if (pixel.lastLinked && pixel.lastAlpha == alphaBits && pixel.lastFog == fogBits && pixel.lastDepth == depthBits && pixel.lastTurned == turned &&
         (pixel.lastVertex == vertex.serial || pixel.lastLayout == vertex.layout)) {
         pixel.lastVertex = vertex.serial;
         return pixel.lastLinked;
@@ -608,10 +615,11 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
     key += ',';
     key += static_cast<char>('0' + (post.fog & 15));
     if (depthBits) { key += ','; key += std::to_string(depthBits); }
+    if (turned) key += ",d";
     auto found = pixel.linked.find(key);
     if (found != pixel.linked.end()) {
         if (!found->second.shader) return nullptr;
-        pixel.lastLinked = &found->second; pixel.lastLayout = vertex.layout; pixel.lastVertex = vertex.serial; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits;
+        pixel.lastLinked = &found->second; pixel.lastLayout = vertex.layout; pixel.lastVertex = vertex.serial; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits; pixel.lastTurned = turned;
         return &found->second;
     }
     PixelShader::Linked& out = pixel.linked[key];
@@ -621,11 +629,13 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
     bf2fx::Bytes code;
     std::string error;
     bool made = false;
+    bf2gfx11::PostProcess after = post;
+    after.turnDepth = turned;
     if (depthBits) {
         // [CHOSEN, not recovered] A depth texture is bound where this shader reads: Direct3D 9 would compare (DepthSamplers.h).
         std::vector<bf2gfx11::StageSampler> depth;
         for (const auto& s : pixel.samplers) if (depthBits >> s.stage & 1) depth.push_back(s);
-        made = bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, post, code, error, depth);
+        made = bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, after, code, error, depth);
         if (made) {
             describePixel(code, out);
             // the other samplers must have kept their stages: the effect sets their textures by them
@@ -638,7 +648,7 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
                        pixel.source->job.function.c_str(), error.c_str());
         error.clear();
     }
-    if (!made && !bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, post, code, error)) {
+    if (!made && !bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, after, code, error)) {
         log("shader link %s: %s", pixel.source->job.function.c_str(), error.c_str());
         return nullptr;
     }
@@ -664,7 +674,7 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
             depthBits, pixel.samplerStages, (ended.QuadPart - linkStarted.QuadPart) * 1000.0 / static_cast<double>(hz.QuadPart));
     }
     if (!out.shader) return nullptr;
-    pixel.lastLinked = &out; pixel.lastLayout = vertex.layout; pixel.lastVertex = vertex.serial; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits;
+    pixel.lastLinked = &out; pixel.lastLayout = vertex.layout; pixel.lastVertex = vertex.serial; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits; pixel.lastTurned = turned;
     return &out;
 }
 
@@ -905,8 +915,10 @@ const bf2rhi::PipelineRef& Device::drawPipeline(const DWORD (&rs)[256], const bf
     d.raster.cull = rs[D3DRS_CULLMODE] == D3DCULL_CCW ? bf2rhi::Cull::Back
                   : rs[D3DRS_CULLMODE] == D3DCULL_CW ? bf2rhi::Cull::Front : bf2rhi::Cull::None;
     d.raster.scissor = rs[D3DRS_SCISSORTESTENABLE] != 0;
-    d.raster.depthBias = asFloat(rs[D3DRS_DEPTHBIAS]);
-    d.raster.slopeBias = asFloat(rs[D3DRS_SLOPESCALEDEPTHBIAS]);
+    if (!(depth && bf2rhi::formatIsReversedDepth(depth->format) && bf2depth::biasMeansNothing())) {
+        d.raster.depthBias = asFloat(rs[D3DRS_DEPTHBIAS]);
+        d.raster.slopeBias = asFloat(rs[D3DRS_SLOPESCALEDEPTHBIAS]);
+    }
 
     d.depth.test = depth && rs[D3DRS_ZENABLE] != 0;
     d.depth.write = d.depth.test && rs[D3DRS_ZWRITEENABLE] != 0;
@@ -1095,6 +1107,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         post.fog = table == D3DFOG_LINEAR ? 2 : table == D3DFOG_EXP ? 3 : table == D3DFOG_EXP2 ? 4 : 1;
     }
     for (uint32_t i = 0; i < kVertexStage0; ++i) post.depthStages |= state.sampler[i][0] << i;
+    post.turnDepth = pass.depth && bf2rhi::formatIsReversedDepth(pass.depth->format);
     if (deferred_) return captureDraw(type, declaration, vs, ps, post);
     const unsigned long long linkStart = perfNow();
     PixelShader::Linked* linked = linkPixel(*ps, *vs, post);
