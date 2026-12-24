@@ -35,16 +35,18 @@ inline bool rigid(const Mat4& m) {
 // In the authored 1P bind the elbow is already bent. Align the actual
 // segment directions first, keeping the roll of the receiving joint.
 // The two wrists do not have the same number of parent rotations.
-inline bool align(Mat4& dst,V from,V to) {
-    const float a=length(from),b=length(to);
-    if (!(a>.003f && a<.55f && b>.003f && b<.55f)) return false;
-    from=mul(from,1/a); to=mul(to,1/b);
+inline bool alignDirections(Mat4& dst,V from,V to) {
     const float c=dot(from,to);
     if (!(c>-.999f)) return false;
     const V sine=cross(from,to);
     for (int j=0;j<12;j+=4)
         putRow(dst,j,shoulders1p::rotate(axisOf(dst,j),sine,1/(1+c)));
     return true;
+}
+inline bool alignSegment(Mat4& dst,V from,V to) {
+    const float a=length(from),b=length(to);
+    if (!(a>.003f && a<.55f && b>.003f && b<.55f)) return false;
+    return alignDirections(dst,mul(from,1/a),mul(to,1/b));
 }
 // The authored thumbs sit on opposite local X axes. Build a common
 // palm basis from the knuckles instead of copying a bind-pose wrist roll.
@@ -91,8 +93,8 @@ struct SupportPose {
             if (i<=7) {
                 const int src=i==7?20:i+12;
                 Mat4 bind=ref[i];
-                if (i<7 && !align(bind,sub(pos(ref[i+1]),pos(ref[i])),
-                                       sub(pos(body[src+1]),pos(body[src])))) return false;
+                if (i<7 && !alignSegment(bind,sub(pos(ref[i+1]),pos(ref[i])),
+                                              sub(pos(body[src+1]),pos(body[src])))) return false;
                 const Mat4 world=i==7?carry(ref[i],hand,target):carry(bind,body[src],posed[src]);
                 const Mat4 view=carry(world,ref[0],live[0]);
                 axes(out,blend(rotation(live[i]),rotation(view),w));
@@ -101,7 +103,7 @@ struct SupportPose {
                 // offsets and end sites. Retain the twist of the receiver.
                 const int src=(i<12?27:i<16?24:21)+i%4;
                 Mat4 finger=carry(ref[i],hand,base);
-                if (!align(finger,axisOf(finger,4),axisOf(body[src],4))) return false;
+                if (!alignDirections(finger,axisOf(finger,4),axisOf(body[src],4))) return false;
                 const Mat4 world=carry(finger,body[src],posed[src]);
                 const Mat4 view=carry(world,ref[0],live[0]);
                 axes(out,blend(rotation(live[i]),rotation(view),w));
