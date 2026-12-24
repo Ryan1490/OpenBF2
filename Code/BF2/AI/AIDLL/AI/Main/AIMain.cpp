@@ -307,6 +307,7 @@ bool AIMain::deactivateBot(int& playerId, int side)
     Bot* const bot = m_botManager->getBotFromId(static_cast<unsigned int>(botId));
     if (m_sai[side])
         m_sai[side]->removeBot(bot);
+        m_pendingBots.remove(bot);              // [CHOSEN, not recovered] he may wait there after a change of side
     playerId = bot->getPlayerId();
     return true;
 }
@@ -324,6 +325,7 @@ bool AIMain::deactivateBot(int playerId)
     Bot* const bot = m_botManager->getBotFromId(static_cast<unsigned int>(botId));
     if (m_sai[bot->getSide()])
         m_sai[bot->getSide()]->removeBot(bot);
+        m_pendingBots.remove(bot);              // [CHOSEN, not recovered] he may wait there after a change of side
     return true;
 }
 
@@ -480,7 +482,11 @@ void AIMain::switchSides(int side, int playerId)
 
                     bot->setSide(side);
 
-                    getSAI(side)->addBot(bot);
+                    // [CHOSEN, not recovered] The new side takes him at its next step, like a new bot. The game posts this before it
+                    // stores the team: a squad that he joined now would be one of his old side for the game and one of the new for the
+                    // bots, and no order would ever reach it.
+                    m_pendingBots.remove(bot);
+                    m_pendingBots.push_back(bot);
 
                     // [CHOSEN, not recovered] His body has another record for the new side: he takes it now.
                     if (lives)

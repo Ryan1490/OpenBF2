@@ -189,7 +189,11 @@ int BFSquad::requestNewCommanderOrder(int squad, IAIPlayer* player)
 // point) and the target through the network id. The target argument is not read.
 world::IObject* BFSquad::getCommanderOrder(int a, int b, Vec3& position, IAIObject*)
 {
-    SquadOrder* const order = static_cast<ISquadManager*>(squadManager)->getSquadInfo(a, b)->getCommanderOrders();
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives": a squad that has no such order has no position for it.
+    ISquadInfo* const squad = static_cast<ISquadManager*>(squadManager)->getSquadInfo(a, b);
+    SquadOrder* const order = squad ? squad->getCommanderOrders() : 0;
+    if (!order)
+        return 0;
     position = order->points[0];
     return io::networkManager->getObject(order->targetNetId);
 }
@@ -197,7 +201,10 @@ world::IObject* BFSquad::getCommanderOrder(int a, int b, Vec3& position, IAIObje
 // bf2 0x8411020: the same for the squad order (ISquadInfo +0x10).
 world::IObject* BFSquad::getSquadOrder(int a, int b, Vec3& position, IAIObject*)
 {
-    SquadOrder* const order = static_cast<ISquadManager*>(squadManager)->getSquadInfo(a, b)->getSquadOrders();
+    ISquadInfo* const squad = static_cast<ISquadManager*>(squadManager)->getSquadInfo(a, b);     // [CHOSEN, not recovered] as above
+    SquadOrder* const order = squad ? squad->getSquadOrders() : 0;
+    if (!order)
+        return 0;
     position = order->points[0];
     return io::networkManager->getObject(order->targetNetId);
 }

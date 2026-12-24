@@ -928,6 +928,10 @@ bool AIStrategicArea::collectSquadResources(int side, ISAI* sai)
             sai->getCommanderInterface()->giveDefendOrder(position, squad);
         else
             sai->getCommanderInterface()->giveAttackOrder(position, squad);
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives": an order that did not
+        // reach the squad leaves it available, and it would be asked for ever.
+        if (squad->isSquadAvailable())
+            break;
         m_assignedSquadStrength[side - 1] += strength;
     } while (m_assignedSquadStrength[side - 1] <= m_resourceNeed[side - 1]);
     return m_assignedSquadStrength[side - 1] >= m_resourceNeed[side - 1];
@@ -964,6 +968,10 @@ int AIStrategicArea::collectAdditionalSquadResources(int amount, int side, ISAI*
             sai->getCommanderInterface()->giveDefendOrder(position, squad);
         else
             sai->getCommanderInterface()->giveAttackOrder(position, squad);
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives": an order that did not
+        // reach the squad leaves it available, and it would be asked for ever.
+        if (squad->isSquadAvailable())
+            break;
         m_assignedSquadStrength[side - 1] += strength;
     }
     return count;

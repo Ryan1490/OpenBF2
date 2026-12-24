@@ -440,6 +440,9 @@ void SquadManager::setSquadReceivedOrder(BotSquad::OrderType type, int playerId,
         engine->getCommanderOrder(side, squad->getSquadId() + 1, position, 0);
     else
         engine->getSquadOrder(side, squad->getSquadId() + 1, position, 0);
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives": the squad of the game has no such order.
+    if (position.x == 0.0f && position.y == 0.0f && position.z == 0.0f)
+        return;
     if (type == 3)
         squad->requestRepair(position);
     else
