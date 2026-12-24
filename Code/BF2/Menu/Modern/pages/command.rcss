@@ -331,6 +331,12 @@
 	#planViews { left: 280dp; margin-left: 12dp; justify-content: flex-start; }
 	#cmdZoom { right: 298dp; }
 	.cmdToolRail { display: none; }
+	.cmdTool { padding: 0 12dp; }
+	.cmdDial { flex-wrap: wrap; }
+	.cmdDialName { flex: 1 1 100%; line-height: 20dp; }
+	.cmdNotch { margin: 0 4dp 0 0; padding: 0 6dp; }
+	#cmdChief .button { padding: 0 9dp; font-size: 13dp; }
+	#cmdChief .spawnCaption { letter-spacing: 0; font-size: 12dp; }
 	#cmdTo { display: none; }
 	.cmdOutRow { flex-direction: column; }
 	.cmdOutRow .button { flex: 0 0 auto; text-align: center; }
