@@ -2630,6 +2630,15 @@ if(BUILD_TESTING)
     add_test(NAME bf2_net_monitor_check COMMAND bf2_net_monitor_check)
 endif()
 
+# [CHOSEN, not recovered] AIX: the numbers of the autoControllers in a message, content-free.
+add_executable(bf2_autocontroller_numbers_check EXCLUDE_FROM_ALL Code/Tests/autocontroller_numbers.cpp)
+bf2_configure_cpp_target(bf2_autocontroller_numbers_check)
+bf2_set_platform_compat(bf2_autocontroller_numbers_check)
+bf2_set_image(bf2_autocontroller_numbers_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_autocontroller_numbers_check COMMAND bf2_autocontroller_numbers_check)
+endif()
+
 # [CHOSEN, not recovered] Device-free check of the clients' OpenAL Soft (issue 82): under an
 # indoor EAX room a mono source keeps its reverb send and a stereo source has none, as with
 # retail's library (Code/Build/openal-soft-patches/). It loads the library named on its command
