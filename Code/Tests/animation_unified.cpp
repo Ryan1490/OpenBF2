@@ -23,6 +23,15 @@ int main() {
         rig[i].m[13]=i*.05f; rig[i].m[15]=1;
     }
     std::memcpy(arms,rig,sizeof(arms));
+    // Opposite wrist rolls in the two bind poses, with the same
+    // anatomical left hand. Keep each knuckle spacing in the receiver.
+    rig[24].m[12]=-.025f; rig[21].m[12]=.025f;
+    rig[24].m[13]=rig[21].m[13]=1.10f;
+    arms[12].m[12]=.024f; arms[16].m[12]=-.024f;
+    arms[12].m[13]=arms[16].m[13]=.45f;
+    Mat4 palmFrame{};
+    assert(palm(arms,7,12,16,palmFrame));
+    assert(!palm(arms,7,12,12,palmFrame));
     Layer l{}; l.mask=geom::body::Support; l.weight=1;
     for (int i=14;i<=29;i++) assert(l.add(i,i==15?Q{0,0,.6f,.8f}:Q{0,0,0,1}));
     SupportPose s{};
@@ -50,6 +59,9 @@ int main() {
             if (g.weight==1) {
                 assert(std::fabs(body[20].m[12]-.192f)<1.e-5f);
                 assert(std::fabs(body[20].m[13]-.206f)<1.e-5f);
+                V along=sub(pos(s.bones[10]),pos(s.bones[14]));
+                assert(std::fabs(along.x+.048f*.28f)<1.e-5f);
+                assert(std::fabs(along.y-.048f*.96f)<1.e-5f);
             }
             for (int i=3;i<28;++i) {
                 const int p=armParent(i);

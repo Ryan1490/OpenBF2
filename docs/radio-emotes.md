@@ -38,7 +38,7 @@ Add the trigger to `completeTree` so that it gets a priority above the body's an
 - The gesture is refused while the soldier sprints, lies prone, is a ragdoll, climbs, or holds a
   weapon that forbids it, and for a speaker seated in a vehicle. Crouching, swimming or holding
   something that is not a `GenericFireArm` allows it.
-- A soldier drawn in first person does not gesture, so players do not see their own.
+- The default first-person view keeps its grip. The optional [local arms](animation-first-person.md) path can show the speaker’s own gesture on a compatible rig.
 - The gesture runs in the animation system's post layer, above the weapon's pose, like the hit
   reactions. It moves the bones its animation contains, on the collision skeleton too.
 - An unknown trigger name plays nothing.
