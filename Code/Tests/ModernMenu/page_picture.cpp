@@ -358,6 +358,7 @@ class InventedGame : public modernmenu::Game
 {
 public:
     bool commandCut = false, commandDead = false;           // his installations stand at a flag that is not his; he waits to come in
+    bool commandBack = false;                               // and the flag is his again
     std::string commandKey(const std::string& deed) override
     {
         static const std::map<std::string, std::string> meant = { { "attack", "A" }, { "defend", "D" }, { "go", "G" }, { "destroy", "X" }, { "regroup", "R" }, { "hold", "H" }, { "all", "S" }, { "eyes", "E" },
@@ -748,6 +749,7 @@ public:
             {
                 one.away = one.number == 0 || one.number == 1 || one.number == 4 || commandCut;
                 one.lost = one.cut = commandCut && one.number != 3 && one.number != 2;
+                one.back = one.cut && commandBack ? 12 : 0;
                 one.left = one.running = 0;
             }
         const auto post = [&now](int number, const char* name, int health, int standing, int total, const char* who) {
@@ -768,6 +770,7 @@ public:
             {
                 one.standing = 0;
                 one.cut = one.total;
+                one.back = commandBack ? 12 : 0;
                 one.who.clear();
                 one.flag = shown && !shown->flags.empty() ? shown->flags[1 % shown->flags.size()].told.id : 1;
             }
@@ -1921,6 +1924,7 @@ int main(int argc, char** argv)
         else if (action == "jams") around.commandJams = true;
         else if (action == "dark") around.commandDark = true;
         else if (action == "cut") around.commandCut = true;
+        else if (action == "returned") around.commandCut = around.commandBack = true;
         else if (action == "dead") around.commandDead = true;
         else if (action.compare(0, 4, "far=") == 0) around.commandFar = std::atoi(with.c_str());
         else if (action.compare(0, 5, "plan=") == 0) around.planStep = std::atoi(action.c_str() + 5);         // the step that is on; -1: it waits

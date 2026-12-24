@@ -342,6 +342,7 @@ State stateFor(world::IPlayer* player)
             ++posts[post].cut;
             if (posts[post].flag < 0)
                 posts[post].flag = flagOfPost(*it->second);
+            posts[post].back = std::max(posts[post].back, backOfPost(*it->second));
             continue;
         }
         posts[post].standing += !armour || (!armour->isDestroyed() && health > 0.0f) ? 1 : 0;

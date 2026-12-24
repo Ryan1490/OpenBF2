@@ -12,6 +12,7 @@
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectSpawner.h"
 
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <map>
@@ -28,6 +29,7 @@ typedef std::map<unsigned int, world::IObject*> Objects;
 FlagWatch s_watch;
 std::set<unsigned int> s_cut;                   // the posts that do not serve now
 std::map<unsigned int, int> s_flags;            // of each post
+std::map<unsigned int, int> s_back;             // of those whose flag is back: seconds until they serve
 double s_looked = -1.0e9;
 bool s_serves = false;                          // openbf2.command.lostFlag
 
@@ -57,6 +59,12 @@ int flagOfPost(world::IObject& post)
     return known == s_flags.end() ? -1 : known->second;
 }
 
+int backOfPost(world::IObject& post)
+{
+    const std::map<unsigned int, int>::const_iterator known = s_back.find(post.getObjectId());
+    return s_serves || known == s_back.end() ? 0 : known->second;
+}
+
 void setLostFlagServes(bool on)
 {
     s_serves = on;
@@ -68,6 +76,7 @@ void postsAnew()
     s_watch.clear();
     s_cut.clear();
     s_flags.clear();
+    s_back.clear();
     s_looked = -1.0e9;
 }
 
@@ -80,6 +89,7 @@ void followPosts(double time)
     const Objects* const flags = gameLogic->getControlPointMap();
     std::set<unsigned int> cut;
     s_flags.clear();
+    s_back.clear();
     for (const auto& one : posts && !s_serves ? *posts : Objects())
     {
         world::RemoteControlledObject* const post = static_cast<world::RemoteControlledObject*>(one.second);
@@ -92,8 +102,12 @@ void followPosts(double time)
         const Objects::const_iterator at = flag > 0 && flags ? flags->find(static_cast<unsigned int>(flag)) : Objects::const_iterator();
         world::IControlPoint* const point = flag > 0 && flags && at != flags->end() && at->second
                                           ? static_cast<world::IControlPoint*>(at->second->queryInterface(world::IID_IControlPoint)) : 0;
-        if (point && !s_watch.serves(post->getObjectId(), side, point->getTeam(), time))
-            cut.insert(post->getObjectId());
+        if (!point || s_watch.serves(post->getObjectId(), side, point->getTeam(), time))
+            continue;
+        cut.insert(post->getObjectId());
+        const double back = s_watch.back(post->getObjectId(), side, time);
+        if (back > 0.0)
+            s_back[post->getObjectId()] = static_cast<int>(std::ceil(back));
     }
     if (cut == s_cut)
         return;

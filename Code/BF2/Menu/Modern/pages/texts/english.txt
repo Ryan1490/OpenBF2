@@ -648,6 +648,7 @@ command.post.guns | Guns
 command.post.satellite | Satellite dish
 command.post.uav | UAV trailer
 command.cut | flag lost
+command.back | back in #
 command.gone | destroyed
 command.repair | Have it repaired
 command.running | GOING ON ON YOUR SIDE
@@ -674,6 +675,7 @@ command.down | down
 command.live | SATELLITE · LIVE
 command.sky.dish | Dish destroyed: no live view
 command.sky.flag | The flag of the dish is lost: no live view
+command.sky.back | The flag of the dish is back: the live view returns in a few seconds
 command.sky.dead | Live view: once you are in the field
 command.sky.far | Too far from your installations: no live view
 command.away | too far from your installations

@@ -13,6 +13,7 @@ namespace command {
 // On the server; `post`: a RemoteControlledObject. True for one that no flag owns, and on a client, which does not know.
 bool postServes(world::IObject& post);
 int  flagOfPost(world::IObject& post);          // the number of the flag that has put it there; -1: none
+int  backOfPost(world::IObject& post);          // seconds until it serves again, now that its flag is back; 0: it is not, or it serves
 
 void followPosts(double time);                  // looks at the flags, once a second
 void postsAnew();                               // another round
