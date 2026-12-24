@@ -1852,8 +1852,10 @@ Each entry is a heading that names the fix, followed by these fields:
 
 - **Retail:** `player.setTeam()` in Python on a living bot gives his body to the other side, but the bot keeps the number of its old record.
   The next step that looks for obstacles around him (`BotNavigation::updateObstacles`) reads a null record and ends the process. Seen with the
-  original `bf2_w32ded.exe` 1.50 on Dalian_plant, 16 players.
-- **OpenBF2:** The bot gets out of the vehicle of his old side, and his body takes a record of its own for the new side at once. The steps of the
+  original `bf2_w32ded.exe` 1.50 on Dalian_plant, 16 players. The game's own `autobalance.py` does this when a human changes sides before the
+  round starts. In a vehicle it is worse: `BotMain::setSide` moves the whole vehicle, and the record of the weapons that a seat has borrowed
+  from a passenger is freed twice.
+- **OpenBF2:** The bot gets out of the vehicle of his old side first, and takes the record of his body for the new side at once. The steps of the
   bot manager and of his squad that did not check for a record now pass over a bot who has none for a moment.
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Nothing changes on the wire.

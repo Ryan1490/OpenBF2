@@ -467,6 +467,14 @@ void AIMain::switchSides(int side, int playerId)
             {
                 if (side)
                 {
+                    // [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives". He gets out first: the
+                    // vehicle stays with his old side. While he sits in it a seat may borrow the record of his weapons, and
+                    // BotMain::setSide, which moves what he rides, would free that record twice.
+                    IAIPlayer* const player = bot->getPlayer();
+                    const bool lives = player && player->getIsAlive();
+                    if (lives && player->getDefaultVehicle() && player->getCurrentVehicle() != player->getDefaultVehicle())
+                        static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->exitVehicle(player);
+
                     // Remove from the opposite side before updating the bot.
                     getSAI((side == 1) + 1)->removeBot(bot);
 
@@ -474,17 +482,9 @@ void AIMain::switchSides(int side, int playerId)
 
                     getSAI(side)->addBot(bot);
 
-                    // [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives". The seats of his vehicle
-                    // are an enemy's for him now: he gets out. His body takes a record of its own for the new side, as in addBot.
-                    IAIPlayer* const player = bot->getPlayer();
-                    if (player && player->getIsAlive())
-                    {
-                        if (player->getDefaultVehicle() && player->getCurrentVehicle() != player->getDefaultVehicle())
-                            static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->exitVehicle(player);
-                        if (IAIObject* const body = player->getCurrentVehicle())
-                            body->setSide(side);
+                    // [CHOSEN, not recovered] His body has another record for the new side: he takes it now.
+                    if (lives)
                         IBotManager::instance->setBotChangedVehicle(playerId, player->getCurrentVehicle());
-                    }
                 }
             }
         }
