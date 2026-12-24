@@ -354,7 +354,9 @@ bool Squad::addToSquad(int playerId)
         {
             world::IPlayer* const leader =
                 world::playerManager->getPlayerFromId(squad->m_leaderPlayerId);
-            if (leader->getIsAIPlayer())                                      // leader unchecked
+            // [CHOSEN, not recovered] docs/retail-fixes.md, "Nobody joins the squad of those who have none": retail does not check
+            // that there is a leader.
+            if (leader && leader->getIsAIPlayer())
             {
                 // [PLATFORM] PE captures the squad id before this repeated getter;
                 // ELF reads it after (0x45F542 / 0x45F550; 0x8119BDA / 0x8119BE9).
