@@ -56,6 +56,7 @@
 				<links class="cardLinks" wide="1.4" data-attr-path="cardLinks0"></links>
 				<links class="cardLinks" wide="1.4" data-class-first="cardRed == 1" data-class-second="cardRed == 2" data-attr-path="cardLinks1"></links>
 				<links class="cardLinks" wide="1.4" data-class-first="cardRed == 2" data-class-second="cardRed == 1" data-attr-path="cardLinks2"></links>
+				<links class="cardLinks lit" wide="2.2" data-attr-path="cardLinksLit"></links>
 				<div class="cardSpot" data-for="one : cardSpots" data-style-left="one.left" data-style-top="one.top" data-class-first="one.team == cardRed" data-class-second="one.team != 0 &amp;&amp; one.team != cardRed" data-class-later="one.later" data-class-held="one.held" data-class-asset="one.sort == 1" data-class-gun="one.sort == 2" data-class-light="!one.heavy" data-class-lit="one.lit"><div data-style-decorator="one.icon" data-event-click="cardPickVehicle(one.vehicle)"></div></div>
 				<div data-if="cardPoled">
 				<div class="cardFlag" data-for="one : cardFlags" data-style-left="one.left" data-style-top="one.top" data-class-first="one.team == cardRed" data-class-second="one.team != 0 &amp;&amp; one.team != cardRed" data-class-lit="one.lit" data-class-away="one.away" data-class-crowded="one.crowded" data-class-bare="one.bare" data-class-comes="one.place &gt; 0" data-class-chosen="one.place == 2" data-class-left="one.at == 1" data-class-below="one.at == 2" data-class-above="one.at == 3">

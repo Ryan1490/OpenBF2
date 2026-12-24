@@ -190,6 +190,7 @@ void Card::bind(Rml::DataModelConstructor& model)
     model.Bind("cardLinks0", &m_links[0]);
     model.Bind("cardLinks1", &m_links[1]);
     model.Bind("cardLinks2", &m_links[2]);
+    model.Bind("cardLinksLit", &m_linksLit);
     model.Bind("cardSnow", &m_snow);
     model.Bind("cardSnows", &m_snows);
     model.Bind("cardAiming", &m_aiming);
@@ -1641,11 +1642,18 @@ std::string Card::nameOf(const CardVehicle& vehicle)
 void Card::light(const std::vector<bool>& vehicles)
 {
     const bool any = std::find(vehicles.begin(), vehicles.end(), true) != vehicles.end();
+    Rml::String links;                          // to the flag that it comes with
     for (std::size_t i = 0; i < m_spots.size() && i < m_card->spots.size(); ++i)
     {
         const CardSpot& spot = m_card->spots[i];
         m_spots[i].lit = any ? spot.vehicle >= 0 && spot.vehicle < static_cast<int>(vehicles.size()) && vehicles[spot.vehicle] : m_pick >= 0 && spot.flag == m_pick;
+        if (!m_spots[i].lit || spot.flag < 0 || spot.flag >= static_cast<int>(m_card->flags.size()))
+            continue;
+        char text[80];
+        std::snprintf(text, sizeof text, "%.5f %.5f %.5f %.5f ", spot.x, spot.y, m_card->flags[spot.flag].x, m_card->flags[spot.flag].y);
+        links += text;
     }
+    put(m_linksLit, links, "cardLinksLit");
     for (std::size_t i = 0; i < m_flags.size(); ++i)
     {
         m_flags[i].lit = !any && static_cast<int>(i) == (m_pick >= 0 ? m_pick : m_glanced);

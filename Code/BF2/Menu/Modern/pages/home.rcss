@@ -367,6 +367,8 @@ body.loading { background-color: $ground; }
 .cardLinks.first { color: $side1; } .cardLinks.second { color: $side2; }
 .detailed .cardLinks { opacity: 0.6; }
 .pointing .cardLinks { opacity: 0.12; }
+.cardLinks.lit { opacity: 0; color: $accentLight; }
+.pointing .cardLinks.lit { opacity: 1; }
 /* he is about to press a place: nothing that is drawn there takes the press */
 .cardMap.placing .cardSpot div, .cardMap.placing .cardThings, .cardMap.placing .cardThing, .cardMap.placing .cardPerson div { pointer-events: none; }
 /* what the commander uses: a square; the weapons that stay are small, there are many of them */
@@ -404,7 +406,7 @@ body.loading { background-color: $ground; }
 .pointing .cardSpot.lit { z-index: 2; }
 .pointing .cardSpot.lit div {
 	left: -16dp; top: -16dp; width: 26dp; height: 26dp; padding: 3dp; opacity: 1; image-color: #ffffff;
-	background-color: $warn/a0; border: 1dp $warnLight; border-radius: 90px;
+	background-color: #0a0d12b0; border: 1dp #00000000; border-radius: 6dp;
 }
 /* its most in dp: a width that follows the words takes a part in % of nothing, and is none */
 .cardTold { position: absolute; left: 44dp; bottom: 10dp; max-width: 330dp; padding: 6dp 12dp; border-radius: 8dp; background-color: $panel/f0; opacity: 0; visibility: hidden; transition: opacity visibility 0.15s; pointer-events: none; }
@@ -523,9 +525,11 @@ body.loading { background-color: $ground; }
 .cardSnow.n6 { decorator: image( "images/snow.png" repeat 13px 61px ); }
 .cardSnow.n7 { decorator: image( "images/snow.png" repeat 181px 151px ); }
 /* the picture of a bad line rolls through */
-.snowBand { position: absolute; left: 0; right: 0; top: -20%; height: 18%; background-color: #dfe8f520; border-top: 1dp #ffffff50; border-bottom: 1dp #ffffff30; animation: 3.4s linear infinite snowRolls; }
-.snowBand.late { height: 7%; animation: 5.3s linear infinite snowRolls; }
-@keyframes snowRolls { from { top: -20%; } to { top: 105%; } }
+/* moved by a transform: `top` would have the whole page laid out anew with every picture. In lengths, for per cents do not move. Only while it is seen: an animation runs in what is hidden, too */
+.snowBand { position: absolute; left: 0; width: 100%; top: -20%; height: 18%; background-color: #dfe8f520; border-top: 1dp #ffffff50; border-bottom: 1dp #ffffff30; animation: 4.2s linear infinite snowRolls; }
+.snowBand.late { height: 7%; animation: 6.7s linear infinite snowRolls; }
+.cardSnow.clears .snowBand { animation: none; }
+@keyframes snowRolls { from { transform: translateY(1dp); } to { transform: translateY(1250dp); } }
 .cardSnowTold { position: absolute; left: 50%; top: 50%; width: 200dp; height: 38dp; margin: -19dp 0 0 -100dp; line-height: 36dp; text-align: center; border-radius: 9dp; border: 2dp $warn; background-color: $panel/e8; font-size: 22dp; font-weight: bold; color: $warn; }
 .cardHint { position: absolute; left: 362dp; top: 14dp; width: 160dp; font-size: 14dp; line-height: 20dp; color: $faint; transition: opacity 0.15s; }
 .pointing .cardHint { opacity: 0; }
