@@ -121,6 +121,7 @@ private:
     double                    m_next = 0.0;
     float                     m_ratio = 0.0f;
     bool                      m_followed = false;
+    double                    m_settles = 0.0;      // until then the picture goes on by itself
     bool                      m_shown = false, m_changed = true, m_moves = false;       // moves: somebody talks, which is drawn alive
 };
 
