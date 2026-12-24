@@ -2928,7 +2928,7 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS function_book map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound flight_route drop_list)
+foreach(bf2_menu_check IN ITEMS function_book hud_extended map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound flight_route drop_list)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp"
@@ -2987,6 +2987,10 @@ foreach(bf2_menu_check IN ITEMS function_book map_plan map_card menu_style map_d
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Orders/BattlePlan.cpp")
     elseif(bf2_menu_check STREQUAL "match_rules")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Functions/FunctionBook.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp")
+    elseif(bf2_menu_check STREQUAL "hud_extended")
+        foreach(bf2_hud_part IN ITEMS HudExpression HudAnimation HudEvents HudBook)
+            list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/HudExtended/${bf2_hud_part}.cpp")
+        endforeach()
     elseif(bf2_menu_check STREQUAL "function_book")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Functions/FunctionBook.cpp")
     endif()
@@ -5412,5 +5416,16 @@ if(BF2_BUILD_MACOS)
             COMMAND "${CMAKE_COMMAND}" -E env
                 ASAN_OPTIONS=detect_leaks=0:halt_on_error=1 BF2_RENDDX9_FRONTIER=abort
                 "${bf2_release_fixture}" +noSound 1)
+    endif()
+endif()
+
+# [CHOSEN, not recovered] What a datagram may claim about its own length (docs/retail-fixes.md). Content-free.
+if(MSVC)
+    add_executable(bf2_connection_queue_check EXCLUDE_FROM_ALL Code/Tests/connection_queue.cpp)
+    bf2_configure_cpp_target(bf2_connection_queue_check)
+    bf2_set_platform_compat(bf2_connection_queue_check)
+    bf2_set_image(bf2_connection_queue_check 1)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_connection_queue_check COMMAND bf2_connection_queue_check)
     endif()
 endif()

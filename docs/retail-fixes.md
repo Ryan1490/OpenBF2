@@ -3407,6 +3407,10 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   from a passenger is freed twice.
 - **OpenBF2:** The bot gets out of the vehicle of his old side first, and takes the record of his body for the new side at once. The steps of the
   bot manager and of his squad that did not check for a record now pass over a bot who has none for a moment.
+  He joins a squad of the new side one step later, when the game has stored his team. Retail lets him join before: the squad of the bots and the
+  squad of the game are then of different sides, and no order of the bot commander reaches it. It stays available, and
+  `AIStrategicArea::collectAdditionalSquadResources` asks for it without end, until the watchdog stops the server after 30 seconds. An order that
+  does not arrive ends that search now.
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp`, `Code/BF2/AI/AIDLL/AI/Main/BotManager.cpp`
@@ -3539,11 +3543,103 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 
 ### A squad may look at a vehicle that has no record yet
 
-- **Retail:** `SquadMember::updateMemberPos` asks for the record of the vehicle that a member sits in and uses it without a check. Right after
-  `admin.restartMap` a member may sit in a vehicle that has none for his side: the server reads a null record and ends. Seen once in thirty games
-  under AddressSanitizer on GreatWall of AIX, 16 players.
-- **OpenBF2:** The place of this member counts as unknown for this step, as for one without a vehicle.
-- **Applies to:** Server; all platforms.
+- **Retail:** What a squad of bots does in one step asks for the record of what each member sits in, in some twenty places of `SquadMember`,
+  `SquadCoordinator` and `SquadFormation`, and uses it without a check. Right after `admin.restartMap` a member may sit in something that has none
+  for his side: the server reads a null record and ends. `SquadManager::shotsFired` does the same.
+- **OpenBF2:** The step of a squad waits until each living member has his record. The place of a member without one counts as unknown.
+- **Seen:** On GreatWall of AIX and Gulf_of_Oman of the base game, 16 players, once in some thirty games with restarts.
+- **Applies to:** Server, and a client that hosts; all platforms.
 - **Retail clients:** Nothing changes on the wire.
-- **Source:** `Code/BF2/AI/AIDLL/AI/AIBot/SquadMember.cpp`
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBot/SquadCoordinator.cpp`, `SquadManager.cpp`, `SquadMember.cpp`
 
+### A packet is read no further than it came
+
+- **Retail:** A packet of game data states its own length in 16 bits. `SWConnection::getPacketPtrFromRecvQueue` takes it as it is: with 65535 in a
+  packet of thirteen bytes the game reads 64 KB, over the other packets of the queue and, from its last slots, over what lies behind them. A
+  packet that ends before its length takes the bytes that the slot held before. Whoever has got a connection can send this, before he has shown
+  who he is; a server can send it to a client in the same way. `getPacketFromRecvQueue` limits the length by the sequence number of the packet
+  instead of by what is left, and ends the process on an empty one.
+- **OpenBF2:** The length ends where the packet ends. A packet without content is passed over.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes: the length that they state is the one that they send.
+- **Source:** `Code/BF2/IO/Network/ProtocolLayer/SWConnection.cpp`, `Code/Tests/connection_queue.cpp`
+
+### A client does not choose the kind of an event
+
+- **Retail:** A client says why he leaves with a number, and `NetServer::handleDisconnect` queues that number as the kind of an event. With 1 the
+  server takes him for a new connection and makes a second one over his own, which nothing frees; with 0 it reads a packet that is not there.
+- **OpenBF2:** 0, 1 and 8 (an empty queue) are not queued. The connection closes as before, by the event that follows.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes: they leave with 13.
+- **Source:** `Code/BF2/IO/Network/ProtocolLayer/NetServer.cpp`
+
+### A mod without a strategy for its bots does not end the server
+
+- **Retail:** `SAI::chooseStrategy` uses the active strategy of a side without a check, also when no strategy was loaded: the pointer is null and
+  the process ends at the first strategic step of the map. A mod gets there when the files that its `AIDefaultStrategies.ai` runs are missing,
+  for example those of another mod that is not installed.
+- **OpenBF2:** The strategic steps are left out as long as there is no strategy, as for a map without strategic areas, and one line says so. The
+  bots spawn, move and fight.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIStrategic/SAI.cpp`
+
+### A script may take back what has just called it
+
+- **Retail:** The Python host walks its lists while it calls the scripts, and a script may change them. A trigger that is destroyed in its own
+  callback is read again after it was freed, when a second object enters or leaves it in the same step (`PythonHost::updateTriggers`,
+  `updateTriggersFromObject`). A status handler that takes itself back leaves the walk on a freed node. A handler that registers another one for
+  the same event moves the vector that is being walked. All three are ordinary things for the scripts of a mod to do.
+- **OpenBF2:** What a script takes out of a list during a walk is marked, not called again, and removed when the walk is over. The handlers of an
+  event are taken by number, and each function is held while it runs. One that is registered during the event is called in it too, as before.
+- **Seen:** With a script that does all of this, against a server built with AddressSanitizer.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Python/PythonHost.cpp`
+
+### An error that a script leaves behind hits nobody else
+
+- **Retail:** Some functions of the module `host` return a value and set a Python error as well, for example `pers_gamespyStatsSendSnapshotFinal`
+  with a text for a number. When such a call is the last thing that a script does, the error stays pending. The host clears it only behind a
+  script that failed. The next one to call Python finds it: every timer that is read after it is thrown away, the update hook of the
+  administration script is dropped, and the conversion of a player for the next event ends the process ("failed to convert IPlayer* to a python
+  Player object").
+- **OpenBF2:** The error is cleared behind each call of a script, before each step of the host and before a player is converted.
+- **Seen:** With the original `bf2_w32ded.exe` 1.50 on Dalian_plant of AIX: from the first such error on, the timer of another script no longer
+  runs. The rebuilt server ended at the next death of a player.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Python/PythonHost.cpp`
+
+### A wrong call of a script gets an error
+
+- **Retail:** Two functions of the module `host` end the process instead of raising an error: `pers_getStatsKeyVal` as long as no statistics were
+  downloaded, which is always so on a server without ranks, and `pmgr_setScore` without its third argument.
+- **OpenBF2:** The first raises the error that retail has for it ("there is no current persistence object downloaded"), the second an
+  `IndexError`.
+- **Seen:** With 32000 random calls of the 48 functions of the module against a server built with AddressSanitizer; the other 46 raise errors.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Python/PythonHost.cpp`
+
+### A kit may name a thing that does not exist
+
+- **Retail:** `findTemplateChildsOfType`, which collects the item containers of a kit, stops the process when one of them has no template: a
+  breakpoint in `BF2.exe` and the dedicated server, `abort` on Linux. The spawn page and the check of an unlock ask for them.
+- **OpenBF2:** The thing is left out of the kit, and one line names it.
+- **Seen:** 19680321_Battle_of_Karameh_1 of the mod IDF, 16 players.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Objects/Game/Kit.cpp`
+
+### The number of bots may change while they play
+
+- **Retail:** Each behaviour has tables with one place for each bot, made for the number that `aiSettings.setMaxNBots` had when the level was
+  loaded. Several run over their tables up to the number of now, whenever a bot changes his vehicle (`BBIdle::reset`). Raised from the console
+  during a game, which is what players do to get more bots, the command writes behind the tables, and the server ends some seconds later.
+- **OpenBF2:** The tables are made for at least 128 bots, or the number of the start when it is higher, and the behaviours keep to that. The
+  number may go up and down during a game below it; above it the command takes the highest and says so.
+- **Seen:** On 17 maps of 17 of the base game, 32 bots raised to 48.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/Main/AISettings.cpp`

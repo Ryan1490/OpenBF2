@@ -75,7 +75,8 @@ void SquadManager::update(double time)
     updateArtilleryStatus(time);
     updateCommanderMessages();
     m_sideCursor = m_sideCursor == 0;
-    m_Squads[m_sideCursor][m_squadCursor]->update(time);
+    if (m_Squads[m_sideCursor][m_squadCursor]->membersKnown())     // [CHOSEN, not recovered] else in its next step
+        m_Squads[m_sideCursor][m_squadCursor]->update(time);
     if (m_sideCursor == 1)
     {
         if (static_cast<unsigned int>(m_squadCursor) < m_Squads[0].size() - 1)
@@ -85,7 +86,7 @@ void SquadManager::update(double time)
             m_squadCursor = 0;
             updateHumanPlayers(time);
             for (int side = 0; side < 2; ++side)
-                if (m_staff[side] && m_staff[side]->getNumberOfSquadMembers() > 0)
+                if (m_staff[side] && m_staff[side]->getNumberOfSquadMembers() > 0 && m_staff[side]->membersKnown())
                     m_staff[side]->update(time);
         }
     }
@@ -454,6 +455,9 @@ void SquadManager::setSquadReceivedOrder(BotSquad::OrderType type, int playerId,
         engine->getCommanderOrder(side, squad->getSquadId() + 1, position, 0);
     else
         engine->getSquadOrder(side, squad->getSquadId() + 1, position, 0);
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives": the squad of the game has no such order.
+    if (position.x == 0.0f && position.y == 0.0f && position.z == 0.0f)
+        return;
     if (type == 3)
         squad->requestRepair(position);
     else
@@ -975,7 +979,9 @@ void SquadManager::shotsFired(int playerId, int side, const Vec3& direction)
     IAIObject* const vehicle = player->getCurrentVehicle();
     InformationManager* const manager = informationManager;
     Information* const information = manager->getInformation(vehicle->getInformation(side));
-    // Shipped defect: information is dereferenced without checking the pool lookup.
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A squad may look at a vehicle that has no record yet": retail does not check the lookup.
+    if (!information)
+        return;
     IPIArmament* const armament = information->getArmament();
     if (!armament)
         return;
