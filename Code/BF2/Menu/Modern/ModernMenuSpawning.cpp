@@ -16,6 +16,7 @@
 #include "../OwnSpawnPage.h"
 #include "../../Core/Ids.h"
 #include "../../Core/FrameClock.h"
+#include "../../Core/SlicedList.h"
 #include "../../Game/Command/CommandEngine.h"
 #include "../../Core/System.h"
 #include "../../Game/Career/CareerEngine.h"
@@ -89,6 +90,7 @@ std::string plainName(const std::string& item)
 namespace {
 
 const int  kClasses = 7;
+const std::size_t kLookedThrough = 2000;        // objects at each look of the page, for the vehicles among them: a second or two for a large level
 const char kFile[] = "OpenBF2Kits.txt";         // of the profile
 const char kUnlocks[] = "#unlocks";             // after the name of a kit there: what he takes where nothing is exchanged
 const std::size_t kLinesKept = 40, kLinesShown = 7;
@@ -120,6 +122,7 @@ struct State
     double peopleAt = 0.0;                      // when they are looked at again
     std::vector<modernmenu::CardReady> ready;   // what waits at the flags of his side, as it was a moment ago
     double readyAt = 0.0;
+    SlicedList<unsigned int> vehicles;          // of the match, wherever they are
     // The card with the owners of now, and what it was made of.
     std::shared_ptr<const modernmenu::MapCard> from, card;
     std::string owners;
@@ -519,7 +522,16 @@ bool bringsIn(world::IObject* thing, int deep = 0)
 // not how high, and shows them only the vehicles near them.
 struct Carrier { std::string name, icon; double until; };
 
-const Carrier& carrierOf(int id, const Vec3& at, const Help& help)
+typedef std::map<unsigned int, world::IObject*> Objects;
+
+// What stands by itself and is a vehicle for the HUD. The soldiers have one, too.
+bool rides(unsigned int, world::IObject* object)
+{
+    world::IObjectTemplate* const made = object && !object->getParent() ? const_cast<world::IObjectTemplate*>(object->getTemplate()) : 0;
+    return made && made->getClassID() != world::CID_SoldierTemplate && made->queryComponent(world::IID_IVehicleHudCompTemplate);
+}
+
+const Carrier& carrierOf(int id, const Vec3& at, const std::vector<unsigned int>& vehicles, const Help& help)
 {
     static std::map<int, Carrier> s_known;
     const double now = g_system ? g_system->getWallClockTime() : 0.0;
@@ -533,20 +545,22 @@ const Carrier& carrierOf(int id, const Vec3& at, const Help& help)
         return one;
     const float most = gameLogic->isServer() ? 12.0f : 40.0f;
     float nearest = most * most;
-    for (const auto& entry : world::objectManager->getAllRegisteredObjects())
+    const Objects& objects = world::objectManager->getAllRegisteredObjects();
+    for (const unsigned int number : vehicles)
     {
-        world::IObject* const object = entry.second;
-        world::IObjectTemplate* const made = object && !object->getParent() ? const_cast<world::IObjectTemplate*>(object->getTemplate()) : 0;
-        if (!made || made->getClassID() == world::CID_SoldierTemplate)
+        const Objects::const_iterator entry = objects.find(number);
+        world::IObject* const object = entry == objects.end() || !rides(number, entry->second) ? 0 : entry->second;      // the number may be somebody else's by now
+        if (!object)
             continue;
+        world::IObjectTemplate* const made = const_cast<world::IObjectTemplate*>(object->getTemplate());
         const Vec3 place = object->getAbsolutePosition();
         const float x = place.x - at.x, z = place.z - at.z, far = x * x + z * z;
         world::IPlayerControlObject* const seats = far < nearest ? static_cast<world::IPlayerControlObject*>(object->queryInterface(world::IID_IPlayerControlObject)) : 0;
         if (!seats || (seats->getTeam() && self() && seats->getTeam() != self()->getTeam()))
             continue;                           // one of the enemy may stand beside it
-        world::VehicleHudCompTemplate* const hud = static_cast<world::VehicleHudCompTemplate*>(made->queryComponent(world::IID_IVehicleHudCompTemplate));
-        if (!hud || !bringsIn(object))
+        if (!bringsIn(object))
             continue;
+        world::VehicleHudCompTemplate* const hud = static_cast<world::VehicleHudCompTemplate*>(made->queryComponent(world::IID_IVehicleHudCompTemplate));
         nearest = far;
         one.name = modernmenu::vehicleName(hud->getHudSid(), help.text);
         one.name = one.name.empty() ? plainName(made->getName()) : one.name;
@@ -562,6 +576,8 @@ void fillPlaces(modernmenu::SpawnScreen& screen, const Help& help)
     if (!manager || !player)
         return;
     const std::list<int> groups = manager->getGroupsForPlayer(player);
+    static const std::vector<unsigned int> s_none;
+    const std::vector<unsigned int>& vehicles = world::objectManager ? s.vehicles.look(world::objectManager->getAllRegisteredObjects(), kLookedThrough, rides) : s_none;
     for (const int id : groups)
     {
         ISpawnGroup* const group = manager->getSpawnGroup(id);
@@ -604,7 +620,7 @@ void fillPlaces(modernmenu::SpawnScreen& screen, const Help& help)
         {
             if (!place.open)
                 continue;                       // a vehicle that is full, or gone: there is nothing to choose, and there are many of them
-            const Carrier& carrier = carrierOf(id, group->getPos(), help);
+            const Carrier& carrier = carrierOf(id, group->getPos(), vehicles, help);
             place.name = carrier.name.empty() ? place.name : carrier.name + " (" + place.name + ")";
             place.icon = carrier.icon;
             place.vehicle = true;
@@ -773,7 +789,6 @@ void fillReady(modernmenu::SpawnScreen& screen, const Help& help)
     }
     s.readyAt = now + 0.5;
     s.ready.clear();
-    typedef std::map<unsigned int, world::IObject*> Objects;
     const Objects& objects = world::objectManager->getAllRegisteredObjects();
     const Objects* const spawners = static_cast<const Objects*>(gameLogic->getObjectSpawnerMap());
     if (!spawners)
@@ -1029,6 +1044,7 @@ static bool frameOf(bool wanted, bool scores)
             s.card.reset();
             s.people.clear();
             s.ready.clear();
+            s.vehicles.clear();
             s.peopleAt = s.readyAt = 0.0;
             s.mate = -1;
             s.last = 0;
