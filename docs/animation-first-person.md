@@ -147,6 +147,9 @@ geste 3P. Les deux chaînes restent distinctes pour le dessin. La chaîne
 de tir, la caméra, l’arme et le squelette de collision restent natifs.
 La couche radio garde son horloge en changeant de vue. Aucun second
 message, son, événement ou lecteur de clip n’est créé.
+Un geste trop bas peut pivoter jusqu’à 17 degrés à l’épaule vers le
+bas gauche du champ de vision. La correction suit le poids du geste
+et garde la flexion du coude ainsi que la forme de la main.
 
 Il faut une association existante du mod, un geste simple sans événement
 et une arme à feu qui autorise les gestes. Le tir, le zoom et la recharge
