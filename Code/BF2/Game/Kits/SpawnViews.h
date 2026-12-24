@@ -31,6 +31,14 @@ View above(const Point& body, const View& from, const Eye& eye);
 // back to him where something is right before him.
 View eyes(const Point& head, float yaw, float pitch, const Eye& eye);
 
+// The roof over somebody who sits in a vehicle, metres above his eyes; 0: there is none. `under` says how far below a place, so many metres above his
+// eyes, its hull begins, negative: nowhere. What turns high above it is no roof.
+float roofOver(const std::function<float(float high)>& under);
+
+// Likewise on the roof of his vehicle, a little behind where he sits, so that some of it is in the picture; without a roof as on a helmet. `up`: that of
+// the vehicle, which leans.
+View mounted(const View& his, const Point& up, float roof, const Eye& eye);
+
 // Over the right shoulder of somebody whose head is there, `high` metres above his feet, and who looks along yaw and pitch; closer to
 // him where something is behind him.
 View shoulder(const Point& head, float high, float yaw, float pitch, const Eye& eye);
