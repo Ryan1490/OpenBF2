@@ -1857,6 +1857,10 @@ Each entry is a heading that names the fix, followed by these fields:
   from a passenger is freed twice.
 - **OpenBF2:** The bot gets out of the vehicle of his old side first, and takes the record of his body for the new side at once. The steps of the
   bot manager and of his squad that did not check for a record now pass over a bot who has none for a moment.
+  He joins a squad of the new side one step later, when the game has stored his team. Retail lets him join before: the squad of the bots and the
+  squad of the game are then of different sides, and no order of the bot commander reaches it. It stays available, and
+  `AIStrategicArea::collectAdditionalSquadResources` asks for it without end, until the watchdog stops the server after 30 seconds. An order that
+  does not arrive ends that search now.
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp`, `Code/BF2/AI/AIDLL/AI/Main/BotManager.cpp`,
