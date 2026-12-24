@@ -28,10 +28,9 @@ inline void reportRefusedClientEvent(bool& reported, const char* site, const cha
 
 // Whether a client posts this event into the server's event manager with PostRemoteEvent: the steps of
 // joining, of a reset and of rendering light maps, the choice of team, kit and spawn group, giving up
-// (ECNetwork, 6), a squad leader's answer to who wants to join (ECHud, 2), and the hello of an OpenBF2 client
-// (category 7, OpenBF2Channel.h): without it the server tells him nothing of what EA's game does not know.
-// None of them is delayed.
-// The other events of these and of all other categories are the server's own.
+// (ECNetwork, 6), and a squad leader's answer to who wants to join (ECHud, 2). None of them is delayed.
+// The other events of these and of all other categories are the server's own, but for the hello of a client of ours
+// (OpenBF2Channel.h, MSG_HELLO): without it the server tells it nothing of the damage of vehicles.
 // [CHOSEN, not recovered] Retail fix "The server posts only the remote events that a client sends"
 // (docs/retail-fixes.md).
 inline bool isClientRemoteEvent(int category, unsigned int eventId, float delay)
@@ -41,7 +40,7 @@ inline bool isClientRemoteEvent(int category, unsigned int eventId, float delay)
     if (category == 2)
         return eventId == 18 || eventId == 19;
     if (category == 7)
-        return eventId == 0;                     // openbf2_channel::MSG_HELLO
+        return eventId == 0;
     if (category != 6)
         return false;
     switch (eventId)
