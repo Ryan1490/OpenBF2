@@ -366,6 +366,7 @@ public:
     QueryRef createQuery(QueryKind kind) override;
     bool queryData(const QueryRef& query, void* out, uint32_t size, bool flush) override;
     int queryPoll(const QueryRef& query) override;
+    bool queryAnswer(const QueryRef& query, void* out, uint32_t size) override;
     void queryWait(const QueryRef& query, uint32_t milliseconds) override;
     bool readTexture(const TextureRef& texture, uint32_t level, uint32_t face, std::vector<uint8_t>& out) override;
     bool readBuffer(const BufferRef& buffer, std::vector<uint8_t>& out) override;
@@ -478,6 +479,7 @@ private:
 
     ComPtr<ID3D12QueryHeap> occlusionHeap_, timestampHeap_;
     ComPtr<ID3D12Resource> occlusionData_, timestampData_;
+    uint64_t *occlusionsAt_ = nullptr, *timestampsAt_ = nullptr;      // where they lie, for as long as they are there
     // [TEMP] BF2_DX_GPUTIME=1: a timestamp at the start and at the end of each command list, read back when the frame is reclaimed. RETIRE-WHEN the GPU-versus-CPU question is answered.
     ComPtr<ID3D12QueryHeap> gpuTimeHeap_;
     ComPtr<ID3D12Resource> gpuTimeData_;
@@ -738,7 +740,8 @@ bool D3D12Device::init(const DeviceDesc& desc, std::string& error)
     check(device_->CreateQueryHeap(&q, IID_PPV_ARGS(&timestampHeap_)), "CreateQueryHeap");
     occlusionData_ = committed(D3D12_HEAP_TYPE_READBACK, b, D3D12_RESOURCE_STATE_COPY_DEST, "query readback");
     timestampData_ = committed(D3D12_HEAP_TYPE_READBACK, b, D3D12_RESOURCE_STATE_COPY_DEST, "query readback");
-    if (!occlusionData_ || !timestampData_ || !timestampHeap_) {
+    if (!occlusionData_ || !timestampData_ || !timestampHeap_ || !check(occlusionData_->Map(0, nullptr, reinterpret_cast<void**>(&occlusionsAt_)), "Map queries")
+        || !check(timestampData_->Map(0, nullptr, reinterpret_cast<void**>(&timestampsAt_)), "Map queries")) {
         error = lastError();
         return false;
     }
@@ -2528,25 +2531,27 @@ bool D3D12Device::queryData(const QueryRef& query, void* out, uint32_t size, boo
     if (!q || !q->ended) return false;
     if (!q->fence && !flush) return false;        // still in the open list, which goes with the frame at the latest
     if (!q->fence) execute();
-    if (!q->fence || fence_->GetCompletedValue() < q->fence) return false;
+    return queryAnswer(query, out, size);
+}
+
+// [CHOSEN, not recovered] From any thread, once the list with the end of the query has been replayed: whoever asks does not wait for the submit thread, which
+// may be in the middle of a later list.
+bool D3D12Device::queryAnswer(const QueryRef& query, void* out, uint32_t size)
+{
+    const D3D12Query* q = static_cast<const D3D12Query*>(query.get());
+    if (!q || !q->ended.load(std::memory_order_acquire)) return false;
+    const uint64_t number = q->fence.load(std::memory_order_acquire);
+    if (!number || fence_->GetCompletedValue() < number) return false;
     struct { uint64_t value; BOOL disjoint; } data = {};
     uint32_t have = sizeof(uint64_t);
-    auto sum = [this](ID3D12Resource* from, const std::vector<uint32_t>& slots) {
+    const auto sum = [](const uint64_t* from, const std::vector<uint32_t>& slots) {
         uint64_t total = 0;
-        uint8_t* map = nullptr;
-        if (FAILED(from->Map(0, nullptr, reinterpret_cast<void**>(&map)))) return total;
-        for (uint32_t slot : slots) {
-            uint64_t v;
-            std::memcpy(&v, map + slot * 8ull, 8);
-            total += v;
-        }
-        const D3D12_RANGE none = { 0, 0 };
-        from->Unmap(0, &none);
+        for (uint32_t slot : slots) total += from[slot];
         return total;
     };
     switch (q->kind) {
-    case QueryKind::Occlusion: data.value = sum(occlusionData_.Get(), q->slots); break;
-    case QueryKind::Timestamp: data.value = sum(timestampData_.Get(), q->slots); break;
+    case QueryKind::Occlusion: data.value = sum(occlusionsAt_, q->slots); break;
+    case QueryKind::Timestamp: data.value = sum(timestampsAt_, q->slots); break;
     case QueryKind::Event: data.value = 1; have = sizeof(BOOL); break;
     case QueryKind::TimestampDisjoint:
         check(queue_->GetTimestampFrequency(&data.value), "GetTimestampFrequency");

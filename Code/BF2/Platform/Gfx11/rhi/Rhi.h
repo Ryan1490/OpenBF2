@@ -362,6 +362,8 @@ public:
     // [CHOSEN, not recovered] Lock-free answer for an Event query that the backend can give from an atomic number alone:
     // 1 = done, 0 = not done yet, -1 = this call cannot tell (use queryData). Callable from any thread.
     virtual int queryPoll(const QueryRef& query) { (void)query; return -1; }
+    // The answer of queryData where it can be had from any thread and without waiting. False says nothing: ask queryData.
+    virtual bool queryAnswer(const QueryRef& query, void* out, uint32_t size) { (void)query; (void)out; (void)size; return false; }
     // Blocks up to `milliseconds` until the Event query is done (an OS wait, no spinning). Callable from any thread; returns at once where unsupported.
     virtual void queryWait(const QueryRef& query, uint32_t milliseconds) { (void)query; (void)milliseconds; }
     // Waits for the GPU. `out` receives tightly packed rows.
