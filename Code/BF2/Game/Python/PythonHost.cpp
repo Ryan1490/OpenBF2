@@ -109,6 +109,7 @@ public:
     std::set<WeakPtr<world::IObject> >   m_inside;           // +0x1C
     int                                  m_cullBehind;       // +0x28
     int                                  m_alwaysTrigger;    // +0x2C
+    bool                                 m_destroyed = false; // [CHOSEN, not recovered] by a script, while the triggers are walked
 };
 
 // Trigger-grid predicates are constructed once per sweep; the template pointer
@@ -173,6 +174,40 @@ public:
     // is init()/deinit(), and this is where deinit is bound - closing that [UNRESOLVED] too.
     PyObject*                            m_gameModeDeinit;   // +0x48
     bool                                 m_byte4C;           // +0x4C  suppresses timers AND triggers
+    int                                  m_walks = 0;        // [CHOSEN, not recovered] walks over m_triggers and m_list14 under way
+};
+
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A script may take back what has just called it". While a list is walked, what a script takes out
+// of it stays there, marked: a trigger as destroyed, a status handler as null. The last walk that ends removes both.
+class ListWalk
+{
+public:
+    explicit ListWalk(PythonHostData& data) : m_data(data) { ++m_data.m_walks; }
+    ~ListWalk()
+    {
+        if (--m_data.m_walks)
+            return;
+        for (std::list<PyRef>::iterator it = m_data.m_list14.begin(); it != m_data.m_list14.end(); )
+        {
+            const std::list<PyRef>::iterator here = it++;
+            if (!here->get())
+                m_data.m_list14.erase(here);
+        }
+        std::list<RadiusTrigger> gone;          // let go of last: that may run a script once more
+        for (std::list<RadiusTrigger>::iterator it = m_data.m_triggers.begin(); it != m_data.m_triggers.end(); )
+        {
+            const std::list<RadiusTrigger>::iterator here = it++;
+            if (!here->m_destroyed)
+                continue;
+            if (m_data.m_triggerCursor == here)
+                m_data.m_triggerCursor = it;
+            gone.splice(gone.end(), m_data.m_triggers, here);
+        }
+    }
+private:
+    ListWalk(const ListWalk&);
+    ListWalk& operator=(const ListWalk&);
+    PythonHostData& m_data;
 };
 
 // WAS a raw `+ 0x0C` read. Now that PythonHostData is declared (updateTriggers needs its
@@ -843,15 +878,18 @@ void PythonHost::handleEvent(ScriptEvent eventId, PyObject* args)
     if (m_data->m_byte01)
         return;
     std::vector<std::pair<PyRef, bool> >& handlers = m_data->m_vector28[static_cast<int>(eventId)];
-    for (std::vector<std::pair<PyRef, bool> >::iterator it = handlers.begin(); it != handlers.end(); ++it)
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A script may take back what has just called it": by number, because a handler that registers
+    // another one for the same event moves the vector.
+    for (std::size_t i = 0; i < handlers.size(); ++i)
     {
-        bool run = it->second;
+        const PyRef handler = handlers[i].first;
+        bool run = handlers[i].second;
         if (!run && gameLogic && gameLogic->getGameStatus() == GameStatus_Playing
             && static_cast<int>(gameLogic->getBeginRoundState()) == BeginRoundState_Running)
             run = true;
         if (!run)
             continue;
-        PyObject* result = PyObject_CallObject(it->first.get(), args);
+        PyObject* result = PyObject_CallObject(handler.get(), args);
         if (result)
             Py_DECREF(result);
         else
@@ -943,15 +981,20 @@ void PythonHost::handleEvent(EventCategory category, unsigned int id, EventNode*
     // eax, [eax+14h]` at 0x8161EDF, inside the loop) but the current node is not re-validated, so a
     // callback that erases its own entry leaves this walking a freed node. Not guarded in the
     // original; the re-read is reproduced because it is what lets a callback append safely.
+    // [CHOSEN, not recovered] ListWalk above: one that takes itself back is passed over from then on.
+    ListWalk walk(*m_data);
     for (std::list<PyRef>::iterator it = m_data->m_list14.begin();
          it != m_data->m_list14.end(); ++it)
     {
+        const PyRef handler = *it;
+        if (!handler.get())
+            continue;
         PyObject* result;
         {
             // buildArgs' own guard returns an empty PyRef when Python is down - see its note. The
             // binary passes that straight to PyObject_CallObject rather than testing it.
             PyRef args = buildArgs(code);
-            result = PyObject_CallObject(it->get(), args);
+            result = PyObject_CallObject(handler.get(), args);
         }   // args released here - the binary decrefs the tuple before it looks at the result
 
         // A raising callback IS swallowed, NOT logged. PyErr_Clear and nothing else - no Debug
@@ -1127,7 +1170,7 @@ PyObject* trig_getObjects(PyObject*, PyObject* args)
 
     PythonHostData* const data = pyHostData();
     std::list<RadiusTrigger>::iterator trigger = data->m_triggers.begin();
-    while (trigger != data->m_triggers.end() && trigger->m_id != triggerId)
+    while (trigger != data->m_triggers.end() && (trigger->m_id != triggerId || trigger->m_destroyed))
         ++trigger;
     if (trigger == data->m_triggers.end())
     {
@@ -1157,7 +1200,7 @@ PyObject* trig_destroy(PyObject*, PyObject* args)
 
     PythonHostData* const data = pyHostData();
     std::list<RadiusTrigger>::iterator trigger = data->m_triggers.begin();
-    while (trigger != data->m_triggers.end() && trigger->m_id != triggerId)
+    while (trigger != data->m_triggers.end() && (trigger->m_id != triggerId || trigger->m_destroyed))
         ++trigger;
     if (trigger == data->m_triggers.end())
     {
@@ -1165,8 +1208,13 @@ PyObject* trig_destroy(PyObject*, PyObject* args)
         return 0;
     }
 
-    data->m_triggers.erase(trigger);
-    data->m_triggerCursor = data->m_triggers.begin();
+    if (data->m_walks)
+        trigger->m_destroyed = true;             // [CHOSEN, not recovered] ListWalk removes it
+    else
+    {
+        data->m_triggers.erase(trigger);
+        data->m_triggerCursor = data->m_triggers.begin();
+    }
     Py_INCREF(Py_None);
     return Py_None;
 }
@@ -1174,8 +1222,14 @@ PyObject* trig_destroy(PyObject*, PyObject* args)
 PyObject* trig_destroyAll(PyObject*, PyObject*)
 {
     PythonHostData* const data = pyHostData();
-    data->m_triggers.clear();
-    data->m_triggerCursor = data->m_triggers.begin();
+    if (data->m_walks)                           // [CHOSEN, not recovered] ListWalk removes them
+        for (std::list<RadiusTrigger>::iterator it = data->m_triggers.begin(); it != data->m_triggers.end(); ++it)
+            it->m_destroyed = true;
+    else
+    {
+        data->m_triggers.clear();
+        data->m_triggerCursor = data->m_triggers.begin();
+    }
     Py_INCREF(Py_None);
     return Py_None;
 }
@@ -1225,10 +1279,12 @@ PyObject* unregisterGameStatusHandler(PyObject*, PyObject* args)
         std::list<PyRef>::iterator it = handlers.begin();
         while (it != handlers.end())
         {
-            if (it->get() == callback)
-                it = handlers.erase(it);
-            else
+            if (it->get() != callback)
                 ++it;
+            else if (pyHostData()->m_walks)
+                *it++ = PyRef();                 // [CHOSEN, not recovered] ListWalk removes it
+            else
+                it = handlers.erase(it);
         }
     }
 
@@ -2645,6 +2701,7 @@ void PythonHost::updateTriggers()
     TemplatePredicator templatePredicator;
     PCOPredicator      pcoPredicator;
 
+    ListWalk walk(*m_data);                                  // [CHOSEN, not recovered]
     int  remaining = 5;                                      // the per-frame budget
     bool wrapped   = false;                                  // and the once-only wrap
 
@@ -2666,6 +2723,11 @@ void PythonHost::updateTriggers()
             continue;
 
         RadiusTrigger& trigger = *m_data->m_triggerCursor;
+        if (trigger.m_destroyed)                             // [CHOSEN, not recovered]
+        {
+            ++m_data->m_triggerCursor;
+            continue;
+        }
         templatePredicator.m_objectTemplate = trigger.m_objectTemplate;
 
         world::IObject* source = trigger.m_source.get();
@@ -2673,9 +2735,8 @@ void PythonHost::updateTriggers()
         {
             // The source object is gone. Advance first, then erase - the cursor must not be left
             // pointing at a freed node.
-            std::list<RadiusTrigger>::iterator dead = m_data->m_triggerCursor;
+            trigger.m_destroyed = true;                      // [CHOSEN, not recovered] ListWalk removes it
             ++m_data->m_triggerCursor;
-            triggers.erase(dead);
             continue;
         }
 
@@ -2761,9 +2822,9 @@ void PythonHost::updateTriggers()
 
         // enter first, exit second. Both before the cursor advances, so a callback that destroys the
         // trigger it was fired from is destroying the node this loop is still holding a reference
-        // into. Not guarded in the original.
+        // into. Not guarded in the original; here the node stays until the walk is over, and is not called again.
         for (std::list<WeakPtr<world::IObject> >::iterator it = entered.begin();
-             it != entered.end(); ++it)
+             it != entered.end() && !trigger.m_destroyed; ++it)
         {
             world::IObject* object = it->get();
             if (object)
@@ -2780,7 +2841,7 @@ void PythonHost::updateTriggers()
         }
 
         for (std::list<WeakPtr<world::IObject> >::iterator it = exited.begin();
-             it != exited.end(); ++it)
+             it != exited.end() && !trigger.m_destroyed; ++it)
         {
             // NO NULL check, AND NO soldier filter. Both deliberate - see the header block.
             fireTriggerEvent(trigger, (TriggerMode)1, it->get());
@@ -2800,12 +2861,17 @@ void PythonHost::updateTriggers()
 // Dead trigger sources are skipped. Callbacks may mutate the trigger list during iteration.
 void PythonHost::updateTriggersFromObject(world::IObject* object)
 {
-    const Vec3& objectPosition = object->getAbsolutePosition();
+    // [CHOSEN, not recovered] a callback may destroy the object as well: its position is kept, and the walk ends without it.
+    const Vec3 objectPosition = object->getAbsolutePosition();
+    const WeakPtr<world::IObject> alive = object->getWeakPtr();
+    ListWalk walk(*m_data);
 
     for (std::list<RadiusTrigger>::iterator it = m_data->m_triggers.begin();
-         it != m_data->m_triggers.end(); ++it)
+         it != m_data->m_triggers.end() && alive.get(); ++it)
     {
         RadiusTrigger& trigger = *it;
+        if (trigger.m_destroyed)
+            continue;
         world::IObject* const source = trigger.m_source.get();
         if (!source)
             continue;

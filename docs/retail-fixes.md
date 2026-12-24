@@ -1847,3 +1847,16 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A script may take back what has just called it
+
+- **Retail:** The Python host walks its lists while it calls the scripts, and a script may change them. A trigger that is destroyed in its own
+  callback is read again after it was freed, when a second object enters or leaves it in the same step (`PythonHost::updateTriggers`,
+  `updateTriggersFromObject`). A status handler that takes itself back leaves the walk on a freed node. A handler that registers another one for
+  the same event moves the vector that is being walked. All three are ordinary things for the scripts of a mod to do.
+- **OpenBF2:** What a script takes out of a list during a walk is marked, not called again, and removed when the walk is over. The handlers of an
+  event are taken by number, and each function is held while it runs. One that is registered during the event is called in it too, as before.
+- **Seen:** With a script that does all of this, against a server built with AddressSanitizer.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Python/PythonHost.cpp`
