@@ -51,6 +51,7 @@
 #include "../../../AIInterface/BFKnowledge/BFGameEffector.h"   // IAIGameEffector::respawnBot
 #include "../../../AIInterface/BFKnowledge/BFTimer.h"      // IBFTimer::getGameTime
 #include "../../../../Core/Debug.h"                      // update's shipped invalid-state diagnostic
+#include <cstdio>
 
 namespace dice {
 namespace hfe {
@@ -475,6 +476,15 @@ void SAI::update(double budget)
     // docs/retail-fixes.md: filtering may leave no areas for strategies or bot orders.
     if (AIStrategicObjectManager::getInstance()->getStrategicObjects().empty())
         return;
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A mod without a strategy for its bots does not end the server".
+    if (m_strategies.empty())
+    {
+        static bool told = false;
+        if (!told)
+            std::fprintf(stderr, "[AI] No strategy is loaded (aiStrategy commands of the .ai files): the bots play without a plan for their side\n");
+        told = true;
+        return;
+    }
 
     IBFTimer* const timer = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer);
     const double start = timer->getUpdateTime();
