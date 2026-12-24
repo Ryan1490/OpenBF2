@@ -110,7 +110,9 @@ pixel. The card then cannot leave out what is hidden before it has worked on it.
 for it is left out while the shaders are read (`fitReversedDepth`, `RendDX9/ShaderManager.cpp`). Roads and marks of such a mod get no bias either:
 with Direct3D 9 a written depth is not moved by one.
 
-@@MESURES@@
+Time of the card for one picture, 3440x1440 with 8 samples, GeForce RTX 4070 Ti, straight and reversed: a level of AIX 2.61 and 1.68 ms, Karkand 1.26
+and 1.42, `pogostje` of Forgotten Hope 2 2.05 and 2.19. Without a logarithmic depth to get rid of it costs 0.15 ms, all of it where the depth is resolved
+for the shaders that read it (0.14 and 0.30 ms). That is still to be looked into.
 
 ## Speed
 
