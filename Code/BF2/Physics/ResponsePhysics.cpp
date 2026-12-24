@@ -2468,9 +2468,8 @@ void ResponsePhysics::tellStanding(IPhysicsNode* node, EngineBase* engine)
 {
     if (!engine || m_contactCount < 1 || (engine->m_engineRunning && std::fabs(engine->m_rotationInput.z) > 0.01f))
         return;
-    const int type = engine->getEngineType();
     IPhysicsNode* const root = node->getRootNode();
-    if (((type & 6) != 6 && (type & 0xC0) == 0) || !root || !root->getIsMobile() || root->getIsPoint())
+    if ((engine->getEngineType() & 2) == 0 || !root || !root->getIsMobile() || root->getIsPoint())      // 2: c_ETCar, c_ETTank and all that are made of them
         return;
     const Vec3& at = node->getAbsolutePosition();
     const Vec3 own = root->getTangentSpeed({m_averagePosition.x + at.x, m_averagePosition.y + at.y, m_averagePosition.z + at.z});
