@@ -15,13 +15,15 @@ namespace ai {
 enum WeaponRole
 {
     WRUndeclared, WRDefault, WRHealing, WRRepair, WRAmmo, WRRevive, WRC4, WRSmoke, WRAntiTank, WRGrenade, WRSniper,
+    WRMineAT, WRMineAP, WRFlash, WRTearGas, WRBinoculars, WRGrapple, WRZipline, WRSupport,
     WRCount
 };
 
 inline const char* weaponRoleName(WeaponRole role)
 {
     static const char* const names[WRCount] = {"", "Default", "Healing", "Repair", "Ammo", "Revive", "C4", "Smoke",
-                                               "AntiTank", "Grenade", "Sniper"};
+                                               "AntiTank", "Grenade", "Sniper", "MineAT", "MineAP", "Flash", "TearGas",
+                                               "Binoculars", "Grapple", "Zipline", "Support"};
     return role >= 0 && role < WRCount ? names[role] : "";
 }
 
@@ -41,6 +43,9 @@ inline WeaponRole weaponRoleFromName(const std::string& name)
     return WRUndeclared;
 }
 
+// What goes over a wall to somebody behind it, by the rules of weaponTemplate.grenade.*.
+inline bool isLobbed(WeaponRole role) { return role == WRGrenade || role == WRFlash || role == WRTearGas; }
+
 struct WeaponUse
 {
     WeaponRole role = WRUndeclared;
@@ -54,9 +59,15 @@ struct WeaponUse
     struct { float below = 0.75f, radius = 75.0f; } heal;
     struct { float below = 0.49f, radius = 75.0f; } ammo;
     struct { bool overwatch = true, priority = true; int shotsBeforeMove = 4; float moveDistance = 15.0f; } sniper;
+    // Mines of both kinds: how many of one bot lie there at a time, seconds between two, metres between two of his side.
+    struct { int most = 3; float delay = 6.0f, apart = 6.0f; } mine;
+    struct { bool traps = true; int most = 2; float reach = 6.0f; } c4;          // `reach`: metres to a charge that kill
+    struct { float every = 35.0f, lasts = 6.0f, range = 300.0f; } binoculars;    // seconds, seconds, metres
+    struct { float highest = 12.0f; } grapple;                                   // metres up from where he stands
+    struct { float shortest = 1.5f, longest = 4.0f; } suppress;                  // seconds of fire at where one was seen
 
-    // ai::WeaponType for the rest of the AI, from what WeaponObject::init guessed. Smoke is a type that
-    // no retail behaviour fires.
+    // ai::WeaponType for the rest of the AI, from what WeaponObject::init guessed. From 5 on (kHandledByUs) the
+    // types are ours: no retail behaviour takes such a weapon for a gun, a medikit or a charge.
     int engineType(int guessed) const
     {
         switch (role)
@@ -68,6 +79,11 @@ struct WeaponUse
         case WRRevive:     return 3;
         case WRC4:         return 4;
         case WRSmoke:      return 5;
+        case WRMineAT:
+        case WRMineAP:     return 6;
+        case WRBinoculars: return 7;
+        case WRGrapple:
+        case WRZipline:    return 8;
         default:           return 0;
         }
     }
