@@ -184,7 +184,7 @@ void BotManager::updateDamages()
         static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector);
     for (std::vector<BotInfo*>::iterator it = m_bots.begin(); it != m_bots.end(); ++it)
     {
-        if (!(*it)->m_bot->isDead() && (*it)->m_damage > 0.0f)
+        if (!(*it)->m_bot->isDead() && (*it)->m_damage > 0.0f && hasEquipment((*it)->m_bot))
         {
             world::IPlayer* const from =
                 m_bots[(*it)->m_attackerIndex]->m_bot->getPlayer()->getPlayer();
@@ -220,7 +220,7 @@ void BotManager::actionComAgent()
     Bot* bot = m_bots[m_comAgentCursor]->m_bot;
     for (;;)
     {
-        if (!bot->isDead() && !bot->getManDown() && !bot->getBotNavigation()->isPathSearchPending())
+        if (!bot->isDead() && !bot->getManDown() && !bot->getBotNavigation()->isPathSearchPending() && hasEquipment(bot))
         {
             bot->getCommunicationAgent()->update();
             if (++m_comAgentCursor >= m_bots.size())
