@@ -12,7 +12,8 @@
     IPhysicsNode* const rootNode=node->getRootNode();
     getRootResponse();
     Vec3 speed=m_averageSpeed;
-    const Real speedY=add(div(wide(static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()),wide(30)),wide(speed.y));
+    // [CHOSEN, not recovered] docs/retail-fixes.md: A vehicle keeps its place on a slope. Retail takes the plain gravity.
+    const Real speedY=add(wide(slopePull(static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity(),rootNode->getGravityModifier())),wide(speed.y));
     speed.y=store(speedY);
     const Vec3 normalPart=stored(vehicle_friction_arithmetic::project({wide(speed.x),speedY,wide(speed.z)},load(m_averageNormal)));
     const Vec3 tangent=stored(difference(speed,normalPart));
@@ -98,6 +99,8 @@
         }
     }
     Vec3 out;
+    // [CHOSEN, not recovered] docs/retail-fixes.md: A vehicle keeps its place on a slope.
+    const Real holds=wide(slopeHold(static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity(),rootNode->getGravityModifier(),m_averageNormal.y));
     if (engine && (engine->getEngineType()&0x40)!=0) {
         Vector live=times(load(relative),wide(s_frictionForceScale));
         out=stored(live);
@@ -107,7 +110,7 @@
         const Vec3 original=out;
         const Real power=contactNormalPower(m_averageNormal.y,s_normalPowerExtra);
         const auto limit=[&](float factor) {
-            return mul(mul(mul(wide(factor),wide(m_averageFriction)),wide(s_carFrictionScale)),power);
+            return add(mul(mul(mul(wide(factor),wide(m_averageFriction)),wide(s_carFrictionScale)),power),holds);
         };
         if ((m_grip&0x40)!=0) {
             if (clipContactFriction(out,live,limit(s_grippingFrictionFactor))) {
@@ -117,8 +120,8 @@
         } else if (!clipContactFriction(out,live,limit(s_slidingFrictionFactor))) m_grip=static_cast<unsigned char>(m_grip|0x40u);
     } else {
         const Real ny=wide(m_averageNormal.y);
-        const Real gripping=mul(div(mul(mul(wide(m_averageFriction),wide(2.25f)),wide(9.8199997f)),wide(30)),ny);
-        const Real sliding=mul(ny,div(mul(wide(9.8199997f),mul(wide(m_averageFriction),wide(1.5f))),wide(30)));
+        const Real gripping=add(mul(div(mul(mul(wide(m_averageFriction),wide(2.25f)),wide(9.8199997f)),wide(30)),ny),holds);
+        const Real sliding=add(mul(ny,div(mul(wide(9.8199997f),mul(wide(m_averageFriction),wide(1.5f))),wide(30))),holds);
         out=relative;
         if ((m_grip&0x40)==0) {
             if (!clipContactFriction(out,load(out),sliding)) m_grip=static_cast<unsigned char>(m_grip|0x40u);

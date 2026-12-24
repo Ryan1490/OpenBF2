@@ -4938,6 +4938,17 @@ if(BUILD_TESTING AND MSVC)
     set_property(TARGET bf2_run_checks PROPERTY FOLDER "Checks")
 endif()
 
+# [CHOSEN, not recovered] How vehicles get along: slopes, gears and the speed that is shown (docs/retail-fixes.md). Content-free.
+foreach(bf2_drive_check slope_pull)
+    add_executable(bf2_${bf2_drive_check}_check EXCLUDE_FROM_ALL Code/Tests/${bf2_drive_check}.cpp)
+    bf2_configure_cpp_target(bf2_${bf2_drive_check}_check)
+    bf2_set_platform_compat(bf2_${bf2_drive_check}_check)
+    bf2_set_image(bf2_${bf2_drive_check}_check 0)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_${bf2_drive_check}_check COMMAND bf2_${bf2_drive_check}_check)
+    endif()
+endforeach()
+
 # [TEMP] [CHOSEN, not recovered] Device-free AddressSanitizer check of the last release of
 # StaticMesh and ZipArchiveHandler (docs/recovery-notes/final-release-lifetime.md). The two
 # production translation units are rebuilt with ASan and linked against the built client's other

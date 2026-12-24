@@ -13,7 +13,8 @@
     PhysicsSpring* const wheel = static_cast<PhysicsSpring*>(L::physicsNode(m_object));   // +0x44
 
     Vec3 speed = m_averageSpeed;
-    const Real speedY=add(div(wide(static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity()),wide(30)),wide(speed.y));
+    // [CHOSEN, not recovered] docs/retail-fixes.md: A vehicle keeps its place on a slope. Retail takes the plain gravity.
+    const Real speedY=add(wide(slopePull(static_cast<IPhysicsSystem*>(basicPhysicsSystem)->getGravity(),rootNode->getGravityModifier())),wide(speed.y));
     speed.y=store(speedY);
     const Vec3 normalPart=stored(projectOn({wide(speed.x),speedY,wide(speed.z)},load(m_averageNormal)));
     Vec3 tangent;

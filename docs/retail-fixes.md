@@ -1847,3 +1847,20 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A vehicle keeps its place on a slope
+
+- **Retail:** What holds a vehicle on a slope takes away the speed that gravity will give it until the next step, and counts that
+  with the plain gravity (`BF2.exe` `0x6E4DE2`, dedicated `0x6998D2`, Linux `0x836B536` for the wheels of a `c_ETNewCar2`; Linux
+  `0x836C3D0` and after for tracks and the other engines). Gravity itself pulls with the vehicle's own `gravityModifier`
+  (`PhysicsNode::updatePhysics`), 1.5 for the tanks of the game. The rest of it, half a gravity, is left to the vehicle at each
+  step: it creeps down while it stands, 3 to 14 cm/s on 8 to 25 degrees for a tank of 1.55, until it falls asleep after some five
+  seconds, and again after every shot and every push. On 30 degrees it slides at more than 1 m/s.
+- **OpenBF2:** The same calculation with the gravity of that vehicle (`slopePull`), and the most that its wheels hold grows by what
+  the slope pulls on top (`slopeHold`; `slopeStand` for wheels of a `c_ETNewCar2`, and only while it stands). A vehicle without a
+  `gravityModifier` moves as before, and so does any on level ground.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire. A retail client that drives a vehicle on our server foresees the creep until the
+  next state of the server, a centimetre or two, and is put back.
+- **Source:** `Code/BF2/Physics/SlopePull.h`, `ResponsePhysics.cpp`, `ResponseContactFriction.inl`, `ResponseWheelFriction.inl`;
+  `Code/Tests/slope_pull.cpp`
