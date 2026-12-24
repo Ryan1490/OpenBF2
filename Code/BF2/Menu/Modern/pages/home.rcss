@@ -479,7 +479,7 @@ body.loading { background-color: $ground; }
 .cardFactThing .cardIcon { width: 20dp; height: 20dp; margin-right: 6dp; }
 .cardFactThing .cardDelay { width: 66dp; font-size: 12dp; }
 /* the list of the vehicles, below a smaller plan that goes to the one which is pointed at */
-.cardMap, .cardAcross, .cardUp, .cardOrigin { transition: all 0.28s cubic-out; }
+.cardMap, .cardAcross, .cardUp, .cardOrigin { transition: left top width height opacity visibility 0.28s cubic-out; }
 .cardPlan.listed, .cardPlan.ruled.listed { height: 596dp; }
 .withFree .cardPlan.listed { height: 632dp; }
 .cardPlan.listed { border-bottom-left-radius: 13dp; border-bottom-right-radius: 13dp; }
