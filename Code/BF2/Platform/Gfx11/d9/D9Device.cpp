@@ -1801,7 +1801,8 @@ HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR c
     // D3D9 clears only the viewport, D3D11 the whole image. A partial clear is drawn.
     const Level* l = targets_[0].image ? &targets_[0].image->at(targets_[0].face, targets_[0].level) : nullptr;
     const D3DVIEWPORT9& v = state.viewport;
-    // The menus leave the scissor test on around the whole picture. The card clears that much faster than it draws it.
+    // The shaders with which the game draws its shadow maps leave the scissor test on, and a new target puts the scissor around the whole of it: that is how
+    // every frame begins. The card clears that much faster than it draws it.
     const RECT& cut = state.scissor;
     const bool within = l && state.render[D3DRS_SCISSORTESTENABLE] &&
                         (cut.left > 0 || cut.top > 0 || cut.right < static_cast<LONG>(l->width) || cut.bottom < static_cast<LONG>(l->height));
