@@ -48,6 +48,12 @@ bool tries()
     return s_tries;
 }
 
+void tellUnseen()
+{
+    for (const std::pair<std::string, std::string>& line : s.book.unseen())
+        tell(line.first, line.second);
+}
+
 std::string placeNow()
 {
     return s.files && io::mainConsole ? modlog::where() : std::string(isDedicated() ? "the server" : "the console");
@@ -221,6 +227,7 @@ void readMod(const std::string& path, bool last)
         modlog::note(text + (without.empty() ? "" : "Without a line, and so as in Battlefield 2 1.50: " + without + "\n"));
     }
     s_noted = text + without;
+    tellUnseen();
 }
 
 void modScripts(bool run)
@@ -242,6 +249,7 @@ void levelScriptsRan()
     s.files = false;
     for (const std::string& line : s.book.ignored())
         tell("the server", line + " changes nothing: neither the mod nor this level has a line for it");
+    tellUnseen();
 }
 
 void levelEnds()

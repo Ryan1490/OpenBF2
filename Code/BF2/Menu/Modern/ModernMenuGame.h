@@ -600,7 +600,9 @@ struct CommandScreen
     std::vector<CardRing>      rings;
     std::vector<struct FieldMessage> log;   // what he has been told, the last one at the end
     bool jammed = false;                    // his map: docs/command-assets.md
-    bool eyes = false;                      // whether he can look through the cameras of his men now
+    bool plans = false;                     // this match has the plan of battle
+    bool looks = false;                     // and the cameras of his men,
+    bool eyes = false;                      // which he can look through now
     double sky = 0.0;                       // metres from edge to edge of what he sees live from above at its nearest; 0: he does not, and why:
     std::string skyLost;                    // "dish", "flag", "far", "dead"; empty: it is not for him
     // How far he may go from what stands of his (docs/commander.md). post 0: as far as he likes; level 2: he has everything, 1: a radio, 0: his voice.

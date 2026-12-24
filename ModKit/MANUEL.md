@@ -42,6 +42,18 @@ Ces lignes se lisent dans les fichiers, pas dans la console d'une partie en cour
 
 @FONCTIONS@
 
+**Ce dont une ligne a besoin.** La plupart vivent seules : un mod peut prendre notre écran d'apparition et garder son propre menu. Les autres se voient à travers une page :
+
+- `pages.squad`, `pages.arsenal`, `pages.command` et les trois lignes `spawn.` s'ouvrent depuis `openbf2.pages.spawn` ;
+- `pages.career` s'ouvre depuis `openbf2.pages.menu` ;
+- `squads.nameAgain`, `squads.idleLeader`, `squads.cameras` et `squads.records` se voient sur `openbf2.pages.squad` ;
+- `command.plans`, `command.sky` et `command.cameras` se voient sur `openbf2.pages.command` ;
+- `command.linkRange` complète `openbf2.command.range` ;
+- `kits.bots` choisit parmi ce que donnent `openbf2.kits.mixing` ou `openbf2.kits.accessories` ;
+- `kits.unlocks 2` suit la carrière, donc `openbf2.pages.career`.
+
+S'il en manque une, `OpenBF2.log` dit laquelle.
+
 **Les options du joueur.** Deux lignes de plus, seulement dans `openbf2.con` :
 
 | Ligne | Ce qu'elle change |

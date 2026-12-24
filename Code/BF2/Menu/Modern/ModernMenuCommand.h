@@ -90,6 +90,7 @@ private:
     void bindPlan(Rml::DataModelConstructor& model);
     void fillPlan();
     void planView(bool on);
+    bool m_mayPlan = false, m_hasEyes = false;              // the views beside the map that this match has
     void drawn(int phase, double x, double z);              // on the map
     bool erased(double x, double z);                        // what is drawn there, of this step
     void keepPlan();                                        // it has changed

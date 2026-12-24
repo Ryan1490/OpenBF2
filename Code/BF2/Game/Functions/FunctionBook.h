@@ -4,6 +4,7 @@
 #define GAME_FUNCTIONS_FUNCTIONBOOK_H
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dice {
@@ -67,6 +68,7 @@ struct Function
 const std::vector<Function>& all();                 // in the order of Id
 int named(const std::string& name);                 // -1: there is none; "pages.menu", in any case of its letters
 std::string nearest(const std::string& name);       // one that is nearly written so, or empty
+std::vector<int> needs(int id);                     // without one of these nobody gets to see it; empty: it stands by itself
 
 // Who speaks. The mod and a level say what is there, the host (a match made on the page, the settings of a server) only what becomes of it.
 enum Voice { OfMod, OfLevel, OfHost, kVoices };
@@ -90,6 +92,7 @@ public:
 
     std::string text() const;                                           // all that is there, a line each, with its place
     std::vector<std::string> ignored() const;                           // what the host says about something that is not there
+    std::vector<std::pair<std::string, std::string> > unseen() const;   // the place of a line that has no effect as long as another one is missing, and which
 
 private:
     struct Said { bool is = false; double value = 0.0; std::string where; };

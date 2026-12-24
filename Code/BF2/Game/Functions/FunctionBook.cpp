@@ -29,6 +29,22 @@ std::string shown(double value)
 
 } // anonymous namespace
 
+std::vector<int> needs(int id)
+{
+    struct Need { Id id; std::vector<int> one; };
+    static const std::vector<Need> needs = {
+        { PagesSquad, { PagesSpawn } }, { PagesArsenal, { PagesSpawn } }, { PagesCommand, { PagesSpawn } }, { PagesCareer, { PagesMenu } }, { PagesArrange, { PagesMenu, PagesSpawn } },
+        { SpawnPlaceView, { PagesSpawn } }, { SpawnFlyIn, { PagesSpawn } }, { SpawnWeaponView, { PagesSpawn } },
+        { KitsBots, { KitsMixing, KitsAccessories } },
+        { SquadsNameAgain, { PagesSquad } }, { SquadsIdleLeader, { PagesSquad } }, { SquadsCameras, { PagesSquad } }, { SquadsRecords, { PagesSquad, PagesCommand } },
+        { CommandPlans, { PagesCommand } }, { CommandSky, { PagesCommand } }, { CommandCameras, { PagesCommand } }, { CommandLinkRange, { CommandRange } },
+    };
+    for (const Need& need : needs)
+        if (need.id == id)
+            return need.one;
+    return std::vector<int>();
+}
+
 const std::vector<Function>& all()
 {
     static const std::vector<Function> functions = {
@@ -150,6 +166,27 @@ std::vector<std::string> Book::ignored() const
     for (int i = 0; i < kFunctions; ++i)
         if (m_said[OfHost][i].is && !m_has[i])
             lines.push_back(std::string("openbf2.") + all()[i].name + " " + shown(m_said[OfHost][i].value));
+    return lines;
+}
+
+std::vector<std::pair<std::string, std::string> > Book::unseen() const
+{
+    std::vector<std::pair<std::string, std::string> > lines;
+    for (int i = 0; i < kFunctions; ++i)
+    {
+        const std::vector<int> others = needs(i);
+        std::string missing;
+        bool any = others.empty();
+        for (const int other : others)
+        {
+            any = any || m_has[other];
+            missing += (missing.empty() ? "openbf2." : " or openbf2.") + std::string(all()[other].name);
+        }
+        if (m_has[i] && !any)
+            lines.push_back(std::make_pair(where(static_cast<Id>(i)), std::string("openbf2.") + all()[i].name + " does nothing without " + missing));
+    }
+    if (m_has[KitsUnlocks] && m_value[KitsUnlocks] == 2.0 && !m_has[PagesCareer])
+        lines.push_back(std::make_pair(where(KitsUnlocks), std::string("openbf2.kits.unlocks 2 goes by the career, which is not there without openbf2.pages.career: everybody has all weapons")));
     return lines;
 }
 

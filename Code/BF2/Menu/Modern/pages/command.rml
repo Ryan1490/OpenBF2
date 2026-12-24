@@ -94,7 +94,7 @@
 
 	<!-- where all of it happens -->
 	<div id="spawnSide" data-class-armed="cmdArms" data-class-live="cardIsLive" data-class-gone="cmdLooks"><div id="spawnMap"><template src="card"></template></div></div>
-	<div id="planViews" data-if="cmdCommands"><div class="cardTool wide" data-class-chosen="!planning &amp;&amp; !cmdLooks" data-event-click="cmdView(0)">{{ 'plan.map' | t }}</div><div class="cardTool wide" data-class-chosen="planning" data-event-click="cmdView(1)">{{ 'plan.plan' | t }}</div><div class="cardTool wide" data-class-chosen="cmdLooks" data-class-off="!cmdMayLook" data-event-click="cmdView(2)">{{ 'plan.cameras' | t }}</div></div>
+	<div id="planViews" data-if="cmdCommands &amp;&amp; (cmdMayPlan || cmdHasEyes)"><div class="cardTool wide" data-class-chosen="!planning &amp;&amp; !cmdLooks" data-event-click="cmdView(0)">{{ 'plan.map' | t }}</div><div class="cardTool wide" data-if="cmdMayPlan" data-class-chosen="planning" data-event-click="cmdView(1)">{{ 'plan.plan' | t }}</div><div class="cardTool wide" data-if="cmdHasEyes" data-class-chosen="cmdLooks" data-class-off="!cmdMayLook" data-event-click="cmdView(2)">{{ 'plan.cameras' | t }}</div></div>
 	<div id="planOn" data-if="planOn != ''">{{planOn}}</div>
 	<div id="cmdZoom" data-if="!cmdLooks">
 		<div class="cardTool wide" data-class-chosen="cardChoosing" data-event-click="cardLook()">{{ 'card.look' | t }}</div>

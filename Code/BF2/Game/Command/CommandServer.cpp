@@ -371,6 +371,7 @@ State stateFor(world::IPlayer* player)
         state.reach.z = static_cast<int>(std::floor(own.closest.z + 0.5f));
     }
     state.cameras = commands ? seesCameras(team) : squadSees(team);
+    state.looks = !commands || functions::on(functions::CommandCameras);
     PostState posts[kPosts];
     const Remotes* const objects = remotes();
     for (int i = 0; i < kPosts; ++i)

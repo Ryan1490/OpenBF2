@@ -23,6 +23,7 @@
 #include "../../Game/GameLogic/SquadManager/SquadOrder.h"
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/IGameLogic.h"
+#include "../../Game/Kits/KitEngine.h"
 #include "../../Game/Kits/SpawnCamera.h"
 #include "../../Game/Main/ViewNow.h"
 #include "../../Game/Objects/GameLogicComp/AbilityRadar.h"
@@ -32,6 +33,7 @@
 #include "../../Game/Objects/VehicleHudCompTemplate.h"
 #include "../../Game/Command/Orbit.h"
 #include "../../Game/Orders/OrderWheel.h"
+#include "../../Game/Orders/PlanEngine.h"
 #include "../../Game/Functions/FunctionEngine.h"
 #include "../../Game/Pages/PageContents.h"
 #include "../../RendMisc/ShownThing.h"
@@ -627,7 +629,7 @@ void airNow(std::vector<modernmenu::CardRing>& rings)
     }
 }
 
-bool offered() { return functions::on(functions::PagesCommand) && squading::offered(); }
+bool offered() { return functions::on(functions::PagesCommand); }
 
 bool replaces()
 {
@@ -910,7 +912,10 @@ modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard
         now_.skyLost = !dish && gone ? cut ? back ? "back" : "flag" : "dish" : dish && !now_.alive ? "dead" : "";
     }
     fillMap(now_, *player, help);
-    now_.eyes = now_.commands && now_.alive && functions::on(functions::CommandSky) && (told.speaks ? told.cameras : now_.sky > 0.0);
+    // The mod has a line for each, and the server the last word. One of the original game knows no plans; the eyes of his men are for this computer to look through.
+    now_.plans = now_.commands && plan::shown().served && (gameLogic->isServer() ? functions::on(functions::CommandPlans) : functions::has(functions::CommandPlans));
+    now_.looks = now_.commands && kits::sideView() && (!told.speaks || told.looks);
+    now_.eyes = now_.looks && now_.alive && (told.speaks ? told.cameras : dish);
     if (now_.commands && told.reach.post > 0)
     {
         modernmenu::CommandScreen::Near& reach = now_.reach;

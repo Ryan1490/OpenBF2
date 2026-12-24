@@ -719,7 +719,7 @@ public:
     {
         if (!m_atlases.empty() && GetTickCount64() - m_atlasesAt > 4000)
             std::vector<std::pair<std::string, std::string>>().swap(m_atlases);
-        return spawning::screen(m_loadingCard, help());
+        return spawning::screen(levelCard(), help());
     }
     bool squadPage() override { return squading::offered(); }
     void whereNow(std::vector<modernmenu::CardStand>& all) override { squading::whereNow(all); }
@@ -738,7 +738,7 @@ public:
     modernmenu::ArsenalSpot arsenalSpot(const std::string& type) override { return arming::spot(type); }
     std::string arsenalBack(const std::string& chosen) override { return arming::behind(chosen); }
     void arsenalBehind(bool there) override { arming::frame(there); }
-    modernmenu::SquadScreen squadScreen() override { return squading::screen(m_loadingCard, help()); }
+    modernmenu::SquadScreen squadScreen() override { return squading::screen(levelCard(), help()); }
     modernmenu::FieldScreen fieldScreen() override
     {
         modernmenu::FieldScreen now = squading::field(help());
@@ -759,16 +759,16 @@ public:
         wide.resize(static_cast<std::size_t>(word.empty() ? 0 : MultiByteToWideChar(CP_UTF8, 0, word.c_str(), static_cast<int>(word.size()), &wide[0], static_cast<int>(wide.size()))));
         command::setMapWord(wide);
     }
-    modernmenu::FieldWheel fieldWheel() override { return ordering::wheel(m_loadingCard, help()); }
+    modernmenu::FieldWheel fieldWheel() override { return ordering::wheel(levelCard(), help()); }
     modernmenu::FieldRadio fieldRadio() override
     {
-        radio::frame(m_loadingCard, help());
+        radio::frame(levelCard(), help());
         return radio::shown();
     }
     bool commandPage() override { return commanding::offered(); }
     modernmenu::CommandScreen commandScreen() override
     {
-        radio::frame(m_loadingCard, help());
+        radio::frame(levelCard(), help());
         modernmenu::CommandScreen now = commanding::screen(m_loadingCard, help());
         now.log = radio::log();
         return now;
@@ -1379,6 +1379,66 @@ public:
         return m_glided;
     }
 
+    // What the pages tell of a level. Its archives are searched once for each layout; `called`: the mode that the card has for it.
+    void levelIs(const std::string& current, const std::string& mode, int size, const std::string& called)
+    {
+        const std::string layout = plain(current) + "/" + mode + "/" + std::to_string(size);
+        if (m_loadingName == layout)
+            return;
+        m_loadingName = layout;
+        m_loadingPictures.clear();
+        m_loadingPath.clear();
+        m_loadingCard.reset();
+        m_loadingGoal.clear();
+        m_makes = false;
+        m_loadingMode = mode;
+        m_loadingCalled = called;
+        m_loadingLayout = mode + "_" + std::to_string(size);
+        m_loadingMap = modernmenu::MapChoice();
+        m_loadingMap.name = utf8(current);
+        const std::string wanted = plain(current);
+        if (const IModInfo::Mod* const mod = currentMod())
+            for (const IModInfo::Map& map : mod->maps)
+                if (plain(map.path) == wanted || plain(map.name) == wanted)
+                {
+                    m_loadingMap.name = utf8(map.name.empty() ? map.path : map.name);
+                    m_loadingMap.description = localized(map.briefingLocId, utf8(map.briefing));
+                    const std::string played = mode.compare(0, 2, "sp") == 0 ? std::string("gpm_cq") : mode;
+                    m_loadingPath = map.path;
+                    m_makes = mappictures::needed(map.path, mod->path + "/Levels/" + map.path);
+                    m_loadingPictures = picturesOf(map.path, m_loadingLayout);
+                    if (m_loadingPictures.size() > 1)       // another one first each time
+                        std::rotate(m_loadingPictures.begin(), m_loadingPictures.begin() + GetTickCount() / 16 % m_loadingPictures.size(), m_loadingPictures.end());
+                    m_loadingCard = cardOf(map.path, mode, size, called);
+                    const mapinfo::Description own = descriptionOf(map.path, pageLanguage());
+                    if (!own.name.empty())
+                        m_loadingMap.name = own.name;
+                    if (!own.text.empty())
+                        m_loadingMap.description = own.text;
+                    for (const IModInfo::GameMode& one : map.gameModes)
+                        for (const IModInfo::MapType& type : one.mapTypes)
+                            if (lower(one.name) == played && (type.players == size || m_loadingGoal.empty()))
+                                m_loadingGoal = localized(type.locId, utf8(type.description));
+                    if (own.goals.count(played))
+                        m_loadingGoal = own.goals.find(played)->second;
+                    break;
+                }
+    }
+
+    // docs/kits.md. The page of a load has made it. Where the mod keeps that page of its own, the first one in the match that wants it does.
+    const std::shared_ptr<const modernmenu::MapCard>& levelCard()
+    {
+        const std::string level = levelNow();
+        if (!level.empty() && hfe::settings && (!replacesMenu() || plain(m_loadingPath) != plain(level)))
+        {
+            const std::string mode = lower(hfe::settings->stringGet("GSGameMode", "gpm_cq"));
+            const bool ownBots = game->queryInterface(IID_IGameServer) && general() && general()->getUseBots();
+            levelIs(level, mode, hfe::settings->intGet("GSMaxNrOfPlayers", 64),
+                    matchrules::closed() ? std::string(kSolo) : ownBots && mode == "gpm_cq" ? std::string(modernmenu::kCoop) : mode);
+        }
+        return m_loadingCard;
+    }
+
     modernmenu::Loading loadingNow()
     {
         if (m_waits)                                // the match has begun, and its menu is gone
@@ -1441,48 +1501,7 @@ public:
         now.mode = modeText(called);
         if (const std::string* const welcome = h->getServerNameString())
             now.welcome = utf8(*welcome);
-        const std::string layout = plain(current) + "/" + mode + "/" + std::to_string(now.size);
-        if (m_loadingName != layout)                // the archives are searched once for each layout
-        {
-            m_loadingName = layout;
-            m_loadingPictures.clear();
-            m_loadingPath.clear();
-            m_loadingCard.reset();
-            m_loadingGoal.clear();
-            m_makes = false;
-            m_loadingMode = mode;
-            m_loadingCalled = called;
-            m_loadingLayout = mode + "_" + std::to_string(now.size);
-            m_loadingMap = modernmenu::MapChoice();
-            m_loadingMap.name = utf8(current);
-            const std::string wanted = plain(current);
-            if (const IModInfo::Mod* const mod = currentMod())
-                for (const IModInfo::Map& map : mod->maps)
-                    if (plain(map.path) == wanted || plain(map.name) == wanted)
-                    {
-                        m_loadingMap.name = utf8(map.name.empty() ? map.path : map.name);
-                        m_loadingMap.description = localized(map.briefingLocId, utf8(map.briefing));
-                        const std::string played = mode.compare(0, 2, "sp") == 0 ? std::string("gpm_cq") : mode;
-                        m_loadingPath = map.path;
-                        m_makes = mappictures::needed(map.path, mod->path + "/Levels/" + map.path);
-                        m_loadingPictures = picturesOf(map.path, m_loadingLayout);
-                        if (m_loadingPictures.size() > 1)       // another one first each time
-                            std::rotate(m_loadingPictures.begin(), m_loadingPictures.begin() + GetTickCount() / 16 % m_loadingPictures.size(), m_loadingPictures.end());
-                        m_loadingCard = cardOf(map.path, mode, now.size, called);
-                        const mapinfo::Description own = descriptionOf(map.path, pageLanguage());
-                        if (!own.name.empty())
-                            m_loadingMap.name = own.name;
-                        if (!own.text.empty())
-                            m_loadingMap.description = own.text;
-                        for (const IModInfo::GameMode& one : map.gameModes)
-                            for (const IModInfo::MapType& type : one.mapTypes)
-                                if (lower(one.name) == played && (type.players == now.size || m_loadingGoal.empty()))
-                                    m_loadingGoal = localized(type.locId, utf8(type.description));
-                        if (own.goals.count(played))
-                            m_loadingGoal = own.goals.find(played)->second;
-                        break;
-                    }
-        }
+        levelIs(current, mode, now.size, called);
         now.map = m_loadingMap.name;
         now.description = m_loadingMap.description;
         now.level = m_loadingPath;

@@ -150,6 +150,7 @@ struct State
     int assist = 2;                         // what the AI does beside a player at the post: 0 nothing .. 3 decides; -1: there is none
     ReachState reach;
     bool cameras = true;                    // whether the cameras of the mates can be looked through now (docs/cameras.md)
+    bool looks = true;                      // to a commander: whether this match has them for him at all
     bool measured = false;                  // what the drone of his side sees comes as measurements of the server (docs/ability-radar.md): the map marks nobody by itself
     JamState jam;
     std::vector<ZoneState> zones;
@@ -191,8 +192,8 @@ inline std::string write(const State& state)
     std::ostringstream out;
     out << "v 1\n";
     out << "commander " << (state.botCommands ? "bot" : "-") << ' ' << state.assist << '\n';
-    if (!state.cameras)
-        out << "cameras 0\n";
+    if (!state.cameras || !state.looks)
+        out << "cameras " << (state.looks ? "0" : "off") << '\n';
     if (state.measured)
         out << "measured 1\n";
     if (state.jam.map || state.jam.lock || state.jam.camera)
@@ -323,7 +324,10 @@ inline bool read(const std::string& text, State& state)
             link::whole(words[2], next.assist);
         }
         else if (what == "cameras" && words.size() >= 2)
-            next.cameras = words[1] != "0";
+        {
+            next.looks = words[1] != "off";
+            next.cameras = next.looks && words[1] != "0";
+        }
         else if (what == "measured" && words.size() >= 2)
             next.measured = words[1] != "0";
         else if (what == "jam" && words.size() >= 4)
