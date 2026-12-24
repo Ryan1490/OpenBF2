@@ -33,8 +33,12 @@ void rendererRequestScreenDump(void* renderer, const std::string& name);  // Ren
 namespace measure {
 
 bool g_enabled = false;
+bool g_steps   = false;
 
 namespace {
+
+const char* const kStepNames[StepCount] = { "shadows", "depth", "ground", "objects", "grass", "terrain", "sky", "effects", "picture",
+                                            "weapon", "interface", "finish" };
 
 typedef std::chrono::steady_clock Clock;
 
@@ -66,7 +70,16 @@ struct Slot
     IDirect3DQuery9* begin;
     IDirect3DQuery9* end;
     IDirect3DQuery9* filled;
+    IDirect3DQuery9* step[StepCount];       // "steps 1" only: the start of each stage but the first
+    unsigned int     stepsBegun;            // one bit for each stage that this frame had
     int              row;                   // the frame they measured, or -1
+};
+
+// "steps 1" only: the time of each stage of a frame, ms. 0 when the frame did not have it.
+struct Steps
+{
+    float processor[StepCount];
+    float gpu[StepCount];
 };
 
 const unsigned int kSlotCount  = 8;         // above the five frames the fence ring can queue
@@ -84,10 +97,14 @@ std::vector<Capture> s_captures;            // in tick order
 std::vector<Capture> s_commands;            // in tick order
 int                  s_presentEvery = 1;
 int                  s_isolateGpu   = 0;
+bool                 s_stepsTaken   = false;                     // g_steps as the settings file asked for it: finish() clears that one first
 int                  s_lastTick     = INT_MAX;
 float                s_seconds      = 0.0f;                      // 0: no end by time
 
 std::vector<Row>  s_rows;
+std::vector<Steps> s_stepRows;              // beside s_rows, "steps 1" only
+Step              s_step = StepShadows;     // the stage under way
+Clock::time_point s_stepStart;
 Clock::time_point s_frameStart;
 unsigned long long s_threadCycles = 0;      // of this thread, at the start of the frame
 unsigned long long s_firstCounter = 0;      // the processor's own counter and the time, when the first frame started
@@ -148,7 +165,21 @@ void collect(Slot& slot)
         && readQuery(slot.frequency, &frequency, sizeof(frequency))
         && readQuery(slot.begin, &begin, sizeof(begin)) && readQuery(slot.end, &end, sizeof(end))
         && !disjoint && frequency && end >= begin)
+    {
         s_rows[slot.row].gpu = static_cast<float>(static_cast<double>(end - begin) * 1000.0 / frequency);
+        unsigned long long from = begin, next = 0;
+        unsigned int       stage = StepShadows;
+        for (unsigned int i = StepShadows + 1; s_stepsTaken && i <= StepCount; ++i)
+        {
+            if (i == StepCount)
+                next = end;
+            else if (!(slot.stepsBegun & 1u << i) || !readQuery(slot.step[i], &next, sizeof(next)))
+                continue;
+            s_stepRows[slot.row].gpu[stage] = next > from ? static_cast<float>(static_cast<double>(next - from) * 1000.0 / frequency) : 0.0f;
+            from  = next;
+            stage = i;
+        }
+    }
     slot.row = -1;
 }
 
@@ -170,6 +201,8 @@ void releaseDeviceObjects()
         releaseAndClear(slot.begin);
         releaseAndClear(slot.end);
         releaseAndClear(slot.filled);
+        for (unsigned int k = 0; k < StepCount; ++k)
+            releaseAndClear(slot.step[k]);
         slot.row = -1;
     }
     releaseAndClear(s_filler[0]);
@@ -199,6 +232,8 @@ bool createDeviceObjects()
                 && device()->CreateQuery(kTimestamp, &slot.begin) == D3D_OK
                 && device()->CreateQuery(kTimestamp, &slot.end) == D3D_OK
                 && device()->CreateQuery(D3DQUERYTYPE_EVENT, &slot.filled) == D3D_OK;
+        for (unsigned int k = StepShadows + 1; ok && g_steps && k < StepCount; ++k)
+            ok = device()->CreateQuery(kTimestamp, &slot.step[k]) == D3D_OK;
         slot.row = -1;
     }
     for (unsigned int i = 0; ok && s_isolateGpu && i < 2; ++i)
@@ -260,6 +295,11 @@ void readSetting(const std::string& line)
     }
     else if (key == "gpu")
         ok = static_cast<bool>(values >> s_isolateGpu);
+    else if (key == "steps")
+    {
+        ok      = static_cast<bool>(values >> count);
+        g_steps = ok && count != 0;
+    }
     else if (key == "stop")
         ok = static_cast<bool>(values >> s_lastTick);
     else if (key == "seconds")
@@ -294,6 +334,7 @@ void start()
     while (std::getline(file, line))
         readSetting(line);
     g_enabled = !s_output.empty();
+    g_steps = s_stepsTaken = g_steps && g_enabled;
     ::renddx9abi::logf("BF2_MEASURE: %s, output \"%s\", one frame in %d presented, gpu %d, %u captures",
                        g_enabled ? "on" : "off", s_output.c_str(), s_presentEvery, s_isolateGpu,
                        static_cast<unsigned int>(s_captures.size()));
@@ -307,7 +348,7 @@ void finish()
 {
     if (!g_enabled)
         return;
-    g_enabled = false;
+    g_enabled = g_steps = false;
     for (unsigned int i = 0; s_queriesReady && i < kSlotCount; ++i)
         collect(s_slots[i]);
     unregisterDeviceLostResetListener(&s_deviceListener);
@@ -322,13 +363,19 @@ void finish()
     // A thread's cycles are counted with the steady counter of the processor.
     const double perCycle = s_rows.size() > 1
         ? milliseconds(s_frameStart - s_firstTime) / (static_cast<double>(s_lastCounter - s_firstCounter) + 1.0) : 0.0;
-    std::fprintf(file, "tick;frame_ms;render_ms;present_ms;fence_ms;gpu_ms;slack_ms;draws;triangles;presented;thread_ms\n");
+    std::fprintf(file, "tick;frame_ms;render_ms;present_ms;fence_ms;gpu_ms;slack_ms;draws;triangles;presented;thread_ms");
+    for (unsigned int k = 0; s_stepsTaken && k < StepCount; ++k)
+        std::fprintf(file, ";cpu_%s;gpu_%s", kStepNames[k], kStepNames[k]);
+    std::fprintf(file, "\n");
     for (std::size_t i = 0; i + 1 < s_rows.size(); ++i)         // the last frame has no end
     {
         const Row& row = s_rows[i];
-        std::fprintf(file, "%d;%.4f;%.4f;%.4f;%.4f;%.4f;%.4f;%u;%u;%d;%.4f\n", row.tick, row.frame, row.render,
+        std::fprintf(file, "%d;%.4f;%.4f;%.4f;%.4f;%.4f;%.4f;%u;%u;%d;%.4f", row.tick, row.frame, row.render,
                      row.wait[WaitPresent], row.wait[WaitFence], row.gpu, row.slack, row.draws, row.triangles,
                      row.presented ? 1 : 0, row.thread * perCycle);
+        for (unsigned int k = 0; s_stepsTaken && k < StepCount; ++k)
+            std::fprintf(file, ";%.4f;%.4f", s_stepRows[i].processor[k], s_stepRows[i].gpu[k]);
+        std::fprintf(file, "\n");
     }
     std::fclose(file);
 }
@@ -368,6 +415,12 @@ void beginFrame()
     row.gpu   = -1.0f;
     row.slack = -1.0f;
     s_rows.push_back(row);
+    if (g_steps)
+    {
+        s_stepRows.push_back(Steps());
+        s_step      = StepShadows;
+        s_stepStart = now;
+    }
     countersNow(s_drawsBefore, s_trianglesBefore);
 
     for (; s_nextCommand < s_commands.size() && row.tick >= s_commands[s_nextCommand].tick; ++s_nextCommand)
@@ -391,14 +444,32 @@ void beginFrame()
     slot.frequency->Issue(D3DISSUE_END);
     if (s_isolateGpu)
         fillGpu(slot);
+    slot.stepsBegun = 0;
     slot.begin->Issue(D3DISSUE_END);
     s_slotOpen = true;
+}
+
+void beginStep(Step step)
+{
+    if (s_stepRows.empty())
+        return;
+    const Clock::time_point now = Clock::now();
+    s_stepRows.back().processor[s_step] += milliseconds(now - s_stepStart);
+    s_stepStart = now;
+    s_step      = step;
+    if (!s_slotOpen)
+        return;
+    Slot& slot = currentSlot();
+    slot.step[step]->Issue(D3DISSUE_END);
+    slot.stepsBegun |= 1u << step;
 }
 
 unsigned int submit()
 {
     if (!g_enabled)
         return 2;
+    if (g_steps)
+        s_stepRows.back().processor[s_step] += milliseconds(Clock::now() - s_stepStart);
     Row& row = s_rows.back();
     if (s_slotOpen)
     {

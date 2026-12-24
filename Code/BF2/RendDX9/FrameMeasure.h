@@ -12,8 +12,14 @@ namespace measure {
 
 enum WaitKind { WaitPresent, WaitFence, WaitKindCount };
 
+/// The stages of a frame, in the order they are drawn, for "steps 1". The first one begins with the frame.
+enum Step { StepShadows, StepDepth, StepGround, StepObjects, StepGrass, StepTerrain, StepSky, StepEffects, StepPicture, StepWeapon,
+            StepInterface, StepFinish, StepCount };
+
 /// Whether a measurement runs: set by start(), cleared by finish().
 extern bool g_enabled;
+/// Whether it also takes the time of each stage.
+extern bool g_steps;
 
 /// Reads the settings file. Call once, when the renderer is initialized.
 void start();
@@ -29,6 +35,10 @@ unsigned int submit();
 void beginFrame();
 void endFrame();
 void addWait(WaitKind kind, bool begin);
+void beginStep(Step step);
+
+/// The stage begins here, and the one before it ends.
+inline void step(Step step) { if (g_steps) beginStep(step); }
 
 /// Covers one renderFrame call.
 class Frame

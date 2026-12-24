@@ -2657,6 +2657,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             else
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
             geom::weatherfx::drawAir();                    // [CHOSEN, not recovered]
+            measure::step(measure::StepDepth);             // [CHOSEN, not recovered] docs/render-measure.md, and those below
 
             // sub_100057E0(7, 0, 1.0f, 0, 0, 0) - the frame clear: RT flush + Clear ALL, black.
             flushRenderTargetsSeam();
@@ -2741,6 +2742,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
 
             renderQueueFlush(0x30, 1);                       // RSMTZOnly
+            measure::step(measure::StepGround);
 
             // Terrain is available after the level's terrain.create command.
             IBase* terrain = geom::g_Terrain;
@@ -2755,6 +2757,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             // and its four constants. The shipped guard is only byte +0x69D; the old source also
             // tested dword 477 and thereby hid a real live path. Both texture records retain their
             // retail ownership semantics inside RenderQueues.cpp.
+            measure::step(measure::StepObjects);
             if (sw(1693))
             {
                 // PE 0x100300A2..0x100300DD: the base texture of g_Renderer +0x774 into the
@@ -2805,6 +2808,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(true);
 
+                measure::step(measure::StepGrass);
                 // Draw grass inside the transparency-AA bracket.
                 if (sw(1702) && geom::g_UndergrowthSystem)
                     static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->render(timeF);
@@ -2815,6 +2819,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 terrain = geom::g_Terrain;
             }
 
+            measure::step(measure::StepTerrain);
             // PE 0x100303A7..0x100303BC mirrors the pre-detail Terrain arm at +0xBC.
             if (sw(1701) && terrain)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassEnd();     // +0xBC
@@ -2839,6 +2844,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 }
             }
 
+            measure::step(measure::StepSky);
             if (sw(1714))
             {
                 if (geom::g_SkyDome)
@@ -2864,6 +2870,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
 
             renderQueueFlush(0x3C, 1);                       // RSMTFogPass
             scenedepth::drawPasses();                        // [CHOSEN, not recovered]
+            measure::step(measure::StepEffects);
 
             if (sw(1693) && isCameraUnderWater())
             {
@@ -2916,6 +2923,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 reinterpret_cast<SkyFn>((*reinterpret_cast<void***>(geom::g_SkyDome))[42])(
                     geom::g_SkyDome, 1);
             }
+            measure::step(measure::StepPicture);
             if (sw(1717) && g_PostProductionFrameWorkOwner
                 && (!m_postProductionNeedsActive || postProductionActive()))
             {
@@ -2923,6 +2931,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
 
             rendererSoftenBehind();                          // [CHOSEN, not recovered] docs/arsenal.md
+            measure::step(measure::StepWeapon);
             if (m_clearDepthBeforeFirstPerson)
             {
                 // sub_100057E0(2, 0, 1.0f, 0, 0, 0) - the z-only clear before the first-person
@@ -2949,6 +2958,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (m_clearDepthBeforeFirstPerson)
                 drawSightDot(static_cast<RendDX9Base*>(g_rendererBase)->device, getRenderView2());    // [CHOSEN, not recovered]
 
+            measure::step(measure::StepInterface);
             // PE 0x100306D2..0x1003070C: with a multisampled back buffer the overlay passes run
             // without multisampling and without a depth-stencil surface; the surface is put back
             // after the console draw (0x10030AE7..0x10030AFA). The shipped body never releases the
@@ -3136,6 +3146,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (g_renderEntryPool)
                 *static_cast<unsigned int*>(g_renderEntryPool) = 0;
 
+            measure::step(measure::StepFinish);
             if (fineColors)
                 endFineColors(this, true);                                        // [CHOSEN, not recovered]
             if (rendererOfferOverlay(true)                                        // [CHOSEN, not recovered]
