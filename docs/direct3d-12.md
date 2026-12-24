@@ -104,6 +104,9 @@ environment, comes before that.
 - **Shadow maps** keep their depth: `D16` and `D24X8`, with projections of their own.
 - **Code that works with the depth of the projection** takes `projectionOfDirect3D9` (`RendMisc/IRenderView.h`). The game divides by that
   depth, not by w, in three places: the marks of the HUD, the tags over friends and supplies, and the text in the world.
+- **The quads of the HUD and the menus** get the projection of Direct3D 9 (`QuadDrawer::uploadStateParams`). `PortedMenuShader.fx`, the same in every
+  mod, multiplies its three matrices term by term, and what moves the z is lost: reversed, the outline of a text, a thousandth behind its
+  letters, lay outside the picture and was not drawn. None of these quads compares or writes a depth.
 
 Mods made for a **logarithmic depth**, AIX and Project Reality, solve the same thing with Direct3D 9: every pixel shader writes the depth of its
 pixel. The card then cannot leave out what is hidden before it has worked on it. Here it has no use, so the line of `SettingsDefines.fxh` that asks
