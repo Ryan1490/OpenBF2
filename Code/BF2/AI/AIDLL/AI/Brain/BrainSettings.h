@@ -143,6 +143,7 @@ namespace brain {
     X(Command, flight, 48, 0, 120)          /* seconds from the word to the last shell (measured: 16 to 46) */       \
     X(Command, scan, 45, 0, 600)            /* seconds between two scans */                                          \
     X(Command, drop, 260, 50, 5000)         /* metres to go from which a squad on foot asks for a vehicle */         \
+    X(Command, jams, 40, -1, 600)           /* seconds between two drones that jam; -1: he uses none */              \
     X(Log, every, 1, 0, 1)                  /* 1: each choice in BotBrain.log; 0: only tasks and refusals */         \
     X(Log, follow, -1, -1, 1000)            /* a bot whose every decision is written; 1000: all, -1: nobody */       \
     X(Observer, active, 0, 0, 1)            /* BotStats.log: how bots behave, under either system */

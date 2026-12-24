@@ -239,6 +239,25 @@ inline float strikeWorth(const StrikeFacts& in, const StrikeRules& rules)
     return (in.held * 0.9f + passing * 0.3f + in.vehicles * 0.6f) * fresh * (in.asked ? 1.5f : 1.0f);
 }
 
+// docs/command-assets.md. One trailer, one craft in the air at a time: to look, or to blind them. Of the fight of one squad.
+struct FlightFacts
+{
+    bool  takes = false, engaged = false;   // it goes to take or to destroy what is theirs; it is there and fights
+    float metres = 0.0f;                    // to go
+    int   known = 0;                        // enemies known there
+};
+
+// The less one knows there the more there is to see.
+inline float lookWorth(const FlightFacts& in) { return (in.takes ? 0.7f : 0.3f) + (in.engaged ? 0.3f : 0.0f) - 0.08f * in.known; }
+
+// Their maps go dark where one knows them to be, just before ours come: not for one man, nor long before.
+inline float blindWorth(const FlightFacts& in)
+{
+    if (in.known < 2 || in.metres > 170.0f)
+        return 0.0f;
+    return (in.takes ? 0.45f : 0.25f) + (in.engaged ? 0.2f : 0.0f) + 0.07f * (in.known < 5 ? in.known : 5);
+}
+
 // Where he will be when the shells come down, if he goes on like that; nobody runs straight on for longer than `most`.
 inline Vec3 ahead(const Vec3& at, const Vec3& speed, float seconds, float most = 6.0f)
 {
