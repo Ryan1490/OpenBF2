@@ -367,6 +367,8 @@ body.loading { background-color: $ground; }
 .cardLinks.first { color: $side1; } .cardLinks.second { color: $side2; }
 .detailed .cardLinks { opacity: 0.6; }
 .pointing .cardLinks { opacity: 0.12; }
+.cardLinks.lit { opacity: 0; color: $accentLight; }
+.pointing .cardLinks.lit { opacity: 1; }
 /* he is about to press a place: nothing that is drawn there takes the press */
 .cardMap.placing .cardSpot div, .cardMap.placing .cardThings, .cardMap.placing .cardThing, .cardMap.placing .cardPerson div { pointer-events: none; }
 /* what the commander uses: a square; the weapons that stay are small, there are many of them */
@@ -404,7 +406,7 @@ body.loading { background-color: $ground; }
 .pointing .cardSpot.lit { z-index: 2; }
 .pointing .cardSpot.lit div {
 	left: -16dp; top: -16dp; width: 26dp; height: 26dp; padding: 3dp; opacity: 1; image-color: #ffffff;
-	background-color: $warn/a0; border: 1dp $warnLight; border-radius: 90px;
+	background-color: #0a0d12b0; border: 1dp #00000000; border-radius: 6dp;
 }
 /* its most in dp: a width that follows the words takes a part in % of nothing, and is none */
 .cardTold { position: absolute; left: 44dp; bottom: 10dp; max-width: 330dp; padding: 6dp 12dp; border-radius: 8dp; background-color: $panel/f0; opacity: 0; visibility: hidden; transition: opacity visibility 0.15s; pointer-events: none; }
