@@ -367,6 +367,7 @@ void CommandPage::leaves()
     m_game.commandSky(false, 0.0, 0.0, 0.0, 0.0);
     m_card.people(std::vector<CardPerson>());
     m_card.rings(std::vector<CardRing>());
+    m_card.rests();                         // it was framed for the flags
 }
 
 bool CommandPage::back()

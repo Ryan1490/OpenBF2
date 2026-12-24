@@ -124,6 +124,7 @@ public:
     // On the page of the commander: a press on the map comes first to it, with the metres there, and is an order if it says so. `right`: of that button.
     void presses(const std::function<bool(double x, double z, bool right)>& press) { m_press = press; }
     void showAt(double x, double z);        // a place in the middle, closer than now
+    void rests();                           // another page has it from now on: all of it, at once
     void ways(const std::vector<CardWay>& ways, const std::vector<CardMark>& marks);
     double metresOf(double size) const;     // so many dp of the page, as near as the map is now
     // While something is set the left button draws on the map, and does not pull it: 0 it begins, 1 it goes on, 2 it ends there.

@@ -9,6 +9,7 @@
 
 #include "../BF2HudManager.h"
 #include "../HudQuestionManager.h"
+#include "../OwnSpawnPage.h"
 #include "../OwnWheel.h"
 #include "../../Core/ClassManager.h"
 #include "../../Core/Ids.h"
@@ -370,7 +371,8 @@ bool answers(bool yes)
     return true;
 }
 
-bool lists() { return s.shown; }
+// Below one of our pages as well: there it is in a bar of its own, and in the list once the page has gone.
+bool lists() { return s.shown || (hud::ownSpawnPage().covers && wanted() && squading::watches()); }
 
 // ---- the line
 
