@@ -3256,6 +3256,22 @@ bool GameLogic::killPlayer(world::IPlayer* player, bool a4, bool a5)
         if (!postLoopVehicle || postLoopVehicle == player->getFreeCamera())    // vt +0xA8
             break;
         game->exitVehicle(player, false, a4);                                  // IGame +0xA8
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A refused seat leaves the player where he was". The exit asks the vehicle
+        // that his body believes it rides. Should that not be his own, nothing changes, and retail asks again for ever: the
+        // body forgets the vehicle, then he leaves the body.
+        if (player->getVehicle() == postLoopVehicle)
+        {
+            for (world::IObject* walk = postLoopVehicle; walk; walk = world::object_detail::LayoutAccess::parent(walk))
+                if (world::IPlayerControlObject* const pco = static_cast<world::IPlayerControlObject*>(
+                        walk->queryInterface(world::IID_IPlayerControlObject)))
+                {
+                    pco->onExit();
+                    break;
+                }
+            game->exitVehicle(player, false, a4);
+            if (player->getVehicle() == postLoopVehicle)
+                player->setVehicle(0, -1);                                     // vt +0x4C: the free camera
+        }
     }
 
     player->setDefaultVehicle(0);                                              // vt +0xA0

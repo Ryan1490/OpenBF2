@@ -3821,7 +3821,14 @@ bool GameServer::enterVehicle(world::IPlayer* player, world::IObject* object, bo
     if (oldPco)
         oldPco->onEnter(object);                                           // ipco +0x28
 
-    pco->enter(player);                                                    // ipco +0x1C
+    if (!pco->enter(player))                                               // ipco +0x1C
+    {
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A refused seat leaves the player where he was". Step 5 has told his body
+        // that it rides this vehicle; retail ignores the refusal, and the body believes it for good.
+        if (oldPco)
+            oldPco->onExit();                                              // ipco +0x2C
+        return false;
+    }
 
     // 6. carry the orientation across. Both ports dispatch interface-relative +0x108 here
     // (ELF 0x80AF286, PE 0x44520B): getMaintainCameraOnEnter, not SimpleObjectTemplate's

@@ -1847,3 +1847,14 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A refused seat leaves the player where he was
+
+- **Retail:** `enterVehicle` tells the body of the player that it rides the vehicle (`Soldier::onEnter`), then asks the seat. A seat that a
+  human holds refuses, and nobody tells the body. The player walks on, but each later exit asks that vehicle instead of his body. When he
+  is killed at the end of a round or at `admin.restartMap`, `GameLogic::killPlayer` asks him to get out for ever, and the server stands still.
+- **OpenBF2:** A refusal takes the news back, and `enterVehicle` answers false without telling the clients. Should a body still
+  believe that it rides elsewhere, `killPlayer` makes it forget that instead of asking again.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** They no longer hear that a player has entered his own body.
+- **Source:** `Code/BF2/Game/GameServer/GameServer.cpp`, `Code/BF2/Game/GameClient/GameClient.cpp`, `Code/BF2/Game/GameLogic/GameLogic.cpp`

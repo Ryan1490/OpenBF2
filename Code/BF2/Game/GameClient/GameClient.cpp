@@ -1374,7 +1374,12 @@ bool GameClient::enterVehicle(world::IPlayer* player, world::IObject* object, bo
     if (oldPco)
         oldPco->onEnter(object);                                               // ipco +0x28
 
-    pco->enter(player);                                                        // ipco +0x1C
+    if (!pco->enter(player))                                                   // ipco +0x1C
+    {
+        if (oldPco)                                                            // [CHOSEN, not recovered] as GameServer::enterVehicle
+            oldPco->onExit();
+        return false;
+    }
 
     // Reread the vehicle after enter before assigning the default.
     if (setAsDefaultVehicle)
