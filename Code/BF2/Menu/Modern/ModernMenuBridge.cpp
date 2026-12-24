@@ -1189,6 +1189,8 @@ private:
         }
         if (key == VK_RETURN && repeated)
             return true;                            // held down it is one press
+        if (key == VK_RETURN && comesIn())
+            hold(key);                              // it closes the page, and for the game it is the key that opens it: the same press did both
         if (comesIn() && !m_ui->writes() && !m_ui->arranging() && modern::keyLabel(key) == player::keyOf("scores"))
         {
             m_scoresKey = key;

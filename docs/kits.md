@@ -89,6 +89,7 @@ in `OpenBF2Kits.txt` of his profile, by the name of the kit, and under `<kit>#un
 - The key of the console opens that over the page, as on the original screen, unless he is writing a message.
 - After a death the game brings a player in again by himself, at the same place and with the same kit, when he has to wait for more than two seconds
   (`BF2HudManager::onSpawn`, PE 0x751560). Enter opens the page before that. As in retail.
+  In the match Enter closes it as well, and the game does not see that press.
 - A place whose points do not say which flag they belong to has the name of the nearest flag, within 200 m. Places with the same name are numbered.
 - A group with a number above 191 goes with somebody or something (`SpawnManager::createDynamicSpawnGroup`): the leader of the squad, or a vehicle, which
   has its own name, that of the nearest flag and its icon on the map. It belongs to no flag, also when it stands beside one, and its mark goes above that of
