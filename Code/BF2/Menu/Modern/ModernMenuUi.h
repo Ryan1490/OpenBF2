@@ -93,6 +93,7 @@ class Backend
 public:
     virtual ~Backend() {}
     virtual void log(const std::string& line) = 0;
+    virtual void wrong(const std::string& line) { log(line); }          // about a file of the mod, or of the pages
     virtual std::string language() = 0;                         // the name of a file in pages/texts
 
     // The tabs are options.tabs of contents.con.

@@ -2,12 +2,14 @@
 #include "../../Core/ConsoleObjectMacro.h"
 
 #include "FunctionEngine.h"
+#include "ModLog.h"
 
 #include "../GraphicsSettings.h"
 #include "../IGameLogic.h"
 #include "../Kits/KitEngine.h"
 #include "../Main/Game.h"
 #include "../../Core/ConsoleObjects.h"
+#include "../../Core/SettingsRepostitory.h"
 #include "../../IO/Console/Console.h"
 #include "../../IO/File/FileManager.h"
 
@@ -37,7 +39,7 @@ struct State
 
 void tell(const std::string& where, const std::string& what)
 {
-    std::fprintf(stderr, "Functions: %s%s%s\n", where.c_str(), where.empty() ? "" : ": ", what.c_str());
+    modlog::wrong("Functions: %s%s%s", where.c_str(), where.empty() ? "" : ": ", what.c_str());
 }
 
 bool tries()
@@ -48,7 +50,7 @@ bool tries()
 
 std::string placeNow()
 {
-    return s.files && io::mainConsole ? io::mainConsole->getWorkingFileAndLine() : std::string(isDedicated() ? "the server" : "the console");
+    return s.files && io::mainConsole ? modlog::where() : std::string(isDedicated() ? "the server" : "the console");
 }
 
 std::string answer(int id, const std::vector<std::string>& words)
@@ -127,43 +129,6 @@ std::string textOf(const std::string& path)
     return text;
 }
 
-// The console of the game says nothing about a line that it does not know. Here a letter too many would leave somebody without what he has asked for.
-void lookForUnknown(const std::string& path)
-{
-    std::istringstream lines(textOf(path));
-    int number = 0;
-    bool out = false;
-    for (std::string line; std::getline(lines, line);)
-    {
-        ++number;
-        std::istringstream words(line);
-        std::string word;
-        words >> word;
-        for (char& one : word)
-            one = one >= 'A' && one <= 'Z' ? static_cast<char>(one + 32) : one;
-        out = word == "beginrem" || (out && word != "endrem");
-        const std::string ours = "openbf2.";
-        if (out || word.compare(0, ours.size(), ours) != 0 || (mainConsoleObjects && mainConsoleObjects->getConsoleObject("openbf2", word.substr(ours.size()))))
-            continue;
-        bool ofPlayers = false;                     // an option of the players, which a server does not have
-        for (int i = 0; isDedicated() && i < graphics::settingCount(); ++i)
-        {
-            std::string target = graphics::setting(i).target;
-            for (char& one : target)
-                one = one >= 'A' && one <= 'Z' ? static_cast<char>(one + 32) : one;
-            ofPlayers = ofPlayers || target == word;
-        }
-        if (ofPlayers || (isDedicated() && word.compare(0, 16, "openbf2.options.") == 0))
-            continue;
-#if !DEDICATED
-        if (word == "openbf2.addmoddll")            // for a server alone
-            continue;
-#endif
-        const std::string meant = nearest(word.substr(ours.size()));
-        tell(path + ":" + std::to_string(number), "there is no " + word + (meant.empty() ? std::string() : "; did you mean openbf2." + meant + "?"));
-    }
-}
-
 // The lines of GameLogicInit.con count with each level that is loaded, and the menu wants to know of them before the first one.
 void readAhead(const std::string& path)
 {
@@ -221,6 +186,8 @@ void readMod(const std::string& path, bool last)
         return;
     s.book.forget(OfMod);
     graphics::forgetMod();
+    modlog::listen();
+    modlog::silent(!last);
     if (io::fileManager->fileExists(path))
     {
         s.files = true;
@@ -229,9 +196,8 @@ void readMod(const std::string& path, bool last)
         std::string out;
         io::mainConsole->runFullAccess(path, "", "", "", "", "", "", "", "", out);
         s.files = s.quiet = false;
-        if (last)
-            lookForUnknown(path);
     }
+    modlog::silent(false);
     readAhead("GameLogicInit.con");
     // What stands there can mean nothing else. A line has the last word.
     const std::string rack = firstIn("Menu/Accessories"), kits = firstIn("Menu/KitBuilder");
@@ -239,9 +205,22 @@ void readMod(const std::string& path, bool last)
         s.book.declare(KitsAccessories, 1.0, rack);
     if (!kits.empty())
         s.book.declare(KitsMixing, 0.0, kits);
+    if (!last)
+        return;
     const std::string text = s.book.text();
-    if (last)
-        tell(std::string(), text.empty() ? "none; the mod has no line for them in " + std::string(kFile) : std::to_string(std::count(text.begin(), text.end(), '\n')) + " are there");
+    const std::string count = text.empty() ? "none; the mod has no line for them in " + std::string(kFile) : std::to_string(std::count(text.begin(), text.end(), '\n')) + " are there";
+    std::fprintf(stderr, "Functions: %s\n", count.c_str());
+    std::string without;
+    for (int i = 0; i < kFunctions; ++i)
+        if (!s.book.has(static_cast<Id>(i)))
+            without += (without.empty() ? "" : ", ") + std::string(all()[i].name);
+    static std::string s_noted;                 // the server of a match on this computer reads the file as well
+    if (s_noted != text + without)
+    {
+        modlog::chapter(settings->stringGet("GSModDirectory", "mods/bf2") + ", functions of " + kFile + ": " + count);
+        modlog::note(text + (without.empty() ? "" : "Without a line, and so as in Battlefield 2 1.50: " + without + "\n"));
+    }
+    s_noted = text + without;
 }
 
 void modScripts(bool run)
@@ -252,6 +231,7 @@ void modScripts(bool run)
 
 void levelBegins()
 {
+    modlog::chapter(settings->stringGet("GLGameLevelPath", "a level"));
     s.book.forget(OfLevel);
     s.files = true;
     s.voice = OfLevel;

@@ -1,4 +1,5 @@
-rem What a commander can set of the five of the game before he uses them. It is read after the files of the game beside it, for it comes last by its name.
+rem What a commander can set of the five of the game before he uses them. Folders are read in the order of their names: this one comes after those that
+rem make these objects, whichever folder a mod has them in. A line about an object that is not there yet changes nothing, and OpenBF2.log tells it.
 rem Take a line out, and that is again as it was in 2005. What each line can say: the manual, "Commander".
 
 rem The guns: how many shells, how wide, how fast one after the other. ArtilleryControlObjectMEC has the same ones: both sides share them.

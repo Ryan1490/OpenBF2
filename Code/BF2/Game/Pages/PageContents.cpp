@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] See PageContents.h.
 #include "PageContents.h"
+#include "../../Core/NearWord.h"
 
 #include <algorithm>
 #include <cmath>
@@ -33,26 +34,6 @@ std::vector<std::string> partsOf(const std::string& name)
 std::string quoted(const std::string& word)
 {
     return word.empty() || word.find_first_of(" \t") != std::string::npos ? '"' + word + '"' : word;
-}
-
-// How many letters have to change for one name to become the other.
-std::size_t apart(const std::string& a, const std::string& b)
-{
-    std::vector<std::size_t> row(b.size() + 1);
-    for (std::size_t j = 0; j <= b.size(); ++j)
-        row[j] = j;
-    for (std::size_t i = 1; i <= a.size(); ++i)
-    {
-        std::size_t before = row[0];
-        row[0] = i;
-        for (std::size_t j = 1; j <= b.size(); ++j)
-        {
-            const std::size_t kept = row[j];
-            row[j] = std::min(std::min(row[j] + 1, row[j - 1] + 1), before + (a[i - 1] == b[j - 1] ? 0 : 1));
-            before = kept;
-        }
-    }
-    return row[b.size()];
 }
 
 std::string listed(const std::vector<std::string>& names)
@@ -102,21 +83,7 @@ std::string Contents::alikeList(const std::string& name) const
     return std::string();
 }
 
-std::string Contents::nearest(const std::string& name) const
-{
-    std::string best;
-    std::size_t least = name.size() / 3 + 2;
-    for (const std::string& one : m_order)
-    {
-        const std::size_t far = apart(lowered(one), lowered(name));
-        if (far < least)
-        {
-            least = far;
-            best = one;
-        }
-    }
-    return best;
-}
+std::string Contents::nearest(const std::string& name) const { return nearWord(name, m_order, static_cast<int>(name.size()) / 3 + 1); }
 
 std::string Contents::say(const Line& line, bool shipped)
 {

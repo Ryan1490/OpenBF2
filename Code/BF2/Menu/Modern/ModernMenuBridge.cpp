@@ -5,6 +5,7 @@
 #if !DEDICATED && defined(_WIN32)
 
 #include "ModernMenuBridge.h"
+#include "../../Game/Functions/ModLog.h"
 #include "ModernMenuBots.h"
 #include "ModernMenuGame.h"
 #include "ModernMenuGameEngine.h"
@@ -683,6 +684,7 @@ public:
     // ---- what the page asks ----
 
     void log(const std::string& line) override { modern::log(line); }
+    void wrong(const std::string& line) override { dice::hfe::modlog::wrong("ModernMenu: %s", line.c_str()); }
 
     std::string language() override
     {

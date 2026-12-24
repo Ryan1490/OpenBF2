@@ -1558,7 +1558,7 @@ rule.tab.match | Partie
 rule.tab.bots | Bots
 rule.tab.rules | Règles
 rule.tab.command | Commandant
-rule.commandNote | Chaque camp a un commandant, joueur ou bot. Il donne des ordres aux escouades et se sert de ses moyens : artillerie, drone, balayage, caisse, véhicule, brouilleur.
+rule.commandNote | Chaque camp a un commandant, joueur ou bot. Il donne des ordres aux escouades et se sert de ses moyens, listés plus bas.
 drop.title | Véhicules largués
 drop.about | Lesquels, leur recharge et leur nombre, pour chaque camp.
 drop.note | Ce que le commandant de ce camp peut faire tomber du ciel. La carte donne la liste de départ ; vos changements valent pour cette partie et cette carte.

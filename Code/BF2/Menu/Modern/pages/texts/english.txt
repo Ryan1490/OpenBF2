@@ -1558,7 +1558,7 @@ rule.tab.match | Match
 rule.tab.bots | Bots
 rule.tab.rules | Rules
 rule.tab.command | Commander
-rule.commandNote | Each side has a commander, a player or a bot. He gives orders to the squads and has assets of his own: artillery, UAV, scan, supplies, vehicle, jammer.
+rule.commandNote | Each side has a commander, a player or a bot. He gives orders to the squads and has assets of his own, which are listed below.
 drop.title | Dropped vehicles
 drop.about | Which ones, how fast they reload and how many there are, for each side.
 drop.note | What the commander of this side can let fall from the sky. The map gives the list to begin with; your changes are for this match and this map.

@@ -2,6 +2,7 @@
 
 #include "AssetEngine.h"
 #include "DropVehicles.h"
+#include "../Functions/ModLog.h"
 #include "Flights.h"
 #include "Landings.h"
 #include "Ships.h"
@@ -273,7 +274,7 @@ void checkBook()
             world::IObjectTemplate* const made = world::objectTemplateManager ? world::objectTemplateManager->getTemplate(gun.projectile) : 0;
             if (made && !made->getNetworkableInfo().empty() && made->queryImplementation(world::CID_GenericProjectileTemplate))
                 continue;
-            std::fprintf(stderr, "Command assets: %s is left out, for \"%s\" is no projectile that everybody would see\n", one.id.c_str(), gun.projectile.c_str());
+            modlog::wrong("Command assets: %s is left out, for \"%s\" is no projectile that everybody would see", one.id.c_str(), gun.projectile.c_str());
             shoots = false;
             break;
         }
@@ -292,14 +293,14 @@ void checkBook()
                                   : craft && made->getClassID() != world::CID_UAVVehicleTemplate ? "is not a UAVVehicle" : 0;
             if (!why)
                 continue;
-            std::fprintf(stderr, "Command assets: %s is left out, for \"%s\" %s\n", one.id.c_str(), names[i].c_str(), why);
+            modlog::wrong("Command assets: %s is left out, for \"%s\" %s", one.id.c_str(), names[i].c_str(), why);
             s_book.leaveOut(one.id);
             break;
         }
     }
 }
 
-std::string placeNow() { return io::mainConsole ? io::mainConsole->getWorkingFileAndLine() + ": " : std::string(); }
+std::string placeNow() { return io::mainConsole ? modlog::where() + ": " : std::string(); }
 
 } // anonymous namespace
 
@@ -346,13 +347,19 @@ void readBook()
         else
             s_book.say(one.owner, one.words, one.where);
     for (const std::string& line : s_book.finish())
-        std::fprintf(stderr, "Command assets: %s\n", line.c_str());
+        modlog::wrong("Command assets: %s", line.c_str());
     checkBook();
     std::istringstream without(matchrules::withoutOfMatch());       // whoever has made the match has switched them off
     for (std::string id; std::getline(without, id, ',');)
         s_book.without(id);
     if (s_book.changes())
+    {
         std::fprintf(stderr, "Command assets: %u, %u lines of the mod and of the level\n", static_cast<unsigned int>(s_book.all().size()), static_cast<unsigned int>(s_said.size()));
+        std::string names;
+        for (const AssetSheet& one : s_book.all())
+            names += (names.empty() ? "" : ", ") + one.id;
+        modlog::note("What a commander has here: " + names);
+    }
     setTimes(s_book.find("drone"), s_book.find("scan"));
 }
 
@@ -540,7 +547,7 @@ const char* letFall(int team, const AssetSheet& sheet, const std::vector<int>& n
     world::IObjectTemplate* const made = isTeam(team) && world::objectTemplateManager ? world::objectTemplateManager->getTemplate(sheet.object[team - 1]) : 0;
     if (!made)
     {
-        std::fprintf(stderr, "Command assets: %s has no object \"%s\"\n", sheet.id.c_str(), isTeam(team) ? sheet.object[team - 1].c_str() : "");
+        modlog::wrong("Command assets: %s has no object \"%s\"", sheet.id.c_str(), isTeam(team) ? sheet.object[team - 1].c_str() : "");
         return "object";
     }
     const int count = (std::max)(1, (std::min)(16, static_cast<int>(valueOf(sheet, notches, "count", 1.0f) + 0.5f)));

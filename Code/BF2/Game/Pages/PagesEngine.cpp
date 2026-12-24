@@ -2,6 +2,7 @@
 #include "../../Core/ConsoleObjectMacro.h"
 
 #include "PagesEngine.h"
+#include "../Functions/ModLog.h"
 
 #include "../../IO/Console/Console.h"
 #include "../../IO/File/FileManager.h"
@@ -60,7 +61,11 @@ void readFiles()
     s.file.clear();
     s.book.begin(std::string());
     if (!names.empty())
-        std::fprintf(stderr, "Pages: %u lines in %u files of Menu/Pages\n", static_cast<unsigned int>(s.book.lines().size()), static_cast<unsigned int>(names.size()));
+    {
+        const std::string count = std::to_string(s.book.lines().size()) + " lines in " + std::to_string(names.size()) + " files of Menu/Pages";
+        std::fprintf(stderr, "Pages: %s\n", count.c_str());
+        modlog::note("Pages: " + count);
+    }
 }
 
 std::string answer(const std::string& command, const std::vector<std::string>& words)
@@ -95,7 +100,7 @@ std::string answer(const std::string& command, const std::vector<std::string>& w
     if (s.book.say(command, words, complaint, where))
         return std::string();
     if (!s.file.empty())
-        std::fprintf(stderr, "Pages: %s: %s\n", where.c_str(), complaint.c_str());
+        modlog::wrong("Pages: %s: %s", where.c_str(), complaint.c_str());
     return complaint;
 }
 

@@ -2,6 +2,7 @@
 #include "CombatEngine.h"
 
 #include "HitSound.h"
+#include "../Functions/ModLog.h"
 #include "../../Animation/BoneAnimation/BoneManager.h"
 #include "../../Animation/BoneAnimation/Skeleton.h"
 #include "../../Core/IBase.h"
@@ -489,6 +490,8 @@ static void readRules()
         if (what == "combat.loss" && words >> colour[0] >> colour[1] >> colour[2])
             for (int i = 0; i < 3; ++i)
                 hud::healthLoss().colour[i] = (std::max)(0.0f, (std::min)(1.0f, colour[i]));
+        else if (!what.empty() && what != "rem")
+            modlog::wrong("Combat: %s: \"%s\": it knows Combat.loss <red> <green> <blue>, each from 0 to 1", rules, line.substr(0, line.find('\r')).c_str());
     }
 }
 

@@ -70,7 +70,7 @@ In `ai\AIDefault_openbf2.ai`:
 
 It is declared like the artillery of the game: templates in `Objects\Weapons\common\RemoteControlledObjects`. `OpenBF2_objects_server.zip` has three things:
 
-- `ZZ_OpenBF2_Commander.con`: what the commander can set of the five things of the original game (how many shells, how wide, how long the drone flies, how it searches...);
+- `Weapons\ZZ_OpenBF2\Commander.con`: what the commander can set of the five things of the original game (how many shells, how wide, how long the drone flies, how it searches...). Folders are read in the order of their names: this one comes after all those that make these objects;
 - `JammerControlObject`: a drone that jams the map or the missiles of the enemy;
 - `ParadropControlObject`: a place to come in by parachute.
 
@@ -146,6 +146,6 @@ The console is told that line once the level is there; `#` becomes the value tha
 
 ## When something does not work
 
-- The error log of the game tells what is written wrong, with the file, the line and what was probably meant: `Functions: openbf2.con:12: there is no openbf2.combat.damageNumber; did you mean openbf2.combat.damageNumbers?` Nothing stops for a letter too many.
+- **Open `OpenBF2.log`**, beside `BF2.exe` (in `Documents\Battlefield 2` if that folder is protected; `OpenBF2_server.log` for a dedicated server). It tells what the mod declares, what it does not, and after a `!` what is written wrong, with the file, the line and what was probably meant: `Scripts: openbf2.con(12): openbf2.combat.damageNumber: there is no such line; did you mean openbf2.combat.damageNumbers?` Each start begins a new one. Nothing stops for a letter too many.
 - On the console: `openbf2.functions` lists what there is and who has said it, `openbf2.command.assets` what the commander has.
 - Accessories of weapons (`Menu\Accessories`), kits to put together (`Menu\KitBuilder`) and music (`Menu\Music.con`) need no line: their file is enough.

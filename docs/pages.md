@@ -21,8 +21,8 @@ from the mod's own files anyway.
 `Pages/*.con` in the mod's `Menu_server.zip`, or in another archive that the mod mounts at `Menu`, read in the order of their names. `Spawn.con` is about the page `spawn` until a line says else, `Loading.con`
 about `loading`; any other name is about every page. Battlefield 2 1.50 never reads this folder.
 
-They are read by the console, so `if`, `include`, `var` and `rem` work. A line that is wrong is left out, and the error output says what it should have been
-(`Pages: Menu/Pages/spawn.con: pageBuilder.scaleBlock: "big" should be a number (factor)`). A block that a page does not have is told when that page is
+They are read by the console, so `if`, `include`, `var` and `rem` work. A line that is wrong is left out, and `OpenBF2.log` says what it should have been
+(`Pages: Menu/Pages/spawn.con(4): pageBuilder.scaleBlock: "big" should be a number (factor)`; [mod-functions.md](mod-functions.md#openbf2log)). A block that a page does not have is told when that page is
 drawn, with those that there are.
 
 In the same folder a mod can put files that take the place of ours: `Pages/home.rml`, `Pages/images/order_attack.png`, `Pages/styles/<name>/style.txt`, `Pages/fonts/...`. The names are those of the folder `ModernMenu`
@@ -135,7 +135,7 @@ picture is named from `Menu/HUD/Texture`, as `hudBuilder` does, or with its whol
 
 All of them stand in [contents.con](../Code/BF2/Menu/Modern/pages/contents.con), which comes with the pages: the tabs and headings of the options, the keys that can be set, which vehicles have which icon, how close a map has to be
 until its names are told, the facts of a weapon, the orders of the wheel and of the commander and their keys, the lines of a match and what each can be set to, how long a message stands. None of it is in the code. A line of a mod changes one
-of them and leaves the rest. A name that is not there, an item that a list cannot have and a number out of its limits are told on the error output, with what is meant:
+of them and leaves the rest. A name that is not there, an item that a list cannot have and a number out of its limits are told in `OpenBF2.log`, with what is meant:
 
 ```
 Pages: Menu/Pages/mine.con(4): there is no list "option.tabs"; is it "options.tabs"? (pageBuilder.contents lists them)

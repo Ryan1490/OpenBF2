@@ -31,8 +31,7 @@ In the folder of the mod, beside `Init.con`; not in an archive. The game reads i
 
 They count in files, and not on the console of a running game: what a mod is does not change while it is played. The settings of a dedicated server are a file too; they change what the mod has, and cannot add to it.
 
-A line that is written wrong is told on the error output with the one that is meant, and stops nothing: `Functions: openbf2.con:12: there is no openbf2.combat.damageNumber; did you mean openbf2.combat.damageNumbers?`
-`openbf2.functions` on the console lists what there is now, and who has said it.
+A line that is written wrong stops nothing and is told in `OpenBF2.log`, below. `openbf2.functions` on the console lists what there is now, and who has said it.
 
 | Line | From, to | What it is |
 |---|---|---|
@@ -75,6 +74,25 @@ A line that is written wrong is told on the error output with the one that is me
 
 0 is off for each of them. A few lines set what the player can still change for himself, and count as his own standard value: `openbf2.controls.parachuteOnJump`, `openbf2.controls.windowsKey`,
 `openbf2.hud.pointer.perFrame`, `openbf2.maps.autoPictures`, `openbf2.maps.autoMinimap`.
+
+## OpenBF2.log
+
+The console of Battlefield 2 throws away what is wrong with a line of a script. `OpenBF2.log` tells whoever makes a mod what it has said to OpenBF2 and what of it could not be used. It lies beside `BF2.exe`, or in
+`Documents\Battlefield 2` where that folder cannot be written; a dedicated server writes `OpenBF2_server.log`. Each start begins a new one, each level has its heading, and the same line is told once.
+
+```
+== mods/mymod, functions of openbf2.con: 34 are there
+openbf2.pages.menu 1 // openbf2.con(9)
+...
+Without a line, and so as in Battlefield 2 1.50: hud.orderLine, spawn.flyIn
+! Scripts: openbf2.con(12): openbf2.combat.damageNumber: there is no such line; did you mean openbf2.combat.damageNumbers?
+
+== Levels/Dalian_plant/
+! Scripts: Objects/Weapons/common/RemoteControlledObjects/JammerControlObject.tweak(7): ObjectTemplate.asset.reloadTme: there is no such line; did you mean ObjectTemplate.asset.reloadTime?
+```
+
+It tells of lines that are only OpenBF2's: `openbf2.*`, `pageBuilder.*`, `ObjectTemplate.asset.*`, `aiSettings.*` and the like, of pages, accessories, kits, music, weather and the career, and of maps whose `.desc` promises what their
+archive does not have. What else the scripts of a mod say in vain is as it has always been. In the code: `modlog::wrong` for what a mod has written and could not be used, never for what happens in a match.
 
 ## On the network
 

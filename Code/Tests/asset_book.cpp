@@ -103,7 +103,7 @@ void dials()
     {
         // what the engine has for a mod that says nothing of the guns and of the drone
         AssetBook plain = game();
-        plain.read(kit("ZZ_OpenBF2_Commander.con"), "the engine");
+        plain.read(kit("../../ZZ_OpenBF2/Commander.con"), "the engine");
         check(plain.finish().empty(), "its own lines are understood");
         AssetSheet his = *plain.find("artillery");
         const AssetSheet drone = *plain.find("drone");
@@ -150,7 +150,7 @@ void dials()
         check(readTold(tellOf(his), told) && told.dials.size() == 3 && near(told.dials[0].own, 20) && near(told.dials[0].most, 60) && near(told.dials[1].step, 5) && told.dials[0].start == -1
               && near(reloadOf(told, { forty, narrow }, 60.0f), reloadOf(his, { forty, narrow }, 60.0f)), "a player is told of all that");
         AssetBook early = game();
-        early.read(kit("ZZ_OpenBF2_Commander.con"), "the engine");
+        early.read(kit("../../ZZ_OpenBF2/Commander.con"), "the engine");
         early.read("ObjectTemplate.active ArtilleryControlObjectUS\nObjectTemplate.asset.choice radius 25 x1\n", "mod.con");
         check(early.finish().empty(), "our own start does not look for a notch that has gone");
         early.read("ObjectTemplate.active ArtilleryControlObjectUS\nObjectTemplate.asset.noChoice\n", "map.con");
@@ -502,7 +502,7 @@ void menAndShips()
     check(readTold(tellOf(ship), read) && read.kind == KindAircraft && near(read.duration, 60.0f), "and of the ship");
 
     AssetBook ours = game();                             // what everybody can set without a line of the mod
-    ours.read(kit("ZZ_OpenBF2_Commander.con"), "the engine");
+    ours.read(kit("../../ZZ_OpenBF2/Commander.con"), "the engine");
     ours.read(kit("ParadropControlObject.con") + kit("ParadropControlObject.tweak"), "the engine");
     check(ours.finish().empty(), "the dials of the engine are understood");
     const std::vector<int> stands;
