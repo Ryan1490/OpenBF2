@@ -282,22 +282,6 @@
 .limit .airBody { border: 1dp #ffffff70; }
 .cardAim { position: absolute; z-index: 5; pointer-events: none; }
 .aimDot { position: absolute; left: 50%; top: 50%; width: 6dp; height: 6dp; margin: -3dp 0 0 -3dp; border-radius: 3dp; background-color: #ff9d45; }
-/* the enemy jams his map: docs/command-assets.md. The picture is ours and a mod can put its own in its place */
-.cardSnow { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 6; overflow: hidden; pointer-events: none; background-color: #0a0d12b4; decorator: image( "images/snow.png" repeat 0px 0px ); animation: 0.6s cubic-in-out 1 snowComes; transition: opacity 0.6s cubic-out; }
-.cardSnow.clears { opacity: 0; }
-@keyframes snowComes { from { opacity: 0; } to { opacity: 1; } }
-.cardSnow.n1 { decorator: image( "images/snow.png" repeat 71px 113px ); }
-.cardSnow.n2 { decorator: image( "images/snow.png" repeat 157px 39px ); }
-.cardSnow.n3 { decorator: image( "images/snow.png" repeat 29px 197px ); }
-.cardSnow.n4 { decorator: image( "images/snow.png" repeat 211px 83px ); }
-.cardSnow.n5 { decorator: image( "images/snow.png" repeat 97px 229px ); }
-.cardSnow.n6 { decorator: image( "images/snow.png" repeat 13px 61px ); }
-.cardSnow.n7 { decorator: image( "images/snow.png" repeat 181px 151px ); }
-/* the picture of a bad line rolls through */
-.snowBand { position: absolute; left: 0; right: 0; top: -20%; height: 18%; background-color: #dfe8f520; border-top: 1dp #ffffff50; border-bottom: 1dp #ffffff30; animation: 3.4s linear infinite snowRolls; }
-.snowBand.late { height: 7%; animation: 5.3s linear infinite snowRolls; }
-@keyframes snowRolls { from { top: -20%; } to { top: 105%; } }
-.cardSnowTold { position: absolute; left: 50%; top: 50%; width: 200dp; height: 38dp; margin: -19dp 0 0 -100dp; line-height: 36dp; text-align: center; border-radius: 9dp; border: 2dp $warn; background-color: $panel/e8; font-size: 22dp; font-weight: bold; color: $warn; }
 .cardAirTold { position: absolute; left: 50%; bottom: -14dp; width: 520dp; margin-left: -260dp; display: flex; justify-content: center; }
 .airPill { flex: 0 0 auto; display: flex; align-items: center; height: 24dp; padding: 0 11dp 0 7dp; border-radius: 12dp; border: 1dp $tint/60; font-size: 13dp; line-height: 23dp; white-space: nowrap; color: #ffffff; background-color: $panel/ec; }
 .airIcon { flex: 0 0 auto; width: 16dp; height: 16dp; margin-right: 6dp; }

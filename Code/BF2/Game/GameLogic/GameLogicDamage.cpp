@@ -93,7 +93,9 @@ void fillKilledByData(KilledByData& data, IPlayer* killer, IPlayer* victim, IObj
 {
     data.victimPlayerId = static_cast<unsigned char>(victim->getId());            // +0x54
     data.field04 = static_cast<unsigned short>(material);
-    if (killer)
+    // [CHOSEN, not recovered] AIX: the number of an autoController does not fit into the byte, and 256 was told to everybody as player 0. Nobody is named then,
+    // as with a vehicle that blows up by itself.
+    if (killer && !static_cast<Player*>(killer)->isAutoController())
     {
         data.killerPlayerId = static_cast<unsigned char>(killer->getId());
         data.isKillerPlayerAlive = true;
