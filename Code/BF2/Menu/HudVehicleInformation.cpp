@@ -563,7 +563,11 @@ HudVehicleInformation::HudVehicleInformation()
       m_field293(false), m_field294(false), m_squadInfoBarShow(false),
       m_showCommanderIcon(false), m_showSquadIcon(false), m_squadInfoText(&s_emptyWideString),
       m_squadInfoIconPath(&s_emptyString), m_crossHairMode(0), m_field2a4(0.0f),
-      m_field2a8(0.0f), m_field2ac(true)
+      m_field2a8(0.0f), m_field2ac(true),
+      m_vehicleEngineHealth(0.0f), m_vehicleRotationHealth(0.0f),
+      m_vehicleElevationHealth(0.0f), m_vehicleEngineState(0),
+      m_vehicleRotationState(0), m_vehicleElevationState(0),
+      m_vehicleFunctionalDamage(false)
 {
     // Registration precedes blink allocation and occupant/color initialization.
     // Keep the enclosing HUD publication guard while other owner slots are open.
@@ -578,6 +582,7 @@ HudVehicleInformation::HudVehicleInformation()
         m_occupantShow[i] = false;
         for (float& component : m_occupantColors[i]) component = 0.0f;
     }
+    for (bool& broken : m_vehiclePartBroken) broken = false;
     for (float& component : m_playerHealthColor) component = 1.0f;
     for (float& component : m_vehicleArmorColor) component = 1.0f;
 }
@@ -637,6 +642,15 @@ bool HudVehicleInformation::init() // 789480; every registration result is disca
     VEHICLE_BIND(Float, "PlayerHealth", &m_playerHealth);
     hud::healthLoss().value = &m_playerHealth;              // [CHOSEN, not recovered] docs/combat.md
     VEHICLE_BIND(Float, "VehicleArmor", &m_vehicleArmor);
+    VEHICLE_BIND(Float, "VehicleEngineHealth", &m_vehicleEngineHealth);
+    VEHICLE_BIND(Int, "VehicleEngineState", &m_vehicleEngineState);
+    VEHICLE_BIND(Float, "VehicleRotationHealth", &m_vehicleRotationHealth);
+    VEHICLE_BIND(Int, "VehicleRotationState", &m_vehicleRotationState);
+    VEHICLE_BIND(Float, "VehicleElevationHealth", &m_vehicleElevationHealth);
+    VEHICLE_BIND(Int, "VehicleElevationState", &m_vehicleElevationState);
+    VEHICLE_BIND(Bool, "VehicleFunctionalDamage", &m_vehicleFunctionalDamage);
+    for (int i = 0; i != VehiclePartCount; ++i)
+        VEHICLE_BIND(Bool, formatString("VehiclePart%iBroken", i + 1), &m_vehiclePartBroken[i]);
     VEHICLE_BIND(String, "PlayerHealthString", const_cast<const char**>(&m_playerHealthString));
     VEHICLE_BIND(String, "VehicleArmorString", const_cast<const char**>(&m_vehicleArmorString));
     VEHICLE_BIND(Float, "VehicleAngle", &m_vehicleAngle);
@@ -878,6 +892,14 @@ void HudVehicleInformation::reset(bool keepKilledState)
         m_killedState = gameLogic->getGameStatus() != 4;
         m_playerHealth = 0.0f;
         m_vehicleArmor = 0.0f;
+        m_vehicleEngineHealth = 0.0f;
+        m_vehicleEngineState = 0;
+        m_vehicleRotationHealth = 0.0f;
+        m_vehicleRotationState = 0;
+        m_vehicleElevationHealth = 0.0f;
+        m_vehicleElevationState = 0;
+        m_vehicleFunctionalDamage = false;
+        for (bool& broken : m_vehiclePartBroken) broken = false;
     }
     m_guiIndex = 0;
     m_field0a4 = 0;

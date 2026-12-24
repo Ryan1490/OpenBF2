@@ -1287,6 +1287,9 @@ if(BF2_BUILD_LINUX)
     endif()
     target_link_options("${BF2_DEDICATED_TARGET}" PRIVATE
         -pthread
+        # [CHOSEN, not recovered] Ryan1490/OpenBF2#4: the symbols the AI library looks up here.
+        "-Wl,--export-dynamic-symbol=bf2FunctionalMobility"
+        "-Wl,--export-dynamic-symbol=bf2FunctionalCondition"
         "-Wl,-Map=${BF2_DEDICATED_OUTPUT_DIR}/${BF2_DEDICATED_OUTPUT_NAME}.map"
     )
 elseif(BF2_BUILD_MACOS)
@@ -2417,7 +2420,9 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
         bf2_vorbis_static bf2_expat_static bf2_plugin_kit_static
         Threads::Threads ${CMAKE_DL_LIBS} ${CURSES_LIBRARIES})
     if(BF2_LINUX_CLIENT)
-        target_link_options(bf2_client PRIVATE "-Wl,-Map,${BF2_DEDICATED_OUTPUT_DIR}/bf2_client.map")
+        target_link_options(bf2_client PRIVATE "-Wl,-Map,${BF2_DEDICATED_OUTPUT_DIR}/bf2_client.map"
+            "-Wl,--export-dynamic-symbol=bf2FunctionalMobility"   # [CHOSEN, not recovered] Ryan1490/OpenBF2#4
+            "-Wl,--export-dynamic-symbol=bf2FunctionalCondition")
     else()
         target_link_options(bf2_client PRIVATE "-Wl,-map,${BF2_DEDICATED_OUTPUT_DIR}/bf2_client.map")
     endif()
@@ -2876,6 +2881,17 @@ foreach(bf2_bitstream_arm IN LISTS bf2_bitstream_arms)
     if(BUILD_TESTING)
         add_test(NAME ${bf2_bitstream_target} COMMAND ${bf2_bitstream_target})
         set_tests_properties(${bf2_bitstream_target} PROPERTIES SKIP_RETURN_CODE 77)
+    endif()
+endforeach()
+
+# [CHOSEN, not recovered] Ryan1490/OpenBF2#4 and #2: functional damage, what the server tells of it, regeneration. Content-free.
+foreach(bf2_damage_check IN ITEMS functional_damage functional_net functional_audience openbf2_hello armor_regen armor_crossing wreck)
+    add_executable(bf2_${bf2_damage_check}_check EXCLUDE_FROM_ALL Code/Tests/${bf2_damage_check}.cpp)
+    bf2_configure_cpp_target(bf2_${bf2_damage_check}_check)
+    bf2_set_platform_compat(bf2_${bf2_damage_check}_check)
+    bf2_set_image(bf2_${bf2_damage_check}_check 0)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_${bf2_damage_check}_check COMMAND bf2_${bf2_damage_check}_check)
     endif()
 endforeach()
 

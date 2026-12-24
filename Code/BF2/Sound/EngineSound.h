@@ -16,6 +16,7 @@ namespace dice {
 namespace hfe {
 
 class ISound;
+class ISoundTemplate;
 class EngineSoundTemplate;
 namespace world { class EngineTemplate; class EngineBase; class IObject; }
 
@@ -37,6 +38,18 @@ public:
 
     void  setIsRunning(bool running, bool forceStop, bool notLocal);
     void  setVelocity(const Vec3& velocity);
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Preserve rolling audio across a stall.
+    void syncMotor(bool stalled,bool requested);
+    // clip: the starter while it turns, else null. silent: no engine start follows, cut it.
+    // placed: the clip has its own distances, else it takes those of the idle sound.
+    void syncStarter(ISoundTemplate* clip,bool silent,bool placed=false);
+    const ISoundTemplate* idleClip() const;          // null without an idle sound
+    void updateTracks(bool enabled);
+    bool changeExhaust(bool off) {
+        if (m_exhaustOff==off) return false;
+        m_exhaustOff=off;
+        return true;
+    }
 #if DEDICATED && !defined(_MSC_VER)
     // ELF 083F1C3D pops the last x87 value before the field stores and return;
     // caller 082A387A consumes no result. The PE return contract is unverified.
@@ -77,6 +90,11 @@ public:
 private:
     VehicleFlyby m_flyby;
 #endif
+    // Private to the engine sound instance, allocated by EngineBase::initSound.
+    ISound* m_starter=nullptr;
+    bool m_cranking=false;
+    int m_trackChannel=-1;
+    bool m_motorOff=false,m_exhaustOff=false,m_preserveTrack=false,m_trackControlled=false,m_notLocal=false;
 };
 
 } // namespace hfe

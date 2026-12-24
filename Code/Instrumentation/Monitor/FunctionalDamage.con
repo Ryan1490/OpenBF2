@@ -1,0 +1,10 @@
+diagnostics.armor 1
+diagnostics.watchHz 15
+diagnostics.changesOnly 1
+diagnostics.watchHUD VehicleEngineHealth
+diagnostics.watchHUD VehicleEngineState
+diagnostics.watchHUD VehicleRotationHealth
+diagnostics.watchHUD VehicleRotationState
+diagnostics.watchHUD VehicleElevationHealth
+diagnostics.watchHUD VehicleElevationState
+diagnostics.watchHUD VehicleFunctionalDamage

@@ -14,7 +14,7 @@ static class MonitorMcp {
     static readonly JavaScriptSerializer Json=new JavaScriptSerializer {MaxJsonLength=262144,RecursionLimit=24};
     static readonly string Home=AppDomain.CurrentDomain.BaseDirectory;
     static readonly string Root=Path.Combine(Home,"sessions");
-    static readonly string[] Streams={"events","frames","visibility","stages","rejections","process","video","bots","quadtree","planes","tracked","frustum","watch","armor","motion"};
+    static readonly string[] Streams={"events","frames","visibility","stages","rejections","process","video","bots","quadtree","planes","tracked","frustum","watch","armor","motion","functional_damage"};
     static readonly Regex Id=new Regex(@"\AOpenBF2-[0-9]{8}-[0-9]{6}-[0-9]{3}-[0-9a-f]{8}\z");
     static bool Started, Ready;
     static object Get(Map m,string key) {
