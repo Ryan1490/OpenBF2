@@ -88,11 +88,29 @@ On the wire: bit 6 of byte 9, valid only with a stopped engine. HUD: `VehicleEng
 ## Network
 
 OpenBF2 extension channel, event category 7, taken from AndreasLauvhjell/OpenBF2CE c35fc40b (GPL-3.0).
-Retail drops that category unread. State sent on change and in full after a client's hello.
-A retail client can play: it sees driving jitter and shots that do not leave.
+Retail drops that category unread. A server that filters what its clients may post must let the hello through
+(category 7, event 0); it is answered once a second at most.
+
+Who is told what (`Book`, `audience`, `outside` and `seenFrom`, tested in `functional_audience.cpp`):
+
+- The crew, passengers included: the whole state, at the step they climb in.
+- Within `armor.functionalDamageRange` metres (300; 0 = the crew only; 10 % more before it stops): what moves the
+  vehicle and its lights, because the game of whoever watches computes its motion between two messages; another
+  system or a part only with an outside sound or an effect of its own. No health, power in eighths. That a wrench
+  would help, only for the same side.
+- Further away: nothing. A player who leaves is told once to forget the vehicle.
+
+A misfire (`damageIntermittent`) is computed on both sides from the tick and the network id, never sent.
+
+A retail client can play: it sees driving jitter and shots that do not leave. `enginePowerDelay`,
+`enginePowerRampUp` and `ignoreParentRotation` change how a vehicle moves for its own driver, who foresees that
+motion: capability bit 25 says that a side knows them, and without it on the other side they do not count for what
+that player holds. Bots, the host and empty vehicles keep them; an EA server never has them.
 
 ## Bots
 
+An engineer goes to a broken part or a worn system also when the vehicle has all its health
+(`bf2FunctionalCondition`), but not to a part that comes back by itself within 20 seconds.
 A weapon out of order reports no ammunition, which the weapon choice already handles. Partial loss of
 mobility counts at once even when `aiWaitForRepair` is 1; a full stop still waits for the timeout.
 
