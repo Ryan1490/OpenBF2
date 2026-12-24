@@ -1,4 +1,4 @@
-ObjectTemplate.activeSafe RemoteControlledObject JammerControlObject
+ObjectTemplate.activeSafe CommanderAsset JammerControlObject
 ObjectTemplate.asset.name command.asset.jammer
 ObjectTemplate.asset.hint command.jammer.hint
 ObjectTemplate.asset.post RCUav

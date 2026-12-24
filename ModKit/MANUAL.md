@@ -80,17 +80,19 @@ Another one takes a `.con` and a `.tweak`:
 
 ```
 rem MissileControlObject.con
-ObjectTemplate.create RemoteControlledObject MissileControlObject
+ObjectTemplate.create CommanderAsset MissileControlObject
 ObjectTemplate.rcType RCStrike
 include MissileControlObject.tweak
 
 rem MissileControlObject.tweak
-ObjectTemplate.activeSafe RemoteControlledObject MissileControlObject
+ObjectTemplate.activeSafe CommanderAsset MissileControlObject
 ObjectTemplate.asset.name "Cruise missile"
 ObjectTemplate.asset.post RCSatellite
 ObjectTemplate.asset.projectile my_missile
 ObjectTemplate.asset.reloadTime 300
 ```
+
+The class `CommanderAsset` is there in OpenBF2 alone. The original game passes over these lines, and a player without your file still agrees with the others about everything else: the asset is the server's.
 
 | `ObjectTemplate.rcType` | What it does |
 |---|---|

@@ -72,9 +72,11 @@ void write(const std::string& line)
     }
 }
 
-// What the console has under this name, or nearly: "openbf2.combat.damageNumbers" for "openbf2.combat.damageNumber". Empty: nothing like it.
-std::string nearest(const std::string& word)
+// What the console has under this name, or nearly: "openbf2.combat.damageNumbers" for "openbf2.combat.damageNumber". Empty: nothing like it. `any`: it has
+// something of this object; there are no aiSettings in a game that has no bots of its own.
+std::string nearest(const std::string& word, bool& any)
 {
+    any = false;
     const std::string::size_type dot = word.find('.');
     if (!mainConsoleObjects || dot == std::string::npos)
         return std::string();
@@ -83,6 +85,7 @@ std::string nearest(const std::string& word)
     for (ConsoleObject* const one : mainConsoleObjects->getConsoleObjects())
         if (one && lowerWord(one->getObjectName()) == object)
             names.push_back(std::string(one->getObjectName()) + "." + one->getFunctionName());
+    any = !names.empty();
     return nearWord(word, names, (std::max)(1, static_cast<int>(wanted.size()) / 5));      // one letter in five, more is another word
 }
 
@@ -133,9 +136,12 @@ void heard(const std::string& line, bool refused, const std::string& why)
         return;
 #endif
     const bool unknown = why.compare(0, 7, "Unknown") == 0;
-    const std::string meant = unknown ? nearest(word) : std::string();
+    bool any = true;
+    const std::string meant = unknown ? nearest(word, any) : std::string();
+    if (!any || (unknown && lowerWord(meant) == word && word.compare(0, 15, "objecttemplate.") != 0))
+        return;                                     // it is there and only not now: a line for a server, at one of its players
     const std::string told = !unknown ? why : !meant.empty() && lowerWord(meant) == word
-                           ? std::string(word.compare(0, 15, "objecttemplate.") == 0 ? "the template that is active here is of another kind, or is not there yet" : "this is not the place for it")
+                           ? std::string("the template that is active here is of another kind, or is not there yet")
                            : meant.empty() ? std::string("there is no such line") : "there is no such line; did you mean " + meant + "?";
     wrong("Scripts: %s: %s: %s", place().c_str(),
           line.substr(begin, end == std::string::npos ? std::string::npos : end - begin).c_str(), told.c_str());

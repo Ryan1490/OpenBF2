@@ -2,7 +2,7 @@ rem Assets of a commander for a modern mod. Put this file into the folder Comman
 rem Every line: docs/command-assets.md. A line that is not there leaves the value of the engine. What names an object that the mod does not have is left out, and the log says so.
 
 rem ---- a cruise missile: my_cruise_missile is a GenericProjectile with ObjectTemplate.setNetworkableInfo
-ObjectTemplate.create RemoteControlledObject MissileControlObject
+ObjectTemplate.create CommanderAsset MissileControlObject
 ObjectTemplate.saveInSeparateFile 1
 ObjectTemplate.rcType RCStrike
 ObjectTemplate.asset.name "Cruise missile"
@@ -17,7 +17,7 @@ ObjectTemplate.asset.first 180
 ObjectTemplate.asset.reloadTime 300
 
 rem ---- a gunship: my_ac130 is a UAVVehicle with a geometry of its own; without that line nobody sees it
-ObjectTemplate.create RemoteControlledObject GunshipControlObject
+ObjectTemplate.create CommanderAsset GunshipControlObject
 ObjectTemplate.saveInSeparateFile 1
 ObjectTemplate.rcType RCGunship
 ObjectTemplate.asset.name "AC-130"
@@ -35,7 +35,7 @@ ObjectTemplate.asset.first 240
 ObjectTemplate.asset.reloadTime 420
 
 rem ---- a drone that looks from higher up: vehicles and aircraft alone, and only for the commander
-ObjectTemplate.create RemoteControlledObject HighControlObject
+ObjectTemplate.create CommanderAsset HighControlObject
 ObjectTemplate.saveInSeparateFile 1
 ObjectTemplate.rcType RCRecon
 ObjectTemplate.asset.name "High altitude"
@@ -48,10 +48,10 @@ ObjectTemplate.asset.share commander
 ObjectTemplate.asset.reloadTime 90
 
 rem ---- two that the engine has already: the paradrop and the jammer
-ObjectTemplate.activeSafe RemoteControlledObject ParadropControlObject
+ObjectTemplate.activeSafe CommanderAsset ParadropControlObject
 ObjectTemplate.asset.places 6
 ObjectTemplate.asset.height 200
 ObjectTemplate.asset.reloadTime 180
 
-ObjectTemplate.activeSafe RemoteControlledObject JammerControlObject
+ObjectTemplate.activeSafe CommanderAsset JammerControlObject
 ObjectTemplate.asset.charges 6
