@@ -3974,6 +3974,55 @@ void checkLightmapAtlas()
         CHECK(!packAtlas(lightmaps, "x/", index, sheets, error) && error.find("l0.dds") == 0);
     }
 
+    // Lightmaps of one light: a place without a size in the middle of their texels, so whatever coordinates a mesh has
+    // it reads that one light, eight texels of it all round; equal ones share the place, and each is cut out as it was.
+    {
+        const unsigned side = dice::hfe::geom::kOneLightSide;
+        const unsigned colours[] = { 0xFF1040C0u, 0xFF00FF80u, 0xFF1040C0u, 0xFFFFFFFFu };
+        std::vector<AtlasTexture> lightmaps;
+        for (int i = 0; i < 5; ++i)
+        {
+            std::vector<unsigned> texels(side * side, colours[i % 4]);
+            if (i == 4)
+                texels[5] = 0xFF00FF00u;        // the same size, but a picture
+            std::vector<unsigned char> file;
+            dice::hfe::geom::makeLightmapFile(texels.data(), side, side, file);
+            AtlasTexture lightmap;
+            lightmap.name = "o" + std::to_string(i) + ".dds";
+            lightmap.data.assign(file.begin(), file.end());
+            lightmaps.push_back(lightmap);
+        }
+        std::string index;
+        std::vector<std::string> sheets;
+        CHECK(packAtlas(lightmaps, "x/", index, sheets, error) && sheets.size() == 1);
+        CHECK(parseAtlasIndex(index, entries, error) && entries.size() == 5);
+        std::map<std::string, AtlasEntry> places;
+        for (size_t i = 0; i < entries.size(); ++i)
+            places[atlasFileName(entries[i].texture)] = entries[i];
+        unsigned sheetSize[2];
+        std::memcpy(sheetSize, sheets[0].data() + 12, 8);
+        CHECK(sheetSize[0] * sheetSize[1] == 4 * side * side);
+        for (int i = 0; i < 5; ++i)
+        {
+            const AtlasEntry& place = places["o" + std::to_string(i) + ".dds"];
+            CHECK((place.rect[2] == 0.0f && place.rect[3] == 0.0f) == (i < 4));
+            const std::string& whole = lightmaps[static_cast<size_t>(i)].data;
+            CHECK(cutAtlasTexture(sheets[0], place, texture, error));
+            if (i == 4)
+            {
+                CHECK(texture.compare(128, 85 * 8, whole, 128, 85 * 8) == 0);      // its levels down to 4 texels
+                continue;
+            }
+            CHECK(texture == whole);
+            const long x = std::lround(place.rect[0] * sheetSize[1]), y = std::lround(place.rect[1] * sheetSize[0]);
+            CHECK(x % side == side / 2 && y % side == side / 2);
+        }
+        CHECK(places["o0.dds"].rect[0] == places["o2.dds"].rect[0] && places["o0.dds"].rect[1] == places["o2.dds"].rect[1]);
+        AtlasEntry outside = places["o0.dds"];
+        outside.rect[0] = 1.0f;
+        CHECK(!cutAtlasTexture(sheets[0], outside, texture, error));
+    }
+
     const char* const level = std::getenv("BF2_EDITOR_KARKAND_DIR");
     if (!level)
         return;

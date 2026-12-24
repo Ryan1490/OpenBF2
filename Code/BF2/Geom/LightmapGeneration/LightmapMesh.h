@@ -78,6 +78,18 @@ bool readSampleFile(const unsigned char* data, size_t size, LightmapSampleGrid& 
 void makeSampleGrid(const LightmapMesh& mesh, unsigned int geom, unsigned int lod, unsigned int width,
                     unsigned int height, LightmapSampleGrid& grid);
 
+// True when a lod's lightmap coordinates are an unwrap: they lie on the picture, have an area on it and hardly overlap.
+// The engine takes a mesh's last set for the lightmap's, whatever it is; on a mesh made without an unwrap that is a
+// detail or dirt map's, tiled, and a lightmap traced on it shows as stripes. Of the 835 meshes DICE's and the mods' own
+// levels light, 812 overlap on 5 % of the picture or less and three more, buildings, on up to 11 %; meshes without an
+// unwrap start at 31 %.
+bool lightmapUvsApart(const LightmapMesh& mesh, unsigned int geom, unsigned int lod);
+
+// side x side samples spread evenly over a lod's surface, wherever its lightmap coordinates are. The same mesh always
+// gets the same ones.
+void makeSurfaceSamples(const LightmapMesh& mesh, unsigned int geom, unsigned int lod, unsigned int side,
+                        LightmapSampleGrid& grid);
+
 // Every second texel in both directions, as the shipped sampler shrinks a grid.
 void halveSampleGrid(LightmapSampleGrid& grid);
 

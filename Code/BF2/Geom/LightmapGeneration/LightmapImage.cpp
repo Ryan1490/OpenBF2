@@ -362,6 +362,59 @@ void dilateLightmap(unsigned int* texels, unsigned int* out, unsigned int width,
     std::memcpy(texels, out, 4 * static_cast<size_t>(width) * height);
 }
 
+unsigned int oneLight(const OneLightSample* samples, size_t count, float white)
+{
+    size_t seen = 0, facing = 0;
+    double lamps = 0.0, sky = 0.0, openSky = 0.0, sun = 0.0;
+    float strongest = 0.0f;
+    for (size_t i = 0; i < count; ++i)
+    {
+        const OneLightSample& sample = samples[i];
+        if (sample.inGround)
+            continue;
+        ++seen;
+        lamps += sample.lamps;
+        sky += std::min(1.0f, std::max(0.0f, sample.sky));
+        openSky += std::min(1.0f, std::max(0.0f, sample.openSky));
+        if (!sample.facesSun)
+            continue;
+        ++facing;
+        const float arrives = std::min(1.0f, std::max(0.0f, sample.sun));
+        sun += arrives;
+        strongest = std::max(strongest, arrives);
+    }
+    const double share = !seen ? 0.0 : openSky > 0.0 ? std::min(1.0, sky / openSky) : 1.0;
+    const unsigned int blue = static_cast<unsigned int>(255.0 * (static_cast<double>(white) * (1.0 - share) + share) + 0.5);
+    if (!seen)
+        return 0xFF000000u | blue;
+    // The mean over what faces the sun, against the strongest: how much of it is lit.
+    const double lit = strongest > 0.0f ? sun / (static_cast<double>(facing) * strongest) : 0.0;
+    const unsigned int red = static_cast<unsigned int>(lamps / static_cast<double>(seen) + 0.5);
+    const unsigned int green = static_cast<unsigned int>(255.0 * strongest * std::min(1.0, 20.0 * lit) + 0.5);
+    return 0xFF000000u | red << 16 | green << 8 | blue;
+}
+
+bool isOneLightFile(const unsigned char* data, size_t size)
+{
+    const size_t blocks = static_cast<size_t>(kOneLightSide / 4) * (kOneLightSide / 4);
+    unsigned int header[32];
+    if (size < sizeof(header) + 8 * blocks)
+        return false;
+    std::memcpy(header, data, sizeof(header));
+    if (header[0] != 0x20534444u || header[3] != kOneLightSide || header[4] != kOneLightSide || header[21] != 0x31545844u)
+        return false;
+    const unsigned char* const first = data + sizeof(header);
+    unsigned int texels[16];
+    decodeDxt1Block(first, texels);
+    for (size_t i = 1; i < 16; ++i)
+        if (texels[i] != texels[0])
+            return false;
+    for (size_t b = 1; b < blocks; ++b)
+        if (std::memcmp(first, first + 8 * b, 8) != 0)
+            return false;
+    return true;
+}
+
 } // namespace geom
 } // namespace hfe
 } // namespace dice

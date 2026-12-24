@@ -36,7 +36,7 @@ std::vector<std::string> unnamedAtlasPages(const std::vector<AtlasEntry>& entrie
 
 // The texture an entry names, cut out of its page's DDS bytes (DXT1, DXT3 or DXT5): a DDS of the entry's size with every
 // mip level of its full chain the page has. False with `error` when the page is not such a DDS or the entry's rectangle
-// is not on the page's 4-texel blocks.
+// is not on the page's 4-texel blocks. An entry without a size, a lightmap of one light, gives that light's whole file.
 bool cutAtlasTexture(const std::string& page, const AtlasEntry& entry, std::string& texture, std::string& error);
 
 // A lightmap to pack: its file name and its DDS bytes (DXT1, sides a power of two from 4 to 2048).
@@ -49,8 +49,10 @@ struct AtlasTexture
 // [CHOSEN] The whole atlas of `textures`: "LightmapAtlas<n>.dds" pages of up to 2048 x 2048 with their mip levels and the
 // index text, each texture named `folder` + its name (the folder with its last slash, as the engine looks them up). The
 // textures' blocks are copied as they are, every level, so packing costs no quality and a lightmap nobody traced again
-// stays what it was; only the last levels, where several textures meet in one block, are compressed again. (The engine's
-// own builder, StaticMeshRenderer.loadAllLightMapFilesDLL, decompresses and compresses every texture through D3DX.)
+// stays what it was; only the last levels, where several textures meet in one block, are compressed again. A lightmap of
+// one light (LightmapImage.h, isOneLightFile) gets its texels on a page, which equal ones share, and an entry of width and
+// height 0 in their middle: the engine scales a mesh's coordinates by these, so all of the mesh reads that one place. (The
+// engine's own builder, StaticMeshRenderer.loadAllLightMapFilesDLL, decompresses and compresses every texture through D3DX.)
 // False with `error` naming a texture it does not pack.
 bool packAtlas(const std::vector<AtlasTexture>& textures, const std::string& folder, std::string& index,
                std::vector<std::string>& pages, std::string& error);

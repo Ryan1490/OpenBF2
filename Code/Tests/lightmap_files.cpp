@@ -132,6 +132,97 @@ void meshCases()
     check(grid.width == 8 && grid.height == 4 && grid.texels.size() == 32, "a grid halves");
 }
 
+// A mesh whose last coordinates are no lightmap unwrap gets one light for the whole of it.
+void oneLightCases()
+{
+    const std::vector<unsigned char> file = sampleMesh();
+    LightmapMesh mesh;
+    std::string error;
+    readStaticMeshFile(file.data(), file.size(), mesh, error);
+    check(lightmapUvsApart(mesh, 0, 0) && lightmapUvsApart(mesh, 0, 1), "two quads side by side are an unwrap");
+    check(!lightmapUvsApart(mesh, 0, 2) && !lightmapUvsApart(mesh, 1, 0), "a lod the mesh lacks has none");
+    LightmapMesh changed = mesh;
+    for (int i = 4; i < 8; ++i)
+        changed.vertices[i].lightmapUv[0] -= 0.45f;
+    check(!lightmapUvsApart(changed, 0, 0) && lightmapUvsApart(changed, 0, 1), "one over the other are not");
+    changed = mesh;
+    for (int i = 4; i < 8; ++i)
+        changed.vertices[i].lightmapUv[0] -= 0.05f;
+    check(lightmapUvsApart(changed, 0, 0), "a narrow overlap is still an unwrap");
+    changed = mesh;
+    for (int i = 4; i < 8; ++i)
+        changed.vertices[i].lightmapUv[1] += 1.0f;
+    check(!lightmapUvsApart(changed, 0, 0), "coordinates off the picture are not");
+    changed = mesh;
+    for (int i = 0; i < 8; ++i)
+        changed.vertices[i].lightmapUv[0] = 0.5f;
+    check(!lightmapUvsApart(changed, 0, 0), "nor are faces without an area on it");
+    changed = mesh;
+    changed.hasLightmapUvs = false;
+    check(!lightmapUvsApart(changed, 0, 0), "nor is a mesh without the coordinates");
+
+    // Samples by surface: the second quad, made three times as long, gets three quarters of them.
+    for (int i = 4; i < 8; ++i)
+        changed.vertices[i].position[2] *= 3.0f;
+    LightmapSampleGrid grid;
+    makeSurfaceSamples(changed, 0, 0, 32, grid);
+    size_t present = 0, upper = 0, off = 0;
+    float middle[2] = { 0.0f, 0.0f };
+    for (size_t i = 0; i < grid.texels.size(); ++i)
+    {
+        const LightmapTexelSample& texel = grid.texels[i];
+        present += lightmapTexelPresent(texel) ? 1 : 0;
+        const bool second = std::fabs(texel.position[1] - 3.0f) < 1e-5f;
+        upper += second ? 1 : 0;
+        middle[0] += texel.position[0] / 1024.0f;
+        middle[1] += second ? texel.position[2] / 768.0f : 0.0f;
+        off += texel.position[0] >= 0.0f && texel.position[0] <= 4.0f && texel.position[2] >= 0.0f
+            && texel.position[2] <= (second ? 12.0f : 4.0f) && (second || texel.position[1] < 0.001f) && texel.normal[1] == 1.0f ? 0 : 1;
+    }
+    check(grid.width == 32 && grid.height == 32 && present == 1024 && !off, "surface samples lie on the faces, with their normals",
+          static_cast<double>(off));
+    check(upper == 768, "as many on a face as its area asks for", static_cast<double>(upper));
+    check(std::fabs(middle[0] - 2.0f) < 0.05f && std::fabs(middle[1] - 6.0f) < 0.15f, "spread evenly over it", middle[1]);
+    makeSurfaceSamples(changed, 0, 5, 32, grid);
+    check(grid.texels.size() == 1024 && !lightmapTexelPresent(grid.texels[0]), "a lod the mesh lacks has no samples");
+
+    // The light itself: r the lamps', g the sun's, b the sky's, of which a fifth arrives everywhere here.
+    std::vector<OneLightSample> samples;
+    const float white = 0.2f;
+    const OneLightSample lit = { 1.0f, 0.6f, 0.8f, 40, true, false }, turned = { 0.0f, 0.0f, 0.0f, 0, false, false },
+                         under = { 0.0f, 0.0f, 0.8f, 0, true, true }, shaded = { 0.0f, 0.6f, 0.8f, 0, true, false },
+                         open = { 1.0f, 0.3f, 0.3f, 0, true, false }, inside = { 0.0f, 0.0f, 0.8f, 0, true, false };
+    const auto light = [&samples, white]() { return oneLight(samples.data(), samples.size(), white); };
+    samples.push_back(lit);
+    samples.push_back(turned);
+    check(light() == 0xFF14FFCCu, "the lamps' mean, the sky's share; faces turned away dim neither sun nor sky", light() & 0xFFFFFFu);
+    samples.push_back(under);
+    samples.push_back(under);
+    check(light() == 0xFF14FFCCu, "what lies in the ground does not count");
+    samples.assign(3, open);
+    check(light() == 0xFF00FFFFu, "in the open it is lit as without a lightmap");
+    samples.assign(3, inside);
+    check(light() == 0xFF000033u, "without sun and sky the part that arrives everywhere is left");
+    samples.assign(9, shaded);
+    samples.push_back(lit);
+    check(((light() >> 8) & 255u) == 255u, "a tenth in the sun leaves it to the shadow maps");
+    samples.assign(99, shaded);
+    samples.push_back(lit);
+    check(std::abs(static_cast<int>((light() >> 8) & 255u) - 51) <= 1, "a hundredth fades it", (light() >> 8) & 255u);
+    samples.assign(3, turned);
+    check(light() == 0xFF0000FFu, "faces that no sky light looks at tell nothing: the open sky");
+    samples.assign(3, under);
+    check(light() == 0xFF000033u, "an object wholly in the ground is dark");
+
+    std::vector<unsigned char> dds;
+    makeLightmapFile(std::vector<unsigned int>(kOneLightSide * kOneLightSide, 0xFF14FF80u).data(), kOneLightSide, kOneLightSide, dds);
+    check(isOneLightFile(dds.data(), dds.size()), "a lightmap of one light is known by its texels");
+    dds[128 + 8 * 20] ^= 0x10;
+    check(!isOneLightFile(dds.data(), dds.size()), "another is not");
+    makeLightmapFile(std::vector<unsigned int>(64 * 64, 0xFF14FF80u).data(), 64, 64, dds);
+    check(!isOneLightFile(dds.data(), dds.size()) && !isOneLightFile(dds.data(), 100), "nor is one of another size, or a cut one");
+}
+
 void sampleFileCases()
 {
     Out o;
@@ -310,6 +401,7 @@ int main(int argc, char** argv)
     if (argc == 5)
         return show(argv);
     meshCases();
+    oneLightCases();
     sampleFileCases();
     alphaCases();
     imageCases();

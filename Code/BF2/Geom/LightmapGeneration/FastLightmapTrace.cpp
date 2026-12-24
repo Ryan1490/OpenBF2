@@ -309,6 +309,8 @@ private:
     // One lightmap to make: an object's (geom, lod).
     struct Target
     {
+        Target() : record(0), mesh(0), geom(0), lod(0), variant(0), shape(0), width(0), height(0), first(0), count(0),
+                   oneLight(false) {}
         size_t              record;
         const LightmapMesh* mesh;
         unsigned int        geom, lod;                          // in the mesh file
@@ -318,15 +320,19 @@ private:
         unsigned int        width, height;
         unsigned int        first, count;                       // its samples in the batch
         std::vector<unsigned char> red;                         // its lamps' light, or a water object's depth; empty: 0
+        bool                oneLight;                           // its mesh has no unwrap, or takes no lightmap: one light
+        std::vector<unsigned char> inGround;                    // then: which samples lie under the terrain
+        std::string         from;                               // then: the lod whose light it takes; empty: its own
     };
     // The sample grid of a (mesh, geom, lod, size), shared by every object that has it.
     struct Shape
     {
-        Shape() : mesh(0), geom(0), lod(0), present(0) {}
+        Shape() : mesh(0), geom(0), lod(0), present(0), oneLight(false) {}
         const LightmapMesh* mesh;
         unsigned int        geom, lod;
         LightmapSampleGrid  grid;
         unsigned int        present;
+        bool                oneLight;
     };
     // What a template's lightmap is sampled from: its .samples file where there is one.
     struct Source
@@ -353,6 +359,9 @@ private:
     bool traceBatch(std::vector<OccluderRecord>& records, std::vector<Target>& targets, size_t first, size_t end,
                     const std::vector<Variant>& variants, int& written, std::string& error);
     const LightmapSampleGrid* sampleFile(const StaticMeshTemplate* tmpl, int geom, int lod);
+    bool unwrapped(const LightmapMesh* mesh, unsigned int geom);
+    unsigned int lightOfAll(const Target& target, const TracerSample* samples, const TracerResult* light,
+                            float white) const;
 
     LightmapGeneration&                                 m_generator;
     DirectionTracer*                                    m_tracer;
@@ -370,6 +379,7 @@ private:
     int                                                 m_missingMeshes;
     int                                                 m_plants;
     std::map<const LightmapMesh*, LightmapBox>          m_boxes;
+    std::map<std::pair<const LightmapMesh*, unsigned int>, bool> m_unwrapped;   // by mesh and geom
     LightmapScene                                       m_scene;            // what this trace lights
     LightmapReach                                       m_reach;
     bool                                                m_partial;          // only what m_changed reaches is traced
@@ -838,11 +848,12 @@ void FastTrace::recordScene(const char* part)
     m_reach = LightmapReach();
     m_reach.sky = 0.0f;
     char text[320];
-    std::snprintf(text, sizeof(text), "%s %d %d %d %g %g %g %d %d", part, m_generator.m_generationMethod,
+    // The last word tells the scenes of objects traced before meshes without an unwrap got one light: all is traced again.
+    std::snprintf(text, sizeof(text), "%s %d %d %d %g %g %g %d %d%s", part, m_generator.m_generationMethod,
                   static_cast<int>(m_generator.m_noPhongAngle), m_generator.m_phongAngleMode,
                   static_cast<double>(m_generator.m_sampleOffset), static_cast<double>(m_generator.m_resolutionModifier),
                   static_cast<double>(m_generator.m_skyWhite), g_keepLampLight && part[0] == 'o' ? 1 : 0,
-                  m_generator.m_renderTerrain ? 1 : 0);
+                  m_generator.m_renderTerrain ? 1 : 0, part[0] == 'o' ? " one-light" : "");
     m_scene.setup = text;
     for (size_t i = 0; i < m_lights.size(); ++i)
     {
@@ -1177,6 +1188,59 @@ const LightmapSampleGrid* FastTrace::sampleFile(const StaticMeshTemplate* tmpl, 
     return source.samples.get();
 }
 
+// Whether a mesh's lightmap coordinates are an unwrap: asked of a geom's first lod, for all of them, so that an object
+// does not change from a picture to one light as it goes away.
+bool FastTrace::unwrapped(const LightmapMesh* mesh, unsigned int geom)
+{
+    const std::pair<std::map<std::pair<const LightmapMesh*, unsigned int>, bool>::iterator, bool> added =
+        m_unwrapped.insert(std::make_pair(std::make_pair(mesh, geom), false));
+    if (added.second)
+        added.first->second = lightmapUvsApart(*mesh, geom, 0);
+    return added.first->second;
+}
+
+// The one light of an object, from its samples' (LightmapImage.h, oneLight).
+unsigned int FastTrace::lightOfAll(const Target& target, const TracerSample* samples, const TracerResult* light,
+                                   float white) const
+{
+    const LightInfo* sun = 0;
+    for (size_t i = 0; i < m_lights.size(); ++i)
+        if (!m_lights[i].isGI)
+            sun = &m_lights[i];
+    float length = 0.0f;
+    if (sun)
+        length = std::sqrt(sun->direction.x * sun->direction.x + sun->direction.y * sun->direction.y
+                           + sun->direction.z * sun->direction.z);
+    // The angle term of the trace's resolve pass (DirectionTracer.cpp).
+    const float power = responsePower();
+    const bool flat = m_generator.m_noPhongAngle != 0;
+    const auto term = [power, flat](float facing) {
+        return flat ? (facing > 0.1f ? 1.0f : 0.0f) : facing > 0.0f ? clampUnit(std::pow(facing, power)) : 0.0f; };
+    const bool darkenedBySun = sun && (static_cast<unsigned int>(m_generator.m_generationMethod) & 1u) != 0;
+    std::vector<OneLightSample> lit(target.count);
+    for (unsigned int i = 0; i < target.count; ++i)
+    {
+        const float* const n = samples[i].normal;
+        lit[i].sun = light[i].direct;
+        lit[i].sky = light[i].sky;
+        lit[i].openSky = 0.0f;
+        const float toSun = sun ? n[0] * sun->direction.x + n[1] * sun->direction.y + n[2] * sun->direction.z : 0.0f;
+        for (size_t l = 0; l < m_lights.size(); ++l)            // every sky light, seen whole
+        {
+            const LightInfo& from = m_lights[l];
+            const float facing = n[0] * from.direction.x + n[1] * from.direction.y + n[2] * from.direction.z;
+            if (from.isGI && facing > 0.0f && from.intensity > 0.0f)
+                lit[i].openSky += (term(facing) * (darkenedBySun ? 1.0f - term(toSun) : 1.0f) + from.softness)
+                                / (from.softness + 1.0f) * from.intensity;
+        }
+        lit[i].lamps = target.red.empty() ? 0 : target.red[i];
+        // From the angle the trace counts as lit (TracerLight::thresholdTerm), and a little more for the shallowest.
+        lit[i].facesSun = length > 0.0f && toSun > 0.15f * length;
+        lit[i].inGround = target.inGround[i] != 0;
+    }
+    return oneLight(lit.data(), lit.size(), white);
+}
+
 bool FastTrace::traceBatch(std::vector<OccluderRecord>& records, std::vector<Target>& targets, size_t first, size_t end,
                            const std::vector<Variant>& variants, int& written, std::string& error)
 {
@@ -1200,6 +1264,7 @@ bool FastTrace::traceBatch(std::vector<OccluderRecord>& records, std::vector<Tar
             shape.lod = target.lod;
             shape.grid.width = target.width;
             shape.grid.height = target.height;
+            shape.oneLight = target.oneLight;
             shapes.push_back(shape);
             const OccluderRecord& record = records[target.record];
             const Variant& variant = variants[target.variant];
@@ -1211,7 +1276,9 @@ bool FastTrace::traceBatch(std::vector<OccluderRecord>& records, std::vector<Tar
     parallelFor(shapes.size(), [&](size_t i) {
         Shape& shape = shapes[i];
         const unsigned int width = shape.grid.width, height = shape.grid.height;
-        if (files[i])
+        if (shape.oneLight)
+            makeSurfaceSamples(*shape.mesh, shape.geom, shape.lod, kOneLightSide, shape.grid);
+        else if (files[i])
         {
             shape.grid = *files[i];
             while (shape.grid.width > width)
@@ -1245,6 +1312,7 @@ bool FastTrace::traceBatch(std::vector<OccluderRecord>& records, std::vector<Tar
     world::IHeightmapCluster* const cluster = heightmapCluster();
     const size_t kTogether = 64;
     std::vector<std::vector<TracerSample> > placed(kTogether);
+    std::map<size_t, std::vector<TracerSample> > oneLights;     // the samples of the targets with one light
     for (size_t t = first; t < end; t += kTogether)
     {
         const size_t count = std::min(kTogether, end - t);
@@ -1277,6 +1345,16 @@ bool FastTrace::traceBatch(std::vector<OccluderRecord>& records, std::vector<Tar
                 return false;
             const StaticMeshTemplate* const tmpl =
                 static_cast<const StaticMeshTemplate*>(geometryGetTemplate(records[target.record].geometry));
+            if (target.oneLight)
+            {
+                target.inGround.assign(target.count, 0);
+                for (unsigned int k = 0; m_generator.m_renderTerrain && k < target.count; ++k)
+                {
+                    const float* const p = placed[i][k].position;
+                    target.inGround[k] = p[1] < static_cast<float>(cluster->getHeightInWorldCoords(p[0], p[2])) ? 1 : 0;
+                }
+                oneLights[t + i] = placed[i];
+            }
             if (!tmpl->m_isWater)
                 continue;
             target.red.resize(target.count);
@@ -1312,6 +1390,15 @@ bool FastTrace::traceBatch(std::vector<OccluderRecord>& records, std::vector<Tar
             const LightmapSampleGrid& grid = shapes[target.shape].grid;
             const TracerResult* light = results.data() + (target.first - targets[t].first);
             std::vector<unsigned int> texels(grid.texels.size(), 0);
+            if (target.oneLight)
+            {
+                texels.assign(texels.size(), lightOfAll(target, oneLights.find(t + i)->second.data(), light, white));
+                std::vector<unsigned char> file;
+                makeLightmapFile(texels.data(), grid.width, grid.height, file);
+                if (writeFile(target.path, file))
+                    ++done;
+                return;
+            }
             size_t next = 0;
             for (size_t k = 0; k < texels.size(); ++k)
             {
@@ -1347,6 +1434,7 @@ bool FastTrace::objects(std::vector<OccluderRecord>& records, int index, int cou
     std::set<Variant> pairs;
     pairs.insert(Variant(0, 0));
     std::map<std::string, std::string> folders;                 // on disk, by the engine's name
+    std::vector<Target> followers;                              // the other lods of the objects with one light
     int skipped = 0;
     for (size_t r = 0; r < records.size(); ++r)
     {
@@ -1365,12 +1453,15 @@ bool FastTrace::objects(std::vector<OccluderRecord>& records, int index, int cou
         {
             geometrySetGeom(geometry, geom);
             const int lods = geometryGetLodCount(geometry);
+            const size_t firstOfGeom = targets.size();
+            // A size of 0 for the first lod: its author wants no lightmap on it, and names no other lod (44 meshes).
+            const bool unwanted = tmpl->getLightmapOverride() && tmpl->getLightmapSize(geom, 0) == 0;
             for (int lod = lods - 1; lod >= 0; --lod)
             {
                 geometrySetLod(geometry, lod);
                 const bool own = tmpl->getLightmapOverride();
                 const int ownSize = own ? tmpl->getLightmapSize(geom, lod) : -1;
-                if (own && ownSize == 0)
+                if (ownSize == 0 && !unwanted)
                     continue;
                 // The lods a low geometry quality skips are still in the file, ahead of the loaded ones.
                 const size_t inFile = from && static_cast<size_t>(geom) < from->lods.size() ? from->lods[geom].size() : 0;
@@ -1397,16 +1488,21 @@ bool FastTrace::objects(std::vector<OccluderRecord>& records, int index, int cou
                     folder = probe.substr(0, probe.size() - 12);
                 }
                 target.path = folder + name.substr(slash);
-                const LightmapSampleGrid* const file = sampleFile(staticTemplate, geom, lod);
-                if (file)
-                {
-                    target.width = file->width;
-                    target.height = file->height;
-                }
-                else if (!from->hasLightmapUvs)
+                // Water keeps its own: its red is the depth, not a light.
+                target.oneLight = !staticTemplate->m_isWater && (unwanted || !unwrapped(from, target.geom));
+                if (target.oneLight ? !(lightmapMeshArea(*from, target.geom, target.lod) > 0.0f)
+                                    : ownSize == 0 || !from->hasLightmapUvs)
                 {
                     ++skipped;
                     continue;
+                }
+                const LightmapSampleGrid* const file = target.oneLight ? 0 : sampleFile(staticTemplate, geom, lod);
+                if (target.oneLight)
+                    target.width = target.height = kOneLightSide;
+                else if (file)
+                {
+                    target.width = file->width;
+                    target.height = file->height;
                 }
                 else if (!fileLightmapSize(replacedLightmap(target.path), target.width, target.height))
                 {
@@ -1417,12 +1513,13 @@ bool FastTrace::objects(std::vector<OccluderRecord>& records, int index, int cou
                         target.width *= 2;
                     target.height = target.width;
                 }
-                while (ownSize > 0 && target.width > static_cast<unsigned int>(ownSize) && target.height > 1)
+                while (!target.oneLight && ownSize > 0 && target.width > static_cast<unsigned int>(ownSize)
+                       && target.height > 1)
                 {
                     target.width /= 2;
                     target.height /= 2;
                 }
-                for (float modifier = m_generator.m_resolutionModifier;
+                for (float modifier = target.oneLight ? 1.0f : m_generator.m_resolutionModifier;
                      modifier > 0.0f && modifier < 1.0f && target.width > 4 && target.height > 4; modifier *= 2.0f)
                 {
                     target.width /= 2;
@@ -1431,9 +1528,17 @@ bool FastTrace::objects(std::vector<OccluderRecord>& records, int index, int cou
                 const Variant variant(geom, static_cast<int>(fileLod));
                 pairs.insert(variant);
                 target.variant = static_cast<size_t>(geom) << 16 | fileLod;     // until the variants are numbered
-                target.shape = 0;
-                target.first = target.count = 0;
                 targets.push_back(target);
+            }
+            // The finest of its lods, the last here, is traced with one light; the others take that.
+            if (targets.size() > firstOfGeom + 1 && targets.back().oneLight)
+            {
+                for (size_t t = firstOfGeom; t + 1 < targets.size(); ++t)
+                {
+                    targets[t].from = targets.back().path;
+                    followers.push_back(targets[t]);
+                }
+                targets.erase(targets.begin() + static_cast<std::ptrdiff_t>(firstOfGeom), targets.end() - 1);
             }
         }
     }
@@ -1449,7 +1554,7 @@ bool FastTrace::objects(std::vector<OccluderRecord>& records, int index, int cou
         last[lowered(targets[t].path)] = targets[t].record;
     targets.erase(std::remove_if(targets.begin(), targets.end(), [&last](const Target& target) {
         return last[lowered(target.path)] != target.record; }), targets.end());
-    const size_t all = targets.size();
+    const size_t all = targets.size() + followers.size();
     std::vector<Variant> variants(pairs.begin(), pairs.end());
     if (variants.size() > kMaxVariants)
         variants.resize(kMaxVariants);
@@ -1515,12 +1620,33 @@ bool FastTrace::objects(std::vector<OccluderRecord>& records, int index, int cou
     }
 
     start = seconds();
+    int oneLights = 0;
+    std::set<std::string> traced;
+    for (size_t t = 0; t < targets.size(); ++t)
+        if (targets[t].oneLight)
+        {
+            ++oneLights;
+            traced.insert(targets[t].path);
+        }
+    for (size_t t = 0; t < followers.size(); ++t)
+    {
+        unsigned int width, height;
+        std::vector<unsigned char> bytes;
+        if (m_partial && !traced.count(followers[t].from)
+            && fileLightmapSize(replacedLightmap(followers[t].path), width, height))
+            continue;
+        if (readDiskFile(replacedLightmap(followers[t].from), bytes) && writeFile(followers[t].path, bytes))
+            ++written;
+        targets.push_back(followers[t]);
+    }
     // Each object shows its new lightmaps, as after a shipped trace: createLightSampler dropped the loaded one and
     // destroyLightSampler loads the file again.
     for (size_t t = 0; t < targets.size(); ++t)
     {
         StaticMesh* const shown = static_cast<StaticMesh*>(records[targets[t].record].geometry);
-        const Variant& variant = variants[targets[t].variant];
+        const Variant variant = targets[t].from.empty()
+            ? variants[targets[t].variant]
+            : Variant(static_cast<int>(targets[t].variant >> 16), static_cast<int>(targets[t].variant & 0xFFFF));
         geometrySetGeom(shown, variant.first);
         geometrySetLod(shown, variant.second);
         const unsigned int key = static_cast<unsigned int>(shown->getLodIndex() + 10 * shown->getGeomIndex());
@@ -1544,9 +1670,9 @@ bool FastTrace::objects(std::vector<OccluderRecord>& records, int index, int cou
                 geometrySetLod(records[r].geometry, 0);
             }
     char text[224];
-    std::snprintf(text, sizeof(text), "; %d of %u object lightmaps written, %d objects or lods without lightmap "
-                  "coordinates left out, %u lamps", written, static_cast<unsigned int>(all), skipped,
-                  static_cast<unsigned int>(m_lamps.size()));
+    std::snprintf(text, sizeof(text), "; %d of %u object lightmaps written, one light for %d objects without an unwrap "
+                  "or a lightmap size, %d objects or lods left out, %u lamps", written, static_cast<unsigned int>(all),
+                  oneLights, skipped, static_cast<unsigned int>(m_lamps.size()));
     m_steps += text;
     if (written != static_cast<int>(targets.size()))
     {

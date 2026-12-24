@@ -430,6 +430,132 @@ void makeSampleGrid(const LightmapMesh& mesh, unsigned int geom, unsigned int lo
     }
 }
 
+bool lightmapUvsApart(const LightmapMesh& mesh, unsigned int geom, unsigned int lod)
+{
+    if (!mesh.hasLightmapUvs || geom >= mesh.lods.size() || lod >= mesh.lods[geom].size())
+        return false;
+    const int kSide = 256;
+    const float kMargin = 0.01f;                                // DICE's own reach a little past the border
+    std::vector<unsigned char> covered(static_cast<size_t>(kSide) * kSide, 0);
+    size_t triangles = 0, outside = 0, flat = 0, taken = 0, again = 0;
+    const std::vector<LightmapMeshMaterial>& materials = mesh.lods[geom][lod];
+    for (size_t m = 0; m < materials.size(); ++m)
+        for (unsigned int i = 0; i + 2 < materials[m].indexCount; i += 3)
+        {
+            ++triangles;
+            const float* p[3];
+            float low[2] = { 1.0e9f, 1.0e9f }, high[2] = { -1.0e9f, -1.0e9f };
+            for (int k = 0; k < 3; ++k)
+            {
+                p[k] = mesh.vertices[mesh.indices[materials[m].firstIndex + i + k]].lightmapUv;
+                for (int a = 0; a < 2; ++a)
+                {
+                    low[a] = std::min(low[a], p[k][a]);
+                    high[a] = std::max(high[a], p[k][a]);
+                }
+            }
+            // Written so that a NaN counts as outside.
+            if (!(low[0] >= -kMargin && low[1] >= -kMargin && high[0] <= 1.0f + kMargin && high[1] <= 1.0f + kMargin))
+            {
+                ++outside;
+                continue;
+            }
+            const double area = static_cast<double>(p[1][0] - p[0][0]) * static_cast<double>(p[2][1] - p[0][1])
+                              - static_cast<double>(p[2][0] - p[0][0]) * static_cast<double>(p[1][1] - p[0][1]);
+            if (std::fabs(area) < 1.0e-9)
+            {
+                ++flat;
+                continue;
+            }
+            const float size = static_cast<float>(kSide);
+            const int x0 = std::max(0, static_cast<int>(std::floor(low[0] * size - 0.5f)));
+            const int y0 = std::max(0, static_cast<int>(std::floor(low[1] * size - 0.5f)));
+            const int x1 = std::min(kSide - 1, static_cast<int>(std::ceil(high[0] * size)));
+            const int y1 = std::min(kSide - 1, static_cast<int>(std::ceil(high[1] * size)));
+            for (int y = y0; y <= y1; ++y)
+                for (int x = x0; x <= x1; ++x)
+                {
+                    const double px = (x + 0.5) / kSide, py = (y + 0.5) / kSide;
+                    const double w0 = ((p[1][0] - px) * (p[2][1] - py) - (p[2][0] - px) * (p[1][1] - py)) / area;
+                    const double w1 = ((p[2][0] - px) * (p[0][1] - py) - (p[0][0] - px) * (p[2][1] - py)) / area;
+                    if (!(w0 > 1.0e-4 && w1 > 1.0e-4 && 1.0 - w0 - w1 > 1.0e-4))
+                        continue;                               // an edge two faces share is nobody's
+                    unsigned char& texel = covered[static_cast<size_t>(y) * kSide + x];
+                    ++taken;
+                    again += texel;
+                    texel = 1;
+                }
+        }
+    return triangles && outside * 5 <= triangles && flat * 2 <= triangles && again * 5 <= taken;
+}
+
+void makeSurfaceSamples(const LightmapMesh& mesh, unsigned int geom, unsigned int lod, unsigned int side,
+                        LightmapSampleGrid& grid)
+{
+    grid.width = grid.height = side;
+    LightmapTexelSample empty;
+    std::memset(&empty, 0, sizeof(empty));
+    grid.texels.assign(static_cast<size_t>(side) * side, empty);
+    if (geom >= mesh.lods.size() || lod >= mesh.lods[geom].size())
+        return;
+    // Each triangle's end on a line as long as the whole surface; the samples stand on it at equal steps.
+    std::vector<const LightmapMeshVertex*> corners;
+    std::vector<double> ends;
+    double total = 0.0;
+    const std::vector<LightmapMeshMaterial>& materials = mesh.lods[geom][lod];
+    for (size_t m = 0; m < materials.size(); ++m)
+        for (unsigned int i = 0; i + 2 < materials[m].indexCount; i += 3)
+        {
+            const LightmapMeshVertex* corner[3];
+            for (int k = 0; k < 3; ++k)
+                corner[k] = &mesh.vertices[mesh.indices[materials[m].firstIndex + i + k]];
+            double a[3], b[3];
+            for (int k = 0; k < 3; ++k)
+            {
+                a[k] = static_cast<double>(corner[1]->position[k]) - corner[0]->position[k];
+                b[k] = static_cast<double>(corner[2]->position[k]) - corner[0]->position[k];
+            }
+            const double c[3] = { a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0] };
+            const double area = 0.5 * std::sqrt(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]);
+            if (!(area > 0.0 && area < 1.0e12))
+                continue;
+            total += area;
+            ends.push_back(total);
+            corners.insert(corners.end(), corner, corner + 3);
+        }
+    if (ends.empty())
+        return;
+    size_t at = 0;
+    for (size_t i = 0; i < grid.texels.size(); ++i)
+    {
+        const double along = (static_cast<double>(i) + 0.5) / static_cast<double>(grid.texels.size()) * total;
+        while (at + 1 < ends.size() && ends[at] < along)
+            ++at;
+        // The place on the triangle: the plane's most even sequence (M. Roberts' R2), its far half folded back.
+        double u = std::fmod(0.7548776662466927 * static_cast<double>(i) + 0.5, 1.0);
+        double v = std::fmod(0.5698402909980532 * static_cast<double>(i) + 0.5, 1.0);
+        if (u + v > 1.0)
+        {
+            u = 1.0 - u;
+            v = 1.0 - v;
+        }
+        const float w[3] = { static_cast<float>(1.0 - u - v), static_cast<float>(u), static_cast<float>(v) };
+        const LightmapMeshVertex* const* const corner = &corners[3 * at];
+        LightmapTexelSample& texel = grid.texels[i];
+        for (int k = 0; k < 3; ++k)
+        {
+            texel.position[k] = w[0] * corner[0]->position[k] + w[1] * corner[1]->position[k] + w[2] * corner[2]->position[k];
+            texel.normal[k] = w[0] * corner[0]->normal[k] + w[1] * corner[1]->normal[k] + w[2] * corner[2]->normal[k];
+        }
+        const float length = std::sqrt(texel.normal[0] * texel.normal[0] + texel.normal[1] * texel.normal[1]
+                                       + texel.normal[2] * texel.normal[2]);
+        for (int k = 0; k < 3 && length > 0.0f; ++k)
+            texel.normal[k] /= length;
+        if (!lightmapTexelPresent(texel))
+            texel.position[1] = 1.0e-6f;                        // the object's very origin is a surface too
+    }
+}
+
 void halveSampleGrid(LightmapSampleGrid& grid)
 {
     const unsigned int width = std::max(1u, grid.width / 2), height = std::max(1u, grid.height / 2);

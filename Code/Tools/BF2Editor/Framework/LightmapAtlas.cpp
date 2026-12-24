@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <sstream>
 
 namespace bf2editor
@@ -138,6 +139,26 @@ bool cutAtlasTexture(const std::string& page, const AtlasEntry& entry, std::stri
         error = "the atlas page is not DXT1, DXT3 or DXT5";
         return false;
     }
+    if (entry.rect[2] == 0.0f && entry.rect[3] == 0.0f)         // a lightmap of one light: the block at its place
+    {
+        const long x = std::lround(entry.rect[0] * pageWidth), y = std::lround(entry.rect[1] * pageHeight);
+        const size_t block = kHeaderSize + (static_cast<size_t>(std::max(0l, y)) / 4 * blocksAcross(pageWidth)
+                                            + static_cast<size_t>(std::max(0l, x)) / 4) * 8;
+        if (blockBytes != 8 || x < 0 || y < 0 || x >= static_cast<long>(pageWidth) || y >= static_cast<long>(pageHeight)
+            || block + 8 > page.size())
+        {
+            error = "the texture " + entry.texture + " does not lie on the page";
+            return false;
+        }
+        const unsigned side = dice::hfe::geom::kOneLightSide;
+        std::vector<unsigned char> file;
+        dice::hfe::geom::makeLightmapFile(std::vector<unsigned>(static_cast<size_t>(side) * side, 0xFF000000u).data(), side,
+                                          side, file);
+        texture.assign(file.begin(), file.end());
+        for (size_t at = kHeaderSize; at < texture.size(); at += 8)
+            texture.replace(at, 8, page, block, 8);
+        return true;
+    }
     const long x0 = std::lround(entry.rect[0] * pageWidth), y0 = std::lround(entry.rect[1] * pageHeight);
     const long w = std::lround(entry.rect[2] * pageWidth), h = std::lround(entry.rect[3] * pageHeight);
     if (w <= 0 || h <= 0 || x0 < 0 || y0 < 0 || x0 + w > static_cast<long>(pageWidth) || y0 + h > static_cast<long>(pageHeight)
@@ -209,6 +230,7 @@ struct PackedTexture
     unsigned            width, height, mips;
     size_t              page;
     unsigned            x, y;
+    const PackedTexture* same;                  // a lightmap of one light: the equal one whose place it shares, or itself
 };
 
 struct PackedPage
@@ -298,6 +320,8 @@ std::string writePage(const PackedPage& page)
         for (size_t t = 0; t < page.textures.size(); ++t)
         {
             const PackedTexture& texture = *page.textures[t];
+            if (texture.same && texture.same != &texture)
+                continue;                       // drawn with the one it shares its place with
             // The level itself, or the last one the texture has.
             const unsigned own = std::min(m, texture.mips - 1);
             size_t at = kHeaderSize;
@@ -395,10 +419,19 @@ bool packAtlas(const std::vector<AtlasTexture>& textures, const std::string& fol
             return false;
         }
     }
-    // The largest first: what is left of a page then always fits the smaller ones.
-    std::vector<size_t> order(packed.size());
-    for (size_t i = 0; i < order.size(); ++i)
-        order[i] = i;
+    // The largest first: what is left of a page then always fits the smaller ones. Of the lightmaps of one light, the first
+    // of each colour.
+    std::map<std::string, const PackedTexture*> lights;
+    std::vector<size_t> order;
+    for (size_t i = 0; i < packed.size(); ++i)
+    {
+        const std::string& data = textures[i].data;
+        packed[i].same = 0;
+        if (dice::hfe::geom::isOneLightFile(reinterpret_cast<const unsigned char*>(data.data()), data.size()))
+            packed[i].same = lights.insert(std::make_pair(data.substr(kHeaderSize, kBlock), &packed[i])).first->second;
+        if (!packed[i].same || packed[i].same == &packed[i])
+            order.push_back(i);
+    }
     std::sort(order.begin(), order.end(), [&packed](size_t a, size_t b) {
         const PackedTexture& p = packed[a];
         const PackedTexture& q = packed[b];
@@ -430,6 +463,9 @@ bool packAtlas(const std::vector<AtlasTexture>& textures, const std::string& fol
             "#   A = ( <woffset>, <hoffset> )\r\n#   B = ( <woffset> + <width>, <hoffset> + <height> )\r\n# \r\n"
             "# where coordinates (0,0) and (1,1) of the original texture map correspond\r\n"
             "# to coordinates A and B, respectively, in the texture atlas.\r\n\r\n\r\n";
+    for (size_t i = 0; i < packed.size(); ++i)
+        if (packed[i].same && packed[i].same != &packed[i])
+            sheets[packed[i].same->page].textures.push_back(&packed[i]);
     for (size_t p = 0; p < sheets.size(); ++p)
     {
         pages.push_back(writePage(sheets[p]));
@@ -437,10 +473,12 @@ bool packAtlas(const std::vector<AtlasTexture>& textures, const std::string& fol
         for (size_t t = 0; t < sheets[p].textures.size(); ++t)
         {
             const PackedTexture& texture = *sheets[p].textures[t];
+            const PackedTexture& place = texture.same ? *texture.same : texture;
+            const double size = texture.same ? 0.0 : 1.0, middle = texture.same ? 0.5 : 0.0;
             char where[160];
             std::snprintf(where, sizeof(where), "LightmapAtlas%u.dds, %u, %.10g, %.10g, %.10g, %.10g\r\n",
-                          static_cast<unsigned>(p), static_cast<unsigned>(p), texture.x / width, texture.y / height,
-                          texture.width / width, texture.height / height);
+                          static_cast<unsigned>(p), static_cast<unsigned>(p), (place.x + middle * place.width) / width,
+                          (place.y + middle * place.height) / height, size * place.width / width, size * place.height / height);
             index += folder + texture.source->name + "\t\t" + folder + where;
         }
     }

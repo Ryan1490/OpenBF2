@@ -12,7 +12,7 @@ game and the server contain none of it, and the files it writes are read by the 
 | --- | --- |
 | `DirectionTracer` | visibility of samples in a set of directions, distances around a point; Direct3D 11, engine-free |
 | `LightmapLamp` | light of a point or spot lamp on a sample |
-| `LightmapMesh` | a mesh's samples from its lightmap coordinates; casters from its triangles |
+| `LightmapMesh` | a mesh's samples from its lightmap coordinates, or spread over its surface; casters from its triangles |
 | `LightmapImage` | lightmap pixels: gutters, mip levels, DXT1 |
 | `LightmapChanges` | the scene of a trace as text, and what a difference between two scenes reaches |
 | `FastLightmapTrace` | the engine side: objects, terrain, lights, files |
@@ -54,10 +54,38 @@ everything. The reconstructed generator never stands in for a `changed` trace.
 
 Lightmaps of objects that are gone move into `Editor/Lightmaps/Objects/Unused`.
 
+## Objects without an unwrap
+
+The engine reads an object's lightmap with the last texture coordinates of its mesh, whatever they are. Ladders, cranes,
+pipes and the like are often made without an unwrap: their last set is that of a detail or dirt map, tiled, and a
+lightmap traced on it shows as stripes and black patches. A `.samples` file does not help, since the coordinates are those
+of the mesh. DICE left such objects out, and the engine lights an object without a lightmap as if it stood under the open
+sky, with no lamp on it, also inside a building.
+
+The trace gives them **one light for the whole object** instead (`lightmapUvsApart`, `oneLight`), and so it does with the
+meshes whose author set the lightmap size of the first level of detail to 0 (`setLightmapSizeAll 0 0 0`):
+
+- A mesh has no unwrap when a fifth of its coordinates overlap or lie off the picture, or half of its faces have no area
+  on it. The first level of detail decides for all. Of the 835 meshes that shipped lightmaps belong to, 815 keep theirs.
+- 1024 samples are spread evenly over the surface. What lies under the ground does not count.
+- Red is the mean of the lamps' light. Green says whether the sun gets there at all: full as soon as a twentieth of the
+  faces turned to it is lit. The dynamic shadows then draw the shade on the object, and the game's own renderer lights it
+  as it did before.
+- Blue is the sky that arrives over what the same faces would get in the open, above `skyWhite`. Out in the open an object
+  thus keeps the look it has without a lightmap; in a shaft, a hold or under a roof it is as dark as what is around it.
+- The file is a lightmap of 32 x 32 texels of one colour, the same for every level of detail. In `LightmapAtlas.tai` its
+  width and height are 0 and its place is the middle of those texels: the engine multiplies the mesh's coordinates by
+  the first two and adds the other two (`LightMapOffset`), so every point of the mesh reads that place. Equal lights
+  share it. This is the format of 1.50: no mesh, shader or engine changes, and no client needs an update.
+
+One light can not follow a shadow of the sky along a tall object: the foot of a crane between two houses is as bright as
+its top. An object that needs more has to get an unwrap in its mesh.
+
 ## Differences from the reconstructed generator
 
 - **Sample files.** The reconstructed generator needs `Meshes/<mesh>.samples`, which no game archive holds. The fast
-  trace makes the samples from the mesh's lightmap coordinates, so every static mesh that has them is traced.
+  trace makes the samples from the mesh's lightmap coordinates, so every static mesh that has them is traced; one without
+  an unwrap gets one light (above).
 - **Overgrowth.** Planted trees cast shadows, as in DICE's lightmaps. The reconstructed generator leaves them out.
 - **Cut-out textures.** Foliage and fences shade through their alpha, at the shipped silhouette shader's threshold.
 - **Dynamic lamps.** `houselight_big` is dynamic, and the reconstructed generator skips it; DICE's lightmaps of
@@ -118,5 +146,5 @@ the open editor, 5.1 s right after a whole trace. The result differs from a whol
 ## Checks
 
 `bf2_lightmap_direction_tracer_check` compares small scenes with their exact answers (argument `software`: the software
-device). `bf2_lightmap_files_check` covers meshes, samples, images and scenes. `bf2_editor_run_checks` covers the atlas
+device). `bf2_lightmap_files_check` covers meshes, unwraps, samples, images and scenes. `bf2_editor_run_checks` covers the atlas
 and the command's options. None needs game files.
