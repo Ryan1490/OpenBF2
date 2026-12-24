@@ -53,6 +53,13 @@ namespace ai {
 
 int BotManager::s_tabLevel = 0;
 
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives". The steps that decide, act and
+// sense already pass over a bot without a record of his body or vehicle; the ones that ask here did not.
+static bool hasEquipment(Bot* bot)
+{
+    return informationManager->getInformation(bot->getCurrentEquipment()) != 0;
+}
+
 // Runs the scheduled bot work within the supplied time budget.
 // ELF 0x3DD580
 void BotManager::action(const double& budget)
@@ -179,7 +186,7 @@ void BotManager::updateDamages()
         static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector);
     for (std::vector<BotInfo*>::iterator it = m_bots.begin(); it != m_bots.end(); ++it)
     {
-        if (!(*it)->m_bot->isDead() && (*it)->m_damage > 0.0f)
+        if (!(*it)->m_bot->isDead() && (*it)->m_damage > 0.0f && hasEquipment((*it)->m_bot))
         {
             world::IPlayer* const from =
                 m_bots[(*it)->m_attackerIndex]->m_bot->getPlayer()->getPlayer();
@@ -217,7 +224,7 @@ void BotManager::actionComAgent()
     {
         // [CHOSEN, not recovered] AIX build: BF2142 0x100c6e00 skips autoController bots (no radio).
         if (!bot->isDead() && !bot->getManDown() && !bot->isAutoController()
-            && !bot->getBotNavigation()->isPathSearchPending())
+            && !bot->getBotNavigation()->isPathSearchPending() && hasEquipment(bot))
         {
             bot->getCommunicationAgent()->update();
             if (++m_comAgentCursor >= m_bots.size())
@@ -412,7 +419,7 @@ void BotManager::actionUpdateNavPoints()
             continue;
         m_navPointCursor = (m_navPointCursor + 1) % static_cast<unsigned int>(m_bots.size());
         ++visited;
-        if (bot->isDead() || bot->getManDown())
+        if (bot->isDead() || bot->getManDown() || !hasEquipment(bot))
             continue;
         // [CHOSEN, not recovered] AIX build: BF2142 keeps autoController bots out of the
         // navigation (they never move; their seat has no navigation data).
@@ -581,7 +588,7 @@ void BotManager::actionPathfinding(const double& slice)
     {
         BotInfo* const info = m_bots[i];
         Bot* const bot = info->m_bot;
-        if (bot && !bot->isDead() && !bot->isDeactivated() && bot->getSquadMember()
+        if (bot && !bot->isDead() && !bot->isDeactivated() && bot->getSquadMember() && hasEquipment(bot)
             && info->m_bot->getBotNavigation()->isSearchActive()
             && info->m_bot->getBotNavigation()->isRunning())
         {
