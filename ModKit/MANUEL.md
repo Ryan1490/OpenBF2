@@ -22,6 +22,8 @@ Ce dossier contient toutes les lignes à reprendre. Le jeu d'origine n'ouvre jam
 
 Chaque étape est indépendante. Sans l'étape 3, par exemple, les bots restent ceux du jeu.
 
+**Si votre mod a déjà une de ces lignes**, gardez la vôtre et retirez la nôtre du fichier copié : c'est la dernière lue qui compte. Au premier lancement, `OpenBF2.log` à côté de `BF2.exe` dit ce qui est en place et ce qui est mal écrit.
+
 ## Pas de ligne, 0 ou 1
 
 | Dans le mod | Résultat |
