@@ -5,6 +5,8 @@
 //
 // A client only writes to a server that has spoken first, and neither does anything to one that does not know the block.
 
+#include "Route.h"
+
 #include <cmath>
 #include <cstdlib>
 #include <iomanip>
@@ -102,7 +104,9 @@ struct ReachState { int level = 2; int post = 0, link = 0, seconds = 0; bool sta
 struct JamState { bool map = false, lock = false, camera = false; };
 // A jammed place, for who commands, and for the whole side that jams. other: it is the enemy's, and as wide as he is known to be about; left: seconds, -1: not known.
 // mode: how what looks does so, "sweep", "cone", "pulse" or "steady"; heading: of a cone, degrees from north.
-struct ZoneState { int id = 0; bool other = false; int x = 0, z = 0, radius = 0, left = -1; std::string effect; int squad = 0; std::string mode; int heading = 0; };
+struct ZoneState { int id = 0; bool other = false; int x = 0, z = 0, radius = 0, left = -1; std::string effect; int squad = 0; std::string mode; int heading = 0;
+    std::string end; std::vector<route::Place> way;         // for the commander of that side: the way that it flies along, and what it does at the end of it (Route.h)
+};
 
 // The drone of the game on the small map of the game, which knows circles alone: where it looks now, and how wide. A cone is the smallest circle around it. False: it is
 // where the game has it.
@@ -191,8 +195,10 @@ inline std::string write(const State& state)
         const ZoneState& one = state.zones[i];
         out << "zone " << one.id << ' ' << (one.other ? "other" : "own") << ' ' << one.x << ' ' << one.z << ' ' << one.radius << ' ' << one.left << ' ' << word(one.effect) << ' '
             << one.squad;
-        if (!one.mode.empty())
+        if (!one.mode.empty() || !one.way.empty())
             out << ' ' << word(one.mode) << ' ' << one.heading;
+        if (!one.way.empty())
+            out << ' ' << word(one.end) << ' ' << route::write(one.way);
         out << '\n';
     }
     for (std::size_t i = 0; i < state.landings.size(); ++i)
@@ -252,7 +258,7 @@ inline std::vector<std::string> wordsOf(const std::string& line)
     std::vector<std::string> words;
     std::istringstream in(line);
     std::string one;
-    while (words.size() < 12 && in >> one)
+    while (words.size() < 16 && in >> one)
         words.push_back(one);
     return words;
 }
@@ -324,6 +330,8 @@ inline bool read(const std::string& text, State& state)
             {
                 if (words.size() >= 11 && link::whole(words[10], one.heading))
                     one.mode = words[9] == "-" ? std::string() : words[9];
+                if (words.size() >= 13 && route::read(words[12], one.way))
+                    one.end = words[11];
                 next.zones.push_back(one);
             }
         }
@@ -470,6 +478,7 @@ struct Order
     int follows = 0;                        // a squad that it goes along with, instead of a place; with a place: the squad it is for
     std::vector<int> notches;               // of its dials, in their order; what is not there, or -1, stands as the mod has set it
     int heading = -1;                       // degrees from north, clockwise, where it looks; -1: he has not said it
+    std::vector<route::Place> way;          // of what flies along one: all of its places, and the first one is the place above
 };
 
 namespace link {
@@ -604,6 +613,7 @@ inline bool read(const std::string& line, Order& order)
             next.own = words[1];
         const bool dials = count >= 3 && words[count - 1].find('/') == std::string::npos && std::string("-0123456789").find(words[count - 1][0]) != std::string::npos;      // "1,0,2", the last word: a place has strokes
         std::size_t told = dials ? count - 1 : count;
+        told -= told >= 4 && route::read(words[told - 1], next.way) ? 1 : 0;
         const bool turned = told >= 4 && words[told - 1].size() > 1 && words[told - 1][0] == 'h' && link::whole(words[told - 1].substr(1), next.heading) && next.heading >= 0 && next.heading < 360;
         told -= turned ? 1 : 0;
         good = (next.asset >= 0 || !next.own.empty()) && (told >= 3 ? link::place(words[2], next) || link::squad(words[2], next.follows) : next.asset == AssetScan)
@@ -649,6 +659,8 @@ inline std::string write(const Order& order)
             out << " s" << order.follows;
         if (order.heading >= 0 && order.hasPlace)
             out << " h" << order.heading % 360;
+        if (order.way.size() > 1 && order.hasPlace)
+            out << ' ' << route::write(order.way);
         for (std::size_t i = 0; i < order.notches.size(); ++i)
             out << (i ? "," : " ") << order.notches[i];
         break;

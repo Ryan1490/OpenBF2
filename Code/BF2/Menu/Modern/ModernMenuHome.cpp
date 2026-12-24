@@ -732,7 +732,7 @@ void Home::accept()
     else if (m_page == Page::Round)
         roundReady();
     else if (comesIn(m_page))
-        m_spawn.sends() ? void() : m_spawn.go(true);
+        (m_page == Page::Command && m_command.departs()) || m_spawn.sends() ? void() : m_spawn.go(true);
     else if (m_page != Page::Home)
         return;
     else if (m_view == "login")

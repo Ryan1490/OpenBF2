@@ -765,7 +765,8 @@ public:
         return now;
     }
     void commandOrder(const std::vector<int>& squads, int deed, double x, double z) override { commanding::order(squads, deed, x, z); }
-    void commandUse(int asset, double x, double z, const std::vector<int>& notches, int squad = 0, int heading = -1) override { commanding::use(asset, x, z, notches, squad, heading); }
+    void commandUse(int asset, double x, double z, const std::vector<int>& notches, int squad, int heading, const std::vector<std::pair<double, double>>& way) override
+    { commanding::use(asset, x, z, notches, squad, heading, way); }
     void commandAnswer(const std::string& ask, bool yes) override { commanding::answer(ask, yes); }
     void commandAdvise(int number, bool yes) override { commanding::advise(number, yes); }
     void commandRepair(int post) override { commanding::repair(post); }

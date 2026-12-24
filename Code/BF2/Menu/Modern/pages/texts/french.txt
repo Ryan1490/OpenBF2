@@ -622,6 +622,13 @@ dial.height | Hauteur (m)
 dial.places | Places
 dial.kind | Type
 dial.mode | Recherche
+sum.shells | # obus
+sum.places | # places
+dial.path | Trajet
+notch.still | fixe
+notch.once | aller
+notch.back | aller-retour
+notch.loop | boucle
 dial.own | d'origine
 notch.mode.sweep | tournante
 notch.mode.cone | cône
@@ -703,6 +710,10 @@ command.reach.notIn | Pas encore sur le terrain : caisse et véhicule seulement,
 command.reach.soon | coupé dans # s
 command.press | Cliquez l'endroit sur la carte. Clic droit : annuler.
 command.pressWheel | Cliquez l'endroit. Molette : le rayon ; Ctrl et molette : la carte. Clic droit : annuler.
+command.pressWay | Dessinez son trajet en gardant le clic, ou cliquez étape par étape. Molette : le rayon ; Ctrl et molette : la carte.
+command.pressWayOn | #. Entrée, ou un clic sur la dernière étape : il part. Clic droit : l'enlever.
+command.whereWay | dessinez son trajet
+command.wayEnds | il s'arrête là : #
 command.pressTurn | Tournez le cône vers ce qu'il doit voir, puis cliquez. Clic droit : annuler.
 command.pressScan | Cliquez encore sur le balayage pour le lancer. Clic droit : annuler.
 command.again | cliquez encore

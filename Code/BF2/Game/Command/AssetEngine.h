@@ -31,8 +31,10 @@ const AssetUse& useOf(int team, int asset);
 double roundBegan();
 
 // What a page has chosen for the next use of that side; whoever asks in another way has it as the mod has set it.
-void choose(int team, const std::vector<int>& notches, int squad = 0, int heading = -1);         // squad: that it goes along with; heading: where it looks, -1: not said
+void choose(int team, const std::vector<int>& notches, int squad = 0, int heading = -1,          // squad: that it goes along with; heading: where it looks, -1: not said
+            const std::vector<route::Place>& way = std::vector<route::Place>());                 // way: that it flies along
 int  chosenHeading(int team);
+const std::vector<route::Place>& chosenWay(int team);
 int  bookStamp(int team);                               // another number when bookText() has something else to say to that side
 const std::vector<int>& chosen(int team);
 int chosenSquad(int team);

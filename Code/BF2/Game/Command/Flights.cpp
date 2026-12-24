@@ -51,8 +51,6 @@ namespace command {
 
 namespace {
 
-const float kFollows = 22.0f;                       // metres a second at most, behind whom it goes along with
-
 struct Flight
 {
     int          team = 0, asset = -1, squad = 0;   // squad: that it goes along with
@@ -67,6 +65,10 @@ struct Flight
     std::string  mode;                              // how it looks: "sweep", "cone", "pulse", "steady"
     float        heading = 0.0f;                    // of a cone: degrees from north
     bool         plain = false;                     // the drone of the game, as every client shows it by itself
+    float        speed = route::kSpeed;             // metres a second: behind whom it goes along with at most, and along its way
+    std::vector<route::Place> way;                  // that it flies along; fewer than two places: it has none
+    int          end = route::Still;
+    float        flown = 0.0f;                      // metres of it
     double       since = 0.0, until = 0.0;
 };
 
@@ -178,6 +180,18 @@ void looks(Flight& one, const AssetSheet& sheet, const std::vector<int>& notches
     one.heading = outwards(one.team, one.at);
 }
 
+// The way that has been drawn for it. A cone looks along it.
+void sendAlong(Flight& one, const AssetSheet& sheet, const std::vector<int>& notches)
+{
+    one.speed = valueOf(sheet, notches, "speed", route::kSpeed);
+    one.end = route::endOf(wordOf(sheet, notches, "path", "still"));
+    one.way = one.squad > 0 || one.end == route::Still ? std::vector<route::Place>() : chosenWay(one.team);
+    if (one.way.size() < 2)
+        one.way.clear();
+    else if (one.mode == "cone")
+        one.heading = route::after(one.way, one.end, 0.0f).heading;
+}
+
 // What the dials and the file say, as the radar wants to read it.
 unsigned int observe(const Flight& one, const AssetSheet& sheet, const std::vector<int>& notches, float seconds)
 {
@@ -262,6 +276,41 @@ void end(std::size_t at, const char* why)
         std::fprintf(stderr, "Command assets: side %d: what was over %.0f/%.0f is gone after %.1f s: %s\n", one.team, one.at.x, one.at.z, now() - one.since, why);
 }
 
+// The middle of it is at one.at now.
+void moved(Flight& one)
+{
+    one.at.y = landAt(one.at.x, one.at.z);
+    if (one.mission)
+        world::radar::moveMission(one.mission, { one.at.x, one.at.y, one.at.z });
+    one.zone.x = one.at.x;
+    one.zone.y = one.at.y;
+    one.zone.z = one.at.z;
+}
+
+void turned(Flight& one, float heading, float seconds)      // a cone looks there, a little later
+{
+    if (!one.mission || one.mode != "cone")
+        return;
+    const float by = std::remainder(heading - one.heading, 360.0f), most = 60.0f * seconds;
+    one.heading = std::fmod(one.heading + (std::max)(-most, (std::min)(most, by)) + 360.0f, 360.0f);
+    world::radar::turnMission(one.mission, one.heading);
+}
+
+void goOn(Flight& one, float seconds)
+{
+    one.drift = Vec3{ 0.0f, 0.0f, 0.0f };
+    if (seconds <= 0.0f)
+        return;
+    one.flown += one.speed * seconds;
+    const route::Stand now = route::after(one.way, one.end, one.flown);
+    one.drift.x = (now.at.x - one.at.x) / seconds;
+    one.drift.z = (now.at.z - one.at.z) / seconds;
+    one.at.x = now.at.x;
+    one.at.z = now.at.z;
+    moved(one);
+    turned(one, now.heading, seconds);
+}
+
 // It goes behind them, not with them: so nobody is given away by where the middle is, and the craft need not jump.
 void goAlong(Flight& one, float seconds)
 {
@@ -273,28 +322,18 @@ void goAlong(Flight& one, float seconds)
     const Vec3 to = body->getAbsolutePosition();
     float x = (to.x - one.at.x) * 0.6f, z = (to.z - one.at.z) * 0.6f;
     const float fast = std::hypot(x, z);
-    if (fast > kFollows)
+    if (fast > one.speed)
     {
-        x *= kFollows / fast;
-        z *= kFollows / fast;
+        x *= one.speed / fast;
+        z *= one.speed / fast;
     }
     one.drift.x = x;
     one.drift.z = z;
     one.at.x += x * seconds;
     one.at.z += z * seconds;
-    one.at.y = landAt(one.at.x, one.at.z);
-    if (one.mission)
-        world::radar::moveMission(one.mission, { one.at.x, one.at.y, one.at.z });
-    if (one.mission && one.mode == "cone")      // it looks where the leader does, a little later
-    {
-        const Mat4& stands = body->getAbsoluteTransformation();
-        const float by = std::remainder(57.2957795f * std::atan2(stands.m[8], stands.m[10]) - one.heading, 360.0f), most = 60.0f * seconds;
-        one.heading = std::fmod(one.heading + (std::max)(-most, (std::min)(most, by)) + 360.0f, 360.0f);
-        world::radar::turnMission(one.mission, one.heading);
-    }
-    one.zone.x = one.at.x;
-    one.zone.y = one.at.y;
-    one.zone.z = one.at.z;
+    moved(one);
+    const Mat4& stands = body->getAbsoluteTransformation();         // it looks where the leader does
+    turned(one, 57.2957795f * std::atan2(stands.m[8], stands.m[10]), seconds);
 }
 
 // A client that has no radar of ours marks by itself what is in his world: only the game's own word that the drone is gone keeps his map dark.
@@ -400,8 +439,10 @@ const char* takeOff(int team, int asset, const AssetSheet& sheet, const std::vec
     }
     start(one, sheet.object[team - 1]);
     if (sheet.kind == KindRecon)
-    {
         looks(one, sheet, notches);
+    sendAlong(one, sheet, notches);
+    if (sheet.kind == KindRecon)
+    {
         one.mission = observe(one, sheet, notches, seconds);
         if (!one.mission)
             return "object";
@@ -436,7 +477,8 @@ void droneFlies(int team, const Vec3& at, float seconds)
     one.at = Vec3{ at.x, landAt(at.x, at.z), at.z };
     one.radius = lasting(team, AssetDrone, "radius", gameLogic->getUAVRadius());
     looks(one, sheet, chosen(team));
-    one.plain = one.mode == "sweep" && std::fabs(one.radius - gameLogic->getUAVRadius()) < 1.0f;
+    sendAlong(one, sheet, chosen(team));
+    one.plain = one.mode == "sweep" && std::fabs(one.radius - gameLogic->getUAVRadius()) < 1.0f && one.way.empty();
     one.since = now();
     one.until = one.since + seconds;
     start(one, std::string());
@@ -470,6 +512,8 @@ void followFlights(double time)
         }
         if (one.squad > 0)
             goAlong(one, seconds);
+        else if (!one.way.empty())
+            goOn(one, seconds);
         ++i;
     }
     if (!s_zones.empty())
@@ -507,7 +551,7 @@ bool flies(int team)
 bool driftOf(int team, const Vec3& craft, Vec3& drift)
 {
     for (const Flight& one : s_flights)
-        if (one.team == team && one.hasCraft && one.squad > 0)
+        if (one.team == team && one.hasCraft && (one.squad > 0 || !one.way.empty()))
         {
             drift = one.drift;
             // Over a hill it climbs, and it keeps its height behind it.
@@ -703,6 +747,11 @@ void tellFlights(world::IPlayer& player, State& state)
             it.squad = one.squad;
             it.mode = one.zone.effect ? std::string() : one.mode;
             it.heading = static_cast<int>(one.heading / 5.0f + 0.5f) * 5 % 360;
+            if (commands && !one.way.empty())
+            {
+                it.way = one.way;
+                it.end = one.end == route::Loop ? "loop" : one.end == route::Back ? "back" : "once";
+            }
         }
         // In steps: a circle that creeps along is no news every time.
         it.x = static_cast<int>(std::floor(x / 5.0f + 0.5f)) * 5;
