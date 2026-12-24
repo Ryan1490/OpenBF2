@@ -17,11 +17,15 @@
 #include "../../../IO/File/IFileSystem.h"
 #include "../../../Math/Mat4.h"
 #include "../../../Math/Quat.h"
+#include "../../../Physics/HeightmapCluster.h"
+#include "../../../Scene/Object/ObjectManager.h"
+#include "../../../Scene/Object/ObjectPredicator.h"
 #include "../../../Scene/Object/PlayerManager.h"
 #include "../IPlayer.h"
 
 namespace dice {
 namespace hfe {
+namespace world { extern IBase* heightmapCluster; }          // Core/Globals.cpp
 namespace coverpose {
 
 namespace {
@@ -32,6 +36,8 @@ struct Kept
     Told told = {0, 4, 0, 0, 0};            // what the clients know
     Shown shown;
     double time = -1.0;                     // of the game, when it was last eased
+    float ground[2] = {0.0f, 0.0f};         // how much higher it lies under his left and his right foot than under him
+    float groundAt[5] = {1e9f, 0.0f, 0.0f, 0.0f, 0.0f};         // when he stood so
 };
 
 std::map<int, Kept>& all()
@@ -105,6 +111,26 @@ void put(Mat4& m, const rig::M3& axes, const rig::V3& at)
 {
     const float all[16] = {axes.x.x, axes.x.y, axes.x.z, 0.0f, axes.y.x, axes.y.y, axes.y.z, 0.0f, axes.z.x, axes.z.y, axes.z.z, 0.0f, at.x, at.y, at.z, 1.0f};
     std::memcpy(m.m, all, sizeof(all));
+}
+
+// How high the ground lies there, of what stays where it is, half a metre above `level` at the most.
+float groundUnder(const Vec3& at, float level)
+{
+    const Vec3 from = {at.x, level + 0.5f, at.z}, to = {at.x, level - 0.5f, at.z}, down = {0.0f, -1.0f, 0.0f};
+    Vec3 hit = {0.0f, 0.0f, 0.0f}, normal = {0.0f, 0.0f, 0.0f};
+    float best = -1e9f, share = 0.0f;
+    unsigned char material = 0;
+    if (world::heightmapCluster && static_cast<world::IHeightmapCluster*>(world::heightmapCluster)->intersectRayInWorldCoords(from, to, hit, share, normal, material, true))
+        best = hit.y;
+    world::IgnorePredicator still;          // nobody's legs
+    still.m_ignoredRoot = 0;
+    still.m_flags = 0x100;
+    still.m_ignoreSoldiers = true;
+    world::IObject* object = 0;
+    int part = 0;
+    if (world::objectManager && world::objectManager->intersectLine(object, hit, normal, part, from, down, &still, true, false, false, true, 0) && normal.y > 0.6f)
+        best = hit.y > best ? hit.y : best;
+    return best < -1e8f ? level : best;
 }
 
 // His bones at that moment of a clip.
@@ -240,12 +266,13 @@ float leanOf(int playerId)
 
 void lay(int playerId, anim::Skeleton& skeleton, const Mat4& mine, const float looks[3])
 {
-    const std::map<int, Kept>::const_iterator has = all().find(playerId);
+    const std::map<int, Kept>::iterator has = all().find(playerId);
     const int count = skeleton.m_boneCount;
     if (has == all().end() || count <= rig::kGunBone || count > 128 || skeleton.m_boneTemplates[rig::Head].m_parentIndex != rig::Neck
         || skeleton.m_boneTemplates[rig::RightHand].m_parentIndex != rig::RightHand - 1 || skeleton.m_boneTemplates[rig::kGunBone].m_parentIndex != rig::RightHand)
         return;                             // another skeleton than that of the game: as its animations have it
-    const Shown& shown = has->second.shown;
+    Kept& kept = has->second;
+    const Shown& shown = kept.shown;
     Mat4 before[128];
     std::memcpy(before, skeleton.m_transforms, sizeof(Mat4) * static_cast<std::size_t>(count));
     rig::Body body;
@@ -282,6 +309,23 @@ void lay(int playerId, anim::Skeleton& skeleton, const Mat4& mine, const float l
         const float angle = std::atan2(seen.x, seen.z);
         rig::V3 by = {-std::sin(angle) * shown.back(), -1.0f, -std::cos(angle) * shown.back()};
         rig::place(there, angle, by);
+        // Looked at when he comes to it, and again when he has moved.
+        const float stands[5] = {mine.m[12], mine.m[13], mine.m[14], shown.angle, (shown.right ? 2.0f : 0.0f) + (knees > 0.5f ? 1.0f : 0.0f)};
+        bool same = true;
+        for (int i = 0; i < 5; ++i)
+            same = same && std::fabs(stands[i] - kept.groundAt[i]) < 0.04f;
+        if (!same)
+        {
+            std::memcpy(kept.groundAt, stands, sizeof(stands));
+            const float level = mine.m[13] - 1.0f;
+            for (int k = 0; k < 2; ++k)
+            {
+                const rig::V3 foot = rig::out(axesOf(mine), there.p[k == 0 ? rig::LeftFoot + 1 : rig::RightFoot + 1]) + placeOf(mine);
+                const Vec3 at = {foot.x, foot.y, foot.z};
+                kept.ground[k] = rig::held(groundUnder(at, level) - level, -0.3f, 0.35f);
+            }
+        }
+        rig::standOn(there, kept.ground[0], kept.ground[1]);
         const rig::Body from = body;
         rig::blend(from, there, wall, wall * rig::held(shown.arms.at, 0.0f, 1.0f), body);
         const rig::V3 at = {looks[0], looks[1], looks[2]};

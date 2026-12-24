@@ -96,6 +96,8 @@ empty magazine his body stays where it is and his hands do what his weapon has f
   bending his arms to it (`CoverRig.h`). There is nothing to make for a weapon.
 - **The wall.** The brain finds it with a few lines: flat, as wide as his shoulders, as high as he needs it. It tells which way the wall
   faces and how far off it is, and his body goes back to it as far as that is, 0.55 m at the most.
+- **The ground.** Each foot stands on what is there, a step or the base of a pillar, up to a third of a metre higher or lower: looked at once,
+  when he comes to the wall.
 - **Leaning.** His hips go to the side, his back bends, his feet stay. The camera of the soldier goes with him, so he sees, aims and is
   hit where one sees him.
 - **Over the network.** The server tells the clients that know it (`CAP_COVER_POSE`, five bytes when something changes). The skeleton that

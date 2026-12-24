@@ -711,7 +711,8 @@ void settleBehind(BotMain* bot, Information* own, Mind& mind, const Task& task, 
     const Vec3 at = standsAt(own);
     const unsigned int id = bot->getBotId();
     Contact against;
-    if (!mind.hasPlace || !mind.arrived || swims(own) || !facesWhat(mind, task, at, against))
+    const bool leaves = mind.act == ActBoard || mind.act == ActAssist || mind.act == ActRefuge || mind.act == ActEvade;
+    if (!mind.hasPlace || !mind.arrived || leaves || swims(own) || !facesWhat(mind, task, at, against))
     {
         mind.stance = Stance();
         mind.behind = mind.out = false;
@@ -1119,7 +1120,8 @@ float boarding(BotMain* bot, Information* own, const Mind& mind, BotBehaviour* b
 {
     const unsigned int handle = board->targetOf(bot->getBotId());
     Information* const vehicle = informationManager->getInformation(handle);
-    if (!vehicle || (handle == mind.vehicleNot && time < mind.vehicleNotUntil) || keepsOff(bot, vehicle))
+    if (!vehicle || (handle == mind.vehicleNot && time < mind.vehicleNotUntil) || keepsOff(bot, vehicle)
+        || static_cast<float>(bot->getPlayer()->getId()) == tuning().Observer_holds)
         return 0.0f;
     const float away = flat(vehicle->getPosition(), standsAt(own));
     const float threat = mind.threats.empty() ? 1000.0f : flat(mind.threats[0].place, standsAt(own));

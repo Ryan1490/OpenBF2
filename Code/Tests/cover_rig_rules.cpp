@@ -196,6 +196,27 @@ static void leans()
     CHECK(apart(none.p[Head], stands.p[Head]) == 0.0f);
 }
 
+static void stands()
+{
+    const Body flat = standing(0.90f, 0.2f, v(0.05f, 1.2f, 0.35f));
+    const float heights[][2] = {{0.2f, 0.0f}, {0.0f, 0.3f}, {-0.2f, 0.0f}, {-0.1f, 0.15f}, {0.35f, 0.35f}, {-0.3f, -0.3f}};
+    for (std::size_t i = 0; i < sizeof(heights) / sizeof(heights[0]); ++i)
+    {
+        Body on = flat;
+        standOn(on, heights[i][0], heights[i][1]);
+        CHECK(sound(on) && longestChange(flat, on) < 0.0005f);
+        CHECK(std::fabs(on.p[LeftFoot].y - flat.p[LeftFoot].y - heights[i][0]) < 0.02f);
+        CHECK(std::fabs(on.p[RightFoot].y - flat.p[RightFoot].y - heights[i][1]) < 0.02f);
+        CHECK(apart(v(on.p[LeftFoot].x, 0, on.p[LeftFoot].z), v(flat.p[LeftFoot].x, 0, flat.p[LeftFoot].z)) < 0.01f);
+        CHECK(turned(on.r[LeftFoot], flat.r[LeftFoot]) < 0.01f && on.p[Hips].y <= flat.p[Hips].y + 0.001f);
+        const Grip a = gripOf(flat), b = gripOf(on);
+        CHECK(apart(a.leftP, b.leftP) < 0.001f && apart(a.rightP, b.rightP) < 0.001f);
+    }
+    Body same = flat;
+    standOn(same, 0.0f, 0.0f);
+    CHECK(apart(same.p[LeftFoot], flat.p[LeftFoot]) == 0.0f);
+}
+
 static void looks()
 {
     const Body stands = standing(0.95f, 0.0f, v(0.05f, 1.25f, 0.4f));
@@ -222,6 +243,7 @@ int main()
     limbs();
     between();
     leans();
+    stands();
     looks();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

@@ -321,6 +321,27 @@ inline void place(Body& body, float radians, const V3& by)
     body.gunP = out(round, body.gunP) + by;
 }
 
+// His feet on the ground as it lies there: metres higher under each of them than where the clip has it. One that lies lower takes his
+// hips down with it.
+inline void standOn(Body& body, float left, float right)
+{
+    if (std::fabs(left) < 0.01f && std::fabs(right) < 0.01f)
+        return;
+    const float least = left < right ? left : right, low = least < 0.0f ? least : 0.0f;
+    const V3 at[2] = {body.p[LeftFoot] + kUp * left, body.p[RightFoot] + kUp * right};
+    const M3 as[2] = {body.r[LeftFoot], body.r[RightFoot]};
+    const V3 knees[2] = {bulge(body, LeftThigh, LeftFoot), bulge(body, RightThigh, RightFoot)};
+    for (int i = 0; i < kBones; ++i)
+        body.p[i] = body.p[i] + kUp * low;
+    body.gunP = body.gunP + kUp * low;
+    for (int k = 0; k < 2; ++k)
+    {
+        const int thigh = k == 0 ? LeftThigh : RightThigh, foot = k == 0 ? LeftFoot : RightFoot;
+        reach(body, thigh, foot, at[k], knees[k], kKneeAxis);
+        face(body, foot, as[k]);
+    }
+}
+
 // Past the edge of a wall while his feet stay behind it, `by` -1 to his left .. 1 to his right: his hips go that way, his back bends, one
 // foot steps out a little, his head stays upright. What he holds goes with his chest and points where it did.
 inline void lean(Body& body, float by)
