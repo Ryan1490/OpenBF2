@@ -12,6 +12,8 @@
 #define NOMINMAX
 #endif
 #include <windows.h>
+#undef near                               // names in what is included after this
+#undef far
 #else
 #include <dlfcn.h>
 #endif
