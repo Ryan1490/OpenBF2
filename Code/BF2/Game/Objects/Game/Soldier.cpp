@@ -2042,7 +2042,7 @@ extern "C" __declspec(dllexport) const Mat4* BF2_LocalArmV1(
 // Local render preparation runs after the native camera and hand IK.
 // Re-resolve the mod's clip, never retain a resource across an update.
 static void connect(const SoldierTemplate* source,const anim::Skeleton* arms,
-                    anim::IAnimationSystem* system,const void* item) {
+                    anim::IAnimationSystem* system,const void* item,const Mat4& eye) {
     auto* ref=source->getSkeleton1P();
     auto* rig=source->getSkeleton3P();
     if (!ref || !rig || !ref->m_transforms || ref->m_boneTemplates!=arms->m_boneTemplates ||
@@ -2057,6 +2057,18 @@ static void connect(const SoldierTemplate* source,const anim::Skeleton* arms,
         const auto* clip=anim::VisualBinding::gesture(system,g.code,g.variant);
         apply=clip && anim::VisualBinding::sample(*clip,g.time,geom::body::Support,g.weight,l) &&
               support.solve(arms->m_transforms,ref->m_transforms,view.absolute,l);
+        if (apply) {
+            static const bool trace=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+            const auto before=ground::pos(support.bones[5]);
+            support.frameInView(eye,g.weight);
+            if (trace && g.weight>.99f) {
+                using namespace geom::body;
+                const auto a=localOf(eye,ground::sub(before,ground::pos(eye)));
+                const auto b=localOf(eye,ground::sub(ground::pos(support.bones[5]),ground::pos(eye)));
+                std::fprintf(stderr,"BF2_RADIO_FRAME code=%u before=%.4f/%.4f/%.4f after=%.4f/%.4f/%.4f\n",
+                             g.code,a.x,a.y,a.z,b.x,b.y,b.z);
+            }
+        }
     }
     const bool joined=unified::join(view.absolute,arms->m_transforms,ref->m_transforms,
                                     apply?&support:nullptr);
@@ -2208,7 +2220,7 @@ void Soldier::handleVisualUpdate(float deltaTime, float)
         localbody::detached=false;
         if (unified::requested() && gameLogic && gameLogic->isServer() &&
             !m_isSwimming && !m_isSkyDiving && !m_ziplineId && !m_grapplingHookId)
-            localbody::connect(m_soldierTemplate,arms,m_animationSystem3P,getItem(m_activeItemIndex));
+            localbody::connect(m_soldierTemplate,arms,m_animationSystem3P,getItem(m_activeItemIndex),eye);
 #endif
         view.body.bind(geometry);
         void* kit=m_kit ? object_detail::LayoutAccess::geometry(m_kit) : nullptr;

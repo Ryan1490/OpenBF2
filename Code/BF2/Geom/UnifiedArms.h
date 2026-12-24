@@ -68,6 +68,38 @@ inline bool palm(const Mat4* rig,int wrist,int index,int ring,Mat4& frame) {
 // gesture, an unknown layout or a non-rigid transform leaves the grip.
 struct SupportPose {
     Mat4 bones[26];
+    // An authored world-space signal can land below the 1P frustum.
+    // Aim the support wrist into the lower left of the view, preserving
+    // elbow flexion and hand shape. Leave high signals and the grip alone.
+    void frameInView(const Mat4& eye,float weight) {
+        if (!(weight>0 && weight<=1) || !rigid(eye)) return;
+        const V pivot=pos(bones[1]),wrist=pos(bones[5]);
+        const V camera=localOf(eye,sub(wrist,pos(eye)));
+        if (!(camera.z>.06f && camera.z<1.4f)) return;
+        const float lift=-.19f*camera.z-camera.y;
+        if (!(lift>0)) return;
+        const float left=camera.x+.21f*camera.z;
+        const V delta=add(mul(axisOf(eye,4),lift),
+                          mul(axisOf(eye,0),left>0?-left:0.f));
+        const V arm=sub(wrist,pivot),goal=add(arm,delta);
+        const float a=length(arm),b=length(goal);
+        if (!(a>.12f && a<1.15f && b>.12f && dot(arm,goal)>0)) return;
+        V sine=mul(cross(arm,goal),1/(a*b));
+        const float n=length(sine);
+        if (!(n>1.e-6f)) return;
+        // Limit the shoulder correction to 17 degrees. Fade at the
+        // grip and when crossing the framing boundary, even laterally.
+        const float edge=lift/(.08f*camera.z);
+        const float fade=weight*(edge<1?edge:1.f);
+        sine=mul(sine,fade*(n>.2923717f?.2923717f/n:1.f));
+        const float k=1/(1+std::sqrt(1-dot(sine,sine)));
+        for (int i=1;i<26;++i) {
+            Mat4& joint=bones[i];
+            put(joint,add(pivot,shoulders1p::rotate(sub(pos(joint),pivot),sine,k)));
+            for(int j=0;j<12;j+=4)
+                putRow(joint,j,shoulders1p::rotate(axisOf(joint,j),sine,k));
+        }
+    }
     bool solve(const Mat4* live,const Mat4* ref,const Mat4* body,const Layer& action) {
         if (!live || !ref || !body || action.mask!=geom::body::Support || action.count<7 ||
             action.count>16 || !(action.weight>0 && action.weight<=1) ||

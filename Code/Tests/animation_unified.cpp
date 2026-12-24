@@ -75,6 +75,41 @@ int main() {
         }
         assert(!g.code);
     }
+    // A low 3P signal must clear the lower edge in 1P. Swing the arm
+    // around its shoulder, never translate the chain or extend the elbow.
+    SupportPose signal{};
+    for(int i=0;i<26;++i) {
+        signal.bones[i]=rig[0];
+        put(signal.bones[i],{-.13f,-.21f-.014f*i,.12f+.10f*i});
+    }
+    put(signal.bones[5],{0,-.25f,.54f});
+    const auto start=signal;
+    signal.frameInView(rig[0],0);
+    assert(!std::memcmp(&start,&signal,sizeof(start)));
+    signal.frameInView(rig[0],.5f);
+    const V midway=pos(signal.bones[5]);
+    signal=start;
+    signal.frameInView(rig[0],1);
+    const V lifted=pos(signal.bones[5]);
+    assert(lifted.y>midway.y && midway.y>-.25f && lifted.y>-.18f);
+    assert(lifted.x<midway.x && midway.x<0);
+    assert(!std::memcmp(signal.bones,start.bones,sizeof(Mat4)));
+    assert(length(sub(pos(signal.bones[1]),pos(start.bones[1])))<1.e-6f);
+    for(int i=2;i<26;++i) {
+        const int p=armParent(i+2)-2;
+        assert(rigid(signal.bones[i]));
+        assert(std::fabs(length(sub(pos(signal.bones[i]),pos(signal.bones[p])))-
+                         length(sub(pos(start.bones[i]),pos(start.bones[p]))))<1.e-5f);
+    }
+    signal=start;
+    put(signal.bones[5],{-.18f,-.06f,.55f});
+    const auto high=signal;
+    signal.frameInView(rig[0],1);
+    assert(!std::memcmp(&high,&signal,sizeof(signal)));
+    Mat4 behind=rig[0]; behind.m[14]=1;
+    signal=start;
+    signal.frameInView(behind,1);
+    assert(!std::memcmp(&start,&signal,sizeof(start)));
     l.weight=1; l.mask=Head; assert(!s.solve(arms,arms,rig,l));
     l.mask=geom::body::Support; l.count=6; assert(!s.solve(arms,arms,rig,l));
     l.count=16; l.tracks[4].id=20; assert(!s.solve(arms,arms,rig,l));
