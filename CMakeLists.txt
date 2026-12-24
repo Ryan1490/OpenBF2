@@ -1275,8 +1275,9 @@ if(BF2_BUILD_LINUX)
     endif()
     target_link_options("${BF2_DEDICATED_TARGET}" PRIVATE
         -pthread
-        # [CHOSEN, not recovered] Ryan1490/OpenBF2#4: the one symbol the AI library looks up here.
+        # [CHOSEN, not recovered] Ryan1490/OpenBF2#4: the symbols the AI library looks up here.
         "-Wl,--export-dynamic-symbol=bf2FunctionalMobility"
+        "-Wl,--export-dynamic-symbol=bf2FunctionalCondition"
         "-Wl,-Map=${BF2_DEDICATED_OUTPUT_DIR}/${BF2_DEDICATED_OUTPUT_NAME}.map"
     )
 elseif(BF2_BUILD_MACOS)
@@ -2346,7 +2347,8 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
         Threads::Threads ${CMAKE_DL_LIBS} ${CURSES_LIBRARIES})
     if(BF2_LINUX_CLIENT)
         target_link_options(bf2_client PRIVATE "-Wl,-Map,${BF2_DEDICATED_OUTPUT_DIR}/bf2_client.map"
-            "-Wl,--export-dynamic-symbol=bf2FunctionalMobility")   # [CHOSEN, not recovered] Ryan1490/OpenBF2#4
+            "-Wl,--export-dynamic-symbol=bf2FunctionalMobility"   # [CHOSEN, not recovered] Ryan1490/OpenBF2#4
+            "-Wl,--export-dynamic-symbol=bf2FunctionalCondition")
     else()
         target_link_options(bf2_client PRIVATE "-Wl,-map,${BF2_DEDICATED_OUTPUT_DIR}/bf2_client.map")
     endif()

@@ -20,7 +20,7 @@ static thread_local const void* regenerating=nullptr;
 static thread_local Strike* currentStrike=nullptr;
 
 // ---- Read by the bots, whose thread must not touch the registry.
-struct Mobility { float value,remaining,control; };
+struct Mobility { float value,remaining,control,condition; };
 static std::mutex aiLock;
 static std::atomic<bool> anyMobility{false},anyDown{false};
 static std::unordered_map<unsigned,Mobility> mobility;
@@ -34,10 +34,22 @@ float bf2FunctionalMobility(int id,float* remaining,float* control) {
     if (!anyMobility.load(std::memory_order_relaxed)) return -1;
     std::lock_guard<std::mutex> guard(aiLock);
     const auto it=mobility.find(static_cast<unsigned>(id));
-    if (it==mobility.end()) return -1;
+    if (it==mobility.end() || (it->second.value<0 && it->second.control==1)) return -1;
     if (remaining) *remaining=it->second.remaining;
     if (control) *control=it->second.control;
     return it->second.value;
+}
+// 1 when a wrench finds nothing to do on that vehicle but its health (Runtime::condition).
+#if defined(_WIN32)
+extern "C" __declspec(dllexport)
+#else
+extern "C" __attribute__((visibility("default"),used))
+#endif
+float bf2FunctionalCondition(int id) {
+    if (!anyMobility.load(std::memory_order_relaxed)) return 1;
+    std::lock_guard<std::mutex> guard(aiLock);
+    const auto it=mobility.find(static_cast<unsigned>(id));
+    return it==mobility.end()?1:it->second.condition;
 }
 bool weaponDown(IObject* weapon) {
     if (!anyDown.load(std::memory_order_relaxed) || !weapon || !weapon->getTemplate()) return false;
@@ -335,15 +347,17 @@ static void step(IObject* owner,const Profile& p,Runtime& r,float ratio,float dt
     for(int k=0;k<Count;++k) if (before[k]!=r.stages[k]) transition=true;
     const float limit=p.wait?p.timeout:0;
     const bool due=oldTime<limit && r.disabledTime>=limit;
-    if (p.ai && (fresh || changed || idChanged || due || transition || p.automatic || (starter!=0)!=r.ready ||
+    const float condition=r.condition(p);
+    if (p.ai && (fresh || changed || idChanged || due || transition || p.automatic || (starter!=0)!=r.ready || condition!=r.advised ||
         int(oldTime/p.interval)!=int(r.disabledTime/p.interval))) {
         const float left=p.abandon?(limit>r.disabledTime?limit-r.disabledTime:0):-1;
         const float power=r.steady(p,Motor)*r.steady(p,Transmission);
         const float turn=r.steady(p,Rotation),raise=r.steady(p,Elevation);
         const float control=turn<raise?turn:raise;
+        r.advised=condition;
         std::lock_guard<std::mutex> guard(aiLock);
         if (idChanged) mobility.erase(priorId);
-        if ((power<1 || control<1) && r.id) mobility[r.id]={power<1?power:-1.f,left,control};
+        if ((power<1 || control<1 || condition<1) && r.id) mobility[r.id]={power<1?power:-1.f,left,control,condition};
         else mobility.erase(r.id);
         anyMobility.store(!mobility.empty(),std::memory_order_relaxed);
     }

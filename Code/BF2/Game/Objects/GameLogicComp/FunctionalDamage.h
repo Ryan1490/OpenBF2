@@ -271,6 +271,7 @@ struct Runtime {
     Book book;
     State shown;
     bool pending=false;
+    float advised=1;                                 // the condition last given to the bots
     // Client: this state comes from the server.
     bool following=false,workLeft=false;
     Runtime() { for(int i=0;i<Count;++i) hp[i]=factor[i]=1; }
@@ -322,6 +323,19 @@ struct Runtime {
         if (workLeft || anyBroken()) return true;
         for (int i=0;i<Count;++i) if (worn(p,i)) return true;
         return false;
+    }
+    // The vehicle for a bot that looks for work: 1 when a wrench finds nothing to do but the health itself, else
+    // the health of its most worn system, and half at most with a broken part. A part that comes back by itself
+    // in Patience seconds is not worth the walk.
+    enum { Patience=20 };
+    float condition(const Profile& p) const {
+        float left=1;
+        for (int i=0;i<Count;++i) if (worn(p,i) && hp[i]<left) left=hp[i];
+        for (std::size_t i=0;i<parts.size() && i<p.parts.size();++i) {
+            const float wait=p.selfRepair?p.parts[i].selfRepair:0;
+            if (parts[i].broken && (wait<=0 || wait>Patience) && left>.5f) left=.5f;
+        }
+        return left<.01f?.01f:left;
     }
     unsigned broken() const {
         unsigned bits=0;

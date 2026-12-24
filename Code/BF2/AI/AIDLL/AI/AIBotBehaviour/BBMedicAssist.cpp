@@ -34,6 +34,7 @@
 #include "../Main/InformationManager.h"
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
+#include "../AIUtils/RepairNeed.h"                   // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
 #include "../AIUtils/checkPointer.h"
 #include "../Main/AIDllFrontier.h"
 #include "../Main/AISettingsInterfaces.h"
@@ -329,7 +330,8 @@ float BBMedicAssist::calculateUrgency(Bot* bot, bool recalculate, float urgencyS
         if (m_bestWeaponIndex[strengthType] == -1)
             continue;
 
-        const float health = physical->getHealth();
+        // [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Retail: physical->getHealth(), the same without functional damage.
+        const float health = healthToRepair(info, bot->getSide());
         int occupant = -1;
         if (info->getUnit())
             occupant = info->getUnit()->getOccupyingPlayerId(info->getSide());

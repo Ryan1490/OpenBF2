@@ -252,6 +252,22 @@ int main(){
         CHECK(v.output(q,Motor,"Engine",0)==0);              // no addDamageSystem line names anything: the whole vehicle
         CHECK(v.steady(q,Rotation)==0);                      // still a loss for the bots
     }
+    {   // What a bot that looks for work is told.
+        Profile q;q.select("Engine");q.addPart("Gun");q.addPart("Tracks");q.parts[0].selfRepair=15;
+        Runtime v;v.advance(q,1,0,false);CHECK(v.condition(q)==1);
+        v.advance(q,.05f,0,false);CHECK(v.stages[Motor]==3 && v.condition(q)==1);   // he reads the health himself
+        v.advance(q,1,0,false);
+        v.parts[0].broken=true;CHECK(v.condition(q)==1);                            // it is back before he is there
+        q.selfRepair=false;CHECK(v.condition(q)==.5f);q.selfRepair=true;            // enablePartSelfRepair 0
+        q.parts[0].selfRepair=60;CHECK(v.condition(q)==.5f);
+        q.parts[0].selfRepair=15;v.parts[1].broken=true;CHECK(v.condition(q)==.5f);
+        v.mend(q,.2f);CHECK(!v.anyBroken() && v.condition(q)==1);
+        // Independent: a system keeps its wear when the health is back.
+        q.independent=true;v.hp[Motor]=.3f;CHECK(std::fabs(v.condition(q)-.3f)<1.e-6f);
+        v.parts[1].broken=true;CHECK(std::fabs(v.condition(q)-.3f)<1.e-6f);
+        v.hp[Motor]=0;CHECK(v.condition(q)>0);                                      // 0 is a wreck for a bot
+        q.repair=false;v.parts[1].broken=false;CHECK(v.condition(q)==1);            // nothing a wrench can do
+    }
     {   // An engine that misfires still answers its driver; one that is dead does not.
         Profile q;q.select("Engine");q.addTarget("Left");q.rules[Motor].cycle=10;q.rules[Motor].cut=9;
         Runtime v;v.advance(q,.2f,0,false);

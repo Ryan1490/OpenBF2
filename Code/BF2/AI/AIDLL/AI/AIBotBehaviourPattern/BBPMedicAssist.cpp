@@ -44,6 +44,7 @@
 #include "../AIKnowledge/IPIUnit.h"
 #include "../AIKnowledge/WeaponInfo.h"
 #include "../AIUtils/WeaponInfoManager.h"
+#include "../AIUtils/RepairNeed.h"                   // [CHOSEN, not recovered] Ryan1490/OpenBF2#4
 #include "../AIPlanInterpreter/BAPContext.h"
 #include "../AIPlanInterpreter/BotScriptDebugger.h"
 #include "../Main/IBotManager.h"
@@ -96,6 +97,24 @@ BBPMedicAssist::~BBPMedicAssist()
 }
 
 namespace {
+
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#4. As BAPConObjectHealth, and a part that is broken at full health
+// is something to repair too.
+class ObjectNeedsRepair : public BAPConObjectHealth
+{
+public:
+    ObjectNeedsRepair(unsigned int object, float health) : BAPConObjectHealth(object, health), m_limit(health) {}
+    virtual bool evaluate(Bot* bot)
+    {
+        if (BAPConObjectHealth::evaluate(bot))
+            return true;
+        Information* const info = informationManager->getInformation(m_object);
+        return info && healthToRepair(info, bot->getSide()) <= m_limit;
+    }
+
+private:
+    float m_limit;
+};
 
 void dropPlan(Bot* bot)
 {
@@ -301,11 +320,11 @@ BotScript* BBPMedicAssist::createPlan(Bot* bot)
         }
         else if (humanPlayerInTarget(target, bot->getSide()))
         {
-            needed = checkPointer(new BAPConObjectHealth(m_target[bot->getBotId()], 0.99f));
+            needed = checkPointer(new ObjectNeedsRepair(m_target[bot->getBotId()], 0.99f));
         }
         else
         {
-            needed = checkPointer(new BAPConObjectHealth(m_target[bot->getBotId()], 0.75f));   // 0x295820
+            needed = checkPointer(new ObjectNeedsRepair(m_target[bot->getBotId()], 0.75f));   // 0x295820
         }
         treating->addCondition(needed);
 
