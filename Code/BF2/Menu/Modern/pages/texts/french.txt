@@ -1637,6 +1637,8 @@ rule.unlocks | Armes à débloquer
 rule.unlocks0 | Verrouillées
 rule.unlocks1 | Toutes ouvertes
 rule.unlocks2 | Selon votre carrière
+rule.killerPanel | Fiche du tueur
+rule.killerPanel.about | Une fois mort, on lit qui vous a tué, avec quoi, de quelle distance et la vie qui lui reste. Le mode réaliste ne le dit jamais.
 rule.killerView | Vue du tueur
 rule.killerView.about | Une fois mort, on peut regarder celui qui vous a tué, pendant ce temps-là. Le mode réaliste la refuse toujours.
 rule.untilBack | jusqu'au retour

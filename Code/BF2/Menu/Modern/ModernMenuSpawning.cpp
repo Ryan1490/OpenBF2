@@ -484,12 +484,22 @@ std::shared_ptr<const modernmenu::MapCard> cardNow(const std::shared_ptr<const m
         for (int team = 1; team <= 2; ++team)
             if (score->getTeamScore(team))
                 tickets[team - 1] = static_cast<int>(score->getTeamScore(team)->m_tickets);
-    std::string key = std::to_string(tickets[0]) + "/" + std::to_string(tickets[1]);
+    // The game knows the armies once the level is there, however the mod has set them.
+    std::string armies[2];
+    for (int t = 0; t < 2; ++t)
+        armies[t] = gameLogic->getTeamName(t + 1).empty() ? card->team[t] : gameLogic->getTeamName(t + 1);
+    std::string key = std::to_string(tickets[0]) + "/" + std::to_string(tickets[1]) + "/" + armies[0] + "/" + armies[1];
     for (const auto& one : owners)
         key += ":" + std::to_string(one.first) + "=" + std::to_string(one.second);
     if (s.card && s.from == card && key == s.owners)
         return s.card;
     const std::shared_ptr<modernmenu::MapCard> now(new modernmenu::MapCard(*card));
+    for (int t = 0; t < 2; ++t)
+        if (now->team[t] != armies[t])
+        {
+            now->team[t] = armies[t];
+            now->banner[t] = help.picture("Ingame/Flags/Icons/Hud/Score/" + armies[t] + "/scoreBoard_Flag");
+        }
     for (modernmenu::CardFlag& flag : now->flags)
     {
         const auto owner = owners.find(flag.told.id);

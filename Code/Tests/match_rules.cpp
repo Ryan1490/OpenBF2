@@ -38,7 +38,7 @@ static const Defaults& everything()
 {
     static const Defaults mod = defaultsOf("aiSettings.navigationSystem Legacy\naiSettings.squadSystem Legacy\naiSettings.botSystem Legacy\naiSettings.commanderSystem Legacy\n"
         "aiSettings.spawnWaves 0\ngameLogic.regenEnabled 1\nopenbf2.weather.mode original\nopenbf2.kits.mixing 0\nopenbf2.squads.idleLeader 0\nopenbf2.kits.waitAfterDown 0\n"
-        "openbf2.kits.unlocks 0\nopenbf2.combat.killerView 0\nopenbf2.combat.damageNumbers 0\nopenbf2.command.plans 0\nopenbf2.command.postsNeedFlag 0\nopenbf2.command.range 0\n"
+        "openbf2.kits.unlocks 0\nopenbf2.combat.killerPanel 0\nopenbf2.combat.killerView 0\nopenbf2.combat.damageNumbers 0\nopenbf2.command.plans 0\nopenbf2.command.postsNeedFlag 0\nopenbf2.command.range 0\n"
         "openbf2.command.cameras 0\n");
     return mod;
 }
@@ -240,7 +240,8 @@ int main()
     looking.choose(KillerView, UntilBack);
     check(wanted(looking, functions::CombatKillerView) == -1.0 && rulesOf(textOf(looking)) == looking && !ofBots(KillerView) && !ofBots(DamageNumbers), "or until he is back, and that is kept with the match");
     looking.choose(Realistic, 1);
-    check(functionsOf(looking).back().id == functions::CombatKillerView && functionsOf(looking).back().value == 0.0, "never in a realistic match");
+    check(functionsOf(looking).back().id == functions::CombatKillerView && functionsOf(looking).back().value == 0.0 && wanted(looking, functions::CombatKillerPanel) == 0.0
+          && wanted(looking, functions::CombatDamageNumbers) == 0.0, "never in a realistic match");
     Rules post;                                 // of the commander
     check(!post[LostFlag] && !post[CommandRange] && !post[MateCameras] && linesOf(post, false, 0).empty(), "a commander has what the mod gives him, and nothing is said");
     post.choose(LostFlag, 1);

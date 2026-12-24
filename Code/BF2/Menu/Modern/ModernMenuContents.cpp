@@ -53,7 +53,7 @@ const Contents& contents()
     s_of = now;
     std::vector<std::string> complaints;
     s_contents.take(shippedContents(), book().lines(), complaints);
-    mapinfo::callThem(s_contents.list("vehicles.named"), s_contents.list("level.armyScripts"), s_contents.list("level.rangeScripts"));
+    mapinfo::callThem(s_contents.list("vehicles.named"));
     for (const std::string& one : complaints)
         modlog::wrong("Pages: %s", one.c_str());
     return s_contents;

@@ -139,7 +139,7 @@ Our pages take the place of the menus of the mod if `openbf2.con` says so. All o
 | What is listed, and in which order | `setList`, `addToList`, `removeFromList` |
 | A time, a number, an icon, a key | `setValue name value` |
 
-**The names of your mod.** The map sorts vehicles by `vehicleHud.vehicleType` in their `.tweak`, else by their names: `pageBuilder.addToList vehicles.named buggy=jeep`. If your levels give a side its army by a script instead of `gameLogic.setTeamName`, say which: `pageBuilder.addToList level.armyScripts faction_init`. An army of your own counts for the awards of the game as one of theirs: `pageBuilder.setValue career.army.ru mec`.
+**The names of your mod.** The map sorts vehicles by `vehicleHud.vehicleType` in their `.tweak`, else by their names: `pageBuilder.addToList vehicles.named buggy=jeep`. An army of your own counts for the awards of the game as one of theirs: `pageBuilder.setValue career.army.ru mec`.
 
 All names are in `ModernMenu\contents.con` beside `BF2.exe`. On the console of the game `pageBuilder.contents spawn` tells everything with "spawn" in its name, `pageBuilder.list` the blocks of the page on the screen, and `pageBuilder.outline 1` puts a frame around them.
 

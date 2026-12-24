@@ -42,6 +42,7 @@ double now();                                   // the clock of all this
 const Rules& told();                            // of the server that he is on; nothing at all on one that does not speak
 const std::vector<Number>& numbers();
 const Loss& loss();
+bool panel();                                   // what death() has beside his name is told
 const Death& death();                           // the last one, while killer() is told()
 Killer& killer();
 

@@ -69,6 +69,7 @@ A line that is written wrong stops nothing and is told in `OpenBF2.log`, below. 
 | `openbf2.spawn.flyIn` | 0, 1 | From there into the soldier, when he comes in |
 | `openbf2.spawn.weaponView` | 0, 1 | On that page, the thing of the kit that he has pressed stands before him in three dimensions |
 | `openbf2.combat.damageNumbers` | 0, 1 | Over whom he hits, how much it was; never without sv.hitIndicator |
+| `openbf2.combat.killerPanel` | 0, 1 | Who is killed reads who did it, with what, from how far, and how much life that one has left |
 | `openbf2.combat.killerView` | -1, 60 | Seconds that the dead may look at the one who has killed him; -1: until he is back |
 | `openbf2.kits.mixing` | 0, 3 | What may be exchanged in a kit that has no file in Menu/KitBuilder: 1 things of the same class of both armies, 2 of the same army, 3 of both |
 | `openbf2.kits.accessories` | 0, 1 | Sights, silencers and paint of Menu/Accessories on the weapons; a file there says so by itself |

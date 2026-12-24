@@ -15,7 +15,7 @@ of its tab: *This mod does not offer it. The mod has to write: openbf2.combat.ki
 | Bots return in waves | `aiSettings.spawnWaves` | `ai/AIDefault.ai` |
 | Healing, and how fast | `gameLogic.regenEnabled` | `GameLogicInit.con` |
 | Weather | `openbf2.weather.mode` | `openbf2.con`, or `openbf2_weather.con` of the level |
-| Kits, idle leader, wait counted from the death, unlockable weapons, look at the killer, numbers of a hit, battle plan, installations at a lost flag, range of the commander, cameras of the mates | `openbf2.kits.mixing`, `squads.idleLeader`, `kits.waitAfterDown`, `kits.unlocks`, `combat.killerView`, `combat.damageNumbers`, `command.plans`, `command.postsNeedFlag`, `command.range`, `command.cameras` | `openbf2.con` |
+| Kits, idle leader, wait counted from the death, unlockable weapons, card of the killer, look at the killer, numbers of a hit, battle plan, installations at a lost flag, range of the commander, cameras of the mates | `openbf2.kits.mixing`, `squads.idleLeader`, `kits.waitAfterDown`, `kits.unlocks`, `combat.killerPanel`, `combat.killerView`, `combat.damageNumbers`, `command.plans`, `command.postsNeedFlag`, `command.range`, `command.cameras` | `openbf2.con` |
 
 *Bot Brain* turns on each system of the bots that the mod has a line for, its navigation as well, and no other one.
 

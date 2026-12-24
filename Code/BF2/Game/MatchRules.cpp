@@ -49,7 +49,8 @@ const Offer& offer(Rule rule)
         { "lostFlag", 0, 0, 1, "openbf2.command.postsNeedFlag", kMod },
         { "commandRange", 0, 0, 5000, "openbf2.command.range", kMod },
         { "mateCameras", OverTheDish, OverTheDish, NeverWatching, "openbf2.command.cameras", kMod },
-        { "commander", -1, -1, 3, "aiSettings.commanderSystem", kBots } };
+        { "commander", -1, -1, 3, "aiSettings.commanderSystem", kBots },
+        { "killerPanel", 1, 0, 1, "openbf2.combat.killerPanel", kMod } };
     return offers[rule];
 }
 
@@ -114,7 +115,7 @@ int ofMod(Rule rule, const Defaults& mod)
     case KillerView: return said(one.line, 0.0) < 0.0 ? UntilBack : static_cast<int>(said(one.line, 0.0));
     case LostFlag: return said(one.line, 0.0) != 0.0 ? 0 : 1;
     case MateCameras: return said(one.line, 0.0) == 0.0 ? NeverWatching : said(one.line, 0.0) == 2.0 ? AlwaysWatching : OverTheDish;
-    case Kits: case IdleLeader: case WaitFrom: case Unlocks: case DamageNumbers: case Waves: case Plans: case CommandRange:
+    case Kits: case IdleLeader: case WaitFrom: case Unlocks: case KillerPanel: case DamageNumbers: case Waves: case Plans: case CommandRange:
         return static_cast<int>(said(one.line, 0.0));
     default: return one.standard;
     }
@@ -213,6 +214,7 @@ std::vector<Wanted> functionsOf(const Rules& rules)
             all.push_back({ id, value });
     };
     add(DamageNumbers, CombatDamageNumbers, rules[DamageNumbers]);
+    add(KillerPanel, CombatKillerPanel, rules[KillerPanel]);
     add(KillerView, CombatKillerView, rules[KillerView] == UntilBack ? -1.0 : rules[KillerView]);
     add(Plans, CommandPlans, rules[Plans]);
     add(WaitFrom, KitsWaitAfterDown, rules[WaitFrom]);
@@ -227,6 +229,7 @@ std::vector<Wanted> functionsOf(const Rules& rules)
     if (rules[Realistic])                       // no mark on a hit, no look at anybody
     {
         all.push_back({ CombatDamageNumbers, 0.0 });
+        all.push_back({ CombatKillerPanel, 0.0 });
         all.push_back({ CombatKillerView, 0.0 });
     }
     return all;

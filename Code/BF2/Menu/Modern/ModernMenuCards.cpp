@@ -145,11 +145,13 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
     const std::string objects = mapinfo::withRuns("GameModes/" + mode + "/" + std::to_string(size) + "/GamePlayObjects.con", files.level);
     const std::string init = files.level("Init.con");
     plan = mapinfo::planOf(objects, files.level("Heightdata.con"), init + "\n" + objects);
+    mapinfo::armiesOf(plan, init + "\n" + objects, files.game);
     legs.clear();
-    card.ranges = plan.ranges;
+    const std::string outside = mapinfo::outsideRuns(objects, files.game);
+    card.ranges = plan.ranges || mapinfo::planOf(outside, "", "").ranges;
     card.defaults = matchrules::defaultsOf(mapinfo::withRuns("openbf2.con", files.game) + "\n" + mapinfo::withRuns("GameLogicInit.con", files.game) + "\n"
                                            + mapinfo::withRuns("AI/AIDefault.ai", files.game) + "\n"
-                                           + files.level("openbf2_weather.con") + "\n" + init + "\n" + mapinfo::outsideRuns(objects, files.game) + "\n" + objects);
+                                           + files.level("openbf2_weather.con") + "\n" + init + "\n" + outside + "\n" + objects);
     if (card.defaults.bots < 0)
         card.defaults.bots = mode == "sp1" ? 16 : size;         // BFGame::getAISettingsFromGame
 

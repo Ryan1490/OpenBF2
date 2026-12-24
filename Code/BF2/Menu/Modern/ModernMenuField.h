@@ -114,7 +114,7 @@ private:
     Rml::String               m_wheelWho, m_wheelTarget, m_wheelAbout, m_wheelTitle, m_wheelKey, m_needle = "rotate(0deg)", m_needleSeen = "0";
     std::vector<ShownHit>     m_hits;
     Rml::String               m_lost, m_lostLeft = "0px", m_lostTop = "0px", m_lostSeen = "0";
-    bool                      m_killer = false, m_watches = false, m_may = false, m_mate = false, m_framed = false;
+    bool                      m_killer = false, m_killerCard = false, m_watches = false, m_may = false, m_mate = false, m_framed = false;
     Rml::String               m_killerName, m_killerAbout, m_killerLife, m_killerLeft, m_killerKey;
     ShownFight                m_got, m_gave;
     Rml::String               m_frameLeft = "0px", m_frameTop = "0px", m_frameWidth = "0px", m_frameHeight = "0px";

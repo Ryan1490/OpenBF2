@@ -240,6 +240,29 @@ void RendererD3D9::ReleaseGeometry(Rml::CompiledGeometryHandle geometry)
     delete reinterpret_cast<Geometry*>(geometry);
 }
 
+// Some mods draw the things of their kits as black shapes, for a light HUD: on these dark pages nobody would see them. Whether all that is there of this icon is black.
+static bool isBlackShape(const Rml::String& source, const D3DSURFACE_DESC& desc, const D3DLOCKED_RECT& locked)
+{
+    Rml::String path = source;
+    for (char& one : path)
+        one = one >= 'A' && one <= 'Z' ? static_cast<char>(one + 32) : one;
+    if (path.find("game:") == Rml::String::npos || path.find("icons") == Rml::String::npos)
+        return false;
+    UINT seen = 0;
+    for (UINT y = 0; y < desc.Height; ++y)
+    {
+        const unsigned char* p = static_cast<const unsigned char*>(locked.pBits) + y * locked.Pitch;
+        for (UINT x = 0; x < desc.Width; ++x, p += 4)
+            if (p[3] > 40)
+            {
+                if (p[0] > 40 || p[1] > 40 || p[2] > 40)
+                    return false;
+                ++seen;
+            }
+    }
+    return seen > 0 && seen < desc.Width * desc.Height / 10 * 9;
+}
+
 Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rml::String& source)
 {
     CreateTextureFromMemory load = imageLoader();
@@ -266,6 +289,7 @@ Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rm
     D3DLOCKED_RECT locked = {};
     if (!compressed && SUCCEEDED(texture->LockRect(0, &locked, nullptr, 0)))
     {
+        const bool black = isBlackShape(source, desc, locked);
         // Premultiply, as RmlUi expects.
         for (UINT y = 0; y < desc.Height; ++y)
         {
@@ -274,6 +298,8 @@ Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rm
             {
                 if (ground)
                     p[3] = 255;
+                if (black)
+                    p[0] = 228, p[1] = 220, p[2] = 214;     // as our words are
                 const unsigned a = p[3];
                 if (a == 255)
                     continue;

@@ -164,6 +164,7 @@ bool Field::start()
     model.Bind("killer", &m_killer);
     model.Bind("killerWatched", &m_watches);
     model.Bind("killerMay", &m_may);
+    model.Bind("killerCard", &m_killerCard);
     model.Bind("killerMate", &m_mate);
     model.Bind("killerFramed", &m_framed);
     model.Bind("killerName", &m_killerName);
@@ -271,6 +272,7 @@ void Field::tellKiller(const FieldKiller& now)
     put(m_killerKey, Rml::String(now.key), "killerKey");
     put(m_watches, now.watches, "killerWatched");
     put(m_may, now.may, "killerMay");
+    put(m_killerCard, now.card, "killerCard");
     put(m_mate, now.mate, "killerMate");
 }
 

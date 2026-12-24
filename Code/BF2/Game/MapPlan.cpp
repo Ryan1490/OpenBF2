@@ -20,23 +20,29 @@ namespace {
 
 const char kBlank[] = " \t\r\n\v\f";
 
+std::vector<std::string> wordsOf(const std::string& line)
+{
+    std::vector<std::string> words;
+    for (std::size_t at = line.find_first_not_of(kBlank); at != std::string::npos; at = line.find_first_not_of(kBlank, at))
+    {
+        const bool quoted = line[at] == '"';                    // a text of several words; up to the end where the mark is not closed
+        const std::size_t from = quoted ? at + 1 : at;
+        const std::size_t end = (std::min)(line.size(), quoted ? line.find('"', from) : line.find_first_of(kBlank, from));
+        words.push_back(line.substr(from, end - from));
+        at = quoted && end < line.size() ? end + 1 : end;
+        while (quoted && end == line.size() && !words.back().empty() && std::strchr(kBlank, words.back().back()))
+            words.back().pop_back();
+    }
+    return words;
+}
+
 // Calls `use` with the words of each line that is not a remark, the first one in lower case.
 template <class Use> void eachLine(const std::string& text, Use use)
 {
     std::istringstream lines(text);
     for (std::string line; std::getline(lines, line);)
     {
-        std::vector<std::string> words;
-        for (std::size_t at = line.find_first_not_of(kBlank); at != std::string::npos; at = line.find_first_not_of(kBlank, at))
-        {
-            const bool quoted = line[at] == '"';                // a text of several words; up to the end where the mark is not closed
-            const std::size_t from = quoted ? at + 1 : at;
-            const std::size_t end = (std::min)(line.size(), quoted ? line.find('"', from) : line.find_first_of(kBlank, from));
-            words.push_back(line.substr(from, end - from));
-            at = quoted && end < line.size() ? end + 1 : end;
-            while (quoted && end == line.size() && !words.back().empty() && std::strchr(kBlank, words.back().back()))
-                words.back().pop_back();
-        }
+        std::vector<std::string> words = wordsOf(line);
         if (words.size() < 2)
             continue;
         words[0] = lower(words[0]);
@@ -68,16 +74,6 @@ struct PlacedSpawner
 };
 
 std::vector<std::pair<std::string, std::string> > s_vehicles;       // a part of the name, and the kind
-std::vector<std::string> s_armyScripts, s_rangeScripts;
-
-bool isOneOf(const std::vector<std::string>& parts, const std::string& path)
-{
-    const std::string there = lower(path);
-    for (const std::string& part : parts)
-        if (!part.empty() && there.find(part) != std::string::npos)
-            return true;
-    return false;
-}
 
 double sizeOfArea(const std::vector<Place>& corners)
 {
@@ -93,7 +89,7 @@ double sizeOfArea(const std::vector<Place>& corners)
 
 } // anonymous namespace
 
-void callThem(const std::vector<std::string>& vehicles, const std::vector<std::string>& armyScripts, const std::vector<std::string>& rangeScripts)
+void callThem(const std::vector<std::string>& vehicles)
 {
     s_vehicles.clear();
     for (const std::string& one : vehicles)
@@ -102,12 +98,6 @@ void callThem(const std::vector<std::string>& vehicles, const std::vector<std::s
         if (is != std::string::npos && is != 0)
             s_vehicles.push_back(std::make_pair(lower(one.substr(0, is)), one.substr(is + 1)));
     }
-    s_armyScripts.clear();
-    for (const std::string& one : armyScripts)
-        s_armyScripts.push_back(lower(one));
-    s_rangeScripts.clear();
-    for (const std::string& one : rangeScripts)
-        s_rangeScripts.push_back(lower(one));
 }
 
 std::string kindOf(const std::string& vehicle)
@@ -159,6 +149,69 @@ std::string outsideRuns(const std::string& scripts, const std::function<std::str
             all += read(file.substr(at)) + "\n";
     });
     return all;
+}
+
+// The ifs of the console, in as far as such scripts have them: two words that are the same, or not.
+std::string runWith(const std::string& script, const std::vector<std::string>& arguments)
+{
+    struct Fork { bool outside, taken, now; };
+    std::vector<Fork> forks;
+    int remarks = 0;
+    std::string out;
+    std::istringstream lines(script);
+    for (std::string line; std::getline(lines, line);)
+    {
+        std::vector<std::string> words = wordsOf(line);
+        const std::string what = words.empty() ? std::string() : lower(words[0]);
+        if (what == "beginrem" || what == "endrem")
+            remarks = (std::max)(0, remarks + (what == "beginrem" ? 1 : -1));
+        if (what.empty() || remarks || what == "endrem" || what == "rem")
+            continue;
+        for (std::string& word : words)
+            if (word.size() == 6 && lower(word).compare(0, 5, "v_arg") == 0 && word[5] >= '1' && word[5] <= '8')
+                word = static_cast<std::size_t>(word[5] - '1') < arguments.size() ? arguments[word[5] - '1'] : std::string();
+        const bool differs = words.size() > 3 && (words[2] == "!=" || lower(words[2]) == "notequals");
+        const bool holds = words.size() > 3 ? (words[1] == words[3]) != differs : words.size() == 2 && std::atoi(words[1].c_str()) != 0;
+        const bool runs = forks.empty() || forks.back().now;
+        if (what == "if")
+            forks.push_back(Fork{ runs, runs && holds, runs && holds });
+        else if (what == "elseif" || what == "else")
+        {
+            if (forks.empty())
+                continue;
+            Fork& fork = forks.back();
+            fork.now = fork.outside && !fork.taken && (what == "else" || holds);
+            fork.taken = fork.taken || fork.now;
+        }
+        else if (what == "endif")
+        {
+            if (!forks.empty())
+                forks.pop_back();
+        }
+        else if (runs)
+        {
+            out += what;
+            for (std::size_t i = 1; i < words.size(); ++i)
+                out += " \"" + words[i] + "\"";
+            out += '\n';
+        }
+    }
+    return out;
+}
+
+void armiesOf(Plan& plan, const std::string& scripts, const std::function<std::string(const std::string&)>& read)
+{
+    eachLine(scripts, [&](const std::vector<std::string>& words) {
+        if (words[0] != "run" || words.size() < 3 || words[1].compare(0, 3, "../") != 0)
+            return;
+        const std::string::size_type begin = words[1].find_first_not_of("./");
+        if (begin == std::string::npos)
+            return;
+        const Plan told = planOf("", "", runWith(read(words[1].substr(begin)), std::vector<std::string>(words.begin() + 2, words.end())));
+        for (int team = 1; team <= 2; ++team)
+            if (plan.team[team].empty())
+                plan.team[team] = told.team[team];
+    });
 }
 
 std::string kindOfType(int vehicleHudType)
@@ -234,14 +287,6 @@ Plan planOf(const std::string& objects, const std::string& terrain, const std::s
         const int team = std::atoi(words[1].c_str());
         if (words[0] == "gamelogic.setteamname" && words.size() > 2 && (team == 1 || team == 2))
             plan.team[team] = words[2];
-        else if (words[0] == "run" && words.size() > 3 && (words[2] == "1" || words[2] == "2") && isOneOf(s_armyScripts, words[1]))
-        {
-            std::string side = words[3];
-            for (std::size_t i = 0; i < side.size(); ++i)
-                if (side[i] >= 'a' && side[i] <= 'z')
-                    side[i] = static_cast<char>(side[i] - 'a' + 'A');
-            plan.team[words[2] == "1" ? 1 : 2] = side;
-        }
     });
 
     std::map<std::string, Flag> flags;      // templates, by name in lower case
@@ -255,7 +300,7 @@ Plan planOf(const std::string& objects, const std::string& terrain, const std::s
     std::vector<int> areaFor;               // CombatArea.vehicles: 0 land, 1 sea, 2 air, 3 helicopters, 4 all, 5 both of the air
     eachLine(objects, [&](const std::vector<std::string>& words) {
         const std::string& what = words[0];
-        if (what == "weapontemplate.maxrange" || (what == "run" && isOneOf(s_rangeScripts, words[1])))
+        if (what == "weapontemplate.maxrange")
             plan.ranges = true;
         if (what == "objecttemplate.create" && words.size() > 2)
         {

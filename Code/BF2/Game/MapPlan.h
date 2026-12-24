@@ -59,7 +59,7 @@ struct Plan
     Place              middle;              // a square around the area, or around the flags, inside the terrain
     double             side;
     std::vector<Placed> placed;
-    bool               ranges;              // the layout runs a script of its own for the ranges of the bots' weapons
+    bool               ranges;              // it sets the reach of the bots' weapons
     std::string        team[3];             // of gameLogic.setTeamName; [0] is empty
 };
 
@@ -74,6 +74,12 @@ std::string withRuns(const std::string& path, const std::function<std::string(co
 // "Objects/mapsettings/bots_64.con".
 std::string outsideRuns(const std::string& scripts, const std::function<std::string(const std::string&)>& read);
 
+// The lines of a script that count when it runs with these arguments, which stand in them for v_arg1 and the others.
+std::string runWith(const std::string& script, const std::vector<std::string>& arguments);
+// The levels of some mods give a side its army by a script of the mod: run ../../Objects/faction_init.con 1 "ch". What gameLogic.setTeamName is told
+// there, for a side that these scripts have not named themselves; `read` takes "Objects/faction_init.con".
+void armiesOf(Plan& plan, const std::string& scripts, const std::function<std::string(const std::string&)>& read);
+
 // The tickets that gameLogic gives a side for `size` players, before the server's percentage: `scripts` is all that sets
 // them, in the order in which it runs. Co-operative always takes those of 16 players. Negative: not told.
 int ticketsOf(const std::string& scripts, const std::string& mode, int size, int team);
@@ -81,11 +87,9 @@ int ticketsOf(const std::string& scripts, const std::string& mode, int size, int
 // Each line of a script as it stands there: the command, and its words without their quotes. Comments are left out.
 void eachWords(const std::string& text, const std::function<void(const std::string& what, const std::vector<std::string>& with)>& line);
 
-// What a mod calls its things; contents.con of the pages says it, and a mod changes it there (docs/pages.md). `vehicles`: "tnk=tank", a part of the
-// name of a vehicle and its kind, the first that fits counts; "crate=" is none. The others are parts of the paths of scripts that a level runs:
-// run <script> <1 or 2> <army> gives a side its army, and one of `rangeScripts` sets how far the weapons reach. A dedicated server has no pages: it
-// knows a vehicle by the type in its own files.
-void callThem(const std::vector<std::string>& vehicles, const std::vector<std::string>& armyScripts, const std::vector<std::string>& rangeScripts);
+// What a mod calls its things; contents.con of the pages says it, and a mod changes it there (docs/pages.md): "tnk=tank", a part of the name of a
+// vehicle and its kind, the first that fits counts; "crate=" is none. A dedicated server has no pages: it knows a vehicle by the type in its own files.
+void callThem(const std::vector<std::string>& vehicles);
 
 // Out of the name of a vehicle, for those whose .tweak says nothing. Empty: a gun, a kit, a crate.
 std::string kindOf(const std::string& vehicle);

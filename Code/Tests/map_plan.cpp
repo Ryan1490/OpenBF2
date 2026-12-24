@@ -76,13 +76,10 @@ static const char kTaken[] =
 int main(int count, char** given)
 {
     const dice::hfe::pages::Contents& shipped = dice::hfe::pages::contents();
-    callThem(std::vector<std::string>(), std::vector<std::string>(), std::vector<std::string>());
-    check(kindOf("ustnk_m1a2").empty() && kindOf("ustnk_m1a2", "tank") == "tank" && planOf("", "", "run ../../Objects/faction_init.con 1 \"ch\"\n").team[1].empty()
-          && !planOf("run ../../../../../Objects/mapsettings/ranges_64.con\n", "", "").ranges, "without a list a name says nothing, and neither does a script");
-    // The two scripts are those of a mod: contents.con has none.
-    callThem(shipped.list("vehicles.named"), std::vector<std::string>(1, "Faction_Init"), std::vector<std::string>(1, "/ranges_"));
-    check(!planOf("ObjectTemplate.create ObjectSpawner a\n", "", "").ranges && planOf("run ../../../../../Objects/mapsettings/ranges_64.con\n", "", "").ranges
-          && planOf("weaponTemplate.maxRange 140\n", "", "").ranges, "whether a layout sets the reach of the weapons");
+    callThem(std::vector<std::string>());
+    check(kindOf("ustnk_m1a2").empty() && kindOf("ustnk_m1a2", "tank") == "tank", "without a list a name says nothing");
+    callThem(shipped.list("vehicles.named"));
+    check(!planOf("ObjectTemplate.create ObjectSpawner a\n", "", "").ranges && planOf("weaponTemplate.maxRange 140\n", "", "").ranges, "whether a layout sets the reach of the weapons");
     if (count > 3)
     {
         const Plan plan = planOf(whole(given[1]), whole(given[2]), whole(given[3]));
@@ -200,8 +197,22 @@ int main(int count, char** given)
 
     plan = planOf("Object.create CP\nObjectTemplate.create ControlPoint CP\nObject.create CP\nObject.absolutePosition 5/0/5\n", "", "");
     check(plan.flags.size() == 1 && plan.area.empty() && plan.side == 100.0 && plan.middle.x == 5.0, "no area, no terrain: around the flags");
-    plan = planOf("", "", "run ../../Objects/faction_init.con 1 \"ch\"\nrun ../../Objects/faction_init.con 2 \"us\"\n");
-    check(plan.team[1] == "CH" && plan.team[2] == "US", "the sides of an AIX level");
+    // A script of the mod gives a side its army, as AIX and Project Reality have it.
+    const std::string factions = "beginrem \nrun this 1 \"mec\"\nendrem\nif v_arg1 == 1\n\tgameLogic.setTeamFlag 0 \"flag_neutral\"\nendIf\n"
+                                 "if v_arg2 == \"mec\"\n\tgameLogic.setTeamName v_arg1 \"MEC\"\n\tif v_arg1 != 2\n\t\tgameLogic.setKit v_arg1 0 \"MEC_Specops\"\n\tendIf\n"
+                                 "elseIf v_arg2 == \"us\"\r\n\tgameLogic.setTeamName v_arg1 \"US\"\r\nelse\n\tgameLogic.setTeamName v_arg1 \"NOBODY\"\nendIf\nelse\nendIf\n";
+    check(runWith(factions, { "2", "us" }) == "gamelogic.setteamname \"2\" \"US\"\n" && runWith(factions, { "1", "mec" }).find("gamelogic.setkit \"1\" \"0\" \"MEC_Specops\"") != std::string::npos
+          && runWith(factions, { "2", "mec" }).find("setkit") == std::string::npos && runWith(factions, { "2" }).find("NOBODY") != std::string::npos && runWith("", {}).empty(),
+          "a script as it runs with its arguments");
+    std::string asks;
+    const auto reads = [&](const std::string& path) { asks += path + ";"; return factions; };
+    const char* const sides = "run ../../Objects/faction_init.con 1 \"mec\"\nrun ../../Objects/faction_init.con 2 \"us\"\nrun Sky.con 1 \"us\"\nrun ../ 1 \"us\"\n";
+    plan = Plan();
+    armiesOf(plan, sides, reads);
+    check(plan.team[1] == "MEC" && plan.team[2] == "US" && asks == "Objects/faction_init.con;Objects/faction_init.con;", "the sides of an AIX level");
+    plan = planOf("", "", "gameLogic.setTeamName 1 \"CH\"\n");
+    armiesOf(plan, sides, reads);
+    check(plan.team[1] == "CH" && plan.team[2] == "US", "what the level says itself goes before");
     plan = planOf("", "", "");
     check(plan.flags.empty() && plan.side == 0.0, "nothing at all");
 

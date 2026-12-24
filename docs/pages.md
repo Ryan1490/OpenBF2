@@ -141,8 +141,8 @@ of them and leaves the rest. A name that is not there, an item that a list canno
 Pages: Menu/Pages/mine.con(4): there is no list "option.tabs"; is it "options.tabs"? (pageBuilder.contents lists them)
 ```
 
-`vehicles.named` tells what a vehicle is by a part of its name, for those whose files have no `vehicleHud.vehicleType`; `level.armyScripts` and `level.rangeScripts` name scripts that a mod's levels run instead of `gameLogic.setTeamName` and
-`weaponTemplate.maxRange`; `career.army.<army>` says as which of the four armies of the original awards one counts.
+`vehicles.named` tells what a vehicle is by a part of its name, for those whose files have no `vehicleHud.vehicleType`; `career.army.<army>` says as which of the four armies of the original awards one counts. The army of a side and the reach of the
+weapons need no name: the card reads the scripts of the mod that a level runs, `run ../../Objects/faction_init.con 1 "ch"`, as the game does.
 
 Some have room for names of the mod's own: a kind of vehicle (`setValue vehicle.submarine.icon ...` and `addToList vehicles submarine`), a place on a weapon (`spot.drum.up`), and a line on the page of a match with whatever the
 console is told for it ([match-rules.md](match-rules.md#lines-of-a-mods-own)).

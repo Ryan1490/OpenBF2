@@ -25,6 +25,7 @@ FRENCH = {
     'spawn.flyIn': "De là jusque dans le soldat, à l'arrivée",
     'spawn.weaponView': "Sur cet écran, l'arme choisie en trois dimensions",
     'combat.damageNumbers': 'Les dégâts infligés, au-dessus de la cible ; jamais sans `sv.hitIndicator`',
+    'combat.killerPanel': "Un mort lit qui l'a tué, avec quoi, de quelle distance et la vie qui lui reste : c'est une information sur l'ennemi",
     'combat.killerView': "Secondes pendant lesquelles un mort peut regarder qui l'a tué ; -1 : jusqu'à son retour",
     'kits.mixing': "Ce qui s'échange dans un kit sans fichier dans `Menu/KitBuilder` : 1 même classe des deux armées, 2 même armée, 3 les deux armées",
     'kits.accessories': "Viseurs, silencieux et camouflages de `Menu/Accessories` ; un fichier là-bas suffit",

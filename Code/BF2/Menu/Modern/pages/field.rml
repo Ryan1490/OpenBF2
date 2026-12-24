@@ -40,7 +40,7 @@
 		<div id="killerFrame" data-if="killerFramed" data-style-left="frameLeft" data-style-top="frameTop" data-style-width="frameWidth" data-style-height="frameHeight">
 			<div class="corner tl"></div><div class="corner tr"></div><div class="corner bl"></div><div class="corner br"></div>
 		</div>
-		<div id="killerCard">
+		<div id="killerCard" data-if="killerCard">
 			<div class="killerPart">
 				<div class="killerCap" data-if="!killerMate">{{ 'killer.by' | t }}</div><div class="killerCap" data-if="killerMate">{{ 'killer.byMate' | t }}</div>
 				<div class="killerBig">{{killerName}}</div><div class="killerSoft">{{killerAbout}}</div><div class="killerSoft">{{killerLife}}</div>

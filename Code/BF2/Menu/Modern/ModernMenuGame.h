@@ -464,6 +464,7 @@ struct FieldKiller                          // who has killed him
 {
     bool shown = false;
     bool may = false, watches = false;      // his key takes him there; he is there
+    bool card = true;                       // and the server tells the rest of this
     int  left = -1;                         // seconds that he may still look; -1: until he is back
     std::string name, kit, squad;
     bool mate = false;                      // of his own side
