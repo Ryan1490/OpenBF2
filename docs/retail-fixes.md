@@ -3365,3 +3365,15 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Applies to:** Client and server; all platforms.
 - **Retail clients:** They no longer hear that a player has entered his own body.
 - **Source:** `Code/BF2/Game/GameServer/GameServer.cpp`, `Code/BF2/Game/GameClient/GameClient.cpp`, `Code/BF2/Game/GameLogic/GameLogic.cpp`
+
+### A cluster route does not bite its own tail
+
+- **Retail:** The coarse path search keeps one node for each cluster, whichever portal the route came in by. A route that leaves a cluster
+  and comes back by a portal nearer to the goal looks cheaper, so the cluster becomes the child of its own child
+  (`ClusterNodeManager::updateNode`). `checkHeritage` then ends the server with "Circular heritage for ..." when the ring has at most ten
+  clusters. It does not see a longer one, and `buildPath` would follow that for ever.
+- **OpenBF2:** A cluster that the route already went through keeps the way it was first reached by.
+- **Seen:** Berezan_Island of AIX, 16 players, bots, five seconds into the game.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterNodeManager.cpp`
