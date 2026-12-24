@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] docs/mod-functions.md. See FunctionBook.h.
 #include "FunctionBook.h"
+#include "../../Core/NearWord.h"
 
 #include <algorithm>
 #include <cmath>
@@ -26,25 +27,6 @@ std::string shown(double value)
     return out.str();
 }
 
-// How many letters are to be changed, added, taken out or swapped with their neighbour.
-int apart(const std::string& a, const std::string& b)
-{
-    std::vector<std::vector<int> > row(a.size() + 1, std::vector<int>(b.size() + 1));
-    for (std::size_t i = 0; i <= a.size(); ++i)
-        for (std::size_t k = 0; k <= b.size(); ++k)
-        {
-            if (!i || !k)
-            {
-                row[i][k] = static_cast<int>(i + k);
-                continue;
-            }
-            row[i][k] = (std::min)((std::min)(row[i - 1][k], row[i][k - 1]) + 1, row[i - 1][k - 1] + (a[i - 1] != b[k - 1] ? 1 : 0));
-            if (i > 1 && k > 1 && a[i - 1] == b[k - 2] && a[i - 2] == b[k - 1])
-                row[i][k] = (std::min)(row[i][k], row[i - 2][k - 2] + 1);
-        }
-    return row[a.size()][b.size()];
-}
-
 } // anonymous namespace
 
 const std::vector<Function>& all()
@@ -68,19 +50,10 @@ int named(const std::string& name)
 
 std::string nearest(const std::string& name)
 {
-    const std::string low = lowered(name);
-    std::string best;
-    int least = (std::max)(1, static_cast<int>(low.size()) / 5) + 1;          // one letter in five, more is another word
+    std::vector<std::string> names;
     for (const Function& one : all())
-    {
-        const int away = apart(low, lowered(one.name));
-        if (away < least)
-        {
-            least = away;
-            best = one.name;
-        }
-    }
-    return best;
+        names.push_back(one.name);
+    return nearWord(name, names, (std::max)(1, static_cast<int>(name.size()) / 5));        // one letter in five, more is another word
 }
 
 Book::Book() { settle(); }

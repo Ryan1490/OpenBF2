@@ -28,6 +28,7 @@
 #include "../Objects/IPlayerControlObjectTemplate.h"
 #include "../Objects/VehicleHudCompTemplate.h"
 #include "../Functions/FunctionEngine.h"
+#include "../Functions/ModLog.h"
 #include "../Pages/PageContents.h"
 
 #include <algorithm>
@@ -111,7 +112,7 @@ bool ready()
         readRules(text, s.rules, complaints);
         readBook(text, s.book, complaints);
         for (const std::string& complaint : complaints)
-            std::fprintf(stderr, "Career: %s, %s\n", kRules, complaint.c_str());
+            modlog::wrong("Career: %s, %s", kRules, complaint.c_str());
     }
     const std::string profile = profileNow();
     if (profile == s.profile)

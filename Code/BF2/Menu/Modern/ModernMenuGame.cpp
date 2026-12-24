@@ -58,6 +58,7 @@
 #include "../../Game/MapList.h"
 #include "../../Game/MapPictures.h"
 #include "../../Game/MapPlan.h"
+#include "../../Game/Functions/ModLog.h"
 #include "../../Game/Functions/FunctionEngine.h"
 #include "../../Game/Pages/PageContents.h"
 #include "../../Game/Pages/PagesEngine.h"
@@ -287,7 +288,7 @@ bool hasLayout(const std::string& level, const std::string& mode, int size)
 void complain(const std::string& file, const std::vector<std::string>& complaints)
 {
     for (std::size_t i = 0; i < complaints.size(); ++i)
-        std::fprintf(stderr, "Maps: %s, %s: not understood, left out\n", file.c_str(), complaints[i].c_str());
+        dice::hfe::modlog::wrong("Maps: %s, %s: not understood, left out", file.c_str(), complaints[i].c_str());
 }
 
 std::string gameFile(const std::string& path)
@@ -943,8 +944,7 @@ public:
                         continue;
                     if (!hasLayout(map.path, one.name, type.players))
                     {
-                        std::fprintf(stderr, "Maps: %s says %s for %d players, which is not in its server.zip: left out\n",
-                                     map.path.c_str(), one.name.c_str(), type.players);
+                        dice::hfe::modlog::wrong("Maps: %s says %s for %d players, which is not in its server.zip: left out", map.path.c_str(), one.name.c_str(), type.players);
                         continue;
                     }
                     if (row.mode != modernmenu::kCoop)
@@ -954,8 +954,7 @@ public:
                     if (botsPlay(map.path, row.mode, type.players))
                         coop.sizes.push_back(type.players);
                     else
-                        std::fprintf(stderr, "Maps: %s says that bots play %s for %d players, but has no strategic areas there: no bots\n",
-                                     map.path.c_str(), one.name.c_str(), type.players);
+                        dice::hfe::modlog::wrong("Maps: %s says that bots play %s for %d players, but has no strategic areas there: no bots", map.path.c_str(), one.name.c_str(), type.players);
                 }
                 if (!row.sizes.empty())
                     others.push_back(row);

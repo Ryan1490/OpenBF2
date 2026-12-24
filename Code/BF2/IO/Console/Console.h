@@ -26,6 +26,9 @@ namespace io {
 class ConsoleCompiler;
 class GameInput;
 
+// [CHOSEN, not recovered] docs/mod-functions.md. Told of each line of a script once it has been carried out; retail throws away what is wrong with it. 0: nobody listens.
+extern void (*scriptLineHeard)(const std::string& line, bool refused, const std::string& why);
+
 // Shared console interface. Preserve all declarations in this order so retail plugins dispatch to the correct slots.
 class Console
 {

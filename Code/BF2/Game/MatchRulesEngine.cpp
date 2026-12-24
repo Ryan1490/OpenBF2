@@ -2,6 +2,7 @@
 #include "MatchRulesEngine.h"
 
 #include "Functions/FunctionEngine.h"
+#include "Functions/ModLog.h"
 #include "GameServer/ServerInfo.h"
 #include "GameServer/ServerSettings.h"
 #include "GeneralSettings.h"
@@ -81,7 +82,12 @@ void run(const std::vector<std::string>& lines)
         std::string answer;
         io::mainConsole->executeLine(line + "\n", answer, false, false, false, false, true);
         if (!answer.empty())
-            std::fprintf(stderr, "MatchRules: %s: %s\n", line.c_str(), answer.c_str());
+        {
+            if (answer[answer.size() - 1] == '!')           // the console's own words when a line did nothing
+                modlog::wrong("MatchRules: %s: %s", line.c_str(), answer.c_str());
+            else
+                std::fprintf(stderr, "MatchRules: %s: %s\n", line.c_str(), answer.c_str());
+        }
     }
 }
 

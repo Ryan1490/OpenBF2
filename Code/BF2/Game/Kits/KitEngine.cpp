@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See KitEngine.h.
 #include "KitEngine.h"
 #include "../Command/CommandServer.h"
+#include "../Functions/ModLog.h"
 #include "KitContents.h"
 #include "WeaponRays.h"
 #include "WeaponVariants.h"
@@ -131,10 +132,10 @@ void list()
             if (!text.empty() && readFile(text, file, complaints))
                 s_files[kit.name] = file;
             for (const std::string& complaint : complaints)
-                std::fprintf(stderr, "Kits: %s, %s\n", path.c_str(), complaint.c_str());
+                modlog::wrong("Kits: %s, %s", path.c_str(), complaint.c_str());
             for (const Offer& offer : file.offers)
                 if (!templateOf(offer.item))
-                    std::fprintf(stderr, "Kits: %s, %s is not in this mod: left out\n", path.c_str(), offer.item.c_str());
+                    modlog::wrong("Kits: %s, %s is not in this mod: left out", path.c_str(), offer.item.c_str());
         }
 }
 

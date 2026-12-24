@@ -2,6 +2,7 @@
 #include "WeaponVariants.h"
 
 #include "../Objects/GeometryPartAccess.h"
+#include "../Functions/ModLog.h"
 #include "../Objects/ObjectLayoutAccess.h"
 #include "../Objects/IItemTemplate.h"
 #include "../Objects/IObjectTemplate.h"
@@ -207,7 +208,7 @@ const Rack& rack()
         std::vector<std::string> complaints;
         readAccessories(textOfFile("Menu/Accessories/" + name), s_rack, complaints);
         for (const std::string& complaint : complaints)
-            std::fprintf(stderr, "Accessories: Menu/Accessories/%s, %s\n", name.c_str(), complaint.c_str());
+            modlog::wrong("Accessories: Menu/Accessories/%s, %s", name.c_str(), complaint.c_str());
     }
     if (!s_rack.accessories.empty())
         std::fprintf(stderr, "Accessories: %u in %u files\n", static_cast<unsigned int>(s_rack.accessories.size()), static_cast<unsigned int>(names.size()));
@@ -365,7 +366,7 @@ std::vector<Shining> dotsFor(const world::IObjectTemplate* weapon)
     {
         if (!io::fileManager->fileExists(told.texture))
         {
-            std::fprintf(stderr, "Accessories: %s is not there, so it is not seen in the sight of %s\n", told.texture.c_str(), weapon->getName().c_str());
+            modlog::wrong("Accessories: %s is not there, so it is not seen in the sight of %s", told.texture.c_str(), weapon->getName().c_str());
             continue;
         }
         Shining one = {};
@@ -391,7 +392,7 @@ std::vector<Shining> dotsFor(const world::IObjectTemplate* weapon)
     if (viewWith(rack(), what.weapon, what.with, view, what.mesh) && view.night)
     {
         if (all.empty())
-            std::fprintf(stderr, "Accessories: %s has a view for the night, but no dot that says where its glass is\n", weapon->getName().c_str());
+            modlog::wrong("Accessories: %s has a view for the night, but no dot that says where its glass is", weapon->getName().c_str());
         else
         {
             SightDot& first = all[0].dot;

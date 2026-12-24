@@ -4,6 +4,7 @@
 #if !DEDICATED
 
 #include "MusicEngine.h"
+#include "../Functions/ModLog.h"
 
 #include "../GraphicsSettingsEngine.h"
 #include "../Main/BF2Engine.h"
@@ -63,7 +64,7 @@ void read()
     std::vector<std::string> wrong;
     s.book = readBook(text, &wrong);
     for (const std::string& line : wrong)
-        std::fprintf(stderr, "Music: %s, line %s\n", kRules, line.c_str());
+        modlog::wrong("Music: %s, line %s", kRules, line.c_str());
 }
 
 // What the player has chosen for the music of our pages; that of the menu and of the loading page is as loud as he has it in the game.

@@ -4,6 +4,7 @@
 #include "WeatherSound.h"
 
 #include "WeatherEngine.h"
+#include "../Functions/ModLog.h"
 #include "WeatherGround.h"
 
 #include "../Objects/IObjectTemplate.h"
@@ -85,7 +86,7 @@ std::string present(const std::string& files)
             found += (found.empty() ? "" : ",") + name;
         else if (name.compare(0, 16, "shaders/openbf2_") != 0)
         {
-            std::fprintf(stderr, "Weather: there is no %s\n", name.c_str());
+            modlog::wrong("Weather: there is no %s", name.c_str());
             std::fflush(stderr);
         }
     }

@@ -102,7 +102,7 @@ public:
     bool LogMessage(Rml::Log::Type type, const Rml::String& message) override
     {
         if (type == Rml::Log::LT_ERROR || type == Rml::Log::LT_WARNING || type == Rml::Log::LT_ASSERT)
-            m_backend.log(message);
+            m_backend.wrong(message);
         return true;
     }
 
@@ -588,7 +588,7 @@ public:
         const dice::hfe::pages::Page page = dice::hfe::pages::arranged(rml, name, m_shape, m_names, *m_book, [this](const std::string& text) { return words(text); }, m_outlined,
             [this](const std::string& node, double& wide, double& high) { return m_game.hudGroup(node, wide, high); }, m_backend.layout(), m_arranges);
         for (const std::string& complaint : page.complaints)
-            m_backend.log("Menu/Pages: " + complaint);
+            m_backend.wrong("Menu/Pages: " + complaint);
         if (page.text == rml)
             return;
         // "$accent" in what the mod says is a colour of the style, as in our own sheets
@@ -1765,7 +1765,7 @@ private:
                 beginToArrange();
         }
         else if (!m_missing)
-            m_backend.log(file + " cannot be read");
+            m_backend.wrong(file + " cannot be read");
         m_missing = !m_document;
         m_arranges = false;
         m_nextRefresh = 0;
@@ -1801,6 +1801,12 @@ private:
         m_worn = styleNamed(m_style) ? *styleNamed(m_style) : Style();
         if (!chosen)
             m_worn.read(lines + "\n" + (m_book ? m_book->look() : std::string()));
+        for (const dice::hfe::pages::Line& line : m_book ? m_book->lines() : std::vector<dice::hfe::pages::Line>())
+        {
+            const std::string meant = line.command == "setColor" ? Style::nearColour(line.words[0]) : std::string();
+            if (!meant.empty())                 // another name can be one of the mod's own, for its own sheets
+                m_backend.wrong(line.where + ": pageBuilder.setColor: there is no " + line.words[0] + " in our pages; did you mean " + meant + "?");
+        }
         m_worn.setPalette(wanted.palette);
         for (const auto& colour : wanted.colours)
             m_worn.setColour(colour.first, colour.second);
@@ -1874,7 +1880,7 @@ private:
                 continue;
             m_styleFonts[key] = loadFont("game:" + font.file, font.bold ? Rml::Style::FontWeight::Bold : Rml::Style::FontWeight::Normal, font.family.c_str(), false);
             if (!m_styleFonts[key])
-                m_backend.log("Menu/Pages: no font can be read from " + font.file);
+                m_backend.wrong("Menu/Pages: no font can be read from " + font.file);
         }
     }
 
