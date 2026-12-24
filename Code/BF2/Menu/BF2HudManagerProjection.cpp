@@ -161,7 +161,7 @@ Vec3 BF2HudManager::screenToWorld(Vec2 position)
     const float nearPlane = scene->getNearPlane();
     const Vec3 normalized = {screenCoordinate(position.x, halfWidth),
                             screenCoordinate(position.y, -halfHeight), nearPlane};
-    Mat4 projection(*scene->getProjectionMatrixPtr());
+    Mat4 projection(dx9rend::projectionOfDirect3D9(*scene->getProjectionMatrixPtr()));     // [CHOSEN, not recovered]
     const Mat4 source(projection);
     fullInvert(source, projection);
     const Vec3 cameraPoint = affineInOrder(projection, normalized, 2, 1, 0);
