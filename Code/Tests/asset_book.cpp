@@ -107,7 +107,22 @@ void dials()
         const AssetSheet own = *plain.find("artillery"), looks = *plain.find("drone");
         check(own.dials.size() == 3 && own.dials[0].name == "shells" && own.dials[0].notches.size() == 2 && near(valueOf(own, none, "shells", 24.0f), 15)
               && near(valueOf(own, none, "radius", 50.0f), 60) && placesOf(own.dials[1]) == 7, "which stands there instead of ours, and the others stay");
-        check(looks.dials.size() == 3 && looks.dials[1].name == "duration" && near(looks.dials[1].own, 50) && near(valueOf(looks, none, "duration", 35.0f), 50), "one is taken away; another begins at what the mod has written");
+        check(looks.dials.size() == 4 && looks.dials[2].name == "duration" && near(looks.dials[2].own, 50) && near(valueOf(looks, none, "duration", 35.0f), 50), "one is taken away; another begins at what the mod has written");
+        // Along a way: Route.h
+        check(canRoute(drone) && !canRoute(his) && !canRoute(*plain.find("scan")) && wordOf(drone, none, "path", "") == "still", "a drone can fly along a way, and stays where it is until somebody says so");
+        const std::vector<int> about = { 0, 2 };
+        check(drone.dials[1].name == "path" && wordOf(drone, about, "path", "") == "back" && near(reloadOf(drone, about, 60.0f), 78.0f) && near(reloadOf(drone, stillOf(drone, about), 60.0f), 60.0f)
+              && stillOf(drone, about)[0] == 0 && stillOf(drone, none).size() == 2, "it costs something, and nothing without a way");
+        check(stillOf(his, { 4 }) == std::vector<int>(1, 4), "what has no such dial stands as it did");
+        plain.read("commandAsset.edit drone\ncommandAsset.noChoice path\ncommandAsset.speed 35\n", "map.con");
+        check(plain.finish().empty() && !canRoute(*plain.find("drone")) && near(valueOf(*plain.find("drone"), none, "speed", 22.0f), 35), "a map takes that away, or says how fast it is");
+        plain.read("commandAsset.edit drone\ncommandAsset.path loop\n", "map.con");
+        check(plain.finish().empty() && canRoute(*plain.find("drone")) && wordOf(*plain.find("drone"), none, "path", "") == "loop", "or has it always fly along one");
+        AssetSheet heard;
+        check(readTold(tellOf(*plain.find("drone")), heard) && canRoute(heard) && near(heard.speed, 35) && heard.path == "loop", "and a player is told of that");
+        AssetBook odd;
+        odd.read("commandAsset.edit drone\ncommandAsset.speed 1\ncommandAsset.speed 900\ncommandAsset.path sideways\ncommandAsset.edit crate\ncommandAsset.speed 40\ncommandAsset.path back\n", "bad.con");
+        check(odd.finish().size() == 5 && odd.find("drone")->speed < 0.0f, "how fast a drone can be is not how fast a shell can be, and a crate has neither");
         AssetBook wrong;
         wrong.read("commandAsset.edit artillery\ncommandAsset.range radius 90 30 10\ncommandAsset.range radius 0 1000 1\ncommandAsset.range colour 1 5 1\ncommandAsset.range shells 1 5\n"
                    "commandAsset.range shells 1 5 1 x0 x2\n", "bad.con");
@@ -396,7 +411,7 @@ void flying()
         std::printf("  %s\n", line.c_str());
     check(said.empty(), "nothing is wrong with what flies");
     const AssetSheet& jammer = of(book, "jammer");
-    const std::vector<int> none, chosen = { 3, 2, 11, 2 };
+    const std::vector<int> none, chosen = { 3, 0, 2, 11, 2 };
     check(jammer.kind == KindJam && jammer.needs == "uav" && jammer.group == "uav" && of(book, "drone").group == "uav" && of(book, "scan").group.empty(), "one trailer, one drone in the air");
     check(wordOf(jammer, none, "effect", "") == "both" && wordOf(jammer, chosen, "effect", "") == "cover" && wordOf(jammer, chosen, "targets", "") == "ground", "its dials have words");
     check(near(valueOf(jammer, none, "radius", 0.0f), 100.0f) && near(valueOf(jammer, chosen, "radius", 0.0f), 150.0f) && near(valueOf(jammer, chosen, "duration", 0.0f), 20.0f), "and numbers");
@@ -407,9 +422,9 @@ void flying()
     check(wordOf(eye, none, "targets", "all") == "foot-air" && wordOf(eye, none, "measure", "radar") == "radar" && wordOf(of(book, "drone"), none, "measure", "radar") == "original", "what is written, else what the engine has");
 
     AssetSheet read;
-    check(readTold(tellOf(jammer), read) && read.kind == KindJam && read.dials.size() == 4 && near(read.follow, 1.5f) && read.name == "command.asset.jammer", "a player is told of it");
+    check(readTold(tellOf(jammer), read) && read.kind == KindJam && read.dials.size() == 5 && near(read.follow, 1.5f) && read.speed < 0.0f && canRoute(read) && read.name == "command.asset.jammer", "a player is told of it");
     check(readTold(tellOf(of(book, "drone")), read) && near(read.follow, 1.5f) && readTold(tellOf(of(book, "scan")), read) && read.follow < 0.0f, "one that stays says so");
-    const std::vector<int> cheap = { 0, 1, 0, 0 };
+    const std::vector<int> cheap = { 0, 0, 1, 0, 0 };
     check(near(reloadOf(jammer, cheap, 60.0f), 25.0f), "and there is always a time without it");
 
     AssetBook less;
@@ -472,7 +487,7 @@ void menAndShips()
     ours.read(paradropText(), "the engine");
     check(ours.finish().empty(), "the dials of the engine are understood");
     const std::vector<int> stands;
-    check(of(ours, "artillery").dials.size() == 3 && of(ours, "drone").dials.size() == 4 && of(ours, "scan").dials.size() == 1 && of(ours, "crate").dials.size() == 1
+    check(of(ours, "artillery").dials.size() == 3 && of(ours, "drone").dials.size() == 5 && of(ours, "scan").dials.size() == 1 && of(ours, "crate").dials.size() == 1
               && of(ours, "vehicle").dials.size() == 1 && of(ours, "paradrop").dials.size() == 4, "each of them has some");
     for (const char* const id : { "artillery", "drone", "scan", "crate", "vehicle" })
         check(near(reloadOf(of(ours, id), stands, 100.0f, 0.0f, 1.0f), 100.0f), "where they stand at first, it is the original");
@@ -482,7 +497,7 @@ void menAndShips()
     const int ten = placeOf(down.dials[0], 10.0f), low = placeOf(down.dials[2], 120.0f);
     check(near(valueOf(down, stands, "places", 1.0f), 6.0f) && near(valueOf(down, { ten, -1, low }, "height", 1.0f), 120.0f) && near(valueOf(down, { ten, -1, low }, "places", 1.0f), 10.0f)
               && near(reloadOf(down, stands, 0.0f), 180.0f) && near(reloadOf(down, { ten }, 0.0f), 180.0f * (1.0f + 1.4f * 4.0f / 10.0f)), "the paradrop");
-    const std::vector<int> cone = { 1, -1, -1, 2 };
+    const std::vector<int> cone = { 1, -1, -1, -1, 2 };
     check(wordOf(of(ours, "drone"), stands, "targets", "") == "all" && wordOf(of(ours, "drone"), cone, "targets", "") == "ground" && wordOf(of(ours, "drone"), cone, "mode", "") == "cone", "what the drone looks for, and how");
 
     ours = AssetBook();

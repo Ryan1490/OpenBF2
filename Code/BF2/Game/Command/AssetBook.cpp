@@ -40,6 +40,7 @@ const Number kNumbers[] = {
     { "delay",      &AssetSheet::delay,      0, 60,   kFalls | kMen | kShip },
     { "angle",      &AssetSheet::angle,      10, 90,  kStrike },
     { "speed",      &AssetSheet::speed,      20, 1000, kStrike | kShip },
+    { "speed",      &AssetSheet::speed,      3, 200,  kFlies },
     { "height",     &AssetSheet::height,     0, 2000, of(KindDrop) | kStrike | kMen | kShip },
     { "count",      &AssetSheet::count,      1, 16,   of(KindDrop) },
     { "life",       &AssetSheet::life,       5, 3600, of(KindDrop) },
@@ -65,6 +66,7 @@ const Choice kChoices[] = {
     { "share",   &AssetSheet::share,   kLooks,      "commander, squad or team" },
     { "measure", &AssetSheet::measure, kLooks,      "radar or original" },
     { "mode",    &AssetSheet::mode,    kLooks,      "sweep, cone, pulse or steady" },
+    { "path",    &AssetSheet::path,    kFlies,      "still, once, back or loop" },
     { "who",     &AssetSheet::who,     kMen,        "squad or team" },
     { "gunner",  &AssetSheet::gunner,  kShip,       "commander, auto or none" },
 };
@@ -72,7 +74,7 @@ bool isChoice(const std::string& of, const std::string& word)
 {
     return of == "effect" ? jam::effectOf(word) != 0 : of == "targets" ? jam::whoOf(word) != 0
          : of == "share" ? word == "commander" || word == "squad" || word == "team" : of == "who" ? word == "squad" || word == "team"
-         : of == "gunner" ? word == "commander" || word == "auto" || word == "none"
+         : of == "gunner" ? word == "commander" || word == "auto" || word == "none" : of == "path" ? word == "still" || route::endOf(word) != route::Still
          : of == "mode" ? word == "sweep" || word == "cone" || word == "pulse" || word == "steady" : word == "radar" || word == "original";
 }
 
@@ -344,14 +346,20 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
         if (what == one.name)
         {
             float read = 0.0f;
+            why.clear();
             if (!(one.kinds & of(sheet.kind)))
-                why = "it has none" + kind;
-            else if (!number(first, read) || read < one.least || read > one.most)
+            {
+                why = "it has none" + kind;         // unless there is another line of that name for this kind
+                continue;
+            }
+            if (!number(first, read) || read < one.least || read > one.most)
                 why = "a number from " + shortest(one.least) + " to " + shortest(one.most);
             else
                 sheet.*one.field = read;
             return why.empty();
         }
+    if (!why.empty())
+        return false;
     for (const Word& one : kWords)
         if (what == one.name)
         {
@@ -770,6 +778,18 @@ std::string wordOf(const AssetSheet& sheet, const std::vector<int>& notches, con
     return otherwise;
 }
 
+std::vector<int> stillOf(const AssetSheet& sheet, std::vector<int> notches)
+{
+    for (std::size_t i = 0; i < sheet.dials.size(); ++i)
+        for (std::size_t j = 0; sheet.dials[i].name == "path" && j < sheet.dials[i].notches.size(); ++j)
+            if (sheet.dials[i].notches[j].name == "still")
+            {
+                notches.resize((std::max)(notches.size(), i + 1), -1);
+                notches[i] = static_cast<int>(j);
+            }
+    return notches;
+}
+
 const char* dialsText()
 {
     return "commandAsset.edit artillery\n"
@@ -782,6 +802,11 @@ const char* dialsText()
            "commandAsset.choice mode pulse x0.8\n"
            "commandAsset.choice mode steady x2\n"
            "commandAsset.start mode sweep\n"
+           "commandAsset.choice path still x1\n"
+           "commandAsset.choice path once x1.3\n"
+           "commandAsset.choice path back x1.3\n"
+           "commandAsset.choice path loop x1.3\n"
+           "commandAsset.start path still\n"
            "commandAsset.range radius 40 300 10 x0.5 x2.6\n"
            "commandAsset.range duration 10 90 5 x0.5 x2.4\n"
            "commandAsset.choice targets all x1\n"
@@ -817,6 +842,11 @@ const char* jammerText()
            "commandAsset.choice effect cover x1.2\n"
            "commandAsset.choice effect decoys x1.3\n"
            "commandAsset.start effect both\n"
+           "commandAsset.choice path still x1\n"
+           "commandAsset.choice path once x1.3\n"
+           "commandAsset.choice path back x1.3\n"
+           "commandAsset.choice path loop x1.3\n"
+           "commandAsset.start path still\n"
            "commandAsset.choice targets all x1\n"
            "commandAsset.choice targets foot x0.8\n"
            "commandAsset.choice targets ground x0.8\n"
@@ -901,7 +931,7 @@ void spread(int number, int all, float radius, unsigned int lot, float& x, float
 std::string tellOf(const AssetSheet& sheet)
 {
     std::string line = safe(sheet.id) + "|" + std::to_string(sheet.kind) + "|" + std::to_string((sheet.standard ? 1 : 0) + (sheet.removed ? 2 : 0) + 4 * sheet.from) + "|" + shortest(sheet.radius)
-        + "|" + shortest(sheet.delay) + "|" + shortest(sheet.order) + "|" + shortest(sheet.duration) + "|" + shortest(sheet.reloadTime) + "|" + safe(sheet.needs) + "|" + safe(sheet.name) + "|" + safe(sheet.hint) + "|" + safe(sheet.icon) + "|" + shortest(sheet.follow);
+        + "|" + shortest(sheet.delay) + "|" + shortest(sheet.order) + "|" + shortest(sheet.duration) + "|" + shortest(sheet.reloadTime) + "|" + safe(sheet.needs) + "|" + safe(sheet.name) + "|" + safe(sheet.hint) + "|" + safe(sheet.icon) + "|" + shortest(sheet.follow) + "|" + shortest(sheet.speed) + "|" + safe(sheet.path);
     for (const Dial& dial : sheet.dials)
     {
         line += "|" + safe(dial.name) + "|" + std::to_string(dial.start) + "|" + std::to_string(dial.notches.size());
@@ -918,9 +948,9 @@ bool readTold(const std::string& line, AssetSheet& sheet)
     const std::vector<std::string> fields = fieldsOf(line);
     AssetSheet one;
     float kind = 0.0f, flags = 0.0f;
-    if (fields.size() < 14 || fields.back() != "." || !isName(fields[0], 16) || !number(fields[1], kind) || kind < 0.0f || kind >= kAssetKinds || !number(fields[2], flags) || flags < 0.0f || flags > 11.0f
+    if (fields.size() < 16 || fields.back() != "." || !isName(fields[0], 16) || !number(fields[1], kind) || kind < 0.0f || kind >= kAssetKinds || !number(fields[2], flags) || flags < 0.0f || flags > 11.0f
         || !number(fields[3], one.radius) || !number(fields[4], one.delay) || !number(fields[5], one.order) || !number(fields[6], one.duration)
-        || !number(fields[7], one.reloadTime) || !number(fields[12], one.follow))
+        || !number(fields[7], one.reloadTime) || !number(fields[12], one.follow) || !number(fields[13], one.speed))
         return false;
     one.id = fields[0];
     one.kind = static_cast<int>(kind);
@@ -931,7 +961,8 @@ bool readTold(const std::string& line, AssetSheet& sheet)
     one.name = fields[9];
     one.hint = fields[10];
     one.icon = fields[11];
-    for (std::size_t at = 13; at + 1 < fields.size();)
+    one.path = fields[14];
+    for (std::size_t at = 15; at + 1 < fields.size();)
     {
         Dial dial;
         float start = 0.0f, count = 0.0f;

@@ -48,6 +48,9 @@ commandAsset.needs none
 commandAsset.object none
 commandAsset.radius 180
 commandAsset.duration 45
+rem It flies once along the way that he draws, and is fast.
+commandAsset.path once
+commandAsset.speed 60
 commandAsset.share commander
 commandAsset.radar radarSweepTime 8
 commandAsset.reloadTime 120

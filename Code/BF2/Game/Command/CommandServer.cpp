@@ -37,6 +37,7 @@
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
 #include "../../IO/Network/NetworkManager.h"
+#include "../../Physics/HeightmapCluster.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Scene/Object/PlayerManager.h"
 
@@ -51,6 +52,7 @@ namespace dice {
 namespace hfe {
 
 extern IBase* squadManager;
+namespace world { extern IBase* heightmapCluster; }
 
 namespace command {
 
@@ -608,8 +610,9 @@ public:
         answer.why = lost ? isCut(team, post) ? "flag" : "destroyed" : away ? "far" : ready ? "" : "cooldown";
     }
 
-    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& notches, int squad, int heading)
+    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& set, int squad, int heading, const std::vector<route::Place>& way)
     {
+        const std::vector<int> notches = way.empty() && isTeam(team) && asset >= 0 && asset < static_cast<int>(book().all().size()) ? stillOf(book().all()[asset], set) : set;
         if (isTeam(team) && asset >= 0 && asset < static_cast<int>(book().all().size()) && book().all()[asset].safe > 0.0f && nearBase(3 - team, at, book().all()[asset].safe))
             return "base";                  // for a commander who is a bot as well
         if (isTeam(team) && asset >= kAssets && shipFlies(team, asset))
@@ -620,7 +623,7 @@ public:
             return answer.why;
         const AssetSheet& sheet = book().all()[asset];
         const bool flies = sheet.kind == KindRecon || sheet.kind == KindJam;
-        choose(team, notches, sheet.follow > 0.0f && squad > 0 && squad < 10 ? squad : 0, heading);
+        choose(team, notches, sheet.follow > 0.0f && squad > 0 && squad < 10 ? squad : 0, heading, way);
         const char* const why = asset < kAssets ? useOriginal(team, asset, at) : sheet.kind == KindReinforce ? openLanding(team, sheet, notches, at, squad)
                               : sheet.kind == KindAircraft ? sendShip(team, asset, sheet, notches, at, squads()->getCommander(team))
                               : flies ? takeOff(team, asset, sheet, notches, at, chosenSquad(team)) : begin(team, sheet, notches, at, squads()->getCommander(team));
@@ -924,10 +927,26 @@ private:
         }
         else if (!order.hasPlace && asset != AssetScan)
             return "place";
-        if (order.hasPlace && !isInside(at))
+        if (order.hasPlace && !(order.way.empty() ? isInside(at) : isOver(at.x, at.z)))
             return "place";
+        if (!order.way.empty())
+        {
+            if (order.follows > 0 || !canRoute(sheet) || route::endOf(wordOf(sheet, order.notches, "path", "still")) == route::Still)
+                return "place";
+            for (const route::Place& one : order.way)
+                if (!isOver(one.x, one.z))
+                    return "place";
+        }
         s_sides[team - 1].gesture = now();
-        return useAsset(team, asset, at, order.notches, order.follows, order.heading);
+        return useAsset(team, asset, at, order.notches, order.follows, order.heading, order.way);
+    }
+
+    // Over the land of the level: what flies may leave the combat area for a while.
+    static bool isOver(float x, float z)
+    {
+        world::IHeightmapCluster* const land = static_cast<world::IHeightmapCluster*>(world::heightmapCluster);
+        const float half = land ? 0.5f * static_cast<float>(land->getWorldSize()) : 0.0f;
+        return half > 0.0f ? std::fabs(x) <= half && std::fabs(z) <= half : isInside(Vec3{ x, 0.0f, z });
     }
 
     // The bases that cannot be taken: nothing falls into them.

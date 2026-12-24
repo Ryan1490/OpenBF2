@@ -200,6 +200,33 @@ static void strikes()
         CHECK(!getsInto(true, MissionTransport, true, false) && getsInto(true, MissionTransport, false, false));
     }
     {
+        WayFacts way;                           // the way that a drone flies along
+        bool back = true;
+        way.squad = at(0.0f, 0.0f);
+        way.place = at(200.0f, 0.0f);
+        way.metres = 210.0f;
+        std::vector<Vec3> places = lookWay(way, back);
+        CHECK(places.size() == 2 && !back && places[0].x == 0.0f && places[1].x == 200.0f);         // ahead of the squad, and it stays over the goal
+        way.metres = 90.0f;
+        CHECK(lookWay(way, back).empty());      // nearly there: over the goal at once
+        way.metres = 210.0f;
+        way.engaged = true;
+        CHECK(lookWay(way, back).empty());
+        way.engaged = false;
+        way.other = true;
+        way.second = at(200.0f, 240.0f);
+        places = lookWay(way, back);
+        CHECK(places.size() == 2 && back && places[0].x == 200.0f && places[1].z == 240.0f);        // to and fro between the two
+        way.second = at(200.0f, 280.0f);
+        places = lookWay(way, back);
+        CHECK(places.size() == 2 && !back && places[0].x == 0.0f);          // too far apart to be back in time: the one squad then
+        way.second = at(200.0f, 60.0f);
+        CHECK(lookWay(way, back).size() == 2 && !back);                     // one circle has them both
+        way.other = false;
+        way.squad = at(-300.0f, 0.0f);
+        CHECK(lookWay(way, back).empty());      // it would be half over before it is there
+    }
+    {
         StrikeFacts seen;                       // as wide as they are apart, and never as far as its own side
         CHECK(strikeWidth(seen) == 25.0f);
         seen.spread = 40.0f;
@@ -325,7 +352,8 @@ static void orders()
                                        "first satellite", "keep 217 yes", "keep all no", "asset artillery 1.0/2.0/3.0", "asset scan",
                                       "asset tomahawk 1.0/2.0/3.0", "asset tomahawk 1.0/2.0/3.0 1,0,2", "asset scan 2", "asset drone 1.0/2.0/3.0 0",
                                       "asset jammer s3", "asset jammer s3 1,0,2", "asset paradrop 1.0/2.0/3.0 s3", "asset paradrop 1.0/2.0/3.0 s3 1,0",
-                                      "asset drone 1.0/2.0/3.0 h270 1,-1,12,2", "asset drone 1.0/2.0/3.0 h0", "asset artillery 1.0/2.0/3.0 -1,40,3", "asset paradrop 1.0/2.0/3.0 s3 h90 2"};
+                                      "asset drone 1.0/2.0/3.0 h270 1,-1,12,2", "asset drone 1.0/2.0/3.0 h0", "asset artillery 1.0/2.0/3.0 -1,40,3", "asset paradrop 1.0/2.0/3.0 s3 h90 2",
+                                      "asset drone 100.0/2.0/-50.0 w100/-50/300/-20 0,1", "asset jammer 1.0/2.0/3.0 w1/3/-40/500/0/0", "asset drone 1.0/2.0/3.0 h90 w1/3/9/9 1,2,-1"};
     for (std::size_t i = 0; i < sizeof(good) / sizeof(good[0]); ++i)
     {
         Order one, again;
@@ -336,7 +364,8 @@ static void orders()
                                       "bot 217 take nan/2/3", "bot 217 take 1e9/2/3", "bot 217 fly 1/2/3", "bot 217 take 70000", "stance 217 dance", "role 217 7",
                                       "role 217 -1", "advice x yes", "advice 3 maybe", "first moon", "asset artillery", "asset Bomb! 1/2/3", "asset bomb", "asset bomb 1", "asset bomb 1/2/3 ,", "asset bomb 1/2/3 1,x", "asset bomb 1/2/3 1000", "asset bomb 1/2/3 1,1,1,1,1,1,1", "asset bomb 1/2/3 -2", "asset bomb 1/2/3 h360", "asset bomb h20 1/2/3", "asset bomb 1/2/3 hx", "asset bomb 1/2/3 h20 h30",
                                      "asset aname_that_is_far_too_long 1/2/3", "keep 1 perhaps", "lines 1 2 3", "asset jammer s0", "asset jammer s12 1", "asset jammer x3", "asset paradrop 1/2/3 s0", "asset paradrop s3 s4", "asset paradrop s3 1/2/3",
-                                      "squad all take 1/2/3"};
+                                      "squad all take 1/2/3", "asset drone 1/2/3 w1/3", "asset drone 1/2/3 w", "asset drone 1/2/3 w1/3/x/4 0", "asset drone 1/2/3 w1/2/3 0,1",
+                                      "asset drone 1/2/3 w0/0/1/0/2/0/3/0/4/0/5/0/6/0/7/0/8/0/9/0/10/0/11/0/12/0", "asset drone w1/2/3/4"};
     for (std::size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i)
     {
         Order one;
@@ -429,6 +458,11 @@ static void states()
     full.zones.push_back(zone);
     zone.mode.clear();
     zone.heading = 0;
+    zone.end = "back";
+    CHECK(route::read("w10/20/-30/40/50/60", zone.way));
+    full.zones.push_back(zone);
+    zone.way.clear();
+    zone.end.clear();
     zone.other = true;
     zone.left = -1;
     zone.effect = "";
@@ -471,8 +505,9 @@ static void states()
     CHECK(back.posts.size() == 1 && back.posts[0].health == 22 && back.squads[0].target == "our_satellite" && back.squads[0].why == "-");
     CHECK(back.bots[0].player == 217 && back.advice[0].left == 40 && back.refusals[0].why == "rank" && back.assist == 3 && back.botCommands);
     CHECK(back.owns.size() == 2 && back.owns[0].asset == 5 && back.owns[0].charges == 2 && back.owns[0].why == "cooldown" && back.owns[1].charges == -1 && back.owns[1].why.empty());
-    CHECK(back.measured && back.jam.map && !back.jam.lock && back.jam.camera && back.zones.size() == 3);
-    CHECK(back.zones[1].mode == "cone" && back.zones[1].heading == 270 && back.zones[0].mode.empty() && back.zones[2].mode.empty());
+    CHECK(back.measured && back.jam.map && !back.jam.lock && back.jam.camera && back.zones.size() == 4);
+    CHECK(back.zones[1].mode == "cone" && back.zones[1].heading == 270 && back.zones[0].mode.empty() && back.zones[2].mode.empty() && back.zones[3].mode.empty());
+    CHECK(back.zones[2].way.size() == 3 && back.zones[2].end == "back" && back.zones[2].way[1].x == -30.0f && back.zones[1].way.empty() && back.zones[3].way.empty() && back.zones[3].end.empty());
     {
         float x = 1.0f, z = 2.0f, metres = 3.0f;
         CHECK(!droneCircle(back.zones, x, z, metres) && x == 1.0f && z == 2.0f && metres == 3.0f);         // none of them is the drone of the game
@@ -499,7 +534,7 @@ static void states()
         CHECK(!droneCircle(over, x, z, metres));
     }
     CHECK(!back.zones[0].other && back.zones[0].x == -120 && back.zones[0].left == 22 && back.zones[0].effect == "both" && back.zones[0].squad == 3);
-    CHECK(back.zones[2].other && back.zones[2].left == -1 && back.zones[2].effect.empty());
+    CHECK(back.zones[3].other && back.zones[3].left == -1 && back.zones[3].effect.empty() && !back.zones[2].other);
     CHECK(back.landings.size() == 1 && back.landings[0].group == 201 && back.landings[0].squad == 4 && back.landings[0].x == -310 && back.landings[0].places == 6 && back.landings[0].left == 44);
     CHECK(back.ships.size() == 2 && back.ships[0].asset == 7 && back.ships[0].aims && back.ships[0].x == -1200 && back.ships[0].z == 800 && back.ships[0].angle == 730 && back.ships[0].guns && back.ships[0].aimZ == 790
           && back.ships[1].asset == 0 && !back.ships[1].aims && !back.ships[1].guns);

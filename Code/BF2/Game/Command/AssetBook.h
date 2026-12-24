@@ -3,6 +3,8 @@
 #ifndef GAME_COMMAND_ASSETBOOK_H
 #define GAME_COMMAND_ASSETBOOK_H
 
+#include "Route.h"
+
 #include <string>
 #include <utility>
 #include <vector>
@@ -50,7 +52,7 @@ struct AssetSheet
     int  from = FromPost;
     std::string projectile, object[2];      // what falls, or flies; of side 1, of side 2
     std::string group;                      // no more than one of these is in the air at a time; empty: whenever it is ready
-    std::string effect, targets, share, measure, mode;  // of what jams or looks; a dial of that name goes before it. JamField.h has the words of the first two
+    std::string effect, targets, share, measure, mode, path;        // of what jams or looks; a dial of that name goes before it. JamField.h has the words of the first two, Route.h of the last
     std::string who, gunner;                // of men out of the sky: "squad" or "team"; of an aircraft: "commander", "auto" or "none"
     std::vector<Gun> guns;
     std::vector<std::pair<std::string, std::string> > radar;        // "radarMode", "Continuous": as after ObjectTemplate.Ability. (docs/ability-radar.md)
@@ -125,8 +127,24 @@ float lastsOf(const AssetSheet& sheet);
 float reloadOf(const AssetSheet& sheet, const std::vector<int>& notches, float base, float late = 0.0f, float times = 1.0f);
 // "radius", "shells" ...: what the dial of that name has been set to, else what is written, else `otherwise`.
 float valueOf(const AssetSheet& sheet, const std::vector<int>& notches, const std::string& what, float otherwise);
-// Likewise "effect", "targets", "share", "measure", "who", "gunner".
+// Likewise "effect", "targets", "share", "measure", "path", "who", "gunner".
 std::string wordOf(const AssetSheet& sheet, const std::vector<int>& notches, const std::string& what, const std::string& otherwise);
+// Whether it can fly along a way at all, and the dials of one that has been given none: nobody pays for what he does not get.
+inline bool canRoute(const AssetSheet& sheet)
+{
+    if (sheet.kind != KindDrone && sheet.kind != KindRecon && sheet.kind != KindJam)
+        return false;
+    for (const Dial& dial : sheet.dials)
+        if (dial.name == "path")
+        {
+            bool any = false;
+            for (const Notch& one : dial.notches)
+                any = any || route::endOf(one.name) != route::Still;
+            return any;
+        }
+    return route::endOf(sheet.path) != route::Still;
+}
+std::vector<int> stillOf(const AssetSheet& sheet, std::vector<int> notches);
 
 // The drone that jams, as a mod could have written it: there in every mod where the match has one (matchrules), and changed or taken out like any other.
 const char* jammerText();

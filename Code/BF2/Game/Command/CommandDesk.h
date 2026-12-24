@@ -81,8 +81,9 @@ public:
     virtual const std::vector<AssetSheet>& assets() = 0;
     virtual void assetOf(int team, int asset, AssetAnswer& answer) = 0;
     // 0 when it is on its way, else why not. No message to the server: the original's is refused without a sender. `notches`: of its dials. `squad`: it goes along
-    // with that one, if it can (AssetSheet::follow); 0: it stays there.
-    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& notches = std::vector<int>(), int squad = 0, int heading = -1) = 0;
+    // with that one, if it can (AssetSheet::follow); 0: it stays there. `way`: it flies along that one, if it can (canRoute), and the first of its places is `at`.
+    virtual const char* useAsset(int team, int asset, const Vec3& at, const std::vector<int>& notches = std::vector<int>(), int squad = 0, int heading = -1,
+                                 const std::vector<route::Place>& way = std::vector<route::Place>()) = 0;
     virtual void installations(std::vector<Installation>& all) = 0;
     virtual void sightings(int team, std::vector<Sighting>& all) = 0;
     virtual float scanSeconds() = 0;        // that a contact of the scan stays on the commander's map
