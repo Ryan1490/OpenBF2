@@ -147,6 +147,7 @@ private:
 
     // Field offsets describe retail x86 layout; native STL sizes may differ.
     /*   8 */ int    m_maxNBots;                  // = -1 getMaxNBots / setMaxNBots
+    mutable int m_tableNBots = 0;                 // [CHOSEN, not recovered] real bots that the per-bot tables were made for, 0 before the first
     /*  12 */ int    m_behaviourCount;        // = 0 getNumberOfBehaviours  // name: AIDLL_r assert 0x100C2690 (PE +0xC)
     /*  16 */ char   m_gap16[8];                  // [UNRESOLVED] two words reset zeroes; ctor leaves them alone
     /*  24 */ float  m_viewDistance;              // = -1.0f getViewDistance

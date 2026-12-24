@@ -1,9 +1,11 @@
 // AI configuration, bot names and console bindings.
 
 #include "AISettings.h"
+#include <cstdio>
 
 // [CHOSEN, not recovered] AIX build: bot ids reserved for autoControllers (BF2142 setMaxNAutoControllers 256).
 static const int kAutoControllerBotSlots = 256;
+static const int kRealBotSlots = 128;       // [CHOSEN, not recovered] at least so many, for a number that is raised later
 
 
 #include <cstring>
@@ -688,7 +690,13 @@ int AISettings::getMaxNBots() const
 {
     // [CHOSEN, not recovered] AIX build: every per-bot table is sized from this, and an
     // autoController bot takes a bot id past the real bots; room for BF2142's 256 is kept.
-    return m_maxNBots == -1 ? -1 : m_maxNBots + kAutoControllerBotSlots;
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "The number of bots may change while they play": the tables are made once, and the behaviours
+    // run over them up to this number whenever a bot changes his vehicle. So it stays as it was when the first table was made.
+    if (m_maxNBots == -1)
+        return -1;
+    if (!m_tableNBots)
+        m_tableNBots = m_maxNBots > kRealBotSlots ? m_maxNBots : kRealBotSlots;
+    return m_tableNBots + kAutoControllerBotSlots;
 }
 
 // [CHOSEN, not recovered] AIX build: the configured bot limit (retail getMaxNBots).
@@ -754,6 +762,11 @@ float AISettings::getArmourClassValue(int index) const
 // ELF 0x3BF700.
 void AISettings::setMaxNBots(int n)
 {
+    if (m_tableNBots && n > m_tableNBots)       // [CHOSEN, not recovered] getMaxNBots above
+    {
+        std::fprintf(stderr, "[AI] aiSettings.setMaxNBots %d: no more than %d while they play\n", n, m_tableNBots);
+        n = m_tableNBots;
+    }
     m_maxNBots = n;
 }
 
@@ -838,6 +851,7 @@ bool AISettings::reset()
     m_sensingAgentPatternIds.clear();
     m_sensingAgentPatterns.clear();
     m_maxNBots = -1;
+    m_tableNBots = 0;
     // [UNRESOLVED] Types/names of the two words at +0x10/+0x14; both are zeroed here.
     std::memset(m_gap16, 0, sizeof(m_gap16));
     m_behaviourCount = 0;
