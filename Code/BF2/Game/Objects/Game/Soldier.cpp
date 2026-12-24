@@ -7,6 +7,7 @@
 #include "Soldier.h"
 #include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
 #include "SoldierPoseBatch.h"                                      // [CHOSEN, not recovered] docs/jobs.md
+#include "CoverPose.h"                                             // [CHOSEN, not recovered] docs/bot-soldiers.md
 #include "../../../Platform/X87Compat.h"
 #include "../../../Physics/SoldierArithmetic.h"
 #include "../../../Physics/SoldierAnimationArithmetic.h"
@@ -4360,14 +4361,20 @@ void Soldier::updateCameraTransformation()
     // aborts on pose > 3. Using it rather than indexing the template directly keeps that guard.
     const Vec3& target = getPoseCameraPosition(pose);      // SoldierTemplate +424 + 12 * pose
 
+    // [CHOSEN, not recovered] docs/bot-soldiers.md, "The pose": who leans past the edge of a wall sees and shoots from there.
+    IPlayer* const himself = getParent() || m_pose > 1 ? 0 : getOccupingPlayer();
+    const float lean = himself ? coverpose::leanOf(himself->getId()) : 0.0f;
+    const float aside = target.x + coverpose::kLeanEyes * lean, high = target.y - 0.05f * std::fabs(lean);
+    const float goes = lean != 0.0f && follow < 0.35f ? 0.35f : follow;
+
     // ease the camera towards this pose's eye position
 #if DEDICATED && !defined(_MSC_VER)
-    out.m[12]=soldier_animation_arithmetic::blend(bf2x87::wide(target.x),here.x,bf2x87::wide(follow));
-    out.m[13]=soldier_animation_arithmetic::blend(bf2x87::wide(target.y),here.y,bf2x87::wide(follow));
+    out.m[12]=soldier_animation_arithmetic::blend(bf2x87::wide(aside),here.x,bf2x87::wide(goes));
+    out.m[13]=soldier_animation_arithmetic::blend(bf2x87::wide(high),here.y,bf2x87::wide(follow));
     out.m[14]=soldier_animation_arithmetic::blend(bf2x87::wide(target.z),here.z,bf2x87::wide(follow));
 #else
-    out.m[12] = here.x + (target.x - here.x) * follow;
-    out.m[13] = here.y + (target.y - here.y) * follow;
+    out.m[12] = here.x + (aside - here.x) * goes;
+    out.m[13] = here.y + (high - here.y) * follow;
     out.m[14] = here.z + (target.z - here.z) * follow;
 #endif
 

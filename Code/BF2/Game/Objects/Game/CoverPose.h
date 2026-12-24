@@ -1,38 +1,37 @@
-// [CHOSEN, not recovered] docs/bot-soldiers.md, "The pose": how a soldier leans past the edge of a wall, waits with his back
-// to it and holds his gun meanwhile. Laid over whatever animation runs, by turning a few bones of the third-person skeleton: no
-// clip, nothing to do for each weapon. The skeleton is also what bullets hit, so the server and our clients turn the same bones.
-// A client of EA sees none of it: as long as one of them plays, nobody leans.
+// [CHOSEN, not recovered] docs/bot-soldiers.md, "The pose": how a soldier stands with his back to a wall, sits behind a low one and
+// leans out past its edge. Our own clips (CoverClips, or those of the mod) for his body, laid over whatever animation runs; his hands
+// are put back on whatever he holds, so there is nothing to make for each weapon. The skeleton is also what bullets hit, so the server
+// and our clients do the same with it. A client of EA sees none of it: as long as one of them plays, nobody does it.
 #ifndef GAME_OBJECTS_GAME_COVERPOSE_H
 #define GAME_OBJECTS_GAME_COVERPOSE_H
 
-#include "../../../Math/Mat4.h"
+#include "CoverPoseRules.h"
 
 namespace dice {
+namespace anim { class Skeleton; }
 namespace hfe {
+struct Mat4;
 namespace coverpose {
-
-struct Pose
-{
-    float lean = 0.0f;                      // -1 to his left .. 1 to his right, from the hips up
-    float gun = 0.0f;                       // -1 its muzzle at the ground .. 1 up beside his face
-    float hips = 0.0f;                      // -1 .. 1: his legs turned that way under him, his back to the wall
-};
 
 // ---- server: from the AI
 
 void set(int playerId, const Pose& pose);
 void forget(int playerId);                  // he dies, he leaves
 void forgetAll();                           // a new map
+bool seenByAll();                           // nobody plays who would not see it
 
 // ---- client: from the server, OpenBF2Channel.h
 
 void receive(const void* payload);
 
-// ---- the skeleton
+// ---- the soldier
 
-// What turns each bone of his for it at this moment of the game, eased from where he was. False: nothing.
-struct Turns { Mat4 spine, head, arms, root; };
-bool turnsOf(int playerId, float yawDegrees, Turns& turns);
+// Eases what he shows of it. False: nothing, and nothing else is to be called. `down`: he is on a knee.
+bool shows(int playerId, bool down);
+// Over the bones of a skeleton that is already posed. `mine`: his place in the world, `looks`: where he looks there.
+void lay(int playerId, anim::Skeleton& skeleton, const Mat4& mine, const float looks[3]);
+// How far he leans now, -1 to his left .. 1 to his right: his eyes go with it.
+float leanOf(int playerId);
 
 } // namespace coverpose
 } // namespace hfe

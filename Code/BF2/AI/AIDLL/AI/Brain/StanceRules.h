@@ -73,29 +73,32 @@ inline float looksOut(const PeekFacts& in, float chance)
     return (0.7f + 0.7f * in.courage + 0.4f * chance) * (1.0f - 0.45f * in.pressure);
 }
 
-// How hard he leans that way, -1 .. 1, and how high he holds his gun, -1 at his feet .. 1 at his face, for those who see him
-// (docs/bot-soldiers.md, "The pose").
-// `hips`: his legs turned away from the wall, -1 to his left .. 1 to his right.
-struct StancePose { float lean = 0.0f, gun = 0.0f, hips = 0.0f; };
+// ---- his back to it
 
-// `off`: how far the way he waits looking is turned from them, in radians, to his right.
-inline StancePose poseOf(StanceKind kind, bool out, bool shoots, bool busy, float off)
+// `faces`: where it looks, atan2(z, x); `metres` from him to it; `high`: as high as his shoulders when he stands.
+struct Wall { bool has = false, high = false; float faces = 0.0f, metres = 0.0f; };
+
+// Through two points of it, seen from him. False: they are one.
+inline bool wallThrough(float ax, float az, float bx, float bz, Wall& wall)
 {
-    StancePose pose;
-    if (kind == StanceLeft || kind == StanceRight)
+    const float dx = bx - ax, dz = bz - az, along = std::sqrt(dx * dx + dz * dz);
+    if (along < 0.05f)
+        return false;
+    float nx = -dz / along, nz = dx / along;
+    float away = ax * nx + az * nz;
+    if (away > 0.0f)
     {
-        const float side = kind == StanceLeft ? -1.0f : 1.0f;
-        pose.lean = side * (out ? 1.0f : -0.25f);       // in: his back a little towards the wall
+        nx = -nx;
+        nz = -nz;
+        away = -away;
     }
-    if (!out && !busy)
-        pose.gun = kind == StanceLow ? -0.7f : kind == StanceFlat || kind == StanceNone ? 0.0f : 0.9f;
-    if (shoots)
-        pose.gun = 0.0f;
-    // Along the wall he looks: then it has his shoulder, and with his legs turned his back.
-    if (!out && kind != StanceNone && kind != StanceFlat)
-        pose.hips = off < -1.2f ? -1.0f : off > 1.2f ? 1.0f : off / 1.2f;
-    return pose;
+    wall.faces = std::atan2(nz, nx);
+    wall.metres = -away;
+    return true;
 }
+
+// Along it and a little away from it. `left`: to the side that is his left when he looks at what is behind it.
+inline float alongWall(const Wall& wall, bool left) { return wrapped(wall.faces + (left ? -1.0f : 1.0f) * (kPi * 0.5f - 0.12f)); }
 
 } // namespace brain
 } // namespace ai

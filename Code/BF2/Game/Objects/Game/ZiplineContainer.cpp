@@ -1,8 +1,6 @@
 // Zipline rider control, collision and animation. [INFERRED] Source placement.
 
 #include "ZiplineContainer.h"
-#include <cstdio>                 // [TEMP]
-#include <cstdlib>
 #include "ZiplineCollisionArithmetic.h"
 #include "ContainerArithmetic.h"
 #include "ContainerEntry.h"
@@ -546,9 +544,6 @@ bool ZiplineContainer::CheckTerrainCollision(ISoldier* soldier)
     if (static_cast<IHeightmapCluster*>(heightmapCluster)->intersectRayInWorldCoords(
             from, to, hitPoint, hitFraction, hitNormal, material, true))
     {
-        if (std::getenv("BF2_ROPE_TRACE"))
-            std::fprintf(stderr, "[ROPE] terrain: from %.1f/%.1f/%.1f to %.1f/%.1f/%.1f hit %.1f/%.1f/%.1f\n", (double) from.x, (double) from.y, (double) from.z, (double) to.x,
-                         (double) to.y, (double) to.z, (double) hitPoint.x, (double) hitPoint.y, (double) hitPoint.z);
         m_zipline->detachSoldier(soldier);
         return true;
     }
@@ -604,9 +599,6 @@ bool ZiplineContainer::CheckObjectCollision(ISoldier* soldier)
                                         position, sideNegative, &predicator,
                                         true, false, false, true, 0))
     {
-        if (std::getenv("BF2_ROPE_TRACE"))
-            std::fprintf(stderr, "[ROPE] beside: %s at %.1f/%.1f/%.1f\n", hitObject ? hitObject->getTemplate()->getName().c_str() : "?", (double) hitPoint.x, (double) hitPoint.y,
-                         (double) hitPoint.z);
         m_zipline->detachSoldier(soldier);
         return true;
     }
@@ -685,9 +677,6 @@ bool ZiplineContainer::CheckObjectCollision(ISoldier* soldier)
         || lengthSq(traversal) < entryRadius * entryRadius)
 #endif
     {
-        if (std::getenv("BF2_ROPE_TRACE"))
-            std::fprintf(stderr, "[ROPE] under him: %s at %.1f/%.1f/%.1f\n", hitObject->getTemplate()->getName().c_str(), (double) hitPoint.x, (double) hitPoint.y,
-                         (double) hitPoint.z);
 #if DEDICATED && !defined(_MSC_VER)
         line->detachSoldier(soldier);
 #else

@@ -26,6 +26,7 @@
 #include "../AIStrategic/SAI.h"
 #include "../Main/AIMain.h"
 #include "../Main/IBotManager.h"
+#include "../../../AIInterface/BFKnowledge/AIPlayer.h"
 
 namespace dice {
 namespace hfe {
@@ -1132,6 +1133,29 @@ const Task& taskOf(BotMain* bot)
 {
     static const Task none;
     static Task board;
+    static unsigned int who = kNobody;
+    if (tuning().Observer_holds < 0.0f)
+        who = kNobody;
+    else if (static_cast<float>(bot->getPlayer()->getId()) == tuning().Observer_holds)
+    {
+        static Task still;
+        if (who != bot->getBotId())
+        {
+            who = bot->getBotId();
+            still = Task();
+            still.id = 1000000 + static_cast<int>(who);
+            still.kind = TaskCover;
+            still.place = still.look = selfOf(bot) ? standsAt(selfOf(bot)) : still.place;
+            if (tuning().Observer_looksX != 0.0f || tuning().Observer_looksZ != 0.0f)
+            {
+                still.look.x = tuning().Observer_looksX;
+                still.look.z = tuning().Observer_looksZ;
+            }
+            still.radius = 2.5f;
+            still.until = 1e9;
+        }
+        return still;
+    }
     if (seatTask(bot, board))
         return board;
     const int key = keyOf(bot);

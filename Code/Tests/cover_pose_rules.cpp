@@ -37,18 +37,116 @@ static void eases()
     CHECK(slow.at > 0.9f && slow.at < 1.01f);
 }
 
+static Pose atWall(float angle, bool right)
+{
+    Pose pose;
+    pose.wall = true;
+    pose.right = right;
+    pose.angle = angle;
+    pose.metres = 0.44f;
+    return pose;
+}
+
+static void shows()
+{
+    Shown one;
+    CHECK(one.none());
+    float before = 0.0f, most = 0.0f;
+    for (int i = 0; i < 36; ++i)
+    {
+        one.go(atWall(1.0f, true), false, 1.0f / 60.0f);
+        CHECK(one.wall.at >= before - 0.0001f);
+        before = one.wall.at;
+    }
+    CHECK(one.wall.at > 0.95f && one.right && std::fabs(one.angle - 1.0f) < 0.01f && std::fabs(one.metres - 0.44f) < 0.001f);
+    CHECK(std::fabs(one.back() - (0.44f - kClipWall)) < 0.001f);
+    // To its other side: away from it first, never through it.
+    bool turned = false;
+    for (int i = 0; i < 120; ++i)
+    {
+        const bool was = one.right;
+        one.go(atWall(1.0f, false), false, 1.0f / 60.0f);
+        if (was && !one.right)
+        {
+            turned = true;
+            CHECK(one.wall.at < 0.1f);
+        }
+    }
+    CHECK(turned && one.wall.at > 0.95f);
+    // Another one round the corner as well, and across the seam of the circle none at all.
+    one.go(atWall(3.1f, false), false, 0.02f);
+    CHECK(one.wall.at < 0.99f);
+    Shown seam;
+    for (int i = 0; i < 60; ++i)
+        seam.go(atWall(3.13f, true), false, 1.0f / 60.0f);
+    for (int i = 0; i < 60; ++i)
+    {
+        seam.go(atWall(-3.13f, true), false, 1.0f / 60.0f);
+        CHECK(seam.wall.at > 0.9f);
+    }
+    // Out of it, and down on a knee at it.
+    for (int i = 0; i < 90; ++i)
+    {
+        Pose out;
+        out.lean = 1.0f;
+        one.go(out, false, 1.0f / 60.0f);
+        most = one.lean.at > most ? one.lean.at : most;
+    }
+    CHECK(one.wall.at < 0.02f && one.lean.at > 0.97f && most < 1.001f && !one.none());
+    for (int i = 0; i < 120; ++i)
+        one.go(Pose(), false, 1.0f / 60.0f);
+    CHECK(one.none());
+    Shown knees;
+    for (int i = 0; i < 90; ++i)
+        knees.go(atWall(0.0f, true), i > 40, 1.0f / 60.0f);
+    CHECK(knees.knees.at > 0.95f && knees.wall.at > 0.95f);
+    // However far off, his body goes no further than it can.
+    Pose far = atWall(0.0f, true);
+    far.metres = 2.0f;
+    Shown reach;
+    reach.go(far, false, 1.0f);
+    CHECK(std::fabs(reach.back() - kPullsBack) < 0.001f);
+    far.metres = 0.1f;
+    Shown close;
+    close.go(far, false, 1.0f);
+    CHECK(std::fabs(close.back() + 0.12f) < 0.001f);
+}
+
 static void travels()
 {
-    CHECK(packed(0.0f) == 0 && packed(1.0f) == 100 && packed(-1.0f) == -100 && packed(7.0f) == 100 && packed(-7.0f) == -100);
-    for (int i = -100; i <= 100; ++i)
-        CHECK(packed(unpacked(static_cast<signed char>(i))) == i);
-    CHECK(unpacked(127) == 1.0f && unpacked(-128) == -1.0f);
+    for (int i = -314; i <= 314; i += 3)
+        for (int k = 0; k < 8; ++k)
+        {
+            Pose pose;
+            pose.wall = (k & 1) != 0;
+            pose.right = (k & 2) != 0;
+            pose.holds = (k & 4) != 0;
+            pose.angle = i * 0.01f;
+            pose.metres = 0.2f + (i + 314) * 0.002f;
+            pose.lean = i / 314.0f;
+            const Told sent = told(7, pose);
+            const Pose got = poseFrom(sent);
+            CHECK(got.wall == pose.wall && got.right == pose.right && got.holds == pose.holds);
+            CHECK(std::fabs(wrappedAngle(got.angle - pose.angle)) < 0.0125f && std::fabs(got.metres - pose.metres) < 0.0051f && std::fabs(got.lean - pose.lean) < 0.0051f);
+            CHECK(told(7, got).same(sent));                 // what comes out goes in again
+        }
+    Pose wild;
+    wild.lean = 9.0f;
+    wild.metres = 90.0f;
+    wild.angle = 40.0f;
+    CHECK(poseFrom(told(3, wild)).lean == 1.0f && poseFrom(told(3, wild)).metres <= 2.55f);
+    // Without a wall it does not matter where one was.
+    Pose none, other;
+    other.angle = 2.0f;
+    other.metres = 1.0f;
+    CHECK(told(1, none).same(told(1, other)) && !told(1, none).same(told(1, atWall(0.0f, false))));
 
     std::vector<Told> all;
-    for (int i = 0; i < 30; ++i)
+    for (int i = 0; i < 25; ++i)
     {
-        const Told told = {static_cast<unsigned char>(200 + i), static_cast<signed char>(i - 15), static_cast<signed char>(-i), 7};
-        all.push_back(told);
+        Told one = told(200 + i, atWall(i * 0.2f, (i & 1) != 0));
+        one.lean = static_cast<signed char>(i - 15);
+        all.push_back(one);
     }
     std::vector<Told> got;
     int messages = 0;
@@ -61,7 +159,7 @@ static void travels()
     }
     CHECK(messages == 3 && got.size() == all.size());
     for (std::size_t i = 0; i < got.size(); ++i)
-        CHECK(got[i].player == all[i].player && got[i].lean == all[i].lean && got[i].gun == all[i].gun && got[i].hips == all[i].hips);
+        CHECK(got[i].player == all[i].player && got[i].same(all[i]));
     // What another version sends, or what is no message of ours, is left alone.
     unsigned char wire[52] = {0};
     writePoses(all, 0, wire);
@@ -76,6 +174,7 @@ static void travels()
 int main()
 {
     eases();
+    shows();
     travels();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

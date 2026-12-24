@@ -124,11 +124,18 @@ int main()
     peek.unseen = 11.0f;
     assert(staysIn(peek, 0.5f) > fresh);
 
-    assert(poseOf(StanceLeft, true, true, false, 1.0f).lean < -0.9f && poseOf(StanceRight, true, false, false, 1.0f).lean > 0.9f);
-    assert(poseOf(StanceRight, false, false, false, 1.0f).gun > 0.5f && poseOf(StanceLow, false, false, false, 1.0f).gun < 0.0f);
-    assert(poseOf(StanceRight, false, false, true, 1.0f).gun == 0.0f && poseOf(StanceLow, true, true, false, 1.0f).gun == 0.0f);
-    assert(poseOf(StanceRight, false, false, false, 1.5f).hips == 1.0f && poseOf(StanceLeft, false, false, false, -0.6f).hips == -0.5f);
-    assert(poseOf(StanceRight, true, false, false, 1.5f).hips == 0.0f && poseOf(StanceNone, false, false, false, 1.5f).hips == 0.0f);
+    // ---- his back to a wall
+    Wall back;
+    assert(wallThrough(-0.2f, 0.5f, 0.2f, 0.5f, back));                     // half a metre ahead of him, along x
+    assert(std::fabs(back.metres - 0.5f) < 0.001f && std::fabs(back.faces + kPi * 0.5f) < 0.001f);       // it looks back at him
+    Wall same;
+    assert(wallThrough(0.2f, 0.5f, -0.2f, 0.5f, same) && std::fabs(same.faces - back.faces) < 0.001f);   // whichever point comes first
+    assert(!wallThrough(0.3f, 0.3f, 0.31f, 0.3f, same));                    // one point is no wall
+    Wall slanted;
+    assert(wallThrough(1.0f, 0.0f, 0.0f, 1.0f, slanted) && std::fabs(slanted.metres - 0.7071f) < 0.001f);
+    // He looks at it along +z: his left is -x. Along it to that side, and a little away from it.
+    const float left = alongWall(back, true), right = alongWall(back, false);
+    assert(std::cos(left) < -0.98f && std::sin(left) < 0.0f && std::cos(right) > 0.98f && std::sin(right) < 0.0f);
     std::puts("bot soldiers: ok");
     return 0;
 }

@@ -78,6 +78,7 @@ namespace brain {
     X(Cover, patience, 1.8f, 0, 60)         /* seconds in their sight on the way before he takes the nearest one */  \
     X(Cover, peeks, 1, 0, 1)                /* 0: he waits behind it until somebody shows himself, as before */        \
     X(Blind, gas, 6, 0, 60)                 /* metres he sees in tear gas */                                         \
+    X(Cover, corners, 1, 0, 1)              /* 1: the corners of walls that the mesh knows are looked at as well */  \
     X(Cover, eyes, 1, 0, 1)                 /* 0: he looks towards them also when a wall is all he sees, as before */  \
     X(Cover, poses, 1, 0, 1)                /* 0: he does not lean, nor stand with his back to a wall */              \
     X(Blind, longest, 8, 0, 30)             /* seconds a flash blinds a bot at most; 0: not at all */                \
@@ -157,7 +158,10 @@ namespace brain {
     X(Command, jams, 40, -1, 600)           /* seconds between two drones that jam; -1: he uses none */              \
     X(Log, every, 1, 0, 1)                  /* 1: each choice in BotBrain.log; 0: only tasks and refusals */         \
     X(Log, follow, -1, -1, 1000)            /* a bot whose every decision is written; 1000: all, -1: nobody */       \
-    X(Observer, active, 0, 0, 1)            /* BotStats.log: how bots behave, under either system */
+    X(Observer, active, 0, 0, 1)            /* BotStats.log: how bots behave, under either system */ \
+    X(Observer, holds, -1, -1, 255)         /* to look at one: the bot with this player id keeps the place where he is now */ \
+    X(Observer, looksX, 0, -20000, 20000)   /* and watches this one */ \
+    X(Observer, looksZ, 0, -20000, 20000)
 
 struct Tuning
 {

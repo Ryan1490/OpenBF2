@@ -50,10 +50,13 @@ A place that hides him is not enough: he has to be able to fight from it.
 
 - He goes to the end of what hides him, and works out how he will show himself there: over it, past its left or its right edge, or up from
   the ground.
-- Behind it he looks along the wall to its open side, where somebody may come round, and never at the wall. Nowhere does he look at
-  anything closer than a few metres when there is a direction with something to see.
-- He looks out for a second or so, fires, and goes back in. The more fire he is under, the longer he stays in. He changes his magazine
-  behind it, before the old one is empty.
+- With an engine mesh ([navmesh.md](navmesh.md)) the corners of walls are places of their own (`Cover.corners`): from there he sees past the
+  edge with one step. A high wall counts as a place to shoot from when that is so. In the open a place is worth little, however near it is.
+- He steps up to the wall and close to its edge, and puts his back to it. He looks along the wall to its open side, where somebody may come
+  round, and never at the wall. Nowhere does he look at anything closer than a few metres when there is a direction with something to see.
+- He looks out for a second or so, fires, and goes back in. Past an edge he leans: his eyes and his gun go 0.3 m to the side
+  (`kLeanEyes`), the rest of him stays behind it. The more fire he is under, the longer he stays in. He changes his magazine behind it,
+  before the old one is empty.
 
 ## Covering fire
 
@@ -79,10 +82,25 @@ rope. With a line in his kit he leaves by it, else he jumps.
 
 ## The pose
 
-Other players see him lean out of his cover, hold his gun up or down behind it, and turn his back to the wall. The game has no
-animation for that: the engine turns the bones of the third-person skeleton on top of the one that plays, with a spring so that nothing jumps.
-The server tells the clients that know it (`CAP_COVER_POSE`). The skeleton that is seen is the one rounds hit: with a player about whose game
-does not show the pose, nobody takes one.
+What the others see of it. He stands with his back to a high wall or sits with it to a low one, his weapon upright before his chest and
+his head turned to the edge; he leans out past it with his feet behind it; he slides down along it onto his heels, and up again; with an
+empty magazine his body stays where it is and his hands do what his weapon has for that.
+
+- **Clips.** His body comes from four of them, `3p_cover_stand_right`, `3p_cover_stand_left`, `3p_cover_crouch_right`, `3p_cover_crouch_left`
+  (`Code/BF2/Game/Objects/Game/CoverClips`, packed into `openbf2_animations.zip` beside the program, for a server as well). Right and left are
+  the side he looks to, seen by himself with his back to the wall. A mod that wants its own puts files of these names into
+  `Objects/Soldiers/Common/Animations/3P`. They are made for `3p_setup.ske`, the same skeleton in the game and its mods, and have its bones 0
+  to 47 and `mesh1` (64), which stands for whatever he holds. The ground is at 0 and the wall 0.31 m behind the origin (`kClipWall`).
+  Without them nobody takes the pose, and the first one who would says so.
+- **Any weapon.** Only `mesh1` of the clip counts for his hands: they are put on his own weapon as its own standing animation has them, by
+  bending his arms to it (`CoverRig.h`). There is nothing to make for a weapon.
+- **The wall.** The brain finds it with a few lines: flat, as wide as his shoulders, as high as he needs it. It tells which way the wall
+  faces and how far off it is, and his body goes back to it as far as that is, 0.55 m at the most.
+- **Leaning.** His hips go to the side, his back bends, his feet stay. The camera of the soldier goes with him, so he sees, aims and is
+  hit where one sees him.
+- **Over the network.** The server tells the clients that know it (`CAP_COVER_POSE`, five bytes when something changes). The skeleton that
+  is seen is the one rounds hit, so the server poses it as well: with a player about whose game does not show the pose, nobody takes
+  one, and nobody leans. Players do not take it: they decide themselves where they stand.
 
 ## Settings of the brain
 
@@ -92,7 +110,10 @@ does not show the pose, nobody takes one.
 |---|---|---|
 | `Cover.eyes` | 1 | 0: he looks towards the enemy, whatever is in between |
 | `Cover.peeks` | 1 | 0: he stays behind it, or in the open |
-| `Cover.poses` | 1 | 0: no pose |
+| `Cover.poses` | 1 | 0: no pose, and nobody leans |
+| `Cover.corners` | 1 | 0: corners of walls are no places of their own |
+| `Observer.holds` | -1 | to look at one bot: the one with this player id keeps the place where he is when it is set |
+| `Observer.looksX`, `.looksZ` | 0 | and watches the point that these two say, set before it |
 | `Gear.active` | 1 | 0: no mines, no traps, no glasses, whatever he carries |
 | `Rope.active` | 1 | 0: they leave ropes and lines alone |
 | `Rope.throws` | 1 | 0: they use those that hang, a player's above all, and throw none |
@@ -102,12 +123,11 @@ does not show the pose, nobody takes one.
 | `Blind.longest` | 8 | seconds a flash blinds at the most; 0: not at all |
 | `Blind.gas` | 6 | metres he sees in tear gas |
 
-`BF2_COVER_POSE="lean gun hips;..."` (environment) makes everybody hold these poses on that machine, one each in turn, from -1 to 1, to look at them.
-
 ## What the logs say
 
-`BotBrain.log`: `behind it, round its left, 0.7 m to the side`, `fires at where one was`, `new magazine behind it`, `mines a road, number 1 at`,
+`BotBrain.log`: `behind it, round its left, 0.2 m to the side and leans, his back to a wall 0.42 m off that faces 143`, `fires at where one was`, `new magazine behind it`, `mines a road, number 1 at`,
 `his charges are off`, `reports ... through his glasses`, `blinded for`, `a flash at`, `rope: he is up there after`.
 `BotStats.log`: `eyes` (how long somebody who stands still has a wall before his eyes), `behind` (how he uses his cover), `staring`.
 
-Tests: `Code/Tests/bot_soldier_rules.cpp`, `rope_flight_rules.cpp`, `cover_pose_rules.cpp`, `gadget_rules.cpp`.
+Tests: `Code/Tests/bot_soldier_rules.cpp`, `rope_flight_rules.cpp`, `cover_pose_rules.cpp`, `cover_rig_rules.cpp`, `gadget_rules.cpp`; the corners of walls in
+`navmesh_checks.cpp`.

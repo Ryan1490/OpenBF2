@@ -460,8 +460,6 @@ private:
     // Positive timers are decremented without clamping at zero.
     /* +0x3A0 */ float  m_poseTimers[5];             // ctor 0, +0x3A0..+0x3B0
     /* +0x3B4 */ float  m_float3B4;                  // getCanFireWeapon's second test, ctor 0
-    // [CHOSEN, not recovered] Native companion: his collars were turned the last time (CoverPose.h).
-    bool   m_posedAtCover = false;
 };
 
 // Sets geometry FOV recursively; once excludes sibling traversal.

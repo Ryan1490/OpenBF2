@@ -430,7 +430,8 @@ inline float spotScore(const Spot& spot, Purpose purpose)
     const float near = 0.35f + 0.65f * curve(way, purpose == PurposeFire ? 30.0f : 45.0f, 3.0f);
     const float high = 0.8f + 0.2f * curve(spot.height, 0.0f, 6.0f);
     const float s[] = {hides, spot.view ? 1.0f : 0.25f, near, spacing, high, solid};
-    return together(s) * (0.7f + 0.3f * clamp01(spot.suits));
+    // However near and however good the view: in the open it is where he falls.
+    return together(s) * (0.7f + 0.3f * clamp01(spot.suits)) * (0.6f + 0.4f * clamp01(cover * 1.6f));
 }
 
 // ---- noticing: an enemy in a clear line is seen sooner or later, and the less he shows the later

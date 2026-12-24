@@ -704,6 +704,8 @@ bool facesWhat(const Mind& mind, const Task& task, const Vec3& at, Contact& agai
     return flat(task.look, at) > 5.0f && (task.look.x != 0.0f || task.look.z != 0.0f);
 }
 
+const float kNear = 5.5f;                   // metres from the place that hides him to the wall he uses: CoverStance.cpp
+
 void settleBehind(BotMain* bot, Information* own, Mind& mind, const Task& task, float pressure, double time)
 {
     const Vec3 at = standsAt(own);
@@ -718,17 +720,25 @@ void settleBehind(BotMain* bot, Information* own, Mind& mind, const Task& task, 
     const Stance& now_ = mind.stance;
     const float x = against.place.x - now_.home.x, z = against.place.z - now_.home.z;
     const float turned = std::fabs(wrapped(std::atan2(z, x) - std::atan2(now_.against.z - now_.home.z, now_.against.x - now_.home.x)));
-    const Vec3 home = flat(at, mind.place.at) < 2.3f ? mind.place.at : at;
-    const bool other = now_.looked < 0.0 || flat(now_.home, home) > 0.6f;
+    // The place he came to, also when the wall he has gone on to is a few steps from it.
+    const Vec3 home = flat(at, mind.place.at) < 2.3f ? mind.place.at : now_.looked >= 0.0 && flat(at, now_.home) < 2.3f ? now_.from : at;
+    const bool other = now_.looked < 0.0 || flat(now_.from, home) > 0.6f;
     if (other || (turned > 0.3f && time - now_.looked > 0.5) || time - now_.looked > 5.0)
     {
         const StanceKind before = mind.stance.kind;
-        mind.stance = stanceAt(own, home, against, chance(id, mind.turns, 101));
+        mind.stance = stanceAt(own, home, against, chance(id, mind.turns, 101), tuning().Cover_poses > 0.0f ? bot->getPlayer()->leansFor() : 0.0f);
         if (tuning().Log_every > 0.0f && (other || before != mind.stance.kind))
-            say(LogBot, "bot %u: behind it, %s%s, %.1f m to the side, waits looking %.0f degrees off %s%s", id, stanceName(mind.stance.kind),
-                mind.stance.kind != StanceNone ? "" : mind.hidden.crouched || mind.hidden.standing ? " (it hides him, no end near)" : " (in the open)",
-                flat(mind.stance.home, mind.stance.out), std::fabs(wrapped(mind.stance.open - std::atan2(z, x))) * 180.0f / kPi,
-                mind.threats.empty() ? "his side" : "them", mind.stance.blind ? ", a wall all around" : "");
+        {
+            const Stance& s = mind.stance;
+            char back[80] = "";
+            if (s.wall.has)
+                std::snprintf(back, sizeof(back), ", his back to %s wall %.2f m off that faces %.0f", s.wall.high ? "a" : "a low", s.wall.metres, s.wall.faces * 180.0f / kPi);
+            say(LogBot, "bot %u: behind it, %s%s, %.1f m to the side%s%s, waits looking %.0f degrees off %s%s; at %.1f/%.1f/%.1f against %.0f/%.0f/%.0f", id, stanceName(s.kind),
+                s.kind != StanceNone ? "" : mind.hidden.crouched || mind.hidden.standing ? " (it hides him, no end near)" : " (in the open)",
+                flat(s.home, s.out), s.lean != 0.0f ? " and leans" : "", back, std::fabs(wrapped(s.open - std::atan2(z, x))) * 180.0f / kPi,
+                mind.threats.empty() ? "his side" : "them", s.blind ? ", a wall all around" : "", s.home.x, s.home.y, s.home.z, against.place.x,
+                against.place.y, against.place.z);
+        }
         if (other)
         {
             mind.out = false;
@@ -757,7 +767,7 @@ void settleBehind(BotMain* bot, Information* own, Mind& mind, const Task& task, 
             return;
         }
     }
-    mind.behind = mind.stance.kind != StanceNone && flat(at, mind.stance.home) < 2.6f;
+    mind.behind = mind.stance.kind != StanceNone && flat(at, mind.stance.home) < kNear;
     if (!mind.behind || !(tuning().Cover_peeks > 0.0f))
     {
         mind.out = false;
@@ -850,7 +860,7 @@ bool suppresses(BotMain* bot, Information* own, Mind& mind, float pressure, doub
     const unsigned int id = bot->getBotId();
     const Vec3 at = standsAt(own);
     const bool covers = coversOthers(bot);
-    const Vec3 from = above(mind.behind ? mind.stance.out : at, mind.behind && mind.stance.shows == Crouching ? kKneeEyes : kEyes);
+    const Vec3 from = above(mind.behind ? mind.stance.eyes : at, mind.behind && mind.stance.shows == Crouching ? kKneeEyes : kEyes);
     for (std::size_t i = 0; i < mind.threats.size(); ++i)
     {
         const Contact& threat = mind.threats[i];
@@ -923,6 +933,12 @@ void stepAside(BotMain* bot, Information* own, Mind& mind, double time)
     mind.stepUntil = time + 0.5 + metres / 3.5 + 0.5 * chance(id, mind.steps, 41);
 }
 
+// He has a place behind something, with or without an edge to look round.
+bool backsUp(const Mind& mind, const Vec3& at)
+{
+    return mind.behind || (mind.arrived && mind.stance.looked > 0.0 && mind.stance.wall.has && flat(at, mind.stance.home) < kNear);
+}
+
 void setLegs(BotMain* bot, Information* own, Mind& mind, const Task& task, double time)
 {
     const Tuning& t = tuning();
@@ -964,11 +980,11 @@ void setLegs(BotMain* bot, Information* own, Mind& mind, const Task& task, doubl
         mind.walks = onWay;
         mind.to = mind.place.at;
     }
-    else if (mind.behind && (shows || mind.act == ActDuck || mind.act == ActWatch || mind.act == ActWork))
+    else if ((mind.behind && (shows || mind.act == ActWork)) || (backsUp(mind, standsAt(own)) && (mind.act == ActDuck || mind.act == ActWatch)))
     {
         // A step out past the edge, and back.
         const Vec3& to = shows ? mind.stance.out : mind.stance.home;
-        mind.walks = (mind.stance.kind == StanceLeft || mind.stance.kind == StanceRight || flat(standsAt(own), to) > 0.5f)
+        mind.walks = (mind.stance.kind == StanceLeft || mind.stance.kind == StanceRight || mind.stance.wall.has || flat(standsAt(own), to) > 0.5f)
                      && flat(standsAt(own), to) > 0.13f && mind.act != ActWork;
         mind.to = to;
     }
@@ -1461,7 +1477,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
         {
             freeCover(id);
             mind = Mind();
-            bot->getPlayer()->setCoverPose(0.0f, 0.0f, 0.0f);
+            bot->getPlayer()->setCoverPose(coverpose::Pose());
         }
         return VerdictLegacy;
     }
@@ -1743,7 +1759,7 @@ std::string howBehind(Bot* bot)
         return ", no place";
     if (!mind->arrived)
         return ", on his way";
-    return std::string(", ") + (mind->stance.looked < 0.0 ? "not looked" : stanceName(mind->stance.kind)) + (mind->stance.blind ? ", walled in" : "")
+    return std::string(", ") + (mind->stance.looked < 0.0 ? "not looked" : stanceName(mind->stance.kind)) + (mind->stance.wall.has && !mind->out ? ", his back to it" : mind->stance.blind ? ", walled in" : "")
            + (mind->out ? ", out" : "");
 }
 
@@ -1885,7 +1901,7 @@ bool gaze(Bot* bot, Vec3& direction)
         const Vec3 there = above(mind->stance.against, mind->threats.empty() ? 1.4f : 1.1f);
         if (mind->act == ActPeek)
             return towards(there, sweep(id, time, mind->threats.empty() ? 1.6f : 0.8f, mind->threats.empty() ? 0.45f : 0.12f));
-        const float to = mind->stance.open + sweep(id, time, 2.2f, 0.16f);
+        const float to = mind->stance.open + sweep(id, time, 2.2f, mind->stance.wall.has ? 0.11f : 0.16f);
         direction.x = std::cos(to);
         direction.y = -0.04f;
         direction.z = std::sin(to);
@@ -2166,22 +2182,34 @@ void pullsTrigger(Bot* bot)
 void showsPose(Bot* bot)
 {
     const Mind* const mind = active(bot);
-    StancePose pose;
-    const bool blind = mind && mind->act == ActBlind;
-    if (mind && !mind->lent && (blind || (mind->arrived && mind->behind)) && tuning().Cover_poses > 0.0f)
+    coverpose::Pose pose;
+    Information* const own = selfOf(bot);
+    if (mind && own && !mind->lent && mind->arrived && mind->stance.looked > 0.0 && tuning().Cover_poses > 0.0f)
     {
-        const bool out = mind->act == ActPeek || mind->act == ActSuppress || mind->act == ActFire;
-        const Vec3 at = standsAt(selfOf(bot));
-        const Vec3& there = out ? mind->stance.out : mind->stance.home;
-        const float towards = std::atan2(mind->stance.against.z - mind->stance.home.z, mind->stance.against.x - mind->stance.home.x);
-        // On his way from one to the other he only walks.
-        const bool stands = flat(at, there) < 0.6f && (out || mind->act == ActDuck || mind->act == ActWatch);
-        if (blind || stands)
-            pose = poseOf(blind ? StanceNone : mind->stance.kind, out, mind->act == ActFire || mind->act == ActSuppress,
-                          mind->reloads || now() - mind->reloadAt < 2.5, wrapped(towards - mind->stance.open));
-        pose.gun = blind ? -0.8f : pose.gun;
+        const Stance& stance = mind->stance;
+        const Vec3 at = standsAt(own);
+        const int posture = own->getSoldierPose();
+        const bool shows = mind->act == ActPeek || mind->act == ActSuppress || mind->act == ActFire;
+        if ((mind->act == ActDuck || mind->act == ActWatch) && stance.wall.has && flat(at, stance.home) < 0.35f
+            && posture != SPLying && (posture == SPCrouching || stance.wall.high))
+        {
+            pose.wall = true;
+            pose.right = stance.right;
+            pose.angle = stance.wall.faces;
+            // From where he is now: his feet stop a hand's breadth short of it or past it.
+            pose.metres = stance.wall.metres + (at.x - stance.home.x) * std::cos(stance.wall.faces) + (at.z - stance.home.z) * std::sin(stance.wall.faces);
+            pose.holds = !(mind->reloads || now() - mind->reloadAt < 2.5);
+        }
+        else if (shows && mind->behind && stance.lean != 0.0f && flat(at, stance.out) < 0.3f)
+        {
+            // Past the edge at whom it hides him from, not at somebody who has come from elsewhere.
+            const Mat4* const camera = static_cast<const Mat4*>(bot->getPlayer()->getCameraTransformation());
+            const float to = std::atan2(stance.against.z - at.z, stance.against.x - at.x), looks = std::atan2(camera->m[10], camera->m[8]);
+            if (std::fabs(wrapped(to - looks)) < 0.7f)
+                pose.lean = stance.lean * (mind->threats.empty() ? 0.75f : 1.0f);
+        }
     }
-    bot->getPlayer()->setCoverPose(pose.lean, pose.gun, pose.hips);
+    bot->getPlayer()->setCoverPose(pose);
 }
 
 const char* busyFor(BotMain* bot, float away, bool called)

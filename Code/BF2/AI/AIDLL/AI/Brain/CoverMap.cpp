@@ -8,6 +8,7 @@
 
 #include "BrainSettings.h"
 #include "Detour.h"
+#include "MeshNavigator.h"
 #include "../AIKnowledge/Information.h"
 
 namespace dice {
@@ -219,6 +220,24 @@ bool coverEdge(const CoverQuery& query, const std::vector<Contact>& threats, Vec
     return true;
 }
 
+namespace {
+
+// Behind a wall he cannot see over: a step to the side and he sees them past its edge.
+bool looksRound(const Contact& threat, const Vec3& at, IAIObject* self)
+{
+    const float away = std::max(flat(threat.place, at), 0.1f);
+    const float x = -(threat.place.z - at.z) / away * 0.85f, z = (threat.place.x - at.x) / away * 0.85f;
+    for (int side = -1; side <= 1; side += 2)
+    {
+        const Vec3 beside = {at.x + x * side, at.y, at.z + z * side};
+        if (!hides(threat, beside, kEyes, self) && clearLine(above(at, 1.0f), above(beside, 1.0f), self))
+            return true;
+    }
+    return false;
+}
+
+} // namespace
+
 bool findCover(const CoverQuery& query, float worst, Place& out)
 {
     coverBusy();                            // a new frame has a new budget
@@ -252,6 +271,12 @@ bool findCover(const CoverQuery& query, float worst, Place& out)
         if (!feet.stands(anchor))
             continue;
         points.push_back(anchor);
+        // Beside the corners of walls first: from there he looks out past one.
+        std::vector<Vec3> corners;
+        if (tuning().Cover_corners > 0.0f)
+            MeshNavigator::corners(anchor, query.radius, corners);
+        for (std::size_t i = 0; i < corners.size() && i < 80; ++i)
+            points.push_back(corners[i]);
         const int ways = 12;
         for (int i = 0; i < ways; ++i)
         {
@@ -372,7 +397,7 @@ bool findCover(const CoverQuery& query, float worst, Place& out)
         spot.cover = hidden.cover;
         spot.hidesCrouched = hidden.crouched;
         spot.hidesProne = hidden.prone;
-        spot.view = !hidden.standing;
+        spot.view = !hidden.standing || (hidden.crouched && looksRound(threats[0], candidate.at, self));
         if (spotScore(spot, query.purpose) <= out.score)
             continue;                       // the way there cannot make it better
         if (spot.way > 5.0f)

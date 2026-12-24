@@ -265,6 +265,47 @@ void thingsInTheWay()
     check(!world.joined(BodySoldier, kWest, {0.0f, 2.0f, 0.0f}), "the top of a crate is not joined to the ground");
 }
 
+// Where one looks round something: beside each corner that sticks out, on either side of it, and in no corner of a room.
+void corners()
+{
+    World world;
+    NavmeshShape house;
+    box(house, -4.0f, -1.0f, -3.0f, 4.0f, 3.0f, 3.0f);
+    add(world.scene, house);
+    world.build();
+    const NavmeshStore& store = world.stores[BodySoldier];
+    std::vector<Vec3> places;
+    store.corners({0.0f, 0.0f, 0.0f}, 12.0f, 2.0f, 2.0f, places);
+    check(places.size() == 8, "a house has four corners, and each two sides");
+    int beside[4] = {0, 0, 0, 0};
+    bool close = true;
+    for (std::size_t i = 0; i < places.size(); ++i)
+    {
+        const Vec3& at = places[i];
+        const float x = std::fabs(at.x) - 4.0f, z = std::fabs(at.z) - 3.0f;
+        ++beside[(at.x > 0.0f ? 1 : 0) + (at.z > 0.0f ? 2 : 0)];
+        // Along one of its walls, a step from the end of it, and no further from the wall than a man is wide.
+        close = close && ((x > 0.08f && x < 0.6f && z < -0.1f && z > -0.8f) || (z > 0.08f && z < 0.6f && x < -0.1f && x > -0.8f));
+    }
+    check(beside[0] == 2 && beside[1] == 2 && beside[2] == 2 && beside[3] == 2, "two at each corner");
+    check(close, "right behind the edge of a wall");
+    places.clear();
+    store.corners({0.0f, 0.0f, 0.0f}, 2.0f, 2.0f, 2.0f, places);
+    check(places.empty(), "none further off than asked");
+    // The four walls round a yard: from inside, corners in which there is nothing to look round.
+    World yard;
+    const float walls[4][6] = {{-8.0f, -1.0f, -8.0f, 8.0f, 3.0f, -7.5f}, {-8.0f, -1.0f, 7.5f, 8.0f, 3.0f, 8.0f}, {-8.0f, -1.0f, -8.0f, -7.5f, 3.0f, 8.0f}, {7.5f, -1.0f, -8.0f, 8.0f, 3.0f, 8.0f}};
+    for (int i = 0; i < 4; ++i)
+    {
+        NavmeshShape one;
+        box(one, walls[i][0], walls[i][1], walls[i][2], walls[i][3], walls[i][4], walls[i][5]);
+        add(yard.scene, one);
+    }
+    yard.build();
+    yard.stores[BodySoldier].corners({0.0f, 0.0f, 0.0f}, 7.3f, 2.0f, 2.0f, places);
+    check(places.empty(), "nothing to look round in the corners of a yard");
+}
+
 void doors()
 {
     const struct { float width; int body; bool passes; const char* what; } cases[] = {
@@ -3622,6 +3663,7 @@ int main()
     }
     openGround();
     thingsInTheWay();
+    corners();
     doors();
     headroom();
     floorsAndSlopes();

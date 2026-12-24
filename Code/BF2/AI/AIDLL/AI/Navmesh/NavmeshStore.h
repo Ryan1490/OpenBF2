@@ -147,6 +147,8 @@ public:
     bool findFloor(const Vec3& at, float reach, float up, float down, NavmeshSpot& out) const;
     // The nearest water: on this coast, or on any (-1).
     bool findWater(const Vec3& at, float reach, float up, float down, int coast, NavmeshSpot& out) const;
+    // Where a wall ends or turns away: beside each such corner a place on either side of it, half a metre from it along the wall.
+    void corners(const Vec3& at, float reach, float up, float down, std::vector<Vec3>& out) const;
     // The zones somebody gets to from that one by ways nobody comes back, never through the water.
     std::vector<int> beyond(int zone) const;
     // The zones within reach of a place, the nearest first.

@@ -69,6 +69,12 @@ float MeshNavigator::room(const Vec3& from, const Vec2& way, float most)
     return ways.straight(here, to, area == AreaStand, end) ? most : flat(from, end.at);
 }
 
+void MeshNavigator::corners(const Vec3& at, float reach, std::vector<Vec3>& out)
+{
+    if (serves())
+        soldiers().corners(at, reach, 2.5f, 2.5f, out);
+}
+
 bool MeshNavigator::route(int who, const Vec3& from, const Vec3& to, std::vector<Vec3>& way, bool& failed)
 {
     NavmeshWays& ways = NavmeshSystem::instance().ways();

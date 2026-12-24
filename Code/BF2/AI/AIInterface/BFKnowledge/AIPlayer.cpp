@@ -407,14 +407,9 @@ bool AIPlayer::sees(const Vec3& place)
     return weather::sees(from, place);
 }
 
-void AIPlayer::setCoverPose(float lean, float gun, float hips)
-{
-    coverpose::Pose pose;
-    pose.lean = lean;
-    pose.gun = gun;
-    pose.hips = hips;
-    coverpose::set(m_player->getId(), pose);
-}
+void AIPlayer::setCoverPose(const coverpose::Pose& pose) { coverpose::set(m_player->getId(), pose); }
+
+float AIPlayer::leansFor() const { return coverpose::seenByAll() ? coverpose::kLeanEyes : 0.0f; }
 
 int AIPlayer::hangsOn() const { return static_cast<int>(world::hangsOn(m_player)); }
 

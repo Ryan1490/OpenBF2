@@ -6,6 +6,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 #include <new>
 #include <set>
 
@@ -401,6 +402,113 @@ bool NavmeshStore::find(const Vec3& at, float reach, float up, float down, int n
     if (!m_mesh)
         return false;
     return Nearest(*this, m_query, at, reach, up, down, number, group, sure, isUsed).look(out);
+}
+
+namespace {
+
+float flat(const Vec3& a, const Vec3& b) { return std::sqrt((a.x - b.x) * (a.x - b.x) + (a.z - b.z) * (a.z - b.z)); }
+
+// The polygons of a box, those of the floor that is in use.
+class Gathered : public dtPolyQuery
+{
+public:
+    virtual void process(const dtMeshTile*, dtPoly** polygons, dtPolyRef* refs, int count)
+    {
+        for (int i = 0; i < count; ++i)
+            if (isUsed(*polygons[i]))
+                all.push_back(refs[i]);
+    }
+    std::vector<dtPolyRef> all;
+};
+
+} // namespace
+
+void NavmeshStore::corners(const Vec3& at, float reach, float up, float down, std::vector<Vec3>& out) const
+{
+    if (!m_mesh)
+        return;
+    const dtQueryFilter filter;
+    const float centre[3] = {at.x, at.y + (up - down) * 0.5f, at.z}, extents[3] = {reach, (up + down) * 0.5f, reach};
+    Gathered found;
+    m_query.queryPolygons(centre, extents, &filter, &found);
+    struct Edge { Vec3 from, to; int next; };
+    std::vector<Edge> edges;
+    float round = 0.0f;                     // which way the edges go round what one walks on
+    for (std::size_t i = 0; i < found.all.size(); ++i)
+    {
+        const dtMeshTile* tile = 0;
+        const dtPoly* polygon = 0;
+        if (round == 0.0f && dtStatusSucceed(m_mesh->getTileAndPolyByRef(found.all[i], &tile, &polygon)))
+            for (int k = 0, before = polygon->vertCount - 1; k < polygon->vertCount; before = k++)
+            {
+                const float* const a = &tile->verts[polygon->verts[before] * 3], * const b = &tile->verts[polygon->verts[k] * 3];
+                round += (a[0] - at.x) * (b[2] - at.z) - (b[0] - at.x) * (a[2] - at.z);
+            }
+        float ends[DT_VERTS_PER_POLYGON * 3 * 6];
+        int count = 0;
+        if (dtStatusFailed(m_query.getPolyWallSegments(found.all[i], &filter, ends, 0, &count, DT_VERTS_PER_POLYGON * 3)))
+            continue;
+        for (int k = 0; k < count; ++k)
+        {
+            const float* const e = ends + k * 6;
+            const Edge edge = {{e[0], e[1], e[2]}, {e[3], e[4], e[5]}, -1};
+            if (flat(edge.from, edge.to) > 0.02f)
+                edges.push_back(edge);
+        }
+    }
+    // One after the other along the walls: where one ends another begins.
+    std::map<std::pair<int, int>, std::vector<int> > begins;
+    const auto cell = [](const Vec3& v) { return std::make_pair(static_cast<int>(std::floor(v.x * 10.0f + 0.5f)), static_cast<int>(std::floor(v.z * 10.0f + 0.5f))); };
+    for (std::size_t i = 0; i < edges.size(); ++i)
+        begins[cell(edges[i].from)].push_back(static_cast<int>(i));
+    for (std::size_t i = 0; i < edges.size(); ++i)
+    {
+        const std::map<std::pair<int, int>, std::vector<int> >::const_iterator it = begins.find(cell(edges[i].to));
+        for (std::size_t k = 0; it != begins.end() && k < it->second.size() && edges[i].next < 0; ++k)
+            if (it->second[k] != static_cast<int>(i) && std::fabs(edges[it->second[k]].from.y - edges[i].to.y) < 0.6f)
+                edges[i].next = it->second[k];
+    }
+    // A corner of a house is often two or three short edges: from the long one before it to the long one after it. A wall that sticks
+    // out turns the other way than the walls round a room.
+    std::vector<Vec3> taken;
+    for (std::size_t i = 0; i < edges.size(); ++i)
+    {
+        const Edge& before = edges[i];
+        const float length = flat(before.from, before.to);
+        if (length < 0.45f || before.next < 0)
+            continue;
+        const float ax = (before.to.x - before.from.x) / length, az = (before.to.z - before.from.z) / length;
+        float walked = 0.0f;
+        for (int next = before.next, hops = 0; next >= 0 && hops < 4 && walked < 0.8f; next = edges[next].next, ++hops)
+        {
+            const Edge& after = edges[next];
+            const float metres = flat(after.from, after.to);
+            if (metres < 0.45f)
+            {
+                walked += metres;
+                continue;
+            }
+            const float bx = (after.to.x - after.from.x) / metres, bz = (after.to.z - after.from.z) / metres;
+            const float turns = std::atan2(ax * bz - az * bx, ax * bx + az * bz);
+            if ((round > 0.0f ? -turns : turns) > 0.7f)         // forty degrees and more
+            {
+                const Vec3 middle = {(before.to.x + after.from.x) * 0.5f, before.to.y, (before.to.z + after.from.z) * 0.5f};
+                bool known = flat(middle, at) > reach;
+                for (std::size_t k = 0; k < taken.size() && !known; ++k)
+                    known = flat(taken[k], middle) < 0.5f;
+                if (!known)
+                {
+                    const float one = std::min(0.5f, length), two = std::min(0.5f, metres);
+                    const Vec3 here = {before.to.x - ax * one, before.to.y, before.to.z - az * one};
+                    const Vec3 there = {after.from.x + bx * two, after.from.y, after.from.z + bz * two};
+                    taken.push_back(middle);
+                    out.push_back(here);
+                    out.push_back(there);
+                }
+            }
+            break;
+        }
+    }
 }
 
 std::vector<int> NavmeshStore::around(const Vec3& at, float reach, float up, float down) const

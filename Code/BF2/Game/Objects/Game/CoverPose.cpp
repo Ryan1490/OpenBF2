@@ -3,18 +3,22 @@
 #include "CoverPose.h"
 
 #include <cstdio>
-#include <cstdlib>
 #include <cstring>
+#include <list>
 #include <map>
 
-#include "CoverPoseRules.h"
+#include "CoverRig.h"
 #include "../../Common/OpenBF2Channel.h"
 #include "../../IGameLogic.h"
+#include "../../../Animation/BoneAnimation/BoneAnimation.h"
+#include "../../../Animation/BoneAnimation/Skeleton.h"
 #include "../../../Core/System.h"
+#include "../../../IO/File/FileManager.h"
+#include "../../../IO/File/IFileSystem.h"
+#include "../../../Math/Mat4.h"
+#include "../../../Math/Quat.h"
 #include "../../../Scene/Object/PlayerManager.h"
 #include "../IPlayer.h"
-
-#include <list>
 
 namespace dice {
 namespace hfe {
@@ -25,13 +29,11 @@ namespace {
 struct Kept
 {
     Pose wanted;
-    Told told = {0, 0, 0, 0};               // what the clients know
-    Eased lean, gun, hips;
+    Told told = {0, 4, 0, 0, 0};            // what the clients know
+    Shown shown;
     double time = -1.0;                     // of the game, when it was last eased
 };
 
-// The poses of soldiers are worked out side by side (docs/jobs.md), each entry by one of them alone; entries come and go only
-// on the thread of the game, before or after.
 std::map<int, Kept>& all()
 {
     static std::map<int, Kept>* const kept = new std::map<int, Kept>;
@@ -58,6 +60,93 @@ void send()
     told.clear();
 }
 
+// ---- the clips
+
+enum { ClipStandRight, ClipStandLeft, ClipKneelRight, ClipKneelLeft, kClips };
+
+// That of the mod, else ours: openbf2_animations.zip beside the program, mounted at kOurs (BF2Engine::mountOwnArchives).
+anim::BoneAnimation* clip(int which)
+{
+    static const char* const names[kClips] = {"3p_cover_stand_right.baf", "3p_cover_stand_left.baf", "3p_cover_crouch_right.baf", "3p_cover_crouch_left.baf"};
+    static const char* const folders[] = {"Objects/Soldiers/Common/Animations/3P/", "openbf2_animations/"};
+    static anim::BoneAnimation* clips[kClips];
+    static bool read = false;
+    for (int i = 0; !read && i < kClips; ++i)
+        for (int k = 0; k < 2 && !clips[i]; ++k)
+        {
+            const std::string path = std::string(folders[k]) + names[i];
+            if (!io::fileManager->fileExists(path))
+                continue;                   // the reader of the game would end the program
+            anim::BoneAnimation* const one = new anim::BoneAnimation;
+            bool whole = one->load(path) && one->m_boneCount > rig::kBones;
+            for (int bone = 0; whole && bone <= rig::kBones; ++bone)
+            {
+                const int id = bone < rig::kBones ? bone : rig::kGunBone;
+                whole = id <= one->m_maxBoneId && one->m_boneIdToIndex[id] != 0xFFFF;
+            }
+            if (whole)
+                clips[i] = one;
+            else
+                std::fprintf(stderr, "Cover: %s lacks bones, it needs 0 to 47 and 64\n", path.c_str());
+        }
+    if (!read && (!clips[0] || !clips[1] || !clips[2] || !clips[3]))
+        std::fprintf(stderr, "Cover: a clip is missing (openbf2_animations.zip beside the program): nobody puts his back to a wall\n");
+    read = true;
+    return clips[which];
+}
+
+rig::M3 axesOf(const Mat4& m)
+{
+    const rig::M3 axes = {{m.m[0], m.m[1], m.m[2]}, {m.m[4], m.m[5], m.m[6]}, {m.m[8], m.m[9], m.m[10]}};
+    return axes;
+}
+rig::V3 placeOf(const Mat4& m) { const rig::V3 at = {m.m[12], m.m[13], m.m[14]}; return at; }
+void put(Mat4& m, const rig::M3& axes, const rig::V3& at)
+{
+    const float all[16] = {axes.x.x, axes.x.y, axes.x.z, 0.0f, axes.y.x, axes.y.y, axes.y.z, 0.0f, axes.z.x, axes.z.y, axes.z.z, 0.0f, at.x, at.y, at.z, 1.0f};
+    std::memcpy(m.m, all, sizeof(all));
+}
+
+// His bones at that moment of a clip.
+void bodyOf(anim::BoneAnimation& from, float time, rig::Body& body)
+{
+    rig::M3 hand = rig::kStraight;
+    rig::V3 handAt = {0.0f, 0.0f, 0.0f};
+    for (int i = 0; i <= rig::kBones; ++i)
+    {
+        Quat turned = {0.0f, 0.0f, 0.0f, 1.0f};
+        Vec3 at = {0.0f, 0.0f, 0.0f};
+        from.getBonePose(i < rig::kBones ? i : rig::kGunBone, time, turned, at);
+        Mat4 local;
+        turned.toMat(local);
+        const rig::M3 own = axesOf(local);
+        const rig::V3 place = {at.x, at.y, at.z};
+        if (i == 0)
+        {
+            body.r[0] = own;
+            body.p[0] = place;
+            continue;
+        }
+        const int parent = i < rig::kBones ? rig::parentOf(i) : rig::RightHand;
+        const rig::M3 turn = rig::over(body.r[parent], own);
+        const rig::V3 there = body.p[parent] + rig::out(body.r[parent], place);
+        if (i < rig::kBones)
+        {
+            body.r[i] = turn;
+            body.p[i] = there;
+        }
+        else
+        {
+            hand = turn;
+            handAt = there;
+        }
+    }
+    body.gunR = hand;
+    body.gunP = handAt;
+}
+
+} // namespace
+
 // Whether everybody who plays sees it: else he would aim at a head that is not where the server has it.
 bool seenByAll()
 {
@@ -80,23 +169,6 @@ bool seenByAll()
     return seen;
 }
 
-// BF2_COVER_POSE="lean gun hips;lean gun hips;...": everybody holds these on this machine, one each in turn, to look at them.
-const Pose* shown(int playerId)
-{
-    static std::vector<Pose> poses;
-    static bool read = false;
-    for (const char* text = read ? 0 : std::getenv("BF2_COVER_POSE"); text; text = std::strchr(text, ';') ? std::strchr(text, ';') + 1 : 0)
-    {
-        Pose pose;
-        if (std::sscanf(text, "%f %f %f", &pose.lean, &pose.gun, &pose.hips) == 3)
-            poses.push_back(pose);
-    }
-    read = true;
-    return poses.empty() ? 0 : &poses[static_cast<std::size_t>(playerId) % poses.size()];
-}
-
-} // namespace
-
 void set(int playerId, const Pose& pose)
 {
     static double sentAt = -1.0;
@@ -107,17 +179,16 @@ void set(int playerId, const Pose& pose)
         sentAt = time;
     }
     const Pose wanted = seenByAll() ? pose : Pose();
-    const Told told = {static_cast<unsigned char>(playerId), packed(wanted.lean), packed(wanted.gun), packed(wanted.hips)};
-    const bool none = told.lean == 0 && told.gun == 0 && told.hips == 0;
+    const Told now = told(playerId, wanted);
     const std::map<int, Kept>::iterator has = all().find(playerId);
-    if (has == all().end() && none)
+    if (has == all().end() && !wanted.wall && now.lean == 0)
         return;
     Kept& kept = has == all().end() ? all()[playerId] : has->second;
-    kept.wanted = wanted;
-    if (told.lean == kept.told.lean && told.gun == kept.told.gun && told.hips == kept.told.hips)
+    kept.wanted = poseFrom(now);            // as the clients have it
+    if (now.same(kept.told))
         return;
-    kept.told = told;
-    waiting().push_back(told);
+    kept.told = now;
+    waiting().push_back(now);
 }
 
 void forget(int playerId)
@@ -139,54 +210,97 @@ void receive(const void* payload)
     if (!payload || (gameLogic && gameLogic->isServer()) || !readPoses(static_cast<const unsigned char*>(payload), told))
         return;
     for (std::size_t i = 0; i < told.size(); ++i)
-    {
-        Kept& kept = all()[told[i].player];
-        kept.wanted.lean = unpacked(told[i].lean);
-        kept.wanted.gun = unpacked(told[i].gun);
-        kept.wanted.hips = unpacked(told[i].hips);
-    }
+        all()[told[i].player].wanted = poseFrom(told[i]);
 }
 
-bool turnsOf(int playerId, float yawDegrees, Turns& turns)
+bool shows(int playerId, bool down)
 {
-    static Kept posing[256];
-    const Pose* const always = playerId >= 0 && playerId < 256 ? shown(playerId) : 0;
-    const std::map<int, Kept>::iterator has = all().find(playerId);
-    if (has == all().end() && !always)
+    if (all().empty())
         return false;
-    Kept& kept = always ? posing[playerId] : has->second;
-    if (always)
-        kept.wanted = *always;
+    const std::map<int, Kept>::iterator has = all().find(playerId);
+    if (has == all().end())
+        return false;
+    Kept& kept = has->second;
     const double time = WorldPref::getWorldTime();
     const float passed = kept.time < 0.0 || time < kept.time || time - kept.time > 1.0 ? 1.0f : static_cast<float>(time - kept.time);
     kept.time = time;
-    kept.lean.go(kept.wanted.lean, passed, 11.0f);
-    kept.gun.go(kept.wanted.gun, passed, 8.0f);
-    kept.hips.go(kept.wanted.hips, passed, 6.5f);
-    if (kept.lean.rests(0.0f) && kept.gun.rests(0.0f) && kept.hips.rests(0.0f))
-        return false;
-    // The bones take a turn about the axes of the soldier: x to his right, y up, z ahead.
-    const float hips = kept.hips.at * kHipDegrees;
-    Mat4 back = Mat4::getIdentity(), roll = Mat4::getIdentity();
-    setRotateYDeg(turns.root, hips);
-    turns.root.m[12] = kept.lean.at * kHipShift;
-    turns.root.m[13] = 0.0f;
-    turns.root.m[14] = 0.0f;
-    setRotateYDeg(back, -hips / 3.0f);      // his spine turns back what his hips have turned
-    setRotateZDeg(roll, kept.lean.at * kLeanDegrees / 3.0f);
-    turns.spine = Mat4::getIdentity();
-    turns.spine.rotMult(back, roll);
-    setRotateZDeg(turns.head, -kept.lean.at * kLeanDegrees * 0.45f);
-    // Both arms about the line from shoulder to shoulder: his hands stay on the gun, whatever gun it is.
-    const float raised = kept.gun.at >= 0.0f ? -kept.gun.at * kGunUp : -kept.gun.at * kGunDown;
-    Mat4 out = Mat4::getIdentity(), lift = Mat4::getIdentity(), in = Mat4::getIdentity(), half = Mat4::getIdentity();
-    setRotateYDeg(out, -yawDegrees);
-    setRotateXDeg(lift, raised);
-    setRotateYDeg(in, yawDegrees);
-    half.rotMult(out, lift);
-    turns.arms = Mat4::getIdentity();
-    turns.arms.rotMult(half, in);
-    return true;
+    Pose wanted = kept.wanted;
+    wanted.wall = wanted.wall && clip(ClipStandRight) && clip(ClipStandLeft) && clip(ClipKneelRight) && clip(ClipKneelLeft);
+    kept.shown.go(wanted, down, passed);
+    return !kept.shown.none();
+}
+
+float leanOf(int playerId)
+{
+    if (all().empty())
+        return 0.0f;
+    const std::map<int, Kept>::const_iterator has = all().find(playerId);
+    return has == all().end() ? 0.0f : has->second.shown.lean.at;
+}
+
+void lay(int playerId, anim::Skeleton& skeleton, const Mat4& mine, const float looks[3])
+{
+    const std::map<int, Kept>::const_iterator has = all().find(playerId);
+    const int count = skeleton.m_boneCount;
+    if (has == all().end() || count <= rig::kGunBone || count > 128 || skeleton.m_boneTemplates[rig::Head].m_parentIndex != rig::Neck
+        || skeleton.m_boneTemplates[rig::RightHand].m_parentIndex != rig::RightHand - 1 || skeleton.m_boneTemplates[rig::kGunBone].m_parentIndex != rig::RightHand)
+        return;                             // another skeleton than that of the game: as its animations have it
+    const Shown& shown = has->second.shown;
+    Mat4 before[128];
+    std::memcpy(before, skeleton.m_transforms, sizeof(Mat4) * static_cast<std::size_t>(count));
+    rig::Body body;
+    for (int i = 0; i < rig::kBones; ++i)
+    {
+        body.r[i] = axesOf(before[i]);
+        body.p[i] = placeOf(before[i]);
+    }
+    body.gunR = axesOf(before[rig::kGunBone]);
+    body.gunP = placeOf(before[rig::kGunBone]);
+    rig::lean(body, shown.lean.at);
+    const float wall = rig::held(shown.wall.at, 0.0f, 1.0f);
+    if (wall > 0.002f)
+    {
+        const float time = static_cast<float>(WorldPref::getWorldTime()) + 1.7f * static_cast<float>(playerId);
+        rig::Body there, down, both;
+        const float knees = rig::held(shown.knees.at, 0.0f, 1.0f);
+        if (knees < 0.998f)
+            bodyOf(*clip(shown.right ? ClipStandRight : ClipStandLeft), time, there);
+        if (knees > 0.002f)
+        {
+            bodyOf(*clip(shown.right ? ClipKneelRight : ClipKneelLeft), time, down);
+            if (knees < 0.998f)
+            {
+                rig::blend(there, down, knees, knees, both);
+                there = both;
+            }
+            else
+                there = down;
+        }
+        // The wall faces that way, seen from him; his body goes back to it. The ground is a metre below the middle of a soldier.
+        const rig::V3 faces = {std::cos(shown.angle), 0.0f, std::sin(shown.angle)};
+        const rig::V3 seen = rig::in(axesOf(mine), faces);
+        const float angle = std::atan2(seen.x, seen.z);
+        rig::V3 by = {-std::sin(angle) * shown.back(), -1.0f, -std::cos(angle) * shown.back()};
+        rig::place(there, angle, by);
+        const rig::Body from = body;
+        rig::blend(from, there, wall, wall * rig::held(shown.arms.at, 0.0f, 1.0f), body);
+        const rig::V3 at = {looks[0], looks[1], looks[2]};
+        rig::look(body, rig::in(axesOf(mine), at), wall);
+    }
+    for (int i = 0; i < count; ++i)
+    {
+        if (i < rig::kBones)
+        {
+            put(skeleton.m_transforms[i], body.r[i], body.p[i]);
+            continue;
+        }
+        const int parent = skeleton.m_boneTemplates[i].m_parentIndex;
+        if (parent < 0 || parent >= i)
+            continue;
+        const rig::M3 old = axesOf(before[parent]), now = axesOf(skeleton.m_transforms[parent]);
+        const rig::V3 at = rig::in(old, placeOf(before[i]) - placeOf(before[parent]));
+        put(skeleton.m_transforms[i], rig::over(now, rig::within(old, axesOf(before[i]))), placeOf(skeleton.m_transforms[parent]) + rig::out(now, at));
+    }
 }
 
 } // namespace coverpose
