@@ -39,8 +39,10 @@ struct Clock {
     bool revived=false;
     void reset() { elapsed=credit=0; revived=false; }
     void revive() { reset(); revived=true; }
-    void damage(const Policy& p,float loss,float hp,float critical) {
-        if (p.blocked(hp,critical) || (p.regenResetOnDamage && loss>0 && loss>=p.regenDamageThreshold))
+    // own: what the critical state takes by itself every second. Where a model lets a vehicle heal in that state
+    // it is no new hit, or the delay would never end.
+    void damage(const Policy& p,float loss,float hp,float critical,bool own=false) {
+        if (p.blocked(hp,critical) || (!own && p.regenResetOnDamage && loss>0 && loss>=p.regenDamageThreshold))
             reset();
     }
     float advance(const Policy& p,const Global& g,double dt,float hp,float maximum,float critical) {
@@ -66,6 +68,18 @@ struct Clock {
         if (amount>=cap-hp) { reset(); return cap-hp; }
         return static_cast<float>(amount);
     }
+};
+// Marks the damage that the critical state of a component causes, for as long as it is applied.
+class OwnLoss {
+public:
+    explicit OwnLoss(const ArmorGLComp* c) : m_before(current()) { current()=c; }
+    ~OwnLoss() { current()=m_before; }
+    static bool of(const ArmorGLComp* c) { return c && current()==c; }
+private:
+    OwnLoss(const OwnLoss&);
+    OwnLoss& operator=(const OwnLoss&);
+    static const ArmorGLComp*& current() { static thread_local const ArmorGLComp* value=nullptr; return value; }
+    const ArmorGLComp* m_before;
 };
 struct State : Clock {
     bool positioned=false;

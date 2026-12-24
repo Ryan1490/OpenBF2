@@ -435,6 +435,7 @@ void ArmorGLComp::handleUpdate(float deltaTime)
                 Vec3 position; position.x = position.y = position.z = 0.0f;
                 Vec3 direction = m_lastHitDirection;
                 const float amount = m_criticalDamageTimer * t->m_hpLostWhileCriticalDamage;
+                const regen::OwnLoss mark(this);         // [CHOSEN, not recovered] Ryan1490/OpenBF2#2
                 gameLogic->giveDamage(m_object, amount, 0, 0, 0, -1, 0, 0,
                                       position, direction, -1, false, true, false);
             }
@@ -1376,7 +1377,7 @@ void ArmorGLComp::_setHitPoints(float hitPoints)
         const auto* policy=db.policy(t,m_object->getTemplate()->getClassID()==CID_SoldierTemplate);
         if (!policy || m_hitPoints<=0 || m_hitPoints>=t->m_maxHitPoints ||
             policy->blocked(current,t->m_criticalDamage)) db.clocks.erase(clock);
-        else clock->second.damage(*policy,current-m_hitPoints,m_hitPoints,t->m_criticalDamage);
+        else clock->second.damage(*policy,current-m_hitPoints,m_hitPoints,t->m_criticalDamage,regen::OwnLoss::of(this));
     }
 #ifdef OPENBF2_INSTRUMENTATION
     const bool crossing=current>0 && m_hitPoints<=0;
