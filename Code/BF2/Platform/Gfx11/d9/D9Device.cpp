@@ -1673,9 +1673,9 @@ void Device::usePass(const bf2rhi::PassDesc& pass)
     resetEmittedTextures();   // a pass clears the texture bindings
 }
 
-// [CHOSEN, not recovered] Direct3D 9 requires the colour targets and the depth-stencil surface to have the same multisample type; a draw or clear with a
-// mismatch is refused (D3DERR_INVALIDCALL, nothing is drawn). The layer used to pass the mismatch on to the backend (a 1-sample full-screen pass such as the
-// gas mask with a multisampled depth buffer still bound). BF2_DX_MSAAMISMATCH=pass restores that. Logged: first 8, then a count per perf line.
+// [CHOSEN, not recovered] Direct3D 9 wants the colour targets and the depth-stencil surface to have the same samples. With others the driver of an RTX 4070 Ti
+// says that all went well and draws nothing, whether the depth is tested or not; so does this layer. (DXVK's d3d9.dll draws.) The layer used to pass the
+// mismatch on to the backend: a 1-sample full-screen pass such as the gas mask with a multisampled depth buffer still bound. BF2_DX_MSAAMISMATCH=pass restores that. Logged: first 8, then a count per perf line.
 bool Device::msaaMismatch(const char* what)
 {
     if (!depth_.image || !depth_.image->texture) return false;
@@ -1698,7 +1698,7 @@ bool Device::msaaMismatch(const char* what)
 HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR color, float z, DWORD stencil)
 {
     D9_DEVICE_LOCK();
-    if ((flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL)) && msaaMismatch("Clear")) return D3DERR_INVALIDCALL;   // a colour-only clear does not touch the depth buffer
+    if ((flags & (D3DCLEAR_ZBUFFER | D3DCLEAR_STENCIL)) && msaaMismatch("Clear")) return D3D_OK;   // a colour-only clear does not touch the depth buffer
     // [CHOSEN, not recovered] The alpha of an X8 target is 1, whatever it is cleared to; draws do not write it (drawPipeline).
     const bool opaque = targets_[0].image && targets_[0].image->d3dFormat == D3DFMT_X8R8G8B8;
     const float rgba[4] = { ((color >> 16) & 255) / 255.0f, ((color >> 8) & 255) / 255.0f, (color & 255) / 255.0f,
