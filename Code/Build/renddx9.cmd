@@ -424,105 +424,61 @@ set BAD=0
 rem [CHOSEN, not recovered] BF2_PLUGIN_DEPS (set by build_plugin.cmake): cl also writes the list of the files it
 rem opened, one numbered .json per object, which decides whether the next build may skip this script.
 set /a OBJN=0
+rem [CHOSEN, not recovered] Each loop below writes its compile lines into %JOBS%, and run_jobs.ps1 runs them side by side.
+set "JOBS=%OUT%\jobs"
+if exist "%JOBS%" rmdir /s /q "%JOBS%"
+mkdir "%JOBS%"
 rem Objects are NUMBERED for the same reason build.cmd numbers its own: the output directory is flat,
 rem and Geom\ModuleGeom.cpp meeting a future GeomMisc\ModuleGeom.cpp would silently overwrite one
 rem object with the other and make a written body look unwritten at link time.
 for %%F in (%SOURCES%) do (
     set /a OBJN+=1
     if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
-    cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
-    if errorlevel 1 (
-        set /a BAD+=1
-        echo   COMPILE FAIL %%~nxF
-        type "%OUT%\cl_%%~nF.log"
-    ) else (
-        set /a OK+=1
-    )
+    >"%JOBS%\!OBJN!.cmd" echo @set "CL=!CL!"
+    >>"%JOBS%\!OBJN!.cmd" echo @cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" ^>"%JOBS%\!OBJN!.log" 2^>^&1
 )
 for %%F in (%SOURCES2%) do (
     set /a OBJN+=1
     if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
-    cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
-    if errorlevel 1 (
-        set /a BAD+=1
-        echo   COMPILE FAIL %%~nxF
-        type "%OUT%\cl_%%~nF.log"
-    ) else (
-        set /a OK+=1
-    )
+    >"%JOBS%\!OBJN!.cmd" echo @set "CL=!CL!"
+    >>"%JOBS%\!OBJN!.cmd" echo @cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" ^>"%JOBS%\!OBJN!.log" 2^>^&1
 )
 rem Second loop continues the same OBJN so object numbering stays unique across both lists.
 if defined DX11_LINK for %%F in (%SOURCES3%) do (
     set /a OBJN+=1
     if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
-    cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
-    if errorlevel 1 (
-        set /a BAD+=1
-        echo   COMPILE FAIL %%~nxF
-        type "%OUT%\cl_%%~nF.log"
-    ) else (
-        set /a OK+=1
-    )
+    >"%JOBS%\!OBJN!.cmd" echo @set "CL=!CL!"
+    >>"%JOBS%\!OBJN!.cmd" echo @cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" ^>"%JOBS%\!OBJN!.log" 2^>^&1
 )
 if defined DX11_LINK for %%F in (%SOURCES4%) do (
     set /a OBJN+=1
     if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
-    cl %FLAGS% /DBF2_D3DX_PORT=1 /DNOMINMAX /FI"%BF2%\Platform\Gfx11\d9\D9D3dxNames.h" /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
-    if errorlevel 1 (
-        set /a BAD+=1
-        echo   COMPILE FAIL %%~nxF
-        type "%OUT%\cl_%%~nF.log"
-    ) else (
-        set /a OK+=1
-    )
+    >"%JOBS%\!OBJN!.cmd" echo @set "CL=!CL!"
+    >>"%JOBS%\!OBJN!.cmd" echo @cl %FLAGS% /DBF2_D3DX_PORT=1 /DNOMINMAX /FI"%BF2%\Platform\Gfx11\d9\D9D3dxNames.h" /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" ^>"%JOBS%\!OBJN!.log" 2^>^&1
 )
 for %%F in (%CONSOLE_SOURCES%) do (
     set /a OBJN+=1
     if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
-    cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
-    if errorlevel 1 (
-        set /a BAD+=1
-        echo   COMPILE FAIL %%~nxF
-        type "%OUT%\cl_%%~nF.log"
-    ) else (
-        set /a OK+=1
-    )
+    >"%JOBS%\!OBJN!.cmd" echo @set "CL=!CL!"
+    >>"%JOBS%\!OBJN!.cmd" echo @cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" ^>"%JOBS%\!OBJN!.log" 2^>^&1
 )
 for %%F in (%LIGHTMAP_SOURCES%) do (
     set /a OBJN+=1
     if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
-    cl %FLAGS% /O2 /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
-    if errorlevel 1 (
-        set /a BAD+=1
-        echo   COMPILE FAIL %%~nxF
-        type "%OUT%\cl_%%~nF.log"
-    ) else (
-        set /a OK+=1
-    )
+    >"%JOBS%\!OBJN!.cmd" echo @set "CL=!CL!"
+    >>"%JOBS%\!OBJN!.cmd" echo @cl %FLAGS% /O2 /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" ^>"%JOBS%\!OBJN!.log" 2^>^&1
 )
 for %%F in (%BINK_PORT_SOURCES%) do (
     set /a OBJN+=1
     if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
-    cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
-    if errorlevel 1 (
-        set /a BAD+=1
-        echo   COMPILE FAIL %%~nxF
-        type "%OUT%\cl_%%~nF.log"
-    ) else (
-        set /a OK+=1
-    )
+    >"%JOBS%\!OBJN!.cmd" echo @set "CL=!CL!"
+    >>"%JOBS%\!OBJN!.cmd" echo @cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" ^>"%JOBS%\!OBJN!.log" 2^>^&1
 )
 for %%F in (%FFBINK_SOURCES%) do (
     set /a OBJN+=1
     if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
-    cl %FFBINK_FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
-    if errorlevel 1 (
-        set /a BAD+=1
-        echo   COMPILE FAIL %%~nxF
-        type "%OUT%\cl_%%~nF.log"
-    ) else (
-        set /a OK+=1
-    )
+    >"%JOBS%\!OBJN!.cmd" echo @set "CL=!CL!"
+    >>"%JOBS%\!OBJN!.cmd" echo @cl %FFBINK_FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" ^>"%JOBS%\!OBJN!.log" 2^>^&1
 )
 rem [CHOSEN, not recovered] G2w forwarding backend. Generated by
 rem tools\macos\gen_d3d9_forward.py and committed; compiled against the SDK, not the subset.
@@ -531,16 +487,13 @@ if /i "%BF2_GFX_SEAM%"=="ON" (
     for %%F in ("!FWD!\Generated\ForwardWrappers.cpp" "!FWD!\Generated\ForwardFunctions.cpp" "!FWD!\ForwardLoader.cpp") do (
         set /a OBJN+=1
         if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
-        cl !FWD_FLAGS! /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
-        if errorlevel 1 (
-            set /a BAD+=1
-            echo   COMPILE FAIL %%~nxF
-            type "%OUT%\cl_%%~nF.log"
-        ) else (
-            set /a OK+=1
-        )
+        >"%JOBS%\!OBJN!.cmd" echo @set "CL=!CL!"
+        >>"%JOBS%\!OBJN!.cmd" echo @cl !FWD_FLAGS! /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" ^>"%JOBS%\!OBJN!.log" 2^>^&1
     )
 )
+powershell -NoProfile -ExecutionPolicy Bypass -File "%~dp0run_jobs.ps1" "%JOBS%"
+set BAD=%errorlevel%
+set /a OK=OBJN-BAD
 echo   %OK% compiled, %BAD% failed
 if not "%BAD%"=="0" exit /b 1
 
