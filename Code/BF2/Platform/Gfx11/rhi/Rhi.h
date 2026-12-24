@@ -118,20 +118,14 @@ inline float depthClearFor(float z, Format depthFormat) { return formatIsReverse
 // The constant bias of a reversed buffer. The one of the rasterizer counts in steps of the number it meets, in a buffer of floating point: next to nothing
 // far away, where the depths are small and Direct3D 9 moves a road by metres. The range of the viewport moves every depth by the same amount instead:
 // `shift` is what a bias towards the eye adds. A bias away from it, which no draw of the world has, is left to the rasterizer.
-// `screen`: the vertex shader reads no matrix, so the corners are given on the screen, with the depths of Direct3D 9. The range turns them round, too.
 inline float depthShiftOf(float bias, Format depthFormat) { return formatIsReversedDepth(depthFormat) && bias < 0.0f ? (bias > -1.0f ? -bias : 1.0f) : 0.0f; }
 inline float rasterBiasOf(float bias, Format depthFormat) { return depthShiftOf(bias, depthFormat) > 0.0f ? 0.0f : bias * depthBiasSign(depthFormat); }
-struct DepthRange {
-    float shift = 0.0f;
-    bool screen = false;
-    bool operator!=(const DepthRange& other) const { return shift != other.shift || screen != other.screen; }
-};
-inline void depthRangeFor(float& atZero, float& atOne, Format depthFormat, const DepthRange& range)
+inline void depthRangeFor(float& least, float& most, Format depthFormat, float shift)
 {
     if (!formatIsReversedDepth(depthFormat)) return;
-    const float low = 1.0f - atOne + range.shift, high = 1.0f - atZero + range.shift;
-    atZero = (range.screen ? high : low) < 1.0f ? (range.screen ? high : low) : 1.0f;
-    atOne = (range.screen ? low : high) < 1.0f ? (range.screen ? low : high) : 1.0f;
+    const float low = 1.0f - most + shift, high = 1.0f - least + shift;
+    least = low < 1.0f ? low : 1.0f;
+    most = high < 1.0f ? high : 1.0f;
 }
 
 // D3D9 depth bias is a fraction of the depth range; D3D10+ counts the smallest step of the buffer: 2^16 (D16), 2^24 (D24), and for
@@ -158,7 +152,6 @@ struct Texture : Object {
 struct ShaderBindings {
     uint32_t constants = 0, textures = 0, samplers = 0;
     uint32_t constantSize[4] = { 0, 0, 0, 0 }; // bytes each constant buffer declares
-    bool matrix = false;                       // a matrix is among the constants it reads
 };
 struct Shader : Object {
     Stage stage = Stage::Vertex;

@@ -222,9 +222,8 @@ VertexShader* Device::createVertex(const bf2fx::Bytes& code)
                 v->inputs.push_back({ p.SemanticName, p.SemanticIndex,
                                       p.ComponentType == D3D_REGISTER_COMPONENT_UINT32 || p.ComponentType == D3D_REGISTER_COMPONENT_SINT32 });
         }
-        D3D11_SHADER_BUFFER_DESC buffer = {};
-        if (SUCCEEDED(r->GetConstantBufferByIndex(0)->GetDesc(&buffer))) v->constantSize = buffer.Size;
     }
+    v->constantSize = v->shader->bindings.constantSize[0];
     return v;
 }
 
@@ -993,6 +992,14 @@ void Device::emitDrawConstants(VertexShader* vs, PixelShader* ps, const PixelSha
     }
 }
 
+// What a vertex shader that gives its corners on the screen has to know of the pass (Sm5Link.h, DepthUse::Screen).
+void Device::emitVertexTarget(const VertexShader& vs, const bf2rhi::PassDesc& pass)
+{
+    if (!(vs.shader->bindings.constants & 2)) return;
+    const bf2gfx11::VertexTarget target = { pass.depth && bf2rhi::formatIsReversedDepth(pass.depth->format) ? 1.0f : 0.0f, {} };
+    emitConstants(bf2rhi::Stage::Vertex, 1, &target, sizeof target);
+}
+
 // The textures and samplers of the stages in the mask, among those the shaders read. One that is a target of the pass cannot be read at the same time and
 // reads as zero.
 void Device::emitDrawTextures(const PixelShader::Linked* linked, uint32_t stages, const bf2rhi::PassDesc& pass)
@@ -1165,6 +1172,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         emitScissor({ state.scissor.left, state.scissor.top, state.scissor.right, state.scissor.bottom });
 
     emitDrawConstants(vs, ps, linked);
+    emitVertexTarget(*vs, pass);
     if (!post.none()) {
         const DWORD c = rs[D3DRS_FOGCOLOR];
         bf2gfx11::PostConstants p = {};
@@ -1575,6 +1583,7 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
         if (k.vertexBlock) emitConstants(bf2rhi::Stage::Vertex, 0, k.vertexBlock, k.vertexBlockSize);
         else emitConstants(bf2rhi::Stage::Vertex, 0, k.vertexData.data(), static_cast<uint32_t>(k.vertexData.size()));
     }
+    emitVertexTarget(*vs, pass);
     if (linked->constantSize) {
         if (linked->usesDeviceRegisters) {
             emitConstants(bf2rhi::Stage::Pixel, 0, k.pixelRegisters.data(), 8 * 16);

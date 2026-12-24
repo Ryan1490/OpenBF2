@@ -10,6 +10,7 @@
 #include <cctype>
 #include <cstring>
 #include <map>
+#include <set>
 
 namespace bf2gfx11 {
 namespace {
@@ -375,13 +376,34 @@ int constantRow(const Operand& o)
 
 } // namespace
 
-std::string projectionToMend(const bf2fx::Bytes& vertex)
+DepthUse depthUse(const bf2fx::Bytes& vertex)
 {
+    DepthUse use;
     Microsoft::WRL::ComPtr<ID3DBlob> blob;
-    if (FAILED(D3DDisassemble(vertex.data(), vertex.size(), 0, nullptr, blob.GetAddressOf())) || !blob) return std::string();
+    Microsoft::WRL::ComPtr<ID3D11ShaderReflection> reflection;
+    if (FAILED(D3DDisassemble(vertex.data(), vertex.size(), 0, nullptr, blob.GetAddressOf())) || !blob ||
+        FAILED(D3DReflect(vertex.data(), vertex.size(), IID_ID3D11ShaderReflection, reinterpret_cast<void**>(reflection.GetAddressOf()))))
+        return use;
+    // The constants a projection may be among: matrices by their first row, and the rows of everything that could be one written otherwise.
+    std::map<int, std::string> matrices;
+    std::set<int> rows;
+    ID3D11ShaderReflectionConstantBuffer* globals = reflection->GetConstantBufferByName("$Globals");
+    D3D11_SHADER_BUFFER_DESC buffer = {};
+    for (UINT i = 0; SUCCEEDED(globals->GetDesc(&buffer)) && i < buffer.Variables; ++i) {
+        ID3D11ShaderReflectionVariable* variable = globals->GetVariableByIndex(i);
+        D3D11_SHADER_VARIABLE_DESC v = {};
+        D3D11_SHADER_TYPE_DESC t = {};
+        if (FAILED(variable->GetDesc(&v)) || FAILED(variable->GetType()->GetDesc(&t))) continue;
+        const int first = static_cast<int>(v.StartOffset / 16);
+        if (t.Class == D3D_SVC_MATRIX_COLUMNS && t.Rows == 4 && t.Columns == 4 && !t.Elements) matrices[first] = v.Name;
+        if (t.Class == D3D_SVC_MATRIX_COLUMNS || t.Class == D3D_SVC_MATRIX_ROWS || t.Class == D3D_SVC_STRUCT || (t.Class == D3D_SVC_VECTOR && t.Elements >= 4))
+            for (int row = first; row < static_cast<int>((v.StartOffset + v.Size + 15) / 16); ++row) rows.insert(row);
+    }
+
     const std::string text(static_cast<const char*>(blob->GetBufferPointer()), blob->GetBufferSize());
     struct Product { std::string vector; int row; };    // a vector times a row of the constants
     std::map<std::string, Product> products;            // that a component holds: "r1.x"
+    std::set<std::string> projected;                    // the components with something of a matrix in them
     std::map<std::string, unsigned> written;            // how often a register was, for one name has several values in turn
     std::map<int, unsigned> read;                       // how often a row is
     std::string position;
@@ -395,54 +417,63 @@ std::string projectionToMend(const bf2fx::Bytes& vertex)
         const std::string op = instruction(text.substr(from, end - from), o);
         if (op == "dcl_output_siv" && o.size() > 1 && o[1].name == "position") position = o[0].name;
         if (o.empty() || op.compare(0, 4, "dcl_") == 0) continue;
-        for (size_t i = 1; i < o.size(); ++i)
+        // sincos, udiv and their like have two results
+        const size_t results = o.size() > 2 && (op == "sincos" || op == "udiv" || op == "umul" || op == "imul") ? 2 : 1;
+        const size_t all = op.compare(0, 2, "dp") == 0 && op.size() > 2 ? static_cast<size_t>(op[2] - '0') : 0;      // dp3: three of each, whatever it goes to
+        for (size_t i = results; i < o.size(); ++i)
             if (constantRow(o[i]) >= 0) ++read[constantRow(o[i])];
         std::map<char, Product> made;
+        std::set<char> mixed;
+        for (const char c : o[0].components + (results == 2 ? o[1].components : std::string())) {
+            const size_t place = std::string("xyzw").find(c);
+            for (size_t i = results; i < o.size(); ++i) {
+                const std::string& from1 = o[i].components;
+                bool has = constantRow(o[i]) >= 0 ? rows.count(constantRow(o[i])) != 0 : o[i].name.compare(0, 4, "cb0[") == 0;
+                for (size_t k = 0; k < from1.size() && !has; ++k)
+                    if (from1.size() != 4 || (all ? k < all : k == place)) has = projected.count(o[i].name + '.' + from1[k]) != 0;
+                if (has) mixed.insert(c);
+            }
+            if (op != "mov") continue;
+            const size_t k = o[1].components.size() == 4 ? place : 0;
+            const auto same = k < o[1].components.size() ? products.find(o[1].name + '.' + o[1].components[k]) : products.end();
+            if (same != products.end()) made[c] = same->second;
+        }
         if (op == "dp4" && o.size() == 3 && o[0].components.size() == 1) {
             const Operand& row = constantRow(o[1]) >= 0 ? o[1] : o[2];
             const Operand& vector = constantRow(o[1]) >= 0 ? o[2] : o[1];
             if (constantRow(row) >= 0 && row.components == "xyzw")
                 made[o[0].components[0]] = { vector.name + '.' + vector.components + ' ' + std::to_string(written[vector.name]), constantRow(row) };
-        } else if (op == "mov") {
-            for (const char c : o[0].components) {
-                const size_t place = o[1].components.size() == 4 ? std::string("xyzw").find(c) : 0;
-                const auto from1 = place < o[1].components.size() ? products.find(o[1].name + '.' + o[1].components[place]) : products.end();
-                if (from1 != products.end()) made[c] = from1->second;
-            }
         }
         if (o[0].name == position && o[0].components.find('z') != std::string::npos) {
             ++depths;
             if (op == "dp4" && made.count('z')) straight = made['z'];
         }
-        // sincos, udiv and their like have two results
-        for (size_t i = 0; i < (o.size() > 3 ? 2u : 1u) && i < o.size(); ++i) {
-            if (i && op != "sincos" && op != "udiv" && op != "umul" && op != "imul") break;
+        for (size_t i = 0; i < results; ++i) {
             ++written[o[i].name];
-            for (const char c : o[i].components) products.erase(o[i].name + '.' + c);
+            for (const char c : o[i].components) {
+                const std::string name = o[i].name + '.' + c;
+                products.erase(name);
+                if (mixed.count(c)) projected.insert(name);
+                else projected.erase(name);
+            }
         }
         for (const auto& m : made) products[o[0].name + '.' + m.first] = m.second;
     }
     const auto w = products.find(position + ".w");
-    if (w == products.end() || w->second.row < 3) return std::string();
-    const int z = w->second.row - 1;
-    if (straight.row == z && straight.vector == w->second.vector && read[z] == 1 && depths == 1) return std::string();
-    Microsoft::WRL::ComPtr<ID3D11ShaderReflection> reflection;
-    if (FAILED(D3DReflect(vertex.data(), vertex.size(), IID_ID3D11ShaderReflection, reinterpret_cast<void**>(reflection.GetAddressOf()))))
-        return std::string();
-    ID3D11ShaderReflectionConstantBuffer* globals = reflection->GetConstantBufferByName("$Globals");
-    D3D11_SHADER_BUFFER_DESC buffer = {};
-    if (FAILED(globals->GetDesc(&buffer))) return std::string();
-    for (UINT i = 0; i < buffer.Variables; ++i) {
-        ID3D11ShaderReflectionVariable* variable = globals->GetVariableByIndex(i);
-        D3D11_SHADER_VARIABLE_DESC v = {};
-        D3D11_SHADER_TYPE_DESC t = {};
-        if (FAILED(variable->GetDesc(&v)) || FAILED(variable->GetType()->GetDesc(&t)) || static_cast<int>(v.StartOffset) != (z - 2) * 16) continue;
-        if (t.Class == D3D_SVC_MATRIX_COLUMNS && t.Rows == 4 && t.Columns == 4 && !t.Elements) return v.Name;
+    if (w == products.end()) {
+        if (!position.empty() && !projected.count(position + ".w")) use.kind = DepthUse::Screen;
+        return use;
     }
-    return std::string();
+    const int z = w->second.row - 1;
+    if (straight.row == z && straight.vector == w->second.vector && read[z] == 1 && depths == 1) return use;
+    const auto matrix = matrices.find(z - 2);
+    if (matrix == matrices.end()) return use;
+    use.kind = DepthUse::Otherwise;
+    use.matrix = matrix->second;
+    return use;
 }
 
-bool mendProjection(std::string& text, bf2fx::ShaderJob& job, const std::string& matrix, std::string& error)
+bool mendDepth(std::string& text, bf2fx::ShaderJob& job, const DepthUse& use, std::string& error)
 {
     Effect effect;
     bf2fx::src::Error parseError;
@@ -450,9 +481,10 @@ bool mendProjection(std::string& text, bf2fx::ShaderJob& job, const std::string&
         error = parseError.message;
         return false;
     }
+    const std::string& matrix = use.matrix;
     const Function* function = effect.findFunction(job.function);
     const auto global = std::find_if(effect.globals.begin(), effect.globals.end(), [&](const bf2fx::src::Variable& v) { return v.name == matrix; });
-    if (!function || global == effect.globals.end()) {
+    if (!function || (use.kind == DepthUse::Otherwise && global == effect.globals.end())) {
         error = "no " + (function ? matrix : job.function) + " in the text";
         return false;
     }
@@ -484,22 +516,26 @@ bool mendProjection(std::string& text, bf2fx::ShaderJob& job, const std::string&
         return false;
     }
     const std::string returns = function->returns.base == Base::Void ? "void" : typeText(function->returns);
-    const std::string seen = "bf2_seen_" + matrix;
     const std::string run = (returns == "void" ? "" : "bf2_o = ") + job.entry + "(" + call + ");\n";
+    const std::string head = returns + " bf2_mended(" + parameters + ")" + (function->semantic.empty() ? "" : " : " + function->semantic) + "\n{\n" +
+                             (returns == "void" ? "" : "    " + returns + " bf2_o;\n");
+    const std::string tail = returns == "void" ? "}\n" : "    return bf2_o;\n}\n";
+    job.entry = "bf2_mended";
+    if (use.kind == DepthUse::Screen) {
+        job.wrapper += "\ncbuffer BF2Target : register(b1) { float bf2_turned; };\n" + head + "    " + run + "    " + position + ".z += bf2_turned * (" + position +
+                       ".w - 2 * " + position + ".z);\n" + tail;
+        return true;
+    }
+    const std::string seen = "bf2_seen_" + matrix;
     const auto with = [&](const char* z) { return "    bf2_m._13_23_33_43 = bf2_r ? " + std::string(z) + " : bf2_z; " + seen + " = bf2_m; " + run; };
     // The z that comes out is a * z + b, whatever the shader does. It is asked for b, for a * w + b and for the reversed one, which gives w - (a * z + b)
     // without ever taking a large number from another. The last run is the one that counts for everything else.
-    std::string wrapper = "\n#undef " + matrix + "\n" + returns + " bf2_mended(" + parameters + ")" +
-                          (function->semantic.empty() ? "" : " : " + function->semantic) + "\n{\n    float4x4 bf2_m = " + matrix + ";\n"
-                          "    float4 bf2_z = bf2_m._13_23_33_43, bf2_w = bf2_m._14_24_34_44;\n    bool bf2_r = dot(bf2_z.xyz, bf2_w.xyz) < 0;\n";
-    if (returns != "void") wrapper += "    " + returns + " bf2_o;\n";
-    wrapper += with("(float4)0") + "    float bf2_b = " + position + ".z;\n" + with("bf2_w") + "    float bf2_aw = " + position + ".z;\n" +
+    job.wrapper += "\n#undef " + matrix + "\n" + head + "    float4x4 bf2_m = " + matrix + ";\n"
+                   "    float4 bf2_z = bf2_m._13_23_33_43, bf2_w = bf2_m._14_24_34_44;\n    bool bf2_r = dot(bf2_z.xyz, bf2_w.xyz) < 0;\n" +
+                   with("(float4)0") + "    float bf2_b = " + position + ".z;\n" + with("bf2_w") + "    float bf2_aw = " + position + ".z;\n" +
                with("bf2_z") + "    float bf2_az = " + position + ".z;\n" + with("bf2_w - bf2_z") +
-               "    " + position + ".z = bf2_r ? (bf2_az - bf2_b) + (" + position + ".w - bf2_aw) : " + position + ".z;\n" +
-               (returns != "void" ? "    return bf2_o;\n}\n" : "}\n");
+               "    " + position + ".z = bf2_r ? (bf2_az - bf2_b) + (" + position + ".w - bf2_aw) : " + position + ".z;\n" + tail;
     text.insert(global->end, "\nstatic float4x4 " + seen + ";\n#define " + matrix + " " + seen + "\n");
-    job.wrapper += wrapper;
-    job.entry = "bf2_mended";
     return true;
 }
 

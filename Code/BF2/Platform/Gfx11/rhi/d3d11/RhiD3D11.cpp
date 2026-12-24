@@ -111,7 +111,7 @@ struct D3D11Pipeline : Pipeline {
     ComPtr<ID3D11BlendState> blend;
     D3D11_PRIMITIVE_TOPOLOGY topology;
     UINT sampleMask = 0xFFFFFFFF;
-    DepthRange range;                           // depthRangeFor
+    float shift = 0.0f;                         // depthRangeFor
 };
 struct D3D11Sampler : Sampler { ComPtr<ID3D11SamplerState> state; };
 struct D3D11Query : Query { ComPtr<ID3D11Query> query; bool ended = false; };
@@ -558,8 +558,7 @@ PipelineRef D3D11Device::createPipeline(const PipelineDesc& desc)
         D3D11_PRIMITIVE_TOPOLOGY_TRIANGLELIST, D3D11_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP };
     out->topology = kTopology[static_cast<int>(desc.topology)];
     out->sampleMask = desc.sampleMask;
-    out->range.shift = depthShiftOf(desc.raster.depthBias, desc.depthFormat);
-    out->range.screen = !desc.vertex->bindings.matrix;
+    out->shift = depthShiftOf(desc.raster.depthBias, desc.depthFormat);
     return out;
 }
 
@@ -714,7 +713,7 @@ struct Replayer final : CommandSink {
     {
         D3D11_VIEWPORT out = viewportAsked;
         if (!(out.Width > 0.0f)) return;
-        depthRangeFor(out.MinDepth, out.MaxDepth, depthFormatNow, bound ? bound->range : DepthRange());
+        depthRangeFor(out.MinDepth, out.MaxDepth, depthFormatNow, bound ? bound->shift : 0.0f);
         if (filter && haveViewport && !std::memcmp(&out, &viewportNow, sizeof out)) return;
         viewportNow = out;
         haveViewport = true;
@@ -758,10 +757,10 @@ struct Replayer final : CommandSink {
     }
     void pipeline(Pipeline* p) override
     {
-        const DepthRange before = bound ? bound->range : DepthRange();
+        const float before = bound ? bound->shift : 0.0f;
         bound = static_cast<D3D11Pipeline*>(p);
         if (!bound) return;
-        if (bound->range != before) setView();
+        if (bound->shift != before) setView();
         auto* vs = static_cast<D3D11Shader*>(bound->vertexShader.get());
         auto* ps = static_cast<D3D11Shader*>(bound->pixelShader.get());
         ID3D11InputLayout* layout = bound->layout.Get();

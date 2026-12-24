@@ -306,7 +306,7 @@ struct D3D12Pipeline : Pipeline {
     std::atomic<bool> underWay{ false };        // a thread of Makers is at it: `state` is not to be looked at
     D3D12_PRIMITIVE_TOPOLOGY topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
     bool scissor = false;
-    DepthRange range;                           // depthRangeFor
+    float shift = 0.0f;                         // depthRangeFor
     GraveyardRef graveyard;
     ~D3D12Pipeline() override
     {
@@ -1303,8 +1303,7 @@ std::shared_ptr<D3D12Pipeline> D3D12Device::pipelineOf(const PipelineDesc& desc)
     out->depthFormat = desc.depthFormat;
     out->samples = std::max(1u, desc.samples);
     out->scissor = desc.raster.scissor;
-    out->range.shift = depthShiftOf(desc.raster.depthBias, desc.depthFormat);
-    out->range.screen = !vertex->bindings.matrix;
+    out->shift = depthShiftOf(desc.raster.depthBias, desc.depthFormat);
     out->topology = desc.topology == Topology::PointList ? D3D_PRIMITIVE_TOPOLOGY_POINTLIST
                   : desc.topology == Topology::LineList ? D3D_PRIMITIVE_TOPOLOGY_LINELIST
                   : desc.topology == Topology::LineStrip ? D3D_PRIMITIVE_TOPOLOGY_LINESTRIP
@@ -1969,15 +1968,15 @@ struct Replayer final : CommandSink {
     }
     void pipeline(Pipeline* p) override
     {
-        const DepthRange before = bound ? bound->range : DepthRange();
+        const float before = bound ? bound->shift : 0.0f;
         bound = static_cast<D3D12Pipeline*>(p);
         pipelineDirty = scissorDirty = true;
-        if (bound && bound->range != before && view.Width > 0.0f) viewDirty = true;
+        if (bound && bound->shift != before && view.Width > 0.0f) viewDirty = true;
     }
     void setView()
     {
         D3D12_VIEWPORT v = view;
-        depthRangeFor(v.MinDepth, v.MaxDepth, pass.depth ? pass.depth->format : Format::Unknown, bound ? bound->range : DepthRange());
+        depthRangeFor(v.MinDepth, v.MaxDepth, pass.depth ? pass.depth->format : Format::Unknown, bound ? bound->shift : 0.0f);
         c->RSSetViewports(1, &v);
     }
     void stencilReference(uint8_t value) override

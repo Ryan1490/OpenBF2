@@ -243,14 +243,14 @@ void Sm5Backend::mendDepth(const bf2fx::ShaderJob& job, std::string& text, bf2fx
     // What comes of it is kept beside the compiled shaders, for to look into one takes longer than to read it, and it would be done for all of them at
     // every loading of a level.
     std::string kept = g_cache.empty() ? std::string() : cacheName(text + job.wrapper, job.entry, job.stage, compileFlags(job.stage));
-    if (!kept.empty()) kept.insert(kept.size() - 5, "-z");
+    if (!kept.empty()) kept.insert(kept.size() - 5, "-depth");
     if (!kept.empty() && readCached(kept, bytecode)) return;
-    const std::string matrix = projectionToMend(bytecode);
-    if (!matrix.empty()) {
+    const DepthUse use = depthUse(bytecode);
+    if (use.kind != DepthUse::Straight) {
         bf2fx::ShaderJob mended = job;
         bf2fx::Bytes code;
         std::string why;
-        if (!mendProjection(text, mended, matrix, why) || !compileJob(mended, text, code, why)) {
+        if (!bf2gfx11::mendDepth(text, mended, use, why) || !compileJob(mended, text, code, why)) {
             std::fprintf(stderr, "bf2dx11: %s: what it makes of the depth is not that of Direct3D 9: %s\n", job.function.c_str(), why.c_str());
             return;
         }

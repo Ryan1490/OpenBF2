@@ -26,14 +26,22 @@ bool vertexOutputs(const bf2fx::Bytes& vertexBytecode, std::vector<Varying>& out
 // rows: one bit per row. dynamic: some operand has a run time index, then the rows are not known and every row counts as read.
 bool usedConstantRows(const bf2fx::Bytes& code, std::vector<uint32_t>& rows, bool& dynamic, std::string& error);
 
-// With a reversed depth buffer the projection gives a reversed z (Core/DepthMode.h). Most vertex shaders only pass it on. Some make a fog, a fade or an
-// offset of it as well, or put a depth of their own in its place, and those numbers are meant for the depth of Direct3D 9.
-// projectionToMend: the matrix that the position of such a shader comes from. Empty: it passes the z on and no more, or it cannot be told.
-std::string projectionToMend(const bf2fx::Bytes& vertex);
-// Puts a function around the shader of `job`, which then sees the z of Direct3D 9 wherever it looks, while its position keeps the exact reversed one, with
-// whatever the shader does to it. The matrix is looked at each time: with one that is not reversed (a shadow map) the shader stays what it is.
+// What a compiled vertex shader does with the depth, which matters with a reversed depth buffer (Core/DepthMode.h): the projection gives a reversed z.
+struct DepthUse {
+    enum Kind {
+        Straight,       // passes the z of the projection on and no more, or it cannot be told
+        Otherwise,      // makes a fog, a fade or an offset of it as well, or puts a depth of its own in its place: numbers meant for the depth of Direct3D 9
+        Screen,         // gives a corner on the screen, without a projection
+    } kind = Straight;
+    std::string matrix; // Otherwise: the one that the position comes from
+};
+DepthUse depthUse(const bf2fx::Bytes& vertex);
+// Puts a function around the shader of `job` that sets this right. Otherwise: the shader sees the z of Direct3D 9 wherever it looks, while its position keeps
+// the exact reversed one, with whatever the shader does to it; the matrix is looked at each time, and with one that is not reversed (a shadow map) the shader
+// stays what it is. Screen: turns the z round if the depth buffer is reversed, which the constant buffer in slot 1 says (VertexTarget).
 // `text`: that of the effect, changed here. False: it cannot be done, and neither of the two is changed.
-bool mendProjection(std::string& text, bf2fx::ShaderJob& job, const std::string& matrix, std::string& error);
+bool mendDepth(std::string& text, bf2fx::ShaderJob& job, const DepthUse& use, std::string& error);
+struct VertexTarget { float turned, unused[3]; };
 
 // Parameter list "float4 bf2_v0 : SV_Position, ..." for `varyings`.
 std::string linkParameters(const std::vector<Varying>& varyings);

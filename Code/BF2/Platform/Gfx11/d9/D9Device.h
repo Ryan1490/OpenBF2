@@ -554,6 +554,7 @@ private:
         uint32_t converted = 0;                         // streams with elements the layer converts: looked at in every draw
     } kept_;
     void emitDrawConstants(VertexShader* vs, PixelShader* ps, const PixelShader::Linked* linked);
+    void emitVertexTarget(const VertexShader& vs, const bf2rhi::PassDesc& pass);
     void emitDrawTextures(const PixelShader::Linked* linked, uint32_t stages, const bf2rhi::PassDesc& pass);
     void bindStreams();
     // Before a draw: the written bytes it reads of its dynamic buffers go into the list. `first` and `count`: its vertices, `count` 0 for all of them.

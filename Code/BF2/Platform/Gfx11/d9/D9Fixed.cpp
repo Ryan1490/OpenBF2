@@ -156,14 +156,15 @@ VertexShader* Device::fixedVertex(const VertexDeclaration& declaration)
     VertexShader*& shader = fixedVertex_[key];
     if (!shader) {
         std::string hlsl = "cbuffer BF2Fixed : register(b0) { row_major float4x4 bf2_transform; "
-                           "float4 bf2_viewport; row_major float4x4 bf2_texture[8]; };\n";
+                           "float4 bf2_viewport; row_major float4x4 bf2_texture[8]; };\n"
+                           "cbuffer BF2Target : register(b1) { float bf2_turned; };\n";      // VertexTarget (Sm5Link.h)
         hlsl += "struct Output {\n" + outputs + "};\n";
         hlsl += "Output main(" + inputs + ")\n{\n    Output o;\n";
         if (transformed) {
             // screen coordinates back to clip space; rhw keeps perspective correct interpolation
             hlsl += "    float w = position.w != 0 ? 1 / position.w : 1;\n"
                     "    float2 n = (position.xy - bf2_viewport.xy) / bf2_viewport.zw;\n"
-                    "    o.position = float4(n.x * 2 - 1, 1 - n.y * 2, position.z, 1) * w;\n";
+                    "    o.position = float4(n.x * 2 - 1, 1 - n.y * 2, position.z + bf2_turned * (1 - 2 * position.z), 1) * w;\n";
         } else {
             hlsl += "    o.position = mul(float4(position.xyz, 1), bf2_transform);\n";
         }

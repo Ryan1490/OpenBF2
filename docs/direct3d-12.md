@@ -83,12 +83,15 @@ are from OpenBF2CE (f218fb06e).
 
 - **The projection** gives the reversed depth itself (`RenderView`, `Core/DepthMode.h`): turned round behind it, the large numbers would
   have lost what is wanted. Everything else, the engine and the shaders, goes on giving the depths of Direct3D 9.
-- **The layer turns round** what is cleared and compared, the slope of the bias, the range of the viewport, a depth that a pixel shader
-  writes (`PostProcess::turnDepth`), and the z of corners that are given on the screen: those of a vertex shader that reads no matrix.
-- **A vertex shader that makes more of the z** than the depth of its corner sees that of Direct3D 9. The marks of every mod fade by it, and the
-  expansion pack takes the fog of its vehicles, its roads and its far terrain from it. Such a shader shows in its compiled code
-  (`projectionToMend`, `fx/Sm5Link.h`) and is compiled again inside a function that runs it with one projection and the other
-  (`mendProjection`). Only its position keeps the reversed z, with whatever it adds to it or puts in its place.
+- **The layer turns round** what is cleared and compared, the slope of the bias, the range of the viewport, and a depth that a pixel shader
+  writes (`PostProcess::turnDepth`).
+- **Vertex shaders** go on in the depth of Direct3D 9. What one does with it shows in its compiled code (`depthUse`, `fx/Sm5Link.h`). Most only pass
+  the z of the projection on. The others are compiled again inside a function that sets it right (`mendDepth`), and kept with the rest in the
+  folder of the compiled shaders:
+  - One that makes more of that z than a position sees the straight one. The marks of every mod fade by it, and the expansion pack takes the
+    fog of its vehicles, its roads and its far terrain from it. Only the position keeps the reversed z, with whatever the shader adds to it.
+  - One that gives a corner on the screen turns it round when the target has a reversed depth (`VertexTarget`). A range of the viewport from 1 to 0
+    would do that too, but Direct3D 11 refuses one, and with 12 it is up to the driver.
 - **The constant bias** goes into the range of the viewport (`depthRangeFor`). In a buffer of floating point the one of the rasterizer is a
   share of the depth it meets; a road a kilometre away would not come forward any more.
 - **A stencil** stands in a second image (`Image::other`), made when it is first drawn to: with both in one, four bytes more for each sample, every
@@ -97,8 +100,8 @@ are from OpenBF2CE (f218fb06e).
   The engine does without: the sky is as far away as there is, so the clouds of the [weather](weather.md) know it by its depth, and the grass that was drawn
   into the depth first is known by its own.
 - **Shadow maps** keep their depth: `D16` and `D24X8`, with projections of their own.
-- **Code that works with the depth of the projection** takes `projectionOfDirect3D9` (`RendMisc/IRenderView.h`). The marks of the HUD
-  divide by it.
+- **Code that works with the depth of the projection** takes `projectionOfDirect3D9` (`RendMisc/IRenderView.h`). The game divides by that
+  depth, not by w, in three places: the marks of the HUD, the tags over friends and supplies, and the text in the world.
 
 Mods made for a **logarithmic depth**, AIX and Project Reality, solve the same thing with Direct3D 9: every pixel shader writes the depth of its
 pixel. The card then cannot leave out what is hidden before it has worked on it. Here it has no use, so the line of `SettingsDefines.fxh` that asks
