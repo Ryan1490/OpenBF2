@@ -2447,6 +2447,19 @@ bool keepsOff(Bot* bot, Information* vehicle)
     return !getsInto(slot->second.told.rank == RankStance, slot->second.told.mission.kind, along, withHim);
 }
 
+bool leavesPost(Bot* bot)
+{
+    if (!served || !bot || slots.empty())
+        return false;
+    const std::map<int, Slot>::const_iterator slot = slots.find(keyOfBot(bot));
+    if (slot == slots.end() || slot->second.over() || slot->second.told.rank != RankStance || slot->second.leader < 0
+        || stanceOf(bot->getPlayerId()) == command::StanceMount)
+        return false;
+    Information* const own = selfOf(bot);
+    Information* const whole = !own || own->isOfType(ITSoldier) || own->isPrimary() ? own : informationManager->getInformation(own->getPrimaryObject(bot->getSide()));
+    return whole && !whole->isOfType(ITSoldier) && !whole->getMobile();
+}
+
 bool mountTask(BotMain* bot, Task& task)
 {
     if (!served || stances.empty() || stanceOf(bot->getPlayerId()) != command::StanceMount)

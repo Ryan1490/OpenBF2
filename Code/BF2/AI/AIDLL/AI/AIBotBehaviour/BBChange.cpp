@@ -13,6 +13,7 @@
 #include "VehicleUrgencyCalculator.h"
 #include "WaterRules.h"
 #include "BoatUse.h"
+#include "../Brain/CommanderBrain.h"
 #include "../Brain/CrewBrain.h"
 #include "../AIBotBehaviourPattern/DepartureWait.h"   // [CHOSEN, not recovered] docs/retail-fixes.md: Drivers wait for passengers
 #include "../AIBot/AutoControllerLog.h"   // [CHOSEN] boat diagnostics
@@ -269,8 +270,9 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
     const std::list<AIRadioMessageInfo>& bailOut = comm->getReceivedMessages(static_cast<AIRadioMessageType>(0));
     unsigned int told = 0xFFFFFFFFu;
     brain::SeatWord word = !bailOut.empty() && liveHumanSender(bailOut) ? brain::SeatOriginal : brain::seatFor(bot, told);
-    if (word == brain::SeatOriginal && brain::bailsOut(bot))
-        word = brain::SeatLeave;                    // aiTemplatePlugIn.bailOutHealth decides alone, whatever the modifiers
+    const bool must = word == brain::SeatOriginal && (brain::bailsOut(bot) || brain::leavesPost(bot));
+    if (must)
+        word = brain::SeatLeave;                    // aiTemplatePlugIn.bailOutHealth decides alone, whatever the modifiers; so does his leader
     if (word == brain::SeatKeep)
     {
         m_targetChanged[botId] = pattern->isInitiated(bot);
@@ -296,7 +298,7 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
         targets[botId] = handle;
         static_cast<BBPChange*>(m_pattern)->init(handle, entry, !onFoot && word == brain::SeatTake, false, bot);
         // Constants: under the mod's modifiers (Change 0.01) a bot stays in his seat, whatever he is told.
-        m_urgency[botId] = onFoot ? 4.0f : left && brain::bailsOut(bot) ? 4000.0f : 40.0f;
+        m_urgency[botId] = onFoot ? 4.0f : left && (must || brain::bailsOut(bot)) ? 4000.0f : 40.0f;
         return m_urgency[botId];
     }
 

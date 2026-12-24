@@ -53,6 +53,8 @@ void works(Bot* bot, bool done, const char* why);
 
 // His leader wants him to keep a place, or to stay with him: he does not go and get into that by himself, unless his leader sits in it. 0: into anything.
 bool keepsOff(Bot* bot, Information* vehicle);
+// He is to come along with his leader and sits at something that stays where it is, a mortar or a machine gun: he gets up.
+bool leavesPost(Bot* bot);
 // A bot who is to ride with his leader: into a seat beside him, or into something close to him that has room.
 bool mountTask(BotMain* bot, Task& task);
 
