@@ -26,6 +26,32 @@ float angleOf(float x, float y)             // from the top, clockwise, 0 to 360
 
 } // anonymous namespace
 
+const char* nameOf(Deed deed)
+{
+    static const char* const names[kDeeds] = { "attack", "cover", "go", "mount", "hold", "regroup", "follow", "destroy" };
+    return deed >= 0 && deed < kDeeds ? names[deed] : "";
+}
+
+const char* nameOf(Means means)
+{
+    static const char* const names[kMeans] = { "artillery", "drone", "crate", "vehicle" };
+    return means >= 0 && means < kMeans ? names[means] : "";
+}
+
+Wheel::Wheel()
+{
+    for (int i = 0; i < kDeeds; ++i)
+        m_deeds.push_back(static_cast<Deed>(i));
+    for (int i = 0; i < kMeans; ++i)
+        m_asks.push_back(static_cast<Means>(i));
+}
+
+void Wheel::has(const std::vector<Deed>& deeds, const std::vector<Means>& asks)
+{
+    m_deeds = deeds;
+    m_asks = asks;
+}
+
 void Wheel::opens(Chair chair, int rides)
 {
     m_open = true;
@@ -52,16 +78,19 @@ void Wheel::rolls(int notches)
 {
     if (!notches)
         return;
-    const int now = means(), ride = m_ride + (notches > 0 ? 1 : -1);
-    if (now == Vehicle && m_rides > 1 && ride >= 0 && ride < m_rides)
+    const int now = ask(), ride = m_ride + (notches > 0 ? 1 : -1), last = static_cast<int>(m_asks.size()) - 1;
+    if (last < 0)
+        return;
+    const auto rides = [this](int place) { return place >= 0 && place < static_cast<int>(m_asks.size()) && m_asks[place] == Vehicle; };
+    if (rides(now) && m_rides > 1 && ride >= 0 && ride < m_rides)
     {
         m_ride = ride;
         return;
     }
-    if (now != Vehicle)
-        m_ride = now < 0 && notches < 0 && m_rides > 0 ? m_rides - 1 : 0;         // from the other end the last one comes first
-    const int next = now < 0 ? (notches > 0 ? 0 : kMeans - 1) : now + (notches > 0 ? 1 : -1);
-    if (next < 0 || next >= kMeans)
+    const int next = now < 0 ? (notches > 0 ? 0 : last) : now + (notches > 0 ? 1 : -1);
+    if (!rides(now))
+        m_ride = rides(next) && notches < 0 && m_rides > 0 ? m_rides - 1 : 0;      // from the other end the last one comes first
+    if (next < 0 || next > last)
     {
         m_x = m_y = 0.0f;                   // back to the middle
         return;
@@ -82,18 +111,19 @@ void Wheel::picks(int number)
 
 bool Wheel::picked(int number) const { return std::find(m_picks.begin(), m_picks.end(), number) != m_picks.end(); }
 
-int Wheel::deed() const
+int Wheel::slice() const
 {
     const float far = std::sqrt(m_x * m_x + m_y * m_y);
-    if (!m_open || far < kDead || means() >= 0)
+    const int count = static_cast<int>(m_deeds.size());
+    if (!m_open || !count || far < kDead || ask() >= 0)
         return -1;
-    return static_cast<int>(std::floor(angleOf(m_x, m_y) / (360.0f / kDeeds) + 0.5f)) % kDeeds;
+    return static_cast<int>(std::floor(angleOf(m_x, m_y) / (360.0f / count) + 0.5f)) % count;
 }
 
-int Wheel::means() const
+int Wheel::ask() const
 {
     const float far = std::sqrt(m_x * m_x + m_y * m_y), turned = angleOf(m_x, m_y);
-    if (!m_open || far < 1.08f || turned < kFirst || turned >= kFirst + kEach * kMeans)
+    if (!m_open || far < 1.08f || turned < kFirst || turned >= kFirst + kEach * static_cast<float>(m_asks.size()))
         return -1;
     return static_cast<int>((turned - kFirst) / kEach);
 }

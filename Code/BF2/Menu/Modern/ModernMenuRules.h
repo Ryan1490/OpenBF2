@@ -17,6 +17,13 @@ struct ShownRule
     Rml::String name, title, value, advice, does, fill = "0%";              // does: what comes of the value that it has now
     bool        rail = false, choice = false, toggle = false, on = false, first = false, last = false, met = false;
     bool        own = false;                // chosen: a click on its advice takes it back
+    bool        off = false;                // the mod has no line for it: grey, and `does` tells which one it takes
+};
+
+struct ShownTab
+{
+    Rml::String name, label;
+    bool        chosen = false;
 };
 
 struct ShownMatch                           // a configuration; without a name: that of the mod
@@ -37,8 +44,8 @@ public:
     void use(Rml::DataModelHandle model) { m_model = model; }
 
     // Before a frame. `sides` are how the two are called, "Chine" and "CH"; `card` is without the rules, or null. The server's own
-    // seconds on the ground and until a round begins; -1: not told.
-    void show(const MapCard* card, const std::string (&names)[2], int downTime, int startDelay);
+    // seconds on the ground and until a round begins; -1: not told. `assets`: what the commanders of this mod have. `editing`: a match of the list.
+    void show(const MapCard* card, const std::string (&names)[2], int downTime, int startDelay, const std::vector<AssetOffer>& assets, bool editing);
 
     std::string tab() const { return m_tab; }
     void showTab(const std::string& tab);   // "match", "bots", "rules", "command" or "list"
@@ -60,15 +67,17 @@ public:
     }
 
 private:
-    std::vector<int> values(const std::string& name) const;
-    int*             place(const std::string& name);
+    std::vector<int> values(const std::string& name) const;             // what contents.con offers of it, and else off and on
     std::string      told(const std::string& name, int value) const;
-    int              standard(const std::string& name) const;           // what it is when nothing was chosen
-    std::string      unchosen(const std::string& name) const;           // what that comes to: "Veteran", "12 s"; empty: not known
-    int              current(const std::string& name) const;            // the value, or the number that nothing chosen comes to
+    int              start(const std::string& name) const;              // what it is as long as he leaves it alone; -1: not known
+    int              current(const std::string& name) const;            // what he has chosen, else that
+    bool             chosen(const std::string& name) const;
     int              advised(const std::string& name) const;            // -2: nothing
-    void             set(const std::string& name, int value);
+    void             set(const std::string& name, int value);           // what it is by itself: he leaves it alone again
+    void             leave(const std::string& name);
     void             row(std::vector<ShownRule>& rows, const std::string& name, const std::string& title = std::string());
+    void             assetRow(std::vector<ShownRule>& rows, const AssetOffer& asset);
+    bool             asOriginal() const { return current("brain") == dice::hfe::matchrules::OriginalBots; }
     void             pick(const std::string& name);
     void             showConfig();
     void             name(bool on);
@@ -87,8 +96,11 @@ private:
     Rml::String             m_config, m_dropping;       // how the configuration is called; which one he is asked about
     bool                    m_opens = false, m_names = false, m_differs = false, m_kept = false, m_types = false;       // m_kept: it has a name, and can be saved again
     bool                    m_changed = false, m_own = false, m_met = false, m_turns = false;
-    std::vector<ShownRule>  m_rows;
+    std::vector<ShownRule>  m_rows, m_lacking;          // m_lacking: those that the mod has no line for
+    std::vector<ShownTab>   m_tabs;
     std::vector<ShownMatch> m_saved;
+    Rml::String             m_lackTold;                 // how many of them there are
+    bool                    m_lackOpen = false;
 };
 
 } // namespace modernmenu

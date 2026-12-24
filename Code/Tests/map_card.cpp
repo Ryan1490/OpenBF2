@@ -2,6 +2,7 @@
 // cl /std:c++14 /EHsc map_card.cpp ..\BF2\Menu\Modern\ModernMenuCards.cpp ..\BF2\Game\MapPlan.cpp ..\BF2\Game\MapHatching.cpp
 //    ..\BF2\Game\MapDescription.cpp ..\BF2\Game\MatchRules.cpp ..\BF2\Game\Weather\Weather.cpp && map_card
 #include "../BF2/Menu/Modern/ModernMenuCards.h"
+#include "shipped_contents.h"
 
 #include <cmath>
 #include <cstdio>
@@ -145,7 +146,7 @@ int main()
     check(alone.flags.size() == 3 && alone.flags[1].name == "Crane" && alone.flags[2].name == "North Base", "and else the part of its name that is its own");
 
     dice::hfe::matchrules::Rules rules;
-    rules[dice::hfe::matchrules::Vehicles] = dice::hfe::matchrules::OnFoot;
+    rules.choose(dice::hfe::matchrules::Vehicles, dice::hfe::matchrules::OnFoot);
     const MapCard onFoot = underRules(card, rules);
     check(onFoot.vehicles.size() == 2 && onFoot.spots.size() == 2 && onFoot.vehicles[0].sort == Asset && onFoot.vehicles[onFoot.spots[1].vehicle].sort == Gun
           && onFoot.flags.size() == 3, "on foot there are none, but what the commander uses and the weapons stay");

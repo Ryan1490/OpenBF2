@@ -5,24 +5,44 @@
 
 #include "ModernMenuCard.h"
 
+#include "../../Game/Pages/PageContents.h"
+
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 
 namespace modernmenu {
 
 using namespace dice::hfe::matchrules;
+using dice::hfe::pages::contents;
 
 namespace {
 
-const int kMostBots = 63;                   // and the player
+const char kAsset[] = "asset.";             // before the name of what a commander has: no rule, but a switch like one
 
-int ruleNamed(const std::string& name)
+bool isAsset(const std::string& name) { return name.compare(0, sizeof kAsset - 1, kAsset) == 0; }
+
+// "15", or "10-90/5": from 10 to 90, by 5.
+void take(std::vector<int>& all, const std::string& word)
 {
-    for (int i = 0; i < RuleCount; ++i)
-        if (name == offer(static_cast<Rule>(i)).name)
-            return i;
-    return -1;
+    int from = 0, to = 0, by = 1;
+    if (std::sscanf(word.c_str(), "%9d-%9d/%9d", &from, &to, &by) < 2 || by < 1 || (to - from) / by > 1000)
+        return all.push_back(std::atoi(word.c_str()));
+    for (int value = from; value <= to; value += by)
+        all.push_back(value);
+}
+
+std::vector<std::string> namesIn(const std::string& list)
+{
+    std::vector<std::string> names;
+    for (std::size_t from = 0; from < list.size();)
+    {
+        const std::size_t end = std::min(list.find(',', from), list.size());
+        names.push_back(list.substr(from, end - from));
+        from = end + 1;
+    }
+    return names;
 }
 
 std::string word(const Rml::VariantList& with, size_t place)
@@ -33,8 +53,11 @@ std::string word(const Rml::VariantList& with, size_t place)
 bool same(const ShownRule& a, const ShownRule& b)
 {
     return a.name == b.name && a.title == b.title && a.value == b.value && a.advice == b.advice && a.fill == b.fill && a.rail == b.rail
-        && a.choice == b.choice && a.toggle == b.toggle && a.on == b.on && a.first == b.first && a.last == b.last && a.met == b.met;
+        && a.choice == b.choice && a.toggle == b.toggle && a.on == b.on && a.first == b.first && a.last == b.last && a.met == b.met && a.off == b.off
+        && a.own == b.own && a.does == b.does;
 }
+
+bool same(const ShownTab& a, const ShownTab& b) { return a.name == b.name && a.label == b.label && a.chosen == b.chosen; }
 
 bool same(const ShownMatch& a, const ShownMatch& b) { return a.name == b.name && a.note == b.note && a.chosen == b.chosen; }
 
@@ -65,6 +88,7 @@ void Rules::bind(Rml::DataModelConstructor& model, std::function<void(bool click
         rule.RegisterMember("last", &ShownRule::last);
         rule.RegisterMember("met", &ShownRule::met);
         rule.RegisterMember("own", &ShownRule::own);
+        rule.RegisterMember("off", &ShownRule::off);
     }
     model.RegisterArray<std::vector<ShownRule>>();
     if (auto match = model.RegisterStruct<ShownMatch>())
@@ -76,8 +100,19 @@ void Rules::bind(Rml::DataModelConstructor& model, std::function<void(bool click
         match.RegisterMember("asks", &ShownMatch::asks);
     }
     model.RegisterArray<std::vector<ShownMatch>>();
+    if (auto tab = model.RegisterStruct<ShownTab>())
+    {
+        tab.RegisterMember("name", &ShownTab::name);
+        tab.RegisterMember("label", &ShownTab::label);
+        tab.RegisterMember("chosen", &ShownTab::chosen);
+    }
+    model.RegisterArray<std::vector<ShownTab>>();
     model.Bind("ruleTab", &m_tab);
+    model.Bind("ruleTabs", &m_tabs);
     model.Bind("rules", &m_rows);
+    model.Bind("rulesLacking", &m_lacking);
+    model.Bind("lackTold", &m_lackTold);
+    model.Bind("lackOpen", &m_lackOpen);
     model.Bind("ownBots", &m_own);
     model.Bind("advisedBots", &m_met);
     model.Bind("savedMatches", &m_saved);
@@ -95,22 +130,40 @@ void Rules::bind(Rml::DataModelConstructor& model, std::function<void(bool click
         });
     };
     on("ruleShow", [this](const Rml::VariantList& with) { showTab(word(with, 0)); });
+    on("ruleLacking", [this](const Rml::VariantList&) {
+        m_lackOpen = !m_lackOpen;
+        m_model.DirtyVariable("lackOpen");
+    });
     on("ruleStep", [this](const Rml::VariantList& with) {
         const std::string name = word(with, 0);
-        const int* const now = place(name);
         const std::vector<int> all = values(name);
-        if (!now || all.empty())
+        if (all.empty())
             return;
         const int by = std::atoi(word(with, 1).c_str()), from = current(name);
-        const auto at = std::lower_bound(all.begin(), all.end(), from);
-        const int next = static_cast<int>(at - all.begin()) + (by > 0 && (at == all.end() || *at != from) ? 0 : by);
+        // One that is not offered lies between two of a scale. Those of a choice stand in the order that one looks for them.
+        auto at = std::find(all.begin(), all.end(), from);
+        const bool offered = at != all.end();
+        if (!offered)
+            at = std::find_if(all.begin(), all.end(), [from](int one) { return one > from; });
+        const int next = static_cast<int>(at - all.begin()) + (by > 0 && !offered ? 0 : by);
         set(name, all[std::max(0, std::min(static_cast<int>(all.size()) - 1, next))]);
     });
-    on("ruleBack", [this](const Rml::VariantList& with) { set(word(with, 0), standard(word(with, 0))); });
+    on("ruleBack", [this](const Rml::VariantList& with) { leave(word(with, 0)); });
     on("ruleSwitch", [this](const Rml::VariantList& with) {
         const std::string name = word(with, 0);
-        if (const int* const now = place(name))
-            set(name, *now ? 0 : 1);
+        if (!isAsset(name))
+            return set(name, current(name) ? 0 : 1);
+        std::vector<std::string> without = namesIn(m_setup.without);
+        const std::string id = name.substr(sizeof kAsset - 1);
+        const auto there = std::find(without.begin(), without.end(), id);
+        if (there == without.end())
+            without.push_back(id);
+        else
+            without.erase(there);
+        m_setup.without.clear();
+        for (const std::string& one : without)
+            m_setup.without += (m_setup.without.empty() ? "" : ",") + one;
+        m_changed = true;
     });
     model.BindEventCallback("ruleRail", [this, changed](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& with) {
         const std::string name = word(with, 0);
@@ -217,94 +270,73 @@ bool Rules::changed()
     return was;
 }
 
-int* Rules::place(const std::string& name)
-{
-    if (name == "count")
-        return &m_setup.botCount;
-    if (name == "minutes")
-        return &m_setup.minutes;
-    if (name == "tickets")
-        return &m_setup.tickets;
-    const int rule = ruleNamed(name);
-    return rule < 0 ? 0 : &m_setup.rules.value[rule];
-}
-
-// From the lowest.
 std::vector<int> Rules::values(const std::string& name) const
 {
     std::vector<int> all;
     if (name == "count")
-    {
-        all.push_back(-1);
-        for (int i = 1; i <= kMostBots; ++i)
+        for (int i = 1; i <= contents().whole("match.mostBots"); ++i)
             all.push_back(i);
-    }
-    else if (name == "minutes")
-        all = { 0, 10, 15, 20, 25, 30, 40, 45, 60, 90, 120 };
-    else if (name == "tickets")
-        for (int i = 10; i <= 400; i += i < 200 ? 5 : 10)
-            all.push_back(i);
-    else if (ruleNamed(name) >= 0)
-    {
-        all = offer(static_cast<Rule>(ruleNamed(name))).values;
-        if (name == "rounds" && m_matches.edited >= 0)          // the next map of the list would never come
-            all.erase(std::remove(all.begin(), all.end(), 0), all.end());
-    }
-    // The place of what the map or the server has by itself is that of its number. Without one it is the first place.
-    if (!all.empty() && all[0] < 0 && !unchosen(name).empty() && (name == "count" || name == "downTime" || name == "startDelay"))
-        all.erase(all.begin());
+    if (name == "count")
+        return all;
+    const int rule = ruleNamed(name);
+    for (const std::string& one : contents().list("match." + name + ".values"))
+        if (rule < 0 || one.find('-', 1) != std::string::npos)
+            take(all, one);
+        else
+            all.push_back(valueOf(static_cast<Rule>(rule), one));
+    if (all.empty())
+        all = { 0, 1 };
+    if (name == "rounds" && m_matches.edited >= 0)              // the next map of the list would never come
+        all.erase(std::remove(all.begin(), all.end(), 0), all.end());
     return all;
+}
+
+int Rules::start(const std::string& name) const
+{
+    const Defaults none, &mod = m_card ? m_card->defaults : none;
+    if (name == "count")
+        return mod.bots;
+    if (name == "minutes")
+        return 0;
+    if (name == "tickets")
+        return 100;
+    if (name == "downTime")
+        return m_downTime;
+    if (name == "startDelay")
+        return m_setup.bots ? 0 : m_startDelay;                 // ServerGameLogic waits for people alone
+    const int rule = ruleNamed(name);
+    return rule < 0 ? contents().whole("match." + name + ".start") : ofMod(static_cast<Rule>(rule), mod);
+}
+
+bool Rules::chosen(const std::string& name) const
+{
+    if (name == "count")
+        return m_setup.botCount >= 0;
+    if (name == "minutes" || name == "tickets")
+        return current(name) != start(name);
+    const int rule = ruleNamed(name);
+    return rule < 0 ? m_setup.rules.own.count(name) != 0 : m_setup.rules.chosen[rule];
 }
 
 int Rules::current(const std::string& name) const
 {
-    const int* const now = const_cast<Rules*>(this)->place(name);
-    if (!now)
-        return 0;
-    const std::string known = *now < 0 && (name == "count" || name == "downTime" || name == "startDelay") ? unchosen(name) : std::string();
-    return known.empty() ? *now : std::atoi(known.c_str());
-}
-
-int Rules::standard(const std::string& name) const
-{
-    const int rule = ruleNamed(name);
-    return rule >= 0 ? offer(static_cast<Rule>(rule)).standard : name == "count" ? -1 : name == "tickets" ? 100 : 0;
-}
-
-std::string Rules::unchosen(const std::string& name) const
-{
-    if (name == "downTime" || name == "startDelay")
-    {
-        const int seconds = name == "downTime" ? m_downTime : m_setup.bots ? 0 : m_startDelay;      // ServerGameLogic waits for people alone
-        return seconds < 0 ? std::string() : std::to_string(seconds) + " s";
-    }
-    if (!m_card)
-        return std::string();
-    const Defaults& map = m_card->defaults;
-    if (name == "regen")                        // its soldiers and vehicles have it, each its own
-        return m_text("rule.ofMod");
     if (name == "count")
-        return map.bots < 0 ? std::string() : std::to_string(map.bots);
-    if (name == "brain")
-        return m_text("rule.brain" + std::to_string(map.brain));
-    if (name == "level1" || name == "level2")
-    {
-        const int level = map.level[name == "level2"];
-        return level < 0 ? std::string() : m_text("level." + std::to_string(level));
-    }
-    return std::string();
+        return m_setup.botCount >= 0 ? m_setup.botCount : start(name);
+    if (name == "minutes")
+        return m_setup.minutes;
+    if (name == "tickets")
+        return m_setup.tickets;
+    if (!chosen(name))
+        return start(name);
+    const int rule = ruleNamed(name);
+    return rule < 0 ? m_setup.rules.own.find(name)->second : m_setup.rules.value[rule];
 }
 
 std::string Rules::told(const std::string& name, int value) const
 {
-    // Where the first place means "as the mod or the server has it": what that is, by itself beside a rail, else with these words.
-    const bool none = value == standard(name) && (value < 0 || name == "brain" || name == "regen");
-    if (none)
-    {
-        const std::string known = unchosen(name);
-        const bool number = name == "count" || name == "downTime" || name == "startDelay";
-        return known.empty() ? m_text("rule.default") : number ? known : m_text("rule.default") + " (" + known + ")";
-    }
+    if (name == "count" || name == "level1" || name == "level2" || name == "downTime" || name == "startDelay")
+        if (value < 0)
+            return m_text("rule.default");
     if (name == "count")
         return std::to_string(value);
     if (name == "minutes")
@@ -326,7 +358,7 @@ std::string Rules::told(const std::string& name, int value) const
     if (name == "rounds")
         return value ? std::to_string(value) : m_text("rule.noEnd");
     if (name == "idleLeader")
-        return value ? std::to_string(value / 60) + " min" : m_text("rule.never");
+        return value ? value % 60 ? std::to_string(value) + " s" : std::to_string(value / 60) + " min" : m_text("rule.never");
     if (name == "waves")
         return value ? std::to_string(value) + " s" : m_text("rule.waves0");
     if (name == "commandRange")
@@ -337,7 +369,8 @@ std::string Rules::told(const std::string& name, int value) const
         return std::to_string(value) + " s";
     if (name == "range" || name == "regenSpeed" || name == "vehicleDelay")
         return "\xC3\x97 " + std::to_string(value / 100) + (value % 100 ? "." + std::to_string(value % 100 / 10) + (value % 10 ? std::to_string(value % 10) : "") : "");
-    return m_text("rule." + name + std::to_string(value));
+    const std::string key = "rule." + name + std::to_string(value), text = m_text(key);
+    return text != key || ruleNamed(name) >= 0 ? text : std::to_string(value);          // of the mod's own rules it need not write each
 }
 
 int Rules::advised(const std::string& name) const
@@ -348,13 +381,37 @@ int Rules::advised(const std::string& name) const
          : name == "level1" || name == "level2" ? m_advice.level : -2;
 }
 
+void Rules::leave(const std::string& name)
+{
+    const int rule = ruleNamed(name);
+    if (name == "count")
+        m_setup.botCount = -1;
+    else if (name == "minutes" || name == "tickets")
+        (name == "minutes" ? m_setup.minutes : m_setup.tickets) = start(name);
+    else if (rule < 0)
+        m_setup.rules.own.erase(name);
+    else
+        m_setup.rules.leave(static_cast<Rule>(rule));
+    if (name == "count" || (rule >= 0 && ofBots(static_cast<Rule>(rule))))
+        keepBots(m_matches, m_setup, m_setup.map);
+    m_changed = true;
+}
+
 void Rules::set(const std::string& name, int value)
 {
-    int* const now = place(name);
-    if (!now || *now == value)
+    if (current(name) == value)
         return;
-    *now = value;
+    if (value == start(name))
+        return leave(name);
     const int rule = ruleNamed(name);
+    if (name == "count")
+        m_setup.botCount = value;
+    else if (name == "minutes" || name == "tickets")
+        (name == "minutes" ? m_setup.minutes : m_setup.tickets) = value;
+    else if (rule < 0)
+        m_setup.rules.own[name] = value;
+    else
+        m_setup.rules.choose(static_cast<Rule>(rule), value);
     if (name == "count" || (rule >= 0 && ofBots(static_cast<Rule>(rule))))
         keepBots(m_matches, m_setup, m_setup.map);      // of this map, from now on
     m_changed = true;
@@ -390,95 +447,119 @@ void Rules::showConfig()
 void Rules::row(std::vector<ShownRule>& rows, const std::string& name, const std::string& title)
 {
     const std::vector<int> all = values(name);
-    const int* const now = place(name);
-    if (!now || all.size() < 2)
+    if (all.size() < 2)
         return;
+    const int rule = ruleNamed(name);
     ShownRule one;
     one.name = name;
     one.title = title.empty() ? m_text("rule." + name) : title;
+    if (rule >= 0 && m_card && !isThere(static_cast<Rule>(rule), m_card->defaults))
+    {
+        one.off = true;
+        one.does = filled(filled(m_text("rule.lacks"), "#1", offer(static_cast<Rule>(rule)).line), "#2", offer(static_cast<Rule>(rule)).file);
+        m_lacking.push_back(one);
+        return;
+    }
+    const int is = current(name);
+    const bool own = chosen(name);
     one.toggle = all.size() == 2 && all[0] == 0 && all[1] == 1;
-    one.choice = name == "level1" || name == "level2" || name == "brain" || name == "regen" || name == "vehicles" || name == "rounds"
-              || name == "weather" || name == "kits" || name == "unlocks" || name == "commander" || name == "mateCameras";
+    one.choice = !one.toggle && contents().lists("match.words", name);
     one.rail = !one.toggle && !one.choice;
-    one.on = one.toggle && *now != 0;
+    one.on = one.toggle && is != 0;
     if (!one.toggle)
-        one.value = told(name, *now);
-    const int is = current(name), at = static_cast<int>(std::lower_bound(all.begin(), all.end(), is) - all.begin());
+        one.value = told(name, is);
+    const auto there = std::find(all.begin(), all.end(), is);
+    const int at = static_cast<int>((there != all.end() ? there : std::lower_bound(all.begin(), all.end(), is)) - all.begin());
     one.fill = std::to_string(100.0 * std::min(at, static_cast<int>(all.size()) - 1) / (all.size() - 1)) + "%";
-    one.first = is <= all.front();
-    one.last = is >= all.back();
-    // Below its name: what it is by itself, unless that is what one reads beside it, and what suits this map.
-    const bool plain = *now == standard(name);
-    one.own = !plain && !one.toggle;
-    const std::string does = "rule." + name + std::to_string(all.size() == 2 ? (*now != all[0] ? 1 : 0) : *now) + ".about";       // what this very choice does
+    one.first = is == all.front();
+    one.last = is == all.back();
+    one.own = own;
+    const std::string does = "rule." + name + std::to_string(is) + ".about";       // what this very choice does
     one.does = m_text(does) != does ? m_text(does) : std::string();
-    if (one.does.empty() && *now && m_text("rule." + name + "#.about") != "rule." + name + "#.about")         // and any of the others
-        one.does = filled(m_text("rule." + name + "#.about"), "#", told(name, *now));
-    const std::string about = "rule." + name + ".about";        // what its name does not say
+    if (one.does.empty() && is && m_text("rule." + name + "#.about") != "rule." + name + "#.about")         // and any of the others
+        one.does = filled(m_text("rule." + name + "#.about"), "#", told(name, is));
+    // Below its name: what its name does not say, or what it is by itself, unless that is what one reads beside it; and what suits this map.
+    const std::string about = "rule." + name + ".about";
     if (m_text(about) != about)
         one.advice = m_text(about);
-    else if (plain)
-        one.advice = one.rail && *now < 0 ? m_text("rule.isDefault") : std::string();
-    else if (!one.toggle)
-    {
-        const std::string known = standard(name) < 0 || name == "brain" || name == "regen" ? unchosen(name) : told(name, standard(name));
-        one.advice = known.empty() ? std::string() : m_text("rule.byDefault") + " " + known;
-    }
+    if (own)
+        one.advice += (one.advice.empty() ? "" : "  \xC2\xB7  ") + m_text("rule.byDefault") + " " + (one.toggle ? m_text(start(name) ? "rule.on" : "rule.off") : told(name, start(name)));
+    else if (one.advice.empty() && (one.rail || (rule >= 0 && *offer(static_cast<Rule>(rule)).line)))
+        one.advice = m_text(rule >= 0 && *offer(static_cast<Rule>(rule)).line ? "rule.asMod" : "rule.isDefault");
     one.met = true;
     if (advised(name) != -2)
     {
-        one.met = *now == advised(name) || (plain && unchosen(name) == told(name, advised(name)));
+        one.met = is == advised(name);
         const std::string advice = m_text("rule.advised") + " " + told(name, advised(name));
         one.advice += one.advice.empty() ? advice : "  \xC2\xB7  " + advice;
     }
     rows.push_back(one);
 }
 
-void Rules::show(const MapCard* card, const std::string (&names)[2], int downTime, int startDelay)
+void Rules::assetRow(std::vector<ShownRule>& rows, const AssetOffer& asset)
+{
+    const std::vector<std::string> without = namesIn(m_setup.without);
+    ShownRule one;
+    one.name = kAsset + asset.id;
+    one.title = m_text(asset.name);
+    one.does = asset.about.empty() ? std::string() : m_text(asset.about);
+    one.toggle = one.met = true;
+    one.on = std::find(without.begin(), without.end(), asset.id) == without.end();
+    one.own = !one.on;
+    rows.push_back(one);
+}
+
+void Rules::show(const MapCard* card, const std::string (&names)[2], int downTime, int startDelay, const std::vector<AssetOffer>& assets, bool editing)
 {
     m_card = card;
     m_downTime = downTime;
     m_startDelay = startDelay;
-    if (m_tab == "bots" && !m_setup.bots)
-        showTab("match");                       // that tab is there with bots alone
+    std::vector<ShownTab> tabs;
+    for (const std::string& name : contents().list("match.tabs"))
+        if ((name != "bots" || m_setup.bots) && (name != "list" || !editing))          // the bots of a match without any, the list within itself
+            tabs.push_back({ name, m_text("rule.tab." + name), false });
+    if (!tabs.empty() && std::none_of(tabs.begin(), tabs.end(), [this](const ShownTab& one) { return one.name == m_tab; }))
+        showTab(tabs[0].name);
+    for (ShownTab& one : tabs)
+        one.chosen = one.name == m_tab;
+    if (differs(m_tabs, tabs))
+    {
+        m_tabs.swap(tabs);
+        m_model.DirtyVariable("ruleTabs");
+    }
     for (int t = 0; t < 2; ++t)
         m_side[t] = names[t].empty() ? m_text("rule.side") + " " + std::to_string(t + 1) : names[t];
     m_advice = adviceFor(card ? groundOf(*card) : Ground());
 
-    std::vector<ShownRule> rows;
-    if (m_tab == "match")
+    // Of each tab contents.con has the lines. Some go with others: the skill of the original bots is one for both sides, and they have a commander of
+    // their own; alone with bots nobody waits for a leader; and a realistic match has no marks and no other view.
+    std::vector<ShownRule> rows, before;
+    before.swap(m_lacking);
+    for (const std::string& name : contents().list("match." + m_tab))
     {
-        for (const char* one : { "rounds", "tickets", "minutes", "spawnTime", "downTime", "waitFrom", "vehicles", "weather", "unlocks" })
-            row(rows, one);
-    }
-    else if (m_tab == "bots" && m_setup.bots)
-    {
-        row(rows, "count");
-        row(rows, "share", m_side[0] + " / " + m_side[1]);
-        if (m_setup.rules[Brain] == OriginalBots)       // they have one skill for both sides
+        const bool ofPlay = name == "freeCamera" || name == "killerView" || name == "damageNumbers";
+        if ((ofPlay && m_setup.rules[Realistic]) || (name == "idleLeader" && !m_setup.open) || (name == "regenSpeed" && current("regen") == NoHealing)
+            || ((name == "commander" || name == "waves") && m_card && isThere(Brain, m_card->defaults) && (asOriginal() || !m_setup.bots)))
+            continue;
+        if (name == "share")
+            row(rows, name, m_side[0] + " / " + m_side[1]);
+        else if (name == "level" && asOriginal())
             row(rows, "level1", m_text("rule.level"));
-        else
+        else if (name == "level")
             for (int t = 0; t < 2; ++t)
                 row(rows, t ? "level2" : "level1", m_text("rule.level") + " " + m_side[t]);
-        row(rows, "range");
-        row(rows, "brain");
-        row(rows, "waves");
+        else if (name == "assets")
+            for (const AssetOffer& asset : assets)
+                assetRow(rows, asset);
+        else
+            row(rows, name);
     }
-    else if (m_tab == "rules")
+    if (differs(before, m_lacking))
     {
-        for (const char* one : { "kits", "startDelay", "vehicleDelay", "regen", "regenSpeed", "hurtSoldiers", "hurtVehicles", "blastSoldiers",
-                                 "blastVehicles", "mines", "damageNumbers", "killerView", "freeCamera", "realistic", "idleLeader" })
-            if ((std::string(one) != "idleLeader" || m_setup.open)      // alone with bots nobody waits for a leader
-                && ((std::string(one) != "freeCamera" && std::string(one) != "killerView" && std::string(one) != "damageNumbers") || !m_setup.rules[Realistic])      // which has none
-                && (std::string(one) != "regenSpeed" || m_setup.rules[Regen] != NoHealing))
-                row(rows, one);
-    }
-    else if (m_tab == "command")
-    {
-        if (m_setup.bots && m_setup.rules[Brain] != OriginalBots)       // those have a commander of their own
-            row(rows, "commander");
-        for (const char* one : { "commandRange", "lostFlag", "mateCameras", "jammer", "paradrop", "plans" })
-            row(rows, one);
+        m_model.DirtyVariable("rulesLacking");
+        const std::string count = std::to_string(m_lacking.size());
+        m_lackTold = m_lacking.empty() ? std::string() : filled(m_text(m_lacking.size() == 1 ? "rule.lacking1" : "rule.lacking"), "#", count);
+        m_model.DirtyVariable("lackTold");
     }
     if (differs(m_rows, rows))
     {
@@ -488,7 +569,7 @@ void Rules::show(const MapCard* card, const std::string (&names)[2], int downTim
 
     bool met = m_card != 0;
     for (const char* one : { "count", "share", "level1", "level2", "range" })
-        met = met && (*place(one) == advised(one) || (*place(one) == standard(one) && unchosen(one) == told(one, advised(one))));
+        met = met && current(one) == advised(one);
     if (met != m_met)
     {
         m_met = met;

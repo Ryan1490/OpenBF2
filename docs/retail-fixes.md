@@ -2687,17 +2687,19 @@ server-side AI decisions only; nothing on the wire changes and retail clients ar
   with a spawn point.
 - **OpenBF2:** The game marks the spawn groups created by vehicles (`aixVehicleSpawnGroups`,
   `IAIGame::isVehicleSpawnGroup`, appended at the end of the interface); they count with the weight of
-  the nearest strategic object times `aiSettings.setVehicleSpawnWeight` (0.1 by default, 0 = never).
+  the nearest strategic object times `aiSettings.setVehicleSpawnWeight`. 0, never, without a line of
+  the mod ([mod-functions.md](mod-functions.md)).
   Squad-leader groups, dynamic too, stay reserved to their squad as in retail.
 - **Source:** `Code/BF2/AI/AIDLL/AI/AIStrategicMap/BotSpawner.cpp`,
   `Code/BF2/Game/GameLogic/SpawnSystem/SpawnManager.cpp`, `Code/BF2/AI/AIInterface/BFKnowledge/BFGame.cpp`
 
 ## Sound rework (AIX build, `feat/sound-impact`)
 
-Deliberate changes to the client's sound engine, `[CHOSEN, not recovered]`. Nothing has to be added to a sound
+Deliberate changes to the client's sound engine, `[CHOSEN, not recovered]`. They are there for a mod that turns them on in its `Settings/Sound.con`:
+`sound.setProperty "sound-rework" 1` ([mod-functions.md](mod-functions.md)). Without that line the mix is the one of retail, except
+for the output limiter and the larger source pool, which are chosen when the OpenAL context opens. Nothing has to be added to a sound
 template: the category of a sound comes from the object that plays it, the rest from the distances it already has. Every key below
-is set with `sound.setProperty "<key>" <value>` (`Settings/Sound.con`); `sound-rework 0` turns the rework off, except
-for the output limiter and the larger source pool, which are chosen when the OpenAL context opens.
+is set in the same way.
 
 ### shot variation
 
@@ -2867,12 +2869,15 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   below, so steps in shallow water sound and look like steps on sand. Wading costs no speed.
 - **Change** From 5 cm of water until the soldier swims, steps use the water material (1): its sounds, and its effect
   placed at the surface, in every stance, in the player's own view, up to `soldier-wade-effect-cull-distance` (60 m).
-  From 0.2 m to 0.95 m of water the speed falls by up to `phy-soldier-wade-slowdown` (0.4; 0 restores retail).
+  From 0.2 m to 0.95 m of water the speed falls by up to `phy-soldier-wade-slowdown` (0, as in retail, without a line of the mod;
+  0.4 suits most).
 - **Compatibility** Sounds and effects are local. The speed only changes on the server's side of a soldier: in a local
   game, or on a server. A remote client predicts the retail speed, so a public server should set it to 0.
   Test `Code/Tests/water_rules.cpp`.
 
 ### Bots keep out of the water
+
+With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-functions.md)), like the next two.
 
 - **Retail** The change behaviour never asks whether a vehicle is afloat: a bot gets out of an amphibious vehicle in deep
   water and swims. A swimming bot looks for vehicles like one on land, within 75 m, and ignores boats.

@@ -2,14 +2,15 @@
 
 **Status: [CHOSEN, not recovered].** Not in Battlefield 2 1.50.
 
-Main menu, options, loading screen, page of the spawn, pause and end of a round are pages of OpenBF2 ([modern-menu.md](modern-menu.md)). The HUD in the
-game is still that of the mod. A mod changes the pages with lines like those it writes for `hudBuilder`:
+Main menu, options, loading screen, page of the spawn, pause and end of a round are pages of OpenBF2 ([modern-menu.md](modern-menu.md)), in a mod that has
+turned them on ([mod-functions.md](mod-functions.md)). The HUD in the game is still that of the mod. A mod changes the pages with lines like those it writes for `hudBuilder`:
 
 ```
 pageBuilder.placeBlock      map right top 56 28 542
 pageBuilder.showBlock       squad 0
 pageBuilder.setBlockTexture kit.item Ingame/Respawn/frame.dds
-pageBuilder.setFeature      mateCamera 0
+pageBuilder.removeFromList  options.tabs maps
+pageBuilder.setValue        loading.entersAfter 10
 ```
 
 Without a line everything is as OpenBF2 has it. Each line changes one thing, and the rest stays. Kits, weapons, vehicles, flags, maps and texts come
@@ -17,14 +18,15 @@ from the mod's own files anyway.
 
 ## The files
 
-`Pages/*.con` in the mod's `Menu_server.zip`, read in the order of their names. `Spawn.con` is about the page `spawn` until a line says else, `Loading.con`
+`Pages/*.con` in the mod's `Menu_server.zip`, or in another archive that the mod mounts at `Menu`, read in the order of their names. `Spawn.con` is about the page `spawn` until a line says else, `Loading.con`
 about `loading`; any other name is about every page. Battlefield 2 1.50 never reads this folder.
 
 They are read by the console, so `if`, `include`, `var` and `rem` work. A line that is wrong is left out, and the error output says what it should have been
 (`Pages: Menu/Pages/spawn.con: pageBuilder.scaleBlock: "big" should be a number (factor)`). A block that a page does not have is told when that page is
 drawn, with those that there are.
 
-A dedicated server reads them too, for the features. Both sides have the same mod, so both know the same.
+In the same folder a mod can put files that take the place of ours: `Pages/home.rml`, `Pages/images/order_attack.png`, `Pages/styles/<name>/style.txt`, `Pages/fonts/...`. The names are those of the folder `ModernMenu`
+beside `BF2.exe`. Two kinds do not replace but add up: `Pages/texts/french.txt` has only the texts that are other ones, or a whole language of its own, and `Pages/blocks.txt` the blocks of its own pages.
 
 ## Trying it out
 
@@ -34,6 +36,7 @@ On the console, in the game, with the page on the screen: each line shows at onc
 |---|---|
 | `pageBuilder.help [command]` | all commands and what they want, or one of them |
 | `pageBuilder.list [page]` | the blocks of a page |
+| `pageBuilder.contents [part]` | what the pages list and count with, of the names with that part in them: ready for a file |
 | `pageBuilder.outline 1` | every block gets a frame with its name |
 | `pageBuilder.said` | all lines that count now, ready for a file |
 | `pageBuilder.reload` | forgets what was typed and reads the files again |
@@ -121,12 +124,25 @@ picture is named from `Menu/HUD/Texture`, as `hudBuilder` does, or with its whol
 | `setPageChange change` | How one page gives way to the next: fade, slide, zoom or none |
 | `setText key text [language]` | Other words in place of ours: the names are in ModernMenu/texts/english.txt |
 
-### What the pages can do
+### What the pages list, and how long and how many
 
 | Command | What it does |
 |---|---|
-| `setFeature feature on` | What the pages can do, one by one; pageBuilder.help setFeature names them |
+| `setList list item1 ... item9` | These and no others, in this order. Nine on a line; more with `addToList` |
+| `addToList list item [before]` | One more, before another one or at the end; one that is there already moves |
+| `removeFromList list item` | Without that one |
+| `setValue value word` | A time, a number, an icon, a key |
 
+All of them stand in [contents.con](../Code/BF2/Menu/Modern/pages/contents.con), which comes with the pages: the tabs and headings of the options, the keys that can be set, which vehicles have which icon, how close a map has to be
+until its names are told, the facts of a weapon, the orders of the wheel and of the commander and their keys, the lines of a match and what each can be set to, how long a message stands. None of it is in the code. A line of a mod changes one
+of them and leaves the rest. A name that is not there, an item that a list cannot have and a number out of its limits are told on the error output, with what is meant:
+
+```
+Pages: Menu/Pages/mine.con(4): there is no list "option.tabs"; is it "options.tabs"? (pageBuilder.contents lists them)
+```
+
+Some have room for names of the mod's own: a kind of vehicle (`setValue vehicle.submarine.icon ...` and `addToList vehicles submarine`), a place on a weapon (`spot.drum.up`), and a line on the page of a match with whatever the
+console is told for it ([match-rules.md](match-rules.md#lines-of-a-mods-own)).
 
 A block has parts, `kit.item`, and parts have states, `kit.item.chosen`. `hover`, `chosen` and `off` work with everything. A colour of `kit.item` leaves its
 states as they are; its size, letters and corners count for them too.
@@ -136,41 +152,7 @@ states as they are; its size, letters and corners count for them too.
 
 ## What the pages can do
 
-What is only seen goes with `showBlock`. What does something has a name of its own:
-
-| Feature | 0: it is not there |
-|---|---|
-| `menuPages` | our main menu, loading screen, pause and end of a round; 0: those of the mod |
-| `spawnPage` | our page of the spawn; 0: the one of the mod |
-| `squadPage` | beside that page, the one of the [squad](squads.md): who is in it and how they are |
-| `arsenalPage` | beside that page, the one of the [weapons](arsenal.md): what goes on them and what it changes |
-| `squadList` | while he plays, his squad at the side of the screen |
-| `downScreen` | who lies there sees how long a medic can still help him, and how to give up |
-| `orderWheel` | a leader and a commander hold the key of the rose: our [wheel of the orders](orders.md) opens; 0: the rose of the mod |
-| `radioList` | what waits for the answer of a leader or a commander is a list of ours, with two keys; 0: the lines of the game |
-| `orderLine` | a leader and a commander can write an order: two letters of a squad and of a place |
-| `commandPage` | the tab of [the commander](commander.md), and our page in place of the screen that the mod has for him |
-| `battlePlan` | a commander draws [a plan of several steps](battle-plan.md), and the server sends each squad its part |
-| `commandSky` | his map goes over into the level itself, seen from above, where the camera of the game is allowed to be |
-| `damageNumbers` | over whom he hits, [how much it was](combat.md); the server has a rule of its own, `openbf2.combat.damageNumbers` |
-| `healthLoss` | on the bar of his life in the HUD of the mod, [what he has just lost of it](combat.md) |
-| `killerView` | who has been killed may look at the one who did it; likewise, `openbf2.combat.killerView` |
-| `music` | what the mod wants to be heard at its menu and on our pages, in [Menu/Music.con](music.md) |
-| `squadLead` | a leader names the next one, and members replace one who does nothing for minutes |
-| `mateCamera` | [the camera on the helmet](cameras.md) of a mate: on the pages of the spawn and of the squad, and for the commander |
-| `placeView` | behind that page, the place where he is going to come in; 0: what the game shows a player who waits |
-| `flyIn` | from there into the soldier, when he comes in |
-| `weaponView` | on that page, the thing of the kit that he has pressed stands before him in three dimensions |
-| `kitChoice` | players put their kits together; 0: only what the mod unlocks, and the files of Menu/KitBuilder |
-| `botKits` | bots choose among the guns of their kits |
-| `accessories` | sights, silencers, ... of Menu/Accessories on the weapons, of bots too |
-| `weight` | the weights of Menu/KitBuilder count |
-| `arrangePages` | players arrange the pages for themselves: they move, size and hide blocks |
-| `career` | [the career](career.md) of the player: ranks, weapons that open, badges and medals, and its page; 0: nothing is counted |
-| `autoPictures` | photos of a level that has none are taken by the game |
-| `autoMinimap` | and its minimap |
-
-Whatever is added to the pages later gets its own name here, so that a mod can do without it: a mod about 1944 wants no camera on the helmet of a mate.
+What is only seen goes with `showBlock`, and what is listed with `removeFromList`. What does something is a function that the mod turns on or leaves out: [mod-functions.md](mod-functions.md).
 
 ## The player's own arrangement
 
@@ -218,8 +200,8 @@ arrangement for 4:3.
 
 ## More than that
 
-- `style.txt` and `styles/` in `<mod>/ModernMenu` are whole looks that a player can choose among: [modern-menu.md](modern-menu.md), "Styles". What `setColor`, `setFont`,
+- `style.txt` and `styles/` in `Menu/Pages`, or in `<mod>/ModernMenu` beside the archives, are whole looks that a player can choose among: [modern-menu.md](modern-menu.md), "Styles". What `setColor`, `setFont`,
   `setCorners`, `setMotion` and `setPageChange` say is the look of the mod for a player who has chosen none.
-- `<mod>/ModernMenu/styles/<name>/spawn.rml` takes the place of a whole page. A `blocks.txt` beside the mod's pages names what is on it.
+- `Menu/Pages/styles/<name>/spawn.rml` takes the place of a whole page for that style alone. A `blocks.txt` beside the mod's pages names what is on it.
 
-Tests: `bf2_page_book_check`, `bf2_page_layout_check`; `page_picture` draws any page with the lines of a file (`PAGE_MOD_LINES`). Code: `Game/Pages`.
+Tests: `bf2_page_book_check`, `bf2_page_layout_check`, and `bf2_page_contents_check`, which also looks whether the code asks for each name of `contents.con` and for no other; `page_picture` draws any page with the lines of a file (`PAGE_MOD_LINES`). Code: `Game/Pages`.

@@ -28,6 +28,7 @@
 #include "../../Game/Orders/OrderWheel.h"
 #include "../../Game/Orders/RadioList.h"
 #include "../../Game/Functions/FunctionEngine.h"
+#include "../../Game/Pages/PageContents.h"
 #include "../../Game/Squads/SquadEngine.h"
 #include "../../IO/Network/NetworkManager.h"
 #include "../../Scene/Object/PlayerManager.h"
@@ -52,9 +53,7 @@ namespace radio {
 namespace {
 
 const int    kSquads = 9;
-const double kStays = 25.0;                     // seconds: what a squad wants of the commander; his page keeps it for longer
-const double kTold = 8.0;                       // seconds: what he is only told
-const float  kSamePlace = 60.0f;                // metres: two squads that want one thing there are one message
+using pages::contents;                          // how long a message stands: what a squad wants of the commander, what he is only told
 const char* const kAssets[4] = { "artillery", "drone", "vehicle", "crate" };           // by the number of the request of the game
 
 enum Kind { Question, Request, Advice, Told };
@@ -222,7 +221,7 @@ void requests(std::vector<orders::Message>& all, world::IPlayer& player, const m
             const Vec3 at = order->points[0];
             orders::Message* same = 0;
             for (std::size_t i = first; i < all.size() && !same; ++i)
-                if (all[i].number == type && flat(at, Vec3{ all[i].x, all[i].y, all[i].z }) < kSamePlace)
+                if (all[i].number == type && flat(at, Vec3{ all[i].x, all[i].y, all[i].z }) < contents().number("radio.sameWithin"))
                     same = &all[i];
             if (same)
             {
@@ -235,7 +234,7 @@ void requests(std::vector<orders::Message>& all, world::IPlayer& player, const m
             one.number = type;
             one.other = squad;
             one.answers = true;
-            one.lasts = kStays;
+            one.lasts = contents().number("radio.wantsSeconds");
             one.tone = "ask";
             one.icon = kAssets[type];
             one.who = nameOf(team, squad);
@@ -289,7 +288,7 @@ void tell(const std::string& key, const std::string& icon, const std::string& to
     one.tone = tone;
     one.who = who;
     one.says = what;
-    one.lasts = kTold;
+    one.lasts = contents().number("radio.toldSeconds");
     s.radio.hears(one, now());
     s.told.push_back(std::make_pair(now(), one));
     if (s.told.size() > 40)

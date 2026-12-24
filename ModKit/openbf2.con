@@ -50,7 +50,7 @@ openbf2.combat.killerView 5
 
 rem ---- Kits
 rem what may be exchanged in a kit that has no file in Menu/KitBuilder: 1 things of the same class of both armies, 2 of the same army, 3 of both
-openbf2.kits.mixing 1
+openbf2.kits.mixing 0
 rem sights, silencers and paint of Menu/Accessories on the weapons; a file there says so by itself
 openbf2.kits.accessories 1
 rem bots choose among the guns that may go into their kits
@@ -86,6 +86,10 @@ openbf2.command.linkRange 0
 rem a post beside a flag serves nobody as long as the other side holds that flag
 openbf2.command.postsNeedFlag 1
 
+rem ---- Weather
+rem original: every map as it was made. The line is what lets whoever makes a match choose another weather; dynamic: one after the other, from the start
+openbf2.weather.mode original
+
 rem ---- Picture
 rem what OpenBF2 adds to the picture is set by what the computer can do, for a player who has chosen nothing
 openbf2.image.presets 1
@@ -97,6 +101,8 @@ openbf2.controls.windowsKey 1
 rem 0: blocked in a window, too
 openbf2.hud.pointer.perFrame 1
 rem 0: 30 times a second
+openbf2.hud.fitScreen 1
+rem 0: a HUD that was made for one shape of the screen (fAspectComp in the menu shader) keeps that on every other one
 openbf2.maps.autoPictures 1
 rem 0: no photos of a level that has none
 openbf2.maps.autoMinimap 1

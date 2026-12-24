@@ -332,11 +332,7 @@
 					</div>
 				</div>
 				<div class="tabs">
-					<div class="tab" data-class-chosen="ruleTab == 'match'" data-event-click="ruleShow('match')">{{ 'rule.tab.match' | t }}</div>
-					<div class="tab" data-if="bots" data-class-chosen="ruleTab == 'bots'" data-event-click="ruleShow('bots')">{{ 'rule.tab.bots' | t }}</div>
-					<div class="tab" data-class-chosen="ruleTab == 'rules'" data-event-click="ruleShow('rules')">{{ 'rule.tab.rules' | t }}</div>
-					<div class="tab" data-class-chosen="ruleTab == 'command'" data-event-click="ruleShow('command')">{{ 'rule.tab.command' | t }}</div>
-					<div class="tab" data-if="!editing" data-class-chosen="ruleTab == 'list'" data-event-click="ruleShow('list')">{{listTab}}</div>
+					<div class="tab" data-for="one : ruleTabs" data-class-chosen="one.chosen" data-event-click="ruleShow(one.name)">{{one.name == 'list' ? listTab : one.label}}</div>
 				</div>
 				<div id="rules">
 					<div class="whole layout" data-if="ruleTab == 'match'">
@@ -431,6 +427,18 @@
 							<div class="ruleWord" data-if="one.choice">{{one.value}}</div>
 							<div class="arrow" data-class-end="one.last" data-event-click="ruleStep(one.name, '1')">›</div>
 							<div class="ruleNumber" data-if="one.rail">{{one.value}}</div>
+						</div>
+					</div>
+					<!-- what this mod has no line for: it is there to be seen, and tells what is missing -->
+					<div class="whole falls lacking" data-if="rulesLacking.size &gt; 0 &amp;&amp; ruleTab != 'list'">
+						<div class="fallFold" data-class-open="lackOpen" data-event-click="ruleLacking()">
+							<div class="grow"><div class="fallTold">{{lackTold}}</div></div>
+							<div class="fallArrow"></div>
+						</div>
+						<div class="fallBody" data-if="lackOpen">
+							<div class="ruleLine off" data-for="one : rulesLacking">
+								<div class="ruleName"><div class="ruleTitle">{{one.title}}</div><div class="ruleAdvice met">{{one.does}}</div></div>
+							</div>
 						</div>
 					</div>
 					<div class="whole ruleButtons" data-if="ruleTab == 'bots'">

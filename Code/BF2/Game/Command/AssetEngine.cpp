@@ -10,6 +10,7 @@
 #include "../GameLogic/GameLogic.h"
 #include "../IGame.h"
 #include "../IGameLogic.h"
+#include "../MatchRulesEngine.h"
 #include "../Objects/GameLogicComp/IArmorGLComp.h"
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
@@ -347,6 +348,9 @@ void readBook()
     for (const std::string& line : s_book.finish())
         std::fprintf(stderr, "Command assets: %s\n", line.c_str());
     checkBook();
+    std::istringstream without(matchrules::withoutOfMatch());       // whoever has made the match has switched them off
+    for (std::string id; std::getline(without, id, ',');)
+        s_book.without(id);
     if (s_book.changes())
         std::fprintf(stderr, "Command assets: %u, %u lines of the mod and of the level\n", static_cast<unsigned int>(s_book.all().size()), static_cast<unsigned int>(s_said.size()));
     setTimes(s_book.find("drone"), s_book.find("scan"));

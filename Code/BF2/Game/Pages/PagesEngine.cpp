@@ -29,6 +29,7 @@ struct State
     unsigned    more = 0;                   // changes that are none of the book
     std::string file;                       // the one that is being read
     std::string (*lister)(const std::string& page) = 0;
+    std::string (*teller)(const std::string& part) = 0;
 } s;
 
 // The files of the mod, in the order of their names. The console of the game reads them, so they can use if, include and var.
@@ -72,6 +73,8 @@ std::string answer(const std::string& command, const std::vector<std::string>& w
     }
     if (command == "list")
         return s.lister ? s.lister(lowered(first)) : std::string("there are no pages here");
+    if (command == "contents")
+        return s.teller ? s.teller(first) : std::string("there are no pages here");
     if (command == "outline")
     {
         s.outlined = first != "0";
@@ -87,11 +90,12 @@ std::string answer(const std::string& command, const std::vector<std::string>& w
     }
     if (command == "said")                              // all that counts now, ready for a file
         return s.book.text();
+    const std::string where = s.file.empty() || !io::mainConsole ? std::string() : io::mainConsole->getWorkingFileAndLine();
     std::string complaint;
-    if (s.book.say(command, words, complaint))
+    if (s.book.say(command, words, complaint, where))
         return std::string();
     if (!s.file.empty())
-        std::fprintf(stderr, "Pages: %s: %s\n", s.file.c_str(), complaint.c_str());
+        std::fprintf(stderr, "Pages: %s: %s\n", where.c_str(), complaint.c_str());
     return complaint;
 }
 
@@ -145,6 +149,8 @@ const Book& book()
 bool outlined() { return s.outlined; }
 unsigned said() { return book().version() + s.more; }
 void setLister(std::string (*lister)(const std::string& page)) { s.lister = lister; }
+void setTeller(std::string (*teller)(const std::string& part)) { s.teller = teller; }
+void changed() { ++s.more; }
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& consoleObjects()
@@ -154,7 +160,7 @@ ConsoleObjectList& consoleObjects()
     if (made.empty())
     {
         std::vector<std::string> names = commands();
-        for (const char* const more : { "help", "list", "outline", "reload", "said" })
+        for (const char* const more : { "help", "list", "contents", "outline", "reload", "said" })
             names.push_back(more);
         for (const std::string& name : names)
         {

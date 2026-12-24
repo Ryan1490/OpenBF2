@@ -45,6 +45,12 @@ struct Match
     std::string password, before;       // of a match that is not open; what the server's own file says
 };
 Match s_match;
+std::string (*s_lineOf)(const std::string& rule) = 0;
+
+const Planned* plannedNow()
+{
+    return s_match.on && s_match.at >= 0 && s_match.at < static_cast<int>(s_match.maps.size()) ? &s_match.maps[s_match.at] : 0;
+}
 
 // What the server's own file says of the values below, to be put back: a match does not change that file.
 struct Server
@@ -96,7 +102,8 @@ void toServer()
         s_server.hits = serverSettings->m_hitIndicator;
     }
     for (const Wanted& one : functionsOf(s_match.rules))
-        functions::host(one.id, one.value);
+        if (functions::has(one.id))             // a level can bring some of them: this is done again when its scripts have run
+            functions::host(one.id, one.value);
     kits::openUnlocks();
     if (s_match.rules[StartDelay] >= 0)
         serverSettings->m_startDelay = s_match.rules[StartDelay];
@@ -295,13 +302,26 @@ void levelScriptsRan()
     if (!s_match.on)
         return;
     toServer();
-    const std::vector<std::string> lines = linesOf(s_match.rules, s_match.bots, s_match.count, s_match.open);
+    const Planned* const now = plannedNow();
+    std::vector<std::string> lines = linesOf(s_match.rules, s_match.bots, s_match.count, s_match.open, now ? now->mod : Defaults());
+    for (const std::pair<const std::string, int>& own : s_match.rules.own)
+    {
+        std::string line = s_lineOf ? s_lineOf(own.first) : std::string();
+        if (line.empty())
+            continue;                           // of another mod
+        for (std::size_t at = 0; (at = line.find('#', at)) != std::string::npos; at += std::to_string(own.second).size())
+            line.replace(at, 1, std::to_string(own.second));
+        lines.push_back(line);
+    }
     run(lines);
     s_match.spoken = true;
     std::fprintf(stderr, "MatchRules: %d bots, %s to others, %s, %d lines, %d vehicles left out\n", s_match.bots ? s_match.count : 0,
                  s_match.closed ? "closed" : "open", textOf(s_match.rules).c_str(),
                  static_cast<int>(lines.size()), s_match.leftOut);
 }
+
+std::string withoutOfMatch() { return plannedNow() ? plannedNow()->without : std::string(); }
+void setOwnLines(std::string (*lineOf)(const std::string& rule)) { s_lineOf = lineOf; }
 
 void weightSides(float& one, float& two)
 {

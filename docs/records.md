@@ -36,7 +36,7 @@ Everything begins anew with a round.
 
 ## For a mod
 
-`pageBuilder.setFeature playerSheet 0` takes it away: nothing is counted, and no page offers it. Blocks and colours as on every [page](pages.md); the texts begin with
+It takes `openbf2.squads.records`, [a line of the mod](mod-functions.md); without it nothing is counted, and no page offers it. Blocks and colours as on every [page](pages.md); the texts begin with
 `record.`.
 
 ## Between a server and the clients

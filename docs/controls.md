@@ -6,13 +6,13 @@ a mod or the console can set them.
 
 | Command | Default | Meaning |
 |---|---|---|
-| `openbf2.controls.parachuteOnJump 0/1` | 1 | in a fall the jump key opens the parachute; 0 is retail |
+| `openbf2.controls.parachuteOnJump 0/1` | 0 | in a fall the jump key opens the parachute; 0 is retail |
 | `openbf2.controls.holdToAim 0/1` | 0 | aiming lasts as long as the key is held; 0 is retail, each press changes it |
 | `openbf2.controls.crouchToggle 0/1` | 0 | one press crouches until the next one, a jump or lying down |
 | `openbf2.controls.sprintToggle 0/1` | 0 | one press sprints until the soldier stops, lies down, crouches, fires or aims |
 | `openbf2.controls.aimSpeed <0.1..5>` | 1 | speed of the mouse while aiming, on top of the weapon's own `zoom.mouseSpeedMod` |
 | `openbf2.controls.rawMouse 0/1` | 0 | Windows' raw input in place of DirectInput; can change in a game |
-| `openbf2.controls.windowsKey 0/1` | 1 | in a window and in a borderless one the Windows key works; 0 is retail, which blocks it in every mode |
+| `openbf2.controls.windowsKey 0/1` | 0 | in a window and in a borderless one the Windows key works; 0 is retail, which blocks it in every mode |
 
 | `openbf2.view.soldier`, `.land`, `.sea`, `.plane`, `.helicopter` `<0.6..1>` | 1 | how much of the mod's own field of view is seen, on foot and on every seat of such a vehicle. Never more than the mod gives, and what a sight magnifies stays as it is |
 | `openbf2.view.free <0.6..1>` | 1 | the same for the free camera of the dead |

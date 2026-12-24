@@ -13,6 +13,7 @@
 #include "../../Game/IGameLogic.h"
 #include "../../Game/Kits/KitEngine.h"
 #include "../../Game/Objects/IPlayer.h"
+#include "../../Game/Pages/PageContents.h"
 #include "../../IO/File/FileManager.h"
 #include "../../Scene/Object/PlayerManager.h"
 
@@ -26,7 +27,6 @@ namespace careering {
 namespace {
 
 const char kShelf[] = "OpenBF2CareerWeapons.txt";       // of the profile
-const char kImages[] = "Menu/External/FlashMenu/images/";
 
 struct State
 {
@@ -54,14 +54,18 @@ const career::Shelf& shelf(const std::string& mod)
 
 std::string image(const std::string& path)              // of the menu that every mod has; empty: this one has none
 {
-    return io::fileManager && io::fileManager->fileExists(kImages + path) ? "game:" + (kImages + path) : std::string();
+    const std::string whole = pages::contents().word("career.pictures") + path;
+    return io::fileManager && io::fileManager->fileExists(whole) ? "game:" + whole : std::string();
 }
 
 // The clear one of the menu; a mod without it has at least that of the HUD.
 std::string rankPicture(const spawning::Help& help, int rank)
 {
     const std::string own = image("ranks/front/rank_" + std::to_string(rank) + ".png");
-    return !own.empty() ? own : help.picture(std::string("Ingame/GeneralIcons/Ranks/rank_") + (rank < 10 ? "0" : "") + std::to_string(rank) + "_Large.tga");
+    std::string ofHud = pages::contents().word("career.rankPicture");              // ## is the rank with two figures
+    if (ofHud.find("##") != std::string::npos)
+        ofHud.replace(ofHud.find("##"), 2, (rank < 10 ? "0" : "") + std::to_string(rank));
+    return !own.empty() ? own : help.picture(ofHud);
 }
 
 std::string awardPicture(const career::Award& award, int level)         // the page makes one that he has not a pale one
@@ -166,10 +170,12 @@ modernmenu::CareerScreen screen(const spawning::Help& help, const std::string& m
     shown.lastDay = now.service.round.day;
     shown.lastSeconds = now.service.seconds;
     shown.lastPoints = now.service.recent.empty() ? 0 : now.service.recent.back();
-    static const career::Count kLast[] = { career::Kills, career::Deaths, career::Teamwork, career::Flags, career::FirstAid, career::Repairs, career::Resupplies };
-    for (const career::Count count : kLast)
-        if (last(count) > 0)
-            shown.last.push_back(std::make_pair(std::string(career::countName(count)), last(count)));
+    for (const std::string& name : pages::contents().list("career.last"))
+    {
+        const int count = career::countNamed(name);
+        if (count >= 0 && last(static_cast<career::Count>(count)) > 0)
+            shown.last.push_back(std::make_pair(name, last(static_cast<career::Count>(count))));
+    }
 
     for (const career::Award& award : now.book.awards)
         shown.awards.push_back(awardOf(award, now.service, help));

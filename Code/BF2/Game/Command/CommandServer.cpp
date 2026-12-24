@@ -585,7 +585,7 @@ AssetCase caseOf(int team, const AssetSheet& sheet)
     now_.had = post < 0 || (post < kPosts ? side.had[post] : side.others.count(post) != 0);
     now_.stands = post < 0 || stands(team, post);
     now_.cut = !now_.stands && isCut(team, post);
-    now_.near = sheet.from == FromAnywhere || side.reach == AtPost || (sheet.from == FromLink && side.reach == InTouch);
+    now_.inReach = sheet.from == FromAnywhere || side.reach == AtPost || (sheet.from == FromLink && side.reach == InTouch);
     now_.busyFor = busyFor(team, sheet.group);
     now_.busy = now_.busyFor > 0.0f;
     return now_;
@@ -687,7 +687,7 @@ public:
             }
         }
         answer.left = std::max(answer.left, 0.0f);
-        const bool lost = post >= 0 && !stands(team, post), away = !(book().changes() ? caseOf(team, book().all()[asset]).near : reaches(side.reach, asset));
+        const bool lost = post >= 0 && !stands(team, post), away = !(book().changes() ? caseOf(team, book().all()[asset]).inReach : reaches(side.reach, asset));
         answer.ready = ready && !lost && !away;
         answer.why = lost ? isCut(team, post) ? "flag" : "destroyed" : away ? "far" : ready ? "" : "cooldown";
     }

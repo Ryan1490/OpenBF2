@@ -1,49 +1,61 @@
 # Assets of the commander, as a mod writes them
 
 `[CHOSEN, not recovered]` as a whole. The original game has five: scan, drone, artillery, supply crate, vehicle, with numbers that no file can change. A mod can change them, let its commander set them
-before he uses them, take one away, and add its own, in `Command/*.con`: a folder of that name in the mod, or one in its `Menu_server.zip`. A level has its own in `Command/*.con` of its `server.zip`, read
-after those of the mod. The original engine
-never reads that folder, so the same mod still runs on it. **Nothing written: the original, to the second, and nothing goes over the network for it.**
+before he uses them, take one away, and add its own, where the artillery of the game is declared: as templates in `Weapons/common/RemoteControlledObjects`, a `.con` and its `.tweak`. A level can do the same in its own `Objects`.
+**Nothing written: the original, to the second, and nothing goes over the network for it.**
 
-Two whole files to begin with: [a modern mod](examples/commander/modern.con) and [one of the forties](examples/commander/ww2.con).
+[ModKit](../ModKit/Objects/Weapons/common/RemoteControlledObjects) has the files that a mod begins with: dials for the five of the game, a drone that jams, and men out of the sky.
+Two whole sets to read: [a modern mod](examples/commander/modern.con) and [one of the forties](examples/commander/ww2.con).
 
 ## Change one of the five
 
+The lines go into the template that the game has for it already:
+
 ```
-commandAsset.edit drone
-commandAsset.duration 45
-commandAsset.reloadTime 60
-commandAsset.radius 120
+ObjectTemplate.activeSafe RemoteControlledObject UAVControlObject
+ObjectTemplate.asset.duration 45
+ObjectTemplate.asset.reloadTime 60
+ObjectTemplate.asset.radius 120
 ```
+
+| Of the game | Its template |
+|---|---|
+| Scan | `RemoteControlledObject SatelliteControlObject` |
+| Drone | `RemoteControlledObject UAVControlObject` |
+| Artillery | `RemoteControlledObject ArtilleryControlObjectUS`, `ArtilleryControlObjectMEC`: one of them is enough, both sides share it |
+| Supply crate | `SupplyObject supply_crate` |
+| Vehicle | `DropVehicle dropVehicle`: see *Vehicles* |
+
+A mod need not touch the files of the game for that. The engine reads the `.con` of a folder in the order of their names, so a file of the mod's own beside them, `ZZ_Mine.con`, comes last and adds its lines.
 
 ## Let the commander choose
 
-The five have dials without a line of the mod. The guns: how many shells, how wide, how fast one after the other. The drone: how it searches, how wide, for how long, for whom. The scan: for how long. One, two or
-three crates; one or two vehicles, as long as the side has some left. Where they stand at first, it is the original to the second. A line of the mod for one of these dials takes its place;
-`commandAsset.noChoice radius` takes one away, `commandAsset.noChoice` all of them.
+The five have dials when the mod gives them some; [ZZ_OpenBF2_Commander.con](../ModKit/Objects/Weapons/common/RemoteControlledObjects/ZZ_OpenBF2_Commander.con) has those that suit most mods. The guns: how many shells, how wide, how fast one after
+the other. The drone: how it searches, how wide, for how long, for whom. The scan: for how long. One, two or three crates; one or two vehicles, as long as the side has some left. Where they stand at first, it is the original to the second.
+`ObjectTemplate.asset.noChoice radius` takes one away in a level, `ObjectTemplate.asset.noChoice` all of them.
 
 **A dial is a number that goes, or a few notches.** One that goes is set with the wheel over it, or with its two buttons; the radius with the wheel over the map as well, where the circle grows or shrinks
 under the pointer (with Ctrl the wheel moves the map closer, as it always does).
 
 ```
-commandAsset.edit artillery
-commandAsset.range radius 15 150 5 x1.4 x1
+ObjectTemplate.activeSafe RemoteControlledObject ArtilleryControlObjectUS
+ObjectTemplate.asset.range radius 15 150 5 x1.4 x1
 ```
 
-From 15 to 150 metres by 5. At 15 it takes 1.4 times as long until the guns are ready again, at 150 as long as ever, and in between as much as lies between: where the asset stands by itself (`commandAsset.radius`,
-or what the guns, the drone and the scan of the mod do) it costs nothing. `commandAsset.start radius 60` has it stand somewhere else at first. Up to 400 steps.
+From 15 to 150 metres by 5. At 15 it takes 1.4 times as long until the guns are ready again, at 150 as long as ever, and in between as much as lies between: where the asset stands by itself (`ObjectTemplate.asset.radius`,
+or what the guns, the drone and the scan of the mod do) it costs nothing. `ObjectTemplate.asset.start radius 60` has it stand somewhere else at first. Up to 400 steps.
 
 ```
-commandAsset.edit artillery
-commandAsset.reloadTime 60
-commandAsset.choice shells 6 x0.6
-commandAsset.choice shells 15 x1
-commandAsset.choice shells 30 x1.8
-commandAsset.choice radius 25 x1.3
-commandAsset.choice radius 50 x1
-commandAsset.choice radius 90 x1.1
-commandAsset.start shells 15
-commandAsset.start radius 50
+ObjectTemplate.activeSafe RemoteControlledObject ArtilleryControlObjectUS
+ObjectTemplate.asset.reloadTime 60
+ObjectTemplate.asset.choice shells 6 x0.6
+ObjectTemplate.asset.choice shells 15 x1
+ObjectTemplate.asset.choice shells 30 x1.8
+ObjectTemplate.asset.choice radius 25 x1.3
+ObjectTemplate.asset.choice radius 50 x1
+ObjectTemplate.asset.choice radius 90 x1.1
+ObjectTemplate.asset.start shells 15
+ObjectTemplate.asset.start radius 50
 ```
 
 `x2` as a notch means twice what the asset has by itself. Up to six dials, of eight notches at most. A dial has the name of a line, and its notch is the value of that line for this one use; the factor is how much longer it takes until it is ready again. The page shows
@@ -51,68 +63,78 @@ that time before he fires. `start` is where the dial stands at first, and what t
 
 ## Add one
 
-```
-commandAsset.create missile strike
-commandAsset.name "Cruise missile"
-commandAsset.needs satellite
-commandAsset.projectile my_cruise_missile
-commandAsset.speed 70
-commandAsset.delay 6
-commandAsset.reloadTime 300
-commandAsset.safe 120
+A template of the class `RemoteControlledObject`, as the artillery of the game has one, with a type that says what it does:
 
-commandAsset.create truck drop
-commandAsset.name "Truck"
-commandAsset.object us_truck ch_truck
-commandAsset.reloadTime 120
-commandAsset.charges 3
+```
+rem Weapons/common/RemoteControlledObjects/MissileControlObject.con
+ObjectTemplate.create RemoteControlledObject MissileControlObject
+ObjectTemplate.rcType RCStrike
+include MissileControlObject.tweak
+
+rem Weapons/common/RemoteControlledObjects/MissileControlObject.tweak
+ObjectTemplate.activeSafe RemoteControlledObject MissileControlObject
+ObjectTemplate.asset.name "Cruise missile"
+ObjectTemplate.asset.post RCSatellite
+ObjectTemplate.asset.projectile my_cruise_missile
+ObjectTemplate.asset.speed 70
+ObjectTemplate.asset.delay 6
+ObjectTemplate.asset.reloadTime 300
+ObjectTemplate.asset.safe 120
 ```
 
-| Kind | What it does |
+**It needs a building**, like the drone its trailer: destroyed, the asset is gone until somebody repairs it. Which one, there are three ways to say:
+
+- `ObjectTemplate.addTemplate MissileControlObject` in the template of a building or of a gun, as `usart_lw155` has `ArtilleryControlObjectUS`. Whatever carries it is its post. A map or a side without one does not have the asset at all.
+- `ObjectTemplate.asset.post RCUav`, `RCSatellite` or `RCArtillery`: the trailer, the dish, the guns of the game; or the name of any template.
+- `ObjectTemplate.asset.post none`: it needs nothing.
+
+A side that shall not have it: `ObjectTemplate.asset.team 1`, or two templates, each on the building of its army.
+
+| `rcType` | What it does |
 |---|---|
-| `strike` | Lets a projectile of the mod fall, once or several times. It must be one that the network carries (`ObjectTemplate.setNetworkableInfo`), as those of the guns are in the original game: then every player sees it, also one who has the original |
-| `drop` | Lets an object of the mod come down on a parachute: a vehicle, a gun, a crate. It must be on the network as well |
-| `recon` | Another drone that looks, with a sensor of its own: see *Drones* |
-| `jam` | A drone that jams a place: see *The jammer* |
-| `reinforce` | A place where men of the side come to life for a while, by parachute or on the ground: see *Men out of the sky* |
-| `aircraft` | What flies about a place and shoots: see *The gunship* |
+| `RCStrike` | Lets a projectile of the mod fall, once or several times. It must be one that the network carries (`ObjectTemplate.setNetworkableInfo`), as those of the guns are in the original game: then every player sees it, also one who has the original |
+| `RCDrop` | Lets an object of the mod come down on a parachute: a vehicle, a gun, a crate. It must be on the network as well |
+| `RCRecon` | Another drone that looks, with a sensor of its own: see *Drones* |
+| `RCJammer` | A drone that jams a place: see *The jammer* |
+| `RCParadrop` | A place where men of the side come to life for a while, by parachute or on the ground: see *Men out of the sky* |
+| `RCGunship` | What flies about a place and shoots: see *The gunship* |
 
 ## Drones
 
 What the drone of the game sees is measured by the server (`docs/ability-radar.md`, *Missions*): whoever has a client of OpenBF2 gets measurements, not the enemies themselves, and the circle is where the
-server says. A client of the original game still gets the enemies in it, as before. `commandAsset.measure original` for the `drone` keeps the old way for everybody.
+server says. A client of the original game still gets the enemies in it, as before. `ObjectTemplate.asset.measure original` for the `drone` keeps the old way for everybody.
 
 - **Along with a squad.** `.follow 1.5`: the drone can go along with a squad instead of staying over a place, and needs that much longer until the next one. It follows whoever leads it, some metres behind,
   22 m/s at most. The `drone` has 1.5 as delivered; a line with another number changes it.
 - **Along a way.** `.path once`, `back` or `loop`: it flies along a way that the commander draws on the map, from place to place, up to twelve of them, and around the corners in a curve. At the end it stays there, turns back, or goes on
-  to the first place and around again. `.path still`, as delivered, is one place. A dial of the `drone` and of the jammer: `commandAsset.choice path back x1.3`; one that flies along a way takes 1.3 times as long until
+  to the first place and around again. `.path still`, as delivered, is one place. A dial of the `drone` and of the jammer: `ObjectTemplate.asset.choice path back x1.3`; one that flies along a way takes 1.3 times as long until
   the next one, and nobody pays for a way that he has not drawn. `.speed 22`: metres a second, 3 to 200, along a way and behind a squad. A cone looks where it goes.
 - **How it searches.** `.mode sweep`, a beam that goes round, as in the original; `cone`, 70 degrees ahead of the place and twice as far, which the commander turns with a second click, or which looks where the
   squad does that it goes along with; `pulse`, everybody in the circle at once every four seconds, and nobody in between; `steady`, everybody all the time. A dial of the `drone` as delivered; `steady` takes twice as
   long until the next one. A `.radar` line goes before it.
 - **What it looks for.** `.targets all`, or some of `foot`, `ground`, `air`, `sea`; `.share team`, `squad` (the one that it goes along with) or `commander`. Both can be dials.
-- **Its sensor.** `.radar <key> <value>` takes any line of `docs/ability-radar.md` that says how something is measured: `commandAsset.radar radarDetectProne 0`.
+- **Its sensor.** `.radar <key> <value>` takes any line of `docs/ability-radar.md` that says how something is measured: `ObjectTemplate.asset.radar radarDetectProne 0`.
 - **One in the air.** `.group <word>`: no more than one asset of a group flies for a side at a time. `drone` and `jammer` are both of the group `uav`, for there is one trailer: one looks or one blinds.
 - **Its craft.** That of `UAVControlObject` in the mod, or `.object <side 1> [<side 2>]`, a `UAVVehicle`; `none`: nothing that one could see. Whoever shoots it down ends it, also for the server, which in
   the original game went on until its time was up.
 
 ```
-commandAsset.create high recon
-commandAsset.name "High altitude"
-commandAsset.needs uav
-commandAsset.group uav
-commandAsset.object my_high_drone
-commandAsset.radius 200
-commandAsset.duration 40
-commandAsset.reloadTime 150
-commandAsset.targets ground air
-commandAsset.radar radarSweepTime 4
+ObjectTemplate.create RemoteControlledObject HighDroneControlObject
+ObjectTemplate.rcType RCRecon
+ObjectTemplate.asset.name "High altitude"
+ObjectTemplate.asset.post RCUav
+ObjectTemplate.asset.group uav
+ObjectTemplate.asset.object my_high_drone
+ObjectTemplate.asset.radius 200
+ObjectTemplate.asset.duration 40
+ObjectTemplate.asset.reloadTime 150
+ObjectTemplate.asset.targets ground air
+ObjectTemplate.asset.radar radarSweepTime 4
 ```
 
 ## The jammer
 
-There without a line of the mod where the match allows it: *Jamming drone* on the tab *Commander* of *Create a match*, or `openbf2.command.jammer` on a server. -1, as delivered: in a match on one's own computer,
-not on a dedicated server; 0: no; 1: yes. A mod changes it with `commandAsset.edit jammer`, or takes it out with `commandAsset.remove jammer`.
+[JammerControlObject.con and .tweak](../ModKit/Objects/Weapons/common/RemoteControlledObjects/JammerControlObject.tweak) of ModKit. Whoever makes a match can switch it off, like everything that a commander has: *Commander* of *Create a match*.
 
 | `.effect` | For whom | What |
 |---|---|---|
@@ -135,19 +157,20 @@ stands in the circle, and its missiles find nothing; enemies near enough to be i
 
 ## Men out of the sky
 
-There without a line of the mod where the match allows it: *Paradrop* on the tab *Commander*, or `openbf2.command.paradrop` on a server, with the values of the jammer above. A mod changes it with
-`commandAsset.edit paradrop`, takes it out with `commandAsset.remove paradrop`, or writes its own in its place with `commandAsset.create paradrop <kind>`; `jammer` likewise. As a mod would have written it:
+[ParadropControlObject.con and .tweak](../ModKit/Objects/Weapons/common/RemoteControlledObjects/ParadropControlObject.tweak) of ModKit:
 
 ```
-commandAsset.create paradrop reinforce
-commandAsset.height 200
-commandAsset.places 6
-commandAsset.duration 45
-commandAsset.who squad
-commandAsset.clear 80
-commandAsset.safe 150
-commandAsset.first 60
-commandAsset.reloadTime 180
+ObjectTemplate.create RemoteControlledObject ParadropControlObject
+ObjectTemplate.rcType RCParadrop
+ObjectTemplate.asset.post none
+ObjectTemplate.asset.height 200
+ObjectTemplate.asset.places 6
+ObjectTemplate.asset.duration 45
+ObjectTemplate.asset.who squad
+ObjectTemplate.asset.clear 80
+ObjectTemplate.asset.safe 150
+ObjectTemplate.asset.first 60
+ObjectTemplate.asset.reloadTime 180
 ```
 
 - The commander presses a place on his map. With `.who squad` it is for the squad that he has chosen, and for the whole side if he has chosen none; with `team` always for the side. Its leader may use it like the others.
@@ -165,19 +188,20 @@ commandAsset.reloadTime 180
 Nothing of the kind in the original, so there is none before a mod writes one:
 
 ```
-commandAsset.create gunship aircraft
-commandAsset.name "AC-130"
-commandAsset.body my_ac130
-commandAsset.orbit 250 600
-commandAsset.speed 70
-commandAsset.duration 60
-commandAsset.health 1500
-commandAsset.gun my_shell_105 1 6
-commandAsset.gun my_shell_40 4 2.5 450
-commandAsset.gunner commander
-commandAsset.needs uav
-commandAsset.safe 150
-commandAsset.reloadTime 420
+ObjectTemplate.create RemoteControlledObject GunshipControlObject
+ObjectTemplate.rcType RCGunship
+ObjectTemplate.asset.name "AC-130"
+ObjectTemplate.asset.body my_ac130
+ObjectTemplate.asset.orbit 250 600
+ObjectTemplate.asset.speed 70
+ObjectTemplate.asset.duration 60
+ObjectTemplate.asset.health 1500
+ObjectTemplate.asset.gun my_shell_105 1 6
+ObjectTemplate.asset.gun my_shell_40 4 2.5 450
+ObjectTemplate.asset.gunner commander
+ObjectTemplate.asset.post RCUav
+ObjectTemplate.asset.safe 150
+ObjectTemplate.asset.reloadTime 420
 ```
 
 - It turns to the left about the place, `.orbit` metres above the ground there and away from it, at `.speed` metres a second. Nobody sits in it.
@@ -220,18 +244,17 @@ commander reads it in the request, and *Send* sends that one. A commander who is
 tanks of the enemy are known, and the last one of a round only then (`fallWorth` in `CommandRules.h`).
 
 `Game/Command/DropList.h` has the rules, without the engine (`Code/Tests/drop_list.cpp`); `DropVehicles` keeps what a round has used and tells the players of the side (`kRidesBlock`, `drop` and `wish` lines of the
-state). An order names the vehicle, `asset vehicle 120/14/-300 v=ustnk_m1a2`, and the server judges it like any other. For trials of the engine `OPENBF2_DROP_LINES=1` lets the console speak these lines during a match.
+state). An order names the vehicle, `asset vehicle 120/14/-300 v=ustnk_m1a2`, and the server judges it like any other. For trials of the engine `OPENBF2_CONSOLE_LINES=1` lets the console speak these lines during a match.
 
 ## All lines
 
 | Line | For | Meaning |
 |---|---|---|
-| `commandAsset.edit <name>` | | What follows is about this one: `scan`, `drone`, `artillery`, `crate`, `vehicle`, or one of the mod |
-| `commandAsset.create <name> <kind>` | | A new one of the kinds above; up to 24 with the five |
-| `commandAsset.remove <name>` | | Takes it away |
+| `ObjectTemplate.rcType <type>` | | What a template of the mod is, one of the six above; up to 24 with the five |
+| `.enabled 0` | all | A level does without it, or a mod without one of the five |
 | `.name`, `.hint`, `.icon` | all | A key of `ModernMenu/texts/<language>.txt` or the text itself, a line of explanation, a picture |
 | `.order` | all | 0 to 99: its place on the page, 50 without the line |
-| `.needs satellite` \| `uav` \| `guns` \| `none` | all | The installation that has to stand. A map or a side without it does not have the asset at all |
+| `.post RCUav` \| `RCSatellite` \| `RCArtillery` \| `<template>` \| `none` | all | The building that has to stand; without this line, whatever carries the template by `addTemplate` |
 | `.from post` \| `link` \| `anywhere` | all | Where the commander has to be, if the match has such a rule (`docs/commander.md`) |
 | `.reloadTime` | all | Seconds from the end of one use to the next, 5 to 3600 |
 | `.first` | all | Seconds at the beginning of a round without it |
@@ -254,8 +277,8 @@ state). An order names the vehicle, `asset vehicle 120/14/-300 v=ustnk_m1a2`, an
 | `.projectile`, `.speed`, `.angle`, `.height`, `.rhythm` | strike | What falls, metres a second (150), degrees against the ground (75), from how high (400), seconds between two (0.4) |
 | `.object <side 1> [<side 2>]`, `.count`, `.height`, `.life` | drop | What comes down, how many, from how high, seconds until it is taken away again |
 
-A line that makes no sense changes nothing and is said in the log with its file, its line and what it should have been. An asset whose object or projectile does not exist, or that the network does not
-carry, is left out, and the others stay. `openbf2.command.assets` in the console lists what there is, `openbf2.command.readAssets` reads the files again in a match of one's own.
+Each is written `ObjectTemplate.asset.<line>` after the template has been made or made active. One that makes no sense changes nothing and is said in the log with its file, its line and what it should have been. An asset whose object or projectile does not exist, or that the network does not
+carry, is left out, and the others stay. `openbf2.command.assets` in the console lists what there is.
 
 ## How it works
 

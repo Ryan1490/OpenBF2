@@ -1,0 +1,87 @@
+# What OpenBF2 adds, and how a mod turns it on
+
+**Status: [CHOSEN, not recovered].** Not in Battlefield 2 1.50.
+
+Without a line of the mod the game is the one of 2005 with its faults mended ([retail-fixes.md](retail-fixes.md)): its own menus, HUD, bots, sound and picture. Everything that OpenBF2 adds waits for the mod to
+declare it, in the files where a mod declares everything else. The folder [ModKit](../ModKit) has all of these lines, ready to be taken over.
+
+| What | Where the mod declares it |
+|---|---|
+| Pages, HUD, kits, combat, squads, what a commander can do | `openbf2.con`, the table below |
+| Bots: navigation, squads, fighting, commander, aircraft, boats | `ai/AIDefault.ai`: `aiSettings.navigationSystem`, `squadSystem`, `botSystem`, `commanderSystem`, `flightSystem`, `vehicleSystem` ([bot-brain.md](bot-brain.md)) |
+| What a commander has beside the five things of the game | templates in `Weapons/common/RemoteControlledObjects` ([command-assets.md](command-assets.md)) |
+| Weather | `openbf2.weather.mode` in `openbf2.con`, or `openbf2_weather.con` of a level ([weather.md](weather.md)) |
+| Healing | `gameLogic.regenEnabled` in `GameLogicInit.con`, and the templates of soldiers and vehicles ([armor-regeneration.md](armor-regeneration.md)) |
+| The mix of the sound and what walls do to it | `sound.setProperty "sound-rework" 1` and the others in `Settings/Sound.con` |
+| Accessories, kits to put together, music of the pages | their own files: `Menu/Accessories`, `Menu/KitBuilder`, `Menu/Music.con`. A file that is there is a declaration |
+| How the pages look and what they list | `Menu/Pages` ([pages.md](pages.md)) |
+
+Battlefield 2 1.50 never opens `openbf2.con`, `openbf2_weather.con` or the folders of `Menu` above, so one mod serves both games.
+
+## No line, 0, 1
+
+- **No line**: the function is not there. Nothing of it is seen, nothing is counted or sent, and whoever makes a match cannot turn it on; on the page of a match its line is grey and says which line the mod would need.
+- **A line with 0** (`Legacy` for the bots): the mod offers it, and it is off until whoever makes the match turns it on.
+- **A line with 1** or another number (`Advanced`): it is on from the start, and whoever makes the match can turn it off.
+
+## openbf2.con
+
+In the folder of the mod, beside `Init.con`; not in an archive. The game reads it when it starts, and a dedicated server as well. `rem`, `if` and `include` work as in any `.con`. The same lines count in
+`GameLogicInit.con`, and in the `Init.con` of a level: there for that level alone, over what the mod says.
+
+They count in files, and not on the console of a running game: what a mod is does not change while it is played. The settings of a dedicated server are a file too; they change what the mod has, and cannot add to it.
+
+A line that is written wrong is told on the error output with the one that is meant, and stops nothing: `Functions: openbf2.con:12: there is no openbf2.combat.damageNumber; did you mean openbf2.combat.damageNumbers?`
+`openbf2.functions` on the console lists what there is now, and who has said it.
+
+| Line | From, to | What it is |
+|---|---|---|
+| `openbf2.pages.menu` | 0, 1 | Our main menu, options, loading screen, pause and end of a round, in place of those of the mod |
+| `openbf2.pages.options` | 0, 1 | A button on the main menu of the mod that opens our options |
+| `openbf2.pages.spawn` | 0, 1 | Our page of the spawn, in place of the one of the mod |
+| `openbf2.pages.squad` | 0, 1 | Beside that page, the one of his squad: who is in it and how they are |
+| `openbf2.pages.arsenal` | 0, 1 | Beside that page, the one of the weapons: what goes on them and what it changes |
+| `openbf2.pages.command` | 0, 1 | The page of the commander, in place of the screen that the mod has for him |
+| `openbf2.pages.career` | 0, 1 | The career of the player and its page: ranks, weapons that open, badges and medals |
+| `openbf2.pages.arrange` | 0, 1 | Players arrange the pages for themselves: they move, size and hide blocks |
+| `openbf2.hud.squadList` | 0, 1 | While he plays, his squad at the side of the screen: who is hurt comes first |
+| `openbf2.hud.downScreen` | 0, 1 | Who lies there sees how long a medic can still help him, and how to give up |
+| `openbf2.hud.healthLoss` | 0, 1 | On the bar of his life, what he has just lost of it |
+| `openbf2.hud.orderWheel` | 0, 1 | A leader and a commander hold the key of the rose: a wheel of orders opens in its place |
+| `openbf2.hud.radioList` | 0, 1 | What waits for the answer of a leader or a commander is a list, with a key for yes and one for no |
+| `openbf2.hud.orderLine` | 0, 1 | A leader and a commander can write an order: two letters of a squad and of a place |
+| `openbf2.spawn.placeView` | 0, 1 | Behind the page of the spawn, the place where he is going to come in |
+| `openbf2.spawn.flyIn` | 0, 1 | From there into the soldier, when he comes in |
+| `openbf2.spawn.weaponView` | 0, 1 | On that page, the thing of the kit that he has pressed stands before him in three dimensions |
+| `openbf2.combat.damageNumbers` | 0, 1 | Over whom he hits, how much it was; never without sv.hitIndicator |
+| `openbf2.combat.killerView` | -1, 60 | Seconds that the dead may look at the one who has killed him; -1: until he is back |
+| `openbf2.kits.mixing` | 0, 3 | What may be exchanged in a kit that has no file in Menu/KitBuilder: 1 things of the same class of both armies, 2 of the same army, 3 of both |
+| `openbf2.kits.accessories` | 0, 1 | Sights, silencers and paint of Menu/Accessories on the weapons; a file there says so by itself |
+| `openbf2.kits.bots` | 0, 1 | Bots choose among the guns that may go into their kits |
+| `openbf2.kits.unlocks` | 0, 2 | Who has the weapons that the mod unlocks: 0 who has earned them, 1 everybody, 2 the player by his career |
+| `openbf2.kits.waitAfterDown` | 0, 1 | The wait for the next life begins with the death, not when he fell |
+| `openbf2.squads.nameAgain` | 0, 3600 | A leader can name the next one, no sooner than so many seconds after the last time |
+| `openbf2.squads.idleLeader` | 0, 3600 | Members can replace a leader who has done nothing for so many seconds |
+| `openbf2.squads.spawnAfter` | 0, 600 | So many seconds nobody comes in at a leader who has just been named |
+| `openbf2.squads.cameras` | 0, 1 | Who waits to come in, and a leader, look through the eyes of a mate |
+| `openbf2.squads.records` | 0, 1 | A leader reads what each of his men has done in this round, and a commander what each of his side has |
+| `openbf2.command.plans` | 0, 1 | A commander draws a plan of several steps, and the server sends each squad its part |
+| `openbf2.command.sky` | 0, 1 | His map goes over into the level itself, seen from above |
+| `openbf2.command.cameras` | 0, 2 | He looks through the eyes of a soldier of his side: 1 while his satellite dish stands, 2 always |
+| `openbf2.command.range` | 0, 5000 | So many metres he can be away from his posts and still command; 0: everywhere |
+| `openbf2.command.linkRange` | 0, 5000 | And so many until his radio is gone for good; 0: two and a half times as far |
+| `openbf2.command.postsNeedFlag` | 0, 1 | A post beside a flag serves nobody as long as the other side holds that flag |
+| `openbf2.image.presets` | 0, 1 | What OpenBF2 adds to the picture is set by what the computer can do, for a player who has chosen nothing |
+
+0 is off for each of them. A few lines set what the player can still change for himself, and count as his own standard value: `openbf2.controls.parachuteOnJump`, `openbf2.controls.windowsKey`,
+`openbf2.hud.pointer.perFrame`, `openbf2.maps.autoPictures`, `openbf2.maps.autoMinimap`.
+
+## On the network
+
+The server decides what counts in the match, each player's own mod what he sees. Both have the same mod, so both know the same. A client of Battlefield 2 1.50 on a server of OpenBF2 is told nothing that it does not know. A
+client of OpenBF2 on a server of Battlefield 2 1.50 has the pages and the marks of its own mod, and nothing that needs an answer of the server.
+
+## In the code
+
+`Game/Functions/FunctionBook.*` holds the lines and has no engine in it (`Code/Tests/function_book.cpp`); `FunctionEngine.*` reads the files. Whoever adds a function gives it a line in `BF2_FUNCTIONS`, asks
+`functions::has` or `functions::on` before anything of it happens, and adds the line to `ModKit/openbf2.con` and to this table.
