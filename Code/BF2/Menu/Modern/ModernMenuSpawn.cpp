@@ -13,7 +13,7 @@ namespace {
 bool operator==(const ShownClass& a, const ShownClass& b) { return a.name == b.name && a.icon == b.icon && a.chosen == b.chosen; }
 bool operator==(const ShownSlot& a, const ShownSlot& b)
 {
-    return a.kind == b.kind && a.name == b.name && a.icon == b.icon && a.count == b.count && a.open == b.open && a.key == b.key;
+    return a.kind == b.kind && a.name == b.name && a.icon == b.icon && a.opens == b.opens && a.open == b.open && a.key == b.key;
 }
 bool operator==(const ShownItem& a, const ShownItem& b) { return a.name == b.name && a.icon == b.icon && a.why == b.why && a.chosen == b.chosen && a.opens == b.opens; }
 bool operator==(const ShownFit& a, const ShownFit& b) { return a.id == b.id && a.name == b.name && a.chosen == b.chosen; }
@@ -88,7 +88,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("kind", &ShownSlot::kind);
         one.RegisterMember("name", &ShownSlot::name);
         one.RegisterMember("icon", &ShownSlot::icon);
-        one.RegisterMember("count", &ShownSlot::count);
+        one.RegisterMember("opens", &ShownSlot::opens);
         one.RegisterMember("key", &ShownSlot::key);
         one.RegisterMember("open", &ShownSlot::open);
         one.RegisterMember("narrow", &ShownSlot::narrow);
@@ -317,12 +317,12 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         const Rml::Element* const area = event.GetCurrentElement();
         const float whole = area && area->GetContext() ? static_cast<float>(std::max(1, area->GetContext()->GetDimensions().y)) : 1080.0f;
         m_view.turn = std::remainder(m_view.turn - 300.0f * (x - m_fromX) / whole, 360.0f);
-        m_view.tilt = std::max(-80.0f, std::min(80.0f, m_view.tilt + 200.0f * (y - m_fromY) / whole));
+        m_view.tilt = std::max(-80.0f, std::min(80.0f, m_view.tilt - 200.0f * (y - m_fromY) / whole));
         m_fromX = x;
         m_fromY = y;
     });
     model.BindEventCallback("spawnNearer", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
-        m_view.larger = std::max(0.6f, std::min(2.5f, m_view.larger * std::pow(1.12f, -event.GetParameter<float>("wheel_delta_y", 0.0f))));
+        m_view.larger = std::max(0.6f, std::min(5.0f, m_view.larger * std::pow(1.12f, -event.GetParameter<float>("wheel_delta_y", 0.0f))));
         event.StopPropagation();
     });
     model.BindEventCallback("spawnGo", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { go(); });
@@ -426,11 +426,11 @@ bool Spawn::back()
     return true;
 }
 
-void Spawn::go()
+void Spawn::go(bool byKey)
 {
     if (m_now.alive)
         return m_game.spawnClose();
-    if (!m_now.asked && !m_now.place)
+    if (m_now.asked ? byKey : !m_now.place)
         return;
     m_game.sound("buttonPress");
     m_game.spawnNow(!m_now.asked);
@@ -486,6 +486,7 @@ void Spawn::refresh(bool here)
     });
     if (here)                                   // the page of his squad has those of its own there
         m_card.people(now.people);
+        m_card.jammed(now.jammed);
     const std::string own = now.side == 1 || now.side == 2 ? now.team[now.side - 1] : std::string();
     const std::string other = now.side == 1 || now.side == 2 ? now.team[2 - now.side] : std::string();
     put(m_army, own.empty() ? Rml::String() : Rml::String(m_card.teamName(own)), "spawnArmy");
@@ -496,9 +497,10 @@ void Spawn::refresh(bool here)
     const auto men = [this](int count) { return count == 1 ? m_text("spawn.man") : std::to_string(count) + " " + m_text("spawn.men"); };
     if (Rml::GetSystemInterface()->GetElapsedTime() >= m_asksUntil)
         m_asks.clear();
-    put(m_asksSide, m_asks == "side", "spawnAsksSide");
+    const bool asks = m_asks == "side";
+    put(m_asksSide, asks || now.sideRefused, "spawnAsksSide");
     put(m_men, Rml::String(m_text("spawn.ownSide") + (changes ? " \xC2\xB7 " + men(now.men[now.side - 1]) : std::string())), "spawnMen");
-    put(m_sideText, Rml::String(m_text(m_asksSide ? "spawn.sureSide" : "spawn.other")), "spawnSideText");
+    put(m_sideText, Rml::String(m_text(asks ? "spawn.sureSide" : now.sideRefused ? "spawn.refusedSide" : "spawn.other")), "spawnSideText");
     put(m_otherMen, changes && !m_asksSide ? Rml::String(" \xC2\xB7 " + men(now.men[2 - now.side])) : Rml::String(), "spawnOtherMen");
     put(m_mayEnd, now.mayEnd, "spawnMayEnd");
     put(m_asksEnd, m_asks == "end", "spawnAsksEnd");
@@ -534,7 +536,7 @@ void Spawn::refresh(bool here)
                 one.icon = image(item.icon);
                 one.narrow = longWord(item.name);
             }
-        one.count = slot.items.size() > 1 ? std::to_string(slot.items.size()) : slot.fits.empty() ? std::string() : "+";
+        one.opens = slot.items.size() > 1 || !slot.fits.empty();
         one.open = slot.slot == m_open;
         slots.push_back(one);
     }

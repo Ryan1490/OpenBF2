@@ -27,6 +27,7 @@ typedef std::map<unsigned int, world::IObject*> Objects;
 
 FlagWatch s_watch;
 std::set<unsigned int> s_cut;                   // the posts that do not serve now
+std::map<unsigned int, int> s_flags;            // of each post
 double s_looked = -1.0e9;
 bool s_serves = false;                          // openbf2.command.lostFlag
 
@@ -50,6 +51,12 @@ int flagOf(unsigned int thing)
 bool postServes(world::IObject& post) { return s_serves || s_cut.empty() || !s_cut.count(post.getObjectId()); }
 bool lostFlagServes() { return s_serves; }
 
+int flagOfPost(world::IObject& post)
+{
+    const std::map<unsigned int, int>::const_iterator known = s_flags.find(post.getObjectId());
+    return known == s_flags.end() ? -1 : known->second;
+}
+
 void setLostFlagServes(bool on)
 {
     s_serves = on;
@@ -60,6 +67,7 @@ void postsAnew()
 {
     s_watch.clear();
     s_cut.clear();
+    s_flags.clear();
     s_looked = -1.0e9;
 }
 
@@ -71,6 +79,7 @@ void followPosts(double time)
     const Objects* const posts = static_cast<const Objects*>(gameLogic->getRemoteControlledObjectMap());
     const Objects* const flags = gameLogic->getControlPointMap();
     std::set<unsigned int> cut;
+    s_flags.clear();
     for (const auto& one : posts && !s_serves ? *posts : Objects())
     {
         world::RemoteControlledObject* const post = static_cast<world::RemoteControlledObject*>(one.second);
@@ -79,6 +88,7 @@ void followPosts(double time)
         if ((side != 1 && side != 2) || !whole)
             continue;
         const int flag = flagOf(whole->getObjectId());
+        s_flags[post->getObjectId()] = flag > 0 ? flag : -1;
         const Objects::const_iterator at = flag > 0 && flags ? flags->find(static_cast<unsigned int>(flag)) : Objects::const_iterator();
         world::IControlPoint* const point = flag > 0 && flags && at != flags->end() && at->second
                                           ? static_cast<world::IControlPoint*>(at->second->queryInterface(world::IID_IControlPoint)) : 0;

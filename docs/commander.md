@@ -8,14 +8,16 @@ It uses the orders, the requests, the assets and the votes of the game, by the s
 
 ## For the commander
 
-- **Squads**: who stands, how each man is, the order and how it goes. Without one: in amber. A click chooses a squad, the circle with its number adds one, and so do the keys 1 to 9.
-- **Orders**: attack, defend, go, destroy wait for a click on the map; regroup and hold go to where the leader of the squad is. **The right button** needs no order: on an enemy flag it is an attack, on his own a
-  defence, anywhere else the way there.
+- **Squads**: who stands, how each man is, the order and how it goes. Without one: in amber. A click chooses a squad, the circle with its number adds one, and so do the keys 1 to 9. The arrow unfolds it: each man, his health, what he is in, and his camera. A click on a mark on the map chooses its
+  squad, too. Its men are yellow on the map, and a line goes to where it is sent.
+- **Orders**: attack, defend, go, destroy, repair wait for a click on the map, and take the flag or the installation that the pointer is on; regroup and hold go to where the leader of the squad is. **The right button** never gives one: it
+  puts away what is armed, and then the squads that are chosen.
 - **Requests**: what the squads want, two that want the same as one, and the advice of the AI. *See* shows the place.
-- **Assets**: ready, on, or how long still. A click arms one, the next click on the map uses it there. One that this map does not have is not mentioned; one whose installation is destroyed, or stands at a flag that the side has lost, says so. A mod can change the five of the game, let him choose shells and radius before he fires, and add its own: [command-assets.md](command-assets.md).
-- **Installations**: their state; a click tells the bots to repair that one first.
-- **His men**: *His eyes* shows the picture of [the camera](cameras.md) on the helmet of one of them, and beside it [what he has done in this round](records.md).
-- **The map** is that of the other pages with his side on it, the enemies that the game would mark now, the squads by number, the requests and the drone with its circle.
+- **Assets**: ready, on, or how long still. A click arms one, and its circle goes with the pointer; the next click on the map uses it there, and where shells are on their way the circle stays until they are down. One that this map does not have is not mentioned; one whose installation is destroyed, or stands at a flag that the side has lost, says so. A mod can change the five of the game, let him choose shells and radius before he fires, and add its own: [command-assets.md](command-assets.md).
+- **Installations**: their state; a click tells the bots to repair that one first, or to take back the flag that it was lost with. While he is dead or has not come in yet, the page says that and not that he is too far away.
+- **Map, Plan, Cameras** are three views of the same page. The third has the picture of [the camera](cameras.md) of one man, on his helmet or on his vehicle, what is heard there, and beside it
+  [what he has done in this round](records.md). An order or an asset that is armed goes to the place that one clicks in the picture.
+- **The map** is that of the other pages with his side on it, everything that moves gliding from one look of the page to the next, the enemies that the game would mark now, the squads by number, the requests and the drone with its circle.
 
 ## For everybody else
 
@@ -40,11 +42,11 @@ own. That key closes the page as well. The two keys of the voice work while the 
 | Key | | Key | | Key | |
 |---|---|---|---|---|---|
 | A | attack | S | all squads, or none | F | artillery |
-| D | defend | E | through his eyes | U | drone |
+| D | defend | E | cameras, or the map | U | drone |
 | G | go there | L | live from above, or the map | N | scan |
 | X | destroy | P | the plan, or the map | C | supplies |
 | R | regroup | 1 to 9 | that squad | J | vehicle |
-| H | hold the position | | | | |
+| H | hold the position | B | repair | | |
 
 ## The level itself behind the map
 
@@ -94,5 +96,10 @@ A mod or a level writes the same lines in any `.con` that the server reads.
 map, so this has to be asked with every picture while the page covers it. Nothing is shown here that is not on that map. What the server measures, for his drone or for a radar, comes from `radar::visible` and is a dot
 without a name: the client does not know who it is.
 
-A circle of his own that jams is yellow, with what it does, how long still and whom it goes along with; about where the enemy jams is red. While somebody jams his own map there is snow over it and no enemy on it
-([assets](command-assets.md#the-jammer)).
+Circles: a drone is green with a beam that goes round, his own jammer violet, about where the enemy jams magenta, where shells will fall orange. Each comes and goes softly and has its word below it: what it does, how
+long still and whom it goes along with. While somebody jams his own map there is moving snow over it and no enemy on it ([assets](command-assets.md#the-jammer)).
+
+## When he leaves it
+
+The HUD below goes on from mode to mode while our page is there, though none of it is drawn (`OwnSpawnPage::hides`). `BF2HudManager` leaves a change out while the HUD is not drawn (`handleHudEvent`, event 2), which is
+right for `renderer.drawHud 0`. Below the page that kept half of the commander on after it was closed: his camera (`Player::setOverheadCameraEnabled`), which then got every movement of the mouse, and the sound of his room.

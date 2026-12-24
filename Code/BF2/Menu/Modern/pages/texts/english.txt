@@ -257,6 +257,8 @@ controls.invert | Inverted mouse | Pushing the mouse away looks down.
 sound.effects.unit | %%
 sound.music.unit | %%
 sound.voices.unit | %%
+sound.camera | Camera of a mate | What is heard while one looks through the camera of somebody else. The same slider is beside the picture.
+sound.camera.unit | # %
 sound.spotted.unit | # %
 sound.spottedRepeat.unit | # %
 sound.voipReceive.unit | %%
@@ -439,12 +441,19 @@ fact.aimed | Spread at 100 m, aiming
 fact.recoil | Recoil
 fact.speed | Muzzle velocity
 fact.aimTime | Time to aim
-fact.magazine | Magazine
+fact.modes | Fire modes
+fact.auto | auto
+fact.single | single
+fact.singleOnly | single shots
+fact.magazine | Rounds in a magazine
+fact.magazines | Magazines
+fact.carried | Carried
 fact.reload | Reload
 fact.noise | Bots hear it at
 fact.perMinute | /min
 plan.map | Map
 plan.plan | Plan
+plan.cameras | Cameras
 plan.steps | THE STEPS
 plan.add | Add a step
 plan.instead | If it goes wrong
@@ -526,10 +535,11 @@ command.key.attack | Attack | An order to the squads you have chosen. Then click
 command.key.defend | Defend | An order to the squads you have chosen. Then click the place on the map.
 command.key.go | Go there | An order to the squads you have chosen. Then click the place on the map.
 command.key.destroy | Destroy | An order to the squads you have chosen. Then click the place on the map.
+command.key.repair | Repair | An order to the squads you have chosen. Then click the place on the map.
 command.key.regroup | Regroup | An order to the squads you have chosen: gather around their leader.
 command.key.hold | Hold the position | An order to the squads you have chosen: stay where they are.
 command.key.all | Choose all squads, or none | To give the same order to the whole side. One squad alone is chosen by its number.
-command.key.eyes | Through his eyes | The camera of a man of the squad you have chosen. A satellite dish must stand.
+command.key.eyes | Cameras, or the map | The camera of a man of the squad you have chosen, or of the first one. A satellite dish must stand.
 command.key.live | Live from above, or the map | From the map to the live picture. A satellite dish must stand.
 command.key.plan | Battle plan, or the map | Draw a battle plan, or go back to the map.
 command.key.artillery | Artillery | Uses this. Then click the place on the map.
@@ -545,7 +555,16 @@ command.nobody | Nobody
 command.free | The post is free.
 command.bot | A bot has the post.
 command.player | A player has the post.
+command.spot | a place on the map
 command.apply | Ask for the post
+command.asks | Asked…
+command.asked | Asked: the answer comes in a few seconds.
+command.dead | you are dead
+command.notIn | spawn first
+command.noPost | take an installation back
+command.falls | Shells on their way
+command.takeBack | Take this flag back
+command.mend | Repair
 command.vote | Vote against him
 command.resign | Leave the post
 command.sure | Sure?
@@ -586,10 +605,10 @@ jam.told.map | JAMMED
 jam.told.lock | LOCK JAMMED
 command.charges | # left
 command.cost | Ready again after this one: #
-dial.shells | Shells
-dial.radius | Radius (m)
+dial.shells | Salvo
+dial.radius | Radius
 dial.rhythm | Rhythm
-dial.duration | Duration (s)
+dial.duration | Duration
 dial.count | Number
 dial.height | Height (m)
 dial.kind | Kind
@@ -597,6 +616,17 @@ dial.effect | Jams
 dial.targets | Aims at
 dial.share | For
 dial.measure | Measured
+notch.shells.x0.5 | half
+notch.shells.x1 | normal
+notch.shells.x2 | double
+notch.radius.x0.6 | tight
+notch.radius.x0.7 | small
+notch.radius.x1 | normal
+notch.radius.x1.5 | large
+notch.radius.x1.6 | wide
+notch.duration.x0.6 | short
+notch.duration.x1 | normal
+notch.duration.x1.6 | long
 notch.map | map
 notch.lock | missiles
 notch.both | both
@@ -619,8 +649,7 @@ command.post.satellite | Satellite dish
 command.post.uav | UAV trailer
 command.cut | flag lost
 command.gone | destroyed
-command.repair | Repair this first
-command.repairs | Repair
+command.repair | Have it repaired
 command.running | GOING ON ON YOUR SIDE
 command.log | Log
 command.logEmpty | Nothing yet.
@@ -636,28 +665,28 @@ command.destroy | Destroy
 command.regroup | Regroup
 command.hold | Hold
 command.direct | Live
+command.whole | All
 command.eyes | His eyes
 command.camera | CAMERA · LIVE
-command.wall | Wall of cameras | On the page of the commander, the last picture of every squad below the live one.
-command.wall=1 | Shown
-command.wall=0 | Hidden
-command.wall.show | Cameras
-command.wall.none | not seen yet
-command.pressPicture | Right click in the picture: his squad goes there, attacks or defends, as the place asks for.
+command.pressPicture | Choose an order or an asset, then click the place in the picture. Another camera: in the list.
+command.pressImage | Click the place in the picture. Right click: never mind.
 command.down | down
 command.live | SATELLITE · LIVE
 command.sky.dish | Dish destroyed: no live view
+command.sky.flag | The flag of the dish is lost: no live view
+command.sky.dead | Live view: once you are in the field
 command.sky.far | Too far from your installations: no live view
 command.away | too far from your installations
 command.reach.2 | At your post · #1 m of #2
 command.reach.1 | By radio · #1 m of #2 · supplies and vehicle alone, waits doubled
 command.reach.0 | Too far · #1 m: your orders alone
 command.reach.gone | No installation stands: your orders alone
-command.reach.dead | By radio, until you are on your feet
+command.reach.dead | You are dead: supplies and vehicle alone, by radio
+command.reach.notIn | Not in the field yet: supplies and vehicle alone, by radio
 command.reach.soon | cut in # s
 command.press | Click the place on the map. Right click: never mind.
-command.pressRight | Choose an order, or right click on the map: attack, defend or go there, as the place asks for.
-command.chooseSquad | Choose a squad: a click, or its number on the keyboard. The circle of the number adds one.
+command.pressRight | Choose an order, then click the place. Right click: no squad any more.
+command.chooseSquad | Choose a squad: in the list, on the map, or with its number on the keyboard. The circle of the number adds one.
 command.sent | Sent: #
 command.job.other | #
 command.job.move | Goes to #
@@ -1434,8 +1463,15 @@ rule.tab.match | Match
 rule.tab.bots | Bots
 rule.tab.rules | Rules
 rule.tab.command | Commander
-rule.tab.saved | Saved
-rule.savedNote | A saved match has every setting, the bots too, for any map.
+rule.commandNote | Each side has a commander, a player or a bot. He gives orders to the squads and has assets of his own: artillery, UAV, scan, supplies, vehicle, jammer.
+rule.savedNote | A configuration has every tab, the bots too, and is good for any map.
+config.title | CONFIGURATION
+config.mod | As the mod has it
+config.modNote | Nothing changed: the map and the mod decide.
+config.changed | changed
+config.saveAs | Save as…
+config.back | Undo the changes
+config.drop | Delete for good?
 rule.advised | advised:
 rule.useAdvice | Advised settings
 rule.useMap | Those of the map
@@ -1489,28 +1525,43 @@ rule.waves.about | In waves the dead bots of a side come back together, so that 
 rule.waves0 | One by one
 rule.plans | Battle plan
 rule.plans.about | The commander draws a plan of several steps, and each squad gets its part.
+rule.plans0.about | The squads get simple orders only.
+rule.plans1.about | Leaders see the next steps; their men the one that is on.
 rule.plans0 | Refused
 rule.plans1 | Allowed
 rule.commander | Bot commander
 rule.commander.about | Without a player at the post it is he who commands. Beside a player he does what stands here. To choose him turns our bots and their squads on as well.
+rule.commander0.about | Without a player at the post nobody commands.
+rule.commander1.about | His advice shows on the page of the commander; nothing goes out without a click of yours.
+rule.commander2.about | He only cares for the squads that you leave without an order.
+rule.commander3.about | He gives the orders and uses the assets, even while you hold the post.
 rule.commander0 | Off
 rule.commander1 | He proposes
 rule.commander2 | He fills in
 rule.commander3 | He decides
 rule.commandRange | Commander near his installations
 rule.commandRange.about | Further away he has supplies and the vehicle, half as often; further still, his orders alone.
+rule.commandRange0.about | All his assets work wherever he is on the map.
+rule.commandRange#.about | All his assets up to # from an installation that stands.
 rule.commandRange0 | Anywhere
 rule.lostFlag | Installations kept without their flag
 rule.lostFlag.about | No: once the flag is lost, the dish, the UAV trailer and the guns are off for that side. They never go over to the enemy.
+rule.lostFlag0.about | They work again once the flag is taken back.
+rule.lostFlag1.about | They have to be destroyed to keep the enemy from them.
 rule.lostFlag0 | Off
 rule.lostFlag1 | Still work
 rule.mateCameras | Cameras of the mates
 rule.mateCameras.about | For the commander, and for who waits to come back to his squad.
+rule.mateCameras0.about | The dish destroyed, or its flag lost: no picture any more.
+rule.mateCameras1.about | Even without a dish that stands.
+rule.mateCameras2.about | Neither for the commander nor for the squad.
 rule.mateCameras0 | Over the dish
 rule.mateCameras1 | Always
 rule.mateCameras2 | Never
 rule.jammer | Jamming drone
 rule.jammer.about | For the commander, unless the mod says otherwise. It starts from the UAV trailer: maps of the enemy, missiles, cover or decoys.
+rule.jammer0.about | Neither players nor bots can send it.
+rule.jammer1.about | In its circle the enemy loses his map or his locks.
 rule.jammer0 | Forbidden
 rule.jammer1 | Allowed
 rule.damageNumbers | Damage numbers
@@ -1656,6 +1707,7 @@ spawn.kept | Your equipment is kept for this class.
 spawn.ownSide | your side
 spawn.man | 1 soldier
 spawn.men | soldiers
+spawn.refusedSide | Refused: the sides are kept even
 spawn.sureSide | You will die. Click again
 spawn.vehicle | Vehicle (#)
 spawn.end | Give up
@@ -1714,10 +1766,19 @@ spawn.onceAlive | ONCE YOU ARE BACK
 tab.deploy | Deploy
 tab.squad | Squad
 squad.none | No squad
-squad.commands | You command
-squad.youLead | you lead it
-squad.ledBy | led by
+squad.mine | My squad
+squad.all | All squads
+squad.youLead | you, leader
+squad.you | you
 squad.leads | leader
+squad.anybody | open to all
+squad.shut | on request
+squad.leave | Leave
+squad.list | THE SQUADS
+squad.unfold | Unfold all
+squad.fold | Fold all
+squad.askHint | Unfold a squad to invite. A bot comes at once; a player has to accept.
+squad.commandsHint | The commander has no squad. To join one, leave the post first.
 squad.bot | bot
 squad.comma | .
 squad.state.0 | down
@@ -1726,21 +1787,13 @@ squad.state.1 | hurt
 squad.state.2 | asks for help
 squad.state.4 | waits to come back
 squad.invite | Invite
-squad.others | Other squads
-squad.back | Back
 squad.resume | Back to the game
 squad.ask | Invite
 squad.asked | Invited
-squad.nobodyFree | NOBODY WITHOUT A SQUAD
-squad.free | WITHOUT A SQUAD
-squad.toJoin | TO JOIN
 squad.noSquads | NO SQUADS YET
-squad.onceAlive | TO JOIN ONCE YOU ARE BACK
+squad.onceAlive | You can only change squads while you are alive.
 squad.join | Join
-squad.joinLead | Join # and lead it
 squad.askRow | Ask
-squad.askJoin | Ask to join
-squad.full | The squad is full
 squad.name | Make leader
 squad.nameIn | Make leader in # s
 squad.remove | Remove

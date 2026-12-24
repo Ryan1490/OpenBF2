@@ -33,12 +33,15 @@ requests of the command line (`+joinServer`, `+hostServer`, `+playNow`) after th
   waited for; leaving the match opens it, since the engine answers a menu's requests in a menu only.
   Nothing of the soldier is here: his kit, his place and the end of his life are on the page of the spawn, as in the original game.
 - **Spawn**, unless the player prefers that of the mod: classes, a kit to put together, squads and the map card in place of the spawn screen of the mod
-  ([kits](kits.md)). The game is seen behind it.
+  ([kits](kits.md)). The game is seen behind it. Escape closes it for who is alive, as its key and its cross do; for who waits to come in Escape
+  opens the pause.
 - **Squad**, the second tab of that page: who is in it and how they are, its orders, who leads it, the squads that he can join ([squads](squads.md)).
   During the match a small list of the squad stays at the side of the screen.
 - **Loading**: the map's own pictures, name and briefing, the [map card](maps.md), the settings of the match, hints with the player's
   own keys, a bar that runs evenly ([level loading](loading.md)) and what is being loaded. A small box says that the mesh of the bots
-  is being made, and goes when it is there. The button to enter comes when the level is ready.
+  is being made, and goes when it is there. The button to enter comes when the level is ready. The page stays over the first pictures of the match:
+  they make everything that is drawn for the first time and take a tenth of a second or two each. It goes after twelve even ones in a row, and
+  after three seconds in any case (`settles` in `ModernMenuBridge.cpp`).
 - **End of a round**: the winner and both teams, and a button to go on: the match on this computer stands still until it is pressed
   (`endOfRound.swf` says `readyToPlay`, menu event 15). Enter, Space and Escape do the same, and by itself it happens with the player's own setting
   (`GeneralSettings.setAutoReady`) once the next round has begun.
@@ -151,7 +154,9 @@ afterwards as those scripts have left it. On a screen of 60, 144 or 165 Hz a map
 has the main menu, the loop waits for Windows to show a picture instead (`DwmFlush`), so each picture of the page is one of the screen, no more and no
 fewer. In exclusive full screen it takes the rate of that screen. A game that runs, a load, and the original menu keep their own pace.
 
-`OPENBF2_MENU_TRACE=1` writes how many pictures a page had in each second, and the longest time between two.
+`OPENBF2_MENU_TRACE=1` writes how many pictures a page had in each second, and the longest time between two; and for each picture that took more
+than 20 ms, what it was made of. `BF2_FRAME_LOG=1` writes `FrameTime.log`: a line `SLOW` for a picture that took much longer than those before it,
+with the part of the engine that took the time, and a line `MARK` when something begins that may cost one (`frameclock::mark`), such as the way into the soldier.
 
 ## Origin
 

@@ -6,13 +6,32 @@
 #include "ModernMenuCard.h"
 #include "ModernMenuRecord.h"
 
+#include <map>
+#include <set>
+
 namespace modernmenu {
 
-struct ShownMan
+struct ShownMan                             // of his squad, himself first
 {
-    Rml::String name, icon, about, told, metres, health;        // about: his class and what he holds; health: "34%"
+    int         player = -1;
+    Rml::String number, name, tag, icon, about, told, metres, health;       // number: as on the map
     int         state = 0;                  // dice::hfe::squads::State
-    bool        chosen = false, leader = false, talks = false, muted = false;
+    bool        chosen = false, self = false, talks = false, muted = false;
+};
+
+struct ListedMate                            // of a squad in the list of all of them
+{
+    int         player = -1, state = 4;
+    Rml::String name, icon, told, deed;     // deed: he may be asked to come over
+    bool        leader = false, self = false, off = false;
+};
+
+struct ListedSquad
+{
+    int         id = 0;                     // 0: whoever has none
+    Rml::String number, name, full, deed;   // deed: what pressing the button does; none: there is no button
+    bool        own = false, locked = false, open = false, off = false, leaves = false;
+    std::vector<ListedMate> men;             // while it is unfolded
 };
 
 struct ShownDeed                            // a button for whoever is chosen
@@ -26,17 +45,6 @@ struct ShownFactOf                          // about whoever is chosen
     Rml::String name, value, part = "0%";   // part: of the bar below it, where there is one
     int         state = 0;
     bool        bar = false;
-};
-
-struct ShownFold                            // a line that opens
-{
-    Rml::String id, name, told;
-};
-
-struct ShownRow                             // of what is open: a player, a squad; or who is in a squad that he may join
-{
-    Rml::String name, told, deed;
-    bool        off = false, chosen = false;
 };
 
 struct ShownDuty                            // an order
@@ -65,12 +73,13 @@ private:
     void fill();
     void fillMen();
     void fillDeeds();
-    void fillRows();
+    void fillSquads();
     void fillDuties();
     void fillMap();
     void deed(const std::string& id);
-    void row(int place);
-    void join();
+    void enter(int squad);                      // joins it, or leaves his own
+    void call(int player);
+    void turn(bool all);
     std::string told(const SquadMan& man) const;
     std::string distance(int metres) const;
     template <class T> void put(T& where, const T& value, const char* name)
@@ -93,21 +102,21 @@ private:
     int                  m_man = -1;            // SquadMan::player
     bool                 m_sheet = false;       // what he has done is unfolded
     bool                 m_watches = false;     // a leader who is alive looks through one of his men
-    int                  m_other = 0;           // SquadOther::id, for who has no squad
-    std::string          m_open;                // ShownFold::id
+    bool                 m_all = false;         // all squads of his side, else his own
+    int                  m_had = 0;             // the number of his squad, when it was last looked at
+    std::set<int>        m_open;                // the squads that are unfolded
     bool                 m_sure = false;        // "remove" has been pressed once
-    std::vector<int>     m_asked;               // whom he has invited since the list opened
+    std::map<int, double> m_asked;              // whom he has asked to come, and when
+    double               m_at = 0.0;
 
-    Rml::String m_number, m_name, m_chief, m_sides[2], m_tickets[2];
-    bool        m_squadless = false, m_leads = false, m_unfolded = false, m_lives = false, m_live = false, m_hasMan = false;
-    Rml::String m_title, m_manName, m_manIcon = "none", m_hint;
-    Rml::String m_insideName, m_join;         // of the squad that is chosen among those he may join
-    bool        m_mayJoin = false, m_mayCreate = false;
+    Rml::String m_number, m_name, m_full, m_lock, m_sides[2], m_tickets[2];
+    bool        m_squadless = false, m_leads = false, m_locked = false, m_lives = false, m_live = false, m_hasMan = false, m_lists = false, m_none = false;
+    Rml::String m_title, m_manName, m_manIcon = "none", m_hint, m_listHint, m_unfolds;
+    bool        m_mayCreate = false;
     std::vector<ShownMan>    m_men;
     std::vector<ShownDeed>   m_deeds;
     std::vector<ShownFactOf> m_facts;
-    std::vector<ShownFold>   m_folds;
-    std::vector<ShownRow>    m_rows, m_inside;
+    std::vector<ListedSquad>  m_squads;
     std::vector<ShownDuty>   m_duties;
 };
 

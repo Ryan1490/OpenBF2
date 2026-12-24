@@ -20,8 +20,10 @@ bool serves();                              // commanderSystem is Advanced
 bool makesRoom(int team, int squad, int player);
 // Who leads when the leader has gone: a player before a bot, else `first`.
 int leaderAmong(const std::set<int>& members, int first);
-// He has just got into that squad: a player does not follow a bot.
+// He has just got into that squad. A bot whom a leader wanted to keep has another one now.
 void hasJoined(int team, int squad, int player);
+// A leader who is a player has called this bot: he stays, until that leader sends him away.
+void called(int bot);
 // A player asks for the post that a bot holds: it is his at once.
 bool takesOver(int team, int player);
 // A vote against a bot at the post: whoever starts it gets the post, there is nothing to vote about.

@@ -14,54 +14,98 @@
 #squadShade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: $veil/90; }
 #squadMatch { position: absolute; right: 56dp; top: 34dp; display: flex; gap: 28dp; font-size: 15dp; line-height: 26dp; color: $text; white-space: nowrap; }
 .squadTickets { margin-left: 8dp; font-weight: bold; color: $strong; }
-#squadLive, .squadChief, .squadHint, .squadName, #squadMatch { font-effect: glow( 0dp 3dp $veil/ff ); }
+#squadLive, .squadHint, .squadName, #squadMatch { font-effect: glow( 0dp 3dp $veil/ff ); }
 
-/* ---- who is in it */
-#squadLeft { position: absolute; left: 56dp; top: 92dp; bottom: 40dp; width: 340dp; }
+/* ---- his squad, or all of them */
+#squadLeft { position: absolute; left: 56dp; top: 92dp; bottom: 40dp; width: 380dp; }
+#squadViews { display: flex; height: 42dp; gap: 4dp; padding: 4dp; margin-bottom: 16dp; border-radius: 13dp; border: 1dp $tint/22; background-color: $panel/dc; }
+.squadView { flex: 1 1 0; border-radius: 9dp; font-size: 15dp; line-height: 32dp; font-weight: bold; text-align: center; white-space: nowrap; color: $soft; cursor: pointer; transition: background-color color 0.12s; }
+.squadView:hover { color: $strong; background-color: $tint/1c; }
+.squadView.chosen { color: $onAccent; background-color: $accent; }
+.squadView.off { opacity: 0.4; cursor: arrow; }
 .squadHead { display: flex; align-items: center; height: 36dp; margin-bottom: 12dp; }
 .squadNumber { flex: 0 0 auto; width: 28dp; height: 28dp; margin-right: 10dp; border-radius: 14dp; font-size: 16dp; line-height: 28dp; font-weight: bold; text-align: center; color: $onAccent; background-color: $accent; }
-.squadName { font-size: 24dp; line-height: 34dp; font-weight: bold; color: $strong; white-space: nowrap; }
-.squadChief { flex: 1 1 0; margin-left: 14dp; font-size: 14dp; line-height: 20dp; color: $accent; white-space: nowrap; overflow: hidden; text-align: right; }
+.squadName { flex: 0 1 auto; font-size: 24dp; line-height: 34dp; font-weight: bold; color: $strong; white-space: nowrap; overflow: hidden; }
+.squadLock { flex: 0 0 auto; display: flex; align-items: center; height: 26dp; margin-left: 12dp; padding: 0 11dp 0 7dp; border-radius: 13dp; border: 1dp $tint/30; background-color: $panel/dc; font-size: 13dp; line-height: 25dp; color: $text; white-space: nowrap; cursor: pointer; }
+.squadLock:hover { border-color: $accent; color: $strong; }
+.squadLock.still { border-color: transparent; background-color: transparent; cursor: arrow; }
+.squadLock.still:hover { color: $text; }
+.squadLockIcon { flex: 0 0 auto; width: 16dp; height: 16dp; margin: 0 6dp 0 2dp; decorator: image( "images/order_open.png" contain center center ); image-color: $soft; }
+.squadLock.shut .squadLockIcon, .squadLockIcon.shut { decorator: image( "images/order_locked.png" contain center center ); image-color: $warn; }
+.squadFull { flex: 1 1 0; font-size: 15dp; line-height: 24dp; color: $soft; text-align: right; white-space: nowrap; }
 
-.squadMan, .squadFold, .squadRow { border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; cursor: pointer; transition: background-color border-color 0.12s; }
-.squadMan { position: relative; display: flex; align-items: center; height: 86dp; margin-bottom: 9dp; overflow: hidden; }
-.squadMan:hover, .squadFold:hover, #squadRows .squadRow:hover { border-color: $accent; }
-.squadMan.chosen, .squadRow.chosen { border-color: $accent; background-color: $accent/38; }
+.squadMan, .squadCard { border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; transition: background-color border-color 0.12s; }
+.squadMan { display: flex; align-items: center; height: 78dp; margin-bottom: 8dp; overflow: hidden; cursor: pointer; }
+.squadMan:hover, .squadCard:hover { border-color: $accent; }
+.squadMan.chosen { border-color: $accent; background-color: $accent/38; }
 .squadMan.away { opacity: 0.5; }
-.squadStripe { position: absolute; left: 0; top: 13dp; width: 4dp; height: 60dp; border-radius: 2dp; background-color: $good; }
-.squadMan.down .squadStripe, .squadMan.down .squadLife, .squadFact.down .squadLife { background-color: $danger; }
-.squadMan.hurt .squadStripe, .squadMan.asks .squadStripe, .squadMan.hurt .squadLife, .squadFact.hurt .squadLife { background-color: $warn; }
-.squadMan.away .squadStripe { background-color: $soft; }
-.squadManIcon { flex: 0 0 auto; width: 26dp; height: 26dp; margin: 0 10dp 0 16dp; }
+/* the number is the one on the map; he himself is the white dot there */
+.squadBadge { flex: 0 0 auto; width: 20dp; height: 20dp; margin-left: 13dp; border-radius: 10dp; font-size: 13dp; line-height: 20dp; font-weight: bold; text-align: center; color: #07121f; background-color: $good; }
+.squadMan.down .squadBadge, .squadMan.down .squadLife, .squadFact.down .squadLife { background-color: $danger; }
+.squadMan.hurt .squadBadge, .squadMan.asks .squadBadge, .squadMan.hurt .squadLife, .squadFact.hurt .squadLife { background-color: $warn; }
+.squadMan.away .squadBadge { background-color: $soft; }
+.squadMan.self .squadBadge { width: 10dp; height: 10dp; margin-left: 15dp; margin-right: 2dp; border: 3dp $accent; background-color: #ffffff; }
+.squadManIcon { flex: 0 0 auto; width: 26dp; height: 26dp; margin: 0 11dp 0 10dp; }
 .squadWho { flex: 1 1 0; padding-right: 14dp; }
 .squadLine { display: flex; align-items: center; height: 22dp; }
 .squadManName { flex: 0 1 auto; font-size: 16dp; line-height: 22dp; font-weight: bold; color: $strong; white-space: nowrap; overflow: hidden; }
-.squadManName.leads { color: $accent; }
+.squadTag { flex: 0 0 auto; height: 18dp; margin-left: 9dp; padding: 0 8dp; border-radius: 9dp; font-size: 12dp; line-height: 18dp; font-weight: bold; color: $onAccent; background-color: $accent; white-space: nowrap; }
 .squadMetres { flex: 1 1 0; font-size: 13dp; line-height: 22dp; color: $soft; text-align: right; white-space: nowrap; }
 .squadTalks { flex: 0 0 auto; width: 9dp; height: 9dp; margin-left: 8dp; border-radius: 4dp; background-color: $accent; animation: 0.5s sine-in-out infinite alternate squadTalk; }
 @keyframes squadTalk { from { background-color: $soft; } to { background-color: $accent; } }
-.squadAbout { font-size: 13dp; line-height: 19dp; color: $soft; white-space: nowrap; overflow: hidden; }
+.squadAbout { flex: 1 1 0; font-size: 13dp; line-height: 20dp; color: $soft; white-space: nowrap; overflow: hidden; }
 .squadTold { flex: 1 1 0; font-size: 13dp; line-height: 22dp; color: $text; white-space: nowrap; overflow: hidden; }
 .squadMan.down .squadTold { color: $danger; font-weight: bold; }
 .squadMan.hurt .squadTold, .squadMan.asks .squadTold { color: $warn; }
 .squadRail { flex: 0 0 auto; width: 118dp; height: 5dp; border-radius: 2dp; background-color: $tint/28; }
 .squadLife { height: 5dp; border-radius: 2dp; background-color: $good; }
-.squadFold { display: flex; align-items: center; height: 42dp; margin-top: 8dp; padding: 0 16dp; font-size: 15dp; line-height: 22dp; color: $text; }
-.squadFoldTold { font-size: 14dp; color: $soft; }
+.squadActs { display: flex; gap: 8dp; margin-top: 12dp; }
+.squadActs .button { flex: 1 1 0; display: flex; align-items: center; justify-content: center; height: 40dp; line-height: 40dp; padding: 0 8dp; font-size: 15dp; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; white-space: nowrap; }
+.squadActs .button:hover { border-color: $accent; }
+.squadActIcon { flex: 0 0 auto; width: 18dp; height: 18dp; margin-right: 8dp; image-color: $soft; }
+.squadActIcon.invite { decorator: image( "images/order_invite.png" contain center center ); }
+.squadActIcon.leave { decorator: image( "images/order_leave.png" contain center center ); }
 
-/* ---- what has been opened, or the squads that he may join */
-.squadBack { display: inline-block; padding: 6dp 14dp 7dp 10dp; margin-bottom: 10dp; font-size: 15dp; line-height: 20dp; font-weight: bold; color: $accent; border-radius: 10dp; cursor: pointer; }
-.squadBack:hover { color: $strong; background-color: $accent/60; }
-.squadList { max-height: 640dp; margin-top: 6dp; overflow: hidden auto; }
-.squadRow { display: flex; align-items: center; min-height: 36dp; margin-top: 7dp; padding: 8dp 12dp 8dp 16dp; }
-.squadRow.off { opacity: 0.55; }
-.squadRowName { font-size: 15dp; line-height: 21dp; font-weight: bold; color: $strong; white-space: nowrap; overflow: hidden; }
-#squadCreate { margin-top: 14dp; font-size: 16dp; line-height: 24dp; padding: 8dp 16dp; text-align: center; }
+/* ---- the squads of his side, each with its men below it */
+.squadListHead { display: flex; align-items: center; height: 24dp; }
+.squadAllOpen { flex: 0 0 auto; font-size: 13dp; line-height: 24dp; font-weight: bold; color: $accent; cursor: pointer; }
+.squadAllOpen:hover { color: $strong; }
+#squadLists .squadHint { margin: 4dp 0 2dp 0; }
+.squadList { max-height: 700dp; margin-top: 8dp; overflow: hidden auto; }
+.squadCard { margin-bottom: 7dp; }
+.squadCard.own { border-color: $accent/90; }
+.squadCardHead { display: flex; align-items: center; height: 46dp; padding: 0 6dp 0 11dp; cursor: pointer; }
+.squadCardName { flex: 0 1 auto; margin-right: 6dp; font-size: 16dp; line-height: 24dp; font-weight: bold; color: $strong; white-space: nowrap; overflow: hidden; }
+.squadCard.loose .squadCardName { font-weight: normal; color: $text; }
+.squadCard .squadFull { margin-right: 10dp; }
+.squadCard .button.small { flex: 0 0 auto; padding: 4dp 13dp; border-radius: 10dp; }
+.squadArrow { flex: 0 0 auto; width: 16dp; height: 16dp; margin: 0 7dp 0 9dp; decorator: image( "images/order_down.png" contain center center ); image-color: $soft; transition: transform 0.15s cubic-out; }
+.squadCard.open .squadArrow { transform: rotate(180deg); }
+.squadMates { margin: 0 8dp; padding: 5dp 0 7dp 0; border-top: 1dp $tint/22; }
+.squadMate { display: flex; align-items: center; height: 30dp; padding: 0 4dp; border-radius: 7dp; }
+.squadMate.self { background-color: $accent/38; }
+.squadMate.away { opacity: 0.55; }
+.squadMateIcon { flex: 0 0 auto; width: 18dp; height: 18dp; margin-right: 9dp; }
+.squadMateName { flex: 0 1 auto; font-size: 14dp; line-height: 28dp; font-weight: bold; color: $strong; white-space: nowrap; overflow: hidden; }
+.squadStar { flex: 0 0 auto; width: 13dp; height: 13dp; margin-left: 6dp; decorator: image( "images/order_star.png" contain center center ); image-color: #ffc93d; }
+.squadMateTold { flex: 1 1 0; margin-left: 9dp; font-size: 13dp; line-height: 28dp; color: $soft; white-space: nowrap; overflow: hidden; }
+.squadMate.down .squadMateTold { color: $danger; }
+.squadCall { flex: 0 0 auto; height: 24dp; padding: 0 11dp; border-radius: 9dp; font-size: 13dp; line-height: 24dp; font-weight: bold; color: $accent; background-color: $accent/28; cursor: pointer; }
+.squadCall:hover { color: $onAccent; background-color: $accent; }
+.squadCall.off { color: $soft; background-color: transparent; cursor: arrow; }
+#squadCreate { margin-top: 6dp; font-size: 16dp; line-height: 24dp; padding: 8dp 16dp; text-align: center; }
 
 /* ---- whoever is chosen: below the picture, or beside the map */
-#squadLive { position: absolute; left: 424dp; top: 96dp; display: flex; align-items: center; font-size: 17dp; line-height: 24dp; font-weight: bold; color: $strong; }
+#squadLive { position: absolute; left: 464dp; top: 96dp; display: flex; align-items: center; font-size: 17dp; line-height: 24dp; font-weight: bold; color: $strong; }
+/* how loud the camera is, beside its picture: on the page of the commander, too */
+.camSound { display: flex; align-items: center; height: 30dp; margin-left: 18dp; padding: 0 12dp 0 9dp; border-radius: 10dp; background-color: $panel/dc; }
+.camSpeaker { width: 16dp; height: 16dp; margin-right: 8dp; decorator: image( "images/speaker.png" contain center center ); image-color: $soft; }
+.camRail { width: 110dp; height: 30dp; cursor: pointer; drag: drag; }
+.camGroove { height: 5dp; margin-top: 12dp; border-radius: 2dp; background-color: $tint/33; }
+.camLoud { height: 5dp; border-radius: 2dp; background-color: $accent; }
 .squadDot { width: 12dp; height: 12dp; margin-right: 10dp; border-radius: 6dp; background-color: $danger; }
-#squadOne { position: absolute; left: 424dp; right: 640dp; bottom: 212dp; }
+#squadOne { position: absolute; left: 464dp; right: 640dp; bottom: 212dp; }
+#squadOne.listed { display: none; }
 #squadOne.beside { left: auto; right: 56dp; width: 520dp; top: 92dp; bottom: auto; }
 .squadOneHead { display: flex; align-items: center; }
 .squadOneHead .squadManIcon { margin-left: 0; }
@@ -78,17 +122,14 @@
 .squadFactValue { flex: 1 1 0; font-size: 15dp; line-height: 22dp; font-weight: bold; color: $strong; text-align: right; white-space: nowrap; overflow: hidden; }
 .squadFact .squadRail { width: 100%; margin-top: 5dp; }
 .squadHint { margin-top: 12dp; font-size: 14dp; line-height: 20dp; color: $soft; }
-#squadInside { position: absolute; right: 56dp; width: 520dp; top: 92dp; }
-#squadInside .squadRow { cursor: arrow; }
-#squadInside .button.wide { margin-top: 14dp; font-size: 17dp; line-height: 26dp; text-align: center; }
 
-.squadding #spawnQuestion { left: 424dp; top: 130dp; }
-.squadding #spawnChat { left: 424dp; bottom: 40dp; width: 560dp; max-height: 160dp; overflow: hidden; }
-.squadding .spawnSaid { max-width: 520dp; }
+.squadding #spawnQuestion { left: 464dp; top: 130dp; z-index: 6; }
+.squadding #spawnChat { left: 464dp; bottom: 40dp; width: 540dp; max-height: 160dp; overflow: hidden; }
+.squadding .spawnSaid { max-width: 500dp; }
 
 /* ---- the map, the orders, the way out */
 .squadding #spawnSide { width: 542dp; top: 78dp; bottom: 250dp; }
-.squadding #spawnSide.middle { left: 424dp; right: 640dp; width: auto; }
+.squadding #spawnSide.middle { left: 464dp; right: 640dp; width: auto; }
 .squadding #spawnSide.filled { left: 0; right: 0; top: 0; bottom: 0; width: auto; }
 /* larger while it has the middle: the sizes of the card hang together, as for .sheet in home.rcss */
 .squadding #spawnSide.middle { align-items: center; }
@@ -115,7 +156,10 @@
 /* the others of his side, and what they drive: each can be pressed */
 .cardPerson.ally div, .cardPerson.own div { left: -5dp; top: -5dp; width: 8dp; height: 8dp; border-radius: 90px; border: 1dp #05080c; background-color: $accent; cursor: pointer; pointer-events: auto; }
 .cardPerson.own div { background-color: $good; }
+.cardPerson.lit { z-index: 2; }
+.cardPerson.ally.lit div, .cardPerson.own.lit div { left: -7dp; top: -7dp; width: 11dp; height: 11dp; border: 2dp #ffffff; background-color: #ffc93d; }
 .cardPerson.ride div { left: -9dp; top: -9dp; width: 18dp; height: 18dp; border-width: 0; border-radius: 4dp; background-color: transparent; image-color: $accent; cursor: pointer; pointer-events: auto; }
+.cardPerson.ride.lit div { image-color: #ffc93d; background-color: #00000070; }
 .cardPerson.ally div:hover, .cardPerson.own div:hover, .cardPerson.picked div { border-color: #ffffff; }
 .cardPerson.ride div:hover, .cardPerson.ride.picked div { background-color: #00000090; image-color: #ffffff; }
 .cardPerson.picked { z-index: 4; }
@@ -126,11 +170,14 @@
 
 /* a narrow window */
 @media (max-aspect-ratio: 3/2) {
-	#squadLeft { width: 300dp; }
-	#squadLive, #squadOne, .squadding #spawnQuestion, .squadding #spawnChat { left: 380dp; }
-	.squadding #spawnSide.middle { left: 380dp; right: 460dp; }
+	#squadLeft { width: 324dp; }
+	.squadHead .squadName { font-size: 20dp; }
+	.squadCard .button.small { padding: 4dp 9dp; }
+	.squadCard .squadFull { margin-right: 7dp; }
+	#squadLive, #squadOne, .squadding #spawnQuestion, .squadding #spawnChat { left: 400dp; }
+	.squadding #spawnSide.middle { left: 400dp; right: 460dp; }
 	#squadOne { right: 460dp; }
-	#squadOne.beside, #squadInside, #squadFoot { width: 380dp; }
+	#squadOne.beside, #squadFoot { width: 380dp; }
 	.squadding #spawnSide { width: 420dp; }
 	.squadding #spawnChat { width: 400dp; }
 	.middle .card { width: 420dp; }
@@ -145,5 +192,5 @@
 }
 /* a small window: as at the end of home.rcss */
 @media (max-height: 900px) {
-	.squadAbout, .squadMetres, .squadTold, .squadFactName, .squadFoldTold { font-size: 14dp; }
+	.squadAbout, .squadMetres, .squadTold, .squadFactName, .squadMateTold { font-size: 14dp; }
 }

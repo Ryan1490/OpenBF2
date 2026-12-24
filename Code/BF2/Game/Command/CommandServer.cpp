@@ -340,6 +340,8 @@ State stateFor(world::IPlayer* player)
         if (!postServes(*it->second))
         {
             ++posts[post].cut;
+            if (posts[post].flag < 0)
+                posts[post].flag = flagOfPost(*it->second);
             continue;
         }
         posts[post].standing += !armour || (!armour->isDestroyed() && health > 0.0f) ? 1 : 0;
@@ -1150,17 +1152,14 @@ int leaderAmong(const std::set<int>& members, int first)
 
 void hasJoined(int team, int squad, int player)
 {
-    if (!serves() || squad <= 0)
-        return;
-    world::IPlayer* const joins = playerOf(player);
-    if (!isPlayer(joins))
-    {
+    if (serves() && squad > 0 && !isPlayer(playerOf(player)))
         s_kept.erase(player);               // whoever wanted him to stay was his leader somewhere else
-        return;
-    }
-    const int leader = squads()->getSquadLeader(team, squad);
-    if (leader >= 0 && leader != player && !isPlayer(playerOf(leader)))
-        squads()->setSquadLeader(team, squad, player, false);
+}
+
+void called(int bot)
+{
+    if (serves())
+        s_kept.insert(bot);
 }
 
 bool takesOver(int team, int player)

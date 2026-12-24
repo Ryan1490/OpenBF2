@@ -33,18 +33,31 @@
 	<div id="cmdLeft">
 		<div id="cmdChief">
 			<div class="grow"><div class="spawnCaption">{{ 'command.chief' | t }}</div><div class="cmdChiefName">{{cmdChief}}</div><div class="cmdSoft" data-if="cmdChiefTold != ''">{{cmdChiefTold}}</div></div>
-			<div class="button small strong" data-if="cmdMayApply" data-event-click="cmdPost()">{{ 'command.apply' | t }}</div>
+			<div class="button small strong" data-if="cmdMayApply &amp;&amp; !cmdAsks" data-event-click="cmdPost()">{{ 'command.apply' | t }}</div>
+			<div class="button small off" data-if="cmdAsks">{{ 'command.asks' | t }}</div>
 			<div class="button small" data-if="cmdMayVote" data-class-danger="cmdSure" data-event-click="cmdPost()"><span data-if="!cmdSure">{{ 'command.vote' | t }}</span><span data-if="cmdSure">{{ 'command.sure' | t }}</span></div>
 			<div class="button small" data-if="cmdCommands" data-class-danger="cmdSure" data-event-click="cmdPost()"><span data-if="!cmdSure">{{ 'command.resign' | t }}</span><span data-if="cmdSure">{{ 'command.sure' | t }}</span></div>
 		</div>
 		<div class="cmdHead" data-if="!planning"><div class="spawnCaption grow">{{ 'command.squads' | t }}</div><div class="cmdLink" data-if="cmdCommands &amp;&amp; cmdSquads.size &gt; 1" data-event-click="cmdAll()">{{ 'command.all' | t }}</div></div>
 		<div id="cmdSquads" class="cmdScroll" data-if="!planning">
-			<div class="cmdSquad" data-for="one : cmdSquads" data-class-chosen="one.chosen" data-class-own="one.own" data-class-still="!cmdCommands" data-event-click="cmdSquad(it_index)">
+			<div class="cmdSquad" data-for="one : cmdSquads" data-class-chosen="one.chosen" data-class-own="one.own" data-class-still="!cmdCommands" data-class-open="one.open" data-event-click="cmdSquad(it_index)">
+				<div class="cmdSquadRow">
 				<div class="cmdNumber" data-event-click="cmdSquad(it_index, true)">{{one.number}}</div>
 				<div class="cmdSquadWords">
 					<div class="cmdSquadLine"><div class="cmdSquadName">{{one.name}}</div><div class="cmdCount">{{one.count}}</div></div>
-					<div class="cmdOrder" data-class-runs="one.tone == 1" data-class-done="one.tone == 2" data-class-fails="one.tone == 3" data-class-none="one.tone == 4">{{one.told}}</div>
+					<div class="cmdOrder" data-class-runs="one.tone == 1" data-class-done="one.tone == 2" data-class-fails="one.tone == 3" data-class-none="one.tone == 4"><div class="cmdOrderWhat">{{one.told}}</div><div class="cmdOrderFar" data-if="one.metres != ''">· {{one.metres}}</div></div>
 					<div class="cmdBars" data-if="one.bars.size &gt; 0"><div class="cmdBar" data-for="bar : one.bars" data-class-hurt="bar.state == 1" data-class-down="bar.state == 2" data-class-away="bar.state == 3"><div class="cmdLife" data-style-width="bar.part"></div></div></div>
+				</div>
+				<div class="cmdUnfold" data-if="!cmdLooks" data-event-click="cmdUnfold(it_index)"><div class="cmdArrow"></div></div>
+				</div>
+				<div class="cmdMen" data-if="one.open">
+					<div class="cmdMan" data-for="man : one.men" data-class-down="man.state == 0" data-class-hurt="man.state == 1" data-class-away="man.state == 4" data-class-chosen="man.chosen" data-event-click="cmdSoldier(man.id)">
+						<div class="cmdManIcon" data-style-decorator="man.icon"></div>
+						<div class="cmdManName">{{man.name}}</div><div class="cmdStar" data-if="man.leader"></div>
+						<div class="cmdManTold">{{man.told}}</div>
+						<div class="cmdManRail" data-if="cmdCommands"><div class="cmdLife" data-style-width="man.part"></div></div>
+						<div class="cmdSee" data-if="man.seen" data-event-click="cmdSoldier(man.id, true)"></div>
+					</div>
 				</div>
 			</div>
 			<div class="cmdSoft cmdNone" data-if="cmdSquads.size == 0">{{ 'command.noSquads' | t }}</div>
@@ -81,29 +94,25 @@
 
 	<!-- where all of it happens -->
 	<div id="spawnSide" data-class-armed="cmdArms" data-class-live="cardIsLive" data-class-gone="cmdLooks"><div id="spawnMap"><template src="card"></template></div></div>
-	<div id="planViews" data-if="cmdCommands &amp;&amp; !cmdLooks"><div class="cardTool wide" data-class-chosen="!planning" data-event-click="planView(false)">{{ 'plan.map' | t }}</div><div class="cardTool wide" data-class-chosen="planning" data-event-click="planView(true)">{{ 'plan.plan' | t }}</div></div>
+	<div id="planViews" data-if="cmdCommands"><div class="cardTool wide" data-class-chosen="!planning &amp;&amp; !cmdLooks" data-event-click="cmdView(0)">{{ 'plan.map' | t }}</div><div class="cardTool wide" data-class-chosen="planning" data-event-click="cmdView(1)">{{ 'plan.plan' | t }}</div><div class="cardTool wide" data-class-chosen="cmdLooks" data-class-off="!cmdMayLook" data-event-click="cmdView(2)">{{ 'plan.cameras' | t }}</div></div>
 	<div id="planOn" data-if="planOn != ''">{{planOn}}</div>
 	<div id="cmdZoom" data-if="!cmdLooks">
 		<div class="cardTool wide" data-class-chosen="cardChoosing" data-event-click="cardLook()">{{ 'card.look' | t }}</div>
 		<div class="cardTool wide" data-if="cmdMayLive" data-class-chosen="cmdNear == 0" data-event-click="cmdSpan(0)">{{ 'command.direct' | t }}</div>
 		<div class="cardTool" data-class-chosen="cmdNear == 1" data-event-click="cmdSpan(1)">×2</div>
 		<div class="cardTool" data-class-chosen="cmdNear == 2" data-event-click="cmdSpan(2)">×4</div>
-		<div class="cardTool wide" data-class-chosen="cmdNear == 3" data-event-click="cmdSpan(3)">{{ 'card.map' | t }}</div>
+		<div class="cardTool wide" data-class-chosen="cmdNear == 3" data-event-click="cmdSpan(3)">{{ 'command.whole' | t }}</div>
 	</div>
 	<div id="cmdSky" data-if="cmdSkyTold != ''" data-class-live="cardIsLive || cmdLooks"><div class="cmdDot" data-if="cardIsLive || cmdLooks"></div><div>{{cmdSkyTold}}</div></div>
 	<div id="cmdFilters" data-if="cardIsLive"><div class="cardTool wide" data-class-chosen="cmdFilter == 'day'" data-event-click="cmdFilterTo('day')">{{ 'camera.day' | t }}</div><div class="cardTool wide" data-class-chosen="cmdFilter == 'night'" data-event-click="cmdFilterTo('night')">{{ 'camera.night' | t }}</div><div class="cardTool wide" data-class-chosen="cmdFilter == 'false'" data-event-click="cmdFilterTo('false')">{{ 'camera.false' | t }}</div></div>
 	<div id="cmdPicture" data-if="cmdLooks &amp;&amp; cmdCommands" data-event-mousedown="cmdAim()"></div>
-	<div id="cmdWall" data-if="cmdLooks &amp;&amp; cmdWallOn &amp;&amp; cmdWall.size &gt; 0" data-class-many="cmdWall.size &gt; 4">
-		<div class="wallTile" data-for="one : cmdWall" data-class-blank="!one.seen" data-class-alarm="one.alarm" data-event-click="cmdWatch(it_index)"><div class="wallPicture"><div class="wallAge">{{one.age}}</div></div><div class="wallName">{{one.name}}</div><div class="wallTold">{{one.told}}</div></div>
-	</div>
-	<div id="cmdEyes" data-if="cmdLooks"><div class="cardTool" data-event-click="cmdEyes(-1)">‹</div><div class="cmdEyesTold">{{cmdEyesTold}}</div><div class="cardTool" data-event-click="cmdEyes(1)">›</div><div class="cardTool wide" data-event-click="cmdEyes(0)">{{ 'plan.map' | t }}</div><div class="cardTool wide" data-if="cmdCommands" data-class-chosen="cmdWallOn" data-event-click="cmdWallTurn()">{{ 'command.wall.show' | t }}</div></div>
+	<div id="cmdEyes" data-if="cmdLooks"><div class="cardTool" data-event-click="cmdEyes(-1)">‹</div><div class="cmdEyesTold">{{cmdEyesTold}}</div><div class="cardTool" data-event-click="cmdEyes(1)">›</div><div class="camSound"><div class="camSpeaker"></div><div class="camRail" data-event-mousedown="camLoud()" data-event-drag="camLoud()"><div class="camGroove"><div class="camLoud" data-style-width="camVolume"></div></div></div></div></div>
 	<div id="cmdFoot">
 		<div id="cmdTo" data-if="cmdCommands &amp;&amp; !planning">{{cmdWho}}</div>
 		<div id="planTimes" data-if="planning || planOn != ''">
 			<div class="planTime" data-for="one : planSteps" data-class-chosen="one.chosen" data-class-on="one.on" data-class-past="one.past" data-class-s1="one.tone == 1" data-class-s2="one.tone == 2" data-class-s3="one.tone == 3" data-class-s4="one.tone == 4" data-class-s5="one.tone &gt; 4"><span class="planTitle">{{one.number}}</span> <span class="cmdSoft">{{one.about}}</span><div class="planBar"></div></div>
 		</div>
 		<div id="cmdOrders" data-if="cmdCommands &amp;&amp; !planning &amp;&amp; planOn == ''">
-			<div class="cmdDeed" data-if="cmdMayLook" data-class-armed="cmdLooks" data-event-click="cmdEyes(0)"><div class="cmdIcon" style="decorator: image( 'images/order_cover.png' contain center center );"></div><div>{{ 'command.eyes' | t }}</div><div class="cmdKey" data-if="cmdEyesKey != ''">{{cmdEyesKey}}</div></div>
 			<div class="cmdDeed" data-for="one : cmdOrders" data-class-armed="one.armed" data-class-off="one.off" data-event-click="cmdOrder(it_index)"><div class="cmdIcon" data-style-decorator="one.icon"></div><div>{{one.name}}</div><div class="cmdKey" data-if="one.key != ''">{{one.key}}</div></div>
 		</div>
 		<div id="cmdHint" data-class-armed="cmdArms"><span data-if="!planning">{{cmdHint}}</span><span data-if="planning">{{planHint}}</span></div>
@@ -126,7 +135,7 @@
 			<div class="cmdTool" data-for="one : cmdTools" data-class-armed="one.armed" data-class-off="one.off" data-class-runs="one.tone == 1" data-class-waits="one.tone == 2" data-class-lost="one.tone == 3" data-event-click="cmdTool(it_index)">
 				<div class="cmdIcon" data-style-decorator="one.icon"></div>
 				<div class="grow"><div class="cmdToolLine"><div class="cmdToolName">{{one.name}}</div><div class="cmdKey" data-if="one.key != ''">{{one.key}}</div></div><div class="cmdToolTold">{{one.told}}</div></div>
-				<div class="cmdToolRail"><div class="cmdToolPart" data-style-width="one.part"></div></div>
+				<div class="cmdToolRail" data-if="one.tone == 1 || one.tone == 2"><div class="cmdToolPart" data-style-width="one.part"></div></div>
 			</div>
 			<div id="cmdDials" data-if="cmdDials.size &gt; 0">
 				<div class="cmdDial" data-for="dial, d : cmdDials" data-class-many="dial.notches.size &gt; 4"><div class="cmdDialName">{{dial.name}}</div><div class="cmdNotch" data-for="notch, n : dial.notches" data-class-on="notch.on" data-event-click="cmdDial(d, n)">{{notch.name}}</div></div>
@@ -136,9 +145,9 @@
 		<div id="cmdSites" data-if="cmdSites.size &gt; 0 &amp;&amp; !cmdLogOpen &amp;&amp; !planning &amp;&amp; !(cmdLooks &amp;&amp; cmdSheet)">
 			<div class="spawnCaption">{{ 'command.sites' | t }}</div>
 			<div id="cmdReach" data-if="cmdReach != ''" data-class-hurt="cmdReachTone == 1" data-class-gone="cmdReachTone == 2">{{cmdReach}}</div>
-			<div class="cmdSiteRow"><div class="cmdSite" data-for="one : cmdSites" data-class-hurt="one.tone == 1" data-class-gone="one.tone == 2" data-class-acts="cmdCommands &amp;&amp; cmdSpeaks &amp;&amp; one.tone &gt; 0" data-event-click="cmdSite(it_index)">
+			<div class="cmdSiteRow"><div class="cmdSite" data-for="one : cmdSites" data-class-hurt="one.tone == 1" data-class-gone="one.tone == 2" data-class-acts="one.deed != ''" data-event-click="cmdSite(it_index)">
 				<div class="cmdSiteTop"><div class="cmdDot"></div><div class="cmdSiteName">{{one.name}}</div></div><div class="cmdSoft">{{one.told}}</div>
-				<div class="cmdSiteDoes" data-if="cmdCommands &amp;&amp; cmdSpeaks &amp;&amp; one.tone &gt; 0 &amp;&amp; !one.wanted">{{ 'command.repair' | t }}</div>
+				<div class="cmdSiteDoes" data-if="one.deed != ''">{{one.deed}}</div>
 			</div></div>
 		</div>
 		<div id="cmdRuns" data-if="!cmdCommands &amp;&amp; cmdRunning.size &gt; 0">

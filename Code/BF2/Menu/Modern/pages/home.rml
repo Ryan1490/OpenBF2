@@ -301,13 +301,42 @@
 						<div class="note">{{ 'list.editing' | t }}</div>
 					</div>
 				</div>
+				<!-- all of these rules under one name -->
+				<div id="config" data-if="!editing">
+					<div class="configLine">
+						<div class="configPick" data-class-open="configOpens" data-event-click="configOpen()">
+							<div class="configWhat">{{ 'config.title' | t }}</div>
+							<div class="configName">{{configName}}</div>
+							<div class="configChanged" data-if="configDiffers">{{ 'config.changed' | t }}</div>
+							<div class="configArrow"></div>
+						</div>
+						<div class="button small" data-if="configDiffers &amp;&amp; configKept" data-event-click="matchSave('again')">{{ 'rule.save' | t }}</div>
+						<div class="button small" data-if="configDiffers || !configKept" data-class-chosen="configNames" data-event-click="configAs()">{{ 'config.saveAs' | t }}</div>
+					</div>
+					<div class="saveLine" data-if="configNames">
+						<div class="nameField"><input type="text" id="configName" maxlength="32" data-value="matchName"/><div class="nameHint" data-if="matchName == ''">{{ 'rule.nameHint' | t }}</div></div>
+						<div class="button small strong" data-class-off="matchName == ''" data-event-click="matchSave()">{{ 'rule.save' | t }}</div>
+						<div class="savedDrop" data-event-click="configAs()">×</div>
+					</div>
+					<div class="configList" data-if="configOpens">
+						<div class="ruleNote">{{ 'rule.savedNote' | t }}</div>
+						<div class="savedMatch" data-for="one : savedMatches" data-class-chosen="one.chosen">
+							<div class="savedPick" data-event-click="matchPick(one.name)">
+								<div class="who">{{one.label}}</div>
+								<div class="note">{{one.note}}</div>
+							</div>
+							<div class="button small danger" data-if="one.asks" data-event-click="matchDrop(one.name)">{{ 'config.drop' | t }}</div>
+							<div class="savedDrop" data-if="one.name != '' &amp;&amp; !one.asks" data-event-click="matchDrop(one.name)">×</div>
+						</div>
+						<div class="button small" data-if="configDiffers" data-event-click="configBack()">{{ 'config.back' | t }}</div>
+					</div>
+				</div>
 				<div class="tabs">
 					<div class="tab" data-class-chosen="ruleTab == 'match'" data-event-click="ruleShow('match')">{{ 'rule.tab.match' | t }}</div>
 					<div class="tab" data-if="bots" data-class-chosen="ruleTab == 'bots'" data-event-click="ruleShow('bots')">{{ 'rule.tab.bots' | t }}</div>
 					<div class="tab" data-class-chosen="ruleTab == 'rules'" data-event-click="ruleShow('rules')">{{ 'rule.tab.rules' | t }}</div>
 					<div class="tab" data-class-chosen="ruleTab == 'command'" data-event-click="ruleShow('command')">{{ 'rule.tab.command' | t }}</div>
 					<div class="tab" data-if="!editing" data-class-chosen="ruleTab == 'list'" data-event-click="ruleShow('list')">{{listTab}}</div>
-					<div class="tab" data-if="!editing" data-class-chosen="ruleTab == 'saved'" data-event-click="ruleShow('saved')">{{ 'rule.tab.saved' | t }}</div>
 				</div>
 				<div id="rules">
 					<div class="whole layout" data-if="ruleTab == 'match'">
@@ -322,6 +351,7 @@
 					</div>
 					<div class="whole ruleNote" data-if="ruleTab == 'match' &amp;&amp; modeHelp != ''">{{modeHelp}}</div>
 					<div class="whole ruleNote" data-if="ruleTab == 'bots'">{{ 'rule.botsNote' | t }}</div>
+					<div class="whole ruleNote" data-if="ruleTab == 'command'">{{ 'rule.commandNote' | t }}</div>
 					<div class="whole" data-if="ruleTab == 'list'">
 						<div class="ruleNote">{{ 'list.note' | t }}</div>
 						<div class="savedMatch" data-for="one : list">
@@ -348,6 +378,7 @@
 						<div class="ruleName">
 							<div class="ruleTitle">{{one.title}}</div>
 							<div class="ruleAdvice" data-if="one.advice != ''" data-class-met="one.met" data-class-own="one.own" data-event-click="ruleBack(one.name)">{{one.advice}}</div>
+							<div class="ruleDoes" data-if="one.does != ''">{{one.does}}</div>
 						</div>
 						<div class="switch" data-if="one.toggle" data-class-on="one.on" data-event-click="ruleSwitch(one.name)"><div class="knob"></div></div>
 						<div class="ruleControl" data-if="!one.toggle">
@@ -365,20 +396,6 @@
 						<div class="button small" data-class-off="advisedBots" data-event-click="botsAdvised()">{{ 'rule.useAdvice' | t }}</div>
 						<div class="button small" data-class-off="!ownBots" data-event-click="botsOfMap()">{{ 'rule.useMap' | t }}</div>
 						<div class="button small" data-if="!editing" data-event-click="botsEverywhere()">{{ 'rule.everywhere' | t }}</div>
-					</div>
-					<div class="whole" data-if="ruleTab == 'saved'">
-						<div class="ruleNote">{{ 'rule.savedNote' | t }}</div>
-						<div class="savedMatch" data-for="one : savedMatches" data-class-chosen="one.chosen">
-							<div class="savedPick" data-event-click="matchPick(one.name)">
-								<div class="who">{{one.name}}</div>
-								<div class="note">{{one.note}}</div>
-							</div>
-							<div class="savedDrop" data-event-click="matchDrop(one.name)">×</div>
-						</div>
-						<div class="saveLine">
-							<div class="nameField"><input type="text" maxlength="32" data-value="matchName"/><div class="nameHint" data-if="matchName == ''">{{ 'rule.nameHint' | t }}</div></div>
-							<div class="button small" data-class-off="matchName == ''" data-event-click="matchSave()">{{ 'rule.save' | t }}</div>
-						</div>
 					</div>
 				</div>
 				<div class="button strong wide" data-if="editing" data-event-click="listBack()">{{ 'list.done' | t }}</div>
