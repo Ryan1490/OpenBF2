@@ -474,10 +474,17 @@ void AIMain::switchSides(int side, int playerId)
 
                     getSAI(side)->addBot(bot);
 
-                    // [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives". His body or his vehicle has
-                    // another record for the new side: he takes it now.
-                    if (bot->getPlayer() && bot->getPlayer()->getIsAlive())
-                        IBotManager::instance->setBotChangedVehicle(playerId, bot->getPlayer()->getCurrentVehicle());
+                    // [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives". The seats of his vehicle
+                    // are an enemy's for him now: he gets out. His body takes a record of its own for the new side, as in addBot.
+                    IAIPlayer* const player = bot->getPlayer();
+                    if (player && player->getIsAlive())
+                    {
+                        if (player->getDefaultVehicle() && player->getCurrentVehicle() != player->getDefaultVehicle())
+                            static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->exitVehicle(player);
+                        if (IAIObject* const body = player->getCurrentVehicle())
+                            body->setSide(side);
+                        IBotManager::instance->setBotChangedVehicle(playerId, player->getCurrentVehicle());
+                    }
                 }
             }
         }

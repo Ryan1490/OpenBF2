@@ -240,7 +240,9 @@ void SquadMember::update(double time)
             setHavePath(false);
             m_vector54 = m_vector60;
         }
-        else if (m_bot && getPosition(position))
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives": his waypoints ask the record of what
+        // he rides, and retail does not check that there is one.
+        else if (m_bot && getPosition(position) && informationManager->getInformation(m_bot->getCurrentEquipment()))
         {
             // ELF 0x1B1ED0: WaypointList::getUrgency (vtable +8) at this position, no null
             // guard. Below 0.5 the path is dropped; so it is when an unmoved member is more than
