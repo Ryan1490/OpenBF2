@@ -508,6 +508,7 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
         }
     }
 
+    const float held = armor->getHitPoints();       // [CHOSEN, not recovered] docs/combat.md. Who is killed outright has none left once killPlayer has been here
     // the kills
     for (std::list<IPlayer*>::iterator v = victims.begin(); v != victims.end(); ++v)
     {
@@ -556,7 +557,6 @@ void GameLogicDamage::serverGiveDamage(IObject* object, float damage, IPlayer* a
         IArmorGLComp* attackerArmor = findArmor(attacker->getVehicle(), dummy);   // +0x48
         perpetrator = attackerArmor == armor ? 0 : attacker;
     }
-    const float held = armor->getHitPoints();
     armor->damage(damage, perpetrator);                                           // +0x40
     combat::took(*owner, *armor, held, attacker, weapon, vehicle, position, projectile_armor::explosionDamage(), victims);      // [CHOSEN, not recovered] docs/combat.md
     if (fullDestroy)

@@ -67,7 +67,7 @@ A wish belongs to one army and one class, and lasts until the level ends.
 
 With `openbf2.pages.spawn` in the mod, a page of ours stands in place of the one that the mod draws with its HUD (`Menu/Modern/pages/spawn.rml`,
 `spawn.rcss`), whether the mod has our main menu or one of its own. *Spawn screen* in the options, *Interface* (`page.spawn`), brings that of the mod back. It shows the classes, the kit with one
-box for each place, what may go there, the map card with the places to come in, the squad, and the time that is left. What a player takes is kept
+box for each place, what may go there, the map card with the places to come in, the squad, and the time that is left. Icons of a mod that are black shapes, for a light HUD, get the colour of the words. What a player takes is kept
 in `OpenBF2Kits.txt` of his profile, by the name of the kit, and under `<kit>#unlocks` where nothing is exchanged.
 
 - The place where he was last is chosen when the page opens, or else the first one that is open. A place that is lost gives way to another.

@@ -22,6 +22,8 @@ This folder has all the lines to take over. The original game never opens `openb
 
 Each step stands by itself. Without step 3, for example, the bots stay those of the game.
 
+**To play online, make it a mod of its own rather than changing `bf2`.** A server whose mod has its files `std_archive.md5` and `bst_archive.md5`, as `bf2` has, compares the files of each player with its own and refuses the others: it has been so since 2005. A mod without these files is not checked.
+
 **If your mod already has one of these lines**, keep yours and take ours out of the file that you have copied: the last one that is read counts. After the first start, `OpenBF2.log` beside `BF2.exe` tells what is in place and what is written wrong.
 
 ## No line, 0 or 1
