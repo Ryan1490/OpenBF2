@@ -102,15 +102,15 @@ const char* rendererName()
     return !active() ? "dx9" : (wantsD3D12() ? "dx12" : "dx11");
 }
 
-IDirect3D9* createDirect3D(unsigned sdkVersion)
+IDirect3D9* createDirect3D(unsigned sdkVersion, bool reversedDepth)
 {
     if (active()) {
         const bool d3d12 = wantsD3D12();
         bf2d9::log("renderer: Direct3D %d", d3d12 ? 12 : 11);
         // [CHOSEN, not recovered] docs/direct3d-12.md, "Depth". Before any surface or projection exists; never for Direct3D 9.
-        const char* const reversed = std::getenv("BF2_DX_REVDEPTH");
-        bf2depth::setReversed(reversed && reversed[0] == '1');
-        if (bf2depth::reversed()) bf2d9::log("depth: reversed, 32-bit float");
+        const char* const asked = std::getenv("BF2_DX_REVDEPTH");
+        bf2depth::setReversed(asked && asked[0] ? asked[0] != '0' : reversedDepth);
+        bf2d9::log(bf2depth::reversed() ? "depth: reversed, 32-bit float" : "depth: as with Direct3D 9");
         // The compiled shaders of a mod are kept in the profile of the player, dx11-shaders or dx12-shaders. The folder of the game may not be written to.
         if (!g_profileFolder.empty()) g_cacheFolder = g_profileFolder + "\\" + rendererName() + "-shaders";
         else {

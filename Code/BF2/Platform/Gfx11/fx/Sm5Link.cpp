@@ -433,7 +433,7 @@ DepthUse depthUse(const bf2fx::Bytes& vertex)
                     if (from1.size() != 4 || (all ? k < all : k == place)) has = projected.count(o[i].name + '.' + from1[k]) != 0;
                 if (has) mixed.insert(c);
             }
-            if (op != "mov") continue;
+            if (op != "mov" || o.size() < 2) continue;
             const size_t k = o[1].components.size() == 4 ? place : 0;
             const auto same = k < o[1].components.size() ? products.find(o[1].name + '.' + o[1].components[k]) : products.end();
             if (same != products.end()) made[c] = same->second;

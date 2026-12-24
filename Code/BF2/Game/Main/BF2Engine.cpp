@@ -1153,6 +1153,7 @@ void BF2Engine::initDefaultSettings()
 #if !DEDICATED
     sm->registerUserVar("GSShadersAtMenu",              true,  io::VariableSet(0));  // bool. [CHOSEN, not recovered] docs/loading.md: 0 in the file of a
                                                                                      // mod, which keeps it; absent it is not written
+    sm->registerUserVar("GSReversedDepth",              true,  io::VariableSet(0));  // bool. [CHOSEN, not recovered] docs/direct3d-12.md, "Depth": the same
 #endif
     sm->registerUserVar("GSInterpolationTime",          true,  io::VariableSet(0));  // 100
     sm->registerUserVar("GSExtrapolationTime",          true,  io::VariableSet(0));  // 1200

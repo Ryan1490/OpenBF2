@@ -78,8 +78,9 @@ spent on it, and that of the driver.
 Direct3D 9 keeps the depth in whole numbers of 24 bits, 0 at the eye and 1 far away, and with a near plane of 4 cm the first metres take
 nearly all of them: two surfaces get different ones when they are 13 cm apart at 300 m, 1.5 m at 1,000 m. What is closer flickers. With
 Direct3D 11 and 12 the depth buffers of the world hold it the other way round, 1 at the eye and 0 far away, in 32 bits of floating point:
-a tenth of a millimetre at 1,000 m. `BF2_DX_REVDEPTH=0` goes back to that of Direct3D 9. The projection, the format and the turned compare
-are from OpenBF2CE (f218fb06e).
+a tenth of a millimetre at 1,000 m. The projection, the format and the turned compare are from OpenBF2CE (f218fb06e). A mod goes back to the
+depth of Direct3D 9 with `SettingsManager.boolSet GSReversedDepth 0` in its `Settings/Usersettings.con`; `BF2_DX_REVDEPTH`, 0 or 1 in the
+environment, comes before that.
 
 - **The projection** gives the reversed depth itself (`RenderView`, `Core/DepthMode.h`): turned round behind it, the large numbers would
   have lost what is wanted. Everything else, the engine and the shaders, goes on giving the depths of Direct3D 9.
