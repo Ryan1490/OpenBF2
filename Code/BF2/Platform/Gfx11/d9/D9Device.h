@@ -13,6 +13,8 @@
 #include <thread>
 #include <unordered_map>
 
+namespace bf2gfx11 { void closeLinksAhead(); }        // D9Effect.cpp: its threads end, before the device does
+
 namespace bf2d9 {
 
 // ------------------------------------------------------------------------------------------------ shaders

@@ -870,6 +870,7 @@ void Device::setFullscreen(bool on)
 Device::~Device()
 {
     setFullscreen(false);
+    if (!owner_) bf2gfx11::closeLinksAhead();
     joinPending();      // audit G: a context still recording when the owner goes away finishes first
     if (submitThread_.joinable()) {
         syncGpu();

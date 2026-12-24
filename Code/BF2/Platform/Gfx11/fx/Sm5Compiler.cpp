@@ -145,7 +145,7 @@ bool compileSm5(const std::string& source, const std::string& entry, uint32_t st
                          entry.c_str(), static_cast<unsigned>(source.size()), code ? static_cast<unsigned>(code->GetBufferSize()) : 0u, cached.c_str() + cached.find_last_of("/\\") + 1);
             std::fflush(list);
         }
-        if (texts && number <= 400) {
+        if (texts && number <= 9999) {
             std::ofstream copy(std::string(timed) + "/" + std::to_string(number) + ".hlsl", std::ios::binary);
             copy << source;
         }

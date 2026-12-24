@@ -67,20 +67,29 @@ std::string parseContext(const std::string& text, const std::string& error)
 
 // [CHOSEN, not recovered] See linkPassesToo in Switch.h. The states of a pass say which links its first draw asks for; where they come from a parameter,
 // the ones StateManager starts with are taken (alpha function "greater", no fog), and an alpha test that a parameter turns on gets both links: meshes of
-// both kinds share the pass. A wrong guess costs one compile here and one at the draw.
-void linkPasses(const bf2fx::Description& d, const bf2gfx11::Sm5Backend& backend)
+// both kinds share the pass. So does one that the pass leaves as the pass before has set it. `covered`: a pass that always tests gets one without too, for
+// Device::alphaCovers draws the grass that way. A wrong guess costs one compile here and one at the draw.
+std::vector<std::function<void()>> linksOf(const bf2fx::Description& d, const bf2gfx11::Sm5Backend& backend, bool covered)
 {
     enum : std::uint32_t { AlphaTestEnable = 4, AlphaFunc = 11, FogEnable = 14, FogTableMode = 17, VertexShaderState = 146, PixelShaderState = 147,
                            SamplerState = 178 };
+    std::vector<std::function<void()>> links, last;
     std::map<std::uint32_t, const bf2fx::Shader*> shaders;
     for (const bf2fx::Shader& s : d.shaders)
         if (!s.selectorKind && !s.bytecode.empty()) shaders.emplace(s.object, &s);
+    for (const bf2fx::Shader& s : d.shaders) {                          // VertexShader = (RoadVertices): the one in that parameter
+        if (s.selectorKind != 2 || s.selectorParameter >= d.parameters.size()) continue;
+        const bf2fx::Words& held = d.parameters[s.selectorParameter].value.words;
+        const auto shader = s.selectorElement < held.size() ? shaders.find(held[s.selectorElement]) : shaders.end();
+        if (shader != shaders.end()) shaders.emplace(s.object, shader->second);
+    }
     std::set<std::string> done;
     for (const bf2fx::Technique& technique : d.techniques) {
+        bool left = false;                                              // the alpha test, as the pass before leaves it
         for (const bf2fx::Pass& pass : technique.passes) {
             const bf2fx::Shader* stage[2] = { nullptr, nullptr };
             std::uint32_t alphaTest = 0, alphaFunc = D3DCMP_GREATER, fog = 0, fogTable = 0;
-            bool alphaAsked = false;                                    // by a parameter
+            bool alphaAsked = left;                                     // by a parameter, or by that pass
             std::vector<bf2gfx11::StageSampler> maps;                   // the samplers that get a shadow map: the game's and the engine's own
             for (const bf2fx::State& s : pass.states) {
                 if (s.id == SamplerState && (s.value.reference == "ShadowMapSampler" || s.value.type.name == "ShadowMapSampler"))
@@ -95,6 +104,7 @@ void linkPasses(const bf2fx::Description& d, const bf2gfx11::Sm5Backend& backend
                 if (s.id == FogEnable) fog = word;
                 if (s.id == FogTableMode) fogTable = word;
             }
+            left = alphaTest != 0 || alphaAsked;
             if (!stage[0] || !stage[1]) continue;
             const std::shared_ptr<const bf2gfx11::PixelSource> source = backend.source(stage[1]->bytecode);
             std::vector<bf2gfx11::Varying> varyings;
@@ -108,16 +118,29 @@ void linkPasses(const bf2fx::Description& d, const bf2gfx11::Sm5Backend& backend
                 if (b.set == 3 && (b.type.name == "ShadowMapSampler" || b.type.name == "SunNearMap" || b.type.name == "SunFarMap" ||
                                    b.type.name == "SunLevelMap"))
                     maps.push_back({ b.type.name, b.index });
-            for (const bool test : { alphaTest != 0, alphaTest != 0 || alphaAsked }) {
+            for (const bool test : { alphaTest != 0, alphaTest != 0 ? !covered : alphaAsked }) {
                 post.alphaFunc = test && alphaFunc != D3DCMP_ALWAYS ? alphaFunc : 0;
                 std::string key = bf2gfx11::linkParameters(varyings) + '|' + std::to_string(post.alphaFunc) + ',' + std::to_string(post.fog) + '|';
                 key.append(reinterpret_cast<const char*>(stage[1]->bytecode.data()), stage[1]->bytecode.size());
                 if (!done.insert(std::move(key)).second) continue;
-                bf2fx::Bytes linked;
-                bf2gfx11::linkPixelShader(*source, varyings, post, linked, error, maps);
+                bf2gfx11::PixelSource own;                              // `parsed` is made by the first link: each thread has its own
+                own.text = source->text;
+                own.job = source->job;
+                (alphaTest != 0 && !test ? last : links).push_back([own, varyings, post, maps] {
+                    bf2fx::Bytes linked;
+                    std::string refused;
+                    bf2gfx11::linkPixelShader(own, varyings, post, linked, refused, maps);
+                    static const bool said = std::getenv("BF2_DX_LINKLOG") != nullptr;
+                    if (!said) return;
+                    unsigned stages = 0;
+                    for (const bf2gfx11::StageSampler& s : maps) stages |= 1u << s.stage;
+                    bf2d9::log("ahead %s %s: alpha %u fog %u depth 0x%x", own.job.function.c_str(), own.job.profile.c_str(), post.alphaFunc, post.fog, stages);
+                });
             }
         }
     }
+    links.insert(links.end(), last.begin(), last.end());
+    return links;
 }
 
 HRESULT loadEntry(const char* api, LPCVOID source, UINT size, const D3DXMACRO* macros, ID3DXInclude* include,
@@ -128,7 +151,8 @@ HRESULT loadEntry(const char* api, LPCVOID source, UINT size, const D3DXMACRO* m
     const char* bytes = static_cast<const char*>(source);
     std::string text, log;
     bool ok = true;
-    if (size >= sizeof kEnvelope && !std::memcmp(bytes, kEnvelope, sizeof kEnvelope)) {
+    const bool made = size >= sizeof kEnvelope && !std::memcmp(bytes, kEnvelope, sizeof kEnvelope);         // by CompileEffect
+    if (made) {
         text.assign(bytes + sizeof kEnvelope, size - sizeof kEnvelope);
     } else if (size >= 4 && static_cast<unsigned char>(bytes[2]) == 0xFF && static_cast<unsigned char>(bytes[3]) == 0xFE) {
         // a Direct3D 9 compiled effect (fx_2_0), for example from a cache the D3D9 renderer wrote
@@ -161,7 +185,11 @@ HRESULT loadEntry(const char* api, LPCVOID source, UINT size, const D3DXMACRO* m
                     bf2d9::registerCompiled(shader.bytecode, shader.stage == bf2fx::PixelShader
                                                                  ? backend.source(shader.bytecode)
                                                                  : nullptr);
-            if (compiler && bf2gfx11::g_linkPasses) linkPasses(entry.description, backend);
+            if (!made) {
+                std::vector<std::function<void()>> links = linksOf(entry.description, backend, !bf2gfx11::g_linkPasses);
+                if (bf2gfx11::g_linkPasses) for (const std::function<void()>& link : links) link();
+                else bf2gfx11::linksAhead().add(std::move(links));
+            }
             entry.fx2.assign(kEnvelope, kEnvelope + sizeof kEnvelope);
             entry.fx2.insert(entry.fx2.end(), text.begin(), text.end());
         } else {

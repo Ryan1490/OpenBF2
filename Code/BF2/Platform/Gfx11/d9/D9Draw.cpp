@@ -660,8 +660,8 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
         LARGE_INTEGER hz, ended;
         QueryPerformanceFrequency(&hz);
         QueryPerformanceCounter(&ended);
-        log("link %s %s: alpha %u fog %u depth 0x%x, %.1f ms", pixel.source->job.function.c_str(), pixel.source->job.profile.c_str(), post.alphaFunc, post.fog,
-            depthBits, (ended.QuadPart - linkStarted.QuadPart) * 1000.0 / static_cast<double>(hz.QuadPart));
+        log("link %s %s: alpha %u fog %u depth 0x%x of 0x%x, %.1f ms", pixel.source->job.function.c_str(), pixel.source->job.profile.c_str(), post.alphaFunc, post.fog,
+            depthBits, pixel.samplerStages, (ended.QuadPart - linkStarted.QuadPart) * 1000.0 / static_cast<double>(hz.QuadPart));
     }
     if (!out.shader) return nullptr;
     pixel.lastLinked = &out; pixel.lastLayout = vertex.layout; pixel.lastVertex = vertex.serial; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits;
