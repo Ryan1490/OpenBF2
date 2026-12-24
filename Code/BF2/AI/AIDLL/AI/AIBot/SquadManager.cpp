@@ -86,7 +86,7 @@ void SquadManager::update(double time)
             m_squadCursor = 0;
             updateHumanPlayers(time);
             for (int side = 0; side < 2; ++side)
-                if (m_staff[side] && m_staff[side]->getNumberOfSquadMembers() > 0)
+                if (m_staff[side] && m_staff[side]->getNumberOfSquadMembers() > 0 && m_staff[side]->membersKnown())
                     m_staff[side]->update(time);
         }
     }
