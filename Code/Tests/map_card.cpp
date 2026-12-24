@@ -5,6 +5,7 @@
 
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <map>
 
 using namespace modernmenu;
@@ -124,6 +125,24 @@ int main()
     check(card.flags.size() == 3 && card.flags[0].name == "Plant" && std::fabs(card.flags[0].reach[2] - 100.0 / card.metres) < 1e-9
           && std::fabs(card.flags[0].reach[0] + card.flags[0].reach[2] / 2.0 - card.flags[0].x) < 1e-9 && card.flags[0].told.radius == 50.0
           && card.flags[2].base, "the reach of a flag, in sizes of the frame");
+
+    // The flags of a layout for a match against bots: no text has their names, that of another size does.
+    CardFiles words = invented();
+    const std::function<std::string(const std::string& path)> level = words.level;
+    words.level = [level](const std::string& path) {
+        std::string file = level(path);
+        const char* const names[3][2] = { { "CPNAME_X_64_plant", "CPNAME_X_SP32_mainentrance" }, { "ControlPoint B\n", "ControlPoint B\nObjectTemplate.setControlPointName CPNAME_X_SP32_crane\n" },
+                                          { "ControlPoint C\n", "ControlPoint C\nObjectTemplate.setControlPointName 16_WakeIsland_2007_CP_NorthBase\n" } };
+        for (const auto& name : names)
+            if (file.find(name[0]) != std::string::npos)
+                file.replace(file.find(name[0]), std::strlen(name[0]), name[1]);
+        return file;
+    };
+    dice::hfe::mapinfo::Plan bots;
+    words.text = [](const std::string& key, const std::string& otherwise) { return key == "CPNAME_X_32_mainentrance" ? std::string("Entr\xC3\xA9" "e") : otherwise; };
+    const MapCard alone = cardOf("gpm_cq", 64, words, dice::hfe::mapinfo::Description(), bots, legs);
+    check(alone.flags.size() == 3 && alone.flags[0].name == "Entr\xC3\xA9" "e", "a flag without a word of its own has that of another layout");
+    check(alone.flags.size() == 3 && alone.flags[1].name == "Crane" && alone.flags[2].name == "North Base", "and else the part of its name that is its own");
 
     dice::hfe::matchrules::Rules rules;
     rules[dice::hfe::matchrules::Vehicles] = dice::hfe::matchrules::OnFoot;
