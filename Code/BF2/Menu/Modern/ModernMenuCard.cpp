@@ -889,6 +889,14 @@ void Card::whole()
     within(m_toZoom, m_toX, m_toY);
 }
 
+void Card::rests()
+{
+    whole();
+    m_zoom = m_toZoom;
+    m_x = m_toX;
+    m_y = m_toY;
+}
+
 namespace {
 
 // Where the vehicles of a strip begin and end, in pixels from its start.
