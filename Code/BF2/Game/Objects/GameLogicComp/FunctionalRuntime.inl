@@ -115,6 +115,10 @@ float factor(IObject* object,int system) {
     const Runtime* r=lookup(object);
     return r?r->output(*r->profile,system,nameOf(object),static_cast<unsigned>(WorldPref::getTickCount())):1;
 }
+bool stopped(IObject* object,int system) {
+    const Runtime* r=lookup(object);
+    return r && r->stopped(*r->profile,system,nameOf(object));
+}
 void failedAttempt(IObject* object,int system) {
     Runtime* const r=lookup(object);
     if (r && !(system==Motor && r->cranking)) denied(getRootParent(object),*r,system);

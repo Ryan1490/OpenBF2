@@ -301,6 +301,10 @@ struct Runtime {
         if ((factor[system]==1 && !misfires) || !r.aims(name)) return 1;
         return misfires && (tick+phase+unsigned(system))%r.cycle<r.cut?0:factor[system];
     }
+    // Is that child held still for good, so that asking for it is an attempt that fails?
+    bool stopped(const Profile& p,int system,const std::string& name) const {
+        return stages[system]==3 && p.rules[system].aims(name);
+    }
     // Do the engine settings of the vehicle concern the engine of that name, and is it dead?
     bool governs(const Profile& p,const std::string& engine) const {
         if (!p.rules[Motor].aims(engine)) return false;
@@ -308,7 +312,7 @@ struct Runtime {
         for (const auto& part:p.parts) if (part.systems&(1u<<Motor)) return true;
         return false;
     }
-    bool stalled(const Profile& p,const std::string& engine) const { return governs(p,engine) && stages[Motor]==3; }
+    bool stalled(const Profile& p,const std::string& engine) const { return governs(p,engine) && stopped(p,Motor,engine); }
     // A system with a health of its own that a repair can still raise.
     bool worn(const Profile& p,int system) const {
         return p.independent && p.staged && p.repair && p.rules[system].active && p.rules[system].repair>0 && hp[system]<1;
@@ -472,6 +476,7 @@ struct Registry {
 inline Registry& db() { static Registry instance; return instance; }
 float factor(IObject*,int);
 void failedAttempt(IObject*,int);
+bool stopped(IObject*,int);                      // held still for good; a misfire is not that
 float health(IObject*,int);
 int stage(IObject*,int);
 bool starting(IObject*);                         // the starter is turning

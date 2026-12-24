@@ -252,6 +252,13 @@ int main(){
         CHECK(v.output(q,Motor,"Engine",0)==0);              // no addDamageSystem line names anything: the whole vehicle
         CHECK(v.steady(q,Rotation)==0);                      // still a loss for the bots
     }
+    {   // An engine that misfires still answers its driver; one that is dead does not.
+        Profile q;q.select("Engine");q.addTarget("Left");q.rules[Motor].cycle=10;q.rules[Motor].cut=9;
+        Runtime v;v.advance(q,.2f,0,false);
+        CHECK(v.stages[Motor]==2 && v.output(q,Motor,"Left",0)==0 && !v.stopped(q,Motor,"Left"));
+        v.advance(q,.05f,0,false);
+        CHECK(v.stopped(q,Motor,"Left") && !v.stopped(q,Motor,"Right") && !v.stopped(q,Transmission,"Left"));
+    }
     {   // Two engines and one of them named: the other runs on, whatever parts the vehicle has.
         Profile q;q.select("Engine");q.addTarget("Left");q.addPart("Rear");q.parts[0].systems=1u<<Motor;
         Runtime v;v.advance(q,.05f,0,false);
