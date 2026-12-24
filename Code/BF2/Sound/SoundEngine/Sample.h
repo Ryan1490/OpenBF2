@@ -72,6 +72,7 @@ public:
     unsigned       m_lastNote = 0;
     float          m_localGain = 1.0f;
     bool           m_noted = false;
+    bool           m_naturalTiming = false;
 };
 
 // ds:live Sample objects. The stats block reports it.

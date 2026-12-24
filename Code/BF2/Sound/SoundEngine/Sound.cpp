@@ -908,6 +908,20 @@ int Sound::randomIndex()
         r = bf2crt::rand() % n;
     }
     while (r == m_lastRandomIndex);
+    // [CHOSEN, not recovered] #21. A playlist may contain aliases of
+    // the same file. Limit the search and preserve the original RNG stream.
+    if (m_lastRandomIndex >= 0 && m_lastRandomIndex < n && g_soundEngineInstance->m_localActive
+        && ambience::wildlife(m_template->m_localRole) && m_parent == &g_nullSoundNode) {
+        const SoundFile* previous = m_template->getSoundFile(m_lastRandomIndex);
+        if (previous && previous == m_template->getSoundFile(r)) {
+            int candidate = r;
+            for (int i = 1; i < n && i <= 8; ++i) {
+                if (++candidate == n) candidate = 0;
+                const SoundFile* next = m_template->getSoundFile(candidate);
+                if (next && next != previous) { r = candidate; break; }
+            }
+        }
+    }
     m_lastRandomIndex = r;
     return r;
 }

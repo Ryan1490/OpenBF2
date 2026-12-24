@@ -16,6 +16,54 @@ inline float separation(Point a, Point b) {
 }
 inline float unit(float x) { return !(x>0) ? 0 : x<1 ? x : 1; }
 
+// [CHOSEN, not recovered] #21. Unitless map level and speed in m/s for
+// the existing listener loop. Stationary wind belongs to the map alone.
+struct Exposure {
+    float mapLevel = 1;
+    float motionSpeed = 0;
+};
+
+inline float magnitude(Point p) {
+    return std::sqrt(square(p.x) + square(p.y) + square(p.z));
+}
+
+inline float headwind(Point velocity, Point facing) {
+    const float scale = magnitude(velocity) * magnitude(facing);
+    if (!(scale > 0.001f)) return 0;
+    return unit(-(velocity.x*facing.x + velocity.y*facing.y + velocity.z*facing.z) / scale);
+}
+
+inline Exposure exposure(Point speed, Point wind, Point facing, float height, float roof, float cabin) {
+    Exposure result;
+    const float above = unit((height - 2.0f) / 38.0f);
+    const float open = (1 - 0.70f*unit(roof*2)) * (1 - 0.85f*unit(cabin));
+    const float gust = unit(magnitude(wind)/14.0f);
+    result.mapLevel = (1.0f - 0.60f*(1-open)) *
+                      (1.0f + above*0.06f + gust*(0.035f + 0.045f*headwind(wind,facing)));
+    const float travel = magnitude(speed);
+    if (!(travel > 0.35f && travel < 400.0f)) return result;
+    // Bound the change even when a mod supplies a strong, unnormalised wind.
+    Point relative = {wind.x-speed.x,wind.y-speed.y,wind.z-speed.z};
+    const float ratio = magnitude(relative)/travel;
+    const float change = 0.86f + 0.28f*unit((ratio-0.86f)/0.28f);
+    const float angle = 0.94f + 0.06f*headwind(relative,facing);
+    result.motionSpeed = travel * change * angle * open * (1 + above*0.08f);
+    return result;
+}
+
+inline bool wildlife(Control role) { return role == Wildlife || role == Insects; }
+
+// Only independent looping recordings with explicit intro and outro boundaries.
+// The loop points never move. Leave at least two seconds between pitch changes.
+inline bool timed(Control role, bool independent, int begin, int end, int length, unsigned rate) {
+    return independent && wildlife(role) && begin > 0 && end > begin && end < length &&
+           rate && static_cast<unsigned>(end-begin)/rate >= 2u;
+}
+
+inline float interval(unsigned seed) {
+    return 0.994f + 0.001f*(seed%13u);
+}
+
 struct Activity {
     // At 30 Hz a shot lasts up to 12 s, a blast up to 34 s. Unsigned age
     // subtraction also works across the signed engine frame counter boundary.

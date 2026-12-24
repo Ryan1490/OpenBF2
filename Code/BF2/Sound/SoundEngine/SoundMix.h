@@ -95,7 +95,7 @@ enum Property
     AcousticCover, RoomResponse, StableZones, FacadeReturn, StatCover, StatRays, StatReuse,
     StatShockDistance, StatShockPeak,
     EdgeResponse, FacadeDirection, FacadeAxis, FacadeDiagonal,
-    LocalAmbience,
+    LocalAmbience, ListenerAir,
     CategoryBase
 };
 
@@ -145,6 +145,7 @@ inline const PropertyDefault* propertyDefaults()
         { "facade-axis",               0.0f  },
         { "facade-diagonal",           0.0f  },
         { "local-ambience",           1.0f  }, // [CHOSEN, not recovered] #21
+        { "listener-air",             1.0f  }, // #21, internal listener state
     };
     return kDefaults;
 }

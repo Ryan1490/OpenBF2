@@ -933,7 +933,9 @@ float localGain(OpenALSample& s, ambience::Control role, int steps)
     const unsigned seed = s.m_pitchSeed;
     float target;
     if (role == ambience::MapWind || role == ambience::Leaves) {
-        target = ambience::air(tick, seed, engine.getListenerReverb(), role == ambience::Leaves);
+        const float level = soundmix::value(soundmix::ListenerAir);
+        target = ambience::air(tick, seed, 0, role == ambience::Leaves)
+               * (level > 0 && level <= 1.2f ? level : 1.0f);
     } else {
         Vec3 p;
         const auto at = pointOf(s.is3D() ? *s.getPosition(&p) : *engine.getListenerPosition());
@@ -1030,7 +1032,12 @@ void OpenALSample::update(int steps)
                          m_obstruction, t->getReverbLevel(), m_priority);
 #endif
     updateSub(clamp01(gain));
-    const float pitch = perShot ? t->getPitch() : m_sound->computePitch(progress, m_pitchSeed);
+    float pitch = perShot ? t->getPitch() : m_sound->computePitch(progress, m_pitchSeed);
+    if (m_naturalTiming && g_soundEngineInstance->m_localActive && ambience::wildlife(t->m_localRole)
+        && !isStopped() && blockStart == file->m_loopStart) {
+        const float varied = pitch * ambience::interval(m_pitchSeed);
+        pitch = varied < 0.3f ? 0.3f : varied > 3.0f ? 3.0f : varied;
+    }
     al_Sourcef(m_source, AL_PITCH, pitch);
 #if !defined(_WIN32)
     if (soundTraceWants(file))                                         // [TEMP] BF2_SOUND_TRACE
