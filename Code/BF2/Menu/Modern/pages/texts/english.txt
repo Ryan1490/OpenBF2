@@ -1455,6 +1455,10 @@ chief.enemies | Enemies who are seen | By your soldiers, a UAV or a scan.
 chief.enemies=0 | Never
 chief.enemies=2 | Close by
 chief.enemies=1 | Always
+chief.ways | Ways | Where the drone or the jammer in the air goes. The one that you draw can always be seen.
+chief.ways=0 | Never
+chief.ways=2 | Close by
+chief.ways=1 | Always
 chief.cross | Cross and distances | Two lines and the metres, below the pointer.
 chief.cross=0 | Never
 chief.cross=2 | To aim
@@ -1752,6 +1756,12 @@ ui.lightness | Lightness
 ui.backToStyle | That of the style
 
 # Card of a map
+card.air | Drones and jammers | Those of your side, with the time that they have left, and drops.
+card.air=1 | Yes
+card.air=0 | No
+card.ways | Ways of the drones | Where the commander has sent them, while they fly.
+card.ways=1 | Yes
+card.ways=0 | No
 card.reach | Capture zones | How far a flag is taken from, drawn to scale.
 card.reach=1 | Yes
 card.reach=0 | No

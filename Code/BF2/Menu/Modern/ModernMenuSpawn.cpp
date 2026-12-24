@@ -494,6 +494,7 @@ void Spawn::refresh(bool here)
     if (here)                                   // the other pages have those of their own there
     {
         m_card.people(now.people);
+        m_card.air(now.air);
         m_card.jammed(now.jammed);
     }
     const std::string own = now.side == 1 || now.side == 2 ? now.team[now.side - 1] : std::string();

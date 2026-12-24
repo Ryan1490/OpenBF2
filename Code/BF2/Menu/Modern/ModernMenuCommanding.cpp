@@ -483,38 +483,7 @@ void fillMap(modernmenu::CommandScreen& now_, world::IPlayer& player, const spaw
     }
     const command::State& told = command::state();
     now_.jammed = told.jam.map;
-    bool goes = false;                          // the drone goes along with a squad: its circle is no longer where it began
-    for (const command::ZoneState& zone : told.zones)
-    {
-        modernmenu::CardRing ring;
-        ring.x = zone.x;
-        ring.z = zone.z;
-        ring.metres = zone.radius;
-        ring.tone = zone.other ? "foe" : zone.effect == "look" ? "drone" : "jam";
-        ring.what = zone.effect == "look" ? zone.mode : zone.effect;
-        ring.turn = zone.heading;
-        ring.squad = zone.squad;
-        ring.seconds = zone.left > 0 ? command::secondsLeft(zone.left) : 0;
-        ring.key = std::to_string(zone.id);
-        for (const command::route::Place& place : zone.way)
-            ring.way.push_back(std::make_pair(place.x, place.z));
-        ring.end = zone.end;
-        now_.rings.push_back(ring);
-        goes = goes || (!zone.other && zone.effect == "look" && zone.id == command::kDroneZone);
-    }
-    for (const command::LandingState& land : told.landings)
-    {
-        modernmenu::CardRing ring;
-        ring.x = land.x;
-        ring.z = land.z;
-        ring.metres = land.radius;
-        ring.tone = "land";
-        ring.squad = land.squad;
-        ring.room = land.places;
-        ring.seconds = command::secondsLeft(land.left);
-        ring.key = std::to_string(land.group);
-        now_.rings.push_back(ring);
-    }
+    airNow(now_.rings);
     for (const command::ShipState& ship : told.ships)
     {
         const command::orbit::Place there = command::orbit::placeAt(orbitOf(ship), static_cast<float>(command::stateAge()));
@@ -543,19 +512,6 @@ void fillMap(modernmenu::CommandScreen& now_, world::IPlayer& player, const spaw
         one.turn = 57.2957795 * std::atan2(next.x - there.x, next.z - there.z);
         now_.people.push_back(one);
     }
-    Vec3 drone = { 0.0f, 0.0f, 0.0f };
-    float metres = 0.0f, left = 0.0f;
-    if (!goes && hudManager->droneNow(drone, metres, left))
-    {
-        modernmenu::CardRing ring;
-        ring.x = drone.x;
-        ring.z = drone.z;
-        ring.metres = metres;
-        ring.tone = "drone";
-        ring.key = "own";
-        ring.seconds = static_cast<int>(std::ceil(left));
-        now_.rings.push_back(ring);
-    }
     world::IObject* const body = player.getIsAlive() && !player.getIsManDown() ? player.getVehicle() : 0;
     now_.there = body != 0;
     if (body)
@@ -581,6 +537,57 @@ double nearest()
 }
 
 } // anonymous namespace
+
+// What is in the air over a place for his side, or against him: the same for the map of a commander and for those of his men. The server tells each what he may know.
+void airNow(std::vector<modernmenu::CardRing>& rings)
+{
+    const command::State& told = command::state();
+    bool goes = false;                          // the drone goes along with a squad: its circle is no longer where it began
+    for (const command::ZoneState& zone : told.zones)
+    {
+        modernmenu::CardRing ring;
+        ring.x = zone.x;
+        ring.z = zone.z;
+        ring.metres = zone.radius;
+        ring.tone = zone.other ? "foe" : zone.effect == "look" ? "drone" : "jam";
+        ring.what = zone.effect == "look" ? zone.mode : zone.effect;
+        ring.turn = zone.heading;
+        ring.squad = zone.squad;
+        ring.seconds = zone.left > 0 ? command::secondsLeft(zone.left) : 0;
+        ring.key = std::to_string(zone.id);
+        for (const command::route::Place& place : zone.way)
+            ring.way.push_back(std::make_pair(place.x, place.z));
+        ring.end = zone.end;
+        rings.push_back(ring);
+        goes = goes || (!zone.other && zone.effect == "look" && zone.id == command::kDroneZone);
+    }
+    for (const command::LandingState& land : told.landings)
+    {
+        modernmenu::CardRing ring;
+        ring.x = land.x;
+        ring.z = land.z;
+        ring.metres = land.radius;
+        ring.tone = "land";
+        ring.squad = land.squad;
+        ring.room = land.places;
+        ring.seconds = command::secondsLeft(land.left);
+        ring.key = std::to_string(land.group);
+        rings.push_back(ring);
+    }
+    Vec3 drone = { 0.0f, 0.0f, 0.0f };
+    float metres = 0.0f, left = 0.0f;
+    if (!goes && hudManager->droneNow(drone, metres, left))
+    {
+        modernmenu::CardRing ring;
+        ring.x = drone.x;
+        ring.z = drone.z;
+        ring.metres = metres;
+        ring.tone = "drone";
+        ring.key = "own";
+        ring.seconds = static_cast<int>(std::ceil(left));
+        rings.push_back(ring);
+    }
+}
 
 bool offered() { return pages::feature("commandPage") && squading::offered(); }
 

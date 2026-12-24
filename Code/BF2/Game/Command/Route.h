@@ -18,6 +18,7 @@ struct Place { float x = 0.0f, z = 0.0f; };
 
 const std::size_t kPlaces = 12;             // the server takes no more of them. The first one is where it begins
 const float kSpeed = 22.0f;                 // metres a second, where nobody has written how fast
+const float kRound = 70.0f;                 // metres before a corner from which on it turns, or not quite half of the leg
 
 // At the end it stays there, turns back, or goes on to the first place and around again. "still": it has no way.
 enum End { Still = -1, Once, Back, Loop };
@@ -26,13 +27,42 @@ inline int endOf(const std::string& word) { return word == "once" ? Once : word 
 // Not hypot: Python's headers make a macro of that name.
 inline float apart(const Place& a, const Place& b) { return std::sqrt((b.x - a.x) * (b.x - a.x) + (b.z - a.z) * (b.z - a.z)); }
 
-// The places as it comes to them, and for a loop the first one again.
-inline std::vector<Place> legs(const std::vector<Place>& way, int end)
+// The line that it flies along, as it is drawn as well: around the corners in a curve, and for a loop home to the first place.
+inline std::vector<Place> legs(const std::vector<Place>& way, int end, float round = kRound)
 {
-    std::vector<Place> all = way;
-    if (end == Loop && way.size() > 1)
-        all.push_back(way.front());
-    return all;
+    std::vector<Place> line;
+    const bool loop = end == Loop && way.size() > 2;
+    const std::size_t count = way.size();
+    const auto turn = [&](const Place& from, const Place& corner, const Place& to) {
+        const float in = apart(from, corner), out = apart(corner, to), cut = (std::min)(round, 0.48f * (std::min)(in, out));
+        if (!(cut > 1.0f))
+        {
+            line.push_back(corner);
+            return;
+        }
+        Place a, c;
+        a.x = corner.x + (from.x - corner.x) * cut / in;
+        a.z = corner.z + (from.z - corner.z) * cut / in;
+        c.x = corner.x + (to.x - corner.x) * cut / out;
+        c.z = corner.z + (to.z - corner.z) * cut / out;
+        const int steps = 8;
+        for (int i = 0; i <= steps; ++i)
+        {
+            const float part = static_cast<float>(i) / static_cast<float>(steps), rest = 1.0f - part;
+            Place one;
+            one.x = rest * rest * a.x + 2.0f * rest * part * corner.x + part * part * c.x;
+            one.z = rest * rest * a.z + 2.0f * rest * part * corner.z + part * part * c.z;
+            line.push_back(one);
+        }
+    };
+    for (std::size_t i = 0; i < count; ++i)
+        if (loop || (i > 0 && i + 1 < count))
+            turn(way[(i + count - 1) % count], way[i], way[(i + 1) % count]);
+        else
+            line.push_back(way[i]);
+    if (end == Loop && count > 1)
+        line.push_back(line.front());
+    return line;
 }
 
 inline float lengthOf(const std::vector<Place>& all)
@@ -45,14 +75,14 @@ inline float lengthOf(const std::vector<Place>& all)
 
 struct Stand { Place at; float heading = 0.0f; bool moves = false; };          // heading: where it goes, or has gone, in degrees from north
 
-inline Stand after(const std::vector<Place>& way, int end, float metres)
+// `all`: the line, as legs() has it.
+inline Stand after(const std::vector<Place>& all, int end, float metres)
 {
     Stand now;
-    if (way.empty())
+    if (all.empty())
         return now;
-    const std::vector<Place> all = legs(way, end);
     const float whole = lengthOf(all);
-    now.at = way.front();
+    now.at = all.front();
     if (!(whole > 0.0f))
         return now;
     metres = (std::max)(0.0f, metres);
@@ -88,12 +118,12 @@ inline Stand after(const std::vector<Place>& way, int end, float metres)
     return now;
 }
 
-// What it flies over in so many metres, once along it, and the rest that it never comes to.
-inline void split(const std::vector<Place>& way, int end, float metres, std::vector<Place>& flown, std::vector<Place>& never)
+// What of the line it flies over in so many metres, once along it, and the rest that it never comes to.
+inline void split(const std::vector<Place>& line, float metres, std::vector<Place>& flown, std::vector<Place>& never)
 {
     flown.clear();
     never.clear();
-    for (const Place& next : legs(way, end))
+    for (const Place& next : line)
     {
         if (!never.empty() || flown.empty())
         {
@@ -125,6 +155,25 @@ inline float beside(const Place& at, const Place& from, const Place& to)       /
     foot.x = from.x + part * x;
     foot.z = from.z + part * z;
     return apart(at, foot);
+}
+
+// How far along the line the nearest point of it to that place is.
+inline float along(const std::vector<Place>& line, const Place& at)
+{
+    float gone = 0.0f, best = 0.0f, least = 1.0e9f;
+    for (std::size_t i = 1; i < line.size(); ++i)
+    {
+        const float x = line[i].x - line[i - 1].x, z = line[i].z - line[i - 1].z, square = x * x + z * z, leg = std::sqrt(square);
+        const float part = square > 0.0f ? (std::max)(0.0f, (std::min)(1.0f, ((at.x - line[i - 1].x) * x + (at.z - line[i - 1].z) * z) / square)) : 0.0f;
+        const float away = beside(at, line[i - 1], line[i]);
+        if (away < least)
+        {
+            least = away;
+            best = gone + part * leg;
+        }
+        gone += leg;
+    }
+    return best;
 }
 
 // A hand is not steady: only the corners that matter, `loose` metres and more off the straight way, and no more than `most` places.

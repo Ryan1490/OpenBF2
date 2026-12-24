@@ -922,28 +922,9 @@ std::string CommandPage::wayTold() const
 
 void CommandPage::airWays(std::vector<CardWay>& ways, std::vector<CardMark>& marks) const
 {
-    const auto add = [&ways](const std::vector<route::Place>& path, bool never, bool marked) {
-        CardWay way;
-        way.air = true;
-        way.never = never;
-        way.marked = marked;
-        for (const route::Place& place : path)
-            way.path.push_back(std::make_pair(place.x, place.z));
-        if (path.size() > 1)
-            ways.push_back(way);
-    };
     for (const CardRing& ring : m_now.rings)
-    {
-        std::vector<route::Place> path;
-        for (const std::pair<double, double>& at : ring.way)
-        {
-            route::Place place;
-            place.x = static_cast<float>(at.first);
-            place.z = static_cast<float>(at.second);
-            path.push_back(place);
-        }
-        add(route::legs(path, route::endOf(ring.end)), false, false);
-    }
+        if (m_card.shows(Card::Ways))
+            Card::waysOf(ring, ways);
     const std::vector<route::Place> way = wayNow();
     const int end = endNow();
     if (way.empty() || end == route::Still)
@@ -951,9 +932,9 @@ void CommandPage::airWays(std::vector<CardWay>& ways, std::vector<CardMark>& mar
     double speed = 0.0, seconds = 0.0;
     const double far_ = metresNow(speed, seconds);
     std::vector<route::Place> flown, never;
-    route::split(way, end, far_ > 0.0 ? static_cast<float>(far_) : 1.0e6f, flown, never);
-    add(never, true, false);
-    add(flown, false, true);
+    route::split(route::legs(way, end), far_ > 0.0 ? static_cast<float>(far_) : 1.0e6f, flown, never);
+    Card::wayOf(never, true, false, ways);
+    Card::wayOf(flown, false, true, ways);
     const auto mark = [&marks](const route::Place& place, const std::string& label) {
         CardMark one;
         one.x = place.x;

@@ -22,6 +22,7 @@ void turnTo(int page);                          // 3: this one
 void frame(bool there);                         // once for each picture
 modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help);
 
+void airNow(std::vector<modernmenu::CardRing>& rings);          // drones, jammers and drops, as far as he may know of them
 void order(const std::vector<int>& squads, int deed, double x, double z);           // orders::Deed; to hold and to regroup need no place
 // CommandAsset::number; of its dials; along with that squad; where it looks; the way that it flies along
 void use(int asset, double x, double z, const std::vector<int>& notches, int squad = 0, int heading = -1,

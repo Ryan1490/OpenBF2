@@ -84,7 +84,7 @@ server says. A client of the original game still gets the enemies in it, as befo
 
 - **Along with a squad.** `.follow 1.5`: the drone can go along with a squad instead of staying over a place, and needs that much longer until the next one. It follows whoever leads it, some metres behind,
   22 m/s at most. The `drone` has 1.5 as delivered; a line with another number changes it.
-- **Along a way.** `.path once`, `back` or `loop`: it flies along a way that the commander draws on the map, straight from place to place, up to twelve of them. At the end it stays there, turns back, or goes on
+- **Along a way.** `.path once`, `back` or `loop`: it flies along a way that the commander draws on the map, from place to place, up to twelve of them, and around the corners in a curve. At the end it stays there, turns back, or goes on
   to the first place and around again. `.path still`, as delivered, is one place. A dial of the `drone` and of the jammer: `commandAsset.choice path back x1.3`; one that flies along a way takes 1.3 times as long until
   the next one, and nobody pays for a way that he has not drawn. `.speed 22`: metres a second, 3 to 200, along a way and behind a squad. A cone looks where it goes.
 - **How it searches.** `.mode sweep`, a beam that goes round, as in the original; `cone`, 70 degrees ahead of the place and twice as far, which the commander turns with a second click, or which looks where the
