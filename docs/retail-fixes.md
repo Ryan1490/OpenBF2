@@ -1847,3 +1847,15 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A cluster route does not bite its own tail
+
+- **Retail:** The coarse path search keeps one node for each cluster, whichever portal the route came in by. A route that leaves a cluster
+  and comes back by a portal nearer to the goal looks cheaper, so the cluster becomes the child of its own child
+  (`ClusterNodeManager::updateNode`). `checkHeritage` then ends the server with "Circular heritage for ..." when the ring has at most ten
+  clusters. It does not see a longer one, and `buildPath` would follow that for ever.
+- **OpenBF2:** A cluster that the route already went through keeps the way it was first reached by.
+- **Seen:** Berezan_Island of AIX, 16 players, bots, five seconds into the game.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/Cluster/ClusterNodeManager.cpp`
