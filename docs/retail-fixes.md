@@ -3554,3 +3554,41 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Server, and a client that hosts; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/AIStrategic/SAI.cpp`
+
+### A script may take back what has just called it
+
+- **Retail:** The Python host walks its lists while it calls the scripts, and a script may change them. A trigger that is destroyed in its own
+  callback is read again after it was freed, when a second object enters or leaves it in the same step (`PythonHost::updateTriggers`,
+  `updateTriggersFromObject`). A status handler that takes itself back leaves the walk on a freed node. A handler that registers another one for
+  the same event moves the vector that is being walked. All three are ordinary things for the scripts of a mod to do.
+- **OpenBF2:** What a script takes out of a list during a walk is marked, not called again, and removed when the walk is over. The handlers of an
+  event are taken by number, and each function is held while it runs. One that is registered during the event is called in it too, as before.
+- **Seen:** With a script that does all of this, against a server built with AddressSanitizer.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Python/PythonHost.cpp`
+
+### An error that a script leaves behind hits nobody else
+
+- **Retail:** Some functions of the module `host` return a value and set a Python error as well, for example `pers_gamespyStatsSendSnapshotFinal`
+  with a text for a number. When such a call is the last thing that a script does, the error stays pending. The host clears it only behind a
+  script that failed. The next one to call Python finds it: every timer that is read after it is thrown away, the update hook of the
+  administration script is dropped, and the conversion of a player for the next event ends the process ("failed to convert IPlayer* to a python
+  Player object").
+- **OpenBF2:** The error is cleared behind each call of a script, before each step of the host and before a player is converted.
+- **Seen:** With the original `bf2_w32ded.exe` 1.50 on Dalian_plant of AIX: from the first such error on, the timer of another script no longer
+  runs. The rebuilt server ended at the next death of a player.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Python/PythonHost.cpp`
+
+### A wrong call of a script gets an error
+
+- **Retail:** Two functions of the module `host` end the process instead of raising an error: `pers_getStatsKeyVal` as long as no statistics were
+  downloaded, which is always so on a server without ranks, and `pmgr_setScore` without its third argument.
+- **OpenBF2:** The first raises the error that retail has for it ("there is no current persistence object downloaded"), the second an
+  `IndexError`.
+- **Seen:** With 32000 random calls of the 48 functions of the module against a server built with AddressSanitizer; the other 46 raise errors.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Python/PythonHost.cpp`
