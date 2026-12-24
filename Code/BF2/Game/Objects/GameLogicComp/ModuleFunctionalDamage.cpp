@@ -241,6 +241,7 @@ void setFD_timeout(float v) { if (accept(from(v,0),"aiDisabledVehicleTimeout",v)
 void setFD_interval(float v) { if (accept(from(v,.1f),"aiDamageReevaluationDelay",v)) editedDamage().interval=v; }
 void setFD_delay(float v) { if (accept(from(v,0),"functionalDamageRepairDelay",v)) editedDamage().delay=v; }
 void setFD_rate(float v) { if (accept(from(v,0,1),"functionalDamageRepairRate",v)) editedDamage().rate=v; }
+void setFD_range(float v) { if (accept(from(v,0,5000),"functionalDamageRange",v)) editedDamage().range=v; }
 void setFD_margin(float v) { if (accept(from(v,0,1),"functionalDamageHysteresis",v)) editedDamage().margin=v; }
 } // namespace
 
@@ -268,6 +269,7 @@ BF2_CONSOLE_PROPERTY_FN(armor.aiDamageReevaluationDelay, float, activeArmor()!=0
 BF2_CONSOLE_PROPERTY_FN(armor.functionalDamageRepairDelay, float, activeArmor()!=0, damageSettings().delay, setFD_delay, kTag)
 BF2_CONSOLE_PROPERTY_FN(armor.functionalDamageRepairRate, float, activeArmor()!=0, damageSettings().rate, setFD_rate, kTag)
 BF2_CONSOLE_PROPERTY_FN(armor.functionalDamageHysteresis, float, activeArmor()!=0, damageSettings().margin, setFD_margin, kTag)
+BF2_CONSOLE_PROPERTY_FN(armor.functionalDamageRange, float, activeArmor()!=0, damageSettings().range, setFD_range, kTag)
 BF2_CONSOLE_METHOD_1(armor.functionalDamageMode, damageMode, std::string, kTag)
 BF2_CONSOLE_METHOD_1(armor.functionalDamageCurve, damageCurve, std::string, kTag)
 BF2_CONSOLE_METHOD_1(armor.addDamageSystem, addDamageSystem, std::string, kTag)

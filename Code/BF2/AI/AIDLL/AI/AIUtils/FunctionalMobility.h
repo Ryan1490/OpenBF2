@@ -1,5 +1,5 @@
-// [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Optional bridge to the client engine's
-// functional vehicle mobility export; the AIDLL remains usable when the export is absent.
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#4. Optional bridge to the exports of the engine about
+// the functional damage of vehicles; the AIDLL remains usable when they are absent.
 
 #ifndef AI_AIDLL_AI_AIUTILS_FUNCTIONALMOBILITY_H
 #define AI_AIDLL_AI_AIUTILS_FUNCTIONALMOBILITY_H
@@ -23,32 +23,32 @@ namespace functional_mobility {
 
 #if defined(_WIN32)
 typedef float(__cdecl* QueryFunction)(int objectId, float* timeout, float* control);
+typedef float(__cdecl* ConditionFunction)(int objectId);
 #else
 typedef float (*QueryFunction)(int objectId, float* timeout, float* control);
+typedef float (*ConditionFunction)(int objectId);
 #endif
 
-inline QueryFunction resolve()
+// The executable owns the optional exports. A missing one is a supported case (an unmodified
+// client or server). The Linux programs export them by name (CMakeLists.txt).
+template <class Function>
+inline Function find(const char* name, const char* decorated)
 {
 #if defined(_WIN32)
-    // The executable owns the optional export. Resolve it once; a missing export is a
-    // supported case (for example, the dedicated server or an unmodified client).
-    static const QueryFunction query = []() -> QueryFunction {
-        HMODULE executable = ::GetModuleHandleA(0);
-        if (!executable)
-            return 0;
-        FARPROC address = ::GetProcAddress(executable, "bf2FunctionalMobility");
+    HMODULE executable = ::GetModuleHandleA(0);
+    if (!executable)
+        return 0;
+    FARPROC address = ::GetProcAddress(executable, name);
 #if defined(_M_IX86)
-        if (!address)
-            address = ::GetProcAddress(executable, "_bf2FunctionalMobility");
-#endif
-        return reinterpret_cast<QueryFunction>(address);
-    }();
-    return query;
+    if (!address)
+        address = ::GetProcAddress(executable, decorated);
 #else
-    // The Linux server exports this one symbol from its executable (CMakeLists.txt).
-    static const QueryFunction query =
-        reinterpret_cast<QueryFunction>(::dlsym(RTLD_DEFAULT, "bf2FunctionalMobility"));
-    return query;
+    (void)decorated;
+#endif
+    return reinterpret_cast<Function>(address);
+#else
+    (void)decorated;
+    return reinterpret_cast<Function>(::dlsym(RTLD_DEFAULT, name));
 #endif
 }
 
@@ -59,8 +59,16 @@ inline QueryFunction resolve()
 inline float query(int objectId, float& timeout, float* control=nullptr)
 {
     timeout = -1.0f;
-    QueryFunction function = resolve();
+    static const QueryFunction function = find<QueryFunction>("bf2FunctionalMobility", "_bf2FunctionalMobility");
     return function ? function(objectId, &timeout, control) : -1.0f;
+}
+
+/// What a wrench would find on one engine object beside its health.
+/// @return 1 when the export or profile is absent or nothing is broken or worn, otherwise a share above 0.
+inline float condition(int objectId)
+{
+    static const ConditionFunction function = find<ConditionFunction>("bf2FunctionalCondition", "_bf2FunctionalCondition");
+    return function ? function(objectId) : 1.0f;
 }
 
 } // namespace functional_mobility

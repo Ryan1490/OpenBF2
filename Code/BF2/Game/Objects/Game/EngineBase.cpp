@@ -17,6 +17,8 @@
 #include "../../../Core/IBase.h"
 #include "../../../Game/IGame.h"                             // game (Core/Globals.cpp) - the IGameClient query
 #include "../../../Game/IGameClient.h"
+#include "../../../Game/Common/OpenBF2Channel.h"            // [CHOSEN, not recovered] movesAlike
+#include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../../Game/Utility/Vars.h"                      // Vars::getFloat("EngineRunningTimer")
 #include "../../../Physics/HeightmapCluster.h"               // heightmapCluster->getHeightInWorldCoords
 #include "../../../Physics/IPhysicsNode.h"                   // getPositionalSpeed (+0x60)
@@ -434,8 +436,15 @@ void EngineBase::updatePower(float dt)
 
 float EngineBase::drivePower() const
 {
-    return functional::drive(const_cast<EngineBase*>(this))
-         * functional::rampUp(m_powerTime, m_template->m_powerDelay, m_template->m_powerRampUp);
+    const float left = functional::drive(const_cast<EngineBase*>(this));
+    if (m_template->m_powerDelay <= 0.0f && m_template->m_powerRampUp <= 0.0f)
+        return left;
+    IPlayerControlObject* seat = 0;
+    for (IObject* node = const_cast<EngineBase*>(this); node && !seat; node = node->getParent())
+        seat = static_cast<IPlayerControlObject*>(node->queryInterface(IID_IPlayerControlObject));
+    if (!openbf2_channel::movesAlike(seat ? seat->getOccupingPlayer() : 0))
+        return left;
+    return left * functional::rampUp(m_powerTime, m_template->m_powerDelay, m_template->m_powerRampUp);
 }
 
 // [CHOSEN, not recovered] #4. The running request survives a functional outage.

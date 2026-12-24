@@ -7,6 +7,7 @@
 //   message ids  2, 4, 5, 7 and capability bits 2, 3, 4, 7: kill feed details
 //   message id   8 and capability bit 8: suppression
 //   message id  32 and capability bit 24: vehicle functional damage (Ryan1490/OpenBF2#4)
+//   capability bit 25: handling, the settings of a mod that change how a vehicle moves (movesAlike)
 // Taken from AndreasLauvhjell/OpenBF2CE c35fc40b (GPL-3.0).
 //
 // Carrier: a PostRemoteEvent in event category 7, in both directions. No retail 1.50 image (BF2.exe,
@@ -27,8 +28,11 @@
 
 #include "../IEventListener.h"
 
+#include <vector>
+
 namespace dice {
 namespace hfe {
+namespace world { class IPlayer; }
 namespace openbf2_channel {
 
 // The event category the channel uses (unused by retail, inside EventManager's handler array).
@@ -39,7 +43,7 @@ enum MessageType
 {
     MSG_HELLO         = 0,   // client -> server, once after joining: Handshake
     MSG_WELCOME       = 3,   // server -> client, the answer to MSG_HELLO: Handshake
-    MSG_FUNCTIONAL    = 32   // server -> CAP_FUNCTIONAL clients: GameLogicComp/FunctionalNet.h, on change
+    MSG_FUNCTIONAL    = 32   // server -> one CAP_FUNCTIONAL client: GameLogicComp/FunctionalNet.h, on change
 };
 
 // Capability bits, announced in MSG_HELLO (what the client can use) and MSG_WELCOME (what the server
@@ -47,7 +51,8 @@ enum MessageType
 enum Capability
 {
     CAP_NONE = 0,
-    CAP_FUNCTIONAL    = 1u << 24   // MSG_FUNCTIONAL
+    CAP_FUNCTIONAL    = 1u << 24,  // MSG_FUNCTIONAL
+    CAP_HANDLING      = 1u << 25   // this side applies enginePowerDelay, enginePowerRampUp and ignoreParentRotation
 };
 
 // "OBF2" read as a little-endian 32-bit value.
@@ -84,8 +89,11 @@ unsigned int serverClientCapabilities(int connectionId);
 // The capabilities the server announces now (from the features' server settings).
 unsigned int serverCapabilities();
 
-// Sends one encoded vehicle state to a connection that announced CAP_FUNCTIONAL, or to all of them
-// when connectionId is -1.
+// The connections that announced this capability.
+std::vector<int> serverPeers(unsigned int capability);
+
+// Sends one encoded vehicle state to a connection that announced CAP_FUNCTIONAL. The caller decides who may
+// know what (FunctionalNet.h, Book).
 void serverSendFunctional(int connectionId, const void* state, unsigned int size);
 
 // Sends a new welcome to every handshaked connection whose announced capabilities no longer match.
@@ -121,6 +129,12 @@ ClientHandshakeState clientState();
 // The server's protocol version and capabilities from its welcome (0 when not CLIENT_OPENBF2).
 unsigned int clientServerProtocolVersion();
 unsigned int clientServerCapabilities();
+
+// ---- Both ----
+
+// Do the settings behind CAP_HANDLING count for a vehicle or a turret with this player at its controls? Null for
+// nobody. No for an EA client on our server, and for our client on an EA server: see OpenBF2Hello.h.
+bool movesAlike(world::IPlayer* player);
 
 } // namespace openbf2_channel
 } // namespace hfe

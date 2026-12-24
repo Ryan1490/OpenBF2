@@ -2,12 +2,16 @@
 // See OpenBF2Channel.h.
 
 #include "OpenBF2Channel.h"
+#include "OpenBF2Hello.h"
 
 #include "GameEvent.h"
 #include "../IGame.h"
+#include "../IGameLogic.h"                             // isServer
+#include "../Objects/IPlayer.h"
+#include "../../Scene/Object/PlayerManager.h"
 #include "../../Core/EventManager.h"
 #include "../../Core/System.h"                         // the welcome timeout clock
-#include "../Objects/GameLogicComp/FunctionalDamage.h"  // sendAll / receive / forgetServer
+#include "../Objects/GameLogicComp/FunctionalDamage.h"  // forgetPlayer / receive / forgetServer
 
 #include <cstdio>
 #include <cstring>
@@ -22,6 +26,8 @@ static_assert(sizeof(Handshake) == 12, "Handshake is a 12-byte wire payload");
 
 namespace {
 
+const unsigned int kOurCapabilities = CAP_FUNCTIONAL | CAP_HANDLING;
+
 // Reads a handshake from a received 52-byte event buffer. False for a foreign layout.
 bool readHandshake(const void* payload, Handshake& out)
 {
@@ -29,6 +35,11 @@ bool readHandshake(const void* payload, Handshake& out)
         return false;
     std::memcpy(&out, payload, sizeof(out));
     return out.version == kHandshakeVersion && out.magic == kMagic;
+}
+
+double now()
+{
+    return g_system ? g_system->getWallClockTime() : 0.0;
 }
 
 void sendHandshake(unsigned int connectionId, MessageType type, unsigned int capabilities, bool toServer)
@@ -53,9 +64,10 @@ void sendHandshake(unsigned int connectionId, MessageType type, unsigned int cap
 
 struct Peer
 {
-    unsigned int protocolVersion;
-    unsigned int capabilities;           // what the client announced
-    unsigned int announcedCapabilities;  // what the last welcome to it said
+    unsigned int protocolVersion = 0;
+    unsigned int capabilities = 0;       // what the client announced
+    unsigned int announcedCapabilities = 0;   // what the last welcome to it said
+    HelloGate    gate;
 };
 
 std::map<int, Peer>& peers()
@@ -69,13 +81,14 @@ void serverHandleHello(int connectionId, const void* payload)
     Handshake hello;
     if (connectionId < 0 || !readHandshake(payload, hello))
         return;                                       // malformed or foreign: ignored
-    Peer peer;
+    Peer& peer = peers()[connectionId];
+    if (!peer.gate.opens(now()))
+        return;
     peer.protocolVersion       = hello.protocolVersion;
     peer.capabilities          = hello.capabilities;
     peer.announcedCapabilities = serverCapabilities();
-    peers()[connectionId] = peer;
     sendHandshake(static_cast<unsigned int>(connectionId), MSG_WELCOME, peer.announcedCapabilities, false);
-    world::functional::sendAll(connectionId);         // the vehicles already damaged when it joins
+    world::functional::forgetPlayer(connectionId);    // his game starts from nothing: the damaged vehicles around him tell him again
 }
 
 // The server's category 7 listener. Only MSG_HELLO is meant for it; everything else is ignored.
@@ -111,11 +124,6 @@ ClientState& client()
 {
     static ClientState value = { CLIENT_NOT_CONNECTED, 0.0, 0, 0 };
     return value;
-}
-
-double clientNow()
-{
-    return g_system ? g_system->getWallClockTime() : 0.0;
 }
 
 // The client's category 7 listener: the welcome. Unknown message types (and the server-bound hello)
@@ -161,6 +169,7 @@ void serverUnregisterListener()
 void serverForgetConnection(int connectionId)
 {
     peers().erase(connectionId);
+    world::functional::forgetPlayer(connectionId);    // the next one gets this number
 }
 
 unsigned int serverClientCapabilities(int connectionId)
@@ -171,23 +180,27 @@ unsigned int serverClientCapabilities(int connectionId)
 
 unsigned int serverCapabilities()
 {
-    return CAP_FUNCTIONAL;
+    return kOurCapabilities;
+}
+
+std::vector<int> serverPeers(unsigned int capability)
+{
+    std::vector<int> found;
+    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
+        if (it->second.capabilities & capability)
+            found.push_back(it->first);
+    return found;
 }
 
 void serverSendFunctional(int connectionId, const void* state, unsigned int size)
 {
-    if (!game || !state || size > sizeof(PostRemoteEvent().m_payload))
+    if (!game || !state || size > sizeof(PostRemoteEvent().m_payload)
+        || !(serverClientCapabilities(connectionId) & CAP_FUNCTIONAL))
         return;
     unsigned char copy[sizeof(PostRemoteEvent().m_payload)];   // PostRemoteEvent takes a non-const payload
     std::memcpy(copy, state, size);
-    for (std::map<int, Peer>::const_iterator it = peers().begin(); it != peers().end(); ++it)
-    {
-        if ((connectionId >= 0 && it->first != connectionId) || !(it->second.capabilities & CAP_FUNCTIONAL))
-            continue;
-        PostRemoteEvent* const event = new PostRemoteEvent(kCategory, static_cast<unsigned int>(MSG_FUNCTIONAL),
-                                                           false, copy, size, 0.0f);
-        game->sendGameEventIfConnected(static_cast<unsigned int>(it->first), event);
-    }
+    game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId),
+                                   new PostRemoteEvent(kCategory, static_cast<unsigned int>(MSG_FUNCTIONAL), false, copy, size, 0.0f));
 }
 
 void serverCapabilitiesChanged()
@@ -221,12 +234,12 @@ void clientSendHello()
 {
     ClientState& c = client();
     c.state          = CLIENT_WAITING;
-    c.helloTime      = clientNow();
+    c.helloTime      = now();
     c.serverProtocol = 0;
     c.serverCaps     = 0;
     // The client can use every message this build knows.
     world::functional::forgetServer();
-    sendHandshake(0xFFFFFFFFu, MSG_HELLO, CAP_FUNCTIONAL, true);
+    sendHandshake(0xFFFFFFFFu, MSG_HELLO, kOurCapabilities, true);
 }
 
 void clientHandleWelcome(const void* payload)
@@ -253,7 +266,7 @@ void clientReset()
 ClientHandshakeState clientState()
 {
     ClientState& c = client();
-    if (c.state == CLIENT_WAITING && clientNow() - c.helloTime > kWelcomeTimeoutSeconds)
+    if (c.state == CLIENT_WAITING && now() - c.helloTime > kWelcomeTimeoutSeconds)
     {
         c.state = CLIENT_VANILLA;
     }
@@ -268,6 +281,17 @@ unsigned int clientServerProtocolVersion()
 unsigned int clientServerCapabilities()
 {
     return clientState() == CLIENT_OPENBF2 ? client().serverCaps : 0u;
+}
+
+// ---- Both ----
+
+bool movesAlike(world::IPlayer* player)
+{
+    if (!gameLogic || !gameLogic->isServer())
+        return movesAlike(false, HandHere, (clientServerCapabilities() & CAP_HANDLING) != 0);
+    const Hand hand = !player ? HandNobody : player->getIsAIPlayer() ? HandBot
+        : world::playerManager && player == world::playerManager->getLocalHumanPlayer() ? HandHere : HandElsewhere;
+    return movesAlike(true, hand, player && (serverClientCapabilities(player->getId()) & CAP_HANDLING));
 }
 
 } // namespace openbf2_channel

@@ -44,6 +44,10 @@ the soldier fallback. Queries do not create an override.
 | regenWhileMoving | 1 | Allow movement above 0.1 m/s, measured from successive positions |
 | regenWhileEngineRunning | 1 | Allow running engine descendants |
 
+In the critical state a model can lose HP by itself (hpLostWhileCriticalDamage). That loss is
+not a hit: with regenStopOnCriticalDamage 0 it does not restart the delay, and the vehicle heals
+or goes on burning depending on which of the two rates is higher. A hit restarts it as usual.
+
 A destroyed object, a downed soldier or a dead player cannot receive regeneration.
 Normal external healing remains independent. The engine restores full health on a normal
 soldier revive. A subsequent qualifying hit starts the regular delay. A vehicle configured

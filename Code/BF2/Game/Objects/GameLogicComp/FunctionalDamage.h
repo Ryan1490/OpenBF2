@@ -180,6 +180,7 @@ struct Profile {
     float cabinSound=0;                             // with engineSound: what is left of the ambience
     bool ai=true,abandon=true,wait=true,repair=true,independent=false,stepped=false,automatic=false;
     float timeout=15,margin=0,delay=5,rate=.02f,interval=1;
+    float range=300;                                 // metres within which somebody outside is told what he can see and hear
     Rule rules[Count];
     std::vector<Part> parts;
     std::vector<Effect> effects;
@@ -219,9 +220,38 @@ struct Profile {
         return -1;
     }
 };
+// The systems and parts whose failure shows outside the vehicle: a sound, an effect, the noise and the smoke
+// of its engine. One bit each.
+struct Outside { unsigned systems=0,parts=0; };
+inline Outside outside(const Profile& p) {
+    Outside o;
+    const auto add=[&](int source) { if (source<Count) o.systems|=1u<<source; else o.parts|=1u<<(source-Count); };
+    if (p.sounds) for (const auto& a:p.alerts) if (a.outside) add(a.source);
+    if (p.visuals) for (const auto& e:p.effects) add(e.source);
+    if (p.engineSound || p.engineEffects) add(Motor);
+    return o;
+}
+// The vehicle as this player may know it. From outside: no health, power in eighths, and that a wrench would
+// help only for its own side.
+inline State seenFrom(const State& s,Audience who,const Outside& o,bool friendly) {
+    if (who==Crew) return s;
+    State v;v.object=s.object;v.model=s.model;
+    if (who==Nobody) return v;
+    v.broken=static_cast<unsigned short>(s.broken&o.parts);
+    v.whole=static_cast<unsigned char>(s.whole&o.systems);
+    v.cranking=s.cranking && (o.systems&(1u<<Motor));
+    v.repair=s.repair && friendly;
+    for (int i=0;i<Count;++i) if ((o.systems>>i)&1) {
+        const int eighths=(s.factor[i]+16)/32*32;
+        v.stages[i]=s.stages[i];
+        v.factor[i]=static_cast<unsigned char>(s.factor[i]==0 || s.factor[i]==255?s.factor[i]:eighths<32?32:eighths>224?224:eighths);
+    }
+    return v;
+}
 struct Runtime {
     const Profile* profile=nullptr;
     unsigned id=0;
+    unsigned phase=0;                                // network id: both sides misfire at the same steps
     int stages[Count]={};
     int own[Count]={};                               // the stage health alone gives
     unsigned whole=0;                                // systems a part stopped, named child or not
@@ -231,16 +261,19 @@ struct Runtime {
     float restartTime=0;
     bool ready=false;                                // server: repaired enough, only the start is missing
     bool cranking=false;                             // ready, and a driver is on the starter
-    bool cycling=false,weak=false;
+    bool weak=false;
     unsigned nextAttempt=0,nextNote=0;
     unsigned shownBroken=0;                          // server: the parts last announced
     std::vector<std::vector<unsigned>> effects;      // live effect ids per source
     struct Emission { std::size_t alert;void* sound;void* node; };
     std::vector<Emission> heard;                     // the sounds this vehicle makes outside (FunctionalAudio.inl)
-    // Server: what the clients were last told.
-    State sent;
-    bool told=false,pending=false;
-    unsigned toldTick=0;
+    // Server: what each player knows of the vehicle, and the state last compared with it.
+    Book book;
+    State shown;
+    bool pending=false;
+    float advised=1;                                 // the condition last given to the bots
+    // Client: this state comes from the server.
+    bool following=false,workLeft=false;
     Runtime() { for(int i=0;i<Count;++i) hp[i]=factor[i]=1; }
 
     int starter() const { return cranking?2:ready?1:0; }
@@ -261,6 +294,49 @@ struct Runtime {
         return best;
     }
     bool anyBroken() const { for (const auto& s:parts) if (s.broken) return true; return false; }
+    // Share of the movement this system leaves to the child of that name at this step. A system that names
+    // children holds only those back, also when a part stopped it: a jammed turret does not lock the wheels.
+    float output(const Profile& p,int system,const std::string& name,unsigned tick) const {
+        const Rule& r=p.rules[system];
+        const bool misfires=r.cycle && stages[system]==2;
+        if ((factor[system]==1 && !misfires) || !r.aims(name)) return 1;
+        return misfires && (tick+phase+unsigned(system))%r.cycle<r.cut?0:factor[system];
+    }
+    // Is that child held still for good, so that asking for it is an attempt that fails?
+    bool stopped(const Profile& p,int system,const std::string& name) const {
+        return stages[system]==3 && p.rules[system].aims(name);
+    }
+    // Do the engine settings of the vehicle concern the engine of that name, and is it dead?
+    bool governs(const Profile& p,const std::string& engine) const {
+        if (!p.rules[Motor].aims(engine)) return false;
+        if (p.rules[Motor].active || ((whole>>Motor)&1)) return true;
+        for (const auto& part:p.parts) if (part.systems&(1u<<Motor)) return true;
+        return false;
+    }
+    bool stalled(const Profile& p,const std::string& engine) const { return governs(p,engine) && stopped(p,Motor,engine); }
+    // A system with a health of its own that a repair can still raise.
+    bool worn(const Profile& p,int system) const {
+        return p.independent && p.staged && p.repair && p.rules[system].active && p.rules[system].repair>0 && hp[system]<1;
+    }
+    // Is there anything here for a wrench, even at full health?
+    bool needsRepair(const Profile& p) const {
+        if (workLeft || anyBroken()) return true;
+        for (int i=0;i<Count;++i) if (worn(p,i)) return true;
+        return false;
+    }
+    // The vehicle for a bot that looks for work: 1 when a wrench finds nothing to do but the health itself, else
+    // the health of its most worn system, and half at most with a broken part. A part that comes back by itself
+    // in Patience seconds is not worth the walk.
+    enum { Patience=20 };
+    float condition(const Profile& p) const {
+        float left=1;
+        for (int i=0;i<Count;++i) if (worn(p,i) && hp[i]<left) left=hp[i];
+        for (std::size_t i=0;i<parts.size() && i<p.parts.size();++i) {
+            const float wait=p.selfRepair?p.parts[i].selfRepair:0;
+            if (parts[i].broken && (wait<=0 || wait>Patience) && left>.5f) left=.5f;
+        }
+        return left<.01f?.01f:left;
+    }
     unsigned broken() const {
         unsigned bits=0;
         for (std::size_t i=0;i<parts.size() && i<MaxParts;++i) if (parts[i].broken) bits|=1u<<i;
@@ -297,7 +373,7 @@ struct Runtime {
         }
         return fresh;
     }
-    // A wrench or a depot brought this share of full health. True when a part was waiting for it.
+    // A wrench or a depot brought this share of full health. True when something was waiting for it.
     bool mend(const Profile& p,float share) {
         if (!(share>0)) return false;
         bool work=false;
@@ -308,10 +384,15 @@ struct Runtime {
             s.mended+=share;
             if (s.mended+1.e-5f>=p.parts[i].repair) s=PartState();
         }
+        // What does not fit into the health any more goes straight to the systems that keep a health of their
+        // own; advance() gives them the rest, with the health itself.
+        const float spare=share-clamp(1-previous);
+        for (int i=0;i<Count;++i)
+            if (spare>0 && worn(p,i)) { hp[i]=clamp(hp[i]+spare*p.rules[i].repair);work=true; }
         return work;
     }
     // manned: somebody asks for the engine. An empty vehicle waits, ready, for its next driver.
-    void advance(const Profile& p,float ratio,float dt,bool regen,unsigned tick=0,bool manned=true) {
+    void advance(const Profile& p,float ratio,float dt,bool regen,bool manned=true) {
         parts.resize(p.parts.size());
         for (std::size_t i=0;i<parts.size();++i) {
             PartState& s=parts[i];
@@ -320,7 +401,7 @@ struct Runtime {
             if (p.selfRepair && p.parts[i].selfRepair>0 && s.time+1.e-4f>=p.parts[i].selfRepair) s=PartState();
         }
         const unsigned forced=stopped(p);
-        cycling=ready=cranking=false;
+        ready=cranking=false;
         const float delta=ratio-previous;
         if (delta<0) quiet=0;
         else quiet+=dt;
@@ -356,12 +437,9 @@ struct Runtime {
             if (cut) whole|=1u<<i;
             else if (next!=3) whole&=~(1u<<i);
             stages[i]=next;
-            float f=next==3?0:staged?r.scale(hp[i],next,p.stepped):1;
-            if (staged && r.cycle && next==2) {
-                cycling=true;
-                if ((tick+id+unsigned(i))%r.cycle<r.cut) f=0;
-            }
-            // The exact value the clients receive, so both sides drive with the same power.
+            const float f=next==3?0:staged?r.scale(hp[i],next,p.stepped):1;
+            // The exact value the clients receive, so both sides drive with the same power. Misfires are not in
+            // it: output() cuts them out of it, at the same steps on both sides.
             factor[i]=fromByte(toByte(f));
         }
         previous=ratio;
@@ -382,6 +460,7 @@ struct Runtime {
         s.broken=static_cast<unsigned short>(broken());
         s.whole=static_cast<unsigned char>(whole);
         s.cranking=cranking;
+        s.repair=profile && needsRepair(*profile);
         for (int i=0;i<Count;++i) {
             s.stages[i]=static_cast<unsigned char>(stages[i]);
             s.hp[i]=toByte(hp[i]);
@@ -394,6 +473,7 @@ struct Runtime {
         for (std::size_t i=0;i<parts.size() && i<MaxParts;++i) parts[i].broken=((s.broken>>i)&1)!=0;
         whole=s.whole;
         cranking=s.cranking;
+        workLeft=s.repair;
         for (int i=0;i<Count;++i) {
             stages[i]=s.stages[i];
             hp[i]=fromByte(s.hp[i]);
@@ -410,6 +490,7 @@ struct Registry {
 inline Registry& db() { static Registry instance; return instance; }
 float factor(IObject*,int);
 void failedAttempt(IObject*,int);
+bool stopped(IObject*,int);                      // held still for good; a misfire is not that
 float health(IObject*,int);
 int stage(IObject*,int);
 bool starting(IObject*);                         // the starter is turning
@@ -437,12 +518,12 @@ private:
     friend std::string blow(IObject*);
 };
 void struck(IObject* owner,float loss);
-// Server: a wrench or depot repair. mendParts returns whether a part was waiting for it.
+// Server: a wrench or depot repair. mendParts returns whether something was waiting for it.
 bool mendParts(IObject* owner,float share);
-bool partsNeedRepair(IObject* object);
+bool needsRepair(IObject* object);               // also at full health
 
 // Network (Game/Common/OpenBF2Channel.cpp calls them).
-void sendAll(int connectionId);
+void forgetPlayer(int connectionId);             // server: he is told again what is damaged around him
 void receive(const void* payload);
 void forgetServer();
 // Settings of a destroyed armor template.

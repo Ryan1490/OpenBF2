@@ -23,7 +23,7 @@ int main() {
     // Refused payloads leave the receiver's state alone.
     State kept;kept.object=7;
     CHECK(!decode(nullptr,52,kept) && !decode(wire,StateSize-1,kept));
-    const struct { int at;int value; } bad[]={{0,0},{0,2},{0,0xFF},{1,4},{1,0x80},{9,0x80},{9,0xC0},{10,0x81},{10,2},{18,1}};
+    const struct { int at;int value; } bad[]={{0,0},{0,1},{0,3},{0,0xFF},{1,8},{1,0x80},{9,0x80},{9,0xC0},{10,0x81},{10,2},{18,1}};
     for (const auto& b:bad) {
         unsigned char copy[52];std::memcpy(copy,wire,sizeof(copy));
         copy[b.at]=static_cast<unsigned char>(b.value);
@@ -36,7 +36,7 @@ int main() {
     for (int n=0;n<200000;++n) {
         unsigned char noise[52];
         for (auto& b:noise) b=static_cast<unsigned char>(std::rand()>>4);
-        if (n&1) { noise[0]=1;noise[1]&=3;noise[9]&=0x15;noise[8]&=0x55;noise[10]=0; }
+        if (n&1) { noise[0]=StateVersion;noise[1]&=7;noise[9]&=0x15;noise[8]&=0x55;noise[10]=0; }
         State t;
         if (!decode(noise,sizeof(noise),t)) continue;
         ++accepted;
@@ -55,6 +55,12 @@ int main() {
         CHECK(decode(wire,sizeof(wire),back) && !back.cranking);
         start.stages[0]=2;start.factor[0]=90;start.whole=0;encode(start,turn);
         CHECK(!decode(turn,StateSize,back));
+    }
+    {   // that a wrench would help is worth a message of its own
+        State work;work.repair=true;
+        CHECK(!work.neutral() && work.urgent(State()));
+        unsigned char bytes[StateSize];encode(work,bytes);
+        State back;CHECK(decode(bytes,StateSize,back) && back.repair && back.same(work));
     }
     State a,b;b.hp[0]=200;b.factor[0]=200;
     CHECK(!a.urgent(b) && !a.same(b));
