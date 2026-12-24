@@ -85,6 +85,10 @@ are from OpenBF2CE (f218fb06e).
   have lost what is wanted. Everything else, the engine and the shaders, goes on giving the depths of Direct3D 9.
 - **The layer turns round** what is cleared and compared, the slope of the bias, the range of the viewport, a depth that a pixel shader
   writes (`PostProcess::turnDepth`), and the z of corners that are given on the screen: those of a vertex shader that reads no matrix.
+- **A vertex shader that makes more of the z** than the depth of its corner sees that of Direct3D 9. The marks of every mod fade by it, and the
+  expansion pack takes the fog of its vehicles, its roads and its far terrain from it. Such a shader shows in its compiled code
+  (`projectionToMend`, `fx/Sm5Link.h`) and is compiled again inside a function that runs it with one projection and the other
+  (`mendProjection`). Only its position keeps the reversed z, with whatever it adds to it or puts in its place.
 - **The constant bias** goes into the range of the viewport (`depthRangeFor`). In a buffer of floating point the one of the rasterizer is a
   share of the depth it meets; a road a kilometre away would not come forward any more.
 - **A stencil** stands in a second image (`Image::other`), made when it is first drawn to: with both in one, four bytes more for each sample, every

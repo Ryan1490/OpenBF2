@@ -1545,7 +1545,7 @@ namespace {
 
 // [CHOSEN, not recovered] Part of every cached effect's key. Raise it when the engine generates or
 // compiles an effect differently, or when the file's layout changes.
-const unsigned int kEffectCacheVersion = 1;
+const unsigned int kEffectCacheVersion = 2;
 
 // [CHOSEN, not recovered] What precedes the bytecode in a cached effect. Retail writes the bytecode
 // alone, each byte XORed with its index, and has nothing that tells which sources it came from.

@@ -639,8 +639,7 @@ void releaseShaderSource(const void* data)
     if (shaderSourceScope) shaderSourceScope->parents.erase(data);
 }
 
-// [CHOSEN, not recovered] docs/direct3d-12.md, "Depth". What two files of a mod have to say otherwise with a reversed depth, in the text itself and at the
-// same length.
+// [CHOSEN, not recovered] docs/direct3d-12.md, "Depth". What a mod has to say otherwise with a reversed depth, in the text itself and at the same length.
 static void fitReversedDepth(const char* path, unsigned char* source, unsigned int size)
 {
     std::string name(path ? path : "");
@@ -661,17 +660,6 @@ static void fitReversedDepth(const char* path, unsigned char* source, unsigned i
                 source[at] = source[at + 1] = '/';
             else if (std::strcmp(define, "PR_LOG_DEPTH") == 0 && value[0] && !value[1])
                 source[at + line.find(value, line.find(define) + std::strlen(define))] = '0';
-        }
-    }
-    else if (name.find("decals.fx") != std::string::npos)
-    {
-        // Marks fade with the distance, which the game takes from the z of the corner before it is divided: metres, less the 4 cm of the near plane.
-        // That is w now. The only shader of the game and of the eleven mods that were read that takes a distance from there.
-        for (size_t at = 0; (at = text.find("HPos.z", at)) != std::string::npos; ++at)
-        {
-            const size_t next = text.find_first_not_of(" \t", at + 6);
-            if (next != std::string::npos && text[next] == '-')
-                source[at + 5] = 'w';
         }
     }
 }

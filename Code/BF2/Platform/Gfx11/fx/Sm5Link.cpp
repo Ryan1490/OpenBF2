@@ -1,4 +1,7 @@
 // [CHOSEN, not recovered] DX11 renderer: stage linking. See Sm5Link.h.
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
 #include "Sm5Link.h"
 #include <d3d11shader.h>
 #include <d3dcompiler.h>
@@ -6,6 +9,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cstring>
+#include <map>
 
 namespace bf2gfx11 {
 namespace {
@@ -328,6 +332,174 @@ bool usedConstantRows(const bf2fx::Bytes& code, std::vector<uint32_t>& rows, boo
             rows[row / 32] |= 1u << (row % 32);
         }
     }
+    return true;
+}
+
+namespace {
+
+struct Operand { std::string name, components; };       // "cb0[23]" and "xyzw", without a sign
+
+// Takes a line of a disassembly apart. Its operands end at a comma outside of brackets.
+std::string instruction(std::string line, std::vector<Operand>& operands)
+{
+    operands.clear();
+    const size_t precise = line.find(" [precise");
+    if (precise != std::string::npos) line.erase(precise, line.find(']', precise) + 1 - precise);
+    const size_t space = line.find(' ');
+    int depth = 0;
+    std::string word;
+    for (size_t i = space; i < line.size() + 1 && space != std::string::npos; ++i) {
+        const char c = i < line.size() ? line[i] : ',';
+        if (c == ',' && !depth) {
+            Operand o;
+            const size_t bracket = word.rfind(']');
+            const size_t dot = word.compare(0, 2, "l(") == 0 ? std::string::npos : word.find('.', bracket == std::string::npos ? 0 : bracket);
+            o.name = word.substr(0, dot);
+            if (dot != std::string::npos) o.components = word.substr(dot + 1);
+            operands.push_back(o);
+            word.clear();
+            continue;
+        }
+        depth += (c == '(' || c == '[') - (c == ')' || c == ']');
+        if (c != ' ' && !((c == '-' || c == '|') && !depth)) word += c;
+    }
+    return line.substr(0, space);
+}
+
+// The row of "cb0[23]"; -1 for anything else, or for a row that is only known at run time.
+int constantRow(const Operand& o)
+{
+    if (o.name.compare(0, 4, "cb0[") != 0 || o.name.find_first_not_of("0123456789", 4) != o.name.size() - 1) return -1;
+    return std::atoi(o.name.c_str() + 4);
+}
+
+} // namespace
+
+std::string projectionToMend(const bf2fx::Bytes& vertex)
+{
+    Microsoft::WRL::ComPtr<ID3DBlob> blob;
+    if (FAILED(D3DDisassemble(vertex.data(), vertex.size(), 0, nullptr, blob.GetAddressOf())) || !blob) return std::string();
+    const std::string text(static_cast<const char*>(blob->GetBufferPointer()), blob->GetBufferSize());
+    struct Product { std::string vector; int row; };    // a vector times a row of the constants
+    std::map<std::string, Product> products;            // that a component holds: "r1.x"
+    std::map<std::string, unsigned> written;            // how often a register was, for one name has several values in turn
+    std::map<int, unsigned> read;                       // how often a row is
+    std::string position;
+    Product straight = { std::string(), -1 };           // what goes to the z of the position and nowhere else
+    unsigned depths = 0;
+    std::vector<Operand> o;
+    for (size_t at = 0, end; at < text.size(); at = end + 1) {
+        end = std::min(text.find('\n', at), text.size());
+        const size_t from = std::min(text.find_first_not_of(" \t", at), end);
+        if (from == end || text[from] == '/' || !text[from]) continue;
+        const std::string op = instruction(text.substr(from, end - from), o);
+        if (op == "dcl_output_siv" && o.size() > 1 && o[1].name == "position") position = o[0].name;
+        if (o.empty() || op.compare(0, 4, "dcl_") == 0) continue;
+        for (size_t i = 1; i < o.size(); ++i)
+            if (constantRow(o[i]) >= 0) ++read[constantRow(o[i])];
+        std::map<char, Product> made;
+        if (op == "dp4" && o.size() == 3 && o[0].components.size() == 1) {
+            const Operand& row = constantRow(o[1]) >= 0 ? o[1] : o[2];
+            const Operand& vector = constantRow(o[1]) >= 0 ? o[2] : o[1];
+            if (constantRow(row) >= 0 && row.components == "xyzw")
+                made[o[0].components[0]] = { vector.name + '.' + vector.components + ' ' + std::to_string(written[vector.name]), constantRow(row) };
+        } else if (op == "mov") {
+            for (const char c : o[0].components) {
+                const size_t place = o[1].components.size() == 4 ? std::string("xyzw").find(c) : 0;
+                const auto from1 = place < o[1].components.size() ? products.find(o[1].name + '.' + o[1].components[place]) : products.end();
+                if (from1 != products.end()) made[c] = from1->second;
+            }
+        }
+        if (o[0].name == position && o[0].components.find('z') != std::string::npos) {
+            ++depths;
+            if (op == "dp4" && made.count('z')) straight = made['z'];
+        }
+        // sincos, udiv and their like have two results
+        for (size_t i = 0; i < (o.size() > 3 ? 2u : 1u) && i < o.size(); ++i) {
+            if (i && op != "sincos" && op != "udiv" && op != "umul" && op != "imul") break;
+            ++written[o[i].name];
+            for (const char c : o[i].components) products.erase(o[i].name + '.' + c);
+        }
+        for (const auto& m : made) products[o[0].name + '.' + m.first] = m.second;
+    }
+    const auto w = products.find(position + ".w");
+    if (w == products.end() || w->second.row < 3) return std::string();
+    const int z = w->second.row - 1;
+    if (straight.row == z && straight.vector == w->second.vector && read[z] == 1 && depths == 1) return std::string();
+    Microsoft::WRL::ComPtr<ID3D11ShaderReflection> reflection;
+    if (FAILED(D3DReflect(vertex.data(), vertex.size(), IID_ID3D11ShaderReflection, reinterpret_cast<void**>(reflection.GetAddressOf()))))
+        return std::string();
+    ID3D11ShaderReflectionConstantBuffer* globals = reflection->GetConstantBufferByName("$Globals");
+    D3D11_SHADER_BUFFER_DESC buffer = {};
+    if (FAILED(globals->GetDesc(&buffer))) return std::string();
+    for (UINT i = 0; i < buffer.Variables; ++i) {
+        ID3D11ShaderReflectionVariable* variable = globals->GetVariableByIndex(i);
+        D3D11_SHADER_VARIABLE_DESC v = {};
+        D3D11_SHADER_TYPE_DESC t = {};
+        if (FAILED(variable->GetDesc(&v)) || FAILED(variable->GetType()->GetDesc(&t)) || static_cast<int>(v.StartOffset) != (z - 2) * 16) continue;
+        if (t.Class == D3D_SVC_MATRIX_COLUMNS && t.Rows == 4 && t.Columns == 4 && !t.Elements) return v.Name;
+    }
+    return std::string();
+}
+
+bool mendProjection(std::string& text, bf2fx::ShaderJob& job, const std::string& matrix, std::string& error)
+{
+    Effect effect;
+    bf2fx::src::Error parseError;
+    if (!bf2fx::src::parse(text, effect, parseError)) {
+        error = parseError.message;
+        return false;
+    }
+    const Function* function = effect.findFunction(job.function);
+    const auto global = std::find_if(effect.globals.begin(), effect.globals.end(), [&](const bf2fx::src::Variable& v) { return v.name == matrix; });
+    if (!function || global == effect.globals.end()) {
+        error = "no " + (function ? matrix : job.function) + " in the text";
+        return false;
+    }
+    const auto positionIn = [&](const TypeSpec& type, const std::string& semantic, const std::string& name) {
+        std::string word;
+        uint32_t index;
+        splitSemantic(semantic, word, index);
+        if (type.base != Base::Struct) return word == "POSITION" && !index ? name : std::string();
+        const StructDef* def = effect.findStruct(type.structName);
+        for (const auto& m : def ? def->members : std::vector<bf2fx::src::StructMember>()) {
+            splitSemantic(m.semantic, word, index);
+            if (word == "POSITION" && !index) return name + '.' + m.name;
+        }
+        return std::string();
+    };
+    std::string parameters, call, position = positionIn(function->returns, function->semantic, "bf2_o");
+    for (const Param& p : function->params) {
+        if (p.uniform()) continue;                      // job.entry supplies these itself
+        if (std::find(p.modifiers.begin(), p.modifiers.end(), std::string("inout")) != p.modifiers.end()) {
+            error = "parameter " + p.name + " goes both ways";      // it would be changed more than once
+            return false;
+        }
+        parameters += (parameters.empty() ? "" : ", ") + text.substr(p.begin, p.end - p.begin);
+        call += (call.empty() ? "" : ", ") + p.name;
+        if (p.output() && position.empty()) position = positionIn(p.type, p.semantic, p.name);
+    }
+    if (position.empty()) {
+        error = "no position";
+        return false;
+    }
+    const std::string returns = function->returns.base == Base::Void ? "void" : typeText(function->returns);
+    const std::string seen = "bf2_seen_" + matrix;
+    const std::string run = (returns == "void" ? "" : "bf2_o = ") + job.entry + "(" + call + ");\n";
+    const auto with = [&](const char* z) { return "    bf2_m._13_23_33_43 = bf2_r ? " + std::string(z) + " : bf2_z; " + seen + " = bf2_m; " + run; };
+    // The z that comes out is a * z + b, whatever the shader does. It is asked for b, for a * w + b and for the reversed one, which gives w - (a * z + b)
+    // without ever taking a large number from another. The last run is the one that counts for everything else.
+    std::string wrapper = "\n#undef " + matrix + "\n" + returns + " bf2_mended(" + parameters + ")" +
+                          (function->semantic.empty() ? "" : " : " + function->semantic) + "\n{\n    float4x4 bf2_m = " + matrix + ";\n"
+                          "    float4 bf2_z = bf2_m._13_23_33_43, bf2_w = bf2_m._14_24_34_44;\n    bool bf2_r = dot(bf2_z.xyz, bf2_w.xyz) < 0;\n";
+    if (returns != "void") wrapper += "    " + returns + " bf2_o;\n";
+    wrapper += with("(float4)0") + "    float bf2_b = " + position + ".z;\n" + with("bf2_w") + "    float bf2_aw = " + position + ".z;\n" +
+               with("bf2_z") + "    float bf2_az = " + position + ".z;\n" + with("bf2_w - bf2_z") +
+               "    " + position + ".z = bf2_r ? (bf2_az - bf2_b) + (" + position + ".w - bf2_aw) : " + position + ".z;\n" +
+               (returns != "void" ? "    return bf2_o;\n}\n" : "}\n");
+    text.insert(global->end, "\nstatic float4x4 " + seen + ";\n#define " + matrix + " " + seen + "\n");
+    job.wrapper += wrapper;
+    job.entry = "bf2_mended";
     return true;
 }
 
