@@ -3482,3 +3482,13 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Applies to:** Server, and a client that hosts; all platforms.
 - **Retail clients:** Nothing changes: they fill the rest of the field with zeros.
 - **Source:** `Code/BF2/IO/Network/ProtocolLayer/NetServer.cpp`
+
+### Nobody joins the squad of those who have none
+
+- **Retail:** Squad 0 of a side is the list of its players without a squad. `JoinSquadEvent` lets a client join it like any other, and on a server
+  with bots `Squad::addToSquad` then asks whether the leader is a bot. Squad 0 has no leader: any client ends the server with this one event.
+- **OpenBF2:** The server drops the request, and `addToSquad` checks that there is a leader.
+- **Seen:** With made-up packets against a server built with AddressSanitizer.
+- **Applies to:** Server, and a client that hosts; all platforms.
+- **Retail clients:** They ask for squads 1 to 9. To be without a squad they send `LeaveSquadEvent`.
+- **Source:** `Code/BF2/Game/GameEvents/JoinSquadEvent.cpp`, `Code/BF2/Game/GameLogic/SquadManager/Squad.cpp`

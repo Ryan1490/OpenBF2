@@ -56,6 +56,11 @@ bool JoinSquadEvent::executeServer(int connectionId)
 
     // [CHOSEN, not recovered] Retail fix "Squad orders go to their own team only"
     // (docs/retail-fixes.md): whoever joins is told the orders of this squad.
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "Nobody joins the squad of those who have none": 0 is their list, without a
+    // leader. A player gets there with LeaveSquadEvent.
+    if (m_squadId == 0)
+        return true;
+
     if (squadManager
         && static_cast<ISquadManager*>(squadManager)->addToSquad(
                m_team, m_squadId, connectionId))                               // +0x30
