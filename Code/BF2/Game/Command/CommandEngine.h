@@ -18,6 +18,9 @@ void leaves();                              // this client has left the server
 
 // Where the game draws its small map, in parts of the screen, for what a page of ours writes over it. False: it has not for a while.
 void mapDrawn(float x, float y, float wide, float high);
+// What the game writes on that map itself while somebody jams it, in the language of the pages.
+const std::wstring& mapWord();
+void setMapWord(const std::wstring& word);
 bool mapDrawnAt(float& x, float& y, float& wide, float& high);
 
 } // namespace command

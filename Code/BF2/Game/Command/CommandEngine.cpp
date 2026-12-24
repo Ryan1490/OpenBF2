@@ -102,6 +102,10 @@ void mapDrawn(float x, float y, float wide, float high)
     s_mapAt = g_system ? g_system->getExactTime() : 0.0;
 }
 
+static std::wstring s_word;
+const std::wstring& mapWord() { return s_word; }
+void setMapWord(const std::wstring& word) { s_word = word; }
+
 bool mapDrawnAt(float& x, float& y, float& wide, float& high)
 {
     const double since = (g_system ? g_system->getExactTime() : 0.0) - s_mapAt;

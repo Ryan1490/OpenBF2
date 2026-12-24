@@ -2488,8 +2488,11 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
         }
     }
     // [CHOSEN, not recovered] docs/command-assets.md
+    // A mod's shader may move and bend all of its HUD, so nobody else knows where the map is on the screen: the word is written here, in the letters of the
+    // flags. A mod without them has it from our page, about where the map is.
+    const bool letters = m_fieldc64 && !hfe::command::mapWord().empty();
     const float all = hfe::hud::widescreen::width(system);
-    if (bounds->width > 1.0f && !m_expandedMap && all > 1.0f)
+    if (bounds->width > 1.0f && !m_expandedMap && all > 1.0f && !letters)
         hfe::command::mapDrawn(0.5f + bounds->x * whole.squeeze / all, 0.5f + bounds->y / 600.0f, bounds->width * whole.squeeze / all, bounds->height / 600.0f);
     if (hfe::command::state().jam.map && m_field6fc > 0.0f)
     {
@@ -2501,6 +2504,9 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             if (mask) quad.texture2 = mask;
             drawContextTexture(context, system, 0, &quad);
         });
+        const double time = hfe::g_system ? hfe::g_system->getExactTime() : 0.0;
+        if (letters)
+            drawWord(system, state, bounds, context, hfe::command::mapWord(), Color{1.0f, 0.71f, 0.33f, m_field6fc * static_cast<float>(0.8 + 0.2 * std::sin(time * 4.0))});
     }
     if (m_satelliteActive) drawSatellite(system, bounds, context);
     if (isMapFilterEnabled(41)
@@ -5158,6 +5164,32 @@ void Bf2MenuMapNode::drawSatellite(System* system, const Rect* bounds,
     colorQuad(&quad, &hfe::hud::mapAlertColors[0]);
     drawContextTexture(context, system, m_fielda90, &quad);
 }
+// [CHOSEN, not recovered] docs/command-assets.md. As drawControlPointLabels writes one of its names, in the middle.
+void Bf2MenuMapNode::drawWord(System* system, const NodeState* state, const Rect* bounds, RenderContext* context, const std::wstring& word, const Color& color)
+{
+    Bf2ColorEffect colorEffect(color.r, color.g, color.b, color.a);
+    Bf2EffectNode effectNode(nullptr, &colorEffect);
+    if (Effect* const effect = effectNode.getEffectForHud())
+        effect->setColor(color.r, color.g, color.b, color.a);
+    Bf2TextNode textNode(nullptr);
+    Bf2TransformNode transform(nullptr, 0, 0, 0, 0);
+    Bf2CenterAlignedStyle style(nullptr, static_cast<FontHandle>(m_fieldc64));
+    WstringData* const stringData = new WstringData(word.c_str(), "");
+    IntData* const typeData = new IntData(0, nullptr);
+    if (shouldUseSecondaryIconTexture()) style.setTexture(m_field928[1]);       // a shader that moves what has the mask of the map moves the word with it
+    transform.setChild(1, &effectNode);
+    effectNode.setChild(0, &textNode);
+    textNode.setStyleForHud(&style);
+    textNode.setStringDataForHud(stringData);
+    textNode.setTypeDataForHud(typeData);
+    transform.setPositionForHud(bounds->x + bounds->width * 0.5f + 350.0f, bounds->y + bounds->height * 0.5f + 295.0f);
+    transform.setSizeForHud(100.0f, 10.0f);
+    const Rect whole = {-400.0f, -300.0f, 800.0f, 600.0f, 0.0f};
+    transform.paint(system, state, &whole, bounds, context);
+    typeData->destroy();
+    stringData->destroy();
+}
+
 // The fourth argument is unused: retail clips every temporary text transform against the
 // map bounds passed as the third argument. The initial GameLogic/map query deliberately precedes
 // the zero-font return, and the later manager/data uses retain their shipped missing null guards.
