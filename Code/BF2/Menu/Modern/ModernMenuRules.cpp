@@ -404,7 +404,7 @@ void Rules::show(const MapCard* card, const std::string (&names)[2], int downTim
     {
         if (m_setup.bots && m_setup.rules[Brain] != OriginalBots)       // those have a commander of their own
             row(rows, "commander");
-        for (const char* one : { "commandRange", "lostFlag", "mateCameras", "plans" })
+        for (const char* one : { "commandRange", "lostFlag", "mateCameras", "jammer", "plans" })
             row(rows, one);
     }
     if (differs(m_rows, rows))

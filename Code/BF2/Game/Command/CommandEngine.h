@@ -16,6 +16,10 @@ void send(const Order& order);
 void received(const std::string& text);     // a kStateBlock
 void leaves();                              // this client has left the server
 
+// Where the game draws its small map, in parts of the screen, for what a page of ours writes over it. False: it has not for a while.
+void mapDrawn(float x, float y, float wide, float high);
+bool mapDrawnAt(float& x, float& y, float& wide, float& high);
+
 } // namespace command
 } // namespace hfe
 } // namespace dice

@@ -200,6 +200,26 @@ static void strikes()
     CHECK(beside(at(10, 5), at(0, 0), at(20, 0)) == 5.0f && beside(at(-3, 4), at(0, 0), at(20, 0)) == 5.0f && beside(at(3, 4), at(0, 0), at(0, 0)) == 5.0f);
 }
 
+static void flights()
+{
+    FlightFacts facts;
+    facts.takes = true;
+    facts.metres = 120.0f;
+    CHECK(lookWorth(facts) > 0.35f && blindWorth(facts) == 0.0f);            // nothing is known there: he looks
+    facts.known = 1;
+    CHECK(lookWorth(facts) > blindWorth(facts));
+    facts.known = 4;
+    CHECK(blindWorth(facts) > lookWorth(facts) && blindWorth(facts) > 0.35f);           // he knows enough: they shall know nothing
+    facts.metres = 300.0f;
+    CHECK(blindWorth(facts) == 0.0f);                       // it would be over before ours are there
+    facts.metres = 20.0f;
+    const float before = blindWorth(facts);
+    facts.engaged = true;
+    CHECK(blindWorth(facts) > before);
+    facts.known = 40;
+    CHECK(blindWorth(facts) <= 1.0f);
+}
+
 static void post()
 {
     PostFacts facts;
@@ -246,7 +266,8 @@ static void orders()
     static const char* const good[] = {"bot 217 take 120.5/153.2/-26.7", "bot 217 repair 4012", "bot 217 none", "bot 3 follow", "squad 4 hold 1.0/2.0/3.0",
                                        "stance all regroup", "stance 217 hold", "role 217 4", "role 217 free", "role all 0", "advice 12 yes", "advice 12 no",
                                        "first satellite", "keep 217 yes", "keep all no", "asset artillery 1.0/2.0/3.0", "asset scan",
-                                      "asset tomahawk 1.0/2.0/3.0", "asset tomahawk 1.0/2.0/3.0 1,0,2", "asset scan 2", "asset drone 1.0/2.0/3.0 0"};
+                                      "asset tomahawk 1.0/2.0/3.0", "asset tomahawk 1.0/2.0/3.0 1,0,2", "asset scan 2", "asset drone 1.0/2.0/3.0 0",
+                                      "asset jammer s3", "asset jammer s3 1,0,2"};
     for (std::size_t i = 0; i < sizeof(good) / sizeof(good[0]); ++i)
     {
         Order one, again;
@@ -256,7 +277,7 @@ static void orders()
     static const char* const bad[] = {"", "bot", "bot 217", "bot 217 take", "bot -4 take 1/2/3", "bot x take 1/2/3", "bot 217 take 1/2", "bot 217 take 1/2/3/4",
                                       "bot 217 take nan/2/3", "bot 217 take 1e9/2/3", "bot 217 fly 1/2/3", "bot 217 take 70000", "stance 217 dance", "role 217 7",
                                       "role 217 -1", "advice x yes", "advice 3 maybe", "first moon", "asset artillery", "asset Bomb! 1/2/3", "asset bomb", "asset bomb 1", "asset bomb 1/2/3 ,", "asset bomb 1/2/3 1,x", "asset bomb 1/2/3 9", "asset bomb 1/2/3 1,1,1,1,1",
-                                     "asset aname_that_is_far_too_long 1/2/3", "keep 1 perhaps", "lines 1 2 3",
+                                     "asset aname_that_is_far_too_long 1/2/3", "keep 1 perhaps", "lines 1 2 3", "asset jammer s0", "asset jammer s12 1", "asset jammer x3",
                                       "squad all take 1/2/3"};
     for (std::size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i)
     {
@@ -330,6 +351,22 @@ static void states()
     down.player = 7;
     down.seconds = 12;
     full.downs.push_back(down);
+    full.measured = true;
+    full.jam.map = full.jam.camera = true;
+    ZoneState zone;
+    zone.id = 7;
+    zone.x = -120;
+    zone.z = 340;
+    zone.radius = 100;
+    zone.left = 22;
+    zone.effect = "both";
+    zone.squad = 3;
+    full.zones.push_back(zone);
+    zone.other = true;
+    zone.left = -1;
+    zone.effect = "";
+    zone.squad = 0;
+    full.zones.push_back(zone);
     Refusal refusal;
     refusal.what = "squad";
     refusal.why = "rank";
@@ -340,9 +377,12 @@ static void states()
     CHECK(back.posts.size() == 1 && back.posts[0].health == 22 && back.squads[0].target == "our_satellite" && back.squads[0].why == "-");
     CHECK(back.bots[0].player == 217 && back.advice[0].left == 40 && back.refusals[0].why == "rank" && back.assist == 3 && back.botCommands);
     CHECK(back.owns.size() == 2 && back.owns[0].asset == 5 && back.owns[0].charges == 2 && back.owns[0].why == "cooldown" && back.owns[1].charges == -1 && back.owns[1].why.empty());
+    CHECK(back.measured && back.jam.map && !back.jam.lock && back.jam.camera && back.zones.size() == 2);
+    CHECK(!back.zones[0].other && back.zones[0].x == -120 && back.zones[0].left == 22 && back.zones[0].effect == "both" && back.zones[0].squad == 3);
+    CHECK(back.zones[1].other && back.zones[1].left == -1 && back.zones[1].effect.empty());
     CHECK(!read(std::string("hello"), back) && back.speaks);                // no state: nothing changes
     CHECK(read(text + "weather rain 4\nsquad x\nasset moon 1 2 3\nbot 5\n", back) && write(back) == text);     // from a newer server, or garbled
-    CHECK(read(std::string("v 2\n"), back) && back.speaks && back.posts.empty());
+    CHECK(read(std::string("v 2\n"), back) && back.speaks && back.posts.empty() && !back.jam.map && back.zones.empty() && !back.measured);
 }
 
 int main()
@@ -352,6 +392,7 @@ int main()
     plans();
     endings();
     strikes();
+    flights();
     post();
     orders();
     states();

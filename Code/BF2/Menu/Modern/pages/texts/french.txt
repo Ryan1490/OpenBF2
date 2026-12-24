@@ -571,6 +571,20 @@ command.lost.crate | indisponible
 command.lost.own | installation détruite
 command.why.few | pas assez de joueurs
 command.why.empty | plus aucun
+command.why.busy | remorque prise, encore #
+command.asset.jammer | Brouilleur
+command.jammer.hint | un lieu, ou une escouade à suivre
+command.whereOrSquad | un lieu, ou une escouade à suivre
+command.along | suit l'escouade #
+command.costAlong | en suivant une escouade : #
+command.foe | brouillage ennemi, vers ici
+jam.map | Cartes brouillées
+jam.lock | Missiles brouillés
+jam.both | Cartes et missiles brouillés
+jam.cover | Alliés protégés des missiles
+jam.decoys | Leurres
+jam.told.map | BROUILLÉ
+jam.told.lock | VERROUILLAGE BROUILLÉ
 command.charges | reste #
 command.cost | Recharge après ce tir : #
 dial.shells | Obus
@@ -580,6 +594,25 @@ dial.duration | Durée (s)
 dial.count | Nombre
 dial.height | Hauteur (m)
 dial.kind | Type
+dial.effect | Brouille
+dial.targets | Vise
+dial.share | Pour
+dial.measure | Mesure
+notch.map | carte
+notch.lock | missiles
+notch.both | les deux
+notch.cover | protéger
+notch.decoys | leurres
+notch.all | tous
+notch.foot | à pied
+notch.ground | véhicules
+notch.air | air
+notch.sea | bateaux
+notch.team | le camp
+notch.squad | l'escouade
+notch.commander | moi
+notch.radar | radar
+notch.original | d'origine
 command.sites | INSTALLATIONS
 command.post.guns | Canons
 command.post.satellite | Antenne
@@ -786,6 +819,7 @@ order.destroy | Détruire
 order.repair | Réparer
 order.artillery | Artillerie
 order.drone | Drone
+order.jam | Brouilleur
 order.crate | Ravitaillement
 order.vehicle | Véhicule
 order.ready | prêt
@@ -1475,6 +1509,10 @@ rule.mateCameras.about | Pour le commandant, et pour qui attend de revenir dans 
 rule.mateCameras0 | Avec l'antenne
 rule.mateCameras1 | Toujours
 rule.mateCameras2 | Jamais
+rule.jammer | Drone brouilleur
+rule.jammer.about | Pour le commandant, sauf si le mod en décide autrement. Il part de la remorque du drone : carte des ennemis, missiles, protection ou leurres.
+rule.jammer0 | Interdit
+rule.jammer1 | Permis
 rule.damageNumbers | Nombre des dégâts
 rule.damageNumbers.about | Celui qui touche voit combien il a fait, donc un peu de la vie de l'ennemi.
 rule.freeCamera | Caméra libre

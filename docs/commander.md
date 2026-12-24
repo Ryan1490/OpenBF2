@@ -85,10 +85,14 @@ shows, and the bots neither use nor repair it meanwhile.
 
 ## The rules of a match
 
-The tab *Commander* of the page *Create a match* has `openbf2.command.range`, `openbf2.command.lostFlag`, `openbf2.command.cameras` ([cameras](cameras.md)) and `openbf2.command.plans` ([the plan](battle-plan.md)).
+The tab *Commander* of the page *Create a match* has `openbf2.command.range`, `openbf2.command.lostFlag`, `openbf2.command.cameras` ([cameras](cameras.md)), `openbf2.command.jammer` ([the jammer](command-assets.md)) and `openbf2.command.plans` ([the plan](battle-plan.md)).
 A mod or a level writes the same lines in any `.con` that the server reads.
 
 ## The enemies on it
 
 `Bf2MenuMapNode::seen` lists those that the original map would show, by its own marks: spotted by radio, by the turning line of the drone, by the scan. The original looks at the drone and at the scan while it draws its
-map, so this has to be asked with every picture while the page covers it. Nothing is shown here that is not on that map.
+map, so this has to be asked with every picture while the page covers it. Nothing is shown here that is not on that map. What the server measures, for his drone or for a radar, comes from `radar::visible` and is a dot
+without a name: the client does not know who it is.
+
+A circle of his own that jams is yellow, with what it does, how long still and whom it goes along with; about where the enemy jams is red. While somebody jams his own map there is snow over it and no enemy on it
+([assets](command-assets.md#the-jammer)).

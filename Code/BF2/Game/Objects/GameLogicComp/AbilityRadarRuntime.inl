@@ -130,6 +130,13 @@ struct Registry
     double last = -1;
     unsigned rayStart = 0;
     bool warnedBudget = false;
+    // [CHOSEN, not recovered] docs/ability-radar.md, Missions.
+    struct Flight { Mission mission; Settings cfg; Source source; };
+    std::map<unsigned, Flight> flights;
+    unsigned flight = 0;
+    std::map<unsigned, unsigned> ghosts; // their keys are like those of anybody else
+    std::map<unsigned, Sample> ghostShown;
+    Jams jams;
 };
 Registry& registry() { static Registry state; return state; }
 
@@ -205,17 +212,17 @@ bool usable(const Vec3& p)
 
 #include "AbilityRadarEnvironment.inl"
 
-void scan(Source& s, Settings& cfg, IObject* antenna, const Grid& grid, double now, unsigned& budget)
+// `antenna`: none for a mission. Its `eye` is where the visibility rays begin.
+void scan(Source& s, Settings& cfg, IObject* antenna, const Vec3 pos, const Vec3 eye, const float* m, const double radius,
+          const Grid& grid, double now, unsigned& budget)
 {
     const Policy& p = cfg.policy;
     const double elapsed = now - s.cycle.since - p.startup;
     const double before = s.cycle.previous;
     s.cycle.previous = elapsed;
-    const Vec3& pos = antenna->getAbsolutePosition();
     if (!usable(pos)) return;
-    const auto& m = antenna->getAbsoluteTransformation().m;
-    const double radius = s.model->getRadarRadius() * (s.damaged ? p.damagedRange : 1.);
     if (!(radius > 0)) return;
+    const auto hides = registry().jams.hides;
     const bool spherical = p.spherical();
     std::vector<const Target*> checks;
     auto record = [&](const Target& t) {
@@ -243,6 +250,7 @@ void scan(Source& s, Settings& cfg, IObject* antenna, const Grid& grid, double n
             const double up = x*m[4] + y*m[5] + z*m[6];
             const double front = x*m[8] + y*m[9] + z*m[10];
             if (!p.illuminated(right, up, front, elapsed, before, s.damaged)) continue;
+            if (hides && hides(s.cycle.team, {q.x, q.y, q.z}, antenna ? static_cast<float>(std::sqrt(x*x + y*y + z*z)) : -1.f)) continue;
             if (p.occlusion == Occlusion::None) record(t);
             else checks.push_back(&t);
         }
@@ -259,9 +267,35 @@ void scan(Source& s, Settings& cfg, IObject* antenna, const Grid& grid, double n
     for (unsigned i=0; i<steps; ++i)
     {
         const Target& t = *checks[(s.nextRay+i)%count];
-        if (unobstructed(antenna, t, cfg)) record(t);
+        if (unobstructed(eye, antenna, t, cfg)) record(t);
     }
     s.nextRay = (s.nextRay+steps)%count;
+}
+void scan(Source& s, Settings& cfg, IObject* antenna, const Grid& grid, double now, unsigned& budget)
+{
+    const Vec3 pos = antenna->getAbsolutePosition();
+    scan(s, cfg, antenna, pos, pos, antenna->getAbsoluteTransformation().m,
+         s.model->getRadarRadius() * (s.damaged ? cfg.policy.damagedRange : 1.), grid, now, budget);
+}
+
+template<class Alive> void forgetOld(Source& s, const Policy& p, int team, const Alive& alive, bool measure, double now)
+{
+    for (auto it = s.contacts.begin(); it != s.contacts.end(); )
+    {
+        auto target = alive.find(it->first);
+        if (target == alive.end() || target->second.key != it->second.key || target->second.team == team ||
+            (p.memory ? it->second.until <= now : measure))
+            it = s.contacts.erase(it);
+        else ++it;
+    }
+}
+void addTo(Tracks& result, const Tracks& contacts)
+{
+    for (const auto& track : contacts)
+    {
+        auto old = result.find(track.first);
+        if (old == result.end() || track.second.time > old->second.time) result[track.first] = track.second;
+    }
 }
 
 } // anonymous
@@ -300,6 +334,55 @@ std::string script(AbilityGLCompTemplate* model)
 }
 void forget(AbilityGLCompTemplate* model) { registry().settings.erase(model); }
 void setBotReader(BotReader reader) { registry().reader = reader; }
+void setJams(const Jams& jams) { registry().jams = jams; }
+
+Sort sortOf(IObject* root)
+{
+    if (!root) return OnLand;
+    if (root->queryInterface(IID_ISoldier)) return OnFoot;
+    const auto* model = Layout::objectTemplate(root);
+    switch (model ? vehicleKind(model) : Unknown)
+    {
+    case Infantry: return OnFoot;
+    case Helicopter: case Aircraft: case Drone: case AirOther: return InTheAir;
+    case Boat: case Ship: case SeaOther: return AtSea;
+    default: return OnLand;
+    }
+}
+
+unsigned beginMission(const Mission& mission, const std::vector<std::pair<std::string, std::string>>& settings)
+{
+    if (mission.team <= 0 || !(mission.radius > 0)) return 0;
+    Registry& r = registry();
+    Registry::Flight flight;
+    flight.mission = mission;
+    Policy& p = flight.cfg.policy;
+    // As the drone of the game shows them: a beam that turns by four radians a second.
+    p.share = Team;
+    p.period = 1.5708;
+    p.memory = 1.5;
+    p.configure("radarTargets", "vehicles infantry stationaryweapon");
+    for (const auto& line : settings)
+        if (!p.configure(line.first, line.second))
+            std::fprintf(stderr, "Ability.%s %s: no such setting for a mission, skipped\n", line.first.c_str(), line.second.c_str());
+    flight.source.camp = mission.team;
+    r.flights[++r.flight] = flight;
+    return r.flight;
+}
+void moveMission(unsigned number, const Point& at)
+{
+    auto it = registry().flights.find(number);
+    if (it != registry().flights.end()) it->second.mission.at = at;
+}
+void endMission(unsigned number) { registry().flights.erase(number); }
+void missionSees(unsigned number, std::vector<Seen>& all)
+{
+    all.clear();
+    auto it = registry().flights.find(number);
+    if (it == registry().flights.end()) return;
+    for (const auto& contact : it->second.source.contacts)
+        all.push_back({contact.first, contact.second.position, contact.second.time, contact.second.kind == Infantry});
+}
 
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#18. No enumeration, position
 // disclosure or link from a track key to an object. Simulation thread only.
@@ -466,6 +549,15 @@ void updateLoops()
 
 #include "AbilityRadarLink.inl"
 
+bool delivered(int player)
+{
+    auto* const local = playerManager ? playerManager->getLocalHumanPlayer() : nullptr;
+    if (local && local->getId() == player) return view().initialized;
+    auto it = peers().find(player);
+    return it != peers().end() && it->second.session && it->second.delivered;
+}
+
+
 void lostPlayer(IPlayer* player)
 {
     if (!player) return;
@@ -479,6 +571,9 @@ void shutdown()
     Registry& r = registry();
     for (auto& entry : r.sources) playLoop(entry.second, false);
     r.sources.clear();
+    r.flights.clear();
+    r.ghosts.clear();
+    r.ghostShown.clear();
     r.identities.clear();
     r.reader = nullptr;
     r.components.clear();
@@ -498,8 +593,13 @@ void shutdown()
 void simulate()
 {
     Registry& r = registry();
-    if (!playerManager || (r.sources.empty() && peers().empty() && !view().initialized && !r.reader)) return;
-    if (r.sources.empty())
+    if (!playerManager) return;
+    std::vector<Ghost> phantoms[2];
+    if (r.jams.ghosts)
+        for (int team = 1; team <= 2; ++team) r.jams.ghosts(team, phantoms[team-1]);
+    const bool nothing = r.sources.empty() && r.flights.empty() && phantoms[0].empty() && phantoms[1].empty();
+    if (nothing && peers().empty() && !view().initialized && !r.reader) return;
+    if (nothing)
     {
         r.identities.clear();
         if (r.reader)
@@ -649,14 +749,7 @@ void simulate()
         if (!active) s.contacts.clear();
         if (!eligible || team <= 0) continue;
 
-        for (auto it = s.contacts.begin(); it != s.contacts.end(); )
-        {
-            auto target = alive.find(it->first);
-            if (target == alive.end() || target->second.key != it->second.key || target->second.team == team ||
-                (p.memory ? it->second.until <= now : measure))
-                it = s.contacts.erase(it);
-            else ++it;
-        }
+        forgetOld(s, p, team, alive, measure, now);
         if (active && measure)
         {
             // Resume at the first unserved source without reordering channels.
@@ -686,20 +779,63 @@ void simulate()
                 Feed& feed = feeds[v.first];
                 if (seat && root == user.root && Layout::objectTemplate(o) && feed.channels.size() < 4)
                 {
+                    static const Tracks silence;
                     feed.channels.push_back({Layout::objectTemplate(o)->getId(), seat->getPcoId(),
-                        s.cycle.since, o == root, active, &s.contacts, s.damaged});
+                        s.cycle.since, o == root, active, r.jams.deaf && r.jams.deaf(player) ? &silence : &s.contacts, s.damaged});
                     continue;
                 }
                 result = &feed.shared;
             }
             else result = &filtered[v.first];
-            for (const auto& track : s.contacts)
-            {
-                auto old = result->find(track.first);
-                if (old == result->end() || track.second.time > old->second.time) (*result)[track.first] = track.second;
-            }
+            if (!r.jams.deaf || !r.jams.deaf(player)) addTo(*result, s.contacts);
         }
     }
+    // [CHOSEN, not recovered] docs/ability-radar.md, Missions.
+    static const float level[16] = {1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1};
+    for (auto it = r.flights.begin(); it != r.flights.end(); )
+    {
+        Registry::Flight& flight = it->second;
+        const Mission& mission = flight.mission;
+        if (now >= mission.until) { it = r.flights.erase(it); continue; }
+        Source& s = flight.source;
+        const Policy& p = flight.cfg.policy;
+        const bool active = s.cycle.active(p, mission.team, true, now);
+        forgetOld(s, p, mission.team, alive, measure, now);
+        if (active && measure)
+        {
+            const Vec3 pos = {mission.at.x, mission.at.y, mission.at.z}, eye = {pos.x, pos.y + mission.height, pos.z};
+            scan(s, flight.cfg, nullptr, pos, eye, level, mission.radius, grid, now, budget);
+        }
+        for (const auto& v : viewers)
+        {
+            IPlayer* player = v.second.player;
+            if (player->getTeam() != mission.team || (player->getIsAIPlayer() && !r.reader)) continue;
+            // Whoever commands has sent it up. None but he, the squad that it goes along with, or everybody.
+            if (!player->getIsCommander() && p.share != Team && !(p.share == Squad && mission.squad > 0 && player->getSquadId() == mission.squad)) continue;
+            Tracks& result = player->getIsAIPlayer() ? filtered[v.first] : feeds[v.first].shared;
+            if (!r.jams.deaf || !r.jams.deaf(player)) addTo(result, s.contacts);
+        }
+        ++it;
+    }
+    for (const auto& v : viewers)
+    {
+        IPlayer* player = v.second.player;
+        const int team = player->getTeam();
+        if (team < 1 || team > 2 || player->getIsAIPlayer() || phantoms[team-1].empty()) continue;
+        Tracks& result = feeds[v.first].shared;
+        if (r.jams.deaf && r.jams.deaf(player)) continue;
+        for (const Ghost& one : phantoms[team-1])
+        {
+            unsigned& key = r.ghosts[one.number];
+            if (!key) key = ++r.generation;
+            // Shown as often as a drone shows somebody, each at another moment.
+            const double turn = std::fmod(now + .31*(one.number % 5u), 1.5708), time = now - turn;
+            Sample& shown = r.ghostShown[one.number];
+            if (shown.key != key || shown.time < time - .01) shown = {one.at, time, time + 1.5, key, Infantry, 0u};
+            if (shown.expiry() > now) result[0x80000000u | one.number] = shown;
+        }
+    }
+    if (phantoms[0].empty() && phantoms[1].empty()) { r.ghosts.clear(); r.ghostShown.clear(); }
     if (measure) r.rayStart = resume;
     if (r.reader)
     {
@@ -739,6 +875,7 @@ bool simulateFrame(bool playing)
                 if (item.second.launched) item.second.ended = true;
             }
             r.identities.clear();
+            r.flights.clear();
             r.last = -1;
             peers().clear();
             resetView();

@@ -54,7 +54,12 @@
 #include "../Scene/Object/ObjectPredicator.h"
 #include "../Core/EventManager.h"
 #include "../Core/StringUtil.h"
+#include "../Core/ClassManager.h"
+#include "../GeomMisc/MenuRend/HudScreenFit.h"
+#include "HudWidescreen.h"
+#include "../Core/System.h"
 #include "../Game/HudInformationLayer.h"
+#include "../Game/Command/CommandEngine.h"            // [CHOSEN, not recovered] docs/command-assets.md
 #include "../Game/Main/BF2ClientSeams.h"
 #include "../External/BFMeme/System.h"
 #include "../External/BFMeme/Data.h"
@@ -2149,6 +2154,36 @@ static void submitMapIcon(hfe::Vec2 position, float rotation, hfe::Vec2 size,
     drawContextTexture(context, system, texture, &quad);
 }
 
+// [CHOSEN, not recovered] docs/ability-radar.md. What comes to him without artwork of its own looks like what the drone of the original game showed: the sign of
+// its class, and for a man the dot of the satellite, for nobody knows which way he looks.
+static TextureHandle usualMark(hfe::world::radar::Kind kind, TextureHandle dot)
+{
+    using namespace hfe::world;
+    const int type = kind == radar::Tank || kind == radar::Artillery ? 0 : kind == radar::LightVehicle ? 1 : kind == radar::APC ? 3 : kind == radar::Aircraft || kind == radar::Drone ? 5
+                   : kind == radar::MobileAA ? 20 : kind == radar::Boat || kind == radar::Ship ? 21 : kind == radar::Helicopter ? 23 : -1;
+    const TextureHandle sign = type < 0 ? 0 : hfe::hudManager->getVehicleTypeIcon(type);
+    return sign ? sign : dot;
+}
+
+// [CHOSEN, not recovered] docs/command-assets.md. What he sees of his map where the enemy jams it: a veil, streaks that jump and two lines that wander. It hides nothing
+// that he could have had: the server has not told him.
+template<class Put> static void paintSnow(double time, float shown, const Put& put)
+{
+    unsigned int lot = static_cast<unsigned int>(time * 14.0) * 2654435761u + 12345u;
+    const auto next = [&lot]() { lot = lot * 1664525u + 1013904223u; return static_cast<float>((lot >> 8) & 0xFFFFu) / 65535.0f; };
+    put(0.0f, 0.0f, 1.0f, 1.0f, Color{0.04f, 0.05f, 0.07f, 0.72f * shown});
+    for (int i = 0; i < 280; ++i)
+    {
+        const float x = next(), y = next(), wide = 0.02f + 0.09f * next() * next(), light = 0.45f + 0.55f * next();
+        put(x - 0.5f * wide, y, wide, 0.0075f, Color{light, light, light, (0.35f + 0.5f * next()) * shown});
+    }
+    for (int i = 0; i < 2; ++i)
+    {
+        const double at = time * (i ? 0.31 : 0.47) + 0.4 * i;
+        put(0.0f, static_cast<float>(at - std::floor(at)), 1.0f, 0.012f, Color{0.75f, 0.78f, 0.8f, 0.45f * shown});
+    }
+}
+
 // 7746E0, virtual +124. [INFERRED] void return/name.
 // BF2.exe 0x007746E0
 void Bf2MenuMapNode::paintMapIcon(hfe::Vec2 position, float rotation,
@@ -2184,10 +2219,46 @@ void Bf2MenuMapNode::paintMapIcons(System* system, const Rect* adjusted,
 // 784A80, all 1,947 bytes. Every short-circuit and repeated virtual query is
 // retained; in particular, filter results are never cached across phases.
 // BF2.exe 0x00784A80
+// [CHOSEN, not recovered] docs/widescreen-hud.md. The map goes along with the edge of the screen as one piece: each mark on it is a quad of its own, and one on the
+// other side of the line where that begins stayed behind, beside the map. Here all of them stay where they are put, and the map itself is moved.
+namespace {
+class OnePiece
+{
+public:
+    OnePiece(const Rect*& bounds, const Rect*& clip) : m_plain(0), m_bounds(*bounds)
+    {
+        hfe::IBase* const drawer = hfe::classManager ? hfe::classManager->getSingleton(std::string("QuadDrawer")) : 0;
+        hfe::geom::screenfit::Plain* const plain = drawer ? static_cast<hfe::geom::screenfit::Plain*>(drawer->queryInterface(hfe::geom::screenfit::kPlainQuery)) : 0;
+        squeeze = plain ? plain->squeeze : 1.0f;
+        if (!plain || plain->on || !plain->fit || plain->fit->covers(bounds->x, bounds->x + bounds->width)) return;
+        const float by = plain->fit->shift(bounds->x, bounds->x + bounds->width);
+        m_bounds.x += by;
+        bounds = &m_bounds;
+        if (clip) {
+            m_clip = *clip;
+            m_clip.x += by;
+            clip = &m_clip;
+        }
+        plain->on = true;
+        m_plain = plain;
+    }
+    ~OnePiece() { if (m_plain) m_plain->on = false; }
+
+    float squeeze;                              // what the shader of the mod multiplies all widths with
+
+private:
+    OnePiece(const OnePiece&);
+    OnePiece& operator=(const OnePiece&);
+    hfe::geom::screenfit::Plain* m_plain;
+    Rect m_bounds, m_clip;
+};
+}
+
 void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
                                const Rect* bounds, const Rect* clip,
                                RenderContext* context)
 {
+    const OnePiece whole(bounds, clip);
     int defaultWorldZ = 0;
     int defaultWorldX = 0;
     {
@@ -2382,7 +2453,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             const auto& point = mark.pos;
             hfe::Vec2 pos;
             projectWorldPosition(hfe::Vec3{point.x, point.y, point.z}, &pos);
-            const auto texture = radarArt::contact(system, art, mark.kind, 0);
+            const auto texture = radarArt::contact(system, art, mark.kind, style ? 0 : usualMark(mark.kind, m_fielda94));
             const float flash = radarArt::flash(art, mark, radarTime);
             if (const auto glow = radarArt::layer(system, art, "contactglow"))
             {
@@ -2415,6 +2486,21 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
                 draw(side, { 1.f, .32f + .38f*flash, .06f, alpha });
             }
         }
+    }
+    // [CHOSEN, not recovered] docs/command-assets.md
+    const float all = hfe::hud::widescreen::width(system);
+    if (bounds->width > 1.0f && !m_expandedMap && all > 1.0f)
+        hfe::command::mapDrawn(0.5f + bounds->x * whole.squeeze / all, 0.5f + bounds->y / 600.0f, bounds->width * whole.squeeze / all, bounds->height / 600.0f);
+    if (hfe::command::state().jam.map && m_field6fc > 0.0f)
+    {
+        const TextureHandle mask = shouldUseSecondaryIconTexture() ? m_field928[1] : 0;
+        paintSnow(hfe::g_system ? hfe::g_system->getExactTime() : 0.0, m_field6fc, [&](float x, float y, float wide, float high, const Color& color) {
+            const Rect there = {bounds->x + x * bounds->width, bounds->y + y * bounds->height, wide * bounds->width, (std::max)(1.0f, high * bounds->height), 0.0f};
+            Quad quad(&there, bounds);
+            colorQuad(&quad, &color);
+            if (mask) quad.texture2 = mask;
+            drawContextTexture(context, system, 0, &quad);
+        });
     }
     if (m_satelliteActive) drawSatellite(system, bounds, context);
     if (isMapFilterEnabled(41)
@@ -3280,6 +3366,8 @@ void Bf2MenuMapNode::updateUavTarget(hfe::world::IObject* object,
     for (std::map<unsigned int, hfe::world::IObject*>::iterator it =
              m_uavObjects.begin(); it != m_uavObjects.end(); ++it) {
         if (it->first == 0xffffffffu) {
+            // [CHOSEN, not recovered] docs/ability-radar.md: the server measures what this drone sees, and its marks are drawn with those of the radars.
+            if (hfe::command::state().measured) continue;
             sourcePosition = m_uavPosition;
             radius = m_uavRadius;
         } else if (it->second) {

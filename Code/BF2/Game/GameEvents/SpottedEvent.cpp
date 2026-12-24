@@ -9,6 +9,9 @@
 #include "../../AI/AIInterface/AIInstance.h"     // aiInstance()->isBotsGame()  (ds:0x8AC37F8)
 #include "../../Core/EventManager.h"             // eventManager->postEvent
 #include "../../IO/BitStream.h"                  // readBits / writeBits
+#include "../Command/Flights.h"                  // [CHOSEN, not recovered] docs/command-assets.md
+#include "../Objects/IPlayer.h"
+#include "../../Scene/Object/PlayerManager.h"
 #include "../Main/Game.h"                        // isDedicated() - the client-only HUD post (BF2.exe 0x440510)
 
 namespace dice {
@@ -79,6 +82,21 @@ bool SpottedEvent::executeServer(int connectionId)
                 eventManager->postEvent(ECAI, NOTIFY_AI_SPOTTED, &note, 0.0f);   // +0x14
             }
         }
+    }
+
+    // [CHOSEN, not recovered] docs/command-assets.md. An enemy (43; the others are calls for help): whoever stands where his map is jammed does not hear of him.
+    if (m_hudEventId == 43 && command::jams())
+    {
+        const std::list<world::IPlayer*> all = world::playerManager->getPlayers();
+        for (std::list<world::IPlayer*>::const_iterator it = all.begin(); it != all.end(); ++it)
+            if (!(*it)->getIsAIPlayer() && (*it)->getId() != 255 && !command::mapJammed(**it))
+                game->sendGameEventIfPlaying((*it)->getId(), new PostRemoteEvent(ECHud, 43u, false, &m_spotterVehicleNetId, 24, 0.0f));
+#if !DEDICATED
+        world::IPlayer* const local = world::playerManager->getLocalHumanPlayer();
+        if (!isDedicated() && (!local || !command::mapJammed(*local)))
+            eventManager->postEvent(ECHud, 43u, &m_spotterVehicleNetId, 0.0f);
+#endif
+        return true;
     }
 
     PostRemoteEvent* broadcast = new PostRemoteEvent(

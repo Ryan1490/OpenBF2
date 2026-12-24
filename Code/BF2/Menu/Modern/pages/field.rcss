@@ -16,6 +16,11 @@ body.field { pointer-events: none; background-color: transparent; }
 .downKey { min-width: 20dp; padding: 1dp 9dp 3dp 9dp; border-radius: 6dp; border: 1dp $tint/90; font-weight: bold; text-align: center; color: $strong; }
 .downGive { margin: 0 14dp 0 10dp; }
 #roam { position: absolute; left: 0; right: 0; bottom: 5%; display: flex; justify-content: center; align-items: center; font-size: 15dp; line-height: 20dp; color: $strong; font-effect: glow( 0dp 3dp $veil/ff ); }
+.jam { position: absolute; width: 0; height: 0; animation: 0.9s sine-in-out infinite alternate jamBlinks; }
+.jam div { position: absolute; left: -110dp; top: -15dp; width: 220dp; height: 28dp; line-height: 27dp; text-align: center; font-size: 17dp; font-weight: bold; color: $warn; font-effect: outline( 2dp $veil/ff ); }
+.jam.lock { left: 50%; top: 66%; }
+.jam.lock div { left: -150dp; width: 300dp; border-radius: 8dp; border: 2dp $warn; background-color: $panel/dc; font-effect: none; }
+@keyframes jamBlinks { from { opacity: 1; } to { opacity: 0.55; } }
 #roam .downKey { background-color: $panel/c0; }
 .roamDoes { margin: 0 26dp 0 10dp; white-space: nowrap; }
 /* docs/combat.md: small, white, and gone in a moment */

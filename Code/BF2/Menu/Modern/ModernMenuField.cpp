@@ -172,6 +172,10 @@ bool Field::start()
     model.Bind("fieldSays", &m_says);
     model.Bind("fieldDown", &m_down);
     model.Bind("fieldRoams", &m_roams);
+    model.Bind("jamMap", &m_jamMap);
+    model.Bind("jamLock", &m_jamLock);
+    model.Bind("jamLeft", &m_jamLeft);
+    model.Bind("jamTop", &m_jamTop);
     model.Bind("downLeft", &m_left);
     model.Bind("downPart", &m_part);
     model.Bind("downMedic", &m_medic);
@@ -598,6 +602,13 @@ void Field::look()
     const auto percent = [](double part) { return Rml::String(std::to_string(static_cast<int>(1000.0 * std::max(0.0, std::min(1.0, part)) + 0.5) / 10.0).substr(0, 5) + "%"); };
     put(m_down, now.down, "fieldDown");
     put(m_roams, now.roams, "fieldRoams");
+    put(m_jamMap, now.jamMap, "jamMap");
+    put(m_jamLock, now.jamLock, "jamLock");
+    if (now.jamMap)
+    {
+        put(m_jamLeft, percent(now.mapX), "jamLeft");
+        put(m_jamTop, percent(now.mapY), "jamTop");
+    }
     if (now.roams)
         put(m_giveKey, Rml::String(now.key), "downKey");
     if (now.down)
@@ -609,7 +620,7 @@ void Field::look()
         put(m_gives, percent(now.gives), "downGives");
     }
     tellKiller(now.killer);
-    m_shown = !mates.empty() || !says.empty() || now.down || now.roams || now.killer.shown;
+    m_shown = !mates.empty() || !says.empty() || now.down || now.roams || now.killer.shown || now.jamMap || now.jamLock;
     m_moves = !says.empty() || now.down;
     for (const ShownComrade& mate : mates)
         m_moves = m_moves || mate.talks;

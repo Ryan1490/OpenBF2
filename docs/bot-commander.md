@@ -57,7 +57,9 @@ player can accept it or not. The shipped strategy keeps the spawn points and giv
 | Asset | When |
 |---|---|
 | Artillery | on enemies known at a flag that is not ours, `Command.strike`; never within `Command.safe` metres of one of ours, nor of where a squad of ours will be before the last shell; at most every `Command.guns` seconds |
-| Drone | over the place that is about to be attacked and of which the least is known |
+| Drone, and any other that looks | over the place that is about to be attacked and of which the least is known |
+| Jammer | over that place instead once two of them are known there and ours are within 170 m; over one of ours whom a missile has found; decoys far from an attack, one time in four; `Command.jams` seconds apart, -1: never |
+| Strikes and drops of a mod | see [the assets](command-assets.md#bots) |
 | Scan | every `Command.scan` seconds; what only he sees he tells the nearest squad, once |
 | Crate, vehicle | when a squad asks: hurt, or far to go on foot with nothing to drive |
 
@@ -119,13 +121,16 @@ A client only writes to a server that has spoken, so never to a retail one.
 | `bot <player> <stance> <kit> <mission> <state>` | the leader |
 | `advice <n> <squad> <mission> <target> <why> <seconds left>`, `repair <post> <player> <metres> <seconds>` | the commander |
 | `down <player> <seconds>` | his squad, the commander |
+| `measured 1` | whoever gets what the drone sees as measurements ([radar](ability-radar.md#missions)) |
+| `jam <map> <lock> <picture>` | whoever is jammed: 1 for what does not work now |
+| `zone <n> own\|other <x> <z> <radius> <seconds> <effect> <squad>` | the side whose it is; `other`, about where it is, the commander of the other one |
 | `refused <what> <why>` | whoever asked |
 
 | Line, client to server | Who may |
 |---|---|
 | `squad <n> move\|take\|hold\|destroy\|repair\|none <x/y/z or object>` | the commander; a leader for his own |
 | `bot <player> ...` the same, `stance <player\|all> ...`, `role <player\|all> <0..6\|free>`, `keep <player\|all> yes\|no` | the leader |
-| `advice <n> yes\|no`, `first <guns\|satellite\|uav>`, `asset <name> <x/y/z>` | the commander |
+| `advice <n> yes\|no`, `first <guns\|satellite\|uav>`, `asset <name> <x/y/z or s and a squad> [<notches>]` | the commander |
 
 The server judges each line: side, rank, squad, inside the combat area, eight in a row and four a second. An object has to
 be an installation: the place of anything that moves may be unknown to the team.

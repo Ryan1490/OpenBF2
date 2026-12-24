@@ -341,6 +341,64 @@ void judged()
     check(limited(of(five, "vehicle"), none, here, AssetAnswer()).why == std::string("none"), "what it does not have it does not get");
 }
 
+// What flies: a drone that looks, and one that jams.
+void flying()
+{
+    AssetBook book;
+    book.read(jammerText(), "the engine");
+    book.read("commandAsset.create eye recon\ncommandAsset.object my_eye\ncommandAsset.targets foot air\ncommandAsset.share commander\ncommandAsset.radar radarDetectProne 0\n"
+              "commandAsset.radar radarMode Continuous\ncommandAsset.follow 2\ncommandAsset.edit drone\ncommandAsset.measure original\n", "Command/a.con");
+    const std::vector<std::string> said = book.finish();
+    for (const std::string& line : said)
+        std::printf("  %s\n", line.c_str());
+    check(said.empty(), "nothing is wrong with what flies");
+    const AssetSheet& jammer = of(book, "jammer");
+    const std::vector<int> none, chosen = { 3, 2, 2, 0 };
+    check(jammer.kind == KindJam && jammer.needs == "uav" && jammer.group == "uav" && of(book, "drone").group == "uav" && of(book, "scan").group.empty(), "one trailer, one drone in the air");
+    check(wordOf(jammer, none, "effect", "") == "both" && wordOf(jammer, chosen, "effect", "") == "cover" && wordOf(jammer, chosen, "targets", "") == "ground", "its dials have words");
+    check(near(valueOf(jammer, none, "radius", 0.0f), 100.0f) && near(valueOf(jammer, chosen, "radius", 0.0f), 150.0f) && near(valueOf(jammer, chosen, "duration", 0.0f), 20.0f), "and numbers");
+    check(near(reloadOf(jammer, none, 60.0f), 96.0f), "a minute, and more for map and missiles together");
+    check(near(reloadOf(jammer, none, 60.0f, 0.0f, jammer.follow), 144.0f), "longer if it goes along with a squad");
+    const AssetSheet& eye = of(book, "eye");
+    check(eye.kind == KindRecon && eye.object[1] == "my_eye" && eye.targets == "foot-air" && eye.share == "commander" && eye.radar.size() == 2 && eye.radar[1].second == "Continuous", "a drone of the mod");
+    check(wordOf(eye, none, "targets", "all") == "foot-air" && wordOf(eye, none, "measure", "radar") == "radar" && wordOf(of(book, "drone"), none, "measure", "radar") == "original", "what is written, else what the engine has");
+
+    AssetSheet read;
+    check(readTold(tellOf(jammer), read) && read.kind == KindJam && read.dials.size() == 4 && near(read.follow, 1.5f) && read.name == "command.asset.jammer", "a player is told of it");
+    check(readTold(tellOf(of(book, "drone")), read) && near(read.follow, 1.5f) && readTold(tellOf(of(book, "scan")), read) && read.follow < 0.0f, "one that stays says so");
+    const std::vector<int> cheap = { 0, 1, 0, 0 };
+    check(near(reloadOf(jammer, cheap, 60.0f), 35.0f), "and there is always a time without it");
+
+    AssetBook less;
+    less.read(jammerText(), "the engine");
+    less.read("commandAsset.remove jammer\n", "Command/a.con");
+    less.finish();
+    check(!less.find("jammer"), "a mod takes it out");
+
+    AssetBook bad;
+    bad.read("commandAsset.create a jam\ncommandAsset.effect all\ncommandAsset.targets tanks\ncommandAsset.choice effect loud x1\ncommandAsset.share everybody\ncommandAsset.radar mode x\n"
+             "commandAsset.create b strike\ncommandAsset.effect map\ncommandAsset.follow 2\ncommandAsset.projectile c\n", "Command/a.con");
+    check(bad.finish().size() == 7, "each line that makes no sense is told");
+
+    AssetCase now;
+    now.now = 1000.0;
+    now.busy = true;
+    now.busyFor = 12.0f;
+    AssetUse use;
+    const AssetAnswer held = judge(jammer, use, now);
+    check(!held.ready && std::string(held.why) == "busy" && near(held.left, 12.0f), "it waits for the other drone");
+    use.used = 1;
+    use.at = 990.0;
+    use.wait = 96.0f;
+    check(std::string(judge(jammer, use, now).why) == "cooldown", "its own time comes first");
+    AssetAnswer game;
+    game.ready = true;
+    game.why = "";
+    check(std::string(limited(of(book, "drone"), AssetUse(), now, game).why) == "busy", "the drone of the game waits as well");
+    now.busy = false;
+    check(limited(of(book, "drone"), AssetUse(), now, game).ready, "and is ready when it has come back");
+}
+
 } // anonymous namespace
 
 int main()
@@ -355,6 +413,7 @@ int main()
     told();
     judged();
     falling();
+    flying();
     std::printf(s_failed ? "asset book: %d check(s) failed\n" : "asset book: all checks passed\n", s_failed);
     return s_failed ? 1 : 0;
 }

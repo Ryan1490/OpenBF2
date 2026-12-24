@@ -2,6 +2,7 @@
 #pragma once
 
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace dice { namespace hfe { namespace world {
@@ -38,6 +39,39 @@ void setBotReader(BotReader);
 // [CHOSEN, not recovered] #18. Server only. Test a physical object already
 // encountered by ordinary bot perception. Never bypass its sight/fire checks.
 bool beaconCandidate(IPlayer* observer, IObject* object, float metres);
+
+// [CHOSEN, not recovered] docs/ability-radar.md, Missions. A sensor without a carrier: what a commander sends up over a place.
+// Server simulation only. It measures, forgets and is read like any other; `until` is world time.
+struct Mission
+{
+    int team = 0, squad = 0; // squad: whose, for radarShare Squad
+    Point at = {};           // the middle of what it covers, on the ground
+    float radius = 0, height = 120; // height: from where it looks, for radarOcclusion
+    double until = 0;
+};
+// `settings`: "radarTargets", "Infantry" as after ObjectTemplate.Ability. What is not there is a turning beam for the whole team.
+// A line that makes no sense is told once and skipped. 0: there is no mission.
+unsigned beginMission(const Mission&, const std::vector<std::pair<std::string, std::string>>& settings);
+void moveMission(unsigned, const Point& at);
+void endMission(unsigned);
+struct Seen { unsigned object; Point at; double measured; bool soldier; };
+void missionSees(unsigned, std::vector<Seen>&); // what it knows now, by the number of the root object
+// He is alive and gets measurements now: the host, or a client that has answered the offer. Nobody else may be cut off from the
+// objects themselves, or he would see nothing at all.
+bool delivered(int player);
+enum Sort { OnFoot, OnLand, InTheAir, AtSea };
+Sort sortOf(IObject* root);
+
+// [CHOSEN, not recovered] docs/command-assets.md. What a commander jams (Game/Command/Jammer.cpp), asked for every measurement and
+// every reader. hides: `metres` from the antenna, below 0 for a mission. deaf: he is told nothing. ghosts: men who are not there.
+struct Ghost { unsigned number; Point at; };
+struct Jams
+{
+    bool (*hides)(int team, const Point& at, float metres) = nullptr;
+    bool (*deaf)(IPlayer*) = nullptr;
+    void (*ghosts)(int team, std::vector<Ghost>&) = nullptr;
+};
+void setJams(const Jams&);
 
 bool holdLoop(IObject*, IProjectileSoundComp*, bool predicted);
 void replicatedLaunch(IObject*);

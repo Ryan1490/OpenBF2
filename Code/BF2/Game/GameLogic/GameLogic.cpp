@@ -123,6 +123,8 @@
 #include "../GameServer/AutoControllerSeats.h"   // [CHOSEN] AIX autoController seats
 #include "../MatchRulesEngine.h"              // [CHOSEN, not recovered] docs/match-rules.md
 #include "../Kits/KitEngine.h"                // [CHOSEN, not recovered] docs/kits.md
+#include "../Command/Flights.h"               // [CHOSEN, not recovered] docs/command-assets.md
+#include "../Command/CommandEngine.h"
 #include "../Weather/WeatherEngine.h"         // [CHOSEN, not recovered] docs/weather.md
 #include <cmath>
 
@@ -1654,6 +1656,12 @@ world::IObject* GameLogic::findBestTargetObject(
 
     float bestScore = 9999.0f;
     world::IObject* bestTarget = 0;
+    bool jammed = false;                                 // [CHOSEN, not recovered] docs/command-assets.md
+#if !DEDICATED
+    // On a client of ours the server says so: else its sight would lock what the missile does not find.
+    if (static_cast<int>(targetType) != 3 && command::state().jam.lock && !gameLogic->isServer())
+        return 0;
+#endif
     TargetObjectMap* const targets = static_cast<TargetObjectMap*>(
         gameLogic->getTargetObjectMap());
 
@@ -1800,6 +1808,14 @@ std::acos
                 continue;
         }
 
+        // [CHOSEN, not recovered] docs/command-assets.md: only what he would have got, so that it tells him nothing else. What a commander aims (type 3) flies on.
+        if (static_cast<int>(targetType) != 3
+            && command::lockRefused(position, launcherRoot, ignoredObject, targetRoot))
+        {
+            jammed = true;
+            continue;
+        }
+
         const float score = angle * 500.0f * directionBonus
                           + (1.0f - directionBonus) * distance;
         if (bestScore > score)
@@ -1808,6 +1824,8 @@ std::acos
             bestTarget = target;
         }
     }
+    if (jammed && !bestTarget)
+        command::lockWasRefused(ignoredObject);
     return bestTarget;
 }
 

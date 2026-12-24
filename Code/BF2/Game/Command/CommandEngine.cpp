@@ -88,6 +88,30 @@ void leaves()
     bookLeaves();
 }
 
+namespace {
+float s_map[4] = { 0.0f, 0.0f, 0.0f, 0.0f };
+double s_mapAt = -10.0;
+}
+
+void mapDrawn(float x, float y, float wide, float high)
+{
+    s_map[0] = x;
+    s_map[1] = y;
+    s_map[2] = wide;
+    s_map[3] = high;
+    s_mapAt = g_system ? g_system->getExactTime() : 0.0;
+}
+
+bool mapDrawnAt(float& x, float& y, float& wide, float& high)
+{
+    const double since = (g_system ? g_system->getExactTime() : 0.0) - s_mapAt;
+    x = s_map[0];
+    y = s_map[1];
+    wide = s_map[2];
+    high = s_map[3];
+    return since >= 0.0 && since < 0.5 && wide > 0.0f && high > 0.0f;
+}
+
 } // namespace command
 } // namespace hfe
 } // namespace dice

@@ -287,8 +287,10 @@ struct CardPerson                           // on the map: of the page of his sq
 struct CardRing                             // around a place on the map: what is in the air over it
 {
     double x = 0.0, z = 0.0, metres = 0.0;
-    std::string tone, label;                // "drone"
+    std::string tone, label;                // "drone", "jam", "foe" (what jams is about there), "limit"
     int    seconds = 0;
+    std::string what;                       // of one that jams: "map", "lock", "both", "cover", "decoys"
+    int    squad = 0;                       // that it goes along with
 };
 
 struct CardWay                              // of a plan of the commander: docs/battle-plan.md
@@ -485,6 +487,8 @@ struct CommandAsset                         // what he can use
     std::string title, hint, icon, why;     // of the mod: a key of the texts or the text; why not now: "few" players, "empty"
     int  charges = -1;                      // that are left; -1: no end
     double wait = 0.0;                      // seconds until it is ready again, before the dials
+    double follow = 0.0;                    // how much longer if it goes along with a squad; 0: it stays where it is
+    double lasts = 0.0;                     // seconds in the air, of what cannot be ready again before; a dial "duration" goes before it
     std::vector<CommandDial> dials;
 };
 
@@ -511,6 +515,7 @@ struct CommandScreen
     std::vector<CardPerson>    people;
     std::vector<CardRing>      rings;
     std::vector<struct FieldMessage> log;   // what he has been told, the last one at the end
+    bool jammed = false;                    // his map: docs/command-assets.md
     bool eyes = false;                      // whether he can look through the cameras of his men now
     double sky = 0.0;                       // metres from edge to edge of what he sees live from above at its nearest; 0: he does not, and why:
     std::string skyLost;                    // "dish", "far"; empty: it is not for him
@@ -590,6 +595,8 @@ struct FieldScreen                          // over the match while he plays
     bool   roams = false;                   // he is dead and looks around with the free camera; `key` makes it follow somebody
     FieldKiller killer;
     std::string spawnKey;                   // opens the page of the spawn
+    bool   jamMap = false, jamLock = false; // the enemy jams his map, his missile; the middle of the small map, in parts of the screen
+    double mapX = 0.0, mapY = 0.0;
 };
 
 // The shaders that the engine makes ahead while the player is at the main menu. He need not wait for them.
@@ -716,7 +723,7 @@ public:
     virtual bool commandPage() { return false; }
     virtual CommandScreen commandScreen() { return CommandScreen(); }
     virtual void commandOrder(const std::vector<int>& /*squads*/, int /*orders::Deed*/, double /*x*/, double /*z*/) {}
-    virtual void commandUse(int /*CommandAsset::number*/, double /*x*/, double /*z*/, const std::vector<int>& /*notches*/) {}
+    virtual void commandUse(int /*CommandAsset::number*/, double /*x*/, double /*z*/, const std::vector<int>& /*notches*/, int /*squad*/ = 0) {}      // squad: it goes along with that one
     virtual void commandAnswer(const std::string& /*CommandAsk::key*/, bool /*yes*/) {}
     virtual void commandAdvise(int /*number*/, bool /*yes*/) {}
     virtual void commandRepair(int /*CommandPost::number*/) {}

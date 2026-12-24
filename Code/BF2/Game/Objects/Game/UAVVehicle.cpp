@@ -3,6 +3,7 @@
 #include "UAVVehicle.h"
 #include "UAVVehicleManager.h"
 #include "CommanderToolsManager.h"
+#include "../../Command/Flights.h"                // [CHOSEN, not recovered] docs/command-assets.md
 
 #include "../../../Core/Ids.h"
 #include "../TemplateLeaves.h"                    // UAVVehicleTemplate - the ctor's upcast
@@ -135,9 +136,11 @@ void UAVVehicle::update(float)
     centre.x = 0.0f;
     centre.y = 0.0f;
     centre.z = 0.0f;
-    if (!commanderToolsManager
-        || !commanderToolsManager->getUAVActive(m_team, &centre)
-        || !commanderToolsManager->getUAVArmor(m_team))
+    // [CHOSEN, not recovered] docs/command-assets.md: one that jams, or one of the mod, has its own time and its own post.
+    if (!command::flies(m_team)
+        && (!commanderToolsManager
+            || !commanderToolsManager->getUAVActive(m_team, &centre)
+            || !commanderToolsManager->getUAVArmor(m_team)))
     {
         destroyUAVVehicle();
         return;
@@ -160,6 +163,14 @@ void UAVVehicle::update(float)
     positionalSpeed.x = transform.m[8] * controlTemplate->uavVehicleSpeed;
     positionalSpeed.y = transform.m[9] * controlTemplate->uavVehicleSpeed;
     positionalSpeed.z = transform.m[10] * controlTemplate->uavVehicleSpeed;
+    // [CHOSEN, not recovered] docs/command-assets.md: the middle of its turn goes along with a squad.
+    Vec3 drift;
+    if (command::driftOf(m_team, Vec3{transform.m[12], transform.m[13], transform.m[14]}, drift))
+    {
+        positionalSpeed.x += drift.x;
+        positionalSpeed.y += drift.y;
+        positionalSpeed.z += drift.z;
+    }
     physicsNode->setPositionalSpeed(positionalSpeed);
 }
 
