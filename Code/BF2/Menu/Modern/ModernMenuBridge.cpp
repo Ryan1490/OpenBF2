@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See ModernMenuBridge.h and docs/graphics-settings.md.
 
 #include "../../Core/BuildConfig.h"
+#include "../../Core/FrameClock.h"
 #if !DEDICATED && defined(_WIN32)
 
 #include "ModernMenuBridge.h"
@@ -270,7 +271,11 @@ public:
         spawns = spawning::frame(frame.world && !menuLogic && replacesMenu() && dice::hfe::pages::feature("spawnPage") && graphics::value(graphics::settingNamed("page.spawn")) == "modern",
                                  m_scoresKey != 0);
         if (spawns && !spawned)
+        {
             m_cameAt = GetTickCount64();
+            if (m_ui)
+                m_ui->comesBack();
+        }
         std::string army;
         const bool comes = spawns && spawning::waits(army);
         music::frame(modern::pageLeaves(), comes, army, comes ? modern::levelNamed() : std::string());     // docs/music.md
@@ -308,6 +313,12 @@ public:
             if (again)
             {
                 keep(frame, page >= 0 ? kPageSeconds : before == static_cast<int>(Page::Loading) ? kEnterSeconds : kCloseSeconds, true);
+                if (before == static_cast<int>(Page::Loading) && frame.world)
+                {
+                    m_settleFrom = m_settleLast = seconds();
+                    m_settleBest = 1.0;
+                    m_settled = 0;
+                }
                 return;
             }
         }
@@ -422,11 +433,38 @@ public:
         m_fadedAt = 0.0;                            // it begins after the next picture, however long that takes
     }
 
+    // The first pictures of a level are long in coming: all of it is drawn for the first time, and everybody comes in at once. The page of the load stays
+    // until they follow each other evenly, three seconds at most; what comes then fades in without a jerk.
+    bool settles()
+    {
+        if (m_settleFrom <= 0.0)
+            return false;
+        const double now = seconds(), took = now - m_settleLast;
+        m_settleLast = now;
+        m_settleBest = (std::min)(m_settleBest, (std::max)(0.001, took));
+        m_settled = took < (std::max)(0.030, 1.8 * m_settleBest) ? m_settled + 1 : 0;
+        if (m_settled < 12 && now - m_settleFrom < 3.0)
+            return true;
+        char text[80];
+        std::snprintf(text, sizeof text, "the page of the load has stayed for %.0f ms", 1000.0 * (now - m_settleFrom));
+        frameclock::mark(text);
+        m_settleFrom = 0.0;
+        return false;
+    }
+
     // One that was long in coming does not make it jump. A load has few pictures: it takes longer steps then.
     void fade(const OverlayFrame& frame, bool loading)
     {
         if (m_fade <= 0.0f)
+        {
+            m_settleFrom = 0.0;
             return;
+        }
+        if (settles())
+        {
+            frame.fade(1.0f, 0.0f, 0.0f);
+            return;
+        }
         const double now = seconds();
         if (m_fadedAt > 0.0)
             m_fade -= static_cast<float>((std::min)(now - m_fadedAt, loading ? 0.1 : 0.04)) / m_fadeSeconds;
@@ -757,7 +795,7 @@ public:
     static bool isSlider(const std::string& name)
     {
         for (const char* one : { "shadows.farRange", "shadows.nearRange", "shadows.soldierRange",
-                                 "image.detailDistance", "video.viewDistance", "pointer.speed", "feet.aimSpeed", "sound.spotted", "sound.spottedRepeat",
+                                 "image.detailDistance", "video.viewDistance", "pointer.speed", "feet.aimSpeed", "sound.spotted", "sound.spottedRepeat", "sound.camera",
                                  "view.soldier", "view.land", "view.sea", "view.plane", "view.helicopter", "free.view", "free.pace", "free.look" })
             if (name == one)
                 return true;
@@ -1146,9 +1184,13 @@ private:
             else if (paused)
                 closePause();
             else if (!m_ui->back() && comesIn())
-                openPause();
+                spawning::lookedIn() ? spawning::dismiss() : openPause();      // out of the match he has only looked in: back to it
             return true;
         }
+        if (key == VK_RETURN && repeated)
+            return true;                            // held down it is one press
+        if (key == VK_RETURN && comesIn())
+            hold(key);                              // it closes the page, and for the game it is the key that opens it: the same press did both
         if (comesIn() && !m_ui->writes() && !m_ui->arranging() && modern::keyLabel(key) == player::keyOf("scores"))
         {
             m_scoresKey = key;
@@ -1247,6 +1289,8 @@ private:
     int             m_drawn = -1;               // the same, without the button and the pictures of cards
     float           m_fade = 0.0f;              // how much is left of the picture that fades
     float           m_fadeSeconds = 1.0f;
+    double          m_settleFrom = 0.0, m_settleLast = 0.0, m_settleBest = 1.0;     // from: 0 is not now
+    int             m_settled = 0;              // pictures that came evenly, one after the other
     char            m_way = 'f';                // it fades, slides away or comes nearer
     double          m_fadedAt = 0.0;            // 0: not begun
     const void*     m_rounds = 0;               // the menu that m_roundOver was read for

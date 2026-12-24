@@ -43,6 +43,7 @@ float enterSeconds();
 void setEnterSeconds(float seconds);
 float groundAt(float x, float z);           // or the deck of a ship there
 bool outside();                             // on the way in: one's own soldier is drawn as the others are
+bool handsAway();                           // a page shows a thing where he sees his hands
 void levelEnds();
 
 } // namespace spawncamera

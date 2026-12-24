@@ -48,12 +48,14 @@ public:
     Home(Rml::Context& context, Game& game, Text text, std::function<void()> options, std::function<void()> arrange);
 
     void opened(Page page);                 // its document was loaded
+    void comesBack();                       // it is there still, and the game had the screen meanwhile
     void mayArrange(bool may) { put(m_mayArrange, may, "mayArrange"); }
     void refresh(Page page, bool still);    // before every frame; `still`: the player wants no movement
     bool turns();                           // much of the page changes at one stroke with this picture; asked once
     bool back();                            // Escape. False when there is nothing to go back from
     bool step(int by);                      // the arrows to the side: from a photo to the next. False when none has the screen
     void touched();                         // a key or a button: the player is here, nothing enters alone
+    bool enters();                              // Enter on a page from which he comes in: false on the others
     void accept();                          // Enter, when nothing on the page took it
     bool talkKey(int virtualKey);           // the player's key to write to the others, on the page of the spawn
 
@@ -116,6 +118,7 @@ private:
     ArsenalPage           m_arsenal;
     CommandPage           m_command;
     CareerPage            m_career;
+    Rml::String           m_cameraVolume = "70%";
     bool                  m_tabbed = false;         // the page of the spawn has one beside it
     bool                  m_tabSquad = false, m_tabArsenal = false, m_tabCommand = false;
     static bool comesIn(Page page) { return page == Page::Spawn || page == Page::Squad || page == Page::Arsenal || page == Page::Command; }

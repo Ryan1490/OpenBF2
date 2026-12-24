@@ -22,6 +22,7 @@
 #define GAME_GAMESERVER_GAMESERVER_H
 #define GAME_GAMECLIENT_GAMECLIENT_H
 #define GAME_GAMESERVER_SERVERSETTINGS_H
+#define GAME_COMMAND_COMMANDSERVER_H
 
 #include "../BF2/Core/IBase.h"
 #include "../BF2/Game/IEventListener.h"
@@ -48,7 +49,7 @@ class IPlayer
 {
 public:
     int          id = 0, team = 0, squad = 0;
-    bool         bot = false, leads = false, alive = true;
+    bool         bot = false, leads = false, alive = true, down = false, commands = false;
     std::string  name;
     ActionBuffer hands;
 
@@ -58,6 +59,8 @@ public:
     bool getIsAIPlayer() const { return bot; }
     bool getIsSquadLeader() const { return leads; }
     bool getIsAlive() const { return alive; }
+    bool getIsManDown() const { return down; }
+    bool getIsCommander() const { return commands; }
     const std::string& getName() const { return name; }
     ActionBuffer* getActionBuffer() { return &hands; }
 };
@@ -129,6 +132,13 @@ public:
 System* g_system = new System;
 
 namespace pages { static bool s_on = true; inline bool feature(const char*) { return s_on; } }
+namespace command
+{
+static bool s_bots = false;                     // the system of the commander is on
+static std::set<int> s_called;
+inline bool serves() { return s_bots; }
+inline void called(int bot) { s_called.insert(bot); }
+}
 
 class ServerSettings
 {
@@ -190,7 +200,15 @@ public:
     bool  setIsAccepted(int, int, bool, OrderType, SquadOrderType, bool) { return true; }
     ISquadInfo* getSquadInfo(int team, int squad) { return &squads[team][squad]; }
     void  inviteToSquad(int, int, int, bool, bool) {}
-    bool  addToSquad(int, int, int) { return true; }
+    bool  addToSquad(int team, int squad, int player)
+    {
+        world::IPlayer* const one = world::playerManager->getPlayerFromId(player);
+        if (!one || one->team != team || !one->alive || one->down)
+            return false;
+        one->squad = squad;
+        one->leads = false;
+        return true;
+    }
     void  removeFromSquad(int, int, int, bool) {}
     bool  setSquadLeader(int team, int squad, int player, bool)
     {
@@ -411,6 +429,40 @@ int main()
     squads::roundBegins();
     wait(10.0);
     check(!told(11).idle, "the quiet time of a leader does not go on into the next round");
+
+    // A leader calls bots.
+    world::IPlayer* const zed = add(40, 3, "Zed", true), * const lon = add(41, 3, "Lon", false, true), * const kay = add(42, 4, "Kay", true, true),
+                   * const joe = add(43, 4, "Joe", false, true), * const ray = add(44, 5, "Ray", true), * const his = add(45, 5, "His", false, true);
+    check(!squads::calls(1, 3, 43) && joe->squad == 4, "without the system of the commander a bot is called as in retail");
+    command::s_bots = true;
+    check(squads::calls(1, 3, 43) && joe->squad == 3 && command::s_called.count(43) == 1, "a bot of another bot's squad comes, and stays");
+    check(squads::calls(1, 3, 42) && kay->squad == 3 && !kay->leads, "his leader, too");
+    check(squads::calls(1, 3, 45) && his->squad == 5, "a bot of another player's squad stays with him");
+    check(!squads::calls(1, 3, 44) && ray->squad == 5, "a player is asked, as in retail");
+    kay->squad = 4;
+    kay->alive = false;
+    check(squads::calls(1, 3, 42) && kay->squad == 4, "who waits to come back is not there yet");
+    wait(5.0);
+    kay->alive = true;
+    wait(1.0);
+    check(kay->squad == 3, "he comes once he stands");
+    kay->squad = 4;
+    kay->down = true;
+    squads::calls(1, 3, 42);
+    wait(61.0);
+    kay->down = false;
+    wait(1.0);
+    check(kay->squad == 4, "nobody waits for longer than a minute");
+    kay->alive = false;
+    squads::calls(1, 3, 42);
+    squads::roundBegins();
+    kay->alive = true;
+    wait(1.0);
+    check(kay->squad == 4, "nor into the next round");
+    asks(zed, squads::wishToName(41));
+    check(lon->leads && !zed->leads, "a leader may leave the lead to a bot");
+    check(squads::calls(1, 3, 42) && kay->squad == 4, "a bot calls nobody");
+    command::s_bots = false;
 
     // The player who hosts the match, and a mod without all this.
     world::IPlayer* const host = add(255, 1, "Host");

@@ -16,6 +16,8 @@ namespace squads {
 Rules& rules();                                 // of the matches of this server
 
 // ---- the server. The shipped code of the squads asks this, one line each.
+// A leader who is a player calls a bot of his side, also out of the squad of another bot. False: it is none of ours, and goes as in retail.
+bool calls(int team, int squad, int player);
 bool keepsOut(int team, int squad, world::IPlayer& player);     // its leader has removed him and not invited him since. He is told that it is closed
 void removed(int team, int squad, int player);
 void invited(int team, int squad, int player);

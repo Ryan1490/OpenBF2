@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See ModernMenuRules.h and docs/match-rules.md.
 #if defined(BF2_MODERN_MENU_UI)              // Menu/Modern/ModernMenu.cmake; nothing in the engine's own objects
 #include "ModernMenuRules.h"
+#include "ModernMenuWords.h"
 
 #include "ModernMenuCard.h"
 
@@ -57,6 +58,7 @@ void Rules::bind(Rml::DataModelConstructor& model, std::function<void(bool click
         rule.RegisterMember("fill", &ShownRule::fill);
         rule.RegisterMember("rail", &ShownRule::rail);
         rule.RegisterMember("choice", &ShownRule::choice);
+        rule.RegisterMember("does", &ShownRule::does);
         rule.RegisterMember("toggle", &ShownRule::toggle);
         rule.RegisterMember("on", &ShownRule::on);
         rule.RegisterMember("first", &ShownRule::first);
@@ -68,8 +70,10 @@ void Rules::bind(Rml::DataModelConstructor& model, std::function<void(bool click
     if (auto match = model.RegisterStruct<ShownMatch>())
     {
         match.RegisterMember("name", &ShownMatch::name);
+        match.RegisterMember("label", &ShownMatch::label);
         match.RegisterMember("note", &ShownMatch::note);
         match.RegisterMember("chosen", &ShownMatch::chosen);
+        match.RegisterMember("asks", &ShownMatch::asks);
     }
     model.RegisterArray<std::vector<ShownMatch>>();
     model.Bind("ruleTab", &m_tab);
@@ -78,6 +82,11 @@ void Rules::bind(Rml::DataModelConstructor& model, std::function<void(bool click
     model.Bind("advisedBots", &m_met);
     model.Bind("savedMatches", &m_saved);
     model.Bind("matchName", &m_name);
+    model.Bind("configName", &m_config);
+    model.Bind("configOpens", &m_opens);
+    model.Bind("configNames", &m_names);
+    model.Bind("configDiffers", &m_differs);
+    model.Bind("configKept", &m_kept);
 
     const auto on = [&](const char* name, std::function<void(const Rml::VariantList&)> action) {
         model.BindEventCallback(name, [action, changed](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& with) {
@@ -132,20 +141,66 @@ void Rules::bind(Rml::DataModelConstructor& model, std::function<void(bool click
             takeBots(one, m_setup);
         m_changed = true;
     });
-    on("matchPick", [this](const Rml::VariantList& with) { pick(word(with, 0)); });
-    on("matchSave", [this](const Rml::VariantList&) {
-        const std::string name = plainName(m_name);
-        if (name.empty())
-            return;
-        keepMatch(m_matches, m_setup, name);
-        m_name.clear();
-        m_model.DirtyVariable("matchName");
-        m_changed = true;
+    on("matchPick", [this](const Rml::VariantList& with) {
+        pick(word(with, 0));
+        m_opens = false;
+        m_model.DirtyVariable("configOpens");
     });
+    on("configOpen", [this](const Rml::VariantList&) {
+        m_opens = !m_opens;
+        m_dropping.clear();
+        name(false);
+        m_model.DirtyVariable("configOpens");
+    });
+    on("configAs", [this](const Rml::VariantList&) { name(!m_names); });
+    on("configBack", [this](const Rml::VariantList&) { pick(m_matches.config); });
+    on("matchSave", [this](const Rml::VariantList& with) {
+        if (word(with, 0) == "again")           // under the name that it has
+            m_name = m_matches.config;
+        save();
+    });
+    // Two presses: what is gone is gone.
     on("matchDrop", [this](const Rml::VariantList& with) {
-        dropMatch(m_matches, word(with, 0));
+        const std::string name = word(with, 0);
+        if (m_dropping != name)
+        {
+            m_dropping = name;
+            return;
+        }
+        dropMatch(m_matches, name);
+        m_dropping.clear();
         m_changed = true;
     });
+}
+
+void Rules::save()
+{
+    const std::string name = plainName(m_name);
+    if (name.empty())
+        return;
+    keepMatch(m_matches, m_setup, name);
+    m_matches.config = name;
+    m_changed = true;
+    this->name(false);
+}
+
+void Rules::name(bool on)
+{
+    m_names = on;
+    m_name.clear();
+    m_types = on;
+    m_opens = m_opens && !on;
+    for (const char* const one : { "configNames", "configOpens", "matchName" })
+        m_model.DirtyVariable(one);
+}
+
+bool Rules::back()
+{
+    if (!m_opens && !m_names)
+        return false;
+    m_opens = false;
+    name(false);
+    return true;
 }
 
 void Rules::showTab(const std::string& tab)
@@ -308,14 +363,28 @@ void Rules::set(const std::string& name, int value)
 // Everything of it but the map; the size is the nearest one that the map has.
 void Rules::pick(const std::string& name)
 {
+    m_matches.config = name;                    // none: that of the mod
+    m_setup = configured(m_matches, m_setup);
+    keepBots(m_matches, m_setup, m_setup.map);
+    m_changed = true;
+}
+
+// Above the tabs: which configuration these rules are, and whether they are still what was saved.
+void Rules::showConfig()
+{
+    bool known = m_matches.config.empty();
     for (const GameSetup& one : m_matches.saved)
-        if (one.map == name)
-        {
-            m_setup = recalled(one, m_setup);
-            keepBots(m_matches, m_setup, m_setup.map);
-            m_changed = true;
-            return;
-        }
+        known = known || one.map == m_matches.config;
+    if (!known)
+        m_matches.config.clear();
+    const Rml::String config = m_matches.config.empty() ? m_text("config.mod") : m_matches.config;
+    const bool differs = !(configured(m_matches, m_setup) == m_setup), kept = !m_matches.config.empty();
+    if (config != m_config)
+        m_config = config, m_model.DirtyVariable("configName");
+    if (differs != m_differs)
+        m_differs = differs, m_model.DirtyVariable("configDiffers");
+    if (kept != m_kept)
+        m_kept = kept, m_model.DirtyVariable("configKept");
 }
 
 void Rules::row(std::vector<ShownRule>& rows, const std::string& name, const std::string& title)
@@ -341,6 +410,10 @@ void Rules::row(std::vector<ShownRule>& rows, const std::string& name, const std
     // Below its name: what it is by itself, unless that is what one reads beside it, and what suits this map.
     const bool plain = *now == standard(name);
     one.own = !plain && !one.toggle;
+    const std::string does = "rule." + name + std::to_string(all.size() == 2 ? (*now != all[0] ? 1 : 0) : *now) + ".about";       // what this very choice does
+    one.does = m_text(does) != does ? m_text(does) : std::string();
+    if (one.does.empty() && *now && m_text("rule." + name + "#.about") != "rule." + name + "#.about")         // and any of the others
+        one.does = filled(m_text("rule." + name + "#.about"), "#", told(name, *now));
     const std::string about = "rule." + name + ".about";        // what its name does not say
     if (m_text(about) != about)
         one.advice = m_text(about);
@@ -427,15 +500,22 @@ void Rules::show(const MapCard* card, const std::string (&names)[2], int downTim
         m_model.DirtyVariable("ownBots");
     }
 
+    showConfig();
     std::vector<ShownMatch> saved;
+    ShownMatch ofMod;
+    ofMod.label = m_text("config.mod");
+    ofMod.note = m_text("config.modNote");
+    ofMod.chosen = m_matches.config.empty();
+    saved.push_back(ofMod);
     for (const GameSetup& one : m_matches.saved)
     {
         ShownMatch shown;
-        shown.name = one.map;
+        shown.name = shown.label = one.map;
+        shown.asks = m_dropping == one.map;
         shown.note = m_text(one.open || ofSolo(one.mode) ? "mode." + one.mode : "mode.solo") + ", " + std::to_string(one.size)
                    + (one.bots && one.botCount >= 0 ? ", " + std::to_string(one.botCount) + " " + m_text("menu.botsShort") : std::string())
                    + (one.rules[Vehicles] != EveryVehicle ? ", " + m_text("rule.vehicles" + std::to_string(one.rules[Vehicles])) : std::string());
-        shown.chosen = recalled(one, m_setup) == m_setup;
+        shown.chosen = m_matches.config == one.map;
         saved.push_back(shown);
     }
     if (differs(m_saved, saved))

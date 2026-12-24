@@ -20,14 +20,20 @@ enum Fact
     Recoil,                     // of the mod's own measure
     Speed,                      // metres in a second
     AimTime,                    // seconds until he looks through the sights
-    Magazine, Reload,           // shots; seconds
+    Magazine,                   // shots in one, of a weapon that has more than one there
+    Magazines,                  // how many he carries, the one in the weapon with them; shots, for what has one in each
+    Reload,                     // seconds
     Noise,                      // metres to which bots hear it
     FactCount
 };
 
+enum Mode { Single = 1, Burst = 2, Automatic = 4 };
+
 struct Facts
 {
     double value[FactCount];    // negative: it has none
+    int    modes = 0;           // of Mode: how it fires; 0: not told
+    int    burst = 0;           // shots
     int    pellets = 1;
     // Damage on the way: whole up to `from` metres, `least` beyond `to`. Without `from` and `to` it stays the same. What bursts: whole up to `from`,
     // nothing beyond Radius.

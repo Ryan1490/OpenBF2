@@ -180,6 +180,22 @@ input selection { background-color: $accent/80; }
 .ruleWord { flex: 1 1 0; height: 34dp; overflow: hidden; white-space: nowrap; text-align: center; font-size: 16dp; line-height: 33dp; font-weight: bold; color: $strong; }
 .ruleNumber { min-width: 104dp; white-space: nowrap; text-align: right; font-size: 16dp; line-height: 34dp; font-weight: bold; color: $strong; }
 .ruleButtons { display: flex; flex-wrap: wrap; gap: 8dp; margin-top: 12dp; }
+/* what what he has chosen does */
+.ruleDoes { margin-top: 2dp; padding-right: 8dp; font-size: 13dp; line-height: 17dp; color: $accent; }
+#config { position: relative; margin-bottom: 9dp; }
+.configLine { display: flex; align-items: center; gap: 7dp; }
+.configLine .button.small { flex: 0 0 auto; border-radius: 10dp; padding: 7dp 13dp; }
+.configLine .button.chosen { color: $onAccent; background-color: $accent; }
+.configPick { flex: 1 1 0; display: flex; align-items: center; height: 38dp; padding: 0 10dp 0 14dp; border-radius: 11dp; border: 1dp $tint/22; background-color: $tint/0c; cursor: pointer; transition: border-color 0.12s; }
+.configPick:hover, .configPick.open { border-color: $accent; }
+.configWhat { flex: 0 0 auto; margin-right: 12dp; font-size: 12dp; letter-spacing: 1dp; color: $soft; }
+.configName { flex: 0 1 auto; font-size: 16dp; line-height: 24dp; font-weight: bold; color: $strong; white-space: nowrap; overflow: hidden; }
+.configChanged { flex: 1 1 0; margin-left: 10dp; font-size: 13dp; line-height: 24dp; color: $warn; white-space: nowrap; overflow: hidden; }
+.configArrow { flex: 0 0 auto; width: 16dp; height: 16dp; margin-left: auto; decorator: image( "images/order_down.png" contain center center ); image-color: $soft; transition: transform 0.15s cubic-out; }
+.configPick.open .configArrow { transform: rotate(180deg); }
+.configList { margin-top: 7dp; padding: 12dp 12dp 9dp 12dp; border-radius: 12dp; border: 1dp $accent/90; background-color: $tint/0c; }
+#config .saveLine { margin-top: 7dp; }
+.savedMatch .button.danger { color: #ffffff; background-color: $danger; }
 .savedMatch { display: flex; align-items: center; margin-bottom: 3dp; border-radius: 10dp; background-color: $tint/08; }
 .savedMatch:hover { background-color: $tint/1a; }
 .savedMatch.chosen { background-color: $accent/40; }
@@ -346,9 +362,13 @@ body.loading { background-color: $ground; }
 .cardReach.shown.lit { opacity: 1; }
 .cardSpot div { position: absolute; left: -9dp; top: -9dp; width: 18dp; height: 18dp; image-color: $free; transition: opacity 0.15s; }
 /* one that the enemy gets with its flag: a ring of its side. One that comes only once its flag is taken: a white ring, and paler */
-.cardSpot.held div { left: -11dp; top: -11dp; width: 22dp; height: 22dp; padding: 2dp; border: 1dp $side1; border-radius: 90px; background-color: #00000050; }
-.cardSpot.held.second div { border-color: $side2; }
-.cardSpot.later div { left: -11dp; top: -11dp; width: 22dp; height: 22dp; padding: 3dp; border: 1dp #ffffffb0; border-radius: 90px; background-color: #00000060; opacity: 0.8; }
+/* a thin line says with which flag a thing comes; what only comes once the flag is taken is paler */
+.cardLinks { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; color: #ffffff; opacity: 0; transition: opacity 0.15s; }
+.cardLinks.first { color: $side1; } .cardLinks.second { color: $side2; }
+.detailed .cardLinks { opacity: 0.6; }
+.pointing .cardLinks { opacity: 0.12; }
+/* he is about to press a place: nothing that is drawn there takes the press */
+.cardMap.placing .cardSpot div, .cardMap.placing .cardThings, .cardMap.placing .cardThing, .cardMap.placing .cardPerson div { pointer-events: none; }
 /* what the commander uses: a square; the weapons that stay are small, there are many of them */
 .cardSpot.asset div { left: -11dp; top: -11dp; width: 22dp; height: 22dp; padding: 2dp; border: 1dp #ffffff60; border-radius: 4dp; background-color: #00000078; opacity: 1; }
 .cardSpot.gun div { left: -7dp; top: -7dp; width: 14dp; height: 14dp; padding: 0; border-width: 0; background-color: transparent; opacity: 0.8; }
@@ -658,7 +678,7 @@ body.loading { background-color: $ground; }
 @media (max-aspect-ratio: 17/10) {
 	#maps { width: 230dp; }
 	.ruleControl { width: 300dp; }
-	.ruleNumber { width: 88dp; }
+	.ruleNumber { width: 88dp; font-size: 14dp; }
 	.tabs .tab { font-size: 15dp; }
 }
 @media (max-aspect-ratio: 3/2) {

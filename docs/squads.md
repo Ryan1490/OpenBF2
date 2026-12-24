@@ -12,21 +12,29 @@ Each part goes away by itself: [what a mod and a player can change](#what-can-be
 `Menu/Modern/pages/squad.rml`. It has the second tab of the [page of the spawn](kits.md#the-page-of-the-spawn), so it is there while a player waits to
 come in, and when he opens that page from the match (Enter in retail). Next time the page opens at the first tab again.
 
-- **Who is in the squad**, and who needs something comes first: who lies on the ground, then who has less than 40 % of his health, then who has called for
+Two views, and a button for each: *My squad* and *All squads*. Whoever has no squad, or commands, has the second one alone.
+
+- **Who is in the squad**: he himself on top, and then who needs something: who lies on the ground, then who has less than 40 % of his health, then who has called for
   a medic, for ammunition or for a repair in the last 12 seconds (as long as the map of the game shows it), then the others in the order of the squad.
-  The order changes with these states alone, not with every point of health: a list that jumps cannot be clicked.
+  The order changes with these states alone, not with every point of health: a list that jumps cannot be clicked. The number beside a name is the one on the
+  map, and stays with the player.
 - **One of them** is chosen: his health, class, vehicle and distance. A leader also sees what the members of his squad hold. Nobody sees
   that of other squads.
 - **While the player is dead** the game is seen through [the camera](cameras.md) of whoever is chosen, under the rules of `openbf2.kits.squadView`. While he lives the map
   has the middle of the page, with the squad and its orders on it.
-- **What a leader does**: names the next leader, removes somebody (a second press confirms it), invites players without a squad, locks and opens the squad,
-  and accepts or declines the order of the commander. Bots are not in the list of who can be invited: they answer no invitation.
+- **What a leader does**: names the next leader, removes somebody (a second press confirms it), invites, locks and opens the squad with the padlock beside its name,
+  and accepts or declines the order of the commander.
+- **All squads**, one below the other as in the original game: number, name, padlock, how many are in it, the button to join, to ask or to leave, and below each the men that are in it once it
+  is unfolded. Its men stand out on the map then. Whoever has no squad is at the end. A leader with room left has a button to invite beside each name.
+- **A bot who is invited comes at once**, also out of the squad of another bot, as `SquadManager::inviteToSquad` does it in retail. On a server of ours one who lies there or waits to come back
+  comes once he stands, within a minute; he stays, for the AI moves him to no other squad; and one whose leader is another player is not taken away from him (`squads::calls`).
 - **What a member does**: comes in at the leader, mutes a player, leaves, or goes straight to another squad. The HUD of retail wants him to leave his own
   first; its server moves him by itself (`Squad::addToSquad`).
 - **The key of the squad screen** opens it in a match, whether he leads or not; for a commander it opens [his page](commander.md). Both screens that the game has for squads (`BF2HudManager`, modes 17 and 18) are
   replaced wherever something asks for them (`OwnSpawnPage::squads`). Where a mod has taken the page away (`squadPage 0`) they are there as before.
-- **Without a squad**: those of his side with everybody who is in them, to join, to ask for, or to make a new one. Who has died and is not back yet can do
-  neither, as in retail (`SquadManager::addToSquad`), and the page says so.
+- **Without a squad** he can also make a new one. Who has died and is not back yet can neither make nor join one, as in retail (`SquadManager::addToSquad`), and the page says so. In a full squad
+  with bots one of them makes room ([the commander of the bots](bot-commander.md)).
+- **Into a squad that a bot leads** he comes as a member. The game asks him whether he wants to lead it (HUD 36), as retail does, and *Take the lead* stays on the page.
 
 ## During the match
 
@@ -56,7 +64,7 @@ The rules of the game stay: a squad has a leader, and when he leaves the next on
   jump across the level from one leader to the next.
 - **A leader who does nothing is replaced.** When no key, no button and no movement of the mouse has come from him for three minutes, the members can take
   the lead. The first who presses has it. The time begins anew with each round.
-- **A bot gives the lead to a player who asks**, at once. Nobody can name a bot.
+- **A bot gives the lead to a player who asks**, at once. Where the bots know orders ([the commander of the bots](bot-commander.md)) a leader may name a bot, and so be rid of the lead.
 - **Who was removed stays out** until the end of the round. Retail takes only the invitation away, which counts for a locked squad alone, so
   he is back a second later. An invitation of the leader lets him in again. He is remembered by name, which one player has at a time: the number of
   a player goes to the next one. When nobody is left in the squad, it is forgotten: the next squad with that number has removed nobody.

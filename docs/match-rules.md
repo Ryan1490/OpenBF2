@@ -16,6 +16,9 @@ What *Solo* and *Create a match* of [the menu](modern-menu.md) set beside the ma
 The main menu has two ways to a match, as retail has. Both pages offer the same rules, bots, list of maps and saved matches; each keeps its own
 last match and its own list (`modernmenu::turnTo`, `lastOf`). What was saved on one serves on the other, without its mode and size (`recalled`).
 
+**Configurations** stand above the tabs: the name of the one that he works with, *changed* once a rule differs from what was saved, and the buttons to save it again or under another name. A press on the name unfolds
+all of them, that of the mod first; to delete one takes two presses. Which one it is stays in the file (`config`).
+
 | | Solo | Multiplayer, *Create a match* |
 |---|---|---|
 | Layouts | `sp1`, `sp2`, `sp3` of the level | cooperative, conquest and its other modes |

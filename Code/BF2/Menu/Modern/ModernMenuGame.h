@@ -280,6 +280,9 @@ struct CardPerson                           // on the map: of the page of his sq
     std::string id, name, state, icon;
     double      health;                     // 0 to 1; below 0: not told
     std::vector<std::pair<std::string, std::string>> facts;     // the name of a text, and what stands beside it
+    std::string key;                        // who it is from one look at the match to the next, for it glides between the two; empty: `id`
+    int         squad = 0;                  // of his side; 0: in none
+    bool        lit = false;                // of a squad that is chosen
 
     CardPerson(double x = 0.0, double z = 0.0, const std::string& label = std::string(), int kind = Mate) : x(x), z(z), label(label), kind(kind), health(-1.0) {}
 };
@@ -287,7 +290,8 @@ struct CardPerson                           // on the map: of the page of his sq
 struct CardRing                             // around a place on the map: what is in the air over it
 {
     double x = 0.0, z = 0.0, metres = 0.0;
-    std::string tone, label;                // "drone", "jam", "foe" (what jams is about there), "limit"
+    std::string tone, label;                // "drone", "jam", "foe" (what jams is about there), "limit", "fire" (where shells fall)
+    std::string key;                        // which one it is from one look to the next
     int    seconds = 0;
     std::string what;                       // of one that jams: "map", "lock", "both", "cover", "decoys"
     int    squad = 0;                       // that it goes along with
@@ -299,6 +303,8 @@ struct CardWay                              // of a plan of the commander: docs/
     int  step = 0;                          // its colour
     bool faint = false;                     // of a step that is not looked at
     std::string label;
+    std::string from;                       // CardPerson::key: a thin line that begins where that one is now, to what he has been told to do; empty: a way of a plan
+    bool lit = false;
 };
 
 struct CardMark                             // likewise: a place in it
@@ -314,6 +320,7 @@ struct SpawnScreen
     std::string team[2];                    // "US"
     int         men[2] = { 0, 0 };          // players and bots of each
     int         side = 0;                   // 1 or 2
+    bool        sideRefused = false;        // he has asked for the other one just now, and the server has left him where he is
     std::vector<SpawnClass> classes;
     int         chosen = -1;                // of them
     std::vector<SpawnSlot>  slots;
@@ -341,6 +348,7 @@ struct SpawnScreen
     bool        alone = false;              // he comes back by himself, without being asked: a setting of his profile
     std::shared_ptr<const MapCard> card;    // with the flags and tickets of now
     std::vector<CardPerson> people;         // of his side
+    bool        jammed = false;             // docs/command-assets.md: the enemy jams the map of whoever stands where he does
     std::vector<CardReady>  ready;
 };
 
@@ -358,14 +366,15 @@ struct SquadMan
     int         metres = -1;                // from the player; -1: one of the two is not in the match
     double      x = 0.0, z = 0.0;
     bool        leader = false, bot = false, talks = false, muted = false;
+    bool        calls = false;              // the player leads a squad, and may ask him to come over
 };
 
 struct SquadOther
 {
-    int         id = 0;
+    int         id = 0;                     // 0: whoever of his side has no squad
     std::string name;
     std::vector<SquadMan> men;              // its leader first
-    bool        open = true, asks = false;  // there is room; its leader is asked first
+    bool        open = true, asks = false;  // there is room, or a bot makes some; its leader is asked first
 };
 
 struct SquadDuty                            // an order
@@ -385,15 +394,15 @@ struct SquadScreen
     bool        squadless = false, leads = false, commands = false, locked = false;
     bool        alive = false;
     double      x = 0.0, z = 0.0;           // where he is, then
+    SquadMan    self;                       // himself; player -1: nobody
     std::vector<SquadMan>   men;            // beside him: who needs something first
-    std::vector<SquadMan>   free;           // for its leader: who of his side is in no squad
     std::vector<SquadOther> others;
     SquadDuty   fromCommander, fromLeader;
     bool        speaks = false, idle = false;               // squads::Lead; idle: he may take the lead
     int         untilNamed = 0, untilSpawn = 0;
     bool        views = false;              // who waits may look through a mate
     bool        voices = false;             // the server has them
-    bool        yields = false;             // a squad of bots gives its lead to whoever joins it
+    bool        botsLead = false;           // a bot may be named, too: he knows what to do with the lead
 };
 
 // What stands somewhere else in every picture: docs/combat.md. All places go from 0 to 1 across the picture.
@@ -453,12 +462,16 @@ struct RecordScreen
     std::vector<RecordMoment> moments;
 };
 
+// Beside orders::Deed, which the wheel has: to repair is a deed of its own on the page of the commander alone.
+const int kDeedRepair = 100;
+
 struct CommandSquad                         // docs/commander.md
 {
     int  number = 0, standing = 0;
     std::string name, leader, vehicle;
     std::vector<double> health;             // of each of its men, the leader first; 0: down, below 0: he waits to come in
     std::vector<std::pair<int, std::string>> men;       // likewise: their numbers and names
+    std::vector<SquadMan> soldiers;         // likewise, with all that a list shows of them
     bool own = false, there = false;        // there: its leader is on the map
     double x = 0.0, z = 0.0;
     SquadDuty duty;                         // the order that lies there; of the commander, or else of its leader
@@ -489,6 +502,8 @@ struct CommandAsset                         // what he can use
     double wait = 0.0;                      // seconds until it is ready again, before the dials
     double follow = 0.0;                    // how much longer if it goes along with a squad; 0: it stays where it is
     double lasts = 0.0;                     // seconds in the air, of what cannot be ready again before; a dial "duration" goes before it
+    double radius = 0.0;                    // metres about the place, without a dial that says it; 0: a point
+    bool   falls = false;                   // shells or a missile
     std::vector<CommandDial> dials;
 };
 
@@ -496,6 +511,7 @@ struct CommandPost                          // an installation
 {
     int  number = 0, health = 0, standing = 0, total = 0, seconds = 0;
     int  cut = 0;                           // those at a flag that the side has lost: they do not serve it
+    int  flag = -1;                         // mapinfo::Flag::id of that flag
     std::string name, who;                  // who is on his way to repair it
 };
 
@@ -504,6 +520,7 @@ struct CommandAdvice { int number = 0, squad = 0, left = 0; std::string name, jo
 struct CommandScreen
 {
     bool commands = false, alive = false, speaks = false, bot = false, mayApply = false, mayVote = false, there = false;
+    bool lived = false;                     // he has been in this round already: who is not there now is dead, and not only waiting for the first time
     std::string commander;
     int  side = 0, assist = -1, loose = 0;  // loose: of his side, without a squad
     double x = 0.0, z = 0.0;
@@ -518,7 +535,7 @@ struct CommandScreen
     bool jammed = false;                    // his map: docs/command-assets.md
     bool eyes = false;                      // whether he can look through the cameras of his men now
     double sky = 0.0;                       // metres from edge to edge of what he sees live from above at its nearest; 0: he does not, and why:
-    std::string skyLost;                    // "dish", "far"; empty: it is not for him
+    std::string skyLost;                    // "dish", "flag", "far", "dead"; empty: it is not for him
     // How far he may go from what stands of his (docs/commander.md). post 0: as far as he likes; level 2: he has everything, 1: a radio, 0: his voice.
     struct Near { int level = 2, post = 0, link = 0, seconds = 0, metres = -1; bool stands = false; double x = 0.0, z = 0.0; } reach;
 };
@@ -711,6 +728,8 @@ public:
     virtual ArsenalSpot arsenalSpot(const std::string&) { return ArsenalSpot(); }               // of a piece of this type (SpawnFit::type) on what is shown
     virtual std::string arsenalBack(const std::string& chosen) { return chosen.empty() ? std::string("soft") : chosen; }        // what is behind it; empty: only asked
     virtual void arsenalBehind(bool) {}                         // that page has the screen
+    virtual int  cameraVolume(int percent) { return percent < 0 ? 70 : percent; }           // how loud the camera of a mate is; -1: only asked
+    virtual bool arsenalViews() { return spawnViews(); }        // there it is shown while he lives, too
 
     // ---- his squad, the page beside that one: Page::Squad, docs/squads.md
     virtual bool squadPage() { return false; }                  // there is one
@@ -739,11 +758,6 @@ public:
     virtual void planKeep(const std::vector<PlanFile>&) {}                              // his own ones, all of them
     virtual void commandSky(bool /*on*/, double /*x*/, double /*z*/, double /*wide*/, double /*high*/) {}       // metres of the whole picture; for each picture
     // The wall of the cameras (docs/cameras.md): where the last picture of a squad is to be seen, in pixels of the page. For each picture.
-    struct CommandStill { int squad = 0; double left = 0.0, top = 0.0, right = 0.0, bottom = 0.0; };
-    virtual void commandStills(const std::vector<CommandStill>& /*all*/) {}
-    virtual int  commandSeen(int /*squad*/) { return -1; }      // seconds since that picture; -1: there is none
-    virtual bool commandWall() { return true; }                 // whether he wants that wall
-    virtual void commandWall(bool /*on*/) {}
     // What lies there in the picture of the camera, 0 to 1 from the left and from the top. false: the sky.
     virtual bool commandPoint(double /*across*/, double /*down*/, double& /*x*/, double& /*z*/) { return false; }
     virtual void fieldWords(const std::vector<std::string>&, const std::vector<std::string>&) {}    // the orders and the requests in his language

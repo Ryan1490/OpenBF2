@@ -233,6 +233,33 @@ void field()
     check(viewfield::flight(0.25f, false, true, false).part == 1.0f && viewfield::flight(3.0f, true, false, false).part == 1.0f, "his own keys have the last word");
 }
 
+void roofs()                                // and on the roof of his vehicle
+{
+    // Hulls as slabs above his eyes: from `low` to `top`.
+    struct Slab { float low, top; };
+    const auto under = [](std::vector<Slab> slabs) {
+        return [slabs](float high) {
+            float nearest = -1.0f;
+            for (const Slab& one : slabs)
+                if (one.top <= high && (nearest < 0.0f || high - one.top < nearest))
+                    nearest = high - one.top;
+            return nearest;
+        };
+    };
+    const auto near = [](float a, float b) { return std::fabs(a - b) < 0.01f; };
+    check(near(spawnviews::roofOver(under({ { 0.7f, 0.8f } })), 0.8f), "the roof of a turret");
+    check(near(spawnviews::roofOver(under({ { 0.2f, 0.3f }, { 1.9f, 2.0f } })), 0.3f), "of a cabin, and not the blades above it");
+    check(near(spawnviews::roofOver(under({ { -1.2f, -1.0f } })), 0.0f), "none: only the floor below him");
+    check(near(spawnviews::roofOver(under({})), 0.0f), "nor where there is no hull at all");
+    World open;
+    const View his = { { 0.0f, 3.0f, 0.0f }, 0.0f, 0.0f };
+    const Point up = { 0.0f, 1.0f, 0.0f };
+    const View over = spawnviews::mounted(his, up, 0.8f, open.eye());
+    check(over.at.y > 3.9f && over.at.y < 4.3f && over.at.z < -0.4f && near(over.yaw, 0.0f), "over the roof, and a little behind it");
+    const View bare = spawnviews::mounted(his, up, 0.0f, open.eye());
+    check(bare.at.z > 0.1f && bare.at.y < 3.2f, "without one it is on his helmet");
+}
+
 void eyes()                                 // a camera on his helmet, before his face
 {
     World open;
@@ -393,6 +420,7 @@ int main()
     field();
     dying();
     eyes();
+    roofs();
     shoulder();
     running();
     vehicle();

@@ -423,7 +423,8 @@ bool ArtilleryHandler::setTarget(IObject* target)
             it->horizontalTurnObject->initMission(horizontalDirection);
             it->verticalTurnObject->initMission(verticalDirection);
 
-            firearm->setOwnBurst(command::shellsEach(m_team, m_mostGuns));      // [CHOSEN, not recovered] docs/command-assets.md
+            firearm->setOwnBurst(0);                                            // [CHOSEN, not recovered] docs/command-assets.md
+            firearm->setOwnBurst(command::shellsEach(m_team, m_mostGuns, firearm->getBurstSize()));
             for (int projectile = 0; projectile < firearm->getBurstSize(); ++projectile)
             {
                 Vec3 deviatedTarget = weapon->deviatePosition(to, projectile);

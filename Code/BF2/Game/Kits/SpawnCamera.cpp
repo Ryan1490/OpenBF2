@@ -4,6 +4,9 @@
 #if !DEDICATED
 
 #include "SpawnCamera.h"
+#include "../../Core/FrameClock.h"
+#include "../../Core/System.h"
+#include "../../Scene/Object/ObjectPredicator.h"
 #include "SpawnViews.h"
 #include "WeaponShow.h"
 
@@ -55,7 +58,12 @@ struct State
     Wish  wish;
     Sky   sky;
     float lies = 0.0f;                      // 0 to 1: the one whose camera it is has fallen
-    bool  worn = false;                     // it is a camera on a helmet
+    bool  worn = false;                     // it is a camera on a helmet, or on the hull of a vehicle
+    bool  rides = false;                    // the latter: it leans with that
+    Point right = { 1.0f, 0.0f, 0.0f };     // what is right for that vehicle
+    unsigned int hull = 0;                  // the number of the vehicle whose roof has been measured, over the seat of `rider`
+    int   rider = -1;
+    float roof = 0.0f;
     bool  ordered = false;                  // in the picture before: Wish::commands
     float depth = 400.0f;                   // of the picture from above
     View  now, from, to;                    // `now`: without the slow sway
@@ -297,6 +305,55 @@ bool killerOf(int id, float step, View& view, Point& moved)
     return true;
 }
 
+// One vehicle alone, and nobody who sits in it.
+class HullOf : public world::ObjectPredicator
+{
+public:
+    explicit HullOf(world::IObject* whole) : m_whole(whole) {}
+    virtual bool predicate(world::IObject* object)
+    {
+        const world::IObjectTemplate* const made = object ? object->getTemplate() : 0;
+        return made && made->getClassID() != world::CID_SoldierTemplate && world::getRootParent(object) == m_whole;
+    }
+    virtual unsigned int getFlags() const { return 0; }
+    virtual bool         performCulling(world::IObject*) { return true; }
+
+private:
+    world::IObject* const m_whole;
+};
+
+float roofOf(world::IObject& whole, const Point& eyes, const Point& up)
+{
+    HullOf hull(&whole);
+    return spawnviews::roofOver([&](float high) {
+        const float reach = 6.0f;
+        const Vec3 from = { eyes.x + up.x * high, eyes.y + up.y * high, eyes.z + up.z * high }, way = { -up.x * reach, -up.y * reach, -up.z * reach };
+        world::IObject* object = 0;
+        Vec3 point = from, normal = { 0.0f, 0.0f, 0.0f };
+        int part = 0;
+        if (!world::objectManager || !world::objectManager->intersectLine(object, point, normal, part, from, way, &hull, true, false, false, false, 0) || !object)
+            return -1.0f;
+        const float x = point.x - from.x, y = point.y - from.y, z = point.z - from.z;
+        return std::sqrt(x * x + y * y + z * z);
+    });
+}
+
+// About the line of sight. `part`: how much of it.
+void lean(Mat4& camera, const Point& right, float part)
+{
+    float* const m = camera.m;
+    const float across = right.x * m[0] + right.y * m[1] + right.z * m[2], high = right.x * m[4] + right.y * m[5] + right.z * m[6];
+    if (across * across + high * high < 0.05f)                  // he looks to the side: there is no telling
+        return;
+    const float roll = std::atan2(high, across) * part, c = std::cos(roll), t = std::sin(roll);
+    for (int i = 0; i < 3; ++i)
+    {
+        const float r = m[i], up = m[4 + i];
+        m[i] = c * r + t * up;
+        m[4 + i] = c * up - t * r;
+    }
+}
+
 bool shoulderOf(int id, float step, View& view, Point& moved)
 {
     moved = Point{ 0.0f, 0.0f, 0.0f };
@@ -325,12 +382,44 @@ bool shoulderOf(int id, float step, View& view, Point& moved)
         }
         return true;
     }
+    // On the roof over his seat, and it looks where he does: with the turret, or through the window of his cabin.
     world::IObject* const whole = world::getRootParent(body);
-    const Vec3& at = whole->getAbsolutePosition();
-    const Point middle = { at.x, at.y + 0.6f * whole->getPhysicBoundingRadius(), at.z };
-    view = spawnviews::behind(middle, whole->getPhysicBoundingRadius(), eyes.yaw, mappictures::sight);
+    const float* const hull = whole->getAbsoluteTransformation().m;
+    const float* const seat = camera ? camera->getAbsoluteTransformation().m : hull;
+    const Point up = { hull[4], hull[5], hull[6] };
+    if (s.hull != whole->getObjectId() || s.rider != id)
+    {
+        s.hull = whole->getObjectId();
+        s.rider = id;
+        s.roof = roofOf(*whole, eyes.at, up);
+        if (std::getenv("OPENBF2_MENU_TRACE"))
+            std::printf("SpawnCamera: on a %s, %.2f m over his eyes\n", whole->getTemplate() ? whole->getTemplate()->getName().c_str() : "?", s.roof), std::fflush(stdout);
+    }
+    s.right = Point{ seat[0], seat[1], seat[2] };
+    s.worn = s.rides = true;
+    s.lies = 0.0f;
+    view = spawnviews::mounted(eyes, up, s.roof, mappictures::sight);
     return true;
 }
+
+// Among the numbers of BF2_FRAME_LOG: how long the search for a view took.
+class Timed
+{
+public:
+    explicit Timed(const char* what) : m_what(what), m_from(frameclock::armed() && g_system ? g_system->getWallClockTime() : 0.0) {}
+    ~Timed()
+    {
+        if (!(m_from > 0.0))
+            return;
+        char text[80];
+        std::snprintf(text, sizeof text, "%s: %.1f ms", m_what, 1000.0 * (g_system->getWallClockTime() - m_from));
+        frameclock::mark(text);
+    }
+
+private:
+    const char* const m_what;
+    const double      m_from;
+};
 
 // Something else is to be seen from now on.
 void go(const View& to)
@@ -467,6 +556,9 @@ float groundAt(float x, float z)
     return heightAt(there);
 }
 
+// The page shows a thing before his own eyes: what he has in his hands would stand in it.
+bool handsAway() { return s.lived && s.wish.on && kits::weaponshow::stands(); }
+
 bool outside()
 {
     if (s.sky.on || s.ordered)
@@ -533,6 +625,7 @@ void aim(Mat4& camera, double seconds)
         if (s.enters >= 1.0f || !alive)
         {
             s.enters = 0.0f;                // he has arrived, or was shot on the way
+            frameclock::mark("he has arrived");
             s.seen = false;
             return;
         }
@@ -552,6 +645,8 @@ void aim(Mat4& camera, double seconds)
         if (!goes)
         {
             s.seen = false;
+            if (s.wish.on)
+                kits::weaponshow::stand(camera);        // before his own eyes, instead of what he has in his hands
             return;
         }
         if (!s.held)
@@ -574,9 +669,13 @@ void aim(Mat4& camera, double seconds)
             return;
         }
         s.held = false;
-        if (!spawnviews::glides(s.now, real, mappictures::sight))
-            s.now = spawnviews::into(real, mappictures::sight);
+        {
+            const Timed timed("the way in");
+            if (!spawnviews::glides(s.now, real, mappictures::sight))
+                s.now = spawnviews::into(real, mappictures::sight);
+        }
         s.enters = 0.001f;
+        frameclock::mark("into the soldier");
         if (const char* const slowly = std::getenv("OPENBF2_ENTER_SECONDS"))        // [TEMP] for pictures of it
             setEnterSeconds(static_cast<float>(std::atof(slowly)));
         if (std::getenv("OPENBF2_MENU_TRACE"))      // where a script of Platform/InputScript waits for it
@@ -604,7 +703,7 @@ void aim(Mat4& camera, double seconds)
 
     View over;
     Point spot, moved;
-    s.worn = false;
+    s.worn = s.rides = false;
     if (shoulderOf(s.wish.mate, step, over, moved))
     {
         if (s.mate != s.wish.mate)
@@ -627,6 +726,7 @@ void aim(Mat4& camera, double seconds)
         // a place that drives or swims away is followed in steps
         if (s.group != s.wish.group || s.mate >= 0 || flat(spot, s.spot) > 2.0f || std::fabs(spot.y - s.spot.y) > 2.0f)
         {
+            const Timed timed("a view of the place");
             s.group = s.wish.group;
             s.mate = -1;
             s.spot = spot;
@@ -665,6 +765,8 @@ void aim(Mat4& camera, double seconds)
             m[4 + i] = c * up - t * right;
         }
     }
+    if (s.mate >= 0 && s.rides)
+        lean(camera, s.right, s.part < 1.0f ? spawnviews::eased(s.part) : 1.0f);
     kits::weaponshow::stand(camera);
 }
 

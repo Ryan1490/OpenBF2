@@ -58,6 +58,13 @@ int Leads::left(int seconds, double now, const Squad& squad, int leader) const
 int Leads::untilChange(const Rules& rules, double now, const Squad& squad, int leader) const { return left(rules.change, now, squad, leader); }
 int Leads::untilSpawn(const Rules& rules, double now, const Squad& squad, int leader) const { return left(rules.spawn, now, squad, leader); }
 
+Call callOf(const Called& bot, int men)
+{
+    if (!bot.mate || bot.here || bot.commands || bot.led || men >= 6)
+        return Call::Never;
+    return bot.stands ? Call::Now : Call::Later;
+}
+
 Answer Leads::name(const Rules& rules, double now, const Squad& squad, int leader, int who, int to, bool member, bool bot)
 {
     if (who != leader)

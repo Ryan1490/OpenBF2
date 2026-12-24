@@ -8,6 +8,13 @@ namespace dice {
 namespace hfe {
 namespace kits {
 
+namespace {
+
+const float kWhole = 1.0f;                      // metres: this long, it fills the region
+const float kTrue = 0.7f;                       // how far the sizes are the true ones: 0: all alike, 1: as in the world
+
+} // anonymous namespace
+
 void standing(const Bounds& bounds, const Region& region, const Turned& turned, float half, float aspect, float (&rows)[12])
 {
     const float turn = turned.turn * 0.0174532925f, tilt = turned.tilt * 0.0174532925f;
@@ -29,8 +36,10 @@ void standing(const Bounds& bounds, const Region& region, const Turned& turned, 
     }
     const float length = 0.5f * size[2], height = 0.5f * size[1];
     const float wide = std::max(0.05f, region.width) * aspect * half, high = std::max(0.05f, region.height) * half;
-    const float larger = std::max(0.4f, std::min(3.0f, turned.larger));
-    const float away = std::max(1.12f * std::max(length / wide, height / high) / larger, 0.05f) + 0.5f * length * std::fabs(st) + 0.5f * size[0];
+    const float larger = std::max(0.4f, std::min(5.0f, turned.larger));
+    const float fills = std::max(length / wide, height / high), whole = 0.5f * kWhole / wide;       // the distances from which it, and a thing of a metre, fill it
+    const float from = fills < whole ? fills * std::pow(whole / fills, kTrue) : fills;
+    const float away = std::max(1.12f * from / larger, 0.05f) + 0.5f * length * std::fabs(st) + 0.5f * size[0];
     const float at[3] = { (2.0f * region.left + region.width - 1.0f) * aspect * half * away, (1.0f - 2.0f * region.top - region.height) * half * away, away };
     for (int k = 0; k < 3; ++k)
         rows[9 + k] = at[k] - middle[0] * rows[k] - middle[1] * rows[3 + k] - middle[2] * rows[6 + k];

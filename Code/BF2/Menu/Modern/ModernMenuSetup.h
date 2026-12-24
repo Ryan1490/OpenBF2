@@ -133,6 +133,7 @@ struct Matches
     GameSetup              before;          // the last one of the other side: Solo or Multiplayer
     std::vector<GameSetup> maps;            // the bots of a layout; the newest at the end; the map "*" is for every other one
     std::vector<GameSetup> saved;           // whole matches under a name
+    std::string            config;          // the one of them that he works with; empty: as the mod has it
     std::vector<Tally>     tallies;
     std::vector<GameSetup> list;            // matches that are played one after the other, each with all of its own rules
     std::vector<GameSetup> aside;           // the list of the other side: turnTo
@@ -157,6 +158,8 @@ inline std::string textOf(const Matches& matches)
             text += "list " + textOf(one) + "\n";
     for (const Tally& one : matches.tallies)
         text += "tally " + std::to_string(one.played) + " " + std::to_string(one.won) + " " + std::to_string(one.best) + " " + one.map + "\n";
+    if (!matches.config.empty())
+        text += "config " + matches.config + "\n";
     if (matches.shuffled)
         text += "shuffled 1\n";
     if (matches.listWasLast)
@@ -205,7 +208,9 @@ inline Matches matchesOf(const std::string& text)
         if (space == std::string::npos)
             continue;
         const std::string what = line.substr(0, space);
-        if (what == "shuffled")
+        if (what == "config")
+            matches.config = line.substr(space + 1);
+        else if (what == "shuffled")
             matches.shuffled = line.substr(space + 1) == "1";
         else if (what == "listWasLast")
             matches.listWasLast = line.substr(space + 1) == "1";
@@ -376,8 +381,31 @@ inline GameSetup recalled(const GameSetup& saved, const GameSetup& now)
     return setup;
 }
 
-inline void dropMatch(Matches& matches, const std::string& name)
+// The rules of the mod, on the map and the side of `now`.
+inline GameSetup plainOf(const GameSetup& now)
 {
+    GameSetup setup;
+    setup.map = now.map;
+    setup.mode = now.mode;
+    setup.size = now.size;
+    setup.bots = now.bots;
+    setup.open = now.open;
+    return setup;
+}
+
+// The configuration that he works with, as it was saved; a name that nobody has any more is that of the mod.
+inline GameSetup configured(const Matches& matches, const GameSetup& now)
+{
+    for (const GameSetup& one : matches.saved)
+        if (!matches.config.empty() && one.map == matches.config)
+            return recalled(one, now);
+    return plainOf(now);
+}
+
+inline void dropMatch(Matches& matches, const std::string name)         // not a reference: it may be that of the configuration itself
+{
+    if (matches.config == name)
+        matches.config.clear();
     for (std::size_t i = matches.saved.size(); i-- > 0;)
         if (matches.saved[i].map == name)
             matches.saved.erase(matches.saved.begin() + i);

@@ -44,6 +44,20 @@ Level levelNamed(const std::string& name);              // Normal for a stranger
 Show showNamed(const std::string& name);                // Usual for a stranger
 Row rowOf(Level level, Show show, State state);         // of the list of the squad
 
+// ---- a leader calls a bot
+
+// Later: he lies there or waits to come back, and the game lets nobody change his squad then.
+enum class Call { Now, Later, Never };
+struct Called
+{
+    bool mate = false;                          // of the side of the squad
+    bool here = false;                          // in it already
+    bool commands = false;
+    bool led = false;                           // his own leader is a player, and another one than who calls
+    bool stands = false;
+};
+Call callOf(const Called& bot, int men);        // men: of the squad that calls
+
 // ---- who leads
 
 struct Rules

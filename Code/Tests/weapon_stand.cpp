@@ -73,7 +73,19 @@ int main()
     const Bounds grenade = { { -0.03f, -0.05f, -0.03f }, { 0.03f, 0.05f, 0.03f } };
     standing(grenade, region, Turned{ 0.0f, 0.0f, 1.0f }, half, aspect, rows);
     all = seen(grenade, rows, half, aspect);
-    check(all.high - all.low > 0.35f && all.high < 0.65f, "a small thing fills the height");
+    standing(rifle, region, Turned{ 0.0f, 0.0f, 1.0f }, half, aspect, rows);
+    const Seen gun = seen(rifle, rows, half, aspect);
+    const float across = (all.right - all.left) / (gun.right - gun.left);
+    check(across < 0.3f && across > 0.08f, "a small thing is small beside a gun, and can still be seen");
+    const Bounds pistol = { { -0.02f, -0.08f, -0.05f }, { 0.02f, 0.06f, 0.16f } }, sniper = { { -0.04f, -0.12f, -0.5f }, { 0.04f, 0.16f, 0.8f } };
+    standing(pistol, region, Turned{ 0.0f, 0.0f, 1.0f }, half, aspect, rows);
+    const Seen small = seen(pistol, rows, half, aspect);
+    check(small.right - small.left < 0.5f * (gun.right - gun.left) && small.right - small.left > all.right - all.left, "a pistol lies between the two");
+    standing(sniper, region, Turned{ 0.0f, 0.0f, 1.0f }, half, aspect, rows);
+    const Seen long_ = seen(sniper, rows, half, aspect);
+    check(long_.left > -0.62f && long_.right < 0.22f && long_.right - long_.left >= gun.right - gun.left - 0.02f, "what is longer than a metre fills the region and no more");
+    standing(grenade, region, Turned{ 0.0f, 0.0f, 5.0f }, half, aspect, rows);
+    check(seen(grenade, rows, half, aspect).nearest > 0.02f, "and from very near it is not at his eye");
     std::printf(s_failed ? "weapon stand: %d check(s) failed\n" : "weapon stand: all checks passed\n", s_failed);
     return s_failed ? 1 : 0;
 }

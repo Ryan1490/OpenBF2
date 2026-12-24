@@ -357,7 +357,7 @@ private:
 class InventedGame : public modernmenu::Game
 {
 public:
-    int  commandSeen(int squad) override { return squad == 2 ? 6 : squad == 3 ? 2 : -1; }
+    bool commandCut = false, commandDead = false;           // his installations stand at a flag that is not his; he waits to come in
     std::string commandKey(const std::string& deed) override
     {
         static const std::map<std::string, std::string> meant = { { "attack", "A" }, { "defend", "D" }, { "go", "G" }, { "destroy", "X" }, { "regroup", "R" }, { "hold", "H" }, { "all", "S" }, { "eyes", "E" },
@@ -557,7 +557,7 @@ public:
         return shown = made;
     }
     // Where and with what he comes into the game: a side, its classes and a kit that has something to choose from in three places.
-    bool squadLeads = true, squadIdle = false;
+    bool squadLeads = true, squadIdle = false, squadCommands = false;
     int  squadUntil = 0;
     bool squadPage() override { return true; }
     bool arsenalPage() override { return true; }
@@ -632,6 +632,11 @@ public:
         now.eyes = now.sky > 0.0 && (commandFar < 0 || commandFar == 2);
         now.x = -380.0;
         now.z = 120.0;
+        now.lived = true;
+        if (commandDead)
+            now.alive = now.there = now.eyes = false, now.sky = 0.0, now.skyLost = "dead";
+        if (commandCut)
+            now.eyes = false, now.sky = 0.0, now.skyLost = "flag";
         if (!commandLeads)
             now.commander = "R. Kessler", now.mayVote = true;
         const auto squad = [&now](int number, const char* name, std::vector<double> health, double x, double z, const char* job, const char* place, int progress, int seconds) {
@@ -643,7 +648,20 @@ public:
                 one.standing += each > 0.0;
             static const char* const kMen[] = { "R. Lopez", "J. Persson", "J. Hartling", "S. Lindgren", "K. Kim", "D. Mod" };
             for (std::size_t i = 0; i < one.health.size(); ++i)
+            {
                 one.men.push_back(std::make_pair(number * 10 + static_cast<int>(i), std::string(kMen[i % 6])));
+                modernmenu::SquadMan man;
+                man.player = one.men.back().first;
+                man.name = one.men.back().second;
+                man.icon = i % 3 == 0 ? "images/order_attack.png" : i % 3 == 1 ? "images/order_repair.png" : "images/order_crate.png";
+                man.health = std::max(0.0, one.health[i]);
+                man.state = one.health[i] < 0.0 ? 4 : one.health[i] <= 0.0 ? 0 : one.health[i] < 0.5 ? 1 : 3;
+                man.leader = !i;
+                man.vehicle = number == 4 ? "M1A2 ABRAMS" : "";
+                man.x = x + 14.0 * i;
+                man.z = z - 9.0 * i;
+                one.soldiers.push_back(man);
+            }
             one.x = x;
             one.z = z;
             one.there = true;
@@ -662,6 +680,10 @@ public:
         now.squads[0].duty.kind = 5;
         now.squads[0].duty.x = 160.0;
         now.squads[0].duty.z = -140.0;
+        now.squads[0].duty.place = "Power Plant";
+        now.squads[2].duty.kind = 4;
+        now.squads[2].duty.x = -330.0;
+        now.squads[2].duty.z = -150.0;
         const auto asset = [&now](int number, const char* name, int left, int whole, int running, bool lost) {
             modernmenu::CommandAsset one;
             one.number = number;
@@ -721,6 +743,13 @@ public:
             now.assets[1].running = 0;
             now.assets[1].why = "busy";
         }
+        if (commandDead || commandCut)
+            for (modernmenu::CommandAsset& one : now.assets)
+            {
+                one.away = one.number == 0 || one.number == 1 || one.number == 4 || commandCut;
+                one.lost = one.cut = commandCut && one.number != 3 && one.number != 2;
+                one.left = one.running = 0;
+            }
         const auto post = [&now](int number, const char* name, int health, int standing, int total, const char* who) {
             modernmenu::CommandPost one;
             one.number = number;
@@ -734,6 +763,21 @@ public:
         post(1, "satellite", commandLost ? 0 : 78, commandLost ? 0 : 1, 1, "");
         post(2, "uav", 100, 1, 1, "");
         post(0, "guns", 55, 1, 2, "J. Hartling");
+        for (modernmenu::CommandPost& one : now.posts)
+            if (commandCut)
+            {
+                one.standing = 0;
+                one.cut = one.total;
+                one.who.clear();
+                one.flag = shown && !shown->flags.empty() ? shown->flags[1 % shown->flags.size()].told.id : 1;
+            }
+        if (commandCut || commandDead)
+        {
+            now.reach.post = 120;
+            now.reach.link = 300;
+            now.reach.level = commandCut ? 0 : 1;
+            now.reach.stands = !commandCut;
+        }
         if (commandFar >= 0)
         {
             now.reach.level = commandFar;
@@ -770,7 +814,11 @@ public:
             now.advice.push_back(advice);
         }
         for (int i = 0; i < 14; ++i)
+        {
             now.people.push_back({ -260.0 + 37.0 * i, 30.0 + 60.0 * ((i * 7) % 5 - 2), "", modernmenu::CardPerson::Ally });
+            now.people.back().id = "p" + std::to_string(i);
+            now.people.back().squad = i % 5;
+        }
         for (int i = 0; i < 5; ++i)
             now.people.push_back({ 150.0 + 23.0 * i, -100.0 + 31.0 * ((i * 3) % 4), "", modernmenu::CardPerson::Enemy });
         modernmenu::CardRing ring;
@@ -932,10 +980,19 @@ public:
         now.z = -20.0;
         now.squadless = !spawnInSquad;
         now.views = now.speaks = now.voices = true;
-        for (int id = 1; id < 5; ++id)
+        for (int id = 1; id < 6; ++id)
         {
             if (spawnInSquad && id == 1)
                 continue;
+            if (id == 5)                        // whoever has none
+            {
+                modernmenu::SquadOther none;
+                none.men.push_back(man(30, "A. Nowak", "Sniper", "", 3, 1.0, -1, 0, 0));
+                none.men.push_back(man(31, "T. Kowalski", "Assault", "", 3, 1.0, -1, 0, 0));
+                none.men[0].calls = none.men[1].calls = spawnInSquad && squadLeads;
+                now.others.push_back(none);
+                continue;
+            }
             modernmenu::SquadOther other;
             other.id = id;
             other.name = id == 1 ? "Alpha" : id == 2 ? "Bravo" : id == 3 ? "Charlie" : "Delta";
@@ -945,19 +1002,31 @@ public:
             other.men[0].leader = true;
             other.men.back().bot = true;
             other.open = other.men.size() < 6;
+            for (modernmenu::SquadMan& one : other.men)
+                one.calls = spawnInSquad && squadLeads, one.bot = id == 4 || one.bot;
             now.others.push_back(other);
         }
-        if (!spawnInSquad)
+        now.self = man(1, "R. Lopez", "Medic", "M16A2", 3, 0.72, -1, now.x, now.z);
+        now.self.state = spawnAlive ? 3 : 4;
+        now.self.health = spawnAlive ? 0.72 : 0.0;
+        now.self.leader = spawnInSquad && squadLeads;
+        if (squadCommands)
+        {
+            now.commands = true;
+            now.squadless = false;
+        }
+        if (!spawnInSquad || squadCommands)
             return now;
+        now.botsLead = true;
         now.number = 1;
         now.name = "Alpha";
         now.leads = squadLeads;
-        now.leader = squadLeads ? "" : "R. Lopez";
+        now.leader = squadLeads ? "" : "T. Brandt";
         now.locked = spawnLocked;
         now.idle = squadIdle;
         now.untilNamed = now.untilSpawn = squadUntil;
         now.men.push_back(man(2, "J. Hartling", "Engineer", "", 0, 0.0, 71, 20, -90));
-        now.men.push_back(man(3, "R. Lopez", "Anti-Tank", "P90", 1, 0.34, 62, 110, -30));
+        now.men.push_back(man(3, "T. Brandt", "Anti-Tank", "P90", 1, 0.34, 62, 110, -30));
         now.men.push_back(man(4, "J. Persson", "Medic", "M4", 3, 0.8, 58, 40, -60));
         now.men.push_back(man(5, "S. Lindgren", "Support", "", 3, 0.95, 1240, 240, 40));
         now.men.push_back(man(6, "D. Mod", "Engineer", "", 4, 0.0, -1, 0, 0));
@@ -966,8 +1035,6 @@ public:
         now.men[2].talks = true;
         now.men[3].vehicle = "M1A2 ABRAMS";
         now.men[4].bot = true;
-        now.free.push_back(man(30, "A. Nowak", "Sniper", "", 3, 1.0, -1, 0, 0));
-        now.free.push_back(man(31, "T. Kowalski", "Assault", "", 3, 1.0, -1, 0, 0));
         now.fromCommander.kind = 5;
         now.fromCommander.place = "Reactors";
         now.fromCommander.x = 230.0;
@@ -1200,6 +1267,7 @@ public:
         now.down = spawnDown;
         now.mayEnd = spawnAlive || spawnDown;
         now.mayRoam = !now.mayEnd;
+        now.jammed = commandDark && spawnAlive;
         now.mayClose = true;
         now.alone = spawnByItself;
         for (int i = 0; i < 9; ++i)
@@ -1852,6 +1920,8 @@ int main(int argc, char** argv)
         else if (action == "own") around.commandOwn = true;
         else if (action == "jams") around.commandJams = true;
         else if (action == "dark") around.commandDark = true;
+        else if (action == "cut") around.commandCut = true;
+        else if (action == "dead") around.commandDead = true;
         else if (action.compare(0, 4, "far=") == 0) around.commandFar = std::atoi(with.c_str());
         else if (action.compare(0, 5, "plan=") == 0) around.planStep = std::atoi(action.c_str() + 5);         // the step that is on; -1: it waits
         else if (action == "newcareer") around.careerEmpty = true;
@@ -1874,6 +1944,7 @@ int main(int argc, char** argv)
         else if (action == "watches") around.fieldKiller = 2;
         else if (action == "full") around.fieldLevel = 2;
         else if (action == "nosquad") around.spawnInSquad = false;
+        else if (action == "squadcommands") around.squadCommands = true;
         else if (action == "member") around.squadLeads = false;
         else if (action == "idle") around.squadIdle = true;
         else if (action.compare(0, 5, "until") == 0) around.squadUntil = std::atoi(action.c_str() + 5);
@@ -1920,6 +1991,9 @@ int main(int argc, char** argv)
                         std::printf("WORDS %s%s\n", one.c_str(), under.empty() ? "" : ("  [mouse on " + under + "]").c_str());
             };
             tell("");
+            for (const std::string& one : pagetexts::covered())
+                if (told.insert(one).second)
+                    std::printf("WORDS %s\n", one.c_str());
             const std::vector<pagetexts::Place> places = pagetexts::toPoint();
             for (const pagetexts::Place& place : places)
             {

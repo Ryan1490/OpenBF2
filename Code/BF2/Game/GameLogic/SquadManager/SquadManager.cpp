@@ -252,7 +252,8 @@ void SquadManager::inviteToSquad(int teamId, int squadId, int playerId,
     {
         if (player->getIsAIPlayer())
         {
-            addToSquad(player->getTeam(), squadId, playerId);
+            if (!squads::calls(teamId, squadId, playerId))  // [CHOSEN, not recovered] docs/squads.md
+                addToSquad(player->getTeam(), squadId, playerId);
         }
         else
         {

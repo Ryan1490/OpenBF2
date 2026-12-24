@@ -31,6 +31,7 @@ enum Counter
 bool armed();
 void add(Stage stage, double ms);
 void count(Counter counter, int amount);
+void mark(const char* what);                    // a line of its own among the numbers: when something has begun
 inline void count(Counter counter) { count(counter, 1); }
 void frame(int ticks);              // the end of a main-loop frame
 

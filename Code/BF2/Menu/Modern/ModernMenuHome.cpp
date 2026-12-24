@@ -116,6 +116,18 @@ void Home::bind()
     m_arsenal.bind(model);
     m_command.bind(model);
     model.Bind("tabbed", &m_tabbed);
+    // docs/cameras.md: the slider beside the picture of a camera
+    model.Bind("camVolume", &m_cameraVolume);
+    model.BindEventCallback("camLoud", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+        Rml::Element* const rail = event.GetCurrentElement();
+        const float wide = rail ? rail->GetBox().GetSize(Rml::BoxArea::Content).x : 0.0f;
+        if (wide < 1.0f)
+            return;
+        const float part = (event.GetParameter<float>("mouse_x", 0.0f) - rail->GetAbsoluteOffset(Rml::BoxArea::Content).x) / wide;
+        const int percent = 5 * static_cast<int>(std::lround(20.0f * std::max(0.0f, std::min(1.0f, part))));
+        if (percent != std::atoi(m_cameraVolume.c_str()))
+            put(m_cameraVolume, Rml::String(std::to_string(m_game.cameraVolume(percent)) + "%"), "camVolume");
+    });
     model.Bind("tabSquad", &m_tabSquad);
     model.Bind("tabArsenal", &m_tabArsenal);
     model.Bind("tabCommand", &m_tabCommand);
@@ -402,6 +414,7 @@ void Home::opened(Page page)
         m_card.side(0);
         m_card.places(std::vector<SpawnPlace>(), 0, std::function<void(int)>());
         m_card.people(std::vector<CardPerson>());
+        m_card.jammed(false);
     }
     if (page == Page::Squad)
         m_squad.opened();
@@ -417,6 +430,27 @@ void Home::opened(Page page)
         put(m_view, Rml::String("home"), "view");
         m_againRead = false;
     }
+}
+
+// As it begins when it is loaded: not with the man, the squad or the tool that he had when he closed it.
+void Home::comesBack()
+{
+    if (m_page == Page::Squad)
+    {
+        m_squad.leaves();
+        m_squad.opened();
+    }
+    else if (m_page == Page::Arsenal)
+    {
+        m_arsenal.leaves();
+        m_arsenal.opened();
+    }
+    else if (m_page == Page::Command)
+    {
+        m_command.leaves();
+        m_command.opened();
+    }
+    m_next = 0.0;
 }
 
 void Home::readMatches()
@@ -617,6 +651,8 @@ bool Home::back()
         put(m_asksPassword, false, "asksPassword");
         return true;
     }
+    if (m_view == "play" && m_rules.back())
+        return true;
     if (m_view == "play" && m_matches.edited >= 0)
     {
         closeEntry();
@@ -656,6 +692,14 @@ bool Home::talkKey(int virtualKey)
     return true;
 }
 
+bool Home::enters()
+{
+    if (!comesIn(m_page))
+        return false;
+    accept();
+    return true;
+}
+
 void Home::accept()
 {
     if (m_page == Page::Loading)
@@ -666,11 +710,13 @@ void Home::accept()
     else if (m_page == Page::Round)
         roundReady();
     else if (comesIn(m_page))
-        m_spawn.sends() ? void() : m_spawn.go();
+        m_spawn.sends() ? void() : m_spawn.go(true);
     else if (m_page != Page::Home)
         return;
     else if (m_view == "login")
         loginNow();
+    else if (m_view == "play" && m_rules.names())
+        m_rules.save();
     else if (m_view == "servers")
         m_asksPassword ? joinNow() : m_address.empty() ? joinNow() : connectNow();
 }
@@ -728,6 +774,8 @@ void Home::refresh(Page page, bool still)
         put(m_tabCommand, m_game.commandPage(), "tabCommand");
         put(m_tabbed, m_tabSquad || m_tabArsenal || m_tabCommand, "tabbed");
     }
+    if (page == Page::Squad || page == Page::Command)
+        put(m_cameraVolume, Rml::String(std::to_string(m_game.cameraVolume(-1)) + "%"), "camVolume");
     if (page == Page::Squad)
         m_squad.refresh(m_spawn.now(), now);
     if (page == Page::Arsenal)
@@ -974,6 +1022,8 @@ void Home::refreshPlay()
                                    card && !card->team[1].empty() ? m_card.teamName(card->team[1]) : std::string() };
     m_rules.show(card.get(), sides, m_game.standard("downTime"), m_game.standard("startDelay"));
     const double time = Rml::GetSystemInterface()->GetElapsedTime();
+    if (m_rules.types())
+        type("configName");
     if (m_rules.changed())
         m_keepAt = time + 1.0;
     else if (m_keepAt > 0.0 && time > m_keepAt)

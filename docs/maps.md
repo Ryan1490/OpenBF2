@@ -89,7 +89,8 @@ The loading page shows `Info/loadBackground1` to `4` of the level, `.png` or `.j
 
 A level that has none gets four, once: when a match on this computer is loaded, and before the loading page says that it is ready.
 The bar keeps a third of its length for this. The match runs below the page meanwhile, unheard, and is drawn from four places,
-without its interface and the names and flags in the air. The pictures are on the page as soon as they are made, and are written to
+without its interface and the names and flags in the air (`hud::InterfaceLight`, shared with our pages, which put the same two out:
+the first one keeps how the player had them, and the last one gives that back; `Code/Tests/interface_light.cpp`). The pictures are on the page as soon as they are made, and are written to
 `Levels/<level>/Info/loadBackground1.jpg` to `4`, 3440 pixels wide at most. `MapViews` picks the places: around the flags and where
 the level's author has put the camera before the first spawn, judged by lines sent out from there. There has to be ground, things
 near and far and some sky, and the sun not in the lens.

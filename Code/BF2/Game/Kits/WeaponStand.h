@@ -14,7 +14,8 @@ struct Bounds { float least[3], most[3]; };                 // of a mesh in its 
 struct Turned { float turn, tilt, larger; };
 
 // Rows right, up, ahead and place, in the space of the camera (right, up, ahead). It turns about its middle, which stands in the middle of the region,
-// and fits into that however it is turned. `half`: tangent of half the angle that the window is high; `aspect`: width by height of the window.
+// and fits into that however it is turned. What is a metre long or longer fills it; the shorter a thing is, the smaller it stands there, so that one sees
+// which is the larger one of two (not quite as small as it would be: a grenade has to be seen, too). `half`: tangent of half the angle that the window is high; `aspect`: width by height of the window.
 void standing(const Bounds& bounds, const Region& region, const Turned& turned, float half, float aspect, float (&rows)[12]);
 
 } // namespace kits

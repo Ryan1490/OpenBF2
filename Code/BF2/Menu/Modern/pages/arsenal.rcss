@@ -85,6 +85,7 @@
 	#armMiddle { left: 330dp; right: 456dp; }
 	#armRight { right: 36dp; width: 400dp; }
 	#pageTabs { left: 36dp; }
+	.armWords { margin-left: 9dp; }
 	.armBefore { width: 74dp; }
 	.armAfter { width: 88dp; }
 }
@@ -93,7 +94,10 @@
 	#armMiddle { left: 276dp; right: 372dp; }
 	#armRight { right: 26dp; width: 330dp; }
 	#pageTabs { left: 26dp; }
-	.armIcon, .arm .armIcon { width: 84dp; }
+	.armIcon, .arm .armIcon { width: 60dp; margin: 0 6dp 0 4dp; }
+	.armBefore { width: 62dp; }
+	.armAfter { width: 72dp; }
+	.armStatLine { font-size: 13dp; }
 	.armPart { width: 88dp; }
 	#armName { font-size: 25dp; }
 	#armHead { flex-wrap: wrap; height: 100dp; }
@@ -116,3 +120,4 @@
 	.armStatLine { height: 25dp; }
 	#armCurve { height: 96dp; }
 }
+@media (max-aspect-ratio: 3/2) and (max-height: 900px) { .armKind { font-size: 12dp; } }

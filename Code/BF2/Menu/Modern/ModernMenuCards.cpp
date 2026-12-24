@@ -69,14 +69,24 @@ Shown shownAs(const std::string& vehicle, const CardFiles& files)
     return shown;
 }
 
-// "Porte_Avion" of "CPNAME_BI_32_Porte_Avion": what is before it names the level and the size.
+// "32" and "SP32", the part of a flag's name that says for how many players its layout is.
+bool saysSize(const std::string& part)
+{
+    const std::string rest = mapinfo::lower(part.substr(0, 2)) == "sp" ? part.substr(2) : part;
+    return !rest.empty() && rest.find_first_not_of("0123456789") == std::string::npos;
+}
+
+// "Porte_Avion" of "CPNAME_BI_32_Porte_Avion", "NorthBase" of "16_WakeIsland_2007_CP_NorthBase": what is before it names the level and the size.
 std::string ownPart(const std::string& flag)
 {
+    const std::size_t mark = mapinfo::lower(flag).find("_cp_");
+    if (mark != std::string::npos && mark + 4 < flag.size())
+        return flag.substr(mark + 4);
     std::size_t begin = 0, end;
     while ((end = flag.find('_', begin)) != std::string::npos && end + 1 < flag.size())
     {
         const std::string part = mapinfo::lower(flag.substr(begin, end - begin));
-        if (part.size() > 3 && part != "cpname" && part.find_first_not_of("0123456789") != std::string::npos)
+        if (part.size() > 3 && part != "cpname" && !saysSize(part))
             break;
         begin = end + 1;
     }
@@ -84,6 +94,25 @@ std::string ownPart(const std::string& flag)
 }
 
 } // anonymous namespace
+
+// The word for a flag. The layouts for a match against bots often ask for one that no text has, "CPNAME_DP_SP32_mainentrance". The same flag stands in
+// another layout of the level, and the text of that one says it: "CPNAME_DP_32_mainentrance".
+std::string flagName(const std::string& flag, const std::function<std::string(const std::string& key, const std::string& otherwise)>& text)
+{
+    std::string told = text(flag, "");
+    for (std::size_t begin = 0, end; told.empty() && (end = flag.find('_', begin)) != std::string::npos; begin = end + 1)
+        if (saysSize(flag.substr(begin, end - begin)))
+            for (const char* const size : { "64", "32", "16", "SP16", "SP32", "SP64" })
+                if (told.empty())
+                    told = text(flag.substr(0, begin) + size + flag.substr(end), "");
+    if (!told.empty())
+        return told;
+    told = mapinfo::titleOf(ownPart(flag));
+    for (std::size_t i = told.size(); i-- > 1;)             // "NorthBase"
+        if (told[i] >= 'A' && told[i] <= 'Z' && told[i - 1] >= 'a' && told[i - 1] <= 'z')
+            told.insert(i, 1, ' ');
+    return told;
+}
 
 std::string vehicleName(const std::string& told, const std::function<std::string(const std::string& key, const std::string& otherwise)>& text)
 {
@@ -145,7 +174,7 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
             CardFlag one;
             one.team = flag.team == 1 || flag.team == 2 ? flag.team : 0;
             one.base = flag.base && one.team != 0;
-            one.name = files.text(flag.name, mapinfo::titleOf(ownPart(flag.name)));
+            one.name = flagName(flag.name, files.text);
             while (!one.name.empty() && static_cast<unsigned char>(one.name.back()) <= ' ')         // as some of the game's texts end
                 one.name.pop_back();
             one.icon = files.picture("Ingame/Flags/Icons/Minimap/" + (one.team ? card.team[one.team - 1] : std::string("Neutral"))

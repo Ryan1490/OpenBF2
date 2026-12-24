@@ -75,6 +75,8 @@ const Setting kSettings[] =
       "0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100", "-", AtOnce, 0, 0, 0, false },
     { "sound.spottedRepeat",    "volume",   ConsoleProperty, "openbf2.audio.spottedRepeat",
       "0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100", "-", AtOnce, 0, 0, 0, false },
+    { "sound.camera",           "volume",   ConsoleProperty, "openbf2.audio.cameraVolume",
+      "0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100", "-", AtOnce, 0, 0, 0, false },
 
     // Tab "maps".
     { "image.loadingPictures",  "pictures", ConsoleProperty, "openbf2.maps.loadingPictures",     "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 0, 1, false },
@@ -167,12 +169,12 @@ const Setting kSettings[] =
     { "radio.next",              "field",    OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "radio.line",              "field",    OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "command.page",            "places",   OwnValue,        "",                                 "modern original",                    "-",                                  AtOnce,     0, 0, 0, false },
-    { "command.wall",            "places",   OwnValue,        "",                                 "1 0",                                "-",                                  AtOnce,     0, 0, 0, false },
     // docs/commander.md: the keys of his page
     { "command.key.attack",     "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "command.key.defend",     "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "command.key.go",         "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "command.key.destroy",    "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.repair",     "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "command.key.regroup",    "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "command.key.hold",       "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "command.key.all",        "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },

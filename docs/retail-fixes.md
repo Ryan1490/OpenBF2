@@ -1985,6 +1985,9 @@ Each entry is a heading that names the fix, followed by these fields:
   puts the player into that squad's member set, while `Squad::addToSquad` (`0x81198F0`) sets only
   the player's squad number, so the clients show the player in the same-numbered squad of their own
   team, and makes them its leader when that squad has no players.
+  `SetSquadLeaderEvent::executeServer` (`BF2.exe` `0x53E890`, `bf2_w32ded.exe` `0x53BBB0`) makes the
+  sender leader of the packet's team's squad when that squad has no leader, also without comparing
+  the teams.
   The player is later removed from their own team's squad, where `removeFromSquad` (`0x811CF50`)
   does not find them and returns, so the other team's squad keeps a member who is not in it, even
   after that player leaves the server.
@@ -1994,8 +1997,8 @@ Each entry is a heading that names the fix, followed by these fields:
   round changes" ([B2BF/OpenBF2 #37](https://github.com/B2BF/OpenBF2/issues/37)): a client sends
   its own team as it knows it, which is stale while a team change, such as an autobalance move, has
   not reached it yet. Not reproduced on retail.
-- **OpenBF2:** Both handlers ignore the request when the player it would add exists and is on a
-  different team than the packet names. Requests for the player's own team are handled as in
+- **OpenBF2:** The three handlers ignore the request when the player it would add or promote exists
+  and is on a different team than the packet names. Requests for the player's own team are handled as in
   retail.
 - **Applies to:** Client and server, wherever a game is hosted; all platforms.
 - **Retail clients:** Nothing on the wire changes. An unmodified client names its own team
@@ -2003,7 +2006,8 @@ Each entry is a heading that names the fix, followed by these fields:
   Only a request made with a stale or foreign team is dropped; the client then stays outside the
   squad, as after any refused join, and can ask again.
 - **Source:** `Code/BF2/Game/GameEvents/JoinSquadEvent.cpp`,
-  `Code/BF2/Game/GameEvents/ChangeSquadNameEvent.cpp`
+  `Code/BF2/Game/GameEvents/ChangeSquadNameEvent.cpp`,
+  `Code/BF2/Game/GameEvents/SetSquadLeaderEvent.cpp`
 
 ### The server checks who asks for a squad change
 
@@ -2140,6 +2144,48 @@ Each entry is a heading that names the fix, followed by these fields:
   longer name can be drawn wider in the scoreboard and nametags; that was not checked in a retail
   client.
 - **Source:** `Code/BF2/Game/GameServer/GameServer.cpp`
+
+### A question of the HUD that runs out while another takes its place
+
+- **Retail:** `HudQuestionManager::update` (`BF2.exe` `0x789020`), `replyCategory` (`0x789240`) and `removeMatchingQuestions` (`0x7890E0`) go through a list of
+  questions with an iterator while the answer to one of them changes that list. `addQuestion` (`0x7892F0`) gives the list back with its memory
+  (`clearCategory`, `0x788490`) before it puts the new question in. The post of the commander does that: the time to answer runs out, the player declines, and he
+  is asked once more. The loop then reads memory that is no longer the list.
+- **OpenBF2:** the three loops read a copy, and leave out a question that has gone meanwhile (`HudQuestionWalk.h`). What is asked, and what is answered, is the same.
+- **Applies to:** the client
+- **Retail clients:** not concerned. The crash was seen with OpenBF2 on 24 December 2026: 0xC0000005 in `HudQuestionManager::update`.
+- **Source:** `Code/BF2/Menu/HudQuestionManager.cpp`, `Code/Tests/hud_question_walk.cpp`
+
+### A way point to an unknown area does not end the game
+
+- **Retail:** `AIStrategicObjectManager::addWayPoint` reports a name that no strategic area has with Error (Debug type 6), then returns without a way point.
+  One such line ships with the original game: `Levels/Dalian_plant/server.zip`, `GameModes/gpm_cq/16/ai/StrategicAreas.ai`, line 54, asks for
+  `CPNAME_DP_SP16_powerplant`, a name of the single player layout, in the conquest one. Whoever loads bots there loses the game while it loads.
+- **OpenBF2:** the same words go to the log (Debug type 8), and that way point is left out. The two other errors of the function are as they were.
+- **Applies to:** the bots of a match on this computer and of a dedicated server
+- **Retail clients:** not concerned. `+loadLevel Dalian_plant +maxPlayers 16` with bots ended there before.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIStrategicEntity/AIStrategicObjectManager.cpp`
+
+### A vehicle that is not whole does not end the game
+
+- **Retail:** two checks of a vehicle's templates report with Error (Debug type 6) and end the game: `NetworkManager::analyseObject`, line 706, a seat without
+  `ObjectTemplate.setNetworkableInfo`, and `PlayerControlObject::enter`, line 771, a seat without `ObjectTemplate.aiTemplate` that someone enters while bots are in the match.
+  After the first one the seats that follow would take the plan of their neighbour, and after the second one the player would be left half in the vehicle.
+- **OpenBF2:** both are written once per template as Error, through `reportContentError`, and the match goes on. The seat that the network does not know has a plan
+  with nothing in it, so nothing of it is sent. A bot does not get into a vehicle that is not made for bots. A player does, and the bots are not told, neither then nor when he leaves.
+- **Applies to:** the client and the server, all platforms
+- **Retail clients:** no message changes. Seen with a jeep of a mod whose `.tweak` names other templates than its `.con`.
+- **Source:** `Code/BF2/IO/Network/NetworkManager.cpp`, `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp`
+
+### No bot has a player id below zero
+
+- **Retail:** `BotManager::getBotFromPlayerId` looks the id up in an array without a look at the id. A target that no player drives any more, an empty vehicle or a soldier who has
+  just died, answers -1, and the four bytes in front of the array are read. As long as they are not -1 as well, the answer is the bot of that number, or a read out of the list of bots.
+- **OpenBF2:** no bot for an id below zero or above the array.
+- **Applies to:** the bots of a match on this computer and of a dedicated server
+- **Retail clients:** not concerned. AddressSanitizer reported it 18 times in three minutes with 63 bots, from `BBFire::chooseWeapon`, `BBFire3d::calculateUrgency`,
+  `BBPFireInfantery::createPlanInternal` and `BAPIWFire::~BAPIWFire`.
+- **Source:** `Code/BF2/AI/AIDLL/AI/Main/BotManager.cpp`
 
 ### Content errors are logged without ending the game
 

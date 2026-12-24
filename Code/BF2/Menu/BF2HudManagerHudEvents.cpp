@@ -7,6 +7,7 @@
 #include "../Platform/X87Compat.h" // [CHOSEN, not recovered]
 #endif
 #include "BF2HudManager.h"
+#include "OwnSpawnPage.h"
 #if !DEDICATED
 #include "Bf2MenuMapNode.h"
 #include "HudAwardCatalogue.h"
@@ -106,7 +107,9 @@ void BF2HudManager::handleHudEvent(unsigned int id, EventNode*, void* data)
     world::IPlayer* local = world::playerManager->getLocalHumanPlayer();
     switch (id) {
     case 2:
-        if (m_field249) applyModeTransition();
+        // [CHOSEN, not recovered] docs/commander.md. Retail leaves the change out while the HUD is not drawn. Below one of our pages that
+        // kept the camera of the commander on after his screen: the mouse went to it, and the soldier could not turn.
+        if (m_field249 || ownSpawnPage().hides) applyModeTransition();
         return;
     case 3: m_field248 = false; return;
     case 4: m_field248 = true; return;

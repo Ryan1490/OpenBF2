@@ -15,7 +15,8 @@ struct ShownClass
 
 struct ShownSlot
 {
-    Rml::String kind, name, icon, count;        // count: how many things there are to choose from; empty: only this one
+    Rml::String kind, name, icon;
+    bool        opens = false;                  // there is something else to choose, or to put on it
     Rml::String key;                            // that takes it in the hands; empty: none, or one with a long name
     bool        open = false, narrow = false;   // narrow: a word that is too long for the letters of the others
 };
@@ -83,7 +84,7 @@ public:
     void talk(int to);                          // SpawnLine::From: a line to write to them is opened
     bool talks() const { return m_talks; }
     bool sends();                               // Enter. False: nothing was being written
-    void go();                                  // the large button, and Enter
+    void go(bool byKey = false);                // the large button, and Enter, which never takes it back: whoever presses it twice still wants to come in
 
 private:
     void fillItems();

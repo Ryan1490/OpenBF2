@@ -401,9 +401,8 @@ std::string placeCalled(const std::string& told, const modernmenu::MapCard* card
             if (last.size() > 2 && all.find(last) != std::string::npos)
                 return flag.name;
         }
-    std::string plain = told == "-" ? std::string() : told;
-    std::replace(plain.begin(), plain.end(), '_', ' ');
-    return plain;
+    // an area of the bots where no flag stands: "CPNAME_DV_SP16_waterfall"
+    return told.empty() || told == "-" ? std::string() : modernmenu::flagName(told, [](const std::string&, const std::string& otherwise) { return otherwise; });
 }
 
 bool open() { return s.wheel.isOpen(); }
