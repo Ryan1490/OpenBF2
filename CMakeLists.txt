@@ -182,6 +182,8 @@ foreach(component_path IN LISTS bf2_component_paths)
         list(APPEND bf2_engine_headers ${component_headers})
     endif()
 endforeach()
+# [CHOSEN, not recovered] The Direct3D 11/12 layer belongs to RendDX9.dll only (Code/Build/renddx9.cmd lists its units).
+list(FILTER bf2_engine_sources EXCLUDE REGEX "/Platform/Gfx11/")
 list(SORT bf2_engine_sources)
 # [CHOSEN, not recovered] The CPU effect library has its own image and source manifest.
 list(REMOVE_ITEM bf2_engine_sources
@@ -2022,13 +2024,13 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             RendDX9/BF2Render.cpp RendDX9/FrameMeasure.cpp RendDX9/PostProductionFrameWork.cpp RendDX9/RendDX9Init.cpp
             RendDX9/BufferManager.cpp RendDX9/QueryManager.cpp RendDX9/RendDX9Types.cpp
             RendDX9/Texture.cpp RendDX9/TextureManager.cpp RendDX9/TextureAtlas/TextureAtlas.cpp
-            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/DeepPicture.cpp RendDX9/SightDotDraw.cpp
+            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/SceneDepth.cpp RendDX9/ContactShadows.cpp RendDX9/SunRays.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/SightDotDraw.cpp RendDX9/DeepPicture.cpp
             RendDX9/ResourceManager.cpp RendDX9/ResourceTracer.cpp RendDX9/VideoOptions.cpp
             RendDX9/Effect.cpp RendDX9/DiceEffect.cpp
             RendDX9/FXParameter.cpp RendDX9/ShaderManager.cpp RendDX9/StateManager.cpp
             RendDX9/RendDX9Draw.cpp RendDX9/RenderQueues.cpp RendDX9/Ra/EffectManager.cpp
             RendDX9/MovieRenderer.cpp
-            RendDX9/Ra/RaShaderPermutator.cpp RendDX9/Ra/RaShader.cpp RendDX9/Ra/RaVertexStreams.cpp
+            RendDX9/Ra/RaShaderPermutator.cpp RendDX9/Ra/RaShader.cpp RendDX9/Ra/RaDirect.cpp RendDX9/Ra/ShaderPreparation.cpp RendDX9/Ra/RaVertexStreams.cpp
             RendDX9/Ra/RaStreamDataEditable.cpp RendMisc/RendModule.cpp RendMisc/RenderView.cpp RendMisc/SightDot.cpp
             RendMisc/EnvMapSystem/EnvMapManager.cpp RendMisc/EnvMapSystem/EnvMapObject.cpp
             IO/Tokenizer.cpp Geom/ModuleGeom.cpp Geom/GeometryTemplateManager.cpp
@@ -2086,7 +2088,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             GeomMisc/MenuRend/MemeTexture.cpp GeomMisc/MenuRend/FSMoviePlayer.cpp
             GeomMisc/MenuRend/Video.cpp GeomMisc/MenuRend/QuadDrawer.cpp
             GeomMisc/MenuRend/QuadOutputCache.cpp
-            Geom/LightManagerConsole.cpp Geom/SunShadowsConsole.cpp Geom/Weather/WeatherFxConsole.cpp Geom/HemiMapManager/HemiMapManagerConsole.cpp
+            Geom/LightManagerConsole.cpp Geom/SunShadowsConsole.cpp RendDX9/SceneDepthConsole.cpp Geom/Weather/WeatherFxConsole.cpp Geom/HemiMapManager/HemiMapManagerConsole.cpp
             Geom/SkyDomeConsole.cpp Geom/TerrainConsole.cpp RendDX9/RendererConsole.cpp
             Geom/TerrainCullerConsole.cpp
             Geom/NametagManagerConsole.cpp Geom/Overgrowth/OverGrowthConsole.cpp
@@ -3160,6 +3162,26 @@ if(BUILD_TESTING)
     add_test(NAME bf2_mod_restart_policy_check COMMAND bf2_mod_restart_policy_check)
 endif()
 
+# [CHOSEN, not recovered] The vertex formats that the Direct3D 11/12 layer turns into floats (Platform/Gfx11/d9/VertexConvert.h), against the plain loop.
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "AMD64|x86_64|X86|i[3-6]86")
+    add_executable(bf2_vertex_convert_check EXCLUDE_FROM_ALL Code/Tests/vertex_convert.cpp)
+    bf2_configure_cpp_target(bf2_vertex_convert_check)
+    bf2_set_platform_compat(bf2_vertex_convert_check)
+    bf2_set_image(bf2_vertex_convert_check 0)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_vertex_convert_check COMMAND bf2_vertex_convert_check)
+    endif()
+endif()
+
+# [CHOSEN, not recovered] The products of matrices that go a row at a time (Math/MatrixArithmetic.h), bit for bit against the loops of the original.
+add_executable(bf2_matrix_arithmetic_check EXCLUDE_FROM_ALL Code/Tests/matrix_arithmetic.cpp)
+bf2_configure_cpp_target(bf2_matrix_arithmetic_check)
+bf2_set_platform_compat(bf2_matrix_arithmetic_check)
+bf2_set_image(bf2_matrix_arithmetic_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_matrix_arithmetic_check COMMAND bf2_matrix_arithmetic_check)
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Content-free check of the anti-aliasing apply rule
 # (RendMisc/AntialiasingPolicy.h, issue #60): no renderer, profile or settings repository.
 add_executable(bf2_antialiasing_policy_check EXCLUDE_FROM_ALL Code/Tests/antialiasing_policy.cpp)
@@ -3186,6 +3208,21 @@ endif()
 add_executable(bf2_loading_repaint_check EXCLUDE_FROM_ALL Code/Tests/loading_repaint.cpp)
 add_executable(bf2_effect_sources_check EXCLUDE_FROM_ALL Code/Tests/effect_sources.cpp)
 add_executable(bf2_effect_compile_ahead_check EXCLUDE_FROM_ALL Code/Tests/effect_compile_ahead.cpp)
+# [TEMP] [CHOSEN, not recovered] The limits of pixel shaders 1.1 to 1.4 with Direct3D 11 and 12 (docs/direct3d-12.md).
+add_executable(bf2_effect_version_one_check EXCLUDE_FROM_ALL
+    Code/Tests/effect_version_one.cpp
+    "${BF2_ROOT}/Platform/Gfx11/fx/VersionOne.cpp"
+    "${BF2_ROOT}/Platform/Gfx/Effect/FxParser.cpp")
+target_compile_definitions(bf2_effect_version_one_check PRIVATE BF2_GFX_DX11)
+add_executable(bf2_effect_text_check EXCLUDE_FROM_ALL
+    Code/Tests/effect_text.cpp
+    "${BF2_ROOT}/Platform/Gfx11/fx/EffectText.cpp"
+    "${BF2_ROOT}/Platform/Gfx/Effect/FxParser.cpp")
+target_compile_definitions(bf2_effect_text_check PRIVATE BF2_GFX_DX11)
+add_executable(bf2_d3dx_pixels_check EXCLUDE_FROM_ALL
+    Code/Tests/d3dx_pixels.cpp
+    "${BF2_ROOT}/Platform/Gfx/Metal/D3DXPixels.cpp")
+target_compile_definitions(bf2_d3dx_pixels_check PRIVATE BF2_GFX_DX11 BF2_D3DX_PORT BF2_IMAGE_RENDDX9 NOMINMAX)
 add_library(bf2_test_minizip_writer OBJECT EXCLUDE_FROM_ALL
     "${BF2_EXTERNAL_ROOT}/zlib-1.2.3/contrib/minizip/zip.c")
 bf2_set_image(bf2_test_minizip_writer 0)
@@ -3217,6 +3254,7 @@ foreach(bf2_check bf2_archive_read_ahead_check bf2_zip_archive_read_ahead_check)
     endif()
 endforeach()
 foreach(bf2_check bf2_loading_repaint_check bf2_effect_sources_check bf2_effect_compile_ahead_check
+        bf2_effect_version_one_check bf2_effect_text_check bf2_d3dx_pixels_check
         bf2_archive_read_ahead_check bf2_zip_archive_read_ahead_check)
     bf2_configure_cpp_target(${bf2_check})
     bf2_set_platform_compat(${bf2_check})

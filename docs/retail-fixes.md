@@ -3297,3 +3297,15 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
 - **Applies to:** Client and server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Game/Objects/Projectiles/CollisionComponents/StickyCollisionComp.cpp`
+
+### Soft leaves on a card that is not NVIDIA's
+
+- **Retail:** The renderer asks the card for `ATOC`, by which a driver makes the alpha test of leaves into coverage, and turns that on
+  with the render state 181 (`rendererProbeTransparencyAA`, `RendDX9.dll` `0x1000A3E0`). The effects of leaves turn it on by the name
+  `Alpha2Mask`, which stands for that state on NVIDIA cards and for `PointSize` on all others. Where another maker's driver answers for
+  `ATOC`, the effects double the alpha for it and never turn it on: leaves are hard and too thick. Read in the recovered code; not
+  observed with the original program.
+- **OpenBF2:** `Alpha2Mask` stands for the state that the card has answered for.
+- **Applies to:** Client; Windows.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/RendDX9/ShaderManager.cpp`, `Code/BF2/RendDX9/Ra/EffectManager.cpp`

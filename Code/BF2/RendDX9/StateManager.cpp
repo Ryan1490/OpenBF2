@@ -1264,6 +1264,24 @@ void stateManagerPop()
     popBracket(sm());
 }
 
+// [CHOSEN, not recovered] For the parameters that go past the effect (Ra/RaDirect.cpp): the +0x20 SetTexture slot, and what the next draw will have.
+void stateManagerSetTexture(unsigned int stage, IDirect3DBaseTexture9* texture)
+{
+    smSetTexture(sm(), stage, texture);
+}
+
+IDirect3DBaseTexture9* stateManagerWantedTexture(unsigned int stage)
+{
+    const StateCell& cell = sm()->textures.cells[stage];
+    return reinterpret_cast<IDirect3DBaseTexture9*>((cell.flags & 2u) != 0 ? cell.f2Wanted : cell.f0Device);
+}
+
+unsigned int stateManagerWantedRenderState(unsigned int state)
+{
+    const StateCell& cell = sm()->renderStates.cells[state];
+    return static_cast<unsigned int>((cell.flags & 2u) != 0 ? cell.f2Wanted : cell.f0Device);
+}
+
 // Returns the mirrored pixel shader used to identify the effect's bound shader model.
 void* stateManagerCurrentPixelShader()
 {

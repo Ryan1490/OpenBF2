@@ -95,6 +95,13 @@ rem BF2_RENDDX9_FRONTIER is unset. Anything else keeps the dev default, abort.
 if /i "%BF2_FRONTIER_DEFAULT_CONTINUE%"=="ON" set FLAGS=%FLAGS% /DBF2_FRONTIER_DEFAULT_CONTINUE=1
 rem x64: a pointer truncated into a 32-bit integer is an error, as for the x64 dedicated server.
 if "%ARCH%"=="x64" set FLAGS=%FLAGS% /we4311 /we4312
+rem [CHOSEN, not recovered] The Direct3D 11 and 12 layer (Platform\Gfx11, from OpenBF2CE) is built in beside Direct3D 9 and
+rem chosen at start-up (+dx11 1, +dx12 1). d3dcompiler_47 is delay-loaded and d3d11/d3d12 are loaded at run time.
+set "DX11_LINK="
+if "%ARCH%"=="x64" if /i not "%BF2_GFX_SEAM%"=="ON" if not "%BF2_RENDDX9_EDITOR%"=="1" (
+    set FLAGS=!FLAGS! /DBF2_GFX_DX11=1
+    set "DX11_LINK=d3dcompiler.lib dxguid.lib windowscodecs.lib ole32.lib /DELAYLOAD:d3dcompiler_47.dll /DELAYLOAD:d3d9.dll /DELAYLOAD:TextureAtlasBuilder.dll"
+)
 if defined BF2_D3DX_FALLBACK set FLAGS=%FLAGS% /I"%ABI%\D3dxFallbackInclude"
 rem Effect.cpp asks for the SDK's dxerr9.lib by #pragma; the fallback compiles DxErr9StandIn.cpp instead.
 set "D3DX_LINK="
@@ -183,6 +190,9 @@ set SOURCES=^
  "%BF2%\RendDX9\TextureMips.cpp" ^
  "%BF2%\RendDX9\SteadyImage.cpp" ^
  "%BF2%\RendDX9\SoftBackground.cpp" ^
+ "%BF2%\RendDX9\SceneDepth.cpp" ^
+ "%BF2%\RendDX9\ContactShadows.cpp" ^
+ "%BF2%\RendDX9\SunRays.cpp" ^
  "%BF2%\RendDX9\MenuFilm.cpp" ^
  "%BF2%\RendDX9\PageFade.cpp" ^
  "%BF2%\RendDX9\DeepPicture.cpp" ^
@@ -202,6 +212,8 @@ set SOURCES=^
  "%BF2%\RendDX9\Ra\EffectManager.cpp" ^
  "%BF2%\RendDX9\Ra\RaShaderPermutator.cpp" ^
  "%BF2%\RendDX9\Ra\RaShader.cpp" ^
+ "%BF2%\RendDX9\Ra\RaDirect.cpp" ^
+ "%BF2%\RendDX9\Ra\ShaderPreparation.cpp" ^
  "%BF2%\RendDX9\Ra\RaVertexStreams.cpp" ^
  "%BF2%\RendDX9\Ra\RaStreamDataEditable.cpp" ^
  "%BF2%\RendMisc\RendModule.cpp" ^
@@ -328,11 +340,53 @@ set SOURCES2=^
  "%BF2%\GeomMisc\DebugBlockGraphD3D.cpp" ^
  "%BF2%\GeomMisc\LoadingScreen\LoadingScreen.cpp"
 
+rem [CHOSEN, not recovered] D3DX for Direct3D 11: the portable code of the macOS port, renamed (D9D3dxNames.h).
+set SOURCES4=^
+ "%BF2%\Platform\Gfx\Metal\D3DXGeometry.cpp" ^
+ "%BF2%\Platform\Gfx\Metal\D3DXImages.cpp" ^
+ "%BF2%\Platform\Gfx\Metal\D3DXLine.cpp" ^
+ "%BF2%\Platform\Gfx\Metal\D3DXMath.cpp" ^
+ "%BF2%\Platform\Gfx\Metal\D3DXMesh.cpp" ^
+ "%BF2%\Platform\Gfx\Metal\D3DXPixels.cpp" ^
+ "%BF2%\Platform\Gfx\Metal\D3DXTextures.cpp" ^
+ "%BF2%\External\meshoptimizer\stripifier.cpp" ^
+ "%BF2%\Platform\Gfx\D3D9Forward\Native\D3DXResources.cpp"
+
+rem [CHOSEN, not recovered] The Direct3D 11/12 layer: the D3D9 shaped device, its effects and its two backends.
+set SOURCES3=^
+ "%BF2%\Platform\Gfx11\d9\D9Device.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Resources.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Draw.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Fixed.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Effect.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Asm.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D3dxDispatch.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Matrices.cpp" ^
+ "%BF2%\Platform\Gfx11\rhi\RhiCommandList.cpp" ^
+ "%BF2%\Platform\Gfx11\rhi\RhiReplay.cpp" ^
+ "%BF2%\Platform\Gfx11\rhi\RhiValidate.cpp" ^
+ "%BF2%\Platform\Gfx11\rhi\RhiPipelineCache.cpp" ^
+ "%BF2%\Platform\Gfx11\rhi\RhiReflect.cpp" ^
+ "%BF2%\Platform\Gfx11\rhi\d3d11\RhiD3D11.cpp" ^
+ "%BF2%\Platform\Gfx11\rhi\d3d12\RhiD3D12.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\Sm5Compiler.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\Ps1Translate.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\Sm5Link.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\DepthSamplers.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\VersionOne.cpp" ^
+ "%BF2%\Platform\Gfx11\fx\EffectText.cpp" ^
+ "%BF2%\Platform\Gfx\Effect\FxBuild.cpp" ^
+ "%BF2%\Platform\Gfx\Effect\FxParser.cpp" ^
+ "%BF2%\Platform\Gfx\Effect\FxStates.cpp" ^
+ "%BF2%\Platform\Gfx\Effect\D3DAsm.cpp" ^
+ "%BF2%\Platform\Gfx\Effect\Runtime.cpp" ^
+ "%BF2%\RendDX9\Ra\ProfileTable.cpp"
+
 rem These sources use the rebuilt host's native std::string/list/map ABI.
 rem Keep them in a separate list and loop: appending them to SOURCES made that one `set` line
 rem exceed cmd.exe's 8191-character limit at deeper checkout paths, which silently dropped the
 rem whole assignment and left every ConsoleObject symbol unresolved at link time.
-set CONSOLE_SOURCES= "%BF2%\Core\ConsoleObjectBase.cpp" "%ABI%\NativeConsoleObjects.cpp" "%BF2%\Geom\LightManagerConsole.cpp" "%BF2%\Geom\SunShadowsConsole.cpp" "%BF2%\Geom\Weather\WeatherFxConsole.cpp" "%BF2%\Geom\HemiMapManager\HemiMapManagerConsole.cpp" "%BF2%\Geom\SkyDomeConsole.cpp" "%BF2%\Geom\TerrainConsole.cpp" "%BF2%\RendDX9\RendererConsole.cpp" "%BF2%\Geom\NametagManagerConsole.cpp" "%BF2%\Geom\Overgrowth\OverGrowthConsole.cpp" "%BF2%\Geom\UndergrowthSystemConsole.cpp" "%BF2%\Geom\DecalSystem\DecalManagerConsole.cpp" "%BF2%\Geom\WeatherManagerConsole.cpp"
+set CONSOLE_SOURCES= "%BF2%\Core\ConsoleObjectBase.cpp" "%ABI%\NativeConsoleObjects.cpp" "%BF2%\Geom\LightManagerConsole.cpp" "%BF2%\Geom\SunShadowsConsole.cpp" "%BF2%\RendDX9\SceneDepthConsole.cpp" "%BF2%\Geom\Weather\WeatherFxConsole.cpp" "%BF2%\Geom\HemiMapManager\HemiMapManagerConsole.cpp" "%BF2%\Geom\SkyDomeConsole.cpp" "%BF2%\Geom\TerrainConsole.cpp" "%BF2%\RendDX9\RendererConsole.cpp" "%BF2%\Geom\NametagManagerConsole.cpp" "%BF2%\Geom\Overgrowth\OverGrowthConsole.cpp" "%BF2%\Geom\UndergrowthSystemConsole.cpp" "%BF2%\Geom\DecalSystem\DecalManagerConsole.cpp" "%BF2%\Geom\WeatherManagerConsole.cpp"
 rem RD1 (2026-09-30): the `Object.geometry.loadMesh` row - native console ABI, like the list above.
 set CONSOLE_SOURCES=!CONSOLE_SOURCES! "%BF2%\Geom\ObjectGeometryConsole.cpp"
 rem The 2006 editor's `lightmapGeneration` rows - native console ABI; the TU is empty unless
@@ -395,6 +449,28 @@ for %%F in (%SOURCES2%) do (
     )
 )
 rem Second loop continues the same OBJN so object numbering stays unique across both lists.
+if defined DX11_LINK for %%F in (%SOURCES3%) do (
+    set /a OBJN+=1
+    cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
+    if errorlevel 1 (
+        set /a BAD+=1
+        echo   COMPILE FAIL %%~nxF
+        type "%OUT%\cl_%%~nF.log"
+    ) else (
+        set /a OK+=1
+    )
+)
+if defined DX11_LINK for %%F in (%SOURCES4%) do (
+    set /a OBJN+=1
+    cl %FLAGS% /DBF2_D3DX_PORT=1 /DNOMINMAX /FI"%BF2%\Platform\Gfx11\d9\D9D3dxNames.h" /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" >"%OUT%\cl_%%~nF.log" 2>&1
+    if errorlevel 1 (
+        set /a BAD+=1
+        echo   COMPILE FAIL %%~nxF
+        type "%OUT%\cl_%%~nF.log"
+    ) else (
+        set /a OK+=1
+    )
+)
 for %%F in (%CONSOLE_SOURCES%) do (
     set /a OBJN+=1
     if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
@@ -468,7 +544,7 @@ link /nologo /DLL /MACHINE:%ARCH% %LINK_BASE% /DEBUG %D3DX_LINK% ^
      /PDB:"%BIN%\RendDX9.pdb" ^
      /IMPLIB:"%OUT%\RendDX9.lib" ^
      /MAP:"%OUT%\RendDX9.map" ^
-     "%OUT%\*.obj" %GFX_LIBS% %BINK_LIB% "%OUT%\TextureAtlasBuilder.lib" kernel32.lib user32.lib gdi32.lib advapi32.lib %GFX_LIBS_TAIL% %D3DX_DELAY% > "%OUT%\link.log" 2>&1
+     "%OUT%\*.obj" %GFX_LIBS% %BINK_LIB% "%OUT%\TextureAtlasBuilder.lib" kernel32.lib user32.lib gdi32.lib advapi32.lib %GFX_LIBS_TAIL% %D3DX_DELAY% %DX11_LINK% > "%OUT%\link.log" 2>&1
 if errorlevel 1 (
     echo   LINK FAILED - see "%OUT%\link.log"
     type "%OUT%\link.log"
@@ -521,13 +597,21 @@ if errorlevel 1 (
 rem Retail RendDX9 imports d3dx9_25.dll. A different D3DX DLL here means the link took another
 rem SDK's d3dx9.lib, with a different effect compiler behind it.
 findstr /i /c:"d3dx9_25.dll" "%OUT%\dependents.txt" >nul
-if /i "%BF2_GFX_SEAM%"=="ON" (
+if defined DX11_LINK (
+    rem With the Direct3D 11/12 layer, D3dxDispatch.cpp owns every D3DX name and loads the DLL itself, for Direct3D 9 only.
+    if errorlevel 1 (
+        echo   imports:      no d3dx9_25.dll import  OK - loaded at run time for Direct3D 9 only
+    ) else (
+        echo   imports:      d3dx9_25.dll IMPORTED - a D3DX function is missing from D3dxDispatch.cpp
+        set /a ABI_BAD+=1
+    )
+) else if /i "%BF2_GFX_SEAM%"=="ON" (
     echo   imports:      d3dx9_25.dll bound at run time by the forwarding backend ^(not a static import^)
 ) else if errorlevel 1 (
     echo   imports:      d3dx9_25.dll MISSING - D3DX must come from the April 2005 SDK
     set /a ABI_BAD+=1
 )
-if defined D3DX_DELAY (
+if defined D3DX_DELAY if not defined DX11_LINK (
     findstr /i /c:"delay load dependencies" "%OUT%\dependents.txt" >nul
     if errorlevel 1 (
         echo   imports:      d3dx9_25.dll NOT delay-loaded

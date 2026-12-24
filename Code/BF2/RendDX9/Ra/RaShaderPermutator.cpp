@@ -5,6 +5,9 @@
 
 #ifdef BF2_IMAGE_RENDDX9
 
+#if defined(BF2_GFX_DX11)
+#include "../../Platform/Gfx11/Switch.h"
+#endif
 #include "RaShaderPermutator.h"
 
 #include "../../../RendDX9Abi/BfMemory.h"
@@ -329,6 +332,10 @@ long createEffectCompiler(const char* srcData, unsigned int srcDataLen,
                           const D3DXMACRO* defines, LPD3DXINCLUDE include, unsigned long flags,
                           ID3DXEffectCompiler** compilerOut, ID3DXBuffer** parseErrorsOut)
 {
+#if defined(BF2_GFX_DX11)
+    if (bf2gfx11::active())                                 // the layer has its own D3DX; no d3dx9 DLL is loaded
+        return D3DXCreateEffectCompiler(srcData, srcDataLen, defines, include, flags, compilerOut, parseErrorsOut);
+#endif
     if (!s_d3dxModule)
     {
         s_d3dxModule = ::LoadLibraryA("d3dx9_24.dll");

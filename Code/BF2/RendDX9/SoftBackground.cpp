@@ -3,6 +3,7 @@
 
 #if defined(_WIN32) || defined(BF2_IMAGE_RENDDX9)    // the image of the game has no use for this, and outside Windows no d3d9.h
 
+#include "OwnPixelShader.h"
 #include "../RendMisc/ShownThing.h"
 
 #include <d3d9.h>
@@ -15,18 +16,19 @@ namespace dx9rend {
 namespace soft {
 namespace {
 
-// ps_2_0, from the source below with D3DCompile (d3dcompiler_47), optimisation 3, comments removed.
-//     sampler image : register(s0);
-//     float4 texel : register(c0);
-//     float4 main(float2 at : TEXCOORD0) : COLOR
-//     {
-//         float3 sum = tex2D(image, at).rgb * 0.092667;
-//         sum += (tex2D(image, at + texel.xy * 1.482285).rgb + tex2D(image, at - texel.xy * 1.482285).rgb) * 0.174812;
-//         sum += (tex2D(image, at + texel.xy * 3.458742).rgb + tex2D(image, at - texel.xy * 3.458742).rgb) * 0.138408;
-//         sum += (tex2D(image, at + texel.xy * 5.435382).rgb + tex2D(image, at - texel.xy * 5.435382).rgb) * 0.090911;
-//         sum += (tex2D(image, at + texel.xy * 7.412306).rgb + tex2D(image, at - texel.xy * 7.412306).rgb) * 0.049537;
-//         return float4(sum, 1);
-//     }
+// OwnPixelShader.h: each of the three is there as text and as ps_2_0.
+const char kBlurText[] =
+    "sampler image : register(s0);\n"
+    "float4 texel : register(c0);\n"
+    "float4 main(float2 at : TEXCOORD0) : COLOR\n"
+    "{\n"
+    "    float3 sum = tex2D(image, at).rgb * 0.092667;\n"
+    "    sum += (tex2D(image, at + texel.xy * 1.482285).rgb + tex2D(image, at - texel.xy * 1.482285).rgb) * 0.174812;\n"
+    "    sum += (tex2D(image, at + texel.xy * 3.458742).rgb + tex2D(image, at - texel.xy * 3.458742).rgb) * 0.138408;\n"
+    "    sum += (tex2D(image, at + texel.xy * 5.435382).rgb + tex2D(image, at - texel.xy * 5.435382).rgb) * 0.090911;\n"
+    "    sum += (tex2D(image, at + texel.xy * 7.412306).rgb + tex2D(image, at - texel.xy * 7.412306).rgb) * 0.049537;\n"
+    "    return float4(sum, 1);\n"
+    "}\n";
 const DWORD kBlur[] =
 {
     0xFFFF0200, 0x05000051, 0xA00F0001, 0x3FBDBB84, 0x3E3301EB, 0x3DBDC832, 0x405D5C07, 0x05000051,
@@ -50,14 +52,15 @@ const DWORD kBlur[] =
     0x02000001, 0x80080000, 0xA0550003, 0x02000001, 0x800F0800, 0x80E40000, 0x0000FFFF
 };
 
-//     sampler image : register(s0);
-//     float4 look : register(c0);     // grey, light, strength
-//     float4 main(float2 at : TEXCOORD0) : COLOR
-//     {
-//         float3 colour = tex2D(image, at).rgb;
-//         colour = lerp(colour, dot(colour, float3(0.299, 0.587, 0.114)), look.x) * look.y;
-//         return float4(colour, look.z);
-//     }
+const char kLookText[] =
+    "sampler image : register(s0);\n"
+    "float4 look : register(c0);\n"      // grey, light, strength
+    "float4 main(float2 at : TEXCOORD0) : COLOR\n"
+    "{\n"
+    "    float3 colour = tex2D(image, at).rgb;\n"
+    "    colour = lerp(colour, dot(colour, float3(0.299, 0.587, 0.114)), look.x) * look.y;\n"
+    "    return float4(colour, look.z);\n"
+    "}\n";
 const DWORD kLook[] =
 {
     0xFFFF0200, 0x05000051, 0xA00F0001, 0x3E991687, 0x3F1645A2, 0x3DE978D5, 0x00000000, 0x0200001F,
@@ -67,33 +70,34 @@ const DWORD kLook[] =
     0xA0AA0000, 0x02000001, 0x800F0800, 0x80E40000, 0x0000FFFF
 };
 
-//     sampler image : register(s0);
-//     float4 lens : register(c0);     // how much the edges bend, the shape of the picture, fringes of colour, darker corners
-//     float4 look : register(c1);     // grey, grain, lines, light
-//     float4 clock : register(c2);    // two numbers that are others in each picture, lines from top to bottom, torn rows
-//     float4 tint : register(c3);     // the colour of all that is bright, and how much of it
-//     float4 main(float2 at : TEXCOORD0) : COLOR
-//     {
-//         float2 p = at * 2 - 1;
-//         float2 q = p * float2(lens.y, 1);
-//         float r = dot(q, q);
-//         float2 bent = p * (1 - lens.x + lens.x * r) * 0.5 + 0.5;
-//         float row = frac(floor(at.y * 40) * 0.37 + clock.x);
-//         bent.x += clock.w * (row - 0.5) * step(0.72, row) * 0.12;
-//         float2 apart = p * (r * lens.z);
-//         float3 c;
-//         c.r = tex2D(image, bent + apart).r;
-//         c.g = tex2D(image, bent).g;
-//         c.b = tex2D(image, bent - apart).b;
-//         float grain = frac(dot(frac(at * float2(431.7, 293.1) + clock.xy), float2(97.31, 57.77)));
-//         float light = dot(c, float3(0.299, 0.587, 0.114));
-//         c = lerp(c, light, look.x);
-//         c = lerp(c, light * tint.rgb, tint.a);
-//         c = c * look.w + (grain - 0.5) * look.y;
-//         c *= 1 - look.z * abs(frac(at.y * clock.z) * 2 - 1);
-//         c *= saturate(1 - lens.w * r);
-//         return float4(c, 1);
-//     }
+const char kFeedText[] =
+    "sampler image : register(s0);\n"
+    "float4 lens : register(c0);     // how much the edges bend, the shape of the picture, fringes of colour, darker corners\n"
+    "float4 look : register(c1);     // grey, grain, lines, light\n"
+    "float4 clock : register(c2);    // two numbers that are others in each picture, lines from top to bottom, torn rows\n"
+    "float4 tint : register(c3);     // the colour of all that is bright, and how much of it\n"
+    "float4 main(float2 at : TEXCOORD0) : COLOR\n"
+    "{\n"
+    "    float2 p = at * 2 - 1;\n"
+    "    float2 q = p * float2(lens.y, 1);\n"
+    "    float r = dot(q, q);\n"
+    "    float2 bent = p * (1 - lens.x + lens.x * r) * 0.5 + 0.5;\n"
+    "    float row = frac(floor(at.y * 40) * 0.37 + clock.x);\n"
+    "    bent.x += clock.w * (row - 0.5) * step(0.72, row) * 0.12;\n"
+    "    float2 apart = p * (r * lens.z);\n"
+    "    float3 c;\n"
+    "    c.r = tex2D(image, bent + apart).r;\n"
+    "    c.g = tex2D(image, bent).g;\n"
+    "    c.b = tex2D(image, bent - apart).b;\n"
+    "    float grain = frac(dot(frac(at * float2(431.7, 293.1) + clock.xy), float2(97.31, 57.77)));\n"
+    "    float light = dot(c, float3(0.299, 0.587, 0.114));\n"
+    "    c = lerp(c, light, look.x);\n"
+    "    c = lerp(c, light * tint.rgb, tint.a);\n"
+    "    c = c * look.w + (grain - 0.5) * look.y;\n"
+    "    c *= 1 - look.z * abs(frac(at.y * clock.z) * 2 - 1);\n"
+    "    c *= saturate(1 - lens.w * r);\n"
+    "    return float4(c, 1);\n"
+    "}\n";
 const DWORD kFeed[] =
 {
     0xFFFF0200, 0x05000051, 0xA00F0004, 0x40000000, 0xBF800000, 0x00000000, 0x3F800000, 0x05000051,
@@ -185,7 +189,7 @@ bool ready(IDirect3DDevice9* device, const D3DSURFACE_DESC& target)
         || !make(device, s.half, target.Width / 2, target.Height / 2)
         || !make(device, s.quarter[0], target.Width / 4, target.Height / 4)
         || !make(device, s.quarter[1], target.Width / 4, target.Height / 4)
-        || FAILED(device->CreatePixelShader(kBlur, &s.blur)) || FAILED(device->CreatePixelShader(kLook, &s.look));
+        || !makePixelShader(device, kBlur, kBlurText, &s.blur) || !makePixelShader(device, kLook, kLookText, &s.look);
     if (s.failed)
     {
         const D3DSURFACE_DESC tried = target;
@@ -304,7 +308,7 @@ bool feed(IDirect3DDevice9* device, IDirect3DSurface9* target, const Feed& look)
     IDirect3DStateBlock9* before = 0;
     if (!device || !target || FAILED(target->GetDesc(&desc)) || !ready(device, desc))
         return false;
-    if (!s.seen && (!make(device, s.full, desc.Width, desc.Height) || FAILED(device->CreatePixelShader(kFeed, &s.seen))))
+    if (!s.seen && (!make(device, s.full, desc.Width, desc.Height) || !makePixelShader(device, kFeed, kFeedText, &s.seen)))
     {
         drop(s.full.surface);
         drop(s.full.texture);

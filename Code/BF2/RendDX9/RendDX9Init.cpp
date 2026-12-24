@@ -1,4 +1,7 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
+#if defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/Switch.h"
+#endif
 #include "../Platform/NumericPolicyCheck.h"
 #endif
 
@@ -21,6 +24,8 @@ namespace dice { namespace hfe { namespace dx9rend { void sightDotRelease(); } }
 #include "MenuFilm.h"                   // [CHOSEN, not recovered]
 #include "RendDX9Base.h"
 #include "Ra/RaShader.h"
+#include "Ra/ShaderPreparation.h"       // [CHOSEN, not recovered] docs/loading.md
+#include "../../RendDX9Abi/EngineFile.h"
 #include "Texture.h"                   // textureGetLevelSurface (sub_10014950)
 #include "../RendMisc/IRenderView.h"   // the transparency-AA probe's getViewport
 #include "../Game/VideoSettings.h"     // IVideoSettings - initializeD3DSubsystems' options handoff
@@ -1889,6 +1894,7 @@ bool RendDX9_shutdownD3DSubsystems(void* renderer)
     destroyRaShaderConstants();                                                   // sub_1003AD10
 
     unregisterDeviceLostResetListener(Ra::effectManagerDeviceLostListener());
+    Ra::shaderPreparationEnd();                             // [CHOSEN, not recovered] docs/loading.md, "At the menu"
     Ra::destroyEffectManager();                                                   // +0x14(1)
 
     rendererDeactivateRenderPath(renderer);                                       // sub_1000D100
@@ -2507,7 +2513,23 @@ void constructD3DHalf(void* renderer)
     // reach the D3D device through it as `dword_1023B970->[+0x0C]`.
     g_rendererBase = renderer;
 
+#if defined(BF2_GFX_DX11)
+    // [CHOSEN, not recovered] Direct3D 9, or the Direct3D 11/12 layer with the same interface (Platform/Gfx11/Switch.h).
+    std::string modDirectory;
+    readStringSettingDefault("GSModDirectory", "mods/bf2", modDirectory);
+    bf2gfx11::setMod(modDirectory);
+    {
+        std::string mod(modDirectory), folder;
+        mod.erase(mod.find_last_not_of("/\\") + 1);
+        mod.erase(0, mod.find_last_of("/\\") + 1);
+        if (::dice::hfe::fileManager)
+            ::renddx9abi::engineFileGetWritePath("@HOME@/mods/" + (mod.empty() ? std::string("bf2") : mod) + "/cache", folder);
+        bf2gfx11::setCacheFolder(folder);
+    }
+    b->d3d9 = bf2gfx11::createDirect3D(D3D_SDK_VERSION);
+#else
     b->d3d9 = ::Direct3DCreate9(D3D_SDK_VERSION);   // the original passes 0x20 == D3D_SDK_VERSION
+#endif
     ::renddx9abi::logf("RendDX9_base_ctor: Direct3DCreate9(0x20) -> 0x%08X",
                        ::renddx9abi::addr(b->d3d9));
 

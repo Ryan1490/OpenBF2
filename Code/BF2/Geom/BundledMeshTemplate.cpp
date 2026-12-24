@@ -738,6 +738,9 @@ BundledMeshMaterial* BundledMeshTemplate::painted(BundledMeshMaterial* own,int p
     return known=m;
 }
 
+const char* const* bundledMeshShaderBitNames(); // [CHOSEN, not recovered] for meshShaderNames
+const char* const* bundledMeshShaderBitNames() { return kBits; }
+
 void bundledMeshInitTechniques()
 {
     if(!g_bundledMeshTechniquesPending) return;

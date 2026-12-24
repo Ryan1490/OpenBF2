@@ -16,6 +16,7 @@
 #include "Texture.h"
 #include "QueueProfiler.h"
 #include "Ra/RaShader.h"
+#include "Ra/RaDirect.h"                    // [CHOSEN, not recovered] raConstantsHolderKind
 #include "../RendMisc/IRenderer.h"
 #include "../GeomMisc/DebugMeshCommon.h"   // geom::debugmesh::equalVector, PE 0x10037DC0
 #include "../Platform/X87Compat.h"         // [CHOSEN, not recovered] x87 conversion results
@@ -806,6 +807,21 @@ void destroyRaShaderConstantsObject(RaShaderConstants* constants)
 
 
 } // anonymous namespace
+
+// [CHOSEN, not recovered] Ra/RaDirect.h. The transformed records stay with the effect.
+namespace Ra {
+RaHolderKind raConstantsHolderKind(const void* table)
+{
+    return table == static_cast<const void*>(kRaVec4Vtable) ? RaHolderIsVec4
+         : table == static_cast<const void*>(kRaFloatVtable) ? RaHolderIsFloat
+         : table == static_cast<const void*>(kRaVec3Vtable) ? RaHolderIsVec3
+         : table == static_cast<const void*>(kRaVec2Vtable) ? RaHolderIsVec2
+         : table == static_cast<const void*>(kRaIntVtable) ? RaHolderIsInt
+         : table == static_cast<const void*>(kRaTextureVtable) ? RaHolderIsTexture
+         : table == static_cast<const void*>(kRaEngineTextureVtable) ? RaHolderIsEngineTexture
+         : RaHolderOther;
+}
+} // namespace Ra
 
 // The clamp every setter below runs through (PE 0x1000ED40): the high bound is tested first and an
 // unordered value comes back as the low bound.

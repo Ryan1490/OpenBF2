@@ -6,6 +6,7 @@
 #include "../../RendDX9Abi/ModuleCommon.h"
 #include "../../RendDX9Abi/Frontier.h"
 #include "RendDX9Base.h"
+#include "OwnPixelShader.h"
 #include "ShaderLoading.h"
 #include "Texture.h"
 #include "../Core/EventManager.h"
@@ -35,22 +36,23 @@ void sightDotRelease();
 
 namespace {
 
-// ps_2_0, from the source below with fxc, /O3, comments removed.
-//     sampler image : register(s0);
-//     sampler few : register(s1);     // what lies round the glass, four by four
-//     float4 look : register(c0);     // the highest gain, a number that changes with the time, how many grains across and down
-//     float4 tint : register(c1);
-//     float4 main(float2 at : TEXCOORD0) : COLOR
-//     {
-//         const float3 eye = float3(0.3, 0.6, 0.1);
-//         float mean = dot(tex2D(few, float2(0.25, 0.25)).rgb + tex2D(few, float2(0.75, 0.25)).rgb + tex2D(few, float2(0.25, 0.75)).rgb
-//                        + tex2D(few, float2(0.75, 0.75)).rgb, 0.25 * eye);
-//         float gain = min(look.x, 0.9 / (mean + 0.002));
-//         float noise = frac(sin(dot(floor(at * look.zw), float2(12.9898, 78.233)) + look.y) * 437.585453);
-//         float light = 1 - exp2(-gain * (dot(tex2D(image, at).rgb, eye) + 0.004 * (noise - 0.5)));     // bright places do not blind
-//         light += (0.05 + 0.25 * light * (1 - light)) * (noise - 0.4);
-//         return float4(tint.rgb * light, 1);
-//     }
+// OwnPixelShader.h
+const char kNightText[] =
+    "sampler image : register(s0);\n"
+    "sampler few : register(s1);     // what lies round the glass, four by four\n"
+    "float4 look : register(c0);     // the highest gain, a number that changes with the time, how many grains across and down\n"
+    "float4 tint : register(c1);\n"
+    "float4 main(float2 at : TEXCOORD0) : COLOR\n"
+    "{\n"
+    "    const float3 eye = float3(0.3, 0.6, 0.1);\n"
+    "    float mean = dot(tex2D(few, float2(0.25, 0.25)).rgb + tex2D(few, float2(0.75, 0.25)).rgb + tex2D(few, float2(0.25, 0.75)).rgb\n"
+    "                   + tex2D(few, float2(0.75, 0.75)).rgb, 0.25 * eye);\n"
+    "    float gain = min(look.x, 0.9 / (mean + 0.002));\n"
+    "    float noise = frac(sin(dot(floor(at * look.zw), float2(12.9898, 78.233)) + look.y) * 437.585453);\n"
+    "    float light = 1 - exp2(-gain * (dot(tex2D(image, at).rgb, eye) + 0.004 * (noise - 0.5)));     // bright places do not blind\n"
+    "    light += (0.05 + 0.25 * light * (1 - light)) * (noise - 0.4);\n"
+    "    return float4(tint.rgb * light, 1);\n"
+    "}\n";
 const DWORD kNight[] =
 {
     0xFFFF0200, 0x05000051, 0xA00F0002, 0x3E800000, 0x3F400000, 0x3E800000, 0x3B03126F, 0x05000051,
@@ -148,7 +150,7 @@ bool copied(IDirect3DDevice9* device, const RECT& around)
         sightDotRelease();
         s_copy.made = desc;
         s_copy.failed = same || FAILED(device->CreateTexture(desc.Width, desc.Height, 1, D3DUSAGE_RENDERTARGET, desc.Format, D3DPOOL_DEFAULT, &s_copy.texture, 0))
-                     || FAILED(s_copy.texture->GetSurfaceLevel(0, &s_copy.surface)) || FAILED(device->CreatePixelShader(kNight, &s_copy.shader));
+                     || FAILED(s_copy.texture->GetSurfaceLevel(0, &s_copy.surface)) || !makePixelShader(device, kNight, kNightText, &s_copy.shader);
         for (int i = 0; i < kSteps && !s_copy.failed; ++i)
             s_copy.failed = FAILED(device->CreateTexture(32u >> i, 32u >> i, 1, D3DUSAGE_RENDERTARGET, desc.Format, D3DPOOL_DEFAULT, &s_copy.steps[i], 0))
                          || FAILED(s_copy.steps[i]->GetSurfaceLevel(0, &s_copy.onSteps[i]));

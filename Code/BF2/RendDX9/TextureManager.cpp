@@ -28,8 +28,13 @@
 #include <d3d9.h>
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "SteadyImage.h"               // [CHOSEN, not recovered] docs/steady-image.md
+#if defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/Switch.h"  // [CHOSEN, not recovered] docs/direct3d-12.md
+#endif
 #include <stddef.h>
 #include <string.h>
+#include <array>
+#include <cctype>
 #include <list>
 #include <map>
 #include <new>
@@ -72,18 +77,20 @@ static void* g_atlasCache = 0;
 //     0xDC Ü -> 0xFC ü      0xC9 É -> 0xE9 é
 void pathToLower(std::string& s)
 {
+    // [CHOSEN, not recovered] The same answers, asked of the CRT once for each character: the overgrowth lowers
+    // four names for every tree that comes into sight.
+    static const std::array<char, 256> lowered = []
+    {
+        std::array<char, 256> table;
+        for (int c = 0; c < 256; ++c)
+            table[c] = static_cast<char>(c == 0xC5 ? 0xE5 : c == 0xC4 ? 0xE4 : c == 0xD6 ? 0xF6 : c == 0xDC ? 0xFC
+                                         : c == 0xC9 ? 0xE9 : ::tolower(c));
+        return table;
+    }();
     char* p = const_cast<char*>(s.c_str());
     const unsigned int n = static_cast<unsigned int>(s.size());
     for (unsigned int i = 0; i < n; ++i)
-    {
-        const unsigned char c = static_cast<unsigned char>(p[i]);
-        if      (c == 0xC5) p[i] = static_cast<char>(0xE5);
-        else if (c == 0xC4) p[i] = static_cast<char>(0xE4);
-        else if (c == 0xD6) p[i] = static_cast<char>(0xF6);
-        else if (c == 0xDC) p[i] = static_cast<char>(0xFC);
-        else if (c == 0xC9) p[i] = static_cast<char>(0xE9);
-        else                p[i] = static_cast<char>(::tolower(c));
-    }
+        p[i] = lowered[static_cast<unsigned char>(p[i])];
 }
 
 // Copies the substring's full byte range, including embedded NULs.
@@ -866,6 +873,25 @@ void TextureManager::resolveTexture(const std::string& name, std::string& path,
 }
 
 
+namespace {
+
+// [CHOSEN, not recovered] Once its file is read, a texture is not opened again, so that the Direct3D 11/12 layer need not hold what is in it twice
+// (docs/direct3d-12.md). Some are: the undergrowth reads the colours and the light of the ground while it plants, and the weather looks at how
+// bright a puff of snow is, a part of an atlas. It also paints the cubes that surfaces mirror, so those are not asked for here at all.
+void readOnce(EngineTexture* texture, const std::string& path)
+{
+#if defined(BF2_GFX_DX11)
+    if (texture && texture->baseTexture && bf2gfx11::active() && path.find("levels/") == std::string::npos && path.find("atlas/") == std::string::npos)
+        bf2gfx11::keepNoCopy(texture->baseTexture);
+#else
+    (void)texture;
+    (void)path;
+#endif
+}
+
+} // anonymous namespace
+
+
 // Loads a named texture, optionally replacing tex and using the missing-texture fallback.
 // Searches global then level-local paths; without fallback, a missing path returns null.
 // The selected file must remain available while loading. tex can supply its pool/mip policy.
@@ -957,6 +983,7 @@ EngineTexture* TextureManager::loadTextureFromFile(const std::string& name, Engi
             : steady::wantedMipLevels(tex ? tex->mipClassIndex : m_defaultMipClass, fmt, info.Width, info.Height,
                                       static_cast<unsigned int>(m_smallestMipSide));
         result = create2DOrVolumeTexture(info.Width, info.Height, 1, fmt, levels, 0, tex);
+        readOnce(result, path);
         const int bpp = bitsPerPixel(fmt);
         for (unsigned int mip = 0; mip < info.MipLevels; ++mip)
         {

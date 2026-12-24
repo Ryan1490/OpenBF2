@@ -9,6 +9,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <limits>
+#if defined(_MSC_VER) && defined(_M_X64)
+#include <emmintrin.h>
+#endif
 #if DEDICATED && !defined(_MSC_VER)
 #include "X87Transcendental.h"
 #endif
@@ -507,6 +510,17 @@ template<class T> inline T integer(Operand value, bool truncate = true)
 #if defined(BF2X87_SOFT_EXTENDED)
     return value.integer<T>(truncate);
 #else
+#if defined(_MSC_VER) && defined(_M_X64)
+    // The instruction does all of what follows: the integer indefinite and the invalid flag for what does not fit, the rounding
+    // direction in use for toIntRound. The trees of a map ask for a few hundred thousand of these when the view jumps.
+    if (sizeof(T) >= 4)
+    {
+        const __m128d number = _mm_set_sd(static_cast<double>(value));
+        if (sizeof(T) == 8)
+            return static_cast<T>(truncate ? _mm_cvttsd_si64(number) : _mm_cvtsd_si64(number));
+        return static_cast<T>(truncate ? _mm_cvttsd_si32(number) : _mm_cvtsd_si32(number));
+    }
+#endif
     const Operand rounded = truncate ? std::trunc(value) : std::rint(value);
     const Operand bound = std::ldexp(1.0L, std::numeric_limits<T>::digits);
     if (!(rounded >= -bound && rounded < bound)) {

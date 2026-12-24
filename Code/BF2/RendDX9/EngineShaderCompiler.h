@@ -6,6 +6,9 @@
 #define RENDDX9_ENGINESHADERCOMPILER_H
 
 #include "../../RendDX9Abi/D3dx9Sdk.h"
+#if defined(BF2_GFX_DX11)
+#include "../Platform/Gfx11/Switch.h"
+#endif
 
 #include <cstddef>
 #include <cstdlib>
@@ -142,7 +145,26 @@ inline ID3DXBuffer* compile(const void* source, std::size_t size, const D3DXMACR
     all.push_back(none);
     ID3DXBuffer* code = 0;
     ID3DXBuffer* errors = 0;
-    const HRESULT made = compiler()(source, size, 0, &all[0], include, 0, "fx_2_0", flags, 0, &code, &errors);
+    HRESULT made = E_FAIL;
+#if defined(BF2_GFX_DX11)
+    // The Direct3D 11/12 layer makes its effects with that same compiler, and in a form of its own: it takes no byte code of Direct3D 9.
+    if (bf2gfx11::active())
+    {
+        ID3DXEffectCompiler* effect = 0;
+        made = D3DXCreateEffectCompiler(static_cast<const char*>(source), static_cast<UINT>(size), &all[0], include, flags, &effect, &errors);
+        if (SUCCEEDED(made) && effect)
+        {
+            if (errors)
+                errors->Release();
+            errors = 0;
+            made = effect->CompileEffect(flags, &code, &errors);
+        }
+        if (effect)
+            effect->Release();
+    }
+    else
+#endif
+    made = compiler()(source, size, 0, &all[0], include, 0, "fx_2_0", flags, 0, &code, &errors);
     if (errors && FAILED(made) && why)
         *why = errors;
     else if (errors)

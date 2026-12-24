@@ -265,6 +265,13 @@ std::string shaderNameFromBit(const char* const* names, unsigned int mask)
 }
 
 
+// The per-quality masks of a MetaFx, and the features that the quality in use leaves (0x10192223..0x1019239A).
+// bitNames is a NUL-terminated feature-name table.
+// [CHOSEN, not recovered] as a function of its own: meshEffectNames asks for the same without building.
+
+unsigned int staticMeshFeaturesLeft(::dice::hfe::dx9rend::Ra::MetaFx* fx, const char* const* bitNames,
+                                    std::vector<unsigned int>& maskVector);
+
 // Builds per-quality masks and registered techniques from a MetaFx.
 // bitNames is a NUL-terminated feature-name table.
 
@@ -285,6 +292,66 @@ bool staticMeshBuildTechniqueMasks(const std::string& mfxPath,
     if (!fx)
         return false;                       // pop esi / xor al, al / retn 14h
 
+    const unsigned int mask = staticMeshFeaturesLeft(fx, bitNames, maskVector);
+
+    // Numeric bit masks key permutations, collapsing duplicates before ordered registration.
+    std::map<unsigned int, std::string> techniqueList;
+
+    if (fx->buildPermutationBits(techniqueList, bitNames))
+    {
+        // [CHOSEN, not recovered] docs/loading.md: the shaders that the walk below asks for.
+        std::vector<std::string> techniqueNames;
+        for (std::map<unsigned int, std::string>::const_iterator it = techniqueList.begin();
+             it != techniqueList.end(); ++it)
+            if ((mask & it->first) == it->first)
+                techniqueNames.push_back(techniquePrefix + it->second);
+        ::dice::hfe::dx9rend::Ra::announceShaders(techniqueNames);
+
+        // the ordinary in-order walk from _Myhead->_Left to _Myhead.
+        for (std::map<unsigned int, std::string>::const_iterator it = techniqueList.begin();
+             it != techniqueList.end(); ++it)
+        {
+            const unsigned int bits = it->first;
+
+            // 0x101923E0 - `find(bits & mask) == end()` AND `(mask & bits) == bits`. The second
+            // test makes the first a plain `find(bits)`: a permutation is registered only when
+            // every bit it needs survives this quality level and nothing has claimed it yet.
+            if (techniqueMap.find(bits & mask) == techniqueMap.end() &&
+                (mask & bits) == bits)
+            {
+                // 0x1019240E - `string(prefix) += name`, then a copy for the call argument. The
+                // shipped pair of temporaries is the inlining of `techniquePrefix + name`.
+                std::string techniqueName(techniquePrefix);
+                techniqueName += it->second;
+
+                // 0x1019243D - `mov ecx, dword_1023E408; call sub_10041F20` with skipFileCheck
+                // true here and false at every row of initTechniques: a generated permutation has
+                // no shaders/rashader<name>.fx on disk, so it must be built rather than looked up.
+                ::dice::hfe::dx9rend::Ra::RaShader* const shader =
+                    ::dice::hfe::dx9rend::Ra::getShader(
+                        static_cast< ::dice::hfe::dx9rend::Ra::RaShaderTable*>(
+                            ::dice::hfe::dx9rend::g_renderQueues),
+                        techniqueName, true);
+
+                // 0x1019245B, sub_100EBA10 - insert(pair), which keeps an existing key. The guard
+                // above already proved there is none.
+                techniqueMap.insert(std::make_pair(bits, shader));
+            }
+        }
+
+        ::dice::hfe::dx9rend::Ra::announceShaders(std::vector<std::string>());
+
+        // sub_1003C960 with ecx = fx. Drops every generated .fx from the effect
+        // manager's in-memory file store now that the shaders that wanted them are built.
+        fx->dropGeneratedFiles();
+    }
+
+    return true;                            // mov al, 1
+}
+
+unsigned int staticMeshFeaturesLeft(::dice::hfe::dx9rend::Ra::MetaFx* fx, const char* const* bitNames,
+                                    std::vector<unsigned int>& maskVector)
+{
     // 0x10192223 - `lea esi, [ebx+0A8h]; test esi, esi; jz loc_10192316`.
 
     // Keep the null branch around the deprecation-list accessor.
@@ -345,61 +412,7 @@ bool staticMeshBuildTechniqueMasks(const std::string& mfxPath,
         *slot &= ~shaderBitFromName(bitNames, hasShadow);
     }
 
-    const unsigned int mask = maskVectorData(maskVector)[quality];
-
-    // Numeric bit masks key permutations, collapsing duplicates before ordered registration.
-    std::map<unsigned int, std::string> techniqueList;
-
-    if (fx->buildPermutationBits(techniqueList, bitNames))
-    {
-        // [CHOSEN, not recovered] docs/loading.md: the shaders that the walk below asks for.
-        std::vector<std::string> techniqueNames;
-        for (std::map<unsigned int, std::string>::const_iterator it = techniqueList.begin();
-             it != techniqueList.end(); ++it)
-            if ((mask & it->first) == it->first)
-                techniqueNames.push_back(techniquePrefix + it->second);
-        ::dice::hfe::dx9rend::Ra::announceShaders(techniqueNames);
-
-        // the ordinary in-order walk from _Myhead->_Left to _Myhead.
-        for (std::map<unsigned int, std::string>::const_iterator it = techniqueList.begin();
-             it != techniqueList.end(); ++it)
-        {
-            const unsigned int bits = it->first;
-
-            // 0x101923E0 - `find(bits & mask) == end()` AND `(mask & bits) == bits`. The second
-            // test makes the first a plain `find(bits)`: a permutation is registered only when
-            // every bit it needs survives this quality level and nothing has claimed it yet.
-            if (techniqueMap.find(bits & mask) == techniqueMap.end() &&
-                (mask & bits) == bits)
-            {
-                // 0x1019240E - `string(prefix) += name`, then a copy for the call argument. The
-                // shipped pair of temporaries is the inlining of `techniquePrefix + name`.
-                std::string techniqueName(techniquePrefix);
-                techniqueName += it->second;
-
-                // 0x1019243D - `mov ecx, dword_1023E408; call sub_10041F20` with skipFileCheck
-                // true here and false at every row of initTechniques: a generated permutation has
-                // no shaders/rashader<name>.fx on disk, so it must be built rather than looked up.
-                ::dice::hfe::dx9rend::Ra::RaShader* const shader =
-                    ::dice::hfe::dx9rend::Ra::getShader(
-                        static_cast< ::dice::hfe::dx9rend::Ra::RaShaderTable*>(
-                            ::dice::hfe::dx9rend::g_renderQueues),
-                        techniqueName, true);
-
-                // 0x1019245B, sub_100EBA10 - insert(pair), which keeps an existing key. The guard
-                // above already proved there is none.
-                techniqueMap.insert(std::make_pair(bits, shader));
-            }
-        }
-
-        ::dice::hfe::dx9rend::Ra::announceShaders(std::vector<std::string>());
-
-        // sub_1003C960 with ecx = fx. Drops every generated .fx from the effect
-        // manager's in-memory file store now that the shaders that wanted them are built.
-        fx->dropGeneratedFiles();
-    }
-
-    return true;                            // mov al, 1
+    return maskVectorData(maskVector)[quality];
 }
 
 
@@ -1854,6 +1867,41 @@ bool meshBuildTechniqueMasks(const std::string& mfxPath,
 {
     return staticMeshBuildTechniqueMasks(mfxPath, techniquePrefix, bitNames,
                                          techniqueMap, maskVector);
+}
+
+const char* const* bundledMeshShaderBitNames();     // BundledMeshTemplate.cpp
+const char* const* skinnedMeshShaderBitNames();     // SkinnedMesh.cpp
+
+// [CHOSEN, not recovered] docs/loading.md, "At the menu". The shaders that the three kinds of meshes build when the
+// first level is loaded, whatever the level holds: nothing is built here. In the order of that load.
+void meshShaderNames(std::vector<std::string>& names)
+{
+    static const char* const kFixed[] =
+    {
+        "Leafpointlight", "TrunkSTMDetailShadowed", "TrunkSTMBaseShadowed", "LeafShadowed", "LeafpointlightShadowed",
+        "TrunkSTMDetail", "TrunkSTMBase", "Leaf", "Road", "RoadDetailNoBlend", "RoadDetail", "Water", "WaterBase",
+        "Default", "BMZOnly"
+    };
+    const struct { const char* file; const char* prefix; const char* const* bits; } kinds[] =
+    {
+        { "shaders/RaShaderSTM.mfx", "STM", kStaticMeshShaderBitNames },
+        { "shaders/RaShaderBM.mfx",  "BM",  bundledMeshShaderBitNames() },
+        { "shaders/RaShaderSM.mfx",  "SM",  skinnedMeshShaderBitNames() },
+    };
+    names.assign(kFixed, kFixed + sizeof(kFixed) / sizeof(kFixed[0]));
+    for (unsigned int i = 0; i != sizeof(kinds) / sizeof(kinds[0]); ++i)
+    {
+        ::dice::hfe::dx9rend::Ra::MetaFx* const fx =
+            ::dice::hfe::dx9rend::effectManagerGetMetaFx(std::string(kinds[i].file));
+        std::map<unsigned int, std::string> list;
+        std::vector<unsigned int> masks;
+        if (!fx || !fx->buildPermutationBits(list, kinds[i].bits))
+            continue;
+        const unsigned int left = staticMeshFeaturesLeft(fx, kinds[i].bits, masks);
+        for (std::map<unsigned int, std::string>::const_iterator it = list.begin(); it != list.end(); ++it)
+            if ((left & it->first) == it->first)
+                names.push_back(kinds[i].prefix + it->second);
+    }
 }
 
 } // namespace geom

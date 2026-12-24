@@ -467,8 +467,9 @@ void updateShaderDefines(void* shaderManager, void* base)
         }
         else if (::strcmp(name, "Alpha2Mask") == 0)
         {
-            // Select the vendor-specific render state used to enable alpha-to-coverage.
-            pushDefine(sm, isNvidia() ? "AdaptiveTess_Y" : value);
+            // Select the vendor-specific render state used to enable alpha-to-coverage. [CHOSEN, not recovered] Retail fix "Leaves that
+            // stay hard and thick on an Intel card" (docs/retail-fixes.md): the state that the card has answered for, not its maker.
+            pushDefine(sm, isNvidia() || g_transparencyAAState == 0xB5u ? "AdaptiveTess_Y" : value);
         }
         else
         {

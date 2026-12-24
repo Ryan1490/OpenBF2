@@ -1197,8 +1197,11 @@ void objectDrawerCullObjects(ObjectDrawer* self, ObjectDrawerSet& set)
 {
     const bool precise = self->m_byte68 != 0;
     BoxCorners box;
-    unsigned int index = 0;
-    while (index < objectDrawerSetSize(set))
+    // [CHOSEN, not recovered] The survivors move up in one pass, to the same order. Retail erases each hidden object
+    // by itself and moves all that follow it: a percent of the frame on a map with fifty thousand trees.
+    const unsigned int count = objectDrawerSetSize(set);
+    unsigned int kept = 0;
+    for (unsigned int index = 0; index < count; ++index)
     {
         world::IObject* const object = objectDrawerSetBegin(set)[index];
         const Vec3& centre = object->getAbsolutePosition();
@@ -1264,13 +1267,13 @@ void objectDrawerCullObjects(ObjectDrawer* self, ObjectDrawerSet& set)
         {
             if (precise ? geometry : world::object_detail::LayoutAccess::geometry(object))
                 ++self->m_dword7C;
-            set.erase(set.begin() + index);
         }
         else
         {
-            ++index;
+            objectDrawerSetBegin(set)[kept++] = object;
         }
     }
+    set.resize(kept);
 }
 
 // Detaches the event listener and releases the drawer's owned storage and occluder.

@@ -47,6 +47,8 @@
 #include "../Geom/WeatherManager.h"          // the typed storm calls (update, render, reset)
 #include "../Geom/Rain/RainManager.h"         // the typed rain calls (update, render, reset)
 #include "../Geom/Weather/WeatherFx.h"        // [CHOSEN, not recovered] docs/weather.md
+#include "SceneDepth.h"                       // [CHOSEN, not recovered] docs/contact-shadows.md, docs/sun-rays.md
+#include "Ra/ShaderPreparation.h"             // [CHOSEN, not recovered] docs/loading.md
 #include "../Geom/SunShadows.h"               // [CHOSEN, not recovered] docs/sun-shadows.md
 #include "../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../Geom/Terrain.h"
@@ -105,6 +107,7 @@
 
 #include <cstdlib>
 #include <algorithm>
+#include <atomic>
 #include <cstring>
 #include <new>
 #include <math.h>
@@ -970,6 +973,7 @@ void RD9_THUNK renderer_handleECCoreEvent(void* self RD9_THUNK_EDX,
     // Unloads renderer state, environment/hemi maps, vegetation, and particle systems.
     case 13:
     {
+        Ra::shaderPreparationLevelGone();               // [CHOSEN, not recovered] docs/loading.md, "At the menu"
         geom::lightManagerRestoreShadowSettings();      // [CHOSEN, not recovered] docs/retail-fixes.md
         // 1002F4E2..1002F4F1: `mov edx, [esi-538h]; lea ecx, [esi-538h]; xor edi, edi; push edi;
         // call [edx+0B8h]` - a virtual call on the Renderer with the literal 0.
@@ -2653,6 +2657,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             else
                 noteOnce(64u, "LightManager (shadow-map pass + light constants)");
             geom::weatherfx::drawAir();                    // [CHOSEN, not recovered]
+            measure::step(measure::StepDepth);             // [CHOSEN, not recovered] docs/render-measure.md, and those below
 
             // sub_100057E0(7, 0, 1.0f, 0, 0, 0) - the frame clear: RT flush + Clear ALL, black.
             flushRenderTargetsSeam();
@@ -2737,6 +2742,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
 
             renderQueueFlush(0x30, 1);                       // RSMTZOnly
+            measure::step(measure::StepGround);
 
             // Terrain is available after the level's terrain.create command.
             IBase* terrain = geom::g_Terrain;
@@ -2751,6 +2757,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             // and its four constants. The shipped guard is only byte +0x69D; the old source also
             // tested dword 477 and thereby hid a real live path. Both texture records retain their
             // retail ownership semantics inside RenderQueues.cpp.
+            measure::step(measure::StepObjects);
             if (sw(1693))
             {
                 // PE 0x100300A2..0x100300DD: the base texture of g_Renderer +0x774 into the
@@ -2801,6 +2808,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 if (shouldToggleTransparencyAA())
                     stateManagerSetTransparencyAA(true);
 
+                measure::step(measure::StepGrass);
                 // Draw grass inside the transparency-AA bracket.
                 if (sw(1702) && geom::g_UndergrowthSystem)
                     static_cast<geom::UndergrowthSystem*>(geom::g_UndergrowthSystem)->render(timeF);
@@ -2811,6 +2819,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 terrain = geom::g_Terrain;
             }
 
+            measure::step(measure::StepTerrain);
             // PE 0x100303A7..0x100303BC mirrors the pre-detail Terrain arm at +0xBC.
             if (sw(1701) && terrain)
                 static_cast<geom::Terrain*>(terrain)->renderWorldPassEnd();     // +0xBC
@@ -2835,6 +2844,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 }
             }
 
+            measure::step(measure::StepSky);
             if (sw(1714))
             {
                 if (geom::g_SkyDome)
@@ -2859,6 +2869,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
 
             renderQueueFlush(0x3C, 1);                       // RSMTFogPass
+            scenedepth::drawPasses();                        // [CHOSEN, not recovered]
+            measure::step(measure::StepEffects);
 
             if (sw(1693) && isCameraUnderWater())
             {
@@ -2911,6 +2923,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 reinterpret_cast<SkyFn>((*reinterpret_cast<void***>(geom::g_SkyDome))[42])(
                     geom::g_SkyDome, 1);
             }
+            measure::step(measure::StepPicture);
             if (sw(1717) && g_PostProductionFrameWorkOwner
                 && (!m_postProductionNeedsActive || postProductionActive()))
             {
@@ -2918,6 +2931,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
 
             rendererSoftenBehind();                          // [CHOSEN, not recovered] docs/arsenal.md
+            measure::step(measure::StepWeapon);
             if (m_clearDepthBeforeFirstPerson)
             {
                 // sub_100057E0(2, 0, 1.0f, 0, 0, 0) - the z-only clear before the first-person
@@ -2944,6 +2958,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (m_clearDepthBeforeFirstPerson)
                 drawSightDot(static_cast<RendDX9Base*>(g_rendererBase)->device, getRenderView2());    // [CHOSEN, not recovered]
 
+            measure::step(measure::StepInterface);
             // PE 0x100306D2..0x1003070C: with a multisampled back buffer the overlay passes run
             // without multisampling and without a depth-stencil surface; the surface is put back
             // after the console draw (0x10030AE7..0x10030AFA). The shipped body never releases the
@@ -3131,6 +3146,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (g_renderEntryPool)
                 *static_cast<unsigned int*>(g_renderEntryPool) = 0;
 
+            measure::step(measure::StepFinish);
             if (fineColors)
                 endFineColors(this, true);                                        // [CHOSEN, not recovered]
             if (rendererOfferOverlay(true)                                        // [CHOSEN, not recovered]
@@ -4033,7 +4049,23 @@ void* requireTailField(unsigned int retailOffset, Renderer::TailKind kind, unsig
                        const char* accessor)
 {
     Renderer* const renderer = publishedRenderer();
+    // [CHOSEN, not recovered] Where a field lies never changes, and the meshes ask for theirs in every draw: the
+    // search through the rows is made once for each. Place, kind and size in one word, null for not asked yet.
+    static std::atomic<unsigned long long> found[0x900];
+    std::atomic<unsigned long long>* const known = retailOffset < 0x900 ? &found[retailOffset] : 0;
+    const unsigned long long wanted = (static_cast<unsigned long long>(kind) + 1) << 40
+                                    | static_cast<unsigned long long>(bytes) << 32;
+    if (known)
+    {
+        const unsigned long long word = known->load(std::memory_order_relaxed);
+        if (word >> 32 == wanted >> 32)
+            return reinterpret_cast<unsigned char*>(renderer) + static_cast<unsigned int>(word);
+    }
     void* const field = renderer->tailField(retailOffset, kind, bytes);
+    if (known && field)
+        known->store(wanted | static_cast<unsigned int>(static_cast<unsigned char*>(field)
+                                                        - reinterpret_cast<unsigned char*>(renderer)),
+                     std::memory_order_relaxed);
     if (!field)
     {
         ::renddx9abi::logf("[FRONTIER] dice::hfe::dx9rend::%s(0x%X): no mapped Renderer tail field "

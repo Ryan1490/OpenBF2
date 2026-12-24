@@ -18,8 +18,10 @@ ignored; a line that is not understood is reported in the renderer's log and ski
 | --- | --- | --- |
 | `output <path>` | Table to write. Required: nothing is measured without it | none |
 | `stop <tick>` | Write the table and stop measuring at the first frame drawn after that world tick | when the renderer shuts down |
+| `seconds <n>` | The same, `n` seconds after the first frame. For a match: only a demo has these ticks | no such end |
 | `present <n>` | Show one frame in `n`. The others are drawn but never displayed, so a display limit applies `n` times less often | `1` |
 | `gpu <0 or 1>` | `1` isolates the graphics card time, see below | `0` |
+| `steps <0 or 1>` | `1` also takes the time of each stage of a frame, see below | `0` |
 | `capture <tick> <name>` | Write `Screenshots/<name>.png` in the profile directory from the first frame drawn at that world tick or later. List captures in tick order | none |
 | `command <tick> <line>` | Run a console command at the first frame drawn at that world tick or later, such as a change of the weather. List commands in tick order | none |
 
@@ -52,6 +54,14 @@ frame is left out because nothing marks its end.
 | `presented` | `1` when the frame was displayed |
 
 The processor's own work is `frame_ms - present_ms - fence_ms`.
+
+With `steps 1` two columns follow for each stage, `cpu_<stage>` for the processor (waits not taken out) and `gpu_<stage>` for the card, 0
+when a frame did not have it. The stages in their order: `shadows` (everything before the picture itself: updates, shadow maps, reflections),
+`depth` (the clear and the depth-only queue), `ground` (the terrain's first part), `objects` (distant trees and the queues of the world),
+`grass`, `terrain` (its last part and the roads), `sky` (sky, fog and the passes over the picture's depth), `effects` (decals, particles,
+water, transparent objects, weather), `picture` (post-processing), `weapon` (the first person), `interface` and `finish`. Use it with `gpu 1`:
+otherwise the card may have waited for the processor within a stage. What the display call itself does, such as putting the samples together,
+comes after the last timestamp and is in no column.
 
 ## Graphics card time
 

@@ -262,26 +262,20 @@ bool OverGrowthCell::appendGeometry(void* geometryTemplate, const Mat4* transfor
     OverGrowthCellVertex vertex;                                                 // [esp+0x50] - one slot
     for (unsigned int materialIndex = 0; remaining != 0; ++materialIndex, --remaining)
     {
-        const std::string unusedName;                                           // var_9C
+        // PE var_9C is an empty string that nothing reads.
         const StaticMeshMaterial* material = staticMeshFirstLodMaterial(t, materialIndex);
         const std::string& textureName =
             static_cast<const dx9rend::EngineTexture*>(material->m_shaderMaterial->textures[1])->name;
 
-        std::string ddsName;                                                    // var_130
-        {
-            std::string stem;                                                   // var_D4
-            dx9rend::pathStripExtension(stem, textureName);
-            std::string suffixed(stem);                                         // var_B8
-            suffixed += ".dds";
-            ddsName = suffixed;
-        }
+        // [CHOSEN, not recovered] Retail puts ".dds" in the place of the extension (var_D4, var_B8, var_130), and the
+        // lookup cuts at the last dot again: the name as it is finds the same entry, without a dozen strings for each tree.
         s_vertices.resize(0);                                                    // (0, Vertex())
         s_indices.resize(0);                                                     // (0, 0)
 
         dx9rend::TextureAtlas* const atlas =
             static_cast<OverGrowth*>(dx9rend::g_OverGrowth)->m_atlas;            // the global, +0xFC
         const dx9rend::TextureAtlasEntry* const found =
-            atlas ? dx9rend::textureAtlasFind(atlas, ddsName) : 0;
+            atlas ? dx9rend::textureAtlasFind(atlas, textureName) : 0;
         float scaleU = 1.0f;
         float scaleV = 1.0f;
         float offsetU = 0.0f;
@@ -334,7 +328,8 @@ bool OverGrowthCell::appendGeometry(void* geometryTemplate, const Mat4* transfor
             s_vertices.push_back(vertex);
         }
 
-        std::string lowered(textureName);                                       // a copy,
+        static std::string lowered;                                             // a copy, [CHOSEN] in the same memory
+        lowered.assign(textureName);
         dx9rend::pathToLower(lowered);                                           //   lowered (0x10074D10)
         const bool tiled = containsCounted(lowered, "tile_", 5);
         const unsigned int vertexCount = static_cast<unsigned int>(s_vertices.size());

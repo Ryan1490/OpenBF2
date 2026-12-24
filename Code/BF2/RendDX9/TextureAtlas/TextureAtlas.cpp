@@ -411,11 +411,10 @@ TextureAtlasEntry* textureAtlasFind(TextureAtlas* atlas, const std::string& name
     std::string key(name);
     pathToLower(key);
     pathReplaceSeparators(key, '/');
-    {
-        std::string stripped;
-        pathStripExtension(stripped, key);
-        key = stripped;
-    }
+    // [CHOSEN, not recovered] pathStripExtension in place: the overgrowth looks its textures up for every tree.
+    const std::string::size_type dot = key.rfind('.');
+    if (dot != std::string::npos)
+        key.resize(dot);
 
     TextureAtlasEntryMap::iterator it = atlas->entries.find(key);
     if (it == atlas->entries.end())

@@ -27,8 +27,9 @@ namespace Ra {
 // The shader models of one compilation, as indices into the tables of EffectManager::compileEffect.
 struct EffectProfile
 {
-    int vs;
-    int ps;
+    int  vs;
+    int  ps;
+    bool unsure;        // of the effect: see EffectCompileAhead::Effect
 };
 
 // What the compiler made of an effect: the profiles it refused, and the one it accepted after them.
@@ -63,6 +64,8 @@ public:
         std::string name;
         std::string key;        // names what the result depends on; take() asks for the same
         std::string source;
+        int         firstPs = 0;    // the first pixel profile to try, as an index
+        bool        unsure = false; // for the compiler: it would accept profiles that another one refuses, and has to ask that one
     };
 
     enum Answer { Accepted, Refused, Unknown };
@@ -181,6 +184,25 @@ public:
         return result;
     }
 
+    // Drops the effects that no worker has begun; those that are finished can still be taken. `each` gets
+    // the threads, which may have to end sooner than they were made to.
+    template <class Function>
+    void stop(Function each)
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_stop = true;
+        for (std::size_t i = 0; i < m_threads.size(); ++i)
+            each(m_threads[i]);
+    }
+
+    // Whether take() would answer now, with the work of a worker.
+    bool ready(const std::string& name)
+    {
+        const std::map<std::string, std::size_t>::const_iterator found = m_index.find(name);
+        std::lock_guard<std::mutex> lock(m_mutex);
+        return found != m_index.end() && m_items[found->second].state == Ready;
+    }
+
     // Whether workers are still compiling.
     bool busy()
     {
@@ -224,15 +246,19 @@ private:
         return m_next < m_items.size();
     }
 
-    CompiledEffect compile(const Compiler& compiler, const std::string& source) const
+    CompiledEffect compile(const Compiler& compiler, const Effect& effect) const
     {
         CompiledEffect result;
         try
         {
             for (std::size_t i = 0; i < m_profiles.size(); ++i)
             {
+                if (m_profiles[i].ps < effect.firstPs)
+                    continue;
                 std::string bytecode;
-                const Answer answer = compiler(source, m_profiles[i], bytecode);
+                EffectProfile profile = m_profiles[i];
+                profile.unsure = effect.unsure;
+                const Answer answer = compiler(effect.source, profile, bytecode);
                 if (answer == Refused)
                 {
                     result.refused.push_back(m_profiles[i]);
@@ -282,7 +308,7 @@ private:
             item.state = Compiling;
 
             lock.unlock();
-            CompiledEffect result = compile(compiler, item.effect.source);
+            CompiledEffect result = compile(compiler, item.effect);
             lock.lock();
 
             std::swap(item.result, result);

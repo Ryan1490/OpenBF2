@@ -13,6 +13,7 @@
 #include "RendDX9Base.h"
 #include "Texture.h"
 #include "Ra/RaShader.h"
+#include "Ra/ShaderPreparation.h"       // [CHOSEN, not recovered] docs/loading.md
 #include "../Core/EventManager.h"
 #include "../Core/System.h"
 #include "../Geom/GeometryTemplateManager.h"
@@ -264,6 +265,7 @@ void ResourceManager::loadMenuAtlases()
 
 void ResourceManager::preLoadLevel()
 {
+    Ra::shaderPreparationLevel(true);       // [CHOSEN, not recovered] docs/loading.md, "At the menu"
     m_ready = 1;
     static_cast<geom::IGeometryTemplateManager*>(geom::g_GeometryTemplateManager)->resetTemplateUse();
     textureManagerPreLoadLevelHook();
@@ -366,6 +368,7 @@ void ResourceManager::postLoadLevel()
 #if defined(__APPLE__) && !DEDICATED
     bf2warmup::levelLoaded();   // [CHOSEN, not recovered] +warmupLevel (port addition, Warmup.h)
 #endif
+    Ra::shaderPreparationLevel(false);
 }
 
 

@@ -3,6 +3,8 @@
 
 #if defined(_WIN32) || defined(BF2_IMAGE_RENDDX9)    // the image of the game has no use for this, and outside Windows no d3d9.h
 
+#include "OwnPixelShader.h"
+
 #include <d3d9.h>
 
 namespace dice {
@@ -11,15 +13,15 @@ namespace dx9rend {
 namespace deep {
 namespace {
 
-// ps_2_0, from the source below with D3DCompile (d3dcompiler_47), optimisation 3, comments removed. The grain stands still, and
-// stays within half a step of 8 bits, less the sixteenth that a card may be off when it rounds: a colour that 8 bits can hold comes
-// out as it was.
-//     sampler image : register(s0);
-//     float4 main(float2 at : TEXCOORD0, float2 pixel : TEXCOORD1) : COLOR
-//     {
-//         float grain = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));
-//         return float4(tex2D(image, at).rgb + (grain - 0.5) * (0.86 / 255.0), 1);
-//     }
+// OwnPixelShader.h. The grain stands still, and stays within half a step of 8 bits, less the sixteenth that a card may be off when it
+// rounds: a colour that 8 bits can hold comes out as it was.
+const char kGrainText[] =
+    "sampler image : register(s0);\n"
+    "float4 main(float2 at : TEXCOORD0, float2 pixel : TEXCOORD1) : COLOR\n"
+    "{\n"
+    "    float grain = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));\n"
+    "    return float4(tex2D(image, at).rgb + (grain - 0.5) * (0.86 / 255.0), 1);\n"
+    "}\n";
 const DWORD kGrain[] =
 {
     0xFFFF0200, 0x05000051, 0xA00F0000, 0x3D897143, 0x3BBF4590, 0x00000000, 0x4253EE82, 0x05000051,
@@ -32,7 +34,14 @@ const DWORD kGrain[] =
     0x0000FFFF
 };
 
-// The same for a texture that holds the squares of the colours: sqrt(tex2D(image, at).rgb).
+// The same for a texture that holds the squares of the colours.
+const char kRootText[] =
+    "sampler image : register(s0);\n"
+    "float4 main(float2 at : TEXCOORD0, float2 pixel : TEXCOORD1) : COLOR\n"
+    "{\n"
+    "    float grain = frac(52.9829189 * frac(dot(pixel, float2(0.06711056, 0.00583715))));\n"
+    "    return float4(sqrt(tex2D(image, at).rgb) + (grain - 0.5) * (0.86 / 255.0), 1);\n"
+    "}\n";
 const DWORD kRoot[] =
 {
     0xFFFF0200, 0x05000051, 0xA00F0000, 0x3D897143, 0x3BBF4590, 0x00000000, 0x4253EE82, 0x05000051,
@@ -152,7 +161,7 @@ IDirect3DSurface9* target(IDirect3DDevice9* device, IDirect3DSurface9* back)
                       ? s.whole->GetSurfaceLevel(0, &s.drawn)
                       : device->CreateRenderTarget(desc.Width, desc.Height, format, desc.MultiSampleType, desc.MultiSampleQuality,
                                                    FALSE, &s.drawn, 0))
-        || FAILED(device->CreatePixelShader(s.squares ? kRoot : kGrain, &s.grain)))
+        || !makePixelShader(device, s.squares ? kRoot : kGrain, s.squares ? kRootText : kGrainText, &s.grain))
         giveUp(desc);
     return s.drawn;
 }

@@ -19,6 +19,7 @@
 #include "../Game/IEventListener.h"      // EventCategory
 #include "../RendMisc/OverlayFrame.h"   // [CHOSEN, not recovered]
 #include "../RendMisc/ShownThing.h"     // [CHOSEN, not recovered]
+#include "Ra/ShaderPreparation.h"       // [CHOSEN, not recovered]
 #include "PageFade.h"                   // [CHOSEN, not recovered]
 #include "SoftBackground.h"             // [CHOSEN, not recovered]
 #include "MenuFilm.h"                   // [CHOSEN, not recovered]
@@ -249,6 +250,9 @@ bool rendererPresent(unsigned int mode)
     RendDX9Base* b = base();
     if (b->framePresented)                                       // +0x101
         return false;
+    // [CHOSEN, not recovered] docs/loading.md, "At the menu". Here, because the menu has no other step in common with the frames of a level
+    // (SwiffRender.cpp): renderFrame is for those.
+    Ra::shaderPreparationFrame();
     if (mode == 3)
     {
         b->framePresented = 1;

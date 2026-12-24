@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] D3D-packed color conversion and CPU image filtering.
-#if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK))) && defined(BF2_IMAGE_RENDDX9)
+#if (defined(__APPLE__) || (defined(__linux__) && defined(BF2_GFX_DXVK)) || defined(BF2_D3DX_PORT)) && defined(BF2_IMAGE_RENDDX9)
 #include "D3DXHelpers.h"
 #include <algorithm>
 #include <cmath>
@@ -142,9 +142,19 @@ static std::vector<Weight> weights(unsigned x,unsigned src,unsigned dst,DWORD fi
     auto add=[&](int i,double w) { if(w>0) out.push_back({boundary(i,src,mirror),w}); };
     const double scale=double(src)/dst,u=(x+.5)*scale-.5;
     if(src==dst) add(x,1);
+#if defined(BF2_D3DX_PORT)
+    // measured against d3dx9_43 (d9test)
+    else if(filter==D3DX_FILTER_POINT) add(int((std::uint64_t(x)*((std::uint64_t(src)<<16)/dst))>>16),1); // 16.16 steps
+#else
     else if(filter==D3DX_FILTER_POINT) add(int(std::floor(u+.5)),1);
+#endif
     else if(filter==D3DX_FILTER_LINEAR) { int a=int(std::floor(u)); double t=u-a; add(a,1-t); add(a+1,t); }
-    else if(filter==D3DX_FILTER_BOX) { add(x*2,src==1?1:.5); if(src>1) add(x*2+1,.5); }
+#if defined(BF2_D3DX_PORT)
+    else if(filter==D3DX_FILTER_BOX && (src==2*dst || src==1)) { // any other ratio is the triangle filter below
+#else
+    else if(filter==D3DX_FILTER_BOX) {
+#endif
+        add(x*2,src==1?1:.5); if(src>1) add(x*2+1,.5); }
     else {
         // Integrate a triangular reconstruction kernel over the destination
         // footprint. This gives each covered source texel its area contribution.
@@ -154,13 +164,48 @@ static std::vector<Weight> weights(unsigned x,unsigned src,unsigned dst,DWORD fi
     }
     return out;
 }
+// [CHOSEN, not recovered] Pixels that stay where they are. The few colours and alphas of a DXT block are worked out once, with the sums above, and not again
+// for each of its sixteen pixels: a leaf texture of 1024 by 1024 whose outline the sun's shadows ask for in the middle of a game took a good part of a second.
+static bool convertInPlace(const unsigned char* a,D3DFORMAT sf,unsigned w,unsigned h,unsigned sp,unsigned char* b,D3DFORMAT df,unsigned dp) {
+    const unsigned size=pixelBytes(df),step=pixelBytes(sf),rows=(h+blockSize(sf)-1)/blockSize(sf);
+    if(!(b+std::size_t(dp)*h<=a || a+std::size_t(sp)*rows<=b)) return false;
+    if(blockSize(sf)==1) {
+        for(unsigned y=0;y<h;++y) for(unsigned x=0;x<w;++x) encode(df,b+std::size_t(y)*dp+x*size,decode(sf,a+std::size_t(y)*sp+x*step));
+        return true;
+    }
+    const bool apart=sf!=D3DFMT_DXT1;                       // the alpha has a table of its own
+    if(apart && df!=D3DFMT_A8R8G8B8 && df!=D3DFMT_A8B8G8R8) return false;
+    for(unsigned y=0;y<h;y+=4) for(unsigned x=0;x<w;x+=4) {
+        const auto* p=a+std::size_t(y/4)*sp+(x/4)*step; const auto* rgb=p+(apart?8:0);
+        Color colors[4]; bcPalette(rgb,colors,!apart); unsigned char made[4][16],alpha[16]={};
+        for(unsigned i=0;i<4;++i) encode(df,made[i],colors[i]);
+        if(sf==D3DFMT_DXT3) for(unsigned i=0;i<16;++i) alpha[i]=static_cast<unsigned char>(quant(((p[i/2]>>(4*(i%2)))&15)/15.,255));
+        if(sf==D3DFMT_DXT5) {
+            double levels[8]; alphaPalette(p[0],p[1],levels); unsigned char made8[8]; for(unsigned i=0;i<8;++i) made8[i]=static_cast<unsigned char>(quant(levels[i],255));
+            std::uint64_t bits=0; std::memcpy(&bits,p+2,6); for(unsigned i=0;i<16;++i) alpha[i]=made8[(bits>>(3*i))&7];
+        }
+        const unsigned which=get(rgb+4,4);
+        if(size==4 && x+4<=w && y+4<=h) {                   // nearly all of them
+            unsigned whole[4],all[16]; for(unsigned i=0;i<4;++i) whole[i]=apart?get(made[i],4)&0xFFFFFF:get(made[i],4);
+            for(unsigned i=0;i<16;++i) all[i]=whole[(which>>(2*i))&3]|(unsigned(alpha[i])<<24);
+            for(unsigned j=0;j<4;++j) std::memcpy(b+std::size_t(y+j)*dp+x*4,all+j*4,16);
+            continue;
+        }
+        for(unsigned j=0;j<4 && y+j<h;++j) for(unsigned i=0;i<4 && x+i<w;++i) {
+            auto* to=b+std::size_t(y+j)*dp+(x+i)*size; std::memcpy(to,made[(which>>(2*(j*4+i)))&3],size); if(apart) to[3]=alpha[j*4+i];
+        }
+    }
+    return true;
+}
 bool convert(const void* src,D3DFORMAT sf,unsigned sw,unsigned sh,unsigned sp,void* dst,D3DFORMAT df,unsigned dw,unsigned dh,unsigned dp,DWORD filter,D3DCOLOR key) {
     if(!src || !dst || !sw || !sh || !dw || !dh || !pixelBytes(sf) || !pixelBytes(df) || sp<rowBytes(sf,sw) || dp<rowBytes(df,dw)) return false;
     if(filter==D3DX_DEFAULT) filter=D3DX_FILTER_TRIANGLE;
     if(filter&~0x6f000fu) stop("bf2d3dx::convert filter flags");
     const unsigned mode=filter&15;
     if(mode<1 || mode>5) return false;
+#if !defined(BF2_D3DX_PORT)
     if(mode==5 && (dw!=std::max(1u,sw/2) || dh!=std::max(1u,sh/2)) && (sw!=dw || sh!=dh)) return false;
+#endif
     const auto* a=static_cast<const unsigned char*>(src); auto* b=static_cast<unsigned char*>(dst);
     // Preserve compressed blocks and floating-point payloads for exact copies.
     if(sw==dw && sh==dh && sf==df && !key && !(filter&(D3DX_FILTER_SRGB_IN|D3DX_FILTER_SRGB_OUT))) {
@@ -168,6 +213,7 @@ bool convert(const void* src,D3DFORMAT sf,unsigned sw,unsigned sh,unsigned sp,vo
         Bytes copy(std::size_t(rows)*n); for(unsigned y=0;y<rows;++y) std::memcpy(copy.data()+y*n,a+y*sp,n);
         for(unsigned y=0;y<rows;++y) std::memcpy(b+y*dp,copy.data()+y*n,n); return true;
     }
+    if(sw==dw && sh==dh && !key && !(filter&(D3DX_FILTER_SRGB_IN|D3DX_FILTER_SRGB_OUT)) && blockSize(df)==1 && convertInPlace(a,sf,sw,sh,sp,b,df,dp)) return true;
     if(std::size_t(dw)*dh>std::numeric_limits<std::size_t>::max()/sizeof(Color)) return false;
     std::vector<Color> colors(std::size_t(dw)*dh);
     auto read=[&](unsigned x,unsigned y) {

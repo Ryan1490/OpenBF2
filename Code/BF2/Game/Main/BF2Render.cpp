@@ -347,6 +347,12 @@ bool BF2Render::init()
     temporaryWindow.flags    = 4;
     classManager->registerSingleton(temporaryWindow);
 
+    // [CHOSEN, not recovered] docs/direct3d-12.md: the renderer that the player chose in the options. +dx11 and +dx12 win.
+#if defined(_WIN32)
+    if (!::GetEnvironmentVariableA("BF2_GFX_DX11", 0, 0) && !::GetEnvironmentVariableA("BF2_GFX_DX12", 0, 0)
+        && graphics::rendererAtStart() == "dx12")
+        ::SetEnvironmentVariableA("BF2_GFX_DX12", "1");
+#endif
     m_rendererDll = LoadLibraryBf("RendDX9.dll");
     if (!m_rendererDll)
     {
