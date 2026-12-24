@@ -37,10 +37,11 @@ bool operator==(const ShownWish& a, const ShownWish& b)
 }
 bool operator==(const ShownNotch& a, const ShownNotch& b) { return a.name == b.name && a.on == b.on; }
 bool operator==(const ShownDial& a, const ShownDial& b) { return a.name == b.name && a.goes == b.goes && a.own == b.own && a.value == b.value && sameAs(a.notches, b.notches); }
+bool operator==(const ShownRide& a, const ShownRide& b) { return a.icon == b.icon && a.name == b.name && a.told == b.told && a.left == b.left && a.on == b.on && a.off == b.off; }
 bool operator==(const ShownTool& a, const ShownTool& b)
 {
     return a.icon == b.icon && a.name == b.name && a.told == b.told && a.key == b.key && a.part == b.part && a.tone == b.tone && a.armed == b.armed && a.off == b.off
-        && a.sets == b.sets && a.open == b.open && a.cost == b.cost && a.hint == b.hint && sameAs(a.dials, b.dials);
+        && a.sets == b.sets && a.open == b.open && a.cost == b.cost && a.hint == b.hint && sameAs(a.dials, b.dials) && sameAs(a.rides, b.rides);
 }
 bool operator==(const ShownSite& a, const ShownSite& b) { return a.name == b.name && a.told == b.told && a.tone == b.tone && a.deed == b.deed; }
 bool operator==(const ShownEntry& a, const ShownEntry& b) { return a.at == b.at && a.who == b.who && a.text == b.text && a.tone == b.tone; }
@@ -128,6 +129,17 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("on", &ShownNotch::on);
     }
     model.RegisterArray<std::vector<ShownNotch>>();
+    if (auto one = model.RegisterStruct<ShownRide>())
+    {
+        one.RegisterMember("icon", &ShownRide::icon);
+        one.RegisterMember("name", &ShownRide::name);
+        one.RegisterMember("told", &ShownRide::told);
+        one.RegisterMember("left", &ShownRide::left);
+        one.RegisterMember("on", &ShownRide::on);
+        one.RegisterMember("off", &ShownRide::off);
+    }
+    model.RegisterArray<std::vector<ShownRide>>();
+    model.BindEventCallback("cmdRide", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) { rideAt(told.empty() ? -1 : told[0].Get<int>(-1)); });
     if (auto one = model.RegisterStruct<ShownDial>())
     {
         one.RegisterMember("name", &ShownDial::name);
@@ -142,6 +154,7 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("sets", &ShownTool::sets);
         one.RegisterMember("open", &ShownTool::open);
         one.RegisterMember("dials", &ShownTool::dials);
+        one.RegisterMember("rides", &ShownTool::rides);
         one.RegisterMember("cost", &ShownTool::cost);
         one.RegisterMember("hint", &ShownTool::hint);
         one.RegisterMember("icon", &ShownTool::icon);
@@ -737,6 +750,8 @@ bool CommandPage::pressed(double x, double z, bool right)
                 }
                 const double right = x - m_apex[0], up = z - m_apex[1];
                 const int heading = cone && std::hypot(right, up) > 3.0 ? (static_cast<int>(std::floor(57.2957795 * std::atan2(right, up) + 0.5)) + 360) % 360 : -1;
+                if (const CommandRide* const ride = rideOf(one))
+                    m_game.commandPick(ride->vehicle);
                 m_game.commandUse(m_tool, cone ? m_apex[0] : x, cone ? m_apex[1] : z, notchesOf(one), whom.empty() ? 0 : whom[0], heading);
                 m_apexed = false;
                 m_said = one.title.empty() ? "order." + one.name : one.title;
@@ -1222,7 +1237,11 @@ void CommandPage::fillWishes()
     {
         ShownWish one;
         one.icon = picture(ask.name);
-        one.name = joined(m_text("order." + ask.name), ask.place);
+        std::string wished;
+        for (const CommandAsset& asset : ask.wish.empty() ? std::vector<CommandAsset>() : m_now.assets)
+            for (const CommandRide& ride : asset.rides)
+                wished = ride.vehicle == ask.wish ? ride.name : wished;
+        one.name = joined(wished.empty() ? m_text("order." + ask.name) : wished, ask.place);
         one.told = joined(ask.who, filled(m_text("radio.ago"), "#", std::to_string(ask.seconds)));
         one.yes = m_text(ask.type == 0 ? "radio.fire" : "radio.send");
         one.placed = true;
@@ -1385,10 +1404,48 @@ std::string CommandPage::summaryOf(const CommandAsset& asset, const std::vector<
     return told;
 }
 
+// A vehicle out of the list: it is in his hand at once, where it can be had.
+void CommandPage::rideAt(int at)
+{
+    for (const CommandAsset& asset : m_now.assets)
+        if (asset.number == CommandAsset::Vehicle && at >= 0 && at < static_cast<int>(asset.rides.size()))
+        {
+            m_game.sound("buttonPress");
+            m_ride = asset.rides[at].vehicle;
+            const bool ready = !asset.lost && !asset.away && asset.left <= 0 && asset.why.empty();
+            if (ready && asset.rides[at].why.empty())
+            {
+                m_order = -1;
+                m_apexed = false;
+                m_trace.clear();
+                m_tool = asset.number;
+            }
+            else if (m_tool == asset.number)
+                m_tool = -1;
+        }
+    fill();
+}
+
+const CommandRide* CommandPage::rideOf(const CommandAsset& asset) const
+{
+    const CommandRide* first = 0;
+    for (const CommandRide& one : asset.rides)
+        if (one.vehicle == m_ride && one.why != "empty")           // there will be none of it any more: what he had chosen gives way to another one
+            return &one;
+        else if (!first || (!first->why.empty() && one.why.empty()))
+            first = &one;
+    return first;
+}
+
+std::string CommandPage::toldOf(const CommandRide& ride) const
+{
+    return ride.why == "cooldown" ? filled(m_text("command.in"), "#", clock(ride.left)) : ride.why.empty() ? m_text("command.ready") : m_text("ride." + ride.why);
+}
+
 // Its settings unfold below it, and those of another one fold up. Nothing is armed by that.
 void CommandPage::setsAt(int at)
 {
-    if (at < 0 || at >= static_cast<int>(m_now.assets.size()) || m_now.assets[at].dials.empty())
+    if (at < 0 || at >= static_cast<int>(m_now.assets.size()) || (m_now.assets[at].dials.empty() && m_now.assets[at].rides.empty()))
         return;
     m_game.sound("buttonPress");
     m_sets = m_sets == m_now.assets[at].number ? -1 : m_now.assets[at].number;
@@ -1436,11 +1493,31 @@ void CommandPage::fillTools()
             one.told = joined(one.told, filled(m_text("command.charges"), "#", std::to_string(asset.charges)));
         std::vector<ShownDial> dials;
         std::string cost;
-        one.sets = !asset.dials.empty();
+        one.sets = !asset.dials.empty() || !asset.rides.empty();
         one.open = one.sets && m_sets == asset.number;
         if (one.open || (one.armed && one.sets))
             dialsOf(asset, dials, cost);
-        const std::string set = one.armed ? summaryOf(asset, dials) : std::string();
+        const CommandRide* const falls = rideOf(asset);
+        const std::string set = joined(one.armed && falls ? falls->name : std::string(), one.armed ? summaryOf(asset, dials) : std::string());
+        if (falls && one.tone == 0 && !falls->why.empty())          // the asset is ready, but not the one that he has chosen
+        {
+            one.told = joined(falls->name, toldOf(*falls));
+            one.tone = falls->why == "empty" ? 3 : 2;
+            one.off = true;
+        }
+        else if (falls && one.tone == 0 && !one.armed && asset.rides.size() > 1)
+            one.told = joined(falls->name, one.told);
+        for (const CommandRide& ride : one.open ? asset.rides : std::vector<CommandRide>())
+        {
+            ShownRide shown;
+            shown.icon = ride.icon.empty() ? picture(asset.name) : Rml::String("image( \"") + ride.icon + "\" contain center center )";
+            shown.name = ride.name;
+            shown.told = toldOf(ride);
+            shown.left = ride.remain > 0 ? filled(m_text("ride.left"), "#", std::to_string(ride.remain)) : std::string();
+            shown.on = falls == &ride || (falls && falls->vehicle == ride.vehicle);
+            shown.off = !ride.why.empty();
+            one.rides.push_back(shown);
+        }
         one.hint = one.open && !asset.hint.empty() ? m_text(asset.hint) : std::string();
         if (!set.empty())
             one.told = set;
@@ -1454,7 +1531,7 @@ void CommandPage::fillTools()
         if (one.open)
         {
             one.dials.swap(dials);
-            one.cost = cost;
+            one.cost = asset.dials.empty() ? std::string() : cost;
         }
         tools.push_back(one);
     }

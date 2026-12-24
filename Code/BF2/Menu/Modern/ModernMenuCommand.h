@@ -36,6 +36,8 @@ struct ShownWish                            // of a squad, or advice of the AI
 struct ShownNotch { Rml::String name; bool on = false; };
 struct ShownDial { Rml::String name; std::vector<ShownNotch> notches; bool goes = false, own = false; Rml::String value; };                // what he sets before he uses it
 
+struct ShownRide { Rml::String icon = "none", name, told, left; bool on = false, off = false; };           // a vehicle that can fall; left: how many there still are
+
 struct ShownTool                            // what he can use, or an order
 {
     Rml::String icon = "none", name, told, key, part = "0%";
@@ -43,6 +45,7 @@ struct ShownTool                            // what he can use, or an order
     bool        armed = false, off = false;
     bool        sets = false, open = false; // there is something to set; that is unfolded below it
     std::vector<ShownDial> dials;           // while it is
+    std::vector<ShownRide> rides;           // likewise
     Rml::String cost, hint;                 // cost: how long until the next one with them
 };
 
@@ -114,6 +117,9 @@ private:
     void dialsOf(const CommandAsset& asset, std::vector<ShownDial>& dials, std::string& cost) const;
     std::string summaryOf(const CommandAsset& asset, const std::vector<ShownDial>& dials) const;
     void setsAt(int at);                    // the arrow beside an asset
+    void rideAt(int at);
+    const CommandRide* rideOf(const CommandAsset& asset) const;             // the one that would fall now; null: there is nothing to choose
+    std::string toldOf(const CommandRide& ride) const;
     std::vector<int> notchesOf(const CommandAsset& asset) const;
     void turnDial(int number, int dial, int by);            // CommandAsset::number: one of its numbers goes up or down
     bool wheel(float by, bool ctrl);        // over the map: its radius
@@ -208,6 +214,7 @@ private:
     std::vector<ShownTroop> m_troops;
     std::vector<ShownWish>  m_wishes;
     std::vector<ShownTool>  m_tools, m_orders, m_running;
+    std::string             m_ride;             // the vehicle that he has chosen; empty: the first one that is ready
     int                     m_sets = -1;        // whose settings are unfolded: CommandAsset::number; -1: nobody's
     bool                    m_narrowTools = false;                  // more of them than there is room for
     std::map<int, std::vector<int>> m_notches;  // CommandAsset::number: as he has left them

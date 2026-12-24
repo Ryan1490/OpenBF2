@@ -5,6 +5,7 @@
 //
 // A client only writes to a server that has spoken first, and neither does anything to one that does not know the block.
 
+#include "DropList.h"
 #include "Route.h"
 
 #include <cmath>
@@ -83,6 +84,10 @@ struct PostState { int post = PostGuns; int health = 100; int standing = 0; int 
 struct TimerState { int asset = AssetScan; int left = 0; int whole = 0; int damage = 0; };
 // Of the assets that a mod has written (docs/command-assets.md): its place in what the server has told, how many there are left (-1: no end), why not now.
 struct OwnState { int asset = 0; int left = 0, whole = 0, charges = -1; std::string why; };
+// Of the vehicles that can fall (DropList.h), by their place there: seconds until the next one of it, how many there still are in this round (-1: no end), how many stand on the
+// map, why not now. And what a squad would like to have when it asks for one.
+struct DropState { int place = 0; int left = 0, whole = 0, remain = -1, there = 0; std::string why; };
+struct WishState { int squad = 0; std::string vehicle; };
 struct SquadState
 {
     int squad = 0;
@@ -153,6 +158,8 @@ struct State
     std::vector<PostState> posts;
     std::vector<TimerState> timers;
     std::vector<OwnState> owns;
+    std::vector<DropState> drops;
+    std::vector<WishState> wishes;
     std::vector<SquadState> squads;
     std::vector<BotState> bots;
     std::vector<AdviceState> advice;
@@ -223,6 +230,11 @@ inline std::string write(const State& state)
             << state.timers[i].damage << '\n';
     for (std::size_t i = 0; i < state.owns.size(); ++i)
         out << "own " << state.owns[i].asset << ' ' << state.owns[i].left << ' ' << state.owns[i].whole << ' ' << state.owns[i].charges << ' ' << word(state.owns[i].why) << '\n';
+    for (std::size_t i = 0; i < state.drops.size(); ++i)
+        out << "drop " << state.drops[i].place << ' ' << state.drops[i].left << ' ' << state.drops[i].whole << ' ' << state.drops[i].remain << ' ' << state.drops[i].there << ' '
+            << word(state.drops[i].why) << '\n';
+    for (std::size_t i = 0; i < state.wishes.size(); ++i)
+        out << "wish " << state.wishes[i].squad << ' ' << word(state.wishes[i].vehicle) << '\n';
     for (std::size_t i = 0; i < state.squads.size(); ++i)
     {
         const SquadState& one = state.squads[i];
@@ -398,6 +410,21 @@ inline bool read(const std::string& text, State& state)
             if (link::wholes(words, 1, values, 4) && one.asset >= 0)
                 next.owns.push_back(one);
         }
+        else if (what == "drop" && words.size() >= 7)
+        {
+            DropState one;
+            int* const values[] = {&one.place, &one.left, &one.whole, &one.remain, &one.there};
+            one.why = words[6] == "-" ? std::string() : words[6];
+            if (link::wholes(words, 1, values, 5) && one.place >= 0 && one.place < static_cast<int>(drops::kMost) && next.drops.size() < drops::kMost)
+                next.drops.push_back(one);
+        }
+        else if (what == "wish" && words.size() >= 3)
+        {
+            WishState one;
+            one.vehicle = words[2];
+            if (link::whole(words[1], one.squad) && one.squad > 0 && one.squad < 10 && drops::isVehicle(one.vehicle) && next.wishes.size() < 9)
+                next.wishes.push_back(one);
+        }
         else if (what == "squad" && words.size() >= 8)
         {
             SquadState one;
@@ -457,7 +484,7 @@ inline bool read(const std::string& text, State& state)
 
 // ---- an order, client to server
 
-enum OrderKind { OrderNothing, OrderToSquad, OrderToBot, OrderStance, OrderRole, OrderAdvice, OrderFirst, OrderKeep, OrderAsset };
+enum OrderKind { OrderNothing, OrderToSquad, OrderToBot, OrderStance, OrderRole, OrderAdvice, OrderFirst, OrderKeep, OrderAsset, OrderWish };
 const int kEveryone = -1;
 
 struct Order
@@ -479,6 +506,7 @@ struct Order
     std::vector<int> notches;               // of its dials, in their order; what is not there, or -1, stands as the mod has set it
     int heading = -1;                       // degrees from north, clockwise, where it looks; -1: he has not said it
     std::vector<route::Place> way;          // of what flies along one: all of its places, and the first one is the place above
+    std::string pick;                       // of a vehicle: which one, "v=ustnk_m1a2"; empty: the first one that is ready. OrderWish: the one that his squad would like; empty: any
 };
 
 namespace link {
@@ -613,11 +641,21 @@ inline bool read(const std::string& line, Order& order)
             next.own = words[1];
         const bool dials = count >= 3 && words[count - 1].find('/') == std::string::npos && std::string("-0123456789").find(words[count - 1][0]) != std::string::npos;      // "1,0,2", the last word: a place has strokes
         std::size_t told = dials ? count - 1 : count;
+        const bool picks = told >= 4 && words[told - 1].compare(0, 2, "v=") == 0;
+        next.pick = picks ? words[told - 1].substr(2) : std::string();
+        told -= picks ? 1 : 0;
         told -= told >= 4 && route::read(words[told - 1], next.way) ? 1 : 0;
         const bool turned = told >= 4 && words[told - 1].size() > 1 && words[told - 1][0] == 'h' && link::whole(words[told - 1].substr(1), next.heading) && next.heading >= 0 && next.heading < 360;
         told -= turned ? 1 : 0;
         good = (next.asset >= 0 || !next.own.empty()) && (told >= 3 ? link::place(words[2], next) || link::squad(words[2], next.follows) : next.asset == AssetScan)
-               && (told < 4 || (next.hasPlace && link::squad(words[3], next.follows))) && (!dials || link::notches(words[count - 1], next.notches));
+               && (told < 4 || (next.hasPlace && link::squad(words[3], next.follows))) && (!dials || link::notches(words[count - 1], next.notches))
+               && (!picks || (next.asset == AssetVehicle && drops::isVehicle(next.pick)));
+    }
+    else if (what == "wish")
+    {
+        next.kind = OrderWish;
+        next.pick = words[1] == "-" ? std::string() : words[1];
+        good = next.pick.empty() || drops::isVehicle(next.pick);
     }
     if (good)
         order = next;
@@ -661,9 +699,12 @@ inline std::string write(const Order& order)
             out << " h" << order.heading % 360;
         if (order.way.size() > 1 && order.hasPlace)
             out << ' ' << route::write(order.way);
+        if (!order.pick.empty() && order.hasPlace)
+            out << " v=" << order.pick;
         for (std::size_t i = 0; i < order.notches.size(); ++i)
             out << (i ? "," : " ") << order.notches[i];
         break;
+    case OrderWish: out << "wish " << word(order.pick); break;
     }
     return out.str();
 }
@@ -671,8 +712,8 @@ inline std::string write(const Order& order)
 // What an order is called in a refusal.
 inline const char* orderName(int kind)
 {
-    static const char* const names[] = {"nothing", "squad", "bot", "stance", "role", "advice", "first", "keep", "asset"};
-    return kind >= 0 && kind < 9 ? names[kind] : "nothing";
+    static const char* const names[] = {"nothing", "squad", "bot", "stance", "role", "advice", "first", "keep", "asset", "wish"};
+    return kind >= 0 && kind < 10 ? names[kind] : "nothing";
 }
 
 // ---- how many orders a player may give: `rate` a second, `most` in a row

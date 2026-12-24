@@ -10,6 +10,7 @@
 #include <windows.h>
 #include <d3d9.h>
 
+#include "../../BF2/Menu/Modern/ModernMenuWords.h"
 #include "../../BF2/RendDX9/PageFade.h"
 #include "../../BF2/RendDX9/SoftBackground.h"
 #include "../../BF2/Game/Career/Awards.h"
@@ -502,6 +503,24 @@ public:
     // Out of the level's own scripts, in @server/<level> of PAGE_GAME_FILES: tweak/<vehicle>.tweak beside them.
     std::string leaving(std::string& level, int& percent) override { level = "Dalian Plant"; percent = 15; return "leave.menu"; }
     int standard(const std::string& rule) override { return rule == "downTime" ? 12 : 1; }
+    std::vector<modernmenu::CardRide> everything;
+    const std::vector<modernmenu::CardRide>& ridesOfMod(bool& done) override
+    {
+        static const char* const all[][3] = { { "rutnk_t90", "T-90", "tank" }, { "gbtnk_challenger", "Challenger 2", "tank" }, { "apc_btr90", "BTR-90", "apc" }, { "gbapc_warrior", "Warrior", "apc" },
+            { "jep_mec_paratrooper", "GAZ-3937 Vodnik", "jeep" }, { "gbjep_landrover", "Land Rover", "jeep" }, { "ahe_havoc", "Mi-28 Havoc", "attackHelicopter" }, { "chhe_z8", "Z-8", "helicopter" } };
+        done = everything.size() >= 8;
+        if (!done && shown)
+        {
+            modernmenu::CardRide one;
+            one.vehicle = all[everything.size()][0];
+            one.name = all[everything.size()][1];
+            one.kind = all[everything.size()][2];
+            for (const modernmenu::CardRide& ride : shown->rides)
+                one.icon = ride.kind == one.kind ? ride.icon : one.icon;
+            everything.push_back(one);
+        }
+        return everything;
+    }
     std::shared_ptr<const modernmenu::MapCard> card(const modernmenu::GameSetup& chosen) override
     {
         modernmenu::GameSetup setup = chosen;
@@ -512,7 +531,13 @@ public:
             return shown;
         const auto whole = [this](const std::string& path) { std::string data; return readFile(path, data) ? data : std::string(); };
         modernmenu::CardFiles from;
-        from.level = [&](const std::string& path) { return whole("@server/" + setup.map + "/" + path); };
+        from.level = [&](const std::string& path) {
+            std::string text = whole("@server/" + setup.map + "/" + path);
+            if (const char* const lines = path == "Init.con" ? std::getenv("PAGE_DROP_LINES") : 0)          // "gameLogic.addTeamDropVehicle 2 ustnk_m1a2;..."
+                for (const std::string& one : modernmenu::cut(lines, ';'))
+                    text += "\n" + one;
+            return text;
+        };
         from.game = whole;
         from.tweak = [&](const std::string& vehicle) { return whole("tweak/" + vehicle + ".tweak"); };
         from.picture = [&](std::string path) {
@@ -809,6 +834,31 @@ public:
             now.assets[2].dials = { range("duration", 4, 40, 1, 0.6, 2.8, 10) };
             now.assets[2].wait = 20.0;
             now.assets[2].runsFirst = true;
+        }
+        if (commandRides)                       // the vehicles that a map lets fall, one of each state
+        {
+            static const struct { const char* vehicle; const char* name; const char* icon; const char* why; int left, remain, there; } all[] = {
+                { "usjep_hmmwv", "HMMWV", "jeep", "", 0, -1, 1 }, { "usapc_lav25", "LAV-25", "APC", "", 0, 3, 0 }, { "ustnk_m1a2", "M1A2 Abrams", "Tank", "cooldown", 134, 1, 0 },
+                { "usaav_m6", "M6 Linebacker", "AAVehicle", "there", 0, 1, 1 }, { "ustnk_m1a1", "M1A1", "Tank", "empty", 0, 0, 0 } };
+            for (const auto& one : all)
+            {
+                modernmenu::CommandRide ride;
+                ride.vehicle = one.vehicle;
+                ride.name = one.name;
+                ride.icon = std::string("game:Menu/HUD/Texture/Ingame/Vehicles/Icons/Minimap/mini_") + one.icon + ".dds";
+                ride.why = one.why;
+                ride.left = one.left;
+                ride.remain = one.remain;
+                ride.there = one.there;
+                for (modernmenu::CommandAsset& asset : now.assets)
+                    if (asset.number == modernmenu::CommandAsset::Vehicle)
+                    {
+                        asset.left = asset.running = 0;
+                        asset.damage = 0;
+                        asset.dials.clear();
+                        asset.rides.push_back(ride);
+                    }
+            }
         }
         now.jammed = commandDark;
         if (lives)
@@ -1328,6 +1378,7 @@ public:
         }
         return now;
     }
+    bool commandRides = false;
     int fieldTurns = 0;                         // 1: a leader has opened the wheel of the orders, 2: a commander
     modernmenu::FieldWheel fieldWheel() override
     {
@@ -1355,6 +1406,26 @@ public:
             one.name = name;
             one.left = left[i++];
             now.meansOf.push_back(one);
+        }
+        if (commandRides)                       // the mouse is on the vehicles
+        {
+            now.deed = -1;
+            now.means = 3;
+            now.x = 0.94;
+            now.y = 0.68;
+            int k = 0;
+            for (const modernmenu::CommandAsset& asset : commandScreen().assets)
+                for (const modernmenu::CommandRide& ride : asset.rides)
+                {
+                    modernmenu::FieldRide one;
+                    one.name = ride.name;
+                    one.icon = ride.icon;
+                    one.why = ride.why;
+                    one.left = ride.left;
+                    one.remain = ride.remain;
+                    one.on = k++ == 1;
+                    now.rides.push_back(one);
+                }
         }
         now.kind = "flag2";
         now.target = "Reactors";
@@ -2149,6 +2220,7 @@ int main(int argc, char** argv)
         else if (action == "says") around.fieldSays = 2;
         else if (action == "hits") around.fieldHits = true;
         else if (action == "wheel") around.fieldTurns = 1;
+        else if (action == "rides") around.commandRides = true;
         else if (action == "message") around.fieldTalks = 1;
         else if (action == "radio") around.fieldTalks = 2;
         else if (action == "line") around.fieldTalks = 3;

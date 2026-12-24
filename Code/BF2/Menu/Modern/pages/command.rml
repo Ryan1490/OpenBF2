@@ -142,8 +142,9 @@
 			</div>
 			<div class="cmdDials" data-if="one.open">
 				<div class="cmdSoft cmdHintLine" data-if="one.hint != ''">{{one.hint}}</div>
+				<div class="cmdRide" data-for="ride, r : one.rides" data-class-on="ride.on" data-class-off="ride.off" data-event-click="cmdRide(r)"><div class="cmdRideIcon" data-style-decorator="ride.icon"></div><div class="grow"><div class="cmdRideName">{{ride.name}}</div><div class="cmdSoft">{{ride.told}}</div></div><div class="cmdRideLeft" data-if="ride.left != ''">{{ride.left}}</div></div>
 				<div class="cmdDial" data-for="dial, d : one.dials" data-class-many="dial.notches.size &gt; 3" data-event-mousescroll="cmdScroll(d)"><div class="cmdDialName">{{dial.name}}</div><div class="cmdNotch" data-if="dial.goes" data-event-click="cmdTurn(d, -1)">−</div><div class="cmdValue" data-if="dial.goes" data-class-own="dial.own">{{dial.value}}</div><div class="cmdNotch" data-if="dial.goes" data-event-click="cmdTurn(d, 1)">+</div><div class="cmdNotch" data-for="notch, n : dial.notches" data-class-on="notch.on" data-event-click="cmdDial(d, n)">{{notch.name}}</div></div>
-				<div class="cmdSoft">{{one.cost}}</div>
+				<div class="cmdSoft" data-if="one.cost != ''">{{one.cost}}</div>
 			</div>
 			</div>
 		</div>

@@ -189,6 +189,39 @@ commandAsset.reloadTime 420
   takes, whatever hit points the armour of the object has; without that line it is those. For bots at a gun against aircraft it needs an `aiTemplate`, like any other object.
 - It leaves when its time is up, when it has been shot down, or with the installation that it needs.
 
+## Vehicles
+
+The original game lets one vehicle fall for a side, `gameLogic.setTeamDropVehicle`. A map can give a commander several to choose from, and say of each how often. The lines stand in its `Init.con`, or in a
+script that this one runs:
+
+```
+gameLogic.setTeamDropVehicle 2 usjep_hmmwv          rem as before: the one that falls when nobody says which
+gameLogic.addTeamDropVehicle 2 usapc_lav25
+gameLogic.addTeamDropVehicle 2 ustnk_m1a2
+gameLogic.setDropVehicleReload 2 ustnk_m1a2 180     rem seconds until the next one of it
+gameLogic.setDropVehicleLimit 2 ustnk_m1a2 1        rem in a round
+gameLogic.setDropVehicleAtOnce 2 ustnk_m1a2 1       rem on the map at the same time
+gameLogic.setDropVehicleFirst 2 ustnk_m1a2 120      rem not in the first two minutes of a round
+gameLogic.setDropVehiclePlayers 2 ustnk_m1a2 16     rem only with so many players, bots included
+gameLogic.setDropVehicleName 2 ustnk_m1a2 "Abrams"  rem a text or a key of the texts; without it as the game calls it
+gameLogic.clearTeamDropVehicles 2                   rem and begin anew
+```
+
+- The side is 1, 2, or 0 for both. Up to twelve vehicles for a side; the order is that of the page. Any vehicle of the mod will do, also one that does not stand on the map.
+- What is not said has no end. A map without these lines is as it was in the original.
+- **They are heard only while the map is being loaded.** Later a console, that of a server or of a player, changes nothing. `gameLogic.setTeamDropVehicle` and `gameLogic.setNumDropVehiclesForTeam` (how many of all of
+  them may stand on the map, 2 without the line) are those of the original and work as they always have.
+- The asset has its own time, a minute: nothing falls again before that. A vehicle with a time of its own is ready again after it, while the others already are.
+- The game of the original does not know these lines and goes on: its commander has the first one of the list that is ready.
+- For a match on one's own computer the page *Create a match* changes all of it, for that match alone (`docs/match-rules.md`).
+
+The commander unfolds the list below *Vehicle*, presses one and then the map. On the wheel of the orders (`docs/orders.md`) the wheel of the mouse goes through them. A leader who asks for one there says which; the
+commander reads it in the request, and *Send* sends that one. A commander who is a bot sends what was asked for if it is ready, else what serves the squad best: something in which all of them sit, a tank where
+tanks of the enemy are known, and the last one of a round only then (`fallWorth` in `CommandRules.h`).
+
+`Game/Command/DropList.h` has the rules, without the engine (`Code/Tests/drop_list.cpp`); `DropVehicles` keeps what a round has used and tells the players of the side (`kRidesBlock`, `drop` and `wish` lines of the
+state). An order names the vehicle, `asset vehicle 120/14/-300 v=ustnk_m1a2`, and the server judges it like any other. For trials of the engine `OPENBF2_DROP_LINES=1` lets the console speak these lines during a match.
+
 ## All lines
 
 | Line | For | Meaning |

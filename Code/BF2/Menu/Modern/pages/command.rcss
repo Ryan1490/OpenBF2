@@ -196,6 +196,13 @@
 .tight .cmdToolTold { font-size: 12dp; line-height: 15dp; }
 /* what can be set of it, unfolded below it */
 .cmdAsset.open .cmdTool { border-radius: 12dp 12dp 0 0; }
+.cmdRide { display: flex; align-items: center; min-height: 38dp; margin: 0 -7dp 3dp -7dp; padding: 2dp 9dp; box-sizing: border-box; border-radius: 9dp; border: 1dp $tint/00; cursor: pointer; }
+.cmdRide:hover { background-color: $tint/14; }
+.cmdRide.on { border-color: $accent; background-color: $accent/33; }
+.cmdRide.off .cmdRideName, .cmdRide.off .cmdRideIcon { opacity: 0.5; }
+.cmdRideIcon { width: 26dp; height: 26dp; margin-right: 10dp; image-color: $strong; }
+.cmdRideName { overflow: hidden; white-space: nowrap; font-size: 14dp; line-height: 17dp; font-weight: bold; color: $strong; }
+.cmdRideLeft { margin-left: 8dp; white-space: nowrap; font-size: 12dp; line-height: 16dp; color: $soft; }
 .cmdDials { padding: 10dp 14dp 9dp 14dp; border-radius: 0 0 12dp 12dp; border: 1dp $tint/22; border-top-width: 0; background-color: $panel/ec; animation: 0.18s cubic-out 1 setsUnfold; }
 @keyframes setsUnfold { from { opacity: 0; } to { opacity: 1; } }
 .cmdHintLine { margin-bottom: 7dp; }

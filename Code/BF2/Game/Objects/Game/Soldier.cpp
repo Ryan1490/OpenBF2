@@ -4928,8 +4928,14 @@ void Soldier::onEnter(IObject* entering)
         return;
 
     // all three are abort(), not Debug - see the header block.
-    if (getUsedVehicle())                                              // [S] +0x1D4
-        abort();
+    if (IObject* const still = getUsedVehicle())                       // [S] +0x1D4
+    {
+        // [CHOSEN, not recovered] retail: abort(). A bot on foot who still counted as sitting in the vehicle that he had left stopped the whole server (Berezan_Island of AIX, 16
+        // players, after some fifteen seconds). He leaves it now, and the log says which one it was.
+        std::fprintf(stderr, "Soldier: player %d still counted as in %s when he got into %s: he has left it\n", getOccupingPlayer() ? getOccupingPlayer()->getId() : -1,
+                     L::objectTemplate(still)->getName().c_str(), L::objectTemplate(entering)->getName().c_str());
+        onExit();
+    }
     if (entering == static_cast<IObject*>(this))
         abort();
     if (L::objectTemplate(entering)->getClassID() == CID_SoldierTemplate)   // raw +0x14

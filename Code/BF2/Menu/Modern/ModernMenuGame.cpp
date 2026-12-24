@@ -385,7 +385,8 @@ void writeDescriptions(const IModInfo::Mod& mod, const std::string& folder, cons
 
 // The .tweak of a thing that a level places. All of a folder are looked for at once, as the folders are not named after them: first the
 // vehicles, then the weapons that stay where they are, then the buildings, among which are the radar and the drone of the commander.
-std::string tweakOf(const std::string& vehicle)
+// `all`: also the names of those of the vehicles.
+std::string tweakOf(const std::string& vehicle, std::vector<std::string>* all = 0)
 {
     static const char* const kFolders[] = { "Objects/Vehicles/", "Objects/Weapons/", "Objects/StaticObjects/" };
     static std::string s_mod;
@@ -416,8 +417,13 @@ std::string tweakOf(const std::string& vehicle)
         std::fprintf(stderr, "Maps: %d files below %s looked through in %d ms\n", static_cast<int>(files.size()), folder.c_str(),
                      static_cast<int>(GetTickCount64() - begun));
         found = s_paths.find(wanted);
+        if (all)
+            break;
     }
-    return found == s_paths.end() ? std::string() : gameFile(found->second);
+    for (std::map<std::string, std::string>::const_iterator it = s_paths.begin(); all && it != s_paths.end(); ++it)
+        if (it->second.compare(0, std::strlen(kFolders[0]), kFolders[0]) == 0)
+            all->push_back(it->first);
+    return found == s_paths.end() || all ? std::string() : gameFile(found->second);
 }
 
 // Where a picture of the HUD is that has no file of its own: ModernMenuAtlas.h. `name` as atlasName() has it.
@@ -767,6 +773,7 @@ public:
     void commandOrder(const std::vector<int>& squads, int deed, double x, double z) override { commanding::order(squads, deed, x, z); }
     void commandUse(int asset, double x, double z, const std::vector<int>& notches, int squad, int heading, const std::vector<std::pair<double, double>>& way) override
     { commanding::use(asset, x, z, notches, squad, heading, way); }
+    void commandPick(const std::string& vehicle) override { commanding::pick(vehicle); }
     void commandAnswer(const std::string& ask, bool yes) override { commanding::answer(ask, yes); }
     void commandAdvise(int number, bool yes) override { commanding::advise(number, yes); }
     void commandRepair(int post) override { commanding::repair(post); }
@@ -998,6 +1005,34 @@ public:
             return std::shared_ptr<const modernmenu::MapCard>();
         return cardOf(setup.map, layerOf(setup.map, setup.mode, setup.size), setup.size, setup.open ? setup.mode : std::string(kSolo));
     }
+    // Six of them a call: the files of a large mod take a tenth of a second and more together.
+    const std::vector<modernmenu::CardRide>& ridesOfMod(bool& done) override
+    {
+        const IModInfo::Mod* const mod = currentMod();
+        const std::string of = (mod ? mod->path : std::string()) + "/" + pageLanguage();
+        if (of != m_ridesOf)
+        {
+            m_ridesOf = of;
+            m_rides.clear();
+            m_rideNames.clear();
+            tweakOf(std::string(), &m_rideNames);
+        }
+        modernmenu::CardFiles files;
+        files.tweak = [](const std::string& vehicle) { return tweakOf(vehicle); };
+        files.picture = [](const std::string& path) { return hudPicture(path); };
+        files.text = [](const std::string& text, const std::string& otherwise) { return localized(text, otherwise); };
+        for (int i = 0; i < 6 && !m_rideNames.empty(); ++i)
+        {
+            const modernmenu::CardRide ride = modernmenu::rideOf(m_rideNames.back(), files);
+            m_rideNames.pop_back();
+            if (!ride.kind.empty())
+                m_rides.insert(std::upper_bound(m_rides.begin(), m_rides.end(), ride, [](const modernmenu::CardRide& a, const modernmenu::CardRide& b) {
+                    return a.kind != b.kind ? a.kind < b.kind : a.name != b.name ? a.name < b.name : a.vehicle < b.vehicle; }), ride);
+        }
+        done = m_rideNames.empty();
+        return m_rides;
+    }
+
     int standard(const std::string& rule) override
     {
         return matchrules::serverStandard(rule == "downTime" ? matchrules::DownTime : rule == "startDelay" ? matchrules::StartDelay : matchrules::RuleCount);
@@ -1104,7 +1139,8 @@ public:
         {
             const std::string layer = layerOf(one.map, one.mode, one.size);
             h->addServerEntry(one.map, layer, one.size);
-            maps.push_back({ one.map, layer, one.size, one.rules, one.botCount, one.minutes, one.tickets, one.bots });
+            maps.push_back({ one.map, layer, one.size, one.rules, one.botCount, one.minutes, one.tickets, one.bots,
+                             command::drops::alike(command::drops::matchOf(one.drops).map, one.map) ? one.drops : std::string() });
         }
         // dice.bf2.Multiplay.createServer
         std::string address;
@@ -1969,6 +2005,9 @@ private:
     std::string                              m_loadingGoal;
     std::shared_ptr<const modernmenu::MapCard> m_loadingCard, m_card;   // m_card: the last one that was made, and what it was made of
     std::string                              m_cardKey;
+    std::vector<modernmenu::CardRide>        m_rides;           // ridesOfMod
+    std::vector<std::string>                 m_rideNames;       // that are still to be read
+    std::string                              m_ridesOf;         // the mod and the language
     std::vector<std::pair<std::string, std::string>> m_atlases;                  // large pictures of the HUD, for a moment
     ULONGLONG                m_atlasesAt = 0;
     mapinfo::Plan                            m_cardPlan;

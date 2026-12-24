@@ -14,6 +14,7 @@
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
 #include "../../Game/Command/AssetEngine.h"
+#include "../../Game/Command/DropVehicles.h"
 #include "../../Game/Command/CommandEngine.h"
 #include "../../Game/Command/Reach.h"
 #include "../../Game/Common/ClientVoteManager.h"
@@ -215,16 +216,21 @@ void fillAsks(modernmenu::CommandScreen& now_, world::IPlayer& player, const mod
             for (modernmenu::CommandAsk& one : now_.asks)
                 if (one.type == type && std::hypot(one.x - x, one.z - z) < 60.0)
                     same = &one;
+            std::string wish;
+            for (const command::WishState& told : command::state().wishes)
+                wish = type == modernmenu::CommandAsset::Vehicle && told.squad == squad ? told.vehicle : wish;
             if (same)
             {
                 same->who += ", " + name;
                 same->squads.push_back(squad);
+                same->wish = same->wish.empty() ? wish : same->wish;
                 continue;
             }
             modernmenu::CommandAsk one;
             one.key = std::to_string(squad) + " " + std::to_string(type);
             one.type = type;
             one.name = kAssets[type];
+            one.wish = wish;
             one.who = name;
             one.squads.push_back(squad);
             one.x = x;
@@ -329,7 +335,7 @@ bool ownPart(int number, modernmenu::CommandAsset& one)
 }
 
 // What he can use, by what the game counts for him. A server with our bots says it to the second, and why it takes longer.
-void fillAssets(modernmenu::CommandScreen& now_)
+void fillAssets(modernmenu::CommandScreen& now_, const spawning::Help& help)
 {
     const command::State& told = command::state();
     const auto standsOf = [&](int post, bool enabled, float health) {
@@ -354,6 +360,8 @@ void fillAssets(modernmenu::CommandScreen& now_)
             break;
         case 2:
             stands = hudManager->getVehicleDropAvailability() > 0.0f ? 1 : -1;
+            if (told.speaks && !told.timers.empty())        // the server knows it better: it may have others than the map says, none at all, or some that are all out
+                stands = std::any_of(told.timers.begin(), told.timers.end(), [](const command::TimerState& one) { return one.asset == command::AssetVehicle; }) ? 1 : -1;
             break;
         case 4:
             stands = standsOf(command::PostSatellite, hudManager->getSatelliteEnabled(), hudManager->getSatelliteAvailability());
@@ -382,6 +390,8 @@ void fillAssets(modernmenu::CommandScreen& now_)
                 one.whole = timer.whole;
                 one.damage = timer.damage;
             }
+        if (number == modernmenu::CommandAsset::Vehicle)
+            ridesNow(one.rides, help);
         if (ownPart(number, one))
             now_.assets.push_back(one);
     }
@@ -537,6 +547,33 @@ double nearest()
 }
 
 } // anonymous namespace
+
+// The vehicles that can fall for his side, as the server tells them; none where there is only that of the original.
+void ridesNow(std::vector<modernmenu::CommandRide>& rides, const spawning::Help& help)
+{
+    rides.clear();
+    const command::State& told = command::state();
+    for (std::size_t i = 0; i < command::drops::known().size(); ++i)
+    {
+        const command::drops::Choice& known = command::drops::known()[i];
+        modernmenu::CommandRide one;
+        one.vehicle = known.vehicle;
+        const std::string called = spawning::vehicleCalled(known.vehicle, help, one.icon), own = known.name.empty() ? std::string() : help.text(known.name, known.name);
+        one.name = own.empty() ? called : own;
+        for (const command::DropState& state : told.drops)
+            if (state.place == static_cast<int>(i))
+            {
+                one.left = command::secondsLeft(state.left);
+                one.whole = state.whole;
+                one.remain = state.remain;
+                one.there = state.there;
+                one.why = state.why;
+            }
+        if (one.why == "cooldown" && one.left <= 0)
+            one.why.clear();                    // it is over by now: the server says it again in a moment
+        rides.push_back(one);
+    }
+}
 
 // What is in the air over a place for his side, or against him: the same for the map of a commander and for those of his men. The server tells each what he may know.
 void airNow(std::vector<modernmenu::CardRing>& rings)
@@ -846,7 +883,7 @@ modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard
     if (now_.commands)
     {
         fillAsks(now_, *player, card.get());
-        fillAssets(now_);
+        fillAssets(now_, help);
         for (const command::AdviceState& one : told.advice)
         {
             modernmenu::CommandAdvice advice;
@@ -931,11 +968,17 @@ void order(const std::vector<int>& squads, int deed, double x, double z)
     }
 }
 
+static std::string s_pick;                          // which vehicle falls next
+
+void pick(const std::string& vehicle) { s_pick = vehicle; }
+
 void use(int asset, double x, double z, const std::vector<int>& notches, int squad, int heading, const std::vector<std::pair<double, double>>& way)
 {
     if (!hudManager || !self() || !self()->getIsCommander() || asset < 0)
         return;
-    if ((!command::sheets().empty() || squad > 0) && command::state().speaks)       // a server that has such a list takes it with the notches, and says why not
+    const std::string picked = asset == modernmenu::CommandAsset::Vehicle ? s_pick : std::string();
+    s_pick.clear();
+    if ((!command::sheets().empty() || squad > 0 || !picked.empty()) && command::state().speaks)       // a server that has such a list takes it with the notches, and says why not
     {
         const std::size_t place = asset < 5 ? kAssetOfLink[asset] : asset;
         if (asset >= 5 && place >= command::sheets().size())
@@ -951,6 +994,7 @@ void use(int asset, double x, double z, const std::vector<int>& notches, int squ
         order.y = order.hasPlace ? spawning::groundAt(static_cast<float>(x), static_cast<float>(z)) : 0.0f;
         order.z = static_cast<float>(z);
         order.notches = notches;
+        order.pick = picked;
         order.heading = heading;
         for (const std::pair<double, double>& place : way)
         {
@@ -974,7 +1018,12 @@ void answer(const std::string& ask, bool yes)
         return;
     fillAsks(now_, *player, s_card.get());
     for (const modernmenu::CommandAsk& one : now_.asks)
-        if (one.key == ask)
+        if (one.key == ask && yes && !one.wish.empty())             // the message of the game does not say which one: the server closes the request with it
+        {
+            pick(one.wish);
+            use(one.type, one.x, one.z, std::vector<int>(), 0, -1, std::vector<std::pair<double, double>>());
+        }
+        else if (one.key == ask)
             hudManager->answerRequest(yes, one.squads, one.type, Vec3{ static_cast<float>(one.x), static_cast<float>(one.y), static_cast<float>(one.z) });
 }
 

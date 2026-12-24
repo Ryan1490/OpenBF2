@@ -53,6 +53,31 @@ void slices()
     check(wheel.means() == Drone, "a notch at a time, there and back");
     wheel.rolls(-1);
     wheel.rolls(-1);
+    // With three vehicles to choose from the wheel of the mouse goes through them where it is on that slice, and past them on.
+    Wheel three;
+    three.opens(Commander, 3);
+    for (int i = 0; i < 4; ++i)
+        three.rolls(1);
+    check(three.means() == Vehicle && three.ride() == 0, "the vehicles on the wheel: three.means() == Vehicle && three.ride() == 0");
+    three.rolls(1);
+    three.rolls(1);
+    check(three.means() == Vehicle && three.ride() == 2, "the vehicles on the wheel: three.means() == Vehicle && three.ride() == 2");
+    three.rolls(-1);
+    check(three.ride() == 1, "the vehicles on the wheel: three.ride() == 1");
+    three.rolls(-1);
+    three.rolls(-1);
+    check(three.means() == Crate && three.ride() == -1, "the vehicles on the wheel: three.means() == Crate && three.ride() == -1");
+    three.rolls(1);
+    check(three.means() == Vehicle && three.ride() == 0, "the vehicles on the wheel: three.means() == Vehicle && three.ride() == 0");
+    three.rolls(1);
+    three.rolls(1);
+    three.rolls(1);
+    check(three.means() == -1 && three.deed() == -1 && three.ride() == -1, "the vehicles on the wheel: three.means() == -1 && three.deed() == -1 && three.ride() == -1");
+    three.rolls(-1);
+    check(three.means() == Vehicle && three.ride() == 2, "the vehicles on the wheel: three.means() == Vehicle && three.ride() == 2");
+    three.opens(Leader, 0);
+    three.rolls(-1);
+    check(three.means() == Vehicle && three.ride() == -1, "the vehicles on the wheel: three.means() == Vehicle && three.ride() == -1");
     check(wheel.means() < 0 && wheel.deed() < 0, "and out again");
     wheel.picks(3);
     wheel.picks(5);

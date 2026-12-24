@@ -125,6 +125,7 @@
 #include "../Kits/KitEngine.h"                // [CHOSEN, not recovered] docs/kits.md
 #include "../Command/Flights.h"               // [CHOSEN, not recovered] docs/command-assets.md
 #include "../Command/CommandEngine.h"
+#include "../Command/DropVehicles.h"
 #include "../Weather/WeatherEngine.h"         // [CHOSEN, not recovered] docs/weather.md
 #include <cmath>
 
@@ -616,6 +617,7 @@ bool GameLogic::load(const std::string& levelPath)
 
     kits::levelBegins();                                       // [CHOSEN, not recovered] docs/kits.md
     matchrules::levelBegins(isServer());                       // [CHOSEN, not recovered] docs/match-rules.md
+    command::drops::levelBegins();                             // [CHOSEN, not recovered] docs/command-assets.md
     weather::levelBegins(levelPath, levelName, isServer(), game && game->isPlayingDemo());   // [CHOSEN, not recovered] docs/weather.md
 
     // the AIDefault detour (0x80CEF05-0x80CEF19 -> the hoisted 0x80D19BB block): a
@@ -691,6 +693,7 @@ bool GameLogic::load(const std::string& levelPath)
     }
     weather::levelScriptsRan();                                // [CHOSEN, not recovered] docs/weather.md
     matchrules::levelScriptsRan();                             // [CHOSEN, not recovered] docs/match-rules.md
+    command::drops::levelRan(matchrules::dropsOfMatch());      // [CHOSEN, not recovered] docs/command-assets.md
     if (m_byte1B0)
         return false;
     runScript(std::string("Common/Score/ScoreManagerSettings.con"));
@@ -1166,6 +1169,7 @@ void GameLogic::ClearDropVehicles()
 {
     m_teamDropVehicle[0].clear();                    // +0x0F0  (team 1)
     m_teamDropVehicle[1].clear();                    // +0x0F4  (team 2)
+    command::drops::cleared();                       // [CHOSEN, not recovered] docs/command-assets.md
 }
 
 // Sets a team's drop vehicle, then clears it when either no-vehicles mode is active.
@@ -1174,6 +1178,7 @@ void GameLogic::setTeamDropVehicle(int team, const std::string& name)
 {
     if (static_cast<unsigned int>(team - 1) <= 1)
         m_teamDropVehicle[team - 1].assign(name);
+    command::drops::original(team, name);            // [CHOSEN, not recovered] docs/command-assets.md
 
     // NO range check ON this path - see the block above.
     if (serverSettings->getNoVehicles() || getNoVehiclesMode())
@@ -1580,6 +1585,7 @@ bool GameLogic::preCacheSpawnedTemplates()
         (*it)->preCache();                                         // +0x6C
     }
     kits::preCacheThings();                                        // [CHOSEN, not recovered] docs/accessories.md
+    command::drops::preCache();                                    // [CHOSEN, not recovered] docs/command-assets.md
     return true;
 }
 
