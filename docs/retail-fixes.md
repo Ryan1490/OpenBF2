@@ -1847,3 +1847,15 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A script may destroy a vehicle with its crew
+
+- **Retail:** `setDamage(0)` in Python writes the health alone. On a vehicle with a crew, or on the soldier of a player who sits in one, the
+  soldiers go with the vehicle without dying: `ObjectManager::destroyObject` ends the process on a soldier who still has his kit, or the
+  player stays in his seat without a body and the next step of the bots that reads it ends the process. Seen with the original
+  `bf2_w32ded.exe` 1.50 (0x6E0CF0).
+- **OpenBF2:** When somebody sits there, the same call goes through the damage of the game: the crew gets out, dies, and the scripts are told as
+  after any other death without an attacker. An empty vehicle and a soldier on foot are as before.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Python/py/Objects.cpp`

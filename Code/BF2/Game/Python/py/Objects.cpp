@@ -26,6 +26,8 @@
 #include "../../Objects/IControlPoint.h"
 #include "../../Objects/ControlPointTemplate.h"
 #include "../../Objects/GameLogicComp/IArmorGLComp.h"
+#include "../../GameLogic/GameLogicDamage.h"             // [CHOSEN, not recovered] serverGiveDamage
+#include "../../IGameLogic.h"                            // [CHOSEN, not recovered] isServer
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include <map>
 
@@ -712,6 +714,28 @@ PyObject* object_getDamage(PyObject*, PyObject* args)
     return PyFloat_FromDouble(armor->getHitPoints());          // +0x3C
 }
 
+// [CHOSEN, not recovered] Would the end of this object take somebody who sits in a vehicle with it? That is a vehicle
+// with a crew, or the body of a player who is not on foot.
+static bool somebodyIsSeated(world::IObject* object)
+{
+    if (!gameLogic || !gameLogic->isServer())
+        return false;
+    world::IPlayerControlObject* const seat = static_cast<world::IPlayerControlObject*>(
+        object->queryInterface(world::IID_IPlayerControlObject));
+    if (!seat)
+        return false;
+    if (object->getTemplate()->getClassID() == world::CID_SoldierTemplate)
+    {
+        world::IPlayer* const player = seat->getOccupingPlayer();
+        return player && player->getIsAlive() && player->getVehicle() && player->getVehicle() != object;
+    }
+    if (std::map<int, world::IPlayerControlObject*>* const seats = seat->getPcos())
+        for (std::map<int, world::IPlayerControlObject*>::iterator it = seats->begin(); it != seats->end(); ++it)
+            if (it->second && it->second->getOccupingPlayer())
+                return true;
+    return false;
+}
+
 // silently does nothing when there is no armor component - and still returns None, so the script
 // cannot tell the write was dropped. The double is narrowed to float before the call.
 // BF2.exe 0x00591910.
@@ -726,7 +750,14 @@ PyObject* object_setDamage(PyObject*, PyObject* args)
         return 0;
 
     world::IArmorGLComp* armor = static_cast<world::IArmorGLComp*>(obj->getArmorComponent());
-    if (armor)
+    if (armor && value <= 0.0 && armor->getHitPoints() > 0.0f && somebodyIsSeated(obj))
+    {
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A script may destroy a vehicle with its crew". No attacker: an accident.
+        const Vec3 nowhere = { 0.0f, 0.0f, 0.0f };
+        world::GameLogicDamage::serverGiveDamage(obj, armor->getHitPoints(), 0, 0, 0, -1, 0, 0, obj->getAbsolutePosition(),
+                                                 nowhere, -1, false, false, false, false);
+    }
+    else if (armor)
         armor->setHitPoints((float)value);                     // +0x38
 
     Py_INCREF(Py_None);
