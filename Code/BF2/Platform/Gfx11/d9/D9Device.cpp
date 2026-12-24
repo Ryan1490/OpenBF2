@@ -1801,8 +1801,11 @@ HRESULT Device::Clear(DWORD count, const D3DRECT* rects, DWORD flags, D3DCOLOR c
     // D3D9 clears only the viewport, D3D11 the whole image. A partial clear is drawn.
     const Level* l = targets_[0].image ? &targets_[0].image->at(targets_[0].face, targets_[0].level) : nullptr;
     const D3DVIEWPORT9& v = state.viewport;
-    const bool whole = !count && l && !v.X && !v.Y && v.Width >= l->width && v.Height >= l->height &&
-                       !(state.render[D3DRS_SCISSORTESTENABLE]);
+    // The menus leave the scissor test on around the whole picture. The card clears that much faster than it draws it.
+    const RECT& cut = state.scissor;
+    const bool within = l && state.render[D3DRS_SCISSORTESTENABLE] &&
+                        (cut.left > 0 || cut.top > 0 || cut.right < static_cast<LONG>(l->width) || cut.bottom < static_cast<LONG>(l->height));
+    const bool whole = !count && l && !v.X && !v.Y && v.Width >= l->width && v.Height >= l->height && !within;
     if ((flags & D3DCLEAR_ZBUFFER) && (whole || !l)) {
         Image& image = *depth_.image;
         const bf2rhi::TextureRef before = image.texture;
