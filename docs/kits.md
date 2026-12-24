@@ -87,6 +87,8 @@ in `OpenBF2Kits.txt` of his profile, by the name of the kit, and under `<kit>#un
 - What the HUD asks him (an invitation to a squad, somebody who wants to join his, a vote) has two buttons on the page (`HudQuestionManager::reply`).
 - As long as he holds the key of the scores (`GIShowScoreboard`, Tab in retail) the page is away and the HUD shows them.
 - The key of the console opens that over the page, as on the original screen, unless he is writing a message.
+- A place that moves is called after the vehicle that it is in. That one is looked for among the vehicles of the match, a list that is kept up to date 2000 objects at a time
+  (`Code/BF2/Core/SlicedList.h`, `Code/Tests/sliced_list.cpp`): a level can have tens of thousands of objects, and the page looks several times a second.
 - After a death the game brings a player in again by himself, at the same place and with the same kit, when he has to wait for more than two seconds
   (`BF2HudManager::onSpawn`, PE 0x751560). Enter opens the page before that. As in retail.
   In the match Enter closes it as well, and the game does not see that press.
