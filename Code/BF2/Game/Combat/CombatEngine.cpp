@@ -145,6 +145,7 @@ Rules inForce()
     Rules now;
     now.numbers = functions::on(functions::CombatDamageNumbers) && serverSettings && serverSettings->m_hitIndicator;        // no mark on a hit: no number either
     now.view = static_cast<int>(functions::number(functions::CombatKillerView));
+    now.panel = functions::on(functions::CombatKillerPanel);
     return now;
 }
 
@@ -280,14 +281,17 @@ void took(world::IObject& owner, world::IArmorGLComp& armor, float before, world
 #if !DEDICATED
         career::killed(*attacker, *one, weapon, vehicle, blast);        // docs/career.md
 #endif
-        if (one == attacker || one->getIsAIPlayer())
+        const Rules now = inForce();
+        if (one == attacker || one->getIsAIPlayer() || (!now.panel && !now.view))
             continue;
         Death death;
         death.by = attacker->getId();
-        death.life = lifeOf(*attacker);
-        death.got = s.log.between(attacker->getId(), one->getId());
-        death.gave = s.log.between(one->getId(), attacker->getId());
-        const Rules now = inForce();
+        if (now.panel)                          // else no more than whom he may look at: it tells of an enemy
+        {
+            death.life = lifeOf(*attacker);
+            death.got = s.log.between(attacker->getId(), one->getId());
+            death.gave = s.log.between(one->getId(), attacker->getId());
+        }
         Gaze look;
         look.killer = death.by;
         look.seconds = now.view;
@@ -309,7 +313,7 @@ void step()
         return;
     const double now = clock();
     const Rules force = inForce();
-    if (force.numbers != s.said.numbers || force.view != s.said.view)
+    if (force.numbers != s.said.numbers || force.view != s.said.view || force.panel != s.said.panel)
         s.greeted.clear();
     s.said = force;
     for (world::IPlayer* const player : world::playerManager->getPlayers())
@@ -432,6 +436,7 @@ double now() { return clock(); }
 const Rules& told() { return s_here.rules; }
 const std::vector<Number>& numbers() { return s_here.numbers.all(); }
 const Loss& loss() { return s_here.loss; }
+bool panel() { return s_here.rules.panel; }
 const Death& death() { return s_here.death; }
 Killer& killer() { return s_here.killer; }
 
@@ -455,6 +460,7 @@ void joins()
     s_here = Here();
     s_here.rules.numbers = false;               // a server that does not speak of it does not have it
     s_here.rules.view = 0;
+    s_here.rules.panel = false;
 }
 
 void levelEnds()

@@ -537,7 +537,7 @@ void Rules::show(const MapCard* card, const std::string (&names)[2], int downTim
     before.swap(m_lacking);
     for (const std::string& name : contents().list("match." + m_tab))
     {
-        const bool ofPlay = name == "freeCamera" || name == "killerView" || name == "damageNumbers";
+        const bool ofPlay = name == "freeCamera" || name == "killerView" || name == "killerPanel" || name == "damageNumbers";
         if ((ofPlay && m_setup.rules[Realistic]) || (name == "idleLeader" && !m_setup.open) || (name == "regenSpeed" && current("regen") == NoHealing)
             || ((name == "commander" || name == "waves") && m_card && isThere(Brain, m_card->defaults) && (asOriginal() || !m_setup.bots)))
             continue;

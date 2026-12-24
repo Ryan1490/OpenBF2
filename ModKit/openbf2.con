@@ -45,6 +45,8 @@ openbf2.spawn.weaponView 1
 rem ---- Fighting
 rem over whom he hits, how much it was; never without sv.hitIndicator
 openbf2.combat.damageNumbers 1
+rem who is killed reads who did it, with what, from how far, and how much life that one has left: it tells something of an enemy
+openbf2.combat.killerPanel 1
 rem seconds that the dead may look at the one who has killed him; -1: until he is back
 openbf2.combat.killerView 5
 

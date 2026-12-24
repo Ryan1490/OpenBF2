@@ -45,6 +45,8 @@ enum Rule
     CommandRange,               // metres that a commander may go from what stands of his, 0: as far as he likes
     MateCameras,                // enum Watching
     Commander,                  // of the bots, docs/bot-commander.md: 0 none of ours; 1 proposes, 2 fills in, 3 decides beside a player at the post
+    KillerPanel,                // whether the dead read who has killed them, with what, from how far and how much life he has left; never in a realistic match
+    // A new one goes here, at the end: a match that was saved before has numbers alone, in this order.
     RuleCount
 };
 enum Brains { ModBrain, BotBrain, OriginalBots };

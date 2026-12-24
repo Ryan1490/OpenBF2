@@ -1637,6 +1637,8 @@ rule.unlocks | Unlockable weapons
 rule.unlocks0 | Locked
 rule.unlocks1 | All open
 rule.unlocks2 | By your career
+rule.killerPanel | Card of the killer
+rule.killerPanel.about | Once dead, one reads who did it, with what, from how far, and how much life he has left. A realistic match never tells.
 rule.killerView | View of the killer
 rule.killerView.about | Once dead, one can look at whoever did it for that long. A realistic match never allows it.
 rule.untilBack | until one is back

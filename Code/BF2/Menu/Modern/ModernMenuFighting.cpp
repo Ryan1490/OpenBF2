@@ -182,6 +182,7 @@ modernmenu::FieldKiller killer(const spawning::Help& help)
         return shown;                           // he has left
     shown.shown = true;
     shown.may = combat::killer().may();
+    shown.card = combat::panel();
     shown.watches = spawncamera::watches();
     const double left = combat::killer().left(combat::now());
     shown.left = left < 0.0 ? -1 : static_cast<int>(std::ceil(left));
