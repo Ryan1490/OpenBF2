@@ -209,7 +209,7 @@ PipelineRef PipelineCache::get(Device& device, const PipelineDesc& desc)
     }
     if (!out) {
         lock.unlock();
-        out = device.createPipeline(desc);
+        out = device.createPipelineSoon(desc);
         lock.lock();
         if (entry) {
             entry->pipeline = out;

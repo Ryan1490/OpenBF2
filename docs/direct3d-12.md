@@ -20,9 +20,11 @@ menu ([At the menu](loading.md#at-the-menu)). The results are kept in the profil
 effects, `mods/<mod>/cache/dx11-shaders` or `dx12-shaders` for their shaders. Nothing is written beside the executable.
 
 A pixel shader is linked to its vertex shader, alpha test, fog and shadow maps at the first draw that needs the combination. The
-threads that compile effects ahead make the links that the passes of an effect ask for, so that a level does not stop for them the
-first time it is played; a pass whose alpha test comes from a parameter gets both links. `BF2_DX_LINKLOG=1` writes one line per link, and one per pipeline the driver had to make, with the time it
-took.
+links that the passes of an effect ask for are made ahead, so that a level does not stop for them the first time it is played: by the
+threads that compile the effect, or, for the ground, the roads, the grass and the smoke, which the game's thread compiles, by threads of
+their own while the map loads. A pass whose alpha test comes from a parameter, or from the pass before it, gets both links.
+`BF2_DX_LINKLOG=1` writes one line per link made ahead, one per link that a draw asks for, and one per pipeline the driver had to make, with
+the time it took.
 
 ## Changes to the layer
 
@@ -51,6 +53,7 @@ took.
 | A draw finds its pipeline by the values it is made from | the whole description was made again for each draw |
 | `SetStreamSource` of nothing to a stream above 7 succeeds | the game empties the 16 streams of its caps at the end |
 | Direct3D 12: the pipelines of earlier sessions are made ahead (`PipelineCache::open`). They stand in `pipelines-<mod>.bin` in the folder of the shaders, with their byte code; threads of low priority make them from the start of the game, and the file is written every 20 seconds while it grows. One that 30 matches did not use leaves it. `BF2_DX_PIPELINEFILE=0` turns it off | a pipeline is compiled for the card when it is made, 5 to 150 ms the first time: at the first draw of a weapon, a vehicle or an explosion the game stopped for it |
+| Direct3D 12: up to eight threads make the pipelines that no earlier session has left (`createPipelineSoon`). A draw is recorded with one that is under way, and the submit thread waits for it when it comes to that draw; one that the card refuses leaves its draws out. `BF2_DX_PIPELINESNOW=1` makes them one after the other on the game's thread, as before | the first session of a map: five hundred of them, 6.4 s in all. The first picture of Karkand took 5.2 s, now 0.6 with the links above; 0.7 with Direct3D 9 |
 | The card is the strongest one Windows names (`rhi/DrawingCard.h`), and the first one before version 1803 of Windows 10; `BF2_DX_ADAPTER=<n>` takes the n-th of DXGI's list | a laptop has two, and the first one may be the graphics of the processor |
 | The engine is told the maker, the name and the driver of that card, not of the one the screen hangs on; `BF2_DX_VENDOR=1002` (AMD) or `8086` (Intel) tells it another maker, for checks | the maker decides how the engine draws its shadow maps: into a depth texture on NVIDIA cards, into a colour texture on the others. The menu told the player to install a newer driver |
 | The engine's own shaders ([Engine shaders](engine-shaders.md)) are made by the layer, and a pixel shader outside of an effect brings its text beside its byte code (`RendDX9/OwnPixelShader.h`): no `CreatePixelShader` without that | the layer takes no byte code of Direct3D 9; rain, snow, clouds, fine colours and the pictures behind the pages would be missing |
@@ -71,18 +74,20 @@ took.
 
 ## Speed
 
-A replayed demo, 3440x1440, 8 samples, everything at its highest, on a GeForce RTX 4070 Ti ([Render measure](render-measure.md)), milliseconds:
+A replayed demo, 3440x1440, 8 samples, everything at its highest, on a GeForce RTX 4070 Ti ([Render measure](render-measure.md)), milliseconds. "Shown" are the
+frames that reach the screen, one in eight here: showing one takes Direct3D 9 0.3 to 0.5 ms of the game's thread, and Direct3D 12 none of it.
 
-| | | A frame | Slowest 5 % | Slowest 1 % | Render thread |
+| | | A frame | Slowest 5 % | Slowest 1 % | A frame that is shown |
 |---|---|---|---|---|---|
-| Dalian (AIX) | Direct3D 9 | 2.6 | 5.3 | 6.8 | 2.2 |
-| | Direct3D 12 | 3.2 | 5.9 | 7.3 | 3.0 |
-| Karkand | Direct3D 9 | 1.4 | 2.3 | 2.7 | 1.3 |
-| | Direct3D 12 | 2.0 | 3.3 | 3.9 | 1.9 |
-| Pogostje (FH2) | Direct3D 9 | 2.9 | 4.7 | 5.6 | 2.9 |
-| | Direct3D 12 | 4.0 | 6.2 | 7.3 | 3.9 |
+| Dalian (AIX) | Direct3D 9 | 2.89 | 4.69 | 6.57 | 3.11 |
+| | Direct3D 12 | 2.73 | 4.77 | 6.31 | 2.81 |
+| Karkand | Direct3D 9 | 1.55 | 1.99 | 2.54 | 1.75 |
+| | Direct3D 12 | 1.40 | 2.01 | 2.62 | 1.39 |
+| Pogostje (FH2) | Direct3D 9 | 2.36 | 2.92 | 4.51 | 2.63 |
+| | Direct3D 12 | 2.37 | 3.18 | 4.98 | 2.22 |
 
-Direct3D 9 is ahead everywhere: the render thread does what its driver has on threads of its own. Direct3D 11 costs the render thread more than 12.
+With 8 samples the first pass over the whole depth buffer costs the card 0.2 ms with the drivers of NVIDIA for Direct3D 11 and 12, 0.1 ms with the one for
+Direct3D 9; the other stages of a frame are level or faster. Direct3D 11 costs the render thread more than 12.
 The time of the card that a measure shows with Direct3D 12 holds the waits for the next part of the frame (`BF2_DX_AHEAD=0` for its work alone).
 
 ## In the menu

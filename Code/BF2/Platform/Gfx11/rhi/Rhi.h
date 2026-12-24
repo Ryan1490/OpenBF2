@@ -339,6 +339,9 @@ public:
     virtual uint32_t supportedSamples(Format format, uint32_t requested) { (void)format; (void)requested; return 1; }
     virtual ShaderRef createShader(Stage stage, const void* bytecode, size_t size) = 0;
     virtual PipelineRef createPipeline(const PipelineDesc& desc) = 0;
+    // The same, but the card's part of it may still be under way on another thread. Whoever replays a draw with it waits for it then, and leaves the draw out if
+    // the card refuses it.
+    virtual PipelineRef createPipelineSoon(const PipelineDesc& desc) { return createPipeline(desc); }
     virtual SamplerRef createSampler(const SamplerState& state) = 0;
 
     virtual void submit(const CommandList& list) = 0;

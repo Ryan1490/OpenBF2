@@ -24,6 +24,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <condition_variable>
+#include <deque>
 #include <functional>
 #include <map>
 #include <mutex>
@@ -298,7 +299,8 @@ struct D3D12Texture : Texture {
 };
 struct D3D12Shader : Shader {};
 struct D3D12Pipeline : Pipeline {
-    ComPtr<ID3D12PipelineState> state;
+    ComPtr<ID3D12PipelineState> state;          // empty when the card has refused it
+    std::atomic<bool> underWay{ false };        // a thread of Makers is at it: `state` is not to be looked at
     D3D12_PRIMITIVE_TOPOLOGY topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
     bool scissor = false;
     GraveyardRef graveyard;
@@ -306,6 +308,64 @@ struct D3D12Pipeline : Pipeline {
     {
         if (graveyard) graveyard->bury(state.Get());
     }
+};
+// [CHOSEN, not recovered] The pipelines that a draw is the first to ask for are made by threads of their own, several at once, and the submit thread waits for one
+// when it comes to its draw. Made one after the other by the game's thread, the five hundred of a map that no earlier session has left (PipelineCache::open),
+// after every change of a shader too, held the game up for 6.4 s in all on a Ryzen 7 5800X3D, most of it in the first picture.
+class Makers {
+public:
+    void add(std::shared_ptr<D3D12Pipeline> pipeline, std::function<void()> make)
+    {
+        std::lock_guard<std::mutex> guard(lock_);
+        pipeline->underWay.store(true, std::memory_order_relaxed);
+        tasks_.push_back({ std::move(pipeline), std::move(make) });
+        const size_t most = std::min(8u, std::max(1u, std::thread::hardware_concurrency() / 2));
+        if (threads_.size() < most && threads_.size() < tasks_.size() + busy_) threads_.emplace_back([this] { work(); });
+        changed_.notify_all();
+    }
+    void wait(const D3D12Pipeline& pipeline)
+    {
+        std::unique_lock<std::mutex> guard(lock_);
+        changed_.wait(guard, [&] { return !pipeline.underWay.load(std::memory_order_relaxed); });
+    }
+    void close()
+    {
+        { std::lock_guard<std::mutex> guard(lock_); stop_ = true; }
+        changed_.notify_all();
+        for (std::thread& t : threads_) t.join();
+        threads_.clear();
+        for (Task& t : tasks_) t.pipeline->underWay.store(false, std::memory_order_relaxed);
+        tasks_.clear();
+    }
+
+private:
+    struct Task { std::shared_ptr<D3D12Pipeline> pipeline; std::function<void()> make; };
+    void work()
+    {
+        std::unique_lock<std::mutex> guard(lock_);
+        for (;;) {
+            changed_.wait(guard, [this] { return stop_ || !tasks_.empty(); });
+            if (stop_) return;
+            Task task = std::move(tasks_.front());
+            tasks_.pop_front();
+            ++busy_;
+            guard.unlock();
+            task.make();
+            guard.lock();
+            --busy_;
+            task.pipeline->underWay.store(false, std::memory_order_release);
+            changed_.notify_all();
+            guard.unlock();
+            task = Task();                      // may be the last to hold it
+            guard.lock();
+        }
+    }
+    std::mutex lock_;
+    std::condition_variable changed_;
+    std::deque<Task> tasks_;
+    std::vector<std::thread> threads_;
+    size_t busy_ = 0;
+    bool stop_ = false;
 };
 struct D3D12Sampler : Sampler {
     PoolRef pool;
@@ -343,6 +403,7 @@ public:
     TextureRef createTexture(const TextureDesc& desc) override;
     ShaderRef createShader(Stage stage, const void* bytecode, size_t size) override;
     PipelineRef createPipeline(const PipelineDesc& desc) override;
+    PipelineRef createPipelineSoon(const PipelineDesc& desc) override;
     SamplerRef createSampler(const SamplerState& state) override;
     uint64_t frameNumber() const override { return frameNumber_; }
     uint32_t supportedSamples(Format format, uint32_t requested) override
@@ -396,6 +457,8 @@ private:
     friend struct PreSink;
     bool check(HRESULT hr, const char* what);
     bool createRoot(PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize);
+    std::shared_ptr<D3D12Pipeline> pipelineOf(const PipelineDesc& desc);
+    bool makePipeline(D3D12Pipeline& out, const PipelineDesc& desc);
     ComPtr<ID3D12Resource> committed(D3D12_HEAP_TYPE heap, const D3D12_RESOURCE_DESC& desc,
                                      D3D12_RESOURCE_STATES state, const char* what, const D3D12_CLEAR_VALUE* clear = nullptr);
     Upload uploadBuffer(uint32_t size);
@@ -453,6 +516,7 @@ private:
         void run(size_t tasks, const std::function<void(size_t)>& fn);
         void shutdown();
     };
+    Makers makers_;
     uint32_t parallelWorkers_ = 0;
     std::vector<Recorder> recorders_;
     Pool pool_;
@@ -780,6 +844,7 @@ bool D3D12Device::createRoot(PFN_D3D12_SERIALIZE_ROOT_SIGNATURE serialize)
 D3D12Device::~D3D12Device()
 {
     if (queue_ && fence_) waitIdle();
+    makers_.close();
     pool_.shutdown();
     for (Frame& f : frames_) f.retained.clear();
     running_.clear();
@@ -1190,6 +1255,31 @@ ShaderRef D3D12Device::createShader(Stage stage, const void* bytecode, size_t si
 
 PipelineRef D3D12Device::createPipeline(const PipelineDesc& desc)
 {
+    const std::shared_ptr<D3D12Pipeline> out = pipelineOf(desc);
+    return out && makePipeline(*out, desc) ? out : nullptr;
+}
+
+PipelineRef D3D12Device::createPipelineSoon(const PipelineDesc& desc)
+{
+    static const bool now = std::getenv("BF2_DX_PIPELINESNOW") != nullptr;      // as before, to compare
+    if (now) return createPipeline(desc);
+    const std::shared_ptr<D3D12Pipeline> out = pipelineOf(desc);
+    if (!out) return nullptr;
+    struct Kept { PipelineDesc desc; std::vector<std::string> names; };         // the names belong to whoever asks
+    const auto kept = std::make_shared<Kept>();
+    kept->desc = desc;
+    for (const VertexElement& e : desc.elements) kept->names.push_back(e.semantic);
+    for (size_t i = 0; i < kept->names.size(); ++i) kept->desc.elements[i].semantic = kept->names[i].c_str();
+    makers_.add(out, [this, out, kept] {
+        static std::atomic<int> told{ 0 };
+        if (!makePipeline(*out, kept->desc) && told.fetch_add(1) < 8) std::fprintf(stderr, "bf2rhi: D3D12 refuses a pipeline, its draws are left out: %s\n", lastError().c_str());
+    });
+    return out;
+}
+
+// What a list has to know of a pipeline, without the state that the card's driver makes of it.
+std::shared_ptr<D3D12Pipeline> D3D12Device::pipelineOf(const PipelineDesc& desc)
+{
     auto vertex = std::static_pointer_cast<D3D12Shader>(desc.vertex);
     auto pixel = std::static_pointer_cast<D3D12Shader>(desc.pixel);
     if (!vertex) return nullptr;
@@ -1201,7 +1291,18 @@ PipelineRef D3D12Device::createPipeline(const PipelineDesc& desc)
     out->depthFormat = desc.depthFormat;
     out->samples = std::max(1u, desc.samples);
     out->scissor = desc.raster.scissor;
+    out->topology = desc.topology == Topology::PointList ? D3D_PRIMITIVE_TOPOLOGY_POINTLIST
+                  : desc.topology == Topology::LineList ? D3D_PRIMITIVE_TOPOLOGY_LINELIST
+                  : desc.topology == Topology::LineStrip ? D3D_PRIMITIVE_TOPOLOGY_LINESTRIP
+                  : desc.topology == Topology::TriangleStrip ? D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP : D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST;
+    return out;
+}
 
+// The driver's part: 5 to 150 ms.
+bool D3D12Device::makePipeline(D3D12Pipeline& out, const PipelineDesc& desc)
+{
+    auto vertex = std::static_pointer_cast<D3D12Shader>(desc.vertex);
+    auto pixel = std::static_pointer_cast<D3D12Shader>(desc.pixel);
     D3D12_GRAPHICS_PIPELINE_STATE_DESC p = {};
     p.pRootSignature = root_.Get();
     p.VS = { vertex->code.data(), vertex->code.size() };
@@ -1270,13 +1371,9 @@ PipelineRef D3D12Device::createPipeline(const PipelineDesc& desc)
     p.RasterizerState.MultisampleEnable = TRUE;
     p.RasterizerState.ForcedSampleCount = desc.raster.pixelCentre ? 1 : 0;
 
-    switch (desc.topology) {
-    case Topology::PointList: out->topology = D3D_PRIMITIVE_TOPOLOGY_POINTLIST; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT; break;
-    case Topology::LineList: out->topology = D3D_PRIMITIVE_TOPOLOGY_LINELIST; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE; break;
-    case Topology::LineStrip: out->topology = D3D_PRIMITIVE_TOPOLOGY_LINESTRIP; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE; break;
-    case Topology::TriangleStrip: out->topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLESTRIP; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE; break;
-    default: out->topology = D3D_PRIMITIVE_TOPOLOGY_TRIANGLELIST; p.PrimitiveTopologyType = D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE; break;
-    }
+    p.PrimitiveTopologyType = desc.topology == Topology::PointList ? D3D12_PRIMITIVE_TOPOLOGY_TYPE_POINT
+                            : desc.topology == Topology::LineList || desc.topology == Topology::LineStrip ? D3D12_PRIMITIVE_TOPOLOGY_TYPE_LINE
+                            : D3D12_PRIMITIVE_TOPOLOGY_TYPE_TRIANGLE;
     // D3D11 cuts strips at the highest index by itself
     if (desc.topology == Topology::TriangleStrip || desc.topology == Topology::LineStrip)
         p.IBStripCutValue = D3D12_INDEX_BUFFER_STRIP_CUT_VALUE_0xFFFF;
@@ -1291,9 +1388,7 @@ PipelineRef D3D12Device::createPipeline(const PipelineDesc& desc)
         d.DepthEnable = FALSE;
         d.StencilEnable = FALSE;
     }
-    if (!check(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&out->state)), "CreateGraphicsPipelineState"))
-        return nullptr;
-    return out;
+    return check(device_->CreateGraphicsPipelineState(&p, IID_PPV_ARGS(&out.state)), "CreateGraphicsPipelineState");
 }
 
 SamplerRef D3D12Device::createSampler(const SamplerState& s)
@@ -1645,10 +1740,14 @@ struct Replayer final : CommandSink {
     bool streamsKnown = false;
     D3D12_PRIMITIVE_TOPOLOGY topologySet = D3D_PRIMITIVE_TOPOLOGY_UNDEFINED;
     D3D12_RECT scissorSet = { -1, -1, -1, -1 };
-    void setPipeline()
+    // False when the card has refused it: its draws are left out.
+    bool setPipeline()
     {
+        if (bound->underWay.load(std::memory_order_acquire)) device.makers_.wait(*bound);
+        if (!bound->state) return false;
         c->SetPipelineState(bound->state.Get());
         if (bound->topology != topologySet) c->IASetPrimitiveTopology(topologySet = bound->topology);
+        return true;
     }
     void setScissor()                           // D3D12 always scissors
     {
@@ -1954,7 +2053,7 @@ struct Replayer final : CommandSink {
             boundSamplerHeap = last;
         }
         if (pipelineDirty) {
-            setPipeline();
+            if (!setPipeline()) return false;
             pipelineDirty = false;
         }
         if (stencilDirty) {
@@ -2012,7 +2111,7 @@ struct Replayer final : CommandSink {
             device.heapsChanged_ = false;
         }
         if (pipelineDirty) {
-            setPipeline();
+            if (!setPipeline()) return false;
             pipelineDirty = false;
         }
         if (stencilDirty) {
