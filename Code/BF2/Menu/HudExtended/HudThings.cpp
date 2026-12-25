@@ -83,6 +83,15 @@ Thing thingNamed(const std::string& name)
     return Thing{ Thing::None, 0 };
 }
 
+// The order that the squad of this man has now, or null.
+SquadOrder* orderOf(world::IPlayer* self)
+{
+    ISquadManager* const squads = static_cast<ISquadManager*>(squadManager);
+    ISquadInfo* const    own = squads && self->getSquadId() > 0 ? squads->getSquadInfo(self->getTeam(), self->getSquadId()) : nullptr;
+    SquadOrder* const    order = own ? own->getSquadOrders() : nullptr;
+    return order && order->orderId >= 4 && order->orderId <= 10 ? order : nullptr;
+}
+
 bool placeOf(const Thing& thing, Vec3& out)
 {
     world::IPlayer* const self = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
@@ -124,10 +133,8 @@ bool placeOf(const Thing& thing, Vec3& out)
     }
     if (thing.kind == Thing::Order)
     {
-        ISquadManager* const squads = static_cast<ISquadManager*>(squadManager);
-        ISquadInfo* const    own = squads && self->getSquadId() > 0 ? squads->getSquadInfo(self->getTeam(), self->getSquadId()) : nullptr;
-        SquadOrder* const    order = own ? own->getSquadOrders() : nullptr;
-        if (!order || order->orderId < 4 || order->orderId > 10)
+        SquadOrder* const order = orderOf(self);
+        if (!order)
             return false;
         out = order->points[0];
         if (order->targetNetId && io::networkManager)
@@ -150,6 +157,19 @@ bool placeOf(const Thing& thing, Vec3& out)
 }
 
 } // anonymous namespace
+
+unsigned orderNow()
+{
+    world::IPlayer* const self = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
+    const SquadOrder* const order = self ? orderOf(self) : nullptr;
+    if (!order)
+        return 0;
+    const int parts[] = { static_cast<int>(order->orderId), static_cast<int>(order->targetNetId), static_cast<int>(order->points[0].x), static_cast<int>(order->points[0].z) };
+    unsigned  out = 2166136261u;
+    for (const int one : parts)
+        out = (out ^ static_cast<unsigned>(one)) * 16777619u;
+    return out ? out : 1u;
+}
 
 void readScreen(meme::System* system)
 {

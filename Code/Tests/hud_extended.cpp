@@ -3,6 +3,8 @@
 #include "../BF2/Menu/HudExtended/HudBook.h"
 #include "../BF2/Menu/HudExtended/HudEvents.h"
 #include "../BF2/Menu/HudExtended/HudExpression.h"
+#include "../BF2/Menu/HudExtended/HudPictures.h"
+#include "../BF2/Game/Command/CommandLink.h"
 
 #include <cmath>
 #include <cstdio>
@@ -518,6 +520,53 @@ void book()
 
 } // anonymous namespace
 
+// What the game of 2005 has named, and the mod draws itself.
+void pictures()
+{
+    Pictures all;
+    const auto there = [](const std::string& file) { return file == "MyMod/Map/minimap_cp.dds" || file == "MyMod/Map/icons/unitspotted.dds" || file == "Other/unitspotted.dds"; };
+    check(!all.any() && all.of("Ingame/Minimap/map_Mask.tga", there).empty(), "nothing is replaced without a line");
+    check(all.put("Ingame/Minimap/map_Mask.tga", "MyMod/round.dds"), "a picture for a picture");
+    check(all.of("ingame\\minimap\\MAP_mask.dds", there) == "MyMod/round.dds", "case, slashes and the ending do not matter");
+    check(all.of("Menu/HUD/Texture/Ingame/Minimap/map_Mask.tga", there) == "MyMod/round.dds", "nor whether it is named from the root on");
+    check(all.of("Ingame/Minimap/map_Frame.tga", there).empty(), "its neighbour stays");
+    check(!all.put("Ingame/Minimap/", "MyMod/one.dds") && !all.put("Ingame/Minimap/a.tga", "MyMod/Map/") && !all.put("", "x.dds") && !all.put("x.dds", ""), "a folder for a folder");
+    check(all.put("Ingame/Flags/", "MyMod/Map/") && all.put("Ingame/Minimap/", "MyMod/Map/") && all.put("Ingame/Minimap/Icons/", "Other/"), "folders");
+    check(all.of("Ingame/Flags/miniMap_CP.tga", there) == "MyMod/Map/minimap_cp.dds", "what is in the folder of the mod: " + all.of("Ingame/Flags/miniMap_CP.tga", there));
+    check(all.of("Ingame/Flags/miniMap_flag.tga", there).empty(), "what is not in it stays that of the game");
+    check(all.of("Ingame/Minimap/Icons/unitSpotted.tga", there) == "Other/unitspotted.dds", "the deeper folder first: " + all.of("Ingame/Minimap/Icons/unitSpotted.tga", there));
+    check(all.of("Ingame/Minimap/map_Mask.tga", there) == "MyMod/round.dds", "a picture goes before its folder");
+    check(all.put("Ingame/Minimap/map_Mask.tga", "MyMod/square.dds") && all.of("Ingame/Minimap/map_Mask.tga", there) == "MyMod/square.dds", "the last line counts");
+    all.forget();
+    check(!all.any() && all.of("Ingame/Minimap/map_Mask.tga", there).empty(), "forgotten with its HUD");
+}
+
+// How good a link is, from what the server says of an installation.
+void links()
+{
+    using namespace dice::hfe;
+    command::State state;
+    check(command::serves(state, command::PostSatellite) == 100 && command::torn(state) == 0.0f, "a server that says nothing, or a level without one: a clear picture");
+    command::PostState dish;
+    dish.post = command::PostSatellite;
+    dish.total = 1;
+    dish.standing = 1;
+    dish.health = 80;
+    state.posts.push_back(dish);
+    check(command::serves(state, command::PostSatellite) == 80 && command::torn(state) == 0.0f, "80 per cent: clear");
+    state.posts[0].health = 59;
+    check(command::torn(state) == command::kWorn, "below 60: worn");
+    state.posts[0].health = 24;
+    check(command::torn(state) == 1.0f, "below 25: torn");
+    state.posts[0].health = 90;
+    state.posts[0].standing = 0;
+    check(command::serves(state, command::PostSatellite) == 0 && command::torn(state) == 1.0f, "none of them serves: gone, whatever is left of it");
+    check(command::serves(state, command::PostUav) == 100, "the others have nothing to do with it");
+    state.posts[0].standing = 1;
+    state.jam.camera = true;
+    check(command::torn(state) == 1.0f, "a jammer tears the picture of the camera as well");
+}
+
 int main()
 {
     calculations();
@@ -530,6 +579,8 @@ int main()
     animations();
     events();
     book();
+    pictures();
+    links();
     if (!s_failed)
         std::printf("hud extended: all right\n");
     return s_failed ? 1 : 0;

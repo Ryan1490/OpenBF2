@@ -6,6 +6,7 @@
 #include "HudBook.h"
 #include "HudFont.h"
 #include "HudModel.h"
+#include "HudPictures.h"
 #include "HudRecord.h"
 #include "HudShapes.h"
 #include "HudValues.h"
@@ -16,6 +17,7 @@
 #include "../Bf2HudBuilder.h"
 #include "../Bf2PictureNode.h"
 #include "../Bf2TextNode.h"
+#include "../Ref2System.h"
 #include "../../External/BFMeme/AndData.h"
 #include "../../External/BFMeme/Node.h"
 #include "../../External/BFMeme/Style.h"
@@ -27,6 +29,7 @@
 #include "../../Game/HudInformationLayer.h"
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../IO/Console/Console.h"
+#include "../../IO/File/FileManager.h"
 #include "../../Sound/BfSound.h"
 
 #include <algorithm>
@@ -76,6 +79,7 @@ struct State
     std::vector<Rule>                                 rules;
     std::map<std::string, std::unique_ptr<Stand>>     stands;
     std::vector<std::unique_ptr<meme::Data>>          kept;                     // values that nodes of the game hold and do not own
+    Pictures                                          instead;                  // of setGameTexture
     meme::TransformBoundsFilter                       before = nullptr;
     bool                                              filtering = false, unsettled = false, lost = false;
     unsigned                                          said = 0;                 // lines of ours
@@ -409,6 +413,25 @@ bool isBar(Part& part, std::string& complaint)
 
 meme::TextureHandle pictureNamed(const std::string& file) { return s.system->loadTexture(file.c_str(), true); }
 
+bool pictureThere(const std::string& file) { return io::fileManager && io::fileManager->fileExists("Menu/HUD/Texture/" + file); }
+
+// In place of a picture whose name the program has fixed. What is loaded already changes too: a level can say it as well as the HUD.
+bool gamePicture(const std::string& name, const std::string& file, std::string& complaint)
+{
+    const bool folder = !file.empty() && (file.back() == '/' || file.back() == '\\');
+    std::string own = file;
+    if (!folder)
+    {
+        own = Pictures::plain(file) + ".dds";
+        if (!pictureThere(own))
+            return complaint = "there is no Menu/HUD/Texture/" + own + ": the picture of the game stays", false;
+    }
+    if (!s.instead.put(name, own))
+        return complaint = "a folder stands for a folder, a picture for a picture: / at the end of both, or of neither", false;
+    static_cast<menu::Ref2System*>(s.system)->showInstead();
+    return true;
+}
+
 // A part that OpenBF2 draws itself, by its first line.
 bool drawn(const std::string& command, const std::vector<std::string>& words, std::string& complaint)
 {
@@ -549,6 +572,25 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
         both->setData(before, mine);
         cull->setDataForHud(both.get());
         s.kept.push_back(std::move(both));
+        return true;
+    }
+    if (command == "setNodeLink")
+    {
+        std::unique_ptr<Expression> value = calculation(words[0], complaint);
+        bool                        with[static_cast<int>(Warp::Count)] = {};
+        for (size_t i = 1; i < words.size(); ++i)
+        {
+            Warp warp = Warp::Glitch;
+            if (!warpNamed(words[i], warp))
+                return complaint = "\"" + words[i] + "\" is no effect: " + warpNames(), false;
+            with[static_cast<int>(warp)] = true;
+        }
+        if (!value)
+            return false;
+        if (words.size() < 2)
+            with[static_cast<int>(Warp::Glitch)] = with[static_cast<int>(Warp::Scan)] = true;
+        std::copy(with, with + static_cast<int>(Warp::Count), part.linkWarp);
+        part.link = std::move(value);
         return true;
     }
     if (command == "setNodeValue")
@@ -1100,6 +1142,8 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         s.lost = false;
         return s.builder->createSplitNode(words[0], words[1]) || s.lost || (complaint = "\"" + words[1] + "\" could not be made in \"" + words[0] + "\"", false);
     }
+    if (name == "setGameTexture")
+        return gamePicture(words[0], words[1], complaint);
     if (name == "beginModel")
         return beginModel(words, complaint);
     if (name == "endModel")
@@ -1260,6 +1304,7 @@ void begin(Bf2HudBuilder* builder, meme::System* system)
     s.lost = s.unsettled = false;
     s.said = 0;
     s.models.clear();
+    s.instead.forget();
     s.writing = nullptr;
     s.within.clear();
     s.deep = 0;
@@ -1432,6 +1477,8 @@ HudInformationLayer* layer() { return s.layer; }
 Bf2HudBuilder*       builder() { return s.builder; }
 
 const Colour* colourAt(int index) { return index >= 0 && index < static_cast<int>(s.colours.size()) ? &s.colours[static_cast<size_t>(index)] : nullptr; }
+
+std::string pictureInstead(const char* name) { return s.instead.any() && name ? s.instead.of(name, &pictureThere) : std::string(); }
 
 void play(const std::string& sound)
 {

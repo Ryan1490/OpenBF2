@@ -20,6 +20,7 @@
 #include "../IO/File/FileManager.h"
 #include "Font.h"
 #include "HudWidescreen.h"
+#include "HudExtended/HudPictures.h"
 #include "HudExtended/HudQuad.h"
 #include <cstdlib>
 #include <cstring>
@@ -382,6 +383,11 @@ bool Ref2System::drawTexture(meme::TextureHandle texture, meme::Quad* request)
 // BF2.exe 0x007AD240
 meme::TextureHandle Ref2System::loadTexture(const char* name, bool menuPath)
 {
+    const std::string instead = hud::extended::pictureInstead(name);    // [CHOSEN, not recovered] docs/hud-extended.md, setGameTexture: empty without a line of the mod
+    if (!instead.empty()) {
+        name = instead.c_str();
+        menuPath = true;
+    }
     geom::IMemeTexture* texture = m_textureList;
     while (texture) {
         if (!_stricmp(texture->getName(), name)) break;
@@ -395,6 +401,16 @@ meme::TextureHandle Ref2System::loadTexture(const char* name, bool menuPath)
         m_textureList = texture;
     }
     return reinterpret_cast<meme::TextureHandle>(texture);
+}
+// [CHOSEN, not recovered] docs/hud-extended.md, setGameTexture: whoever holds the handle of a picture that is loaded already keeps it, and sees the other file.
+void Ref2System::showInstead()
+{
+    for (geom::IMemeTexture* texture = m_textureList; texture; texture = static_cast<geom::IMemeTexture*>(texture->getUserObject())) {
+        const std::string file = hud::extended::pictureInstead(texture->getName());
+        if (file.empty() || !_stricmp(texture->getName(), file.c_str())) continue;
+        texture->releaseTexture();
+        texture->setTexture(file.c_str(), "Menu/HUD/Texture/", m_textureFlags);
+    }
 }
 // BF2.exe 0x007AD1D0
 void Ref2System::releaseTexture(meme::TextureHandle handle)

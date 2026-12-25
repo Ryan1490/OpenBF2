@@ -5,6 +5,7 @@
 #include "HudQuad.h"
 
 #include "../Bf2CullNode.h"
+#include "../../Game/Command/CommandLink.h"
 #include "../../External/BFMeme/Node.h"
 #include "../../External/BFMeme/System.h"
 #include "../../External/BFMeme/TransformNode.h"
@@ -149,6 +150,8 @@ void Stage::paint(meme::System* system, const meme::NodeState* state, const meme
 
 Part::Part(const std::string& called, meme::Node* named) : name(called), node(named), place(as<meme::TransformNode>(named))
 {
+    m_worn.set(0.35, Curve::InOut, 0.0);
+    m_linked.set(0.45, Curve::InOut, 0.0);
     m_bounds.x = m_bounds.y = m_bounds.width = m_bounds.height = m_bounds.z = 0.0f;
     m_content = m_bounds;
 }
@@ -354,9 +357,17 @@ void Part::solve()
             for (int i = 0; i < 4; ++i)
                 *is[i] *= static_cast<float>(one.eased ? colourEase[i].follow(want[i], now.now) : want[i]);
         }
+    double worn = 0.0;
+    if (link)
+    {
+        // As the camera of a commander: worn below 60, torn below 25. It goes with a last flicker, and comes back with one.
+        const double good = link->value(now), here = m_linked.follow(good > 0.0 ? 1.0 : 0.0, now.now);
+        worn = std::max(m_worn.follow(good > 0.0 ? command::torn(static_cast<int>(good)) : 1.0, now.now), here < 1.0 ? 1.0 - 0.5 * here : 0.0);
+        pose.alpha *= here;
+    }
     m_pose = pose;
     for (int i = 0; i < static_cast<int>(Warp::Count); ++i)
-        m_warps.strong[i] = warp[i] ? warp[i]->value(now) : 0.0;
+        m_warps.strong[i] = std::max(warp[i] ? warp[i]->value(now) : 0.0, linkWarp[i] ? worn : 0.0);
     m_warps.now = now.now;
     m_warps.half = edges(nullptr).right;
 }
@@ -567,6 +578,10 @@ void Part::forget()
     for (const std::unique_ptr<Expression>& one : warp)
         if (one)
             one->forget();
+    if (link)
+        link->forget();
+    m_worn.forget();
+    m_linked.forget();
     m_swayed = -1.0;
     m_solved = m_flowed = 0;
 }

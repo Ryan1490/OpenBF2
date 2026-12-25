@@ -37,6 +37,7 @@ void endValues();                                                    // the HUD 
 world::IObject* flagAt(int index);                                   // that of Flag1 and so on, or null
 world::IPlayer* mateAt(int index);                                   // the man of Mate1 and so on, or null
 world::IObject* heldWeapon(world::IPlayer* self);                    // what he holds, or the weapon of his seat
+unsigned        orderNow();                                          // another number for each order of his squad, 0 while it has none (HudThings.cpp)
 
 // One of the mod. False: that name is taken by another type.
 bool makeValue(const std::string& name, char type, const std::string& begin);

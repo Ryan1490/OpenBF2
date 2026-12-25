@@ -140,6 +140,8 @@ public:
     int    screenWide = 0, screenHigh = 0;               // dots
     unsigned due = 0;                                    // the picture in which it is to be shown there
     std::unique_ptr<Expression> warp[static_cast<int>(Warp::Count)];     // how strong each is
+    std::unique_ptr<Expression> link;                    // what it shows comes over this: 0 to 100
+    bool   linkWarp[static_cast<int>(Warp::Count)] = {}; // and is disturbed so
 
     void settle(meme::System* system);                   // its stage around all that is in it; again after each new line
     bool hidden(meme::System* system) const;
@@ -177,6 +179,7 @@ private:
     unsigned               m_solved = 0, m_flowed = 0;
     double                 m_shown = 0.0;                // since when it is seen without a break
     double                 m_slowYaw = 0.0, m_slowPitch = 0.0, m_swayed = -1.0;
+    Ease                   m_worn, m_linked;             // how disturbed its link is, and whether there is one
     meme::Rect             m_content;                    // what is in a part without a place of its own
     bool                   m_gone = false;               // what it stands on is not there
     const char*            m_picture = "";

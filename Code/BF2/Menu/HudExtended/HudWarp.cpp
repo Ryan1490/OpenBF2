@@ -90,9 +90,18 @@ bool between(meme::Quad& quad, meme::Rect& clip, float top, float foot)
 
 } // anonymous namespace
 
+namespace { const char* const kNames[] = { "glitch", "scan", "ghost", "curve", "blur" }; }
+
+std::string warpNames()
+{
+    std::string out;
+    for (int i = 0; i < static_cast<int>(Warp::Count); ++i)
+        out += std::string(i ? ", " : "") + kNames[i];
+    return out;
+}
+
 bool warpNamed(const std::string& name, Warp& out)
 {
-    static const char* const kNames[] = { "glitch", "scan", "ghost", "curve", "blur" };
     for (int i = 0; i < static_cast<int>(Warp::Count); ++i)
     {
         bool same = std::string(kNames[i]).size() == name.size();

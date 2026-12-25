@@ -172,20 +172,16 @@ struct State
 // docs/cameras.md: how torn what comes over the satellite dish of a side is, 0 to 1, for the picture of a camera and for its sound alike. Where there is no dish, or the server
 // does not say how it is, both are whole.
 const float kWorn = 0.45f;
-inline float torn(const State& state)
+// How well an installation of his side serves it, in per cent: 0 when none of them stands, 100 where the level has none or the server does not say.
+inline int serves(const State& state, int post)
 {
-    if (state.jam.camera)
-        return 1.0f;
     for (std::size_t i = 0; i < state.posts.size(); ++i)
-    {
-        const PostState& post = state.posts[i];
-        if (post.post != PostSatellite || post.total <= 0)
-            continue;
-        const int health = post.standing > 0 ? post.health : 0;
-        return health < 25 ? 1.0f : health < 60 ? kWorn : 0.0f;
-    }
-    return 0.0f;
+        if (state.posts[i].post == post && state.posts[i].total > 0)
+            return state.posts[i].standing > 0 ? state.posts[i].health : 0;
+    return 100;
 }
+inline float torn(int health) { return health < 25 ? 1.0f : health < 60 ? kWorn : 0.0f; }
+inline float torn(const State& state) { return state.jam.camera ? 1.0f : torn(serves(state, PostSatellite)); }
 
 inline std::string write(const State& state)
 {

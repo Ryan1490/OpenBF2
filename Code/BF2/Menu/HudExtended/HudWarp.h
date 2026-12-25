@@ -18,6 +18,7 @@ namespace extended {
 
 enum class Warp { Glitch, Scan, Ghost, Curve, Blur, Count };
 bool warpNamed(const std::string& name, Warp& out);
+std::string warpNames();                                // all of them, for whoever has written another
 
 struct Warps
 {

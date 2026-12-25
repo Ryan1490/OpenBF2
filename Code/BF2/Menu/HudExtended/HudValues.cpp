@@ -82,7 +82,12 @@ const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16;
     ONE(float, Time, "seconds since the HUD is there")                                                                               \
     ONE(bool, MapJammed, "a jammer of the other side blinds his map")                                                                \
     ONE(bool, LockJammed, "and keeps his weapons from locking on")                                                                   \
-    ONE(bool, CameraJammed, "and the picture of the camera that he looks through")
+    ONE(bool, CameraJammed, "and the picture of the camera that he looks through")                                                   \
+    ONE(float, JamLevel, "how strongly a jammer of the other side disturbs him now, 0 to 100")                                       \
+    ONE(float, SatelliteLink, "how well the satellite dish of his side works, 0 to 100; 100 where there is none")                    \
+    ONE(float, DroneLink, "the same of what steers its drones")                                                                      \
+    ONE(float, GunsLink, "and of its artillery")                                                                                     \
+    ONE(float, RadioLink, "how well he hears his side: 100, less while a jammer disturbs him")
 
 struct New
 {
@@ -159,6 +164,12 @@ struct Last                                     // what the picture before has s
     const void*        vehicle = nullptr;
     unsigned           broken = 0;
 } s_last;
+
+struct Told                                     // what the server has said before, of his side: it goes on when he is dead
+{
+    bool     known = false, satellite = true, drone = true, guns = true, jammed = false;
+    unsigned order = 0;
+} s_told;
 
 const float* floatNamed(const char* name) { return s_layer ? s_layer->getFloatByName(name) : nullptr; }
 bool         is(const char* name)
@@ -414,6 +425,7 @@ void endValues()
     s_held.clear();
     s_about.clear();
     s_last = Last();
+    s_told = Told();
 }
 
 world::IObject* flagAt(int index) { return index >= 0 && index < kFlags && s_new.flag[index].there ? s_new.flag[index].of : nullptr; }
@@ -432,6 +444,7 @@ world::IObject* heldWeapon(world::IPlayer* self)
 void forgetValues()
 {
     s_last = Last();
+    s_told = Told();
     for (const std::unique_ptr<Own>& own : s_own)
     {
         if (own->from)
@@ -462,6 +475,35 @@ void readValues(float delta, const Clock& clock, Events& events)
     s_new.MapJammed = command::state().jam.map;
     s_new.LockJammed = command::state().jam.lock;
     s_new.CameraJammed = command::state().jam.camera;
+    {
+        const command::State& told = command::state();
+        const bool            jammed = told.jam.map || told.jam.lock || told.jam.camera;
+        s_new.SatelliteLink = static_cast<float>(command::serves(told, command::PostSatellite));
+        s_new.DroneLink = static_cast<float>(command::serves(told, command::PostUav));
+        s_new.GunsLink = static_cast<float>(command::serves(told, command::PostGuns));
+        s_new.JamLevel += ((jammed ? 100.0f : 0.0f) - s_new.JamLevel) * (std::min)(1.0f, delta * 6.0f);
+        if (std::fabs(s_new.JamLevel - (jammed ? 100.0f : 0.0f)) < 0.5f)
+            s_new.JamLevel = jammed ? 100.0f : 0.0f;
+        s_new.RadioLink = 100.0f - s_new.JamLevel;
+        Told now;
+        now.known = true;
+        now.satellite = s_new.SatelliteLink > 0.0f;
+        now.drone = s_new.DroneLink > 0.0f;
+        now.guns = s_new.GunsLink > 0.0f;
+        now.jammed = jammed;
+        now.order = orderNow();
+        if (s_told.known)
+        {
+            const auto turned = [&](bool was, bool is, const char* yes, const char* no) { if (was != is) raise(is ? yes : no); };
+            turned(s_told.satellite, now.satellite, "SatelliteBack", "SatelliteLost");
+            turned(s_told.drone, now.drone, "DroneBack", "DroneLost");
+            turned(s_told.guns, now.guns, "GunsBack", "GunsLost");
+            turned(s_told.jammed, now.jammed, "JamBegan", "JamEnded");
+            if (now.order && now.order != s_told.order)
+                raise("OrderGot");
+        }
+        s_told = now;
+    }
     s_new.TimeLeft = gameLogic ? (std::max)(0.0f, gameLogic->getTimeToNextStateChange()) : 0.0f;
     if (!self)
         return;

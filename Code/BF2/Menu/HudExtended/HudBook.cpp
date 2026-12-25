@@ -29,6 +29,7 @@ const Row kRows[] = {
     { "variables", "createEvent", "", "name:new [when:calculation]", "an event of the mod; with a condition it comes whenever that becomes true" },
     { "variables", "raiseEvent", "", "name:event", "the event comes now, from a button for example" },
     { "variables", "setNodeShowIf", "part", "when:calculation", "seen only while this is true, besides what it was seen for already" },
+    { "variables", "setNodeLink", "part", "value:calculation [effects:rest]", "what it shows comes over a link that is so good, 0 to 100: worn below 60, torn below 25, gone at 0; glitch and snow, or the effects named" },
     { "variables", "setNodeValue", "part", "property:property value:calculation", "this property is worked out for each picture" },
 
     { "place", "setNodeAnchor", "part", "across:one(left,center,right,wide) down:one(top,middle,bottom,tall)", "its two numbers count from that edge of the screen, whatever its shape" },
@@ -57,6 +58,7 @@ const Row kRows[] = {
     { "drawing", "setNodeTint", "part", "colour:colour", "all of it takes on this colour" },
     { "drawing", "setNodeGradient", "part", "first:colour second:colour [third:colour] [fourth:colour]", "two: from left to right; four: left top, right top, right bottom, left bottom" },
     { "drawing", "setNodeMask", "part", "file:picture", "only what lies under the picture is seen" },
+    { "drawing", "setGameTexture", "", "name:words file:picture", "a picture whose name the game of 2005 has fixed: this file in its place; with / at the end of both, all of a folder" },
     { "drawing", "createRingNode", "", "parent:part name:new x:number y:number radius:number thickness:number", "a ring, or a part of one; x y is its middle" },
     { "drawing", "setRingNodeArc", "ring", "from:number to:number", "degrees, clockwise from the top" },
     { "drawing", "setRingNodeValue", "ring", "value:calculation", "how much of it is filled, 0 to 1" },
