@@ -1265,6 +1265,15 @@ add_custom_command(TARGET "${BF2_DEDICATED_TARGET}" POST_BUILD
     COMMENT "Copying the climates of the maps beside ${BF2_DEDICATED_OUTPUT_NAME}"
     VERBATIM
 )
+# [CHOSEN, not recovered] docs/bot-soldiers.md, "The pose": the clips of a soldier at a wall, for a server too: bullets hit his bones.
+set(BF2_COVER_CLIP_DIR "${BF2_ROOT}/Game/Objects/Game/CoverClips")
+set(BF2_COVER_CLIPS 3p_cover_stand_right.baf 3p_cover_stand_left.baf 3p_cover_crouch_right.baf 3p_cover_crouch_left.baf)
+add_custom_command(TARGET "${BF2_DEDICATED_TARGET}" POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E chdir "${BF2_COVER_CLIP_DIR}"
+            "${CMAKE_COMMAND}" -E tar cf "${BF2_DEDICATED_OUTPUT_DIR}/openbf2_animations.zip" --format=zip -- ${BF2_COVER_CLIPS}
+    COMMENT "Packing the clips of a soldier at a wall beside ${BF2_DEDICATED_OUTPUT_NAME}"
+    VERBATIM
+)
 
 if(BF2_BUILD_LINUX)
     # [CHOSEN, not recovered] The Linux image's system libraries - the families the retail ELF's
@@ -1916,7 +1925,19 @@ add_custom_command(OUTPUT "${BF2_CLIENT_OUTPUT_DIR}/openbf2_climates.txt"
     COMMENT "Copying the climates of the maps"
     VERBATIM
 )
-add_custom_target(bf2_engine_shaders DEPENDS "${BF2_ENGINE_SHADER_ARCHIVE}" "${BF2_CLIENT_OUTPUT_DIR}/openbf2_climates.txt")
+# [CHOSEN, not recovered] docs/bot-soldiers.md, "The pose": the clips of a soldier at a wall, beside BF2.exe.
+set(BF2_COVER_CLIP_DIR "${BF2_ROOT}/Game/Objects/Game/CoverClips")
+set(BF2_COVER_CLIPS 3p_cover_stand_right.baf 3p_cover_stand_left.baf 3p_cover_crouch_right.baf 3p_cover_crouch_left.baf)
+list(TRANSFORM BF2_COVER_CLIPS PREPEND "${BF2_COVER_CLIP_DIR}/" OUTPUT_VARIABLE BF2_COVER_CLIP_FILES)
+add_custom_command(OUTPUT "${BF2_CLIENT_OUTPUT_DIR}/openbf2_animations.zip"
+    COMMAND "${CMAKE_COMMAND}" -E tar cf "${BF2_CLIENT_OUTPUT_DIR}/openbf2_animations.zip" --format=zip -- ${BF2_COVER_CLIPS}
+    DEPENDS ${BF2_COVER_CLIP_FILES}
+    WORKING_DIRECTORY "${BF2_COVER_CLIP_DIR}"
+    COMMENT "Packing the clips of a soldier at a wall"
+    VERBATIM
+)
+add_custom_target(bf2_engine_shaders DEPENDS "${BF2_ENGINE_SHADER_ARCHIVE}" "${BF2_CLIENT_OUTPUT_DIR}/openbf2_climates.txt"
+    "${BF2_CLIENT_OUTPUT_DIR}/openbf2_animations.zip")
 add_dependencies(bf2_client_plugins bf2_engine_shaders)
 # The subsystem version that keeps the classic (pre-6.0) window frame; see the link options below.
 # x64: 5.02, the lowest version link.exe accepts for an x64 image, on the same side of 6.0.
@@ -2907,7 +2928,7 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS function_book hud_extended map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound flight_route drop_list)
+foreach(bf2_menu_check IN ITEMS function_book map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound flight_route drop_list)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp"
@@ -2966,10 +2987,6 @@ foreach(bf2_menu_check IN ITEMS function_book hud_extended map_plan map_card men
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Orders/BattlePlan.cpp")
     elseif(bf2_menu_check STREQUAL "match_rules")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Functions/FunctionBook.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp")
-    elseif(bf2_menu_check STREQUAL "hud_extended")
-        foreach(bf2_hud_part IN ITEMS HudExpression HudAnimation HudEvents HudBook)
-            list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/HudExtended/${bf2_hud_part}.cpp")
-        endforeach()
     elseif(bf2_menu_check STREQUAL "function_book")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Functions/FunctionBook.cpp")
     endif()

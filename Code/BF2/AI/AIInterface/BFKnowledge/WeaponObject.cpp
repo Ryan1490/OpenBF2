@@ -96,6 +96,18 @@ void* WeaponObject::queryInterface(unsigned int iid) const
     return 0;
 }
 
+namespace {
+
+// [CHOSEN, not recovered] Whether a weapon is fired with a trigger of its own once the charges lie there (ExplosivesFireComp).
+bool hasTrigger(world::IObject* weapon)
+{
+    world::IObjectTemplateComponent* const fire =
+        const_cast<world::IObjectTemplate*>(weapon->getTemplate())->queryComponent(world::IID_IWeaponFireCompTemplate);
+    return fire && fire->getClassID() == world::CID_ExplosivesFireCompTemplate;
+}
+
+} // namespace
+
 // Binds this weapon component to its engine firearm during initialization.
 void WeaponObject::init(world::IObject* object)
 {
@@ -126,7 +138,9 @@ void WeaponObject::init(world::IObject* object)
     {
         if (projectileTemplate->getComponentFromClassID(world::CID_ResurrectCollisionCompTemplate))
             weaponType = WTResurrect;                                                   // +0x60
-        else if (projectileTemplate->getComponentFromClassID(world::CID_StickyCollisionCompTemplate))
+        // [CHOSEN, not recovered] docs/retail-fixes.md: Weapons say what bots use them for. Retail takes whatever sticks for
+        // C4: mines and laser markers too. A charge is what its owner sets off, so it has a trigger to go with it.
+        else if (projectileTemplate->getComponentFromClassID(world::CID_StickyCollisionCompTemplate) && hasTrigger(object))
             weaponType = WTC4;
     }
 

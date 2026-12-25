@@ -50,6 +50,9 @@ bool coverBusy();
 // bad one if its score is not 0.
 bool findCover(const CoverQuery& query, float worst, Place& out);
 void freeCover(unsigned int bot);
+// Along what hides him from the first of these, from `place` to the last spot that still does: there he can look past its end.
+// False when it has none within a few metres, or when he sees over it as it is; `place` then stays.
+bool coverEdge(const CoverQuery& query, const std::vector<Contact>& threats, Vec3& place);
 
 // How a soldier at `at` is hidden from these threats.
 struct Hidden { bool standing, crouched, prone; float cover; };       // cover: see coverFrom

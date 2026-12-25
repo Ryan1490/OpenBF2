@@ -10,7 +10,8 @@ int main()
     using namespace dice::hfe::ai;
     assert(weaponRoleFromName("Grenade") == WRGrenade && weaponRoleFromName("antitank") == WRAntiTank);
     assert(weaponRoleFromName("Gren") == WRUndeclared && weaponRoleFromName("Grenades") == WRUndeclared);
-    assert(weaponRoleFromName("") == WRUndeclared && weaponRoleFromName("MineAT") == WRUndeclared);
+    assert(weaponRoleFromName("") == WRUndeclared && weaponRoleFromName("Mine") == WRUndeclared);
+    assert(weaponRoleFromName("mineat") == WRMineAT && weaponRoleFromName("MineAP") == WRMineAP);
     for (int r = WRDefault; r < WRCount; ++r)
         assert(weaponRoleFromName(weaponRoleName(static_cast<WeaponRole>(r))) == r);
     WeaponUse use;
@@ -20,6 +21,19 @@ int main()
     assert(use.engineType(4) == 0);                                 // sticky, but no C4
     use.role = WRSmoke;
     assert(use.engineType(0) == 5);
+    // What only our AI uses is no gun, no medikit and no charge to the rest: that takes 0 to 4.
+    const WeaponRole ours[] = {WRMineAT, WRMineAP, WRBinoculars, WRGrapple, WRZipline};
+    for (int i = 0; i < 5; ++i)
+    {
+        use.role = ours[i];
+        assert(use.engineType(4) > 4);
+    }
+    const WeaponRole guns[] = {WRFlash, WRTearGas, WRSupport, WRGrenade};
+    for (int i = 0; i < 4; ++i)
+    {
+        use.role = guns[i];
+        assert(use.engineType(0) == 0 && isLobbed(guns[i]) == (i != 2));
+    }
 
     using namespace gadget;
     // Four bots of a squad see the same man behind a wall: one throws.

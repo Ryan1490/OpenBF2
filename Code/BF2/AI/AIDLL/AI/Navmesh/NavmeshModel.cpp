@@ -673,6 +673,8 @@ void NavmeshModel::setWays(const std::function<bool(int, bool)>& isOut, const st
             joins.push_back(m_leaps[i]);
             joins.back().out = holds && holds(static_cast<int>(i));
         }
+        if (body == BodySoldier)
+            joins.insert(joins.end(), m_hung.begin(), m_hung.end());
         m_stores[body].setJoins(joins);
     }
 }

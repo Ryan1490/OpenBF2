@@ -10,7 +10,10 @@
 #include "BrainSettings.h"
 #include "BrainWorld.h"
 #include "CommanderBrain.h"
+#include "GearBrain.h"
+#include "RopeBrain.h"
 #include "SoldierBrain.h"
+#include "ToolUse.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/SquadCoordinator.h"
 #include "../AIBot/SquadMember.h"
@@ -59,10 +62,6 @@ std::map<unsigned int, Job> jobs;           // by bot
 std::map<unsigned int, double> shuns;        // by bot: until when he leaves it alone
 int lastTask = 0;
 
-IPIArmament* armsOf(Information* own) { return own && own->hasArmament() ? own->getArmament() : 0; }
-
-bool isKey(int key) { return key >= 0 && key < static_cast<int>(io::PINone); }
-
 // The weapon for it, -1 without one that is loaded.
 int toolOf(Information* own, MissionKind kind)
 {
@@ -85,21 +84,6 @@ int toolOf(Information* own, MissionKind kind)
         }
     }
     return best;
-}
-
-WeaponInfo* weaponOf(Information* own, int index)
-{
-    IPIArmament* const arms = armsOf(own);
-    return !arms || index < 0 || index >= static_cast<int>(arms->getWeapons().size())
-               ? 0 : WeaponInfoManager::m_instance->getInformation(arms->getWeapon(index));
-}
-
-bool hitsBefore(const Vec3& from, const Vec3& to, IAIObject* self, Vec3& hit)
-{
-    std::vector<IAIObject*> ignored(1, self);
-    IgnoreListPredicate predicate(ignored);
-    hit = to;
-    return static_cast<IAIObjectEnvironment*>(CommonSingletonServer::m_iaiObjectEnvironment)->collideLineWithWorld(from, to, &predicate, &hit);
 }
 
 // A place he can walk to where the installation is within his arm's reach. `skip`: those he has tried.
@@ -221,6 +205,8 @@ int othersAt(BotMain* bot, unsigned int object)
 
 void forgetWork()
 {
+    forgetGear();
+    forgetRopes();
     jobs.clear();
     shuns.clear();
 }
@@ -368,12 +354,18 @@ bool workTask(BotMain* bot, Task& task)
 
 bool isAtWork(Bot* bot)
 {
+    if (hasRopeJob(bot))
+        return isAtRope(bot);
+    if (hasGearJob(bot))
+        return isAtGear(bot);
     const std::map<unsigned int, Job>::const_iterator job = jobs.find(bot->getBotId());
     return job != jobs.end() && (job->second.phase == PhasePlants || job->second.phase == PhaseFires || job->second.phase == PhaseRepairs);
 }
 
 bool lookAtWork(Bot* bot, Vec3& at)
 {
+    if (hasGearJob(bot))
+        return lookAtGear(bot, at);
     const std::map<unsigned int, Job>::const_iterator job = jobs.find(bot->getBotId());
     if (job == jobs.end())
         return false;
@@ -383,6 +375,10 @@ bool lookAtWork(Bot* bot, Vec3& at)
 
 int toolToHold(Bot* bot)
 {
+    if (hasRopeJob(bot))
+        return ropeToHold(bot);
+    if (hasGearJob(bot))
+        return gearToHold(bot);
     const std::map<unsigned int, Job>::const_iterator job = jobs.find(bot->getBotId());
     Information* const own = selfOf(bot);
     IPIArmament* const arms = armsOf(own);
@@ -400,6 +396,16 @@ int toolToHold(Bot* bot)
 
 void useTool(Bot* bot)
 {
+    if (hasRopeJob(bot))
+    {
+        useRope(bot);
+        return;
+    }
+    if (hasGearJob(bot))
+    {
+        useGear(bot);
+        return;
+    }
     const std::map<unsigned int, Job>::iterator it = jobs.find(bot->getBotId());
     if (it == jobs.end() || !isAtWork(bot) || toolToHold(bot) >= 0)
         return;

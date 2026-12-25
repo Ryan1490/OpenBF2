@@ -49,6 +49,8 @@ struct NetUpdateSlot                             // 0xBC (188)
 class Player : public world::IPlayer, public io::IConsoleSaveable, public io::NetworkableBase
 {
 public:
+    // [CHOSEN, not recovered] docs/bot-soldiers.md: a mask on, or in a closed vehicle.
+    bool isSafeFromGas() const { return hasGasCloudImmunity(); }
     // Local aliases keep inherited interface vocabulary without exporting a using-directive.
     typedef world::IObject            IObject;
     typedef world::IObjectTemplate    IObjectTemplate;

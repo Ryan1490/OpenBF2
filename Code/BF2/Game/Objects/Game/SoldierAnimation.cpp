@@ -2,6 +2,7 @@
 // The third-person rig also provides server collision poses; geometry updates are client-side.
 
 #include "Soldier.h"
+#include "CoverPose.h"                               // [CHOSEN, not recovered] docs/bot-soldiers.md
 #include "../../Kits/WeaponVariants.h"      // [CHOSEN, not recovered] docs/accessories.md
 #include "../../../Scene/Object/PlayerManager.h"
 #include "SoldierPoseBatch.h"                                     // [CHOSEN, not recovered] docs/jobs.md
@@ -1169,6 +1170,14 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
     root.m[12] = 0.0f;
     root.m[13] = -1.0f;
     root.m[14] = 0.0f;
+    // [CHOSEN, not recovered] docs/bot-soldiers.md, "The pose": over all that, how he uses the wall he stands at. It wants every bone.
+    IPlayer* const himself = L::parent(this) || m_isSkyDiving || pose > 1 ? 0 : getOccupingPlayer();
+    if (himself && coverpose::shows(himself->getId(), pose == 1))
+    {
+        skeleton->transform(&root, -1);
+        coverpose::lay(himself->getId(), *skeleton, mine, &cam.m[8]);
+        return;
+    }
     if (updateGeometry)
     {
         if (void* const geometry = L::geometry(this))

@@ -76,6 +76,14 @@ namespace brain {
     X(Cover, there, 0.4f, 0.2f, 3)          /* metres from his place that will do */                                 \
     X(Cover, worst, 0.22f, 0, 1)            /* score below which a place is refused */                               \
     X(Cover, patience, 1.8f, 0, 60)         /* seconds in their sight on the way before he takes the nearest one */  \
+    X(Cover, peeks, 1, 0, 1)                /* 0: he waits behind it until somebody shows himself, as before */        \
+    X(Blind, gas, 6, 0, 60)                 /* metres he sees in tear gas */                                         \
+    X(Cover, corners, 1, 0, 1)              /* 1: the corners of walls that the mesh knows are looked at as well */  \
+    X(Cover, eyes, 1, 0, 1)                 /* 0: he looks towards them also when a wall is all he sees, as before */  \
+    X(Cover, poses, 1, 0, 1)                /* 0: he does not lean, nor stand with his back to a wall */              \
+    X(Blind, longest, 8, 0, 30)             /* seconds a flash blinds a bot at most; 0: not at all */                \
+    X(Suppress, active, 1, 0, 1)            /* 0: nobody fires at where he no longer sees anybody */                 \
+    X(Suppress, weight, 1, 0, 5)            /* times what a round that passes close presses */                       \
     X(Fight, expose, 3.5f, 0.5f, 30)        /* seconds shooting from a cover before ducking */                       \
     X(Fight, duck, 1.6f, 0, 15)             /* seconds out of sight */                                               \
     X(Fight, lostAfter, 2.5f, 0.3f, 20)     /* seconds aiming at an enemy that went out of sight */                  \
@@ -104,6 +112,10 @@ namespace brain {
     X(Squad, door, 55, 20, 150)             /* metres from a defended place where they gather before they go */      \
     X(Squad, gather, 12, 0, 60)             /* seconds the first ones wait there for the others */                   \
     X(Squad, support, 25, 0, 120)           /* seconds one half shoots from there while the other goes */            \
+    X(Gear, active, 1, 0, 1)                /* 0: no mines, no traps, no glasses, whatever he carries */             \
+    X(Rope, active, 1, 0, 1)                /* 0: they leave ropes and lines alone */                                 \
+    X(Rope, throws, 1, 0, 1)                /* 0: they use those that hang, a player's above all, and throw none */   \
+    X(Rope, follows, 1, 0, 2)               /* up and down after their leader: 1 = a player, 2 = a bot too, 0 = no */ \
     X(Supply, active, 1, 0, 1)              /* who runs short goes to a crate, a bag or a vehicle that has some */   \
     X(Supply, ammo, 0.25, 0, 1)             /* below that part of what his gun can have */                           \
     X(Supply, health, 0.4, 0, 1)            /* or below that health */                                               \
@@ -146,7 +158,10 @@ namespace brain {
     X(Command, jams, 40, -1, 600)           /* seconds between two drones that jam; -1: he uses none */              \
     X(Log, every, 1, 0, 1)                  /* 1: each choice in BotBrain.log; 0: only tasks and refusals */         \
     X(Log, follow, -1, -1, 1000)            /* a bot whose every decision is written; 1000: all, -1: nobody */       \
-    X(Observer, active, 0, 0, 1)            /* BotStats.log: how bots behave, under either system */
+    X(Observer, active, 0, 0, 1)            /* BotStats.log: how bots behave, under either system */ \
+    X(Observer, holds, -1, -1, 255)         /* to look at one: the bot with this player id keeps the place where he is now */ \
+    X(Observer, looksX, 0, -20000, 20000)   /* and watches this one */ \
+    X(Observer, looksZ, 0, -20000, 20000)
 
 struct Tuning
 {

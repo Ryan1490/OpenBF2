@@ -19,6 +19,8 @@ public:
     static bool isOpen(const Vec3& from, const Vec3& to);
     // How many metres of it he has from there that way, `most` at the most.
     static float room(const Vec3& from, const Vec2& way, float most);
+    // Places beside the corners of walls around there, on that floor.
+    static void corners(const Vec3& at, float reach, std::vector<Vec3>& out);
     virtual bool route(int who, const Vec3& from, const Vec3& to, std::vector<Vec3>& way, bool& failed);
     virtual bool straight(const Vec3& from, const Vec3& to, Vec3& end);
     virtual bool stands(const Vec3& at);

@@ -50,6 +50,9 @@ AI/AIDLL/AI/Brain/MeshNavigator.cpp
 AI/AIDLL/AI/Brain/CoverMap.cpp
 AI/AIDLL/AI/Brain/CommanderBrain.cpp
 AI/AIDLL/AI/Brain/WorkBrain.cpp
+AI/AIDLL/AI/Brain/CoverStance.cpp
+AI/AIDLL/AI/Brain/GearBrain.cpp
+AI/AIDLL/AI/Brain/RopeBrain.cpp
 AI/AIDLL/AI/Brain/Detour.cpp
 AI/AIDLL/AI/Brain/Objectives.cpp
 AI/AIDLL/AI/Brain/SoldierBrain.cpp

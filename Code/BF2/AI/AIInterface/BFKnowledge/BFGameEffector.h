@@ -18,7 +18,7 @@ namespace dice {
 namespace hfe {
 
 class IBase;
-namespace world { class IObject; }
+namespace world { class IObject; class IPlayer; struct HangingRope; struct RopeThrow; }
 
 namespace ai {
 
@@ -60,6 +60,13 @@ public:
     virtual int  setAutoControllerSiren(IAIPlayer* player, const std::string& sirenTemplate, bool on) = 0;
     // [CHOSEN, not recovered] docs/retail-fixes.md: Smoke hides from bots.
     virtual bool smokeHides(const Vec3& from, const Vec3& to) = 0;
+    // [CHOSEN, not recovered] docs/bot-soldiers.md: the tear gas around a place, and for this player: null = whoever, else false
+    // behind a mask or in a closed vehicle.
+    virtual bool gasAt(const Vec3& at, world::IPlayer* player, Vec3& middle, float& radius) = 0;
+    // [CHOSEN, not recovered] docs/bot-soldiers.md: the ropes and lines somebody can use (Game/Objects/Game/HangingRopes.h), and how
+    // the weapon of that name throws one.
+    virtual void hangingRopes(std::vector<world::HangingRope>& out) = 0;
+    virtual bool ropeThrowOf(const std::string& weapon, world::RopeThrow& how) = 0;
     // [CHOSEN, not recovered] bot fire log (BF2_FIRE_LOG): the object the bot now fires at, null for
     // none. Appended last.
     virtual void setBotFireTarget(IAIPlayer* player, world::IObject* target) = 0;
@@ -95,6 +102,9 @@ public:
     virtual void autoControllerLog(const std::string& line);
     virtual int  setAutoControllerSiren(IAIPlayer* player, const std::string& sirenTemplate, bool on);
     virtual bool smokeHides(const Vec3& from, const Vec3& to);
+    virtual bool gasAt(const Vec3& at, world::IPlayer* player, Vec3& middle, float& radius);
+    virtual void hangingRopes(std::vector<world::HangingRope>& out);
+    virtual bool ropeThrowOf(const std::string& weapon, world::RopeThrow& how);
     virtual void setBotFireTarget(IAIPlayer* player, world::IObject* target);
     virtual int runBrainFiles();
     virtual void setBotsAimByLevel(int side, bool on);

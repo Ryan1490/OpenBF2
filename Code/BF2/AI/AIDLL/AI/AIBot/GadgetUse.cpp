@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] docs/retail-fixes.md: Weapons say what bots use them for.
 
+#include <algorithm>
 #include <cmath>
 #include <map>
 #include <vector>
@@ -634,6 +635,25 @@ bool sniper(Bot* bot, const WeaponInfo* weapon)
     return role == WRUndeclared ? bot->getSpawnKit() == 1 : role == WRSniper;
 }
 
+namespace {
+
+// Whether a flash there takes him, or one of his own, with it: that close, and nothing in between.
+bool blindsOwn(Bot* bot, const Vec3& at, float radius)
+{
+    const std::vector<IAIPlayer*>& players =
+        static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)->getAllPlayers();
+    for (std::size_t i = 0; i < players.size(); ++i)
+    {
+        IAIPlayer* const player = players[i];
+        IAIObject* const object = player && player->getSide() == bot->getSide() && player->getIsAlive() ? player->getCurrentVehicle() : 0;
+        if (object && flatDistance(object->getPosition(), at) < radius && clearLine(above(at, 0.4f), above(object->getPosition(), 0.4f), object))
+            return true;
+    }
+    return false;
+}
+
+} // namespace
+
 bool holds(Bot* bot, WeaponInfo* weapon, Information* target, const SensedObject* sensed)
 {
     const WeaponUse& use = weapon->getUse();
@@ -646,7 +666,7 @@ bool holds(Bot* bot, WeaponInfo* weapon, Information* target, const SensedObject
         sayRefusal(bot, "keeps its antitank weapon", "enough others shoot at this vehicle");
         return true;
     }
-    if (use.role != WRGrenade || !sensed)
+    if (!isLobbed(use.role) || !sensed)
         return false;
     if (use.grenade.onlyHidden && !(sensed->m_flags & SensedObject::SENSE_INDIRECT))
         return true;                        // in the open he shoots; nothing to report
@@ -660,9 +680,13 @@ bool holds(Bot* bot, WeaponInfo* weapon, Information* target, const SensedObject
         why = "too few enemies there";
     else if (friendNear(bot, at, use.grenade.friendlyRadius))
         why = "a friend is too close";
+    else if (use.role == WRFlash && blindsOwn(bot, at, blast * 1.4f))
+        why = "it would blind one of his own";
+    else if ((use.role == WRTearGas || use.role == WRFlash) && !target->isOfType(ITSoldier))
+        why = "gas is for men";
     else
         why = grenades.refuses(now, bot->getBotId(), bot->getSide(), squadOf(bot), at.x, at.z, use.grenade.delay,
-                               use.grenade.squadDelay, use.grenade.targetDelay);
+                               use.grenade.squadDelay, use.role == WRTearGas ? std::max(use.grenade.targetDelay, 25.0f) : use.grenade.targetDelay);
     if (why)
         sayRefusal(bot, "keeps its grenade", why);
     return why != 0;
@@ -673,7 +697,7 @@ void chose(Bot* bot, WeaponInfo* weapon, Information* target, const SensedObject
     const WeaponRole role = weapon->getUse().role;
     if (role == WRAntiTank && !target->isOfType(ITSoldier))
         shooters.aims(gameTime(), bot->getBotId(), bot->getSide(), target->getHandle());
-    else if (role == WRGrenade && sensed)
+    else if (isLobbed(role) && sensed)
         grenades.claim(gameTime(), bot->getBotId(), bot->getSide(), squadOf(bot), sensed->m_lastSeenPosition.x,
                        sensed->m_lastSeenPosition.z);
 }
@@ -692,7 +716,7 @@ float targetFactor(const WeaponInfo* weapon, Information* target)
 
 float friendlyRadius(const WeaponInfo* weapon)
 {
-    return weapon->getUse().role == WRGrenade ? weapon->getUse().grenade.friendlyRadius : 7.0f;
+    return isLobbed(weapon->getUse().role) ? weapon->getUse().grenade.friendlyRadius : 7.0f;
 }
 
 void fired(Bot* bot, WeaponInfo* weapon)
@@ -705,7 +729,7 @@ void fired(Bot* bot, WeaponInfo* weapon)
     State& state = stateOf(bot);
     Information* const target = informationManager->getInformation(bot->getFiringTarget());
     const Vec3 at = target ? target->getPosition() : own->getPosition();
-    if (use.role == WRGrenade)
+    if (isLobbed(use.role))
     {
         const Throw thrown = grenades.threw(now, bot->getBotId(), bot->getSide(), squadOf(bot), at.x, at.z);
         autoControllerAiLog("gadget: bot %u throws %s at %.0f/%.0f, %.0f m away", bot->getBotId(),

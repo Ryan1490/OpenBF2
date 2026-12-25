@@ -26,6 +26,7 @@
 #include "Game/OverheadCamera.h"                 // OverheadCameraTemplate::createObject's product
 #include "GrapplingHookRopeTemplate.h"
 #include "Game/GrapplingHookRope.h"             // GrapplingHookRopeTemplate::createObject product
+#include "Game/RopeFlight.h"                    // [CHOSEN] docs/bot-soldiers.md
 #include "IObject.h"
 #include "IPlayer.h"
 
@@ -812,6 +813,18 @@ IObject* GrapplingHookRopeTemplate::createObject() const
 // soldier vehicle. The supplied transform contributes translation as the spawn/event position and
 // its third basis row as the rotation/event direction. createObjectOnAllClients is deliberately
 // dereferenced for getNetworkable before the later null guard, exactly as retail.
+void GrapplingHookRopeTemplate::throwsAs(RopeThrow& how) const
+{
+    how.length = m_maxRopeLength;
+    how.links = m_numberOfLinks;
+    how.strength = m_throwStrength;
+    how.up = m_upThrowBoost;
+    how.fades = m_degradeThrowStrength;
+    how.strength2 = m_throwStrength2;
+    how.up2 = m_upThrowBoost2;
+    how.fades2 = m_degradeThrowStrength2;
+}
+
 GrapplingHookRope* GrapplingHookRopeTemplate::createGrapplingHookObject(IPlayer* player,
                                                                         Mat4& transform,
                                                                         float scalar)

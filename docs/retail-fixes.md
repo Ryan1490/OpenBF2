@@ -2980,6 +2980,30 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Compatibility** Server side, no network change. Without `weaponType` a weapon is used as before. Retail reports the
   commands as unknown. Code `AI/AIDLL/AI/AIBot/GadgetUse.cpp`, test `Code/Tests/gadget_rules.cpp`.
 
+### What sticks is not a charge without a trigger
+
+- **Retail** `WeaponObject::init` takes every weapon whose projectile has a `StickyCollisionComp` for C4. Mines, claymores, laser
+  markers and flares that stick are run up to a tank with, planted there, and waited for in vain: they have no trigger.
+- **Change** It is C4 when the weapon has a trigger as well, an `ExplosivesFireComp`; else what it is without that component. The
+  shipped C4 has both. The claymores of the shipped game stick too, but have no AI template: no bot has ever used one.
+  `weaponTemplate.weaponType` wins over both, and has names for the rest now: `MineAT`, `MineAP`, `Flash`, `TearGas`, `Binoculars`,
+  `Grapple`, `Zipline`, `Support` ([bot-soldiers.md](bot-soldiers.md)).
+- **Compatibility** Server side, no network change. Tests `Code/Tests/gadget_rules.cpp`, `bot_soldier_rules.cpp`.
+
+### A flash blinds bots, tear gas does too
+
+- **Retail** Both are effects on the screen of a player. A bot sees through them.
+- **Change** Under `aiSettings.botSystem Advanced` a flash blinds a bot for as long as it does a player at that distance, when nothing stands
+  between them; in a cloud of tear gas he sees a few metres. A mask and a closed vehicle protect him as they do a player.
+- **Compatibility** Server side. `Blind.longest 0` and `Blind.gas 60` of [bot-soldiers.md](bot-soldiers.md) turn it off.
+
+### A bot on a rope gets nowhere
+
+- **Retail** `GrapplingHookRopeContainer::handleClimber` moves whoever is on a rope along on the machine of the player who climbs, which tells
+  the others. Nobody does that for a bot: he would hang where he took hold of it.
+- **Change** The server does it for bots, by the same event. Forwards is up for them, wherever they look; for a player it is where he looks.
+- **Compatibility** Unmodified clients show it: they get the event a climbing player sends.
+
 ### Soldiers with an empty weapon get ammunition
 
 - **Retail** `BBMedicAssist` multiplies what is left in all weapons of a friend and supplies him when the product is

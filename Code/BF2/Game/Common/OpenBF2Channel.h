@@ -8,6 +8,7 @@
 //   message id   8 and capability bit 8: suppression
 //   message id  32 and capability bit 24: vehicle functional damage (Ryan1490/OpenBF2#4)
 //   capability bit 25: handling, the settings of a mod that change how a vehicle moves (movesAlike)
+//   message id  33 and capability bit 26: how bots lean and hold their guns at a cover (Objects/Game/CoverPose.h)
 // Taken from AndreasLauvhjell/OpenBF2CE c35fc40b (GPL-3.0).
 //
 // Carrier: a PostRemoteEvent in event category 7, in both directions. No retail 1.50 image (BF2.exe,
@@ -43,7 +44,8 @@ enum MessageType
 {
     MSG_HELLO         = 0,   // client -> server, once after joining: Handshake
     MSG_WELCOME       = 3,   // server -> client, the answer to MSG_HELLO: Handshake
-    MSG_FUNCTIONAL    = 32   // server -> one CAP_FUNCTIONAL client: GameLogicComp/FunctionalNet.h, on change
+    MSG_FUNCTIONAL    = 32,  // server -> one CAP_FUNCTIONAL client: GameLogicComp/FunctionalNet.h, on change
+    MSG_COVER_POSE    = 33   // server -> every CAP_COVER_POSE client: Objects/Game/CoverPoseRules.h, on change
 };
 
 // Capability bits, announced in MSG_HELLO (what the client can use) and MSG_WELCOME (what the server
@@ -52,6 +54,7 @@ enum Capability
 {
     CAP_NONE = 0,
     CAP_FUNCTIONAL    = 1u << 24,  // MSG_FUNCTIONAL
+    CAP_COVER_POSE    = 1u << 26,  // MSG_COVER_POSE
     CAP_HANDLING      = 1u << 25   // this side applies enginePowerDelay, enginePowerRampUp and ignoreParentRotation
 };
 
@@ -95,6 +98,8 @@ std::vector<int> serverPeers(unsigned int capability);
 // Sends one encoded vehicle state to a connection that announced CAP_FUNCTIONAL. The caller decides who may
 // know what (FunctionalNet.h, Book).
 void serverSendFunctional(int connectionId, const void* state, unsigned int size);
+// The same for CAP_COVER_POSE.
+void serverSendCoverPoses(int connectionId, const void* poses, unsigned int size);
 
 // Sends a new welcome to every handshaked connection whose announced capabilities no longer match.
 void serverCapabilitiesChanged();

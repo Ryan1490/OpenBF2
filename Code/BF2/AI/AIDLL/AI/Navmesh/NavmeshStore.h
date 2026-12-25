@@ -28,6 +28,7 @@ struct NavmeshRoom
         float cost;                     // of what lies between, in metres walked
         bool wet;                       // it leads into the water
         bool back, walkedBack;          // another leads back, and one without a ladder or a jump
+        short far = -1;                 // the way it is, by its number, when that is too long for the mesh itself
     };
     Vec3 middle;
     float area;                         // square metres
@@ -118,6 +119,9 @@ public:
     // How a way lies: 0 not at all (no floor at one of its ends, or they are more than a square apart), 1 from its start
     // alone, 2 both ways.
     int laid(std::size_t join) const { return m_laid[join].ways; }
+    // Detour joins a square to the ones around it. A line spans more: the rooms alone know it, and a search goes over the
+    // polygons before it and after it. Where such a way starts and ends; false for one that Detour knows.
+    bool isFar(std::size_t join, NavmeshSpot& from, NavmeshSpot& to) const;
     // Whether they lie in the same square or in two side by side: no way is longer.
     bool areNeighbours(const Vec3& a, const Vec3& b) const;
     // Lays the ways over the squares that changed, makes their rooms and those of their neighbours, then the zones.
@@ -143,6 +147,8 @@ public:
     bool findFloor(const Vec3& at, float reach, float up, float down, NavmeshSpot& out) const;
     // The nearest water: on this coast, or on any (-1).
     bool findWater(const Vec3& at, float reach, float up, float down, int coast, NavmeshSpot& out) const;
+    // Where a wall ends or turns away: beside each such corner a place on either side of it, half a metre from it along the wall.
+    void corners(const Vec3& at, float reach, float up, float down, std::vector<Vec3>& out) const;
     // The zones somebody gets to from that one by ways nobody comes back, never through the water.
     std::vector<int> beyond(int zone) const;
     // The zones within reach of a place, the nearest first.
@@ -169,6 +175,8 @@ private:
     {
         int ways;
         Vec3 from, to;                                  // on the mesh
+        bool far;
+        dtPolyRef starts, ends;                         // of a far one
     };
     const dtMeshTile* tileAt(int square) const;
     int squareAt(const Vec3& at) const;                 // -1 beyond the map
@@ -188,6 +196,7 @@ private:
     NavmeshGrid m_grid;
     int m_tiles;
     std::vector<Square> m_squares;
+    std::vector<unsigned int> m_farFrom;                // the squares with a door to somewhere far off
     std::vector<unsigned int> m_changed;
     std::vector<NavmeshJoin> m_joins;
     std::vector<Laid> m_laid;                           // one to a join

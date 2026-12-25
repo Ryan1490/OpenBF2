@@ -240,6 +240,21 @@ void NavmeshSystem::climbs(int ladder, bool up, bool good)
             there.foot.y, there.top.y, up ? "from its foot" : "from its top");
 }
 
+int NavmeshSystem::hang(const std::vector<NavmeshJoin>& ways)
+{
+    if (!m_ready)
+        return 0;
+    const Clock::time_point start = Clock::now();
+    m_hung = ways;
+    layWays();
+    const NavmeshStore& store = m_stores[BodySoldier];
+    int laid = 0;
+    for (std::size_t i = store.joins().size() - ways.size(); i < store.joins().size(); ++i)
+        laid += store.laid(i) > 0;
+    say("%u ropes and lines hang, %d of them are ways now, laid in %.2f ms", static_cast<unsigned int>(ways.size()), laid, secondsSince(start) * 1000.0);
+    return laid;
+}
+
 void NavmeshSystem::leaps(const Vec3& from, const Vec3& down, bool good)
 {
     if (!m_ready)

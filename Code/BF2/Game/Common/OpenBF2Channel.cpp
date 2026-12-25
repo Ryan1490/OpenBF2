@@ -8,6 +8,7 @@
 #include "../IGame.h"
 #include "../IGameLogic.h"                             // isServer
 #include "../Objects/IPlayer.h"
+#include "../Objects/Game/CoverPose.h"
 #include "../../Scene/Object/PlayerManager.h"
 #include "../../Core/EventManager.h"
 #include "../../Core/System.h"                         // the welcome timeout clock
@@ -26,7 +27,7 @@ static_assert(sizeof(Handshake) == 12, "Handshake is a 12-byte wire payload");
 
 namespace {
 
-const unsigned int kOurCapabilities = CAP_FUNCTIONAL | CAP_HANDLING;
+const unsigned int kOurCapabilities = CAP_FUNCTIONAL | CAP_HANDLING | CAP_COVER_POSE;
 
 // Reads a handshake from a received 52-byte event buffer. False for a foreign layout.
 bool readHandshake(const void* payload, Handshake& out)
@@ -89,6 +90,7 @@ void serverHandleHello(int connectionId, const void* payload)
     peer.announcedCapabilities = serverCapabilities();
     sendHandshake(static_cast<unsigned int>(connectionId), MSG_WELCOME, peer.announcedCapabilities, false);
     world::functional::forgetPlayer(connectionId);    // his game starts from nothing: the damaged vehicles around him tell him again
+    coverpose::forgetPeer(connectionId);
 }
 
 // The server's category 7 listener. Only MSG_HELLO is meant for it; everything else is ignored.
@@ -139,6 +141,8 @@ public:
             clientHandleWelcome(userData);
         else if (id == MSG_FUNCTIONAL)
             world::functional::receive(userData);
+        else if (id == MSG_COVER_POSE)
+            coverpose::receive(userData);
     }
 };
 
@@ -170,6 +174,7 @@ void serverForgetConnection(int connectionId)
 {
     peers().erase(connectionId);
     world::functional::forgetPlayer(connectionId);    // the next one gets this number
+    coverpose::forgetPeer(connectionId);
 }
 
 unsigned int serverClientCapabilities(int connectionId)
@@ -192,15 +197,29 @@ std::vector<int> serverPeers(unsigned int capability)
     return found;
 }
 
-void serverSendFunctional(int connectionId, const void* state, unsigned int size)
+namespace {
+
+void serverSend(int connectionId, MessageType type, Capability capability, const void* state, unsigned int size)
 {
     if (!game || !state || size > sizeof(PostRemoteEvent().m_payload)
-        || !(serverClientCapabilities(connectionId) & CAP_FUNCTIONAL))
+        || !(serverClientCapabilities(connectionId) & capability))
         return;
     unsigned char copy[sizeof(PostRemoteEvent().m_payload)];   // PostRemoteEvent takes a non-const payload
     std::memcpy(copy, state, size);
     game->sendGameEventIfConnected(static_cast<unsigned int>(connectionId),
-                                   new PostRemoteEvent(kCategory, static_cast<unsigned int>(MSG_FUNCTIONAL), false, copy, size, 0.0f));
+                                   new PostRemoteEvent(kCategory, static_cast<unsigned int>(type), false, copy, size, 0.0f));
+}
+
+} // namespace
+
+void serverSendFunctional(int connectionId, const void* state, unsigned int size)
+{
+    serverSend(connectionId, MSG_FUNCTIONAL, CAP_FUNCTIONAL, state, size);
+}
+
+void serverSendCoverPoses(int connectionId, const void* poses, unsigned int size)
+{
+    serverSend(connectionId, MSG_COVER_POSE, CAP_COVER_POSE, poses, size);
 }
 
 void serverCapabilitiesChanged()
@@ -256,6 +275,7 @@ void clientHandleWelcome(const void* payload)
 void clientReset()
 {
     world::functional::forgetServer();
+    coverpose::forgetAll();
     ClientState& c = client();
     c.state          = CLIENT_NOT_CONNECTED;
     c.helloTime      = 0.0;

@@ -143,6 +143,7 @@ protected:
     std::vector<Home> m_homes;                  // the flags, the spawn points and the craft of the running layer
     std::vector<Vec3> m_apart;                  // but not the spawn points on a place no way leads away from, when their flag has others
     std::vector<NavmeshJoin> m_leaps;
+    std::vector<NavmeshJoin> m_hung;            // the ropes and lines somebody has thrown, docs/bot-soldiers.md
     std::vector<NavmeshProblem> m_problems;
 
     struct Count { int there, came, went; };

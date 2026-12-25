@@ -138,7 +138,8 @@ may be the reason. Zones that water joins share a coast: the report says where t
    neither. Each kind of thing has a setting of its own: `Flags`, `Guns`, `Destructibles`, `Things`, `Parked`, `Wrecks`.
 4. **Moving frames**: each point of a way says what carries it (`WayPoint::frame`) and how it is reached
    (`WayPoint::crossing`: walk, jump, fall, ladder, swim, door, lift, board, rope, zipline, leap). Today the world is the only
-   frame, and walk, fall, ladder, swim and leap are the only crossings there are; and jump, where a line by hand says so.
+   frame, and walk, fall, ladder, swim and leap are the only crossings there are; jump, where a line by hand says so; and rope
+   and zipline, as long as one hangs there.
 
 ## Ways
 
@@ -147,7 +148,8 @@ Searches run on `SearchThreads` threads. Whoever asks is answered two frames lat
 again with the same seed stays the same game. `SearchesPerFrame` bounds what one frame hands out.
 
 Costs: a metre crouched counts for two, one along a drop or on slippery ground for three, one swum for four; a ladder is
-climbed at a quarter of his pace. Ways keep 25 cm wider round corners where there is room.
+climbed at a quarter of his pace; a rope is quicker than a ladder of that height, a zipline counts for its length and 8 m.
+Ways keep 25 cm wider round corners where there is room.
 
 An end of a ladder that nobody gets onto four times running is left out for a minute, the next time for two, up to eight:
 what stands in the way may be gone by then.
@@ -179,6 +181,11 @@ cluster to another holds for three seconds, for every vehicle of that kind. `Leg
   others or with his eyes on something else, he takes another place. On it he is steered until the engine lets him off. Who
   brushed against a ladder gets off again. One whose foot is in the water leads out of it, and into it. Those a level has put
   down by themselves count like those of its buildings, those it has switched off (`Object.disableChildren`) do not.
+- **Ropes and ziplines**: one that somebody hangs during the game is a way from its one end to the other until it is gone, up a
+  rope and down a line, never the other way round, for the men of both sides who know of it. Nothing of it is kept with the
+  level. Who hangs one, and who goes after whom: [bot-soldiers.md](bot-soldiers.md).
+- **Corners**: `NavmeshStore::corners` gives the ends of walls round a point, with the side that is hidden: the brain weighs them
+  as places to lean out from. Nothing of it is kept either.
 - **Off the edge**: where no stairs and no ladder lead down from a place, a roof he came down on by parachute say, his way
   goes on over its edge (`NavmeshLeaps.cpp`). When the level is loaded the edges of all such places are looked at, which
   takes 0.1 to 0.2 s: a run of up to 3 m, over a wall of 0.9 m at most, then the fall itself, step by step, with nothing in
@@ -397,7 +404,6 @@ stretches driven by the tanks: 61 looked for, 2 of them lead nowhere; 1.42 ms ea
   way; ladders that begin above his head (the tank lorries of Road Rage).
 - What the danger of a place adds to its cost.
 - Meshes carried by something that moves.
-- Ropes and ziplines: they have their place in the format, nobody goes there.
 - Getting a vehicle out that stands across a lane hardly wider than itself: to the mesh a steep bank is as good as a wall, and it
   finds no move that does not stick deeper into it. It is left after some twenty seconds (seven times in 102 games of ten minutes).
 - A vehicle that stands in the only lane wide enough for another size cuts the mesh of that size in two. Navmesh.log says "no way to",

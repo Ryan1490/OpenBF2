@@ -809,7 +809,15 @@ bool GameLogicExplosion::serverHandleExplosion(
     // [CHOSEN, not recovered] docs/bot-brain.md: bots notice what bursts close to them.
     if (ai::IBFCollisionHandler* const bots =
             static_cast<ai::IBFCollisionHandler*>(ai::CommonSingletonServer::m_iBFCollisionHandler))
+    {
         bots->handleExplosion(position, radius);
+        // docs/bot-soldiers.md: what blinds a player blinds a bot, as long and as far off.
+        GenericProjectile* const flash = sourceProjectile ? projectileFromObject(sourceProjectile) : 0;
+        if (flash && flash->getExplosionType() == 1)
+            bots->handleFlash(position, flash->getExplosionRadius(),
+                              flash->getFlashbangBillboardMinHoldTime() + 0.4f * flash->getFlashbangBillboardMinHealTime(),
+                              flash->getFlashbangBillboardMaxHoldTime() + 0.4f * flash->getFlashbangBillboardMaxHealTime());
+    }
     if (material != -1)
     {
         handleExplosion(position, radius, material, damage, player, ignoredArmor, team,

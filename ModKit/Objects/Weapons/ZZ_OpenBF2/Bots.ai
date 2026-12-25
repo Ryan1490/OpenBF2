@@ -1,0 +1,97 @@
+rem What bots do with the weapons that the game of 2005 has no use for, or none for bots. With aiSettings.botSystem Advanced in ai/AIDefault.ai.
+rem Folders are read in the order of their names: this one comes after those of the weapons. A line about something that this mod does not have changes nothing.
+rem What each kind does, and what else can be set: docs/bot-soldiers.md. Take a line out, and that is again as it was in 2005.
+
+rem A charge: on a vehicle, or hidden where they expect somebody
+weaponTemplate.active C4_AI
+weaponTemplate.weaponType C4
+
+rem A grenade that blinds: before they go in. Tear gas: to drive somebody out
+weaponTemplate.active nshgr_flashbang_AI
+weaponTemplate.weaponType Flash
+weaponTemplate.active sasrif_teargas_AI
+weaponTemplate.weaponType TearGas
+
+rem Machine guns keep the heads of the others down longer
+weaponTemplate.active uslmg_m249sawAI
+weaponTemplate.weaponType Support
+weaponTemplate.active rulmg_pkmAI
+weaponTemplate.weaponType Support
+weaponTemplate.active RuLMG_RPK74
+weaponTemplate.weaponType Support
+weaponTemplate.active ChLMG_Type95
+weaponTemplate.weaponType Support
+
+rem Mines: the game has no line at all for bots here
+weaponTemplate.create at_mine_openbf2_ai
+weaponTemplate.weaponType MineAT
+weaponTemplate.indirect 0
+weaponTemplate.minRange 0.0
+weaponTemplate.maxRange 8.0
+weaponTemplate.setStrength Infantry 0.0
+weaponTemplate.setStrength LightArmour 0.0
+weaponTemplate.setStrength HeavyArmour 0.0
+weaponTemplate.setStrength NavalArmour 0.0
+weaponTemplate.setStrength Helicopter 0.0
+weaponTemplate.setStrength AirPlane 0.0
+
+weaponTemplate.create claymore_openbf2_ai
+weaponTemplate.weaponType MineAP
+weaponTemplate.indirect 0
+weaponTemplate.minRange 0.0
+weaponTemplate.maxRange 8.0
+weaponTemplate.setStrength Infantry 0.0
+weaponTemplate.setStrength LightArmour 0.0
+weaponTemplate.setStrength HeavyArmour 0.0
+weaponTemplate.setStrength NavalArmour 0.0
+weaponTemplate.setStrength Helicopter 0.0
+weaponTemplate.setStrength AirPlane 0.0
+
+rem Glasses: while it is quiet he looks far with them and reports whom he sees
+weaponTemplate.create simrad_openbf2_ai
+weaponTemplate.weaponType Binoculars
+weaponTemplate.indirect 0
+weaponTemplate.minRange 0.0
+weaponTemplate.maxRange 300.0
+weaponTemplate.setStrength Infantry 0.0
+weaponTemplate.setStrength LightArmour 0.0
+weaponTemplate.setStrength HeavyArmour 0.0
+weaponTemplate.setStrength NavalArmour 0.0
+weaponTemplate.setStrength Helicopter 0.0
+weaponTemplate.setStrength AirPlane 0.0
+
+rem Up to a roof, and down from it
+weaponTemplate.create grapple_openbf2_ai
+weaponTemplate.weaponType Grapple
+weaponTemplate.indirect 0
+weaponTemplate.minRange 0.0
+weaponTemplate.maxRange 12.0
+weaponTemplate.setStrength Infantry 0.0
+weaponTemplate.setStrength LightArmour 0.0
+weaponTemplate.setStrength HeavyArmour 0.0
+weaponTemplate.setStrength NavalArmour 0.0
+weaponTemplate.setStrength Helicopter 0.0
+weaponTemplate.setStrength AirPlane 0.0
+
+weaponTemplate.create zipline_openbf2_ai
+weaponTemplate.weaponType Zipline
+weaponTemplate.indirect 0
+weaponTemplate.minRange 0.0
+weaponTemplate.maxRange 150.0
+weaponTemplate.setStrength Infantry 0.0
+weaponTemplate.setStrength LightArmour 0.0
+weaponTemplate.setStrength HeavyArmour 0.0
+weaponTemplate.setStrength NavalArmour 0.0
+weaponTemplate.setStrength Helicopter 0.0
+weaponTemplate.setStrength AirPlane 0.0
+
+ObjectTemplate.activeSafe GenericFireArm at_mine
+ObjectTemplate.aiTemplate at_mine_openbf2_ai
+ObjectTemplate.activeSafe GenericFireArm usmin_claymore
+ObjectTemplate.aiTemplate claymore_openbf2_ai
+ObjectTemplate.activeSafe GenericFireArm simrad
+ObjectTemplate.aiTemplate simrad_openbf2_ai
+ObjectTemplate.activeSafe GenericFireArm nsrif_grapplinghook
+ObjectTemplate.aiTemplate grapple_openbf2_ai
+ObjectTemplate.activeSafe GenericFireArm nsrif_crossbow
+ObjectTemplate.aiTemplate zipline_openbf2_ai

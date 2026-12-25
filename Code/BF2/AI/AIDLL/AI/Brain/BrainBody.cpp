@@ -231,6 +231,8 @@ public:
             bot->getInput()->setInput(io::PIAltFire, 0.0f);
         }
         m_works = works;
+        if (!works)
+            pullsTrigger(bot);
         return true;
     }
     virtual BAPStatementType getId() const { return BAPSTChangeWeapon; }

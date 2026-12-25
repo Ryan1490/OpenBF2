@@ -161,6 +161,14 @@ void reportPlacedMine(world::IObject* object, unsigned int objectId)
                       object->getAbsoluteTransformation(), 7.5f);
 }
 
+// [CHOSEN, not recovered] Whether somebody who comes near sets it off (detonation.triggerType, triggerRadius): a mine.
+bool setsItselfOff(world::IObject* object)
+{
+    world::IProjectileDetonationComp* const detonation = static_cast<world::IProjectileDetonationComp*>(
+        object->queryComponent(world::IID_IProjectileDetonationComp, world::IID_IProjectileDetonationComp));
+    return detonation && detonation->getRadiusTriggerType() != 0;
+}
+
 // GenericProjectile is IProjectileObject's only implementor (see world::projectileOwner in
 // GenericProjectile.cpp); the typed downcast is the retail subtable dispatch minus the thunk.
 inline world::GenericProjectile* asGenericProjectile(world::IProjectileObject* projectile)
@@ -255,7 +263,9 @@ int BFCollisionHandler::handleProjectileTimeout(world::IProjectileObject* projec
         const unsigned int objectId = owner->getObjectId();
         bool sticky = false;
         const world::IObjectTemplate* const objectTemplate = owner->getTemplate();
-        if (objectTemplate && objectTemplate->getComponentFromClassID(world::CID_StickyCollisionCompTemplate))   // +0x60
+        // [CHOSEN, not recovered] docs/retail-fixes.md: Weapons say what bots use them for. Retail forgets the C4 of a bot when
+        // any sticky round of his is gone, a mine too: only one that no mine sensor sets off counts.
+        if (objectTemplate && objectTemplate->getComponentFromClassID(world::CID_StickyCollisionCompTemplate) && !setsItselfOff(owner))   // +0x60
             sticky = true;
         const Vec3& position = owner->getAbsolutePosition();
         checkPointer(static_cast<IAICollisionHandler*>(CommonSingletonServer::m_iAICollisionHandler))
@@ -373,6 +383,14 @@ void BFCollisionHandler::handleExplosion(const Vec3& at, float radius)
     IAICollisionHandler* const ai = static_cast<IAICollisionHandler*>(CommonSingletonServer::m_iAICollisionHandler);
     if (ai)
         ai->handleExplosion(at, radius);
+}
+
+// [CHOSEN, not recovered] docs/bot-soldiers.md: a flash, with the seconds it blinds a player at its edge and in its middle.
+void BFCollisionHandler::handleFlash(const Vec3& at, float radius, float shortest, float longest)
+{
+    IAICollisionHandler* const ai = static_cast<IAICollisionHandler*>(CommonSingletonServer::m_iAICollisionHandler);
+    if (ai)
+        ai->handleFlash(at, radius, shortest, longest);
 }
 
 // handleExplosionDamage - bf2 0x83FE180, 651 B: GameLogicExplosion's queued damage. It compiles to

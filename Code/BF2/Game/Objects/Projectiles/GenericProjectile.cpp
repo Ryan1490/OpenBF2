@@ -75,6 +75,13 @@ extern IBase* materialManager;      // ds:0x8AD2820, defined in Core/Globals.cpp
 
 namespace {
 
+// [CHOSEN, not recovered] docs/bot-soldiers.md: what the game takes for tear gas (determineExplosionType) makes a cloud of it.
+smoke::Settings cloudOf(smoke::Settings settings, int explosionType)
+{
+    settings.gas = settings.gas || explosionType == 3;
+    return settings;
+}
+
 float unitRandom(Random& random)
 {
     const unsigned int raw = ((random.getRaw() >> 7) | 1u) + 1u;
@@ -590,7 +597,7 @@ void GenericProjectile::resetProjectile(bool a2)
         // [CHOSEN, not recovered] docs/retail-fixes.md: Smoke hides from bots.
         smoke::leave(this, &getAbsolutePosition());
         if (m_template->smoke.fromImpact && gameLogic->isServer() && !getLocalPredict())
-            smoke::burst(getAbsolutePosition(), m_template->smoke);
+            smoke::burst(getAbsolutePosition(), cloudOf(m_template->smoke, m_explosionType));
     }
 
     if (m_template->m_addToProjectileList)
@@ -1535,7 +1542,7 @@ void GenericProjectile::activate()
         updateFlags(0x800u, 0);
     // Smoke hides from bots. The server runs them; the client's predicted copy has no say.
     if (m_template->smoke.used() && !m_template->smoke.fromImpact && gameLogic->isServer() && !getLocalPredict())
-        smoke::follow(this, m_template->smoke);
+        smoke::follow(this, cloudOf(m_template->smoke, m_explosionType));
 }
 
 // . Every child receives message 68 and then message 0 before the walk

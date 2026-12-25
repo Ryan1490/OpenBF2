@@ -239,7 +239,7 @@ int AICollisionHandler::victimUpdate(int victimPlayerId, int, const Vec3& positi
                                             true, bfTimer()->getGameTime(), 1.0f);  // +0xD4
     bot->event_projectile(fire, handle);                                            // +0x16C
     brain::observeShot(bot, true);
-    brain::shotNear(bot, 0.0f, shooter->getPosition(), true);   // [CHOSEN, not recovered] docs/bot-brain.md
+    brain::shotNear(bot, 0.0f, shooter->getPosition(), true, brain::weightOf(shooter));     // [CHOSEN, not recovered] docs/bot-brain.md
     return 1;
 }
 
@@ -290,6 +290,11 @@ void AICollisionHandler::handleExplosion(const Vec3& position, float radius)
 {
     brain::explosion(position, radius);
     brain::observeBlast(position, radius);
+}
+
+void AICollisionHandler::handleFlash(const Vec3& at, float radius, float shortest, float longest)
+{
+    brain::flash(at, radius, shortest, longest);
 }
 
 void AICollisionHandler::checkIfGrenade(Bot* bot, IAIObject* projectile, const Vec3& position)
@@ -366,6 +371,7 @@ void AICollisionHandler::updateBotsOnProjectile(IAIObject* projectile, const Vec
     const Vec3& origin = projectile->getPosition();                                 // +0xD4
     const int side = projectile->getSide();                                         // +0x12C
     IBotManager* const bots = IBotManager::instance;
+    float weight = -1.0f;                                       // [CHOSEN, not recovered] docs/bot-soldiers.md
     for (unsigned int i = 0; i < static_cast<unsigned int>(bots->getBotCount()); ++i)   // +0x08
     {
         Bot* const bot = bots->getBot(i);                                           // +0x14
@@ -383,7 +389,8 @@ void AICollisionHandler::updateBotsOnProjectile(IAIObject* projectile, const Vec
         if (!(miss < 10.0f))
             continue;
         brain::observeShot(bot, false);
-        brain::shotNear(bot, miss, origin, false);              // [CHOSEN, not recovered] docs/bot-brain.md
+        weight = weight < 0.0f ? brain::weightOf(projectile) : weight;
+        brain::shotNear(bot, miss, origin, false, weight);      // [CHOSEN, not recovered] docs/bot-brain.md
         Information* const info = informationManager->getInformation(
             projectile->forceGetInformation(bot->getSide(), true));                // +0xB4
         info->setTime(bfTimer()->getGameTime());
