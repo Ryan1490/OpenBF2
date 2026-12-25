@@ -40,7 +40,9 @@
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../Scene/Object/PlayerManager.h"
 #include "../../Core/ClassManager.h"
+#include "../../Core/SettingsRepostitory.h"
 #include "../../Core/SmartItf.h"
+#include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Geom/XpLightManager.h"
 
 #include <algorithm>
@@ -140,7 +142,9 @@ struct New
     BF2_HUD_NEW(BF2_HUD_ONE)
 #undef BF2_HUD_ONE
     std::string keptAlert, keptCamera, keptWatched;
+    std::string keptLanguage = "english";
     const char* WatchedName = "";
+    const char* Language = "english";
     const char* AlertText = "";
     const char* ScreenCamera = "";
     struct Mate
@@ -554,6 +558,7 @@ void beginValues(HudInformationLayer& layer)
     four("AlertText", &s_new.AlertText, "its words");
     four("ScreenCamera", &s_new.ScreenCamera, "the camera that the screen before him shows");
     four("WatchedName", &s_new.WatchedName, "the name of the one through whose eyes he looks");
+    four("Language", &s_new.Language, "the language of the player in small letters, english or french for example: for words that a HUD has itself");
     for (int i = 0; i < kMates; ++i)
     {
         const std::string name = "Mate" + std::to_string(i + 1);
@@ -742,6 +747,24 @@ void readLight(double now)
         s_new.SkyLight = (std::max)(0.0f, (std::min)(1.0f, 0.65f * of(lights->getSunColor()) + 0.55f * of(lights->getSkyColor())));
 }
 
+// That of our pages when he has chosen one for them, else that of the game.
+void readLanguage(double now)
+{
+    static double s_read = -1.0;
+    if (s_read >= 0.0 && now >= s_read && now - s_read < 2.0)
+        return;
+    s_read = now;
+    static const int s_setting = graphics::settingNamed("page.language");
+    std::string      language = s_setting < 0 ? std::string("game") : graphics::value(s_setting);
+    if (language == "game" || language.empty())
+        language = hfe::settings ? hfe::settings->stringGet("GSLanguage", "English") : std::string("English");
+    for (char& letter : language)
+        letter = static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
+    if (language != s_new.keptLanguage)
+        s_new.keptLanguage = language;
+    s_new.Language = s_new.keptLanguage.c_str();
+}
+
 void readValues(float delta, const Clock& clock, Events& events)
 {
     if (!s_layer)
@@ -758,6 +781,7 @@ void readValues(float delta, const Clock& clock, Events& events)
     if (other)
         self = other;
     readLight(clock.now);
+    readLanguage(clock.now);
     const int status = gameLogic ? gameLogic->getGameStatus() : -1;
     if (s_last.status != status)
     {

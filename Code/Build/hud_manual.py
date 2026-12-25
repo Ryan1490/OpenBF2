@@ -54,10 +54,10 @@ def variables():
     kinds = {'bool': 'true or false', 'int': 'whole number', 'float': 'number'}
     out = ['| Variable | Kind | What it is |', '|---|---|---|']
     out += ['| `%s` | %s | %s |' % (n, kinds[k], cell(a)) for k, n, a in re.findall(r'ONE\((\w+), (\w+), "((?:[^"\\]|\\.)*)"\)', text)]
-    many = {m[0]: m[1] for m in re.findall(r'const int [^;]*?\bk(\w+) = (\d+)', text)}
-    many = dict(re.findall(r'\bk(Mates|Seats|Weapons|Flags|Contacts|Marks) = (\d+)', text))
+    many = dict(re.findall(r'\bk(Mates|Seats|Weapons|Flags|Contacts|Marks|Visions) = (\d+)', text))
     calls = {'one': 'true or false', 'two': 'whole number', 'three': 'number', 'four': 'words', 'five': 'words'}
-    for block in re.finditer(r'for \(int i = 0; i < k(Mates|Seats|Weapons|Flags|Contacts|Marks); \+\+i\)\s*\{\s*const std::string name = "(\w+)" \+ std::to_string\(i \+ 1\);(.*?)\n    \}', text, re.S):
+    out += ['| `%s` | %s | %s |' % (n, calls[c], cell(w)) for c, n, w in re.findall(r'\n    (one|two|three|four|five)\("(\w+)", &[\w.]+, "((?:[^"\\]|\\.)*)"', text)]
+    for block in re.finditer(r'for \(int i = 0; i < k(Mates|Seats|Weapons|Flags|Contacts|Marks|Visions); \+\+i\)\s*\{\s*const std::string name = "(\w+)" \+ std::to_string\(i \+ 1\);(.*?)\n    \}', text, re.S):
         for call, name, about in re.findall(r'(one|two|three|four|five)\(name \+ "(\w+)", &[\w.]+, "([^"]*)"', block[3]):
             about = about.replace(' number ', ' of that number').rstrip() if about.endswith(' number ') else about
             out.append('| `%s1%s` to `%s%s%s` | %s | %s |' % (block[2], name, block[2], many[block[1]], name, calls[call], cell(about)))

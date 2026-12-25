@@ -153,13 +153,13 @@ hudBuilder.createColor ExDark 0 0 0 0.55
 hudBuilder.createTextNode IngameHud ExVision 0 70 240 20
 hudBuilder.setNodeAnchor center bottom
 hudBuilder.setNodeShowIf "VisionShow && VisionMode > 0"
-hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 1
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
 hudBuilder.setTextNodeText "{VisionMode == 1 ? 'NIGHT' : VisionMode == 4 ? 'FUSION' : 'THERMAL'}  {VisionBattery:%d} %"
 hudBuilder.beginModel ExWay Width=92 Height=22
 hudBuilder.createPanelNode $Name ${Name}Back 0 0 92 22 6
 hudBuilder.setNodeValue Color "${Item}Pointed ? ExWarning : ExDark"
 hudBuilder.createTextNode $Name ${Name}Text 0 4 92 16
-hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:12 1
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:12 0
 hudBuilder.setTextNodeText "{${Item}Kind == 0 ? 'DAY' : ${Item}Kind == 1 ? 'NIGHT' : ${Item}Kind == 4 ? 'FUSION' : 'THERMAL'}  {${Item}Key}"
 hudBuilder.setNodeValue Alpha "${Item}On ? 1 : 0.7"
 hudBuilder.endModel
@@ -174,7 +174,7 @@ hudBuilder.createTransformNode IngameHud ExMissile 0 110 160 30
 hudBuilder.setNodeAnchor center top
 hudBuilder.setNodeShowIf "MissileComing"
 hudBuilder.createTextNode ExMissile ExMissileText 0 0 160 24
-hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:18 1
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:18 0
 hudBuilder.setTextNodeText "MISSILE  {MissileDistance:%d} m"
 hudBuilder.setNodeValue Color "blink(0.7 - 0.55 * MissileNear) ? ExWarning : White"
 hudBuilder.createRingNode IngameHud ExMissileFrame 14 14 13 1.6
@@ -189,7 +189,7 @@ hudBuilder.beginModel ExMark Item=Mark1 Width=24 Height=24
 hudBuilder.createRingNode $Name ${Name}Ring 12 12 7 2
 hudBuilder.setNodeValue Color "${Item}Kind == 1 ? ExWarning : Yellow"
 hudBuilder.createTextNode $Name ${Name}Text -30 24 84 12
-hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 1
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 0
 hudBuilder.setTextNodeText "{${Item}Name}  {${Item}Distance:%d} m"
 hudBuilder.endModel
 hudBuilder.createModelNode IngameHud ExMarkA ExMark Item=Mark1
@@ -203,7 +203,7 @@ hudBuilder.createRingNode $Name ${Name}Ring 11 11 10 1
 hudBuilder.setNodeValue Color "ExEnemy"
 hudBuilder.setNodeValue Alpha "clamp(1.2 - ${Item}Age / 4, 0.1, 1)"
 hudBuilder.createTextNode $Name ${Name}Text -20 23 62 12
-hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 1
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 0
 hudBuilder.setTextNodeText "{${Item}Distance / 1000:%.1f} km"
 hudBuilder.endModel
 hudBuilder.createModelNode IngameHud ExContactA ExContact Item=Contact1
@@ -223,7 +223,7 @@ hudBuilder.createLineNode ExGlass ExGlassRight 38 30 60 30 1.4
 hudBuilder.createTextNode IngameHud ExHelmet 0 60 200 16
 hudBuilder.setNodeAnchor center middle
 hudBuilder.setNodeShowIf "InVehicle && LookAway > 25 && VehicleSpeed > 25"
-hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:12 1
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:12 0
 hudBuilder.setTextNodeText "{VehicleSpeed * 3.6:%d} km/h   {VehicleAltitude:%d} m"
 
 rem 12. When he is hit (openbf2.combat.hurts 1). Take the "rem" away; the player can turn the shaking down.

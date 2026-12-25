@@ -512,6 +512,10 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `AlertGravity` | whole number | how grave the one is that is shown |
 | `AlertColor` | whole number | its colour, for setNodeValue Color |
 | `AlertCount` | whole number | how many are true at once |
+| `AlertText` | words | its words |
+| `ScreenCamera` | words | the camera that the screen before him shows |
+| `WatchedName` | words | the name of the one through whose eyes he looks |
+| `Language` | words | the language of the player in small letters, english or french for example: for words that a HUD has itself |
 | `Mate1Show` to `Mate5Show` | true or false | there is a man of that number |
 | `Mate1Alive` to `Mate5Alive` | true or false | he is in the game |
 | `Mate1Down` to `Mate5Down` | true or false | he lies there and can be helped |
@@ -540,6 +544,11 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `Mark1Bearing` to `Mark8Bearing` | number | degrees to it: 0 before him, 90 to the right |
 | `Mark1Age` to `Mark8Age` | number | seconds that it is there |
 | `Mark1Name` to `Mark8Name` | words | who points at it |
+| `Vision1Show` to `Vision9Show` | true or false | there is a way to see of that of that number |
+| `Vision1Kind` to `Vision9Kind` | whole number | 0 as ever, 1 night, 2 thermal, 3 thermal with warm black, 4 both |
+| `Vision1On` to `Vision9On` | true or false | he sees by it |
+| `Vision1Pointed` to `Vision9Pointed` | true or false | he points at it on the wheel |
+| `Vision1Key` to `Vision9Key` | words | the key that the player has chosen for it, or nothing |
 | `Flag1Show` to `Flag16Show` | true or false | the level has a flag of that number |
 | `Flag1Side` to `Flag16Side` | whole number | 0 nobody's, 1 his side's, 2 the other's |
 | `Flag1Distance` to `Flag16Distance` | number | metres to it |

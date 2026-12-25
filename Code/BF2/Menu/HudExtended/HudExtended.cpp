@@ -1435,27 +1435,32 @@ void collectCorners(meme::Node* root)
     }
 }
 
+// The menu of the game has several places that a HUD hangs in: a mod of 2005 has its health and its ammunition at the corners, its messages beside, and the rest in IngameHud.
+const char* const kRoots[] = { "IngameHud", "VehicleHuds", "Chat", "BottomLeftAnimateHud", "BottomLeftStaticHud", "BottomRightAnimateHud", "BottomRightStaticHud", "TopLayerHud" };
+
 // Over all that the files have made, once they are read; and what he feels, where all of the HUD is.
 void beginBlows()
 {
-    if (s.veils[static_cast<int>(Veil::Sway)] || seenByPlayer() != 1.0 || larger() != 1.0 || forEyes())
-    {
-        Part* const all = s.parts.of(s.system, "IngameHud");
-        if (all && !all->whole)
+    if (s.veils[static_cast<int>(Veil::Sway)] || seenByPlayer() != 1.0 || larger() != 1.0 || forEyes() || s.blows.any())
+        for (const char* const root : kRoots)
         {
-            all->whole = s.unsettled = true;
-            ++s.said;                                        // his own wish, without a line of the mod
+            Part* const all = s.parts.of(s.system, root);
+            if (all && !all->whole)
+            {
+                all->whole = s.unsettled = true;
+                ++s.said;                                    // his own wish, without a line of the mod
+            }
         }
-    }
     if (larger() != 1.0 && !s.cornered)
-        if (meme::Node* const root = as<meme::Node>(s.system->findNamedObject("IngameHud")))
-        {
-            s.cornered = true;
-            s.corners.clear();
-            s.opened.clear();
-            s.single.clear();
-            collectCorners(root);
-        }
+    {
+        s.cornered = true;
+        s.corners.clear();
+        s.opened.clear();
+        s.single.clear();
+        for (const char* const name : kRoots)
+            if (meme::Node* const root = as<meme::Node>(s.system->findNamedObject(name)))
+                collectCorners(root);
+    }
     if (!s.blows.any() || s_overlay)
         return;
     Part* const all = s.parts.of(s.system, "IngameHud");
@@ -1893,9 +1898,10 @@ void lookWhereItStands(meme::Node* node, const meme::Rect& bounds, bool onThing)
             s.single.insert(node);
     }
     covers = covers && !s.single.count(node);
-    s.grows = !covers && (std::fabs(x) > 0.2f * wide || std::fabs(y) > 0.27f * high);
+    const bool tall = bounds.height >= 0.6f * high;                 // a list of messages: it begins at its top
+    s.grows = !covers && (std::fabs(x) > 0.2f * wide || std::fabs(y) > 0.27f * high || (tall && bounds.width < 0.55f * wide && bounds.x - all.left < 0.15f * wide));
     s.growX = x < -0.17f * wide ? all.left : x > 0.17f * wide ? all.right : 0.0f;
-    s.growY = y < -0.17f * high ? all.top : y > 0.17f * high ? all.bottom : 0.0f;
+    s.growY = tall || y < -0.17f * high ? all.top : y > 0.17f * high ? all.bottom : 0.0f;
     static const char* const s_trace = std::getenv("OPENBF2_HUD_TRACE");                                            // [TEMP]
     static int               s_told = 0;                                                                            // [TEMP]
     if (s_trace && s_told < 900 && ++s_told)                                                                        // [TEMP]
