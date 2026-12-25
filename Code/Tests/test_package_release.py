@@ -38,9 +38,9 @@ MACHINES = {"x86": 0x014C, "x64": 0x8664}
 # would notice a package that lacks it.
 MENU_PAGES = SOURCE / "Code/BF2/Menu/Modern/pages"
 ENGINE_FILES = {
-    "server": {"openbf2_climates.txt"},
+    "server": {"openbf2_animations.zip", "openbf2_climates.txt"},
     "editor": {"openbf2_shaders.zip", "openbf2_climates.txt"},
-    "client": {"openbf2_shaders.zip", "openbf2_climates.txt"} | {
+    "client": {"openbf2_shaders.zip", "openbf2_animations.zip", "openbf2_climates.txt"} | {
         "ModernMenu/" + page.relative_to(MENU_PAGES).as_posix() for page in MENU_PAGES.rglob("*") if page.is_file()},
 }
 
