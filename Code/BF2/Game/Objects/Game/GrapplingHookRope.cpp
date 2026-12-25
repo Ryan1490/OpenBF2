@@ -16,6 +16,7 @@
 #include "../ISoldier.h"
 #include "../IPlayer.h"
 #include "../GrapplingHookRopeTemplate.h"
+#include "HangingRopes.h"                       // [CHOSEN] docs/bot-soldiers.md
 #include "../../IGame.h"
 #include "../../GameLogic/Player.h"
 #include "../../../Core/Ids.h"
@@ -161,6 +162,34 @@ void GrapplingHookRope::handleFrameUpdate(float deltaTime)
 void GrapplingHookRope::destroyGrapplingHook()
 {
     objectManager->destroyObject(this);
+}
+
+bool GrapplingHookRope::hangs(HangingRope& rope) const
+{
+    if (!m_initialized || m_ropeLinks.size() < 4 || m_particles.empty())
+        return false;
+    rope.hook = rope.low = rope.high = m_particles.front().m_position;
+    rope.holds = _byte1C8;
+    rope.riders = m_riderCount;
+    rope.owner = m_ownerPlayerId;
+    rope.thrown = std::atan2(m_creationDirection.y, std::sqrt(m_creationDirection.x * m_creationDirection.x + m_creationDirection.z * m_creationDirection.z)) * 57.29578f;
+    float best = 0.0f;
+    for (std::size_t i = 1; i + 1 < m_ropeLinks.size(); ++i)
+    {
+        const int way = m_ropeLinks[i]->m_climbDirection;
+        if (!way)
+            continue;
+        const std::size_t from = i;
+        while (i + 2 < m_ropeLinks.size() && m_ropeLinks[i + 1]->m_climbDirection == way)
+            ++i;
+        const Vec3 one = m_ropeLinks[from]->getMidpoint(), other = m_ropeLinks[i]->getMidpoint();
+        if (std::fabs(one.y - other.y) <= best)
+            continue;
+        best = std::fabs(one.y - other.y);
+        rope.low = one.y < other.y ? one : other;
+        rope.high = one.y < other.y ? other : one;
+    }
+    return true;
 }
 
 // . The incoming force argument is ignored and the base always receives true. The

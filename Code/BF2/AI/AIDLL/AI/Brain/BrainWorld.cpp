@@ -78,7 +78,7 @@ bool isFree(BotMain* bot, Information* own)
     IAIPlayer* const player = bot->getPlayer();
     return (isOnFoot(own) || swims(own)) && own->getArmament() && own->getMobile() && own->getControlInfo() && own->getUnit() && player
            && !bot->isAutoController() && !bot->isDead() && !bot->getManDown() && !bot->isJustSpawned()
-           && !player->isClimbingLadder() && !player->isParachuting();
+           && !player->isClimbingLadder() && !player->isParachuting() && !player->hangsOn();
 }
 
 SquadCoordinator* squadOf(Bot* bot)

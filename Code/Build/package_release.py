@@ -21,12 +21,12 @@ import zipfile
 
 
 # [CHOSEN, not recovered] What the engine reads beside its executable, all of it OpenBF2's own: its shaders with their pictures and
-# sounds, the climates of the maps, the pages of the menus. Without them the game starts, with the picture and the menus of the original
-# one: nobody would notice, so a package needs them like its binaries.
+# sounds, the climates of the maps, the clips of bots at a wall (a server poses them too), the pages of the menus. Without them the game
+# starts, with the picture and the menus of the original one: nobody would notice, so a package needs them like its binaries.
 MENU_PAGES = Path(__file__).resolve().parents[1] / "BF2/Menu/Modern/pages"
-SERVER_FILES = ("openbf2_climates.txt",)
+SERVER_FILES = ("openbf2_animations.zip", "openbf2_climates.txt")
 EDITOR_FILES = ("openbf2_shaders.zip", "openbf2_climates.txt")
-CLIENT_FILES = EDITOR_FILES + tuple(sorted(
+CLIENT_FILES = EDITOR_FILES + ("openbf2_animations.zip",) + tuple(sorted(
     "ModernMenu/" + page.relative_to(MENU_PAGES).as_posix() for page in MENU_PAGES.rglob("*") if page.is_file()))
 
 # Keep these manifests aligned with the image targets in CMakeLists.txt.

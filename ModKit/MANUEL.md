@@ -87,6 +87,7 @@ Dans `ai\AIDefault_openbf2.ai` :
 Ils se déclarent comme l'artillerie du jeu : des gabarits dans `Objects\Weapons\common\RemoteControlledObjects`. `OpenBF2_objects_server.zip` en contient trois lots :
 
 - `Weapons\ZZ_OpenBF2\Commander.con` : ce que le commandant peut régler sur les cinq moyens d'origine (nombre d'obus, rayon, durée du drone, balayage…). Les dossiers sont lus dans l'ordre alphabétique : celui-ci passe après tous ceux qui créent ces objets ;
+- `Weapons\ZZ_OpenBF2\Bots.ai` : ce que les bots font des charges, mines, grenades aveuglantes, gaz lacrymogène, jumelles, grappins et tyroliennes, pour lesquels le jeu d'origine n'a aucune ligne. Il compte avec `aiSettings.botSystem Advanced`. Les noms sont ceux du jeu et de son extension : mettez ceux de votre mod à la place. Une ligne sur un objet que votre mod n'a pas ne change rien.
 - `JammerControlObject` : un drone qui brouille la carte ou les missiles des ennemis ;
 - `ParadropControlObject` : un lieu d'apparition en parachute.
 

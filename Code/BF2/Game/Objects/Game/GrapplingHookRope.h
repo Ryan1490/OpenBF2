@@ -30,6 +30,7 @@ class IPlayer;
 class ISoldier;
 class RopeLink;
 class Soldier;
+struct HangingRope;                             // [CHOSEN] docs/bot-soldiers.md
 
 // [CHOSEN, not recovered] Native carrier for the dedicated image's live x87 return.
 #if DEDICATED && !defined(_MSC_VER)
@@ -75,6 +76,8 @@ public:
     bool detachSoldier(ISoldier* soldier);
     void setAwake();
     void destroyGrapplingHook();
+    // [CHOSEN, not recovered] docs/bot-soldiers.md: whether its hook holds, and the longest part of it that somebody can climb.
+    bool hangs(HangingRope& rope) const;
 
 private:
     friend class GrapplingHookRopeTemplate;

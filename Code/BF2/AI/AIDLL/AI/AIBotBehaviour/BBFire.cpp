@@ -538,7 +538,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
                 weaponScores[i] = 0.0f;
             // [CHOSEN, not recovered] docs/retail-fixes.md: Weapons say what bots use them for.
             // The target is worth what the bot's gun does to it; chooseWeapon picks the grenade.
-            if (equipment->isOfType(ITSoldier) && weapon->getUse().role == WRGrenade)
+            if (equipment->isOfType(ITSoldier) && isLobbed(weapon->getUse().role))
                 weaponScores[i] = weaponScores[i] * 0.01f;
             else if (equipment->isOfType(ITSoldier) && weaponScores[i] > 0.0f
                      && weapon->getUse().role == WRAntiTank && gadget::holds(bot, weapon, info, object))
@@ -806,7 +806,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
                 armament->getWeapon(m_unknown24[bot->getBotId()]));
             const unsigned int handle = targets[bot->getBotId()];
             Information* const target = informationManager->getInformation(handle);
-            if (only && target && (only->getUse().role == WRGrenade
+            if (only && target && (isLobbed(only->getUse().role)
                                    || gadget::holds(bot, only, target, bot->getSensedObjectFromHandle(handle))))
             {
                 m_targetChanged[bot->getBotId()] = true;
@@ -1211,7 +1211,7 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
         }
 
         // [CHOSEN, not recovered] without the static attack the fire plan makes none of its grenade checks.
-        if (role == WRGrenade && weapon->getUse().grenade.onlyHidden && !staticAttack)
+        if (isLobbed(role) && weapon->getUse().grenade.onlyHidden && !staticAttack)
             continue;
 
         // 0x20A9E1: an empty magazine that reloads slowly is nearly worthless.

@@ -15,6 +15,7 @@
 #include "../TemplateLeaves.h"                     // ZiplineTemplate + its own fields
 #include "../IPlayerControlObjectTemplate.h"       // container seat-animation setup
 #include "../IPlayer.h"                            // getVehicle (+0x48) / getDefaultVehicle (+0xA4)
+
 #include "../IObject.h"                            // getAbsolutePosition (+0x6C)
 #include "../ObjectLayoutAccess.h"                 // the raw +0x14 template reads
 #include "../ObjectTemplate.h"                     // getClassID on the read template
@@ -373,6 +374,15 @@ void Zipline::destroy(bool /*force*/)
 }
 
 // Reads radii directly from the required template.
+bool Zipline::hangs(Vec3& low, Vec3& high, int& riders) const
+{
+    low = m_startPoint.y < m_endPoint.y ? m_startPoint : m_endPoint;
+    high = m_startPoint.y < m_endPoint.y ? m_endPoint : m_startPoint;
+    riders = m_riderCount;
+    const float x = high.x - low.x, y = high.y - low.y, z = high.z - low.z;
+    return m_rope && x * x + y * y + z * z > 4.0f;
+}
+
 float Zipline::getEntryRadius() const          { return m_template->m_entryRadius; }          // +0x170
 float Zipline::getCollisionStartRadius() const { return m_template->m_collisionStartRadius; }  // +0x174
 

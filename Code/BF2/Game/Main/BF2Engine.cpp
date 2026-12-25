@@ -2092,9 +2092,38 @@ void engineShadersForLevel(const std::string& level)
 #endif
 }
 
+// [CHOSEN, not recovered] docs/bot-soldiers.md, "The pose": the clips of ours, which a mod can have its own of.
+static void mountOwnAnimations()
+{
+#if defined(_WIN32)
+    char file[MAX_PATH];
+    const DWORD length = GetModuleFileNameA(0, file, MAX_PATH);
+    if (!length || length >= MAX_PATH)
+        return;
+    std::string path(file, length);
+#elif defined(__linux__)
+    char file[PATH_MAX];
+    const ssize_t length = readlink("/proc/self/exe", file, sizeof(file));
+    if (length <= 0)
+        return;
+    std::string path(file, static_cast<size_t>(length));
+#else
+    std::string path;
+#endif
+    const size_t slash = path.find_last_of("\\/");
+    path = (slash == std::string::npos ? std::string() : path.substr(0, slash + 1)) + "openbf2_animations.zip";
+    io::FileManager* const files = static_cast<io::FileManager*>(io::fileManager);
+    if (std::FILE* const there = std::fopen(path.c_str(), "rb"))
+    {
+        std::fclose(there);
+        files->mountArchiveFile(path, "openbf2_animations", false);
+    }
+}
+
 // [CHOSEN, not recovered] Mounted first, so that its files come before those of the mod: docs/engine-shaders.md.
 void BF2Engine::mountOwnArchives()
 {
+    mountOwnAnimations();
 #if !DEDICATED
     if (!isDedicated())
         mountEngineShaders();

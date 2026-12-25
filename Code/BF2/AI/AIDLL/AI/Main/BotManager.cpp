@@ -36,6 +36,7 @@
 #include "../AIBot/CommunicationAgent.h"     // actionComAgent
 #include "../AIKnowledge/Information.h"      // updateDamages
 #include "InformationManager.h"
+#include "../Brain/RopeBrain.h"              // [CHOSEN, not recovered] docs/bot-soldiers.md
 #include "../AIKnowledge/IPIMobile.h"        // actionExecutePlan's stall test, actionPathfinding
 #include "IAIPathfinding.h"                  // actionPathfinding hands the searcher its share
 #include "../../../AIInterface/BFKnowledge/BFObjectEnvironment.h"   // actionHearing's object list
@@ -369,7 +370,7 @@ void BotManager::actionExecutePlan(const double& slice)
             ++info->m_word36;
             executed = true;
             // [CHOSEN, not recovered] docs/navmesh.md: with the navigation mesh he also climbs down.
-            if (bot->getPlayer()->isClimbingLadder() && !bot->getBotNavigation()->climbs())
+            if (!brain::climbsRope(bot) && bot->getPlayer()->isClimbingLadder() && !bot->getBotNavigation()->climbs())
             {
                 // Both are the float overload; the ELF inlines the first, the PE both.
                 bot->m_playerInput->setInput(io::PIThrottle, 1.0f);

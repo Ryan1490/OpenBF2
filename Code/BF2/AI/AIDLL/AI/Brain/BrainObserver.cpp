@@ -87,9 +87,10 @@ struct Totals
     int armourRuns = 0;
     double armourLongest = 0.0;
     double noGun = 0.0, noAmmo = 0.0;       // something else in his hands; nothing left in it
+    double rests[2] = {0.0, 0.0}, stares[2] = {0.0, 0.0};      // still and upright, and with a wall before his eyes: nobody about, somebody
     int stops[2] = {0, 0}, longStops[2] = {0, 0};       // he pushes on, or waits, and does not get on: 2 s, 5 s
     double stopped[2] = {0.0, 0.0}, longestStop = 0.0;
-    std::map<std::string, double> doing, lostDoing, armourDoing, hands, orders;
+    std::map<std::string, double> doing, lostDoing, armourDoing, hands, orders, staring, behind;
 };
 
 const int kSteps = 11;
@@ -207,6 +208,10 @@ void writePace(int side)
             share(held.why[HeldReaction], held.all), share(held.why[HeldSight], held.all), share(held.why[HeldRange], held.all),
             share(held.why[HeldPause], held.all), share(held.why[HeldOther], held.all), held.instead[1], held.instead[2],
             held.instead[3], held.instead[4], held.instead[7], held.instead[8], held.instead[9], held.instead[10]);
+    say(LogStats, "eyes %d: still %.0f s with somebody about, a wall before them %.1f%%; %.0f s with nobody about, a wall %.1f%%", side, s.rests[1],
+        share(s.stares[1], s.rests[1]), s.rests[0], share(s.stares[0], s.rests[0]));
+    say(LogStats, "staring %d: %s", side, shares(s.staring, s.stares[0] + s.stares[1], 14).c_str());
+    say(LogStats, "behind %d: %s", side, shares(s.behind, s.rests[1], 12).c_str());
     say(LogStats, "doing %d: %s", side, shares(s.doing, s.seconds, 14).c_str());
     say(LogStats, "lost %d: %s", side, shares(s.lostDoing, s.lost, 10).c_str());
     say(LogStats, "hands %d: %s", side, shares(s.hands, s.seconds, 12).c_str());
@@ -529,6 +534,22 @@ void observe(BotMain* bot, BotBehaviour* const* behaviours, int count)
         by = seen ? foes[i].object->getInformation(bot->getSide()) : kNobody;
     }
     Totals& s = of(bot->getSide());
+    if (moved < 0.25f && pose != SPLying && !bot->isFiring())
+    {
+        // docs/bot-soldiers.md: does he look at a wall?
+        const Mat4& camera = *static_cast<const Mat4*>(bot->getPlayer()->getCameraTransformation());
+        const Vec3 eyes = {camera.m[12], camera.m[13], camera.m[14]};
+        const Vec3 ahead = {eyes.x + camera.m[8] * 2.5f, eyes.y + camera.m[9] * 2.5f, eyes.z + camera.m[10] * 2.5f};
+        const int about = knowsThreat(bot) ? 1 : 0;
+        s.rests[about] += passed;
+        if (about)
+            s.behind[howBehind(bot).substr(2)] += passed;
+        if (!clearLine(eyes, ahead, own->getAIObject()))
+        {
+            s.stares[about] += passed;
+            s.staring[doingWhat(bot) + howBehind(bot)] += passed;
+        }
+    }
     s.seenKnown += seen && knows(bot, by) ? passed : 0.0;
     if (seen && moved > 0.4f)
         (knows(bot, by) ? s.movedKnown : s.movedUnknown) += moved;

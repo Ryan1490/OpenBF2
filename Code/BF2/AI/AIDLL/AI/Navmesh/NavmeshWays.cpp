@@ -238,6 +238,7 @@ private:
     bool corridor(const NavmeshSpot& from, const NavmeshSpot& to, const std::vector<unsigned int>& first, unsigned int rooms);
     bool cross(const NavmeshSpot& from, const NavmeshSpot& to, bool limited);
     bool point(const NavmeshSpot& from, const NavmeshSpot& to, std::vector<WayPoint>& way);
+    bool pointFar(const NavmeshSpot& from, const NavmeshSpot& to, std::vector<WayPoint>& way);
     bool isClear(const std::vector<WayPoint>& way) const;
     bool stretch(const Vec3& from, const Vec3& to, std::size_t first, std::size_t last, std::vector<WayPoint>& way);
     void keepOff(std::vector<WayPoint>& way);
@@ -249,6 +250,7 @@ private:
         unsigned int before, stamp;
         Vec3 at;                                // where he enters the room
         bool closed;
+        short far;                              // by which way, when only the rooms know it, else -1
     };
 
     const Habits& m_habits;
@@ -261,6 +263,7 @@ private:
     std::vector<std::pair<float, unsigned int> > m_heap;
     std::vector<unsigned int> m_allowed;
     std::vector<dtPolyRef> m_lead, m_path;      // out of where he should not be; then on
+    std::vector<short> m_far;                   // the ways on it that only the rooms know, one after the other
 };
 
 bool NavmeshWays::Walker::findGoal(const Vec3& to, int zone, NavmeshSpot& goal) const
@@ -367,6 +370,7 @@ bool NavmeshWays::Walker::corridor(const NavmeshSpot& from, const NavmeshSpot& t
     begin.stamp = m_stamp;
     begin.at = from.at;
     begin.closed = false;
+    begin.far = -1;
     m_heap.assign(1, std::make_pair(metres(from.at, to.at), start));
     while (!m_heap.empty())
     {
@@ -394,6 +398,7 @@ bool NavmeshWays::Walker::corridor(const NavmeshSpot& from, const NavmeshSpot& t
             next.stamp = m_stamp;
             next.at = door.to;
             next.closed = false;
+            next.far = door.far;
             m_heap.push_back(std::make_pair(spent + metres(door.to, to.at), door.room));
             std::push_heap(m_heap.begin(), m_heap.end(), later);
         }
@@ -401,12 +406,40 @@ bool NavmeshWays::Walker::corridor(const NavmeshSpot& from, const NavmeshSpot& t
     if (m_nodes[rank(goal)].stamp != m_stamp || !m_nodes[rank(goal)].closed)
         return false;
     const int across = m_store->grid().across, along = m_store->grid().along;
+    m_far.clear();
     for (unsigned int room = goal; room != kNoRoom; room = m_nodes[rank(room)].before)
     {
+        if (m_nodes[rank(room)].far >= 0)
+            m_far.push_back(m_nodes[rank(room)].far);
         const int x = static_cast<int>(room >> 12) % across, z = static_cast<int>(room >> 12) / across;
         for (int nz = std::max(0, z - 1); nz <= std::min(along - 1, z + 1); ++nz)
             for (int nx = std::max(0, x - 1); nx <= std::min(across - 1, x + 1); ++nx)
                 m_allowed[nz * across + nx] = m_stamp;
+    }
+    std::reverse(m_far.begin(), m_far.end());
+    return true;
+}
+
+// Over a line that is longer than the mesh can join: to where it begins, along it, and on from where it ends.
+bool NavmeshWays::Walker::pointFar(const NavmeshSpot& from, const NavmeshSpot& to, std::vector<WayPoint>& way)
+{
+    const std::vector<short> far = m_far;
+    NavmeshSpot start = from;
+    for (std::size_t i = 0; i <= far.size(); ++i)
+    {
+        NavmeshSpot begins = to, ends = to;
+        if (i < far.size() && !m_store->isFar(static_cast<std::size_t>(far[i]), begins, ends))
+            return false;
+        const std::size_t had = way.size();
+        if ((!cross(start, begins, true) && !cross(start, begins, false)) || !point(start, begins, way))
+            return false;
+        if (had)                                // the point he starts from again: he is there
+            way.erase(way.begin() + static_cast<std::ptrdiff_t>(had));
+        if (i == far.size())
+            break;
+        const WayPoint landing = {ends.at, kWorldFrame, m_store->joins()[far[i]].crossing, PostureStand, -1};
+        way.push_back(landing);
+        start = ends;
     }
     return true;
 }
@@ -666,8 +699,23 @@ bool NavmeshWays::Walker::walk(const Vec3& from, const Vec3& to, const std::vect
         }
     }
     // The rooms know nothing of where he did not get through: round there the polygons are all looked at first.
+    m_far.clear();
     const bool joined = corridor(start, goal, first, rooms), limited = shunned.empty();
-    if (!joined || (!cross(start, goal, limited) && !cross(start, goal, !limited)))
+    if (!joined)
+        return false;
+    if (!m_far.empty() && m_lead.empty() && !steps)
+    {
+        // Round a place he shuns, or when a stretch of it fails, by the polygons alone: they do not know the line.
+        std::vector<WayPoint> over;
+        if (pointFar(start, goal, over) && (limited || isClear(over)))
+        {
+            way.swap(over);
+            keepOff(way);
+            round(way);
+            return true;
+        }
+    }
+    if (!cross(start, goal, limited) && !cross(start, goal, !limited))
         return false;
     if (!limited)
     {

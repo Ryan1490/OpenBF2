@@ -1265,6 +1265,15 @@ add_custom_command(TARGET "${BF2_DEDICATED_TARGET}" POST_BUILD
     COMMENT "Copying the climates of the maps beside ${BF2_DEDICATED_OUTPUT_NAME}"
     VERBATIM
 )
+# [CHOSEN, not recovered] docs/bot-soldiers.md, "The pose": the clips of a soldier at a wall, for a server too: bullets hit his bones.
+set(BF2_COVER_CLIP_DIR "${BF2_ROOT}/Game/Objects/Game/CoverClips")
+set(BF2_COVER_CLIPS 3p_cover_stand_right.baf 3p_cover_stand_left.baf 3p_cover_crouch_right.baf 3p_cover_crouch_left.baf)
+add_custom_command(TARGET "${BF2_DEDICATED_TARGET}" POST_BUILD
+    COMMAND "${CMAKE_COMMAND}" -E chdir "${BF2_COVER_CLIP_DIR}"
+            "${CMAKE_COMMAND}" -E tar cf "${BF2_DEDICATED_OUTPUT_DIR}/openbf2_animations.zip" --format=zip -- ${BF2_COVER_CLIPS}
+    COMMENT "Packing the clips of a soldier at a wall beside ${BF2_DEDICATED_OUTPUT_NAME}"
+    VERBATIM
+)
 
 if(BF2_BUILD_LINUX)
     # [CHOSEN, not recovered] The Linux image's system libraries - the families the retail ELF's
@@ -1916,7 +1925,19 @@ add_custom_command(OUTPUT "${BF2_CLIENT_OUTPUT_DIR}/openbf2_climates.txt"
     COMMENT "Copying the climates of the maps"
     VERBATIM
 )
-add_custom_target(bf2_engine_shaders DEPENDS "${BF2_ENGINE_SHADER_ARCHIVE}" "${BF2_CLIENT_OUTPUT_DIR}/openbf2_climates.txt")
+# [CHOSEN, not recovered] docs/bot-soldiers.md, "The pose": the clips of a soldier at a wall, beside BF2.exe.
+set(BF2_COVER_CLIP_DIR "${BF2_ROOT}/Game/Objects/Game/CoverClips")
+set(BF2_COVER_CLIPS 3p_cover_stand_right.baf 3p_cover_stand_left.baf 3p_cover_crouch_right.baf 3p_cover_crouch_left.baf)
+list(TRANSFORM BF2_COVER_CLIPS PREPEND "${BF2_COVER_CLIP_DIR}/" OUTPUT_VARIABLE BF2_COVER_CLIP_FILES)
+add_custom_command(OUTPUT "${BF2_CLIENT_OUTPUT_DIR}/openbf2_animations.zip"
+    COMMAND "${CMAKE_COMMAND}" -E tar cf "${BF2_CLIENT_OUTPUT_DIR}/openbf2_animations.zip" --format=zip -- ${BF2_COVER_CLIPS}
+    DEPENDS ${BF2_COVER_CLIP_FILES}
+    WORKING_DIRECTORY "${BF2_COVER_CLIP_DIR}"
+    COMMENT "Packing the clips of a soldier at a wall"
+    VERBATIM
+)
+add_custom_target(bf2_engine_shaders DEPENDS "${BF2_ENGINE_SHADER_ARCHIVE}" "${BF2_CLIENT_OUTPUT_DIR}/openbf2_climates.txt"
+    "${BF2_CLIENT_OUTPUT_DIR}/openbf2_animations.zip")
 add_dependencies(bf2_client_plugins bf2_engine_shaders)
 # The subsystem version that keeps the classic (pre-6.0) window frame; see the link options below.
 # x64: 5.02, the lowest version link.exe accepts for an x64 image, on the same side of 6.0.

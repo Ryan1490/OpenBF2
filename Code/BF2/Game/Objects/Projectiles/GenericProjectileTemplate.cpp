@@ -326,7 +326,8 @@ bool GenericProjectileTemplate::makeScript(io::IStream* stream)
             << "ObjectTemplate.smoke.duration " << smoke.duration << std::endl
             << "ObjectTemplate.smoke.fadeTime " << smoke.fadeTime << std::endl
             << "ObjectTemplate.smoke.density " << smoke.density << std::endl
-            << "ObjectTemplate.smoke.fromImpact " << smoke.fromImpact << std::endl;
+            << "ObjectTemplate.smoke.fromImpact " << smoke.fromImpact << std::endl
+            << "ObjectTemplate.smoke.gas " << smoke.gas << std::endl;
     if (m_addToProjectileList) out << "ObjectTemplate.addToProjectileList " << bool(m_addToProjectileList) << std::endl;
     if (m_localPredictOnClient) out << "ObjectTemplate.localPredictOnClient " << bool(m_localPredictOnClient) << std::endl;
     if (GenericProjectileTemplate::getMinDamage() != m_projectileDamage) out << "ObjectTemplate.minDamage " << m_minDamage << std::endl;

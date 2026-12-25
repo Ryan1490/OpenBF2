@@ -8,6 +8,7 @@
 #include <string>
 #include "../../../Platform/AIExtendedReturn.h"
 #include "../../../Math/Vec3.h"
+#include "../../../Game/Objects/Game/CoverPoseRules.h"       // [CHOSEN, not recovered] docs/bot-soldiers.md
 
 namespace dice {
 namespace hfe {
@@ -65,6 +66,12 @@ public:
     virtual const void* getPlayerInput() const = 0;                 // +0x90 [INFERRED]
     // [CHOSEN, not recovered] docs/weather.md: whether the weather lets it see as far as this place. True without one.
     virtual bool sees(const Vec3& place) = 0;
+    // [CHOSEN, not recovered] docs/bot-soldiers.md: how he stands at a wall (Game/Objects/Game/CoverPoseRules.h).
+    virtual void setCoverPose(const coverpose::Pose& pose) = 0;
+    // Metres that his eyes go to the side when he leans; 0 while somebody plays who would not see him do it.
+    virtual float leansFor() const = 0;
+    // [CHOSEN, not recovered] docs/bot-soldiers.md: 1 on a grappling rope, 2 on a zipline, else 0.
+    virtual int hangsOn() const = 0;
 };
 
 // Forwards player state and actions to a borrowed world::IPlayer.
@@ -112,6 +119,9 @@ public:
     virtual const void* getCameraTransformation() const;
     virtual const void* getPlayerInput() const;
     virtual bool sees(const Vec3& place);
+    virtual void setCoverPose(const coverpose::Pose& pose);
+    virtual float leansFor() const;
+    virtual int hangsOn() const;
 
     // ds: - one `Mat4`, allocated by whichever `AIPlayer` is constructed first and never
     // freed. See the class note. [INFERRED] name; the lazy-init shape and the identity fill are read.

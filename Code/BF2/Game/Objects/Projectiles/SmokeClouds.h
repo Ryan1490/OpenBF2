@@ -22,6 +22,8 @@ void leave(const IObject* projectile, const Vec3* at);
 void burst(const Vec3& at, const Settings& settings);
 // Whether the clouds between the two points hide one from the other.
 bool hides(const Vec3& from, const Vec3& to);
+// The cloud of tear gas around a place: its middle, and how far it reaches now. False without one.
+bool gasAt(const Vec3& at, Vec3& middle, float& radius);
 
 } // namespace smoke
 } // namespace world

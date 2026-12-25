@@ -60,6 +60,8 @@ bool goalOf(BotMain* bot, Information* own, SquadPlan& plan, int& goal);
 const SquadPlan* knownPlan(BotMain* bot);
 const SquadPlan* missionPlan(int key);      // of a squad, by squadKey, with something to do; also while he is dead
 
+// Whether some of his squad are on their way under fire while he is not: his turn to keep heads down.
+bool coversOthers(BotMain* bot);
 int beatenBack(int side, int goal);         // times lately
 void forgetSquads();                        // a new map
 

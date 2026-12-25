@@ -91,6 +91,27 @@ bool hides(const Vec3& from, const Vec3& to)
     return metres >= kClearMetres;
 }
 
+bool gasAt(const Vec3& at, Vec3& middle, float& radius)
+{
+    const std::vector<Cloud>& all = clouds();
+    const double now = all.empty() ? 0.0 : WorldPref::getWorldTime();
+    for (std::vector<Cloud>::size_type i = 0; i < all.size(); ++i)
+    {
+        const Cloud& cloud = all[i];
+        if (!cloud.settings.gas || gone(cloud, now))
+            continue;
+        const Vec3 on = cloud.projectile ? cloud.projectile->getAbsolutePosition() : cloud.at;
+        const float age = static_cast<float>(now - cloud.launched), reach = radiusAt(cloud.settings, age);
+        const float x = at.x - on.x, y = at.y - on.y, z = at.z - on.z;
+        if (!(reach > 0.0f) || !(densityAt(cloud.settings, age) > 0.25f) || x * x + y * y + z * z >= reach * reach)
+            continue;
+        middle = on;
+        radius = reach;
+        return true;
+    }
+    return false;
+}
+
 } // namespace smoke
 } // namespace world
 } // namespace hfe

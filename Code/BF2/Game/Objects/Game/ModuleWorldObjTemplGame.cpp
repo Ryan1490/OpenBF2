@@ -1996,6 +1996,7 @@ void setSmokeDuration(float value) { activeGenericProjectile()->smoke.duration =
 void setSmokeFadeTime(float value) { activeGenericProjectile()->smoke.fadeTime = value; }
 void setSmokeDensity(float value) { activeGenericProjectile()->smoke.density = value; }
 void setSmokeFromImpact(bool on) { activeGenericProjectile()->smoke.fromImpact = on; }
+void setSmokeGas(bool on) { activeGenericProjectile()->smoke.gas = on; }
 
 // [CHOSEN, not recovered] docs/secondary-material-effect.md. Plain stores: a radius of 0 or less
 // keeps the shipped single impact; play bits other than 1 (sound) and 2 (effect) are ignored.
@@ -3391,6 +3392,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.density", float, activeGenericProjectile() 
                               activeGenericProjectile()->smoke.density, setSmokeDensity, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.fromImpact", bool, activeGenericProjectile() != 0,
                               activeGenericProjectile()->smoke.fromImpact, setSmokeFromImpact, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.gas", bool, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.gas, setSmokeGas, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.explosionMaterial, int, activeDetonation(), setExplosionMaterial, getExplosionMaterial, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.explosionRadius, float, activeDetonation(), setExplosionRadius, getExplosionRadius, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.explosionInnerConeRadius, float, activeDetonation(), setExplosionInnerConeRadius, getExplosionInnerConeRadius, kProjectileCompConsoleTag)
