@@ -102,7 +102,8 @@ private:
 
 // For whoever draws a part of the HUD at another place and size (Menu/Ref2System.cpp, addHudNode): the QuadDrawer answers with its own when it is
 // asked for this interface. It is no interface, and only this engine knows it.
-const unsigned int kPlainQuery = 0x4F423244u;
+const unsigned int kPlainQuery = 0x4F423244u;           // for what is drawn now: of the picture that the card draws into, which can be a screen in the world
+const unsigned int kPlainLayoutQuery = 0x4F423245u;     // for what is laid out before anything of this frame is drawn: of the view of the player, whatever was drawn last
 
 struct Plain
 {

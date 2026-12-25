@@ -215,7 +215,7 @@ void readScreen(meme::System* system)
     if (!widescreen::enabled(system))
     {
         if (geom::IQuadDrawer* const drawer = static_cast<geom::IQuadDrawer*>(classManager->getSingleton(std::string("QuadDrawer"))))
-            s.plain = static_cast<geom::screenfit::Plain*>(drawer->queryInterface(geom::screenfit::kPlainQuery));
+            s.plain = static_cast<geom::screenfit::Plain*>(drawer->queryInterface(geom::screenfit::kPlainLayoutQuery));
         if (s.plain && s.plain->squeeze > 0.05f)
             s.half /= s.plain->squeeze;
         if (s.plain && s.plain->read > 0.0f)                // the shader of the mod has a factor: its HUD is as wide as the screen, or as the zone

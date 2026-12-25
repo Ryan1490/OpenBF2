@@ -640,6 +640,7 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `Weapon1Magazines` to `Weapon9Magazines` | whole number | magazines besides that one |
 | `Weapon1Name` to `Weapon9Name` | words | its name |
 | `Weapon1Icon` to `Weapon9Icon` | words | the file of its picture |
+| `Weapon1Key` to `Weapon9Key` | words | the key of the player that takes it; the list is in that order |
 | `Contact1Show` to `Contact8Show` | true or false | the radar of his vehicle has a contact of that number |
 | `Contact1Kind` to `Contact8Kind` | whole number | what it is, as RadarTargetClass |
 | `Contact1Distance` to `Contact8Distance` | number | metres to where it was measured |

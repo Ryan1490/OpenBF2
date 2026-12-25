@@ -194,9 +194,10 @@ struct New
         int            rounds = -1, magazines = 0;
         world::IObject* of = nullptr;               // only to see that it is another one
         std::wstring   keptName;
-        std::string    keptIcon;
+        std::string    keptIcon, keptKey;
         const wchar_t* name = L"";
         const char*    icon = "";
+        const char*    key = "";
     } weapon[kWeapons];
     struct Flag
     {
@@ -455,14 +456,22 @@ void readWeapons(world::IPlayerControlObject* control)
 {
     const std::vector<world::IObject*>* const all = control ? static_cast<const std::vector<world::IObject*>*>(control->getWeapons(0)) : nullptr;
     world::IObject* const held = control ? control->getActiveWeapon(0) : nullptr;
+    struct Carried { world::IObject* of; world::IWeaponObject* weapon; int key; };
+    std::vector<Carried> carried;                           // the kit has them in the order of its files
+    for (size_t i = 0; all && i < all->size(); ++i)
+        if (world::IWeaponObject* const weapon = (*all)[i] ? static_cast<world::IWeaponObject*>((*all)[i]->queryInterface(world::IID_IWeaponObject)) : nullptr)
+            carried.push_back({ (*all)[i], weapon, weapon->getItemIndex() });
+    std::stable_sort(carried.begin(), carried.end(), [](const Carried& a, const Carried& b) { return (a.key > 0 ? a.key : 100) < (b.key > 0 ? b.key : 100); });
     int count = 0;
-    for (size_t i = 0; all && i < all->size() && count < kWeapons; ++i)
+    for (const Carried& some : carried)
     {
-        world::IObject* const        one = (*all)[i];
-        world::IWeaponObject* const  weapon = one ? static_cast<world::IWeaponObject*>(one->queryInterface(world::IID_IWeaponObject)) : nullptr;
-        if (!weapon)
-            continue;
+        if (count >= kWeapons)
+            break;
+        world::IObject* const       one = some.of;
+        world::IWeaponObject* const weapon = some.weapon;
         New::Weapon& now = s_new.weapon[count++];
+        now.keptKey = some.key > 0 && some.key < 10 ? inHisLanguage("#PIWeaponSelect" + std::to_string(some.key) + "#") : std::string();
+        now.key = now.keptKey.c_str();
         if (now.of != one || !now.there)
         {
             now.of = one;
@@ -799,6 +808,7 @@ void beginValues(HudInformationLayer& layer)
         two(name + "Magazines", &weapon.magazines, "magazines besides that one");
         five(name + "Name", &weapon.name, "its name");
         four(name + "Icon", &weapon.icon, "the file of its picture");
+        four(name + "Key", &weapon.key, "the key of the player that takes it");
     }
     for (int i = 0; i < kContacts; ++i)
     {

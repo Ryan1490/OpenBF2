@@ -405,9 +405,12 @@ rem ---- all of his weapons, for a moment when he takes another one / toutes ses
 hudBuilder.beginModel GlWeaponRow Width=168 Height=15
 hudBuilder.createTextNode $Name ${Name}Text 0 0 156 14
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 1
-hudBuilder.setTextNodeText "{${Item}Name}   $Index"
+hudBuilder.setTextNodeText "{${Item}Name}   {${Item}Key}"
 hudBuilder.setNodeValue Color "${Item}Held ? GlFriend : GlWhite"
 hudBuilder.setNodeValue Alpha "${Item}Held ? 1 : 0.55"
+rem what has no name is nothing that he chooses, a parachute for example / ce qui n'a pas de nom ne se choisit pas, un parachute par exemple
+hudBuilder.setActiveObject IngameHud $Name
+hudBuilder.setNodeShowIf "${Item}Name != ''"
 hudBuilder.endModel
 hudBuilder.createRepeatNode IngameHud GlWeapons GlWeaponRow Weapons
 hudBuilder.setNodeAnchor right bottom

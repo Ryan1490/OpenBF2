@@ -462,16 +462,16 @@ void QuadDrawer::dtor()
 const Screens* hudScreens();                                   // [CHOSEN, not recovered] HudScreens.cpp
 const HudImage* hudImage();                                    // [CHOSEN, not recovered] RendDX9/HudImage.cpp
 void hudImageBlends(unsigned int destination);
-namespace { void readScreen(void* effect); screenfit::Plain g_plain = { 1.0f, false, 0, 0.0f, 0.0f, 1.0f }; }    // [CHOSEN, not recovered] below, with submit
+namespace { void readScreen(void* effect, bool ofView); screenfit::Plain g_plain = { 1.0f, false, 0, 0.0f, 0.0f, 1.0f }; }    // [CHOSEN, not recovered] below, with submit
 
 // Meme_QuadDrawer_queryInterfaceById (0x1008CA80): iid 1 and iid 80031.
 void* QuadDrawer::queryInterface(unsigned int iid) const
 {
     if (iid == RD9_IID_IBASE || iid == IID_IQuadDrawer)
         return const_cast<QuadDrawer*>(this);
-    if (iid == screenfit::kPlainQuery)          // [CHOSEN, not recovered] HudScreenFit.h
+    if (iid == screenfit::kPlainQuery || iid == screenfit::kPlainLayoutQuery)          // [CHOSEN, not recovered] HudScreenFit.h
     {
-        readScreen(m_effect);
+        readScreen(m_effect, iid == screenfit::kPlainLayoutQuery);
         return &g_plain;
     }
     if (iid == kImageQuery)                     // [CHOSEN, not recovered] HudImage.h
@@ -500,7 +500,7 @@ void QuadDrawer::handleECCoreEvent(int category, unsigned int id, unsigned char*
 
 void QuadDrawer::beginFrame()
 {
-    readScreen(m_effect);                       // [CHOSEN, not recovered] docs/widescreen-hud.md
+    readScreen(m_effect, false);                // [CHOSEN, not recovered] docs/widescreen-hud.md
     ::dice::hfe::dx9rend::effectBeginTechniqueStates(m_effect, std::string("Menu"));
     m_basePos = 0;
 }
@@ -595,7 +595,7 @@ struct ShaderFactor
 };
 ShaderFactor g_factor = { 0, 0, 0.0f, screenfit::Fit() };
 
-void readScreen(void* effect)
+void readScreen(void* effect, bool ofView)
 {
     ID3DXEffect* const raw = effect ? static_cast<ID3DXEffect*>(dx9rend::effectD3dxHandle(effect)) : 0;
     if (raw != g_factor.effect)
@@ -609,7 +609,10 @@ void readScreen(void* effect)
     D3DVIEWPORT9 screen;
     IDirect3DDevice9* const device = static_cast<dx9rend::RendDX9Base*>(dx9rend::g_rendererBase)->device;
     float shape = 0.0f;
-    if ((screenfit::wanted() || screenfit::zone() > 0.0f) && device && SUCCEEDED(device->GetViewport(&screen)) && screen.Height > 0)
+    const float* const view = ofView && dx9rend::rendererGetRenderView() ? dx9rend::rendererGetRenderView()->getViewport() : 0;
+    if (view && view[2] > 0.0f && view[3] > 0.0f)
+        shape = screenfit::wanted() || screenfit::zone() > 0.0f ? view[2] / view[3] : 0.0f;
+    else if ((screenfit::wanted() || screenfit::zone() > 0.0f) && device && SUCCEEDED(device->GetViewport(&screen)) && screen.Height > 0)
         shape = static_cast<float>(screen.Width) / static_cast<float>(screen.Height);
     g_factor.fit.set(g_factor.made, screenfit::wanted() ? shape : 0.0f, screenfit::zone() > 0.1f && shape > screenfit::zone() ? screenfit::zone() / shape : 1.0f);
     g_plain.zone = screenfit::zone();
