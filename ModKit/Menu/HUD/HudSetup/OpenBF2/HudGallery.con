@@ -4,7 +4,7 @@ rem     run "OpenBF2/HudAnimations.con"
 rem     run "OpenBF2/HudGallery.con"
 rem Only while one works on a HUD: take the two lines away from a mod that is finished. / Seulement pendant le travail : à retirer d'un mod fini.
 rem GalleryPage in the console: 1 the palette, 2 what disturbs a picture, 0 nothing. / Dans la console : 1 la palette, 2 les brouillages, 0 rien.
-rem     hudItems.setFloat GalleryPage 2
+rem     hudBuilder.hold GalleryPage 2
 rem ---------------------------------------------------------------------------------------------
 
 var v_hud = 0
@@ -139,8 +139,8 @@ hudBuilder.setNodeReveal dots
 hudBuilder.setNodeInAnimation Uncover
 hudBuilder.setNodeOutAnimation Uncover
 
-rem 11. Type, Decode / machine à écrire
-hudBuilder.createModelNode Gallery G11 GalCell X=202 Y=78 Title="Type, Decode" Note="machine à écrire"
+rem 11. Type / machine à écrire
+hudBuilder.createModelNode Gallery G11 GalCell X=202 Y=78 Title="Type" Note="machine à écrire"
 hudBuilder.createTextNode G11 G11T 0 12 92 19
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
 hudBuilder.setTextNodeText "{GalStep % 2 ? 'Alpha' : 'Bravo'} {GalStep}"
@@ -316,8 +316,8 @@ hudBuilder.setGraphNodeValue "smooth(GalPart, 0.3)" 0 1 6
 hudBuilder.setGraphNodeLine 1.4 0.3
 hudBuilder.setNodeValue Color "GalTone"
 
-rem 33. Punch, changed / nombre qui saute
-hudBuilder.createModelNode Gallery G33 GalCell X=2 Y=306 Title="Punch, changed" Note="nombre qui saute"
+rem 33. Punch / nombre qui saute
+hudBuilder.createModelNode Gallery G33 GalCell X=2 Y=306 Title="Punch" Note="nombre qui saute"
 hudBuilder.createTextNode G33 G33T 0 22 92 26
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
 hudBuilder.setTextNodeText "{GalStep}"
@@ -340,6 +340,8 @@ rem 36. Round / balle par balle
 hudBuilder.createModelNode Gallery G36 GalCell X=302 Y=306 Title="Round" Note="balle par balle"
 hudBuilder.createRepeatNode G36 G36M Round "12 - floor(Time * 3) % 13" 12
 hudBuilder.setNodeLayout row 3
+hudBuilder.setNodeValue X "14"
+hudBuilder.setNodeValue Y "30"
 
 rem 37. Draw / trait qui se dessine
 hudBuilder.createModelNode Gallery G37 GalCell X=402 Y=306 Title="Draw" Note="trait qui se dessine"

@@ -26,6 +26,8 @@ const Row kRows[] = {
     { "variables", "createVariable", "", "name:new type:one(bool,int,float,string) [value:words]", "a variable of the mod; hudItems.setBool and the like write into it" },
     { "variables", "setVariableFrom", "", "name:variable value:calculation", "worked out for each picture; of a string: words with variables in them" },
     { "variables", "createColor", "", "name:new red:number green:number blue:number [alpha:number]", "a colour with a name, from 0 to 1" },
+    { "variables", "addPalette", "", "name:new [when:calculation] [fade:number]", "other tones for colours that have a name, for as long as this is true; of several the last one counts. The setColor lines behind it are its own" },
+    { "variables", "setColor", "", "name:colour red:number green:number blue:number [alpha:number]", "this colour in the palette of the last addPalette" },
     { "variables", "createEvent", "", "name:new [when:calculation]", "an event of the mod; with a condition it comes whenever that becomes true" },
     { "variables", "addAlert", "", "name:new when:calculation gravity:whole words:words [colour:colour] [sound:sound] [every:number]", "a warning. Of all that are true the gravest is in AlertShow, AlertText, AlertColor and AlertGravity, one at a time; its sound comes with it, and again after so many seconds" },
     { "variables", "raiseEvent", "", "name:event", "the event comes now, from a button for example" },
@@ -88,6 +90,8 @@ const Row kRows[] = {
     { "drawing", "setGraphNodeValue", "graph", "value:calculation least:number most:number seconds:number", "which one, between what, and how far back" },
     { "drawing", "setGraphNodeLine", "graph", "thickness:number [filled:number]", "how thick its line is, and how much is seen of the surface under it, 0 to 1" },
     { "drawing", "setNodePieces", "part", "count:whole [gap:number]", "a bar or a picture cut into so many pieces, along its longer side" },
+    { "drawing", "createPanelNode", "", "parent:part name:new x:number y:number width:number height:number [radius:number]", "a sheet with round corners; setNodeColor gives it its colour" },
+    { "drawing", "setPanelNodeBorder", "panel", "colour:colour [thickness:number]", "a line around it" },
     { "drawing", "createFrameNode", "", "parent:part name:new x:number y:number width:number height:number [corner:number] [thickness:number]", "four corners; long enough to meet: a whole frame" },
     { "drawing", "setFrameNodeCorner", "frame", "corner:number [thickness:number]", "how long its corners are" },
     { "drawing", "createTapeNode", "", "parent:part name:new x:number y:number width:number height:number", "a scale that runs past its middle: a heading, a speed, a height; higher than wide: it stands upright" },
@@ -102,6 +106,10 @@ const Row kRows[] = {
     { "layers", "setLayerNodeEffect", "part", "effect:one(glitch,scan,ghost,curve,blur,blocks,lost,roll,split,grey,lines,snow,freeze) value:calculation", "how strong, 0 to 1: a torn picture, a bright band that runs down, a ghost beside it, the glass of an old screen, a blur, squares that go astray, squares that are lost, a picture that rolls, colours beside each other, no colours, the lines of an old screen, snow, a picture that stands still" },
     { "layers", "setLayerNodeScreen", "layer", "texture:words width:whole height:whole", "it is seen on that texture of an object in the world, and no longer over the view" },
 
+    { "look", "setHudLook", "", "how:one(flat,glass)", "glass: all of the HUD on the inside of a visor, with a glow, a shadow under it and fringes of colour towards the edges; flat: as it is drawn" },
+    { "look", "setHudEffect", "", "effect:one(curve,glow,fringe,shadow,sway,blur,grey,heat,dark,drops,dust,tint) value:calculation [colour:colour]", "how strong, 0 to 1. Of the HUD: curve, glow, fringe, shadow, and how far it lags behind his head; of the world behind it: out of focus, without colours, trembling air, dark corners, drops and dust on the visor, a colour over all" },
+    { "look", "setHudPages", "", "count:whole", "a key of the player turns HudPage from 1 to so many and back to 1: for setNodeShowIf" },
+    { "look", "setNodeGlass", "part", "[strong:number] [dark:number] [radius:number] [border:number]", "a sheet of glass behind it: what lies behind is out of focus and darker" },
     { "hits", "setHitEffect", "", "hit:one(Any,Bullet,Burst,Explosion,Head,Fall,Vehicle) effect:one(Shake,Kick,Drop,Glitch,Split,Ghost,Flicker,Dark,Edge,Side,Crack,Spark,Blur,Grey,Heat,White) [strength:number] [seconds:number]", "what he feels of such a hit: 1 is as strong as it is meant, and more the more it has cost him; Any is for all that have no line of their own" },
     { "hits", "setHitPicture", "", "file:picture", "of Crack, in place of the lines that OpenBF2 draws" },
 
@@ -112,6 +120,7 @@ const Row kRows[] = {
 
     { "tools", "help", "", "[command:words]", "all of these, or one" },
     { "tools", "variables", "", "[part:words]", "the variables with these letters in their name, and what they are now" },
+    { "tools", "hold", "", "name:variable [value:words]", "it has this value from now on, whatever happens in the game; without one it has its own again" },
     { "tools", "events", "", "", "the events, and when each was last" },
     { "tools", "outline", "", "on:flag", "every part that is seen gets a frame and its name" },
     { "tools", "record", "", "seconds:number [file:file]", "keeps all variables for so long; the editor plays them again" },

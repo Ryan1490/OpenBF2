@@ -89,6 +89,7 @@ const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16;
     ONE(float, DroneLink, "the same of what steers its drones")                                                                      \
     ONE(float, GunsLink, "and of its artillery")                                                                                     \
     ONE(float, RadioLink, "how well he hears his side: 100, less while a jammer disturbs him")                                       \
+    ONE(int, HudPage, "which page of the HUD the player has chosen, from 1: hudBuilder.setHudPages")                                 \
     ONE(bool, AlertShow, "there is a warning of addAlert")                                                                           \
     ONE(int, AlertGravity, "how grave the one is that is shown")                                                                     \
     ONE(int, AlertColor, "its colour, for setNodeValue Color")                                                                       \
@@ -424,6 +425,8 @@ void beginValues(HudInformationLayer& layer)
     }
 }
 
+void showPage(int page) { s_new.HudPage = page; }
+
 void showAlert(bool there, const std::string& words, int gravity, int colour, int count)
 {
     s_new.AlertShow = there;
@@ -721,6 +724,8 @@ void workValues(const Clock& clock)
 {
     for (const std::unique_ptr<Own>& own : s_own)
     {
+        if (s_held.count(own->name))                        // hudBuilder.hold
+            continue;
         if (own->from)
         {
             const double value = own->from->value(clock);

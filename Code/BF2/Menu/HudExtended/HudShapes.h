@@ -47,7 +47,7 @@ public:
     double thickness = 2.0, from = 0.0, to = 360.0, gap = 3.0;
     int    parts = 1;
     bool   valued = false, backed = false;
-    Colour back;
+    int    back = 0;                                                    // a colour of hudBuilder.createColor
 
 protected:
     void draw(const meme::Rect& bounds) override;
@@ -77,6 +77,18 @@ public:
 protected:
     void draw(const meme::Rect& bounds) override;
     std::vector<Dot> m_at;
+};
+
+// A sheet with round corners and a line around it.
+class Panel : public Shape
+{
+public:
+    explicit Panel(const std::string& name) : Shape(name) {}
+    double radius = 4.0, thickness = 0.0;
+    int    border = -1;                                                 // a colour of hudBuilder.createColor
+
+protected:
+    void draw(const meme::Rect& bounds) override;
 };
 
 // Four corners, or a whole frame when they are long enough to meet.

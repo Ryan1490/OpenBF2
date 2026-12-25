@@ -127,6 +127,7 @@ public:
     bool   thingAtEdge = false;
     bool   centred = false;                              // its line gave its middle, not its left top
     bool   whole = false;                                // all of the HUD is in it: here he feels a hit
+    double glass = 0.0, glassDark = 0.45, glassRadius = 6.0, glassBorder = 0.25;     // of the sheet behind it; 0: there is none
     double scaleX = 1.0, scaleY = 1.0, turned = 0.0, pivotX = 0.5, pivotY = 0.5;
 
     enum class Fit { None, Round, Fill, Stretch };
@@ -161,8 +162,9 @@ public:
     const Animation* out = nullptr;
     double sway = 0.0, swaySeconds = 0.2;
 
-    bool   tinted = false, graded = false;
-    Colour tint, corners[4];                             // left top, right top, right bottom, left bottom
+    int    tint = -1;                                    // colours of hudBuilder.createColor, which a palette can change; -1: none
+    bool   graded = false;
+    int    grades[4] = {};                               // left top, right top, right bottom, left bottom
     meme::TextureHandle mask = 0;                        // only what lies under it is seen; it stays when the part turns
     Shape* shape = nullptr;                              // what is in it, when OpenBF2 draws that itself
     std::string screen;                                  // the texture of an object that it is shown on, in place of the HUD

@@ -179,10 +179,23 @@ hud.zone=0 | The whole screen
 hud.zone=2.3333 | As on 21:9
 hud.zone=1.7778 | As on 16:9
 hud.zone=1.3333 | As on 4:3
+hud.size | Size of the in-game interface | In every mod: what stands in a corner of the screen grows or shrinks. The crosshair and what is in the middle stay.
+hud.size.unit | %%
+hud.opacity | Opacity of the in-game interface | In every mod.
+hud.opacity.unit | %%
+hud.colours | Colours of the in-game interface | In every mod: moves apart the colours that some eyes take for the same.
+hud.colours=usual | Those of the mod
+hud.colours=deutan | For whoever mixes up red and green
+hud.colours=tritan | For whoever mixes up blue and yellow
+hud.key.hide | Hide the whole interface | A key that takes the whole interface off the screen, and brings it back.
+hud.key.page | Next page of the interface | When the mod gives its interface several pages.
 hud.motion | Shaking of the interface | When the mod lets its interface tremble or sway. A jammer of the other side is always seen.
 hud.motion=full | As the mod wants it
 hud.motion=less | A little
 hud.motion=none | None
+hud.relief | Depth of the interface | When the mod puts its interface on a curved visor that lags a little behind the head.
+hud.relief=1 | As the mod wants it
+hud.relief=0 | Flat
 hud.volume | Volume of the in-game interface | The sounds that the mod gives its interface: warnings, hits, buttons. Apart from the other volumes.
 hud.volume.unit | %%
 screen.wantedRate | Wanted frame rate | Below this rate the game itself reduces the range of shadows, their update in the distance and the distance of detailed models, then raises them again. Never the view distance or the grass.

@@ -133,6 +133,64 @@ void ring(const RingLook& look, double first, double last, const Brush& brush)
     }
 }
 
+std::vector<Dot> around(const Dot& leftTop, const Dot& rightFoot, double radius, double wide)
+{
+    wide = std::max(0.01, wide);
+    const double high = rightFoot.y - leftTop.y, across = (rightFoot.x - leftTop.x) * wide, r = std::max(0.0, std::min(radius, 0.5 * std::min(high, across)));
+    std::vector<Dot> out;
+    const int steps = r > 0.0 ? std::max(3, std::min(16, static_cast<int>(3.0 + r * 0.7))) : 0;
+    const double middles[4][2] = { { rightFoot.x - r / wide, leftTop.y + r }, { rightFoot.x - r / wide, rightFoot.y - r }, { leftTop.x + r / wide, rightFoot.y - r }, { leftTop.x + r / wide, leftTop.y + r } };
+    for (int corner = 0; corner < 4; ++corner)
+        for (int i = 0; i <= steps; ++i)
+        {
+            const double turn = (corner + (steps ? static_cast<double>(i) / steps : 0.0)) * 1.57079632679489662;     // from the top, clockwise
+            out.push_back(Dot{ middles[corner][0] + std::sin(turn) * r / wide, middles[corner][1] - std::cos(turn) * r });
+        }
+    out.push_back(out.front());
+    return out;
+}
+
+void panel(const Dot& leftTop, const Dot& rightFoot, double radius, double wide, double pixel, const Brush& brush)
+{
+    if (rightFoot.x <= leftTop.x || rightFoot.y <= leftTop.y)
+        return;
+    const std::vector<Dot> edge = around(leftTop, rightFoot, radius, wide);
+    const Dot              middle = { 0.5 * (leftTop.x + rightFoot.x), 0.5 * (leftTop.y + rightFoot.y) };
+    wide = std::max(0.01, wide);
+    std::vector<Dot> in, out;
+    for (const Dot& one : edge)
+    {
+        // Half a pixel to each side, towards the middle of its corner or straight across.
+        const double x = (one.x - middle.x) * wide, y = one.y - middle.y, halfX = 0.5 * (rightFoot.x - leftTop.x) * wide, halfY = 0.5 * (rightFoot.y - leftTop.y);
+        const double r = std::max(0.0, std::min(radius, std::min(halfX, halfY)));
+        double       wayX = std::fabs(x) - (halfX - r), wayY = std::fabs(y) - (halfY - r);
+        wayX = std::max(0.0, wayX);
+        wayY = std::max(0.0, wayY);
+        if (r <= 0.0)
+            wayX = wayY = 1.0;
+        const double far = std::max(1.0e-6, std::hypot(wayX, wayY)), half = 0.5 * pixel;
+        const Dot    away = { (x < 0.0 ? -wayX : wayX) / far * half / wide, (y < 0.0 ? -wayY : wayY) / far * half };
+        in.push_back(Dot{ one.x - away.x, one.y - away.y });
+        out.push_back(Dot{ one.x + away.x, one.y + away.y });
+    }
+    for (size_t i = 0; i + 1 < edge.size(); ++i)
+    {
+        Patch fill;
+        fill.at[0] = middle;
+        fill.at[1] = in[i];
+        fill.at[2] = in[i + 1];
+        fill.at[3] = middle;
+        brush(fill);
+        Patch rim;
+        rim.at[0] = in[i];
+        rim.at[1] = out[i];
+        rim.at[2] = out[i + 1];
+        rim.at[3] = in[i + 1];
+        rim.seen[1] = rim.seen[2] = 0.0;
+        brush(rim);
+    }
+}
+
 void firstOf(std::vector<Dot>& points, double share, double wide)
 {
     if (share >= 1.0 || points.size() < 2)

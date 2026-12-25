@@ -118,6 +118,12 @@ const Setting kSettings[] =
     // Tab "hud".
     { "screen.fitHud",          "hud",      ConsoleProperty, "openbf2.hud.fitScreen",            "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "hud.motion",             "hud",      OwnValue,        "",                                 "full less none",                    "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.size",               "hud",      OwnValue,        "",                                 "1 0.75 0.85 1.15 1.3 1.5",         "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.opacity",            "hud",      OwnValue,        "",                                 "1 0.85 0.7 0.55 0.4",              "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.colours",            "hud",      OwnValue,        "",                                 "usual deutan tritan",              "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.key.hide",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.key.page",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.relief",             "hud",      OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "hud.volume",             "hud",      OwnValue,        "",                                 "1 0.75 0.5 0.25 0",                 "-",                                  AtOnce,     0, 0, 0, false },
     { "hud.zone",               "hud",      ConsoleProperty, "openbf2.hud.zone",                 "0 2.3333 1.7778 1.3333",            "-",                                  AtOnce,     0, 0, 0, false },
 

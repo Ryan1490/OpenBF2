@@ -37,6 +37,9 @@
 #include "../../Scene/Object/PlayerManager.h"
 #include "../../IO/Console/Console.h"
 #include "../../IO/File/FileManager.h"
+#include "../../Core/ClassManager.h"
+#include "../../Core/IBase.h"
+#include "../../GeomMisc/MenuRend/HudImage.h"
 #include "../../Sound/BfSound.h"
 
 #include <algorithm>
@@ -50,6 +53,7 @@
 
 namespace dice {
 namespace hfe {
+extern ClassManager* classManager;
 namespace hud {
 namespace extended {
 
@@ -60,6 +64,17 @@ struct Rule                                     // an event of the mod that come
     Event*                      event;
     std::unique_ptr<Expression> when;
     bool                        was = false;
+};
+
+// What the HUD does to the whole picture (GeomMisc/MenuRend/HudImage.h).
+enum class Veil { Curve, Glow, Fringe, Shadow, Sway, Blur, Grey, Heat, Dark, Drops, Dust, Tint, Count };
+
+struct Palette
+{
+    std::string                     name;
+    std::unique_ptr<Expression>     when;
+    double                          fade = 0.3;
+    std::map<int, Colour>           tones;
 };
 
 struct Warning
@@ -91,7 +106,14 @@ struct State
     Parts                                             parts;
     std::vector<std::unique_ptr<Animation>>           animations;
     Animation*                                        animation = nullptr;      // the one that the next keys are for
-    std::vector<Colour>                               colours;
+    std::vector<Colour>                               colours, tones;           // as they are now, and as createColor has made them
+    std::vector<Palette>                              palettes;
+    int                                               pages = 0, page = 1;
+    bool                                              away = false;             // the player has put the HUD away
+    std::vector<const meme::Node*>                    corners;                  // parts that stand on their own, for `grown`
+    bool                                              cornered = false;
+    float                                             growX = 0.0f, growY = 0.0f;                  // about this point the quads that come now grow
+    bool                                              grows = false;
     std::map<std::string, int>                        colourNames;
     std::vector<Rule>                                 rules;
     std::map<std::string, std::unique_ptr<Stand>>     stands;
@@ -102,6 +124,9 @@ struct State
     float                                             shaken = 0.0f, falls = 0.0f;                 // what the server has shaken his view with last; how fast he fell
     double                                            fell = -1.0, told = -1.0;                    // when that was, and when the server has said last how he was hit
     unsigned                                          hurt = 0, vehicleHurt = 0, spawned = 0;      // the events, when they were last looked at
+    std::unique_ptr<Expression>                       veils[static_cast<int>(Veil::Count)];
+    int                                               tint = 0;                 // its colour
+    bool                                              veiled = false, apart = false;               // there is one of them; the HUD is on a picture of its own now
     std::vector<Warning>                              warnings;
     Alerts                                            alerts;
     unsigned                                          alertTurns = 0;
@@ -247,11 +272,46 @@ void nameColour(const std::string& name, const Colour& colour)
 {
     const auto there = s.colourNames.find(lowered(name));
     if (there != s.colourNames.end())
-        s.colours[static_cast<size_t>(there->second)] = colour;
+        s.colours[static_cast<size_t>(there->second)] = s.tones[static_cast<size_t>(there->second)] = colour;
     else
     {
         s.colourNames[lowered(name)] = static_cast<int>(s.colours.size());
         s.colours.push_back(colour);
+        s.tones.push_back(colour);
+    }
+}
+
+// Which colour that is, for whoever keeps it: a palette can change it later. -1 and a complaint: there is none.
+int colourIndex(const std::string& name, std::string& complaint)
+{
+    Colour any;
+    return colourOf(name, any, complaint) ? s.colourNames[lowered(name)] : -1;
+}
+
+void workPalettes(float delta)
+{
+    if (s.palettes.empty())
+        return;
+    const Palette* now = nullptr;
+    for (const Palette& one : s.palettes)
+        if (!one.when || one.when->isTrue(s.clock))
+            now = &one;
+    static double s_fade = 0.3;
+    if (now)
+        s_fade = now->fade;
+    const float part = s_fade <= 0.0 ? 1.0f : static_cast<float>(1.0 - std::exp(-3.0 * delta / s_fade));
+    for (size_t i = 0; i < s.colours.size(); ++i)
+    {
+        const Colour* to = &s.tones[i];
+        if (now)
+        {
+            const auto tone = now->tones.find(static_cast<int>(i));
+            if (tone != now->tones.end())
+                to = &tone->second;
+        }
+        Colour& is = s.colours[i];
+        for (float Colour::*of : { &Colour::red, &Colour::green, &Colour::blue, &Colour::alpha })
+            is.*of = std::fabs(to->*of - is.*of) < 0.002f ? to->*of : is.*of + (to->*of - is.*of) * part;
     }
 }
 
@@ -482,6 +542,12 @@ bool drawn(const std::string& command, const std::vector<std::string>& words, st
     }
     else if (command == "createGraphNode")
         shape = new Graph(name + "GraphNode");
+    else if (command == "createPanelNode")
+    {
+        Panel* const panel = new Panel(name + "PanelNode");
+        panel->radius = std::max(0.0, real(words, 6, 4.0));
+        shape = panel;
+    }
     else if (command == "createFrameNode")
     {
         Frame* const frame = new Frame(name + "FrameNode");
@@ -532,7 +598,7 @@ bool shaped(Part& part, const std::string& command, const std::vector<std::strin
         else if (command == "setRingNodeThickness")
             ring->thickness = std::max(0.0, real(words, 0));
         else if (command == "setRingNodeBack")
-            return ring->backed = colourOf(words[0], ring->back, complaint);
+            return ring->backed = (ring->back = colourIndex(words[0], complaint)) >= 0;
         else
         {
             std::unique_ptr<Expression> value = calculation(words[0], complaint);
@@ -554,6 +620,14 @@ bool shaped(Part& part, const std::string& command, const std::vector<std::strin
         const meme::Rect place = line->around();
         part.place->getPosition() = Vec2{ place.x, place.y };
         part.place->getSize() = Vec2{ place.width, place.height };
+        return true;
+    }
+    if (command == "setPanelNodeBorder")
+    {
+        Panel* const panel = shapeOf<Panel>(part, "panel", complaint);
+        if (!panel || (panel->border = colourIndex(words[0], complaint)) < 0)
+            return false;
+        panel->thickness = std::max(0.0, real(words, 1, 1.0));
         return true;
     }
     if (command == "setFrameNodeCorner")
@@ -858,6 +932,14 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
         sounds.all.push_back(std::move(one));
         return true;
     }
+    if (command == "setNodeGlass")
+    {
+        part.glass = std::max(0.0, std::min(1.0, real(words, 0, 1.0)));
+        part.glassDark = std::max(0.0, std::min(1.0, real(words, 1, part.glassDark)));
+        part.glassRadius = std::max(0.0, real(words, 2, part.glassRadius));
+        part.glassBorder = std::max(0.0, std::min(1.0, real(words, 3, part.glassBorder)));
+        return true;
+    }
     if (command == "setNodeStagger")
         return part.stagger = std::max(0.0, real(words, 0)), true;
     if (command == "setNodeReveal")
@@ -909,19 +991,19 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
     if (command == "setNodeMask")
         return part.mask = pictureNamed(words[0]), true;
     if (command == "setNodeTint")
-        return part.tinted = colourOf(words[0], part.tint, complaint);
+        return (part.tint = colourIndex(words[0], complaint)) >= 0;
     if (command == "setNodeGradient")
     {
         if (words.size() == 3)
             return complaint = "two colours, from left to right, or four, one for each corner", false;
-        Colour of[4];
+        int of[4];
         for (size_t i = 0; i < words.size(); ++i)
-            if (!colourOf(words[i], of[i], complaint))
+            if ((of[i] = colourIndex(words[i], complaint)) < 0)
                 return false;
-        part.corners[0] = of[0];
-        part.corners[1] = of[1];
-        part.corners[2] = words.size() == 4 ? of[2] : of[1];
-        part.corners[3] = words.size() == 4 ? of[3] : of[0];
+        part.grades[0] = of[0];
+        part.grades[1] = of[1];
+        part.grades[2] = words.size() == 4 ? of[2] : of[1];
+        part.grades[3] = words.size() == 4 ? of[3] : of[0];
         return part.graded = true;
     }
     if (command == "setTextNodeText")
@@ -1172,9 +1254,156 @@ bool outline(bool on, std::string& complaint)
 
 Overlay* s_overlay = nullptr;                                               // the tree owns it
 
+bool veilNamed(const std::string& name, Veil& out)
+{
+    static const char* const names[] = { "curve", "glow", "fringe", "shadow", "sway", "blur", "grey", "heat", "dark", "drops", "dust", "tint" };
+    for (int i = 0; i < static_cast<int>(Veil::Count); ++i)
+        if (lowered(name) == names[i])
+            return out = static_cast<Veil>(i), true;
+    return false;
+}
+
+float veil(Veil which)
+{
+    const std::unique_ptr<Expression>& one = s.veils[static_cast<int>(which)];
+    return one ? static_cast<float>(std::max(0.0, one->value(s.clock))) : 0.0f;
+}
+
+const geom::HudImage* image()
+{
+    IBase* const drawer = classManager->getSingleton(std::string("QuadDrawer"));
+    return drawer ? static_cast<const geom::HudImage*>(drawer->queryInterface(geom::kImageQuery)) : nullptr;
+}
+
+bool relief()                                                   // the player can have his HUD flat
+{
+    static const int s_setting = graphics::settingNamed("hud.relief");
+    return s_setting < 0 || graphics::value(s_setting) != "0";
+}
+
+// Where a point of the HUD's own picture is on the screen, when that is bent (openbf2_hud.fx, LookPixel, the other way round).
+void bentTo(float curve, float& x, float& y)
+{
+    const float wantX = (x - 0.5f) * 2.0f, wantY = (y - 0.5f) * 2.0f;
+    float       atX = wantX, atY = wantY;
+    for (int i = 0; i < 4 && curve > 0.0f; ++i)
+    {
+        const float by = 1.0f + 0.045f * curve * (atX * atX + atY * atY);
+        atX = wantX / by;
+        atY = wantY / by;
+    }
+    x = atX * 0.5f + 0.5f;
+    y = atY * 0.5f + 0.5f;
+}
+
+// Before the HUD is drawn: the world as he sees it now, the sheets of glass, and then the HUD onto a picture of its own.
+void beginPicture()
+{
+    s.apart = false;
+    bool plates = false;
+    for (const std::unique_ptr<Part>& one : s.parts.all())
+        plates = plates || one->glass > 0.0;
+    if (!s.veiled && !plates && !s.blows.any())
+        return;
+    const geom::HudImage* const own = image();
+    if (!own)
+        return;
+    const double now = s.clock.now;
+    geom::HudScene scene;
+    scene.blur = std::min(1.0f, veil(Veil::Blur) + static_cast<float>(s.blows.level(Blow::Blur, now)));
+    scene.grey = std::min(1.0f, veil(Veil::Grey) + static_cast<float>(s.blows.level(Blow::Grey, now)));
+    scene.heat = std::min(1.0f, veil(Veil::Heat) + static_cast<float>(s.blows.level(Blow::Heat, now)));
+    scene.dark = std::min(1.0f, veil(Veil::Dark));
+    scene.drops = std::min(1.0f, veil(Veil::Drops));
+    scene.dust = std::min(1.0f, veil(Veil::Dust));
+    if (const Colour* const tint = veil(Veil::Tint) > 0.0f ? colourAt(s.tint) : nullptr)
+    {
+        const float of[4] = { tint->red, tint->green, tint->blue, std::min(1.0f, veil(Veil::Tint)) };
+        std::copy(of, of + 4, scene.tint);
+    }
+    scene.time = static_cast<float>(now);
+    if (scene.any())
+        own->scene(scene);
+    geom::HudLook look;
+    look.curve = relief() ? std::min(1.5f, veil(Veil::Curve)) : 0.0f;
+    look.fringe = relief() ? std::min(2.0f, veil(Veil::Fringe)) : 0.0f;
+    look.glow = std::min(2.0f, veil(Veil::Glow));
+    look.shadow = std::min(1.0f, veil(Veil::Shadow));
+    look.time = static_cast<float>(now);
+    if (plates)
+    {
+        std::vector<geom::HudPlate> all;
+        const Edges                 edge = wholeScreen();
+        for (const std::unique_ptr<Part>& one : s.parts.all())
+        {
+            if (one->glass <= 0.0 || (one->painted != s.clock.frame && one->painted + 1 != s.clock.frame) || one->hidden(s.system) || all.size() >= 24)
+                continue;
+            const meme::Rect at = one->area();
+            const double     fade = one->cull() ? one->cull()->fade() : 1.0, reveal = std::max(0.0, std::min(1.0, one->pose().reveal));
+            geom::HudPlate   plate;
+            plate.left = (at.x - edge.left) / (edge.right - edge.left);
+            plate.top = (at.y - edge.top) / (edge.bottom - edge.top);
+            plate.right = plate.left + at.width / (edge.right - edge.left);
+            plate.foot = plate.top + at.height / (edge.bottom - edge.top);
+            bentTo(look.curve, plate.left, plate.top);
+            bentTo(look.curve, plate.right, plate.foot);
+            plate.strong = static_cast<float>(std::min(1.0, one->glass) * std::max(0.0, std::min(1.0, one->pose().alpha)) * fade * reveal);
+            plate.dark = static_cast<float>(one->glassDark);
+            plate.radius = static_cast<float>(one->glassRadius / 600.0);
+            plate.border = static_cast<float>(one->glassBorder);
+            all.push_back(plate);
+        }
+        if (!all.empty())
+            own->plates(all.data(), static_cast<int>(all.size()));
+    }
+    s.apart = look.any() && own->begin();
+}
+
+void endPicture()
+{
+    if (!s.apart)
+        return;
+    s.apart = false;
+    geom::HudLook look;
+    look.curve = relief() ? std::min(1.5f, veil(Veil::Curve)) : 0.0f;
+    look.fringe = relief() ? std::min(2.0f, veil(Veil::Fringe)) : 0.0f;
+    look.glow = std::min(2.0f, veil(Veil::Glow));
+    look.shadow = std::min(1.0f, veil(Veil::Shadow));
+    look.time = static_cast<float>(s.clock.now);
+    if (const geom::HudImage* const own = image())
+        own->end(look);
+}
+
+// The parts that are in no other one.
+void collectCorners(meme::Node* first)
+{
+    for (meme::Node* at = first; at; at = at->getChild(0))
+        if (as<meme::TransformNode>(at))
+            s.corners.push_back(at);
+        else
+            collectCorners(at->getChild(1));
+}
+
 // Over all that the files have made, once they are read; and what he feels, where all of the HUD is.
 void beginBlows()
 {
+    if (s.veils[static_cast<int>(Veil::Sway)] || seenByPlayer() != 1.0 || larger() != 1.0 || forEyes())
+    {
+        Part* const all = s.parts.of(s.system, "IngameHud");
+        if (all && !all->whole)
+        {
+            all->whole = s.unsettled = true;
+            ++s.said;                                        // his own wish, without a line of the mod
+        }
+    }
+    if (larger() != 1.0 && !s.cornered)
+        if (meme::Node* const root = as<meme::Node>(s.system->findNamedObject("IngameHud")))
+        {
+            s.cornered = true;
+            s.corners.clear();
+            collectCorners(root->getChild(1));
+            std::sort(s.corners.begin(), s.corners.end());
+        }
     if (!s.blows.any() || s_overlay)
         return;
     Part* const all = s.parts.of(s.system, "IngameHud");
@@ -1298,7 +1527,7 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         if (!part)
             return complaint = "no part of the HUD is chosen: a create or setActiveObject comes first", false;
         s.unsettled = true;
-        if (command.of == "ring" || command.of == "line" || command.of == "graph" || command.of == "sprite" || command.of == "frame" || command.of == "tape")
+        if (command.of == "ring" || command.of == "line" || command.of == "graph" || command.of == "sprite" || command.of == "frame" || command.of == "tape" || command.of == "panel")
             return shaped(*part, command.name, words, complaint);
         return about(*part, command.name, words, complaint);
     }
@@ -1331,6 +1560,38 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         colour.blue = static_cast<float>(real(words, 3));
         colour.alpha = static_cast<float>(real(words, 4, 1.0));
         nameColour(words[0], colour);
+        return true;
+    }
+    if (name == "addPalette")
+    {
+        Palette one;
+        one.name = words[0];
+        if (words.size() > 1 && !(one.when = calculation(words[1], complaint)))
+            return false;
+        one.fade = std::max(0.0, real(words, 2, 0.3));
+        s.palettes.erase(std::remove_if(s.palettes.begin(), s.palettes.end(), [&](const Palette& old) { return lowered(old.name) == lowered(one.name); }), s.palettes.end());
+        s.palettes.push_back(std::move(one));
+        return true;
+    }
+    if (name == "setColor")
+    {
+        const int which = colourIndex(words[0], complaint);
+        if (which < 0)
+            return false;
+        if (s.palettes.empty())
+            return complaint = "hudBuilder.addPalette comes first", false;
+        Colour tone;
+        tone.red = static_cast<float>(real(words, 1));
+        tone.green = static_cast<float>(real(words, 2));
+        tone.blue = static_cast<float>(real(words, 3));
+        tone.alpha = static_cast<float>(real(words, 4, 1.0));
+        s.palettes.back().tones[which] = tone;
+        return true;
+    }
+    if (name == "setHudPages")
+    {
+        s.pages = std::max(0, std::min(20, static_cast<int>(real(words, 0))));
+        showPage(s.page = 1);
         return true;
     }
     if (name == "createEvent")
@@ -1404,7 +1665,7 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         s.animation->add(key);
         return true;
     }
-    if (name == "createRingNode" || name == "createLineNode" || name == "createGraphNode" || name == "createSpriteNode" || name == "createFrameNode" || name == "createTapeNode")
+    if (name == "createRingNode" || name == "createLineNode" || name == "createGraphNode" || name == "createSpriteNode" || name == "createFrameNode" || name == "createTapeNode" || name == "createPanelNode")
         return drawn(name, words, complaint);
     if (name == "createLayerNode")
     {
@@ -1413,6 +1674,28 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
     }
     if (name == "addAlert")
         return addAlert(words, complaint);
+    if (name == "setHudLook")
+    {
+        const bool glass = lowered(words[0]) == "glass";
+        const struct { Veil veil; const char* value; } all[] = { { Veil::Curve, "0.6" }, { Veil::Glow, "0.6" }, { Veil::Fringe, "0.55" }, { Veil::Shadow, "0.6" }, { Veil::Sway, "5" } };
+        for (const auto& one : all)
+            s.veils[static_cast<int>(one.veil)] = glass ? calculation(one.value, complaint) : nullptr;
+        s.veiled = std::any_of(std::begin(s.veils), std::end(s.veils), [](const std::unique_ptr<Expression>& one) { return one != nullptr; });
+        return true;
+    }
+    if (name == "setHudEffect")
+    {
+        Veil which = Veil::Curve;
+        veilNamed(words[0], which);
+        std::unique_ptr<Expression> value = calculation(words[1], complaint);
+        Colour                      any;
+        if (!value || (words.size() > 2 && !colourOf(words[2], any, complaint)))
+            return false;
+        if (words.size() > 2)
+            s.tint = s.colourNames[lowered(words[2])];
+        s.veils[static_cast<int>(which)] = std::move(value);
+        return s.veiled = true;
+    }
     if (name == "setHitEffect")
     {
         Hit  hit = Hit::Any;
@@ -1454,6 +1737,17 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         for (const auto& one : s.events.all())
             answer += one->name + (one->last < 0.0 ? "" : ", " + formatted(s.clock.now - one->last, 'f', 0, 1, false, false) + " s ago, " + std::to_string(one->count) + " times") +
                       (one->about.empty() ? "" : "   " + one->about) + "\n";
+        return true;
+    }
+    if (name == "hold")
+    {
+        Value value;
+        if (!valueNamed(words[0], value))
+            return complaint = "there is no variable \"" + words[0] + "\"", false;
+        if (words.size() > 1)
+            holdValue(value.name, words[1]);
+        else
+            releaseValue(value.name);
         return true;
     }
     if (name == "record")
@@ -1522,12 +1816,26 @@ private:
     std::string m_name, m_told;
 };
 
+// Which corner of the screen a part stands in that is in no other one: from there it grows. What reaches over most of the screen or stands around its middle does not.
+void lookWhereItStands(const meme::Node* node, const meme::Rect& bounds)
+{
+    if (!std::binary_search(s.corners.begin(), s.corners.end(), node))
+        return;
+    const Edges all = edges(nullptr);
+    const float wide = all.right - all.left, high = all.bottom - all.top, x = bounds.x + 0.5f * bounds.width, y = bounds.y + 0.5f * bounds.height;
+    s.grows = bounds.width < 0.55f * wide && bounds.height < 0.6f * high && (std::fabs(x) > 0.2f * wide || std::fabs(y) > 0.27f * high);
+    s.growX = x < -0.17f * wide ? all.left : x > 0.17f * wide ? all.right : 0.0f;
+    s.growY = y < -0.17f * high ? all.top : y > 0.17f * high ? all.bottom : 0.0f;
+}
+
 void placed(meme::System* system, meme::Node* node, meme::Rect& bounds)
 {
     if (s.before)
         s.before(system, node, bounds);
     if (system != s.system)
         return;
+    if (s.cornered)
+        lookWhereItStands(node, bounds);
     if (Part* const part = s.parts.find(node))
         if (part->place)
             part->put(bounds);
@@ -1589,7 +1897,16 @@ void begin(Bf2HudBuilder* builder, meme::System* system)
     s.models.clear();
     s.instead.forget();
     s.blows.forget();
+    s.palettes.clear();
+    s.colours = s.tones;
+    s.pages = 0;
+    showPage(s.page = 1);
+    s.corners.clear();
+    s.cornered = s.grows = false;
     s.crack = 0;
+    for (std::unique_ptr<Expression>& one : s.veils)
+        one.reset();
+    s.veiled = false;
     s.warnings.clear();
     s.alerts.clear();
     s_overlay = nullptr;
@@ -1664,8 +1981,11 @@ void update(float delta)
     s.clock.now += (std::max)(0.0f, delta);
     if (!++s.clock.frame)
         ++s.clock.frame;
+    if (!s.said && (seenByPlayer() != 1.0 || larger() != 1.0 || forEyes()))
+        beginBlows();
     if (!s.said && !s.costs && !s.record && !s.replay)       // a HUD without a line of ours: nothing is worked out for it
         return;
+    workPalettes(delta);
     const double begun = s.costs ? stopwatch() : 0.0;
     readScreen(s.system);
     readValues(delta, s.clock, s.events);
@@ -1704,6 +2024,10 @@ double stopwatch() { return std::chrono::duration<double>(std::chrono::steady_cl
 
 void painting(bool begins)
 {
+    if (s.system && s.layer && begins)
+        beginPicture();
+    else if (!begins)
+        endPicture();
     if (!begins && s.system)
         paintScreens(s.system);
     if (!s.costs)
@@ -1797,6 +2121,105 @@ void play(const std::string& sound)
 {
     if (g_bfSound && !sound.empty())
         g_bfSound->playSound(sound);
+}
+
+double lagging() { return relief() ? veil(Veil::Sway) : 0.0; }
+
+namespace {
+// A choice of the player, looked up now and then.
+struct Choice
+{
+    const char* name;
+    std::string value;
+    double      read;
+    int         which;
+    const std::string& now()
+    {
+        const double clock = stopwatch();
+        if (read < 0.0 || clock - read > 0.5)
+        {
+            read = clock;
+            which = which < 0 ? graphics::settingNamed(name) : which;
+            value = which < 0 ? std::string() : graphics::value(which);
+        }
+        return value;
+    }
+};
+Choice s_opacity = { "hud.opacity", "", -1.0, -1 }, s_size = { "hud.size", "", -1.0, -1 }, s_eyes = { "hud.colours", "", -1.0, -1 };
+double partOf(Choice& choice, double least, double most)
+{
+    const double value = std::atof(choice.now().c_str());
+    return value > 0.0 ? std::max(least, std::min(most, value)) : 1.0;
+}
+}
+double seenByPlayer() { return partOf(s_opacity, 0.2, 1.0); }
+double larger() { return partOf(s_size, 0.6, 1.8); }
+bool   forEyes() { return s_eyes.now() == "deutan" || s_eyes.now() == "tritan"; }
+void   forEyes(float& red, float& green, float& blue)
+{
+    const float r = red, g = green, b = blue, light = 0.3f * r + 0.59f * g + 0.11f * b;
+    if (s_eyes.now() == "tritan")
+    {
+        // Blue and yellow are what he does not tell apart: blue goes to a light green, yellow to red.
+        const float blueness = b - std::max(r, g), yellow = std::min(r, g) - b;
+        if (blueness > 0.0f)
+            green = std::min(1.0f, g + 0.7f * blueness);
+        else if (yellow > 0.0f)
+            green = g - 0.45f * yellow;
+        return;
+    }
+    // Red goes to orange, green to blue: he tells them by light and by blue.
+    const float redness = r - std::max(g, b), greenness = g - std::max(r, b);
+    if (redness > 0.0f)
+        green = std::min(1.0f, g + 0.45f * redness);
+    else if (greenness > 0.0f)
+    {
+        blue = std::min(1.0f, b + 0.85f * greenness);
+        red = r * (1.0f - 0.6f * greenness);
+        green = g - 0.18f * greenness;
+    }
+    (void)light;
+}
+
+void grown(meme::Quad& quad, meme::Rect& clip)
+{
+    const float by = static_cast<float>(larger());
+    if (by == 1.0f || !s.grows || !s.cornered || (hudManager && hudManager->isPointerEnabled()))
+        return;
+    for (meme::QuadCorner& corner : quad.corners)
+    {
+        corner.x = s.growX + (corner.x - s.growX) * by;
+        corner.y = s.growY + (corner.y - s.growY) * by;
+    }
+    if (quad.clip)
+    {
+        const meme::Rect was = *quad.clip;
+        clip = was;
+        clip.x = s.growX + (was.x - s.growX) * by;
+        clip.y = s.growY + (was.y - s.growY) * by;
+        clip.width = was.width * by;
+        clip.height = was.height * by;
+        quad.clip = &clip;
+    }
+}
+
+bool hides() { return s.away && !(hudManager && hudManager->isPointerEnabled()); }
+
+bool pressed(const std::string& key)
+{
+    if (key.empty())
+        return false;
+    static const int s_hide = graphics::settingNamed("hud.key.hide"), s_page = graphics::settingNamed("hud.key.page");
+    if (s_hide >= 0 && graphics::value(s_hide) == key)
+        return s.away = !s.away, true;
+    if (s.pages > 1 && s_page >= 0 && graphics::value(s_page) == key)
+    {
+        s.page = s.page % s.pages + 1;
+        showPage(s.page);
+        s.events.raise("PageTurned", s.clock.now);
+        return true;
+    }
+    return false;
 }
 
 double motion()

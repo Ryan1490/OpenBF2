@@ -37,6 +37,7 @@ void endValues();                                                    // the HUD 
 world::IObject* flagAt(int index);                                   // that of Flag1 and so on, or null
 world::IPlayer* mateAt(int index);                                   // the man of Mate1 and so on, or null
 world::IObject* heldWeapon(world::IPlayer* self);                    // what he holds, or the weapon of his seat
+void            showPage(int page);
 // The warning that is shown now, for its variables. `colour`: of hudBuilder.createColor.
 void            showAlert(bool there, const std::string& words, int gravity, int colour, int count);
 unsigned        orderNow();                                          // another number for each order of his squad, 0 while it has none (HudThings.cpp)

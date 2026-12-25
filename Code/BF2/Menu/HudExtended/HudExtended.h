@@ -45,6 +45,15 @@ void lost(bool now);                                             // a part could
 const Clock&         clock();
 Events&              events();
 const Colour*        colourNamed(const std::string& name);       // null: there is none
+// What the player has chosen for every HUD, with a line of the mod or without: Options, Interface.
+double               seenByPlayer();                             // how much of it he sees, 0 to 1
+double               larger();                                   // how large its parts are in the corners, 1 as the mod has them
+bool                 forEyes();                                  // its colours are moved for eyes that see red and green alike
+void                 forEyes(float& red, float& green, float& blue);
+void                 grown(meme::Quad& quad, meme::Rect& clip);  // a quad of a part that stands in a corner, larger or smaller about that corner
+bool                 hides();                                    // he has put all of it away with its key
+bool                 pressed(const std::string& key);            // true: it is one of the HUD's (Menu/Modern/ModernMenuBridge.cpp)
+double               lagging();                                  // how far all of the HUD lags behind his head, in units
 Blows&               blows();                                    // HudHits.h: what he feels of the last hits
 meme::TextureHandle  crackPicture();                             // of setHitPicture; 0: lines instead
 Parts&               parts();

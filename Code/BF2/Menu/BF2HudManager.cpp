@@ -228,7 +228,8 @@ void BF2HudManager::paint() // 74F110, complete21-instruction body
         world::playerManager->getLocalHumanPlayer(); // Discarded before testing the paint flag.
         if (m_field248 && ref2System) {
             extended::painting(true);           // [CHOSEN, not recovered] docs/hud-extended.md, "cost"
-            ref2System->paint(); // Retail ignores the UI system's bool result.
+            if (!extended::hides())             // [CHOSEN, not recovered] the player has put it away with a key
+                ref2System->paint(); // Retail ignores the UI system's bool result.
             extended::painting(false);
         }
     }

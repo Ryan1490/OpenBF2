@@ -41,6 +41,11 @@ struct LineLook
 };
 void line(const std::vector<Dot>& points, const LineLook& look, const Brush& brush);
 
+// A sheet with round corners, `radius` in units high. Its edge is soft over one pixel.
+void panel(const Dot& leftTop, const Dot& rightFoot, double radius, double wide, double pixel, const Brush& brush);
+// The line around it, for `line` (closed).
+std::vector<Dot> around(const Dot& leftTop, const Dot& rightFoot, double radius, double wide);
+
 // The beginning of a line, as much of its length as `share` says.
 void firstOf(std::vector<Dot>& points, double share, double wide);
 

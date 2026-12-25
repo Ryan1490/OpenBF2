@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] See ModernMenuBridge.h and docs/graphics-settings.md.
 
+#include "../HudExtended/HudExtended.h"
 #include "../../Core/BuildConfig.h"
 #include "../../Core/FrameClock.h"
 #if !DEDICATED && defined(_WIN32)
@@ -1108,6 +1109,8 @@ private:
             }
             return true;
         }
+        if (!repeated && m_inWorld && !menuLogic && !shown && !paused && !spawns && !writing())
+            hud::extended::pressed(keyName(key));   // docs/hud-extended.md; the match gets the key, too
         if (!repeated && m_inWorld && !menuLogic && !shown && !paused && !spawns && !writing() && keyName(key) == graphics::value(graphics::settingNamed("field.key"))
             && !keyName(key).empty())
             m_fieldHidden = !m_fieldHidden;         // the match gets the key, too

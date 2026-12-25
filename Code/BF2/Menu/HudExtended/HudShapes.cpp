@@ -82,7 +82,7 @@ void Ring::draw(const meme::Rect& bounds)
     look.gap = gap;
     const double filled = valued ? *part->bar() : 1.0, drawn = part->pose().draw;
     if (backed && filled < drawn)
-        ring(look, filled, drawn, brush(back));
+        ring(look, filled, drawn, brush(colourAt(back) ? *colourAt(back) : Colour()));
     ring(look, 0.0, std::min(filled, drawn), brush(Colour()));
 }
 
@@ -120,6 +120,23 @@ void Line::draw(const meme::Rect& bounds)
     look.closed = points.size() > 3 && points.front().x == points.back().x && points.front().y == points.back().y && part->pose().draw >= 1.0;
     firstOf(m_at, part->pose().draw, look.wide);
     line(m_at, look, brush(Colour()));
+}
+
+void Panel::draw(const meme::Rect& bounds)
+{
+    const Dot    at = { bounds.x, bounds.y }, to = { bounds.x + bounds.width, bounds.y + bounds.height };
+    const double wide = unitShape(m_system);
+    panel(at, to, radius, wide, pixelSize(), brush(Colour()));
+    if (thickness <= 0.0 || border < 0)
+        return;
+    const Colour* const colour = colourAt(border);
+    LineLook            look;
+    look.thickness = thickness;
+    look.wide = wide;
+    look.pixel = pixelSize();
+    look.closed = true;
+    const double in = 0.5 * thickness;
+    line(around(Dot{ at.x + in / wide, at.y + in }, Dot{ to.x - in / wide, to.y - in }, std::max(0.0, radius - in), wide), look, brush(colour ? *colour : Colour()));
 }
 
 void Frame::draw(const meme::Rect& bounds)

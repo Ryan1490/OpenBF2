@@ -18,6 +18,7 @@
 #include "../../RendDX9/ShaderParameter.h"
 #include "../../RendDX9/QueueProfiler.h"
 #include "HudScreenFit.h"                     // [CHOSEN, not recovered] docs/widescreen-hud.md
+#include "HudImage.h"                         // [CHOSEN, not recovered] docs/hud-extended.md
 #include "HudScreens.h"                       // [CHOSEN, not recovered] docs/hud-extended.md
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
 #include "../Debug.h"                         // renddx9abi::Debug, PE 0x10074300 / 0x10074690
@@ -459,6 +460,8 @@ void QuadDrawer::dtor()
 }
 
 const Screens* hudScreens();                                   // [CHOSEN, not recovered] HudScreens.cpp
+const HudImage* hudImage();                                    // [CHOSEN, not recovered] RendDX9/HudImage.cpp
+void hudImageBlends(unsigned int destination);
 namespace { void readScreen(void* effect); screenfit::Plain g_plain = { 1.0f, false, 0, 0.0f, 0.0f, 1.0f }; }    // [CHOSEN, not recovered] below, with submit
 
 // Meme_QuadDrawer_queryInterfaceById (0x1008CA80): iid 1 and iid 80031.
@@ -471,6 +474,8 @@ void* QuadDrawer::queryInterface(unsigned int iid) const
         readScreen(m_effect);
         return &g_plain;
     }
+    if (iid == kImageQuery)                     // [CHOSEN, not recovered] HudImage.h
+        return const_cast<HudImage*>(hudImage());
     if (iid == kScreensQuery)                   // [CHOSEN, not recovered] HudScreens.h
         return const_cast<Screens*>(hudScreens());
     return 0;
@@ -707,7 +712,7 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
             || req->stateDw10   != m_cachedDw10
             || req->stateByte18 != m_cachedByte18
             || req->stateDw14   != m_cachedDw14
-            || m_vertexCount + 6 >= 0x6000)
+            || m_vertexCount + (req->clipRect ? 18 : 6) >= 0x6000)      // [CHOSEN, not recovered] a quad that is cut has up to eight corners: docs/retail-fixes.md
         {
             flush();                                       // vslot +0x10
             cacheState(tex, req);
@@ -1067,6 +1072,7 @@ void QuadDrawer::flush()
     ::dice::hfe::dx9rend::effectBegin(m_effect);
     ::dice::hfe::dx9rend::effectBeginPass(m_effect, m_passIndex);
 
+    hudImageBlends(m_cachedBlend ? mapBlendEnum(m_cachedDw0C) : 0);     // [CHOSEN, not recovered]
     ::dice::hfe::dx9rend::vertexBufferBindStream(m_vertexBuffer, 0);
     ::dice::hfe::dx9rend::rendererDrawPrimitive(count / 3u, 4u /* D3DPT_TRIANGLELIST */,
                                                 m_basePos);

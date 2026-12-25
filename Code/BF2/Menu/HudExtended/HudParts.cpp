@@ -231,8 +231,11 @@ meme::Rect Part::area() const
         out.height = all.bottom - all.top;
         return out;
     }
-    out.x += static_cast<float>(m_pose.offsetX);
-    out.y += static_cast<float>(m_pose.offsetY);
+    const double cx = out.x + out.width * pivotX, cy = out.y + out.height * pivotY;
+    out.x = static_cast<float>(cx + m_pose.offsetX + (out.x - cx) * m_pose.scaleX);
+    out.y = static_cast<float>(cy + m_pose.offsetY + (out.y - cy) * m_pose.scaleY);
+    out.width *= static_cast<float>(std::fabs(m_pose.scaleX));
+    out.height *= static_cast<float>(std::fabs(m_pose.scaleY));
     return out;
 }
 
@@ -644,18 +647,20 @@ void Part::solve()
             pose.offsetY += left * 0.8 * std::cos(gone * 63.0);
         }
     }
-    if (sway != 0.0)
+    const double sways = whole ? sway + lagging() : sway;
+    if (sways != 0.0)
     {
         const double yaw = viewYaw(), pitch = viewPitch(), gone = m_swayed < 0.0 ? 1.0e3 : std::max(0.0, now.now - m_swayed);
         const double part = 1.0 - std::exp(-3.0 * gone / std::max(0.02, swaySeconds));
         m_slowYaw += wrapped(yaw - m_slowYaw) * part;
         m_slowPitch += wrapped(pitch - m_slowPitch) * part;
         m_swayed = now.now;
-        pose.offsetX -= motion() * sway * std::max(-1.0, std::min(1.0, wrapped(yaw - m_slowYaw) / 12.0));
-        pose.offsetY += motion() * sway * std::max(-1.0, std::min(1.0, wrapped(pitch - m_slowPitch) / 12.0));
+        pose.offsetX -= motion() * sways * std::max(-1.0, std::min(1.0, wrapped(yaw - m_slowYaw) / 12.0));
+        pose.offsetY += motion() * sways * std::max(-1.0, std::min(1.0, wrapped(pitch - m_slowPitch) / 12.0));
     }
 
-    m_colour = tinted ? tint : Colour();
+    const Colour* const own = tint >= 0 ? colourAt(tint) : nullptr;
+    m_colour = own ? *own : Colour();
     if (has(Property::Color))
         if (const Colour* const to = colourAt(static_cast<int>(held[static_cast<int>(Property::Color)].value->value(now))))
         {
@@ -687,6 +692,8 @@ void Part::solve()
         if (dark > 0.0)
             pose.alpha *= dark > 0.3 ? 0.0 : chance(beat, 43) < dark * 2.5 ? 0.1 : 1.0;
     }
+    if (whole)
+        pose.alpha *= seenByPlayer();
     m_pose = pose;
     for (int i = 0; i < static_cast<int>(Warp::Count); ++i)
         m_warps.strong[i] = std::max(warp[i] ? warp[i]->value(now) : 0.0, linkWarp[i] ? worn : 0.0);
@@ -707,7 +714,7 @@ void Part::solve()
         m_warps.foot = all.y + all.height;
     }
     m_idle = m_pose.still() && !m_warps.any() && !graded && !mask && pieces < 2 && fit == Fit::None && waveHigh == 0.0 && reelSeconds <= 0.0 && !keepsPictures() &&
-             m_colour.red == 1.0f && m_colour.green == 1.0f && m_colour.blue == 1.0f && m_colour.alpha == 1.0f;
+             m_colour.red == 1.0f && m_colour.green == 1.0f && m_colour.blue == 1.0f && m_colour.alpha == 1.0f && !(whole && (forEyes() || larger() != 1.0));
 }
 
 void Part::flowAll()
@@ -896,6 +903,10 @@ void Part::bend(meme::Quad& quad, meme::Rect& clip) const
 {
     const meme::Rect& own = place ? m_bounds : m_content;
     const float       left = place ? own.x : m_bounds.x + own.x, top = place ? own.y : m_bounds.y + own.y;
+    Colour corners[4];
+    for (int i = 0; graded && i < 4; ++i)
+        if (const Colour* const one = colourAt(grades[i]))
+            corners[i] = *one;
     if (graded && own.width > 0.0f && own.height > 0.0f)
         for (meme::QuadCorner& corner : quad.corners)
         {
@@ -911,6 +922,13 @@ void Part::bend(meme::Quad& quad, meme::Rect& clip) const
         }
     const float red = m_colour.red * static_cast<float>(m_pose.red), green = m_colour.green * static_cast<float>(m_pose.green), blue = m_colour.blue * static_cast<float>(m_pose.blue),
                 alpha = m_colour.alpha * static_cast<float>(m_pose.alpha);
+    if (whole)
+    {
+        grown(quad, clip);
+        if (forEyes())
+            for (meme::QuadCorner& corner : quad.corners)
+                forEyes(corner.color.r, corner.color.g, corner.color.b);
+    }
     if (red != 1.0f || green != 1.0f || blue != 1.0f || alpha != 1.0f)
         for (meme::QuadCorner& corner : quad.corners)
         {

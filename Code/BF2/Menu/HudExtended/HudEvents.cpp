@@ -50,6 +50,7 @@ const Known kGame[] = {
     { "DroneBack", "and again" },
     { "GunsLost", "the artillery of his side serves it no longer" },
     { "GunsBack", "and again" },
+    { "PageTurned", "the player has turned to another page of the HUD" },
     { "AlertBegan", "another warning of addAlert is shown" },
     { "JamBegan", "a jammer of the other side begins to disturb him" },
     { "JamEnded", "and no longer" },

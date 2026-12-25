@@ -179,11 +179,45 @@ void courses()
 
 } // anonymous namespace
 
+void panels()
+{
+    // A sheet with round corners: as large as it should be, within its place, and soft at its edge.
+    {
+        bool inside = true, right = true, large = true;
+        for (const double radius : { 0.0, 6.0, 25.0, 400.0 })
+        {
+            double surface = 0.0;
+            panel(Dot{ 10.0, 20.0 }, Dot{ 110.0, 70.0 }, radius, 1.25, 0.5, [&](const Patch& patch) {
+                double area = 0.0, seen = 0.0;
+                for (int c = 0; c < 4; ++c)
+                {
+                    const Dot &a = patch.at[c], &b = patch.at[(c + 1) % 4];
+                    area += 0.5 * (a.x * b.y - b.x * a.y) * 1.25;
+                    seen += 0.25 * patch.seen[c];
+                    inside = inside && a.x > 9.0 && a.x < 111.0 && a.y > 19.0 && a.y < 71.0;
+                }
+                right = right && area > -1.0e-6;
+                surface += area * seen;
+            });
+            const double r = std::min(radius, 25.0);
+            large = large && std::fabs(surface - (125.0 * 50.0 - (4.0 - 3.14159265358979) * r * r)) < 40.0;
+        }
+        check(large, "a sheet with round corners covers what it should");
+        check(inside && right, "it stays in its place, and none of its pieces is turned over");
+        std::vector<Dot> way = { { 0.0, 0.0 }, { 10.0, 0.0 }, { 10.0, 10.0 } };
+        firstOf(way, 0.75, 1.0);
+        check(way.size() == 3 && std::fabs(way.back().y - 5.0) < 1.0e-9, "three quarters of a line");
+        firstOf(way, 0.0, 1.0);
+        check(way.empty(), "nothing of it");
+    }
+}
+
 int main()
 {
     rings();
     lines();
     courses();
+    panels();
     std::printf(s_wrong ? "hud strokes: %d wrong\n" : "hud strokes: all right\n", s_wrong);
     return s_wrong != 0;
 }
