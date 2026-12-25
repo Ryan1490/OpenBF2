@@ -76,7 +76,7 @@ bool Style::streamProperties(System* system, Stream* stream)
 void Style::prepareFont()
 {
     hfe::menu::Font* font = reinterpret_cast<hfe::menu::Font*>(m_font);
-    // [CHOSEN, not recovered] docs/retail-fixes.md, "A text without a font ends the game": retail reads the name of none. The System draws it with its first font.
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A text without a font does not end the game": retail reads the name of none. The System draws it with its first font.
     std::string name(font ? font->getName() : "");
     if (name.find(".dif", 0, 4) != std::string::npos)
         m_scale = static_cast<hfe::menu::DifFont*>(font)->getMetadata()->getScale();
