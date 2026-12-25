@@ -142,6 +142,18 @@ void PostRemoteEvent::executeClient()
                                  -1, m_eventCategory);
         return;
     }
+    // [CHOSEN, not recovered] Retail fix "A client posts only the remote events that a server sends"
+    // (docs/retail-fixes.md). Retail (BF2.exe 0x53CDF0) posts whatever event the packet names, with the
+    // packet's bytes as its data.
+    if (!isServerRemoteEvent(m_eventCategory, m_eventId, m_field4C))
+    {
+        static bool reported = false;
+        reportRefusedClientEvent(reported, "PostRemoteEvent::executeClient", "an event that a server does not send", -1,
+                                 m_eventCategory * 1000 + static_cast<int>(m_eventId % 1000));
+        return;
+    }
+    if (m_eventCategory == 2 && m_eventId == 51)                       // what a revived player hears: 32 bytes of text, then a channel
+        m_payload[31] = 0;
     EventNode* node = remoteEventNodeFor(this, m_eventId, m_payload, m_field4C, -1);
     eventManager->postEvent(static_cast<EventCategory>(m_eventCategory), node, m_field4C);   // +0x10
 }

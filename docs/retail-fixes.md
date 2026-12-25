@@ -2112,6 +2112,24 @@ Each entry is a heading that names the fix, followed by these fields:
   `Code/BF2/Game/GameEvents/SquadEvents.cpp`, `JoinSquadEvent.cpp`, `CommanderEvent.cpp`;
   `Code/Tests/squad_events.cpp`
 
+### A client posts only the remote events that a server sends
+
+- **Retail:** `PostRemoteEvent::executeClient` (`BF2.exe` `0x53CDF0`) posts whatever event the packet
+  names into the client's event manager, with the packet's bytes as its data. The game posts some of
+  these events to itself only, and their handlers expect data of the game's own. Not reproduced against
+  a retail client.
+- **OpenBF2:** From a server the client takes the connection events 3, 4, 5, 6, 9, 10 and 20, the
+  game-logic events up to 24 but for the commander's requests (17, 18 and 21), and the HUD events up to
+  83 but for those that the game posts to itself (5, 7, 73 and 79 to 81), none of them delayed. Others
+  are dropped, with one stderr line the first time. The text of HUD event 51, what a revived player
+  hears, ends within its 32 bytes.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** The list holds every `PostRemoteEvent` that `bf2_w32ded.exe` builds (74 places), and
+  all that a script names with `sendGameEvent` (up to 24) and `sendHudEvent` (up to 78), but for those
+  left out.
+- **Source:** `Code/BF2/Game/Common/ClientEventRefusal.h`, `Code/BF2/Game/Common/GameEvent.cpp`;
+  `Code/Tests/client_events.cpp`
+
 ### Only the squad leader is told that a member left
 
 - **Retail:** When a player leaves a squad, `Squad::removeFromSquad` sends HUD event 21 to every
