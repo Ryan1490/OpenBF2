@@ -626,6 +626,15 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 
 A picture is a `.dds`, `.tga` or `.png` below `Menu/HUD/Texture`. All files go into an archive that the mod mounts at `Menu`, as those of its HUD do.
 
+Four files to begin with are in `ModKit/Menu/HUD/HudSetup/OpenBF2`; one line in `HudSetupMain.con` runs each:
+
+| | |
+|---|---|
+| `HudExamples.con` | fifteen small pieces, one for each thing that is new |
+| `HudGlass.con` | a whole HUD on glass, on foot and in a vehicle, without a picture: compass, tickets, flags, health, squad, weapon, marks, contacts, missile, seats, ways to see. A key goes from the mod's own HUD to it |
+| `HudAnimations.con` | some forty movements with names, for `playAnimationOn`, `setNodeInAnimation` and the like |
+| `HudGallery.con` | all of them at work on one sheet |
+
 ## What it costs, and where it does not go
 
 Nothing of this is sent over the network and the server knows nothing of it. A client of OpenBF2 has it on every server, one of Battlefield 2 1.50 has the HUD without these lines.
