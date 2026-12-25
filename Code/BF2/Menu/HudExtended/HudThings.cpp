@@ -1,0 +1,313 @@
+// [CHOSEN, not recovered] docs/hud-extended.md. The screen under the HUD: its true edges, how wide a unit is there, and where a thing of the world is on it.
+#include "../../Platform/NumericPolicyCheck.h"
+
+#include "HudExtended.h"
+#if !DEDICATED
+#include "HudValues.h"
+#include "../HudWidescreen.h"
+#include "../Ref2System.h"
+#include "../../Core/IBase.h"
+#include "../../Core/Ids.h"
+#include "../../Core/ClassManager.h"
+#include "../../Game/GameLogic/SquadManager/ISquadInfo.h"
+#include "../../Game/GameLogic/SquadManager/ISquadManager.h"
+#include "../../Game/GameLogic/SquadManager/SquadOrder.h"
+#include "../../Game/IGameLogic.h"
+#include "../../Game/Main/BF2ClientSeams.h"
+#include "../../Game/Objects/ICameraObject.h"
+#include "../../Game/Objects/IControlPoint.h"
+#include "../../Game/Objects/IObject.h"
+#include "../../Game/Objects/IObjectTemplate.h"
+#include "../../Game/Objects/IPlayer.h"
+#include "../../Game/Objects/IWeaponObject.h"
+#include "../../Game/Objects/ObjectLayoutAccess.h"
+#include "../../GeomMisc/MenuRend/HudScreenFit.h"
+#include "../../GeomMisc/MenuRend/HudScreens.h"
+#include "../../GeomMisc/MenuRend/IMemeTexture.h"
+#include "../../GeomMisc/MenuRend/IQuadDrawer.h"
+#include "../../IO/Network/NetworkManager.h"
+#include "../../RendMisc/IRenderer.h"
+#include "../../RendMisc/IRenderView.h"
+#include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
+#include "../../Scene/Object/PlayerManager.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+#include <memory>
+#include <vector>
+
+#if defined(_WIN32)
+#include <windows.h>
+#include <shlobj.h>
+#undef near
+#undef far
+#endif
+
+namespace dice {
+namespace hfe {
+extern ClassManager* classManager;
+extern IBase*        squadManager;
+namespace hud {
+namespace extended {
+
+namespace {
+
+// Of the picture that is being made: read once, before the parts are placed.
+struct Screen
+{
+    float                   half = 400.0f;                  // units of the HUD from its middle to the edge of the screen
+    float                   shape = 1.0f;                   // how wide a unit is there, against its height
+    float                   pixel = 1.0f;                   // units high of one pixel
+    float                   width = 800.0f, height = 600.0f; // pixels
+    geom::screenfit::Plain* plain = nullptr;
+    bool                    seen = false;                   // there is a camera
+    float                   right[3], up[3], ahead[3], at[3], perX = 1.0f, perY = 1.0f;
+} s;
+
+struct Thing { enum Kind { None, Mate, Flag, Order, Target } kind; int number; };
+
+Thing thingNamed(const std::string& name)
+{
+    std::string word;
+    int         number = 0;
+    for (const char one : name)
+        if (one >= '0' && one <= '9')
+            number = number * 10 + (one - '0');
+        else
+            word += one >= 'A' && one <= 'Z' ? static_cast<char>(one + 32) : one;
+    const struct { const char* word; Thing::Kind kind; int most; } all[] = { { "mate", Thing::Mate, 5 }, { "flag", Thing::Flag, 16 }, { "order", Thing::Order, 0 }, { "target", Thing::Target, 0 } };
+    for (const auto& one : all)
+        if (word == one.word && number <= one.most && (number > 0) == (one.most > 0 && !(one.kind == Thing::Flag && name.size() == 4)))
+            return Thing{ one.kind, number };
+    return Thing{ Thing::None, 0 };
+}
+
+bool placeOf(const Thing& thing, Vec3& out)
+{
+    world::IPlayer* const self = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
+    if (!self)
+        return false;
+    if (thing.kind == Thing::Mate)
+    {
+        world::IPlayer* const mate = mateAt(thing.number - 1);
+        world::IObject* const seat = mate && mate->getIsAlive() ? mate->getVehicle() : nullptr;
+        world::IObject* const body = seat ? world::getRootParent(seat) : nullptr;
+        if (!body)
+            return false;
+        out = body->getAbsolutePosition();
+        out.y += seat == mate->getDefaultVehicle() ? 1.1f : 1.6f;       // over his head, or over what he sits in
+        return true;
+    }
+    if (thing.kind == Thing::Flag)
+    {
+        world::IObject* flag = thing.number ? flagAt(thing.number - 1) : nullptr;
+        if (!thing.number)                                  // the nearest
+        {
+            float least = 0.0f;
+            for (int i = 0; world::IObject* const one = flagAt(i); ++i)
+            {
+                const Vec3& at = one->getAbsolutePosition();
+                const float far = (at.x - s.at[0]) * (at.x - s.at[0]) + (at.z - s.at[2]) * (at.z - s.at[2]);
+                if (!flag || far < least)
+                {
+                    flag = one;
+                    least = far;
+                }
+            }
+        }
+        if (!flag)
+            return false;
+        out = flag->getAbsolutePosition();
+        out.y += 8.0f;
+        return true;
+    }
+    if (thing.kind == Thing::Order)
+    {
+        ISquadManager* const squads = static_cast<ISquadManager*>(squadManager);
+        ISquadInfo* const    own = squads && self->getSquadId() > 0 ? squads->getSquadInfo(self->getTeam(), self->getSquadId()) : nullptr;
+        SquadOrder* const    order = own ? own->getSquadOrders() : nullptr;
+        if (!order || order->orderId < 4 || order->orderId > 10)
+            return false;
+        out = order->points[0];
+        if (order->targetNetId && io::networkManager)
+            if (world::IObject* const target = io::networkManager->getObject(order->targetNetId))
+                out = target->getAbsolutePosition();
+        out.y += 2.0f;
+        return out.x > -3999.0f;                             // the game's word for "nowhere"
+    }
+    if (thing.kind == Thing::Target)
+    {
+        world::IObject* const              held = heldWeapon(self);
+        const world::IWeaponObject* const  weapon = held ? static_cast<const world::IWeaponObject*>(held->queryInterface(world::IID_IWeaponObject)) : nullptr;
+        world::IObject* const              target = weapon ? weapon->getTargetObject() : nullptr;
+        if (!target)
+            return false;
+        out = target->getAbsolutePosition();
+        return true;
+    }
+    return false;
+}
+
+} // anonymous namespace
+
+void readScreen(meme::System* system)
+{
+    s.half = 400.0f;
+    s.shape = s.pixel = 1.0f;
+    s.plain = nullptr;
+    s.seen = false;
+    menu::Ref2System* const own = static_cast<menu::Ref2System*>(system);        // hudBuilder builds in no other
+    IBase* const            renderer = own ? classManager->getSingleton(std::string("Renderer")) : nullptr;
+    if (!renderer)
+        return;
+    const float* const viewport = static_cast<dx9rend::IRenderer*>(renderer)->getRenderView()->getViewport();
+    const float        pixels = viewport && viewport[3] > 0.0f ? viewport[2] / viewport[3] : 4.0f / 3.0f;
+    if (viewport && viewport[3] > 0.0f)
+    {
+        s.pixel = 600.0f / viewport[3];
+        s.width = viewport[2];
+        s.height = viewport[3];
+    }
+    if (widescreen::enabled(system))
+        s.half = 0.5f * widescreen::width(system);
+    else
+    {
+        if (geom::IQuadDrawer* const drawer = static_cast<geom::IQuadDrawer*>(classManager->getSingleton(std::string("QuadDrawer"))))
+            s.plain = static_cast<geom::screenfit::Plain*>(drawer->queryInterface(geom::screenfit::kPlainQuery));
+        if (s.plain && s.plain->squeeze > 0.05f)
+            s.half = 400.0f / s.plain->squeeze;
+        s.shape = pixels * 300.0f / s.half;
+    }
+    world::IPlayer* const          self = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
+    dx9rend::IRenderView* const    scene = static_cast<dx9rend::IRenderView*>(own->getPreviousRenderView());
+    if (!self || !self->getCamera() || !scene)
+        return;
+    const Mat4  camera(self->getCamera()->getTransformation(0.0f));
+    const Mat4& lens = *scene->getProjectionMatrixPtr();
+    for (int i = 0; i < 3; ++i)
+    {
+        s.right[i] = camera.m[i];
+        s.up[i] = camera.m[4 + i];
+        s.ahead[i] = camera.m[8 + i];
+        s.at[i] = camera.m[12 + i];
+    }
+    s.perX = lens.m[0];
+    s.perY = lens.m[5];
+    s.seen = true;
+}
+
+std::string recordsFolder()
+{
+#if defined(_WIN32)
+    char documents[MAX_PATH] = "";
+    SHGetFolderPathA(0, CSIDL_PERSONAL, 0, 0, documents);
+    std::string folder = std::string(documents) + "/Battlefield 2";
+    std::replace(folder.begin(), folder.end(), '\\', '/');
+    CreateDirectoryA(folder.c_str(), 0);
+    folder += "/HudRecords";
+    CreateDirectoryA(folder.c_str(), 0);
+    return folder + "/";
+#else
+    return std::string();
+#endif
+}
+
+Edges edges(meme::System*)
+{
+    const Edges out = { -s.half, s.half, -300.0f, 300.0f };
+    return out;
+}
+
+float unitShape(meme::System*) { return s.shape; }
+float pixelSize() { return s.pixel; }
+
+// The painter puts every quad half a unit to the left and up, and Direct3D 9 counts from the middle of a dot.
+void ontoDot(float& x, float& y)
+{
+    const float across = 0.5f * s.width / s.half, down = s.height / 600.0f;
+    x = (std::floor((x - 0.5f) * across + 0.5f * s.width + 1.0f) - 0.5f - 0.5f * s.width) / across + 0.5f;
+    y = (std::floor((y - 0.5f) * down + 0.5f * s.height + 1.0f) - 0.5f - 0.5f * s.height) / down + 0.5f;
+}
+
+meme::TextureHandle white(meme::System*)
+{
+    static geom::IMemeTexture* s_white = nullptr;           // for as long as the program runs
+    if (!s_white && (s_white = static_cast<geom::IMemeTexture*>(classManager->createInstance(geom::CID_MemeTexture, geom::IID_IMemeTexture, nullptr))))
+    {
+        const std::vector<unsigned char> dots(4 * 4 * 4, 255);
+        if (const geom::MemePixels* const pixels = static_cast<const geom::MemePixels*>(s_white->queryInterface(geom::kPixelsQuery)))
+            pixels->set(s_white, 4, 4, dots.data());
+    }
+    return reinterpret_cast<meme::TextureHandle>(s_white);
+}
+
+namespace {
+bool s_onto = false;
+}
+bool ontoScreens() { return s_onto; }
+
+void paintScreens(meme::System* system)
+{
+    const geom::Screens* screens = nullptr;
+    for (const std::unique_ptr<Part>& one : parts().all())
+    {
+        if (one->screen.empty())
+            continue;
+        if (!screens)
+        {
+            geom::IQuadDrawer* const drawer = static_cast<geom::IQuadDrawer*>(classManager->getSingleton(std::string("QuadDrawer")));
+            screens = drawer ? static_cast<const geom::Screens*>(drawer->queryInterface(geom::kScreensQuery)) : nullptr;
+            if (!screens)
+                return;
+        }
+        if (one->due != clock().frame)
+        {
+            if (one->due)
+                screens->restore(one->screen.c_str());       // it is not to be seen now
+            one->due = 0;
+            continue;
+        }
+        if (!screens->begin(one->screen.c_str(), one->screenWide, one->screenHigh))
+            continue;
+        s_onto = true;
+        static_cast<menu::Ref2System*>(system)->paintDots(one->node, one->screenWide, one->screenHigh);
+        s_onto = false;
+        screens->end();
+    }
+}
+
+bool stayPut(bool now)
+{
+    if (!s.plain)
+        return false;
+    const bool before = s.plain->on;
+    s.plain->on = now;
+    return before;
+}
+
+bool thingKnown(const std::string& name) { return thingNamed(name).kind != Thing::None; }
+
+bool thingAt(meme::System*, const std::string& name, float& x, float& y, bool& ahead)
+{
+    Vec3 place;
+    ahead = false;
+    if (!s.seen || !placeOf(thingNamed(name), place))
+        return false;
+    const float way[3] = { place.x - s.at[0], place.y - s.at[1], place.z - s.at[2] };
+    const auto  along = [&](const float (&axis)[3]) { return way[0] * axis[0] + way[1] * axis[1] + way[2] * axis[2]; };
+    const float right = along(s.right), up = along(s.up), deep = along(s.ahead);
+    ahead = deep > 0.1f;
+    // What is behind him has no place on the screen, but a direction from its middle.
+    const float over = ahead ? 1.0f / deep : 100.0f / (std::max)(0.1f, std::sqrt(right * right + up * up));
+    x = right * s.perX * over * s.half;
+    y = -up * s.perY * over * 300.0f;
+    return true;
+}
+
+} // namespace extended
+} // namespace hud
+} // namespace hfe
+} // namespace dice
+
+#endif

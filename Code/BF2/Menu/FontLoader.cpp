@@ -2,6 +2,7 @@
 #include "Font.h"
 #if !DEDICATED
 #include "DifFontMetadata.h"
+#include "HudExtended/HudFont.h"
 #include "../External/BFMeme/FileIStream.h"
 #include "../GeomMisc/MenuRend/IMemeTexture.h"
 #include "../Core/ClassManager.h"
@@ -58,6 +59,7 @@ bool skipLine(meme::IStream* stream)
 // BF2.exe 0x007D3840
 Font* loadFontFile(const char* name)
 {
+    if (hud::extended::isOutlineFont(name)) return hud::extended::loadOutlineFont(name);     // [CHOSEN, not recovered] docs/hud-extended.md
     std::string path(name);
     if (!io::fileManager->fileExists(path))
     {

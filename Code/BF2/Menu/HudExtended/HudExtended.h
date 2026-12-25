@@ -1,0 +1,73 @@
+// [CHOSEN, not recovered] docs/hud-extended.md. What the engine asks of the additions to hudBuilder, and what they ask of each other.
+#ifndef MENU_HUDEXTENDED_HUDEXTENDED_H
+#define MENU_HUDEXTENDED_HUDEXTENDED_H
+#if !DEDICATED
+
+#include "HudParts.h"
+
+#include <list>
+#include <string>
+
+namespace dice {
+namespace meme { struct Rect; class System; }
+namespace hfe {
+class ConsoleObject;
+class HudInformationLayer;
+namespace hud {
+class Bf2HudBuilder;
+namespace extended {
+
+void begin(Bf2HudBuilder* builder, meme::System* system);        // before the files of the HUD are read; again when it is built anew
+void update(float delta);                                        // once a picture, after the values of the HUD and before its parts
+void forget();                                                   // a new round: nothing has happened yet
+void end();                                                      // before the HUD is taken apart
+void painting(bool begins);                                      // around the painting of the HUD, for its cost
+bool counting();                                                 // that is asked for
+double stopwatch();                                              // seconds
+bool ontoScreens();                                              // what is painted now goes onto a texture in the world
+void paintScreens(meme::System* system);                         // the parts that are shown there; after the HUD
+std::string recordsFolder();                                     // Documents/Battlefield 2/HudRecords, made if it is not there (HudThings.cpp)
+
+// A variable of that name for a command of 2005. One that nobody has made stands at nothing from then on, and OpenBF2.log says so: it ended the game before.
+bool*           boolOf(const std::string& name);
+int*            intOf(const std::string& name);
+float*          floatOf(const std::string& name);
+const char**    textOf(const std::string& name);
+const wchar_t** wideTextOf(const std::string& name);
+void            used(const void* variable);                       // a line of 2005 reads it: one that OpenBF2 adds has to be worked out then
+void            unknown(const std::string& name, const char* kind);     // only the line of the log: the command goes on without it
+
+void fault(int line, const std::string& what);                   // what hudBuilder said before it ended the game, with the line of its source
+void lost(bool now);                                             // a part could not be made: the lines that follow are about nothing, and say nothing
+
+const Clock&         clock();
+Events&              events();
+Parts&               parts();
+const Names&         names();
+HudInformationLayer* layer();
+Bf2HudBuilder*       builder();
+Edges                edges(meme::System* system);
+float                unitShape(meme::System* system);            // how wide a unit of the HUD is on the screen, against its height
+void                 readScreen(meme::System* system);           // once a picture (HudThings.cpp)
+float                pixelSize();                                // how many units high a pixel of the screen is
+void                 ontoDot(float& x, float& y);                // the nearest place where a dot of a picture lies on one of the screen
+bool                 stayPut(bool now);                          // what is drawn is where it says, whatever the mod's menu shader; what it was before
+const Colour*        colourAt(int index);
+meme::TextureHandle  white(meme::System* system);                // a picture that is white all over
+void                 play(const std::string& sound);
+std::string          noEvent(const std::string& name);                // what to say about an event that there is not
+double               viewYaw();                                  // where he looks, in degrees
+double               viewPitch();
+// Where that thing of the world is on the HUD; false: there is none now. `ahead`: not behind him.
+bool                 thingKnown(const std::string& name);             // there can be one of that name
+bool                 thingAt(meme::System* system, const std::string& name, float& x, float& y, bool& ahead);
+
+std::list<ConsoleObject*>& consoleObjects();
+
+} // namespace extended
+} // namespace hud
+} // namespace hfe
+} // namespace dice
+
+#endif
+#endif // MENU_HUDEXTENDED_HUDEXTENDED_H

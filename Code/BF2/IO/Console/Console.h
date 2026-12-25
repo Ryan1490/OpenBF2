@@ -28,6 +28,8 @@ class GameInput;
 
 // [CHOSEN, not recovered] docs/mod-functions.md. Told of each line of a script once it has been carried out; retail throws away what is wrong with it. 0: nobody listens.
 extern void (*scriptLineHeard)(const std::string& line, bool refused, const std::string& why);
+// [CHOSEN, not recovered] docs/hud-extended.md. Set while a model of the HUD is written down: true for a line of a script that belongs to it, which is not carried out.
+extern bool (*scriptLineTaken)(const std::string& line);
 
 // Shared console interface. Preserve all declarations in this order so retail plugins dispatch to the correct slots.
 class Console
@@ -274,6 +276,7 @@ public:
     bool incDepth();
     // BF2VoipServer.exe 0x00412030
     bool decDepth();
+    void runText(const std::string& text);      // [CHOSEN, not recovered] docs/hud-extended.md
 
     // Saved parser state for one nesting level. Unidentified fields remain [UNRESOLVED].
     // STL sizes vary across toolchains; the original byte size is not a native layout contract.

@@ -2109,7 +2109,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             GeomMisc/DebugBlockGraphD3D.cpp
             GeomMisc/LoadingScreen/LoadingScreen.cpp
             GeomMisc/SplineControlPoint.cpp GeomMisc/EditorSpline.cpp
-            GeomMisc/MenuRend/MemeTexture.cpp GeomMisc/MenuRend/FSMoviePlayer.cpp
+            GeomMisc/MenuRend/HudScreens.cpp GeomMisc/MenuRend/MemeTexture.cpp GeomMisc/MenuRend/FSMoviePlayer.cpp
             GeomMisc/MenuRend/Video.cpp GeomMisc/MenuRend/QuadDrawer.cpp
             GeomMisc/MenuRend/QuadOutputCache.cpp
             Geom/LightManagerConsole.cpp Geom/SunShadowsConsole.cpp RendDX9/SceneDepthConsole.cpp Geom/Weather/WeatherFxConsole.cpp Geom/HemiMapManager/HemiMapManagerConsole.cpp
@@ -2928,7 +2928,7 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS function_book map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound flight_route drop_list)
+foreach(bf2_menu_check IN ITEMS function_book hud_extended hud_strokes hud_model hud_warp hud_record map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound flight_route drop_list)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp"
@@ -2987,6 +2987,18 @@ foreach(bf2_menu_check IN ITEMS function_book map_plan map_card menu_style map_d
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Orders/BattlePlan.cpp")
     elseif(bf2_menu_check STREQUAL "match_rules")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Functions/FunctionBook.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp")
+    elseif(bf2_menu_check STREQUAL "hud_model")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/HudExtended/HudModel.cpp")
+    elseif(bf2_menu_check STREQUAL "hud_warp")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/HudExtended/HudWarp.cpp")
+    elseif(bf2_menu_check STREQUAL "hud_record")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/HudExtended/HudRecord.cpp")
+    elseif(bf2_menu_check STREQUAL "hud_strokes")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/HudExtended/HudStrokes.cpp")
+    elseif(bf2_menu_check STREQUAL "hud_extended")
+        foreach(bf2_hud_part IN ITEMS HudExpression HudAnimation HudEvents HudBook)
+            list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/HudExtended/${bf2_hud_part}.cpp")
+        endforeach()
     elseif(bf2_menu_check STREQUAL "function_book")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Functions/FunctionBook.cpp")
     endif()

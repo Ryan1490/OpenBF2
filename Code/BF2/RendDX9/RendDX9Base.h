@@ -464,6 +464,7 @@ void  textureManagerSetEnabledMipClassValues(int value);
 void  textureManagerSetMipClassValue(int index, int value);
 // sub_10018550 - create a code-made 2D texture (depth 1) through the normal create path; `existing`
 // non-null re-creates into that wrapper (the onDeviceReset arm).
+EngineTexture* textureManagerFindLoaded(const std::string& name);       // [CHOSEN, not recovered] docs/hud-extended.md: null when it is not loaded; no reference
 void* textureManagerCreateEmpty(unsigned int w, unsigned int h, unsigned int format,
                                 unsigned int mips, unsigned int usage, void* existing);
 void* textureManagerCreateCube(unsigned int side, unsigned int format,

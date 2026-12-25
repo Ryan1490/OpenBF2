@@ -18,6 +18,7 @@
 #include "../../RendDX9/ShaderParameter.h"
 #include "../../RendDX9/QueueProfiler.h"
 #include "HudScreenFit.h"                     // [CHOSEN, not recovered] docs/widescreen-hud.md
+#include "HudScreens.h"                       // [CHOSEN, not recovered] docs/hud-extended.md
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
 #include "../Debug.h"                         // renddx9abi::Debug, PE 0x10074300 / 0x10074690
 #include "../../RendMisc/IRenderView.h"
@@ -457,6 +458,7 @@ void QuadDrawer::dtor()
     m_registered = 0;                                      // mov byte [esi+10h], 0
 }
 
+const Screens* hudScreens();                                   // [CHOSEN, not recovered] HudScreens.cpp
 namespace { void readScreen(void* effect); screenfit::Plain g_plain = { 1.0f, false, 0 }; }    // [CHOSEN, not recovered] below, with submit
 
 // Meme_QuadDrawer_queryInterfaceById (0x1008CA80): iid 1 and iid 80031.
@@ -469,6 +471,8 @@ void* QuadDrawer::queryInterface(unsigned int iid) const
         readScreen(m_effect);
         return &g_plain;
     }
+    if (iid == kScreensQuery)                   // [CHOSEN, not recovered] HudScreens.h
+        return const_cast<Screens*>(hudScreens());
     return 0;
 }
 
@@ -1069,6 +1073,9 @@ void quadDrawerSubmit(void* drawer, void* memeTexture, void* request,
         static_cast<MemeTexture*>(memeTexture),
         static_cast<QuadDrawRequest*>(request), u0, v0, u1, v1);
 }
+
+// [CHOSEN, not recovered] For HudScreens.cpp.
+void quadDrawerFlush(void* drawer) { static_cast<QuadDrawer*>(drawer)->flush(); }
 
 // [CHOSEN, not recovered] Owner-TU seams for QuadOutputCache's capture bracket.
 unsigned char& quadDrawerCaptureMode(void* drawer)

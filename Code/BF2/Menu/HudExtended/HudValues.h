@@ -1,0 +1,58 @@
+// [CHOSEN, not recovered] docs/hud-extended.md. The variables of the HUD: those of 2005, those that OpenBF2 adds as numbers, and those of the mod. What is new
+// here is only what the client knows of its own player anyway: nothing more about an enemy than the HUD of 2005 says.
+#ifndef MENU_HUDEXTENDED_HUDVALUES_H
+#define MENU_HUDEXTENDED_HUDVALUES_H
+#if !DEDICATED
+
+#include "HudEvents.h"
+#include "HudExpression.h"
+
+#include <string>
+#include <vector>
+
+namespace dice {
+namespace hfe {
+class HudInformationLayer;
+namespace world { class IObject; class IPlayer; }
+namespace hud {
+namespace extended {
+
+struct Value
+{
+    std::string name, about;
+    char        type = 'f';             // b, i, f, s, w
+    char        from = 'g';             // g: of the game of 2005, n: new, m: of the mod
+    const void* at = nullptr;           // bool*, int*, float*, const char**, const wchar_t**
+};
+
+std::vector<Value> values();                                         // all of them, by name
+bool               valueNamed(const std::string& name, Value& out);  // in any case of its letters
+std::string        shown(const Value& value);                        // what it is now
+
+bool isNewValue(const void* at);                                     // one of those that OpenBF2 adds
+void beginValues(HudInformationLayer& layer);                        // makes the new ones known, once
+void readValues(float delta, const Clock& clock, Events& events);    // once a picture; raises what has happened since the last
+void forgetValues();
+void endValues();                                                    // the HUD is taken apart: its variables with it
+world::IObject* flagAt(int index);                                   // that of Flag1 and so on, or null
+world::IPlayer* mateAt(int index);                                   // the man of Mate1 and so on, or null
+world::IObject* heldWeapon(world::IPlayer* self);                    // what he holds, or the weapon of his seat
+
+// One of the mod. False: that name is taken by another type.
+bool makeValue(const std::string& name, char type, const std::string& begin);
+// What it is from now on; null for a name that is none of the mod's. A string takes words, the others a calculation.
+bool feedValue(const std::string& name, std::unique_ptr<Expression> number, std::unique_ptr<Template> words);
+void workValues(const Clock& clock);                                 // the calculations of the mod, in the order of its lines
+
+// A value held in place of what the game says, for the editor and for a recording that is played again.
+bool holdValue(const std::string& name, const std::string& value);
+void releaseValue(const std::string& name);                          // empty: all
+void applyHeld();
+
+} // namespace extended
+} // namespace hud
+} // namespace hfe
+} // namespace dice
+
+#endif
+#endif // MENU_HUDEXTENDED_HUDVALUES_H

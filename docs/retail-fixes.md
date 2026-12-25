@@ -3643,3 +3643,18 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Server, and a client that hosts; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AISettings.cpp`
+
+### A fault in a HUD file does not end the game
+
+- **Retail:** Every complaint of `hudBuilder` is a message of the type error, and one of those ends the process: a part that is there twice, a parent
+  that does not exist, a variable with a letter too few (`Failed setting variable (PrimaryAmo) on node: ...`, 98 places in `Bf2HudBuilder.cpp`).
+  When the part of a `create` line could not be made, the lines after it would have been about the one before it. The listing of a group with `*`
+  is made of such messages too.
+- **OpenBF2:** The line is left out and the game goes on. `OpenBF2.log` has the file, the line, the shipped message and, for a variable, the name
+  that looks like it. A variable that does not exist stands at nothing: a condition on it is false, a number 0, words empty. The lines after a
+  part that could not be made are about no part. In `setNodeLogicShowVariable` an unknown name leaves the condition as it was, as shipped.
+- **Seen:** With a HUD of Aix_Extended that has each of these mistakes; its own seven misspelt names, which the shipped command ignores without
+  a word, are in the log now.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Menu/Bf2HudBuilder.cpp`, `Code/BF2/Menu/HudExtended/HudExtended.cpp`

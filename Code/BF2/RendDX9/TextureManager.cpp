@@ -185,6 +185,15 @@ public:
     // The loader makes its own name copy; the binary entry point takes the string by value.
     EngineTexture* getTexture(const std::string& name);
 
+    EngineTexture* findLoaded(const std::string& name) const           // [CHOSEN, not recovered] docs/hud-extended.md
+    {
+        std::string key;
+        pathStripExtension(key, name);
+        pathToLower(key);
+        const TextureCache::const_iterator hit = m_textures.find(key);
+        return hit != m_textures.end() ? hit->second : 0;
+    }
+
     // TextureManager_loadTextureFromFile, 0x10018580.
     EngineTexture* loadTextureFromFile(const std::string& name, EngineTexture* tex,
                                        bool skipChangeWatch, bool useFallback);
@@ -587,8 +596,9 @@ void TextureManager::findTexturePath(std::string& out, const std::string& name)
         base = stripped;
     }
 
-    static const char* const kProbeExtensions[2] = { ".dds", "" };
-    for (int i = 0; i < 2; ++i)
+    // [CHOSEN, not recovered] docs/hud-extended.md: the last two. Retail finds a picture that is no .dds only by a name without an ending.
+    static const char* const kProbeExtensions[4] = { ".dds", "", ".tga", ".png" };
+    for (int i = 0; i < 4; ++i)
     {
         std::string candidate(base);
         candidate += kProbeExtensions[i];
@@ -1661,6 +1671,13 @@ void textureManagerSetEnabledMipClassValues(int value)
 void textureManagerSetMipClassValue(int index, int value)
 {
     static_cast<TextureManager*>(g_textureManager)->setMipClassValue(index, value);
+}
+
+// [CHOSEN, not recovered] docs/hud-extended.md. The wrapper of a texture that is loaded, by the name that its material has.
+EngineTexture* textureManagerFindLoaded(const std::string& name)
+{
+    TextureManager* const tm = static_cast<TextureManager*>(g_textureManager);
+    return tm ? tm->findLoaded(name) : 0;
 }
 
 void* textureManagerCreateEmpty(unsigned int w, unsigned int h, unsigned int format,
