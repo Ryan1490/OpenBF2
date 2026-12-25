@@ -55,6 +55,7 @@ const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16;
     ONE(bool, PlayerAlive, "he is in the game")                                                                                      \
     ONE(float, PlayerSpeed, "metres per second, on foot or in a vehicle")                                                            \
     ONE(float, PlayerAltitude, "metres above the sea")                                                                               \
+    ONE(float, PlayerClimb, "metres per second that he rises; below 0 he falls")                                                     \
     ONE(float, PlayerLost, "health that the last hit has cost, 0 to 1")                                                              \
     ONE(float, SpawnTime, "seconds until he can come in")                                                                            \
     ONE(int, PlayerPing, "milliseconds to the server")                                                                               \
@@ -87,13 +88,19 @@ const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16;
     ONE(float, SatelliteLink, "how well the satellite dish of his side works, 0 to 100; 100 where there is none")                    \
     ONE(float, DroneLink, "the same of what steers its drones")                                                                      \
     ONE(float, GunsLink, "and of its artillery")                                                                                     \
-    ONE(float, RadioLink, "how well he hears his side: 100, less while a jammer disturbs him")
+    ONE(float, RadioLink, "how well he hears his side: 100, less while a jammer disturbs him")                                       \
+    ONE(bool, AlertShow, "there is a warning of addAlert")                                                                           \
+    ONE(int, AlertGravity, "how grave the one is that is shown")                                                                     \
+    ONE(int, AlertColor, "its colour, for setNodeValue Color")                                                                       \
+    ONE(int, AlertCount, "how many are true at once")
 
 struct New
 {
 #define BF2_HUD_ONE(type, name, about) type name = type();
     BF2_HUD_NEW(BF2_HUD_ONE)
 #undef BF2_HUD_ONE
+    std::string keptAlert;
+    const char* AlertText = "";
     struct Mate
     {
         bool        there = false, alive = false, down = false;
@@ -372,6 +379,7 @@ void beginValues(HudInformationLayer& layer)
 #define BF2_HUD_ONE(type, name, about) any(#name, &s_new.name, about);
     BF2_HUD_NEW(BF2_HUD_ONE)
 #undef BF2_HUD_ONE
+    four("AlertText", &s_new.AlertText, "its words");
     for (int i = 0; i < kMates; ++i)
     {
         const std::string name = "Mate" + std::to_string(i + 1);
@@ -414,6 +422,17 @@ void beginValues(HudInformationLayer& layer)
         three(name + "Bearing", &flag.bearing, "degrees to it: 0 before you, 90 to the right");
         five(name + "Name", &flag.name, "its name");
     }
+}
+
+void showAlert(bool there, const std::string& words, int gravity, int colour, int count)
+{
+    s_new.AlertShow = there;
+    s_new.AlertGravity = gravity;
+    s_new.AlertColor = colour;
+    s_new.AlertCount = count;
+    if (s_new.keptAlert != words)
+        s_new.keptAlert = words;
+    s_new.AlertText = s_new.keptAlert.c_str();
 }
 
 bool isNewValue(const void* at) { return at >= static_cast<const void*>(&s_new) && at < static_cast<const void*>(&s_new + 1); }
@@ -535,7 +554,7 @@ void readValues(float delta, const Clock& clock, Events& events)
     const world::Soldier* const body = alive && soldier ? static_cast<const world::Soldier*>(man) : nullptr;
     s_new.PlayerSprinting = body && !rides && body->getIsSprinting();
     s_new.PlayerSwimming = body && !rides && body->getIsSwimming();
-    s_new.PlayerSpeed = s_new.VehicleSpeed = s_new.VehicleClimb = 0.0f;
+    s_new.PlayerSpeed = s_new.VehicleSpeed = s_new.VehicleClimb = s_new.PlayerClimb = 0.0f;
     if (alive && root)
     {
         world::IPhysicsNode* const moves = static_cast<world::IPhysicsNode*>(world::object_detail::LayoutAccess::physicsNode(root));
@@ -543,6 +562,7 @@ void readValues(float delta, const Clock& clock, Events& events)
         // On foot the way over the ground: standing still, the pull of the earth is in it too.
         s_new.PlayerSpeed = static_cast<float>(rides ? length(speed) : std::sqrt(static_cast<double>(speed.x) * speed.x + static_cast<double>(speed.z) * speed.z));
         s_new.PlayerAltitude = root->getAbsolutePosition().y;
+        s_new.PlayerClimb = speed.y;
         if (rides)
         {
             s_new.VehicleSpeed = s_new.PlayerSpeed;

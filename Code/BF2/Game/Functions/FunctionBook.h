@@ -31,6 +31,7 @@ namespace functions {
     ONE(SpawnFlyIn, "spawn.flyIn", 0, 1, true, "from there into the soldier, when he comes in") \
     ONE(SpawnWeaponView, "spawn.weaponView", 0, 1, true, "on that page, the thing of the kit that he has pressed stands before him in three dimensions") \
     ONE(CombatDamageNumbers, "combat.damageNumbers", 0, 1, true, "over whom he hits, how much it was; never without sv.hitIndicator") \
+    ONE(CombatHurts, "combat.hurts", 0, 1, false, "who is hit is told how, by a bullet, a blast or in the head: for hudBuilder.setHitEffect") \
     ONE(CombatKillerPanel, "combat.killerPanel", 0, 1, true, "who is killed reads who did it, with what, from how far, and how much life that one has left") \
     ONE(CombatKillerView, "combat.killerView", -1, 60, true, "seconds that the dead may look at the one who has killed him; -1: until he is back") \
     ONE(KitsMixing, "kits.mixing", 0, 3, true, "what may be exchanged in a kit that has no file in Menu/KitBuilder: 1 things of the same class of both armies, 2 of the same army, 3 of both") \

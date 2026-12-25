@@ -22,14 +22,24 @@ struct Rules                                            // of the server
     bool numbers = false;                               // it says how much was done to whom
     int  view = 0;                                      // seconds that the dead may look at the one who killed him; 0: not at all, -1: until he is back
     bool panel = false;                                 // he is told with what, from how far, and what the two did to each other
+    bool hurts = false;                                 // who is hit is told how
 };
 
-inline std::string write(const Rules& rules, const std::vector<Hit>& hits)
+struct Hurt                                             // to whoever has been hit: nothing about who did it
+{
+    int   flags = 0;                                    // of CombatLog.h
+    float share = 0.0f;                                 // of his life, 0 to 1
+};
+
+inline std::string write(const Rules& rules, const std::vector<Hit>& hits, const std::vector<Hurt>& hurts = std::vector<Hurt>())
 {
     std::ostringstream out;
-    out << "v 1\nrules " << (rules.numbers ? 1 : 0) << ' ' << rules.view << ' ' << (rules.panel ? 1 : 0) << '\n' << std::fixed << std::setprecision(1);
+    out << "v 1\nrules " << (rules.numbers ? 1 : 0) << ' ' << rules.view << ' ' << (rules.panel ? 1 : 0) << ' ' << (rules.hurts ? 1 : 0) << '\n' << std::fixed << std::setprecision(1);
     for (const Hit& hit : hits)
         out << "hit " << hit.to << ' ' << hit.thing << ' ' << hit.damage << ' ' << hit.flags << ' ' << hit.x << ' ' << hit.y << ' ' << hit.z << '\n';
+    out << std::setprecision(3);
+    for (const Hurt& hurt : hurts)
+        out << "hurt " << hurt.flags << ' ' << hurt.share << '\n';
     return out.str();
 }
 
@@ -39,7 +49,7 @@ inline bool begins(std::istream& in)
     return std::getline(in, line) && line.compare(0, 2, "v ") == 0;
 }
 
-inline bool read(const std::string& text, Rules& rules, std::vector<Hit>& hits)
+inline bool read(const std::string& text, Rules& rules, std::vector<Hit>& hits, std::vector<Hurt>* hurts = 0)
 {
     std::istringstream in(text);
     if (!begins(in))
@@ -57,8 +67,18 @@ inline bool read(const std::string& text, Rules& rules, std::vector<Hit>& hits)
             {
                 rules.numbers = numbers != 0;
                 rules.view = view < 0 ? -1 : (std::min)(view, 60);
-                int panel = 0;
+                int panel = 0, tells = 0;
                 rules.panel = (words >> panel) && panel != 0;
+                rules.hurts = (words >> tells) && tells != 0;
+            }
+        }
+        else if (what == "hurt")
+        {
+            Hurt hurt;
+            if (hurts && words >> hurt.flags >> hurt.share && hurt.share > 0.0f && hurts->size() < 32)
+            {
+                hurt.share = (std::min)(1.0f, hurt.share);
+                hurts->push_back(hurt);
             }
         }
         else if (what == "hit")

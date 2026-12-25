@@ -1,0 +1,787 @@
+rem ---------------------------------------------------------------------------------------------
+rem OpenBF2: every movement of HudAnimations.con on one page, to look at and to copy from. / Tous les mouvements de HudAnimations.con sur une page.
+rem     run "OpenBF2/HudAnimations.con"
+rem     run "OpenBF2/HudGallery.con"
+rem Only while one works on a HUD: take the two lines away from a mod that is finished. / Seulement pendant le travail : à retirer d'un mod fini.
+rem GalleryPage in the console: 1 the palette, 2 what disturbs a picture, 0 nothing. / Dans la console : 1 la palette, 2 les brouillages, 0 rien.
+rem     hudItems.setFloat GalleryPage 2
+rem ---------------------------------------------------------------------------------------------
+
+var v_hud = 0
+hudBuilder.hasVariable HudExtended -> v_hud
+if v_hud == 1
+
+hudBuilder.createColor GalTone 0.62 0.86 1
+hudBuilder.createColor GalDim 1 1 1 0.16
+hudBuilder.createVariable GalleryPage float 1
+hudBuilder.createVariable GalOn bool
+hudBuilder.setVariableFrom GalOn "Time % 3 < 2"
+hudBuilder.createEvent GalTick "Time % 1.5 < 0.75"
+hudBuilder.createVariable GalStep int
+hudBuilder.setVariableFrom GalStep "floor(Time / 1.5)"
+hudBuilder.createVariable GalPart float
+hudBuilder.setVariableFrom GalPart "0.5 + 0.5 * sin(GalStep * 137)"
+
+hudBuilder.createTransformNode IngameHud Gallery 0 0 800 456
+hudBuilder.setNodeAnchor center middle
+hudBuilder.setNodeShowIf "GalleryPage == 1"
+hudBuilder.beginModel GalCell Title="" Note="" Width=96 Height=72
+hudBuilder.createPictureNode $Name ${Name}Back 0 0 96 72
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeColor 0.03 0.05 0.08 0.72
+hudBuilder.createTextNode $Name ${Name}Title 4 58 92 12
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:8 2
+hudBuilder.setTextNodeText "$Title"
+hudBuilder.setNodeColor 1 1 1 0.9
+hudBuilder.createTextNode $Name ${Name}Note 0 58 92 12
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:7 1
+hudBuilder.setTextNodeText "$Note"
+hudBuilder.setNodeColor 1 1 1 0.5
+hudBuilder.endModel
+
+rem 1. Fade / fondu
+hudBuilder.createModelNode Gallery G01 GalCell X=2 Y=2 Title="Fade" Note="fondu"
+hudBuilder.createTextNode G01 G01T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.setNodeShowIf "GalOn"
+hudBuilder.setNodeInAnimation Fade
+hudBuilder.setNodeOutAnimation Fade
+
+rem 2. SlideLeft / glisse
+hudBuilder.createModelNode Gallery G02 GalCell X=102 Y=2 Title="SlideLeft" Note="glisse"
+hudBuilder.createTextNode G02 G02T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.setNodeShowIf "GalOn"
+hudBuilder.setNodeInAnimation SlideLeft
+hudBuilder.setNodeOutAnimation SlideLeft
+
+rem 3. Bounce / rebond
+hudBuilder.createModelNode Gallery G03 GalCell X=202 Y=2 Title="Bounce" Note="rebond"
+hudBuilder.createTextNode G03 G03T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.setNodeShowIf "GalOn"
+hudBuilder.setNodeInAnimation Bounce
+hudBuilder.setNodeOutAnimation Bounce
+
+rem 4. Elastic / élastique
+hudBuilder.createModelNode Gallery G04 GalCell X=302 Y=2 Title="Elastic" Note="élastique"
+hudBuilder.createTextNode G04 G04T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.setNodeShowIf "GalOn"
+hudBuilder.setNodeInAnimation Elastic
+hudBuilder.setNodeOutAnimation Elastic
+
+rem 5. Zoom / zoom
+hudBuilder.createModelNode Gallery G05 GalCell X=402 Y=2 Title="Zoom" Note="zoom"
+hudBuilder.createTextNode G05 G05T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.setNodeShowIf "GalOn"
+hudBuilder.setNodeInAnimation Zoom
+hudBuilder.setNodeOutAnimation Zoom
+
+rem 6. Unfold / dépli
+hudBuilder.createModelNode Gallery G06 GalCell X=502 Y=2 Title="Unfold" Note="dépli"
+hudBuilder.createTextNode G06 G06T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.setNodeShowIf "GalOn"
+hudBuilder.setNodeInAnimation Unfold
+hudBuilder.setNodeOutAnimation Unfold
+
+rem 7. Uncover left / volet
+hudBuilder.createModelNode Gallery G07 GalCell X=602 Y=2 Title="Uncover left" Note="volet"
+hudBuilder.createPictureNode G07 G07P 12 20 70 26
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "GalTone"
+hudBuilder.setNodeShowIf "GalOn"
+hudBuilder.setNodeReveal left
+hudBuilder.setNodeInAnimation Uncover
+hudBuilder.setNodeOutAnimation Uncover
+
+rem 8. Uncover iris / iris
+hudBuilder.createModelNode Gallery G08 GalCell X=702 Y=2 Title="Uncover iris" Note="iris"
+hudBuilder.createPictureNode G08 G08P 12 20 70 26
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "GalTone"
+hudBuilder.setNodeShowIf "GalOn"
+hudBuilder.setNodeReveal iris
+hudBuilder.setNodeInAnimation Uncover
+hudBuilder.setNodeOutAnimation Uncover
+
+rem 9. Uncover scan / balayage
+hudBuilder.createModelNode Gallery G09 GalCell X=2 Y=78 Title="Uncover scan" Note="balayage"
+hudBuilder.createPictureNode G09 G09P 12 20 70 26
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "GalTone"
+hudBuilder.setNodeShowIf "GalOn"
+hudBuilder.setNodeReveal scan
+hudBuilder.setNodeInAnimation Uncover
+hudBuilder.setNodeOutAnimation Uncover
+
+rem 10. Uncover dots / points
+hudBuilder.createModelNode Gallery G10 GalCell X=102 Y=78 Title="Uncover dots" Note="points"
+hudBuilder.createPictureNode G10 G10P 12 20 70 26
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "GalTone"
+hudBuilder.setNodeShowIf "GalOn"
+hudBuilder.setNodeReveal dots
+hudBuilder.setNodeInAnimation Uncover
+hudBuilder.setNodeOutAnimation Uncover
+
+rem 11. Type, Decode / machine à écrire
+hudBuilder.createModelNode Gallery G11 GalCell X=202 Y=78 Title="Type, Decode" Note="machine à écrire"
+hudBuilder.createTextNode G11 G11T 0 12 92 19
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
+hudBuilder.setTextNodeText "{GalStep % 2 ? 'Alpha' : 'Bravo'} {GalStep}"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.setTextNodeType 14
+hudBuilder.createTextNode G11 G11D 0 34 92 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
+hudBuilder.setTextNodeText "{GalStep % 2 ? 'Alpha' : 'Bravo'} {GalStep}"
+hudBuilder.setTextNodeDecode 0.7
+
+rem 12. Neon / néon
+hudBuilder.createModelNode Gallery G12 GalCell X=302 Y=78 Title="Neon" Note="néon"
+hudBuilder.createTextNode G12 G12T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.setNodeShowIf "GalOn"
+hudBuilder.setNodeInAnimation Neon
+hudBuilder.setNodeOutAnimation Neon
+
+rem 13. Pulse / pulse
+hudBuilder.createModelNode Gallery G13 GalCell X=402 Y=78 Title="Pulse" Note="pulse"
+hudBuilder.createTextNode G13 G13T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.playAnimationIf Pulse "1"
+
+rem 14. Blink / clignote
+hudBuilder.createModelNode Gallery G14 GalCell X=502 Y=78 Title="Blink" Note="clignote"
+hudBuilder.createTextNode G14 G14T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.playAnimationIf Blink "1"
+
+rem 15. Tremble / tremble
+hudBuilder.createModelNode Gallery G15 GalCell X=602 Y=78 Title="Tremble" Note="tremble"
+hudBuilder.createTextNode G15 G15T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.playAnimationIf Tremble "1"
+
+rem 16. Shake / secousse
+hudBuilder.createModelNode Gallery G16 GalCell X=702 Y=78 Title="Shake" Note="secousse"
+hudBuilder.createTextNode G16 G16T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.playAnimationOn Shake GalTick
+
+rem 17. Jump / sursaut
+hudBuilder.createModelNode Gallery G17 GalCell X=2 Y=154 Title="Jump" Note="sursaut"
+hudBuilder.createTextNode G17 G17T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.playAnimationOn Jump GalTick
+
+rem 18. Gleam / reflet
+hudBuilder.createModelNode Gallery G18 GalCell X=102 Y=154 Title="Gleam" Note="reflet"
+hudBuilder.createPictureNode G18 G18P 12 20 70 26
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "GalTone"
+hudBuilder.playAnimationOn Gleam GalTick
+
+rem 19. Breathe / respire
+hudBuilder.createModelNode Gallery G19 GalCell X=202 Y=154 Title="Breathe" Note="respire"
+hudBuilder.createTextNode G19 G19T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.playAnimationIf Breathe "1"
+
+rem 20. Flash / change de couleur
+hudBuilder.createModelNode Gallery G20 GalCell X=302 Y=154 Title="Flash" Note="change de couleur"
+hudBuilder.createTextNode G20 G20T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.playAnimationOn Flash GalTick
+
+rem 21. Ripple / onde
+hudBuilder.createModelNode Gallery G21 GalCell X=402 Y=154 Title="Ripple" Note="onde"
+hudBuilder.createRingNode G21 G21R 46 34 24 2
+hudBuilder.playAnimationIf Ripple "1"
+hudBuilder.setNodeValue Color "GalTone"
+
+rem 22. Spin / tourne
+hudBuilder.createModelNode Gallery G22 GalCell X=502 Y=154 Title="Spin" Note="tourne"
+hudBuilder.createRingNode G22 G22R 46 34 18 4
+hudBuilder.setRingNodeArc 0 250
+hudBuilder.playAnimationIf Spin "1"
+hudBuilder.setNodeValue Color "GalTone"
+
+rem 23. Tilt / bascule
+hudBuilder.createModelNode Gallery G23 GalCell X=602 Y=154 Title="Tilt" Note="bascule"
+hudBuilder.createTextNode G23 G23T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.playAnimationIf Tilt "1"
+
+rem 24. Punch / coup de zoom
+hudBuilder.createModelNode Gallery G24 GalCell X=702 Y=154 Title="Punch" Note="coup de zoom"
+hudBuilder.createTextNode G24 G24T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.playAnimationOn Punch GalTick
+
+rem 25. Roll / compteur
+hudBuilder.createModelNode Gallery G25 GalCell X=2 Y=230 Title="Roll" Note="compteur"
+hudBuilder.createTextNode G25 G25T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "{GalStep * 137}"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.setTextNodeRoll 0.8
+
+rem 26. Reel / rouleaux
+hudBuilder.createModelNode Gallery G26 GalCell X=102 Y=230 Title="Reel" Note="rouleaux"
+hudBuilder.createTextNode G26 G26T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "{GalStep * 137:%04d}"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.setTextNodeReel 0.5
+
+rem 27. Ease / barre douce
+hudBuilder.createModelNode Gallery G27 GalCell X=202 Y=230 Title="Ease" Note="barre douce"
+hudBuilder.createPictureNode G27 G27B 6 30 82 8
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "GalDim"
+hudBuilder.createPictureNode G27 G27P 6 30 82 8
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "GalTone"
+hudBuilder.setNodeValue Width "82 * GalPart"
+hudBuilder.setNodeEase Width 0.4 out
+
+rem 28. TrailBar / barre qui traîne
+hudBuilder.createModelNode Gallery G28 GalCell X=302 Y=230 Title="TrailBar" Note="barre qui traîne"
+hudBuilder.createModelNode G28 G28M TrailBar X=6 Y=30 Length=82 High=8 Value=GalPart Colour=GalTone
+
+rem 29. Pieces / segments
+hudBuilder.createModelNode Gallery G29 GalCell X=402 Y=230 Title="Pieces" Note="segments"
+hudBuilder.createPictureNode G29 G29B 6 30 82 8
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "GalDim"
+hudBuilder.setNodePieces 12 2
+hudBuilder.createPictureNode G29 G29P 6 30 82 8
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "GalTone"
+hudBuilder.setNodePieces 12 2
+hudBuilder.setNodeReveal left "GalPart"
+hudBuilder.setNodeEase Reveal 0.4 out
+
+rem 30. Ring / anneau
+hudBuilder.createModelNode Gallery G30 GalCell X=502 Y=230 Title="Ring" Note="anneau"
+hudBuilder.createRingNode G30 G30R 46 34 22 4
+hudBuilder.setRingNodeValue "GalPart"
+hudBuilder.setRingNodeBack GalDim
+hudBuilder.setNodeEase Value 0.4 out
+hudBuilder.setNodeValue Color "GalTone"
+
+rem 31. Needle / aiguille
+hudBuilder.createModelNode Gallery G31 GalCell X=602 Y=230 Title="Needle" Note="aiguille"
+hudBuilder.createModelNode G31 G31M Needle X=16 Y=6 Value=GalPart
+
+rem 32. Graph / courbe en direct
+hudBuilder.createModelNode Gallery G32 GalCell X=702 Y=230 Title="Graph" Note="courbe en direct"
+hudBuilder.createGraphNode G32 G32C 4 12 86 44
+hudBuilder.setGraphNodeValue "smooth(GalPart, 0.3)" 0 1 6
+hudBuilder.setGraphNodeLine 1.4 0.3
+hudBuilder.setNodeValue Color "GalTone"
+
+rem 33. Punch, changed / nombre qui saute
+hudBuilder.createModelNode Gallery G33 GalCell X=2 Y=306 Title="Punch, changed" Note="nombre qui saute"
+hudBuilder.createTextNode G33 G33T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "{GalStep}"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.playAnimationIf Punch "changed(GalStep, 0.05)"
+
+rem 34. Countdown / compte à rebours
+hudBuilder.createModelNode Gallery G34 GalCell X=102 Y=306 Title="Countdown" Note="compte à rebours"
+hudBuilder.createModelNode G34 G34M Countdown X=16 Y=4 Left="8 - Time % 8" From=8
+
+rem 35. Wave / vague
+hudBuilder.createModelNode Gallery G35 GalCell X=202 Y=306 Title="Wave" Note="vague"
+hudBuilder.createTextNode G35 G35T 0 22 92 23
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:17 0
+hudBuilder.setTextNodeText "OpenBF2"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.setTextNodeWave 4 1.2
+
+rem 36. Round / balle par balle
+hudBuilder.createModelNode Gallery G36 GalCell X=302 Y=306 Title="Round" Note="balle par balle"
+hudBuilder.createRepeatNode G36 G36M Round "12 - floor(Time * 3) % 13" 12
+hudBuilder.setNodeLayout row 3
+
+rem 37. Draw / trait qui se dessine
+hudBuilder.createModelNode Gallery G37 GalCell X=402 Y=306 Title="Draw" Note="trait qui se dessine"
+hudBuilder.createLineNode G37 G37L 8 50 26 16 1.6
+hudBuilder.addLineNodePoint 44 46
+hudBuilder.addLineNodePoint 62 20
+hudBuilder.addLineNodePoint 84 40
+hudBuilder.setNodeShowIf "GalOn"
+hudBuilder.setNodeInAnimation Draw
+hudBuilder.setNodeValue Color "GalTone"
+
+rem 38. Close / cadre qui se serre
+hudBuilder.createModelNode Gallery G38 GalCell X=502 Y=306 Title="Close" Note="cadre qui se serre"
+hudBuilder.createFrameNode G38 G38F 24 14 44 40 10 1.6
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.setNodeShowIf "GalOn"
+hudBuilder.setNodeInAnimation Close
+hudBuilder.setNodeOutAnimation Fade
+hudBuilder.setNodeValue Color "GalTone"
+
+rem 39. Crosshair / viseur qui s'ouvre
+hudBuilder.createModelNode Gallery G39 GalCell X=602 Y=306 Title="Crosshair" Note="viseur qui s'ouvre"
+hudBuilder.createModelNode G39 G39M Crosshair X=46 Y=34 Open=GalPart Far=14
+
+rem 40. Flip / losange qui bascule
+hudBuilder.createModelNode Gallery G40 GalCell X=702 Y=306 Title="Flip" Note="losange qui bascule"
+hudBuilder.createPictureNode G40 G40P 34 22 24 24
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "GalTone"
+hudBuilder.setNodeRotation 45
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.playAnimationOn Flip GalTick
+
+rem 41. EdgeArrow / flèche au bord
+hudBuilder.createModelNode Gallery G41 GalCell X=2 Y=382 Title="EdgeArrow" Note="flèche au bord"
+hudBuilder.createModelNode G41 G41M EdgeArrow X=34 Y=22 Bearing="Time * 60"
+
+rem 42. Anchor / posé sur le monde
+hudBuilder.createModelNode Gallery G42 GalCell X=102 Y=382 Title="Anchor" Note="posé sur le monde"
+hudBuilder.createTextNode G42 G42T 0 22 92 17
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:11 0
+hudBuilder.setTextNodeText "Flag1 : {Flag1Distance:%d} m"
+hudBuilder.setNodePivot 0.5 0.5
+
+rem 43. Tape / ruban de cap
+hudBuilder.createModelNode Gallery G43 GalCell X=202 Y=382 Title="Tape" Note="ruban de cap"
+hudBuilder.createTapeNode G43 G43T 2 20 90 26
+hudBuilder.setTapeNodeValue "Time * 20" 100 45 360
+hudBuilder.setTapeNodeStrokes 2 1
+hudBuilder.setTapeNodeNames N NE E SE S SW W NW
+hudBuilder.setTapeNodeFont fonts/RobotoCondensed-Regular.ttf 9
+hudBuilder.setNodeValue Color "GalTone"
+
+rem 44. Stagger / cascade
+hudBuilder.createModelNode Gallery G44 GalCell X=302 Y=382 Title="Stagger" Note="cascade"
+hudBuilder.createTransformNode G44 G44S 0 0 90 60
+hudBuilder.createPictureNode G44S G44S0 8 8 70 7
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "GalTone"
+hudBuilder.createPictureNode G44S G44S1 8 18 62 7
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "GalTone"
+hudBuilder.createPictureNode G44S G44S2 8 28 54 7
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "GalTone"
+hudBuilder.createPictureNode G44S G44S3 8 38 46 7
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "GalTone"
+hudBuilder.createPictureNode G44S G44S4 8 48 38 7
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "GalTone"
+hudBuilder.setActiveObject G44 G44S
+hudBuilder.setNodeShowIf "GalOn"
+hudBuilder.setNodeInAnimation SlideLeft
+hudBuilder.setNodeStagger 0.1
+
+rem 45. Sway / suit la tête
+hudBuilder.createModelNode Gallery G45 GalCell X=402 Y=382 Title="Sway" Note="suit la tête"
+hudBuilder.createTextNode G45 G45T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HUD"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.addNodeSway 14 0.25
+
+rem 46. Hologram / hologramme
+hudBuilder.createModelNode Gallery G46 GalCell X=502 Y=382 Title="Hologram" Note="hologramme"
+hudBuilder.createTextNode G46 G46T 0 22 92 26
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:20 0
+hudBuilder.setTextNodeText "HOLO"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.setLayerNodeEffect lines "0.7"
+hudBuilder.setLayerNodeEffect ghost "0.5 + 0.3 * noise(9)"
+hudBuilder.setLayerNodeEffect scan "0.8"
+hudBuilder.setNodeValue Color "GalTone"
+
+rem 47. Way / trajet
+hudBuilder.createModelNode Gallery G47 GalCell X=602 Y=382 Title="Way" Note="trajet"
+hudBuilder.createLineNode G47 G47A -8 -5 2 0 2.2
+hudBuilder.addLineNodePoint -8 5
+hudBuilder.setNodeValue Color "GalTone"
+hudBuilder.setNodeValue X "4"
+hudBuilder.setNodeValue Y "30"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.playAnimationIf Way "1"
+
+rem 48. Scale / vertical
+hudBuilder.createModelNode Gallery G48 GalCell X=702 Y=382 Title="Scale" Note="vertical"
+hudBuilder.createTapeNode G48 G48T 34 2 34 60
+hudBuilder.setTapeNodeValue "wave(9) * 90" 60 10
+hudBuilder.setTapeNodeStrokes 1 1
+hudBuilder.setTapeNodeFont fonts/RobotoCondensed-Regular.ttf 8
+hudBuilder.setNodeValue Color "GalTone"
+
+rem === What disturbs a picture / Ce qui brouille une image ===
+hudBuilder.createTransformNode IngameHud Trouble 0 0 800 456
+hudBuilder.setNodeAnchor center middle
+hudBuilder.setNodeShowIf "GalleryPage == 2"
+hudBuilder.createVariable GalLevel float
+hudBuilder.setVariableFrom GalLevel "wave(5)"
+
+rem torn / déchirure
+hudBuilder.createTransformNode Trouble T01 4 4 192 146
+hudBuilder.createPictureNode T01 T01Back 0 0 192 146
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeColor 0.03 0.05 0.08 0.72
+hudBuilder.createTextNode T01 T01Title 6 130 180 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 2
+hudBuilder.setTextNodeText "glitch : déchirure   {GalLevel * 100:%d} %"
+hudBuilder.createTransformNode T01 T01In 6 6 180 120
+hudBuilder.createTextNode T01In T01Speed 0 4 180 30
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:22 0
+hudBuilder.setTextNodeText "{Time * 10 % 90:%d} km/h"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createRingNode T01In T01Ring 40 78 28 5
+hudBuilder.setRingNodeArc -130 130
+hudBuilder.setRingNodeBack GalDim
+hudBuilder.setRingNodeValue "wave(7)"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createFrameNode T01In T01Frame 90 50 76 56 14 1.5
+hudBuilder.setNodeColor 1 0.6 0.2 1
+hudBuilder.createTextNode T01In T01Name 90 68 76 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
+hudBuilder.setTextNodeText "TARGET"
+hudBuilder.setNodeColor 1 0.35 0.3 1
+hudBuilder.setActiveObject T01 T01In
+hudBuilder.setLayerNodeEffect glitch "GalLevel"
+
+rem snow / neige
+hudBuilder.createTransformNode Trouble T02 204 4 192 146
+hudBuilder.createPictureNode T02 T02Back 0 0 192 146
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeColor 0.03 0.05 0.08 0.72
+hudBuilder.createTextNode T02 T02Title 6 130 180 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 2
+hudBuilder.setTextNodeText "snow : neige   {GalLevel * 100:%d} %"
+hudBuilder.createTransformNode T02 T02In 6 6 180 120
+hudBuilder.createTextNode T02In T02Speed 0 4 180 30
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:22 0
+hudBuilder.setTextNodeText "{Time * 10 % 90:%d} km/h"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createRingNode T02In T02Ring 40 78 28 5
+hudBuilder.setRingNodeArc -130 130
+hudBuilder.setRingNodeBack GalDim
+hudBuilder.setRingNodeValue "wave(7)"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createFrameNode T02In T02Frame 90 50 76 56 14 1.5
+hudBuilder.setNodeColor 1 0.6 0.2 1
+hudBuilder.createTextNode T02In T02Name 90 68 76 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
+hudBuilder.setTextNodeText "TARGET"
+hudBuilder.setNodeColor 1 0.35 0.3 1
+hudBuilder.setActiveObject T02 T02In
+hudBuilder.setLayerNodeEffect snow "GalLevel"
+
+rem squares astray / blocs
+hudBuilder.createTransformNode Trouble T03 404 4 192 146
+hudBuilder.createPictureNode T03 T03Back 0 0 192 146
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeColor 0.03 0.05 0.08 0.72
+hudBuilder.createTextNode T03 T03Title 6 130 180 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 2
+hudBuilder.setTextNodeText "blocks : blocs   {GalLevel * 100:%d} %"
+hudBuilder.createTransformNode T03 T03In 6 6 180 120
+hudBuilder.createTextNode T03In T03Speed 0 4 180 30
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:22 0
+hudBuilder.setTextNodeText "{Time * 10 % 90:%d} km/h"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createRingNode T03In T03Ring 40 78 28 5
+hudBuilder.setRingNodeArc -130 130
+hudBuilder.setRingNodeBack GalDim
+hudBuilder.setRingNodeValue "wave(7)"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createFrameNode T03In T03Frame 90 50 76 56 14 1.5
+hudBuilder.setNodeColor 1 0.6 0.2 1
+hudBuilder.createTextNode T03In T03Name 90 68 76 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
+hudBuilder.setTextNodeText "TARGET"
+hudBuilder.setNodeColor 1 0.35 0.3 1
+hudBuilder.setActiveObject T03 T03In
+hudBuilder.setLayerNodeEffect blocks "GalLevel"
+
+rem double picture / image double
+hudBuilder.createTransformNode Trouble T04 604 4 192 146
+hudBuilder.createPictureNode T04 T04Back 0 0 192 146
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeColor 0.03 0.05 0.08 0.72
+hudBuilder.createTextNode T04 T04Title 6 130 180 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 2
+hudBuilder.setTextNodeText "ghost : image double   {GalLevel * 100:%d} %"
+hudBuilder.createTransformNode T04 T04In 6 6 180 120
+hudBuilder.createTextNode T04In T04Speed 0 4 180 30
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:22 0
+hudBuilder.setTextNodeText "{Time * 10 % 90:%d} km/h"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createRingNode T04In T04Ring 40 78 28 5
+hudBuilder.setRingNodeArc -130 130
+hudBuilder.setRingNodeBack GalDim
+hudBuilder.setRingNodeValue "wave(7)"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createFrameNode T04In T04Frame 90 50 76 56 14 1.5
+hudBuilder.setNodeColor 1 0.6 0.2 1
+hudBuilder.createTextNode T04In T04Name 90 68 76 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
+hudBuilder.setTextNodeText "TARGET"
+hudBuilder.setNodeColor 1 0.35 0.3 1
+hudBuilder.setActiveObject T04 T04In
+hudBuilder.setLayerNodeEffect ghost "GalLevel"
+
+rem rolling / roulement
+hudBuilder.createTransformNode Trouble T05 4 156 192 146
+hudBuilder.createPictureNode T05 T05Back 0 0 192 146
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeColor 0.03 0.05 0.08 0.72
+hudBuilder.createTextNode T05 T05Title 6 130 180 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 2
+hudBuilder.setTextNodeText "roll : roulement   {GalLevel * 100:%d} %"
+hudBuilder.createTransformNode T05 T05In 6 6 180 120
+hudBuilder.createTextNode T05In T05Speed 0 4 180 30
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:22 0
+hudBuilder.setTextNodeText "{Time * 10 % 90:%d} km/h"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createRingNode T05In T05Ring 40 78 28 5
+hudBuilder.setRingNodeArc -130 130
+hudBuilder.setRingNodeBack GalDim
+hudBuilder.setRingNodeValue "wave(7)"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createFrameNode T05In T05Frame 90 50 76 56 14 1.5
+hudBuilder.setNodeColor 1 0.6 0.2 1
+hudBuilder.createTextNode T05In T05Name 90 68 76 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
+hudBuilder.setTextNodeText "TARGET"
+hudBuilder.setNodeColor 1 0.35 0.3 1
+hudBuilder.setActiveObject T05 T05In
+hudBuilder.setLayerNodeEffect roll "GalLevel"
+
+rem colours apart / couleurs décalées
+hudBuilder.createTransformNode Trouble T06 204 156 192 146
+hudBuilder.createPictureNode T06 T06Back 0 0 192 146
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeColor 0.03 0.05 0.08 0.72
+hudBuilder.createTextNode T06 T06Title 6 130 180 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 2
+hudBuilder.setTextNodeText "split : couleurs décalées   {GalLevel * 100:%d} %"
+hudBuilder.createTransformNode T06 T06In 6 6 180 120
+hudBuilder.createTextNode T06In T06Speed 0 4 180 30
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:22 0
+hudBuilder.setTextNodeText "{Time * 10 % 90:%d} km/h"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createRingNode T06In T06Ring 40 78 28 5
+hudBuilder.setRingNodeArc -130 130
+hudBuilder.setRingNodeBack GalDim
+hudBuilder.setRingNodeValue "wave(7)"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createFrameNode T06In T06Frame 90 50 76 56 14 1.5
+hudBuilder.setNodeColor 1 0.6 0.2 1
+hudBuilder.createTextNode T06In T06Name 90 68 76 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
+hudBuilder.setTextNodeText "TARGET"
+hudBuilder.setNodeColor 1 0.35 0.3 1
+hudBuilder.setActiveObject T06 T06In
+hudBuilder.setLayerNodeEffect split "GalLevel"
+
+rem squares lost / morceaux perdus
+hudBuilder.createTransformNode Trouble T07 404 156 192 146
+hudBuilder.createPictureNode T07 T07Back 0 0 192 146
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeColor 0.03 0.05 0.08 0.72
+hudBuilder.createTextNode T07 T07Title 6 130 180 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 2
+hudBuilder.setTextNodeText "lost : morceaux perdus   {GalLevel * 100:%d} %"
+hudBuilder.createTransformNode T07 T07In 6 6 180 120
+hudBuilder.createTextNode T07In T07Speed 0 4 180 30
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:22 0
+hudBuilder.setTextNodeText "{Time * 10 % 90:%d} km/h"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createRingNode T07In T07Ring 40 78 28 5
+hudBuilder.setRingNodeArc -130 130
+hudBuilder.setRingNodeBack GalDim
+hudBuilder.setRingNodeValue "wave(7)"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createFrameNode T07In T07Frame 90 50 76 56 14 1.5
+hudBuilder.setNodeColor 1 0.6 0.2 1
+hudBuilder.createTextNode T07In T07Name 90 68 76 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
+hudBuilder.setTextNodeText "TARGET"
+hudBuilder.setNodeColor 1 0.35 0.3 1
+hudBuilder.setActiveObject T07 T07In
+hudBuilder.setLayerNodeEffect lost "GalLevel"
+
+rem stands still / image figée
+hudBuilder.createTransformNode Trouble T08 604 156 192 146
+hudBuilder.createPictureNode T08 T08Back 0 0 192 146
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeColor 0.03 0.05 0.08 0.72
+hudBuilder.createTextNode T08 T08Title 6 130 180 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 2
+hudBuilder.setTextNodeText "freeze : image figée   {GalLevel * 100:%d} %"
+hudBuilder.createTransformNode T08 T08In 6 6 180 120
+hudBuilder.createTextNode T08In T08Speed 0 4 180 30
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:22 0
+hudBuilder.setTextNodeText "{Time * 10 % 90:%d} km/h"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createRingNode T08In T08Ring 40 78 28 5
+hudBuilder.setRingNodeArc -130 130
+hudBuilder.setRingNodeBack GalDim
+hudBuilder.setRingNodeValue "wave(7)"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createFrameNode T08In T08Frame 90 50 76 56 14 1.5
+hudBuilder.setNodeColor 1 0.6 0.2 1
+hudBuilder.createTextNode T08In T08Name 90 68 76 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
+hudBuilder.setTextNodeText "TARGET"
+hudBuilder.setNodeColor 1 0.35 0.3 1
+hudBuilder.setActiveObject T08 T08In
+hudBuilder.setLayerNodeEffect freeze "GalLevel"
+
+rem no colours / couleurs parties
+hudBuilder.createTransformNode Trouble T09 4 308 192 146
+hudBuilder.createPictureNode T09 T09Back 0 0 192 146
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeColor 0.03 0.05 0.08 0.72
+hudBuilder.createTextNode T09 T09Title 6 130 180 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 2
+hudBuilder.setTextNodeText "grey : couleurs parties   {GalLevel * 100:%d} %"
+hudBuilder.createTransformNode T09 T09In 6 6 180 120
+hudBuilder.createTextNode T09In T09Speed 0 4 180 30
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:22 0
+hudBuilder.setTextNodeText "{Time * 10 % 90:%d} km/h"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createRingNode T09In T09Ring 40 78 28 5
+hudBuilder.setRingNodeArc -130 130
+hudBuilder.setRingNodeBack GalDim
+hudBuilder.setRingNodeValue "wave(7)"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createFrameNode T09In T09Frame 90 50 76 56 14 1.5
+hudBuilder.setNodeColor 1 0.6 0.2 1
+hudBuilder.createTextNode T09In T09Name 90 68 76 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
+hudBuilder.setTextNodeText "TARGET"
+hudBuilder.setNodeColor 1 0.35 0.3 1
+hudBuilder.setActiveObject T09 T09In
+hudBuilder.setLayerNodeEffect grey "GalLevel"
+
+rem old screen / lignes d'écran
+hudBuilder.createTransformNode Trouble T10 204 308 192 146
+hudBuilder.createPictureNode T10 T10Back 0 0 192 146
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeColor 0.03 0.05 0.08 0.72
+hudBuilder.createTextNode T10 T10Title 6 130 180 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 2
+hudBuilder.setTextNodeText "lines : lignes d'écran   {GalLevel * 100:%d} %"
+hudBuilder.createTransformNode T10 T10In 6 6 180 120
+hudBuilder.createTextNode T10In T10Speed 0 4 180 30
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:22 0
+hudBuilder.setTextNodeText "{Time * 10 % 90:%d} km/h"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createRingNode T10In T10Ring 40 78 28 5
+hudBuilder.setRingNodeArc -130 130
+hudBuilder.setRingNodeBack GalDim
+hudBuilder.setRingNodeValue "wave(7)"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createFrameNode T10In T10Frame 90 50 76 56 14 1.5
+hudBuilder.setNodeColor 1 0.6 0.2 1
+hudBuilder.createTextNode T10In T10Name 90 68 76 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
+hudBuilder.setTextNodeText "TARGET"
+hudBuilder.setNodeColor 1 0.35 0.3 1
+hudBuilder.setActiveObject T10 T10In
+hudBuilder.setLayerNodeEffect lines "GalLevel"
+
+rem bright band / bande claire
+hudBuilder.createTransformNode Trouble T11 404 308 192 146
+hudBuilder.createPictureNode T11 T11Back 0 0 192 146
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeColor 0.03 0.05 0.08 0.72
+hudBuilder.createTextNode T11 T11Title 6 130 180 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 2
+hudBuilder.setTextNodeText "scan : bande claire   {GalLevel * 100:%d} %"
+hudBuilder.createTransformNode T11 T11In 6 6 180 120
+hudBuilder.createTextNode T11In T11Speed 0 4 180 30
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:22 0
+hudBuilder.setTextNodeText "{Time * 10 % 90:%d} km/h"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createRingNode T11In T11Ring 40 78 28 5
+hudBuilder.setRingNodeArc -130 130
+hudBuilder.setRingNodeBack GalDim
+hudBuilder.setRingNodeValue "wave(7)"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createFrameNode T11In T11Frame 90 50 76 56 14 1.5
+hudBuilder.setNodeColor 1 0.6 0.2 1
+hudBuilder.createTextNode T11In T11Name 90 68 76 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
+hudBuilder.setTextNodeText "TARGET"
+hudBuilder.setNodeColor 1 0.35 0.3 1
+hudBuilder.setActiveObject T11 T11In
+hudBuilder.setLayerNodeEffect scan "GalLevel"
+
+rem blur / flou
+hudBuilder.createTransformNode Trouble T12 604 308 192 146
+hudBuilder.createPictureNode T12 T12Back 0 0 192 146
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeColor 0.03 0.05 0.08 0.72
+hudBuilder.createTextNode T12 T12Title 6 130 180 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 2
+hudBuilder.setTextNodeText "blur : flou   {GalLevel * 100:%d} %"
+hudBuilder.createTransformNode T12 T12In 6 6 180 120
+hudBuilder.createTextNode T12In T12Speed 0 4 180 30
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:22 0
+hudBuilder.setTextNodeText "{Time * 10 % 90:%d} km/h"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createRingNode T12In T12Ring 40 78 28 5
+hudBuilder.setRingNodeArc -130 130
+hudBuilder.setRingNodeBack GalDim
+hudBuilder.setRingNodeValue "wave(7)"
+hudBuilder.setNodeColor 0.57 0.87 0.24 1
+hudBuilder.createFrameNode T12In T12Frame 90 50 76 56 14 1.5
+hudBuilder.setNodeColor 1 0.6 0.2 1
+hudBuilder.createTextNode T12In T12Name 90 68 76 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
+hudBuilder.setTextNodeText "TARGET"
+hudBuilder.setNodeColor 1 0.35 0.3 1
+hudBuilder.setActiveObject T12 T12In
+hudBuilder.setLayerNodeEffect blur "GalLevel"
+
+endIf

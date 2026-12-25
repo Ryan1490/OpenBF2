@@ -63,6 +63,7 @@ struct Server
     Rules rules;
     Log   log;
     std::map<int, std::vector<Hit>> waits;      // for a player: what he has done and has not been told
+    std::map<int, std::vector<Hurt>> hurts;     // and what has been done to him
     std::map<int, double> next;                 // when he may be told again
     std::map<int, Gaze> looks;                  // by the dead
     std::set<int> lived;                        // who stood at the last step
@@ -78,6 +79,7 @@ struct Here
     Death   death;
     Killer  killer;
     bool    lived = false;
+    std::vector<Hurt> hurts;
 } s_here;
 
 const double kPause = 0.09;                     // between two blocks to one player: a machine gun is told in bursts
@@ -146,6 +148,7 @@ Rules inForce()
     now.numbers = functions::on(functions::CombatDamageNumbers) && serverSettings && serverSettings->m_hitIndicator;        // no mark on a hit: no number either
     now.view = static_cast<int>(functions::number(functions::CombatKillerView));
     now.panel = functions::on(functions::CombatKillerPanel);
+    now.hurts = functions::on(functions::CombatHurts);
     return now;
 }
 
@@ -262,6 +265,16 @@ void took(world::IObject& owner, world::IArmorGLComp& armor, float before, world
         hit.z = position.z;
     }
 
+    if (inForce().hurts && armor.getMaxHitPoints() > 0.0f)
+        for (world::IPlayer* const one : inside)
+            if (!one->getIsAIPlayer() && s.hurts[one->getId()].size() < 16)
+            {
+                Hurt hurt;
+                hurt.flags = hit.flags;
+                hurt.share = (std::min)(1.0f, (before - after) / armor.getMaxHitPoints());
+                s.hurts[one->getId()].push_back(hurt);
+            }
+
     bool enemy = inside.empty() && !(seat && seat->getTeam() && seat->getTeam() == attacker->getTeam());
     for (world::IPlayer* const one : inside)
     {
@@ -313,7 +326,7 @@ void step()
         return;
     const double now = clock();
     const Rules force = inForce();
-    if (force.numbers != s.said.numbers || force.view != s.said.view || force.panel != s.said.panel)
+    if (force.numbers != s.said.numbers || force.view != s.said.view || force.panel != s.said.panel || force.hurts != s.said.hurts)
         s.greeted.clear();
     s.said = force;
     for (world::IPlayer* const player : world::playerManager->getPlayers())
@@ -334,7 +347,9 @@ void step()
             continue;
         const auto waits = s.waits.find(id);
         const bool some = waits != s.waits.end() && !waits->second.empty();
-        if ((!some && s.greeted.count(id)) || now < s.next[id])
+        const auto felt = s.hurts.find(id);
+        const bool hurt = felt != s.hurts.end() && !felt->second.empty();
+        if ((!some && !hurt && s.greeted.count(id)) || now < s.next[id])
             continue;
 #if !DEDICATED
         if (local(id))
@@ -343,6 +358,8 @@ void step()
             s.greeted.insert(id);
             if (some)
                 shows(waits->second, now);
+            if (hurt)
+                s_here.hurts.insert(s_here.hurts.end(), felt->second.begin(), felt->second.end());
         }
         else
 #endif
@@ -350,12 +367,14 @@ void step()
             GameServer* const server = serverOf();
             if (!server || !server->getClient(id) || !server->knowsKits(id))
                 continue;
-            send(id, kHitsBlock, write(force, some ? waits->second : std::vector<Hit>()));
+            send(id, kHitsBlock, write(force, some ? waits->second : std::vector<Hit>(), hurt ? felt->second : std::vector<Hurt>()));
             s.greeted.insert(id);
             s.next[id] = now + kPause;
         }
         if (some)
             waits->second.clear();
+        if (hurt)
+            felt->second.clear();
     }
 }
 
@@ -363,6 +382,7 @@ void roundBegins()
 {
     s.log.clear();
     s.waits.clear();
+    s.hurts.clear();
     s.looks.clear();
 }
 
@@ -370,6 +390,7 @@ void playerLeft(int player)
 {
     s.log.leaves(player);
     s.waits.erase(player);
+    s.hurts.erase(player);
     s.next.erase(player);
     s.looks.erase(player);
     s.lived.erase(player);
@@ -444,8 +465,17 @@ Killer& killer() { return s_here.killer; }
 void hitsReceived(const void* data, unsigned int size)
 {
     std::vector<Hit> hits;
-    if (data && size && read(std::string(static_cast<const char*>(data), size), s_here.rules, hits))
+    if (data && size && read(std::string(static_cast<const char*>(data), size), s_here.rules, hits, &s_here.hurts))
         shows(hits, clock());
+    if (s_here.hurts.size() > 64)                // nobody asks for them
+        s_here.hurts.clear();
+}
+
+std::vector<Hurt> takeHurts()
+{
+    std::vector<Hurt> out;
+    out.swap(s_here.hurts);
+    return out;
 }
 
 void deathReceived(const void* data, unsigned int size)

@@ -2,6 +2,7 @@
 #include "HudParts.h"
 #if !DEDICATED
 #include "HudExtended.h"
+#include "HudHits.h"
 #include "HudQuad.h"
 
 #include "../Bf2CullNode.h"
@@ -128,6 +129,8 @@ void keepShown(Part& part, const meme::Quad& quad, meme::TextureHandle texture, 
 
 bool StageEffect::drawCharacter(meme::System* system, int character, meme::FontHandle font, int elementIndex, meme::Quad* quad, meme::RenderContext* context)
 {
+    if (m_part.idle())
+        return Effect::drawCharacter(system, character, font, elementIndex, quad, context);
     bool drawn = true;
     m_part.drawLetter(system, character, *quad, [&](int letter, meme::Quad& one) {
         keepShown(m_part, one, 0, font, letter, elementIndex);
@@ -139,6 +142,8 @@ bool StageEffect::drawCharacter(meme::System* system, int character, meme::FontH
 
 bool StageEffect::drawTexture(meme::System* system, meme::TextureHandle texture, meme::Quad* quad, meme::RenderContext* context)
 {
+    if (m_part.idle())
+        return Effect::drawTexture(system, texture, quad, context);
     bool       drawn = true;
     meme::Quad own = *quad;
     m_part.fitTo(system, texture, own);
@@ -668,9 +673,29 @@ void Part::solve()
         worn = std::max(m_worn.follow(good > 0.0 ? command::torn(static_cast<int>(good)) : 1.0, now.now), here < 1.0 ? 1.0 - 0.5 * here : 0.0);
         pose.alpha *= here;
     }
+    if (whole)
+    {
+        double x = 0.0, y = 0.0;
+        blows().push(now.now, x, y);
+        pose.offsetX += motion() * x;
+        pose.offsetY += motion() * y;
+        // It goes out and on again; or it is gone and comes back like a lamp.
+        const double flicker = blows().level(Blow::Flicker, now.now), dark = blows().level(Blow::Dark, now.now);
+        const int    beat = static_cast<int>(std::fmod(now.now, 3600.0) * 24.0);
+        if (flicker > 0.02 && chance(beat, 41) < 0.35 + 0.3 * flicker)
+            pose.alpha *= motion() > 0.5 ? 0.15 : 0.6;
+        if (dark > 0.0)
+            pose.alpha *= dark > 0.3 ? 0.0 : chance(beat, 43) < dark * 2.5 ? 0.1 : 1.0;
+    }
     m_pose = pose;
     for (int i = 0; i < static_cast<int>(Warp::Count); ++i)
         m_warps.strong[i] = std::max(warp[i] ? warp[i]->value(now) : 0.0, linkWarp[i] ? worn : 0.0);
+    if (whole)
+    {
+        const struct { Blow blow; Warp warp; } same[] = { { Blow::Glitch, Warp::Glitch }, { Blow::Split, Warp::Split }, { Blow::Ghost, Warp::Ghost } };
+        for (const auto& one : same)
+            m_warps.strong[static_cast<int>(one.warp)] = std::max(m_warps.strong[static_cast<int>(one.warp)], blows().level(one.blow, now.now));
+    }
     m_warps.now = now.now;
     m_warps.half = wholeScreen().right;
     m_warps.top = -300.0f;
@@ -681,6 +706,8 @@ void Part::solve()
         m_warps.top = all.y;
         m_warps.foot = all.y + all.height;
     }
+    m_idle = m_pose.still() && !m_warps.any() && !graded && !mask && pieces < 2 && fit == Fit::None && waveHigh == 0.0 && reelSeconds <= 0.0 && !keepsPictures() &&
+             m_colour.red == 1.0f && m_colour.green == 1.0f && m_colour.blue == 1.0f && m_colour.alpha == 1.0f;
 }
 
 void Part::flowAll()

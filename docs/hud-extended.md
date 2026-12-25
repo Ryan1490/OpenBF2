@@ -116,12 +116,15 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `setVariableFrom name value` | worked out for each picture; of a string: words with variables in them |
 | `createColor name red green blue [alpha]` | a colour with a name, from 0 to 1 |
 | `createEvent name [when]` | an event of the mod; with a condition it comes whenever that becomes true |
+| `addAlert name when gravity words [colour] [sound] [every]` | a warning. Of all that are true the gravest is in AlertShow, AlertText, AlertColor and AlertGravity, one at a time; its sound comes with it, and again after so many seconds |
 | `raiseEvent name` | the event comes now, from a button for example |
 | `setNodeShowIf when` | seen only while this is true, besides what it was seen for already |
+| `setNodeLink value [effects]` | what it shows comes over a link that is so good, 0 to 100: worn below 60, torn below 25, gone at 0; glitch and snow, or the effects named |
 | `setNodeValue property value` | this property is worked out for each picture |
 | **Place** | |
 | `setNodeAnchor left/center/right/wide top/middle/bottom/tall` | its two numbers count from that edge of the screen, whatever its shape |
 | `setNodeAnchorTo thing [edge]` | it stands on that thing of the world: Mate1, Flag1, Order, Target; edge 1: at the edge of the screen when that is not on it |
+| `setNodeFit round/fill/stretch/none [shape]` | what is there for the whole screen, on every shape of it. round: what is round stays so, and its edge goes on to that of the screen; fill: larger until nothing is free; stretch: from edge to edge. Its width over its height, when its file is not so |
 | `setNodeScale across [down]` | larger or smaller, with all that is in it |
 | `setNodeRotation degrees` | turned about its pivot, clockwise |
 | `setNodePivot across down` | what it turns and grows about: 0 0 is its left top, 0.5 0.5 its middle |
@@ -130,6 +133,7 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `setNodeEase property seconds [curve] [delay]` | this property glides to each new value |
 | `createAnimation name seconds [once/loop/swing]` | an animation; its keys follow |
 | `addAnimationKey property time value [curve]` | the property has this value at that time; the curve leads there from the key before |
+| `addAnimationPoint time x y [turns]` | it goes past there at that time, in a smooth curve through all its points; turns 1: it looks where it goes |
 | `addAnimationSound time sound` | a sound that Sound.addSound has declared |
 | `playAnimationOn animation event` | it begins with that event |
 | `playAnimationIf animation when` | it begins when this becomes true; a loop goes on for as long as it is |
@@ -139,13 +143,27 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `addNodeShake event strength [seconds]` | it trembles with that event |
 | `setNodeStagger seconds` | what is in it comes one after the other |
 | `setTextNodeRoll seconds` | its numbers run to each new value |
+| `setNodeReveal left/right/up/down/middle/fold/scan/iris/dots [value]` | how it is uncovered while its Reveal goes from 0 to 1, by this calculation or by an animation |
+| `setTextNodeReel seconds` | a digit that becomes another one runs through, as on a meter |
+| `setTextNodeWave height [seconds]` | its letters go up and down, one after the other |
+| `setTextNodeDecode seconds` | new words come out of others, from the left on |
 | `setTextNodeType letters` | it is typed, so many letters in a second |
+| **Sounds** | |
+| `setNodeSound show/hide/change sound` | heard when it comes, when it goes, or when what it shows changes |
+| `setNodeSoundOn event sound` | heard with that event, while the part is seen |
+| `setNodeSoundWhen when sound` | heard again and again for as long as this is true and the part is seen |
+| `setNodeSoundVolume value` | how loud its sounds are, 1 as they are declared |
+| `setNodeSoundPitch value` | how high, 0.3 to 2 |
+| `setNodeSoundPan side` | from which side: auto, where the part is on the screen, or a calculation from -1, left, to 1, right; a file with one channel |
+| `setNodeSoundGap seconds` | the same sound does not begin again earlier |
+| `setNodeSoundRank rank` | 0 to 100: while one with a higher rank is heard none of the others begins |
 | **Drawing** | |
 | `setTextNodeText words` | words with variables in them: "{SpeedKmh:%d} km/h" |
 | `setTextNodeFont file size` | a .ttf or .otf of the mod, sharp in every size |
 | `setNodeTint colour` | all of it takes on this colour |
 | `setNodeGradient first second [third] [fourth]` | two: from left to right; four: left top, right top, right bottom, left bottom |
 | `setNodeMask file` | only what lies under the picture is seen |
+| `setGameTexture name file` | a picture whose name the game of 2005 has fixed: this file in its place; with / at the end of both, all of a folder |
 | `createRingNode parent name x y radius thickness` | a ring, or a part of one; x y is its middle |
 | `setRingNodeArc from to` | degrees, clockwise from the top |
 | `setRingNodeValue value` | how much of it is filled, 0 to 1 |
@@ -158,12 +176,23 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `createGraphNode parent name x y width height` | the course of a value |
 | `setGraphNodeValue value least most seconds` | which one, between what, and how far back |
 | `setGraphNodeLine thickness [filled]` | how thick its line is, and how much is seen of the surface under it, 0 to 1 |
+| `setNodePieces count [gap]` | a bar or a picture cut into so many pieces, along its longer side |
+| `createFrameNode parent name x y width height [corner] [thickness]` | four corners; long enough to meet: a whole frame |
+| `setFrameNodeCorner corner [thickness]` | how long its corners are |
+| `createTapeNode parent name x y width height` | a scale that runs past its middle: a heading, a speed, a height; higher than wide: it stands upright |
+| `setTapeNodeValue value span step [turn]` | what it shows, how much of it is seen, from one long stroke to the next; turn 360: it begins again there |
+| `setTapeNodeStrokes between [thickness]` | so many short strokes between two long ones |
+| `setTapeNodeNames first [others]` | words for the long strokes, the first at 0: N E S W; else their numbers |
+| `setTapeNodeFont file size` | of its numbers |
 | `createSpriteNode parent name x y width height` | a picture that moves |
 | `setSpriteNodeSheet file columns rows rate [once/loop]` | its pictures lie beside each other in one file; so many of them in a second |
 | **Layers** | |
 | `createLayerNode parent name` | a group for what is disturbed, or shown in the world, as a whole |
-| `setLayerNodeEffect glitch/scan/ghost/curve/blur value` | how strong, 0 to 1: a disturbed picture, a bright band that runs down, a ghost beside it, the glass of an old screen, a blur |
+| `setLayerNodeEffect glitch/scan/ghost/curve/blur/blocks/lost/roll/split/grey/lines/snow/freeze value` | how strong, 0 to 1: a torn picture, a bright band that runs down, a ghost beside it, the glass of an old screen, a blur, squares that go astray, squares that are lost, a picture that rolls, colours beside each other, no colours, the lines of an old screen, snow, a picture that stands still |
 | `setLayerNodeScreen texture width height` | it is seen on that texture of an object in the world, and no longer over the view |
+| **When he is hit** | |
+| `setHitEffect Any/Bullet/Burst/Explosion/Head/Fall/Vehicle Shake/Kick/Drop/Glitch/Split/Ghost/Flicker/Dark/Edge/Side/Crack/Spark/Blur/Grey/Heat/White [strength] [seconds]` | what he feels of such a hit: 1 is as strong as it is meant, and more the more it has cost him; Any is for all that have no line of their own |
+| `setHitPicture file` | of Crack, in place of the lines that OpenBF2 draws |
 | **Models** | |
 | `beginModel name [values]` | all lines up to endModel are of a model: Name="Tank" Colour="White" are its values, $Name in its lines |
 | `endModel` | the model is complete |
@@ -311,6 +340,7 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `PlayerAlive` | true or false | he is in the game |
 | `PlayerSpeed` | number | metres per second, on foot or in a vehicle |
 | `PlayerAltitude` | number | metres above the sea |
+| `PlayerClimb` | number | metres per second that he rises; below 0 he falls |
 | `PlayerLost` | number | health that the last hit has cost, 0 to 1 |
 | `SpawnTime` | number | seconds until he can come in |
 | `PlayerPing` | whole number | milliseconds to the server |
@@ -339,6 +369,15 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `MapJammed` | true or false | a jammer of the other side blinds his map |
 | `LockJammed` | true or false | and keeps his weapons from locking on |
 | `CameraJammed` | true or false | and the picture of the camera that he looks through |
+| `JamLevel` | number | how strongly a jammer of the other side disturbs him now, 0 to 100 |
+| `SatelliteLink` | number | how well the satellite dish of his side works, 0 to 100; 100 where there is none |
+| `DroneLink` | number | the same of what steers its drones |
+| `GunsLink` | number | and of its artillery |
+| `RadioLink` | number | how well he hears his side: 100, less while a jammer disturbs him |
+| `AlertShow` | true or false | there is a warning of addAlert |
+| `AlertGravity` | whole number | how grave the one is that is shown |
+| `AlertColor` | whole number | its colour, for setNodeValue Color |
+| `AlertCount` | whole number | how many are true at once |
 | `Mate1Show` to `Mate5Show` | true or false | there is a man of that number |
 | `Mate1Alive` to `Mate5Alive` | true or false | he is in the game |
 | `Mate1Down` to `Mate5Down` | true or false | he lies there and can be helped |
@@ -391,6 +430,15 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `FlagLost` | his side has one less |
 | `OrderGot` | there is an order for him |
 | `SuppliesNear` | he comes to a box of ammunition or a medic |
+| `SatelliteLost` | the satellite dish of his side serves it no longer |
+| `SatelliteBack` | and again |
+| `DroneLost` | what steers the drones of his side serves it no longer |
+| `DroneBack` | and again |
+| `GunsLost` | the artillery of his side serves it no longer |
+| `GunsBack` | and again |
+| `AlertBegan` | another warning of addAlert is shown |
+| `JamBegan` | a jammer of the other side begins to disturb him |
+| `JamEnded` | and no longer |
 | `RoundBegan` | the round begins |
 | `RoundEnded` | it is over |
 <!-- end -->

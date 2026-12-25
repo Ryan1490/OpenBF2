@@ -17,6 +17,8 @@ namespace hud {
 class Bf2HudBuilder;
 namespace extended {
 
+class Blows;
+
 void begin(Bf2HudBuilder* builder, meme::System* system);        // before the files of the HUD are read; again when it is built anew
 void update(float delta);                                        // once a picture, after the values of the HUD and before its parts
 void forget();                                                   // a new round: nothing has happened yet
@@ -42,6 +44,9 @@ void lost(bool now);                                             // a part could
 
 const Clock&         clock();
 Events&              events();
+const Colour*        colourNamed(const std::string& name);       // null: there is none
+Blows&               blows();                                    // HudHits.h: what he feels of the last hits
+meme::TextureHandle  crackPicture();                             // of setHitPicture; 0: lines instead
 Parts&               parts();
 const Names&         names();
 HudInformationLayer* layer();

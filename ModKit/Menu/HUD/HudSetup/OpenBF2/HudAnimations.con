@@ -1,0 +1,299 @@
+rem ---------------------------------------------------------------------------------------------
+rem OpenBF2: a palette of movements for a HUD. / Une palette de mouvements pour un HUD.
+rem
+rem Run it once, before the files that use it, in HUD/HudSetup/HudSetupMain.con:
+rem À lancer une fois, avant les fichiers qui s'en servent, dans HUD/HudSetup/HudSetupMain.con :
+rem     run "OpenBF2/HudAnimations.con"
+rem
+rem It draws nothing. Take what you like, change the numbers, add your own. HudGallery.con shows all of it at work.
+rem Elle ne dessine rien. Prenez ce qui vous plaît, changez les nombres, ajoutez les vôtres. HudGallery.con montre tout.
+rem ---------------------------------------------------------------------------------------------
+
+var v_hud = 0
+hudBuilder.hasVariable HudExtended -> v_hud
+if v_hud == 1
+
+rem === Come and go / Entrer et sortir ===
+rem hudBuilder.setNodeInAnimation SlideLeft     hudBuilder.setNodeOutAnimation Fade
+
+rem 1 fondu
+hudBuilder.createAnimation Fade 0.25
+hudBuilder.addAnimationKey Alpha 0 0
+hudBuilder.addAnimationKey Alpha 0.25 1
+
+rem 2 glisse, de quatre côtés
+hudBuilder.createAnimation SlideLeft 0.28
+hudBuilder.addAnimationKey OffsetX 0 -60
+hudBuilder.addAnimationKey OffsetX 0.28 0 out
+hudBuilder.addAnimationKey Alpha 0 0
+hudBuilder.addAnimationKey Alpha 0.18 1
+hudBuilder.createAnimation SlideRight 0.28
+hudBuilder.addAnimationKey OffsetX 0 60
+hudBuilder.addAnimationKey OffsetX 0.28 0 out
+hudBuilder.addAnimationKey Alpha 0 0
+hudBuilder.addAnimationKey Alpha 0.18 1
+hudBuilder.createAnimation SlideUp 0.28
+hudBuilder.addAnimationKey OffsetY 0 40
+hudBuilder.addAnimationKey OffsetY 0.28 0 out
+hudBuilder.addAnimationKey Alpha 0 0
+hudBuilder.addAnimationKey Alpha 0.18 1
+hudBuilder.createAnimation SlideDown 0.28
+hudBuilder.addAnimationKey OffsetY 0 -40
+hudBuilder.addAnimationKey OffsetY 0.28 0 out
+hudBuilder.addAnimationKey Alpha 0 0
+hudBuilder.addAnimationKey Alpha 0.18 1
+
+rem 3 rebond
+hudBuilder.createAnimation Bounce 0.7
+hudBuilder.addAnimationKey OffsetY 0 -70
+hudBuilder.addAnimationKey OffsetY 0.7 0 bounce
+hudBuilder.addAnimationKey Alpha 0 0
+hudBuilder.addAnimationKey Alpha 0.08 1
+
+rem 4 élastique
+hudBuilder.createAnimation Elastic 0.9
+hudBuilder.addAnimationKey Scale 0 0.2
+hudBuilder.addAnimationKey Scale 0.9 1 elastic
+hudBuilder.addAnimationKey Alpha 0 0
+hudBuilder.addAnimationKey Alpha 0.1 1
+
+rem 5 zoom
+hudBuilder.createAnimation Zoom 0.3
+hudBuilder.addAnimationKey Scale 0 1.8
+hudBuilder.addAnimationKey Scale 0.3 1 out
+hudBuilder.addAnimationKey Alpha 0 0
+hudBuilder.addAnimationKey Alpha 0.2 1
+
+rem 6 dépli
+hudBuilder.createAnimation Unfold 0.35
+hudBuilder.addAnimationKey ScaleY 0 0
+hudBuilder.addAnimationKey ScaleY 0.35 1 back
+
+rem 7 volet, 8 iris, 9 balayage, 10 points : le même mouvement, et la ligne setNodeReveal left / iris / scan / dots de l'élément
+hudBuilder.createAnimation Uncover 0.45
+hudBuilder.addAnimationKey Reveal 0 0
+hudBuilder.addAnimationKey Reveal 0.45 1 inOut
+
+rem 11 machine à écrire : hudBuilder.setTextNodeType 40      texte qui se décode : hudBuilder.setTextNodeDecode 0.6
+
+rem 12 néon
+hudBuilder.createAnimation Neon 0.7
+hudBuilder.addAnimationKey Alpha 0 0
+hudBuilder.addAnimationKey Alpha 0.06 0.9 steps
+hudBuilder.addAnimationKey Alpha 0.12 0.1 steps
+hudBuilder.addAnimationKey Alpha 0.2 0.7 steps
+hudBuilder.addAnimationKey Alpha 0.24 0 steps
+hudBuilder.addAnimationKey Alpha 0.38 1 steps
+hudBuilder.addAnimationKey Alpha 0.44 0.35 steps
+hudBuilder.addAnimationKey Alpha 0.5 1 steps
+
+rem === Draw the eye / Attirer l'oeil ===
+rem hudBuilder.playAnimationOn Punch Fired      hudBuilder.playAnimationIf Pulse "PlayerHealth < 0.3"
+
+rem 13 pulse
+hudBuilder.createAnimation Pulse 0.9 loop
+hudBuilder.addAnimationKey Scale 0.45 1.14 inOut
+hudBuilder.addAnimationKey Scale 0.9 1 inOut
+
+rem 14 clignote
+hudBuilder.createAnimation Blink 0.6 loop
+hudBuilder.addAnimationKey Alpha 0.3 0.12 steps
+hudBuilder.addAnimationKey Alpha 0.6 1 steps
+
+rem 15 tremble
+hudBuilder.createAnimation Tremble 0.12 loop
+hudBuilder.addAnimationKey OffsetX 0.03 1.4
+hudBuilder.addAnimationKey OffsetX 0.09 -1.4
+hudBuilder.addAnimationKey OffsetX 0.12 0
+hudBuilder.addAnimationKey OffsetY 0.04 -0.9
+hudBuilder.addAnimationKey OffsetY 0.1 0.9
+hudBuilder.addAnimationKey OffsetY 0.12 0
+
+rem 16 secousse
+hudBuilder.createAnimation Shake 0.45
+hudBuilder.addAnimationKey OffsetX 0.04 9 out
+hudBuilder.addAnimationKey OffsetX 0.12 -7 inOut
+hudBuilder.addAnimationKey OffsetX 0.2 5 inOut
+hudBuilder.addAnimationKey OffsetX 0.29 -3 inOut
+hudBuilder.addAnimationKey OffsetX 0.37 1.5 inOut
+hudBuilder.addAnimationKey OffsetX 0.45 0 inOut
+
+rem 17 sursaut
+hudBuilder.createAnimation Jump 0.55
+hudBuilder.addAnimationKey OffsetY 0.12 -13 out
+hudBuilder.addAnimationKey OffsetY 0.55 0 bounce
+
+rem 18 reflet
+hudBuilder.createAnimation Gleam 0.9
+hudBuilder.addAnimationKey Shine 0 0
+hudBuilder.addAnimationKey Shine 0.9 1
+
+rem 19 respire
+hudBuilder.createAnimation Breathe 1.6 swing
+hudBuilder.addAnimationKey Alpha 0 1
+hudBuilder.addAnimationKey Alpha 1.6 0.35 inOut
+
+rem 20 change de couleur : un éclair qui revient
+hudBuilder.createAnimation Flash 0.5
+hudBuilder.addAnimationKey Green 0 0.15
+hudBuilder.addAnimationKey Green 0.5 1 in
+hudBuilder.addAnimationKey Blue 0 0.1
+hudBuilder.addAnimationKey Blue 0.5 1 in
+
+rem 21 onde : sur un anneau
+hudBuilder.createAnimation Ripple 1.1 loop
+hudBuilder.addAnimationKey Scale 0 0.3
+hudBuilder.addAnimationKey Scale 1.1 1 out
+hudBuilder.addAnimationKey Alpha 0 1
+hudBuilder.addAnimationKey Alpha 1.1 0
+
+rem 22 tourne
+hudBuilder.createAnimation Spin 2 loop
+hudBuilder.addAnimationKey Rotation 2 360
+
+rem 23 bascule
+hudBuilder.createAnimation Tilt 0.7 swing
+hudBuilder.addAnimationKey Rotation 0 -9
+hudBuilder.addAnimationKey Rotation 0.7 9 inOut
+
+rem 24 coup de zoom, et 33 le nombre qui saute : hudBuilder.playAnimationIf Punch "changed(WeaponRounds, 0.05)"
+hudBuilder.createAnimation Punch 0.28
+hudBuilder.addAnimationKey Scale 0.05 1.4 out
+hudBuilder.addAnimationKey Scale 0.28 1 inOut
+
+rem === Numbers and gauges / Nombres et jauges ===
+rem 25 compteur : hudBuilder.setTextNodeRoll 0.4            26 rouleaux : hudBuilder.setTextNodeReel 0.3
+rem 27 barre douce : hudBuilder.setNodeEase Value 0.3 out    29 segments : hudBuilder.setNodePieces 12 2
+rem 30 anneau : createRingNode                               32 courbe en direct : createGraphNode
+rem 35 vague : hudBuilder.setTextNodeWave 3 1.2
+
+rem 28 barre qui traîne : on voit ce que l'on vient de perdre
+rem    hudBuilder.createModelNode IngameHud Life TrailBar X=20 Y=560 Length=160 Value=PlayerHealth
+hudBuilder.beginModel TrailBar Length=120 High=6 Value=0 Colour=White Lost=Red Width=120 Height=6
+hudBuilder.createPictureNode $Name ${Name}Back 0 0 $Length $High
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeColor 0 0 0 0.45
+hudBuilder.createPictureNode $Name ${Name}Lost 0 0 $Length $High
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Width "($Value) * $Length"
+hudBuilder.setNodeEase Width 0.7 inOut 0.45
+hudBuilder.setNodeValue Color "$Lost"
+hudBuilder.createPictureNode $Name ${Name}Now 0 0 $Length $High
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Width "($Value) * $Length"
+hudBuilder.setNodeEase Width 0.12 out
+hudBuilder.setNodeValue Color "$Colour"
+hudBuilder.endModel
+
+rem 31 aiguille : Value va de 0 à 1
+hudBuilder.beginModel Needle Value=0 Colour=White Hand=Red Width=60 Height=60
+hudBuilder.createRingNode $Name ${Name}Dial 30 30 28 2
+hudBuilder.setRingNodeArc -120 120
+hudBuilder.setRingNodeParts 9 2
+hudBuilder.setNodeValue Color "$Colour"
+hudBuilder.createLineNode $Name ${Name}Hand 30 30 30 8 1.6
+hudBuilder.setNodePivot 0.5 1
+hudBuilder.setNodeValue Rotation "-120 + 240 * clamp($Value, 0, 1)"
+hudBuilder.setNodeEase Rotation 0.25 out
+hudBuilder.setNodeValue Color "$Hand"
+hudBuilder.createRingNode $Name ${Name}Hub 30 30 3 9
+hudBuilder.setNodeValue Color "$Hand"
+hudBuilder.endModel
+
+rem 34 compte à rebours : Left en secondes, From d'où il part
+hudBuilder.beginModel Countdown Left=0 From=10 Colour=White Width=60 Height=60
+hudBuilder.createRingNode $Name ${Name}Ring 30 30 26 3
+hudBuilder.setRingNodeValue "clamp(($Left) / ($From), 0, 1)"
+hudBuilder.setNodeValue Color "($Left) < 3 ? Red : $Colour"
+hudBuilder.createTextNode $Name ${Name}Text 0 18 60 24
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:18 0
+hudBuilder.setTextNodeText "{ceil($Left):%d}"
+hudBuilder.setNodePivot 0.5 0.5
+hudBuilder.playAnimationIf Punch "changed(ceil($Left), 0.05)"
+hudBuilder.setNodeValue Color "($Left) < 3 ? Red : $Colour"
+hudBuilder.endModel
+
+rem 36 balle par balle : une marque par cartouche. hudBuilder.createRepeatNode IngameHud Rounds Round WeaponRounds 40
+rem    puis hudBuilder.setNodeLayout row 1.5
+hudBuilder.beginModel Round Colour=White Width=2 Height=9
+hudBuilder.createPictureNode $Name ${Name}Mark 0 0 2 9
+hudBuilder.setPictureNodeTexture Ingame/GeneralIcons/full.dds
+hudBuilder.setNodeValue Color "$Colour"
+hudBuilder.endModel
+
+rem === Drawing and movement / Dessin et mouvement ===
+rem 40 losange qui bascule : Flip     41 flèche au bord : EdgeArrow      42 radar : createRadarNode (docs/ability-radar.md)
+rem 44 cascade : hudBuilder.setNodeStagger 0.06    45 suit la tête : hudBuilder.addNodeSway 6 0.25    48 image par image : createSpriteNode
+
+rem 37 trait qui se dessine : sur un trait, un anneau, une courbe ou un cadre
+hudBuilder.createAnimation Draw 0.7
+hudBuilder.addAnimationKey Draw 0 0
+hudBuilder.addAnimationKey Draw 0.7 1 inOut
+
+rem 38 cadre qui se serre
+hudBuilder.createAnimation Close 0.4
+hudBuilder.addAnimationKey Scale 0 2.4
+hudBuilder.addAnimationKey Scale 0.4 1 back
+hudBuilder.addAnimationKey Rotation 0 -30
+hudBuilder.addAnimationKey Rotation 0.4 0 out
+hudBuilder.addAnimationKey Alpha 0 0
+hudBuilder.addAnimationKey Alpha 0.15 1
+
+rem 39 viseur qui s'ouvre : Open de 0 à 1.  hudBuilder.createModelNode IngameHud Cross Crosshair X=400 Y=300 Open=WeaponSpread
+hudBuilder.beginModel Crosshair Open=0 Gap=4 Far=22 Long=8 Colour=White Width=1 Height=1
+hudBuilder.createLineNode $Name ${Name}Up 0 -$Long 0 0 1.4
+hudBuilder.setNodeValue OffsetY "-$Gap - ($Open) * $Far"
+hudBuilder.setNodeEase OffsetY 0.06 out
+hudBuilder.setNodeValue Color "$Colour"
+hudBuilder.createLineNode $Name ${Name}Down 0 0 0 $Long 1.4
+hudBuilder.setNodeValue OffsetY "$Gap + ($Open) * $Far"
+hudBuilder.setNodeEase OffsetY 0.06 out
+hudBuilder.setNodeValue Color "$Colour"
+hudBuilder.createLineNode $Name ${Name}Left -$Long 0 0 0 1.4
+hudBuilder.setNodeValue OffsetX "-$Gap - ($Open) * $Far"
+hudBuilder.setNodeEase OffsetX 0.06 out
+hudBuilder.setNodeValue Color "$Colour"
+hudBuilder.createLineNode $Name ${Name}Right 0 0 $Long 0 1.4
+hudBuilder.setNodeValue OffsetX "$Gap + ($Open) * $Far"
+hudBuilder.setNodeEase OffsetX 0.06 out
+hudBuilder.setNodeValue Color "$Colour"
+hudBuilder.endModel
+
+rem 40 losange qui bascule
+hudBuilder.createAnimation Flip 0.6
+hudBuilder.addAnimationKey ScaleX 0.3 0 in
+hudBuilder.addAnimationKey ScaleX 0.6 1 out
+
+rem 41 flèche au bord : elle montre une chose du monde.  Thing=Flag1 Bearing=Flag1Bearing
+hudBuilder.beginModel EdgeArrow Bearing=0 Colour=White Width=24 Height=24
+hudBuilder.createLineNode $Name ${Name}Arrow 5 15 12 6 2.4
+hudBuilder.addLineNodePoint 19 15
+hudBuilder.setNodeValue Rotation "$Bearing"
+hudBuilder.setNodeValue Color "$Colour"
+hudBuilder.endModel
+
+rem 43 ruban de cap.  hudBuilder.createModelNode IngameHud Heading HeadingTape X=250 Y=16
+hudBuilder.beginModel HeadingTape Colour=White Width=300 Height=26
+hudBuilder.createTapeNode $Name ${Name}Tape 0 0 300 26
+hudBuilder.setTapeNodeValue "deg(PlayerAngle)" 150 45 360
+hudBuilder.setTapeNodeStrokes 2 1
+hudBuilder.setTapeNodeNames N NE E SE S SW W NW
+hudBuilder.setTapeNodeFont fonts/RobotoCondensed-Regular.ttf 10
+hudBuilder.setNodeValue Color "$Colour"
+hudBuilder.createLineNode $Name ${Name}Mark 150 -5 150 1 2
+hudBuilder.setNodeValue Color "$Colour"
+hudBuilder.endModel
+
+rem 46 hologramme : trois lignes sur un groupe
+rem    hudBuilder.setLayerNodeEffect lines "0.55"
+rem    hudBuilder.setLayerNodeEffect ghost "0.35 + 0.15 * noise(9)"
+rem    hudBuilder.setLayerNodeEffect scan "0.5"
+
+rem 47 trajet : une courbe par ses points, et l'élément regarde où il va
+hudBuilder.createAnimation Way 2.4 loop
+hudBuilder.addAnimationPoint 0 0 0 1
+hudBuilder.addAnimationPoint 0.8 40 -18
+hudBuilder.addAnimationPoint 1.6 80 10
+hudBuilder.addAnimationPoint 2.4 110 -8
+
+endIf

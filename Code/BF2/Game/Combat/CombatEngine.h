@@ -36,6 +36,7 @@ void tryBurst(int hits);                    // likewise, one after the other as 
 void hitsReceived(const void* data, unsigned int size);         // kHitsBlock
 void deathReceived(const void* data, unsigned int size);        // kDeathBlock
 void joins();                                   // another server, which has said nothing yet
+std::vector<Hurt> takeHurts();                  // what has been done to him since the last call, when told().hurts
 void levelEnds();
 void frame();                                   // once for every picture of the game
 double now();                                   // the clock of all this

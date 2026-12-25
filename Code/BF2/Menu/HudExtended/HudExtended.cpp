@@ -3,9 +3,12 @@
 
 #include "HudExtended.h"
 #if !DEDICATED
+#include "HudAlerts.h"
 #include "HudBook.h"
 #include "HudFont.h"
+#include "HudHits.h"
 #include "HudModel.h"
+#include "HudOverlay.h"
 #include "HudPictures.h"
 #include "HudRecord.h"
 #include "HudShapes.h"
@@ -25,10 +28,13 @@
 #include "../../External/BFMeme/TransformLayout.h"
 #include "../../External/BFMeme/TransformNode.h"
 #include "../../External/BFMeme/TypeDescriptor.h"
+#include "../../Game/Combat/CombatEngine.h"
 #include "../../Game/Functions/ModLog.h"
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/HudInformationLayer.h"
 #include "../../Game/Main/BF2ClientSeams.h"
+#include "../../Game/Objects/IPlayer.h"
+#include "../../Scene/Object/PlayerManager.h"
 #include "../../IO/Console/Console.h"
 #include "../../IO/File/FileManager.h"
 #include "../../Sound/BfSound.h"
@@ -56,6 +62,16 @@ struct Rule                                     // an event of the mod that come
     bool                        was = false;
 };
 
+struct Warning
+{
+    std::string                 name;
+    std::unique_ptr<Expression> when;
+    std::unique_ptr<Template>   words;
+    int                         colour = 0, gravity = 0;
+    std::string                 sound;
+    double                      every = 0.0;
+};
+
 struct Stand                                    // for a variable that nobody has made
 {
     bool           flag = false;
@@ -81,6 +97,15 @@ struct State
     std::map<std::string, std::unique_ptr<Stand>>     stands;
     std::vector<std::unique_ptr<meme::Data>>          kept;                     // values that nodes of the game hold and do not own
     Pictures                                          instead;                  // of setGameTexture
+    Blows                                             blows;
+    meme::TextureHandle                               crack = 0;
+    float                                             shaken = 0.0f, falls = 0.0f;                 // what the server has shaken his view with last; how fast he fell
+    double                                            fell = -1.0, told = -1.0;                    // when that was, and when the server has said last how he was hit
+    unsigned                                          hurt = 0, vehicleHurt = 0, spawned = 0;      // the events, when they were last looked at
+    std::vector<Warning>                              warnings;
+    Alerts                                            alerts;
+    unsigned                                          alertTurns = 0;
+    double                                            alertSaid = 0.0;
     meme::TransformBoundsFilter                       before = nullptr;
     bool                                              filtering = false, unsettled = false, lost = false;
     unsigned                                          said = 0;                 // lines of ours
@@ -1145,6 +1170,120 @@ bool outline(bool on, std::string& complaint)
     return true;
 }
 
+Overlay* s_overlay = nullptr;                                               // the tree owns it
+
+// Over all that the files have made, once they are read; and what he feels, where all of the HUD is.
+void beginBlows()
+{
+    if (!s.blows.any() || s_overlay)
+        return;
+    Part* const all = s.parts.of(s.system, "IngameHud");
+    Overlay* const shape = all ? new Overlay : nullptr;
+    if (!shape || !s.builder->createShapeNode("IngameHud", "HudExtendedOverlay", shape, 0.0f, 0.0f, 800.0f, 600.0f))
+        return;
+    all->whole = true;
+    shape->part = s.parts.of(s.system, "HudExtendedOverlay");
+    s_overlay = shape;
+    s.unsettled = true;
+}
+
+unsigned countOf(const char* event)
+{
+    const Event* const one = s.events.find(event);
+    return one ? one->count : 0;
+}
+
+void noteBlows()
+{
+    if (!s.blows.any())
+        return;
+    world::IPlayer* const self = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
+    if (!self)
+        return;
+    const double now = s.clock.now;
+    const auto   number = [&](const char* name) { const float* const there = s.layer->getFloatByName(name); return there ? *there : 0.0f; };
+    const auto   news = [&](const char* event, unsigned& seen) { const unsigned count = countOf(event); const bool is = count != seen; seen = count; return is; };
+    if (news("Spawned", s.spawned))
+        s.blows.calm();
+    const float climb = number("PlayerClimb"), shaken = self->getCameraShake();
+    if (climb < -6.5f)
+    {
+        s.falls = climb;
+        s.fell = now;
+    }
+    const bool blast = shaken > 0.0f && shaken != s.shaken;
+    s.shaken = shaken;
+    const bool*  shows = s.layer->getBoolByName("HitDirectionShow");
+    const bool   sided = shows && *shows;
+    // The game knows which way the shot went: from there it did not come.
+    const double side = self->getHitFromDirection() * 57.29577951308232 + 180.0 - viewYaw(), yaw = viewYaw();
+    const bool   hurt = news("Hurt", s.hurt), vehicle = news("VehicleHurt", s.vehicleHurt);
+    for (const combat::Hurt& one : combat::takeHurts())
+    {
+        s.told = now;
+        s.blows.note(one.flags & combat::Machine ? Hit::Vehicle : one.flags & combat::Blast ? Hit::Explosion : one.flags & combat::Head ? Hit::Head : Hit::Bullet, one.share, sided, side, now, yaw);
+    }
+    const double lost = number("PlayerLost");
+    if (hurt && s.fell >= 0.0 && now - s.fell < 0.4)
+        s.blows.note(Hit::Fall, std::max(lost, std::min(1.0, (-s.falls - 6.5) / 15.0)), false, 0.0, now, yaw);
+    else if (combat::told().hurts)
+        return;                                              // the server says it itself
+    else if (hurt)
+        s.blows.note(blast ? Hit::Explosion : Hit::Bullet, lost, sided, side, now, yaw);
+    else if (vehicle)
+        s.blows.note(Hit::Vehicle, 0.2, sided, side, now, yaw);
+}
+
+void lookForWarnings()
+{
+    if (s.warnings.empty())
+        return;
+    for (size_t i = 0; i < s.warnings.size(); ++i)
+        s.alerts.is(static_cast<int>(i), s.warnings[i].when->isTrue(s.clock), s.clock.now);
+    const int which = s.alerts.choose(s.clock.now);
+    if (which < 0)
+        return showAlert(false, std::string(), 0, 0, 0);
+    const Warning& one = s.warnings[static_cast<size_t>(which)];
+    showAlert(true, one.words->words(s.clock), one.gravity, one.colour, s.alerts.count());
+    const bool another = s.alertTurns != s.alerts.turns();
+    if (another)
+        s.events.raise("AlertBegan", s.clock.now);
+    if (!one.sound.empty() && (another || (one.every > 0.0 && s.clock.now - s.alertSaid >= one.every)))
+    {
+        s.alertSaid = s.clock.now;
+        playFor(nullptr, one.sound);
+    }
+    s.alertTurns = s.alerts.turns();
+}
+
+bool addAlert(const std::vector<std::string>& words, std::string& complaint)
+{
+    Warning one;
+    one.name = words[0];
+    one.when = calculation(words[1], complaint);
+    one.words = one.when ? wordsOfMod(words[3], complaint) : nullptr;
+    if (!one.words)
+        return false;
+    one.gravity = static_cast<int>(real(words, 2));
+    const std::string colour = words.size() > 4 && !words[4].empty() ? words[4] : "White";
+    Colour            any;
+    if (!colourOf(colour, any, complaint))
+        return false;
+    one.colour = s.colourNames[lowered(colour)];
+    one.sound = words.size() > 5 ? words[5] : std::string();
+    one.every = real(words, 6);
+    for (size_t i = 0; i < s.warnings.size(); ++i)
+        if (lowered(s.warnings[i].name) == lowered(one.name))
+        {
+            s.alerts.grade(static_cast<int>(i), one.gravity);
+            s.warnings[i] = std::move(one);
+            return true;
+        }
+    s.alerts.add(one.gravity);
+    s.warnings.push_back(std::move(one));
+    return true;
+}
+
 bool say(const Command& command, const std::vector<std::string>& words, std::string& answer, std::string& complaint)
 {
     if (!s.builder || !s.system || !s.layer)
@@ -1272,6 +1411,19 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         s.lost = false;
         return s.builder->createSplitNode(words[0], words[1]) || s.lost || (complaint = "\"" + words[1] + "\" could not be made in \"" + words[0] + "\"", false);
     }
+    if (name == "addAlert")
+        return addAlert(words, complaint);
+    if (name == "setHitEffect")
+    {
+        Hit  hit = Hit::Any;
+        Blow blow = Blow::Shake;
+        hitNamed(words[0], hit);
+        blowNamed(words[1], blow);
+        s.blows.set(hit, blow, std::max(0.0, std::min(3.0, real(words, 2, 1.0))), std::max(0.0, real(words, 3)));
+        return true;
+    }
+    if (name == "setHitPicture")
+        return s.crack = pictureNamed(words[0]), true;
     if (name == "setGameTexture")
         return gamePicture(words[0], words[1], complaint);
     if (name == "beginModel")
@@ -1436,6 +1588,11 @@ void begin(Bf2HudBuilder* builder, meme::System* system)
     s.said = 0;
     s.models.clear();
     s.instead.forget();
+    s.blows.forget();
+    s.crack = 0;
+    s.warnings.clear();
+    s.alerts.clear();
+    s_overlay = nullptr;
     s.writing = nullptr;
     s.within.clear();
     s.deep = 0;
@@ -1486,6 +1643,7 @@ void end()
     s.system = nullptr;
     s.layer = nullptr;
     s_outline = nullptr;
+    s_overlay = nullptr;
     s.outlines = false;
     s.record.reset();
     s.replay.reset();
@@ -1525,6 +1683,9 @@ void update(float delta)
         }
         rule.was = is;
     }
+    lookForWarnings();
+    beginBlows();
+    noteBlows();
     if (s.unsettled)
     {
         s.unsettled = false;
@@ -1556,6 +1717,9 @@ void painting(bool begins)
 void forget()
 {
     silence();
+    s.blows.calm();
+    s.alerts.calm();
+    s.fell = s.told = -1.0;
     s.events.forget();
     s.parts.forget();
     for (Rule& rule : s.rules)
@@ -1615,6 +1779,15 @@ Parts&               parts() { return s.parts; }
 const Names&         names() { return s_names; }
 HudInformationLayer* layer() { return s.layer; }
 Bf2HudBuilder*       builder() { return s.builder; }
+
+const Colour* colourNamed(const std::string& name)
+{
+    const auto there = s.colourNames.find(lowered(name));
+    return there == s.colourNames.end() ? nullptr : &s.colours[static_cast<size_t>(there->second)];
+}
+
+Blows&              blows() { return s.blows; }
+meme::TextureHandle crackPicture() { return s.crack; }
 
 const Colour* colourAt(int index) { return index >= 0 && index < static_cast<int>(s.colours.size()) ? &s.colours[static_cast<size_t>(index)] : nullptr; }
 

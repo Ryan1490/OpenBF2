@@ -156,6 +156,25 @@ void wire()
     hit.x = -512.25f;
     hit.y = 31.0f;
     hit.z = 1024.5f;
+    {
+        // Who is hit is told how, and a program that does not know the line skips it.
+        Hurt hurt;
+        hurt.flags = Head;
+        hurt.share = 0.375f;
+        Rules says, got;
+        says.hurts = true;
+        std::vector<Hit>  none;
+        std::vector<Hurt> hurts;
+        const std::string line = write(says, none, { hurt });
+        check(read(line, got, none, &hurts) && got.hurts && hurts.size() == 1 && hurts[0].flags == Head && std::fabs(hurts[0].share - 0.375f) < 0.001f, "how he was hit");
+        check(read(line, got, none) && none.empty(), "a program that does not ask for it");
+        check(read(write(Rules(), none), got, none) && !got.hurts, "a server that does not say it");
+        std::string many = "v 1\nrules 1 0 0 1\n";
+        for (int i = 0; i < 100; ++i)
+            many += "hurt 1 7\nhurt x\nhurt 1 -1\n";
+        hurts.clear();
+        check(read(many, got, none, &hurts) && hurts.size() <= 32 && hurts[0].share == 1.0f, "nonsense stays small");
+    }
     const std::string text = write(rules, { hit, shot(1, -1, 250.0f, 5.0, Machine | Blast) });
     check(read(text, told, hits) && !told.numbers && told.view == -1 && told.panel && hits.size() == 2, "the rules and two hits");
     check(hits[0].to == 2 && std::fabs(hits[0].damage - 34.4f) < 0.06f && hits[0].flags == Head && std::fabs(hits[0].x + 512.25f) < 0.06f && std::fabs(hits[0].z - 1024.5f) < 0.06f && hits[1].to == -1, "as they were sent");

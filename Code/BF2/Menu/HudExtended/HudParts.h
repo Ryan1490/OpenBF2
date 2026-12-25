@@ -126,6 +126,7 @@ public:
     std::string thing;                                   // or what it stands on in the world
     bool   thingAtEdge = false;
     bool   centred = false;                              // its line gave its middle, not its left top
+    bool   whole = false;                                // all of the HUD is in it: here he feels a hit
     double scaleX = 1.0, scaleY = 1.0, turned = 0.0, pivotX = 0.5, pivotY = 0.5;
 
     enum class Fit { None, Round, Fill, Stretch };
@@ -181,6 +182,7 @@ public:
     const meme::Rect& bounds() const { return m_bounds; }
     const Pose&       pose() const { return m_pose; }
     const Warps&      warps() const { return m_warps; }
+    bool              idle() const { return m_idle; }    // nothing that is drawn in it is changed now
     // Everything that this part does to a quad that is drawn in it: a picture, or a letter.
     void              draw(meme::System* system, meme::TextureHandle texture, const meme::Quad& given, bool letter, const std::function<void(meme::Quad&)>& onto);
     void              drawLetter(meme::System* system, int character, const meme::Quad& given, const std::function<void(int, meme::Quad&)>& onto);
@@ -231,6 +233,7 @@ private:
     int                    m_letter = 0;
     meme::Rect             m_content;                    // what is in a part without a place of its own
     bool                   m_gone = false;               // what it stands on is not there
+    bool                   m_idle = false;
     const char*            m_picture = "";
     float                  m_bar = 0.0f;                 // the filling of a bar, when it is worked out here
     std::vector<Part*>     m_inside;                     // in their order, when they stand by a flow or come one after the other

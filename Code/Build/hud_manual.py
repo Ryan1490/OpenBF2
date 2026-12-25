@@ -25,7 +25,7 @@ def cell(text):
 def commands():
     out = ['| Line | What it does |', '|---|---|']
     last = None
-    names = {'variables': 'Variables, colours, events', 'place': 'Place', 'animation': 'Movement', 'drawing': 'Drawing', 'layers': 'Layers', 'models': 'Models', 'tools': 'Tools'}
+    names = {'variables': 'Variables, colours, events', 'place': 'Place', 'animation': 'Movement', 'drawing': 'Drawing', 'layers': 'Layers', 'sounds': 'Sounds', 'hits': 'When he is hit', 'models': 'Models', 'tools': 'Tools'}
     for group, name, of, wants, about in rows(source('HudBook.cpp'), 'const Row kRows[]', '\n};', 5):
         if group != last:
             out.append('| **%s** | |' % names[group])

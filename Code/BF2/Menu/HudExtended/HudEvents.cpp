@@ -50,6 +50,7 @@ const Known kGame[] = {
     { "DroneBack", "and again" },
     { "GunsLost", "the artillery of his side serves it no longer" },
     { "GunsBack", "and again" },
+    { "AlertBegan", "another warning of addAlert is shown" },
     { "JamBegan", "a jammer of the other side begins to disturb him" },
     { "JamEnded", "and no longer" },
     { "RoundBegan", "the round begins" },
