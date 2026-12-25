@@ -35,10 +35,11 @@ char* cloneStyleName(const char* name)               // shared helper0x737DC0
 }
 
 // BF2.exe 0x00838CD0
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A text without a font does not end the game": retail leaves m_shadowFont and both scale fields as the memory
+// happened to be, and Style::drawText draws a shadow with whatever font that is.
 Style::Style(const char* name, FontHandle font)
-    : m_font(font), m_name(cloneStyleName(name))
+    : m_font(font), m_shadowFont(0), m_name(cloneStyleName(name)), m_scale(1.0f), m_reciprocalScale(1.0f)
 {
-    // Retail deliberately leaves m_shadowFont and both scale fields untouched.
 }
 // BF2.exe 0x00838440
 Style::~Style()
