@@ -190,6 +190,11 @@ void AIEventListener::handleEvent(EventCategory category,
 #endif
     };
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A round begins with bots wanted and no AI". This listener is there from the moment
+    // that a level is loaded for bots, the courier only once the AI has begun; retail calls it all the same.
+    if (!courier)
+        return;
+
     switch ((int)category)
     {
     // category 0

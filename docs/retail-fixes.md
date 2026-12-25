@@ -1847,3 +1847,16 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A round begins with bots wanted and no AI
+
+- **Retail:** What tells the AI of the events of the match (`AIEventListener`, made by `BFConsole::createSingletons`, `0x088803F0` in the Linux
+  server) is there as soon as a level is loaded for bots. What it hands them to, `IAIEventCourier`, is only known to it once the AI has begun, and
+  that does not happen for a layout that has no files for the AI. The listener asks whether it is there for one event, the reset of the world, and
+  for none of the others: the game ends at the first one, the beginning of the round.
+- **OpenBF2:** Without the courier the listener does nothing. The round goes on without bots.
+- **Seen:** `fh2`, `cmp_battle_isle` started from the command line with `+gameMode gpm_coop`: `+loadLevel` opens the conquest layout, which has no
+  strategic areas. The dump shows `AIEventCourier::eventGameStart` called on nothing, from `ServerGameLogic::setGameStatus`.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIInterface/Main/AIEventListener.cpp`
