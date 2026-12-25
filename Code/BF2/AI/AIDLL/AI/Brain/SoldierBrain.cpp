@@ -2210,6 +2210,10 @@ void showsPose(Bot* bot)
             if (std::fabs(wrapped(to - looks)) < 0.7f)
                 pose.lean = stance.lean * (mind->threats.empty() ? 0.75f : 1.0f);
         }
+        else if (mind->behind && stance.wall.has && stance.lean != 0.0f && (posture == SPCrouching || (posture != SPLying && stance.wall.high)))
+            // From the wall to its edge for a look, and back: his gun does not sweep through it. With somebody in sight it stays where it is.
+            pose.holds = (mind->act == ActPeek || mind->act == ActSuppress || mind->act == ActDuck || mind->act == ActWatch)
+                         && flat(at, stance.home) < flat(stance.home, stance.out) + 0.35f;
     }
     bot->getPlayer()->setCoverPose(pose);
 }

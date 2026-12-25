@@ -44,7 +44,8 @@ struct Pose
     float lean = 0.0f;                      // -1 to his left .. 1 to his right, past the edge of what hides him
     bool wall = false;                      // he has his back to one,
     bool right = false;                     // and looks along it to his right, not to his left
-    bool holds = true;                      // what he has in his hands before his chest; false: he works at it, a new magazine
+    bool holds = false;                     // his gun up before his chest: at the wall, and from there to its edge, so that it does not
+                                            // sweep through it. Not so at the wall: he works at it, a new magazine
     float angle = 0.0f;                     // where that wall faces, in the world, atan2(z, x)
     float metres = 0.0f;                    // from the middle of him to it
 };
@@ -76,11 +77,11 @@ struct Shown
             angle += wrappedAngle(to.angle - angle) * part;
             metres += (to.metres - metres) * part;
         }
-        arms.go(to.holds ? 1.0f : 0.42f, seconds, 8.0f);
+        arms.go(at ? (to.holds ? 1.0f : 0.42f) : to.holds && !to.wall ? 1.0f : 0.0f, seconds, at ? 8.5f : 12.0f);
         lean.go(to.lean, seconds, 9.0f);
         knees.go(down ? 1.0f : 0.0f, seconds, 7.0f);
     }
-    bool none() const { return wall.rests(0.0f) && lean.rests(0.0f); }
+    bool none() const { return wall.rests(0.0f) && arms.rests(0.0f) && lean.rests(0.0f); }
     // How far his body goes to the wall behind him; his feet, for the game, stay where they are.
     float back() const { const float far = metres - kClipWall; return far < -0.12f ? -0.12f : far > kPullsBack ? kPullsBack : far; }
 };

@@ -305,8 +305,8 @@ void lay(int playerId, anim::Skeleton& skeleton, const Mat4& mine, const float l
     body.gunR = axesOf(before[rig::kGunBone]);
     body.gunP = placeOf(before[rig::kGunBone]);
     rig::lean(body, shown.lean.at);
-    const float wall = rig::held(shown.wall.at, 0.0f, 1.0f);
-    if (wall > 0.002f)
+    const float wall = rig::held(shown.wall.at, 0.0f, 1.0f), arms = rig::held(shown.arms.at, 0.0f, 1.0f);
+    if (wall > 0.002f || arms > 0.002f)
     {
         const float time = static_cast<float>(WorldPref::getWorldTime()) + 1.7f * static_cast<float>(playerId);
         rig::Body there, down, both;
@@ -348,7 +348,7 @@ void lay(int playerId, anim::Skeleton& skeleton, const Mat4& mine, const float l
         }
         rig::standOn(there, kept.ground[0], kept.ground[1]);
         const rig::Body from = body;
-        rig::blend(from, there, wall, wall * rig::held(shown.arms.at, 0.0f, 1.0f), body);
+        rig::blend(from, there, wall, arms, body);
         const rig::V3 at = {looks[0], looks[1], looks[2]};
         rig::look(body, rig::in(axesOf(mine), at), wall);
     }

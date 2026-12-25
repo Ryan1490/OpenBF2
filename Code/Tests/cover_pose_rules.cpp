@@ -44,6 +44,7 @@ static Pose atWall(float angle, bool right)
     pose.right = right;
     pose.angle = angle;
     pose.metres = 0.44f;
+    pose.holds = true;
     return pose;
 }
 
@@ -96,6 +97,29 @@ static void shows()
     for (int i = 0; i < 120; ++i)
         one.go(Pose(), false, 1.0f / 60.0f);
     CHECK(one.none());
+    // His gun: up at the wall and on his way to its edge, level once he leans; and half up while he has a new magazine in his hand.
+    Shown gun;
+    Pose way;
+    way.holds = true;
+    for (int i = 0; i < 60; ++i)
+        gun.go(atWall(1.0f, true), false, 1.0f / 60.0f);
+    CHECK(gun.arms.at > 0.97f);
+    for (int i = 0; i < 40; ++i)
+        gun.go(way, false, 1.0f / 60.0f);
+    CHECK(gun.arms.at > 0.97f && gun.wall.at < 0.02f && !gun.none());
+    way.holds = false;
+    way.lean = -1.0f;
+    for (int i = 0; i < 24; ++i)
+        gun.go(way, false, 1.0f / 60.0f);
+    CHECK(gun.arms.at < 0.06f);
+    Pose loads = atWall(1.0f, true);
+    loads.holds = false;
+    for (int i = 0; i < 90; ++i)
+        gun.go(loads, false, 1.0f / 60.0f);
+    CHECK(std::fabs(gun.arms.at - 0.42f) < 0.01f && gun.wall.at > 0.97f);
+    for (int i = 0; i < 120; ++i)
+        gun.go(Pose(), false, 1.0f / 60.0f);
+    CHECK(gun.none());
     Shown knees;
     for (int i = 0; i < 90; ++i)
         knees.go(atWall(0.0f, true), i > 40, 1.0f / 60.0f);
