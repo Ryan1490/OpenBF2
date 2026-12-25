@@ -564,6 +564,8 @@ public:
     unsigned char  m_gap128[0x1A8 - 0x128]; // +0x128..+0x1A8  not touched by the constructor
     int            m_primitiveType;         // +0x1A8  4 = D3DPT_TRIANGLELIST - every patch draw's primitive type (createLodIndexBuffer stores it again)
     unsigned char* m_lodTables;             // +0x1AC  85 TerrainLodRecords (400 bytes each in retail, 0x100DA9C0), file
+    // [CHOSEN, not recovered] docs/screens.md: where the ground reads its light from. Another picture for a second view, and the first one again after it.
+    void           readLightFrom(dx9rend::EngineTexture* accumulation);
     void*          m_effect;                // +0x1B0  ShaderManager "Shaders/TerrainShader"
     // +0x1B4..+0x2A0: the shader parameter handles init() looks up, in the shipped lookup order.
     void*          m_hScaleBaseUV;          // +0x1B4  scalebaseuv

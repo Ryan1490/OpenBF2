@@ -24,6 +24,7 @@ int leaderAmong(const std::set<int>& members, int first);
 void hasJoined(int team, int squad, int player);
 // A leader who is a player has called this bot: he stays, until that leader sends him away.
 void called(int bot);
+void pointedAt(int team, int squad, const Vec3& at, int kind);      // docs/squads.md, "Marks"
 // A player asks for the post that a bot holds: it is his at once.
 bool takesOver(int team, int player);
 // A vote against a bot at the post: whoever starts it gets the post, there is nothing to vote about.

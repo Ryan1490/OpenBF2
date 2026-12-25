@@ -52,6 +52,8 @@ public:
     virtual void  refreshPlacement();
     virtual bool  variesPerShot() const { return false; }
     void  placeSource(float* distance);
+    void  placeAtSide();                            // [CHOSEN, not recovered]
+    float m_sideNow = 0.0f;
     void  startSub();
     void  updateSub(float gain);
     void  releaseSub();

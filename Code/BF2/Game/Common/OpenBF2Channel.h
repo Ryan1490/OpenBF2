@@ -9,6 +9,7 @@
 //   message id  32 and capability bit 24: vehicle functional damage (Ryan1490/OpenBF2#4)
 //   capability bit 25: handling, the settings of a mod that change how a vehicle moves (movesAlike)
 //   message id  33 and capability bit 26: how bots lean and hold their guns at a cover (Objects/Game/CoverPose.h)
+//   capability bit 28: cameras, screens and visions are known (docs/screens.md, docs/visions.md); 27 is taken by the driving of tracked vehicles
 // Taken from AndreasLauvhjell/OpenBF2CE c35fc40b (GPL-3.0).
 //
 // Carrier: a PostRemoteEvent in event category 7, in both directions. No retail 1.50 image (BF2.exe,
@@ -55,6 +56,7 @@ enum Capability
     CAP_NONE = 0,
     CAP_FUNCTIONAL    = 1u << 24,  // MSG_FUNCTIONAL
     CAP_COVER_POSE    = 1u << 26,  // MSG_COVER_POSE
+    CAP_SIGHTS        = 1u << 28,  // nothing is sent for it: this side knows cameras, screens and visions (docs/screens.md, docs/visions.md)
     CAP_HANDLING      = 1u << 25   // this side applies enginePowerDelay, enginePowerRampUp and ignoreParentRotation
 };
 

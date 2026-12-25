@@ -70,6 +70,37 @@ int main()
             check(next.x == left.x && next.width == left.width, "no per-frame offset accumulation");
         }
     }
+    // openbf2.hud.zone: the edges of the HUD are those of a narrower screen, a picture for the whole one still covers it.
+    ws::updateViewport(first, 2560, 1080, 16.0f / 9.0f);
+    {
+        Rect right = {-400, -300, 800, 600, 7}, overlay = right;
+        ws::adjustBounds(first, "IngameHudRight", right);
+        ws::adjustBounds(first, "WhiteOutScreen", overlay);
+        check(near(ws::width(first), 1422.222222f) && near(ws::reach(first), 1066.666667f) && near(ws::edgeOffset(first), 133.333333f), "a zone of 16:9 on 21:9");
+        check(near(right.x + right.width, 533.333333f) && near(overlay.x, -711.111111f) && near(overlay.width, 1422.222222f), "its edges, and the whole screen");
+        check(ws::spread(first) == 1.0f, "nothing else is made wider");
+    }
+    ws::updateViewport(first, 2560, 1080, 1.0f);
+    check(ws::reach(first) == 800.0f, "never within the 800 units");
+    ws::updateViewport(first, 1920, 1080, 32.0f / 9.0f);
+    check(near(ws::reach(first), 1066.666667f), "a zone wider than the screen is the screen");
+    {
+        int thirdToken;
+        auto* third = reinterpret_cast<dice::meme::System*>(&thirdToken);
+        ws::configureMod("mods/other");
+        ws::attach(third);
+        check(ws::attached(third) && !ws::enabled(third), "another mod keeps its own places");
+        ws::updateViewport(third, 2560, 1080);
+        check(ws::width(third) == 800.0f && ws::spread(third) == 1.0f, "its 800 units reach over the whole screen");
+        ws::updateViewport(third, 2560, 1080, 4.0f / 3.0f);
+        check(near(ws::width(third), 1422.222222f) && near(ws::spread(third), 1.777778f) && ws::edgeOffset(third) == 0.0f, "or over a zone in its middle");
+        ws::updateViewport(third, 2560, 1080, 4.0f / 3.0f, true);
+        check(ws::width(third) == 800.0f, "one whose shader has a factor does it there");
+        ws::detach(third);
+        check(!ws::attached(third) && ws::width(third) == 800.0f, "and is forgotten");
+        ws::configureMod("mods/bf2");
+    }
+
     ws::updateViewport(first, 1920, 1080);
     const float valid = ws::width(first);
     ws::updateViewport(first, 1920, 0);

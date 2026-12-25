@@ -117,6 +117,28 @@ const Setting kSettings[] =
 
     // Tab "hud".
     { "screen.fitHud",          "hud",      ConsoleProperty, "openbf2.hud.fitScreen",            "0 1",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.motion",             "hud",      OwnValue,        "",                                 "full less none",                    "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.size",               "hud",      OwnValue,        "",                                 "1 0.75 0.85 1.15 1.3 1.5",         "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.opacity",            "hud",      OwnValue,        "",                                 "1 0.85 0.7 0.55 0.4",              "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.colours",            "hud",      OwnValue,        "",                                 "usual deutan tritan",              "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.key.hide",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.key.mark",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.key.page",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.key.turn",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "vision.key.next",        "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "vision.key.1",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "vision.key.2",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "vision.key.3",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "vision.key.4",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "vision.key.5",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "vision.key.6",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "vision.key.7",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "vision.key.8",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "vision.key.9",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.relief",             "hud",      OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
+    { "screens.live",           "hud",      OwnValue,        "",                                 "auto full half still",              "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.volume",             "hud",      OwnValue,        "",                                 "1 0.75 0.5 0.25 0",                 "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.zone",               "hud",      ConsoleProperty, "openbf2.hud.zone",                 "0 2.3333 1.7778 1.3333",            "-",                                  AtOnce,     0, 0, 0, false },
 
     // docs/controls.md: of the mod's own field of view, and how the free camera of the dead flies.
     { "view.soldier",           "view",     ConsoleProperty, "openbf2.view.soldier",           "0.6 0.65 0.7 0.75 0.8 0.85 0.9 0.95 1", "-", AtOnce, 0, 0, 0, false },

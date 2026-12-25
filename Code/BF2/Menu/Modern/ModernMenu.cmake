@@ -16,6 +16,9 @@ add_library(bf2_freetype STATIC EXCLUDE_FROM_ALL ${bf2_freetype_sources})
 target_include_directories(bf2_freetype PUBLIC "${BF2_FREETYPE_DIR}/include")
 target_compile_definitions(bf2_freetype PRIVATE FT2_BUILD_LIBRARY _CRT_SECURE_NO_WARNINGS)
 target_compile_options(bf2_freetype PRIVATE /W0)
+# The letters of the HUD come from the same (docs/hud-extended.md).
+set_source_files_properties("${BF2_ROOT}/Menu/HudExtended/HudFont.cpp" PROPERTIES
+    INCLUDE_DIRECTORIES "${BF2_FREETYPE_DIR}/include" COMPILE_DEFINITIONS BF2_HUD_FREETYPE=1)
 
 # RmlUi 6.3 and the side of the pages that knows it. RmlUi needs C++17; the rest of the client stays C++14, so only
 # ModernMenuUi.h crosses between them.

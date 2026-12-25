@@ -44,6 +44,7 @@
 #include "../Weather/WeatherEngine.h"            // [CHOSEN, not recovered] docs/weather.md
 #include "../Kits/KitEngine.h"                  // [CHOSEN, not recovered] docs/kits.md
 #include "../Combat/CombatEngine.h"             // [CHOSEN, not recovered] docs/combat.md
+#include "../Cameras/CameraEngine.h"       // [CHOSEN, not recovered] docs/screens.md
 #include "../Orders/PlanEngine.h"             // [CHOSEN, not recovered] docs/battle-plan.md
 #include "../Records/RecordEngine.h"          // [CHOSEN, not recovered] docs/records.md
 #include "../Squads/SquadEngine.h"              // [CHOSEN, not recovered] docs/squads.md
@@ -2524,6 +2525,11 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
         combat::deathReceived(static_cast<DataBlockReadyEvent*>(node)->m_data, static_cast<DataBlockReadyEvent*>(node)->m_size);
         return;
     }
+    if (static_cast<DataBlockReadyEvent*>(node)->m_blockEventId == cameras::kAnswerBlock)       // [CHOSEN, not recovered] docs/screens.md
+    {
+        cameras::answerReceived(static_cast<DataBlockReadyEvent*>(node)->m_data, static_cast<DataBlockReadyEvent*>(node)->m_size);
+        return;
+    }
     if (static_cast<DataBlockReadyEvent*>(node)->m_blockEventId == squads::kStateBlock)         // [CHOSEN, not recovered] docs/squads.md
     {
         squads::stateReceived(static_cast<DataBlockReadyEvent*>(node)->m_data, static_cast<DataBlockReadyEvent*>(node)->m_size);
@@ -2595,6 +2601,7 @@ void GameClient::handleDataBlock(EventNode* node, void* data)
         {
             kits::joins();                                                      // [CHOSEN, not recovered] docs/kits.md
             squads::joins();                                                    // [CHOSEN, not recovered] docs/squads.md
+            cameras::joins();                                                   // [CHOSEN, not recovered] docs/screens.md
             combat::joins();                                                    // [CHOSEN, not recovered] docs/combat.md
         }
         command::leaves();                                                      // [CHOSEN, not recovered] docs/bot-commander.md: another server

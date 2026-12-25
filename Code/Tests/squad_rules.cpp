@@ -1,8 +1,10 @@
 // [CHOSEN, not recovered] The rules of the squad page and what server and client tell each other, without the engine (docs/squads.md).
 // cl /std:c++14 /EHsc squad_rules.cpp ..\BF2\Game\Squads\SquadRules.cpp && squad_rules
 #include "../BF2/Game/Squads/SquadLink.h"
+#include "../BF2/Game/Squads/SquadMarks.h"
 #include "../BF2/Game/Squads/SquadRules.h"
 
+#include <cmath>
 #include <cstdio>
 
 using namespace dice::hfe::squads;
@@ -195,8 +197,44 @@ static void link()
           && !read("lead 5\n", wish) && !read(std::string(5000, 'a'), wish), "nothing else is a wish");
 }
 
+// What a mate points at.
+void marks()
+{
+    Marks all;
+    check(all.add(3, 0, 10.0f, 20.0f, 30.0f, 1.0), "he points at something");
+    check(!all.add(3, 0, 11.0f, 20.0f, 30.0f, 1.3) && all.add(4, 1, 1.0f, 2.0f, 3.0f, 1.3), "not again at once, but another one can");
+    check(all.add(3, 7, 12.0f, 20.0f, 30.0f, 2.0) && all.all().size() == 3 && all.all().back().mark.kind == 0, "a second one, and a kind that nobody knows is the usual one");
+    check(all.add(3, 0, 13.0f, 20.0f, 30.0f, 3.0) && all.all().size() == 3, "of a third one the first goes");
+    int own = 0;
+    for (const Marks::One& one : all.all())
+        own += one.mark.player == 3 ? 1 : 0;
+    check(own == 2, "two for each");
+    check(!all.add(5, 0, 1.0e9f, 0.0f, 0.0f, 4.0) && !all.add(5, 0, std::nanf(""), 0.0f, 0.0f, 5.0), "no such place");
+    all.step(12.5, 10.0);
+    check(all.all().size() == 1, "their time is over");
+    all.leaves(3);
+    check(all.all().empty(), "gone with him");
+
+    Lead lead;
+    lead.marks = 12;
+    Mark mark;
+    mark.id = 5;
+    mark.player = 3;
+    mark.kind = 1;
+    mark.x = -512.25f;
+    mark.age = 1.5f;
+    lead.seen.push_back(mark);
+    Lead got;
+    check(read(write(lead), got) && got.marks == 12 && got.seen.size() == 1 && got.seen[0].id == 5 && got.seen[0].player == 3 && got.seen[0].kind == 1 && std::fabs(got.seen[0].x + 512.25f) < 0.06f, "his mates are told");
+    check(read(write(Lead()), got) && got.marks == 0 && got.seen.empty(), "a server without them says nothing of them");
+    Wish wish;
+    check(read(write(wishToPoint(1, 100.0f, -5.5f, -2000.0f)), wish) && wish.what == Wish::Point && wish.kind == 1 && wish.z == -2000.0f && write(wishToPoint(1, -19999.9f, -19999.9f, -19999.9f)).size() <= kWishBytes, "what he asks for");
+    check(!read("v 1\npoint 1 2\n", wish), "half a place is none");
+}
+
 int main()
 {
+    marks();
     states();
     shown();
     leading();

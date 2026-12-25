@@ -27,8 +27,10 @@
 #include "IAIObject.h"
 #include "../../../Game/Objects/GameLogicComp/IArmorGLComp.h"   // [CHOSEN] AIX flipOutAtHealth
 #include "BFTimer.h"
+#include <cmath>
 #include "../../../IO/Console/Console.h"                   // [CHOSEN] ai\Brain files
 #include "../../../IO/File/FileManager.h"
+#include "../../../Game/Vision/VisionEngine.h"              // [CHOSEN, not recovered] docs/visions.md
 #include "../../../Game/Objects/Weapons/DeviationComponents/DeviationComp.h"
 
 namespace dice {
@@ -379,6 +381,12 @@ int BFGameEffector::runBrainFiles()
 bool BFGameEffector::smokeHides(const Vec3& from, const Vec3& to)
 {
     return world::smoke::hides(from, to);
+}
+
+bool BFGameEffector::seesThroughSmoke(IAIPlayer* player, const Vec3& from, const Vec3& to)
+{
+    const float x = to.x - from.x, y = to.y - from.y, z = to.z - from.z;
+    return player && player->getPlayer() && vision::throughSmoke(*player->getPlayer(), std::sqrt(x * x + y * y + z * z));
 }
 
 bool BFGameEffector::gasAt(const Vec3& at, world::IPlayer* player, Vec3& middle, float& radius)

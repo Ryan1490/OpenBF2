@@ -1054,7 +1054,7 @@ private:
     }
 
     static bool isKey(const std::string& setting) { return setting == "page.key" || setting == "field.key" || setting == "field.killerKey" || setting.compare(0, 6, "radio.") == 0
-                                                                     || setting.compare(0, 12, "command.key.") == 0; }
+                                                                     || setting.find(".key.") != std::string::npos; }      // hud.key.page, vision.key.next, command.key.go
 
     // A value as the player reads it: its own text, or the number in the setting's unit.
     std::string shownValue(const SettingRow& row) const

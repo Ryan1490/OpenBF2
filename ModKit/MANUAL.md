@@ -148,6 +148,50 @@ All names are in `ModernMenu\contents.con` beside `BF2.exe`. On the console of t
 
 **A whole file**: a page, a sheet or a picture of the same name in `Menu\Pages` (`Pages\home.rml`, `Pages\images\order_attack.png`...) takes the place of ours. The texts of `Pages\texts\german.txt` go over ours: a translation need not be complete.
 
+## The HUD
+
+The HUD of your mod stays its own. `hudBuilder` has kept all of its lines and has some sixty more, for the same files `HUD\HudSetup\*.con`: one part at a time, with nothing to do over.
+
+| To | Lines |
+|---|---|
+| Show a calculation, a condition, words with numbers in them | `setNodeShowIf "WeaponRounds < 8"`, `setNodeValue`, `setTextNodeText "{WeaponRounds} / {WeaponMagazines}"` |
+| Make variables, colours and events of your own | `createVariable`, `setVariableFrom`, `createColor`, `createEvent` |
+| Hold to the edges on every screen, or stand on a mate, a flag, a target | `setNodeAnchor right bottom`, `setNodeAnchorTo Mate1` |
+| Move: coming, going, a hit, reloading, swaying | `createAnimation`, `addAnimationKey`, `playAnimationOn`, `setNodeEase`, `addNodeSway` |
+| Who has killed whom, with the shape of the weapon; the small map wherever you want it | `Kills`, `setKillTexts`, `setNodeMask`, `setMapNodePlace` |
+| Flags of your own in the world instead of the game's; the vehicle that he can take; points; the key of the player in a text | `setNametagShowIf`, `setNodeAnchorTo Flag1`, `Ride`, `ScoreGain`, `#PIUse#` |
+| Draw without a picture: rings, lines, courses; a `.ttf` font that is sharp in every size | `createRingNode`, `createLineNode`, `createGraphNode`, `setTextNodeFont` |
+| Write once, use ten times: gauges, seats, mates, weapons, flags, the same HUD for three tanks | `beginModel`, `createModelNode`, `createRepeatNode`, and `addModelValues` where a line has no room for all values |
+| Disturb, double, curve a group | `setLayerNodeEffect` |
+| Answer when he is hit: a shake, a kick, a crack, blood at the edge, grey | `openbf2.combat.hurts 1`, then `setHitEffect Explosion Shake 1` |
+| Sounds: when a part comes, with an event, for as long as something is true, higher or from one side | `setNodeSound`, `setNodeSoundOn`, `setNodeSoundWhen`, `setNodeSoundPitch`, `setNodeSoundPan` |
+| Glass, a glow, drops, dust; other tones by night or in an alarm | `setHudLook glass`, `setHudEffect`, `addPalette` |
+| Marks of the squad, contacts of the radar, a missile that comes | `openbf2.squads.marks 12`, `openbf2.combat.missiles 1`, then `setNodeAnchorTo Mark1`, `Contact1`, `Missile` |
+| Show on a display of the cockpit, or on a part of the hull | `setLayerNodeScreen`, `setLayerNodeZone` |
+
+No picture, no sound and no font is inside the program: all of it comes from the files of your mod. A file that is missing is named in `OpenBF2.log`, and the part is not shown.
+
+**To try it**: `OpenBF2_menu_client.zip` has `HUD\HudSetup\OpenBF2\HudExamples.con`, fifteen examples with notes. Add at the end of your `HUD\HudSetup\HudSetupMain.con`:
+`run "OpenBF2/HudExamples.con"`
+
+Three more files beside it: `HudGlass.con`, a whole HUD on glass, on foot and in a vehicle, without a single picture, to take or to change (a key goes from yours to it); `HudAnimations.con`, some forty movements that are ready; `HudGallery.con`, which shows all of them on one sheet.
+
+**The keys** of these functions have no letter at first. Your mod can propose some, and the player keeps the last word: `openbf2.options.start hud.key.mark H`, `hud.key.turn`, `hud.key.page`, `hud.key.hide`, `vision.key.next`.
+
+**The game of 2005 skips these lines** when they stand between `if v_hud == 1` and `endIf`, as in that example.
+
+**A mistake no longer ends the game**: the line is left out, and `OpenBF2.log` says which one, why, and the name that you probably meant.
+
+**In the console**, while you work: `hudBuilder.help` lists everything, `hudBuilder.variables ammo` the variables and what they are now, `hudBuilder.outline 1` puts a frame with its name around each part, `hudBuilder.record 20 test` keeps twenty seconds of a match and `hudBuilder.replay test` plays them again and again.
+
+All of it: `docs/hud-extended.md` in the repository.
+
+### Cameras, screens, visions
+
+- **Cameras in the world, and screens that show what they see**, on any object or vehicle: `ObjectTemplate.camera.*` and `ObjectTemplate.screen.*`. An example to copy, with a camera that can be destroyed and one at the back of a vehicle: `Objects\Weapons\ZZ_OpenBF2\Cameras.con`. All of it: `docs/screens.md`.
+- **Night vision, thermal, both at once**, each on its own key, several for one weapon or seat, with range, battery and transition: `ObjectTemplate.vision.*`. Lasers and beacons that only the night shows: `infrared`. Example: `Objects\Weapons\ZZ_OpenBF2\Visions.con`. All of it: `docs/visions.md`.
+- `openbf2.vision.darkness` says how many metres a bot without goggles sees by night; with goggles he sees as by day.
+
 ## The page of a match
 
 A setting that the mod does not declare is grey, folded away at the bottom of its tab, with the line that it takes. A setting that the player leaves alone keeps the value of the mod.

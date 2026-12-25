@@ -615,6 +615,10 @@ const hfe::Vec3& zeroMarkerPosition()
     return position;
 }
 
+// [CHOSEN, not recovered] docs/hud-extended.md, setMapNodePlace: what is seen of the small map where a HUD has put it, in place of the round picture of the game. There is one such map.
+static TextureHandle s_ownMask = 0;
+static TextureHandle maskOf(TextureHandle round) { return s_ownMask ? s_ownMask : round; }
+
 // ds:A1D0A8 is the active-combat-area mask cache. It lives in the PE's zeroed
 // writable section; ECCore 13 also resets it explicitly.
 std::uint32_t mapStatic_A1D0A8 = 0;
@@ -753,6 +757,7 @@ Bf2MenuMapNode::Bf2MenuMapNode(System* system, const char* name, int, int, int, 
     m_field928[2] = m_system->loadTexture("Ingame/Minimap/map_Shadow.tga", true);   // +930
     m_field928[3] = m_system->loadTexture("Ingame/Minimap/map_Frame.tga", true);    // +934
     m_field928[1] = m_system->loadTexture("Ingame/Minimap/map_Mask.tga", true);     // +92C
+    s_ownMask = 0;                                   // [CHOSEN, not recovered]
     std::memset(m_field7fc, 0, sizeof(m_field7fc));  // +7FC..823, decoded 0x28
     std::memset(m_squadNumberIcons, 0, sizeof(m_squadNumberIcons));  // +824..84B, decoded 0x28
     std::memset(m_field84c, 0, sizeof(m_field84c));  // +84C..89B, decoded 0x50
@@ -1880,6 +1885,29 @@ hfe::geom::IMemeTexture* Bf2MenuMapNode::combatAreaTexture() const
     return reinterpret_cast<hfe::geom::IMemeTexture*>(m_field93c[2]);
 }
 
+// [CHOSEN, not recovered] docs/hud-extended.md, setMapNodePlace.
+void Bf2MenuMapNode::smallForHud(hfe::Vec2& place, hfe::Vec2& size) const
+{
+    place = m_field788;
+    size = m_field798;
+}
+
+void Bf2MenuMapNode::standForHud(const hfe::Vec2& place, const hfe::Vec2& size, TextureHandle mask, bool toTheEdge)
+{
+    s_ownMask = mask;
+    m_field788 = place;
+    m_field798 = size;
+    if (!toTheEdge)                                         // update() moves the small map to the edge of a wide screen; this place is one already
+        m_field788.x -= hfe::hud::widescreen::edgeOffset(m_system);
+    if (!m_field68d || m_expandedMap)                       // open, or on its way back: it comes to that place by itself
+        return;
+    m_field780 = m_field788;
+    m_field778 = m_field798;
+    getPosition().x = m_field780.x + 400.0f + hfe::hud::widescreen::edgeOffset(m_system);
+    getPosition().y = m_field780.y + 300.0f;
+    getSize() = m_field778;
+}
+
 // 774A60. [INFERRED] void return; the caller discards the incidental draw result.
 // BF2.exe 0x00774A60
 void Bf2MenuMapNode::drawMapTexture(TextureHandle texture, const Rect* adjusted,
@@ -1893,7 +1921,7 @@ void Bf2MenuMapNode::drawMapTexture(TextureHandle texture, const Rect* adjusted,
         bounds->y + bounds->height * 0.5f
     };
     rotateQuad(&quad, center, m_field76c);
-    if (shouldUseSecondaryIconTexture()) quad.texture2 = m_field928[1];
+    if (shouldUseSecondaryIconTexture()) quad.texture2 = maskOf(m_field928[1]);
     drawContextTexture(context, system, texture, &quad);
 }
 
@@ -1912,7 +1940,7 @@ void Bf2MenuMapNode::drawMapTint(TextureHandle texture, const Color* color, cons
     rotateQuad(&quad, center, m_field76c);
     quad.state08 = m_fieldb44;
     quad.state0c = m_fieldb48;
-    if (shouldUseSecondaryIconTexture()) quad.texture2 = m_field928[1];
+    if (shouldUseSecondaryIconTexture()) quad.texture2 = maskOf(m_field928[1]);
     drawContextTexture(context, system, texture, &quad);
 }
 
@@ -2043,7 +2071,7 @@ void Bf2MenuMapNode::drawCombatAreaTexture(TextureHandle texture, const Rect* ad
         bounds->y + bounds->height * 0.5f
     };
     rotateQuad(&quad, center, m_field76c);
-    if (shouldUseSecondaryIconTexture()) quad.texture2 = m_field928[1];
+    if (shouldUseSecondaryIconTexture()) quad.texture2 = maskOf(m_field928[1]);
     drawContextTexture(context, system, texture, &quad);
 }
 
@@ -2196,7 +2224,7 @@ void Bf2MenuMapNode::paintMapIcon(hfe::Vec2 position, float rotation,
     // 32-bit value.
     if (texture == 0) return;
     submitMapIcon(position, rotation, size, texture, system, adjusted, bounds, color, context,
-                  m_field76c, shouldUseSecondaryIconTexture() ? m_field928[1] : 0,
+                  m_field76c, shouldUseSecondaryIconTexture() ? maskOf(m_field928[1]) : 0,
                   size.y < 0 && texture == m_uavTexture, false);
 }
 
@@ -2231,7 +2259,7 @@ public:
         hfe::geom::screenfit::Plain* const plain = drawer ? static_cast<hfe::geom::screenfit::Plain*>(drawer->queryInterface(hfe::geom::screenfit::kPlainQuery)) : 0;
         squeeze = plain ? plain->squeeze : 1.0f;
         if (!plain || plain->on || !plain->fit || plain->fit->covers(bounds->x, bounds->x + bounds->width)) return;
-        const float by = plain->fit->shift(bounds->x, bounds->x + bounds->width);
+        const float by = s_ownMask ? 0.0f : plain->fit->shift(bounds->x, bounds->x + bounds->width);     // a part of the HUD has it: that counts from the true edges
         m_bounds.x += by;
         bounds = &m_bounds;
         if (clip) {
@@ -2400,7 +2428,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
                 {
                     const bool pulse = std::strcmp(key, "pulse") == 0;
                     if (!pulse && std::strcmp(key,"sweep") != 0 && std::strcmp(key,"trail") != 0) return;
-                    const auto mask = shouldUseSecondaryIconTexture() ? m_field928[1] : 0;
+                    const auto mask = shouldUseSecondaryIconTexture() ? maskOf(m_field928[1]) : 0;
                     const auto cover = mask ? mask : radarArt::layer(system,*panel.art,"mask");
                     radarArt::strokes(pulse, bearing, diameter*scale*.5f, alpha,
                         [&](float phi, float start, float end, float width, float opacity) {
@@ -2438,7 +2466,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
     if (!radarFrame.merged.empty() && isMapFilterEnabled(24))
     {
         static const hfe::world::radar::Art generic;
-        const auto mask = shouldUseSecondaryIconTexture() ? m_field928[1] : 0;
+        const auto mask = shouldUseSecondaryIconTexture() ? maskOf(m_field928[1]) : 0;
         const int chosen = radarFrame.select("auto");
         const auto* selected = chosen < 0 ? nullptr : hfe::world::radar::Display::closest(
             radarFrame.merged, radarFrame.panels[chosen].origin);
@@ -2496,7 +2524,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
         hfe::command::mapDrawn(0.5f + bounds->x * whole.squeeze / all, 0.5f + bounds->y / 600.0f, bounds->width * whole.squeeze / all, bounds->height / 600.0f);
     if (hfe::command::state().jam.map && m_field6fc > 0.0f)
     {
-        const TextureHandle mask = shouldUseSecondaryIconTexture() ? m_field928[1] : 0;
+        const TextureHandle mask = shouldUseSecondaryIconTexture() ? maskOf(m_field928[1]) : 0;
         paintSnow(hfe::g_system ? hfe::g_system->getExactTime() : 0.0, m_field6fc, [&](float x, float y, float wide, float high, const Color& color) {
             const Rect there = {bounds->x + x * bounds->width, bounds->y + y * bounds->height, wide * bounds->width, (std::max)(1.0f, high * bounds->height), 0.0f};
             Quad quad(&there, bounds);
@@ -2666,7 +2694,7 @@ void Bf2MenuMapNode::drawSupplyLine(const Rect* adjusted, const Rect* bounds, Sy
     };
     rotateQuad(&quad, center, m_field76c);
     if (shouldUseSecondaryIconTexture())                                            // +10C
-        quad.texture2 = m_field928[1];                                              // +92C
+        quad.texture2 = maskOf(m_field928[1]);                                              // +92C
     drawContextTexture(context, system, m_field93c[1], &quad);
 }
 
@@ -5180,7 +5208,7 @@ void Bf2MenuMapNode::drawWord(System* system, const NodeState* state, const Rect
     Bf2CenterAlignedStyle style(nullptr, static_cast<FontHandle>(m_fieldc64));
     WstringData* const stringData = new WstringData(word.c_str(), "");
     IntData* const typeData = new IntData(0, nullptr);
-    if (shouldUseSecondaryIconTexture()) style.setTexture(m_field928[1]);       // a shader that moves what has the mask of the map moves the word with it
+    if (shouldUseSecondaryIconTexture()) style.setTexture(maskOf(m_field928[1]));       // a shader that moves what has the mask of the map moves the word with it
     transform.setChild(1, &effectNode);
     effectNode.setChild(0, &textNode);
     textNode.setStyleForHud(&style);
@@ -5233,7 +5261,7 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
     IntData* const typeData = typeAllocation
         ? new(typeAllocation) IntData(0, nullptr) : nullptr;
 
-    if (shouldUseSecondaryIconTexture()) style.setTexture(m_field928[1]);
+    if (shouldUseSecondaryIconTexture()) style.setTexture(maskOf(m_field928[1]));
     transform.setChild(1, &effectNode);
     effectNode.setChild(0, &textNode);
     textNode.setStyleForHud(&style);

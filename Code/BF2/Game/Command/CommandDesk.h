@@ -47,6 +47,9 @@ struct Ride
     int  remain = -1;                       // how many there still are in this round, this one with them; -1: no end
 };
 
+// What a member of a squad has pointed at. kind 1: danger.
+struct Pointed { int team = 0, squad = 0; Vec3 at = {0.0f, 0.0f, 0.0f}; int kind = 0; };
+
 // What a drop of a mod brings.
 enum DropKind { DropOther, DropSupplies, DropRide, DropWeapon };
 
@@ -114,6 +117,7 @@ public:
     virtual void clearCommanderOrder(int team, int squad) = 0;
     virtual void clearLeaderOrder(int team, int squad) = 0;
     virtual bool nextOrder(PlayerOrder& order) = 0;
+    virtual bool nextPoint(Pointed& pointed) = 0;
     // A line as a client would send it. The console has -1 for `player` and is believed: `team` is the side it speaks for.
     virtual const char* order(int player, int team, const std::string& line) = 0;
     virtual void refuse(int player, const char* what, const char* why) = 0;

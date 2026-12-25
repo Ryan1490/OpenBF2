@@ -156,7 +156,7 @@ void BfEditNode::paintSelf(System* system, const NodeState*, const Rect* bounds,
     bool cursorDrawn = false;
     float scale = 1.0f;
     hfe::menu::Font* const font = reinterpret_cast<hfe::menu::Font*>(m_font);
-    const std::string fontName(font->getName()); // retail has no null-font guard
+    const std::string fontName(font ? font->getName() : ""); // [CHOSEN, not recovered] no null-font guard in retail: Style::prepareFont
     if (fontName.find(".dif", 0, 4) != std::string::npos)
         scale = static_cast<hfe::menu::DifFont*>(font)->getMetadata()->getScale();
     const float reciprocalScale = static_cast<float>(1.0 / scale);

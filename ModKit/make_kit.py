@@ -5,7 +5,7 @@ import html, os, re, sys, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOOK = os.path.join(HERE, '..', 'Code', 'BF2', 'Game', 'Functions', 'FunctionBook.h')
 GROUPS = {'pages': ('Pages', 'Pages'), 'hud': ('Pendant la partie', 'During the match'), 'spawn': ('Apparition', 'The spawn'), 'combat': ('Combat', 'Combat'), 'kits': ('Kits', 'Kits'),
-          'squads': ('Escouades', 'Squads'), 'command': ('Commandant', 'The commander'), 'image': ('Image', 'The picture')}
+          'squads': ('Escouades', 'Squads'), 'command': ('Commandant', 'The commander'), 'vision': ('Visions', 'Visions'), 'image': ('Image', 'The picture')}
 FRENCH = {
     'pages.menu': 'Notre menu principal, options, chargement, pause et fin de manche, à la place de ceux du mod',
     'pages.options': 'Un bouton dans le menu du mod, qui ouvre nos options',
@@ -18,6 +18,7 @@ FRENCH = {
     'hud.squadList': "L'escouade au bord de l'écran, les blessés en premier",
     'hud.downScreen': 'À terre : le temps qui reste à un infirmier, et comment abandonner',
     'hud.healthLoss': 'Sur la barre de vie, ce qui vient de partir',
+    'hud.turnToContact': "Une touche tourne l'arme du poste vers le contact du radar que l'on regarde, à sa vitesse et sans tirer",
     'hud.orderWheel': "La roue des ordres d'un chef et d'un commandant, à la place de la rose du mod",
     'hud.radioList': 'Les demandes en attente en liste, avec une touche pour oui et une pour non',
     'hud.orderLine': "Un ordre écrit : deux lettres d'une escouade et d'un lieu suffisent",
@@ -27,6 +28,8 @@ FRENCH = {
     'combat.damageNumbers': 'Les dégâts infligés, au-dessus de la cible ; jamais sans `sv.hitIndicator`',
     'combat.killerPanel': "Un mort lit qui l'a tué, avec quoi, de quelle distance et la vie qui lui reste : c'est une information sur l'ennemi",
     'combat.killerView': "Secondes pendant lesquelles un mort peut regarder qui l'a tué ; -1 : jusqu'à son retour",
+    'combat.hurts': 'Un joueur touché sait comment : balle, souffle, tête. Pour `hudBuilder.setHitEffect`',
+    'combat.missiles': "Dans un véhicule qu'un missile suit, on sait où est le missile : pour les variables `Missile...` d'un HUD",
     'kits.mixing': "Ce qui s'échange dans un kit sans fichier dans `Menu/KitBuilder` : 1 même classe des deux armées, 2 même armée, 3 les deux armées",
     'kits.accessories': "Viseurs, silencieux et camouflages de `Menu/Accessories` ; un fichier là-bas suffit",
     'kits.bots': 'Les bots choisissent parmi les armes permises dans leur kit',
@@ -37,6 +40,10 @@ FRENCH = {
     'squads.spawnAfter': "Personne n'apparaît sur un chef nommé depuis moins de tant de secondes",
     'squads.cameras': "La caméra d'un coéquipier, pour qui attend de revenir et pour un chef",
     'squads.records': 'Un chef lit ce que chacun a fait dans la manche, un commandant tout son camp',
+    'squads.marks': "Un membre montre quelque chose avec une touche ; son escouade, bots compris, le sait pendant tant de secondes",
+    'vision.darkness': "Une carte de nuit : un bot sans appareil ne voit pas plus loin, sauf qui a une lampe allumée ; dans le `Init.con` de la carte",
+    'vision.bodies': "La chaleur d'un soldat pour qui voit en thermique (`ObjectTemplate.vision.add thermal`), si son modèle ne dit rien",
+    'vision.vehicles': "Celle d'un véhicule qui a roulé, et d'une épave",
     'command.plans': 'Le commandant trace un plan en étapes, chaque escouade reçoit sa part',
     'command.sky': "Sa carte devient la vue du terrain lui-même, d'en haut",
     'command.cameras': "Il regarde par les yeux d'un soldat : 1 tant que son antenne tient, 2 toujours",

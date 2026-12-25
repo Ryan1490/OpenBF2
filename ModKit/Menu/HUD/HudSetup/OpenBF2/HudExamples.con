@@ -1,0 +1,256 @@
+rem ---------------------------------------------------------------------------------------------
+rem OpenBF2: examples for a HUD. / Exemples pour un HUD.
+rem
+rem Mount this file's archive at Menu and add one line at the end of HUD/HudSetup/HudSetupMain.con:
+rem Montez l'archive de ce fichier sur Menu et ajoutez une ligne à la fin de HUD/HudSetup/HudSetupMain.con :
+rem     run "OpenBF2/HudExamples.con"
+rem
+rem Each example stands alone: take the ones that you like, and change them. The game of 2005 skips all of it.
+rem Chaque exemple vit seul : prenez ceux qui vous plaisent et changez-les. Le jeu de 2005 saute le tout.
+rem Everything there is: docs/hud-extended.md, or hudBuilder.help in the console.
+rem Tout ce qui existe : docs/hud-extended.md, ou hudBuilder.help dans la console.
+rem ---------------------------------------------------------------------------------------------
+
+var v_hud = 0
+hudBuilder.hasVariable HudExtended -> v_hud
+if v_hud == 1
+
+rem colours with a name / des couleurs qui ont un nom
+hudBuilder.createColor ExWarning 1 0.36 0.3
+hudBuilder.createColor ExQuiet 1 1 1 0.22
+hudBuilder.createColor ExFriend 0.4 0.75 1
+hudBuilder.createColor ExEnemy 1 0.42 0.36
+
+rem variables that are worked out / des variables calculées
+hudBuilder.createVariable ExAmmoPart float
+hudBuilder.setVariableFrom ExAmmoPart "WeaponMagazine > 0 && WeaponRounds >= 0 ? WeaponRounds / WeaponMagazine : 0"
+hudBuilder.createVariable ExAmmoLow bool
+hudBuilder.setVariableFrom ExAmmoLow "WeaponRounds >= 0 && ExAmmoPart < 0.25"
+
+rem movements / des mouvements
+hudBuilder.createAnimation ExPulse 0.9 loop
+hudBuilder.addAnimationKey Scale 0.45 1.12 inOut
+hudBuilder.addAnimationKey Scale 0.9 1 inOut
+hudBuilder.createAnimation ExPop 0.35
+hudBuilder.addAnimationKey Scale 0 1.7
+hudBuilder.addAnimationKey Scale 0.35 1 out
+hudBuilder.addAnimationKey Alpha 0 1
+hudBuilder.addAnimationKey Alpha 0.2 1
+hudBuilder.addAnimationKey Alpha 0.35 0
+hudBuilder.createAnimation ExSlide 0.25
+hudBuilder.addAnimationKey OffsetX 0 -30
+hudBuilder.addAnimationKey OffsetX 0.25 0 out
+hudBuilder.addAnimationKey Alpha 0 0
+hudBuilder.addAnimationKey Alpha 0.25 1
+
+rem 1. Ammunition: a ring that empties, large sharp digits, red when there is little left
+rem    Munitions : un anneau qui se vide, de grands chiffres nets, en rouge quand il en reste peu
+hudBuilder.createTransformNode IngameHud ExAmmo 70 70 0 0
+hudBuilder.setNodeAnchor right bottom
+hudBuilder.setNodeShowIf "PlayerAlive && WeaponRounds >= 0"
+hudBuilder.playAnimationIf ExPulse "ExAmmoLow"
+hudBuilder.createRingNode ExAmmo ExAmmoRing 0 0 34 4
+hudBuilder.setRingNodeArc -130 130
+hudBuilder.setRingNodeValue "ExAmmoPart"
+hudBuilder.setRingNodeBack ExQuiet
+hudBuilder.setNodeEase Value 0.15 out
+hudBuilder.setNodeValue Color "ExAmmoLow ? ExWarning : White"
+hudBuilder.setNodeEase Color 0.2
+hudBuilder.createTextNode ExAmmo ExAmmoText -34 -15 68 30
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:24 0
+hudBuilder.setTextNodeText "{WeaponRounds}"
+hudBuilder.setNodeValue Color "ExAmmoLow ? ExWarning : White"
+hudBuilder.createTextNode ExAmmo ExAmmoMore -34 14 68 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:11 0
+hudBuilder.setTextNodeText "{WeaponMagazines}"
+hudBuilder.setNodeColor 1 1 1 0.7
+
+rem 2. The squad: one line for each man, those who lie there first seen by their colour
+rem    L'escouade : une ligne par homme, ceux qui sont à terre se voient à leur couleur
+hudBuilder.beginModel ExMate Width=150 Height=15
+hudBuilder.createRingNode $Name ${Name}Life 7 7 6 2
+hudBuilder.setRingNodeValue "${Item}Health"
+hudBuilder.setRingNodeBack ExQuiet
+hudBuilder.setNodeValue Color "${Item}Down ? ExWarning : ExFriend"
+hudBuilder.createTextNode $Name ${Name}Text 18 0 130 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:11 2
+hudBuilder.setTextNodeText "{${Item}Name}  {${Item}Distance:%d} m"
+hudBuilder.setNodeValue Alpha "${Item}Alive ? 1 : 0.4"
+hudBuilder.endModel
+hudBuilder.createRepeatNode IngameHud ExSquad ExMate Squad
+hudBuilder.setNodeAnchor left middle
+hudBuilder.setNodeInAnimation ExSlide
+hudBuilder.setNodeStagger 0.06
+
+rem 3. The flags stand in the world, at the edge of the screen when they are not on it
+rem    Les drapeaux sont posés sur le monde, au bord de l'écran quand ils n'y sont pas
+hudBuilder.beginModel ExFlag Item=Flag1 Width=22 Height=22
+hudBuilder.createRingNode $Name ${Name}Ring 11 11 8 2
+hudBuilder.setNodeValue Color "${Item}Side == 1 ? ExFriend : ${Item}Side == 2 ? ExEnemy : White"
+hudBuilder.createTextNode $Name ${Name}Text -29 22 80 12
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 0
+hudBuilder.setTextNodeText "{${Item}Distance:%d} m"
+hudBuilder.setNodeColor 1 1 1 0.8
+hudBuilder.endModel
+hudBuilder.createModelNode IngameHud ExFlagA ExFlag Item=Flag1
+hudBuilder.setNodeAnchorTo Flag1 1
+hudBuilder.setNodeShowIf "PlayerAlive && Flag1Show && Flag1Distance > 30"
+hudBuilder.createModelNode IngameHud ExFlagB ExFlag Item=Flag2
+hudBuilder.setNodeAnchorTo Flag2 1
+hudBuilder.setNodeShowIf "PlayerAlive && Flag2Show && Flag2Distance > 30"
+
+rem 4. Four strokes for a moment when he hits somebody
+rem    Quatre traits un instant quand il touche quelqu'un
+hudBuilder.createTransformNode IngameHud ExHit 0 0 40 40
+hudBuilder.setNodeAnchor center middle
+hudBuilder.setNodeShowIf "since(Hit) < 0.35"
+hudBuilder.playAnimationOn ExPop Hit
+hudBuilder.createLineNode ExHit ExHitA 6 6 13 13 1.6
+hudBuilder.createLineNode ExHit ExHitB 34 6 27 13 1.6
+hudBuilder.createLineNode ExHit ExHitC 34 34 27 27 1.6
+hudBuilder.createLineNode ExHit ExHitD 6 34 13 27 1.6
+
+rem 5. In a vehicle: its speed in km/h with its course over the last ten seconds, and who sits where
+rem    Dans un véhicule : sa vitesse en km/h avec sa courbe des dix dernières secondes, et qui est assis où
+hudBuilder.createTransformNode IngameHud ExVehicle 0 24 160 44
+hudBuilder.setNodeAnchor center bottom
+hudBuilder.setNodeShowIf "InVehicle"
+hudBuilder.createGraphNode ExVehicle ExSpeedCourse 0 14 160 30
+hudBuilder.setGraphNodeValue "VehicleSpeed * 3.6" 0 90 10
+hudBuilder.setGraphNodeLine 1.2 0.25
+hudBuilder.setNodeColor 0.4 0.75 1 0.8
+hudBuilder.createTextNode ExVehicle ExSpeedText 0 0 160 20
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:15 0
+hudBuilder.setTextNodeText "{smooth(VehicleSpeed, 0.2) * 3.6:%d} km/h"
+hudBuilder.setNodeColor 1 1 1 1
+hudBuilder.beginModel ExSeat Width=120 Height=13
+hudBuilder.createTextNode $Name ${Name}Text 0 0 120 13
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:10 1
+hudBuilder.setTextNodeText "{${Item}Taken ? ${Item}Name : '-'}  $Index"
+hudBuilder.setNodeValue Color "${Item}Mine ? Yellow : White"
+hudBuilder.setNodeValue Alpha "${Item}Taken ? 1 : 0.4"
+hudBuilder.endModel
+hudBuilder.createRepeatNode IngameHud ExSeats ExSeat Seats
+hudBuilder.setNodeAnchor right middle
+
+rem 6. A jammer of the other side tears the whole HUD (docs/command-assets.md). Take the "rem" away to have it.
+rem    Un brouilleur ennemi déchire tout le HUD. Retirez les « rem » pour l'avoir.
+rem hudBuilder.setActiveObject IngameHud IngameHud
+rem hudBuilder.setLayerNodeEffect glitch "smooth(MapJammed, 0.5) * 0.6"
+
+rem 7. A HUD on a display of a cockpit: the texture is the one that the model of the display has.
+rem    Un HUD sur un écran du cockpit : la texture est celle que porte le modèle de l'écran.
+rem hudBuilder.createLayerNode IngameHud ExDisplay
+rem hudBuilder.setNodeShowIf "InVehicle"
+rem hudBuilder.setLayerNodeScreen Objects/Vehicles/Air/MyPlane/Textures/my_display.dds 256 256
+rem hudBuilder.createTextNode ExDisplay ExDisplayText 12 12 230 40
+rem hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:30 2
+rem hudBuilder.setTextNodeText "{VehicleSpeed * 3.6:%d}  {VehicleAltitude:%d}"
+
+rem 8. The ways to see of his weapon or his seat (docs/visions.md): which one it is, and a wheel while he holds the key
+rem    Les visions de son arme ou de son siège : laquelle, et une roue tant qu'il tient la touche
+hudBuilder.createColor ExDark 0 0 0 0.55
+hudBuilder.createTextNode IngameHud ExVision 0 70 240 20
+hudBuilder.setNodeAnchor center bottom
+hudBuilder.setNodeShowIf "VisionShow && VisionMode > 0"
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 0
+hudBuilder.setTextNodeText "{VisionMode == 1 ? 'NIGHT' : VisionMode == 4 ? 'FUSION' : 'THERMAL'}  {VisionBattery:%d} %"
+hudBuilder.beginModel ExWay Width=92 Height=22
+hudBuilder.createPanelNode $Name ${Name}Back 0 0 92 22 6
+hudBuilder.setNodeValue Color "${Item}Pointed ? ExWarning : ExDark"
+hudBuilder.createTextNode $Name ${Name}Text 0 4 92 16
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:12 0
+hudBuilder.setTextNodeText "{${Item}Kind == 0 ? 'DAY' : ${Item}Kind == 1 ? 'NIGHT' : ${Item}Kind == 4 ? 'FUSION' : 'THERMAL'}  {${Item}Key}"
+hudBuilder.setNodeValue Alpha "${Item}On ? 1 : 0.7"
+hudBuilder.endModel
+hudBuilder.createRepeatNode IngameHud ExWays ExWay Visions
+hudBuilder.setNodeLayout ring 100
+hudBuilder.setNodeAnchor center middle
+hudBuilder.setNodeShowIf "VisionWheel"
+
+rem 9. The missile that follows his vehicle: from where, how far, and a sound that comes faster (openbf2.combat.missiles 1)
+rem    Le missile qui suit son véhicule : d'où, à quelle distance, et un son de plus en plus rapide
+hudBuilder.createTransformNode IngameHud ExMissile 0 110 160 30
+hudBuilder.setNodeAnchor center top
+hudBuilder.setNodeShowIf "MissileComing"
+hudBuilder.createTextNode ExMissile ExMissileText 0 0 160 24
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:18 0
+hudBuilder.setTextNodeText "MISSILE  {MissileDistance:%d} m"
+hudBuilder.setNodeValue Color "blink(0.7 - 0.55 * MissileNear) ? ExWarning : White"
+hudBuilder.createRingNode IngameHud ExMissileFrame 14 14 13 1.6
+hudBuilder.setNodeAnchorTo Missile 1
+hudBuilder.setNodeShowIf "MissileComing"
+hudBuilder.setNodeValue Color "ExWarning"
+rem hudBuilder.setNodeSoundWhen S_MyWarning "MissileComing" 0.6
+
+rem 10. What a mate points at (openbf2.squads.marks 12), and what the radar of his vehicle has found
+rem     Ce qu'un coéquipier montre, et ce que le radar de son véhicule a trouvé
+hudBuilder.beginModel ExMark Item=Mark1 Width=24 Height=24
+hudBuilder.createRingNode $Name ${Name}Ring 12 12 7 2
+hudBuilder.setNodeValue Color "${Item}Kind == 1 ? ExWarning : Yellow"
+hudBuilder.createTextNode $Name ${Name}Text -30 24 84 12
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 0
+hudBuilder.setTextNodeText "{${Item}Name}  {${Item}Distance:%d} m"
+hudBuilder.endModel
+hudBuilder.createModelNode IngameHud ExMarkA ExMark Item=Mark1
+hudBuilder.setNodeAnchorTo Mark1 1
+hudBuilder.setNodeShowIf "Mark1Show"
+hudBuilder.createModelNode IngameHud ExMarkB ExMark Item=Mark2
+hudBuilder.setNodeAnchorTo Mark2 1
+hudBuilder.setNodeShowIf "Mark2Show"
+hudBuilder.beginModel ExContact Item=Contact1 Width=22 Height=22
+hudBuilder.createRingNode $Name ${Name}Ring 11 11 10 1
+hudBuilder.setNodeValue Color "ExEnemy"
+hudBuilder.setNodeValue Alpha "clamp(1.2 - ${Item}Age / 4, 0.1, 1)"
+hudBuilder.createTextNode $Name ${Name}Text -20 23 62 12
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 0
+hudBuilder.setTextNodeText "{${Item}Distance / 1000:%.1f} km"
+hudBuilder.endModel
+hudBuilder.createModelNode IngameHud ExContactA ExContact Item=Contact1
+hudBuilder.setNodeAnchorTo Contact1 1
+hudBuilder.setNodeShowIf "InVehicle && Contact1Show"
+hudBuilder.createModelNode IngameHud ExContactB ExContact Item=Contact2
+hudBuilder.setNodeAnchorTo Contact2 1
+hudBuilder.setNodeShowIf "InVehicle && Contact2Show"
+
+rem 11. In a plane: what stands on its glass stays where the nose points while he looks around; what is in his helmet goes with his head
+rem     En avion : ce qui est sur la verrière reste dans l'axe du nez quand il regarde ailleurs ; ce qui est dans le casque suit sa tête
+hudBuilder.createTransformNode IngameHud ExGlass 0 0 60 60
+hudBuilder.setNodeAnchorTo Nose
+hudBuilder.setNodeShowIf "InVehicle && VehicleAltitude > 5 && VehicleSpeed > 25"
+hudBuilder.createLineNode ExGlass ExGlassLeft 0 30 22 30 1.4
+hudBuilder.createLineNode ExGlass ExGlassRight 38 30 60 30 1.4
+hudBuilder.createTextNode IngameHud ExHelmet 0 60 200 16
+hudBuilder.setNodeAnchor center middle
+hudBuilder.setNodeShowIf "InVehicle && LookAway > 25 && VehicleSpeed > 25"
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:12 0
+hudBuilder.setTextNodeText "{VehicleSpeed * 3.6:%d} km/h   {VehicleAltitude:%d} m"
+
+rem 12. When he is hit (openbf2.combat.hurts 1). Take the "rem" away; the player can turn the shaking down.
+rem     Quand il est touché. Retirez les « rem » ; le joueur peut réduire les secousses.
+rem hudBuilder.setHitEffect Any Side 1 0.8
+rem hudBuilder.setHitEffect Bullet Kick 0.8 0.35
+rem hudBuilder.setHitEffect Explosion Shake 1 1
+rem hudBuilder.setHitEffect Explosion Blur 0.8 1.5
+rem hudBuilder.setHitEffect Head Crack 1 5
+
+rem 13. All of the HUD on the inside of a visor, and other tones for its named colours by night
+rem     Tout le HUD sur une visière, et d'autres tons la nuit pour les couleurs qui ont un nom
+rem hudBuilder.setHudLook glass
+rem hudBuilder.setHudEffect dust "InVehicle ? 0 : 0.25"
+hudBuilder.addPalette ExNight "SkyLight < 0.22 || VisionMode == 1" 1.5
+hudBuilder.setColor ExFriend 0.32 0.6 0.55
+hudBuilder.setColor ExWarning 0.9 0.42 0.2
+
+rem 14. The instruments of a tank fail with it: torn below a third of its armour. For a group of your own HUD.
+rem     Les instruments d'un char lâchent avec lui : déchirés sous un tiers du blindage. Pour un groupe de votre HUD.
+rem hudBuilder.setActiveObject IngameHud MyTankHud
+rem hudBuilder.setNodeLink "VehicleArmor > 0.33 ? 100 : VehicleArmor * 300"
+
+rem 15. The picture of the gunner's sight for the commander of the tank: a camera named Gunner on the turret (docs/screens.md)
+rem     L'image du viseur du tireur pour le chef de char : une caméra nommée Gunner sur la tourelle
+rem hudBuilder.createCameraNode IngameHud ExGunner 20 300 192 108 Gunner
+rem hudBuilder.setNodeAnchor right middle
+rem hudBuilder.setNodeShowIf "InVehicle && VehicleSeat == 2"
+
+endIf

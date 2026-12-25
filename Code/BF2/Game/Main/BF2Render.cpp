@@ -47,6 +47,8 @@
 #include "../GameClient/ViewField.h"             // [CHOSEN, not recovered] docs/controls.md
 #if !DEDICATED
 #include "../Combat/CombatEngine.h"              // [CHOSEN, not recovered] docs/combat.md
+#include "../Cameras/CameraEngine.h"       // [CHOSEN, not recovered] docs/screens.md
+#include "../Vision/VisionEngine.h"         // [CHOSEN, not recovered] docs/visions.md
 #include "ViewNow.h"
 #endif
 #include "../../Physics/LatencyCompensation.h"   // the two frame-telemetry words render publishes
@@ -498,6 +500,8 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
 #if !DEDICATED
             viewnow::set(transform, m_renderer->getRenderView()->getProjectionMatrixPtr());     // [CHOSEN, not recovered] docs/combat.md
             combat::frame();
+            cameras::frame();                                       // [CHOSEN, not recovered] docs/screens.md
+            vision::frame();                                        // [CHOSEN, not recovered] docs/visions.md
 #endif
         }
     }

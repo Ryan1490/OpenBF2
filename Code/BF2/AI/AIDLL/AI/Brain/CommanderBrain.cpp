@@ -948,6 +948,15 @@ const char* obey(const command::PlayerOrder& said, double time)
 
 void hearLines(double time)
 {
+    // docs/squads.md, "Marks": his mates look there, as if they had heard something.
+    command::Pointed pointed;
+    for (int i = 0; i < 16 && desk()->nextPoint(pointed); ++i)
+    {
+        Vec3 at = pointed.at;
+        at.y += kOrigin;
+        tellSquad(keyOfSquad(pointed.team, pointed.squad), at, true);
+        say(LogCommander, "side %d: squad %d is shown a place at %.0f/%.0f%s", pointed.team, pointed.squad, at.x, at.z, pointed.kind == 1 ? ", danger" : "");
+    }
     command::PlayerOrder said;
     for (int i = 0; i < 40 && desk()->nextOrder(said); ++i)
     {

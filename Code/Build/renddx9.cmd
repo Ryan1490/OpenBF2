@@ -193,6 +193,9 @@ set SOURCES=^
  "%BF2%\RendDX9\SceneDepth.cpp" ^
  "%BF2%\RendDX9\ContactShadows.cpp" ^
  "%BF2%\RendDX9\SunRays.cpp" ^
+ "%BF2%\RendDX9\HudImage.cpp" ^
+ "%BF2%\RendDX9\SecondView.cpp" ^
+ "%BF2%\RendDX9\Vision.cpp" ^
  "%BF2%\RendDX9\MenuFilm.cpp" ^
  "%BF2%\RendDX9\PageFade.cpp" ^
  "%BF2%\RendDX9\DeepPicture.cpp" ^
@@ -332,6 +335,7 @@ set SOURCES2=^
  "%BF2%\GeomMisc\PerlinNoise.cpp" ^
  "%BF2%\GeomMisc\SplineControlPoint.cpp" ^
  "%BF2%\GeomMisc\EditorSpline.cpp" ^
+ "%BF2%\GeomMisc\MenuRend\HudScreens.cpp" ^
  "%BF2%\GeomMisc\MenuRend\MemeTexture.cpp" ^
  "%BF2%\GeomMisc\MenuRend\FSMoviePlayer.cpp" ^
  "%BF2%\GeomMisc\MenuRend\Video.cpp" ^

@@ -1392,6 +1392,7 @@ BF2_CONSOLE_PROPERTY_FN(roadLodDistMod, float, consoleRoadCompiledRenderer() != 
 
 // [CHOSEN, not recovered] docs/steady-image.md. Access 1, so the typed in-game console can use them.
 void setHudFitScreen(bool value)  { geom::screenfit::wanted() = value; }
+void setHudZone(float shape)      { geom::screenfit::zone() = shape >= 1.0f && shape <= 8.0f ? shape : 0.0f; }
 void setTextureMips(bool value)   { steady::settings().textureMips = value; }
 void setSoftCutouts(bool value)   { steady::settings().softCutouts = value; }
 void setFineColors(bool value)    { steady::settings().fineColors = value; }
@@ -1407,6 +1408,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("image.fineColors", bool, true, steady::settings()
                               kRendererConsoleTag)
 // docs/widescreen-hud.md: a HUD that its mod laid out for one shape of screen follows the one in use.
 BF2_CONSOLE_PROPERTY_FN_NAMED("hud.fitScreen", bool, true, geom::screenfit::wanted(), setHudFitScreen, kRendererConsoleTag)
+// The HUD of any mod within a screen of this shape, width over height: 1.7778 on a wider one keeps it nearer to the middle. 0: the whole screen.
+BF2_CONSOLE_PROPERTY_FN_NAMED("hud.zone", float, true, geom::screenfit::zone(), setHudZone, kRendererConsoleTag)
 // Multiplies the distances at which every mesh changes its level of detail, 0.25 to 4.
 BF2_CONSOLE_PROPERTY_FN_NAMED("image.detailDistance", float, true, steady::settings().detailDistance,
                               steady::setDetailDistance, kRendererConsoleTag)

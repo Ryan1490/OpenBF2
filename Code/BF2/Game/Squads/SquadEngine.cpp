@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] See SquadEngine.h and docs/squads.md.
 #include "SquadEngine.h"
+#include "SquadMarks.h"
 
 #include "../../Core/EventManager.h"
 #include "../../Core/IBase.h"
@@ -16,6 +17,7 @@
 #include "../GameServer/ServerSettings.h"
 #include "../IGame.h"
 #include "../IGameLogic.h"
+#include "../Objects/IObject.h"
 #include "../Objects/IPlayer.h"
 #include "../Functions/FunctionEngine.h"
 
@@ -47,6 +49,7 @@ struct Server
     std::map<int, Told> told;                   // to a player, and when
     std::set<int>       held;                   // new leaders whom the squad will be able to come in at
     std::map<int, Waited> waited;               // bots who have been called and lie there, or wait to come back
+    Marks               marks;
     double              next = 0.0;
 } s;
 
@@ -93,9 +96,19 @@ Lead leadFor(world::IPlayer& player, double now)
     const Rules rules = rulesNow();
     Lead lead;
     lead.names = rules.change > 0;
-    lead.speaks = lead.names || rules.idle > 0;
+    lead.marks = static_cast<int>(functions::number(functions::SquadsMarks));
+    lead.speaks = lead.names || rules.idle > 0 || lead.marks > 0;
     lead.lies = serverSettings ? (std::max)(0, static_cast<int>(serverSettings->getManDownTime() + 0.5f)) : 0;
     const Squad squad = squadOf(player);
+    if (squad.number && lead.marks > 0)
+        for (const Marks::One& one : s.marks.all())
+        {
+            const world::IPlayer* const who = playerOf(one.mark.player);
+            if (!who || who->getTeam() != squad.team || who->getSquadId() != squad.number || lead.seen.size() >= 16)
+                continue;
+            lead.seen.push_back(one.mark);
+            lead.seen.back().age = static_cast<float>(now - one.at);
+        }
     const int leader = squad.number ? manager()->getSquadLeader(squad.team, squad.number) : -1;
     world::IPlayer* const chief = playerOf(leader);
     if (!chief)
@@ -106,6 +119,16 @@ Lead leadFor(world::IPlayer& player, double now)
     return lead;
 }
 
+bool sameMarks(const Lead& a, const Lead& b)
+{
+    if (a.marks != b.marks || a.seen.size() != b.seen.size())
+        return false;
+    for (size_t i = 0; i < a.seen.size(); ++i)
+        if (a.seen[i].id != b.seen[i].id)
+            return false;
+    return true;
+}
+
 int rest(int seconds, double since, double now) { return (std::max)(0, seconds - static_cast<int>(now - since)); }
 
 // Only what he cannot count down himself.
@@ -114,7 +137,7 @@ void tell(world::IPlayer& player, double now)
     const Lead lead = leadFor(player, now);
     const std::map<int, Told>::iterator last = s.told.find(player.getId());
     if (last != s.told.end() && last->second.team == player.getTeam() && last->second.squad == player.getSquadId() && last->second.lead.speaks == lead.speaks && last->second.lead.names == lead.names
-        && last->second.lead.idle == lead.idle && last->second.lead.lies == lead.lies && std::abs(rest(last->second.lead.change, last->second.at, now) - lead.change) <= 1
+        && last->second.lead.idle == lead.idle && last->second.lead.lies == lead.lies && sameMarks(last->second.lead, lead) && std::abs(rest(last->second.lead.change, last->second.at, now) - lead.change) <= 1
         && std::abs(rest(last->second.lead.spawn, last->second.at, now) - lead.spawn) <= 1)
         return;
     const std::string text = write(lead);
@@ -137,6 +160,19 @@ void tell(world::IPlayer& player, double now)
 void judge(world::IPlayer& player, const Wish& wish)
 {
     const Rules rules = rulesNow();
+    if (wish.what == Wish::Point)
+    {
+        world::IObject* const body = judges() && functions::number(functions::SquadsMarks) > 0.0f && player.getSquadId() && player.getIsAlive() ? player.getVehicle() : 0;
+        if (!body)
+            return;
+        const Vec3 at = body->getAbsolutePosition(), to = { wish.x, wish.y, wish.z };
+        const float x = to.x - at.x, y = to.y - at.y, z = to.z - at.z;
+        if (!(x * x + y * y + z * z < 1500.0f * 1500.0f) || !s.marks.add(player.getId(), wish.kind, to.x, to.y, to.z, clock()))
+            return;
+        command::pointedAt(player.getTeam(), player.getSquadId(), to, wish.kind);       // his bots look there
+        s.next = 0.0;                           // his mates see it at once
+        return;
+    }
     if (!judges() || (wish.what == Wish::Take ? rules.idle : rules.change) <= 0 || player.getIsAIPlayer() || !player.getSquadId())
         return;
     const double now = clock();
@@ -241,6 +277,7 @@ void roundBegins()
     s.held.clear();
     s.told.clear();
     s.waited.clear();
+    s.marks.clear();
 }
 
 void playerLeft(int player)
@@ -250,6 +287,7 @@ void playerLeft(int player)
     s.told.erase(player);
     s.held.erase(player);
     s.waited.erase(player);
+    s.marks.leaves(player);
 }
 
 void step()
@@ -258,6 +296,7 @@ void step()
     if (!judges() || (now < s.next && s.next - now < 1.0))
         return;
     s.next = now + 0.25;
+    s.marks.step(now, functions::number(functions::SquadsMarks));
     std::set<Squad> there;
     for (const world::IPlayer* const player : world::playerManager->getPlayers())
         if (player && player->getSquadId())
@@ -305,6 +344,8 @@ Lead lead()
     const double at = clock();
     now.change = rest(now.change, s_here.at, at);
     now.spawn = rest(now.spawn, s_here.at, at);
+    for (Mark& mark : now.seen)
+        mark.age += static_cast<float>((std::max)(0.0, at - s_here.at));
     return now;
 }
 

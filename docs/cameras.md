@@ -28,7 +28,7 @@ asset that he has armed goes to the place that he clicks in the picture. (`RendM
 
 ## The picture
 
-One pass over the picture of the game, before the page is drawn (`RendDX9/SoftBackground`, `feed`; `RendMisc/ShownThing.h` for its numbers): bent edges and colours that part there, grain, lines, less colour.
+One pass over the picture of the game, before the page is drawn (`HudFeed` in `openbf2_hud.fx`, which a mod can replace, and `RendDX9/HudImage.cpp`; `RendMisc/ShownThing.h` for its numbers): bent edges and colours that part there, grain, lines, less colour.
 Both renderers have it. The live view of [the commander](commander.md) gets the same without the lens.
 
 | Setting | Values | |

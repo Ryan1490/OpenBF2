@@ -9,6 +9,7 @@
 #include "../VoipClient/BF2VoipClient.h"   // bf2VoipClient (ds:0x9A4DA0)
 #include "../AudioSettings.h"              // loadVoiceMessages' englishOnlyVoices read (+0x90)
 #include "../GraphicsSettingsEngine.h"     // [CHOSEN, not recovered] docs/graphics-settings.md
+#include "../Cameras/CameraEngine.h"        // [CHOSEN, not recovered] docs/screens.md
 #include "../Main/BF2ClientSeams.h"        // g_audioSettings (ds:0x987384)
 #include "../Main/BF2.h"                   // loading-time message pump
 #include "../../Menu/IMenuLogic.h"
@@ -126,6 +127,8 @@
 #include "../Functions/FunctionEngine.h"      // [CHOSEN, not recovered] docs/mod-functions.md
 #include "../Kits/KitEngine.h"                // [CHOSEN, not recovered] docs/kits.md
 #include "../Command/AssetEngine.h"           // [CHOSEN, not recovered] docs/command-assets.md
+#include "../Cameras/CameraEngine.h"       // [CHOSEN, not recovered] docs/screens.md
+#include "../Vision/VisionEngine.h"         // [CHOSEN, not recovered] docs/visions.md
 #include "../Command/Flights.h"               // [CHOSEN, not recovered] docs/command-assets.md
 #include "../Command/CommandEngine.h"
 #include "../Command/DropVehicles.h"
@@ -219,6 +222,8 @@ bool GameLogic::unload()
     weather::levelEnds();                                   // [CHOSEN, not recovered] docs/weather.md
     functions::levelEnds();                                 // [CHOSEN, not recovered] docs/mod-functions.md
     command::templatesGone();                               // [CHOSEN, not recovered] docs/command-assets.md
+    cameras::levelEnds();                                   // [CHOSEN, not recovered] docs/screens.md
+    vision::levelEnds();                                    // [CHOSEN, not recovered] docs/visions.md
     tellStep("sounds");
     eventManager->postEvent(ECCore, 13, 0, 0.0f);
     tellStep("those that are told");
@@ -867,6 +872,7 @@ void GameLogic::convertOneDynamicObject(world::IObject* object, SpawnerTemplateM
                 spawnerObject->init();                                 // +0x20
             }
         }
+        cameras::replaced(*object);                                    // [CHOSEN, not recovered] docs/screens.md
         object->destroy(true);                                         // +0x34 - queued; swept after the walk
     }
     else if (object->getNetworkable()                                  // +0xD8

@@ -359,8 +359,8 @@ std::string Rules::told(const std::string& name, int value) const
         return value ? std::to_string(value) : m_text("rule.noEnd");
     if (name == "idleLeader")
         return value ? value % 60 ? std::to_string(value) + " s" : std::to_string(value / 60) + " min" : m_text("rule.never");
-    if (name == "waves")
-        return value ? std::to_string(value) + " s" : m_text("rule.waves0");
+    if (name == "waves" || name == "marks")
+        return value ? std::to_string(value) + " s" : m_text("rule." + name + "0");
     if (name == "commandRange")
         return value ? std::to_string(value) + " m" : m_text("rule.commandRange0");
     if (name == "killerView")

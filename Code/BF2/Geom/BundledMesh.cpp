@@ -173,7 +173,36 @@ int BundledMesh::release()
     return remaining;
 }
 void* BundledMesh::queryInterface(unsigned int iid)
-{ return iid==1u || iid==1227874558u || iid==2915824892u ? this : 0; }
+{
+    if(iid==kHeatQuery)                                              // [CHOSEN, not recovered] HeatDraw.h
+    {
+        static const HeatDrawer s_drawer={false,[](void* mesh,const HeatPass& pass){static_cast<BundledMesh*>(mesh)->drawHeat(pass);}};
+        return const_cast<HeatDrawer*>(&s_drawer);
+    }
+    return iid==1u || iid==1227874558u || iid==2915824892u ? this : 0;
+}
+// [CHOSEN, not recovered] docs/visions.md. As it was drawn last, without its glass.
+void BundledMesh::drawHeat(const HeatPass& pass)
+{
+    if(!m_template || !m_template->m_loaded || !m_partTransforms || !m_lodMaterials || !m_lodRecord)return;
+    dx9rend::vertexDeclarationBind(m_template->m_vertexDeclaration);
+    dx9rend::vertexBufferBindStream(m_template->m_vertexBuffer,0);
+    dx9rend::indexBufferBind(m_template->m_indexBuffer);
+    const float unpack[4]={m_template->m_decompressScale.x,m_template->m_decompressScale.y,m_template->m_decompressScale.z,1.0f};
+    static_cast<dx9rend::ShaderParameter*>(pass.unpack)->setValue(unpack,0);
+    static_cast<dx9rend::ShaderParameter*>(pass.bones)->setMatrixPointerArray(reinterpret_cast<const void* const*>(m_partTransforms),m_lodRecord->partCount);
+    void* d3dx=dx9rend::effectD3dxHandle(pass.effect);
+    typedef void(__stdcall* Commit)(void*);
+    reinterpret_cast<Commit>((*static_cast<void***>(d3dx))[0x104/4])(d3dx);
+    const unsigned int materialCount=static_cast<unsigned int>(m_lodMaterials->size());
+    for(unsigned int i=0;i<materialCount;++i)
+    {
+        BundledMeshMaterial* const material=(*m_lodMaterials)[i];
+        if(material->m_kind==1 || material->m_kind==2)continue;
+        dx9rend::rendererDrawIndexedPrimitive(material->m_primitiveCount,m_template->m_primitiveType,
+            material->m_vertexStart,0,material->m_vertexCount,material->m_indexStart);
+    }
+}
 // PE 0x10178EF0
 void BundledMesh::setFov(float value) { m_fov=value; }
 float BundledMesh::getFov() const { return m_fov; }

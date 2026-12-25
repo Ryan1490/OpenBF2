@@ -148,6 +148,50 @@ Tous les noms sont dans `ModernMenu\contents.con` à côté de `BF2.exe`. Dans l
 
 **Remplacer un fichier entier** : une page, une feuille de style ou une image du même nom dans `Menu\Pages` (`Pages\home.rml`, `Pages\images\order_attack.png`…) prend la place de la nôtre. Les textes de `Pages\texts\french.txt` s'ajoutent aux nôtres : une traduction n'a pas besoin d'être complète.
 
+## Le HUD
+
+Le HUD de votre mod reste le sien. `hudBuilder` a gardé toutes ses lignes et en a gagné une soixantaine, à mettre dans les mêmes fichiers `HUD\HudSetup\*.con` : un morceau à la fois, sans rien refaire.
+
+| Pour | Lignes |
+|---|---|
+| Afficher un calcul, une condition, une phrase avec des nombres | `setNodeShowIf "WeaponRounds < 8"`, `setNodeValue`, `setTextNodeText "{WeaponRounds} / {WeaponMagazines}"` |
+| Créer ses variables, ses couleurs, ses événements | `createVariable`, `setVariableFrom`, `createColor`, `createEvent` |
+| Coller aux bords sur tous les écrans, ou poser sur un équipier, un drapeau, une cible | `setNodeAnchor right bottom`, `setNodeAnchorTo Mate1` |
+| Animer : arrivée, départ, coup reçu, rechargement, balancement | `createAnimation`, `addAnimationKey`, `playAnimationOn`, `setNodeEase`, `addNodeSway` |
+| Fil des morts avec la silhouette de l'arme ; minicarte posée où on veut | `Kills`, `setKillTexts`, `setNodeMask`, `setMapNodePlace` |
+| Drapeaux à soi dans le décor à la place de ceux du jeu ; le véhicule où monter ; les points gagnés ; la touche du joueur dans un texte | `setNametagShowIf`, `setNodeAnchorTo Flag1`, `Ride`, `ScoreGain`, `#PIUse#` |
+| Dessiner sans image : anneaux, traits, courbes ; police `.ttf` nette à toutes les tailles | `createRingNode`, `createLineNode`, `createGraphNode`, `setTextNodeFont` |
+| Écrire une fois, poser dix fois : jauges, sièges, équipiers, armes, drapeaux, le même HUD pour trois chars | `beginModel`, `createModelNode`, `createRepeatNode`, et `addModelValues` quand il faut plus de valeurs qu'une ligne n'en tient |
+| Brouiller, dédoubler, courber un groupe | `setLayerNodeEffect` |
+| Réagir quand il est touché : secousse, recul, fissure, sang au bord, gris | `openbf2.combat.hurts 1`, puis `setHitEffect Explosion Shake 1` |
+| Sons : à l'apparition, sur un événement, tant qu'une condition est vraie, plus aigu ou d'un côté | `setNodeSound`, `setNodeSoundOn`, `setNodeSoundWhen`, `setNodeSoundPitch`, `setNodeSoundPan` |
+| Verre, lueur, gouttes, poussière ; d'autres teintes la nuit ou en alerte | `setHudLook glass`, `setHudEffect`, `addPalette` |
+| Repères de l'escouade, contacts du radar, missile qui arrive | `openbf2.squads.marks 12`, `openbf2.combat.missiles 1`, puis `setNodeAnchorTo Mark1`, `Contact1`, `Missile` |
+| Afficher sur un écran du cockpit, ou sur une partie de la coque | `setLayerNodeScreen`, `setLayerNodeZone` |
+
+Aucune image, aucun son et aucune police ne sont dans le programme : tout vient des fichiers de votre mod. Un fichier absent est signalé dans `OpenBF2.log`, et l'élément ne s'affiche pas.
+
+**Pour essayer** : `OpenBF2_menu_client.zip` contient `HUD\HudSetup\OpenBF2\HudExamples.con`, quinze exemples commentés. Ajoutez à la fin de votre `HUD\HudSetup\HudSetupMain.con` :
+`run "OpenBF2/HudExamples.con"`
+
+Trois autres fichiers à côté : `HudGlass.con`, un HUD entier sur verre, à pied et à bord, sans une seule image, à prendre ou à changer (une touche passe du vôtre au sien) ; `HudAnimations.con`, une quarantaine de mouvements prêts à servir ; `HudGallery.con`, qui les montre tous sur une planche.
+
+**Les touches** de ces fonctions n'ont pas de lettre au départ. Votre mod peut en proposer, le joueur garde la main : `openbf2.options.start hud.key.mark H`, `hud.key.turn`, `hud.key.page`, `hud.key.hide`, `vision.key.next`.
+
+**Le jeu de 2005 saute ces lignes** si vous les mettez entre `if v_hud == 1` et `endIf`, comme le fait cet exemple.
+
+**Une faute n'arrête plus le jeu** : la ligne est ignorée, et `OpenBF2.log` dit laquelle, pourquoi, et le nom que vous vouliez sans doute écrire.
+
+**Dans la console**, pendant que vous travaillez : `hudBuilder.help` liste tout, `hudBuilder.variables ammo` les variables et leur valeur du moment, `hudBuilder.outline 1` encadre chaque élément avec son nom, `hudBuilder.record 20 essai` garde vingt secondes de partie et `hudBuilder.replay essai` les rejoue en boucle.
+
+Le détail : `docs/hud-extended.md` du dépôt.
+
+### Caméras, écrans, visions
+
+- **Des caméras dans le décor et des écrans qui montrent ce qu'elles voient**, sur n'importe quel objet ou véhicule : `ObjectTemplate.camera.*` et `ObjectTemplate.screen.*`. Un exemple prêt à recopier, caméra destructible et caméra arrière d'un véhicule comprises : `Objects\Weapons\ZZ_OpenBF2\Cameras.con`. Tout : `docs/screens.md`.
+- **Vision de nuit, thermique, mixte**, chacune sur sa touche, plusieurs par arme ou par siège, avec portée, batterie et transition : `ObjectTemplate.vision.*`. Laser et balises que seule la nuit montre : `infrared`. Exemple : `Objects\Weapons\ZZ_OpenBF2\Visions.con`. Tout : `docs/visions.md`.
+- `openbf2.vision.darkness` dit à combien de mètres un bot sans lunettes voit la nuit ; avec des lunettes, il voit comme de jour.
+
 ## La création de partie
 
 Un réglage que le mod ne déclare pas est grisé, replié en bas de l'onglet, avec la ligne à écrire. Un réglage auquel le joueur ne touche pas garde la valeur du mod.

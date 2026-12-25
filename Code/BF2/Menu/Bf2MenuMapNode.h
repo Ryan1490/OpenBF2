@@ -168,6 +168,9 @@ public:
     // out-of-line bodies (75F319 and 75F1BF); MSVC inlined the other seven into
     // their invokers, so declaring all nine here is the natural reading of the
     // shipped source rather than a chosen shape. [INFERRED] names.
+    // [CHOSEN, not recovered] docs/hud-extended.md, setMapNodePlace: the small map elsewhere, its left top in units from the middle of the screen; and where it is by its own lines.
+    void standForHud(const hfe::Vec2& place, const hfe::Vec2& size, TextureHandle mask, bool toTheEdge);
+    void smallForHud(hfe::Vec2& place, hfe::Vec2& size) const;
     bool setMiniPosForHud(float x, float y);              // 75F319, row 34
     bool setMiniSizeForHud(float x, float y);             // 75F1BF, row 33
     bool setMaxiPosForHud(float x, float y);              // inlined at 75F555, row 36

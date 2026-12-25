@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See InputComfort.h. Client images only; the dedicated server compiles this file empty.
 
 #include "InputComfort.h"
+#include "GunTurn.h"
 #include "ViewField.h"
 #include "../../Menu/OwnSpawnPage.h"
 
@@ -198,6 +199,7 @@ float givesUp() { return (std::max)(0.0f, (std::min)(1.0f, state().given / stati
 void apply(world::IPlayer* local, io::PlayerInput& input, bool sampled)
 {
     State& s = state();
+    gunturn::apply(local, input);           // docs/hud-extended.md, "A key that turns the gun"
     if (local && local->getIsAlive() && local->getIsManDown())
         lie(s, input, sampled);
     else

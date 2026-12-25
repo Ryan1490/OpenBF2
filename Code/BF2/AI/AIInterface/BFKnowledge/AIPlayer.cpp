@@ -4,6 +4,7 @@
 #include "AIPlayer.h"
 #include "../../../Platform/X87Compat.h"
 
+#include <algorithm>
 #include <cmath>
 #include <cstdlib>
 
@@ -22,6 +23,7 @@
 #include "AIPlayerFactory.h"
 #include "../../../Game/IGameLogic.h"                 // gameLogic - removePlayerFromGame
 #include "../../../Game/Weather/WeatherEngine.h"
+#include "../../../Game/Vision/VisionEngine.h"
 #include "../AIInstance.h"                            // the AI instance test in the destructor
 #include "../../AIDLL/AI/Main/AISettingsInterfaces.h"   // setBotNameUnused                          // the id-to-player mapping pair
 
@@ -390,6 +392,12 @@ float AIPlayer::getViewDistance()
     float distance = m_viewDistance;
     if (getPlayer()->isPlayerInNightMap())
         distance = 0.2f * m_viewDistance;
+    // [CHOSEN, not recovered] docs/visions.md: a level can be dark, and what he has for the night gives it back to him.
+    const float dark = vision::darkness();
+    if (dark > 0.0f && dark < distance)
+        distance = dark;
+    if (distance < m_viewDistance)
+        distance = std::min(m_viewDistance, std::max(distance, vision::atNight(*getPlayer())));
     if (!weather::current().active())
         return distance;
     // [CHOSEN, not recovered] docs/weather.md: no further than the players beside it.
@@ -400,6 +408,18 @@ float AIPlayer::getViewDistance()
 
 bool AIPlayer::sees(const Vec3& place)
 {
+    const float dark = vision::darkness();              // docs/visions.md: beyond that only with a device for the night, or who has a light on
+    if (dark > 0.0f)
+    {
+        const Mat4& camera = *static_cast<const Mat4*>(getCameraTransformation());
+        const float x = place.x - camera.m[12], y = place.y - camera.m[13], z = place.z - camera.m[14], far = std::sqrt(x * x + y * y + z * z);
+        if (far > dark)
+        {
+            const float own = vision::atNight(*getPlayer());
+            if (far > own && !vision::lit(place, own > 0.0f))
+                return false;
+        }
+    }
     if (!weather::current().active())
         return true;
     const Mat4& eye = *static_cast<const Mat4*>(getCameraTransformation());

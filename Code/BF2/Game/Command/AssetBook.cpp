@@ -273,7 +273,7 @@ void AssetBook::made(const std::string& owner, const std::string& type, const st
     const std::string id = found->kind < KindStrike ? kKinds[found->kind] : name;
     if (found->kind >= KindStrike)
     {
-        if (!isName(id, 40) || sheet(id))
+        if (!isName(id, link::kAssetName) || sheet(id))
             m_wrong.push_back(where + owner + ": left out, for its name is one of the game or longer than 40 letters");
         else if (m_all.size() >= static_cast<std::size_t>(kMostAssets))
             m_wrong.push_back(where + owner + ": left out, for there are " + std::to_string(kMostAssets) + " already");
@@ -895,7 +895,7 @@ bool readTold(const std::string& line, AssetSheet& sheet)
     const std::vector<std::string> fields = fieldsOf(line);
     AssetSheet one;
     float kind = 0.0f, flags = 0.0f;
-    if (fields.size() < 16 || fields.back() != "." || !isName(fields[0], 40) || !number(fields[1], kind) || kind < 0.0f || kind >= kAssetKinds || !number(fields[2], flags) || flags < 0.0f || flags > 11.0f
+    if (fields.size() < 16 || fields.back() != "." || !isName(fields[0], link::kAssetName) || !number(fields[1], kind) || kind < 0.0f || kind >= kAssetKinds || !number(fields[2], flags) || flags < 0.0f || flags > 11.0f
         || !number(fields[3], one.radius) || !number(fields[4], one.delay) || !number(fields[5], one.order) || !number(fields[6], one.duration)
         || !number(fields[7], one.reloadTime) || !number(fields[12], one.follow) || !number(fields[13], one.speed))
         return false;

@@ -274,6 +274,9 @@ LRESULT CALLBACK Window::wndProc(HWND hwnd, UINT message, WPARAM wParam, LPARAM 
             }
             if (wParam == SC_SCREENSAVE || wParam == SC_MONITORPOWER)     // 0xF140, 0xF170
                 goto dispatch;                      // swallowed
+            // [CHOSEN, not recovered] docs/retail-fixes.md: Alt by itself. Windows would wait for a choice from the menu of the window, and the game with it.
+            if ((wParam & 0xFFF0) == SC_KEYMENU && lParam != ' ')
+                goto dispatch;
             break;
 
         default:

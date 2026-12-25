@@ -14,6 +14,8 @@ namespace weaponrays {
 // On the server: that key went down. It keeps whether his kit shines (KitContents.h), and tells the others with what is in that (KitContentsEvent.h).
 void pressed(world::IPlayer& player);
 void levelBegins();
+// Something shines from the weapon in his hands that one sees as it is, or, with `infrared`, only through goggles.
+bool shining(world::IPlayer& player, bool infrared);
 
 #if !DEDICATED
 // Before each picture, once its camera stands. `projection`: of the last picture, for how wide this one is.

@@ -127,6 +127,7 @@ ReachRule s_reach;                                  // openbf2.command.range, li
 Side s_sides[kTeams];
 std::map<int, Reader> s_readers;
 std::deque<PlayerOrder> s_orders;
+std::deque<Pointed> s_points;
 std::set<int> s_kept;
 std::map<int, std::string> s_wishes[kTeams];        // by squad: the vehicle that its leader would like
 TeamState s_states[kTeams];
@@ -934,6 +935,15 @@ public:
             squads()->setIsAccepted(team, squad, false, static_cast<OrderType>(0), static_cast<SquadOrderType>(5), false);
     }
 
+    virtual bool nextPoint(Pointed& pointed)
+    {
+        if (s_points.empty())
+            return false;
+        pointed = s_points.front();
+        s_points.pop_front();
+        return true;
+    }
+
     virtual bool nextOrder(PlayerOrder& order)
     {
         if (s_orders.empty())
@@ -1364,6 +1374,12 @@ void hasJoined(int team, int squad, int player)
 {
     if (serves() && squad > 0 && !isPlayer(playerOf(player)))
         s_kept.erase(player);               // whoever wanted him to stay was his leader somewhere else
+}
+
+void pointedAt(int team, int squad, const Vec3& at, int kind)
+{
+    if (s_points.size() < 32)
+        s_points.push_back(Pointed{ team, squad, at, kind });
 }
 
 void called(int bot)

@@ -464,6 +464,7 @@ void  textureManagerSetEnabledMipClassValues(int value);
 void  textureManagerSetMipClassValue(int index, int value);
 // sub_10018550 - create a code-made 2D texture (depth 1) through the normal create path; `existing`
 // non-null re-creates into that wrapper (the onDeviceReset arm).
+EngineTexture* textureManagerFindLoaded(const std::string& name);       // [CHOSEN, not recovered] docs/hud-extended.md: null when it is not loaded; no reference
 void* textureManagerCreateEmpty(unsigned int w, unsigned int h, unsigned int format,
                                 unsigned int mips, unsigned int usage, void* existing);
 void* textureManagerCreateCube(unsigned int side, unsigned int format,
@@ -693,6 +694,7 @@ unsigned int       rendererRaPath();                    // +0x6CC, the RAPATH sh
 void*              rendererFrameTimer();                // +0x5DC, the 48-byte QPC frame timer
 double             rendererPostTime();                  // PE 0x100286E0, the frame timer's seconds
 IDirect3DSurface9* rendererBackBufferSurface();         // +0x76C, the device back buffer reference
+bool rendererInSecondView();                            // [CHOSEN, not recovered] docs/screens.md: what is drawn now is seen by a camera, not by the player
 void rendererPlainCopies();                             // [CHOSEN, not recovered] BF2Render.cpp, docs/steady-image.md, "Fine colours"
 IDirect3DSurface9* rendererDepthStencilSurface();       // +0x770, the depth-stencil reference
 // The render-path target texture at retail `retailOffset` (+0x778..+0x7D4).

@@ -174,6 +174,47 @@ video.antialiasing=16Samples | 16×
 screen.fitHud | Interface au format de l'écran | Pour un mod dont l'interface en jeu est faite pour un seul format, comme le 21:9 : elle garde ses proportions et reste aux bords en 16:9, 16:10 ou 32:9.
 screen.fitHud=0 | Non
 screen.fitHud=1 | Oui
+hud.zone | Largeur de l'interface en jeu | Sur un écran large, garde l'interface plus près du centre, comme sur un écran moins large. Vaut pour tous les mods. Un viseur ou un masque couvre toujours tout l'écran.
+hud.zone=0 | Tout l'écran
+hud.zone=2.3333 | Comme en 21:9
+hud.zone=1.7778 | Comme en 16:9
+hud.zone=1.3333 | Comme en 4:3
+hud.size | Taille de l'interface en jeu | Vaut pour tous les mods : ce qui se trouve dans un coin de l'écran grandit ou rapetisse. Le viseur et ce qui est au centre ne changent pas.
+hud.size.unit | %%
+hud.opacity | Opacité de l'interface en jeu | Vaut pour tous les mods.
+hud.opacity.unit | %%
+hud.colours | Couleurs de l'interface en jeu | Vaut pour tous les mods : écarte les couleurs que certains yeux confondent.
+hud.colours=usual | Celles du mod
+hud.colours=deutan | Pour qui confond le rouge et le vert
+hud.colours=tritan | Pour qui confond le bleu et le jaune
+hud.key.hide | Cacher toute l'interface | Une touche qui enlève toute l'interface de l'écran, et la rend.
+hud.key.mark | Repère rapide | Montre à l'escouade, bots compris, l'endroit que vous regardez. Deux fois de suite : danger. Seulement si le serveur le permet.
+hud.key.page | Page suivante de l'interface | Quand le mod donne plusieurs pages à son interface.
+hud.motion | Secousses de l'interface | Quand le mod fait trembler ou bouger son interface. Un brouillage ennemi reste toujours visible.
+hud.motion=full | Comme le mod les veut
+hud.motion=less | Légères
+hud.motion=none | Aucune
+hud.key.turn | Tourner l'arme vers le contact | Sur un véhicule qui a un radar : l'arme du poste va vers le contact que vous regardez, à sa vitesse, sans tirer. Bouger la souris la rend.
+vision.key.next | Vision suivante | Jour, nuit, chaleur : ce que l'arme ou le véhicule sait montrer, l'un après l'autre.
+vision.key.1 | Vision 1 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.2 | Vision 2 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.3 | Vision 3 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.4 | Vision 4 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.5 | Vision 5 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.6 | Vision 6 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.7 | Vision 7 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.8 | Vision 8 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.9 | Vision 9 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+hud.relief | Relief de l'interface | Quand le mod pose son interface sur une visière bombée qui suit la tête avec un léger retard.
+hud.relief=1 | Comme le mod le veut
+hud.relief=0 | À plat
+screens.live | Écrans du décor | Les écrans d'une carte ou d'un véhicule qui montrent ce que voit une caméra. Seulement avec un mod qui en a.
+screens.live=auto | Selon le préréglage
+screens.live=full | En direct
+screens.live=half | En direct, deux fois moins d'images
+screens.live=still | Une image toutes les cinq secondes
+hud.volume | Volume de l'interface en jeu | Les sons que le mod donne à son interface : alertes, touches, boutons. À part des autres volumes.
+hud.volume.unit | %%
 screen.wantedRate | Cadence visée | Sous cette cadence, le jeu réduit de lui-même la portée des ombres, leur mise à jour au loin et la distance des modèles détaillés, puis les remonte. Jamais la distance de vue ni l'herbe.
 screen.wantedRate=0 | Aucune
 screen.wantedRate.unit | # i/s
@@ -931,8 +972,8 @@ order.toMeans | demandes
 group.combat | COMBAT
 group.command | SUR LA PAGE DU COMMANDANT
 field.hits | Dégâts que vous faites | Un petit nombre au-dessus de celui que vous touchez. Le serveur peut l'interdire.
-field.hits=total | Un nombre qui monte
-field.hits=each | Un par tir
+field.hits=total | Cumulés
+field.hits=each | Par tir
 field.hits=never | Jamais
 field.hitHead | Tir à la tête en couleur | Le nombre d'un tir à la tête est plus grand et d'une autre couleur.
 field.hurt | Dégâts que vous recevez | Le morceau de vie perdu reste rouge un instant sur votre barre, avec le nombre à côté.
@@ -1703,6 +1744,11 @@ rule.kits1 | Objets de la même classe
 rule.kits2 | Objets de la même armée
 rule.kits3 | Tous les objets de la carte
 rule.idleLeader | Chef inactif remplacé après
+rule.marks | Repères de l'escouade
+rule.marks.about | Une touche montre un endroit à son escouade, bots compris, pendant autant de secondes. Deux fois de suite : danger.
+rule.marks0 | Aucun
+rule.missiles | Alerte missile
+rule.missiles.about | L'équipage qu'un missile poursuit sait d'où il vient et à quelle distance il est.
 rule.never | Jamais
 rule.realistic | Mode réaliste
 rule.realistic.about | Aucune marque quand un tir touche, pas de vue extérieure des véhicules, pas de caméra libre.
@@ -1742,7 +1788,7 @@ group.distance | DISTANCES ET DÉTAILS
 group.light | LUMIÈRE ET EFFETS
 group.pictures | IMAGES DES CARTES
 group.entering | FIN DE CHARGEMENT
-group.hud | FORMAT
+group.hud | INTERFACE EN JEU
 group.map | MINICARTE ET FONDS
 group.keyboard | CLAVIER
 group.colours | COULEURS

@@ -20,6 +20,8 @@
 #include "../IO/File/FileManager.h"
 #include "Font.h"
 #include "HudWidescreen.h"
+#include "HudExtended/HudPictures.h"
+#include "HudExtended/HudQuad.h"
 #include <cstdlib>
 #include <cstring>
 #include <new>
@@ -188,14 +190,23 @@ void Ref2System::sizeChanged(const float* oldSize, const float* newSize)
         m_renderHeight = newSize[1];
     }
 }
+namespace {
+// [CHOSEN, not recovered] GeomMisc/MenuRend/HudScreenFit.h
+geom::screenfit::Plain* plainQuads()
+{
+    geom::IQuadDrawer* const drawer = static_cast<geom::IQuadDrawer*>(classManager->getSingleton(std::string("QuadDrawer")));
+    return drawer ? static_cast<geom::screenfit::Plain*>(drawer->queryInterface(geom::screenfit::kPlainQuery)) : nullptr;
+}
+}
 void Ref2System::refreshHudLayout()
 {
     // [CHOSEN, not recovered] Issue #33: sample the active pixel viewport before HUD input/layout.
-    if (hud::widescreen::enabled(this)) {
+    if (hud::widescreen::attached(this)) {
         dx9rend::IRenderView* view = static_cast<dx9rend::IRenderer*>(m_renderer)->getRenderView();
         if (view) {
             const float* viewport = view->getViewport();
-            hud::widescreen::updateViewport(this, viewport[2], viewport[3]);
+            const geom::screenfit::Plain* const plain = plainQuads();
+            hud::widescreen::updateViewport(this, viewport[2], viewport[3], plain ? plain->zone : 0.0f, plain && plain->read > 0.0f);
         }
         static_cast<dx9rend::IRenderView*>(m_renderView)->setOrthoWidth(hud::widescreen::width(this));
     }
@@ -367,6 +378,9 @@ bool Ref2System::drawTexture(meme::TextureHandle texture, meme::Quad* request)
 {
     if (texture) {
         geom::IMemeTexture* object = reinterpret_cast<geom::IMemeTexture*>(texture);
+        float piece[4];
+        if (hud::extended::pieceOf(*request, piece))    // [CHOSEN, not recovered] docs/hud-extended.md: no quad of 2005 has one
+            return object->drawUV(request, piece[0], piece[1], piece[2], piece[3]);
         return object->drawOther(object, request);
     }
     if (m_field054) {
@@ -378,6 +392,11 @@ bool Ref2System::drawTexture(meme::TextureHandle texture, meme::Quad* request)
 // BF2.exe 0x007AD240
 meme::TextureHandle Ref2System::loadTexture(const char* name, bool menuPath)
 {
+    const std::string instead = hud::extended::pictureInstead(name);    // [CHOSEN, not recovered] docs/hud-extended.md, setGameTexture: empty without a line of the mod
+    if (!instead.empty()) {
+        name = instead.c_str();
+        menuPath = true;
+    }
     geom::IMemeTexture* texture = m_textureList;
     while (texture) {
         if (!_stricmp(texture->getName(), name)) break;
@@ -391,6 +410,16 @@ meme::TextureHandle Ref2System::loadTexture(const char* name, bool menuPath)
         m_textureList = texture;
     }
     return reinterpret_cast<meme::TextureHandle>(texture);
+}
+// [CHOSEN, not recovered] docs/hud-extended.md, setGameTexture: whoever holds the handle of a picture that is loaded already keeps it, and sees the other file.
+void Ref2System::showInstead()
+{
+    for (geom::IMemeTexture* texture = m_textureList; texture; texture = static_cast<geom::IMemeTexture*>(texture->getUserObject())) {
+        const std::string file = hud::extended::pictureInstead(texture->getName());
+        if (file.empty() || !_stricmp(texture->getName(), file.c_str())) continue;
+        texture->releaseTexture();
+        texture->setTexture(file.c_str(), "Menu/HUD/Texture/", m_textureFlags);
+    }
 }
 // BF2.exe 0x007AD1D0
 void Ref2System::releaseTexture(meme::TextureHandle handle)
@@ -434,6 +463,8 @@ void Ref2System::prepareRenderView()
     static_cast<dx9rend::IRenderView*>(m_renderView)->setNearPlane(0.01f);
     static_cast<dx9rend::IRenderView*>(m_renderView)->setFarPlane(1.0f);
     static_cast<dx9rend::IRenderView*>(m_renderView)->setOrthoWidth(hud::widescreen::width(this));
+    if (geom::screenfit::Plain* const plain = plainQuads())    // [CHOSEN, not recovered] openbf2.hud.zone
+        plain->wide = hud::widescreen::spread(this);
     static_cast<dx9rend::IRenderView*>(m_renderView)->setOrthoHeight(600.0f);
     m_previousRenderView = static_cast<dx9rend::IRenderer*>(m_renderer)->getRenderView();
 }
@@ -543,6 +574,33 @@ bool Ref2System::placeGroup(meme::Node* group, const float* screen, meme::Rect& 
     scale = across < down ? across : down;
     bounds = meme::Rect{ (screen[0] * unitsX - 0.5f * width) / scale - area.x, (screen[1] * unitsY - 0.5f * height) / scale - area.y, m_width, m_height, 0.0f };
     return scale > 0.01f;
+}
+
+void Ref2System::paintDots(meme::Node* group, int width, int height)
+{
+    dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(m_renderView);
+    geom::IQuadDrawer* const drawer = static_cast<geom::IQuadDrawer*>(classManager->getSingleton(std::string("QuadDrawer")));
+    geom::screenfit::Plain* const plain = static_cast<geom::screenfit::Plain*>(drawer->queryInterface(geom::screenfit::kPlainQuery));
+    prepareRenderView();
+    view->setOrthoWidth(width * (plain ? plain->squeeze : 1.0f));
+    view->setOrthoHeight(static_cast<float>(height));
+    prepareViewMatrix();
+    static_cast<dx9rend::IRenderer*>(m_renderer)->setRenderView(m_renderView);
+    if (plain)
+        plain->on = true;
+    drawer->beginFrame();
+    drawer->resetState();
+    {
+        const Unlinked alone(group);
+        const meme::Rect bounds = { -0.5f * width, -0.5f * height, m_width, m_height, 0.0f };
+        meme::RenderContext context = { nullptr, nullptr, 0, 1, 0, 1, 1 };       // as System::paint
+        group->paint(this, &m_interactionState, &bounds, nullptr, &context);
+    }
+    endPaint();
+    if (plain)
+        plain->on = false;
+    view->setOrthoWidth(hud::widescreen::width(this));
+    view->setOrthoHeight(600.0f);
 }
 
 bool Ref2System::paintGroup(meme::Node* group, const float* screen)

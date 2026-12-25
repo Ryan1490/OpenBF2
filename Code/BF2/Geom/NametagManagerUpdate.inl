@@ -130,6 +130,17 @@ private:
 } // anonymous namespace
 
 
+// [CHOSEN, not recovered] docs/hud-extended.md, setNametagShowIf: a HUD that has flags and names of its own keeps those of the game away.
+static bool isHiddenForHud(const NametagItem* item)
+{
+    if (!g_nametagsHidden)
+        return false;
+    const bool flag = item->m_type == TTObject && item->m_icon >= kIconControlPoint && item->m_icon <= kIconControlPointBase + 2;
+    const unsigned int sign = item->m_type == TTPlayer ? kSignPlayers : item->m_type == TTOrder ? kSignOrders : flag ? kSignFlags : kSignThings;
+    return (g_nametagsHidden & sign) != 0;
+}
+
+
 // PE 0x10130360: advances tag selection, positions, fade and text while buffering is enabled.
 // Requires the Game singleton; crosshair refresh and item updates share the same due timestamp.
 // The retail phase product is a float store whose st0 stays double; [CHOSEN, not recovered] the
@@ -236,7 +247,7 @@ void NametagManager::update()
         // the slot's transformation
         const double fade = item->m_fade.m_value;                            // [ebp-10h]
         const bool arrowModeBefore = item->m_arrowMode;                      // [ebp-1]
-        if (fade > 0.01 && (item->m_flags & NIF_Visible))                    // dbl_1021D000
+        if (fade > 0.01 && (item->m_flags & NIF_Visible) && !isHiddenForHud(item))   // dbl_1021D000; [CHOSEN, not recovered] the last arm
         {
             const Vec4 screen = projectToScreen(item->m_worldPosition, item);   // by value
             float* const transformation = m_transformations[item->m_type] + item->m_slot * 4;

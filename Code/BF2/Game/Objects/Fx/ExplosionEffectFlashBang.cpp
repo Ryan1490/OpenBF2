@@ -7,6 +7,7 @@
 #endif
 #include "PersistentExplosionEffectManager.h"
 #include "../IPlayer.h"
+#include "../../Vision/VisionEngine.h"
 #include "../ICameraObject.h"
 #include "../IObjectTemplate.h"
 #include "../Game/PlayerControlObject.h"
@@ -19,6 +20,7 @@
 #include "../../Main/BF2ClientSeams.h"
 #endif
 #include <cfloat>
+#include <algorithm>
 #include <cmath>
 #include "../../../Platform/X87Compat.h"
 
@@ -221,6 +223,9 @@ void CExplosionEffectFlashBang::handleImmediateEffect(
 #endif
     float radius = projectile->getExplosionRadius();
     if (player->getNightVision()) radius = projectile->getFlashbangRadiusWithNightVision();
+#if !DEDICATED
+    else if (vision::amplifies()) radius = (std::max)(radius, projectile->getFlashbangRadiusWithNightVision());     // [CHOSEN, not recovered] docs/visions.md
+#endif
     const float radiusSquared = radius * radius;
     if (!(distanceSquared < radiusSquared)) return;
     owner = this;

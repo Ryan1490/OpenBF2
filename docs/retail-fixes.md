@@ -3676,3 +3676,65 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Client; all platforms.
 - **Retail servers:** They never send such an event.
 - **Source:** `Code/BF2/Game/GameEvents/`
+
+### A ">" between quotes redirects nothing
+
+- **Retail:** The console looks for the first `>` of a line that has a blank before it (`BF2.exe` `0x69ECF7`), and sends what the line answers to the
+  file or variable behind it. It looks between quotes as well: `hudBuilder.setNodeShowIf "Speed > 10"` would be cut after `Speed`.
+- **OpenBF2:** A `>` between two quotes is a letter like any other. `->` and `>` outside of quotes are as before.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/IO/Console/Console.cpp`
+
+### A fault in a HUD file does not end the game
+
+- **Retail:** Every complaint of `hudBuilder` is a message of the type error, and one of those ends the process: a part that is there twice, a parent
+  that does not exist, a variable with a letter too few (`Failed setting variable (PrimaryAmo) on node: ...`, 98 places in `Bf2HudBuilder.cpp`).
+  When the part of a `create` line could not be made, the lines after it would have been about the one before it. The listing of a group with `*`
+  is made of such messages too.
+- **OpenBF2:** The line is left out and the game goes on. `OpenBF2.log` has the file, the line, the shipped message and, for a variable, the name
+  that looks like it. A variable that does not exist stands at nothing: a condition on it is false, a number 0, words empty. The lines after a
+  part that could not be made are about no part. In `setNodeLogicShowVariable` an unknown name leaves the condition as it was, as shipped.
+- **Seen:** With a HUD of Aix_Extended that has each of these mistakes; its own seven misspelt names, which the shipped command ignores without
+  a word, are in the log now.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Menu/Bf2HudBuilder.cpp`, `Code/BF2/Menu/HudExtended/HudExtended.cpp`
+
+### A text without a font does not end the game
+
+- **Retail:** A text of the HUD that no `setTextNodeStyle` was about, or one with a font that does not exist, is drawn with the style that the System
+  has for such a case, and that one has no font. Two things go wrong. `Style::prepareFont` (`BF2.exe` `0x00838610`) reads the name of the font without
+  asking whether there is one, and so do the box to type in and the list. And the constructor (`BF2.exe` `0x00838CD0`) gives the font of the shadow no
+  value at all: `Style::drawText` draws a shadow with whatever the memory held before. The game ends at the first picture that has the text. Everything
+  else that is handed no font takes the first one that has been loaded.
+- **OpenBF2:** These three do as the rest, and a style begins without a shadow: the text is drawn in the first font there is, as far as
+  that one has its letters. `OpenBF2.log` names the line of the font that was not found.
+- **Seen:** By the HUD space of the editor, with a font whose name was misspelt; then in a match, with a file that has one text of each kind.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/External/BFMeme/Style.cpp`, `Code/BF2/Menu/BfEditNode.cpp`, `Code/BF2/Menu/BfNewListBoxNode.cpp`
+
+### An object with armour and without network info
+
+- **Retail:** `ArmorGLComp::checkIfSpectacularHit` (`0x0821C7F0` in the Linux server) reads the network id of the object that is hit without
+  asking whether it has one (slot 54 of the object). An object of a mod with `createComponent Armor` and without `setNetworkableInfo` ends the
+  game as soon as a player, or a bot, hits it or something explodes beside it.
+- **OpenBF2:** Such a hit is never a spectacular one. The object takes its damage like any other; without network info only the server knows of it,
+  so a mod should still write `ObjectTemplate.setNetworkableInfo BasicInfo`, as the barrels and bridges of the base game do.
+- **Seen:** A crate with armour in a level of Aix_Extended ended two games of two, both at the first explosion near it.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Objects/GameLogicComp/ArmorGLComp.cpp`
+
+### Alt by itself does not stop a game in a window
+
+- **Retail:** `Window::wndProc` (`BF2.exe` `0x0058DF40`) keeps back `WM_SYSKEYDOWN` of F10, and `WM_SYSCOMMAND` of the screen saver and of the
+  monitor. Everything else goes to `DefWindowProcA`, so with the game in a window Alt by itself, pressed and let go, becomes `SC_KEYMENU`: Windows
+  waits for a choice from the menu of the window, and nothing of the game goes on until the next key or click.
+- **OpenBF2:** `SC_KEYMENU` is kept back as well, but for Alt and the space bar, which still opens the menu of the window. The input script sends
+  F10 as a keyboard does (`WM_SYSKEYDOWN`).
+- **Seen:** A game in a window that stood still for two minutes, its main thread within `WM_SYSCOMMAND` in `DefWindowProcA`.
+- **Applies to:** Client; Windows.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Main/BF2Window.cpp`, `Code/BF2/Platform/Windows/WinInputScript.cpp`

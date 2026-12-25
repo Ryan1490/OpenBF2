@@ -74,6 +74,8 @@ public:
     virtual int runBrainFiles() = 0;
     // [CHOSEN, not recovered] docs/bot-brain.md: in coop too, this side shoots as well as its level says.
     virtual void setBotsAimByLevel(int side, bool on) = 0;
+    // [CHOSEN, not recovered] docs/visions.md: what he holds, or the seat that he has, shows warmth, and smoke does not hide it.
+    virtual bool seesThroughSmoke(IAIPlayer* player, const Vec3& from, const Vec3& to) = 0;
 };
 
 class BFGameEffector : public IAIGameEffector
@@ -108,6 +110,7 @@ public:
     virtual void setBotFireTarget(IAIPlayer* player, world::IObject* target);
     virtual int runBrainFiles();
     virtual void setBotsAimByLevel(int side, bool on);
+    virtual bool seesThroughSmoke(IAIPlayer* player, const Vec3& from, const Vec3& to);
 
 private:
     // [TEMP] [CHOSEN, not recovered] Only the queue fixture defines this friend;
