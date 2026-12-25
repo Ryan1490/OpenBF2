@@ -90,6 +90,7 @@ void serverHandleHello(int connectionId, const void* payload)
     peer.announcedCapabilities = serverCapabilities();
     sendHandshake(static_cast<unsigned int>(connectionId), MSG_WELCOME, peer.announcedCapabilities, false);
     world::functional::forgetPlayer(connectionId);    // his game starts from nothing: the damaged vehicles around him tell him again
+    coverpose::forgetPeer(connectionId);
 }
 
 // The server's category 7 listener. Only MSG_HELLO is meant for it; everything else is ignored.
@@ -173,6 +174,7 @@ void serverForgetConnection(int connectionId)
 {
     peers().erase(connectionId);
     world::functional::forgetPlayer(connectionId);    // the next one gets this number
+    coverpose::forgetPeer(connectionId);
 }
 
 unsigned int serverClientCapabilities(int connectionId)

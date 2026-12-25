@@ -6,6 +6,7 @@
 #include <cstring>
 #include <list>
 #include <map>
+#include <set>
 
 #include "CoverRig.h"
 #include "../../Common/OpenBF2Channel.h"
@@ -52,16 +53,38 @@ std::vector<Told>& waiting()
     return told;
 }
 
+std::set<int>& knowing()                    // the connections that have been told all there was when they came
+{
+    static std::set<int>* const known = new std::set<int>;
+    return *known;
+}
+
+void sendTo(int connectionId, const std::vector<Told>& told)
+{
+    for (std::size_t from = 0; from < told.size(); from += kPosesAtOnce)
+    {
+        unsigned char message[52];
+        openbf2_channel::serverSendCoverPoses(connectionId, message, writePoses(told, from, message));
+    }
+}
+
 void send()
 {
     std::vector<Told>& told = waiting();
-    const std::vector<int> peers = told.empty() ? std::vector<int>() : openbf2_channel::serverPeers(openbf2_channel::CAP_COVER_POSE);
-    for (std::size_t from = 0; !peers.empty() && from < told.size(); from += kPosesAtOnce)
+    const std::vector<int> peers = openbf2_channel::serverPeers(openbf2_channel::CAP_COVER_POSE);
+    for (std::size_t i = 0; i < peers.size(); ++i)
     {
-        unsigned char message[52];
-        const unsigned int size = writePoses(told, from, message);
-        for (std::size_t i = 0; i < peers.size(); ++i)
-            openbf2_channel::serverSendCoverPoses(peers[i], message, size);
+        if (knowing().insert(peers[i]).second)
+        {
+            // He comes in the middle of it: everybody who stands at a wall already, with what has changed just now.
+            std::vector<Told> everybody;
+            for (std::map<int, Kept>::const_iterator it = all().begin(); it != all().end(); ++it)
+                if ((it->second.told.bits & 1) || it->second.told.lean != 0)
+                    everybody.push_back(it->second.told);
+            sendTo(peers[i], everybody);
+        }
+        else
+            sendTo(peers[i], told);
     }
     told.clear();
 }
@@ -217,17 +240,15 @@ void set(int playerId, const Pose& pose)
     waiting().push_back(now);
 }
 
-void forget(int playerId)
-{
-    const std::map<int, Kept>::iterator has = all().find(playerId);
-    if (has != all().end())
-        has->second.wanted = Pose();
-}
+void forgetPeer(int connectionId) { knowing().erase(connectionId); }
+
+void forget(int playerId) { all().erase(playerId); }
 
 void forgetAll()
 {
     all().clear();
     waiting().clear();
+    knowing().clear();
 }
 
 void receive(const void* payload)

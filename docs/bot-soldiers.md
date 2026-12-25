@@ -100,7 +100,8 @@ empty magazine his body stays where it is and his hands do what his weapon has f
   when he comes to the wall.
 - **Leaning.** His hips go to the side, his back bends, his feet stay. The camera of the soldier goes with him, so he sees, aims and is
   hit where one sees him.
-- **Over the network.** The server tells the clients that know it (`CAP_COVER_POSE`, five bytes when something changes). The skeleton that
+- **Over the network.** The server tells the clients that know it (`CAP_COVER_POSE`, five bytes when something changes, and all of it to one who comes
+  in the middle of a round). The skeleton that
   is seen is the one rounds hit, so the server poses it as well: with a player about whose game does not show the pose, nobody takes
   one, and nobody leans. Players do not take it: they decide themselves where they stand.
 

@@ -29,6 +29,7 @@ using TeamBalanceReal = long double;
 #include "../../IO/Console/IConsoleSaveable.h"
 #include "../../Game/MatchRulesEngine.h"    // [CHOSEN, not recovered]
 #include "../../Game/Objects/IPlayer.h"   // getIsConnected / getIsAIPlayer - getNumberOfAliveHumanPlayers
+#include "../../Game/Objects/Game/CoverPose.h"       // [CHOSEN, not recovered] docs/bot-soldiers.md
 #include "../../Game/GameLogic/Player.h"  // the concrete class - updatePlayers downcasts to it
 #include "../../Game/Objects/Fx/PersistentExplosionEffectManager.h"   // the singleton this ctor builds
 #include "../../Game/SingletonServer.h"   // player add/rename/remove notifications
@@ -489,6 +490,8 @@ void PlayerManager::removePlayer(IPlayer* player)
     std::map<int, IPlayer*>::iterator byId = m_playersById.find(id);
     if (byId != m_playersById.end())
         m_playersById.erase(byId);
+
+    coverpose::forget(id);                                           // [CHOSEN, not recovered] the next one gets this number
 
     setActivePlayer(0);
 

@@ -16,13 +16,17 @@ namespace coverpose {
 // ---- server: from the AI
 
 void set(int playerId, const Pose& pose);
-void forget(int playerId);                  // he dies, he leaves
-void forgetAll();                           // a new map
+void forgetPeer(int connectionId);          // the next one with this number knows nothing yet
 bool seenByAll();                           // nobody plays who would not see it
 
 // ---- client: from the server, OpenBF2Channel.h
 
 void receive(const void* payload);
+
+// ---- both
+
+void forget(int playerId);                  // he has left: the next one gets this number
+void forgetAll();
 
 // ---- the soldier
 
