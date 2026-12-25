@@ -80,6 +80,9 @@ void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data
         if (localId != eventValue<int>(data)) return;
         const int pending = m_field11c->m_pendingTeam;
         const int team = eventValue<int>(data, 4);
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names": the
+        // tables below have a place for each team, 0 for none.
+        if (team < -1 || team > 2) return;
         if (gameLogic && gameLogic->getGameStatus() == 1 && local->getIsAlive())
             m_field11c->m_field005 = true;
         const int displayed = team == -1 ? local->getTeam() : team;

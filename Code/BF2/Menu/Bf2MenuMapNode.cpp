@@ -243,6 +243,7 @@ void Bf2MenuMapNode::setSquadRequestType(int squad, int type)
         for (int i = 0; i != 10; ++i) m_squadRequestTypes[i] = 0;
         return;
     }
+    if (squad > 9) return;       // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names": ten squads
     m_squadRequestTypes[squad] = type;
 }
 // +F4, 77A8D0 (29 B). (D2). The reader: negative -> [0], above 10 -> [10].

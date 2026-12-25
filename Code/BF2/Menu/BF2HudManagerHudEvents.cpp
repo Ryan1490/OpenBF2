@@ -242,6 +242,7 @@ void BF2HudManager::handleHudEvent(unsigned int id, EventNode*, void* data)
         const int squad = eventValue<int>(data);
         if (squad && local) {
             ISquadInfo* info = static_cast<ISquadManager*>(squadManager)->getSquadInfo(local->getTeam(), squad);
+            if (!info) return;   // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names": no such squad
             addServerChat(replaceWideTokenFromString(replaceWideInputKeys(getLocalizedString(
                 "HUD_HUD_SQUAD_EXISTS")), "#SQUADNAME#", info->getSquadName().c_str()), 0);
             g_bfSound->playSound("warning");

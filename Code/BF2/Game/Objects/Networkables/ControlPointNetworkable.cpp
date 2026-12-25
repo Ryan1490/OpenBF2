@@ -260,7 +260,9 @@ void ControlPointNetworkable::setNetUpdate(io::BitStream& stream, float /*update
     if (mask)
     {
         world::ControlPoint* cp = m_controlPoint;
-        if (mask & 0x01) cp->setTeam(static_cast<unsigned int>(rec.team));       // vcall +0x19C
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names": the packet holds -7 to 7.
+        if ((mask & 0x01) && rec.team >= -1 && rec.team <= 2)
+            cp->setTeam(static_cast<unsigned int>(rec.team));                    // vcall +0x19C
         if (mask & 0x02) cp->m_isNeutral = rec.bool158;                             // +0x158 raw
         if (mask & 0x04)
         {
