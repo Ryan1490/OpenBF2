@@ -1,6 +1,7 @@
 #include "ArtilleryEvent.h"
 
 #include "../Objects/IObject.h"                  // queryInterface, handleMessage (slot 65 = +0x104)
+#include "../Objects/IObjectTemplate.h"          // getClassID
 #include "../Objects/Game/ArtilleryHandler.h"
 #include "../Objects/Weapons/GenericFireArm.h"
 #include "../../Core/Debug.h"                    // executeClient's abort site
@@ -83,8 +84,12 @@ void ArtilleryEvent::executeClient()
     // getWeapons(0) returns a vector-like; the first word is `begin`, and element zero is the gun.
     world::IObject* const* const* weapons =
         static_cast<world::IObject* const* const*>(pco->getWeapons(0));        // +0x74
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names". Not every seat has a
+    // weapon (`begin` is `end` then), nor is every weapon a gun.
+    if (weapons[0] == weapons[1])
+        return;
     world::IObject* weaponObject = (*weapons)[0];
-    if (!weaponObject)
+    if (!weaponObject || weaponObject->getTemplate()->getClassID() != world::CID_GenericFireArmTemplate)
         return;
     world::GenericFireArm* weapon = static_cast<world::GenericFireArm*>(weaponObject);
 

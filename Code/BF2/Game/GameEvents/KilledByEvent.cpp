@@ -68,6 +68,8 @@ void KilledByEvent::executeClient()
     world::IArmorGLComp* armor = static_cast<world::IArmorGLComp*>(
         world::object_detail::LayoutAccess::armorComponent(vehicle));             // +0x3C
 
+    if (!armor)                                                                   // [CHOSEN, not recovered] the template need not have one
+        return;
     armor->setLastHitBoneIndex(m_data.lastHitBoneIndex, true);                    // +0xB4
     armor->setLastHitDirection(m_data.lastHitDirection, true);                    // +0xBC
 }

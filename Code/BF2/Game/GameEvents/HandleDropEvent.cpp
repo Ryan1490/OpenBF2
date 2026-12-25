@@ -2,6 +2,7 @@
 
 #include "../IGameLogic.h"                       // gameLogic->handleDrop
 #include "../Objects/IObject.h"                  // setAbsolutePosition
+#include "../../Core/Ids.h"                      // IID_IItemContainerObject
 #include "../../IO/BitStream.h"                  // readBits / writeBits
 #include "../../IO/Network/NetworkManager.h"     // getObject
 #include "../../Scene/Object/PlayerManager.h"    // getPlayerFromId
@@ -39,6 +40,9 @@ void HandleDropEvent::executeClient()
     world::IPlayer* player  = world::playerManager->getPlayerFromId(m_playerId);   // +0x20
 
     if (!player || !kit || !vehicle)
+        return;
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names".
+    if (!vehicle->queryInterface(world::IID_IItemContainerObject))
         return;
 
     gameLogic->handleDrop(kit, player, vehicle, true);                             // +0xF0

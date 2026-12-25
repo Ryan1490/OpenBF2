@@ -1,7 +1,9 @@
 #include "HandlePickupEvent.h"
 
 #include "../IGameLogic.h"                       // gameLogic->handlePickup
+#include "../Objects/IObject.h"                  // queryInterface
 #include "../Objects/IPlayer.h"                  // getVehicle
+#include "../../Core/Ids.h"                      // IID_IItemContainerObject
 #include "../../IO/BitStream.h"                  // readBits / writeBits
 #include "../../IO/Network/NetworkManager.h"     // getObject
 #include "../../Scene/Object/PlayerManager.h"    // getPlayerFromId
@@ -38,6 +40,9 @@ void HandlePickupEvent::executeClient()
     world::IPlayer* player  = world::playerManager->getPlayerFromId(m_playerId);   // +0x20
 
     if (!player || !kit || !vehicle)
+        return;
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names".
+    if (!vehicle->queryInterface(world::IID_IItemContainerObject))
         return;
 
     if (!player->getVehicle())                                                     // +0x48

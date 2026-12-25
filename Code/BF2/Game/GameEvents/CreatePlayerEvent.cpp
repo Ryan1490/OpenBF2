@@ -107,6 +107,8 @@ bool CreatePlayerEvent::deSerialize(io::BitStream* stream)
     m_isAIPlayer = (isAIPlayer == 1);
 
     stream->readBits(m_playerName, 256);        // 32 bytes, no terminator - see above
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names".
+    m_playerName[sizeof(m_playerName) - 1] = '\0';
 
     if (!stream->hasError())
         return true;
@@ -211,7 +213,8 @@ void CreatePlayerEvent::executeClient()
         world::playerManager->setLocalHumanPlayer(player);   // again, as shipped
     }
 
-    player->setTeam(m_teamId, false);                    // +0xE4
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names": there are teams 0 to 2.
+    player->setTeam(m_teamId <= 2 ? m_teamId : 0, false);   // +0xE4
     player->setSpawnGroup(0);                            // +0x154
 
     io::INetworkable* const networkable =
