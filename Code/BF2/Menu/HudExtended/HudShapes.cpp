@@ -198,10 +198,10 @@ void Tape::draw(const meme::Rect& bounds)
     look.pixel = pixelSize();
     const meme::FontHandle letters = m_system->loadFont(font.c_str());
     const float            tall = letters ? m_system->getFontHeight(letters) : 0.0f;
-    const long long        first = static_cast<long long>(std::ceil((now - 0.5 * span) / small)), last = static_cast<long long>(std::floor((now + 0.5 * span) / small));
-    if (last - first > 400)
+    const double           first = std::ceil((now - 0.5 * span) / small), last = std::floor((now + 0.5 * span) / small);
+    if (std::fabs(first) > 1.0e15 || last - first > 400.0)          // beyond that a double does not know every whole number
         return;
-    for (long long i = first; i <= last; ++i)
+    for (long long i = static_cast<long long>(first); i <= static_cast<long long>(last); ++i)
     {
         const double at = (i * small - now) / span + 0.5, seen = std::max(0.0, std::min(1.0, 5.0 * std::min(at, 1.0 - at)));      // they come and go at the ends
         const bool   large = i % (std::max(0, between) + 1) == 0;
