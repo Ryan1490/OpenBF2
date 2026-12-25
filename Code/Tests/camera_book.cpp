@@ -117,6 +117,28 @@ int main()
     check(shownAt(1, 5.0f, 100.0) == 0 && shownAt(3, 5.0f, 0.0) == 0 && shownAt(3, 5.0f, 5.1) == 1 && shownAt(3, 5.0f, 14.9) == 2 && shownAt(3, 5.0f, 15.0) == 0 && shownAt(3, 0.0f, 9.0) == 0 && shownAt(3, 5.0f, -4.0) == 0, "one camera after the other");
     check(near(upFrom(90.0f, 1.0f), 1.570796f) && upFrom(90.0f, 16.0f / 9.0f) < 1.05f, "the field from top to foot");
 
+    // What can be destroyed is not the object that the level has placed: the game puts one of its own there.
+    Kept        kept;
+    Kept::One   first, second;
+    first.model = "Wall_Camera";
+    first.name = "Gate";
+    first.at[0] = 100.0f;
+    second.model = "wall_camera";
+    second.name = "Yard";
+    second.at[0] = 100.8f;
+    second.shows.push_back("Gate");
+    kept.keep(first);
+    kept.keep(second);
+    const float there[3] = { 100.1f, 0.0f, 0.0f }, beside[3] = { 100.7f, 0.0f, 0.0f }, away[3] = { 103.0f, 0.0f, 0.0f };
+    check(kept.find("wall_camera", there) && kept.find("wall_camera", there)->name == "Gate", "the name of a level goes to what the game puts in its place");
+    check(kept.find("WALL_CAMERA", beside) && kept.find("WALL_CAMERA", beside)->name == "Yard" && kept.find("wall_camera", beside)->shows.size() == 1, "to the nearest, with what it shows");
+    check(!kept.find("wall_camera", away) && !kept.find("lamp", there), "not to one farther than a metre or of another kind");
+    first.name = "Door";
+    kept.keep(first);
+    check(kept.find("wall_camera", there)->name == "Door", "the last word counts");
+    kept.clear();
+    check(!kept.find("wall_camera", there), "and nothing of the level before");
+
     std::printf("camera book: %d checks, %d failed\n", s_checks, s_failed);
     return s_failed ? 1 : 0;
 }

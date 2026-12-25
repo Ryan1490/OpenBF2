@@ -284,6 +284,31 @@ void cornersOf(const Display& display, const float object[16], float corners[4][
     }
 }
 
+void Kept::keep(const One& one)
+{
+    m_all.push_back(one);
+    m_all.back().model = small(one.model);
+}
+
+const Kept::One* Kept::find(const std::string& model, const float at[3]) const
+{
+    const std::string kind = small(model);
+    const One*        best = 0;
+    float             least = 1.0f;
+    for (const One& one : m_all)
+    {
+        if (one.model != kind)
+            continue;
+        const float x = one.at[0] - at[0], y = one.at[1] - at[1], z = one.at[2] - at[2], away = x * x + y * y + z * z;
+        if (away <= least)
+        {
+            least = away;
+            best = &one;
+        }
+    }
+    return best;
+}
+
 bool isBefore(const float corners[4][3], const float eye[3])
 {
     float across[3], down[3], to[3];

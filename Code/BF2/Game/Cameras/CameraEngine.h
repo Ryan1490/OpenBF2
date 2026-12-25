@@ -22,6 +22,7 @@ const unsigned int kAnswerBlock = 0x43414D42u;      // "CAMB", server to client:
 void says(const std::string& model, const std::string& line, const std::vector<std::string>& words);         // ObjectTemplate.camera.*, ObjectTemplate.screen.*
 void called(world::IObject& object, const std::string& name);                       // Object.cameraName, in the files of a level
 void shows(world::IObject& object, const std::vector<std::string>& names);          // Object.screenCameras
+void replaced(world::IObject& object);                                              // the game takes it away and puts one of its own there, which has these names then
 void levelEnds();
 void modAnew();                                     // its templates are read again
 

@@ -71,6 +71,7 @@ struct State
     CameraBook                                                      book;
     std::map<const world::IObject*, std::string>                    names;      // that a level has given
     std::map<const world::IObject*, std::vector<std::string> >      shown;
+    Kept                                                            kept;       // of those that the game has replaced
     std::vector<Stand>                                              stands;
     std::vector<Board>                                              boards;
     bool                                                            looked = false;
@@ -93,14 +94,18 @@ bool works(world::IObject* object)
 
 void take(world::IObject& object, const Model& model, std::vector<Stand>& stands, std::vector<Board>* boards)
 {
-    const auto named = s.names.find(&object);
+    const auto            named = s.names.find(&object);
+    const Vec3            at = object.getAbsolutePosition();
+    const float           place[3] = { at.x, at.y, at.z };
+    const Kept::One* const kept = s.kept.find(object.getTemplate()->getName(), place);
+    const std::string     called = named != s.names.end() ? named->second : kept ? kept->name : std::string();
     for (std::size_t i = 0; i < model.lenses.size(); ++i)
     {
         Stand one;
         one.object = object.getWeakPtr();
         one.lens = model.lenses[i];
-        if (named != s.names.end())
-            one.lens.name = model.lenses.size() == 1 ? named->second : named->second + "." + one.lens.name;
+        if (!called.empty())
+            one.lens.name = model.lenses.size() == 1 ? called : called + "." + one.lens.name;
         stands.push_back(one);
     }
     if (!boards)
@@ -113,6 +118,8 @@ void take(world::IObject& object, const Model& model, std::vector<Stand>& stands
         one.display = display;
         if (shows != s.shown.end())
             one.display.cameras = shows->second;
+        else if (kept && !kept->shows.empty())
+            one.display.cameras = kept->shows;
         boards->push_back(one);
     }
 }
@@ -429,6 +436,32 @@ void called(world::IObject& object, const std::string& name)
 void shows(world::IObject& object, const std::vector<std::string>& names)
 {
     s.shown[&object] = names;
+    s.looked = false;
+}
+
+void replaced(world::IObject& object)
+{
+    const auto name = s.names.find(&object);
+    const auto shows = s.shown.find(&object);
+    if (name == s.names.end() && shows == s.shown.end())
+        return;
+    const Vec3 at = object.getAbsolutePosition();
+    Kept::One  one;
+    one.model = object.getTemplate()->getName();
+    one.at[0] = at.x;
+    one.at[1] = at.y;
+    one.at[2] = at.z;
+    if (name != s.names.end())
+    {
+        one.name = name->second;
+        s.names.erase(name);
+    }
+    if (shows != s.shown.end())
+    {
+        one.shows = shows->second;
+        s.shown.erase(shows);
+    }
+    s.kept.keep(one);
     s.looked = false;
 }
 

@@ -102,6 +102,10 @@ For one display among several in the texture of a cockpit there is `setLayerNode
   ObjectTemplate.armor.canBeRepairedWhenWreck 1
   ObjectTemplate.armor.canBeDestroyed 0
   ```
+
+  A level places it like any other object, with `Object.cameraName` behind it. The game takes such objects away while it loads and puts its own there;
+  the names go with them. The class has to be `DestroyableObject`: a level may not place a `SimpleObject` with network info, the game ends with
+  *Networkable objects can't be created at this stage*.
 - A jammer of the other side ([command-assets.md](command-assets.md)) leaves little of the picture.
 - **The server decides.** A client asks for one camera at a time; it gets it when the player stands before a screen that shows it and his side may use it. The server then sends him what moves around that camera, as if
   he stood there, and stops when he walks away. Nothing else about the enemy goes over the network.

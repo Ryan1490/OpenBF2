@@ -9,6 +9,7 @@
 #include "../VoipClient/BF2VoipClient.h"   // bf2VoipClient (ds:0x9A4DA0)
 #include "../AudioSettings.h"              // loadVoiceMessages' englishOnlyVoices read (+0x90)
 #include "../GraphicsSettingsEngine.h"     // [CHOSEN, not recovered] docs/graphics-settings.md
+#include "../Cameras/CameraEngine.h"        // [CHOSEN, not recovered] docs/screens.md
 #include "../Main/BF2ClientSeams.h"        // g_audioSettings (ds:0x987384)
 #include "../Main/BF2.h"                   // loading-time message pump
 #include "../../Menu/IMenuLogic.h"
@@ -871,6 +872,7 @@ void GameLogic::convertOneDynamicObject(world::IObject* object, SpawnerTemplateM
                 spawnerObject->init();                                 // +0x20
             }
         }
+        cameras::replaced(*object);                                    // [CHOSEN, not recovered] docs/screens.md
         object->destroy(true);                                         // +0x34 - queued; swept after the walk
     }
     else if (object->getNetworkable()                                  // +0xD8

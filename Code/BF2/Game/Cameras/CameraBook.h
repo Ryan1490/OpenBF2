@@ -63,6 +63,25 @@ private:
 
 std::string small(const std::string& text);
 
+// What a level has said of objects that the game takes away and puts back as its own, as it does with everything that can be destroyed: found again by kind and place.
+class Kept
+{
+public:
+    struct One
+    {
+        std::string              model;
+        float                    at[3] = { 0.0f, 0.0f, 0.0f };
+        std::string              name;              // of its camera
+        std::vector<std::string> shows;             // on its screens
+    };
+    void       keep(const One& one);
+    const One* find(const std::string& model, const float at[3]) const;                    // the nearest within a metre
+    void       clear() { m_all.clear(); }
+
+private:
+    std::vector<One> m_all;
+};
+
 // Matrices as the engine has them: rows right, up, ahead, the place, each with a fourth number.
 void eyeOf(const Lens& lens, const float object[16], double seconds, float out[16]);
 bool isBefore(const float corners[4][3], const float eye[3]);           // its picture is on that side
