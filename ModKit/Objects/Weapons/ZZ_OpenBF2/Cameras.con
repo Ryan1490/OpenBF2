@@ -48,3 +48,13 @@ rem ObjectTemplate.camera.turn 180/-6/0
 rem ObjectTemplate.camera.field 90
 rem and in the HUD / et dans le HUD :
 rem hudBuilder.createCameraNode IngameHud RearView 20 420 160 90 Rear
+
+rem ---- What the gunner sees, for the one who sits beside him / ce que voit le tireur, pour celui qui est assis à côté
+rem A camera moves with the part that carries it: here the barrel. / Une caméra suit la pièce qui la porte : ici le canon.
+rem ObjectTemplate.activeSafe GenericFireArm my_tank_barrel
+rem ObjectTemplate.camera.add Gunner
+rem ObjectTemplate.camera.place 0.4/0.3/1.2
+rem ObjectTemplate.camera.field 25
+rem ObjectTemplate.camera.vision thermal
+rem and in the HUD / et dans le HUD :
+rem hudBuilder.createCameraNode IngameHud GunnerView 20 300 240 135 Gunner

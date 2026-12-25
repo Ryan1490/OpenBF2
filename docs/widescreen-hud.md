@@ -65,7 +65,7 @@ mods without the parameter. AIX's markers, which its shader leaves alone, are le
 | Setting | |
 |---|---|
 | `hud.zone` | on a wide screen, the HUD as far apart as on 21:9, 16:9 or 4:3 |
-| `hud.size` | what stands at an edge or in a corner is larger or smaller, from there; the crosshair and what is in the middle stay |
+| `hud.size` | what stands at an edge or in a corner is larger or smaller, from there; the crosshair and what is in the middle stay. What a mod has put on a mate, a flag or a target stays on it and grows around its middle |
 | `hud.opacity` | how much of it is seen through |
 | `hud.colours` | moves apart the colours that some eyes take for the same |
 | `hud.key.hide` | a key that takes all of it off the screen, with the names and flags that hang in the air, and brings it back. What asks for the pointer is still shown |

@@ -77,6 +77,18 @@ hudBuilder.setTextNodeText "CAM {ScreenNumber}/{ScreenCount}  {ScreenCamera}"
 
 `createCameraNode` works on the normal HUD as well: the camera at the back of a tank as a small picture in a corner. A camera of the vehicle that he sits in goes before one of the level with the same name.
 
+A camera may sit on any part of a vehicle and moves with it. On the barrel of the gun it is what the gunner sees, for a commander who sits beside him:
+
+```
+ObjectTemplate.activeSafe GenericFireArm my_tank_barrel
+ObjectTemplate.camera.add Gunner
+ObjectTemplate.camera.place 0.4/0.3/1.2
+ObjectTemplate.camera.field 25
+ObjectTemplate.camera.vision thermal
+hudBuilder.createCameraNode IngameHud GunnerView 20 300 240 135 "Gunner"
+hudBuilder.setNodeShowIf "InVehicle && VehicleSeat != 2"
+```
+
 | Variable | |
 |---|---|
 | `ScreenShow` | a live screen is before him |
