@@ -72,7 +72,8 @@ void giveBack(Slot& slot)
     slot.first = nullptr;
 }
 
-// Before the device is lost nothing of ours may be held: the manager of the textures makes `own` anew, and the next picture puts it back in its place.
+// Before the device is lost nothing of ours may be held; the next picture makes it anew. The manager of the textures lets go only of those that it has
+// read from a file, not of those that are made empty.
 class Lost final : public dx9rend::DeviceLostResetListener
 {
 public:
@@ -82,6 +83,7 @@ public:
         {
             giveBack(slot);
             dropSmaller(slot);
+            dx9rend::textureReleaseRef(slot.own);
             slot.filled = false;
         }
         s_shader.release();

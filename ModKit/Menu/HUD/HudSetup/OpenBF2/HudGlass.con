@@ -54,10 +54,17 @@ hudBuilder.createColor GlMate 0.48 0.93 0.45
 hudBuilder.createColor GlWarn 1 0.74 0.28
 hudBuilder.createColor GlLost 0.92 0.30 0.22
 hudBuilder.createColor GlSheet 0.03 0.06 0.09 0.38
-hudBuilder.addPalette GlNight "SkyLight < 0.22 || VisionMode == 1" 1.5
+rem at night dim and warm; through goggles, where all is green and bright, pale / la nuit, doux et chaud ; dans les lunettes, où tout est vert et clair, pâle
+hudBuilder.addPalette GlNight "SkyLight < 0.22 && VisionMode != 1" 1.5
 hudBuilder.setColor GlWhite 0.80 0.62 0.42
 hudBuilder.setColor GlQuiet 0.80 0.62 0.42 0.22
 hudBuilder.setColor GlFriend 0.36 0.62 0.60
+hudBuilder.addPalette GlGoggles "VisionMode == 1" 0.4
+hudBuilder.setColor GlWhite 0.96 1 0.92
+hudBuilder.setColor GlQuiet 0.96 1 0.92 0.3
+hudBuilder.setColor GlFriend 0.80 0.97 1
+hudBuilder.setColor GlMate 0.96 1 0.66
+hudBuilder.setColor GlEnemy 1 0.70 0.58
 
 rem ---- glass, light, what a hit does / verre, lumière, effet d'un coup ----
 hudBuilder.setHudEffect curve "GlOn ? 0.22 : 0"

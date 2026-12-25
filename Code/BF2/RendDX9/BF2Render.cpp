@@ -1064,6 +1064,10 @@ inline EngineTexture*& pathTarget(Renderer* renderer, unsigned int retailOffset)
     return renderer->m_pathTargets[(retailOffset - 0x778u) / 4u];
 }
 
+// [CHOSEN, not recovered] docs/screens.md: the light on the ground in the picture of a camera. As every texture that is made empty it goes
+// before the device is reset by its owner's hand: the manager of the textures lets go only of those that it has read from a file.
+dx9rend::EngineTexture* s_secondScratch = 0;
+
 void releaseRendererPathResources(Renderer* renderer)
 {
     IDirect3DSurface9*& backBuffer = renderer->m_backBuffer;      // +0x76C
@@ -1074,6 +1078,7 @@ void releaseRendererPathResources(Renderer* renderer)
     depth = 0;
 
     renderer->releaseHemiScratchTexture();
+    dx9rend::textureReleaseRef(s_secondScratch);                  // [CHOSEN, not recovered]
     for (unsigned int offset = 0x778; offset <= 0x7C8; offset += 4)
         dx9rend::textureReleaseRef(pathTarget(renderer, offset));
     dx9rend::textureReleaseRef(pathTarget(renderer, 0x7CC));
@@ -5776,8 +5781,8 @@ bool rendererDrawSecond(const SecondView& wanted, IDirect3DSurface9* target, IDi
     }
 
     // The light on the ground is drawn first and read back by its place on the screen, and with samples it is copied from the back buffer: both are of this view for now.
-    static EngineTexture* s_scratch = 0;
-    static int            s_wide = 0, s_high = 0;
+    EngineTexture*& s_scratch = s_secondScratch;
+    static int      s_wide = 0, s_high = 0;
     if (!s_scratch || s_wide != wanted.width || s_high != wanted.height)
     {
         textureReleaseRef(s_scratch);
