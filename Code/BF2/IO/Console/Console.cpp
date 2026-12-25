@@ -345,27 +345,6 @@ std::string firstWord(const std::string& line)
 // [CHOSEN, not recovered] docs/mod-functions.md. The next call has the text of a script: its lines are counted, for getWorkingFileAndLine, and each is told to who listens.
 static bool s_ofScript = false;
 void (*scriptLineHeard)(const std::string& line, bool refused, const std::string& why) = 0;
-bool (*scriptLineTaken)(const std::string& line) = 0;
-
-// [CHOSEN, not recovered] docs/hud-extended.md. Lines that stand where the script is now, in a scope of their own, as those of a file that it runs.
-void OldConsole::runText(const std::string& text)
-{
-    const int savedDepth = m_depth;
-    incDepth();
-    std::istringstream stream(text);
-    for (std::string line; std::getline(stream, line);)
-    {
-        std::string result;
-        if (firstWord(line).empty())
-            continue;
-        const int status = handleCommand(line, result, static_cast<AccessType>(7));
-        if (scriptLineHeard)
-            scriptLineHeard(line, status == 2, result);
-    }
-    while (savedDepth < m_depth)
-        decDepth();
-}
-
 
 void OldConsole::executeLine(const std::string& command, std::string& out,
                              bool outputToConsole, bool outputError,
@@ -404,9 +383,6 @@ void OldConsole::executeLine(const std::string& command, std::string& out,
 
         if (m_consoleCompiler)
             m_consoleCompiler->addLine(line);           // compiled-.con capture
-
-        if (ofScript && scriptLineTaken && scriptLineTaken(line))
-            continue;                                   // [CHOSEN, not recovered] docs/hud-extended.md
 
         AccessType access;
         if (fullAccess)                 access = static_cast<AccessType>(7);

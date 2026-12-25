@@ -147,31 +147,6 @@ All names are in `ModernMenu\contents.con` beside `BF2.exe`. On the console of t
 
 **A whole file**: a page, a sheet or a picture of the same name in `Menu\Pages` (`Pages\home.rml`, `Pages\images\order_attack.png`...) takes the place of ours. The texts of `Pages\texts\german.txt` go over ours: a translation need not be complete.
 
-## The HUD
-
-The HUD of your mod stays its own. `hudBuilder` has kept all of its lines and has some sixty more, for the same files `HUD\HudSetup\*.con`: one part at a time, with nothing to do over.
-
-| To | Lines |
-|---|---|
-| Show a calculation, a condition, words with numbers in them | `setNodeShowIf "WeaponRounds < 8"`, `setNodeValue`, `setTextNodeText "{WeaponRounds} / {WeaponMagazines}"` |
-| Make variables, colours and events of your own | `createVariable`, `setVariableFrom`, `createColor`, `createEvent` |
-| Hold to the edges on every screen, or stand on a mate, a flag, a target | `setNodeAnchor right bottom`, `setNodeAnchorTo Mate1` |
-| Move: coming, going, a hit, reloading, swaying | `createAnimation`, `addAnimationKey`, `playAnimationOn`, `setNodeEase`, `addNodeSway` |
-| Draw without a picture: rings, lines, courses; a `.ttf` font that is sharp in every size | `createRingNode`, `createLineNode`, `createGraphNode`, `setTextNodeFont` |
-| Write once, use ten times: gauges, seats, mates, weapons, flags | `beginModel`, `createModelNode`, `createRepeatNode` |
-| Disturb, double, curve, or show on a display of the cockpit | `setLayerNodeEffect`, `setLayerNodeScreen` |
-
-**To try it**: `OpenBF2_menu_client.zip` has `HUD\HudSetup\OpenBF2\HudExamples.con`, seven examples with notes. Add at the end of your `HUD\HudSetup\HudSetupMain.con`:
-`run "OpenBF2/HudExamples.con"`
-
-**The game of 2005 skips these lines** when they stand between `if v_hud == 1` and `endIf`, as in that example.
-
-**A mistake no longer ends the game**: the line is left out, and `OpenBF2.log` says which one, why, and the name that you probably meant.
-
-**In the console**, while you work: `hudBuilder.help` lists everything, `hudBuilder.variables ammo` the variables and what they are now, `hudBuilder.outline 1` puts a frame with its name around each part, `hudBuilder.record 20 test` keeps twenty seconds of a match and `hudBuilder.replay test` plays them again and again.
-
-All of it: `docs/hud-extended.md` in the repository.
-
 ## The page of a match
 
 A setting that the mod does not declare is grey, folded away at the bottom of its tab, with the line that it takes. A setting that the player leaves alone keeps the value of the mod.

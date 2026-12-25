@@ -332,7 +332,6 @@ set SOURCES2=^
  "%BF2%\GeomMisc\PerlinNoise.cpp" ^
  "%BF2%\GeomMisc\SplineControlPoint.cpp" ^
  "%BF2%\GeomMisc\EditorSpline.cpp" ^
- "%BF2%\GeomMisc\MenuRend\HudScreens.cpp" ^
  "%BF2%\GeomMisc\MenuRend\MemeTexture.cpp" ^
  "%BF2%\GeomMisc\MenuRend\FSMoviePlayer.cpp" ^
  "%BF2%\GeomMisc\MenuRend\Video.cpp" ^

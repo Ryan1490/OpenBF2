@@ -20,7 +20,6 @@
 #include "../IO/File/FileManager.h"
 #include "Font.h"
 #include "HudWidescreen.h"
-#include "HudExtended/HudQuad.h"
 #include <cstdlib>
 #include <cstring>
 #include <new>
@@ -368,9 +367,6 @@ bool Ref2System::drawTexture(meme::TextureHandle texture, meme::Quad* request)
 {
     if (texture) {
         geom::IMemeTexture* object = reinterpret_cast<geom::IMemeTexture*>(texture);
-        float piece[4];
-        if (hud::extended::pieceOf(*request, piece))    // [CHOSEN, not recovered] docs/hud-extended.md: no quad of 2005 has one
-            return object->drawUV(request, piece[0], piece[1], piece[2], piece[3]);
         return object->drawOther(object, request);
     }
     if (m_field054) {
@@ -547,33 +543,6 @@ bool Ref2System::placeGroup(meme::Node* group, const float* screen, meme::Rect& 
     scale = across < down ? across : down;
     bounds = meme::Rect{ (screen[0] * unitsX - 0.5f * width) / scale - area.x, (screen[1] * unitsY - 0.5f * height) / scale - area.y, m_width, m_height, 0.0f };
     return scale > 0.01f;
-}
-
-void Ref2System::paintDots(meme::Node* group, int width, int height)
-{
-    dx9rend::IRenderView* const view = static_cast<dx9rend::IRenderView*>(m_renderView);
-    geom::IQuadDrawer* const drawer = static_cast<geom::IQuadDrawer*>(classManager->getSingleton(std::string("QuadDrawer")));
-    geom::screenfit::Plain* const plain = static_cast<geom::screenfit::Plain*>(drawer->queryInterface(geom::screenfit::kPlainQuery));
-    prepareRenderView();
-    view->setOrthoWidth(width * (plain ? plain->squeeze : 1.0f));
-    view->setOrthoHeight(static_cast<float>(height));
-    prepareViewMatrix();
-    static_cast<dx9rend::IRenderer*>(m_renderer)->setRenderView(m_renderView);
-    if (plain)
-        plain->on = true;
-    drawer->beginFrame();
-    drawer->resetState();
-    {
-        const Unlinked alone(group);
-        const meme::Rect bounds = { -0.5f * width, -0.5f * height, m_width, m_height, 0.0f };
-        meme::RenderContext context = { nullptr, nullptr, 0, 1, 0, 1, 1 };       // as System::paint
-        group->paint(this, &m_interactionState, &bounds, nullptr, &context);
-    }
-    endPaint();
-    if (plain)
-        plain->on = false;
-    view->setOrthoWidth(hud::widescreen::width(this));
-    view->setOrthoHeight(600.0f);
 }
 
 bool Ref2System::paintGroup(meme::Node* group, const float* screen)

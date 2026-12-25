@@ -3,7 +3,6 @@
 #if !DEDICATED
 #include "../External/BFMeme/Quad.h"
 #include "../External/BFMeme/TypeDescriptor.h"
-#include "HudExtended/HudQuad.h"
 #include <new>
 namespace dice { namespace meme {
 
@@ -85,10 +84,7 @@ bool Bf2ColorEffect::drawTexture(System* system, TextureHandle texture, Quad* qu
 {
     const Color color = sampleBoundColor(*getColor(), m_alphaBinding, m_redBinding,
                                          m_greenBinding, m_blueBinding);
-    if (hfe::hud::extended::keepsColours(*quad))        // [CHOSEN, not recovered] docs/hud-extended.md: no quad of 2005 does
-        multiplyColor(quad, &color);
-    else
-        colorQuad(quad, &color);
+    colorQuad(quad, &color);
     return Effect::drawTexture(system, texture, quad, context);
 }
 

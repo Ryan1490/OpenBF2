@@ -36,7 +36,6 @@
 #include "../Scene/Object/ObjectPredicator.h"
 #include "../Core/System.h"
 #include "../Core/SettingsRepostitory.h"
-#include "HudExtended/HudExtended.h"
 #if !defined(_M_IX86)
 #include <cmath>
 #endif
@@ -174,7 +173,6 @@ bool BF2HudManager::update(float delta, world::IPlayer* player, Vec3 direction)
             }
             if (hudAmmo) hudAmmo->update(delta);
             if (hudVehicleInformation) hudVehicleInformation->update(delta);
-            extended::update(delta);                 // [CHOSEN, not recovered] docs/hud-extended.md
             ref2System->update(delta);
             if (hudChat) hudChat->update(delta);
             if (m_field104->getBool("ShowRankUpIcon") && subtractTimer(m_field234, delta, false))
@@ -200,10 +198,7 @@ bool BF2HudManager::update(float delta, world::IPlayer* player, Vec3 direction)
         }
         return true;
     }
-    if (m_field248) {
-        extended::update(delta);                     // [CHOSEN, not recovered] docs/hud-extended.md
-        ref2System->update(delta);
-    }
+    if (m_field248) ref2System->update(delta);
     if (game && game->isPlayingDemo()) {
         updateDemoHelp(delta);
         if (ref2System && m_field104->getBool("IngameHelpShow") && subtractTimer(m_field22c, delta, false))

@@ -111,9 +111,9 @@ bool ofOurBots(const std::string& word)
 void heard(const std::string& line, bool refused, const std::string& why)
 {
     static const char* const kOurs[] = { "openbf2.", "pagebuilder.", "objecttemplate.asset.", "objecttemplate.armor.regen", "objecttemplate.radar", "aisettings.",
-                                         "gamelogic.setdropvehicle", "gamelogic.adddropvehicle", "gamelogic.regen", "hudbuilder." };
+                                         "gamelogic.setdropvehicle", "gamelogic.adddropvehicle", "gamelogic.regen" };
     std::string::size_type begin = line.find_first_not_of(" \t"), end = line.find_first_of(" \t\r", begin == std::string::npos ? 0 : begin);
-    if (s_silent || begin == std::string::npos || line.find('.', begin) == std::string::npos || !std::strchr("oOpPaAgGhH", line[begin]))
+    if (s_silent || begin == std::string::npos || line.find('.', begin) == std::string::npos || !std::strchr("oOpPaAgG", line[begin]))
         return;
     const std::string word = lowerWord(line.substr(begin, end == std::string::npos ? std::string::npos : end - begin));
     bool ours = false;

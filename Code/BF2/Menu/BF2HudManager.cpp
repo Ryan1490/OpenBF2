@@ -9,7 +9,6 @@
 #endif
 #if !DEDICATED
 #include "HudBlinker.h"
-#include "HudExtended/HudExtended.h"
 #include "Ref2System.h"
 #include "HudInformationAdapter.h"
 #include "HudChat.h"
@@ -226,11 +225,8 @@ void BF2HudManager::paint() // 74F110, complete21-instruction body
 {
     if (!menuLogic && game && gameLogic) {
         world::playerManager->getLocalHumanPlayer(); // Discarded before testing the paint flag.
-        if (m_field248 && ref2System) {
-            extended::painting(true);           // [CHOSEN, not recovered] docs/hud-extended.md, "cost"
+        if (m_field248 && ref2System)
             ref2System->paint(); // Retail ignores the UI system's bool result.
-            extended::painting(false);
-        }
     }
 }
 // BF2.exe 0x00751900

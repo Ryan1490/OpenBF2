@@ -55,7 +55,6 @@ namespace functions { std::list<ConsoleObject*>& consoleObjects(); } // Game/Fun
 namespace combat { std::list<ConsoleObject*>& consoleObjects(); } // Game/Combat/CombatConsole.cpp [CHOSEN, not recovered]
 #if !DEDICATED
 namespace music { std::list<ConsoleObject*>& consoleObjects(); }  // Game/Music/MusicConsole.cpp [CHOSEN, not recovered]
-namespace hud { namespace extended { std::list<ConsoleObject*>& consoleObjects(); } }  // Menu/HudExtended/HudExtended.cpp [CHOSEN, not recovered]
 #endif
 namespace pages { std::list<ConsoleObject*>& consoleObjects(); }  // Game/Pages/PagesEngine.cpp [CHOSEN, not recovered]
 namespace io {
@@ -1015,7 +1014,6 @@ bool ModuleBF2::init()
     consoleObjects()->registerConsoleObjects(graphics::consoleObjects());       // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(command::consoleObjects());        // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(music::consoleObjects());          // [CHOSEN, not recovered]
-    consoleObjects()->registerConsoleObjects(hud::extended::consoleObjects());  // [CHOSEN, not recovered]
 #endif
     consoleObjects()->registerConsoleObjects(weather::consoleObjects());        // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(kits::consoleObjects());        // [CHOSEN, not recovered]
@@ -1042,7 +1040,6 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(graphics::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(command::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(music::consoleObjects());
-    consoleObjects()->unregisterConsoleObjects(hud::extended::consoleObjects());
 #endif
     consoleObjects()->unregisterConsoleObjects(weather::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(kits::consoleObjects());

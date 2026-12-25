@@ -75,8 +75,6 @@ public:
     // [CHOSEN, not recovered] HUD projection units covered by one pixel of the active viewport,
     // measured vertically. Returns 0 while either size is unknown. Call outside HUD painting.
     float hudUnitsPerScreenPixel();
-    // [CHOSEN, not recovered] docs/hud-extended.md, "On a screen in the world". A group by itself onto what is drawn onto now: one unit is one dot, from its left top.
-    void paintDots(meme::Node* group, int width, int height);
 
     // [CHOSEN, not recovered] docs/pages.md, addHudNode. One group of the HUD by itself, moved and scaled into a rectangle of the screen
     // (left, top, width, height in pixels), as if it were all there is of the HUD. False: nothing in it has a size.

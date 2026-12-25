@@ -16,7 +16,6 @@
 #include "HudScoreboard.h"
 #include "HudVoteMap.h"
 #include "HudAmmo.h"
-#include "HudExtended/HudExtended.h"
 #include "HudVehicleInformation.h"
 #include "HudLoadingScreen.h"
 #include "../Core/EventManager.h"
@@ -31,7 +30,6 @@ BF2HudManager::~BF2HudManager() // 756980, deleting thunk758400
 {
     delete m_field2dc;
     if (ref2System) {
-        extended::end();                             // [CHOSEN, not recovered] docs/hud-extended.md
         ref2System->close();
         // The close callback may replace the field; retail reloads before delete.
         delete ref2System;

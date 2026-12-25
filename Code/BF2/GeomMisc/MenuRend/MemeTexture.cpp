@@ -81,7 +81,6 @@ public:
     void  fillCanvas(unsigned char color);                           // +0x6C
     void  beginShape(unsigned char clearValue);                      // +0x74
     void  applyCanvas(short mode);                                   // +0x78
-    bool  setPixels(int width, int height, const unsigned char* dots);          // [CHOSEN, not recovered] docs/hud-extended.md
     void  onDeviceLost();                                            // listener +0x00  0x10088920
     void  onDeviceReset();                                           // listener +0x04  0x10088940
     // The listener thunks receive the subobject (shipped this + 4).
@@ -418,12 +417,6 @@ void* MemeTexture::queryInterface(unsigned int iid) const
 {
     if (iid == RD9_IID_IBASE || iid == IID_IMemeTexture)
         return const_cast<MemeTexture*>(this);
-    if (iid == 0x4F425058u)                     // [CHOSEN, not recovered] IMemeTexture.h, kPixelsQuery
-    {
-        static bool (*const s_set)(void*, int, int, const unsigned char*) =
-            [](void* picture, int width, int height, const unsigned char* dots) { return static_cast<MemeTexture*>(picture)->setPixels(width, height, dots); };
-        return const_cast<void*>(static_cast<const void*>(&s_set));
-    }
     return 0;
 }
 
@@ -706,34 +699,6 @@ bool MemeTexture::drawOther(MemeTexture* other, void* request)
 // Drops this texture reference and evicts surviving textures from the manager cache; destroys unreferenced textures.
 
 // PE 0x10089280
-// [CHOSEN, not recovered] docs/hud-extended.md. In memory that outlasts a reset of the device, as the pictures of files are.
-bool MemeTexture::setPixels(int width, int height, const unsigned char* dots)
-{
-    if (!m_texture || m_pixelWidth != width || m_pixelHeight != height)
-    {
-        releaseTexture();
-        const int savedClass   = ::dice::hfe::dx9rend::textureManagerSwapDefaultMipClass(1);
-        const int savedManaged = ::dice::hfe::dx9rend::textureManagerSwapManaged(1);
-        m_texture = ::dice::hfe::dx9rend::textureManagerCreateEmpty(static_cast<unsigned int>(width), static_cast<unsigned int>(height), 21, 1, 0, 0);
-        ::dice::hfe::dx9rend::textureManagerSwapManaged(savedManaged);
-        ::dice::hfe::dx9rend::textureManagerSwapDefaultMipClass(savedClass);
-        if (!m_texture)
-            return false;
-        m_pixelWidth = m_pageWidth = width;
-        m_pixelHeight = m_pageHeight = height;
-        m_uOffset = m_vOffset = 0.0f;
-        m_uvWidth = m_uvHeight = m_uvWidthCopy = m_uvHeightCopy = 1.0f;
-    }
-    IDirect3DTexture9* const texture = static_cast<IDirect3DTexture9*>(static_cast<::dice::hfe::dx9rend::EngineTexture*>(m_texture)->baseTexture);
-    D3DLOCKED_RECT           locked = {};
-    if (!texture || FAILED(texture->LockRect(0, &locked, 0, 0)))
-        return false;
-    for (int y = 0; y < height; ++y)
-        ::memcpy(static_cast<unsigned char*>(locked.pBits) + y * locked.Pitch, dots + static_cast<size_t>(y) * width * 4, static_cast<size_t>(width) * 4);
-    texture->UnlockRect(0);
-    return true;
-}
-
 void MemeTexture::releaseTexture()
 {
     clearHiDpiFont();

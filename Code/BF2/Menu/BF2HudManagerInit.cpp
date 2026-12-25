@@ -4,7 +4,6 @@
 #if !DEDICATED
 #include "HudVoip.h"
 #include "Ref2System.h"
-#include "HudExtended/HudExtended.h"
 #include "HudWidescreen.h"
 #include "Bf2HudBuilder.h"
 #include "BfListBoxData.h"
@@ -190,7 +189,6 @@ bool BF2HudManager::init()
     registerHudData();
     registerHudEvents();
     if (m_field0fc) {
-        extended::begin(m_field0fc,ref2System);                // [CHOSEN, not recovered] docs/hud-extended.md
         ref2System->loadMenu("Menu/InGame",nullptr);
         runHudScript("Menu/HUD/HudSetup/HudSetupMain.con");
         runHudScript("Menu/Nametag/nametags.con");
