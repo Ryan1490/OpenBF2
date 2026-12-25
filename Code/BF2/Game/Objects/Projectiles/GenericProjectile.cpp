@@ -1729,10 +1729,27 @@ void GenericProjectile::leavesFrom(const shown_muzzle::Way& way)
         const Mat4& shown = getVisualAbsoluteTransformation();
         m_trailEffectObject->setAbsolutePosition(Vec3{shown.m[12], shown.m[13], shown.m[14]});
     }
-    IProjectileObject* const tracer = m_associatedTracerWeak
+    if (GenericProjectile* const second = tracer())
+        second->leavesFrom(way);
+}
+
+// docs/retail-fixes.md, "The first step of a shot is not drawn". The frame interpolator takes where things are before each step. A round that is
+// launched during one is not among them.
+void GenericProjectile::isSeenFrom(const Mat4& launch)
+{
+    if (!m_interpolationTransformation)
+        m_interpolationTransformation = new Mat4(launch);
+    else
+        *m_interpolationTransformation = launch;
+    if (GenericProjectile* const second = tracer())
+        second->isSeenFrom(launch);
+}
+
+GenericProjectile* GenericProjectile::tracer() const
+{
+    IProjectileObject* const second = m_associatedTracerWeak
         ? static_cast<WeakPtr<IProjectileObject>::Ctrl*>(m_associatedTracerWeak)->target : 0;
-    if (tracer)                                              // the sole implementor, as resetProjectile has it
-        static_cast<GenericProjectile*>(tracer)->leavesFrom(way);
+    return static_cast<GenericProjectile*>(second);          // the sole implementor, as resetProjectile has it
 }
 #endif
 

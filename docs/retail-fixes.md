@@ -70,6 +70,18 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Objects/Weapons/ShownMuzzle.*`, `FireComp.cpp`, `MultiFireComp.cpp`, `GenericProjectile.cpp`,
   `MissileInitEvent.cpp`; `Code/Tests/shown_muzzle.cpp`
 
+### The first step of a shot is not drawn
+
+- **Retail:** `BF2FrameInterpolator` notes where the moving objects are before each step of the simulation, 30 in a second, and draws
+  them between there and where the step has brought them. A round that is launched during a step is not among them. It is drawn where its
+  first step ends, and stands there until the next one: 9 m on its way at the 280 m/s of a tank shell, 20 m at 600 m/s. What leaves the
+  barrel is never seen.
+- **OpenBF2:** The place of launch is the first thing that the interpolator knows of the round of a mounted weapon and of its tracer. Weapons
+  in the hands of a soldier stay as they are: their rounds start between the eyes, not at the muzzle.
+- **Applies to:** Client; all platforms. What is drawn only.
+- **Retail clients:** See it as before.
+- **Source:** `FireComp::setupProjectile`, `GenericProjectile::isSeenFrom`
+
 ### Low-health warning clears on respawn
 
 - **Retail:** In BF2 1.50 with AIX, die while the blood overlay bound to

@@ -16,11 +16,16 @@ namespace hfe {
 namespace world {
 namespace shown_muzzle {
 
-void give(GenericProjectile& round, IObject& part, const Mat4& origin)
+bool isMounted(IObject& part)
 {
     const IObject* const root = getRootParent(&part);
-    if (!root || !root->getTemplate() || root->getTemplate()->getClassID() == CID_SoldierTemplate)
-        return;                         // the weapon in the hands of a soldier is drawn somewhere else than it is
+    return root && root->getTemplate() && root->getTemplate()->getClassID() != CID_SoldierTemplate;
+}
+
+void give(GenericProjectile& round, IObject& part, const Mat4& origin)
+{
+    if (!isMounted(part))
+        return;
     // Its flash; of several, a launcher has one behind it as well, the one that is farthest ahead.
     Vec3 muzzle = part.getAbsolutePosition();
     float farthest = -kFarthest;

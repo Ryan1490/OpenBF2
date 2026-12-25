@@ -77,6 +77,8 @@ inline Way wayOf(const Mat4& origin, const Vec3& muzzle, float converges)
 }
 
 #if !DEDICATED
+// False: in the hands of a soldier. Such a weapon is drawn somewhere else than it is, so nothing here is for its rounds.
+bool isMounted(IObject& part);
 // `part` is the weapon, or its barrel. Its muzzle is where its flash is; without one the part itself.
 void give(GenericProjectile& round, IObject& part, const Mat4& origin);
 #endif
