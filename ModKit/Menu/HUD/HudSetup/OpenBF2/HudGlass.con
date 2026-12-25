@@ -6,8 +6,8 @@ rem Mount this file's archive at Menu and add one line at the end of HUD/HudSetu
 rem Montez l'archive de ce fichier sur Menu et ajoutez une ligne à la fin de HUD/HudSetup/HudSetupMain.con :
 rem     run "OpenBF2/HudGlass.con"
 rem
-rem Your own HUD stays there; the ammunition, the health and the messages of Battlefield 2 stand back. To hide another part while this one is on, two lines for each, behind that line:
-rem Votre HUD reste en place ; les munitions, la vie et les messages de Battlefield 2 s'effacent. Pour en cacher un autre tant que celui-ci est là, deux lignes chacun, après cette ligne :
+rem Your own HUD stays there; the ammunition, the health, the list of weapons and the messages of Battlefield 2 stand back. To hide another part while this one is on, two lines for each, behind that line:
+rem Votre HUD reste en place ; les munitions, la vie, la liste d'armes et les messages de Battlefield 2 s'effacent. Pour en cacher un autre tant que celui-ci est là, deux lignes chacun, après cette ligne :
 rem     hudBuilder.setActiveObject IngameHud MyAmmo
 rem     hudBuilder.setNodeShowIf "!GlOn"
 rem The key "Next page of the interface" (Options, Interface) goes from the one to the other.
@@ -38,8 +38,18 @@ hudBuilder.setActiveObject BottomRightAnimateHud BottomRightPrimaryAmmo
 hudBuilder.setNodeShowIf "!GlOn || InVehicle"
 hudBuilder.setActiveObject BottomLeftStaticHud BottomLeftPrimaryHealth
 hudBuilder.setNodeShowIf "!GlOn"
+hudBuilder.setActiveObject BottomLeftAnimateHud BottomLeftBar
+hudBuilder.setNodeShowIf "!GlOn"
+hudBuilder.setActiveObject IngameHud ItemSelectionHud
+hudBuilder.setNodeShowIf "!GlOn"
 hudBuilder.setActiveObject IngameChat ChatList
 hudBuilder.setNodeShowIf "!GlOn"
+rem the box that explains the game to a new player: below the flags / la boîte qui explique le jeu à un nouveau : sous les drapeaux
+hudBuilder.setActiveObject IngameHud IngameHelpBg
+hudBuilder.setNodeValue OffsetY "GlOn ? 30 : 0"
+hudBuilder.setActiveObject IngameHud IngameHelp
+hudBuilder.setNodeValue OffsetY "GlOn ? 30 : 0"
+rem a mod that has none of one of these gets a line about it in OpenBF2.log: take its two lines out / absent du mod : OpenBF2.log le dit, enlevez ses deux lignes
 
 rem ---- what is worked out / ce qui est calculé ----
 hudBuilder.createVariable GlAmmo float
@@ -318,7 +328,7 @@ hudBuilder.createRepeatNode IngameHud GlWeapons GlWeaponRow Weapons
 hudBuilder.setNodeAnchor right bottom
 hudBuilder.setNodeValue X "26"
 hudBuilder.setNodeValue Y "96"
-hudBuilder.setNodeShowIf "GlFoot && since(WeaponChanged) < 2.5"
+hudBuilder.setNodeShowIf "GlHere && since(WeaponChanged) < 2.5"
 hudBuilder.setNodeInAnimation GlRise
 hudBuilder.setNodeOutAnimation GlGone
 

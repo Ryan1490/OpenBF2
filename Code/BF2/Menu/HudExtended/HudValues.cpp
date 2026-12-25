@@ -344,6 +344,23 @@ std::wstring translated(const std::string& key)
     return key.empty() ? std::wstring() : hudManager ? hudManager->getLocalizedString(key) : std::wstring(key.begin(), key.end());
 }
 
+// Asked for in each picture: what has been found once is kept as long as this HUD.
+std::map<std::string, std::string> s_spoken;
+std::string inHisLanguage(const std::string& name)
+{
+    const auto there = s_spoken.find(name);
+    if (there != s_spoken.end())
+        return there->second;
+    const std::wstring   found = translated(name);
+    const wchar_t* const at = found.c_str();
+    Source               source;
+    source.kind = Source::WideText;
+    source.at = &at;
+    if (s_spoken.size() > 500)                          // a mod that writes numbers into its names
+        s_spoken.clear();
+    return s_spoken[name] = wordsOf(source);
+}
+
 // What he carries, or what his seat fires: in the order of the keys.
 void readWeapons(world::IPlayerControlObject* control)
 {
@@ -554,6 +571,7 @@ void beginValues(HudInformationLayer& layer)
     if (s_layer == &layer)
         return;
     s_layer = &layer;
+    readWith(&inHisLanguage);
     const auto put = [&](const std::string& name, const std::string& about) { s_about[name] = about; };
     const auto one = [&](const std::string& name, bool* at, const std::string& about) { layer.registerBool(name, at); put(name, about); };
     const auto two = [&](const std::string& name, int* at, const std::string& about) { layer.registerInt(name, at); put(name, about); };
@@ -694,6 +712,8 @@ bool isNewValue(const void* at) { return at >= static_cast<const void*>(&s_new) 
 void endValues()
 {
     s_layer = nullptr;
+    readWith(nullptr);
+    s_spoken.clear();
     s_wheel = false;
     for (const auto& one : s_held)
         if (one.second->ours)

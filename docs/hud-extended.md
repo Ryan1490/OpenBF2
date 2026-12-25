@@ -97,6 +97,9 @@ What it costs is one calculation for a picture of the screen, however many parts
 
 A `.con` file can be written in UTF-8 or as the editors of 2005 write it. A text that is to be translated goes through the texts of the game as before, `setTextNodeString`.
 
+A name out of the texts of the game is shown in the language of the player, as the texts of 2005 do it: `{PrimaryWeaponNameString}` gives M24, not the name that the weapon has there, and
+`setTextNodeText HUD_TEXT_MENU_TIME_TO_RESPAWN` the line of that name. A calculation compares the name itself, in every language.
+
 ### Variables, colours and events of the mod
 
 `createVariable` makes one, `setVariableFrom` works it out for each picture. A variable that has no `setVariableFrom` can be written from the game's scripts as every other one

@@ -90,6 +90,22 @@ std::string wordsOf(const Source& source)
     return source.kind == Source::WideText ? narrow(*static_cast<const wchar_t* const*>(source.at)) : std::string();
 }
 
+static Lexicon s_lexicon = nullptr;
+void readWith(Lexicon lexicon) { s_lexicon = lexicon; }
+
+std::string spoken(const std::string& words)
+{
+    bool below = false;
+    for (const char one : words)                        // such a name is letters, digits and at least one _
+    {
+        if (one == '_')
+            below = true;
+        else if (!((one >= 'A' && one <= 'Z') || (one >= 'a' && one <= 'z') || (one >= '0' && one <= '9')))
+            return words;
+    }
+    return below && s_lexicon ? s_lexicon(words) : words;
+}
+
 const std::vector<Function>& functions()
 {
     static const std::vector<Function> all = {
@@ -578,7 +594,7 @@ const std::string& Expression::said(const Clock& clock)
         return none;
     const size_t one = static_cast<size_t>(which);
     if (m_from[one].kind != Source::None)
-        m_said[one] = wordsOf(m_from[one]);
+        m_said[one] = spoken(wordsOf(m_from[one]));
     return m_said[one];
 }
 
@@ -849,7 +865,7 @@ const std::string& Template::words(const Clock& clock)
         for (Part& part : m_parts)
         {
             if (!part.value)
-                m_words += part.source.kind != Source::None ? wordsOf(part.source) : part.words;
+                m_words += part.source.kind != Source::None ? spoken(wordsOf(part.source)) : m_parts.size() == 1 ? spoken(part.words) : part.words;
             else if (part.value->wordy())
                 m_words += part.value->said(clock);
             else

@@ -304,6 +304,18 @@ void templates()
 {
     v.speed = 10.0f;
     say("plain", "plain");
+    v.weapon = "WEAPON_scar_h";
+    say("{Weapon}", "WEAPON_scar_h");
+    readWith([](const std::string& name) { return name == "WEAPON_scar_h" ? std::string("SCAR-H") : name == "HUD_TEXT_AMMO" ? std::string("Munitions") : name; });
+    say("{Weapon}", "SCAR-H");
+    say("{Weapon} x{GuiIndex}", "SCAR-H x12");
+    say("HUD_TEXT_AMMO", "Munitions");
+    say("HUD_TEXT_AMMO {GuiIndex}", "HUD_TEXT_AMMO 12");            // among other words it is one of them
+    say("HUD_TEXT_OTHER", "HUD_TEXT_OTHER");
+    say("{GuiIndex > 1 ? Weapon : 'none'}", "SCAR-H");
+    check(of("Weapon == 'WEAPON_scar_h'") == 1.0, "a comparison has the name itself, in every language");
+    readWith(nullptr);
+    v.weapon = "scar-h";
     say("", "");
     say("{Speed}", "10");
     say("{Speed * 3.65:%d} km/h", "37 km/h");

@@ -115,6 +115,12 @@ private:
 std::string formatted(double value, char kind, int width, int digits, bool zeros, bool sign);
 std::string wordsOf(const Source& source);          // of a Text or a WideText, in UTF-8
 
+// A name out of the texts of the game (HUD_TEXT_MENU_SPAWN, or what a weapon is called there) in the language of the player, as the texts of 2005
+// show it. The game sets how; without it, and where the texts do not know the name, it stays as it is.
+typedef std::string (*Lexicon)(const std::string& name);
+void        readWith(Lexicon lexicon);
+std::string spoken(const std::string& words);
+
 } // namespace extended
 } // namespace hud
 } // namespace hfe
