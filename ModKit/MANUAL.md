@@ -160,7 +160,14 @@ The HUD of your mod stays its own. `hudBuilder` has kept all of its lines and ha
 | Move: coming, going, a hit, reloading, swaying | `createAnimation`, `addAnimationKey`, `playAnimationOn`, `setNodeEase`, `addNodeSway` |
 | Draw without a picture: rings, lines, courses; a `.ttf` font that is sharp in every size | `createRingNode`, `createLineNode`, `createGraphNode`, `setTextNodeFont` |
 | Write once, use ten times: gauges, seats, mates, weapons, flags | `beginModel`, `createModelNode`, `createRepeatNode` |
-| Disturb, double, curve, or show on a display of the cockpit | `setLayerNodeEffect`, `setLayerNodeScreen` |
+| Disturb, double, curve a group | `setLayerNodeEffect` |
+| Answer when he is hit: a shake, a kick, a crack, blood at the edge, grey | `openbf2.combat.hurts 1`, then `setHitEffect Explosion Shake 1` |
+| Sounds: when a part comes, with an event, for as long as something is true, higher or from one side | `setNodeSound`, `setNodeSoundOn`, `setNodeSoundWhen`, `setNodeSoundPitch`, `setNodeSoundPan` |
+| Glass, a glow, drops, dust; other tones by night or in an alarm | `setHudLook glass`, `setHudEffect`, `addPalette` |
+| Marks of the squad, contacts of the radar, a missile that comes | `openbf2.squads.marks 12`, `openbf2.combat.missiles 1`, then `setNodeAnchorTo Mark1`, `Contact1`, `Missile` |
+| Show on a display of the cockpit, or on a part of the hull | `setLayerNodeScreen`, `setLayerNodeZone` |
+
+No picture, no sound and no font is inside the program: all of it comes from the files of your mod. A file that is missing is named in `OpenBF2.log`, and the part is not shown.
 
 **To try it**: `OpenBF2_menu_client.zip` has `HUD\HudSetup\OpenBF2\HudExamples.con`, fifteen examples with notes. Add at the end of your `HUD\HudSetup\HudSetupMain.con`:
 `run "OpenBF2/HudExamples.con"`
@@ -172,6 +179,12 @@ The HUD of your mod stays its own. `hudBuilder` has kept all of its lines and ha
 **In the console**, while you work: `hudBuilder.help` lists everything, `hudBuilder.variables ammo` the variables and what they are now, `hudBuilder.outline 1` puts a frame with its name around each part, `hudBuilder.record 20 test` keeps twenty seconds of a match and `hudBuilder.replay test` plays them again and again.
 
 All of it: `docs/hud-extended.md` in the repository.
+
+### Cameras, screens, visions
+
+- **Cameras in the world, and screens that show what they see**, on any object or vehicle: `ObjectTemplate.camera.*` and `ObjectTemplate.screen.*`. An example to copy, with a camera that can be destroyed and one at the back of a vehicle: `Objects\Weapons\ZZ_OpenBF2\Cameras.con`. All of it: `docs/screens.md`.
+- **Night vision, thermal, both at once**, each on its own key, several for one weapon or seat, with range, battery and transition: `ObjectTemplate.vision.*`. Lasers and beacons that only the night shows: `infrared`. Example: `Objects\Weapons\ZZ_OpenBF2\Visions.con`. All of it: `docs/visions.md`.
+- `openbf2.vision.darkness` says how many metres a bot without goggles sees by night; with goggles he sees as by day.
 
 ## The page of a match
 
