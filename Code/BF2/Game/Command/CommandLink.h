@@ -539,9 +539,10 @@ inline bool target(const std::string& text, Order& order)
     order.object = object;
     return true;
 }
+const std::size_t kAssetName = 40;         // letters of what a mod adds: that of its template, JammerControlObject. AssetBook.cpp takes no longer ones
 inline bool isName(const std::string& text)
 {
-    if (text.empty() || text.size() > 16)
+    if (text.empty() || text.size() > kAssetName)
         return false;
     for (std::size_t i = 0; i < text.size(); ++i)
         if (!((text[i] >= 'a' && text[i] <= 'z') || (text[i] >= '0' && text[i] <= '9') || text[i] == '_' || text[i] == '-' || text[i] == '.'))
