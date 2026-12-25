@@ -18,6 +18,20 @@ typedef std::vector<std::pair<std::string, std::string>> Values;        // in an
 bool readValue(const std::string& word, Values& into);
 const std::string* valueOf(const Values& values, const std::string& name);
 
+// Values that are written on lines of their own, a line of the console has no more than ten words: the name of a sheet stands for all of them.
+class Sheets
+{
+public:
+    void          add(const std::string& sheet, const Values& values);
+    const Values* of(const std::string& sheet) const;
+    void          clear() { m_all.clear(); }
+    bool          read(const std::string& word, Values& into) const;                   // a value or the name of a sheet. False: neither
+    std::vector<std::string> names() const;
+
+private:
+    std::vector<std::pair<std::string, Values>> m_all;
+};
+
 struct Model
 {
     std::string              name, file;                                // where it is from

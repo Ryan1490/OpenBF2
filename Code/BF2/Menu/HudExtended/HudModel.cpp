@@ -45,6 +45,43 @@ const std::string* valueOf(const Values& values, const std::string& name)
     return nullptr;
 }
 
+void Sheets::add(const std::string& sheet, const Values& values)
+{
+    for (std::pair<std::string, Values>& one : m_all)
+        if (one.first.size() == sheet.size() && same(one.first, 0, sheet))
+        {
+            one.second.insert(one.second.end(), values.begin(), values.end());
+            return;
+        }
+    m_all.emplace_back(sheet, values);
+}
+
+const Values* Sheets::of(const std::string& sheet) const
+{
+    for (const std::pair<std::string, Values>& one : m_all)
+        if (one.first.size() == sheet.size() && same(one.first, 0, sheet))
+            return &one.second;
+    return nullptr;
+}
+
+bool Sheets::read(const std::string& word, Values& into) const
+{
+    if (readValue(word, into))
+        return true;
+    const Values* const sheet = of(word);
+    if (sheet)
+        into.insert(into.end(), sheet->begin(), sheet->end());
+    return sheet != nullptr;
+}
+
+std::vector<std::string> Sheets::names() const
+{
+    std::vector<std::string> out;
+    for (const std::pair<std::string, Values>& one : m_all)
+        out.push_back(one.first);
+    return out;
+}
+
 std::string filledIn(const std::string& line, const Values& values, std::string& unknown)
 {
     std::string out;

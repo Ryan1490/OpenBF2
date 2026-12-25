@@ -456,6 +456,10 @@ void OldConsole::executeLine(const std::string& command, std::string& out,
         m_outputRedirectFile.clear();                    // redirection is per-command
         out += result;
     }
+
+    // [CHOSEN, not recovered] A line that does not fit in the buffer ends all of it, as shipped; whoever has written it is told.
+    if (ofScript && scriptLineHeard && stream.fail() && stream.gcount() >= 1022)
+        scriptLineHeard(buf, true, "longer than 1022 letters, it is not carried out");
 }
 
 // Keep unknown-command and argument errors consistent with the shipped console.

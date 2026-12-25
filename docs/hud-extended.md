@@ -210,6 +210,7 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | **Models** | |
 | `beginModel name [values]` | all lines up to endModel are of a model: Name="Tank" Colour="White" are its values, $Name in its lines |
 | `endModel` | the model is complete |
+| `addModelValues sheet values` | values on lines of their own, as many lines as you like: the name of the sheet stands for all of them behind beginModel, createModelNode and addModelValues |
 | `createModelNode parent name model [values]` | the parts of a model, with values of its own |
 | `createRepeatNode parent name model list [most]` | the model once for each: Squad, Seats, Weapons, Flags, Contacts, Marks, Visions or a number; $Index is which |
 | **Tools** | |
@@ -307,6 +308,17 @@ hudBuilder.createModelNode IngameHud Stamina Gauge X=20 Y=520 Title="Stamina" Va
 
 The lines between `beginModel` and `endModel` are kept and carried out for each `createModelNode`, with the values of that line, or else those behind `beginModel`, in place of `$Name`. `$Name` is
 the name of the new group and `$Parent` what it is in; `X`, `Y`, `Width` and `Height` are its place. `${Name}Title` is for where a letter follows. A model can use other models.
+
+**Many values.** A line of the game's console has ten words at most, so a model with thirty values takes them from a sheet:
+
+```
+hudBuilder.addModelValues T90 Colour="1 0.2 0.2 1" Speed="KMY" Wait="ZHDAT" Ready="GOTO"
+hudBuilder.addModelValues T90 Sabot="GuiIndex == 205000 || GuiIndex == 2050000" SabotName=3BM42
+hudBuilder.createModelNode VehicleHuds T90Hud Tank T90
+```
+
+The name of the sheet stands for all its values, behind `beginModel`, `createModelNode` and `addModelValues` alike, and among values of the line itself; of two with one name the last one counts. A value can be a condition, words, a
+colour, the name of a picture or a part of it, and can use other values: `Guns="($Sabot) || ($Shell)"`. Three tanks whose HUDs were 3 260 lines in three files are 648 lines this way, 8 of them for the last tank.
 
 `createRepeatNode IngameHud Crew SeatLine Seats` makes one for each seat of the vehicle, one below the other (`setNodeLayout` says otherwise: a row, a grid, or a ring for a wheel), and shows as many as there are. The lists are `Squad`,
 `Seats`, `Weapons`, `Flags`, `Contacts`, `Marks` and `Visions`; a number or a calculation in their place says how many. In its lines `$Index` is 1, 2, 3 and `$Item` is `Seat1`, `Seat2`, so that `{${Item}Name}` is who sits there.

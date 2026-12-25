@@ -439,7 +439,7 @@ hudBuilder.endModel
 hudBuilder.createRepeatNode IngameHud GlSeats GlSeat Seats
 hudBuilder.setNodeAnchor right bottom
 hudBuilder.setNodeValue X "26"
-hudBuilder.setNodeValue Y "30"
+hudBuilder.setNodeValue Y "62"
 hudBuilder.setNodeShowIf "GlHere && InVehicle && VehicleSeats > 1"
 hudBuilder.setNodeInAnimation GlRise
 

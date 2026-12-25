@@ -143,6 +143,7 @@ struct State
     bool                                              filtering = false, unsettled = false, lost = false;
     unsigned                                          said = 0;                 // lines of ours
     std::map<std::string, Model>                      models;
+    Sheets                                            sheets;
     Model*                                            writing = nullptr;        // the one whose lines are being read
     std::string                                       within;                   // for a mistake: the model whose lines are carried out
     std::unique_ptr<Record>                           record;                   // the one that is kept now
@@ -348,6 +349,18 @@ bool taken(const std::string& line)
     return true;
 }
 
+// Colour=White, or the name of a sheet of hudBuilder.addModelValues.
+bool valuesOf(const std::vector<std::string>& words, size_t from, Values& into, std::string& complaint)
+{
+    for (size_t i = from; i < words.size(); ++i)
+        if (!s.sheets.read(words[i], into))
+        {
+            const std::string meant = nearest(words[i], s.sheets.names());
+            return complaint = "\"" + words[i] + "\" is no value, Colour=White is one, and no sheet of hudBuilder.addModelValues" + (meant.empty() ? "" : "; is it \"" + meant + "\"?"), false;
+        }
+    return true;
+}
+
 bool beginModel(const std::vector<std::string>& words, std::string& complaint)
 {
     const std::string file = io::mainConsole->getWorkingFile();
@@ -359,9 +372,8 @@ bool beginModel(const std::vector<std::string>& words, std::string& complaint)
     const std::string at = modlog::where();
     const size_t      mark = at.find_last_of('(');
     model.line = mark == std::string::npos ? 0 : std::atoi(at.c_str() + mark + 1);
-    for (size_t i = 1; i < words.size(); ++i)
-        if (!readValue(words[i], model.values))
-            return complaint = "\"" + words[i] + "\" is no value: Colour=White is one", false;
+    if (!valuesOf(words, 1, model.values, complaint))
+        return false;
     Model& there = s.models[lowered(words[0])];
     there = model;
     s.writing = &there;
@@ -1773,11 +1785,18 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
     if (name == "createModelNode")
     {
         Values own;
-        for (size_t i = 3; i < words.size(); ++i)
-            if (!readValue(words[i], own))
-                return complaint = "\"" + words[i] + "\" is no value: Colour=White is one", false;
+        if (!valuesOf(words, 3, own, complaint))
+            return false;
         const Model* const model = modelNamed(words[2], complaint);
         return model && placeModel(words[0], words[1], *model, own, complaint);
+    }
+    if (name == "addModelValues")
+    {
+        Values own;
+        if (!valuesOf(words, 1, own, complaint))
+            return false;
+        s.sheets.add(words[0], own);
+        return true;
     }
     if (name == "createRepeatNode")
         return repeatModel(words, complaint);
@@ -1971,6 +1990,7 @@ void begin(Bf2HudBuilder* builder, meme::System* system)
     s.lost = s.unsettled = false;
     s.said = 0;
     s.models.clear();
+    s.sheets.clear();
     s.instead.forget();
     s.blows.forget();
     s.palettes.clear();
