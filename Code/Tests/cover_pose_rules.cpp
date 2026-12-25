@@ -136,6 +136,25 @@ static void shows()
     CHECK(std::fabs(close.back() + 0.12f) < 0.001f);
 }
 
+// openbf2_animations.zip is not beside the program: he leans as he does, and nothing asks for a clip, on his way to the edge either.
+static void withoutThem()
+{
+    Shown one;
+    Pose way;
+    way.holds = true;
+    Pose out;
+    out.lean = -1.0f;
+    const Pose does[] = {atWall(1.0f, true), way, out, way, atWall(-2.0f, false), Pose()};
+    for (int i = 0; i < 6; ++i)
+        for (int k = 0; k < 60; ++k)
+        {
+            one.go(withoutClips(does[i]), (k & 32) != 0, 1.0f / 60.0f);
+            CHECK(one.wall.at == 0.0f && one.arms.at == 0.0f);
+            CHECK(i != 2 || k < 50 || one.lean.at < -0.97f);
+        }
+    CHECK(one.none());
+}
+
 static void travels()
 {
     for (int i = -314; i <= 314; i += 3)
@@ -199,6 +218,7 @@ int main()
 {
     eases();
     shows();
+    withoutThem();
     travels();
     std::printf("%d checks, %d failures\n", checks, failures);
     return failures ? 1 : 0;

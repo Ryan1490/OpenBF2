@@ -50,6 +50,13 @@ struct Pose
     float metres = 0.0f;                    // from the middle of him to it
 };
 
+// What is left of it on a machine without our clips. His gun comes up before his chest from one of them as well.
+inline Pose withoutClips(Pose pose)
+{
+    pose.wall = pose.holds = false;
+    return pose;
+}
+
 // ---- what a machine shows of it: eased from one into the other
 
 struct Shown
