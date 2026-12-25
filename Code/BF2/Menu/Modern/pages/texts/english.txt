@@ -972,8 +972,8 @@ order.toMeans | requests
 group.combat | COMBAT
 group.command | ON THE PAGE OF THE COMMANDER
 field.hits | Damage that you do | A small number over the one whom you hit. The server can forbid it.
-field.hits=total | One that adds up
-field.hits=each | One for each shot
+field.hits=total | Added up
+field.hits=each | Each shot
 field.hits=never | Never
 field.hitHead | Headshots in colour | The number of a shot into the head is larger and has another colour.
 field.hurt | Damage that you take | The part of your life that you lose stays red on your bar for a moment, with the number beside it.
@@ -1788,7 +1788,7 @@ group.distance | DISTANCES AND DETAIL
 group.light | LIGHT AND EFFECTS
 group.pictures | PICTURES OF THE MAPS
 group.entering | END OF LOADING
-group.hud | SHAPE
+group.hud | IN-GAME INTERFACE
 group.map | MINIMAP AND BACKGROUNDS
 group.keyboard | KEYBOARD
 group.colours | COLOURS

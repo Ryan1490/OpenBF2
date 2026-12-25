@@ -972,8 +972,8 @@ order.toMeans | demandes
 group.combat | COMBAT
 group.command | SUR LA PAGE DU COMMANDANT
 field.hits | Dégâts que vous faites | Un petit nombre au-dessus de celui que vous touchez. Le serveur peut l'interdire.
-field.hits=total | Un nombre qui monte
-field.hits=each | Un par tir
+field.hits=total | Cumulés
+field.hits=each | Par tir
 field.hits=never | Jamais
 field.hitHead | Tir à la tête en couleur | Le nombre d'un tir à la tête est plus grand et d'une autre couleur.
 field.hurt | Dégâts que vous recevez | Le morceau de vie perdu reste rouge un instant sur votre barre, avec le nombre à côté.
@@ -1788,7 +1788,7 @@ group.distance | DISTANCES ET DÉTAILS
 group.light | LUMIÈRE ET EFFETS
 group.pictures | IMAGES DES CARTES
 group.entering | FIN DE CHARGEMENT
-group.hud | FORMAT
+group.hud | INTERFACE EN JEU
 group.map | MINICARTE ET FONDS
 group.keyboard | CLAVIER
 group.colours | COULEURS
