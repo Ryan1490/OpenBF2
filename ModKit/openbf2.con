@@ -27,6 +27,8 @@ rem who lies there sees how long a medic can still help him, and how to give up
 openbf2.hud.downScreen 1
 rem on the bar of his life, what he has just lost of it
 openbf2.hud.healthLoss 1
+rem a key turns the gun of his seat to the contact of the radar that he looks at, as fast as it turns and without a shot
+openbf2.hud.turnToContact 1
 rem a leader and a commander hold the key of the rose: a wheel of orders opens in its place
 openbf2.hud.orderWheel 1
 rem what waits for the answer of a leader or a commander is a list, with a key for yes and one for no

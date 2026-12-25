@@ -265,7 +265,7 @@ float4 FeedPixel(float2 at : TEXCOORD0) : COLOR
 	float2 out_ = at * 2.0 - 1.0;
 	float2 round_ = out_ * float2(HudLens.y, 1.0);
 	float far = dot(round_, round_);
-	float2 bent = out_ * (1.0 - HudLens.x + HudLens.x * far) * 0.5 + 0.5;
+	float2 bent = out_ * (1.0 + HudLens.x * (far - 1.0)) * 0.5 + 0.5;
 	float row = frac(floor(at.y * 40.0) * 0.37 + HudClock.x);
 	bent.x += HudClock.w * (row - 0.5) * step(0.72, row) * 0.12;
 	float2 apart = out_ * (far * HudLens.z);
@@ -275,7 +275,7 @@ float4 FeedPixel(float2 at : TEXCOORD0) : COLOR
 	colour = lerp(colour, light, HudFilm.x);
 	colour = lerp(colour, light * HudTint.rgb, HudTint.a);
 	colour = colour * HudFilm.w + (grain - 0.5) * HudFilm.y;
-	colour *= 1.0 - HudFilm.z * abs(frac(at.y * HudClock.z) * 2.0 - 1.0);
+	colour *= 1.0 - HudFilm.z * (0.5 + 0.5 * cos(at.y * HudClock.z * 6.2832));          // a cosine: the compilers of the game do not take abs(frac()) here
 	colour *= saturate(1.0 - HudLens.w * far);
 	return float4(colour, 1.0);
 }

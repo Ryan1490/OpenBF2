@@ -4,6 +4,7 @@
 #include "../Functions/ModLog.h"
 #include "../Functions/FunctionEngine.h"
 #include "../IGameLogic.h"
+#include "../Common/OpenBF2Channel.h"
 #include "../Kits/WeaponRays.h"
 #include "../Objects/GameLogicComp/IArmorGLComp.h"
 #include "../Objects/IObject.h"
@@ -175,7 +176,7 @@ struct Here
 double clock() { return g_system ? g_system->getExactTime() : 0.0; }
 
 // On a server that does not know of all this nobody has more than he would have there.
-bool allowed() { return gameLogic && (gameLogic->isServer() || squads::lead().speaks); }
+bool allowed() { return gameLogic && (gameLogic->isServer() || (openbf2_channel::clientServerCapabilities() & openbf2_channel::CAP_SIGHTS)); }
 
 world::IArmorGLComp* armorOf(world::IObject* object) { return static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(object)); }
 

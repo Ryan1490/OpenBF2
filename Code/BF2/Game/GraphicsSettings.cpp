@@ -124,6 +124,7 @@ const Setting kSettings[] =
     { "hud.key.hide",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "hud.key.mark",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "hud.key.page",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.key.turn",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "vision.key.next",        "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "vision.key.1",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "vision.key.2",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },

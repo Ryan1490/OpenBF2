@@ -15,6 +15,7 @@
 #include "../../Game/Objects/GameLogicComp/AbilityRadarDisplay.h"
 #include "../../Game/Squads/SquadEngine.h"
 #include "../../Game/Vision/VisionEngine.h"
+#include "../../Game/GameClient/GunTurn.h"
 #include "../../Game/HudInformationLayer.h"
 #include "../../Game/GameLogic/ScoreSystem/ScoreManager.h"
 #include "../../Game/GameLogic/ScoreSystem/TeamScore.h"
@@ -93,6 +94,7 @@ const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16, kContacts = 8, kMar
     ONE(float, MissileBearing, "degrees to it: 0 before him, 90 to the right")                                                       \
     ONE(float, MissileNear, "0 at 1500 m, 1 when it is there")                                                                       \
     ONE(float, MissileSeconds, "until it is there")                                                                                  \
+    ONE(bool, GunTurning, "the gun of his seat goes to a contact by itself now")                                                     \
     ONE(int, ContactCount, "contacts of the radar of his vehicle")                                                                   \
     ONE(int, MarkCount, "marks of his squad: openbf2.squads.marks")                                                                  \
     ONE(int, VehicleSeat, "the seat that he has, from 1")                                                                            \
@@ -768,6 +770,7 @@ void readValues(float delta, const Clock& clock, Events& events)
     s_new.Time = static_cast<float>(clock.now);
     s_new.MapJammed = command::state().jam.map;
     s_new.LockJammed = command::state().jam.lock;
+    s_new.GunTurning = gunturn::turns();
     s_new.CameraJammed = command::state().jam.camera;
     {
         const command::State& told = command::state();

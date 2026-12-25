@@ -823,6 +823,8 @@ bool available(int index)
         return wantedScreenMode() != "borderless";  // which has the size of the screen
     if (std::strncmp(one.name, "vision.key.", 11) == 0)          // docs/visions.md: only where the mod has any
         return one.name[11] == 'n' ? !vision::book().empty() || functions::has(functions::VisionBodies) : vision::book().has(one.name[11] - '0');
+    if (std::strcmp(one.name, "hud.key.turn") == 0)
+        return functions::has(functions::HudTurnToContact);
     if (std::strcmp(one.name, "screens.live") == 0)             // docs/screens.md
         return cameras::any();
     if (one.place != ConsoleProperty)

@@ -386,6 +386,17 @@ the next page (`setHudPages`), the volume of its sounds. *Options, Interface*.
 ([combat.md](combat.md)). `setNodeAnchorTo Contact1 1` puts a frame on it, or on the edge of the screen while it is beside it. `Nose`, `Way`, `Gun` and `Horizon` are directions of what he sits in: where it points, where it
 really flies, where its gun points, and what is level.
 
+## A key that turns the gun
+
+With `openbf2.hud.turnToContact 1` in the `openbf2.con` of a mod a key (*Options, Interface, Turn the gun to the contact*; it has none at first) brings the gun of his seat to the contact of the radar that he looks at. It moves
+the mouse for him, so the turret turns as fast as it always does, and it never fires. It ends when the gun is there, when the turret goes no further, when the contact is lost, with the same key, or as soon as he moves the mouse
+himself. Only contacts that the server has told him count ([ability-radar.md](ability-radar.md)); nothing more is asked of it. `GunTurning` is true meanwhile.
+
+## The HUD of somebody else
+
+While he looks through the eyes of a mate, or of the man of a recorded match, `Watching` is true, `WatchedName` says who it is, and what the new variables tell of a player, a vehicle and a weapon is of that one, as far as the
+server sends it: how he stands, how fast he goes, what he sits in and who else does. `setNodeShowIf "PlayerAlive || Watching"` keeps a part there. The variables of 2005 stay those of the player himself.
+
 ## On a screen in the world
 
 ```
@@ -462,6 +473,7 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `MissileBearing` | number | degrees to it: 0 before him, 90 to the right |
 | `MissileNear` | number | 0 at 1500 m, 1 when it is there |
 | `MissileSeconds` | number | until it is there |
+| `GunTurning` | true or false | the gun of his seat goes to a contact by itself now |
 | `ContactCount` | whole number | contacts of the radar of his vehicle |
 | `MarkCount` | whole number | marks of his squad: openbf2.squads.marks |
 | `VehicleSeat` | whole number | the seat that he has, from 1 |

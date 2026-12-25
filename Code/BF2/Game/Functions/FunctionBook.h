@@ -24,6 +24,7 @@ namespace functions {
     ONE(HudSquadList, "hud.squadList", 0, 1, true, "while he plays, his squad at the side of the screen: who is hurt comes first") \
     ONE(HudDownScreen, "hud.downScreen", 0, 1, true, "who lies there sees how long a medic can still help him, and how to give up") \
     ONE(HudHealthLoss, "hud.healthLoss", 0, 1, true, "on the bar of his life, what he has just lost of it") \
+    ONE(HudTurnToContact, "hud.turnToContact", 0, 1, true, "a key turns the gun of his seat to the contact of the radar that he looks at, as fast as it turns and without a shot") \
     ONE(HudOrderWheel, "hud.orderWheel", 0, 1, true, "a leader and a commander hold the key of the rose: a wheel of orders opens in its place") \
     ONE(HudRadioList, "hud.radioList", 0, 1, true, "what waits for the answer of a leader or a commander is a list, with a key for yes and one for no") \
     ONE(HudOrderLine, "hud.orderLine", 0, 1, true, "a leader and a commander can write an order: two letters of a squad and of a place") \

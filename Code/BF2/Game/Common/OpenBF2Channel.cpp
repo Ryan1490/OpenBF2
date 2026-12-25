@@ -27,7 +27,7 @@ static_assert(sizeof(Handshake) == 12, "Handshake is a 12-byte wire payload");
 
 namespace {
 
-const unsigned int kOurCapabilities = CAP_FUNCTIONAL | CAP_HANDLING | CAP_COVER_POSE;
+const unsigned int kOurCapabilities = CAP_FUNCTIONAL | CAP_HANDLING | CAP_COVER_POSE | CAP_SIGHTS;
 
 // Reads a handshake from a received 52-byte event buffer. False for a foreign layout.
 bool readHandshake(const void* payload, Handshake& out)

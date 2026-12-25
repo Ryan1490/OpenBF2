@@ -62,6 +62,7 @@ A line that is written wrong stops nothing and is told in `OpenBF2.log`, below. 
 | `openbf2.hud.squadList` | 0, 1 | While he plays, his squad at the side of the screen: who is hurt comes first |
 | `openbf2.hud.downScreen` | 0, 1 | Who lies there sees how long a medic can still help him, and how to give up |
 | `openbf2.hud.healthLoss` | 0, 1 | On the bar of his life, what he has just lost of it |
+| `openbf2.hud.turnToContact` | 0, 1 | A key turns the gun of his seat to the contact of the radar that he looks at, as fast as it turns and without a shot |
 | `openbf2.hud.orderWheel` | 0, 1 | A leader and a commander hold the key of the rose: a wheel of orders opens in its place |
 | `openbf2.hud.radioList` | 0, 1 | What waits for the answer of a leader or a commander is a list, with a key for yes and one for no |
 | `openbf2.hud.orderLine` | 0, 1 | A leader and a commander can write an order: two letters of a squad and of a place |
@@ -84,6 +85,7 @@ A line that is written wrong stops nothing and is told in `OpenBF2.log`, below. 
 | `openbf2.squads.cameras` | 0, 1 | Who waits to come in, and a leader, look through the eyes of a mate |
 | `openbf2.squads.records` | 0, 1 | A leader reads what each of his men has done in this round, and a commander what each of his side has |
 | `openbf2.squads.marks` | 0, 60 | A member points at something with a key, and his squad, bots as well, knows of it for so many seconds |
+| `openbf2.vision.darkness` | 0, 5000 | For the `Init.con` of a dark level: metres that a bot sees without a device for the night ([visions](visions.md#a-dark-level-for-bots)) |
 | `openbf2.vision.bodies` | 0, 1 | How warm a soldier is for who sees by warmth ([visions](visions.md)), unless his template says so itself |
 | `openbf2.vision.vehicles` | 0, 1 | The same of a vehicle that has been running, and of a wreck |
 | `openbf2.command.plans` | 0, 1 | A commander draws a plan of several steps, and the server sends each squad its part |

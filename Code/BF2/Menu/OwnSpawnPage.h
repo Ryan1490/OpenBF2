@@ -34,26 +34,28 @@ inline OwnSpawnPage& ownSpawnPage()
 class InterfaceLight
 {
 public:
-    enum Who { Pages = 1, Pictures = 2 };
+    enum Who { Pages = 1, Pictures = 2, Player = 4 };       // Player: his key hides the HUD where it is drawn, and only while no pointer is there (HudExtended.h, hides)
 
     // ask: does a line of the console and returns the number in its answer
     template <class Ask> void putOut(Who who, bool out, Ask ask)
     {
         const unsigned before = m_out;
         m_out = out ? m_out | who : m_out & ~static_cast<unsigned>(who);
-        ownSpawnPage().hides = m_out != 0;
+        ownSpawnPage().hides = (m_out & (Pages | Pictures)) != 0;
         static const bool s_tells = std::getenv("OPENBF2_MENU_TRACE") != 0;
         if (s_tells && before != m_out)
             std::fprintf(stderr, "InterfaceLight: out for %u, before %u, as he had it %s\n", m_out, before, m_were[0].c_str()), std::fflush(stderr);
-        if ((before != 0) == (m_out != 0))
-            return;
         static const char* const kWhat[2] = { "renderer.drawHud", "renderer.drawNametags" };
         for (int i = 0; i < 2; ++i)
         {
+            const unsigned asks = i ? Pages | Pictures | Player : Pages | Pictures;
+            const bool     out_ = (m_out & asks) != 0;
+            if (((before & asks) != 0) == out_)
+                continue;
             const std::string name = kWhat[i];
-            if (m_out)
+            if (out_)
                 m_were[i] = ask(name);
-            ask(name + " " + (m_out ? std::string("0") : m_were[i].empty() ? std::string("1") : m_were[i]));
+            ask(name + " " + (out_ ? std::string("0") : m_were[i].empty() ? std::string("1") : m_were[i]));
         }
     }
 

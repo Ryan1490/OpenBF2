@@ -65,10 +65,10 @@ mods without the parameter. AIX's markers, which its shader leaves alone, are le
 | Setting | |
 |---|---|
 | `hud.zone` | on a wide screen, the HUD as far apart as on 21:9, 16:9 or 4:3 |
-| `hud.size` | what stands in a corner is larger or smaller, from that corner; the crosshair and what is in the middle stay |
+| `hud.size` | what stands at an edge or in a corner is larger or smaller, from there; the crosshair and what is in the middle stay |
 | `hud.opacity` | how much of it is seen through |
 | `hud.colours` | moves apart the colours that some eyes take for the same |
-| `hud.key.hide` | a key that takes all of it off the screen, and brings it back |
+| `hud.key.hide` | a key that takes all of it off the screen, with the names and flags that hang in the air, and brings it back. What asks for the pointer is still shown |
 
 They are applied where a quad is drawn, so a HUD of 2005 needs nothing for them. What covers the whole screen, a sight or the shade of a mask, always covers all of it: `setNodeFit` says how
 ([the HUD](hud-extended.md#on-every-shape-of-the-screen)).

@@ -15,6 +15,7 @@
 #include "HudValues.h"
 
 #include "../BF2HudManager.h"
+#include "../OwnSpawnPage.h"
 #include "../Bf2BarNode.h"
 #include "../Bf2CullNode.h"
 #include "../Bf2HudBuilder.h"
@@ -31,6 +32,7 @@
 #include "../../Game/Combat/CombatEngine.h"
 #include "../../Game/Cameras/CameraEngine.h"
 #include "../../Game/Vision/VisionEngine.h"
+#include "../../Game/GameClient/GunTurn.h"
 #include "../../Game/Functions/ModLog.h"
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/HudInformationLayer.h"
@@ -53,6 +55,7 @@
 #include <map>
 #include <memory>
 #include <set>
+#include <unordered_set>
 #include <vector>
 
 namespace dice {
@@ -114,7 +117,7 @@ struct State
     std::vector<Palette>                              palettes;
     int                                               pages = 0, page = 1;
     bool                                              away = false;             // the player has put the HUD away
-    std::vector<const meme::Node*>                    corners;                  // parts that stand on their own, for `grown`
+    std::unordered_set<const meme::Node*>             corners, opened;          // parts that stand on their own, for `grown`; and those that cover the screen: what is in them does
     bool                                              cornered = false;
     float                                             growX = 0.0f, growY = 0.0f;                  // about this point the quads that come now grow
     bool                                              grows = false;
@@ -1411,7 +1414,7 @@ void endPicture()
         own->end(look);
 }
 
-// The parts that are in no other one. The nodes of a HUD are no tree: one can hang in several places, and what comes after it can lead back to it.
+// The parts right within one, that are in no other one there. The nodes of a HUD are no tree: one can hang in several places, and what comes after it can lead back to it.
 void collectCorners(meme::Node* root)
 {
     std::set<const meme::Node*> seen;
@@ -1424,7 +1427,7 @@ void collectCorners(meme::Node* root)
             continue;
         const bool placed = node != root && as<meme::TransformNode>(node);
         if (placed)
-            s.corners.push_back(node);
+            s.corners.insert(node);
         for (int i = 0; i < node->getChildCount(); ++i)
             if (!(placed && i) && !(node == root && !i))        // 0 is the next one beside it, the others are within
                 next.push_back(node->getChild(i));
@@ -1448,8 +1451,8 @@ void beginBlows()
         {
             s.cornered = true;
             s.corners.clear();
+            s.opened.clear();
             collectCorners(root);
-            std::sort(s.corners.begin(), s.corners.end());
         }
     if (!s.blows.any() || s_overlay)
         return;
@@ -1863,16 +1866,25 @@ private:
     std::string m_name, m_told;
 };
 
-// Which corner of the screen a part stands in that is in no other one: from there it grows. What reaches over most of the screen or stands around its middle does not.
-void lookWhereItStands(const meme::Node* node, const meme::Rect& bounds)
+// Which corner of the screen a part stands in that is in no other one: from there it grows. What stands around the middle does not. Of a group that reaches over most of the
+// screen, as HUDs of 2005 have them, each part stands for itself: all of them grow from the same corner, so they keep together.
+void lookWhereItStands(meme::Node* node, const meme::Rect& bounds)
 {
-    if (!std::binary_search(s.corners.begin(), s.corners.end(), node))
+    if (!s.corners.count(node))
         return;
     const Edges all = edges(nullptr);
     const float wide = all.right - all.left, high = all.bottom - all.top, x = bounds.x + 0.5f * bounds.width, y = bounds.y + 0.5f * bounds.height;
-    s.grows = bounds.width < 0.55f * wide && bounds.height < 0.6f * high && (std::fabs(x) > 0.2f * wide || std::fabs(y) > 0.27f * high);
+    const bool  covers = bounds.width >= 0.55f * wide || bounds.height >= 0.6f * high;
+    if (covers && s.opened.insert(node).second)
+        collectCorners(node);
+    s.grows = !covers && (std::fabs(x) > 0.2f * wide || std::fabs(y) > 0.27f * high);
     s.growX = x < -0.17f * wide ? all.left : x > 0.17f * wide ? all.right : 0.0f;
     s.growY = y < -0.17f * high ? all.top : y > 0.17f * high ? all.bottom : 0.0f;
+    static const char* const s_trace = std::getenv("OPENBF2_HUD_TRACE");                                            // [TEMP]
+    static int               s_told = 0;                                                                            // [TEMP]
+    if (s_trace && s_told < 900 && ++s_told)                                                                        // [TEMP]
+        std::fprintf(stderr, "HUD corner %s %.0f/%.0f %.0fx%.0f covers %d grows %d from %.0f/%.0f, screen %.0f\n", node->getName() ? node->getName() : "-", bounds.x, bounds.y, bounds.width,
+                     bounds.height, covers ? 1 : 0, s.grows ? 1 : 0, s.growX, s.growY, wide);                       // [TEMP]
 }
 
 void placed(meme::System* system, meme::Node* node, meme::Rect& bounds)
@@ -1949,6 +1961,7 @@ void begin(Bf2HudBuilder* builder, meme::System* system)
     s.pages = 0;
     showPage(s.page = 1);
     s.corners.clear();
+    s.opened.clear();
     s.cornered = s.grows = false;
     s.crack = 0;
     for (std::unique_ptr<Expression>& one : s.veils)
@@ -1992,8 +2005,11 @@ void begin(Bf2HudBuilder* builder, meme::System* system)
 }
 
 // Before the system closes, which walks through its tree and frees all that it finds there: a stage is not its own.
+void putAway(bool away);
+
 void end()
 {
+    putAway(false);
     silence();
     s.parts.unlink();
     s.parts.clear();
@@ -2250,17 +2266,38 @@ void grown(meme::Quad& quad, meme::Rect& clip)
     }
 }
 
+// All of the HUD, and with it the names and flags that hang in the air: the renderer draws those.
+void putAway(bool away)
+{
+    if (s.away == away)
+        return;
+    s.away = away;
+    interfaceLight().putOut(InterfaceLight::Player, away, [](const std::string& line) {
+        std::string answer, digits;
+        if (!io::mainConsole)
+            return digits;
+        const int access = io::mainConsole->getAccess();
+        io::mainConsole->setAccess(3);                          // renderer.* asks for more than what a player may type
+        io::mainConsole->executeLine(line + "\n", answer, false, false, false, false, false);
+        io::mainConsole->setAccess(access);
+        for (const char letter : answer)
+            if (letter >= '0' && letter <= '9')
+                digits += letter;
+        return digits;
+    });
+}
+
 bool hides() { return s.away && !(hudManager && hudManager->isPointerEnabled()); }
 
 bool pressed(const std::string& key)
 {
     if (key.empty())
         return false;
-    if (vision::pressed(key))
+    if (vision::pressed(key) || gunturn::pressed(key))
         return true;
     static const int s_hide = graphics::settingNamed("hud.key.hide"), s_page = graphics::settingNamed("hud.key.page");
     if (s_hide >= 0 && graphics::value(s_hide) == key)
-        return s.away = !s.away, true;
+        return putAway(!s.away), true;
     static const int s_mark = graphics::settingNamed("hud.key.mark");
     if (s_mark >= 0 && graphics::value(s_mark) == key && squads::lead().marks > 0)
     {

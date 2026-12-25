@@ -281,6 +281,7 @@ bool turnSecond(const VisionLook& look, const float* eye, const float* clip, IDi
         FAILED(d3d->StretchRect(fromSurface, 0, s.soft[0].surface, 0, D3DTEXF_LINEAR)) || FAILED(d3d->BeginScene()))
         return false;
     s.drawn = false;
+    soften(s);                                                  // before the bracket: its own one ends with the depth of the player's picture, which has another size
     scenedepth::Frame frame = scenedepth::Frame();
     frame.target = stateManagerGetRenderTarget(0);
     {
@@ -292,7 +293,6 @@ bool turnSecond(const VisionLook& look, const float* eye, const float* clip, IDi
             paintHeat(s, look, eye, clip);
             stateManagerSetDepthStencilSurface(0);
         }
-        soften(s);
         paintPicture(s, look, from, to, bracket);
     }
     d3d->EndScene();

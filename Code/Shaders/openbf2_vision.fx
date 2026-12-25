@@ -92,7 +92,8 @@ PixelOut HeatPixel(float4 place : TEXCOORD0)
 	float metres = length(place.xyz - HeatEye.xyz);
 	float there = saturate(1.25 - metres / HeatEye.w);
 	output.color = float4(heat * there, there, 0.0, 1.0);
-	WRITE_DEPTH(output, place.w);
+	// A hair nearer than what the shaders of the mod have drawn there: a depth that is written here takes no bias of the device.
+	WRITE_DEPTH(output, 1.0 + (place.w - 1.0) * 0.9994);
 	return output;
 }
 

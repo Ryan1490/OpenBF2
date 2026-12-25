@@ -194,6 +194,7 @@ hud.motion | Shaking of the interface | When the mod lets its interface tremble 
 hud.motion=full | As the mod wants it
 hud.motion=less | A little
 hud.motion=none | None
+hud.key.turn | Turn the gun to the contact | In a vehicle that has a radar: the gun of the seat goes to the contact that you look at, at its own speed, without a shot. Move the mouse and it is yours again.
 vision.key.next | Next vision | Day, night, warmth: what the weapon or the vehicle can show, one after the other.
 vision.key.1 | Vision 1 | The one that the mod has put on this key. The same key goes back to the normal view.
 vision.key.2 | Vision 2 | The one that the mod has put on this key. The same key goes back to the normal view.

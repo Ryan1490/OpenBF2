@@ -18,6 +18,7 @@ FRENCH = {
     'hud.squadList': "L'escouade au bord de l'écran, les blessés en premier",
     'hud.downScreen': 'À terre : le temps qui reste à un infirmier, et comment abandonner',
     'hud.healthLoss': 'Sur la barre de vie, ce qui vient de partir',
+    'hud.turnToContact': "Une touche tourne l'arme du poste vers le contact du radar que l'on regarde, à sa vitesse et sans tirer",
     'hud.orderWheel': "La roue des ordres d'un chef et d'un commandant, à la place de la rose du mod",
     'hud.radioList': 'Les demandes en attente en liste, avec une touche pour oui et une pour non',
     'hud.orderLine': "Un ordre écrit : deux lettres d'une escouade et d'un lieu suffisent",

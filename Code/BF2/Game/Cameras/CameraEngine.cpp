@@ -28,6 +28,7 @@
 #include "../Main/ViewNow.h"
 #include "../Command/CommandEngine.h"
 #include "../Command/CommandLink.h"
+#include "../Common/OpenBF2Channel.h"
 #include "../Squads/SquadEngine.h"
 #include "../Vision/VisionEngine.h"
 #include "../../Core/ClassManager.h"
@@ -208,7 +209,7 @@ struct Here
     std::vector<Board>           rideBoards;
     WeakPtr<world::IObject>      ride;
     std::string                  told, served;      // to the server, and what it has answered
-    double                       toldAt = -1.0;
+    double                       toldAt = -1.0, screenAt = -1.0;       // screenAt: a screen before him has asked for one in this picture
     bool                         answers = false;
     std::vector<WorldScreen>     quads;
     double                       at = 0.0;
@@ -318,7 +319,7 @@ void place(Board& board, const Vec3& eye)
 
 void ask(const std::string& name)
 {
-    if (hostsHere() || !squads::lead().speaks)
+    if (hostsHere() || !(openbf2_channel::clientServerCapabilities() & openbf2_channel::CAP_SIGHTS))
         return;
     const bool changed = small(name) != small(s_here.told);
     if (!changed && (name.empty() || (s_here.at >= s_here.toldAt && s_here.at - s_here.toldAt < 3.0)))        // the server forgets who has not asked for a while
@@ -575,6 +576,7 @@ void frame()
             {
                 ask(name);
                 asked = true;
+                s_here.screenAt = s_here.at;
             }
         }
         const auto picture = board->display.layer.empty() ? s_here.pictures.find(small(name)) : s_here.layers.find(small(board->display.layer));
@@ -613,7 +615,7 @@ geom::IMemeTexture* pictureOf(const std::string& name, Signal& signal)
     if (!sheet.texture && !made(sheet, 512, 288))
         return 0;
     sheet.asked = s_here.at;
-    if (!standOf(s_here.rideStands, name))
+    if (!standOf(s_here.rideStands, name) && s_here.screenAt != s_here.at)          // the screen that he stands before goes first: he has one at a time
         ask(name);
     return sheet.drawn >= 0.0 ? sheet.texture : 0;
 }
