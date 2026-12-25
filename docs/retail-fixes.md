@@ -3674,12 +3674,13 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   answer to a change of side, a leader's request to the commander, a player's team and squad, and the team of a flag. The packets have
   room for larger ones.
 - **OpenBF2:** Such an event is dropped; a new player has no team then, and his name ends with its 32 bytes. `MissileInitEvent` and
-  `GrapplingHookCreateEvent` had looked before. A team or a flag stays as it was, and a squad that there cannot be is none.
+  `GrapplingHookCreateEvent` had looked before. A team or a flag stays as it was, and a squad that there cannot be is none. A player without a body who gets into a
+  vehicle has the seat, and nobody is seen in it.
 - **Applies to:** Client; all platforms.
 - **Retail servers:** They never send such an event.
 - **Source:** `Code/BF2/Game/GameEvents/`, `Code/BF2/Game/GameLogic/Player.cpp`,
   `Code/BF2/Game/Objects/Networkables/ControlPointNetworkable.cpp`, `Code/BF2/Menu/BF2HudManagerGameLogicEvents.cpp`,
-  `BF2HudManagerHudEvents.cpp`, `Bf2MenuMapNode.cpp`
+  `BF2HudManagerHudEvents.cpp`, `Bf2MenuMapNode.cpp`, `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp`
 
 ### A ">" between quotes redirects nothing
 
