@@ -172,6 +172,10 @@ No picture, no sound and no font is inside the program: all of it comes from the
 **To try it**: `OpenBF2_menu_client.zip` has `HUD\HudSetup\OpenBF2\HudExamples.con`, fifteen examples with notes. Add at the end of your `HUD\HudSetup\HudSetupMain.con`:
 `run "OpenBF2/HudExamples.con"`
 
+Three more files beside it: `HudGlass.con`, a whole HUD on glass, on foot and in a vehicle, without a single picture, to take or to change (a key goes from yours to it); `HudAnimations.con`, forty-eight movements that are ready; `HudGallery.con`, which shows all of them on one sheet.
+
+**The keys** of these functions have no letter at first. Your mod can propose some, and the player keeps the last word: `openbf2.options.start hud.key.mark H`, `hud.key.turn`, `hud.key.page`, `hud.key.hide`, `vision.key.next`.
+
 **The game of 2005 skips these lines** when they stand between `if v_hud == 1` and `endIf`, as in that example.
 
 **A mistake no longer ends the game**: the line is left out, and `OpenBF2.log` says which one, why, and the name that you probably meant.
