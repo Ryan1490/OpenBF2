@@ -5773,6 +5773,7 @@ bool rendererDrawSecond(const SecondView& wanted, IDirect3DSurface9* target, IDi
     publishBaseHemiMap();
     renderer->setRenderView(view);
     renderer->setRenderViewDup(view);
+    geom::g_LightManager->update(0.0);                          // the lights that this view sees: those of the picture before may be gone, with an explosion
     if (renderer->sw(1693))
     {
         objectDrawerSetRenderView(renderer->m_objectDrawer, view);
