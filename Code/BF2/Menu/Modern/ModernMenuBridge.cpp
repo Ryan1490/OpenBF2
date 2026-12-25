@@ -659,7 +659,7 @@ public:
         case WM_KEYUP:
             if (wParam == m_scoresKey)
                 m_scoresKey = 0;
-            if (m_inWorld)
+            if (m_inWorld && !keyName(wParam).empty())          // one without a name is none of the HUD's; empty would mean all of them
                 hud::extended::released(keyName(wParam));
             return false;
         case WM_ACTIVATEAPP:

@@ -64,7 +64,24 @@ def variables():
     return out
 
 
+# Events that an example names and that nobody raises: the game would leave its line out.
+def strangers():
+    known = set(re.findall(r'\{ "(\w+)", "', open(os.path.join(ROOT, 'Code', 'BF2', 'Menu', 'HudExtended', 'HudEvents.cpp'), encoding='utf-8').read()))
+    folder, wrong = os.path.join(ROOT, 'ModKit', 'Menu', 'HUD', 'HudSetup', 'OpenBF2'), []
+    for path in [PAGE] + [os.path.join(folder, name) for name in sorted(os.listdir(folder))]:
+        text = open(path, encoding='utf-8').read()
+        own = known | set(re.findall(r'hudBuilder\.createEvent (\w+)', text))
+        for name in re.findall(r'^(?:rem )?hudBuilder\.(?:playAnimationOn|setNodeSoundOn) \S+ (\w+)|\bsince\((\w+)\)', text, re.M):
+            name = name[0] or name[1]
+            if name not in own and name not in ('event',):
+                wrong.append('%s: %s' % (os.path.basename(path), name))
+    return wrong
+
+
 def main():
+    wrong = strangers()
+    if wrong:
+        raise SystemExit('there is no such event: ' + ', '.join(wrong))
     page = old = open(PAGE, encoding='utf-8', newline='').read()
     for name, table in (('commands', commands()), ('functions', functions()), ('events', events()), ('variables', variables())):
         assert len(table) > 5, name

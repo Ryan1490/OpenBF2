@@ -215,7 +215,7 @@ struct DisplayVertex
 {
 	float4 clip : POSITION;
 	float2 at : TEXCOORD0;
-	float3 far : TEXCOORD1;             // to him, metres; how squarely he looks at it
+	float3 far : TEXCOORD1;             // to him, metres; w of the clip space; that and one more
 };
 
 DisplayVertex DisplayScreen(float3 corner : POSITION)
@@ -229,12 +229,13 @@ DisplayVertex DisplayScreen(float3 corner : POSITION)
 	place += away / max(metres, 0.01) * (0.006 + 0.0015 * metres);
 	output.clip = place.x * HudClip0 + place.y * HudClip1 + place.z * HudClip2 + HudClip3;
 	output.at = at;
-	output.far = float3(metres, output.clip.w, 0.0);
+	output.far = float3(metres, output.clip.w, output.clip.w + 1.0);
 	return output;
 }
 
-float4 DisplayPixel(float2 at : TEXCOORD0, float3 far : TEXCOORD1) : COLOR
+PixelOut DisplayPixel(float2 at : TEXCOORD0, float3 far : TEXCOORD1)
 {
+	PixelOut output;
 	float time = HudSize.w;
 	float2 from = at;
 	float row = frac(floor(at.y * 36.0) * 0.37 + HudClock.x);
@@ -254,7 +255,9 @@ float4 DisplayPixel(float2 at : TEXCOORD0, float3 far : TEXCOORD1) : COLOR
 	#else
 		float air = AirClarity(far.y);
 	#endif
-	return float4(lerp(FogColor.rgb, colour, air), 1.0);
+	output.color = float4(lerp(FogColor.rgb, colour, air), 1.0);
+	WRITE_DEPTH(output, far.z);
+	return output;
 }
 
 float4 FeedPixel(float2 at : TEXCOORD0) : COLOR

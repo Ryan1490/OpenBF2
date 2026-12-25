@@ -263,7 +263,7 @@ stays on the edge of the screen while the thing is not on it.
 ## Movement
 
 ```
-hudBuilder.createAnimation Hit 0.35
+hudBuilder.createAnimation Pop 0.35
 hudBuilder.addAnimationKey Scale 0 1.6
 hudBuilder.addAnimationKey Scale 0.35 1 out
 hudBuilder.addAnimationKey Alpha 0 0
@@ -271,7 +271,7 @@ hudBuilder.addAnimationKey Alpha 0.05 1
 hudBuilder.addAnimationSound 0 S_Hud_Hit
 
 hudBuilder.setActiveObject IngameHud HitMark
-hudBuilder.playAnimationOn Hit HitSomebody
+hudBuilder.playAnimationOn Pop Hit
 ```
 
 `setNodeInAnimation` and `setNodeOutAnimation` are how a part comes and goes when its condition changes. The sounds are those that the mod has declared with `Sound.addSound`.

@@ -103,8 +103,8 @@ rem 4. Four strokes for a moment when he hits somebody
 rem    Quatre traits un instant quand il touche quelqu'un
 hudBuilder.createTransformNode IngameHud ExHit 0 0 40 40
 hudBuilder.setNodeAnchor center middle
-hudBuilder.setNodeShowIf "since(HitSomebody) < 0.35"
-hudBuilder.playAnimationOn ExPop HitSomebody
+hudBuilder.setNodeShowIf "since(Hit) < 0.35"
+hudBuilder.playAnimationOn ExPop Hit
 hudBuilder.createLineNode ExHit ExHitA 6 6 13 13 1.6
 hudBuilder.createLineNode ExHit ExHitB 34 6 27 13 1.6
 hudBuilder.createLineNode ExHit ExHitC 34 34 27 27 1.6

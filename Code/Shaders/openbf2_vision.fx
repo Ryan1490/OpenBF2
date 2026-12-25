@@ -165,7 +165,7 @@ float Warm(float2 at)
 	float3 colour = Source(at);
 	float light = Light(colour);
 	// What is not warm by itself: the sky is cold, the ground keeps some of the day.
-	float cold = 0.10 + 0.34 * pow(saturate(light), 0.75) - 0.20 * saturate(colour.b * 1.35 - colour.r - 0.10);
+	float cold = 0.13 + 0.42 * pow(saturate(light), 0.75) - 0.20 * saturate(colour.b * 1.35 - colour.r - 0.10);
 	// A fire is brighter than the picture has room for, yellow to red. Wood and sand in the sun are not: they have more blue; nor is red paint, with less green.
 	float fire = saturate((colour.r - 0.90) * 12.0) * saturate((colour.r - colour.b - 0.40) * 4.5) * saturate((colour.g - 0.22) * 6.0);
 	float4 heat = tex2D(Heat, at);
