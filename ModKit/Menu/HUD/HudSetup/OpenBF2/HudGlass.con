@@ -78,7 +78,6 @@ hudBuilder.createColor GlMate 0.48 0.93 0.45
 hudBuilder.createColor GlWarn 1 0.74 0.28
 hudBuilder.createColor GlLost 0.92 0.30 0.22
 hudBuilder.createColor GlSheet 0.03 0.06 0.09 0.38
-hudBuilder.createColor GlClear 0.03 0.06 0.09 0
 rem at night dim and warm; through goggles, where all is green and bright, pale / la nuit, doux et chaud ; dans les lunettes, où tout est vert et clair, pâle
 hudBuilder.addPalette GlNight "SkyLight < 0.22 && VisionMode != 1" 1.5
 hudBuilder.setColor GlWhite 0.80 0.62 0.42
@@ -225,8 +224,6 @@ rem ---- right above: who has killed whom, the last one first / en haut à droit
 rem The weapon is its own picture as a white shape: a sheet of colour, cut out by it / l'arme est sa propre image, en silhouette : un aplat découpé par elle
 hudBuilder.setKillTexts "!GlOn"
 hudBuilder.beginModel GlKillRow Width=258 Height=17
-hudBuilder.createPanelNode $Name ${Name}Sheet 0 0 258 15 0
-hudBuilder.setNodeGradient GlClear GlSheet
 hudBuilder.createTextNode $Name ${Name}Who 0 0 98 15
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 1
 hudBuilder.setTextNodeText "{${Item}Who}"
@@ -249,7 +246,9 @@ hudBuilder.setTextNodeText "{${Item}Whom}"
 hudBuilder.setNodeValue Color "${Item}Me ? GlWhite : ${Item}WhomFriend ? GlFriend : GlEnemy"
 rem the row itself, with all that is in it / la ligne elle-même, avec tout ce qu'elle contient
 hudBuilder.setActiveObject IngameHud $Name
+hudBuilder.setNodeGlass 0.7 0.6 2 0
 hudBuilder.setNodeValue Alpha "clamp((7 - ${Item}Age) * 2, 0, 1)"
+hudBuilder.setNodeShowIf "${Item}Age < 7"
 hudBuilder.endModel
 hudBuilder.createRepeatNode IngameHud GlKills GlKillRow Kills 5
 hudBuilder.setNodeAnchor right top
