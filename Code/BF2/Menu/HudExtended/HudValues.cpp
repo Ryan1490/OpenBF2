@@ -47,6 +47,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstring>
 #include <map>
 #include <memory>
 
@@ -223,8 +224,24 @@ struct Held
 {
     Value       value;
     double      number = 0.0;
-    std::string words;
-    const char* text = "";
+    bool        ours = false;               // a string of OpenBF2 or of the mod: nobody throws it away
+    std::string words, before;              // of a string, and what it was
+
+    const char*& at() const { return *const_cast<const char**>(static_cast<const char* const*>(value.at)); }
+    // Words of the game's own are its to throw away: whoever has them gives them back to the heap when he has others. So he gets a copy that is his; what was there is
+    // left alone, a few letters for each change while somebody tries the HUD out.
+    void put(const std::string& text) const
+    {
+        const char*& there = at();
+        if (ours)
+            there = text.c_str();
+        else if (!there || text != there)
+        {
+            char* const copy = static_cast<char*>(::operator new(text.size() + 1));
+            std::memcpy(copy, text.c_str(), text.size() + 1);
+            there = copy;
+        }
+    }
 };
 
 std::vector<std::unique_ptr<Own>>  s_own;
@@ -678,6 +695,9 @@ void endValues()
 {
     s_layer = nullptr;
     s_wheel = false;
+    for (const auto& one : s_held)
+        if (one.second->ours)
+            one.second->at() = "";
     s_own.clear();
     s_held.clear();
     s_about.clear();
@@ -1168,21 +1188,46 @@ bool holdValue(const std::string& name, const std::string& value)
     if (!valueNamed(name, held->value) || held->value.type == 'w')
         return false;
     if (held->value.type == 's')
+    {
         held->words = value;
+        held->ours = isNewValue(held->value.at);
+        for (const std::unique_ptr<Own>& own : s_own)
+            held->ours = held->ours || static_cast<const void*>(&own->text) == held->value.at;
+        const auto        old = s_held.find(held->value.name);
+        const char* const now = held->at();
+        held->before = old != s_held.end() ? old->second->before : now ? now : "";
+        held->put(held->words);                             // at once: the words that were held until now go with this
+    }
     else if (!number(value, held->number))
         return false;
-    held->text = held->words.c_str();
     const std::string key = held->value.name;
     s_held[key] = std::move(held);
     return true;
 }
 
+// A string that nobody holds any longer: the game's is as it was, one of ours is empty until the next picture has it, one of the mod's what the mod has said.
+void letGo(const Held& held)
+{
+    if (held.value.type != 's')
+        return;
+    if (!held.ours)
+        return held.put(held.before);
+    held.at() = "";
+    for (const std::unique_ptr<Own>& own : s_own)
+        if (static_cast<const void*>(&own->text) == held.value.at)
+            own->text = own->words.c_str();
+}
+
 void releaseValue(const std::string& name)
 {
-    if (name.empty())
-        s_held.clear();
-    else
-        s_held.erase(name);
+    for (auto one = s_held.begin(); one != s_held.end();)
+        if (name.empty() || one->first == name)
+        {
+            letGo(*one->second);
+            one = s_held.erase(one);
+        }
+        else
+            ++one;
 }
 
 void applyHeld()
@@ -1195,7 +1240,7 @@ void applyHeld()
         case 'b': *const_cast<bool*>(static_cast<const bool*>(held.value.at)) = held.number != 0.0; break;
         case 'i': *const_cast<int*>(static_cast<const int*>(held.value.at)) = static_cast<int>(std::lround(held.number)); break;
         case 'f': *const_cast<float*>(static_cast<const float*>(held.value.at)) = static_cast<float>(held.number); break;
-        default: *const_cast<const char**>(static_cast<const char* const*>(held.value.at)) = held.text; break;
+        default: held.put(held.words); break;
         }
     }
 }

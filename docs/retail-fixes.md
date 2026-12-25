@@ -3668,6 +3668,18 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Menu/Bf2HudBuilder.cpp`, `Code/BF2/Menu/HudExtended/HudExtended.cpp`
 
+### A text without a font does not end the game
+
+- **Retail:** A text of the HUD that no `setTextNodeStyle` was about, or one with a font that does not exist, is drawn with the style that the System
+  has for such a case, and that one has no font. `Style::prepareFont` (`BF2.exe` `0x00838610`) reads the name of the font without asking whether there
+  is one, and so do the box to type in and the list: the game ends at the first picture that has the text. Everything else that is handed no font
+  takes the first one that has been loaded.
+- **OpenBF2:** These three do as the rest: the text is there in the first font. `OpenBF2.log` names the line of the font that was not found.
+- **Seen:** By the HUD space of the editor, with a font whose name was misspelt.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/External/BFMeme/Style.cpp`, `Code/BF2/Menu/BfEditNode.cpp`, `Code/BF2/Menu/BfNewListBoxNode.cpp`
+
 ### An object with armour and without network info
 
 - **Retail:** `ArmorGLComp::checkIfSpectacularHit` (`0x0821C7F0` in the Linux server) reads the network id of the object that is hit without
