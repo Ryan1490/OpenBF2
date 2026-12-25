@@ -386,6 +386,13 @@ the next page (`setHudPages`), the volume of its sounds. *Options, Interface*.
 ([combat.md](combat.md)). `setNodeAnchorTo Contact1 1` puts a frame on it, or on the edge of the screen while it is beside it. `Nose`, `Way`, `Gun` and `Horizon` are directions of what he sits in: where it points, where it
 really flies, where its gun points, and what is level.
 
+The keys for all of this, for the ways to see, for the pages of a HUD and for hiding it have no letter at first: a mod does not know which are free. It can propose some, and the player keeps the last word:
+
+```
+openbf2.options.start hud.key.mark H
+openbf2.options.start vision.key.next O
+```
+
 ## A key that turns the gun
 
 With `openbf2.hud.turnToContact 1` in the `openbf2.con` of a mod a key (*Options, Interface, Turn the gun to the contact*; it has none at first) brings the gun of his seat to the contact of the radar that he looks at. It moves
