@@ -16,6 +16,7 @@ namespace extended {
 namespace {
 
 const double kPi = 3.14159265358979323846;
+const double kBeyond = 60.0;                    // units: farther than any blow moves the HUD
 
 double share(double value) { return std::max(0.0, std::min(1.0, value)); }
 
@@ -96,6 +97,14 @@ void Overlay::edge()
             { { all.left + in, all.bottom - in }, { all.right - in, all.bottom - in }, { all.right, all.bottom }, { all.left, all.bottom } } };
         const Colour tones[4][4] = { { full, none, none, full }, { full, full, none, none }, { none, full, full, none }, { none, none, full, full } };
         fill(at[i], tones[i]);
+        // And on beyond the edge: the blow that shakes the HUD moves this along with it.
+        const Dot    beyond[4][4] = {
+            { { all.left - kBeyond, all.top - kBeyond }, { all.left, all.top }, { all.left, all.bottom }, { all.left - kBeyond, all.bottom + kBeyond } },
+            { { all.left - kBeyond, all.top - kBeyond }, { all.right + kBeyond, all.top - kBeyond }, { all.right, all.top }, { all.left, all.top } },
+            { { all.right, all.top }, { all.right + kBeyond, all.top - kBeyond }, { all.right + kBeyond, all.bottom + kBeyond }, { all.right, all.bottom } },
+            { { all.left, all.bottom }, { all.right, all.bottom }, { all.right + kBeyond, all.bottom + kBeyond }, { all.left - kBeyond, all.bottom + kBeyond } } };
+        const Colour same[4] = { full, full, full, full };
+        fill(beyond[i], same);
     }
 }
 
@@ -222,7 +231,7 @@ void Overlay::flash()
     Colour      colour = named("HitFlash", 1.0f, 1.0f, 1.0f);
     colour.alpha *= static_cast<float>(share(strong) * 0.8);
     const Colour same[4] = { colour, colour, colour, colour };
-    fill({ { all.left, all.top }, { all.right, all.top }, { all.right, all.bottom }, { all.left, all.bottom } }, same);
+    fill({ { all.left - kBeyond, all.top - kBeyond }, { all.right + kBeyond, all.top - kBeyond }, { all.right + kBeyond, all.bottom + kBeyond }, { all.left - kBeyond, all.bottom + kBeyond } }, same);
 }
 
 } // namespace extended
