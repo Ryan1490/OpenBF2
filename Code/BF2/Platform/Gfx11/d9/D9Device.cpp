@@ -1506,6 +1506,8 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
         to->image->otherFresh = false;
         noteAll();                      // it may be bound to be read
     }
+    // [CHOSEN, not recovered] A target without an alpha takes none from the picture that is copied into it: Direct3D 9 reads 1 there.
+    const bool leavesAlpha = to->image->d3dFormat == D3DFMT_X8R8G8B8 && from->image->d3dFormat != D3DFMT_X8R8G8B8 && !gpuRef_->readsOpaque();
     ImageRef sourceImage = from->image;
     uint32_t sourceFace = from->face, sourceLevel = from->level;
     {
@@ -1516,7 +1518,7 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
                                (!toRect || (toRect->left == 0 && toRect->top == 0 &&
                                             toRect->right == static_cast<LONG>(to->image->at(to->face, to->level).width) &&
                                             toRect->bottom == static_cast<LONG>(to->image->at(to->face, to->level).height)));
-            const bool direct = whole && m.width == to->image->at(to->face, to->level).width &&
+            const bool direct = !leavesAlpha && whole && m.width == to->image->at(to->face, to->level).width &&
                                 m.height == to->image->at(to->face, to->level).height &&
                                 from->image->texture->format == to->image->texture->format && to->image->texture->samples == 1 &&
                                 (!(from->image->usage & D3DUSAGE_DEPTHSTENCIL) || gpuRef_->resolvesDepth());
@@ -1540,7 +1542,7 @@ HRESULT Device::StretchRect(IDirect3DSurface9* source, const RECT* fromRect, IDi
     if (toRect) w = *toRect;
     const bool sameSize = r.right - r.left == w.right - w.left && r.bottom - r.top == w.bottom - w.top;
     const bool depth = (sourceImage->usage & D3DUSAGE_DEPTHSTENCIL) != 0;
-    if (sameSize && sourceImage->texture->format == to->image->texture->format && to->image->texture->samples == 1) {
+    if (sameSize && !leavesAlpha && sourceImage->texture->format == to->image->texture->format && to->image->texture->samples == 1) {
         bf2rhi::Region src, dst;
         src.face = sourceFace;
         src.level = sourceLevel;

@@ -416,6 +416,8 @@ public:
     virtual const std::string& adapterName() const = 0;
     // [CHOSEN, not recovered] copyTexture can turn a multisampled depth buffer into one with a sample per pixel, the nearest.
     virtual bool resolvesDepth() const { return false; }
+    // A shader reads the alpha of a TextureDesc::opaque image as 1, whatever lies in it. False: it has to be written there.
+    virtual bool readsOpaque() const { return false; }
     // Bytes of the memory that carries data to the card. For the lines of a measure, between two submits.
     virtual size_t uploadMemory() const { return 0; }
     virtual std::string lastError() const = 0;

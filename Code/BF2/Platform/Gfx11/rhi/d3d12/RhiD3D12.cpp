@@ -448,6 +448,7 @@ public:
     }
     bool worksInSubmit() const override { return true; }
     bool makesWholePipelines() const override { return true; }
+    bool readsOpaque() const override { return true; }
     bool resolvesDepth() const override { return true; }     // ID3D12GraphicsCommandList1, Windows 10 of 2017
     size_t uploadMemory() const override
     {
@@ -1185,7 +1186,10 @@ TextureRef D3D12Device::createTexture(const TextureDesc& desc)
     }
     D3D12_SHADER_RESOURCE_VIEW_DESC v = {};
     v.Format = f.view;
-    v.Shader4ComponentMapping = D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
+    // [CHOSEN, not recovered] A target without an alpha is kept with one, so that it can be copied from the screen. Whatever such a copy brings along, a shader
+    // reads 1 there, as in Direct3D 9.
+    v.Shader4ComponentMapping = desc.opaque ? D3D12_ENCODE_SHADER_4_COMPONENT_MAPPING(0, 1, 2, D3D12_SHADER_COMPONENT_MAPPING_FORCE_VALUE_1)
+                                            : D3D12_DEFAULT_SHADER_4_COMPONENT_MAPPING;
     if (volume) {
         v.ViewDimension = D3D12_SRV_DIMENSION_TEXTURE3D;
         v.Texture3D.MipLevels = desc.levels;
