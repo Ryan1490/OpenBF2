@@ -710,6 +710,9 @@ bool nextCamera()
     Board* const board = s.book.empty() ? 0 : nearest(0);
     if (!board || board->far > 6.0f || board->display.cameras.size() < 2)
         return false;
+    const float* const camera = viewnow::sight().camera.m;
+    if (!looksAt(board->corners, camera + 12, camera + 8, 0.1f))
+        return false;
     board->by = (board->by + 1) % static_cast<int>(board->display.cameras.size());
     return true;
 }

@@ -258,7 +258,8 @@ other: the first number is what stays free on this side, the width what stays fr
 `Order` the place of the order that his squad has, `Target` what his weapon is locked on. Its two numbers are how far it stands off from there. With a 1 behind the name it
 stays on the edge of the screen while the thing is not on it.
 
-`setNodeLayout row 4` sets what is in a group side by side, with 4 units between. A part that is not seen leaves no gap.
+`setNodeLayout row 4` sets what is in a group side by side, with 4 units between. A part that is not seen leaves no gap. A group of width and height 0, which each list is, is as large as what it shows: with `setNodeAnchor left bottom` it grows
+upwards, with `center` it stands in the middle, with `right` its right edge stays.
 
 ## Movement
 

@@ -53,7 +53,7 @@ Signal              signalOf(const std::string& name);
 struct Front { std::string camera; float strength = 0.0f; int number = 0, count = 0; };
 bool                front(Front& front);
 geom::IMemeTexture* sheetOf(const std::string& layer, int& width, int& height);     // what that layer of the HUD is drawn onto; null: no live screen has it, and it need not be drawn
-bool                nextCamera();                   // of the screen before him; false: none is near that has several
+bool                nextCamera();                   // of the screen that he looks at; false: at none that is near and has several
 bool                any();                          // the level has cameras or screens
 #endif
 

@@ -230,6 +230,7 @@ private:
     Warps                  m_warps;
     Colour                 m_colour;
     unsigned               m_solved = 0, m_flowed = 0;
+    double                 m_listWide = 0.0, m_listHigh = 0.0;   // of what stands in a row, a column or a grid now
     double                 m_shown = 0.0;                // since when it is seen without a break
     double                 m_slowYaw = 0.0, m_slowPitch = 0.0, m_swayed = -1.0;
     Ease                   m_worn, m_linked;             // how disturbed its link is, and whether there is one

@@ -121,13 +121,17 @@ hudBuilder.setTapeNodeFont fonts/RobotoCondensed-SemiBold.ttf 10
 hudBuilder.setNodeTint GlWhite
 hudBuilder.createPanelNode GlTop GlCompassMark 164 17 2 4 0
 hudBuilder.setNodeTint GlFriend
-hudBuilder.createTextNode GlTop GlTicketsUs 0 0 40 18
-hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:16 1
+hudBuilder.createTransformNode GlTop GlBoxUs 0 0 42 17
+hudBuilder.setNodeGlass 0.8 0.4 3 0.2
+hudBuilder.createTextNode GlBoxUs GlTicketsUs 0 0 42 17
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:15 0
 hudBuilder.setTextNodeText "{FriendlyTickets}"
 hudBuilder.setTextNodeRoll 0.4
 hudBuilder.setNodeTint GlFriend
-hudBuilder.createTextNode GlTop GlTicketsThem 290 0 40 18
-hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:16 2
+hudBuilder.createTransformNode GlTop GlBoxThem 288 0 42 17
+hudBuilder.setNodeGlass 0.8 0.4 3 0.2
+hudBuilder.createTextNode GlBoxThem GlTicketsThem 0 0 42 17
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:15 0
 hudBuilder.setTextNodeText "{EnemyTickets}"
 hudBuilder.setTextNodeRoll 0.4
 hudBuilder.setNodeTint GlEnemy

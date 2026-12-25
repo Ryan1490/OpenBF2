@@ -108,6 +108,14 @@ int main()
     check(near(corners[0][0], 10.0f) && near(corners[0][1], 5.5f) && near(corners[0][2], 19.0f) && near(corners[1][2], 21.0f) && near(corners[3][1], 4.5f), "the corners of a screen, as one sees it");
     const float before[3] = { 13.0f, 5.0f, 20.0f }, behind[3] = { 7.0f, 5.0f, 20.0f };
     check(isBefore(corners, before) != isBefore(corners, behind), "one stands before it or behind it");
+    {
+        const float to[3] = { -1.0f, 0.0f, 0.0f }, off[3] = { -0.9f, 0.0f, 0.436f }, away[3] = { 1.0f, 0.0f, 0.0f }, beside[3] = { 0.0f, 0.0f, 1.0f }, edge[3] = { -3.0f, 0.0f, 1.1f };
+        check(looksAt(corners, before, to, 0.0f), "who looks at the middle of it looks at it");
+        check(!looksAt(corners, before, off, 0.0f), "who looks past its side does not");
+        check(!looksAt(corners, before, away, 0.0f), "who turns his back to it does not");
+        check(!looksAt(corners, before, beside, 0.0f), "who looks along it does not");
+        check(!looksAt(corners, before, edge, 0.0f) && looksAt(corners, before, edge, 0.1f), "a little beside it is near enough when one says so");
+    }
     const float level[16] = { 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 4, 2, 6, 1 };
     float       plain[4][3];
     cornersOf(Display(), level, plain);

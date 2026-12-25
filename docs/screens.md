@@ -54,7 +54,7 @@ ObjectTemplate.screen.every 6
 | `screen.place <right/up/ahead>`, `screen.turn` | its middle; it looks to where the object looks |
 | `screen.size <width/height>` | metres |
 | `screen.cameras <name> ...` | which cameras it shows, one after the other. In a level: `Object.screenCameras Gate Yard` |
-| `screen.every <seconds>` | from one to the next; the key *Next page of the interface* goes on at once |
+| `screen.every <seconds>` | from one to the next; the key *Next page of the interface* goes on at once, for who looks at the screen from less than 6 m |
 | `screen.layer <layer>` | a layer of the HUD on it, over the camera or alone: below |
 | `screen.range <metres>` | from so near it is live, 25; beyond that it keeps its last picture |
 | `screen.light <0-4>` | how bright, 1. It shines by itself: it is as bright at night |

@@ -1902,11 +1902,6 @@ void lookWhereItStands(meme::Node* node, const meme::Rect& bounds, bool onThing)
     s.grows = !covers && (std::fabs(x) > 0.2f * wide || std::fabs(y) > 0.27f * high || (tall && bounds.width < 0.55f * wide && bounds.x - all.left < 0.15f * wide));
     s.growX = x < -0.17f * wide ? all.left : x > 0.17f * wide ? all.right : 0.0f;
     s.growY = tall || y < -0.17f * high ? all.top : y > 0.17f * high ? all.bottom : 0.0f;
-    static const char* const s_trace = std::getenv("OPENBF2_HUD_TRACE");                                            // [TEMP]
-    static int               s_told = 0;                                                                            // [TEMP]
-    if (s_trace && s_told < 900 && ++s_told)                                                                        // [TEMP]
-        std::fprintf(stderr, "HUD corner %s %.0f/%.0f %.0fx%.0f covers %d grows %d from %.0f/%.0f, screen %.0f\n", node->getName() ? node->getName() : "-", bounds.x, bounds.y, bounds.width,
-                     bounds.height, covers ? 1 : 0, s.grows ? 1 : 0, s.growX, s.growY, wide);                       // [TEMP]
 }
 
 void placed(meme::System* system, meme::Node* node, meme::Rect& bounds)

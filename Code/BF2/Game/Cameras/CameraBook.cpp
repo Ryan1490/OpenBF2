@@ -321,6 +321,34 @@ bool isBefore(const float corners[4][3], const float eye[3])
     return to[0] * (across[1] * down[2] - across[2] * down[1]) + to[1] * (across[2] * down[0] - across[0] * down[2]) + to[2] * (across[0] * down[1] - across[1] * down[0]) > 0.0f;
 }
 
+bool looksAt(const float corners[4][3], const float eye[3], const float ahead[3], float margin)
+{
+    float across[3], down[3], from[3];
+    for (int i = 0; i < 3; ++i)
+    {
+        across[i] = corners[1][i] - corners[0][i];
+        down[i] = corners[2][i] - corners[0][i];
+        from[i] = eye[i] - corners[0][i];
+    }
+    const float normal[3] = { across[1] * down[2] - across[2] * down[1], across[2] * down[0] - across[0] * down[2], across[0] * down[1] - across[1] * down[0] };
+    const float along = ahead[0] * normal[0] + ahead[1] * normal[1] + ahead[2] * normal[2];
+    const float apart = from[0] * normal[0] + from[1] * normal[1] + from[2] * normal[2];
+    const float wide = across[0] * across[0] + across[1] * across[1] + across[2] * across[2], high = down[0] * down[0] + down[1] * down[1] + down[2] * down[2];
+    if (!(wide > 0.0f) || !(high > 0.0f) || along * apart >= 0.0f)                       // beside it, or it is behind him
+        return false;
+    float x = 0.0f, y = 0.0f;
+    for (int i = 0; i < 3; ++i)
+    {
+        const float at = from[i] - apart / along * ahead[i];
+        x += at * across[i];
+        y += at * down[i];
+    }
+    const float beyond = margin * std::sqrt(wide / high);
+    x /= wide;
+    y /= high;
+    return x >= -margin && x <= 1.0f + margin && y >= -beyond && y <= 1.0f + beyond;
+}
+
 int shownAt(int count, float every, double seconds)
 {
     if (count <= 1 || !(every > 0.0f) || !(seconds >= 0.0))

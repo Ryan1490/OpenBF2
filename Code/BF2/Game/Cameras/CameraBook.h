@@ -86,6 +86,7 @@ private:
 // Matrices as the engine has them: rows right, up, ahead, the place, each with a fourth number.
 void eyeOf(const Lens& lens, const float object[16], double seconds, float out[16]);
 bool isBefore(const float corners[4][3], const float eye[3]);           // its picture is on that side
+bool looksAt(const float corners[4][3], const float eye[3], const float ahead[3], float margin);      // the line of his look meets it, or passes that near, in widths of it
 void cornersOf(const Display& display, const float object[16], float corners[4][3]);      // left top, right top, left foot, right foot, as one sees it
 int  shownAt(int cameras, float every, double seconds);                                     // which one
 float upFrom(float across, float shape);                                                    // the field from the top of a picture to its foot, degrees in, radians out

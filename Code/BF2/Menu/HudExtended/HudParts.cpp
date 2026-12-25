@@ -742,6 +742,7 @@ void Part::flowAll()
     }
     double x = 0.0, y = 0.0, tallest = 0.0;
     int    count = 0;
+    m_listWide = m_listHigh = 0.0;
     for (Part* const one : m_inside)
     {
         if (!one->place || one->hidden(nullptr))
@@ -757,6 +758,8 @@ void Part::flowAll()
         }
         one->slotX = x + own * width;
         one->slotY = y + own * height;
+        m_listWide = std::max(m_listWide, x + width);
+        m_listHigh = std::max(m_listHigh, y + height);
         tallest = std::max(tallest, height);
         if (flow == Flow::Column)
             y += height + gap;
@@ -773,6 +776,13 @@ void Part::put(meme::Rect& bounds)
         bounds.width = static_cast<float>(std::max(0.0, follow(Property::Width, bounds.width)));
     if (has(Property::Height))
         bounds.height = static_cast<float>(std::max(0.0, follow(Property::Height, bounds.height)));
+    if (flow != Flow::None && flow != Flow::Ring && (bounds.width <= 0.0f || bounds.height <= 0.0f))
+    {
+        // A list without a size of its own is as large as what it shows: at the foot of the screen it grows upwards, in the middle it is centred.
+        flowAll();
+        bounds.width = bounds.width > 0.0f ? bounds.width : static_cast<float>(m_listWide);
+        bounds.height = bounds.height > 0.0f ? bounds.height : static_cast<float>(m_listHigh);
+    }
     const float x = static_cast<float>(follow(Property::X, corner.x)), y = static_cast<float>(follow(Property::Y, corner.y));
     const float middleX = centred ? 0.5f * place->getSize().x : 0.0f, middleY = centred ? 0.5f * place->getSize().y : 0.0f;
     m_gone = false;
