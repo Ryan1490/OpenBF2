@@ -256,9 +256,11 @@ void clientSendHello()
     c.helloTime      = now();
     c.serverProtocol = 0;
     c.serverCaps     = 0;
-    // The client can use every message this build knows.
+    // The client can use every message this build knows; the poses at a wall only with their clips, or it would show a man where the
+    // server does not have him.
     world::functional::forgetServer();
-    sendHandshake(0xFFFFFFFFu, MSG_HELLO, kOurCapabilities, true);
+    const unsigned int without = coverpose::hasClips() ? 0u : static_cast<unsigned int>(CAP_COVER_POSE);
+    sendHandshake(0xFFFFFFFFu, MSG_HELLO, kOurCapabilities & ~without, true);
 }
 
 void clientHandleWelcome(const void* payload)

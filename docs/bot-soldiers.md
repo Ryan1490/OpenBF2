@@ -103,7 +103,8 @@ empty magazine his body stays where it is and his hands do what his weapon has f
   the barrel is past the edge too. From the wall to its edge and back he carries it upright, so that it does not sweep through the
   wall. Over something as high as his gun he looks only when it has no edge near.
 - **Over the network.** The server tells the clients that know it (`CAP_COVER_POSE`, five bytes when something changes, and all of it to one who comes
-  in the middle of a round). The skeleton that
+  in the middle of a round). Without
+  `openbf2_animations.zip` nobody puts his back to a wall: a server then tells nobody to, and a client says that it cannot. The skeleton that
   is seen is the one rounds hit, so the server poses it as well: with a player about whose game does not show the pose, nobody takes
   one, and nobody leans. Players do not take it: they decide themselves where they stand.
 

@@ -25,6 +25,7 @@ void receive(const void* payload);
 
 // ---- both
 
+bool hasClips();                            // all four of them, ours or those of the mod
 void forget(int playerId);                  // he has left: the next one gets this number
 void forgetAll();
 
