@@ -11,6 +11,7 @@
 #include "../../../Platform/X87Compat.h"
 
 #include "../Base/Bundle.h"
+#include "../Weapons/ShownMuzzle.h"                 // [CHOSEN, not recovered]
 #include "IProjectileObject.h"
 #include "../../../Sound/ISoundNode.h"
 #include "../../../Core/WeakPtr.h"
@@ -233,6 +234,11 @@ public:
     // floats forwarded. Both calls are NON-virtual in the shipped body - a direct call and a
     // qualified base call (via Bundle, which is the SimpleObject in this hierarchy).
     virtual void handleVisualUpdate(float, float);   // +0x0A8
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/retail-fixes.md: from the muzzle onto its path, where its weapon aims through a camera.
+    virtual const Mat4& getVisualAbsoluteTransformation() const;
+    void leavesFrom(const shown_muzzle::Way& way);   // its tracer as well
+#endif
     // The authoritative componentless and component-bearing paths are recovered, including
     // seek/follow, associated-tracer convergence and authored acceleration.
     virtual void handleUpdate(float, unsigned int);  // +0x0B0
@@ -463,6 +469,10 @@ private:
                                                      // activate clears it, while the constructor leaves it unwritten.
     /* +0x208 */ unsigned int m_playedImpactEffectAtTick;
     /* +0x20C */ bool  m_byte20C;                    // ctor 0 [UNRESOLVED]
+#if !DEDICATED
+    shown_muzzle::Way m_shownWay;                    // [CHOSEN] of this flight; activate clears it
+    mutable Mat4 m_shownAt;                          // [CHOSEN] a geometry may keep the address that it gets
+#endif
     /* +0x210 */ Vec3  m_vec210;                     // ctor 0 [UNRESOLVED]
     /* +0x21C */ IObject* m_trailEffectObject;        // ctor 0; effect-template createObject result
     /* +0x220 */ int   m_explosionType;              // NOT ctor-written - init's

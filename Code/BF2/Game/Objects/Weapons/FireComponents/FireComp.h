@@ -313,6 +313,10 @@ public:
 
     int getFireStartDelayInTicks();
     void setFireState(FireState);
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/retail-fixes.md. Does its round start at the eye of a camera, as getProjectileOrigin has it?
+    bool launchesFromCamera() const;
+#endif
 
 protected:
     bool launchProjectile(int);

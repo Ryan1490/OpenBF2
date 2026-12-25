@@ -134,6 +134,9 @@ public:
     virtual IPlayer* getPlayer();
     virtual void  setPlayer(IPlayer*);
     virtual const Mat4& getProjectileOrigin();
+#if !DEDICATED
+    bool launchesFromCamera() const;                 // [CHOSEN, not recovered] docs/retail-fixes.md
+#endif
     virtual void  detonateProjectiles();
     virtual bool  canBeRefilled();
     virtual bool  shouldReload() const;

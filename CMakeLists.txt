@@ -2805,6 +2805,15 @@ if(BUILD_TESTING)
     add_test(NAME bf2_display_mode_policy_check COMMAND bf2_display_mode_policy_check)
 endif()
 
+# [CHOSEN, not recovered] Where a shot aimed through a camera is seen to leave (docs/retail-fixes.md). Content-free.
+add_executable(bf2_shown_muzzle_check EXCLUDE_FROM_ALL Code/Tests/shown_muzzle.cpp)
+bf2_configure_cpp_target(bf2_shown_muzzle_check)
+bf2_set_platform_compat(bf2_shown_muzzle_check)
+bf2_set_image(bf2_shown_muzzle_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_shown_muzzle_check COMMAND bf2_shown_muzzle_check)
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Retail constants, the AI constructor and UAV numeric arms,
 # without devices. Retire when these cases enter the retail reference suite.
 set(bf2_degree_check_arms client)

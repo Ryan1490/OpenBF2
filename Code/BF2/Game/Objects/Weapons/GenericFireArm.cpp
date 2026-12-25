@@ -2103,6 +2103,14 @@ float GenericFireArm::getAbility() const
     return m_ammoComp ? m_ammoComp->getAbility() : 0.0f;
 }
 
+#if !DEDICATED
+// [CHOSEN, not recovered] docs/retail-fixes.md. Every fire component of the game is a FireComp.
+bool GenericFireArm::launchesFromCamera() const
+{
+    return m_fireComp && static_cast<const FireComp*>(m_fireComp)->launchesFromCamera();
+}
+#endif
+
 // . The null Fire arm logs and returns a freshly allocated identity matrix by
 // const reference. The leak is retail behavior (the pointer is never retained or freed here).
 const Mat4& GenericFireArm::getProjectileOrigin()
