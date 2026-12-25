@@ -77,6 +77,7 @@ public:
     void       keep(const One& one);
     const One* find(const std::string& model, const float at[3]) const;                    // the nearest within a metre
     void       clear() { m_all.clear(); }
+    int        count() const { return static_cast<int>(m_all.size()); }
 
 private:
     std::vector<One> m_all;

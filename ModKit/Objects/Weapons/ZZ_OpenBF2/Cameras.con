@@ -13,6 +13,18 @@ rem ObjectTemplate.camera.turn 0/-18/0
 rem ObjectTemplate.camera.field 75
 rem ObjectTemplate.camera.sweep 35 14
 
+rem ---- The same one, that can be destroyed and repaired / la même, que l'on peut détruire et réparer
+rem It has to be a DestroyableObject from the first line of its .con on. / Ce doit être un DestroyableObject dès la première ligne de son .con.
+rem ObjectTemplate.create DestroyableObject my_camera_mast
+rem ObjectTemplate.setNetworkableInfo BasicInfo
+rem ObjectTemplate.createComponent Armor
+rem ObjectTemplate.armor.maxHitPoints 60
+rem ObjectTemplate.armor.hitPoints 60
+rem ObjectTemplate.armor.wreckHitPoints 1000
+rem ObjectTemplate.armor.timeToStayAsWreck -1
+rem ObjectTemplate.armor.canBeRepairedWhenWreck 1
+rem ObjectTemplate.armor.canBeDestroyed 0
+
 rem ---- A monitor / un moniteur
 rem ObjectTemplate.activeSafe SimpleObject my_monitor
 rem ObjectTemplate.screen.add Main

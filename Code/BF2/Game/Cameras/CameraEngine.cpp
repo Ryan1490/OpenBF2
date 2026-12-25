@@ -42,6 +42,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <map>
+#include <set>
 #include <unordered_map>
 
 namespace dice {
@@ -54,6 +55,7 @@ struct Stand                                        // a camera in the world
 {
     WeakPtr<world::IObject> object;
     Lens                    lens;
+    std::string             key;                    // its name in small letters: a level may have hundreds of them
 };
 
 struct Board                                        // a screen in the world
@@ -72,6 +74,7 @@ struct State
     std::map<const world::IObject*, std::string>                    names;      // that a level has given
     std::map<const world::IObject*, std::vector<std::string> >      shown;
     Kept                                                            kept;       // of those that the game has replaced
+    std::set<const Kept::One*>                                      found;      // which of them stand there; over the network they come some time after the level
     std::vector<Stand>                                              stands;
     std::vector<Board>                                              boards;
     bool                                                            looked = false;
@@ -98,6 +101,8 @@ void take(world::IObject& object, const Model& model, std::vector<Stand>& stands
     const Vec3            at = object.getAbsolutePosition();
     const float           place[3] = { at.x, at.y, at.z };
     const Kept::One* const kept = s.kept.find(object.getTemplate()->getName(), place);
+    if (kept)
+        s.found.insert(kept);
     const std::string     called = named != s.names.end() ? named->second : kept ? kept->name : std::string();
     for (std::size_t i = 0; i < model.lenses.size(); ++i)
     {
@@ -106,6 +111,7 @@ void take(world::IObject& object, const Model& model, std::vector<Stand>& stands
         one.lens = model.lenses[i];
         if (!called.empty())
             one.lens.name = model.lenses.size() == 1 ? called : called + "." + one.lens.name;
+        one.key = small(one.lens.name);
         stands.push_back(one);
     }
     if (!boards)
@@ -128,7 +134,7 @@ void take(world::IObject& object, const Model& model, std::vector<Stand>& stands
 void look()
 {
     const double now = clock();
-    bool         gone = !s.looked;
+    bool         gone = !s.looked || static_cast<int>(s.found.size()) < s.kept.count();
     for (const Stand& one : s.stands)
         gone = gone || !one.object.get();
     for (const Board& one : s.boards)
@@ -143,6 +149,7 @@ void look()
         steps[one.object.get()] = one.by;
     s.stands.clear();
     s.boards.clear();
+    s.found.clear();
     std::unordered_map<const world::IObjectTemplate*, const Model*> known;
     for (const std::pair<const unsigned int, world::IObject*>& one : world::objectManager->getAllObjectsFromGrid())
     {
@@ -164,7 +171,7 @@ const Stand* standOf(const std::vector<Stand>& all, const std::string& name)
 {
     const std::string wanted = small(name);
     for (const Stand& one : all)
-        if (small(one.lens.name) == wanted)
+        if (one.key == wanted)
             return &one;
     return 0;
 }
@@ -461,6 +468,7 @@ void replaced(world::IObject& object)
         one.shows = shows->second;
         s.shown.erase(shows);
     }
+    s.found.clear();                                        // the list moves
     s.kept.keep(one);
     s.looked = false;
 }
