@@ -184,6 +184,8 @@ bool sees(const Hit& hit)
     return mappictures::sight(from, way, far).distance > far - 1.5f;
 }
 
+Fell s_fell;
+
 void shows(const std::vector<Hit>& hits, double now)
 {
     for (Hit hit : hits)
@@ -194,6 +196,11 @@ void shows(const std::vector<Hit>& hits, double now)
         if (tells())
             std::fprintf(stderr, "Combat: %.1f to %d%s%s%s\n", hit.damage, hit.to, hit.flags & Head ? ", head" : "", hit.flags & Kills ? ", falls" : "", hit.flags & Blast ? ", blast" : ""), std::fflush(stderr);
         hitsound::play(hit.flags);
+        if ((hit.flags & Kills) && !(hit.flags & Machine))
+        {
+            s_fell.at = now;
+            s_fell.head = (hit.flags & Head) != 0;
+        }
     }
 }
 
@@ -597,6 +604,8 @@ const Death& death() { return s_here.death; }
 Killer& killer() { return s_here.killer; }
 
 #if !DEDICATED
+
+const Fell& fell() { return s_fell; }
 void hitsReceived(const void* data, unsigned int size)
 {
     std::vector<Hit> hits;

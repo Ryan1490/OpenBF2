@@ -48,6 +48,8 @@ const std::vector<Number>& numbers();
 const Loss& loss();
 bool panel();                                   // what death() has beside his name is told
 const Death& death();                           // the last one, while killer() is told()
+struct Fell { double at = -100.0; bool head = false; };
+const Fell& fell();                             // when he has last killed a soldier, and whether it was in the head: of the hits that a server tells of
 Killer& killer();
 
 } // namespace combat

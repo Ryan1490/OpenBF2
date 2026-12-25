@@ -134,6 +134,7 @@ const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16, kContacts = 8, kMar
     ONE(int, ScreenCount, "how many it has")                                                                                         \
     ONE(int, HudPage, "which page of the HUD the player has chosen, from 1: hudBuilder.setHudPages")                                 \
     ONE(int, KillsMade, "how many of the other side he has killed since he came into the game")                                      \
+    ONE(bool, KillHead, "the last one of them was hit in the head: only where the server tells him of his hits")                     \
     ONE(bool, AlertShow, "there is a warning of addAlert")                                                                           \
     ONE(int, AlertGravity, "how grave the one is that is shown")                                                                     \
     ONE(int, AlertColor, "its colour, for setNodeValue Color")                                                                       \
@@ -283,6 +284,7 @@ struct ToldKill                                 // the newest first
 };
 std::deque<ToldKill> s_kills;
 double               s_killClock = 0.0;         // the time of the HUD when it was last read
+double               s_killAt = -100.0;         // his last one
 int                  s_killsMade = 0, s_killsSaid = 0;      // of him since he came in; how many of them the event has told
 std::string          s_killName;
 
@@ -324,6 +326,14 @@ void wayTo(const Vec3& there, const Vec3& here, float& distance, float& bearing)
     bearing = static_cast<float>(std::fmod(turn + 540.0, 360.0) - 180.0);
 }
 
+// The game puts a space before the name of whoever has no clan.
+std::string plainName(const world::IPlayer& player)
+{
+    const std::string            name = player.getName();
+    const std::string::size_type from = name.find_first_not_of(' ');
+    return from == std::string::npos ? std::string() : name.substr(from);
+}
+
 void readMates(world::IPlayer& self, world::IObject* from)
 {
     int count = 0;
@@ -340,8 +350,8 @@ void readMates(world::IPlayer& self, world::IObject* from)
             mate.id = one->getId();
             mate.alive = one->getIsAlive();
             mate.down = one->getIsManDown();
-            if (mate.kept != one->getName())
-                mate.kept = one->getName();
+            if (mate.kept != plainName(*one))
+                mate.kept = plainName(*one);
             mate.name = mate.kept.c_str();
             mate.distance = mate.bearing = mate.health = 0.0f;
             world::IObject* const seat = one->getVehicle();
@@ -510,6 +520,8 @@ void readKills(double now, int team)
         kill.weapon = one.weapon.c_str();
     }
     s_new.KillsMade = s_killsMade;
+    const combat::Fell& fell = combat::fell();              // it comes a little before or after the news of the death
+    s_new.KillHead = s_killsMade > 0 && fell.head && std::fabs((combat::now() - fell.at) - (now - s_killAt)) < 1.0;
     s_new.KillName = s_killName.c_str();
 }
 
@@ -828,7 +840,7 @@ void killTold(world::IPlayer* killer, world::IPlayer& victim, const std::string&
     world::IPlayer* const own = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
     ToldKill              one;
     one.at = s_killClock;
-    one.whom = victim.getName();
+    one.whom = plainName(victim);
     one.whomTeam = victim.getTeam();
     one.me = own == &victim;
     one.weapon = translated(weapon);
@@ -836,12 +848,13 @@ void killTold(world::IPlayer* killer, world::IPlayer& victim, const std::string&
     one.vehicle = vehicle;
     if (killer)
     {
-        one.who = killer->getName();
+        one.who = plainName(*killer);
         one.whoTeam = killer->getTeam();
         one.mine = own == killer && killer != &victim;
         if (one.mine && one.whoTeam != one.whomTeam)
         {
             ++s_killsMade;
+            s_killAt = s_killClock;
             s_killName = one.whom;
             s_new.KillName = s_killName.c_str();
         }
