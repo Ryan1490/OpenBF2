@@ -172,7 +172,7 @@ Aucune image, aucun son et aucune police ne sont dans le programme : tout vient 
 **Pour essayer** : `OpenBF2_menu_client.zip` contient `HUD\HudSetup\OpenBF2\HudExamples.con`, quinze exemples commentés. Ajoutez à la fin de votre `HUD\HudSetup\HudSetupMain.con` :
 `run "OpenBF2/HudExamples.con"`
 
-Trois autres fichiers à côté : `HudGlass.con`, un HUD entier sur verre, à pied et à bord, sans une seule image, à prendre ou à changer (une touche passe du vôtre au sien) ; `HudAnimations.con`, une quarantaine de mouvements prêts à servir ; `HudGallery.con`, qui les montre toutes sur une planche.
+Trois autres fichiers à côté : `HudGlass.con`, un HUD entier sur verre, à pied et à bord, sans une seule image, à prendre ou à changer (une touche passe du vôtre au sien) ; `HudAnimations.con`, une quarantaine de mouvements prêts à servir ; `HudGallery.con`, qui les montre tous sur une planche.
 
 **Les touches** de ces fonctions n'ont pas de lettre au départ. Votre mod peut en proposer, le joueur garde la main : `openbf2.options.start hud.key.mark H`, `hud.key.turn`, `hud.key.page`, `hud.key.hide`, `vision.key.next`.
 
