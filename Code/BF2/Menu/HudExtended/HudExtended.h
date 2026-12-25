@@ -24,6 +24,7 @@ void update(float delta);                                        // once a pictu
 void forget();                                                   // a new round: nothing has happened yet
 void end();                                                      // before the HUD is taken apart
 void painting(bool begins);                                      // around the painting of the HUD, for its cost
+bool killsAsText();                                              // who has killed whom comes into the list of messages: hudBuilder.setKillTexts
 bool counting();                                                 // that is asked for
 double stopwatch();                                              // seconds
 bool ontoScreens();                                              // what is painted now goes onto a texture in the world
@@ -72,6 +73,8 @@ bool                 stayPut(bool now);                          // what is draw
 const Colour*        colourAt(int index);
 meme::TextureHandle  white(meme::System* system);                // a picture that is white all over
 meme::TextureHandle  disc(meme::System* system);                 // white within a circle, nothing around it
+meme::TextureHandle  pictureIfThere(const std::string& file);    // of the mod; 0: there is none
+meme::TextureHandle  square(meme::System* system);               // white, and nothing at its very edge
 void                 play(const std::string& sound);
 std::string          noEvent(const std::string& name);                // what to say about an event that there is not
 double               motion();                                   // how much of shakes and sways the player wants: 1, a part or 0

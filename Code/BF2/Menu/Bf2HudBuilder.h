@@ -173,6 +173,7 @@ public:
     // [CHOSEN, not recovered] docs/hud-extended.md. No additional virtuals or data.
     const std::string& active() const { return m_field050; }
     bool showBy(meme::Data* when);
+    meme::Bf2MenuMapNode* mapForHud() const { return m_field008; }              // [CHOSEN, not recovered] the map of createMapNode, or null
     bool createShapeNode(std::string parent, std::string name, meme::Node* shape, float x, float y, float width, float height);
 private:
     void lose();

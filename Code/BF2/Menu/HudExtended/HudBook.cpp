@@ -43,6 +43,8 @@ const Row kRows[] = {
     { "place", "setNodePivot", "part", "across:number down:number", "what it turns and grows about: 0 0 is its left top, 0.5 0.5 its middle" },
     { "place", "setNodeLayout", "part", "flow:one(row,column,grid,ring,none) [gap:number] [columns:whole]", "what is in it stands beside or below each other by itself; what is not seen leaves no gap. ring: on a circle about its middle, the first one above, the others clockwise; the gap is then the radius" },
 
+    { "place", "setMapNodePlace", "", "part:part [when:calculation]", "the small map stands in that part, as wide and as high as it and with straight edges, for as long as this is true; else where it was" },
+
     { "animation", "setNodeEase", "part", "property:property seconds:number [curve:curve] [delay:number]", "this property glides to each new value" },
     { "animation", "createAnimation", "", "name:new seconds:number [repeat:one(once,loop,swing)]", "an animation; its keys follow" },
     { "animation", "addAnimationKey", "", "property:property time:number value:number [curve:curve]", "the property has this value at that time; the curve leads there from the key before" },
@@ -75,7 +77,7 @@ const Row kRows[] = {
     { "drawing", "setTextNodeFont", "text", "file:font size:number", "a .ttf or .otf of the mod, sharp in every size" },
     { "drawing", "setNodeTint", "part", "colour:colour", "all of it takes on this colour" },
     { "drawing", "setNodeGradient", "part", "first:colour second:colour [third:colour] [fourth:colour]", "two: from left to right; four: left top, right top, right bottom, left bottom" },
-    { "drawing", "setNodeMask", "part", "file:picture", "only what lies under the picture is seen" },
+    { "drawing", "setNodeMask", "part", "file:picture", "only what lies under the picture is seen; \"{Weapon1Icon}\": a variable says which, and without a picture nothing of the part is seen" },
     { "drawing", "setGameTexture", "", "name:words file:picture", "a picture whose name the game of 2005 has fixed: this file in its place; with / at the end of both, all of a folder" },
     { "drawing", "createRingNode", "", "parent:part name:new x:number y:number radius:number thickness:number", "a ring, or a part of one; x y is its middle" },
     { "drawing", "setRingNodeArc", "ring", "from:number to:number", "degrees, clockwise from the top" },
@@ -113,6 +115,7 @@ const Row kRows[] = {
 
     { "look", "setHudLook", "", "how:one(flat,glass)", "glass: all of the HUD on the inside of a visor, with a glow, a shadow under it and fringes of colour towards the edges; flat: as it is drawn" },
     { "look", "setHudEffect", "", "effect:one(curve,glow,fringe,shadow,sway,blur,grey,heat,dark,drops,dust,tint) value:calculation [colour:colour]", "how strong, 0 to 1. Of the HUD: curve, glow, fringe, shadow, and how far it lags behind his head; of the world behind it: out of focus, without colours, trembling air, dark corners, drops and dust on the visor, a colour over all" },
+    { "look", "setKillTexts", "", "when:calculation", "the lines of who has killed whom come into the list of messages only while this is true: for a HUD that shows them itself, by the list Kills" },
     { "look", "setHudPages", "", "count:whole", "a key of the player turns HudPage from 1 to so many and back to 1: for setNodeShowIf" },
     { "look", "setNodeGlass", "part", "[strong:number] [dark:number] [radius:number] [border:number]", "a sheet of glass behind it: what lies behind is out of focus and darker" },
     { "hits", "setHitEffect", "", "hit:one(Any,Bullet,Burst,Explosion,Head,Fall,Vehicle) effect:one(Shake,Kick,Drop,Glitch,Split,Ghost,Flicker,Dark,Edge,Side,Crack,Spark,Blur,Grey,Heat,White) [strength:number] [seconds:number]", "what he feels of such a hit: 1 is as strong as it is meant, and more the more it has cost him; Any is for all that have no line of their own" },
@@ -122,7 +125,7 @@ const Row kRows[] = {
     { "models", "endModel", "", "", "the model is complete" },
     { "models", "addModelValues", "", "sheet:new values:rest", "values on lines of their own, as many lines as you like: the name of the sheet stands for all of them behind beginModel, createModelNode and addModelValues" },
     { "models", "createModelNode", "", "parent:part name:new model:model [values:rest]", "the parts of a model, with values of its own" },
-    { "models", "createRepeatNode", "", "parent:part name:new model:model list:list [most:whole]", "the model once for each: Squad, Seats, Weapons, Flags, Contacts, Marks, Visions or a number; $Index is which" },
+    { "models", "createRepeatNode", "", "parent:part name:new model:model list:list [most:whole]", "the model once for each: Squad, Seats, Weapons, Flags, Contacts, Marks, Visions, Kills or a number; $Index is which" },
 
     { "tools", "help", "", "[command:words]", "all of these, or one" },
     { "tools", "variables", "", "[part:words]", "the variables with these letters in their name, and what they are now" },

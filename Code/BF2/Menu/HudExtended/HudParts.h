@@ -166,6 +166,8 @@ public:
     bool   graded = false;
     int    grades[4] = {};                               // left top, right top, right bottom, left bottom
     meme::TextureHandle mask = 0;                        // only what lies under it is seen; it stays when the part turns
+    std::unique_ptr<Template> maskWords;                 // or which picture that is
+    std::string               maskFile;
     Shape* shape = nullptr;                              // what is in it, when OpenBF2 draws that itself
     std::string screen;                                  // the texture of an object that it is shown on, in place of the HUD
     int    screenWide = 0, screenHigh = 0;               // dots

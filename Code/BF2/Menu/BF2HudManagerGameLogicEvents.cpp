@@ -5,6 +5,8 @@
 #if !DEDICATED
 #include "HudKitSelection.h"
 #include "HudQuestionManager.h"
+#include "HudExtended/HudExtended.h"
+#include "HudExtended/HudValues.h"
 #include "../Core/Debug.h"
 #include "../Core/Ids.h"
 #include "../Core/StringUtil.h"
@@ -37,6 +39,29 @@ template<class T> T eventValue(const void* data, unsigned offset = 0)
     return value;
 }
 const char* const hudSource = "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\Menu\\BF2HudManager.cpp";
+}
+
+// [CHOSEN, not recovered] docs/hud-extended.md, the list Kills. Who has killed whom, for a HUD that shows it itself; true: the line of text comes into the list of messages as well.
+static bool killToHud(world::IPlayer* killer, world::IPlayer& victim, const std::string& weaponName, world::IObjectTemplate* vehicle, world::IObjectTemplate* weapon)
+{
+    std::string picture;
+    bool        ofVehicle = false;
+    const bool  onFoot = vehicle && (vehicle->getClassID() == world::CID_SoldierTemplate || vehicle->getClassID() == world::CID_LadderContainerTemplate ||
+                                    vehicle->getClassID() == world::CID_ParachuteTemplate);
+    if (weapon && (onFoot || !vehicle))
+        if (auto* const component = weapon->queryComponent(world::IID_IWeaponHudCompTemplate))
+        {
+            auto* const hud = static_cast<world::WeaponHudCompTemplate*>(component);
+            picture = hud->getWeaponIcon().empty() ? hud->getSelectIcon() : hud->getWeaponIcon();
+        }
+    if (picture.empty() && vehicle && !onFoot)
+        if (auto* const component = vehicle->queryComponent(world::IID_IVehicleHudCompTemplate))
+        {
+            picture = static_cast<world::VehicleHudCompTemplate*>(component)->getMiniMapIcon();
+            ofVehicle = !picture.empty();
+        }
+    extended::killTold(killer, victim, weaponName, picture, ofVehicle);
+    return extended::killsAsText();
 }
 
 // BF2.exe 0x00753DE0
@@ -127,7 +152,8 @@ void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data
                         auto text = getLocalizedString("HUD_HUD_KILLEDBY_MYSELF");
                         text = replaceWideInputKeys(std::move(text));
                         text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME#", std::move(copiedName));
-                        addTeamChat(std::move(text), nullptr, team);
+                        if (killToHud(resolved, *resolved, std::string(), nullptr, nullptr))        // [CHOSEN, not recovered]
+                            addTeamChat(std::move(text), nullptr, team);
                     }
                     return;
                 }
@@ -193,7 +219,8 @@ void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data
             text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME1#", std::move(copiedKillerName));
             text = replaceWideToken(std::move(text), "#WEAPON#", std::move(weaponText));
             text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME2#", std::move(copiedVictimName));
-            addTeamChat(std::move(text), killer, team);
+            if (killToHud(killer, *victim, weaponName, vehicleTemplate, weaponTemplate))             // [CHOSEN, not recovered]
+                addTeamChat(std::move(text), killer, team);
         } else {
             if (!victim) return;
             weaponName = "HUD_TEXT_COMMANDER_ARTILLERY";
@@ -215,7 +242,8 @@ void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data
                 text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME1#", std::move(killerName));
                 text = replaceWideToken(std::move(text), "#WEAPON#", std::move(weaponText));
                 text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME2#", std::move(copiedName));
-                addTeamChat(std::move(text), victim, team);
+                if (killToHud(nullptr, *victim, weaponName, nullptr, nullptr))                       // [CHOSEN, not recovered]
+                    addTeamChat(std::move(text), victim, team);
             }
         }
         m_field2ec = victim->getId();

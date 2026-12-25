@@ -19,6 +19,7 @@
 #include "../Bf2BarNode.h"
 #include "../Bf2CullNode.h"
 #include "../Bf2HudBuilder.h"
+#include "../Bf2MenuMapNode.h"
 #include "../Bf2PictureNode.h"
 #include "../Bf2TextNode.h"
 #include "../Ref2System.h"
@@ -127,6 +128,11 @@ struct State
     std::map<std::string, std::unique_ptr<Stand>>     stands;
     std::vector<std::unique_ptr<meme::Data>>          kept;                     // values that nodes of the game hold and do not own
     Pictures                                          instead;                  // of setGameTexture
+    std::string                                       mapPart;                  // of setMapNodePlace, and when
+    std::unique_ptr<Expression>                       mapWhen, killTexts;       // killTexts: of setKillTexts
+    bool                                              mapThere = false, mapKnown = false;
+    meme::Rect                                        mapArea = {};             // of that part when it was last seen
+    Vec2                                              mapPlace, mapSize;        // where the lines of the game have put it
     Blows                                             blows;
     meme::TextureHandle                               crack = 0;
     float                                             shaken = 0.0f, falls = 0.0f;                 // what the server has shaken his view with last; how fast he fell
@@ -449,7 +455,7 @@ bool repeatModel(const std::vector<std::string>& words, std::string& complaint)
     if (!model)
         return false;
     const struct { const char* name; const char* item; int most; } lists[] = { { "squad", "Mate", 5 }, { "seats", "Seat", 8 }, { "weapons", "Weapon", 9 }, { "flags", "Flag", 16 },
-                                                                              { "contacts", "Contact", 8 }, { "marks", "Mark", 8 }, { "visions", "Vision", 9 } };
+                                                                              { "contacts", "Contact", 8 }, { "marks", "Mark", 8 }, { "visions", "Vision", 9 }, { "kills", "Kill", 6 } };
     std::string                 item;
     std::unique_ptr<Expression> many;
     int                         most = 0;
@@ -1043,7 +1049,16 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
     if (command == "setLayerNodeRate")
         return part.screenEach = real(words, 0) > 0.0 ? 1.0 / real(words, 0) : 0.0, true;
     if (command == "setNodeMask")
-        return part.mask = pictureNamed(words[0]), true;
+    {
+        part.mask = 0;
+        part.maskFile.clear();
+        part.maskWords = words[0].find('{') == std::string::npos ? nullptr : wordsOfMod(words[0], complaint);
+        if (!complaint.empty())
+            return false;
+        if (!part.maskWords)
+            part.mask = pictureNamed(words[0]);
+        return true;
+    }
     if (command == "setNodeTint")
         return (part.tint = colourIndex(words[0], complaint)) >= 0;
     if (command == "setNodeGradient")
@@ -1659,6 +1674,25 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         s.palettes.back().tones[which] = tone;
         return true;
     }
+    if (name == "setMapNodePlace")
+    {
+        std::unique_ptr<Expression> when = calculation(words.size() > 1 ? words[1] : std::string("1"), complaint);
+        if (!when)
+            return false;
+        if (!s.builder->mapForHud())
+            return complaint = "this HUD has no small map: hudBuilder.createMapNode", false;
+        s.mapPart = words[0];
+        s.mapWhen = std::move(when);
+        return true;
+    }
+    if (name == "setKillTexts")
+    {
+        std::unique_ptr<Expression> when = calculation(words[0], complaint);
+        if (!when)
+            return false;
+        s.killTexts = std::move(when);
+        return true;
+    }
     if (name == "setHudPages")
     {
         s.pages = std::max(0, std::min(20, static_cast<int>(real(words, 0))));
@@ -2121,6 +2155,38 @@ void update(float delta)
     }
 }
 
+meme::TextureHandle pictureIfThere(const std::string& file)
+{
+    return s.system && !file.empty() && pictureThere(Pictures::plain(file) + ".dds") ? pictureNamed(file) : 0;
+}
+
+// The small map goes with its part, wherever that is moved; back where it was when it is no longer to be there.
+void placeMap()
+{
+    meme::Bf2MenuMapNode* const map = s.mapWhen && s.builder ? s.builder->mapForHud() : nullptr;
+    if (!map)
+        return;
+    // A part has its place only once it was drawn. While the map is open its part may be hidden: the map comes back to where that was.
+    const Part* const part = s.parts.of(s.system, s.mapPart);
+    if (part && part->painted + 1 >= s.clock.frame && part->painted <= s.clock.frame && part->painted)
+    {
+        s.mapArea = part->area();
+        s.mapKnown = s.mapArea.width > 1.0f && s.mapArea.height > 1.0f;
+    }
+    const bool there = s.mapKnown && s.mapWhen->isTrue(s.clock);
+    if (there)
+    {
+        if (!s.mapThere)
+            map->smallForHud(s.mapPlace, s.mapSize);
+        map->standForHud(Vec2{ s.mapArea.x, s.mapArea.y }, Vec2{ s.mapArea.width, s.mapArea.height }, square(s.system), false);
+    }
+    else if (s.mapThere)
+        map->standForHud(s.mapPlace, s.mapSize, 0, true);
+    s.mapThere = there;
+}
+
+bool killsAsText() { return !s.killTexts || s.killTexts->isTrue(s.clock); }
+
 bool counting() { return s.costs; }
 
 double stopwatch() { return std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count(); }
@@ -2128,7 +2194,10 @@ double stopwatch() { return std::chrono::duration<double>(std::chrono::steady_cl
 void painting(bool begins)
 {
     if (s.system && s.layer && begins)
+    {
+        placeMap();
         beginPicture();
+    }
     else if (!begins)
         endPicture();
     if (!begins && s.system)

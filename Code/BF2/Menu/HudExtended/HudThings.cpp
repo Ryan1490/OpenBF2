@@ -300,6 +300,22 @@ meme::TextureHandle disc(meme::System*)
     return reinterpret_cast<meme::TextureHandle>(s_disc);
 }
 
+meme::TextureHandle square(meme::System*)
+{
+    static geom::IMemeTexture* s_square = nullptr;
+    if (!s_square && (s_square = static_cast<geom::IMemeTexture*>(classManager->createInstance(geom::CID_MemeTexture, geom::IID_IMemeTexture, nullptr))))
+    {
+        const int                  size = 256;
+        std::vector<unsigned char> dots(static_cast<size_t>(size * size * 4), 255);
+        for (int i = 0; i < size; ++i)
+            for (const int at : { i, (size - 1) * size + i, i * size, i * size + size - 1 })
+                std::fill_n(dots.begin() + at * 4, 4, static_cast<unsigned char>(0));
+        if (const geom::MemePixels* const pixels = static_cast<const geom::MemePixels*>(s_square->queryInterface(geom::kPixelsQuery)))
+            pixels->set(s_square, size, size, dots.data());
+    }
+    return reinterpret_cast<meme::TextureHandle>(s_square);
+}
+
 namespace {
 bool s_onto = false;
 }

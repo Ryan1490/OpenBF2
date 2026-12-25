@@ -48,6 +48,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <deque>
 #include <map>
 #include <memory>
 
@@ -59,7 +60,7 @@ namespace extended {
 
 namespace {
 
-const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16, kContacts = 8, kMarks = 8, kVisions = 9;
+const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16, kContacts = 8, kMarks = 8, kVisions = 9, kKills = 6;
 
 // name, type, what it is
 #define BF2_HUD_NEW(ONE)                                                                                                             \
@@ -132,6 +133,7 @@ const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16, kContacts = 8, kMar
     ONE(int, ScreenNumber, "which of its cameras it shows, from 1")                                                                  \
     ONE(int, ScreenCount, "how many it has")                                                                                         \
     ONE(int, HudPage, "which page of the HUD the player has chosen, from 1: hudBuilder.setHudPages")                                 \
+    ONE(int, KillsMade, "how many of the other side he has killed since he came into the game")                                      \
     ONE(bool, AlertShow, "there is a warning of addAlert")                                                                           \
     ONE(int, AlertGravity, "how grave the one is that is shown")                                                                     \
     ONE(int, AlertColor, "its colour, for setNodeValue Color")                                                                       \
@@ -145,6 +147,7 @@ struct New
     std::string keptAlert, keptCamera, keptWatched;
     std::string keptLanguage = "english";
     const char* WatchedName = "";
+    const char* KillName = "";
     const char* Language = "english";
     const char* AlertText = "";
     const char* ScreenCamera = "";
@@ -204,6 +207,15 @@ struct New
         int         kind = 0;
         const char* key = "";
     } vision[kVisions];
+    struct Kill
+    {
+        bool           there = false, whoFriend = false, whomFriend = false, mine = false, me = false, vehicle = false;
+        float          age = 0.0f;
+        const char*    who = "";
+        const char*    whom = "";
+        const char*    icon = "";
+        const wchar_t* weapon = L"";
+    } kill[kKills];
     Vec3 missile = Vec3{ 0.0f, 0.0f, 0.0f }, nose = Vec3{ 0.0f, 0.0f, 0.0f }, way = Vec3{ 0.0f, 0.0f, 0.0f }, gun = Vec3{ 0.0f, 0.0f, 0.0f };     // the last three: directions, 0 without one
 } s_new;
 
@@ -260,6 +272,19 @@ struct Last                                     // what the picture before has s
 } s_last;
 
 bool s_wheel = false;                           // a line of the mod reads VisionWheel
+
+struct ToldKill                                 // the newest first
+{
+    double       at = 0.0;
+    int          whoTeam = 0, whomTeam = 0;
+    bool         mine = false, me = false, vehicle = false;
+    std::string  who, whom, icon;
+    std::wstring weapon;
+};
+std::deque<ToldKill> s_kills;
+double               s_killClock = 0.0;         // the time of the HUD when it was last read
+int                  s_killsMade = 0, s_killsSaid = 0;      // of him since he came in; how many of them the event has told
+std::string          s_killName;
 
 struct Told                                     // what the server has said before, of his side: it goes on when he is dead
 {
@@ -460,6 +485,34 @@ void readContacts(world::IObject* from)
     s_new.ContactCount = static_cast<int>(s_marks.size());
 }
 
+void readKills(double now, int team)
+{
+    s_killClock = now;
+    while (!s_kills.empty() && now - s_kills.back().at > 30.0)      // after that nobody shows it any more; before the words are read, which are its own
+        s_kills.pop_back();
+    for (int i = 0; i < kKills; ++i)
+    {
+        New::Kill& kill = s_new.kill[i];
+        kill = New::Kill();
+        if (i >= static_cast<int>(s_kills.size()))
+            continue;
+        const ToldKill& one = s_kills[static_cast<size_t>(i)];      // a deque: the words of one stay where they are while others come in at its front
+        kill.there = true;
+        kill.age = static_cast<float>((std::max)(0.0, now - one.at));
+        kill.whoFriend = team > 0 && one.whoTeam == team;
+        kill.whomFriend = team > 0 && one.whomTeam == team;
+        kill.mine = one.mine;
+        kill.me = one.me;
+        kill.vehicle = one.vehicle;
+        kill.who = one.who.c_str();
+        kill.whom = one.whom.c_str();
+        kill.icon = one.icon.c_str();
+        kill.weapon = one.weapon.c_str();
+    }
+    s_new.KillsMade = s_killsMade;
+    s_new.KillName = s_killName.c_str();
+}
+
 void readMarks(world::IObject* from)
 {
     const squads::Lead lead = squads::lead();
@@ -593,6 +646,7 @@ void beginValues(HudInformationLayer& layer)
     four("AlertText", &s_new.AlertText, "its words");
     four("ScreenCamera", &s_new.ScreenCamera, "the camera that the screen before him shows");
     four("WatchedName", &s_new.WatchedName, "the name of the one through whose eyes he looks");
+    four("KillName", &s_new.KillName, "whom he has killed last");
     four("Language", &s_new.Language, "the language of the player in small letters, english or french for example: for words that a HUD has itself");
     for (int i = 0; i < kMates; ++i)
     {
@@ -657,6 +711,22 @@ void beginValues(HudInformationLayer& layer)
         one(name + "Pointed", &vision.pointed, "he points at it on the wheel");
         four(name + "Key", &vision.key, "the key that the player has chosen for it, or nothing");
     }
+    for (int i = 0; i < kKills; ++i)
+    {
+        const std::string name = "Kill" + std::to_string(i + 1);
+        New::Kill&        kill = s_new.kill[i];
+        one(name + "Show", &kill.there, "somebody was killed; 1 is the last one");
+        four(name + "Who", &kill.who, "who has done it; nothing for the guns of a commander");
+        four(name + "Whom", &kill.whom, "who was killed");
+        one(name + "WhoFriend", &kill.whoFriend, "the one who has done it is of his side");
+        one(name + "WhomFriend", &kill.whomFriend, "who was killed is of his side");
+        one(name + "Mine", &kill.mine, "he himself has done it");
+        one(name + "Me", &kill.me, "he himself was killed");
+        five(name + "Weapon", &kill.weapon, "with what");
+        four(name + "Icon", &kill.icon, "the file of its picture");
+        one(name + "Vehicle", &kill.vehicle, "that is the small mark of a vehicle, as high as it is wide");
+        three(name + "Age", &kill.age, "seconds since then");
+    }
     for (int i = 0; i < kFlags; ++i)
     {
         const std::string name = "Flag" + std::to_string(i + 1);
@@ -709,11 +779,14 @@ bool hasWheel() { return s_wheel; }
 
 bool isNewValue(const void* at) { return at >= static_cast<const void*>(&s_new) && at < static_cast<const void*>(&s_new + 1); }
 
+static void forgetKills();
+
 void endValues()
 {
     s_layer = nullptr;
     readWith(nullptr);
     s_spoken.clear();
+    forgetKills();
     s_wheel = false;
     for (const auto& one : s_held)
         if (one.second->ours)
@@ -738,8 +811,49 @@ world::IObject* heldWeapon(world::IPlayer* self)
     return control ? control->getActiveWeapon(0) : nullptr;
 }
 
+static void forgetKills()
+{
+    for (New::Kill& one : s_new.kill)
+        one = New::Kill();
+    s_kills.clear();
+    s_killsMade = s_killsSaid = 0;
+    s_killName.clear();
+    s_new.KillName = "";
+}
+
+void killTold(world::IPlayer* killer, world::IPlayer& victim, const std::string& weapon, const std::string& picture, bool vehicle)
+{
+    if (!s_layer)
+        return;
+    world::IPlayer* const own = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
+    ToldKill              one;
+    one.at = s_killClock;
+    one.whom = victim.getName();
+    one.whomTeam = victim.getTeam();
+    one.me = own == &victim;
+    one.weapon = translated(weapon);
+    one.icon = picture;
+    one.vehicle = vehicle;
+    if (killer)
+    {
+        one.who = killer->getName();
+        one.whoTeam = killer->getTeam();
+        one.mine = own == killer && killer != &victim;
+        if (one.mine && one.whoTeam != one.whomTeam)
+        {
+            ++s_killsMade;
+            s_killName = one.whom;
+            s_new.KillName = s_killName.c_str();
+        }
+    }
+    s_kills.push_front(one);
+    if (s_kills.size() > 40)
+        s_kills.pop_back();
+}
+
 void forgetValues()
 {
+    forgetKills();
     s_last = Last();
     s_told = Told();
     for (const std::unique_ptr<Own>& own : s_own)
@@ -810,6 +924,13 @@ void readValues(float delta, const Clock& clock, Events& events)
     if (!s_layer)
         return;
     const auto raise = [&](const char* name) { events.raise(name, clock.now); };
+    {
+        world::IPlayer* const own = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
+        readKills(clock.now, own ? own->getTeam() : 0);
+        if (s_killsMade > s_killsSaid)
+            raise("KillMade");
+        s_killsSaid = s_killsMade;
+    }
     if (delta > 0.0f)
         s_new.FramesPerSecond += (1.0f / delta - s_new.FramesPerSecond) * (std::min)(1.0f, delta * 4.0f);
     world::IPlayer*       self = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
@@ -989,7 +1110,10 @@ void readValues(float delta, const Clock& clock, Events& events)
     if (s_last.known)
     {
         if (alive && !s_last.alive)
+        {
             raise("Spawned");
+            s_killsMade = s_killsSaid = 0;
+        }
         if (!alive && s_last.alive)
             raise("Died");
         if (alive && s_last.alive)

@@ -134,6 +134,7 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `setNodeRotation degrees` | turned about its pivot, clockwise |
 | `setNodePivot across down` | what it turns and grows about: 0 0 is its left top, 0.5 0.5 its middle |
 | `setNodeLayout row/column/grid/ring/none [gap] [columns]` | what is in it stands beside or below each other by itself; what is not seen leaves no gap. ring: on a circle about its middle, the first one above, the others clockwise; the gap is then the radius |
+| `setMapNodePlace part [when]` | the small map stands in that part, as wide and as high as it and with straight edges, for as long as this is true; else where it was |
 | **Movement** | |
 | `setNodeEase property seconds [curve] [delay]` | this property glides to each new value |
 | `createAnimation name seconds [once/loop/swing]` | an animation; its keys follow |
@@ -167,7 +168,7 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `setTextNodeFont file size` | a .ttf or .otf of the mod, sharp in every size |
 | `setNodeTint colour` | all of it takes on this colour |
 | `setNodeGradient first second [third] [fourth]` | two: from left to right; four: left top, right top, right bottom, left bottom |
-| `setNodeMask file` | only what lies under the picture is seen |
+| `setNodeMask file` | only what lies under the picture is seen; `"{Weapon1Icon}"`: a variable says which, and without a picture nothing of the part is seen |
 | `setGameTexture name file` | a picture whose name the game of 2005 has fixed: this file in its place; with / at the end of both, all of a folder |
 | `createRingNode parent name x y radius thickness` | a ring, or a part of one; x y is its middle |
 | `setRingNodeArc from to` | degrees, clockwise from the top |
@@ -205,6 +206,7 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | **Glass, light and palettes** | |
 | `setHudLook flat/glass` | glass: all of the HUD on the inside of a visor, with a glow, a shadow under it and fringes of colour towards the edges; flat: as it is drawn |
 | `setHudEffect curve/glow/fringe/shadow/sway/blur/grey/heat/dark/drops/dust/tint value [colour]` | how strong, 0 to 1. Of the HUD: curve, glow, fringe, shadow, and how far it lags behind his head; of the world behind it: out of focus, without colours, trembling air, dark corners, drops and dust on the visor, a colour over all |
+| `setKillTexts when` | the lines of who has killed whom come into the list of messages only while this is true: for a HUD that shows them itself, by the list Kills |
 | `setHudPages count` | a key of the player turns HudPage from 1 to so many and back to 1: for setNodeShowIf |
 | `setNodeGlass [strong] [dark] [radius] [border]` | a sheet of glass behind it: what lies behind is out of focus and darker |
 | **When he is hit** | |
@@ -215,7 +217,7 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `endModel` | the model is complete |
 | `addModelValues sheet values` | values on lines of their own, as many lines as you like: the name of the sheet stands for all of them behind beginModel, createModelNode and addModelValues |
 | `createModelNode parent name model [values]` | the parts of a model, with values of its own |
-| `createRepeatNode parent name model list [most]` | the model once for each: Squad, Seats, Weapons, Flags, Contacts, Marks, Visions or a number; $Index is which |
+| `createRepeatNode parent name model list [most]` | the model once for each: Squad, Seats, Weapons, Flags, Contacts, Marks, Visions, Kills or a number; $Index is which |
 | **Tools** | |
 | `help [command]` | all of these, or one |
 | `variables [part]` | the variables with these letters in their name, and what they are now |
@@ -325,6 +327,35 @@ colour, the name of a picture or a part of it, and can use other values: `Guns="
 
 `createRepeatNode IngameHud Crew SeatLine Seats` makes one for each seat of the vehicle, one below the other (`setNodeLayout` says otherwise: a row, a grid, or a ring for a wheel), and shows as many as there are. The lists are `Squad`,
 `Seats`, `Weapons`, `Flags`, `Contacts`, `Marks` and `Visions`; a number or a calculation in their place says how many. In its lines `$Index` is 1, 2, 3 and `$Item` is `Seat1`, `Seat2`, so that `{${Item}Name}` is who sits there.
+
+### Who has killed whom
+
+The list `Kills` has the last six, the newest first, for half a minute; the HUD decides how long it shows one. The picture of a weapon is dark and has its colours; a sheet that is cut out by it is a
+clean shape in any colour:
+
+```
+hudBuilder.setKillTexts "0"
+hudBuilder.beginModel KillRow Width=250 Height=16
+hudBuilder.createTextNode $Name ${Name}Who 0 0 95 15
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 1
+hudBuilder.setTextNodeText "{${Item}Who}"
+hudBuilder.createPanelNode $Name ${Name}Weapon 102 1 44 13 0
+hudBuilder.setNodeMask "{${Item}Icon}"
+hudBuilder.createTextNode $Name ${Name}Whom 153 0 95 15
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 2
+hudBuilder.setTextNodeText "{${Item}Whom}"
+hudBuilder.setActiveObject IngameHud $Name
+hudBuilder.setNodeShowIf "${Item}Age < 6"
+hudBuilder.endModel
+hudBuilder.createRepeatNode IngameHud Killings KillRow Kills 5
+```
+
+`$Name` alone is the row itself: a line behind `setActiveObject IngameHud $Name` is about all that is in it. `setKillTexts "0"` keeps the same news out of the list of messages; the chat stays there.
+
+## The small map elsewhere
+
+`setMapNodePlace MyMap "MyHudIsOn"` puts the small map of the game into a part of the HUD: it takes the place and the size of `MyMap`, goes with it wherever it is moved, and has straight edges there in
+place of the round picture of the game. The frame around the old place is the mod's own: it hides it with `setNodeShowIf`. When the player opens the map it grows out of the new place and comes back to it.
 
 ## Disturbed pictures
 
@@ -530,6 +561,9 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `ScreenSignal` | number | how well it gets the picture of its camera, 0: lost, to 100 |
 | `ScreenNumber` | whole number | which of its cameras it shows, from 1 |
 | `ScreenCount` | whole number | how many it has |
+| `KillsMade` | whole number | how many of the other side he has killed since he came into the game |
+| `KillName` | words | whom he has killed last |
+| `KillHead` | true or false | the last one of them was hit in the head: only where the server tells him of his hits |
 | `HudPage` | whole number | which page of the HUD the player has chosen, from 1: hudBuilder.setHudPages |
 | `AlertShow` | true or false | there is a warning of addAlert |
 | `AlertGravity` | whole number | how grave the one is that is shown |
@@ -567,7 +601,15 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `Mark1Bearing` to `Mark8Bearing` | number | degrees to it: 0 before him, 90 to the right |
 | `Mark1Age` to `Mark8Age` | number | seconds that it is there |
 | `Mark1Name` to `Mark8Name` | words | who points at it |
-| `Vision1Show` to `Vision9Show` | true or false | there is a way to see of that of that number |
+| `Kill1Show` to `Kill6Show` | true or false | somebody was killed; 1 is the last one |
+| `Kill1Who`, `Kill1Whom` | words | who has done it, nothing for the guns of a commander; who was killed |
+| `Kill1WhoFriend`, `Kill1WhomFriend` | true or false | that one is of his side |
+| `Kill1Mine`, `Kill1Me` | true or false | he himself has done it; he himself was killed |
+| `Kill1Weapon` | words | with what |
+| `Kill1Icon` | words | the file of its picture |
+| `Kill1Vehicle` | true or false | that is the small mark of a vehicle, as high as it is wide |
+| `Kill1Age` | number | seconds since then |
+| `Vision1Show` to `Vision9Show` | true or false | there is a way to see of that number |
 | `Vision1Kind` to `Vision9Kind` | whole number | 0 as ever, 1 night, 2 thermal, 3 thermal with warm black, 4 both |
 | `Vision1On` to `Vision9On` | true or false | he sees by it |
 | `Vision1Pointed` to `Vision9Pointed` | true or false | he points at it on the wheel |
@@ -589,6 +631,7 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `Hurt` | he loses health |
 | `Healed` | he gets some back |
 | `Hit` | he hits somebody |
+| `KillMade` | he kills somebody of the other side: KillName |
 | `Fired` | his weapon fires |
 | `Emptied` | the last round of the magazine is gone |
 | `ReloadBegan` | he begins to reload |

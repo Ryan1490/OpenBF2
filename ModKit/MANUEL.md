@@ -158,6 +158,7 @@ Le HUD de votre mod reste le sien. `hudBuilder` a gardé toutes ses lignes et en
 | Créer ses variables, ses couleurs, ses événements | `createVariable`, `setVariableFrom`, `createColor`, `createEvent` |
 | Coller aux bords sur tous les écrans, ou poser sur un équipier, un drapeau, une cible | `setNodeAnchor right bottom`, `setNodeAnchorTo Mate1` |
 | Animer : arrivée, départ, coup reçu, rechargement, balancement | `createAnimation`, `addAnimationKey`, `playAnimationOn`, `setNodeEase`, `addNodeSway` |
+| Fil des morts avec la silhouette de l'arme ; minicarte posée où on veut | `Kills`, `setKillTexts`, `setNodeMask`, `setMapNodePlace` |
 | Dessiner sans image : anneaux, traits, courbes ; police `.ttf` nette à toutes les tailles | `createRingNode`, `createLineNode`, `createGraphNode`, `setTextNodeFont` |
 | Écrire une fois, poser dix fois : jauges, sièges, équipiers, armes, drapeaux, le même HUD pour trois chars | `beginModel`, `createModelNode`, `createRepeatNode`, et `addModelValues` quand il faut plus de valeurs qu'une ligne n'en tient |
 | Brouiller, dédoubler, courber un groupe | `setLayerNodeEffect` |

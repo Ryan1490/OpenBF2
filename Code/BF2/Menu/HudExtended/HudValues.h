@@ -55,6 +55,8 @@ void workValues(const Clock& clock);                                 // the calc
 
 // A value held in place of what the game says, for the editor and for a recording that is played again.
 bool holdValue(const std::string& name, const std::string& value);
+// The game tells who has killed whom. `killer`: null for the guns of a commander; `weapon`: its name in the texts of the game; `vehicle`: the picture is the one of a vehicle.
+void killTold(world::IPlayer* killer, world::IPlayer& victim, const std::string& weapon, const std::string& picture, bool vehicle);
 void releaseValue(const std::string& name);                          // empty: all
 void applyHeld();
 

@@ -557,6 +557,17 @@ void Part::solve()
         m_bar = static_cast<float>(follow(Property::Value, 0.0));
     if (has(Property::Picture))
         m_picture = held[static_cast<int>(Property::Picture)].value->said(now).c_str();
+    if (maskWords)
+    {
+        const std::string& file = maskWords->words(now);
+        if (file != maskFile)
+        {
+            maskFile = file;
+            mask = pictureIfThere(file);
+        }
+        if (!mask)
+            pose.alpha = 0.0;
+    }
     if (!place)
     {
         // A group has no place of its own: what moves it is a way.
@@ -713,7 +724,7 @@ void Part::solve()
         m_warps.top = all.y;
         m_warps.foot = all.y + all.height;
     }
-    m_idle = m_pose.still() && !m_warps.any() && !graded && !mask && pieces < 2 && fit == Fit::None && waveHigh == 0.0 && reelSeconds <= 0.0 && !keepsPictures() &&
+    m_idle = m_pose.still() && !m_warps.any() && !graded && !mask && !maskWords && pieces < 2 && fit == Fit::None && waveHigh == 0.0 && reelSeconds <= 0.0 && !keepsPictures() &&
              m_colour.red == 1.0f && m_colour.green == 1.0f && m_colour.blue == 1.0f && m_colour.alpha == 1.0f && !(whole && (forEyes() || larger() != 1.0));
 }
 

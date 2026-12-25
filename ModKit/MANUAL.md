@@ -158,6 +158,7 @@ The HUD of your mod stays its own. `hudBuilder` has kept all of its lines and ha
 | Make variables, colours and events of your own | `createVariable`, `setVariableFrom`, `createColor`, `createEvent` |
 | Hold to the edges on every screen, or stand on a mate, a flag, a target | `setNodeAnchor right bottom`, `setNodeAnchorTo Mate1` |
 | Move: coming, going, a hit, reloading, swaying | `createAnimation`, `addAnimationKey`, `playAnimationOn`, `setNodeEase`, `addNodeSway` |
+| Who has killed whom, with the shape of the weapon; the small map wherever you want it | `Kills`, `setKillTexts`, `setNodeMask`, `setMapNodePlace` |
 | Draw without a picture: rings, lines, courses; a `.ttf` font that is sharp in every size | `createRingNode`, `createLineNode`, `createGraphNode`, `setTextNodeFont` |
 | Write once, use ten times: gauges, seats, mates, weapons, flags, the same HUD for three tanks | `beginModel`, `createModelNode`, `createRepeatNode`, and `addModelValues` where a line has no room for all values |
 | Disturb, double, curve a group | `setLayerNodeEffect` |
