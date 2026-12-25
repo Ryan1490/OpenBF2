@@ -1847,3 +1847,18 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A client looks at what an event of the server names
+
+- **Retail:** Nine events of a server name an object, a player or a team, and the client takes for granted that it is there and of the
+  kind that the event is about: `GrapplingHookContainerCreateEvent` (a rope, and a template that a mod may leave out), `ArtilleryEvent`
+  (a seat with a gun), `StickyProjectileEvent` (a projectile, and a weapon in the hand of who threw it), `HandlePickupEvent` and
+  `HandleDropEvent` (somebody who can carry a kit), `KilledByEvent` (a body with armor), `UnlockEvent` (a player), `CreatePlayerEvent` and
+  `FixPlayerTeamEvent` (a team that there is, else an Error closes the game). For another object the client reads and writes in memory
+  that is something else, or at address 0. The name in `CreatePlayerEvent` is read up to a terminator that the server need not send. Not
+  every server means well.
+- **OpenBF2:** Such an event is dropped; a new player has no team then, and his name ends with its 32 bytes. `MissileInitEvent` and
+  `GrapplingHookCreateEvent` had looked before.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** They never send such an event.
+- **Source:** `Code/BF2/Game/GameEvents/`

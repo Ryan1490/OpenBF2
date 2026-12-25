@@ -60,11 +60,14 @@ int UnlockEvent::getType() const
     return GEUnlock;
 }
 
-// Builds the two unlock maps and applies them to an existing player without a
+// Builds the two unlock maps and applies them to an existing player, in retail without a
 // null check. The payload-free HUD notification reads the updated player state.
 void UnlockEvent::executeClient()
 {
     world::IPlayer* player = world::playerManager->getPlayerFromId(m_playerId);   // +0x20
+
+    if (!player)                                                                  // [CHOSEN, not recovered] docs/retail-fixes.md, as above
+        return;
 
     std::map<int, int> unlocks[UNLOCK_SLOTS];
     for (int slot = 0; slot < UNLOCK_SLOTS; ++slot)

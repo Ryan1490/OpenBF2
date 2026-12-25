@@ -50,8 +50,12 @@ int GrapplingHookContainerCreateEvent::getType() const
 // checks existence and the second supplies the object.
 void GrapplingHookContainerCreateEvent::executeClient()
 {
-    if (!io::networkManager->getObject(static_cast<unsigned short>(m_ropeNetId)))
+    world::IObject* const named = io::networkManager->getObject(static_cast<unsigned short>(m_ropeNetId));
+    if (!named)
         return;                                              // result discarded - see above
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names".
+    if (named->getTemplate()->getClassID() != world::CID_GrapplingHookRopeTemplate)
+        return;
 
     if (m_playerId == -1)                                    // dead on a received event
         return;
@@ -67,6 +71,11 @@ void GrapplingHookContainerCreateEvent::executeClient()
 
     world::IObjectTemplate* containerTemplate =
         world::objectTemplateManager->getTemplate(std::string(CONTAINER_TEMPLATE_NAME));   // +0x24
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names". A mod need not have
+    // the template, and a player who is no soldier now has nothing to hang on the rope.
+    if (!containerTemplate || !player->getDefaultVehicle()
+        || player->getDefaultVehicle()->getTemplate()->getClassID() != world::CID_SoldierTemplate)
+        return;
 
     world::GrapplingHookRopeContainer* container =
         static_cast<world::GrapplingHookRopeContainer*>(

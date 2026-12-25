@@ -202,6 +202,10 @@ void StickyProjectileEvent::executeClient()
     if (!projectile)
         return;
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names".
+    if (!projectile->queryInterface(world::IID_IProjectileObject))
+        return;
+
     static_cast<world::GenericProjectile*>(projectile)->activate();
 
     world::IObject* stickTo = 0;
@@ -245,11 +249,12 @@ void StickyProjectileEvent::executeClient()
         return;
 
     void* asWeaponObject = weapon->queryInterface(world::IID_IWeaponObject);
-    if (asWeaponObject)
-        genericFireArmAddProjectileReference(asWeaponObject, projectile);
+    if (!asWeaponObject)                                                      // [CHOSEN, not recovered] the same: retail goes on below
+        return;
+    genericFireArmAddProjectileReference(asWeaponObject, projectile);
 
-    // outside the guard above - see the header note.
-    //  / PE 0x53DF1A dereference the queried weapon face here, even if null.
+    // Outside a guard in retail, which dereferences the queried weapon face here even if null
+    // (PE 0x53DF1A) - see the header note.
     void* weaponAsObject = static_cast<world::IWeaponObject*>(asWeaponObject)
         ->queryInterface(world::IID_IObject);
     static_cast<world::GenericProjectile*>(projectile)->setLauncherWeapon(
