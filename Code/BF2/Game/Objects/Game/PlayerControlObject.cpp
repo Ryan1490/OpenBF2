@@ -2581,7 +2581,8 @@ bool PlayerControlObject::enter(IPlayer* player)
     }
 
     // 6. attach the body
-    if (m_seatParentObject)                                              // +0x214
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names": he may have no body here.
+    if (m_seatParentObject && getOccupingObject())                                              // +0x214
     {
         m_seatParentObject->addChild(getOccupingObject());               // IObject +0xF4
         getOccupingObject()->setRelativeTransformation(                  // IObject +0xEC
