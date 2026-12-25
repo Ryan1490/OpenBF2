@@ -242,6 +242,14 @@ int Wheel::pointed() const
     return static_cast<int>(angle * m_count / whole + 0.5) % m_count;
 }
 
+int letGo(const Wheel& wheel, double held)
+{
+    if (!wheel.isOpen())
+        return kNextWay;
+    // A frame that takes long opens the wheel on what was a short press.
+    return wheel.pointed() >= 0 ? wheel.pointed() : held < 0.5 ? kNextWay : kSameWay;
+}
+
 bool VisionBook::has(int key) const
 {
     for (const auto& one : m_devices)

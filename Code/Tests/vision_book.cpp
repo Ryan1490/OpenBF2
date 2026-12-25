@@ -114,6 +114,13 @@ int main()
     check(goggles.now() == Thermal, "and warmth when he does");
 
     Wheel wheel;
+    check(letGo(wheel, 0.1) == kNextWay, "a short press: the next one");
+    wheel.opens(4);
+    check(letGo(wheel, 0.3) == kNextWay, "also when a slow frame has made it look long");
+    check(letGo(wheel, 0.6) == kSameWay, "he has looked at the wheel and pointed at nothing");
+    wheel.moves(1.0f, 0.0f);
+    check(letGo(wheel, 0.3) == 1 && letGo(wheel, 3.0) == 1, "what he points at");
+    wheel.closes();
     check(!wheel.isOpen() && wheel.pointed() == -1, "a wheel that is not open");
     wheel.opens(4);
     check(wheel.isOpen() && wheel.pointed() == -1, "he has not moved: none of them");

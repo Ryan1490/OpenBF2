@@ -399,6 +399,19 @@ void readMates(world::IPlayer& self, world::IObject* from)
     }
 }
 
+// "#PLAYERNAME1# [\xA71Teamkills\xA70] #PLAYERNAME2#": Teamkills, without the marks of its colours, "\xA71" and "\xA7C1001".
+std::wstring inBrackets(const std::wstring& text)
+{
+    const std::size_t from = text.find(L'['), to = from == std::wstring::npos ? from : text.find(L']', from);
+    std::wstring      word;
+    for (std::size_t i = to == std::wstring::npos ? 0 : from + 1; to != std::wstring::npos && i < to; ++i)
+        if (text[i] != 0xA7)
+            word += text[i];
+        else
+            i += i + 1 < to && (text[i + 1] == L'C' || text[i + 1] == L'c') ? 5 : 1;
+    return word;
+}
+
 std::wstring translated(const std::string& key)
 {
     return key.empty() ? std::wstring() : hudManager ? hudManager->getLocalizedString(key) : std::wstring(key.begin(), key.end());
@@ -969,6 +982,8 @@ void killTold(world::IPlayer* killer, world::IPlayer& victim, const std::string&
     one.whomTeam = victim.getTeam();
     one.me = own == &victim;
     one.weapon = translated(weapon);
+    if (one.weapon.empty() && killer && killer != &victim)      // the game says in its place what happened: "Killed", "Teamkills"
+        one.weapon = inBrackets(translated(killer->getTeam() == victim.getTeam() ? "HUD_HUD_KILLEDBY_TEAMKILLS" : "HUD_HUD_KILLEDBY_KILLED"));
     one.icon = picture;
     one.vehicle = vehicle;
     if (killer && killer != &victim)

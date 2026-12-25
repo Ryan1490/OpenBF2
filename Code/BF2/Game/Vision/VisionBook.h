@@ -131,6 +131,10 @@ private:
     float m_x = 0.0f, m_y = 0.0f;
 };
 
+// What letting go of the key of the next one does: the place in the list of what he points at, or one of these two.
+enum { kNextWay = -1, kSameWay = -2 };
+int letGo(const Wheel& wheel, double held);
+
 // How warm an engine is, 0 to 1, some seconds later.
 float engineAfter(float now, bool runs, float seconds, const Warmth& warmth);
 // And a barrel: each shot adds to it.

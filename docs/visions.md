@@ -30,7 +30,7 @@ ObjectTemplate.vision.range 1200
 
 The player chooses his keys under *Options, Interface*: *Vision 1* to *Vision 9* as far as the mod uses them, and *Next vision*. The same key again goes back to the first. Each weapon and each seat keeps what it was set to.
 
-**A wheel.** Held for a moment, the key of the next vision opens a wheel: the mouse points, letting go chooses. The HUD of the mod draws it, with a part that shows while `VisionWheel` is true
+**A wheel.** Held for a moment, the key of the next vision opens a wheel: the mouse points, letting go chooses. A short press takes the next one, also when a slow frame has just opened the wheel; let go after half a second with nothing pointed at, nothing changes. The HUD of the mod draws it, with a part that shows while `VisionWheel` is true
 (`HudExamples.con`, number 8). Without such a part the key goes to the next one at once.
 
 ## What is warm

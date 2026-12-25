@@ -656,7 +656,7 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `Kill1Who`, `Kill1Whom` | words | who has done it, nothing for the guns of a commander and for one who died of himself; who was killed |
 | `Kill1WhoFriend`, `Kill1WhomFriend` | true or false | that one is of his side |
 | `Kill1Mine`, `Kill1Me` | true or false | he himself has done it; he himself was killed |
-| `Kill1Weapon` | words | with what |
+| `Kill1Weapon` | words | with what; of a weapon that has no name, what the game says in its place: Killed, Teamkills |
 | `Kill1Icon` | words | the file of its picture; nothing where the mod has none |
 | `Kill1Vehicle` | true or false | that is the small mark of a vehicle, as high as it is wide |
 | `Kill1Age` | number | seconds since then |

@@ -509,7 +509,10 @@ void released(const std::string& key)
     if (s_here.heldAt < 0.0 || (!key.empty() && (s_next < 0 || graphics::value(s_next) != key)))
         return;
     if (!key.empty())
-        s_here.wheel.isOpen() ? s_here.goggles.choose(s_here.wheel.pointed()) : s_here.goggles.next();
+    {
+        const int way = letGo(s_here.wheel, clock() - s_here.heldAt);
+        way == kNextWay ? s_here.goggles.next() : s_here.goggles.choose(way);
+    }
     s_here.wheel.closes();
     s_here.heldAt = -1.0;
 }
