@@ -713,7 +713,14 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
     m_vec210 = getAbsolutePosition();
     feel::serverStep(*this);                                    // [CHOSEN, not recovered] docs/suppression.md
     if (m_trailEffectObject)
+#if !DEDICATED
+    {
+        const Mat4& shown = getVisualAbsoluteTransformation();                    // [CHOSEN, not recovered] docs/retail-fixes.md
+        m_trailEffectObject->setAbsolutePosition(Vec3{shown.m[12], shown.m[13], shown.m[14]});
+    }
+#else
         m_trailEffectObject->setAbsolutePosition(getAbsolutePosition());
+#endif
 #if !DEDICATED
     // [CHOSEN, not recovered] docs/retail-fixes.md: Sounds timed on an approach.
     if (m_soundComp)
@@ -1406,6 +1413,9 @@ void GenericProjectile::activate()
 
     m_isActive = true;
     setObjectInDestroyList(false);
+#if !DEDICATED
+    m_shownWay = shown_muzzle::Way();            // [CHOSEN, not recovered] a pooled round keeps nothing of its last flight
+#endif
     // [CHOSEN, not recovered] an armored projectile becomes a target of the extra collision pass,
     // on the client too: its physics shows the hit, the server decides the damage.
     if (object_detail::LayoutAccess::armorComponent(this))
@@ -1701,6 +1711,30 @@ void GenericProjectile::handleVisualUpdate(float deltaTime, float interpolation)
     updateTracer();                                          // a direct call
     SimpleObject::handleVisualUpdate(deltaTime, interpolation);
 }
+
+#if !DEDICATED
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A shot aimed through a camera leaves from the camera". Between two ticks the drawing sees the
+// round where the frame interpolator has put it, so this is asked for in each picture.
+const Mat4& GenericProjectile::getVisualAbsoluteTransformation() const
+{
+    const Mat4& at = getAbsoluteTransformation();
+    return shown_muzzle::shownAt(m_shownWay, at, m_shownAt) ? m_shownAt : at;
+}
+
+void GenericProjectile::leavesFrom(const shown_muzzle::Way& way)
+{
+    m_shownWay = way;
+    if (m_trailEffectObject)
+    {
+        const Mat4& shown = getVisualAbsoluteTransformation();
+        m_trailEffectObject->setAbsolutePosition(Vec3{shown.m[12], shown.m[13], shown.m[14]});
+    }
+    IProjectileObject* const tracer = m_associatedTracerWeak
+        ? static_cast<WeakPtr<IProjectileObject>::Ctrl*>(m_associatedTracerWeak)->target : 0;
+    if (tracer)                                              // the sole implementor, as resetProjectile has it
+        static_cast<GenericProjectile*>(tracer)->leavesFrom(way);
+}
+#endif
 
 // . The missile arm is server-only and requires both an owner and a
 // networkable. Ordinary dedicated-server bullets have no networkable, so updateTracer remains the

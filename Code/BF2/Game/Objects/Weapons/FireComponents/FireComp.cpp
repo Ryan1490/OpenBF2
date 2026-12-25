@@ -8,6 +8,7 @@
 #include "SingleFireComp.h"
 
 #include "../GenericFireArm.h"
+#include "../ShownMuzzle.h"                  // [CHOSEN, not recovered]
 #include "../../GenericFireArmTemplate.h"
 #include "../../GrapplingHookRopeTemplate.h"
 #include "../../ICameraObject.h"
@@ -970,6 +971,21 @@ const Mat4& FireComp::getProjectileOrigin() const
     return m_projectileOrigin;
 }
 
+#if !DEDICATED
+// [CHOSEN, not recovered] docs/retail-fixes.md. The arms of getProjectileOrigin that ask a camera; its remote one asks none.
+bool FireComp::launchesFromCamera() const
+{
+    if (firearm()->m_byte208)
+        return false;
+    if (m_template->getFireInCameraDof())
+        return true;
+    IPlayer* const player = firearm()->getPlayerByForce();
+    IObject* const vehicle = player ? player->getVehicle() : 0;
+    IPlayerControlObject* const seat = vehicle ? findPlayerControlObject(vehicle) : 0;
+    return seat && seat->isChildSoldierActive();
+}
+#endif
+
 // `relative` adds an independent random sign choice; the final clamp
 // consequently turns its negative half into a zero-tick delay rather than taking an absolute value.
 int FireComp::getFireStartDelayInTicks()
@@ -1345,6 +1361,11 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
 #endif
             }
         }
+#if !DEDICATED
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A shot aimed through a camera leaves from the camera".
+        if (launchesFromCamera())
+            shown_muzzle::give(*projectile, *firearm(), transform);
+#endif
     }
 
     // The prediction query precedes the max-projectile test, including when the configured maximum

@@ -54,6 +54,22 @@ Each entry is a heading that names the fix, followed by these fields:
 
 ## Client
 
+### A shot aimed through a camera leaves from the camera
+
+- **Retail:** A weapon with `fire.fireInCameraDof 1`, as the guns of tanks have it, launches its round at the eye of the camera
+  (`FireComp::getProjectileOrigin`), so that it goes where the crosshair is. So does the gun of who stands in his seat. The round, its
+  tracer and its trail are drawn there as well: out of the roof of a tank, a metre beside its gun and four behind the muzzle, or out of
+  the nose of a helicopter two metres above it. `tracerConvergeDistance` was meant for that. It works for one projectile by its name (`AAV_TYPE95guns_Projectile`), and what
+  would have brought the tracer over is switched off in the code (`GenericProjectile::handleUpdate`).
+- **OpenBF2:** The round itself starts and flies as before: the same hits, damage and network. What is drawn of it begins at the muzzle,
+  where the weapon has its flash, or its barrel with `MultiFireComp`, and eases onto its path within 60 m, or the `tracerConvergeDistance`
+  of the projectile where that is above 0. A missile that the server sends does so from where it is seen first. A weapon in the hands
+  of a soldier stays as it is, and so does a camera that is more than 15 m from its gun.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** See it as before; nothing of it goes over the network.
+- **Source:** `Code/BF2/Game/Objects/Weapons/ShownMuzzle.*`, `FireComp.cpp`, `MultiFireComp.cpp`, `GenericProjectile.cpp`,
+  `MissileInitEvent.cpp`; `Code/Tests/shown_muzzle.cpp`
+
 ### Low-health warning clears on respawn
 
 - **Retail:** In BF2 1.50 with AIX, die while the blood overlay bound to

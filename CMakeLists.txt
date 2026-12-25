@@ -3075,6 +3075,15 @@ if(BUILD_TESTING)
     add_test(NAME bf2_display_mode_policy_check COMMAND bf2_display_mode_policy_check)
 endif()
 
+# [CHOSEN, not recovered] Where a shot aimed through a camera is seen to leave (docs/retail-fixes.md). Content-free.
+add_executable(bf2_shown_muzzle_check EXCLUDE_FROM_ALL Code/Tests/shown_muzzle.cpp)
+bf2_configure_cpp_target(bf2_shown_muzzle_check)
+bf2_set_platform_compat(bf2_shown_muzzle_check)
+bf2_set_image(bf2_shown_muzzle_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_shown_muzzle_check COMMAND bf2_shown_muzzle_check)
+endif()
+
 # [CHOSEN, not recovered] Who may change a squad, which orders exist, how often a client may ask
 # (docs/retail-fixes.md). Content-free.
 add_executable(bf2_squad_rights_check EXCLUDE_FROM_ALL Code/Tests/squad_rights.cpp
