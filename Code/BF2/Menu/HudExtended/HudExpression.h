@@ -3,6 +3,8 @@
 #ifndef MENU_HUDEXTENDED_HUDEXPRESSION_H
 #define MENU_HUDEXTENDED_HUDEXPRESSION_H
 
+#include "HudAnimation.h"
+
 #include <memory>
 #include <string>
 #include <vector>
@@ -52,9 +54,12 @@ public:
     ~Expression();
 
     // Null: `error` says what is wrong, and `at` is the letter where.
-    static std::unique_ptr<Expression> read(const std::string& text, const Names& names, std::string& error, int& at);
+    // `words`: it may also choose among words, "AmmoLow ? 'low' : 'good'"; then wordy() is true, and said() are they.
+    static std::unique_ptr<Expression> read(const std::string& text, const Names& names, std::string& error, int& at, bool words = false);
 
     double             value(const Clock& clock);           // worked out once for each picture
+    bool               wordy() const { return !m_said.empty(); }
+    const std::string& said(const Clock& clock);
     bool               isTrue(const Clock& clock) { return value(clock) != 0.0; }
     void               forget();                            // a new round: what it has kept over time is gone
     bool               fixed() const;                       // no variable, no time
@@ -71,7 +76,8 @@ private:
     std::vector<Step>        m_steps;
     int                      m_first = -1;
     std::string              m_text;
-    std::vector<std::string> m_uses;
+    std::vector<std::string> m_uses, m_said;
+    std::vector<Source>      m_from;                        // of each of m_said: the variable that has these words, if one does
     double                   m_value = 0.0;
     unsigned                 m_frame = 0;
 };
@@ -87,6 +93,7 @@ public:
     const std::string& text() const { return m_text; }
     bool               fixed() const;
     void               forget();
+    void               roll(double seconds);                // its numbers run to each new value
 
 private:
     Template();
@@ -97,7 +104,8 @@ private:
         Source                      source;         // or the words of a variable
         char                        kind = 0;       // d, f, t (minutes and seconds), s
         int                         width = 0, digits = -1;
-        bool                        zeros = false, sign = false;
+        bool                        zeros = false, sign = false, rolls = false;
+        Ease                        ease;
     };
     std::vector<Part> m_parts;
     std::string       m_text, m_words;

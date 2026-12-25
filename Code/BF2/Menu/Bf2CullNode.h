@@ -26,6 +26,7 @@ public:
     // [RETIRE-WHEN: bf2-cull-native-accessors] Replace after the complete Node interface permits validated virtual dispatch.
     Data* getDataForHud();                                // 68E7B0, +C8
     bool setDataForHud(Data*);                            // 7CDFC0, +CC
+    float fade() const { return m_fade; }                 // [CHOSEN, not recovered] docs/hud-extended.md
     bool setOutTimeForHud(float);
     bool setInTimeForHud(float);                          // 7CE250, +D4
 protected:

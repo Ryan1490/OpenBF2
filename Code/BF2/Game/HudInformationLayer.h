@@ -65,6 +65,9 @@ public:
 
     // [CHOSEN, not recovered] Retail fixes: Hit direction follows the camera during fade-out.
     // Only the visibility trigger has expired. The picture still reads the angle while fading.
+    // [CHOSEN, not recovered] docs/hud-extended.md: every variable there is, for who writes a HUD.
+    const std::map<std::string, int>& names() const { return m_names; }
+
     void refreshFadingHitDirection(float cameraYaw, float hitBearing)
     {
         if (!m_state.HitDirectionShow)

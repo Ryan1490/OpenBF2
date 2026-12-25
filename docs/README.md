@@ -16,6 +16,7 @@ contribution workflow and validation requirements.
 | Fixes of incorrect retail behavior, and the rule for adding one | [Retail fixes](retail-fixes.md) |
 | Graphics settings: the list, the presets, the player's file, and the options page with sound and controls | [Graphics settings](graphics-settings.md) |
 | The main menu, pause, loading and end of a round in place of the Flash pages | [Modern menu](modern-menu.md) |
+| More for the HUD of a mod: calculations, movement, rings, sharp letters, models, cockpit displays | [More for the HUD](hud-extended.md) |
 | Parachute on the jump key, hold to aim, toggles, raw mouse | [Keys and mouse](controls.md) |
 | The pointer of the spawn screen and maps, moved once per frame | [HUD pointer](hud-pointer.md) |
 | Texture levels, soft fences and leaves, fades between levels of detail | [Steady image](steady-image.md) |

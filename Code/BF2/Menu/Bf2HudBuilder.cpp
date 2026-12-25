@@ -2,6 +2,7 @@
 #include "Bf2HudBuilder.h"
 #include "HudWidescreen.h"
 #if !DEDICATED
+#include "HudExtended/HudExtended.h"
 #include "Bf2SplitNode.h"
 #include "Bf2CullNode.h"
 #include "Bf2PictureNode.h"
@@ -55,11 +56,27 @@
 #include "../External/BFMeme/System.h"
 #include "../External/BFMeme/Node.h"
 #include "../External/BFMeme/TypeDescriptor.h"
+#include <cstdio>
 #include <new>
+#include <sstream>
 namespace dice { namespace hfe { namespace hud {
 namespace {
-const char* const builderSource =
-    "C:\\dice\\Projects\\BF2Branches\\Patch_1_50\\Code\\BF2\\Menu\\Bf2HudBuilder.cpp";
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A fault in a HUD file ends the game". The shipped messages are errors, and an error ends the process. Here the part
+// is left out and OpenBF2.log says which line was wrong; the number is that of the message in the shipped source.
+class Fault
+{
+public:
+    explicit Fault(int line) : m_line(line) {}
+    ~Fault() { extended::fault(m_line, m_text.str()); }
+    template<class T> Fault& operator<<(const T& more) { m_text << more; return *this; }
+
+private:
+    int                m_line;
+    std::ostringstream m_text;
+};
+template<class T> T* told(T* variable) { extended::used(variable); return variable; }
+bool* knownBool(const std::string& name) { return told(static_cast<HudInformationLayer*>(g_hudInformationLayer)->getBoolByName(name)); }
+int*  knownInt(const std::string& name) { return told(static_cast<HudInformationLayer*>(g_hudInformationLayer)->getIntByName(name)); }
 
 // PE794F10 (Node) /794ED0 (Object). Source helper spelling [INFERRED].
 // The requested descriptor precedes the object's virtual getType. Do not use
@@ -169,6 +186,42 @@ Bf2HudBuilder::~Bf2HudBuilder()
     // Four strings destroy in reverse declaration order. No handle/System
     // ownership, registration, node traversal or cleanup occurs in794E90.
 }
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A fault in a HUD file ends the game". A part could not be made or found: the lines after it are not about the one before.
+void Bf2HudBuilder::lose()
+{
+    m_field014 = nullptr;
+    m_field018 = m_field034 = m_field050 = "(nothing)";
+    extended::lost(true);
+}
+// [CHOSEN, not recovered] docs/hud-extended.md. Seen while that value is not 0, like a part that has a condition of 2005.
+bool Bf2HudBuilder::showBy(meme::Data* when)
+{
+    meme::Node* const node = m_system ? findNode(m_field050) : nullptr;
+    if (!node) return false;
+    void* const allocation = ::operator new(sizeof(meme::Bf2CullNode));
+    meme::Bf2CullNode* const cull = new(allocation) meme::Bf2CullNode((m_field050 + "CullNode").c_str(), when);
+    cull->setChild(0, node->getChild(1));
+    node->setChild(1, cull);
+    return m_system->registerObject(cull, nullptr) != nullptr;
+}
+// [CHOSEN, not recovered] docs/hud-extended.md. What OpenBF2 draws itself, in a place like that of a picture. The tree owns it from here on.
+bool Bf2HudBuilder::createShapeNode(std::string parent, std::string name, meme::Node* shape, float x, float y, float width, float height)
+{
+    if (widescreen::enabled(m_system))
+        if (const char* replacement = widescreen::parentFor(name)) parent = replacement;
+    if (findNodePredecessor(parent, name)) {
+        Fault(0) << "Node: " << name << ", already exists!!";
+        lose();
+        delete shape;
+        return false;
+    }
+    void* const allocation = ::operator new(sizeof(meme::Bf2TransformNode));
+    meme::Bf2TransformNode* const transform = new(allocation) meme::Bf2TransformNode(name.c_str(), 0, 0, 0, 0);
+    transform->getPosition() = hfe::Vec2{x, y};
+    transform->getSize() = hfe::Vec2{width, height};
+    transform->setChild(1, shape);
+    return registerNode(parent, transform, shape, 0);
+}
 void Bf2HudBuilder::setSystem(meme::System* system)
 {
     m_system = system;
@@ -186,8 +239,9 @@ bool Bf2HudBuilder::createSplitNode(std::string parent, std::string name)
             return createTransformNode(parent, name, 0, 0, 800, 600);
     }
     if (findNodePredecessor(parent, name)) {
-        Debug(DebugTypeError, builderSource, 667, "")
+        Fault(667)
             << "Node: " << name << ", already exists!!";
+        lose();
         return false;
     }
     void* allocation = ::operator new(sizeof(meme::Bf2SplitNode));
@@ -221,8 +275,9 @@ bool Bf2HudBuilder::createPictureNode(std::string parent, std::string name,
     if (widescreen::enabled(m_system))
         if (const char* replacement = widescreen::parentFor(name)) parent = replacement;
     if (findNodePredecessor(parent, name)) {
-        Debug(DebugTypeError, builderSource, 1091, "")
+        Fault(1091)
             << "Node: " << name << ", already exists!!";
+        lose();
         return false;
     }
     void* allocation = ::operator new(sizeof(meme::Bf2PictureNode));
@@ -252,7 +307,7 @@ bool Bf2HudBuilder::setButtonNodeMouseOverColor(float r, float g, float b, float
             return button->setMouseOverColorForHud(color);
         }
     }
-    Debug(DebugTypeError, builderSource, 1458, "")
+    Fault(1458)
         << "Failed setting mouseover color on node: " << m_field018;
     return false;
 }
@@ -275,7 +330,7 @@ bool Bf2HudBuilder::setButtonNodeFunction(std::string function, int index)
         meme::Bf2ButtonNode* button = builderCast<meme::Bf2ButtonNode>(m_field014);
         if (button) return button->setActionForHud(action, index);
     }
-    Debug(DebugTypeError, builderSource, 1494, "")
+    Fault(1494)
         << "Failed setting Actionon node: " << m_field018;
     return false;
 }
@@ -288,7 +343,7 @@ bool Bf2HudBuilder::setPictureNodeTexture(std::string texture)
 {
     meme::Bf2PictureNode* picture = builderCast<meme::Bf2PictureNode>(m_field014);
     if (picture) return picture->setTextureNameForHud(texture.c_str());
-    Debug(DebugTypeError, builderSource, 1101, "")
+    Fault(1101)
         << "Failed setting texture on node: " << m_field018;
     return false;
 }
@@ -305,7 +360,7 @@ bool Bf2HudBuilder::setPictureNodeAlphaMask(std::string texture)
             if (picture) return picture->setSecondaryTextureForHud(mask);
         }
     }
-    Debug(DebugTypeError, builderSource, 1118, "")
+    Fault(1118)
         << "Failed setting alpha mask on node: " << m_field018;
     return false;
 }
@@ -317,11 +372,10 @@ bool Bf2HudBuilder::setPictureNodeVariableTexture(std::string variable)
 {
     meme::Bf2PictureNode* picture = builderCast<meme::Bf2PictureNode>(m_field014);
     if (picture) {
-        const char** binding = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-            ->getStringByName(std::string(variable.c_str()));
+        const char** binding = extended::textOf(variable);
         if (binding) return picture->setTextureNameBindingForHud(binding);
     }
-    Debug(DebugTypeError, builderSource, 1132, "")
+    Fault(1132)
         << "Failed setting variable texture on node: " << m_field018;
     return false;
 }
@@ -332,11 +386,10 @@ bool Bf2HudBuilder::setPictureNodeRotateVariable(std::string variable)
 {
     meme::Bf2PictureNode* picture = builderCast<meme::Bf2PictureNode>(m_field014);
     if (picture) {
-        float* binding = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-            ->getFloatByName(std::string(variable.c_str()));
+        float* binding = extended::floatOf(variable);
         if (binding) return picture->setRotationBindingForHud(binding);
     }
-    Debug(DebugTypeError, builderSource, 1180, "")
+    Fault(1180)
         << "Failed setting rotate variable on node: " << m_field018;
     return false;
 }
@@ -347,7 +400,7 @@ bool Bf2HudBuilder::setPictureNodeRotation(int degrees)
 {
     meme::Bf2PictureNode* picture = builderCast<meme::Bf2PictureNode>(m_field014);
     if (picture) return picture->setAdditionalRotationForHud(static_cast<float>(degrees));
-    Debug(DebugTypeError, builderSource, 1190, "")
+    Fault(1190)
         << "Failed setting rotation on node: " << m_field018;
     return false;
 }
@@ -358,7 +411,7 @@ bool Bf2HudBuilder::setPictureNodeCenterPoint(int x, int y)
 {
     meme::Bf2PictureNode* picture = builderCast<meme::Bf2PictureNode>(m_field014);
     if (picture) return picture->setCenterPointForHud(x, y);
-    Debug(DebugTypeError, builderSource, 1165, "")
+    Fault(1165)
         << "Failed setting centerpoint on node: " << m_field018;
     return false;
 }
@@ -376,7 +429,7 @@ bool Bf2HudBuilder::setPictureNodeBorder(int top, int bottom, int left, int righ
         return picture->setBorderForHud(left, right, top, bottom);
     }
     // Retail reuses the variable-texture text here; do not "correct" it.
-    Debug(DebugTypeError, builderSource, 1145, "")
+    Fault(1145)
         << "Failed setting variable texture on node: " << m_field018;
     return false;
 }
@@ -387,7 +440,7 @@ bool Bf2HudBuilder::setPictureNodeBorderColor(float r, float g, float b, float a
 {
     meme::Bf2PictureNode* picture = builderCast<meme::Bf2PictureNode>(m_field014);
     if (picture) return picture->setBorderColorForHud(r, g, b, a);
-    Debug(DebugTypeError, builderSource, 1155, "")
+    Fault(1155)
         << "Failed setting variable texture on node: " << m_field018;
     return false;
 }
@@ -400,8 +453,9 @@ bool Bf2HudBuilder::createBarNode(std::string parent, std::string name, int dire
                                  int x, int y, int width, int height)
 {
     if (findNodePredecessor(parent, name)) {
-        Debug(DebugTypeError, builderSource, 1584, "")
+        Fault(1584)
             << "Node: " << name << ", already exists!!";
+        lose();
         return false;
     }
     void* allocation = ::operator new(sizeof(meme::Bf2BarNode));
@@ -425,7 +479,7 @@ bool Bf2HudBuilder::setBarNodeTexture(int index, std::string texture)
 {
     meme::Bf2BarNode* bar = builderCast<meme::Bf2BarNode>(m_field014);
     if (bar) return bar->setIndexedTextureNameForHud(index, texture.c_str());
-    Debug(DebugTypeError, builderSource, 1594, "")
+    Fault(1594)
         << "Failed setting texture on node: " << m_field018;
     return false;
 }
@@ -438,12 +492,11 @@ bool Bf2HudBuilder::setBarNodeVariableTexture(int index, std::string variable)
     if (m_system && variable != "") {
         meme::Bf2BarNode* bar = builderCast<meme::Bf2BarNode>(m_field014);
         if (bar) {
-            const char** binding = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-                ->getStringByName(std::string(variable.c_str()));
+            const char** binding = extended::textOf(variable);
             if (binding) return bar->setIndexedTextureBindingForHud(index, binding);
         }
     }
-    Debug(DebugTypeError, builderSource, 1611, "")
+    Fault(1611)
         << "Failed setting variable texture on node: " << m_field018;
     return false;
 }
@@ -455,7 +508,7 @@ bool Bf2HudBuilder::setBarNodeBorder(int top, int bottom, int left, int right)
 {
     meme::Bf2BarNode* bar = builderCast<meme::Bf2BarNode>(m_field014);
     if (bar) return bar->setFillBorderForHud(top, bottom, left, right);
-    Debug(DebugTypeError, builderSource, 1621, "")
+    Fault(1621)
         << "Failed setting border on node: " << m_field018;
     return false;
 }
@@ -466,7 +519,7 @@ bool Bf2HudBuilder::setBarNodeSnap(int snap)
 {
     meme::Bf2BarNode* bar = builderCast<meme::Bf2BarNode>(m_field014);
     if (bar) return bar->setSnapForHud(snap);
-    Debug(DebugTypeError, builderSource, 1631, "")
+    Fault(1631)
         << "Failed setting snap on node: " << m_field018;
     return false;
 }
@@ -477,7 +530,7 @@ bool Bf2HudBuilder::setBarNodeSnapDir(bool towardsEnd)
 {
     meme::Bf2BarNode* bar = builderCast<meme::Bf2BarNode>(m_field014);
     if (bar) return bar->setSnapDirectionForHud(towardsEnd);
-    Debug(DebugTypeError, builderSource, 1641, "")
+    Fault(1641)
         << "Failed setting snap direction on node: " << m_field018;
     return false;
 }
@@ -489,11 +542,10 @@ bool Bf2HudBuilder::setBarNodeValueVariable(std::string variable)
 {
     meme::Bf2BarNode* bar = builderCast<meme::Bf2BarNode>(m_field014);
     if (bar) {
-        float* binding = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-            ->getFloatByName(std::string(variable.c_str()));
+        float* binding = extended::floatOf(variable);
         if (binding) return bar->setValueBindingForHud(binding);
     }
-    Debug(DebugTypeError, builderSource, 1655, "")
+    Fault(1655)
         << "Failed setting variable on node: " << m_field018;
     return false;
 }
@@ -507,8 +559,9 @@ bool Bf2HudBuilder::createCompassNode(std::string parent, std::string name, int 
                                      bool wrap, bool snap)
 {
     if (findNodePredecessor(parent, name)) {
-        Debug(DebugTypeError, builderSource, 1670, "")
+        Fault(1670)
             << "Node: " << name << ", already exists!!";
+        lose();
         return false;
     }
     void* allocation = ::operator new(sizeof(meme::Bf2CompassNode));
@@ -550,7 +603,7 @@ bool Bf2HudBuilder::setCompassNodeSnapOffset(int a, int b, int c, int d)
 {
     meme::Bf2CompassNode* compass = builderCast<meme::Bf2CompassNode>(m_field014);
     if (compass) return compass->setSnapOffsetForHud(a, b, c, d);
-    Debug(DebugTypeError, builderSource, 1698, "")
+    Fault(1698)
         << "Failed setting offset on node: " << m_field018;
     return false;
 }
@@ -567,7 +620,7 @@ bool Bf2HudBuilder::setCompassNodeSnapTexture(bool primary, std::string texture)
             if (compass) return compass->setSnapTextureForHud(primary, handle);
         }
     }
-    Debug(DebugTypeError, builderSource, 1715, "")
+    Fault(1715)
         << "Failed setting snap texture on node:" << m_field018;
     return false;
 }
@@ -578,7 +631,7 @@ bool Bf2HudBuilder::setCompassNodeOffset(int offset)
 {
     meme::Bf2CompassNode* compass = builderCast<meme::Bf2CompassNode>(m_field014);
     if (compass) return compass->setOffsetForHud(offset);
-    Debug(DebugTypeError, builderSource, 1731, "")
+    Fault(1731)
         << "Failed setting offset on node: " << m_field018;
     return false;
 }
@@ -591,7 +644,7 @@ bool Bf2HudBuilder::setCompassNodeTextureSize(int width, int height)
     if (compass)
         return compass->setTextureSizeForHud(static_cast<float>(width),
                                              static_cast<float>(height));
-    Debug(DebugTypeError, builderSource, 1741, "")
+    Fault(1741)
         << "Failed setting texture size on node: " << m_field018;
     return false;
 }
@@ -616,7 +669,7 @@ bool Bf2HudBuilder::hasVariable(std::string name)
 bool Bf2HudBuilder::setNodeShowVariable(std::string name)
 {
     auto* layer = static_cast<HudInformationLayer*>(g_hudInformationLayer);
-    bool* value = layer->getBoolByName(std::string(name.c_str()));
+    bool* value = extended::boolOf(name);
     // [CHOSEN, not recovered] Damage overlays end at respawn (docs/retail-fixes.md).
     // Track the primary signal, independent of mod-specific picture names.
     const auto* damageOwner = (name == "HitDirectionShow" || name == "PlayerHealthBlink")
@@ -647,7 +700,7 @@ bool Bf2HudBuilder::setNodeShowVariable(std::string name)
             return m_system->registerObject(cull, nullptr) != nullptr;
         }
     }
-    Debug(DebugTypeError, builderSource, 1875, "")
+    Fault(1875)
         << "Failed setting cull on node: " << m_field050;
     return false;
 }
@@ -662,9 +715,11 @@ bool Bf2HudBuilder::setNodeLogicShowVariable(std::string operation, std::string 
     node = findNode(m_field050);
     if (!node) goto failed;
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md. A name that is no such variable leaves the condition as it was, as shipped; now OpenBF2.log says so.
+    if (!knownInt(variable) && (operation == "EQUAL" || !knownBool(variable)))
+        extended::unknown(variable, operation == "EQUAL" ? "a whole number" : "true or false");
     if (operation == "EQUAL") {
-        int* const number = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-            ->getIntByName(std::string(variable.c_str()));
+        int* const number = knownInt(variable);
         if (number) {
             meme::IntData* const constant = allocateIntConstant(value);
             meme::IntRefData* const reference = allocateIntReference(number);
@@ -673,8 +728,7 @@ bool Bf2HudBuilder::setNodeLogicShowVariable(std::string operation, std::string 
             operand = equal;
         }
     } else if (operation == "OR") {
-        int* const number = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-            ->getIntByName(std::string(variable.c_str()));
+        int* const number = knownInt(variable);
         if (number) {
             meme::Bf2CullNode* const cull = builderCast<meme::Bf2CullNode>(
                 m_system->findNamedObject(
@@ -692,8 +746,7 @@ bool Bf2HudBuilder::setNodeLogicShowVariable(std::string operation, std::string 
                 }
             }
         } else {
-            bool* const flag = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-                ->getBoolByName(std::string(variable.c_str()));
+            bool* const flag = knownBool(variable);
             if (flag) {
                 meme::BoolRefData* const reference = allocateBoolReference(flag);
                 meme::OrData* const disjunction = allocateLogicalOperand<meme::OrData>();
@@ -718,16 +771,14 @@ bool Bf2HudBuilder::setNodeLogicShowVariable(std::string operation, std::string 
             }
         }
     } else if (operation == "NOT") {
-        bool* const flag = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-            ->getBoolByName(std::string(variable.c_str()));
+        bool* const flag = knownBool(variable);
         if (flag) {
             meme::BoolRefData* const reference = allocateBoolReference(flag);
             meme::NotData* const negation = allocateLogicalOperand<meme::NotData>();
             negation->setData(reference, nullptr);
             operand = negation;
         } else {
-            int* const number = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-                ->getIntByName(std::string(variable.c_str()));
+            int* const number = knownInt(variable);
             if (number) {
                 meme::IntData* const constant = allocateIntConstant(value);
                 meme::IntRefData* const reference = allocateIntReference(number);
@@ -739,8 +790,7 @@ bool Bf2HudBuilder::setNodeLogicShowVariable(std::string operation, std::string 
             }
         }
     } else if (operation == "AND") {
-        bool* const flag = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-            ->getBoolByName(std::string(variable.c_str()));
+        bool* const flag = knownBool(variable);
         if (flag) {
             meme::BoolRefData* const reference = allocateBoolReference(flag);
             meme::AndData* const conjunction = allocateLogicalOperand<meme::AndData>();
@@ -764,7 +814,7 @@ bool Bf2HudBuilder::setNodeLogicShowVariable(std::string operation, std::string 
             }
         }
     } else {
-        Debug(DebugTypeError, builderSource, 2034, "")
+        Fault(2034)
             << "Logical operation " << operation << " not found!";
         return false;
     }
@@ -784,7 +834,7 @@ bool Bf2HudBuilder::setNodeLogicShowVariable(std::string operation, std::string 
         }
     }
 failed:
-    Debug(DebugTypeError, builderSource, 2048, "")
+    Fault(2048)
         << "Failed setting logical cull on node: " << m_field050;
     return false;
 }
@@ -801,8 +851,9 @@ bool Bf2HudBuilder::createTextNode(std::string parent, std::string name,
     const bool killedInfo = parent == "KilledInfo";
     (void)killedInfo; // retail computes this and never reads it
     if (findNodePredecessor(parent, name)) {
-        Debug(DebugTypeError, builderSource, 1214, "")
+        Fault(1214)
             << "Node: " << name << ", already exists!!";
+        lose();
         return false;
     }
     void* allocation = ::operator new(sizeof(meme::Bf2TextNode));
@@ -845,7 +896,7 @@ bool Bf2HudBuilder::setTextNodeString(std::string text)
             return stored->setWideString(m_system, localised.c_str());
         }
     }
-    Debug(DebugTypeError, builderSource, 1233, "")
+    Fault(1233)
         << "Failed setting Data on node: " << m_field018;
     return false;
 }
@@ -879,18 +930,18 @@ bool Bf2HudBuilder::setTextNodeStyle(std::string font, int alignment)
                     ? new(allocation) meme::Bf2Style("", m_field090) : nullptr;
                 break;
             default:
-                Debug(DebugTypeError, builderSource, 1275, "") << "Invalid style!";
+                Fault(1275) << "Invalid style!";
                 return false;
             }
             meme::Bf2TextNode* node = builderCast<meme::Bf2TextNode>(m_field014);
             if (node) return node->setStyleForHud(style);
             // A missing node shares the font diagnostic below.
         }
-        Debug(DebugTypeError, builderSource, 1283, "")
+        Fault(1283)
             << "Font: " << font << "not found!";
         return false;
     }
-    Debug(DebugTypeError, builderSource, 1286, "")
+    Fault(1286)
         << "Failed setting Style on node: " << m_field018;
     return false;
 }
@@ -911,10 +962,10 @@ bool Bf2HudBuilder::setTextNodeOutLine(std::string font)
                 return true;
             }
         }
-        Debug(DebugTypeError, builderSource, 1306, "")
+        Fault(1306)
             << "Font: " << font << "not found!";
     }
-    Debug(DebugTypeError, builderSource, 1309, "")
+    Fault(1309)
         << "Failed setting outline on node: " << m_field018;
     return false;
 }
@@ -932,7 +983,7 @@ bool Bf2HudBuilder::setTextNodeOutLineOffset(float x, float y)
             return true;
         }
     }
-    Debug(DebugTypeError, builderSource, 1326, "")
+    Fault(1326)
         << "Failed setting outline offset on node: " << m_field018;
     return false;
 }
@@ -944,16 +995,17 @@ bool Bf2HudBuilder::setTextNodeStringVariable(std::string variable)
 {
     meme::Bf2TextNode* node = builderCast<meme::Bf2TextNode>(m_field014);
     if (node) {
-        const char** narrow = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-            ->getStringByName(std::string(variable.c_str()));
+        HudInformationLayer* const layer = static_cast<HudInformationLayer*>(g_hudInformationLayer);
+        const char** narrow = told(layer->getStringByName(std::string(variable.c_str())));
+        if (!narrow && !layer->getWideStringByName(std::string(variable.c_str())))
+            narrow = extended::textOf(variable);            // [CHOSEN, not recovered] docs/retail-fixes.md: unknown, so without words
         if (narrow) {
             void* allocation = ::operator new(sizeof(meme::StringRefData));
             meme::Data* data = allocation
                 ? new(allocation) meme::StringRefData(narrow, "") : nullptr;
             return node->setStringDataForHud(data);
         }
-        const wchar_t** wide = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-            ->getWideStringByName(std::string(variable.c_str()));
+        const wchar_t** wide = told(layer->getWideStringByName(std::string(variable.c_str())));
         if (wide) {
             void* allocation = ::operator new(sizeof(meme::WstringRefData));
             meme::Data* data = allocation
@@ -961,7 +1013,7 @@ bool Bf2HudBuilder::setTextNodeStringVariable(std::string variable)
             return node->setStringDataForHud(data);
         }
     }
-    Debug(DebugTypeError, builderSource, 1352, "")
+    Fault(1352)
         << "Failed setting variable (" << variable << ") on node: " << m_field018;
     return false;
 }
@@ -1003,7 +1055,7 @@ bool Bf2HudBuilder::setNodeColor(float r, float g, float b, float a)
             }
         }
     }
-    Debug(DebugTypeError, builderSource, 1838, "")
+    Fault(1838)
         << "Failed setting color on node: " << m_field050;
     return false;
 }
@@ -1029,7 +1081,7 @@ bool Bf2HudBuilder::setNodeInTime(float seconds)
             }
         }
     }
-    Debug(DebugTypeError, builderSource, 2075, "")
+    Fault(2075)
         << "Failed setting in time on node: " << m_field050;
     return false;
 }
@@ -1054,7 +1106,7 @@ bool Bf2HudBuilder::setNodeOutTime(float seconds)
             }
         }
     }
-    Debug(DebugTypeError, builderSource, 2102, "")
+    Fault(2102)
         << "Failed setting out time on node: " << m_field050;
     return false;
 }
@@ -1068,7 +1120,7 @@ bool Bf2HudBuilder::addNodeAlphaShowEffect()
         meme::Object* existing = m_system->findNamedObject(
             formatString("%sAlphaShowEffect", m_field050.c_str()).c_str());
         if (existing) {
-            Debug(DebugTypeError, builderSource, 2113, "")
+            Fault(2113)
                 << m_field050 << "already has an alphaShowEffect!";
         } else {
             meme::Object* object = m_system->findNamedObject(
@@ -1091,7 +1143,7 @@ bool Bf2HudBuilder::addNodeAlphaShowEffect()
             }
         }
     }
-    Debug(DebugTypeError, builderSource, 2127, "")
+    Fault(2127)
         << "Failed setting alphaShoweffect on node: " << m_field050;
     return false;
 }
@@ -1105,7 +1157,7 @@ bool Bf2HudBuilder::addNodeBlendEffect(int source, int destination)
         meme::Object* existing = m_system->findNamedObject(
             formatString("%sBlendEffect", m_field050.c_str()).c_str());
         if (existing) {
-            Debug(DebugTypeError, builderSource, 2166, "")
+            Fault(2166)
                 << m_field050 << "already has a BlendEffect!";
         } else {
             // Unlike the alpha variant this one falls back to the bare node when
@@ -1133,7 +1185,7 @@ bool Bf2HudBuilder::addNodeBlendEffect(int source, int destination)
             }
         }
     }
-    Debug(DebugTypeError, builderSource, 2186, "")
+    Fault(2186)
         << "Failed setting BlendEffect on node: " << m_field050;
     return false;
 }
@@ -1153,14 +1205,13 @@ bool Bf2HudBuilder::setNodeAlphaVariable(std::string variable)
             meme::Bf2ColorEffect* effect =
                 builderCast<meme::Bf2ColorEffect>(carrier->getEffectForHud());
             if (effect) {
-                float* binding = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-                    ->getFloatByName(std::string(variable.c_str()));
+                float* binding = extended::floatOf(variable);
                 if (binding) return effect->setAlphaBinding(binding);
             }
         }
     }
     // The diagnostic names the node, not the variable that failed to resolve.
-    Debug(DebugTypeError, builderSource, 2249, "")
+    Fault(2249)
         << "Failed setting alpha variable on node: " << m_field050;
     return false;
 }
@@ -1181,18 +1232,15 @@ bool Bf2HudBuilder::setNodeRGBVariables(std::string red, std::string green, std:
             meme::Bf2ColorEffect* effect =
                 builderCast<meme::Bf2ColorEffect>(carrier->getEffectForHud());
             if (effect) {
-                float* redBinding = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-                    ->getFloatByName(std::string(red.c_str()));
-                float* greenBinding = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-                    ->getFloatByName(std::string(green.c_str()));
-                float* blueBinding = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-                    ->getFloatByName(std::string(blue.c_str()));
+                float* redBinding = extended::floatOf(red);
+                float* greenBinding = extended::floatOf(green);
+                float* blueBinding = extended::floatOf(blue);
                 if (redBinding && greenBinding && blueBinding)
                     return effect->setRgbBindings(redBinding, greenBinding, blueBinding);
             }
         }
     }
-    Debug(DebugTypeError, builderSource, 2276, "")
+    Fault(2276)
         << "Failed setting RGB variable on node: " << m_field050;
     return false;
 }
@@ -1205,12 +1253,11 @@ bool Bf2HudBuilder::setNodePosVariable(int index, std::string variable)
     if (object) {
         meme::Bf2TransformNode* node = builderCast<meme::Bf2TransformNode>(object);
         if (node) {
-            int* binding = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-                ->getIntByName(std::string(variable.c_str()));
+            int* binding = extended::intOf(variable);
             if (binding) return node->setPositionBindingForHud(index, binding);
         }
     }
-    Debug(DebugTypeError, builderSource, 1795, "")
+    Fault(1795)
         << "Failed setting position on node: " << m_field050;
     return false;
 }
@@ -1238,8 +1285,9 @@ bool Bf2HudBuilder::createObjectMarkerNode(std::string parent, std::string name,
         transform->setChild(1, marker);
         return registerNode(parent, transform, marker, 0);
     }
-    Debug(DebugTypeError, builderSource, 956, "")
+    Fault(956)
         << "Node: " << name << ", already exists!!";
+    lose();
     return false;
 }
 
@@ -1257,7 +1305,7 @@ bool Bf2HudBuilder::setObjectMarkerNodeTexture(int index, std::string texture)
             return marker->setTextureForHud(index,
                 m_system->loadTexture(texture.c_str(), true));
     }
-    Debug(DebugTypeError, builderSource, 968, "")
+    Fault(968)
         << "Failed setting texture on node: " << m_field018;
     return false;
 }
@@ -1273,7 +1321,7 @@ bool Bf2HudBuilder::setObjectMarkerNodeTextureSize(int index, int width, int hei
         return marker->setTextureSizeForHud(index, static_cast<float>(width),
                                             static_cast<float>(height));
     // The only row in this family whose diagnostic names the index as well.
-    Debug(DebugTypeError, builderSource, 978, "")
+    Fault(978)
         << "Failed setting texture " << index << " size on node: " << m_field018;
     return false;
 }
@@ -1287,7 +1335,7 @@ bool Bf2HudBuilder::setObjectMarkerNodeObjects(int objects)
             builderCast<meme::Bf2ObjectMarkerNode>(m_field014);
         if (marker) return marker->setObjectCountForHud(objects);
     }
-    Debug(DebugTypeError, builderSource, 1010, "")
+    Fault(1010)
         << "Failed setting number of objects on node: " << m_field018;
     return false;
 }
@@ -1300,7 +1348,7 @@ bool Bf2HudBuilder::setObjectMarkerNodeLockText(bool enabled, std::string prefix
     meme::Bf2ObjectMarkerNode* marker =
         builderCast<meme::Bf2ObjectMarkerNode>(m_field014);
     if (marker) return marker->setLockTextForHud(enabled, prefix);
-    Debug(DebugTypeError, builderSource, 998, "")
+    Fault(998)
         << "Failed enabling/disabling lock text on node: " << m_field018;
     return false;
 }
@@ -1312,7 +1360,7 @@ bool Bf2HudBuilder::setObjectMarkerNodeLockTextOffset(int x, int y)
     meme::Bf2ObjectMarkerNode* marker =
         builderCast<meme::Bf2ObjectMarkerNode>(m_field014);
     if (marker) return marker->setLockTextOffsetForHud(x, y);
-    Debug(DebugTypeError, builderSource, 988, "")
+    Fault(988)
         << "Failed setting lock text offset on node: " << m_field018;
     return false;
 }
@@ -1331,7 +1379,7 @@ bool Bf2HudBuilder::addObjectMarkerNodeLockTextNode(std::string name)
             if (node) return marker->addLockTextNodeForHud(node);
         }
     }
-    Debug(DebugTypeError, builderSource, 1047, "")
+    Fault(1047)
         << "Failed adding node to: " << m_field018;
     return false;
 }
@@ -1343,7 +1391,7 @@ bool Bf2HudBuilder::setObjectMarkerNodeLockOnType(int type)
     meme::Bf2ObjectMarkerNode* marker =
         builderCast<meme::Bf2ObjectMarkerNode>(m_field014);
     if (marker) return marker->setLockOnTypeForHud(type);
-    Debug(DebugTypeError, builderSource, 1079, "")
+    Fault(1079)
         << "Failed setting lock option on node: " << m_field018;
     return false;
 }
@@ -1358,7 +1406,7 @@ bool Bf2HudBuilder::setObjectMarkerNodeWeapon(int weapon)
             builderCast<meme::Bf2ObjectMarkerNode>(m_field014);
         if (marker) return marker->setWeaponForHud(weapon);
     }
-    Debug(DebugTypeError, builderSource, 1022, "")
+    Fault(1022)
         << "Failed setting active weapon on node: " << m_field018;
     return false;
 }
@@ -1370,8 +1418,9 @@ bool Bf2HudBuilder::setObjectMarkerNodeWeapon(int weapon)
 bool Bf2HudBuilder::createTileNode(std::string parent, std::string name, int x, int y, int width, int height)
 {
     if (findNodePredecessor(parent, name)) {
-        Debug(DebugTypeError, builderSource, 632, "")
+        Fault(632)
             << "Node: " << name << ", already exists!!";
+        lose();
         return false;
     }
     meme::Bf2TileNode* tile = nullptr;
@@ -1395,7 +1444,7 @@ bool Bf2HudBuilder::setTileNodeOptions(int count, int thickness, int horizontal)
 {
     meme::Bf2TileNode* tile = builderCast<meme::Bf2TileNode>(m_field014);
     if (tile) return tile->setOptions(count, thickness, horizontal);
-    Debug(DebugTypeError, builderSource, 642, "")
+    Fault(642)
         << "Failed setting tile amount on node: " << m_field014->getName();
     return false;
 }
@@ -1414,8 +1463,9 @@ bool Bf2HudBuilder::createTransformNode(std::string parent, std::string name,
     if (widescreen::enabled(m_system))
         if (const char* replacement = widescreen::parentFor(name)) parent = replacement;
     if (findNodePredecessor(parent, name)) {
-        Debug(DebugTypeError, builderSource, 655, "")
+        Fault(655)
             << "Node: " << name << ", already exists!!";
+        lose();
         return false;
     }
     // [CHOSEN, not recovered] BF2-HUD-fix creates these siblings at the vanilla Chat anchor.
@@ -1440,7 +1490,7 @@ bool Bf2HudBuilder::addNodeMoveShowEffect(float direction, int length)
         meme::Object* existing = m_system->findNamedObject(
             formatString("%sMoveEffect", m_field050.c_str()).c_str());
         if (existing) {
-            Debug(DebugTypeError, builderSource, 2138, "")
+            Fault(2138)
                 << m_field050 << "already has a MoveShowEffect!";
         } else {
             meme::Object* object = m_system->findNamedObject(
@@ -1470,7 +1520,7 @@ bool Bf2HudBuilder::addNodeMoveShowEffect(float direction, int length)
             }
         }
     }
-    Debug(DebugTypeError, builderSource, 2155, "")
+    Fault(2155)
         << "Failed setting MoveShowEffect on node: " << m_field050;
     return false;
 }
@@ -1486,15 +1536,15 @@ bool Bf2HudBuilder::addNodeVariableMoveShowEffect(std::string direction, std::st
         meme::Object* existing = m_system->findNamedObject(
             formatString("%sMoveEffect", m_field050.c_str()).c_str());
         if (existing) {
-            Debug(DebugTypeError, builderSource, 2197, "")
+            Fault(2197)
                 << m_field050 << "already has a MoveShowEffect!";
         } else {
             meme::Object* object = m_system->findNamedObject(
                 formatString("%sCullNode", m_field050.c_str()).c_str());
             if (object) {
                 HudInformationLayer* layer = static_cast<HudInformationLayer*>(g_hudInformationLayer);
-                float* directionValue = layer->getFloatByName(std::string(direction.c_str()));
-                int* lengthValue = layer->getIntByName(std::string(length.c_str()));
+                float* directionValue = extended::floatOf(direction);
+                int* lengthValue = extended::intOf(length);
                 if (directionValue && lengthValue) {
                     void* allocation = ::operator new(sizeof(meme::FloatRefData));
                     meme::FloatRefData* directionData = allocation
@@ -1521,7 +1571,7 @@ bool Bf2HudBuilder::addNodeVariableMoveShowEffect(std::string direction, std::st
             }
         }
     }
-    Debug(DebugTypeError, builderSource, 2223, "")
+    Fault(2223)
         << "Failed setting MoveShowEffect on node: " << m_field050;
     return false;
 }
@@ -1537,8 +1587,9 @@ bool Bf2HudBuilder::createOccupiedNode(std::string parent, std::string name, int
                                       int x, int y, int width, int height)
 {
     if (findNodePredecessor(parent, name)) {
-        Debug(DebugTypeError, builderSource, 1368, "")
+        Fault(1368)
             << "Node: " << name << ", already exists!!";
+        lose();
         return false;
     }
     void* allocation = ::operator new(sizeof(meme::BfOccupiedVehicleNode));
@@ -1570,7 +1621,7 @@ bool Bf2HudBuilder::setOccupiedNodeData(int selector)
             if (node) return node->setDataForHud(data);
         }
     }
-    Debug(DebugTypeError, builderSource, 1402, "")
+    Fault(1402)
         << "Failed setting data on node: " << m_field018;
     return false;
 }
@@ -1585,12 +1636,11 @@ bool Bf2HudBuilder::setOccupiedNodePosVariable(int index, std::string variable)
         meme::BfOccupiedVehicleNode* node =
             builderCast<meme::BfOccupiedVehicleNode>(m_field014);
         if (node) {
-            int* binding = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-                ->getIntByName(std::string(variable.c_str()));
+            int* binding = extended::intOf(variable);
             if (binding) return node->setPositionBindingForHud(index, binding);
         }
     }
-    Debug(DebugTypeError, builderSource, 1385, "")
+    Fault(1385)
         << "Failed setting position variable on node: " << m_field018;
     return false;
 }
@@ -1605,7 +1655,7 @@ bool Bf2HudBuilder::setNodePos(int x, int y)                  // 799E80, line 17
         if (node)
             return node->setPositionForHud(static_cast<float>(x), static_cast<float>(y));
     }
-    Debug(DebugTypeError, builderSource, 1754, "")
+    Fault(1754)
         << "Failed setting position on node: " << m_field050;
     return false;
 }
@@ -1618,7 +1668,7 @@ bool Bf2HudBuilder::setNodeOffset(int x, int y)               // 799F50, line 17
         meme::Bf2TransformNode* node = builderCast<meme::Bf2TransformNode>(object);
         if (node) return node->setOffsetForHud(x, y);   // the ints go through raw
     }
-    Debug(DebugTypeError, builderSource, 1767, "")
+    Fault(1767)
         << "Failed setting offset on node: " << m_field050;
     return false;
 }
@@ -1633,7 +1683,7 @@ bool Bf2HudBuilder::setNodeSize(int width, int height)        // 79A140, line 18
             return node->setSizeForHud(static_cast<float>(width),
                                        static_cast<float>(height));
     }
-    Debug(DebugTypeError, builderSource, 1808, "")
+    Fault(1808)
         << "Failed setting size on node: " << m_field050;
     return false;
 }
@@ -1662,8 +1712,9 @@ bool Bf2HudBuilder::createObjectSelectionNode(std::string parent, std::string na
         transform->setChild(1, selection);
         return registerNode(parent, transform, selection, 0);
     }
-    Debug(DebugTypeError, builderSource, 1066, "")
+    Fault(1066)
         << "Node: " << name << " already exists!!";
+    lose();
     return false;
 }
 
@@ -1678,7 +1729,7 @@ bool Bf2HudBuilder::setObjectSelectionNodePointerSize(int width, int height)
         return node->setPointerSizeForHud(static_cast<float>(width),
                                           static_cast<float>(height));
     // Preserve the existing texture-error diagnostic for this failure path.
-    Debug(DebugTypeError, builderSource, 1076, "")
+    Fault(1076)
         << "Failed setting texture on node: " << m_field018;
     return false;
 }
@@ -1708,8 +1759,9 @@ bool Bf2HudBuilder::createHoverNode(std::string parent, std::string name,
         hover->setBoundsForHud(x, y, width, height);
         return registerNode(parent, transform, hover, 0);
     }
-    Debug(DebugTypeError, builderSource, 805, "")
+    Fault(805)
         << "Node: " << name << " already exists!!";
+    lose();
     return false;
 }
 
@@ -1721,7 +1773,7 @@ bool Bf2HudBuilder::setHoverInMiddlePos(int x, int y)
         meme::Bf2HoverNode* node = builderCast<meme::Bf2HoverNode>(m_field014);
         if (node) return node->setMiddlePositionForHud(x, y);
     }
-    Debug(DebugTypeError, builderSource, 817, "")
+    Fault(817)
         << "Failed setting in the middle positions on node: " << m_field018;
     return false;
 }
@@ -1734,7 +1786,7 @@ bool Bf2HudBuilder::setHoverMaxValue(float value)
         meme::Bf2HoverNode* node = builderCast<meme::Bf2HoverNode>(m_field014);
         if (node) return node->setMaxValueForHud(value);
     }
-    Debug(DebugTypeError, builderSource, 829, "")
+    Fault(829)
         << "Failed setting max on node: " << m_field018;
     return false;
 }
@@ -1749,7 +1801,7 @@ bool Bf2HudBuilder::setHoverWidthLength(float width, float length)
         if (node) return node->setWidthLengthForHud(width, length);
     }
     // The diagnostic calls it "scale", which is neither of the two names.
-    Debug(DebugTypeError, builderSource, 841, "")
+    Fault(841)
         << "Failed setting scale on node: " << m_field018;
     return false;
 }
@@ -1791,7 +1843,6 @@ bool Bf2HudBuilder::deleteNode()
     }
     if (!parent->getChild(0)) return false;
     meme::Node* child = parent->getChild(0);
-    Debug(DebugTypeError, builderSource, 2291, "") << "Deleting " << child->getName();
     if (!child->slot_0x24()) return false;
     parent->setChild(0, child->getChild(0) ? child->getChild(0) : nullptr);
     delete child;
@@ -1807,12 +1858,14 @@ meme::Node* Bf2HudBuilder::findNodePredecessor(std::string parent, std::string n
     bool listed = false;
     meme::Object* object = m_system->findNamedObject(parent.c_str());
     if (!object) {
-        Debug(DebugTypeError, builderSource, 2384, "") << parent << " doesn't exist...";
+        Fault(2384) << parent << " doesn't exist...";
+        lose();
         return nullptr;
     }
     meme::Node* current = builderCast<meme::Node>(object);
     if (!current) {
-        Debug(DebugTypeError, builderSource, 2381, "") << parent << " doesn't exist...";
+        Fault(2381) << parent << " doesn't exist...";
+        lose();
         return nullptr;
     }
     // Both virtual reads are present, even if they ordinarily return one link.
@@ -1822,11 +1875,8 @@ meme::Node* Bf2HudBuilder::findNodePredecessor(std::string parent, std::string n
             const std::string childName(current->getChild(0)->getName());
             if (name.c_str()[0] == '*') {
                 meme::Node* child = current->getChild(0);
-                {
-                    Debug diagnostic(DebugTypeError, builderSource, 2366, "");
-                    const char* printedName = child->getName(); // After Debug construction, PE79BFA3..79BFAE.
-                    diagnostic << "->" << printedName;
-                }
+                // [CHOSEN, not recovered] The shipped listing is made of errors, each of which ends the process.
+                std::fprintf(stderr, "->%s\n", child->getName() ? child->getName() : "");
                 listed = true;
             } else if (name == childName) {
                 return current;
@@ -1956,7 +2006,12 @@ bool Bf2HudBuilder::setActiveObject(std::string parent, std::string name)
     m_field034 = parent + "_notFound";
     if (!m_system) return false;
     m_field014 = m_system->findNamedObject(name.c_str());
-    if (!m_field014) return false;
+    if (!m_field014) {
+        Fault(0) << "there is no part \"" << name << "\"";
+        lose();
+        return false;
+    }
+    extended::lost(false);
     m_field018 = name;
     m_field050 = name;
     m_field034 = parent;
@@ -1983,8 +2038,9 @@ bool Bf2HudBuilder::createButtonNode(std::string parent, std::string name,
         transform->setChild(1, button);
         return registerNode(parent, transform, button, 0);
     }
-    Debug(DebugTypeError, builderSource, 1418, "")
+    Fault(1418)
         << "Node: " << name << ", already exists!!";
+    lose();
     return false;
 }
 
@@ -2000,7 +2056,7 @@ bool Bf2HudBuilder::setButtonNodeTexture(int index, std::string texture)
         meme::Bf2ButtonNode* node = builderCast<meme::Bf2ButtonNode>(m_field014);
         if (node) return node->setTextureForHud(index, static_cast<meme::TextureHandle>(m_buttonTexture));
     }
-    Debug(DebugTypeError, builderSource, 1434, "")
+    Fault(1434)
         << "Failed setting Picture on node: " << m_field018;
     return false;
 }
@@ -2013,7 +2069,7 @@ bool Bf2HudBuilder::setButtonNodeMouseArea(int x, int y, int width, int height)
         meme::Bf2ButtonNode* node = builderCast<meme::Bf2ButtonNode>(m_field014);
         if (node) return node->setMouseAreaForHud(x, y, width, height);
     }
-    Debug(DebugTypeError, builderSource, 1446, "")
+    Fault(1446)
         << "Failed setting mouse area on node: " << m_field018;
     return false;
 }
@@ -2026,7 +2082,7 @@ bool Bf2HudBuilder::setButtonNodeDebug(bool enabled)
         meme::Bf2ButtonNode* node = builderCast<meme::Bf2ButtonNode>(m_field014);
         if (node) return node->setDebugForHud(enabled);
     }
-    Debug(DebugTypeError, builderSource, 1470, "")
+    Fault(1470)
         << "Failed setting debug on node: " << m_field018;
     return false;
 }
@@ -2062,7 +2118,7 @@ bool Bf2HudBuilder::setButtonNodeConCmd(std::string command, int index)
             return setButtonNodeConCmd(command, index);
         }
     }
-    Debug(DebugTypeError, builderSource, 1535, "")
+    Fault(1535)
         << "Failed setting console command on node: " << m_field018;
     return false;
 }
@@ -2098,7 +2154,7 @@ bool Bf2HudBuilder::setButtonNodeAltConCmd(std::string command, int index)
             return setButtonNodeAltConCmd(command, index);
         }
     }
-    Debug(DebugTypeError, builderSource, 1568, "")
+    Fault(1568)
         << "Failed setting alternative console command on node: " << m_field018;
     return false;
 }
@@ -2168,7 +2224,7 @@ bool Bf2HudBuilder::setListNodeData(int selector)
             }
         }
     }
-    Debug(DebugTypeError, builderSource, 530, "") << "Failed setting Data!";
+    Fault(530) << "Failed setting Data!";
     return false;
 }
 
@@ -2217,7 +2273,7 @@ bool Bf2HudBuilder::setListNodeConCmd(int which, std::string command)
             return setListNodeConCmd(which, command);
         }
     }
-    Debug(DebugTypeError, builderSource, 617, "") << "Failed setting Action!";
+    Fault(617) << "Failed setting Action!";
     return false;
 }
 
@@ -2341,7 +2397,7 @@ bool Bf2HudBuilder::setListNodeOutline(bool enabled)
             if (data) { data->setOutlineForHud(enabled); return true; }
         }
     }
-    Debug(DebugTypeError, builderSource, 548, "")
+    Fault(548)
         << "Failed setting outline on node: " << m_field018;
     return false;
 }
@@ -2365,8 +2421,9 @@ bool Bf2HudBuilder::createEditNode(std::string parent, std::string name,
         transform->setChild(1, edit);
         return registerNode(parent, transform, edit, 0);
     }
-    Debug(DebugTypeError, builderSource, 856, "")
+    Fault(856)
         << "Node: " << name << ", already exists!!";
+    lose();
     return false;
 }
 
@@ -2387,7 +2444,7 @@ bool Bf2HudBuilder::setEditNodeData(int selector)
             }
         }
     }
-    Debug(DebugTypeError, builderSource, 878, "")
+    Fault(878)
         << "Failed setting Data on node: " << m_field018;
     return false;
 }
@@ -2404,7 +2461,7 @@ bool Bf2HudBuilder::setEditNodeString(int selector)
             if (string) return node->setStringForHud(string);
         }
     }
-    Debug(DebugTypeError, builderSource, 894, "")
+    Fault(894)
         << "Failed setting string on node: " << m_field018;
     return false;
 }
@@ -2417,7 +2474,7 @@ bool Bf2HudBuilder::setEditNodeMaxLength(int characters)
         meme::Bf2EditNode* node = builderCast<meme::Bf2EditNode>(m_field014);
         if (node) return node->setMaxLengthForHud(characters);
     }
-    Debug(DebugTypeError, builderSource, 906, "")
+    Fault(906)
         << "Failed max length on node: " << m_field018;
     return false;
 }
@@ -2430,7 +2487,7 @@ bool Bf2HudBuilder::setEditNodeColor(float r, float g, float b, float a)
         meme::Bf2EditNode* node = builderCast<meme::Bf2EditNode>(m_field014);
         if (node) return node->setColorForHud(r, g, b, a);
     }
-    Debug(DebugTypeError, builderSource, 918, "")
+    Fault(918)
         << "Failed set color on node: " << m_field018;
     return false;
 }
@@ -2449,7 +2506,7 @@ bool Bf2HudBuilder::setEditNodeFont(std::string font, bool outline)
             if (node) return node->setFontForHud(m_field090, outline);
         }
     }
-    Debug(DebugTypeError, builderSource, 938, "")
+    Fault(938)
         << "Failed setting font on node: " << m_field018;
     return false;
 }
@@ -2494,8 +2551,9 @@ bool Bf2HudBuilder::createTransformListNode(std::string parent, std::string name
         transform->setChild(1, list);
         return registerNode(parent, transform, list, 0);
     }
-    Debug(DebugTypeError, builderSource, 682, "")
+    Fault(682)
         << "Node: " << name << ", already exists!!";
+    lose();
     return false;
 }
 
@@ -2513,7 +2571,7 @@ bool Bf2HudBuilder::addTransformListNode(std::string name)
             if (child) return node->addChildForHud(child);
         }
     }
-    Debug(DebugTypeError, builderSource, 697, "")
+    Fault(697)
         << "Failed adding node to node: " << m_field018;
     return false;
 }
@@ -2527,10 +2585,10 @@ bool Bf2HudBuilder::setTranformListNodePosVariable(int index, std::string variab
     if (node) {
         HudInformationLayer* const layer =
             static_cast<HudInformationLayer*>(g_hudInformationLayer);
-        int* const binding = layer->getIntByName(std::string(variable));
+        int* const binding = extended::intOf(variable);
         if (binding) return node->setPositionBindingForHud(index, binding);
     }
-    Debug(DebugTypeError, builderSource, 713, "")
+    Fault(713)
         << "Failed setting position variable on node: " << m_field018;
     return false;
 }
@@ -2541,7 +2599,7 @@ bool Bf2HudBuilder::setTranformListNodeOffset(int x, int y)
 {
     meme::Bf2TransformListNode* node = builderCast<meme::Bf2TransformListNode>(m_field014);
     if (node) return node->setOffsetForHud(x, y);
-    Debug(DebugTypeError, builderSource, 723, "")
+    Fault(723)
         << "Failed setting offset on node: " << m_field018;
     return false;
 }
@@ -2553,8 +2611,9 @@ bool Bf2HudBuilder::createSliderNode(std::string parent, std::string name, float
                                      float maximum, float thumbSpan, float step)
 {
     if (findNodePredecessor(parent, name)) {
-        Debug(DebugTypeError, builderSource, 740, "")
+        Fault(740)
             << "Node: " << m_field018 << ", already exists!!";
+        lose();
         return false;
     }
     void* allocation = ::operator new(sizeof(meme::Bf2TransformNode));
@@ -2579,8 +2638,7 @@ bool Bf2HudBuilder::setSliderNodeData(std::string variable)
 {
     meme::Bf2FixedSliderNode* node = builderCast<meme::Bf2FixedSliderNode>(m_field014);
     if (node) {
-        float* const value = static_cast<HudInformationLayer*>(g_hudInformationLayer)
-            ->getFloatByName(std::string(variable.c_str()));
+        float* const value = extended::floatOf(variable);
         if (value) {
             void* allocation = ::operator new(sizeof(meme::FloatRefData));
             meme::FloatRefData* const data = allocation
@@ -2588,7 +2646,7 @@ bool Bf2HudBuilder::setSliderNodeData(std::string variable)
             return node->setDataForHud(data);
         }
     }
-    Debug(DebugTypeError, builderSource, 757, "")
+    Fault(757)
         << "Failed setting data on node: " << m_field018;
     return false;
 }
@@ -2618,7 +2676,7 @@ bool Bf2HudBuilder::setSliderNodeChild(std::string name)
             }
         }
     }
-    Debug(DebugTypeError, builderSource, 786, "")
+    Fault(786)
         << "Failed adding child - " << name << " to sliderNode: " << m_field018;
     return false;
 }

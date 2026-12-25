@@ -134,7 +134,8 @@ struct Expression::Step
 class Reader
 {
 public:
-    Reader(const std::string& text, const Names& names, std::string& error, int& at) : m_text(text), m_names(names), m_error(error), m_wrong(at) {}
+    Reader(const std::string& text, const Names& names, std::string& error, int& at, bool words)
+        : m_text(text), m_names(names), m_error(error), m_wrong(at), m_words(words) {}
 
     std::unique_ptr<Expression> read()
     {
@@ -151,7 +152,9 @@ public:
             strange();
         if (!m_error.empty())
             return nullptr;
-        m_out->m_first = number(first);
+        m_out->m_first = chosen(first);
+        if (m_error.empty() && !m_out->m_said.empty() && !m_onlyWords)
+            fail("either all of it is words or none", 0);
         return m_error.empty() ? std::move(m_out) : nullptr;
     }
 
@@ -221,10 +224,12 @@ private:
     int add(Op op, int a, int b = -1, int c = -1)
     {
         a = number(a);
-        if (op != Not && op != Minus)
+        if (op == Choice)
+            b = chosen(b);
+        else if (op != Not && op != Minus)
             b = number(b);
         if (op == Choice)
-            c = number(c);
+            c = chosen(c);
         if (!m_error.empty())
             return -1;
         Step step;
@@ -240,6 +245,22 @@ private:
         if (isWords(step))
             return fail("words can only be compared, with == and !=");
         return m_error.empty() ? step : -1;
+    }
+
+    // What a choice can end in: a number, or, where words are wanted, those between quotes; their place in the list stands for them.
+    int chosen(int step)
+    {
+        if (!m_words || !isWords(step))
+        {
+            const bool leaf = step >= 0 && !isWords(step) && m_out->m_steps[step].op != Choice;
+            m_onlyWords = m_onlyWords && !leaf;
+            return number(step);
+        }
+        Step said;
+        said.number = static_cast<double>(m_out->m_said.size());
+        m_out->m_said.push_back(m_out->m_steps[step].words);
+        m_out->m_from.push_back(m_out->m_steps[step].source);           // the words of a variable, or none
+        return add(said);
     }
 
     int choice()
@@ -538,14 +559,27 @@ private:
     std::unique_ptr<Expression> m_out;
     size_t                      m_at = 0;
     int                         m_deep = 0;
+    bool                        m_words, m_onlyWords = true;
 };
 
 Expression::Expression() {}
 Expression::~Expression() {}
 
-std::unique_ptr<Expression> Expression::read(const std::string& text, const Names& names, std::string& error, int& at)
+std::unique_ptr<Expression> Expression::read(const std::string& text, const Names& names, std::string& error, int& at, bool words)
 {
-    return Reader(text, names, error, at).read();
+    return Reader(text, names, error, at, words).read();
+}
+
+const std::string& Expression::said(const Clock& clock)
+{
+    static const std::string none;
+    const double which = value(clock);
+    if (!(which >= 0.0 && which < static_cast<double>(m_said.size())))
+        return none;
+    const size_t one = static_cast<size_t>(which);
+    if (m_from[one].kind != Source::None)
+        m_said[one] = wordsOf(m_from[one]);
+    return m_said[one];
 }
 
 bool Expression::fixed() const
@@ -787,15 +821,15 @@ std::unique_ptr<Template> Template::read(const std::string& text, const Names& n
         }
         else
         {
-            if (part.kind == 's')
-                return fail("\"" + name + "\" is a number: %d or %.1f", form);
             int inner = -1;
-            part.value = Expression::read(inside, names, error, inner);
+            part.value = Expression::read(inside, names, error, inner, true);
             if (!part.value)
             {
                 at = static_cast<int>(i) + 1 + std::max(0, inner);
                 return std::unique_ptr<Template>();
             }
+            if (part.kind && (part.kind == 's') != part.value->wordy())
+                return fail(part.value->wordy() ? "these are words: %s, or no form at all" : "\"" + name + "\" is a number: %d or %.1f", form);
         }
         i = end + 1;
     }
@@ -813,8 +847,17 @@ const std::string& Template::words(const Clock& clock)
     {
         m_words.clear();
         for (Part& part : m_parts)
-            m_words += part.value ? formatted(part.value->value(clock), part.kind ? part.kind : 'd', part.width, part.digits, part.zeros, part.sign)
-                     : part.source.kind != Source::None ? wordsOf(part.source) : part.words;
+        {
+            if (!part.value)
+                m_words += part.source.kind != Source::None ? wordsOf(part.source) : part.words;
+            else if (part.value->wordy())
+                m_words += part.value->said(clock);
+            else
+            {
+                const double value = part.value->value(clock);
+                m_words += formatted(part.rolls ? part.ease.follow(value, clock.now) : value, part.kind ? part.kind : 'd', part.width, part.digits, part.zeros, part.sign);
+            }
+        }
         m_frame = clock.frame;
     }
     return m_words;
@@ -832,8 +875,20 @@ void Template::forget()
 {
     m_frame = 0;
     for (Part& part : m_parts)
+    {
         if (part.value)
             part.value->forget();
+        part.ease.forget();
+    }
+}
+
+void Template::roll(double seconds)
+{
+    for (Part& part : m_parts)
+    {
+        part.rolls = seconds > 0.0;
+        part.ease.set(seconds, Curve::Out, 0.0);
+    }
 }
 
 } // namespace extended

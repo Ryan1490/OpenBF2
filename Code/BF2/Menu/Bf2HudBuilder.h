@@ -5,7 +5,7 @@
 #if !DEDICATED
 #include <cstdint>
 #include <string>
-namespace dice { namespace meme { class System; class Object; class Node; class Bf2MenuMapNode; } }
+namespace dice { namespace meme { class System; class Object; class Node; class Data; class Bf2MenuMapNode; } }
 namespace dice { namespace hfe { namespace hud {
 class BF2HudManager;
 
@@ -170,7 +170,12 @@ public:
     // 79BEC0, also the hudBuilder.searchNodes console row (76B4FC). Name [INFERRED].
     meme::Node* findNodePredecessor(std::string parent, std::string name);
 
+    // [CHOSEN, not recovered] docs/hud-extended.md. No additional virtuals or data.
+    const std::string& active() const { return m_field050; }
+    bool showBy(meme::Data* when);
+    bool createShapeNode(std::string parent, std::string name, meme::Node* shape, float x, float y, float width, float height);
 private:
+    void lose();
     // Helper names [INFERRED]; by-value strings and typed child operations are
     // evidenced by the full client PE bodies, without a dedicated ELF counterpart.
     meme::Node* findLastNode(std::string parent);

@@ -147,6 +147,31 @@ Tous les noms sont dans `ModernMenu\contents.con` à côté de `BF2.exe`. Dans l
 
 **Remplacer un fichier entier** : une page, une feuille de style ou une image du même nom dans `Menu\Pages` (`Pages\home.rml`, `Pages\images\order_attack.png`…) prend la place de la nôtre. Les textes de `Pages\texts\french.txt` s'ajoutent aux nôtres : une traduction n'a pas besoin d'être complète.
 
+## Le HUD
+
+Le HUD de votre mod reste le sien. `hudBuilder` a gardé toutes ses lignes et en a gagné une soixantaine, à mettre dans les mêmes fichiers `HUD\HudSetup\*.con` : un morceau à la fois, sans rien refaire.
+
+| Pour | Lignes |
+|---|---|
+| Afficher un calcul, une condition, une phrase avec des nombres | `setNodeShowIf "WeaponRounds < 8"`, `setNodeValue`, `setTextNodeText "{WeaponRounds} / {WeaponMagazines}"` |
+| Créer ses variables, ses couleurs, ses événements | `createVariable`, `setVariableFrom`, `createColor`, `createEvent` |
+| Coller aux bords sur tous les écrans, ou poser sur un équipier, un drapeau, une cible | `setNodeAnchor right bottom`, `setNodeAnchorTo Mate1` |
+| Animer : arrivée, départ, coup reçu, rechargement, balancement | `createAnimation`, `addAnimationKey`, `playAnimationOn`, `setNodeEase`, `addNodeSway` |
+| Dessiner sans image : anneaux, traits, courbes ; police `.ttf` nette à toutes les tailles | `createRingNode`, `createLineNode`, `createGraphNode`, `setTextNodeFont` |
+| Écrire une fois, poser dix fois : jauges, sièges, équipiers, armes, drapeaux | `beginModel`, `createModelNode`, `createRepeatNode` |
+| Brouiller, dédoubler, courber, ou afficher sur un écran du cockpit | `setLayerNodeEffect`, `setLayerNodeScreen` |
+
+**Pour essayer** : `OpenBF2_menu_client.zip` contient `HUD\HudSetup\OpenBF2\HudExamples.con`, sept exemples commentés. Ajoutez à la fin de votre `HUD\HudSetup\HudSetupMain.con` :
+`run "OpenBF2/HudExamples.con"`
+
+**Le jeu de 2005 saute ces lignes** si vous les mettez entre `if v_hud == 1` et `endIf`, comme le fait cet exemple.
+
+**Une faute n'arrête plus le jeu** : la ligne est ignorée, et `OpenBF2.log` dit laquelle, pourquoi, et le nom que vous vouliez sans doute écrire.
+
+**Dans la console**, pendant que vous travaillez : `hudBuilder.help` liste tout, `hudBuilder.variables ammo` les variables et leur valeur du moment, `hudBuilder.outline 1` encadre chaque élément avec son nom, `hudBuilder.record 20 essai` garde vingt secondes de partie et `hudBuilder.replay essai` les rejoue en boucle.
+
+Le détail : `docs/hud-extended.md` du dépôt.
+
 ## La création de partie
 
 Un réglage que le mod ne déclare pas est grisé, replié en bas de l'onglet, avec la ligne à écrire. Un réglage auquel le joueur ne touche pas garde la valeur du mod.

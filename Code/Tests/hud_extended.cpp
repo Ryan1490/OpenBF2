@@ -312,6 +312,33 @@ void templates()
     say("{Player}", "\xc3\x89lodie");
     say("{Near ? 1 : 0}{Speed > 5 ? 1 : 2}", "01");
     say("{{Speed}}", "{Speed}");
+    say("{Near ? 'near' : Speed > 5 ? 'far' : ''}!", "far!");
+    say("{Weapon == 'scar-h' ? 'yes' : 'no':%s}", "yes");
+    v.near = true;
+    say("{Near ? Weapon : '-'} {!Near ? Weapon : '-'} {Near ? Player : Weapon}", "scar-h - \xc3\x89lodie");
+    check(words("{Near ? Weapon : 2}").find("words") != std::string::npos, "the words of a variable and a number in one choice");
+    check(words("{Near ? 'near' : 2}").find("words") != std::string::npos, "words and numbers in one choice");
+    check(words("{Near ? 'near' : 'far':%d}").find("wrong") == 0, "a number of chosen words");
+    {
+        std::string error;
+        int at = -1;
+        auto t = Template::read("{GuiIndex}", v, error, at);
+        t->roll(1.0);
+        v.index = 0;
+        ++c.frame;
+        check(t->words(c) == "0", "a number that runs begins where it is");
+        v.index = 1000;
+        ++c.frame;
+        t->words(c);
+        c.now += 0.5;
+        ++c.frame;
+        const std::string half = t->words(c);
+        check(half == "875", "and runs to the next one: " + half);
+        c.now += 0.6;
+        ++c.frame;
+        check(t->words(c) == "1000", "until it is there");
+        v.index = 12;
+    }
     check(words("{Speed").find("wrong") == 0, "a brace that is not closed");
     check(words("{Speed:%x}").find("%d") != std::string::npos, "a form that there is not");
     check(words("{Weapon:%d}").find("wrong") == 0, "a number of words");
