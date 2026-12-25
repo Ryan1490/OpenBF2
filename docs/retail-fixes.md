@@ -3667,3 +3667,15 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Client; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Menu/Bf2HudBuilder.cpp`, `Code/BF2/Menu/HudExtended/HudExtended.cpp`
+
+### An object with armour and without network info
+
+- **Retail:** `ArmorGLComp::checkIfSpectacularHit` (`0x0821C7F0` in the Linux server) reads the network id of the object that is hit without
+  asking whether it has one (slot 54 of the object). An object of a mod with `createComponent Armor` and without `setNetworkableInfo` ends the
+  game as soon as a player, or a bot, hits it or something explodes beside it.
+- **OpenBF2:** Such a hit is never a spectacular one. The object takes its damage like any other; without network info only the server knows of it,
+  so a mod should still write `ObjectTemplate.setNetworkableInfo BasicInfo`, as the barrels and bridges of the base game do.
+- **Seen:** A crate with armour in a level of Aix_Extended ended two games of two, both at the first explosion near it.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Objects/GameLogicComp/ArmorGLComp.cpp`

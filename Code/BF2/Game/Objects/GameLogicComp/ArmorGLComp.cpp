@@ -1835,6 +1835,9 @@ bool ArmorGLComp::checkIfSpectacularHit(float amount)
 {
     const float remaining = m_hitPoints - amount;
     io::INetworkable* networkable = m_object->getNetworkable();                // slot 54
+    // [CHOSEN, not recovered] The shipped code takes for granted that there is one: docs/retail-fixes.md, "An object with armour and without network info".
+    if (!networkable)
+        return false;
     unsigned int seed = networkable->m_networkableId;                          // +0x04 raw, as shipped
     seed = lehmerStep(seed, 24112u);
     seed = lehmerStep(seed, 26143u);

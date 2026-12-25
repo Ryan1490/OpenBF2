@@ -88,7 +88,20 @@ For one display among several in the texture of a cockpit there is `setLayerNode
 
 ## What happens in a match
 
-- A camera or a monitor with armor can be destroyed: *no signal*, nothing but noise. Repaired, it works again.
+- A camera or a monitor with armour can be destroyed: *no signal*, nothing but noise. Repaired, it works again. The object needs what every
+  object with armour needs, or the players of a server are not told that it broke:
+
+  ```
+  ObjectTemplate.create DestroyableObject wall_camera
+  ObjectTemplate.setNetworkableInfo BasicInfo
+  ObjectTemplate.createComponent Armor
+  ObjectTemplate.armor.maxHitPoints 60
+  ObjectTemplate.armor.hitPoints 60
+  ObjectTemplate.armor.wreckHitPoints 1000
+  ObjectTemplate.armor.timeToStayAsWreck -1
+  ObjectTemplate.armor.canBeRepairedWhenWreck 1
+  ObjectTemplate.armor.canBeDestroyed 0
+  ```
 - A jammer of the other side ([command-assets.md](command-assets.md)) leaves little of the picture.
 - **The server decides.** A client asks for one camera at a time; it gets it when the player stands before a screen that shows it and his side may use it. The server then sends him what moves around that camera, as if
   he stood there, and stops when he walks away. Nothing else about the enemy goes over the network.
