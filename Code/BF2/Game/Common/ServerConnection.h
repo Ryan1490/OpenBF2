@@ -28,6 +28,7 @@ public:
     // scope and ghosting. NON-virtual, every one of them.
     void addStaticGhosts();
     void getAllObjects();
+    void getRelevantAround(const Vec3& centre, float radius);           // [CHOSEN, not recovered] docs/screens.md
     void getSpecialCommanderObjects(int team);
     void updateGhostManager(float dt);
     void updateGhostable(world::IObject* object, bool add);

@@ -56,6 +56,16 @@ It is there while the HUD shows the match itself, a rose of orders or the choice
 without the HUD (`renderer.drawHud 0`). It lies in a document of its own that stays loaded. The match is asked five times a second, and nothing is laid out
 again until something in it changes.
 
+## Marks
+
+With `openbf2.squads.marks <seconds>` in the `openbf2.con` of a mod each member can point at something with a key (*Options, Interface, Quick mark*; it has none at first). His squad sees where, bots as well, for so many
+seconds; the same key twice within half a second means danger. Each member has two marks at a time, and may set one every 0.6 seconds.
+
+What it looks like is the business of the HUD of the mod: `Mark1` to `Mark8` ([the HUD](hud-extended.md#marks-contacts-the-missile)). Without such lines nothing is drawn.
+
+The mark is the place that he looks at, as his client has traced it to the first thing in the way. The server passes it on as it is, to his squad alone, and says nothing about what stands there: a mark on an enemy
+stays on the ground when that one walks away. Bots of the squad look there.
+
 ## Who leads
 
 The rules of the game stay: a squad has a leader, and when he leaves the next one is found as in retail. On top of that, on a server of ours:

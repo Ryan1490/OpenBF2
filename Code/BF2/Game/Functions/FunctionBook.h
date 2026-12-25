@@ -52,6 +52,9 @@ namespace functions {
     ONE(CommandRange, "command.range", 0, 5000, false, "so many metres he can be away from his posts and still command; 0: everywhere") \
     ONE(CommandLinkRange, "command.linkRange", 0, 5000, false, "and so many until his radio is gone for good; 0: two and a half times as far") \
     ONE(CommandPostsNeedFlag, "command.postsNeedFlag", 0, 1, true, "a post beside a flag serves nobody as long as the other side holds that flag") \
+    ONE(VisionDarkness, "vision.darkness", 0, 5000, false, "a level is dark: a bot without a device for the night sees no further than so many metres, but for who has a lamp on. In its Init.con") \
+    ONE(VisionBodies, "vision.bodies", 0, 1, false, "how warm a soldier is for who sees by warmth (ObjectTemplate.vision.add thermal), unless his template says so itself") \
+    ONE(VisionVehicles, "vision.vehicles", 0, 1, false, "the same of a vehicle that has been running, and of a wreck") \
     ONE(ImagePresets, "image.presets", 0, 1, true, "what OpenBF2 adds to the picture is set by what the computer can do, for a player who has chosen nothing")
 
 enum Id

@@ -134,7 +134,7 @@ public:
     Fit    fit = Fit::None;                              // of what is there for the whole screen: a sight, a gas mask
     double fitShape = 0.0;                               // how wide it is to be against its height; 0: as its picture is
 
-    enum class Flow { None, Row, Column, Grid };
+    enum class Flow { None, Row, Column, Grid, Ring };
     Flow   flow = Flow::None;                            // of what is in it
     double gap = 0.0;
     int    columns = 1;
@@ -169,6 +169,9 @@ public:
     Shape* shape = nullptr;                              // what is in it, when OpenBF2 draws that itself
     std::string screen;                                  // the texture of an object that it is shown on, in place of the HUD
     int    screenWide = 0, screenHigh = 0;               // dots
+    bool              display = false;                    // for the screens of the world that name it: docs/screens.md
+    int               zone[4] = { 0, 0, 0, 0 };          // of that texture: left, top, width, height; no width: all of it
+    double            screenEach = 0.0, screenAt = -1.0; // seconds from one drawing of it to the next, and when the last one was
     unsigned due = 0;                                    // the picture in which it is to be shown there
     std::unique_ptr<Expression> warp[static_cast<int>(Warp::Count)];     // how strong each is
     std::unique_ptr<Expression> link;                    // what it shows comes over this: 0 to 100

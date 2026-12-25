@@ -25,7 +25,7 @@ def cell(text):
 def commands():
     out = ['| Line | What it does |', '|---|---|']
     last = None
-    names = {'variables': 'Variables, colours, events', 'place': 'Place', 'animation': 'Movement', 'drawing': 'Drawing', 'layers': 'Layers', 'sounds': 'Sounds', 'hits': 'When he is hit', 'models': 'Models', 'tools': 'Tools'}
+    names = {'variables': 'Variables, colours, events', 'place': 'Place', 'animation': 'Movement', 'drawing': 'Drawing', 'layers': 'Layers', 'sounds': 'Sounds', 'hits': 'When he is hit', 'look': 'Glass, light and palettes', 'models': 'Models', 'tools': 'Tools'}
     for group, name, of, wants, about in rows(source('HudBook.cpp'), 'const Row kRows[]', '\n};', 5):
         if group != last:
             out.append('| **%s** | |' % names[group])
@@ -55,9 +55,9 @@ def variables():
     out = ['| Variable | Kind | What it is |', '|---|---|---|']
     out += ['| `%s` | %s | %s |' % (n, kinds[k], cell(a)) for k, n, a in re.findall(r'ONE\((\w+), (\w+), "((?:[^"\\]|\\.)*)"\)', text)]
     many = {m[0]: m[1] for m in re.findall(r'const int [^;]*?\bk(\w+) = (\d+)', text)}
-    many = dict(re.findall(r'\bk(Mates|Seats|Weapons|Flags) = (\d+)', text))
+    many = dict(re.findall(r'\bk(Mates|Seats|Weapons|Flags|Contacts|Marks) = (\d+)', text))
     calls = {'one': 'true or false', 'two': 'whole number', 'three': 'number', 'four': 'words', 'five': 'words'}
-    for block in re.finditer(r'for \(int i = 0; i < k(Mates|Seats|Weapons|Flags); \+\+i\)\s*\{\s*const std::string name = "(\w+)" \+ std::to_string\(i \+ 1\);(.*?)\n    \}', text, re.S):
+    for block in re.finditer(r'for \(int i = 0; i < k(Mates|Seats|Weapons|Flags|Contacts|Marks); \+\+i\)\s*\{\s*const std::string name = "(\w+)" \+ std::to_string\(i \+ 1\);(.*?)\n    \}', text, re.S):
         for call, name, about in re.findall(r'(one|two|three|four|five)\(name \+ "(\w+)", &[\w.]+, "([^"]*)"', block[3]):
             about = about.replace(' number ', ' of that number').rstrip() if about.endswith(' number ') else about
             out.append('| `%s1%s` to `%s%s%s` | %s | %s |' % (block[2], name, block[2], many[block[1]], name, calls[call], cell(about)))

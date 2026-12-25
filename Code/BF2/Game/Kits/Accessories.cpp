@@ -190,12 +190,15 @@ bool dotOf(const std::vector<std::string>& words, std::size_t from, std::vector<
     return true;
 }
 
-// "<place> [colour] [metres] [degrees]", from word `from` on.
-bool rayOf(const std::vector<std::string>& words, std::size_t from, bool lamp, std::vector<Ray>& rays)
+// "<place> [colour] [metres] [degrees] [infrared]", from word `from` on.
+bool rayOf(const std::vector<std::string>& all, std::size_t from, bool lamp, std::vector<Ray>& rays)
 {
+    const bool                     infrared = all.size() > from + 1 && lower(all.back()) == "infrared";
+    const std::vector<std::string> words(all.begin(), all.end() - (infrared ? 1 : 0));
     double at[4] = {}, colour[4] = { 1.0, lamp ? 0.95 : 0.06, lamp ? 0.85 : 0.03 };
     Ray ray = Ray();
     ray.lamp = lamp;
+    ray.infrared = infrared;
     ray.reach = lamp ? 40.0 : 200.0;
     ray.wide = 36.0;
     if (words.size() <= from || rays.size() >= kMostRays || numbersOf(words[from], at) != 3 || (words.size() > from + 1 && numbersOf(words[from + 1], colour) != 3)
@@ -595,7 +598,7 @@ unsigned int printOf(const Rack& rack)
     const auto three = [](const double (&numbers)[3]) { return " " + written(numbers[0]) + "/" + written(numbers[1]) + "/" + written(numbers[2]); };
     const auto shine = [&](const std::string& of, const std::vector<Ray>& rays) {
         for (const Ray& ray : rays)
-            add(of + (ray.lamp ? " lamp" : " laser") + three(ray.from) + three(ray.colour) + " " + written(ray.reach) + " " + written(ray.wide)); };
+            add(of + (ray.lamp ? " lamp" : " laser") + three(ray.from) + three(ray.colour) + " " + written(ray.reach) + " " + written(ray.wide) + (ray.infrared ? " infrared" : "")); };
     const auto look = [&](const std::string& of, const View& view) {
         if (view.there)
             add(of + (view.night ? " night " + written(view.gain) + three(view.colour) : " " + view.on + " " + view.off)); };

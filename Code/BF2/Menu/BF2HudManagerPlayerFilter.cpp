@@ -1,6 +1,7 @@
 // HUD player-input filtering. [INFERRED] Source split.
 #include "BF2HudManager.h"
 #include "OwnWheel.h"
+#include "../Game/Vision/VisionEngine.h"
 #if !DEDICATED
 #include "HudMessages.h"
 #include "HudVehicleInformation.h"
@@ -54,6 +55,7 @@ bool BF2HudManager::filterPlayerInput(io::PlayerInput& input)
         return true;
 
     if (ownWheel().takes && ownWheel().takes(input)) return true;               // [CHOSEN, not recovered] docs/orders.md
+    if (vision::takes(input)) return true;                                      // [CHOSEN, not recovered] docs/visions.md
 
     if (isChatActive() || isSquadCreateActive() || (ownWheel().writes && ownWheel().writes())) {
         // Only the float array is cleared; all mapping/tail bytes survive.

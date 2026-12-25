@@ -694,6 +694,7 @@ unsigned int       rendererRaPath();                    // +0x6CC, the RAPATH sh
 void*              rendererFrameTimer();                // +0x5DC, the 48-byte QPC frame timer
 double             rendererPostTime();                  // PE 0x100286E0, the frame timer's seconds
 IDirect3DSurface9* rendererBackBufferSurface();         // +0x76C, the device back buffer reference
+bool rendererInSecondView();                            // [CHOSEN, not recovered] docs/screens.md: what is drawn now is seen by a camera, not by the player
 void rendererPlainCopies();                             // [CHOSEN, not recovered] BF2Render.cpp, docs/steady-image.md, "Fine colours"
 IDirect3DSurface9* rendererDepthStencilSurface();       // +0x770, the depth-stencil reference
 // The render-path target texture at retail `retailOffset` (+0x778..+0x7D4).

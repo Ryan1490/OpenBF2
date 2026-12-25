@@ -9,6 +9,7 @@
 #include "../../Core/IBase.h"
 #include "../../Core/Ids.h"
 #include "../../Core/ClassManager.h"
+#include "../../Game/Cameras/CameraEngine.h"
 #include "../../Game/GameLogic/SquadManager/ISquadInfo.h"
 #include "../../Game/GameLogic/SquadManager/ISquadManager.h"
 #include "../../Game/GameLogic/SquadManager/SquadOrder.h"
@@ -307,9 +308,10 @@ bool ontoScreens() { return s_onto; }
 void paintScreens(meme::System* system)
 {
     const geom::Screens* screens = nullptr;
+    // What is not to be seen any longer goes first: those that share its picture are drawn again at once.
     for (const std::unique_ptr<Part>& one : parts().all())
     {
-        if (one->screen.empty())
+        if (one->screen.empty() && !one->display)
             continue;
         if (!screens)
         {
@@ -318,14 +320,38 @@ void paintScreens(meme::System* system)
             if (!screens)
                 return;
         }
-        if (one->due != clock().frame)
+        if (one->due == clock().frame || !one->due || one->display)
+            continue;
+        screens->restore(one->screen.c_str());
+        one->due = 0;
+        for (const std::unique_ptr<Part>& other : parts().all())
+            if (other->screen == one->screen)
+                other->screenAt = -1.0;
+    }
+    if (!screens)
+        return;
+    for (const std::unique_ptr<Part>& one : parts().all())
+    {
+        if ((one->screen.empty() && !one->display) || one->due != clock().frame)
+            continue;
+        const double now = clock().now;
+        if (one->display)
         {
-            if (one->due)
-                screens->restore(one->screen.c_str());       // it is not to be seen now
-            one->due = 0;
+            int                       wide = 0, high = 0;
+            geom::IMemeTexture* const sheet = cameras::sheetOf(one->name, wide, high);
+            if (!sheet || !screens->beginOn(sheet))
+                continue;
+            s_onto = true;
+            static_cast<menu::Ref2System*>(system)->paintDots(one->node, wide, high);
+            s_onto = false;
+            screens->end();
             continue;
         }
-        if (!screens->begin(one->screen.c_str(), one->screenWide, one->screenHigh))
+        if (one->screenEach > 0.0 && one->screenAt >= 0.0 && now >= one->screenAt && now - one->screenAt < one->screenEach)
+            continue;
+        one->screenAt = now;
+        const geom::ScreenZone zone = { one->zone[0], one->zone[1], one->zone[2], one->zone[3] };
+        if (!screens->begin(one->screen.c_str(), one->screenWide, one->screenHigh, zone))
             continue;
         s_onto = true;
         static_cast<menu::Ref2System*>(system)->paintDots(one->node, one->screenWide, one->screenHigh);

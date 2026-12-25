@@ -115,6 +115,8 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `createVariable name bool/int/float/string [value]` | a variable of the mod; hudItems.setBool and the like write into it |
 | `setVariableFrom name value` | worked out for each picture; of a string: words with variables in them |
 | `createColor name red green blue [alpha]` | a colour with a name, from 0 to 1 |
+| `addPalette name [when] [fade]` | other tones for colours that have a name, for as long as this is true; of several the last one counts. The setColor lines behind it are its own |
+| `setColor name red green blue [alpha]` | this colour in the palette of the last addPalette |
 | `createEvent name [when]` | an event of the mod; with a condition it comes whenever that becomes true |
 | `addAlert name when gravity words [colour] [sound] [every]` | a warning. Of all that are true the gravest is in AlertShow, AlertText, AlertColor and AlertGravity, one at a time; its sound comes with it, and again after so many seconds |
 | `raiseEvent name` | the event comes now, from a button for example |
@@ -123,12 +125,12 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `setNodeValue property value` | this property is worked out for each picture |
 | **Place** | |
 | `setNodeAnchor left/center/right/wide top/middle/bottom/tall` | its two numbers count from that edge of the screen, whatever its shape |
-| `setNodeAnchorTo thing [edge]` | it stands on that thing of the world: Mate1, Flag1, Order, Target; edge 1: at the edge of the screen when that is not on it |
+| `setNodeAnchorTo thing [edge]` | it stands on that thing of the world: Mate1, Flag1, Contact1, Mark1, Order, Target, Missile, or in a direction: Nose, Way, Gun, Horizon; edge 1: at the edge of the screen when that is not on it |
 | `setNodeFit round/fill/stretch/none [shape]` | what is there for the whole screen, on every shape of it. round: what is round stays so, and its edge goes on to that of the screen; fill: larger until nothing is free; stretch: from edge to edge. Its width over its height, when its file is not so |
 | `setNodeScale across [down]` | larger or smaller, with all that is in it |
 | `setNodeRotation degrees` | turned about its pivot, clockwise |
 | `setNodePivot across down` | what it turns and grows about: 0 0 is its left top, 0.5 0.5 its middle |
-| `setNodeLayout row/column/grid/none [gap] [columns]` | what is in it stands beside or below each other by itself; what is not seen leaves no gap |
+| `setNodeLayout row/column/grid/ring/none [gap] [columns]` | what is in it stands beside or below each other by itself; what is not seen leaves no gap. ring: on a circle about its middle, the first one above, the others clockwise; the gap is then the radius |
 | **Movement** | |
 | `setNodeEase property seconds [curve] [delay]` | this property glides to each new value |
 | `createAnimation name seconds [once/loop/swing]` | an animation; its keys follow |
@@ -177,6 +179,8 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `setGraphNodeValue value least most seconds` | which one, between what, and how far back |
 | `setGraphNodeLine thickness [filled]` | how thick its line is, and how much is seen of the surface under it, 0 to 1 |
 | `setNodePieces count [gap]` | a bar or a picture cut into so many pieces, along its longer side |
+| `createPanelNode parent name x y width height [radius]` | a sheet with round corners; setNodeColor gives it its colour |
+| `setPanelNodeBorder colour [thickness]` | a line around it |
 | `createFrameNode parent name x y width height [corner] [thickness]` | four corners; long enough to meet: a whole frame |
 | `setFrameNodeCorner corner [thickness]` | how long its corners are |
 | `createTapeNode parent name x y width height` | a scale that runs past its middle: a heading, a speed, a height; higher than wide: it stands upright |
@@ -184,12 +188,22 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `setTapeNodeStrokes between [thickness]` | so many short strokes between two long ones |
 | `setTapeNodeNames first [others]` | words for the long strokes, the first at 0: N E S W; else their numbers |
 | `setTapeNodeFont file size` | of its numbers |
+| `createCameraNode parent name x y width height [camera]` | what a camera of the map or of his vehicle sees: docs/screens.md |
+| `setCameraNodeName camera` | which camera, words with variables in them: {ScreenCamera} is the one of the screen before him |
 | `createSpriteNode parent name x y width height` | a picture that moves |
 | `setSpriteNodeSheet file columns rows rate [once/loop]` | its pictures lie beside each other in one file; so many of them in a second |
 | **Layers** | |
 | `createLayerNode parent name` | a group for what is disturbed, or shown in the world, as a whole |
 | `setLayerNodeEffect glitch/scan/ghost/curve/blur/blocks/lost/roll/split/grey/lines/snow/freeze value` | how strong, 0 to 1: a torn picture, a bright band that runs down, a ghost beside it, the glass of an old screen, a blur, squares that go astray, squares that are lost, a picture that rolls, colours beside each other, no colours, the lines of an old screen, snow, a picture that stands still |
+| `setLayerNodeDisplay` | it is seen on the screens of the world that name it, ObjectTemplate.screen.layer, and no longer over the view |
+| `setLayerNodeZone left top width height` | only that part of the texture, in the dots of its file from the left top: a cockpit has all its displays in one picture |
+| `setLayerNodeRate times` | so many times in a second it is drawn anew, 0: in every picture |
 | `setLayerNodeScreen texture width height` | it is seen on that texture of an object in the world, and no longer over the view |
+| **Glass, light and palettes** | |
+| `setHudLook flat/glass` | glass: all of the HUD on the inside of a visor, with a glow, a shadow under it and fringes of colour towards the edges; flat: as it is drawn |
+| `setHudEffect curve/glow/fringe/shadow/sway/blur/grey/heat/dark/drops/dust/tint value [colour]` | how strong, 0 to 1. Of the HUD: curve, glow, fringe, shadow, and how far it lags behind his head; of the world behind it: out of focus, without colours, trembling air, dark corners, drops and dust on the visor, a colour over all |
+| `setHudPages count` | a key of the player turns HudPage from 1 to so many and back to 1: for setNodeShowIf |
+| `setNodeGlass [strong] [dark] [radius] [border]` | a sheet of glass behind it: what lies behind is out of focus and darker |
 | **When he is hit** | |
 | `setHitEffect Any/Bullet/Burst/Explosion/Head/Fall/Vehicle Shake/Kick/Drop/Glitch/Split/Ghost/Flicker/Dark/Edge/Side/Crack/Spark/Blur/Grey/Heat/White [strength] [seconds]` | what he feels of such a hit: 1 is as strong as it is meant, and more the more it has cost him; Any is for all that have no line of their own |
 | `setHitPicture file` | of Crack, in place of the lines that OpenBF2 draws |
@@ -197,10 +211,11 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `beginModel name [values]` | all lines up to endModel are of a model: Name="Tank" Colour="White" are its values, $Name in its lines |
 | `endModel` | the model is complete |
 | `createModelNode parent name model [values]` | the parts of a model, with values of its own |
-| `createRepeatNode parent name model list [most]` | the model once for each: Squad, Seats, Weapons, Flags or a number; $Index is which |
+| `createRepeatNode parent name model list [most]` | the model once for each: Squad, Seats, Weapons, Flags, Contacts, Marks, Visions or a number; $Index is which |
 | **Tools** | |
 | `help [command]` | all of these, or one |
 | `variables [part]` | the variables with these letters in their name, and what they are now |
+| `hold name [value]` | it has this value from now on, whatever happens in the game; without one it has its own again |
 | `events` | the events, and when each was last |
 | `outline on` | every part that is seen gets a frame and its name |
 | `record seconds [file]` | keeps all variables for so long; the editor plays them again |
@@ -292,25 +307,106 @@ hudBuilder.createModelNode IngameHud Stamina Gauge X=20 Y=520 Title="Stamina" Va
 The lines between `beginModel` and `endModel` are kept and carried out for each `createModelNode`, with the values of that line, or else those behind `beginModel`, in place of `$Name`. `$Name` is
 the name of the new group and `$Parent` what it is in; `X`, `Y`, `Width` and `Height` are its place. `${Name}Title` is for where a letter follows. A model can use other models.
 
-`createRepeatNode IngameHud Crew SeatLine Seats` makes one for each seat of the vehicle, one below the other (`setNodeLayout` says otherwise), and shows as many as there are. The lists are `Squad`,
-`Seats`, `Weapons` and `Flags`; a number or a calculation in their place says how many. In its lines `$Index` is 1, 2, 3 and `$Item` is `Seat1`, `Seat2`, so that `{${Item}Name}` is who sits there.
+`createRepeatNode IngameHud Crew SeatLine Seats` makes one for each seat of the vehicle, one below the other (`setNodeLayout` says otherwise: a row, a grid, or a ring for a wheel), and shows as many as there are. The lists are `Squad`,
+`Seats`, `Weapons`, `Flags`, `Contacts`, `Marks` and `Visions`; a number or a calculation in their place says how many. In its lines `$Index` is 1, 2, 3 and `$Item` is `Seat1`, `Seat2`, so that `{${Item}Name}` is who sits there.
 
 ## Disturbed pictures
 
 `setLayerNodeEffect glitch "Jammed"` tears all that is in a part, as strongly as the calculation says, from 0 to 1. `scan` is a bright band that runs down, `ghost` a second picture beside
 the first, `curve` the glass of an old screen, `blur` a blur. They add up, they work on every part, also on the map and on groups that are ten years old, and cost nothing at 0.
 
+## Links: what comes over the satellite, the drone, the radio
+
+`SatelliteLink`, `DroneLink`, `GunsLink` and `RadioLink` say from 0 to 100 how well those of his side work: the installations can be damaged, destroyed and repaired, and a jammer of the other side weakens
+the radio. 100 where the level has none.
+
+```
+hudBuilder.setActiveObject IngameHud MiniMap
+hudBuilder.setNodeLink "SatelliteLink"
+```
+
+The part then wears by itself: clear above 60, worn below, torn below 25, gone at 0. Behind the calculation can stand which disturbances it takes, `glitch snow` for example. A part that hides something about the enemy for that
+reason hides what the server has stopped sending as well.
+
+## On every shape of the screen
+
+A scope, a cockpit or a shade over the whole screen was drawn for 4:3. `setNodeFit round` keeps its circle round on 16:9 and 21:9 and goes on with its edge to that of the screen; `fill` makes it larger until nothing is
+free; `stretch` pulls it; `none` leaves it where it is. The player chooses in which part of a very wide screen he wants his HUD ([widescreen-hud.md](widescreen-hud.md)); what is there for the whole screen still covers all of it.
+
+## When he is hit
+
+```
+hudBuilder.setHitEffect Bullet Kick 1
+hudBuilder.setHitEffect Bullet Side 1
+hudBuilder.setHitEffect Explosion Shake 1.2 1
+hudBuilder.setHitEffect Explosion Blur 1 2
+hudBuilder.setHitEffect Head Crack 1 5
+hudBuilder.setHitPicture HUD/Texture/Mine/glass.dds
+```
+
+`Any`, `Bullet`, `Burst` (several in a moment), `Explosion`, `Head`, `Fall`, `Vehicle` (what he sits in is hit), each with as many effects as one likes, each as strong and as long as it says. `Edge`, `Side` and `Crack` come from
+the side of the hit. What kind of hit it was is known with `openbf2.combat.hurts 1` ([combat.md](combat.md)); without it every hit is `Any`. The player can turn down shakes and flashes, never `Glitch` and `Split`.
+
+## Warnings
+
+```
+hudBuilder.addAlert Health "PlayerHealth < 0.25" 10 "WOUNDED" Yellow
+hudBuilder.addAlert Missile "MissileComing" 90 "MISSILE" Alarm S_MissileWarning 0.4
+hudBuilder.setTextNodeText "{AlertText}"
+```
+
+Of all that are true at once only the gravest is shown and heard, so that three alarms never speak at the same time. The number behind the sound is how often it comes again, in seconds.
+
+## Sounds
+
+`setNodeSound show`, `hide` and `change` play a sound when a part appears, goes, or when its value turns; `setNodeSoundOn` with an event, `setNodeSoundWhen` with a condition, `addAnimationSound` at a moment of an animation. Its loudness,
+its pitch and its side can be calculations: `setNodeSoundPitch "1 + MissileNear"` rises as it comes closer, `setNodeSoundPan auto` puts it where the part is on the screen. The names are those of the mod's own sounds
+(`Sound.addSound` in `GameSounds.con`). `setNodeSoundGap` keeps one from coming too often.
+
+## Glass, light and palettes
+
+`setHudLook glass` puts all of the HUD on the inside of a visor: bent a little, with a glow, a shadow that keeps it legible before a bright sky, thin fringes of colour at the edges, and a lag when he turns his head.
+`setHudEffect` sets each of these by a calculation, and those of the whole picture as well: `blur`, `grey`, `heat`, `dark`, `drops` and `dust` on the visor, `tint`. `setNodeGlass` lays a sheet of glass behind a part.
+
+```
+hudBuilder.createColor Main 0.57 0.87 0.24
+hudBuilder.addPalette Night "VisionMode == 1" 0.4
+hudBuilder.setColor Main 1 0.45 0.2
+hudBuilder.setHudEffect drops "InVehicle ? 0.4 : 0"
+```
+
+A colour that has a name is another one in each palette. Every part with that colour goes over into it, without a line of its own.
+
+**What the player says goes for every HUD, that of 2005 as well**: its size, how much of it is seen through, other colours for who does not tell red from green or blue from yellow, less movement, no relief, a key that hides all of it, a key for
+the next page (`setHudPages`), the volume of its sounds. *Options, Interface*.
+
+## Marks, contacts, the missile
+
+`Mark1` to `Mark8` are what men of his squad point at ([squads.md](squads.md)), `Contact1` to `Contact8` what the radar of his vehicle measures ([ability-radar.md](ability-radar.md)), `Missile` the one that follows him
+([combat.md](combat.md)). `setNodeAnchorTo Contact1 1` puts a frame on it, or on the edge of the screen while it is beside it. `Nose`, `Way`, `Gun` and `Horizon` are directions of what he sits in: where it points, where it
+really flies, where its gun points, and what is level.
+
 ## On a screen in the world
 
 ```
 hudBuilder.createLayerNode IngameHud F18Left
 hudBuilder.setNodeShowIf "InVehicle && VehicleNameString == 'F/A-18'"
-hudBuilder.setLayerNodeScreen Objects/Vehicles/Air/USAIR_F18/Textures/f18_display_left.dds 256 256
+hudBuilder.setLayerNodeScreen Objects/Vehicles/Air/USAIR_F18/Textures/usair_fa18_cockpit_c.dds 444 456
+hudBuilder.setLayerNodeZone 112 6 148 152
+hudBuilder.setLayerNodeRate 30
 hudBuilder.createTextNode F18Left F18Speed 10 10 200 30
 ```
 
-What is in the layer is drawn onto that texture and no longer over the view: 256 by 256 dots, from its left top. The model needs nothing new: the texture is the one that its display
-has. While the layer is not to be seen the texture is as its file has it. Every object with that texture shows the same.
+What is in the layer is drawn onto that texture and no longer over the view, 444 by 456 dots fine. `setLayerNodeZone` says where on it, in the dots of the file from its left top: a cockpit has all its displays in one picture, and the rest
+of that picture stays as it is, near and far. Without it the layer is the whole texture. The model needs nothing new. While the layer is not to be seen the texture is as its file has it. Every object with that texture
+shows the same.
+
+Monitors that stand in a level, and cameras whose pictures they show: [screens.md](screens.md).
+
+## Pictures that the game has fixed
+
+Some hundred pictures of the HUD have names that the program itself says, the icons of the map above all. `setGameTexture Ingame/Vehicles/Icons/Minimap/mini_tank.tga HUD/Texture/Mine/tank.dds` puts another file in the place of one;
+with `/` at the end of both, all that a folder has.
 
 ## For whoever makes a HUD
 
@@ -357,6 +453,17 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `VehicleSpeed` | number | its metres per second: times 3.6 for km/h |
 | `VehicleAltitude` | number | its metres above the sea |
 | `VehicleClimb` | number | metres per second that it rises |
+| `VehicleHeading` | number | degrees from north, clockwise |
+| `VehiclePitch` | number | degrees that its nose is up |
+| `VehicleRoll` | number | degrees that it leans to the right |
+| `GunHeading` | number | degrees from its nose to where the gun of his seat points, clockwise |
+| `MissileComing` | true or false | a missile follows his vehicle: openbf2.combat.missiles |
+| `MissileDistance` | number | metres to it |
+| `MissileBearing` | number | degrees to it: 0 before him, 90 to the right |
+| `MissileNear` | number | 0 at 1500 m, 1 when it is there |
+| `MissileSeconds` | number | until it is there |
+| `ContactCount` | whole number | contacts of the radar of his vehicle |
+| `MarkCount` | whole number | marks of his squad: openbf2.squads.marks |
 | `VehicleSeat` | whole number | the seat that he has, from 1 |
 | `VehicleSeats` | whole number | how many there are |
 | `VehicleCrew` | whole number | how many of them are taken |
@@ -374,6 +481,21 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `DroneLink` | number | the same of what steers its drones |
 | `GunsLink` | number | and of its artillery |
 | `RadioLink` | number | how well he hears his side: 100, less while a jammer disturbs him |
+| `SkyLight` | number | how light it is outside: 0 a dark night, 1 the sun at noon |
+| `LookAway` | number | degrees between where he looks and where his vehicle points: for a HUD in his helmet beside the one on the glass |
+| `Watching` | true or false | he looks through the eyes of somebody else: what the new variables say of a player, a vehicle and a weapon is of that one |
+| `VisionShow` | true or false | his weapon or his seat has more than one way to see: docs/visions.md |
+| `VisionMode` | whole number | how he sees now: 0 as ever, 1 night, 2 thermal, 3 thermal with warm black, 4 both at once |
+| `VisionBattery` | number | what is left for it, 0 to 100 |
+| `VisionCount` | whole number | how many ways to see it has: for a list Visions |
+| `VisionWheel` | true or false | he holds the key of the next vision: the wheel is open, and the mouse chooses. Only for a HUD that reads this |
+| `VisionPointed` | whole number | which of them he points at, from 1; 0: none |
+| `VisionRange` | number | metres as far as it shows warmth |
+| `ScreenShow` | true or false | a screen of the world is before him and live: docs/screens.md |
+| `ScreenSignal` | number | how well it gets the picture of its camera, 0: lost, to 100 |
+| `ScreenNumber` | whole number | which of its cameras it shows, from 1 |
+| `ScreenCount` | whole number | how many it has |
+| `HudPage` | whole number | which page of the HUD the player has chosen, from 1: hudBuilder.setHudPages |
 | `AlertShow` | true or false | there is a warning of addAlert |
 | `AlertGravity` | whole number | how grave the one is that is shown |
 | `AlertColor` | whole number | its colour, for setNodeValue Color |
@@ -395,6 +517,17 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `Weapon1Magazines` to `Weapon9Magazines` | whole number | magazines besides that one |
 | `Weapon1Name` to `Weapon9Name` | words | its name |
 | `Weapon1Icon` to `Weapon9Icon` | words | the file of its picture |
+| `Contact1Show` to `Contact8Show` | true or false | the radar of his vehicle has a contact of that number |
+| `Contact1Kind` to `Contact8Kind` | whole number | what it is, as RadarTargetClass |
+| `Contact1Distance` to `Contact8Distance` | number | metres to where it was measured |
+| `Contact1Bearing` to `Contact8Bearing` | number | degrees to there: 0 before him, 90 to the right |
+| `Contact1Age` to `Contact8Age` | number | seconds since it was measured |
+| `Mark1Show` to `Mark8Show` | true or false | a mate points at something, of that number |
+| `Mark1Kind` to `Mark8Kind` | whole number | 0 look there, 1 danger |
+| `Mark1Distance` to `Mark8Distance` | number | metres to it |
+| `Mark1Bearing` to `Mark8Bearing` | number | degrees to it: 0 before him, 90 to the right |
+| `Mark1Age` to `Mark8Age` | number | seconds that it is there |
+| `Mark1Name` to `Mark8Name` | words | who points at it |
 | `Flag1Show` to `Flag16Show` | true or false | the level has a flag of that number |
 | `Flag1Side` to `Flag16Side` | whole number | 0 nobody's, 1 his side's, 2 the other's |
 | `Flag1Distance` to `Flag16Distance` | number | metres to it |
@@ -436,6 +569,11 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `DroneBack` | and again |
 | `GunsLost` | the artillery of his side serves it no longer |
 | `GunsBack` | and again |
+| `MissileBegan` | a missile follows his vehicle |
+| `MissileGone` | and no longer |
+| `VisionChanged` | he sees by another way now: VisionMode |
+| `MarkSet` | a mate points at something |
+| `PageTurned` | the player has turned to another page of the HUD |
 | `AlertBegan` | another warning of addAlert is shown |
 | `JamBegan` | a jammer of the other side begins to disturb him |
 | `JamEnded` | and no longer |

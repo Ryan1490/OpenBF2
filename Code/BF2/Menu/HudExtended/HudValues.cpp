@@ -11,12 +11,18 @@
 #include "../../Core/StringUtil.h"
 #include "../../Game/Combat/CombatEngine.h"
 #include "../../Game/Command/CommandEngine.h"
+#include "../../Game/Cameras/CameraEngine.h"
 #include "../../Game/Objects/GameLogicComp/AbilityRadarDisplay.h"
 #include "../../Game/Squads/SquadEngine.h"
+#include "../../Game/Vision/VisionEngine.h"
 #include "../../Game/HudInformationLayer.h"
 #include "../../Game/GameLogic/ScoreSystem/ScoreManager.h"
 #include "../../Game/GameLogic/ScoreSystem/TeamScore.h"
 #include "../../Game/IGameLogic.h"
+#include "../../Game/IGame.h"
+#include "../../Game/IGameClient.h"
+#include "../../Game/Kits/SpawnCamera.h"
+#include "../../Game/Main/ViewNow.h"
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../Game/Objects/GameLogicComp/IArmorGLComp.h"
 #include "../../Game/Objects/IControlPoint.h"
@@ -32,6 +38,9 @@
 #include "../../Physics/IPhysicsNode.h"
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../Scene/Object/PlayerManager.h"
+#include "../../Core/ClassManager.h"
+#include "../../Core/SmartItf.h"
+#include "../../Geom/XpLightManager.h"
 
 #include <algorithm>
 #include <cmath>
@@ -46,7 +55,7 @@ namespace extended {
 
 namespace {
 
-const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16, kContacts = 8, kMarks = 8;
+const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16, kContacts = 8, kMarks = 8, kVisions = 9;
 
 // name, type, what it is
 #define BF2_HUD_NEW(ONE)                                                                                                             \
@@ -103,6 +112,20 @@ const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16, kContacts = 8, kMar
     ONE(float, DroneLink, "the same of what steers its drones")                                                                      \
     ONE(float, GunsLink, "and of its artillery")                                                                                     \
     ONE(float, RadioLink, "how well he hears his side: 100, less while a jammer disturbs him")                                       \
+    ONE(float, SkyLight, "how light it is outside: 0 a dark night, 1 the sun at noon")                                               \
+    ONE(float, LookAway, "degrees between where he looks and where his vehicle points: for a HUD in his helmet beside the one on the glass") \
+    ONE(bool, Watching, "he looks through the eyes of somebody else: what the new variables say of a player, a vehicle and a weapon is of that one") \
+    ONE(bool, VisionShow, "his weapon or his seat has more than one way to see: docs/visions.md")                                    \
+    ONE(int, VisionMode, "how he sees now: 0 as ever, 1 night, 2 thermal, 3 thermal with warm black, 4 both at once")                \
+    ONE(float, VisionBattery, "what is left for it, 0 to 100")                                                                       \
+    ONE(int, VisionCount, "how many ways to see it has: for a list Visions")                                                         \
+    ONE(bool, VisionWheel, "he holds the key of the next vision: the wheel is open, and the mouse chooses. Only for a HUD that reads this")    \
+    ONE(int, VisionPointed, "which of them he points at, from 1; 0: none")                                                           \
+    ONE(float, VisionRange, "metres as far as it shows warmth")                                                                      \
+    ONE(bool, ScreenShow, "a screen of the world is before him and live: docs/screens.md")                                           \
+    ONE(float, ScreenSignal, "how well it gets the picture of its camera, 0: lost, to 100")                                          \
+    ONE(int, ScreenNumber, "which of its cameras it shows, from 1")                                                                  \
+    ONE(int, ScreenCount, "how many it has")                                                                                         \
     ONE(int, HudPage, "which page of the HUD the player has chosen, from 1: hudBuilder.setHudPages")                                 \
     ONE(bool, AlertShow, "there is a warning of addAlert")                                                                           \
     ONE(int, AlertGravity, "how grave the one is that is shown")                                                                     \
@@ -114,8 +137,10 @@ struct New
 #define BF2_HUD_ONE(type, name, about) type name = type();
     BF2_HUD_NEW(BF2_HUD_ONE)
 #undef BF2_HUD_ONE
-    std::string keptAlert;
+    std::string keptAlert, keptCamera, keptWatched;
+    const char* WatchedName = "";
     const char* AlertText = "";
+    const char* ScreenCamera = "";
     struct Mate
     {
         bool        there = false, alive = false, down = false;
@@ -166,6 +191,12 @@ struct New
         std::string kept;
         const char* name = "";
     } mark[kMarks];
+    struct Vision
+    {
+        bool        there = false, on = false, pointed = false;
+        int         kind = 0;
+        const char* key = "";
+    } vision[kVisions];
     Vec3 missile = Vec3{ 0.0f, 0.0f, 0.0f }, nose = Vec3{ 0.0f, 0.0f, 0.0f }, way = Vec3{ 0.0f, 0.0f, 0.0f }, gun = Vec3{ 0.0f, 0.0f, 0.0f };     // the last three: directions, 0 without one
 } s_new;
 
@@ -205,10 +236,13 @@ struct Last                                     // what the picture before has s
     unsigned           broken = 0;
 } s_last;
 
+bool s_wheel = false;                           // a line of the mod reads VisionWheel
+
 struct Told                                     // what the server has said before, of his side: it goes on when he is dead
 {
     bool     known = false, satellite = true, drone = true, guns = true, jammed = false;
     unsigned order = 0;
+    int      vision = 0;
 } s_told;
 
 const float* floatNamed(const char* name) { return s_layer ? s_layer->getFloatByName(name) : nullptr; }
@@ -516,6 +550,8 @@ void beginValues(HudInformationLayer& layer)
     BF2_HUD_NEW(BF2_HUD_ONE)
 #undef BF2_HUD_ONE
     four("AlertText", &s_new.AlertText, "its words");
+    four("ScreenCamera", &s_new.ScreenCamera, "the camera that the screen before him shows");
+    four("WatchedName", &s_new.WatchedName, "the name of the one through whose eyes he looks");
     for (int i = 0; i < kMates; ++i)
     {
         const std::string name = "Mate" + std::to_string(i + 1);
@@ -569,6 +605,16 @@ void beginValues(HudInformationLayer& layer)
         three(name + "Age", &mark.age, "seconds that it is there");
         four(name + "Name", &mark.name, "who points at it");
     }
+    for (int i = 0; i < kVisions; ++i)
+    {
+        const std::string name = "Vision" + std::to_string(i + 1);
+        New::Vision&      vision = s_new.vision[i];
+        one(name + "Show", &vision.there, "there is a way to see of that number " + std::to_string(i + 1));
+        two(name + "Kind", &vision.kind, "0 as ever, 1 night, 2 thermal, 3 thermal with warm black, 4 both");
+        one(name + "On", &vision.on, "he sees by it");
+        one(name + "Pointed", &vision.pointed, "he points at it on the wheel");
+        four(name + "Key", &vision.key, "the key that the player has chosen for it, or nothing");
+    }
     for (int i = 0; i < kFlags; ++i)
     {
         const std::string name = "Flag" + std::to_string(i + 1);
@@ -617,11 +663,14 @@ bool placeSaid(char what, int index, const Vec3& eye, const Vec3& ahead, Vec3& o
     }
 }
 
+bool hasWheel() { return s_wheel; }
+
 bool isNewValue(const void* at) { return at >= static_cast<const void*>(&s_new) && at < static_cast<const void*>(&s_new + 1); }
 
 void endValues()
 {
     s_layer = nullptr;
+    s_wheel = false;
     s_own.clear();
     s_held.clear();
     s_about.clear();
@@ -663,6 +712,34 @@ static int newestMark()
     return out;
 }
 
+// Through whose eyes the player of this computer looks: a mate while he is dead, the man of a recorded match. Null: his own.
+world::IPlayer* watched(world::IPlayer* self)
+{
+    if (!world::playerManager)
+        return nullptr;
+    const int       mate = spawncamera::mate();
+    world::IPlayer* other = mate >= 0 ? world::playerManager->getPlayerFromId(mate) : nullptr;
+    if (!other && game)
+    {
+        IGameClient* const client = static_cast<IGameClient*>(game->queryInterface(IID_IGameClient));
+        const int          shown = client && !client->demoIsFreeFlying() ? client->demoGetCurrentPlayerId() : -1;
+        other = shown >= 0 ? world::playerManager->getPlayerFromId(shown) : nullptr;
+    }
+    return other && other != self && other->getIsAlive() ? other : nullptr;
+}
+
+void readLight(double now)
+{
+    static double s_read = -1.0;
+    if (s_read >= 0.0 && now >= s_read && now - s_read < 0.5)
+        return;
+    s_read = now;
+    geom::LightManager* const lights = classManager ? geom::asLightManager(classManager->getSingleton(std::string("LightManager"))) : nullptr;
+    const auto of = [](const Vec3& colour) { return 0.30f * colour.x + 0.59f * colour.y + 0.11f * colour.z; };
+    if (lights)
+        s_new.SkyLight = (std::max)(0.0f, (std::min)(1.0f, 0.65f * of(lights->getSunColor()) + 0.55f * of(lights->getSkyColor())));
+}
+
 void readValues(float delta, const Clock& clock, Events& events)
 {
     if (!s_layer)
@@ -670,7 +747,15 @@ void readValues(float delta, const Clock& clock, Events& events)
     const auto raise = [&](const char* name) { events.raise(name, clock.now); };
     if (delta > 0.0f)
         s_new.FramesPerSecond += (1.0f / delta - s_new.FramesPerSecond) * (std::min)(1.0f, delta * 4.0f);
-    world::IPlayer* const self = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
+    world::IPlayer*       self = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
+    world::IPlayer* const other = watched(self);
+    s_new.Watching = other != nullptr;
+    if (other && s_new.keptWatched != other->getName())
+        s_new.keptWatched = other->getName();
+    s_new.WatchedName = other ? s_new.keptWatched.c_str() : "";
+    if (other)
+        self = other;
+    readLight(clock.now);
     const int status = gameLogic ? gameLogic->getGameStatus() : -1;
     if (s_last.status != status)
     {
@@ -687,6 +772,34 @@ void readValues(float delta, const Clock& clock, Events& events)
     {
         const command::State& told = command::state();
         const bool            jammed = told.jam.map || told.jam.lock || told.jam.camera;
+        const vision::Seen& sees = vision::seen();
+        s_new.VisionShow = sees.has;
+        s_new.VisionMode = sees.kind;
+        s_new.VisionBattery = sees.battery;
+        s_new.VisionRange = sees.range;
+        s_new.VisionCount = static_cast<int>(sees.ways.size());
+        s_new.VisionWheel = sees.wheel;
+        s_new.VisionPointed = sees.pointed + 1;
+        for (int i = 0; i < kVisions; ++i)
+        {
+            New::Vision& one = s_new.vision[i];
+            one.there = i < s_new.VisionCount;
+            const vision::Seen::Way* const way = one.there ? &sees.ways[static_cast<std::size_t>(i)] : nullptr;
+            one.kind = way ? way->kind : 0;
+            one.on = way && way->on;
+            one.pointed = way && sees.pointed == i;
+            one.key = way ? way->key.c_str() : "";
+        }
+        if (s_told.known && s_told.vision != s_new.VisionMode)
+            raise("VisionChanged");
+        cameras::Front front;
+        s_new.ScreenShow = cameras::front(front);
+        s_new.ScreenSignal = 100.0f * front.strength;
+        s_new.ScreenNumber = front.number;
+        s_new.ScreenCount = front.count;
+        if (s_new.keptCamera != front.camera)
+            s_new.keptCamera = front.camera;
+        s_new.ScreenCamera = s_new.keptCamera.c_str();
         s_new.SatelliteLink = static_cast<float>(command::serves(told, command::PostSatellite));
         s_new.DroneLink = static_cast<float>(command::serves(told, command::PostUav));
         s_new.GunsLink = static_cast<float>(command::serves(told, command::PostGuns));
@@ -701,6 +814,7 @@ void readValues(float delta, const Clock& clock, Events& events)
         now.guns = s_new.GunsLink > 0.0f;
         now.jammed = jammed;
         now.order = orderNow();
+        now.vision = s_new.VisionMode;
         if (s_told.known)
         {
             const auto turned = [&](bool was, bool is, const char* yes, const char* no) { if (was != is) raise(is ? yes : no); };
@@ -765,6 +879,9 @@ void readValues(float delta, const Clock& clock, Events& events)
         const bool                 followed = s_new.MissileComing;
         const int                  newest = s_new.mark[0].id > 0 || s_new.MarkCount ? newestMark() : 0;
         readAttitude(rides ? root : nullptr, seat, moves ? moves->getPositionalSpeed() : Vec3{ 0.0f, 0.0f, 0.0f });
+        const float* const sight = viewnow::sight().camera.m;
+        const double       ahead = static_cast<double>(sight[8]) * s_new.nose.x + static_cast<double>(sight[9]) * s_new.nose.y + static_cast<double>(sight[10]) * s_new.nose.z;
+        s_new.LookAway = rides && viewnow::sight().known ? static_cast<float>(std::acos((std::max)(-1.0, (std::min)(1.0, ahead))) * 57.29577951308232) : 0.0f;
         readContacts(rides ? root : nullptr);
         readMarks(root ? root : man);
         if (s_new.MissileComing != followed)
@@ -988,6 +1105,7 @@ bool valueNamed(const std::string& name, Value& out)
         if (there == names.end())
             return false;
     }
+    s_wheel = s_wheel || there->first == "VisionWheel";
     out.name = there->first;
     const int id = there->second;
     if ((out.at = s_layer->getBoolById(id)) != nullptr)

@@ -50,6 +50,8 @@ std::list<ConsoleObject*>& banListConsoleObjects();         // Game/Module.cpp
 std::list<ConsoleObject*>& spawnSystemConsoleObjects();     // Game/GameLogic/SpawnSystem/SpawnSystemConsole.cpp
 namespace weather { std::list<ConsoleObject*>& consoleObjects(); }   // Game/Weather/WeatherConsole.cpp [CHOSEN, not recovered]
 namespace kits { std::list<ConsoleObject*>& consoleObjects(); }   // Game/Kits/KitConsole.cpp [CHOSEN, not recovered]
+namespace cameras { std::list<ConsoleObject*>& consoleObjects(); }      // Game/Cameras/CameraConsole.cpp [CHOSEN, not recovered]
+namespace vision { std::list<ConsoleObject*>& consoleObjects(); }       // Game/Vision/VisionConsole.cpp [CHOSEN, not recovered]
 namespace command { std::list<ConsoleObject*>& assetConsoleObjects(); } // Game/Command/AssetConsole.cpp [CHOSEN, not recovered]
 namespace functions { std::list<ConsoleObject*>& consoleObjects(); } // Game/Functions/FunctionEngine.cpp [CHOSEN, not recovered]
 namespace combat { std::list<ConsoleObject*>& consoleObjects(); } // Game/Combat/CombatConsole.cpp [CHOSEN, not recovered]
@@ -1022,6 +1024,8 @@ bool ModuleBF2::init()
     consoleObjects()->registerConsoleObjects(functions::consoleObjects());   // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(command::assetConsoleObjects());   // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(combat::consoleObjects());      // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(cameras::consoleObjects());     // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(vision::consoleObjects());      // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(pages::consoleObjects());        // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
@@ -1049,6 +1053,8 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(functions::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(command::assetConsoleObjects());
     consoleObjects()->unregisterConsoleObjects(combat::consoleObjects());
+    consoleObjects()->unregisterConsoleObjects(cameras::consoleObjects());
+    consoleObjects()->unregisterConsoleObjects(vision::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(pages::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());

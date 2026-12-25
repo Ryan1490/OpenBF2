@@ -44,7 +44,7 @@ WeaponTemplate.variant old_scar acog+silencer old_scar_acog_s
 | `.eyePoint <x/y/z>` | where his eye is while he aims, in the space of the accessory's mesh: right, up and ahead in metres. The same for every weapon |
 | `.eye <x/y/z/angle>` | instead of that, for one weapon alone: how the weapon moves in the view when he aims: right, up and ahead in metres, and round his eye, nose down, in degrees. The poses of the weapon are those of its own sights |
 | `.dot <picture> <x/y/z> <glass> <degrees> [r/g/b]` | what shines in the glass of a sight: see below |
-| `.laser <x/y/z> [r/g/b] [metres]`, `.lamp <x/y/z> [r/g/b] [metres] [degrees]` | what comes out of it: see "Lasers and lamps" |
+| `.laser <x/y/z> [r/g/b] [metres] [infrared]`, `.lamp <x/y/z> [r/g/b] [metres] [degrees] [infrared]` | what comes out of it: see "Lasers and lamps". With `infrared` at the end only who has goggles sees it ([visions](visions.md)) |
 | `.view night [gain] [r/g/b]`, `.view <script> <script>` | how the world looks through it: see "A sight for the night" |
 | `.weapon <item>` | this weapon comes with it, in the place of the kit that its own files give it: a grenade launcher under the barrel, whose tube is a `.part` |
 | `.texture <file> <file>` | the mesh of the weapon has the second one wherever it has the first: see "Other colours" |

@@ -52,6 +52,7 @@ const Known kGame[] = {
     { "GunsBack", "and again" },
     { "MissileBegan", "a missile follows his vehicle" },
     { "MissileGone", "and no longer" },
+    { "VisionChanged", "he sees by another way now: VisionMode" },
     { "MarkSet", "a mate points at something" },
     { "PageTurned", "the player has turned to another page of the HUD" },
     { "AlertBegan", "another warning of addAlert is shown" },

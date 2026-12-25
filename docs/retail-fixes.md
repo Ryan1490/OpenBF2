@@ -3644,6 +3644,15 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AISettings.cpp`
 
+### A ">" between quotes redirects nothing
+
+- **Retail:** The console looks for the first `>` of a line that has a blank before it (`BF2.exe` `0x69ECF7`), and sends what the line answers to the
+  file or variable behind it. It looks between quotes as well: `hudBuilder.setNodeShowIf "Speed > 10"` would be cut after `Speed`.
+- **OpenBF2:** A `>` between two quotes is a letter like any other. `->` and `>` outside of quotes are as before.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/IO/Console/Console.cpp`
+
 ### A fault in a HUD file does not end the game
 
 - **Retail:** Every complaint of `hudBuilder` is a message of the type error, and one of those ends the process: a part that is there twice, a parent

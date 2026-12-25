@@ -44,6 +44,7 @@ public:
     bool ready();                           // loads it
     void release();
     ID3DXEffect* raw() const;
+    Effect* effect() const { return m_effect; }
     void give(const char* semantic, const void* value) const;
     void give4(const char* semantic, float x, float y, float z, float w) const;
     void pass(const char* technique) const;

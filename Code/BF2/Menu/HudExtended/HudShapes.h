@@ -119,6 +119,17 @@ protected:
     std::vector<Dot> m_at;
 };
 
+// What a camera of the map or of his vehicle sees: Game/Cameras.
+class CameraPicture : public Shape
+{
+public:
+    explicit CameraPicture(const std::string& name) : Shape(name) {}
+    std::unique_ptr<Template> camera;                                   // its name, words with variables in them
+
+protected:
+    void draw(const meme::Rect& bounds) override;
+};
+
 class Sprite : public Shape
 {
 public:

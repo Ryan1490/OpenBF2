@@ -343,12 +343,49 @@ void follows(world::IObject& missile, world::IObject* vehicle)
     s.followers.push_back(one);
 }
 
+static float  s_missileFrom = 0.0f;             // [TEMP] tryMissile
+static double s_missileSince = 0.0;
+
+void tryMissile(float metres)
+{
+    s_missileFrom = std::getenv("OPENBF2_MENU_TRACE") ? metres : 0.0f;
+    s_missileSince = clock();
+}
+
+static void tried(double now, std::map<int, std::pair<float, Missile>>& to)
+{
+    world::IPlayer* const self = world::playerManager->getLocalHumanPlayer();
+    world::IObject* const inside = self && self->getIsAlive() ? self->getVehicle() : 0;
+    world::IObject* const vehicle = inside ? world::getRootParent(inside) : 0;
+    const float           metresPerSecond = 120.0f, far = s_missileFrom - metresPerSecond * static_cast<float>(now - s_missileSince);
+    if (!vehicle || inside == self->getDefaultVehicle() || far < 5.0f)
+    {
+        s_missileFrom = 0.0f;
+        return;
+    }
+    const Mat4& place = vehicle->getAbsoluteTransformation();
+    float       way[3];
+    for (int i = 0; i < 3; ++i)
+        way[i] = 0.62f * place.m[i] + 0.2f * place.m[4 + i] - 0.76f * place.m[8 + i];
+    Missile told;
+    told.there = true;
+    told.x = place.m[12] + way[0] * far;
+    told.y = place.m[13] + way[1] * far;
+    told.z = place.m[14] + way[2] * far;
+    told.vx = -way[0] * metresPerSecond;
+    told.vy = -way[1] * metresPerSecond;
+    told.vz = -way[2] * metresPerSecond;
+    to[self->getId()] = std::make_pair(far, told);
+}
+
 // To everybody in a vehicle the nearest one that follows it, eight times in a second; and once more when there is none any longer.
 static void warnOfMissiles(double now)
 {
-    if (s.followers.empty() && s.warned.empty())
+    if (s.followers.empty() && s.warned.empty() && s_missileFrom <= 0.0f)
         return;
     std::map<int, std::pair<float, Missile>> to;
+    if (s_missileFrom > 0.0f && functions::on(functions::CombatMissiles))
+        tried(now, to);
     for (size_t i = s.followers.size(); i-- > 0;)
     {
         Server::Follower&      one = s.followers[i];

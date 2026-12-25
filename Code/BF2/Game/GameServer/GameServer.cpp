@@ -22,6 +22,7 @@
 #include "../Career/CareerEngine.h"      // [CHOSEN, not recovered] docs/career.md
 #include "../Kits/KitEngine.h"           // [CHOSEN, not recovered] docs/kits.md
 #include "../Combat/CombatEngine.h"      // [CHOSEN, not recovered] docs/combat.md
+#include "../Cameras/CameraEngine.h"       // [CHOSEN, not recovered] docs/screens.md
 #include "../Orders/PlanEngine.h"      // [CHOSEN, not recovered] docs/battle-plan.md
 #include "../Records/RecordEngine.h"   // [CHOSEN, not recovered] docs/records.md
 #include "../Squads/SquadEngine.h"       // [CHOSEN, not recovered] docs/squads.md
@@ -1113,6 +1114,8 @@ void GameServer::handleDataBlock(EventNode* node, void* /*data*/)
     }
     else if (blockEventId == kits::kLookBlock)                  // [CHOSEN, not recovered] docs/kits.md
         kits::lookReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
+    else if (blockEventId == cameras::kAskBlock)                // [CHOSEN, not recovered] docs/screens.md
+        cameras::askReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
     else if (blockEventId == squads::kWishBlock)                // [CHOSEN, not recovered] docs/squads.md
         squads::wishReceived(world::playerManager->getPlayerFromId(connectionId), block->m_data, block->m_size);
     else if (blockEventId == command::kOrderBlock)              // [CHOSEN, not recovered] docs/bot-commander.md
@@ -4456,6 +4459,7 @@ void GameServer::destroyPlayer(world::IPlayer* player)
         return;
     kits::playerLeft(player->getId());                                       // [CHOSEN, not recovered] docs/kits.md
     records::playerLeft(player->getId());                                    // [CHOSEN, not recovered] docs/records.md
+    cameras::playerLeft(player->getId());                                    // [CHOSEN, not recovered] docs/screens.md
     combat::playerLeft(player->getId());                                     // [CHOSEN, not recovered] docs/combat.md
     squads::playerLeft(player->getId());                                     // [CHOSEN, not recovered] docs/squads.md
 

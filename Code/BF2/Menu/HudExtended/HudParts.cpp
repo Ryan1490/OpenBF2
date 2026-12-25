@@ -161,7 +161,7 @@ void Stage::paint(meme::System* system, const meme::NodeState* state, const meme
 {
     if (m_part.hidden(system))
         return;
-    if (!m_part.screen.empty() && !ontoScreens())
+    if ((!m_part.screen.empty() || m_part.display) && !ontoScreens())
     {
         m_part.due = clock().frame;                          // after the HUD, by itself (HudThings.cpp, paintScreens)
         return;
@@ -722,6 +722,24 @@ void Part::flowAll()
     if (m_flowed == clock().frame)
         return;
     m_flowed = clock().frame;
+    if (flow == Flow::Ring)
+    {
+        int all = 0, at = 0;
+        for (Part* const one : m_inside)
+            all += one->place && !one->hidden(nullptr);
+        const Vec2 whole = place ? place->getSize() : Vec2{ 0.0f, 0.0f };
+        for (Part* const one : m_inside)
+        {
+            if (!one->place || one->hidden(nullptr))
+                continue;
+            const Vec2   size = one->place->getSize();
+            const double width = one->follow(Property::Width, size.x) * one->scaleX, height = one->follow(Property::Height, size.y) * one->scaleY;
+            const double own = one->centred ? 0.0 : 0.5, angle = 6.28318530717959 * at++ / all;
+            one->slotX = 0.5 * whole.x + std::sin(angle) * gap - own * width;
+            one->slotY = 0.5 * whole.y - std::cos(angle) * gap - own * height;
+        }
+        return;
+    }
     double x = 0.0, y = 0.0, tallest = 0.0;
     int    count = 0;
     for (Part* const one : m_inside)

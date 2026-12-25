@@ -49,6 +49,10 @@ rem who is killed reads who did it, with what, from how far, and how much life t
 openbf2.combat.killerPanel 1
 rem seconds that the dead may look at the one who has killed him; -1: until he is back
 openbf2.combat.killerView 5
+rem who is hit is told how, by a bullet, a blast or in the head: a HUD uses it with hudBuilder.setHitEffect
+openbf2.combat.hurts 1
+rem who sits in a vehicle that a missile follows is told where the missile is: for the Missile variables of a HUD
+openbf2.combat.missiles 1
 
 rem ---- Kits
 rem what may be exchanged in a kit that has no file in Menu/KitBuilder: 1 things of the same class of both armies, 2 of the same army, 3 of both
@@ -73,6 +77,8 @@ rem who waits to come in, and a leader, look through the eyes of a mate
 openbf2.squads.cameras 1
 rem a leader reads what each of his men has done in this round, and a commander what each of his side has
 openbf2.squads.records 1
+rem a member points at something with a key, and his squad, bots as well, knows of it for so many seconds. The HUD of the mod draws it: Mark1 to Mark8
+openbf2.squads.marks 12
 
 rem ---- Commander
 rem a commander draws a plan of several steps, and the server sends each squad its part
@@ -87,6 +93,14 @@ rem and so many until his radio is gone for good; 0: two and a half times as far
 openbf2.command.linkRange 0
 rem a post beside a flag serves nobody as long as the other side holds that flag
 openbf2.command.postsNeedFlag 1
+
+rem ---- Visions: they need ObjectTemplate.vision.add on a weapon or a seat (Weapons\ZZ_OpenBF2\Visions.con)
+rem a level is dark: a bot without a device for the night sees no further than so many metres, but for who has a lamp on. This one belongs in the Init.con of the level
+openbf2.vision.darkness 0
+rem how warm a soldier is for who sees by warmth, unless his template says so itself
+openbf2.vision.bodies 0.85
+rem the same of a vehicle that has been running, and of a wreck
+openbf2.vision.vehicles 0.8
 
 rem ---- Weather
 rem original: every map as it was made. The line is what lets whoever makes a match choose another weather; dynamic: one after the other, from the start

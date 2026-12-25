@@ -659,12 +659,15 @@ public:
         case WM_KEYUP:
             if (wParam == m_scoresKey)
                 m_scoresKey = 0;
+            if (m_inWorld)
+                hud::extended::released(keyName(wParam));
             return false;
         case WM_ACTIVATEAPP:
             if (!wParam)
             {
                 m_waitsForKey.clear();
                 m_scoresKey = 0;
+                hud::extended::released(std::string());
             }
             return false;
         default:

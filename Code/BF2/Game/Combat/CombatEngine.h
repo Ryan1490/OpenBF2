@@ -32,6 +32,7 @@ bool looksAt(int dead, int killer);             // he asks for the view of the o
 // or is hit by him, for so many hit points. Through the way that every hit goes.
 void tryHit(float damage, bool head, bool byHim);
 void tryBurst(int hits);                    // likewise, one after the other as from a rifle
+void tryMissile(float metres);              // likewise, one that is not there comes at his vehicle from behind on his right
 
 // ---- the player of this computer
 void hitsReceived(const void* data, unsigned int size);         // kHitsBlock

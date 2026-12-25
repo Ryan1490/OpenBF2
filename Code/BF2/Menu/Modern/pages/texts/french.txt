@@ -194,9 +194,24 @@ hud.motion | Secousses de l'interface | Quand le mod fait trembler ou bouger son
 hud.motion=full | Comme le mod les veut
 hud.motion=less | Légères
 hud.motion=none | Aucune
+vision.key.next | Vision suivante | Jour, nuit, chaleur : ce que l'arme ou le véhicule sait montrer, l'un après l'autre.
+vision.key.1 | Vision 1 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.2 | Vision 2 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.3 | Vision 3 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.4 | Vision 4 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.5 | Vision 5 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.6 | Vision 6 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.7 | Vision 7 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.8 | Vision 8 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
+vision.key.9 | Vision 9 | Celle que le mod a mise sur cette touche. La même touche revient à la vue normale.
 hud.relief | Relief de l'interface | Quand le mod pose son interface sur une visière bombée qui suit la tête avec un léger retard.
 hud.relief=1 | Comme le mod le veut
 hud.relief=0 | À plat
+screens.live | Écrans du décor | Les écrans d'une carte ou d'un véhicule qui montrent ce que voit une caméra. Seulement avec un mod qui en a.
+screens.live=auto | Selon le préréglage
+screens.live=full | En direct
+screens.live=half | En direct, deux fois moins d'images
+screens.live=still | Une image toutes les cinq secondes
 hud.volume | Volume de l'interface en jeu | Les sons que le mod donne à son interface : alertes, touches, boutons. À part des autres volumes.
 hud.volume.unit | %%
 screen.wantedRate | Cadence visée | Sous cette cadence, le jeu réduit de lui-même la portée des ombres, leur mise à jour au loin et la distance des modèles détaillés, puis les remonte. Jamais la distance de vue ni l'herbe.

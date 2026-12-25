@@ -162,7 +162,7 @@ Le HUD de votre mod reste le sien. `hudBuilder` a gardé toutes ses lignes et en
 | Écrire une fois, poser dix fois : jauges, sièges, équipiers, armes, drapeaux | `beginModel`, `createModelNode`, `createRepeatNode` |
 | Brouiller, dédoubler, courber, ou afficher sur un écran du cockpit | `setLayerNodeEffect`, `setLayerNodeScreen` |
 
-**Pour essayer** : `OpenBF2_menu_client.zip` contient `HUD\HudSetup\OpenBF2\HudExamples.con`, sept exemples commentés. Ajoutez à la fin de votre `HUD\HudSetup\HudSetupMain.con` :
+**Pour essayer** : `OpenBF2_menu_client.zip` contient `HUD\HudSetup\OpenBF2\HudExamples.con`, quinze exemples commentés. Ajoutez à la fin de votre `HUD\HudSetup\HudSetupMain.con` :
 `run "OpenBF2/HudExamples.con"`
 
 **Le jeu de 2005 saute ces lignes** si vous les mettez entre `if v_hud == 1` et `endIf`, comme le fait cet exemple.

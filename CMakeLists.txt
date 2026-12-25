@@ -2048,7 +2048,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             RendDX9/BF2Render.cpp RendDX9/FrameMeasure.cpp RendDX9/PostProductionFrameWork.cpp RendDX9/RendDX9Init.cpp
             RendDX9/BufferManager.cpp RendDX9/QueryManager.cpp RendDX9/RendDX9Types.cpp
             RendDX9/Texture.cpp RendDX9/TextureManager.cpp RendDX9/TextureAtlas/TextureAtlas.cpp
-            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/HudImage.cpp RendDX9/SceneDepth.cpp RendDX9/ContactShadows.cpp RendDX9/SunRays.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/SightDotDraw.cpp RendDX9/DeepPicture.cpp
+            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/HudImage.cpp RendDX9/SecondView.cpp RendDX9/Vision.cpp RendDX9/SceneDepth.cpp RendDX9/ContactShadows.cpp RendDX9/SunRays.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/SightDotDraw.cpp RendDX9/DeepPicture.cpp
             RendDX9/ResourceManager.cpp RendDX9/ResourceTracer.cpp RendDX9/VideoOptions.cpp
             RendDX9/Effect.cpp RendDX9/DiceEffect.cpp
             RendDX9/FXParameter.cpp RendDX9/ShaderManager.cpp RendDX9/StateManager.cpp
@@ -2928,7 +2928,7 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS function_book hud_screen_fit hud_extended hud_strokes hud_model hud_warp hud_record hud_hits map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound flight_route drop_list)
+foreach(bf2_menu_check IN ITEMS function_book hud_screen_fit hud_extended hud_strokes hud_model hud_warp hud_record hud_hits map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound camera_book vision_book flight_route drop_list)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp"
@@ -2983,6 +2983,10 @@ foreach(bf2_menu_check IN ITEMS function_book hud_screen_fit hud_extended hud_st
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Orders/OrderWheel.cpp")
     elseif(bf2_menu_check STREQUAL "order_radio")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Orders/RadioList.cpp")
+    elseif(bf2_menu_check STREQUAL "vision_book")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Vision/VisionBook.cpp")
+    elseif(bf2_menu_check STREQUAL "camera_book")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Cameras/CameraBook.cpp")
     elseif(bf2_menu_check STREQUAL "battle_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Orders/BattlePlan.cpp")
     elseif(bf2_menu_check STREQUAL "match_rules")

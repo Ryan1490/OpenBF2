@@ -30,6 +30,15 @@ without one, is left out, and stderr says so. When one of its shaders does not c
 own; `RendDX9Rebuilt.log` says why it does not. Keep the first line of each file: it says which compiler it is written for. Copies are
 under the licence of the engine.
 
+Two files are there for a mod that wants its own look:
+
+| File | Techniques |
+|---|---|
+| `openbf2_hud.fx` | `HudLook` the visor with its glow, shadow and fringes; `HudScene` and `HudWetScene` the whole picture, blurred, grey, hot, wet; `HudPlate` the sheet of glass behind a part; `HudFeed` what a camera makes of its picture; `HudDisplay` a screen in the world |
+| `openbf2_vision.fx` | `VisionNight`, `VisionWarm`, `VisionFusion`, `VisionPlain` the ways to see; `HeatOfParts` and `HeatOfBodies` how warmth is drawn |
+
+No picture is built into the program for any of them: grain, drops, cracks and noise are worked out.
+
 ## What a shader here may rely on
 
 - **Names.** Parameters, semantics, vertex elements, pass numbers and the switches of the

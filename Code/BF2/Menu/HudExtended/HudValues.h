@@ -42,6 +42,7 @@ world::IObject* heldWeapon(world::IPlayer* self);                    // what he 
 // where he looks. `eye` and `ahead`: his camera. False: it is not there.
 bool            placeSaid(char what, int index, const Vec3& eye, const Vec3& ahead, Vec3& out);
 void            showPage(int page);
+bool            hasWheel();                                          // the HUD of the mod has a part that reads VisionWheel: Game/Vision/VisionEngine.h
 // The warning that is shown now, for its variables. `colour`: of hudBuilder.createColor.
 void            showAlert(bool there, const std::string& words, int gravity, int colour, int count);
 unsigned        orderNow();                                          // another number for each order of his squad, 0 while it has none (HudThings.cpp)

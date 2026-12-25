@@ -229,7 +229,7 @@ void detailChanged(const void* mesh, int geometry, int leaving, int entering)
 int detailQueueing(const void* mesh, int geometry, int lod)
 {
     g_samples = 0xFFFFFFFFu;
-    if (g_fades.empty())
+    if (g_fades.empty() || !(settings().detailFade > 0.0f))         // 0 for a second view, too: what fades in the player's own goes on there
         return -1;
     const std::unordered_map<const void*, Fade>::iterator known = g_fades.find(mesh);
     if (known == g_fades.end())

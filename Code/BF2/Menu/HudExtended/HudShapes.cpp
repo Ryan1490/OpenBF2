@@ -3,6 +3,9 @@
 #if !DEDICATED
 #include "HudExtended.h"
 #include "HudQuad.h"
+#include "HudWarp.h"
+#include "../../Game/Cameras/CameraEngine.h"
+#include "../../GeomMisc/MenuRend/IMemeTexture.h"
 
 #include "../../External/BFMeme/Effect.h"
 #include "../../External/BFMeme/System.h"
@@ -246,6 +249,27 @@ void Graph::draw(const meme::Rect& bounds)
     look.wide = unitShape(m_system);
     look.pixel = pixelSize();
     line(m_at, look, brush(Colour()));
+}
+
+void CameraPicture::draw(const meme::Rect& bounds)
+{
+    cameras::Signal            signal;
+    geom::IMemeTexture* const  picture = cameras::pictureOf(camera ? camera->words(clock()) : std::string(), signal);
+    meme::Quad                 quad(&bounds, m_clip);
+    if (picture)
+    {
+        showPiece(quad, 0.0f, 0.0f, 1.0f, 1.0f);
+        show(reinterpret_cast<meme::TextureHandle>(picture), quad);
+    }
+    else
+    {
+        for (meme::QuadCorner& corner : quad.corners)
+            corner.color = meme::Color{ 0.02f, 0.02f, 0.025f, corner.color.a };
+        show(0, quad);
+    }
+    const double lost = picture ? 1.0 - signal.strength : 1.0;
+    if (lost > 0.02)
+        snow(lost, clock().now, bounds, [&](meme::Quad& dot) { show(0, dot); });
 }
 
 void Sprite::draw(const meme::Rect& bounds)

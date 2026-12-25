@@ -41,7 +41,7 @@ const Row kRows[] = {
     { "place", "setNodeScale", "part", "across:number [down:number]", "larger or smaller, with all that is in it" },
     { "place", "setNodeRotation", "part", "degrees:number", "turned about its pivot, clockwise" },
     { "place", "setNodePivot", "part", "across:number down:number", "what it turns and grows about: 0 0 is its left top, 0.5 0.5 its middle" },
-    { "place", "setNodeLayout", "part", "flow:one(row,column,grid,none) [gap:number] [columns:whole]", "what is in it stands beside or below each other by itself; what is not seen leaves no gap" },
+    { "place", "setNodeLayout", "part", "flow:one(row,column,grid,ring,none) [gap:number] [columns:whole]", "what is in it stands beside or below each other by itself; what is not seen leaves no gap. ring: on a circle about its middle, the first one above, the others clockwise; the gap is then the radius" },
 
     { "animation", "setNodeEase", "part", "property:property seconds:number [curve:curve] [delay:number]", "this property glides to each new value" },
     { "animation", "createAnimation", "", "name:new seconds:number [repeat:one(once,loop,swing)]", "an animation; its keys follow" },
@@ -99,11 +99,16 @@ const Row kRows[] = {
     { "drawing", "setTapeNodeStrokes", "tape", "between:whole [thickness:number]", "so many short strokes between two long ones" },
     { "drawing", "setTapeNodeNames", "tape", "first:words [others:rest]", "words for the long strokes, the first at 0: N E S W; else their numbers" },
     { "drawing", "setTapeNodeFont", "tape", "file:font size:number", "of its numbers" },
+    { "drawing", "createCameraNode", "", "parent:part name:new x:number y:number width:number height:number [camera:words]", "what a camera of the map or of his vehicle sees: docs/screens.md" },
+    { "drawing", "setCameraNodeName", "camera", "camera:words", "which camera, words with variables in them: {ScreenCamera} is the one of the screen before him" },
     { "drawing", "createSpriteNode", "", "parent:part name:new x:number y:number width:number height:number", "a picture that moves" },
     { "drawing", "setSpriteNodeSheet", "sprite", "file:picture columns:whole rows:whole rate:number [repeat:one(once,loop)]", "its pictures lie beside each other in one file; so many of them in a second" },
 
     { "layers", "createLayerNode", "", "parent:part name:new", "a group for what is disturbed, or shown in the world, as a whole" },
     { "layers", "setLayerNodeEffect", "part", "effect:one(glitch,scan,ghost,curve,blur,blocks,lost,roll,split,grey,lines,snow,freeze) value:calculation", "how strong, 0 to 1: a torn picture, a bright band that runs down, a ghost beside it, the glass of an old screen, a blur, squares that go astray, squares that are lost, a picture that rolls, colours beside each other, no colours, the lines of an old screen, snow, a picture that stands still" },
+    { "layers", "setLayerNodeDisplay", "layer", "", "it is seen on the screens of the world that name it, ObjectTemplate.screen.layer, and no longer over the view" },
+    { "layers", "setLayerNodeZone", "layer", "left:whole top:whole width:whole height:whole", "only that part of the texture, in the dots of its file from the left top: a cockpit has all its displays in one picture" },
+    { "layers", "setLayerNodeRate", "layer", "times:number", "so many times in a second it is drawn anew, 0: in every picture" },
     { "layers", "setLayerNodeScreen", "layer", "texture:words width:whole height:whole", "it is seen on that texture of an object in the world, and no longer over the view" },
 
     { "look", "setHudLook", "", "how:one(flat,glass)", "glass: all of the HUD on the inside of a visor, with a glow, a shadow under it and fringes of colour towards the edges; flat: as it is drawn" },
@@ -116,7 +121,7 @@ const Row kRows[] = {
     { "models", "beginModel", "", "name:new [values:rest]", "all lines up to endModel are of a model: Name=\"Tank\" Colour=\"White\" are its values, $Name in its lines" },
     { "models", "endModel", "", "", "the model is complete" },
     { "models", "createModelNode", "", "parent:part name:new model:model [values:rest]", "the parts of a model, with values of its own" },
-    { "models", "createRepeatNode", "", "parent:part name:new model:model list:list [most:whole]", "the model once for each: Squad, Seats, Weapons, Flags or a number; $Index is which" },
+    { "models", "createRepeatNode", "", "parent:part name:new model:model list:list [most:whole]", "the model once for each: Squad, Seats, Weapons, Flags, Contacts, Marks, Visions or a number; $Index is which" },
 
     { "tools", "help", "", "[command:words]", "all of these, or one" },
     { "tools", "variables", "", "[part:words]", "the variables with these letters in their name, and what they are now" },

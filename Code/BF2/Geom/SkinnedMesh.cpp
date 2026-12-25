@@ -775,6 +775,11 @@ void* SkinnedMesh::queryInterface(unsigned int iid)
 {
     if (iid == IID_IBase || iid == IID_IGeometry || iid == IID_IRenderable)
         return this;
+    if (iid == kHeatQuery)                                      // [CHOSEN, not recovered] HeatDraw.h
+    {
+        static const HeatDrawer s_drawer = { true, [](void* mesh, const HeatPass& pass) { static_cast<SkinnedMesh*>(mesh)->drawHeat(pass); } };
+        return const_cast<HeatDrawer*>(&s_drawer);
+    }
     return 0;
 }
 
@@ -1374,6 +1379,28 @@ void SkinnedMesh::drawShadowMap(void* caster, unsigned int, unsigned int, unsign
 }
 
 
+// [CHOSEN, not recovered] docs/visions.md. As it was drawn last, all materials alike.
+void SkinnedMesh::drawHeat(const HeatPass& pass)
+{
+    SkinnedMeshTemplate* const t = m_template;
+    if (!t || !t->m_vertexBuffer || !m_transform || !m_lodMaterials)
+        return;
+    updateBonePalettes();
+    dx9rend::vertexDeclarationBind(t->m_vertexDeclaration);
+    dx9rend::vertexBufferBindStream(t->m_vertexBuffer, 0);
+    dx9rend::indexBufferBind(t->m_indexBuffer);
+    shaderParameterSetValue(pass.world, m_transform, 0);
+    const unsigned int materials = static_cast<unsigned int>(m_lodMaterials->size());
+    for (unsigned int i = 0; i < materials && i < static_cast<unsigned int>(kSkinnedMeshPalettes); ++i)
+    {
+        const SkinnedMeshMaterial& material = m_lodMaterials->data()[i];
+        shaderParameterSetMatrixArray(pass.bones, m_bonePalettes[i], m_boneCounts[i]);
+        skinnedMeshEffectCommitChanges(pass.effect);
+        dx9rend::rendererDrawIndexedPrimitive(material.primitiveCount, t->m_primitiveType, static_cast<int>(material.vertexStart), 0, material.vertexCount, material.indexStart);
+    }
+}
+
+
 // Builds material shader-permutation flags, including this frame's shadow-caster state.
 
 // PE 0x101A6820
@@ -1612,6 +1639,8 @@ void SkinnedMesh::draw(void*, void*, void*)
         return;
     const float transparency = m_objectParameters.transparency.value;   // +0x510
     if (transparency < 0.0000099999997f)
+        return;
+    if (m_fov != -1.0f && dx9rend::rendererInSecondView())              // [CHOSEN, not recovered] docs/screens.md: his own arms
         return;
 
     updateHeightOverTerrain();

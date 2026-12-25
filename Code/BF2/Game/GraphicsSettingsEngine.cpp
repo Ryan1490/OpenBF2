@@ -4,6 +4,8 @@
 #if !DEDICATED
 
 #include "GraphicsSettingsEngine.h"
+#include "Cameras/CameraEngine.h"
+#include "Vision/VisionEngine.h"
 
 #include "../Core/ClassManager.h"
 #include "../Core/ConsoleObject.h"
@@ -819,6 +821,10 @@ bool available(int index)
         return !rendererInUse().empty();
     if (std::strcmp(one.name, "video.resolution") == 0 || std::strcmp(one.name, "screen.format") == 0)
         return wantedScreenMode() != "borderless";  // which has the size of the screen
+    if (std::strncmp(one.name, "vision.key.", 11) == 0)          // docs/visions.md: only where the mod has any
+        return one.name[11] == 'n' ? !vision::book().empty() || functions::has(functions::VisionBodies) : vision::book().has(one.name[11] - '0');
+    if (std::strcmp(one.name, "screens.live") == 0)             // docs/screens.md
+        return cameras::any();
     if (one.place != ConsoleProperty)
         return true;
     if (state().defaults[index].empty())
@@ -1025,13 +1031,17 @@ namespace {
 
 // openbf2.options.start <option> <value>: what it is for a player who has not touched it.
 // openbf2.options.presets <option> <Origin> <Low> <Medium> <High> <Ultra>: what the presets make of it in this mod; - alone: they leave it as it is.
+// openbf2.graphics.choose <option> <value>: for tests, what the page does when the player chooses; never for a mod.
 class OfMod : public ConsoleObjectBaseImpl
 {
 public:
-    explicit OfMod(bool presets) : m_presets(presets)
+    enum Kind { Start, Presets, Choose };
+
+    explicit OfMod(Kind kind) : m_kind(kind)
     {
+        const bool presets = kind == Presets;
         m_objectName = "openbf2";
-        m_functionName = presets ? "options.presets" : "options.start";
+        m_functionName = kind == Choose ? "graphics.choose" : presets ? "options.presets" : "options.start";
         m_access = 1;
         m_category = 0;
         m_type = 0;
@@ -1055,8 +1065,9 @@ public:
         for (int i = 0; i < m_argCount && i < 6; ++i)
             words.push_back(*m_args[i]);
         m_told = words.size() < 2 ? std::string("an option and what it is to be are needed")
+               : m_kind == Choose ? chosen(words[0], words[1])
                : !functions::readsMod() ? std::string("this is for openbf2.con of a mod")
-               : m_presets ? presetsOfMod(words[0], std::vector<std::string>(words.begin() + 1, words.end())) : startOfMod(words[0], words[1]);
+               : m_kind == Presets ? presetsOfMod(words[0], std::vector<std::string>(words.begin() + 1, words.end())) : startOfMod(words[0], words[1]);
         if (!m_told.empty())
             functions::complain(m_functionName, m_told);
     }
@@ -1064,7 +1075,18 @@ public:
     BF2_CC_COMMON_HOOKS
 
 private:
-    bool        m_presets;
+    static std::string chosen(const std::string& name, const std::string& wanted)
+    {
+        const int index = settingNamed(name);
+        if (index < 0 || !validValue(setting(index), wanted))
+            return index < 0 ? "there is no option " + name : name + " cannot be " + wanted;
+        if (state().loading)
+            return "this is for the player, not for a map";
+        choose(index, wanted);
+        return std::string();
+    }
+
+    Kind        m_kind;
     std::string m_told;
 };
 
@@ -1072,13 +1094,14 @@ private:
 
 ConsoleObjectList& consoleObjects()
 {
-    static OfMod s_start(false), s_presets(true);
+    static OfMod s_start(OfMod::Start), s_presets(OfMod::Presets), s_choose(OfMod::Choose);
     static bool s_made = false;
     ConsoleObjectList& list = consoleBindingList(kConsoleTag);
     if (!s_made)
     {
         list.push_back(&s_start);
         list.push_back(&s_presets);
+        list.push_back(&s_choose);
     }
     s_made = true;
     return list;

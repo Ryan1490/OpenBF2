@@ -8,7 +8,6 @@ struct IDirect3DSurface9;
 
 namespace dice {
 namespace hfe {
-struct Feed;
 struct Still;
 namespace dx9rend {
 namespace soft {
@@ -18,9 +17,6 @@ namespace soft {
 // drawn, when the device cannot.
 // `light`: how much of the light is left; below 0: as behind a page.
 bool draw(IDirect3DDevice9* device, IDirect3DSurface9* target, float strength, const float* sheet, float light = -1.0f);
-
-// The picture of `target` as a camera would show it (RendMisc/ShownThing.h). The same conditions; false: it is left as it is.
-bool feed(IDirect3DDevice9* device, IDirect3DSurface9* target, const Feed& look);
 
 // A small copy of a part of the target for later (Still in RendMisc/ShownThing.h), and those that there are, each where it is wanted. One that has never been
 // kept, or was lost with the device, is not drawn.

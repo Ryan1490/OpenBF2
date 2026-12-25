@@ -7,12 +7,17 @@ namespace dice {
 namespace hfe {
 namespace geom {
 
+class IMemeTexture;
 const unsigned int kScreensQuery = 0x4F425353u;
+
+// A part of the picture in the file, in its own dots from its left top; no width: all of it.
+struct ScreenZone { int left, top, width, height; };
 
 struct Screens
 {
-    // All quads go onto that texture from now on, width by height dots of it. False: nothing that is loaded now has it.
-    bool (*begin)(const char* texture, int width, int height);
+    // All quads go onto that zone of the texture from now on, width by height dots of it; the rest of the picture stays as it is. False: nothing that is loaded now has it.
+    bool (*begin)(const char* texture, int width, int height, const ScreenZone& zone);
+    bool (*beginOn)(IMemeTexture* picture);     // or onto a picture that the game has made for it: IMemeTexture.h, MemePixels::target
     void (*end)();                              // and onto the screen again
     void (*restore)(const char* texture);       // as its file has it; null: all of them
 };

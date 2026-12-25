@@ -54,6 +54,7 @@ void                 grown(meme::Quad& quad, meme::Rect& clip);  // a quad of a 
 bool                 viewedPlace(float& x, float& y, float& z);  // where he looks, up to 1200 m away; false: into the sky
 bool                 hides();                                    // he has put all of it away with its key
 bool                 pressed(const std::string& key);            // true: it is one of the HUD's (Menu/Modern/ModernMenuBridge.cpp)
+void                 released(const std::string& key);           // empty: the window has lost the keyboard
 double               lagging();                                  // how far all of the HUD lags behind his head, in units
 Blows&               blows();                                    // HudHits.h: what he feels of the last hits
 meme::TextureHandle  crackPicture();                             // of setHitPicture; 0: lines instead

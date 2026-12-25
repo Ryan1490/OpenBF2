@@ -43,6 +43,7 @@
 #include "../../../../Core/Debug.h"
 #include "../../../../Core/Ids.h"
 #include "../../../GameServer/BotFireLog.h"   // [CHOSEN, not recovered] bot fire log
+#include "../../../Vision/VisionEngine.h"          // [CHOSEN, not recovered] docs/visions.md
 #include "../../../../IO/Stream/IStream.h"
 
 namespace dice {
@@ -1110,6 +1111,10 @@ bool FireComp::launchProjectile(int index)
 
     if (launched && m_template->getBatchSize() > 0)
         m_dummyShotsFired = m_template->getBatchSize() - 1;
+#if !DEDICATED
+    if (launched)
+        vision::fired(*firearm());                          // [CHOSEN, not recovered] docs/visions.md: its barrel gets warm
+#endif
     return launched;
 }
 

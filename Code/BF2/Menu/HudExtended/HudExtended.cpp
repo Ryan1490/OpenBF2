@@ -29,6 +29,8 @@
 #include "../../External/BFMeme/TransformNode.h"
 #include "../../External/BFMeme/TypeDescriptor.h"
 #include "../../Game/Combat/CombatEngine.h"
+#include "../../Game/Cameras/CameraEngine.h"
+#include "../../Game/Vision/VisionEngine.h"
 #include "../../Game/Functions/ModLog.h"
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/HudInformationLayer.h"
@@ -50,6 +52,7 @@
 #include <cstdlib>
 #include <map>
 #include <memory>
+#include <set>
 #include <vector>
 
 namespace dice {
@@ -429,7 +432,8 @@ bool repeatModel(const std::vector<std::string>& words, std::string& complaint)
     const Model* const model = modelNamed(words[2], complaint);
     if (!model)
         return false;
-    const struct { const char* name; const char* item; int most; } lists[] = { { "squad", "Mate", 5 }, { "seats", "Seat", 8 }, { "weapons", "Weapon", 9 }, { "flags", "Flag", 16 } };
+    const struct { const char* name; const char* item; int most; } lists[] = { { "squad", "Mate", 5 }, { "seats", "Seat", 8 }, { "weapons", "Weapon", 9 }, { "flags", "Flag", 16 },
+                                                                              { "contacts", "Contact", 8 }, { "marks", "Mark", 8 }, { "visions", "Vision", 9 } };
     std::string                 item;
     std::unique_ptr<Expression> many;
     int                         most = 0;
@@ -558,6 +562,16 @@ bool drawn(const std::string& command, const std::vector<std::string>& words, st
     }
     else if (command == "createTapeNode")
         shape = new Tape(name + "TapeNode");
+    else if (command == "createCameraNode")
+    {
+        CameraPicture* const picture = new CameraPicture(name + "CameraNode");
+        if (words.size() > 6 && !(picture->camera = wordsOfMod(words[6], complaint)))
+        {
+            delete picture;
+            return false;
+        }
+        shape = picture;
+    }
     else
         shape = new Sprite(name + "SpriteNode");
     s.lost = false;
@@ -840,7 +854,7 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
     if (command == "setNodeLayout")
     {
         const std::string flow = lowered(words[0]);
-        part.flow = flow == "row" ? Part::Flow::Row : flow == "column" ? Part::Flow::Column : flow == "grid" ? Part::Flow::Grid : Part::Flow::None;
+        part.flow = flow == "row" ? Part::Flow::Row : flow == "column" ? Part::Flow::Column : flow == "grid" ? Part::Flow::Grid : flow == "ring" ? Part::Flow::Ring : Part::Flow::None;
         part.gap = real(words, 1);
         part.columns = std::max(1, static_cast<int>(real(words, 2, 1.0)));
         return true;
@@ -989,6 +1003,27 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
         part.screenHigh = high;
         return true;
     }
+    if (command == "setLayerNodeDisplay")
+        return part.display = true;
+    if (command == "setCameraNodeName")
+    {
+        CameraPicture* const picture = shapeOf<CameraPicture>(part, "camera", complaint);
+        std::unique_ptr<Template> name = picture ? wordsOfMod(words[0], complaint) : nullptr;
+        if (!name)
+            return false;
+        picture->camera = std::move(name);
+        return true;
+    }
+    if (command == "setLayerNodeZone")
+    {
+        if (part.screen.empty())
+            return complaint = "hudBuilder.setLayerNodeScreen comes first", false;
+        for (int i = 0; i < 4; ++i)
+            part.zone[i] = static_cast<int>(real(words, static_cast<size_t>(i)));
+        return part.zone[0] >= 0 && part.zone[1] >= 0 && part.zone[2] > 0 && part.zone[3] > 0 ? true : (complaint = "a zone has a width and a height", false);
+    }
+    if (command == "setLayerNodeRate")
+        return part.screenEach = real(words, 0) > 0.0 ? 1.0 / real(words, 0) : 0.0, true;
     if (command == "setNodeMask")
         return part.mask = pictureNamed(words[0]), true;
     if (command == "setNodeTint")
@@ -1192,6 +1227,7 @@ bool costOf(std::string& answer)
     std::sort(dear.begin(), dear.end(), [](const Part* a, const Part* b) { return a->cost > b->cost; });
     for (size_t i = 0; i < dear.size() && i < 12 && dear[i]->cost > 0.0; ++i)
         answer += "  " + formatted(dear[i]->cost * each, 'f', 7, 3, false, false) + " ms  " + dear[i]->name + "\n";
+    modlog::note("HUD: " + answer);
     s.costs = false;
     return true;
 }
@@ -1375,14 +1411,24 @@ void endPicture()
         own->end(look);
 }
 
-// The parts that are in no other one.
-void collectCorners(meme::Node* first)
+// The parts that are in no other one. The nodes of a HUD are no tree: one can hang in several places, and what comes after it can lead back to it.
+void collectCorners(meme::Node* root)
 {
-    for (meme::Node* at = first; at; at = at->getChild(0))
-        if (as<meme::TransformNode>(at))
-            s.corners.push_back(at);
-        else
-            collectCorners(at->getChild(1));
+    std::set<const meme::Node*> seen;
+    std::vector<meme::Node*>    next(1, root);
+    while (!next.empty())
+    {
+        meme::Node* const node = next.back();
+        next.pop_back();
+        if (!node || !seen.insert(node).second)
+            continue;
+        const bool placed = node != root && as<meme::TransformNode>(node);
+        if (placed)
+            s.corners.push_back(node);
+        for (int i = 0; i < node->getChildCount(); ++i)
+            if (!(placed && i) && !(node == root && !i))        // 0 is the next one beside it, the others are within
+                next.push_back(node->getChild(i));
+    }
 }
 
 // Over all that the files have made, once they are read; and what he feels, where all of the HUD is.
@@ -1402,7 +1448,7 @@ void beginBlows()
         {
             s.cornered = true;
             s.corners.clear();
-            collectCorners(root->getChild(1));
+            collectCorners(root);
             std::sort(s.corners.begin(), s.corners.end());
         }
     if (!s.blows.any() || s_overlay)
@@ -1666,7 +1712,7 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         s.animation->add(key);
         return true;
     }
-    if (name == "createRingNode" || name == "createLineNode" || name == "createGraphNode" || name == "createSpriteNode" || name == "createFrameNode" || name == "createTapeNode" || name == "createPanelNode")
+    if (name == "createRingNode" || name == "createLineNode" || name == "createGraphNode" || name == "createSpriteNode" || name == "createFrameNode" || name == "createTapeNode" || name == "createPanelNode" || name == "createCameraNode")
         return drawn(name, words, complaint);
     if (name == "createLayerNode")
     {
@@ -2210,6 +2256,8 @@ bool pressed(const std::string& key)
 {
     if (key.empty())
         return false;
+    if (vision::pressed(key))
+        return true;
     static const int s_hide = graphics::settingNamed("hud.key.hide"), s_page = graphics::settingNamed("hud.key.page");
     if (s_hide >= 0 && graphics::value(s_hide) == key)
         return s.away = !s.away, true;
@@ -2225,6 +2273,8 @@ bool pressed(const std::string& key)
         s_last = now;
         return true;
     }
+    if (s_page >= 0 && graphics::value(s_page) == key && cameras::nextCamera())
+        return true;
     if (s.pages > 1 && s_page >= 0 && graphics::value(s_page) == key)
     {
         s.page = s.page % s.pages + 1;
@@ -2234,6 +2284,8 @@ bool pressed(const std::string& key)
     }
     return false;
 }
+
+void released(const std::string& key) { vision::released(key); }
 
 double motion()
 {

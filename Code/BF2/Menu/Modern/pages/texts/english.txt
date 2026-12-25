@@ -194,9 +194,24 @@ hud.motion | Shaking of the interface | When the mod lets its interface tremble 
 hud.motion=full | As the mod wants it
 hud.motion=less | A little
 hud.motion=none | None
+vision.key.next | Next vision | Day, night, warmth: what the weapon or the vehicle can show, one after the other.
+vision.key.1 | Vision 1 | The one that the mod has put on this key. The same key goes back to the normal view.
+vision.key.2 | Vision 2 | The one that the mod has put on this key. The same key goes back to the normal view.
+vision.key.3 | Vision 3 | The one that the mod has put on this key. The same key goes back to the normal view.
+vision.key.4 | Vision 4 | The one that the mod has put on this key. The same key goes back to the normal view.
+vision.key.5 | Vision 5 | The one that the mod has put on this key. The same key goes back to the normal view.
+vision.key.6 | Vision 6 | The one that the mod has put on this key. The same key goes back to the normal view.
+vision.key.7 | Vision 7 | The one that the mod has put on this key. The same key goes back to the normal view.
+vision.key.8 | Vision 8 | The one that the mod has put on this key. The same key goes back to the normal view.
+vision.key.9 | Vision 9 | The one that the mod has put on this key. The same key goes back to the normal view.
 hud.relief | Depth of the interface | When the mod puts its interface on a curved visor that lags a little behind the head.
 hud.relief=1 | As the mod wants it
 hud.relief=0 | Flat
+screens.live | Screens in the world | Those of a map or a vehicle that show what a camera sees. Only with a mod that has some.
+screens.live=auto | As the preset has it
+screens.live=full | Live
+screens.live=half | Live, half as many pictures
+screens.live=still | One picture every five seconds
 hud.volume | Volume of the in-game interface | The sounds that the mod gives its interface: warnings, hits, buttons. Apart from the other volumes.
 hud.volume.unit | %%
 screen.wantedRate | Wanted frame rate | Below this rate the game itself reduces the range of shadows, their update in the distance and the distance of detailed models, then raises them again. Never the view distance or the grass.

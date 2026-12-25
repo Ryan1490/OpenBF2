@@ -42,6 +42,7 @@ struct Ray
     double from[3];                             // right, up, ahead in metres, in the space of the accessory, or of the weapon
     double colour[3];
     double reach;                               // metres
+    bool   infrared;                            // only who sees by amplified light sees it: docs/visions.md
     double wide;                                // of a lamp: its cone, degrees
 };
 const std::size_t kMostRays = 4;                // on one weapon

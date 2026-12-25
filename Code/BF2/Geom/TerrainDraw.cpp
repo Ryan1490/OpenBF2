@@ -214,6 +214,16 @@ void Terrain::update()
 }
 
 // Draws the main terrain and water before world objects (PE 0x100E0E50).
+void Terrain::readLightFrom(dx9rend::EngineTexture* accumulation)
+{
+    if (!m_drawMain || !m_effect || !accumulation)
+        return;
+    const Math::Vec2 half = textureHalfTexelSize(accumulation);
+    float            offset[4] = { half.x + 0.5f, half.y + 0.5f, 0.0f, 0.0f };
+    param(m_hTexLayer[1])->setValue(accumulation, 0);
+    param(m_hTexProjOffset)->setValue(offset, 0);
+}
+
 void Terrain::renderWorldPassBegin()
 {
     dx9rend::stateManagerPush();

@@ -61,7 +61,11 @@ public:
 // [CHOSEN, not recovered] docs/hud-extended.md. A picture whose dots the game brings itself: the letters of a font. queryInterface answers with it when it is asked for
 // this; it is no interface, and only this engine knows it. Blue, green, red and how much is seen, row by row.
 const unsigned int kPixelsQuery = 0x4F425058u;
-struct MemePixels { bool (*set)(IMemeTexture* picture, int width, int height, const unsigned char* dots); };
+struct MemePixels
+{
+    bool (*set)(IMemeTexture* picture, int width, int height, const unsigned char* dots);
+    bool (*target)(IMemeTexture* picture, int width, int height);       // or one that the renderer draws onto: createTexture without the smaller sizes, which nobody would fill
+};
 } } }
 #endif
 #endif

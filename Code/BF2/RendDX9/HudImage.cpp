@@ -6,6 +6,7 @@
 
 #include "RendDX9Base.h"
 #include "../GeomMisc/MenuRend/HudImage.h"
+#include "../RendMisc/ShownThing.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "../../RendDX9Abi/Frontier.h"
 
@@ -115,6 +116,15 @@ void size(float x, float y, float time)
     g_screen.give4("HudSize", x, y, static_cast<float>(made.Width) / std::max(1u, made.Height), time - std::floor(time / 600.0f) * 600.0f);
 }
 
+void giveFeed(const Feed& look, float shape, float lines)
+{
+    const float now = look.time - std::floor(look.time / 61.0f) * 61.0f;         // once more a number from 0 to 1 for each picture; the hundredths of a second do for it
+    g_screen.give4("HudLens", look.lens, shape * 0.62f, look.fringe, look.corners);
+    g_screen.give4("HudFilm", look.grey, look.grain, look.lines, look.light);
+    g_screen.give4("HudClock", now * 7.13f - std::floor(now * 7.13f), now * 3.71f - std::floor(now * 3.71f), lines, look.torn);
+    g_screen.give("HudTint", look.tint);
+}
+
 // `pictures[0]` is there already, small; twice over it, across and down.
 void soften(dx9rend::scenedepth::Bracket& scene, Picture (&pictures)[2])
 {
@@ -166,9 +176,26 @@ bool scene(const HudScene& look)
     raw->SetTexture("HudPicture", g_state.scene.texture);
     raw->SetTexture("HudBlurred", g_state.soft[0].texture);
     bracket.select(now.target);
-    g_screen.pass("HudScene");
+    g_screen.pass(look.drops > 0.002f || look.dust > 0.002f ? "HudWetScene" : "HudScene");
     raw->SetTexture("HudPicture", 0);
     raw->SetTexture("HudBlurred", 0);
+    return true;
+}
+
+// What a camera shows: the page of the commander (RendDX9Draw.cpp) lies over the world as one sees it from there.
+bool feed(const Feed& look)
+{
+    const Now now;
+    if (!now.there || !copyScene(now, false))
+        return false;
+    dx9rend::scenedepth::Bracket bracket(now.frame);
+    ID3DXEffect* const           raw = g_screen.raw();
+    size(1.0f / g_state.made.Width, 1.0f / g_state.made.Height, look.time);
+    giveFeed(look, static_cast<float>(g_state.made.Width) / std::max(1u, g_state.made.Height), g_state.made.Height / 4.0f);
+    raw->SetTexture("HudPicture", g_state.scene.texture);
+    bracket.select(now.target);
+    g_screen.pass("HudFeed");
+    raw->SetTexture("HudPicture", 0);
     return true;
 }
 
@@ -277,6 +304,27 @@ const HudImage g_image = { &scene, &plates, &begin, &end };
 } // anonymous namespace
 
 const HudImage* hudImage() { return &g_image; }
+bool            hudImageFeed(const Feed& look) { return feed(look); }
+
+// The same of a small picture: a second view (SecondView.cpp), outside of the scene of the player.
+bool hudImageFilm(IDirect3DTexture9* from, IDirect3DSurface9* to, const Feed& look, int width, int height)
+{
+    if (!from || !to || !g_screen.ready() || FAILED(device()->BeginScene()))
+        return false;
+    dx9rend::scenedepth::Frame frame = dx9rend::scenedepth::Frame();
+    frame.target = dx9rend::stateManagerGetRenderTarget(0);
+    {
+        dx9rend::scenedepth::Bracket bracket(frame);
+        g_screen.give4("HudSize", 1.0f / width, 1.0f / height, static_cast<float>(width) / height, 0.0f);
+        giveFeed(look, static_cast<float>(width) / height, height / 3.0f);
+        g_screen.raw()->SetTexture("HudPicture", from);
+        bracket.select(to);
+        g_screen.pass("HudFeed");
+        g_screen.raw()->SetTexture("HudPicture", 0);
+    }
+    device()->EndScene();
+    return true;
+}
 
 // Of a batch of quads that is drawn now: light that is added covers nothing.
 void hudImageBlends(unsigned int destination)

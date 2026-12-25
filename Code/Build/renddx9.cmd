@@ -194,6 +194,8 @@ set SOURCES=^
  "%BF2%\RendDX9\ContactShadows.cpp" ^
  "%BF2%\RendDX9\SunRays.cpp" ^
  "%BF2%\RendDX9\HudImage.cpp" ^
+ "%BF2%\RendDX9\SecondView.cpp" ^
+ "%BF2%\RendDX9\Vision.cpp" ^
  "%BF2%\RendDX9\MenuFilm.cpp" ^
  "%BF2%\RendDX9\PageFade.cpp" ^
  "%BF2%\RendDX9\DeepPicture.cpp" ^
