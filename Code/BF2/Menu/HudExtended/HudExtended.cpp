@@ -32,6 +32,7 @@
 #include "../../Game/Functions/ModLog.h"
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/HudInformationLayer.h"
+#include "../../Game/Squads/SquadEngine.h"
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../Game/Objects/IPlayer.h"
 #include "../../Scene/Object/PlayerManager.h"
@@ -817,7 +818,7 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
         if (!part.place)
             return complaint = "\"" + part.name + "\" is a group without a place of its own: createTransformNode makes one that has", false;
         if (!thingAt(s.system, words[0], x, y, ahead) && !thingKnown(words[0]))
-            return complaint = "there is no thing \"" + words[0] + "\": Mate1 to Mate5, Flag, Order, Target", false;
+            return complaint = "there is no thing \"" + words[0] + "\": Mate1 to Mate5, Flag, Flag1 to Flag16, Contact1 to Contact8, Mark1 to Mark8, Order, Target, Missile, Nose, Way, Gun, Horizon", false;
         part.thing = words[0];
         part.thingAtEdge = words.size() > 1 && words[1] == "1";
         return true;
@@ -2212,6 +2213,18 @@ bool pressed(const std::string& key)
     static const int s_hide = graphics::settingNamed("hud.key.hide"), s_page = graphics::settingNamed("hud.key.page");
     if (s_hide >= 0 && graphics::value(s_hide) == key)
         return s.away = !s.away, true;
+    static const int s_mark = graphics::settingNamed("hud.key.mark");
+    if (s_mark >= 0 && graphics::value(s_mark) == key && squads::lead().marks > 0)
+    {
+        // Twice within a moment: danger.
+        static double s_last = -1.0;
+        const double  now = stopwatch();
+        float         x = 0.0f, y = 0.0f, z = 0.0f;
+        if (viewedPlace(x, y, z))
+            squads::ask(squads::wishToPoint(now - s_last < 0.45 ? 1 : 0, x, y, z));
+        s_last = now;
+        return true;
+    }
     if (s.pages > 1 && s_page >= 0 && graphics::value(s_page) == key)
     {
         s.page = s.page % s.pages + 1;

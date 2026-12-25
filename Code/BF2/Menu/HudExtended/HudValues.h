@@ -4,6 +4,7 @@
 #define MENU_HUDEXTENDED_HUDVALUES_H
 #if !DEDICATED
 
+#include "../../Math/Vec3.h"
 #include "HudEvents.h"
 #include "HudExpression.h"
 
@@ -37,6 +38,9 @@ void endValues();                                                    // the HUD 
 world::IObject* flagAt(int index);                                   // that of Flag1 and so on, or null
 world::IPlayer* mateAt(int index);                                   // the man of Mate1 and so on, or null
 world::IObject* heldWeapon(world::IPlayer* self);                    // what he holds, or the weapon of his seat
+// Where that is: 'c' a contact of his radar, 'm' a mark of his squad, 'r' the missile, 'n' the way his vehicle points, 'w' the way it goes, 'g' the way its gun points, 'h' the horizon
+// where he looks. `eye` and `ahead`: his camera. False: it is not there.
+bool            placeSaid(char what, int index, const Vec3& eye, const Vec3& ahead, Vec3& out);
 void            showPage(int page);
 // The warning that is shown now, for its variables. `colour`: of hudBuilder.createColor.
 void            showAlert(bool there, const std::string& words, int gravity, int colour, int count);

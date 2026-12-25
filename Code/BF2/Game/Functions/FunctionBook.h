@@ -32,6 +32,7 @@ namespace functions {
     ONE(SpawnWeaponView, "spawn.weaponView", 0, 1, true, "on that page, the thing of the kit that he has pressed stands before him in three dimensions") \
     ONE(CombatDamageNumbers, "combat.damageNumbers", 0, 1, true, "over whom he hits, how much it was; never without sv.hitIndicator") \
     ONE(CombatHurts, "combat.hurts", 0, 1, false, "who is hit is told how, by a bullet, a blast or in the head: for hudBuilder.setHitEffect") \
+    ONE(CombatMissiles, "combat.missiles", 0, 1, false, "who sits in a vehicle that a missile follows is told where the missile is: for the Missile variables of a HUD") \
     ONE(CombatKillerPanel, "combat.killerPanel", 0, 1, true, "who is killed reads who did it, with what, from how far, and how much life that one has left") \
     ONE(CombatKillerView, "combat.killerView", -1, 60, true, "seconds that the dead may look at the one who has killed him; -1: until he is back") \
     ONE(KitsMixing, "kits.mixing", 0, 3, true, "what may be exchanged in a kit that has no file in Menu/KitBuilder: 1 things of the same class of both armies, 2 of the same army, 3 of both") \
@@ -42,6 +43,7 @@ namespace functions {
     ONE(SquadsNameAgain, "squads.nameAgain", 0, 3600, true, "a leader can name the next one, no sooner than so many seconds after the last time") \
     ONE(SquadsIdleLeader, "squads.idleLeader", 0, 3600, true, "members can replace a leader who has done nothing for so many seconds") \
     ONE(SquadsSpawnAfter, "squads.spawnAfter", 0, 600, true, "so many seconds nobody comes in at a leader who has just been named") \
+    ONE(SquadsMarks, "squads.marks", 0, 60, false, "a member points at something with a key, and his squad, bots as well, knows of it for so many seconds") \
     ONE(SquadsCameras, "squads.cameras", 0, 1, true, "who waits to come in, and a leader, look through the eyes of a mate") \
     ONE(SquadsRecords, "squads.records", 0, 1, true, "a leader reads what each of his men has done in this round, and a commander what each of his side has") \
     ONE(CommandPlans, "command.plans", 0, 1, true, "a commander draws a plan of several steps, and the server sends each squad its part") \

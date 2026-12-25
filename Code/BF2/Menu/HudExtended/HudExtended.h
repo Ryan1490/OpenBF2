@@ -51,6 +51,7 @@ double               larger();                                   // how large it
 bool                 forEyes();                                  // its colours are moved for eyes that see red and green alike
 void                 forEyes(float& red, float& green, float& blue);
 void                 grown(meme::Quad& quad, meme::Rect& clip);  // a quad of a part that stands in a corner, larger or smaller about that corner
+bool                 viewedPlace(float& x, float& y, float& z);  // where he looks, up to 1200 m away; false: into the sky
 bool                 hides();                                    // he has put all of it away with its key
 bool                 pressed(const std::string& key);            // true: it is one of the HUD's (Menu/Modern/ModernMenuBridge.cpp)
 double               lagging();                                  // how far all of the HUD lags behind his head, in units

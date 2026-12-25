@@ -175,6 +175,20 @@ void wire()
         hurts.clear();
         check(read(many, got, none, &hurts) && hurts.size() <= 32 && hurts[0].share == 1.0f, "nonsense stays small");
     }
+    {
+        // Where the missile is that follows him.
+        Missile sent, got;
+        sent.there = true;
+        sent.x = -1250.5f;
+        sent.vz = 340.0f;
+        Rules            none;
+        std::vector<Hit> nobody;
+        bool             tells = false;
+        check(read(write(sent), none, nobody, 0, &got, &tells) && tells && got.there && got.x == -1250.5f && got.vz == 340.0f && !none.numbers, "where the missile is, and no word about the rules");
+        check(read(write(Missile()), none, nobody, 0, &got, &tells) && tells && !got.there, "and that it is gone");
+        tells = false;
+        check(read("v 1\nmissile 1 5 x\n", none, nobody, 0, &got, &tells) && tells && !got.there, "nonsense is no missile");
+    }
     const std::string text = write(rules, { hit, shot(1, -1, 250.0f, 5.0, Machine | Blast) });
     check(read(text, told, hits) && !told.numbers && told.view == -1 && told.panel && hits.size() == 2, "the rules and two hits");
     check(hits[0].to == 2 && std::fabs(hits[0].damage - 34.4f) < 0.06f && hits[0].flags == Head && std::fabs(hits[0].x + 512.25f) < 0.06f && std::fabs(hits[0].z - 1024.5f) < 0.06f && hits[1].to == -1, "as they were sent");

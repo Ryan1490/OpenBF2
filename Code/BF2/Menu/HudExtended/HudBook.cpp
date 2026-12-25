@@ -36,7 +36,7 @@ const Row kRows[] = {
     { "variables", "setNodeValue", "part", "property:property value:calculation", "this property is worked out for each picture" },
 
     { "place", "setNodeAnchor", "part", "across:one(left,center,right,wide) down:one(top,middle,bottom,tall)", "its two numbers count from that edge of the screen, whatever its shape" },
-    { "place", "setNodeAnchorTo", "part", "thing:words [edge:flag]", "it stands on that thing of the world: Mate1, Flag1, Order, Target; edge 1: at the edge of the screen when that is not on it" },
+    { "place", "setNodeAnchorTo", "part", "thing:words [edge:flag]", "it stands on that thing of the world: Mate1, Flag1, Contact1, Mark1, Order, Target, Missile, or in a direction: Nose, Way, Gun, Horizon; edge 1: at the edge of the screen when that is not on it" },
     { "place", "setNodeFit", "part", "how:one(round,fill,stretch,none) [shape:number]", "what is there for the whole screen, on every shape of it. round: what is round stays so, and its edge goes on to that of the screen; fill: larger until nothing is free; stretch: from edge to edge. Its width over its height, when its file is not so" },
     { "place", "setNodeScale", "part", "across:number [down:number]", "larger or smaller, with all that is in it" },
     { "place", "setNodeRotation", "part", "degrees:number", "turned about its pivot, clockwise" },

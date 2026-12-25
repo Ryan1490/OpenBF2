@@ -27,7 +27,7 @@ void step();                                    // of the clock of the server
 void wishReceived(world::IPlayer* player, const void* data, unsigned int size);         // kWishBlock
 
 // ---- the player of this computer
-Lead lead();                                    // now. `speaks` is false on a server that knows nothing of this
+Lead lead();                                    // now. `speaks` is false on a server that knows nothing of this. Its marks are as old as they say
 void ask(const Wish& wish);
 void stateReceived(const void* data, unsigned int size);        // kStateBlock
 void joins();                                   // another server, which has said nothing yet

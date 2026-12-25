@@ -188,6 +188,7 @@ hud.colours=usual | Those of the mod
 hud.colours=deutan | For whoever mixes up red and green
 hud.colours=tritan | For whoever mixes up blue and yellow
 hud.key.hide | Hide the whole interface | A key that takes the whole interface off the screen, and brings it back.
+hud.key.mark | Quick mark | Shows the squad, bots as well, the place that you look at. Twice in a row: danger. Only when the server allows it.
 hud.key.page | Next page of the interface | When the mod gives its interface several pages.
 hud.motion | Shaking of the interface | When the mod lets its interface tremble or sway. A jammer of the other side is always seen.
 hud.motion=full | As the mod wants it

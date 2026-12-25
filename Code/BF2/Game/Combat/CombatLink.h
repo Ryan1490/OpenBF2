@@ -31,6 +31,21 @@ struct Hurt                                             // to whoever has been h
     float share = 0.0f;                                 // of his life, 0 to 1
 };
 
+struct Missile                                          // that follows his vehicle now
+{
+    bool  there = false;
+    float x = 0.0f, y = 0.0f, z = 0.0f, vx = 0.0f, vy = 0.0f, vz = 0.0f;        // metres, metres per second
+};
+inline std::string write(const Missile& missile)
+{
+    std::ostringstream out;
+    out << "v 1\n" << std::fixed << std::setprecision(1) << "missile " << (missile.there ? 1 : 0);
+    if (missile.there)
+        out << ' ' << missile.x << ' ' << missile.y << ' ' << missile.z << ' ' << missile.vx << ' ' << missile.vy << ' ' << missile.vz;
+    out << '\n';
+    return out.str();
+}
+
 inline std::string write(const Rules& rules, const std::vector<Hit>& hits, const std::vector<Hurt>& hurts = std::vector<Hurt>())
 {
     std::ostringstream out;
@@ -49,7 +64,7 @@ inline bool begins(std::istream& in)
     return std::getline(in, line) && line.compare(0, 2, "v ") == 0;
 }
 
-inline bool read(const std::string& text, Rules& rules, std::vector<Hit>& hits, std::vector<Hurt>* hurts = 0)
+inline bool read(const std::string& text, Rules& rules, std::vector<Hit>& hits, std::vector<Hurt>* hurts = 0, Missile* missile = 0, bool* tellsMissile = 0)
 {
     std::istringstream in(text);
     if (!begins(in))
@@ -71,6 +86,17 @@ inline bool read(const std::string& text, Rules& rules, std::vector<Hit>& hits, 
                 rules.panel = (words >> panel) && panel != 0;
                 rules.hurts = (words >> tells) && tells != 0;
             }
+        }
+        else if (what == "missile")
+        {
+            Missile now;
+            int     there = 0;
+            words >> there;
+            now.there = there != 0 && (words >> now.x >> now.y >> now.z >> now.vx >> now.vy >> now.vz);
+            if (missile)
+                *missile = now;
+            if (tellsMissile)
+                *tellsMissile = true;
         }
         else if (what == "hurt")
         {

@@ -13,6 +13,7 @@
 #include "../../Game/GameLogic/SquadManager/ISquadManager.h"
 #include "../../Game/GameLogic/SquadManager/SquadOrder.h"
 #include "../../Game/IGameLogic.h"
+#include "../../Game/MapPictures.h"
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../Game/Objects/ICameraObject.h"
 #include "../../Game/Objects/IControlPoint.h"
@@ -66,7 +67,7 @@ struct Screen
     float                   right[3], up[3], ahead[3], at[3], perX = 1.0f, perY = 1.0f;
 } s;
 
-struct Thing { enum Kind { None, Mate, Flag, Order, Target } kind; int number; };
+struct Thing { enum Kind { None, Mate, Flag, Order, Target, Contact, Mark, Missile, Nose, Way, Gun, Horizon } kind; int number; };
 
 Thing thingNamed(const std::string& name)
 {
@@ -77,7 +78,8 @@ Thing thingNamed(const std::string& name)
             number = number * 10 + (one - '0');
         else
             word += one >= 'A' && one <= 'Z' ? static_cast<char>(one + 32) : one;
-    const struct { const char* word; Thing::Kind kind; int most; } all[] = { { "mate", Thing::Mate, 5 }, { "flag", Thing::Flag, 16 }, { "order", Thing::Order, 0 }, { "target", Thing::Target, 0 } };
+    const struct { const char* word; Thing::Kind kind; int most; } all[] = { { "mate", Thing::Mate, 5 }, { "flag", Thing::Flag, 16 }, { "order", Thing::Order, 0 }, { "target", Thing::Target, 0 }, { "contact", Thing::Contact, 8 }, { "mark", Thing::Mark, 8 },
+        { "missile", Thing::Missile, 0 }, { "nose", Thing::Nose, 0 }, { "way", Thing::Way, 0 }, { "gun", Thing::Gun, 0 }, { "horizon", Thing::Horizon, 0 } };
     for (const auto& one : all)
         if (word == one.word && number <= one.most && (number > 0) == (one.most > 0 && !(one.kind == Thing::Flag && name.size() == 4)))
             return Thing{ one.kind, number };
@@ -154,10 +156,26 @@ bool placeOf(const Thing& thing, Vec3& out)
         out = target->getAbsolutePosition();
         return true;
     }
-    return false;
+    return placeSaid(thing.kind == Thing::Contact ? 'c' : thing.kind == Thing::Mark ? 'm' : thing.kind == Thing::Missile ? 'r' : thing.kind == Thing::Nose ? 'n' : thing.kind == Thing::Way ? 'w'
+                     : thing.kind == Thing::Gun ? 'g' : thing.kind == Thing::Horizon ? 'h' : ' ', thing.number - 1, Vec3{ s.at[0], s.at[1], s.at[2] }, Vec3{ s.ahead[0], s.ahead[1], s.ahead[2] }, out);
 }
 
 } // anonymous namespace
+
+bool viewedPlace(float& x, float& y, float& z)
+{
+    if (!s.seen)
+        return false;
+    const float           reach = 1200.0f;
+    const mapviews::Point from = { s.at[0], s.at[1], s.at[2] }, way = { s.ahead[0], s.ahead[1], s.ahead[2] };
+    const float           far = mappictures::sight(from, way, reach).distance;
+    if (!(far > 1.0f) || far >= reach - 1.0f)
+        return false;
+    x = from.x + way.x * far;
+    y = from.y + way.y * far;
+    z = from.z + way.z * far;
+    return true;
+}
 
 unsigned orderNow()
 {

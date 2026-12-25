@@ -64,6 +64,9 @@ struct Server
     Log   log;
     std::map<int, std::vector<Hit>> waits;      // for a player: what he has done and has not been told
     std::map<int, std::vector<Hurt>> hurts;     // and what has been done to him
+    struct Follower { WeakPtr<world::IObject> missile, vehicle; Vec3 at; double seen; Vec3 speed; };
+    std::vector<Follower> followers;
+    std::map<int, double> warned;               // players who have been told of one, and when last
     std::map<int, double> next;                 // when he may be told again
     std::map<int, Gaze> looks;                  // by the dead
     std::set<int> lived;                        // who stood at the last step
@@ -80,6 +83,8 @@ struct Here
     Killer  killer;
     bool    lived = false;
     std::vector<Hurt> hurts;
+    Missile missile;
+    double  missileAt = -1.0;
 } s_here;
 
 const double kPause = 0.09;                     // between two blocks to one player: a machine gun is told in bursts
@@ -320,11 +325,101 @@ void took(world::IObject& owner, world::IArmorGLComp& armor, float before, world
     }
 }
 
+void follows(world::IObject& missile, world::IObject* vehicle)
+{
+    if (!hosts() || !functions::on(functions::CombatMissiles))
+        return;
+    for (size_t i = s.followers.size(); i-- > 0;)
+        if (s.followers[i].missile.get() == &missile)
+            s.followers.erase(s.followers.begin() + static_cast<std::ptrdiff_t>(i));
+    if (!vehicle || s.followers.size() >= 64)
+        return;
+    Server::Follower one;
+    one.missile = missile.getWeakPtr();
+    one.vehicle = world::getRootParent(vehicle)->getWeakPtr();
+    one.at = missile.getAbsolutePosition();
+    one.seen = clock();
+    one.speed = Vec3{ 0.0f, 0.0f, 0.0f };
+    s.followers.push_back(one);
+}
+
+// To everybody in a vehicle the nearest one that follows it, eight times in a second; and once more when there is none any longer.
+static void warnOfMissiles(double now)
+{
+    if (s.followers.empty() && s.warned.empty())
+        return;
+    std::map<int, std::pair<float, Missile>> to;
+    for (size_t i = s.followers.size(); i-- > 0;)
+    {
+        Server::Follower&      one = s.followers[i];
+        world::IObject* const  missile = one.missile.get();
+        world::IObject* const  vehicle = one.vehicle.get();
+        if (!missile || !vehicle)
+        {
+            s.followers.erase(s.followers.begin() + static_cast<std::ptrdiff_t>(i));
+            continue;
+        }
+        const Vec3 at = missile->getAbsolutePosition();
+        if (now - one.seen > 0.04)
+        {
+            const float by = 1.0f / static_cast<float>(now - one.seen);
+            one.speed = Vec3{ (at.x - one.at.x) * by, (at.y - one.at.y) * by, (at.z - one.at.z) * by };
+            one.at = at;
+            one.seen = now;
+        }
+        world::IPlayerControlObject* const seat = seatOf(*vehicle);
+        if (!seat || !seat->getPcos())
+            continue;
+        const float far = metresBetween(at, vehicle->getAbsolutePosition());
+        for (const auto& place : *seat->getPcos())
+        {
+            world::IPlayer* const who = place.second ? place.second->getOccupingPlayer() : 0;
+            if (!who || who->getIsAIPlayer())
+                continue;
+            const auto there = to.find(who->getId());
+            if (there != to.end() && there->second.first <= far)
+                continue;
+            Missile told;
+            told.there = true;
+            told.x = at.x;
+            told.y = at.y;
+            told.z = at.z;
+            told.vx = one.speed.x;
+            told.vy = one.speed.y;
+            told.vz = one.speed.z;
+            to[who->getId()] = std::make_pair(far, told);
+        }
+    }
+    for (const auto& one : s.warned)
+        if (!to.count(one.first))
+            to[one.first] = std::make_pair(0.0f, Missile());
+    for (const auto& one : to)
+    {
+        const bool there = one.second.second.there;
+        if (there && s.warned.count(one.first) && now - s.warned[one.first] < 0.12 && now >= s.warned[one.first])
+            continue;
+        if (there)
+            s.warned[one.first] = now;
+        else
+            s.warned.erase(one.first);
+#if !DEDICATED
+        if (local(one.first))
+        {
+            s_here.missile = one.second.second;
+            s_here.missileAt = now;
+            continue;
+        }
+#endif
+        send(one.first, kHitsBlock, write(one.second.second));
+    }
+}
+
 void step()
 {
     if (!hosts())
         return;
     const double now = clock();
+    warnOfMissiles(now);
     const Rules force = inForce();
     if (force.numbers != s.said.numbers || force.view != s.said.view || force.panel != s.said.panel || force.hurts != s.said.hurts)
         s.greeted.clear();
@@ -383,6 +478,8 @@ void roundBegins()
     s.log.clear();
     s.waits.clear();
     s.hurts.clear();
+    s.followers.clear();
+    s.warned.clear();
     s.looks.clear();
 }
 
@@ -391,6 +488,7 @@ void playerLeft(int player)
     s.log.leaves(player);
     s.waits.erase(player);
     s.hurts.erase(player);
+    s.warned.erase(player);
     s.next.erase(player);
     s.looks.erase(player);
     s.lived.erase(player);
@@ -465,10 +563,29 @@ Killer& killer() { return s_here.killer; }
 void hitsReceived(const void* data, unsigned int size)
 {
     std::vector<Hit> hits;
-    if (data && size && read(std::string(static_cast<const char*>(data), size), s_here.rules, hits, &s_here.hurts))
+    bool    tells = false;
+    Missile missile;
+    if (data && size && read(std::string(static_cast<const char*>(data), size), s_here.rules, hits, &s_here.hurts, &missile, &tells))
         shows(hits, clock());
+    if (tells)
+    {
+        s_here.missile = missile;
+        s_here.missileAt = clock();
+    }
     if (s_here.hurts.size() > 64)                // nobody asks for them
         s_here.hurts.clear();
+}
+
+Missile missile()
+{
+    Missile      now = s_here.missile;
+    const double gone = clock() - s_here.missileAt;
+    if (!now.there || gone < 0.0 || gone > 0.8)
+        return Missile();
+    now.x += static_cast<float>(now.vx * gone);
+    now.y += static_cast<float>(now.vy * gone);
+    now.z += static_cast<float>(now.vz * gone);
+    return now;
 }
 
 std::vector<Hurt> takeHurts()

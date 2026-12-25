@@ -9,7 +9,10 @@
 #include "../../Core/IBase.h"
 #include "../../Core/Ids.h"
 #include "../../Core/StringUtil.h"
+#include "../../Game/Combat/CombatEngine.h"
 #include "../../Game/Command/CommandEngine.h"
+#include "../../Game/Objects/GameLogicComp/AbilityRadarDisplay.h"
+#include "../../Game/Squads/SquadEngine.h"
 #include "../../Game/HudInformationLayer.h"
 #include "../../Game/GameLogic/ScoreSystem/ScoreManager.h"
 #include "../../Game/GameLogic/ScoreSystem/TeamScore.h"
@@ -43,7 +46,7 @@ namespace extended {
 
 namespace {
 
-const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16;
+const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16, kContacts = 8, kMarks = 8;
 
 // name, type, what it is
 #define BF2_HUD_NEW(ONE)                                                                                                             \
@@ -72,6 +75,17 @@ const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16;
     ONE(float, VehicleSpeed, "its metres per second: times 3.6 for km/h")                                                            \
     ONE(float, VehicleAltitude, "its metres above the sea")                                                                          \
     ONE(float, VehicleClimb, "metres per second that it rises")                                                                      \
+    ONE(float, VehicleHeading, "degrees from north, clockwise")                                                                      \
+    ONE(float, VehiclePitch, "degrees that its nose is up")                                                                          \
+    ONE(float, VehicleRoll, "degrees that it leans to the right")                                                                    \
+    ONE(float, GunHeading, "degrees from its nose to where the gun of his seat points, clockwise")                                   \
+    ONE(bool, MissileComing, "a missile follows his vehicle: openbf2.combat.missiles")                                               \
+    ONE(float, MissileDistance, "metres to it")                                                                                      \
+    ONE(float, MissileBearing, "degrees to it: 0 before him, 90 to the right")                                                       \
+    ONE(float, MissileNear, "0 at 1500 m, 1 when it is there")                                                                       \
+    ONE(float, MissileSeconds, "until it is there")                                                                                  \
+    ONE(int, ContactCount, "contacts of the radar of his vehicle")                                                                   \
+    ONE(int, MarkCount, "marks of his squad: openbf2.squads.marks")                                                                  \
     ONE(int, VehicleSeat, "the seat that he has, from 1")                                                                            \
     ONE(int, VehicleSeats, "how many there are")                                                                                     \
     ONE(int, VehicleCrew, "how many of them are taken")                                                                              \
@@ -135,6 +149,24 @@ struct New
         std::wstring   kept;
         const wchar_t* name = L"";
     } flag[kFlags];
+    struct Contact
+    {
+        bool     there = false;
+        int      kind = 0;
+        float    distance = 0.0f, bearing = 0.0f, age = 0.0f;
+        unsigned key = 0;
+        Vec3     at = Vec3{ 0.0f, 0.0f, 0.0f };
+    } contact[kContacts];
+    struct Mark
+    {
+        bool        there = false;
+        int         kind = 0, id = 0;
+        float       distance = 0.0f, bearing = 0.0f, age = 0.0f;
+        Vec3        at = Vec3{ 0.0f, 0.0f, 0.0f };
+        std::string kept;
+        const char* name = "";
+    } mark[kMarks];
+    Vec3 missile = Vec3{ 0.0f, 0.0f, 0.0f }, nose = Vec3{ 0.0f, 0.0f, 0.0f }, way = Vec3{ 0.0f, 0.0f, 0.0f }, gun = Vec3{ 0.0f, 0.0f, 0.0f };     // the last three: directions, 0 without one
 } s_new;
 
 struct Own                                      // a variable of the mod
@@ -321,6 +353,109 @@ void readFlags(world::IPlayer* self, world::IObject* from)
     }
 }
 
+// Each keeps its place in the list for as long as it is seen: what stands on it does not jump.
+void readContacts(world::IObject* from)
+{
+    const world::radar::Display& shown = world::radar::display();
+    static std::vector<world::radar::Mark> s_marks;
+    const int slot = shown.select("auto");
+    if (slot >= 0 && from)
+        shown.subset(slot, false, "all", s_marks);
+    else
+        s_marks.clear();
+    for (New::Contact& one : s_new.contact)
+        one.there = one.there && std::any_of(s_marks.begin(), s_marks.end(), [&](const world::radar::Mark& mark) { return mark.key == one.key; });
+    for (const world::radar::Mark& mark : s_marks)
+    {
+        New::Contact* to = nullptr;
+        for (New::Contact& one : s_new.contact)
+            if (one.there && one.key == mark.key)
+                to = &one;
+        for (New::Contact& one : s_new.contact)
+            if (!to && !one.there)
+                to = &one;
+        if (!to)
+            continue;
+        to->there = true;
+        to->key = mark.key;
+        to->kind = static_cast<int>(mark.kind);
+        to->age = static_cast<float>((std::max)(0.0, shown.now - mark.measured));
+        to->at = Vec3{ mark.pos.x, mark.pos.y, mark.pos.z };
+        wayTo(to->at, from->getAbsolutePosition(), to->distance, to->bearing);
+    }
+    s_new.ContactCount = static_cast<int>(s_marks.size());
+}
+
+void readMarks(world::IObject* from)
+{
+    const squads::Lead lead = squads::lead();
+    s_new.MarkCount = 0;
+    for (int i = 0; i < kMarks; ++i)
+    {
+        New::Mark&  mark = s_new.mark[i];
+        const bool  there = i < static_cast<int>(lead.seen.size()) && lead.seen[static_cast<size_t>(i)].age < lead.marks;
+        mark.there = there;
+        if (!there)
+        {
+            mark.name = "";
+            mark.id = 0;
+            continue;
+        }
+        const squads::Mark& one = lead.seen[static_cast<size_t>(i)];
+        ++s_new.MarkCount;
+        mark.kind = one.kind;
+        mark.id = one.id;
+        mark.age = one.age;
+        mark.at = Vec3{ one.x, one.y, one.z };
+        world::IPlayer* const who = world::playerManager ? world::playerManager->getPlayerFromId(one.player) : nullptr;
+        const std::string     name = who ? who->getName() : std::string();
+        if (mark.kept != name)
+            mark.kept = name;
+        mark.name = mark.kept.c_str();
+        if (from)
+            wayTo(mark.at, from->getAbsolutePosition(), mark.distance, mark.bearing);
+    }
+}
+
+// How his vehicle lies, where it goes and where the gun of his seat points; and the missile that follows it.
+void readAttitude(world::IObject* root, world::IObject* seat, const Vec3& speed)
+{
+    s_new.nose = s_new.way = s_new.gun = Vec3{ 0.0f, 0.0f, 0.0f };
+    s_new.VehicleHeading = s_new.VehiclePitch = s_new.VehicleRoll = s_new.GunHeading = 0.0f;
+    if (root)
+    {
+        const Mat4& lies = root->getAbsoluteTransformation();
+        s_new.nose = Vec3{ lies.m[8], lies.m[9], lies.m[10] };
+        const double heading = std::atan2(static_cast<double>(lies.m[8]), static_cast<double>(lies.m[10])) * 57.29577951308232;
+        s_new.VehicleHeading = static_cast<float>(std::fmod(heading + 360.0, 360.0));
+        s_new.VehiclePitch = static_cast<float>(std::asin((std::max)(-1.0, (std::min)(1.0, static_cast<double>(lies.m[9])))) * 57.29577951308232);
+        s_new.VehicleRoll = static_cast<float>(std::atan2(-static_cast<double>(lies.m[1]), static_cast<double>(lies.m[5])) * 57.29577951308232);
+        const double fast = length(speed);
+        if (fast > 2.0)
+            s_new.way = Vec3{ static_cast<float>(speed.x / fast), static_cast<float>(speed.y / fast), static_cast<float>(speed.z / fast) };
+        world::IPlayerControlObject* const control = seatOf(seat);
+        if (world::IObject* const gun = control ? control->getActiveWeapon(0) : nullptr)
+        {
+            const Mat4& aims = gun->getAbsoluteTransformation();
+            s_new.gun = Vec3{ aims.m[8], aims.m[9], aims.m[10] };
+            const double turned = std::atan2(static_cast<double>(aims.m[8]), static_cast<double>(aims.m[10])) * 57.29577951308232 - heading;
+            s_new.GunHeading = static_cast<float>(std::fmod(turned + 900.0, 360.0) - 180.0);
+        }
+    }
+    const combat::Missile missile = root ? combat::missile() : combat::Missile();
+    s_new.MissileComing = missile.there;
+    s_new.MissileDistance = s_new.MissileBearing = s_new.MissileNear = s_new.MissileSeconds = 0.0f;
+    if (!missile.there)
+        return;
+    s_new.missile = Vec3{ missile.x, missile.y, missile.z };
+    const Vec3 at = root->getAbsolutePosition();
+    wayTo(s_new.missile, at, s_new.MissileDistance, s_new.MissileBearing);
+    s_new.MissileNear = (std::max)(0.0f, (std::min)(1.0f, 1.0f - s_new.MissileDistance / 1500.0f));
+    const double far = (std::max)(1.0f, s_new.MissileDistance);
+    const double closes = ((missile.vx - speed.x) * (at.x - missile.x) + (missile.vy - speed.y) * (at.y - missile.y) + (missile.vz - speed.z) * (at.z - missile.z)) / far;
+    s_new.MissileSeconds = static_cast<float>(closes > 1.0 ? (std::min)(99.0, far / closes) : 99.0);
+}
+
 void readSeats(world::IPlayer& self, world::IPlayerControlObject* root)
 {
     int count = 0;
@@ -413,6 +548,27 @@ void beginValues(HudInformationLayer& layer)
         five(name + "Name", &weapon.name, "its name");
         four(name + "Icon", &weapon.icon, "the file of its picture");
     }
+    for (int i = 0; i < kContacts; ++i)
+    {
+        const std::string name = "Contact" + std::to_string(i + 1);
+        New::Contact&     contact = s_new.contact[i];
+        one(name + "Show", &contact.there, "the radar of his vehicle has a contact number " + std::to_string(i + 1));
+        two(name + "Kind", &contact.kind, "what it is, as RadarTargetClass");
+        three(name + "Distance", &contact.distance, "metres to where it was measured");
+        three(name + "Bearing", &contact.bearing, "degrees to there: 0 before him, 90 to the right");
+        three(name + "Age", &contact.age, "seconds since it was measured");
+    }
+    for (int i = 0; i < kMarks; ++i)
+    {
+        const std::string name = "Mark" + std::to_string(i + 1);
+        New::Mark&        mark = s_new.mark[i];
+        one(name + "Show", &mark.there, "a mate points at something, number " + std::to_string(i + 1));
+        two(name + "Kind", &mark.kind, "0 look there, 1 danger");
+        three(name + "Distance", &mark.distance, "metres to it");
+        three(name + "Bearing", &mark.bearing, "degrees to it: 0 before him, 90 to the right");
+        three(name + "Age", &mark.age, "seconds that it is there");
+        four(name + "Name", &mark.name, "who points at it");
+    }
     for (int i = 0; i < kFlags; ++i)
     {
         const std::string name = "Flag" + std::to_string(i + 1);
@@ -436,6 +592,29 @@ void showAlert(bool there, const std::string& words, int gravity, int colour, in
     if (s_new.keptAlert != words)
         s_new.keptAlert = words;
     s_new.AlertText = s_new.keptAlert.c_str();
+}
+
+bool placeSaid(char what, int index, const Vec3& eye, const Vec3& ahead, Vec3& out)
+{
+    const auto towards = [&](const Vec3& way) {
+        out = Vec3{ eye.x + way.x * 2000.0f, eye.y + way.y * 2000.0f, eye.z + way.z * 2000.0f };
+        return way.x != 0.0f || way.y != 0.0f || way.z != 0.0f;
+    };
+    switch (what)
+    {
+    case 'c': return index >= 0 && index < kContacts && s_new.contact[index].there && (out = s_new.contact[index].at, true);
+    case 'm': return index >= 0 && index < kMarks && s_new.mark[index].there && (out = s_new.mark[index].at, true);
+    case 'r': return s_new.MissileComing && (out = s_new.missile, true);
+    case 'n': return towards(s_new.nose);
+    case 'w': return towards(s_new.way);
+    case 'g': return towards(s_new.gun);
+    case 'h':
+    {
+        const float flat = std::sqrt(ahead.x * ahead.x + ahead.z * ahead.z);
+        return flat > 0.01f && towards(Vec3{ ahead.x / flat, 0.0f, ahead.z / flat });
+    }
+    default: return false;
+    }
 }
 
 bool isNewValue(const void* at) { return at >= static_cast<const void*>(&s_new) && at < static_cast<const void*>(&s_new + 1); }
@@ -474,6 +653,14 @@ void forgetValues()
         if (own->fromWords)
             own->fromWords->forget();
     }
+}
+
+static int newestMark()
+{
+    int out = 0;
+    for (const New::Mark& mark : s_new.mark)
+        out = (std::max)(out, mark.there ? mark.id : 0);
+    return out;
 }
 
 void readValues(float delta, const Clock& clock, Events& events)
@@ -572,6 +759,18 @@ void readValues(float delta, const Clock& clock, Events& events)
             s_new.VehicleClimb = speed.y;
             s_new.VehicleAltitude = s_new.PlayerAltitude;
         }
+    }
+    {
+        world::IPhysicsNode* const moves = rides ? static_cast<world::IPhysicsNode*>(world::object_detail::LayoutAccess::physicsNode(root)) : nullptr;
+        const bool                 followed = s_new.MissileComing;
+        const int                  newest = s_new.mark[0].id > 0 || s_new.MarkCount ? newestMark() : 0;
+        readAttitude(rides ? root : nullptr, seat, moves ? moves->getPositionalSpeed() : Vec3{ 0.0f, 0.0f, 0.0f });
+        readContacts(rides ? root : nullptr);
+        readMarks(root ? root : man);
+        if (s_new.MissileComing != followed)
+            raise(s_new.MissileComing ? "MissileBegan" : "MissileGone");
+        if (newestMark() > newest)
+            raise("MarkSet");
     }
     readSeats(*self, rides ? seatOf(root) : nullptr);
     readMates(*self, root);

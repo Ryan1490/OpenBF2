@@ -188,6 +188,7 @@ hud.colours=usual | Celles du mod
 hud.colours=deutan | Pour qui confond le rouge et le vert
 hud.colours=tritan | Pour qui confond le bleu et le jaune
 hud.key.hide | Cacher toute l'interface | Une touche qui enlève toute l'interface de l'écran, et la rend.
+hud.key.mark | Repère rapide | Montre à l'escouade, bots compris, l'endroit que vous regardez. Deux fois de suite : danger. Seulement si le serveur le permet.
 hud.key.page | Page suivante de l'interface | Quand le mod donne plusieurs pages à son interface.
 hud.motion | Secousses de l'interface | Quand le mod fait trembler ou bouger son interface. Un brouillage ennemi reste toujours visible.
 hud.motion=full | Comme le mod les veut

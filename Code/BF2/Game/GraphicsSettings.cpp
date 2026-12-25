@@ -122,6 +122,7 @@ const Setting kSettings[] =
     { "hud.opacity",            "hud",      OwnValue,        "",                                 "1 0.85 0.7 0.55 0.4",              "-",                                  AtOnce,     0, 0, 0, false },
     { "hud.colours",            "hud",      OwnValue,        "",                                 "usual deutan tritan",              "-",                                  AtOnce,     0, 0, 0, false },
     { "hud.key.hide",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
+    { "hud.key.mark",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "hud.key.page",           "hud",      OwnValue,        "",                                 "",                                  "-",                                  AtOnce,     0, 0, 0, false },
     { "hud.relief",             "hud",      OwnValue,        "",                                 "1 0",                               "-",                                  AtOnce,     0, 0, 0, false },
     { "hud.volume",             "hud",      OwnValue,        "",                                 "1 0.75 0.5 0.25 0",                 "-",                                  AtOnce,     0, 0, 0, false },
