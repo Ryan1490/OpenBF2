@@ -890,7 +890,9 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
         {
             const bool in = command == "setNodeInAnimation";
             (in ? part.in : part.out) = animation;
-            return in ? s.builder->setNodeInTime(static_cast<float>(animation->seconds)) : s.builder->setNodeOutTime(static_cast<float>(animation->seconds));
+            if (in ? s.builder->setNodeInTime(static_cast<float>(animation->seconds)) : s.builder->setNodeOutTime(static_cast<float>(animation->seconds)))
+                return true;
+            return complaint = "\"" + part.name + "\" has nothing in it yet: this line comes behind the first part of the group, or behind hudBuilder.setNodeShowIf", false;
         }
         Part::Cue cue;
         cue.player = Player(animation);

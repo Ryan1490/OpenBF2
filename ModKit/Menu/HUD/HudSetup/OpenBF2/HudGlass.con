@@ -182,6 +182,22 @@ hudBuilder.setNodeValue X "165 - 7 * max(1, FriendlyCPs + EnemyCPs)"
 hudBuilder.setNodeValue Y "28"
 hudBuilder.setNodeShowIf "!GlFlagNear"
 
+rem ---- left above: who has killed whom, what the game says, the chat / en haut à gauche : qui a tué qui, ce que dit le jeu, la discussion ----
+rem The list of Battlefield 2 (HudElementsChat.con) with sharp letters; its own stands back / la liste de Battlefield 2 en lettres nettes ; la sienne s'efface
+hudBuilder.setActiveObject IngameChat ChatList
+hudBuilder.setNodeShowIf "!GlOn"
+hudBuilder.createListNode IngameHud GlMessages 16 12 460 560 13 0
+hudBuilder.setListNodeData 3
+hudBuilder.setListNodeOutline 1
+hudBuilder.setListNodeFont fonts/RobotoCondensed-SemiBold.ttf:11 0
+hudBuilder.setListNodeFont fonts/RobotoCondensed-SemiBold.ttf:11 1
+hudBuilder.setNodeShowVariable ChatListShow
+hudBuilder.setNodeInTime 0.2
+hudBuilder.setNodeOutTime 0.5
+hudBuilder.addNodeAlphaShowEffect
+hudBuilder.setNodeShowIf "GlOn && !CommanderShow"
+hudBuilder.setNodeAnchor left top
+
 rem ---- left below: health and the squad / en bas à gauche : la vie et l'escouade ----
 hudBuilder.createTransformNode IngameHud GlHealth 26 26 168 40
 hudBuilder.setNodeAnchor left bottom
