@@ -159,7 +159,7 @@ The HUD of your mod stays its own. `hudBuilder` has kept all of its lines and ha
 | Hold to the edges on every screen, or stand on a mate, a flag, a target | `setNodeAnchor right bottom`, `setNodeAnchorTo Mate1` |
 | Move: coming, going, a hit, reloading, swaying | `createAnimation`, `addAnimationKey`, `playAnimationOn`, `setNodeEase`, `addNodeSway` |
 | Draw without a picture: rings, lines, courses; a `.ttf` font that is sharp in every size | `createRingNode`, `createLineNode`, `createGraphNode`, `setTextNodeFont` |
-| Write once, use ten times: gauges, seats, mates, weapons, flags | `beginModel`, `createModelNode`, `createRepeatNode` |
+| Write once, use ten times: gauges, seats, mates, weapons, flags, the same HUD for three tanks | `beginModel`, `createModelNode`, `createRepeatNode`, and `addModelValues` where a line has no room for all values |
 | Disturb, double, curve a group | `setLayerNodeEffect` |
 | Answer when he is hit: a shake, a kick, a crack, blood at the edge, grey | `openbf2.combat.hurts 1`, then `setHitEffect Explosion Shake 1` |
 | Sounds: when a part comes, with an event, for as long as something is true, higher or from one side | `setNodeSound`, `setNodeSoundOn`, `setNodeSoundWhen`, `setNodeSoundPitch`, `setNodeSoundPan` |

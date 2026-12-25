@@ -159,7 +159,7 @@ Le HUD de votre mod reste le sien. `hudBuilder` a gardé toutes ses lignes et en
 | Coller aux bords sur tous les écrans, ou poser sur un équipier, un drapeau, une cible | `setNodeAnchor right bottom`, `setNodeAnchorTo Mate1` |
 | Animer : arrivée, départ, coup reçu, rechargement, balancement | `createAnimation`, `addAnimationKey`, `playAnimationOn`, `setNodeEase`, `addNodeSway` |
 | Dessiner sans image : anneaux, traits, courbes ; police `.ttf` nette à toutes les tailles | `createRingNode`, `createLineNode`, `createGraphNode`, `setTextNodeFont` |
-| Écrire une fois, poser dix fois : jauges, sièges, équipiers, armes, drapeaux | `beginModel`, `createModelNode`, `createRepeatNode` |
+| Écrire une fois, poser dix fois : jauges, sièges, équipiers, armes, drapeaux, le même HUD pour trois chars | `beginModel`, `createModelNode`, `createRepeatNode`, et `addModelValues` quand il faut plus de valeurs qu'une ligne n'en tient |
 | Brouiller, dédoubler, courber un groupe | `setLayerNodeEffect` |
 | Réagir quand il est touché : secousse, recul, fissure, sang au bord, gris | `openbf2.combat.hurts 1`, puis `setHitEffect Explosion Shake 1` |
 | Sons : à l'apparition, sur un événement, tant qu'une condition est vraie, plus aigu ou d'un côté | `setNodeSound`, `setNodeSoundOn`, `setNodeSoundWhen`, `setNodeSoundPitch`, `setNodeSoundPan` |
