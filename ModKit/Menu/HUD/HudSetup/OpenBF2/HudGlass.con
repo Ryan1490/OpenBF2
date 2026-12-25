@@ -6,8 +6,8 @@ rem Mount this file's archive at Menu and add one line at the end of HUD/HudSetu
 rem Montez l'archive de ce fichier sur Menu et ajoutez une ligne à la fin de HUD/HudSetup/HudSetupMain.con :
 rem     run "OpenBF2/HudGlass.con"
 rem
-rem Your own HUD stays there. To hide a part of it while this one is on, two lines for each, behind that line:
-rem Votre HUD reste en place. Pour en cacher un élément tant que celui-ci est là, deux lignes chacun, après cette ligne :
+rem Your own HUD stays there; the ammunition, the health and the messages of Battlefield 2 stand back. To hide another part while this one is on, two lines for each, behind that line:
+rem Votre HUD reste en place ; les munitions, la vie et les messages de Battlefield 2 s'effacent. Pour en cacher un autre tant que celui-ci est là, deux lignes chacun, après cette ligne :
 rem     hudBuilder.setActiveObject IngameHud MyAmmo
 rem     hudBuilder.setNodeShowIf "!GlOn"
 rem The key "Next page of the interface" (Options, Interface) goes from the one to the other.
@@ -32,6 +32,14 @@ hudBuilder.createVariable GlFoot bool
 hudBuilder.setVariableFrom GlFoot "GlHere && !InVehicle"
 hudBuilder.createVariable GlFr bool
 hudBuilder.setVariableFrom GlFr "Language == 'french'"
+
+rem ---- what this one replaces stands back, by the names of Battlefield 2 / ce qu'il remplace s'efface, avec les noms de Battlefield 2 ----
+hudBuilder.setActiveObject BottomRightAnimateHud BottomRightPrimaryAmmo
+hudBuilder.setNodeShowIf "!GlOn || InVehicle"
+hudBuilder.setActiveObject BottomLeftStaticHud BottomLeftPrimaryHealth
+hudBuilder.setNodeShowIf "!GlOn"
+hudBuilder.setActiveObject IngameChat ChatList
+hudBuilder.setNodeShowIf "!GlOn"
 
 rem ---- what is worked out / ce qui est calculé ----
 hudBuilder.createVariable GlAmmo float
@@ -183,9 +191,7 @@ hudBuilder.setNodeValue Y "28"
 hudBuilder.setNodeShowIf "!GlFlagNear"
 
 rem ---- left above: who has killed whom, what the game says, the chat / en haut à gauche : qui a tué qui, ce que dit le jeu, la discussion ----
-rem The list of Battlefield 2 (HudElementsChat.con) with sharp letters; its own stands back / la liste de Battlefield 2 en lettres nettes ; la sienne s'efface
-hudBuilder.setActiveObject IngameChat ChatList
-hudBuilder.setNodeShowIf "!GlOn"
+rem The list of Battlefield 2 (HudElementsChat.con) with sharp letters / la liste de Battlefield 2 en lettres nettes
 hudBuilder.createListNode IngameHud GlMessages 16 12 460 560 13 0
 hudBuilder.setListNodeData 3
 hudBuilder.setListNodeOutline 1

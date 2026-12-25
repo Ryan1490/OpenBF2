@@ -288,7 +288,7 @@ A sheet has all pictures of a movement in one file, row by row: `setSpriteNodeSh
 ## Letters
 
 `setTextNodeFont Fonts/MyFont.ttf 14` takes a font file of the mod, `.ttf` or `.otf`, 14 units high, and draws its letters for the screen in use, dot for dot. `Fonts/MyFont.ttf:14` also goes
-where a line of Battlefield 2 wants a `.dif` (`setTextNodeStyle`, `setTextNodeOutLine`). When the mod has no such file, that of OpenBF2's pages is taken if there is one of the name:
+where a line of Battlefield 2 wants a `.dif` (`setTextNodeStyle`, `setTextNodeOutLine`, `setListNodeFont` of the messages and the scoreboard). When the mod has no such file, that of OpenBF2's pages is taken if there is one of the name:
 `fonts/RobotoCondensed-Regular.ttf` and `fonts/RobotoCondensed-SemiBold.ttf` are always there.
 
 ## A piece that is there many times
