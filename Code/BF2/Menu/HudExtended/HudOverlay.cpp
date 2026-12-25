@@ -52,11 +52,13 @@ void Overlay::draw(const meme::Rect&)
 {
     if (!blows().any())
         return;
+    const bool before = stayPut(true);          // all of it counts from the true edges: nothing is moved along with them once more
     edge();
     cracks();
     sides();
     sparks();
     flash();
+    stayPut(before);
 }
 
 // Towards the edges of the screen, most at the side from which it came.
