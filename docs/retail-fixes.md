@@ -3679,3 +3679,15 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Client and server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Game/Objects/GameLogicComp/ArmorGLComp.cpp`
+
+### Alt by itself does not stop a game in a window
+
+- **Retail:** `Window::wndProc` (`BF2.exe` `0x0058DF40`) keeps back `WM_SYSKEYDOWN` of F10, and `WM_SYSCOMMAND` of the screen saver and of the
+  monitor. Everything else goes to `DefWindowProcA`, so with the game in a window Alt by itself, pressed and let go, becomes `SC_KEYMENU`: Windows
+  waits for a choice from the menu of the window, and nothing of the game goes on until the next key or click.
+- **OpenBF2:** `SC_KEYMENU` is kept back as well, but for Alt and the space bar, which still opens the menu of the window. The input script sends
+  F10 as a keyboard does (`WM_SYSKEYDOWN`).
+- **Seen:** A game in a window that stood still for two minutes, its main thread within `WM_SYSCOMMAND` in `DefWindowProcA`.
+- **Applies to:** Client; Windows.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/Main/BF2Window.cpp`, `Code/BF2/Platform/Windows/WinInputScript.cpp`

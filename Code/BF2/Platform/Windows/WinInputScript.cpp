@@ -128,8 +128,9 @@ public:
             lParam |= 1 << 24;
         if (!down)
             lParam |= static_cast<LPARAM>(3u << 30);
+        const bool system = vk == VK_F10;                   // as a keyboard sends it
         if (vk)
-            SendMessageA(window, down ? WM_KEYDOWN : WM_KEYUP, vk, lParam);
+            SendMessageA(window, down ? system ? WM_SYSKEYDOWN : WM_KEYDOWN : system ? WM_SYSKEYUP : WM_KEYUP, vk, lParam);
         if (!down)
             return;
         for (char16_t c : text)
