@@ -12,7 +12,11 @@ namespace coverpose {
 
 const float kClipWall = 0.31f;              // metres behind the man in our clips to the wall he has his back to
 const float kPullsBack = 0.55f;             // metres further off than that he still gets to it: his body, not his feet
-const float kLeanEyes = 0.30f;              // metres his eyes and his gun go to the side when he leans all the way
+const float kLeanEyes = 0.30f;              // metres his eyes go to the side when he leans all the way
+
+// From the middle of him to the near side of his gun, metres towards the edge he looks past: it is at his right shoulder, so there is
+// less of it to his left. Below 0: on the other side of him.
+inline float gunPast(bool left, bool leans) { return leans ? (left ? 0.08f : 0.18f) : left ? -0.23f : 0.13f; }
 
 // A spring without a swing: where it is after `seconds`, `quick` the rate at which it gets there.
 struct Eased

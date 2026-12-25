@@ -187,6 +187,8 @@ static void leans()
         CHECK(dot(out_.gunR.z, stands.gunR.z) > 0.999f);                 // it points where it did
         const Grip a = gripOf(stands), b = gripOf(out_);
         CHECK(apart(a.leftP, b.leftP) < 0.001f && apart(a.rightP, b.rightP) < 0.001f);
+        const V3 chest = out_.p[Chest] + out(out_.r[Chest], in(stands.r[Chest], stands.gunP - stands.p[Chest]));
+        CHECK(std::fabs(out_.gunP.x - chest.x + (side < 0 ? kGunAcross : 0.0f)) < 0.001f);      // to his left it comes before his face
         Body half = stands;
         lean(half, 0.5f * side);
         CHECK((half.p[Head].x - stands.p[Head].x) * side > 0.08f && (half.p[Head].x - stands.p[Head].x) * side < head);

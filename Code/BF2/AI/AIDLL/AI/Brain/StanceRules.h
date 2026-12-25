@@ -26,7 +26,8 @@ inline const char* stanceName(int kind)
 struct StanceFacts
 {
     bool hidesStanding = false, hidesCrouched = false, hidesProne = false;      // where he is
-    bool overIt = false;                    // standing up there he sees them
+    bool overIt = false;                    // standing up there he sees them,
+    bool gunOver = true;                    // and what he aims is above it too, not in it
     float left = -1.0f, right = -1.0f;      // metres of a step that way from which he does, < 0 = none that short
     float chest = 1.0f;                     // 0..1, how much of him it still covers when he stands up behind it
 };
@@ -39,7 +40,7 @@ inline StanceKind stanceFor(const StanceFacts& in, float turn)
         return in.hidesProne ? StanceFlat : StanceNone;
     const float none = 100.0f;
     const float left = in.left >= 0.0f ? in.left + 0.25f * turn : none, right = in.right >= 0.0f ? in.right + 0.25f * (1.0f - turn) : none;
-    const float over = in.overIt && !in.hidesStanding ? 1.1f - 0.5f * in.chest + 0.4f * std::fabs(turn - 0.5f) : none;
+    const float over = in.overIt && !in.hidesStanding ? 1.1f - 0.5f * in.chest + 0.4f * std::fabs(turn - 0.5f) + (in.gunOver ? 0.0f : 0.6f) : none;
     if (over >= none && left >= none && right >= none)
         return StanceNone;
     if (over <= left && over <= right)

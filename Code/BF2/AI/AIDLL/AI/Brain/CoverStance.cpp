@@ -4,6 +4,7 @@
 
 #include <algorithm>
 
+#include "../../../../Game/Objects/Game/CoverPoseRules.h"
 #include "ToolUse.h"
 
 namespace dice {
@@ -14,6 +15,7 @@ namespace brain {
 namespace {
 
 const float kSpare = 0.18f;                 // metres he steps further than he has to: nobody stops on the inch
+const float kBarrel = 0.95f;                // metres from the middle of him to the end of what he aims
 
 float eyesIn(int posture) { return posture == Prone ? kFlatEyes : posture == Crouching ? kKneeEyes : kEyes; }
 
@@ -150,27 +152,37 @@ Stance stanceAt(Information* own, const Vec3& place, const Contact& against, flo
     const float x = (against.place.x - home.x) / away, z = (against.place.z - home.z) / away;
     const float towards = std::atan2(z, x);
     facts.overIt = !facts.hidesStanding && clearLine(above(home, kEyes), body, self, him);
+    facts.gunOver = facts.overIt && freeMetres(own, above(beside(home, towards - kPi * 0.5f, 0.17f), kEyes - 0.2f), towards, kBarrel) >= kBarrel;
     facts.chest = facts.hidesCrouched && hiddenAt(home, 1.3f) ? 1.0f : 0.4f;
-    // Past its edges: a step to the side, along it, from which his eyes are free of it. Left is his left, looking at them.
+    // Past its edges: a step to the side, along it, from which his eyes are free of it, and the gun he holds before him: better a little
+    // more of him to be seen than a barrel through a wall. Left is his left, looking at them.
     const float height = eyesIn(facts.hidesStanding ? Standing : Crouching);
     const auto sideOf = [&](int side) {
         return stance.wall.has ? stance.wall.faces + kPi * 0.5f * side : towards - kPi * 0.5f * side;
     };
     const auto eyesAt = [&](const Vec3& at, int side) { return beside(at, towards - kPi * 0.5f * side, leans); };
+    const auto gunClear = [&](const Vec3& at, int side) {
+        const Vec3 gun = beside(at, towards - kPi * 0.5f * side, coverpose::gunPast(side < 0, leans > 0.0f));
+        return freeMetres(own, above(gun, height - 0.2f), towards, kBarrel) >= kBarrel;
+    };
     if (facts.hidesCrouched)
     {
         static const float steps[] = {0.0f, 0.2f, 0.45f, 0.7f, 0.95f, 1.25f, 1.6f};
         for (int side = -1; side <= 1; side += 2)
         {
             float& metres = side < 0 ? facts.left : facts.right;
-            for (int i = leans > 0.0f ? 0 : 2; i < 7 && metres < 0.0f; ++i)
+            bool clear = false;
+            for (int i = leans > 0.0f ? 0 : 2; i < 7 && !clear; ++i)
             {
                 const Vec3 to = beside(home, sideOf(side), steps[i]);
                 Vec3 end = home;
                 if (i > 0 && (!feet.straight(home, to, end) || flat(end, to) > 0.12f))
                     break;                  // no room that way
                 const Vec3 looks = eyesAt(to, side);
-                if (clearLine(above(looks, height), body, self, him) && (leans <= 0.0f || clearLine(above(to, height), above(looks, height), self)))
+                if (!clearLine(above(looks, height), body, self, him) || (leans > 0.0f && !clearLine(above(to, height), above(looks, height), self)))
+                    continue;
+                clear = gunClear(to, side);
+                if (clear || metres < 0.0f)
                     metres = steps[i];
             }
         }

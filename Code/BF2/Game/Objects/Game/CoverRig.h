@@ -342,8 +342,11 @@ inline void standOn(Body& body, float left, float right)
     }
 }
 
+const float kGunAcross = 0.08f;             // metres
+
 // Past the edge of a wall while his feet stay behind it, `by` -1 to his left .. 1 to his right: his hips go that way, his back bends, one
-// foot steps out a little, his head stays upright. What he holds goes with his chest and points where it did.
+// foot steps out a little, his head stays upright. What he holds goes with his chest and points where it did; to his left it comes
+// before his face as well: at his right shoulder it would stay behind that edge.
 inline void lean(Body& body, float by)
 {
     if (std::fabs(by) < 0.001f)
@@ -371,6 +374,11 @@ inline void lean(Body& body, float by)
     }
     body.gunR = over(body.r[Chest], gun);
     body.gunP = body.p[Chest] + out(body.r[Chest], gunAt);
+    if (by < 0.0f)
+    {
+        const V3 poles[2] = {bulge(body, LeftArm, 19), bulge(body, RightArm, RightHand)};
+        hold(body, body.gunR, body.gunP + kRight * (kGunAcross * by), gripOf(body), poles, 0.0f);
+    }
 }
 
 // His head towards `ahead`, as far as a neck goes: 80 degrees to a side of his chest, 35 up, 40 down.

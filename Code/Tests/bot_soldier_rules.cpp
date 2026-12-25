@@ -110,6 +110,14 @@ int main()
     assert(stanceFor(wall, 0.5f) == StanceLeft);
     wall.right = 1.25f;
     assert(stanceFor(wall, 0.0f) == StanceLeft && stanceFor(wall, 1.0f) == StanceRight);        // not always the same
+    StanceFacts parapet;                                                    // his eyes are above it, his gun is not
+    parapet.hidesCrouched = parapet.overIt = true;
+    parapet.right = 0.7f;
+    assert(stanceFor(parapet, 0.5f) == StanceLow);
+    parapet.gunOver = false;
+    assert(stanceFor(parapet, 0.5f) == StanceRight);
+    parapet.right = -1.0f;
+    assert(stanceFor(parapet, 0.5f) == StanceLow);                          // better that than nothing
 
     PeekFacts peek;
     const float calmOut = looksOut(peek, 0.5f), calmIn = staysIn(peek, 0.5f);

@@ -99,7 +99,8 @@ empty magazine his body stays where it is and his hands do what his weapon has f
 - **The ground.** Each foot stands on what is there, a step or the base of a pillar, up to a third of a metre higher or lower: looked at once,
   when he comes to the wall.
 - **Leaning.** His hips go to the side, his back bends, his feet stay. The camera of the soldier goes with him, so he sees, aims and is
-  hit where one sees him.
+  hit where one sees him. His gun is at his right shoulder: to his left it comes before his face, and he steps out a little further, until
+  the barrel is past the edge too. Over something as high as his gun he looks only when it has no edge near.
 - **Over the network.** The server tells the clients that know it (`CAP_COVER_POSE`, five bytes when something changes, and all of it to one who comes
   in the middle of a round). The skeleton that
   is seen is the one rounds hit, so the server poses it as well: with a player about whose game does not show the pose, nobody takes
