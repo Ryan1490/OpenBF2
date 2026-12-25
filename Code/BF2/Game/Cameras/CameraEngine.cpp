@@ -223,6 +223,8 @@ struct Here
     std::vector<Board>           rideBoards;
     WeakPtr<world::IObject>      ride;
     std::string                  told, served;      // to the server, and what it has answered
+    std::string                  before;            // the one that it served until then: what it sees is still known for a moment
+    double                       servedAt = -1.0;
     double                       toldAt = -1.0, screenAt = -1.0;       // screenAt: a screen before him has asked for one in this picture
     bool                         answers = false;
     std::vector<WorldScreen>     quads;
@@ -267,10 +269,18 @@ const Stand* standNow(const std::string& name)
     return own ? own : standOf(s.stands, name);
 }
 
-std::string shownOn(const Board& board)
+std::string shownOn(const Board& board, double ahead = 0.0)
 {
     const int count = static_cast<int>(board.display.cameras.size());
-    return count ? board.display.cameras[static_cast<std::size_t>((shownAt(count, board.display.every, s_here.at) + board.by) % count)] : std::string();
+    return count ? board.display.cameras[static_cast<std::size_t>((shownAt(count, board.display.every, s_here.at + ahead) + board.by) % count)] : std::string();
+}
+
+// The server has it for him. The next one is asked for before its turn comes, so the one that is still shown stays known for that long.
+const double kAhead = 0.6;
+bool isServed(const std::string& name)
+{
+    const std::string wanted = small(name);
+    return hostsHere() || wanted == small(s_here.served) || (wanted == small(s_here.before) && s_here.at >= s_here.servedAt && s_here.at - s_here.servedAt < 2.0 * kAhead);
 }
 
 float strengthOf(const std::string& name)
@@ -281,7 +291,7 @@ float strengthOf(const std::string& name)
         return 0.0f;
     if (standOf(s_here.rideStands, name))                   // his own vehicle: no server between them
         return 1.0f;
-    if (!hostsHere() && small(s_here.served) != small(name))
+    if (!isServed(name))
         return 0.0f;
     const command::JamState& jam = command::state().jam;
     return jam.camera || jam.map ? 0.12f : 1.0f;            // where the enemy jams, little of it comes through
@@ -569,14 +579,18 @@ void joins()
 {
     s_here.told.clear();
     s_here.served.clear();
+    s_here.before.clear();
     s_here.toldAt = -1.0;
 }
 
 void answerReceived(const void* data, unsigned int size)
 {
     const std::string text(data ? static_cast<const char*>(data) : "", data ? size : 0u);
-    if (text.compare(0, 4, "v 1\n") == 0)
-        s_here.served = text.substr(4);
+    if (text.compare(0, 4, "v 1\n") != 0 || small(text.substr(4)) == small(s_here.served))
+        return;
+    s_here.before = s_here.served;
+    s_here.served = text.substr(4);
+    s_here.servedAt = s_here.at;
 }
 
 void frame()
@@ -615,7 +629,8 @@ void frame()
             sheet.rate = board->display.rate;
             if (!asked && !standOf(s_here.rideStands, name))
             {
-                ask(name);
+                const std::string next = shownOn(*board, kAhead);
+                ask(standOf(s_here.rideStands, next) ? name : next);
                 asked = true;
                 s_here.screenAt = s_here.at;
             }

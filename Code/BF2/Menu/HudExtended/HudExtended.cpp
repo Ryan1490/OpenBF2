@@ -118,6 +118,7 @@ struct State
     int                                               pages = 0, page = 1;
     bool                                              away = false;             // the player has put the HUD away
     std::unordered_set<const meme::Node*>             corners, opened;          // parts that stand on their own, for `grown`; and those that cover the screen: what is in them does
+    std::unordered_set<const meme::Node*>             single;                   // as large, but with no parts in it: a line of words
     bool                                              cornered = false;
     float                                             growX = 0.0f, growY = 0.0f;                  // about this point the quads that come now grow
     bool                                              grows = false;
@@ -1452,6 +1453,7 @@ void beginBlows()
             s.cornered = true;
             s.corners.clear();
             s.opened.clear();
+            s.single.clear();
             collectCorners(root);
         }
     if (!s.blows.any() || s_overlay)
@@ -1867,16 +1869,30 @@ private:
 };
 
 // Which corner of the screen a part stands in that is in no other one: from there it grows. What stands around the middle does not. Of a group that reaches over most of the
-// screen, as HUDs of 2005 have them, each part stands for itself: all of them grow from the same corner, so they keep together.
-void lookWhereItStands(meme::Node* node, const meme::Rect& bounds)
+// screen, as HUDs of 2005 have them, or that has no size of its own, each part stands for itself: all of them grow from the same corner, so they keep together.
+// What stands on something of the world stays there and grows around its middle.
+void lookWhereItStands(meme::Node* node, const meme::Rect& bounds, bool onThing)
 {
     if (!s.corners.count(node))
         return;
+    if (onThing)
+    {
+        s.grows = true;
+        s.growX = bounds.x + 0.5f * bounds.width;
+        s.growY = bounds.y + 0.5f * bounds.height;
+        return;
+    }
     const Edges all = edges(nullptr);
     const float wide = all.right - all.left, high = all.bottom - all.top, x = bounds.x + 0.5f * bounds.width, y = bounds.y + 0.5f * bounds.height;
-    const bool  covers = bounds.width >= 0.55f * wide || bounds.height >= 0.6f * high;
+    bool        covers = bounds.width >= 0.55f * wide || bounds.height >= 0.6f * high || bounds.width < 2.0f || bounds.height < 2.0f;
     if (covers && s.opened.insert(node).second)
+    {
+        const std::size_t had = s.corners.size();
         collectCorners(node);
+        if (s.corners.size() == had)
+            s.single.insert(node);
+    }
+    covers = covers && !s.single.count(node);
     s.grows = !covers && (std::fabs(x) > 0.2f * wide || std::fabs(y) > 0.27f * high);
     s.growX = x < -0.17f * wide ? all.left : x > 0.17f * wide ? all.right : 0.0f;
     s.growY = y < -0.17f * high ? all.top : y > 0.17f * high ? all.bottom : 0.0f;
@@ -1893,11 +1909,11 @@ void placed(meme::System* system, meme::Node* node, meme::Rect& bounds)
         s.before(system, node, bounds);
     if (system != s.system)
         return;
+    Part* const part = s.parts.find(node);
+    if (part && part->place)
+        part->put(bounds);
     if (s.cornered)
-        lookWhereItStands(node, bounds);
-    if (Part* const part = s.parts.find(node))
-        if (part->place)
-            part->put(bounds);
+        lookWhereItStands(node, bounds, part && !part->thing.empty());
     if (s.outlines && s_outline && node->getName())
     {
         for (auto& one : s_outline->places)
@@ -1962,6 +1978,7 @@ void begin(Bf2HudBuilder* builder, meme::System* system)
     showPage(s.page = 1);
     s.corners.clear();
     s.opened.clear();
+    s.single.clear();
     s.cornered = s.grows = false;
     s.crack = 0;
     for (std::unique_ptr<Expression>& one : s.veils)
