@@ -1744,6 +1744,11 @@ rule.kits1 | Objets de la même classe
 rule.kits2 | Objets de la même armée
 rule.kits3 | Tous les objets de la carte
 rule.idleLeader | Chef inactif remplacé après
+rule.marks | Repères de l'escouade
+rule.marks.about | Une touche montre un endroit à son escouade, bots compris, pendant autant de secondes. Deux fois de suite : danger.
+rule.marks0 | Aucun
+rule.missiles | Alerte missile
+rule.missiles.about | L'équipage qu'un missile poursuit sait d'où il vient et à quelle distance il est.
 rule.never | Jamais
 rule.realistic | Mode réaliste
 rule.realistic.about | Aucune marque quand un tir touche, pas de vue extérieure des véhicules, pas de caméra libre.

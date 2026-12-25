@@ -435,6 +435,8 @@ pageBuilder.addToList match.rules killerView
 pageBuilder.addToList match.rules freeCamera
 pageBuilder.addToList match.rules realistic
 pageBuilder.addToList match.rules idleLeader
+pageBuilder.addToList match.rules marks
+pageBuilder.addToList match.rules missiles
 pageBuilder.setList match.command commander commandRange lostFlag mateCameras plans assets
 rem A line may stand on another tab, and a mod can have lines of its own. Say yours is "night":
 rem   pageBuilder.addToList match.rules night
@@ -477,6 +479,7 @@ pageBuilder.setList match.regen.values mod nobody players everybody
 pageBuilder.setList match.regenSpeed.values 50 100 150 200 300
 pageBuilder.setList match.killerView.values 0 3 5 10 untilBack
 pageBuilder.setList match.idleLeader.values 0 60 120 180 300 600
+pageBuilder.setList match.marks.values 0 5 8 12 20 30 60
 pageBuilder.setList match.commander.values none proposes helps decides
 pageBuilder.setList match.commandRange.values 0 60 120 200 300
 pageBuilder.setList match.mateCameras.values dish always never

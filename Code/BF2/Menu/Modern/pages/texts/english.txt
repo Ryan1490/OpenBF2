@@ -1744,6 +1744,11 @@ rule.kits1 | Things of the same class
 rule.kits2 | Things of the same army
 rule.kits3 | All things of the map
 rule.idleLeader | An idle squad leader is replaced after
+rule.marks | Marks of the squad
+rule.marks.about | A key shows a place to one's squad, bots as well, for so many seconds. Twice in a row: danger.
+rule.marks0 | None
+rule.missiles | Missile warning
+rule.missiles.about | A crew that a missile follows knows where it comes from and how far away it is.
 rule.never | Never
 rule.realistic | Realistic mode
 rule.realistic.about | No mark when a shot hits, no view of vehicles from outside, no free camera.

@@ -46,6 +46,8 @@ enum Rule
     MateCameras,                // enum Watching
     Commander,                  // of the bots, docs/bot-commander.md: 0 none of ours; 1 proposes, 2 fills in, 3 decides beside a player at the post
     KillerPanel,                // whether the dead read who has killed them, with what, from how far and how much life he has left; never in a realistic match
+    SquadMarks,                 // seconds that what a man points at is known to his squad, bots as well, 0: he cannot (docs/squads.md)
+    MissileWarning,             // whether a crew is told where the missile is that follows it (docs/combat.md)
     // A new one goes here, at the end: a match that was saved before has numbers alone, in this order.
     RuleCount
 };
