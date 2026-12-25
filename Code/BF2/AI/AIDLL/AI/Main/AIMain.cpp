@@ -319,6 +319,7 @@ bool AIMain::deactivateBot(int playerId)
     IAIPlayer* const player = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)
                                   ->getPlayerFromId(playerId);
     SquadManager::m_instance->destroySquadMember(playerId, player->getSide());
+    SquadManager::m_instance->destroySquadMember(playerId, (player->getSide() == 1) + 1);     // [CHOSEN, not recovered] nor in one of the other side
     const int botId = m_botManager->deactivateBotFromPlayerId(playerId);
     if (botId == -1)
         return false;
@@ -479,6 +480,10 @@ void AIMain::switchSides(int side, int playerId)
 
                     // Remove from the opposite side before updating the bot.
                     getSAI((side == 1) + 1)->removeBot(bot);
+                    // [CHOSEN, not recovered] And from his squad there. The game says nothing of it when he is in none of its own, as a dead
+                    // one may be: he would stay in a squad of each side, and the old one would ask him when his player is gone.
+                    if (SquadManager::m_instance)
+                        SquadManager::m_instance->destroySquadMember(playerId, (side == 1) + 1);
 
                     bot->setSide(side);
 

@@ -1860,7 +1860,9 @@ Each entry is a heading that names the fix, followed by these fields:
   He joins a squad of the new side one step later, when the game has stored his team. Retail lets him join before: the squad of the bots and the
   squad of the game are then of different sides, and no order of the bot commander reaches it. It stays available, and
   `AIStrategicArea::collectAdditionalSquadResources` asks for it without end, until the watchdog stops the server after 30 seconds. An order that
-  does not arrive ends that search now.
+  does not arrive ends that search now. He leaves
+  his squad of the old side as well, also when he is dead and in no squad of the game: otherwise that squad
+  asks him for his number after his player is gone, and the server ends with the round.
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp`, `Code/BF2/AI/AIDLL/AI/Main/BotManager.cpp`,
