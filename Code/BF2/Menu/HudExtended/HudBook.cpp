@@ -120,7 +120,7 @@ const Row kRows[] = {
 
     { "models", "beginModel", "", "name:new [values:rest]", "all lines up to endModel are of a model: Name=\"Tank\" Colour=\"White\" are its values, $Name in its lines" },
     { "models", "endModel", "", "", "the model is complete" },
-    { "models", "addModelValues", "", "sheet:name values:rest", "values on lines of their own, as many lines as you like: the name of the sheet stands for all of them behind beginModel, createModelNode and addModelValues" },
+    { "models", "addModelValues", "", "sheet:new values:rest", "values on lines of their own, as many lines as you like: the name of the sheet stands for all of them behind beginModel, createModelNode and addModelValues" },
     { "models", "createModelNode", "", "parent:part name:new model:model [values:rest]", "the parts of a model, with values of its own" },
     { "models", "createRepeatNode", "", "parent:part name:new model:model list:list [most:whole]", "the model once for each: Squad, Seats, Weapons, Flags, Contacts, Marks, Visions or a number; $Index is which" },
 
