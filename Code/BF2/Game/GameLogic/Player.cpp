@@ -1110,7 +1110,9 @@ void Player::setNetUpdate(io::BitStream& stream, float updateTime, bool ghostAct
         m_isManDown   = c->buff[156] != 0;                    // raw, not setIsManDown
     }
 
-    if (stateMask & 0x200)
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names": the bits of the packet
+    // hold teams up to 6 and squads up to 31. The unlocks, the scoreboard and the map have three teams and ten squads.
+    if ((stateMask & 0x200) && slotDword(c, 16) <= 2)
         setTeam(slotDword(c, 16), false);                     // +0xE4, keepVerifyPending = false
 
     if (stateMask & 0x400)
@@ -1136,7 +1138,7 @@ void Player::setNetUpdate(io::BitStream& stream, float updateTime, bool ghostAct
     }
 
     if (stateMask & 0x2000)
-        setSquadId(static_cast<unsigned int>(slotDword(c, 40)));   // +0x108
+        setSquadId(static_cast<unsigned int>(slotDword(c, 40) <= 9 ? slotDword(c, 40) : 0));   // +0x108; [CHOSEN, not recovered] as above
 
     if (stateMask & 0x4000)
         m_scoreData->setRank(static_cast<unsigned int>(slotDword(c, 44)), this);
