@@ -34,7 +34,7 @@ namespace {
 struct Kept
 {
     Pose wanted;
-    Told told = {0, 4, 0, 0, 0};            // what the clients know
+    Told told = {0, 0, 0, 0, 0};            // what the clients know
     Shown shown;
     double time = -1.0;                     // of the game, when it was last eased
     float ground[2] = {0.0f, 0.0f};         // how much higher it lies under his left and his right foot than under him
