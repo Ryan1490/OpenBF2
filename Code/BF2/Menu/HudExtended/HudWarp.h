@@ -36,6 +36,8 @@ struct Warps
 double chance(int a, int b);                            // 0 to 1, the same for the same two numbers
 // White dots and dashes over this place, others thirty times in a second. For the white picture (HudExtended.h, white).
 void   snow(double strong, double now, const meme::Rect& place, const std::function<void(meme::Quad&)>& onto);
+// Nothing but noise, where a picture has no signal at all: rows of other greys thirty times in a second, and the dots over them. It covers the place.
+void   noSignal(double now, const meme::Rect& place, const std::function<void(meme::Quad&)>& onto);
 // Only what lies within these four. False: nothing of it does. `clip` holds the new clip for as long as the quad is in use.
 bool   cutTo(meme::Quad& quad, meme::Rect& clip, float left, float top, float right, float foot);
 // The place of a quad, upright, with its clip.

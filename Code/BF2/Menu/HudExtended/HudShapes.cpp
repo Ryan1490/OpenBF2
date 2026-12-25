@@ -255,21 +255,18 @@ void CameraPicture::draw(const meme::Rect& bounds)
 {
     cameras::Signal            signal;
     geom::IMemeTexture* const  picture = cameras::pictureOf(camera ? camera->words(clock()) : std::string(), signal);
-    meme::Quad                 quad(&bounds, m_clip);
-    if (picture)
+    const double               lost = picture ? 1.0 - signal.strength : 1.0;
+    const auto                 onto = [&](meme::Quad& piece) { show(0, piece); };
+    if (lost > 0.98)                                        // not its last picture: that would look like a camera that still works
     {
-        showPiece(quad, 0.0f, 0.0f, 1.0f, 1.0f);
-        show(reinterpret_cast<meme::TextureHandle>(picture), quad);
+        noSignal(clock().now, bounds, onto);
+        return;
     }
-    else
-    {
-        for (meme::QuadCorner& corner : quad.corners)
-            corner.color = meme::Color{ 0.02f, 0.02f, 0.025f, corner.color.a };
-        show(0, quad);
-    }
-    const double lost = picture ? 1.0 - signal.strength : 1.0;
+    meme::Quad quad(&bounds, m_clip);
+    showPiece(quad, 0.0f, 0.0f, 1.0f, 1.0f);
+    show(reinterpret_cast<meme::TextureHandle>(picture), quad);
     if (lost > 0.02)
-        snow(lost, clock().now, bounds, [&](meme::Quad& dot) { show(0, dot); });
+        snow(lost, clock().now, bounds, onto);
 }
 
 void Sprite::draw(const meme::Rect& bounds)

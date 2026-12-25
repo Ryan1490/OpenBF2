@@ -392,6 +392,32 @@ void snow(double strong, double now, const meme::Rect& place, const std::functio
     }
 }
 
+void noSignal(double now, const meme::Rect& place, const std::function<void(meme::Quad&)>& onto)
+{
+    if (place.width <= 0.0f || place.height <= 0.0f)
+        return;
+    const int   beat = static_cast<int>(std::floor(std::fmod(now, 3600.0) * 30.0));
+    const int   rows = std::max(8, std::min(40, static_cast<int>(place.height / 3.0f)));
+    const float high = place.height / static_cast<float>(rows);
+    for (int i = 0; i < rows; ++i)
+    {
+        meme::Quad row;
+        row.corners[0].x = row.corners[3].x = place.x;
+        row.corners[1].x = row.corners[2].x = place.x + place.width;
+        row.corners[0].y = row.corners[1].y = place.y + high * static_cast<float>(i);
+        row.corners[2].y = row.corners[3].y = place.y + high * static_cast<float>(i + 1);
+        for (int k = 0; k < 4; ++k)
+        {
+            const float tone = static_cast<float>(0.05 + 0.27 * chance(i * 5 + (k == 1 || k == 2 ? 1 : 0), beat + 8));       // the two ends of a row differ
+            row.corners[k].z = place.z;
+            row.corners[k].color = meme::Color{ tone, tone, tone * 1.06f, 1.0f };
+        }
+        keepColours(row);
+        onto(row);
+    }
+    snow(1.0, now, place, onto);
+}
+
 } // namespace extended
 } // namespace hud
 } // namespace hfe

@@ -186,6 +186,18 @@ int main()
     check(dots == 0, "no snow is none");
     snow(1.0, 1.0, place, count);
     check(dots > 20 && dots < 500 && within, "snow falls where the part is");
+    // Without any signal nothing of the last picture is left: rows that hide all of the place, one below the other.
+    int   rows = 0;
+    float foot = place.y;
+    bool  whole = true;
+    noSignal(1.0, place, [&](meme::Quad& one) {
+        if (one.corners[1].x - one.corners[0].x < place.width - 0.01f)
+            return;
+        ++rows;
+        whole = whole && std::fabs(one.corners[0].y - foot) < 0.01f && one.corners[0].x == place.x && one.corners[0].color.a == 1.0f;
+        foot = one.corners[2].y;
+    });
+    check(rows >= 8 && rows <= 40 && whole && std::fabs(foot - (place.y + place.height)) < 0.01f, "no signal covers all of the picture");
     meme::Quad piece = quad;
     pieceOfQuad(piece, quad, 0.25f, 0.5f, 0.75f, 1.0f);
     check(piece.corners[0].x == -50.0f && piece.corners[0].y == 0.0f && piece.corners[2].x == 50.0f && piece.corners[2].y == 40.0f && pieceOf(piece, uv) && uv[0] == 0.25f && uv[3] == 1.0f, "a piece of a quad has its piece of the picture");
