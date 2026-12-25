@@ -174,6 +174,17 @@ video.antialiasing=16Samples | 16×
 screen.fitHud | Interface in the screen's format | For a mod whose in-game interface was made for one format, such as 21:9: it keeps its proportions and stays at the edges in 16:9, 16:10 or 32:9.
 screen.fitHud=0 | No
 screen.fitHud=1 | Yes
+hud.zone | Width of the in-game interface | On a wide screen, keeps the interface nearer to the middle, as on a screen that is less wide. Works in every mod. A sight or a mask always covers the whole screen.
+hud.zone=0 | The whole screen
+hud.zone=2.3333 | As on 21:9
+hud.zone=1.7778 | As on 16:9
+hud.zone=1.3333 | As on 4:3
+hud.motion | Shaking of the interface | When the mod lets its interface tremble or sway. A jammer of the other side is always seen.
+hud.motion=full | As the mod wants it
+hud.motion=less | A little
+hud.motion=none | None
+hud.volume | Volume of the in-game interface | The sounds that the mod gives its interface: warnings, hits, buttons. Apart from the other volumes.
+hud.volume.unit | %%
 screen.wantedRate | Wanted frame rate | Below this rate the game itself reduces the range of shadows, their update in the distance and the distance of detailed models, then raises them again. Never the view distance or the grass.
 screen.wantedRate=0 | None
 screen.wantedRate.unit | # fps

@@ -133,6 +133,33 @@ void ring(const RingLook& look, double first, double last, const Brush& brush)
     }
 }
 
+void firstOf(std::vector<Dot>& points, double share, double wide)
+{
+    if (share >= 1.0 || points.size() < 2)
+        return;
+    const auto length = [&](size_t i) { return std::hypot((points[i].x - points[i - 1].x) * wide, points[i].y - points[i - 1].y); };
+    double all = 0.0;
+    for (size_t i = 1; i < points.size(); ++i)
+        all += length(i);
+    double left = all * std::max(0.0, share);
+    for (size_t i = 1; i < points.size(); ++i)
+    {
+        const double piece = length(i);
+        if (piece < left)
+        {
+            left -= piece;
+            continue;
+        }
+        const double part = piece > 0.0 ? left / piece : 0.0;
+        points[i].x = points[i - 1].x + (points[i].x - points[i - 1].x) * part;
+        points[i].y = points[i - 1].y + (points[i].y - points[i - 1].y) * part;
+        points.resize(left > 0.0 ? i + 1 : i);
+        break;
+    }
+    if (points.size() < 2)
+        points.clear();
+}
+
 void line(const std::vector<Dot>& given, const LineLook& look, const Brush& brush)
 {
     // Worked out where a unit is as wide as high; points that lie on each other say nothing.

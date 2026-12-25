@@ -35,6 +35,36 @@ void theHud()
     check(fit.place(-717.0f, -717.0f, 717.0f) < -1066.0f, "and on a wider one");
 }
 
+// The player wants his HUD nearer to the middle: openbf2.hud.zone.
+void theZone()
+{
+    namespace screenfit = dice::hfe::geom::screenfit;
+    screenfit::Fit fit;
+    const float shape = 3440.0f / 1440.0f, factor = (4.0f / 3.0f) / shape;
+    fit.set(factor, shape, (16.0f / 9.0f) / shape);
+    check(!fit.idle() && std::fabs(fit.readHalf - 533.33f) < 0.1f, "what stands at the edge of 21:9 goes to that of 16:9");
+    check(std::fabs(fit.factor() - factor) < 1.0e-5f, "a unit stays as wide as it was");
+    check(std::fabs(fit.place(716.67f, 500.0f, 716.67f) - 533.33f) < 0.1f, "the right edge is that of the zone");
+    check(std::fabs(fit.place(-716.67f, -716.67f, 716.67f) + 716.67f) < 0.1f, "what covers the screen still does");
+    check(fit.place(120.0f, 100.0f, 200.0f) == 120.0f, "the middle does not move");
+    fit.set(factor, shape, 0.2f);
+    check(fit.readHalf == 400.0f, "never within the 800 units");
+    fit.set(factor, 0.0f, (16.0f / 9.0f) / shape);
+    check(fit.shownHalf == fit.madeHalf && fit.readHalf < fit.madeHalf, "also with the factor of the mod itself");
+    fit.set(0.0f, 0.0f, 1.0f);
+    check(fit.idle(), "without a factor nothing moves");
+
+    // A HUD of 800 units within a zone of 4:3 on 21:9: the screen is 1.79 times as wide.
+    const float wide = shape / (4.0f / 3.0f);
+    using screenfit::widened;
+    check(widened(-400, -400, 400, 600, wide) < -716.0f && widened(400, -400, 400, 600, wide) > 716.0f, "a picture for the whole screen covers it");
+    check(widened(-400, -400, 400, 40, wide) < -716.0f, "and so does a bar over all of its width");
+    check(widened(-400, -400, 0, 300, wide) < -716.0f && widened(0, -400, 0, 300, wide) == 0.0f, "one half of a sight as well");
+    check(widened(400, 0, 400, 300, wide) > 716.0f && widened(0, 0, 400, 300, wide) == 0.0f, "and the other");
+    check(widened(-400, -400, -150, 300, wide) < -716.0f && widened(-150, -400, -150, 300, wide) == -150.0f, "a large panel at the edge goes on to that of the screen");
+    check(widened(-400, -400, -380, 20, wide) == -400.0f && widened(-300, -300, -100, 300, wide) == -300.0f, "all the rest stays");
+}
+
 // Whether a line of forty letters moves by `away` in one piece, drawn as Menu/Bf2Style.cpp does it: every letter after its shadow, which lies
 // a unit beside it and may be of another font. A text that ends at the right (`step` -1) is drawn from its end.
 bool inOnePiece(const dice::hfe::geom::screenfit::Fit& fit, const void* font, const void* shadow, float x, float step, float away)
@@ -102,6 +132,7 @@ void theLines()
 int main()
 {
     theHud();
+    theZone();
     theLines();
     if (!g_failures)
         std::printf("HUD on other screens: all checks passed\n");

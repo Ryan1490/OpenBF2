@@ -190,14 +190,23 @@ void Ref2System::sizeChanged(const float* oldSize, const float* newSize)
         m_renderHeight = newSize[1];
     }
 }
+namespace {
+// [CHOSEN, not recovered] GeomMisc/MenuRend/HudScreenFit.h
+geom::screenfit::Plain* plainQuads()
+{
+    geom::IQuadDrawer* const drawer = static_cast<geom::IQuadDrawer*>(classManager->getSingleton(std::string("QuadDrawer")));
+    return drawer ? static_cast<geom::screenfit::Plain*>(drawer->queryInterface(geom::screenfit::kPlainQuery)) : nullptr;
+}
+}
 void Ref2System::refreshHudLayout()
 {
     // [CHOSEN, not recovered] Issue #33: sample the active pixel viewport before HUD input/layout.
-    if (hud::widescreen::enabled(this)) {
+    if (hud::widescreen::attached(this)) {
         dx9rend::IRenderView* view = static_cast<dx9rend::IRenderer*>(m_renderer)->getRenderView();
         if (view) {
             const float* viewport = view->getViewport();
-            hud::widescreen::updateViewport(this, viewport[2], viewport[3]);
+            const geom::screenfit::Plain* const plain = plainQuads();
+            hud::widescreen::updateViewport(this, viewport[2], viewport[3], plain ? plain->zone : 0.0f, plain && plain->read > 0.0f);
         }
         static_cast<dx9rend::IRenderView*>(m_renderView)->setOrthoWidth(hud::widescreen::width(this));
     }
@@ -454,6 +463,8 @@ void Ref2System::prepareRenderView()
     static_cast<dx9rend::IRenderView*>(m_renderView)->setNearPlane(0.01f);
     static_cast<dx9rend::IRenderView*>(m_renderView)->setFarPlane(1.0f);
     static_cast<dx9rend::IRenderView*>(m_renderView)->setOrthoWidth(hud::widescreen::width(this));
+    if (geom::screenfit::Plain* const plain = plainQuads())    // [CHOSEN, not recovered] openbf2.hud.zone
+        plain->wide = hud::widescreen::spread(this);
     static_cast<dx9rend::IRenderView*>(m_renderView)->setOrthoHeight(600.0f);
     m_previousRenderView = static_cast<dx9rend::IRenderer*>(m_renderer)->getRenderView();
 }

@@ -17,10 +17,10 @@ const char* curveName(Curve curve);
 bool        curveNamed(const std::string& name, Curve& out);
 
 // What can be set, eased and moved.
-enum class Property { X, Y, Width, Height, OffsetX, OffsetY, Scale, ScaleX, ScaleY, Rotation, Alpha, Red, Green, Blue, Color, Value, Picture, Count };
+enum class Property { X, Y, Width, Height, OffsetX, OffsetY, Scale, ScaleX, ScaleY, Rotation, Alpha, Red, Green, Blue, Reveal, Shine, Draw, Color, Value, Picture, Count };
 const char* propertyName(Property property);
 bool        propertyNamed(const std::string& name, Property& out);
-bool        inAnimations(Property property);                // OffsetX, OffsetY, Scale, ScaleX, ScaleY, Rotation, Alpha, Red, Green, Blue
+bool        inAnimations(Property property);                // from OffsetX to Draw
 double      neutral(Property property);                     // what leaves a part as it is
 
 // A value that glides to each new one.
@@ -44,6 +44,11 @@ struct Key
     Curve    curve = Curve::Linear;                         // from the key before to this one
 };
 
+struct Stop                                                 // of a way that a part goes along, in a smooth line from one to the next
+{
+    double time = 0.0, x = 0.0, y = 0.0;
+};
+
 struct SoundKey
 {
     double      time = 0.0;
@@ -59,9 +64,13 @@ struct Animation
     Repeat                repeat = Repeat::Once;
     std::vector<Key>      keys;                             // in the order of their times, for each property
     std::vector<SoundKey> sounds;
+    std::vector<Stop>     way;
+    bool                  turns = false;                    // it looks where it goes
 
     void add(const Key& key);
     void add(const SoundKey& sound);
+    void add(const Stop& stop);
+    bool along(double time, double& x, double& y, double& degrees) const;    // false: it has no way
     bool has(Property property) const;
     double at(Property property, double time) const;        // within `seconds`; neutral where it says nothing
     double folded(double gone, bool& over) const;           // seconds since it began, to a time within it
@@ -71,6 +80,7 @@ struct Animation
 struct Pose
 {
     double offsetX = 0.0, offsetY = 0.0, scaleX = 1.0, scaleY = 1.0, rotation = 0.0, alpha = 1.0, red = 1.0, green = 1.0, blue = 1.0;
+    double reveal = 1.0, shine = 0.0, draw = 1.0;            // how much of it is uncovered; where a gleam is on it, 0 and 1: beside it; how much of a line is drawn
 
     void join(const Animation& animation, double time);
     bool still() const;

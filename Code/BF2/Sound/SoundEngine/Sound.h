@@ -195,6 +195,8 @@ public:
     virtual void* getSampleInfo(int index) const;
     virtual ISoundTemplate* getTemplate() const { return m_template; }
     virtual void  playFrom(float seconds);                                  // [CHOSEN, not recovered]
+    virtual void  setSide(float side) { m_side = side; }                    // [CHOSEN, not recovered]
+    float         side() const { return m_side; }
 
     // Non-virtual helpers.
     // BF2Audio.dll 0x10015A50.
@@ -224,6 +226,7 @@ public:
     const float*                 m_pitchParam;          // +0x20
     ISoundObstructionEvaluator*  m_obstructionEvaluator;// +0x24
     int                          m_loopOverride;        // +0x28 the loop count the last play* gave
+    float                        m_side = 0.0f;         // [CHOSEN, not recovered] of setSide
     Sample*                      m_samples[2];          // +0x2C the retrigger pair
     float                        m_slotDistance[2];     // +0x34
     int                          m_slotFlags[2];        // +0x3C bit 0 right, bit 1 front

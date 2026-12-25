@@ -22,27 +22,35 @@ inline bool& wanted()                       // openbf2.hud.fitScreen
     return value;
 }
 
+inline float& zone()                        // openbf2.hud.zone: the shape of the screen that the player wants his HUD within, 0 the whole one
+{
+    static float value = 0.0f;
+    return value;
+}
+
 struct Fit
 {
-    Fit() : madeHalf(kRetailHalf), shownHalf(kRetailHalf) {}
+    Fit() : madeHalf(kRetailHalf), shownHalf(kRetailHalf), readHalf(kRetailHalf) {}
 
     float madeHalf;                         // units from the centre to the edge of the screen the HUD was made for
     float shownHalf;                        // and of the one in use
+    float readHalf;                         // and to where the player wants what stands at an edge
 
-    // `factor` is the shader's, `shape` the width of the screen over its height.
-    void set(float factor, float shape)
+    // `factor` is the shader's, `shape` the width of the screen over its height, `part` how much of that width is for the HUD.
+    void set(float factor, float shape, float part = 1.0f)
     {
         madeHalf = factor > 0.1f && factor < 10.0f ? kRetailHalf / factor : kRetailHalf;
         shownHalf = shape > 0.1f && shape < 20.0f ? kRetailHalf * shape / kRetailShape : madeHalf;
+        readHalf = part < 1.0f && shownHalf * part > kRetailHalf ? shownHalf * part : part < 1.0f && shownHalf > kRetailHalf ? kRetailHalf : shownHalf;
     }
     float factor() const { return kRetailHalf / shownHalf; }
-    bool  idle() const { return std::fabs(shownHalf - madeHalf) < 0.5f; }
+    bool  idle() const { return std::fabs(shownHalf - madeHalf) < 0.5f && std::fabs(readHalf - madeHalf) < 0.5f; }
 
     // A quad that reaches from `low` to `high`, from the centre: whether it covers the screen, and how far it moves if it does not.
     bool  covers(float low, float high) const { return low <= 4.0f - madeHalf && high >= madeHalf - 4.0f; }
     float shift(float low, float high) const
     {
-        const float middle = 0.5f * (low + high), away = shownHalf - madeHalf;
+        const float middle = 0.5f * (low + high), away = readHalf - madeHalf;
         return middle < -kRetailHalf ? -away : middle > kRetailHalf ? away : 0.0f;
     }
 
@@ -71,13 +79,13 @@ struct Line
         const bool known = of == font || of == shadow || (left < high && right > low);
         const float shared = (foot < bottom ? foot : bottom) - (head > top ? head : top);
         const float least = foot - head < bottom - top ? foot - head : bottom - top;
-        const bool goesOn = letter && font && beside && known && shared > 0.3f * least && away == fit.shownHalf - fit.madeHalf;
+        const bool goesOn = letter && font && beside && known && shared > 0.3f * least && away == fit.readHalf - fit.madeHalf;
         if (!goesOn)
             by = fit.shift(left, right);
         shadow = !goesOn ? 0 : of != font ? font : shadow;
         top = goesOn && top < head ? top : head;
         bottom = goesOn && bottom > foot ? bottom : foot;
-        away = fit.shownHalf - fit.madeHalf;
+        away = fit.readHalf - fit.madeHalf;
         font = letter ? of : 0;
         low = left;
         high = right;
@@ -101,7 +109,23 @@ struct Plain
     float squeeze;                          // what the shader of the mod multiplies all widths with now; 1 when it does not
     bool  on;                               // quads stay where they are put: nothing is moved with the edges of the screen
     const Fit* fit;                         // how they are moved otherwise; 0: not at all
+    float zone;                             // openbf2.hud.zone
+    float read;                             // units from the centre to where that ends, for a shader with a factor; 0: it has none
+    float wide;                             // written by who paints a HUD of 800 units within a zone (Menu/Ref2System.cpp): the screen is so many times wider
 };
+
+// Within a zone the 800 units of a HUD without a factor no longer reach over the screen. What covers all of them, alone or as one half of two, still does; what
+// is large and stands at their edge goes on to that of the screen; all the rest stays. `low` and `high` are the ends of a quad, `tall` its height.
+inline float widened(float x, float low, float high, float tall, float wide)
+{
+    const float kEdge = 396.0f, kMiddle = 40.0f, kLarge = 200.0f;
+    const bool  left = low <= -kEdge, right = high >= kEdge;
+    if ((left && right) || (tall >= kLarge && ((left && std::fabs(high) < kMiddle) || (right && std::fabs(low) < kMiddle))))
+        return x * wide;
+    if (tall >= kLarge && high - low >= kLarge && ((left && x <= -kEdge) || (right && x >= kEdge)))
+        return x * wide;
+    return x;
+}
 
 } // namespace screenfit
 } // namespace geom

@@ -26,6 +26,7 @@
 #include "../../External/BFMeme/TransformNode.h"
 #include "../../External/BFMeme/TypeDescriptor.h"
 #include "../../Game/Functions/ModLog.h"
+#include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/HudInformationLayer.h"
 #include "../../Game/Main/BF2ClientSeams.h"
 #include "../../IO/Console/Console.h"
@@ -456,6 +457,15 @@ bool drawn(const std::string& command, const std::vector<std::string>& words, st
     }
     else if (command == "createGraphNode")
         shape = new Graph(name + "GraphNode");
+    else if (command == "createFrameNode")
+    {
+        Frame* const frame = new Frame(name + "FrameNode");
+        frame->corner = std::max(0.0, real(words, 6, 10.0));
+        frame->thickness = std::max(0.0, real(words, 7, 1.0));
+        shape = frame;
+    }
+    else if (command == "createTapeNode")
+        shape = new Tape(name + "TapeNode");
     else
         shape = new Sprite(name + "SpriteNode");
     s.lost = false;
@@ -519,6 +529,42 @@ bool shaped(Part& part, const std::string& command, const std::vector<std::strin
         const meme::Rect place = line->around();
         part.place->getPosition() = Vec2{ place.x, place.y };
         part.place->getSize() = Vec2{ place.width, place.height };
+        return true;
+    }
+    if (command == "setFrameNodeCorner")
+    {
+        Frame* const frame = shapeOf<Frame>(part, "frame", complaint);
+        if (!frame)
+            return false;
+        frame->corner = std::max(0.0, real(words, 0));
+        frame->thickness = std::max(0.0, real(words, 1, frame->thickness));
+        return true;
+    }
+    if (command.compare(0, 11, "setTapeNode") == 0)
+    {
+        Tape* const tape = shapeOf<Tape>(part, "tape", complaint);
+        if (!tape)
+            return false;
+        if (command == "setTapeNodeFont")
+        {
+            tape->font = words[0] + ":" + words[1];
+            return isOutlineFont(tape->font) || (complaint = "the file of such a font ends in .ttf or .otf, and its size is above 0", false);
+        }
+        if (command == "setTapeNodeNames")
+            return tape->names = words, true;
+        if (command == "setTapeNodeStrokes")
+        {
+            tape->between = std::max(0, std::min(20, static_cast<int>(real(words, 0))));
+            tape->thickness = std::max(0.0, real(words, 1, tape->thickness));
+            return true;
+        }
+        std::unique_ptr<Expression> value = calculation(words[0], complaint);
+        if (!value)
+            return false;
+        tape->value = std::move(value);
+        tape->span = std::max(0.001, real(words, 1, 90.0));
+        tape->step = std::max(0.001, real(words, 2, 10.0));
+        tape->turn = std::max(0.0, real(words, 3));
         return true;
     }
     if (command == "setGraphNodeValue" || command == "setGraphNodeLine")
@@ -658,6 +704,13 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
         part.down = down == "top" ? Part::Low : down == "middle" ? Part::Middle : down == "bottom" ? Part::High : Part::Whole;
         return true;
     }
+    if (command == "setNodeFit")
+    {
+        const std::string how = lowered(words[0]);
+        part.fit = how == "round" ? Part::Fit::Round : how == "fill" ? Part::Fit::Fill : how == "stretch" ? Part::Fit::Stretch : Part::Fit::None;
+        part.fitShape = std::max(0.0, real(words, 1));
+        return true;
+    }
     if (command == "setNodeAnchorTo")
     {
         float x, y;
@@ -741,8 +794,73 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
         part.shakes.push_back(shake);
         return true;
     }
+    if (command.compare(0, 12, "setNodeSound") == 0)
+    {
+        PartSounds& sounds = part.sounds;
+        if (command == "setNodeSoundVolume" || command == "setNodeSoundPitch" || (command == "setNodeSoundPan" && lowered(words[0]) != "auto"))
+        {
+            std::unique_ptr<Expression> value = calculation(words[0], complaint);
+            if (!value)
+                return false;
+            (command == "setNodeSoundVolume" ? sounds.volume : command == "setNodeSoundPitch" ? sounds.pitch : sounds.side) = std::move(value);
+            return true;
+        }
+        if (command == "setNodeSoundPan")
+            return sounds.sideOfPlace = true;
+        if (command == "setNodeSoundGap")
+            return sounds.gap = std::max(0.0, real(words, 0)), true;
+        if (command == "setNodeSoundRank")
+            return sounds.rank = std::max(0, std::min(100, static_cast<int>(real(words, 0)))), true;
+        PartSounds::One one;
+        one.sound = words[1];
+        if (command == "setNodeSoundOn")
+        {
+            one.when = PartSounds::When::On;
+            one.event = s.events.find(words[0]);
+            if (!one.event)
+                return complaint = noEvent(words[0]), false;
+            one.seen = one.event->count;
+        }
+        else if (command == "setNodeSoundWhen")
+        {
+            one.when = PartSounds::When::While;
+            one.is = calculation(words[0], complaint);
+            if (!one.is)
+                return false;
+        }
+        else
+            one.when = lowered(words[0]) == "show" ? PartSounds::When::Show : lowered(words[0]) == "hide" ? PartSounds::When::Hide : PartSounds::When::Change;
+        sounds.all.push_back(std::move(one));
+        return true;
+    }
     if (command == "setNodeStagger")
         return part.stagger = std::max(0.0, real(words, 0)), true;
+    if (command == "setNodeReveal")
+    {
+        if (!uncoverNamed(lowered(words[0]), part.way))
+            return false;
+        if (words.size() < 2)
+            return true;
+        std::unique_ptr<Expression> value = calculation(words[1], complaint);
+        if (!value)
+            return false;
+        part.held[static_cast<int>(Property::Reveal)].value = std::move(value);
+        return true;
+    }
+    if (command == "setNodePieces")
+    {
+        part.pieces = std::max(1, std::min(200, static_cast<int>(real(words, 0, 1.0))));
+        part.between = std::max(0.0, real(words, 1, 1.0));
+        return true;
+    }
+    if (command == "setTextNodeWave")
+    {
+        part.waveHigh = real(words, 0);
+        part.waveSeconds = std::max(0.05, real(words, 1, 1.2));
+        return true;
+    }
+    if (command == "setTextNodeReel")
+        return part.reelSeconds = std::max(0.0, real(words, 0)), true;
     if (command == "setLayerNodeEffect")
     {
         Warp warp = Warp::Glitch;
@@ -811,12 +929,14 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
         text->getStyleForHud()->setFontForHud(font);
         return true;
     }
-    if (command == "setTextNodeRoll" || command == "setTextNodeType")
+    if (command == "setTextNodeRoll" || command == "setTextNodeType" || command == "setTextNodeDecode")
     {
         if (!part.words)
             return complaint = "it is for words of hudBuilder.setTextNodeText, which comes first", false;
         if (command == "setTextNodeRoll")
             part.words->roll(real(words, 0));
+        else if (command == "setTextNodeDecode")
+            part.words->decode(real(words, 0));
         else
             part.words->type(real(words, 0));
         return true;
@@ -1039,7 +1159,7 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         if (!part)
             return complaint = "no part of the HUD is chosen: a create or setActiveObject comes first", false;
         s.unsettled = true;
-        if (command.of == "ring" || command.of == "line" || command.of == "graph" || command.of == "sprite")
+        if (command.of == "ring" || command.of == "line" || command.of == "graph" || command.of == "sprite" || command.of == "frame" || command.of == "tape")
             return shaped(*part, command.name, words, complaint);
         return about(*part, command.name, words, complaint);
     }
@@ -1110,7 +1230,7 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         s.animation = animation;
         return true;
     }
-    if (name == "addAnimationKey" || name == "addAnimationSound")
+    if (name == "addAnimationKey" || name == "addAnimationSound" || name == "addAnimationPoint")
     {
         if (!s.animation)
             return complaint = "hudBuilder.createAnimation comes first", false;
@@ -1122,10 +1242,20 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
             s.animation->add(sound);
             return true;
         }
+        if (name == "addAnimationPoint")
+        {
+            Stop stop;
+            stop.time = std::max(0.0, real(words, 0));
+            stop.x = real(words, 1);
+            stop.y = real(words, 2);
+            s.animation->turns = s.animation->turns || (words.size() > 3 && words[3] == "1");
+            s.animation->add(stop);
+            return true;
+        }
         Key key;
         propertyNamed(words[0], key.property);
         if (!inAnimations(key.property))
-            return complaint = "an animation moves OffsetX, OffsetY, Scale, ScaleX, ScaleY, Rotation, Alpha, Red, Green or Blue, not " + std::string(propertyName(key.property)), false;
+            return complaint = "an animation moves OffsetX, OffsetY, Scale, ScaleX, ScaleY, Rotation, Alpha, Red, Green, Blue, Reveal, Shine or Draw, not " + std::string(propertyName(key.property)), false;
         key.time = std::max(0.0, real(words, 1));
         key.value = real(words, 2);
         if (words.size() > 3)
@@ -1135,7 +1265,7 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         s.animation->add(key);
         return true;
     }
-    if (name == "createRingNode" || name == "createLineNode" || name == "createGraphNode" || name == "createSpriteNode")
+    if (name == "createRingNode" || name == "createLineNode" || name == "createGraphNode" || name == "createSpriteNode" || name == "createFrameNode" || name == "createTapeNode")
         return drawn(name, words, complaint);
     if (name == "createLayerNode")
     {
@@ -1296,6 +1426,7 @@ std::string noEvent(const std::string& name)
 
 void begin(Bf2HudBuilder* builder, meme::System* system)
 {
+    silence();
     s.parts.clear();
     s.kept.clear();
     s.rules.clear();
@@ -1342,6 +1473,7 @@ void begin(Bf2HudBuilder* builder, meme::System* system)
 // Before the system closes, which walks through its tree and frees all that it finds there: a stage is not its own.
 void end()
 {
+    silence();
     s.parts.unlink();
     s.parts.clear();
     for (std::unique_ptr<meme::Data>& one : s.kept)          // a value belongs to the node that shows it, as those of 2005 do
@@ -1364,6 +1496,13 @@ void update(float delta)
 {
     if (!s.layer)
         return;
+    if (s.said)                                              // of the picture before: who was seen in it
+    {
+        for (const std::unique_ptr<Part>& one : s.parts.all())
+            if (!one->sounds.all.empty())
+                soundsOf(*one, one->sounds, one->painted == s.clock.frame);
+        stepVoices();
+    }
     s.clock.now += (std::max)(0.0f, delta);
     if (!++s.clock.frame)
         ++s.clock.frame;
@@ -1416,6 +1555,7 @@ void painting(bool begins)
 
 void forget()
 {
+    silence();
     s.events.forget();
     s.parts.forget();
     for (Rule& rule : s.rules)
@@ -1484,6 +1624,19 @@ void play(const std::string& sound)
 {
     if (g_bfSound && !sound.empty())
         g_bfSound->playSound(sound);
+}
+
+double motion()
+{
+    static const int s_setting = graphics::settingNamed("hud.motion");
+    static double    s_value = 1.0, s_read = -1.0;
+    if (s_read < 0.0 || s.clock.now - s_read > 0.5 || s.clock.now < s_read)
+    {
+        s_read = s.clock.now;
+        const std::string value = s_setting < 0 ? std::string() : graphics::value(s_setting);
+        s_value = value == "none" ? 0.0 : value == "less" ? 0.35 : 1.0;
+    }
+    return s_value;
 }
 
 double viewYaw()

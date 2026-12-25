@@ -46,6 +46,7 @@ Parts&               parts();
 const Names&         names();
 HudInformationLayer* layer();
 Bf2HudBuilder*       builder();
+Edges                wholeScreen();
 Edges                edges(meme::System* system);
 float                unitShape(meme::System* system);            // how wide a unit of the HUD is on the screen, against its height
 void                 readScreen(meme::System* system);           // once a picture (HudThings.cpp)
@@ -54,8 +55,10 @@ void                 ontoDot(float& x, float& y);                // the nearest 
 bool                 stayPut(bool now);                          // what is drawn is where it says, whatever the mod's menu shader; what it was before
 const Colour*        colourAt(int index);
 meme::TextureHandle  white(meme::System* system);                // a picture that is white all over
+meme::TextureHandle  disc(meme::System* system);                 // white within a circle, nothing around it
 void                 play(const std::string& sound);
 std::string          noEvent(const std::string& name);                // what to say about an event that there is not
+double               motion();                                   // how much of shakes and sways the player wants: 1, a part or 0
 double               viewYaw();                                  // where he looks, in degrees
 double               viewPitch();
 // Where that thing of the world is on the HUD; false: there is none now. `ahead`: not behind him.

@@ -57,6 +57,7 @@ namespace {
 struct Screen
 {
     float                   half = 400.0f;                  // units of the HUD from its middle to the edge of the screen
+    float                   reach = 400.0f;                 // and to that of the zone in which the player wants his HUD
     float                   shape = 1.0f;                   // how wide a unit is there, against its height
     float                   pixel = 1.0f;                   // units high of one pixel
     float                   width = 800.0f, height = 600.0f; // pixels
@@ -173,7 +174,7 @@ unsigned orderNow()
 
 void readScreen(meme::System* system)
 {
-    s.half = 400.0f;
+    s.half = s.reach = 400.0f;
     s.shape = s.pixel = 1.0f;
     s.plain = nullptr;
     s.seen = false;
@@ -189,14 +190,16 @@ void readScreen(meme::System* system)
         s.width = viewport[2];
         s.height = viewport[3];
     }
-    if (widescreen::enabled(system))
-        s.half = 0.5f * widescreen::width(system);
-    else
+    s.half = 0.5f * widescreen::width(system);
+    s.reach = 0.5f * widescreen::reach(system);
+    if (!widescreen::enabled(system))
     {
         if (geom::IQuadDrawer* const drawer = static_cast<geom::IQuadDrawer*>(classManager->getSingleton(std::string("QuadDrawer"))))
             s.plain = static_cast<geom::screenfit::Plain*>(drawer->queryInterface(geom::screenfit::kPlainQuery));
         if (s.plain && s.plain->squeeze > 0.05f)
-            s.half = 400.0f / s.plain->squeeze;
+            s.half /= s.plain->squeeze;
+        if (s.plain && s.plain->read > 0.0f)                // the shader of the mod has a factor: its HUD is as wide as the screen, or as the zone
+            s.reach = s.plain->read;
         s.shape = pixels * 300.0f / s.half;
     }
     world::IPlayer* const          self = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
@@ -233,11 +236,8 @@ std::string recordsFolder()
 #endif
 }
 
-Edges edges(meme::System*)
-{
-    const Edges out = { -s.half, s.half, -300.0f, 300.0f };
-    return out;
-}
+Edges edges(meme::System*) { return Edges{ -s.reach, s.reach, -300.0f, 300.0f }; }
+Edges wholeScreen() { return Edges{ -s.half, s.half, -300.0f, 300.0f }; }
 
 float unitShape(meme::System*) { return s.shape; }
 float pixelSize() { return s.pixel; }
@@ -260,6 +260,25 @@ meme::TextureHandle white(meme::System*)
             pixels->set(s_white, 4, 4, dots.data());
     }
     return reinterpret_cast<meme::TextureHandle>(s_white);
+}
+
+meme::TextureHandle disc(meme::System*)
+{
+    static geom::IMemeTexture* s_disc = nullptr;
+    if (!s_disc && (s_disc = static_cast<geom::IMemeTexture*>(classManager->createInstance(geom::CID_MemeTexture, geom::IID_IMemeTexture, nullptr))))
+    {
+        const int                  size = 256;
+        std::vector<unsigned char> dots(static_cast<size_t>(size * size * 4), 255);
+        for (int y = 0; y < size; ++y)
+            for (int x = 0; x < size; ++x)
+            {
+                const float far = std::sqrt((x + 0.5f - 0.5f * size) * (x + 0.5f - 0.5f * size) + (y + 0.5f - 0.5f * size) * (y + 0.5f - 0.5f * size));
+                dots[static_cast<size_t>((y * size + x) * 4 + 3)] = static_cast<unsigned char>(255.0f * (std::max)(0.0f, (std::min)(1.0f, 0.5f * size - 1.0f - far)));
+            }
+        if (const geom::MemePixels* const pixels = static_cast<const geom::MemePixels*>(s_disc->queryInterface(geom::kPixelsQuery)))
+            pixels->set(s_disc, size, size, dots.data());
+    }
+    return reinterpret_cast<meme::TextureHandle>(s_disc);
 }
 
 namespace {

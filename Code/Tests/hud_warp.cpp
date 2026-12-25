@@ -125,6 +125,71 @@ int main()
         joined = joined && pieces[i].quad.corners[1].x == pieces[i + 1].quad.corners[0].x && pieces[i].quad.corners[1].y == pieces[i + 1].quad.corners[0].y;
     check(joined, "and the pieces hold together");
 
+    const auto high = [&](const Warps& some, double& all) {
+        all = 0.0;
+        bool inside = true;
+        for (const Drawn& part : drawn(some, quad))
+            if (part.quad.state0c == 8)
+            {
+                all += part.clipped ? static_cast<double>(part.clip.width) * part.clip.height : 200.0 * 80.0;
+                inside = inside && (!part.clipped || (part.clip.x >= -100.01f && part.clip.x + part.clip.width <= 100.01f));
+            }
+        return inside;
+    };
+    double surface = 0.0;
+    Warps  lines;
+    lines.strong[static_cast<int>(Warp::Lines)] = 1.0;
+    check(high(lines, surface) && std::fabs(surface - 16000.0) < 0.5, "the lines of an old screen leave the picture whole");
+    Warps lost;
+    lost.strong[static_cast<int>(Warp::Lost)] = 1.0;
+    double least = 1.0e9, most = 0.0;
+    for (double now = 0.0; now < 20.0; now += 0.21)
+    {
+        lost.now = now;
+        check(high(lost, surface), "what is left stays where it was");
+        least = std::min(least, surface);
+        most = std::max(most, surface);
+    }
+    check(least < 6000.0 && most < 12000.0, "squares of it are lost, more and less of them");
+    Warps astray;
+    astray.strong[static_cast<int>(Warp::Blocks)] = 1.0;
+    astray.now = 3.3;
+    high(astray, surface);
+    check(std::fabs(surface - 16000.0) < 0.5, "squares that go astray are all still there");
+    Warps rolls;
+    rolls.strong[static_cast<int>(Warp::Roll)] = 1.0;
+    rolls.top = -40.0f;
+    rolls.foot = 40.0f;
+    for (double now = 0.05; now < 3.0; now += 0.11)
+    {
+        rolls.now = now;
+        for (const Drawn& part : drawn(rolls, quad))
+            check(part.clipped && part.clip.y >= -40.01f && part.clip.y + part.clip.height <= 40.01f, "a picture that rolls stays in its frame");
+    }
+    Warps grey;
+    grey.strong[static_cast<int>(Warp::Grey)] = 1.0;
+    meme::Quad red = quad;
+    for (meme::QuadCorner& corner : red.corners)
+        corner.color = meme::Color{ 1.0f, 0.2f, 0.1f, 1.0f };
+    const Drawn plain = drawn(grey, red)[0];
+    check(plain.quad.corners[0].color.r == plain.quad.corners[0].color.g && plain.quad.corners[0].color.g == plain.quad.corners[0].color.b, "without its colours");
+
+    int        dots = 0;
+    bool       within = true;
+    const auto count = [&](meme::Quad& dot) {
+        ++dots;
+        for (const meme::QuadCorner& corner : dot.corners)
+            within = within && corner.x >= -100.01f && corner.x <= 100.01f && corner.y >= -40.01f && corner.y <= 40.01f;
+    };
+    const meme::Rect place = { -100.0f, -40.0f, 200.0f, 80.0f, 0.0f };
+    snow(0.0, 1.0, place, count);
+    check(dots == 0, "no snow is none");
+    snow(1.0, 1.0, place, count);
+    check(dots > 20 && dots < 500 && within, "snow falls where the part is");
+    meme::Quad piece = quad;
+    pieceOfQuad(piece, quad, 0.25f, 0.5f, 0.75f, 1.0f);
+    check(piece.corners[0].x == -50.0f && piece.corners[0].y == 0.0f && piece.corners[2].x == 50.0f && piece.corners[2].y == 40.0f && pieceOf(piece, uv) && uv[0] == 0.25f && uv[3] == 1.0f, "a piece of a quad has its piece of the picture");
+
     if (!s_failed)
         std::printf("hud warp: all right\n");
     return s_failed != 0;

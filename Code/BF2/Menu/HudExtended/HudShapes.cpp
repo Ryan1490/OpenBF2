@@ -80,10 +80,10 @@ void Ring::draw(const meme::Rect& bounds)
     look.to = to;
     look.parts = parts;
     look.gap = gap;
-    const double filled = valued ? *part->bar() : 1.0;
-    if (backed && filled < 1.0)
-        ring(look, filled, 1.0, brush(back));
-    ring(look, 0.0, filled, brush(Colour()));
+    const double filled = valued ? *part->bar() : 1.0, drawn = part->pose().draw;
+    if (backed && filled < drawn)
+        ring(look, filled, drawn, brush(back));
+    ring(look, 0.0, std::min(filled, drawn), brush(Colour()));
 }
 
 meme::Rect Line::around() const
@@ -117,8 +117,96 @@ void Line::draw(const meme::Rect& bounds)
     look.arrow = arrow;
     look.wide = unitShape(m_system);
     look.pixel = pixelSize();
-    look.closed = points.size() > 3 && points.front().x == points.back().x && points.front().y == points.back().y;
+    look.closed = points.size() > 3 && points.front().x == points.back().x && points.front().y == points.back().y && part->pose().draw >= 1.0;
+    firstOf(m_at, part->pose().draw, look.wide);
     line(m_at, look, brush(Colour()));
+}
+
+void Frame::draw(const meme::Rect& bounds)
+{
+    LineLook look;
+    look.thickness = thickness;
+    look.wide = unitShape(m_system);
+    look.pixel = pixelSize();
+    const double left = bounds.x, top = bounds.y, right = bounds.x + bounds.width, foot = bounds.y + bounds.height, drawn = std::max(0.0, std::min(1.0, part->pose().draw));
+    if (corner * 2.0 * look.wide >= bounds.width && corner * 2.0 >= bounds.height && drawn >= 1.0)
+    {
+        look.closed = true;
+        line({ { left, top }, { right, top }, { right, foot }, { left, foot }, { left, top } }, look, brush(Colour()));
+        return;
+    }
+    const double across = std::min(corner / look.wide, 0.5 * bounds.width) * drawn, down = std::min(corner, 0.5 * static_cast<double>(bounds.height)) * drawn;
+    if (across <= 0.0 && down <= 0.0)
+        return;
+    for (int i = 0; i < 4; ++i)
+    {
+        const double x = i == 1 || i == 2 ? right : left, y = i > 1 ? foot : top, a = i == 1 || i == 2 ? -across : across, b = i > 1 ? -down : down;
+        line({ { x + a, y }, { x, y }, { x, y + b } }, look, brush(Colour()));
+    }
+}
+
+void Tape::write(const std::string& words, meme::FontHandle letters, float x, float y, float seen)
+{
+    float wide = 0.0f;
+    meme::GlyphMetrics size;
+    for (const char letter : words)
+        if (m_system->getGlyphMetrics(static_cast<unsigned char>(letter), letters, &size))
+            wide += size.leftBearing + size.width + size.rightBearing;
+    x -= 0.5f * wide;
+    for (const char letter : words)
+    {
+        if (!m_system->getGlyphMetrics(static_cast<unsigned char>(letter), letters, &size))
+            continue;
+        meme::Rect place = { x + size.leftBearing, y + size.verticalOffset, size.width, size.height, m_depth };
+        meme::Quad quad(&place, m_clip);
+        for (meme::QuadCorner& corner : quad.corners)
+            corner.color = meme::Color{ 1.0f, 1.0f, 1.0f, seen };
+        meme::drawContextCharacter(m_context, m_system, static_cast<unsigned char>(letter), letters, 0, &quad);
+        x += size.leftBearing + size.width + size.rightBearing;
+    }
+}
+
+void Tape::draw(const meme::Rect& bounds)
+{
+    if (!value || span <= 0.0 || step <= 0.0)
+        return;
+    const bool   along = bounds.width >= bounds.height;
+    const double now = value->value(clock()), length = along ? bounds.width : bounds.height, high = along ? bounds.height : bounds.width, small = step / (std::max(0, between) + 1);
+    LineLook     look;
+    look.thickness = thickness;
+    look.wide = unitShape(m_system);
+    look.pixel = pixelSize();
+    const meme::FontHandle letters = m_system->loadFont(font.c_str());
+    const float            tall = letters ? m_system->getFontHeight(letters) : 0.0f;
+    const long long        first = static_cast<long long>(std::ceil((now - 0.5 * span) / small)), last = static_cast<long long>(std::floor((now + 0.5 * span) / small));
+    if (last - first > 400)
+        return;
+    for (long long i = first; i <= last; ++i)
+    {
+        const double at = (i * small - now) / span + 0.5, seen = std::max(0.0, std::min(1.0, 5.0 * std::min(at, 1.0 - at)));      // they come and go at the ends
+        const bool   large = i % (std::max(0, between) + 1) == 0;
+        const double way = along ? bounds.x + at * length : bounds.y + bounds.height - at * length, stroke = high * (large ? 0.4 : 0.22);
+        Colour       colour;
+        colour.alpha = static_cast<float>(seen * (large ? 1.0 : 0.6));
+        if (along)
+            line({ { way, bounds.y }, { way, bounds.y + stroke } }, look, brush(colour));
+        else
+            line({ { bounds.x, way }, { bounds.x + stroke, way } }, look, brush(colour));
+        if (!large || !letters)
+            continue;
+        double says = i * small;
+        if (turn > 0.0)
+            says -= std::floor(says / turn) * turn;
+        std::string words;
+        if (names.empty())
+            words = std::to_string(static_cast<long long>(std::floor(says + 0.5)));
+        else
+            words = names[static_cast<size_t>(std::floor(says / step + 0.5)) % names.size()];
+        if (along)
+            write(words, letters, static_cast<float>(way), static_cast<float>(bounds.y + high * 0.45), static_cast<float>(seen));
+        else
+            write(words, letters, static_cast<float>(bounds.x + high * 0.72), static_cast<float>(way - 0.5 * tall), static_cast<float>(seen));
+    }
 }
 
 void Graph::draw(const meme::Rect& bounds)
@@ -133,7 +221,8 @@ void Graph::draw(const meme::Rect& bounds)
         one.x = bounds.x + one.x * bounds.width;
         one.y = bounds.y + bounds.height * (1.0 - std::max(0.0, std::min(1.0, (one.y - least) / range)));
     }
-    if (filled > 0.0)
+    firstOf(m_at, part->pose().draw, unitShape(m_system));
+    if (filled > 0.0 && !m_at.empty())
         under(m_at, bounds.y + bounds.height, std::min(1.0, filled), brush(Colour()));
     LineLook look;
     look.thickness = thickness;

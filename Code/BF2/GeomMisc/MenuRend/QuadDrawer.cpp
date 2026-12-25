@@ -459,7 +459,7 @@ void QuadDrawer::dtor()
 }
 
 const Screens* hudScreens();                                   // [CHOSEN, not recovered] HudScreens.cpp
-namespace { void readScreen(void* effect); screenfit::Plain g_plain = { 1.0f, false, 0 }; }    // [CHOSEN, not recovered] below, with submit
+namespace { void readScreen(void* effect); screenfit::Plain g_plain = { 1.0f, false, 0, 0.0f, 0.0f, 1.0f }; }    // [CHOSEN, not recovered] below, with submit
 
 // Meme_QuadDrawer_queryInterfaceById (0x1008CA80): iid 1 and iid 80031.
 void* QuadDrawer::queryInterface(unsigned int iid) const
@@ -604,9 +604,11 @@ void readScreen(void* effect)
     D3DVIEWPORT9 screen;
     IDirect3DDevice9* const device = static_cast<dx9rend::RendDX9Base*>(dx9rend::g_rendererBase)->device;
     float shape = 0.0f;
-    if (screenfit::wanted() && device && SUCCEEDED(device->GetViewport(&screen)) && screen.Height > 0)
+    if ((screenfit::wanted() || screenfit::zone() > 0.0f) && device && SUCCEEDED(device->GetViewport(&screen)) && screen.Height > 0)
         shape = static_cast<float>(screen.Width) / static_cast<float>(screen.Height);
-    g_factor.fit.set(g_factor.made, shape);
+    g_factor.fit.set(g_factor.made, screenfit::wanted() ? shape : 0.0f, screenfit::zone() > 0.1f && shape > screenfit::zone() ? screenfit::zone() / shape : 1.0f);
+    g_plain.zone = screenfit::zone();
+    g_plain.read = !g_factor.handle || g_factor.made <= 0.0f ? 0.0f : g_factor.fit.readHalf;
     g_plain.squeeze = !g_factor.handle || g_factor.made <= 0.0f ? 1.0f : screenfit::wanted() ? g_factor.fit.factor() : g_factor.made;
     g_plain.fit = g_factor.made <= 0.0f || g_factor.fit.idle() ? 0 : &g_factor.fit;
 }
@@ -614,7 +616,8 @@ void readScreen(void* effect)
 void fitToScreen(QuadDrawRequest& request, const void* picture, float (&clip)[4])
 {
     const screenfit::Fit& fit = g_factor.fit;
-    if (g_plain.on || g_factor.made <= 0.0f || fit.idle() || request.corner[0].a == screenfit::kMarker)
+    const bool            within = g_factor.made <= 0.0f && g_plain.wide > 1.001f;
+    if (g_plain.on || (!within && (g_factor.made <= 0.0f || fit.idle())) || request.corner[0].a == screenfit::kMarker)
         return;
     float low = request.corner[0].x, high = low, top = request.corner[0].y, foot = top;
     for (int c = 1; c < 4; ++c)
@@ -623,6 +626,20 @@ void fitToScreen(QuadDrawRequest& request, const void* picture, float (&clip)[4]
         high = request.corner[c].x > high ? request.corner[c].x : high;
         top = request.corner[c].y < top ? request.corner[c].y : top;
         foot = request.corner[c].y > foot ? request.corner[c].y : foot;
+    }
+    if (within)
+    {
+        const float left = request.clipRect ? request.clipRect[0] : 0.0f, right = request.clipRect ? left + request.clipRect[2] : 0.0f;
+        for (int c = 0; c < 4; ++c)
+            request.corner[c].x = screenfit::widened(request.corner[c].x, low, high, foot - top, g_plain.wide);
+        if (!request.clipRect)
+            return;
+        clip[0] = screenfit::widened(left, left, right, request.clipRect[3], g_plain.wide);
+        clip[1] = request.clipRect[1];
+        clip[2] = screenfit::widened(right, left, right, request.clipRect[3], g_plain.wide) - clip[0];
+        clip[3] = request.clipRect[3];
+        request.clipRect = clip;
+        return;
     }
     static screenfit::Line line;
     const bool covers = fit.covers(low, high);

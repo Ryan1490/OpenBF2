@@ -41,6 +41,9 @@ struct LineLook
 };
 void line(const std::vector<Dot>& points, const LineLook& look, const Brush& brush);
 
+// The beginning of a line, as much of its length as `share` says.
+void firstOf(std::vector<Dot>& points, double share, double wide);
+
 // What lies between a line and `floor`, thinner towards it.
 void under(const std::vector<Dot>& points, double floor, double seen, const Brush& brush);
 

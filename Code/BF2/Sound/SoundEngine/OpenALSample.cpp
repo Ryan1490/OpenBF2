@@ -703,6 +703,8 @@ int OpenALSample::start(int startSample, int loops)
         ALfloat zero[3] = { 0.0f, 0.0f, 0.0f };
         ALfloat dir[3]  = { 0.0f, 0.0f, -1.0f };
         al_Sourcefv(m_source, AL_POSITION, zero);
+        m_sideNow = 0.0f;
+        placeAtSide();
         al_Sourcefv(m_source, AL_VELOCITY, zero);
         al_Sourcefv(m_source, AL_DIRECTION, dir);
         applyDistanceAndCone();
@@ -886,6 +888,17 @@ void OpenALSample::releaseSub()
 // listener space (with the DLL's sanity clamps: |pos| >= 20000 or NaN -> (20000,20000,20000),
 // |vel| >= 300 or NaN -> 0, |dir| >= 1.1 or NaN -> (1,0,0)), air absorption, tinnitus occlusion,
 // obstruction, the template/evaluator volume and pitch, and the EAX block.
+// [CHOSEN, not recovered] docs/hud-extended.md. A sound without a place lies on the head of the listener; ISound::setSide sets it on a circle around it.
+void OpenALSample::placeAtSide()
+{
+    const float side = m_sound->side() < -1.0f ? -1.0f : m_sound->side() > 1.0f ? 1.0f : m_sound->side();
+    if (side == m_sideNow)
+        return;
+    m_sideNow = side;
+    const ALfloat at[3] = { side, 0.0f, side == 0.0f ? 0.0f : -std::sqrt(1.0f - side * side) };
+    al_Sourcefv(m_source, AL_POSITION, at);
+}
+
 void OpenALSample::update(int steps)
 {
     (void) steps;
@@ -898,6 +911,8 @@ void OpenALSample::update(int steps)
     float airFactor = 1.0f;
     float layer = 1.0f;                 // [CHOSEN, not recovered] Sound rework
     float distance = 0.0f;
+    if (!is3D())
+        placeAtSide();
     if (is3D())
     {
         placeSource(&distance);

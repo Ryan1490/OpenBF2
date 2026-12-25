@@ -79,6 +79,34 @@ protected:
     std::vector<Dot> m_at;
 };
 
+// Four corners, or a whole frame when they are long enough to meet.
+class Frame : public Shape
+{
+public:
+    explicit Frame(const std::string& name) : Shape(name) {}
+    double corner = 10.0, thickness = 1.0;
+
+protected:
+    void draw(const meme::Rect& bounds) override;
+};
+
+// A scale that runs past a mark in its middle: a heading, a speed, a height.
+class Tape : public Shape
+{
+public:
+    explicit Tape(const std::string& name) : Shape(name) {}
+    std::unique_ptr<Expression> value;
+    double      span = 90.0, step = 10.0, turn = 0.0, thickness = 1.0;    // how much of it is seen, from one long stroke to the next, and after how much it begins again
+    int         between = 1;                                               // short strokes from one long one to the next
+    std::string font = "fonts/RobotoCondensed-Regular.ttf:9";
+    std::vector<std::string> names;                                        // of the long strokes within a turn, the first at 0; without them their numbers
+
+protected:
+    void draw(const meme::Rect& bounds) override;
+    void write(const std::string& words, meme::FontHandle font, float x, float y, float seen);     // x: its middle, or its left when it stands upright
+    std::vector<Dot> m_at;
+};
+
 class Sprite : public Shape
 {
 public:

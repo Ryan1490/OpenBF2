@@ -8,6 +8,7 @@
 #include "HudAnimation.h"
 #include "HudEvents.h"
 #include "HudExpression.h"
+#include "HudSounds.h"
 #include "HudWarp.h"
 
 #include "../../External/BFMeme/Data.h"
@@ -16,6 +17,7 @@
 #include "../../External/BFMeme/Quad.h"
 #include "../../External/BFMeme/Style.h"
 
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -47,6 +49,8 @@ public:
     explicit WordsData(std::unique_ptr<Template> words) : m_words(std::move(words)) {}
     int  getCharacter(meme::System*, int character) override;
     void type(double letters) { m_typed = letters; }
+    void decode(double seconds) { m_decoded = seconds; }
+    const std::string& last() const { return m_last; }
     void roll(double seconds) { m_words->roll(seconds); }
 
 private:
@@ -54,7 +58,7 @@ private:
     std::string               m_last;
     std::vector<int>          m_letters;
     unsigned                  m_frame = 0;
-    double                    m_typed = 0.0, m_since = 0.0;
+    double                    m_typed = 0.0, m_since = 0.0, m_decoded = 0.0;
 };
 
 class StageEffect : public meme::Effect
@@ -77,6 +81,21 @@ public:
 private:
     Part&       m_part;
     StageEffect m_own;
+};
+
+// How a part is uncovered, as far as its Reveal says.
+enum class Uncover { Left, Right, Up, Down, Middle, Fold, Scan, Iris, Dots, Count };
+bool uncoverNamed(const std::string& name, Uncover& out);
+
+// What a stage has drawn last, to show it again while its picture is frozen.
+struct Shown
+{
+    meme::Quad          quad;
+    meme::Rect          clip;
+    meme::TextureHandle texture = 0;
+    meme::FontHandle    font = 0;
+    int                 letter = -1, element = 0;        // letter -1: a picture
+    bool                clipped = false;
 };
 
 struct Edges { float left, right, top, bottom; };       // of the screen, in units of the HUD from its middle, as the game places its parts
@@ -109,6 +128,10 @@ public:
     bool   centred = false;                              // its line gave its middle, not its left top
     double scaleX = 1.0, scaleY = 1.0, turned = 0.0, pivotX = 0.5, pivotY = 0.5;
 
+    enum class Fit { None, Round, Fill, Stretch };
+    Fit    fit = Fit::None;                              // of what is there for the whole screen: a sight, a gas mask
+    double fitShape = 0.0;                               // how wide it is to be against its height; 0: as its picture is
+
     enum class Flow { None, Row, Column, Grid };
     Flow   flow = Flow::None;                            // of what is in it
     double gap = 0.0;
@@ -128,6 +151,11 @@ public:
     std::vector<Cue> cues;
     struct Shake { const Event* event; double strength, seconds; };
     std::vector<Shake> shakes;
+    Uncover way = Uncover::Left;
+    int    pieces = 1;                                   // cut into so many, along its longer side
+    double between = 0.0;                                // units from one to the next
+    double waveHigh = 0.0, waveSeconds = 1.2;            // of its letters
+    double reelSeconds = 0.0;                            // a digit that becomes another one runs through like that of a meter
     const Animation* in = nullptr;
     const Animation* out = nullptr;
     double sway = 0.0, swaySeconds = 0.2;
@@ -149,26 +177,44 @@ public:
     void put(meme::Rect& bounds);                        // the place of a part that has one
     void bend(meme::Quad& quad, meme::Rect& clip) const; // what is drawn in it
     void forget();
-    void keep(const meme::Rect& bounds) { m_bounds = bounds; }
+    void keep(const meme::Rect& bounds) { m_bounds = m_given = bounds; m_fitted = false; }
     const meme::Rect& bounds() const { return m_bounds; }
     const Pose&       pose() const { return m_pose; }
     const Warps&      warps() const { return m_warps; }
+    // Everything that this part does to a quad that is drawn in it: a picture, or a letter.
+    void              draw(meme::System* system, meme::TextureHandle texture, const meme::Quad& given, bool letter, const std::function<void(meme::Quad&)>& onto);
+    void              drawLetter(meme::System* system, int character, const meme::Quad& given, const std::function<void(int, meme::Quad&)>& onto);
+    void              beginLetters() { m_letter = 0; }
+    meme::Rect        area() const;                      // where all of it lies, in units from the middle of the screen
+    bool              keepsPictures() const { return warp[static_cast<int>(Warp::Freeze)] || linkWarp[static_cast<int>(Warp::Freeze)]; }
+    std::vector<Shown> frozen;
     unsigned          painted = 0;                       // the picture it was last seen in
     double            cost = 0.0;                        // seconds that painting it has taken, all in all, while that is counted
     meme::Bf2CullNode* cull() const { return m_cull; }
     float* bar() { return &m_bar; }
     const char** picture() { return &m_picture; }
     WordsData* words = nullptr;                          // of setTextNodeText
+    PartSounds  sounds;
+    std::string shows() const;                           // its words, how far it is filled or its picture: to hear that it has changed
     void   seen();                                       // it is painted now
     double since() const { return m_shown; }             // from when on
     void   unlink();
-    bool   onScreen() const { return across != Free || !thing.empty(); }   // its place counts from the true edges, not from those of a mod's own screen
+    bool   onScreen() const { return across != Free || fit != Fit::None || !thing.empty(); }   // its place counts from the true edges, not from those of a mod's own screen
+    void   fitTo(meme::System* system, meme::TextureHandle texture, meme::Quad& quad);   // the quad of such a picture
+    // What is drawn at the edge of a part that is kept round goes on to the edge of the screen: the black around a sight.
+    void   prolong(meme::System* system, meme::TextureHandle texture, const meme::Quad& given, const meme::Quad& drawn, const std::function<void(meme::Quad&)>& onto) const;
 
 private:
     double follow(Property property, double otherwise);
     bool   has(Property property) const { return held[static_cast<int>(property)].value != nullptr; }
     void   flowAll();
     void   cover(meme::Quad& quad, meme::Rect& clip) const;
+    void   uncover(const meme::Quad& given, const std::function<void(meme::Quad&)>& onto) const;
+    void   gleam(const meme::Quad& given, const meme::Quad& drawn, bool letter, const std::function<void(meme::Quad&)>& onto) const;
+    meme::Rect own() const;                              // its place, or that of what is in it, before it moves
+    void   fitted(meme::Rect& bounds, double natural) const;             // a picture that is there for the whole screen
+    bool       m_picture2005 = false, m_fitted = false;  // it is a picture, not a group; and its place in this paint is found
+    meme::Rect m_given;                                  // the place that its line has given it
 
     std::unique_ptr<Stage> m_stage;
     meme::Bf2CullNode*     m_cull = nullptr;
@@ -180,6 +226,9 @@ private:
     double                 m_shown = 0.0;                // since when it is seen without a break
     double                 m_slowYaw = 0.0, m_slowPitch = 0.0, m_swayed = -1.0;
     Ease                   m_worn, m_linked;             // how disturbed its link is, and whether there is one
+    struct Reel { int now = 0, before = 0; double since = -1.0e9; };
+    std::vector<Reel>      m_reels;                      // of its letters, in the order in which they are drawn
+    int                    m_letter = 0;
     meme::Rect             m_content;                    // what is in a part without a place of its own
     bool                   m_gone = false;               // what it stands on is not there
     const char*            m_picture = "";

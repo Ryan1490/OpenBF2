@@ -174,6 +174,17 @@ video.antialiasing=16Samples | 16×
 screen.fitHud | Interface au format de l'écran | Pour un mod dont l'interface en jeu est faite pour un seul format, comme le 21:9 : elle garde ses proportions et reste aux bords en 16:9, 16:10 ou 32:9.
 screen.fitHud=0 | Non
 screen.fitHud=1 | Oui
+hud.zone | Largeur de l'interface en jeu | Sur un écran large, garde l'interface plus près du centre, comme sur un écran moins large. Vaut pour tous les mods. Un viseur ou un masque couvre toujours tout l'écran.
+hud.zone=0 | Tout l'écran
+hud.zone=2.3333 | Comme en 21:9
+hud.zone=1.7778 | Comme en 16:9
+hud.zone=1.3333 | Comme en 4:3
+hud.motion | Secousses de l'interface | Quand le mod fait trembler ou bouger son interface. Un brouillage ennemi reste toujours visible.
+hud.motion=full | Comme le mod les veut
+hud.motion=less | Légères
+hud.motion=none | Aucune
+hud.volume | Volume de l'interface en jeu | Les sons que le mod donne à son interface : alertes, touches, boutons. À part des autres volumes.
+hud.volume.unit | %%
 screen.wantedRate | Cadence visée | Sous cette cadence, le jeu réduit de lui-même la portée des ombres, leur mise à jour au loin et la distance des modèles détaillés, puis les remonte. Jamais la distance de vue ni l'herbe.
 screen.wantedRate=0 | Aucune
 screen.wantedRate.unit | # i/s

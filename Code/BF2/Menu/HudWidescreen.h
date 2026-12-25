@@ -13,9 +13,13 @@ void configureMod(const std::string& modPath);
 void attach(meme::System*);
 void detach(meme::System*);
 bool enabled(meme::System*);
-// Invalid/zero dimensions retain the last valid layout; inactive systems stay at 800x600.
-void updateViewport(meme::System*, float pixelWidth, float pixelHeight);
-float width(meme::System*);
+bool attached(meme::System*);           // a HUD, of vanilla or of another mod
+// Invalid/zero dimensions retain the last valid layout; inactive systems stay at 800x600. `zone`: the shape of the screen that the player wants his HUD within
+// (openbf2.hud.zone), 0 the whole one; `factor`: the shader of the mod does it (GeomMisc/MenuRend/HudScreenFit.h).
+void updateViewport(meme::System*, float pixelWidth, float pixelHeight, float zone = 0.0f, bool factor = false);
+float width(meme::System*);             // of the screen, in units of the HUD
+float reach(meme::System*);             // of the zone
+float spread(meme::System*);            // how many times wider than its 800 units the screen is for a HUD that knows only those
 float edgeOffset(meme::System*);
 
 // Vanilla node construction policy. Null parent means keep the script's parent unchanged.

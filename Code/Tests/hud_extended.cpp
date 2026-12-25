@@ -4,6 +4,7 @@
 #include "../BF2/Menu/HudExtended/HudEvents.h"
 #include "../BF2/Menu/HudExtended/HudExpression.h"
 #include "../BF2/Menu/HudExtended/HudPictures.h"
+#include "../BF2/Menu/HudExtended/HudDesk.h"
 #include "../BF2/Game/Command/CommandLink.h"
 
 #include <cmath>
@@ -541,6 +542,60 @@ void pictures()
     check(!all.any() && all.of("Ingame/Minimap/map_Mask.tga", there).empty(), "forgotten with its HUD");
 }
 
+// Which sounds may be heard now.
+void sounds()
+{
+    Desk desk;
+    check(desk.begin("a", 0, 0.1, 1.0), "the first is heard");
+    check(!desk.begin("a", 0, 0.1, 1.05) && desk.begin("b", 0, 0.1, 1.05), "not again right after itself, but another one");
+    check(desk.begin("a", 0, 0.1, 1.11), "and then again");
+    desk.heard(5, 3.0);
+    check(!desk.begin("c", 0, 0.0, 2.0) && desk.begin("c", 5, 0.0, 2.0) && desk.begin("d", 9, 0.0, 2.0), "none below a graver one that is heard");
+    desk.heard(5, 2.5);
+    check(!desk.begin("e", 4, 0.0, 2.9) && desk.begin("e", 4, 0.0, 3.1), "until that has ended");
+    desk.heard(1, 99.0);
+    desk.forget();
+    check(desk.begin("f", 0, 0.0, 0.0), "forgotten with its HUD");
+}
+
+// A way that a part goes along.
+void ways()
+{
+    Animation way;
+    double    x = 0.0, y = 0.0, turn = 0.0;
+    check(!way.along(0.5, x, y, turn), "no way without a point");
+    way.seconds = 2.0;
+    way.add(Stop{ 0.0, 0.0, 0.0 });
+    way.add(Stop{ 2.0, 100.0, 0.0 });
+    way.add(Stop{ 1.0, 50.0, 40.0 });
+    check(way.along(0.0, x, y, turn) && x == 0.0 && y == 0.0, "it begins at the first point");
+    check(way.along(1.0, x, y, turn) && std::fabs(x - 50.0) < 1.0e-6 && std::fabs(y - 40.0) < 1.0e-6, "it goes through the one in the middle, though that was said last");
+    check(std::fabs(turn) < 1.0e-6, "at its top it looks to the right");
+    check(way.along(0.5, x, y, turn) && y > 20.0 && y < 40.0 && turn > 0.0, "bent, and downwards on the screen");
+    check(way.along(9.0, x, y, turn) && x == 100.0, "and stays at the last");
+    double before = -1.0;
+    bool   smooth = true;
+    for (int i = 0; i <= 200; ++i)
+    {
+        way.along(i / 100.0, x, y, turn);
+        smooth = smooth && x > before - 1.0e-9 && (i == 0 || x - before < 1.5);
+        before = x;
+    }
+    check(smooth, "without a leap");
+    Pose pose;
+    way.turns = true;
+    pose.join(way, 1.0);
+    check(pose.offsetX > 49.0 && pose.rotation < 1.0e-6 && pose.reveal == 1.0 && pose.draw == 1.0 && pose.shine == 0.0, "it moves the part and leaves all the rest");
+    Animation wipe;
+    wipe.seconds = 1.0;
+    wipe.add(Key{ Property::Reveal, 0.0, 0.0, Curve::Linear });
+    wipe.add(Key{ Property::Reveal, 1.0, 1.0, Curve::Linear });
+    wipe.add(Key{ Property::Shine, 1.0, 1.0, Curve::Linear });
+    Pose half;
+    half.join(wipe, 0.5);
+    check(half.reveal == 0.5 && half.shine == 0.5 && !half.still(), "uncovered by half, with a gleam in its middle");
+}
+
 // How good a link is, from what the server says of an installation.
 void links()
 {
@@ -581,6 +636,8 @@ int main()
     book();
     pictures();
     links();
+    sounds();
+    ways();
     if (!s_failed)
         std::printf("hud extended: all right\n");
     return s_failed ? 1 : 0;

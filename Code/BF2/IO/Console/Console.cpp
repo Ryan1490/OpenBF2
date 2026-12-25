@@ -554,7 +554,15 @@ int OldConsole::handleCommand(const std::string& cmd, std::string& result, Acces
 
     // read: the command is searched for '>' — output redirection.
     std::string line = cmd;
-    const std::string::size_type redirect = line.find('>');
+    std::string::size_type redirect = std::string::npos;
+    bool quoted = false;                                // [CHOSEN, not recovered] docs/hud-extended.md: "Speed > 10" is a word, whose '>' redirects nothing
+    for (std::string::size_type i = 0; i < line.size() && redirect == std::string::npos; ++i)
+    {
+        if (line[i] == '"')
+            quoted = !quoted;
+        else if (line[i] == '>' && !quoted)
+            redirect = i;
+    }
     // BF2.exe 0x69ECF7..0x69ED1C; ELF 0x0844A277..0x0844A299: only a leading or
     // whitespace-preceded '>' redirects. In particular the '>' in '->' does not.
     if (redirect != std::string::npos &&

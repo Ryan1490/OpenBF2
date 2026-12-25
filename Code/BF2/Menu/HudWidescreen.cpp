@@ -17,7 +17,8 @@
 namespace dice { namespace hfe { namespace hud { namespace widescreen {
 namespace {
 bool s_vanilla = false;
-std::map<meme::System*, float> s_widths;
+struct Screen { bool vanilla; float width, reach; };
+std::map<meme::System*, Screen> s_screens;
 
 enum class HorizontalLayout { Left, Right, FullWidth };
 
@@ -74,32 +75,52 @@ void configureMod(const std::string& modPath)
 }
 void attach(meme::System* system)
 {
-    if (!system || !s_vanilla) return;
-    s_widths[system] = 800.0f;
-    meme::transformBoundsFilter = &filter;
+    if (!system) return;
+    s_screens[system] = Screen{ s_vanilla, 800.0f, 800.0f };
+    if (s_vanilla) meme::transformBoundsFilter = &filter;
 }
 void detach(meme::System* system)
 {
-    s_widths.erase(system);
-    if (s_widths.empty() && meme::transformBoundsFilter == &filter)
+    s_screens.erase(system);
+    if (s_screens.empty() && meme::transformBoundsFilter == &filter)
         meme::transformBoundsFilter = nullptr;
 }
-bool enabled(meme::System* system) { return s_widths.find(system) != s_widths.end(); }
-void updateViewport(meme::System* system, float pixelWidth, float pixelHeight)
+bool attached(meme::System* system) { return s_screens.find(system) != s_screens.end(); }
+bool enabled(meme::System* system)
 {
-    auto it = s_widths.find(system);
-    if (it == s_widths.end() || !std::isfinite(pixelWidth) || !std::isfinite(pixelHeight)
+    const auto it = s_screens.find(system);
+    return it != s_screens.end() && it->second.vanilla;
+}
+void updateViewport(meme::System* system, float pixelWidth, float pixelHeight, float zone, bool factor)
+{
+    auto it = s_screens.find(system);
+    if (it == s_screens.end() || !std::isfinite(pixelWidth) || !std::isfinite(pixelHeight)
         || pixelWidth <= 0.0f || pixelHeight <= 0.0f) return;
     const double logical = 600.0 * static_cast<double>(pixelWidth) / pixelHeight;
     if (logical > std::numeric_limits<float>::max()) return;
-    it->second = static_cast<float>(std::max(800.0, logical));
+    const double within = zone >= 1.0f ? 600.0 * zone : logical;
+    Screen& screen = it->second;
+    if (screen.vanilla) {
+        screen.width = static_cast<float>(std::max(800.0, logical));
+        screen.reach = static_cast<float>(std::max(800.0, std::min(logical, within)));
+    } else {
+        // The 800 units of another mod reach over the whole screen; within a zone they reach over that, and the screen is so much wider.
+        screen.width = factor || within >= logical ? 800.0f : static_cast<float>(800.0 * logical / within);
+        screen.reach = 800.0f;
+    }
 }
 float width(meme::System* system)
 {
-    const auto it = s_widths.find(system);
-    return it == s_widths.end() ? 800.0f : it->second;
+    const auto it = s_screens.find(system);
+    return it == s_screens.end() ? 800.0f : it->second.width;
 }
-float edgeOffset(meme::System* system) { return (width(system) - 800.0f) * 0.5f; }
+float reach(meme::System* system)
+{
+    const auto it = s_screens.find(system);
+    return it == s_screens.end() ? 800.0f : it->second.reach;
+}
+float spread(meme::System* system) { return enabled(system) ? 1.0f : width(system) / 800.0f; }
+float edgeOffset(meme::System* system) { return (reach(system) - 800.0f) * 0.5f; }
 const char* parentFor(const std::string& name)
 {
     if (contains(name.c_str(), rightChildren)) return "IngameHudRight";
@@ -114,11 +135,10 @@ bool makeMovable(const std::string& name)
 void adjustBounds(meme::System* system, const char* name, meme::Rect& bounds)
 {
     if (!name) return;
-    const auto viewport = s_widths.find(system);
-    if (viewport == s_widths.end()) return;
+    if (!enabled(system)) return;
     const auto layout = layouts.find(name);
     if (layout == layouts.end()) return;
-    const float offset = (viewport->second - 800.0f) * 0.5f;
+    const float offset = edgeOffset(system), all = width(system);
     switch (layout->second) {
     case HorizontalLayout::Left:
         bounds.x -= offset;
@@ -127,8 +147,8 @@ void adjustBounds(meme::System* system, const char* name, meme::Rect& bounds)
         bounds.x += offset;
         break;
     case HorizontalLayout::FullWidth:
-        bounds.x -= offset;
-        bounds.width *= viewport->second / 800.0f;
+        bounds.x -= (all - 800.0f) * 0.5f;
+        bounds.width *= all / 800.0f;
         break;
     }
 }
