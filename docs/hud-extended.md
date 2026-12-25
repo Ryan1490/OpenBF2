@@ -98,7 +98,7 @@ What it costs is one calculation for a picture of the screen, however many parts
 A `.con` file can be written in UTF-8 or as the editors of 2005 write it. A text that is to be translated goes through the texts of the game as before, `setTextNodeString`.
 
 A name out of the texts of the game is shown in the language of the player, as the texts of 2005 do it: `{PrimaryWeaponNameString}` gives M24, not the name that the weapon has there, and
-`setTextNodeText HUD_TEXT_MENU_TIME_TO_RESPAWN` the line of that name. A calculation compares the name itself, in every language.
+`setTextNodeText HUD_TEXT_MENU_TIME_TO_RESPAWN` the line of that name. `#PIUse#` in any words is the key that the player has for that, as in the texts of the game. A calculation compares the name itself, in every language.
 
 ### Variables, colours and events of the mod
 
@@ -128,7 +128,7 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `setNodeValue property value` | this property is worked out for each picture |
 | **Place** | |
 | `setNodeAnchor left/center/right/wide top/middle/bottom/tall` | its two numbers count from that edge of the screen, whatever its shape |
-| `setNodeAnchorTo thing [edge]` | it stands on that thing of the world: Mate1, Flag1, Contact1, Mark1, Order, Target, Missile, or in a direction: Nose, Way, Gun, Horizon; edge 1: at the edge of the screen when that is not on it |
+| `setNodeAnchorTo thing [edge]` | it stands on that thing of the world: Mate1, Flag1, Contact1, Mark1, Order, Target, Missile, Ride, or in a direction: Nose, Way, Gun, Horizon; edge 1: at the edge of the screen when that is not on it |
 | `setNodeFit round/fill/stretch/none [shape]` | what is there for the whole screen, on every shape of it. round: what is round stays so, and its edge goes on to that of the screen; fill: larger until nothing is free; stretch: from edge to edge. Its width over its height, when its file is not so |
 | `setNodeScale across [down]` | larger or smaller, with all that is in it |
 | `setNodeRotation degrees` | turned about its pivot, clockwise |
@@ -190,7 +190,7 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `createTapeNode parent name x y width height` | a scale that runs past its middle: a heading, a speed, a height; higher than wide: it stands upright |
 | `setTapeNodeValue value span step [turn]` | what it shows, how much of it is seen, from one long stroke to the next; turn 360: it begins again there |
 | `setTapeNodeStrokes between [thickness]` | so many short strokes between two long ones |
-| `setTapeNodeNames first [others]` | words for the long strokes, the first at 0: N E S W; else their numbers |
+| `setTapeNodeNames first [others]` | words for the long strokes, the first at 0: N E S W; more than ten between quotation marks; else their numbers |
 | `setTapeNodeFont file size` | of its numbers |
 | `createCameraNode parent name x y width height [camera]` | what a camera of the map or of his vehicle sees: docs/screens.md |
 | `setCameraNodeName camera` | which camera, words with variables in them: {ScreenCamera} is the one of the screen before him |
@@ -206,6 +206,7 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | **Glass, light and palettes** | |
 | `setHudLook flat/glass` | glass: all of the HUD on the inside of a visor, with a glow, a shadow under it and fringes of colour towards the edges; flat: as it is drawn |
 | `setHudEffect curve/glow/fringe/shadow/sway/blur/grey/heat/dark/drops/dust/tint value [colour]` | how strong, 0 to 1. Of the HUD: curve, glow, fringe, shadow, and how far it lags behind his head; of the world behind it: out of focus, without colours, trembling air, dark corners, drops and dust on the visor, a colour over all |
+| `setNametagShowIf players/orders/flags/things when` | what the game itself draws into the world is there only while this is true: names, orders, flags, boxes and mines; for a HUD that shows them itself, by setNodeAnchorTo |
 | `setKillTexts when` | the lines of who has killed whom come into the list of messages only while this is true: for a HUD that shows them itself, by the list Kills |
 | `setHudPages count` | a key of the player turns HudPage from 1 to so many and back to 1: for setNodeShowIf |
 | `setNodeGlass [strong] [dark] [radius] [border]` | a sheet of glass behind it: what lies behind is out of focus and darker |
@@ -351,6 +352,40 @@ hudBuilder.createRepeatNode IngameHud Killings KillRow Kills 5
 ```
 
 `$Name` alone is the row itself: a line behind `setActiveObject IngameHud $Name` is about all that is in it. `setKillTexts "0"` keeps the same news out of the list of messages; the chat stays there.
+
+## Flags in the world, and the vehicle before him
+
+`setNametagShowIf flags "!MyHudIsOn"` keeps the small flags away that the game draws over the poles; those of the HUD stand there with a model for each. `$Name` alone is the row, and it stands
+on the thing that its list is about:
+
+```
+hudBuilder.setNametagShowIf flags "0"
+hudBuilder.beginModel FlagSign Width=30 Height=30
+hudBuilder.createTextNode $Name ${Name}Letter 0 8 30 15
+hudBuilder.setTextNodeText "{${Item}Letter}  {${Item}Distance:%d} m"
+hudBuilder.setActiveObject IngameHud $Name
+hudBuilder.setNodeAnchorTo ${Item}
+hudBuilder.endModel
+hudBuilder.createRepeatNode IngameHud FlagSigns FlagSign Flags 16
+hudBuilder.setNodeLayout none
+hudBuilder.setNodeShowIf "WorldSignsShow && PlayerAlive"
+```
+
+`WorldSignsShow` is the choice of the player: he has a key that turns the signs of the world off. Names, orders and the rest have a kind of their own: `players`, `orders`, `things`.
+
+`Ride` is the vehicle that the key would take him into, or the one that he looks at: it is whole, it has a free seat, and his own side has it or nobody. One that the other side holds, or that stands behind
+a wall, is never told. `RideWidth` and `RideHeight` are its size on the screen, for a frame around it:
+
+```
+hudBuilder.createFrameNode IngameHud RideFrame 0 0 100 60 12 1.4
+hudBuilder.setNodeAnchorTo Ride
+hudBuilder.setNodeValue Width "RideWidth"
+hudBuilder.setNodeValue Height "RideHeight"
+hudBuilder.setNodeShowIf "RideShow"
+hudBuilder.createTextNode IngameHud RideKey 300 420 200 16
+hudBuilder.setTextNodeText "#PIUse#   {RideName}, {RideFree}"
+hudBuilder.setNodeShowIf "RideReady"
+```
 
 ## The small map elsewhere
 
@@ -566,6 +601,20 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `KillName` | words | whom he has killed last |
 | `KillHead` | true or false | the last one of them was hit in the head: only where the server tells him of his hits |
 | `HudPage` | whole number | which page of the HUD the player has chosen, from 1: hudBuilder.setHudPages |
+| `FlagSide` | whole number | whose the flag is where he stands: 0 nobody's, 1 his side's, 2 the other's; -1: he stands at none |
+| `FlagLetter` | words | the letter of that flag; nothing elsewhere |
+| `FlagName` | words | its name |
+| `FlagMen` | whole number | men of his side, himself too, at the flag where he stands; 0 elsewhere |
+| `RideShow` | true or false | he stands at a vehicle with a free seat that he can take, or looks at one within 40 m: setNodeAnchorTo Ride |
+| `RideReady` | true or false | he is near enough to get in |
+| `RideName` | words | its name |
+| `RideFree` | whole number | its free seats |
+| `RideDistance` | number | metres to it |
+| `RideWidth` | number | how wide it is on the screen, in units of the HUD |
+| `RideHeight` | number | and how high |
+| `ScoreNow` | whole number | his points in this round |
+| `ScoreGain` | whole number | the last ones that he got; what comes within a second is one |
+| `WorldSignsShow` | true or false | he has the flags, orders and names that the game draws into the world turned on |
 | `AlertShow` | true or false | there is a warning of addAlert |
 | `AlertGravity` | whole number | how grave the one is that is shown |
 | `AlertColor` | whole number | its colour, for setNodeValue Color |
@@ -603,7 +652,7 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `Mark1Age` to `Mark8Age` | number | seconds that it is there |
 | `Mark1Name` to `Mark8Name` | words | who points at it |
 | `Kill1Show` to `Kill6Show` | true or false | somebody was killed; 1 is the last one |
-| `Kill1Who`, `Kill1Whom` | words | who has done it, nothing for the guns of a commander; who was killed |
+| `Kill1Who`, `Kill1Whom` | words | who has done it, nothing for the guns of a commander and for one who died of himself; who was killed |
 | `Kill1WhoFriend`, `Kill1WhomFriend` | true or false | that one is of his side |
 | `Kill1Mine`, `Kill1Me` | true or false | he himself has done it; he himself was killed |
 | `Kill1Weapon` | words | with what |
@@ -620,6 +669,8 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `Flag1Distance` to `Flag16Distance` | number | metres to it |
 | `Flag1Bearing` to `Flag16Bearing` | number | degrees to it: 0 before you, 90 to the right |
 | `Flag1Name` to `Flag16Name` | words | its name |
+| `Flag1Letter` to `Flag16Letter` | words | A, B, C, in the order of the level |
+| `Flag1Here` to `Flag16Here` | true or false | he stands at it |
 <!-- end -->
 
 ## The events
@@ -632,6 +683,7 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `Hurt` | he loses health |
 | `Healed` | he gets some back |
 | `Hit` | he hits somebody |
+| `Scored` | he gets points: ScoreGain |
 | `KillMade` | he kills somebody of the other side: KillName |
 | `Fired` | his weapon fires |
 | `Emptied` | the last round of the magazine is gone |

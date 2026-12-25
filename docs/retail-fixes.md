@@ -3675,8 +3675,8 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   asking whether there is one, and so do the box to type in and the list. And the constructor (`BF2.exe` `0x00838CD0`) gives the font of the shadow no
   value at all: `Style::drawText` draws a shadow with whatever the memory held before. The game ends at the first picture that has the text. Everything
   else that is handed no font takes the first one that has been loaded.
-- **OpenBF2:** These three do as the rest, and a style begins without a shadow: the text is there in the first font. `OpenBF2.log` names the line of the
-  font that was not found.
+- **OpenBF2:** These three do as the rest, and a style begins without a shadow: the text is drawn in the first font there is, as far as
+  that one has its letters. `OpenBF2.log` names the line of the font that was not found.
 - **Seen:** By the HUD space of the editor, with a font whose name was misspelt; then in a match, with a file that has one text of each kind.
 - **Applies to:** Client; all platforms.
 - **Retail clients:** Nothing changes on the wire.

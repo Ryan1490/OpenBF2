@@ -33,12 +33,16 @@ struct HudLook                                  // of all that the HUD has drawn
     bool  any() const { return curve > 0.002f || glow > 0.002f || fringe > 0.002f || shadow > 0.002f; }
 };
 
+// The flags, names and orders that the game itself draws into the world (Geom/NametagManager.cpp), for a HUD that has its own.
+enum HudSigns { kSignPlayers = 1, kSignOrders = 2, kSignFlags = 4, kSignThings = 8 };
+
 struct HudImage
 {
     bool (*scene)(const HudScene& look);
     bool (*plates)(const HudPlate* all, int count);
     bool (*begin)();                            // the HUD goes onto a picture of its own from now on; false: it does not
     void (*end)(const HudLook& look);           // and that over the world
+    void (*hide)(unsigned int signs);           // these of the game's are not there from now on, the others are
 };
 
 } // namespace geom

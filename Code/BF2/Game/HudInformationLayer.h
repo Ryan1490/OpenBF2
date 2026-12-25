@@ -67,6 +67,8 @@ public:
     // Only the visibility trigger has expired. The picture still reads the angle while fading.
     // [CHOSEN, not recovered] docs/hud-extended.md: every variable there is, for who writes a HUD.
     const std::map<std::string, int>& names() const { return m_names; }
+    // [CHOSEN, not recovered] docs/hud-extended.md: the flag that its own part about taking one is for now, or null.
+    world::IObject* controlPointHere() { return m_state.CPInterfaceEnabled ? m_state.weakTarget.get() : 0; }
 
     void refreshFadingHitDirection(float cameraYaw, float hitBearing)
     {

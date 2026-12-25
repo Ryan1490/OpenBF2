@@ -22,6 +22,7 @@ namespace dx9rend { extern void* g_rendererBase; }
 namespace geom {
 
 extern IBase* g_QuadDrawer;
+extern unsigned int g_nametagsHidden;                           // NametagManager.cpp
 void quadDrawerFlush(void* drawer);                             // QuadDrawer.cpp
 
 namespace {
@@ -299,7 +300,9 @@ void end(const HudLook& look)
     g_target = 0;
 }
 
-const HudImage g_image = { &scene, &plates, &begin, &end };
+void hide(unsigned int signs) { g_nametagsHidden = signs; }
+
+const HudImage g_image = { &scene, &plates, &begin, &end, &hide };
 
 } // anonymous namespace
 

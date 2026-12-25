@@ -28,7 +28,8 @@ struct Value
 
 std::vector<Value> values();                                         // all of them, by name
 bool               valueNamed(const std::string& name, Value& out);  // in any case of its letters
-std::string        shown(const Value& value);                        // what it is now
+std::string        plain(const Value& value);                        // what it is now, as holdValue takes it
+std::string        shown(const Value& value);                        // the same for somebody to read: words between quotation marks
 
 bool isNewValue(const void* at);                                     // one of those that OpenBF2 adds
 void beginValues(HudInformationLayer& layer);                        // makes the new ones known, once
@@ -41,6 +42,8 @@ world::IObject* heldWeapon(world::IPlayer* self);                    // what he 
 // Where that is: 'c' a contact of his radar, 'm' a mark of his squad, 'r' the missile, 'n' the way his vehicle points, 'w' the way it goes, 'g' the way its gun points, 'h' the horizon
 // where he looks. `eye` and `ahead`: his camera. False: it is not there.
 bool            placeSaid(char what, int index, const Vec3& eye, const Vec3& ahead, Vec3& out);
+// The middle of the vehicle that he can take, in units from the middle of the screen, and how wide and high it is there. False: it is not before him (HudThings.cpp).
+bool            rideAt(float& x, float& y, float& wide, float& high);
 void            showPage(int page);
 bool            hasWheel();                                          // the HUD of the mod has a part that reads VisionWheel: Game/Vision/VisionEngine.h
 // The warning that is shown now, for its variables. `colour`: of hudBuilder.createColor.

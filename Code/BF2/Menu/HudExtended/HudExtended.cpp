@@ -57,6 +57,7 @@
 #include <memory>
 #include <set>
 #include <unordered_set>
+#include <sstream>
 #include <vector>
 
 namespace dice {
@@ -130,6 +131,8 @@ struct State
     Pictures                                          instead;                  // of setGameTexture
     std::string                                       mapPart;                  // of setMapNodePlace, and when
     std::unique_ptr<Expression>                       mapWhen, killTexts;       // killTexts: of setKillTexts
+    std::unique_ptr<Expression>                       signs[4];                 // of setNametagShowIf: players, orders, flags, things
+    unsigned                                          signsHidden = 0;          // what the renderer was told last
     bool                                              mapThere = false, mapKnown = false;
     meme::Rect                                        mapArea = {};             // of that part when it was last seen
     Vec2                                              mapPlace, mapSize;        // where the lines of the game have put it
@@ -528,6 +531,13 @@ meme::TextureHandle pictureNamed(const std::string& file) { return s.system->loa
 
 bool pictureThere(const std::string& file) { return io::fileManager && io::fileManager->fileExists("Menu/HUD/Texture/" + file); }
 
+// Whatever ending the mod has written, or none: as the renderer looks for it (TextureManager.cpp).
+bool anyPictureThere(const std::string& file)
+{
+    const std::string name = Pictures::plain(file);
+    return pictureThere(name + ".dds") || pictureThere(name + ".tga") || pictureThere(name + ".png");
+}
+
 // In place of a picture whose name the program has fixed. What is loaded already changes too: a level can say it as well as the HUD.
 bool gamePicture(const std::string& name, const std::string& file, std::string& complaint)
 {
@@ -687,7 +697,16 @@ bool shaped(Part& part, const std::string& command, const std::vector<std::strin
             return isOutlineFont(tape->font) || (complaint = "the file of such a font ends in .ttf or .otf, and its size is above 0", false);
         }
         if (command == "setTapeNodeNames")
-            return tape->names = words, true;
+        {
+            tape->names.clear();                    // one behind the other, or all of them between quotation marks: a line has no more than ten words
+            for (const std::string& some : words)
+            {
+                std::istringstream all(some);
+                for (std::string one; all >> one;)
+                    tape->names.push_back(one);
+            }
+            return true;
+        }
         if (command == "setTapeNodeStrokes")
         {
             tape->between = std::max(0, std::min(20, static_cast<int>(real(words, 0))));
@@ -854,7 +873,7 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
         if (!part.place)
             return complaint = "\"" + part.name + "\" is a group without a place of its own: createTransformNode makes one that has", false;
         if (!thingAt(s.system, words[0], x, y, ahead) && !thingKnown(words[0]))
-            return complaint = "there is no thing \"" + words[0] + "\": Mate1 to Mate5, Flag, Flag1 to Flag16, Contact1 to Contact8, Mark1 to Mark8, Order, Target, Missile, Nose, Way, Gun, Horizon", false;
+            return complaint = "there is no thing \"" + words[0] + "\": Mate1 to Mate5, Flag, Flag1 to Flag16, Contact1 to Contact8, Mark1 to Mark8, Order, Target, Missile, Ride, Nose, Way, Gun, Horizon", false;
         part.thing = words[0];
         part.thingAtEdge = words.size() > 1 && words[1] == "1";
         return true;
@@ -1163,7 +1182,7 @@ void keepRecord()
     {
         while (at < all.size() && all[at].name != track.name)
             ++at;
-        now.push_back(at < all.size() ? shown(all[at]) : std::string());
+        now.push_back(at < all.size() ? plain(all[at]) : std::string());
         if (at >= all.size())
             at = 0;
     }
@@ -1343,6 +1362,19 @@ const geom::HudImage* image()
 {
     IBase* const drawer = classManager->getSingleton(std::string("QuadDrawer"));
     return drawer ? static_cast<const geom::HudImage*>(drawer->queryInterface(geom::kImageQuery)) : nullptr;
+}
+
+// The names and flags that the game draws into the world itself, as setNametagShowIf wants them.
+void tellSigns()
+{
+    unsigned hidden = 0;
+    for (int i = 0; i < 4; ++i)
+        hidden |= s.signs[i] && !s.signs[i]->isTrue(s.clock) ? 1u << i : 0u;
+    if (hidden == s.signsHidden)
+        return;
+    if (const geom::HudImage* const own = image())
+        own->hide(hidden);
+    s.signsHidden = hidden;
 }
 
 bool relief()                                                   // the player can have his HUD flat
@@ -1685,6 +1717,15 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         s.mapWhen = std::move(when);
         return true;
     }
+    if (name == "setNametagShowIf")
+    {
+        const char* const kinds[] = { "players", "orders", "flags", "things" };
+        const std::string kind = lowered(words[0]);
+        for (int i = 0; i < 4; ++i)
+            if (kind == kinds[i])
+                return (s.signs[i] = calculation(words[1], complaint)) != nullptr;
+        return complaint = "\"" + words[0] + "\" is none of players, orders, flags, things", false;
+    }
     if (name == "setKillTexts")
     {
         std::unique_ptr<Expression> when = calculation(words[0], complaint);
@@ -2015,9 +2056,12 @@ std::string noEvent(const std::string& name)
     return "there is no event \"" + name + "\"" + (meant.empty() ? ": hudBuilder.events lists them" : "; is it \"" + meant + "\"?");
 }
 
+static void forgetPlaces();
+
 void begin(Bf2HudBuilder* builder, meme::System* system)
 {
     silence();
+    forgetPlaces();
     s.parts.clear();
     s.kept.clear();
     s.rules.clear();
@@ -2081,10 +2125,23 @@ void begin(Bf2HudBuilder* builder, meme::System* system)
 // Before the system closes, which walks through its tree and frees all that it finds there: a stage is not its own.
 void putAway(bool away);
 
+// These calculations look at variables of the HUD that has them, and go with it.
+static void forgetPlaces()
+{
+    for (std::unique_ptr<Expression>& one : s.signs)
+        one.reset();
+    tellSigns();
+    s.mapWhen.reset();
+    s.killTexts.reset();
+    s.mapPart.clear();
+    s.mapKnown = s.mapThere = false;
+}
+
 void end()
 {
     putAway(false);
     silence();
+    forgetPlaces();
     s.parts.unlink();
     s.parts.clear();
     for (std::unique_ptr<meme::Data>& one : s.kept)          // a value belongs to the node that shows it, as those of 2005 do
@@ -2157,7 +2214,7 @@ void update(float delta)
 
 meme::TextureHandle pictureIfThere(const std::string& file)
 {
-    return s.system && !file.empty() && pictureThere(Pictures::plain(file) + ".dds") ? pictureNamed(file) : 0;
+    return s.system && !file.empty() && anyPictureThere(file) ? pictureNamed(file) : 0;
 }
 
 // The small map goes with its part, wherever that is moved; back where it was when it is no longer to be there.
@@ -2196,6 +2253,7 @@ void painting(bool begins)
     if (s.system && s.layer && begins)
     {
         placeMap();
+        tellSigns();
         beginPicture();
     }
     else if (!begins)

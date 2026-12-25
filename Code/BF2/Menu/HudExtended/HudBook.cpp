@@ -36,7 +36,7 @@ const Row kRows[] = {
     { "variables", "setNodeValue", "part", "property:property value:calculation", "this property is worked out for each picture" },
 
     { "place", "setNodeAnchor", "part", "across:one(left,center,right,wide) down:one(top,middle,bottom,tall)", "its two numbers count from that edge of the screen, whatever its shape" },
-    { "place", "setNodeAnchorTo", "part", "thing:words [edge:flag]", "it stands on that thing of the world: Mate1, Flag1, Contact1, Mark1, Order, Target, Missile, or in a direction: Nose, Way, Gun, Horizon; edge 1: at the edge of the screen when that is not on it" },
+    { "place", "setNodeAnchorTo", "part", "thing:words [edge:flag]", "it stands on that thing of the world: Mate1, Flag1, Contact1, Mark1, Order, Target, Missile, Ride, or in a direction: Nose, Way, Gun, Horizon; edge 1: at the edge of the screen when that is not on it" },
     { "place", "setNodeFit", "part", "how:one(round,fill,stretch,none) [shape:number]", "what is there for the whole screen, on every shape of it. round: what is round stays so, and its edge goes on to that of the screen; fill: larger until nothing is free; stretch: from edge to edge. Its width over its height, when its file is not so" },
     { "place", "setNodeScale", "part", "across:number [down:number]", "larger or smaller, with all that is in it" },
     { "place", "setNodeRotation", "part", "degrees:number", "turned about its pivot, clockwise" },
@@ -99,7 +99,7 @@ const Row kRows[] = {
     { "drawing", "createTapeNode", "", "parent:part name:new x:number y:number width:number height:number", "a scale that runs past its middle: a heading, a speed, a height; higher than wide: it stands upright" },
     { "drawing", "setTapeNodeValue", "tape", "value:calculation span:number step:number [turn:number]", "what it shows, how much of it is seen, from one long stroke to the next; turn 360: it begins again there" },
     { "drawing", "setTapeNodeStrokes", "tape", "between:whole [thickness:number]", "so many short strokes between two long ones" },
-    { "drawing", "setTapeNodeNames", "tape", "first:words [others:rest]", "words for the long strokes, the first at 0: N E S W; else their numbers" },
+    { "drawing", "setTapeNodeNames", "tape", "first:words [others:rest]", "words for the long strokes, the first at 0: N E S W; more than ten between quotation marks; else their numbers" },
     { "drawing", "setTapeNodeFont", "tape", "file:font size:number", "of its numbers" },
     { "drawing", "createCameraNode", "", "parent:part name:new x:number y:number width:number height:number [camera:words]", "what a camera of the map or of his vehicle sees: docs/screens.md" },
     { "drawing", "setCameraNodeName", "camera", "camera:words", "which camera, words with variables in them: {ScreenCamera} is the one of the screen before him" },
@@ -115,6 +115,7 @@ const Row kRows[] = {
 
     { "look", "setHudLook", "", "how:one(flat,glass)", "glass: all of the HUD on the inside of a visor, with a glow, a shadow under it and fringes of colour towards the edges; flat: as it is drawn" },
     { "look", "setHudEffect", "", "effect:one(curve,glow,fringe,shadow,sway,blur,grey,heat,dark,drops,dust,tint) value:calculation [colour:colour]", "how strong, 0 to 1. Of the HUD: curve, glow, fringe, shadow, and how far it lags behind his head; of the world behind it: out of focus, without colours, trembling air, dark corners, drops and dust on the visor, a colour over all" },
+    { "look", "setNametagShowIf", "", "kind:one(players,orders,flags,things) when:calculation", "what the game itself draws into the world is there only while this is true: names, orders, flags, boxes and mines; for a HUD that shows them itself, by setNodeAnchorTo" },
     { "look", "setKillTexts", "", "when:calculation", "the lines of who has killed whom come into the list of messages only while this is true: for a HUD that shows them itself, by the list Kills" },
     { "look", "setHudPages", "", "count:whole", "a key of the player turns HudPage from 1 to so many and back to 1: for setNodeShowIf" },
     { "look", "setNodeGlass", "part", "[strong:number] [dark:number] [radius:number] [border:number]", "a sheet of glass behind it: what lies behind is out of focus and darker" },

@@ -2259,7 +2259,7 @@ public:
         hfe::geom::screenfit::Plain* const plain = drawer ? static_cast<hfe::geom::screenfit::Plain*>(drawer->queryInterface(hfe::geom::screenfit::kPlainQuery)) : 0;
         squeeze = plain ? plain->squeeze : 1.0f;
         if (!plain || plain->on || !plain->fit || plain->fit->covers(bounds->x, bounds->x + bounds->width)) return;
-        const float by = plain->fit->shift(bounds->x, bounds->x + bounds->width);
+        const float by = s_ownMask ? 0.0f : plain->fit->shift(bounds->x, bounds->x + bounds->width);     // a part of the HUD has it: that counts from the true edges
         m_bounds.x += by;
         bounds = &m_bounds;
         if (clip) {

@@ -314,6 +314,11 @@ void templates()
     say("HUD_TEXT_OTHER", "HUD_TEXT_OTHER");
     say("{GuiIndex > 1 ? Weapon : 'none'}", "SCAR-H");
     check(of("Weapon == 'WEAPON_scar_h'") == 1.0, "a comparison has the name itself, in every language");
+    readWith([](const std::string& name) { return name.find("#PIUse#") != std::string::npos ? "E" + name.substr(name.find("#PIUse#") + 7) : name; });
+    say("#PIUse#", "E");
+    say("#PIUse#: {GuiIndex}", "E: 12");                            // a key of the player also among other words
+    say("{GuiIndex} # {Weapon}", "12 # WEAPON_scar_h");
+    check(isTextName("HUD_TEXT_1") && !isTextName("HUD TEXT_1") && !isTextName("HUDTEXT") && !isTextName(""), "what can be the name of a text");
     readWith(nullptr);
     v.weapon = "scar-h";
     say("", "");

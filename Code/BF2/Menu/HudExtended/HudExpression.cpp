@@ -93,7 +93,7 @@ std::string wordsOf(const Source& source)
 static Lexicon s_lexicon = nullptr;
 void readWith(Lexicon lexicon) { s_lexicon = lexicon; }
 
-std::string spoken(const std::string& words)
+bool isTextName(const std::string& words)
 {
     bool below = false;
     for (const char one : words)                        // such a name is letters, digits and at least one _
@@ -101,10 +101,14 @@ std::string spoken(const std::string& words)
         if (one == '_')
             below = true;
         else if (!((one >= 'A' && one <= 'Z') || (one >= 'a' && one <= 'z') || (one >= '0' && one <= '9')))
-            return words;
+            return false;
     }
-    return below && s_lexicon ? s_lexicon(words) : words;
+    return below;
 }
+
+bool hasKeys(const std::string& words) { return words.find("#PI") != std::string::npos || words.find("#GI") != std::string::npos; }
+
+std::string spoken(const std::string& words) { return s_lexicon && (isTextName(words) || hasKeys(words)) ? s_lexicon(words) : words; }
 
 const std::vector<Function>& functions()
 {
@@ -865,7 +869,8 @@ const std::string& Template::words(const Clock& clock)
         for (Part& part : m_parts)
         {
             if (!part.value)
-                m_words += part.source.kind != Source::None ? spoken(wordsOf(part.source)) : m_parts.size() == 1 ? spoken(part.words) : part.words;
+                // The name of a text of the game stands alone; a key of the player also between other words.
+                m_words += part.source.kind != Source::None ? spoken(wordsOf(part.source)) : m_parts.size() == 1 || hasKeys(part.words) ? spoken(part.words) : part.words;
             else if (part.value->wordy())
                 m_words += part.value->said(clock);
             else

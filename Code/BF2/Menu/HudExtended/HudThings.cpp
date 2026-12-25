@@ -4,6 +4,7 @@
 #include "HudExtended.h"
 #if !DEDICATED
 #include "HudValues.h"
+#include "HudRide.h"
 #include "../HudWidescreen.h"
 #include "../Ref2System.h"
 #include "../../Core/IBase.h"
@@ -68,7 +69,7 @@ struct Screen
     float                   right[3], up[3], ahead[3], at[3], perX = 1.0f, perY = 1.0f;
 } s;
 
-struct Thing { enum Kind { None, Mate, Flag, Order, Target, Contact, Mark, Missile, Nose, Way, Gun, Horizon } kind; int number; };
+struct Thing { enum Kind { None, Mate, Flag, Order, Target, Contact, Mark, Missile, Nose, Way, Gun, Horizon, Ride } kind; int number; };
 
 Thing thingNamed(const std::string& name)
 {
@@ -80,7 +81,7 @@ Thing thingNamed(const std::string& name)
         else
             word += one >= 'A' && one <= 'Z' ? static_cast<char>(one + 32) : one;
     const struct { const char* word; Thing::Kind kind; int most; } all[] = { { "mate", Thing::Mate, 5 }, { "flag", Thing::Flag, 16 }, { "order", Thing::Order, 0 }, { "target", Thing::Target, 0 }, { "contact", Thing::Contact, 8 }, { "mark", Thing::Mark, 8 },
-        { "missile", Thing::Missile, 0 }, { "nose", Thing::Nose, 0 }, { "way", Thing::Way, 0 }, { "gun", Thing::Gun, 0 }, { "horizon", Thing::Horizon, 0 } };
+        { "missile", Thing::Missile, 0 }, { "nose", Thing::Nose, 0 }, { "way", Thing::Way, 0 }, { "gun", Thing::Gun, 0 }, { "horizon", Thing::Horizon, 0 }, { "ride", Thing::Ride, 0 } };
     for (const auto& one : all)
         if (word == one.word && number <= one.most && (number > 0) == (one.most > 0 && !(one.kind == Thing::Flag && name.size() == 4)))
             return Thing{ one.kind, number };
@@ -387,11 +388,51 @@ bool stayPut(bool now)
 
 bool thingKnown(const std::string& name) { return thingNamed(name).kind != Thing::None; }
 
+// The box of the vehicle as it is seen: what of it is beside the screen or behind him does not count.
+bool rideAt(float& x, float& y, float& wide, float& high)
+{
+    Vec3 corners[8];
+    if (!s.seen || !rideCorners(corners))
+        return false;
+    const Edges edge = wholeScreen();
+    const float middle = 0.5f * (edge.left + edge.right), centre = 0.5f * (edge.top + edge.bottom);
+    float       left = 1.0e6f, right = -1.0e6f, top = 1.0e6f, foot = -1.0e6f;
+    for (const Vec3& one : corners)
+    {
+        const float way[3] = { one.x - s.at[0], one.y - s.at[1], one.z - s.at[2] };
+        const auto  along = [&](const float (&axis)[3]) { return way[0] * axis[0] + way[1] * axis[1] + way[2] * axis[2]; };
+        const float over = 1.0f / (std::max)(0.3f, along(s.ahead));
+        const float atX = middle + along(s.right) * s.perX * over * s.half, atY = centre - along(s.up) * s.perY * over * 300.0f;
+        left = (std::min)(left, atX);
+        right = (std::max)(right, atX);
+        top = (std::min)(top, atY);
+        foot = (std::max)(foot, atY);
+    }
+    const float rim = 14.0f;
+    left = (std::max)(left, edge.left + rim);
+    right = (std::min)(right, edge.right - rim);
+    top = (std::max)(top, edge.top + rim);
+    foot = (std::min)(foot, edge.bottom - rim);
+    if (right - left < 4.0f || foot - top < 4.0f)
+        return false;
+    x = 0.5f * (left + right);
+    y = 0.5f * (top + foot);
+    wide = right - left;
+    high = foot - top;
+    return true;
+}
+
 bool thingAt(meme::System*, const std::string& name, float& x, float& y, bool& ahead)
 {
     Vec3 place;
     ahead = false;
-    if (!s.seen || !placeOf(thingNamed(name), place))
+    const Thing thing = thingNamed(name);
+    if (thing.kind == Thing::Ride)
+    {
+        float wide = 0.0f, high = 0.0f;
+        return ahead = rideAt(x, y, wide, high);
+    }
+    if (!s.seen || !placeOf(thing, place))
         return false;
     const float way[3] = { place.x - s.at[0], place.y - s.at[1], place.z - s.at[2] };
     const auto  along = [&](const float (&axis)[3]) { return way[0] * axis[0] + way[1] * axis[1] + way[2] * axis[2]; };

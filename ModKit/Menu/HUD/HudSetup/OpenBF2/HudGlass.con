@@ -66,8 +66,11 @@ hudBuilder.createVariable GlWeak bool
 hudBuilder.setVariableFrom GlWeak "PlayerHealth < 0.3"
 hudBuilder.createVariable GlShare float
 hudBuilder.setVariableFrom GlShare "FriendlyTickets + EnemyTickets > 0 ? FriendlyTickets / (FriendlyTickets + EnemyTickets) : 0.5"
-hudBuilder.createVariable GlFlagNear bool
-hudBuilder.setVariableFrom GlFlagNear "CloseToAxisCP || CloseToAlliedCP || CloseToNeutralCP"
+rem the flag that he stands at: that of the others comes down first, then his own goes up / le drapeau où il est : celui des autres descend d'abord, le sien monte ensuite
+hudBuilder.createVariable GlLosing bool
+hudBuilder.setVariableFrom GlLosing "FlagSide != 1 && TimePreCPIsNeutral > 0"
+hudBuilder.createVariable GlTaken float
+hudBuilder.setVariableFrom GlTaken "FlagSide == 1 ? 1 : GlLosing ? TimePreCPIsNeutral : TimePreCPIsTaken"
 
 rem ---- colours: change these, and all of it changes / les couleurs : changez-les, tout suit ----
 hudBuilder.createColor GlWhite 0.94 0.97 1
@@ -136,75 +139,99 @@ hudBuilder.addAnimationKey Alpha 0 1
 hudBuilder.addAnimationKey Alpha 0.18 1
 hudBuilder.addAnimationKey Alpha 0.3 0
 
-rem ---- above: compass, tickets, the flag that he stands at / en haut : boussole, tickets, drapeau où il se trouve ----
-hudBuilder.createTransformNode IngameHud GlTop 0 12 330 60
+rem ---- above: the compass, and the flag that he stands at / en haut : la boussole, et le drapeau où il se trouve ----
+hudBuilder.createTransformNode IngameHud GlCompass 0 14 330 17
 hudBuilder.setNodeAnchor center top
 hudBuilder.setNodeShowIf "GlFoot && MapMinSize"
 hudBuilder.setNodeInAnimation GlDrop
 hudBuilder.setNodeOutAnimation GlGone
-hudBuilder.createTransformNode GlTop GlCompass 45 0 240 17
 hudBuilder.setNodeGlass 0.8 0.35 8 0.2
-hudBuilder.createTapeNode GlCompass GlCompassTape 8 1 224 15
-hudBuilder.setTapeNodeValue "deg(PlayerAngle)" 120 45 360
+hudBuilder.createTapeNode GlCompass GlCompassTape 8 1 314 15
+hudBuilder.setTapeNodeValue "deg(PlayerAngle)" 110 15 360
 hudBuilder.setTapeNodeStrokes 2 1
-hudBuilder.setTapeNodeNames N NE E SE S SW W NW
+hudBuilder.setTapeNodeNames "N 15 30 NE 60 75 E 105 120 SE 150 165 S 195 210 SW 240 255 W 285 300 NW 330 345"
 hudBuilder.setTapeNodeFont fonts/RobotoCondensed-SemiBold.ttf 10
 hudBuilder.setNodeTint GlWhite
-hudBuilder.createPanelNode GlTop GlCompassMark 164 17 2 4 0
+hudBuilder.createPanelNode GlCompass GlCompassMark 164 18 2 4 0
 hudBuilder.setNodeTint GlFriend
-hudBuilder.createTransformNode GlTop GlBoxUs 0 0 42 17
-hudBuilder.setNodeGlass 0.8 0.4 3 0.2
-hudBuilder.createTextNode GlBoxUs GlTicketsUs 0 0 42 17
-hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:15 0
-hudBuilder.setTextNodeText "{FriendlyTickets}"
-hudBuilder.setTextNodeRoll 0.4
-hudBuilder.setNodeTint GlFriend
-hudBuilder.createTransformNode GlTop GlBoxThem 288 0 42 17
-hudBuilder.setNodeGlass 0.8 0.4 3 0.2
-hudBuilder.createTextNode GlBoxThem GlTicketsThem 0 0 42 17
-hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:15 0
-hudBuilder.setTextNodeText "{EnemyTickets}"
-hudBuilder.setTextNodeRoll 0.4
-hudBuilder.setNodeTint GlEnemy
-hudBuilder.createPanelNode GlTop GlShareUs 45 22 120 2 0
-hudBuilder.setNodeValue Width "238 * GlShare"
-hudBuilder.setNodeEase Width 0.6 out
-hudBuilder.setNodeTint GlFriend
-hudBuilder.createPanelNode GlTop GlShareThem 165 22 120 2 0
-hudBuilder.setNodeValue X "47 + 238 * GlShare"
-hudBuilder.setNodeEase X 0.6 out
-hudBuilder.setNodeValue Width "238 * (1 - GlShare)"
-hudBuilder.setNodeEase Width 0.6 out
-hudBuilder.setNodeTint GlEnemy
 
-hudBuilder.createTransformNode IngameHud GlTake 0 44 170 22
+hudBuilder.createTransformNode IngameHud GlTake 0 42 190 22
 hudBuilder.setNodeAnchor center top
-hudBuilder.setNodeShowIf "GlFoot && GlFlagNear && MapMinSize"
+hudBuilder.setNodeShowIf "GlFoot && FlagSide >= 0 && MapMinSize"
 hudBuilder.setNodeInAnimation GlDrop
 hudBuilder.setNodeOutAnimation GlGone
 hudBuilder.setNodeGlass 0.9 0.4 3 0.2
 hudBuilder.createRingNode GlTake GlTakeRing 13 11 6 2
-hudBuilder.setRingNodeValue "CloseToAlliedCP ? 1 : CloseToAxisCP ? TimePreCPIsNeutral : TimePreCPIsTaken"
+hudBuilder.setRingNodeValue "GlTaken"
 hudBuilder.setRingNodeBack GlQuiet
 hudBuilder.setNodeEase Value 0.2
-hudBuilder.setNodeTint GlFriend
-hudBuilder.createTextNode GlTake GlTakeText 26 4 140 16
+hudBuilder.setNodeValue Color "GlLosing ? GlEnemy : GlFriend"
+hudBuilder.createTextNode GlTake GlTakeText 26 4 110 16
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 2
-hudBuilder.setTextNodeText "{CloseToAlliedCP ? (GlFr ? 'DRAPEAU TENU' : 'FLAG HELD') : CloseToAxisCP ? (GlFr ? 'NEUTRALISATION' : 'NEUTRALISING') : (GlFr ? 'PRISE DU DRAPEAU' : 'TAKING THE FLAG')}"
+hudBuilder.setTextNodeText "{FlagSide == 1 ? (GlFr ? 'DRAPEAU TENU  ' : 'FLAG HELD  ') : GlLosing ? (GlFr ? 'NEUTRALISATION  ' : 'NEUTRALISING  ') : (GlFr ? 'PRISE DE  ' : 'TAKING  ')}{FlagLetter}"
 hudBuilder.setNodeTint GlWhite
+hudBuilder.createTextNode GlTake GlTakeMen 110 5 72 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:10 1
+hudBuilder.setTextNodeText "{FlagMen} {GlFr ? 'des nôtres' : 'of ours'}"
+hudBuilder.setNodeShowIf "FlagMen > 1"
+hudBuilder.setNodeColor 0.94 0.97 1 0.7
+hudBuilder.createPanelNode GlTake GlTakeLine 0 20.6 190 1.4 0
+hudBuilder.setNodeValue Width "190 * GlTaken"
+hudBuilder.setNodeEase Width 0.2
+hudBuilder.setNodeValue Color "GlLosing ? GlEnemy : GlFriend"
 
-rem ---- the flags in a row, under the tickets / les drapeaux en rang, sous les tickets ----
-hudBuilder.beginModel GlFlagDot Width=13 Height=13
-hudBuilder.createPanelNode $Name ${Name}Fill 3 3 7 7 1
+rem ---- left below, over the map: the tickets, and the flags with their letters / en bas à gauche, au-dessus de la carte : les tickets, et les drapeaux avec leur lettre ----
+hudBuilder.createTransformNode IngameHud GlTickets 26 165 136 17
+hudBuilder.setNodeAnchor left bottom
+hudBuilder.setNodeShowIf "GlHere && MapMinSize"
+hudBuilder.setNodeInAnimation GlRise
+hudBuilder.setNodeOutAnimation GlGone
+hudBuilder.createTextNode GlTickets GlTicketsUs 1 0 36 17
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:15 2
+hudBuilder.setTextNodeText "{FriendlyTickets}"
+hudBuilder.setTextNodeRoll 0.4
+hudBuilder.setNodeTint GlFriend
+hudBuilder.createTextNode GlTickets GlTicketsThem 99 0 36 17
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:15 1
+hudBuilder.setTextNodeText "{EnemyTickets}"
+hudBuilder.setTextNodeRoll 0.4
+hudBuilder.setNodeTint GlEnemy
+hudBuilder.createPanelNode GlTickets GlShareUs 39 8 58 2 0
+hudBuilder.setNodeValue Width "57 * GlShare"
+hudBuilder.setNodeEase Width 0.6 out
+hudBuilder.setNodeTint GlFriend
+hudBuilder.createPanelNode GlTickets GlShareThem 39 8 58 2 0
+hudBuilder.setNodeValue X "40 + 57 * GlShare"
+hudBuilder.setNodeEase X 0.6 out
+hudBuilder.setNodeValue Width "57 * (1 - GlShare)"
+hudBuilder.setNodeEase Width 0.6 out
+hudBuilder.setNodeTint GlEnemy
+
+hudBuilder.beginModel GlFlagDot Width=17 Height=17
+hudBuilder.createPanelNode $Name ${Name}Fill 3 3 11 11 0
 hudBuilder.setNodeRotation 45
-hudBuilder.setNodeValue Color "${Item}Side == 1 ? GlFriend : ${Item}Side == 2 ? GlEnemy : GlQuiet"
+hudBuilder.setNodeValue Color "${Item}Side == 1 ? GlFriend : ${Item}Side == 2 ? GlEnemy : GlWhite"
 hudBuilder.setNodeEase Color 0.4
+hudBuilder.setNodeValue Alpha "0.3"
+hudBuilder.createFrameNode $Name ${Name}Edge 3 3 11 11 11 1
+hudBuilder.setNodeRotation 45
+hudBuilder.setNodeValue Color "${Item}Side == 1 ? GlFriend : ${Item}Side == 2 ? GlEnemy : GlWhite"
+hudBuilder.setNodeEase Color 0.4
+hudBuilder.createTextNode $Name ${Name}Letter 0 2.5 17 12
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:9 0
+hudBuilder.setTextNodeText "{${Item}Letter}"
+hudBuilder.setNodeTint GlWhite
+hudBuilder.createRingNode $Name ${Name}Ring 8.5 8.5 9.6 1.3
+hudBuilder.setRingNodeValue "GlTaken"
+hudBuilder.setNodeShowIf "${Item}Here"
+hudBuilder.setNodeValue Color "GlLosing ? GlEnemy : GlFriend"
 hudBuilder.endModel
-hudBuilder.createRepeatNode GlTop GlFlagRow GlFlagDot Flags 12
-hudBuilder.setNodeLayout row 1
-hudBuilder.setNodeValue X "165 - 7 * max(1, FriendlyCPs + EnemyCPs)"
-hudBuilder.setNodeValue Y "28"
-hudBuilder.setNodeShowIf "!GlFlagNear"
+hudBuilder.createRepeatNode IngameHud GlFlagRow GlFlagDot Flags 12
+hudBuilder.setNodeAnchor left bottom
+hudBuilder.setNodeLayout row 3
+hudBuilder.setNodeValue X "26"
+hudBuilder.setNodeValue Y "185"
+hudBuilder.setNodeShowIf "GlHere && MapMinSize"
 
 rem ---- left above: who has killed whom, what the game says, the chat / en haut à gauche : qui a tué qui, ce que dit le jeu, la discussion ----
 rem The list of Battlefield 2 (HudElementsChat.con) with sharp letters / la liste de Battlefield 2 en lettres nettes
@@ -234,7 +261,7 @@ hudBuilder.setNodeTint GlWhite
 rem a mod that has no picture for it: its name / un mod sans image pour elle : son nom
 hudBuilder.createTextNode $Name ${Name}Name 98 1 60 14
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 0
-hudBuilder.setTextNodeText "{${Item}Weapon}"
+hudBuilder.setTextNodeText "{${Item}Weapon == '' && ${Item}Who == '' ? (GlFr ? 'est mort' : 'died') : ${Item}Weapon}"
 hudBuilder.setNodeShowIf "${Item}Icon == ''"
 hudBuilder.setNodeTint GlWhite
 hudBuilder.createPanelNode $Name ${Name}Vehicle 121 1 14 13 0
@@ -431,29 +458,110 @@ hudBuilder.setNodeShowIf "AlertGravity == 90"
 hudBuilder.setNodeValue Color "blink(0.7 - 0.55 * MissileNear) ? AlertColor : GlWhite"
 
 rem ---- he has killed one of them / il en a abattu un ----
-hudBuilder.createTransformNode IngameHud GlKill 0 72 240 62
+hudBuilder.createTransformNode IngameHud GlKill 0 78 240 88
 hudBuilder.setNodeAnchor center middle
 hudBuilder.setNodeLayout column 0
-hudBuilder.setNodeShowIf "GlHere && since(KillMade) < 2.4"
+hudBuilder.setNodeShowIf "GlHere && (since(KillMade) < 2.4 || since(Scored) < 2.4)"
 hudBuilder.setNodeInAnimation GlRise
 hudBuilder.setNodeOutAnimation GlGone
+hudBuilder.createTextNode GlKill GlPoints 0 0 240 28
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:26 0
+hudBuilder.setTextNodeText "+{ScoreGain}"
+hudBuilder.setTextNodeRoll 0.25
+hudBuilder.setNodeShowIf "since(Scored) < 2.4"
+hudBuilder.playAnimationOn GlTick Scored
+hudBuilder.setNodeTint GlWhite
 hudBuilder.createTextNode GlKill GlKillWord 0 0 240 18
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:16 0
 hudBuilder.setTextNodeText "{GlFr ? 'ENNEMI ABATTU' : 'ENEMY DOWN'}"
+hudBuilder.setNodeShowIf "since(KillMade) < 2.4"
 hudBuilder.setNodeTint GlWhite
 hudBuilder.createTextNode GlKill GlKillWhom 0 0 240 15
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 0
 hudBuilder.setTextNodeText "{KillName}"
+hudBuilder.setNodeShowIf "since(KillMade) < 2.4"
 hudBuilder.setNodeTint GlEnemy
 hudBuilder.createTextNode GlKill GlKillHead 0 0 240 14
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 0
 hudBuilder.setTextNodeText "{GlFr ? 'TIR À LA TÊTE' : 'HEADSHOT'}"
-hudBuilder.setNodeShowIf "KillHead"
+hudBuilder.setNodeShowIf "KillHead && since(KillMade) < 2.4"
 hudBuilder.setNodeTint GlWarn
 hudBuilder.createTextNode GlKill GlKillCount 0 0 240 14
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:11 0
 hudBuilder.setTextNodeText "{GlFr ? 'sans mourir : ' : 'without dying: '}{KillsMade:%d}"
-hudBuilder.setNodeShowIf "KillsMade > 1"
+hudBuilder.setNodeShowIf "KillsMade > 1 && since(KillMade) < 2.4"
+hudBuilder.setNodeTint GlWhite
+
+rem ---- in the world: the flags. Those of the game stand back / dans le monde : les drapeaux. Ceux du jeu s'effacent ----
+hudBuilder.setNametagShowIf flags "!GlOn"
+hudBuilder.beginModel GlSign Width=30 Height=44
+hudBuilder.createPanelNode $Name ${Name}Fill 8 8 14 14 0
+hudBuilder.setNodeRotation 45
+hudBuilder.setNodeValue Color "${Item}Side == 1 ? GlFriend : ${Item}Side == 2 ? GlEnemy : GlWhite"
+hudBuilder.setNodeEase Color 0.4
+hudBuilder.setNodeValue Alpha "0.3"
+hudBuilder.createFrameNode $Name ${Name}Edge 8 8 14 14 14 1.2
+hudBuilder.setNodeRotation 45
+hudBuilder.setNodeValue Color "${Item}Side == 1 ? GlFriend : ${Item}Side == 2 ? GlEnemy : GlWhite"
+hudBuilder.setNodeEase Color 0.4
+hudBuilder.createTextNode $Name ${Name}Letter 0 7.5 30 15
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 0
+hudBuilder.setTextNodeText "{${Item}Letter}"
+hudBuilder.setNodeTint GlWhite
+hudBuilder.createRingNode $Name ${Name}Ring 15 15 13 1.6
+hudBuilder.setRingNodeValue "GlTaken"
+hudBuilder.setRingNodeBack GlQuiet
+hudBuilder.setNodeShowIf "${Item}Here"
+hudBuilder.setNodeValue Color "GlLosing ? GlEnemy : GlFriend"
+hudBuilder.createTextNode $Name ${Name}Far -20 30 70 13
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:10 0
+hudBuilder.setTextNodeText "{${Item}Distance:%d} m"
+hudBuilder.setNodeTint GlWhite
+hudBuilder.setActiveObject IngameHud $Name
+hudBuilder.setNodeAnchorTo ${Item} 0
+hudBuilder.setNodeValue Alpha "clamp(1.2 - ${Item}Distance / 1000, 0.35, 1) * (WeaponZoomed ? 0.4 : 1)"
+hudBuilder.endModel
+hudBuilder.createRepeatNode IngameHud GlSigns GlSign Flags 16
+hudBuilder.setNodeLayout none
+hudBuilder.setNodeShowIf "GlOn && WorldSignsShow && PlayerAlive && MapMinSize && !ScoreboardShow"
+
+rem ---- the vehicle that he can take, and the key for it / le véhicule qu'il peut prendre, et la touche pour cela ----
+hudBuilder.createTransformNode IngameHud GlRide 0 0 100 60
+hudBuilder.setNodeAnchorTo Ride 0
+hudBuilder.setNodeValue Width "RideWidth"
+hudBuilder.setNodeValue Height "RideHeight"
+rem so near that it fills the screen: the line below says enough / si près qu'il remplit l'écran : la ligne du dessous suffit
+hudBuilder.setNodeShowIf "GlFoot && RideShow && RideWidth < 420 && MapMinSize && !WeaponZoomed"
+hudBuilder.setNodeInTime 0.2
+hudBuilder.setNodeOutTime 0.25
+hudBuilder.addNodeAlphaShowEffect
+hudBuilder.createFrameNode GlRide GlRideCorners 0 0 100 60 12 1.4
+hudBuilder.setNodeValue Width "RideWidth"
+hudBuilder.setNodeValue Height "RideHeight"
+hudBuilder.setNodeTint GlFriend
+hudBuilder.createTextNode GlRide GlRideName 2 -17 120 15
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 2
+hudBuilder.setTextNodeText "{RideName}"
+hudBuilder.setNodeTint GlFriend
+hudBuilder.createTextNode GlRide GlRideFree 0 -16 90 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:10 1
+hudBuilder.setTextNodeText "{RideFree} {GlFr ? (RideFree > 1 ? 'places libres' : 'place libre') : (RideFree > 1 ? 'free seats' : 'free seat')}"
+hudBuilder.setNodeValue X "max(60, RideWidth - 92)"
+hudBuilder.setNodeTint GlWhite
+
+hudBuilder.createTransformNode IngameHud GlInvite 0 186 220 20
+hudBuilder.setNodeAnchor center middle
+hudBuilder.setNodeShowIf "GlFoot && RideReady && MapMinSize"
+hudBuilder.setNodeInAnimation GlRise
+hudBuilder.setNodeOutAnimation GlGone
+hudBuilder.setNodeGlass 0.9 0.4 3 0.2
+hudBuilder.createTextNode GlInvite GlInviteKey 4 3 48 15
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:13 1
+hudBuilder.setTextNodeText "#PIUse#"
+hudBuilder.setNodeTint GlWarn
+hudBuilder.createTextNode GlInvite GlInviteWords 62 3.5 154 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 2
+hudBuilder.setTextNodeText "{GlFr ? 'Monter dans : ' : 'Get into: '}{RideName}"
 hudBuilder.setNodeTint GlWhite
 
 rem ---- in the world: marks of the squad, contacts of the radar, the missile / dans le monde : repères, contacts du radar, missile ----
@@ -530,7 +638,8 @@ hudBuilder.endModel
 hudBuilder.createRepeatNode IngameHud GlWays GlWay Visions
 hudBuilder.setNodeLayout row 3
 hudBuilder.setNodeAnchor center bottom
-hudBuilder.setNodeValue Y "30"
+hudBuilder.setNodeValue Y "30 + GlRoom"
+hudBuilder.setNodeEase Y 0.25
 hudBuilder.setNodeShowIf "GlHere && VisionShow && !VisionWheel && (InVehicle || since(VisionChanged) < 4 || VisionMode > 0)"
 hudBuilder.setNodeInAnimation GlRise
 hudBuilder.setNodeOutAnimation GlGone
@@ -540,6 +649,8 @@ hudBuilder.setNodeAnchor center middle
 hudBuilder.setNodeShowIf "GlOn && VisionWheel"
 hudBuilder.createTextNode IngameHud GlBattery 0 52 240 14
 hudBuilder.setNodeAnchor center bottom
+hudBuilder.setNodeValue Y "52 + GlRoom"
+hudBuilder.setNodeEase Y 0.25
 hudBuilder.setNodeShowIf "GlHere && VisionMode > 0"
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:11 0
 hudBuilder.setTextNodeText "{GlFr ? 'BATTERIE' : 'BATTERY'} {VisionBattery:%d} %"

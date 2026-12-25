@@ -26,6 +26,7 @@ const Known kGame[] = {
     { "Hurt", "he loses health" },
     { "Healed", "he gets some back" },
     { "Hit", "he hits somebody" },
+    { "Scored", "he gets points: ScoreGain" },
     { "KillMade", "he kills somebody of the other side: KillName" },
     { "Fired", "his weapon fires" },
     { "Emptied", "the last round of the magazine is gone" },

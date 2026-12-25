@@ -120,6 +120,8 @@ std::string wordsOf(const Source& source);          // of a Text or a WideText, 
 typedef std::string (*Lexicon)(const std::string& name);
 void        readWith(Lexicon lexicon);
 std::string spoken(const std::string& words);
+bool        isTextName(const std::string& words);       // it can be the name of a text of the game: letters, digits and at least one _
+bool        hasKeys(const std::string& words);          // #PIUse# is in it, the key of the player for that
 
 } // namespace extended
 } // namespace hud

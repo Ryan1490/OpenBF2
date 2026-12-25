@@ -4,6 +4,7 @@
 #include "HudValues.h"
 #if !DEDICATED
 #include "HudBook.h"
+#include "HudRide.h"
 #include "../BF2HudManager.h"
 
 #include "../../Core/IBase.h"
@@ -15,10 +16,12 @@
 #include "../../Game/Command/CommandEngine.h"
 #include "../../Game/Cameras/CameraEngine.h"
 #include "../../Game/Objects/GameLogicComp/AbilityRadarDisplay.h"
+#include "../../Game/SingletonServer.h"
 #include "../../Game/Squads/SquadEngine.h"
 #include "../../Game/Vision/VisionEngine.h"
 #include "../../Game/GameClient/GunTurn.h"
 #include "../../Game/HudInformationLayer.h"
+#include "../../Scene/Object/PlayerScoreData.h"
 #include "../../Game/GameLogic/ScoreSystem/ScoreManager.h"
 #include "../../Game/GameLogic/ScoreSystem/TeamScore.h"
 #include "../../Game/IGameLogic.h"
@@ -138,6 +141,17 @@ const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16, kContacts = 8, kMar
     ONE(bool, QuestionShow, "the game asks him something in the list of messages: whether he wants to lead, whether somebody may join")    \
     ONE(int, KillsMade, "how many of the other side he has killed since he came into the game")                                      \
     ONE(bool, KillHead, "the last one of them was hit in the head: only where the server tells him of his hits")                     \
+    ONE(int, FlagSide, "whose the flag is where he stands: 0 nobody's, 1 his side's, 2 the other's; -1: he stands at none")           \
+    ONE(int, FlagMen, "men of his side, himself too, at the flag where he stands; 0 elsewhere")                                      \
+    ONE(bool, RideShow, "he stands at a vehicle with a free seat that he can take, or looks at one within 40 m: setNodeAnchorTo Ride")    \
+    ONE(bool, RideReady, "he is near enough to get in")                                                                              \
+    ONE(int, RideFree, "its free seats")                                                                                             \
+    ONE(float, RideDistance, "metres to it")                                                                                         \
+    ONE(float, RideWidth, "how wide it is on the screen, in units of the HUD")                                                       \
+    ONE(float, RideHeight, "and how high")                                                                                           \
+    ONE(int, ScoreNow, "his points in this round")                                                                                   \
+    ONE(int, ScoreGain, "the last ones that he got; what comes within a second is one")                                              \
+    ONE(bool, WorldSignsShow, "he has the flags, orders and names that the game draws into the world turned on")                      \
     ONE(bool, AlertShow, "there is a warning of addAlert")                                                                           \
     ONE(int, AlertGravity, "how grave the one is that is shown")                                                                     \
     ONE(int, AlertColor, "its colour, for setNodeValue Color")                                                                       \
@@ -152,6 +166,11 @@ struct New
     std::string keptLanguage = "english";
     const char* WatchedName = "";
     const char* KillName = "";
+    const char* FlagLetter = "";
+    const wchar_t* FlagName = L"";
+    const wchar_t* RideName = L"";
+    std::wstring   keptRide;
+    std::string    keptRideKey;
     const char* Language = "english";
     const char* AlertText = "";
     const char* ScreenCamera = "";
@@ -181,12 +200,13 @@ struct New
     } weapon[kWeapons];
     struct Flag
     {
-        bool           there = false;
+        bool           there = false, here = false;
         int            side = 0;
         float          distance = 0.0f, bearing = 0.0f;
         world::IObject* of = nullptr;
         std::wstring   kept;
         const wchar_t* name = L"";
+        const char*    letter = "";
     } flag[kFlags];
     struct Contact
     {
@@ -268,7 +288,8 @@ HudInformationLayer*               s_layer = nullptr;
 struct Last                                     // what the picture before has shown, to see what has happened
 {
     bool               known = false, alive = false, reloading = false, zoomed = false, inVehicle = false, flag = false, supplies = false, lock = false;
-    int                rounds = -1, seat = 0, status = -1;
+    int                rounds = -1, seat = 0, status = -1, score = 0;
+    double             scored = -10.0;
     float              health = 0.0f, armour = 0.0f, hit = 0.0f, flags = 0.0f;
     const void*        weapon = nullptr;
     const void*        vehicle = nullptr;
@@ -382,21 +403,51 @@ std::wstring translated(const std::string& key)
     return key.empty() ? std::wstring() : hudManager ? hudManager->getLocalizedString(key) : std::wstring(key.begin(), key.end());
 }
 
-// Asked for in each picture: what has been found once is kept as long as this HUD.
-std::map<std::string, std::string> s_spoken;
-std::string inHisLanguage(const std::string& name)
+// Asked for in each picture: what has been found once is kept as long as this HUD; what has a key of the player in it, as #PIUse#, for a second.
+std::map<std::string, std::string> s_spoken, s_keyed;
+double                             s_keyedAt = 0.0;
+std::string narrowed(const std::wstring& words)
 {
-    const auto there = s_spoken.find(name);
-    if (there != s_spoken.end())
-        return there->second;
-    const std::wstring   found = translated(name);
-    const wchar_t* const at = found.c_str();
+    const wchar_t* const at = words.c_str();
     Source               source;
     source.kind = Source::WideText;
     source.at = &at;
-    if (s_spoken.size() > 500)                          // a mod that writes numbers into its names
-        s_spoken.clear();
-    return s_spoken[name] = wordsOf(source);
+    return wordsOf(source);
+}
+
+// #PIUse# is the key that the player has for that, as in the texts of the game.
+std::string withKeys(std::string text)
+{
+    for (size_t from = text.find('#'); from != std::string::npos && hudManager; from = text.find('#', from))
+    {
+        const size_t      to = text.find('#', from + 1);
+        const std::string token = to == std::string::npos ? std::string() : text.substr(from, to - from + 1);
+        if (token.compare(0, 3, "#PI") != 0 && token.compare(0, 3, "#GI") != 0)
+        {
+            ++from;
+            continue;
+        }
+        const std::string key = narrowed(hudManager->replaceWideInputKeys(std::wstring(token.begin(), token.end())));
+        text.replace(from, token.size(), key);
+        from += key.size();
+    }
+    return text;
+}
+
+std::string inHisLanguage(const std::string& name)
+{
+    for (const auto* const all : { &s_spoken, &s_keyed })
+    {
+        const auto there = all->find(name);
+        if (there != all->end())
+            return there->second;
+    }
+    const std::string found = isTextName(name) ? narrowed(translated(name)) : name;
+    const bool        keys = hasKeys(found);
+    std::map<std::string, std::string>& all = keys ? s_keyed : s_spoken;
+    if (all.size() > 500)                               // a mod that writes numbers into its names
+        all.clear();
+    return all[name] = keys ? withKeys(found) : found;
 }
 
 // What he carries, or what his seat fires: in the order of the keys.
@@ -433,11 +484,34 @@ void readWeapons(world::IPlayerControlObject* control)
     }
 }
 
+// Of one side, within the circle of a flag. Only ever asked about his own.
+int menAt(world::IObject& flag, int team)
+{
+    world::IControlPointTemplate* const made = static_cast<world::IControlPointTemplate*>(flag.getTemplate()->queryInterface(world::IID_IControlPointTemplate));
+    const float                         round = made ? made->getRadius() : 0.0f;
+    const Vec3&                         at = flag.getAbsolutePosition();
+    int                                 out = 0;
+    if (world::playerManager)
+        for (world::IPlayer* const one : world::playerManager->getPlayers())
+            if (world::IObject* const seat = one && one->getTeam() == team && one->getIsAlive() && !one->getIsManDown() ? one->getVehicle() : nullptr)
+            {
+                const Vec3& there = seat->getAbsolutePosition();
+                out += (there.x - at.x) * (there.x - at.x) + (there.y - at.y) * (there.y - at.y) + (there.z - at.z) * (there.z - at.z) <= round * round ? 1 : 0;
+            }
+    return out;
+}
+
 // The flags of the level in its own order, with what everybody sees on the map: where they are and whose.
 void readFlags(world::IPlayer* self, world::IObject* from)
 {
+    static const char* const kLetters[kFlags] = { "A", "B", "C", "D", "E", "F", "G", "H", "I", "J", "K", "L", "M", "N", "O", "P" };
     const std::map<unsigned int, world::IObject*>* const points = gameLogic ? gameLogic->getControlPointMap() : nullptr;
+    world::IObject* const here = s_layer ? s_layer->controlPointHere() : nullptr;
     int count = 0;
+    s_new.FlagLetter = "";
+    s_new.FlagName = L"";
+    s_new.FlagMen = 0;
+    s_new.FlagSide = -1;
     if (points && self)
         for (const auto& one : *points)
         {
@@ -453,14 +527,23 @@ void readFlags(world::IPlayer* self, world::IObject* from)
                 flag.name = flag.kept.c_str();
             }
             flag.there = true;
+            flag.here = one.second == here;
+            flag.letter = kLetters[count - 1];
             const int team = point->getTeam();
             flag.side = team != 1 && team != 2 ? 0 : team == self->getTeam() ? 1 : 2;
+            if (flag.here)
+            {
+                s_new.FlagLetter = flag.letter;
+                s_new.FlagName = flag.name;
+                s_new.FlagMen = menAt(*one.second, self->getTeam());
+                s_new.FlagSide = flag.side;
+            }
             if (from)
                 wayTo(one.second->getAbsolutePosition(), from->getAbsolutePosition(), flag.distance, flag.bearing);
         }
     for (; count < kFlags; ++count)
     {
-        s_new.flag[count].there = false;
+        s_new.flag[count].there = s_new.flag[count].here = false;
         s_new.flag[count].of = nullptr;
     }
 }
@@ -619,7 +702,7 @@ void readSeats(world::IPlayer& self, world::IPlayerControlObject* root)
             seat.taken = who != nullptr;
             seat.mine = who == &self;
             // Whoever sits in his vehicle is of his side; and if not, his name is nobody's business.
-            const std::string name = who && who->getTeam() == self.getTeam() ? who->getName() : std::string();
+            const std::string name = who && who->getTeam() == self.getTeam() ? plainName(*who) : std::string();
             if (seat.kept != name)
                 seat.kept = name;
             seat.name = seat.kept.c_str();
@@ -630,6 +713,25 @@ void readSeats(world::IPlayer& self, world::IPlayerControlObject* root)
         seat.there = seat.taken = seat.mine = false;
         seat.name = "";
     }
+}
+
+// The vehicle that he could take. He has to be on foot and to look through his own eyes.
+void readRide(world::IPlayer* onFoot, double now)
+{
+    const Ride& ride = rideOf(onFoot, now);
+    s_new.RideShow = ride.there;
+    s_new.RideReady = ride.ready;
+    s_new.RideFree = ride.free;
+    s_new.RideDistance = ride.distance;
+    if (s_new.keptRideKey != ride.name)
+    {
+        s_new.keptRideKey = ride.name;
+        s_new.keptRide = translated(ride.name);
+        s_new.RideName = s_new.keptRide.c_str();
+    }
+    float x = 0.0f, y = 0.0f;
+    if (!ride.there || !rideAt(x, y, s_new.RideWidth, s_new.RideHeight))
+        s_new.RideWidth = s_new.RideHeight = 0.0f;
 }
 
 } // anonymous namespace
@@ -662,6 +764,9 @@ void beginValues(HudInformationLayer& layer)
     four("ScreenCamera", &s_new.ScreenCamera, "the camera that the screen before him shows");
     four("WatchedName", &s_new.WatchedName, "the name of the one through whose eyes he looks");
     four("KillName", &s_new.KillName, "whom he has killed last");
+    four("FlagLetter", &s_new.FlagLetter, "the letter of the flag where he stands; nothing elsewhere");
+    five("FlagName", &s_new.FlagName, "its name");
+    five("RideName", &s_new.RideName, "the name of the vehicle that he can take");
     four("Language", &s_new.Language, "the language of the player in small letters, english or french for example: for words that a HUD has itself");
     for (int i = 0; i < kMates; ++i)
     {
@@ -751,6 +856,8 @@ void beginValues(HudInformationLayer& layer)
         three(name + "Distance", &flag.distance, "metres to it");
         three(name + "Bearing", &flag.bearing, "degrees to it: 0 before you, 90 to the right");
         five(name + "Name", &flag.name, "its name");
+        four(name + "Letter", &flag.letter, "A, B, C, in the order of the level");
+        one(name + "Here", &flag.here, "he stands at it");
     }
 }
 
@@ -801,7 +908,12 @@ void endValues()
     s_layer = nullptr;
     readWith(nullptr);
     s_spoken.clear();
+    s_keyed.clear();
     forgetKills();
+    forgetRide();
+    s_new.keptRideKey.clear();
+    s_new.keptRide.clear();
+    s_new.RideName = L"";
     s_wheel = false;
     for (const auto& one : s_held)
         if (one.second->ours)
@@ -849,11 +961,11 @@ void killTold(world::IPlayer* killer, world::IPlayer& victim, const std::string&
     one.weapon = translated(weapon);
     one.icon = picture;
     one.vehicle = vehicle;
-    if (killer)
+    if (killer && killer != &victim)
     {
         one.who = plainName(*killer);
         one.whoTeam = killer->getTeam();
-        one.mine = own == killer && killer != &victim;
+        one.mine = own == killer;
         if (one.mine && one.whoTeam != one.whomTeam)
         {
             ++s_killsMade;
@@ -1044,7 +1156,15 @@ void readValues(float delta, const Clock& clock, Events& events)
     s_new.PlayerAlive = alive;
     s_new.PlayerDown = self->getIsManDown();
     s_new.SpawnTime = alive ? 0.0f : (std::max)(0.0f, self->getTimeToSpawn());
+    if (clock.now - s_keyedAt > 1.0 || clock.now < s_keyedAt)       // he can have changed them
+    {
+        s_keyed.clear();
+        s_keyedAt = clock.now;
+    }
     s_new.PlayerPing = static_cast<int>(self->getPing());
+    const world::PlayerScoreData* const points = self->getScoreData();
+    s_new.ScoreNow = points ? points->m_score : 0;
+    s_new.WorldSignsShow = SingletonServer::m_iNametagManager && SingletonServer::m_iNametagManager->get3dMapOn();
     if (world::scoreManager)
     {
         world::IScoreManager* const scores = static_cast<world::IScoreManager*>(world::scoreManager);
@@ -1101,6 +1221,7 @@ void readValues(float delta, const Clock& clock, Events& events)
     readSeats(*self, rides ? seatOf(root) : nullptr);
     readMates(*self, root);
     readFlags(self, root);
+    readRide(alive && !rides && self == world::playerManager->getLocalHumanPlayer() ? self : nullptr, clock.now);
     readWeapons(alive ? seatOf(seat) : nullptr);
 
     // the weapon
@@ -1179,6 +1300,12 @@ void readValues(float delta, const Clock& clock, Events& events)
         }
         if (hit > s_last.hit + 0.05f)
             raise("Hit");
+        if (s_new.ScoreNow > s_last.score)
+        {
+            s_new.ScoreGain = s_new.ScoreNow - s_last.score + (clock.now - s_last.scored < 1.0 && clock.now >= s_last.scored ? s_new.ScoreGain : 0);
+            s_last.scored = clock.now;
+            raise("Scored");
+        }
         if (flags > s_last.flags)
             raise("FlagTaken");
         else if (flags < s_last.flags)
@@ -1186,6 +1313,7 @@ void readValues(float delta, const Clock& clock, Events& events)
     }
     s_last.known = true;
     s_last.alive = alive;
+    s_last.score = s_new.ScoreNow;
     s_last.health = health;
     s_last.armour = armour;
     s_last.hit = hit;
@@ -1333,7 +1461,7 @@ bool valueNamed(const std::string& name, Value& out)
     return out.at != nullptr;
 }
 
-std::string shown(const Value& value)
+std::string plain(const Value& value)
 {
     Source source;
     source.at = value.at;
@@ -1342,10 +1470,12 @@ std::string shown(const Value& value)
     case 'b': return *static_cast<const bool*>(value.at) ? "1" : "0";
     case 'i': return std::to_string(*static_cast<const int*>(value.at));
     case 'f': return formatted(*static_cast<const float*>(value.at), 'f', 0, 3, false, false);
-    case 's': source.kind = Source::Text; return "\"" + wordsOf(source) + "\"";
-    default: source.kind = Source::WideText; return "\"" + wordsOf(source) + "\"";
+    case 's': source.kind = Source::Text; return wordsOf(source);
+    default: source.kind = Source::WideText; return wordsOf(source);
     }
 }
+
+std::string shown(const Value& value) { return value.type == 's' || value.type == 'w' ? "\"" + plain(value) + "\"" : plain(value); }
 
 bool holdValue(const std::string& name, const std::string& value)
 {

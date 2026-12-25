@@ -30,6 +30,8 @@
 #include "../Sound/BfSound.h"
 #include "MinimapTexture.h"
 #include "OwnSpawnPage.h"
+#include "HudExtended/HudExtended.h"
+#include "HudExtended/HudValues.h"
 #include <cstring>
 #include <utility>
 
@@ -184,11 +186,13 @@ void BF2HudManager::handleGameEvent(unsigned int id, EventNode*, void* data)
             }
         }
         if (static_cast<const unsigned char*>(data)[4]) {
+            extended::killTold(player, *player, std::string(), std::string(), false);              // [CHOSEN, not recovered] docs/hud-extended.md, the list Kills
             // MSVC evaluates the by-value replacement name before localization.
             // Each inner callee owns/destroys its argument before the next call.
-            addTeamChat(replaceWideTokenFromString(
-                replaceWideInputKeys(getLocalizedString("HUD_HUD_KILLEDBY_MYSELF")),
-                "#PLAYERNAME#", std::string(player->getName().c_str())), nullptr, team);
+            if (extended::killsAsText())                                                           // [CHOSEN, not recovered]
+                addTeamChat(replaceWideTokenFromString(
+                    replaceWideInputKeys(getLocalizedString("HUD_HUD_KILLEDBY_MYSELF")),
+                    "#PLAYERNAME#", std::string(player->getName().c_str())), nullptr, team);
         }
         m_field2ec = -1;
     } else if (id == 6) {
