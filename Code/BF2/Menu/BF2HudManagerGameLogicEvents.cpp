@@ -52,12 +52,16 @@ static bool killToHud(world::IPlayer* killer, world::IPlayer& victim, const std:
         if (auto* const component = weapon->queryComponent(world::IID_IWeaponHudCompTemplate))
         {
             auto* const hud = static_cast<world::WeaponHudCompTemplate*>(component);
-            picture = hud->getWeaponIcon().empty() ? hud->getSelectIcon() : hud->getWeaponIcon();
+            for (const std::string& one : { hud->getWeaponIcon(), hud->getSelectIcon() })
+                if (picture.empty() && extended::pictureIfThere(one))
+                    picture = one;
         }
     if (picture.empty() && vehicle && !onFoot)
         if (auto* const component = vehicle->queryComponent(world::IID_IVehicleHudCompTemplate))
         {
             picture = static_cast<world::VehicleHudCompTemplate*>(component)->getMiniMapIcon();
+            if (!extended::pictureIfThere(picture))
+                picture.clear();
             ofVehicle = !picture.empty();
         }
     extended::killTold(killer, victim, weaponName, picture, ofVehicle);
@@ -135,7 +139,8 @@ void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data
                 auto text = getLocalizedString("HUD_CHAT_YOUGOTAKILLSCORE");
                 text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME#", std::move(copiedName));
                 text = replaceWideInputKeys(std::move(text));
-                addServerChat(std::move(text), team);
+                if (extended::killsAsText())                                                         // [CHOSEN, not recovered]
+                    addServerChat(std::move(text), team);
             }
         }
         if (killer) {
@@ -173,7 +178,8 @@ void BF2HudManager::handleGameLogicEvent(unsigned int id, EventNode*, void* data
                 text = getLocalizedString("HUD_CHAT_YOUWEREKILLEDBY");
                 text = replaceWideTokenFromString(std::move(text), "#PLAYERNAME#", std::move(copiedName));
                 text = replaceWideInputKeys(std::move(text));
-                addServerChat(std::move(text), team);
+                if (extended::killsAsText())                                                         // [CHOSEN, not recovered]
+                    addServerChat(std::move(text), team);
             }
             IObjectTemplate* vehicleTemplate = objectTemplateManager->getTemplate(eventValue<unsigned int>(data, 8));
             IObjectTemplate* weaponTemplate = nullptr;

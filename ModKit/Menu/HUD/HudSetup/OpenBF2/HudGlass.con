@@ -140,7 +140,7 @@ hudBuilder.addAnimationKey Alpha 0.3 0
 rem ---- above: compass, tickets, the flag that he stands at / en haut : boussole, tickets, drapeau où il se trouve ----
 hudBuilder.createTransformNode IngameHud GlTop 0 12 330 60
 hudBuilder.setNodeAnchor center top
-hudBuilder.setNodeShowIf "GlFoot"
+hudBuilder.setNodeShowIf "GlFoot && MapMinSize"
 hudBuilder.setNodeInAnimation GlDrop
 hudBuilder.setNodeOutAnimation GlGone
 hudBuilder.createTransformNode GlTop GlCompass 45 0 240 17
@@ -180,7 +180,7 @@ hudBuilder.setNodeTint GlEnemy
 
 hudBuilder.createTransformNode IngameHud GlTake 0 44 170 22
 hudBuilder.setNodeAnchor center top
-hudBuilder.setNodeShowIf "GlFoot && GlFlagNear"
+hudBuilder.setNodeShowIf "GlFoot && GlFlagNear && MapMinSize"
 hudBuilder.setNodeInAnimation GlDrop
 hudBuilder.setNodeOutAnimation GlGone
 hudBuilder.setNodeGlass 0.9 0.4 3 0.2
@@ -234,6 +234,12 @@ hudBuilder.setNodeValue Color "${Item}Mine ? GlWhite : ${Item}WhoFriend ? GlFrie
 hudBuilder.createPanelNode $Name ${Name}Weapon 106 1 44 13 0
 hudBuilder.setNodeMask "{${Item}Vehicle ? '' : ${Item}Icon}"
 hudBuilder.setNodeTint GlWhite
+rem a mod that has no picture for it: its name / un mod sans image pour elle : son nom
+hudBuilder.createTextNode $Name ${Name}Name 98 1 60 14
+hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:9 0
+hudBuilder.setTextNodeText "{${Item}Weapon}"
+hudBuilder.setNodeShowIf "${Item}Icon == ''"
+hudBuilder.setNodeTint GlWhite
 hudBuilder.createPanelNode $Name ${Name}Vehicle 121 1 14 13 0
 hudBuilder.setNodeMask "{${Item}Vehicle ? ${Item}Icon : ''}"
 hudBuilder.setNodeTint GlWhite
@@ -261,8 +267,13 @@ hudBuilder.setNodeTint GlWhite
 hudBuilder.setMapNodePlace GlMap "GlOn"
 
 rem ---- beside it: health and the squad / à côté : la vie et l'escouade ----
+rem They make room when the game asks him something down there / ils font de la place quand le jeu lui pose une question en bas
+hudBuilder.createVariable GlRoom int
+hudBuilder.setVariableFrom GlRoom "GlOn && QuestionShow ? 46 : 0"
 hudBuilder.createTransformNode IngameHud GlHealth 174 26 168 40
 hudBuilder.setNodeAnchor left bottom
+hudBuilder.setNodeValue Y "26 + GlRoom"
+hudBuilder.setNodeEase Y 0.25
 hudBuilder.setNodeShowIf "GlHere"
 hudBuilder.setNodeInAnimation GlRise
 hudBuilder.setNodeOutAnimation GlGone
@@ -318,7 +329,8 @@ hudBuilder.endModel
 hudBuilder.createRepeatNode IngameHud GlSquad GlMateRow Squad
 hudBuilder.setNodeAnchor left bottom
 hudBuilder.setNodeValue X "174"
-hudBuilder.setNodeValue Y "74"
+hudBuilder.setNodeValue Y "74 + GlRoom"
+hudBuilder.setNodeEase Y 0.25
 hudBuilder.setNodeShowIf "GlHere"
 hudBuilder.setNodeInAnimation GlSlide
 hudBuilder.setNodeStagger 0.06
@@ -430,16 +442,16 @@ hudBuilder.createTextNode GlKill GlKillWord 0 0 240 18
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:16 0
 hudBuilder.setTextNodeText "{GlFr ? 'ENNEMI ABATTU' : 'ENEMY DOWN'}"
 hudBuilder.setNodeTint GlWhite
-hudBuilder.createTextNode GlKill GlKillWhom 0 18 240 15
+hudBuilder.createTextNode GlKill GlKillWhom 0 0 240 15
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 0
 hudBuilder.setTextNodeText "{KillName}"
 hudBuilder.setNodeTint GlEnemy
-hudBuilder.createTextNode GlKill GlKillHead 0 33 240 14
+hudBuilder.createTextNode GlKill GlKillHead 0 0 240 14
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 0
 hudBuilder.setTextNodeText "{GlFr ? 'TIR À LA TÊTE' : 'HEADSHOT'}"
 hudBuilder.setNodeShowIf "KillHead"
 hudBuilder.setNodeTint GlWarn
-hudBuilder.createTextNode GlKill GlKillCount 0 47 240 14
+hudBuilder.createTextNode GlKill GlKillCount 0 0 240 14
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:11 0
 hudBuilder.setTextNodeText "{GlFr ? 'sans mourir : ' : 'without dying: '}{KillsMade:%d}"
 hudBuilder.setNodeShowIf "KillsMade > 1"

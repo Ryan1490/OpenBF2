@@ -314,7 +314,7 @@ modernmenu::FieldScreen field(const spawning::Help& help)
     static const int kLevel = graphics::settingNamed("field.level"), kSquad = graphics::settingNamed("field.squad");
     now.level = static_cast<int>(squads::levelNamed(graphics::value(kLevel)));
     now.list = static_cast<int>(squads::showNamed(graphics::value(kSquad)));
-    now.shown = plays() && spawning::interfaceDrawn();
+    now.shown = plays() && spawning::interfaceDrawn() && dice::hfe::functions::on(dice::hfe::functions::HudSquadList);      // the page may be there for the damage numbers alone
     world::IPlayer* const player = self();
     now.roams = roams();
     if (lies())

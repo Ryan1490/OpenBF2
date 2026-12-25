@@ -561,6 +561,7 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `ScreenSignal` | number | how well it gets the picture of its camera, 0: lost, to 100 |
 | `ScreenNumber` | whole number | which of its cameras it shows, from 1 |
 | `ScreenCount` | whole number | how many it has |
+| `QuestionShow` | true or false | the game asks him something in the list of messages: whether he wants to lead, whether somebody may join |
 | `KillsMade` | whole number | how many of the other side he has killed since he came into the game |
 | `KillName` | words | whom he has killed last |
 | `KillHead` | true or false | the last one of them was hit in the head: only where the server tells him of his hits |
@@ -606,7 +607,7 @@ Those of Battlefield 2 are there as before; `hudBuilder.variables` lists all of 
 | `Kill1WhoFriend`, `Kill1WhomFriend` | true or false | that one is of his side |
 | `Kill1Mine`, `Kill1Me` | true or false | he himself has done it; he himself was killed |
 | `Kill1Weapon` | words | with what |
-| `Kill1Icon` | words | the file of its picture |
+| `Kill1Icon` | words | the file of its picture; nothing where the mod has none |
 | `Kill1Vehicle` | true or false | that is the small mark of a vehicle, as high as it is wide |
 | `Kill1Age` | number | seconds since then |
 | `Vision1Show` to `Vision9Show` | true or false | there is a way to see of that number |

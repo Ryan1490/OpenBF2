@@ -10,6 +10,8 @@
 #include "../../Core/Ids.h"
 #include "../../Core/StringUtil.h"
 #include "../../Game/Combat/CombatEngine.h"
+#include "../HudQuestionManager.h"
+#include "../OwnWheel.h"
 #include "../../Game/Command/CommandEngine.h"
 #include "../../Game/Cameras/CameraEngine.h"
 #include "../../Game/Objects/GameLogicComp/AbilityRadarDisplay.h"
@@ -133,6 +135,7 @@ const int kMates = 5, kSeats = 8, kWeapons = 9, kFlags = 16, kContacts = 8, kMar
     ONE(int, ScreenNumber, "which of its cameras it shows, from 1")                                                                  \
     ONE(int, ScreenCount, "how many it has")                                                                                         \
     ONE(int, HudPage, "which page of the HUD the player has chosen, from 1: hudBuilder.setHudPages")                                 \
+    ONE(bool, QuestionShow, "the game asks him something in the list of messages: whether he wants to lead, whether somebody may join")    \
     ONE(int, KillsMade, "how many of the other side he has killed since he came into the game")                                      \
     ONE(bool, KillHead, "the last one of them was hit in the head: only where the server tells him of his hits")                     \
     ONE(bool, AlertShow, "there is a warning of addAlert")                                                                           \
@@ -944,6 +947,11 @@ void readValues(float delta, const Clock& clock, Events& events)
             raise("KillMade");
         s_killsSaid = s_killsMade;
     }
+    s_new.QuestionShow = false;
+    const bool elsewhere = ownWheel().lists && ownWheel().lists();          // hud.radioList shows them
+    if (HudQuestionManager* const questions = hudManager && !elsewhere ? hudManager->getQuestionManager() : nullptr)
+        for (int i = 0; i < 6; ++i)
+            s_new.QuestionShow = s_new.QuestionShow || !questions->questions(i).empty();
     if (delta > 0.0f)
         s_new.FramesPerSecond += (1.0f / delta - s_new.FramesPerSecond) * (std::min)(1.0f, delta * 4.0f);
     world::IPlayer*       self = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
