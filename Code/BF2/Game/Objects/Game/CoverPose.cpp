@@ -227,7 +227,7 @@ void set(int playerId, const Pose& pose)
         send();                             // those of the frame before, together
         sentAt = time;
     }
-    const Pose wanted = seenByAll() ? pose : Pose();
+    const Pose wanted = !seenByAll() ? Pose() : hasClips() ? pose : withoutClips(pose);
     const Told now = told(playerId, wanted);
     const std::map<int, Kept>::iterator has = all().find(playerId);
     if (has == all().end() && !wanted.wall && now.lean == 0)
@@ -260,6 +260,8 @@ void receive(const void* payload)
         all()[told[i].player].wanted = poseFrom(told[i]);
 }
 
+bool hasClips() { return clip(ClipStandRight) && clip(ClipStandLeft) && clip(ClipKneelRight) && clip(ClipKneelLeft); }
+
 bool shows(int playerId, bool down)
 {
     if (all().empty())
@@ -271,9 +273,7 @@ bool shows(int playerId, bool down)
     const double time = WorldPref::getWorldTime();
     const float passed = kept.time < 0.0 || time < kept.time || time - kept.time > 1.0 ? 1.0f : static_cast<float>(time - kept.time);
     kept.time = time;
-    Pose wanted = kept.wanted;
-    wanted.wall = wanted.wall && clip(ClipStandRight) && clip(ClipStandLeft) && clip(ClipKneelRight) && clip(ClipKneelLeft);
-    kept.shown.go(wanted, down, passed);
+    kept.shown.go(hasClips() ? kept.wanted : withoutClips(kept.wanted), down, passed);
     return !kept.shown.none();
 }
 
@@ -306,7 +306,7 @@ void lay(int playerId, anim::Skeleton& skeleton, const Mat4& mine, const float l
     body.gunP = placeOf(before[rig::kGunBone]);
     rig::lean(body, shown.lean.at);
     const float wall = rig::held(shown.wall.at, 0.0f, 1.0f), arms = rig::held(shown.arms.at, 0.0f, 1.0f);
-    if (wall > 0.002f || arms > 0.002f)
+    if ((wall > 0.002f || arms > 0.002f) && hasClips())
     {
         const float time = static_cast<float>(WorldPref::getWorldTime()) + 1.7f * static_cast<float>(playerId);
         rig::Body there, down, both;
