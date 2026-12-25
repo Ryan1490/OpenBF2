@@ -504,6 +504,30 @@ void levelEnds()
 #endif
 }
 
+// He stands before a screen that shows it: nobody reads all cameras of a level from anywhere.
+bool standsBefore(world::IPlayer& player, const std::string& camera)
+{
+    world::IObject* const body = player.getIsAlive() ? player.getVehicle() : 0;
+    if (!body)
+        return false;
+    const Vec3  at = body->getAbsolutePosition();
+    const float from[3] = { at.x, at.y, at.z };
+    for (const Board& one : s.boards)
+    {
+        world::IObject* const object = one.object.get();
+        bool                  has = false;
+        for (const std::string& name : one.display.cameras)
+            has = has || small(name) == small(camera);
+        if (!has || !works(object))
+            continue;
+        const Vec3  there = object->getAbsolutePosition();
+        const float to[3] = { there.x, there.y, there.z };
+        if (metres(from, to) < one.display.range + 15.0f)
+            return true;
+    }
+    return false;
+}
+
 void askReceived(world::IPlayer* player, const void* data, unsigned int size)
 {
     if (!player || !data || size > 200 || s.book.empty())
@@ -514,27 +538,7 @@ void askReceived(world::IPlayer* player, const void* data, unsigned int size)
     const std::string name = text.substr(4);
     look();
     const Stand* const stand = name.empty() ? 0 : standOf(s.stands, name);
-    // He stands before a screen that shows it: nobody reads all cameras of a level from anywhere.
-    bool before = false;
-    world::IObject* const body = player->getIsAlive() ? player->getVehicle() : 0;
-    if (stand && body)
-    {
-        const Vec3  at = body->getAbsolutePosition();
-        const float from[3] = { at.x, at.y, at.z };
-        for (const Board& one : s.boards)
-        {
-            world::IObject* const object = one.object.get();
-            bool                  has = false;
-            for (const std::string& camera : one.display.cameras)
-                has = has || small(camera) == small(name);
-            if (!has || !works(object))
-                continue;
-            const Vec3  there = object->getAbsolutePosition();
-            const float to[3] = { there.x, there.y, there.z };
-            before = before || metres(from, to) < one.display.range + 15.0f;
-        }
-    }
-    const bool        good = stand && before && mayLook(*stand, *player);
+    const bool        good = stand && standsBefore(*player, name) && mayLook(*stand, *player);
     const std::string answer = "v 1\n" + (good ? name : std::string());
     if (good)
         s.asks[player->getId()] = small(name);
@@ -551,7 +555,7 @@ bool watched(world::IPlayer& player, Vec3& place, float& reach)
         return false;
     const auto there = s.asks.find(player.getId());
     const Stand* const stand = there == s.asks.end() ? 0 : standOf(s.stands, there->second);
-    if (!stand || !mayLook(*stand, player))
+    if (!stand || !mayLook(*stand, player) || !standsBefore(player, there->second))      // also when his side does not say that he has gone
         return false;
     place = stand->object.get()->getAbsolutePosition();
     reach = stand->lens.reach;

@@ -119,7 +119,7 @@ For one display among several in the texture of a cockpit there is `setLayerNode
   the names go with them. The class has to be `DestroyableObject`: a level may not place a `SimpleObject` with network info, the game ends with
   *Networkable objects can't be created at this stage*.
 - A jammer of the other side ([command-assets.md](command-assets.md)) leaves little of the picture.
-- **The server decides.** A client asks for one camera at a time; it gets it when the player stands before a screen that shows it and his side may use it. The server then sends him what moves around that camera, as if
+- **The server decides.** A client asks for one camera at a time; it gets it when the player stands before a screen that shows it and his side may use it, and only for as long, whether his client says that he has gone or not. The server then sends him what moves around that camera, as if
   he stood there, and stops when he walks away. Nothing else about the enemy goes over the network.
 - On a server that does not know this, one of the original game for example, the screens show noise. Layers of the HUD without a camera work there.
 - The player's own weapon is never in the picture of a camera, and neither is he himself.
