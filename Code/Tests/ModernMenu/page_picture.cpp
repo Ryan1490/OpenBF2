@@ -69,7 +69,7 @@ const Contents& contents()
     text << file.rdbuf();
     std::vector<std::string> complaints;
     s_contents.take(text.str(), bookOfMod().lines(), complaints);
-    mapinfo::callThem(s_contents.list("vehicles.named"), s_contents.list("level.armyScripts"), s_contents.list("level.rangeScripts"));
+    mapinfo::callThem(s_contents.list("vehicles.named"));
     for (const std::string& complaint : complaints)
         std::printf("page: %s\n", complaint.c_str());
     return s_contents;

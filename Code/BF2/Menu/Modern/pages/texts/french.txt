@@ -1317,22 +1317,22 @@ view.shake.unit | # %
 group.shaking | ATELIER : CE QUI SECOUE
 shaking.what | Objet | Tout ce qui a secoué la vue depuis le début de la carte : armes, projectiles, véhicules. Rien n'est écrit dans le mod.
 shaking.none | Rien n'a encore secoué la vue sur cette carte. Tirez, lancez une grenade ou approchez d'un véhicule réglé, puis revenez.
-shaking.active | Composant actif | Coupé : la secousse du jeu d'origine revient pour cet objet.
-shaking.power | Puissance (power)
-shaking.whole | Pleine force jusqu'à (radius, 1er nombre)
+shaking.active | Composant actif | Coupé : la secousse du jeu d'origine revient pour cet objet. Ligne : active.
+shaking.power | Puissance | La force au plus près. 60 : un obus de char, 120 : une grosse bombe, 6 : un char qui roule. Ligne : power.
+shaking.whole | Pleine force jusqu'à | En deçà, toute la puissance. Ligne : radius, premier nombre.
 shaking.whole.unit | # m
-shaking.gone | Plus rien après (radius, 2e nombre)
+shaking.gone | Plus rien après | Au-delà, rien ne se sent. Ligne : radius, second nombre.
 shaking.gone.unit | # m
-shaking.time | Durée du choc (time)
+shaking.time | Durée du choc | Le reste s'éteint ensuite de lui-même. Ligne : time.
 shaking.time.unit | # s
-shaking.roll | Roulis (axes, 1er nombre)
-shaking.side | Côté (axes, 2e nombre)
-shaking.rise | Haut-bas (axes, 3e nombre)
-shaking.slow | Tremble à partir de (speed, 1er nombre)
+shaking.roll | Part de roulis | La vue penche d'un côté et de l'autre. Ligne : axes, premier nombre.
+shaking.side | Part de côté | La vue part à gauche et à droite. Ligne : axes, deuxième nombre.
+shaking.rise | Part de haut en bas | Ligne : axes, troisième nombre.
+shaking.slow | Tremble à partir de | Vitesse du véhicule. Ligne : speed, premier nombre.
 shaking.slow.unit | # m/s
-shaking.fast | Toute sa force à (speed, 2e nombre)
+shaking.fast | Toute sa force à | Vitesse du véhicule. Ligne : speed, second nombre.
 shaking.fast.unit | # m/s
-shaking.frequency | Tremblements par seconde (frequency)
+shaking.frequency | Tremblements par seconde | Ligne : frequency.
 shaking.distance | Distance de l'essai | À quelle distance de vous l'essai a lieu.
 shaking.distance.unit | # m
 shaking.try | Essayer | Joue la secousse maintenant, derrière cette page. Bouger un curseur la joue aussi.

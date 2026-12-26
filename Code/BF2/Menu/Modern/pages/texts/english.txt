@@ -1317,22 +1317,22 @@ view.shake.unit | # %
 group.shaking | WORKSHOP: WHAT SHAKES
 shaking.what | Object | Everything that has shaken the view since the level began: weapons, rounds, vehicles. Nothing is written into the mod.
 shaking.none | Nothing has shaken the view on this map yet. Fire, throw a grenade or go near a vehicle that has been set, and come back.
-shaking.active | Component on | Off: the shaking of the original game is back for this object.
-shaking.power | Power (power)
-shaking.whole | All of its power up to (radius, 1st number)
+shaking.active | Component on | Off: the shaking of the original game is back for this object. Line: active.
+shaking.power | Power | How strong it is close by. 60: a tank shell, 120: a large bomb, 6: a tank that rolls. Line: power.
+shaking.whole | All of its power up to | Closer than that it is as strong as it gets. Line: radius, first number.
 shaking.whole.unit | # m
-shaking.gone | Nothing beyond (radius, 2nd number)
+shaking.gone | Nothing beyond | Further off nothing is felt. Line: radius, second number.
 shaking.gone.unit | # m
-shaking.time | Length of the shock (time)
+shaking.time | Length of the shock | What is left of it fades by itself. Line: time.
 shaking.time.unit | # s
-shaking.roll | Roll (axes, 1st number)
-shaking.side | To the side (axes, 2nd number)
-shaking.rise | Up and down (axes, 3rd number)
-shaking.slow | Shakes from (speed, 1st number)
+shaking.roll | Share of roll | The view tilts to one side and the other. Line: axes, first number.
+shaking.side | Share to the side | The view goes left and right. Line: axes, second number.
+shaking.rise | Share up and down | Line: axes, third number.
+shaking.slow | Shakes from | Speed of the vehicle. Line: speed, first number.
 shaking.slow.unit | # m/s
-shaking.fast | All of its power at (speed, 2nd number)
+shaking.fast | All of its power at | Speed of the vehicle. Line: speed, second number.
 shaking.fast.unit | # m/s
-shaking.frequency | Shakes in a second (frequency)
+shaking.frequency | Shakes in a second | Line: frequency.
 shaking.distance | Distance of the trial | How far from you the trial happens.
 shaking.distance.unit | # m
 shaking.try | Try it | Plays the shaking now, behind this page. Moving a slider plays it, too.
