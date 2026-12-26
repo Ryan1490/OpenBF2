@@ -7,6 +7,9 @@
 #include "../../Math/Mat4.h"
 #include "../../Math/Vec3.h"
 
+#include <string>
+#include <vector>
+
 namespace dice {
 namespace hfe {
 namespace world { class IObject; class IPlayer; }
@@ -31,6 +34,13 @@ void turned(Mat4& camera);                                      // as the pictur
 int  amount();                                                  // of the player, 0 to 100
 void setAmount(int percent);
 void attempt(float power, float distance, float time);          // openbf2.feel.try
+
+// For the page that sets the numbers of a mod while a match runs (Menu/Modern/ModernMenuShake.cpp): what has shaken the view of the player in this level, the first one first.
+struct Shaken { std::string name; bool passes; };               // passes: a vehicle that went by, by its VehicleShakeComp
+const std::vector<Shaken>& sources();
+void attempt(const Shaken& source, float distance);             // as if it happened now, so far ahead of him
+bool workshop();                                                // openbf2.feel.workshop: that page has these lines
+void setWorkshop(bool there);
 void levelEnds();
 #endif
 

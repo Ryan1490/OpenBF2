@@ -24,6 +24,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
 #include <map>
 
 namespace dice {
@@ -53,7 +55,43 @@ struct
     Angles  shown;                          // what the last picture was turned by
     std::map<const world::IObject*, Vehicle> vehicles;
     int     amount = 100;
+    double  clock = 0.0;                    // of the pictures, for the journal
+    bool    workshop = false;
+    std::vector<Shaken> sources;
+    Rumble  trial;                          // a vehicle that goes by on the page alone
+    float   trialLeft = 0.0f, trialFar = 0.0f;
 } s;
+
+// BF2_SHAKE_LOG=<file>: for whoever sets the numbers of a mod, and for our own trials. What burst, was fired or went by, how far off and how much of it was felt, and each picture that was turned.
+std::FILE* journal()
+{
+    static const char* const path = std::getenv("BF2_SHAKE_LOG");
+    static std::FILE* const  file = path && *path ? std::fopen(path, "w") : 0;
+    static bool              s_begun = false;
+    if (file && !s_begun)
+        std::fputs("seconds;what;template;metres;power;felt;degrees;later;roll;side;rise\n", file);
+    s_begun = true;
+    return file;
+}
+
+void remember(world::IObject* source, bool passes)
+{
+    if (!s.workshop || !source || !source->getTemplate())
+        return;
+    const std::string& name = source->getTemplate()->getName();
+    if (s.sources.size() < 40 && std::none_of(s.sources.begin(), s.sources.end(), [&](const Shaken& one) { return one.passes == passes && one.name == name; }))
+        s.sources.push_back({ name, passes });
+}
+
+void note(const char* what, world::IObject* source, float far, float power, float felt, float later)
+{
+    remember(source, std::string(what) == "goes by");
+    if (std::FILE* const file = journal())
+    {
+        std::fprintf(file, "%.3f;%s;%s;%.1f;%.1f;%.1f;%.2f;%.3f;;;\n", s.clock, what, source && source->getTemplate() ? source->getTemplate()->getName().c_str() : "", far, power, felt, degrees(felt), later);
+        std::fflush(file);
+    }
+}
 
 world::IPlayer* self() { return world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0; }
 
@@ -154,10 +192,14 @@ void rolls(world::IPlayer& player, const Vec3& where, float dt)
         const Rumble* const says = rumbleOf(object);
         if (!says || world::getRootParent(object) == own)
             continue;
-        const float near = part(apart(at, where), says->whole, says->gone);
+        const float far = apart(at, where), near = part(far, says->whole, says->gone);
         const float runs = says->fast > says->slow ? (std::min)(1.0f, (std::max)(0.0f, (one.speed - says->slow) / (says->fast - says->slow))) : one.speed > says->slow ? 1.0f : 0.0f;
-        if (near > 0.0f && runs > 0.0f)
-            s.shaker.hum(degrees(arrives(says->power * near * near, who, OfVehicle, false) * runs), says->frequency);
+        if (!(near > 0.0f) || !(runs > 0.0f))
+            continue;
+        const float felt = arrives(says->power * near * near, who, OfVehicle, false) * runs;
+        s.shaker.hum(degrees(felt), says->frequency);
+        if (one.since == 0.0f)
+            note("goes by", object, far, one.speed, felt, 0.0f);
     }
 }
 
@@ -182,7 +224,9 @@ bool blast(const Vec3& at, world::IObject* source, world::IObject* struck, world
     const float far = own ? 0.0f : apart(at, where);
     float       from[2];
     side(at, where, from);
-    s.shaker.add(degrees(arrives(blow->power * part(far, blow->whole, blow->gone), feels(*player), OfBlast, own)), blow->time, blow->axes, from, own ? 0.0f : blastDelay(far));
+    const float felt = arrives(blow->power * part(far, blow->whole, blow->gone), feels(*player), OfBlast, own), later = own ? 0.0f : blastDelay(far);
+    s.shaker.add(degrees(felt), blow->time, blow->axes, from, later);
+    note(own ? "struck" : "blast", source, far, blow->power, felt, later);
     return true;
 }
 
@@ -197,7 +241,9 @@ void fired(world::IObject& weapon, const Vec3& muzzle)
     const float far = own ? 0.0f : apart(muzzle, where);
     float       from[2];
     side(muzzle, where, from);
-    s.shaker.add(degrees(arrives(blow->power * part(far, blow->whole, blow->gone), feels(*player), OfShot, false)), blow->time, blow->axes, from, own ? 0.0f : soundDelay(far));
+    const float felt = arrives(blow->power * part(far, blow->whole, blow->gone), feels(*player), OfShot, false), later = own ? 0.0f : soundDelay(far);
+    s.shaker.add(degrees(felt), blow->time, blow->axes, from, later);
+    note(own ? "own shot" : "shot", &weapon, far, blow->power, felt, later);
 }
 
 void vehicleComes(world::IObject* object)
@@ -215,6 +261,7 @@ void shake(Mat4& view, world::IPlayer& player, double seconds)
 {
     const float dt = static_cast<float>((std::max)(0.0, seconds));
     s.shown = Angles();
+    s.clock += dt;
     if (!looksOut(player) || !functions::on(functions::FeelShake))
     {
         s.shaker.clear();
@@ -223,6 +270,12 @@ void shake(Mat4& view, world::IPlayer& player, double seconds)
     const Vec3 where = { view.m[12], view.m[13], view.m[14] };
     if (!s.vehicles.empty() && counts())
         rolls(player, where, dt);
+    if (s.trialLeft > 0.0f)
+    {
+        const float near = part(s.trialFar, s.trial.whole, s.trial.gone);
+        s.trialLeft -= dt;
+        s.shaker.hum(degrees(arrives(s.trial.power * near * near, feels(player), OfVehicle, false)), s.trial.frequency);
+    }
     s.shaker.step(dt);
     if (s.shaker.still() || s.amount <= 0)
         return;
@@ -233,6 +286,8 @@ void shake(Mat4& view, world::IPlayer& player, double seconds)
     now.rise *= share;
     s.shown = zoomed(now, player.getFov(), player.getCamera()->getActiveFOV());
     turn(view.m, s.shown);
+    if (std::FILE* const file = journal())
+        std::fprintf(file, "%.3f;picture;;;;;;;%.3f;%.3f;%.3f\n", s.clock, s.shown.roll, s.shown.side, s.shown.rise);
 }
 
 void turned(Mat4& camera) { turn(camera.m, s.shown); }
@@ -250,8 +305,33 @@ void attempt(float power, float distance, float time)
     s.shaker.add(degrees(arrives(power * part(distance, 15.0f, 120.0f), feels(*player), OfBlast, false)), time, blow.axes, ahead, 0.0f);
 }
 
+const std::vector<Shaken>& sources() { return s.sources; }
+bool workshop() { return s.workshop; }
+void setWorkshop(bool there) { s.workshop = there; }
+
+void attempt(const Shaken& source, float distance)
+{
+    world::IPlayer* const player = self();
+    if (!player || !looksOut(*player))
+        return;
+    if (source.passes)
+    {
+        const Rumble* const rumble = rumbleNamed(source.name);
+        s.trial = rumble ? *rumble : Rumble();
+        s.trialFar = distance;
+        s.trialLeft = rumble && rumble->active ? 2.0f : 0.0f;
+        return;
+    }
+    const Blow* const blow = blowNamed(source.name);
+    const float       from[2] = { 0.3f, 0.95f };
+    if (blow && blow->active)
+        s.shaker.add(degrees(arrives(blow->power * part(distance, blow->whole, blow->gone), feels(*player), OfBlast, false)), blow->time, blow->axes, from, 0.0f);
+}
+
 void levelEnds()
 {
+    s.sources.clear();
+    s.trialLeft = 0.0f;
     s.shaker.clear();
     s.shown = Angles();
     s.vehicles.clear();

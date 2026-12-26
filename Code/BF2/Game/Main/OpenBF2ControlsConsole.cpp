@@ -62,6 +62,9 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("view.freeLook", float, true, viewfield::look(), v
 // openbf2.view.shake 0 to 100: how much of the shaking of the view the player wants (docs/camera-shake.md); 100 is what the mod says.
 BF2_CONSOLE_PROPERTY_FN_NAMED("view.shake", int, true, feel::amount(), feel::setAmount, kControlsConsoleTag)
 
+// openbf2.feel.workshop 0/1: the options have lines that set the numbers of whatever has shaken the view, in a match on this computer. For whoever makes a mod.
+BF2_CONSOLE_PROPERTY_FN_NAMED("feel.workshop", bool, true, feel::workshop(), feel::setWorkshop, kControlsConsoleTag)
+
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ControlsConsoleObjects()
 {

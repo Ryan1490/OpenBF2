@@ -53,6 +53,10 @@ const Blow*     blowOf(world::IObject* object);
 const Rumble*   rumbleOf(world::IObject* object);
 const Response* responseOf(world::IObject* object);
 
+// The numbers of a template by its name, also where they are switched off: for the page that sets them. Null: it has none.
+Blow*   blowNamed(const std::string& name);
+Rumble* rumbleNamed(const std::string& name);
+
 } // namespace feel
 } // namespace hfe
 } // namespace dice

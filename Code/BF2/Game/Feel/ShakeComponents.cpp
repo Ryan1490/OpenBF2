@@ -10,6 +10,7 @@
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../../Core/Ids.h"
 #include "../../IO/Stream/IStream.h"
+#include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Scene/Object/ObjectTemplateUtil.h"
 
 #include <cstdlib>
@@ -104,6 +105,18 @@ const Response* responseOf(world::IObject* object)
 {
     const CameraResponseCompTemplate* const one = object ? componentOf<CameraResponseCompTemplate>(object->getTemplate()) : 0;
     return one && one->values.active ? &one->values : 0;
+}
+
+Blow* blowNamed(const std::string& name)
+{
+    CameraShakeCompTemplate* const one = world::objectTemplateManager ? componentOf<CameraShakeCompTemplate>(world::objectTemplateManager->getTemplate(name, world::CID_ObjectTemplate)) : 0;
+    return one ? &one->values : 0;
+}
+
+Rumble* rumbleNamed(const std::string& name)
+{
+    VehicleShakeCompTemplate* const one = world::objectTemplateManager ? componentOf<VehicleShakeCompTemplate>(world::objectTemplateManager->getTemplate(name, world::CID_ObjectTemplate)) : 0;
+    return one ? &one->values : 0;
 }
 
 namespace {

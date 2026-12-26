@@ -1314,6 +1314,34 @@ group.play | PARTIE
 group.feel | SENSATIONS
 view.shake | Secousses de la vue | Explosions, tirs de canon et véhicules qui passent. 100 % : comme le mod les a réglées. À 0, la vue ne bouge plus.
 view.shake.unit | # %
+group.shaking | ATELIER : CE QUI SECOUE
+shaking.what | Objet | Tout ce qui a secoué la vue depuis le début de la carte : armes, projectiles, véhicules. Rien n'est écrit dans le mod.
+shaking.none | Rien n'a encore secoué la vue sur cette carte. Tirez, lancez une grenade ou approchez d'un véhicule réglé, puis revenez.
+shaking.active | Composant actif | Coupé : la secousse du jeu d'origine revient pour cet objet.
+shaking.power | Puissance (power)
+shaking.whole | Pleine force jusqu'à (radius, 1er nombre)
+shaking.whole.unit | # m
+shaking.gone | Plus rien après (radius, 2e nombre)
+shaking.gone.unit | # m
+shaking.time | Durée du choc (time)
+shaking.time.unit | # s
+shaking.roll | Roulis (axes, 1er nombre)
+shaking.side | Côté (axes, 2e nombre)
+shaking.rise | Haut-bas (axes, 3e nombre)
+shaking.slow | Tremble à partir de (speed, 1er nombre)
+shaking.slow.unit | # m/s
+shaking.fast | Toute sa force à (speed, 2e nombre)
+shaking.fast.unit | # m/s
+shaking.frequency | Tremblements par seconde (frequency)
+shaking.distance | Distance de l'essai | À quelle distance de vous l'essai a lieu.
+shaking.distance.unit | # m
+shaking.try | Essayer | Joue la secousse maintenant, derrière cette page. Bouger un curseur la joue aussi.
+shaking.try=play | Jouer
+shaking.write | Garder les lignes | Écrit dans Documents\Battlefield 2\OpenBF2_shakes.con ce que vous avez changé, prêt à recopier dans le mod.
+shaking.write=write | Écrire
+shaking.written | OpenBF2_shakes.con écrit, objets : #.
+shaking.nothing | Rien n'a été changé.
+shaking.failed | Le fichier n'a pas pu être écrit.
 group.sight | RÉTICULE
 group.bots | NAVMESH DES BOTS
 bots.makeNavmesh | Le fabriquer au chargement | Une carte sans navmesh à elle s'en fait un au premier chargement (10 à 20 s de plus), gardé pour les fois suivantes. Coupé : les bots y prennent l'ancien. Vaut pour les mods qui utilisent le nouveau navmesh.

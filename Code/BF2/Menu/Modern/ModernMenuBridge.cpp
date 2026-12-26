@@ -8,6 +8,7 @@
 #include "ModernMenuBridge.h"
 #include "../../Game/Functions/ModLog.h"
 #include "ModernMenuBots.h"
+#include "ModernMenuShake.h"
 #include "ModernMenuGame.h"
 #include "ModernMenuGameEngine.h"
 #include "ModernMenuPlayer.h"
@@ -765,6 +766,8 @@ public:
         }
         if (tab == "maps" && dice::hfe::pages::contents().lists("options.maps", "bots"))
             bots::add(rows);
+        if (tab == "game" && dice::hfe::pages::contents().lists("options.game", "shaking"))
+            shaking::add(rows);
         if (tab == "display" && dice::hfe::pages::contents().lists("options.display", "renderer"))
             shaders::add(rows, m_inWorld);
         const std::vector<std::string>& headings = dice::hfe::pages::contents().list("options." + tab);
@@ -799,6 +802,9 @@ public:
     void slide(const std::string& name, float fraction, bool done) override
     {
         const int index = graphics::settingNamed(name);
+        bool      shows = false;
+        if (index < 0 && shaking::slide(name, fraction, done, shows))
+            return shows ? showGame() : void();
         if (index < 0)
             return player::slide(name, fraction, done);
         const std::vector<std::string> places = placesOf(index);
@@ -821,7 +827,8 @@ public:
         if (!keys.empty())
             return keys;
         const std::string made = shaders::notice(about);
-        return made.empty() ? bots::notice(about) : made;
+        const std::string set = made.empty() ? shaking::notice(about) : made;
+        return set.empty() ? bots::notice(about) : set;
     }
     bool canExchange() override { return player::canExchange(); }
     void exchange() override { player::exchange(); }
@@ -922,6 +929,9 @@ public:
     void step(const std::string& name, int direction) override
     {
         const int index = graphics::settingNamed(name);
+        bool      shows = false;
+        if (index < 0 && shaking::step(name, direction, shows))
+            return shows ? showGame() : void();
         if (index < 0)
             return shaders::step(name, m_inWorld) || bots::step(name, direction) ? void() : player::step(name, direction);
         showGame(index);

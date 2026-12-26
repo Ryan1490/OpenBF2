@@ -1314,6 +1314,34 @@ group.play | PLAYING
 group.feel | WHAT YOU FEEL
 view.shake | Shaking of the view | Explosions, cannons and vehicles that go by. 100 %: as the mod has set it. At 0 the view keeps still.
 view.shake.unit | # %
+group.shaking | WORKSHOP: WHAT SHAKES
+shaking.what | Object | Everything that has shaken the view since the level began: weapons, rounds, vehicles. Nothing is written into the mod.
+shaking.none | Nothing has shaken the view on this map yet. Fire, throw a grenade or go near a vehicle that has been set, and come back.
+shaking.active | Component on | Off: the shaking of the original game is back for this object.
+shaking.power | Power (power)
+shaking.whole | All of its power up to (radius, 1st number)
+shaking.whole.unit | # m
+shaking.gone | Nothing beyond (radius, 2nd number)
+shaking.gone.unit | # m
+shaking.time | Length of the shock (time)
+shaking.time.unit | # s
+shaking.roll | Roll (axes, 1st number)
+shaking.side | To the side (axes, 2nd number)
+shaking.rise | Up and down (axes, 3rd number)
+shaking.slow | Shakes from (speed, 1st number)
+shaking.slow.unit | # m/s
+shaking.fast | All of its power at (speed, 2nd number)
+shaking.fast.unit | # m/s
+shaking.frequency | Shakes in a second (frequency)
+shaking.distance | Distance of the trial | How far from you the trial happens.
+shaking.distance.unit | # m
+shaking.try | Try it | Plays the shaking now, behind this page. Moving a slider plays it, too.
+shaking.try=play | Play
+shaking.write | Keep the lines | Writes what you have changed to Documents\Battlefield 2\OpenBF2_shakes.con, ready to be taken into the mod.
+shaking.write=write | Write
+shaking.written | OpenBF2_shakes.con is written, objects: #.
+shaking.nothing | Nothing has been changed.
+shaking.failed | The file could not be written.
 group.sight | CROSSHAIR
 group.bots | NAVIGATION MESH OF THE BOTS
 bots.makeNavmesh | Make it while loading | A map without a mesh of its own gets one the first time it is loaded (10 to 20 s more), kept for the next times. Off: bots use the old one there. For mods that use the new navigation mesh.

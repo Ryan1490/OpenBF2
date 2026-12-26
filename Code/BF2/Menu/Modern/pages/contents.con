@@ -68,7 +68,7 @@ pageBuilder.setList options.display screen rate renderer
 pageBuilder.setList options.graphics edges distance shadows light weather
 pageBuilder.setList options.sound volume device voip hits music
 pageBuilder.setList options.controls mouse keyboard feet command
-pageBuilder.setList options.game play feel
+pageBuilder.setList options.game play feel shaking
 pageBuilder.setList options.hud sight map hud view free pointer field combat
 pageBuilder.setList options.maps pictures entering card chief bots
 pageBuilder.setList options.menu style colours page spawn places
