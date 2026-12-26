@@ -114,3 +114,5 @@ openbf2.maps.autoPictures 1
 rem 0: no photos of a level that has none
 openbf2.maps.autoMinimap 1
 rem 0: likewise its minimap
+rem 1: match first-person leg motion to the movement triggers of this mod
+openbf2.animation.bodyStride 0

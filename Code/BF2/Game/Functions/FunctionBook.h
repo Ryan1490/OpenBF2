@@ -49,7 +49,8 @@ namespace functions {
     ONE(CommandRange, "command.range", 0, 5000, false, "so many metres he can be away from his posts and still command; 0: everywhere") \
     ONE(CommandLinkRange, "command.linkRange", 0, 5000, false, "and so many until his radio is gone for good; 0: two and a half times as far") \
     ONE(CommandPostsNeedFlag, "command.postsNeedFlag", 0, 1, true, "a post beside a flag serves nobody as long as the other side holds that flag") \
-    ONE(ImagePresets, "image.presets", 0, 1, true, "what OpenBF2 adds to the picture is set by what the computer can do, for a player who has chosen nothing")
+    ONE(ImagePresets, "image.presets", 0, 1, true, "what OpenBF2 adds to the picture is set by what the computer can do, for a player who has chosen nothing") \
+    ONE(AnimationBodyStride, "animation.bodyStride", 0, 1, true, "use the movement clips and speeds of the mod for the legs in first person")
 
 enum Id
 {
