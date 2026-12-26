@@ -81,7 +81,9 @@ struct SupportPose {
         if (!(a>.05f && a<.55f && b>.05f && b<.55f)) return;
         // A foreshortened arm cannot be reframed by shoulder swing alone.
         // Bound in camera space, with some travel beyond the soft edges.
-        const float nearZ=.65f*(a+b);
+        // Keep a folded hand at a comfortable depth. The wrist alone
+        // does not bound the extent of an outstretched index finger.
+        const float nearZ=.86f*(a+b);
         const float z=camera.z<nearZ ? nearZ+.10f*(camera.z-nearZ) : camera.z;
         const auto band=[](float v,float lo,float hi) {
             if (v>=lo && v<=hi) return v;
@@ -89,7 +91,18 @@ struct SupportPose {
             const float d=v-edge;
             return edge+d*.025f/(.14f+std::fabs(d));
         };
-        const float x=band(camera.x,-.48f*z,-.32f*z);
+        float x=band(camera.x,-.48f*z,-.32f*z);
+        for (int i=10;i<=13;i+=3) {
+            const V offset=localOf(eye,sub(pos(bones[i]),wrist));
+            const float size2=dot(offset,offset);
+            if (!(size2>.0004f && size2<.0625f)) continue;
+            // Each endpoint must be left of the same view-space plane.
+            // Their intervening segment then also clears the sight.
+            const float edge=-.165f*(z+offset.z)-offset.x;
+            if (edge<x) x=edge;
+        }
+        // Keep the wrist in view even if a mod uses a long finger chain.
+        if (x<-.70f*z) x=-.70f*z;
         const float y=band(camera.y,-.23f*z,.045f*z);
         const V shift=add(add(mul(axisOf(eye,0),x-camera.x),mul(axisOf(eye,4),y-camera.y)),
                           mul(axisOf(eye,8),z-camera.z));
