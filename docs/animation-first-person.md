@@ -152,6 +152,9 @@ gauche du repère de la caméra en fonction du poids du geste. L’épaule
 reste fixe. La flexion du coude suit les longueurs des segments et le
 côté de flexion animé. La paume garde son orientation et les doigts
 leur pose. Les chaînes dégénérées conservent le mouvement sans recadrage.
+La profondeur visée dépend de la longueur du bras. La base et le bout
+de l’index bornent le déplacement latéral pour dégager la ligne de visée
+dans la limite de la portée de l’épaule et du cadrage du poignet.
 Ce cadrage est indépendant du nom de l’arme et du message. Il ne garantit
 pas que tous les doigts soient visibles avec toutes les projections.
 

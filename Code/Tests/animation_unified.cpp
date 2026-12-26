@@ -129,6 +129,35 @@ int main() {
         assert(length(sub(axisOf(signal.bones[5],4),axisOf(initial.bones[5],4)))<1.e-5f);
     }
     signal=start;
+    // Scaffolding: a folded sign with the palm facing the player, and
+    // an extended finger reaching towards the sight from an off-axis wrist.
+    for(bool folded:{true,false}) {
+        signal=start;
+        put(signal.bones[1],{-.15f,-.21f,.14f});
+        put(signal.bones[3],folded?V{-.17f,-.37f,.29f}:V{-.13f,-.34f,.33f});
+        const V wrist=folded?V{.025f,-.34f,.25f}:V{-.05f,-.42f,.525f};
+        const V knuckle=folded?V{.085f,.023f,-.059f}:V{.028f,.087f,.055f};
+        const V tip=folded?V{.198f,.042f,-.098f}:V{.122f,.123f,.113f};
+        put(signal.bones[5],wrist);
+        put(signal.bones[10],add(wrist,knuckle));
+        put(signal.bones[13],add(wrist,tip));
+        const auto original=signal;
+        V previous=wrist;
+        for(int i=0;i<=120;++i) {
+            signal=original;
+            signal.frameInView(rig[0],i/120.f);
+            const V now=pos(signal.bones[5]);
+            assert(length(sub(now,previous))<.006f);
+            assert(length(sub(sub(pos(signal.bones[10]),now),knuckle))<1.e-5f);
+            assert(length(sub(sub(pos(signal.bones[13]),now),tip))<1.e-5f);
+            previous=now;
+        }
+        for(int i:{10,13}) {
+            const V p=pos(signal.bones[i]);
+            assert(p.z>.21f && p.x<-.12f*p.z);
+        }
+    }
+    signal=start;
     put(signal.bones[3],pos(signal.bones[1]));
     const auto collapsed=signal;
     signal.frameInView(rig[0],1);
