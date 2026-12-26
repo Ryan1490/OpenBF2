@@ -29,6 +29,30 @@ des 80 os attendus, une posture inconnue ou un clip principal inexploitable
 invalident la vue hybride. Les véhicules, échelles et soldats à terre blessés
 conservent la vue habituelle.
 
+## Foulée du corps local
+
+Avec le registre des fonctions, ajouter `BF2_ANIM_BODY_STRIDE=1` au client et
+le dossier `Code/BF2` aux inclusions. Le mod déclare
+`openbf2.animation.bodyStride 1` dans `openbf2.con`. Ligne absente ou à zéro,
+le prototype du corps garde sa sélection précédente. La ligne seule ne
+déclenche ni la vue expérimentale ni les gestes.
+
+La vue suit les enfants directs du sélecteur de posture de `root` et leurs
+vitesses nominales. Le nom des groupes, des pistes et des valeurs est libre.
+Debout, deux groupes à quatre axes et un sprint avant facultatif partagent
+un cycle. Accroupi ou couché, un groupe à quatre axes suffit. Les diagonales
+gardent la composante de course pendant un sprint. Le recul utilise le
+décalage temporel de la piste latérale et les marqueurs d’appui disponibles.
+La vue ne fait pas jouer le système 3P. Les clips, leurs événements et les
+valeurs de simulation restent intacts.
+
+Un groupe ambigu, une piste manquante ou un rythme aberrant ramène au
+choix précédent par fondu. Si ce choix échoue aussi, seuls les bras natifs
+restent visibles. Les contraintes de hiérarchie et de géométrie restent
+celles de la vue hybride. Vérifier `Code/Tests/animation_body.cpp` avec
+les assertions actives. Les parcours pilotés par `BF2_INPUT_SCRIPT`
+produisent une trace bornée `BF2_BODY_STRIDE`. Zéro piste indique le repli.
+
 ## Géométrie
 
 La durée de vie des instances s’inspire du travail d’OpenBF2CE `e6e148403`.
