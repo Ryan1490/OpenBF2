@@ -1487,6 +1487,27 @@ void drawDistortion(PostProductionOwner* o)
     stateManagerPop();
 }
 
+// [CHOSEN, not recovered] docs/retail-fixes.md, "The effects over the whole screen are drawn with antialiasing too". Each
+// FSQuadDrawer pass puts the depth buffer back behind it, with as many samples as the back buffer. The targets that the
+// owner of one of these draws into itself have one, and Direct3D 9 draws nothing with such a pair. None of the draws
+// tests the depth.
+struct WithoutDepth
+{
+    const bool away;
+    WithoutDepth() : away(rendererPostMultisampleActive())
+    {
+        if (away)
+            stateManagerSetDepthStencilSurface(0);
+    }
+    ~WithoutDepth()
+    {
+        if (away)
+            stateManagerSetDepthStencilSurface(rendererDepthStencilSurface());
+    }
+    WithoutDepth(const WithoutDepth&) = delete;
+    WithoutDepth& operator=(const WithoutDepth&) = delete;
+};
+
 // sub_1004E970 - the gas mask ("WaveDistortion"), while the blend (+0xE0) is above zero: on its
 // first frame (+0xE4) seed +0x7B8 from the scene; blur that (pass 18 on RAPATH above 1, else the
 // 15x15 pair 11 / 12 through +0x7B0) into +0x7B4; capture the scene into +0x7B8 again; then draw
@@ -1513,6 +1534,7 @@ void drawGasMask(PostProductionOwner* o)
         geom::fsQuadDrawerTexturePass(0x0C, target<0x7B0>(), target<0x7B4>(), false, 0);
     }
     geom::fsQuadDrawerTexturePass(9, target<0x788>(), target<0x7B8>(), false, 0);
+    const WithoutDepth withoutDepth;
     geom::lightManagerSetRenderTargetTexture(0, target<0x788>());     // sub_10005920
 
     effectSetTechniqueByName(o->effect, std::string("WaveDistortion"));
@@ -1593,6 +1615,7 @@ void drawFlashbang(PostProductionOwner* o)
         U<0xFC>(o) = 0;
     }
 
+    const WithoutDepth withoutDepth;
     geom::lightManagerSetRenderTargetTexture(0, target<0x788>());     // sub_10005920
     effectSetTechniqueByName(o->effect, std::string("Flashbang"));
     effectBegin(o->effect);
@@ -1804,6 +1827,7 @@ void postProductionSceneGlowPass()
     if (!Bt<0x24>(o))
         return;
     stateManagerPush();
+    const WithoutDepth withoutDepth;
     geom::lightManagerSetRenderTargetTexture(0, target<0x7A4>());     // sub_10005920
     effectSetTechniqueByName(o->effect, std::string("GlowMaterial"));
     effectBegin(o->effect);
