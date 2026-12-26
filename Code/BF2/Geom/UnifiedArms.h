@@ -68,37 +68,78 @@ inline bool palm(const Mat4* rig,int wrist,int index,int ring,Mat4& frame) {
 // gesture, an unknown layout or a non-rigid transform leaves the grip.
 struct SupportPose {
     Mat4 bones[26];
-    // An authored world-space signal can land below the 1P frustum.
-    // Aim the support wrist into the lower left of the view, preserving
-    // elbow flexion and hand shape. Leave high signals and the grip alone.
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#19. Project a support
+    // gesture into the lower left of the weapon view. Keep the animated
+    // wrist orientation and finger offsets, even for a folded signal.
     void frameInView(const Mat4& eye,float weight) {
         if (!(weight>0 && weight<=1) || !rigid(eye)) return;
-        const V pivot=pos(bones[1]),wrist=pos(bones[5]);
+        const V pivot=pos(bones[1]),elbow=pos(bones[3]),wrist=pos(bones[5]);
         const V camera=localOf(eye,sub(wrist,pos(eye)));
-        if (!(camera.z>.06f && camera.z<1.4f)) return;
-        const float lift=-.19f*camera.z-camera.y;
-        if (!(lift>0)) return;
-        const float left=camera.x+.21f*camera.z;
-        const V delta=add(mul(axisOf(eye,4),lift),
-                          mul(axisOf(eye,0),left>0?-left:0.f));
-        const V arm=sub(wrist,pivot),goal=add(arm,delta);
-        const float a=length(arm),b=length(goal);
-        if (!(a>.12f && a<1.15f && b>.12f && dot(arm,goal)>0)) return;
-        V sine=mul(cross(arm,goal),1/(a*b));
-        const float n=length(sine);
-        if (!(n>1.e-6f)) return;
-        // Limit the shoulder correction to 17 degrees. Fade at the
-        // grip and when crossing the framing boundary, even laterally.
-        const float edge=lift/(.08f*camera.z);
-        const float fade=weight*(edge<1?edge:1.f);
-        sine=mul(sine,fade*(n>.2923717f?.2923717f/n:1.f));
-        const float k=1/(1+std::sqrt(1-dot(sine,sine)));
-        for (int i=1;i<26;++i) {
-            Mat4& joint=bones[i];
-            put(joint,add(pivot,shoulders1p::rotate(sub(pos(joint),pivot),sine,k)));
-            for(int j=0;j<12;j+=4)
-                putRow(joint,j,shoulders1p::rotate(axisOf(joint,j),sine,k));
+        if (!(camera.z>-.18f && camera.z<1.4f)) return;
+        const V upper=sub(elbow,pivot),lower=sub(wrist,elbow);
+        const float a=length(upper),b=length(lower);
+        if (!(a>.05f && a<.55f && b>.05f && b<.55f)) return;
+        // A foreshortened arm cannot be reframed by shoulder swing alone.
+        // Bound in camera space, with some travel beyond the soft edges.
+        const float nearZ=.65f*(a+b);
+        const float z=camera.z<nearZ ? nearZ+.10f*(camera.z-nearZ) : camera.z;
+        const auto band=[](float v,float lo,float hi) {
+            if (v>=lo && v<=hi) return v;
+            const float edge=v<lo?lo:hi;
+            const float d=v-edge;
+            return edge+d*.025f/(.14f+std::fabs(d));
+        };
+        const float x=band(camera.x,-.48f*z,-.32f*z);
+        const float y=band(camera.y,-.23f*z,.045f*z);
+        const V shift=add(add(mul(axisOf(eye,0),x-camera.x),mul(axisOf(eye,4),y-camera.y)),
+                          mul(axisOf(eye,8),z-camera.z));
+        const float correction=length(shift);
+        if (!(correction>1.e-6f && correction<1.5f)) return;
+        const V goal=add(sub(wrist,pivot),mul(shift,weight));
+        const float d=length(goal);
+        if (!(d>.01f)) return;
+        const V axis=mul(goal,1/d);
+        const float nearest=std::fabs(a-b)+.0001f;
+        const float reach=d<nearest?nearest:(d>a+b?a+b:d);
+        const V hand=add(pivot,mul(axis,reach));
+        // Keep the bend on the authored side of the arm. Turn its plane
+        // with the new reach direction, avoiding a flip on a fast sweep.
+        const V source=sub(wrist,pivot);
+        const float span=length(source);
+        if (!(span>.01f)) return;
+        const V oldAxis=mul(source,1/span);
+        const float cosine=dot(oldAxis,axis);
+        if (!(cosine>-.999f)) return;
+        V pole=shoulders1p::rotate(upper,cross(oldAxis,axis),1/(1+cosine));
+        pole=sub(pole,mul(axis,dot(pole,axis)));
+        float side=length(pole);
+        if (side<.001f) {
+            const V down=mul(axisOf(eye,4),-1.f);
+            pole=sub(down,mul(axis,dot(down,axis)));
+            side=length(pole);
         }
+        if (!(side>.0001f)) return;
+        const float along=(a*a-b*b+reach*reach)/(2*reach);
+        const float h2=a*a-along*along;
+        const V bend=add(mul(axis,along),mul(pole,std::sqrt(h2>0?h2:0.f)/side));
+        const V joint=add(pivot,bend);
+        const V u=mul(upper,1/a),v=mul(lower,1/b);
+        const V u1=mul(bend,1/a),v1=mul(sub(hand,joint),1/b);
+        if (!(dot(u,u1)>-.999f && dot(v,v1)>-.999f)) return;
+        const auto movePair=[&](int first,V from,V to,V oldRoot,V root) {
+            const V sine=cross(from,to);
+            const float k=1/(1+dot(from,to));
+            for (int i=first;i<first+2;++i) {
+                Mat4& m=bones[i];
+                put(m,add(root,shoulders1p::rotate(sub(pos(m),oldRoot),sine,k)));
+                for(int j=0;j<12;j+=4)
+                    putRow(m,j,shoulders1p::rotate(axisOf(m,j),sine,k));
+            }
+        };
+        movePair(1,u,u1,pivot,pivot);
+        movePair(3,v,v1,elbow,joint);
+        const V translation=sub(hand,wrist);
+        for (int i=5;i<26;++i) put(bones[i],add(pos(bones[i]),translation));
     }
     bool solve(const Mat4* live,const Mat4* ref,const Mat4* body,const Layer& action) {
         if (!live || !ref || !body || action.mask!=geom::body::Support || action.count<7 ||
