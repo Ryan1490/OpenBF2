@@ -65,11 +65,11 @@ std::vector<Rail> rails(const feel::Shaken& one)
     if (one.passes)
     {
         if (feel::Rumble* const rumble = feel::rumbleNamed(one.name))
-            all = { { "shaking.power", 0, 100, 1, &rumble->power }, { "shaking.whole", 0, 100, 1, &rumble->whole }, { "shaking.gone", 1, 500, 5, &rumble->gone },
+            all = { { "shaking.power", 0, 100, 1, &rumble->power }, { "shaking.whole", 0, 100, 1, &rumble->whole }, { "shaking.gone", 5, 500, 5, &rumble->gone },
                     { "shaking.slow", 0, 100, 1, &rumble->slow }, { "shaking.fast", 1, 300, 1, &rumble->fast }, { "shaking.frequency", 1, 30, 1, &rumble->frequency } };
     }
     else if (feel::Blow* const blow = feel::blowNamed(one.name))
-        all = { { "shaking.power", 0, 300, 5, &blow->power }, { "shaking.whole", 0, 100, 1, &blow->whole }, { "shaking.gone", 1, 500, 5, &blow->gone },
+        all = { { "shaking.power", 0, 300, 5, &blow->power }, { "shaking.whole", 0, 100, 1, &blow->whole }, { "shaking.gone", 5, 500, 5, &blow->gone },
                 { "shaking.time", 0.05f, 1.5f, 0.05f, &blow->time }, { "shaking.roll", 0, 2, 0.1f, &blow->axes[0] }, { "shaking.side", 0, 2, 0.1f, &blow->axes[1] },
                 { "shaking.rise", 0, 2, 0.1f, &blow->axes[2] } };
     return all;

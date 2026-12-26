@@ -185,7 +185,8 @@ void rolls(world::IPlayer& player, const Vec3& where, float dt)
         if (one.since >= 0.1f)
         {
             const float now = apart(at, one.last) / one.since;
-            one.speed = now < 1500.0f ? 0.5f * (one.speed + now) : 0.0f;                // further than that it was put somewhere else
+            // Further than that it was put somewhere else. A long picture moves it by more than its own time: no single one may count for much.
+            one.speed = now < 1500.0f ? one.speed + (std::min)(1.0f, one.since / 0.4f) * (now - one.speed) : 0.0f;
             one.last = at;
             one.since = 0.0f;
         }
