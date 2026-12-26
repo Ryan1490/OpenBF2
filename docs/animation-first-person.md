@@ -147,9 +147,13 @@ geste 3P. Les deux chaînes restent distinctes pour le dessin. La chaîne
 de tir, la caméra, l’arme et le squelette de collision restent natifs.
 La couche radio garde son horloge en changeant de vue. Aucun second
 message, son, événement ou lecteur de clip n’est créé.
-Un geste trop bas peut pivoter jusqu’à 17 degrés à l’épaule vers le
-bas gauche du champ de vision. La correction suit le poids du geste
-et garde la flexion du coude ainsi que la forme de la main.
+La position du poignet d’appui est ramenée progressivement dans le bas
+gauche du repère de la caméra en fonction du poids du geste. L’épaule
+reste fixe. La flexion du coude suit les longueurs des segments et le
+côté de flexion animé. La paume garde son orientation et les doigts
+leur pose. Les chaînes dégénérées conservent le mouvement sans recadrage.
+Ce cadrage est indépendant du nom de l’arme et du message. Il ne garantit
+pas que tous les doigts soient visibles avec toutes les projections.
 
 Il faut une association existante du mod, un geste simple sans événement
 et une arme à feu qui autorise les gestes. Le tir, le zoom et la recharge

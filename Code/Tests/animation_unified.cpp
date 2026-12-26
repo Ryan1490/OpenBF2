@@ -106,6 +106,33 @@ int main() {
     const auto high=signal;
     signal.frameInView(rig[0],1);
     assert(!std::memcmp(&high,&signal,sizeof(signal)));
+    // Scaffolding: low, folded, central and far-left radio poses. The
+    // shoulder, lengths and wrist roll must survive the view correction.
+    for(V hand:{V{-.06f,-.35f,.29f},V{.01f,-.13f,.04f},V{0,-.02f,.42f},
+                V{-.33f,-.32f,.37f},V{-.04f,-.30f,.55f}}) {
+        signal=start;
+        put(signal.bones[1],{-.15f,-.23f,.10f});
+        put(signal.bones[3],{-.25f,-.36f,.25f});
+        put(signal.bones[5],hand);
+        const auto initial=signal;
+        signal.frameInView(rig[0],1);
+        const V p=pos(signal.bones[5]);
+        assert(p.z>.19f && p.x<-.22f*p.z && p.x>-.62f*p.z);
+        assert(p.y>-.36f*p.z && p.y<.14f*p.z);
+        assert(length(sub(pos(signal.bones[1]),pos(initial.bones[1])))<1.e-6f);
+        for(int i=2;i<26;++i) {
+            const int parentIndex=armParent(i+2)-2;
+            assert(rigid(signal.bones[i]));
+            assert(std::fabs(length(sub(pos(signal.bones[i]),pos(signal.bones[parentIndex])))-
+                             length(sub(pos(initial.bones[i]),pos(initial.bones[parentIndex]))))<1.e-5f);
+        }
+        assert(length(sub(axisOf(signal.bones[5],4),axisOf(initial.bones[5],4)))<1.e-5f);
+    }
+    signal=start;
+    put(signal.bones[3],pos(signal.bones[1]));
+    const auto collapsed=signal;
+    signal.frameInView(rig[0],1);
+    assert(!std::memcmp(&collapsed,&signal,sizeof(signal)));
     Mat4 behind=rig[0]; behind.m[14]=1;
     signal=start;
     signal.frameInView(behind,1);

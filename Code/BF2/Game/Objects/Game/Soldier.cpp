@@ -2089,6 +2089,10 @@ static void connect(const SoldierTemplate* source,const anim::Skeleton* arms,
                 const auto b=localOf(eye,ground::sub(ground::pos(support.bones[5]),ground::pos(eye)));
                 std::fprintf(stderr,"BF2_RADIO_FRAME code=%u before=%.4f/%.4f/%.4f after=%.4f/%.4f/%.4f\n",
                              g.code,a.x,a.y,a.z,b.x,b.y,b.z);
+                const auto tip=localOf(eye,ground::sub(ground::pos(support.bones[13]),ground::pos(eye)));
+                const auto palm=localOf(eye,ground::sub(ground::pos(support.bones[10]),ground::pos(eye)));
+                std::fprintf(stderr,"BF2_RADIO_HAND code=%u palm=%.4f/%.4f/%.4f tip=%.4f/%.4f/%.4f\n",
+                             g.code,palm.x,palm.y,palm.z,tip.x,tip.y,tip.z);
             }
         }
     }
