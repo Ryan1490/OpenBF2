@@ -6,6 +6,12 @@
 #include "../../../Animation/BoneAnimation/Bundle.h"
 #include "../../../Animation/BoneAnimation/BoneAnimation.h"
 #include "../../../Math/Quat.h"
+#if defined(BF2_ANIM_BODY_STRIDE) && BF2_ANIM_BODY_STRIDE
+#include "Game/Functions/FunctionEngine.h"
+#include "../../../Animation/BoneAnimation/TriggerManager.h"
+#include "../../../Animation/BoneAnimation/StrideSource.h"
+#include "../../../Geom/BodyStride.h"
+#endif
 
 namespace dice { namespace hfe { namespace world { namespace localbody {
 using namespace hybrid;
@@ -79,6 +85,85 @@ struct View {
     locomotion::State graph;
     float phase,elapsed,duration,side;
     Mat4 previous[11],local[11],absolute[80];
+#if defined(BF2_ANIM_BODY_STRIDE) && BF2_ANIM_BODY_STRIDE
+    locomotion::bodystride::Cycle cycle{};
+    bool following=false;
+    // [TEMP] Only scripted trials report changes of posture or sampled axes.
+    unsigned reported=0,reports=0;
+    void report(unsigned posture,unsigned tracks,unsigned mask,float offset,float speed) {
+        if (!anim::stride_source::scripted || reports>=96) return;
+        const unsigned key=1+posture+(mask<<2);
+        if (key==reported) return;
+        reported=key; ++reports;
+        std::fprintf(stderr,"BF2_BODY_STRIDE pose=%u tracks=%u mask=%x phase=%.5f back=%.4f speed=%.3f rate=%.3f\n",
+                     posture,tracks,mask,phase,offset,speed,cycle.speed);
+    }
+
+    // Only the visual pose is committed. A missing contributor rejects the
+    // complete mix and lets the old adapter choose a safe single gait.
+    bool stridePose(anim::IAnimationSystem& system,Motion motion,unsigned posture,
+                    bool moving,float dt,Mat4* target) {
+        namespace bs=locomotion::bodystride;
+        namespace st=locomotion::stride;
+        auto* manager=system.getTemplate()->getTriggerManager();
+        if (!manager) return false;
+        static const std::string root("root");
+        auto* group=bs::stance(manager->getTriggerByName(root,false),posture);
+        if (!group) return false;
+        if (!moving) {
+            const auto* idle=group->getChildren()[0];
+            if (!idle || idle->m_bundles.size()!=1 ||
+                (posture ? typeid(*idle)!=typeid(anim::Trigger) :
+                 typeid(*idle)!=typeid(anim::MovementTrigger))) return false;
+            const auto* b=idle->m_bundles[0];
+            if (!b || b->m_animations.size()!=1 || b->useSpeedAsTime ||
+                b->playBackward || !sample(b->getAnimation(0),0,target)) return false;
+            phase=0; cycle={};
+            report(posture,1,0,0,motion.speed);
+            return true;
+        }
+        st::Roles roles{};
+        if (!bs::movements(*group,posture,anim::StrideBinding::describe,roles)) return false;
+        auto next=cycle;
+        st::Plan plan{};
+        if (!next.select(roles,posture,owner,motion.speed,motion.x,motion.z,dt,plan)) return false;
+        Mat4 scratch[11];
+        float weight=0,cyclesPerMetre=0,back=0;
+        unsigned mask=0;
+        for (unsigned j=0;j<plan.count;++j) {
+            const auto& part=plan.samples[j];
+            const auto& role=roles.gait[part.gait];
+            auto* b=static_cast<const anim::Bundle*>(role.bundle);
+            if (!b) return false;
+            auto* clip=b->getAnimation(part.axis);
+            if (!anim::stride_source::valid(clip)) return false;
+            float offset=0;
+            if (part.axis==1) {
+                const auto* sideClip=b->getAnimation(next.direction.x>0?2:3);
+                const auto* seconds=anim::stride_source::backwardOffset;
+                if (!seconds || !sideClip || !sideClip->m_loaded ||
+                    !(sideClip->length>.1f && sideClip->length<5.f)) return false;
+                offset=st::backPhase(0,*seconds,sideClip->length,clip->length);
+                if (!std::isfinite(offset)) return false;
+                back=offset;
+            }
+#if defined(BF2_ANIM_FOOT_SYNC) && BF2_ANIM_FOOT_SYNC
+            const float time=anim::feet::table().sample(b,part.axis,phase,offset);
+#else
+            const float time=st::wrap(phase+offset);
+#endif
+            if (!(time>=0 && time<1) || !sample(clip,time,j?scratch:target)) return false;
+            weight+=part.weight;
+            if (j) mix(target,scratch,part.weight/weight);
+            cyclesPerMetre+=part.weight/(role.normal*clip->length);
+            mask|=1u<<(4*part.gait+part.axis);
+        }
+        if (!next.advance(phase,cyclesPerMetre,dt)) return false;
+        cycle=next;
+        report(posture,plan.count,mask,back,motion.speed);
+        return true;
+    }
+#endif
 
     void release() {
         body.release(); kit.release();
@@ -99,30 +184,45 @@ struct View {
         if (!input) return false;
         const auto edge=graph.advance(input|locomotion::direction(motion.x,motion.z));
         Selection s=hybrid::select(posture,graph.gait,motion);
-        const auto* group=manager->getBundleByName(roles[s.gait]);
-        if (!group && s.gait==0) group=manager->getBundleByName(roles[8]);
-        if (!group) return false;
-        auto* primary=group->getAnimation(s.primary);
-        if (!primary) primary=group->getAnimation(0);
-        const bool changed=ready && edge.ms;
+        const bool moving=graph.gait!=locomotion::Idle;
+        unsigned ms=edge.ms;
         if (!ready) { phase=0; duration=0; side=s.side; }
-        if (changed) {
+        Mat4 target[11];
+#if defined(BF2_ANIM_BODY_STRIDE) && BF2_ANIM_BODY_STRIDE
+        if (!ready || pose!=posture) { cycle={}; reported=0; }
+        const bool active=functions::has(functions::AnimationBodyStride) &&
+                          functions::on(functions::AnimationBodyStride);
+        const bool resolved=active && stridePose(*system,motion,posture,moving,dt,target);
+        if (ready && resolved!=following && !ms) ms=100;
+        following=resolved;
+        if (!resolved) {
+            cycle={};
+            if (active) report(posture,0,0x1000,0,motion.speed);
+#else
+        {
+#endif
+            const auto* group=manager->getBundleByName(roles[s.gait]);
+            if (!group && s.gait==0) group=manager->getBundleByName(roles[8]);
+            if (!group) return false;
+            auto* primary=group->getAnimation(s.primary);
+            if (!primary) primary=group->getAnimation(0);
+            if (!moving) phase=0;
+            Mat4 lateral[11];
+            if (!sample(primary,phase,target)) return false;
+            side+=(s.side-side)*(1-std::exp(-dt*20));
+            if (side>.001f && sample(group->getAnimation(s.secondary),phase,lateral))
+                mix(target,lateral,side);
+            if (moving) {
+                phase+=dt/primary->length;
+                phase-=std::floor(phase);
+            }
+        }
+        if (ready && ms) {
             for (int i=0;i<11;++i) previous[i]=local[i];
-            duration=.001f*edge.ms;
+            duration=.001f*ms;
             elapsed=0;
         }
         pose=posture; gait=s.gait;
-        const bool moving=gait!=0 && gait!=4 && gait!=6;
-        if (!moving) phase=0;
-        Mat4 target[11],lateral[11];
-        if (!sample(primary,phase,target)) return false;
-        side+=(s.side-side)*(1-std::exp(-dt*20));
-        if (side>.001f && sample(group->getAnimation(s.secondary),phase,lateral))
-            mix(target,lateral,side);
-        if (moving) {
-            phase+=dt/primary->length;
-            phase-=std::floor(phase);
-        }
         if (duration>0) {
             elapsed+=dt;
             mix(target,previous,1-hybrid::fade(elapsed,duration));
