@@ -44,6 +44,7 @@
 #include "../../../../Core/Ids.h"
 #include "../../../GameServer/BotFireLog.h"   // [CHOSEN, not recovered] bot fire log
 #include "../../../Vision/VisionEngine.h"          // [CHOSEN, not recovered] docs/visions.md
+#include "../../../Feel/ShakeEngine.h"             // [CHOSEN, not recovered] docs/camera-shake.md
 #include "../../../../IO/Stream/IStream.h"
 
 namespace dice {
@@ -1113,7 +1114,11 @@ bool FireComp::launchProjectile(int index)
         m_dummyShotsFired = m_template->getBatchSize() - 1;
 #if !DEDICATED
     if (launched)
+    {
         vision::fired(*firearm());                          // [CHOSEN, not recovered] docs/visions.md: its barrel gets warm
+        const Vec3 muzzle = { origin.m[12], origin.m[13], origin.m[14] };
+        feel::fired(*firearm(), muzzle);                    // [CHOSEN, not recovered] docs/camera-shake.md
+    }
 #endif
     return launched;
 }

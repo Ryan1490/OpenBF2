@@ -13,6 +13,7 @@
 #include "../../Core/EventManager.h"
 #include "../../Core/System.h"                         // the welcome timeout clock
 #include "../Objects/GameLogicComp/FunctionalDamage.h"  // forgetPlayer / receive / forgetServer
+#include "../Functions/FunctionEngine.h"
 
 #include <cstdio>
 #include <cstring>
@@ -27,7 +28,7 @@ static_assert(sizeof(Handshake) == 12, "Handshake is a 12-byte wire payload");
 
 namespace {
 
-const unsigned int kOurCapabilities = CAP_FUNCTIONAL | CAP_HANDLING | CAP_COVER_POSE | CAP_SIGHTS;
+const unsigned int kOurCapabilities = CAP_FUNCTIONAL | CAP_HANDLING | CAP_COVER_POSE | CAP_SIGHTS | CAP_SHAKE;
 
 // Reads a handshake from a received 52-byte event buffer. False for a foreign layout.
 bool readHandshake(const void* payload, Handshake& out)
@@ -185,7 +186,7 @@ unsigned int serverClientCapabilities(int connectionId)
 
 unsigned int serverCapabilities()
 {
-    return kOurCapabilities;
+    return functions::on(functions::FeelShake) ? kOurCapabilities : kOurCapabilities & ~static_cast<unsigned int>(CAP_SHAKE);
 }
 
 std::vector<int> serverPeers(unsigned int capability)

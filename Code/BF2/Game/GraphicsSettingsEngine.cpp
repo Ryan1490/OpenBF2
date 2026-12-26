@@ -825,6 +825,8 @@ bool available(int index)
         return one.name[11] == 'n' ? !vision::book().empty() || functions::has(functions::VisionBodies) : vision::book().has(one.name[11] - '0');
     if (std::strcmp(one.name, "hud.key.turn") == 0)
         return functions::has(functions::HudTurnToContact);
+    if (std::strcmp(one.name, "view.shake") == 0)               // docs/camera-shake.md
+        return functions::has(functions::FeelShake);
     if (std::strcmp(one.name, "screens.live") == 0)             // docs/screens.md
         return cameras::any();
     if (one.place != ConsoleProperty)

@@ -17,6 +17,7 @@
 #include "../../Game/IGameLogic.h"
 #include "../../Game/MapPictures.h"
 #include "../../Game/Main/BF2ClientSeams.h"
+#include "../../Game/Feel/ShakeEngine.h"
 #include "../../Game/Objects/ICameraObject.h"
 #include "../../Game/Objects/IControlPoint.h"
 #include "../../Game/Objects/IObject.h"
@@ -226,7 +227,8 @@ void readScreen(meme::System* system)
     dx9rend::IRenderView* const    scene = static_cast<dx9rend::IRenderView*>(own->getPreviousRenderView());
     if (!self || !self->getCamera() || !scene)
         return;
-    const Mat4  camera(self->getCamera()->getTransformation(0.0f));
+    Mat4        camera(self->getCamera()->getTransformation(0.0f));
+    feel::turned(camera);                       // docs/camera-shake.md
     const Mat4& lens = *scene->getProjectionMatrixPtr();
     for (int i = 0; i < 3; ++i)
     {

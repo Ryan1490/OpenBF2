@@ -7,6 +7,7 @@
 #if !DEDICATED
 
 #include "../../IO/Input/RawMouse.h"
+#include "../Feel/ShakeEngine.h"
 #include "../GameClient/InputComfort.h"
 #include "../GameClient/ViewField.h"
 
@@ -57,6 +58,9 @@ BF2_VIEW_SHARE(free, FreeCamera)
 // openbf2.view.freePace 0.1 to 10, openbf2.view.freeLook 0.1 to 5: how fast the free camera flies and turns; 1 is retail.
 BF2_CONSOLE_PROPERTY_FN_NAMED("view.freePace", float, true, viewfield::pace(), viewfield::setPace, kControlsConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("view.freeLook", float, true, viewfield::look(), viewfield::setLook, kControlsConsoleTag)
+
+// openbf2.view.shake 0 to 100: how much of the shaking of the view the player wants (docs/camera-shake.md); 100 is what the mod says.
+BF2_CONSOLE_PROPERTY_FN_NAMED("view.shake", int, true, feel::amount(), feel::setAmount, kControlsConsoleTag)
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
 ConsoleObjectList& openBf2ControlsConsoleObjects()

@@ -224,6 +224,9 @@ const Setting kSettings[] =
     // docs/cameras.md
     { "camera.look",             "field",    OwnValue,        "",                                 "full low none",                      "-",                                  AtOnce,     0, 0, 0, false },
     { "camera.filter",           "places",   OwnValue,        "",                                 "day night false",                    "-",                                  AtOnce,     0, 0, 0, false },
+    // Tab "game": what is felt. docs/camera-shake.md
+    { "view.shake",             "feel",     ConsoleProperty, "openbf2.view.shake",
+      "0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100", "-", AtOnce, 0, 0, 0, false },
     // docs/combat.md
     { "field.hits",              "combat",   OwnValue,        "",                                 "total each never",                   "-",                                  AtOnce,     0, 0, 0, false },
     { "field.hitHead",           "combat",   OwnValue,        "",                                 "1 0",                                "-",                                  AtOnce,     0, 0, 0, false },

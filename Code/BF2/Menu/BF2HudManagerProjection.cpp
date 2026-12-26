@@ -13,6 +13,7 @@
 #include "../Game/Objects/IPlayer.h"
 #include "../Game/Objects/ICameraObject.h"
 #include "../Scene/Object/PlayerManager.h"
+#include "../Game/Feel/ShakeEngine.h"      // [CHOSEN, not recovered] docs/camera-shake.md
 namespace dice { namespace hfe { namespace hud {
 namespace {
 // Keep the PE's unrounded x87 multiply/add chain up to its final float store.
@@ -179,6 +180,9 @@ Vec3 BF2HudManager::worldToScreen(Vec3 position)
     auto* scene = static_cast<dx9rend::IRenderView*>(ref2System->getPreviousRenderView());
     // Unlike screenToWorld, the shipped body does not guard the local player.
     Mat4 camera(local->getCamera()->getTransformation(0.0f));
+#if !DEDICATED
+    feel::turned(camera);                       // [CHOSEN, not recovered] docs/camera-shake.md: a mark stays on what it marks
+#endif
     const Mat4 source(camera);
     fullInvert(source, camera);
     const Vec3 cameraPoint = affineInOrder(camera, position, 0, 1, 2);

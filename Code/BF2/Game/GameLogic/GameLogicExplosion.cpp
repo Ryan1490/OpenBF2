@@ -46,6 +46,7 @@
 #include "../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
 #include "../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../AI/AIDLL/AI/Main/CommonSingletonServer.h"   // m_iBFCollisionHandler
+#include "../Feel/ShakeEngine.h"      // [CHOSEN, not recovered] docs/camera-shake.md
 
 namespace dice {
 namespace hfe {
@@ -285,7 +286,8 @@ void GameLogicExplosion::handleExplosion(const Vec3& position, float radius, int
                  it != pcos->end(); ++it)
             {
                 IPlayer* const occupant = it->second->getOccupingPlayer();
-                if (occupant && occupant->getIsRemote())
+                if (occupant && occupant->getIsRemote()
+                    && !feel::spares(*occupant, sourceProjectile))      // [CHOSEN, not recovered] docs/camera-shake.md
                     occupant->updateCameraShake(shake);
             }
         }
@@ -324,6 +326,15 @@ void GameLogicExplosion::handleExplosion(const Vec3& position, float radius, int
     bool ownObject = getRootParent(affectedObject) == controlledObject;
     if (insideMineBox)
         ownObject = true;
+
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/camera-shake.md: what has CameraShakeComp has nothing to do with the shaking below, nor with the sound and the blur after a blast.
+    if (feel::blast(position, sourceProjectile, affectedObject, controlledObject, ownObject))
+    {
+        explosionEffectManager->handleExplosionEffect(localPlayer, position, sourceProjectile);
+        return;
+    }
+#endif
 
     const Vec3& controlledPosition = controlledObject->getAbsolutePosition();
     Vec3 delta;

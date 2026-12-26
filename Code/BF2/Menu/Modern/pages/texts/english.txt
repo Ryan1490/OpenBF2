@@ -1311,6 +1311,9 @@ tab.game | Game | What the game does for you while you play.
 tab.menu | Interface | Style, colours and size of these pages. A mod can bring its own.
 group.feet | ON FOOT
 group.play | PLAYING
+group.feel | WHAT YOU FEEL
+view.shake | Shaking of the view | Explosions, cannons and vehicles that go by. 100 %: as the mod has set it. At 0 the view keeps still.
+view.shake.unit | # %
 group.sight | CROSSHAIR
 group.bots | NAVIGATION MESH OF THE BOTS
 bots.makeNavmesh | Make it while loading | A map without a mesh of its own gets one the first time it is loaded (10 to 20 s more), kept for the next times. Off: bots use the old one there. For mods that use the new navigation mesh.
@@ -1678,6 +1681,8 @@ rule.unlocks | Unlockable weapons
 rule.unlocks0 | Locked
 rule.unlocks1 | All open
 rule.unlocks2 | By your career
+rule.shakes | Shaking of the view
+rule.shakes.about | Explosions, cannons and vehicles close by shake the view, as the mod has set it. Off: the shaking of the original game. Each player can still turn it down in his options.
 rule.killerPanel | Card of the killer
 rule.killerPanel.about | Once dead, one reads who did it, with what, from how far, and how much life he has left. A realistic match never tells.
 rule.killerView | View of the killer

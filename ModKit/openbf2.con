@@ -56,6 +56,10 @@ openbf2.combat.hurts 1
 rem who sits in a vehicle that a missile follows is told where the missile is: for the Missile variables of a HUD
 openbf2.combat.missiles 1
 
+rem ---- What is felt
+rem the view shakes by the components of a weapon, a round or a vehicle, and by who feels it: CameraShakeComp, VehicleShakeComp, CameraResponseComp. Without a component nothing changes
+openbf2.feel.shake 1
+
 rem ---- Kits
 rem what may be exchanged in a kit that has no file in Menu/KitBuilder: 1 things of the same class of both armies, 2 of the same army, 3 of both
 openbf2.kits.mixing 0

@@ -49,6 +49,7 @@
 #include "../Combat/CombatEngine.h"              // [CHOSEN, not recovered] docs/combat.md
 #include "../Cameras/CameraEngine.h"       // [CHOSEN, not recovered] docs/screens.md
 #include "../Vision/VisionEngine.h"         // [CHOSEN, not recovered] docs/visions.md
+#include "../Feel/ShakeEngine.h"            // [CHOSEN, not recovered] docs/camera-shake.md
 #include "ViewNow.h"
 #endif
 #include "../../Physics/LatencyCompensation.h"   // the two frame-telemetry words render publishes
@@ -487,6 +488,7 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
             else
             {
                 spawncamera::aim(transform, frameTime);         // [CHOSEN, not recovered] docs/kits.md: behind the page of the spawn
+                feel::shake(transform, *player, frameTime);     // [CHOSEN, not recovered] docs/camera-shake.md: on the picture alone
                 kits::weaponrays::frame(transform, m_renderer->getRenderView()->getProjectionMatrixPtr(), static_cast<float>(frameTime));      // [CHOSEN, not recovered] docs/accessories.md
             }
 #endif

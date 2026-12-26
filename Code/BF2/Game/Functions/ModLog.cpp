@@ -110,7 +110,7 @@ bool ofOurBots(const std::string& word)
 // Of the console: every line of a script, after it has been carried out.
 void heard(const std::string& line, bool refused, const std::string& why)
 {
-    static const char* const kOurs[] = { "openbf2.", "pagebuilder.", "objecttemplate.asset.", "objecttemplate.armor.regen", "objecttemplate.radar", "aisettings.",
+    static const char* const kOurs[] = { "openbf2.", "pagebuilder.", "objecttemplate.asset.", "objecttemplate.armor.regen", "objecttemplate.radar", "objecttemplate.camerashake.", "objecttemplate.vehicleshake.", "objecttemplate.cameraresponse.", "aisettings.",
                                          "gamelogic.setdropvehicle", "gamelogic.adddropvehicle", "gamelogic.regen", "hudbuilder." };
     std::string::size_type begin = line.find_first_not_of(" \t"), end = line.find_first_of(" \t\r", begin == std::string::npos ? 0 : begin);
     if (s_silent || begin == std::string::npos || line.find('.', begin) == std::string::npos || !std::strchr("oOpPaAgGhH", line[begin]))

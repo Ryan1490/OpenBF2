@@ -1311,6 +1311,9 @@ tab.game | Jeu | Ce que le jeu fait pour vous pendant une partie.
 tab.menu | Interface | Style, couleurs et taille de ces pages. Un mod peut apporter les siens.
 group.feet | À PIED
 group.play | PARTIE
+group.feel | SENSATIONS
+view.shake | Secousses de la vue | Explosions, tirs de canon et véhicules qui passent. 100 % : comme le mod les a réglées. À 0, la vue ne bouge plus.
+view.shake.unit | # %
 group.sight | RÉTICULE
 group.bots | NAVMESH DES BOTS
 bots.makeNavmesh | Le fabriquer au chargement | Une carte sans navmesh à elle s'en fait un au premier chargement (10 à 20 s de plus), gardé pour les fois suivantes. Coupé : les bots y prennent l'ancien. Vaut pour les mods qui utilisent le nouveau navmesh.
@@ -1678,6 +1681,8 @@ rule.unlocks | Armes à débloquer
 rule.unlocks0 | Verrouillées
 rule.unlocks1 | Toutes ouvertes
 rule.unlocks2 | Selon votre carrière
+rule.shakes | Secousses de la vue
+rule.shakes.about | Explosions, tirs de canon et véhicules proches font trembler la vue, comme le mod l'a réglé. Coupé : la secousse du jeu d'origine. Chaque joueur peut encore les réduire dans ses options.
 rule.killerPanel | Fiche du tueur
 rule.killerPanel.about | Une fois mort, on lit qui vous a tué, avec quoi, de quelle distance et la vie qui lui reste. Le mode réaliste ne le dit jamais.
 rule.killerView | Vue du tueur

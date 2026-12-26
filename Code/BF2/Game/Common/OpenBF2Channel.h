@@ -57,6 +57,7 @@ enum Capability
     CAP_FUNCTIONAL    = 1u << 24,  // MSG_FUNCTIONAL
     CAP_COVER_POSE    = 1u << 26,  // MSG_COVER_POSE
     CAP_SIGHTS        = 1u << 28,  // nothing is sent for it: this side knows cameras, screens and visions (docs/screens.md, docs/visions.md)
+    CAP_SHAKE         = 1u << 27,  // nothing is sent for it: a client shakes the view by the components of the mod, a server has openbf2.feel.shake on (docs/camera-shake.md)
     CAP_HANDLING      = 1u << 25   // this side applies enginePowerDelay, enginePowerRampUp and ignoreParentRotation
 };
 
