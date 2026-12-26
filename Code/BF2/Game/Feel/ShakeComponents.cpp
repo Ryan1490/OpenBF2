@@ -109,13 +109,13 @@ const Response* responseOf(world::IObject* object)
 
 Blow* blowNamed(const std::string& name)
 {
-    CameraShakeCompTemplate* const one = world::objectTemplateManager ? componentOf<CameraShakeCompTemplate>(world::objectTemplateManager->getTemplate(name, world::CID_ObjectTemplate)) : 0;
+    CameraShakeCompTemplate* const one = world::objectTemplateManager ? componentOf<CameraShakeCompTemplate>(world::objectTemplateManager->getTemplate(name)) : 0;
     return one ? &one->values : 0;
 }
 
 Rumble* rumbleNamed(const std::string& name)
 {
-    VehicleShakeCompTemplate* const one = world::objectTemplateManager ? componentOf<VehicleShakeCompTemplate>(world::objectTemplateManager->getTemplate(name, world::CID_ObjectTemplate)) : 0;
+    VehicleShakeCompTemplate* const one = world::objectTemplateManager ? componentOf<VehicleShakeCompTemplate>(world::objectTemplateManager->getTemplate(name)) : 0;
     return one ? &one->values : 0;
 }
 
