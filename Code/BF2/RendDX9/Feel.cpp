@@ -154,6 +154,8 @@ void drawFeel()
     // The same at 30 pictures a second as at 144: after the time of the trail a twentieth is left.
     const float stays = s.before && g_look.trail > 0.001f ? std::exp(-3.0f * std::max(0.0f, g_look.seconds) / g_look.trail) : 0.0f;
     const float shape = static_cast<float>(s.made.Width) / std::max(1u, s.made.Height);
+    // Pressed alone leaves nothing behind and does not dazzle: one picture less to fill.
+    const bool  atOnce = !(g_look.trail > 0.001f) && !(g_look.flash > 0.0f);
     const int   last = s.now;
     s.now ^= 1;
     g_shader.give4("FeelSize", 1.0f / s.made.Width, 1.0f / s.made.Height, shape, 0.0f);
@@ -162,15 +164,20 @@ void drawFeel()
     raw->SetTexture("FeelPicture", s.scene.texture);
     raw->SetTexture("FeelBlurred", s.soft[0].texture);
     raw->SetTexture("FeelBefore", s.before ? s.kept[last].texture : s.scene.texture);
-    bracket.select(s.kept[s.now].surface);
+    bracket.select(atOnce ? frame.target : s.kept[s.now].surface);
     g_shader.pass("FeelMix");
     raw->SetTexture("FeelBefore", 0);
     raw->SetTexture("FeelBlurred", 0);
+    s.before = !atOnce;
+    if (atOnce)
+    {
+        raw->SetTexture("FeelPicture", 0);
+        return;
+    }
     raw->SetTexture("FeelPicture", s.kept[s.now].texture);
     bracket.select(frame.target);
     g_shader.pass("FeelShow");
     raw->SetTexture("FeelPicture", 0);
-    s.before = true;
 }
 
 // From the world onto the screen, for what is seen in first person: rows, and the place on the screen comes out divided by the fourth.

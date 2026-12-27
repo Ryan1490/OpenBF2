@@ -271,7 +271,7 @@ void attemptStun(const char* source, float distance)
     const Stun* const named = source ? stunNamed(source) : 0;
     const Stun        usual;
     const Stun&       stun = named ? *named : usual;
-    if (self() && stun.active)
+    if (self() && stun.active && functions::on(functions::FeelStun))
     {
         s.stunned.clear();
         s.stunned.add(stun, stunShare(distance, stun, false));
@@ -285,14 +285,14 @@ void attemptHit(const char* source, float lost, float side)
     const Flinch* const   named = source ? flinchNamed(source) : player ? flinchOf(player->getDefaultVehicle()) : 0;
     const Flinch          usual;
     const float           from[2] = { side, std::sqrt((std::max)(0.0f, 1.0f - side * side)) };
-    if (player && (!named || named->active))
+    if (player && (!named || named->active) && functions::on(functions::FeelHits))
         s.flinches.add(named ? *named : usual, lost, from);
 }
 
 void attemptPressed(const char* source, float level)
 {
     const Presses* const named = source ? pressesNamed(source) : 0;
-    if (!self() || (named && !named->active))
+    if (!self() || (named && !named->active) || !functions::on(functions::FeelSuppression))
         return;
     s.level = Level();
     s.level.add(level, named ? named->maxLevel : 100.0f, 1.0, s.clock);
