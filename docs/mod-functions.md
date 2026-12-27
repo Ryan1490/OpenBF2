@@ -18,6 +18,21 @@ declare it, in the files where a mod declares everything else. The folder [ModKi
 
 Battlefield 2 1.50 never opens `openbf2.con`, `openbf2_weather.con` or the folders of `Menu` above, so one mod serves both games.
 
+## The folder OpenBF2
+
+All of it can stand in one folder of the mod, `<mod>/OpenBF2`, and then no file of the mod needs a line for it. The engine looks for these, and each may be missing:
+
+| File | Read |
+|---|---|
+| `openbf2.con` | In place of the one beside `Init.con`, which counts only where this one is not there |
+| `GameLogic.con` | Right after `GameLogicInit.con`, with each level |
+| `Bots.ai` | Right after `AI/AIDefault.ai`, with each level that has bots |
+| `Sound.con` | Right after `Settings/Sound.con` |
+| `Objects_server.zip`, `Objects_client.zip`, and the same of `Menu`, `Common` and `Fonts` | Mounted there after the archives of the mod: a file that the mod has already goes before theirs. Those with `_client` not by a dedicated server |
+
+Being read later, they have the last word. The folder is that of the mod which is played: one in `bf2` is not for the mods that fall back on `bf2`. `ModKit/make_kit.py` makes the folder.
+(`Game/Functions/ModFolder.cpp`)
+
 ## No line, 0, 1
 
 - **No line**: the function is not there. Nothing of it is seen, nothing is counted or sent, and whoever makes a match cannot turn it on; on the page of a match its line is grey and says which line the mod would need.
@@ -62,6 +77,7 @@ A line that is written wrong stops nothing and is told in `OpenBF2.log`, below. 
 | `openbf2.hud.squadList` | 0, 1 | While he plays, his squad at the side of the screen: who is hurt comes first |
 | `openbf2.hud.downScreen` | 0, 1 | Who lies there sees how long a medic can still help him, and how to give up |
 | `openbf2.hud.healthLoss` | 0, 1 | On the bar of his life, what he has just lost of it |
+| `openbf2.hud.sharpIcons` | 0, 1 | The small icons of the map are made four times as large when they are read, with clean edges: the files stay as they are. An icon with more than 64 dots from edge to edge is left alone |
 | `openbf2.hud.turnToContact` | 0, 1 | A key turns the gun of his seat to the contact of the radar that he looks at, as fast as it turns and without a shot |
 | `openbf2.hud.orderWheel` | 0, 1 | A leader and a commander hold the key of the rose: a wheel of orders opens in its place |
 | `openbf2.hud.radioList` | 0, 1 | What waits for the answer of a leader or a commander is a list, with a key for yes and one for no |
@@ -95,6 +111,7 @@ A line that is written wrong stops nothing and is told in `OpenBF2.log`, below. 
 | `openbf2.command.linkRange` | 0, 5000 | And so many until his radio is gone for good; 0: two and a half times as far |
 | `openbf2.command.postsNeedFlag` | 0, 1 | A post beside a flag serves nobody as long as the other side holds that flag |
 | `openbf2.image.presets` | 0, 1 | What OpenBF2 adds to the picture is set by what the computer can do, for a player who has chosen nothing |
+| `openbf2.image.grass` | 0, 1 | The grass of a level grows here and there, and not in the rows of the original game. As much of it, as high on the whole, and in the same places for everybody; on a server of the original game it stands where that has it |
 
 0 is off for each of them. A few lines set what the player can still change for himself, and count as his own standard value: `openbf2.controls.parachuteOnJump`, `openbf2.controls.windowsKey`,
 `openbf2.hud.pointer.perFrame`, `openbf2.maps.autoPictures`, `openbf2.maps.autoMinimap`.

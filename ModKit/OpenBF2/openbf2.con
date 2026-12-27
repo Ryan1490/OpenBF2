@@ -1,4 +1,4 @@
-rem openbf2.con: which of the functions of OpenBF2 this mod has. It stands beside Init.con and GameLogicInit.con of the mod; the original game never opens it.
+rem openbf2.con: which of the functions of OpenBF2 this mod has. It stands in the folder OpenBF2 of the mod; the original game never opens it.
 rem A line that is not there: the function is not there either, and the game is as it was in 2005. A 0: it is there and off, and who makes a match can turn it on.
 rem A level can say the same lines in its Init.con, for itself alone. "openbf2.functions" on the console tells what counts now.
 
@@ -26,7 +26,7 @@ openbf2.hud.squadList 1
 rem who lies there sees how long a medic can still help him, and how to give up
 openbf2.hud.downScreen 1
 rem on the bar of his life, what he has just lost of it
-openbf2.hud.healthLoss 1
+openbf2.hud.healthLoss 0
 rem a key turns the gun of his seat to the contact of the radar that he looks at, as fast as it turns and without a shot
 openbf2.hud.turnToContact 1
 rem a leader and a commander hold the key of the rose: a wheel of orders opens in its place
@@ -35,6 +35,9 @@ rem what waits for the answer of a leader or a commander is a list, with a key f
 openbf2.hud.radioList 1
 rem a leader and a commander can write an order: two letters of a squad and of a place
 openbf2.hud.orderLine 1
+
+rem the small icons of the map are drawn with clean edges on every screen: the files stay as they are
+openbf2.hud.sharpIcons 1
 
 rem ---- Around the page of the spawn
 rem behind the page of the spawn, the place where he is going to come in
@@ -111,6 +114,8 @@ openbf2.weather.mode original
 rem ---- Picture
 rem what OpenBF2 adds to the picture is set by what the computer can do, for a player who has chosen nothing
 openbf2.image.presets 1
+rem the grass of a level grows here and there, and not in the rows of the original game
+openbf2.image.grass 1
 
 rem What the presets make of a setting in this mod: Original, Low, Medium, High and Ultra. Take away the rem to try it
 rem openbf2.options.presets shadows.size 1024 1024 2048 2048 4096

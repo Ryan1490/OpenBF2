@@ -125,6 +125,7 @@
 #include "../GameServer/AutoControllerSeats.h"   // [CHOSEN] AIX autoController seats
 #include "../MatchRulesEngine.h"              // [CHOSEN, not recovered] docs/match-rules.md
 #include "../Functions/FunctionEngine.h"      // [CHOSEN, not recovered] docs/mod-functions.md
+#include "../Functions/ModFolder.h"
 #include "../Kits/KitEngine.h"                // [CHOSEN, not recovered] docs/kits.md
 #include "../Command/AssetEngine.h"           // [CHOSEN, not recovered] docs/command-assets.md
 #include "../Cameras/CameraEngine.h"       // [CHOSEN, not recovered] docs/screens.md
@@ -637,6 +638,7 @@ bool GameLogic::load(const std::string& levelPath)
     if (ai::g_aiInstance && ai::aiInstance()->isBotsGame())
     {
         runScript(std::string("AI/AIDefault.ai"));
+        modfolder::run(modfolder::Bots);                       // [CHOSEN, not recovered] docs/mod-functions.md
         ai::aiInstance()->setFlag14(true);                     // settings-from-menu, literal true
         runScript(std::string("AI/AIBehaviours.ai"));
         ai::aiInstance()->reloadBrain();                       // [CHOSEN, not recovered] docs/bot-brain.md
@@ -2555,6 +2557,7 @@ void GameLogic::handleEvent(EventCategory category, unsigned int id, EventNode* 
                 io::mainConsole->runFullAccess(std::string("GameLogicInit.con"),
                                                empty, empty, empty, empty,
                                                empty, empty, empty, empty, out);
+                modfolder::run(modfolder::GameLogic);
                 functions::modScripts(false);
 #if !DEDICATED
                 graphics::modScriptsEnd();

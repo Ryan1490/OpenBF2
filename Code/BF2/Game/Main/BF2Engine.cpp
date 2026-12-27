@@ -55,6 +55,7 @@
 #include "../../Scene/Object/GridSearch.h"
 #include "../../Scene/Object/LineBatch.h"
 #include "../Functions/FunctionEngine.h"
+#include "../Functions/ModFolder.h"
 #include "../Weather/WeatherEngine.h"
 #include "../GameServer/ServerSettings.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
@@ -982,6 +983,7 @@ bool BF2Engine::init(const std::string& commandLine)
     if (!isDedicated())
     {
         io::mainConsole->run("Settings/Sound.con", "", "", "", "", "", "", "", "", io::Console::ignoredString_);
+        modfolder::run(modfolder::Sound);       // [CHOSEN, not recovered] docs/mod-functions.md
         io::mainConsole->run("Menu/MenuSounds.con", "", "", "", "", "", "", "", "", io::Console::ignoredString_);
     }
 
@@ -2184,9 +2186,10 @@ bool BF2Engine::initEngine()
                                        io::Console::ignoredString_);
 
     io::fileManager->permitMountArchives(false);
+    modfolder::mountArchives();                         // [CHOSEN, not recovered] docs/mod-functions.md
     weather::modIsThere();                              // [CHOSEN, not recovered] docs/weather.md: before any settings
     if (!isDedicated())                                 // a server reads it where it has always done so: GameServer::init
-        functions::readMod("openbf2.con", false);       // [CHOSEN, not recovered] docs/mod-functions.md
+        functions::readMod(false);                      // [CHOSEN, not recovered] docs/mod-functions.md
 
     if (!initLocalization())
         return false;
@@ -2227,7 +2230,7 @@ bool BF2Engine::initEngine()
             static_cast<LocalProfileManager*>(static_cast<ILocalProfileManager*>(
                 classManager->getSingleton("LocalProfileManager")))->applyFirstStartVideoDefaults();
             graphics::started();        // [CHOSEN, not recovered] docs/graphics-settings.md
-            functions::readMod("openbf2.con");          // once more: the renderer has brought its own lines
+            functions::readMod();                       // once more: the renderer has brought its own lines
             graphics::modIsRead();
             modern::start();
 #endif

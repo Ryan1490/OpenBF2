@@ -2,29 +2,26 @@
 
 OpenBF2 runs Battlefield 2 and mends its faults. Everything else it adds only when a mod asks for it. **Without a line of the mod the game is the one of 2005**: its menus, its interface, its bots, its sound, its picture.
 
-This folder has all the lines to take over. The original game never opens `openbf2.con` and ignores lines that it does not know: one mod serves both.
-
 ## Installing it
 
-`<mod>` is the folder of your mod, `mods\bf2` for example.
+**Copy the folder `OpenBF2` into the one of your mod**, beside `Init.con`. That is all: no file of the mod has to be changed. To take it away again, delete the folder.
 
-1. Copy `openbf2.con` into `<mod>`, beside `Init.con`. It is the list of the functions, one line for each.
-2. Copy `OpenBF2_objects_server.zip` into `<mod>` and add this line at the end of `<mod>\ServerArchives.con`:
-   `fileManager.mountArchive OpenBF2_objects_server.zip Objects`
-3. Copy `ai\AIDefault_openbf2.ai` into `<mod>\ai` and add at the end of `<mod>\ai\AIDefault.ai`:
-   `run AIDefault_openbf2.ai`
-4. Copy `Settings\Sound_openbf2.con` into `<mod>\Settings` and add at the end of `<mod>\Settings\Sound.con`:
-   `run Sound_openbf2.con`
-5. Copy `GameLogicInit_openbf2.con` into `<mod>` and add at the end of `<mod>\GameLogicInit.con`:
-   `run GameLogicInit_openbf2.con`
-6. To change how the menus look or what they list: copy `OpenBF2_menu_client.zip` into `<mod>` and add at the end of `<mod>\ClientArchives.con`:
-   `fileManager.mountArchive OpenBF2_menu_client.zip Menu`
+| In `<mod>\OpenBF2` | What it has |
+|---|---|
+| `openbf2.con` | The functions, one line for each: pages, HUD, kits, squads, commander, picture, weather |
+| `Bots.ai` | The bots, read after `ai\AIDefault.ai` of the mod |
+| `Sound.con` | The sound, read after `Settings\Sound.con` |
+| `GameLogic.con` | Healing, read after `GameLogicInit.con` |
+| `Objects_server.zip` | What commanders have, cameras, visions: what is in the folder `Objects` |
+| `Menu_server.zip` | Pages, HUD, accessories and kits: what is in the folder `Menu` |
 
-Each step stands by itself. Without step 3, for example, the bots stay those of the game.
+The original game never opens this folder: one mod serves both. Take a file out, and what it speaks of is gone: without `Bots.ai` the bots stay those of the game. You can add `Objects_client.zip`, `Menu_client.zip`, `Common_server.zip` or `Common_client.zip` for pictures and models of your own. A file that the mod has already goes before the one in these archives.
 
 **To play online, make it a mod of its own rather than changing `bf2`.** A server whose mod has its files `std_archive.md5` and `bst_archive.md5`, as `bf2` has, compares the files of each player with its own and refuses the others: it has been so since 2005. A mod without these files is not checked.
 
-**If your mod already has one of these lines**, keep yours and take ours out of the file that you have copied: the last one that is read counts. After the first start, `OpenBF2.log` beside `BF2.exe` tells what is in place and what is written wrong.
+**If your mod already has one of these lines**, keep yours and take ours out of the folder `OpenBF2`: the last one that is read counts.
+
+**Before there was this folder** the same files lay here and there (`openbf2.con`, `ai\AIDefault_openbf2.ai`...) with a line `run` or `mountArchive` for each. A mod with them works as before. To change over: take out these lines and files, then copy `OpenBF2`. After the first start, `OpenBF2.log` beside `BF2.exe` tells what is in place and what is written wrong.
 
 ## No line, 0 or 1
 
@@ -67,7 +64,7 @@ An option has the name that it has in `OpenBF2Graphics.txt`, in the profile of a
 
 ## The bots
 
-In `ai\AIDefault_openbf2.ai`:
+In `OpenBF2\Bots.ai`:
 
 | Line | What it brings |
 |---|---|
@@ -84,7 +81,7 @@ In `ai\AIDefault_openbf2.ai`:
 
 ## What a commander has
 
-It is declared like the artillery of the game: templates in `Objects\Weapons\common\RemoteControlledObjects`. `OpenBF2_objects_server.zip` has three things:
+It is declared like the artillery of the game: templates in `Objects\Weapons\common\RemoteControlledObjects`. `OpenBF2\Objects_server.zip` has three things:
 
 - `Weapons\ZZ_OpenBF2\Commander.con`: what the commander can set of the five things of the original game (how many shells, how wide, how long the drone flies, how it searches...). Folders are read in the order of their names: this one comes after all those that make these objects;
 - `Weapons\ZZ_OpenBF2\Bots.ai`: what bots do with charges, mines, grenades that blind, tear gas, glasses, grappling hooks and ziplines, for which the original game has no line. It counts with `aiSettings.botSystem Advanced`. The names are those of the original game and its add-on: put those of your mod in their place. A line about something your mod does not have changes nothing.
@@ -128,11 +125,11 @@ All lines `ObjectTemplate.asset.*`: `docs/command-assets.md` of the repository.
 
 - **Weather**: `openbf2.weather.mode original` in `openbf2.con` offers it and changes nothing. A level can have its own in `openbf2_weather.con`, beside its `Init.con` (`docs/weather.md`).
 - **Healing**: `ObjectTemplate.armor.regenEnabled 1` in the template of a soldier or a vehicle (`docs/armor-regeneration.md`).
-- **Sound**: `Sound_openbf2.con` turns our mix on; walls and rooms can be taken out one by one.
+- **Sound**: `OpenBF2\Sound.con` turns our mix on; walls and rooms can be taken out one by one.
 
 ## The menus
 
-Our pages take the place of the menus of the mod if `openbf2.con` says so. All of them can be changed in `Menu\Pages\*.con` (in `OpenBF2_menu_client.zip` the file `Pages\Mod.con` has examples):
+Our pages take the place of the menus of the mod if `openbf2.con` says so. All of them can be changed in `Menu\Pages\*.con` (in `OpenBF2\Menu_server.zip` the file `Pages\Mod.con` has examples):
 
 | To change | Command |
 |---|---|
@@ -171,7 +168,7 @@ The HUD of your mod stays its own. `hudBuilder` has kept all of its lines and ha
 
 No picture, no sound and no font is inside the program: all of it comes from the files of your mod. A file that is missing is named in `OpenBF2.log`, and the part is not shown.
 
-**To try it**: `OpenBF2_menu_client.zip` has `HUD\HudSetup\OpenBF2\HudExamples.con`, fifteen examples with notes. Add at the end of your `HUD\HudSetup\HudSetupMain.con`:
+**To try it**: `OpenBF2\Menu_server.zip` has `HUD\HudSetup\OpenBF2\HudExamples.con`, fifteen examples with notes. Add at the end of your `HUD\HudSetup\HudSetupMain.con`:
 `run "OpenBF2/HudExamples.con"`
 
 Three more files beside it: `HudGlass.con`, a whole HUD on glass, on foot and in a vehicle, without a single picture, to take or to change (a key goes from yours to it); `HudAnimations.con`, some forty movements that are ready; `HudGallery.con`, which shows all of them on one sheet.

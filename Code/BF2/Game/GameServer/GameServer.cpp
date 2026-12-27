@@ -10,6 +10,7 @@
 #include "GameServer.h"
 #include "../../Core/FrameClock.h"
 #include "../Functions/FunctionEngine.h" // [CHOSEN, not recovered] docs/mod-functions.md
+#include "../Functions/ModFolder.h"
 #include "../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] bot automatic voices
 #include "VoipServerConnection.h"
 #include "ClientInfo.h"                    // handleDataBlock parses a block-id-1 payload into one
@@ -288,14 +289,7 @@ bool GameServer::init()
     // openbf2.* command in it (e.g. addModDll of a dice_py-hooking shim such as bf2hub) takes effect
     // before the Python host comes up. Absent file is not an error. Loaded with relative paths off
     // and full access, mirroring ServerSettings::load. B2BF/OpenBF2#39.
-    {
-        const std::string openBf2Con =
-            settings->stringGet(std::string("GSModDirectory"), std::string("mods/bf2")) + "/openbf2.con";
-        const bool useRelative = io::mainConsole->getUseRelativePaths();
-        io::mainConsole->setUseRelativePaths(false);
-        functions::readMod(openBf2Con);         // it also says which functions of OpenBF2 the mod has: docs/mod-functions.md
-        io::mainConsole->setUseRelativePaths(useRelative);
-    }
+    functions::readMod();                       // it also says which functions of OpenBF2 the mod has: docs/mod-functions.md
 
     if (!python::pythonHost()->initialize(false))
         Debug(DEBUGTYPE_6, "Game/GameServer/GameServer.cpp", 669)

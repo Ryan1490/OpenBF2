@@ -2,6 +2,7 @@
 #include "../../Core/ConsoleObjectMacro.h"
 
 #include "FunctionEngine.h"
+#include "ModFolder.h"
 #include "ModLog.h"
 
 #include "../GraphicsSettings.h"
@@ -186,7 +187,7 @@ void complain(const std::string& line, const std::string& what)
         tell(placeNow(), "openbf2." + line + ": " + what);
 }
 
-void readMod(const std::string& path, bool last)
+void readMod(bool last)
 {
     if (!io::fileManager || !io::mainConsole)
         return;
@@ -194,17 +195,14 @@ void readMod(const std::string& path, bool last)
     graphics::forgetMod();
     modlog::listen();
     modlog::silent(!last);
-    if (io::fileManager->fileExists(path))
-    {
-        s.files = true;
-        s.quiet = !last;
-        s.voice = OfMod;
-        std::string out;
-        io::mainConsole->runFullAccess(path, "", "", "", "", "", "", "", "", out);
-        s.files = s.quiet = false;
-    }
+    s.files = true;
+    s.quiet = !last;
+    s.voice = OfMod;
+    modfolder::run(modfolder::Functions);
+    s.files = s.quiet = false;
     modlog::silent(false);
     readAhead("GameLogicInit.con");
+    readAhead(modfolder::pathOf(modfolder::GameLogic));
     // What stands there can mean nothing else. A line has the last word.
     const std::string rack = firstIn("Menu/Accessories"), kits = firstIn("Menu/KitBuilder");
     if (!rack.empty())

@@ -8,6 +8,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <set>
 
 namespace modernmenu {
@@ -618,9 +619,51 @@ void ArsenalPage::view()
     m_game.spawnView(m_view);
 }
 
+// For who makes a mod, and for tests: with OPENBF2_ARSENAL_TOUR=3 the page shows every weapon of the place that is open, bare and in each of its colours, for three
+// seconds each, and says on the error stream which one it is.
+void ArsenalPage::tour(double now)
+{
+    static const char* const s_wanted = std::getenv("OPENBF2_ARSENAL_TOUR");
+    const double each = s_wanted ? std::atof(s_wanted) : 0.0;
+    const SpawnSlot* const here = slot();
+    if (each <= 0.0 || !here || now < m_tourAt)
+        return;
+    const std::string place = m_kit + '/' + std::to_string(m_slot);
+    if (place != m_tourOf)
+    {
+        m_tourOf = place;
+        m_tourLeft.clear();
+        for (const SpawnItem& one : here->items)
+            m_tourLeft.push_back(one.id);
+    }
+    if (m_tourLeft.empty())
+        return;
+    const std::string next = m_tourLeft.front();
+    m_tourLeft.erase(m_tourLeft.begin());
+    const std::size_t gap = next.find(' ');
+    m_tried = ArsenalThing();
+    m_tried.slot = m_slot;
+    m_tried.item = next.substr(0, gap);
+    if (gap != std::string::npos)
+        m_tried = m_game.arsenalPressed(m_tried, next.substr(gap + 1));
+    else
+    {
+        std::vector<std::string> more;
+        for (const SpawnFit& fit : m_game.arsenalSheet(m_tried).fits)
+            if (fit.type == "camo")
+                more.push_back(next + ' ' + fit.id);
+        m_tourLeft.insert(m_tourLeft.begin(), more.begin(), more.end());
+    }
+    m_tourAt = now + each;
+    m_next = 0.0;
+    std::fprintf(stderr, "arsenal tour: %s, %u left\n", next.c_str(), static_cast<unsigned>(m_tourLeft.size()));
+    std::fflush(stderr);
+}
+
 void ArsenalPage::refresh(const SpawnScreen& spawn, double now)
 {
     m_game.arsenalBehind(true);
+    tour(now);
     if (now >= m_next || now < m_next - 2.0 * kPause)
     {
         m_next = now + kPause;

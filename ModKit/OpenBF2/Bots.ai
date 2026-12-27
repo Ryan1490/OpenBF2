@@ -1,4 +1,4 @@
-rem The mod runs this file at the end of its ai/AIDefault.ai: run AIDefault_openbf2.ai
+rem OpenBF2 runs this file after the ai/AIDefault.ai of the mod. The original game never opens it.
 rem A line that is not there: the bots of the original game, and nobody can turn ours on. Legacy: they are, and whoever makes a match can turn ours on.
 rem Advanced: ours, and whoever makes a match can turn them off.
 

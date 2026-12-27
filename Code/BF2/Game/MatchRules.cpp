@@ -15,7 +15,7 @@ namespace matchrules {
 // What the pages offer of it is in ModernMenu/contents.con; here is what the game can do with, and what the mod has to have a line for.
 const Offer& offer(Rule rule)
 {
-    static const char kMod[] = "openbf2.con", kBots[] = "ai/AIDefault.ai", kGame[] = "GameLogicInit.con";
+    static const char kMod[] = "OpenBF2/openbf2.con", kBots[] = "OpenBF2/Bots.ai", kGame[] = "OpenBF2/GameLogic.con";
     static const Offer offers[RuleCount] = {
         { "level1", -1, -1, 4, "", "" },
         { "level2", -1, -1, 4, "", "" },
@@ -56,7 +56,11 @@ const Offer& offer(Rule rule)
         { "botGuns", 100, -1, 600, "aiSettings.commanderSystem", kBots },
         { "botDrones", 0, -1, 600, "aiSettings.commanderSystem", kBots },
         { "botScans", 45, -1, 600, "aiSettings.commanderSystem", kBots },
-        { "botMen", 0, -1, 600, "aiSettings.commanderSystem", kBots } };
+        { "botMen", 0, -1, 600, "aiSettings.commanderSystem", kBots },
+        { "weatherNext", 0, 0, FirstWeather + weather::KindCount - 1, "openbf2.weather.mode", kMod },
+        { "weatherWhen", 10, -99, 1440, "openbf2.weather.mode", kMod },
+        { "weatherStays", 5, 0, 1440, "openbf2.weather.mode", kMod },
+        { "weatherAgain", 0, 0, 1, "openbf2.weather.mode", kMod } };
     return offers[rule];
 }
 
@@ -76,13 +80,16 @@ int valueOf(Rule rule, const std::string& word)
         return (std::max)(offer(rule).least, (std::min)(offer(rule).most, static_cast<int>(number)));
     if (rule == KillerView && word == "untilBack")
         return UntilBack;
-    if (rule == Weather)
+    if (rule == WeatherWhen && word.size() > 1 && word.back() == '%')
+        return (std::max)(offer(rule).least, -std::atoi(word.c_str()));
+    if (rule == Weather || rule == WeatherNext)
         for (int kind = 0; kind < weather::KindCount; ++kind)
             if (word == weather::nameOf(static_cast<weather::Kind>(kind)))
                 return FirstWeather + kind;
     static const struct { Rule rule; const char* words; } kWords[] = {          // from 0
         { Brain, "mod ours original" }, { Regen, "mod nobody players everybody" }, { Vehicles, "all noAircraft noArmour onFoot" }, { Weather, "map changing" },
-        { Kits, "mod class army all" }, { Unlocks, "closed open career" }, { MateCameras, "dish always never" }, { Commander, "none proposes helps decides" } };
+        { Kits, "mod class army all" }, { Unlocks, "closed open career" }, { MateCameras, "dish always never" }, { Commander, "none proposes helps decides" },
+        { WeatherNext, "none" } };
     for (const auto& one : kWords)
     {
         std::istringstream words(one.words);
@@ -323,6 +330,16 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
         lines.push_back(std::string("openbf2.weather.kind ") + weather::nameOf(static_cast<weather::Kind>(rules[Weather] - FirstWeather)));
         lines.push_back("openbf2.weather.mode fixed");
     }
+    // One is enough for a match. What the map has in mind itself stays, unless something is chosen here.
+    if (mod.has(offer(WeatherNext).line) && (rules.chosen[WeatherNext] || rules.chosen[Weather]))
+        lines.push_back("openbf2.weather.then none");
+    if (mod.has(offer(WeatherNext).line) && rules[WeatherNext] >= FirstWeather)
+    {
+        const int when = rules[WeatherWhen], stays = rules[WeatherStays];
+        lines.push_back(std::string("openbf2.weather.then ") + weather::nameOf(static_cast<weather::Kind>(rules[WeatherNext] - FirstWeather)) + " "
+                        + (when < 0 ? std::to_string(-when) + "%" : std::to_string(when)) + (stays > 0 ? " " + std::to_string(stays) : std::string())
+                        + (rules[WeatherAgain] && when > 0 && stays > 0 ? " again" : ""));
+    }
     return lines;
 }
 
@@ -379,8 +396,8 @@ Defaults defaultsOf(const std::string& scripts)
         if (what.compare(0, 8, "openbf2.") == 0 || what.compare(0, 15, "gamelogic.regen") == 0
             || (what.compare(0, 11, "aisettings.") == 0 && (what.find("system") != std::string::npos || what == "aisettings.spawnwaves")))
             told.said[what] = value;            // an empty word as well: the line is there
-        else if (what == "aisettings.setbrain" && value == "command.assist")
-            told.said["aisettings.setbrain command.assist"] = side;
+        else if (what == "aisettings.setbrain" && value.compare(0, 8, "command.") == 0)
+            told.said[what + " " + value] = side;
         if (what == "aisettings.botsystem")
             told.brain = value == "advanced" ? BotBrain : OriginalBots;
         else if (what == "aisettings.botdifficulty")

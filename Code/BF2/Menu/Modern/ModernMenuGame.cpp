@@ -61,6 +61,7 @@
 #include "../../Game/MapPlan.h"
 #include "../../Game/Functions/ModLog.h"
 #include "../../Game/Functions/FunctionEngine.h"
+#include "../../Game/Functions/ModFolder.h"
 #include "../../Game/Pages/PageContents.h"
 #include "../../Game/Pages/PagesEngine.h"
 #include "../../Game/Weather/WeatherEngine.h"
@@ -1935,7 +1936,12 @@ private:
             const std::string packed = io::zippeek::read(archive, path);
             return packed.empty() ? gameFile("Levels/" + level + "/" + path) : packed;
         };
-        files.game = [](const std::string& path) { return gameFile(path); };
+        files.game = [](const std::string& path) {
+            for (int i = 0; i < modfolder::kScripts; ++i)           // of this mod alone, not what bf2 has there
+                if (path == modfolder::nameOf(static_cast<modfolder::Script>(i)))
+                    return modfolder::textOf(static_cast<modfolder::Script>(i));
+            return gameFile(path);
+        };
         files.tweak = [](const std::string& vehicle) { return tweakOf(vehicle); };
         files.picture = [](const std::string& path) { return hudPicture(path); };
         files.text = [](const std::string& text, const std::string& otherwise) { return localized(text, otherwise); };

@@ -17,6 +17,7 @@ FRENCH = {
     'pages.arrange': 'Le joueur dispose les pages à son goût : place, taille, blocs masqués',
     'hud.squadList': "L'escouade au bord de l'écran, les blessés en premier",
     'hud.downScreen': 'À terre : le temps qui reste à un infirmier, et comment abandonner',
+    'hud.sharpIcons': 'Les petites icônes de la carte ont des bords nets sur tous les écrans, sans toucher aux fichiers',
     'hud.healthLoss': 'Sur la barre de vie, ce qui vient de partir',
     'hud.turnToContact': "Une touche tourne l'arme du poste vers le contact du radar que l'on regarde, à sa vitesse et sans tirer",
     'hud.orderWheel': "La roue des ordres d'un chef et d'un commandant, à la place de la rose du mod",
@@ -51,6 +52,7 @@ FRENCH = {
     'command.linkRange': 'Mètres au-delà desquels sa radio se tait ; 0 : deux fois et demie la distance ci-dessus',
     'command.postsNeedFlag': "Une installation près d'un drapeau perdu ne sert plus à personne",
     'image.presets': "Ce qu'OpenBF2 ajoute à l'image se règle selon l'ordinateur, tant que le joueur n'a rien choisi",
+    'image.grass': 'L\'herbe des cartes pousse au hasard et non en rangées',
 }
 
 
@@ -142,10 +144,10 @@ def archive(folder):
 
 
 def files():
-    made = {'OpenBF2_objects_server.zip': archive('Objects'), 'OpenBF2_menu_client.zip': archive('Menu')}
-    for name in ('openbf2.con', 'GameLogicInit_openbf2.con', 'ai/AIDefault_openbf2.ai', 'Settings/Sound_openbf2.con'):
+    made = {'OpenBF2/Objects_server.zip': archive('Objects'), 'OpenBF2/Menu_server.zip': archive('Menu')}
+    for name in ('OpenBF2/openbf2.con', 'OpenBF2/GameLogic.con', 'OpenBF2/Bots.ai', 'OpenBF2/Sound.con'):
         made[name] = crlf(open(os.path.join(HERE, name), 'rb').read())
-    said = made['openbf2.con'].decode('utf-8')
+    said = made['OpenBF2/openbf2.con'].decode('utf-8')
     for name, _, _, _ in functions():
         assert re.search(r'^openbf2\.%s ' % re.escape(name), said, re.M), 'openbf2.con has no line for ' + name
     for manual, mark, french in (('MANUEL', '@FONCTIONS@', True), ('MANUAL', '@FUNCTIONS@', False)):
