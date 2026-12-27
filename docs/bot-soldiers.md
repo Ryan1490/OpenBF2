@@ -120,7 +120,13 @@ The same quantised target drives the server and client. A late arrival also rece
 timer or remote action. Both sides advance once per distinct world time. Repeated samples cannot advance a step twice.
 The five bytes do not encode phase, so clients joining in progress start their own transition. Use matching builds for trials.
 A different bone hierarchy keeps its native pose. Compile both sides with `BF2_ANIM_COVER_GRAPH=0` for the previous easing.
-Run `Code/Tests/cover_animation_graph.cpp` alongside the two original cover tests.
+On release the last ankle targets absorb abrupt changes. The correction fades before hand-off, is bounded to 20 cm
+and is discarded across gaps longer than 100 ms. Run `Code/Tests/cover_exit.cpp` and `cover_animation_graph.cpp`
+alongside the two original cover tests.
+
+If the mod supplies `std_archive_mod.md5`, both sides leave the optional engine archives unmounted, including
+the shader override. Content verification still runs normally. Without the four wall clips the existing procedural
+fallback remains available to mods that enable the advanced soldier policy.
 
 ## Settings of the brain
 

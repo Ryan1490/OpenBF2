@@ -2027,6 +2027,18 @@ static io::IArchive* mountOfMod(const char* name, const char* where, bool first)
     return files->getBaseSystem()->fileExists(file) ? files->mountArchiveFile(file, where, first) : 0;
 }
 
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#22. A mod with its own
+// stock content manifest uses only its supplied archives. Decide before
+// mounting optional files, on both hosts and clients. The engine's
+// original content verification and the mod's manifest are untouched.
+static bool modOwnsArchives()
+{
+    const std::string mod = settings->stringGet("GSModDirectory", "");
+    io::FileManager* const files = static_cast<io::FileManager*>(io::fileManager);
+    return mod.empty() || !files || !files->getBaseSystem() ||
+           files->getBaseSystem()->fileExists(mod + "/std_archive_mod.md5");
+}
+
 #if !DEDICATED
 // What openbf2_version.txt says of the shaders of this archive.
 static std::string shaderVersion(io::IArchive& from)
@@ -2046,6 +2058,9 @@ static std::string shaderVersion(io::IArchive& from)
 // file, or with +engineShaders 0 or OPENBF2_SHADERS=0, every shader comes from the mod's own archives.
 static void mountEngineShaders()
 {
+    // Also called when leaving a night map.
+    if (modOwnsArchives())
+        return;
     const char* const variable = std::getenv("OPENBF2_SHADERS");
     if (!settings->boolGet("GSEngineShaders", !variable || std::strcmp(variable, "0") != 0))
         return;
@@ -2123,6 +2138,11 @@ static void mountOwnAnimations()
 // [CHOSEN, not recovered] Mounted first, so that its files come before those of the mod: docs/engine-shaders.md.
 void BF2Engine::mountOwnArchives()
 {
+    if (modOwnsArchives())
+    {
+        std::fprintf(stderr, "Archives: using mod content only (no optional animations or shaders)\n");
+        return;
+    }
     mountOwnAnimations();
 #if !DEDICATED
     if (!isDedicated())
