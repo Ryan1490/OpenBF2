@@ -35,13 +35,17 @@ int  amount();                                                  // of the player
 void setAmount(int percent);
 void attempt(float power, float distance, float time);          // openbf2.feel.try
 
-// For the page that sets the numbers of a mod while a match runs (Menu/Modern/ModernMenuShake.cpp): what has shaken the view of the player in this level, the first one first.
-struct Shaken { std::string name; bool passes; };               // passes: a vehicle that went by, by its VehicleShakeComp
+// For the page that sets the numbers of a mod while a match runs (Menu/Modern/ModernMenuShake.cpp): what the player has felt in this level, the first one first.
+enum Kind { Bursts, Passes, Stuns, Hits, Frightens };           // by its CameraShakeComp, VehicleShakeComp, ExplosionStunComp, HitReactionComp, ProjectileSuppressionComp
+struct Shaken { std::string name; Kind kind; };
+void remember(world::IObject* source, Kind kind);
 const std::vector<Shaken>& sources();
 void attempt(const Shaken& source, float distance);             // as if it happened now, so far ahead of him
 bool workshop();                                                // openbf2.feel.workshop: that page has these lines
 void setWorkshop(bool there);
+// openbf2.feel.tryStun <metres>, tryHit <per cent of his life> <-1 to 1, from which side>, tryPressed <per cent>: the same without anything of the mod.
 void levelEnds();
+void note(const char* what, world::IObject* source, float far, float power, float felt);       // a line of BF2_SHAKE_LOG, for the others of this folder
 #endif
 
 } // namespace feel

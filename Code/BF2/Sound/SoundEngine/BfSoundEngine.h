@@ -71,7 +71,7 @@ public:
         MinFreeSources,                 // 4.0    min-free-sources
         RetailCount,
         // [CHOSEN, not recovered] The rework's properties (SoundMix.h) follow the recovered table.
-        Count = RetailCount + 41 + 23 * 8
+        Count = RetailCount + 44 + 23 * 8
     };
 
     SoundProperties();

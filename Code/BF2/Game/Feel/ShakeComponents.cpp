@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] docs/camera-shake.md. The contract is in the header. Both images.
 #include "ShakeComponents.h"
 
+#include "FeelEngine.h"
 #include "ShakeEngine.h"
 
 #include "../Functions/ModLog.h"
@@ -22,14 +23,9 @@ namespace feel {
 
 namespace {
 
-void comes(const Blow&, world::IObject*) {}
-void comes(const Response&, world::IObject*) {}
-void goes(const Blow&, world::IObject*) {}
-void goes(const Response&, world::IObject*) {}
-#if DEDICATED
-void comes(const Rumble&, world::IObject*) {}
-void goes(const Rumble&, world::IObject*) {}
-#else
+template<class Values> void comes(const Values&, world::IObject*) {}        // nothing to be kept of its objects
+template<class Values> void goes(const Values&, world::IObject*) {}
+#if !DEDICATED
 void comes(const Rumble&, world::IObject* object) { vehicleComes(object); }
 void goes(const Rumble&, world::IObject* object) { vehicleGoes(object); }
 #endif
@@ -88,36 +84,44 @@ bool ComponentOf<Values, Class, Interface>::makeScript(io::IStream* stream)
 template class ComponentOf<Blow, 61341u, 61342u>;
 template class ComponentOf<Rumble, 61343u, 61344u>;
 template class ComponentOf<Response, 61345u, 61346u>;
+template class ComponentOf<Stun, 61347u, 61348u>;
+template class ComponentOf<Down, 61349u, 61350u>;
+template class ComponentOf<Flinch, 61351u, 61352u>;
+template class ComponentOf<Presses, 61301u, 61302u>;
+template class ComponentOf<Meter, 61303u, 61304u>;
 
-const Blow* blowOf(world::IObject* object)
+namespace {
+
+template<class Component>
+auto activeOf(world::IObject* object) -> decltype(&componentOf<Component>(0)->values)
 {
-    const CameraShakeCompTemplate* const one = object ? componentOf<CameraShakeCompTemplate>(object->getTemplate()) : 0;
+    Component* const one = object ? componentOf<Component>(object->getTemplate()) : 0;
     return one && one->values.active ? &one->values : 0;
 }
 
-const Rumble* rumbleOf(world::IObject* object)
+template<class Component>
+auto namedOf(const std::string& name) -> decltype(&componentOf<Component>(0)->values)
 {
-    const VehicleShakeCompTemplate* const one = object ? componentOf<VehicleShakeCompTemplate>(object->getTemplate()) : 0;
-    return one && one->values.active ? &one->values : 0;
-}
-
-const Response* responseOf(world::IObject* object)
-{
-    const CameraResponseCompTemplate* const one = object ? componentOf<CameraResponseCompTemplate>(object->getTemplate()) : 0;
-    return one && one->values.active ? &one->values : 0;
-}
-
-Blow* blowNamed(const std::string& name)
-{
-    CameraShakeCompTemplate* const one = world::objectTemplateManager ? componentOf<CameraShakeCompTemplate>(world::objectTemplateManager->getTemplate(name)) : 0;
+    Component* const one = world::objectTemplateManager ? componentOf<Component>(world::objectTemplateManager->getTemplate(name)) : 0;
     return one ? &one->values : 0;
 }
 
-Rumble* rumbleNamed(const std::string& name)
-{
-    VehicleShakeCompTemplate* const one = world::objectTemplateManager ? componentOf<VehicleShakeCompTemplate>(world::objectTemplateManager->getTemplate(name)) : 0;
-    return one ? &one->values : 0;
-}
+} // anonymous namespace
+
+const Blow*     blowOf(world::IObject* object) { return activeOf<CameraShakeCompTemplate>(object); }
+const Rumble*   rumbleOf(world::IObject* object) { return activeOf<VehicleShakeCompTemplate>(object); }
+const Response* responseOf(world::IObject* object) { return activeOf<CameraResponseCompTemplate>(object); }
+const Stun*     stunOf(world::IObject* object) { return activeOf<ExplosionStunCompTemplate>(object); }
+const Down*     downOf(world::IObject* object) { return activeOf<DownStateCompTemplate>(object); }
+const Flinch*   flinchOf(world::IObject* object) { return activeOf<HitReactionCompTemplate>(object); }
+const Presses*  pressesOf(world::IObject* object) { return activeOf<ProjectileSuppressionCompTemplate>(object); }
+const Meter*    meterOf(world::IObject* object) { return activeOf<SuppressionMeterCompTemplate>(object); }
+
+Blow*    blowNamed(const std::string& name) { return namedOf<CameraShakeCompTemplate>(name); }
+Rumble*  rumbleNamed(const std::string& name) { return namedOf<VehicleShakeCompTemplate>(name); }
+Stun*    stunNamed(const std::string& name) { return namedOf<ExplosionStunCompTemplate>(name); }
+Flinch*  flinchNamed(const std::string& name) { return namedOf<HitReactionCompTemplate>(name); }
+Presses* pressesNamed(const std::string& name) { return namedOf<ProjectileSuppressionCompTemplate>(name); }
 
 namespace {
 
@@ -177,18 +181,19 @@ void lines(ConsoleObjectList& list, std::vector<std::unique_ptr<ConsoleObject> >
 }
 
 #if !DEDICATED
-// openbf2.feel.try <power> [metres] [seconds]: a blast ahead of the player, without one. For whoever sets the numbers of a mod.
+// openbf2.feel.try <power> [metres] [seconds]: a blast ahead of the player, without one; feel.tryStun [metres], feel.tryHit [per cent of his life] [-1 to 1: from which side] and
+// feel.tryPressed [per cent] the same for the others. For whoever sets the numbers of a mod.
 class Try : public ConsoleObjectBaseImpl
 {
 public:
-    Try()
+    explicit Try(const char* name, int least) : m_what(name[8])
     {
         m_objectName = "openbf2";
-        m_functionName = "feel.try";
+        m_functionName = name;
         m_access = 1;
         m_category = 0;
         m_type = 0;
-        m_minNoArgs = 1;
+        m_minNoArgs = least;
         m_maxNoArgs = 3;
         m_returnType = "std::string";
         m_hasReturnValue = false;
@@ -204,13 +209,23 @@ public:
     bool isObjectActive() const override { return true; }
     void executeObjectMethod() override
     {
-        float value[3] = { 0.0f, 0.0f, 0.25f };
+        float value[3] = { m_what == 'H' ? 25.0f : m_what == 'P' ? 100.0f : 0.0f, m_what == 'H' ? 0.8f : 0.0f, 0.25f };
         for (int i = 0; i < m_argCount && i < 3; ++i)
             value[i] = static_cast<float>(std::atof(m_args[i]->c_str()));
-        attempt(value[0], value[1], value[2]);
+        if (m_what == 'S')
+            attemptStun(0, value[0]);
+        else if (m_what == 'H')
+            attemptHit(0, value[0], value[1] < -1.0f ? -1.0f : value[1] > 1.0f ? 1.0f : value[1]);
+        else if (m_what == 'P')
+            attemptPressed(0, value[0]);
+        else
+            attempt(value[0], value[1], value[2]);
     }
     std::string getReturnValueAsString() const override { return std::string(); }
     BF2_CC_COMMON_HOOKS
+
+private:
+    const char m_what;                      // of the name: nothing, S, H, P
 };
 #endif
 
@@ -226,9 +241,18 @@ ConsoleObjectList& consoleObjects()
         lines<CameraShakeCompTemplate, Blow>(list, made, "cameraShake", "CameraShakeComp");
         lines<VehicleShakeCompTemplate, Rumble>(list, made, "vehicleShake", "VehicleShakeComp");
         lines<CameraResponseCompTemplate, Response>(list, made, "cameraResponse", "CameraResponseComp");
+        lines<ExplosionStunCompTemplate, Stun>(list, made, "explosionStun", "ExplosionStunComp");
+        lines<DownStateCompTemplate, Down>(list, made, "downState", "DownStateComp");
+        lines<HitReactionCompTemplate, Flinch>(list, made, "hitReaction", "HitReactionComp");
+        lines<ProjectileSuppressionCompTemplate, Presses>(list, made, "suppression", "ProjectileSuppressionComp");
+        lines<SuppressionMeterCompTemplate, Meter>(list, made, "suppressionMeter", "SuppressionMeterComp");
 #if !DEDICATED
-        made.push_back(std::unique_ptr<ConsoleObject>(new Try));
-        list.push_back(made.back().get());
+        static const struct { const char* name; int least; } kTries[] = { { "feel.try", 1 }, { "feel.tryStun", 0 }, { "feel.tryHit", 0 }, { "feel.tryPressed", 0 } };
+        for (const auto& one : kTries)
+        {
+            made.push_back(std::unique_ptr<ConsoleObject>(new Try(one.name, one.least)));
+            list.push_back(made.back().get());
+        }
 #endif
     }
     return list;
@@ -241,3 +265,8 @@ ConsoleObjectList& consoleObjects()
 template struct dice::hfe::world::ClassFactory<dice::hfe::feel::CameraShakeCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::feel::VehicleShakeCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::feel::CameraResponseCompTemplate>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::feel::ExplosionStunCompTemplate>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::feel::DownStateCompTemplate>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::feel::HitReactionCompTemplate>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::feel::ProjectileSuppressionCompTemplate>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::feel::SuppressionMeterCompTemplate>;

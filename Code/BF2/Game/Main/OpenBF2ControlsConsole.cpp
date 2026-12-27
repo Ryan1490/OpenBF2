@@ -7,6 +7,7 @@
 #if !DEDICATED
 
 #include "../../IO/Input/RawMouse.h"
+#include "../Feel/FeelEngine.h"
 #include "../Feel/ShakeEngine.h"
 #include "../GameClient/InputComfort.h"
 #include "../GameClient/ViewField.h"
@@ -61,6 +62,12 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("view.freeLook", float, true, viewfield::look(), v
 
 // openbf2.view.shake 0 to 100: how much of the shaking of the view the player wants (docs/camera-shake.md); 100 is what the mod says.
 BF2_CONSOLE_PROPERTY_FN_NAMED("view.shake", int, true, feel::amount(), feel::setAmount, kControlsConsoleTag)
+
+// openbf2.view.blur, openbf2.view.ringing 0 to 100: how much of the blur of a bomb and of suppression, and how loud what rings in his ears is (docs/stun.md).
+BF2_CONSOLE_PROPERTY_FN_NAMED("view.blur", int, true, feel::blur(), feel::setBlur, kControlsConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("view.ringing", int, true, feel::ringing(), feel::setRinging, kControlsConsoleTag)
+// openbf2.feel.wholeBlur 0/1: who plays in a match on this computer cannot make that blur less for himself.
+BF2_CONSOLE_PROPERTY_FN_NAMED("feel.wholeBlur", bool, true, feel::wholeBlur(), feel::setWholeBlur, kControlsConsoleTag)
 
 // openbf2.feel.workshop 0/1: the options have lines that set the numbers of whatever has shaken the view, in a match on this computer. For whoever makes a mod.
 BF2_CONSOLE_PROPERTY_FN_NAMED("feel.workshop", bool, true, feel::workshop(), feel::setWorkshop, kControlsConsoleTag)

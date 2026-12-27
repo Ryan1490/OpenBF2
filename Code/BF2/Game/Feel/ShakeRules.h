@@ -3,14 +3,11 @@
 #ifndef GAME_FEEL_SHAKERULES_H
 #define GAME_FEEL_SHAKERULES_H
 
-#include <string>
-#include <vector>
+#include "FeelWords.h"
 
 namespace dice {
 namespace hfe {
 namespace feel {
-
-typedef std::vector<std::string> Words;
 
 const float kPerPower = 0.085f;             // degrees for each point of power that is felt
 const float kMost     = 14.0f;              // degrees, for all of it together

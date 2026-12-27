@@ -53,7 +53,10 @@ const Offer& offer(Rule rule)
         { "killerPanel", 1, 0, 1, "openbf2.combat.killerPanel", kMod },
         { "marks", 12, 0, 60, "openbf2.squads.marks", kMod },
         { "missiles", 1, 0, 1, "openbf2.combat.missiles", kMod },
-        { "shakes", 1, 0, 1, "openbf2.feel.shake", kMod } };
+        { "shakes", 1, 0, 1, "openbf2.feel.shake", kMod },
+        { "stuns", 1, 0, 1, "openbf2.feel.stun", kMod },
+        { "hitJolts", 1, 0, 1, "openbf2.feel.hits", kMod },
+        { "suppression", 1, 0, 1, "openbf2.feel.suppression", kMod } };
     return offers[rule];
 }
 
@@ -119,7 +122,7 @@ int ofMod(Rule rule, const Defaults& mod)
     case LostFlag: return said(one.line, 0.0) != 0.0 ? 0 : 1;
     case MateCameras: return said(one.line, 0.0) == 0.0 ? NeverWatching : said(one.line, 0.0) == 2.0 ? AlwaysWatching : OverTheDish;
     case Kits: case IdleLeader: case WaitFrom: case Unlocks: case KillerPanel: case DamageNumbers: case Waves: case Plans: case CommandRange:
-    case SquadMarks: case MissileWarning: case ViewShakes:
+    case SquadMarks: case MissileWarning: case ViewShakes: case Stuns: case HitJolts: case Suppression:
         return static_cast<int>(said(one.line, 0.0));
     default: return one.standard;
     }
@@ -231,6 +234,9 @@ std::vector<Wanted> functionsOf(const Rules& rules)
     add(SquadMarks, SquadsMarks, rules[SquadMarks]);
     add(MissileWarning, CombatMissiles, rules[MissileWarning]);
     add(ViewShakes, FeelShake, rules[ViewShakes]);
+    add(Stuns, FeelStun, rules[Stuns]);
+    add(HitJolts, FeelHits, rules[HitJolts]);
+    add(Suppression, FeelSuppression, rules[Suppression]);
     if (rules.chosen[MateCameras] && rules[MateCameras] == NeverWatching)
         all.push_back({ SquadsCameras, 0.0 });
     if (rules[Realistic])                       // no mark on a hit, no look at anybody

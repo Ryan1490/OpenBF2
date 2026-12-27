@@ -6,6 +6,7 @@
 
 #include "../GameLogicComp/AbilityRadar.h"
 #include "GenericProjectile.h"
+#include "../../Feel/FeelEngine.h"             // [CHOSEN, not recovered] docs/suppression.md
 #include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] automatic voices
 #include "../../../Platform/X87Compat.h"
 #include "../../../Platform/FloatPrecision.h"
@@ -384,6 +385,7 @@ GenericProjectile::~GenericProjectile()
 {
     smoke::leave(this, 0);                           // [CHOSEN]
     projectile_armor::targets().erase(this);   // [CHOSEN, not recovered]
+    feel::serverGone(*this);                    // [CHOSEN, not recovered] docs/suppression.md
     dropWeakBlock(m_interpolationProxyWeak);
     dropWeakBlock(m_localPredictedWeak);
     dropWeakBlock(m_associatedTracerWeak);
@@ -558,6 +560,7 @@ void GenericProjectile::enableCachedObject()
 void GenericProjectile::resetProjectile(bool a2)
 {
     projectile_armor::targets().erase(this);   // [CHOSEN, not recovered]
+    feel::serverGone(*this);                    // [CHOSEN, not recovered] docs/suppression.md
     if (m_localPredictedWeak)
     {
         IObject* const target =
@@ -702,6 +705,7 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
     }
 
     m_vec210 = getAbsolutePosition();
+    feel::serverStep(*this);                                    // [CHOSEN, not recovered] docs/suppression.md
     if (m_trailEffectObject)
         m_trailEffectObject->setAbsolutePosition(getAbsolutePosition());
 #if !DEDICATED
@@ -1396,6 +1400,7 @@ void GenericProjectile::activate()
     // on the client too: its physics shows the hit, the server decides the damage.
     if (object_detail::LayoutAccess::armorComponent(this))
         projectile_armor::targets().insert(this);
+    feel::serverLaunch(*this, getPlayer());                     // [CHOSEN, not recovered] docs/suppression.md
     // [CHOSEN, not recovered] #13. A pooled projectile can retain its Ability component.
     radar::beginProjectile(this);
     m_playedImpactEffectAtTick = 0;              // the impact-effect throttle, cleared on launch

@@ -942,6 +942,10 @@ void OpenALSample::update(int steps)
     const int kind = category();
     if (g_soundEngineInstance->m_blast.level > 0.0f && kind != soundmix::Explosion && kind != soundmix::Interface)
         m_eax.lDirectHF -= (std::int32_t) (2400.0f * g_soundEngineInstance->m_blast.level);
+    // [CHOSEN, not recovered] docs/stun.md: a bomb has burst beside him. What rings in his ears has no global effect level, as the ringing of the original.
+    const float heard = kind == soundmix::Interface ? 0.0f : t->getGlobalEffectLevel(), dull = heard * soundmix::value(soundmix::HearingDull);
+    if (dull > 0.0f)
+        m_eax.lDirectHF -= (std::int32_t) (3400.0f * dull);
     float tinnitus = t->getGlobalEffectLevel() * g_soundEngineInstance->m_tinnitusLevel;
     if (g_eaxAvailable && (is3D() || 0.0f != g_soundProperties->get(SoundProperties::Use2dOcclusion)))
         setOcclusion(tinnitus);
@@ -961,6 +965,7 @@ void OpenALSample::update(int steps)
     const float boost = t->gainScale() * layer;
     gain = clamp01(volume * groupGain) * boost * gain * airFactor * mixGain(kind)
          * soundmix::throughCamera(soundmix::value(soundmix::CameraLevel), kind, is3D());      // docs/cameras.md
+    gain *= (1.0f - (g_eaxAvailable ? 0.55f : 0.85f) * dull) * (1.0f - heard * soundmix::value(soundmix::HearingGone));       // docs/stun.md
     al_Sourcef(m_source, AL_GAIN, gain);
 #if defined(_WIN64)
     // [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Sample at start and once per
@@ -973,7 +978,7 @@ void OpenALSample::update(int steps)
 #endif
     updateSub(clamp01(gain));
     const float pitch = perShot ? t->getPitch() : m_sound->computePitch(progress, m_pitchSeed);
-    al_Sourcef(m_source, AL_PITCH, pitch);
+    al_Sourcef(m_source, AL_PITCH, pitch * (1.0f - heard * (1.0f - soundmix::value(soundmix::HearingSpeed))));               // docs/stun.md
 #if !defined(_WIN32)
     if (soundTraceWants(file))                                         // [TEMP] BF2_SOUND_TRACE
     {

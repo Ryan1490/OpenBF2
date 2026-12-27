@@ -59,6 +59,12 @@ openbf2.combat.missiles 1
 rem ---- What is felt
 rem the view shakes by the components of a weapon, a round or a vehicle, and by who feels it: CameraShakeComp, VehicleShakeComp, CameraResponseComp. Without a component nothing changes
 openbf2.feel.shake 1
+rem a bomb stuns who is close, bots as well, and who lies there has a sound of his own: ExplosionStunComp, DownStateComp
+openbf2.feel.stun 1
+rem a hit throws the view and the weapon of a soldier, by where it came from and by what it took: HitReactionComp
+openbf2.feel.hits 1
+rem rounds that pass close narrow the view of an enemy, and bots keep their heads down by the same numbers: ProjectileSuppressionComp, SuppressionMeterComp
+openbf2.feel.suppression 1
 
 rem ---- Kits
 rem what may be exchanged in a kit that has no file in Menu/KitBuilder: 1 things of the same class of both armies, 2 of the same army, 3 of both

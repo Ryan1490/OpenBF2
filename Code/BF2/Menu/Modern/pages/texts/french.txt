@@ -1314,10 +1314,14 @@ group.play | PARTIE
 group.feel | SENSATIONS
 view.shake | Secousses de la vue | Explosions, tirs de canon et véhicules qui passent. 100 % : comme le mod les a réglées. À 0, la vue ne bouge plus.
 view.shake.unit | # %
-group.shaking | ATELIER : CE QUI SECOUE
-shaking.what | Objet | Tout ce qui a secoué la vue depuis le début de la carte : armes, projectiles, véhicules. Rien n'est écrit dans le mod.
-shaking.none | Rien n'a encore secoué la vue sur cette carte. Tirez, lancez une grenade ou approchez d'un véhicule réglé, puis revenez.
-shaking.active | Composant actif | Coupé : la secousse du jeu d'origine revient pour cet objet. Ligne : active.
+view.blur | Flou de l'écran | La part de ce qu'une bombe proche et la suppression font à l'image : flou, traînées, éclair. 100 % : comme le mod l'a réglé. Un serveur peut l'imposer en entier à tout le monde.
+view.blur.unit | # %
+view.ringing | Sifflement d'oreille | Le volume du sifflement après une bombe, du cœur quand on est à terre et du son de la suppression. Les autres sons restent étouffés.
+view.ringing.unit | # %
+group.shaking | ATELIER : CE QUI SE RESSENT
+shaking.what | Objet | Tout ce que vous avez ressenti depuis le début de la carte : armes, projectiles, véhicules, votre soldat quand il est touché. Rien n'est écrit dans le mod.
+shaking.none | Vous n'avez encore rien ressenti sur cette carte. Tirez, lancez une grenade, prenez un coup ou approchez d'un véhicule réglé, puis revenez.
+shaking.active | Composant actif | Coupé : cet objet redevient celui du jeu d'origine. Ligne : active.
 shaking.power | Puissance | La force au plus près. 60 : un obus de char, 120 : une grosse bombe, 6 : un char qui roule. Ligne : power.
 shaking.whole | Pleine force jusqu'à | En deçà, toute la puissance. Ligne : radius, premier nombre.
 shaking.whole.unit | # m
@@ -1333,9 +1337,40 @@ shaking.slow.unit | # m/s
 shaking.fast | Toute sa force à | Vitesse du véhicule. Ligne : speed, second nombre.
 shaking.fast.unit | # m/s
 shaking.frequency | Tremblements par seconde | Ligne : frequency.
+shaking.stun | Durée de l'état sonné | Au plus près ; de moins en moins en s'éloignant, et la moitié derrière un mur. Ligne : time.
+shaking.stun.unit | # s
+shaking.trail | Traînée | Le temps que laisse derrière lui ce qui bouge. Ligne : trail.
+shaking.trail.unit | # s
+shaking.blur | Flou | Ligne : blur.
+shaking.blur.unit | # %
+shaking.sway | Vue qui flotte | Surtout penchée sur le côté, pour que le viseur reste juste. Ligne : sway.
+shaking.sway.unit | #°
+shaking.muffle | Autres sons étouffés | Ligne : muffle.
+shaking.muffle.unit | # %
+shaking.speed | Vitesse des autres sons | 100 : comme d'habitude. Ligne : soundSpeed.
+shaking.speed.unit | # %
+shaking.view | Mouvement de la vue | Au plus, pour un coup. Ligne : view.
+shaking.view.unit | #°
+shaking.weapon | Mouvement de l'arme | En part de la largeur d'écran. Ligne : weapon.
+shaking.weapon.unit | # %
+shaking.comes | Arrive en | Ligne : time, premier nombre.
+shaking.comes.unit | # s
+shaking.goes | Passe en | Ligne : time, second nombre.
+shaking.goes.unit | # s
+shaking.damage | Entier à partir de | En part de vie perdue. Une petite blessure pousse moins. Ligne : fullDamage.
+shaking.damage.unit | # %
+shaking.miss | Une balle qui passe | Sur une jauge de 100. Compter par seconde de tir : ce nombre fois les balles par seconde. Ligne : nearMiss.
+shaking.missRadius | Compte jusqu'à | Pleine force jusqu'à la moitié. Ligne : nearMissRadius.
+shaking.missRadius.unit | # m
+shaking.impact | Une balle qui frappe tout près | Même derrière un abri. Ligne : impact.
+shaking.burst | Son explosion | Ligne : explosion.
+shaking.hold | Tenue après l'explosion | Ligne : explosionHold.
+shaking.hold.unit | # s
+shaking.most | Jamais au-delà de | Un pistolet inquiète, il ne cloue personne. Ligne : maxLevel.
+shaking.most.unit | # %
 shaking.distance | Distance de l'essai | À quelle distance de vous l'essai a lieu.
 shaking.distance.unit | # m
-shaking.try | Essayer | Joue la secousse maintenant, derrière cette page. Bouger un curseur la joue aussi.
+shaking.try | Essayer | Joue l'effet maintenant, derrière cette page. Bouger un curseur le joue aussi.
 shaking.try=play | Jouer
 shaking.write | Garder les lignes | Écrit dans Documents\Battlefield 2\OpenBF2_shakes.con ce que vous avez changé, prêt à recopier dans le mod.
 shaking.write=write | Écrire
@@ -1711,6 +1746,12 @@ rule.unlocks1 | Toutes ouvertes
 rule.unlocks2 | Selon votre carrière
 rule.shakes | Secousses de la vue
 rule.shakes.about | Explosions, tirs de canon et véhicules proches font trembler la vue, comme le mod l'a réglé. Coupé : la secousse du jeu d'origine. Chaque joueur peut encore les réduire dans ses options.
+rule.stuns | Sonné par les bombes
+rule.stuns.about | Qui est tout près d'une bombe du mod est sonné quelques secondes : il entend mal et ne peut pas courir ; les bots n'y voient plus rien. Coupé : le flou et le sifflement du jeu d'origine.
+rule.hitJolts | Secoué par les coups
+rule.hitJolts.about | Un coup reçu pousse la vue et l'arme sur le côté, et gâche un instant la visée d'un bot.
+rule.suppression | Suppression
+rule.suppression.about | Les balles qui passent près rétrécissent la vue d'un ennemi, et les bots baissent la tête selon les mêmes nombres.
 rule.killerPanel | Fiche du tueur
 rule.killerPanel.about | Une fois mort, on lit qui vous a tué, avec quoi, de quelle distance et la vie qui lui reste. Le mode réaliste ne le dit jamais.
 rule.killerView | Vue du tueur

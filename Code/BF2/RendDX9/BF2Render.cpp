@@ -140,6 +140,10 @@ namespace visions {                                     // Vision.cpp
 void ask();
 void drawHeat();
 void drawVision();
+}
+namespace feels {                                       // Feel.cpp
+void ask();
+void drawFeel();
 } }
 
 // PluginEntry.cpp - four more cached host singletons the frame loop drives (defined there with the
@@ -2486,6 +2490,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
     if (time != 0.0)                                         // [CHOSEN, not recovered] docs/screens.md, before anything of this frame is asked for
         secondview::drawDue();
     visions::ask();                                          // [CHOSEN, not recovered] docs/visions.md
+    feels::ask();                                            // [CHOSEN, not recovered] docs/stun.md
 
     // The view setup: near planes, the second view's far, its matrix from the first view, the
     // camera into the (withheld) constant block, the frame timer.
@@ -3027,6 +3032,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             }
 
             visions::drawVision();                                                     // [CHOSEN, not recovered] docs/visions.md
+            feels::drawFeel();                                                         // [CHOSEN, not recovered] docs/stun.md
             if (sw(1713) && m_hudManager)
                 hostCalls::hudPaint(m_hudManager);                                     // +0x1C
 

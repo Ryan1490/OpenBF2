@@ -45,6 +45,7 @@ namespace dice { namespace hfe { namespace dx9rend { void sightDotRelease(); } }
 #include "../RendMisc/ShownThing.h"
 #include "../RendMisc/SecondView.h"
 #include "../RendMisc/VisionLook.h"
+#include "../RendMisc/FeelLook.h"
 #include "../RendMisc/SightDot.h"
 #include "../RendMisc/WeaponMarks.h"
 #if defined(_WIN32)
@@ -2514,6 +2515,8 @@ void constructD3DHalf(void* renderer)
                                 std::string("OpenBF2WorldScreens"));    // [CHOSEN, not recovered] the same
     eventManager->registerEvent(static_cast<EventCategory>(11), kVisionEvent,
                                 std::string("OpenBF2Vision"));          // [CHOSEN, not recovered] RendMisc/VisionLook.h
+    eventManager->registerEvent(static_cast<EventCategory>(11), kFeelEvent,
+                                std::string("OpenBF2Feel"));            // [CHOSEN, not recovered] RendMisc/FeelLook.h
 
     // dword_1023B970 = this, at the instruction immediately before Direct3DCreate9,
     // and the first thing this constructor does. DX9RendModule::getSingletonList writes the same
@@ -2621,6 +2624,7 @@ void destructD3DHalf(void* renderer)
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kSightDotEvent);         // [CHOSEN, not recovered]
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kWeaponMarksEvent);      // ditto
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kVisionEvent);
+    eventManager->unregisterEvent(static_cast<EventCategory>(11), kFeelEvent);
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kWorldScreensEvent);
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kSecondViewEvent);
     eventManager->unregisterEvent(static_cast<EventCategory>(11), kBackdropEvent);

@@ -94,6 +94,7 @@
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h" // handleFrameUpdate's active-weapon reconciliation
 #include "../../../Scene/Object/ObjectPredicator.h"  // ProjectileVsTargetPredicator - dropKit's ray
 #include "../../../Sound/BfSound.h"                  // g_bfSound - stopTinnitus
+#include "../../Feel/FeelEngine.h"                  // [CHOSEN, not recovered] docs/stun.md
 #include "../../SingletonServer.h"                   // m_iNametagManager - stopManDownEffect's client arm
 #include "../../Main/Game.h"                         // isDedicated() - the same arm (inline true on the server)
 #include "../../../Scene/Object/WorldObjTemplPortal/PortalManager.h"   // purgePortalPassingObject (SimpleObject)
@@ -2185,6 +2186,8 @@ void Soldier::handleUpdate(float deltaTime, unsigned int flags)
     if (isWalking() || getParent() || m_pose == 2 || m_pose == 1
         || (getOccupingPlayer() && getOccupingPlayer()->getBlurValue() > 0.0f))     // IPlayer +0x2B8
         sprintBlocked = true;
+    if (!sprintBlocked && getOccupingPlayer() && !feel::mayRun(*getOccupingPlayer()))   // [CHOSEN, not recovered] docs/stun.md
+        sprintBlocked = true;
 
     float sprintFactor;
     if (getOccupingPlayer())
@@ -3395,6 +3398,10 @@ void Soldier::startManDownEffect()
         camera->setViewMode(static_cast<CameraViewMode>(1), 0, false);        // +0x18
     g_bfSound->startManDown();                                                // +0x80
     eventManager->postEvent(ECGameLogic, 13, g_bfSound->getTinnitusSetup(), 0.0f);   // +0x74 > +0x14
+#if !DEDICATED
+    if (feel::ownDown(*getOccupingPlayer()))                                  // [CHOSEN, not recovered] docs/stun.md: the picture stays, the sound is of the mod
+        g_bfSound->stopTinnitus();
+#endif
 }
 
 // Stops the local occupant's man-down effect and refreshes client nametag tracking.

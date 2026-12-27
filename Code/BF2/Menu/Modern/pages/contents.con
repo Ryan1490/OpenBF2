@@ -439,6 +439,9 @@ pageBuilder.addToList match.rules idleLeader
 pageBuilder.addToList match.rules marks
 pageBuilder.addToList match.rules missiles
 pageBuilder.addToList match.rules shakes
+pageBuilder.addToList match.rules stuns
+pageBuilder.addToList match.rules hitJolts
+pageBuilder.addToList match.rules suppression
 pageBuilder.setList match.command commander commandRange lostFlag mateCameras plans assets
 rem A line may stand on another tab, and a mod can have lines of its own. Say yours is "night":
 rem   pageBuilder.addToList match.rules night

@@ -47,6 +47,7 @@
 #include "../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../AI/AIDLL/AI/Main/CommonSingletonServer.h"   // m_iBFCollisionHandler
 #include "../Feel/ShakeEngine.h"      // [CHOSEN, not recovered] docs/camera-shake.md
+#include "../Feel/FeelEngine.h"       // [CHOSEN, not recovered] docs/stun.md, docs/suppression.md
 
 namespace dice {
 namespace hfe {
@@ -260,7 +261,7 @@ bool isObjectWithinCone(IObject* object, IObject* sourceProjectile)
 // the local-player camera/persistent-effect/tinnitus path. The dedicated image normally has no
 // local human, but this remains the same source body in both shipped dedicated ports.
 void GameLogicExplosion::handleExplosion(const Vec3& position, float radius, int /*material*/,
-                                         float damage, IPlayer* /*player*/,
+                                         float damage, IPlayer* player,
                                          IArmorGLComp* /*ignoredArmor*/, int /*team*/,
                                          IObject* weapon, IObject* /*vehicle*/, float force,
                                          IObject* sourceProjectile, IObject* affectedObject,
@@ -329,7 +330,9 @@ void GameLogicExplosion::handleExplosion(const Vec3& position, float radius, int
 
 #if !DEDICATED
     // [CHOSEN, not recovered] docs/camera-shake.md: what has CameraShakeComp has nothing to do with the shaking below, nor with the sound and the blur after a blast.
-    if (feel::blast(position, sourceProjectile, affectedObject, controlledObject, ownObject))
+    // docs/stun.md: neither has what has ExplosionStunComp.
+    const bool shakes = feel::blast(position, sourceProjectile, affectedObject, controlledObject, ownObject);
+    if (feel::stuns(position, sourceProjectile, player) || shakes)
     {
         explosionEffectManager->handleExplosionEffect(localPlayer, position, sourceProjectile);
         return;
@@ -829,6 +832,7 @@ bool GameLogicExplosion::serverHandleExplosion(
                               flash->getFlashbangBillboardMinHoldTime() + 0.4f * flash->getFlashbangBillboardMinHealTime(),
                               flash->getFlashbangBillboardMaxHoldTime() + 0.4f * flash->getFlashbangBillboardMaxHealTime());
     }
+    feel::serverBlast(position, radius, sourceProjectile, player);      // [CHOSEN, not recovered] docs/stun.md, docs/suppression.md
     if (material != -1)
     {
         handleExplosion(position, radius, material, damage, player, ignoredArmor, team,

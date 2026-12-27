@@ -130,6 +130,7 @@
 #include "../Cameras/CameraEngine.h"       // [CHOSEN, not recovered] docs/screens.md
 #include "../Vision/VisionEngine.h"         // [CHOSEN, not recovered] docs/visions.md
 #include "../Feel/ShakeEngine.h"             // [CHOSEN, not recovered] docs/camera-shake.md
+#include "../Feel/FeelEngine.h"
 #include "../Command/Flights.h"               // [CHOSEN, not recovered] docs/command-assets.md
 #include "../Command/CommandEngine.h"
 #include "../Command/DropVehicles.h"
@@ -225,8 +226,10 @@ bool GameLogic::unload()
     command::templatesGone();                               // [CHOSEN, not recovered] docs/command-assets.md
     cameras::levelEnds();                                   // [CHOSEN, not recovered] docs/screens.md
     vision::levelEnds();                                    // [CHOSEN, not recovered] docs/visions.md
+    feel::serverReset();                                    // [CHOSEN, not recovered] docs/stun.md, docs/suppression.md
 #if !DEDICATED
     feel::levelEnds();                                      // [CHOSEN, not recovered] docs/camera-shake.md
+    feel::silence();
 #endif
     tellStep("sounds");
     eventManager->postEvent(ECCore, 13, 0, 0.0f);

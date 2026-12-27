@@ -15,6 +15,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
 #include <functional>
 #include <set>
 
@@ -31,7 +32,7 @@ const char kWhat[] = "shaking.what", kActive[] = "shaking.active", kFar[] = "sha
 
 struct State
 {
-    std::string chosen;                     // a name out of feel::sources(), with "+" before one that goes by
+    std::string chosen;                     // keyOf one of feel::sources()
     float       distance = 20.0f;
     std::set<std::string> changed;          // the names of those that were changed here
     std::string notice, about;
@@ -45,7 +46,9 @@ struct Rail
     float*      value;
 };
 
-std::string keyOf(const feel::Shaken& one) { return (one.passes ? "+" : "") + one.name; }
+// The sign before a name in the lists of this file, by its kind.
+const char kSigns[] = "!+*?~";
+std::string keyOf(const feel::Shaken& one) { return kSigns[one.kind] + one.name; }
 
 const feel::Shaken* chosen()
 {
@@ -59,32 +62,66 @@ const feel::Shaken* chosen()
     return &all.back();
 }
 
-std::vector<Rail> rails(const feel::Shaken& one)
+// What the page has of one of them: its sliders, its switch, and the lines for the files of the mod.
+struct Sheet
 {
-    std::vector<Rail> all;
-    if (one.passes)
-    {
-        if (feel::Rumble* const rumble = feel::rumbleNamed(one.name))
-            all = { { "shaking.power", 0, 100, 1, &rumble->power }, { "shaking.whole", 0, 100, 1, &rumble->whole }, { "shaking.gone", 5, 500, 5, &rumble->gone },
-                    { "shaking.slow", 0, 100, 1, &rumble->slow }, { "shaking.fast", 1, 300, 1, &rumble->fast }, { "shaking.frequency", 1, 30, 1, &rumble->frequency } };
-    }
-    else if (feel::Blow* const blow = feel::blowNamed(one.name))
-        all = { { "shaking.power", 0, 300, 5, &blow->power }, { "shaking.whole", 0, 100, 1, &blow->whole }, { "shaking.gone", 5, 500, 5, &blow->gone },
-                { "shaking.time", 0.05f, 1.5f, 0.05f, &blow->time }, { "shaking.roll", 0, 2, 0.1f, &blow->axes[0] }, { "shaking.side", 0, 2, 0.1f, &blow->axes[1] },
-                { "shaking.rise", 0, 2, 0.1f, &blow->axes[2] } };
-    return all;
+    std::vector<Rail> rails;
+    bool*             active = 0;
+    std::string       component, script;
+};
+
+template<class Values> Sheet sheetOf(Values* values, const char* component, std::vector<Rail> (*rails)(Values&))
+{
+    Sheet sheet;
+    if (!values)
+        return sheet;
+    sheet.rails = rails(*values);
+    sheet.active = &values->active;
+    sheet.component = component;
+    sheet.script = values->script();
+    return sheet;
 }
 
-bool* activeOf(const feel::Shaken& one)
+std::vector<Rail> railsOf(feel::Blow& a)
 {
-    if (one.passes)
-    {
-        feel::Rumble* const rumble = feel::rumbleNamed(one.name);
-        return rumble ? &rumble->active : 0;
-    }
-    feel::Blow* const blow = feel::blowNamed(one.name);
-    return blow ? &blow->active : 0;
+    return { { "shaking.power", 0, 300, 5, &a.power }, { "shaking.whole", 0, 100, 1, &a.whole }, { "shaking.gone", 5, 500, 5, &a.gone }, { "shaking.time", 0.05f, 1.5f, 0.05f, &a.time },
+             { "shaking.roll", 0, 2, 0.1f, &a.axes[0] }, { "shaking.side", 0, 2, 0.1f, &a.axes[1] }, { "shaking.rise", 0, 2, 0.1f, &a.axes[2] } };
 }
+std::vector<Rail> railsOf(feel::Rumble& a)
+{
+    return { { "shaking.power", 0, 100, 1, &a.power }, { "shaking.whole", 0, 100, 1, &a.whole }, { "shaking.gone", 5, 500, 5, &a.gone }, { "shaking.slow", 0, 100, 1, &a.slow },
+             { "shaking.fast", 1, 300, 1, &a.fast }, { "shaking.frequency", 1, 30, 1, &a.frequency } };
+}
+std::vector<Rail> railsOf(feel::Stun& a)
+{
+    return { { "shaking.whole", 0, 100, 1, &a.whole }, { "shaking.gone", 1, 200, 1, &a.gone }, { "shaking.stun", 0, 8, 0.25f, &a.time }, { "shaking.trail", 0, 1.5f, 0.05f, &a.trail },
+             { "shaking.blur", 0, 100, 5, &a.blur }, { "shaking.sway", 0, 8, 0.25f, &a.sway }, { "shaking.muffle", 0, 100, 5, &a.muffle }, { "shaking.speed", 20, 100, 5, &a.soundSpeed } };
+}
+std::vector<Rail> railsOf(feel::Flinch& a)
+{
+    return { { "shaking.view", 0, 15, 0.5f, &a.view }, { "shaking.weapon", 0, 30, 1, &a.weapon }, { "shaking.comes", 0.02f, 0.4f, 0.02f, &a.comes }, { "shaking.goes", 0.05f, 1.5f, 0.05f, &a.goes },
+             { "shaking.damage", 1, 100, 1, &a.fullDamage } };
+}
+std::vector<Rail> railsOf(feel::Presses& a)
+{
+    return { { "shaking.miss", 0, 60, 0.5f, &a.nearMiss }, { "shaking.missRadius", 0.5f, 10, 0.5f, &a.nearMissRadius }, { "shaking.impact", 0, 60, 0.5f, &a.impact },
+             { "shaking.burst", 0, 100, 5, &a.explosion }, { "shaking.hold", 0, 10, 0.5f, &a.explosionHold }, { "shaking.most", 5, 100, 5, &a.maxLevel } };
+}
+
+Sheet sheetOf(const feel::Shaken& one)
+{
+    switch (one.kind)
+    {
+    case feel::Passes: return sheetOf<feel::Rumble>(feel::rumbleNamed(one.name), "VehicleShakeComp", railsOf);
+    case feel::Stuns: return sheetOf<feel::Stun>(feel::stunNamed(one.name), "ExplosionStunComp", railsOf);
+    case feel::Hits: return sheetOf<feel::Flinch>(feel::flinchNamed(one.name), "HitReactionComp", railsOf);
+    case feel::Frightens: return sheetOf<feel::Presses>(feel::pressesNamed(one.name), "ProjectileSuppressionComp", railsOf);
+    default: return sheetOf<feel::Blow>(feel::blowNamed(one.name), "CameraShakeComp", railsOf);
+    }
+}
+
+std::vector<Rail> rails(const feel::Shaken& one) { return sheetOf(one).rails; }
+bool* activeOf(const feel::Shaken& one) { return sheetOf(one).active; }
 
 SettingRow row(const std::string& name, Kind kind, const std::string& value)
 {
@@ -116,17 +153,21 @@ void tell(const std::string& what, const std::string& about)
 // The second radius and the second speed never fall below the first: it would be refused in a file.
 void keepOrder(const feel::Shaken& one, const std::string& moved)
 {
-    const auto pair = [&moved](float& first, float& second, const char* second_) {
-        if (first > second)
-            (moved == second_ ? first : second) = moved == second_ ? second : first;
+    const std::vector<Rail> all = rails(one);
+    const auto value = [&all](const char* name) -> float* {
+        for (const Rail& rail : all)
+            if (rail.name == name)
+                return rail.value;
+        return 0;
     };
-    if (feel::Rumble* const rumble = one.passes ? feel::rumbleNamed(one.name) : 0)
+    static const char* const kPairs[][2] = { { "shaking.whole", "shaking.gone" }, { "shaking.slow", "shaking.fast" } };
+    for (const auto& pair : kPairs)
     {
-        pair(rumble->whole, rumble->gone, "shaking.gone");
-        pair(rumble->slow, rumble->fast, "shaking.fast");
+        float* const first = value(pair[0]);
+        float* const second = value(pair[1]);
+        if (first && second && *first > *second)
+            (moved == pair[1] ? *first : *second) = moved == pair[1] ? *second : *first;
     }
-    else if (feel::Blow* const blow = one.passes ? 0 : feel::blowNamed(one.name))
-        pair(blow->whole, blow->gone, "shaking.gone");
 }
 
 Rail distanceRail() { return { kFar, 0, 200, 5, &s.distance }; }
@@ -156,18 +197,17 @@ void write()
     std::fputs("rem What was set in the options of OpenBF2. Take the lines into the files of the mod, each beside the others of its template.\n", file);
     for (const std::string& key : s.changed)
     {
-        const bool        passes = key[0] == '+';
-        const std::string name = passes ? key.substr(1) : key;
-        const feel::Rumble* const rumble = passes ? feel::rumbleNamed(name) : 0;
-        const feel::Blow* const   blow = passes ? 0 : feel::blowNamed(name);
-        if (rumble || blow)
-            std::fprintf(file, "\nrem %s\nObjectTemplate.createComponent %s\n%s", name.c_str(), passes ? "VehicleShakeComp" : "CameraShakeComp", (rumble ? rumble->script() : blow->script()).c_str());
+        const char* const sign = std::strchr(kSigns, key[0]);
+        const feel::Shaken one = { key.substr(1), static_cast<feel::Kind>(sign - kSigns) };
+        const Sheet        sheet = sheetOf(one);
+        if (!sheet.script.empty())
+            std::fprintf(file, "\nrem %s\nObjectTemplate.createComponent %s\n%s", one.name.c_str(), sheet.component.c_str(), sheet.script.c_str());
     }
     std::fclose(file);
     tell("shaking.written", std::to_string(s.changed.size()));
 }
 
-bool isShown() { return feel::workshop() && feel::counts() && gameLogic && gameLogic->isServer(); }
+bool isShown() { return feel::workshop() && gameLogic && gameLogic->isServer(); }
 
 } // namespace
 
@@ -193,7 +233,8 @@ void add(std::vector<SettingRow>& rows)
         rows.push_back(row(kActive, Kind::Switch, *active ? "1" : "0"));
     for (const Rail& rail : rails(*one))
         rows.push_back(rowOf(rail));
-    rows.push_back(rowOf(distanceRail()));
+    if (one->kind == feel::Bursts || one->kind == feel::Passes || one->kind == feel::Stuns)
+        rows.push_back(rowOf(distanceRail()));
     rows.push_back(row(kTry, Kind::Button, "play"));
     rows.push_back(row(kWrite, Kind::Button, "write"));
 }

@@ -80,6 +80,7 @@
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "ActionBuffer.h"                         // sizeof 0x2C - ditto
 #include "GasCloudScan.h"                         // [CHOSEN, not recovered]
+#include "../Feel/FeelEngine.h"                   // [CHOSEN, not recovered]
 #include "../Kits/SpawnCamera.h"                 // [CHOSEN, not recovered] docs/kits.md
 #include "../Objects/Game/ObjectSpawner.h"  // getEngineFromChildsAndSiblings - playerInHelicopter
 #include "../Objects/Game/EngineBase.h"     // getEngineType - playerInHelicopter
@@ -3368,6 +3369,9 @@ std::atan2
 (horizontal.x, horizontal.z), 6.2831855f);
     m_hitFromDirection = angle;
     m_someHitCounter = 2;
+#if !DEDICATED
+    feel::hitFrom(*this, angle);                                        // [CHOSEN, not recovered] docs/stun.md
+#endif
     return angle;
 }
 
@@ -3890,6 +3894,9 @@ bool Player::setStateSync(io::BitStream* stream, world::IObject* object, double 
         if (firstDirection)
             eventManager->postEvent(ECHud, 52, 0, 0.0f);
         m_someHitCounter = 2;
+#if !DEDICATED
+        feel::hitFrom(*this, m_hitFromDirection);                       // [CHOSEN, not recovered] docs/stun.md
+#endif
     }
     if (m_someHitCounter)
         --m_someHitCounter;

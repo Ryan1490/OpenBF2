@@ -1,6 +1,8 @@
 // [CHOSEN, not recovered] docs/camera-shake.md. The contract is in the header.
 #include "ShakeEngine.h"
 
+#include "FeelEngine.h"
+#include "FeelShared.h"
 #include "ShakeComponents.h"
 
 #include "../Common/OpenBF2Channel.h"
@@ -85,18 +87,9 @@ struct
     float   trialLeft = 0.0f, trialFar = 0.0f;
 } s;
 
-void remember(world::IObject* source, bool passes)
+void entry(const char* what, world::IObject* source, float far, float power, float felt, float later)
 {
-    if (!s.workshop || !source || !source->getTemplate())
-        return;
-    const std::string& name = source->getTemplate()->getName();
-    if (s.sources.size() < 40 && std::none_of(s.sources.begin(), s.sources.end(), [&](const Shaken& one) { return one.passes == passes && one.name == name; }))
-        s.sources.push_back({ name, passes });
-}
-
-void note(const char* what, world::IObject* source, float far, float power, float felt, float later)
-{
-    remember(source, std::string(what) == "goes by");
+    remember(source, std::string(what) == "goes by" ? Passes : Bursts);
     if (std::FILE* const file = journal())
     {
         std::fprintf(file, "%.3f;%s;%s;%.1f;%.1f;%.1f;%.2f;%.3f;;;\n", s.clock, what, source && source->getTemplate() ? source->getTemplate()->getName().c_str() : "", far, power, felt, degrees(felt), later);
@@ -105,17 +98,6 @@ void note(const char* what, world::IObject* source, float far, float power, floa
 }
 
 world::IPlayer* self() { return world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0; }
-
-bool isSoldier(world::IObject* object) { return object && object->getTemplate() && object->getTemplate()->getClassID() == world::CID_SoldierTemplate; }
-
-// A seat without a roof. On foot, and on a ladder or a parachute, there is none either.
-bool isOpen(world::IObject* seat)
-{
-    if (!seat || isSoldier(seat))
-        return true;
-    return seat->queryInterface(world::IID_IPlayerControlObject) && seat->getTemplate()
-           && static_cast<const world::PlayerControlObjectTemplate*>(seat->getTemplate())->getIsOpenVehicle();
-}
 
 // The seat says it first; one without a roof has nothing of the armour around it; the others go by the vehicle.
 Response feels(world::IPlayer& player)
@@ -211,7 +193,7 @@ void rolls(world::IPlayer& player, const Vec3& where, float dt)
         const float felt = arrives(says->power * near * near, who, OfVehicle, false) * runs;
         s.shaker.hum(degrees(felt), says->frequency);
         if (one.since == 0.0f)
-            note("goes by", object, far, one.speed, felt, 0.0f);
+            entry("goes by", object, far, one.speed, felt, 0.0f);
     }
 }
 
@@ -238,7 +220,7 @@ bool blast(const Vec3& at, world::IObject* source, world::IObject* struck, world
     side(at, where, from);
     const float felt = arrives(blow->power * part(far, blow->whole, blow->gone), feels(*player), OfBlast, own), later = own ? 0.0f : blastDelay(far);
     s.shaker.add(degrees(felt), blow->time, blow->axes, from, later);
-    note(own ? "struck" : "blast", source, far, blow->power, felt, later);
+    entry(own ? "struck" : "blast", source, far, blow->power, felt, later);
     return true;
 }
 
@@ -255,7 +237,7 @@ void fired(world::IObject& weapon, const Vec3& muzzle)
     side(muzzle, where, from);
     const float felt = arrives(blow->power * part(far, blow->whole, blow->gone), feels(*player), OfShot, false), later = own ? 0.0f : soundDelay(far);
     s.shaker.add(degrees(felt), blow->time, blow->axes, from, later);
-    note(own ? "own shot" : "shot", &weapon, far, blow->power, felt, later);
+    entry(own ? "own shot" : "shot", &weapon, far, blow->power, felt, later);
 }
 
 void vehicleComes(world::IObject* object)
@@ -269,30 +251,58 @@ void vehicleComes(world::IObject* object)
 
 void vehicleGoes(world::IObject* object) { s.vehicles.erase(object); }
 
+void remember(world::IObject* source, Kind kind)
+{
+    if (!s.workshop || !source || !source->getTemplate())
+        return;
+    const std::string& name = source->getTemplate()->getName();
+    if (s.sources.size() < 40 && std::none_of(s.sources.begin(), s.sources.end(), [&](const Shaken& one) { return one.kind == kind && one.name == name; }))
+        s.sources.push_back({ name, kind });
+}
+
+void note(const char* what, world::IObject* source, float far, float power, float felt)
+{
+    if (std::FILE* const file = journal())
+    {
+        std::fprintf(file, "%.3f;%s;%s;%.1f;%.2f;%.2f;;;;;\n", s.clock, what, source && source->getTemplate() ? source->getTemplate()->getName().c_str() : "", far, power, felt);
+        std::fflush(file);
+    }
+}
+
 void shake(Mat4& view, world::IPlayer& player, double seconds)
 {
     const float dt = static_cast<float>((std::max)(0.0, seconds));
+    const bool  sees = looksOut(player);
     s.shown = Angles();
     s.clock += dt;
-    if (!looksOut(player) || !functions::on(functions::FeelShake))
+    const Moves others = frame(player, sees, dt);
+    if (!sees)
     {
         s.shaker.clear();
         return;
     }
-    const Vec3 where = { view.m[12], view.m[13], view.m[14] };
-    if (!s.vehicles.empty() && counts())
-        rolls(player, where, dt);
-    if (s.trialLeft > 0.0f)
+    if (functions::on(functions::FeelShake))
     {
-        const float near = part(s.trialFar, s.trial.whole, s.trial.gone);
-        s.trialLeft -= dt;
-        s.shaker.hum(degrees(arrives(s.trial.power * near * near, feels(player), OfVehicle, false)), s.trial.frequency);
+        const Vec3 where = { view.m[12], view.m[13], view.m[14] };
+        if (!s.vehicles.empty() && counts())
+            rolls(player, where, dt);
+        if (s.trialLeft > 0.0f)
+        {
+            const float near = part(s.trialFar, s.trial.whole, s.trial.gone);
+            s.trialLeft -= dt;
+            s.shaker.hum(degrees(arrives(s.trial.power * near * near, feels(player), OfVehicle, false)), s.trial.frequency);
+        }
+        s.shaker.step(dt);
     }
-    s.shaker.step(dt);
-    if (s.shaker.still() || s.amount <= 0)
+    else
+        s.shaker.clear();
+    Angles now = s.shaker.still() ? Angles() : s.shaker.angles();
+    now.roll += others.roll;
+    now.side += others.side;
+    now.rise += others.rise;
+    if (s.amount <= 0 || (now.roll == 0.0f && now.side == 0.0f && now.rise == 0.0f))
         return;
     const float share = 0.01f * static_cast<float>(s.amount);
-    Angles      now = s.shaker.angles();
     now.roll *= share;
     now.side *= share;
     now.rise *= share;
@@ -326,7 +336,13 @@ void attempt(const Shaken& source, float distance)
     world::IPlayer* const player = self();
     if (!player || !looksOut(*player))
         return;
-    if (source.passes)
+    if (source.kind == Stuns)
+        return attemptStun(source.name.c_str(), distance);
+    if (source.kind == Hits)
+        return attemptHit(source.name.c_str(), 25.0f, 0.8f);
+    if (source.kind == Frightens)
+        return attemptPressed(source.name.c_str(), 100.0f);
+    if (source.kind == Passes)
     {
         const Rumble* const rumble = rumbleNamed(source.name);
         s.trial = rumble ? *rumble : Rumble();

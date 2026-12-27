@@ -820,10 +820,15 @@ void GameLogicCompModule::getSingletonList(std::vector<SingletonRegInfo>&) {}
 BF2_MODULE_IBASE(GameLogicObjTemplBaseModule)
 void GameLogicObjTemplBaseModule::getClassList(std::vector<ClassRegInfo>& out)
 {
-    // [CHOSEN, not recovered] docs/camera-shake.md
+    // [CHOSEN, not recovered] docs/camera-shake.md, docs/stun.md, docs/suppression.md
     out.push_back(ClassRegInfo{61341u, "dice.hfe.world.TemplateComponent.CameraShakeComp", &world::ClassFactory<feel::CameraShakeCompTemplate>::create});
     out.push_back(ClassRegInfo{61343u, "dice.hfe.world.TemplateComponent.VehicleShakeComp", &world::ClassFactory<feel::VehicleShakeCompTemplate>::create});
     out.push_back(ClassRegInfo{61345u, "dice.hfe.world.TemplateComponent.CameraResponseComp", &world::ClassFactory<feel::CameraResponseCompTemplate>::create});
+    out.push_back(ClassRegInfo{61347u, "dice.hfe.world.TemplateComponent.ExplosionStunComp", &world::ClassFactory<feel::ExplosionStunCompTemplate>::create});
+    out.push_back(ClassRegInfo{61349u, "dice.hfe.world.TemplateComponent.DownStateComp", &world::ClassFactory<feel::DownStateCompTemplate>::create});
+    out.push_back(ClassRegInfo{61351u, "dice.hfe.world.TemplateComponent.HitReactionComp", &world::ClassFactory<feel::HitReactionCompTemplate>::create});
+    out.push_back(ClassRegInfo{61301u, "dice.hfe.world.TemplateComponent.ProjectileSuppressionComp", &world::ClassFactory<feel::ProjectileSuppressionCompTemplate>::create});
+    out.push_back(ClassRegInfo{61303u, "dice.hfe.world.TemplateComponent.SuppressionMeterComp", &world::ClassFactory<feel::SuppressionMeterCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_BundleTemplate, "dice.hfe.world.ObjectTemplate.Bundle", &world::ClassFactory<world::BundleTemplate>::create});
     out.push_back(ClassRegInfo{CID_DynamicBundleTemplate, "dice.hfe.world.ObjectTemplate.DynamicBundle", &world::ClassFactory<world::DynamicBundleTemplate>::create});
     out.push_back(ClassRegInfo{CID_CameraTemplate, "dice.hfe.world.ObjectTemplate.Camera", &world::ClassFactory<world::CameraTemplate>::create});

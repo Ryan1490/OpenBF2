@@ -177,6 +177,7 @@ struct Mind
     Vec3 viewAt = {0.0f, 0.0f, 0.0f};
 
     double blindSince = -1000.0, blindUntil = -1000.0;
+    double joltUntil = -1000.0;             // he was hit: his hands are not steady
     double gassed = -1000.0;                // when he last stood in tear gas
     Vec3 gas = {0.0f, 0.0f, 0.0f};
     float gasReach = 0.0f;
@@ -1945,13 +1946,20 @@ bool gaze(Bot* bot, Vec3& direction)
     return true;
 }
 
-float aimSkill(Bot* bot, float skill)
+static float steadySkill(Bot* bot, float skill)
 {
     if (!advanced(LayerBot) || !difficultyChosen(bot->getSide()))
         return skill;
     const float own = skillOfAccuracy(difficultyOf(bot->getSide()).accuracy);
     Information* const equipment = informationManager->getInformation(bot->getCurrentEquipment());
     return equipment && equipment->isOfType(ITSoldier) ? own : clamp01(own);
+}
+
+float aimSkill(Bot* bot, float skill)
+{
+    const float       steady = steadySkill(bot, skill);
+    const Mind* const mind = active(bot);
+    return mind && now() < mind->joltUntil ? steady * (1.0f - tuning().Hit_loses) : steady;        // docs/stun.md
 }
 
 float turnSkill(Bot* bot, float skill)
@@ -2049,12 +2057,15 @@ int gunToHold(Bot* bot)
 
 // ---- what happens to him
 
-void shotNear(Bot* bot, float miss, const Vec3& from, bool hit, float weight)
+void shotNear(Bot* bot, float miss, const Vec3& from, bool hit, float weight, float most)
 {
     if (!active(bot))
         return;
+    Mind&       mind = minds[bot->getBotId()];
     const float presses = hit ? shotPressure(miss, true) : shotPressure(miss, false) * weight * tuning().Suppress_weight;
-    minds[bot->getBotId()].pressure.add(presses, now(), tuning().Danger_halfLife);
+    const float feels = mind.pressure.at(now(), tuning().Danger_halfLife);
+    if (hit || feels < most)
+        mind.pressure.add(hit ? presses : std::min(presses, most - feels), now(), tuning().Danger_halfLife);
     noteFire(bot, from);
 }
 
@@ -2103,6 +2114,30 @@ void flash(const Vec3& at, float radius, float shortest, float longest)
         say(LogBot, "bot %u: blinded for %.1f s, a flash %.0f m away", it->first, seconds, std::sqrt(x * x + y * y + z * z));
     }
     say(LogBot, "a flash at %.0f/%.0f/%.0f, %.0f m around: %d bots near enough, %d of them blinded", at.x, at.y, at.z, radius, near, blinded);
+}
+
+void stun(Bot* bot, float seconds)
+{
+    const Tuning& t = tuning();
+    seconds = std::min(seconds, t.Stun_longest);
+    if (!active(bot) || !(seconds > 0.0f))
+        return;
+    Mind&        mind = minds[bot->getBotId()];
+    const double time = now();
+    if (time >= mind.blindUntil)
+        mind.blindSince = time;
+    mind.blindUntil = std::max(mind.blindUntil, time + seconds);
+    mind.stepUntil = 0.0;
+    mind.firstSaw = -1.0;
+    mind.lastSaw = -1000.0;
+    mind.next = std::min(mind.next, time + 0.1);
+    say(LogBot, "bot %u: stunned for %.1f s", bot->getBotId(), seconds);
+}
+
+void jolt(Bot* bot)
+{
+    if (active(bot) && tuning().Hit_unsteady > 0.0f)
+        minds[bot->getBotId()].joltUntil = now() + tuning().Hit_unsteady;
 }
 
 // ---- his finger, while no plan of the original aims

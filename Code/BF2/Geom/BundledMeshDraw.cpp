@@ -12,6 +12,7 @@
 #include "BundledMeshTemplate.h"
 #include "StaticMesh.h"
 #include "XpLightManager.h"
+#include "../RendDX9/Feel.h"                     // [CHOSEN, not recovered] docs/stun.md
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../Core/System.h"
 // Match XpLightManager's engine-interface import: retail HfeAbi already supplies
@@ -444,6 +445,8 @@ void BundledMesh::draw(void*,void*,void*)
         m_parameters.geomBones.b=m_lodRecord->partCount;
         std::memcpy(&m_parameters.viewProjection.value,
                     &slot<const Mat4&>(projectionView,0x84),sizeof(Mat4));
+        if(firstPerson)
+            dx9rend::feels::throwWeapon(reinterpret_cast<float*>(&m_parameters.viewProjection.value));   // [CHOSEN, not recovered] docs/stun.md
         if(state->m_animated)
         {
             const unsigned int count=m_template->m_dword10C+1;

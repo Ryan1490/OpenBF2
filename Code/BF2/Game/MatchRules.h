@@ -49,6 +49,9 @@ enum Rule
     SquadMarks,                 // seconds that what a man points at is known to his squad, bots as well, 0: he cannot (docs/squads.md)
     MissileWarning,             // whether a crew is told where the missile is that follows it (docs/combat.md)
     ViewShakes,                 // whether the view shakes by the components of the mod (docs/camera-shake.md)
+    Stuns,                      // whether its bombs stun who is close (docs/stun.md)
+    HitJolts,                   // whether a hit throws the view and the weapon (docs/stun.md)
+    Suppression,                // whether rounds that pass close press (docs/suppression.md)
     // A new one goes here, at the end: a match that was saved before has numbers alone, in this order.
     RuleCount
 };
