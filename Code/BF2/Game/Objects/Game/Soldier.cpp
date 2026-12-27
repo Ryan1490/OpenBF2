@@ -4331,7 +4331,7 @@ struct ProneScenery : ObjectFlagPredicator {
                ObjectFlagPredicator::predicate(object);
     }
 };
-prone::Result proneRoom(const Vec3& pos,float previous,float next,bool entering) {
+prone::Result proneRoom(const Vec3& pos,float previous,float& next,bool entering,float budget) {
     if (!objectManager || !heightmapCluster) return {};
     LineLodScope scope;
     ProneScenery filter;
@@ -4349,7 +4349,7 @@ prone::Result proneRoom(const Vec3& pos,float previous,float next,bool entering)
     };
     // Include the spread of the prone boots when lying parallel to a wall.
     // Keep approximately the same fore/aft reach as the original trial.
-    return prone::resolve({.53f,.83f,.40f},previous,next,entering,ray);
+    return prone::resolve({.53f,.83f,.40f},previous,next,entering,ray,&next,budget);
 }
 }
 #endif
@@ -4841,7 +4841,11 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
 #endif
         updateSoldierPose(mappedInput(filtered,io::PILie)!=0.0f,crouchHeld);
 #if defined(BF2_PRONE_CLEARANCE) && BF2_PRONE_CLEARANCE && !DEDICATED
-        if (player && playerManager && !player->getIsAIPlayer() &&
+        static const bool proneEnabled=[] {
+            const auto* v=std::getenv("BF2_PRONE_CLEARANCE");
+            return v && v[0]=='1' && !v[1];
+        }();
+        if (proneEnabled && player && playerManager && !player->getIsAIPlayer() &&
             prone::enabled(gameLogic && gameLogic->isServer(),
                 player==playerManager->getLocalHumanPlayer() && player==getOccupingPlayer(),parented)) {
             // [CHOSEN, not recovered] #12. Stage the owner's one-shot
@@ -4879,7 +4883,10 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
                 }
             }
             if (m_requestedPose==SoldierPose_Prone && !m_isSwimming && !m_isSkyDiving && !m_ragDoll) {
-                auto proposed=proneRoom(position,savedFacing,m_facingDegrees,entering);
+                float permitted=m_facingDegrees;
+                const float budget=valid ? 1.8f*dt : 0.f;
+                auto proposed=proneRoom(position,savedFacing,permitted,entering,budget);
+                if (!valid && permitted!=m_facingDegrees) proposed={};
                 const float distance=std::sqrt(proposed.move.x*proposed.move.x+proposed.move.z*proposed.move.z);
                 bool staged=false;
                 if (entering && proposed.ok && distance>0) {
@@ -4889,18 +4896,11 @@ void Soldier::handlePlayerInput(IPlayer* player, const io::PlayerInput& input,
                         staged=step.x!=proposed.move.x || step.z!=proposed.move.z;
                         proposed.move=step;
                     }
-                } else if (!entering && proposed.ok && valid && distance>1.8f*dt &&
-                           savedFacing!=m_facingDegrees) {
-                    // Reduce yaw and re-test the full new arc. Never truncate a
-                    // translation while allowing the original angle through.
-                    const float arc=std::remainder(m_facingDegrees-savedFacing,360.f);
-                    m_facingDegrees=savedFacing+arc*(1.8f*dt/distance);
-                    proposed=proneRoom(position,savedFacing,m_facingDegrees,false);
-                    if (proposed.ok) {
-                        rotation.y=(m_facingDegrees-savedFacing)/dt;
-                        node->setRotationalSpeed(rotation);
-                        updateCameraTransformation();
-                    }
+                } else if (!entering && proposed.ok && valid && permitted!=m_facingDegrees) {
+                    m_facingDegrees=permitted;
+                    rotation.y=std::remainder(permitted-savedFacing,360.f)/dt;
+                    node->setRotationalSpeed(rotation);
+                    updateCameraTransformation();
                 }
                 const bool shift=proposed.ok && (proposed.move.x!=0 || proposed.move.z!=0);
                 if (shift) {

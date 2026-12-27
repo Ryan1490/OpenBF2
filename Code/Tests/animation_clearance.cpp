@@ -63,6 +63,35 @@ int main()
     const auto oblique=resolve(soldier,86,82,false,world);
     assert(oblique.ok && oblique.move.z>.05f && oblique.move.z<.06f);
     assert(!resolve(soldier,90,0,false,world).ok);
+    // On a blocked fast turn, retain only a swept subset of the arc.
+    float permitted=0;
+    const auto part=resolve(soldier,90,0,false,world,&permitted,.04f);
+    if (!part.ok || permitted>=90 || permitted<=0 || part.move.z>.0401f ||
+        !resolve(soldier,90,permitted,false,world).ok) return 2;
+    // A solid low kerb is not a full wall. Air under a rail, a wall
+    // directly behind the kerb or a gap under the pelvis are not safe.
+    for (int kind=0;kind<5;++kind) {
+        const auto ledge=[&](Point a,Point d,Hit& h) {
+            const bool curb=a.z>=.38f;
+            const float top=kind==1?.40f:.26f;
+            if (d.y<0) {
+                if (kind==4) return false;
+                h={{a.x,curb?top:0,a.z},{0,1,0}};
+                return h.point.y<=a.y && h.point.y>=a.y+d.y;
+            }
+            if (d.z<=0) return false;
+            const bool face=a.y<=top && (kind!=2 || a.y>.19f);
+            const float plane=face?.38f:.53f;
+            if ((!face && kind!=3) || a.z>plane || a.z+d.z<plane) return false;
+            h={{a.x+(plane-a.z)*d.x/d.z,a.y,plane},{0,0,-1}};
+            return true;
+        };
+        auto r=resolve(soldier,0,0,false,ledge);
+        if (r.ok!=(kind==0) || (r.ok && r.move.z!=0)) {
+            std::printf("kerb %d incorrect\n",kind);
+            return 3;
+        }
+    }
     for (int hz : {30,60,144,165}) {
         Offset remaining{.48f,.36f};
         int i=0;

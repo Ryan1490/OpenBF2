@@ -101,7 +101,10 @@ struct Hit { Point point,normal; };
 // Feet-relative coordinates. Cast against static soldier collision and terrain.
 // Bound the number of rays and reject ambiguous contact sets without moving.
 template<class Ray>
-Result resolve(Body body,float oldYaw,float yaw,bool entering,Ray ray) {
+Result resolve(Body body,float oldYaw,float yaw,bool entering,Ray ray,
+               float* acceptedYaw=nullptr,float turnBudget=.16f) {
+    if (!(turnBudget>=0 && std::isfinite(turnBudget))) return {};
+    if (turnBudget>.16f) turnBudget=.16f;
     Wall walls[8]{};
     unsigned count=0;
     constexpr float diag=.70710678f;
@@ -111,6 +114,21 @@ Result resolve(Body body,float oldYaw,float yaw,bool entering,Ray ray) {
         for (auto v:fan) {
             Hit h{};
             if (!ray({0,layer?.49f:.24f,0},{v.x*1.55f,0,v.z*1.55f},h)) continue;
+            // [CHOSEN, not recovered] #12. A low face is not an
+            // infinite plane when a broad walkable top and a solid
+            // base agree. An elevated rail must still block the body.
+            if (!layer && std::fabs(h.normal.y)<=.65f) {
+                Hit top{},base{};
+                const float along=h.point.x*v.x+h.point.z*v.z;
+                if (along>.005f && along<1.43f &&
+                    ray({h.point.x+.09f*v.x,.34f,h.point.z+.09f*v.z},{0,-.18f,0},top) &&
+                    top.normal.y>.75f && top.point.y>=.235f && top.point.y<=.28f &&
+                    ray({0,.09f,0},{v.x*(along+.025f),0,v.z*(along+.025f)},base) &&
+                    std::fabs(base.point.x*v.x+base.point.z*v.z-along)<.035f) {
+                    // Recast above it so that it cannot hide a wall.
+                    if (!ray({0,.32f,0},{v.x*1.55f,0,v.z*1.55f},h)) continue;
+                }
+            }
             if (std::fabs(h.normal.y)>.65f) continue;
             const float size=std::sqrt(h.normal.x*h.normal.x+h.normal.z*h.normal.z);
             if (!(size>.1f)) return {};
@@ -133,6 +151,7 @@ Result resolve(Body body,float oldYaw,float yaw,bool entering,Ray ray) {
     }
     // Translation is bounded, never step over a gap, through a jamb or below
     // a low ceiling. Also check the final spine and two lateral lines.
+    float checkedYaw=yaw;
     const auto sweep=[&](Offset v) {
         Hit hit{};
         const float len=std::sqrt(v.x*v.x+v.z*v.z);
@@ -141,7 +160,7 @@ Result resolve(Body body,float oldYaw,float yaw,bool entering,Ray ray) {
             const float x=v.x*i/steps,z=v.z*i/steps;
             if (!ray({x,.32f,z},{0,-.64f,0},hit) || !(hit.normal.y>.65f) ||
                 !(std::fabs(hit.point.y)<.16f)) return false;
-            if (ray({x,.15f,z},{0,entering && len>.001f ? 1.55f : .45f,0},hit)) return false;
+            if (ray({x,hit.point.y+.15f,z},{0,entering && len>.001f ? 1.55f : .45f,0},hit)) return false;
         }
         if (len>.001f) {
             for (int j=-1;j<=1;++j)
@@ -149,7 +168,7 @@ Result resolve(Body body,float oldYaw,float yaw,bool entering,Ray ray) {
                     if (ray({-.22f*j*v.z/len,.22f+.4f*layer,.22f*j*v.x/len},
                             {v.x,0,v.z},hit)) return false;
         }
-        const float s=std::sin(yaw*.01745329252f),c=std::cos(yaw*.01745329252f);
+        const float s=std::sin(checkedYaw*.01745329252f),c=std::cos(checkedYaw*.01745329252f);
         for (int j=-1;j<=1;++j) {
             const float offset=.88f*body.radius*j;
             // End each chord on the capsule. Extending lateral probes by
@@ -162,6 +181,18 @@ Result resolve(Body body,float oldYaw,float yaw,bool entering,Ray ray) {
         }
         return true;
     };
-    return turn(body,entering?yaw:oldYaw,yaw,walls,count,entering?.85f:.16f,sweep);
+    Result result=turn(body,entering?yaw:oldYaw,yaw,walls,count,entering?.85f:turnBudget,sweep);
+    if (!entering && acceptedYaw && !result.ok && std::isfinite(oldYaw) && std::isfinite(yaw)) {
+        // Reuse the fan, never truncate a displacement independently
+        // of the rotation. Every shorter arc gets its own full sweep.
+        float arc=std::remainder(yaw-oldYaw,360.f);
+        for (int i=0;i<5 && !result.ok && std::fabs(arc)>.05f;++i) {
+            arc*=.5f;
+            checkedYaw=oldYaw+arc;
+            result=turn(body,oldYaw,checkedYaw,walls,count,turnBudget,sweep);
+        }
+    }
+    if (result.ok && acceptedYaw) *acceptedYaw=checkedYaw;
+    return result;
 }
 }
