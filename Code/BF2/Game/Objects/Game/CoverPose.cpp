@@ -9,6 +9,14 @@
 #include <set>
 
 #include "CoverRig.h"
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#22. Retain the old policy for comparison.
+#ifndef BF2_ANIM_COVER_GRAPH
+#define BF2_ANIM_COVER_GRAPH 1
+#endif
+#if BF2_ANIM_COVER_GRAPH
+#include "CoverGraph.h"
+#include "CoverExit.h"
+#endif
 #include "../../Common/OpenBF2Channel.h"
 #include "../../IGameLogic.h"
 #include "../../../Animation/BoneAnimation/BoneAnimation.h"
@@ -36,7 +44,12 @@ struct Kept
     Pose wanted;
     Told told = {0, 0, 0, 0, 0};            // what the clients know
     Shown shown;
+#if BF2_ANIM_COVER_GRAPH
+    Motion graph;
+    ExitFeet feet;
+#else
     double time = -1.0;                     // of the game, when it was last eased
+#endif
     float ground[2] = {0.0f, 0.0f};         // how much higher it lies under his left and his right foot than under him
     float groundAt[5] = {1e9f, 0.0f, 0.0f, 0.0f, 0.0f};         // when he stood so
 };
@@ -79,7 +92,7 @@ void send()
             // He comes in the middle of it: everybody who stands at a wall already, with what has changed just now.
             std::vector<Told> everybody;
             for (std::map<int, Kept>::const_iterator it = all().begin(); it != all().end(); ++it)
-                if ((it->second.told.bits & 1) || it->second.told.lean != 0)
+                if (active(it->second.told))
                     everybody.push_back(it->second.told);
             sendTo(peers[i], everybody);
         }
@@ -230,7 +243,7 @@ void set(int playerId, const Pose& pose)
     const Pose wanted = !seenByAll() ? Pose() : hasClips() ? pose : withoutClips(pose);
     const Told now = told(playerId, wanted);
     const std::map<int, Kept>::iterator has = all().find(playerId);
-    if (has == all().end() && !wanted.wall && now.lean == 0)
+    if (has == all().end() && !active(now))
         return;
     Kept& kept = has == all().end() ? all()[playerId] : has->second;
     kept.wanted = poseFrom(now);            // as the clients have it
@@ -271,9 +284,16 @@ bool shows(int playerId, bool down)
         return false;
     Kept& kept = has->second;
     const double time = WorldPref::getWorldTime();
+#if BF2_ANIM_COVER_GRAPH
+    const double previous = kept.graph.stamp;
+    kept.graph.advance(kept.shown, hasClips() ? kept.wanted : withoutClips(kept.wanted), down, time);
+    if (kept.graph.stamp < previous || kept.shown.none())
+        kept.feet = ExitFeet{};
+#else
     const float passed = kept.time < 0.0 || time < kept.time || time - kept.time > 1.0 ? 1.0f : static_cast<float>(time - kept.time);
     kept.time = time;
     kept.shown.go(hasClips() ? kept.wanted : withoutClips(kept.wanted), down, passed);
+#endif
     return !kept.shown.none();
 }
 
@@ -289,9 +309,13 @@ void lay(int playerId, anim::Skeleton& skeleton, const Mat4& mine, const float l
 {
     const std::map<int, Kept>::iterator has = all().find(playerId);
     const int count = skeleton.m_boneCount;
-    if (has == all().end() || count <= rig::kGunBone || count > 128 || skeleton.m_boneTemplates[rig::Head].m_parentIndex != rig::Neck
+    if (has == all().end() || !skeleton.m_boneTemplates || !skeleton.m_transforms || count <= rig::kGunBone || count > 128
+        || skeleton.m_boneTemplates[rig::Head].m_parentIndex != rig::Neck
         || skeleton.m_boneTemplates[rig::RightHand].m_parentIndex != rig::RightHand - 1 || skeleton.m_boneTemplates[rig::kGunBone].m_parentIndex != rig::RightHand)
         return;                             // another skeleton than that of the game: as its animations have it
+    for (int i = 1; i < rig::kBones; ++i)
+        if (skeleton.m_boneTemplates[i].m_parentIndex != rig::parentOf(i))
+            return;
     Kept& kept = has->second;
     const Shown& shown = kept.shown;
     Mat4 before[128];
@@ -304,13 +328,25 @@ void lay(int playerId, anim::Skeleton& skeleton, const Mat4& mine, const float l
     }
     body.gunR = axesOf(before[rig::kGunBone]);
     body.gunP = placeOf(before[rig::kGunBone]);
+#if BF2_ANIM_COVER_GRAPH
+    rig::lean(body, shown.lean.at, std::fabs(shown.lean.speed) * .30f);
+#else
     rig::lean(body, shown.lean.at);
+#endif
     const float wall = rig::held(shown.wall.at, 0.0f, 1.0f), arms = rig::held(shown.arms.at, 0.0f, 1.0f);
     if ((wall > 0.002f || arms > 0.002f) && hasClips())
     {
+#if BF2_ANIM_COVER_GRAPH
+        const float time = static_cast<float>(kept.graph.stamp) + 1.7f * static_cast<float>(playerId);
+#else
         const float time = static_cast<float>(WorldPref::getWorldTime()) + 1.7f * static_cast<float>(playerId);
+#endif
         rig::Body there, down, both;
         const float knees = rig::held(shown.knees.at, 0.0f, 1.0f);
+#if BF2_ANIM_COVER_GRAPH
+        if (knees <= .002f || knees >= .998f)
+            kept.graph.crouch.locked = false;
+#endif
         if (knees < 0.998f)
             bodyOf(*clip(shown.right ? ClipStandRight : ClipStandLeft), time, there);
         if (knees > 0.002f)
@@ -318,7 +354,11 @@ void lay(int playerId, anim::Skeleton& skeleton, const Mat4& mine, const float l
             bodyOf(*clip(shown.right ? ClipKneelRight : ClipKneelLeft), time, down);
             if (knees < 0.998f)
             {
+#if BF2_ANIM_COVER_GRAPH
+                rig::blend(there, down, knees, knees, both, &kept.graph.crouch);
+#else
                 rig::blend(there, down, knees, knees, both);
+#endif
                 there = both;
             }
             else
@@ -346,12 +386,26 @@ void lay(int playerId, anim::Skeleton& skeleton, const Mat4& mine, const float l
                 kept.ground[k] = rig::held(groundUnder(at, level) - level, -0.3f, 0.35f);
             }
         }
+#if BF2_ANIM_COVER_GRAPH
+        kept.graph.followGround(kept.ground[0], kept.ground[1]);
+        rig::standOn(there, kept.graph.floor[0].at, kept.graph.floor[1].at, .0001f);
+        const rig::Body from = body;
+        rig::blend(from, there, wall, arms, body, &kept.graph.step, kept.graph.weightShift());
+#else
         rig::standOn(there, kept.ground[0], kept.ground[1]);
         const rig::Body from = body;
         rig::blend(from, there, wall, arms, body);
+#endif
         const rig::V3 at = {looks[0], looks[1], looks[2]};
+#if BF2_ANIM_COVER_GRAPH
+        rig::look(body, rig::in(axesOf(mine), at), wall, &kept.graph.gaze);
+#else
         rig::look(body, rig::in(axesOf(mine), at), wall);
+#endif
     }
+#if BF2_ANIM_COVER_GRAPH
+    kept.feet.apply(body, kept.graph.stamp, wall, shown.lean.at, arms);
+#endif
     for (int i = 0; i < count; ++i)
     {
         if (i < rig::kBones)

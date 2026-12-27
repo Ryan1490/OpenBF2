@@ -1,5 +1,5 @@
 #pragma once
-// [CHOSEN, not recovered] Ryan1490/OpenBF2#11. Visual policy only.
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#11. Shared transition policies.
 #include "LocomotionGraph.h"
 
 namespace locomotion {
@@ -8,7 +8,7 @@ namespace locomotion {
 // the first active nomination. State transitions live in the timing
 // tables and are deliberately not dependencies in the pose DAG.
 enum class NodeKind : unsigned char {
-    LegacyPose, GaitBlend, StanceBlend, TurnBlend, Priority, Output
+    LegacyPose, GaitBlend, StanceBlend, TurnBlend, Priority, Output, CoverLayer
 };
 constexpr unsigned noInput = ~0u;
 struct Node {
@@ -22,6 +22,7 @@ struct Program {
     NodeKind order[3]{};
     unsigned count = 0;
     GraphError error = GraphError::Size;
+    bool cover = false; // [CHOSEN, not recovered] #22. Optional final layer before Output.
 
     constexpr Edge select(Edge stance, Edge gait, Edge turn) const
     {
@@ -95,7 +96,7 @@ constexpr Program compile(const Node* nodes, unsigned count, const Graph& settin
     unsigned root=noInput, sources=0;
     for (unsigned i=0;i<count;++i) {
         const Node& n=nodes[i];
-        if (n.kind>NodeKind::Output) {
+        if (n.kind>NodeKind::CoverLayer) {
             failure.error=GraphError::Kind;
             return failure;
         }
@@ -118,6 +119,14 @@ constexpr Program compile(const Node* nodes, unsigned count, const Graph& settin
         failure.error=root==noInput ? GraphError::Output : GraphError::Source;
         return failure;
     }
+    // A cover layer reads a complete pose once. Never feed its result
+    // back into the locomotion choices or evaluate it in two branches.
+    for (unsigned i=0;i<count;++i) {
+        if (nodes[i].kind==NodeKind::CoverLayer && nodes[root].a!=i) {
+            failure.error=GraphError::Reference;
+            return failure;
+        }
+    }
     detail::Compiler compiler{nodes};
     failure.error=compiler.visit(root);
     if (failure.error!=GraphError::None) return failure;
@@ -125,6 +134,7 @@ constexpr Program compile(const Node* nodes, unsigned count, const Graph& settin
         failure.error=GraphError::Unused;
         return failure;
     }
+    compiler.program.cover=nodes[nodes[root].a].kind==NodeKind::CoverLayer;
     compiler.program.settings=settings;
     compiler.program.error=GraphError::None;
     return compiler.program;

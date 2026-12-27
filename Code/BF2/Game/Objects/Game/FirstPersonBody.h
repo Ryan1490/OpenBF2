@@ -7,7 +7,7 @@
 #include "../../../Animation/BoneAnimation/BoneAnimation.h"
 #include "../../../Math/Quat.h"
 #if defined(BF2_ANIM_BODY_STRIDE) && BF2_ANIM_BODY_STRIDE
-#include "Game/Functions/FunctionEngine.h"
+#include "../../Functions/FunctionEngine.h"
 #include "../../../Animation/BoneAnimation/TriggerManager.h"
 #include "../../../Animation/BoneAnimation/StrideSource.h"
 #include "../../../Geom/BodyStride.h"
