@@ -70,7 +70,47 @@ static void checkRelease() {
     assert(rig::length(previous-path[6])<.0001f);
 }
 
+// A planted foot with a fast change of the knee plane on wall release.
+static bool checkPivot(int hz) {
+    using namespace rig;
+    Body source{};
+    for (auto& axis:source.r) axis=kStraight;
+    source.p[LeftThigh]={0,0,0};
+    source.p[LeftThigh+1]={0,-.27f,.32f};
+    source.p[LeftThigh+2]={0,-.33f,.32f};
+    source.p[LeftFoot]={0,-.60f,0};
+    source.p[LeftFoot+1]={0,-.65f,.14f};
+    ExitFeet feet{};
+    feet.apply(source,1.,.34f,0,.1f);
+    Body target=source;
+    turn(target,LeftThigh,about(kUp,2.25f));
+    face(target,LeftFoot,kStraight);
+    auto last=source.p[LeftThigh+1];
+    float largest=0;
+    for (int i=1;i<=hz/2;++i) {
+        const double now=1.+double(i)/hz;
+        const float wall=i==1?.24f:i==2?.18f:0;
+        Body pose=target;
+        feet.apply(pose,now,wall,0,0);
+        const float step=length(pose.p[LeftThigh+1]-last);
+        if (step>largest) largest=step;
+        last=pose.p[LeftThigh+1];
+        Body again=target;
+        feet.apply(again,now,wall,0,0);
+        for (int j=LeftThigh;j<=LeftFoot+1;++j) {
+            assert(length(pose.p[j]-again.p[j])<.00001f);
+            assert(length(pose.r[j].x-again.r[j].x)<.00001f);
+            if (j>=LeftFoot) assert(length(pose.p[j]-target.p[j])<.00001f);
+            if (j>LeftThigh)
+                assert(std::fabs(length(pose.p[j]-pose.p[j-1])-length(source.p[j]-source.p[j-1]))<.00001f);
+        }
+    }
+    std::printf("Planted knee %d Hz: peak %.2f cm\n",hz,100*largest);
+    return largest<.21f && length(last-target.p[LeftThigh+1])<.00001f && !feet.follows(1.5);
+}
+
 int main() {
+    for(int hz : {20,30,60,90,144,240}) if (!checkPivot(hz)) return 8;
     checkRelease();
     checkLegs();
     for (int hz : {20,30,60,90,144,240}) {

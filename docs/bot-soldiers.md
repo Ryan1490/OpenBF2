@@ -124,7 +124,8 @@ A different bone hierarchy keeps its native pose. Compile both sides with `BF2_A
 On release each ankle follows the last solved position. The normal 20 cm reserve grows up to 56 cm for abrupt
 reversals. Allow 70 ms for a late change of support, then finish a pending correction within 240 ms of the
 last drop in wall weight. Keep the bend plane near full knee extension and discard history across gaps over
-100 ms. Run `Code/Tests/cover_exit.cpp` and `cover_animation_graph.cpp`
+100 ms. On release a rapid knee reversal can also occur with a planted foot. Limit the turn
+about the hip-ankle axis, preserving both endpoints, segment lengths and shoe orientation. Run `Code/Tests/cover_exit.cpp` and `cover_animation_graph.cpp`
 alongside the two original cover tests.
 
 If the mod supplies `std_archive_mod.md5`, both sides leave the optional engine archives unmounted, including

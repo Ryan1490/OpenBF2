@@ -6,8 +6,41 @@
 namespace dice { namespace hfe { namespace coverpose {
 
 struct ExitFoot {
-    rig::V3 at{}, previous{}, pole{};
+    rig::V3 at{}, previous{}, pole{}, knee{};
+    float twist=0;
     bool ready=false, changed=false, havePole=false;
+
+    // The leg can change its bend plane while its foot barely moves.
+    // Turn the two intermediate joints around the hip-ankle line. The
+    // endpoints and the foot orientation are already solved and stay put.
+    void settleKnee(rig::Body& pose,int thigh,int ankle,bool update,float dt,float weight) {
+        const auto hip=pose.p[thigh];
+        const auto joint=pose.p[thigh+1];
+        const auto line=pose.p[ankle]-hip;
+        if (update) twist=0;
+        if ((update && dt>0 && weight>0) || twist!=0) {
+            const auto axis=rig::unit(line,rig::kUp);
+            if (update && rig::dot(line,line)>.01f) {
+                const auto a=joint-hip, b=knee-hip;
+                const auto from=a-axis*rig::dot(a,axis), to=b-axis*rig::dot(b,axis);
+                const float r2=rig::dot(from,from), s2=rig::dot(to,to);
+                // Ignore an ill-defined bend or a routine small movement.
+                const float limit=11.5f*dt;
+                if (r2>.0016f && s2>.0016f && rig::dot(from-to,from-to)>limit*limit*.0016f) {
+                    const float turn=std::atan2(rig::dot(axis,rig::cross(from,to)),rig::dot(from,to));
+                    twist=(turn-rig::held(turn,-limit,limit))*weight;
+                }
+            }
+            if (twist!=0) {
+                const auto rot=rig::about(axis,twist);
+                for (int j=thigh;j<ankle;++j) {
+                    pose.r[j]=rig::over(rot,pose.r[j]);
+                    if (j>thigh) pose.p[j]=hip+rig::out(rot,pose.p[j]-hip);
+                }
+            }
+        }
+        if (update) knee=pose.p[thigh+1];
+    }
 
     // In character space. Distinguish a discontinuity in the input from
     // distance still to travel after the last correction.
@@ -45,7 +78,8 @@ struct ExitFeet {
     bool follows(double now) const {
         if (lastRelease<0 || now<time || now-time>.1 || now-lastRelease>=.24)
             return false;
-        return now-lastRelease<=.07 || foot[0].changed || foot[1].changed;
+        return now-lastRelease<=.07 || foot[0].changed || foot[1].changed ||
+               foot[0].twist!=0 || foot[1].twist!=0;
     }
 
     bool begin(double now,float wall,float lean,float arms) {
@@ -70,25 +104,26 @@ struct ExitFeet {
             const int thigh=k?rig::RightThigh:rig::LeftThigh;
             const int ankle=k?rig::RightFoot:rig::LeftFoot;
             ExitFoot& f=foot[k];
+            const auto step=pose.p[ankle]-f.previous;
+            const bool transfer=f.ready && wall<.97f && rig::dot(step,step)<.85f*.85f;
             if (update) f.next(pose.p[ankle],dt,strength,release);
-            if (!f.changed) {
-                f.havePole=false;
-                continue;
-            }
-            const rig::M3 direction=pose.r[ankle];
-            // Near full extension the knee can change sides because
-            // almost collinear joints provide no stable bend plane.
-            if (update) {
-                const rig::V3 raw=rig::bulge(pose,thigh,ankle);
-                const float weight=rig::smooth(rig::length(raw)*16.f);
-                f.pole=f.havePole?rig::mix(f.pole,raw,weight):raw;
-                f.havePole=true;
-            }
-            rig::reach(pose,thigh,ankle,f.at,f.pole,rig::kKneeAxis);
-            rig::face(pose,ankle,direction);
-            // The target may be out of reach. Start the next transfer
-            // at the solved joint instead of dragging a virtual target.
-            if (update) f.at=pose.p[ankle];
+            if (f.changed) {
+                const rig::M3 direction=pose.r[ankle];
+                // Near full extension the knee can change sides because
+                // almost collinear joints provide no stable bend plane.
+                if (update) {
+                    const rig::V3 raw=rig::bulge(pose,thigh,ankle);
+                    const float weight=rig::smooth(rig::length(raw)*16.f);
+                    f.pole=f.havePole?rig::mix(f.pole,raw,weight):raw;
+                    f.havePole=true;
+                }
+                rig::reach(pose,thigh,ankle,f.at,f.pole,rig::kKneeAxis);
+                rig::face(pose,ankle,direction);
+                // The target may be out of reach. Start the next transfer
+                // at the solved joint instead of dragging a virtual target.
+                if (update) f.at=pose.p[ankle];
+            } else if (update) f.havePole=false;
+            f.settleKnee(pose,thigh,ankle,update,dt,transfer?release*strength:0.f);
         }
     }
 };
