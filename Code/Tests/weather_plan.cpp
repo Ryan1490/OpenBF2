@@ -80,6 +80,16 @@ int main()
     plan.take({ turn("snow 1.5"), turn("blizzard 3.5 2") });
     check(course(plan, 8) == "-ssbbsss 3", "one over the other, and back");
     plan = Plan();
+    plan.take({ turn("storm +1.5"), turn("blizzard +2") });
+    check(course(plan, 8) == "-ssbbbbb 2", "each so many minutes after the one before");
+    plan = Plan();
+    plan.take({ turn("storm +1.4"), turn("blizzard +2"), turn("again +1") });
+    check(course(plan, 12) == "-ssb-ssb--ss 7", "and all of it begins again");
+    plan = Plan();
+    plan.take({ turn("storm 52%"), turn("blizzard +2") });
+    check(course(plan, 10, 0.0f) == "----ssbbbb 2", "minutes after one that has waited for the tickets");
+    check(!turnOf(wordsOf("again 50%"), no) && !turnOf(wordsOf("storm +5 2 again"), no) && textOf(turn("again +5")) == "again +5", "what makes no sense");
+    plan = Plan();
     plan.take({ turn("storm 50%") });
     check(!plan.step(1.0, 0.0f), "a match without tickets has no half of them");
 

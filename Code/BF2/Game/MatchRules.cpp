@@ -58,13 +58,17 @@ const Offer& offer(Rule rule)
         { "botScans", 45, -1, 600, "aiSettings.commanderSystem", kBots },
         { "botMen", 0, -1, 600, "aiSettings.commanderSystem", kBots },
         { "weatherNext", 0, 0, FirstWeather + weather::KindCount - 1, "openbf2.weather.mode", kMod },
-        { "weatherWhen", 10, -99, 1440, "openbf2.weather.mode", kMod },
+        { "weatherWhen", 0, -99, 1440, "openbf2.weather.mode", kMod },
         { "weatherStays", 5, 0, 1440, "openbf2.weather.mode", kMod },
         { "weatherAgain", 0, 0, 1, "openbf2.weather.mode", kMod },
         { "shakes", 1, 0, 1, "openbf2.feel.shake", kMod },
         { "stuns", 1, 0, 1, "openbf2.feel.stun", kMod },
         { "hitJolts", 1, 0, 1, "openbf2.feel.hits", kMod },
-        { "suppression", 1, 0, 1, "openbf2.feel.suppression", kMod } };
+        { "suppression", 1, 0, 1, "openbf2.feel.suppression", kMod },
+        { "weatherFor2", 0, -99, 1440, "openbf2.weather.mode", kMod }, { "weatherNext3", 0, 0, FirstWeather + weather::KindCount - 1, "openbf2.weather.mode", kMod },
+        { "weatherFor3", 0, -99, 1440, "openbf2.weather.mode", kMod }, { "weatherNext4", 0, 0, FirstWeather + weather::KindCount - 1, "openbf2.weather.mode", kMod },
+        { "weatherFor4", 0, -99, 1440, "openbf2.weather.mode", kMod }, { "weatherNext5", 0, 0, FirstWeather + weather::KindCount - 1, "openbf2.weather.mode", kMod },
+        { "weatherFor5", 0, -99, 1440, "openbf2.weather.mode", kMod }, { "weatherNext6", 0, 0, FirstWeather + weather::KindCount - 1, "openbf2.weather.mode", kMod } };
     return offers[rule];
 }
 
@@ -72,6 +76,26 @@ int ruleNamed(const std::string& name)
 {
     for (int i = 0; i < RuleCount; ++i)
         if (name == offer(static_cast<Rule>(i)).name)
+            return i;
+    return -1;
+}
+
+Rule weatherAt(int place)
+{
+    static const Rule kAll[] = { Weather, WeatherNext, Weather3, Weather4, Weather5, Weather6 };
+    return place >= 0 && place < 6 ? kAll[place] : RuleCount;
+}
+
+Rule weatherFor(int place)
+{
+    static const Rule kAll[] = { WeatherWhen, WeatherFor2, WeatherFor3, WeatherFor4, WeatherFor5 };
+    return place >= 0 && place < 5 ? kAll[place] : RuleCount;
+}
+
+static int weatherPlace(Rule rule, Rule (*of)(int))
+{
+    for (int i = 0; i < 6; ++i)
+        if (of(i) == rule && rule != RuleCount)
             return i;
     return -1;
 }
@@ -84,16 +108,17 @@ int valueOf(Rule rule, const std::string& word)
         return (std::max)(offer(rule).least, (std::min)(offer(rule).most, static_cast<int>(number)));
     if (rule == KillerView && word == "untilBack")
         return UntilBack;
-    if (rule == WeatherWhen && word.size() > 1 && word.back() == '%')
+    if (weatherPlace(rule, &weatherFor) >= 0 && word.size() > 1 && word.back() == '%')
         return (std::max)(offer(rule).least, -std::atoi(word.c_str()));
-    if (rule == Weather || rule == WeatherNext)
+    if (weatherPlace(rule, &weatherAt) > 0 && (word == "none" || word == "again"))
+        return word == "again" ? AllAnew : 0;
+    if (weatherPlace(rule, &weatherAt) >= 0)
         for (int kind = 0; kind < weather::KindCount; ++kind)
             if (word == weather::nameOf(static_cast<weather::Kind>(kind)))
                 return FirstWeather + kind;
     static const struct { Rule rule; const char* words; } kWords[] = {          // from 0
         { Brain, "mod ours original" }, { Regen, "mod nobody players everybody" }, { Vehicles, "all noAircraft noArmour onFoot" }, { Weather, "map changing" },
-        { Kits, "mod class army all" }, { Unlocks, "closed open career" }, { MateCameras, "dish always never" }, { Commander, "none proposes helps decides" },
-        { WeatherNext, "none" } };
+        { Kits, "mod class army all" }, { Unlocks, "closed open career" }, { MateCameras, "dish always never" }, { Commander, "none proposes helps decides" } };
     for (const auto& one : kWords)
     {
         std::istringstream words(one.words);
@@ -339,14 +364,18 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
         lines.push_back("openbf2.weather.mode fixed");
     }
     // One is enough for a match. What the map has in mind itself stays, unless something is chosen here.
-    if (mod.has(offer(WeatherNext).line) && (rules.chosen[WeatherNext] || rules.chosen[Weather]))
-        lines.push_back("openbf2.weather.then none");
-    if (mod.has(offer(WeatherNext).line) && rules[WeatherNext] >= FirstWeather)
+    if (!mod.has(offer(WeatherNext).line) || !rules.chosen[Weather] || rules[Weather] == MapWeather)
+        return lines;
+    lines.push_back("openbf2.weather.then none");
+    for (int i = 0; rules[Weather] >= FirstWeather && weatherFor(i) != RuleCount; ++i)
     {
-        const int when = rules[WeatherWhen], stays = rules[WeatherStays];
-        lines.push_back(std::string("openbf2.weather.then ") + weather::nameOf(static_cast<weather::Kind>(rules[WeatherNext] - FirstWeather)) + " "
-                        + (when < 0 ? std::to_string(-when) + "%" : std::to_string(when)) + (stays > 0 ? " " + std::to_string(stays) : std::string())
-                        + (rules[WeatherAgain] && when > 0 && stays > 0 ? " again" : ""));
+        const int stays = rules[weatherFor(i)], next = rules[weatherAt(i + 1)];
+        if (!stays || (next == AllAnew ? stays < 0 : next < FirstWeather))
+            break;
+        lines.push_back(std::string("openbf2.weather.then ") + (next == AllAnew ? "again" : weather::nameOf(static_cast<weather::Kind>(next - FirstWeather))) + " "
+                        + (stays < 0 ? std::to_string(-stays) + "%" : "+" + std::to_string(stays)));
+        if (next == AllAnew)
+            break;
     }
     return lines;
 }

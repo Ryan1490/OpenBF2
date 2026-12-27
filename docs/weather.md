@@ -57,6 +57,8 @@ openbf2.weather.then blizzard 10 5
 | `then blizzard 10` | From the tenth minute of the round to its end |
 | `then blizzard 10 5` | For five minutes, then back to what the match began with |
 | `then blizzard 10 5 again` | And again after ten minutes without it, as long as the round goes on |
+| `then blizzard +10` | Ten minutes after the line before it has come; for the first one, after the beginning of the round |
+| `then again +5` | No weather: five minutes after the line before, all of it begins anew, with what the match began with. Shares of the tickets do not come a second time |
 | `then storm 50%` | Once a side is down to half of the most tickets that it had in this round. `50% 5`: for five minutes. This comes once |
 
 Up to 16 of these lines; the last one that has come is the one that is there. A short one comes and goes in a quarter of its time, a minute at most, the others as `changeTime`

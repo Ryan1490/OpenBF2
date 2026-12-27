@@ -17,19 +17,21 @@ struct Turn
     float when;
     float lasts;                        // minutes; 0: till the round ends
     bool  again;                        // once more after as many minutes without it
+    bool  after;                        // `when` counts from when the line before it has come, or from the beginning of the round for the first one
 
-    Turn() : ofTickets(false), when(0.0f), lasts(0.0f), again(false) {}
+    Turn() : ofTickets(false), when(0.0f), lasts(0.0f), again(false), after(false) {}
     bool operator==(const Turn& other) const;
 };
 
-// The words of a line: "blizzard 10", "blizzard 10 5", "blizzard 10 5 again", "storm 50%", "storm 50% 5". False: there is no sense in them.
+// The words of a line: "blizzard 10", "blizzard 10 5", "blizzard 10 5 again", "storm 50%", "storm 50% 5", "storm +5". "again +5" is no weather: all of it begins anew
+// then, with the weather that the round had at first. False: there is no sense in them.
 bool        turnOf(const std::vector<std::string>& words, Turn& turn);
 std::string textOf(const Turn& turn);
 
 class Plan
 {
 public:
-    Plan() : m_time(0.0), m_most(0.0f), m_count(0), m_now(-1) {}
+    Plan() : m_time(0.0), m_anew(0.0), m_most(0.0f), m_count(0), m_now(-1) {}
 
     // From now on it goes by these. What time it is in the round stays.
     void take(const std::vector<Turn>& turns);
@@ -47,13 +49,14 @@ private:
     {
         Turn   turn;
         double from, begun;             // since when the minutes count, and since when it is there; below 0: it is not
+        double came;                    // when it came, also when it has gone since; below 0: not yet
         int    place;                   // the last to come is the one that is seen
         bool   over;
-        explicit State(const Turn& one) : turn(one), from(0.0), begun(-1.0), place(0), over(false) {}
+        explicit State(const Turn& one) : turn(one), from(0.0), begun(-1.0), came(-1.0), place(0), over(false) {}
     };
     std::vector<Turn>  m_taken;
     std::vector<State> m_turns;
-    double m_time;
+    double m_time, m_anew;              // m_anew: when all of it began anew
     float  m_most;
     int    m_count, m_now;
 };

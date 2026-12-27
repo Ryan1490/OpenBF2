@@ -1428,8 +1428,8 @@ std::string setThen(const std::vector<std::string>& words)
     }
     Turn turn;
     Kind kind;
-    if (!turnOf(words, turn) || (!s_modRuns && !kinds().find(turn.kind, kind)))
-        return "openbf2.weather.then <weather> <minutes of the round, or 50%: of its tickets> [<minutes that it stays> [again]], or none; weather" + allKinds();
+    if (!turnOf(words, turn) || (!s_modRuns && turn.kind != "again" && !kinds().find(turn.kind, kind)))
+        return "openbf2.weather.then <weather, or again: all anew> <minutes of the round, +5: after the one before, or 50%: of its tickets> [<minutes that it stays> [again]], or none; weather" + allKinds();
     if (turns.size() >= 16)
         return "openbf2.weather.then: there are 16 already";
     turns.push_back(turn);
