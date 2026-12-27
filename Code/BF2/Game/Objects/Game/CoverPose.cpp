@@ -287,8 +287,15 @@ bool shows(int playerId, bool down)
 #if BF2_ANIM_COVER_GRAPH
     const double previous = kept.graph.stamp;
     kept.graph.advance(kept.shown, hasClips() ? kept.wanted : withoutClips(kept.wanted), down, time);
-    if (kept.graph.stamp < previous || kept.shown.none())
+    if (kept.graph.stamp < previous)
         kept.feet = ExitFeet{};
+    if (kept.shown.none())
+    {
+        if (kept.feet.follows(kept.graph.stamp))
+            return true;
+        kept.feet = ExitFeet{};
+        return false;
+    }
 #else
     const float passed = kept.time < 0.0 || time < kept.time || time - kept.time > 1.0 ? 1.0f : static_cast<float>(time - kept.time);
     kept.time = time;
@@ -329,12 +336,13 @@ void lay(int playerId, anim::Skeleton& skeleton, const Mat4& mine, const float l
     body.gunR = axesOf(before[rig::kGunBone]);
     body.gunP = placeOf(before[rig::kGunBone]);
 #if BF2_ANIM_COVER_GRAPH
-    rig::lean(body, shown.lean.at, std::fabs(shown.lean.speed) * .30f);
+    if (!shown.none())
+        rig::lean(body, shown.lean.at, std::fabs(shown.lean.speed) * .30f);
 #else
     rig::lean(body, shown.lean.at);
 #endif
     const float wall = rig::held(shown.wall.at, 0.0f, 1.0f), arms = rig::held(shown.arms.at, 0.0f, 1.0f);
-    if ((wall > 0.002f || arms > 0.002f) && hasClips())
+    if (!shown.none() && (wall > 0.002f || arms > 0.002f) && hasClips())
     {
 #if BF2_ANIM_COVER_GRAPH
         const float time = static_cast<float>(kept.graph.stamp) + 1.7f * static_cast<float>(playerId);
