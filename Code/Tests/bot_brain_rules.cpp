@@ -588,6 +588,23 @@ static Objective flagAt(int id, float x, bool ours)
     return one;
 }
 
+static void homes()
+{
+    std::vector<Objective> all;
+    for (int i = 0; i < 4; ++i)
+        all.push_back(flagAt(i, 200.0f * i, true));
+    findHomes(all, {2, 1, 1, 0});                                       // Dalian_plant of AIX: one begins with a carrier whose flag can be taken, the other with all of the land
+    CHECK(all[0].home == 2 && all[1].home == 0 && all[2].home == 0 && all[3].home == 0);
+    all[1].state = ObjectiveLocked;                                     // a base that nobody can take is one, whatever else the side has
+    findHomes(all, {2, 1, 1, 0});
+    CHECK(all[0].home == 2 && all[1].home == 1 && all[2].home == 0);
+    findHomes(all, {2, 1, 2, 0});
+    CHECK(all[0].home == 0 && all[1].home == 1 && all[2].home == 0);
+    all[0].action = ObjectiveReach;                                     // a mere place is nobody's
+    findHomes(all, {2, 1});
+    CHECK(all[0].home == 0 && all[1].home == 1 && all[3].home == 0);
+}
+
 static void objectives()
 {
     std::vector<Objective> all;
@@ -1219,6 +1236,7 @@ int main()
     cover();
     squad();
     openGround();
+    homes();
     objectives();
     weaponSays();
     rides();

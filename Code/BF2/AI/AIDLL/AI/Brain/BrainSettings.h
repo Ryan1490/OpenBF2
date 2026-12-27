@@ -153,7 +153,7 @@ namespace brain {
     X(Command, strike, 2.4f, 0.3f, 20)      /* what a place has to be worth for artillery: 0.9 a man at a flag, 0.6 a vehicle */ \
     X(Command, safe, 60, 10, 200)           /* metres of ours from where the shells come down (measured: up to 55) */ \
     X(Command, blast, 30, 5, 100)           /* metres round the middle that count */                                 \
-    X(Command, spares, 150, 0, 1000)        /* metres round a base that nobody can take where he sends no shells of his own and no gunship; 0: there too */ \
+    X(Command, spares, 150, 0, 1000)        /* metres round the flag where the other side comes in from the beginning: no shells of his own there and no gunship; 0: there too */ \
     X(Command, flight, 48, 0, 120)          /* seconds from the word to the last shell (measured: 16 to 46) */       \
     X(Command, scan, 45, -1, 600)           /* seconds between two scans; -1: none */                                \
     X(Command, drones, 0, -1, 600)          /* seconds between two drones besides their own time; -1: none */        \

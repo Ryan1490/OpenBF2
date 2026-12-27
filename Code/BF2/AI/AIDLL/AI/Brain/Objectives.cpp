@@ -23,6 +23,7 @@ namespace {
 
 std::vector<Objective> all;
 std::vector<AIStrategicArea*> areas;        // where each comes from
+bool begun = false;                         // who had them at first is known
 
 IAIGame* game() { return static_cast<IAIGame*>(CommonSingletonServer::m_iaiGame); }
 
@@ -43,6 +44,7 @@ void readConquest()
     {
         all.clear();
         areas.clear();
+        begun = false;
         for (std::size_t i = 0; i < objects.size(); ++i)
             if (AIStrategicArea* const area = dynamic_cast<AIStrategicArea*>(objects[i]))
             {
@@ -66,6 +68,15 @@ void readConquest()
         for (int side = 1; side <= 2; ++side)
             one.ours[side - 1] = area->m_status[side - 1] == StatusMap::Owned;
     }
+    if (begun)
+        return;
+    std::vector<int> owners;
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        owners.push_back(all[i].action == ObjectiveTake ? game()->getOwnerOfControlPoint(areas[i]->m_controlPointId) : 0);
+        begun = begun || owners.back() == 1 || owners.back() == 2;
+    }
+    findHomes(all, owners);
 }
 
 } // namespace

@@ -56,7 +56,7 @@ player can accept it or not. The shipped strategy keeps the spawn points and giv
 
 | Asset | When |
 |---|---|
-| Artillery | on enemies known at a flag that is not ours, `Command.strike`; never within `Command.spares` metres (150) of a base that nobody can take, where all of them come in, unless a player asks for it; never within `Command.safe` metres of one of ours, nor of where a squad of ours will be before the last shell. Between two salvos of his own 0.8 to 1.5 times `Command.guns` seconds (100; retail 60); a place where shells came down in the last three minutes counts `Command.again` of what it would (0.5) |
+| Artillery | on enemies known at a flag that is not ours, `Command.strike`; never within `Command.spares` metres (150) of where the other side comes in from the beginning of the round, a base that nobody can take or the only flag that it began with, as long as it has it and no other flag is nearer, unless a player asks for it; never within `Command.safe` metres of one of ours, nor of where a squad of ours will be before the last shell. Between two salvos of his own 0.8 to 1.5 times `Command.guns` seconds (100; retail 60); a place where shells came down in the last three minutes counts `Command.again` of what it would (0.5) |
 | Drone, and any other that looks | over the place that is about to be attacked and of which the least is known |
 | Jammer | over that place instead once two of them are known there and ours are within 170 m; over one of ours whom a missile has found; decoys far from an attack, one time in four; `Command.jams` seconds apart, -1: never |
 | Strikes and drops of a mod | see [the assets](command-assets.md#bots) |

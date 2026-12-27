@@ -229,7 +229,7 @@ struct StrikeFacts
     float friendly = 1000.0f;               // metres from the middle to the nearest of ours, now or by then
     bool asked = false;                     // by a squad
     float spread = 0.0f;                    // metres from the middle to the farthest of them
-    bool spared = false;                    // at a base of theirs that nobody can take: where all of them come in
+    bool spared = false;                    // where they come in from the beginning of the round on (Objective::home)
 };
 
 // How wide it fires, where the guns can be told: on those it has seen, and a little more, for they move until then; never as far as its own side. Metres.
