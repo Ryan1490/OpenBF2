@@ -1,7 +1,10 @@
-// [CHOSEN, not recovered] The remote events that a server takes from a client, with the real source of PostRemoteEvent and an
-// event manager of a few lines (docs/retail-fixes.md, "The server posts only the remote events that a client sends").
+// [CHOSEN, not recovered] The remote events that a server and a client take from each other, with the real source of PostRemoteEvent
+// and an event manager of a few lines (docs/retail-fixes.md, "The server posts only the remote events that a client sends" and
+// "A client posts only the remote events that a server sends").
 // cl /std:c++14 /permissive /EHsc client_events.cpp && client_events
 #include <cstdio>
+#include <cstring>
+#include <limits>
 #include <map>
 #include <string>
 
@@ -110,6 +113,16 @@ static bool posted(int category, unsigned int id, float delay)
     return s_posts == 1 && s_category == category && s_id == id;
 }
 
+// Whether the event manager gets this event when a server has sent it.
+static bool taken(int category, unsigned int id, float delay)
+{
+    s_posts = 0;
+    PostRemoteEvent* const event = new PostRemoteEvent(static_cast<EventCategory>(category), id, false, 0, 0, delay);
+    event->executeClient();
+    event->release();
+    return s_posts == 1 && s_category == category && s_id == id;
+}
+
 int main()
 {
     // What GameClient, ClientGameLogic, DistributedLightRenderer and HudQuestionManager send.
@@ -127,9 +140,36 @@ int main()
             check(!posted(category, id, 1.0f), "a client delays none", category, id);
         }
     check(!posted(ECNetwork, 0x80000004u, 0.0f), "a large number", ECNetwork, 0x80000004u);
+
+    // What bf2_w32ded.exe builds, and what a script may name: any of the first 25 and 79. Not those that the game posts to itself
+    // only, nor the commander's requests.
+    const unsigned int steps[] = {3, 4, 5, 6, 9, 10, 20}, requests[] = {17, 18, 21}, own[] = {5, 7, 73, 79, 80, 81};
+    for (int category = -1; category < 16; ++category)
+        for (unsigned int id = 0; id < 200; ++id)
+        {
+            bool sent = (category == ECGameLogic && id <= 24) || (category == ECHud && id <= 83) || category == 7;
+            for (unsigned int one : steps)
+                sent = sent || (category == ECNetwork && id == one);
+            for (unsigned int one : requests)
+                sent = sent && !(category == ECGameLogic && id == one);
+            for (unsigned int one : own)
+                sent = sent && !(category == ECHud && id == one);
+            check(taken(category, id, 0.0f) == sent, sent ? "a server's event is lost" : "not an event of a server", category, id);
+            check(!taken(category, id, 1.0f), "a server delays none", category, id);
+            check(!taken(category, id, std::numeric_limits<float>::quiet_NaN()), "a delay that is no number", category, id);
+        }
+    check(!taken(ECHud, 0x80000003u, 0.0f), "a large number", ECHud, 0x80000003u);
+
+    // HUD 51, what a revived player hears: a text of 32 bytes, then its channel.
+    char text[36];
+    std::memset(text, 'a', sizeof(text));
+    PostRemoteEvent* const revived = new PostRemoteEvent(ECHud, 51, false, text, sizeof(text), 0.0f);
+    revived->executeClient();
+    check(revived->m_payload[30] == 'a' && revived->m_payload[31] == 0 && revived->m_payload[32] == 'a', "the text ends in its field", ECHud, 51);
+    revived->release();
     if (s_failed)
         std::printf("%d FAILED\n", s_failed);
     else
-        std::printf("client events: all checks passed\n");
+        std::printf("remote events: all checks passed\n");
     return s_failed ? 1 : 0;
 }

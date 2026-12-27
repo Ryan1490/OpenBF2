@@ -6,6 +6,7 @@
 #include "../IObject.h"
 #include "../IObjectTemplate.h"
 #include "../../IGameLogic.h"
+#include "../../../Core/GameLogs.h"
 #include "../../../Core/System.h"
 #include "../../../IO/Network/INetworkable.h"
 #include <cstdio>
@@ -15,15 +16,15 @@ inline std::vector<std::string>& refusals() { static std::vector<std::string> li
 // One line: seconds, vehicle, network id, text. A local game writes the server file.
 inline void note(IObject* owner,const Profile& p,const std::string& text) {
     if (!p.log || !owner || !owner->getTemplate()) return;
-    static std::FILE* const file=std::fopen(gameLogic && gameLogic->isServer()?
-        "FunctionalDamage-server.log":"FunctionalDamage-client.log","w");
-    if (!file) return;
+    static std::FILE* const file=writesGameLogs()?std::fopen(gameLogic && gameLogic->isServer()?
+        "FunctionalDamage-server.log":"FunctionalDamage-client.log","w"):0;
+    if (!logHasRoom(file)) return;
     for (const auto& line:refusals()) std::fprintf(file,"refused: %s\n",line.c_str());
     refusals().clear();
     const io::INetworkable* const net=owner->getNetworkable();
-    std::fprintf(file,"%9.2f %s#%u %s\n",WorldPref::getTickCount()/30.,owner->getTemplate()->getName().c_str(),
+    std::fprintf(file,"%9.2f %s#%u %s",WorldPref::getTickCount()/30.,owner->getTemplate()->getName().c_str(),
         net?unsigned(net->m_networkableId):0u,text.c_str());
-    std::fflush(file);
+    endLogLine(file);
 }
 inline std::string percent(float share) { return std::to_string(int(share*100+.5f))+"%"; }
 inline void noteChanges(IObject* owner,const Profile& p,const Runtime& r,const int* before,unsigned brokenBefore) {

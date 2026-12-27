@@ -35,14 +35,13 @@ world::Soldier* iobjectToSoldier(world::IObject* object)
 void logEmote(const char* format, ...)
 {
     static std::FILE* const file = writesGameLogs() ? std::fopen("RadioEmotes.log", "w") : 0;
-    if (!file)
+    if (!logHasRoom(file))
         return;
     va_list arguments;
     va_start(arguments, format);
     std::vfprintf(file, format, arguments);
     va_end(arguments);
-    std::fputc('\n', file);
-    std::fflush(file);
+    endLogLine(file);
 }
 } // anonymous namespace
 

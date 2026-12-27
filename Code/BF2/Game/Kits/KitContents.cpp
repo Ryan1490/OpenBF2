@@ -91,6 +91,10 @@ void drop(Contents& contents)
 
 void dress(world::Kit& kit, const std::vector<Thing>& things)
 {
+    // While somebody carries it, its things hang on him: Kit::updateUnlockStatus finds them there and ends the process, as shipped. The kit stays
+    // as it is then. A client gets here when what it knew of a kit is not what the server says of it now, as after another set of rules.
+    if (kit.getParent())
+        return;
     undress(kit);
     if (!things.empty())
     {

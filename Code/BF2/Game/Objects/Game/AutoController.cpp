@@ -54,15 +54,14 @@ void autoControllerLog(const char* format, ...)
         opened = true;
         file = writesGameLogs() ? std::fopen("AutoController.log", "w") : 0;
     }
-    if (!file)
+    if (!logHasRoom(file))
         return;
     std::fprintf(file, "[%9.2f] ", WorldPref::getWorldTime());
     va_list args;
     va_start(args, format);
     std::vfprintf(file, format, args);
     va_end(args);
-    std::fputc('\n', file);
-    std::fflush(file);
+    endLogLine(file);
 }
 
 

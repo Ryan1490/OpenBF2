@@ -287,6 +287,17 @@ bool hasLayout(const std::string& level, const std::string& mode, int size)
     return all.empty();                     // a level that is not packed: its .desc is all there is
 }
 
+// Whether there is a level to play behind its .desc, packed or not. Some mods keep an empty one, so that the list of the original menu
+// comes out right; whoever starts it ends the game.
+bool isThere(const std::string& level)
+{
+    static std::map<std::string, bool> known;
+    const std::string folder = levelFolder(level);
+    const std::map<std::string, bool>::const_iterator found = known.find(folder);
+    return found != known.end() ? found->second
+        : known[folder] = io::fileManager->fileExists(folder + "/server.zip") || io::fileManager->fileExists(folder + "/Init.con");
+}
+
 void complain(const std::string& file, const std::vector<std::string>& complaints)
 {
     for (std::size_t i = 0; i < complaints.size(); ++i)
@@ -928,6 +939,11 @@ public:
             return rows;
         for (const IModInfo::Map& map : mod->maps)
         {
+            if (!isThere(map.path))
+            {
+                dice::hfe::modlog::wrong("Maps: %s has neither a server.zip nor an Init.con: left out", map.path.c_str());
+                continue;
+            }
             const mapinfo::Description own = descriptionOf(map.path, pageLanguage());
             modernmenu::MapChoice row;
             row.path = map.path;

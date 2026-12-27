@@ -2103,20 +2103,6 @@ that read. Valid slots, loading order and the server are unchanged.
 - **Source:** `Code/BF2/Game/Common/ClientConnection.cpp`,
   `Code/BF2/Game/GameEvents/SquadEvents.cpp`, `SquadRights.cpp`; `Code/Tests/squad_rights.cpp`
 
-### The server posts only the remote events that a client sends
-
-- **Retail:** `PostRemoteEvent::executeServer` (`bf2_w32ded.exe` `0x53A180`) posts whatever event the
-  packet names into the server's event manager. Most of these events are the server's own.
-- **OpenBF2:** From a client the server takes the ten connection events that a client sends (loaded,
-  database received, reset, spawn group, team, kit, giving up, and three of a light map node) and a
-  squad leader's answer to a player who wants to join (HUD 18 and 19), none of them delayed. Others
-  are dropped, with one stderr line the first time.
-- **Applies to:** Client and server, wherever a game is hosted; all platforms.
-- **Retail clients:** These are all the remote events that an unmodified client sends (`GameClient`,
-  `ClientGameLogic`, `DistributedLightRenderer`, `HudQuestionManager`).
-- **Source:** `Code/BF2/Game/Common/ClientEventRefusal.h`, `Code/BF2/Game/Common/GameEvent.cpp`;
-  `Code/Tests/client_events.cpp`
-
 ### Squad orders go to their own team only
 
 - **Retail:** `SquadManager` sends the orders of a leader and of the commander, the requests and the
@@ -2134,6 +2120,24 @@ that read. Valid slots, loading order and the server are unchanged.
 - **Source:** `Code/BF2/Game/GameLogic/SquadManager/SquadManager.cpp`,
   `Code/BF2/Game/GameEvents/SquadEvents.cpp`, `JoinSquadEvent.cpp`, `CommanderEvent.cpp`;
   `Code/Tests/squad_events.cpp`
+
+### A client posts only the remote events that a server sends
+
+- **Retail:** `PostRemoteEvent::executeClient` (`BF2.exe` `0x53CDF0`) posts whatever event the packet
+  names into the client's event manager, with the packet's bytes as its data. The game posts some of
+  these events to itself only, and their handlers expect data of the game's own. Not reproduced against
+  a retail client.
+- **OpenBF2:** From a server the client takes the connection events 3, 4, 5, 6, 9, 10 and 20, the
+  game-logic events up to 24 but for the commander's requests (17, 18 and 21), and the HUD events up to
+  83 but for those that the game posts to itself (5, 7, 73 and 79 to 81), none of them delayed. Others
+  are dropped, with one stderr line the first time. The text of HUD event 51, what a revived player
+  hears, ends within its 32 bytes.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** The list holds every `PostRemoteEvent` that `bf2_w32ded.exe` builds (74 places), and
+  all that a script names with `sendGameEvent` (up to 24) and `sendHudEvent` (up to 78), but for those
+  left out.
+- **Source:** `Code/BF2/Game/Common/ClientEventRefusal.h`, `Code/BF2/Game/Common/GameEvent.cpp`;
+  `Code/Tests/client_events.cpp`
 
 ### Only the squad leader is told that a member left
 
@@ -3430,7 +3434,9 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   He joins a squad of the new side one step later, when the game has stored his team. Retail lets him join before: the squad of the bots and the
   squad of the game are then of different sides, and no order of the bot commander reaches it. It stays available, and
   `AIStrategicArea::collectAdditionalSquadResources` asks for it without end, until the watchdog stops the server after 30 seconds. An order that
-  does not arrive ends that search now.
+  does not arrive ends that search now. He leaves
+  his squad of the old side as well, also when he is dead and in no squad of the game: otherwise that squad
+  asks him for his number after his player is gone, and the server ends with the round.
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp`, `Code/BF2/AI/AIDLL/AI/Main/BotManager.cpp`
@@ -3664,6 +3670,38 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AISettings.cpp`
 
+### The effects over the whole screen are drawn with antialiasing too
+
+- **Retail:** With antialiasing the scene is copied to a target of one sample, and the effects over the whole screen are drawn there.
+  The renderer takes the depth buffer away for that, but each pass of the FSQuadDrawer puts it back behind it (`RendDX9.dll`
+  `0x100859F0`), with the 2 to 8 samples of the back buffer. The last draw of the gas mask (`0x1004E970`) and of the flash grenade
+  (`0x10050AE0`), and the first of the glow (`0x1004EF80`), then have a target and a depth buffer that do not go together: Direct3D 9
+  draws nothing and reports no error. Whoever turns antialiasing on is not blinded by a flash grenade.
+- **OpenBF2:** The depth buffer is taken away for these three draws, which do not test it, and bound again behind them.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/RendDX9/PostProductionFrameWork.cpp` (`WithoutDepth`)
+
+### A client looks at what an event of the server names
+
+- **Retail:** Nine events of a server name an object, a player or a team, and the client takes for granted that it is there and of the
+  kind that the event is about: `GrapplingHookContainerCreateEvent` (a rope, and a template that a mod may leave out), `ArtilleryEvent`
+  (a seat with a gun), `StickyProjectileEvent` (a projectile, and a weapon in the hand of who threw it), `HandlePickupEvent` and
+  `HandleDropEvent` (somebody who can carry a kit), `KilledByEvent` (a body with armor), `UnlockEvent` (a player), `CreatePlayerEvent` and
+  `FixPlayerTeamEvent` (a team that there is, else an Error closes the game). For another object the client reads and writes in memory
+  that is something else, or at address 0. The name in `CreatePlayerEvent` is read up to a terminator that the server need not send. Not
+  every server means well. The same goes for numbers that the client takes as places in its tables of three teams and ten squads: the
+  answer to a change of side, a leader's request to the commander, a player's team and squad, and the team of a flag. The packets have
+  room for larger ones.
+- **OpenBF2:** Such an event is dropped; a new player has no team then, and his name ends with its 32 bytes. `MissileInitEvent` and
+  `GrapplingHookCreateEvent` had looked before. A team or a flag stays as it was, and a squad that there cannot be is none. A player without a body who gets into a
+  vehicle has the seat, and nobody is seen in it.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** They never send such an event.
+- **Source:** `Code/BF2/Game/GameEvents/`, `Code/BF2/Game/GameLogic/Player.cpp`,
+  `Code/BF2/Game/Objects/Networkables/ControlPointNetworkable.cpp`, `Code/BF2/Menu/BF2HudManagerGameLogicEvents.cpp`,
+  `BF2HudManagerHudEvents.cpp`, `Bf2MenuMapNode.cpp`, `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp`
+
 ### A ">" between quotes redirects nothing
 
 - **Retail:** The console looks for the first `>` of a line that has a blank before it (`BF2.exe` `0x69ECF7`), and sends what the line answers to the
@@ -3750,14 +3788,3 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Menu/BF2HudManager.cpp`, `Code/BF2/Game/FlagWords.cpp`
 
-### The effects over the whole screen are drawn with antialiasing too
-
-- **Retail:** With antialiasing the scene is copied to a target of one sample, and the effects over the whole screen are drawn there.
-  The renderer takes the depth buffer away for that, but each pass of the FSQuadDrawer puts it back behind it (`RendDX9.dll`
-  `0x100859F0`), with the 2 to 8 samples of the back buffer. The last draw of the gas mask (`0x1004E970`) and of the flash grenade
-  (`0x10050AE0`), and the first of the glow (`0x1004EF80`), then have a target and a depth buffer that do not go together: Direct3D 9
-  draws nothing and reports no error. Whoever turns antialiasing on is not blinded by a flash grenade.
-- **OpenBF2:** The depth buffer is taken away for these three draws, which do not test it, and bound again behind them.
-- **Applies to:** Client; all platforms.
-- **Retail clients:** Nothing changes on the wire.
-- **Source:** `Code/BF2/RendDX9/PostProductionFrameWork.cpp` (`WithoutDepth`)
