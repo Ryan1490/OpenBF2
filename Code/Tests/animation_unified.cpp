@@ -106,6 +106,26 @@ int main() {
     const auto high=signal;
     signal.frameInView(rig[0],1);
     assert(!std::memcmp(&high,&signal,sizeof(signal)));
+    // A bad transform near the end of either chain must not leave the
+    // other wrist detached in an otherwise usable hybrid pose.
+    auto rejected=[&](const SupportPose* gesture) {
+        Mat4 before[80]; std::memcpy(before,body,sizeof(body));
+        assert(!join(body,native,arms,gesture));
+        assert(!std::memcmp(body,before,sizeof(body)));
+    };
+    std::memcpy(body,rig,sizeof(body));
+    SupportPose broken=start;
+    broken.bones[16].m[12]=std::numeric_limits<float>::quiet_NaN();
+    rejected(&broken);
+    body[44].m[0]=0;
+    rejected(nullptr);
+    body[44]=rig[44];
+    body[71].m[13]=7.95f;
+    native[32].m[13]+=1.f;
+    rejected(nullptr);
+    std::memcpy(body,rig,sizeof(body));
+    std::memcpy(native,arms,sizeof(native));
+    assert(join(body,native,arms,nullptr));
     // Scaffolding: low, folded, central and far-left radio poses. The
     // shoulder, lengths and wrist roll must survive the view correction.
     for(V hand:{V{-.06f,-.35f,.29f},V{.01f,-.13f,.04f},V{0,-.02f,.42f},

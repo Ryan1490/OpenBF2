@@ -206,16 +206,26 @@ inline bool join(Mat4* body,const Mat4* live,const Mat4* ref,const SupportPose* 
     if (!body || !live || !ref || body==live || body==ref) return false;
     const int arm[]={2,3,4,5,6,7,7,16,17,18,12,13,14,8,9,10,
                      28,29,30,31,32,33,42,43,44,38,39,40,34,35,36};
-    for (int id:arm)
-        if (!rigid(live[id]) || !rigid(ref[id])) return false;
-    const Mat4 mount=body[34];
+    // [CHOSEN, not recovered] A late failure (including a weapon attachment)
+    // must leave the entire hybrid palette intact. This scratch is private
+    // to the local player, never allocated for remote soldiers.
+    Mat4 joined[31], attachments[8];
     for (int i=14;i<=44;++i) {
         const int id=arm[i-14];
         const Mat4& anchor=gesture && i<30?gesture->bones[id-2]:live[id];
-        body[i]=carry(body[i],ref[id],anchor);
-        put(body[i],pos(anchor));
+        if (!rigid(body[i]) || !rigid(ref[id]) || !rigid(anchor)) return false;
+        Mat4& out=joined[i-14];
+        out=carry(body[i],ref[id],anchor);
+        put(out,pos(anchor));
+        if (!rigid(out)) return false;
     }
-    for (int i=64;i<=71;++i) body[i]=carry(body[i],mount,body[34]);
+    for (int i=64;i<=71;++i) {
+        if (!rigid(body[i])) return false;
+        attachments[i-64]=carry(body[i],body[34],joined[34-14]);
+        if (!rigid(attachments[i-64])) return false;
+    }
+    std::memcpy(body+14,joined,sizeof(joined));
+    std::memcpy(body+64,attachments,sizeof(attachments));
     return true;
 }
 }}}
