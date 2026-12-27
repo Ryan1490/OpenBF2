@@ -71,5 +71,17 @@ const unsigned int kRenderViewObjectBytes = sizeof(void*) == 4 ? 1072u : 1080u;
 const unsigned int kProjectionFromAfar = 2u;
 inline float projectionAway(float farPlane) { return farPlane < 8900.0f ? 9900.0f - farPlane : 1000.0f; }
 
+// [CHOSEN, not recovered] Core/DepthMode.h. With a reversed depth buffer the projection gives 1 at the eye and 0 far away. This is the one of Direct3D 9
+// for code that works with the depth itself, like the shipped bodies that divide by it instead of by w. In every mode it grows with the distance and the
+// reversed one shrinks, which tells them apart in both modules.
+inline Mat4 projectionOfDirect3D9(const Mat4& projection)
+{
+    Mat4 plain(projection);
+    if (plain.m[10] < 0.0f)
+        for (int row = 0; row < 16; row += 4)
+            plain.m[row + 2] = plain.m[row + 3] - plain.m[row + 2];
+    return plain;
+}
+
 } } }
 #endif

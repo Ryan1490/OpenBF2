@@ -9,6 +9,7 @@
 #include "OwnPixelShader.h"
 #include "ShaderLoading.h"
 #include "Texture.h"
+#include "../Core/DepthMode.h"
 #include "../Core/EventManager.h"
 #include "../Geom/Weather/WeatherFx.h"
 #include "../RendMisc/IRenderView.h"
@@ -191,7 +192,7 @@ bool onScreen(const D3DVIEWPORT9& screen, IRenderView& view, const Vec3& way, Co
     // As the weapon has written it: where the mod's shaders write a logarithmic depth the whole weapon is nearer than any depth of the
     // projection, and what is behind the glass would hide the picture.
     static const float s_scale = 1.0f / std::log(10001.0f);
-    corner.z = modShaderRules().logDepth ? s_scale * std::log(1.0f + at[3]) : at[2] / at[3];
+    corner.z = bf2depth::reversed() ? 1.0f - at[2] / at[3] : modShaderRules().logDepth ? s_scale * std::log(1.0f + at[3]) : at[2] / at[3];
     corner.w = 1.0f / at[3];
     return true;
 }

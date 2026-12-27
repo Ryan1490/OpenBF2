@@ -15,6 +15,7 @@
 #include "UndergrowthSystem.h"
 #include "GrassScatter.h"
 #include "../RendDX9/RendDX9Math.h"   // the RendDX9 Frustum::operator= copy
+#include "../Core/DepthMode.h"
 
 #include "../../RendDX9Abi/BfMemory.h"
 #include "../../RendDX9Abi/PluginAbi.h"
@@ -1635,7 +1636,9 @@ void UndergrowthSystem::render(float time)
             std::string(m_simpleShaderEnable ? "ZOnly_Simple" : "ZOnly"));
         dx9rend::effectBegin(m_effect);
         dx9rend::effectBeginPass(m_effect, 0);
-        if (dx9rend::deviceCapsIsNvidia())
+        // [CHOSEN, not recovered] Core/DepthMode.h: a reversed depth buffer goes without a stencil. The passes below ask for this depth and no other,
+        // which the stencil only answers faster.
+        if (dx9rend::deviceCapsIsNvidia() && !bf2depth::reversed())
         {
             dx9rend::stateManagerSetRenderState(D3DRS_STENCILENABLE, TRUE);
             dx9rend::stateManagerSetRenderState(D3DRS_STENCILFUNC, D3DCMP_GREATEREQUAL);
@@ -1806,7 +1809,7 @@ void UndergrowthSystem::render(float time)
             {
                 if (item.zPrepassed)
                 {
-                    dx9rend::stateManagerSetRenderState(D3DRS_STENCILENABLE, TRUE);
+                    dx9rend::stateManagerSetRenderState(D3DRS_STENCILENABLE, bf2depth::reversed() ? FALSE : TRUE);
                     dx9rend::stateManagerSetRenderState(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
                     dx9rend::stateManagerSetRenderState(D3DRS_STENCILREF, 10);
                     dx9rend::stateManagerSetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);

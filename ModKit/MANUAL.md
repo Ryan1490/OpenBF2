@@ -127,6 +127,14 @@ All lines `ObjectTemplate.asset.*`: `docs/command-assets.md` of the repository.
 - **Healing**: `ObjectTemplate.armor.regenEnabled 1` in the template of a soldier or a vehicle (`docs/armor-regeneration.md`).
 - **Sound**: `OpenBF2\Sound.con` turns our mix on; walls and rooms can be taken out one by one.
 
+## DirectX 12
+
+The player chooses the renderer in the options; your mod has nothing to do, its shaders `.fx` and `.fxh` are translated by themselves.
+
+- **Surfaces on top of each other no longer flicker far away.** A logarithmic depth (`#define LOG_DEPTH` in `SettingsDefines.fxh`) is not written then: it has no use any more and costs a lot. With Direct3D 9 it stays.
+- **Two lines** for the `Settings\Usersettings.con` of your mod: `SettingsManager.boolSet GSReversedDepth 0` goes back to the depth of Direct3D 9, should one of your shaders look wrong; `SettingsManager.boolSet GSShadersAtMenu 0` does not prepare the shaders while the player is in the menu.
+- To write a shader, or to find out why one looks different: `docs/direct3d-12.md`.
+
 ## The menus
 
 Our pages take the place of the menus of the mod if `openbf2.con` says so. All of them can be changed in `Menu\Pages\*.con` (in `OpenBF2\Menu_server.zip` the file `Pages\Mod.con` has examples):

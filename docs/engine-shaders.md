@@ -50,6 +50,10 @@ No picture is built into the program for any of them: grain, drops, cracks and n
   `AirDepth` and `ThroughAir(color, distance, world)` of `openbf2_common.fxh`: the fog of the level, then the mist
   of the [weather](weather.md). The game counts its fog by the depth and lights a surface by the plain
   cosine; mods with a logarithmic depth count it by the distance to the eye.
+- **`OPENBF2_DEPTH`** is what the depth buffer holds: 0 the depth of the projection, 1 the logarithmic one, 2 that of the projection
+  reversed ([Direct3D 11 and 12](direct3d-12.md#depth)), where nobody writes a depth, whatever the mod does with Direct3D 9.
+  `WRITE_DEPTH` goes by it. Everything else is as with Direct3D 9, 1 as far away as there is: the z of a corner that a vertex shader
+  gives on the screen, what it makes of the z that comes out of the projection, and a depth that a pixel shader writes all the same. Only one that is read goes through `ProjectedDepth` of `openbf2_scenedepth.fxh`.
 - **`OPENBF2_SHORT_SHADERS`** is 1 on a card that says it takes less than 1,536 instructions of a pixel shader; shader model 3
   promises 512; a GeForce RTX 4070 Ti says 4,096, the Radeon of a Ryzen 9 5900HX 32,768; no Intel was asked yet. Windows refuses what is longer
   than the card says. The longest shaders here take 1,535 with the weather on surfaces. A card without that room gets them without it and shows

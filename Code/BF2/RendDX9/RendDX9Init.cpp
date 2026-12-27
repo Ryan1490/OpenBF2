@@ -2534,7 +2534,7 @@ void constructD3DHalf(void* renderer)
             ::renddx9abi::engineFileGetWritePath("@HOME@/mods/" + (mod.empty() ? std::string("bf2") : mod) + "/cache", folder);
         bf2gfx11::setCacheFolder(folder);
     }
-    b->d3d9 = bf2gfx11::createDirect3D(D3D_SDK_VERSION);
+    b->d3d9 = bf2gfx11::createDirect3D(D3D_SDK_VERSION, readBoolSetting("GSReversedDepth", true));
 #else
     b->d3d9 = ::Direct3DCreate9(D3D_SDK_VERSION);   // the original passes 0x20 == D3D_SDK_VERSION
 #endif

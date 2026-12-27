@@ -27,7 +27,9 @@ enum class Format : uint8_t {
     Unknown, RGBA8, BGRA8, BGRX8, B5G6R5, BGR5A1, BGRA4, R8, RG8, A8, R16, RG16, RGBA16, R16F, RG16F, RGBA16F,
     R32F, RG32F, RGBA32F, RG8Snorm, RGBA8Snorm, BC1, BC2, BC3, D16, D24S8, D32F,
     // vertex attribute formats
-    Float1, Float2, Float3, Float4, UByte4, UByte4N, Short2, Short4, Short2N, Short4N, BGRA8Vertex, Half2, Half4, UShort2N, UShort4N
+    Float1, Float2, Float3, Float4, UByte4, UByte4N, Short2, Short4, Short2N, Short4N, BGRA8Vertex, Half2, Half4, UShort2N, UShort4N,
+    // the depth of the world when it is reversed (Core/DepthMode.h), without a stencil and with one; last, for the archives of pipelines keep these numbers
+    ReversedDepth, ReversedDepthStencil
 };
 
 enum class Stage : uint8_t { Vertex, Pixel };
@@ -94,6 +96,37 @@ struct Object {
 struct Buffer : Object { uint32_t size = 0; BufferKind kind = BufferKind::Vertex; bool dynamic = false; };
 // What a texture is for, declared at creation. Copying from and to it is always allowed.
 enum : uint32_t { UsageSampled = 1, UsageRenderTarget = 2, UsageDepthStencil = 4, UsagePresent = 8 };
+
+inline bool formatHasStencil(Format f) { return f == Format::D24S8 || f == Format::ReversedDepthStencil; }
+inline bool formatIsReversedDepth(Format f) { return f == Format::ReversedDepth || f == Format::ReversedDepthStencil; }     // 1 at the eye
+inline bool formatIsFloatDepth(Format f) { return f == Format::D32F || formatIsReversedDepth(f); }
+// What the layer turns round for a pass or pipeline whose depth format is reversed, so that the game goes on giving the depths of Direct3D 9. Stencil
+// compares are not depth compares: they stay.
+inline Compare reverseDepthCompare(Compare c)
+{
+    switch (c) {
+    case Compare::Less: return Compare::Greater;
+    case Compare::LessEqual: return Compare::GreaterEqual;
+    case Compare::Greater: return Compare::Less;
+    case Compare::GreaterEqual: return Compare::LessEqual;
+    default: return c;   // Never, Equal, NotEqual, Always
+    }
+}
+inline Compare depthCompareFor(Compare c, Format depthFormat) { return formatIsReversedDepth(depthFormat) ? reverseDepthCompare(c) : c; }
+inline float depthBiasSign(Format depthFormat) { return formatIsReversedDepth(depthFormat) ? -1.0f : 1.0f; }
+inline float depthClearFor(float z, Format depthFormat) { return formatIsReversedDepth(depthFormat) ? 1.0f - z : z; }
+// The constant bias of a reversed buffer. The one of the rasterizer counts in steps of the number it meets, in a buffer of floating point: next to nothing
+// far away, where the depths are small and Direct3D 9 moves a road by metres. The range of the viewport moves every depth by the same amount instead:
+// `shift` is what a bias towards the eye adds. A bias away from it, which no draw of the world has, is left to the rasterizer.
+inline float depthShiftOf(float bias, Format depthFormat) { return formatIsReversedDepth(depthFormat) && bias < 0.0f ? (bias > -1.0f ? -bias : 1.0f) : 0.0f; }
+inline float rasterBiasOf(float bias, Format depthFormat) { return depthShiftOf(bias, depthFormat) > 0.0f ? 0.0f : bias * depthBiasSign(depthFormat); }
+inline void depthRangeFor(float& least, float& most, Format depthFormat, float shift)
+{
+    if (!formatIsReversedDepth(depthFormat)) return;
+    const float low = 1.0f - most + shift, high = 1.0f - least + shift;
+    least = low < 1.0f ? low : 1.0f;
+    most = high < 1.0f ? high : 1.0f;
+}
 
 // D3D9 depth bias is a fraction of the depth range; D3D10+ counts the smallest step of the buffer: 2^16 (D16), 2^24 (D24), and for
 // float depth 2^23 (the largest mantissa step below 1.0). [CHOSEN, not recovered] matches the D3D9 reference for fixed-point buffers.
@@ -383,6 +416,8 @@ public:
     virtual const std::string& adapterName() const = 0;
     // [CHOSEN, not recovered] copyTexture can turn a multisampled depth buffer into one with a sample per pixel, the nearest.
     virtual bool resolvesDepth() const { return false; }
+    // A shader reads the alpha of a TextureDesc::opaque image as 1, whatever lies in it. False: it has to be written there.
+    virtual bool readsOpaque() const { return false; }
     // Bytes of the memory that carries data to the card. For the lines of a measure, between two submits.
     virtual size_t uploadMemory() const { return 0; }
     virtual std::string lastError() const = 0;

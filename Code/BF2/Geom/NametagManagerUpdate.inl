@@ -532,7 +532,9 @@ Vec4 NametagManager::projectToScreen(Vec3 position, NametagItem* item)
     bool arrow = (item->m_flags & NIF_SquadMember) && !(viewZ > 1.0f);
     if (!arrow)
     {
-        const Mat4* const projection = view->getProjectionMatrixPtr();      // +0x6C
+        // +0x6C. [CHOSEN, not recovered] projectionOfDirect3D9: the tag is divided by the depth below.
+        const Mat4 straight = dx9rend::projectionOfDirect3D9(*view->getProjectionMatrixPtr());
+        const Mat4* const projection = &straight;
         result.z = 1.0f;                                                     // [ebp-14h]
         const float clipZ = viewY * projection->m[6] + viewZ * projection->m[10]
                           + viewX * projection->m[2] + projection->m[14];

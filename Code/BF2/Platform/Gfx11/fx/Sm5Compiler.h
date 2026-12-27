@@ -59,6 +59,8 @@ public:
 private:
     bool compileJob(const bf2fx::ShaderJob& job, const std::string& shaderText, bf2fx::Bytes& bytecode,
                     std::string& error);
+    // With a reversed depth buffer: sets a vertex shader right that does more with the depth than to pass it on (Sm5Link.h, DepthUse).
+    void mendDepth(const bf2fx::ShaderJob& job, std::string& text, bf2fx::Bytes& bytecode);
     std::map<bf2fx::Bytes, std::shared_ptr<const PixelSource>> pixels_;
     std::unique_ptr<EffectText> whole_[2];                  // the text of the effect for vertex and for pixel shaders
 };

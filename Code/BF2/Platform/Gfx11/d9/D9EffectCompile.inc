@@ -127,6 +127,7 @@ std::vector<std::function<void()>> linksOf(const bf2fx::Description& d, const bf
             bf2gfx11::PostProcess post;
             if (fog && source->job.profile.compare(0, 4, "ps_3") != 0)
                 post.fog = fogTable == D3DFOG_LINEAR ? 2 : fogTable == D3DFOG_EXP ? 3 : fogTable == D3DFOG_EXP2 ? 4 : 1;
+            post.turnDepth = bf2depth::reversed() && bf2gfx11::writesDepth(stage[1]->bytecode);
             if (source->job.asmText.empty()) maps.clear();
             for (const bf2fx::Binding& b : stage[1]->bindings)
                 if (b.set == 3 && (b.type.name == "ShadowMapSampler" || b.type.name == "SunNearMap" || b.type.name == "SunFarMap" ||

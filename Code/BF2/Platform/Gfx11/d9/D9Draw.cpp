@@ -3,6 +3,7 @@
 #include "VertexConvert.h"
 #include <intrin.h>   // __rdtsc, __cpuid, _umul128 (perfNow)
 #include "../fx/Sm5Link.h"
+#include "../../../Core/DepthMode.h"
 #include <algorithm>
 #include <cstdio>
 #include <cstring>
@@ -92,6 +93,10 @@ void describePixel(const bf2fx::Bytes& code, PixelShader::Linked& out)
             out.constantSize = buffer.Size;
             out.usesDeviceRegisters = !std::strcmp(b.Name, "BF2Ps1");
         }
+    }
+    for (UINT i = 0; i < desc.OutputParameters; ++i) {
+        D3D11_SIGNATURE_PARAMETER_DESC p = {};
+        if (SUCCEEDED(r->GetOutputParameterDesc(i, &p)) && p.SystemValueType == D3D_NAME_DEPTH) out.writesDepth = true;
     }
     for (const auto& t : textures) {
         uint32_t stage = t.second;
@@ -217,9 +222,8 @@ VertexShader* Device::createVertex(const bf2fx::Bytes& code)
                 v->inputs.push_back({ p.SemanticName, p.SemanticIndex,
                                       p.ComponentType == D3D_REGISTER_COMPONENT_UINT32 || p.ComponentType == D3D_REGISTER_COMPONENT_SINT32 });
         }
-        D3D11_SHADER_BUFFER_DESC buffer = {};
-        if (SUCCEEDED(r->GetConstantBufferByIndex(0)->GetDesc(&buffer))) v->constantSize = buffer.Size;
     }
+    v->constantSize = v->shader->bindings.constantSize[0];
     return v;
 }
 
@@ -591,11 +595,13 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
             PixelShader::Linked plain;
             describePixel(pixel.code, plain);
             pixel.samplers = plain.samplers;
+            pixel.writesDepth = plain.writesDepth;
             for (const auto& s : pixel.samplers) pixel.samplerStages |= 1u << s.stage;
         }
     }
     const unsigned depthBits = post.depthStages & pixel.samplerStages;
-    if (pixel.lastLinked && pixel.lastAlpha == alphaBits && pixel.lastFog == fogBits && pixel.lastDepth == depthBits &&
+    const bool turned = post.turnDepth && pixel.writesDepth;
+    if (pixel.lastLinked && pixel.lastAlpha == alphaBits && pixel.lastFog == fogBits && pixel.lastDepth == depthBits && pixel.lastTurned == turned &&
         (pixel.lastVertex == vertex.serial || pixel.lastLayout == vertex.layout)) {
         pixel.lastVertex = vertex.serial;
         return pixel.lastLinked;
@@ -608,10 +614,11 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
     key += ',';
     key += static_cast<char>('0' + (post.fog & 15));
     if (depthBits) { key += ','; key += std::to_string(depthBits); }
+    if (turned) key += ",d";
     auto found = pixel.linked.find(key);
     if (found != pixel.linked.end()) {
         if (!found->second.shader) return nullptr;
-        pixel.lastLinked = &found->second; pixel.lastLayout = vertex.layout; pixel.lastVertex = vertex.serial; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits;
+        pixel.lastLinked = &found->second; pixel.lastLayout = vertex.layout; pixel.lastVertex = vertex.serial; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits; pixel.lastTurned = turned;
         return &found->second;
     }
     PixelShader::Linked& out = pixel.linked[key];
@@ -621,11 +628,13 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
     bf2fx::Bytes code;
     std::string error;
     bool made = false;
+    bf2gfx11::PostProcess after = post;
+    after.turnDepth = turned;
     if (depthBits) {
         // [CHOSEN, not recovered] A depth texture is bound where this shader reads: Direct3D 9 would compare (DepthSamplers.h).
         std::vector<bf2gfx11::StageSampler> depth;
         for (const auto& s : pixel.samplers) if (depthBits >> s.stage & 1) depth.push_back(s);
-        made = bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, post, code, error, depth);
+        made = bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, after, code, error, depth);
         if (made) {
             describePixel(code, out);
             // the other samplers must have kept their stages: the effect sets their textures by them
@@ -638,7 +647,7 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
                        pixel.source->job.function.c_str(), error.c_str());
         error.clear();
     }
-    if (!made && !bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, post, code, error)) {
+    if (!made && !bf2gfx11::linkPixelShader(*pixel.source, vertex.outputs, after, code, error)) {
         log("shader link %s: %s", pixel.source->job.function.c_str(), error.c_str());
         return nullptr;
     }
@@ -664,7 +673,7 @@ PixelShader::Linked* Device::linkPixelUnlocked(PixelShader& pixel, VertexShader&
             depthBits, pixel.samplerStages, (ended.QuadPart - linkStarted.QuadPart) * 1000.0 / static_cast<double>(hz.QuadPart));
     }
     if (!out.shader) return nullptr;
-    pixel.lastLinked = &out; pixel.lastLayout = vertex.layout; pixel.lastVertex = vertex.serial; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits;
+    pixel.lastLinked = &out; pixel.lastLayout = vertex.layout; pixel.lastVertex = vertex.serial; pixel.lastAlpha = alphaBits; pixel.lastFog = fogBits; pixel.lastDepth = depthBits; pixel.lastTurned = turned;
     return &out;
 }
 
@@ -905,13 +914,15 @@ const bf2rhi::PipelineRef& Device::drawPipeline(const DWORD (&rs)[256], const bf
     d.raster.cull = rs[D3DRS_CULLMODE] == D3DCULL_CCW ? bf2rhi::Cull::Back
                   : rs[D3DRS_CULLMODE] == D3DCULL_CW ? bf2rhi::Cull::Front : bf2rhi::Cull::None;
     d.raster.scissor = rs[D3DRS_SCISSORTESTENABLE] != 0;
-    d.raster.depthBias = asFloat(rs[D3DRS_DEPTHBIAS]);
-    d.raster.slopeBias = asFloat(rs[D3DRS_SLOPESCALEDEPTHBIAS]);
+    if (!(depth && bf2rhi::formatIsReversedDepth(depth->format) && bf2depth::biasMeansNothing())) {
+        d.raster.depthBias = asFloat(rs[D3DRS_DEPTHBIAS]);
+        d.raster.slopeBias = asFloat(rs[D3DRS_SLOPESCALEDEPTHBIAS]);
+    }
 
     d.depth.test = depth && rs[D3DRS_ZENABLE] != 0;
     d.depth.write = d.depth.test && rs[D3DRS_ZWRITEENABLE] != 0;
     d.depth.compare = compareOf(rs[D3DRS_ZFUNC]);
-    d.depth.stencil = depth && rs[D3DRS_STENCILENABLE] != 0;
+    d.depth.stencil = depth && rs[D3DRS_STENCILENABLE] != 0 && bf2rhi::formatHasStencil(depth->format);
     d.depth.readMask = static_cast<uint8_t>(rs[D3DRS_STENCILMASK]);
     d.depth.writeMask = static_cast<uint8_t>(rs[D3DRS_STENCILWRITEMASK]);
     d.depth.front = { stencilOf(rs[D3DRS_STENCILFAIL]), stencilOf(rs[D3DRS_STENCILZFAIL]),
@@ -979,6 +990,14 @@ void Device::emitDrawConstants(VertexShader* vs, PixelShader* ps, const PixelSha
                                std::min<uint32_t>(linked->constantSize, sizeof state.pixelF));
         }
     }
+}
+
+// What a vertex shader that was mended has to know of the pass (Sm5Link.h, mendDepth).
+void Device::emitVertexTarget(const VertexShader& vs, const bf2rhi::PassDesc& pass)
+{
+    if (!(vs.shader->bindings.constants & 2)) return;
+    const bf2gfx11::VertexTarget target = { !pass.depth ? -1.0f : bf2rhi::formatIsReversedDepth(pass.depth->format) ? 1.0f : 0.0f, {} };
+    emitConstants(bf2rhi::Stage::Vertex, 1, &target, sizeof target);
 }
 
 // The textures and samplers of the stages in the mask, among those the shaders read. One that is a target of the pass cannot be read at the same time and
@@ -1086,6 +1105,8 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
                          rs[D3DRS_SRCBLEND], rs[D3DRS_DESTBLEND], rs[D3DRS_ZENABLE], rs[D3DRS_ZWRITEENABLE], rs[D3DRS_CULLMODE]);
     }
     const bf2rhi::PassDesc pass = drawPass();
+    // The picture in which a stencil and the depth are asked for together for the first time (Image::other) goes without what is drawn by that stencil.
+    if (rs[D3DRS_STENCILENABLE] && rs[D3DRS_STENCILFUNC] != D3DCMP_ALWAYS && pass.depth && pass.depth->format == bf2rhi::Format::ReversedDepth) return false;
     bf2gfx11::PostProcess post;
     if (rs[D3DRS_ALPHATESTENABLE] && rs[D3DRS_ALPHAFUNC] != D3DCMP_ALWAYS && !alphaCovers(rs, pass)) post.alphaFunc = rs[D3DRS_ALPHAFUNC];
     // D3D9 does not fog the output of a ps_3_0 shader
@@ -1095,6 +1116,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         post.fog = table == D3DFOG_LINEAR ? 2 : table == D3DFOG_EXP ? 3 : table == D3DFOG_EXP2 ? 4 : 1;
     }
     for (uint32_t i = 0; i < kVertexStage0; ++i) post.depthStages |= state.sampler[i][0] << i;
+    post.turnDepth = pass.depth && bf2rhi::formatIsReversedDepth(pass.depth->format);
     if (deferred_) return captureDraw(type, declaration, vs, ps, post);
     const unsigned long long linkStart = perfNow();
     PixelShader::Linked* linked = linkPixel(*ps, *vs, post);
@@ -1150,6 +1172,7 @@ bool Device::prepareDraw(D3DPRIMITIVETYPE type, VertexDeclaration* declaration, 
         emitScissor({ state.scissor.left, state.scissor.top, state.scissor.right, state.scissor.bottom });
 
     emitDrawConstants(vs, ps, linked);
+    emitVertexTarget(*vs, pass);
     if (!post.none()) {
         const DWORD c = rs[D3DRS_FOGCOLOR];
         bf2gfx11::PostConstants p = {};
@@ -1560,6 +1583,7 @@ bool Device::translateDraw(const DrawPacket& k, bf2rhi::CommandList& out)
         if (k.vertexBlock) emitConstants(bf2rhi::Stage::Vertex, 0, k.vertexBlock, k.vertexBlockSize);
         else emitConstants(bf2rhi::Stage::Vertex, 0, k.vertexData.data(), static_cast<uint32_t>(k.vertexData.size()));
     }
+    emitVertexTarget(*vs, pass);
     if (linked->constantSize) {
         if (linked->usesDeviceRegisters) {
             emitConstants(bf2rhi::Stage::Pixel, 0, k.pixelRegisters.data(), 8 * 16);

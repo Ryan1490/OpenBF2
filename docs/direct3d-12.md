@@ -35,6 +35,7 @@ spent on it, and that of the driver.
 | Instancing, the `NULL` colour format, `D3DRS_MULTISAMPLEMASK` | sun shadows and the fade between levels of detail |
 | `D3DRS_MULTISAMPLEANTIALIAS` off: the pixel centre decides for all samples of a pixel | the HUD, the menus and the last full-screen passes are drawn so; the edges of their pictures were covered by half, and a line of the picture below showed through at the top and at the left of the screen |
 | Direct3D 12: a multisampled target stays a target between passes, and depth buffers name the value they are cleared to | every write to a static buffer ends a pass; the card expanded the whole compressed picture each time |
+| A target without an alpha (`X8R8G8B8`) is read with an alpha of 1, whatever a copy has left in it (Direct3D 11 writes the 1). `Code/Tests/opaque_target.cpp`, linked with the objects of the layer, compares it with the Direct3D 9 of Windows | it is kept with an alpha, to be copied from the screen; drawn as glass, the copy let through what lay behind it |
 | `StretchRect` of a multisampled depth buffer, the nearest sample of each pixel | effects that read the depth of the scene ([Sun rays](sun-rays.md)) |
 | Only the vertices of a draw are converted, and of a buffer that stays only those that were written since | smoke and other particles converted their whole buffer for each draw; undergrowth and trees made a new one for each write |
 | What is written to a buffer goes to the card before the draws of the list in progress (`Device::sendEarly`), in pieces of 2 MB; `BF2_DX_NOEARLY=1` puts it back between them | a copy ends the pass, and Direct3D 12 draws nothing outside a pass: grass and trees were missing from the image in which their vertices were converted, 2,062 draws in one minute of `pogostje` |
@@ -73,6 +74,49 @@ spent on it, and that of the driver.
 | Full screen: the thread of the window answers while it waits for the thread that presents; when another program gets the focus, the window goes away and the device is lost until it is back, as on Direct3D 9 | Alt+Tab stopped the game for good: DXGI changes the window on the thread that presents and waits for the thread of the window |
 | No object of the card is held by a static or by a thread: the last pipeline of each thread, 2,048 replaced vertex buffers | the last of them went when this library was unloaded; the driver then waits for its own threads for ever, and the game did not close |
 | `BF2_DX_WATCHDOG=1` for the line about a picture that does not come; its thread is not started otherwise | it wrote one during every loading |
+
+## Depth
+
+Direct3D 9 keeps the depth in whole numbers of 24 bits, 0 at the eye and 1 far away, and with a near plane of 4 cm the first metres take
+nearly all of them: two surfaces get different ones when they are 13 cm apart at 300 m, 1.5 m at 1,000 m. What is closer flickers. With
+Direct3D 11 and 12 the depth buffers of the world hold it the other way round, 1 at the eye and 0 far away, in 32 bits of floating point:
+a tenth of a millimetre at 1,000 m. The projection, the format and the turned compare are from OpenBF2CE (f218fb06e). A mod goes back to the
+depth of Direct3D 9 with `SettingsManager.boolSet GSReversedDepth 0` in its `Settings/Usersettings.con`; `BF2_DX_REVDEPTH`, 0 or 1 in the
+environment, comes before that.
+
+- **The projection** gives the reversed depth itself (`RenderView`, `Core/DepthMode.h`): turned round behind it, the large numbers would
+  have lost what is wanted. Everything else, the engine and the shaders, goes on giving the depths of Direct3D 9.
+- **The layer turns round** what is cleared and compared, the slope of the bias, the range of the viewport, and a depth that a pixel shader
+  writes (`PostProcess::turnDepth`).
+- **Vertex shaders** go on in the depth of Direct3D 9. What one does with it shows in its compiled code (`depthUse`, `fx/Sm5Link.h`). Most only pass
+  the z of the projection on. The others are compiled again inside a function that sets it right (`mendDepth`), and kept with the rest in the
+  folder of the compiled shaders. The pass tells them whether its depth is reversed (`VertexTarget`); into a shadow map they give what they
+  always gave:
+  - One that makes more of that z than a position sees the straight one. The marks of every mod fade by it, and the expansion pack takes the
+    fog of its vehicles, its roads and its far terrain from it. Only the position keeps the reversed z, with whatever the shader adds to it.
+  - One that gives a corner on the screen turns it round. A range of the viewport from 1 to 0 would do that too, but Direct3D 11 refuses one, and
+    with 12 it is up to the driver.
+- **The constant bias** goes into the range of the viewport (`depthRangeFor`). In a buffer of floating point the one of the rasterizer is a
+  share of the depth it meets; a road a kilometre away would not come forward any more.
+- **A stencil** stands in a second image (`Image::other`), made when it is first drawn to: with both in one, four bytes more for each sample, every
+  draw costs the card a fifth more. The masks of the menus want the stencil alone and get that image. A mod that draws with a stencil and
+  a depth together gets a buffer with both, from the next clear on and as long as it goes on (`Device::chooseDepth`; stderr says so).
+  The engine does without: the sky is as far away as there is, so the clouds of the [weather](weather.md) know it by its depth, and the grass that was drawn
+  into the depth first is known by its own.
+- **Shadow maps** keep their depth: `D16` and `D24X8`, with projections of their own.
+- **Code that works with the depth of the projection** takes `projectionOfDirect3D9` (`RendMisc/IRenderView.h`). The game divides by that
+  depth, not by w, in three places: the marks of the HUD, the tags over friends and supplies, and the text in the world.
+- **The quads of the HUD and the menus** get the projection of Direct3D 9 (`QuadDrawer::uploadStateParams`). `PortedMenuShader.fx`, the same in every
+  mod, multiplies its three matrices term by term, and what moves the z is lost: reversed, the outline of a text, a thousandth behind its
+  letters, lay outside the picture and was not drawn. None of these quads compares or writes a depth.
+
+Mods made for a **logarithmic depth**, AIX and Project Reality, solve the same thing with Direct3D 9: every pixel shader writes the depth of its
+pixel. The card then cannot leave out what is hidden before it has worked on it. Here it has no use, so the line of `SettingsDefines.fxh` that asks
+for it is left out while the shaders are read (`fitReversedDepth`, `RendDX9/ShaderManager.cpp`). Roads and marks of such a mod get no bias either:
+with Direct3D 9 a written depth is not moved by one.
+
+Time of the card for one picture, 3440x1440 with 8 samples, GeForce RTX 4070 Ti, median of a replayed demo, straight and reversed: a level of AIX 2.33 and
+1.10 ms, Karkand 0.95 and 0.83, `pogostje` of Forgotten Hope 2 1.32 and 1.28.
 
 ## Speed
 

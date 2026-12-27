@@ -17,10 +17,11 @@ namespace dice { namespace hfe { namespace dx9rend {
 // with which they share a depth buffer and a fog. Read once from the mod's shader files.
 struct ModShaderRules
 {
-    bool logDepth;              // writes a logarithmic depth
+    bool logDepth;              // is made for a logarithmic depth, which its shaders write
     bool thermal;               // a fog without red means a thermal sight
 };
 const ModShaderRules& modShaderRules();     // ShaderManager.cpp
+const char* depthOfTheShaders();            // ShaderManager.cpp: the value of OPENBF2_DEPTH (openbf2_common.fxh)
 bool standsForVersionOne(const std::string& name);      // ShaderManager.cpp; `name`: of a RaShader
 std::vector<std::pair<std::string, std::string> > modLooks();   // ShaderManager.cpp: engineshader::looksOfTheMod
 bool shortShaders();                        // the engine's do without the weather: the card has no room for it, or nothing compiles it in time

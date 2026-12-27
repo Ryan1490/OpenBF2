@@ -8,10 +8,13 @@
 
 #include "../../RendDX9Abi/ThunkAbi.h"
 #include "../Core/StringUtil.h"         // extractFileExt (sub_10075180)
+#include "../Core/DepthMode.h"
 #include "../../RendDX9Abi/HfeAbi.h"
 #include "../../RendDX9Abi/ModuleCommon.h"
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "../../RendDX9Abi/BfMemory.h"
+#include <algorithm>
+#include <cctype>
 #include <cstdlib>
 #include <string>
 #include "../../RendDX9Abi/Frontier.h"
@@ -339,9 +342,15 @@ const ModShaderRules& modShaderRules()
     }
     ::renddx9abi::freeEngineFile(file);
     rules.thermal = ::renddx9abi::engineFileExists("shaders/realitygraphics.fxh");
+    bf2depth::setBiasMeansNothing(rules.logDepth);
     ::renddx9abi::logf("Shaders of the mod: %s depth, %s", rules.logDepth ? "logarithmic" : "plain",
                        rules.thermal ? "thermal sights" : "no thermal sights");
     return rules;
+}
+
+const char* depthOfTheShaders()
+{
+    return bf2depth::reversed() ? "2" : modShaderRules().logDepth ? "1" : "0";
 }
 
 // [CHOSEN, not recovered] The file of the mod that one of the engine's in shaders/ stands in the place of. Empty when it stands for none.
@@ -500,6 +509,8 @@ void updateShaderDefines(void* shaderManager, void* base)
     pushDefine(sm, "0");
     pushDefine(sm, "OPENBF2_LOG_DEPTH");                            // [CHOSEN, not recovered]
     pushDefine(sm, modShaderRules().logDepth ? "1" : "0");
+    pushDefine(sm, "OPENBF2_DEPTH");
+    pushDefine(sm, depthOfTheShaders());
     pushDefine(sm, "OPENBF2_THERMAL");
     pushDefine(sm, modShaderRules().thermal ? "1" : "0");
     const engineshader::Looks looks = modLooks();
@@ -628,6 +639,31 @@ void releaseShaderSource(const void* data)
     if (shaderSourceScope) shaderSourceScope->parents.erase(data);
 }
 
+// [CHOSEN, not recovered] docs/direct3d-12.md, "Depth". What a mod has to say otherwise with a reversed depth, in the text itself and at the same length.
+static void fitReversedDepth(const char* path, unsigned char* source, unsigned int size)
+{
+    std::string name(path ? path : "");
+    std::transform(name.begin(), name.end(), name.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    if (!source)
+        return;
+    const std::string text(reinterpret_cast<const char*>(source), size);
+    if (name.find("settingsdefines.fxh") != std::string::npos)
+    {
+        // No logarithmic depth is written: the card then leaves out what is hidden before it works on it, which on a level of AIX is nearly half of its time.
+        for (size_t at = 0; (at = text.find('#', at)) != std::string::npos; ++at)
+        {
+            char what[16] = "", define[64] = "", value[16] = "";
+            const std::string line = text.substr(at, text.find('\n', at) - at);
+            if (std::sscanf(line.c_str(), "# %15s %63s %15s", what, define, value) < 2 || std::strcmp(what, "define") != 0)
+                continue;
+            if (std::strcmp(define, "LOG_DEPTH") == 0)              // asked for by being there
+                source[at] = source[at + 1] = '/';
+            else if (std::strcmp(define, "PR_LOG_DEPTH") == 0 && value[0] && !value[1])
+                source[at + line.find(value, line.find(define) + std::strlen(define))] = '0';
+        }
+    }
+}
+
 // [CHOSEN, not recovered] Retail fix "Terrain colour passes no longer leave black patches in
 // the middle distance". Effect compilation and DiceEffect include expansion establish
 // parent scopes. The paired read goes
@@ -637,6 +673,7 @@ void prepareShaderSource(const char* path, unsigned char* source, unsigned int& 
                          bool obfuscated, const void* parentData)
 {
     if (obfuscated) deobfuscateShader(source, size);
+    if (bf2depth::reversed()) fitReversedDepth(path, source, size);
     if (!shaderSourceScope) return;
     std::string modPath;
     readStringSettingDefault("GSModDirectory", "mods/bf2", modPath);

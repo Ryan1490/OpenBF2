@@ -408,7 +408,8 @@ bool DebugTextWriter::project(Vec3& position)
     const float y = m[9] * original.z + m[5] * original.y + m[1] * original.x + m[13];
     const float x = m[8] * original.z + m[4] * original.y + m[0] * original.x + m[12];
 #endif
-    const float* const p = view->getProjectionMatrixPtr()->m;
+    const Mat4 projection = dx9rend::projectionOfDirect3D9(*view->getProjectionMatrixPtr());     // [CHOSEN, not recovered]
+    const float* const p = projection.m;
     // Retail divides by projected Z, rather than the homogeneous W component.
 #if (defined(__APPLE__) || defined(BF2_NATIVE_X87))
     const Real projectedZ = add(add(add(mul(wide(y), wide(p[6])),

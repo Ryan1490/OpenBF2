@@ -6,6 +6,7 @@
 #include "Ps1Translate.h"
 #include "VersionOne.h"
 #include "../../Gfx/Effect/D3DAsm.h"
+#include "../../../Core/DepthMode.h"
 #ifndef NOMINMAX
 #define NOMINMAX
 #endif
@@ -27,6 +28,9 @@ namespace bf2gfx11 {
 const char* sm5Profile(uint32_t stage) { return stage == bf2fx::VertexShader ? "vs_5_0" : "ps_5_0"; }
 
 namespace {
+
+// Part of the name under which mendDepth keeps a shader. Raise it when Sm5Link.cpp finds or mends one differently.
+const char* const kMending = "depth 2 ";
 
 std::string g_cache;
 
@@ -179,6 +183,13 @@ const std::string kD3d9Math =
     "float4 bf2_pow(float4 a, float4 b) { return pow(abs(a), b) * ((b == 3 || b == 5) ? (float4)sign(a) : (float4)1); }\n"
     "float4 bf2_pow(float4 a, float b) { return pow(abs(a), b) * ((b == 3 || b == 5) ? (float4)sign(a) : (float4)1); }\n"
     "#define pow(a, b) bf2_pow(a, b)\n"
+    // D3D9 makes nothing of a vector without length, SM5 makes no number of it, and what is lit with that is black: some models of the game have corners
+    // without a tangent. The smallest number that has a finite inverse square root stands in for zero.
+    "float bf2_normalize(float a) { return a * rsqrt(max(a * a, 1e-37f)); }\n"
+    "float2 bf2_normalize(float2 a) { return a * rsqrt(max(dot(a, a), 1e-37f)); }\n"
+    "float3 bf2_normalize(float3 a) { return a * rsqrt(max(dot(a, a), 1e-37f)); }\n"
+    "float4 bf2_normalize(float4 a) { return a * rsqrt(max(dot(a, a), 1e-37f)); }\n"
+    "#define normalize bf2_normalize\n"
     // SM5 would want a Texture1D; D3D9 samples the bound 2D texture with the coordinate in both axes.
     "float4 bf2_tex1D(sampler s, float x) { return tex2D(s, float2(x, x)); }\n"
     "#define tex1D(s, x) bf2_tex1D(s, x)\n";
@@ -219,12 +230,36 @@ bool Sm5Backend::compile(const bf2fx::ShaderJob& job, const std::string& shaderT
         *text = shaderText;
         if (!compileJob(job, shaderText, bytecode, error)) return false;
     }
-    if (job.stage != bf2fx::PixelShader) return true;
+    if (job.stage != bf2fx::PixelShader) {
+        if (bf2depth::reversed() && job.asmText.empty()) mendDepth(job, *text, bytecode);
+        return true;
+    }
     auto source = std::make_shared<PixelSource>();
     source->job = job;
     if (job.asmText.empty()) source->text = text;
     pixels_[bytecode] = source;
     return true;
+}
+
+void Sm5Backend::mendDepth(const bf2fx::ShaderJob& job, std::string& text, bf2fx::Bytes& bytecode)
+{
+    // What comes of it is kept beside the compiled shaders, for to look into one takes longer than to read it, and it would be done for all of them at
+    // every loading of a level.
+    std::string kept = g_cache.empty() ? std::string() : cacheName(kMending + text + job.wrapper, job.entry, job.stage, compileFlags(job.stage));
+    if (!kept.empty()) kept.insert(kept.size() - 5, "-depth");
+    if (!kept.empty() && readCached(kept, bytecode)) return;
+    const DepthUse use = depthUse(bytecode);
+    if (use.kind != DepthUse::Straight) {
+        bf2fx::ShaderJob mended = job;
+        bf2fx::Bytes code;
+        std::string why;
+        if (!bf2gfx11::mendDepth(text, mended, use, why) || !compileJob(mended, text, code, why)) {
+            std::fprintf(stderr, "bf2dx11: %s: what it makes of the depth is not that of Direct3D 9: %s\n", job.function.c_str(), why.c_str());
+            return;
+        }
+        bytecode = std::move(code);
+    }
+    if (!kept.empty()) writeCached(kept, bytecode);
 }
 
 std::shared_ptr<const PixelSource> Sm5Backend::source(const bf2fx::Bytes& pixel) const
@@ -279,13 +314,13 @@ bool linkPixelShader(const PixelSource& source, const std::vector<Varying>& vary
     std::string wrapper;
     if (!linkWrapper(*source.parsed, job, varyings, wrapper, error)) return false;
     std::string entry = "bf2_link";
-    if (!post.none()) {
+    if (!post.none() || post.turnDepth) {
         std::string returns, member;
         if (!colorOutput(*source.parsed, job, returns, member)) {
             error = "link: no colour output in " + job.function;
             return false;
         }
-        wrapper += postWrapper(post, varyings, "bf2_link", returns, member);
+        wrapper += postWrapper(post, varyings, "bf2_link", returns, member, depthOutput(*source.parsed, job));
         entry = "bf2_post";
     }
     const auto compileText = [&](const std::string& text) {

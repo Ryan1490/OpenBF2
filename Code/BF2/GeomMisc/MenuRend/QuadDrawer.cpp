@@ -1009,8 +1009,12 @@ void QuadDrawer::uploadStateParams()
     float* const viewMatrix = view->getViewMatrixPtr()->m;
     paramSetValue(m_params[0], viewMatrix, 0);                          // matWORLD
     paramSetValue(m_params[1], kIdentity, 0);                           // matVIEW
-    float* const projMatrix = view->getProjectionMatrixPtr()->m;
-    paramSetValue(m_params[2], projMatrix, 0);                          // matPROJ
+    // [CHOSEN, not recovered] docs/direct3d-12.md, "Depth". The menu shader of the game (PortedMenuShader.fx) multiplies its three matrices term by
+    // term, which leaves nothing of the projection but its diagonal: reversed, a z below 0 is out of the picture, and that is where the outline of a
+    // text lies. Quads that neither compare nor write a depth, all there are, have no use for a reversed one.
+    const Mat4& ofView = *view->getProjectionMatrixPtr();
+    const Mat4 projection = m_cachedDw14 == 0xFFFFFFFFu ? dx9rend::projectionOfDirect3D9(ofView) : ofView;
+    paramSetValue(m_params[2], projection.m, 0);                        // matPROJ
     if (g_factor.handle)                                                // [CHOSEN, not recovered] docs/widescreen-hud.md
         g_factor.effect->SetFloat(g_factor.handle, screenfit::wanted() ? g_factor.fit.factor() : g_factor.made);
 }

@@ -10,6 +10,7 @@
 #include "RendDX9Base.h"
 #include "ShaderParameter.h"
 
+#include "../Core/DepthMode.h"
 #include "../RendMisc/IRenderView.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "../../RendDX9Abi/Frontier.h"
@@ -83,8 +84,8 @@ bool read(Frame& frame)
     frame.camera = view->getViewMatrixPtr()->m;
     frame.across = 1.0f / projection[0];
     frame.up     = 1.0f / projection[5];
-    frame.zero   = projection[10];
-    frame.metres = projection[14];
+    frame.zero   = bf2depth::reversed() ? 1.0f - projection[10] : projection[10];       // openbf2_scenedepth.fxh, ProjectedDepth
+    frame.metres = bf2depth::reversed() ? -projection[14] : projection[14];
     return true;
 }
 
