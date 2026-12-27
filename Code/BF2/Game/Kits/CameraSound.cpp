@@ -55,7 +55,14 @@ void tell(bool away)
 
 } // anonymous namespace
 
-const Mat4* ear() { return spawncamera::mate() >= 0 && viewnow::sight().known ? &viewnow::sight().camera : 0; }
+// Of the live view from above it is over the middle of the picture, and the lower the nearer he looks: from where the camera stands, 160 metres up, nothing would be heard.
+const Mat4* ear()
+{
+    static Mat4 s_above;
+    if (spawncamera::hearsBelow(s_above))
+        return &s_above;
+    return spawncamera::mate() >= 0 && viewnow::sight().known ? &viewnow::sight().camera : 0;
+}
 
 world::IObject* aboard()
 {
