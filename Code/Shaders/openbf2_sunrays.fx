@@ -82,7 +82,7 @@ float SunOn(float3 world)
 	return result;
 }
 
-#define RAY_STEPS 28
+#define RAY_STEPS 18
 
 // x: haze in the sun, y: haze in a shadow, z: metres
 float4 MarchPixel(ScreenVertex input) : COLOR0
@@ -168,7 +168,9 @@ float4 ApplyPixel(ScreenVertex input) : COLOR0
 	float dim = haze.y * (0.4 + 0.6 * towards) * RayLight.w;
 	// The haze thins out upwards. By the direction alone, so that a hill deep in the fog stays one with the sky behind it.
 	float share = lerp(1.0, 0.2, saturate(way.y * 1.5));
-	return float4(RayLight.rgb * (1.0 + 1.2 * towards) * lit, saturate(lit + dim)) * share;
+	float4 light = float4(RayLight.rgb * (1.0 + 1.2 * towards) * lit, saturate(lit + dim)) * share;
+	clip(dot(light, 1.0) - 0.004);              // nothing is mixed into the picture where nothing changes
+	return light;
 }
 
 #define SCREEN_STATES \

@@ -22,7 +22,7 @@ shadow of houses and trees, so that beams show between them. `[CHOSEN, not recov
 ## How it works
 
 1. The depth buffer is copied into a texture, the nearest sample of each pixel.
-2. At half the width and height, 28 points along the way of each pixel are looked up in the far and the level map of
+2. At half the width and height, 18 points along the way of each pixel are looked up in the far and the level map of
    the sun's shadows. Each point counts for the haze that the fog of the level has around it (`AirClarity`), so the amount
    of fog does not change, only its light.
 3. Two passes smooth the result along edges, and it is laid over the solid world and the sky, before particles, water and glass. The

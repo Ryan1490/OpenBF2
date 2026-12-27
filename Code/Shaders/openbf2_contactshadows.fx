@@ -11,7 +11,7 @@
 
 #define OBF2_GTAO_SCALE 2.0          // half size: applyPS brings it to full size along the surfaces, so edges stay sharp
 #define OBF2_GTAO_SLICES 3
-#define OBF2_GTAO_STEPS 8            // 3 x 8 x 2 = 48 depth reads
+#define OBF2_GTAO_STEPS 5            // 3 x 5 x 2 = 30 depth reads; with 8 no point of the picture differs by more than 6 of 255
 #define OBF2_GTAO_RADIUS 1.1         // metres: also the shade under eaves, vehicles and at the foot of walls and trees
 #define OBF2_GTAO_FADE_START 35.0
 #define OBF2_GTAO_FADE_END 60.0
@@ -55,6 +55,15 @@ texture Occlusion : Occlusion;
 POINT_SAMPLER(DepthSampler, SceneDepth)
 POINT_SAMPLER(SceneSampler, ScenePicture)
 POINT_SAMPLER(OcclusionSampler, Occlusion)
+sampler OcclusionMean = sampler_state
+{
+	Texture = (Occlusion);
+	MinFilter = LINEAR;
+	MagFilter = LINEAR;
+	MipFilter = NONE;
+	AddressU = CLAMP;
+	AddressV = CLAMP;
+};
 
 struct VS_OUT { float4 Pos : POSITION; float2 Tex : TEXCOORD0; };
 float4 TargetPixel : TargetPixel;           // of the picture that is drawn to
@@ -177,11 +186,18 @@ float4 ApplyPixel(VS_OUT i) : COLOR0
 	float4 scene = tex2Dlod(SceneSampler, float4(uv, 0, 0));
 	float raw = rawDepth(uv);
 	float z = linearZ(raw);
+	// Nothing is mixed into the picture where nothing changes: in an antialiased one each point of it is eight.
+	clip(OBF2_GTAO_FADE_END - z);
 	if (z >= OBF2_GTAO_FADE_END) return 1.0;
+	float2 centre = floor(pixel / OBF2_GTAO_SCALE);
+	// Four looks at the mean of four points each: where all sixteen of them are open there is nothing to find out.
+	float2 corner = (centre + 0.5) * GtaoDepth.zw, wide = GtaoDepth.zw;
+	float open4 = min(min(tex2Dlod(OcclusionMean, float4(corner + wide * float2(-1.5, -1.5), 0, 0)).r, tex2Dlod(OcclusionMean, float4(corner + wide * float2(0.5, -1.5), 0, 0)).r),
+	                  min(tex2Dlod(OcclusionMean, float4(corner + wide * float2(-1.5, 0.5), 0, 0)).r, tex2Dlod(OcclusionMean, float4(corner + wide * float2(0.5, 0.5), 0, 0)).r));
+	if (open4 > 1.0 - 0.5 * OBF2_GTAO_IGNORE) { clip(-1.0); return 1.0; }
 	float2 slope;
 	float3 nrm;
 	surfacePlane(uv, raw, viewPos(uv, z), slope, nrm);
-	float2 centre = floor(pixel / OBF2_GTAO_SCALE);
 	float tolerance = 0.03 + 0.01 * z;                              // metres off the plane of this pixel
 	float2 sum = float2(1e-4, 1e-4);                                // no neighbour on the same surface: no darkening
 	// Every cell of the 4 x 4 pattern counts once, and the middle of the window is this pixel. At half size a pixel lies either on a pixel of the target (then 5 samples,
@@ -215,6 +231,7 @@ float4 ApplyPixel(VS_OUT i) : COLOR0
 	float solid = smoothstep(OBF2_GTAO_SOLID.x, OBF2_GTAO_SOLID.y, sum.y) * smoothstep(deep.x, deep.y, occlusion);
 	float strength = OBF2_GTAO_STRENGTH * (1.0 - lerp(OBF2_GTAO_SUNKEEP, OBF2_GTAO_SUNKEEP_SOLID, solid) * sunlit) * clear * fade;
 	float left = max(1.0 - occlusion * strength, OBF2_GTAO_FLOOR);
+	clip(0.998 - left);
 	return float4(left, left, left, 1.0);
 }
 
