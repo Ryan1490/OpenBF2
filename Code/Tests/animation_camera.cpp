@@ -29,12 +29,12 @@ static bool closeViews(int hz) {
             calls=0;
             const float f=s.limit(boom,dt,ray,prone,mounted);
             Point eye=s.frame(boom,f,dt,ray,prone,mounted);
-            assert(calls<=(mounted?17:14)+(s.retried?8:0));
+            assert(calls<=(mounted?17:18)+(s.retried?8:0));
             assert(eye.z*sign>0 && eye.z*sign<wall && eye.y<ceiling);
             assert(std::fabs(eye.x)<.001f);
             return eye;
         };
-        assert(view().z==boom.z && calls==(mounted?9:5));
+        assert(view().z==boom.z && calls==9);
         wall=mounted?1.4f:.643f;
         Point close=view();
         if (close.y>dt*(mounted?12.f:7.f)+.001f) {
@@ -171,6 +171,23 @@ static void thinObjects(int hz) {
 }
 int main() {
     using namespace chaseclear;
+    {
+        const Point boom={0,0,6};
+        State s{};
+        const auto corner=[](Point p,Point){return p.x>.1f && p.y>.06f?.32f:1.f;};
+        if (s.limit(boom,0,corner)>.32f) { std::puts("infantry corner missed"); return 2; }
+        for (bool roof : {false,true}) {
+            s={};
+            const auto nearWall=[&](Point p,Point d) {
+                float t=1;
+                if (d.z>0 && p.z+d.z>.25f) t=(.25f-p.z)/d.z;
+                if (roof && d.y>0 && p.y+d.y>.36f) t=std::fmin(t,(.36f-p.y)/d.y);
+                return t;
+            };
+            const auto eye=s.frame(boom,s.limit(boom,0,nearWall),0,nearWall,false,false);
+            if (eye.z>=.25f || (roof ? eye.y>.25f : eye.y<.55f)) return 3;
+        }
+    }
     for (int hz : {30,60,144,165}) {
         if (!closeViews(hz)) return 1;
         thinObjects(hz);
@@ -187,7 +204,7 @@ int main() {
         const float dt=1.f/hz;
         assert(s.limit(eye,dt,free)==1.f);
         float hit=s.limit(eye,dt,wall);
-        assert(hit*6<.87f && hit*6>.6f && calls==5);
+        assert(hit*6<.87f && hit*6>.6f && calls==9);
         float first=s.limit(eye,dt,free);
         assert(first==hit);
         // Brief gaps between posts must not pump the camera in and out.

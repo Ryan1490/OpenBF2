@@ -1278,7 +1278,11 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
     IObject* const seat=local && local->getCamera()==static_cast<ICameraObject*>(this)
         ? local->getVehicle() : nullptr;
     const bool mounted=seat && seat!=local->getDefaultVehicle();
-    if (seat && getRootParent(seat)==root && root->getTemplate() &&
+    static const bool chaseEnabled=[] {
+        const auto* v=std::getenv("BF2_CHASE_CLEARANCE");
+        return v && v[0]=='1' && !v[1];
+    }();
+    if (chaseEnabled && seat && getRootParent(seat)==root && root->getTemplate() &&
         root->getTemplate()->getClassID()==(mounted?CID_PlayerControlObjectTemplate:CID_SoldierTemplate) &&
         objectManager && heightmap) {
         const bool prone=!mounted && static_cast<Soldier*>(root)->getPose()==SoldierPose_Prone;
@@ -1308,6 +1312,7 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
         float nearest=1.f;
         bool vehicleHit=false;
         bool probingBoom=true;
+        bool wallFallback=false;
         unsigned rays=0;
         const chaseclear::Point boom={eye.x-target.x,eye.y-target.y,eye.z-target.z};
         const auto ray=[&](chaseclear::Point p,chaseclear::Point d) -> chaseclear::Hit {
@@ -1317,11 +1322,40 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
             IObject* hit=nullptr;
             Vec3 point{},normal{};
             int part=0;
-            if (!objectManager->intersectLine(hit,point,normal,part,from,delta,&scenery,
-                                              true,false,true,false,CID_SoldierTemplate))
-                return 1.f;
-            const float t=((point.x-from.x)*d.x+(point.y-from.y)*d.y+(point.z-from.z)*d.z)/
-                          (d.x*d.x+d.y*d.y+d.z*d.z);
+            const auto fractionAt=[&](const Vec3& q) {
+                return ((q.x-from.x)*d.x+(q.y-from.y)*d.y+(q.z-from.z)*d.z)/
+                       (d.x*d.x+d.y*d.y+d.z*d.z);
+            };
+            const bool found=objectManager->intersectLine(hit,point,normal,part,from,delta,&scenery,
+                                                         true,false,true,false,CID_SoldierTemplate);
+            float t=found ? fractionAt(point) : 1.f;
+            // [CHOSEN, not recovered] #12. A doorway or a one-sided
+            // detailed mesh may omit the soldier wall. Check the centre
+            // line (also the raised eye) and prone lower line in Col2.
+            // Never promote its simplified ramp or a moving hull.
+            if (!mounted && p.x==0 && p.z==0 && (p.y==0 || p.y<-.5f) &&
+                d.x*boom.x+d.z*boom.z>0 && (probingBoom || std::fabs(d.x*boom.z-d.z*boom.x)<.0001f)) {
+                IObject* block=nullptr;
+                Vec3 q{},n{};
+                ++rays;
+                objectManager->setOverrideLineTestLod(2);
+                const bool wall=objectManager->intersectLine(block,q,n,part,from,delta,&scenery,
+                                                           false,false,true,false,CID_SoldierTemplate);
+                objectManager->setOverrideLineTestLod(0);
+                if (wall && block && std::fabs(n.y)<.45f) {
+                    const float u=fractionAt(q);
+                    const auto* base=getRootParent(block);
+                    const auto* type=base?base->getTemplate():nullptr;
+                    const auto id=type?type->getClassID():0;
+                    if ((id==CID_SimpleObjectTemplate || id==CID_BundleTemplate) &&
+                        u>=0 && u<t && (!found || u<t-.001f)) {
+                        hit=block;
+                        t=u;
+                        wallFallback=true;
+                    }
+                }
+            }
+            if (!found && t>=1.f) return 1.f;
             if (!probingBoom) return t;
             const auto* obstacle=hit?getRootParent(hit):nullptr;
             const auto* shape=obstacle?obstacle->getTemplate():nullptr;
@@ -1344,6 +1378,13 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
         }
         objectManager->setOverrideLineTestLod(lod);
         eye={target.x+view.x,target.y+view.y,target.z+view.z};
+        if (wallFallback) {
+            static thread_local bool reported=false;
+            if (!reported && std::getenv("BF2_INPUT_SCRIPT")) {
+                std::fprintf(stderr,"BF2_CHASE_WALL col2=1 distance=%.3f rays=%u\n",follow.state.distance,rays);
+                reported=true;
+            }
+        }
         // [TEMP] Report a bounded sample of actual corrections. A forced
         // cut under cover is separate from the rate-limited lift.
         struct Window {

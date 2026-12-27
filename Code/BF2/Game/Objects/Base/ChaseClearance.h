@@ -48,14 +48,17 @@ struct State {
         probe({x,0,z},2); probe({-x,0,-z},4);
         const float y=vehicle?.17f:.09f;
         probe({0,y,0},8); probe({0,-y,0},16);
-        if (vehicle) {
-            probe({x,y,z},32); probe({-x,y,-z},64);
-            probe({x,-y,z},128); probe({-x,-y,-z},256);
-        } else if (prone) probe({0,-.63f,0},512);
+        // [CHOSEN, not recovered] #12. A diagonal edge can enter
+        // the near plane between two probes of the original cross.
+        probe({x,y,z},32); probe({-x,y,-z},64);
+        probe({x,-y,z},128); probe({-x,-y,-z},256);
+        if (!vehicle && prone) probe({0,-.63f,0},512);
         // A post or handrail can occupy a single row or column of the
         // cross. Keep it in the foreground only if its opposite face is
         // confirmed and well away from both the subject and the lens.
-        const bool strip=(mask & ~7u)==0 || (mask & ~25u)==0;
+        const auto line=[&](unsigned bits) { return (mask & ~bits)==0; };
+        const bool strip=line(7) || line(25) || (!vehicle &&
+            (line(8|32|64) || line(16|128|256) || line(2|32|128) || line(4|64|256)));
         reverse=scenery && strip && (!vehicle || (mask&1)) &&
                 nearest*span>(vehicle?1.5f:.50f) && (1-farthest)*span>.48f &&
                 (farthest-nearest)*span<.16f;
@@ -129,6 +132,11 @@ struct State {
         // still remembers a post that has already left the line of sight.
         const float climb=recovering && step>.015f ? .015f : step;
         float rise=lift+clamp(a*(target-lift),-step,overheadBlocked || !blocked?0.f:climb);
+        // A camera cut has zero elapsed time and no previous eye.
+        // Start above the pack only if the ceiling and all five sight
+        // lines below allow it. Never snap on normal approach or return.
+        if (!vehicle && previous==0 && elapsed==0 && blocked && distance<.45f)
+            rise=clamp(target,0,prone?.62f:.78f);
         if (rise<=0 || (target==0 && rise<.003f)) {
             lift=0;
             return base;
