@@ -268,9 +268,23 @@ namespace dice {
 namespace hfe {
 namespace functions {
 
-const Book& book()                          // of a mod that has written nothing
+const Book& book()                          // of a mod that has all of it
 {
-    static const Book s_book;
+    static const Book s_nothing;
+    static Book s_book;
+    if (!pages::s_on)
+        return s_nothing;                   // of one that has none of it
+    static bool s_read = false;
+    if (!s_read)
+    {
+        s_read = true;
+        std::string wrong;
+        for (const char* const line : { "squads.idleLeader 180", "squads.nameAgain 60", "squads.spawnAfter 20", "squads.marks 60" })
+        {
+            const std::string text = line;
+            s_book.say(OfMod, text.substr(0, text.find(' ')), text.substr(text.find(' ') + 1), "the check", wrong);
+        }
+    }
     return s_book;
 }
 
