@@ -311,6 +311,25 @@ struct Coming
 std::vector<Coming> s_coming;
 double s_until = -1.0;                  // the lightning up to then has been looked at
 float  s_swallowed = 0.0f;              // of a sound, by each metre between it and the ear
+float  s_loud = 0.0f;                   // what the engine was told of it
+
+// Birds and insects are quiet while it rains, snows or blows hard, and what a place sounds like goes under (SoundCategory.h, underWeather).
+float loudOf(const Levels& here, float wind)
+{
+    return (std::max)((std::max)(0.95f * within(here.rain, 0.05f, 0.5f), 0.75f * within(here.snow, 0.05f, 0.5f)),
+                      (std::max)(within(here.sand, 0.05f, 0.4f), within(wind, 7.0f, 14.0f)));
+}
+
+// Told again now and then: the engine may have been started anew.
+void tell(float loud)
+{
+    static int s_steps = 0;
+    if (++s_steps < 30 && (loud == s_loud || (std::fabs(loud - s_loud) < 0.01f && loud > 0.0f && loud < 1.0f)))
+        return;
+    s_steps = 0;
+    s_loud = loud;
+    g_bfSound->engine()->setProperty("weather-loud", loud);
+}
 
 void clap(const Coming& one, const Vec3& ear)
 {
@@ -480,6 +499,7 @@ void step(const Weather& weather, float half, float area, float seconds)
             loop.wanted = 0.0f;
         added(weather, 1.0f, 0.0f);
         s_swallowed = 0.0f;
+        tell(0.0f);
     }
     const Vec3* const ear = g_bfSound->engine()->getListenerPosition();
     if (!ear)
@@ -513,6 +533,7 @@ void step(const Weather& weather, float half, float area, float seconds)
         s_loops[LightWindLoop].wantedPitch = s_loops[StrongWindLoop].wantedPitch = 0.92f + 0.16f * gust;
         const State& state = weather.state();
         const float cover = state.coverBefore + (state.cover - state.coverBefore) * weather.fallenAt(x, z);
+        tell(loudOf(here, wind));
         s_swallowed = 0.0022f * cover + 0.0012f * here.snow + 0.0015f * here.fog + 0.002f * here.sand;
         thunder(weather, *ear, area);
         added(weather, weather.changeAt(x, z), air);

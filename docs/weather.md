@@ -24,6 +24,7 @@ decides, and change nothing.
 | `openbf2.weather.kind` | `clear` | For `fixed`: `clear`, `cloudy`, `overcast`, `lightRain`, `rain`, `storm`, `lightSnow`, `snow`, `blizzard`, `fog`, `sandstorm`, or one of the mod's |
 | `openbf2.weather.call <kind> [seconds]` | | Has this weather come, whatever the mode, in so many seconds; without them in one to three minutes, or in `changeTime`. `0`: at once, and the ground is wet, white or dry as after a while of it. In a match only: before one, `mode` and `kind` say what it begins with |
 | `openbf2.weather.stop [seconds]` | | Ends that: back to what the mode says, in the same way |
+| `openbf2.weather.then <kind> <when> [minutes] [again]` | | [What comes in the course of the round](#what-comes-in-the-course-of-a-round). `none`: nothing any more; without words: what there is |
 | `openbf2.weather.climate` | | A climate by name instead of the map's |
 | `openbf2.weather.seed` | 0 | The same number gives the same weather at the same time; 0: another one for each match |
 | `openbf2.weather.changeTime` | 0 | Seconds that a change takes; 0: one to three minutes, as drawn |
@@ -40,6 +41,30 @@ What the scripts of a level set ends with the level. A night map keeps its own w
 The engine's menu has the weather of a match among its [rules](match-rules.md): what the map sets, its original sky without any weather, one
 that changes, or one kind for the whole match. A program started for tests (`BF2_MENU_TESTS` in its environment) has a button for it on the
 pause page too, and its console is never refused.
+
+## What comes in the course of a round
+
+Snow, and after ten minutes a storm of it for five:
+
+```
+openbf2.weather.mode fixed
+openbf2.weather.kind snow
+openbf2.weather.then blizzard 10 5
+```
+
+| | |
+|---|---|
+| `then blizzard 10` | From the tenth minute of the round to its end |
+| `then blizzard 10 5` | For five minutes, then back to what the match began with |
+| `then blizzard 10 5 again` | And again after ten minutes without it, as long as the round goes on |
+| `then storm 50%` | Once a side is down to half of the most tickets that it had in this round. `50% 5`: for five minutes. This comes once |
+
+Up to 16 of these lines; the last one that has come is the one that is there. A short one comes and goes in a quarter of its time, a minute at most, the others as `changeTime`
+says. Each round begins anew. The lines work in every mode, also over a map's own weather, and wherever the others do: in the settings of a server, the script of a mod
+and `openbf2_weather.con` of a map. Only the server knows of them: a client hears of each weather when it comes. `status` has the minute of the round and the lines.
+
+The page of a new match has one of these below its weather: what comes, when, for how long, and whether it comes back ([match-rules.md](match-rules.md)). Chosen there, those of the
+map do not count.
 
 ## The weather of a map
 
@@ -398,9 +423,14 @@ the fifth of a second that retail holds, the rain broke off at each hitch of the
 - **Steps** in snow for a mod that has no material for it.
 - Snow on the ground and thick air **swallow** what comes from far away, 60 % of it at most, by the obstruction that the engine has for walls.
 
+**What it silences.** Nothing sings in rain, snow, sand or a gale, and what a place sounds like goes under in it. The game has one recording for a place, birds and all,
+so that one steps back to a tenth while the weather is loud, and comes back with fair weather (`Sound/SoundEngine/SoundCategory.h`, `inWeather`). Birds and insects by
+themselves fall silent. What is inside goes on, and what is by the water: the names of the recordings say which those are (`hangar`, `tunnel`, `sea`), and one with
+`_storm` in it is a storm already. `sound.setProperty "weather-hush" 0` in the `Settings/Sound.con` of a mod leaves everything as it was, 0.5 takes half of that away.
+
 ## Tests
 
-Plain programs without the game, in `Code/Tests`: `weather_state.cmd` (the state, client and server), `weather_file.cmd` (what a mod and a map say),
+Plain programs without the game, in `Code/Tests`: `weather_hush`, `weather_plan`, `weather_state.cmd` (the state, client and server), `weather_file.cmd` (what a mod and a map say),
 `weather_wire.cmd` (the block of `ClientInfo`, byte by byte with the one of the original game), `weather_names.cmd` (which material of a mod is
 its snow), `weather_mirrors.cmd`, `weather_soaking.cmd`, `weather_land.cmd`, `weather_splashes.cmd`. With a graphics card, as bitmaps to look at:
 `weather_look.cmd` (clouds) and `weather_ground.cmd` (ground, snow, tracks, mist).

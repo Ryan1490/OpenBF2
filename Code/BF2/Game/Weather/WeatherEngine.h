@@ -6,6 +6,7 @@
 
 #include "WeatherFile.h"
 #include "WeatherLand.h"
+#include "WeatherPlan.h"
 
 #include "../../Math/Vec3.h"
 
@@ -59,6 +60,7 @@ struct Settings
     bool  maps;                         // what a map asks for counts
     float from;                         // degrees, where the wind comes from; below 0: as the climate has it
     float log;                          // seconds between two lines on stderr; 0: none
+    std::vector<Turn> then;             // what comes in the course of each round
 
     Settings();
 };
@@ -74,6 +76,8 @@ std::string setRestarts(bool restarts);
 std::string setMaps(bool count);
 std::string setFrom(float degrees);
 void        setLog(float seconds);
+// "blizzard 10 5 again" adds one, "none" takes all of them away; without words it answers what they are.
+std::string setThen(const std::vector<std::string>& words);
 // On this map alone, or on all of them while none is loaded. A part of a weather (WeatherFile.h): of a kind, of "all", or without one of the
 // weather that is there; how often a kind comes, and the minutes that one stays, in the mode "dynamic".
 // "default" takes back what has been set.

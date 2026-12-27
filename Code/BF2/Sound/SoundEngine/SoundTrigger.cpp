@@ -47,6 +47,7 @@ void SoundTriggerManager::addTrigger(ISoundTemplate* t)
         if (!s) return;
         m_triggers.push_back(s);
         ++s->getTemplateImpl()->m_zoneReferences;
+        s->getTemplateImpl()->foretell();
         invalidateZones();
     }
 }

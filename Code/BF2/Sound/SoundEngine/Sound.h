@@ -6,6 +6,7 @@
 #define SOUND_SOUNDENGINE_SOUND_H
 
 #include "../NullSound.h"
+#include "SoundCategory.h"
 #include "../ISoundNode.h"
 #include "../ISoundEvaluator.h"
 #include "../ISoundObstructionEvaluator.h"
@@ -97,6 +98,7 @@ public:
     int        category() const;                    // [CHOSEN, not recovered] SoundCategory.h
     float      rangeScale() const;                  // the category's and this template's own
     float      gainScale() const;
+    void       foretell();                          // m_inWeather, of its files and of being the sound of a zone
     float      layerGain(float distance) const;     // this recording's share of a layered shot
 
     int                       m_refCount;           // +0x04
@@ -131,6 +133,7 @@ public:
     struct Layer { float minDistance, halfDistance, volume, rolloff; };
     std::vector<Layer>        m_layers;             // all the recordings of the shot, nearest first
     int                       m_layer;              // this one's place among them
+    soundmix::InWeather       m_inWeather = soundmix::Stays;    // [CHOSEN, not recovered] docs/weather.md
     unsigned                  m_zoneReferences = 0; // [CHOSEN, not recovered] #16, DLL only
 };
 

@@ -1689,6 +1689,15 @@ rule.weather9 | Snow
 rule.weather10 | Blizzard
 rule.weather11 | Fog
 rule.weather12 | Sandstorm
+rule.weatherNext | Then, during the round
+rule.weatherNext0 | No change
+rule.weatherWhen | When
+rule.weatherStays | For
+rule.weatherAgain | Comes back
+rule.weatherAgain.about | After as many minutes without it, and so on until the round ends.
+rule.afterMinutes | after # min
+rule.atTickets | at # % of the tickets
+rule.toTheEnd | To the end
 rule.downTime | Time on the ground, to be revived
 rule.waitFrom | Wait counted from the death
 rule.waitFrom.about | No: the time on the ground is taken off, as in the original game.

@@ -364,6 +364,12 @@ std::string Rules::told(const std::string& name, int value) const
     if (name == "botGuns" || name == "botDrones" || name == "botScans" || name == "botMen")
         return value < 0 ? m_text("rule.never") : !value ? m_text("rule.whenReady")
              : filled(m_text("rule.every"), "#", value < 120 || value % 60 ? std::to_string(value) + " s" : std::to_string(value / 60) + " min");
+    if (name == "weatherNext" && value)
+        return m_text("rule.weather" + std::to_string(value));
+    if (name == "weatherWhen")
+        return filled(m_text(value < 0 ? "rule.atTickets" : "rule.afterMinutes"), "#", std::to_string(std::abs(value)));
+    if (name == "weatherStays")
+        return value ? std::to_string(value) + " min" : m_text("rule.toTheEnd");
     if (name == "commandRange")
         return value ? std::to_string(value) + " m" : m_text("rule.commandRange0");
     if (name == "killerView")
@@ -557,7 +563,7 @@ void Rules::show(const MapCard* card, const std::string (&names)[2], int downTim
     m_advice = adviceFor(card ? groundOf(*card) : Ground());
 
     // Of each tab contents.con has the lines. Some go with others: the skill of the original bots is one for both sides, and they have a commander of
-    // their own; alone with bots nobody waits for a leader; and a realistic match has no marks and no other view.
+    // their own; alone with bots nobody waits for a leader; a realistic match has no marks and no other view; and nothing is said of a weather that does not come.
     std::vector<ShownRule> rows, before;
     before.swap(m_lacking);
     for (const std::string& name : contents().list("match." + m_tab))
@@ -565,7 +571,9 @@ void Rules::show(const MapCard* card, const std::string (&names)[2], int downTim
         const bool ofPlay = name == "freeCamera" || name == "killerView" || name == "killerPanel" || name == "damageNumbers";
         if ((ofPlay && m_setup.rules[Realistic]) || (name == "idleLeader" && !m_setup.open) || (name == "regenSpeed" && current("regen") == NoHealing)
             || ((name == "commander" || name == "waves" || name.compare(0, 3, "bot") == 0) && m_card && isThere(Brain, m_card->defaults) && (asOriginal() || !m_setup.bots))
-            || (name.compare(0, 3, "bot") == 0 && !current("commander")))
+            || (name.compare(0, 3, "bot") == 0 && !current("commander"))
+            || (name.compare(0, 7, "weather") == 0 && name.size() > 7 && name != "weatherNext" && !current("weatherNext"))
+            || (name == "weatherAgain" && (current("weatherWhen") <= 0 || !current("weatherStays"))))
             continue;
         if (name == "share")
             row(rows, name, m_side[0] + " / " + m_side[1]);

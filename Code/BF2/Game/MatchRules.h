@@ -49,6 +49,10 @@ enum Rule
     SquadMarks,                 // seconds that what a man points at is known to his squad, bots as well, 0: he cannot (docs/squads.md)
     MissileWarning,             // whether a crew is told where the missile is that follows it (docs/combat.md)
     BotGuns, BotDrones, BotScans, BotMen,       // seconds between two of these that the commander of the bots uses by himself; -1: none (docs/bot-commander.md)
+    WeatherNext,                // what comes in the course of the round: 0 nothing, or as Weather from FirstWeather on (docs/weather.md, openbf2.weather.then)
+    WeatherWhen,                // when: minutes of the round; below 0: the percent of its tickets that a side is down to
+    WeatherStays,               // minutes that it stays; 0: till the round ends
+    WeatherAgain,               // whether it comes back after as many minutes without it
     // A new one goes here, at the end: a match that was saved before has numbers alone, in this order.
     RuleCount
 };

@@ -1689,6 +1689,15 @@ rule.weather9 | Neige
 rule.weather10 | Tempête de neige
 rule.weather11 | Brouillard
 rule.weather12 | Tempête de sable
+rule.weatherNext | Puis, en cours de manche
+rule.weatherNext0 | Pas de changement
+rule.weatherWhen | Quand
+rule.weatherStays | Pendant
+rule.weatherAgain | Revient ensuite
+rule.weatherAgain.about | Après autant de minutes sans elle, et ainsi de suite jusqu'à la fin de la manche.
+rule.afterMinutes | après # min
+rule.atTickets | à # % des tickets
+rule.toTheEnd | Jusqu'à la fin
 rule.downTime | Temps à terre, pour être relevé
 rule.waitFrom | Attente comptée depuis la mort
 rule.waitFrom.about | Non : le temps passé à terre en est déduit, comme dans le jeu d'origine.

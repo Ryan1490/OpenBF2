@@ -155,6 +155,7 @@ whether it has bots, where the engine would go by the one before.
 | Wait at the start | `m_startDelay`; with bots the engine has always used 0, and still does unless it is chosen |
 | Healing | `gameLogic.regen*` of [armour regeneration](armor-regeneration.md); `regenAIDefault` lets bots heal where a model says that only players do |
 | Weather | `openbf2.weather.*` of [the weather](weather.md): what the map [sets itself](weather.md#the-weather-of-a-map), its original sky without any weather, one that changes as the climate of the map has it, or one kind for the whole match |
+| Then, during the round; when; for; comes back | `openbf2.weather.then` ([weather.md](weather.md#what-comes-in-the-course-of-a-round)): another weather after so many minutes, or once a side is down to so much of its tickets. The three lines below the first are only there when something comes |
 | Kits to put together | `openbf2.kits.mixing` of [the kits](kits.md) |
 | Wait counted from the death | `openbf2.kits.waitAfterDown`: with it the time on the ground and the wait are two numbers of their own; without it, as in retail, the first is taken off the second |
 | Unlockable weapons | `openbf2.kits.unlocks`: locked, all open, or by [the career](career.md) of the player |

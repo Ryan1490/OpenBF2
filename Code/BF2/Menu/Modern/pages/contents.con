@@ -482,7 +482,11 @@ rem ---- a match of one's own ----
 rem The tabs, and the lines of each. A line for which the mod says nothing yet is grey, and tells what is missing. level: one for each side; assets:
 rem a switch for each thing that the commanders of the mod have
 pageBuilder.setList match.tabs match bots rules command list
-pageBuilder.setList match.match rounds tickets minutes spawnTime downTime waitFrom vehicles weather unlocks
+pageBuilder.setList match.match rounds tickets minutes spawnTime downTime waitFrom vehicles unlocks weather
+pageBuilder.addToList match.match weatherNext
+pageBuilder.addToList match.match weatherWhen
+pageBuilder.addToList match.match weatherStays
+pageBuilder.addToList match.match weatherAgain
 pageBuilder.setList match.bots count share level range brain waves
 pageBuilder.setList match.rules kits startDelay vehicleDelay regen regenSpeed hurtSoldiers hurtVehicles blastSoldiers blastVehicles
 pageBuilder.addToList match.rules mines
@@ -525,6 +529,16 @@ pageBuilder.addToList match.weather.values storm
 pageBuilder.addToList match.weather.values lightSnow
 pageBuilder.addToList match.weather.values snow
 pageBuilder.addToList match.weather.values blizzard
+rem What comes in the course of the round: when, in minutes, or once a side is down to so much of its tickets; and for how many minutes, 0 till the end
+pageBuilder.setList match.weatherNext.values none clear cloudy overcast fog sandstorm lightRain rain
+pageBuilder.addToList match.weatherNext.values storm
+pageBuilder.addToList match.weatherNext.values lightSnow
+pageBuilder.addToList match.weatherNext.values snow
+pageBuilder.addToList match.weatherNext.values blizzard
+pageBuilder.setList match.weatherWhen.values 2 5 10 15 20 30 45 75% 50%
+pageBuilder.addToList match.weatherWhen.values 25%
+pageBuilder.addToList match.weatherWhen.values 10%
+pageBuilder.setList match.weatherStays.values 2 3 5 10 15 20 30 0
 pageBuilder.setList match.unlocks.values closed open career
 pageBuilder.setList match.share.values 10-90/5
 pageBuilder.setList match.level1.values 0 1 2 3 4
@@ -551,6 +565,9 @@ rem Those that are told by a word between two arrows, and not on a rail
 pageBuilder.setList match.words level1 level2 brain regen vehicles rounds weather kits unlocks
 pageBuilder.addToList match.words commander
 pageBuilder.addToList match.words mateCameras
+pageBuilder.addToList match.words weatherNext
+pageBuilder.addToList match.words weatherWhen
+pageBuilder.addToList match.words weatherStays
 pageBuilder.allowInList match.words *
 rem Where the templates of what the commanders have are looked for, so that the page can list them
 pageBuilder.setValue assets.folder Objects/Weapons/common/RemoteControlledObjects/

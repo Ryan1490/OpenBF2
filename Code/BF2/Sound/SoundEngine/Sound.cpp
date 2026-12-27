@@ -122,6 +122,17 @@ void SoundTemplate::setFilenames(const char** names, int count)
         m_files.push_back(file);
         m_fileNames.push_back(file ? file->m_name.c_str() : 0);
     }
+    foretell();
+}
+
+// [CHOSEN, not recovered] docs/weather.md, "What it silences"
+void SoundTemplate::foretell()
+{
+    std::string names;
+    for (const char* const name : m_fileNames)
+        for (const char* c = name; c && *c; ++c)
+            names += *c == '\\' ? '/' : *c >= 'A' && *c <= 'Z' ? static_cast<char>(*c + 'a' - 'A') : *c;
+    m_inWeather = soundmix::inWeather(names, m_zoneReferences != 0);
 }
 
 // [CHOSEN, not recovered] Sound rework: the upper bytes are the category, level and range the client
@@ -200,7 +211,10 @@ float SoundTemplate::layerGain(float distance) const
 
 float SoundTemplate::gainScale() const
 {
-    return soundmix::enabled() ? soundmix::gain(category()) * m_ownGain : 1.0f;
+    const float gain = soundmix::enabled() ? soundmix::gain(category()) * m_ownGain : 1.0f;
+    if (m_inWeather == soundmix::Stays || (m_flags & 1u))       // 1: the engine's own, those of the weather among them
+        return gain;
+    return gain * soundmix::underWeather(m_inWeather, soundmix::value(soundmix::WeatherLoud), soundmix::value(soundmix::WeatherHush));
 }
 
 float SoundTemplate::rangeScale() const

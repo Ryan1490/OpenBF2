@@ -95,6 +95,7 @@ enum Property
     AcousticCover, RoomResponse, StableZones, FacadeReturn, StatCover, StatRays, StatReuse,
     StatShockDistance, StatShockPeak,
     EdgeResponse, FacadeDirection, FacadeAxis, FacadeDiagonal,
+    WeatherHush, WeatherLoud,   // how much bad weather silences the land, and how loud it is now (SoundCategory.h, underWeather)
     CameraLevel,                // set while the ear is on the camera of a mate, or -1 (SoundCategory.h, throughCamera)
     CategoryBase
 };
@@ -144,6 +145,8 @@ inline const PropertyDefault* propertyDefaults()
         { "facade-direction",          0.0f  },
         { "facade-axis",               0.0f  },
         { "facade-diagonal",           0.0f  },
+        { "weather-hush",              1.0f  }, // [CHOSEN, not recovered] docs/weather.md
+        { "weather-loud",              0.0f  },
         { "camera-level",              -1.0f }, // [CHOSEN, not recovered] docs/cameras.md
     };
     return kDefaults;

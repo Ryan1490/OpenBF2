@@ -198,16 +198,32 @@ int main()
     sky.choose(Weather, ChangingWeather);
     check(has(linesOf(sky, false, 0), "openbf2.weather.mode dynamic"), "one after the other");
     sky.choose(Weather, FirstWeather + dice::hfe::weather::Clear);
-    check(linesOf(sky, false, 0) == std::vector<std::string>(1, "openbf2.weather.mode original"), "none, whatever the map has for itself");
+    check(linesOf(sky, false, 0) == std::vector<std::string>({ "openbf2.weather.mode original", "openbf2.weather.then none" }), "none, whatever the map has for itself");
     for (int value = MapWeather; value <= offer(Weather).most; ++value)
     {
         sky.choose(Weather, value);
         dice::hfe::weather::Kind kind = dice::hfe::weather::Clear;
         const std::vector<std::string> said = linesOf(sky, false, 0);
-        check(value <= FirstWeather || (said.size() == 2 && said[1] == "openbf2.weather.mode fixed" && said[0].compare(0, 21, "openbf2.weather.kind ") == 0
+        check(value <= FirstWeather || (said.size() == 3 && said[1] == "openbf2.weather.mode fixed" && said[2] == "openbf2.weather.then none" && said[0].compare(0, 21, "openbf2.weather.kind ") == 0
                                        && dice::hfe::weather::kindOf(said[0].substr(21), kind) && kind == value - FirstWeather), "one all the time");
     }
     check(rulesOf(textOf(farther)).value[Weather] == MapWeather, "a match of before there was a weather");
+    {
+        Rules snow;
+        snow.choose(WeatherNext, valueOf(WeatherNext, "blizzard"));
+        check(has(linesOf(snow, false, 0), "openbf2.weather.then blizzard 10 5") && has(linesOf(snow, false, 0), "openbf2.weather.then none"), "a storm after ten minutes, for five, whatever the map has in mind");
+        snow.choose(WeatherAgain, 1);
+        check(has(linesOf(snow, false, 0), "openbf2.weather.then blizzard 10 5 again"), "again and again");
+        snow.choose(WeatherWhen, valueOf(WeatherWhen, "50%"));
+        check(snow[WeatherWhen] == -50 && has(linesOf(snow, false, 0), "openbf2.weather.then blizzard 50% 5"), "at half of the tickets, which come once");
+        snow.choose(WeatherStays, 0);
+        check(has(linesOf(snow, false, 0), "openbf2.weather.then blizzard 50%"), "till the end");
+        snow.choose(WeatherNext, valueOf(WeatherNext, "none"));
+        check(snow[WeatherNext] == 0 && linesOf(snow, false, 0) == std::vector<std::string>(1, "openbf2.weather.then none"), "nothing comes");
+        check(rulesOf(textOf(snow)) == snow && valueOf(WeatherWhen, "20") == 20, "it is kept with the match");
+        const Defaults sayings = defaultsOf("aiSettings.commanderSystem Advanced\naiSettings.setBrain Command.guns 60\naiSettings.setBrain Command.scan -1\n");
+        check(ofMod(BotGuns, sayings) == 60 && ofMod(BotScans, sayings) == -1 && ofMod(BotDrones, sayings) == 0, "what the mod says of its commander is what the page shows");
+    }
 
     Rules mixed;
     check(mixed[Kits] == ModKits && linesOf(mixed, false, 0).empty(), "kits: those of the mod, and nothing is said");

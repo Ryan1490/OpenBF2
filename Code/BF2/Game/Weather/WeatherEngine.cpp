@@ -4,6 +4,7 @@
 
 #include "../IGameLogic.h"
 #include "../ModInfo.h"
+#include "../GameLogic/ScoreSystem/ScoreManager.h"
 #include "../../Core/ClassManager.h"
 #include "../../Core/Ids.h"
 #include "../../Core/SettingsRepostitory.h"
@@ -51,6 +52,7 @@ namespace dice {
 namespace hfe {
 
 extern ClassManager* classManager;
+namespace world { extern IBase* scoreManager; }
 
 namespace weather {
 
@@ -77,7 +79,9 @@ std::string s_level;                    // the name of its directory
 std::string s_path;                     // the way to it from that of the mod, with a slash at the end
 bool s_night = false;                   // it is a night map: these have shaders of their own, which know of no weather (docs/engine-shaders.md)
 Climate  s_climate;
+Plan     s_plan;                        // Settings::then, in this round
 struct { bool on = false, ends = false; std::string kind; float seconds = 0.0f; } s_order;     // by a script or a file while it was read
+bool     s_planned = false;             // what is there is there by the plan
 std::chrono::steady_clock::time_point s_heardAt;        // the last message of the server
 bool     s_wentOn = true;               // a step has been made since
 
@@ -553,6 +557,7 @@ void runMod()
     follow(&Settings::maps, before);
     follow(&Settings::from, before);
     follow(&Settings::log, before);
+    follow(&Settings::then, before);
 }
 
 void readMod(bool open)
@@ -573,6 +578,30 @@ void endOrder(float seconds)
 {
     s_weather.release(seconds);
     say("%s", std::string("the order has ended: ") + nameOf(s_weather.mode()));
+}
+
+// What comes in the course of the round. An order that somebody gives stands until the next of these.
+void plan(double seconds)
+{
+    if (!(s_plan.turns() == s_settings.then))
+        s_plan.take(s_settings.then);
+    if (s_plan.turns().empty() && !s_planned)
+        return;
+    const int kPlayed = 1;              // GameLogic's status of a round that goes on
+    if (s_night || !gameLogic || gameLogic->getGameStatus() != kPlayed || !world::scoreManager)
+        return;
+    world::IScoreManager* const scores = static_cast<world::IScoreManager*>(world::scoreManager);
+    const int one = scores->getTeamScore(1)->m_tickets, two = scores->getTeamScore(2)->m_tickets;
+    const Turn before = s_plan.now() ? *s_plan.now() : Turn();
+    if (!s_plan.step(seconds, static_cast<float>(std::min(one, two))) && !(s_planned && !s_plan.now()))
+        return;
+    Kind kind;
+    const Turn* const now = s_plan.now();
+    if (now && kinds().find(now->kind, kind))
+        obey(kind, Plan::changeOf(*now));
+    else if (s_planned)
+        endOrder(Plan::changeOf(before));
+    s_planned = now != 0;
 }
 
 // Those that were given while a script or a file was read.
@@ -623,6 +652,7 @@ void watch(double seconds)
         s_settings.mode = was.mode;
         s_settings.kind = was.kind;
         s_settings.climate = was.climate;
+        s_settings.then = was.then;
     }
     const Mode mode = modeHere();
     Kind kind = Clear;
@@ -877,6 +907,8 @@ void levelBegins(const std::string& levelPath, const std::string& levelName, boo
     readLevel();
     share();
     s_order.on = s_order.ends = false;
+    s_plan = Plan();
+    s_planned = false;
     s_land.forget();
     foretell();
     // A client keeps what it has been told: the server may have spoken before the map did.
@@ -918,6 +950,10 @@ void levelEnds()
 
 void roundBegins()
 {
+    s_plan.roundBegins();
+    if (s_server && s_planned && s_weather.called())
+        endOrder(kSoon);
+    s_planned = false;
     if (s_server && !s_waits && s_settings.restarts && s_weather.active())
         begin(s_weather.state().seed);
 }
@@ -937,6 +973,7 @@ bool serverStep(double seconds, int strangers)
         obeyAll();
     }
     watch(seconds);
+    plan(seconds);
     s_weather.advance(seconds);
     blow();
     show(seconds);
@@ -1306,6 +1343,8 @@ std::string save()
         std::snprintf(number, sizeof(number), "hold %g %g", own.holdLow / 60.0f, own.holdHigh / 60.0f);
         line(number);
     }
+    for (const Turn& one : s_settings.then)
+        line("then " + textOf(one));
     if (s_settings.from >= 0.0f)
     {
         std::snprintf(number, sizeof(number), "from %g", s_settings.from);
@@ -1343,6 +1382,34 @@ void setLog(float seconds)
 {
     keep(&Settings::log, seconds >= 0.0f ? seconds : 0.0f);
     s_sinceLog = seconds;
+}
+
+std::string setThen(const std::vector<std::string>& words)
+{
+    std::vector<Turn> turns = s_modRuns ? s_modSays.then : s_settings.then;
+    std::string answer;
+    if (words.empty())
+    {
+        for (const Turn& one : turns)
+            answer += (answer.empty() ? "" : "; ") + textOf(one);
+        return answer.empty() ? "nothing" : answer;
+    }
+    if (notHere(answer))
+        return answer;
+    if (words.size() == 1 && words[0] == "none")
+    {
+        keep(&Settings::then, std::vector<Turn>());
+        return "";
+    }
+    Turn turn;
+    Kind kind;
+    if (!turnOf(words, turn) || (!s_modRuns && !kinds().find(turn.kind, kind)))
+        return "openbf2.weather.then <weather> <minutes of the round, or 50%: of its tickets> [<minutes that it stays> [again]], or none; weather" + allKinds();
+    if (turns.size() >= 16)
+        return "openbf2.weather.then: there are 16 already";
+    turns.push_back(turn);
+    keep(&Settings::then, turns);
+    return "";
 }
 
 std::string call(const std::string& name, float seconds)
@@ -1405,6 +1472,8 @@ std::string status()
         answer += std::string(", mode ") + (s_weather.called() ? "called" : nameOf(s_weather.mode()));
         if (s_weather.untilNext() >= 0.0)
             answer += ", next in " + std::to_string(static_cast<int>(s_weather.untilNext())) + " s";
+        if (!s_plan.turns().empty())
+            answer += ", minute " + std::to_string(static_cast<int>(s_plan.minutes())) + " of the round, then: " + setThen({});
     }
     return answer;
 }
