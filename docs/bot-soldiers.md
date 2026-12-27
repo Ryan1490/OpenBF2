@@ -97,8 +97,8 @@ empty magazine his body stays where it is and his hands do what his weapon has f
 - **The wall.** The brain finds it with a few lines: flat, as wide as his shoulders, as high as he needs it. It tells which way the wall
   faces and how far off it is, and his body goes back to it as far as that is, 0.55 m at the most.
 - **The ground.** Each foot stands on what is there, a step or the base of a pillar, up to a third of a metre higher or lower: looked at once,
-  when he comes to the wall.
-- **Leaning.** His hips go to the side, his back bends, his feet stay. The camera of the soldier goes with him, so he sees, aims and is
+  on contact and after changes in position, angle or stance.
+- **Leaning.** His hips go to the side, his back bends and his outer foot takes a short step. The camera of the soldier goes with him, so he sees, aims and is
   hit where one sees him. His gun is at his right shoulder: to his left it comes before his face, and he steps out a little further, until
   the barrel is past the edge too. From the wall to its edge and back he carries it upright, so that it does not sweep through the
   wall. Over something as high as his gun he looks only when it has no edge near.
@@ -107,6 +107,20 @@ empty magazine his body stays where it is and his hands do what his weapon has f
   `openbf2_animations.zip` nobody puts his back to a wall: a server then tells nobody to, and a client says that it cannot. The skeleton that
   is seen is the one rounds hit, so the server poses it as well: with a player about whose game does not show the pose, nobody takes
   one, and nobody leans. Players do not take it: they decide themselves where they stand.
+
+### Cover layer (Ryan1490/OpenBF2#22)
+
+[CHOSEN, not recovered] `CoverGraph.h` compiles the last layer of the locomotion graph before output. Only the existing
+advanced soldier policy with `Cover.poses` supplies targets. It uses the four clips above, then builds entry, an interrupted
+step, rise and descent, a shoulder change via the travel pose, a peek in either direction and recovery procedurally.
+The moving foot is chosen once per step. The pelvis shifts onto the supporting foot, the other boot clears the ground,
+and the neck turns at a bounded speed even when the target passes behind the head. The weapon retains the mod's grip.
+
+The same quantised target drives the server and client. A late arrival also receives rifle-up travel. There is no new packet,
+timer or remote action. Both sides advance once per distinct world time. Repeated samples cannot advance a step twice.
+The five bytes do not encode phase, so clients joining in progress start their own transition. Use matching builds for trials.
+A different bone hierarchy keeps its native pose. Compile both sides with `BF2_ANIM_COVER_GRAPH=0` for the previous easing.
+Run `Code/Tests/cover_animation_graph.cpp` alongside the two original cover tests.
 
 ## Settings of the brain
 

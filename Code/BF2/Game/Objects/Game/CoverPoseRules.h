@@ -109,6 +109,10 @@ struct Told
     }
 };
 
+// [CHOSEN, not recovered] #22. Rifle-up travel can start before wall
+// contact. A late peer needs it too. The side bit alone is not a pose.
+inline bool active(const Told& pose) { return (pose.bits & 5) != 0 || pose.lean != 0; }
+
 inline Told told(int player, const Pose& pose)
 {
     const float lean = pose.lean < -1.0f ? -1.0f : pose.lean > 1.0f ? 1.0f : pose.lean;
