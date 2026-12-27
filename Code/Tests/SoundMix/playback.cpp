@@ -4,6 +4,7 @@
 #include "../../BF2/Sound/BfSound.h"
 #include "../../BF2/Sound/NullSound.h"
 #include "../../BF2/Sound/SoundProfile.h"
+#include "../../BF2/Sound/SoundPolicy.h"
 #include "../../BF2/Game/Objects/Game/Soldier.h"
 #include "../../BF2/Core/StringUtil.h"
 #include <cassert>
@@ -81,6 +82,12 @@ int main() {
         auto& mix=radio_mix::levels();
         mix=radio_mix::Mix();
         mix.repeat.set(0,radio_mix::now());
+        soundpolicy::session() = soundpolicy::Session();
+        played=0;
+        mix.spotted.set(0,radio_mix::now());
+        assert(m.playRadioMessage(1,report,0,0,a)==0 && played==2 && engine.models[1].made==1);
+        assert(soundpolicy::session().update(true,true,false,false));
+        mix.spotted.set(100,radio_mix::now()-100);
         played=0;
         assert(m.playRadioMessage(1,report,0,0,a)==0 && played==2);
         assert(m.playRadioMessage(1,report,0,0,a)==0 && played==2);
@@ -99,6 +106,13 @@ int main() {
         int id=m.playRadioMessage(1,report,0,0,a);
         assert(id==0 && m.getSpeech(id)=="tank" && played==8);
         assert(m.playRadioMessage(1,order,0,0,a)==1 && played==10);
+        assert(soundpolicy::session().update(true,true,true,false));
+        assert(m.playRadioMessage(1,report,0,0,a)==0 && played==12);
+        assert(soundpolicy::session().update(true,true,true,true));
+        radio_mix::setVolume(100);
+        radio_mix::setRepeat(0);
+        assert(m.playRadioMessage(1,report,0,0,a)==0 && played==14);
+        assert(m.playRadioMessage(1,report,0,0,a)==0 && played==14);
 #endif
     }
 #if DEDICATED

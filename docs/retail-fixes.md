@@ -91,6 +91,15 @@ Each entry is a heading that names the fix, followed by these fields:
   `Code/BF2/Menu/Bf2CullNode.h`, `Code/BF2/Menu/Bf2CullNode.cpp`,
   `Code/Tests/hud_logic_cull_runtime.cpp`.
 
+### An unavailable sound slot
+
+In the 1.50 x86 BF2Audio.dll, the lookup at 0x10016CE0 returns zero for a negative index or one
+outside the active quality's limit (0x10016CEC, 0x10016D1D, 0x10016D2E). In interactive mode
+or with the preload flag, 0x10016FDE calls that lookup and 0x10016FE5 reads the loaded bit at
+offset 0x28 without testing the pointer. An empty bed or a slot excluded at low quality can thus
+crash while switching ambience. `SoundTemplate::checkSampleAvailable` now returns null before
+that read. Valid slots, loading order and the server are unchanged.
+
 ### A sound that outlives its object keeps no value of that object
 
 - **Retail:** The last release of a sound that is still heard moves it to a snapshot, where its position, velocity and

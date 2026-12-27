@@ -68,6 +68,13 @@ public:
     int            m_resumeAt;       // [CHOSEN, not recovered] sample frame the next start goes on at, or -1
     float          m_skip;           // [CHOSEN, not recovered] seconds of the file its first start leaves out
     float          m_cover = 0.0f;   // [CHOSEN, not recovered] #16. Screen at arrival, before atmospheric loss.
+    // [CHOSEN, not recovered] #21. A stolen and resumed voice keeps its observation.
+    unsigned       m_lastNote = 0;
+    float          m_localGain = 1.0f;
+    unsigned       m_localGeneration = 0;
+    unsigned char  m_ambienceSeed = 0;
+    bool           m_noted = false;
+    bool           m_naturalTiming = false;
 };
 
 // ds:live Sample objects. The stats block reports it.

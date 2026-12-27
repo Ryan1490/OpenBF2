@@ -1,6 +1,9 @@
 // Wheel rotation sound setup and updates.
 
 #include "WheelSound.h"
+#if !DEDICATED
+#include "VehicleAudioState.h"
+#endif
 
 #include <cmath>
 #include <string>
@@ -45,6 +48,17 @@ WheelSound::~WheelSound()
         m_sound->release();                                                           // +0x04
     delete m_node;                                                                    // operator delete only - no dtor slot
 }
+
+#if !DEDICATED
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#21. No polling by the legacy mixer.
+vehicleaudio::WheelState WheelSound::wheelState() const
+{
+    vehicleaudio::WheelState result;
+    if (m_spring)
+        result.observe(m_spring->m_hasContact, m_spring->m_material);
+    return result;
+}
+#endif
 
 // (the argument is not read).
 void WheelSound::update(float)

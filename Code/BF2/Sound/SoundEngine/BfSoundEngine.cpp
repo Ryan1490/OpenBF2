@@ -337,14 +337,27 @@ int BfSoundEngine::initialize(SoundQuality quality, const char* provider, int vo
     return 0;
 }
 
-void BfSoundEngine::shutdown()
+// [CHOSEN, not recovered] #16 #21. No listener state from a previous map or device.
+void BfSoundEngine::resetMix()
 {
-    // [CHOSEN, not recovered] #16. Don't carry a shock into the next device.
+    m_mixDuck = 0.0f;
+    m_mixFrame = m_frame;
+    m_returnLevel = -1.0f;
+    g_soundProperties->set(soundmix::StatDuck, 0);
+    g_soundProperties->set(soundmix::StatRays, 0);
+    g_soundProperties->set(soundmix::StatReuse, 0);
     m_blast = acoustics::Blast();
+    m_activity = ambience::Activity();
+    m_localActive = false;
     g_soundProperties->set(soundmix::StatShock, 0);
     g_soundProperties->set(soundmix::StatShockPeak, 0);
     g_soundProperties->set(soundmix::StatShockDistance, 0);
     g_soundProperties->set(soundmix::StatCover, 0);
+}
+
+void BfSoundEngine::shutdown()
+{
+    resetMix();
     musicStop(0.0f);
     setListenerPosition(0);
     setListenerOrientation(0, 0);
@@ -380,6 +393,7 @@ ISoundTemplate* BfSoundEngine::createTemplate()
 
 void BfSoundEngine::loadSoundFiles()
 {
+    resetMix();
     unloadFiles(false, false);
     loadAllFiles();
     m_triggers.sort();
@@ -387,6 +401,7 @@ void BfSoundEngine::loadSoundFiles()
 
 void BfSoundEngine::stopAllSamples()
 {
+    resetMix();
     stopNewSamples();
     stopAllInList(m_playing, true);
     stopAllInList(m_waiting, true);
@@ -489,6 +504,11 @@ void BfSoundEngine::update(int steps)
     g_airEaxMaxDistance = g_soundProperties->get(SoundProperties::AirAbsorptionEaxMaxDistance);
     if (m_activeProvider)
         m_activeProvider->setAirAbsorption(g_soundProperties->get(SoundProperties::AirAbsorptionEaxDbPerMeter));
+    // [CHOSEN, not recovered] #21. Turning it off forgets the previous neighbourhood.
+    const bool active = soundmix::enabled(soundmix::LocalAmbience) && !getInteractiveMode();
+    if (m_localActive && !active) m_activity = ambience::Activity();
+    if (!m_localActive && active) ++m_localGeneration;
+    m_localActive = active;
     updateBalance();
     updateTinnitus();
     updateListener();
@@ -645,7 +665,30 @@ void BfSoundEngine::removeAllTriggers()
     m_triggers.removeAll();
 }
 
-void BfSoundEngine::setProperty(const char* name, float v)      { g_soundProperties->setByName(name, v); }
+void BfSoundEngine::setProperty(const char* name, float v)
+{
+    g_soundProperties->setByName(name, v);
+    // [CHOSEN, not recovered] #16. The device often opens before a mod
+    // declaration or a server welcome. Retain the requested profile count.
+    if (m_initialized && m_activeProvider &&
+        (!std::strcmp(name, "sound-rework") || !std::strcmp(name, "min-voices")))
+    {
+        const int before = m_maxVoices;
+        updateVoiceLimit(m_voices);
+        if (m_maxVoices < before && g_sourceCount > m_maxVoices)
+            purgeSourcePool();
+        if (before != m_maxVoices)
+            audioStartupTrace("[AUDIO] voice limit profile=%d before=%d now=%d capacity=%d\n",
+                              m_voices, before, m_maxVoices, m_activeProvider->getMaxVoices());
+    }
+    // [CHOSEN, not recovered] #16. A server welcome can arrive after sorting.
+    if (!std::strcmp(name, "sound-rework")) {
+        resetMix();
+        if (soundmix::enabled()) m_triggers.prepareZones();
+    } else if (!std::strcmp(name, "stable-zones") && v > 0) {
+        m_triggers.prepareZones();
+    }
+}
 float BfSoundEngine::getProperty(const char* name) const        { return g_soundProperties->getByName(name); }
 
 // A preset that fails to load takes the Reverb object with it.
@@ -825,9 +868,13 @@ Sample* BfSoundEngine::playSample(Sound* sound, int index, const Vec3* position)
     ISoundTemplate* t = sound->getTemplate();
     const SoundFile* selected = t->checkSampleAvailable(index);
 #if defined(_WIN64)
-    if (soundtrace::channel())
-        soundtrace::emit(selected ? soundtrace::Request : soundtrace::MissingFile,
-                         m_frame, t, 0, index, selected ? selected->m_name.c_str() : 0);
+    if (soundtrace::channel()) {
+        // #1. Distinguish an unavailable slot from a failed load without another load or draw.
+        const SoundFile* slot = selected ? selected : sound->getTemplateImpl()->getSoundFile(index);
+        const auto stage = !slot ? soundtrace::UnavailableSlot : !selected ? soundtrace::MissingFile
+                          : !slot->m_loaded ? soundtrace::NotLoaded : soundtrace::Request;
+        soundtrace::emit(stage, m_frame, t, 0, index, slot ? slot->m_name.c_str() : 0);
+    }
 #endif
     if (!selected || !selected->m_loaded)
         noteSilent(selected);
@@ -1098,8 +1145,12 @@ void BfSoundEngine::updateVoiceLimit(int voices)
         wanted = 16;
     }
     // [CHOSEN, not recovered] Sound rework: a floor under the profile's count.
-    if (soundmix::enabled() && wanted < (int) soundmix::value(soundmix::MinVoices))
-        wanted = (int) soundmix::value(soundmix::MinVoices);
+    if (soundmix::enabled() && m_activeProvider) {
+        const float floor = soundmix::value(soundmix::MinVoices);
+        const int capacity = m_activeProvider->getMaxVoices();
+        if (std::isfinite(floor) && floor > wanted && capacity > wanted)
+            wanted = floor < capacity ? static_cast<int>(floor) : capacity;
+    }
     int limit = bf2x87::lowWord(static_cast<std::int64_t>(bf2x87::toIntTruncate(
         bf2x87::wideExact(g_soundProperties->get(SoundProperties::MinFreeSources)))) + wanted);
     if (m_activeProvider)
@@ -1407,13 +1458,27 @@ void BfSoundEngine::schedule(Sample* s)
             }
         }
     }
+    // [CHOSEN, not recovered] #21. Reuse the scheduled seed. Neither
+    // extra random draws nor seeks past the authored attack are needed.
+    const int r = bf2crt::rand();
+    if (m_localActive && s->category() == soundmix::Ambience && !s->m_sound->getLoopOverride()) {
+        SoundTemplate* t = s->m_sound->getTemplateImpl();
+        const SoundFile* file = s->getSoundFile();
+        const bool free = !t->m_zoneReferences && s->m_sound->getParent() == &g_nullSoundNode &&
+                          !s->m_sound->m_pitchParam && !s->m_sound->m_volumeParam;
+        if (file && file->m_loaded && ambience::timed(t->m_localRole, free, file->m_loopStart,
+                file->m_loopEnd, file->m_numSamples, file->m_format.samplesPerSecond)) {
+            s->m_naturalTiming = true;
+            delay += (r >> 8) % 3;
+        }
+    }
     s->m_startFrame = bf2x87::lowWord(static_cast<std::int64_t>(m_frame) + delay);
     s->m_readyFrame = s->m_startFrame;
 #if defined(_WIN64)
     traceSample(soundtrace::Scheduled, m_frame, s, delay);
 #endif
-    const int r = bf2crt::rand();
     s->m_pitchSeed  = (unsigned char) r;
+    s->m_ambienceSeed = s->m_pitchSeed; // Stable across loop wraps, no extra random draw.
     s->m_volumeSeed = (unsigned char) (r >> 8);
     pushDelayed(s);
 }
@@ -1503,8 +1568,9 @@ void BfSoundEngine::updateMix()
 {
     const float dt = (float) (m_frame - m_mixFrame) / (float) g_framesPerSecond;
     m_mixFrame = m_frame;
+    const bool dynamic = soundmix::enabled(soundmix::MixDynamic) && soundmix::strength() > 0.0f;
     float strength = 0.0f;
-    for (std::list<Sample*>::iterator it = m_playing.begin(); it != m_playing.end(); ++it)
+    for (auto it = dynamic ? m_playing.begin() : m_playing.end(); it != m_playing.end(); ++it)
     {
         Sample* s = *it;
         const float most = soundmix::duck(s->category());
@@ -1532,12 +1598,14 @@ void BfSoundEngine::updateMix()
         if (v > strength)
             strength = v;
     }
-    const float most   = soundmix::duck(soundmix::Explosion);
-    const float target = soundmix::enabled(soundmix::MixDynamic) ? strength : 0.0f;
+    // Even if explosions have no ducking, a cannon can still lower the mix.
+    const float most = soundmix::duck(soundmix::Explosion);
+    const float target = strength;
     const float release = soundmix::value(soundmix::MixRelease);
-    const float back = release > 0.01f ? most / release * dt : most;
-    m_mixDuck = target >= m_mixDuck - back ? target : m_mixDuck - back;
-    m_blast.release(dt);
+    const float back = release > 0.01f && most > 0.0f ? most / release * dt : m_mixDuck;
+    m_mixDuck = dynamic && target < m_mixDuck - back ? m_mixDuck - back : target;
+    if (soundmix::enabled(soundmix::ExplosionShock)) m_blast.release(dt);
+    else m_blast = acoustics::Blast();
     g_soundProperties->set(soundmix::StatDuck,  m_mixDuck);
     g_soundProperties->set(soundmix::StatShock, m_blast.level);
     g_soundProperties->set(soundmix::StatShockPeak, m_blast.peak);
@@ -1749,7 +1817,7 @@ void BfSoundEngine::startDelayed()
     }
     if (!(s->m_index < s->m_sound->getTemplateImpl()->getSampleCount()))
     {
-        OBF2_SAMPLE_EVENT(MissingFile, s);
+        OBF2_SAMPLE_EVENT(SlotExpired, s);
         delete s;
         return;
     }

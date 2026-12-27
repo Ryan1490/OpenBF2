@@ -12,7 +12,7 @@ declare it, in the files where a mod declares everything else. The folder [ModKi
 | What a commander has beside the five things of the game | templates in `Weapons/common/RemoteControlledObjects` ([command-assets.md](command-assets.md)) |
 | Weather | `openbf2.weather.mode` in `openbf2.con`, or `openbf2_weather.con` of a level ([weather.md](weather.md)) |
 | Healing | `gameLogic.regenEnabled` in `GameLogicInit.con`, and the templates of soldiers and vehicles ([armor-regeneration.md](armor-regeneration.md)) |
-| The mix of the sound and what walls do to it | `sound.setProperty "sound-rework" 1` and the others in `Settings/Sound.con` |
+| Local audio mix, obstacle filtering, ambience and radio levels | `openbf2.audio.mix 1` in `OpenBF2/openbf2.con`. The previous `sound.setProperty "sound-rework" 1` in `Settings/Sound.con` or `OpenBF2/Sound.con` still declares the mix if the book has no entry. Either explicit zero disables it. A remote client waits for an OpenBF2 welcome. No new packets. |
 | Accessories, kits to put together, music of the pages | their own files: `Menu/Accessories`, `Menu/KitBuilder`, `Menu/Music.con`. A file that is there is a declaration |
 | How the pages look and what they list | `Menu/Pages` ([pages.md](pages.md)) |
 

@@ -62,6 +62,7 @@ namespace functions {
     ONE(VisionBodies, "vision.bodies", 0, 1, false, "how warm a soldier is for who sees by warmth (ObjectTemplate.vision.add thermal), unless his template says so itself") \
     ONE(VisionVehicles, "vision.vehicles", 0, 1, false, "the same of a vehicle that has been running, and of a wreck") \
     ONE(ImagePresets, "image.presets", 0, 1, true, "what OpenBF2 adds to the picture is set by what the computer can do, for a player who has chosen nothing") \
+    ONE(AudioMix, "audio.mix", 0, 1, true, "local sound mix, cover, ambience and volumes for radio reports on a compatible server") \
     ONE(ImageGrass, "image.grass", 0, 1, true, "the grass of a level grows here and there, and not in the rows of the original game")
 
 enum Id
