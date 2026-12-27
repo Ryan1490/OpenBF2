@@ -2067,6 +2067,23 @@ void shotNear(Bot* bot, float miss, const Vec3& from, bool hit, float weight, fl
     if (hit || feels < most)
         mind.pressure.add(hit ? presses : std::min(presses, most - feels), now(), tuning().Danger_halfLife);
     noteFire(bot, from);
+    // Once a minute what the rounds of this match weigh, for whoever writes the numbers of a mod (docs/suppression.md).
+    static double s_since = 0.0;
+    static int    s_rounds = 0;
+    static float  s_weights = 0.0f, s_pressed = 0.0f;
+    if (hit)
+        return;
+    ++s_rounds;
+    s_weights += weight;
+    s_pressed += presses;
+    if (now() < s_since || now() - s_since >= 60.0)
+    {
+        if (now() >= s_since && s_since > 0.0)
+            say(LogBot, "rounds past bots: %d in a minute, weight %.2f, pressure %.3f each on the average", s_rounds, s_weights / s_rounds, s_pressed / s_rounds);
+        s_since = now();
+        s_rounds = 0;
+        s_weights = s_pressed = 0.0f;
+    }
 }
 
 float weightOf(IAIObject* shooter)
