@@ -5,7 +5,8 @@ import html, os, re, sys, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOOK = os.path.join(HERE, '..', 'Code', 'BF2', 'Game', 'Functions', 'FunctionBook.h')
 GROUPS = {'pages': ('Pages', 'Pages'), 'hud': ('Pendant la partie', 'During the match'), 'spawn': ('Apparition', 'The spawn'), 'combat': ('Combat', 'Combat'), 'kits': ('Kits', 'Kits'),
-          'squads': ('Escouades', 'Squads'), 'command': ('Commandant', 'The commander'), 'feel': ('Sensations', 'What is felt'), 'vision': ('Visions', 'Visions'), 'image': ('Image', 'The picture')}
+          'squads': ('Escouades', 'Squads'), 'command': ('Commandant', 'The commander'), 'feel': ('Sensations', 'What is felt'), 'vision': ('Visions', 'Visions'), 'image': ('Image', 'The picture'),
+          'audio': ('Son', 'Sound'), 'animation': ('Animations', 'Animations')}
 FRENCH = {
     'pages.menu': 'Notre menu principal, options, chargement, pause et fin de manche, à la place de ceux du mod',
     'pages.options': 'Un bouton dans le menu du mod, qui ouvre nos options',
@@ -17,6 +18,8 @@ FRENCH = {
     'pages.arrange': 'Le joueur dispose les pages à son goût : place, taille, blocs masqués',
     'hud.squadList': "L'escouade au bord de l'écran, les blessés en premier",
     'hud.downScreen': 'À terre : le temps qui reste à un infirmier, et comment abandonner',
+    'audio.mix': "Notre mixage du son : obstacles, ambiances et volume des messages radio, sur un serveur compatible",
+    'animation.bodyStride': "Les jambes vues par le joueur suivent les clips et les vitesses du mod ; sans effet tant que le moteur est livré sans le corps à la première personne",
     'hud.sharpIcons': 'Les petites icônes de la carte ont des bords nets sur tous les écrans, sans toucher aux fichiers',
     'hud.healthLoss': 'Sur la barre de vie, ce qui vient de partir',
     'hud.turnToContact': "Une touche tourne l'arme du poste vers le contact du radar que l'on regarde, à sa vitesse et sans tirer",

@@ -130,6 +130,10 @@ openbf2.image.presets 1
 rem the grass of a level grows here and there, and not in the rows of the original game
 openbf2.image.grass 1
 
+rem ---- Animations
+rem use the movement clips and speeds of the mod for the legs in first person. Nothing happens in an engine that was built without the body in first person
+openbf2.animation.bodyStride 0
+
 rem What the presets make of a setting in this mod: Original, Low, Medium, High and Ultra. Take away the rem to try it
 rem openbf2.options.presets shadows.size 1024 1024 2048 2048 4096
 
