@@ -18,7 +18,7 @@ It uses the orders, the requests, the assets and the votes of the game, by the s
 - **Installations**: their state; a click tells the bots to repair that one first, or to take back the flag that it was lost with. While he is dead or has not come in yet, the page says that and not that he is too far away.
 - **Map, Plan, Cameras** are three views of the same page. The third has the picture of [the camera](cameras.md) of one man, on his helmet or on his vehicle, what is heard there, and beside it
   [what he has done in this round](records.md). An order or an asset that is armed goes to the place that one clicks in the picture.
-- **The map** is that of the other pages with his side on it, everything that moves gliding from one look of the page to the next, the enemies that the game would mark now, the squads by number, the requests and the drone with its circle.
+- **The map** is that of the other pages with his side on it, everything that moves gliding from one look of the page to the next, the enemies that the game would mark now, the squads by number, the requests and the drone with its circle. A thin circle around a vehicle of his side with somebody in it is as far as the radar of that vehicle reaches (`ObjectTemplate.Ability.radarRadius`); whom it sees is for its crew, as in the original game.
 
 ### The right button
 

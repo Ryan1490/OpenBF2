@@ -28,6 +28,8 @@
 #include "../../Game/Kits/SpawnCamera.h"
 #include "../../Game/Main/ViewNow.h"
 #include "../../Game/Objects/GameLogicComp/AbilityRadar.h"
+#include "../../Game/Objects/GameLogicComp/IAbilityGLComp.h"
+#include "../../Game/Objects/ObjectLayoutAccess.h"
 #include "../../Game/Objects/IObject.h"
 #include "../../Game/Objects/IObjectTemplate.h"
 #include "../../Game/Objects/IPlayer.h"
@@ -50,6 +52,7 @@
 #include <cstdlib>
 #include <list>
 #include <map>
+#include <set>
 
 namespace dice {
 namespace hfe {
@@ -648,6 +651,34 @@ void ridesNow(std::vector<modernmenu::CommandRide>& rides, const spawning::Help&
     }
 }
 
+// The vehicles of his side that have a radar and somebody in them: how far it reaches. Whom it sees is for its crew, as in the original game.
+static void vehicleRadars(std::vector<modernmenu::CardRing>& rings)
+{
+    world::IPlayer* const player = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
+    if (!player || !gameLogic)
+        return;
+    const std::list<world::IPlayer*>& mates = world::playerManager->getPlayers(player->getTeam());
+    std::set<unsigned int> told;
+    for (std::list<world::IPlayer*>::const_iterator it = mates.begin(); it != mates.end(); ++it)
+    {
+        world::IObject* const seat = *it && (*it)->getIsAlive() ? (*it)->getVehicle() : 0;
+        world::IObject* const vehicle = seat ? world::getRootParent(seat) : 0;
+        if (!vehicle || seat == (*it)->getDefaultVehicle() || told.count(vehicle->getObjectId()))
+            continue;
+        world::IAbilityGLComp* const ability = static_cast<world::IAbilityGLComp*>(world::object_detail::LayoutAccess::abilityGLComponent(vehicle));
+        if (!ability || ability->getGLInfo()->radarRadius <= 0)
+            continue;
+        told.insert(vehicle->getObjectId());
+        modernmenu::CardRing ring;
+        ring.x = vehicle->getAbsolutePosition().x;
+        ring.z = vehicle->getAbsolutePosition().z;
+        ring.metres = ability->getGLInfo()->radarRadius;
+        ring.tone = "radar";
+        ring.key = std::to_string(vehicle->getObjectId());
+        rings.push_back(ring);
+    }
+}
+
 // What is in the air over a place for his side, or against him: the same for the map of a commander and for those of his men. The server tells each what he may know.
 void airNow(std::vector<modernmenu::CardRing>& rings)
 {
@@ -684,6 +715,7 @@ void airNow(std::vector<modernmenu::CardRing>& rings)
         ring.key = std::to_string(land.group);
         rings.push_back(ring);
     }
+    vehicleRadars(rings);
     Vec3 drone = { 0.0f, 0.0f, 0.0f };
     float metres = 0.0f, left = 0.0f;
     if (!goes && hudManager->droneNow(drone, metres, left))

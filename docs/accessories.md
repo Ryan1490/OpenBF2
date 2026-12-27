@@ -171,7 +171,8 @@ that of a file on the mesh, with as much of its folder as one likes; the second 
 not there is told in the renderer's log, and the weapon stays as it is.
 
 Without one the weapon looks as it always did. That can be a camouflage as well: with `texturemanager.customTextureSuffix Forest` in a level, the game loads
-`usrif_scarh_c_forest.dds` wherever there is one. These files are the same ones: a mod that has them for its levels can offer them all.
+`usrif_scarh_c_forest.dds` wherever there is one. These files are the same ones: a mod that has them for its levels can offer them all. With a colour that he has chosen,
+the parts of the weapon for which it has no file are as they were made, and not in the camouflage of the level: a silencer without a file for the night is black, not green.
 
 ## The mesh of an accessory
 

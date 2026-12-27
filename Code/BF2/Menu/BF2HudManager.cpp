@@ -1311,16 +1311,19 @@ void BF2HudManager::getString(meme::Data* data, std::string& out)
 std::wstring BF2HudManager::getLocalizedString(std::string key)
 {
     std::wstring localized = static_cast<io::ILexicon*>(io::lexicon)->getString(key);
-    if (!localized.empty() && hudManager)
-        return localized;
-    if (hudManager && mapinfo::isFlagKey(key)) {        // [CHOSEN, not recovered] docs/retail-fixes.md, "A flag without a text is called by its key"
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A flag without a text is called by its key". The lexicon answers with the key where it has no text.
+    if (hudManager && mapinfo::isFlagKey(key) && (localized.empty() || localized == hfe::toWideString(key))) {
         std::wstring found;
         const std::string told = mapinfo::flagName(key, [&found](const std::string& one, const std::string& otherwise) {
             found = static_cast<io::ILexicon*>(io::lexicon)->getString(one);
+            if (found == hfe::toWideString(one))
+                found.clear();
             return found.empty() ? otherwise : std::string("-");
         });
         return found.empty() ? hfe::toWideString(told) : found;
     }
+    if (!localized.empty() && hudManager)
+        return localized;
     return hfe::toWideString(key);
 }
 

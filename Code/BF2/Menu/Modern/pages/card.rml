@@ -84,7 +84,7 @@
 					<div class="markRing" data-if="one.ringed" data-style-left="one.ringLeft" data-style-top="one.ringTop" data-style-width="one.wide" data-style-height="one.wide"></div>
 					<div class="markPlace" data-style-left="one.left" data-style-top="one.top"><div class="markIcon" data-style-decorator="one.icon"></div><div class="markLabel" data-if="one.label != ''">{{one.label}}</div></div>
 				</div>
-				<div class="cardAir" data-for="one : cardRings" data-class-limit="one.limit" data-class-jam="one.jam" data-class-foe="one.foe" data-class-drone="one.drone" data-class-fire="one.fire" data-class-land="one.land" data-class-ship="one.ship" data-class-cone="one.cone" data-class-pulse="one.pulse" data-class-steady="one.steady" data-class-gone="one.gone" data-style-width="one.wide" data-style-height="one.high">
+				<div class="cardAir" data-for="one : cardRings" data-class-limit="one.limit" data-class-jam="one.jam" data-class-foe="one.foe" data-class-drone="one.drone" data-class-radar="one.radar" data-class-fire="one.fire" data-class-land="one.land" data-class-ship="one.ship" data-class-cone="one.cone" data-class-pulse="one.pulse" data-class-steady="one.steady" data-class-gone="one.gone" data-style-width="one.wide" data-style-height="one.high">
 					<div class="airBody"></div><waves class="airWaves"></waves><nose data-if="one.cone"></nose><div class="airPulse" data-if="one.pulse"></div><div class="airBeam"></div>
 					<div class="cardAirTold" data-if="one.label != ''"><div class="airPill"><div class="airIcon" data-style-decorator="one.icon"></div><div>{{one.label}}</div></div></div>
 				</div>

@@ -164,6 +164,11 @@ struct MipClassRecord
 
 static_assert(sizeof(MipClassRecord) == 8, "the constructor strides this array by 8");
 
+// [CHOSEN, not recovered] docs/accessories.md, "Other colours". What asks for the file itself says so in front of the name, and the texture is kept under that name with the
+// second word behind it.
+const char kPlainTexture[] = "@@PLAIN@@";
+const char kPlainEnd[] = "@plain";
+
 } // anonymous namespace
 
 // Reference-counted texture cache and device-loss listener.
@@ -1099,9 +1104,16 @@ EngineTexture* TextureManager::getTexture(const std::string& nameIn)
         }
     }
 
+    // [CHOSEN, not recovered] docs/accessories.md, "Other colours": the file itself, also where the level has another one for it, under a name of its own.
+    const bool plain = name.compare(0, sizeof kPlainTexture - 1, kPlainTexture) == 0;
+    if (plain)
+        name.erase(0, sizeof kPlainTexture - 1);
+
     std::string key;
     pathStripExtension(key, name);                         // sub_100753D0 (separators + strip)
     pathToLower(key);
+    if (plain)
+        key += kPlainEnd;
 
     TextureCache::const_iterator hit = m_textures.find(key);
     if (hit != m_textures.end())
@@ -1111,10 +1123,10 @@ EngineTexture* TextureManager::getTexture(const std::string& nameIn)
         return cached;
     }
 
-    std::string loadName(key);
+    std::string loadName(plain ? key.substr(0, key.size() - (sizeof kPlainEnd - 1)) : key);
     bool usedSuffix = false;
 
-    if (!m_fileSuffix.empty())                             // the +0xD0 _Mysize test
+    if (!m_fileSuffix.empty() && !plain)                   // the +0xD0 _Mysize test
     {
         std::string probe;
         pathStripExtension(probe, name);
@@ -1270,6 +1282,9 @@ bool TextureManager::reupload(const std::string& name, EngineTexture* tex)
 
 std::string TextureManager::sourceName(const std::string& name, const EngineTexture* tex) const
 {
+    const std::size_t plain = name.size() < sizeof kPlainEnd - 1 ? std::string::npos : name.size() - (sizeof kPlainEnd - 1);
+    if (plain != std::string::npos && name.compare(plain, std::string::npos, kPlainEnd) == 0)
+        return name.substr(0, plain);
     if (!tex->usedSuffixedFile || m_fileSuffix.empty())
         return name;
     std::string base;
@@ -1377,6 +1392,8 @@ void TextureManager::refreshFileSuffix()
         if (!texture)
             continue;
         const std::string name(node->first.c_str());
+        if (name.size() > sizeof kPlainEnd - 1 && name.compare(name.size() - (sizeof kPlainEnd - 1), std::string::npos, kPlainEnd) == 0)
+            continue;                                      // it goes by no level
         TextureManager* const published = static_cast<TextureManager*>(g_textureManager);
         if (!m_fileSuffix.empty())
         {

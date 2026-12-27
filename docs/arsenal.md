@@ -41,6 +41,11 @@ goes the same way as on the first tab, and the server checks it ([the kits](kits
 The tab is there with `openbf2.pages.arsenal 1`, [a line of the mod](mod-functions.md). The page can be replaced or styled as any other ([the pages](pages.md)). Nothing has to be written for a new weapon: it is
 read out of its own templates.
 
+A weapon that the mod has with a sight or a silencer from the start (`WeaponTemplate.variant`) is shown with both of them on it, and keeps them when he gives it other colours.
+
+**To look at all of them:** start the game with `OPENBF2_ARSENAL_TOUR=3` in its environment and open the tab. The page goes by itself through every weapon of that place of the kit, bare and
+in each of its colours, for three seconds each, and the error stream says which one it is.
+
 | Setting | Values | |
 |---|---|---|
 | `arsenal.back` | `soft`, `clear`, `dark` | What lies behind the weapon: the game out of focus, as it is, or a dark ground |

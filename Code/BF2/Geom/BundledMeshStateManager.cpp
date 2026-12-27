@@ -323,6 +323,19 @@ BundledMeshState* BundledMeshStateManager::painted(const BundledMeshState& own, 
             addTextureReference(before);
         }
     }
+    // What these colours have no file for is as the weapon was made, not in those of the level (texturemanager.customTextureSuffix).
+    for (std::size_t i = 0; changed && i < own.m_textures.size(); ++i)
+    {
+        dx9rend::EngineTexture* const before = own.m_textures[i];
+        if (!before || temp.m_textures[i] != before || !before->usedSuffixedFile)
+            continue;
+        std::string name = dx9rend::textureManagerKeyOf(before);
+        std::replace(name.begin(), name.end(), '\\', '/');
+        if (!::renddx9abi::engineFileExists(name + ".dds"))
+            continue;
+        dx9rend::textureReleaseRef(temp.m_textures[i]);
+        temp.m_textures[i] = static_cast<dx9rend::EngineTexture*>(dx9rend::textureManagerGetTexture("@@PLAIN@@" + name + ".dds"));
+    }
     dx9rend::textureManagerSwapDefaultMipClass(mips);
     if (!changed)
         return 0;

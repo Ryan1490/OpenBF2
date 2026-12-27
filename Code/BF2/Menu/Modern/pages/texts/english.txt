@@ -1936,6 +1936,7 @@ spawn.byUse | #1 of #2 killed with this weapon
 spawn.locked | Not unlocked yet
 spawn.heavy | Too heavy
 fit.none | Nothing
+fit.none.camo | The map's
 fit.optic | SIGHT
 fit.barrel | BARREL
 fit.under | UNDER THE BARREL

@@ -41,6 +41,7 @@ std::vector<modernmenu::CardPerson> people(const Help& help);        // his side
 float groundAt(float x, float z);
 std::string plainName(const std::string& item);                                         // "usrif_m4" is "M4": better than no name
 modernmenu::ArsenalThing stands(int slot);              // what he has in that place of his kit now, with what is on it
+modernmenu::ArsenalThing asItComes(int slot, const std::string& item);       // a weapon that he does not have, with what the mod has put on it
 modernmenu::ArsenalThing pressed(const modernmenu::ArsenalThing& thing, const std::string& fit);    // that goes on it, or off
 std::vector<modernmenu::SpawnFit> fits(const modernmenu::ArsenalThing& thing);
 const world::IObjectTemplate* templateOf(const modernmenu::ArsenalThing& thing);

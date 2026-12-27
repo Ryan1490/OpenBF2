@@ -1,5 +1,4 @@
 // The icons of the map made larger, GeomMisc/MenuRend/SharpIcons.h. No engine. With a file of raw ARGB dots, its width and its height it writes the larger one beside it.
-#include <string>
 #include "../BF2/GeomMisc/MenuRend/SharpIcons.h"
 #include <cstdio>
 #include <cstdlib>

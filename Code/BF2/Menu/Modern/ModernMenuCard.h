@@ -87,7 +87,7 @@ struct ShownPerson                          // on the page of his squad: where t
 };
 
 // limit: a line alone; foe: what the enemy jams, about there; drone: it looks, and its beam goes round; fire: shells fall there; gone: it fades away
-struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none"; bool limit = false, jam = false, foe = false, drone = false, fire = false, land = false, ship = false, gone = false, cone = false, pulse = false, steady = false; };
+struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none"; bool limit = false, jam = false, foe = false, drone = false, radar = false, fire = false, land = false, ship = false, gone = false, cone = false, pulse = false, steady = false; };
 
 struct ShownWay { Rml::String path, left, top, label, colour = "#bfe0ff"; int step = 0; bool faint = false, thin = false, lit = false, air = false, never = false, plan = true, marked = false; };      // left, top: of the label, in its middle
 

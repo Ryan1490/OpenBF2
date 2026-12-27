@@ -1446,6 +1446,15 @@ modernmenu::ArsenalThing stands(int slot)
     return thing;
 }
 
+modernmenu::ArsenalThing asItComes(int slot, const std::string& item)
+{
+    modernmenu::ArsenalThing thing;
+    thing.slot = slot;
+    thing.item = item;
+    thing.with = kits::worn(kits::rack(), item, std::vector<std::string>());
+    return thing;
+}
+
 std::vector<modernmenu::SpawnFit> fits(const modernmenu::ArsenalThing& thing)
 {
     const kits::Choice here = { thing.slot, thing.item, kits::choiceFor(kits::rack(), thing.item, thing.with) };
@@ -1495,7 +1504,9 @@ const world::IObjectTemplate* templateOf(const modernmenu::ArsenalThing& thing)
     const std::string other = otherOf(thing);
     if (!other.empty())
         return kits::templateOf(other);
-    const world::IObjectTemplate* const made = thing.item.empty() || thing.with.empty() ? 0 : kits::variantOf(thing.item, thing.with);
+    // `with` is what is on it. For a weapon that the mod has with a sight from the start, nothing on it is another weapon than that one.
+    const std::vector<std::string> choice = thing.item.empty() ? std::vector<std::string>() : kits::choiceFor(kits::rack(), thing.item, thing.with);
+    const world::IObjectTemplate* const made = choice.empty() ? 0 : kits::variantOf(thing.item, choice);
     return made ? made : thing.item.empty() ? 0 : kits::templateOf(thing.item);
 }
 

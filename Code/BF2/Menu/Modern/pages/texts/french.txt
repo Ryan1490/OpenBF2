@@ -1936,6 +1936,7 @@ spawn.open | Ouvrir
 spawn.openSure | Confirmer ?
 spawn.heavy | Trop lourd
 fit.none | Rien
+fit.none.camo | Celui de la carte
 fit.optic | VISEUR
 fit.barrel | CANON
 fit.under | SOUS LE CANON

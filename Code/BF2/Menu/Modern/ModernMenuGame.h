@@ -817,6 +817,7 @@ public:
     // ---- the weapons of his kit, beside that one: Page::Arsenal, docs/arsenal.md
     virtual bool arsenalPage() { return false; }
     virtual ArsenalThing arsenalHas(int) { return ArsenalThing(); }                             // what he has in that place now, with what is on it
+    virtual ArsenalThing arsenalAs(int slot, const std::string& item) { ArsenalThing thing; thing.slot = slot; thing.item = item; return thing; }     // a weapon as it comes, with what is on it then
     virtual ArsenalSheet arsenalSheet(const ArsenalThing&) { return ArsenalSheet(); }
     virtual ArsenalThing arsenalPressed(const ArsenalThing& thing, const std::string&) { return thing; }        // SpawnFit::id: it goes on, or off
     virtual void arsenalTakes(const ArsenalThing&) {}

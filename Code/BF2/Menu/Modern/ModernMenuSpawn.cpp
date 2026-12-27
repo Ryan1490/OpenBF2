@@ -466,7 +466,7 @@ void Spawn::fillItems()
             if (fits.empty() || fits.back().type != type)
             {
                 fits.push_back({ type, {} });
-                fits.back().fits.push_back({ "", worded("fit.none", "-"), true });
+                fits.back().fits.push_back({ "", worded("fit.none." + fit.type, worded("fit.none", "-")), true });
             }
             fits.back().fits.push_back({ fit.id, worded("fit.is." + fit.id, fit.name) + (fit.why.empty() ? std::string() : " \xC2\xB7 " + (fit.why[0] == '\x1f' ? spoken(m_text, fit.why) : m_text(opening(fit.opens, fit.why)))), fit.chosen, !fit.why.empty(), fit.opens });
             fits.back().fits.front().chosen = fits.back().fits.front().chosen && !fit.chosen;

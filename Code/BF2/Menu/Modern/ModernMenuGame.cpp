@@ -733,6 +733,7 @@ public:
     }
     bool arsenalPage() override { return arming::offered(); }
     modernmenu::ArsenalThing arsenalHas(int slot) override { return spawning::stands(slot); }
+    modernmenu::ArsenalThing arsenalAs(int slot, const std::string& item) override { return spawning::asItComes(slot, item); }
     modernmenu::ArsenalSheet arsenalSheet(const modernmenu::ArsenalThing& thing) override { return arming::sheet(thing, help()); }
     modernmenu::ArsenalThing arsenalPressed(const modernmenu::ArsenalThing& thing, const std::string& fit) override { return spawning::pressed(thing, fit); }
     void arsenalTakes(const modernmenu::ArsenalThing& thing) override { spawning::equip(thing); }

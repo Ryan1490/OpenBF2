@@ -153,11 +153,7 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
         const std::string& item = here->items[at].id;
         ArsenalThing next = m_held;             // back to his own, with what is on it
         if (item != m_held.item)
-        {
-            next = ArsenalThing();
-            next.slot = m_slot;
-            next.item = item;
-        }
+            next = m_game.arsenalAs(m_slot, item);
         m_tried = next;
         m_overArm.clear();
         m_next = 0.0;
@@ -262,9 +258,7 @@ ArsenalThing ArsenalPage::over() const
         return m_game.arsenalPressed(m_tried, m_overPart);
     if (m_overArm.empty() || m_overArm == m_tried.item)
         return thing;
-    thing.slot = m_slot;
-    thing.item = m_overArm;
-    return m_overArm == m_held.item ? m_held : thing;
+    return m_overArm == m_held.item ? m_held : m_game.arsenalAs(m_slot, m_overArm);
 }
 
 void ArsenalPage::open(int slot)
@@ -404,7 +398,8 @@ void ArsenalPage::fillParts()
         if (type == all.end())
         {
             ShownPart none;
-            none.name = m_text("fit.none");
+            const std::string own = "fit.none." + fit.type, bare = m_text(own);        // without a colour of its own a weapon has that of the level
+            none.name = bare == own ? m_text("fit.none") : bare;
             none.chosen = true;
             type = all.insert(all.end(), ShownParts{ fit.type, { none } });
         }
@@ -641,9 +636,7 @@ void ArsenalPage::tour(double now)
     const std::string next = m_tourLeft.front();
     m_tourLeft.erase(m_tourLeft.begin());
     const std::size_t gap = next.find(' ');
-    m_tried = ArsenalThing();
-    m_tried.slot = m_slot;
-    m_tried.item = next.substr(0, gap);
+    m_tried = m_game.arsenalAs(m_slot, next.substr(0, gap));
     if (gap != std::string::npos)
         m_tried = m_game.arsenalPressed(m_tried, next.substr(gap + 1));
     else

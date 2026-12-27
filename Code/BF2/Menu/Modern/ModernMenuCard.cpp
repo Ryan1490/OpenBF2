@@ -191,6 +191,7 @@ void Card::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("jam", &ShownRing::jam);
         one.RegisterMember("foe", &ShownRing::foe);
         one.RegisterMember("drone", &ShownRing::drone);
+        one.RegisterMember("radar", &ShownRing::radar);
         one.RegisterMember("fire", &ShownRing::fire);
         one.RegisterMember("cone", &ShownRing::cone);
         one.RegisterMember("pulse", &ShownRing::pulse);
@@ -1591,13 +1592,14 @@ void Card::rings(const std::vector<CardRing>& rings)
             one.jam = ring.tone == "jam";
             one.foe = ring.tone == "foe";
             one.drone = ring.tone == "drone";
+            one.radar = ring.tone == "radar";
             one.fire = ring.tone == "fire";
             one.land = ring.tone == "land";
             one.ship = ring.tone == "ship";
             one.cone = one.drone && ring.what == "cone";
             one.pulse = one.drone && ring.what == "pulse";
             one.steady = one.drone && ring.what == "steady";
-            if (!one.limit)
+            if (!one.limit && !one.radar)
                 one.icon = image(std::string("images/order_") + (one.foe ? "jam" : one.fire ? "artillery" : ring.tone) + ".png", "contain");
             now.push_back(one);
             gone.push_back(-1.0);
@@ -1679,6 +1681,8 @@ void Card::air(const std::vector<CardRing>& all, const std::vector<CardWay>& mor
     std::vector<CardWay> lines = more;
     for (CardRing ring : all)
     {
+        if (ring.tone == "radar" && shows(Air))
+            seen.push_back(ring);
         if (ring.tone != "drone" && ring.tone != "jam" && ring.tone != "land")
             continue;
         if (shows(Ways))
