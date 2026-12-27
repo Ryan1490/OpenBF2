@@ -293,6 +293,7 @@ public:
     void         setTest2Value(float value) { m_test2 = value; }
     float        viewDistanceFade() const { return m_viewDistanceFade; }
     void         setViewDistanceFadeField(float value) { m_viewDistanceFade = value; }
+    void         growAgain();           // [CHOSEN, not recovered] the cells that are there are made anew: GrassScatter.h
 
 private:
     UndergrowthSystem(const UndergrowthSystem&);

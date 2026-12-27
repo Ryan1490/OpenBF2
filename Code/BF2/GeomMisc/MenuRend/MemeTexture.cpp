@@ -22,6 +22,8 @@
 #include "../../RendDX9/Texture.h"                    // EngineTexture, textureDims, textureAddRef
 #include "../../RendDX9/TextureAtlas/TextureAtlas.h"  // TextureAtlasEntry
 #include "../FontSystem/HiDpiFontTexture.h"
+#include "SharpIcons.h"
+#include "SharpIconsTexture.h"
 #include <algorithm>
 #include <cmath>
 #if !defined(_MSC_VER) || !defined(_M_IX86)
@@ -149,6 +151,8 @@ private:
     std::string m_hidpiFontPath;
     dx9rend::EngineTexture* m_hidpiFontAtlas = nullptr;
     int m_hidpiFontScale = 0;
+    void sharpen(const std::string& path, float left, float top);
+    dx9rend::EngineTexture* m_sharpIcon = nullptr;      // [CHOSEN, not recovered] openbf2.hud.sharpIcons: in place of m_texture
 };
 
 
@@ -510,7 +514,10 @@ void MemeTexture::setTexture(const char* name, const char* prefix, int flags)
             m_pixelHeight  = static_cast<int>(static_cast<double>(m_pageHeight) * m_uvHeight);
 
             if (rec->page)                                      // the shipped `if (v11[4]) return`
+            {
+                sharpen(full, m_uOffset, m_vOffset);
                 return;
+            }
         }
     }
 
@@ -537,6 +544,26 @@ void MemeTexture::setTexture(const char* name, const char* prefix, int flags)
     ::renddx9abi::logf("Meme::Texture::setTexture(\"%s%s\"): loader path -> 0x%p %dx%d",
                        prefix, name, m_texture, m_pixelWidth, m_pixelHeight);
     configureHiDpiFont(full);
+    sharpen(full, 0.0f, 0.0f);
+}
+
+// [CHOSEN, not recovered] docs/mod-functions.md, openbf2.hud.sharpIcons. The HUD goes on counting with the dots that the file has: only what is drawn is finer.
+void MemeTexture::sharpen(const std::string& path, float left, float top)
+{
+    if (!sharpicons::on() || !m_texture)
+        return;
+    std::string plain;
+    dx9rend::pathStripExtension(plain, path);
+    std::replace(plain.begin(), plain.end(), '\\', '/');
+    dx9rend::pathToLower(plain);
+    if (!sharpicons::isMapIcon(plain))
+        return;
+    m_sharpIcon = sharpicons::sharpened(static_cast<dx9rend::EngineTexture*>(m_texture), static_cast<int>(left * m_pageWidth + 0.5f), static_cast<int>(top * m_pageHeight + 0.5f),
+                                        m_pixelWidth, m_pixelHeight);
+    if (!m_sharpIcon)
+        return;
+    m_uOffset = m_vOffset = 0.0f;               // it has a texture of its own now, also where it was a part of a larger one
+    m_uvWidth = m_uvHeight = m_uvWidthCopy = m_uvHeightCopy = 1.0f;
 }
 
 // [CHOSEN, not recovered] Rebuild the font pages used by HudElementsSpawn.con
@@ -594,6 +621,9 @@ void MemeTexture::refreshHiDpiFont()
 
 void MemeTexture::clearHiDpiFont()
 {
+    if (m_sharpIcon)
+        dx9rend::textureReleaseRef(m_sharpIcon);
+    m_sharpIcon = nullptr;
     if (m_hidpiFontPath.empty())
         return;
     hidpiRemovePending(this);
@@ -604,6 +634,8 @@ void MemeTexture::clearHiDpiFont()
 
 void* MemeTexture::engineTexture() const
 {
+    if (m_sharpIcon)
+        return m_sharpIcon;
     if (m_hidpiFontAtlas)
         return m_hidpiFontAtlas;
     return m_texture;
@@ -611,6 +643,8 @@ void* MemeTexture::engineTexture() const
 
 int MemeTexture::getPageWidth() const
 {
+    if (m_sharpIcon)
+        return static_cast<int>(dx9rend::textureDims(m_sharpIcon)[0]);
     if (m_hidpiFontAtlas)
         return static_cast<int>(dx9rend::textureDims(m_hidpiFontAtlas)[0]);
     return m_pageWidth;
@@ -618,6 +652,8 @@ int MemeTexture::getPageWidth() const
 
 int MemeTexture::getPageHeight() const
 {
+    if (m_sharpIcon)
+        return static_cast<int>(dx9rend::textureDims(m_sharpIcon)[1]);
     if (m_hidpiFontAtlas)
         return static_cast<int>(dx9rend::textureDims(m_hidpiFontAtlas)[1]);
     return m_pageHeight;

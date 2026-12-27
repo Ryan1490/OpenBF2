@@ -3718,3 +3718,14 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Client and server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Game/GameLogic/GameLogic.cpp`
+
+### A flag without a text is called by its key
+
+- **Retail:** A flag has the key of a text for its name, `CPNAME_DP_SP32_crane`. Where no file of the game has that text, the key itself stands on the map of the HUD and in the
+  messages about the flag (`BF2HudManager::getLocalizedString`, `0x0074EF30`). The layouts for a match against bots often ask for one that is not there.
+- **OpenBF2:** The same flag in another layout of the level has the text most of the time, `CPNAME_DP_32_crane`: that one is taken. Without any, the part of the key that is its
+  own, "Crane". The pages of the menu have done so before (`Game/FlagWords.cpp`).
+- **Seen:** Dalian Plant of `Aix_Extended`, `gpm_coop` with 32 players: the key lay over the whole small map.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Menu/BF2HudManager.cpp`, `Code/BF2/Game/FlagWords.cpp`

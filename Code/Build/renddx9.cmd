@@ -337,6 +337,7 @@ set SOURCES2=^
  "%BF2%\GeomMisc\EditorSpline.cpp" ^
  "%BF2%\GeomMisc\MenuRend\HudScreens.cpp" ^
  "%BF2%\GeomMisc\MenuRend\MemeTexture.cpp" ^
+ "%BF2%\GeomMisc\MenuRend\SharpIcons.cpp" ^
  "%BF2%\GeomMisc\MenuRend\FSMoviePlayer.cpp" ^
  "%BF2%\GeomMisc\MenuRend\Video.cpp" ^
  "%BF2%\GeomMisc\MenuRend\QuadDrawer.cpp" ^

@@ -16,8 +16,10 @@
 #include "../IO/Stream/IStream.h"
 #include "../RendMisc/IRenderer.h"
 #include "../Scene/Object/ObjectManager.h"
+#include "Common/OpenBF2Channel.h"
 #include "Functions/FunctionEngine.h"
 #include "IGame.h"
+#include "IGameLogic.h"
 #include "LocalProfileManager.h"
 #include "Main/BF2ClientSeams.h"
 #include "Main/BF2Window.h"
@@ -107,6 +109,14 @@ void writeProperty(const char* target, const std::string& value)
         return;
     std::string argument = value;
     object->execute(&argument, 1);
+}
+
+// What the mod says of the picture itself. On a server that does not know of us the grass stands where everybody there sees it.
+void tellRenderer()
+{
+    writeProperty("openbf2.renderer.sharpIcons", functions::on(functions::HudSharpIcons) ? "1" : "0");
+    const bool guest = gameLogic && !gameLogic->isServer();
+    writeProperty("undergrowth.scatter", functions::on(functions::ImageGrass) && (!guest || openbf2_channel::clientServerProtocolVersion()) ? "1" : "0");
 }
 
 // ---- the video record ----------------------------------------------------------------------------------
@@ -726,6 +736,7 @@ void modIsRead()
         s.fromMod[i] = !sameValue(s.base[i], s.defaults[i]);
     }
     s.conditions.presets = functions::on(functions::ImagePresets);
+    tellRenderer();
     if (s.active)
         applyProperties();
 }
@@ -751,6 +762,7 @@ void modScriptsEnd()
 
 void levelLoaded()
 {
+    tellRenderer();
     State& s = state();
     if (!s.active)
         return;

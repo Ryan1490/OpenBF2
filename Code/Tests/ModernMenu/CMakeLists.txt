@@ -25,7 +25,7 @@ add_executable(page_picture page_picture.cpp ../../BF2/RendDX9/SoftBackground.cp
     "${BF2_ROOT}/Game/Arsenal/WeaponFacts.cpp"
     "${BF2_ROOT}/Game/Orders/BattlePlan.cpp" "${BF2_ROOT}/Game/Orders/OrderWheel.cpp"
     "${BF2_ROOT}/Game/Career/Career.cpp" "${BF2_ROOT}/Game/Career/Awards.cpp"
-    "${BF2_ROOT}/Menu/Modern/ModernMenuCards.cpp" "${BF2_ROOT}/Game/Pages/PageBook.cpp" "${BF2_ROOT}/Game/Pages/PageContents.cpp" "${BF2_ROOT}/Game/Pages/PageLayout.cpp" "${BF2_ROOT}/Game/Pages/PageSheets.cpp")
+    "${BF2_ROOT}/Menu/Modern/ModernMenuCards.cpp" "${BF2_ROOT}/Game/FlagWords.cpp" "${BF2_ROOT}/Game/Pages/PageBook.cpp" "${BF2_ROOT}/Game/Pages/PageContents.cpp" "${BF2_ROOT}/Game/Pages/PageLayout.cpp" "${BF2_ROOT}/Game/Pages/PageSheets.cpp")
 target_compile_features(page_picture PRIVATE cxx_std_14)
 target_compile_definitions(page_picture PRIVATE _ITERATOR_DEBUG_LEVEL=0 _CRT_SECURE_NO_WARNINGS)
 target_compile_options(page_picture PRIVATE /EHsc)

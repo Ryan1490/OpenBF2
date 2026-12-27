@@ -9,6 +9,7 @@
 #include "../Core/ConsoleObjects.h"
 #include "../../RendDX9Abi/PluginEntry.h"
 #include "SunShadows.h"
+#include "../GeomMisc/MenuRend/SharpIcons.h"
 
 namespace dice {
 namespace hfe {
@@ -36,6 +37,8 @@ BF2_CONSOLE_OBJECT("openbf2", 1, 0)
 // 1: the whole level casts shadows; 0: moving objects alone, as in the retail game, and the lightmaps.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.enabled", bool, true, sunshadows::settings().enabled, setEnabled,
                               kSunShadowsConsoleTag)
+// The small icons of the map in the HUD are made larger with clean edges when they are read. The game sets it by openbf2.hud.sharpIcons of the mod.
+BF2_CONSOLE_PROPERTY_FN_NAMED("renderer.sharpIcons", bool, true, sharpicons::on(), sharpicons::turn, kSunShadowsConsoleTag)
 // Side of each map in texels: 1024, 2048, 4096 or 8192.
 BF2_CONSOLE_PROPERTY_FN_NAMED("sunShadows.size", int, true, sunshadows::settings().size, setSize,
                               kSunShadowsConsoleTag)

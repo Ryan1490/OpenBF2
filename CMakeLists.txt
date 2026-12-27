@@ -2928,13 +2928,13 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS function_book hud_screen_fit hud_extended hud_strokes hud_model hud_warp hud_record hud_hits map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound camera_book vision_book gun_turn flight_route drop_list)
+foreach(bf2_menu_check IN ITEMS function_book hud_screen_fit hud_extended hud_strokes hud_model hud_warp hud_record hud_hits map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound weather_hush weather_plan grass_scatter sharp_icons camera_book vision_book gun_turn flight_route drop_list)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp"
             "${BF2_ROOT}/Game/Pages/PageBook.cpp" "${BF2_ROOT}/Game/Pages/PageContents.cpp")
     elseif(bf2_menu_check STREQUAL "map_card")
-        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/Modern/ModernMenuCards.cpp" "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp"
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/Modern/ModernMenuCards.cpp" "${BF2_ROOT}/Game/FlagWords.cpp" "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp"
             "${BF2_ROOT}/Game/MapDescription.cpp" "${BF2_ROOT}/Game/MatchRules.cpp" "${BF2_ROOT}/Game/Functions/FunctionBook.cpp" "${BF2_ROOT}/Game/Weather/Weather.cpp"
             "${BF2_ROOT}/Game/Pages/PageBook.cpp" "${BF2_ROOT}/Game/Pages/PageContents.cpp")
     elseif(bf2_menu_check STREQUAL "menu_style")
@@ -2967,6 +2967,8 @@ foreach(bf2_menu_check IN ITEMS function_book hud_screen_fit hud_extended hud_st
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Kits/SpawnViews.cpp" "${BF2_ROOT}/Game/MapViews.cpp")
     elseif(bf2_menu_check STREQUAL "player_career")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Career/Career.cpp")
+    elseif(bf2_menu_check STREQUAL "weather_plan")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Weather/WeatherPlan.cpp")
     elseif(bf2_menu_check STREQUAL "match_record")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Records/Record.cpp")
     elseif(bf2_menu_check STREQUAL "asset_book")

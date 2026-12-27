@@ -27,6 +27,7 @@
 #include "../Core/System.h"
 #include "../Core/Ids.h"
 #include "../Core/EventManager.h"
+#include "../Game/FlagWords.h"
 #include "../Game/HudInformationLayer.h"
 #include "../Game/Main/BF2ClientSeams.h"
 #include "../Game/Main/SplitStep.h"
@@ -1312,6 +1313,14 @@ std::wstring BF2HudManager::getLocalizedString(std::string key)
     std::wstring localized = static_cast<io::ILexicon*>(io::lexicon)->getString(key);
     if (!localized.empty() && hudManager)
         return localized;
+    if (hudManager && mapinfo::isFlagKey(key)) {        // [CHOSEN, not recovered] docs/retail-fixes.md, "A flag without a text is called by its key"
+        std::wstring found;
+        const std::string told = mapinfo::flagName(key, [&found](const std::string& one, const std::string& otherwise) {
+            found = static_cast<io::ILexicon*>(io::lexicon)->getString(one);
+            return found.empty() ? otherwise : std::string("-");
+        });
+        return found.empty() ? hfe::toWideString(told) : found;
+    }
     return hfe::toWideString(key);
 }
 

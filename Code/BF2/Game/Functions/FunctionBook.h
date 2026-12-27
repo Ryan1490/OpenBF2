@@ -28,6 +28,7 @@ namespace functions {
     ONE(HudOrderWheel, "hud.orderWheel", 0, 1, true, "a leader and a commander hold the key of the rose: a wheel of orders opens in its place") \
     ONE(HudRadioList, "hud.radioList", 0, 1, true, "what waits for the answer of a leader or a commander is a list, with a key for yes and one for no") \
     ONE(HudOrderLine, "hud.orderLine", 0, 1, true, "a leader and a commander can write an order: two letters of a squad and of a place") \
+    ONE(HudSharpIcons, "hud.sharpIcons", 0, 1, true, "the small icons of the map are drawn with clean edges on every screen: the files stay as they are") \
     ONE(SpawnPlaceView, "spawn.placeView", 0, 1, true, "behind the page of the spawn, the place where he is going to come in") \
     ONE(SpawnFlyIn, "spawn.flyIn", 0, 1, true, "from there into the soldier, when he comes in") \
     ONE(SpawnWeaponView, "spawn.weaponView", 0, 1, true, "on that page, the thing of the kit that he has pressed stands before him in three dimensions") \
@@ -56,7 +57,8 @@ namespace functions {
     ONE(VisionDarkness, "vision.darkness", 0, 5000, false, "a level is dark: a bot without a device for the night sees no further than so many metres, but for who has a lamp on. In its Init.con") \
     ONE(VisionBodies, "vision.bodies", 0, 1, false, "how warm a soldier is for who sees by warmth (ObjectTemplate.vision.add thermal), unless his template says so itself") \
     ONE(VisionVehicles, "vision.vehicles", 0, 1, false, "the same of a vehicle that has been running, and of a wreck") \
-    ONE(ImagePresets, "image.presets", 0, 1, true, "what OpenBF2 adds to the picture is set by what the computer can do, for a player who has chosen nothing")
+    ONE(ImagePresets, "image.presets", 0, 1, true, "what OpenBF2 adds to the picture is set by what the computer can do, for a player who has chosen nothing") \
+    ONE(ImageGrass, "image.grass", 0, 1, true, "the grass of a level grows here and there, and not in the rows of the original game")
 
 enum Id
 {

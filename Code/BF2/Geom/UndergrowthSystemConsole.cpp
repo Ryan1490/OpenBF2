@@ -6,6 +6,7 @@
 #include "../../RendDX9Abi/PluginAbi.h"
 
 
+#include "GrassScatter.h"
 #include "UndergrowthSystem.h"
 
 #include <string>
@@ -133,6 +134,8 @@ BF2_CONSOLE_PROPERTY_FN(viewDistanceScale, float, undergrowth() != 0,
 BF2_CONSOLE_PROPERTY_FN(viewDistanceFade, float, undergrowth() != 0,
                         undergrowth()->viewDistanceFade(), setViewDistanceFade,
                         kUndergrowthConsoleTag)
+// [CHOSEN, not recovered] undergrowth.scatter 0|1: plants stand here and there, not in rows. The game sets it by openbf2.image.grass of the mod.
+BF2_CONSOLE_PROPERTY_FN(scatter, bool, true, grass::scatters(), grass::setScatters, kUndergrowthConsoleTag)
 
 } // anonymous namespace
 
