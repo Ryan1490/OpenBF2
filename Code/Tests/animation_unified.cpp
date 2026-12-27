@@ -83,6 +83,12 @@ int main() {
                 const auto& src=active && i>=2 && i<28?s.bones[i-2]:original[i];
                 assert(!std::memcmp(&src,&full.joints[i],sizeof(Mat4)));
             }
+            // A hidden weapon piece can be parked outside the character.
+            // It is passed through, never used to solve the arm chain.
+            native[69].m[12]=12.f;
+            assert(full.compose(projected,native,arms,nullptr));
+            assert(full.joints[69].m[12]==12.f);
+            std::memcpy(projected,body,sizeof(body));
             native[69].m[12]=std::numeric_limits<float>::infinity();
             assert(!full.compose(projected,native,arms,nullptr));
             assert(!std::memcmp(projected,body,sizeof(body)));

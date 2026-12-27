@@ -9,6 +9,8 @@ struct FullPose {
     // arm joints, preserve the extra 3P wrist roll and all 1P fingers.
     Mat4 joints[120];
     Mat4 bodySkin[80];
+    int diagnostic=0;
+    float distance=0;
 
     static bool requested() {
         static const char* const flag=std::getenv("BF2_ANIM_FULLBODY");
@@ -44,8 +46,22 @@ struct FullPose {
         if (!body || !live || !ref || body==live || body==ref) return false;
         std::memcpy(joints,live,70*sizeof(Mat4));
         if (gesture) std::memcpy(joints+2,gesture->bones,sizeof(gesture->bones));
-        for (int i=0;i<70;++i) if (!rigid(joints[i])) return false;
-        for (int i=0;i<80;++i) if ((i<14 || i>44) && !rigid(body[i])) return false;
+        diagnostic=0;
+        distance=0;
+        for (int i=0;i<70;++i) {
+            if (rigid(joints[i])) continue;
+            diagnostic=i+1;
+            distance=length(pos(joints[i]));
+            // mesh1..16 are opaque controls. Mod authors can move a hidden
+            // piece out of view. Never use these as IK inputs or modify them.
+            if (i<54) return false;
+            for (float x:joints[i].m) if (!(std::fabs(x)<65536.f)) return false;
+        }
+        for (int i=0;i<80;++i) if ((i<14 || i>44) && !rigid(body[i])) {
+            diagnostic=-1-i;
+            distance=length(pos(body[i]));
+            return false;
+        }
         // join projects the common joints into the body's bind axes. It
         // also derives the attached equipment from the new firing hand.
         if (!join(body,joints,ref,nullptr)) return false;

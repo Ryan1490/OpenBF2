@@ -2098,7 +2098,7 @@ static void connect(const SoldierTemplate* source,const anim::Skeleton* arms,
         static unsigned samples=0;
         if (g.code || samples++%120==0) {
             if (unified::FullPose::requested())
-                std::fprintf(stderr,"BF2_FULL_POSE active=%d pose=%u gesture=%u\n",int(published),view.pose,g.code);
+                std::fprintf(stderr,"BF2_FULL_POSE active=%d pose=%u gesture=%u control=%d distance=%.3f\n",int(published),view.pose,g.code,full.diagnostic,full.distance);
             const float distance=detached?ground::length(ground::sub(
                 ground::pos(support.bones[5]),ground::pos(arms->m_transforms[7]))):0;
             std::fprintf(stderr,"BF2_RADIO_1P joined=%d code=%u t=%.4f w=%.3f tracks=%u arm=%d distance=%.4f\n",
