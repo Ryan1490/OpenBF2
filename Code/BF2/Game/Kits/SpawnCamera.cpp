@@ -437,6 +437,14 @@ float dryAt(float x, float z)
     return land ? (std::max)(static_cast<float>(land->getHeightInWorldCoords(x, z)), static_cast<float>(land->getWaterLevelInWorldCoords(x, z))) : -1.0e6f;
 }
 
+// First `one`, and then `other`: the operator of Mat4 gives back the transposed product, as the original has it.
+Mat4 after(const Mat4& one, const Mat4& other)
+{
+    Mat4 both;
+    both.fullMult(one, other);
+    return both;
+}
+
 // A small camera on the strap of his vest, before his shoulder joint: it looks where his chest does, so his weapon and his hands are in the picture, the edge of his
 // helmet, and never his back. When he goes down it stays where it is fixed: it falls with him, turns over with him and lies there with him.
 bool clipped(int id, world::Soldier& soldier, const Point& stands, const Point& head, const View& eyes, bool down, float step, View& view)
@@ -448,7 +456,7 @@ bool clipped(int id, world::Soldier& soldier, const Point& stands, const Point& 
     if (!bones || !bones->m_transforms || bones->m_boneCount <= kRight)
         return false;
     const Mat4 whole = soldier.getAbsoluteTransformation();
-    const Mat4 chest = bones->m_transforms[kTorso] * whole, joint = bones->m_transforms[left ? kLeft : kRight] * whole;
+    const Mat4 chest = after(bones->m_transforms[kTorso], whole), joint = after(bones->m_transforms[left ? kLeft : kRight], whole);
     const float x = joint.m[12] - stands.x, y = joint.m[13] - stands.y, z = joint.m[14] - stands.z;
     if (!(x * x + y * y + z * z < 6.0f))                    // not drawn yet
         return false;
@@ -482,7 +490,7 @@ bool clipped(int id, world::Soldier& soldier, const Point& stands, const Point& 
         put(s.clip, now);
         Mat4 back;
         back.setInverse(chest);
-        s.fixed = s.clip * back;
+        s.fixed = after(s.clip, back);
         if (!down)
         {
             view = now;
@@ -490,7 +498,7 @@ bool clipped(int id, world::Soldier& soldier, const Point& stands, const Point& 
             return true;
         }
     }
-    Mat4 lies = s.fixed * chest;
+    Mat4 lies = after(s.fixed, chest);
     // What is below his chest: the ground, or the floor that he lies on.
     const mapviews::Met under = mappictures::sight(Point{ chest.m[12], chest.m[13] + 0.3f, chest.m[14] }, Point{ 0.0f, -1.0f, 0.0f }, 3.0f);
     const float floor = (std::max)(dryAt(lies.m[12], lies.m[14]), under.distance < 3.0f ? chest.m[13] + 0.3f - under.distance : -1.0e6f) + 0.13f;
