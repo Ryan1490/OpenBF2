@@ -60,7 +60,11 @@ const Offer& offer(Rule rule)
         { "weatherNext", 0, 0, FirstWeather + weather::KindCount - 1, "openbf2.weather.mode", kMod },
         { "weatherWhen", 10, -99, 1440, "openbf2.weather.mode", kMod },
         { "weatherStays", 5, 0, 1440, "openbf2.weather.mode", kMod },
-        { "weatherAgain", 0, 0, 1, "openbf2.weather.mode", kMod } };
+        { "weatherAgain", 0, 0, 1, "openbf2.weather.mode", kMod },
+        { "shakes", 1, 0, 1, "openbf2.feel.shake", kMod },
+        { "stuns", 1, 0, 1, "openbf2.feel.stun", kMod },
+        { "hitJolts", 1, 0, 1, "openbf2.feel.hits", kMod },
+        { "suppression", 1, 0, 1, "openbf2.feel.suppression", kMod } };
     return offers[rule];
 }
 
@@ -137,7 +141,7 @@ int ofMod(Rule rule, const Defaults& mod)
     case BotGuns: case BotDrones: case BotScans: case BotMen:
         return static_cast<int>(said((std::string("aiSettings.setBrain ") + brainOf(rule)).c_str(), one.standard));
     case Kits: case IdleLeader: case WaitFrom: case Unlocks: case KillerPanel: case DamageNumbers: case Waves: case Plans: case CommandRange:
-    case SquadMarks: case MissileWarning:
+    case SquadMarks: case MissileWarning: case ViewShakes: case Stuns: case HitJolts: case Suppression:
         return static_cast<int>(said(one.line, 0.0));
     default: return one.standard;
     }
@@ -248,6 +252,10 @@ std::vector<Wanted> functionsOf(const Rules& rules)
     add(Kits, KitsMixing, rules[Kits]);
     add(SquadMarks, SquadsMarks, rules[SquadMarks]);
     add(MissileWarning, CombatMissiles, rules[MissileWarning]);
+    add(ViewShakes, FeelShake, rules[ViewShakes]);
+    add(Stuns, FeelStun, rules[Stuns]);
+    add(HitJolts, FeelHits, rules[HitJolts]);
+    add(Suppression, FeelSuppression, rules[Suppression]);
     if (rules.chosen[MateCameras] && rules[MateCameras] == NeverWatching)
         all.push_back({ SquadsCameras, 0.0 });
     if (rules[Realistic])                       // no mark on a hit, no look at anybody

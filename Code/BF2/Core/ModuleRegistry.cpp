@@ -51,6 +51,7 @@ std::list<ConsoleObject*>& spawnSystemConsoleObjects();     // Game/GameLogic/Sp
 namespace weather { std::list<ConsoleObject*>& consoleObjects(); }   // Game/Weather/WeatherConsole.cpp [CHOSEN, not recovered]
 namespace kits { std::list<ConsoleObject*>& consoleObjects(); }   // Game/Kits/KitConsole.cpp [CHOSEN, not recovered]
 namespace cameras { std::list<ConsoleObject*>& consoleObjects(); }      // Game/Cameras/CameraConsole.cpp [CHOSEN, not recovered]
+namespace feel { std::list<ConsoleObject*>& consoleObjects(); }         // Game/Feel/ShakeComponents.cpp [CHOSEN, not recovered]
 namespace vision { std::list<ConsoleObject*>& consoleObjects(); }       // Game/Vision/VisionConsole.cpp [CHOSEN, not recovered]
 namespace command { std::list<ConsoleObject*>& assetConsoleObjects(); } // Game/Command/AssetConsole.cpp [CHOSEN, not recovered]
 namespace functions { std::list<ConsoleObject*>& consoleObjects(); } // Game/Functions/FunctionEngine.cpp [CHOSEN, not recovered]
@@ -187,6 +188,7 @@ std::list<ConsoleObject*>& toolObjectConsoleObjects();      // Scene/Object/Tool
 #include "../AI/AIInterface/Module/BFConsole.h"
 #include "../AI/AIDLL/AI/Main/CommonSingletonServer.h"
 #include "../AI/AIDLL/AI/AIUtils/checkPointer.h"
+#include "../Game/Feel/ShakeComponents.h"   // [CHOSEN, not recovered] docs/camera-shake.md
 
 namespace dice {
 
@@ -818,6 +820,15 @@ void GameLogicCompModule::getSingletonList(std::vector<SingletonRegInfo>&) {}
 BF2_MODULE_IBASE(GameLogicObjTemplBaseModule)
 void GameLogicObjTemplBaseModule::getClassList(std::vector<ClassRegInfo>& out)
 {
+    // [CHOSEN, not recovered] docs/camera-shake.md, docs/stun.md, docs/suppression.md
+    out.push_back(ClassRegInfo{61341u, "dice.hfe.world.TemplateComponent.CameraShakeComp", &world::ClassFactory<feel::CameraShakeCompTemplate>::create});
+    out.push_back(ClassRegInfo{61343u, "dice.hfe.world.TemplateComponent.VehicleShakeComp", &world::ClassFactory<feel::VehicleShakeCompTemplate>::create});
+    out.push_back(ClassRegInfo{61345u, "dice.hfe.world.TemplateComponent.CameraResponseComp", &world::ClassFactory<feel::CameraResponseCompTemplate>::create});
+    out.push_back(ClassRegInfo{61347u, "dice.hfe.world.TemplateComponent.ExplosionStunComp", &world::ClassFactory<feel::ExplosionStunCompTemplate>::create});
+    out.push_back(ClassRegInfo{61349u, "dice.hfe.world.TemplateComponent.DownStateComp", &world::ClassFactory<feel::DownStateCompTemplate>::create});
+    out.push_back(ClassRegInfo{61351u, "dice.hfe.world.TemplateComponent.HitReactionComp", &world::ClassFactory<feel::HitReactionCompTemplate>::create});
+    out.push_back(ClassRegInfo{61301u, "dice.hfe.world.TemplateComponent.ProjectileSuppressionComp", &world::ClassFactory<feel::ProjectileSuppressionCompTemplate>::create});
+    out.push_back(ClassRegInfo{61303u, "dice.hfe.world.TemplateComponent.SuppressionMeterComp", &world::ClassFactory<feel::SuppressionMeterCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_BundleTemplate, "dice.hfe.world.ObjectTemplate.Bundle", &world::ClassFactory<world::BundleTemplate>::create});
     out.push_back(ClassRegInfo{CID_DynamicBundleTemplate, "dice.hfe.world.ObjectTemplate.DynamicBundle", &world::ClassFactory<world::DynamicBundleTemplate>::create});
     out.push_back(ClassRegInfo{CID_CameraTemplate, "dice.hfe.world.ObjectTemplate.Camera", &world::ClassFactory<world::CameraTemplate>::create});
@@ -1026,6 +1037,7 @@ bool ModuleBF2::init()
     consoleObjects()->registerConsoleObjects(combat::consoleObjects());      // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(cameras::consoleObjects());     // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(vision::consoleObjects());      // [CHOSEN, not recovered]
+    consoleObjects()->registerConsoleObjects(feel::consoleObjects());        // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(pages::consoleObjects());        // [CHOSEN, not recovered]
     consoleObjects()->registerConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->registerConsoleObjects(gameConsoleObjects());
@@ -1055,6 +1067,7 @@ bool ModuleBF2::close()
     consoleObjects()->unregisterConsoleObjects(combat::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(cameras::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(vision::consoleObjects());
+    consoleObjects()->unregisterConsoleObjects(feel::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(pages::consoleObjects());
     consoleObjects()->unregisterConsoleObjects(listAt(0x8AD45A8));
     consoleObjects()->unregisterConsoleObjects(gameConsoleObjects());

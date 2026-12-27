@@ -5,7 +5,7 @@ import html, os, re, sys, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOOK = os.path.join(HERE, '..', 'Code', 'BF2', 'Game', 'Functions', 'FunctionBook.h')
 GROUPS = {'pages': ('Pages', 'Pages'), 'hud': ('Pendant la partie', 'During the match'), 'spawn': ('Apparition', 'The spawn'), 'combat': ('Combat', 'Combat'), 'kits': ('Kits', 'Kits'),
-          'squads': ('Escouades', 'Squads'), 'command': ('Commandant', 'The commander'), 'vision': ('Visions', 'Visions'), 'image': ('Image', 'The picture')}
+          'squads': ('Escouades', 'Squads'), 'command': ('Commandant', 'The commander'), 'feel': ('Sensations', 'What is felt'), 'vision': ('Visions', 'Visions'), 'image': ('Image', 'The picture')}
 FRENCH = {
     'pages.menu': 'Notre menu principal, options, chargement, pause et fin de manche, à la place de ceux du mod',
     'pages.options': 'Un bouton dans le menu du mod, qui ouvre nos options',
@@ -42,6 +42,10 @@ FRENCH = {
     'squads.cameras': "La caméra d'un coéquipier, pour qui attend de revenir et pour un chef",
     'squads.records': 'Un chef lit ce que chacun a fait dans la manche, un commandant tout son camp',
     'squads.marks': "Un membre montre quelque chose avec une touche ; son escouade, bots compris, le sait pendant tant de secondes",
+    'feel.shake': "La vue tremble selon les composants d'une arme, d'un projectile ou d'un véhicule, et de celui qui le ressent : `CameraShakeComp`, `VehicleShakeComp`, `CameraResponseComp`",
+    'feel.stun': "Une bombe sonne qui est tout près, bots compris, et qui est à terre a un son à lui : `ExplosionStunComp`, `DownStateComp`",
+    'feel.hits': "Un coup reçu pousse la vue et l'arme d'un soldat, selon d'où il vient et ce qu'il a coûté : `HitReactionComp`",
+    'feel.suppression': "Les balles qui passent près rétrécissent la vue d'un ennemi, et les bots baissent la tête selon les mêmes nombres : `ProjectileSuppressionComp`, `SuppressionMeterComp`",
     'vision.darkness': "Une carte de nuit : un bot sans appareil ne voit pas plus loin, sauf qui a une lampe allumée ; dans le `Init.con` de la carte",
     'vision.bodies': "La chaleur d'un soldat pour qui voit en thermique (`ObjectTemplate.vision.add thermal`), si son modèle ne dit rien",
     'vision.vehicles': "Celle d'un véhicule qui a roulé, et d'une épave",

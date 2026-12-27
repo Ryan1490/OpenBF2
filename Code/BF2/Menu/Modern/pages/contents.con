@@ -123,7 +123,7 @@ pageBuilder.setList options.display screen rate
 pageBuilder.setList options.graphics renderer edges distance shadows light weather
 pageBuilder.setList options.sound volume device voip hits music
 pageBuilder.setList options.controls mouse keyboard feet command
-pageBuilder.setList options.game play
+pageBuilder.setList options.game play feel shaking
 pageBuilder.setList options.hud sight map hud view free pointer field combat
 pageBuilder.setList options.maps pictures entering card chief bots
 pageBuilder.setList options.menu style colours page spawn places
@@ -134,6 +134,9 @@ rem What is drawn as a rail, and what has two ways that both have a name instead
 pageBuilder.setList options.rails shadows.farRange shadows.nearRange shadows.soldierRange image.detailDistance video.viewDistance pointer.speed feet.aimSpeed sound.spotted
 pageBuilder.addToList options.rails sound.spottedRepeat
 pageBuilder.addToList options.rails sound.camera
+pageBuilder.addToList options.rails view.shake
+pageBuilder.addToList options.rails view.blur
+pageBuilder.addToList options.rails view.ringing
 pageBuilder.addToList options.rails view.soldier
 pageBuilder.addToList options.rails view.land
 pageBuilder.addToList options.rails view.sea
@@ -498,6 +501,10 @@ pageBuilder.addToList match.rules realistic
 pageBuilder.addToList match.rules idleLeader
 pageBuilder.addToList match.rules marks
 pageBuilder.addToList match.rules missiles
+pageBuilder.addToList match.rules shakes
+pageBuilder.addToList match.rules stuns
+pageBuilder.addToList match.rules hitJolts
+pageBuilder.addToList match.rules suppression
 pageBuilder.setList match.command commander botGuns botDrones botScans botMen commandRange lostFlag mateCameras
 pageBuilder.addToList match.command plans
 pageBuilder.addToList match.command assets

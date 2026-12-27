@@ -1,6 +1,7 @@
 // Collision damage and effects. [INFERRED] source path.
 
 #include "GameLogicCollision.h"
+#include "../Feel/FeelEngine.h"                // [CHOSEN, not recovered] docs/suppression.md
 #include "CollisionProjectionArithmetic.h"
 #include "CollisionDirectionArithmetic.h"
 #include "CollisionImpactArithmetic.h"
@@ -992,6 +993,7 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
                                proj, projectile, hitObject, armor, damaged, faceB);
         }
 
+        feel::serverStrikes(*projectile, contact);              // [CHOSEN, not recovered] docs/suppression.md
         // ELF 0x80DD04A: the AI collision handler hears the object hit (+0x0C) at the contact.
         if (ai::IBFCollisionHandler* const collision = static_cast<ai::IBFCollisionHandler*>(
                 ai::CommonSingletonServer::m_iBFCollisionHandler))
@@ -1010,6 +1012,7 @@ bool GameLogicCollision::serverHandleCollisionForProjectile(IObject* projectile,
                                proj, projectile, 0, 0, false, faceB);
         }
 
+        feel::serverStrikes(*projectile, contact);              // [CHOSEN, not recovered] docs/suppression.md
         // ELF 0x80DD468: a terrain hit is a miss (+0x30): the owner's id (-1 without one), the
         // round and its object id, the contact.
         if (ai::IBFCollisionHandler* const collision = static_cast<ai::IBFCollisionHandler*>(

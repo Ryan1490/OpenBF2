@@ -1323,6 +1323,76 @@ tab.game | Game | What the game does for you while you play.
 tab.menu | Interface | Style, colours and size of these pages. A mod can bring its own.
 group.feet | ON FOOT
 group.play | PLAYING
+group.feel | WHAT YOU FEEL
+view.shake | Shaking of the view | Explosions, cannons and vehicles that go by. 100 %: as the mod has set it. At 0 the view keeps still.
+view.shake.unit | # %
+view.blur | Blur of the screen | How much of what a bomb close by and suppression do to the picture: blur, trails, the flash. 100 %: as the mod has set it. A server can make it count whole for everybody.
+view.blur.unit | # %
+view.ringing | Ringing in the ears | How loud the ringing after a bomb, the heart of who lies there and the sound of suppression are. Other sounds are muffled all the same.
+view.ringing.unit | # %
+group.shaking | WORKSHOP: WHAT IS FELT
+shaking.what | Object | All that you have felt since the level began: weapons, rounds, vehicles, your own soldier when he was hit. Nothing is written into the mod.
+shaking.none | You have felt nothing on this map yet. Fire, throw a grenade, get hit or go near a vehicle that has been set, and come back.
+shaking.isBurst | CameraShakeComp on | Off: this object is as in the original game again. Line: active.
+shaking.isPass | VehicleShakeComp on | Off: this object is as in the original game again. Line: active.
+shaking.isStun | ExplosionStunComp on | Off: this object is as in the original game again. Line: active.
+shaking.isHit | HitReactionComp on | Off: this object is as in the original game again. Line: active.
+shaking.isFright | ProjectileSuppressionComp on | Off: this object is as in the original game again. Line: active.
+shaking.power | Power | How strong it is close by. 60: a tank shell, 120: a large bomb, 6: a tank that rolls. Line: power.
+shaking.whole | All of its power up to | Closer than that it is as strong as it gets. Line: radius, first number.
+shaking.whole.unit | # m
+shaking.gone | Nothing beyond | Further off nothing is felt. Line: radius, second number.
+shaking.gone.unit | # m
+shaking.time | Length of the shock | What is left of it fades by itself. Line: time.
+shaking.time.unit | # s
+shaking.roll | Share of roll | The view tilts to one side and the other. Line: axes, first number.
+shaking.side | Share to the side | The view goes left and right. Line: axes, second number.
+shaking.rise | Share up and down | Line: axes, third number.
+shaking.slow | Shakes from | Speed of the vehicle. Line: speed, first number.
+shaking.slow.unit | # m/s
+shaking.fast | All of its power at | Speed of the vehicle. Line: speed, second number.
+shaking.fast.unit | # m/s
+shaking.frequency | Shakes in a second | Line: frequency.
+shaking.stun | Length of the stun | In the middle of it; less and less further off, and half behind a wall. Line: time.
+shaking.stun.unit | # s
+shaking.trail | Trail | How long what moves leaves something behind it. Line: trail.
+shaking.trail.unit | # s
+shaking.blur | Blur | Line: blur.
+shaking.blur.unit | # %
+shaking.sway | Sway of the view | Mostly over to the side, so that the sight stays true. Line: sway.
+shaking.sway.unit | #°
+shaking.muffle | Other sounds muffled | Line: muffle.
+shaking.muffle.unit | # %
+shaking.speed | Speed of the other sounds | 100: as ever. Line: soundSpeed.
+shaking.speed.unit | # %
+shaking.view | Throw of the view | At the most, for one hit. Line: view.
+shaking.view.unit | #°
+shaking.weapon | Throw of the weapon | Of the width of the screen. Line: weapon.
+shaking.weapon.unit | # %
+shaking.comes | Comes in | Line: time, first number.
+shaking.comes.unit | # s
+shaking.goes | Is over in | Line: time, second number.
+shaking.goes.unit | # s
+shaking.damage | Whole from a loss of | Of his life. A smaller wound throws him less. Line: fullDamage.
+shaking.damage.unit | # %
+shaking.miss | One round that passes | Of a meter of 100. Think of a second of fire: this number times the rounds in a second. Line: nearMiss.
+shaking.missRadius | Counts within | All of it up to the half. Line: nearMissRadius.
+shaking.missRadius.unit | # m
+shaking.impact | One that strikes close by | Also behind his cover. Line: impact.
+shaking.burst | Its blast | Line: explosion.
+shaking.hold | Held after the blast for | Line: explosionHold.
+shaking.hold.unit | # s
+shaking.most | Never beyond | A pistol frightens, it does not pin anybody down. Line: maxLevel.
+shaking.most.unit | # %
+shaking.distance | Distance of the trial | How far from you the trial happens.
+shaking.distance.unit | # m
+shaking.try | Try it | Plays it now, behind this page. Moving a slider plays it, too.
+shaking.try=play | Play
+shaking.write | Keep the lines | Writes what you have changed to Documents\Battlefield 2\OpenBF2_shakes.con, ready to be taken into the mod.
+shaking.write=write | Write
+shaking.written | OpenBF2_shakes.con is written, objects: #.
+shaking.nothing | Nothing has been changed.
+shaking.failed | The file could not be written.
 group.sight | CROSSHAIR
 group.bots | NAVIGATION MESH OF THE BOTS
 bots.makeNavmesh | Make it while loading | A map without a mesh of its own gets one the first time it is loaded (10 to 20 s more), kept for the next times. Off: bots use the old one there. For mods that use the new navigation mesh.
@@ -1706,6 +1776,14 @@ rule.unlocks | Unlockable weapons
 rule.unlocks0 | Locked
 rule.unlocks1 | All open
 rule.unlocks2 | By your career
+rule.shakes | Shaking of the view
+rule.shakes.about | Explosions, cannons and vehicles close by shake the view, as the mod has set it. Off: the shaking of the original game. Each player can still turn it down in his options.
+rule.stuns | Stunned by bombs
+rule.stuns.about | Whoever is close to a bomb of the mod is dazed for a few seconds, hears badly and cannot run; bots see nothing meanwhile. Off: the blur and the ringing of the original game.
+rule.hitJolts | Thrown by hits
+rule.hitJolts.about | A hit throws the view and the weapon to the side, and spoils the aim of a bot for a moment.
+rule.suppression | Suppression
+rule.suppression.about | Rounds that pass close narrow the view of an enemy, and bots keep their heads down by the same numbers.
 rule.killerPanel | Card of the killer
 rule.killerPanel.about | Once dead, one reads who did it, with what, from how far, and how much life he has left. A realistic match never tells.
 rule.killerView | View of the killer

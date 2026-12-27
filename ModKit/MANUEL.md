@@ -197,6 +197,42 @@ Le détail : `docs/hud-extended.md` du dépôt.
 - **Vision de nuit, thermique, mixte**, chacune sur sa touche, plusieurs par arme ou par siège, avec portée, batterie et transition : `ObjectTemplate.vision.*`. Laser et balises que seule la nuit montre : `infrared`. Exemple : `Objects\Weapons\ZZ_OpenBF2\Visions.con`. Tout : `docs/visions.md`.
 - `openbf2.vision.darkness` dit à combien de mètres un bot sans lunettes voit la nuit ; avec des lunettes, il voit comme de jour.
 
+## Secousses de la vue
+
+`openbf2.feel.shake 1`, puis un composant sur ce qui secoue et un autre sur qui le ressent. Un objet sans composant garde la secousse d'origine ; un objet qui en a un n'utilise plus ni l'ancienne secousse ni l'ancien acouphène, et `explosionForce` ne fait plus que pousser.
+
+| Composant | Sur | Lignes |
+|---|---|---|
+| `CameraShakeComp` | une arme (au tir), un projectile ou un véhicule (quand il explose) | `cameraShake.power 60`, `.radius 6 45`, `.time 0.25`, `.axes 1 1 0.6` |
+| `VehicleShakeComp` | un char qui roule, un avion qui passe | `vehicleShake.power 6`, `.radius 4 35`, `.speed 1 12`, `.frequency 10` |
+| `CameraResponseComp` | un soldat, un véhicule, un siège | `cameraResponse.threshold 40`, `.hitThreshold 15`, `.explosion 1`, `.fire 1`, `.vehicle 1` |
+
+- **Seuil** : ce qui arrive sous `threshold` ne se sent pas. Avec 40, un char ignore grenades et roquettes, sent un peu un obus de 60 et nettement une bombe de 120. `hitThreshold` vaut pour ce qui explose sur lui.
+- **Un interrupteur dans chacun** : `.active 0`, comme si le composant n'était pas là. Pour que rien ne secoue du tout : `.active 1` et `.power 0`.
+- **Pour régler** : `openbf2.feel.workshop 1` dans la console, ou dans `openbf2.con` le temps du travail. En partie locale, Options → Jeu a alors un titre Atelier : choisir ce qui a secoué la vue, bouger les curseurs, voir l'effet derrière la page, puis écrire les lignes dans `Documents\Battlefield 2\OpenBF2_shakes.con`. `openbf2.feel.try 120 20` en joue une de 120 à 20 m.
+
+Le détail : `docs/camera-shake.md` du dépôt.
+
+### Sonné, touché, sous le feu
+
+`openbf2.feel.stun 1`, `openbf2.feel.hits 1` et `openbf2.feel.suppression 1`, chacun pour soi, puis un composant sur chaque objet :
+
+| Composant | Sur | Lignes |
+|---|---|---|
+| `ExplosionStunComp` | un projectile ou un véhicule qui explose | `explosionStun.radius 8 30`, `.time 4`, `.trail 0.4`, `.blur 60`, `.sway 2`, `.sprint 0`, `.sound S_Nom`, `.muffle 80`, `.soundSpeed 55` |
+| `DownStateComp` | un soldat | `downState.sound S_Nom`, `.muffle 40` : tant qu'il est à terre |
+| `HitReactionComp` | un soldat | `hitReaction.view 5`, `.weapon 11`, `.time 0.08 0.3`, `.fullDamage 30` |
+| `ProjectileSuppressionComp` | un projectile | `suppression.nearMiss 2`, `.nearMissRadius 2`, `.impact 0`, `.explosion 0`, `.explosionHold 3`, `.maxLevel 60` |
+| `SuppressionMeterComp` | un kit ou un soldat | `suppressionMeter.size 100`, `.lockTime 1`, `.reductionPerSecond 20`, `.sound S_Nom` |
+
+- **Sonné**, un joueur voit flou, entend mal et ne peut pas courir ; un bot n'y voit plus rien et reste baissé. Un véhicule fermé protège, un mur enlève la moitié.
+- **Votre propre son** : n'importe quel gabarit `Sound`. Une boucle (`loopCount 0`) suit l'état, `loopCount 1` est joué une fois. Jusqu'à trois lignes sonnent ensemble, `none` fait le silence, sans ligne c'est le son du moteur.
+- **La suppression** se compte par balle : penser à une seconde de tir. 2 pour un fusil, 4 pour une mitrailleuse, 12 pour une 12,7 mm. `maxLevel` est le niveau que cette balle seule ne dépasse jamais. Les bots ont peur selon les mêmes nombres.
+- **Pour essayer** sans personne : `openbf2.feel.tryStun 3` (mètres), `openbf2.feel.tryHit 50 0.8` (part de vie perdue, côté), `openbf2.feel.tryPressed 100`. L'atelier les a tous, une fois ressentis.
+- **Sur un serveur**, `openbf2.feel.wholeBlur 1` empêche les joueurs de réduire le flou pour eux-mêmes.
+
+Le détail : `docs/stun.md` et `docs/suppression.md` du dépôt.
+
 ## La création de partie
 
 Un réglage que le mod ne déclare pas est grisé, replié en bas de l'onglet, avec la ligne à écrire. Un réglage auquel le joueur ne touche pas garde la valeur du mod.

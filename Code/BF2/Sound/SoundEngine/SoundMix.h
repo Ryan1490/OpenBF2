@@ -97,6 +97,7 @@ enum Property
     EdgeResponse, FacadeDirection, FacadeAxis, FacadeDiagonal,
     WeatherHush, WeatherLoud,   // how much bad weather silences the land, and how loud it is now (SoundCategory.h, underWeather)
     CameraLevel,                // set while the ear is on the camera of a mate, or -1 (SoundCategory.h, throughCamera)
+    HearingDull, HearingSpeed, HearingGone,         // docs/stun.md: what a bomb leaves of all sounds but those of the menus; also without the rework
     CategoryBase
 };
 
@@ -148,6 +149,9 @@ inline const PropertyDefault* propertyDefaults()
         { "weather-hush",              1.0f  }, // [CHOSEN, not recovered] docs/weather.md
         { "weather-loud",              0.0f  },
         { "camera-level",              -1.0f }, // [CHOSEN, not recovered] docs/cameras.md
+        { "hearing-dull",              0.0f  }, // [CHOSEN, not recovered] docs/stun.md
+        { "hearing-speed",             1.0f  },
+        { "hearing-gone",              0.0f  },
     };
     return kDefaults;
 }

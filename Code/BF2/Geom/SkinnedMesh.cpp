@@ -36,6 +36,7 @@
 // Host interfaces preserve virtual order. Field and container access selects the host ABI;
 // only the common IObject layout prefix is shared directly.
 #include "../Game/Objects/Visual/LightSourceTemplate.h"   // getIsDynamic - the lit path's +0xF0
+#include "../RendDX9/Feel.h"                              // [CHOSEN, not recovered]
 #include "../Game/Objects/IPlayer.h"                      // getVehicle / getCamera / hasFirstPersonView
 #include "../Game/Objects/ICameraObject.h"                // getAllowDynamicLights
 #include "../Game/Objects/IObjectTemplate.h"              // getClassID / getFlags
@@ -1908,6 +1909,9 @@ void SkinnedMesh::draw(void*, void*, void*)
             }
         }
     }
+
+    if (firstPerson)
+        dx9rend::feels::throwWeapon(reinterpret_cast<float*>(ra.worldViewProjection.value));        // [CHOSEN, not recovered] docs/stun.md
 
     // +0x558 = the height probe's first output -> HeightOverTerrain.
     *reinterpret_cast<unsigned int*>(&ra.heightOverTerrain.value) = m_dword48;

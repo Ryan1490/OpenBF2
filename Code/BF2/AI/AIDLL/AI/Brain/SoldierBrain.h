@@ -90,12 +90,15 @@ float gunReach(Information* own);           // metres from which the gun in his 
 
 // ---- what happens to him
 
-// `weight`: of the round, weightOf whoever fires it.
-void shotNear(Bot* bot, float miss, const Vec3& from, bool hit, float weight);
+// `weight`: of the round, weightOf whoever fires it, or what the mod says about it (docs/suppression.md). `most`: a round alone never brings him beyond that part of his fear.
+void shotNear(Bot* bot, float miss, const Vec3& from, bool hit, float weight, float most = 1.0f);
 float weightOf(IAIObject* shooter);
 void explosion(const Vec3& at, float radius);
 // Blinds whoever is that close and has it in a clear line, for so many seconds: `shortest` at the edge, `longest` in the middle.
 void flash(const Vec3& at, float radius, float shortest, float longest);
+// A bomb has stunned him for so many seconds (docs/stun.md): the server has asked what stands in between, as for a player. Then a hit, which spoils his aim for a moment.
+void stun(Bot* bot, float seconds);
+void jolt(Bot* bot);
 bool isBlind(Bot* bot);
 
 // ---- how he uses what he hides behind (docs/bot-soldiers.md)

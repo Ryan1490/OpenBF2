@@ -101,6 +101,10 @@ A line that is written wrong stops nothing and is told in `OpenBF2.log`, below. 
 | `openbf2.squads.cameras` | 0, 1 | Who waits to come in, and a leader, look through the eyes of a mate |
 | `openbf2.squads.records` | 0, 1 | A leader reads what each of his men has done in this round, and a commander what each of his side has |
 | `openbf2.squads.marks` | 0, 60 | A member points at something with a key, and his squad, bots as well, knows of it for so many seconds |
+| `openbf2.feel.shake` | 0, 1 | The view shakes by the components of a weapon, a round or a vehicle, and by who feels it ([shaking of the view](camera-shake.md)) |
+| `openbf2.feel.stun` | 0, 1 | A bomb stuns who is close, bots as well, and who lies there has a sound of his own ([stunned and hit](stun.md)) |
+| `openbf2.feel.hits` | 0, 1 | A hit throws the view and the weapon of a soldier ([stunned and hit](stun.md)) |
+| `openbf2.feel.suppression` | 0, 1 | Rounds that pass close narrow the view of an enemy, and bots keep their heads down by the same numbers ([suppression](suppression.md)) |
 | `openbf2.vision.darkness` | 0, 5000 | For the `Init.con` of a dark level: metres that a bot sees without a device for the night ([visions](visions.md#a-dark-level-for-bots)) |
 | `openbf2.vision.bodies` | 0, 1 | How warm a soldier is for who sees by warmth ([visions](visions.md)), unless his template says so itself |
 | `openbf2.vision.vehicles` | 0, 1 | The same of a vehicle that has been running, and of a wreck |

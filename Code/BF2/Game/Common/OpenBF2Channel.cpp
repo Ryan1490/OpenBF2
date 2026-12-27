@@ -13,6 +13,8 @@
 #include "../../Core/EventManager.h"
 #include "../../Core/System.h"                         // the welcome timeout clock
 #include "../Objects/GameLogicComp/FunctionalDamage.h"  // forgetPlayer / receive / forgetServer
+#include "../Functions/FunctionEngine.h"
+#include "../Feel/FeelEngine.h"
 
 #include <cstdio>
 #include <cstring>
@@ -24,10 +26,11 @@ namespace openbf2_channel {
 
 // The payloads must fit PostRemoteEvent's 52-byte buffer; the layouts are the wire format.
 static_assert(sizeof(Handshake) == 12, "Handshake is a 12-byte wire payload");
+static_assert(sizeof(SuppressionMessage) == 20, "SuppressionMessage is a 20-byte wire payload");
 
 namespace {
 
-const unsigned int kOurCapabilities = CAP_FUNCTIONAL | CAP_HANDLING | CAP_COVER_POSE | CAP_SIGHTS;
+const unsigned int kOurCapabilities = CAP_FUNCTIONAL | CAP_HANDLING | CAP_COVER_POSE | CAP_SIGHTS | CAP_SHAKE | CAP_STUN | CAP_HITS | CAP_SUPPRESSION;
 
 // Reads a handshake from a received 52-byte event buffer. False for a foreign layout.
 bool readHandshake(const void* payload, Handshake& out)
@@ -143,6 +146,10 @@ public:
             world::functional::receive(userData);
         else if (id == MSG_COVER_POSE)
             coverpose::receive(userData);
+#if !DEDICATED
+        else if (id == MSG_SUPPRESSION)
+            feel::pressed(*static_cast<const SuppressionMessage*>(userData));
+#endif
     }
 };
 
@@ -185,7 +192,17 @@ unsigned int serverClientCapabilities(int connectionId)
 
 unsigned int serverCapabilities()
 {
-    return kOurCapabilities;
+    static const struct { functions::Id function; Capability bit; } kFelt[] = {
+        { functions::FeelShake, CAP_SHAKE }, { functions::FeelStun, CAP_STUN }, { functions::FeelHits, CAP_HITS }, { functions::FeelSuppression, CAP_SUPPRESSION } };
+    unsigned int all = kOurCapabilities;
+    if (feel::friendlyBlasts())
+        all |= CAP_FRIENDLY_BLASTS;
+    if (feel::wholeBlur())
+        all |= CAP_WHOLE_BLUR;
+    for (const auto& one : kFelt)
+        if (!functions::on(one.function))
+            all &= ~static_cast<unsigned int>(one.bit);
+    return all;
 }
 
 std::vector<int> serverPeers(unsigned int capability)
@@ -220,6 +237,11 @@ void serverSendFunctional(int connectionId, const void* state, unsigned int size
 void serverSendCoverPoses(int connectionId, const void* poses, unsigned int size)
 {
     serverSend(connectionId, MSG_COVER_POSE, CAP_COVER_POSE, poses, size);
+}
+
+void serverSendSuppression(int connectionId, const SuppressionMessage& message)
+{
+    serverSend(connectionId, MSG_SUPPRESSION, CAP_SUPPRESSION, &message, sizeof(message));
 }
 
 void serverCapabilitiesChanged()

@@ -39,7 +39,7 @@ static const Defaults& everything()
     static const Defaults mod = defaultsOf("aiSettings.navigationSystem Legacy\naiSettings.squadSystem Legacy\naiSettings.botSystem Legacy\naiSettings.commanderSystem Legacy\n"
         "aiSettings.spawnWaves 0\ngameLogic.regenEnabled 1\nopenbf2.weather.mode original\nopenbf2.kits.mixing 0\nopenbf2.squads.idleLeader 0\nopenbf2.kits.waitAfterDown 0\n"
         "openbf2.kits.unlocks 0\nopenbf2.combat.killerPanel 0\nopenbf2.combat.killerView 0\nopenbf2.combat.damageNumbers 0\nopenbf2.command.plans 0\nopenbf2.command.postsNeedFlag 0\nopenbf2.command.range 0\n"
-        "openbf2.command.cameras 0\nopenbf2.squads.marks 0\nopenbf2.combat.missiles 0\n");
+        "openbf2.command.cameras 0\nopenbf2.squads.marks 0\nopenbf2.combat.missiles 0\nopenbf2.feel.shake 0\nopenbf2.feel.stun 0\nopenbf2.feel.hits 0\nopenbf2.feel.suppression 0\n");
     return mod;
 }
 static std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool open = false) { return linesOf(rules, bots, count, open, everything()); }

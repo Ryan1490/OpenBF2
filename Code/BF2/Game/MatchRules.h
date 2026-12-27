@@ -53,6 +53,10 @@ enum Rule
     WeatherWhen,                // when: minutes of the round; below 0: the percent of its tickets that a side is down to
     WeatherStays,               // minutes that it stays; 0: till the round ends
     WeatherAgain,               // whether it comes back after as many minutes without it
+    ViewShakes,                 // whether the view shakes by the components of the mod (docs/camera-shake.md)
+    Stuns,                      // whether its bombs stun who is close (docs/stun.md)
+    HitJolts,                   // whether a hit throws the view and the weapon (docs/stun.md)
+    Suppression,                // whether rounds that pass close press (docs/suppression.md)
     // A new one goes here, at the end: a match that was saved before has numbers alone, in this order.
     RuleCount
 };

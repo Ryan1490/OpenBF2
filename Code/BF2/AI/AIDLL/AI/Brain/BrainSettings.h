@@ -82,6 +82,9 @@ namespace brain {
     X(Cover, eyes, 1, 0, 1)                 /* 0: he looks towards them also when a wall is all he sees, as before */  \
     X(Cover, poses, 1, 0, 1)                /* 0: he does not lean, nor stand with his back to a wall */              \
     X(Blind, longest, 8, 0, 30)             /* seconds a flash blinds a bot at most; 0: not at all */                \
+    X(Stun, longest, 8, 0, 30)              /* seconds a bomb of the mod stuns a bot at most; 0: not at all */       \
+    X(Hit, unsteady, 0.3f, 0, 3)            /* seconds after a hit in which he aims badly; 0: a hit does not matter */ \
+    X(Hit, loses, 0.6f, 0, 1)               /* and how much of his skill is gone meanwhile */                        \
     X(Suppress, active, 1, 0, 1)            /* 0: nobody fires at where he no longer sees anybody */                 \
     X(Suppress, weight, 1, 0, 5)            /* times what a round that passes close presses */                       \
     X(Fight, expose, 3.5f, 0.5f, 30)        /* seconds shooting from a cover before ducking */                       \

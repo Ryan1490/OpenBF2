@@ -63,6 +63,7 @@ A place that hides him is not enough: he has to be able to fight from it.
 He fires short bursts at where an enemy was seen last while others of his squad move, or to keep him down; a gun of type `Support` does it
 longest. Not without a clear line, not past a friend, not with his last magazine. What a round presses is counted by the gun that fires it:
 a pistol less than a rifle, a heavy machine gun more, a sniper's round more still.
+Where the mod says itself what a round presses, that counts in place of the gun ([suppression](suppression.md)).
 
 ## Blinded
 
@@ -126,6 +127,9 @@ empty magazine his body stays where it is and his hands do what his weapon has f
 | `Rope.follows` | 1 | up and down after their leader: 1 = when he is a player, 2 = after a bot as well, 0 = no |
 | `Suppress.active` | 1 | 0: nobody fires at where he no longer sees anybody |
 | `Suppress.weight` | 1 | times what a round that passes close presses |
+| `Stun.longest` | 8 | seconds a bomb of the mod stuns at the most; 0: not at all ([stunned and hit](stun.md)) |
+| `Hit.unsteady` | 0.3 | seconds in which he aims badly after a hit; 0: a hit does not matter |
+| `Hit.loses` | 0.6 | how much of his skill is gone meanwhile |
 | `Blind.longest` | 8 | seconds a flash blinds at the most; 0: not at all |
 | `Blind.gas` | 6 | metres he sees in tear gas |
 

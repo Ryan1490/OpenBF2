@@ -197,6 +197,42 @@ All of it: `docs/hud-extended.md` in the repository.
 - **Night vision, thermal, both at once**, each on its own key, several for one weapon or seat, with range, battery and transition: `ObjectTemplate.vision.*`. Lasers and beacons that only the night shows: `infrared`. Example: `Objects\Weapons\ZZ_OpenBF2\Visions.con`. All of it: `docs/visions.md`.
 - `openbf2.vision.darkness` says how many metres a bot without goggles sees by night; with goggles he sees as by day.
 
+## Shaking of the view
+
+`openbf2.feel.shake 1`, then a component on what shakes and another one on who feels it. An object without a component keeps the shaking of the original; one that has it uses neither that nor the old ringing any more, and `explosionForce` only pushes.
+
+| Component | On | Lines |
+|---|---|---|
+| `CameraShakeComp` | a weapon (when it is fired), a round or a vehicle (when it bursts) | `cameraShake.power 60`, `.radius 6 45`, `.time 0.25`, `.axes 1 1 0.6` |
+| `VehicleShakeComp` | a tank that rolls, a jet that goes by | `vehicleShake.power 6`, `.radius 4 35`, `.speed 1 12`, `.frequency 10` |
+| `CameraResponseComp` | a soldier, a vehicle, a seat | `cameraResponse.threshold 40`, `.hitThreshold 15`, `.explosion 1`, `.fire 1`, `.vehicle 1` |
+
+- **Threshold**: what arrives below `threshold` is not felt. With 40 a tank leaves grenades and rockets alone, feels a shell of 60 a little and a bomb of 120 well. `hitThreshold` is for what bursts on it.
+- **A switch in each**: `.active 0`, as if the component were not there. For something that shall not shake at all: `.active 1` and `.power 0`.
+- **To set them**: `openbf2.feel.workshop 1` on the console, or in `openbf2.con` while you work. In a match on your computer Options, Game then has a heading Workshop: choose what has shaken the view, move the sliders, see it behind the page, and have the lines written to `Documents\Battlefield 2\OpenBF2_shakes.con`. `openbf2.feel.try 120 20` plays one of 120 at 20 m.
+
+The whole of it: `docs/camera-shake.md` of the repository.
+
+### Stunned, hit, pressed
+
+`openbf2.feel.stun 1`, `openbf2.feel.hits 1` and `openbf2.feel.suppression 1`, each for itself, then a component on each object:
+
+| Component | On | Lines |
+|---|---|---|
+| `ExplosionStunComp` | a round or a vehicle that bursts | `explosionStun.radius 8 30`, `.time 4`, `.trail 0.4`, `.blur 60`, `.sway 2`, `.sprint 0`, `.sound S_Name`, `.muffle 80`, `.soundSpeed 55` |
+| `DownStateComp` | a soldier | `downState.sound S_Name`, `.muffle 40`: while he lies there |
+| `HitReactionComp` | a soldier | `hitReaction.view 5`, `.weapon 11`, `.time 0.08 0.3`, `.fullDamage 30` |
+| `ProjectileSuppressionComp` | a round | `suppression.nearMiss 2`, `.nearMissRadius 2`, `.impact 0`, `.explosion 0`, `.explosionHold 3`, `.maxLevel 60` |
+| `SuppressionMeterComp` | a kit or a soldier | `suppressionMeter.size 100`, `.lockTime 1`, `.reductionPerSecond 20`, `.sound S_Name` |
+
+- **A stunned** player sees blurred, hears badly and cannot run; a bot sees nothing and keeps down. A closed vehicle keeps it out, a wall takes half of it.
+- **Your own sound**: any `Sound` template. A loop (`loopCount 0`) follows the state, `loopCount 1` is played once. Up to three lines sound together, `none` is silence, no line is the sound of the engine.
+- **Suppression** counts per round: think of a second of fire. 2 for a rifle, 4 for a machine gun, 12 for one of 12.7 mm. `maxLevel` is what that round alone never goes beyond. Bots fear by the same numbers.
+- **To try them** without anybody: `openbf2.feel.tryStun 3` (metres), `openbf2.feel.tryHit 50 0.8` (per cent of his life, side), `openbf2.feel.tryPressed 100`. The workshop has them all, once you have felt them.
+- **On a server** `openbf2.feel.wholeBlur 1` keeps players from making the blur less for themselves.
+
+The whole of it: `docs/stun.md` and `docs/suppression.md` of the repository.
+
 ## The page of a match
 
 A setting that the mod does not declare is grey, folded away at the bottom of its tab, with the line that it takes. A setting that the player leaves alone keeps the value of the mod.

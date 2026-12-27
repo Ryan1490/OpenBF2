@@ -158,6 +158,8 @@ public:
 
     // Tests whether the target type occurs in the watched-type set.
     bool watchesTargetObjectType(int type) const;
+    // [CHOSEN, not recovered] ObjectTemplate.isOpenVehicle: who sits here has no roof. docs/camera-shake.md
+    bool getIsOpenVehicle() const { return m_isOpenVehicle; }
     void addTargetObjectTypeToWatch(int type);
 
 protected:

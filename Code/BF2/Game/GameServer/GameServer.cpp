@@ -8,6 +8,7 @@
 #include "../../Platform/macOS/Warmup.h"   // [CHOSEN] +warmupLevel (port addition)
 #endif
 #include "GameServer.h"
+#include "../Feel/FeelEngine.h"                  // [CHOSEN, not recovered] docs/stun.md
 #include "../../Core/FrameClock.h"
 #include "../Functions/FunctionEngine.h" // [CHOSEN, not recovered] docs/mod-functions.md
 #include "../Functions/ModFolder.h"
@@ -3003,6 +3004,7 @@ bool GameServer::simulateFrame(float dt)
 
 void GameServer::simulateRules(float dt)
 {
+    feel::serverTick(dt);                                       // [CHOSEN, not recovered] docs/stun.md, docs/suppression.md
     { frameclock::Scope clock(frameclock::Logic);               // [CHOSEN] measurement, off by default
     gameLogic->update(dt);                                      // +0x20
     }
