@@ -5,6 +5,22 @@
 
 int main() {
     using dice::anim::ViewPosture;
+    // The hand-off is single-use, cannot consume a different rig and
+    // must not bleed across camera changes, resets or real posture edges.
+    ViewPosture::Entry cold;
+    int body=0, gun=0;
+    cold.arm(&body,1,0,0);
+    if (cold.take(&gun,0) || !cold.take(&body,0) || cold.take(&body,0)) return 2;
+    cold.arm(&body,1,2,2);
+    if (cold.take(&body,0) || cold.take(&body,2)) return 3;
+    cold.arm(&body,1,0,1);
+    if (cold.take(&body,1)) return 4;
+    cold.arm(&body,1,0,0);
+    cold.arm(&gun,0,0,0);
+    if (cold.take(&body,0) || cold.take(&gun,0)) return 5;
+    cold.arm(&body,1,2,2);
+    cold.forget(&body);
+    if (cold.take(&body,2)) return 6;
     for (unsigned pose=0; pose<=3; ++pose) {
         for (unsigned visible=0; visible<=3; ++visible) {
             for (unsigned hidden=0; hidden<=3; ++hidden) {

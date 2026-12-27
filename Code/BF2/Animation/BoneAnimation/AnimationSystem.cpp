@@ -480,10 +480,19 @@ AnimationSystem::AnimationSystem(AnimationSystemTemplate& templ)
     // m_dword60 and m_forceTime deliberately left alone - see the header.
 }
 
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW_POSE) && BF2_ANIM_VIEW_POSE
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#19. Local camera only.
+// Body and item can update in either order. Never retain player pointers.
+static thread_local ViewPosture::Entry viewEntry[2]{};
+#endif
+
 // Releases every running bundle player.
 // BF2.exe 0x007F7200; bf2_w32ded.exe 0x00719D50.
 AnimationSystem::~AnimationSystem()
 {
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW_POSE) && BF2_ANIM_VIEW_POSE
+    for (auto& entry : viewEntry) entry.forget(this);
+#endif
     for (std::list<BundlePlayer*>::iterator it = m_players.begin(); it != m_players.end(); ++it)
         releaseBundlePlayer(*it);
     m_players.clear();
@@ -505,6 +514,9 @@ AnimationSystemTemplate* AnimationSystem::getTemplate() { return m_templateAgain
 
 void AnimationSystem::reset()
 {
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW_POSE) && BF2_ANIM_VIEW_POSE
+    for (auto& entry : viewEntry) entry.forget(this);
+#endif
     stopAllPlaying();
 
     m_startupPending      = true;
@@ -770,6 +782,25 @@ void AnimationSystem::update(hfe::world::IObject* object, float dt)
         m_weight = 1.0f - m_fadeInTime / m_fadeInFrom->fadeInTime;
     }
 
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW_POSE) && BF2_ANIM_VIEW_POSE
+    // The first stage replaces its input even at low bundle weight,
+    // but the system-wide fade blends *back into the previous bones*.
+    // Only that history is missing on a cold rig. Seed it once, leave
+    // all subsequent fades, clocks, events and player weights untouched.
+    if ((viewEntry[0].take(this,m_triggerPose) || viewEntry[1].take(this,m_triggerPose)) &&
+        !m_locked && !m_forceTimeSet) {
+        for (auto* p : m_players) {
+            if (!p || p->m_isPostTrigger || !p->m_isPlaying || !p->m_bundle ||
+                !p->m_bundle->isLooping || !(p->m_isMovement || (p->m_trigger && p->m_trigger->m_underIdle)))
+                continue;
+            if (std::getenv("BF2_INPUT_SCRIPT"))
+                std::fprintf(stderr,"BF2_VIEW_BASE pose=%u history=%.4f blend=%.4f system=%p\n",
+                             m_triggerPose,m_weight,p->m_blendTransition,static_cast<void*>(this));
+            m_weight=1.f;
+            break;
+        }
+    }
+#endif
     int ordinaryCount = 0;
     int postCount = 0;
     for (std::list<BundlePlayer*>::iterator it = m_players.begin(); it != m_players.end(); )
@@ -908,6 +939,7 @@ bool ViewPosture::requested()
 void ViewPosture::select(IAnimationSystem* source, IAnimationSystem* target,
                          unsigned pose, int mode, bool weapon)
 {
+    if (!weapon) viewEntry[0]=viewEntry[1]={};
     if (!source || !target || source==target) return;
     auto& in=*static_cast<AnimationSystem*>(target);
     const unsigned visible=static_cast<AnimationSystem*>(source)->m_triggerPose;
@@ -915,6 +947,15 @@ void ViewPosture::select(IAnimationSystem* source, IAnimationSystem* target,
     unsigned retired=0;
     if (enabled() && visible==pose && pose<=2 && previous<=2) {
         adopt(visible,pose,in.m_triggerPose);
+        bool hasBase=false;
+        for (auto* p : in.m_players) {
+            if (p && !p->m_isPostTrigger && p->m_bundle && p->m_bundle->isLooping &&
+                (p->m_isMovement || (p->m_trigger && p->m_trigger->m_underIdle))) {
+                hasBase=true;
+                break;
+            }
+        }
+        if (!hasBase) viewEntry[weapon?1:0].arm(&in,mode,visible,pose);
 
         // A rig hidden partway through a dive can still own its one-shot
         // when it is selected again. Retire only direct, non-looping stance

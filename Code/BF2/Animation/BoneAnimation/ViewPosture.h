@@ -10,6 +10,24 @@ struct ViewPosture {
         hidden=pose;
         return true;
     }
+    // [CHOSEN, not recovered] #19. One real update of the newly
+    // selected rig only. No animation clock or event is advanced here.
+    struct Entry {
+        const void* owner=nullptr;
+        unsigned stance=0;
+        void arm(const void* system,int mode,unsigned visible,unsigned pose) {
+            owner=mode==1 && visible==pose && pose<=2 ? system : nullptr;
+            stance=pose;
+        }
+        void forget(const void* system) {
+            if (owner==system) owner=nullptr;
+        }
+        bool take(const void* system,unsigned pose) {
+            if (!owner || owner!=system) return false;
+            owner=nullptr;
+            return stance==pose;
+        }
+    };
     static bool enabled();
     static bool requested();
     static void select(IAnimationSystem* source, IAnimationSystem* target,
