@@ -331,7 +331,11 @@ void lay(int playerId, anim::Skeleton& skeleton, const Mat4& mine, const float l
     const float wall = rig::held(shown.wall.at, 0.0f, 1.0f), arms = rig::held(shown.arms.at, 0.0f, 1.0f);
     if ((wall > 0.002f || arms > 0.002f) && hasClips())
     {
+#if BF2_ANIM_COVER_GRAPH
+        const float time = static_cast<float>(kept.graph.stamp) + 1.7f * static_cast<float>(playerId);
+#else
         const float time = static_cast<float>(WorldPref::getWorldTime()) + 1.7f * static_cast<float>(playerId);
+#endif
         rig::Body there, down, both;
         const float knees = rig::held(shown.knees.at, 0.0f, 1.0f);
 #if BF2_ANIM_COVER_GRAPH

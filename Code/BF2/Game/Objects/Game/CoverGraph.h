@@ -44,7 +44,15 @@ struct Motion {
     // also requested for collisions. No last-frame pose from another map.
     void advance(Shown& s,const Pose& p,bool down,double now) {
         if (!std::isfinite(now) || now==stamp) return;
-        if (now<stamp) { *this=Motion{}; s=Shown{}; }
+        // updateRules restores the previous tick before updateWorld.
+        // Prediction can replay several ticks too. Do not lose a planted
+        // foot or start a second transition on those historical samples.
+        // Map teardown clears the registry via forgetAll().
+        if (now<stamp) {
+            if (stamp-now<=1.0) return;
+            *this=Motion{};
+            s=Shown{};
+        }
         const float gap=stamp<0?0.f:static_cast<float>(now-stamp);
         stamp=now;
         const float dt=gap>.10f?.05f:gap;

@@ -90,6 +90,23 @@ int main() {
     gaze.dt=.016f;
     gaze.follow(-2.f,-.6f);
     assert(gaze.yaw>1.3f && gaze.pitch>-.065f);
+    // GameServer::updateRules temporarily restores the previous tick,
+    // GameClient can also replay several acknowledged inputs.
+    Motion steady{},replay{};
+    Shown one{},two{};
+    for(int tick=0;tick<240;++tick) {
+        const double now=tick/30.;
+        Pose p=tick<90?wall(true):tick<130?Pose{}:wall(false);
+        steady.advance(one,p,tick>45,now);
+        replay.advance(two,p,tick>45,now);
+        if(tick>10) {
+            replay.advance(two,Pose{},false,(tick-1)/30.);
+            replay.advance(two,Pose{},false,(tick-7)/30.);
+            replay.advance(two,p,tick>45,now);
+        }
+        assert(replay.stamp==steady.stamp && one.wall.at==two.wall.at && one.wall.speed==two.wall.speed);
+        assert(one.knees.at==two.knees.at && one.arms.at==two.arms.at && replay.action==steady.action);
+    }
     Motion filter{};
     Shown shown{};
     filter.advance(shown,wall(true),false,0.);
