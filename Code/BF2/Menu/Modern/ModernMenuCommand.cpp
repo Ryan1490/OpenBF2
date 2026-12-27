@@ -360,7 +360,7 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
                         squads.assign(1, squad.number);
                     }
                 }
-            m_game.commandOrder(squads, named("attack").deed, lost->told.x, lost->told.z);
+            m_unsent = !m_game.commandOrder(squads, named("attack").deed, lost->told.x, lost->told.z);
             m_said = "command.attack";
             m_sent = -1.0;
             m_next = 0.0;
@@ -369,6 +369,7 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         }
         m_game.commandRepair(m_now.posts[at].number);
         m_said = "command.mend";
+        m_unsent = false;
         m_sent = -1.0;
         fill();
     });
@@ -567,7 +568,7 @@ void CommandPage::orderAt(int at)
     else
     {
         m_order = -1;
-        m_game.commandOrder(chosen(), all[at].deed, 0.0, 0.0);
+        m_unsent = !m_game.commandOrder(chosen(), all[at].deed, 0.0, 0.0);
         m_said = all[at].name;
         m_sent = -1.0;                      // refresh() knows the time
         m_next = 0.0;
@@ -877,6 +878,7 @@ bool CommandPage::pressed(double x, double z, bool right)
                 m_game.commandUse(m_tool, cone ? m_apex[0] : x, cone ? m_apex[1] : z, notchesOf(one), whom.empty() ? 0 : whom[0], heading);
                 m_apexed = false;
                 m_said = one.title.empty() ? "order." + one.name : one.title;
+                m_unsent = false;
                 if (one.falls)
                     m_fired.push_back({ x, z, wideOf(one), m_clock + 25.0 });
             }
@@ -903,7 +905,7 @@ bool CommandPage::pressed(double x, double z, bool right)
     const std::vector<Order> all = ordersNow();
     if (order < 0 || order >= static_cast<int>(all.size()))
         return false;
-    m_game.commandOrder(squads, all[order].deed, x, z);
+    m_unsent = !m_game.commandOrder(squads, all[order].deed, x, z);
     m_said = all[order].name;
     m_sent = -1.0;
     m_order = -1;
@@ -1018,6 +1020,7 @@ bool CommandPage::departs()
             m_game.say("asset");
             m_game.commandUse(m_tool, way[0].first, way[0].second, notchesOf(one), 0, -1, way.size() > 1 ? way : std::vector<std::pair<double, double>>());
             m_said = one.title.empty() ? "order." + one.name : one.title;
+            m_unsent = false;
         }
     m_trace.clear();
     m_tool = m_sets = -1;                       // it is on its way: what was set of it folds up
@@ -1098,6 +1101,7 @@ bool CommandPage::goesAlong(int squad)
         {
             m_game.commandUse(m_tool, 0.0, 0.0, notchesOf(one), squad);
             m_said = one.title.empty() ? "order." + one.name : one.title;
+            m_unsent = false;
             m_tool = m_sets = -1;
             m_sent = -1.0;
             m_next = 0.0;
@@ -1708,8 +1712,8 @@ void CommandPage::fillTools()
     put(m_arms, m_order >= 0 || m_tool >= 0, "cmdArms");
     const FieldMessage* const last = m_now.log.empty() ? 0 : &m_now.log.back();        // why the server has not done it
     const bool refused = m_order < 0 && m_tool < 0 && last && last->who == "\x1fradio.refused" && last->seconds < 6;
-    put(m_refused, refused, "cmdRefused");
-    put(m_hint, Rml::String(refused ? joined(spoken(m_text, last->who), spoken(m_text, last->says)) : !wayNow().empty() ? filled(m_text("command.pressWayOn"), "#", wayTold()) : m_order >= 0 || m_tool >= 0 ? m_text(pressText()) : !m_said.empty() ? filled(m_text("command.sent"), "#", m_text(m_said))
+    put(m_refused, refused || (m_unsent && !m_said.empty()), "cmdRefused");
+    put(m_hint, Rml::String(refused ? joined(spoken(m_text, last->who), spoken(m_text, last->says)) : !wayNow().empty() ? filled(m_text("command.pressWayOn"), "#", wayTold()) : m_order >= 0 || m_tool >= 0 ? m_text(pressText()) : !m_said.empty() ? m_unsent ? m_text("command.unsent") : filled(m_text("command.sent"), "#", m_text(m_said))
                             : !m_now.commands ? std::string() : m_eyes >= 0 ? m_text(m_eyes == kGunner ? "command.pressGunner" : "command.pressPicture") : some ? m_text("command.pressRight")
                             : m_text("command.chooseSquad")), "cmdHint");
     double wide = 0.0;

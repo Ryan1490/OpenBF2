@@ -840,7 +840,7 @@ public:
     virtual FieldRadio fieldRadio() { return FieldRadio(); }
     virtual bool commandPage() { return false; }
     virtual CommandScreen commandScreen() { return CommandScreen(); }
-    virtual void commandOrder(const std::vector<int>& /*squads*/, int /*orders::Deed*/, double /*x*/, double /*z*/) {}
+    virtual bool commandOrder(const std::vector<int>& /*squads*/, int /*orders::Deed*/, double /*x*/, double /*z*/) { return true; }     // false: nobody has got it
     virtual void commandPick(const std::string& /*CommandRide::vehicle*/) {}           // for the next commandUse(); empty: the first one that is ready
     virtual void commandUse(int /*CommandAsset::number*/, double /*x*/, double /*z*/, const std::vector<int>& /*notches*/, int /*squad*/ = 0, int /*heading*/ = -1,
                             const std::vector<std::pair<double, double>>& /*way*/ = std::vector<std::pair<double, double>>()) {}      // squad: it goes along with that one

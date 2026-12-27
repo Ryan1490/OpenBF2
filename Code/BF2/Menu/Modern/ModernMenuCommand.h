@@ -185,6 +185,7 @@ private:
     std::string          m_open;                // "log", "ai"
     double               m_sent = -10.0;
     std::string          m_said;                // what has just been sent
+    bool                 m_unsent = false;      // nobody has got it
 
     bool        m_commands = false, m_apply = false, m_vote = false, m_postSure = false, m_logOpen = false, m_arms = false, m_loose = false, m_speaks = false;
     Rml::String m_chief, m_chiefTold, m_who, m_hint, m_assist, m_looseTold, m_side[2], m_tickets[2];

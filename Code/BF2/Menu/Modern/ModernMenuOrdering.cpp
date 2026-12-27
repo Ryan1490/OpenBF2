@@ -241,8 +241,11 @@ std::string ridePicked()
 
 void send(world::IPlayer& player, const orders::Act& act, const orders::Aim& aim)
 {
-    const Vec3 own = player.getVehicle()->getAbsolutePosition(), there = { aim.x, aim.y, aim.z };
-    const Vec3& at = act.where == orders::Act::AtHimself ? own : there;
+    const Vec3 there = { aim.x, aim.y, aim.z };
+    world::IObject* const body = act.where == orders::Act::AtHimself ? player.getVehicle() : 0;
+    if (act.where == orders::Act::AtHimself && !body)
+        return;                                 // he waits to come in: there is no place where he is
+    const Vec3 at = body ? body->getAbsolutePosition() : there;
     if (act.kind == orders::Act::ToSquad || act.kind == orders::Act::FromCommander || act.kind == orders::Act::Request)
     {
         SquadOrder order;
@@ -405,7 +408,8 @@ void begins()
 bool gives(const orders::Aim& aim, int deed, int means, int who)
 {
     world::IPlayer* const player = self();
-    const orders::Chair chair = chairOf(player);
+    // From his page a commander orders also while he waits to come in: every server takes that of him (0x53CD60 asks who has the post, and no more).
+    const orders::Chair chair = player && player->getIsCommander() ? orders::Commander : chairOf(player);
     if (chair == orders::Member || !manager() || !hudManager)
         return false;
     std::vector<int> bots, squads;

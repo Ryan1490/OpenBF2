@@ -328,6 +328,8 @@ modernmenu::FieldScreen field(const spawning::Help& help)
     now.bare = hud::extended::hides();
     if (lies())
         fillDown(now, *player);
+    else if (player && player->getIsAlive() && !player->getIsManDown())
+        s_falls.left(player->getId(), false, 0, seconds());         // who has not been seen standing has not been seen to fall: on a server he was told no seconds
     const command::JamState& jam = command::state().jam;            // docs/command-assets.md
     if ((jam.map || jam.lock) && player && player->getIsAlive() && spawning::interfaceDrawn())
     {

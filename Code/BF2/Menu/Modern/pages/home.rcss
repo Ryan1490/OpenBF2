@@ -342,7 +342,7 @@ body.loading { background-color: $ground; }
 .ruled .cardMap { position: absolute; left: 34dp; top: 20dp; width: 504dp; height: 504dp; }
 .cardSheet { position: absolute; left: 0; top: 0; }
 /* What moves on it is drawn by parts of a pixel, and turned: Card::stand. Until that knows where, it is not seen. */
-.cardPerson, .cardPlace, .cardAir { left: 0; top: 0; visibility: hidden; }
+.cardPerson, .cardPlace, .cardAir { position: absolute; left: 0; top: 0; visibility: hidden; }
 .cardGround { position: absolute; }
 /* the line of a scan, and what it has just gone over */
 .cardSweep { position: absolute; top: 0; bottom: 0; width: 0; z-index: 2; pointer-events: none; }

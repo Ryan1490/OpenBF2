@@ -26,7 +26,7 @@ std::vector<modernmenu::CardPerson> falls();    // likewise, what comes out of t
 modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help);
 
 void airNow(std::vector<modernmenu::CardRing>& rings);          // drones, jammers and drops, as far as he may know of them
-void order(const std::vector<int>& squads, int deed, double x, double z);           // orders::Deed; to hold and to regroup need no place
+bool order(const std::vector<int>& squads, int deed, double x, double z);           // orders::Deed; to hold and to regroup need no place. False: nobody has got it
 // CommandAsset::number; of its dials; along with that squad; where it looks; the way that it flies along
 void ridesNow(std::vector<modernmenu::CommandRide>& rides, const spawning::Help& help);
 void pick(const std::string& vehicle);              // for the next use(): docs/command-assets.md, "Vehicles"

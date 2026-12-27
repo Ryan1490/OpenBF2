@@ -778,6 +778,7 @@ command.again | click once more
 command.pressRight | Choose an order and then the place, or press the right button on the map: orders and assets for that place.
 command.chooseSquad | Choose a squad: in the list, on the map, or with its number on the keyboard. The circle of the number adds one.
 command.sent | Sent: #
+command.unsent | Not sent: nobody leads that squad right now
 command.job.other | #
 command.job.move | Goes to #
 command.job.take | Takes #

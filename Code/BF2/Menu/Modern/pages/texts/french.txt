@@ -778,6 +778,7 @@ command.again | cliquez encore
 command.pressRight | Choisissez un ordre puis l'endroit, ou clic droit sur la carte : ordres et moyens à cet endroit.
 command.chooseSquad | Choisissez une escouade : dans la liste, sur la carte, ou par son numéro au clavier. Le rond du numéro en ajoute une.
 command.sent | Envoyé : #
+command.unsent | Pas envoyé : le chef de cette escouade n'est pas en jeu
 command.job.other | #
 command.job.move | Va vers #
 command.job.take | Prend #

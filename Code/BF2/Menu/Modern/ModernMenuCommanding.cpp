@@ -1067,11 +1067,12 @@ modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard
     return now_;
 }
 
-void order(const std::vector<int>& squads, int deed, double x, double z)
+bool order(const std::vector<int>& squads, int deed, double x, double z)
 {
     world::IPlayer* const player = self();
     if (!player || !player->getIsCommander() || !manager())
-        return;
+        return false;
+    bool sent = false;
     for (const int squad : squads)
     {
         orders::Aim aim = aimAtFlag(x, z, s_card.get(), player->getTeam());
@@ -1094,8 +1095,9 @@ void order(const std::vector<int>& squads, int deed, double x, double z)
             what = deed == orders::Hold ? orders::Cover : orders::Go;
         }
         aim.y = spawning::groundAt(aim.x, aim.z);
-        ordering::gives(aim, what, -1, squad);
+        sent = ordering::gives(aim, what, -1, squad) || sent;
     }
+    return sent;
 }
 
 static std::string s_pick;                          // which vehicle falls next
