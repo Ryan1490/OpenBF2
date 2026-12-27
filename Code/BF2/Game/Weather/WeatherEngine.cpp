@@ -28,11 +28,13 @@
 #include <algorithm>
 #include <chrono>
 #include <cmath>
+#include <cstddef>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
 #include <fstream>
+#include <set>
 #include <sstream>
 
 #if defined(_WIN32)
@@ -140,6 +142,8 @@ struct Files
 bool  s_modIsThere = false;             // its archives are mounted
 bool  s_modRuns = false;                // its script does: what it says is of the mod
 Settings s_modSays;                     // and counts where nobody has set anything else
+bool  s_linesRun = false;               // likewise the lines of its openbf2.con
+std::set<std::ptrdiff_t> s_chosen;      // which of the settings somebody has set for all levels who is not the mod: a server's own settings, the console
 Files s_files;                          // with what the level says
 bool  s_ofLevel = false;                // s_files is filled
 Kinds s_shipped;                        // those of s_files, before anybody has changed one
@@ -414,6 +418,13 @@ bool notHere(std::string& answer)
     return !answer.empty();
 }
 
+template <class T>
+std::ptrdiff_t memberAt(T Settings::* member)
+{
+    static const Settings none;
+    return reinterpret_cast<const char*>(&(none.*member)) - reinterpret_cast<const char*>(&none);
+}
+
 template <class T, class U>
 void keep(T Settings::* member, const U& value)
 {
@@ -422,6 +433,10 @@ void keep(T Settings::* member, const U& value)
         s_modSays.*member = value;
         return;
     }
+    if (s_linesRun && s_chosen.count(memberAt(member)))
+        return;
+    if (!s_linesRun && !s_loading)
+        s_chosen.insert(memberAt(member));
     s_settings.*member = value;
     if (!s_loading)
         s_own.*member = value;
@@ -881,6 +896,16 @@ bool sees(const Vec3& eye, const Vec3& place)
 // A commander has all of it in his view from above, on the page and on the screen of the game: only the fog of the level itself is taken out there.
 void hide(bool on) { s_shared.hidden = on; }
 const Settings& settings() { return s_settings; }
+
+void modLines(bool run)
+{
+    s_linesRun = run;
+    if (run && !s_chosen.count(memberAt(&Settings::then)))       // read once more, they would stand there twice
+    {
+        s_own.then.clear();
+        s_settings.then.clear();
+    }
+}
 
 void levelBegins(const std::string& levelPath, const std::string& levelName, bool server, bool demo)
 {
