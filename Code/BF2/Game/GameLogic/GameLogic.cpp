@@ -684,6 +684,10 @@ bool GameLogic::load(const std::string& levelPath)
         }
         if (m_byte1B0)
             return false;
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A level for bots without files for the AI". The AI/AI.ai of the level makes the AI. Without
+        // it all that asks isBotsGame() from here on would call one that is not there: this is a match without bots then.
+        if (!chosenSize || !io::fileManager->fileExists(levelPath + std::string("AI/AI.ai")))
+            bf2Engine->shutdownAI();
     }
 
     // the object scripts (0x80CF2E0-0x80CFA92): tear down the old world at the fork point,

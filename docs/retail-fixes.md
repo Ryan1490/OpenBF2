@@ -3705,3 +3705,16 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Client; Windows.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Game/Main/BF2Window.cpp`, `Code/BF2/Platform/Windows/WinInputScript.cpp`
+
+### A level for bots without files for the AI
+
+- **Retail:** The AI is made by a line of the level's own `AI/AI.ai` (`AIConsole::init`, `0x0038FA00` in `libaidll.so`). Whether this is a match with
+  bots is asked of something else, the AI module as a whole (`IAIInstance::isInitialized`), and that one is ready before the level is read. For a
+  level without that file the two do not agree: the beginning of the round asks an AI that is not there for its bots
+  (`AIEventCourier::eventGameStart`, `0x00398950`), and the game ends. So does the first tick after it.
+- **OpenBF2:** Where the level has no `AI/AI.ai` the AI module is shut down again, as at the end of a level, before anything of the level is made. The match
+  goes on without bots.
+- **Seen:** `fh2`, `cmp_battle_isle`, started from the command line with `+gameMode gpm_coop`: two dumps, one for each of the two places.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/GameLogic/GameLogic.cpp`
