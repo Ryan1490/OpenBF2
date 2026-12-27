@@ -31,9 +31,13 @@ server needs nothing.
   slot's key while the launcher itself says that a parachute may open: a fall of at least 10 m/s, two metres of air below
   (`SpawnObjectFireComp::isSelectable`). The press that began the jump does not count. A mod with another weapon in slot 9 is
   left alone: the projectile must be a `Parachute`.
-- **Aiming.** The game changes the aim at each press of the key, on both sides of the network. With `holdToAim` the client
-  sends a press when the key goes down and another when it comes up, and one more after a reload that ended the aim. The state
-  is read back from the weapon, never assumed. Weapons with two magnifications (6 of the 203 in AIX that zoom) keep one press for each.
+- **Aiming.** The game changes the aim at each press of the key, on both sides of the network: from his own view to each magnification in turn, and
+  back. With `holdToAim` the weapon is where the key says, whatever took it away from there: a reload, the bolt after a shot, another weapon while the key
+  is down. The state is read back from the weapon, never assumed, and a weapon that hears no key just now (it comes up, is loaded, has its bolt worked:
+  `GenericFireArm::busy`) is asked again once it does. In a game of this computer that is done to the weapon itself, on somebody else's server with presses, at most five.
+  Weapons with two magnifications (6 of the 203 in AIX that zoom) begin with the first one; the key to sprint changes to the other while he aims.
+- **Giving up.** Who lies there and waits for a medic holds the key to jump for 0.8 seconds. That entry of `Controls.con` is one that is heard once for each press, so the key itself
+  is asked how long it is down (`ControlMap::triggerHeld`).
 - **Mouse.** `aimSpeed` multiplies the counts before they are sent.
 
 ## Raw mouse

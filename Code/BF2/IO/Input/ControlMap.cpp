@@ -961,6 +961,25 @@ bool ControlMap::buttonsToTrigger(IInputDevice* device, TriggerMapping& mapping,
     return state;
 }
 
+// [CHOSEN, not recovered] See ControlMap.h.
+bool ControlMap::triggerHeld(int triggerId) const
+{
+    const std::map<int, TriggerRemap*>::const_iterator found = m_triggerMappings.find(triggerId);
+    if (found == m_triggerMappings.end())
+        return false;
+    const TriggerMapping* const both[] = { &found->second->primary, &found->second->alternate };
+    for (const TriggerMapping* const mapping : both)
+    {
+        IInputDevice* const device = mapping->type == 2 || mapping->type == 3 ? deviceManager()->getInputDevice(static_cast<InputDeviceFlags>(mapping->device)) : 0;
+        if (!device)
+            continue;
+        if (device->getType() == IDTKeyboard ? static_cast<IKeyboardDevice*>(device)->keyDown(static_cast<InputDeviceKeys>(mapping->key))
+                                             : static_cast<IAdvancedInputDevice*>(device)->buttonDown(static_cast<InputDeviceButtons>(mapping->button)))
+            return true;
+    }
+    return false;
+}
+
 // PE 0x006B0A40; ELF 0x08492800. A trigger takes precedence over an axis with the same id.
 void ControlMap::removeMapping(unsigned int id)
 {
