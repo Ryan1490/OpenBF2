@@ -402,8 +402,8 @@ hudBuilder.setNodeEase Width 0.08
 hudBuilder.setNodeValue Color "WeaponReloading ? GlFriend : GlAmmoLow ? GlLost : GlWhite"
 
 rem ---- all of his weapons, for a moment when he takes another one / toutes ses armes, un instant, quand il en change ----
-hudBuilder.beginModel GlWeaponRow Width=168 Height=15
-hudBuilder.createTextNode $Name ${Name}Text 0 0 156 14
+hudBuilder.beginModel GlWeaponRow Width=260 Height=15
+hudBuilder.createTextNode $Name ${Name}Text 0 0 248 14
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 1
 hudBuilder.setTextNodeText "{${Item}Name}   {${Item}Key}"
 hudBuilder.setNodeValue Color "${Item}Held ? GlFriend : GlWhite"
