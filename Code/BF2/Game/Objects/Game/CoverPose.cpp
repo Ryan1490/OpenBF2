@@ -15,6 +15,7 @@
 #endif
 #if BF2_ANIM_COVER_GRAPH
 #include "CoverGraph.h"
+#include "CoverExit.h"
 #endif
 #include "../../Common/OpenBF2Channel.h"
 #include "../../IGameLogic.h"
@@ -45,6 +46,7 @@ struct Kept
     Shown shown;
 #if BF2_ANIM_COVER_GRAPH
     Motion graph;
+    ExitFeet feet;
 #else
     double time = -1.0;                     // of the game, when it was last eased
 #endif
@@ -283,7 +285,10 @@ bool shows(int playerId, bool down)
     Kept& kept = has->second;
     const double time = WorldPref::getWorldTime();
 #if BF2_ANIM_COVER_GRAPH
+    const double previous = kept.graph.stamp;
     kept.graph.advance(kept.shown, hasClips() ? kept.wanted : withoutClips(kept.wanted), down, time);
+    if (kept.graph.stamp < previous || kept.shown.none())
+        kept.feet = ExitFeet{};
 #else
     const float passed = kept.time < 0.0 || time < kept.time || time - kept.time > 1.0 ? 1.0f : static_cast<float>(time - kept.time);
     kept.time = time;
@@ -398,6 +403,9 @@ void lay(int playerId, anim::Skeleton& skeleton, const Mat4& mine, const float l
         rig::look(body, rig::in(axesOf(mine), at), wall);
 #endif
     }
+#if BF2_ANIM_COVER_GRAPH
+    kept.feet.apply(body, kept.graph.stamp, wall, shown.lean.at, arms);
+#endif
     for (int i = 0; i < count; ++i)
     {
         if (i < rig::kBones)
