@@ -47,6 +47,7 @@ no game or mod file is stored here.
 
 ## Sound and radio
 
+- When a mod enables the mix, nearby fighting quiets wildlife and shelter softens the wind ([commit](https://github.com/Ryan1490/OpenBF2/commit/eed5cb065e))
 - Sound templates can have their own place in the mix; reports of enemies have a volume and repeat less ([guide](../docs/sound-controls.md))
 - Soldiers can gesture in third person when they speak ([guide](../docs/radio-emotes.md))
 - From a closed vehicle, soldiers outside are heard over the radio (optional) ([guide](../docs/closed-vehicle-radio.md))

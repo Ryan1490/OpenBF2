@@ -47,6 +47,7 @@ aucun fichier du jeu ni du mod n'est stocké ici.
 
 ## Son et radio
 
+- Quand le mod active le mixage, les combats proches font taire la faune et les abris atténuent le vent ([commit](https://github.com/Ryan1490/OpenBF2/commit/eed5cb065e))
 - Chaque son peut avoir sa place dans le mixage ; les annonces d'ennemis ont leur volume et se répètent moins ([guide](../docs/sound-controls.md))
 - Les soldats peuvent faire un geste en vue extérieure quand ils parlent ([guide](../docs/radio-emotes.md))
 - Depuis un véhicule fermé, on entend les soldats du dehors à la radio (en option) ([guide](../docs/closed-vehicle-radio.md))
