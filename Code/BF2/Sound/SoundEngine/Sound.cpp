@@ -417,14 +417,16 @@ void SoundTemplate::setMaxSamples(SoundQuality q, int n)
 }
 
 // Outside interactive mode a template without flags returns the selected file;
-// otherwise the file is loaded on demand. No null test on the file - an index past
-// the quality limit dereferences null, as shipped.
+// otherwise the file is loaded on demand, subject to the same quality limit.
 // BF2Audio.dll 0x10016FB0: every successful arm ends at getSoundFile again.
 SoundFile* SoundTemplate::checkSampleAvailable(int index) const
 {
     if (!g_soundEngineInstance->getInteractiveMode() && !(getFlags() & 1))
         return getSoundFile(index);
     SoundFile* file = getSoundFile(index);
+    // [CHOSEN, not recovered] docs/retail-fixes.md: An unavailable sound slot.
+    if (!file)
+        return 0;
     if (file->m_loaded)
         return getSoundFile(index);
     file->load(g_soundEngineInstance->m_sampleRate, g_soundEngineInstance->m_bits);

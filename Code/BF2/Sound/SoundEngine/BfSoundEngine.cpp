@@ -832,9 +832,13 @@ Sample* BfSoundEngine::playSample(Sound* sound, int index, const Vec3* position)
     ISoundTemplate* t = sound->getTemplate();
     const SoundFile* selected = t->checkSampleAvailable(index);
 #if defined(_WIN64)
-    if (soundtrace::channel())
-        soundtrace::emit(selected ? soundtrace::Request : soundtrace::MissingFile,
-                         m_frame, t, 0, index, selected ? selected->m_name.c_str() : 0);
+    if (soundtrace::channel()) {
+        // #1. Distinguish an unavailable slot from a failed load without another load or draw.
+        const SoundFile* slot = selected ? selected : sound->getTemplateImpl()->getSoundFile(index);
+        const auto stage = !slot ? soundtrace::UnavailableSlot : !selected ? soundtrace::MissingFile
+                          : !slot->m_loaded ? soundtrace::NotLoaded : soundtrace::Request;
+        soundtrace::emit(stage, m_frame, t, 0, index, slot ? slot->m_name.c_str() : 0);
+    }
 #endif
     if (!selected || !selected->m_loaded)
         noteSilent(selected);
@@ -1769,7 +1773,7 @@ void BfSoundEngine::startDelayed()
     }
     if (!(s->m_index < s->m_sound->getTemplateImpl()->getSampleCount()))
     {
-        OBF2_SAMPLE_EVENT(MissingFile, s);
+        OBF2_SAMPLE_EVENT(SlotExpired, s);
         delete s;
         return;
     }
