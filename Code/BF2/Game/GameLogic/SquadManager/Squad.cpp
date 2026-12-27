@@ -479,6 +479,15 @@ bool Squad::setSquadLeader(int /*unused - [UNRESOLVED]*/, int playerId)
                 removeSquadLeaderSpawnPoint(old);                               // virtual +0x24
         }
     }
+    // [CHOSEN, not recovered] Retail fix "The one who led a squad before is no leader any more" (docs/retail-fixes.md). A client that has come into a
+    // running round knows who leads from the players themselves; its squad has never been told, and finds nobody above.
+    if (!gameLogic->isServer() && m_squadId != 0)
+    {
+        const std::list<world::IPlayer*>& mates = world::playerManager->getPlayersInSquad(m_team->getTeamId(), m_squadId);
+        for (std::list<world::IPlayer*>::const_iterator it = mates.begin(); it != mates.end(); ++it)
+            if (*it && (*it)->getId() != playerId && (*it)->getIsSquadLeader())
+                (*it)->setIsSquadLeader(false);
+    }
 
     world::IPlayer* const player = world::playerManager->getPlayerFromId(playerId);
     if (player)
