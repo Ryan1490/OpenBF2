@@ -70,7 +70,8 @@ public:
     void onDeviceDestroy() override { onDeviceLost(); }
 } s_lost;
 
-bool ready(State& s, const D3DSURFACE_DESC& target)
+// Whoever loses the card gives all of it back, also when nothing has been drawn yet.
+bool shaders()
 {
     static bool s_listens = false;
     if (!s_listens)
@@ -78,14 +79,20 @@ bool ready(State& s, const D3DSURFACE_DESC& target)
         s_listens = true;
         registerDeviceLostResetListener(&s_lost, 1);
     }
+    const bool own = g_shader.ready(), soft = g_soft.ready();
+    return own && soft;
+}
+
+bool ready(State& s, const D3DSURFACE_DESC& target)
+{
     if (s.made.Width == target.Width && s.made.Height == target.Height && s.made.Format == target.Format && s.made.MultiSampleType == target.MultiSampleType &&
         s.made.MultiSampleQuality == target.MultiSampleQuality)
-        return !s.failed && g_shader.ready() && g_soft.ready();
+        return !s.failed && shaders();
     release(s);
     s.made = target;
     const unsigned int wide = std::max(1u, target.Width / 4), high = std::max(1u, target.Height / 4);
     const D3DFORMAT    format = target.Format == D3DFMT_X8R8G8B8 ? D3DFMT_A8R8G8B8 : target.Format;
-    s.failed = !g_shader.ready() || !g_soft.ready() ||
+    s.failed = !shaders() ||
                (target.MultiSampleType != D3DMULTISAMPLE_NONE && FAILED(device()->CreateRenderTarget(target.Width, target.Height, target.Format, D3DMULTISAMPLE_NONE, 0, FALSE, &s.whole, 0))) ||
                !scenedepth::make(s.scene, target.Width, target.Height, D3DUSAGE_RENDERTARGET, format) || !scenedepth::make(s.kept[0], target.Width, target.Height, D3DUSAGE_RENDERTARGET, format) ||
                !scenedepth::make(s.kept[1], target.Width, target.Height, D3DUSAGE_RENDERTARGET, format) || !scenedepth::make(s.soft[0], wide, high, D3DUSAGE_RENDERTARGET, format) ||
@@ -127,10 +134,7 @@ void ask()
     if (!g_look.covers())
         g_state.before = false;
     if (g_look.awaited)
-    {
-        g_shader.ready();
-        g_soft.ready();
-    }
+        shaders();
 }
 
 // Over the finished world, before the HUD.
