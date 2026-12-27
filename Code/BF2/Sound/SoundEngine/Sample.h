@@ -71,6 +71,8 @@ public:
     // [CHOSEN, not recovered] #21. A stolen and resumed voice keeps its observation.
     unsigned       m_lastNote = 0;
     float          m_localGain = 1.0f;
+    unsigned       m_localGeneration = 0;
+    unsigned char  m_ambienceSeed = 0;
     bool           m_noted = false;
     bool           m_naturalTiming = false;
 };

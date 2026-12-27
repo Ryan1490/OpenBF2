@@ -220,6 +220,7 @@ private:
     // [CHOSEN, not recovered] Sound rework (docs/retail-fixes.md).
     void  updateListenerFrame();
     void  refreshPlacement();                   // update(0): a rendered frame between two ticks
+    void  resetMix();
     void  updateMix();
     void  noteExplosion(Sample* s);
     bool  limitInstances(Sample* s);
@@ -290,6 +291,7 @@ public:
     int                         m_mixFrame;             // engine frame of the last updateMix
     ambience::Activity          m_activity;              // [CHOSEN, not recovered] #21
     bool                        m_localActive = false;
+    unsigned                    m_localGeneration = 0;
     int                         m_logFrame;
     int                         m_shotLoops;            // loops started with per-shot variation
     int                         m_plainLoops;           // random loops that kept the recovered path

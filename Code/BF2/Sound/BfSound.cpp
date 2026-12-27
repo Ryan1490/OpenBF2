@@ -263,7 +263,9 @@ void updateAcousticSpace(ISoundEngine* e, const Vec3& p, world::IObject* ignore)
     s_budget.begin();
     s_rays = s_reuse = 0;
     const bool active = e->getProperty("sound-rework") >= 0.5f;
-    s_cover = active && e->getProperty("acoustic-cover") > 0.0f;
+    const bool cover = active && e->getProperty("acoustic-cover") > 0.0f;
+    if (cover != s_cover) ++s_view;
+    s_cover = cover;
     // [CHOSEN, not recovered] #16. Refresh on the next regular budget,
     // never from a physics or replication callback.
     acoustics::Changes& changed = acoustics::changes();

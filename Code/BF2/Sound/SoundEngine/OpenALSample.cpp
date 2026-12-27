@@ -933,7 +933,7 @@ float localGain(OpenALSample& s, ambience::Control role, int steps)
 {
     BfSoundEngine& engine = *g_soundEngineInstance;
     const unsigned tick = engine.m_frame;
-    const unsigned seed = s.m_pitchSeed;
+    const unsigned seed = s.m_ambienceSeed;
     float target;
     if (role == ambience::MapWind || role == ambience::Leaves) {
         const float level = soundmix::value(soundmix::ListenerAir);
@@ -947,8 +947,10 @@ float localGain(OpenALSample& s, ambience::Control role, int steps)
         // plays have distinct seeds, including on a one-file playlist.
         target *= 1.0f - (seed % 17u) * 0.0025f;
     }
-    if (!s.m_started) s.m_localGain = target;
-    else s.m_localGain = ambience::approach(s.m_localGain, target, steps);
+    if (!s.m_started || s.m_localGeneration != engine.m_localGeneration) {
+        s.m_localGeneration = engine.m_localGeneration;
+        s.m_localGain = target;
+    } else s.m_localGain = ambience::approach(s.m_localGain, target, steps);
     return s.m_localGain;
 }
 }
@@ -1057,7 +1059,7 @@ void OpenALSample::update(int steps)
     float pitch = perShot ? t->getPitch() : m_sound->computePitch(progress, m_pitchSeed);
     if (m_naturalTiming && g_soundEngineInstance->m_localActive && ambience::wildlife(t->m_localRole)
         && !isStopped() && blockStart == file->m_loopStart) {
-        const float varied = pitch * ambience::interval(m_pitchSeed);
+        const float varied = pitch * ambience::interval(m_ambienceSeed);
         pitch = varied < 0.3f ? 0.3f : varied > 3.0f ? 3.0f : varied;
     }
     al_Sourcef(m_source, AL_PITCH, pitch * (1.0f - heard * (1.0f - soundmix::value(soundmix::HearingSpeed))));               // docs/stun.md

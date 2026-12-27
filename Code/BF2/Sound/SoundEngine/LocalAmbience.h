@@ -148,7 +148,10 @@ inline float air(unsigned tick, unsigned seed, float shelter, bool foliage) {
 
 inline float approach(float current, float target, int steps) {
     const float rate = target < current ? 0.23f : 0.085f;
-    return current + (target-current)*unit(steps*rate);
+    if (steps <= 0 || current == target) return current;
+    // Match successive 30 Hz updates when several simulation ticks arrive together.
+    const float blend = steps == 1 ? rate : 1.0f - std::pow(1.0f-rate, float(steps));
+    return current + (target-current)*blend;
 }
 
 } } }
