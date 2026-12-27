@@ -106,7 +106,7 @@ MapCard cardOf(const std::string& mode, int size, const CardFiles& files, const 
     legs.clear();
     const std::string outside = mapinfo::outsideRuns(objects, files.game);
     card.ranges = plan.ranges || mapinfo::planOf(outside, "", "").ranges;
-    card.defaults = matchrules::defaultsOf(mapinfo::withRuns(files.game("OpenBF2/openbf2.con").empty() ? "openbf2.con" : "OpenBF2/openbf2.con", files.game) + "\n"
+    card.defaults = matchrules::defaultsOf(mapinfo::withRuns("OpenBF2/openbf2.con", files.game) + "\n" + mapinfo::withRuns("openbf2.con", files.game) + "\n"
                                            + mapinfo::withRuns("GameLogicInit.con", files.game) + "\n" + mapinfo::withRuns("OpenBF2/GameLogic.con", files.game) + "\n"
                                            + mapinfo::withRuns("AI/AIDefault.ai", files.game) + "\n" + mapinfo::withRuns("OpenBF2/Bots.ai", files.game) + "\n"
                                            + files.level("openbf2_weather.con") + "\n" + init + "\n" + outside + "\n" + objects);

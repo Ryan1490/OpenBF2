@@ -37,21 +37,27 @@ const char* nameOf(Script script) { return kNames[script]; }
 std::string pathOf(Script script)
 {
     const std::string path = ofMod() + kNames[script];
-    if (isThere(path))
-        return path;
-    const std::string before = ofMod() + "openbf2.con";
-    return script == Functions && isThere(before) ? before : std::string();
+    return isThere(path) ? path : std::string();
+}
+
+std::string olderFunctions()
+{
+    const std::string path = ofMod() + "openbf2.con";
+    return isThere(path) ? path : std::string();
 }
 
 void run(Script script)
 {
-    const std::string path = pathOf(script);
-    if (path.empty() || !io::mainConsole)
+    if (!io::mainConsole)
         return;
     const bool relative = io::mainConsole->getUseRelativePaths();
     io::mainConsole->setUseRelativePaths(false);
-    std::string out;
-    io::mainConsole->runFullAccess(path, "", "", "", "", "", "", "", "", out);
+    for (const std::string& path : { pathOf(script), script == Functions ? olderFunctions() : std::string() })
+        if (!path.empty())
+        {
+            std::string out;
+            io::mainConsole->runFullAccess(path, "", "", "", "", "", "", "", "", out);
+        }
     io::mainConsole->setUseRelativePaths(relative);
 }
 

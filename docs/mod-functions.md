@@ -24,7 +24,7 @@ All of it can stand in one folder of the mod, `<mod>/OpenBF2`, and then no file 
 
 | File | Read |
 |---|---|
-| `openbf2.con` | In place of the one beside `Init.con`, which counts only where this one is not there |
+| `openbf2.con` | When the mod is started. One beside `Init.con`, from before there was this folder, is read after it and has the last word: `OpenBF2.log` tells of the two |
 | `GameLogic.con` | Right after `GameLogicInit.con`, with each level |
 | `Bots.ai` | Right after `AI/AIDefault.ai`, with each level that has bots |
 | `Sound.con` | Right after `Settings/Sound.con` |

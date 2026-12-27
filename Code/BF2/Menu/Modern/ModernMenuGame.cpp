@@ -1941,7 +1941,7 @@ private:
             for (int i = 0; i < modfolder::kScripts; ++i)           // of this mod alone, not what bf2 has there
                 if (path == modfolder::nameOf(static_cast<modfolder::Script>(i)))
                     return modfolder::textOf(static_cast<modfolder::Script>(i));
-            return gameFile(path);
+            return path == "openbf2.con" && modfolder::olderFunctions().empty() ? std::string() : gameFile(path);
         };
         files.tweak = [](const std::string& vehicle) { return tweakOf(vehicle); };
         files.picture = [](const std::string& path) { return hudPicture(path); };

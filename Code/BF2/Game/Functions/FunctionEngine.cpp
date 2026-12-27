@@ -226,6 +226,8 @@ void readMod(bool last)
     }
     s_noted = text + without;
     tellUnseen();
+    if (!modfolder::pathOf(modfolder::Functions).empty() && !modfolder::olderFunctions().empty())
+        tell(std::string(kFile), "it is read after OpenBF2/openbf2.con and has the last word. One of the two is enough: this one is from before there was the folder");
 }
 
 void modScripts(bool run)

@@ -12,7 +12,7 @@ namespace modfolder {
 // Its scripts. Each runs right after the one of the mod that is named here, and has the last word therefore.
 enum Script
 {
-    Functions,          // openbf2.con: which functions the mod has, a line each. Without the folder: the one beside the other scripts of the mod
+    Functions,          // openbf2.con: which functions the mod has, a line each. One beside Init.con, from before there was this folder, runs after it
     GameLogic,          // GameLogic.con, after GameLogicInit.con
     Bots,               // Bots.ai, after AI/AIDefault.ai
     Sound,              // Sound.con, after Settings/Sound.con
@@ -22,6 +22,7 @@ enum Script
 const char* nameOf(Script script);          // "OpenBF2/Bots.ai": for who has to write a line there
 // Where it is, from the folder of the game: "mods/bf2/OpenBF2/Bots.ai". Empty: there is none.
 std::string pathOf(Script script);
+std::string olderFunctions();               // likewise the openbf2.con beside Init.con
 void        run(Script script);             // nothing where it is not there
 std::string textOf(Script script);          // of the folder alone; empty: it is not there
 
