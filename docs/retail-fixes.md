@@ -3312,6 +3312,17 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** Nothing changes on the wire. The coded number of a retail client that hosts is not understood, as before.
 - **Source:** `Code/BF2/Menu/BF2HudManagerHudEvents.cpp`, `Code/BF2/Menu/BF2HudManagerGameFilter.cpp`
 
+### The one who led a squad before is no leader any more
+
+- **Retail:** When another one takes the lead, a client takes the mark off the player whom its squad knows as the leader (`Squad::setSquadLeader`, `BF2.exe`
+  `0x4E85C0`). Who has come into a running round has got that mark with the players themselves, and nobody has told his squads: they know no leader
+  (-1), and the one before keeps his star on the map and in the list, beside the new one. In the state of a player the mark is sent only along with something
+  else that has changed. Read in the reconstructed code; seen with OpenBF2 on both sides, a player who took the lead from a bot.
+- **OpenBF2:** On a client the mark goes from every other member of the squad.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Game/GameLogic/SquadManager/Squad.cpp`
+
 ### Leaving a large level does not take seconds
 
 - **Retail:** At the end of a level every object template that the level made is deleted. `ObjectTemplateManager::deleteAll` (`BF2.exe`
