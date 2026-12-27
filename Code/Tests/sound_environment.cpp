@@ -84,6 +84,14 @@ int main() {
     CHECK(last==1);
     CHECK(air(100,35,1,false) < air(100,35,0,false));
     CHECK(approach(1,0,1)>0 && approach(0,1,1)<1);
+    CHECK(approach(0.7f,0.2f,0)==0.7f);
+    for (float end : {0.0f,1.0f}) {
+        float gain = 1-end;
+        for (int frames=1; frames<=45; ++frames) {
+            gain = approach(gain,end,1);
+            CHECK(std::fabs(approach(1-end,end,frames)-gain)<0.000002f);
+        }
+    }
     static_assert(sizeof(Activity)<1024, "activity budget");
     for (int i=0; i<10000; ++i) {
         Point p = {i*33.0f,0,0};
