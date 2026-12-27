@@ -378,13 +378,13 @@ void Card::bind(Rml::DataModelConstructor& model)
     model.Bind("cardList2", &m_list[2]);
 
     model.BindEventCallback("cardList", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
+        m_game.say("tab");
         open(m_tab == 1 ? 0 : 1);
     });
     model.BindEventCallback("cardShow", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         const int tab = told.empty() ? 0 : told[0].Get<int>();
         if (tab != m_tab)
-            m_game.sound("buttonPress");
+            m_game.say("tab");
         open(tab);
     });
     model.BindEventCallback("cardPlace", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) {
@@ -395,7 +395,7 @@ void Card::bind(Rml::DataModelConstructor& model)
     });
     model.BindEventCallback("cardPhoto", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) {
         event.StopPropagation();                // the ground of the large one closes it
-        m_game.sound("buttonPress");
+        m_game.say("tab");
         look(told.empty() ? -1 : told[0].Get<int>());
     });
     model.BindEventCallback("cardPhotoStep", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) {
@@ -424,7 +424,7 @@ void Card::bind(Rml::DataModelConstructor& model)
         if (flag < 0 && (m_dragged || !m_picked))
             return;
         event.StopPropagation();                // or the ground below would take it back
-        m_game.sound("buttonPress");
+        m_game.say("press");
         m_hover = -1;
         // Where one can come into the game a press says so; the next one takes another place there, or tells about the flag.
         if (flag >= 0 && m_choosePlace && flag < static_cast<int>(m_groupsAt.size()) && !m_groupsAt[flag].empty())
@@ -450,7 +450,7 @@ void Card::bind(Rml::DataModelConstructor& model)
         event.StopPropagation();
         if (m_dragged || line < 0 || wide <= 0.0f)
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         const bool again = line == m_pickedLine;
         letGo();
         if (!again)
@@ -463,7 +463,7 @@ void Card::bind(Rml::DataModelConstructor& model)
             return;
         if (m_dragged || place < 0 || place >= static_cast<int>(m_persons.size()) || m_persons[place].id.empty())
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         const std::string who = m_persons[place].id == m_who ? std::string() : m_persons[place].id;
         letGo();
         m_who = who;
@@ -479,11 +479,10 @@ void Card::bind(Rml::DataModelConstructor& model)
     model.BindEventCallback("cardCrossGone", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { put(m_aiming, false, "cardAiming"); put(m_crossing, false, "cardCrossing"); });
     model.BindEventCallback("cardLegend", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
         event.StopPropagation();
-        m_game.sound("buttonPress");
         put(m_legend, !m_legend, "cardLegends");
     });
     model.BindEventCallback("cardStep", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         const double times = told.empty() ? 0.0 : told[0].Get<float>();
         if (times > 0.0)
             closer(0.5, 0.5, times);
@@ -492,7 +491,7 @@ void Card::bind(Rml::DataModelConstructor& model)
     });
     model.BindEventCallback("cardFullScreen", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
         event.StopPropagation();
-        m_game.sound("buttonPress");
+        m_game.say("open");
         fullScreen(!m_full);
     });
     model.BindEventCallback("cardSlide", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) {
@@ -508,7 +507,7 @@ void Card::bind(Rml::DataModelConstructor& model)
             closer(x, y, 2.0);
     });
     model.BindEventCallback("cardLook", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
+        m_game.say("open");
         put(m_choosing, !m_choosing, "cardChoosing");
     });
     model.BindEventCallback("cardToggle", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
@@ -517,14 +516,14 @@ void Card::bind(Rml::DataModelConstructor& model)
         const std::string setting = told[0].Get<Rml::String>();
         if (setting.empty())
             return;
-        m_game.sound("buttonPress");                                // show() sees it before the next frame
+                                        // show() sees it before the next frame
         m_game.showOnCard(setting, told.size() > 1 ? told[1].Get<Rml::String>() : m_game.cardShows(setting) == "1" ? "0" : "1");
     });
     model.BindEventCallback("cardLevel", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         const int level = told.empty() ? -1 : told[0].Get<int>();
         if (level < 0 || level > 2)
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         for (const std::string& kind : contents().between(m_chief ? "chief." : "map.", ".levels"))
             m_game.showOnCard((m_chief ? "chief." : "card.") + kind, std::string(1, levelOf(m_chief, kind, level)));
     });
@@ -2086,7 +2085,7 @@ bool Card::step(int by)
     const int count = static_cast<int>(m_photos.size());
     if (!m_looking || count < 1)
         return false;
-    m_game.sound("buttonPress");
+    m_game.say("press");
     look((m_photo + by + count) % count);
     return true;
 }

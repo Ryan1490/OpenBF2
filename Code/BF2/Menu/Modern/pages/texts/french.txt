@@ -215,6 +215,10 @@ screens.live=half | En direct, deux fois moins d'images
 screens.live=still | Une image toutes les cinq secondes
 hud.volume | Volume de l'interface en jeu | Les sons que le mod donne à son interface : alertes, touches, boutons. À part des autres volumes.
 hud.volume.unit | %%
+screen.frameLimit | Limite d'images par seconde | En partie, le jeu ne dépasse pas cette cadence : moins de chaleur et de bruit, et une carte graphique qui garde de la marge pour les moments difficiles.
+screen.frameLimit=0 | Aucune
+screen.frameLimit=screen | Celle de l'écran
+screen.frameLimit.unit | # i/s
 screen.wantedRate | Cadence visée | Sous cette cadence, le jeu réduit de lui-même la portée des ombres, leur mise à jour au loin et la distance des modèles détaillés, puis les remonte. Jamais la distance de vue ni l'herbe.
 screen.wantedRate=0 | Aucune
 screen.wantedRate.unit | # i/s
@@ -2139,7 +2143,9 @@ screen.renderer=d3d9 | Direct3D 9
 screen.renderer=dx11 | DirectX 11
 screen.renderer=dx12 | DirectX 12
 screen.renderer.fellBack | Le choix n'a pas pu démarrer sur cette machine. En service : #.
-screen.renderer.needed | Demande DirectX 12 : onglet Affichage, moteur graphique.
+screen.renderer.needed | Demande DirectX 12 : onglet Graphismes, moteur graphique.
+renderer.restart | Relancer le jeu | Le jeu se ferme et revient au menu avec le moteur choisi, le même mod et le même profil.
+renderer.restart=now | Relancer
 shaders.rebuild | Cache des shaders | Vide les shaders déjà préparés pour ce mod et les prépare de nouveau. Utile si des objets ont de mauvaises couleurs ou manquent. Le jeu reste utilisable pendant ce temps.
 shaders.rebuild=make | Refaire
 shaders.rebuild=sure | Confirmer

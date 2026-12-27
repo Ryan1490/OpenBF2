@@ -202,7 +202,7 @@ void CommandPage::bindPlan(Rml::DataModelConstructor& model)
         model.BindEventCallback(name, [this, does](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) {
             if (!m_now.commands)
                 return;
-            m_game.sound("buttonPress");
+            m_game.say("press");
             does(event, told);
             fill();
         });
@@ -426,7 +426,7 @@ void CommandPage::drawn(int phase, double x, double z)
         parts.erase(std::remove_if(parts.begin(), parts.end(), [&part](const Part& one) { return one.tool <= Meet && one.squad == part.squad; }), parts.end());
     if (parts.size() < kParts)
         parts.push_back(part);
-    m_game.sound("buttonPress");
+    m_game.say("press");
     keepPlan();
     // The next squad that has nothing to do yet is the next one to be drawn for.
     if (part.tool <= Meet && m_for)
@@ -460,7 +460,7 @@ bool CommandPage::erased(double x, double z)
         return true;
     }
     parts.erase(parts.begin() + which);
-    m_game.sound("buttonPress");
+    m_game.say("press");
     keepPlan();
     fill();
     return true;

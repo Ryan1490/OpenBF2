@@ -53,6 +53,8 @@ struct Mission
 // `settings`: "radarTargets", "Infantry" as after ObjectTemplate.Ability. What is not there is a turning beam for the whole team.
 // A line that makes no sense is told once and skipped. 0: there is no mission.
 unsigned beginMission(const Mission&, const std::vector<std::pair<std::string, std::string>>& settings);
+// A client knows the sounds of radars from the templates that carry them. What a mission says at a new contact it has to be told by name, once a level; "" forgets all of them.
+void missionSounds(const std::string& name, double gap = .5);
 void moveMission(unsigned, const Point& at);
 void turnMission(unsigned, float heading);
 void endMission(unsigned);

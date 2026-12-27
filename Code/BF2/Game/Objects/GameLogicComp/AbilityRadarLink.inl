@@ -92,6 +92,8 @@ struct View
                 for (const auto& cfg : registry().settings)
                     if (cfg.second.valid && toneId(cfg.second.policy.sound)==mark.tone)
                         gap = (std::max)(gap,cfg.second.policy.soundCooldown);
+                for (const auto& said : registry().missionSounds)
+                    if (toneId(said.first) == mark.tone) gap = (std::max)(gap, said.second);
                 if (lastTone >= 0 && now-lastTone < gap) continue;
                 pendingTone = mark.tone;
                 pendingKey = mark.key;
@@ -411,5 +413,18 @@ std::string takeTone(bool (*ready)(const std::string&))
         }
         return sound;
     }
+    for (const auto& said : registry().missionSounds)
+    {
+        if (toneId(said.first) != tone) continue;
+        if (!ready || ready(said.first)) return said.first;
+        v.pendingTone = tone;
+        return {};
+    }
     return {};
+}
+
+void missionSounds(const std::string& name, double gap)
+{
+    if (name.empty()) registry().missionSounds.clear();
+    else registry().missionSounds[name] = gap;
 }

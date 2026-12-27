@@ -10,6 +10,7 @@ only, x64; `Code/BF2/Platform/Gfx11`, `Platform/Gfx/Effect`, `Platform/Gfx/Metal
 | nothing | nothing | Direct3D 9 |
 | `+dx11 1` | `BF2_GFX_DX11=1` | Direct3D 11 |
 | `+dx12 1` | `BF2_GFX_DX12=1` | Direct3D 12 |
+| `+renderer dx9`, `dx11` or `dx12` | | that one, whatever the options say: also Direct3D 9 for who has chosen another one there |
 
 Where Direct3D 12 does not start, 11 is used, and where 11 does not, Direct3D 9. Both libraries are loaded only when asked for.
 

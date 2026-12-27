@@ -30,6 +30,33 @@ pageBuilder.setValue page.fontElse fonts/RobotoCondensed-Regular.ttf
 pageBuilder.setValue page.fontElseBold fonts/RobotoCondensed-SemiBold.ttf
 pageBuilder.setValue page.fontSigns windows:seguisym.ttf
 
+rem ---- what is heard ----
+
+rem A name of Menu/MenuSounds.con or of GameSounds.con, a file ("Common/Menu/click.ogg"; several with commas: another one each time), or none
+pageBuilder.setValue sounds.press buttonPress
+pageBuilder.setValue sounds.hover none
+pageBuilder.setValue sounds.tab tabPress
+pageBuilder.setValue sounds.on checkboxCheck
+pageBuilder.setValue sounds.off checkboxUnCheck
+pageBuilder.setValue sounds.slide none
+rem Something unfolds or a menu opens; it goes away, or he thinks better of it
+pageBuilder.setValue sounds.open menuButtonOpen
+pageBuilder.setValue sounds.close menuButtonOpen
+rem He goes into the match, says yes, says no; an order, an asset of the commander
+pageBuilder.setValue sounds.play playNow
+pageBuilder.setValue sounds.accept accept
+pageBuilder.setValue sounds.decline decline
+pageBuilder.setValue sounds.order buttonPress
+pageBuilder.setValue sounds.asset buttonPress
+rem Another one for one button alone, by its id or its class in the pages (.rml): pageBuilder.setValue sounds.spawnGo.button "Common/Menu/go.ogg"
+pageBuilder.setValue sounds.*.button none
+rem How loud a file is; the names have a volume of their own
+pageBuilder.setValue sounds.volume 0.5
+pageBuilder.limitValue sounds.volume 0 1
+rem The classes of what turns a page over
+pageBuilder.setList sounds.tabs tab pageTab careerTab cardTab squadView cmdView
+pageBuilder.allowInList sounds.tabs *
+
 rem ---- servers, loading, end of a round ----
 
 pageBuilder.setList servers.from inet lan favourites history
@@ -64,8 +91,8 @@ rem ---- the options ----
 
 rem The tabs, and the headings in each. A setting in options.hidden is not shown: pageBuilder.addToList options.hidden weather.clouds
 pageBuilder.setList options.tabs display graphics sound controls game hud maps menu
-pageBuilder.setList options.display screen rate renderer
-pageBuilder.setList options.graphics edges distance shadows light weather
+pageBuilder.setList options.display screen rate
+pageBuilder.setList options.graphics renderer edges distance shadows light weather
 pageBuilder.setList options.sound volume device voip hits music
 pageBuilder.setList options.controls mouse keyboard feet command
 pageBuilder.setList options.game play

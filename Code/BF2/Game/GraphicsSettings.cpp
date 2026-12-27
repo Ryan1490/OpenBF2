@@ -28,6 +28,7 @@ const Setting kSettings[] =
     { "screen.format",          "screen",   OwnValue,        "",                                 "native 4:3 16:10 16:9 21:9 32:9 all", "-",                                AtOnce,     0, 0, 0, false },
     { "video.resolution",       "screen",   VideoRecord,     "resolution",                       "",                                  "-",                                  AtMenu,     0, 3, 2, false },
 
+    { "screen.frameLimit",      "rate",     OwnValue,        "",                                 "0 screen 30 60 75 90 100 120 144 165 200 240", "-",                       AtOnce,     0, 0, 0, false },
     { "screen.wantedRate",      "rate",     OwnValue,        "",                                 "0 60 120 144 165",                  "-",                                  AtOnce,     0, 0, 0, false },
 
     // One choice for all profiles of the machine, read before there is a window; shown where the engine has a second renderer.

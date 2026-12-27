@@ -209,25 +209,25 @@ void SquadPage::bind(Rml::DataModelConstructor& model)
 
     model.BindEventCallback("squadChoose", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         m_man = told.empty() ? -1 : told[0].Get<int>();
-        m_game.sound("buttonPress");
+        m_game.say("press");
         m_sure = false;
         fill();
     });
     model.BindEventCallback("squadView", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         if (m_none)
             return;
-        m_game.sound("buttonPress");
+        m_game.say("tab");
         turn(!told.empty() && told[0].Get<bool>());
     });
     model.BindEventCallback("squadUnfold", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         const int id = told.empty() ? 0 : told[0].Get<int>();
-        m_game.sound("buttonPress");
+        m_game.say("open");
         if (!m_open.erase(id))
             m_open.insert(id);
         fill();
     });
     model.BindEventCallback("squadUnfoldAll", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
+        m_game.say("open");
         const bool folds = std::all_of(m_squads.begin(), m_squads.end(), [](const ListedSquad& one) { return one.open; });
         m_open.clear();
         for (const ListedSquad& one : m_squads)
@@ -246,7 +246,7 @@ void SquadPage::bind(Rml::DataModelConstructor& model)
     model.BindEventCallback("squadLock", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         if (!m_now.leads)
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         m_game.spawnLock(!m_now.locked);
         m_next = 0.0;
     });
@@ -254,17 +254,17 @@ void SquadPage::bind(Rml::DataModelConstructor& model)
     model.BindEventCallback("squadCreate", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         if (!m_spawn.mayJoin || !m_spawn.mayCreate)
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         m_game.spawnSquad(0);
         m_next = 0.0;
     });
     model.BindEventCallback("squadAnswer", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        m_game.sound("buttonPress");
+        m_game.say(!told.empty() && told[0].Get<bool>() ? "accept" : "decline");
         m_game.squadAnswer(!told.empty() && told[0].Get<bool>());
         m_next = 0.0;
     });
     model.BindEventCallback("pageTab", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        m_game.sound("buttonPress");
+        m_game.say("tab");
         m_game.pageTab(told.empty() ? 0 : told[0].Get<int>());
     });
 }
@@ -460,7 +460,7 @@ std::string SquadPage::placeAt(double x, double z) const
 
 void SquadPage::whom(int player)
 {
-    m_game.sound("buttonPress");
+    m_game.say("press");
     if (player < 0)
         m_to.clear();
     else if (!m_to.erase(player))
@@ -472,7 +472,7 @@ void SquadPage::orderAt(int deed)
 {
     if (!mayOrder() || deed < 0 || deed >= orders::kDeeds)
         return;
-    m_game.sound("buttonPress");
+    m_game.say("order");
     m_ask = -1;
     if (needsPlace(static_cast<orders::Deed>(deed)))
         m_order = m_order == deed ? -1 : deed;
@@ -488,7 +488,7 @@ void SquadPage::askAt(int means)
 {
     if (!mayOrder())
         return;
-    m_game.sound("buttonPress");
+    m_game.say("asset");
     m_order = -1;
     m_ask = m_ask == means ? -1 : means;
     fill();
@@ -512,7 +512,7 @@ void SquadPage::openMenu(double x, double z)
         return;
     m_menuAt[0] = x;
     m_menuAt[1] = z;
-    m_game.sound("buttonPress");
+    m_game.say("open");
     const std::string place = placeAt(x, z);
     m_menu.open(left, top, place == m_card.squareAt(x, z) ? withWord(m_text("menu.square"), place) : place, [this](MapMenu::Press what, int id) { menuPressed(what, id); });
     fillOrders();
@@ -522,7 +522,7 @@ void SquadPage::menuPressed(MapMenu::Press what, int id)
 {
     if (what == MapMenu::Who)
         return whom(id);
-    m_game.sound("buttonPress");
+    m_game.say(what == MapMenu::Order ? "order" : "asset");
     send(what == MapMenu::Order ? id : -1, what == MapMenu::Means ? id : -1, m_menuAt[0], m_menuAt[1]);
     fill();
 }
@@ -541,7 +541,7 @@ bool SquadPage::pressed(double x, double z, bool right)
     }
     if (m_order < 0 && m_ask < 0)
         return false;
-    m_game.sound("buttonPress");
+    m_game.say(right ? "close" : m_ask >= 0 ? "asset" : "order");
     if (!right)
         send(m_order, m_ask, x, z);
     m_order = m_ask = -1;
@@ -857,7 +857,7 @@ void SquadPage::deed(const std::string& id)
     for (const ShownDeed& shown : m_deeds)
         if (shown.id == id && shown.off)
             return;
-    m_game.sound("buttonPress");
+    m_game.say("press");
     const bool sure = m_sure;
     m_sure = id == "remove" && !sure;
     if (id == "name")
@@ -891,7 +891,7 @@ void SquadPage::enter(int squad)                // -1: his own, to leave it
     for (const ListedSquad& one : m_squads)
         if (one.id == squad && !one.off && !one.deed.empty())
         {
-            m_game.sound("buttonPress");
+            m_game.say("press");
             m_game.spawnSquad(one.own ? -1 : squad);
             m_next = 0.0;
             return;
@@ -904,7 +904,7 @@ void SquadPage::call(int player)
         for (const ListedMate& one : squad.men)
             if (one.player == player && !one.off && !one.deed.empty())
             {
-                m_game.sound("buttonPress");
+                m_game.say("press");
                 m_game.squadInvite(player);
                 m_asked[player] = m_at;
                 m_next = 0.0;

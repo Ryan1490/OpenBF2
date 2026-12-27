@@ -206,28 +206,27 @@ void Spawn::bind(Rml::DataModelConstructor& model)
     model.Bind("spawnWeightPart", &m_weightPart);
 
     model.BindEventCallback("spawnSide", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         if (m_now.mayEnd && !sure("side"))      // the other side has no use for his soldier: he dies
             return;
         open(-1);
         m_game.spawnSide(3 - m_now.side);
     });
     model.BindEventCallback("spawnEnd", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
+        m_game.say("close");
         if (m_now.mayEnd && sure("end"))
             m_game.spawnEnd();
     });
     model.BindEventCallback("spawnRoam", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         if (m_now.mayRoam)
             m_game.spawnRoam();
     });
     model.BindEventCallback("spawnTurnAlone", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
         m_game.spawnAlone(!m_now.alone);
     });
     model.BindEventCallback("spawnClass", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         open(-1);
         m_game.spawnClass(told.empty() ? 0 : told[0].Get<int>());
     });
@@ -237,7 +236,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         if (slot < 0 || slot >= static_cast<int>(m_now.slots.size())
             || (m_now.slots[slot].items.size() < 2 && m_now.slots[slot].fits.empty() && !m_game.spawnViews()))
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         open(m_now.slots[slot].slot == m_open ? -1 : slot);
     });
     model.BindEventCallback("spawnItem", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
@@ -245,7 +244,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         for (const SpawnSlot& slot : m_now.slots)
             if (slot.slot == m_open && place >= 0 && place < static_cast<int>(slot.items.size()) && slot.items[place].opens)
             {
-                m_game.sound("buttonPress");
+                m_game.say("press");
                 if (sure("open"))               // his rank gives him a few of them only
                     m_game.spawnOpen();
                 return;
@@ -253,7 +252,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         for (const SpawnSlot& slot : m_now.slots)
             if (slot.slot == m_open && place >= 0 && place < static_cast<int>(slot.items.size()) && slot.items[place].why.empty())
             {
-                m_game.sound("buttonPress");
+                m_game.say("press");
                 m_game.spawnItem(slot.slot, slot.items[place].id);
                 return;
             }
@@ -262,7 +261,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         const int place = told.empty() ? -1 : told[0].Get<int>();
         if (place < 0 || place >= static_cast<int>(m_now.places.size()) || !m_now.places[place].open)
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         m_game.spawnAt(m_now.places[place].group);
     });
     model.BindEventCallback("spawnJoin", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
@@ -270,7 +269,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         if (row >= static_cast<int>(m_now.squads.size()) || (row >= 0 && !m_now.squads[row].open) || (row >= -1 && !m_now.mayJoin)
             || (row == -1 && !m_now.mayCreate))
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         m_over = -1;
         look();
         m_game.spawnSquad(row >= 0 ? m_now.squads[row].id : row == -1 ? 0 : -1);
@@ -281,7 +280,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
             return;
         if (m_fits[row].fits[place].opens)
         {
-            m_game.sound("buttonPress");
+            m_game.say("press");
             if (sure("open"))
                 m_game.spawnOpen();
             return;
@@ -292,16 +291,16 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         for (const ShownFit& one : m_fits[row].fits)
             if (wanted.empty() && one.chosen)
                 wanted = one.id;                // "nothing": off with the one that is on
-        m_game.sound("buttonPress");
+        m_game.say("press");
         if (!wanted.empty() && (m_fits[row].fits[place].id.empty() || !m_fits[row].fits[place].chosen))
             m_game.spawnFit(m_open, wanted);
     });
     model.BindEventCallback("spawnLock", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         m_game.spawnLock(!told.empty() && told[0].Get<bool>());
     });
     model.BindEventCallback("spawnCommand", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         m_game.spawnCommand(!told.empty() && told[0].Get<bool>());
     });
     model.BindEventCallback("spawnLook", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
@@ -309,11 +308,11 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         look();
     });
     model.BindEventCallback("spawnAnswer", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        m_game.sound("buttonPress");
+        m_game.say(!told.empty() && told[0].Get<bool>() ? "accept" : "decline");
         m_game.spawnAnswer(!told.empty() && told[0].Get<bool>());
     });
     model.BindEventCallback("spawnTalk", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");            // the next ones who can be written to
+        m_game.say("press");            // the next ones who can be written to
         talk(!m_talks ? m_to : m_to == SpawnLine::All ? SpawnLine::Side : m_to == SpawnLine::Side && !m_now.squadless ? SpawnLine::Squad : SpawnLine::All);
     });
     model.BindEventCallback("spawnHold", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
@@ -336,7 +335,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
     });
     model.BindEventCallback("spawnGo", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { go(); });
     model.BindEventCallback("spawnClose", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
+        m_game.say("close");
         m_game.spawnDismiss();
     });
 }
@@ -441,7 +440,7 @@ void Spawn::go(bool byKey)
         return m_game.spawnClose();
     if (m_now.asked ? byKey : !m_now.place)
         return;
-    m_game.sound("buttonPress");
+    m_game.say("play");
     m_game.spawnNow(!m_now.asked);
 }
 
@@ -496,7 +495,7 @@ void Spawn::refresh(bool here)
     m_card.side(now.side);
     m_card.ready(now.ready);
     m_card.places(here ? now.places : std::vector<SpawnPlace>(), now.place, [this](int group) {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         m_game.spawnAt(group);
     });
     if (here)                                   // the other pages have those of their own there

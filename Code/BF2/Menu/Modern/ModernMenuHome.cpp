@@ -141,7 +141,7 @@ void Home::bind()
     });
     model.Bind("camMuted", &m_cameraMuted);
     model.BindEventCallback("camMute", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         const int now = m_game.cameraVolume(-1);
         loud(now > 0 ? 0 : std::max(5, m_cameraBefore));
         if (now > 0)
@@ -158,13 +158,13 @@ void Home::bind()
     model.Bind("tabCommand", &m_tabCommand);
     m_rules.bind(model, [this](bool click) {
         if (click)
-            m_game.sound("buttonPress");
+            m_game.say("slide");
         m_next = 0.0;
     });
     m_drops.rides([this](bool& done) -> const std::vector<CardRide>& { return m_game.ridesOfMod(done); });
     m_drops.bind(model, [this](bool click) {
         if (click)
-            m_game.sound("buttonPress");
+            m_game.say("slide");
         m_next = 0.0;
     });
     if (auto server = model.RegisterStruct<ShownServer>())
@@ -273,7 +273,6 @@ void Home::bind()
     model.Bind("roundAuto", &m_roundAuto);
     model.BindEventCallback("roundReady", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { roundReady(); });
     model.BindEventCallback("roundByItself", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
         m_game.setRoundAuto(!m_roundAuto);
     });
     model.Bind("team0", &m_team0);
@@ -283,7 +282,6 @@ void Home::bind()
 
     const auto on = [&](const char* name, std::function<void(const Rml::VariantList&)> action) {
         model.BindEventCallback(name, [this, action](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& with) {
-            m_game.sound("buttonPress");
             action(with);
             m_next = 0.0;                       // the answer in this very frame
             m_turns = true;
@@ -1492,7 +1490,7 @@ void Home::readTips()
 
 void Home::roundReady()
 {
-    m_game.sound("buttonPress");
+    m_game.say("play");
     m_roundSent = true;
     m_game.roundReady();
 }

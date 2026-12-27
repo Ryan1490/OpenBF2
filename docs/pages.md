@@ -197,6 +197,28 @@ pageBuilder.limitBlock map 0.8 1.2 0.6
 
 The map goes with its width: its height follows from it, about 180 lines more. On the whole screen it is as OpenBF2 has it.
 
+## What is heard
+
+Each press on a page has a sound, and which one is a line: `pageBuilder.setValue sounds.<what> <sound>`.
+
+| `<what>` | When | As delivered |
+|---|---|---|
+| `press` | any button that has no other one below | `buttonPress` |
+| `hover` | the pointer comes to something that can be pressed | `none` |
+| `tab` | another page, another tab (`sounds.tabs` lists the classes) | `tabPress` |
+| `on`, `off` | a switch | `checkboxCheck`, `checkboxUnCheck` |
+| `slide` | a slider or a dial goes one step | `none` |
+| `open`, `close` | a menu or a list unfolds; it goes away, or he puts away what he had in his hand | `menuButtonOpen` |
+| `play` | he goes into the match | `playNow` |
+| `accept`, `decline` | he answers a question, a request, an order | `accept`, `decline` |
+| `order`, `asset` | a leader or a commander gives an order, uses an asset | `buttonPress` |
+
+`<sound>` is a name of the mod's `Menu/MenuSounds.con` (`sound.addMenuSound`) or of its `GameSounds.con`, a file of the mod (`"Common/Menu/click.ogg"`, several with commas: another one each time, as loud as
+`sounds.volume` says, 0.5), or `none`. One button alone: `pageBuilder.setValue sounds.<id or class>.button <sound>`, for example `sounds.spawnGo.button` for the button that goes into the match; the ids and the
+classes are those of the `.rml` files. A sound that is not there is told in `OpenBF2.log` when it is wanted. Code: `ModernMenuSounds.cpp`, `Game::say`.
+
+In a match the pages were silent before: the menu of the game answers what it is asked to play only while there is a menu.
+
 ## An example
 
 [Spawn-1944.con](../Code/BF2/Menu/Modern/pages/examples/Spawn-1944.con) dresses the page of the spawn for the Second World War, in some thirty lines, with another

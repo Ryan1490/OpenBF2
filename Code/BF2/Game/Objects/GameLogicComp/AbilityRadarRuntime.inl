@@ -137,6 +137,7 @@ struct Registry
     std::map<unsigned, unsigned> ghosts; // their keys are like those of anybody else
     std::map<unsigned, Sample> ghostShown;
     Jams jams;
+    std::map<std::string, double> missionSounds; // name, seconds between two
 };
 Registry& registry() { static Registry state; return state; }
 

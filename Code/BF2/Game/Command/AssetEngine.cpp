@@ -12,6 +12,7 @@
 #include "../IGame.h"
 #include "../IGameLogic.h"
 #include "../MatchRulesEngine.h"
+#include "../Objects/GameLogicComp/AbilityRadar.h"
 #include "../Objects/GameLogicComp/IArmorGLComp.h"
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
@@ -361,6 +362,17 @@ void readBook()
         modlog::note("What a commander has here: " + names);
     }
     setTimes(s_book.find("drone"), s_book.find("scan"));
+    world::radar::missionSounds(std::string());
+    for (const AssetSheet& one : s_book.all())
+        if (one.kind == KindDrone || one.kind == KindRecon)
+        {
+            double gap = 0.5;
+            for (const std::pair<std::string, std::string>& line : one.radar)
+                if (line.first.size() == 18 && (line.first == "radarSoundCooldown" || line.first == "radarsoundcooldown"))
+                    gap = std::atof(line.second.c_str());
+            if (!contactSound(one).empty())
+                world::radar::missionSounds(contactSound(one), gap);
+        }
 }
 
 void bookIsOld() { s_old = true; }

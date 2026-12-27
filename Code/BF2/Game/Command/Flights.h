@@ -54,6 +54,9 @@ void decoysFor(int team, std::vector<Sighting>& all);
 
 void tellFlights(world::IPlayer& player, State& state);     // his part of it
 
+// What the side hears when this one finds somebody new: .radar radarSound, or that of the game; empty: nothing.
+std::string contactSound(const AssetSheet& sheet);
+
 // GameServer tells everybody in it that a missile has found it: for a commander who is a bot.
 void warned(world::IObject* vehicle);
 void threatsOf(int team, std::vector<Threat>& all);

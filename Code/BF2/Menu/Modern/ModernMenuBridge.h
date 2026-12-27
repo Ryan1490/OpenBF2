@@ -45,6 +45,7 @@ bool loadingInUse();        // the player moves something on that page: it may c
 // The seconds that the loop of the game gives a picture, `wanted` by itself. A page of the main menu follows the screen instead: this
 // waits for its next picture, and answers 0, or answers what that screen takes.
 double pace(double wanted);
+void rest(double seconds);                      // for about so long, never longer
 bool openPause();                           // the menu key in a game; false when the original menu is to answer it
 void closePause();
 void leavingGame(int part);                 // the game is being taken down, `part` percent of it: a page says so meanwhile
@@ -63,6 +64,7 @@ inline bool loadingSettled() { return true; }
 inline void readLoadingInput() {}
 inline bool loadingInUse() { return false; }
 inline double pace(double wanted) { return wanted; }
+inline void rest(double) {}
 inline bool openPause() { return false; }
 inline void closePause() {}
 inline void leavingGame(int) {}

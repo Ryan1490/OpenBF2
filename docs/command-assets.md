@@ -118,6 +118,8 @@ server says. A client of the original game still gets the enemies in it, as befo
   squad does that it goes along with; `pulse`, everybody in the circle at once every four seconds, and nobody in between; `steady`, everybody all the time. A dial of the `drone` as delivered; `steady` takes twice as
   long until the next one. A `.radar` line goes before it.
 - **What it looks for.** `.targets all`, or some of `foot`, `ground`, `air`, `sea`; `.share team`, `squad` (the one that it goes along with) or `commander`. Both can be dials.
+- **What is heard** when it finds somebody new: `ObjectTemplate.asset.radar radarSound <name>`, a sound of `GameSounds.con`, at most every `radarSoundCooldown` seconds (0.5). Without a line it is
+  `HUD_Satellite_target`, as in retail; `none` is silent. Everybody hears it whose map shows it.
 - **Its sensor.** `.radar <key> <value>` takes any line of `docs/ability-radar.md` that says how something is measured: `ObjectTemplate.asset.radar radarDetectProne 0`.
 - **One in the air.** `.group <word>`: no more than one asset of a group flies for a side at a time. `drone` and `jammer` are both of the group `uav`, for there is one trailer: one looks or one blinds.
 - **Its craft.** That of `UAVControlObject` in the mod, or `.object <side 1> [<side 2>]`, a `UAVVehicle`; `none`: nothing that one could see. Whoever shoots it down ends it, also for the server, which in

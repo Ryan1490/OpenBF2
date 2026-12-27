@@ -140,7 +140,7 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
         const int at = place(told, 0);
         if (at < 0 || at >= static_cast<int>(m_now.slots.size()))
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         open(m_now.slots[at].slot);
     });
     model.BindEventCallback("arm", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
@@ -148,7 +148,7 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
         const int at = place(told, 0);
         if (!here || at < 0 || at >= static_cast<int>(here->items.size()))
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         const std::string& item = here->items[at].id;
         ArsenalThing next = m_held;             // back to his own, with what is on it
         if (item != m_held.item)
@@ -165,7 +165,7 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
         const int type = place(told, 0), at = place(told, 1);
         if (type < 0 || at < 0 || type >= static_cast<int>(m_parts.size()) || at >= static_cast<int>(m_parts[type].parts.size()) || m_parts[type].parts[at].off)
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         const ShownPart part = m_parts[type].parts[at];
         if (!part.id.empty())
             m_tried = m_game.arsenalPressed(m_tried, part.id);
@@ -190,7 +190,7 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
     model.BindEventCallback("armTake", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         if (!m_mayTake)
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         if (m_opens)
             m_game.spawnOpen();                 // his rank gives him this one: then he has it
         else
@@ -198,12 +198,12 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
         m_next = 0.0;
     });
     model.BindEventCallback("armPin", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         m_pinned = m_pinned.item.empty() ? m_tried : ArsenalThing();
         m_next = 0.0;
     });
     model.BindEventCallback("armBack", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         put(m_back, Rml::String(m_game.arsenalBack(told.empty() ? std::string() : told[0].Get<Rml::String>())), "armBack");
     });
     model.BindEventCallback("armHold", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {

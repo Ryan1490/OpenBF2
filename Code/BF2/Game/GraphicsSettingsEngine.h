@@ -25,6 +25,7 @@ bool ownsScreen();                          // exclusive full screen: Windows pu
 // The renderer that the player chose, also before there is a window: "d3d9" or "dx12". One choice for all profiles of the machine.
 std::string   rendererAtStart();
 std::string   rendererInUse();              // "d3d9", "dx11" or "dx12"; empty where the engine has only one
+bool&         rendererByOptions();          // this process draws with what the options say, and not with what its command line or its environment did
 RendererState rendererNow();
 
 void started();                             // the renderer runs and the Default profile's video settings are read

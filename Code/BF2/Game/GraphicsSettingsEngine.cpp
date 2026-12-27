@@ -589,6 +589,12 @@ std::string rendererAtStart()
 
 std::string rendererInUse() { return engineValue("openbf2.renderer.inUse"); }
 
+bool& rendererByOptions()
+{
+    static bool s_by = false;
+    return s_by;
+}
+
 RendererState rendererNow() { return rendererState(rendererWanted(), rendererAtStart(), rendererInUse()); }
 
 std::string engineValue(const char* target) { return readProperty(target); }

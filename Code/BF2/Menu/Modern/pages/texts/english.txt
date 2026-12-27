@@ -215,6 +215,10 @@ screens.live=half | Live, half as many pictures
 screens.live=still | One picture every five seconds
 hud.volume | Volume of the in-game interface | The sounds that the mod gives its interface: warnings, hits, buttons. Apart from the other volumes.
 hud.volume.unit | %%
+screen.frameLimit | Frame rate limit | In a match the game draws no more pictures than that: less heat and noise, and a card with something left for hard moments.
+screen.frameLimit=0 | None
+screen.frameLimit=screen | That of the screen
+screen.frameLimit.unit | # fps
 screen.wantedRate | Wanted frame rate | Below this rate the game itself reduces the range of shadows, their update in the distance and the distance of detailed models, then raises them again. Never the view distance or the grass.
 screen.wantedRate=0 | None
 screen.wantedRate.unit | # fps
@@ -2139,7 +2143,9 @@ screen.renderer=d3d9 | Direct3D 9
 screen.renderer=dx11 | DirectX 11
 screen.renderer=dx12 | DirectX 12
 screen.renderer.fellBack | What was chosen could not start on this machine. In use: #.
-screen.renderer.needed | Needs DirectX 12: tab Display, graphics engine.
+screen.renderer.needed | Needs DirectX 12: tab Graphics, graphics engine.
+renderer.restart | Start the game again | The game closes and comes back at the menu with the chosen engine, the same mod and the same profile.
+renderer.restart=now | Restart
 shaders.rebuild | Shader cache | Empties the shaders that were made for this mod and makes them again. Of use when things have wrong colours or are missing. The game can be used meanwhile.
 shaders.rebuild=make | Make again
 shaders.rebuild=sure | Confirm

@@ -5,6 +5,7 @@
 
 #include "ModernMenuCards.h"
 #include "../../Game/Orders/BattlePlan.h"
+#include "../../Game/Pages/PageContents.h"
 #include "ModernMenuSetup.h"
 #include "../../Game/Arsenal/WeaponFacts.h"
 
@@ -879,7 +880,15 @@ public:
     virtual std::string title() = 0;                            // of the running mod
     virtual std::string version() = 0;
     virtual ShaderWork shaderWork() { return ShaderWork(); }
-    virtual void sound(const std::string& name) = 0;            // Menu/MenuSounds.con
+    // What a page does is said by what it is, sounds.<what> of contents.con; `at` is what the mod wants for the button that is pressed just now. docs/pages.md, "What is heard".
+    void say(const std::string& what)
+    {
+        ++said;
+        sound(at.empty() ? dice::hfe::pages::contents().word("sounds." + what) : at);
+    }
+    std::string at;
+    int         said = 0;
+    virtual void sound(const std::string& name) = 0;            // of Menu/MenuSounds.con or of GameSounds.con, a file, or none
     virtual std::vector<AssetOffer> assetsOfMod() { return std::vector<AssetOffer>(); }       // what its commanders have, whatever the map
     virtual bool readFile(const std::string& path, std::string& data) = 0;          // of the game and its archives
     virtual bool hasFile(const std::string& path) { std::string data; return readFile(path, data); }

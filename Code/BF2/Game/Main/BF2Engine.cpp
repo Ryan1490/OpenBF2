@@ -1298,6 +1298,7 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
         // [CHOSEN, not recovered] OpenBF2 option: the renderer (Platform/Gfx11/Switch.h).
         parser.add( 96, "dx11",                   "Render with Direct3D 11 (1) or Direct3D 9 (0, default)");
         parser.add( 97, "dx12",                   "Render with Direct3D 12 (1); wins over +dx11");
+        parser.add( 98, "renderer",               "Render with dx9, dx11 or dx12, whatever the options say");
 #endif
         parser.add( 93, "engineShaders",          "Use the engine's own shaders before the mod's (0 or 1; default: 1)");
 #endif
@@ -1553,6 +1554,15 @@ bool BF2Engine::parseParameters(const std::string& commandLine)
                     break;
                 case 97: // +dx12 0|1 - as +dx11
                     SetEnvironmentVariableA("BF2_GFX_DX12", value == "1" ? "1" : "0");
+                    break;
+                case 98: // +renderer dx9|dx11|dx12 - both of them in one word, and the only one that says Direct3D 9
+                    if (value != "dx9" && value != "d3d9" && value != "dx11" && value != "dx12") {
+                        std::fprintf(stderr, "+renderer: expected dx9, dx11 or dx12\n");
+                        std::fflush(stderr);
+                        return false;
+                    }
+                    SetEnvironmentVariableA("BF2_GFX_DX11", value == "dx11" ? "1" : "0");
+                    SetEnvironmentVariableA("BF2_GFX_DX12", value == "dx12" ? "1" : "0");
                     break;
 #endif
                 case 93: // +engineShaders 0|1 - [CHOSEN, not recovered] docs/engine-shaders.md
@@ -2467,7 +2477,12 @@ bool BF2Engine::mainLoop()
     {
         double target = frameStartWallClock + preferredFrameTime - lastWallDelta;
         while (target > wallNow)                                    //  (jbe exits)
+        {
+#if !DEDICATED
+            modern::rest(target - wallNow);                         // [CHOSEN, not recovered] docs/graphics-settings.md, "Pictures a second"
+#endif
             wallNow = g_system->getWallClockTime();                 //  vcall +0x1C
+        }
     }
 
     // mainLoopDeltaTime (+0x34), 0x81373F0-0x8137428. Same clamp as frameTime below, but fed by
@@ -3735,6 +3750,14 @@ void BF2Engine::restartBF2()
     // "open", buf, commandLine, 0, SW_SHOWNORMAL); a result <= 32 leaves the game running.
     char fileName[MAX_PATH];
     GetModuleFileNameA(0, fileName, MAX_PATH);
+#if defined(_WIN32)
+    // [CHOSEN, not recovered] docs/direct3d-12.md. The new process gets these with the rest of ours, and they win over the options: it would draw with what this one began with.
+    if (graphics::rendererByOptions() || graphics::rendererNow() == graphics::RendererAtNextStart)
+    {
+        SetEnvironmentVariableA("BF2_GFX_DX11", 0);
+        SetEnvironmentVariableA("BF2_GFX_DX12", 0);
+    }
+#endif
     if (reinterpret_cast<INT_PTR>(ShellExecuteA(0, "open", fileName, commandLine.c_str(), 0, SW_SHOWNORMAL)) <= 32)
         return;
 #endif

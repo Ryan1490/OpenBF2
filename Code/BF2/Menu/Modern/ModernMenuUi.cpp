@@ -13,6 +13,7 @@
 #include "ModernMenuField.h"
 #include "ModernMenuHome.h"
 #include "ModernMenuRenderer.h"
+#include "ModernMenuSounds.h"
 #include "ModernMenuStyle.h"
 #include "../MenuViewport.h"
 #include "../../Game/Pages/PageContents.h"
@@ -404,6 +405,8 @@ public:
             m_backend.log("no font to write with");
             return false;
         }
+        m_sounds.reset(new Sounds(m_game));
+        m_sounds->listen(*m_context);
         m_files.arrange([this](const std::string& name, std::string& rml) { arrangePage(name, rml); });
         takeBook();
         readNames();
@@ -435,6 +438,7 @@ public:
         Rml::Element* const kept = page == Page::Settings && ratio != m_context->GetDensityIndependentPixelRatio() ? chosenRow() : nullptr;
         const float top = kept ? kept->GetAbsoluteTop() : 0.0f;
         m_context->SetDensityIndependentPixelRatio(ratio);
+        m_game.at.clear();                              // of a button that kept the end of its press for itself
         readAgain();
         if (m_arranger && m_arranger->open())
             arranged();
@@ -1938,6 +1942,7 @@ private:
     double                             m_paceSince = 0.0, m_paceLast = 0.0, m_paceLongest = 0.0, m_paceDrawn = 0.0, m_paceParts[3] = { 0.0, 0.0, 0.0 };
     Rml::DataModelHandle               m_model;
     std::unique_ptr<Home>              m_home;
+    std::unique_ptr<Sounds>            m_sounds;
     std::unique_ptr<Arranger>          m_arranger;
     bool                               m_arranges = false;      // the page that is made next is arranged
     bool                               m_arrangeNext = false;   // he has pressed the button on it

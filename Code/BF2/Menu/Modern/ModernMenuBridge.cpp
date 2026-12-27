@@ -497,7 +497,7 @@ public:
     {
         const bool menu = menuLogic && menuLogic->getClassId() == CID_MainMenuLogic && (shown || m_page == static_cast<int>(modernmenu::Page::Home));
         if (!menu || !m_window || IsIconic(m_window))
-            return wanted;
+            return m_inWorld && m_window ? (std::max)(wanted, limited()) : wanted;
         if (!graphics::ownsScreen() && m_slowWaits < 3)
         {
             // Windows puts every window together once for each picture of the screen, and tells when.
@@ -510,6 +510,24 @@ public:
                 return 0.0;
             }
         }
+        const int rate = screenRate();
+        return rate > 1 ? 1.0 / rate : wanted;              // 0 and 1: "that of the screen", which says nothing
+    }
+
+    // How long a picture of a match has to last at least, for the player wants no more of them: docs/graphics-settings.md, "Pictures a second".
+    double limited()
+    {
+        if (GetTickCount64() >= m_limitAt)
+        {
+            m_limitAt = GetTickCount64() + 250;
+            const std::string chosen = graphics::value(graphics::settingNamed("screen.frameLimit"));
+            m_limit = chosen == "screen" ? screenRate() : std::atoi(chosen.c_str());
+        }
+        return m_limit > 1 ? 1.0 / m_limit : 0.0;
+    }
+
+    int screenRate()
+    {
         if (GetTickCount64() >= m_rateAt)
         {
             m_rateAt = GetTickCount64() + 2000;
@@ -520,7 +538,7 @@ public:
             m_rate = GetMonitorInfoA(MonitorFromWindow(m_window, MONITOR_DEFAULTTONEAREST), &monitor)
                      && EnumDisplaySettingsA(monitor.szDevice, ENUM_CURRENT_SETTINGS, &mode) ? static_cast<int>(mode.dmDisplayFrequency) : 0;
         }
-        return m_rate > 1 ? 1.0 / m_rate : wanted;          // 0 and 1: "that of the screen", which says nothing
+        return m_rate;
     }
 
     // The menu key in a running game. False when the original menu is to answer it.
@@ -736,7 +754,7 @@ public:
             if (row.kind == modernmenu::Kind::Choice && places.size() <= 3)
                 row.all = places;
             row.when = one.when == graphics::AtOnce ? modernmenu::AtOnce
-                     : one.when == graphics::NextLevel ? modernmenu::NextLevel : modernmenu::AtMenu;
+                     : one.when == graphics::NextLevel ? modernmenu::NextLevel : one.when == graphics::AtStart ? modernmenu::NextStart : modernmenu::AtMenu;
             row.cpu = one.cpu;
             row.gpu = one.gpu;
             row.memory = one.memory;
@@ -766,7 +784,7 @@ public:
         }
         if (tab == "maps" && dice::hfe::pages::contents().lists("options.maps", "bots"))
             bots::add(rows);
-        if (tab == "display" && dice::hfe::pages::contents().lists("options.display", "renderer"))
+        if (dice::hfe::pages::contents().lists("options." + tab, "renderer"))
             shaders::add(rows, m_inWorld);
         const std::vector<std::string>& headings = dice::hfe::pages::contents().list("options." + tab);
         const auto place = [&headings](const modernmenu::SettingRow& one) { return std::find(headings.begin(), headings.end(), one.group) - headings.begin(); };
@@ -1317,8 +1335,8 @@ private:
     WPARAM          m_scoresKey = 0;            // held on the page of the spawn
     ULONGLONG       m_heldUntil = 0;
     ULONGLONG       m_usedAt = 0;
-    int             m_slowWaits = 0, m_rate = 0;    // pace()
-    ULONGLONG       m_rateAt = 0;
+    int             m_slowWaits = 0, m_rate = 0, m_limit = 0;       // pace()
+    ULONGLONG       m_rateAt = 0, m_limitAt = 0;
 };
 
 Overlay& overlay()
@@ -1382,6 +1400,20 @@ bool loadsLevel() { return overlay().loadsLevel(); }
 void readLoadingInput() { overlay().readLoadingInput(); }
 bool loadingInUse() { return overlay().loadingInUse(); }
 double pace(double wanted) { return overlay().started ? overlay().pace(wanted) : wanted; }
+
+// Retail turns round and round until it is time for the next picture, which keeps a thread of the processor busy. A timer of Windows that is exact to half a
+// millisecond waits for the most of it; the rest is as ever, so that the picture is not late.
+void rest(double seconds)
+{
+    const double kExact = 0.0015;
+    static const HANDLE s_timer = CreateWaitableTimerExA(0, 0, 0x00000002, TIMER_ALL_ACCESS);      // CREATE_WAITABLE_TIMER_HIGH_RESOLUTION, Windows 10 1803
+    if (!s_timer || !(seconds > 2.0 * kExact))
+        return YieldProcessor();
+    LARGE_INTEGER due;
+    due.QuadPart = -static_cast<LONGLONG>(((std::min)(seconds, 0.1) - kExact) * 1.0e7);
+    if (SetWaitableTimer(s_timer, &due, 0, 0, 0, FALSE))
+        WaitForSingleObject(s_timer, 200);
+}
 bool openPause() { return overlay().openPause(); }
 void closePause() { overlay().closePause(); }
 

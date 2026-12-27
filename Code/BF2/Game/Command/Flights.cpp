@@ -34,6 +34,7 @@
 #include "../../Scene/Object/PlayerManager.h"
 
 #include <algorithm>
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -193,6 +194,12 @@ void sendAlong(Flight& one, const AssetSheet& sheet, const std::vector<int>& not
         one.heading = route::after(one.line, one.end, 0.0f).heading;
 }
 
+bool isSound(std::string what)
+{
+    std::transform(what.begin(), what.end(), what.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return what == "radarsound";
+}
+
 // What the dials and the file say, as the radar wants to read it.
 unsigned int observe(const Flight& one, const AssetSheet& sheet, const std::vector<int>& notches, float seconds)
 {
@@ -231,7 +238,12 @@ unsigned int observe(const Flight& one, const AssetSheet& sheet, const std::vect
         line("radarMode", "Continuous");
         line("radarContactTime", "0.5");
     }
-    lines.insert(lines.end(), sheet.radar.begin(), sheet.radar.end());
+    const std::string says = contactSound(sheet);
+    if (!says.empty())
+        line("radarSound", says.c_str());
+    for (const std::pair<std::string, std::string>& said : sheet.radar)
+        if (!isSound(said.first))
+            lines.push_back(said);
     return world::radar::beginMission(mission, lines);
 }
 
@@ -602,6 +614,16 @@ void logFlights(double time)
                          world::radar::delivered((*it)->getId()) ? ", measured" : "", s_refused.count((*it)->getId()) ? ", lock refused" : "");
     }
     std::fprintf(stderr, "Command flights: %d players have a jammed map, %d were refused a target lately\n", dark, static_cast<int>(s_refused.size()));
+}
+
+// Retail plays this one for each soldier that the line of the drone goes over, on the map of everybody on that side (Bf2MenuMapNode::updateUavTarget).
+std::string contactSound(const AssetSheet& sheet)
+{
+    std::string says = "HUD_Satellite_target";
+    for (const std::pair<std::string, std::string>& line : sheet.radar)
+        if (isSound(line.first))
+            says = line.second;
+    return says == "none" ? std::string() : says;
 }
 
 bool jams() { return !s_zones.empty(); }

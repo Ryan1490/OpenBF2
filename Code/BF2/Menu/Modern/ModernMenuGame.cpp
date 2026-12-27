@@ -83,6 +83,7 @@
 #include <functional>
 #include <map>
 #include <set>
+#include <sstream>
 
 #include <windows.h>
 #include <shlobj.h>
@@ -112,6 +113,12 @@ const IModInfo::Mod* currentMod()
 {
     IBase* const info = classManager->getSingleton(std::string("ModInfo"));
     return info ? static_cast<IModInfo*>(info)->getCurrentMod() : 0;
+}
+
+std::string trimmed(const std::string& text)
+{
+    const std::size_t from = text.find_first_not_of(" \t");
+    return from == std::string::npos ? std::string() : text.substr(from, text.find_last_not_of(" \t") - from + 1);
 }
 
 std::string lower(std::string text)
@@ -1754,10 +1761,27 @@ public:
         return text;
     }
 
+    // Played at once: what a menu is asked for (ISwiffHost::playSound) is answered while there is one, so in a match the pages were silent.
     void sound(const std::string& name) override
     {
-        if (host() && !graphics::levelLoading())    // the sounds of the level are being read then, by the same thread
-            host()->playSound(name);
+        if (name.empty() || name == "none" || !g_bfSound || graphics::levelLoading())       // the sounds of the level are being read then, by the same thread
+            return;
+        const bool file = name.find_first_of("./\\") != std::string::npos;
+        const std::string known = file ? "openbf2:" + name : name;
+        if (!g_bfSound->getSound(known) && m_noSounds.insert(known).second)
+        {
+            std::string lost;
+            std::istringstream all(file ? name : std::string());
+            for (std::string one; std::getline(all, one, ',');)                     // as in MenuSounds.con: one of them, each time another
+                if (!hasFile(trimmed(one)))
+                    lost += (lost.empty() ? "" : ", ") + trimmed(one);
+            if (file && lost.empty())
+                g_bfSound->addMenuSound(known, name, static_cast<float>(dice::hfe::pages::contents().number("sounds.volume")), false);
+            else
+                modlog::wrong("Menu/Pages: %s", ("there is no sound " + (file ? lost : name)).c_str());
+        }
+        if (g_bfSound->getSound(known))
+            g_bfSound->playSound(known);
     }
 
     bool hasFile(const std::string& path) override { return io::fileManager && io::fileManager->fileExists(path); }
@@ -2040,6 +2064,7 @@ private:
     }
 
     std::string                              m_source = "inet";
+    std::set<std::string>                    m_noSounds;        // asked for once: it is there from then on, or it is not
     std::vector<std::pair<std::string, int>> m_asked;       // saved servers still to be asked
     long long                                m_changes = 0;
     float                                    m_musicBefore = -1.0f;     // its volume, while it is turned down

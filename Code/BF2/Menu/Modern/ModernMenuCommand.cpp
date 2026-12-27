@@ -269,7 +269,7 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         event.StopPropagation();                // its number is in its line
         if (!m_now.commands || at < 0 || at >= static_cast<int>(m_now.squads.size()))
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         if (goesAlong(m_now.squads[at].number))
             return;
         choose(m_now.squads[at].number, told.size() > 1 || event.GetParameter<int>("ctrl_key", 0) != 0);
@@ -279,7 +279,7 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         event.StopPropagation();
         if (at < 0 || at >= static_cast<int>(m_now.squads.size()))
             return;
-        m_game.sound("buttonPress");
+        m_game.say("open");
         const int squad = m_now.squads[at].number;
         const auto there = std::find(m_unfolded.begin(), m_unfolded.end(), squad);
         if (there == m_unfolded.end())
@@ -297,7 +297,7 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
             {
                 if (man.player != player)
                     continue;
-                m_game.sound("buttonPress");
+                m_game.say("press");
                 if (m_now.commands && m_now.eyes && man.state != 4 && (m_eyes >= 0 || told.size() > 1))
                     eyes(player);
                 else if (man.state != 4)
@@ -306,7 +306,7 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         fill();
     });
     model.BindEventCallback("cmdView", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        m_game.sound("buttonPress");
+        m_game.say("tab");
         views(place(told));
     });
     model.BindEventCallback("cmdAll", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) { allOrNone(); });
@@ -322,7 +322,7 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         const int advice = static_cast<int>(m_now.advice.size());
         if (at < 0)
             return;
-        m_game.sound("buttonPress");
+        m_game.say(yes ? "accept" : "decline");
         if (at < advice)
             m_game.commandAdvise(m_now.advice[at].number, yes);
         else if (at - advice < static_cast<int>(m_now.asks.size()))
@@ -333,14 +333,14 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         const int at = place(told) - static_cast<int>(m_now.advice.size());
         if (at < 0 || at >= static_cast<int>(m_now.asks.size()))
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         m_card.showAt(m_now.asks[at].x, m_now.asks[at].z);
     });
     model.BindEventCallback("cmdSite", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         const int at = place(told);
         if (!m_now.commands || !m_now.speaks || at < 0 || at >= static_cast<int>(m_now.posts.size()) || m_sites[at].deed.empty())
             return;
-        m_game.sound("buttonPress");
+        m_game.say("press");
         const CardFlag* lost = nullptr;         // it stands at a flag that is not his any more: the flag has to come back first
         if (m_now.posts[at].cut > 0 && !m_now.posts[at].standing && !m_now.posts[at].back && m_spawn.card)
             for (const CardFlag& flag : m_spawn.card->flags)
@@ -373,7 +373,7 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         fill();
     });
     model.BindEventCallback("cmdPost", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         const bool sure = m_sure;
         m_sure = !m_now.mayApply && !sure;
         if (m_now.mayApply && !m_asks)
@@ -391,12 +391,12 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
     });
     model.BindEventCallback("cmdEyes", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) { eyesTurn(place(told)); });
     model.BindEventCallback("cmdFilterTo", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         put(m_filter, Rml::String(m_game.commandFilter(told.empty() ? std::string("day") : told[0].Get<Rml::String>())), "cmdFilter");
     });
     model.BindEventCallback("cmdSpan", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) { spanTo(place(told)); });
     model.BindEventCallback("cmdFold", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
-        m_game.sound("buttonPress");
+        m_game.say("open");
         m_open = m_open.empty() ? "log" : "";
         fill();
     });
@@ -545,7 +545,7 @@ bool CommandPage::atPlace(int order, double& x, double& z) const
 
 void CommandPage::allOrNone()
 {
-    m_game.sound("buttonPress");
+    m_game.say("press");
     const bool all = chosen().size() == m_now.squads.size();
     m_picked.clear();
     for (const CommandSquad& one : m_now.squads)
@@ -559,7 +559,7 @@ void CommandPage::orderAt(int at)
     const std::vector<Order> all = ordersNow();
     if (at < 0 || at >= static_cast<int>((std::min)(all.size(), m_orders.size())) || m_orders[at].off)
         return;
-    m_game.sound("buttonPress");
+    m_game.say("order");
     m_menu.close();
     m_tool = -1;
     if (all[at].placed)
@@ -580,7 +580,7 @@ void CommandPage::toolAt(int at)
     const bool aims = at >= 0 && at < static_cast<int>(m_tools.size()) && at < static_cast<int>(m_now.assets.size()) && m_now.assets[at].aims;
     if (at < 0 || at >= static_cast<int>(m_tools.size()) || (m_tools[at].off && !aims))
         return;
-    m_game.sound("buttonPress");
+    m_game.say("asset");
     const int number = m_now.assets[at].number;
     m_menu.close();
     m_order = -1;
@@ -609,7 +609,7 @@ void CommandPage::toolAt(int at)
 // 0: on or off, else the next one
 void CommandPage::eyesTurn(int by)
 {
-    m_game.sound("buttonPress");
+    m_game.say("press");
     if (by)
         nextEyes(by);
     else if (m_eyes >= 0)
@@ -636,7 +636,7 @@ void CommandPage::eyesTurn(int by)
 void CommandPage::spanTo(int at)
 {
     const double nearest = m_now.sky > 0.0 ? m_now.sky : 250.0;
-    m_game.sound("buttonPress");
+    m_game.say("press");
     if (at == 3)
         m_card.showFlags();
     else if (at >= 0)
@@ -666,7 +666,7 @@ bool CommandPage::pressed(int virtualKey)
         return spanTo(m_card.isLive() ? 3 : 0), true;
     if (is("plan") && m_eyes < 0 && m_mayPlan)
     {
-        m_game.sound("buttonPress");
+        m_game.say("press");
         return planView(!m_planning), true;
     }
     return false;
@@ -712,7 +712,7 @@ void CommandPage::openMenu(double x, double z)
         return;
     m_menuAt[0] = x;
     m_menuAt[1] = z;
-    m_game.sound("buttonPress");
+    m_game.say("open");
     std::string place = placeAt(x, z);
     const std::string square = m_card.squareAt(x, z);
     if (place == m_text("plan.point") && !square.empty())
@@ -765,7 +765,7 @@ void CommandPage::menuPressed(MapMenu::Press what, int id)
 {
     if (what == MapMenu::Who)
     {
-        m_game.sound("buttonPress");
+        m_game.say(what == MapMenu::Order ? "order" : "asset");
         choose(id, true);
         fillMenu();
         return;
@@ -817,7 +817,7 @@ bool CommandPage::pressed(double x, double z, bool right)
         return right && erased(x, z);
     if (right && !m_trace.empty())              // the last place of its way
     {
-        m_game.sound("buttonPress");
+        m_game.say("close");
         m_trace.pop_back();
         fill();
         return true;
@@ -831,7 +831,7 @@ bool CommandPage::pressed(double x, double z, bool right)
             openMenu(x, z);
             return true;
         }
-        m_game.sound("buttonPress");
+        m_game.say("close");
         m_order = m_tool = -1;
         m_apexed = false;
         fill();
@@ -847,7 +847,7 @@ bool CommandPage::pressed(double x, double z, bool right)
         }
     if (m_tool >= 0)
     {
-        m_game.sound("buttonPress");
+        m_game.say("asset");
         if (endNow() != route::Still)
             return stepped(x, z);
         if (near && !m_apexed && goesAlong(near))       // what can do so goes along with it
@@ -887,7 +887,7 @@ bool CommandPage::pressed(double x, double z, bool right)
     {
         if (near)
         {
-            m_game.sound("buttonPress");
+            m_game.say("press");
             choose(near, false);
             return true;
         }
@@ -895,7 +895,7 @@ bool CommandPage::pressed(double x, double z, bool right)
     }
     const int order = m_order;
     atPlace(order, x, z);
-    m_game.sound("buttonPress");
+    m_game.say("order");
     const std::vector<Order> all = ordersNow();
     if (order < 0 || order >= static_cast<int>(all.size()))
         return false;
@@ -1011,7 +1011,7 @@ bool CommandPage::departs()
             std::vector<std::pair<double, double>> way;
             for (const route::Place& place : m_trace)
                 way.push_back(std::make_pair(place.x, place.z));
-            m_game.sound("buttonPress");
+            m_game.say("asset");
             m_game.commandUse(m_tool, way[0].first, way[0].second, notchesOf(one), 0, -1, way.size() > 1 ? way : std::vector<std::pair<double, double>>());
             m_said = one.title.empty() ? "order." + one.name : one.title;
         }
@@ -1143,7 +1143,7 @@ bool CommandPage::aimed(double x, double y, bool right)
         for (const CommandAsset& one : m_now.assets)
             if (one.aims)
             {
-                m_game.sound("buttonPress");
+                m_game.say("asset");
                 m_game.commandUse(one.number, east, north, std::vector<int>());
                 return true;
             }
@@ -1429,7 +1429,7 @@ void CommandPage::turnDial(int number, int dial, int by)
         all[dial] = to;
         m_notches[one.number] = all;
         if (!set.goes())
-            m_game.sound("buttonPress");
+            m_game.say("press");
     }
     fill();
 }
@@ -1456,7 +1456,7 @@ void CommandPage::dialTo(int dial, int notch)
             std::vector<int> all = notchesOf(one);
             all[dial] = notch;
             m_notches[one.number] = all;
-            m_game.sound("buttonPress");
+            m_game.say("press");
         }
     fill();
 }
@@ -1538,7 +1538,7 @@ void CommandPage::rideAt(int at)
     for (const CommandAsset& asset : m_now.assets)
         if (asset.number == CommandAsset::Vehicle && at >= 0 && at < static_cast<int>(asset.rides.size()))
         {
-            m_game.sound("buttonPress");
+            m_game.say("press");
             m_ride = asset.rides[at].vehicle;
             const bool ready = !asset.lost && !asset.away && asset.left <= 0 && asset.why.empty();
             if (ready && asset.rides[at].why.empty())
@@ -1575,7 +1575,7 @@ void CommandPage::setsAt(int at)
 {
     if (at < 0 || at >= static_cast<int>(m_now.assets.size()) || (m_now.assets[at].dials.empty() && m_now.assets[at].rides.empty()))
         return;
-    m_game.sound("buttonPress");
+    m_game.say("press");
     m_sets = m_sets == m_now.assets[at].number ? -1 : m_now.assets[at].number;
     fill();
 }
