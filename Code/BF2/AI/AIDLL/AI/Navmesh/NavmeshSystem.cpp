@@ -371,10 +371,10 @@ void NavmeshSystem::levelLoaded()
     if (!m_advanced && !m_goesOn)
         return;
     m_result = NavmeshPrepared();
-    if (!m_saidMaking && m_world->makesMeshes())
+    if (settings.Generate >= 1.0f && !m_goesOn && !m_world->makesMeshes())
     {
-        settings.Generate = settings.Keep = 1.0f;
-        say("a mesh is made for a level that has none, and kept: so the player has chosen in the menu");
+        settings.Generate = settings.Keep = 0.0f;
+        say("setNavmesh Generate 1 is for the tools: a match makes no mesh");
     }
     try
     {
@@ -513,7 +513,7 @@ void NavmeshSystem::load()
         m_result.state = NavmeshPrepared::Kept;
     // Whatever the engine does not have that way by itself: only this level's files can have said so.
     if (!m_saidMaking)
-        given.Generate = given.Keep = 0.0f;             // the menu said so
+        given.Generate = given.Keep = 0.0f;
     const std::string said = given.unlike(NavmeshSettings(), true);
     say("settings of its AI files: %s", said.empty() ? "none, all as the engine has them" : said.c_str());
     if (settings.Dump >= 1.0f)
@@ -571,7 +571,7 @@ void NavmeshSystem::load()
     {
         say("%s has no navigation mesh of its own (AI/Navmesh.bin), and none is made while the game loads (setNavmesh Generate 0): bots go "
             "by the shipped one", level.map.c_str());
-        say("to give it one: tools\\navmesh_cartes.cmd, the editor, or the menu of the game");
+        say("to give it one: tools\\navmesh_cartes.cmd, or the editor");
         return;
     }
     else

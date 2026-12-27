@@ -358,11 +358,13 @@ std::string ownFile()
 
 } // namespace
 
-#if DEDICATED
-bool isChosen() { return false; }
-#else
-bool isChosen() { return graphics::value(graphics::settingNamed("bots.makeNavmesh")) == "1"; }
-#endif
+// No match makes a mesh: the editor and +prepareNavmeshes do (docs/navmesh.md). A level without one is played with that of the original game.
+// Our own benches play levels whose mesh they make as they go: OPENBF2_MAKE_NAVMESH=1 in the environment, which no player and no mod can set from a file.
+bool isChosen()
+{
+    static const char* const s_tool = std::getenv("OPENBF2_MAKE_NAVMESH");
+    return s_tool && s_tool[0] == '1';
+}
 
 bool isUsed()
 {

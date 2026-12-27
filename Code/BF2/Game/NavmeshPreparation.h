@@ -15,7 +15,7 @@ namespace hfe {
 namespace ai { struct NavmeshPrepared; }
 namespace navmesh {
 
-// What the player of this machine has chosen in the menu: a mesh is made while the game loads a level that has none.
+// Whether this process may make a mesh while it loads a level: a tool of ours, never a match of a player.
 bool isChosen();
 // Whether the mod goes by such a mesh at all: its AI/AIDefault.ai says so. The game never reads one otherwise.
 bool isUsed();

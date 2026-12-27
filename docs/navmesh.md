@@ -27,12 +27,11 @@ three ways to make one, and all of them make the same, with the settings of that
   itself once for each level, so that one that cannot be loaded, or crashes, stops nothing but itself; it listens to its own machine
   alone, on a port of its own, and ends when all is done.
 - **The editor**: "Save the mesh" for the level that is open, "All levels of the mod" for the others.
-- **The menu of the game**: Options, page "Game", under "Navigation mesh of the bots": for all maps that have none, or for one of them.
-  The game goes on meanwhile, and leaving it does not stop the work; the same button does. These rows are there in a mod whose
-  `ai/AIDefault.ai` has `aiSettings.navigationSystem Advanced`, since the game never reads such a mesh in another.
 
-The menu and the editor start that same server, so `bf2_w64ded.exe` has to lie beside them, or in a folder `server` beside or in
-theirs; one that is too old to know the option is passed over. Only one of the three can be at work at a time.
+No match makes one, and there is nothing about it in the menu: who plays cannot change what a maker of maps has done.
+
+The editor starts that same server, so `bf2_w64ded.exe` has to lie beside it, or in a folder `server` beside or in
+its own; one that is too old to know the option is passed over. Only one of the two can be at work at a time.
 
 `all` leaves alone a level that has a mesh; one that is named gets another, and the one before is kept beside it as
 `Navmesh.bin.<date>.bak`. A mesh of another format counts as none. Every file is read back and opened the way the game does it before
@@ -60,10 +59,8 @@ aiSettings.setNavmesh TankRadius 2.2
 A vehicle whose body the level leaves out goes by the next wider one, and by the shipped mesh when there is none; a boat without its
 body keeps to the shipped mesh. Soldiers always have theirs.
 
-**While the game loads.** `setNavmesh Generate 1` has the mesh of a level that has none made while it is loaded, as all of them once
-were, and `Keep 1` keeps it on disk among the player's files. The loading page tells how far that is ([level loading](loading.md)). The
-menu has a switch for both, "Make it while loading", off unless the player turns it on; a `Generate` or `Keep` line in the AI files
-outweighs it. A dedicated server goes by the AI files alone.
+`setNavmesh Generate` and `Keep` are for the tools: they work in the editor and in the server that prepares levels (`+prepareNavmeshes`), and a match leaves them out and says so in `Navmesh.log`. A bench that plays levels without a mesh sets
+`OPENBF2_MAKE_NAVMESH=1` in the environment of its server.
 
 ## Why
 
