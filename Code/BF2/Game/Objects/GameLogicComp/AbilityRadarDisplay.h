@@ -26,6 +26,7 @@ struct Mark
     // Derived only from consecutive authorized samples of this channel.
     Point velocity = {};
     bool movingSample = false;
+    float heading = noHeading; // where he looks, radians: what a mission follows
 };
 struct Display
 {

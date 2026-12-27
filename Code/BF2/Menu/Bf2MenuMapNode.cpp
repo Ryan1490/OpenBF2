@@ -2,6 +2,7 @@
 #include "../Game/Objects/GameLogicComp/AbilityRadar.h"
 #include "Bf2MenuMapNode.h"
 #include "RadarArt.h"
+#include "MapContacts.h"
 #include "HudWidescreen.h"
 #include <list>
 #if !DEDICATED
@@ -2186,6 +2187,10 @@ static void submitMapIcon(hfe::Vec2 position, float rotation, hfe::Vec2 size,
 
 // [CHOSEN, not recovered] docs/ability-radar.md. What comes to him without artwork of its own looks like what the drone of the original game showed: the sign of
 // its class, and for a man the dot of the satellite, for nobody knows which way he looks.
+// [CHOSEN, not recovered] docs/commander.md, "What the drone shows". Where the scan has found somebody, by his network number. Retail keeps the number alone and draws
+// the mark where the client has the object: whoever only plays there has it where it was sent last, but on the computer that runs the match the mark walks about with him.
+static std::map<int, hfe::Vec3>& scanned() { static std::map<int, hfe::Vec3> where; return where; }
+
 static TextureHandle usualMark(hfe::world::radar::Kind kind, TextureHandle dot)
 {
     using namespace hfe::world;
@@ -2474,6 +2479,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             radarFrame.merged, radarFrame.panels[chosen].origin);
         for (const auto& mark : radarFrame.merged)
         {
+            if (mark.heading != hfe::world::radar::noHeading) continue;         // below, as the drone of the game shows them
             const auto* style = mark.slot < 0 ? nullptr : radarFrame.panels[mark.slot].art;
             const auto& art = style ? *style : generic;
             const auto cover = mask ? mask : radarArt::layer(system,art,"mask");
@@ -2515,6 +2521,22 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
                 draw(side + 4.f, { .08f, .025f, .01f, alpha }, false);
                 draw(side, { 1.f, .32f + .38f*flash, .06f, alpha });
             }
+        }
+    }
+    // [CHOSEN, not recovered] docs/commander.md, "What the drone shows". Whom the drone follows: the soldier of the map turns with him, a vehicle has the sign of its class.
+    if (isMapFilterEnabled(24)) {
+        static const hfe::world::radar::Art plain;
+        const auto round = shouldUseSecondaryIconTexture() ? maskOf(m_field928[1]) : 0;
+        const auto cover = round ? round : radarArt::layer(system, plain, "mask");
+        for (const hfe::contacts::Shown& one : hfe::contacts::shown()) {
+            if (!one.looks || !(one.alpha > 0.0)) continue;
+            hfe::Vec2 pos;
+            projectWorldPosition(hfe::Vec3{static_cast<float>(one.x), 1.0f, static_cast<float>(one.z)}, &pos);
+            Color tint = hfe::hud::mapAlertColors[local->getTeam()];
+            tint.a = static_cast<float>(one.alpha) * m_field6fc;
+            submitMapIcon(pos, m_field76c - static_cast<float>(one.turn * 0.017453292519943295), {16, 16},
+                          usualMark(static_cast<hfe::world::radar::Kind>(one.kind), m_field93c[19]), system, &m_fieldb5c, bounds, &tint, context,
+                          m_field76c, cover, false, true);
         }
     }
     // [CHOSEN, not recovered] docs/command-assets.md
@@ -3372,6 +3394,7 @@ void Bf2MenuMapNode::updateSatelliteTarget(hfe::world::IObject* object,
     const float distance = objectX - scan;
     m_satelliteScanY = scan;
     if (std::fabs(distance) < std::fabs(step) && distance < 0.0f) {
+        if (!resolveTimedMarker(networkId, nullptr, nullptr, nullptr, nullptr, nullptr)) scanned()[networkId] = object->getAbsolutePosition();
         MapIconRecord icon;
         icon.position = hfe::Vec2{0.0f, 0.0f};
         icon.color = Color{1.0f, 1.0f, 1.0f, 1.0f};
@@ -3458,10 +3481,11 @@ void Bf2MenuMapNode::seen(std::vector<MapSeen>& all)
         hfe::world::IPlayerControlObject* const pco = static_cast<hfe::world::IPlayerControlObject*>(object->queryInterface(hfe::world::IID_IPlayerControlObject));
         if (m_satelliteActive && pco && pco->isOccupied()) updateSatelliteTarget(object, known->m_networkableId, m_fielda94);
         if (!m_uavObjects.empty() && owner && owner->getIsAlive() && !owner->getIsManDown()) updateUavTarget(object, known->m_networkableId, 0);
-        bool marked = resolveTimedMarker(known->m_networkableId, nullptr, nullptr, nullptr, nullptr, nullptr);
+        int number = known->m_networkableId;
+        bool marked = resolveTimedMarker(number, nullptr, nullptr, nullptr, nullptr, nullptr);
         hfe::io::INetworkable* const body = !marked && owner && owner->getDefaultVehicle() ? owner->getDefaultVehicle()->getNetworkable() : nullptr;
-        if (body) marked = resolveTimedMarker(body->m_networkableId, nullptr, nullptr, nullptr, nullptr, nullptr);
-        if (marked) all.push_back(MapSeen{object, object->getAbsolutePosition()});
+        if (body) marked = resolveTimedMarker(number = body->m_networkableId, nullptr, nullptr, nullptr, nullptr, nullptr);
+        if (marked) all.push_back(seenAs(object, number, true));
     }
     // Whoever is on foot is measured by another loop of the game, that of the players (their type is 23), in the same two ways.
     const int team = hfe::world::playerManager->getLocalHumanPlayer()->getTeam();
@@ -3474,15 +3498,54 @@ void Bf2MenuMapNode::seen(std::vector<MapSeen>& all)
             if (!known) continue;
             if (m_satelliteActive) updateSatelliteTarget(body, known->m_networkableId, m_fielda94);
             if (!m_uavObjects.empty() && !player->getIsManDown()) updateUavTarget(body, known->m_networkableId, m_field93c[19]);
-            if (resolveTimedMarker(known->m_networkableId, nullptr, nullptr, nullptr, nullptr, nullptr)) all.push_back(MapSeen{body, body->getAbsolutePosition()});
+            if (resolveTimedMarker(known->m_networkableId, nullptr, nullptr, nullptr, nullptr, nullptr)) all.push_back(seenAs(body, known->m_networkableId, false));
         }
     }
     for (std::vector<MapTimedMarker>::const_iterator it = m_timedMarkers.begin(); it != m_timedMarkers.end(); ++it)
         if (it->kind == 3) {
             hfe::Vec3 at = hfe::Vec3::getZero();
             mapCoordinatesToWorld(at, it->position);
-            all.push_back(MapSeen{nullptr, at});
+            all.push_back(MapSeen{nullptr, at, 1.0f, false, false});
         }
+}
+
+// As resolveTimedMarker and colorMapIcon have it: a mark of the drone or of the scan fades in the last part of its time.
+MapSeen Bf2MenuMapNode::seenAs(hfe::world::IObject* object, int networkId, bool vehicle)
+{
+    MapSeen one = {object, object->getAbsolutePosition(), 1.0f, false, vehicle};
+    for (std::vector<MapTimedMarker>::const_iterator it = m_timedMarkers.begin(); it != m_timedMarkers.end(); ++it) {
+        if (it->networkId != networkId || it->kind == 3) continue;
+        if (it->kind == 2 && it->initialDuration > 0.0f) one.alpha = (std::max)(0.0f, (std::min)(1.0f, it->remaining / it->initialDuration));
+        const std::map<int, hfe::Vec3>::const_iterator where = scanned().find(networkId);
+        one.still = it->kind == 2 && it->texture == m_fielda94 && where != scanned().end();
+        one.looks = !one.still && (vehicle || it->kind == 2);
+        if (one.still) one.at = where->second;
+        break;
+    }
+    return one;
+}
+
+bool Bf2MenuMapNode::pinScanned(int networkId, MapIconRecord* icon)
+{
+    const std::map<int, hfe::Vec3>::const_iterator where = scanned().find(networkId);
+    if (where == scanned().end() || icon->texture != m_fielda94) return false;
+    projectWorldPosition(where->second, icon);
+    icon->rotation = 0.0f;
+    return true;
+}
+
+bool Bf2MenuMapNode::beamTurn(float& degrees) const
+{
+    degrees = 180.0f - 57.2957795f * m_fieldabc;        // from the south against the clock: updateUavTarget
+    return true;
+}
+
+bool Bf2MenuMapNode::droneTurn(float& degrees) const
+{
+    double told = 0.0;
+    if (hfe::contacts::beam(hfe::command::kDroneZone, told)) degrees = static_cast<float>(told);
+    else return m_uavActive && beamTurn(degrees);
+    return true;
 }
 
 bool Bf2MenuMapNode::scanLine(float& x) const
@@ -3746,6 +3809,7 @@ void Bf2MenuMapNode::collectIconFamily783F90()
             colorMapIcon(owner, &icon, type, true);
             icon.color.a = iconAlpha;
         }
+        else if (object->getNetworkable()) pinScanned(object->getNetworkable()->m_networkableId, &icon);    // [CHOSEN, not recovered] the scan has found it there
 
         type = static_cast<int>(remapMapIconType(
             static_cast<unsigned int>(type), icon.texture, timed,
@@ -4638,10 +4702,10 @@ void Bf2MenuMapNode::collectIconFamily783440()
             headingIcon.rotation = rotation;
         else
             icon.rotation = rotation;
-
         projectWorldPosition(
             hfe::Vec3{transform.m[12], transform.m[13], transform.m[14]},
             &icon);
+        if (timed && networkable) pinScanned(networkable->m_networkableId, &icon);      // [CHOSEN, not recovered] the scan has found him there
 
         if (m_fielda7b) {
             if (lowStatus) {
@@ -5022,6 +5086,10 @@ void Bf2MenuMapNode::collectIconFamily77FC30()
                 if (hfe::command::droneCircle(hfe::command::state().zones, position.x, position.z, metres))
                     radius = static_cast<int>(metres + 0.5f);
                 rotation = m_fieldabc;
+                // [CHOSEN, not recovered] docs/commander.md: where the server measures, its beam is the one that finds them
+                double beamAt = 0.0;
+                if (hfe::contacts::beam(hfe::command::kDroneZone, beamAt))
+                    rotation = static_cast<float>((180.0 - beamAt) * 0.017453292519943295);
                 texture = m_uavTexture;
                 emit = true;
                 emitCentre = true;

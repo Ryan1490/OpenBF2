@@ -54,6 +54,7 @@ struct Sample
     unsigned key;
     Kind kind = Unknown;
     unsigned tone = 0;
+    float heading = noHeading;
     // Zero memory is still one 10 Hz observation, including intervening physics steps.
     double expiry() const { return time == until ? time + .1 : until; }
 };
@@ -172,6 +173,12 @@ bool live(IPlayer* player)
         !unavailable(body) && !unavailable(seat);
 }
 
+float headingOf(const IObject* o)
+{
+    const auto& m = const_cast<IObject*>(o)->getAbsoluteTransformation().m;
+    return static_cast<float>(std::atan2(m[8], m[10])); // as Bf2MenuMapNode::projectObject
+}
+
 double velocity(IObject* o, bool foot)
 {
     auto* node = static_cast<IPhysicsNode*>(Layout::physicsNode(o));
@@ -228,7 +235,7 @@ void scan(Source& s, Settings& cfg, IObject* antenna, const Vec3 pos, const Vec3
     std::vector<const Target*> checks;
     auto record = [&](const Target& t) {
         const Vec3& q = t.root->getAbsolutePosition();
-        s.contacts[t.root->getObjectId()] = {{q.x, q.y, q.z}, now, now + p.memory, t.key, t.kind, toneId(p.sound)};
+        s.contacts[t.root->getObjectId()] = {{q.x, q.y, q.z}, now, now + p.memory, t.key, t.kind, toneId(p.sound), antenna ? noHeading : headingOf(t.root)};
     };
     for (const auto& bin : grid)
     {
@@ -381,6 +388,16 @@ void turnMission(unsigned number, float heading)
     if (it != registry().flights.end()) it->second.mission.heading = heading;
 }
 void endMission(unsigned number) { registry().flights.erase(number); }
+bool missionBeam(unsigned number, unsigned& tick, double& period)
+{
+    const auto it = registry().flights.find(number);
+    if (it == registry().flights.end() || it->second.source.cycle.since < 0) return false;
+    const Policy& p = it->second.cfg.policy;
+    const double ago = (WorldPref::getWorldTime() - it->second.source.cycle.since - p.startup) / WorldPref::getTickTime();
+    tick = static_cast<unsigned>(static_cast<int>(WorldPref::getTickCount()) - static_cast<int>(std::floor(ago + .5)));
+    period = p.sweepPeriod(false);
+    return period > 0;
+}
 void missionSees(unsigned number, std::vector<Seen>& all)
 {
     all.clear();
@@ -810,9 +827,21 @@ void simulate()
         {
             const Vec3 pos = {mission.at.x, mission.at.y, mission.at.z}, eye = {pos.x, pos.y + mission.height, pos.z};
             const float turn = mission.heading * .017453293f, c = std::cos(turn), s_ = std::sin(turn);
-            const float level[16] = {c,0,-s_,0, 0,1,0,0, s_,0,c,0, 0,0,0,1};
+            // Its right is on the left: the beam of the game goes round against the clock (0x0077B280, 0x007827A0).
+            const float level[16] = {-c,0,s_,0, 0,1,0,0, s_,0,c,0, 0,0,0,1};
             scan(s, flight.cfg, nullptr, pos, eye, level, mission.radius, grid, now, budget);
         }
+        if (measure && mission.follows > 0)
+            for (auto& contact : s.contacts)
+            {
+                Sample& sample = contact.second;
+                const auto who = alive.find(contact.first);
+                if (who == alive.end() || now - sample.time > mission.follows) continue;
+                const Vec3& q = const_cast<IObject*>(who->second.root)->getAbsolutePosition();
+                if (!usable(q) || (r.jams.hides && r.jams.hides(mission.team, {q.x, q.y, q.z}, -1.f))) continue;
+                sample.position = {q.x, q.y, q.z};
+                sample.heading = headingOf(who->second.root);
+            }
         for (const auto& v : viewers)
         {
             IPlayer* player = v.second.player;
@@ -838,7 +867,13 @@ void simulate()
             // Shown as often as a drone shows somebody, each at another moment.
             const double turn = std::fmod(now + .31*(one.number % 5u), 1.5708), time = now - turn;
             Sample& shown = r.ghostShown[one.number];
-            if (shown.key != key || shown.time < time - .01) shown = {one.at, time, time + 1.5, key, Infantry, 0u};
+            if (shown.key != key || shown.time < time - .01) 
+            {
+                // He looks where he goes, or his mark would tell that he is none.
+                const float dx = one.at.x - shown.position.x, dz = one.at.z - shown.position.z;
+                const float turn = shown.key == key && dx*dx + dz*dz > .04f ? static_cast<float>(std::atan2(dx, dz)) : shown.key == key && shown.heading != noHeading ? shown.heading : float(one.number % 63u) * .1f;
+                shown = {one.at, time, time + 1.5, key, Infantry, 0u, turn};
+            }
             if (shown.expiry() > now) result[0x80000000u | one.number] = shown;
         }
     }

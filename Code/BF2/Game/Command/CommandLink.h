@@ -96,7 +96,8 @@ struct SquadState
     int metres = 0, seconds = 0;
     std::string why;
 };
-struct BotState { int player = -1; int stance = StanceFree; int role = -1; int job = JobNone, progress = ProgressGoing; };
+// own: he has been told so himself, and not with his squad
+struct BotState { int player = -1; int stance = StanceFree; int role = -1; int job = JobNone, progress = ProgressGoing; std::string target; int metres = 0; std::string why; bool own = false; };
 struct AdviceState { int number = 0, squad = 0; int job = JobNone; std::string target, why; int left = 0; };
 struct RepairState { int post = PostGuns; int player = -1, metres = 0, seconds = 0; };
 struct DownState { int player = -1, seconds = 0; };         // who lies there, and for how long he can be helped up
@@ -112,6 +113,9 @@ struct JamState { bool map = false, lock = false, camera = false; };
 struct ZoneState { int id = 0; bool other = false; int x = 0, z = 0, radius = 0, left = -1; std::string effect; int squad = 0; std::string mode; int heading = 0;
     std::string end; std::vector<route::Place> way;         // the way that it flies along, and what it does at the end of it (Route.h)
 };
+
+// The beam of a zone that looks: since which tick of the server it goes round, and how many milliseconds a turn takes. The marks of those whom it finds come where it is.
+struct BeamState { int id = 0; int tick = 0; int period = 0; };
 
 // The drone of the game on the small map of the game, which knows circles alone: where it looks now, and how wide. A cone is the smallest circle around it. False: it is
 // where the game has it.
@@ -154,6 +158,7 @@ struct State
     bool measured = false;                  // what the drone of his side sees comes as measurements of the server (docs/ability-radar.md): the map marks nobody by itself
     JamState jam;
     std::vector<ZoneState> zones;
+    std::vector<BeamState> beams;           // also of the drone of the game over one place, which is no zone
     std::vector<LandingState> landings;
     std::vector<ShipState> ships;
     std::vector<PostState> posts;
@@ -205,6 +210,8 @@ inline std::string write(const State& state)
             out << ' ' << word(one.end) << ' ' << route::write(one.way);
         out << '\n';
     }
+    for (std::size_t i = 0; i < state.beams.size(); ++i)
+        out << "beam " << state.beams[i].id << ' ' << state.beams[i].tick << ' ' << state.beams[i].period << '\n';
     for (std::size_t i = 0; i < state.landings.size(); ++i)
     {
         const LandingState& one = state.landings[i];
@@ -242,7 +249,7 @@ inline std::string write(const State& state)
     {
         const BotState& one = state.bots[i];
         out << "bot " << one.player << ' ' << stanceName(one.stance) << ' ' << one.role << ' ' << jobName(one.job) << ' '
-            << progressName(one.progress) << '\n';
+            << progressName(one.progress) << ' ' << word(one.target) << ' ' << one.metres << ' ' << word(one.why) << ' ' << (one.own ? 1 : 0) << '\n';
     }
     for (std::size_t i = 0; i < state.advice.size(); ++i)
     {
@@ -347,6 +354,17 @@ inline bool read(const std::string& text, State& state)
                 next.zones.push_back(one);
             }
         }
+        else if (what == "beam" && words.size() >= 4)
+        {
+            BeamState one;
+            char* end = 0;
+            const long tick = std::strtol(words[2].c_str(), &end, 10);         // a server that runs for days has more of them than whole() takes
+            if (*end == 0 && end != words[2].c_str() && link::whole(words[1], one.id) && link::whole(words[3], one.period) && one.period > 0 && next.beams.size() < 8)
+            {
+                one.tick = static_cast<int>(tick);
+                next.beams.push_back(one);
+            }
+        }
         else if (what == "land" && words.size() >= 8)
         {
             LandingState one;
@@ -442,6 +460,12 @@ inline bool read(const std::string& text, State& state)
             one.stance = numberOf(stanceName, kStances, words[2]);
             one.job = numberOf(jobName, kJobs, words[4]);
             one.progress = numberOf(progressName, kProgresses, words[5]);
+            if (words.size() >= 10 && link::whole(words[7], one.metres))        // a server that is older does not say where
+            {
+                one.target = words[6] == "-" ? std::string() : words[6];
+                one.why = words[8] == "-" ? std::string() : words[8];
+                one.own = words[9] == "1";
+            }
             if (link::whole(words[1], one.player) && link::whole(words[3], one.role) && one.stance >= 0 && one.job >= 0 && one.progress >= 0)
                 next.bots.push_back(one);
         }

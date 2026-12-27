@@ -45,9 +45,12 @@ struct PlayerAction
 struct ActionBuffer { PlayerAction m_current; };
 
 namespace world {
+class IObject;
+
 class IPlayer
 {
 public:
+    IObject* getVehicle() { return 0; }          // no marks here: squad_rules has them
     int          id = 0, team = 0, squad = 0;
     bool         bot = false, leads = false, alive = true, down = false, commands = false;
     std::string  name;
@@ -260,6 +263,20 @@ IBase* squadManager = &s_squads;
 #undef DEDICATED
 #define DEDICATED 1                             // the arm that asks another server needs the client of the engine
 #include "../BF2/Game/Squads/SquadEngine.cpp"
+
+namespace dice {
+namespace hfe {
+namespace functions {
+
+const Book& book()                          // of a mod that has written nothing
+{
+    static const Book s_book;
+    return s_book;
+}
+
+} // namespace functions
+} // namespace hfe
+} // namespace dice
 
 using namespace dice::hfe;
 

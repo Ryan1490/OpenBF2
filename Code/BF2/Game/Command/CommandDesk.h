@@ -127,6 +127,7 @@ public:
 
     virtual void publish(int team, const TeamState& state) = 0;
     virtual float roundLeft() = 0;          // seconds, 0 without a limit
+    virtual bool burns(unsigned int object) = 0;            // that vehicle loses what is left of its health by itself (ObjectTemplate.armor.criticalDamage)
 };
 
 } // namespace command

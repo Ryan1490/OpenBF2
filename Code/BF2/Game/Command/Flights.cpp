@@ -70,6 +70,7 @@ struct Flight
     std::vector<route::Place> way, line;            // that it flies along; fewer than two places: it has none. line: around the corners in a curve
     int          end = route::Still;
     float        flown = 0.0f;                      // metres of it
+    BeamState    beam;                              // period 0: it has not set out yet, or none goes round
     double       since = 0.0, until = 0.0;
 };
 
@@ -210,6 +211,7 @@ unsigned int observe(const Flight& one, const AssetSheet& sheet, const std::vect
     mission.radius = one.radius;
     mission.heading = one.heading;
     mission.height = one.high > 0.0f ? one.high : 120.0f;
+    mission.follows = 0.8;                                          // as the marks of the game: 0.3 seconds, and the 0.5 in which they fade (0x007827A0)
     mission.until = WorldPref::getWorldTime() + seconds + 5.0;      // it is ended from here; that is only in case nobody does
     std::vector<std::pair<std::string, std::string> > lines;
     const unsigned int who = jam::whoOf(wordOf(sheet, notches, "targets", "all"));
@@ -219,6 +221,8 @@ unsigned int observe(const Flight& one, const AssetSheet& sheet, const std::vect
     lines.push_back(std::make_pair(std::string("radarShare"), wordOf(sheet, notches, "share", "team")));
     // docs/ability-radar.md; what the mod writes itself comes after it, and goes before it.
     const auto line = [&lines](const char* what, const char* value) { lines.push_back(std::make_pair(std::string(what), std::string(value))); };
+    if (one.mode == "sweep" && one.radius > 100.0f)         // more ground takes longer: the beam of the game covers 100 metres in 1.57 seconds
+        lines.push_back(std::make_pair(std::string("radarSweepTime"), std::to_string(1.5708f * (std::min)(3.0f, one.radius / 100.0f))));
     if (one.mode == "cone")
     {
         line("radarMode", "Sector");
@@ -739,6 +743,20 @@ void tellFlights(world::IPlayer& player, State& state)
     const double time = now();
     const bool commands = player.getIsCommander();
     state.measured = measures(player);
+    for (Flight& one : s_flights)
+        if (one.team == team && one.mission && !one.zone.effect)
+        {
+            unsigned int tick = 0;
+            double period = 0.0;
+            if (!one.beam.period && world::radar::missionBeam(one.mission, tick, period))        // once: it is told again only when it is another one
+            {
+                one.beam.id = kDroneZone - AssetDrone + one.asset;
+                one.beam.tick = static_cast<int>(tick);
+                one.beam.period = static_cast<int>(period * 1000.0 + 0.5);
+            }
+            if (one.beam.period > 0)
+                state.beams.push_back(one.beam);
+        }
     if (!s_zones.empty())
     {
         const std::map<int, double>::const_iterator refused = s_refused.find(player.getId());

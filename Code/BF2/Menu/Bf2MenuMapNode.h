@@ -74,6 +74,9 @@ struct MapSeen
 {
     hfe::world::IObject* object;
     hfe::Vec3 at;
+    float     alpha;                    // how much of his mark is left
+    bool      still;                    // the scan has found him there: the mark stays where it is, and nobody knows which way he looks
+    bool      looks;                    // the mark turns with him
 };
 
 // Likewise: what falls out of the sky on his side, where the map shows it.
@@ -117,6 +120,8 @@ class Bf2MenuMapNode : public Bf2TransformNode, public hfe::IEventListener {
 public:
     void seen(std::vector<MapSeen>& all);         // [CHOSEN, not recovered] by its own measure, for a page of ours that covers this map
     void falls(std::vector<MapFall>& all) const;
+    bool beamTurn(float& degrees) const;        // [CHOSEN, not recovered] likewise, of whatever else has one here
+    bool droneTurn(float& degrees) const;       // [CHOSEN, not recovered] where the beam of the drone points on this map, clockwise from north
     bool scanLine(float& x) const;               // metres from the middle of the level, while the line of the scan goes over it  // [CHOSEN, not recovered] likewise
     // 780180 takes System*, the name and four unused stack words (the base is
     // constructed with a null name and zero geometry; the name is set afterwards
@@ -415,6 +420,8 @@ private:
     bool resolveTimedMarker(int networkId, hfe::world::IPlayer* player,
                             MapIconRecord* icon, bool* rotate,
                             bool* secondary, int* type);
+    MapSeen seenAs(hfe::world::IObject* object, int networkId, bool vehicle);     // [CHOSEN, not recovered]
+    bool pinScanned(int networkId, MapIconRecord* icon);                          // [CHOSEN, not recovered] false: the scan has not found that one
     void updateSatelliteTarget(hfe::world::IObject* object,
                                int networkId, TextureHandle texture);
     void updateUavTarget(hfe::world::IObject* object,

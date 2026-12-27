@@ -342,6 +342,7 @@ set(bf2_client_only_sources
     "${BF2_ROOT}/Menu/BfAddSubEffectNode.cpp"
     "${BF2_ROOT}/Menu/BfGameMenu/BfListBoxNode.cpp"
     "${BF2_ROOT}/Menu/Bf2MenuMapNodeHelpers.cpp"
+    "${BF2_ROOT}/Menu/MapContacts.cpp"
     "${BF2_ROOT}/Menu/BfMenuHelpers.cpp"
     "${BF2_ROOT}/Menu/BfEditNodeInt.cpp"
     "${BF2_ROOT}/Menu/BfButtonNode.cpp"
@@ -2928,7 +2929,7 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS function_book hud_screen_fit hud_extended hud_strokes hud_model hud_warp hud_record hud_hits map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound weather_hush weather_plan grass_scatter sharp_icons camera_book vision_book gun_turn flight_route drop_list shake_rules feel_rules)
+foreach(bf2_menu_check IN ITEMS map_contacts function_book hud_screen_fit hud_extended hud_strokes hud_model hud_warp hud_record hud_hits map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound weather_hush weather_plan grass_scatter sharp_icons camera_book vision_book gun_turn flight_route drop_list shake_rules feel_rules)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp"
@@ -3113,7 +3114,7 @@ endif()
 # [CHOSEN, not recovered] Who leads a squad, who may come back to it, what is shown of a mate (docs/squads.md). Content-free.
 foreach(bf2_squad_check IN ITEMS squad_rules squad_engine)
     if(MSVC OR NOT bf2_squad_check STREQUAL "squad_engine")
-        add_executable(bf2_${bf2_squad_check}_check EXCLUDE_FROM_ALL Code/Tests/${bf2_squad_check}.cpp "${BF2_ROOT}/Game/Squads/SquadRules.cpp")
+        add_executable(bf2_${bf2_squad_check}_check EXCLUDE_FROM_ALL Code/Tests/${bf2_squad_check}.cpp "${BF2_ROOT}/Game/Squads/SquadRules.cpp" "${BF2_ROOT}/Game/Functions/FunctionBook.cpp")
         bf2_configure_cpp_target(bf2_${bf2_squad_check}_check)
         bf2_set_platform_compat(bf2_${bf2_squad_check}_check)
         bf2_set_image(bf2_${bf2_squad_check}_check 0)

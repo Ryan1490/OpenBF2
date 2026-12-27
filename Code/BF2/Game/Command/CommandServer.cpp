@@ -42,6 +42,7 @@
 #include "../../Core/System.h"
 #include "../../IO/Network/NetworkManager.h"
 #include "../../Physics/HeightmapCluster.h"
+#include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Scene/Object/PlayerManager.h"
 
@@ -448,7 +449,7 @@ State stateFor(world::IPlayer* player)
         state.advice = all.advice;
         state.repairs = all.repairs;
     }
-    else if (leads)
+    else if (player->getSquadId() > 0)          // what his own squad is at, whoever leads it
         for (std::size_t i = 0; i < all.squads.size(); ++i)
             if (all.squads[i].squad == player->getSquadId())
                 state.squads.push_back(all.squads[i]);
@@ -474,7 +475,10 @@ State stateFor(world::IPlayer* player)
     {
         world::IPlayer* const bot = playerOf(all.bots[i].player);
         if (bot && bot->getTeam() == team && bot->getSquadId() == player->getSquadId())
+        {
             state.bots.push_back(all.bots[i]);
+            state.bots.back().metres = inTens(static_cast<float>(state.bots.back().metres));
+        }
     }
     const std::list<world::IPlayer*>& mates = world::playerManager->getPlayers(team);
     for (std::list<world::IPlayer*>::const_iterator it = mates.begin(); it != mates.end(); ++it)
@@ -793,6 +797,13 @@ public:
         const int before = tools->getDropVehicleCount();
         world::commanderToolsManager->handleDropVehicleEvent(at, team);
         return tools->getDropVehicleCount() > before ? 0 : "cooldown";
+    }
+
+    virtual bool burns(unsigned int object)
+    {
+        world::IObject* const whole = world::objectManager ? world::objectManager->getObjectFromGrid(object) : 0;
+        world::IArmorGLComp* const armor = whole ? static_cast<world::IArmorGLComp*>(whole->getArmorComponent()) : 0;
+        return armor && armor->isCriticalDamaged();
     }
 
     virtual void installations(std::vector<Installation>& all)

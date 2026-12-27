@@ -2234,6 +2234,10 @@ void publish(Side& side, const std::vector<Squad>& squads, double time)
             {
                 one.job = jobOf(slot->second.told);
                 one.progress = progressOf(slot->second);
+                one.target = slot->second.target;
+                one.metres = static_cast<int>(slot->second.metres);
+                one.why = slot->second.why;
+                one.own = slot->second.bot >= 0;
             }
             state.bots.push_back(one);
         }

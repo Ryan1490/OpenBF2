@@ -1,8 +1,9 @@
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#13, #14. Included inside world::radar.
 // Private little-endian replacement frames. No target handle or asset path crosses the wire.
 namespace {
-constexpr unsigned offer = 1, ack = 2, replace = 3, version = 2;
-constexpr unsigned header = 28, limit = 20, channelBytes = 13, markBytes = 17;
+// 3: where a contact looks. Whoever knows another version does not answer the offer, and gets the enemies themselves, as from the original server.
+constexpr unsigned offer = 1, ack = 2, replace = 3, version = 3;
+constexpr unsigned header = 28, limit = 20, channelBytes = 13, markBytes = 18;
 static_assert(header + 4*channelBytes + limit*markBytes <= sizeof(Block::bytes), "seven chunks maximum");
 
 void put(unsigned char* b, unsigned v)
@@ -111,7 +112,7 @@ View& view() { static View local; return local; }
 struct Peer
 {
     unsigned session = 0, sequence = 0;
-    bool waiting = false, delivered = false;
+    bool waiting = false, delivered = false, follows = false;
     double next = 0, idle = 0;
     Block pending = {};
 };
@@ -136,7 +137,7 @@ void collect(const Feed& feed, double now, std::vector<Mark>& out)
             const Sample& s = entry.second;
             const double until = s.expiry();
             if (until > now)
-                out.push_back({s.position, s.key, s.kind, slot, s.time, now, until, s.tone});
+                out.push_back({s.position, s.key, s.kind, slot, s.time, now, until, s.tone, {}, false, s.heading});
         }
     };
     for (std::size_t i = 0; i < feed.channels.size(); ++i)
@@ -168,6 +169,7 @@ void queue(Peer& peer, IPlayer* player, const Feed* feed, double now)
     b.bytes[26] = player && player->getIsCommander();
     b.bytes[27] = 0;
     b.size = header;
+    peer.follows = false;
     if (clear) return;
     b.bytes[3] = 1; // authorized, even when there are no contacts yet
     for (const Channel& c : feed->channels)
@@ -208,6 +210,10 @@ void queue(Peer& peer, IPlayer* player, const Feed* feed, double now)
         put(b.bytes+b.size, m.key);
         put(b.bytes+b.size+4, m.tone);
         b.size += 8;
+        // 0: nobody knows; else a turn in 255 steps
+        const double turn = m.heading == noHeading ? 0. : m.heading*.15915494309 - std::floor(m.heading*.15915494309);
+        b.bytes[b.size++] = m.heading == noHeading ? 0 : static_cast<unsigned char>(1 + int(turn*255.)%255);
+        peer.follows = peer.follows || m.heading != noHeading;
         ++b.bytes[27];
     }
 }
@@ -281,6 +287,14 @@ void serverClock(unsigned tick)
     v.lastTickAt = WorldPref::getWorldTime();
 }
 
+double serverTicks()
+{
+    const double step = WorldPref::getTickTime();
+    if (gameLogic && gameLogic->isServer()) return WorldPref::getTickCount();
+    const View& v = view();
+    return v.lastTickAt < 0 || !(step > 0) ? -1. : v.serverTick + (std::max)(0., WorldPref::getWorldTime()-v.lastTickAt)/step;
+}
+
 bool outgoing(int player, Block& block)
 {
     auto it = peers().find(player);
@@ -290,7 +304,7 @@ bool outgoing(int player, Block& block)
     peer.pending.size = 0;
     peer.waiting = true;
     peer.delivered = block.bytes[3] == 1;
-    peer.next = WorldPref::getWorldTime() + .25;
+    peer.next = WorldPref::getWorldTime() + (peer.follows ? .1 : .25); // who is followed is shown as he goes
     peer.idle = peer.delivered && block.size == header ? peer.next + .5 : 0.;
     return true;
 }
@@ -356,7 +370,8 @@ bool receive(const unsigned char* b, unsigned size, Block& reply)
         const double until = now-lag+(std::min)(100,int(b[i+6]))*.01;
         if (until <= now) continue;
         incoming.push_back({{coord(0), coord(2), coord(4)}, read32(b+i+9), Kind(b[i+8]&31),
-                            int(b[i+8]/32)-1, now-lag-b[i+7]*.1, now, until, read32(b+i+13)});
+                            int(b[i+8]/32)-1, now-lag-b[i+7]*.1, now, until, read32(b+i+13), {}, false,
+                            b[i+17] ? float((b[i+17]-.5)*(6.28318530718/255.)) : noHeading});
     }
     v.accept(incoming, now);
     return true;
