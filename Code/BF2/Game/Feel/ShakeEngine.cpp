@@ -13,6 +13,7 @@
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
 #include "../Objects/PlayerControlObjectTemplate.h"
+#include "../../Core/System.h"
 #include "../../Core/Ids.h"
 #include "../../Core/WeakPtr.h"
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
@@ -63,7 +64,18 @@ bool spares(world::IPlayer& occupant, world::IObject* source)
     return spared;
 }
 
-#if !DEDICATED
+#if DEDICATED
+
+void note(const char* what, world::IObject* source, float far, float power, float felt)
+{
+    if (std::FILE* const file = journal())
+    {
+        std::fprintf(file, "%.3f;%s;%s;%.1f;%.2f;%.2f;;;;;\n", g_system ? g_system->getWallClockTime() : 0.0, what, source && source->getTemplate() ? source->getTemplate()->getName().c_str() : "", far, power, felt);
+        std::fflush(file);
+    }
+}
+
+#else
 
 namespace {
 

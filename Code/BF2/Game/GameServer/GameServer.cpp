@@ -2627,7 +2627,6 @@ bool GameServer::update(int steps, float dt)
         m_numberOvershotFrames += steps - 1;
 
     // [CHOSEN, not recovered] docs/split-step.md: a local game may have run the rules of the first step already.
-    feel::serverTick(static_cast<float>(steps) * dt);           // [CHOSEN, not recovered] docs/stun.md, docs/suppression.md
     completeStep(dt);
     processLocalPlayersInputs(steps);
     const bool rulesDone = steps > 0 && areRulesDone();
@@ -3011,6 +3010,7 @@ bool GameServer::simulateFrame(float dt)
 
 void GameServer::simulateRules(float dt)
 {
+    feel::serverTick(dt);                                       // [CHOSEN, not recovered] docs/stun.md, docs/suppression.md
     { frameclock::Scope clock(frameclock::Logic);               // [CHOSEN] measurement, off by default
     gameLogic->update(dt);                                      // +0x20
     }

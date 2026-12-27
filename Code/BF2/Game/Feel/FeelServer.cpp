@@ -141,7 +141,7 @@ void press(world::IPlayer& player, float amount, float most, double hold)
 }
 
 // What this round is worth to him, less what it has given him already.
-void claim(Flight& flight, const Victim& victim, float amount, world::IObject* round)
+void claim(Flight& flight, const Victim& victim, float amount, float far, world::IObject* round)
 {
     if (!(amount > 0.0f))
         return;
@@ -155,10 +155,9 @@ void claim(Flight& flight, const Victim& victim, float amount, world::IObject* r
 #if !DEDICATED
     if (isHost(*victim.player))
         remember(round, Frightens);
-#else
-    (void) round;
 #endif
     press(*victim.player, left, flight.presses->maxLevel, 0.0);
+    note("presses", round, far, left, static_cast<float>(s.pressed[victim.id].level.at(s.time)));
 }
 
 void goes(Flight& flight, const float to[3], world::IObject* round)
@@ -169,7 +168,7 @@ void goes(Flight& flight, const float to[3], world::IObject* round)
         {
             float distance = 0.0f;
             if (victim.team != flight.team && passes(flight.last, to, victim.body, distance))
-                claim(flight, victim, says.nearMiss * nearMissPart(distance, says.nearMissRadius), round);
+                claim(flight, victim, says.nearMiss * nearMissPart(distance, says.nearMissRadius), distance, round);
         }
     std::copy(to, to + 3, flight.last);
     flight.seen = s.time;
@@ -275,7 +274,10 @@ void serverBlast(const Vec3& at, float radius, world::IObject* source, world::IP
             continue;
         const float x = victim.body[0] - at.x, y = victim.body[1] - at.y, z = victim.body[2] - at.z, far = std::sqrt(x * x + y * y + z * z);
         if (far < radius)
+        {
             press(*victim.player, says->explosion * (1.0f - far / radius), says->maxLevel, says->explosionHold);
+            note("bursts on", source, far, says->explosion * (1.0f - far / radius), static_cast<float>(s.pressed[victim.id].level.at(s.time)));
+        }
     }
 }
 
@@ -320,9 +322,9 @@ void serverStrikes(world::IObject& round, const Vec3& at)
     const float radius = (std::max)(kStrikes, flight.presses->nearMissRadius);
     for (const Victim& victim : victims())
     {
-        const float x = victim.body[0] - at.x, y = victim.body[1] - at.y, z = victim.body[2] - at.z;
+        const float x = victim.body[0] - at.x, y = victim.body[1] - at.y, z = victim.body[2] - at.z, far = std::sqrt(x * x + y * y + z * z);
         if (victim.team != flight.team)
-            claim(flight, victim, flight.presses->impact * nearMissPart(std::sqrt(x * x + y * y + z * z), radius), &round);
+            claim(flight, victim, flight.presses->impact * nearMissPart(far, radius), far, &round);
     }
 }
 

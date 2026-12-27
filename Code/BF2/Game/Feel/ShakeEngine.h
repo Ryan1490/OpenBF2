@@ -45,8 +45,9 @@ bool workshop();                                                // openbf2.feel.
 void setWorkshop(bool there);
 // openbf2.feel.tryStun <metres>, tryHit <per cent of his life> <-1 to 1, from which side>, tryPressed <per cent>: the same without anything of the mod.
 void levelEnds();
-void note(const char* what, world::IObject* source, float far, float power, float felt);       // a line of BF2_SHAKE_LOG, for the others of this folder
 #endif
+// A line of BF2_SHAKE_LOG, for the others of this folder. Both images.
+void note(const char* what, world::IObject* source, float far, float power, float felt);
 
 } // namespace feel
 } // namespace hfe
