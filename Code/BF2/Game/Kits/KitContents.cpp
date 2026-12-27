@@ -35,6 +35,18 @@ world::IItemObject* itemOf(world::IObject* object)
     return object ? static_cast<world::IItemObject*>(object->queryInterface(world::IID_IItemObject)) : 0;
 }
 
+// Whatever the game makes along with a kit has the kit's number in the cache of objects (ObjectCache::markObjectAsCreatedInCache). An effect without one is thrown away
+// once it has lasted as long as it lasts when it plays (EffectBundle::handleUpdate): two seconds after the spawn a weapon had no fire at its muzzle, was not heard from
+// far away, and its owner lay down without a sound.
+void setNumber(world::IObject* object, unsigned int from, unsigned int to)
+{
+    if (object->getObjectCacheID() != from)
+        return;
+    object->setObjectCacheID(to);
+    for (world::IObject* child = object->getChild(); child; child = child->getSibling())
+        setNumber(child, from, to);
+}
+
 // Like the children that Bundle::init and Kit::init make.
 world::IObject* make(world::Kit& kit, const Thing& thing)
 {
@@ -56,6 +68,7 @@ world::IObject* make(world::Kit& kit, const Thing& thing)
     world::updateFlagsRecursive(part, 0, 0x100u);
     if (item->getItemIndex() != thing.slot)
         s_moved[part] = thing.slot;
+    setNumber(part, 0, kit.getObjectCacheID());
     return part;
 }
 
@@ -68,6 +81,7 @@ void drop(Contents& contents)
         s_moved.erase(part);
         if (world::IObject* const parent = part->getParent())
             parent->removeChild(part);
+        setNumber(part, part->getObjectCacheID(), 0);   // it goes for good, and not into the cache
         world::objectManager->destroyObject(part);
     }
     contents.parts.clear();

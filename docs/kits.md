@@ -197,3 +197,7 @@ up from the ground becomes the kit of the mod again.
 `Game/Kits/KitLists` decides and knows only names (`bf2_kit_lists_check`). `KitContents` exchanges the contents of a kit object, `KitContentsEvent`
 tells the clients, and `KitEngine` ties both to the server, the players and the files. `SpawnViews` works out where to look from
 (`bf2_spawn_views_check`), `SpawnCamera` uses it, and `ModernMenuSpawning` tells the page what there is (`bf2_menu_atlas_check` for its pictures).
+
+A thing that is put into a kit gets the number that the kit has in the game's cache of objects (`ObjectCache`), as everything has that the game itself makes with a kit, and gives it back
+before it is destroyed. An effect without that number is thrown away once it has lasted as long as it lasts when it plays: a weapon that somebody had taken in place of that of his class had
+no fire at its muzzle after two seconds, was not heard from far away, and he lay down and got up without a sound.
