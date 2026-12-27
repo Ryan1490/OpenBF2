@@ -173,8 +173,11 @@ bool stuns(const Vec3& at, world::IObject* source, world::IPlayer* shooter)
         return false;
     const float share = stunned(*stun, at, *player, shooter, friendsHurt());
     const bool  is = share > 0.0f && s.stunned.add(*stun, share);
-    note("stun", source, 0.0f, share, is ? s.stunned.left() : 0.0f);
-    remember(source, Stuns);
+    if (share > 0.0f)
+    {
+        note("stun", source, 0.0f, share, is ? s.stunned.left() : 0.0f);
+        remember(source, Stuns);
+    }
     return true;
 }
 
@@ -275,10 +278,12 @@ void attemptStun(const char* source, float distance)
 
 void attemptHit(const char* source, float lost, float side)
 {
-    const Flinch* const named = source ? flinchNamed(source) : 0;
-    const Flinch        usual;
-    const float         from[2] = { side, std::sqrt((std::max)(0.0f, 1.0f - side * side)) };
-    if (self() && (!named || named->active))
+    // Without a name what his own soldier says, for whoever writes the lines of one.
+    world::IPlayer* const player = self();
+    const Flinch* const   named = source ? flinchNamed(source) : player ? flinchOf(player->getDefaultVehicle()) : 0;
+    const Flinch          usual;
+    const float           from[2] = { side, std::sqrt((std::max)(0.0f, 1.0f - side * side)) };
+    if (player && (!named || named->active))
         s.flinches.add(named ? *named : usual, lost, from);
 }
 

@@ -1321,7 +1321,11 @@ view.ringing.unit | # %
 group.shaking | WORKSHOP: WHAT IS FELT
 shaking.what | Object | All that you have felt since the level began: weapons, rounds, vehicles, your own soldier when he was hit. Nothing is written into the mod.
 shaking.none | You have felt nothing on this map yet. Fire, throw a grenade, get hit or go near a vehicle that has been set, and come back.
-shaking.active | Component on | Off: this object is as in the original game again. Line: active.
+shaking.isBurst | CameraShakeComp on | Off: this object is as in the original game again. Line: active.
+shaking.isPass | VehicleShakeComp on | Off: this object is as in the original game again. Line: active.
+shaking.isStun | ExplosionStunComp on | Off: this object is as in the original game again. Line: active.
+shaking.isHit | HitReactionComp on | Off: this object is as in the original game again. Line: active.
+shaking.isFright | ProjectileSuppressionComp on | Off: this object is as in the original game again. Line: active.
 shaking.power | Power | How strong it is close by. 60: a tank shell, 120: a large bomb, 6: a tank that rolls. Line: power.
 shaking.whole | All of its power up to | Closer than that it is as strong as it gets. Line: radius, first number.
 shaking.whole.unit | # m

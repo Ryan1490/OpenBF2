@@ -1321,7 +1321,11 @@ view.ringing.unit | # %
 group.shaking | ATELIER : CE QUI SE RESSENT
 shaking.what | Objet | Tout ce que vous avez ressenti depuis le début de la carte : armes, projectiles, véhicules, votre soldat quand il est touché. Rien n'est écrit dans le mod.
 shaking.none | Vous n'avez encore rien ressenti sur cette carte. Tirez, lancez une grenade, prenez un coup ou approchez d'un véhicule réglé, puis revenez.
-shaking.active | Composant actif | Coupé : cet objet redevient celui du jeu d'origine. Ligne : active.
+shaking.isBurst | CameraShakeComp actif | Coupé : cet objet redevient celui du jeu d'origine. Ligne : active.
+shaking.isPass | VehicleShakeComp actif | Coupé : cet objet redevient celui du jeu d'origine. Ligne : active.
+shaking.isStun | ExplosionStunComp actif | Coupé : cet objet redevient celui du jeu d'origine. Ligne : active.
+shaking.isHit | HitReactionComp actif | Coupé : cet objet redevient celui du jeu d'origine. Ligne : active.
+shaking.isFright | ProjectileSuppressionComp actif | Coupé : cet objet redevient celui du jeu d'origine. Ligne : active.
 shaking.power | Puissance | La force au plus près. 60 : un obus de char, 120 : une grosse bombe, 6 : un char qui roule. Ligne : power.
 shaking.whole | Pleine force jusqu'à | En deçà, toute la puissance. Ligne : radius, premier nombre.
 shaking.whole.unit | # m

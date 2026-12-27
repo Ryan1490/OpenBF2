@@ -28,7 +28,7 @@ namespace {
 using modernmenu::Kind;
 using modernmenu::SettingRow;
 
-const char kWhat[] = "shaking.what", kActive[] = "shaking.active", kFar[] = "shaking.distance", kTry[] = "shaking.try", kWrite[] = "shaking.write";
+const char kWhat[] = "shaking.what", kFar[] = "shaking.distance", kTry[] = "shaking.try", kWrite[] = "shaking.write";
 
 struct State
 {
@@ -49,6 +49,12 @@ struct Rail
 // The sign before a name in the lists of this file, by its kind.
 const char kSigns[] = "!+*?~";
 std::string keyOf(const feel::Shaken& one) { return kSigns[one.kind] + one.name; }
+// The switch has the name of the component: one object can have several, and the list has it once for each.
+const char* activeName(const feel::Shaken& one)
+{
+    static const char* const kNames[] = { "shaking.isBurst", "shaking.isPass", "shaking.isStun", "shaking.isHit", "shaking.isFright" };
+    return kNames[one.kind];
+}
 
 const feel::Shaken* chosen()
 {
@@ -230,7 +236,7 @@ void add(std::vector<SettingRow>& rows)
     what.places = static_cast<int>(all.size());
     rows.push_back(what);
     if (const bool* const active = activeOf(*one))
-        rows.push_back(row(kActive, Kind::Switch, *active ? "1" : "0"));
+        rows.push_back(row(activeName(*one), Kind::Switch, *active ? "1" : "0"));
     for (const Rail& rail : rails(*one))
         rows.push_back(rowOf(rail));
     if (one->kind == feel::Bursts || one->kind == feel::Passes || one->kind == feel::Stuns)
@@ -256,7 +262,7 @@ bool step(const std::string& name, int direction, bool& shows)
     }
     if (name == kWrite)
         return write(), true;
-    if (name == kActive)
+    if (name == activeName(*one))
     {
         if (bool* const active = activeOf(*one))
         {

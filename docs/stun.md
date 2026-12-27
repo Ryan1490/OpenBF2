@@ -38,6 +38,7 @@ ObjectTemplate.explosionStun.time 4.5
 - **Flash**: three in a second at the most.
 - **In time**: white and nearly silent for 0.15 seconds; the ringing is there at 0.5; from 60 % of the time on it goes away, the hearing first (80 %), then the ringing (93 %), then the eyes.
   All of it runs in seconds, the same at 30 pictures a second as at 144.
+- **Running** needs the key anew once it is over, as after the blur of the original and with an empty breath.
 - **Death, another body, the end of a level** end it at once, with its sounds.
 
 ### Sounds

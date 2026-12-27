@@ -80,6 +80,8 @@ pageBuilder.setList options.rails shadows.farRange shadows.nearRange shadows.sol
 pageBuilder.addToList options.rails sound.spottedRepeat
 pageBuilder.addToList options.rails sound.camera
 pageBuilder.addToList options.rails view.shake
+pageBuilder.addToList options.rails view.blur
+pageBuilder.addToList options.rails view.ringing
 pageBuilder.addToList options.rails view.soldier
 pageBuilder.addToList options.rails view.land
 pageBuilder.addToList options.rails view.sea
