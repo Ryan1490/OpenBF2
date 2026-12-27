@@ -341,6 +341,8 @@ void BfSoundEngine::shutdown()
 {
     // [CHOSEN, not recovered] #16. Don't carry a shock into the next device.
     m_blast = acoustics::Blast();
+    m_activity = ambience::Activity();
+    m_localActive = false;
     g_soundProperties->set(soundmix::StatShock, 0);
     g_soundProperties->set(soundmix::StatShockPeak, 0);
     g_soundProperties->set(soundmix::StatShockDistance, 0);
@@ -387,6 +389,7 @@ void BfSoundEngine::loadSoundFiles()
 
 void BfSoundEngine::stopAllSamples()
 {
+    m_activity = ambience::Activity();
     stopNewSamples();
     stopAllInList(m_playing, true);
     stopAllInList(m_waiting, true);
@@ -489,6 +492,10 @@ void BfSoundEngine::update(int steps)
     g_airEaxMaxDistance = g_soundProperties->get(SoundProperties::AirAbsorptionEaxMaxDistance);
     if (m_activeProvider)
         m_activeProvider->setAirAbsorption(g_soundProperties->get(SoundProperties::AirAbsorptionEaxDbPerMeter));
+    // [CHOSEN, not recovered] #21. Turning it off forgets the previous neighbourhood.
+    const bool active = soundmix::enabled(soundmix::LocalAmbience) && !getInteractiveMode();
+    if (m_localActive && !active) m_activity = ambience::Activity();
+    m_localActive = active;
     updateBalance();
     updateTinnitus();
     updateListener();
@@ -1407,12 +1414,25 @@ void BfSoundEngine::schedule(Sample* s)
             }
         }
     }
+    // [CHOSEN, not recovered] #21. Reuse the scheduled seed. Neither
+    // extra random draws nor seeks past the authored attack are needed.
+    const int r = bf2crt::rand();
+    if (m_localActive && s->category() == soundmix::Ambience && !s->m_sound->getLoopOverride()) {
+        SoundTemplate* t = s->m_sound->getTemplateImpl();
+        const SoundFile* file = s->getSoundFile();
+        const bool free = !t->m_zoneReferences && s->m_sound->getParent() == &g_nullSoundNode &&
+                          !s->m_sound->m_pitchParam && !s->m_sound->m_volumeParam;
+        if (file && file->m_loaded && ambience::timed(t->m_localRole, free, file->m_loopStart,
+                file->m_loopEnd, file->m_numSamples, file->m_format.samplesPerSecond)) {
+            s->m_naturalTiming = true;
+            delay += (r >> 8) % 3;
+        }
+    }
     s->m_startFrame = bf2x87::lowWord(static_cast<std::int64_t>(m_frame) + delay);
     s->m_readyFrame = s->m_startFrame;
 #if defined(_WIN64)
     traceSample(soundtrace::Scheduled, m_frame, s, delay);
 #endif
-    const int r = bf2crt::rand();
     s->m_pitchSeed  = (unsigned char) r;
     s->m_volumeSeed = (unsigned char) (r >> 8);
     pushDelayed(s);

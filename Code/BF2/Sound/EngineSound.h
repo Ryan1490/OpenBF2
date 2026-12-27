@@ -17,6 +17,9 @@ namespace hfe {
 
 class ISound;
 class ISoundTemplate;
+#if !DEDICATED
+namespace vehicleaudio { struct DriveState; }
+#endif
 class EngineSoundTemplate;
 namespace world { class EngineTemplate; class EngineBase; class IObject; }
 
@@ -60,6 +63,10 @@ public:
     float updateAudioRpm(bool engineOn, float input, int material);
     SwayReturn updateSwayEffect(bool engineOn);
     void  resetAudioRpm();
+#if !DEDICATED
+    // [CHOSEN, not recovered] #21. Read after the engine has computed the current sound RPM.
+    vehicleaudio::DriveState driveState(int material) const;
+#endif
     void  playGearShift();
     static void initTemplates(world::EngineTemplate* engineTemplate);
 

@@ -884,6 +884,75 @@ void OpenALSample::releaseSub()
     --s_subVoices;
 }
 
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#21. Use a voice that has
+// actually started, after the authored gain, cover and mix have been applied.
+namespace {
+ambience::Point pointOf(const Vec3& p) { return {p.x,p.y,p.z}; }
+
+void observeActivity(OpenALSample& s, int kind, float gain, float distance)
+{
+    const bool aircraft = kind == soundmix::Jet || kind == soundmix::Heli;
+    if (!aircraft && kind != soundmix::Explosion &&
+        !(kind >= soundmix::Weapon && kind <= soundmix::Launcher)) return;
+    if (!s.m_started || s.isStopped() || !(gain > 0.015f) || !(distance < 125.0f)) return;
+    BfSoundEngine& engine = *g_soundEngineInstance;
+    const unsigned tick = engine.m_frame;
+    const bool loop = s.m_sound->getLoopOverride() == 0;
+    if (s.m_noted && ((!loop && !aircraft) || tick - s.m_lastNote < (aircraft ? 15u : 6u))) return;
+    const bool local = s.m_sound->getIs1PSound() || (s.m_sound->getSoundFlags() & soundmix::OwnShot);
+    if (!s.is3D() && !local) return;
+    const auto ear = pointOf(*engine.getListenerPosition());
+    auto source = ear;
+    if (!local && s.is3D()) {
+        Vec3 pos;
+        source = pointOf(*s.getPosition(&pos));
+        SoundTemplate* t = s.m_sound->getTemplateImpl();
+        const float ref = t->getMinDistance() * s.rangeScale();
+        if (ref > 0 && distance > ref)
+            gain /= 1.0f + (distance-ref)*t->m_rolloff/ref;
+    }
+    ambience::Event event = ambience::Shot;
+    if (aircraft) {
+        if (local || !loop || source.y - ear.y < 6.0f) return;
+        const Vec3* v = s.m_sound->getParentVelocity();
+        if (!v || !(v->x*v->x + v->z*v->z > 20*20)) return;
+        event = ambience::Overflight;
+    } else if (kind == soundmix::Explosion) {
+        if (loop || !s.is3D()) return;
+        event = ambience::Blast;
+    } else if (loop && s.m_noted) {
+        event = ambience::Burst;
+    }
+    if (engine.m_activity.hear(tick, event, source, ear, gain)) {
+        s.m_lastNote = tick;
+        s.m_noted = true;
+    }
+}
+
+float localGain(OpenALSample& s, ambience::Control role, int steps)
+{
+    BfSoundEngine& engine = *g_soundEngineInstance;
+    const unsigned tick = engine.m_frame;
+    const unsigned seed = s.m_pitchSeed;
+    float target;
+    if (role == ambience::MapWind || role == ambience::Leaves) {
+        const float level = soundmix::value(soundmix::ListenerAir);
+        target = ambience::air(tick, seed, 0, role == ambience::Leaves)
+               * (level > 0 && level <= 1.2f ? level : 1.0f);
+    } else {
+        Vec3 p;
+        const auto at = pointOf(s.is3D() ? *s.getPosition(&p) : *engine.getListenerPosition());
+        target = engine.m_activity.gain(tick, role, at, seed);
+        // Keep authored timing and the original random stream. Different
+        // plays have distinct seeds, including on a one-file playlist.
+        target *= 1.0f - (seed % 17u) * 0.0025f;
+    }
+    if (!s.m_started) s.m_localGain = target;
+    else s.m_localGain = ambience::approach(s.m_localGain, target, steps);
+    return s.m_localGain;
+}
+}
+
 // The per-frame voice update: buffers, position/velocity/direction in
 // listener space (with the DLL's sanity clamps: |pos| >= 20000 or NaN -> (20000,20000,20000),
 // |vel| >= 300 or NaN -> 0, |dir| >= 1.1 or NaN -> (1,0,0)), air absorption, tinnitus occlusion,
@@ -966,6 +1035,14 @@ void OpenALSample::update(int steps)
     gain = clamp01(volume * groupGain) * boost * gain * airFactor * mixGain(kind)
          * soundmix::throughCamera(soundmix::value(soundmix::CameraLevel), kind, is3D());      // docs/cameras.md
     gain *= (1.0f - (g_eaxAvailable ? 0.55f : 0.85f) * dull) * (1.0f - heard * soundmix::value(soundmix::HearingGone));       // docs/stun.md
+    if (g_soundEngineInstance->m_localActive) {
+        if (kind == soundmix::Ambience) {
+            if (t->m_localRole != ambience::Preserve)
+                gain *= localGain(*this, t->m_localRole, steps);
+        } else if (steps > 0) {
+            observeActivity(*this, kind, gain, distance);
+        }
+    }
     al_Sourcef(m_source, AL_GAIN, gain);
 #if defined(_WIN64)
     // [CHOSEN, not recovered] Ryan1490/OpenBF2#1. Sample at start and once per
@@ -977,7 +1054,12 @@ void OpenALSample::update(int steps)
                          m_obstruction, t->getReverbLevel(), m_priority);
 #endif
     updateSub(clamp01(gain));
-    const float pitch = perShot ? t->getPitch() : m_sound->computePitch(progress, m_pitchSeed);
+    float pitch = perShot ? t->getPitch() : m_sound->computePitch(progress, m_pitchSeed);
+    if (m_naturalTiming && g_soundEngineInstance->m_localActive && ambience::wildlife(t->m_localRole)
+        && !isStopped() && blockStart == file->m_loopStart) {
+        const float varied = pitch * ambience::interval(m_pitchSeed);
+        pitch = varied < 0.3f ? 0.3f : varied > 3.0f ? 3.0f : varied;
+    }
     al_Sourcef(m_source, AL_PITCH, pitch * (1.0f - heard * (1.0f - soundmix::value(soundmix::HearingSpeed))));               // docs/stun.md
 #if !defined(_WIN32)
     if (soundTraceWants(file))                                         // [TEMP] BF2_SOUND_TRACE

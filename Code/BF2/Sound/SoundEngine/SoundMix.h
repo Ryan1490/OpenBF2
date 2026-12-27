@@ -98,6 +98,7 @@ enum Property
     WeatherHush, WeatherLoud,   // how much bad weather silences the land, and how loud it is now (SoundCategory.h, underWeather)
     CameraLevel,                // set while the ear is on the camera of a mate, or -1 (SoundCategory.h, throughCamera)
     HearingDull, HearingSpeed, HearingGone,         // docs/stun.md: what a bomb leaves of all sounds but those of the menus; also without the rework
+    LocalAmbience, ListenerAir,
     CategoryBase
 };
 
@@ -152,6 +153,8 @@ inline const PropertyDefault* propertyDefaults()
         { "hearing-dull",              0.0f  }, // [CHOSEN, not recovered] docs/stun.md
         { "hearing-speed",             1.0f  },
         { "hearing-gone",              0.0f  },
+        { "local-ambience",           1.0f  }, // [CHOSEN, not recovered] #21
+        { "listener-air",             1.0f  }, // #21, internal listener state
     };
     return kDefaults;
 }
