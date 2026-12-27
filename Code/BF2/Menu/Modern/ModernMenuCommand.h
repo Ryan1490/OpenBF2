@@ -4,6 +4,7 @@
 #define MENU_MODERN_COMMAND_H
 
 #include "ModernMenuCard.h"
+#include "ModernMenuMapMenu.h"
 #include "ModernMenuRecord.h"
 #include "../../Game/Command/Route.h"
 
@@ -21,6 +22,7 @@ struct ShownSoldier                         // of a squad that is unfolded
 struct ShownTroop                           // a squad
 {
     Rml::String number, name, count, told, metres;  // metres: how far it has still to go
+    Rml::String colour = "#5ab4ff";         // as on the map
     int         tone = 0;                   // 0 nothing to say, 1 on its way, 2 done, 3 it does not work out, 4 it has no order
     bool        chosen = false, own = false, open = false;
     std::vector<ShownBar> bars;
@@ -72,8 +74,8 @@ public:
 
     typedef std::function<Rml::Element*(const char* id)>  Find;     // on the page that is there
 
-    CommandPage(Game& game, Card& card, RecordBlock& record, Text text, std::function<Rml::Vector2i()> size, Find find)
-        : m_game(game), m_card(card), m_record(record), m_text(std::move(text)), m_size(std::move(size)), m_find(std::move(find)) {}
+    CommandPage(Game& game, Card& card, RecordBlock& record, MapMenu& menu, Text text, std::function<Rml::Vector2i()> size, Find find)
+        : m_game(game), m_card(card), m_record(record), m_menu(menu), m_text(std::move(text)), m_size(std::move(size)), m_find(std::move(find)) {}
 
     void bind(Rml::DataModelConstructor& model);
     void use(Rml::DataModelHandle model) { m_model = model; }
@@ -128,10 +130,16 @@ private:
     void fillSites();
     void fillLog();
     void fillMap();
+    bool goalOf(const CommandSquad& squad, double& x, double& z, std::string& icon) const;
     std::vector<std::pair<std::string, std::string>> atFlag(int flag) const;
     void look();                                // the level behind the map
     bool aimed(double x, double y, bool right); // in the picture of a camera, pixels
     bool pressed(double x, double z, bool right);           // on the map. True: it was an order
+    // ---- the right button: what can be done at that place, beside the pointer
+    void openMenu(double x, double z);
+    void fillMenu();
+    void menuPressed(MapMenu::Press what, int id);
+    double m_menuAt[2] = { 0.0, 0.0 };
     bool goesAlong(int squad);
     bool coneOf(const CommandAsset& asset) const;
     // ---- the way of what he is about to send up: docs/command-assets.md, "Along a way"
@@ -161,6 +169,7 @@ private:
     Game&                m_game;
     Card&                m_card;
     RecordBlock&         m_record;
+    MapMenu&             m_menu;
     Text                 m_text;
     std::function<Rml::Vector2i()> m_size;      // of the page, pixels
     Find                 m_find;

@@ -42,8 +42,8 @@
 .cmdSquad.still { cursor: arrow; }
 .cmdSquad.still:hover { border-color: $tint/22; }
 .cmdSquad.chosen { border-color: $accent; background-color: $accent/38; }
-.cmdNumber { flex: 0 0 auto; width: 24dp; height: 24dp; margin-top: 1dp; border-radius: 12dp; font-size: 14dp; line-height: 24dp; font-weight: bold; text-align: center; color: $onAccent; background-color: $accentLight; }
-.cmdSquad.own .cmdNumber { background-color: $good; }
+.cmdNumber { flex: 0 0 auto; width: 24dp; height: 24dp; margin-top: 1dp; border-radius: 12dp; font-size: 14dp; line-height: 24dp; font-weight: bold; text-align: center; color: #07121f; background-color: $accentLight; }
+.cmdSquad.own .cmdNumber { border: 2dp #ffffff; margin: -1dp 0 0 -2dp; }
 .cmdSquadWords { flex: 1 1 0; margin-left: 11dp; overflow: hidden; }
 .cmdSquadLine { display: flex; align-items: baseline; }
 .cmdSquadName { flex: 1 1 0; font-size: 15dp; line-height: 21dp; font-weight: bold; white-space: nowrap; overflow: hidden; color: $strong; }
@@ -81,6 +81,7 @@
 .commanding .card { width: 100%; height: 100%; box-sizing: border-box; }
 .commanding .cardHead, .commanding .cardBand, .commanding .cardList, .commanding .cardAcross, .commanding .cardUp, .commanding .cardOrigin, .commanding .cardPhotos { display: none; }
 .commanding .cardPlan, .commanding .cardPlan.ruled, .commanding .cardMap, .commanding .ruled .cardMap { left: 0; top: 0; width: 100%; height: 100%; margin: 0; }
+.commanding .cardMap { transition: none; }
 .commanding .armed .cardMap { cursor: pointer; }
 #cmdZoom { position: absolute; right: 406dp; top: 100dp; display: flex; gap: 6dp; }
 #cmdZoom .cardTool { background-color: $panel/ec; }
@@ -240,23 +241,19 @@
 .cmdEntry.fails .cmdSoft { color: $danger; }
 .commanding #spawnQuestion { left: 378dp; top: 130dp; }
 
-/* the squads, what they want, enemies and what is in the air: on the map of card.rml */
-.cardPerson.troop div, .cardPerson.troopChosen div { position: relative; display: inline-block; left: -13dp; top: -13dp; width: auto; min-width: 9dp; height: 24dp; line-height: 23dp; padding: 0 8dp; border-radius: 13dp; border: 1dp $accentLight; font-size: 13dp; white-space: nowrap; color: #ffffff; background-color: $panel/e8; }
-.cardPerson.troop, .cardPerson.troopChosen { width: 260dp; z-index: 3; }
-.cardPerson.troop.idle div { border-color: $warn; color: $warn; }
-.cardPerson.troop.fails div { border-color: $danger; color: $danger; }
-.cardPerson.troopChosen div { border-width: 2dp; border-color: $accent; background-color: $accent; color: $onAccent; font-weight: bold; }
+/* what a squad wants, on the map of card.rml; the squads themselves: squad.rcss */
 .cardPerson.wish { width: 240dp; z-index: 3; }
-.cardPerson.troop.beyond, .cardPerson.troopChosen.beyond { margin-left: -260dp; text-align: right; }
-.cardPerson.troop.beyond div, .cardPerson.troopChosen.beyond div { left: 13dp; }
-.cardPerson.troop.beyond nose, .cardPerson.troopChosen.beyond nose { left: 234dp; }
 .cardPerson.wish.beyond { margin-left: -240dp; text-align: right; }
 .cardPerson.wish.beyond div { left: 14dp; }
 .cardPerson.order.beyond { margin-left: -240dp; text-align: right; }
 .cardPerson.order.beyond div { left: -10dp; }
 .cardPerson.wish div { position: relative; display: inline-block; left: -14dp; top: -13dp; width: auto; height: 24dp; line-height: 23dp; padding: 0 10dp; border-radius: 12dp; border-color: $warn; color: $warn; background-color: $panel/ec; white-space: nowrap; }
-.cardPerson.enemy div { left: -5dp; top: -5dp; width: 8dp; height: 8dp; border-radius: 90px; border: 1dp #05080c; background-color: $danger; }
-.cardPerson.enemyRide div { left: -9dp; top: -9dp; width: 18dp; height: 18dp; border-width: 0; border-radius: 4dp; background-color: transparent; image-color: $danger; }
+/* on his map the threads from a flag to all that belongs to it are there while he points to the flag, and not for all of them at once */
+.commanding .detailed .cardLinks { opacity: 0; }
+.commanding .detailed .cardSpot div { opacity: 0; pointer-events: none; }
+.commanding .detailed .cardSpot.asset div { opacity: 0.9; pointer-events: auto; }
+.commanding .pointing .cardLinks.lit, .commanding .pointing .cardSpot.lit div { opacity: 1; }
+
 /* What whoever aims from the air sees before the picture. */
 #cmdSight { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
 .sightBox { position: absolute; left: -46dp; top: -34dp; width: 88dp; height: 64dp; border: 2dp #ffffffb0; }

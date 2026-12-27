@@ -76,6 +76,15 @@ struct MapSeen
     hfe::Vec3 at;
 };
 
+// Likewise: what falls out of the sky on his side, where the map shows it.
+struct MapFall
+{
+    enum Kind { Shells, Crate, Vehicle };
+    int       kind;
+    int       id;                       // of a vehicle: which one it is
+    hfe::Vec3 at;
+};
+
 struct MapTimedMarker
 {
     TextureHandle texture;      // +00
@@ -107,6 +116,8 @@ struct MapVehicleDrop {
 class Bf2MenuMapNode : public Bf2TransformNode, public hfe::IEventListener {
 public:
     void seen(std::vector<MapSeen>& all);         // [CHOSEN, not recovered] by its own measure, for a page of ours that covers this map
+    void falls(std::vector<MapFall>& all) const;
+    bool scanLine(float& x) const;               // metres from the middle of the level, while the line of the scan goes over it  // [CHOSEN, not recovered] likewise
     // 780180 takes System*, the name and four unused stack words (the base is
     // constructed with a null name and zero geometry; the name is set afterwards
     // through setName). Derived micromap7CF910 proves the final two are signed

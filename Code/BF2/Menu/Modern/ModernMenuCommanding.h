@@ -19,7 +19,10 @@ bool open();                                    // it has the screen: pageOf
 std::string keyMeant(const std::string& deed);  // "attack": the key of it on his page as long as he has not chosen another one
 void leadersKey();                              // the key that opens the screens of the leaders, while one of our pages is there: to his page, or away from it
 void turnTo(int page);                          // 3: this one
-void frame(bool there);                         // once for each picture
+void frame(bool there, bool maps);              // once for each picture; there: his page has the screen, maps: one with a map
+std::vector<modernmenu::CardPerson> enemies(const spawning::Help& help);        // that the map of the game shows him now
+bool scanLine(double& x);                       // metres: where the line of the scan stands now
+std::vector<modernmenu::CardPerson> falls();    // likewise, what comes out of the sky for his side
 modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help);
 
 void airNow(std::vector<modernmenu::CardRing>& rings);          // drones, jammers and drops, as far as he may know of them

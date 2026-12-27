@@ -8,6 +8,7 @@
 	<link type="text/rcss" href="record.rcss"/>
 	<link type="text/template" href="card.rml"/>
 	<link type="text/template" href="record.rml"/>
+	<link type="text/template" href="mapmenu.rml"/>
 </head>
 <body class="page spawning squadding" data-model="menu">
 	<div id="spawnSky"></div>
@@ -65,7 +66,7 @@
 			<div class="squadList">
 				<div class="squadCard" data-for="one : squadAll" data-class-own="one.own" data-class-open="one.open" data-class-loose="one.id == 0">
 					<div class="squadCardHead" data-event-click="squadUnfold(one.id)">
-						<div class="squadNumber" data-if="one.id &gt; 0">{{one.number}}</div>
+						<div class="squadNumber" data-if="one.id &gt; 0" data-style-background-color="one.colour">{{one.number}}</div>
 						<div class="squadCardName">{{one.name}}</div>
 						<div class="squadLockIcon" data-if="one.id &gt; 0" data-class-shut="one.locked"></div>
 						<div class="squadFull">{{one.full}}</div>
@@ -113,7 +114,7 @@
 	</div>
 
 	<!-- what is said -->
-	<div id="spawnChat">
+	<div id="spawnChat" data-class-over="squadLives || squadless" data-class-orders="squadMayOrder">
 		<div class="spawnLine" data-for="one : spawnLines"><div class="spawnSaid" data-class-side="one.from == 1" data-class-enemy="one.from == 2" data-class-squad="one.from == 3">{{one.text}}</div></div>
 		<div id="spawnSay" data-if="spawnTalks">
 			<div class="spawnTo" data-event-click="spawnTalk()">{{spawnTo}}</div><input type="text" id="spawnWords" maxlength="100" data-value="spawnWords"/>
@@ -122,12 +123,28 @@
 	</div>
 
 	<!-- the map: in the middle while he is in the match, beside the picture while he waits -->
-	<div id="spawnSide" data-class-filled="cardFull" data-class-middle="squadLives || squadless">
+	<div id="spawnSide" data-class-filled="cardFull" data-class-armed="squadArms" data-class-orders="squadMayOrder" data-class-middle="squadLives || squadless">
 		<div id="spawnMap" data-class-filled="cardFull"><template src="card"></template></div>
+	</div>
+
+	<div id="squadZoom" data-if="(squadLives || squadless) &amp;&amp; !cardFull">
+		<div class="cardTool wide" data-class-chosen="cardChoosing" data-event-click="cardLook()">{{ 'card.look' | t }}</div>
+		<div class="cardTool" data-event-click="cardStep(0.6667)">−</div><div class="cardTool times" data-event-click="cardStep(0)">× {{cardTimes}}</div><div class="cardTool" data-event-click="cardStep(1.5)">+</div>
+	</div>
+
+	<!-- what the leader tells his squad, or some of its bots -->
+	<div id="squadOrders" data-if="squadMayOrder &amp;&amp; squadLives &amp;&amp; !cardFull">
+		<div class="squadWhom"><div class="spawnCaption">{{ 'squad.to' | t }}</div><div class="menuWho" data-for="one : squadWhom" data-class-on="one.on" data-style-border-color="one.colour" data-event-click="squadTo(it_index)"><div class="menuDot" data-style-background-color="one.colour"></div><div>{{one.name}}</div></div></div>
+		<div class="squadOrderRow"><div class="squadDo" data-for="one : squadOrders" data-class-armed="one.on" data-class-off="one.off" data-event-click="squadOrder(it_index)"><div class="menuIcon" data-style-decorator="one.icon"></div><div>{{one.name}}</div></div></div>
+		<div class="squadOrderHint" data-class-armed="squadArms">{{squadOrderHint}}</div>
 	</div>
 
 	<!-- the orders, and the way out -->
 	<div id="squadFoot" data-class-filled="cardFull">
+		<div id="squadAsks" data-if="squadMayOrder &amp;&amp; squadLives">
+			<div class="spawnCaption">{{squadAsksOf}}</div>
+			<div class="squadAskRow"><div class="squadAsk" data-for="one : squadAsks" data-class-armed="one.on" data-class-off="one.off" data-event-click="squadAsk(it_index)"><div class="menuIcon" data-style-decorator="one.icon"></div><div>{{one.name}}</div></div></div>
+		</div>
 		<div class="squadDuty" data-for="one : squadDuties">
 			<div class="grow"><div class="spawnCaption">{{one.from}}</div><div class="squadDutyName">{{one.name}}</div><div class="squadAbout">{{one.told}}</div></div>
 			<div class="button strong small" data-if="one.asks" data-event-click="squadAnswer(true)">{{ 'spawn.yes' | t }}</div>
@@ -136,6 +153,7 @@
 		<div id="spawnGo" class="button strong wide" data-class-off="!spawnReady" data-class-asked="spawnAsked" data-style-decorator="spawnGoText" data-event-click="spawnGo()"></div>
 	</div>
 
+	<template src="mapmenu"></template>
 	<div id="message" data-if="message != ''">{{message}}</div>
 </body>
 </rml>

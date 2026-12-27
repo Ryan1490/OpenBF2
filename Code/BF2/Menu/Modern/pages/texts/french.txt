@@ -185,13 +185,13 @@ hud.opacity | Opacité de l'interface en jeu | Vaut pour tous les mods.
 hud.opacity.unit | %%
 hud.colours | Couleurs de l'interface en jeu | Vaut pour tous les mods : écarte les couleurs que certains yeux confondent.
 hud.colours=usual | Celles du mod
-hud.colours=deutan | Pour qui confond le rouge et le vert
-hud.colours=tritan | Pour qui confond le bleu et le jaune
+hud.colours=deutan | Rouge et vert distincts
+hud.colours=tritan | Bleu et jaune distincts
 hud.key.hide | Cacher toute l'interface | Une touche qui enlève toute l'interface de l'écran, et la rend.
 hud.key.mark | Repère rapide | Montre à l'escouade, bots compris, l'endroit que vous regardez. Deux fois de suite : danger. Seulement si le serveur le permet.
 hud.key.page | Page suivante de l'interface | Quand le mod donne plusieurs pages à son interface.
 hud.motion | Secousses de l'interface | Quand le mod fait trembler ou bouger son interface. Un brouillage ennemi reste toujours visible.
-hud.motion=full | Comme le mod les veut
+hud.motion=full | Celles du mod
 hud.motion=less | Légères
 hud.motion=none | Aucune
 hud.key.turn | Tourner l'arme vers le contact | Sur un véhicule qui a un radar : l'arme du poste va vers le contact que vous regardez, à sa vitesse, sans tirer. Bouger la souris la rend.
@@ -491,6 +491,13 @@ fact.magazines | Chargeurs
 fact.carried | Quantité emportée
 fact.reload | Rechargement
 fact.noise | Entendue par les bots à
+fact.speed.launcher | Vitesse du projectile
+fact.speed.thrown | Vitesse du lancer
+fact.shots.thrown | Explosions pour abattre
+fact.shots.placed | Explosions pour abattre
+fact.shots.blade | Coups pour abattre
+fact.damage.blade | Dégâts d'un coup
+fact.magazine.launcher | Coups par chargeur
 fact.perMinute | /min
 plan.map | Carte
 plan.plan | Plan
@@ -764,7 +771,7 @@ command.wayEnds | il s'arrête là : #
 command.pressTurn | Tournez le cône vers ce qu'il doit voir, puis cliquez. Clic droit : annuler.
 command.pressScan | Cliquez encore sur le balayage pour le lancer. Clic droit : annuler.
 command.again | cliquez encore
-command.pressRight | Choisissez un ordre, puis cliquez l'endroit. Clic droit : ne plus choisir d'escouade.
+command.pressRight | Choisissez un ordre puis l'endroit, ou clic droit sur la carte : ordres et moyens à cet endroit.
 command.chooseSquad | Choisissez une escouade : dans la liste, sur la carte, ou par son numéro au clavier. Le rond du numéro en ajoute une.
 command.sent | Envoyé : #
 command.job.other | #
@@ -1981,6 +1988,17 @@ squad.far | Distance
 squad.fromCommander | ORDRE DU COMMANDANT
 squad.fromLeader | ORDRE DE L'ESCOUADE
 squad.accepted | accepté
+menu.square | Carré #
+menu.whom | Choisissez l'escouade à qui donner l'ordre.
+squad.to | Ordre à
+squad.whole | Toute l'escouade
+squad.askChief | Demander au commandant #
+squad.noChief | Aucun commandant à qui demander
+squad.sent | Ordre donné : #
+squad.asked2 | Demandé : #
+squad.orderHint | Choisissez un ordre puis l'endroit, ou clic droit sur la carte : ordres et demandes à cet endroit.
+squad.orderAlive | Vos ordres se donnent une fois en vie.
+squad.chiefShort | Cdt
 squad.order.4 | Aller
 squad.order.5 | Attaquer
 squad.order.6 | Défendre
@@ -1989,6 +2007,8 @@ squad.order.8 | Détruire
 squad.order.9 | Miner
 squad.order.10 | Prendre
 squad.alone | Vous êtes seul dans l'escouade.
+squad.blind | L'antenne de votre camp est détruite ou prise : pas d'image de vos équipiers.
+squad.nineHint | Il y a déjà neuf escouades. Rejoignez-en une menée par un bot, puis prenez sa tête.
 squad.noneHint | Une escouade donne des ordres et un point d'apparition sur son chef.
 squad.eyesLater | Vous verrez par ses yeux quand vous serez mort.
 squad.says.1 | Vous parlez à l'escouade

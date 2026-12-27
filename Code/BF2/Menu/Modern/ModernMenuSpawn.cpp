@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See ModernMenuSpawn.h and docs/kits.md.
 #if defined(BF2_MODERN_MENU_UI)              // Menu/Modern/ModernMenu.cmake; nothing in the engine's own objects
 #include "ModernMenuSpawn.h"
+#include "ModernMenuArsenal.h"
 #include "ModernMenuWords.h"
 
 #include "../../Game/Pages/PageContents.h"
@@ -18,7 +19,7 @@ namespace {
 bool operator==(const ShownClass& a, const ShownClass& b) { return a.name == b.name && a.icon == b.icon && a.chosen == b.chosen; }
 bool operator==(const ShownSlot& a, const ShownSlot& b)
 {
-    return a.kind == b.kind && a.name == b.name && a.icon == b.icon && a.opens == b.opens && a.open == b.open && a.key == b.key;
+    return a.kind == b.kind && a.name == b.name && a.icon == b.icon && a.worn == b.worn && a.opens == b.opens && a.open == b.open && a.key == b.key;
 }
 bool operator==(const ShownItem& a, const ShownItem& b) { return a.name == b.name && a.icon == b.icon && a.why == b.why && a.chosen == b.chosen && a.opens == b.opens; }
 bool operator==(const ShownFit& a, const ShownFit& b) { return a.id == b.id && a.name == b.name && a.chosen == b.chosen; }
@@ -93,6 +94,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("kind", &ShownSlot::kind);
         one.RegisterMember("name", &ShownSlot::name);
         one.RegisterMember("icon", &ShownSlot::icon);
+        one.RegisterMember("worn", &ShownSlot::worn);
         one.RegisterMember("opens", &ShownSlot::opens);
         one.RegisterMember("key", &ShownSlot::key);
         one.RegisterMember("open", &ShownSlot::open);
@@ -499,7 +501,10 @@ void Spawn::refresh(bool here)
     });
     if (here)                                   // the other pages have those of their own there
     {
-        m_card.people(now.people);
+        std::vector<CardPerson> seen = now.people;                  // and whom his side has seen, as on the small map of the game
+        seen.insert(seen.end(), now.enemies.begin(), now.enemies.end());
+        seen.insert(seen.end(), now.falls.begin(), now.falls.end());
+        m_card.people(seen);
         m_card.air(now.air);
         m_card.jammed(now.jammed);
     }
@@ -549,9 +554,10 @@ void Spawn::refresh(bool here)
             if (item.chosen)
             {
                 one.name = item.name;
-                one.icon = image(item.icon);
+                one.icon = image(slot.icon.empty() ? item.icon : slot.icon);
                 one.narrow = longWord(item.name);
             }
+        one.worn = wornTold(m_text, slot.fits);
         one.opens = slot.items.size() > 1 || !slot.fits.empty();
         one.open = slot.slot == m_open;
         slots.push_back(one);

@@ -344,6 +344,9 @@ body.loading { background-color: $ground; }
 /* What moves on it is drawn by parts of a pixel, and turned: Card::stand. Until that knows where, it is not seen. */
 .cardPerson, .cardPlace, .cardAir { left: 0; top: 0; visibility: hidden; }
 .cardGround { position: absolute; }
+/* the line of a scan, and what it has just gone over */
+.cardSweep { position: absolute; top: 0; bottom: 0; width: 0; z-index: 2; pointer-events: none; }
+.cardSweep div { position: absolute; left: -150dp; top: 0; bottom: 0; width: 148dp; border-right: 2dp #b8ffe0; decorator: horizontal-gradient( #58e0a000 #58e0a060 ); }
 .cardBeside { overflow: hidden; clip: always; }
 .cardTile { position: absolute; }
 /* on the ground, which is a photograph: light words in every style */

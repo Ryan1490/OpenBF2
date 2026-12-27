@@ -9,15 +9,21 @@ It uses the orders, the requests, the assets and the votes of the game, by the s
 ## For the commander
 
 - **Squads**: who stands, how each man is, the order and how it goes. Without one: in amber. A click chooses a squad, the circle with its number adds one, and so do the keys 1 to 9. The arrow unfolds it: each man, his health, what he is in, and his camera. A click on a mark on the map chooses its
-  squad, too. Its men are yellow on the map, and a line goes to where it is sent.
-- **Orders**: attack, defend, go, destroy, repair wait for a click on the map, and take the flag or the installation that the pointer is on; regroup and hold go to where the leader of the squad is. **The right button** never gives one: it
-  puts away what is armed, and then the squads that are chosen.
+  squad, too. Each squad has a colour (`squads.colours` in `contents.con`), the same in the list and on the map: its leader is a disc with the number, its men point that way, and where it is sent stands a chip with
+  the order and the number, with a line to it.
+- **Orders**: attack, defend, go, destroy, repair wait for a click on the map, and take the flag or the installation that the pointer is on; regroup and hold go to where the leader of the squad is. **The right button**
+  puts away what is armed; with an empty hand it opens [its menu](#the-right-button).
 - **Requests**: what the squads want, two that want the same as one, and the advice of the AI. *See* shows the place.
 - **Assets**: ready, on, or how long still. A click arms one, and its circle goes with the pointer; the next click on the map uses it there, and where shells are on their way the circle stays until they are down. One that this map does not have is not mentioned; one whose installation is destroyed, or stands at a flag that the side has lost, says so. A mod can change the five of the game, let him choose shells and radius before he fires, and add its own: [command-assets.md](command-assets.md).
 - **Installations**: their state; a click tells the bots to repair that one first, or to take back the flag that it was lost with. While he is dead or has not come in yet, the page says that and not that he is too far away.
 - **Map, Plan, Cameras** are three views of the same page. The third has the picture of [the camera](cameras.md) of one man, on his helmet or on his vehicle, what is heard there, and beside it
   [what he has done in this round](records.md). An order or an asset that is armed goes to the place that one clicks in the picture.
 - **The map** is that of the other pages with his side on it, everything that moves gliding from one look of the page to the next, the enemies that the game would mark now, the squads by number, the requests and the drone with its circle.
+
+### The right button
+
+On the map, with nothing armed, it opens a menu beside the pointer (`ModernMenuMapMenu`, `pages/mapmenu.rml`): the name of the place, the squads, the orders and the assets, each with how long it still takes. One press
+gives the order to the squads that are chosen, or uses the asset there. Orders are grey until a squad is chosen. Escape, the cross, a press elsewhere on the map or on a button of the page close it.
 
 ## For everybody else
 
@@ -116,8 +122,13 @@ A rule for which the mod has no line is grey there ([match-rules.md](match-rules
 ## The enemies on it
 
 `Bf2MenuMapNode::seen` lists those that the original map would show, by its own marks: spotted by radio, by the turning line of the drone, by the scan. The original looks at the drone and at the scan while it draws its
-map, so this has to be asked with every picture while the page covers it. Nothing is shown here that is not on that map. What the server measures, for his drone or for a radar, comes from `radar::visible` and is a dot
+map, so this has to be asked with every picture while the page covers it, on the maps of a squad and of the spawn as well. It asks for vehicles in one loop and for those on foot in another, and so does this. Nothing is shown here that is not on that map. What the server measures, for his drone or for a radar, comes from `radar::visible` and is a dot
 without a name: the client does not know who it is.
+
+A scan is told to the commander alone, and to a player who hosts the game without the network, which has no connection to him. Its line goes over the map from the west to the east (`Card::sweep`), and whom it has passed is
+seen for as long as the game says (`gameLogic.satelliteScanVisibleTime`).
+
+A place that the server has measured has no name. The page takes the nearest one to where somebody was a moment ago for the same one, so that the dot goes from one to the other and does not jump.
 
 Circles: a drone is green with a beam that goes round, his own jammer violet, about where the enemy jams magenta, where shells will fall orange, a place for men out of the sky blue, what his gunship reaches yellow with the ship on its way around it. Each comes and goes softly and has its word below it: what it does, how
 long still and whom it goes along with. While somebody jams his own map there is moving snow over it and no enemy on it ([assets](command-assets.md#the-jammer)).

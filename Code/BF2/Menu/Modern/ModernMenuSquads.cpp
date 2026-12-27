@@ -354,7 +354,8 @@ modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     now.side = team;
     now.commands = player->getIsCommander();
     now.squadless = !number && !now.commands;
-    now.views = kits::squadView() && command::state().cameras;
+    now.views = kits::squadView();
+    now.blind = now.views && !command::state().cameras;
     now.voices = !gameLogic->isServer() && serverInfo && serverInfo->m_block.voipEnabled;
 
     now.self = manOf(*player, 0, true, help);

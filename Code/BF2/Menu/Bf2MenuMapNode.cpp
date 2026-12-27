@@ -1128,7 +1128,8 @@ void Bf2MenuMapNode::handleHudEvent(unsigned int id, hfe::EventNode*, void* data
         if (!hfe::gameLogic) return;
         const float visibleTime = hfe::gameLogic->getSatelliteScanVisibleTime();   // +29C
         const float activeTime  = hfe::gameLogic->getSatelliteScanActiveTime();    // +28C
-        if (m_satelliteReloadRemaining == 0.0f) {                                  // +AA4
+        // [CHOSEN, not recovered] docs/commander.md. Retail: only when its own clock says 0 exactly. The server has started this one, whatever that clock says.
+        if (m_satelliteReloadRemaining == 0.0f || !m_satelliteActive) {            // +AA4
             m_fielda84 = activeTime;                                               // +A84
             m_satelliteActive = true;                                              // +A7D
             m_fielda8c = visibleTime;                                              // +A8C
@@ -3439,6 +3440,12 @@ void Bf2MenuMapNode::seen(std::vector<MapSeen>& all)
 {
     std::map<unsigned int, hfe::world::IObject*>* const objects = hfe::gameLogic ? hfe::gameLogic->getPcoMap() : nullptr;
     if (!objects || !hfe::world::playerManager->getLocalHumanPlayer()) return;
+    // How far the line of the scan has come and what lies below the drone is measured in parts of this map as it was drawn last. Where a page of ours has always
+    // stood in its place it never was, and the scan found nobody.
+    if (m_fieldb5c.width <= 0.0f || m_fieldb5c.height <= 0.0f) {
+        m_fieldb5c.x = m_fieldb5c.y = 0.0f;
+        m_fieldb5c.width = m_fieldb5c.height = 512.0f;
+    }
     for (std::map<unsigned int, hfe::world::IObject*>::iterator it = objects->begin(); it != objects->end(); ++it) {
         hfe::world::IObject* const object = it->second;
         hfe::io::INetworkable* const known = object ? object->getNetworkable() : nullptr;
@@ -3455,12 +3462,41 @@ void Bf2MenuMapNode::seen(std::vector<MapSeen>& all)
         if (body) marked = resolveTimedMarker(body->m_networkableId, nullptr, nullptr, nullptr, nullptr, nullptr);
         if (marked) all.push_back(MapSeen{object, object->getAbsolutePosition()});
     }
+    // Whoever is on foot is measured by another loop of the game, that of the players (their type is 23), in the same two ways.
+    const int team = hfe::world::playerManager->getLocalHumanPlayer()->getTeam();
+    if (team == 1 || team == 2) {
+        const std::list<hfe::world::IPlayer*>& others = hfe::world::playerManager->getPlayers(3 - team);
+        for (std::list<hfe::world::IPlayer*>::const_iterator it = others.begin(); it != others.end(); ++it) {
+            hfe::world::IPlayer* const player = *it;
+            hfe::world::IObject* const body = player && player->getIsAlive() ? player->getVehicle() : nullptr;
+            hfe::io::INetworkable* const known = body && body == player->getDefaultVehicle() ? body->getNetworkable() : nullptr;
+            if (!known) continue;
+            if (m_satelliteActive) updateSatelliteTarget(body, known->m_networkableId, m_fielda94);
+            if (!m_uavObjects.empty() && !player->getIsManDown()) updateUavTarget(body, known->m_networkableId, m_field93c[19]);
+            if (resolveTimedMarker(known->m_networkableId, nullptr, nullptr, nullptr, nullptr, nullptr)) all.push_back(MapSeen{body, body->getAbsolutePosition()});
+        }
+    }
     for (std::vector<MapTimedMarker>::const_iterator it = m_timedMarkers.begin(); it != m_timedMarkers.end(); ++it)
         if (it->kind == 3) {
             hfe::Vec3 at = hfe::Vec3::getZero();
             mapCoordinatesToWorld(at, it->position);
             all.push_back(MapSeen{nullptr, at});
         }
+}
+
+bool Bf2MenuMapNode::scanLine(float& x) const
+{
+    if (!m_satelliteActive || m_fieldb5c.width <= 0.0f || !hfe::settings) return false;
+    x = (m_satelliteScanX / m_fieldb5c.width - 0.5f) * static_cast<float>(hfe::settings->intGet(std::string("GLSWorldSizeX"), 0));       // as updateSatelliteTarget
+    return true;
+}
+
+void Bf2MenuMapNode::falls(std::vector<MapFall>& all) const
+{
+    if (m_airstrikeActive) all.push_back(MapFall{MapFall::Shells, 0, m_airstrikePosition});
+    if (m_suppliesActive) all.push_back(MapFall{MapFall::Crate, 0, m_suppliesPosition});
+    for (std::list<MapVehicleDrop>::const_iterator it = m_vehicleDrops.begin(); it != m_vehicleDrops.end(); ++it)
+        if (it->active) all.push_back(MapFall{MapFall::Vehicle, it->id, it->position});
 }
 
 // BF2.exe 0x00783F90

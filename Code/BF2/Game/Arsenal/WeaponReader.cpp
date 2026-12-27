@@ -172,7 +172,11 @@ Facts read(const world::IObjectTemplate* thing, int enemy)
         facts.modes = facts.modes ? facts.modes : static_cast<int>(Automatic);
         facts.burst = facts.modes & Burst ? fire->getBurstSize() : 0;
     }
-    if (weapon.m_velocity > 0.0f && !(shot && facts.value[Magazine] < 0.0))
+    // What is thrown goes about as far as an arm throws it; what hardly leaves the hand is put down there.
+    const unsigned int way = fire ? const_cast<world::FireCompTemplate*>(fire)->getClassID() : 0;
+    const bool hand = way == world::CID_ThrownFireCompTemplate || way == world::CID_ExplosivesFireCompTemplate;
+    facts.sort = hand ? weapon.m_velocity > 6.0f ? Thrown : Placed : facts.bursts() ? Launcher : facts.value[Magazine] < 0.0 ? Blade : Gun;
+    if (weapon.m_velocity > 0.0f && facts.sort != Placed && facts.sort != Blade)
         facts.value[Speed] = weapon.m_velocity;
     world::DeviationCompTemplate* const spread = part<world::DeviationCompTemplate>(thing, world::IID_IWeaponDeviationCompTemplate);
     if (spread && !facts.bursts())

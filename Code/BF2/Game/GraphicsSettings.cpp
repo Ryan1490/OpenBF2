@@ -104,8 +104,8 @@ const Setting kSettings[] =
 
     // What the map of the commander shows: 0 never, 1 always, 2 from close by. The first one is what it is without a choice.
     { "chief.names",           "chief",    OwnValue,        "",                                 "1 2 0",                            "-",                                  AtOnce,     0, 0, 0, false },
-    { "chief.stock",           "chief",    OwnValue,        "",                                 "2 1 0",                            "-",                                  AtOnce,     0, 0, 0, false },
-    { "chief.orders",          "chief",    OwnValue,        "",                                 "0 2 1",                            "-",                                  AtOnce,     0, 0, 0, false },
+    { "chief.stock",           "chief",    OwnValue,        "",                                 "0 2 1",                            "-",                                  AtOnce,     0, 0, 0, false },
+    { "chief.orders",          "chief",    OwnValue,        "",                                 "1 2 0",                            "-",                                  AtOnce,     0, 0, 0, false },
     { "chief.ways",            "chief",    OwnValue,        "",                                 "1 2 0",                            "-",                                  AtOnce,     0, 0, 0, false },
     { "chief.soldiers",        "chief",    OwnValue,        "",                                 "2 1 0",                            "-",                                  AtOnce,     0, 0, 0, false },
     { "chief.rides",           "chief",    OwnValue,        "",                                 "2 1 0",                            "-",                                  AtOnce,     0, 0, 0, false },

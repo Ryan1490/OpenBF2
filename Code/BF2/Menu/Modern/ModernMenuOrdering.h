@@ -19,6 +19,7 @@ void frame();                                   // once for every picture
 // An order that is not from the wheel: orders::Deed or orders::Means, the other one -1. `who`: a bot of his squad, a squad for a commander, -1: all of his
 // squad, or the squad that is nearest.
 bool gives(const dice::hfe::orders::Aim& aim, int deed, int means, int who);
+bool gives(double x, double z, int deed, int means, const std::vector<int>& bots, const modernmenu::MapCard* card);         // Game::squadOrder
 std::string placeCalled(const std::string& told, const modernmenu::MapCard* card);         // by the name that the bots have for it
 modernmenu::FieldWheel wheel(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help);
 

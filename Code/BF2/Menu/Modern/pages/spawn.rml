@@ -101,6 +101,7 @@
 			<div class="spawnKind">{{one.kind}}</div>
 			<div class="spawnKey" data-if="one.key != ''">{{one.key}}</div>
 			<div class="spawnIcon" data-style-decorator="one.icon"></div>
+			<div class="spawnWorn" data-if="one.worn != ''">{{one.worn}}</div>
 			<div class="spawnName" data-class-narrow="one.narrow"><div>{{one.name}}</div></div>
 		</div>
 		<div class="spawnAlways" data-if="spawnAlways != ''"><div class="spawnKind">{{ 'spawn.always' | t }}</div><div class="spawnAlwaysName">{{spawnAlways}}</div></div>

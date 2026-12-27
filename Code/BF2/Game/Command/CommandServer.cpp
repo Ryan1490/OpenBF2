@@ -766,8 +766,10 @@ public:
         {
             // Whoever holds the post sees it on his map; without anybody there it is the side's all the same.
             const int commander = squads()->getCommander(team);
-            if (isPlayer(playerOf(commander)))
-                world::commanderToolsManager->handleSatelliteEvent(commander);
+            // A player who hosts the game has no connection to be told by: for him it is -1, as from his own screen in retail.
+            world::IPlayer* const who = playerOf(commander);
+            if (isPlayer(who))
+                world::commanderToolsManager->handleSatelliteEvent(who == world::playerManager->getLocalHumanPlayer() ? -1 : commander);
             else
                 world::commanderToolsManager->startScan(team);
             return tools->getScanActive() ? 0 : "cooldown";

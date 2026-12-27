@@ -16,10 +16,15 @@ namespace modernmenu {
 const char* factName(dice::hfe::arsenal::Fact fact);
 std::string modesTold(const std::function<std::string(const std::string&)>& text, const dice::hfe::arsenal::Facts& facts);
 std::string factTold(const std::function<std::string(const std::string&)>& text, dice::hfe::arsenal::Fact fact, const dice::hfe::arsenal::Facts& facts);
+// What the number is called for such a thing: a grenade has no speed of a bullet.
+std::string factCalled(const std::function<std::string(const std::string&)>& text, dice::hfe::arsenal::Fact fact, const dice::hfe::arsenal::Facts& facts);
+std::string fitCalled(const std::function<std::string(const std::string&)>& text, const SpawnFit& fit);
+std::string wornTold(const std::function<std::string(const std::string&)>& text, const std::vector<SpawnFit>& fits);         // "ACOG, Desert": what is on the weapon
 
 struct ShownArm                             // a place of his kit, or a weapon that could be there
 {
     Rml::String name, kind, icon = "none", key, why;
+    Rml::String worn;                       // what is on it
     bool        chosen = false, held = false, off = false;       // held: he has it now
 };
 

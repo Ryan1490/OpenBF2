@@ -9,6 +9,7 @@
 	<link type="text/rcss" href="record.rcss"/>
 	<link type="text/template" href="card.rml"/>
 	<link type="text/template" href="record.rml"/>
+	<link type="text/template" href="mapmenu.rml"/>
 </head>
 <body class="page spawning commanding" data-model="menu">
 	<div id="spawnSky"></div>
@@ -42,7 +43,7 @@
 		<div id="cmdSquads" class="cmdScroll" data-if="!planning">
 			<div class="cmdSquad" data-for="one : cmdSquads" data-class-chosen="one.chosen" data-class-own="one.own" data-class-still="!cmdCommands" data-class-open="one.open" data-event-click="cmdSquad(it_index)">
 				<div class="cmdSquadRow">
-				<div class="cmdNumber" data-event-click="cmdSquad(it_index, true)">{{one.number}}</div>
+				<div class="cmdNumber" data-style-background-color="one.colour" data-event-click="cmdSquad(it_index, true)">{{one.number}}</div>
 				<div class="cmdSquadWords">
 					<div class="cmdSquadLine"><div class="cmdSquadName">{{one.name}}</div><div class="cmdCount">{{one.count}}</div></div>
 					<div class="cmdOrder" data-class-runs="one.tone == 1" data-class-done="one.tone == 2" data-class-fails="one.tone == 3" data-class-none="one.tone == 4"><div class="cmdOrderWhat">{{one.told}}</div><div class="cmdOrderFar" data-if="one.metres != ''">· {{one.metres}}</div></div>
@@ -180,6 +181,7 @@
 		<div class="button strong" data-event-click="spawnAnswer(true)">{{ 'spawn.yes' | t }}</div>
 		<div class="button" data-event-click="spawnAnswer(false)">{{ 'spawn.no' | t }}</div>
 	</div>
+	<template src="mapmenu"></template>
 	<div id="message" data-if="message != ''">{{message}}</div>
 </body>
 </rml>

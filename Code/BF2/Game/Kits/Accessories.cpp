@@ -1005,6 +1005,22 @@ std::string paintText(const Rack& rack, const std::string& weapon, const std::ve
     return all;
 }
 
+std::string swatchOf(const Rack& rack, const std::string& weapon, const std::string& accessory)
+{
+    const Accessory* const one = accessoryOf(rack, accessory);
+    std::string first;
+    if (one)
+        for (const auto& texture : texturesOn(rack, weapon, *one))
+        {
+            const bool others = lower(texture.first).compare(0, 3, "3p_") == 0;         // on the mesh that the others see
+            if (first.empty() || !others)
+                first = texture.second;
+            if (!others)
+                break;
+        }
+    return first;
+}
+
 std::string variantText(const Rack& rack, const std::string& weapon, const std::string& text, const std::vector<std::string>& accessories,
                         const std::function<bool(const std::string& name)>& there, bool meshes)
 {

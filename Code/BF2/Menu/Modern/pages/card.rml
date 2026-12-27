@@ -1,7 +1,7 @@
 <template name="card">
 <head></head>
 <body>
-	<div class="card" data-if="cardOn" data-class-withFree="cardFree != ''" data-class-full="cardFull">
+	<div class="card" data-if="cardOn" data-class-withFree="cardFree != ''" data-class-full="cardFull" data-class-menued="menuOpen">
 		<div class="cardHead">
 			<div class="cardLine" data-class-tight="cardLongTitle">
 				<div class="cardTitle">{{cardTitle}}</div>
@@ -75,7 +75,7 @@
 				<div class="cardPlace" data-for="one : cardPlaces" data-class-chosen="one.chosen" data-class-off="!one.open" data-class-leader="one.leader" data-class-carried="one.carried"><div class="placeMark" data-event-click="cardPlace(it_index)"><div class="placeIcon" data-if="one.carried" data-style-decorator="one.icon"></div></div></div>
 				<div class="cardWay" data-for="one : cardWays" data-class-faint="one.faint" data-class-s1="one.step == 1" data-class-s2="one.step == 2" data-class-s3="one.step == 3" data-class-s4="one.step == 4" data-class-s5="one.step &gt; 4" data-class-thin="one.thin" data-class-lit="one.lit" data-class-air="one.air" data-class-never="one.never">
 					<way class="wayBody" data-if="one.plan" wide="6.5" tail="1.5" head="25" fade="0.12" halo="5" data-attr-path="one.path"></way>
-					<way class="wayBody" data-if="one.thin" wide="2" tail="1" head="10" fade="0.1" halo="3.5" data-attr-path="one.path"></way>
+					<way class="wayBody" data-if="one.thin" wide="2" tail="1" head="9" fade="0.18" halo="3" data-style-color="one.colour" data-attr-path="one.path"></way>
 					<way class="wayBody" data-if="one.air" wide="2.2" tail="1.6" data-attr-head="one.marked ? 0 : 12" data-attr-ends="one.marked ? 1 : 0" fade="0.35" halo="4" ticks="58" straight="1" data-attr-path="one.path"></way>
 					<way class="wayBody" data-if="one.never" dots="8" straight="1" data-attr-path="one.path"></way>
 					<div class="wayNumber" data-if="one.label != ''" data-style-left="one.left" data-style-top="one.top"><div>{{one.label}}</div></div>
@@ -88,8 +88,9 @@
 					<div class="airBody"></div><waves class="airWaves"></waves><nose data-if="one.cone"></nose><div class="airPulse" data-if="one.pulse"></div><div class="airBeam"></div>
 					<div class="cardAirTold" data-if="one.label != ''"><div class="airPill"><div class="airIcon" data-style-decorator="one.icon"></div><div>{{one.label}}</div></div></div>
 				</div>
+				<div class="cardSweep" data-if="cardSweeps" data-style-left="sweepLeft"><div></div></div>
 				<div class="cardAim" data-if="cardAiming" data-style-left="aimLeft" data-style-top="aimTop" data-style-width="aimWide" data-style-height="aimWide" data-class-cone="aimCone" data-class-above="aimAbove" data-class-inside="aimInside"><div class="airBody"></div><div class="airCone" data-style-transform="aimTurn"></div><div class="aimDot"></div><div class="aimTold">{{aimTold}}</div></div>
-				<div class="cardPerson" data-for="one : cardPeople" data-class-beyond="one.beyond" data-class-hurt="one.kind == 1" data-class-chosen="one.kind == 2" data-class-himself="one.kind == 3" data-class-order="one.kind == 4" data-class-ally="one.kind == 5" data-class-own="one.kind == 6" data-class-ride="one.kind == 7" data-class-troop="one.kind == 8" data-class-troopChosen="one.kind == 9" data-class-wish="one.kind == 10" data-class-enemy="one.kind == 11" data-class-enemyRide="one.kind == 12" data-class-picked="one.picked" data-class-lit="one.lit" data-class-turns="one.turns" data-class-idle="one.tone == 4" data-class-fails="one.tone == 3"><nose data-if="one.turns"></nose><div data-style-decorator="one.icon" data-event-click="cardPickPerson(it_index)">{{one.label}}</div></div>
+				<div class="cardPerson" data-for="one : cardPeople" data-class-beyond="one.beyond" data-class-hurt="one.kind == 1" data-class-chosen="one.kind == 2" data-class-himself="one.kind == 3" data-class-order="one.kind == 4" data-class-ally="one.kind == 5" data-class-own="one.kind == 6" data-class-ride="one.kind == 7" data-class-troop="one.kind == 8" data-class-troopChosen="one.kind == 9" data-class-wish="one.kind == 10" data-class-enemy="one.kind == 11" data-class-enemyRide="one.kind == 12" data-class-duty="one.kind == 13" data-class-fall="one.kind == 14" data-style-margin-left="one.aside" data-class-picked="one.picked" data-class-lit="one.lit" data-class-turns="one.turns" data-class-idle="one.tone == 4" data-class-fails="one.tone == 3"><nose data-if="one.turns" data-style-image-color="one.colour"></nose><div class="personMark" data-if="one.kind != 8 &amp;&amp; one.kind != 9" data-style-decorator="one.icon" data-style-image-color="one.colour" data-event-click="cardPickPerson(it_index)">{{one.label}}</div><div class="personBadge" data-if="one.kind == 8 || one.kind == 9" data-style-background-color="one.colour">{{one.label}}</div></div>
 			</div>
 			<div class="cardSnow" data-if="cardSnows" data-class-clears="!cardJammed" data-class-n1="cardSnow == 1" data-class-n2="cardSnow == 2" data-class-n3="cardSnow == 3" data-class-n4="cardSnow == 4" data-class-n5="cardSnow == 5" data-class-n6="cardSnow == 6" data-class-n7="cardSnow == 7"><div class="snowBand"></div><div class="snowBand late"></div><div class="cardSnowTold">{{ 'jam.told.map' | t }}</div></div>
 			<div class="cardCross" data-if="cardCrossing">

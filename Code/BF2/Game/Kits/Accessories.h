@@ -164,6 +164,8 @@ std::string variantText(const Rack& rack, const std::string& weapon, const std::
 // The lines that give the weapon `name`, which is this one with accessories, their textures. Its mesh stays that of the weapon: only the colours
 // are others, and they are loaded when somebody sees them. A server needs none of it.
 std::string paintText(const Rack& rack, const std::string& weapon, const std::vector<std::string>& accessories, const std::string& name);
+// What such colours look like: the picture that they put on the weapon itself, as the mod has written it. Empty: it has no colours.
+std::string swatchOf(const Rack& rack, const std::string& weapon, const std::string& accessory);
 
 // Has it a mesh or sounds that are to be loaded with the level?
 bool isHeavy(const Rack& rack, const std::string& weapon, const Accessory& accessory);

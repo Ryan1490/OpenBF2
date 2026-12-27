@@ -29,12 +29,17 @@ enum Fact
 
 enum Mode { Single = 1, Burst = 2, Automatic = 4 };
 
+// What it is: a number means something else for each, and is told in other words (the text "fact.speed.thrown" where there is one).
+enum Sort { Gun, Launcher, Thrown, Placed, Blade, SortCount };
+const char* sortName(Sort sort);                // "gun", "launcher", "thrown", "placed", "blade"
+
 struct Facts
 {
     double value[FactCount];    // negative: it has none
     int    modes = 0;           // of Mode: how it fires; 0: not told
     int    burst = 0;           // shots
     int    pellets = 1;
+    Sort   sort = Gun;
     // Damage on the way: whole up to `from` metres, `least` beyond `to`. Without `from` and `to` it stays the same. What bursts: whole up to `from`,
     // nothing beyond Radius.
     double least = 0.0, from = 0.0, to = 0.0;

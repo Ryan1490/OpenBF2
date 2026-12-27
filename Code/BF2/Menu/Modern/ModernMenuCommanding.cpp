@@ -72,7 +72,10 @@ const int kAssetOfLink[5] = { command::AssetArtillery, command::AssetDrone, comm
 struct State
 {
     int page = 0;
-    std::vector<meme::MapSeen> seen;                // the enemies that are known, looked for with every picture while the page is there
+    std::vector<meme::MapSeen> seen;                // the enemies that are known, looked for with every picture while a page with a map is there
+    std::vector<meme::MapFall> falls;               // and what falls out of the sky for his side
+    std::vector<std::pair<Vec3, int>> measured;     // the places that a drone or a radar has found, each with a number that stays with it (enemies)
+    int  counted = 0;
     std::map<int, double> asked;                    // when a request was first seen: squad * 10 + type
     double since = 0.0;                             // of who commands: when he was first seen there
     bool   sky = false;
@@ -470,9 +473,39 @@ std::string nobody()
     return "?" + std::to_string(++s_number);
 }
 
-void fillMap(modernmenu::CommandScreen& now_, world::IPlayer& player, const spawning::Help& help)
+// A place that has been measured has nobody's name. The one that is nearest to where somebody was a moment ago is taken for the same one, so that a mark goes from the
+// one to the other and does not jump: a guess of the page, which tells no more than the places themselves.
+void numbered(const std::vector<world::radar::Point>& now_)
 {
-    now_.people = spawning::people(help);
+    std::vector<std::pair<Vec3, int>> next;
+    std::vector<bool> taken(s.measured.size(), false);
+    for (const world::radar::Point& at : now_)
+    {
+        int best = -1;
+        float nearest = 30.0f;                  // metres: a vehicle in the time between two looks of a drone
+        for (std::size_t i = 0; i < s.measured.size(); ++i)
+        {
+            const float far_ = std::hypot(s.measured[i].first.x - at.x, s.measured[i].first.z - at.z);
+            if (!taken[i] && far_ < nearest)
+            {
+                nearest = far_;
+                best = static_cast<int>(i);
+            }
+        }
+        if (best >= 0)
+            taken[best] = true;
+        const Vec3 there = { at.x, 0.0f, at.z };
+        next.push_back(std::make_pair(there, best >= 0 ? s.measured[best].second : ++s.counted));
+    }
+    s.measured.swap(next);
+}
+
+} // anonymous namespace
+
+// Whom the map of the game shows him now of the other side: on every page with a map.
+std::vector<modernmenu::CardPerson> enemies(const spawning::Help& help)
+{
+    std::vector<modernmenu::CardPerson> all;
     for (const meme::MapSeen& seen : s.seen)
     {
         modernmenu::CardPerson one(seen.at.x, seen.at.z, std::string(), modernmenu::CardPerson::Enemy);
@@ -487,13 +520,48 @@ void fillMap(modernmenu::CommandScreen& now_, world::IPlayer& player, const spaw
             one.turns = true;                   // as on the map of the game, which does not tell it of a soldier who has been seen
         }
         one.thing = root ? static_cast<unsigned int>(root->getObjectId()) : 0;
-        now_.people.push_back(one);
+        all.push_back(one);
     }
-    for (const world::radar::Point& at : world::radar::visible())      // what the server has measured for him: a place, and nobody's name
+    numbered(world::radar::visible());          // what the server has measured for him: a place, and nobody's name
+    for (const std::pair<Vec3, int>& at : s.measured)
     {
-        now_.people.push_back(modernmenu::CardPerson(at.x, at.z, std::string(), modernmenu::CardPerson::Enemy));
-        now_.people.back().key = nobody();
+        all.push_back(modernmenu::CardPerson(at.first.x, at.first.z, std::string(), modernmenu::CardPerson::Enemy));
+        all.back().key = "m" + std::to_string(at.second);
     }
+    return all;
+}
+
+bool scanLine(double& x)
+{
+    const meme::Bf2MenuMapNode* const map = hudManager ? hudManager->getMap() : 0;
+    float at = 0.0f;
+    if (!map || !map->scanLine(at))
+        return false;
+    x = at;
+    return true;
+}
+
+std::vector<modernmenu::CardPerson> falls()
+{
+    static const char* const kIcons[] = { "images/order_artillery.png", "images/order_crate.png", "images/order_vehicle.png" };
+    std::vector<modernmenu::CardPerson> all;
+    for (const meme::MapFall& fall : s.falls)
+    {
+        modernmenu::CardPerson one(fall.at.x, fall.at.z, std::string(), modernmenu::CardPerson::Fall);
+        one.icon = kIcons[fall.kind];
+        one.key = "f" + std::to_string(fall.kind) + "/" + std::to_string(fall.id);
+        all.push_back(one);
+    }
+    return all;
+}
+
+namespace {
+
+void fillMap(modernmenu::CommandScreen& now_, world::IPlayer& player, const spawning::Help& help)
+{
+    now_.people = spawning::people(help);
+    const std::vector<modernmenu::CardPerson> known = enemies(help);
+    now_.people.insert(now_.people.end(), known.begin(), known.end());
     const command::State& told = command::state();
     now_.jammed = told.jam.map;
     airNow(now_.rings);
@@ -839,16 +907,20 @@ bool pointAt(double across, double down, double& x, double& z)
     return meets < far_;
 }
 
-void frame(bool there)
+void frame(bool there, bool maps)
 {
     if (!there && s.sky)
         sky(false, 0.0, 0.0, 0.0, 0.0);
     if (!there && s.ship)
         ship(false);
     s.seen.clear();
-    meme::Bf2MenuMapNode* const map = there && hudManager ? hudManager->getMap() : 0;
+    s.falls.clear();
+    meme::Bf2MenuMapNode* const map = maps && hudManager ? hudManager->getMap() : 0;
     if (map && self())
+    {
         map->seen(s.seen);
+        map->falls(s.falls);
+    }
 }
 
 modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help)

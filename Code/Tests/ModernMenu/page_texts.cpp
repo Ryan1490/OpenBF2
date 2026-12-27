@@ -61,6 +61,8 @@ void look(Rml::Element* element, std::vector<std::string>& found, std::vector<Na
 {
     if (!element->IsVisible() || element->GetComputedValues().opacity() < 0.05f)
         return;
+    if (element->IsClassSet("cardPerson") || element->IsClassSet("cardAir"))        // a transform puts them where they are on the map, and what is asked here knows none
+        return;
     if (Rml::ElementText* const text = rmlui_dynamic_cast<Rml::ElementText*>(element))
     {
         Rml::Element* const parent = element->GetParentNode();

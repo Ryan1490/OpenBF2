@@ -824,10 +824,12 @@ public:
             own += file.ofMod ? std::string() : file.text;
         graphics::keepProfileText(kPlansFile, rest + own);
     }
+    bool scanLine(double& x) override { return commanding::scanLine(x); }
     void commandSky(bool on, double x, double z, double wide, double high) override { commanding::sky(on, x, z, wide, high); }
     bool commandShip(bool on) override { return commanding::ship(on); }
     bool commandPoint(double across, double down, double& x, double& z) override { return commanding::pointAt(across, down, x, z); }
     void fieldWords(const std::vector<std::string>& deeds, const std::vector<std::string>& means) override { radio::words(deeds, means); }
+    bool squadOrder(int deed, int means, double x, double z, const std::vector<int>& bots) override { return ordering::gives(x, z, deed, means, bots, m_loadingCard.get()); }
     void squadLead(int player) override { squading::lead(player); }
     void squadTake() override { squading::take(); }
     void squadRemove(int player) override { squading::remove(player); }

@@ -69,7 +69,7 @@ const Contents& contents()
     text << file.rdbuf();
     std::vector<std::string> complaints;
     s_contents.take(text.str(), bookOfMod().lines(), complaints);
-    mapinfo::callThem(s_contents.list("vehicles.named"), s_contents.list("level.armyScripts"), s_contents.list("level.rangeScripts"));
+    mapinfo::callThem(s_contents.list("vehicles.named"));
     for (const std::string& complaint : complaints)
         std::printf("page: %s\n", complaint.c_str());
     return s_contents;
@@ -1211,6 +1211,11 @@ public:
     void squadInvite(int player) override { std::printf("invite %d\n", player); }
     void squadMute(int player, bool on) override { std::printf("mute %d %d\n", player, on ? 1 : 0); }
     void squadAnswer(bool yes) override { std::printf("answer %d\n", yes ? 1 : 0); }
+    bool squadOrder(int deed, int means, double x, double z, const std::vector<int>& bots) override
+    {
+        std::printf("page: the leader wants %d/%d at %.0f/%.0f of %d bots\n", deed, means, x, z, static_cast<int>(bots.size()));
+        return true;
+    }
     modernmenu::SquadScreen squadScreen() override
     {
         modernmenu::SquadScreen now;

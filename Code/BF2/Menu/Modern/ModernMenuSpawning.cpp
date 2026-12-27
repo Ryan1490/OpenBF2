@@ -47,6 +47,7 @@
 #include "../../Game/Objects/VehicleHudCompTemplate.h"
 #include "../../Game/Objects/WeaponHudCompTemplate.h"
 #include "../../IO/Console/Console.h"
+#include "../../IO/File/FileManager.h"
 #include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
@@ -310,6 +311,12 @@ std::vector<modernmenu::SpawnFit> fitsOf(const std::string& weapon, int slot, co
         one.id = accessory->name;
         one.name = accessory->title;
         one.icon = accessory->icon;
+        if (one.icon.empty())                   // colours: a piece of what they put on it
+        {
+            const std::string swatch = kits::swatchOf(kits::rack(), weapon, accessory->name);
+            if (!swatch.empty() && io::fileManager && io::fileManager->fileExists(swatch))
+                one.icon = "game:" + swatch;
+        }
         one.type = accessory->type;
         one.chosen = std::find(on.begin(), on.end(), accessory->name) != on.end();
         long now = 0, least = 0;
@@ -327,6 +334,25 @@ std::vector<modernmenu::SpawnFit> fitsOf(const std::string& weapon, int slot, co
 }
 
 const char kSame = '=';                         // before the name of a weapon that is offered as an accessory
+
+// The mod draws a weapon once more for the sight that is on it. What is on this one now, seen from the side: the picture of the weapon of the mod that comes nearest.
+std::string pictureWith(const modernmenu::SpawnSlot& slot, const Help& help)
+{
+    std::string weapon, base;
+    std::vector<std::string> with, own, left;
+    for (const modernmenu::SpawnItem& item : slot.items)
+        if (item.chosen)
+            weapon = item.id;
+    for (const modernmenu::SpawnFit& fit : slot.fits)
+        if (fit.chosen && !fit.id.empty() && fit.id[0] == kSame)
+            return itemOf(kits::Offer{ fit.id.substr(1), slot.slot, 0, 0, 0, 0, 0.0, true }, help).icon;
+        else if (fit.chosen)
+            with.push_back(fit.id);
+    if (weapon.empty() || !kits::isVariant(kits::rack(), weapon, base, own))
+        base = weapon;
+    const std::string seen = base.empty() ? base : with.empty() ? base : kits::startOf(kits::rack(), base, with, left);
+    return seen.empty() || seen == weapon || !kits::templateOf(seen) ? std::string() : itemOf(kits::Offer{ seen, slot.slot, 0, 0, 0, 0, 0.0, true }, help).icon;
+}
 
 // The mod has a weapon once more for the sight that is on it, most often as something to unlock. It is one weapon, and the sight a choice.
 std::vector<modernmenu::SpawnFit> foldAlike(std::vector<modernmenu::SpawnItem>& items)
@@ -425,6 +451,8 @@ void fillKit(modernmenu::SpawnScreen& screen, const Help& help)
                 --at;
             one.fits.insert(one.fits.begin() + (at > 0 ? at : one.fits.size()), fit);
         }
+        if (!one.fits.empty())
+            one.icon = pictureWith(one, help);
         for (const modernmenu::SpawnItem& item : one.items)
             if (item.chosen)
                 screen.weight += item.weight;
@@ -1280,7 +1308,11 @@ modernmenu::SpawnScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     if (now.jammed)
         now.people.clear();                     // his map in the HUD shows him nobody, either
     else
+    {
         commanding::airNow(now.air);
+        now.enemies = commanding::enemies(help);
+        now.falls = commanding::falls();
+    }
     now.mayEnd = player->getIsAlive();
     now.mayRoam = !player->getIsAlive() && s.died && serverInfo && serverInfo->m_block.allowFreeCam;       // not before he has been in the match
     now.mayClose = player->getIsAlive() || s.died || s.asked;       // before his first life there is nothing behind the page to go back to

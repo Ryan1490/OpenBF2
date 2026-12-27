@@ -115,6 +115,7 @@ private:
     Card                  m_card;
     Spawn                 m_spawn;
     RecordBlock           m_record;         // of a man: on the pages of the squad and of the commander
+    MapMenu               m_menu;
     SquadPage             m_squad;
     ArsenalPage           m_arsenal;
     CommandPage           m_command;

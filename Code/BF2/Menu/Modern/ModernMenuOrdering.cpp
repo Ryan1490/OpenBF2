@@ -420,6 +420,38 @@ bool gives(const orders::Aim& aim, int deed, int means, int who)
     return !acts.empty();
 }
 
+// From the map of his squad: a leader sends all of it there, or some of its bots.
+bool gives(double x, double z, int deed, int means, const std::vector<int>& bots, const modernmenu::MapCard* card)
+{
+    world::IPlayer* const player = self();
+    if (chairOf(player) != orders::Leader || !manager() || !hudManager)
+        return false;
+    orders::Aim aim;
+    aim.kind = orders::Aim::Ground;
+    double nearest = 45.0;
+    if (card)
+        for (const modernmenu::CardFlag& flag : card->flags)
+            if (std::hypot(flag.told.x - x, flag.told.z - z) < nearest)     // whoever presses on a flag means the flag
+            {
+                nearest = std::hypot(flag.told.x - x, flag.told.z - z);
+                aim.kind = orders::Aim::Flag;
+                aim.side = sideOf(flag.team);
+                aim.x = static_cast<float>(flag.told.x);
+                aim.z = static_cast<float>(flag.told.z);
+            }
+    if (aim.kind == orders::Aim::Ground)
+    {
+        aim.x = static_cast<float>(x);
+        aim.z = static_cast<float>(z);
+    }
+    aim.y = spawning::groundAt(aim.x, aim.z);
+    const std::vector<orders::Act> acts = means >= 0 ? orders::actsOf(orders::Leader, static_cast<orders::Means>(means), aim)
+        : deed >= 0 ? orders::actsOf(orders::Leader, static_cast<orders::Deed>(deed), aim, bots, std::vector<int>()) : std::vector<orders::Act>();
+    for (const orders::Act& act : acts)
+        send(*player, act, aim);
+    return !acts.empty();
+}
+
 std::string placeCalled(const std::string& told, const modernmenu::MapCard* card)
 {
     const auto lower = [](std::string text) {

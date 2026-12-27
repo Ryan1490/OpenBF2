@@ -91,6 +91,7 @@
 /* two lines where one is not enough, from the foot upwards: no name is cut */
 .spawnName { display: flex; align-items: flex-end; margin: 2dp 10dp 0 12dp; height: 42dp; font-size: 16dp; line-height: 19dp; font-weight: bold; color: $strong; }
 .spawnName div { width: 100%; word-break: break-word; }
+.spawnWorn { position: absolute; left: 12dp; right: 8dp; bottom: 30dp; font-size: 12dp; line-height: 16dp; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: $accentLight; }
 .spawnName.narrow { font-size: 13dp; line-height: 17dp; }
 
 #spawnItems {
@@ -220,13 +221,11 @@
 .s5 .wayBody { color: #ff9ac2; }
 .cardWay.faint, .cardMark.faint { opacity: 0.4; }
 /* to what a squad has been told to do */
-.cardWay.thin { z-index: 1; opacity: 0.55; }
+.cardWay.thin { z-index: 1; opacity: 0.45; }
 .cardWay.thin.lit { opacity: 1; }
 /* the way of a drone, and what of it is too far */
 .air .wayBody { color: #5dffb0; }
 .never .wayBody { color: #ffffff90; }
-.thin .wayBody { color: #bfe0ff; }
-.thin.lit .wayBody { color: #ffe08a; }
 .wayNumber { position: absolute; width: 0; height: 0; }
 /* what is written on a way or beside it is dark, with the colour of the way around it */
 .wayNumber div { position: absolute; left: -10dp; top: -10dp; width: 20dp; height: 20dp; border-radius: 10dp; border: 1.5dp #4da3ff; box-sizing: border-box; font-size: 12dp; line-height: 17dp; font-weight: bold; text-align: center; color: #ffffff; background-color: #07101bf0; }

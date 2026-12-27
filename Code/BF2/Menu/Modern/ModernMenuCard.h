@@ -78,6 +78,7 @@ struct ShownPlace                           // where the player can come into th
 struct ShownPerson                          // on the page of his squad: where they are
 {
     Rml::String left, top, label, icon = "none";
+    Rml::String colour = "#ffffff", aside = "0dp";          // aside: of a Duty, beside those that hang there as well
     int         kind = 0;                   // CardPerson::Kind
     bool        picked = false, lit = false;
     bool        beyond = false;             // near the right edge of the map: what is written there goes to the left
@@ -88,7 +89,7 @@ struct ShownPerson                          // on the page of his squad: where t
 // limit: a line alone; foe: what the enemy jams, about there; drone: it looks, and its beam goes round; fire: shells fall there; gone: it fades away
 struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none"; bool limit = false, jam = false, foe = false, drone = false, fire = false, land = false, ship = false, gone = false, cone = false, pulse = false, steady = false; };
 
-struct ShownWay { Rml::String path, left, top, label; int step = 0; bool faint = false, thin = false, lit = false, air = false, never = false, plan = true, marked = false; };      // left, top: of the label, in its middle
+struct ShownWay { Rml::String path, left, top, label, colour = "#bfe0ff"; int step = 0; bool faint = false, thin = false, lit = false, air = false, never = false, plan = true, marked = false; };      // left, top: of the label, in its middle
 
 // Where something on the map was, is shown now and is going to be, in parts of the map: the match is looked at a few times in a second, and drawn with every picture.
 struct Glide
@@ -129,7 +130,8 @@ public:
     void places(const std::vector<SpawnPlace>& places, int chosen, const std::function<void(int group)>& choose);
     void people(const std::vector<CardPerson>& people);
     void rings(const std::vector<CardRing>& rings);
-    void air(const std::vector<CardRing>& rings);           // likewise on the maps of who does not command, as he wants to have it: their labels, and the ways that they fly along
+    // more: lines of the page itself
+    void air(const std::vector<CardRing>& rings, const std::vector<CardWay>& more = std::vector<CardWay>());           // likewise on the maps of who does not command, as he wants to have it: their labels, and the ways that they fly along
     static void waysOf(const CardRing& ring, std::vector<CardWay>& ways);          // what is still ahead of it
     static void wayOf(const std::vector<dice::hfe::command::route::Place>& line, bool never, bool marked, std::vector<CardWay>& ways);
     void labels(Rml::Element& sheet);               // of those: in the frame, and none on another
@@ -142,6 +144,11 @@ public:
     // On the page of the commander: a press on the map comes first to it, with the metres there, and is an order if it says so. `right`: of that button.
     void turns(const std::function<bool(float by, bool ctrl)>& turn) { m_turn = turn; }        // the wheel over the map; false: it brings the map closer
     void presses(const std::function<bool(double x, double z, bool right)>& press) { m_press = press; }
+    bool screenOf(double x, double z, double& left, double& top) const;            // where that place is on the page, pixels; false: there is no map
+    const char* colourOf(int kind) const;   // CardPerson::Kind
+    std::string squareAt(double x, double z) const;        // "C3" of the grid
+    void sweep(bool on, double x);          // the line of a scan, from the west to the east; for each picture
+    static std::string squadColour(int squad);          // the same one in a list and on the map: "squads.colours" of contents.con
     void showAt(double x, double z);        // a place in the middle, closer than now
     void rests();                           // another page has it from now on: all of it, at once
     void ways(const std::vector<CardWay>& ways, const std::vector<CardMark>& marks);
@@ -274,9 +281,9 @@ private:
     std::string                   m_who;            // CardPerson::id that is told about
     int                           m_pickedLine = -1;
     bool                          m_live = false;   // there are people on it
-    bool                          m_legend = false, m_crossing = false, m_crossBeyond = false, m_crossBelow = false;
+    bool                          m_legend = false, m_sweeps = false, m_crossing = false, m_crossBeyond = false, m_crossBelow = false;
     bool                          m_brief = false;  // what is told is no flag: a few lines
-    Rml::String                   m_crossLeft = "0%", m_crossTop = "0%", m_crossAcross, m_crossDown, m_crossSquare;
+    Rml::String                   m_crossLeft = "0%", m_crossTop = "0%", m_crossAcross, m_crossDown, m_crossSquare, m_sweepLeft = "0%";
     double                        m_square = 0.0;   // metres
     std::vector<int>              m_groups;
     std::vector<std::vector<int>> m_groupsAt;       // of each flag, those that are open

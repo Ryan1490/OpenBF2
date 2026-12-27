@@ -70,6 +70,12 @@ double Scale::part(Fact fact, double value) const
     return kLeast + (1.0 - kLeast) * (lessIsBetter(fact) ? 1.0 - share : share);
 }
 
+const char* sortName(Sort sort)
+{
+    static const char* const kNames[SortCount] = { "gun", "launcher", "thrown", "placed", "blade" };
+    return kNames[sort];
+}
+
 std::vector<Row> rows(const Facts& before, const Facts& after, const Scale& scale)
 {
     std::vector<Row> all;

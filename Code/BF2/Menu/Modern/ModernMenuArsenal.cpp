@@ -55,6 +55,7 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("icon", &ShownArm::icon);
         one.RegisterMember("key", &ShownArm::key);
         one.RegisterMember("why", &ShownArm::why);
+        one.RegisterMember("worn", &ShownArm::worn);
         one.RegisterMember("chosen", &ShownArm::chosen);
         one.RegisterMember("held", &ShownArm::held);
         one.RegisterMember("off", &ShownArm::off);
@@ -328,11 +329,28 @@ std::string factTold(const std::function<std::string(const std::string&)>& text,
     }
 }
 
-std::string ArsenalPage::fitName(const SpawnFit& fit) const
+std::string factCalled(const std::function<std::string(const std::string&)>& text, arsenal::Fact fact, const arsenal::Facts& facts)
 {
-    const std::string key = "fit.is." + (fit.id.empty() || fit.id[0] != '=' ? fit.id : fit.id.substr(1)), own = m_text(key);
+    const std::string plain = std::string("fact.") + kFacts[fact], key = plain + "." + arsenal::sortName(facts.sort), own = text(key);
+    return own == key || own.empty() ? text(plain) : own;
+}
+
+std::string fitCalled(const std::function<std::string(const std::string&)>& text, const SpawnFit& fit)
+{
+    const std::string key = "fit.is." + (fit.id.empty() || fit.id[0] != '=' ? fit.id : fit.id.substr(1)), own = text(key);
     return own == key || own.empty() ? fit.name.empty() ? fit.id : fit.name : own;
 }
+
+std::string wornTold(const std::function<std::string(const std::string&)>& text, const std::vector<SpawnFit>& fits)
+{
+    std::string told;
+    for (const SpawnFit& fit : fits)
+        if (fit.chosen)
+            told += (told.empty() ? "" : ", ") + fitCalled(text, fit);
+    return told;
+}
+
+std::string ArsenalPage::fitName(const SpawnFit& fit) const { return fitCalled(m_text, fit); }
 
 void ArsenalPage::fillArms()
 {
@@ -349,8 +367,9 @@ void ArsenalPage::fillArms()
             if (item.chosen)
             {
                 shown.name = item.name;
-                shown.icon = image(item.icon);
+                shown.icon = image(one.icon.empty() ? item.icon : one.icon);
             }
+        shown.worn = wornTold(m_text, one.fits);
         places.push_back(shown);
     }
     if (const SpawnSlot* const here = slot())
@@ -367,7 +386,7 @@ void ArsenalPage::fillArms()
         }
     const auto equal = [](const std::vector<ShownArm>& a, const std::vector<ShownArm>& b) {
         return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const ShownArm& x, const ShownArm& y) {
-            return x.name == y.name && x.kind == y.kind && x.icon == y.icon && x.key == y.key && x.why == y.why && x.chosen == y.chosen && x.held == y.held && x.off == y.off; });
+            return x.name == y.name && x.kind == y.kind && x.icon == y.icon && x.key == y.key && x.why == y.why && x.worn == y.worn && x.chosen == y.chosen && x.held == y.held && x.off == y.off; });
     };
     if (!equal(m_places, places))
         m_places.swap(places), m_model.DirtyVariable("armPlaces");
@@ -456,7 +475,7 @@ void ArsenalPage::fillStats()
         if (place(row) == static_cast<std::ptrdiff_t>(wanted.size()))
             continue;
         ShownStat one;
-        one.name = m_text(std::string("fact.") + kFacts[row.fact]);
+        one.name = factCalled(m_text, row.fact, after);
         one.before = differs ? Rml::String(value(row.fact, before)) : Rml::String();
         one.after = value(row.fact, after);
         const double low = std::min(row.partBefore, row.partAfter), high = std::max(row.partBefore, row.partAfter);

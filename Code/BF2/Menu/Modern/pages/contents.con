@@ -213,6 +213,8 @@ pageBuilder.addToList map.choices guns
 pageBuilder.addToList map.choices hatching
 pageBuilder.addToList map.choices grid
 pageBuilder.addToList map.choices inset
+rem the colours of the squads, 1 to 9: in the lists and on the maps. None of them is red, green or plain blue: those are the enemy, his own squad and his side
+pageBuilder.setList squads.colours #5ab4ff #ffb84d #c08cff #3fe0c5 #ff8fc7 #d3e35c #ff8f5e #e8ecf2 #d9b48a
 pageBuilder.setList chief.choices names stock orders ways soldiers rides enemies cross reach
 pageBuilder.setList chief.atPlaces vehicles light later assets guns
 pageBuilder.setList chief.ground hatching grid inset
@@ -230,8 +232,8 @@ pageBuilder.setValue map.grid.levels 001
 pageBuilder.setValue map.air.levels 111
 pageBuilder.setValue map.ways.levels 001
 pageBuilder.setValue chief.names.levels 111
-pageBuilder.setValue chief.stock.levels 211
-pageBuilder.setValue chief.orders.levels 011
+pageBuilder.setValue chief.stock.levels 001
+pageBuilder.setValue chief.orders.levels 111
 pageBuilder.setValue chief.ways.levels 111
 pageBuilder.setValue chief.soldiers.levels 211
 pageBuilder.setValue chief.rides.levels 211

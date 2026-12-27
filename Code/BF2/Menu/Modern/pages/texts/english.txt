@@ -185,13 +185,13 @@ hud.opacity | Opacity of the in-game interface | In every mod.
 hud.opacity.unit | %%
 hud.colours | Colours of the in-game interface | In every mod: moves apart the colours that some eyes take for the same.
 hud.colours=usual | Those of the mod
-hud.colours=deutan | For whoever mixes up red and green
-hud.colours=tritan | For whoever mixes up blue and yellow
+hud.colours=deutan | Red and green apart
+hud.colours=tritan | Blue and yellow apart
 hud.key.hide | Hide the whole interface | A key that takes the whole interface off the screen, and brings it back.
 hud.key.mark | Quick mark | Shows the squad, bots as well, the place that you look at. Twice in a row: danger. Only when the server allows it.
 hud.key.page | Next page of the interface | When the mod gives its interface several pages.
 hud.motion | Shaking of the interface | When the mod lets its interface tremble or sway. A jammer of the other side is always seen.
-hud.motion=full | As the mod wants it
+hud.motion=full | As in the mod
 hud.motion=less | A little
 hud.motion=none | None
 hud.key.turn | Turn the gun to the contact | In a vehicle that has a radar: the gun of the seat goes to the contact that you look at, at its own speed, without a shot. Move the mouse and it is yours again.
@@ -491,6 +491,13 @@ fact.magazines | Magazines
 fact.carried | Carried
 fact.reload | Reload
 fact.noise | Bots hear it at
+fact.speed.launcher | Speed of the round
+fact.speed.thrown | Speed of the throw
+fact.shots.thrown | Blasts to kill
+fact.shots.placed | Blasts to kill
+fact.shots.blade | Blows to kill
+fact.damage.blade | Damage of a blow
+fact.magazine.launcher | Rounds in a magazine
 fact.perMinute | /min
 plan.map | Map
 plan.plan | Plan
@@ -764,7 +771,7 @@ command.wayEnds | it stops there: #
 command.pressTurn | Turn the cone to what it has to see, then click. Right click: never mind.
 command.pressScan | Click the scan once more to start it. Right click: never mind.
 command.again | click once more
-command.pressRight | Choose an order, then click the place. Right click: no squad any more.
+command.pressRight | Choose an order and then the place, or press the right button on the map: orders and assets for that place.
 command.chooseSquad | Choose a squad: in the list, on the map, or with its number on the keyboard. The circle of the number adds one.
 command.sent | Sent: #
 command.job.other | #
@@ -1981,6 +1988,17 @@ squad.far | Distance
 squad.fromCommander | ORDER OF THE COMMANDER
 squad.fromLeader | ORDER OF THE SQUAD
 squad.accepted | accepted
+menu.square | Square #
+menu.whom | Choose the squad that is to do it.
+squad.to | Order to
+squad.whole | The whole squad
+squad.askChief | Ask the commander #
+squad.noChief | No commander to ask
+squad.sent | Order given: #
+squad.asked2 | Asked for: #
+squad.orderHint | Choose an order and then the place, or press the right button on the map: orders and requests for that place.
+squad.orderAlive | You give orders once you are in the match.
+squad.chiefShort | CO
 squad.order.4 | Move
 squad.order.5 | Attack
 squad.order.6 | Defend
@@ -1989,6 +2007,8 @@ squad.order.8 | Destroy
 squad.order.9 | Lay mines
 squad.order.10 | Capture
 squad.alone | You are alone in the squad.
+squad.blind | The satellite dish of your side is destroyed or taken: no picture of your mates.
+squad.nineHint | There are nine squads already. Join one that a bot leads, and take the lead.
 squad.noneHint | A squad has orders, and its leader is a place to come in.
 squad.eyesLater | You see through his eyes once you are dead.
 squad.says.1 | You talk to the squad

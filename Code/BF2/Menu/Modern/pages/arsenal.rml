@@ -21,13 +21,18 @@
 		<div class="pageTab" data-if="tabCommand" data-event-click="pageTab(3)">{{ 'tab.command' | t }}</div>
 	</div>
 
+	<!-- the classes: those of the page where he comes in -->
+	<div id="armClasses">
+		<div class="spawnClass" data-for="one : spawnClasses" data-class-chosen="one.chosen" data-event-click="spawnClass(it_index)"><div class="spawnClassIcon" data-if="one.icon != 'none'" data-style-decorator="one.icon"></div><div class="armClassName">{{one.name}}</div></div>
+	</div>
+
 	<!-- the places of his kit, and what else could be in the one that is open -->
 	<div id="armLeft">
 		<div class="spawnCaption">{{ 'arsenal.kit' | t }}</div>
 		<div id="armPlaces">
 			<div class="armPlace" data-for="one : armPlaces" data-class-chosen="one.chosen" data-event-click="armPlace(it_index)">
 				<div class="armKey" data-class-none="one.key == ''">{{one.key}}</div>
-				<div class="armWords"><div class="armKind">{{one.kind}}</div><div class="armOf">{{one.name}}</div></div>
+				<div class="armWords"><div class="armKind">{{one.kind}}</div><div class="armOf">{{one.name}}<span class="armWorn" data-if="one.worn != ''"> {{one.worn}}</span></div></div>
 				<div class="armIcon" data-style-decorator="one.icon"></div>
 			</div>
 		</div>

@@ -4,6 +4,7 @@
 #define MENU_MODERN_SQUAD_H
 
 #include "ModernMenuCard.h"
+#include "ModernMenuMapMenu.h"
 #include "ModernMenuRecord.h"
 
 #include <map>
@@ -30,6 +31,7 @@ struct ListedSquad
 {
     int         id = 0;                     // 0: whoever has none
     Rml::String number, name, full, deed;   // deed: what pressing the button does; none: there is no button
+    Rml::String colour = "#5ab4ff";         // of its men on the map
     bool        own = false, locked = false, open = false, off = false, leaves = false;
     std::vector<ListedMate> men;             // while it is unfolded
 };
@@ -58,7 +60,8 @@ class SquadPage
 public:
     typedef std::function<std::string(const std::string&)> Text;
 
-    SquadPage(Game& game, Card& card, RecordBlock& record, Text text) : m_game(game), m_card(card), m_record(record), m_text(std::move(text)) {}
+    SquadPage(Game& game, Card& card, RecordBlock& record, MapMenu& menu, Text text, std::function<Rml::Vector2i()> size)
+        : m_game(game), m_card(card), m_record(record), m_menu(menu), m_text(std::move(text)), m_size(std::move(size)) {}
 
     void bind(Rml::DataModelConstructor& model);
     void use(Rml::DataModelHandle model) { m_model = model; }
@@ -76,6 +79,17 @@ private:
     void fillSquads();
     void fillDuties();
     void fillMap();
+    // ---- what a leader orders, and what he asks the commander for: docs/squads.md, "Orders"
+    bool mayOrder() const { return m_now.leads && m_now.alive; }
+    void fillOrders();
+    void openMenu(double x, double z);
+    void menuPressed(MapMenu::Press what, int id);
+    void orderAt(int deed);                     // the button: it waits for a place, or goes off at once
+    void askAt(int means);
+    void whom(int player);                      // a bot more or less; -1: the whole squad
+    bool pressed(double x, double z, bool right);           // on the map
+    void send(int deed, int means, double x, double z);
+    std::string placeAt(double x, double z) const;
     void deed(const std::string& id);
     void enter(int squad);                      // joins it, or leaves his own
     void call(int player);
@@ -94,7 +108,16 @@ private:
     Game&                m_game;
     Card&                m_card;
     RecordBlock&         m_record;
+    MapMenu&             m_menu;
     Text                 m_text;
+    std::function<Rml::Vector2i()> m_size;      // of the page, pixels
+    int                  m_order = -1, m_ask = -1;          // orders::Deed, orders::Means: the next press on the map
+    std::set<int>        m_to;                  // the bots that he means; none: his whole squad
+    double               m_menuAt[2] = { 0.0, 0.0 }, m_sent = -10.0;
+    Rml::String          m_said, m_orderHint, m_asksOf;
+    bool                 m_mayOrder = false, m_arms = false, m_framed = false;
+    std::vector<MenuDeed> m_orders, m_asks;
+    std::vector<MenuWho>  m_whom;
     Rml::DataModelHandle m_model;
     SquadScreen          m_now;
     SpawnScreen          m_spawn;
