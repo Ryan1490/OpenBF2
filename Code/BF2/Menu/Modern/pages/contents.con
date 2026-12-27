@@ -63,6 +63,12 @@ rem The classes of what turns a page over
 pageBuilder.setList sounds.tabs tab pageTab careerTab cardTab squadView cmdView
 pageBuilder.allowInList sounds.tabs *
 
+rem ---- the free camera ----
+
+rem The keys that put away all that is drawn over the picture, and that make the camera start and stop softly
+pageBuilder.setValue roam.hide H
+pageBuilder.setValue roam.glide G
+
 rem ---- the camera of a mate ----
 
 rem Who looks through a man of his squad or of his side: over his shoulder, or helmet: on his head. Metres to the right of his head, above it and behind it; degrees that it looks lower than he does,

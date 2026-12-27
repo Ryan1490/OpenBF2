@@ -40,6 +40,20 @@ server needs nothing.
   is asked how long it is down (`ControlMap::triggerHeld`).
 - **Mouse.** `aimSpeed` multiplies the counts before they are sent.
 
+## The free camera
+
+Who is dead flies about with it (*Free camera* on the page of the spawn), where the server allows it. The keys that move him fly it, jump and crouch go up and down, and the server moves its own copy alike. What comes on top is
+for this computer to do, and none of it asks the server for anything new:
+
+| | |
+|---|---|
+| wheel | a quarter faster or slower for each notch, from a twentieth to ten times (`viewfield::roll`), beginning with `openbf2.view.freePace` |
+| button to aim, held | a narrower picture; the wheel then says how narrow. The mouse turns as much slower |
+| `G` | the camera starts, stops and turns softly |
+| `H` | all that is drawn over the picture goes away, and comes back: the HUD, the names, and this line |
+
+The two letters are `roam.glide` and `roam.hide` of `contents.con`. A line at the bottom of the picture has all of them. The screen of his death, which retail leaves there, is not drawn while he flies.
+
 ## Raw mouse
 
 Retail reads the mouse through a DirectInput buffer of 128 events and drops a whole poll when it overflows, which a mouse of

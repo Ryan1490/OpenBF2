@@ -696,6 +696,8 @@ struct FieldScreen                          // over the match while he plays
     int    metres = -1;                     // to him
     double gives = 0.0;                     // how much of the time he has held that key, 0 to 1
     bool   roams = false;                   // he is dead and looks around with the free camera; `key` makes it follow somebody
+    double pace = 1.0;                      // how fast it flies, against what is normal
+    bool   glides = false, bare = false;    // softly; bare: he has put away all that is drawn over the picture
     FieldKiller killer;
     std::string spawnKey;                   // opens the page of the spawn
     bool   jamMap = false, jamLock = false; // the enemy jams his map, his missile; the middle of the small map, in parts of the screen

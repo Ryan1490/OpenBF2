@@ -22,6 +22,7 @@
 #include "../Objects/Weapons/ZoomComponents/ZoomComp.h"
 
 #include <algorithm>
+#include <cmath>
 
 namespace dice {
 namespace hfe {
@@ -53,6 +54,8 @@ struct State
     int             given;                  // ticks with the key held by somebody who lies there; -1: it was down when he fell
     int             lifts;                  // ticks since the dead asked for a camera that flies; -1: he has it
     bool            closer, steps;          // the second magnification of the weapon he aims with, and the key that changes it
+    bool            flies;                  // the dead one, with the free camera, and what his hands do, softened
+    float           soft[4];
 };
 
 State& state()
@@ -203,16 +206,41 @@ void lift(State& s, world::IPlayer& local, io::PlayerInput& input)
 }
 
 // He is dead and flies about, FreeCamera::handlePlayerInputDefault.
-void fly(io::PlayerInput& input)
+void fly(State& s, io::PlayerInput& input, bool sampled)
 {
-    const viewfield::Flight now = viewfield::flight(viewfield::pace(), pressed(input, io::PISprint), pressed(input, io::PIAltSprint),
+    if (!s.flies)
+        viewfield::begins();
+    s.flies = true;
+    if (sampled)                            // the wheel, alone or with the button to aim held: docs/controls.md, "The free camera"
+    {
+        const int notches = (pressed(input, io::PINextItem) ? 1 : 0) - (pressed(input, io::PIPrevItem) ? 1 : 0);
+        const bool near = pressed(input, io::PIAltFire);
+        if (!near)
+            viewfield::roll(notches);
+        viewfield::closer(near, notches);
+    }
+    const viewfield::Flight now = viewfield::flight(viewfield::flown(), pressed(input, io::PISprint), pressed(input, io::PIAltSprint),
                                                     pressed(input, io::PILie) || pressed(input, io::PICrouch));
     input.inputs[io::PIYaw] *= now.part;
     input.inputs[io::PIThrottle] *= now.part;
     if (now.fast)
         press(input, io::PIAltSprint, true);
-    input.inputs[io::PIMouseLookX] *= viewfield::look();
-    input.inputs[io::PIMouseLookY] *= viewfield::look();
+    const float turns = viewfield::look() * (std::max)(0.15f, viewfield::zoomed());     // the picture runs past as fast, however near it is
+    input.inputs[io::PIMouseLookX] *= turns;
+    input.inputs[io::PIMouseLookY] *= turns;
+    // It sets off and comes to rest within half a second, and turns likewise.
+    const io::PlayerInputMap axes[4] = { io::PIYaw, io::PIThrottle, io::PIMouseLookX, io::PIMouseLookY };
+    for (int i = 0; i < 4; ++i)
+    {
+        const bool there = ((input.mappingFlags >> static_cast<unsigned int>(axes[i])) & 1ULL) != 0;
+        const float wanted = there ? input.inputs[axes[i]] : 0.0f;
+        s.soft[i] = viewfield::glides() ? s.soft[i] + (wanted - s.soft[i]) * (i < 2 ? 0.09f : 0.13f) : wanted;
+        if (viewfield::glides() && (there || std::fabs(s.soft[i]) > 0.001f))
+        {
+            input.setInputIsMapped(axes[i], true);
+            input.inputs[axes[i]] = s.soft[i];
+        }
+    }
 }
 
 } // anonymous namespace
@@ -244,8 +272,10 @@ void apply(world::IPlayer* local, io::PlayerInput& input, bool sampled)
     if (local && !local->getIsAlive())
     {
         lift(s, *local, input);
-        fly(input);
+        fly(s, input, sampled);
     }
+    else
+        s.flies = false;
     if (!onFoot)
         return;
     const world::Soldier* const soldier = static_cast<const world::Soldier*>(body);

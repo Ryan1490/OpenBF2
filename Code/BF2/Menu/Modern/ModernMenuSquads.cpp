@@ -10,6 +10,7 @@
 #include "../BF2HudManager.h"
 #include "../HudQuestionManager.h"
 #include "../OwnSpawnPage.h"
+#include "../HudExtended/HudExtended.h"
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
 #include "../../Game/Command/CommandEngine.h"
@@ -18,6 +19,7 @@
 #include "../../Game/GameLogic/SquadManager/ISquadManager.h"
 #include "../../Game/GameLogic/SquadManager/SquadOrder.h"
 #include "../../Game/GameClient/InputComfort.h"
+#include "../../Game/GameClient/ViewField.h"
 #include "../../Game/GameServer/ServerInfo.h"
 #include "../../Game/GameServer/ServerSettings.h"
 #include "../../Game/GraphicsSettingsEngine.h"
@@ -317,6 +319,9 @@ modernmenu::FieldScreen field(const spawning::Help& help)
     now.shown = plays() && spawning::interfaceDrawn() && dice::hfe::functions::on(dice::hfe::functions::HudSquadList);      // the page may be there for the damage numbers alone
     world::IPlayer* const player = self();
     now.roams = roams();
+    now.pace = viewfield::flown();
+    now.glides = viewfield::glides();
+    now.bare = hud::extended::hides();
     if (lies())
         fillDown(now, *player);
     const command::JamState& jam = command::state().jam;            // docs/command-assets.md

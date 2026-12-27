@@ -54,6 +54,7 @@ void                 forEyes(float& red, float& green, float& blue);
 void                 grown(meme::Quad& quad, meme::Rect& clip);  // a quad of a part that stands in a corner, larger or smaller about that corner
 bool                 viewedPlace(float& x, float& y, float& z);  // where he looks, up to 1200 m away; false: into the sky
 bool                 hides();                                    // he has put all of it away with its key
+void                 putAway(bool away);                         // or it is given back
 bool                 pressed(const std::string& key);            // true: it is one of the HUD's (Menu/Modern/ModernMenuBridge.cpp)
 void                 released(const std::string& key);           // empty: the window has lost the keyboard
 double               lagging();                                  // how far all of the HUD lags behind his head, in units

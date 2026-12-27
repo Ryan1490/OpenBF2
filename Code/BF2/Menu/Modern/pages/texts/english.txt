@@ -1577,6 +1577,13 @@ down.about | You can still be helped up.
 down.medic | Nearest medic
 down.nobody | none within 150 m
 down.hold | hold to give up
+roam.wheel | Wheel
+roam.pace | speed
+roam.right | Right button
+roam.zoom | zoom, set with the wheel
+roam.glide | smooth movement
+roam.hide | hide everything
+roam.show | show it again
 roam.key | Enter
 roam.back | spawn screen
 roam.follow | fly, or follow a friend

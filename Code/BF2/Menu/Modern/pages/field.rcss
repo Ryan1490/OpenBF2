@@ -22,6 +22,8 @@ body.field { pointer-events: none; background-color: transparent; }
 .jam.lock div { left: -150dp; width: 300dp; border-radius: 8dp; border: 2dp $warn; background-color: $panel/dc; font-effect: none; }
 @keyframes jamBlinks { from { opacity: 1; } to { opacity: 0.55; } }
 #roam .downKey { background-color: $panel/c0; }
+#roam .downKey.on { color: $onAccent; background-color: $accent; }
+.roamKeys { display: flex; align-items: center; }
 .roamDoes { margin: 0 26dp 0 10dp; white-space: nowrap; }
 /* docs/combat.md: small, white, and gone in a moment */
 .hit { position: absolute; width: 120dp; height: 30dp; font-size: 21dp; line-height: 30dp; font-weight: bold; text-align: center; white-space: nowrap; color: $strong; font-effect: glow( 0dp 2dp $veil/ff ); transition: font-size 0.13s cubic-out; }

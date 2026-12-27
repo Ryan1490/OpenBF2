@@ -35,6 +35,7 @@
 #include "../../Game/IModInfo.h"
 #include "../../Game/MapPictures.h"
 #include "../../Game/Functions/FunctionEngine.h"
+#include "../../Game/GameClient/ViewField.h"
 #include "../../Game/Pages/PageContents.h"
 #include "../../Game/Pages/PagesEngine.h"
 #include "../../Game/Main/BF2ClientSeams.h"
@@ -1130,6 +1131,13 @@ private:
                 m_waitsForKey.clear();
             }
             return true;
+        }
+        if (!repeated && m_inWorld && !menuLogic && !shown && !paused && !spawns && !writing() && squading::roams())       // docs/controls.md, "The free camera"
+        {
+            if (keyName(key) == dice::hfe::pages::contents().word("roam.hide"))
+                hud::extended::putAway(!hud::extended::hides());
+            else if (keyName(key) == dice::hfe::pages::contents().word("roam.glide"))
+                viewfield::glide(!viewfield::glides());
         }
         if (!repeated && m_inWorld && !menuLogic && !shown && !paused && !spawns && !writing())
             hud::extended::pressed(keyName(key));   // docs/hud-extended.md; the match gets the key, too

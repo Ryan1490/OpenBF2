@@ -2236,7 +2236,7 @@ void Card::pick(int flag)
         m_beforeX = m_toX;
         m_beforeY = m_toY;
     }
-    else if (m_pick < 0 && before >= 0)
+    else if (m_pick < 0 && before >= 0 && !m_live)
     {
         m_toZoom = m_beforeZoom;
         m_toX = m_beforeX;
@@ -2262,8 +2262,10 @@ void Card::pick(int flag)
     };
     if (m_pick != before)
     {
-        put(m_pickedLeft, one.x > 0.5, "cardPickedLeft");       // the words are on the side where the flag is not
-        goToFlag(one);
+        // The words are on the side where the flag is not. In a match the map stays where he has put it: the next place that he wants is still below his hand.
+        put(m_pickedLeft, (m_live ? (one.x - m_x) * m_zoom / m_wide : one.x) > 0.5, "cardPickedLeft");
+        if (!m_live)
+            goToFlag(one);
     }
     put(m_pickedName, Rml::String(one.name), "pickedName");
     put(m_pickedIcon, image(one.icon, "contain"), "pickedIcon");

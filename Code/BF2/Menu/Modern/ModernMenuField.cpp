@@ -190,6 +190,11 @@ bool Field::start()
     model.Bind("fieldSays", &m_says);
     model.Bind("fieldDown", &m_down);
     model.Bind("fieldRoams", &m_roams);
+    model.Bind("roamPace", &m_roamPace);
+    model.Bind("roamGlides", &m_roamGlides);
+    model.Bind("roamHide", &m_roamHide);
+    model.Bind("roamGlide", &m_roamGlide);
+    model.Bind("roamBare", &m_roamBare);
     model.Bind("jamMap", &m_jamMap);
     model.Bind("jamLock", &m_jamLock);
     model.Bind("jamLeft", &m_jamLeft);
@@ -647,7 +652,17 @@ void Field::look()
         put(m_jamTop, percent(now.mapY), "jamTop");
     }
     if (now.roams)
+    {
         put(m_giveKey, Rml::String(now.key), "downKey");
+        char pace[32];
+        std::snprintf(pace, sizeof pace, now.pace < 0.995 ? "\xC3\x97 %.2f" : now.pace < 9.95 ? "\xC3\x97 %.1f" : "\xC3\x97 %.0f", now.pace);
+        put(m_roamPace, Rml::String(pace), "roamPace");
+        put(m_roamGlides, now.glides, "roamGlides");
+        put(m_roamHide, Rml::String(contents().word("roam.hide")), "roamHide");
+        put(m_roamGlide, Rml::String(contents().word("roam.glide")), "roamGlide");
+        m_bareAt = !now.bare ? -1.0 : m_bareAt < 0.0 ? m_now : m_bareAt;
+        put(m_roamBare, now.bare ? (m_now - m_bareAt < 3.0 ? 1 : 2) : 0, "roamBare");      // the key that brings it back is told for a moment
+    }
     if (now.down)
     {
         put(m_left, now.left < 0 ? Rml::String() : Rml::String(std::to_string(now.left) + " s"), "downLeft");
@@ -672,6 +687,7 @@ bool Field::update(int width, int height, float ratio, double now)
 {
     if (!m_document)
         return false;
+    m_now = now;
     if (now >= m_next || now < m_next - 2.0 * kPause)
     {
         m_next = now + (m_down ? 0.03 : m_killer ? 0.05 : kPause);          // the key that he holds is seen to work

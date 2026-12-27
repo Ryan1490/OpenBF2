@@ -130,6 +130,11 @@
 .spawning .cardEnter { display: none; }
 /* its map on the whole screen: the card goes no further than what it lies in */
 #spawnSide.filled { left: 0; right: 0; top: 0; bottom: 0; width: auto; z-index: 60; }
+/* with the map on the whole screen: where he comes in, and the way in, stand below the vehicles */
+#spawnSide.filled #spawnWhere { position: fixed; right: 24dp; bottom: 24dp; width: 536dp; height: auto; margin: 0; z-index: 70; }
+#spawnSide.filled #spawnByItself, #spawnSide.filled .spawnHint { display: none; }
+#spawnSide.filled #spawnGo { margin-top: 14dp; }
+.spawning #spawnSide.filled .cardList { bottom: 168dp; }
 #spawnWhere { flex: 1 1 0; margin-top: 14dp; display: flex; flex-direction: column; }
 .spawnPlaces { display: flex; flex-wrap: wrap; gap: 8dp; margin-top: 8dp; max-height: 92dp; overflow: hidden auto; }
 .spawnPlace { padding: 8dp 16dp 9dp 16dp; font-size: 16dp; line-height: 22dp; border-radius: 10dp; color: $text; background-color: $panel/d8; border: 1dp $tint/22; cursor: pointer; white-space: nowrap; transition: background-color 0.12s; }

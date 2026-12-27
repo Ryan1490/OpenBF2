@@ -1578,6 +1578,13 @@ down.about | On peut encore vous relever.
 down.medic | Médecin le plus proche
 down.nobody | aucun à moins de 150 m
 down.hold | maintenir pour abandonner
+roam.wheel | Molette
+roam.pace | vitesse
+roam.right | Clic droit
+roam.zoom | zoom, réglé à la molette
+roam.glide | mouvement fluide
+roam.hide | tout cacher
+roam.show | tout remontrer
 roam.key | Entrée
 roam.back | écran d'apparition
 roam.follow | voler ou suivre un allié
