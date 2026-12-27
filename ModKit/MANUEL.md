@@ -208,6 +208,26 @@ Le détail : `docs/hud-extended.md` du dépôt.
 
 Le détail : `docs/camera-shake.md` du dépôt.
 
+### Sonné, touché, sous le feu
+
+`openbf2.feel.stun 1`, `openbf2.feel.hits 1` et `openbf2.feel.suppression 1`, chacun pour soi, puis un composant sur chaque objet :
+
+| Composant | Sur | Lignes |
+|---|---|---|
+| `ExplosionStunComp` | un projectile ou un véhicule qui explose | `explosionStun.radius 8 30`, `.time 4`, `.trail 0.4`, `.blur 60`, `.sway 2`, `.sprint 0`, `.sound S_Nom`, `.muffle 80`, `.soundSpeed 55` |
+| `DownStateComp` | un soldat | `downState.sound S_Nom`, `.muffle 40` : tant qu'il est à terre |
+| `HitReactionComp` | un soldat | `hitReaction.view 5`, `.weapon 11`, `.time 0.08 0.3`, `.fullDamage 30` |
+| `ProjectileSuppressionComp` | un projectile | `suppression.nearMiss 2`, `.nearMissRadius 2`, `.impact 0`, `.explosion 0`, `.explosionHold 3`, `.maxLevel 60` |
+| `SuppressionMeterComp` | un kit ou un soldat | `suppressionMeter.size 100`, `.lockTime 1`, `.reductionPerSecond 20`, `.sound S_Nom` |
+
+- **Sonné**, un joueur voit flou, entend mal et ne peut pas courir ; un bot n'y voit plus rien et reste baissé. Un véhicule fermé protège, un mur enlève la moitié.
+- **Votre propre son** : n'importe quel gabarit `Sound`. Une boucle (`loopCount 0`) suit l'état, `loopCount 1` est joué une fois. Jusqu'à trois lignes sonnent ensemble, `none` fait le silence, sans ligne c'est le son du moteur.
+- **La suppression** se compte par balle : penser à une seconde de tir. 2 pour un fusil, 4 pour une mitrailleuse, 12 pour une 12,7 mm. `maxLevel` est le niveau que cette balle seule ne dépasse jamais. Les bots ont peur selon les mêmes nombres.
+- **Pour essayer** sans personne : `openbf2.feel.tryStun 3` (mètres), `openbf2.feel.tryHit 50 0.8` (part de vie perdue, côté), `openbf2.feel.tryPressed 100`. L'atelier les a tous, une fois ressentis.
+- **Sur un serveur**, `openbf2.feel.wholeBlur 1` empêche les joueurs de réduire le flou pour eux-mêmes.
+
+Le détail : `docs/stun.md` et `docs/suppression.md` du dépôt.
+
 ## La création de partie
 
 Un réglage que le mod ne déclare pas est grisé, replié en bas de l'onglet, avec la ligne à écrire. Un réglage auquel le joueur ne touche pas garde la valeur du mod.

@@ -144,7 +144,9 @@ public:
         // Asked for without a picture of him: a menu, the map, the end of a round.
         if (g_system && g_system->getWallClockTime() - s.seen > 0.3)
             silence();
-        *static_cast<FeelLook*>(data) = s.look;
+        FeelLook& look = *static_cast<FeelLook*>(data);
+        look = s.look;
+        look.awaited = functions::on(functions::FeelStun) || functions::on(functions::FeelSuppression);
     }
 } s_answers;
 bool s_started = false;

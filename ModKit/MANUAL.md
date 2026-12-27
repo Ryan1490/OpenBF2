@@ -208,6 +208,26 @@ All of it: `docs/hud-extended.md` in the repository.
 
 The whole of it: `docs/camera-shake.md` of the repository.
 
+### Stunned, hit, pressed
+
+`openbf2.feel.stun 1`, `openbf2.feel.hits 1` and `openbf2.feel.suppression 1`, each for itself, then a component on each object:
+
+| Component | On | Lines |
+|---|---|---|
+| `ExplosionStunComp` | a round or a vehicle that bursts | `explosionStun.radius 8 30`, `.time 4`, `.trail 0.4`, `.blur 60`, `.sway 2`, `.sprint 0`, `.sound S_Name`, `.muffle 80`, `.soundSpeed 55` |
+| `DownStateComp` | a soldier | `downState.sound S_Name`, `.muffle 40`: while he lies there |
+| `HitReactionComp` | a soldier | `hitReaction.view 5`, `.weapon 11`, `.time 0.08 0.3`, `.fullDamage 30` |
+| `ProjectileSuppressionComp` | a round | `suppression.nearMiss 2`, `.nearMissRadius 2`, `.impact 0`, `.explosion 0`, `.explosionHold 3`, `.maxLevel 60` |
+| `SuppressionMeterComp` | a kit or a soldier | `suppressionMeter.size 100`, `.lockTime 1`, `.reductionPerSecond 20`, `.sound S_Name` |
+
+- **A stunned** player sees blurred, hears badly and cannot run; a bot sees nothing and keeps down. A closed vehicle keeps it out, a wall takes half of it.
+- **Your own sound**: any `Sound` template. A loop (`loopCount 0`) follows the state, `loopCount 1` is played once. Up to three lines sound together, `none` is silence, no line is the sound of the engine.
+- **Suppression** counts per round: think of a second of fire. 2 for a rifle, 4 for a machine gun, 12 for one of 12.7 mm. `maxLevel` is what that round alone never goes beyond. Bots fear by the same numbers.
+- **To try them** without anybody: `openbf2.feel.tryStun 3` (metres), `openbf2.feel.tryHit 50 0.8` (per cent of his life, side), `openbf2.feel.tryPressed 100`. The workshop has them all, once you have felt them.
+- **On a server** `openbf2.feel.wholeBlur 1` keeps players from making the blur less for themselves.
+
+The whole of it: `docs/stun.md` and `docs/suppression.md` of the repository.
+
 ## The page of a match
 
 A setting that the mod does not declare is grey, folded away at the bottom of its tab, with the line that it takes. A setting that the player leaves alone keeps the value of the mod.

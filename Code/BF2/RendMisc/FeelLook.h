@@ -19,6 +19,7 @@ struct FeelLook
     float tunnel = 0.0f;                // 0 to 1: how pressed he is; only the middle stays sharp
     float across = 0.0f, up = 0.0f;     // of the weapon: parts of the screen, to the right and upwards
     float roll = 0.0f;                  // degrees, over to the left
+    bool  awaited = false;              // the mod has it: the shaders are made now, and not when the first bomb falls
 
     bool covers() const { return trail > 0.0f || blur > 0.0f || twice > 0.0f || grey > 0.0f || flash > 0.0f || tunnel > 0.0f; }
     bool moves() const { return across != 0.0f || up != 0.0f || roll != 0.0f; }

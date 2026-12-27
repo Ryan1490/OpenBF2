@@ -126,6 +126,11 @@ void ask()
     ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kFeelEvent, &g_look, 0.0f);
     if (!g_look.covers())
         g_state.before = false;
+    if (g_look.awaited)
+    {
+        g_shader.ready();
+        g_soft.ready();
+    }
 }
 
 // Over the finished world, before the HUD.
