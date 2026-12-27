@@ -9,6 +9,7 @@
 #include "../IGameLogic.h"
 #include "../Kits/KitEngine.h"
 #include "../Main/Game.h"
+#include "../Weather/WeatherEngine.h"
 #include "../../Core/ConsoleObjects.h"
 #include "../../Core/SettingsRepostitory.h"
 #include "../../IO/Console/Console.h"
@@ -198,7 +199,9 @@ void readMod(bool last)
     s.files = true;
     s.quiet = !last;
     s.voice = OfMod;
+    weather::modLines(true);
     modfolder::run(modfolder::Functions);
+    weather::modLines(false);
     s.files = s.quiet = false;
     modlog::silent(false);
     readAhead("GameLogicInit.con");

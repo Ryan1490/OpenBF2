@@ -35,6 +35,8 @@ bool sees(const Vec3& eye, const Vec3& place);
 
 // --- the server, a player's own game among them ---
 // Before the level's scripts. `demo`: one is played back; who watches it decides, unless the demo has a weather of its own.
+// openbf2.con of the mod runs, or has run. What it says counts where nobody has chosen anything: a server has read its own settings by then, and they stay.
+void modLines(bool run);
 void levelBegins(const std::string& levelPath, const std::string& levelName, bool server, bool demo);
 void levelScriptsRan();                 // before the rules of the match speak: what the map sets itself, openbf2_weather.con
 void roundBegins();

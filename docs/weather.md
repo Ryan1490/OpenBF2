@@ -63,6 +63,9 @@ Up to 16 of these lines; the last one that has come is the one that is there. A 
 says. Each round begins anew. The lines work in every mode, also over a map's own weather, and wherever the others do: in the settings of a server, the script of a mod
 and `openbf2_weather.con` of a map. Only the server knows of them: a client hears of each weather when it comes. `status` has the minute of the round and the lines.
 
+What the lines of `openbf2.con` of a mod say about the weather counts where nobody has chosen anything. A dedicated server reads its own settings before that file, and they stay
+(`weather::modLines`): the line `openbf2.weather.mode original`, which a mod needs so that a match can have another weather, does not take the server's away.
+
 The page of a new match has one of these below its weather: what comes, when, for how long, and whether it comes back ([match-rules.md](match-rules.md)). Chosen there, those of the
 map do not count.
 
