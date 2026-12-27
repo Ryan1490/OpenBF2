@@ -668,6 +668,19 @@ void BfSoundEngine::removeAllTriggers()
 void BfSoundEngine::setProperty(const char* name, float v)
 {
     g_soundProperties->setByName(name, v);
+    // [CHOSEN, not recovered] #16. The device often opens before a mod
+    // declaration or a server welcome. Retain the requested profile count.
+    if (m_initialized && m_activeProvider &&
+        (!std::strcmp(name, "sound-rework") || !std::strcmp(name, "min-voices")))
+    {
+        const int before = m_maxVoices;
+        updateVoiceLimit(m_voices);
+        if (m_maxVoices < before && g_sourceCount > m_maxVoices)
+            purgeSourcePool();
+        if (before != m_maxVoices)
+            audioStartupTrace("[AUDIO] voice limit profile=%d before=%d now=%d capacity=%d\n",
+                              m_voices, before, m_maxVoices, m_activeProvider->getMaxVoices());
+    }
     // [CHOSEN, not recovered] #16. A server welcome can arrive after sorting.
     if (!std::strcmp(name, "sound-rework")) {
         resetMix();
@@ -1132,8 +1145,12 @@ void BfSoundEngine::updateVoiceLimit(int voices)
         wanted = 16;
     }
     // [CHOSEN, not recovered] Sound rework: a floor under the profile's count.
-    if (soundmix::enabled() && wanted < (int) soundmix::value(soundmix::MinVoices))
-        wanted = (int) soundmix::value(soundmix::MinVoices);
+    if (soundmix::enabled() && m_activeProvider) {
+        const float floor = soundmix::value(soundmix::MinVoices);
+        const int capacity = m_activeProvider->getMaxVoices();
+        if (std::isfinite(floor) && floor > wanted && capacity > wanted)
+            wanted = floor < capacity ? static_cast<int>(floor) : capacity;
+    }
     int limit = bf2x87::lowWord(static_cast<std::int64_t>(bf2x87::toIntTruncate(
         bf2x87::wideExact(g_soundProperties->get(SoundProperties::MinFreeSources)))) + wanted);
     if (m_activeProvider)

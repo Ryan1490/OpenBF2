@@ -156,6 +156,15 @@ void releaseSourceToPool(ALuint source)
     {
         al_SourceRewind(source);
         al_Sourcei(source, AL_BUFFER, 0);
+        // [CHOSEN, not recovered] #16. A lower budget never interrupts
+        // live sounds. Retire excess sources as their owners finish.
+        if (g_maxSources > 0 && g_sourceCount > g_maxSources)
+        {
+            al_DeleteSources(1, &source);
+            checkOpenALError("OpenALSample::releaseSourceToPool");
+            --g_sourceCount;
+            return;
+        }
         s_sourcePool.push_back(source);
         if (g_soundProperties->get(SoundProperties::UseSourcePool) < 0.5f)
             purgeSourcePool();
