@@ -46,7 +46,7 @@ struct Pressed
     bool   unsent = false;
 };
 
-struct Victim { world::IPlayer* player; int id, team; float body[3]; };
+struct Victim { int id, team; const world::IObject* soldier; float body[3]; };
 
 struct Flight                               // of a round that presses
 {
@@ -93,11 +93,19 @@ const std::vector<Victim>& victims()
         if (!player || player->getIsAIPlayer() || !player->getIsAlive() || !player->getDefaultVehicle() || !exposed(*player)
             || !(isHost(*player) || (openbf2_channel::serverClientCapabilities(player->getId()) & openbf2_channel::CAP_SUPPRESSION)))
             continue;
-        Victim one = { player, player->getId(), player->getTeam(), {} };
+        Victim one = { player->getId(), player->getTeam(), player->getDefaultVehicle(), {} };
         place(chest(*player), one.body);
         s.victims.push_back(one);
     }
     return s.victims;
+}
+
+// He, if he is still there. The list stands for a whole step, and a round presses after it has hurt: this one, or one before it in the same step, may have killed him, and then he has no
+// soldier any more; a script that hears of it may have sent him away.
+world::IPlayer* still(const Victim& victim)
+{
+    world::IPlayer* const player = world::playerManager->getPlayerFromId(victim.id);
+    return player && player->getIsAlive() && player->getDefaultVehicle() == victim.soldier ? player : 0;
 }
 
 void tell(Pressed& one, world::IPlayer& player)
@@ -143,7 +151,8 @@ void press(world::IPlayer& player, float amount, float most, double hold)
 // What this round is worth to him, less what it has given him already.
 void claim(Flight& flight, const Victim& victim, float amount, float far, world::IObject* round)
 {
-    if (!(amount > 0.0f))
+    world::IPlayer* const player = amount > 0.0f ? still(victim) : 0;
+    if (!player)
         return;
     std::vector<std::pair<int, float> >::iterator had = std::find_if(flight.given.begin(), flight.given.end(), [&](const std::pair<int, float>& one) { return one.first == victim.id; });
     if (had == flight.given.end())
@@ -153,10 +162,10 @@ void claim(Flight& flight, const Victim& victim, float amount, float far, world:
         return;
     had->second = amount;
 #if !DEDICATED
-    if (isHost(*victim.player))
+    if (isHost(*player))
         remember(round, Frightens);
 #endif
-    press(*victim.player, left, flight.presses->maxLevel, 0.0);
+    press(*player, left, flight.presses->maxLevel, 0.0);
     note("presses", round, far, left, static_cast<float>(s.pressed[victim.id].level.at(s.time)));
 }
 
@@ -270,12 +279,13 @@ void serverBlast(const Vec3& at, float radius, world::IObject* source, world::IP
         return;
     for (const Victim& victim : victims())
     {
-        if (shooter && shooter != victim.player && shooter->getTeam() == victim.team)
+        if (shooter && shooter->getId() != victim.id && shooter->getTeam() == victim.team)
             continue;
         const float x = victim.body[0] - at.x, y = victim.body[1] - at.y, z = victim.body[2] - at.z, far = std::sqrt(x * x + y * y + z * z);
-        if (far < radius)
+        world::IPlayer* const player = far < radius ? still(victim) : 0;
+        if (player)
         {
-            press(*victim.player, says->explosion * (1.0f - far / radius), says->maxLevel, says->explosionHold);
+            press(*player, says->explosion * (1.0f - far / radius), says->maxLevel, says->explosionHold);
             note("bursts on", source, far, says->explosion * (1.0f - far / radius), static_cast<float>(s.pressed[victim.id].level.at(s.time)));
         }
     }
