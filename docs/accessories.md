@@ -192,7 +192,9 @@ Textures without a path are looked for in `textures/` beside the `.con` that mak
 `usrif_scarh` with `acog` and `silencer` is `usrif_scarh__acog__silencer`: the weapon's `.con` and what it includes from its own folder, without
 the lines about its mesh, which is there already. A template of these files that an accessory changes gets a name of its own
 (`S_usrif_scarh__silencer_Fire1P`), so that a silencer does not change the sounds of the weapon without one; what no accessory changes stays that
-of the weapon. Files that are included with arguments (`include ../../common/deviation.con "assaultrifle" "iron"`) are read by the console where
+of the weapon. The game asks a weapon for each of its sounds by name when it fires, loads or is taken out (`S_<weapon>_<which>`, `SimpleObjectTemplate::createSoundFromTemplate`), and
+no weapon that is made has one of its own name: it gets the sound that hangs on its template, and where there is none there that of the weapon with its mesh (`kits::soundOf`).
+`BF2_SOUND_LOG=1` writes each sound that was asked for and has no file to `SoundMissing.log`. Files that are included with arguments (`include ../../common/deviation.con "assaultrifle" "iron"`) are read by the console where
 they stand; a factor on a value that only they know is applied when the weapon is made.
 
 Every accessory is put on every weapon that takes it once while the level loads (16 ms for 5 accessories on 49 weapons): the engine reads meshes and

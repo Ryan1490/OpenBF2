@@ -19,6 +19,8 @@
 #if !DEDICATED
 #include "../GeneralSettings.h"
 #include "../Main/BF2ClientSeams.h"             // g_generalSettings
+#include "../Objects/Base/BundleTemplate.h"
+#include "../../Sound/SoundObjectTemplate.h"
 #endif
 #include "../../RendMisc/SightDot.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
@@ -40,6 +42,7 @@ namespace {
 
 const int         kMost = 400;                  // on one level, by wish: nobody may fill the memory of a server with them
 const int         kFullAccess = 2;              // of the console: what the files of a mod have
+const unsigned    kSoundClass = 9986001;        // SimpleObjectTemplate::addSoundTemplate
 
 bool                                                              s_read = false;
 Rack                                                              s_rack;
@@ -297,6 +300,42 @@ const std::vector<std::string>& accessoriesOn(const world::IObjectTemplate* weap
     const auto origin = s_origins.find(weapon);
     return origin == s_origins.end() ? none : origin->second.with;
 }
+
+#if !DEDICATED
+namespace {
+
+// Of that name, and with a file: the component that plays them makes empty ones for every weapon.
+SoundObjectTemplate* soundNamed(const std::string& name)
+{
+    SoundObjectTemplate* const sound = static_cast<SoundObjectTemplate*>(world::objectTemplateManager->getTemplate(name, kSoundClass));
+    ISoundTemplate* const own = sound ? sound->impl() : 0;
+    return own && own->getFilename() && *own->getFilename() ? sound : 0;
+}
+
+bool ends(const std::string& name, const std::string& end)
+{
+    return name.size() > end.size() && std::equal(end.rbegin(), end.rend(), name.rbegin(), [](char a, char b) {
+        return std::tolower(static_cast<unsigned char>(a)) == std::tolower(static_cast<unsigned char>(b)); });
+}
+
+} // anonymous namespace
+
+SoundObjectTemplate* soundOf(const world::IObjectTemplate* weapon, const std::string& which)
+{
+    const auto origin = s_origins.empty() ? s_origins.end() : s_origins.find(weapon);
+    if (origin == s_origins.end() || !world::objectTemplateManager)
+        return 0;
+    const world::BundleTemplate* const made = static_cast<const world::BundleTemplate*>(const_cast<world::IObjectTemplate*>(weapon)->queryImplementation(world::CID_BundleTemplate));
+    for (int i = 0, count = made ? made->getNoTemplates() : 0; i < count; ++i)
+    {
+        const std::string name = made->getTemplate(i);
+        if ((name[0] == 'S' || name[0] == 's') && name[1] == '_' && ends(name, "_" + which))
+            if (SoundObjectTemplate* const sound = soundNamed(name))
+                return sound;
+    }
+    return soundNamed("S_" + origin->second.mesh + "_" + which);        // the mod leaves it to the component to hang them on
+}
+#endif
 
 bool aimOf(const world::IObjectTemplate* weapon, float (&shift)[4])
 {

@@ -34,6 +34,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <set>
+#include <string>
 #include <system_error>
 #include <thread>
 #include "../../../Instrumentation/SoundTrace.h"
@@ -797,6 +799,21 @@ static void traceSample(soundtrace::Stage stage, int frame, Sample* s, int delay
 #define OBF2_SAMPLE_EVENT(stage, sample) ((void)0)
 #endif
 
+// [CHOSEN, not recovered] BF2_SOUND_LOG=1: a sound that was to be heard while its file is not in memory, once each, in SoundMissing.log. The level loads only the
+// files of what is there when it begins.
+namespace {
+void noteSilent(const SoundFile* file)
+{
+    static const bool wanted = std::getenv("BF2_SOUND_LOG") != 0;
+    static std::set<std::string> known;
+    if (!wanted || !file || !known.insert(file->m_name).second)
+        return;
+    static std::FILE* const log = std::fopen("SoundMissing.log", "w");
+    if (log)
+        std::fprintf(log, "%s\n", file->m_name.c_str()), std::fflush(log);
+}
+} // anonymous namespace
+
 // Transfers the provider-created sample to its Sound and queues it for the next update.
 // BF2Audio.dll 0x10006180. Retail tests the full file pointer from template slot +0xCC.
 Sample* BfSoundEngine::playSample(Sound* sound, int index, const Vec3* position)
@@ -812,6 +829,8 @@ Sample* BfSoundEngine::playSample(Sound* sound, int index, const Vec3* position)
         soundtrace::emit(selected ? soundtrace::Request : soundtrace::MissingFile,
                          m_frame, t, 0, index, selected ? selected->m_name.c_str() : 0);
 #endif
+    if (!selected || !selected->m_loaded)
+        noteSilent(selected);
     if (!selected)
         return 0;
     if (shouldCull(sound, position))
