@@ -32,10 +32,33 @@ namespace dice {
 namespace hfe {
 namespace feel {
 
+namespace {
+
+// BF2_SHAKE_LOG=<file>: for whoever sets the numbers of a mod, and for our own trials. What burst, was fired or went by, how far off and how much of it was felt, and each picture that was turned.
+// At a server: for each blast at a vehicle with players, whether one of them is spared the number of the original game.
+std::FILE* journal()
+{
+    static const char* const path = std::getenv("BF2_SHAKE_LOG");
+    static std::FILE* const  file = path && *path ? std::fopen(path, "w") : 0;
+    static bool              s_begun = false;
+    if (file && !s_begun)
+        std::fputs("seconds;what;template;metres;power;felt;degrees;later;roll;side;rise\n", file);
+    s_begun = true;
+    return file;
+}
+
+} // anonymous namespace
+
 bool spares(world::IPlayer& occupant, world::IObject* source)
 {
-    return functions::on(functions::FeelShake) && blowOf(source)
-           && (openbf2_channel::serverClientCapabilities(occupant.getId()) & openbf2_channel::CAP_SHAKE) != 0;
+    const bool spared = functions::on(functions::FeelShake) && blowOf(source)
+                        && (openbf2_channel::serverClientCapabilities(occupant.getId()) & openbf2_channel::CAP_SHAKE) != 0;
+    if (std::FILE* const file = journal())
+    {
+        std::fprintf(file, ";%s;%s;;;;;;;;\n", spared ? "spared" : "told the old way", source && source->getTemplate() ? source->getTemplate()->getName().c_str() : "");
+        std::fflush(file);
+    }
+    return spared;
 }
 
 #if !DEDICATED
@@ -61,18 +84,6 @@ struct
     Rumble  trial;                          // a vehicle that goes by on the page alone
     float   trialLeft = 0.0f, trialFar = 0.0f;
 } s;
-
-// BF2_SHAKE_LOG=<file>: for whoever sets the numbers of a mod, and for our own trials. What burst, was fired or went by, how far off and how much of it was felt, and each picture that was turned.
-std::FILE* journal()
-{
-    static const char* const path = std::getenv("BF2_SHAKE_LOG");
-    static std::FILE* const  file = path && *path ? std::fopen(path, "w") : 0;
-    static bool              s_begun = false;
-    if (file && !s_begun)
-        std::fputs("seconds;what;template;metres;power;felt;degrees;later;roll;side;rise\n", file);
-    s_begun = true;
-    return file;
-}
 
 void remember(world::IObject* source, bool passes)
 {

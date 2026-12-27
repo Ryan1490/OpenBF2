@@ -87,7 +87,7 @@ A shock throws the head away from where it came from, shakes irregularly on thre
 | `openbf2.view.shake` | 0 to 100, for the player: Options, Game. 100 is what the mod says |
 | `openbf2.feel.workshop` | 1: in a match on this computer Options, Game has the numbers of everything that has shaken the view since the level began, as sliders that play it behind the page, and writes what was changed to `Documents\Battlefield 2\OpenBF2_shakes.con`. Off by itself, for whoever makes a mod (`Menu/Modern/ModernMenuShake.cpp`) |
 | `openbf2.feel.try <power> [metres] [seconds]` | A blast without one, on the console of a client |
-| `BF2_SHAKE_LOG=<file>` in the environment | What burst, was fired or went by, how far off, how much of it was felt, and every picture that was turned, as a table |
+| `BF2_SHAKE_LOG=<file>` in the environment | What burst, was fired or went by, how far off, how much of it was felt, and every picture that was turned, as a table. At a server: for each blast at a vehicle with players, whether one of them is spared the number of the original game or told it |
 
 `ObjectTemplate.activeSafe ...` and the lines above work on the console of a match on this computer, too, and count from the next shock on.
 

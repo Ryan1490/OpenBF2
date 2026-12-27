@@ -136,7 +136,7 @@ void heard(const std::string& line, bool refused, const std::string& why)
     }
     if (isDedicated())                              // an option of the players: a server does not have it
     {
-        bool ofPlayers = word.compare(0, 16, "openbf2.options.") == 0;
+        bool ofPlayers = word.compare(0, 16, "openbf2.options.") == 0 || word == "openbf2.feel.workshop" || word == "openbf2.feel.try";
         for (int i = 0; !ofPlayers && i < graphics::settingCount(); ++i)
             ofPlayers = lowerWord(graphics::setting(i).target) == word;
         if (ofPlayers)
