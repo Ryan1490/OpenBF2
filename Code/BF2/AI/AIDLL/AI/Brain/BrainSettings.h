@@ -144,16 +144,20 @@ namespace brain {
     X(Command, sabotage, 1, 0, 1)           /* 0: nobody goes for their installations; in between, less often */     \
     X(Command, engineer, 350, 0, 5000)      /* metres from which one with a wrench is sent to a broken installation; 0: nobody */ \
     X(Command, think, 4, 1, 60)             /* seconds between two plans */                                          \
-    X(Command, guns, 60, 0, 600)            /* seconds between two salvos he decides on himself, as in retail */     \
+    X(Command, guns, 100, -1, 600)          /* seconds between two salvos he decides on himself, 60 in retail; -1: none */ \
+    X(Command, again, 0.5f, 0, 1)           /* what a place is worth where shells came down in the last three minutes */ \
     X(Command, settles, 40, 0, 300)         /* seconds a mission stands before another one takes its place */        \
     X(Command, longest, 420, 60, 3600)      /* seconds for a mission of his own */                                   \
     X(Command, holds, 75, 10, 1800)         /* seconds a quiet place is held before the squad is free again */       \
     X(Command, knows, 25, 5, 120)           /* seconds an enemy who was seen counts for the plan */                  \
-    X(Command, strike, 1.8f, 0.3f, 20)      /* what a place has to be worth for artillery: 0.9 a man at a flag, 0.6 a vehicle */ \
+    X(Command, strike, 2.4f, 0.3f, 20)      /* what a place has to be worth for artillery: 0.9 a man at a flag, 0.6 a vehicle */ \
     X(Command, safe, 60, 10, 200)           /* metres of ours from where the shells come down (measured: up to 55) */ \
     X(Command, blast, 30, 5, 100)           /* metres round the middle that count */                                 \
     X(Command, flight, 48, 0, 120)          /* seconds from the word to the last shell (measured: 16 to 46) */       \
-    X(Command, scan, 45, 0, 600)            /* seconds between two scans */                                          \
+    X(Command, scan, 45, -1, 600)           /* seconds between two scans; -1: none */                                \
+    X(Command, drones, 0, -1, 600)          /* seconds between two drones besides their own time; -1: none */        \
+    X(Command, men, 0, -1, 600)             /* seconds between two groups of men out of the sky, likewise */         \
+    X(Command, ships, 0, -1, 600)           /* seconds between two gunships, likewise */                             \
     X(Command, drop, 260, 50, 5000)         /* metres to go from which a squad on foot asks for a vehicle */         \
     X(Command, jams, 40, -1, 600)           /* seconds between two drones that jam; -1: he uses none */              \
     X(Log, every, 1, 0, 1)                  /* 1: each choice in BotBrain.log; 0: only tasks and refusals */         \

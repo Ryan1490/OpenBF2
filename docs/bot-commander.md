@@ -56,7 +56,7 @@ player can accept it or not. The shipped strategy keeps the spawn points and giv
 
 | Asset | When |
 |---|---|
-| Artillery | on enemies known at a flag that is not ours, `Command.strike`; never within `Command.safe` metres of one of ours, nor of where a squad of ours will be before the last shell; at most every `Command.guns` seconds |
+| Artillery | on enemies known at a flag that is not ours, `Command.strike`; never within `Command.safe` metres of one of ours, nor of where a squad of ours will be before the last shell. Between two salvos of his own 0.8 to 1.5 times `Command.guns` seconds (100; retail 60); a place where shells came down in the last three minutes counts `Command.again` of what it would (0.5) |
 | Drone, and any other that looks | over the place that is about to be attacked and of which the least is known |
 | Jammer | over that place instead once two of them are known there and ours are within 170 m; over one of ours whom a missile has found; decoys far from an attack, one time in four; `Command.jams` seconds apart, -1: never |
 | Strikes and drops of a mod | see [the assets](command-assets.md#bots) |
@@ -151,6 +151,9 @@ has told it, and `openbf2.command.ask post|resign|mutiny|leave|<squad>` for the 
 ## Settings
 
 `aiSettings.setBrain <name> <value>` or `ai\Brain\Commandant.ai`. Defaults and limits: `BrainSettings.h`, group `Command`.
+
+How often he uses what he has: `Command.guns`, `Command.drones`, `Command.scan`, `Command.jams`, `Command.men` (out of the sky) and `Command.ships`, in seconds between two of them besides the time that each needs until it is
+ready; `-1`: never. He still answers what a player asks for. The page where a match is made has the first four of it but the jammer (*Commander*; [match-rules.md](match-rules.md)): `botGuns`, `botDrones`, `botScans`, `botMen`.
 `Command.side 1` gives only that side a commander, to compare.
 
 ## Log

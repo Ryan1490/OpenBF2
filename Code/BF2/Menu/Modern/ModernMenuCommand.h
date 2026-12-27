@@ -139,7 +139,8 @@ private:
     void openMenu(double x, double z);
     void fillMenu();
     void menuPressed(MapMenu::Press what, int id);
-    double m_menuAt[2] = { 0.0, 0.0 };
+    double m_menuAt[2] = { 0.0, 0.0 }, m_livedAt = -10.0;      // m_livedAt: when the man whose camera it is was last there
+    std::string m_lived;                        // and what stood over his picture
     bool goesAlong(int squad);
     bool coneOf(const CommandAsset& asset) const;
     // ---- the way of what he is about to send up: docs/command-assets.md, "Along a way"

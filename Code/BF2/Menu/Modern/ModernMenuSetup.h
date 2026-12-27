@@ -38,7 +38,7 @@ struct GameSetup
 };
 
 // Something that the commanders of the mod have, on the page of a match: docs/command-assets.md. `name` and `about` are keys of the texts, or texts.
-struct AssetOffer { std::string id, name, about; };
+struct AssetOffer { std::string id, name, about, post; };       // post: the installation it takes, "satellite", "uav" or "guns"; "vehicle": what the level lets fall
 
 // Co-operative and everything of Solo is with bots, the others are for people: one choice, not two that can disagree.
 inline void chooseMode(GameSetup& setup, const std::string& mode)

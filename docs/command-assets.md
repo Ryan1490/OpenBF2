@@ -162,6 +162,8 @@ Snow over the maps and the words *jammed* and *lock jammed* are for the eye alon
 that the mod has for the names of its flags; both words are texts of the pages (`jam.told.map`, `jam.told.lock`). A client of the original game has no snow. It is told that the drone is gone as long as it
 stands in the circle, and its missiles find nothing; enemies near enough to be in its world anyway may still show on its map.
 
+What it does to a player is heard: a click, a loop of noise for as long as it lasts, and its end (`sounds.jamOn`, `sounds.jam`, `sounds.jamOff` of `contents.con`, [pages.md](pages.md#what-is-heard); `shaders/openbf2_jam*` of the engine).
+
 ## Men out of the sky
 
 [ParadropControlObject.con and .tweak](../ModKit/Objects/Weapons/common/RemoteControlledObjects/ParadropControlObject.tweak) of ModKit:

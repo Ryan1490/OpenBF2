@@ -1164,6 +1164,9 @@ void CommandPage::look()
         for (std::size_t i = 0; i < squad.men.size(); ++i)
             if (squad.men[i].first == m_eyes && squad.health[i] >= 0.0)
                 who = std::to_string(squad.number) + " " + squad.name + " \xC2\xB7 " + squad.men[i].second + (squad.health[i] <= 0.0 ? " \xC2\xB7 " + m_text("command.down") : std::string());
+    if (!who.empty())
+        m_livedAt = m_clock, m_lived = who;
+    const bool rests = m_eyes >= 0 && who.empty() && !m_lived.empty() && m_clock >= m_livedAt && m_clock - m_livedAt < 2.2;        // where he has just died, a moment longer
     const bool flies = m_game.commandShip(m_eyes == kGunner);
     if (m_eyes == kGunner && !flies)                                    // it has left, or has been shot down
         eyes(-1);
@@ -1175,6 +1178,8 @@ void CommandPage::look()
     }
     else if (m_eyes >= 0 && !m_now.eyes)                                // the dish is gone
         eyes(-1);
+    else if (rests)
+        who = m_lived;
     else if (m_eyes >= 0 && who.empty())                                // he has died: the next one of his squad, and nobody has to choose again
     {
         const int squad = squadOf(m_eyes);

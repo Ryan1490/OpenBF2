@@ -52,7 +52,11 @@ const Offer& offer(Rule rule)
         { "commander", -1, -1, 3, "aiSettings.commanderSystem", kBots },
         { "killerPanel", 1, 0, 1, "openbf2.combat.killerPanel", kMod },
         { "marks", 12, 0, 60, "openbf2.squads.marks", kMod },
-        { "missiles", 1, 0, 1, "openbf2.combat.missiles", kMod } };
+        { "missiles", 1, 0, 1, "openbf2.combat.missiles", kMod },
+        { "botGuns", 100, -1, 600, "aiSettings.commanderSystem", kBots },
+        { "botDrones", 0, -1, 600, "aiSettings.commanderSystem", kBots },
+        { "botScans", 45, -1, 600, "aiSettings.commanderSystem", kBots },
+        { "botMen", 0, -1, 600, "aiSettings.commanderSystem", kBots } };
     return offers[rule];
 }
 
@@ -101,6 +105,12 @@ bool Defaults::has(const std::string& line) const { return said.count(lowered(li
 
 bool isThere(Rule rule, const Defaults& mod) { return !*offer(rule).line || mod.has(offer(rule).line); }
 
+// What the commander of the bots reads for it (BrainSettings.h).
+static const char* brainOf(Rule rule)
+{
+    return rule == BotGuns ? "Command.guns" : rule == BotDrones ? "Command.drones" : rule == BotScans ? "Command.scan" : "Command.men";
+}
+
 int ofMod(Rule rule, const Defaults& mod)
 {
     const Offer& one = offer(rule);
@@ -117,6 +127,8 @@ int ofMod(Rule rule, const Defaults& mod)
     case KillerView: return said(one.line, 0.0) < 0.0 ? UntilBack : static_cast<int>(said(one.line, 0.0));
     case LostFlag: return said(one.line, 0.0) != 0.0 ? 0 : 1;
     case MateCameras: return said(one.line, 0.0) == 0.0 ? NeverWatching : said(one.line, 0.0) == 2.0 ? AlwaysWatching : OverTheDish;
+    case BotGuns: case BotDrones: case BotScans: case BotMen:
+        return static_cast<int>(said((std::string("aiSettings.setBrain ") + brainOf(rule)).c_str(), one.standard));
     case Kits: case IdleLeader: case WaitFrom: case Unlocks: case KillerPanel: case DamageNumbers: case Waves: case Plans: case CommandRange:
     case SquadMarks: case MissileWarning:
         return static_cast<int>(said(one.line, 0.0));
@@ -267,6 +279,9 @@ std::vector<std::string> linesOf(const Rules& rules, bool bots, int count, bool 
                 turn(system, true);
             lines.push_back(line("aiSettings.setBrain Command.assist", rules[Commander]));
         }
+        for (const Rule one : { BotGuns, BotDrones, BotScans, BotMen })
+            if (rules.chosen[one] && mod.has(offer(one).line))
+                lines.push_back(line((std::string("aiSettings.setBrain ") + brainOf(one)).c_str(), rules[one]));
         if (rules.chosen[Waves] && mod.has(offer(Waves).line))
             lines.push_back(line("aiSettings.spawnWaves", rules[Waves]));
         int known = 0, sum = 0;
@@ -316,7 +331,8 @@ std::vector<std::string> linesToUndo()
     return { "aiSettings.botSystem Legacy", "aiSettings.squadSystem Legacy", "aiSettings.commanderSystem Legacy",
              "aiSettings.botDifficulty -1", "gameLogic.regenEnabled 1", "gameLogic.regenSoldierDefault 0",
              "gameLogic.regenAIEnabled 1", "gameLogic.regenAIDefault 0", "gameLogic.regenRateMultiplier 1",
-             "aiSettings.navigationSystem Legacy", "aiSettings.setBrain Command.assist 2" };
+             "aiSettings.navigationSystem Legacy", "aiSettings.setBrain Command.assist 2", "aiSettings.setBrain Command.guns 100", "aiSettings.setBrain Command.drones 0",
+             "aiSettings.setBrain Command.scan 45", "aiSettings.setBrain Command.men 0" };
 }
 
 static int rounded(double value) { return static_cast<int>(std::floor(value + 0.5)); }

@@ -136,6 +136,8 @@ server, and `drops::levelRan` puts it in the place of what the map has said, onc
 *Commander* has a switch for each thing that the commanders of this mod have, the five of the game and those in `Weapons/common/RemoteControlledObjects` ([command-assets.md](command-assets.md)). One that is switched off is not there for either side in this
 match, for players and for bots. It is a word at the end of the line of a match, `drone,jammercontrolobject` (`GameSetup::without`), and `matchrules::withoutOfMatch` tells it when the book of the assets is read.
 
+One that the chosen map does not have (its guns, its dish or its trailer do not stand on it in this size, or nothing is let fall there) is grey and says so; one that a side alone has says which one (`Rules::assetRow`).
+
 ## Several maps
 
 A list of layouts that follow each other, up to 64 on each side, kept in the same file (`list` lines, `shuffled`). Each entry has all of its own
@@ -160,6 +162,7 @@ whether it has bots, where the engine would go by the one before.
 | Bots return | one after the other, or a whole side together every 10 to 60 seconds: `aiSettings.spawnWaves` of [bots in waves](bot-waves.md) |
 | Battle plan | `openbf2.command.plans`: whether the commander may lead his side by [a plan](battle-plan.md) |
 | Bot commander | `aiSettings.commanderSystem` and `Command.assist` of [the bot commander](bot-commander.md): as the mod has it (nothing is said), off, or ours, who then has with him those of our bots, squads and navigation that the mod has a line for. Not with the original bots |
+| Artillery, drones, scans and paradrops of the bot commander | seconds between two that he uses by himself, or never: `Command.guns`, `Command.drones`, `Command.scan`, `Command.men` of [the bot commander](bot-commander.md) |
 | Commander near his installations | `openbf2.command.range`, [how far he may go](commander.md): anywhere, 60, 120, 200 or 300 m |
 | Installations at a lost flag | `openbf2.command.postsNeedFlag`: off for whoever has lost it, or as in the original game |
 | Cameras of the mates | `openbf2.command.cameras`: over the [dish](cameras.md), always, never |

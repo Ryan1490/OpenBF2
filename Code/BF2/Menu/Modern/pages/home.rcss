@@ -565,16 +565,28 @@ body.loading { background-color: $ground; }
 .listed .cardToldName { font-size: 19dp; line-height: 25dp; }
 .listed .cardToldMore { margin-top: 4dp; font-size: 14dp; line-height: 20dp; }
 /* the enemy jams his map: docs/command-assets.md. The picture is ours and a mod can put its own in its place */
-.cardSnow { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 6; overflow: hidden; pointer-events: none; background-color: #0a0d12b4; decorator: image( "images/snow.png" repeat 0px 0px ); animation: 0.6s cubic-in-out 1 snowComes; transition: opacity 0.6s cubic-out; }
+.cardSnow { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 6; overflow: hidden; pointer-events: none; background-color: #0a0d12b4; animation: 0.6s cubic-in-out 1 snowComes; transition: opacity 0.6s cubic-out; }
 .cardSnow.clears { opacity: 0; }
 @keyframes snowComes { from { opacity: 0; } to { opacity: 1; } }
-.cardSnow.n1 { decorator: image( "images/snow.png" repeat 71px 113px ); }
-.cardSnow.n2 { decorator: image( "images/snow.png" repeat 157px 39px ); }
-.cardSnow.n3 { decorator: image( "images/snow.png" repeat 29px 197px ); }
-.cardSnow.n4 { decorator: image( "images/snow.png" repeat 211px 83px ); }
-.cardSnow.n5 { decorator: image( "images/snow.png" repeat 97px 229px ); }
-.cardSnow.n6 { decorator: image( "images/snow.png" repeat 13px 61px ); }
-.cardSnow.n7 { decorator: image( "images/snow.png" repeat 181px 151px ); }
+/* The picture goes on beyond the edges and is put somewhere else twenty times a second, twice and once the other way round: how far a picture that repeats itself begins from the corner RmlUi does not say */
+.snowField { position: absolute; left: 0; top: 0; right: -256px; bottom: -256px; decorator: image( "images/snow.png" repeat ); }
+.snowField.far { opacity: 0.55; transform: scaleX(-1); }
+.cardSnow.n1 .snowField { transform: translate(-71px, -113px); }
+.cardSnow.n1 .snowField.far { transform: translate(-190px, -20px) scaleX(-1); }
+.cardSnow.n2 .snowField { transform: translate(-157px, -39px); }
+.cardSnow.n2 .snowField.far { transform: translate(-44px, -201px) scaleX(-1); }
+.cardSnow.n3 .snowField { transform: translate(-29px, -197px); }
+.cardSnow.n3 .snowField.far { transform: translate(-233px, -88px) scaleX(-1); }
+.cardSnow.n4 .snowField { transform: translate(-211px, -83px); }
+.cardSnow.n4 .snowField.far { transform: translate(-101px, -7px) scaleX(-1); }
+.cardSnow.n5 .snowField { transform: translate(-97px, -229px); }
+.cardSnow.n5 .snowField.far { transform: translate(-17px, -150px) scaleX(-1); }
+.cardSnow.n6 .snowField { transform: translate(-13px, -61px); }
+.cardSnow.n6 .snowField.far { transform: translate(-166px, -240px) scaleX(-1); }
+.cardSnow.n7 .snowField { transform: translate(-181px, -151px); }
+.cardSnow.n7 .snowField.far { transform: translate(-79px, -53px) scaleX(-1); }
+.cardSnow.n3 .cardSnowTold { transform: translateX(-4dp); }
+.cardSnow.n6 .cardSnowTold { transform: translateX(5dp); }
 /* the picture of a bad line rolls through */
 /* moved by a transform: `top` would have the whole page laid out anew with every picture. In lengths, for per cents do not move. Only while it is seen: an animation runs in what is hidden, too */
 .snowBand { position: absolute; left: 0; width: 100%; top: -20%; height: 18%; background-color: #dfe8f520; border-top: 1dp #ffffff50; border-bottom: 1dp #ffffff30; animation: 4.2s linear infinite snowRolls; }

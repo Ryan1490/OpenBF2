@@ -113,7 +113,8 @@ private:
     std::function<Rml::Vector2i()> m_size;      // of the page, pixels
     int                  m_order = -1, m_ask = -1;          // orders::Deed, orders::Means: the next press on the map
     std::set<int>        m_to;                  // the bots that he means; none: his whole squad
-    double               m_menuAt[2] = { 0.0, 0.0 }, m_sent = -10.0;
+    double               m_menuAt[2] = { 0.0, 0.0 }, m_sent = -10.0, m_livedAt = -10.0;    // m_livedAt: when `m_lived`, whom one looks at, was last seen alive
+    int                  m_lived = -1;
     Rml::String          m_said, m_orderHint, m_asksOf;
     bool                 m_mayOrder = false, m_arms = false, m_framed = false;
     std::vector<MenuDeed> m_orders, m_asks;

@@ -212,6 +212,7 @@ Each press on a page has a sound, and which one is a line: `pageBuilder.setValue
 | `play` | he goes into the match | `playNow` |
 | `accept`, `decline` | he answers a question, a request, an order | `accept`, `decline` |
 | `order`, `asset` | a leader or a commander gives an order, uses an asset | `buttonPress` |
+| `jamOn`, `jam`, `jamOff` | the enemy jams his map, his missiles or his camera: it begins, for as long as it lasts, it ends; as loud as `sounds.jam.volume` | sounds of the engine |
 
 `<sound>` is a name of the mod's `Menu/MenuSounds.con` (`sound.addMenuSound`) or of its `GameSounds.con`, a file of the mod (`"Common/Menu/click.ogg"`, several with commas: another one each time, as loud as
 `sounds.volume` says, 0.5), or `none`. One button alone: `pageBuilder.setValue sounds.<id or class>.button <sound>`, for example `sounds.spawnGo.button` for the button that goes into the match; the ids and the

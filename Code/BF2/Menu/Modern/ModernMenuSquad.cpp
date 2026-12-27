@@ -335,7 +335,23 @@ void SquadPage::turn(bool all)
 void SquadPage::look()
 {
     const SquadMan* const one = man();
-    const bool there = one && one != &m_now.self && one->state != static_cast<int>(State::Away) && one->state != static_cast<int>(State::Down);
+    // One sees him fall and lie there, and the place for a moment longer once he is dead (kMourns of SpawnCamera.cpp).
+    const bool lives = one && one != &m_now.self && one->state != static_cast<int>(State::Away);
+    if (lives)
+        m_livedAt = m_at, m_lived = one->player;
+    const bool there = lives || (one && one->player == m_lived && m_at >= m_livedAt && m_at - m_livedAt < 2.2);
+    if (!there && one && one->player == m_lived)        // he waits to come back now: the next one who lives, and nobody has to choose again
+    {
+        m_lived = -1;
+        for (const SquadMan& next : m_now.men)
+            if (next.state != static_cast<int>(State::Away) && next.player != one->player)
+            {
+                m_man = next.player;
+                m_sure = false;
+                fill();
+                return look();
+            }
+    }
     const bool looks = (!m_now.alive || (m_now.leads && m_watches)) && !m_now.squadless && there && m_now.views && !m_now.blind;
     m_game.spawnLook(looks ? one->player : -1);
     put(m_live, looks, "squadLive");
@@ -667,7 +683,7 @@ void SquadPage::fillDeeds()
         if ((m_now.leads || self) && m_game.recordServed())
             deeds.push_back({ "sheet", m_text("record.sheet"), false, m_sheet, false });
         if (m_now.leads && !self && m_now.alive && m_now.views)
-            deeds.push_back({ "watch", m_text("command.eyes"), m_now.blind || one->state == static_cast<int>(State::Away) || one->state == static_cast<int>(State::Down), m_watches, false });
+            deeds.push_back({ "watch", m_text("command.eyes"), m_now.blind || one->state == static_cast<int>(State::Away), m_watches, false });
         if (!one->bot && !self && m_now.voices)
             deeds.push_back({ "mute", m_text(one->muted ? "squad.unmute" : "squad.mute"), false, false, false });
 

@@ -361,6 +361,9 @@ std::string Rules::told(const std::string& name, int value) const
         return value ? value % 60 ? std::to_string(value) + " s" : std::to_string(value / 60) + " min" : m_text("rule.never");
     if (name == "waves" || name == "marks")
         return value ? std::to_string(value) + " s" : m_text("rule." + name + "0");
+    if (name == "botGuns" || name == "botDrones" || name == "botScans" || name == "botMen")
+        return value < 0 ? m_text("rule.never") : !value ? m_text("rule.whenReady")
+             : filled(m_text("rule.every"), "#", value < 120 || value % 60 ? std::to_string(value) + " s" : std::to_string(value / 60) + " min");
     if (name == "commandRange")
         return value ? std::to_string(value) + " m" : m_text("rule.commandRange0");
     if (name == "killerView")
@@ -496,7 +499,22 @@ void Rules::row(std::vector<ShownRule>& rows, const std::string& name, const std
     rows.push_back(one);
 }
 
-void Rules::assetRow(std::vector<ShownRule>& rows, const AssetOffer& asset)
+// Which sides have on this map what it takes: 1 and 2 added up.
+static int sidesWith(const MapCard& card, const std::string& post)
+{
+    if (post == "vehicle")
+        return (card.drops.of(1).empty() ? 0 : 1) + (card.drops.of(2).empty() ? 0 : 2);
+    const std::string kind = post == "satellite" ? "radar" : post == "guns" ? "artillery" : post;
+    if (kind == post && post != "uav")          // something of the mod: the card does not know it
+        return 3;
+    int sides = 0;
+    for (const CardVehicle& one : card.vehicles)
+        if (one.sort == Asset && one.kind == kind && (one.team == 1 || one.team == 2))
+            sides |= one.team;
+    return sides;
+}
+
+void Rules::assetRow(std::vector<ShownRule>& rows, const AssetOffer& asset, const std::string (&names)[2])
 {
     const std::vector<std::string> without = namesIn(m_setup.without);
     ShownRule one;
@@ -506,6 +524,13 @@ void Rules::assetRow(std::vector<ShownRule>& rows, const AssetOffer& asset)
     one.toggle = one.met = true;
     one.on = std::find(without.begin(), without.end(), asset.id) == without.end();
     one.own = !one.on;
+    const int sides = asset.post.empty() || !m_card ? 3 : sidesWith(*m_card, asset.post);
+    if (sides != 3)                             // what is ticked here would not come, or for one of them alone
+    {
+        one.off = !sides;
+        one.on = one.on && sides;
+        one.does = sides ? filled(m_text("rule.assetSide"), "#", names[sides - 1]) : m_text("rule.assetNone");
+    }
     rows.push_back(one);
 }
 
@@ -539,7 +564,8 @@ void Rules::show(const MapCard* card, const std::string (&names)[2], int downTim
     {
         const bool ofPlay = name == "freeCamera" || name == "killerView" || name == "killerPanel" || name == "damageNumbers";
         if ((ofPlay && m_setup.rules[Realistic]) || (name == "idleLeader" && !m_setup.open) || (name == "regenSpeed" && current("regen") == NoHealing)
-            || ((name == "commander" || name == "waves") && m_card && isThere(Brain, m_card->defaults) && (asOriginal() || !m_setup.bots)))
+            || ((name == "commander" || name == "waves" || name.compare(0, 3, "bot") == 0) && m_card && isThere(Brain, m_card->defaults) && (asOriginal() || !m_setup.bots))
+            || (name.compare(0, 3, "bot") == 0 && !current("commander")))
             continue;
         if (name == "share")
             row(rows, name, m_side[0] + " / " + m_side[1]);
@@ -550,7 +576,7 @@ void Rules::show(const MapCard* card, const std::string (&names)[2], int downTim
                 row(rows, t ? "level2" : "level1", m_text("rule.level") + " " + m_side[t]);
         else if (name == "assets")
             for (const AssetOffer& asset : assets)
-                assetRow(rows, asset);
+                assetRow(rows, asset, names);
         else
             row(rows, name);
     }

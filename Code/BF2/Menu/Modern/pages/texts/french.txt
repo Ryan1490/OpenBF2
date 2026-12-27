@@ -1713,6 +1713,18 @@ rule.commander0 | Coupé
 rule.commander1 | Il propose
 rule.commander2 | Il complète
 rule.commander3 | Il décide
+rule.assetNone | Absent de cette carte.
+rule.assetSide | Sur cette carte, seulement pour : #
+rule.botGuns | Artillerie du commandant bot
+rule.botGuns.about | Ce qu'il tire de lui-même, dans les deux camps. Il répond toujours à la demande d'un joueur.
+rule.botDrones | Drones du commandant bot
+rule.botDrones.about | En plus du temps de recharge du drone.
+rule.botScans | Balayages du commandant bot
+rule.botScans.about | En plus du temps de recharge du satellite.
+rule.botMen | Parachutages du commandant bot
+rule.botMen.about | Les renforts qu'il fait sauter près d'une escouade, si la carte les permet.
+rule.every | toutes les #
+rule.whenReady | Dès que possible
 rule.commandRange | Commandant près de ses installations
 rule.commandRange.about | Plus loin, il garde la caisse et le véhicule, deux fois moins souvent ; encore plus loin, ses ordres seulement.
 rule.commandRange0.about | Tous ses moyens marchent d'où qu'il soit sur la carte.

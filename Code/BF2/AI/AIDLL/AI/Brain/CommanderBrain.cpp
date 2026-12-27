@@ -1266,7 +1266,8 @@ Strike bestStrike(int side, const std::vector<Known>& enemies, double time)
     for (std::size_t i = 0; i < enemies.size(); ++i)
     {
         const StrikeFacts facts = strikeAt(side, enemies[i].at, enemies, false, time);
-        const float worth = strikeWorth(facts, rules);
+        const Side& own = sides[side == 2];
+        const float worth = strikeWorth(facts, rules) * (time - own.struckAt < 180.0 && flat(own.struck, enemies[i].at) < 90.0f ? tuning().Command_again : 1.0f);
         if (worth <= best.worth)
             continue;
         best.at = enemies[i].at;
@@ -1317,6 +1318,13 @@ bool use(Side& side, int asset, const Vec3& at, const char* why, double time, co
         side.struckAt = time;
     }
     return true;
+}
+
+// No two waits for his next salvo are alike: from 0.8 to 1.5 times Command.guns.
+bool gunsRest(Side& side, int asset, double time)
+{
+    const float pace = tuning().Command_guns;
+    return pace < 0.0f || time - side.lastUse[asset] < pace * (0.8f + 0.7f * chance(static_cast<unsigned int>(side.number), static_cast<unsigned int>(side.lastUse[asset] + 2000.0), 91));
 }
 
 bool isReady(int side, int asset, const char** why = 0)
@@ -1460,7 +1468,7 @@ void answer(Side& side, const Request& request, const std::vector<Known>& enemie
     const char* const from = request.player ? "a player" : "its leader";
     bool ready = isReady(side.number, request.asset, &why);
     int with = request.asset;
-    if (!ready || (request.asset == command::AssetArtillery && !request.player && time - side.lastUse[command::AssetArtillery] < tuning().Command_guns))
+    if (!ready || (request.asset == command::AssetArtillery && !request.player && gunsRest(side, command::AssetArtillery, time)))
     {
         const int other = likeIt(side.number, request.asset);
         if (other >= 0)
@@ -1469,8 +1477,7 @@ void answer(Side& side, const Request& request, const std::vector<Known>& enemie
             ready = true;
         }
     }
-    if (ready && !request.player && with == command::AssetArtillery
-        && time - side.lastUse[command::AssetArtillery] < tuning().Command_guns)
+    if (ready && !request.player && with == command::AssetArtillery && gunsRest(side, command::AssetArtillery, time))
     {
         ready = false;                      // his own pace; a player's request is worth every salvo
         why = "cooldown";
@@ -1563,7 +1570,7 @@ void fly(Side& side, const std::vector<Squad>& squads, const std::vector<Known>&
         if ((all[i].kind == command::KindDrone || all[i].kind == command::KindRecon || all[i].kind == command::KindJam) && isReady(side.number, i))
         {
             if (all[i].kind != command::KindJam)
-                looks = looks < 0 ? i : looks;
+                looks = looks < 0 && tuning().Command_drones >= 0.0f && time - side.lastUse[i] >= tuning().Command_drones ? i : looks;
             else if (tuning().Command_jams >= 0.0f && time - side.jammedAt >= tuning().Command_jams)
                 jams.push_back(i);
         }
@@ -1723,7 +1730,7 @@ void flyShips(Side& side, const std::vector<Known>& enemies, double time)
             std::snprintf(why, sizeof(why), "it aims at %d men and %d vehicles", strike.facts.men, strike.facts.vehicles);
             use(side, i, strike.at, why, time);
         }
-        else if (time - side.lastUse[i] > 15.0 && isReady(side.number, i))
+        else if (tuning().Command_ships >= 0.0f && time - side.lastUse[i] > std::max(15.0f, tuning().Command_ships) && isReady(side.number, i))
         {
             const Strike strike = bestStrike(side.number, enemies, time);
             if (strike.worth < 0.8f * tuning().Command_strike)
@@ -1740,7 +1747,7 @@ void bringIn(Side& side, const std::vector<Squad>& squads, const std::vector<Kno
     const std::vector<command::AssetSheet>& all = desk()->assets();
     int with = -1;
     for (int i = command::kAssets; with < 0 && i < static_cast<int>(all.size()); ++i)
-        if (all[i].kind == command::KindReinforce && time - side.lastUse[i] > 15.0 && isReady(side.number, i))
+        if (all[i].kind == command::KindReinforce && tuning().Command_men >= 0.0f && time - side.lastUse[i] > std::max(15.0f, tuning().Command_men) && isReady(side.number, i))
             with = i;
     if (with < 0)
         return;
@@ -1854,7 +1861,7 @@ void useAssets(Side& side, const std::vector<Squad>& squads, const std::vector<K
     if (word == SayFills && desk()->quietFor(side.number) < 20.0f)
         return;
     char why[160];
-    if (isReady(side.number, command::AssetArtillery) && time - side.lastUse[command::AssetArtillery] > tuning().Command_guns)
+    if (isReady(side.number, command::AssetArtillery) && !gunsRest(side, command::AssetArtillery, time))
     {
         const Strike strike = bestStrike(side.number, enemies, time);
         if (strike.worth >= tuning().Command_strike)
@@ -1870,7 +1877,7 @@ void useAssets(Side& side, const std::vector<Squad>& squads, const std::vector<K
     const std::vector<command::AssetSheet>& all = desk()->assets();
     for (int i = command::kAssets; i < static_cast<int>(all.size()); ++i)
     {
-        if (all[i].kind != command::KindStrike || !isReady(side.number, i) || time - side.lastUse[i] < tuning().Command_guns)
+        if (all[i].kind != command::KindStrike || !isReady(side.number, i) || gunsRest(side, i, time))
             continue;
         std::vector<Known> left;
         for (std::size_t k = 0; k < enemies.size(); ++k)
@@ -1888,7 +1895,7 @@ void useAssets(Side& side, const std::vector<Squad>& squads, const std::vector<K
     bringIn(side, squads, enemies, time);
     flyShips(side, enemies, time);
     fly(side, squads, enemies, time);
-    if (isReady(side.number, command::AssetScan) && time - side.lastUse[command::AssetScan] > tuning().Command_scan)
+    if (tuning().Command_scan >= 0.0f && isReady(side.number, command::AssetScan) && time - side.lastUse[command::AssetScan] > tuning().Command_scan)
     {
         const Vec3 nowhere = {0.0f, 0.0f, 0.0f};
         std::snprintf(why, sizeof(why), "%d enemies known now", static_cast<int>(enemies.size()));

@@ -50,12 +50,34 @@ pageBuilder.setValue sounds.order buttonPress
 pageBuilder.setValue sounds.asset buttonPress
 rem Another one for one button alone, by its id or its class in the pages (.rml): pageBuilder.setValue sounds.spawnGo.button "Common/Menu/go.ogg"
 pageBuilder.setValue sounds.*.button none
+rem The enemy jams his map or his missiles: it begins, for as long as it lasts, it ends
+pageBuilder.setValue sounds.jamOn shaders/openbf2_jam_on.wav
+pageBuilder.setValue sounds.jam shaders/openbf2_jam.ogg
+pageBuilder.setValue sounds.jamOff shaders/openbf2_jam_off.wav
+pageBuilder.setValue sounds.jam.volume 0.3
+pageBuilder.limitValue sounds.jam.volume 0 1
 rem How loud a file is; the names have a volume of their own
 pageBuilder.setValue sounds.volume 0.5
 pageBuilder.limitValue sounds.volume 0 1
 rem The classes of what turns a page over
 pageBuilder.setList sounds.tabs tab pageTab careerTab cardTab squadView cmdView
 pageBuilder.allowInList sounds.tabs *
+
+rem ---- the camera of a mate ----
+
+rem Who looks through a man of his squad or of his side: over his shoulder, or helmet: on his head. Metres to the right of his head, above it and behind it; degrees that it looks lower than he does,
+rem and from the top to the bottom of the picture
+pageBuilder.setValue camera.mate shoulder
+pageBuilder.setValue camera.mate.aside 0.6
+pageBuilder.limitValue camera.mate.aside -2 2
+pageBuilder.setValue camera.mate.up 0.18
+pageBuilder.limitValue camera.mate.up -1 3
+pageBuilder.setValue camera.mate.back 2
+pageBuilder.limitValue camera.mate.back 0.2 8
+pageBuilder.setValue camera.mate.tilt -8
+pageBuilder.limitValue camera.mate.tilt -40 20
+pageBuilder.setValue camera.mate.field 62
+pageBuilder.limitValue camera.mate.field 25 110
 
 rem ---- servers, loading, end of a round ----
 
@@ -466,7 +488,9 @@ pageBuilder.addToList match.rules realistic
 pageBuilder.addToList match.rules idleLeader
 pageBuilder.addToList match.rules marks
 pageBuilder.addToList match.rules missiles
-pageBuilder.setList match.command commander commandRange lostFlag mateCameras plans assets
+pageBuilder.setList match.command commander botGuns botDrones botScans botMen commandRange lostFlag mateCameras
+pageBuilder.addToList match.command plans
+pageBuilder.addToList match.command assets
 rem A line may stand on another tab, and a mod can have lines of its own. Say yours is "night":
 rem   pageBuilder.addToList match.rules night
 rem   pageBuilder.setList match.night.values 0 1 2
@@ -510,6 +534,11 @@ pageBuilder.setList match.killerView.values 0 3 5 10 untilBack
 pageBuilder.setList match.idleLeader.values 0 60 120 180 300 600
 pageBuilder.setList match.marks.values 0 5 8 12 20 30 60
 pageBuilder.setList match.commander.values none proposes helps decides
+rem Seconds between two of them that the commander of the bots uses by himself: -1 never, 0 as soon as there is one
+pageBuilder.setList match.botGuns.values -1 300 180 120 100 60 30
+pageBuilder.setList match.botDrones.values -1 180 120 60 30 0
+pageBuilder.setList match.botScans.values -1 300 180 120 60 45 0
+pageBuilder.setList match.botMen.values -1 300 180 120 60 0
 pageBuilder.setList match.commandRange.values 0 60 120 200 300
 pageBuilder.setList match.mateCameras.values dish always never
 rem Those that are told by a word between two arrows, and not on a rail

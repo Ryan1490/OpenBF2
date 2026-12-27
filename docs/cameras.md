@@ -4,7 +4,10 @@
 
 ## Through the eyes of a mate
 
-Who waits to come in can look through a mate of his squad (the page of the squad, `openbf2.kits.squadView`: [the kits](kits.md)). The camera is on his helmet: 7 cm to the right of the middle of his head, 3 cm
+Who waits to come in can look through a mate of his squad (the page of the squad, `openbf2.kits.squadView`: [the kits](kits.md)), and a commander through his men. The camera is over his right shoulder, 0.6 m to the right of his
+head, 0.18 m above it and 2 m behind it, looks 8 degrees lower than he does, for the page has the lower part of the picture, and goes with him softly: his steps and the way a bot turns his head do not shake it. A wall
+behind him brings it nearer. When he falls it stays where it was, goes back and looks down at him, and once he is dead his place is seen for 2.2 seconds more; then comes the next man. `camera.mate.*` in `contents.con` has all of these
+numbers. `pageBuilder.setValue camera.mate helmet` is the other one, on his head: 7 cm to the right of the middle of his head, 3 cm
 above it, 22 cm before it, with a picture of 77 degrees. Nearer, or further to the side, it stands inside the helmet; that was measured in the game. Something right before his face pushes it back to him.
 
 - Nothing smooths it: his steps shake it and his looks turn it. His hands and his weapon are seen, himself never.

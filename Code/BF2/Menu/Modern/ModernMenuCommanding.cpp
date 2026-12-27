@@ -5,6 +5,7 @@
 
 #include "ModernMenuCommanding.h"
 #include "ModernMenuArming.h"
+#include "ModernMenuHeard.h"
 #include "ModernMenuOrdering.h"
 #include "ModernMenuPlayer.h"
 #include "ModernMenuSquads.h"
@@ -73,6 +74,7 @@ struct State
 {
     int page = 0;
     std::vector<meme::MapSeen> seen;                // the enemies that are known, looked for with every picture while a page with a map is there
+    bool jams = false;                              // the enemy jams something of his, and that is heard
     std::vector<meme::MapFall> falls;               // and what falls out of the sky for his side
     std::vector<std::pair<Vec3, int>> measured;     // the places that a drone or a radar has found, each with a number that stays with it (enemies)
     int  counted = 0;
@@ -870,7 +872,12 @@ Backdrop feedNow()
     return back;
 }
 
-void levelEnds() { s = State(); }
+void levelEnds()
+{
+    if (s.jams)
+        heard::end(contents().word("sounds.jam"));
+    s = State();
+}
 
 // Along the view through that point until it meets something: the ground, or what a man could stand on.
 bool pointAt(double across, double down, double& x, double& z)
@@ -907,8 +914,24 @@ bool pointAt(double across, double down, double& x, double& z)
     return meets < far_;
 }
 
+// The enemy jams his map, his weapons or his camera: it is heard when that begins, for as long as it lasts, and when it ends.
+static void hearJam(bool now_)
+{
+    if (now_ == s.jams)
+        return;
+    s.jams = now_;
+    heard::play(contents().word(now_ ? "sounds.jamOn" : "sounds.jamOff"), contents().number("sounds.jam.volume") * 1.6);
+    if (now_)
+        heard::begin(contents().word("sounds.jam"), contents().number("sounds.jam.volume"));
+    else
+        heard::end(contents().word("sounds.jam"));
+}
+
 void frame(bool there, bool maps)
 {
+    const command::JamState& jam = command::state().jam;
+    world::IPlayer* const listens = self();
+    hearJam((jam.map || jam.lock || jam.camera) && listens && listens->getIsAlive());
     if (!there && s.sky)
         sky(false, 0.0, 0.0, 0.0, 0.0);
     if (!there && s.ship)

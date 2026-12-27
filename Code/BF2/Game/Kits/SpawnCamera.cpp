@@ -14,6 +14,7 @@
 #include "../GameLogic/SpawnSystem/SpawnManager.h"
 #include "../IGameLogic.h"
 #include "../MapPictures.h"
+#include "../Pages/PageContents.h"
 #include "../Objects/ICameraObject.h"
 #include "../Objects/IControlPoint.h"
 #include "../Objects/IObject.h"
@@ -59,6 +60,11 @@ struct State
     Sky   sky;
     Ship  ship;
     float lies = 0.0f;                      // 0 to 1: the one whose camera it is has fallen
+    bool  helmet = false;                   // it is on his head, and not over his shoulder: camera.mate of contents.con
+    int   aims = -1;                        // the mate whose looks these are, softened: a bot turns his head in steps
+    float yaw = 0.0f, pitch = 0.0f, back = 0.0f;
+    View  stood, down;                      // from where he was seen when he fell, and from where he is seen then
+    float gone = 0.0f;                      // seconds since he is dead: the last picture stays for a moment
     bool  worn = false;                     // it is a camera on a helmet, or on the hull of a vehicle
     bool  rides = false;                    // the latter: it leans with that
     Point right = { 1.0f, 0.0f, 0.0f };     // what is right for that vehicle
@@ -94,6 +100,7 @@ struct State
 const float kNarrow = 42.0f / kDegree;      // the height of the picture while he is looked at
 const float kWorn = 77.0f / kDegree;        // likewise through the camera on somebody's helmet
 const int   kOfKiller = 1000;               // State::headOf of one who is not a mate
+const float kMourns = 2.2f;                 // seconds
 
 View viewOf(const Mat4& camera)
 {
@@ -355,10 +362,59 @@ void lean(Mat4& camera, const Point& right, float part)
     }
 }
 
+float nearer(float from, float to, float part)      // degrees, the short way
+{
+    float turn = std::fmod(to - from, 360.0f);
+    turn = turn > 180.0f ? turn - 360.0f : turn < -180.0f ? turn + 360.0f : turn;
+    return from + turn * part;
+}
+
+// Over his shoulder: his back and his weapon at the left, and before him what he looks at. It goes with him softly, for his steps and the way a bot turns his head
+// would shake it. When he falls it stays where it is, goes back a little and looks down at him.
+void beside(int id, const Point& stands, const Point& head, const View& eyes, bool down, float step, View& view)
+{
+    const pages::Contents& set = pages::contents();
+    const bool anew = s.aims != id;
+    follows(id, stands, head, step);
+    s.aims = id;
+    const float soft = anew ? 1.0f : 1.0f - std::exp(-10.0f * step);
+    s.yaw = nearer(s.yaw, eyes.yaw, down ? 0.0f : soft);
+    s.pitch += (eyes.pitch - s.pitch) * (down ? 0.0f : soft);
+    s.lies = anew ? (down ? 1.0f : 0.0f) : (std::max)(0.0f, (std::min)(1.0f, s.lies + (down ? step / 1.3f : -step / 0.6f)));
+    s.worn = true;
+    const spawnviews::Shoulder size = { static_cast<float>(set.number("camera.mate.aside")), static_cast<float>(set.number("camera.mate.up")), static_cast<float>(set.number("camera.mate.back")) };
+    const Point top = { s.stands.x + s.head.x, s.stands.y + s.head.y, s.stands.z + s.head.z };
+    View over = spawnviews::shoulder(top, s.head.y, s.yaw, s.pitch, mappictures::sight, size);
+    // A wall behind him brings it nearer at once, and it takes its time to go back.
+    const float x = over.at.x - top.x, y = over.at.y - top.y, z = over.at.z - top.z, away = std::sqrt(x * x + y * y + z * z);
+    s.back = anew || away < s.back ? away : s.back + (away - s.back) * (1.0f - std::exp(-4.0f * step));
+    if (away > 0.01f)
+        over.at = Point{ top.x + x * s.back / away, top.y + y * s.back / away, top.z + z * s.back / away };
+    over.yaw -= 1.2f;                       // the two lines of sight meet some thirty metres before him
+    over.pitch = (std::max)(-80.0f, over.pitch + static_cast<float>(set.number("camera.mate.tilt")));       // the lower part of the picture belongs to the page
+    if (!down && s.lies <= 0.0f)
+        s.stood = over;
+    if (s.lies > 0.0f)
+    {
+        const Point body = { stands.x + head.x, (std::max)(stands.y, groundAt(stands.x, stands.z)), stands.z + head.z };
+        if (down)
+            s.down = spawnviews::fallen(body, s.yaw, mappictures::sight);
+        over = spawnviews::between(down ? s.stood : over, s.down, spawnviews::eased(s.lies));
+    }
+    view = over;
+}
+
 bool shoulderOf(int id, float step, View& view, Point& moved)
 {
     moved = Point{ 0.0f, 0.0f, 0.0f };
     world::IPlayer* const mate = id >= 0 && world::playerManager ? world::playerManager->getPlayerFromId(id) : 0;
+    if (mate && !mate->getIsAlive() && s.mate == id && s.aims == id && !s.helmet && !s.rides && (s.gone += step) < kMourns)
+    {
+        view = s.now;                       // he has just died: his place is looked at a little longer
+        s.worn = true;
+        return true;
+    }
+    s.gone = mate && mate->getIsAlive() ? 0.0f : s.gone;
     if (!mate || !mate->getIsAlive() || !self() || mate->getTeam() != self()->getTeam() || !mate->getVehicle() || !mate->getCamera())
         return false;
     world::IObject* const body = mate->getVehicle();
@@ -372,6 +428,12 @@ bool shoulderOf(int id, float step, View& view, Point& moved)
         Point head = { seen.x - stands.x, seen.y - stands.y, seen.z - stands.z };
         if (!(head.x * head.x + head.y * head.y + head.z * head.z < 6.0f))              // not drawn yet
             head = Point{ eyes.at.x - stands.x, eyes.at.y - stands.y, eyes.at.z - stands.z };
+        s.helmet = pages::contents().word("camera.mate") == "helmet";
+        if (!s.helmet)
+        {
+            beside(id, Point{ stands.x, stands.y, stands.z }, head, eyes, mate->getIsManDown(), step, view);
+            return true;
+        }
         // His steps shake it, and his looks turn it: it is on his helmet. When he goes down it goes down with him, and lies there.
         s.lies = (std::max)(0.0f, (std::min)(1.0f, s.lies + (mate->getIsManDown() ? step / 0.7f : -4.0f * step)));
         s.worn = true;
@@ -457,7 +519,10 @@ float field(float now)
     if (s.ship.on)
         return s.ship.field;
     if (mate() >= 0)
-        return now + (kWorn - now) * (s.part < 1.0f ? spawnviews::eased(s.part) : 1.0f);
+    {
+        const float wide = s.helmet || s.rides ? kWorn : static_cast<float>(pages::contents().number("camera.mate.field")) / kDegree;
+        return now + (wide - now) * (s.part < 1.0f ? spawnviews::eased(s.part) : 1.0f);
+    }
     return s.narrow > 0.0f && kNarrow < now ? now + (kNarrow - now) * spawnviews::eased(s.narrow) : now;
 }
 
@@ -782,7 +847,7 @@ void aim(Mat4& camera, double seconds)
     put(camera, shown);
     if (s.mate < 0 || !s.worn)
         s.lies = 0.0f;
-    if (s.lies > 0.0f)                      // about the line of sight
+    if (s.lies > 0.0f && s.helmet)          // about the line of sight
     {
         const float roll = 64.0f / kDegree * spawnviews::eased(s.lies), c = std::cos(roll), t = std::sin(roll);
         float* const m = camera.m;

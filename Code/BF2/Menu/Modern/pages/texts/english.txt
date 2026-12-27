@@ -1713,6 +1713,18 @@ rule.commander0 | Off
 rule.commander1 | He proposes
 rule.commander2 | He fills in
 rule.commander3 | He decides
+rule.assetNone | Not on this map.
+rule.assetSide | On this map only for: #
+rule.botGuns | Artillery of the bot commander
+rule.botGuns.about | What he fires by himself, on both sides. He always answers a request of a player.
+rule.botDrones | Drones of the bot commander
+rule.botDrones.about | Besides the time the drone needs until it is ready.
+rule.botScans | Scans of the bot commander
+rule.botScans.about | Besides the time the satellite needs until it is ready.
+rule.botMen | Paradrops of the bot commander
+rule.botMen.about | Reinforcements that he lets jump near a squad, where the map has them.
+rule.every | every #
+rule.whenReady | As soon as possible
 rule.commandRange | Commander near his installations
 rule.commandRange.about | Further away he has supplies and the vehicle, half as often; further still, his orders alone.
 rule.commandRange0.about | All his assets work wherever he is on the map.
