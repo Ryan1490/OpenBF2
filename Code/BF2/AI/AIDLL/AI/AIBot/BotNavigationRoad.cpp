@@ -294,6 +294,8 @@ bool BotNavigation::drives()
     else if (answer == NavmeshPilot::Elsewhere)
         askAgain(own->getPosition());
     if (throttle != 0.0f)
+        m_road.pressed = time;
+    if (throttle != 0.0f)
     {
         IAIObjectPhysical* const object = own->getAIObject()->getPhysical();
         object->enablePhysics(1);

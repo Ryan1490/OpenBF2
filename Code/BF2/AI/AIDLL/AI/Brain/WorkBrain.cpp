@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] docs/bot-commander.md
 
 #include "WorkBrain.h"
+#include "CrewBrain.h"
 
 #include <algorithm>
 #include <cmath>
@@ -182,7 +183,10 @@ const command::Installation* installation(unsigned int object)
     for (std::size_t i = 0; i < all.size(); ++i)
         if (all[i].object == object)
             return &all[i];
-    return 0;
+    static command::Installation ride;      // armour that has fallen back to be mended
+    ride.object = object;
+    ride.destroyed = false;
+    return wornState(object, ride.at, ride.health) ? &ride : 0;
 }
 
 // How many of his squad are at it already; two are enough.
@@ -226,25 +230,31 @@ bool workTask(BotMain* bot, Task& task)
     const bool wanted = told && (told->mission.kind == MissionDestroy || told->mission.kind == MissionRepair) && told->mission.object != kNobody;
     // Whoever has laid a charge sets it off, whatever he is told meanwhile.
     const bool laid = has != jobs.end() && has->second.planted > 0;
-    if (!wanted && !laid)
+    Information* const own = selfOf(bot);
+    // A wrench beside armour of ours that stands there to be mended is never idle, whatever he is told about flags.
+    unsigned int worn = 0;
+    if (!wanted && !laid && own && isOnFoot(own) && toolOf(own, MissionRepair) >= 0)
+        worn = has != jobs.end() ? has->second.object : wornRide(bot->getSide(), standsAt(own), 40.0f);
+    if (!wanted && !laid && !worn)
     {
         if (has != jobs.end())
             jobs.erase(has);
         return false;
     }
-    Information* const own = selfOf(bot);
     if (!isOnFoot(own))
         return false;
     const Vec3 at = standsAt(own);
     if (has == jobs.end())
     {
         const std::map<unsigned int, double>::const_iterator no = shuns.find(id);
-        if ((no != shuns.end() && time < no->second) || flat(at, told->mission.place) > 45.0f || toolOf(own, told->mission.kind) < 0
-            || othersAt(bot, told->mission.object) >= 2)
+        const MissionKind kind = worn ? MissionRepair : told->mission.kind;
+        const unsigned int object = worn ? worn : told->mission.object;
+        if ((no != shuns.end() && time < no->second) || (!worn && flat(at, told->mission.place) > 45.0f) || toolOf(own, kind) < 0
+            || othersAt(bot, object) >= 2)
             return false;
         Job job;
-        job.kind = told->mission.kind;
-        job.object = told->mission.object;
+        job.kind = kind;
+        job.object = object;
         job.since = time;
         const command::Installation* const post = installation(job.object);
         if (!post || (job.kind == MissionDestroy ? post->destroyed : !post->destroyed && post->health >= 0.99f))

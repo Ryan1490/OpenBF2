@@ -474,6 +474,16 @@ bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const Sq
     // Nobody waits in the water, whatever the others do.
     const bool afloat = swims(own);
     Vec3 bank = at;
+    unsigned int seat = kNobody;
+    if (afloat && crewsServe() && boatFor(bot, seat, bank))
+    {
+        setsOutFor(bot, seat, time + 15.0);
+        if (sayDue(0xB0A70000u | bot->getBotId(), 10.0))
+            say(LogBot, "bot %u: swims to a boat of ours, %.0f m away", bot->getBotId(), flat(at, bank));
+        goTo(mind, own, task.id, bank, "to the boat", time);
+        mind.nextSearch = time + 1.0;
+        return true;
+    }
     if (afloat && (task.kind == TaskCover || mind.placeTask == task.id) && seekBank(bot, own, mind, plan, bank))
     {
         goTo(mind, own, task.id, bank, "out of the water", time);

@@ -133,6 +133,8 @@ namespace brain {
     X(Crew, dismount, 60, 10, 200)          /* metres before a flag to take where they get off */                    \
     X(Crew, room, 12, 0, 40)                /* metres from wall to wall where a vehicle may be left: less is a passage */ \
     X(Crew, detour, 200, 0, 2000)           /* metres the way round may be longer before it clears what stops a passage up */ \
+    X(Crew, mends, 0.35, 0, 0.9)            /* the share of its health below which armour falls back to be mended, 0: never */ \
+    X(Crew, stays, 0.08, 0, 0.5)            /* as long as it drives nobody gets out of armour above this share, 0: by the line of the mod alone */ \
     X(Crew, danger, 60, 0, 200)             /* metres from the way at which an enemy in sight stops a car */         \
     X(Crew, daring, 150, 0, 2000)           /* metres to go from which it drives past him all the same */            \
     X(Crew, patrol, 60, 10, 900)            /* seconds armour stays at a post while there is nothing to take */      \

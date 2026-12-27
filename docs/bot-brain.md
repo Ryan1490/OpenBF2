@@ -91,6 +91,20 @@ are picked as shipped, and so is everything with a human aboard or for a squad t
 - **Where it stops** is settled before it starts (`stopAlong`, `parks`): `Crew.dismount` metres before a flag to take, beside the way, where it is `Crew.room` metres wide from
   wall to wall there and seven metres before and after; else wherever a tank still gets past. The goal is the nearest place the vehicle's mesh reaches: a flag may be on
   a wall. An enemy in sight near the way stops what has no armour in front of him.
+- **When armour has taken much** (`fallsBack`): below `Crew.mends` (0.35) of its health it goes back to where the fewest of the enemies whom its crew knows see it, at most 125 metres away, stands there until it has 35 points
+  more, for a minute at most, and goes on. Whoever sits in it with a wrench and does not drive gets off and mends it, and so does anybody else with one within 40 metres (`WorkBrain.cpp`); what heals by itself does so there.
+  Nobody gets out of armour that drives and does not burn above `Crew.stays` (0.08), whatever the line of the mod says (`aiTemplatePlugIn.bailOutHealth`); once it burns (`armor.criticalDamage`), is stuck or lies on its side,
+  that line counts. 0 for either: as before.
+- **What stands is not stuck.** The shipped test (`BotNavigation::checkProgress`, twenty seconds without four metres) counted a tank that stood still to shoot, since its plan of fire turns the hull a little all the time. Its crew
+  got out of it whole, and `setIsAllowedByBots(false)` kept every bot off it for the rest of the round. Now only somebody whose pilot presses a key (`Road::pressed`) can be stuck, and that mark ends after 90 seconds (`caughtWith`).
+- **What is caught works itself free** (`worksFree`, `freeKeys` in `CrewRules.h`, tested): back the way it came for five seconds, then back to either side, then to and fro, four times at most; after each it goes back along its
+  trail and looks for its way from there. Armour with an enemy within 150 metres stays as a gun for a minute more. Only then does the crew get out. So does what has slid off the ground of its mesh.
+- **What it cannot hit** (`aimsInVain`): eight seconds before somebody in sight without a shot, because he is at its feet or below the edge of its mound. On its way it drives on, at its post it shoots from another place 30 to 45
+  metres away that has a clear line to him (`shifts`). At its post ten seconds with a target that something hides from it are enough for that: measured on Dalian, a quarter of the time that armour stood it aimed at
+  somebody behind a wall and waited.
+- **Orders that come late**: the plan of fire asked once, when it was made, whether its driver had been sent somewhere, and a plan lasts as long as its target lives. Whoever got his orders a second later stood for forty.
+  Now whoever drives a ride has a plan that asks again (`leadsWheels`).
+- **Boats**: whoever swims within 60 metres of a boat of his side that has room and is slow swims to it and gets in (`boatFor`), whether a player steers it, a bot, or nobody; before he looks for the shore.
 - **Who stays at the gun**: what has no gun at the wheel but one elsewhere stops where that gun has the flag in sight (`viewsGoal`), if there is such a place. Whoever sits
   at it covers the others (`guardOf`, `cover`); alone in it, with others of his side there already, the driver moves over to the gun. The ride keeps the goal of those it
   brought. When that is done it calls them back from up to 90 m (`isCalled`, `comeBack`): one of them takes the wheel and the gunner stays where he is; after `Crew.wait`

@@ -753,6 +753,47 @@ static void driving()
     CHECK(driverMove(facts, mind) == DriverStands);
     facts.time = 1.0;                                           // another game
     CHECK(driverMove(facts, mind) == DriverStands && mind.stood == 1.0);
+    facts.vain = true;                                          // it sees what its gun does not reach
+    CHECK(driverMove(facts, mind) == DriverGoesOn);
+    facts.vain = false;
+    facts.time += 1.0;
+    CHECK(driverMove(facts, mind) == DriverGoesOn);             // and does not stop for the same one at once
+    facts.time += 6.0;
+    CHECK(driverMove(facts, mind) == DriverStands);
+    facts.must = true;                                          // it falls back, or comes from where it was caught
+    CHECK(driverMove(facts, mind) == DriverGoesOn);
+    facts.sent = false;
+    CHECK(driverMove(facts, mind) == DriverStands);
+}
+
+static void workingFree()
+{
+    float throttle = 0.0f, turn = 0.0f;
+    freeKeys(1, 1.0, true, throttle, turn);
+    CHECK(throttle < 0.0f && turn == 0.0f);                     // back the way it came
+    freeKeys(1, 1.0, false, throttle, turn);
+    CHECK(throttle > 0.0f);                                     // it was going backwards
+    float left = 0.0f, right = 0.0f;
+    freeKeys(2, 0.5, true, throttle, left);
+    freeKeys(2, kFrees - 0.5, true, throttle, right);
+    CHECK(throttle < 0.0f && left * right < 0.0f);              // to one side, then to the other
+    float first = 0.0f, then = 0.0f;
+    freeKeys(3, 0.5, true, first, turn);
+    freeKeys(3, 1.7, true, then, turn);
+    CHECK(first * then < 0.0f);                                 // to and fro
+    freeKeys(3, kFrees + 0.1, true, throttle, turn);
+    CHECK(throttle == 0.0f && turn == 0.0f);                    // over
+
+    std::vector<Vec3> trail;
+    for (int i = 0; i < 20; ++i)
+    {
+        const Vec3 at = {4.0f * i, 0.0f, 0.0f};
+        trail.push_back(at);
+    }
+    const Vec3 caught = {78.0f, 0.0f, 0.0f};
+    CHECK(backAlong(trail, caught, 20.0f) == 14);               // 56: the first that is so far away
+    CHECK(backAlong(trail, caught, 500.0f) == 0);               // as far as it knows
+    CHECK(backAlong(std::vector<Vec3>(), caught, 20.0f) == -1);
 }
 
 static void boarding()
@@ -1249,6 +1290,7 @@ int main()
     weapons();
     vehicles();
     driving();
+    workingFree();
     boarding();
     detours();
     traps();

@@ -367,6 +367,7 @@ private:
         double began = 0.0;                     // when he set out
         bool elsewhere = false;                 // he has been sent to another place since his last way
         int answer = -1;                        // NavmeshPilot::Answer, the last one
+        double pressed = -1000.0;               // when he last meant to get on
     };
     Road m_road;
     double m_roadRefused = -1000.0;             // when no way was found: the shipped search has him for a while

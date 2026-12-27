@@ -36,6 +36,7 @@
 #include "../AIBot/CommunicationAgent.h"     // actionComAgent
 #include "../AIKnowledge/Information.h"      // updateDamages
 #include "InformationManager.h"
+#include "../Brain/CrewBrain.h"              // [CHOSEN, not recovered] docs/bot-brain.md
 #include "../Brain/RopeBrain.h"              // [CHOSEN, not recovered] docs/bot-soldiers.md
 #include "../AIKnowledge/IPIMobile.h"        // actionExecutePlan's stall test, actionPathfinding
 #include "IAIPathfinding.h"                  // actionPathfinding hands the searcher its share
@@ -322,6 +323,7 @@ void BotManager::actionExecutePlan(const double& slice)
                 {
                     bot->setBotStuck(true);
                     primary->setIsAllowedByBots(false);
+                    brain::caughtWith(informationManager->getInformation(primary->getInformation(bot->getSide())));     // [CHOSEN, not recovered] not for ever
                 }
             }
             bool onFoot = false;

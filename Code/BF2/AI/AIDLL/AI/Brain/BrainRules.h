@@ -280,6 +280,8 @@ struct DriverFacts
     bool sent = false;                      // he has somewhere to go, and is not there yet
     bool man = true;                        // the target is a soldier
     bool duels = false;                     // he sees it, and his gun reaches it
+    bool vain = false;                      // he has seen it for a while and not fired: it stands too low, too high, or behind something
+    bool must = false;                      // he falls back, or away from where he was caught: nothing stops him
 };
 
 struct DriverMind                           // kept from one target to the next: they change every other second
@@ -298,7 +300,12 @@ inline DriverMove driverMove(const DriverFacts& in, DriverMind& mind)
     const double kLeast = 3.0, kLongest = 12.0, kOnward = 6.0;
     if (in.time < mind.stood || in.time < mind.passes - kOnward)
         mind = DriverMind();                // another game
-    const bool duels = in.duels && !in.man;
+    const bool duels = in.duels && !in.man && !in.vain && !in.must;
+    if (in.vain || in.must)
+    {
+        mind.stands = false;
+        mind.passes = in.time + kOnward;
+    }
     if (mind.stands && in.time - mind.stood >= (duels ? kLongest : kLeast))
     {
         mind.stands = false;

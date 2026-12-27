@@ -233,6 +233,25 @@ std::string actionOf(BotMain* bot, BotBehaviour* const* behaviours, int count)
 }
 
 // Once a second, what a driver does: the only trace of how the vehicles get on.
+// Whom he means to shoot at, whether he sees him, and when a weapon of this seat last went off: the key that he holds in one
+// frame of a second says nothing about that.
+std::string shootsOf(BotMain* bot, Information* own, double time)
+{
+    std::ostringstream text;
+    Information* const target = informationManager->getInformation(bot->getFiringTarget());
+    if (target)
+        text << ", at " << target->getName() << " " << static_cast<int>(flat(own->getPosition(), target->getPosition()))
+             << (seesNow(bot, bot->getFiringTarget()) ? " m in sight" : " m hidden");
+    for (int i = 0; own->getArmament() && i < static_cast<int>(own->getArmament()->getWeapons().size()); ++i)
+    {
+        WeaponInfo* const one = WeaponInfoManager::m_instance->getInformation(own->getArmament()->getWeapon(i));
+        const double shot = one ? one->getWeapon()->getTimeOfFiring() : 0.0;
+        if (shot > 0.0 && time - shot < 60.0)
+            text << ", " << one->getName() << " " << static_cast<int>((time - shot) * 10.0) / 10.0 << " s ago";
+    }
+    return text.str();
+}
+
 void writeDriver(BotMain* bot, Information* own, BotBehaviour* const* behaviours, int count, double time)
 {
     static std::map<unsigned int, double> written;
@@ -247,11 +266,11 @@ void writeDriver(BotMain* bot, Information* own, BotBehaviour* const* behaviours
     float left;
     int bumps;
     const char* const state = navigation->roadState(left, bumps);
-    say(LogStats, "VEH %u %s throttle %.2f yaw %.2f speed %.1f path %d stuck %d goal %.0f fire %d at %.1f/%.1f/%.1f order %s doing %s%s by %s left %.0f bumps %d",
+    say(LogStats, "VEH %u %s throttle %.2f yaw %.2f speed %.1f path %d stuck %d goal %.0f fire %d at %.1f/%.1f/%.1f order %s doing %s%s by %s left %.0f bumps %d%s",
         bot->getBotId(), own->getName().c_str(), keys->inputs[io::PIThrottle], keys->inputs[io::PIYaw],
         std::sqrt(speed.x * speed.x + speed.z * speed.z), navigation->hasPath() ? 1 : 0, navigation->getIsStuck() ? 1 : 0,
         flat(at, navigation->getGoal()), keys->inputs[io::PIFire] > 0.0f ? 1 : 0, at.x, at.y, at.z, orderOf(bot),
-        actionOf(bot, behaviours, count).c_str(), drivesHow(bot), state, left, bumps);
+        actionOf(bot, behaviours, count).c_str(), drivesHow(bot), state, left, bumps, shootsOf(bot, own, time).c_str());
 }
 
 WeaponInfo* inHands(Information* own)
