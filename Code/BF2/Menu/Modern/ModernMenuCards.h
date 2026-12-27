@@ -17,10 +17,16 @@
 namespace modernmenu {
 
 // What is written below a zone on the map, a drone, a jammer or a drop: its upper left corner and its size in pixels of the frame. `seen`: the zone is in the frame, at
-// least a part of it. settle() brings each into the frame, below what lies over its upper `top` pixels, and below the ones that are there already, or above them where
-// there is no room.
+// least a part of it. settle() brings each into the frame, below what lies over its upper `top` pixels, and below or above the ones that are there already, whichever is
+// nearer. `fixed`: the flags and their names. A label goes beside them too, where that does not take it far from its zone.
 struct MapLabel { double x = 0.0, y = 0.0, wide = 0.0, high = 0.0; bool seen = true; };
-void settle(std::vector<MapLabel>& labels, double wide, double high, double top = 0.0);
+void settle(std::vector<MapLabel>& labels, double wide, double high, double top = 0.0, const std::vector<MapLabel>& fixed = std::vector<MapLabel>());
+
+// The number of a squad stands where its leader is: the middle of the disc and how wide it is, in pixels. Those that would lie on each other make way, no further than it
+// takes to read them, and those in one place stand side by side in their order. `fixed`: the flags, which are not to be hidden by who stands there. `boxes`: what is written
+// beside them.
+struct MapDisc { double x = 0.0, y = 0.0, size = 0.0; };
+void spread(std::vector<MapDisc>& discs, const std::vector<MapDisc>& fixed = std::vector<MapDisc>(), const std::vector<MapLabel>& boxes = std::vector<MapLabel>());
 
 struct CardFlag
 {

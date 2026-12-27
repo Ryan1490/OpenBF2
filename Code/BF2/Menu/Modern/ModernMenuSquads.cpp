@@ -192,9 +192,13 @@ std::vector<modernmenu::SquadMan> menOf(world::IPlayer& player, world::IObject* 
 {
     std::vector<modernmenu::SquadMan> men, sorted;
     std::vector<squads::Mate> mates;
-    for (world::IPlayer* const one : membersOf(player.getTeam(), player.getSquadId()))
+    std::vector<world::IPlayer*> members = membersOf(player.getTeam(), player.getSquadId());
+    members.erase(std::remove(members.begin(), members.end(), static_cast<world::IPlayer*>(0)), members.end());
+    // By the numbers that the page gives them (numbersOf): the game has them in the order in which they came in last.
+    std::sort(members.begin(), members.end(), [](world::IPlayer* a, world::IPlayer* b) { return a->getId() < b->getId(); });
+    for (world::IPlayer* const one : members)
     {
-        if (!one || one == &player)
+        if (one == &player)
             continue;
         chief = one->getIsSquadLeader() ? one : chief;
         men.push_back(manOf(*one, from, mine, help));

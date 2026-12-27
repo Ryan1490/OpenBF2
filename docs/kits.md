@@ -116,7 +116,9 @@ counts for the next one.
   How fast it flies: [Keys and mouse](controls.md).
 - **The cross in the corner** closes the page and does nothing else (`spawning::dismiss`): who lives goes on, who lies there or is dead sees that, without
   giving up or coming in, and Enter brings the page back; who waits for his spawn comes in all the same. Before his first life there is no cross.
-- **The map** has his side on it, on foot and in vehicles, looked at five times a second, and tells about each of them that is pressed.
+- **The map** has his side on it, on foot and in vehicles, looked at five times a second, and tells about each of them that is pressed. A press on a flag
+  chooses it and leaves the map where it is, on the whole screen too: there the place he comes in at and the way in stand below the vehicles, so he
+  need not go back to the page.
 - **One weapon, two sights.** Many mods have a weapon once more with another sight, as something to unlock. When its name is that of the first and of an
   accessory that the mod has (`chsht_hawk`, `chsht_hawk_coyote`), the page shows one weapon and a choice of sights.
 

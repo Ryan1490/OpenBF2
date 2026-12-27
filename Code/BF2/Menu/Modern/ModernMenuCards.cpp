@@ -5,6 +5,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 #include <cstring>
 #include <map>
 
@@ -301,7 +302,7 @@ MapCard underRules(const MapCard& card, const dice::hfe::matchrules::Rules& rule
     return under;
 }
 
-void settle(std::vector<MapLabel>& labels, double wide, double high, double top)
+void settle(std::vector<MapLabel>& labels, double wide, double high, double top, const std::vector<MapLabel>& fixed)
 {
     const double edge = 6.0, gap = 3.0, near = 0.01;
     std::vector<const MapLabel*> there;
@@ -311,28 +312,100 @@ void settle(std::vector<MapLabel>& labels, double wide, double high, double top)
             continue;
         one.x = std::max(edge, std::min(one.x, wide - edge - one.wide));
         one.y = std::max(top + edge, std::min(one.y, high - edge - one.high));
-        for (const bool down : { true, false })
+        const double wished = one.y, reach = 4.0 * one.high;
+        double best = -1.0;
+        for (const bool flags : { true, false })
         {
-            double y = one.y;
-            bool moved = true;
-            for (std::size_t step = 0; moved && step <= there.size(); ++step)
+            for (const bool down : { true, false })
             {
-                moved = false;
-                for (const MapLabel* const other : there)
-                    if (one.x + near < other->x + other->wide + gap && other->x + near < one.x + one.wide + gap && y + near < other->y + other->high + gap
-                        && other->y + near < y + one.high + gap)
-                    {
-                        y = down ? other->y + other->high + gap : other->y - one.high - gap;
-                        moved = true;
-                    }
-            }
-            if (!moved && y >= top + edge - near && y + one.high <= high - edge + near)
-            {
+                double y = wished;
+                bool moved = true;
+                const auto past = [&](const MapLabel& other) {
+                    if (one.x + near >= other.x + other.wide + gap || other.x + near >= one.x + one.wide + gap || y + near >= other.y + other.high + gap || other.y + near >= y + one.high + gap)
+                        return;
+                    y = down ? other.y + other.high + gap : other.y - one.high - gap;
+                    moved = true;
+                };
+                for (std::size_t step = 0; moved && step <= there.size() + fixed.size(); ++step)
+                {
+                    moved = false;
+                    for (const MapLabel* const other : there)
+                        past(*other);
+                    if (flags)
+                        for (const MapLabel& other : fixed)
+                            past(other);
+                }
+                const double by = std::fabs(y - wished);
+                if (moved || y < top + edge - near || y + one.high > high - edge + near || (flags && by > reach) || (best >= 0.0 && by > best - near))
+                    continue;
+                best = by;
                 one.y = y;
-                break;
             }
+            if (best >= 0.0)
+                break;
         }
         there.push_back(&one);
+    }
+}
+
+void spread(std::vector<MapDisc>& discs, const std::vector<MapDisc>& fixed, const std::vector<MapLabel>& boxes)
+{
+    // `across`, `down`: from the one to the other. The closer they are the more they are taken to be side by side: two in one boat do not go round each other when it turns.
+    const auto push = [](double& across, double& down, double apart, double sideways, double below) {
+        const double far = std::sqrt(across * across + down * down);
+        if (far >= apart)
+            return false;
+        const double same = 1.0 - far / apart, x = across + sideways * same * apart, y = down + below * same * apart, length = std::sqrt(x * x + y * y);
+        const double unit[2] = { length > 1.0e-6 ? x / length : 1.0, length > 1.0e-6 ? y / length : 0.0 };
+        const double by = std::max(0.0, apart - (across * unit[0] + down * unit[1]));
+        across = unit[0] * by;
+        down = unit[1] * by;
+        return by > 0.05;
+    };
+    for (int round = 0; round < 24; ++round)
+    {
+        bool moved = false;
+        for (std::size_t i = 0; i < discs.size(); ++i)
+            for (std::size_t k = i + 1; k < discs.size(); ++k)
+            {
+                double across = discs[k].x - discs[i].x, down = discs[k].y - discs[i].y;
+                if (!push(across, down, 0.5 * (discs[i].size + discs[k].size), 0.5, 0.0))
+                    continue;
+                discs[i].x -= 0.5 * across;
+                discs[i].y -= 0.5 * down;
+                discs[k].x += 0.5 * across;
+                discs[k].y += 0.5 * down;
+                moved = true;
+            }
+        // Of a flag its rim may be covered. What is written about it stands to the right of it and above.
+        for (MapDisc& one : discs)
+            for (const MapDisc& flag : fixed)
+            {
+                double across = one.x - flag.x, down = one.y - flag.y;
+                if (!push(across, down, 0.4 * (one.size + flag.size), -0.3, 0.5))
+                    continue;
+                one.x += across;
+                one.y += down;
+                moved = true;
+            }
+        for (MapDisc& one : discs)
+            for (const MapLabel& box : boxes)
+            {
+                const double half = 0.5 * one.size, x = std::max(box.x, std::min(one.x, box.x + box.wide)), y = std::max(box.y, std::min(one.y, box.y + box.high));
+                const double across = one.x - x, down = one.y - y, far = std::sqrt(across * across + down * down);
+                if (far >= half - 0.05 || box.wide <= 0.0)
+                    continue;
+                if (far > 1.0e-6)
+                {
+                    one.x = x + across / far * half;
+                    one.y = y + down / far * half;
+                }
+                else                            // in the middle of the words: below them, or above where that is nearer
+                    one.y = box.y + 0.5 * box.high <= one.y ? box.y + box.high + half : box.y - half;
+                moved = true;
+            }
+        if (!moved)
+            break;
     }
 }
 

@@ -647,7 +647,7 @@ ride.left | # left
 ride.wheel | Mouse wheel: which vehicle
 command.why.there | all of them on the map
 command.why.empty | none left
-command.why.busy | the trailer is busy, # left
+command.why.busy | trailer busy: #
 command.asset.jammer | Jammer
 command.jammer.hint | a place, or a squad to follow
 command.asset.paradrop | Paradrop
@@ -658,13 +658,13 @@ command.aims | # left · click to aim
 command.aiming | # left · you aim from up there
 command.pressGunner | Click the place in the picture: it shoots there for 15 s.
 command.whereOrSquad | a place, or a squad to follow
-command.along | along with squad #
+command.along | with squad #
 command.costAlong | along with a squad: #
 command.foe | the enemy jams, about here
 jam.map | Maps jammed
 jam.lock | Missiles jammed
 jam.both | Maps and missiles jammed
-jam.cover | Covered against missiles
+jam.cover | Safe from missiles
 jam.decoys | Decoys
 jam.told.map | JAMMED
 jam.told.lock | LOCK JAMMED
@@ -1994,7 +1994,7 @@ squad.state.0 | down
 squad.downFor | down, # s
 squad.state.1 | hurt
 squad.state.2 | asks for help
-squad.state.4 | waits to come back
+squad.state.4 | respawning
 squad.invite | Invite
 squad.resume | Back to the game
 squad.ask | Invite
@@ -2135,6 +2135,7 @@ arrange.fixed | held by the mod
 arrange.exported | Written to #, as a mod has it.
 
 arrange.block.army | Army
+arrange.block.close | Close
 arrange.block.classes | Classes
 arrange.block.squad | Squad
 arrange.block.question | Question

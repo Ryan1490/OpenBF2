@@ -102,8 +102,10 @@ struct Glide
     bool   turns = false, live = false;     // live: it has been seen with the last picture
     const void* element = nullptr;          // that it has been told to last, and what
     double told[3] = { 0.0, 0.0, 0.0 };
-    const void* label = nullptr;            // of a zone: what is written below it, and how far that is moved to be read
-    double aside[2] = { 0.0, 0.0 };
+    const void* label = nullptr;            // of a zone: what is written below it
+    double aside[2] = { 0.0, 0.0 };         // pixels that this, or the number of a squad, is moved by to be read; it slides there
+    int    asideTold[2] = { 0, 0 };
+    bool   hides = false;                   // the zone is out of sight, and so is that
 };
 
 struct ShownMark { Rml::String left, top, icon = "none", label, wide = "0%", ringLeft = "0%", ringTop = "0%"; int step = 0; bool ringed = false, faint = false, air = false; };
@@ -134,7 +136,9 @@ public:
     void air(const std::vector<CardRing>& rings, const std::vector<CardWay>& more = std::vector<CardWay>());           // likewise on the maps of who does not command, as he wants to have it: their labels, and the ways that they fly along
     static void waysOf(const CardRing& ring, std::vector<CardWay>& ways);          // what is still ahead of it
     static void wayOf(const std::vector<dice::hfe::command::route::Place>& line, bool never, bool marked, std::vector<CardWay>& ways);
-    void labels(Rml::Element& sheet);               // of those: in the frame, and none on another
+    void labels(Rml::Element& sheet);               // of those: in the frame, and none on another or on a flag
+    void makeWay(Rml::Element& sheet);              // the numbers of the squads, for each other and for the flags
+    void measureWords(Rml::Element& sheet);         // m_words
     double tools() const;                           // how much of the frame is covered at its upper edge, in pixels
     void placing(bool on);                  // a press is meant for a place, and not for what is drawn there
     void jammed(bool on);                   // docs/command-assets.md: snow over it
@@ -146,6 +150,7 @@ public:
     void presses(const std::function<bool(double x, double z, bool right)>& press) { m_press = press; }
     bool screenOf(double x, double z, double& left, double& top) const;            // where that place is on the page, pixels; false: there is no map
     const char* colourOf(int kind) const;   // CardPerson::Kind
+    void shownAt(const std::string& key, double& x, double& z) const;      // where the mark of CardPerson::key is drawn, which has made way for others; unchanged: it is not there
     std::string squareAt(double x, double z) const;        // "C3" of the grid
     void sweep(bool on, double x);          // the line of a scan, from the west to the east; for each picture
     static std::string squadColour(int squad);          // the same one in a list and on the map: "squads.colours" of contents.con
@@ -244,6 +249,9 @@ private:
     bool                      m_namesSettled = false;
     Rml::Vector2f             m_namesFor;
     double                    m_namesZoom = 0.0, m_namesX = 0.0, m_namesY = 0.0;    // and what was seen then
+    std::vector<MapLabel>     m_nameBoxes;          // beside m_flags: the name, from the middle of the flag, in pixels
+    std::vector<MapLabel>     m_words;              // the names, and what has been ordered at the flags: in pixels of the ground, for this picture
+    double                    m_wayAt = 0.0, m_labelsAt = 0.0;      // the last pictures of makeWay() and labels()
     double                         m_pulled = 0.0;                 // when it was pulled last
     double                         m_glideX = 0.0, m_glideY = 0.0; // it goes on a little when it is let go; frames per second
     bool                           m_held = false;

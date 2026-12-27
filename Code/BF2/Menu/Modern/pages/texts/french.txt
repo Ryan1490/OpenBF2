@@ -650,7 +650,7 @@ command.why.there | déjà tous sur la carte
 command.why.empty | plus aucun
 command.why.busy | remorque prise : #
 command.asset.jammer | Brouilleur
-command.jammer.hint | un lieu, ou une escouade à suivre
+command.jammer.hint | lieu, ou escouade à suivre
 command.asset.paradrop | Parachutage
 command.paradrop.hint | un lieu, pour l'escouade choisie ou tout le camp
 command.room | places : #
@@ -658,14 +658,14 @@ command.forSquad | pour l'escouade #
 command.aims | encore # · cliquez pour viser
 command.aiming | encore # · visée depuis l'avion
 command.pressGunner | Cliquez l'endroit dans l'image : l'avion y tire pendant 15 s.
-command.whereOrSquad | un lieu, ou une escouade à suivre
+command.whereOrSquad | lieu, ou escouade à suivre
 command.along | suit l'escouade #
 command.costAlong | en suivant une escouade : #
 command.foe | brouillage ennemi, vers ici
 jam.map | Cartes brouillées
 jam.lock | Missiles brouillés
 jam.both | Cartes et missiles brouillés
-jam.cover | Alliés protégés des missiles
+jam.cover | Protégé des missiles
 jam.decoys | Leurres
 jam.told.map | BROUILLÉ
 jam.told.lock | VERROUILLAGE BROUILLÉ
@@ -1936,7 +1936,7 @@ spawn.open | Ouvrir
 spawn.openSure | Confirmer ?
 spawn.heavy | Trop lourd
 fit.none | Rien
-fit.none.camo | Celui de la carte
+fit.none.camo | De la carte
 fit.optic | VISEUR
 fit.barrel | CANON
 fit.under | SOUS LE CANON
@@ -2135,6 +2135,7 @@ arrange.fixed | fixé par le mod
 arrange.exported | Écrit dans #, au format d'un mod.
 
 arrange.block.army | Camp
+arrange.block.close | Fermer
 arrange.block.classes | Classes
 arrange.block.squad | Escouade
 arrange.block.question | Question

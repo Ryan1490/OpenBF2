@@ -840,11 +840,15 @@ bool CommandPage::pressed(double x, double z, bool right)
     int near = 0;                               // the squad whose mark he presses
     double least = m_card.metresOf(17.0);
     for (const CommandSquad& squad : m_now.squads)
-        if (squad.there && std::hypot(squad.x - x, squad.z - z) < least)
+    {
+        double east = squad.x, north = squad.z;
+        m_card.shownAt("s" + std::to_string(squad.number), east, north);
+        if (squad.there && std::hypot(east - x, north - z) < least)
         {
-            least = std::hypot(squad.x - x, squad.z - z);
+            least = std::hypot(east - x, north - z);
             near = squad.number;
         }
+    }
     if (m_tool >= 0)
     {
         m_game.say("asset");
@@ -1683,8 +1687,8 @@ void CommandPage::fillTools()
     }
     for (const CardRing& ring : m_now.rings)
     {
-        if (ring.tone == "foe")
-            continue;                           // he does not know for how long
+        if (ring.tone == "foe" || ring.tone == "radar")
+            continue;                           // he does not know for how long; and that of a vehicle is no asset
         ShownTool one;
         one.icon = picture(ring.tone);
         one.name = m_text("order." + ring.tone);
@@ -1950,6 +1954,8 @@ void CommandPage::fillMap()
             ring.label = m_text("command.falls");
             continue;
         }
+        if (ring.tone == "radar")               // of a vehicle: a circle, and no words
+            continue;
         ring.label = ring.tone == "foe" ? m_text("command.foe") : joined(m_text(ring.what.empty() || ring.tone == "drone" ? "order." + ring.tone : "jam." + ring.what), clock(ring.seconds));
         if (ring.room > 0)
             ring.label = joined(ring.label, filled(m_text("command.room"), "#", std::to_string(ring.room)));

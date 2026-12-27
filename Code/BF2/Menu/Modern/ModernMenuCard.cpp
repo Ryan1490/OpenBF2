@@ -1443,6 +1443,9 @@ void Card::moveAll()
     Rml::Element* const sheet = plan ? plan->GetFirstChild() : nullptr;
     if (!sheet || m_pixels <= 0.0 || (m_glides.empty() && m_ringGlides.empty() && m_placeGlides.empty()))
         return;
+    measureWords(*sheet);
+    makeWay(*sheet);
+    const double size = m_pixels * m_zoom;
     std::size_t person = 0, ring = 0, way = 0, spot = 0;
     for (int i = 0; i < sheet->GetNumChildren(); ++i)
     {
@@ -1453,7 +1456,8 @@ void Card::moveAll()
         {
             Glide& place = m_glides[person];
             const int kind = m_people[person++].kind;
-            stand(*one, place, place.now[0], place.now[1], kind != CardPerson::Ally && kind != CardPerson::Own && kind != CardPerson::Ride && kind != CardPerson::EnemyRide);
+            stand(*one, place, place.now[0] + place.aside[0] / size, place.now[1] + place.aside[1] / size,
+                  kind != CardPerson::Ally && kind != CardPerson::Own && kind != CardPerson::Ride && kind != CardPerson::EnemyRide);
         }
         else if (spot < m_placeGlides.size() && one->IsClassSet("cardPlace"))
         {
@@ -1474,7 +1478,8 @@ void Card::moveAll()
                 if (place.key == line.from)
                 {
                     char text[96];
-                    std::snprintf(text, sizeof text, "%.4f %.4f %.4f %.4f", place.now[0], place.now[1], m_card->across(line.path.back().first), m_card->down(line.path.back().second));
+                    std::snprintf(text, sizeof text, "%.4f %.4f %.4f %.4f", place.now[0] + place.aside[0] / size, place.now[1] + place.aside[1] / size,
+                                  m_card->across(line.path.back().first), m_card->down(line.path.back().second));
                     for (int k = 0; k < one->GetNumChildren(); ++k)
                         if (one->GetChild(k)->GetTagName() == "way" && one->GetChild(k)->GetAttribute<Rml::String>("path", "") != text)
                             one->GetChild(k)->SetAttribute("path", Rml::String(text));
@@ -1485,6 +1490,125 @@ void Card::moveAll()
     labels(*sheet);
 }
 
+// How much of the way a mark goes that slides aside: most of it in a tenth of a second.
+static double slides(double& last, double now)
+{
+    const double seconds = std::max(0.0, now - last);
+    last = now;
+    return 1.0 - std::exp(-seconds / 0.09);
+}
+
+void Card::measureWords(Rml::Element& sheet)
+{
+    const double size = m_pixels * m_zoom;
+    m_words.clear();
+    for (std::size_t i = 0; m_card && m_named && i < m_nameBoxes.size() && i < m_card->flags.size(); ++i)
+        if (m_nameBoxes[i].wide > 0.0)
+        {
+            m_words.push_back(m_nameBoxes[i]);
+            m_words.back().x += m_card->flags[i].x * size;
+            m_words.back().y += m_card->flags[i].y * size;
+        }
+    std::size_t person = 0;
+    if (std::none_of(m_people.begin(), m_people.end(), [](const ShownPerson& one) { return one.kind == CardPerson::Duty; }))
+        return;
+    for (int i = 0; i < sheet.GetNumChildren() && person < std::min(m_glides.size(), m_people.size()); ++i)
+    {
+        Rml::Element* const one = sheet.GetChild(i);
+        if (one->HasAttribute("data-for") || !one->IsClassSet("cardPerson"))
+            continue;
+        const Glide& place = m_glides[person];
+        if (m_people[person++].kind != CardPerson::Duty)
+            continue;
+        for (int k = 0; k < one->GetNumChildren(); ++k)
+            if (one->GetChild(k)->IsClassSet("personMark"))
+            {
+                MapLabel box;
+                box.x = place.now[0] * size + one->GetOffsetLeft() + one->GetChild(k)->GetOffsetLeft();
+                box.y = place.now[1] * size + one->GetOffsetTop() + one->GetChild(k)->GetOffsetTop();
+                box.wide = one->GetChild(k)->GetOffsetWidth();
+                box.high = one->GetChild(k)->GetOffsetHeight();
+                m_words.push_back(box);
+            }
+    }
+}
+
+void Card::makeWay(Rml::Element& sheet)
+{
+    const double part = slides(m_wayAt, m_clock), size = m_pixels * m_zoom;
+    const auto numbered = [](int kind) {
+        return kind == CardPerson::Mate || kind == CardPerson::Hurt || kind == CardPerson::Chosen || kind == CardPerson::Troop || kind == CardPerson::TroopChosen;
+    };
+    const std::size_t count = std::min(m_people.size(), m_glides.size());
+    if (!m_card || std::none_of(m_people.begin(), m_people.end(), [&](const ShownPerson& one) { return numbered(one.kind); }))
+        return;
+    struct Numbered { int number; Glide* place; MapDisc disc; };
+    std::vector<Numbered> all;
+    std::vector<MapDisc> fixed;
+    std::size_t person = 0;
+    for (int i = 0; i < sheet.GetNumChildren() && person < count; ++i)
+    {
+        Rml::Element* const one = sheet.GetChild(i);
+        if (one->HasAttribute("data-for") || !one->IsClassSet("cardPerson"))
+            continue;
+        const ShownPerson& shown = m_people[person];
+        Glide& place = m_glides[person++];
+        if (!numbered(shown.kind) && shown.kind != CardPerson::Himself)
+        {
+            place.aside[0] = place.aside[1] = 0.0;
+            continue;
+        }
+        MapDisc disc;
+        for (int k = 0; k < one->GetNumChildren(); ++k)
+            if (one->GetChild(k)->IsClassSet("personBadge") || one->GetChild(k)->IsClassSet("personMark"))
+                disc.size = std::max(disc.size, static_cast<double>(one->GetChild(k)->GetOffsetWidth()));
+        disc.x = place.now[0] * size;
+        disc.y = place.now[1] * size;
+        if (shown.kind == CardPerson::Himself)
+            fixed.push_back(disc);
+        else
+            all.push_back({ std::atoi(shown.label.c_str()), &place, disc });
+    }
+    const double pole = 2.0 * contents().number("map.flagSize") * m_context.GetDensityIndependentPixelRatio();
+    for (const CardFlag& flag : m_card->flags)
+    {
+        MapDisc disc;
+        disc.x = flag.x * size;
+        disc.y = flag.y * size;
+        disc.size = pole;
+        fixed.push_back(disc);
+    }
+    std::stable_sort(all.begin(), all.end(), [](const Numbered& one, const Numbered& other) { return one.number < other.number; });
+    std::vector<MapDisc> discs;
+    for (const Numbered& one : all)
+        discs.push_back(one.disc);
+    spread(discs, fixed, m_words);
+    for (std::size_t i = 0; i < all.size(); ++i)
+    {
+        Glide& place = *all[i].place;
+        const double to[2] = { discs[i].x - all[i].disc.x, discs[i].y - all[i].disc.y };
+        for (int axis = 0; axis < 2; ++axis)
+        {
+            place.aside[axis] += (to[axis] - place.aside[axis]) * part;
+            if (std::fabs(to[axis] - place.aside[axis]) < 0.05)
+                place.aside[axis] = to[axis];
+        }
+    }
+}
+
+void Card::shownAt(const std::string& key, double& x, double& z) const
+{
+    const double size = m_pixels * m_zoom;
+    if (!m_card || size <= 0.0)
+        return;
+    for (const Glide& one : m_glides)
+        if (one.key == key)
+        {
+            x = m_card->eastOf(one.now[0] + one.aside[0] / size);
+            z = m_card->northOf(one.now[1] + one.aside[1] / size);
+        }
+}
+
 // Over the map of a commander there is a row of buttons.
 double Card::tools() const { return m_chief ? 44.0 * m_context.GetDensityIndependentPixelRatio() : 0.0; }
 
@@ -1492,9 +1616,25 @@ void Card::labels(Rml::Element& sheet)
 {
     if (m_ringGlides.empty())
         return;
-    const double size = m_pixels * m_zoom, wide = m_wide * m_pixels, high = m_high * m_pixels, top = tools();
-    std::vector<MapLabel> all;
+    const double size = m_pixels * m_zoom, wide = m_wide * m_pixels, high = m_high * m_pixels, top = tools(), part = slides(m_labelsAt, m_clock);
+    std::vector<MapLabel> all, fixed;
     std::vector<std::pair<std::size_t, Rml::Element*>> whose;
+    const double pole = contents().number("map.flagSize") * m_context.GetDensityIndependentPixelRatio();
+    for (std::size_t i = 0; m_card && i < m_card->flags.size(); ++i)
+    {
+        const double x = m_card->flags[i].x * size + m_sheetAt[0], y = m_card->flags[i].y * size + m_sheetAt[1];
+        MapLabel box;
+        box.x = x - pole;
+        box.y = y - pole;
+        box.wide = box.high = 2.0 * pole;
+        fixed.push_back(box);
+    }
+    for (MapLabel box : m_words)
+    {
+        box.x += m_sheetAt[0];
+        box.y += m_sheetAt[1];
+        fixed.push_back(box);
+    }
     std::size_t ring = 0;
     for (int i = 0; i < sheet.GetNumChildren() && ring < m_ringGlides.size(); ++i)
     {
@@ -1521,20 +1661,32 @@ void Card::labels(Rml::Element& sheet)
         ++ring;
     }
     std::vector<MapLabel> settled = all;
-    settle(settled, wide, high, top);
+    settle(settled, wide, high, top, fixed);
     for (std::size_t i = 0; i < all.size(); ++i)
     {
-        if (!all[i].seen && !(whose[i].first < m_rings.size() && m_rings[whose[i].first].gone))
+        const bool hides = !all[i].seen && !(whose[i].first < m_rings.size() && m_rings[whose[i].first].gone);
+        if (hides)
             settled[i].x = wide + 20.0;         // it goes out of sight with its zone, and leaves no piece of itself at the edge
+        if (all[i].wide <= 0.0)
+            continue;
         Glide& place = m_ringGlides[whose[i].first];
-        const double aside[2] = { std::floor(settled[i].x - all[i].x + 0.5), std::floor(settled[i].y - all[i].y + 0.5) };
-        if (all[i].wide <= 0.0 || (place.label == whose[i].second ? aside[0] == place.aside[0] && aside[1] == place.aside[1] : aside[0] == 0.0 && aside[1] == 0.0))
+        const bool fresh = place.label != whose[i].second;
+        const double to[2] = { settled[i].x - all[i].x, settled[i].y - all[i].y };
+        int aside[2];
+        for (int axis = 0; axis < 2; ++axis)
+        {
+            const double left = to[axis] - place.aside[axis];
+            place.aside[axis] = fresh || hides || place.hides || std::fabs(left) < 0.5 ? to[axis] : place.aside[axis] + left * part;
+            aside[axis] = static_cast<int>(std::floor(place.aside[axis] + 0.5));
+        }
+        place.hides = hides;
+        if (!fresh && aside[0] == place.asideTold[0] && aside[1] == place.asideTold[1])
             continue;
         Rml::Transform::PrimitiveList list;
         list.push_back(Rml::Transforms::Translate2D(static_cast<float>(aside[0]), static_cast<float>(aside[1])));
         whose[i].second->SetProperty(Rml::PropertyId::Transform, Rml::Transform::MakeProperty(std::move(list)));
         place.label = whose[i].second;
-        std::copy(aside, aside + 2, place.aside);
+        std::copy(aside, aside + 2, place.asideTold);
     }
 }
 
@@ -2431,6 +2583,7 @@ void Card::settleNames(Rml::Element& plan, const Rml::Vector2f& size)
     Rml::Element* const mark = plan.QuerySelector(".cardFlag.chosen .cardName");
     Rml::Element* const other = plan.QuerySelector(".cardFlag:not(.chosen) .cardName");
     Rml::Element* const name = other ? other : mark;
+    m_nameBoxes.clear();
     if (!name || !m_card)
         return;                                 // not on the page yet, or not wanted
     const double side = std::min(size.x, size.y) * m_toZoom, dp = m_context.GetDensityIndependentPixelRatio(), tall = name->GetComputedValues().line_height().value;
@@ -2444,6 +2597,7 @@ void Card::settleNames(Rml::Element& plan, const Rml::Vector2f& size)
     std::vector<Taken> discs(count), words;
     std::vector<bool> away(count);
     std::vector<std::size_t> order(count);
+    m_nameBoxes.resize(count);
     const auto rank = [&](std::size_t i) { return m_flags[i].place == 2 || static_cast<int>(i) == m_pick ? 0 : m_card->flags[i].base ? 1 : 2; };
     for (std::size_t i = 0; i < count; ++i)
     {
@@ -2493,7 +2647,13 @@ void Card::settleNames(Rml::Element& plan, const Rml::Vector2f& size)
         const bool crowded = !away[i] && at < 0 && !chosen;
         at = at >= 0 ? at : std::max(0, second);
         if (!away[i] && !crowded)
+        {
             words.push_back(taken);
+            m_nameBoxes[i].x = taken.x0 - x;
+            m_nameBoxes[i].y = taken.y0 - y;
+            m_nameBoxes[i].wide = taken.x1 - taken.x0;
+            m_nameBoxes[i].high = taken.y1 - taken.y0;
+        }
         changed = changed || at != one.at || away[i] != one.away || crowded != one.crowded || bare != one.bare;
         one.at = at;
         one.away = away[i];

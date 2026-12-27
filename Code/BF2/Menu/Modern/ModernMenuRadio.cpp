@@ -378,7 +378,8 @@ bool answers(bool yes)
 }
 
 // Below one of our pages as well: there it is in a bar of its own, and in the list once the page has gone.
-bool lists() { return s.shown || (hud::ownSpawnPage().covers && wanted() && squading::watches()); }
+// Also while it cannot be seen, before he has come in: a question that comes then waits here for him, and the words of the original would stand beside it.
+bool lists() { return s.shown || (self() && wanted()); }
 
 // ---- the line
 

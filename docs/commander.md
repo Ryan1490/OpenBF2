@@ -57,8 +57,8 @@ own. That key closes the page as well. The two keys of the voice work while the 
 ## What his map shows
 
 By itself it shows what he decides by: the flags with their names, a mark with a number for each squad, the enemies who have been seen, what he has in the air, and what is asked of him. An orange mark has
-nothing to do, a red one has given up what it was told. The rest comes when he wants to know more: the pointer on a flag tells what waits there; a press on it takes the map there and tells who of his is there,
-who is on the way, how many enemies have been seen, and what the flag is worth; a squad that he has chosen shows its order, the way to it and its men; and from close by soldiers and vehicles appear by themselves.
+nothing to do, a red one has given up what it was told. The rest comes when he wants to know more: the pointer on a flag tells what waits there; a press on it tells who of his is there (the map stays where he has
+put it, so that the next press meets what he sees), who is on the way, how many enemies have been seen, and what the flag is worth; a squad that he has chosen shows its order, the way to it and its men; and from close by soldiers and vehicles appear by themselves.
 
 *Show*, above the map, has three levels for one press, *What counts*, *Usual* and *Everything*, and below them each thing: never, close by, always. These are settings of their own, `chief.names`,
 `chief.stock` (vehicles at the flags), `chief.orders`, `chief.soldiers`, `chief.rides`, `chief.enemies`, `chief.cross` (never, to aim, always) and `chief.reach`: 0 never, 2 close by, 1 always. The maps of

@@ -508,6 +508,9 @@ body.loading { background-color: $ground; }
 .cardCrossTold.across.beyond div, .cardCrossTold.square.beyond div { left: -6dp; }
 .cardCrossTold.down.below div { top: -23dp; }
 .cardCrossTold.square.below div { top: -23dp; }
+/* the menu of the right button is open over it */
+.menued .cardFact, .menued .cardCross { display: none; }
+.cardFactLine.more, .cardFactLine.more .cardFactValue { color: $accentLight; }
 .cardFact.brief, .full .cardFact.brief { bottom: auto; }
 .cardFact.brief .cardFactBody { flex: 0 0 auto; }
 .cardFactLine .grow { flex: 1 0 auto; margin-right: 12dp; }
@@ -793,7 +796,7 @@ body.loading { background-color: $ground; }
 	.cardLegend { height: 19dp; }
 	.cardChoices { padding: 4dp; }
 	.cardChoices.open { top: 70dp; }
-	.sheet .cardChoice { height: 21dp; }
+	.sheet .cardChoice { height: 20dp; }
 	.sheet .cardLegend { display: none; }
 	.sheet .full .cardChoice { height: 30dp; }
 	.sheet .full .cardLegend { display: flex; height: 24dp; }

@@ -200,6 +200,82 @@ int main()
         check(apart(labels) && inside(labels, 1144, 874), "wherever eight of them are");
     }
 
+    // A flag and its name stay in sight.
+    const auto boxAt = [](double x, double y, double wide, double high) { MapLabel one; one.x = x; one.y = y; one.wide = wide; one.high = high; return one; };
+    const std::vector<MapLabel> flag = { boxAt(340, 306, 36, 36), boxAt(382, 314, 90, 20) };
+    labels = { labelAt(200, 310, 260, true) };
+    settle(labels, 1144, 874, 0, flag);
+    check(labels[0].x == 200 && labels[0].y == 306 - 24 - 3, "it goes to the side of the flag that is nearer: above it");
+    labels = { labelAt(200, 330, 260, true) };
+    settle(labels, 1144, 874, 0, flag);
+    check(labels[0].y == 342 + 3, "or below it");
+    labels = { labelAt(600, 310, 200, true) };
+    settle(labels, 1144, 874, 0, flag);
+    check(labels[0].x == 600 && labels[0].y == 310, "beside it, it stays");
+    std::vector<MapLabel> many;
+    for (int i = 0; i < 30; ++i)
+        many.push_back(boxAt(340, 30.0 * i, 36, 30));
+    labels = { labelAt(200, 310, 260, true) };
+    settle(labels, 1144, 874, 0, many);
+    check(labels[0].y == 310, "where there is no room beside the flags it rather covers one than being far from its zone");
+
+    // The numbers of the squads: none on another, each as near to its place as can be.
+    const auto discAt = [](double x, double y, double size) { MapDisc one; one.x = x; one.y = y; one.size = size; return one; };
+    const auto far = [](const MapDisc& one, const MapDisc& other) { return std::sqrt((one.x - other.x) * (one.x - other.x) + (one.y - other.y) * (one.y - other.y)); };
+    std::vector<MapDisc> discs = { discAt(100, 100, 30), discAt(200, 100, 30) };
+    spread(discs);
+    check(discs[0].x == 100 && discs[1].x == 200 && discs[0].y == 100 && discs[1].y == 100, "those with room stay in their places");
+    discs = { discAt(100, 100, 30), discAt(100, 100, 30) };
+    spread(discs);
+    check(std::fabs(discs[0].x - 85) < 0.6 && std::fabs(discs[1].x - 115) < 0.6 && std::fabs(discs[0].y - 100) < 0.01, "two in one place stand side by side, the first of them to the left");
+    discs = { discAt(100, 100, 30), discAt(101, 99, 30), discAt(99, 100, 30) };
+    spread(discs);
+    check(far(discs[0], discs[1]) > 29 && far(discs[0], discs[2]) > 29 && far(discs[1], discs[2]) > 29, "three in one boat can all be read");
+    check(std::fabs((discs[0].x + discs[1].x + discs[2].x) / 3 - 100) < 1 && std::fabs((discs[0].y + discs[1].y + discs[2].y) / 3 - 99.7) < 1, "and are about their boat");
+    const std::vector<MapDisc> pole = { discAt(100, 100, 40) };
+    discs = { discAt(100, 100, 30) };
+    spread(discs, pole);
+    check(far(discs[0], pole[0]) > 24 && far(discs[0], pole[0]) < 36 && discs[0].y > 100, "who stands at the flag lets it be seen, and has his number below it");
+    const std::vector<MapLabel> told = { boxAt(125, 90, 80, 20), boxAt(82, 56, 36, 20) };
+    for (const double x : { 95.0, 104.0, 120.0, 150.0, 190.0 })
+        for (const double y : { 70.0, 88.0, 99.0, 104.0, 118.0 })
+        {
+            discs = { discAt(x, y, 30), discAt(x + 3, y, 30) };
+            spread(discs, pole, told);
+            for (const MapDisc& one : discs)
+                for (const MapLabel& box : told)
+                    check(one.x + 13 < box.x || one.x - 13 > box.x + box.wide || one.y + 13 < box.y || one.y - 13 > box.y + box.high
+                              || std::hypot(one.x - std::max(box.x, std::min(one.x, box.x + box.wide)), one.y - std::max(box.y, std::min(one.y, box.y + box.high))) > 12.0,
+                          "the name of the flag and what has been ordered there can be read");
+            check(far(discs[0], discs[1]) > 27 && far(discs[0], pole[0]) > 23 && far(discs[1], pole[0]) > 23, "and so can the two and the flag");
+        }
+    for (int round = 0; round < 400; ++round)
+    {
+        const auto next = [&dice](int below) { dice = dice * 1103515245u + 12345u; return static_cast<double>((dice >> 16) % below); };
+        discs.clear();
+        for (int i = 0; i < 9; ++i)
+            discs.push_back(discAt(300 + next(120), 300 + next(120), 30));
+        const std::vector<MapDisc> before = discs;
+        spread(discs);
+        double least = 1000, most = 0;
+        for (std::size_t i = 0; i < discs.size(); ++i)
+        {
+            most = std::max(most, far(discs[i], before[i]));
+            for (std::size_t k = i + 1; k < discs.size(); ++k)
+                least = std::min(least, far(discs[i], discs[k]));
+        }
+        check(least > 24 && most < 60, "nine of them in a crowd");
+        // Where they have moved by a hair, nobody jumps.
+        std::vector<MapDisc> later = before;
+        for (MapDisc& one : later)
+            one.x += 0.05;
+        spread(later);
+        double jump = 0;
+        for (std::size_t i = 0; i < discs.size(); ++i)
+            jump = std::max(jump, far(discs[i], later[i]));
+        check(jump < 1.0, "all of them moved together");
+    }
+
     std::printf(s_failed ? "%d FAILED\n" : "map card: all checks passed\n", s_failed);
     return s_failed != 0;
 }

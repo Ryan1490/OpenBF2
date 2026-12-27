@@ -54,6 +54,7 @@
 .cmdOrder.runs { color: $accentLight; }
 .cmdOrder.done { color: $good; }
 .cmdOrder.fails { color: $danger; }
+.cmdSquad.chosen .cmdOrder.fails { font-weight: bold; color: $warn; }
 .cmdOrder.none { color: $warn; }
 .cmdBars { display: flex; gap: 5dp; margin-top: 6dp; }
 .cmdBar { flex: 1 1 0; max-width: 40dp; height: 4dp; border-radius: 2dp; background-color: $tint/28; }
@@ -88,7 +89,6 @@
 .commanding .cardChoices { top: 52dp; width: 366dp; max-height: 760dp; overflow-y: auto; }
 .commanding .cardChoice { height: 27dp; }
 .commanding .cardFact { top: 52dp; }
-.cardFactLine.more, .cardFactLine.more .cardFactValue { color: $accentLight; }
 .live .card, .live .cardPlan, .live .cardMap { background-color: transparent; }
 .live .cardGround, .live .cardShade, .live .cardHatching { display: none; }
 #spawnSide.gone { visibility: hidden; }
@@ -242,6 +242,8 @@
 .commanding #spawnQuestion { left: 378dp; top: 130dp; }
 
 /* what a squad wants, on the map of card.rml; the squads themselves: squad.rcss */
+/* below the row of buttons over the map */
+.commanding .cardCrossTold.across { top: 48dp; }
 .cardPerson.wish { width: 240dp; z-index: 3; }
 .cardPerson.wish.beyond { margin-left: -240dp; text-align: right; }
 .cardPerson.wish.beyond div { left: 14dp; }
@@ -277,6 +279,8 @@
 }
 @media (max-aspect-ratio: 3/2) {
 	#cmdLeft { left: 26dp; width: 240dp; }
+	.cmdOrder { display: block; white-space: normal; }
+	.cmdOrderWhat, .cmdOrderFar { display: inline; }
 	#cmdRight, #cmdOut { right: 26dp; width: 246dp; }
 	.commanding #spawnSide, #cmdFoot { left: 280dp; right: 286dp; }
 	.cmdFrame.left { width: 280dp; }
