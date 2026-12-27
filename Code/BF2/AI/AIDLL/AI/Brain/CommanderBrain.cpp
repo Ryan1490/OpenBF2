@@ -1247,6 +1247,10 @@ StrikeFacts strikeAt(int side, const Vec3& at, const std::vector<Known>& enemies
     for (std::size_t i = 0; i < all.size() && !facts.held; ++i)
         if (isOpen(all[i]) && all[i].action == ObjectiveTake && !isOurs(all[i], side) && flat(all[i].place, at) < all[i].radius + 25.0f)
             facts.held = facts.men;
+    // From the first moment of a round everybody stands where he has come in, which is worth more than any fight.
+    for (std::size_t i = 0; i < all.size(); ++i)
+        if (all[i].action == ObjectiveTake && !isOpen(all[i]) && !isOurs(all[i], side) && isOurs(all[i], 3 - side) && flat(all[i].place, at) < tuning().Command_spares)
+            facts.spared = true;
     facts.asked = asked;
     facts.friendly = nearestFriend(side, at, tuning().Command_flight);
     // Nor on those who will have got there meanwhile.

@@ -253,6 +253,10 @@ static void strikes()
     facts.age = 0.0f;
     facts.asked = true;
     CHECK(strikeWorth(facts, rules) > fresh);
+    facts.spared = true;
+    CHECK(strikeWorth(facts, rules) == 0.0f);               // nor where they come in
+    facts.spared = false;
+    CHECK(strikeWorth(facts, rules) > fresh);
     facts.friendly = 59.0f;
     CHECK(strikeWorth(facts, rules) == 0.0f);               // never on ours, whoever asks
     CHECK(flat(ahead(at(0, 0), at(5, 0), 12.0f), at(30, 0)) < 0.01f && flat(ahead(at(0, 0), at(5, 0), 2.0f), at(10, 0)) < 0.01f);

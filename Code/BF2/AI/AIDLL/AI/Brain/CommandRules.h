@@ -229,6 +229,7 @@ struct StrikeFacts
     float friendly = 1000.0f;               // metres from the middle to the nearest of ours, now or by then
     bool asked = false;                     // by a squad
     float spread = 0.0f;                    // metres from the middle to the farthest of them
+    bool spared = false;                    // at a base of theirs that nobody can take: where all of them come in
 };
 
 // How wide it fires, where the guns can be told: on those it has seen, and a little more, for they move until then; never as far as its own side. Metres.
@@ -248,7 +249,7 @@ struct StrikeRules
 // 0 when it must not be fired.
 inline float strikeWorth(const StrikeFacts& in, const StrikeRules& rules)
 {
-    if (in.friendly < rules.safe || in.men + in.vehicles < 1)
+    if (in.friendly < rules.safe || in.men + in.vehicles < 1 || in.spared)
         return 0.0f;
     const float fresh = clamp01(1.0f - in.age / rules.stale);
     const int passing = in.men > in.held ? in.men - in.held : 0;
