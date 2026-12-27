@@ -5,6 +5,15 @@
 // Keep request/force position paths and the separate general/near-vehicle shake behavior.
 
 #include "Camera.h"
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+#include "../Game/FirstPersonMotion.h"
+#endif
+#if defined(BF2_CHASE_CLEARANCE) && BF2_CHASE_CLEARANCE && !DEDICATED
+#include "ChaseClearance.h"
+#include "../Game/Soldier.h"
+#include <chrono>
+#include <cstdio>
+#endif
 #include "../../ObjectPhaseArithmetic.h"
 #include "../../../Platform/X87Compat.h"
 #include "CameraShakeArithmetic.h"
@@ -1090,6 +1099,17 @@ const Mat4& Camera::getTransformationCVMInside(float)
 
         // Client helper 0x5A2800 rotates about the camera's current forward axis and updates
         // only its rotation. The temporary copy is required: Mat4::rotMult does not alias-check.
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+        // [CHOSEN, not recovered] #19. Only observe the explicit render
+        // read. No weapon recoil in this sample, no writes to the camera.
+        if (firstview::enabled()) {
+            auto& film=firstview::local();
+            if (film.requested==static_cast<ICameraObject*>(this)) {
+                film.observed=film.requested;
+                film.in.nativeRoll=m_explosionShakeRoll+m_soldierShakeRoll+m_speedShakeRoll;
+            }
+        }
+#endif
         const float roll = m_explosionShakeRoll + m_soldierShakeRoll
                          + m_cameraRecoilY + m_speedShakeRoll;
         if (fabsf(roll) > 1.1920929e-7f)
@@ -1265,6 +1285,137 @@ const Mat4& Camera::getTransformationCVMChase(float deltaTime, bool frontChase)
     if (minimumHeight > eye.y)
         eye.y = minimumHeight;
 
+#if defined(BF2_CHASE_CLEARANCE) && BF2_CHASE_CLEARANCE && !DEDICATED
+    // [CHOSEN, not recovered] Ryan1490/OpenBF2#12. Resolve after the
+    // terrain and water lifts, or the final segment could cross the quay.
+    IPlayer* const local=playerManager?playerManager->getLocalHumanPlayer():nullptr;
+    IObject* const seat=local && local->getCamera()==static_cast<ICameraObject*>(this)
+        ? local->getVehicle() : nullptr;
+    const bool mounted=seat && seat!=local->getDefaultVehicle();
+    if (seat && getRootParent(seat)==root && root->getTemplate() &&
+        root->getTemplate()->getClassID()==(mounted?CID_PlayerControlObjectTemplate:CID_SoldierTemplate) &&
+        objectManager && heightmap) {
+        const bool prone=!mounted && static_cast<Soldier*>(root)->getPose()==SoldierPose_Prone;
+        using Clock=std::chrono::steady_clock;
+        struct Follow {
+            const Camera* owner;
+            const IObject* subject;
+            const IObject* seat;
+            bool front;
+            Clock::time_point stamp;
+            chaseclear::State state;
+        };
+        static thread_local Follow follow{};
+        const auto now=Clock::now();
+        const bool reset=follow.owner!=this || follow.subject!=root || follow.seat!=seat ||
+            follow.front!=frontChase || now-follow.stamp>std::chrono::milliseconds(200);
+        if (reset)
+            follow={this,root,seat,frontChase,now,{}};
+        // The camera may be queried multiple times per rendered frame.
+        const float elapsed=reset ? 0.f : std::chrono::duration<float>(now-follow.stamp).count();
+        follow.stamp=now;
+        // Include spawned vehicles, but never the followed hull, turret,
+        // wheels or child seats. Keep the existing soldier exclusion.
+        RootObjectIgnorePredicator scenery(0x100u,root);
+        const int lod=objectManager->getOverrideLineTestLod();
+        objectManager->setOverrideLineTestLod(0);
+        float nearest=1.f;
+        bool vehicleHit=false;
+        bool probingBoom=true;
+        unsigned rays=0;
+        const chaseclear::Point boom={eye.x-target.x,eye.y-target.y,eye.z-target.z};
+        const auto ray=[&](chaseclear::Point p,chaseclear::Point d) -> chaseclear::Hit {
+            ++rays;
+            const Vec3 from={target.x+p.x,target.y+p.y,target.z+p.z};
+            const Vec3 delta={d.x,d.y,d.z};
+            IObject* hit=nullptr;
+            Vec3 point{},normal{};
+            int part=0;
+            if (!objectManager->intersectLine(hit,point,normal,part,from,delta,&scenery,
+                                              true,false,true,false,CID_SoldierTemplate))
+                return 1.f;
+            const float t=((point.x-from.x)*d.x+(point.y-from.y)*d.y+(point.z-from.z)*d.z)/
+                          (d.x*d.x+d.y*d.y+d.z*d.z);
+            if (!probingBoom) return t;
+            const auto* obstacle=hit?getRootParent(hit):nullptr;
+            const auto* shape=obstacle?obstacle->getTemplate():nullptr;
+            const auto kind=shape?shape->getClassID():0;
+            if (t>=0 && t<nearest && d.x*boom.x+d.y*boom.y+d.z*boom.z>0) {
+                nearest=t;
+                vehicleHit=kind==CID_PlayerControlObjectTemplate;
+            }
+            const bool sceneryOnly=kind==CID_SimpleObjectTemplate || kind==CID_BundleTemplate;
+            return {t,sceneryOnly?obstacle:nullptr};
+        };
+        const float lastLift=follow.state.lift;
+        float fraction=follow.state.limit(boom,elapsed,ray,prone,mounted);
+        probingBoom=false;
+        const auto room=[&](chaseclear::Point p,chaseclear::Point delta) { return ray(p,delta).t; };
+        const auto view=follow.state.frame(boom,fraction,elapsed,room,prone,mounted);
+        if (follow.state.tucked) {
+            const float span=std::sqrt(boom.x*boom.x+boom.y*boom.y+boom.z*boom.z);
+            fraction=follow.state.distance/span;
+        }
+        objectManager->setOverrideLineTestLod(lod);
+        eye={target.x+view.x,target.y+view.y,target.z+view.z};
+        // [TEMP] Report a bounded sample of actual corrections. A forced
+        // cut under cover is separate from the rate-limited lift.
+        struct Window {
+            unsigned samples, checks, rails, cuts, retries, shorter;
+            float peak, up, down;
+        };
+        static thread_local Window stats{};
+        static thread_local unsigned reports=0;
+        if (reset) stats={};
+        if (reports<80) {
+            ++stats.samples;
+            stats.checks+=follow.state.reverse;
+            stats.rails+=follow.state.thin;
+            stats.retries+=follow.state.retried;
+            stats.shorter+=follow.state.tucked;
+            const float change=follow.state.lift-lastLift;
+            if (change>stats.up) stats.up=change;
+            if (-change>stats.down) stats.down=-change;
+            if (follow.state.lift>stats.peak) stats.peak=follow.state.lift;
+            const float step=elapsed<1.f/30 ? elapsed : 1.f/30;
+            if (-change>(mounted?12.f:7.f)*step+.0181f) ++stats.cuts;
+            if (stats.samples==120) {
+                if (stats.peak>0 || stats.checks) {
+                    ++reports;
+                    std::fprintf(stderr,"BF2_CHASE_WINDOW vehicle=%d front=%d checks=%u rails=%u cuts=%u peak=%.4f up=%.4f down=%.4f retries=%u shorter=%u\n",
+                        int(mounted),int(frontChase),stats.checks,stats.rails,stats.cuts,stats.peak,stats.up,stats.down,stats.retries,stats.shorter);
+                }
+                stats={};
+            }
+        }
+        static thread_local unsigned seen=0;
+        const unsigned mode=mounted?2u:(prone?1u:0u);
+        const unsigned event=vehicleHit?3u:(nearest<1.f && !follow.state.thin?2u:(follow.state.hold>0?1u:0u));
+        const unsigned bit=1u<<((mode*2+unsigned(frontChase))*4+event);
+        if (!(seen&bit)) {
+            seen|=bit;
+            std::fprintf(stderr,"BF2_CHASE front=%d fraction=%.3f distance=%.3f vehicle=%d prone=%d vehicleHit=%d hold=%.3f lift=%.3f rays=%u reverse=%d retry=%d\n",
+                int(frontChase),fraction,follow.state.distance,int(mounted),int(prone),
+                int(vehicleHit),follow.state.hold,follow.state.lift,rays,int(follow.state.reverse),int(follow.state.retried));
+            std::fflush(stderr);
+        }
+        static thread_local unsigned railSeen=0;
+        const unsigned railBit=1u<<(mode*2+unsigned(frontChase));
+        if (follow.state.thin && !(railSeen&railBit)) {
+            railSeen|=railBit;
+            std::fprintf(stderr,"BF2_CHASE_RAIL vehicle=%d front=%d hit=%.3f fraction=%.3f rays=%u\n",
+                int(mounted),int(frontChase),nearest,fraction,rays);
+        }
+        static thread_local unsigned framing=0;
+        const unsigned status=1u<<(mode*4+unsigned(frontChase)*2+unsigned(follow.state.overheadBlocked));
+        if ((follow.state.lift>.12f || follow.state.overheadBlocked) && !(framing&status)) {
+            framing|=status;
+            std::fprintf(stderr,"BF2_CHASE_FRAME vehicle=%d prone=%d front=%d lift=%.3f overhead=%d rays=%u reverse=%d retry=%d\n",
+                int(mounted),int(prone),int(frontChase),follow.state.lift,int(follow.state.overheadBlocked),rays,
+                int(follow.state.reverse),int(follow.state.retried));
+        }
+    }
+#endif
     const Vec3 up = {0.0f, 1.0f, 0.0f};
     calcLookAtMatrix(m_defaultTransformation, eye, target, up);
     return m_defaultTransformation;

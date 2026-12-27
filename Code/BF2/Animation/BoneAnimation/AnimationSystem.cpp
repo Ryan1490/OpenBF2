@@ -1,5 +1,6 @@
 
 #include "AnimationSystem.h"
+#include "AnimationMemory.h"
 
 #include <cmath>                          // fabsf - getPlayingAnimationLength's backward arm
 #include <cstring>                        // strlen - create()
@@ -16,16 +17,86 @@
 #include "CameraSpring.h"                 // CameraSpring,
 #include "Trigger.h"
 #include "BundlePlayer.h"                 // the players update() drives
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_REUSE_PLAYERS) && BF2_ANIM_REUSE_PLAYERS
+#include <new>
+#define BF2_PLAYER_CACHE 1
+#else
+#define BF2_PLAYER_CACHE 0
+#endif
 #include "Skeleton.h"                     // applyOnSkeleton writes the skeleton's +0x00
 #include "../../Game/Utility/Vars.h"      // Vars::getInt/getFloat - the two cvar handles
 #include <cfloat>                         // FLT_EPSILON - setTriggerMovement's normalise
 #include "TriggerManager.h"               // TriggerManager,
 #include "../../Core/System.h"            // g_system - disable()'s timestamp
 #include "AnimationManager.h"
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW_POSE) && BF2_ANIM_VIEW_POSE
+#include "ViewPosture.h"
+#include <cstdio>
+#include <cstdlib>
+#endif
 #include "ValueHolder.h"                  // ValueHolderManager - loadScript primes it
 
 namespace dice {
 namespace anim {
+#ifdef BF2_PLAYER_CHECK
+thread_local unsigned testDynamicPlayers = 0;
+#endif
+
+#if BF2_PLAYER_CACHE
+// [CHOSEN, not recovered] https://github.com/Ryan1490/OpenBF2/issues/8
+// Only idle storage belongs to this thread. Running players and list nodes
+// are owned by the system, so they can outlive the creating thread.
+namespace {
+using PlayerList = std::list<BundlePlayer*>;
+struct PlayerCache;
+thread_local PlayerCache* currentCache = nullptr;
+
+struct PlayerCache
+{
+    PlayerList idle;
+    static constexpr unsigned limit = 32;
+
+    void prepare()
+    {
+        while (idle.size() < limit)
+            idle.push_back(nullptr);
+        for (auto& storage : idle)
+            if (!storage)
+            {
+                storage = static_cast<BundlePlayer*>(::operator new(sizeof(BundlePlayer)));
+                BF2_ANIM_PLAYER(true, sizeof(BundlePlayer));
+            }
+        currentCache = this;
+    }
+
+    ~PlayerCache()
+    {
+        currentCache = nullptr;
+        for (auto* storage : idle)
+        {
+            ::operator delete(storage);
+            BF2_ANIM_PLAYER(false, sizeof(BundlePlayer));
+        }
+    }
+};
+
+void preparePlayers()
+{
+    static thread_local PlayerCache cache;
+    if (!currentCache)
+        cache.prepare();
+}
+
+bool recycle(PlayerList& running, PlayerList::iterator it)
+{
+    if (!currentCache || currentCache->idle.size() >= PlayerCache::limit)
+        return false;
+    (*it)->~BundlePlayer();
+    currentCache->idle.splice(currentCache->idle.end(), running, it);
+    return true;
+}
+}
+#endif
 
 // ELF ia-32 0x08337400 / AMD64 0x006B17F0: move by step, then clamp an ordered overshoot.
 void smoothSet(float& value, float target, float step)
@@ -473,15 +544,22 @@ AnimationSystem::AnimationSystem(AnimationSystemTemplate& templ)
     m_movementRate.x = 0.0f; m_movementRate.y = 0.0f; m_movementRate.z = 0.0f;   // +0x24..+0x2C
     m_look.x = 0.0f;         m_look.y = 0.0f;         m_look.z = 0.0f;           // +0x30..+0x38
     // m_dword60 and m_forceTime deliberately left alone - see the header.
+#if BF2_PLAYER_CACHE
+    preparePlayers();
+#endif
 }
 
 // Releases every running bundle player.
 // BF2.exe 0x007F7200; bf2_w32ded.exe 0x00719D50.
 AnimationSystem::~AnimationSystem()
 {
+#if BF2_PLAYER_CACHE
+    stopAllPlaying();
+#else
     for (std::list<BundlePlayer*>::iterator it = m_players.begin(); it != m_players.end(); ++it)
         releaseBundlePlayer(*it);
     m_players.clear();
+#endif
 }
 
 
@@ -534,20 +612,30 @@ void AnimationSystem::disable(bool disable_)
 // ELF 0x08336960 creates the player; playBundle (0x08337780) inserts it into m_players.
 BundlePlayer* AnimationSystem::createBundlePlayer(Bundle* bundle, Trigger* trigger)
 {
-    return new BundlePlayer(*bundle, *trigger);
+    BundlePlayer* player = new BundlePlayer(*bundle, *trigger);
+    BF2_ANIM_PLAYER(true, sizeof(BundlePlayer));
+    return player;
 }
 
 // A member that ignores `this` entirely - it is a destroy helper, not a pool.
 void AnimationSystem::releaseBundlePlayer(BundlePlayer* player)
 {
     if (player)
+    {
         delete player;
+        BF2_ANIM_PLAYER(false, sizeof(BundlePlayer));
+    }
 }
 
 // Release every player, then clear the list. The destructor is this plus the
 // list's own teardown.
 void AnimationSystem::stopAllPlaying()
 {
+#if BF2_PLAYER_CACHE
+    while (!m_players.empty() && recycle(m_players, m_players.begin()))
+    {
+    }
+#endif
     for (std::list<BundlePlayer*>::iterator it = m_players.begin(); it != m_players.end(); ++it)
         releaseBundlePlayer(*it);
     m_players.clear();
@@ -802,8 +890,13 @@ void AnimationSystem::update(hfe::world::IObject* object, float dt)
         {
             if (trigger->m_underIdle)
                 m_fadeInFrom = 0;
-            m_players.erase(it);
-            releaseBundlePlayer(player);
+#if BF2_PLAYER_CACHE
+            if (!recycle(m_players, it))
+#endif
+            {
+                m_players.erase(it);
+                releaseBundlePlayer(player);
+            }
             m_playing = false;
         }
         else
@@ -835,6 +928,8 @@ BundlePlayer* AnimationSystem::playBundle(Trigger* trigger, Bundle* bundle, int 
     if (prio > 9000)
         stopAllPlaying();
 
+    BF2_ANIM_RECORD(PlayRequest, 1, 0, 0, 0, 0);
+
     BundlePlayer* player = 0;
     std::list<BundlePlayer*>::iterator insertAt = m_players.end();
     for (std::list<BundlePlayer*>::iterator it = m_players.begin(); it != m_players.end(); ++it)
@@ -854,8 +949,24 @@ BundlePlayer* AnimationSystem::playBundle(Trigger* trigger, Bundle* bundle, int 
 
     if (!player)
     {
-        player = createBundlePlayer(bundle, trigger);
-        m_players.insert(insertAt, player);
+#if BF2_PLAYER_CACHE
+        if (currentCache && !currentCache->idle.empty())
+        {
+            auto& available = currentCache->idle;
+            auto node = available.begin();
+            player = ::new (static_cast<void*>(*node)) BundlePlayer(*bundle, *trigger);
+            *node = player;
+            m_players.splice(insertAt, available, node);
+        }
+        else
+#endif
+        {
+            player = createBundlePlayer(bundle, trigger);
+#ifdef BF2_PLAYER_CHECK
+            ++testDynamicPlayers;
+#endif
+            m_players.insert(insertAt, player);
+        }
     }
 
     player->setParameters(parameter, speed);
@@ -879,6 +990,70 @@ void AnimationSystem::copyStateToSystem(IAnimationSystem* other, bool copyPose)
 }
 
 
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW_POSE) && BF2_ANIM_VIEW_POSE
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#19. Changing the local camera is
+// not an edge in the stance state machine. Never walk triggers to catch up.
+static bool traceViewPosture()
+{
+    static const bool trace=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
+    return trace;
+}
+
+bool ViewPosture::enabled()
+{
+    static const char* const flag=std::getenv("BF2_ANIM_VIEW_POSE");
+    static const bool on=flag && std::strcmp(flag,"1")==0;
+    return on;
+}
+
+bool ViewPosture::requested()
+{
+    return enabled() || traceViewPosture();
+}
+
+void ViewPosture::select(IAnimationSystem* source, IAnimationSystem* target,
+                         unsigned pose, int mode, bool weapon)
+{
+    if (!source || !target || source==target) return;
+    auto& in=*static_cast<AnimationSystem*>(target);
+    const unsigned visible=static_cast<AnimationSystem*>(source)->m_triggerPose;
+    const unsigned previous=in.m_triggerPose;
+    unsigned retired=0;
+    if (enabled() && visible==pose && pose<=2 && previous<=2) {
+        adopt(visible,pose,in.m_triggerPose);
+
+        // A rig hidden partway through a dive can still own its one-shot
+        // when it is selected again. Retire only direct, non-looping stance
+        // players. Keep the mod's reload, fire, idle, post and message state.
+        auto* manager=in.m_template ? in.m_template->getTriggerManager() : nullptr;
+        if (manager && !in.m_players.empty()) {
+            const char* const names[]={"stillToProne","forwardToProne","backwardToProne",
+                                       "rightToProne","leftToProne","fromProne"};
+            Trigger* edges[6]{};
+            for (int j=0;j<6;++j) edges[j]=manager->getTriggerByName(names[j],false);
+            for (auto it=in.m_players.begin();it!=in.m_players.end();) {
+                auto current=it++;
+                BundlePlayer* player=*current;
+                if (!player || !player->m_trigger || !player->m_bundle || player->m_isPostTrigger ||
+                    player->m_bundle->isLooping || player->m_bundle->m_hasLoopingAnimation) continue;
+                bool edge=false;
+                for (auto* trigger:edges) if (trigger==player->m_trigger) { edge=true; break; }
+                if (!edge) continue;
+                ++retired;
+#if defined(BF2_PLAYER_CACHE) && BF2_PLAYER_CACHE
+                if (recycle(in.m_players,current)) continue;
+#endif
+                in.m_players.erase(current);
+                in.releaseBundlePlayer(player);
+            }
+        }
+    }
+    if (traceViewPosture())
+        std::fprintf(stderr,"BF2_VIEW_POSE mode=%d weapon=%d live=%u visible=%u old=%u now=%u retired=%u enabled=%d system=%p\n",
+                     mode,int(weapon),pose,visible,previous,in.m_triggerPose,retired,int(enabled()),static_cast<void*>(&in));
+}
+#endif
+
 // Selects the pose-transition trigger using the current movement direction and speed.
 
 void AnimationSystem::setTriggerPose(unsigned int pose)
@@ -887,6 +1062,7 @@ void AnimationSystem::setTriggerPose(unsigned int pose)
     if (pose == current)
         return;
 
+    BF2_ANIM_TRANSITION();
     Trigger* trigger = 0;
     if (pose == 2)
     {
@@ -908,6 +1084,10 @@ void AnimationSystem::setTriggerPose(unsigned int pose)
 
     if (trigger)
     {
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW_POSE) && BF2_ANIM_VIEW_POSE
+        if (traceViewPosture())
+            std::fprintf(stderr,"BF2_POSE_EDGE system=%p old=%u now=%u\n",static_cast<void*>(this),current,pose);
+#endif
         stopAllPlaying();
         trigger->update(*this);                             // Trigger vtable +0x4C
     }

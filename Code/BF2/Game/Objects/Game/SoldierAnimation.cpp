@@ -28,6 +28,8 @@
 #include "../../../Animation/BoneAnimation/AnimationSystem.h"  // IAnimationSystem
 #include "../../../Animation/BoneAnimation/CameraSpring.h"
 #include "../../../Animation/BoneAnimation/Skeleton.h"
+#include "../../../Animation/BoneAnimation/AnimationMemory.h"
+#include "../../../Animation/BoneAnimation/UsedBoneBuffer.h"
 #include "../../../Physics/PointPhysicsNode.h"
 #include "../../../Physics/SoldierPhysicsNode.h"
 #include "../../../Physics/SoldierResponse.h"
@@ -58,12 +60,179 @@
 #if !DEDICATED
 #include "../../Main/SplitStep.h"                              // [CHOSEN, not recovered] docs/split-step.md
 #endif
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+#include "FirstPersonMotion.h"
+#endif
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
+namespace dice { namespace hfe { namespace world { namespace localbody {
+void capture(const void*,float,float,float);
+}}}}
+#endif
 #include "../../../Platform/MsvcRand.h"  // [CHOSEN, not recovered] the client CRT's rand (MSVCR71)
+
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
+#include "../../../Geom/LocomotionGraph.h"
+#if defined(BF2_ANIM_RISE) && BF2_ANIM_RISE || defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#include "../../../Geom/ProneDisplay.h"
+#if defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#include "../../../Animation/BoneAnimation/LayerRuntime.h"
+#endif
+#endif
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK
+#include "../../../Geom/GroundPose.h"
+#if defined(BF2_ANIM_STRIDE) && BF2_ANIM_STRIDE
+#include "../../../Animation/BoneAnimation/StrideSource.h"
+#define BF2_STRIDE_SOURCE 1
+#endif
+#include <atomic>
+#include <cstdio>
+#endif
+#include "../../../Scene/Object/PlayerManager.h"
+#include <chrono>
+#include <cstdint>
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#11. No shared ABI fields.
+// Misses (including a different render thread) leave the native palette intact.
+namespace {
+using GraphClock = std::chrono::steady_clock;
+struct Sample { const void* key; unsigned value, serial; GraphClock::time_point stamp; };
+thread_local Sample samples[512][4]{};
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK
+// [CHOSEN, not recovered] Ryan1490/OpenBF2#12. Single local human.
+struct FloorSample {
+    const void* key;
+    dice::hfe::ground::Contact contact[2];
+    dice::hfe::ground::Support support[2];
+    float clearance[2];
+};
+// A renderer can consume on a different thread from simulation. Publish
+// only one local snapshot. All fields are atomic, readers never spin.
+struct LocalDisplay {
+    std::atomic<unsigned> generation{0};
+    std::atomic<const void*> key{nullptr};
+    std::atomic<std::uint64_t> graph{0};
+    std::atomic<long long> ms{0};
+    std::atomic<float> data[8]{};
+    std::atomic<unsigned> surface[2]{};
+    std::atomic<float> frames[8]{};
+    std::atomic<float> ahead[2]{};
+    std::atomic<bool> floorReady{false};
+    static long long timeMs() {
+        return std::chrono::duration_cast<std::chrono::milliseconds>(
+            GraphClock::now().time_since_epoch()).count();
+    }
+    void publish(const void* owner,std::uint64_t state,const FloorSample& floor) {
+        ++generation;
+        key=owner; graph=state; ms=timeMs(); floorReady=floor.key==owner;
+        for (int i=0;i<2;++i) {
+            const auto c=floor.contact[i];
+            data[i*4]=c.height; data[i*4+1]=c.x; data[i*4+2]=c.y; data[i*4+3]=c.z;
+            const auto& s=floor.support[i];
+            ahead[i]=floor.clearance[i];
+            surface[i]=s.id;
+            if (s.id) {
+                frames[i*4]=s.origin.x; frames[i*4+1]=s.origin.y;
+                frames[i*4+2]=s.origin.z; frames[i*4+3]=s.yaw;
+            }
+        }
+        ++generation;
+    }
+    std::uint64_t read(const void* owner,dice::hfe::ground::Contact* out,
+                       dice::hfe::ground::Support* supports=nullptr,float* clearance=nullptr) const {
+        const unsigned seq=generation.load();
+        if (!owner || (seq&1) || key.load()!=owner || timeMs()-ms.load()>100) return 0;
+        const auto value=graph.load();
+        if (out) {
+            if (!floorReady.load()) return 0;
+            for (int i=0;i<2;++i) {
+                out[i]={data[i*4].load(),data[i*4+1].load(),data[i*4+2].load(),data[i*4+3].load()};
+                if (clearance) clearance[i]=ahead[i].load();
+                if (supports) {
+                    supports[i]={};
+                    const unsigned id=surface[i].load();
+                    if (id) supports[i]={id,{frames[i*4].load(),frames[i*4+1].load(),
+                        frames[i*4+2].load()},frames[i*4+3].load()};
+                }
+            }
+        }
+        return seq==generation.load() ? value : 0;
+    }
+};
+LocalDisplay localDisplay;
+#if BF2_STRIDE_SOURCE
+locomotion::stride::Mailbox strideDisplay;
+#endif
+#endif
+Sample* bucket(const void* key)
+{
+    auto k = reinterpret_cast<std::uintptr_t>(key) >> 4;
+    return samples[(k ^ (k >> 9) ^ (k >> 18)) & 511];
+}
+std::uint64_t publishGraph(const void* key, unsigned value)
+{
+    Sample* first = bucket(key);
+    Sample* slot = first;
+    for (auto* s = first; s != first+4; ++s) {
+        if (s->key == key) { slot = s; break; }
+        if (s->stamp < slot->stamp) slot = s;
+    }
+    *slot = {key, value, slot->key == key ? slot->serial+1 : 1, GraphClock::now()};
+    return (std::uint64_t(slot->serial)<<32)|value;
+}
+}
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK
+#if BF2_STRIDE_SOURCE
+// [CHOSEN, not recovered] #9 and #11. Optional preview link. Require
+// the same graph serial as the render pass, including the owner key.
+extern "C" __declspec(dllexport) bool BF2_DisplayStrideV1(const void* key,
+    std::uint64_t stamp,locomotion::stride::Packet* out) {
+    return out && strideDisplay.read(key,stamp,*out);
+}
+#endif
+extern "C" __declspec(dllexport) bool BF2_FootContactsV1(const void* key, dice::hfe::ground::Contact* out)
+{
+    return out && localDisplay.read(key,out)!=0;
+}
+// [CHOSEN, not recovered] #12. Private optional client/renderer snapshot.
+// Keep V1 intact for older preview renderers.
+extern "C" __declspec(dllexport) bool BF2_FootContactsV2(const void* key,
+    dice::hfe::ground::Contact* out,dice::hfe::ground::Support* supports)
+{
+    return out && supports && localDisplay.read(key,out,supports)!=0;
+}
+// [CHOSEN, not recovered] #12. Optional predictive clearance is sampled
+// in the same generation. V1 and V2 keep their original buffer sizes.
+extern "C" __declspec(dllexport) bool BF2_FootContactsV3(const void* key,
+    dice::hfe::ground::Contact* out,dice::hfe::ground::Support* supports,float* clearance)
+{
+    return out && supports && clearance && localDisplay.read(key,out,supports,clearance)!=0;
+}
+#endif
+#if defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+extern "C" __declspec(dllexport) bool BF2_DisplayLayersV1(const void* key,
+    std::uint64_t stamp,dice::hfe::geom::body::Frame* out) {
+    return out && dice::anim::layers::mail(key).read(key,stamp,*out);
+}
+#endif
+extern "C" __declspec(dllexport) std::uint64_t BF2_AnimGraphStateV2(const void* key)
+{
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK
+    if (const auto local=localDisplay.read(key,nullptr)) return local;
+#endif
+    Sample* first = bucket(key);
+    for (auto* s = first; s != first+4; ++s)
+        if (s->key == key && GraphClock::now()-s->stamp < std::chrono::milliseconds(125))
+            return (std::uint64_t(s->serial)<<32) | s->value;
+    return 0;
+}
+#endif
 
 namespace dice {
 namespace hfe {
 extern ClassManager* classManager;
 namespace world {
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_GROUND_IK) && BF2_GROUND_IK
+extern IBase* heightmapCluster;
+#endif
 
 // ELF 0x081B7340: default bone 6 and no secondary bone; only these indices remap.
 void getRagDollBoneIndex(int bone, int& primary, int& secondary)
@@ -545,6 +714,25 @@ void Soldier::updateAnimationSystems(float dt)
         movement.x = 0.0f;
     }
 
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
+    const unsigned graphDirection = locomotion::direction(movement.x, movement.z);
+#endif
+#if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
+    if (!m_characterMode && !m_byte27F[1])
+        localbody::capture(this,movement.x,movement.z,horizontalSpeed);
+#endif
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW) && BF2_ANIM_VIEW
+    // [CHOSEN, not recovered] #19. Before item animation can turn
+    // an idle stance into a synthetic sprint for its own clip selection.
+    if (!m_characterMode && !m_byte27F[1] && firstview::enabled()) {
+        auto& film=firstview::local();
+        film.moving=this;
+        film.in.speed=horizontalSpeed;
+        film.in.side=movement.x;
+        film.in.forward=movement.z;
+        film.in.vertical=speed.y;
+    }
+#endif
     const float verticalSpeed = speed.y;
     movement.y = speed.y;
 
@@ -659,10 +847,206 @@ void Soldier::updateAnimationSystems(float dt)
     }
 
     // Selection is repeated at each shipped call site: callbacks may change character mode.
+#if BF2_STRIDE_SOURCE
+    std::uint64_t strideStamp=0;
+    const void* strideOwner=nullptr;
+#endif
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+    std::uint64_t layerStamp=0;
+    const void* layerOwner=nullptr;
+    anim::IAnimationSystem* layerWeapon=nullptr;
+#endif
     const auto activeSystem = [this]() -> anim::IAnimationSystem*
     {
         return m_characterMode == 0 ? m_animationSystem1P : m_animationSystem3P;
     };
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH
+    if (m_characterMode == 1 && !m_byte27F[1] && m_collisionSkeleton && m_collisionSkeleton->m_transforms) {
+        unsigned value = L::parent(this) || m_ragDoll ? 0 :
+            locomotion::pack(static_cast<unsigned>(m_pose), m_soldierSpeedIndex, horizontalSpeed);
+        if (value) {
+            value |= graphDirection;
+#if defined(BF2_ANIM_RISE) && BF2_ANIM_RISE || defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+            if (geom::body::accepts(m_collisionSkeleton->m_boneTemplates,m_collisionSkeleton->m_boneCount))
+                value |= geom::body::compatible;
+#endif
+            if (playerManager && getOccupingPlayer() && playerManager->getLocalHumanPlayer() == getOccupingPlayer())
+                value |= locomotion::local;
+        }
+#if defined(BF2_GROUND_REPLAY) && BF2_GROUND_REPLAY
+        // Isolated replay test build only, never enabled in the player package.
+        static const void* replayOwner=nullptr;
+        if (!replayOwner && value && m_pose<2) replayOwner=m_collisionSkeleton->m_transforms;
+        if (value && replayOwner==m_collisionSkeleton->m_transforms) value|=locomotion::local;
+#endif
+        const auto publication=publishGraph(m_collisionSkeleton->m_transforms, value);
+        (void)publication;
+#if defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+        if (value&geom::body::compatible) {
+            layerStamp=publication;
+            layerOwner=m_collisionSkeleton->m_transforms;
+        }
+#endif
+#if defined(BF2_GROUND_IK) && BF2_GROUND_IK
+        // [CHOSEN, not recovered] #12. Probe only on the simulation thread,
+        // before pose jobs. Bone matrices are local to the soldier.
+        const auto* bones = m_collisionSkeleton->m_transforms;
+        FloorSample probe{};
+#if BF2_STRIDE_SOURCE
+        // A 3P mod with different accessory bones need not have the 80
+        // bone ground-IK rig. Check the actual lower hierarchy separately.
+        if ((value&locomotion::local) && !m_pose && !m_byte27D &&
+            std::fabs(verticalSpeed)<3.5f && m_collisionSkeleton->m_boneCount!=80 &&
+            locomotion::stride::compatible(m_collisionSkeleton->m_boneTemplates,
+                                            m_collisionSkeleton->m_boneCount)) {
+            strideStamp=publication;
+            strideOwner=bones;
+        }
+#endif
+        unsigned rays=0,hits=0;
+        if ((value & locomotion::local) && m_pose < 2 && !m_byte27D &&
+            std::fabs(verticalSpeed) < 3.5f &&
+            objectManager && heightmapCluster && m_collisionSkeleton->m_boneCount == 80 &&
+            m_collisionSkeleton->m_boneTemplates && (publication>>32) > 2) {
+            bool compatible = true;
+            for (int i=1;i<=10;++i)
+                compatible &= m_collisionSkeleton->m_boneTemplates[i].m_parentIndex == (i==6 ? 0 : i-1);
+            if (compatible) {
+                const Mat4& world = getAbsoluteTransformation();
+                const float floorY = world.m[13]-1.f;
+                static thread_local ground::Predictor path[2]{};
+                static thread_local const void* previousBones=nullptr;
+                static thread_local unsigned previousSerial=0;
+                const unsigned serial=unsigned(publication>>32);
+                if (previousBones!=bones || serial!=previousSerial+1)
+                    path[0]=path[1]=ground::Predictor{};
+                previousBones=bones;
+                previousSerial=serial;
+                JumpTestPredicator filter;
+                const int oldLod=objectManager->getOverrideLineTestLod();
+                objectManager->setOverrideLineTestLod(0);
+                for (int i=0;i<2;++i) {
+                    const auto foot = ground::pos(bones[4+5*i]);
+                    if (!(ground::dot(foot,foot)<3.f && world.m[5]>.98f)) {
+                        path[i]={};
+                        continue;
+                    }
+                    auto axis=ground::sub(ground::pos(bones[5+5*i]),foot);
+                    axis.y=0;
+                    const float n=ground::length(axis);
+                    axis=(n>.025f && n<.35f) ? ground::mul(axis,1/n) : ground::V{0,0,1};
+                    ground::Contact samplesAtFoot[3]{};
+                    IObject* objects[3]{};
+                    const float offsets[3]={-.065f,.035f,.14f};
+                    const auto sample=[&](ground::V position,IObject*& hit) {
+                        const Vec3 from = {position.x,floorY+.32f,position.z};
+                        const Vec3 ray = {0,-.64f,0};
+                        Vec3 point{}, normal{};
+                        int part = 0;
+                        ++rays;
+                        if (objectManager->intersectLine(hit,point,normal,part,from,ray,&filter,
+                                                         true,false,true,false,CID_SoldierTemplate)) {
+                            ++hits;
+                            return ground::localContact(world,point.y,{normal.x,normal.y,normal.z});
+                        }
+                        return ground::Contact{};
+                    };
+                    for (int j=0;j<3;++j)
+                        samplesAtFoot[j]=sample(ground::worldPoint(world,
+                            ground::add(foot,ground::mul(axis,offsets[j]))),objects[j]);
+                    probe.contact[i]=ground::sole(samplesAtFoot[0],samplesAtFoot[1],samplesAtFoot[2],axis);
+                    int chosen=ground::supportIndex(samplesAtFoot[0],samplesAtFoot[1],samplesAtFoot[2]);
+                    if (ground::needsAnkle(samplesAtFoot[0],samplesAtFoot[1],samplesAtFoot[2])) {
+                        IObject* surface=nullptr;
+                        const auto ankle=sample(ground::worldPoint(world,foot),surface);
+                        const auto sameTread=[&](int end) {
+                            if (!ground::confirmsAnkle(ankle,samplesAtFoot[end])) return false;
+                            IObject* const other=objects[end];
+                            return surface==other || (surface && other &&
+                                   getRootParent(surface)==getRootParent(other));
+                        };
+                        // Only the measured ankle height can replace a missing
+                        // midfoot, or a midfoot already over the next riser.
+                        if (sameTread(0) || (!ground::usable(samplesAtFoot[1]) && sameTread(2))) {
+                            probe.contact[i]=ankle;
+                            chosen=1;
+                            objects[1]=surface;
+                            static unsigned edgeReports=0;
+                            if (edgeReports<8) {
+                                ++edgeReports;
+                                std::fprintf(stderr,"BF2_FOOT_ANKLE foot=%d mid=%d y=%.4f\n",
+                                    i,int(ground::usable(samplesAtFoot[1])),ankle.height);
+                            }
+                        }
+                    }
+                    // Track the vehicle carrying the chosen tread, not an
+                    // unrelated object hit by the toe or a passing soldier.
+                    if (chosen>=0 && objects[chosen]) {
+                        const auto* carrier=getRootParent(objects[chosen]);
+                        if (carrier && carrier->getTemplate() &&
+                            carrier->getTemplate()->getClassID()==CID_PlayerControlObjectTemplate) {
+                            const auto& frame=carrier->getAbsoluteTransformation();
+                            const unsigned id=carrier->getObjectId();
+                            probe.support[i]={id ? id : ~0u,ground::pos(frame),
+                                std::atan2(frame.m[8],frame.m[10])};
+                        }
+                    }
+                    // Prediction is for fixed treads only. A vehicle passing
+                    // under a boot must not become an imaginary stair.
+                    ground::V predicted{};
+                    if (path[i].advance(ground::worldPoint(world,foot),dt,predicted) &&
+                        !probe.support[i].id && ground::usable(probe.contact[i])) {
+                        IObject* other=nullptr;
+                        const auto future=sample(predicted,other);
+                        const auto* carrier=other ? getRootParent(other) : nullptr;
+                        if (!carrier || !carrier->getTemplate() ||
+                            carrier->getTemplate()->getClassID()!=CID_PlayerControlObjectTemplate)
+                            probe.clearance[i]=ground::anticipation(probe.contact[i],future);
+                    }
+                }
+                objectManager->setOverrideLineTestLod(oldLod);
+                probe.key = bones;
+            }
+        }
+        if (value & locomotion::local) {
+            localDisplay.publish(bones,publication,probe);
+#if BF2_STRIDE_SOURCE
+            if (!m_pose && probe.key==bones && !probe.support[0].id && !probe.support[1].id &&
+                (ground::usable(probe.contact[0]) || ground::usable(probe.contact[1]))) {
+                strideStamp=publication;
+                strideOwner=bones;
+            }
+#endif
+            static unsigned previews=0;
+            if ((probe.clearance[0]>0 || probe.clearance[1]>0) && previews<8) {
+                ++previews;
+                std::fprintf(stderr,"BF2_STAIR_PREVIEW rays=%u clearance=%.3f/%.3f\n",
+                    rays,probe.clearance[0],probe.clearance[1]);
+            }
+            static unsigned previousVehicle=0;
+            const unsigned vehicle=(probe.support[0].id?1u:0u)|(probe.support[1].id?2u:0u);
+            if (previousVehicle!=vehicle) {
+                static unsigned notices=0;
+                previousVehicle=vehicle;
+                if (notices<16) {
+                    ++notices;
+                    std::fprintf(stderr,"BF2_FOOT_VEHICLE mask=%u col=0 heights=%.3f/%.3f\n",
+                        vehicle,probe.contact[0].height,probe.contact[1].height);
+                }
+            }
+            static unsigned seen=0;
+            const unsigned bit=1u<<hits;
+            if (!(seen&bit)) {
+                seen|=bit;
+                std::fprintf(stderr,"BF2_FOOT_SAMPLE col=0 bones=%d rays=%u hits=%u y=%.3f/%.3f pose=%d air=%d\n",
+                    m_collisionSkeleton->m_boneCount,rays,hits,probe.contact[0].height,probe.contact[1].height,
+                    int(m_pose),int(m_byte27D));
+                std::fflush(stderr);
+            }
+        } else if (localDisplay.key.load()==bones) localDisplay.publish(bones,0,probe);
+#endif
+    }
+#endif
     activeSystem()->setTriggerMovement(movementDt, movement, horizontalSpeed, rotation);   // +0x3C
     activeSystem()->setTriggerPose(static_cast<unsigned int>(m_pose));                     // +0x2C
 
@@ -684,6 +1068,13 @@ void Soldier::updateAnimationSystems(float dt)
                 else
                     itemSystem->setTriggerMovement(movementDt, Vec3::getZero(), 0.0f, Vec3::getZero());
                 itemSystem->update(item, dt);                                // +0x10
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+                layerWeapon=itemSystem;
+#endif
+#if BF2_STRIDE_SOURCE
+                if (anim::stride_source::scripted && strideStamp)
+                    anim::StrideBinding::reportItem(*itemSystem,unsigned(strideStamp>>32),horizontalSpeed);
+#endif
             }
         }
     }
@@ -732,6 +1123,53 @@ void Soldier::updateAnimationSystems(float dt)
     }
 
     activeSystem()->update(this, dt);                                        // +0x10
+#if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_GRAPH) && BF2_ANIM_GRAPH && defined(BF2_ANIM_LAYERS) && BF2_ANIM_LAYERS
+#if BF2_LOCAL_RADIO
+    // [CHOSEN, not recovered] #19. The collision pass can temporarily
+    // switch mode. Only advance on the real local animation update.
+    if (!m_characterMode && !m_byte27F[1] && unified::requested() && hybrid::enabled() &&
+        gameLogic && gameLogic->isServer() && playerManager && getOccupingPlayer() &&
+        getOccupingPlayer()==playerManager->getLocalHumanPlayer()) {
+        auto& state=anim::layers::lookup(this);
+        auto& gesture=state.gesture;
+        state.serial=0; // the next 3P publication starts a new serial range
+        if (gesture.code) {
+            if (!item || item!=state.item || item!=getItem(m_activeItemIndex) ||
+                L::flags(item)&1u || L::parent(this) || m_isManDown || m_isSwimming ||
+                m_isSkyDiving || m_ladderId || m_ziplineId || m_grapplingHookId ||
+                getOccupingPlayer()->getVehicle()!=static_cast<IObject*>(this)) gesture={};
+            else {
+                auto* held=static_cast<IWeaponObject*>(item->queryInterface(IID_IWeaponObject));
+                const auto gear=anim::VisualBinding::equipmentPose(layerWeapon);
+                gesture.advance(dt,state.hurt || !held || held->isFiring() ||
+                    held->isReloading() || held->getZoom() || getIsSprinting() ||
+                    m_pose==2 || gear.phase==1 || gear.phase==3);
+            }
+        }
+        state.hurt=false;
+    }
+#endif
+    if (layerStamp && m_characterMode==1 && m_collisionSkeleton &&
+        m_collisionSkeleton->m_transforms==layerOwner && activeSystem()) {
+        auto* held=item && !(L::flags(item)&1u)
+            ?static_cast<IWeaponObject*>(item->queryInterface(IID_IWeaponObject)):nullptr;
+        anim::layers::update({this,item,layerOwner,layerStamp,dt,horizontalSpeed,
+            held && held->isFiring(),held && held->getZoom(),held && held->isReloading(),
+            activeSystem(),layerWeapon});
+    }
+#endif
+#if BF2_STRIDE_SOURCE
+    // [CHOSEN, not recovered] #11. Read the updated native clock only.
+    // No second player, event traversal or callback through the renderer.
+    if (strideStamp && m_characterMode==1 && !m_pose && !m_ragDoll && !m_byte27D &&
+        m_collisionSkeleton && m_collisionSkeleton->m_transforms==strideOwner && activeSystem()) {
+        static thread_local locomotion::stride::Clock clock{};
+        locomotion::stride::Packet packet;
+        if (anim::stride_source::evaluate(*activeSystem(),strideOwner,strideStamp,
+                                         horizontalSpeed,dt,clock,packet))
+            strideDisplay.publish(strideOwner,strideStamp,packet);
+    }
+#endif
 }
 
 // Evaluates soldier, item and vehicle animation layers onto the active skeleton over dt.
@@ -868,6 +1306,24 @@ void Soldier::publishItemBones(anim::Skeleton* skeleton, void* geometry, IObject
             const int base = boneBase[m_characterMode];
             const Mat4* const bone = (base < 0) ? &Mat4::getIdentity()
                                                 : &skeleton->m_transforms[base];
+#if BF2_STRIDE_SOURCE
+            // [TEMP] #11. Log the native local pose before publication.
+            // Restrict ordinal diagnostics to the known hand attachment.
+            if (anim::stride_source::scripted && m_characterMode==1 &&
+                skeleton->m_boneCount==80 && skeleton->m_boneTemplates &&
+                skeleton->m_boneTemplates[64].m_parentIndex==34) {
+                const auto stamp=localDisplay.read(skeleton->m_transforms,nullptr);
+                const auto serial=unsigned(stamp>>32);
+                if (stamp && serial<=4500 && serial%3==0) {
+                    const auto* pose=skeleton->m_transforms;
+                    std::fprintf(stderr,"BF2_ITEM_POSE serial=%u speed=%u pose=%u sprint=%d pos=%.4f,%.4f yaw=%.4f,%.4f hip=%.4f,%.4f,%.4f hand=%.4f,%.4f,%.4f gun=%.4f,%.4f,%.4f axis=%.4f,%.4f,%.4f\n",
+                        serial,(unsigned(stamp)>>5)&16383u,unsigned(stamp)&3u,int(getIsSprinting()),
+                        soldierTransform->m[12],soldierTransform->m[14],soldierTransform->m[8],soldierTransform->m[10],
+                        pose[0].m[12],pose[0].m[13],pose[0].m[14],pose[34].m[12],pose[34].m[13],pose[34].m[14],
+                        bone->m[12],bone->m[13],bone->m[14],bone->m[8],bone->m[9],bone->m[10]);
+                }
+            }
+#endif
             item->setRelativeTransformation(*bone);                           // slot 59 +0xEC
             item->getAbsoluteTransformation();                                // slot 33 forces the
                                                                               // recompute; discarded
@@ -1183,8 +1639,16 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
         if (void* const geometry = L::geometry(this))
         {
             // Transform only bones used by the soldier, kit, and active weapon.
-            std::vector<int> usedBones;
+            dice::anim::UsedBoneBuffer buffer;
+            auto& usedBones = buffer.bones;
+#if BF2_ANIM_MEMORY_ENABLED
+            const auto priorCapacity = usedBones.capacity();
+#endif
             usedBones.reserve(static_cast<std::size_t>(skeleton->m_boneCount));   // Skeleton +0x14
+            BF2_ANIM_RECORD(UsedBones, 1, usedBones.capacity() != priorCapacity,
+                            priorCapacity && usedBones.capacity() != priorCapacity,
+                            usedBones.capacity() != priorCapacity ? usedBones.capacity() * sizeof(int) : 0,
+                            usedBones.capacity());
 
             geometryGatherUsedBones(geometry, &usedBones);                        // +0x5C PE +0x58
 
@@ -1222,6 +1686,7 @@ void Soldier::updateThirdPersonAnimations(float dt, bool updateGeometry)
             if (!posebatch::defer(this, skeleton, root, usedBones))
 #endif
             skeleton->transformUsedBones(&root, usedBones);
+            BF2_ANIM_RECORD(UsedBones, 0, 0, buffer.releasesStorage(), 0, usedBones.capacity());
         }
         else
         {
