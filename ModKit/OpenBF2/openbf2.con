@@ -2,6 +2,9 @@ rem openbf2.con: which of the functions of OpenBF2 this mod has. It stands in th
 rem A line that is not there: the function is not there either, and the game is as it was in 2005. A 0: it is there and off, and who makes a match can turn it on.
 rem A level can say the same lines in its Init.con, for itself alone. "openbf2.functions" on the console tells what counts now.
 
+rem The local mix. Sound.con can turn it off or adjust individual parts.
+openbf2.audio.mix 1
+
 rem ---- Pages in place of the menus of the mod
 rem our main menu, options, loading screen, pause and end of a round, in place of those of the mod
 openbf2.pages.menu 1

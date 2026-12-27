@@ -36,6 +36,7 @@
 #include "../../Game/IModInfo.h"
 #include "../../Game/MapPictures.h"
 #include "../../Game/Functions/FunctionEngine.h"
+#include "../../Sound/SoundPolicy.h"
 #include "../../Game/GameClient/ViewField.h"
 #include "../../Game/Pages/PageContents.h"
 #include "../../Game/Pages/PagesEngine.h"
@@ -740,6 +741,10 @@ public:
         {
             const graphics::Setting& one = graphics::setting(i);
             const std::string group = one.group;
+            // [CHOSEN, not recovered] #15. Saved values stay in the profile.
+            if (group == "volume" && !soundpolicy::session().active &&
+                (!std::strcmp(one.name, "sound.spotted") || !std::strcmp(one.name, "sound.spottedRepeat")))
+                continue;
             if (!onTab(tab, group, one.name) || !player::offers(group) || !graphics::available(i) || (group == "bots" && !bots::isShown()))
                 continue;
             modernmenu::SettingRow row;

@@ -45,6 +45,10 @@
 #include "../IO/Stream/IStream.h"
 #include "../Physics/IPhysicsNode.h"
 #include "../Game/Kits/CameraSound.h"
+#include "../Game/Common/OpenBF2Channel.h"
+#include "../Game/Functions/FunctionEngine.h"
+#include "../Game/IGameLogic.h"
+#include "SoundPolicy.h"
 #include "../Physics/HeightmapCluster.h"
 #include "../Scene/Object/WindManager.h"
 #include "../Scene/Object/ObjectManager.h"
@@ -233,6 +237,27 @@ bool s_cover = false, s_havePosition = false;
 Vec3 s_lastPosition;
 std::uintptr_t s_lastOwner = 0;
 
+// [CHOSEN, not recovered] #15, #16, #21. Only the effective value reaches
+// the mixer. Keep the mod's request while waiting for the server.
+void syncSoundMix(ISoundEngine* e, bool newLevel = false)
+{
+    auto& session = soundpolicy::session();
+    const bool guest = gameLogic && !gameLogic->isServer();
+    const bool welcome = guest && openbf2_channel::clientServerProtocolVersion() != 0;
+    const bool declared = functions::has(functions::AudioMix);
+    if (!session.update(declared, functions::on(functions::AudioMix), guest, welcome, newLevel))
+        return;
+    e->setProperty("sound-rework", session.active ? 1.0f : 0.0f);
+    s_havePosition = s_cover = false;
+    s_room = acoustics::Room();
+    e->setProperty("facade-return", 0);
+    e->setProperty("facade-axis", 0);
+    e->setProperty("facade-diagonal", 0);
+    if (std::getenv("BF2_AUDIO_TRACE"))
+        std::fprintf(stderr, "[AUDIO] mix declared=%d request=%d guest=%d welcome=%d active=%d level=%d\n",
+                     int(declared), session.request, int(guest), int(welcome), int(session.active), int(newLevel));
+}
+
 void updateAcousticSpace(ISoundEngine* e, const Vec3& p, world::IObject* ignore)
 {
     s_budget.begin();
@@ -373,6 +398,8 @@ void BfSound::init()
     engine()->setSoundTrace(this);
     engine()->setProfilerClient(profilerClient);
     engine()->setListenerReverb(0.0f);
+    soundpolicy::session() = soundpolicy::Session();
+    syncSoundMix(engine());
     engine()->setProperty("soundfile-use-usagerefcount", 1.0f);
     if (*s_optLateLoading)
         engine()->setInteractiveMode(true);
@@ -429,6 +456,7 @@ void BfSound::update(int steps)
         g_system->restoreFPUExceptions();
         return;
     }
+    syncSoundMix(engine());
     // [CHOSEN, not recovered] Held back once at most; a step that finds one waiting runs both.
     if (s_listenerIsCamera && !m_forceUpdate && !s_heldSteps
         && engine()->getProperty("sound-rework") > 0.0f && engine()->getProperty("spread-load") > 0.0f)
@@ -569,6 +597,7 @@ void BfSound::update(int steps, const Mat4& listener, const Vec3& velocity, bool
     if (steps > 0 || m_forceUpdate)
     {
         ISoundEngine* e = engine();
+        syncSoundMix(e);
         const bool local = e->getProperty("sound-rework") >= 0.5f &&
                            e->getProperty("local-ambience") > 0.0f && !e->getInteractiveMode();
         const Vec3* translation = reinterpret_cast<const Vec3*>(&listener.m[12]);
@@ -911,6 +940,11 @@ void* BfSound::getTriggerList() { return 0; }
 // BF2.exe 0x007DE3B0
 void BfSound::setProperty(const std::string& name, float value)
 {
+    if (name == "sound-rework") {
+        soundpolicy::session().request = std::isfinite(value) && value >= 0.5f ? 1 : 0;
+        syncSoundMix(engine());
+        return;
+    }
     if (setSoundRule(name, value))                  // [CHOSEN, not recovered] sound rework
         return;
     engine()->setProperty(name.c_str(), value);
@@ -1187,6 +1221,9 @@ void BfSound::handleEvent(EventCategory category, unsigned int id, EventNode* /*
         return;
     if (id == 3)                                    // CEPostLoad
     {
+        s_heldSteps = 0;
+        s_listenerIsCamera = s_heldThisFrame = false;
+        syncSoundMix(engine(), true);
         loadGameSounds();
         // BF2.exe 0x007E037B: AudioTweak uses Console's shared output object at 0x00A02FF0.
         std::string& out = io::Console::ignoredString_;

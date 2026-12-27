@@ -3,6 +3,9 @@
 // stay aligned with speech texts. Dedicated servers retain the registry through the null sound engine.
 
 #include "VoiceMessages.h"
+#if !DEDICATED
+#include "../../Sound/SoundPolicy.h"
+#endif
 #include "../../Core/GameLogs.h"
 #include "../../Core/StringUtil.h"      // getLowerCase - addHelpMessage's key
 #include "../../Sound/BfSound.h"        // g_bfSound - engine() (+0x28) for the quality test
@@ -52,11 +55,12 @@ struct VoiceMessages::RadioState {
     struct Gain : ISoundEvaluator {
         bool repeated = false;
         float getValue(float volume, int) override {
-            return volume * radio_mix::levels().factor(repeated, radio_mix::now());
+            return soundpolicy::session().active ? volume * radio_mix::levels().factor(repeated, radio_mix::now()) : volume;
         }
     } gains[2];
     ISound* slots[2][3] = {}; // per class: team 1, team 2, filter
     radio_mix::History history;
+    unsigned sessionId = 0;
     unsigned revision = 0;
     bool spotted[256] = {};
 
@@ -78,6 +82,12 @@ struct VoiceMessages::RadioState {
     // -1 is the original volume and original handle. The server never allocates this state.
     int route(const std::map<std::string,int>& messages, int message, radio_mix::Source src,
               bool record = true) {
+        const auto& policy = soundpolicy::session();
+        if (!policy.active) return -1;
+        if (sessionId != policy.revision) {
+            history = radio_mix::History();
+            sessionId = policy.revision;
+        }
         history.syncTeam(src.listener);
         if (revision != radio_mix::definitions().revision) index(messages);
         if (static_cast<unsigned>(message) >= 256 || !spotted[message]) return -1;
