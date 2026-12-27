@@ -324,6 +324,9 @@ struct CardRing                             // around a place on the map: what i
     int    seconds = 0;
     std::string what;                       // of one that jams: "map", "lock", "both", "cover", "decoys"; of a drone: "cone", "pulse", "steady", else it goes round
     double turn = 0.0;                      // of a cone: degrees from the top, clockwise
+    std::string look, colour;               // of what jams or looks, as its mod has it: ObjectTemplate.asset.look; empty: as the pages do
+    int    frames = 1;                      // of a picture
+    double rate = 12.0;
     int    zone = 0;                        // whose beam it is: Game::beamAt. 0: none goes round
     int    squad = 0;                       // that it goes along with, or that comes down there
     int    room = 0;                        // "land": how many can still come

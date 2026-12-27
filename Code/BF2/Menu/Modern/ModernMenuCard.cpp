@@ -188,6 +188,16 @@ void Card::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("wide", &ShownRing::wide);
         one.RegisterMember("high", &ShownRing::high);
         one.RegisterMember("label", &ShownRing::label);
+        one.RegisterMember("look", &ShownRing::look);
+        one.RegisterMember("uv", &ShownRing::uv);
+        one.RegisterMember("ground", &ShownRing::ground);
+        one.RegisterMember("tint", &ShownRing::tint);
+        one.RegisterMember("sign", &ShownRing::sign);
+        one.RegisterMember("kind", &ShownRing::kind);
+        one.RegisterMember("share", &ShownRing::share);
+        one.RegisterMember("frames", &ShownRing::frames);
+        one.RegisterMember("rate", &ShownRing::rate);
+        one.RegisterMember("found", &ShownRing::found);
         one.RegisterMember("limit", &ShownRing::limit);
         one.RegisterMember("jam", &ShownRing::jam);
         one.RegisterMember("foe", &ShownRing::foe);
@@ -1808,6 +1818,39 @@ void Card::rings(const std::vector<CardRing>& rings)
             one.steady = one.drone && ring.what == "steady";
             if (!one.limit && !one.radar && !one.goal && !one.asked && !one.here)
                 one.icon = image(std::string("images/order_") + (one.foe ? "jam" : one.fire ? "artillery" : ring.tone) + ".png", "contain");
+            one.tint = one.radar ? "#5dffb080" : "#5dffb0";
+            if (one.jam || one.foe || one.drone)
+            {
+                // How it looks is the mod's to say, in the file of that asset: docs/command-assets.md, "How it looks". Else the pages have something for each.
+                const std::string who = one.foe ? "map.jammer.enemy" : one.jam ? "map.jammer.own" : "map.drone";
+                const std::string look = ring.look.empty() ? contents().word(who) : ring.look;
+                one.look = look == "rings" || (one.drone && look == "beam" && ring.colour.empty()) ? std::string() : look;
+                one.tint = ring.colour.empty() ? contents().word(who + ".colour") : ring.colour;
+                one.frames = ring.frames;
+                one.rate = ring.rate;
+                Traced_& before = m_jams[ring.tone + ring.key];
+                if (std::fabs(before.metres - ring.metres) > 1.0)
+                {
+                    before.closed = before.closed || (before.metres > ring.metres && before.metres > 0.0);
+                    before.metres = ring.metres;
+                    before.since = m_clock;
+                }
+                before.seconds = std::max(before.seconds, static_cast<double>(ring.seconds));
+                one.found = one.foe && !one.look.empty() && before.closed && m_clock - before.since > 2.0;       // its circle has closed in on it
+                if ((one.jam || (one.drone && look != "beam")) && before.seconds > 0.0)
+                    one.share = ring.seconds / before.seconds;
+                char text[80];
+                std::snprintf(text, sizeof text, "%d:%02d", ring.seconds / 60, ring.seconds % 60);
+                one.sign = one.foe ? (one.found ? "" : "?") : ring.seconds > 0 ? text : "";
+                one.kind = one.jam && !ring.what.empty() ? m_text("jam." + ring.what) : std::string();
+                if (look == "glitch" && m_card->zoom > 0.0)
+                {
+                    const double half = ring.metres / m_card->metres;
+                    std::snprintf(text, sizeof text, "%.5f %.5f %.5f", (m_card->across(ring.x) - half - m_card->left) / m_card->zoom, (m_card->down(ring.z) - half - m_card->top) / m_card->zoom, 2.0 * half / m_card->zoom);
+                    one.uv = text;
+                    one.ground = m_card->ground;
+                }
+            }
             now.push_back(one);
             gone.push_back(-1.0);
             Glide place;
@@ -1843,6 +1886,7 @@ void Card::rings(const std::vector<CardRing>& rings)
     bool same = now.size() == m_rings.size();
     for (std::size_t i = 0; same && i < now.size(); ++i)
         same = now[i].wide == m_rings[i].wide && now[i].label == m_rings[i].label && now[i].tone == m_rings[i].tone && now[i].gone == m_rings[i].gone
+            && now[i].look == m_rings[i].look && now[i].tint == m_rings[i].tint && now[i].uv == m_rings[i].uv && now[i].sign == m_rings[i].sign && now[i].found == m_rings[i].found
             && now[i].cone == m_rings[i].cone && now[i].pulse == m_rings[i].pulse && now[i].steady == m_rings[i].steady;
     if (same)
         return;

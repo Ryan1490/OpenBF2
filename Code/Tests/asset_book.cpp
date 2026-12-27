@@ -109,7 +109,7 @@ void dials()
         const AssetSheet drone = *plain.find("drone");
         const std::vector<int> none;
         check(near(valueOf(his, none, "shells", 24.0f), 24) && near(reloadOf(his, none, 60.0f), 60) && near(valueOf(drone, none, "duration", 35.0f), 35)
-              && near(valueOf(drone, none, "radius", 100.0f), 100) && near(reloadOf(drone, none, 60.0f), 60) && wordOf(drone, none, "mode", "") == "sweep", "as it stands it is the original");
+              && near(valueOf(drone, none, "radius", 100.0f), 100) && near(reloadOf(drone, none, 60.0f), 45) && wordOf(drone, none, "mode", "") == "sweep", "as it stands it is the original, but for a drone that is ready sooner");
         his.dials[0].own = 20.0f;               // the engine knows how many its guns have: AssetEngine
         const int forty = placeOf(his.dials[0], 40.0f), narrow = placeOf(his.dials[1], 25.0f);
         check(near(valueOf(his, { forty }, "shells", 20.0f), 40) && near(costAt(his.dials[0], forty), 1.85f) && near(costAt(his.dials[0], -1), 1.0f) && near(costAt(his.dials[0], 0), 0.4f)
@@ -130,7 +130,7 @@ void dials()
         // Along a way: Route.h
         check(canRoute(drone) && !canRoute(his) && !canRoute(*plain.find("scan")) && wordOf(drone, none, "path", "") == "still", "a drone can fly along a way, and stays where it is until somebody says so");
         const std::vector<int> about = { 0, 2 };
-        check(drone.dials[1].name == "path" && wordOf(drone, about, "path", "") == "back" && near(reloadOf(drone, about, 60.0f), 78.0f) && near(reloadOf(drone, stillOf(drone, about), 60.0f), 60.0f)
+        check(drone.dials[1].name == "path" && wordOf(drone, about, "path", "") == "back" && near(reloadOf(drone, about, 60.0f), 58.5f) && near(reloadOf(drone, stillOf(drone, about), 60.0f), 45.0f)
               && stillOf(drone, about)[0] == 0 && stillOf(drone, none).size() == 2, "it costs something, and nothing without a way");
         check(stillOf(his, { 4 }) == std::vector<int>(1, 4), "what has no such dial stands as it did");
         plain.read("ObjectTemplate.active UAVControlObject\nObjectTemplate.asset.noChoice path\nObjectTemplate.asset.speed 35\n", "map.con");
@@ -509,7 +509,7 @@ void menAndShips()
     check(of(ours, "artillery").dials.size() == 3 && of(ours, "drone").dials.size() == 5 && of(ours, "scan").dials.size() == 1 && of(ours, "crate").dials.size() == 1
               && of(ours, "vehicle").dials.size() == 1 && of(ours, "paradropcontrolobject").dials.size() == 4, "each of them has some");
     for (const char* const id : { "artillery", "drone", "scan", "crate", "vehicle" })
-        check(near(reloadOf(of(ours, id), stands, 100.0f, 0.0f, 1.0f), 100.0f), "where they stand at first, it is the original");
+        check(near(reloadOf(of(ours, id), stands, 100.0f, 0.0f, 1.0f), std::string(id) == "drone" ? 45.0f : 100.0f), "where they stand at first, it is the original");
     check(near(valueOf(of(ours, "crate"), stands, "count", 1.0f), 1.0f) && near(valueOf(of(ours, "crate"), { 2 }, "count", 1.0f), 3.0f) && near(reloadOf(of(ours, "crate"), { 2 }, 60.0f, 0.0f, 1.0f), 168.0f), "three crates take longer");
     check(near(valueOf(of(ours, "vehicle"), { 1 }, "count", 1.0f), 2.0f) && near(valueOf(of(ours, "scan"), { placeOf(of(ours, "scan").dials[0], 16.0f) }, "duration", 10.0f), 16.0f), "two vehicles; a long scan");
     const AssetSheet& down = of(ours, "paradropcontrolobject");
@@ -588,6 +588,21 @@ void menAndShips()
     check(std::sqrt(fast.vx * fast.vx + fast.vy * fast.vy + fast.vz * fast.vz) >= 200.0f, "and no slower than the engine of a missile makes it");
 }
 
+void looks()
+{
+    AssetBook book = game();
+    book.read("ObjectTemplate.create RemoteControlledObject myjammer\nObjectTemplate.rcType RCJammer\nObjectTemplate.asset.effect map\nObjectTemplate.asset.look snow Dead\nObjectTemplate.asset.lookColor #B28CFF 255/80/72\n"
+              "ObjectTemplate.activeSafe RemoteControlledObject UAVControlObject\nObjectTemplate.asset.look images/My_Drone.png\nObjectTemplate.asset.lookFrames 8 20\n", "a.tweak");
+    check(book.finish().empty(), "the lines of a look are known");
+    const AssetSheet* const jammer = book.find("myjammer") ? book.find("myjammer") : book.find("MyJammer");
+    check(jammer && lookOf(*jammer, false) == "snow,#b28cff,1,12" && lookOf(*jammer, true) == "dead,#ff5048,1,12", "one look for its side and one for the other");
+    check(lookOf(book.all()[AssetDrone], false) == "images/My_Drone.png,-,8,20" && lookOf(book.all()[AssetDrone], true).empty(), "a picture of the mod for the drone");
+    AssetBook bad = game();
+    bad.read("ObjectTemplate.activeSafe RemoteControlledObject UAVControlObject\nObjectTemplate.asset.look fog\nObjectTemplate.asset.look ../secret.png\nObjectTemplate.asset.look a|b.png\n"
+             "ObjectTemplate.asset.lookColor green\nObjectTemplate.asset.lookColor 1/2/300\nObjectTemplate.asset.lookFrames 0\nObjectTemplate.asset.lookFrames 4 900\n", "b.con");
+    check(bad.finish().size() == 7 && lookOf(bad.all()[AssetDrone], false).empty(), "what makes no sense changes nothing, and is said");
+}
+
 } // anonymous namespace
 
 int main(int count, char** words)
@@ -607,6 +622,7 @@ int main(int count, char** words)
     judged();
     falling();
     flying();
+    looks();
     std::printf(s_failed ? "asset book: %d check(s) failed\n" : "asset book: all checks passed\n", s_failed);
     return s_failed ? 1 : 0;
 }

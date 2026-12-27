@@ -283,6 +283,13 @@ pageBuilder.addToList map.choices hatching
 pageBuilder.addToList map.choices grid
 pageBuilder.addToList map.choices inset
 rem the colours of the maps, those of the map of the game: his side, his own squad, the enemy, a vehicle that nobody has, and what is asked for or comes from above
+rem The circles of what jams, of his own side and of the enemy, and of the drone, where the asset itself says nothing (ObjectTemplate.asset.look): snow, waves, glitch, dead, beam or rings
+pageBuilder.setValue map.jammer.own snow
+pageBuilder.setValue map.jammer.own.colour #b28cff
+pageBuilder.setValue map.jammer.enemy snow
+pageBuilder.setValue map.jammer.enemy.colour #ff5048
+pageBuilder.setValue map.drone beam
+pageBuilder.setValue map.drone.colour #5dffb0
 rem A colour for each squad, the first one for squad 1 and so on; side: all have that of their side, as in the original game
 pageBuilder.setList squads.colours side
 pageBuilder.setValue map.ally #418de3

@@ -70,6 +70,44 @@ const Choice kChoices[] = {
     { "who",     &AssetSheet::who,     kMen,        "squad or team" },
     { "gunner",  &AssetSheet::gunner,  kShip,       "commander, auto or none" },
 };
+std::string lower(std::string text);
+
+// What a client may be told to draw. A picture is a path in Menu/Pages of its mod: no way out of there, and nothing that the message is written with.
+bool isLook(const std::string& word, std::string& read)
+{
+    static const char* const kLookWords[] = { "snow", "waves", "glitch", "dead", "beam", "rings" };
+    read = lower(word);
+    for (const char* const one : kLookWords)
+        if (read == one)
+            return true;
+    read = word;
+    if (word.size() > 80 || word.find('.') == std::string::npos || word.find("..") != std::string::npos || word[0] == '/' || word[0] == '.')
+        return false;
+    for (const char one : word)
+        if (!((one >= 'a' && one <= 'z') || (one >= 'A' && one <= 'Z') || (one >= '0' && one <= '9') || one == '_' || one == '-' || one == '.' || one == '/'))
+            return false;
+    return true;
+}
+bool isColour(const std::string& word, std::string& read)
+{
+    static const char kDigits[] = "0123456789abcdef";
+    read = lower(word);
+    if (read.size() == 7 && read[0] == '#' && read.find_first_not_of(kDigits, 1) == std::string::npos)
+        return true;
+    int part[3] = { -1, -1, -1 };
+    char rest = 0;
+    if (std::sscanf(word.c_str(), "%d/%d/%d%c", &part[0], &part[1], &part[2], &rest) != 3)
+        return false;
+    read = "#";
+    for (const int one : part)
+    {
+        if (one < 0 || one > 255)
+            return false;
+        read += kDigits[one / 16];
+        read += kDigits[one % 16];
+    }
+    return true;
+}
 bool isChoice(const std::string& of, const std::string& word)
 {
     return of == "effect" ? jam::effectOf(word) != 0 : of == "targets" ? jam::whoOf(word) != 0
@@ -336,7 +374,7 @@ const std::vector<std::string>& AssetBook::lines()
 {
     static const std::vector<std::string> all = { "enabled", "name", "hint", "icon", "post", "from", "group", "team", "order", "minPlayers", "reloadTime", "first", "charges", "choice", "range",
         "noChoice", "start", "radius", "duration", "follow", "path", "speed", "mode", "targets", "share", "measure", "radar", "effect", "burn", "top", "projectile", "shells", "rhythm", "delay",
-        "angle", "height", "safe", "object", "count", "life", "who", "places", "clear", "glide", "orbit", "gun", "noGun", "gunner", "health", "body" };
+        "angle", "height", "safe", "object", "count", "life", "who", "places", "clear", "glide", "orbit", "gun", "noGun", "gunner", "health", "body", "look", "lookColor", "lookFrames" };
     return all;
 }
 
@@ -423,7 +461,36 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
                 sheet.*one.field = all;
             return why.empty();
         }
-    if (what == "group")
+    if (what == "look" || what == "lookcolor" || what == "lookframes")
+    {
+        if (!(kFlies & of(sheet.kind)))
+            why = "it has none" + kind;
+        else if (what == "lookframes")
+        {
+            float frames = 0.0f, rate = 12.0f;
+            if (!number(first, frames) || frames < 1.0f || frames > 64.0f || (words.size() > 2 && (!number(words[2], rate) || rate < 0.0f || rate > 60.0f)))
+                why = "how many frames the picture has side by side (1 to 64), and how many of them a second (0 to 60; 12)";
+            else
+            {
+                sheet.lookFrames = static_cast<int>(frames + 0.5f);
+                sheet.lookRate = rate;
+            }
+        }
+        else
+        {
+            std::string read[2];
+            for (std::size_t i = 1; i < 3 && i < words.size() && why.empty(); ++i)
+                if (what == "look" ? !isLook(words[i], read[i - 1]) : !isColour(words[i], read[i - 1]))
+                    why = what == "look" ? "snow, waves, glitch, dead, beam, rings or a picture like images/my_jam.png, for its side and then for the other one"
+                                         : "a colour, #ff605a or 255/96/90, for its side and then for the other one";
+            if (first.empty())
+                why = "a word for its side, and one for the other one";
+            for (int side = 0; side < 2 && why.empty(); ++side)
+                if (!read[side].empty())
+                    (what == "look" ? sheet.look : sheet.lookColour)[side] = read[side];
+        }
+    }
+    else if (what == "group")
     {
         const std::string name = lower(first);
         if (!isName(name, 16))
@@ -873,6 +940,15 @@ void spread(int number, int all, float radius, unsigned int lot, float& x, float
     const float away = radius * std::sqrt((static_cast<float>(number) + loose) / static_cast<float>(all));
     x = away * std::cos(turn);
     z = away * std::sin(turn);
+}
+
+std::string lookOf(const AssetSheet& sheet, bool other)
+{
+    const int side = other ? 1 : 0;
+    if (sheet.look[side].empty() && sheet.lookColour[side].empty())
+        return std::string();
+    return (sheet.look[side].empty() ? std::string("-") : sheet.look[side]) + "," + (sheet.lookColour[side].empty() ? std::string("-") : sheet.lookColour[side]) + ","
+        + std::to_string(sheet.lookFrames) + "," + shortest(sheet.lookRate);
 }
 
 std::string tellOf(const AssetSheet& sheet)

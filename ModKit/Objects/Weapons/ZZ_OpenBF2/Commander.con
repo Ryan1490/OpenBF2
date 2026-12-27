@@ -12,6 +12,9 @@ rem The drone: how it searches, along which way, how wide, for how long, for who
 ObjectTemplate.activeSafe RemoteControlledObject UAVControlObject
 rem seconds until the next one, for a circle as the mod has it; the dials below make it dearer, about two minutes for 300 metres
 ObjectTemplate.asset.reloadTime 45
+rem its circle on the maps: beam as in the original, or snow, waves, glitch, dead, rings or a picture like images/my_drone.png; the beam always has the colour
+ObjectTemplate.asset.look beam
+ObjectTemplate.asset.lookColor #5dffb0
 ObjectTemplate.asset.follow 1.5
 ObjectTemplate.asset.choice mode sweep x1
 ObjectTemplate.asset.choice mode cone x1

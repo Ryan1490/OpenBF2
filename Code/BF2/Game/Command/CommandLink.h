@@ -111,6 +111,7 @@ struct JamState { bool map = false, lock = false, camera = false; };
 // A jammed place, for who commands, and for the whole side that jams. other: it is the enemy's, and as wide as he is known to be about; left: seconds, -1: not known.
 // mode: how what looks does so, "sweep", "cone", "pulse" or "steady"; heading: of a cone, degrees from north.
 struct ZoneState { int id = 0; bool other = false; int x = 0, z = 0, radius = 0, left = -1; std::string effect; int squad = 0; std::string mode; int heading = 0;
+    std::string look;                       // how its circle is drawn, when the mod says so: lookOf() of AssetBook.h
     std::string end; std::vector<route::Place> way;         // the way that it flies along, and what it does at the end of it (Route.h)
 };
 
@@ -208,6 +209,8 @@ inline std::string write(const State& state)
             out << ' ' << word(one.mode) << ' ' << one.heading;
         if (!one.way.empty())
             out << ' ' << word(one.end) << ' ' << route::write(one.way);
+        if (!one.look.empty())
+            out << " l=" << word(one.look);          // the last one, so that a client that does not know it reads the others as before
         out << '\n';
     }
     for (std::size_t i = 0; i < state.beams.size(); ++i)
@@ -343,13 +346,16 @@ inline bool read(const std::string& text, State& state)
         {
             ZoneState one;
             int* const values[] = {&one.x, &one.z, &one.radius, &one.left};
+            std::size_t told = words.size();
+            if (told > 9 && words[told - 1].compare(0, 2, "l=") == 0)
+                one.look = words[--told].substr(2);
             one.other = words[2] == "other";
             one.effect = words[7] == "-" ? std::string() : words[7];
             if (link::whole(words[1], one.id) && link::wholes(words, 3, values, 4) && link::whole(words[8], one.squad) && one.radius > 0 && next.zones.size() < 8)
             {
-                if (words.size() >= 11 && link::whole(words[10], one.heading))
+                if (told >= 11 && link::whole(words[10], one.heading))
                     one.mode = words[9] == "-" ? std::string() : words[9];
-                if (words.size() >= 13 && route::read(words[12], one.way))
+                if (told >= 13 && route::read(words[12], one.way))
                     one.end = words[11];
                 next.zones.push_back(one);
             }

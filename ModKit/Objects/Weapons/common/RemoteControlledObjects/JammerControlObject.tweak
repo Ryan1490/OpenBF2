@@ -3,6 +3,9 @@ ObjectTemplate.asset.name command.asset.jammer
 ObjectTemplate.asset.hint command.jammer.hint
 ObjectTemplate.asset.post RCUav
 ObjectTemplate.asset.group uav
+rem its circle on the maps, for its side and for the enemy: snow, waves, glitch, dead, beam, rings or a picture like images/my_jam.png
+ObjectTemplate.asset.look snow snow
+ObjectTemplate.asset.lookColor #b28cff #ff5048
 ObjectTemplate.asset.reloadTime 60
 ObjectTemplate.asset.first 60
 ObjectTemplate.asset.follow 1.5

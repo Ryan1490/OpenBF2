@@ -721,6 +721,19 @@ void airNow(std::vector<modernmenu::CardRing>& rings)
         for (const command::route::Place& place : zone.way)
             ring.way.push_back(std::make_pair(place.x, place.z));
         ring.end = zone.end;
+        if (!zone.look.empty())                 // "snow,#b28cff,1,12"
+        {
+            std::istringstream parts(zone.look);
+            std::string look, colour, frames, rate;
+            std::getline(parts, look, ',');
+            std::getline(parts, colour, ',');
+            std::getline(parts, frames, ',');
+            std::getline(parts, rate, ',');
+            ring.look = look == "-" ? std::string() : look;
+            ring.colour = colour == "-" ? std::string() : colour;
+            ring.frames = (std::max)(1, std::atoi(frames.c_str()));
+            ring.rate = std::atof(rate.c_str());
+        }
         rings.push_back(ring);
         goes = goes || (!zone.other && zone.effect == "look" && zone.id == command::kDroneZone);
     }

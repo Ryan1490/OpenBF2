@@ -88,7 +88,7 @@ struct ShownPerson                          // on the page of his squad: where t
 };
 
 // limit: a line alone; foe: what the enemy jams, about there; drone: it looks, and its beam goes round; fire: shells fall there; gone: it fades away
-struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none"; bool limit = false, jam = false, foe = false, drone = false, radar = false, fire = false, land = false, ship = false, goal = false, asked = false, here = false, gone = false, cone = false, pulse = false, steady = false; };
+struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none", look, uv, ground, tint, sign, kind; double share = -1.0, rate = 12.0; int frames = 1; bool found = false, limit = false, jam = false, foe = false, drone = false, radar = false, fire = false, land = false, ship = false, goal = false, asked = false, here = false, gone = false, cone = false, pulse = false, steady = false; };
 
 struct ShownWay { Rml::String path, left, top, label, colour = "#bfe0ff"; int step = 0; bool faint = false, thin = false, lit = false, air = false, never = false, plan = true, marked = false; };      // left, top: of the label, in its middle
 
@@ -256,6 +256,8 @@ private:
     double                         m_toZoom = 1.0, m_toX = 0.0, m_toY = 0.0;       // where it is on the way to
     double                         m_fromX = 0.0, m_fromY = 0.0;
     double                         m_wide = 1.0, m_high = 1.0;     // the plan on the page, in sizes of its shorter side
+    struct Traced_ { double metres = 0.0, since = 0.0, seconds = 0.0; bool closed = false; };     // of what jams: how wide it was, since when, and the most seconds that it had
+    std::map<std::string, Traced_> m_jams;
     double                         m_framed[3] = { 0.0, 0.0, 0.0 };        // zoom, left, top as showFlags() has set them
     bool                      m_namesSettled = false;
     Rml::Vector2f             m_namesFor;

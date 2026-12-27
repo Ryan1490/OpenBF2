@@ -4,11 +4,14 @@
 
 #include <RmlUi/Core.h>
 #include <RmlUi/Core/Context.h>
+#include <RmlUi/Core/ElementDocument.h>
 #include <RmlUi/Core/ElementInstancer.h>
 #include <RmlUi/Core/Geometry.h>
 #include <RmlUi/Core/Mesh.h>
 #include <RmlUi/Core/PropertyIdSet.h>
 #include <RmlUi/Core/RenderManager.h>
+#include <RmlUi/Core/SystemInterface.h>
+#include <RmlUi/Core/Texture.h>
 
 #include <algorithm>
 #include <cmath>
@@ -385,10 +388,266 @@ protected:
     }
 };
 
+// What jams a place (docs/command-assets.md, "How it looks"): <jam look="snow" uv="0.1 0.2 0.3" ground="..." share="0.6" found="1"/>, in the colour of the element.
+// look: "snow" crackles, "waves" goes out from the craft in pieces, "glitch" shifts the map in stripes, "dead" puts the map out, and anything with a dot is a picture
+// of the mod, `frames` of them side by side, `rate` a second. uv: where on the picture of the ground its square begins and how wide it is there. share: of its time
+// that is left, below 0 for not known: then it has no edge. found: the craft is there, and not only about there.
+class Jam final : public Rml::Element
+{
+public:
+    explicit Jam(const Rml::String& tag) : Rml::Element(tag) {}
+
+protected:
+    void OnRender() override
+    {
+        const double now = Rml::GetSystemInterface() ? Rml::GetSystemInterface()->GetElapsedTime() : 0.0;
+        const Rml::Vector2f size = GetBox().GetSize(Rml::BoxArea::Content);
+        const Rml::String look = GetAttribute<Rml::String>("look", "");
+        if (!GetRenderManager() || size.x < 4.0f || look.empty())
+            return;
+        const long beat = static_cast<long>(now * (look == "waves" ? 30.0 : 14.0));
+        if (beat != m_beat || size != m_size)
+        {
+            m_beat = beat;
+            m_size = size;
+            build(look, static_cast<float>(std::fmod(now, 3600.0)));
+        }
+        const Rml::Vector2f at = GetAbsoluteOffset(Rml::BoxArea::Content);
+        if (m_hasUnder)
+            m_under.Render(at);
+        if (m_hasPicture)
+            m_picture.Render(at, m_texture);
+        if (m_hasOver)
+            m_over.Render(at);
+        if (GetContext())
+            GetContext()->RequestNextUpdate(0.03);
+    }
+    void OnAttributeChange(const Rml::ElementAttributes& changed) override
+    {
+        Rml::Element::OnAttributeChange(changed);
+        m_beat = -1;
+    }
+
+private:
+    typedef Rml::Vector2f Place;
+
+    Rml::ColourbPremultiplied paint(float red, float green, float blue, float alpha) const
+    {
+        const float much = std::max(0.0f, std::min(1.0f, alpha * m_seen));
+        const auto of = [much](float value) { return static_cast<Rml::byte>(std::max(0.0f, std::min(255.0f, value)) * much + 0.5f); };
+        return Rml::ColourbPremultiplied(of(red), of(green), of(blue), static_cast<Rml::byte>(255.0f * much + 0.5f));
+    }
+    Rml::ColourbPremultiplied own(float alpha) const { return paint(m_colour.red, m_colour.green, m_colour.blue, alpha); }
+
+    static int put(Rml::Mesh& mesh, Place at, Rml::ColourbPremultiplied colour, Place on = Place(0.0f, 0.0f))
+    {
+        Rml::Vertex one;
+        one.position = at;
+        one.colour = colour;
+        one.tex_coord = on;
+        mesh.vertices.push_back(one);
+        return static_cast<int>(mesh.vertices.size()) - 1;
+    }
+    static void face(Rml::Mesh& mesh, int a, int b, int c, int d)
+    {
+        for (const int index : { a, b, c, a, c, d })
+            mesh.indices.push_back(index);
+    }
+    static Place round(float turn) { return Place(std::sin(turn), -std::cos(turn)); }
+    static float chance(int seed)                  // 0 to 1, the same for the same number
+    {
+        const double value = std::sin(seed * 12.9898) * 43758.5453;
+        return static_cast<float>(value - std::floor(value));
+    }
+
+    // Full as far as `inner`, nothing left at `outer`. `on`: what a corner has on the picture.
+    template <class On>
+    void disc(Rml::Mesh& mesh, float inner, float outer, Rml::ColourbPremultiplied colour, const On& on, float torn = 0.0f, float time = 0.0f) const
+    {
+        const int pieces = 72;
+        const int middle = put(mesh, m_middle, colour, on(m_middle));
+        for (int i = 0; i <= pieces; ++i)
+        {
+            const float turn = 6.2831853f * static_cast<float>(i) / pieces;
+            const float edge = 1.0f + torn * (0.055f * std::sin(5.0f * turn + 1.1f * time) + 0.045f * std::sin(9.0f * turn - 1.7f * time) + 0.03f * std::sin(17.0f * turn + 2.3f * time));
+            const Place in = m_middle + round(turn) * (inner * edge), out = m_middle + round(turn) * (outer * edge);
+            put(mesh, in, colour, on(in));
+            put(mesh, out, kNone, on(out));
+            if (!i)
+                continue;
+            const int here = static_cast<int>(mesh.vertices.size()) - 2;
+            for (const int index : { middle, here - 2, here })
+                mesh.indices.push_back(index);
+            face(mesh, here - 2, here - 1, here + 1, here);
+        }
+    }
+    void arc(Rml::Mesh& mesh, float radius, float wide, float from, float to, Rml::ColourbPremultiplied colour, float dash = 0.0f, float gap = 0.0f) const
+    {
+        const float step = dash > 0.0f ? (dash + gap) / radius : to - from, part = dash > 0.0f ? dash / radius : to - from;
+        for (float at = from; at < to - 0.001f; at += std::max(0.01f, step))
+        {
+            const float end = std::min(to, at + part);
+            const int pieces = std::max(1, static_cast<int>(std::ceil((end - at) / 0.09f)));
+            for (int i = 0; i <= pieces; ++i)
+            {
+                const Place out = round(at + (end - at) * static_cast<float>(i) / static_cast<float>(pieces));
+                const float across[4] = { radius - 0.5f * wide - 0.6f, radius - 0.5f * wide + 0.4f, radius + 0.5f * wide - 0.4f, radius + 0.5f * wide + 0.6f };
+                for (int k = 0; k < 4; ++k)
+                    put(mesh, m_middle + out * across[k], k == 0 || k == 3 ? kNone : colour);
+                if (!i)
+                    continue;
+                const int here = static_cast<int>(mesh.vertices.size()) - 4;
+                for (int k = 0; k < 3; ++k)
+                    face(mesh, here - 4 + k, here - 3 + k, here + 1 + k, here + k);
+            }
+        }
+    }
+    float chord(float down) const { return std::sqrt(std::max(0.0f, m_half * m_half - down * down)); }
+    void stripe(Rml::Mesh& mesh, float top, float bottom, Rml::ColourbPremultiplied colour) const
+    {
+        const float above = chord(top), below = chord(bottom);
+        const int first = put(mesh, m_middle + Place(-above, top), colour);
+        put(mesh, m_middle + Place(above, top), colour);
+        put(mesh, m_middle + Place(below, bottom), colour);
+        put(mesh, m_middle + Place(-below, bottom), colour);
+        face(mesh, first, first + 1, first + 2, first + 3);
+    }
+
+    void build(const Rml::String& look, float time)
+    {
+        const float dp = GetContext() ? GetContext()->GetDensityIndependentPixelRatio() : 1.0f;
+        const Rml::Colourb colour = GetComputedValues().color();
+        m_colour = colour;
+        m_seen = GetComputedValues().opacity() * static_cast<float>(colour.alpha) / 255.0f;
+        m_middle = 0.5f * m_size;
+        m_half = 0.5f * std::min(m_size.x, m_size.y);
+        const float share = GetAttribute<float>("share", -1.0f);
+        const bool sure = share >= 0.0f, found = GetAttribute<int>("found", 0) != 0;
+        const auto nothing = [](Place) { return Place(0.0f, 0.0f); };
+        Rml::Mesh under, picture, over;
+        Rml::String source;
+        if (look == "snow")
+        {
+            const float solid = sure ? 0.9f : 0.35f;
+            disc(under, solid * m_half, m_half, paint(14.0f, 12.0f, 28.0f, 0.46f), nothing);
+            const int beat = static_cast<int>(m_beat % 4096);
+            const Place moved(chance(beat), chance(beat + 7));
+            const float grain = 1.0f / (256.0f * dp);
+            disc(picture, solid * m_half, m_half, own(0.85f), [&](Place at) { return at * grain + moved; });
+            source = "images/grain.png";
+            const float band = std::fmod(70.0f * dp * time, 2.0f * m_half) - m_half;
+            stripe(over, band, std::min(m_half, band + 14.0f * dp), paint(255.0f, 255.0f, 255.0f, 0.10f));
+        }
+        else if (look == "waves")
+        {
+            disc(under, m_half - 1.0f, m_half, own(0.14f), nothing);
+            for (int i = 0; i < 3; ++i)
+            {
+                const float out = std::fmod(0.35f * time + static_cast<float>(i) / 3.0f, 1.0f);
+                for (int k = 0; k < 3 && out > 0.06f; ++k)
+                    arc(over, out * m_half, 4.0f * dp, 2.094f * k + 0.3f * i, 2.094f * k + 0.3f * i + 1.25f, own(0.95f * (1.0f - out)), 8.0f * dp, 5.0f * dp);
+            }
+        }
+        else if (look == "glitch")
+        {
+            float square[3] = { 0.0f, 0.0f, 0.0f };
+            const Rml::String told = GetAttribute<Rml::String>("uv", "");
+            const char* at = told.c_str();
+            for (float& one : square)
+            {
+                char* end = nullptr;
+                one = std::strtof(at, &end);
+                at = end;
+            }
+            source = GetAttribute<Rml::String>("ground", "");
+            const float tall = 7.0f * dp;
+            const int   beat = static_cast<int>(m_beat / 2 % 4096);
+            for (int i = 0; square[2] > 0.0f && static_cast<float>(i) * tall < 2.0f * m_half; ++i)
+            {
+                const float top = static_cast<float>(i) * tall - m_half, bottom = std::min(m_half, top + tall), wide = std::max(chord(top), chord(bottom));
+                const float off = chance(beat * 41 + i) < 0.4f ? (chance(beat * 17 + 3 * i) - 0.5f) * 22.0f * dp : 0.0f;
+                const auto on = [&](Place place) { return Place(square[0] + square[2] * (place.x + off) / m_size.x, square[1] + square[2] * place.y / m_size.y); };
+                const Place corners[4] = { m_middle + Place(-wide, top), m_middle + Place(wide, top), m_middle + Place(wide, bottom), m_middle + Place(-wide, bottom) };
+                const int first = static_cast<int>(picture.vertices.size());
+                for (const Place& corner : corners)
+                    put(picture, corner, paint(215.0f, 205.0f, 245.0f, 1.0f), on(corner));
+                face(picture, first, first + 1, first + 2, first + 3);
+            }
+            disc(over, m_half - 1.0f, m_half, own(0.16f), nothing);
+            for (float top = -m_half; top < m_half; top += 4.0f * dp)
+                stripe(over, top, std::min(m_half, top + 1.4f * dp), paint(8.0f, 9.0f, 20.0f, 0.30f));
+        }
+        else if (look == "beam")                   // of a drone: its beam goes round over this
+        {
+            disc(under, m_half - 1.0f, m_half, own(0.07f), nothing);
+            arc(over, m_half - 1.0f * dp, 2.0f * dp, 0.0f, 6.2831853f, own(0.75f));
+        }
+        else if (look == "dead")
+        {
+            // Three of them, each a little smaller: it is darkest in the middle, and its edge is torn and moves.
+            for (int i = 0; i < 3; ++i)
+                disc(under, (0.90f - 0.07f * i) * m_half, (0.97f - 0.07f * i) * m_half, paint(12.0f, 11.0f, 14.0f, 0.42f), nothing, 1.0f, time);
+            disc(under, 0.85f * m_half, 0.95f * m_half, own(0.07f), nothing, 1.0f, time);
+            for (int i = 0; i < 90; i += 2)
+            {
+                const float from = 6.2831853f * static_cast<float>(i) / 90.0f, edge = 1.0f + 0.055f * std::sin(5.0f * from + 1.1f * time) + 0.045f * std::sin(9.0f * from - 1.7f * time) + 0.03f * std::sin(17.0f * from + 2.3f * time);
+                arc(over, 0.95f * m_half * edge, 1.5f * dp, from, from + 0.03f, own(0.55f + 0.25f * std::sin(3.0f * time)));
+            }
+        }
+        else if (look.find('.') != Rml::String::npos)
+        {
+            const int frames = std::max(1, std::min(64, GetAttribute<int>("frames", 1)));
+            const int frame = static_cast<int>(time * std::max(0.0f, std::min(60.0f, GetAttribute<float>("rate", 12.0f)))) % frames;
+            const float left = static_cast<float>(frame) / static_cast<float>(frames), wide = 1.0f / static_cast<float>(frames);
+            const Rml::ColourbPremultiplied full = own(1.0f);
+            const int first = put(picture, Place(0.0f, 0.0f), full, Place(left, 0.0f));
+            put(picture, Place(m_size.x, 0.0f), full, Place(left + wide, 0.0f));
+            put(picture, m_size, full, Place(left + wide, 1.0f));
+            put(picture, Place(0.0f, m_size.y), full, Place(left, 1.0f));
+            face(picture, first, first + 1, first + 2, first + 3);
+            source = look;
+        }
+        if (sure)                                   // what is left of its time
+        {
+            arc(over, m_half - 1.0f * dp, 1.5f * dp, 0.0f, 6.2831853f, own(0.35f));
+            if (share > 0.004f)
+                arc(over, m_half - 1.0f * dp, 3.0f * dp, 0.0f, 6.2831853f * std::min(1.0f, share), own(1.0f));
+        }
+        if (found)                                  // there it is: somebody may shoot at it
+            for (int i = 0; i < 4; ++i)
+                arc(over, (17.0f + 1.5f * std::sin(5.0f * time)) * dp, 2.2f * dp, 0.785f + 1.5708f * i - 0.42f, 0.785f + 1.5708f * i + 0.42f, own(1.0f));
+        if (!source.empty() && source != m_source)
+        {
+            m_source = source;
+            m_texture = GetRenderManager()->LoadTexture(source, GetOwnerDocument() ? GetOwnerDocument()->GetSourceURL() : Rml::String());
+        }
+        m_hasUnder = !under.indices.empty();
+        m_hasPicture = !picture.indices.empty() && !source.empty();
+        m_hasOver = !over.indices.empty();
+        if (m_hasUnder)
+            m_under = GetRenderManager()->MakeGeometry(std::move(under));
+        if (m_hasPicture)
+            m_picture = GetRenderManager()->MakeGeometry(std::move(picture));
+        if (m_hasOver)
+            m_over = GetRenderManager()->MakeGeometry(std::move(over));
+    }
+
+    long          m_beat = -1;
+    Place         m_size = Place(0.0f, 0.0f), m_middle = Place(0.0f, 0.0f);
+    float         m_half = 0.0f, m_seen = 1.0f;
+    Rml::Colourb  m_colour;
+    Rml::Geometry m_under, m_picture, m_over;
+    Rml::Texture  m_texture;
+    Rml::String   m_source;
+    bool          m_hasUnder = false, m_hasPicture = false, m_hasOver = false;
+};
+
 } // anonymous namespace
 
 void registerArc()
 {
+    static Rml::ElementInstancerGeneric<Jam> s_jams;
+    Rml::Factory::RegisterElementInstancer("jam", &s_jams);
     static Rml::ElementInstancerGeneric<Way> s_ways;
     Rml::Factory::RegisterElementInstancer("way", &s_ways);
     static Rml::ElementInstancerGeneric<Waves> s_waves;

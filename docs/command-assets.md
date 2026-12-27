@@ -158,6 +158,31 @@ ObjectTemplate.asset.radar radarSweepTime 4
 - The page never says how many it touches. The server refuses the target only after it has tested everything else, so that a refusal tells nothing about what stands behind a hill.
 - It cannot be ready again before it has been away for 15 seconds, whatever its notches cost.
 
+### How it looks
+
+The circle of a drone and of a jammer on the maps of the pages is the mod's to say, in the file of that asset (`JammerControlObject.tweak`, `UAVControlObject.con`):
+
+```
+ObjectTemplate.asset.look snow snow
+ObjectTemplate.asset.lookColor #b28cff #ff5048
+```
+
+The first word is for its own side, the second one for the enemy, who only knows about where it is. One word alone leaves the enemy's as it is; the enemy is told nothing of a drone. Colours are `#rrggbb` or `178/140/255`.
+
+| Look | |
+|---|---|
+| `snow` | It crackles like the map that it blinds, and its edge empties with its time. That of the enemy has no edge, and a `?` until its circle has closed in on the craft |
+| `waves` | Waves in pieces go out from the craft |
+| `glitch` | The map itself jumps about in stripes |
+| `dead` | The map goes out: dark, with a torn edge that moves |
+| `beam` | A plain circle: of a drone, as delivered. The beam of a drone goes round over any look, in the colour given here |
+| `rings` | Rings of dashes with a label, as before December 2026 |
+| `images/my_jam.png` | A picture of the mod in `Menu/Pages`, over the whole circle, in that colour (`#ffffff`: as it is). `ObjectTemplate.asset.lookFrames 8 12`: eight frames side by side, twelve a second |
+
+Where the asset says nothing the pages have a look for each: `map.jammer.own`, `map.jammer.enemy`, `map.drone` and their `.colour` in [`contents.con`](pages.md). The server reads the lines and tells each side its own
+(`l=` at the end of a `zone` line), so everybody in a match sees the same; the enemy hears of neither time nor kind. All of it is drawn by one element, `Jam` in `Menu/Modern/ModernMenuArc.cpp`, fourteen times a second.
+The small map in the match keeps the circle of the original.
+
 Snow over the maps and the words *jammed* and *lock jammed* are for the eye alone: the server has not sent what they hide. The small map has the word in the letters
 that the mod has for the names of its flags; both words are texts of the pages (`jam.told.map`, `jam.told.lock`). A client of the original game has no snow. It is told that the drone is gone as long as it
 stands in the circle, and its missiles find nothing; enemies near enough to be in its world anyway may still show on its map.
@@ -278,6 +303,7 @@ state). An order names the vehicle, `asset vehicle 120/14/-300 v=ustnk_m1a2`, an
 | `.path`, `.speed` | drone, recon, jam | Along a way, and how fast. See *Drones* |
 | `.share`, `.measure`, `.radar` | drone, recon | See *Drones* |
 | `.effect`, `.burn`, `.top` | jam | See *The jammer* |
+| `.look`, `.lookColor`, `.lookFrames` | drone, recon, jam | See *How it looks* |
 | `.height`, `.places`, `.who`, `.clear`, `.glide` | reinforce | See *Men out of the sky* |
 | `.body`, `.orbit`, `.speed`, `.health`, `.gun`, `.nogun`, `.gunner` | aircraft | See *The gunship* |
 | `.shells` | artillery, strike | How many, of all guns together; a gun that is destroyed takes its share with it |

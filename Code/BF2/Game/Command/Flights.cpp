@@ -798,6 +798,8 @@ void tellFlights(world::IPlayer& player, State& state)
         it.x = static_cast<int>(std::floor(x / 5.0f + 0.5f)) * 5;
         it.z = static_cast<int>(std::floor(z / 5.0f + 0.5f)) * 5;
         it.radius = own ? static_cast<int>(radius + 0.5f) : static_cast<int>(std::floor(radius / 10.0f + 0.5f)) * 10;
+        if (one.asset >= 0 && one.asset < static_cast<int>(book().all().size()))
+            it.look = lookOf(book().all()[one.asset], !own);
         state.zones.push_back(it);
     }
 }
