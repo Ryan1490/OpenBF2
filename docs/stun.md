@@ -114,4 +114,11 @@ of his life> <-1 to 1: from which side>`, `openbf2.feel.tryPressed <per cent>`.
 `CAP_HITS`, `CAP_FRIENDLY_BLASTS` and `CAP_WHOLE_BLUR` ([OpenBF2Channel.h](../Code/BF2/Game/Common/OpenBF2Channel.h)). On a server of the original game nothing of this counts, and a client of
 it gets what it always got.
 
+**The clock of the server** ticks with the rules of a step (`GameServer::simulateRules`): a local game runs a step in parts and does not come by `GameServer::update` ([split step](split-step.md)).
+
+**Cost**, only while something is on the picture: 0.25 ms of the graphics card at 3440x1440 (0.2 for suppression alone, which leaves nothing behind), 0.02 of the processor; 1.1 to 1.3 ms on
+an integrated card at 1920x1080 with the settings Low. Measured with `BF2_MEASURE` and `present 8` ([measurements](render-measure.md)): at a limited frame rate a card slows down, and its times say nothing.
+
+**The original game** passes over the components and their lines: a mod that has them can be played with it, on our servers as well.
+
 A player who changes his game can leave the blur out, and nothing can keep him from it. That he cannot run is the server's.

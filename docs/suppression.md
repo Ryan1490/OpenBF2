@@ -70,3 +70,6 @@ on from there. A client of the original never gets it.
 
 Nothing without a component on the round. A round with one is measured against the players who can be pressed, at every step; bots are asked where the original asks them, once for each round.
 Not on a server without players, and with one alone in a match against bots.
+
+`BotBrain.log` says once a minute how many rounds went past bots, what they weighed and how much they pressed: with that the numbers of a mod can be compared. `BF2_SHAKE_LOG=<file>` lists each
+round that pressed a player, how far off it went by and what the meter was then.
