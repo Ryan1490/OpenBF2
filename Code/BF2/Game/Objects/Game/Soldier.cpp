@@ -107,6 +107,9 @@
 #endif
 #if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
 #include "FirstPersonBody.h"
+#if BF2_LOCAL_RADIO
+#include "../../../Geom/FullBodyPose.h"
+#endif
 #if defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS
 #include "FirstPersonShoulders.h"
 #include "../../../Geom/ShoulderPose.h"
@@ -2034,6 +2037,15 @@ static hybrid::Motion motion{};
 #if BF2_LOCAL_RADIO
 static unified::SupportPose support{};
 static bool detached=false;
+static unified::FullPose full{};
+static bool published=false;
+// [CHOSEN, not recovered] #19. The local renderer consumes this frame
+// only. Older renderers keep using the bounded gesture accessor below.
+extern "C" __declspec(dllexport) const Mat4* BF2_LocalPoseV1(
+        const void* geometry,const void* bones,int count) {
+    return count==70 && published && view.ready && view.geometry==geometry && view.arms==bones
+        ? full.joints : nullptr;
+}
 extern "C" __declspec(dllexport) const Mat4* BF2_LocalArmV1(
         const void* geometry,const void* bones) {
     return view.ready && detached && view.geometry==geometry && view.arms==bones
@@ -2074,13 +2086,19 @@ static void connect(const SoldierTemplate* source,const anim::Skeleton* arms,
             }
         }
     }
-    const bool joined=unified::join(view.absolute,arms->m_transforms,ref->m_transforms,
+    if (unified::FullPose::requested() &&
+        unified::FullPose::compatibleWith(arms->m_boneTemplates,arms->m_boneCount,
+                                         rig->m_boneTemplates,rig->m_boneCount))
+        published=full.compose(view.absolute,arms->m_transforms,ref->m_transforms,apply?&support:nullptr);
+    const bool joined=published || unified::join(view.absolute,arms->m_transforms,ref->m_transforms,
                                     apply?&support:nullptr);
     detached=joined && apply;
     static const bool scripted=std::getenv("BF2_INPUT_SCRIPT")!=nullptr;
     if (scripted) {
         static unsigned samples=0;
         if (g.code || samples++%120==0) {
+            if (unified::FullPose::requested())
+                std::fprintf(stderr,"BF2_FULL_POSE active=%d pose=%u gesture=%u\n",int(published),view.pose,g.code);
             const float distance=detached?ground::length(ground::sub(
                 ground::pos(support.bones[5]),ground::pos(arms->m_transforms[7]))):0;
             std::fprintf(stderr,"BF2_RADIO_1P joined=%d code=%u t=%.4f w=%.3f tracks=%u arm=%d distance=%.4f\n",
@@ -2121,7 +2139,11 @@ void capture(const void* owner,float x,float z,float speed) {
 extern "C" __declspec(dllexport) bool BF2_LocalBodyV1(
     const void* geometry,const void* bones,hybrid::Packet* out) {
     if (!view.ready || view.geometry!=geometry || view.arms!=bones || !out) return false;
-    *out={view.body.mesh,view.kit.mesh,view.kitGeom,view.absolute,view.pose,view.phase};
+    const auto* palette=view.absolute;
+#if BF2_LOCAL_RADIO
+    if (published) palette=full.bodySkin;
+#endif
+    *out={view.body.mesh,view.kit.mesh,view.kitGeom,palette,view.pose,view.phase};
     return true;
 }
 }
@@ -2184,6 +2206,7 @@ void Soldier::handleVisualUpdate(float deltaTime, float)
 #if defined(BF2_ANIM_BODY1P) && BF2_ANIM_BODY1P && defined(_WIN32) && !DEDICATED
     auto& view=localbody::view;
     if (m_characterMode!=0 || !hybrid::enabled()) {
+        if (view.owner==this) view.ready=false;
 #if defined(BF2_ANIM_SHOULDERS) && BF2_ANIM_SHOULDERS
         if (view.owner==this && shoulders::requested()) localbody::shoulderFollow={};
 #endif
@@ -2221,6 +2244,7 @@ void Soldier::handleVisualUpdate(float deltaTime, float)
         if (!(std::fabs(eye.m[14])<2 && retreat<1.6f)) { view.ready=false; return; }
         for (auto& bone:view.absolute) bone.m[14]-=retreat;
 #if BF2_LOCAL_RADIO
+        localbody::published=false;
         localbody::detached=false;
         if (unified::requested() && gameLogic && gameLogic->isServer() &&
             !m_isSwimming && !m_isSkyDiving && !m_ziplineId && !m_grapplingHookId)

@@ -199,19 +199,22 @@ struct SupportPose {
         return true;
     }
 };
+inline int armSlot(int bodyBone) {
+    static constexpr int arm[]={2,3,4,5,6,7,7,16,17,18,12,13,14,8,9,10,
+                     28,29,30,31,32,33,42,43,44,38,39,40,34,35,36};
+    return arm[bodyBone-14];
+}
 // Fill the hidden body chains with the final hand anchors for this
 // frame. Keep the 3P roll offsets, including the zero-length left wrist.
 // No second set of arms is submitted and no game socket is reassigned.
 inline bool join(Mat4* body,const Mat4* live,const Mat4* ref,const SupportPose* gesture) {
     if (!body || !live || !ref || body==live || body==ref) return false;
-    const int arm[]={2,3,4,5,6,7,7,16,17,18,12,13,14,8,9,10,
-                     28,29,30,31,32,33,42,43,44,38,39,40,34,35,36};
     // [CHOSEN, not recovered] A late failure (including a weapon attachment)
     // must leave the entire hybrid palette intact. This scratch is private
     // to the local player, never allocated for remote soldiers.
     Mat4 joined[31], attachments[8];
     for (int i=14;i<=44;++i) {
-        const int id=arm[i-14];
+        const int id=armSlot(i);
         const Mat4& anchor=gesture && i<30?gesture->bones[id-2]:live[id];
         if (!rigid(body[i]) || !rigid(ref[id]) || !rigid(anchor)) return false;
         Mat4& out=joined[i-14];

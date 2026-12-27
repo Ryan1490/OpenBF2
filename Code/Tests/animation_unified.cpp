@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#19.
 #include "../BF2/Geom/UnifiedArms.h"
 #include "../BF2/Animation/BoneAnimation/RadioPose.h"
+#include "../BF2/Geom/FullBodyPose.h"
 #include <cassert>
 #include <cstdio>
 #include <limits>
@@ -16,6 +17,27 @@ int main() {
     }
     a[7].m_nameId=b[20].m_nameId=2; a[33].m_nameId=b[35].m_nameId=3;
     assert(matches(a,70,b,80) && !matches(a,69,b,80) && !matches(a,70,b,79));
+    for (int i=54;i<70;++i) a[i].m_parentIndex=1;
+    assert(FullPose::compatibleWith(a,70,b,80));
+    a[69].m_parentIndex=45;
+    assert(!FullPose::compatibleWith(a,70,b,80));
+    a[69].m_parentIndex=1;
+    bool covered[120]{};
+    for (int i=0;i<70;++i) covered[i]=true;
+    int shared=0;
+    for (int i=0;i<80;++i) {
+        const int j=FullPose::bodySlot(i);
+        assert(j>=0 && j<120);
+        shared+=int(covered[j]);
+        covered[j]=true;
+    }
+    assert(shared==30);
+    for (int i=0;i<120;++i) {
+        assert(covered[i]);
+        int p=i,depth=0;
+        while(p>=0 && p<120 && depth<=120) { p=FullPose::parentSlot(p); ++depth; }
+        assert(depth<=120 && p==-1);
+    }
     a[23].m_parentIndex=2; assert(!matches(a,70,b,80));
     Mat4 rig[80]{},arms[70],native[70],body[80];
     for (int i=0;i<80;++i) {
@@ -51,6 +73,20 @@ int main() {
             assert(s.solve(native,arms,rig,l)==active);
             std::memcpy(body,rig,sizeof(rig));
             assert(join(body,native,arms,active?&s:nullptr));
+            FullPose full{};
+            Mat4 projected[80];
+            std::memcpy(projected,rig,sizeof(rig));
+            assert(full.compose(projected,native,arms,active?&s:nullptr));
+            assert(!std::memcmp(projected,body,sizeof(body)));
+            assert(!std::memcmp(full.bodySkin,body,sizeof(body)));
+            for (int i=0;i<70;++i) {
+                const auto& src=active && i>=2 && i<28?s.bones[i-2]:original[i];
+                assert(!std::memcmp(&src,&full.joints[i],sizeof(Mat4)));
+            }
+            native[69].m[12]=std::numeric_limits<float>::infinity();
+            assert(!full.compose(projected,native,arms,nullptr));
+            assert(!std::memcmp(projected,body,sizeof(body)));
+            native[69]=original[69];
             assert(!std::memcmp(original,native,sizeof(native)));
             assert(!std::memcmp(body,rig,14*sizeof(Mat4)));
             assert(length(sub(pos(body[35]),pos(native[33])))<1.e-6f);
