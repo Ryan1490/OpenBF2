@@ -166,6 +166,7 @@ inline void reach(Body& body, int first, int end, const V3& target, const V3& po
     const V3 from = body.p[first];
     const float one = length(body.p[joint[1]] - from), two = length(body.p[joint[2]] - body.p[joint[1]]),
                 three = length(body.p[end] - body.p[joint[2]]);
+    if (!(one > 1e-5f && three > 1e-5f)) return;
     const V3 way = target - from;
     const V3 u = unit(way, kUp * -1.0f);
     const float away = held(length(way), 0.02f, (one + two + three) * 0.9995f);
@@ -262,12 +263,36 @@ inline float footstep(float by, bool first, float metres, float& gone)
     return 0.10f * std::sin(gone * 3.14159265f) * held(metres / 0.25f, 0.0f, 1.0f);
 }
 
+// [CHOSEN, not recovered] #22. Once a step starts, a breathing or
+// locomotion sample cannot exchange the planted and moving feet.
+struct Lead
+{
+    bool locked = false, first = false;
+    bool left(float by, float leftWay, float rightWay)
+    {
+        if (!locked) first = leftWay >= rightWay;
+        locked = by > .002f && by < .998f;
+        return first;
+    }
+};
+
 // `arms` 0..1: how far his hands go along; at 0 they stay as `from` has them on his chest.
-inline void blend(const Body& from, const Body& to, float by, float arms, Body& body)
+inline void blend(const Body& from, const Body& to, float by, float arms, Body& body, Lead* step = nullptr, float load = 0.0f)
 {
     const Grip grip = gripOf(from);
+    const float ways[2] = {length(to.p[LeftFoot] - from.p[LeftFoot]), length(to.p[RightFoot] - from.p[RightFoot])};
+    const bool left = step ? step->left(by, ways[0], ways[1]) : ways[0] >= ways[1];
     body.r[Hips] = mix(from.r[Hips], to.r[Hips], by);
     body.p[Hips] = mix(from.p[Hips], to.p[Hips], by);
+    if (load > 0.0f)
+    {
+        // Sink into the step and move onto the supporting leg, then
+        // transfer to the other foot. Do not shift the foot targets.
+        const V3 across = mix(from.p[RightFoot] - from.p[LeftFoot], to.p[RightFoot] - to.p[LeftFoot], by);
+        const V3 lateral = {across.x, 0.0f, across.z};
+        const float side = (left ? 1.f : -1.f) * std::sin(by * 6.2831853f);
+        body.p[Hips] = body.p[Hips] + (unit(lateral,kRight) * (.035f * side) - kUp * .035f) * load;
+    }
     for (int i = 1; i < kBones; ++i)
     {
         const int parent = parentOf(i);
@@ -277,12 +302,11 @@ inline void blend(const Body& from, const Body& to, float by, float arms, Body& 
         body.r[i] = over(body.r[parent], ofArm ? own : mix(own, within(to.r[parent], to.r[i]), by));
         body.p[i] = body.p[parent] + out(body.r[parent], at);
     }
-    const float ways[2] = {length(to.p[LeftFoot] - from.p[LeftFoot]), length(to.p[RightFoot] - from.p[RightFoot])};
     for (int k = 0; k < 2; ++k)
     {
         const int thigh = k == 0 ? LeftThigh : RightThigh, foot = k == 0 ? LeftFoot : RightFoot;
         float gone = 0.0f;
-        const float lift = footstep(by, (k == 0) == (ways[0] >= ways[1]), ways[k], gone);
+        const float lift = footstep(by, (k == 0) == left, ways[k], gone) * (step ? .68f : 1.f);
         const V3 at = mix(from.p[foot], to.p[foot], gone) + kUp * lift;
         reach(body, thigh, foot, at, bulge(body, thigh, foot), kKneeAxis);
         const M3 toes = within(body.r[foot], body.r[foot + 1]);
@@ -323,9 +347,9 @@ inline void place(Body& body, float radians, const V3& by)
 
 // His feet on the ground as it lies there: metres higher under each of them than where the clip has it. One that lies lower takes his
 // hips down with it.
-inline void standOn(Body& body, float left, float right)
+inline void standOn(Body& body, float left, float right, float tolerance = 0.01f)
 {
-    if (std::fabs(left) < 0.01f && std::fabs(right) < 0.01f)
+    if (std::fabs(left) < tolerance && std::fabs(right) < tolerance)
         return;
     const float least = left < right ? left : right, low = least < 0.0f ? least : 0.0f;
     const V3 at[2] = {body.p[LeftFoot] + kUp * left, body.p[RightFoot] + kUp * right};
@@ -347,7 +371,7 @@ const float kGunAcross = 0.08f;             // metres
 // Past the edge of a wall while his feet stay behind it, `by` -1 to his left .. 1 to his right: his hips go that way, his back bends, one
 // foot steps out a little, his head stays upright. What he holds goes with his chest and points where it did; to his left it comes
 // before his face as well: at his right shoulder it would stay behind that edge.
-inline void lean(Body& body, float by)
+inline void lean(Body& body, float by, float travel = 0.0f)
 {
     if (std::fabs(by) < 0.001f)
         return;
@@ -357,7 +381,11 @@ inline void lean(Body& body, float by)
     V3 at[2] = {body.p[LeftFoot], body.p[RightFoot]};
     const M3 as[2] = {body.r[LeftFoot], body.r[RightFoot]};
     const V3 knees[2] = {bulge(body, LeftThigh, LeftFoot), bulge(body, RightThigh, RightFoot)};
-    at[by > 0.0f ? 1 : 0].x += 0.10f * by;
+    const int outer = by > 0.0f ? 1 : 0;
+    at[outer].x += 0.10f * by;
+    // The outside boot clears the ground on the way out and back.
+    // A held partial lean must plant it just like a full lean.
+    at[outer].y += .038f * held(travel,0.f,1.f) * smooth(std::fabs(by) * 5.f);
     const V3 shift = {0.13f * by, -0.035f * std::fabs(by), 0.0f};
     for (int i = 0; i < kBones; ++i)
         body.p[i] = body.p[i] + shift;
@@ -382,13 +410,37 @@ inline void lean(Body& body, float by)
 }
 
 // His head towards `ahead`, as far as a neck goes: 80 degrees to a side of his chest, 35 up, 40 down.
-inline void look(Body& body, const V3& ahead, float by)
+// Keep looking over the same shoulder while the target crosses the
+// rear seam. Bound neck speed independently of the bot's aim.
+struct Gaze
+{
+    bool ready = false;
+    float dt = 0, yaw = 0, pitch = 0;
+    void follow(float angle, float elevation)
+    {
+        if (ready && std::fabs(angle) > 2.85f && angle * yaw < 0)
+            angle = -angle;
+        const float side = held(angle, -1.40f, 1.40f);
+        const float up = held(elevation, -0.70f, 0.61f);
+        const float part = 1.f - std::exp(-13.f * dt);
+        yaw = ready ? yaw + held((side - yaw) * part, -6.f * dt, 6.f * dt) : side;
+        pitch = ready ? pitch + held((up - pitch) * part, -4.f * dt, 4.f * dt) : up;
+        ready = true;
+        dt = 0;
+    }
+};
+
+inline void look(Body& body, const V3& ahead, float by, Gaze* gaze = nullptr)
 {
     if (!(by > 0.0f))
         return;
     const M3 chest = over(body.r[Chest], back(kChestUpright));
     const V3 seen = in(chest, unit(ahead, kAhead));
-    const float aside = held(std::atan2(seen.x, seen.z), -1.40f, 1.40f), up = held(std::asin(held(seen.y, -1.0f, 1.0f)), -0.70f, 0.61f);
+    const float angle = std::atan2(seen.x, seen.z);
+    const float elevation = std::asin(held(seen.y, -1.0f, 1.0f));
+    if (gaze) gaze->follow(angle, elevation);
+    const float aside = gaze ? gaze->yaw : held(angle, -1.40f, 1.40f);
+    const float up = gaze ? gaze->pitch : held(elevation, -0.70f, 0.61f);
     const V3 own = {std::sin(aside) * std::cos(up), std::sin(up), std::cos(aside) * std::cos(up)};
     const V3 to = out(chest, own);
     // Upright as a man holds his head, a little with his back.

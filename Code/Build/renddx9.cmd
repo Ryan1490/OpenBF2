@@ -301,7 +301,8 @@ set SOURCES2=^
  "%BF2%\Geom\DecalSystem\DecalShadowManager.cpp" ^
  "%BF2%\Geom\DecalSystem\DecalObject.cpp" ^
  "%BF2%\Geom\DecalSystem\DecalTemplate.cpp" ^
- "%BF2%\Geom\DecalSystem\DecalRenderer.cpp" ^
+ "%BF2%\Geom\DecalSystem\DecalRenderer.cpp"
+set SOURCES2B=^
  "%BF2%\Geom\ParticleSystem\ParticleSystemManager.cpp" ^
  "%BF2%\Geom\HemiMapManager\HemiMapManager.cpp" ^
  "%BF2%\Geom\ParticleSystem\ParticleSystemTemplate.cpp" ^
@@ -449,7 +450,13 @@ for %%F in (%SOURCES2%) do (
     >"%JOBS%\!OBJN!.cmd" echo @set "CL=!CL!"
     >>"%JOBS%\!OBJN!.cmd" echo @cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" ^>"%JOBS%\!OBJN!.log" 2^>^&1
 )
-rem Second loop continues the same OBJN so object numbering stays unique across both lists.
+for %%F in (%SOURCES2B%) do (
+    set /a OBJN+=1
+    if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
+    >"%JOBS%\!OBJN!.cmd" echo @set "CL=!CL!"
+    >>"%JOBS%\!OBJN!.cmd" echo @cl %FLAGS% /Fo"%OUT%\!OBJN!_%%~nF.obj" "%%F" ^>"%JOBS%\!OBJN!.log" 2^>^&1
+)
+rem Keep one object sequence across the split lists, including on long checkout paths.
 if defined DX11_LINK for %%F in (%SOURCES3%) do (
     set /a OBJN+=1
     if defined BF2_PLUGIN_DEPS set "CL=!BF2_PLUGIN_CL! /sourceDependencies "!BF2_PLUGIN_DEPS!\!OBJN!.json""
