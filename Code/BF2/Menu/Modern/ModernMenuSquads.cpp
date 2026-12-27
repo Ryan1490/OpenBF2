@@ -6,9 +6,11 @@
 #include "ModernMenuSquads.h"
 #include "ModernMenuArming.h"
 #include "ModernMenuCommanding.h"
+#include "ModernMenuOrdering.h"
 
 #include "../BF2HudManager.h"
 #include "../HudQuestionManager.h"
+#include "../MapContacts.h"
 #include "../OwnSpawnPage.h"
 #include "../HudExtended/HudExtended.h"
 #include "../../Core/Ids.h"
@@ -226,11 +228,25 @@ void whereNow(std::vector<modernmenu::CardStand>& all)
     const std::map<unsigned int, world::IObject*>& objects = world::objectManager->getAllRegisteredObjects();
     for (modernmenu::CardStand& one : all)
     {
+        if (one.contact)
+        {
+            const contacts::Shown* const known = contacts::of(one.contact);
+            one.there = true;                   // who is there no longer goes with the next look at the list
+            one.alpha = known ? known->alpha : 0.0;
+            if (known)
+            {
+                one.x = known->x;
+                one.z = known->z;
+                one.turn = known->turn;
+            }
+            continue;
+        }
         world::IObject* object = 0;
         if (one.thing)
         {
             const std::map<unsigned int, world::IObject*>::const_iterator known = objects.find(one.thing);
             object = known == objects.end() ? 0 : known->second;
+            one.alpha = commanding::seenAlpha(one.thing);
         }
         else if (world::IPlayer* const player = one.player == modernmenu::CardStand::kSelf ? self() : one.player >= 0 ? world::playerManager->getPlayerFromId(one.player) : 0)
         {
@@ -425,6 +441,34 @@ modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     now.fromLeader = dutyOf(own->getSquadOrders(), from, card.get());
     now.fromCommander = dutyOf(own->getCommanderOrders(), from, card.get());
     now.fromCommander.asks = now.leads && now.fromCommander.kind != 0;
+    const command::State& told = command::state();
+    static const std::pair<command::Job, int> kOrders[] = { { command::JobMove, 4 }, { command::JobTake, 5 }, { command::JobHold, 6 }, { command::JobRepair, 7 }, { command::JobDestroy, 8 } };
+    for (const command::SquadState& state : told.squads)
+        for (const auto& order : kOrders)
+            if (state.squad == number && state.job == order.first && !now.fromLeader.kind && card)
+            {
+                const std::string place = ordering::placeCalled(state.target, card.get());
+                for (const modernmenu::CardFlag& flag : card->flags)
+                    if (flag.name == place)
+                    {
+                        Vec3 at = { static_cast<float>(flag.told.x), 0.0f, static_cast<float>(flag.told.z) };
+                        at.y = spawning::groundAt(at.x, at.z);
+                        now.mission = placedAt(at, from, card.get());
+                        now.mission.kind = order.second;
+                        now.mission.place = place;
+                    }
+            }
+    for (modernmenu::SquadMan& one : now.men)
+        for (const command::BotState& state : told.bots)
+            if (state.player == one.player && state.job != command::JobNone)
+            {
+                one.job = command::jobName(state.job);
+                one.place = ordering::placeCalled(state.target, card.get());
+                one.why = state.why;
+                one.progress = state.progress;
+                one.away = state.metres;
+                one.told = state.own;
+            }
     return now;
 }
 

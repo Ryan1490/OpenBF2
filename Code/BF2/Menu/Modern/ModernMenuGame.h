@@ -203,8 +203,10 @@ struct CardStand                            // somebody who is on a map, or a ve
     enum { kNobody = -1, kSelf = -2 };
     int          player = kNobody;
     unsigned int thing = 0;                 // IObject::getObjectId; 0: it is a player
+    unsigned int contact = 0;               // one that the server has measured (Menu/MapContacts.h); 0: it is none
     bool         there = false;
     double       x = 0.0, z = 0.0, turn = 0.0;      // degrees from the top of the map, clockwise
+    double       alpha = 1.0;               // how much of his mark is to be seen: that of a drone comes with the beam and fades
 };
 
 struct SpawnPlace
@@ -218,6 +220,7 @@ struct SpawnPlace
     int         flag = -1;                  // of MapCard::flags: it is one of its places
     std::string icon;                       // of the vehicle that it is in
     bool        vehicle = false;            // in one; without an icon nobody has told this computer which
+    double      wide = 0.0;                 // metres around x and z in which he comes in; 0: nobody knows
     int         room = 0, left = 0;         // out of the sky, where a commander wants them: how many can still come, and for how many seconds; 0: it is no such place
 };
 
@@ -286,8 +289,8 @@ struct SpawnLine                            // of the chat
 struct CardPerson                           // on the map: of the page of his squad, of that where he comes in
 {
     // Own: of his squad; Ride: a vehicle with somebody of his side in it; Troop: a squad, where its leader is; Wish: what a squad wants there
-    // Duty: at the place that somebody has been sent to, what he does there and who; Fall: what comes out of the sky there
-    enum Kind { Mate, Hurt, Chosen, Himself, Order, Ally, Own, Ride, Troop, TroopChosen, Wish, Enemy, EnemyRide, Duty, Fall };
+    // Duty: at the place that somebody has been sent to, what he does there and who; Fall: what comes out of the sky there; Empty: a vehicle with nobody in it
+    enum Kind { Mate, Hurt, Chosen, Himself, Order, Ally, Own, Ride, Troop, TroopChosen, Wish, Enemy, EnemyRide, Duty, Fall, Empty };
     double      x, z;
     std::string label;
     int         kind;
@@ -298,8 +301,12 @@ struct CardPerson                           // on the map: of the page of his sq
     std::string key;                        // who it is from one look at the match to the next, for it glides between the two; empty: `id`
     int         squad = 0;                  // of his side; 0: in none
     bool        lit = false;                // of a squad that is chosen
+    bool        leader = false;             // of his squad: a badge with its number, on foot; aboard, that number stands beside the vehicle
+    std::string word;                    // a word beside the mark: the number of a man of his squad
     int         player = CardStand::kNobody;        // who that is, or which vehicle: then it is followed with every picture (Game::whereNow)
     unsigned int thing = 0;
+    unsigned int contact = 0;               // likewise, of CardStand
+    double      alpha = 1.0;                // of one that is not followed
     bool        turns = false;              // it is told where he looks, and where a vehicle goes
     int         tone = 0;                   // of a Troop: 3 it has given up what it was told, 4 it has nothing to do
     double      turn = 0.0;                 // as in CardStand
@@ -317,6 +324,7 @@ struct CardRing                             // around a place on the map: what i
     int    seconds = 0;
     std::string what;                       // of one that jams: "map", "lock", "both", "cover", "decoys"; of a drone: "cone", "pulse", "steady", else it goes round
     double turn = 0.0;                      // of a cone: degrees from the top, clockwise
+    int    zone = 0;                        // whose beam it is: Game::beamAt. 0: none goes round
     int    squad = 0;                       // that it goes along with, or that comes down there
     int    room = 0;                        // "land": how many can still come
     std::vector<std::pair<double, double>> way;     // that it flies along: metres, x and z
@@ -399,6 +407,9 @@ struct SquadMan
     double      x = 0.0, z = 0.0;
     bool        leader = false, bot = false, talks = false, muted = false;
     bool        calls = false;              // the player leads a squad, and may ask him to come over
+    std::string job, place, why;            // of a bot: what he is at, "take" of command::jobName, and the flag; why he does not do it
+    int         progress = 0, away = 0;     // command::Progress; metres that he still has to go
+    bool        told = false;               // that has been said to him alone
 };
 
 struct SquadOther
@@ -430,6 +441,7 @@ struct SquadScreen
     std::vector<SquadMan>   men;            // beside him: who needs something first
     std::vector<SquadOther> others;
     SquadDuty   fromCommander, fromLeader;
+    SquadDuty   mission;                    // what the squad is at when nobody has given it an order: that of the bot who leads it
     bool        speaks = false, idle = false;               // squads::Lead; idle: he may take the lead
     int         untilNamed = 0, untilSpawn = 0;
     bool        views = false;              // who waits may look through a mate
@@ -593,6 +605,8 @@ struct CommandPost                          // an installation
 
 struct CommandAdvice { int number = 0, squad = 0, left = 0; std::string name, job, place, why; };
 
+struct CommandNext { int squad = 0; bool holds = false; double x = 0.0, z = 0.0; };         // an order that waits for the one before it
+
 struct CommandScreen
 {
     bool commands = false, alive = false, speaks = false, bot = false, mayApply = false, mayVote = false, there = false;
@@ -609,7 +623,8 @@ struct CommandScreen
     std::vector<CardRing>      rings;
     std::vector<struct FieldMessage> log;   // what he has been told, the last one at the end
     bool jammed = false;                    // his map: docs/command-assets.md
-    bool plans = false;                     // this match has the plan of battle
+    bool plans = false;                     // the server keeps orders that come one after the other:
+    std::vector<CommandNext> then;
     bool looks = false;                     // and the cameras of his men,
     bool eyes = false;                      // which he can look through now
     double sky = 0.0;                       // metres from edge to edge of what he sees live from above at its nearest; 0: he does not, and why:
@@ -832,6 +847,9 @@ public:
     virtual bool squadPage() { return false; }                  // there is one
     virtual void pageTab(int) {}                                // 0: Page::Spawn, 1: Page::Squad, 2: Page::Arsenal
     virtual SquadScreen squadScreen() { return SquadScreen(); }
+    virtual bool beamAt(int, double&) { return false; }         // CardRing::zone: where that beam points now, degrees from the top, clockwise
+    virtual void mapWalk(double& across, double& down) { across = down = 0.0; }        // -1 to 1: the keys that move the map
+    virtual int contactChanges() { return 0; }                  // grows when a drone has found another one: he is to be shown at once
     virtual void whereNow(std::vector<CardStand>&) {}       // with every picture of a page with a map
     virtual FieldScreen fieldScreen() { return FieldScreen(); }
     virtual FieldMoves fieldMoves() { return FieldMoves(); }
@@ -844,18 +862,18 @@ public:
     virtual void commandPick(const std::string& /*CommandRide::vehicle*/) {}           // for the next commandUse(); empty: the first one that is ready
     virtual void commandUse(int /*CommandAsset::number*/, double /*x*/, double /*z*/, const std::vector<int>& /*notches*/, int /*squad*/ = 0, int /*heading*/ = -1,
                             const std::vector<std::pair<double, double>>& /*way*/ = std::vector<std::pair<double, double>>()) {}      // squad: it goes along with that one
+    virtual void commandMark(const std::string& /*"tank" of menu.marks*/, double /*x*/, double /*z*/) {}        // he has seen one there: his side is told, as from the map of the game
+    virtual void commandSay(const std::string& /*of menu.words*/, const std::vector<int>& /*squads; none: all of them*/) {}
+    virtual std::string commandSign(const std::string& /*of menu.marks*/) { return std::string(); }          // an image; empty: he is on foot
     virtual void commandAnswer(const std::string& /*CommandAsk::key*/, bool /*yes*/) {}
     virtual void commandAdvise(int /*number*/, bool /*yes*/) {}
     virtual void commandRepair(int /*CommandPost::number*/) {}
     virtual void commandPost(bool /*takes*/) {}
     virtual void commandVote() {}
     virtual std::string commandFilter(const std::string& chosen) { return chosen.empty() ? "day" : chosen; }        // "day", "night", "false"; empty: only asked
-    struct PlanNow { bool served = false, whole = false; int step = -1; unsigned int number = 0; double since = 0.0; dice::hfe::plan::Plan plan; };
-    virtual PlanNow planNow() { return PlanNow(); }
-    virtual void planSay(int /*plan::Word*/, const dice::hfe::plan::Plan&) {}
-    struct PlanFile { std::string name, text; bool ofMod = false; };
-    virtual std::vector<PlanFile> planFiles() { return std::vector<PlanFile>(); }       // for this level and mode
-    virtual void planKeep(const std::vector<PlanFile>&) {}                              // his own ones, all of them
+    // For after what they do now, in this order for each of them: docs/commander.md, "One after the other". `holds`: they defend that place, else they take it or go there.
+    virtual bool commandThen(const std::vector<int>& /*squads*/, bool /*holds*/, double /*x*/, double /*z*/) { return true; }
+    virtual bool shiftHeld() { return false; }
     virtual bool scanLine(double& /*x*/) { return false; }      // metres: how far the line of his scan has come; for each picture
     virtual void commandSky(bool /*on*/, double /*x*/, double /*z*/, double /*wide*/, double /*high*/) {}       // metres of the whole picture; for each picture
     virtual bool commandShip(bool /*on*/) { return false; }     // the picture is what whoever aims the guns of his ship sees; for each picture. false: there is none

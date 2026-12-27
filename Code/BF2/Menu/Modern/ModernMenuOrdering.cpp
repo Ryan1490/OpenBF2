@@ -456,6 +456,15 @@ bool gives(double x, double z, int deed, int means, const std::vector<int>& bots
     return !acts.empty();
 }
 
+bool asks(int means)
+{
+    world::IPlayer* const player = self();
+    if (chairOf(player) != orders::Leader || s.wheel.isOpen())
+        return false;
+    look(*player);
+    return gives(s.aim, -1, means, -1);
+}
+
 std::string placeCalled(const std::string& told, const modernmenu::MapCard* card)
 {
     const auto lower = [](std::string text) {

@@ -178,6 +178,7 @@ void Card::bind(Rml::DataModelConstructor& model)
         person.RegisterMember("turns", &ShownPerson::turns);
         person.RegisterMember("tone", &ShownPerson::tone);
         person.RegisterMember("colour", &ShownPerson::colour);
+        person.RegisterMember("told", &ShownPerson::told);
         person.RegisterMember("aside", &ShownPerson::aside);
     }
     model.RegisterArray<std::vector<ShownPerson>>();
@@ -197,6 +198,9 @@ void Card::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("pulse", &ShownRing::pulse);
         one.RegisterMember("steady", &ShownRing::steady);
         one.RegisterMember("land", &ShownRing::land);
+        one.RegisterMember("goal", &ShownRing::goal);
+        one.RegisterMember("asked", &ShownRing::asked);
+        one.RegisterMember("here", &ShownRing::here);
         one.RegisterMember("ship", &ShownRing::ship);
         one.RegisterMember("gone", &ShownRing::gone);
         one.RegisterMember("icon", &ShownRing::icon);
@@ -550,7 +554,7 @@ void Card::bind(Rml::DataModelConstructor& model)
         m_fromY = event.GetParameter<float>("mouse_y", 0.0f);
         m_dragged = false;
         double x, z;
-        if (m_draw && metresAt(event, x, z))
+        if (m_draw && metresAt(event, x, z) && (!m_drawFrom || m_drawFrom(x, z)))
         {
             m_drawing = true;
             m_lastX = x;
@@ -650,7 +654,7 @@ void Card::show(const std::shared_ptr<const MapCard>& card, int percent)
             outside.replace(outside.find(stripes), stripes.size(), "@outside/");
         m_images.push_back(card->ground);
         m_images.push_back(outside);
-        // On the whole screen more of the ground is seen than the square of the card: the squares beside it are hatched, too.
+        // A map that is wider than high, and one on the whole screen, shows more of the ground than the square of the card: the squares beside it are hatched, too.
         m_tiles.clear();
         for (int place = 0; place < 9 && card->zoom > 1.02 && outside.size() > 4; ++place)
         {
@@ -871,7 +875,8 @@ void Card::fill(const MapCard& card)
         shown.later = spot.later;
         shown.held = spot.held;
         shown.sort = spot.sort;
-        const bool wanted = spot.sort == Asset ? shows(Assets) : spot.sort == Gun ? shows(Guns) : shows(spot.heavy ? Vehicles : Light);
+        // In the match the vehicles themselves are on it, where they stand now: Empty.
+        const bool wanted = spot.sort == Asset ? shows(Assets) : spot.sort == Gun ? shows(Guns) : !m_live && shows(spot.heavy ? Vehicles : Light);
         shown.heavy = wanted && !spot.quiet && (shows(Later) || !spot.later);
         m_spots.push_back(shown);
         if (shown.heavy && spot.flag >= 0 && spot.flag < static_cast<int>(card.flags.size()))
@@ -1212,17 +1217,20 @@ void Card::places(const std::vector<SpawnPlace>& places, int chosen, const std::
     moveAll();
 }
 
-// Of whoever is in no squad that is told apart on this map: blue is his side, green his own squad, red the enemy, as everywhere in the game.
-const char* Card::colourOf(int kind) const
+// As on the map of the game (BF2.exe 0x007788B0): blue is his side, green his own squad, red the enemy, and white what nobody has. "map.<whose>" of contents.con.
+std::string Card::colourOf(int kind)
 {
-    return kind == CardPerson::Own || kind == CardPerson::Mate || kind == CardPerson::Chosen ? "#6fe08b" : kind == CardPerson::Enemy || kind == CardPerson::EnemyRide ? "#ff5a4f"
-         : kind == CardPerson::Fall || kind == CardPerson::Wish ? "#ffb454" : "#5ab4ff";
+    return contents().word(kind == CardPerson::Own || kind == CardPerson::Mate || kind == CardPerson::Chosen ? "map.own" : kind == CardPerson::Enemy || kind == CardPerson::EnemyRide ? "map.enemy"
+                         : kind == CardPerson::Fall || kind == CardPerson::Wish ? "map.asks" : kind == CardPerson::Empty ? "map.empty" : "map.ally");
 }
 
-std::string Card::squadColour(int squad)
+// A mod can still give each of the squads a colour of its own: "squads.colours".
+std::string Card::squadColour(int squad, int own)
 {
     const std::vector<std::string>& all = contents().list("squads.colours");
-    return squad < 1 || all.empty() ? std::string("#5ab4ff") : all[static_cast<std::size_t>(squad - 1) % all.size()];
+    if (squad < 1 || all.empty() || all[0] == "side" || squad == own)
+        return colourOf(squad > 0 && squad == own ? CardPerson::Own : CardPerson::Ally);
+    return all[static_cast<std::size_t>(squad - 1) % all.size()];
 }
 
 void Card::people(const std::vector<CardPerson>& people)
@@ -1231,6 +1239,8 @@ void Card::people(const std::vector<CardPerson>& people)
     if (live != m_live)
     {
         m_live = live;
+        if (m_card)
+            fill(*m_card);
         m_model.DirtyVariable("cardLive");
         if (m_card)
             fill(*m_card);
@@ -1248,7 +1258,10 @@ void Card::people(const std::vector<CardPerson>& people)
             one.icon = image(person.icon, "contain");
             one.picked = !m_who.empty() && person.id == m_who;
             one.label = person.label;
-            one.kind = person.kind;
+            one.kind = person.leader && person.squad && (person.kind == CardPerson::Ally || person.kind == CardPerson::Own) ? CardPerson::Troop : person.kind;
+            if (one.kind != person.kind)
+                one.label = std::to_string(person.squad);
+            one.told = person.kind == CardPerson::Ride && person.leader && person.squad ? std::to_string(person.squad) : person.word;
             one.lit = person.lit;
             one.beyond = (m_card->across(person.x) - m_x) * m_zoom / m_wide > 0.84;
             one.turns = person.turns;
@@ -1259,7 +1272,7 @@ void Card::people(const std::vector<CardPerson>& people)
                 one.icon = person.icon.empty() ? Rml::String("none") : Rml::String("image( \"" + person.icon + "\" contain left center )");
                 one.aside = std::to_string(person.beside * 40 - 19) + "dp";
             }
-            if (person.turns && person.icon.empty() && (person.kind == CardPerson::Ally || person.kind == CardPerson::Own))
+            if (person.turns && person.icon.empty() && (person.kind == CardPerson::Ally || person.kind == CardPerson::Own || person.kind == CardPerson::Enemy))
                 one.icon = image("images/man.png", "contain");
             now.push_back(one);
             Glide place;
@@ -1269,6 +1282,8 @@ void Card::people(const std::vector<CardPerson>& people)
             place.to[3] = person.turn;
             place.player = person.player;
             place.thing = person.thing;
+            place.contact = person.contact;
+            place.alpha = person.alpha;
             place.turns = person.turns;
             places.push_back(place);
         }
@@ -1278,7 +1293,7 @@ void Card::people(const std::vector<CardPerson>& people)
     for (std::size_t i = 0; same && i < now.size(); ++i)
         same = now[i].label == m_people[i].label && now[i].kind == m_people[i].kind && now[i].lit == m_people[i].lit
             && now[i].icon == m_people[i].icon && now[i].picked == m_people[i].picked && now[i].beyond == m_people[i].beyond && now[i].turns == m_people[i].turns
-            && now[i].tone == m_people[i].tone && now[i].colour == m_people[i].colour && now[i].aside == m_people[i].aside;
+            && now[i].tone == m_people[i].tone && now[i].colour == m_people[i].colour && now[i].aside == m_people[i].aside && now[i].told == m_people[i].told;
     if (!same)
     {
         m_people.swap(now);
@@ -1336,11 +1351,17 @@ void Card::glides(std::vector<Glide>& all, std::vector<Glide>& now) const
             one = *known->second;
             one.player = wanted.player;
             one.thing = wanted.thing;
+            one.contact = wanted.contact;
+            one.zone = wanted.zone;
             one.turns = wanted.turns;
             if (!one.live)                      // else it is known better than from the last look
+            {
                 aim(one, wanted.to);
+                one.alpha = wanted.alpha;
+            }
         }
         one.element = element;
+        one.alphaTold = i < all.size() ? all[i].alphaTold : -1.0;
         std::copy(told, told + 3, one.told);
     }
     all.swap(now);
@@ -1353,9 +1374,11 @@ void Card::follow()
     m_followed.clear();
     for (std::vector<Glide>* const all : { &m_glides, &m_placeGlides })
         for (Glide& one : *all)
-            if (one.player != CardStand::kNobody || one.thing)
+            if (one.player != CardStand::kNobody || one.thing || one.contact)
             {
                 CardStand stand;
+                stand.contact = one.contact;
+                stand.alpha = one.alpha;
                 stand.player = one.player;
                 stand.thing = one.thing;
                 m_stands.push_back(stand);
@@ -1371,8 +1394,13 @@ void Card::follow()
         one.live = stand.there;
         if (!one.live)
             continue;
+        one.alpha = stand.alpha;
         const double to[4] = { m_card->across(stand.x), m_card->down(stand.z), one.to[2], stand.turn };
-        aim(one, to);
+        if (one.contact)                        // it goes softly by itself, and is somewhere else when it comes again
+            for (double* const all : { one.now, one.from, one.to })
+                std::copy(to, to + 4, all);
+        else
+            aim(one, to);
     }
 }
 
@@ -1385,6 +1413,11 @@ void Card::stand(Rml::Element& one, Glide& place, double left, double top, bool 
     if (standsStill() && std::equal(place.now, place.now + 2, place.to))
         to[0] = std::floor(to[0] + 0.5), to[1] = std::floor(to[1] + 0.5);
     const bool fresh = place.element != &one || !one.GetLocalProperty(Rml::PropertyId::Transform);
+    if (std::fabs(place.alpha - place.alphaTold) > 0.02 && (place.alpha < 1.0 || place.alphaTold >= 0.0))
+    {
+        one.SetProperty(Rml::PropertyId::Opacity, Rml::Property(static_cast<float>(place.alpha), Rml::Unit::NUMBER));
+        place.alphaTold = place.alpha;
+    }
     if (!fresh && std::fabs(to[0] - place.told[0]) < 0.02 && std::fabs(to[1] - place.told[1]) < 0.02 && std::fabs(to[2] - place.told[2]) < 0.2)
         return;
     Rml::Transform::PrimitiveList list;
@@ -1457,7 +1490,7 @@ void Card::moveAll()
             Glide& place = m_glides[person];
             const int kind = m_people[person++].kind;
             stand(*one, place, place.now[0] + place.aside[0] / size, place.now[1] + place.aside[1] / size,
-                  kind != CardPerson::Ally && kind != CardPerson::Own && kind != CardPerson::Ride && kind != CardPerson::EnemyRide);
+                  kind != CardPerson::Ally && kind != CardPerson::Own && kind != CardPerson::Ride && kind != CardPerson::Enemy && kind != CardPerson::EnemyRide && kind != CardPerson::Empty);
         }
         else if (spot < m_placeGlides.size() && one->IsClassSet("cardPlace"))
         {
@@ -1468,6 +1501,8 @@ void Card::moveAll()
         {
             Glide& place = m_ringGlides[ring++];
             stand(*one, place, place.now[0] - place.now[2], place.now[1] - place.now[2], true);
+            if (place.zone)
+                turnBeam(*one, place.zone);
         }
         else if (way < m_lines.size() && one->IsClassSet("cardWay"))
         {
@@ -1488,6 +1523,23 @@ void Card::moveAll()
         }
     }
     labels(*sheet);
+}
+
+// Where the beam points by which those are found whom the map shows: it is drawn as it goes, and not by a clock of the page. The picture has its bright edge at the
+// top and what it leaves behind on the left; the beam goes against the clock, so that is on its right.
+void Card::turnBeam(Rml::Element& ring, int zone)
+{
+    double at = 0.0;
+    if (!m_game.beamAt(zone, at))
+        at = 180.0 - 360.0 * (m_clock / 1.5708 - std::floor(m_clock / 1.5708));
+    for (int i = 0; i < ring.GetNumChildren(); ++i)
+        if (ring.GetChild(i)->IsClassSet("airBeam"))
+        {
+            Rml::Transform::PrimitiveList list;
+            list.push_back(Rml::Transforms::Rotate2D(static_cast<float>(at)));
+            list.push_back(Rml::Transforms::Scale2D(-1.0f, 1.0f));
+            ring.GetChild(i)->SetProperty(Rml::PropertyId::Transform, Rml::Transform::MakeProperty(std::move(list)));
+        }
 }
 
 // How much of the way a mark goes that slides aside: most of it in a tenth of a second.
@@ -1747,16 +1799,20 @@ void Card::rings(const std::vector<CardRing>& rings)
             one.radar = ring.tone == "radar";
             one.fire = ring.tone == "fire";
             one.land = ring.tone == "land";
+            one.goal = ring.tone == "goal";
+            one.asked = ring.tone == "asked";
+            one.here = ring.tone == "here";
             one.ship = ring.tone == "ship";
             one.cone = one.drone && ring.what == "cone";
             one.pulse = one.drone && ring.what == "pulse";
             one.steady = one.drone && ring.what == "steady";
-            if (!one.limit && !one.radar)
+            if (!one.limit && !one.radar && !one.goal && !one.asked && !one.here)
                 one.icon = image(std::string("images/order_") + (one.foe ? "jam" : one.fire ? "artillery" : ring.tone) + ".png", "contain");
             now.push_back(one);
             gone.push_back(-1.0);
             Glide place;
             place.key = ring.tone + "/" + (ring.key.empty() ? std::to_string(now.size()) : ring.key);
+            place.zone = ring.zone;
             place.to[0] = m_card->across(ring.x);
             place.to[1] = m_card->down(ring.z);
             place.to[2] = ring.metres / m_card->metres;
@@ -1962,6 +2018,26 @@ void Card::ways(const std::vector<CardWay>& ways, const std::vector<CardMark>& m
     m_model.DirtyVariable("cardMarks");
 }
 
+void Card::turnsTo(double x, double z)
+{
+    if (!m_card)
+        return;
+    m_with.clear();
+    m_toX = m_card->across(x) - 0.5 * m_wide / m_toZoom;
+    m_toY = m_card->down(z) - 0.5 * m_high / m_toZoom;
+    within(m_toZoom, m_toX, m_toY);
+}
+
+void Card::goesWith(const std::string& key)
+{
+    if (key == m_with)
+        return;
+    m_with = key;
+    m_withNew = !key.empty();
+    if (m_with.empty() && !showFlags())
+        whole();
+}
+
 void Card::showAt(double x, double z)
 {
     if (!m_card)
@@ -2028,6 +2104,9 @@ bool Card::showFlags()
     m_toX = 0.5 * (left + right) - 0.5 * m_wide / m_toZoom;
     m_toY = 0.5 * (top + bottom) - 0.5 * m_high / m_toZoom;
     within(m_toZoom, m_toX, m_toY);
+    m_framed[0] = m_toZoom;
+    m_framed[1] = m_toX;
+    m_framed[2] = m_toY;
     return true;
 }
 
@@ -2518,6 +2597,7 @@ void Card::measure()
     const double wide = size.x / side, high = size.y / side;
     if (std::fabs(wide - m_wide) + std::fabs(high - m_high) >= 0.001)
     {
+        const bool framed = m_framed[0] > 0.0 && m_toZoom == m_framed[0] && m_toX == m_framed[1] && m_toY == m_framed[2];
         // The middle of what is seen stays there.
         m_x += (m_wide - wide) / 2.0 / m_zoom;
         m_toX += (m_wide - wide) / 2.0 / m_toZoom;
@@ -2526,6 +2606,8 @@ void Card::measure()
         m_wide = wide;
         m_high = high;
         within(m_toZoom, m_toX, m_toY);
+        if (framed)                         // nobody has moved it: the page has only now its full width
+            showFlags();
         place();
     }
     const bool pulled = m_held || m_glideX != 0.0 || m_glideY != 0.0;           // it settles once it is let go
@@ -2792,6 +2874,29 @@ void Card::move(double seconds)
 // Where it is seen from.
 void Card::travel(double seconds)
 {
+    double step[2] = { 0.0, 0.0 };
+    m_game.mapWalk(step[0], step[1]);
+    if ((step[0] != 0.0 || step[1] != 0.0) && !m_held)          // most of the frame in a second, however close it is
+    {
+        m_with.clear();
+        m_glideX = m_glideY = 0.0;
+        m_toX += step[0] * 0.9 * seconds * m_wide / m_toZoom;
+        m_toY += step[1] * 0.9 * seconds * m_wide / m_toZoom;
+        within(m_toZoom, m_toX, m_toY);
+    }
+    if (!m_with.empty() && !m_held)
+        for (const Glide& one : m_glides)
+            if (one.key == m_with)
+            {
+                if (m_withNew)
+                    m_toZoom = std::max(m_toZoom, std::min(most(), 3.0));
+                m_withNew = false;
+                m_glideX = m_glideY = 0.0;
+                m_toX = one.now[0] - 0.5 * m_wide / m_toZoom;
+                m_toY = one.now[1] - 0.5 * m_high / m_toZoom;
+                within(m_toZoom, m_toX, m_toY);
+                break;
+            }
     if (!m_held && (m_glideX != 0.0 || m_glideY != 0.0))
     {
         m_toX += m_glideX * seconds;
@@ -2872,6 +2977,7 @@ void Card::drag(Rml::Event& event)
     if (size.x <= 0.0f || size.y <= 0.0f)
         return;
     m_dragged = true;
+    m_with.clear();
     const double x = event.GetParameter<float>("mouse_x", 0.0f), y = event.GetParameter<float>("mouse_y", 0.0f);
     const double side = std::min(size.x, size.y), before[] = { m_toX, m_toY };
     m_toX -= (x - m_fromX) / side / m_toZoom;

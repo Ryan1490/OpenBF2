@@ -155,13 +155,13 @@ whether it has bots, where the engine would go by the one before.
 | Wait at the start | `m_startDelay`; with bots the engine has always used 0, and still does unless it is chosen |
 | Healing | `gameLogic.regen*` of [armour regeneration](armor-regeneration.md); `regenAIDefault` lets bots heal where a model says that only players do |
 | Weather | `openbf2.weather.*` of [the weather](weather.md): what the map [sets itself](weather.md#the-weather-of-a-map), its original sky without any weather, one that changes as the climate of the map has it, or one kind for the whole match |
-| Then, during the round; when; for; comes back | `openbf2.weather.then` ([weather.md](weather.md#what-comes-in-the-course-of-a-round)): another weather after so many minutes, or once a side is down to so much of its tickets. The three lines below the first are only there when something comes |
+| Until; then; until; … | `openbf2.weather.then` ([weather.md](weather.md#what-comes-in-the-course-of-a-round)): the weather of a match goes on like a programme, six of them at most. Each stays for so many minutes, until a side is down to so much of its tickets, or till the round ends; then comes another one, or all of it begins again. What comes after is asked only where something can, and nothing of it beside *The map's settings* |
 | Kits to put together | `openbf2.kits.mixing` of [the kits](kits.md) |
 | Wait counted from the death | `openbf2.kits.waitAfterDown`: with it the time on the ground and the wait are two numbers of their own; without it, as in retail, the first is taken off the second |
 | Unlockable weapons | `openbf2.kits.unlocks`: locked, all open, or by [the career](career.md) of the player |
 | Free camera | `sv.allowFreeCam`: whether the dead may fly over the map; a realistic match never has it |
 | Bots return | one after the other, or a whole side together every 10 to 60 seconds: `aiSettings.spawnWaves` of [bots in waves](bot-waves.md) |
-| Battle plan | `openbf2.command.plans`: whether the commander may lead his side by [a plan](battle-plan.md) |
+| Orders one after the other | `openbf2.command.plans`: whether an order of the commander can wait until the squad is done with [the one before](commander.md#an-arrow-is-an-order) |
 | Bot commander | `aiSettings.commanderSystem` and `Command.assist` of [the bot commander](bot-commander.md): as the mod has it (nothing is said), off, or ours, who then has with him those of our bots, squads and navigation that the mod has a line for. Not with the original bots |
 | Artillery, drones, scans and paradrops of the bot commander | seconds between two that he uses by himself, or never: `Command.guns`, `Command.drones`, `Command.scan`, `Command.men` of [the bot commander](bot-commander.md) |
 | Commander near his installations | `openbf2.command.range`, [how far he may go](commander.md): anywhere, 60, 120, 200 or 300 m |

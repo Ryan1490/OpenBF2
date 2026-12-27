@@ -25,11 +25,11 @@
 #include "ModernMenuCommanding.h"
 #include "../../Game/Command/AssetBook.h"
 #include "../../Game/Command/CommandEngine.h"
-#include "../../Game/Orders/PlanEngine.h"
 #include "../../Game/Records/RecordEngine.h"
 #include "ModernMenuSquads.h"
 
 #include "../BF2HudManager.h"
+#include "../MapContacts.h"
 #include "../Ref2System.h"
 #include "../../External/BFMeme/Node.h"
 #include "../../External/BFMeme/Style.h"
@@ -491,7 +491,6 @@ std::string layerOf(const std::string& level, const std::string& mode, int size)
 double loadShare() { return pages::contents().number("loading.partOfLevel"); }        // of the bar, when the pictures of the level come after
 
 const char kMatchesFile[] = "OpenBF2Matches.txt";        // of the profile
-const char kPlansFile[] = "OpenBF2Plans.txt";            // likewise: docs/battle-plan.md
 
 std::string levelNow()
 {
@@ -499,55 +498,6 @@ std::string levelNow()
     for (char& one : name)
         one = static_cast<char>(one >= 'A' && one <= 'Z' ? one + 32 : one);
     return name;
-}
-
-bool textOfMod(const std::string& path, std::string& text)
-{
-    io::IStream* const file = io::fileManager && io::fileManager->fileExists(path) ? io::fileManager->open(path, io::FILEMODE_READ, static_cast<io::FileAccess>(0), 0) : 0;
-    if (!file)
-        return false;
-    text.assign(static_cast<std::size_t>((std::min)(65536, (std::max)(0, static_cast<int>(file->getAvailableBytes())))), '\0');
-    if (!text.empty())
-        text.resize(file->read(&text[0], static_cast<unsigned int>(text.size())));
-    file->release();
-    return true;
-}
-
-// What stands between "map <level>" and the next line that begins so.
-std::string sectionOf(const std::string& text, const std::string& level)
-{
-    const std::string head = "map " + level + "\n";
-    std::size_t at = text.compare(0, head.size(), head) == 0 ? 0 : text.find("\n" + head);
-    if (at == std::string::npos)
-        return std::string();
-    at += (at ? 1 : 0) + head.size();
-    const std::size_t end = text.compare(at, 4, "map ") == 0 ? at : text.find("\nmap ", at);
-    return text.substr(at, end == std::string::npos ? std::string::npos : end == at ? 0 : end + 1 - at);
-}
-
-void plansIn(const std::string& text, bool ofMod, std::vector<modernmenu::Game::PlanFile>& files)
-{
-    std::istringstream in(text);
-    std::string line;
-    while (std::getline(in, line))
-    {
-        if (!line.empty() && line.back() == '\r')
-            line.pop_back();
-        if (line.compare(0, 5, "plan ") == 0)
-        {
-            modernmenu::Game::PlanFile file;
-            file.ofMod = ofMod;
-            files.push_back(file);
-        }
-        if (!files.empty() && files.back().ofMod == ofMod && !line.empty() && line.compare(0, 4, "rem ") != 0)
-            files.back().text += line + "\n";
-    }
-    for (modernmenu::Game::PlanFile& file : files)
-    {
-        plan::Plan plan;
-        if (file.ofMod == ofMod && plan::read(file.text, plan))
-            file.name = plan.name;
-    }
 }
 
 class EngineGame : public modernmenu::Game
@@ -736,6 +686,9 @@ public:
     }
     bool squadPage() override { return squading::offered(); }
     void whereNow(std::vector<modernmenu::CardStand>& all) override { squading::whereNow(all); }
+    bool beamAt(int zone, double& degrees) override { return commanding::beamAt(zone, degrees); }
+    int contactChanges() override { return contacts::changes(); }
+    void mapWalk(double& across, double& down) override { player::walk(across, down); }
     void pageTab(int page) override
     {
         squading::turnTo(page);
@@ -791,6 +744,9 @@ public:
     void commandUse(int asset, double x, double z, const std::vector<int>& notches, int squad, int heading, const std::vector<std::pair<double, double>>& way) override
     { commanding::use(asset, x, z, notches, squad, heading, way); }
     void commandPick(const std::string& vehicle) override { commanding::pick(vehicle); }
+    void commandMark(const std::string& what, double x, double z) override { commanding::mark(what, x, z); }
+    void commandSay(const std::string& what, const std::vector<int>& squads) override { commanding::say(what, squads); }
+    std::string commandSign(const std::string& what) override { return commanding::signOf(what, help()); }
     void commandAnswer(const std::string& ask, bool yes) override { commanding::answer(ask, yes); }
     void commandAdvise(int number, bool yes) override { commanding::advise(number, yes); }
     void commandRepair(int post) override { commanding::repair(post); }
@@ -803,41 +759,8 @@ public:
             graphics::choose(s_setting, chosen);
         return graphics::value(s_setting);
     }
-    PlanNow planNow() override
-    {
-        const plan::Shown& shown = plan::shown();
-        PlanNow now;
-        now.served = shown.served;
-        now.whole = shown.whole;
-        now.step = shown.step;
-        now.number = shown.number;
-        now.since = shown.since;
-        now.plan = shown.plan;
-        return now;
-    }
-    void planSay(int word, const plan::Plan& plan) override { plan::send(static_cast<plan::Word>(word), word == plan::Begin ? &plan : 0); }
-    // One file of the profile for all levels: "map <level> <mode>" and the plans that he has drawn there. A mod has its own in Menu/Plans/<level>.con.
-    std::vector<PlanFile> planFiles() override
-    {
-        std::vector<PlanFile> files;
-        std::string text;
-        if (graphics::profileText(kPlansFile, text))
-            plansIn(sectionOf(text, levelNow()), false, files);
-        if (textOfMod("Menu/Plans/" + levelNow() + ".con", text))
-            plansIn(text, true, files);
-        return files;
-    }
-    void planKeep(const std::vector<PlanFile>& files) override
-    {
-        std::string text, rest, own = "map " + levelNow() + "\n";
-        graphics::profileText(kPlansFile, text);
-        const std::string before = sectionOf(text, levelNow());
-        const std::size_t at = before.empty() ? std::string::npos : text.find(before);
-        rest = at == std::string::npos ? text : text.substr(0, text.rfind("map ", at)) + text.substr(at + before.size());
-        for (const PlanFile& file : files)
-            own += file.ofMod ? std::string() : file.text;
-        graphics::keepProfileText(kPlansFile, rest + own);
-    }
+    bool commandThen(const std::vector<int>& squads, bool holds, double x, double z) override { return commanding::then(squads, holds, x, z); }
+    bool shiftHeld() override { return (GetKeyState(VK_SHIFT) & 0x8000) != 0; }
     bool scanLine(double& x) override { return commanding::scanLine(x); }
     void commandSky(bool on, double x, double z, double wide, double high) override { commanding::sky(on, x, z, wide, high); }
     bool commandShip(bool on) override { return commanding::ship(on); }

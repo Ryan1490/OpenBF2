@@ -103,6 +103,7 @@ private:
     template <class T> void put(std::vector<T>& where, std::vector<T>& with, const char* name);
 
     Game&                m_game;
+    int                  m_wasAt = 0;           // SpawnPlace::group that was chosen
     Card&                m_card;
     Text                 m_text;
     TypeIn               m_typesIn;

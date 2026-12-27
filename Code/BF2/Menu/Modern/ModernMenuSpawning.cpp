@@ -36,6 +36,7 @@
 #include "../../Game/Functions/FunctionEngine.h"
 #include "../../Game/Pages/PageContents.h"
 #include "../../Game/Objects/IControlPoint.h"
+#include "../../Game/Objects/ISpawnPoint.h"
 #include "../../Game/Objects/GameLogicComp/IArmorGLComp.h"
 #include "../../Game/Objects/IObject.h"
 #include "../../Game/Objects/IObjectTemplate.h"
@@ -630,6 +631,9 @@ void fillPlaces(modernmenu::SpawnScreen& screen, const Help& help)
         place.open = group->getActive(false);
         place.x = group->getPos().x;
         place.z = group->getPos().z;
+        for (ISpawnPoint* const point : group->getSpawnPoints())        // a client may not have them: then nothing is said of how wide it is
+            if (world::IObject* const object = point && point->getActive(false, group->getTeam()) ? static_cast<world::IObject*>(point->queryInterface(world::IID_IObject)) : 0)
+                place.wide = (std::max)(place.wide, std::hypot(object->getAbsolutePosition().x - place.x, object->getAbsolutePosition().z - place.z));
         place.leader = group->getSquad() > 0;       // -1: of no squad
         const auto land = std::find_if(landings.begin(), landings.end(), [id](const command::LandingState& one) { return one.group == id; });
         if (land != landings.end())                 // docs/command-assets.md, "Men out of the sky"
@@ -774,6 +778,43 @@ void fillSquad(modernmenu::SpawnScreen& screen, const Help& help)
     screen.squad = help.text("HUD_TEXT_MENU_SQUAD", "Squad") + " " + std::to_string(player->getSquadId()) + (own ? "  " + own->getSquadName() : std::string());
 }
 
+// The vehicles that nobody has, where they stand now, as the map of the game shows them: of nobody's side or of his, and white (0x00778680, types 15 and 17).
+void fillEmpty(const Help& help)
+{
+    std::map<unsigned int, world::IObject*>* const all = gameLogic ? gameLogic->getPcoMap() : 0;
+    world::IPlayer* const player = self();
+    if (!all || !player)
+        return;
+    for (const auto& known : *all)
+    {
+        world::IObject* const object = known.second;
+        if (!object || object->getParent() || (object->getFlags() & 1u) || object->isObjectDestroyed() || object->queryInterface(world::IID_ISoldier))
+            continue;
+        world::IArmorGLComp* const armor = static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(object));
+        world::IObjectTemplate* const made = const_cast<world::IObjectTemplate*>(object->getTemplate());
+        world::VehicleHudCompTemplate* const hud = made ? static_cast<world::VehicleHudCompTemplate*>(made->queryComponent(world::IID_IVehicleHudCompTemplate)) : 0;
+        world::IPlayerControlObject* const seats = static_cast<world::IPlayerControlObject*>(object->queryInterface(world::IID_IPlayerControlObject));
+        if ((armor && (armor->isDestroyed() || armor->getStatus() != 0)) || !hud || hud->getMiniMapIcon().empty() || !seats || !seats->getPcos())
+            continue;
+        const int team = seats->getTeam();
+        bool empty = !team || team == player->getTeam();
+        for (const auto& seat : *seats->getPcos())
+            empty = empty && !(seat.second && seat.second->getOccupingPlayer());
+        if (!empty)
+            continue;
+        modernmenu::CardPerson one(object->getAbsolutePosition().x, object->getAbsolutePosition().z, std::string(), modernmenu::CardPerson::Empty);
+        one.id = "v" + std::to_string(object->getObjectId());
+        one.thing = static_cast<unsigned int>(object->getObjectId());
+        one.turns = true;
+        one.name = modernmenu::vehicleName(hud->getHudSid(), help.text);
+        one.icon = pictureOf(help, hud->getMiniMapIcon());
+        if (armor && armor->getMaxHitPoints() > 0.0f)
+            one.health = armor->getHitPoints() / armor->getMaxHitPoints();
+        one.facts.push_back(std::make_pair(std::string("who.empty"), std::string()));
+        s.people.push_back(one);
+    }
+}
+
 // His side on the map: a dot for each who is on foot, and what the others drive. They are not looked at for every picture.
 void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
 {
@@ -803,7 +844,15 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
             const std::map<world::IObject*, std::size_t>::const_iterator known = rides.find(vehicle);
             if (known != rides.end())
             {
-                s.people[known->second].facts[0].second += ", " + man.name;
+                modernmenu::CardPerson& ride = s.people[known->second];
+                ride.facts[0].second += ", " + man.name;
+                const bool own = one->getSquadId() && one->getSquadId() == player->getSquadId();
+                if (own || (one->getIsSquadLeader() && !ride.leader))       // his own squad goes before the others, and a leader before his men
+                {
+                    ride.leader = one->getIsSquadLeader() || (ride.leader && ride.squad == one->getSquadId());
+                    ride.squad = one->getSquadId();
+                    ride.colour = own ? contents().word("map.own") : ride.colour;
+                }
                 continue;
             }
             modernmenu::CardPerson ride(man.x, man.z, std::string(), modernmenu::CardPerson::Ride);
@@ -814,6 +863,9 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
             ride.turns = true;
             ride.name = man.vehicle;
             ride.squad = one->getSquadId();
+            ride.leader = one->getIsSquadLeader();
+            if (ride.squad && ride.squad == player->getSquadId())
+                ride.colour = contents().word("map.own");
             ride.icon = hud ? pictureOf(help, hud->getMiniMapIcon()) : std::string();
             ride.facts.push_back(std::make_pair(std::string("who.aboard"), man.name));
             if (world::IArmorGLComp* const armor = static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(vehicle)))
@@ -831,6 +883,9 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
         soldier.turns = true;
         soldier.name = man.name;
         soldier.squad = squad;
+        soldier.leader = man.leader;
+        if (one->getIsCommander())
+            soldier.colour = contents().word("map.empty");       // white, as on the map of the game
         soldier.state = man.kind;
         soldier.health = man.health;
         soldier.facts.push_back(std::make_pair(std::string("who.squad"), info ? std::to_string(squad) + "  " + info->getSquadName() : std::string("-")));
@@ -840,6 +895,7 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
             soldier.facts.push_back(std::make_pair(std::string("who.down"), std::string()));
         s.people.push_back(soldier);
     }
+    fillEmpty(help);
     screen.people = s.people;
 }
 

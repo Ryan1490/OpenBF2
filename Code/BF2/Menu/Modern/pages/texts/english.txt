@@ -76,12 +76,6 @@ image.fineColors=1 | Yes
 image.loadingPictures | Loading pictures | Four pictures of the map, or a background that is drawn without any. The light one saves up to 80 MB.
 image.loadingPictures=1 | Pictures
 image.loadingPictures=0 | Light
-image.autoPictures | Automatic pictures | In the first match on a map without pictures the game takes four and puts them into its Info folder. A picture made by hand is never replaced.
-image.autoPictures=1 | Yes
-image.autoPictures=0 | No
-image.autoMinimap | Automatic minimap | In the first match on a map the game draws its minimap from above and puts it into its Info folder. One made by hand there is never replaced.
-image.autoMinimap=1 | Yes
-image.autoMinimap=0 | No
 image.textureMips | Calm textures in the distance | Makes the smaller versions that some textures lack: ground and walls no longer shimmer in the distance.
 image.textureMips=0 | No
 image.textureMips=1 | Yes
@@ -503,72 +497,10 @@ fact.shots.blade | Blows to kill
 fact.damage.blade | Damage of a blow
 fact.magazine.launcher | Rounds in a magazine
 fact.perMinute | /min
-plan.map | Map
-plan.plan | Plan
-plan.cameras | Cameras
-plan.steps | THE STEPS
-plan.add | Add a step
-plan.instead | If it goes wrong
-plan.when | STEP # BEGINS
-plan.signal | On my signal
-plan.taken | Flag taken
-plan.lost | Flag lost
-plan.delay | After # s
-plan.placed | All in place
-plan.spotted | Enemy spotted
-plan.title.signal | On my signal
-plan.title.taken | Once # is taken
-plan.title.lost | If # is lost
-plan.title.delay | # s later
-plan.title.placed | Once all are in place
-plan.title.spotted | Once an enemy is spotted
-plan.title.instead | If it goes wrong
-plan.empty | Draw on the map.
-plan.arrow | #1 goes to #2
-plan.attack | #1 attacks #2
-plan.position | #1 holds #2
-plan.watch | #1 watches #2
-plan.meet | #1 meets at #2
-plan.artillery | Artillery: #2
-plan.crate | Supplies: #2
-plan.drone | UAV: #2
-plan.vehicle | Vehicle: #2
-plan.everybody | Everybody
-plan.point | this place
-plan.kept | PLANS FOR THIS MAP
-plan.keptAbout | #1 steps · #2
-plan.keptAbout1 | 1 step · #2
-plan.mine | yours
-plan.ofMod | comes with the mod
-plan.new | New
-plan.copy | Copy
-plan.erase | Erase
-plan.name | Plan #
-plan.for | DRAW FOR
-plan.all | All
-plan.tool.arrow | Arrow
-plan.tool.position | Position
-plan.tool.watch | Watch
-plan.tool.meet | Meet
-plan.tool.artillery | Artillery
-plan.tool.crate | Crate
-plan.tool.drone | UAV
-plan.tool.vehicle | Vehicle
-plan.hint.none | Choose a squad and a tool. Right click on something drawn: erase it.
-plan.hint.arrow | Press, pull, let go. On a flag the arrow is an attack.
-plan.hint.place | Click the place.
-plan.go | Give the signal
-plan.next | Next signal
-plan.stop | Stop
-plan.begin | Start the plan
-plan.over | Last step
-plan.on | ON: #
-plan.about | about #
-plan.stay | hold
-plan.bots | The bots leave with the step. A player who leads accepts or refuses his part, as any order.
-plan.yours | The plan of the commander
-plan.step | Step #
-plan.secret | What follows is for the leaders of squads and the commander.
+command.map | Map
+command.cameras | Cameras
+command.point | this place
+command.after | then
 tab.command | Command
 camera.look | Picture of the cameras | That of a mate, and the satellite: grain, lines, bent edges. A damaged dish always shows.
 camera.look=full | Like a real camera
@@ -592,7 +524,6 @@ command.key.hold | Hold the position | An order to the squads you have chosen: s
 command.key.all | Choose all squads, or none | To give the same order to the whole side. One squad alone is chosen by its number.
 command.key.eyes | Cameras, or the map | The camera of a man of the squad you have chosen, or of the first one. A satellite dish must stand.
 command.key.live | Live from above, or the map | From the map to the live picture. A satellite dish must stand.
-command.key.plan | Battle plan, or the map | Draw a battle plan, or go back to the map.
 command.key.artillery | Artillery | Uses this. Then click the place on the map.
 command.key.drone | UAV | Uses this. Then click the place on the map.
 command.key.scan | Scan | Uses this.
@@ -680,18 +611,18 @@ dial.height | Height (m)
 dial.mode | Search
 sum.shells | # shells
 sum.places | # men
-dial.path | Way
+dial.path | At the end of its way
 notch.still | none
-notch.once | one way
-notch.back | there and back
-notch.loop | loop
+notch.once | stay
+notch.back | come back
+notch.loop | go round
 dial.own | as it is
 notch.mode.sweep | sweep
 notch.mode.cone | cone
 notch.mode.pulse | pulses
 notch.mode.steady | steady
 dial.kind | Kind
-dial.effect | Jams
+dial.effect | What for
 dial.targets | Aims at
 dial.targets.look | Looks for
 dial.share | For
@@ -707,10 +638,10 @@ notch.radius.x1.6 | wide
 notch.duration.x0.6 | short
 notch.duration.x1 | normal
 notch.duration.x1.6 | long
-notch.map | map
-notch.lock | missiles
+notch.map | blind their maps
+notch.lock | stop their missiles
 notch.both | both
-notch.cover | cover
+notch.cover | shield ours
 notch.decoys | decoys
 notch.all | all
 notch.foot | on foot
@@ -770,13 +701,14 @@ command.press | Click the place on the map. Right click: never mind.
 command.pressWheel | Click the place. Wheel: the radius; Ctrl and wheel: the map. Right click: never mind.
 command.pressWay | Draw its way with the button held down, or click it place by place. Wheel: the radius; Ctrl and wheel: the map.
 command.pressWayOn | #. Enter, or a click on the last place: off it goes. Right click: take that away.
-command.whereWay | draw its way
+command.whereWay | press a place, or draw a way
+command.whereAll | press: here; draw: a way; press a squad: go along with it
 command.wayEnds | it stops there: #
 command.pressTurn | Turn the cone to what it has to see, then click. Right click: never mind.
 command.pressScan | Click the scan once more to start it. Right click: never mind.
 command.again | click once more
-command.pressRight | Choose an order and then the place, or press the right button on the map: orders and assets for that place.
-command.chooseSquad | Choose a squad: in the list, on the map, or with its number on the keyboard. The circle of the number adds one.
+command.pressRight | Pull an arrow from a squad to send it there. With Shift: after what it does already. Right button: all orders and assets.
+command.chooseSquad | Pull an arrow from a squad to send it there. With Shift: after what it does already. Right button: all orders and assets.
 command.sent | Sent: #
 command.unsent | Not sent: nobody leads that squad right now
 command.job.other | #
@@ -875,6 +807,11 @@ radio.voteKick | Kick #1?
 radio.voteChief | Replace the commander #1?
 radio.for | For
 radio.against | Against
+radio.offers.artillery | Artillery is ready: ask for it where you look?
+radio.offers.drone | The UAV is ready: ask for it where you look?
+radio.offers.vehicle | A vehicle is ready: ask for it where you look?
+radio.offers.crate | Supplies are ready: ask for them where you look?
+radio.there | Here
 radio.wants.artillery | Artillery: #1?
 radio.wants.drone | UAV: #1?
 radio.wants.vehicle | Vehicle: #1?
@@ -1027,6 +964,26 @@ killer.nothing | You did not hit him
 killer.in | in
 killer.head | # to the head
 killer.heads | # to the head
+menu.marks | REPORT HERE
+menu.sayAll | SAY TO ALL LEADERS
+menu.sayTo | SAY TO THE CHOSEN SQUADS
+mark.soldier | Infantry
+mark.sniper | Sniper
+mark.tank | Tank
+mark.apc | APC
+mark.jeep | Jeep
+mark.aa | Anti-air
+mark.heli | Helicopter
+mark.jet | Jet
+mark.boat | Boat
+say.artillery | Artillery ready
+say.drone | UAV ready
+say.crate | Supplies ready
+say.vehicle | Vehicle ready
+say.commend | Well done
+say.rebuke | Do better
+say.follow | Follow your orders
+say.danger | Artillery coming!
 menu.whoPlays | Who is playing?
 menu.localProfile | LOCAL
 menu.onlineProfile | ONLINE
@@ -1394,28 +1351,6 @@ shaking.written | OpenBF2_shakes.con is written, objects: #.
 shaking.nothing | Nothing has been changed.
 shaking.failed | The file could not be written.
 group.sight | CROSSHAIR
-group.bots | NAVIGATION MESH OF THE BOTS
-bots.makeNavmesh | Make it while loading | A map without a mesh of its own gets one the first time it is loaded (10 to 20 s more), kept for the next times. Off: bots use the old one there. For mods that use the new navigation mesh.
-navmesh.all | All maps of the mod | Makes the mesh of every map that has none beforehand and puts it with the map. The game can be used meanwhile; another click stops it, and the maps that are done keep theirs.
-navmesh.all=make | Generate
-navmesh.all=stop | Stop
-navmesh.all=wait | Stopping…
-navmesh.level | One map alone | The map the button below is for.
-navmesh.one | This map only | Makes the mesh of this map, even if it has one: the old one is kept beside it.
-navmesh.one=make | Generate
-navmesh.one=again | Generate again
-navmesh.one=stop | Stop
-navmesh.one=wait | Stopping…
-navmesh.starting | Navigation mesh: looking at the maps…
-navmesh.going | Navigation mesh being made: #
-navmesh.stopping | Navigation mesh: stopping…
-navmesh.stopped | Navigation mesh stopped. Maps done: #.
-navmesh.done | Navigation mesh finished. Maps done: #. Details in NavmeshPreparation.log.
-navmesh.none | Nothing to do: every map bots can play on has its mesh already.
-navmesh.unfit | Bots can play on none of these maps: no mesh was made.
-navmesh.failed | No navigation mesh for: #. The reason is in NavmeshPreparation.log.
-navmesh.nothing | The dedicated server could not start: no mesh was made.
-navmesh.noServer | The dedicated server of this version (bf2_w64ded.exe) is missing beside the game: it is what makes them.
 group.style | STYLE
 ui.exchange | Exchange the two keys
 mouse.raw | Raw mouse | Reads the mouse directly: no acceleration by Windows, nothing lost with a fast mouse.
@@ -1497,7 +1432,7 @@ load.ping | PING
 load.against | against
 load.ready | Ready
 load.picture | Pictures of the map  # — only this once
-load.minimap | Minimap  # — only this once
+load.minimap | Minimap  # — only once
 load.work.navmesh | The navmesh is being made
 load.work.navmesh.done | Navmesh ready
 load.step | Loading
@@ -1662,6 +1597,7 @@ who.life | Health
 who.vehicle | Vehicle
 who.aboard | On board
 who.squad | Squad
+who.empty | Empty
 who.leader | Squad leader
 who.down | Down
 card.look | Show
@@ -1747,6 +1683,7 @@ rule.vehicles1 | No aircraft
 rule.vehicles2 | No armour
 rule.vehicles3 | Infantry only
 rule.weather | Weather
+rule.weatherNone | Nothing else
 rule.weather0 | The map's settings
 rule.weather1 | Changing
 rule.weather2 | The original sky
@@ -1760,15 +1697,20 @@ rule.weather9 | Snow
 rule.weather10 | Blizzard
 rule.weather11 | Fog
 rule.weather12 | Sandstorm
-rule.weatherNext | Then, during the round
-rule.weatherNext0 | No change
-rule.weatherWhen | When
-rule.weatherStays | For
-rule.weatherAgain | Comes back
-rule.weatherAgain.about | After as many minutes without it, and so on until the round ends.
-rule.afterMinutes | after # min
-rule.atTickets | at # % of the tickets
-rule.toTheEnd | To the end
+rule.weatherNext | Then
+rule.weatherNext3 | Then
+rule.weatherNext4 | Then
+rule.weatherNext5 | Then
+rule.weatherNext6 | Then
+rule.weatherWhen | Until
+rule.weatherFor2 | Until
+rule.weatherFor3 | Until
+rule.weatherFor4 | Until
+rule.weatherFor5 | Until
+rule.weatherAnew | Begin again
+rule.forMinutes | for # min
+rule.untilTickets | # % of the tickets
+rule.toTheEnd | the round ends
 rule.downTime | Time on the ground, to be revived
 rule.waitFrom | Wait counted from the death
 rule.waitFrom.about | No: the time on the ground is taken off, as in the original game.
@@ -1792,8 +1734,8 @@ rule.untilBack | until one is back
 rule.waves | Bots come back
 rule.waves.about | In waves the dead bots of a side come back together, so that an attack arrives as one.
 rule.waves0 | One by one
-rule.plans | Battle plan
-rule.plans.about | The commander draws a plan of several steps, and each squad gets its part.
+rule.plans | Orders one after the other
+rule.plans.about | With Shift an order of the commander waits until the squad is done with the one before.
 rule.plans0.about | The squads get simple orders only.
 rule.plans1.about | Leaders see the next steps; their men the one that is on.
 rule.plans0 | Refused
@@ -1990,6 +1932,7 @@ spawn.keep | Keep for the next time
 spawn.next | You are in the game: this counts from your next spawn on.
 spawn.change | Click again to change something first.
 spawn.kept | Your equipment is kept for this class.
+spawn.youAre | YOUR SIDE
 spawn.ownSide | your side
 spawn.man | 1 soldier
 spawn.men | soldiers
@@ -2098,6 +2041,9 @@ squad.weapon | Weapon
 squad.vehicle | Vehicle
 squad.far | Distance
 squad.fromCommander | ORDER OF THE COMMANDER
+squad.mission | WHAT THE SQUAD IS AT
+squad.gaveUp | Gives up
+squad.botLeads | A bot leads this squad.
 squad.fromLeader | ORDER OF THE SQUAD
 squad.accepted | accepted
 menu.square | Square #

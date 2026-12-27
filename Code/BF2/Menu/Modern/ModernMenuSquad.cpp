@@ -13,6 +13,8 @@
 namespace modernmenu {
 namespace {
 
+const int kGaveUp = 3;                          // command::ProgressAbandoned; after it comes ProgressRefused
+
 using dice::hfe::squads::State;
 using dice::hfe::pages::contents;
 
@@ -170,6 +172,23 @@ void SquadPage::bind(Rml::DataModelConstructor& model)
     model.Bind("squadNone", &m_none);
     model.Bind("squadUnfolds", &m_unfolds);
     model.Bind("squadLives", &m_lives);
+    model.Bind("squadMayTake", &m_mayTake);
+    model.Bind("squadTakeTold", &m_takeTold);
+    model.BindEventCallback("squadTakeLead", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+        event.StopPropagation();
+        if (m_now.untilNamed > 0)
+            return;
+        m_game.say("press");
+        m_game.squadTake();
+        m_next = 0.0;
+    });
+    model.BindEventCallback("squadNobody", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+        event.StopPropagation();
+        m_game.say("press");
+        m_man = -1;
+        m_watches = m_sheet = false;
+        fill();
+    });
     model.Bind("squadLive", &m_live);
     model.Bind("squadHasMan", &m_hasMan);
     model.Bind("squadTitle", &m_title);
@@ -358,24 +377,37 @@ void SquadPage::look()
     m_watches = m_watches && looks;
 }
 
+// Whoever looks through a man sees on the map where that is: it goes there, close by, and along with him, until he pulls it somewhere else.
+void SquadPage::focus()
+{
+    const int on = m_live ? m_man : -1;
+    if (on != m_focused)
+    {
+        m_focused = on;
+        m_card.goesWith(on < 0 ? std::string() : "p" + std::to_string(on));
+    }
+}
+
 void SquadPage::refresh(const SpawnScreen& spawn, double now)
 {
     m_spawn = spawn;
     m_at = now;
     if (!m_framed)                              // the part of the level that is played for, as for a commander
         m_framed = m_card.showFlags();
-    if (now >= m_next || now < m_next - 2.0 * kPause)
+    if (now >= m_next || now < m_next - 2.0 * kPause || m_contacts != m_game.contactChanges())       // whom the drone has just found is there at once
     {
+        m_contacts = m_game.contactChanges();
         m_next = now + kPause;
         m_now = m_game.squadScreen();
         if (m_had >= 0 && m_now.number && m_now.number != m_had)            // he has just got into one: there it is
             m_all = false;
         m_had = m_now.number;
-        if (!man())                             // who needs something first, or nobody
-            m_man = m_now.men.empty() ? -1 : m_now.men[0].player, m_sure = false;
+        if (!man())                             // who waits to come back looks through somebody at once; in the match the map has the room until he presses on a man
+            m_man = m_now.men.empty() || m_now.alive ? -1 : m_now.men[0].player, m_sure = false;
         fill();
     }
     look();
+    focus();
     m_menu.place(m_size());
 }
 
@@ -576,8 +608,19 @@ std::string SquadPage::distance(int metres) const
 
 std::string SquadPage::told(const SquadMan& man) const
 {
-    if (man.state == static_cast<int>(State::Fine))
-        return man.vehicle.empty() ? std::string() : man.vehicle;
+    if (man.state == static_cast<int>(State::Fine) || man.state == static_cast<int>(State::Hurt))
+    {
+        // What a bot is at, and above all what has become of an order: it is seen that he has got it.
+        if (!man.job.empty() && man.progress >= kGaveUp)
+        {
+            const std::string why = man.why.empty() ? std::string() : m_text("radio.why." + man.why);
+            return joined(m_text("squad.gaveUp"), why.compare(0, 10, "radio.why.") == 0 ? std::string() : why);
+        }
+        if (!man.job.empty() && (man.told || man.vehicle.empty()))
+            return joined(withWord(m_text("command.job." + man.job), man.place), man.away > 15 ? distance(man.away) : std::string());
+        if (man.state == static_cast<int>(State::Fine))
+            return man.vehicle;
+    }
     if (man.state == static_cast<int>(State::Down) && man.left >= 0)
         return withNumber(m_text("squad.downFor"), man.left);
     if (man.state == static_cast<int>(State::Asks) && man.asks)
@@ -613,6 +656,10 @@ void SquadPage::fill()
     fillDuties();
     fillMap();
     fillOrders();
+    // The lead of a squad that a bot has: it is there to be taken, and he need not look for it.
+    const bool may = !m_now.squadless && !m_now.commands && !m_now.leads && m_now.idle && !m_lists;
+    put(m_mayTake, may, "squadMayTake");
+    put(m_takeTold, Rml::String(m_now.untilNamed > 0 ? withNumber(m_text("squad.takeIn"), m_now.untilNamed) : m_text("squad.take")), "squadTakeTold");
 }
 
 // The numbers go with the players and not with the places in the list: whoever needs help goes up, and keeps his.
@@ -718,7 +765,7 @@ void SquadPage::fillSquads()
         shown.number = other.id ? std::to_string(other.id) : std::string();
         shown.name = other.id ? other.name : m_text("squad.none");
         shown.full = other.id ? std::to_string(other.men.size()) + " / 6" : std::to_string(other.men.size());
-        shown.colour = own ? std::string(m_card.colourOf(CardPerson::Mate)) : Card::squadColour(other.id);
+        shown.colour = Card::squadColour(other.id, m_now.number);
         shown.own = own;
         shown.locked = other.asks;
         shown.open = m_open.count(other.id) != 0;
@@ -786,9 +833,11 @@ void SquadPage::fillDuties()
         shown.asks = order.asks;
         duties.push_back(shown);
     };
-    if (m_now.leads)
+    if (m_now.fromCommander.kind)
         duty(m_now.fromCommander, "squad.fromCommander");
     duty(m_now.fromLeader, "squad.fromLeader");
+    if (!m_now.fromLeader.kind && !m_now.fromCommander.kind)
+        duty(m_now.mission, "squad.mission");
     put(m_duties, duties, "squadDuties");
 }
 
@@ -800,8 +849,8 @@ void SquadPage::fillMap()
     for (CardPerson& one : side)
     {
         one.lit = m_lists && one.squad && m_open.count(one.squad) != 0;
-        if (m_lists && one.squad && one.squad != m_now.number)
-            one.colour = Card::squadColour(one.squad);
+        if (one.squad)
+            one.colour = Card::squadColour(one.squad, m_now.number);
     }
     people.insert(people.end(), side.begin(), side.end());
     people.insert(people.end(), m_spawn.falls.begin(), m_spawn.falls.end());
@@ -812,8 +861,15 @@ void SquadPage::fillMap()
         {
             if (one.state == static_cast<int>(State::Away))
                 continue;
-            people.push_back({ one.x, one.z, std::to_string(numbers.at(one.player)), one.player == m_man || m_to.count(one.player) ? CardPerson::Chosen : one.state <= 1 ? CardPerson::Hurt : CardPerson::Mate });
-            people.back().key = "p" + std::to_string(one.player);
+            // The leader has the badge with the number of the squad, the others are arrows with the number that they have in the list. Who lies there is told apart.
+            people.push_back({ one.x, one.z, one.state == 0 ? "+" : std::string(), one.state == 0 ? CardPerson::Hurt : CardPerson::Own });
+            people.back().key = people.back().id = "p" + std::to_string(one.player);
+            people.back().name = one.name;
+            people.back().health = one.health;
+            people.back().squad = m_now.number;
+            people.back().leader = one.leader;
+            people.back().word = one.leader ? std::string() : std::to_string(numbers.at(one.player));
+            people.back().lit = one.player == m_man || m_to.count(one.player) != 0;
             people.back().player = one.player;
             people.back().turns = one.state > 0;        // who lies there looks nowhere
         }
@@ -828,6 +884,7 @@ void SquadPage::fillMap()
     // Where the squad has been sent, by its leader and by the commander: what for hangs above the place, and a line goes there.
     static const char* const kOfOrder[] = { "go", "attack", "defend", "repair", "destroy", "destroy", "attack" };           // 4 to 10
     std::vector<CardWay> ways;
+    std::vector<CardRing> air = m_spawn.air;
     double from[2] = { m_now.x, m_now.z };
     std::string who = m_now.alive ? "self" : std::string();
     for (const SquadMan& one : m_now.men)
@@ -837,14 +894,21 @@ void SquadPage::fillMap()
             from[1] = one.z;
             who = "p" + std::to_string(one.player);
         }
-    for (const SquadDuty* const order : { &m_now.fromLeader, &m_now.fromCommander })
+    for (const SquadDuty* const order : { m_now.fromLeader.kind || m_now.fromCommander.kind ? &m_now.fromLeader : &m_now.mission, &m_now.fromCommander })
         if (order->kind >= 4 && order->kind <= 10)
         {
+            CardRing around;                    // the place itself: one sees at a glance where they are going
+            around.x = order->x;
+            around.z = order->z;
+            around.metres = std::max(18.0, m_card.metresOf(26.0));
+            around.tone = order == &m_now.fromCommander ? "asked" : "goal";
+            around.key = around.tone;
+            air.push_back(around);
             const bool his = order == &m_now.fromCommander;
             CardPerson goal(order->x, order->z, his ? m_text("squad.chiefShort") : std::string(), CardPerson::Duty);
             goal.key = his ? "chief" : "leader";
             goal.icon = std::string("images/order_") + kOfOrder[order->kind - 4] + ".png";
-            goal.colour = his ? "#ffb454" : "#6fe08b";
+            goal.colour = his ? Card::colourOf(CardPerson::Wish) : Card::colourOf(CardPerson::Own);
             goal.lit = true;
             goal.beside = his && m_now.fromLeader.kind && std::hypot(m_now.fromLeader.x - order->x, m_now.fromLeader.z - order->z) < 40.0;
             people.push_back(goal);
@@ -861,7 +925,7 @@ void SquadPage::fillMap()
     if (m_spawn.jammed)
         people.clear(), ways.clear();
     m_card.people(people);
-    m_card.air(m_spawn.air, ways);
+    m_card.air(air, ways);
     m_card.jammed(m_spawn.jammed);
 }
 

@@ -139,8 +139,11 @@
 .squadding #spawnSide { width: 542dp; top: 78dp; bottom: 250dp; }
 /* in the match it has the whole middle, as that of the commander, and what one does with it stands below */
 .squadding #spawnSide.middle { left: 464dp; right: 640dp; top: 88dp; bottom: 40dp; width: auto; height: auto; }
-.squadding #spawnSide.middle.orders { bottom: 176dp; }
-.squadding #spawnSide.filled { left: 0; right: 0; top: 0; bottom: 0; width: auto; }
+.squadding #spawnSide.middle.orders { bottom: 186dp; }
+/* nobody is chosen: the map has the room of what would be said about him */
+.squadding #spawnSide.middle.wide { right: 56dp; bottom: 186dp; }
+.squadding #spawnSide.filled, .squadding #spawnSide.middle.filled, .squadding #spawnSide.middle.wide.filled { left: 0; right: 0; top: 0; bottom: 0; width: auto; height: auto; z-index: 60; }
+.squadding #spawnSide.filled .cardBand, .squadding #spawnSide.filled .cardList { display: none; }
 .middle #spawnMap { width: 100%; height: 100%; }
 .middle .card { width: 100%; height: 100%; box-sizing: border-box; }
 .middle .cardHead, .middle .cardBand, .middle .cardList, .middle .cardAcross, .middle .cardUp, .middle .cardOrigin, .middle .cardPhotos { display: none; }
@@ -154,8 +157,11 @@
 .middle .pointing .cardLinks.lit { opacity: 1; }
 .middle.filled .cardHead { display: block; }
 #squadZoom { position: absolute; right: 652dp; top: 100dp; display: flex; gap: 6dp; }
+#squadZoom.wide { right: 68dp; }
 #squadZoom .cardTool { background-color: $panel/ec; }
 #squadOrders { position: absolute; left: 464dp; right: 640dp; bottom: 34dp; height: 132dp; }
+/* over the map that has the whole screen */
+#squadOrders.filled { z-index: 62; left: 24%; right: 24%; bottom: 22dp; padding: 10dp 14dp 4dp 14dp; border-radius: 14dp; background-color: $panel/e8; }
 .squadWhom { display: flex; align-items: center; justify-content: center; gap: 6dp; height: 28dp; }
 .squadWhom .spawnCaption { margin: 0 6dp 0 0; }
 .squadWhom .menuWho { background-color: $panel/dc; }
@@ -180,31 +186,37 @@
 #squadFoot { position: absolute; right: 56dp; width: 520dp; bottom: 40dp; }
 #squadFoot.filled { display: none; }
 .squadDuty { display: flex; align-items: center; gap: 8dp; margin-bottom: 10dp; padding: 10dp 14dp 11dp 16dp; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; }
+.squadMine .squadDuty, #squadMine .squadDuty { margin: 10dp 0 0 0; }
+.squadLead { display: flex; align-items: center; gap: 10dp; margin-top: 10dp; padding: 9dp 10dp 9dp 16dp; border-radius: 12dp; border: 1dp $accent/90; background-color: $panel/dc; font-size: 15dp; line-height: 21dp; color: $strong; }
+.squadShut { flex: 0 0 auto; width: 28dp; height: 28dp; border-radius: 14dp; font-size: 20dp; line-height: 27dp; text-align: center; color: $soft; cursor: pointer; }
+.squadShut:hover { color: $strong; background-color: $tint/30; }
 .squadDutyName { font-size: 16dp; line-height: 23dp; font-weight: bold; color: $strong; }
 .squadding #spawnGo { margin-top: 4dp; }
 
 /* ---- on the card: who is where. The colour of a mark is that of its side or of its squad, and comes with it (CardPerson::colour) */
 .cardPerson { position: absolute; z-index: 2; width: 0; height: 0; pointer-events: none; }
 /* those of his side are many, and lie below the flags */
-.cardPerson.ally, .cardPerson.own, .cardPerson.ride, .cardPerson.enemy, .cardPerson.enemyRide { z-index: 0; }
+.cardPerson.empty { z-index: 0; }
+.cardPerson.ally, .cardPerson.own, .cardPerson.ride { z-index: 1; }
+.cardPerson.enemy, .cardPerson.enemyRide { z-index: 2; }
 .cardPerson div { position: absolute; left: -11dp; top: -11dp; width: 20dp; height: 20dp; border-radius: 11dp; border: 1dp #ffffff; font-size: 13dp; line-height: 19dp; font-weight: bold; text-align: center; color: #07121f; background-color: $good; }
 .cardPerson.hurt div { background-color: $warn; }
 /* what points to where he looks: around the circle with his number; the small ones are one picture with it, that is turned as a whole */
 .cardPerson nose { display: block; position: absolute; left: -22dp; top: -22dp; width: 44dp; height: 44dp; decorator: image( "images/nose.png" contain ); image-color: #ffffff; pointer-events: none; }
-.cardPerson.ally nose, .cardPerson.own nose, .cardPerson.ride nose, .cardPerson.enemyRide nose { display: none; }
+.cardPerson.ally nose, .cardPerson.own nose, .cardPerson.ride nose, .cardPerson.enemy nose, .cardPerson.enemyRide nose, .cardPerson.empty nose { display: none; }
 .cardPerson.chosen nose, .cardPerson.troop nose, .cardPerson.troopChosen nose { left: -25dp; top: -25dp; width: 50dp; height: 50dp; }
 .cardPerson.himself nose { left: -17dp; top: -17dp; width: 34dp; height: 34dp; }
 /* the others of his side, and what they drive: each can be pressed */
 .cardPerson.ally div, .cardPerson.own div { left: -5dp; top: -5dp; width: 8dp; height: 8dp; border-radius: 90px; border: 1dp #05080c; background-color: $accent; cursor: pointer; pointer-events: auto; }
 .cardPerson.own div { background-color: $good; }
-.cardPerson.turns.ally div, .cardPerson.turns.own div { left: -10dp; top: -10dp; width: 20dp; height: 20dp; border-width: 0; border-radius: 0; background-color: transparent; }
-.cardPerson.ride div { left: -10dp; top: -10dp; width: 20dp; height: 20dp; border-width: 0; border-radius: 4dp; background-color: transparent; cursor: pointer; pointer-events: auto; }
+.cardPerson.turns.ally .personMark, .cardPerson.turns.own .personMark, .cardPerson.turns.enemy .personMark { left: -8dp; top: -8dp; width: 16dp; height: 16dp; border-width: 0; border-radius: 0; background-color: transparent; }
+.cardPerson.ride .personMark, .cardPerson.empty .personMark { left: -10dp; top: -10dp; width: 20dp; height: 20dp; border-width: 0; border-radius: 4dp; background-color: transparent; cursor: pointer; pointer-events: auto; }
 /* of a squad that is chosen: larger, and nothing around them */
 .cardPerson.lit { z-index: 2; }
-.cardPerson.turns.ally.lit div, .cardPerson.turns.own.lit div { left: -14dp; top: -14dp; width: 28dp; height: 28dp; }
-.cardPerson.ride.lit div { left: -13dp; top: -13dp; width: 26dp; height: 26dp; }
-.cardPerson.turns.ally div:hover, .cardPerson.turns.own div:hover, .cardPerson.turns.ally.picked div, .cardPerson.turns.own.picked div,
-.cardPerson.ride div:hover, .cardPerson.ride.picked div { border-radius: 5dp; background-color: #000000a0; }
+.cardPerson.turns.ally.lit .personMark, .cardPerson.turns.own.lit .personMark { left: -12dp; top: -12dp; width: 22dp; height: 22dp; border: 1dp #ffffff; border-radius: 13dp; }
+.cardPerson.ride.lit .personMark { left: -13dp; top: -13dp; width: 26dp; height: 26dp; }
+.cardPerson.turns.ally .personMark:hover, .cardPerson.turns.own .personMark:hover, .cardPerson.turns.ally.picked .personMark, .cardPerson.turns.own.picked .personMark,
+.cardPerson.ride .personMark:hover, .cardPerson.ride.picked .personMark, .cardPerson.empty .personMark:hover, .cardPerson.empty.picked .personMark { border-radius: 5dp; background-color: #000000a0; }
 .cardPerson.picked { z-index: 4; }
 .cardPerson.chosen div { left: -14dp; top: -14dp; width: 25dp; height: 25dp; line-height: 24dp; border-radius: 14dp; border-width: 2dp; }
 .cardPerson.himself div { left: -8dp; top: -8dp; width: 11dp; height: 11dp; border-width: 3dp; border-color: $accent; background-color: #ffffff; }
@@ -212,6 +224,9 @@
 .cardPerson.order div { position: relative; display: inline-block; left: 10dp; top: -13dp; width: auto; height: 24dp; line-height: 23dp; padding: 0 10dp; border-radius: 12dp; color: #ffffff; background-color: $panel/e8; border-color: $good; white-space: nowrap; }
 .cardPerson.enemy div { left: -6dp; top: -6dp; width: 10dp; height: 10dp; border-radius: 90px; border: 1dp #05080c; background-color: #ff4a3d; }
 .cardPerson.enemyRide div { left: -10dp; top: -10dp; width: 20dp; height: 20dp; border-width: 0; border-radius: 4dp; background-color: transparent; }
+/* the number of a man of his squad, or of the squad whose leader drives */
+.cardPerson .personWord { left: 6dp; top: 1dp; width: 14dp; height: 14dp; border-width: 0; font-size: 11dp; line-height: 13dp; text-align: left; background-color: transparent; font-effect: glow( 0dp 2dp #000000 ); pointer-events: none; }
+.cardPerson.ride .personWord { left: 8dp; top: 3dp; font-size: 12dp; }
 /* where somebody has been sent, above that place: what he does there, and the number of his squad */
 .cardPerson.duty { z-index: 3; }
 .cardPerson.duty div { left: 0; top: -39dp; width: 14dp; height: 20dp; padding: 0 0 0 20dp; border: 1dp #000000a0; border-radius: 6dp; font-size: 13dp; line-height: 20dp; text-align: left; color: #ffffff; background-color: $panel/e0; }

@@ -109,55 +109,13 @@
 #cmdSky { position: absolute; left: 394dp; top: 100dp; display: flex; align-items: center; height: 27dp; padding: 0 12dp; border-radius: 8dp; font-size: 13dp; line-height: 26dp; letter-spacing: 1dp; color: $text; background-color: $panel/dc; }
 #cmdSky.live .cmdDot { width: 8dp; height: 8dp; background-color: $danger; }
 
-/* the plan: docs/battle-plan.md. A colour for each step, on the map too */
-#planViews { position: absolute; z-index: 3; left: 50%; top: 100dp; width: 330dp; margin-left: -173dp; display: flex; justify-content: center; gap: 6dp; }
-#planViews .cardTool.off { opacity: 0.45; cursor: arrow; }
-#planViews .cardTool { background-color: $panel/ec; }
-#planViews .cardTool.chosen { background-color: $accent; color: $onAccent; }
-#planOn { position: absolute; left: 394dp; bottom: 126dp; padding: 5dp 14dp 6dp 14dp; border-radius: 9dp; font-size: 14dp; line-height: 19dp; font-weight: bold; color: $strong; background-color: $panel/ec; }
-.planStep { position: relative; display: flex; align-items: flex-start; margin-bottom: 7dp; padding: 10dp 12dp 11dp 11dp; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; cursor: pointer; }
-.planStep:hover { border-color: $accent; }
-.planStep.chosen { border-color: $accent; background-color: $accent/38; }
-.planStep.past { opacity: 0.55; }
-.planNumber { flex: 0 0 auto; width: 26dp; height: 26dp; border-radius: 13dp; font-size: 14dp; line-height: 26dp; font-weight: bold; text-align: center; color: #07121f; background-color: #4da3ff; }
-.planTitle { font-size: 15dp; line-height: 21dp; font-weight: bold; color: $strong; }
-.planPart { display: flex; align-items: center; margin-top: 5dp; font-size: 14dp; line-height: 19dp; color: $text; }
-.planPartIcon { flex: 0 0 auto; width: 17dp; height: 17dp; margin-right: 9dp; image-color: $strong; }
-.planGone { position: absolute; right: 7dp; top: 5dp; width: 22dp; height: 22dp; border-radius: 11dp; font-size: 17dp; line-height: 21dp; text-align: center; color: $soft; }
-.planGone:hover { color: $strong; background-color: $danger/90; }
-.planRow { flex: 0 0 auto; display: flex; gap: 7dp; margin-top: 3dp; }
-.planRow .button { padding: 5dp 6dp 6dp 6dp; font-size: 14dp; line-height: 19dp; text-align: center; white-space: nowrap; }
-.planWhens { flex: 0 0 auto; margin-top: 16dp; }
+#cmdViews { position: absolute; z-index: 3; left: 50%; top: 100dp; width: 220dp; margin-left: -110dp; display: flex; justify-content: center; gap: 6dp; }
+#cmdViews .cardTool.off { opacity: 0.45; cursor: arrow; }
+#cmdViews .cardTool { background-color: $panel/ec; }
+#cmdViews .cardTool.chosen { background-color: $accent; color: $onAccent; }
 #cmdTurn { display: flex; gap: 8dp; margin-bottom: 10dp; }
 #cmdSheet { flex: 0 1 auto; overflow: hidden auto; }
 #cmdSheet .rec { margin-top: 0; }
-.planChips { display: flex; flex-wrap: wrap; gap: 7dp; }
-.planChip { padding: 5dp 14dp 6dp 14dp; border-radius: 15dp; font-size: 13dp; line-height: 18dp; white-space: nowrap; color: $text; background-color: $panel/dc; border: 1dp $tint/26; cursor: pointer; }
-.planChip.brief { min-width: 14dp; padding: 5dp 12dp 6dp 12dp; text-align: center; }
-.planChip:hover { border-color: $accent; }
-.planChip.chosen { color: $onAccent; border-color: $accent; background-color: $accent; font-weight: bold; }
-.planChip.off { opacity: 0.4; }
-.planTold { flex: 0 0 auto; margin-top: 14dp; }
-.planKept { margin-bottom: 7dp; padding: 9dp 14dp 10dp 14dp; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; cursor: pointer; }
-.planKept:hover { border-color: $accent; }
-.planKept.chosen { border-color: $accent; background-color: $accent/38; }
-.commanding .planGap { margin-top: 18dp; }
-.planGrid { display: flex; flex-wrap: wrap; gap: 8dp; margin-top: 12dp; }
-.planTool { flex: 1 1 70dp; min-width: 70dp; height: 68dp; padding-top: 10dp; box-sizing: border-box; border-radius: 11dp; border: 1dp $tint/22; background-color: $panel/dc; font-size: 13dp; line-height: 18dp; text-align: center; white-space: nowrap; color: $strong; cursor: pointer; }
-.planTool .cmdIcon { width: 24dp; height: 24dp; margin: 0 auto 5dp auto; }
-.planTool:hover { border-color: $accent; }
-.planTool.chosen { border-color: $accent; background-color: $accent/48; }
-.planOut { margin-bottom: 9dp; }
-#planTimes { position: absolute; left: 0; right: 0; top: 0; display: flex; gap: 7dp; }
-.planTime { position: relative; flex: 1 1 0; height: 38dp; padding: 0 13dp; box-sizing: border-box; border-radius: 10dp; border: 1dp $tint/22; background-color: $panel/dc; line-height: 34dp; white-space: nowrap; overflow: hidden; }
-.planTime .cmdSoft { line-height: 34dp; margin-left: 8dp; }
-.planTime.on { border-color: $strong; }
-.planTime.past { opacity: 0.5; }
-.planBar { position: absolute; left: 10dp; right: 10dp; bottom: 3dp; height: 3dp; border-radius: 1dp; background-color: #4da3ff; }
-.s2 .planNumber, .s2 .planBar { background-color: #ffb454; }
-.s3 .planNumber, .s3 .planBar { background-color: #7ddf8c; }
-.s4 .planNumber, .s4 .planBar { background-color: #c79bff; }
-.s5 .planNumber, .s5 .planBar { background-color: #ff9ac2; }
 #cmdFoot { position: absolute; left: 378dp; right: 394dp; bottom: 36dp; height: 62dp; }
 #cmdTo { position: absolute; left: 0; top: 0; width: 210dp; font-size: 16dp; line-height: 38dp; font-weight: bold; white-space: nowrap; overflow: hidden; color: $strong; }
 #cmdOrders { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; gap: 7dp; }
@@ -212,6 +170,7 @@
 .cmdNotch { flex: 0 0 auto; min-width: 22dp; height: 24dp; line-height: 24dp; margin-left: 5dp; padding: 0 8dp; border-radius: 7dp; font-size: 13dp; text-align: center; color: $text; background-color: $tint/1c; cursor: pointer; transition: background-color 0.12s; }
 .cmdValue { flex: 0 0 auto; width: 62dp; margin-left: 5dp; font-size: 14dp; line-height: 24dp; font-weight: bold; text-align: center; color: $accentLight; }
 .cmdValue.own { color: $strong; }
+.cmdDial.quiet, .cmdNotch.quiet { display: none; }
 .cmdDial.many { flex-wrap: wrap; }
 .cmdDial.many .cmdDialName { flex: 1 1 100%; line-height: 20dp; }
 .cmdDial.many .cmdNotch { margin: 0 4dp 0 0; padding: 0 6dp; }
@@ -271,7 +230,7 @@
 	.cmdFrame.left { width: 326dp; }
 	.cmdFrame.right { width: 342dp; }
 	.cmdFrame.top, .cmdFrame.bottom { left: 326dp; right: 342dp; }
-	#cmdSky, #planOn { left: 342dp; }
+	#cmdSky { left: 342dp; }
 	#cmdZoom { right: 354dp; }
 	.commanding #spawnQuestion { left: 326dp; }
 	#cmdTo { width: 130dp; }
@@ -287,8 +246,7 @@
 	.cmdFrame.right { width: 286dp; }
 	.cmdFrame.top, .cmdFrame.bottom { left: 280dp; right: 286dp; }
 	#cmdSky { left: 292dp; top: 134dp; }
-	#planOn { left: 292dp; }
-	#planViews { left: 280dp; margin-left: 12dp; justify-content: flex-start; }
+	#cmdViews { left: 280dp; margin-left: 12dp; justify-content: flex-start; }
 	#cmdZoom { right: 298dp; }
 	.cmdToolRail { display: none; }
 	.cmdTool { padding: 0 12dp; }

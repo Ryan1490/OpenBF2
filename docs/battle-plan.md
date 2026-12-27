@@ -1,12 +1,14 @@
 # The battle plan
 
+**Without a page of its own since December 2026.** What was drawn there step after step is pulled on the map of the commander now, squad by squad: [an arrow is an order](commander.md#an-arrow-is-an-order). The server
+still takes the plan described here, for clients of earlier versions; nothing in the menu makes one, and plans that a player or a mod has kept are not read any more.
+
 `[CHOSEN, not recovered]` as a whole. A commander draws what each squad does, step after step, and lets it run: every squad gets its part as an order of the commander, when its step begins.
 
 | | Code |
 |---|---|
 | The plan, its text, what makes a step begin | `Game/Orders/BattlePlan` (no engine: `Code/Tests/battle_plan.cpp`) |
 | The server, and what a client knows of it | `Game/Orders/PlanEngine` |
-| The page | `Menu/Modern/ModernMenuPlan.cpp`, the second face of [the page of the commander](commander.md) |
 
 ## Drawing
 
@@ -48,9 +50,7 @@ plan goes on; whoever has the post then can stop it. A new round begins without 
 
 On the wire it is one text block, `PLAN` (0x504C414E), both ways, for clients that have answered our own blocks.
 
-## Kept
-
-His own plans stand in `OpenBF2Plans.txt` of his profile, by level, and are written down with every change. A mod brings its own in `Menu/Plans/<level>.con`, in the same words:
+## The text
 
 ```
 plan 1 -1 Pincer
@@ -63,6 +63,5 @@ part arrow 1 0 0 100 -180
 ```
 
 `plan <version> <number of the step for when it goes wrong, -1: none> <name>`, `step <signal|taken|lost|delay|placed|spotted> <control point> <seconds>`, `part <tool> <squad, 0: all> <x z> ...` in metres.
-A plan of the mod is not changed: what a player draws on it becomes one of his own.
 
 All of it is there with `openbf2.command.plans`, [a line of the mod](mod-functions.md).

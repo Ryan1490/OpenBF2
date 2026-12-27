@@ -76,12 +76,6 @@ image.fineColors=1 | Oui
 image.loadingPictures | Images de chargement | Quatre photos de la carte, ou un fond dessiné sans image. Le fond léger économise jusqu'à 80 Mo.
 image.loadingPictures=1 | Photos
 image.loadingPictures=0 | Fond léger
-image.autoPictures | Photos automatiques | À la première partie sur une carte sans photo, le jeu en prend quatre et les range dans son dossier Info. Une image faite à la main n'est jamais remplacée.
-image.autoPictures=1 | Oui
-image.autoPictures=0 | Non
-image.autoMinimap | Minicarte automatique | À la première partie sur une carte, le jeu dessine sa minicarte vue du dessus et la range dans son dossier Info. Une minicarte faite à la main n'y est jamais remplacée.
-image.autoMinimap=1 | Oui
-image.autoMinimap=0 | Non
 image.textureMips | Textures calmes au loin | Fabrique les versions réduites qui manquent à certaines textures : le sol et les murs ne scintillent plus au loin.
 image.textureMips=0 | Non
 image.textureMips=1 | Oui
@@ -503,72 +497,10 @@ fact.shots.blade | Coups pour abattre
 fact.damage.blade | Dégâts d'un coup
 fact.magazine.launcher | Coups par chargeur
 fact.perMinute | /min
-plan.map | Carte
-plan.plan | Plan
-plan.cameras | Caméras
-plan.steps | LES ÉTAPES
-plan.add | Ajouter une étape
-plan.instead | Si ça rate
-plan.when | L'ÉTAPE # PART QUAND
-plan.signal | Mon signal
-plan.taken | Drapeau pris
-plan.lost | Drapeau perdu
-plan.delay | Après # s
-plan.placed | Tous en place
-plan.spotted | Ennemi repéré
-plan.title.signal | À mon signal
-plan.title.taken | Dès que # est pris
-plan.title.lost | Si # est perdu
-plan.title.delay | # s après
-plan.title.placed | Dès que tous sont en place
-plan.title.spotted | Dès qu'un ennemi est repéré
-plan.title.instead | Si ça rate
-plan.empty | Tracez sur la carte.
-plan.arrow | #1 va à #2
-plan.attack | #1 attaque #2
-plan.position | #1 tient #2
-plan.watch | #1 surveille #2
-plan.meet | #1 se retrouve à #2
-plan.artillery | Artillerie : #2
-plan.crate | Ravitaillement : #2
-plan.drone | Drone : #2
-plan.vehicle | Véhicule : #2
-plan.everybody | Tout le monde
-plan.point | ce point
-plan.kept | PLANS POUR CETTE CARTE
-plan.keptAbout | #1 étapes · #2
-plan.keptAbout1 | 1 étape · #2
-plan.mine | à vous
-plan.ofMod | livré avec le mod
-plan.new | Nouveau
-plan.copy | Copier
-plan.erase | Effacer
-plan.name | Plan #
-plan.for | TRACER POUR
-plan.all | Toutes
-plan.tool.arrow | Flèche
-plan.tool.position | Position
-plan.tool.watch | Guet
-plan.tool.meet | Rendez-vous
-plan.tool.artillery | Artillerie
-plan.tool.crate | Caisse
-plan.tool.drone | Drone
-plan.tool.vehicle | Véhicule
-plan.hint.none | Choisissez une escouade et un outil. Clic droit sur un tracé : l'effacer.
-plan.hint.arrow | Clic, glissez, lâchez. Sur un drapeau, la flèche est une attaque.
-plan.hint.place | Cliquez l'endroit.
-plan.go | Donner le signal
-plan.next | Signal suivant
-plan.stop | Arrêter
-plan.begin | Lancer le plan
-plan.over | Dernière étape
-plan.on | EN COURS : #
-plan.about | environ #
-plan.stay | tenir
-plan.bots | Les bots partent à l'étape. Un chef joueur accepte ou refuse sa part, comme un ordre normal.
-plan.yours | Le plan du commandant
-plan.step | Étape #
-plan.secret | La suite est réservée aux chefs d'escouade et au commandant.
+command.map | Carte
+command.cameras | Caméras
+command.point | ce point
+command.after | ensuite
 tab.command | Commandement
 camera.look | Image des caméras | Celle d'un coéquipier, et la vue satellite : grain, lignes, bords courbés. Une antenne abîmée se voit toujours.
 camera.look=full | Comme une vraie caméra
@@ -592,7 +524,6 @@ command.key.hold | Tenir la position | Un ordre pour les escouades choisies : re
 command.key.all | Choisir toutes les escouades, ou aucune | Pour donner le même ordre à tout le camp. Une seule escouade se choisit par son numéro.
 command.key.eyes | Caméras, ou la carte | La caméra d'un homme de l'escouade choisie, ou de la première. Il faut une antenne debout.
 command.key.live | Vue du ciel, ou la carte | Passe de la carte à l'image en direct. Il faut une antenne debout.
-command.key.plan | Plan de bataille, ou la carte | Dessiner un plan de bataille, ou revenir à la carte.
 command.key.artillery | Artillerie | Se sert de ce moyen. Le lieu se clique ensuite sur la carte.
 command.key.drone | Drone | Se sert de ce moyen. Le lieu se clique ensuite sur la carte.
 command.key.scan | Balayage | Se sert de ce moyen.
@@ -682,17 +613,17 @@ dial.kind | Type
 dial.mode | Recherche
 sum.shells | # obus
 sum.places | # places
-dial.path | Trajet
+dial.path | Au bout du trajet
 notch.still | fixe
-notch.once | aller
-notch.back | aller-retour
-notch.loop | boucle
+notch.once | rester
+notch.back | revenir
+notch.loop | en boucle
 dial.own | d'origine
 notch.mode.sweep | tournante
 notch.mode.cone | cône
 notch.mode.pulse | impulsions
 notch.mode.steady | continue
-dial.effect | Brouille
+dial.effect | But
 dial.targets | Vise
 dial.targets.look | Cherche
 dial.share | Pour
@@ -708,10 +639,10 @@ notch.radius.x1.6 | large
 notch.duration.x0.6 | courte
 notch.duration.x1 | normale
 notch.duration.x1.6 | longue
-notch.map | carte
-notch.lock | missiles
+notch.map | aveugler leurs cartes
+notch.lock | bloquer leurs missiles
 notch.both | les deux
-notch.cover | protéger
+notch.cover | protéger les nôtres
 notch.decoys | leurres
 notch.all | tous
 notch.foot | à pied
@@ -770,13 +701,14 @@ command.press | Cliquez l'endroit sur la carte. Clic droit : annuler.
 command.pressWheel | Cliquez l'endroit. Molette : le rayon ; Ctrl et molette : la carte. Clic droit : annuler.
 command.pressWay | Dessinez son trajet en gardant le clic, ou cliquez étape par étape. Molette : le rayon ; Ctrl et molette : la carte.
 command.pressWayOn | #. Entrée, ou un clic sur la dernière étape : il part. Clic droit : l'enlever.
-command.whereWay | dessinez son trajet
+command.whereWay | cliquez un lieu, ou glissez un trajet
+command.whereAll | clic : ici ; glisser : trajet ; clic sur une escouade : la suivre
 command.wayEnds | il s'arrête là : #
 command.pressTurn | Tournez le cône vers ce qu'il doit voir, puis cliquez. Clic droit : annuler.
 command.pressScan | Cliquez encore sur le balayage pour le lancer. Clic droit : annuler.
 command.again | cliquez encore
-command.pressRight | Choisissez un ordre puis l'endroit, ou clic droit sur la carte : ordres et moyens à cet endroit.
-command.chooseSquad | Choisissez une escouade : dans la liste, sur la carte, ou par son numéro au clavier. Le rond du numéro en ajoute une.
+command.pressRight | Tirez une flèche depuis une escouade pour l'envoyer. Avec Maj : après ce qu'elle fait déjà. Clic droit : tous les ordres et moyens.
+command.chooseSquad | Tirez une flèche depuis une escouade pour l'envoyer. Avec Maj : après ce qu'elle fait déjà. Clic droit : tous les ordres et moyens.
 command.sent | Envoyé : #
 command.unsent | Pas envoyé : le chef de cette escouade n'est pas en jeu
 command.job.other | #
@@ -875,6 +807,11 @@ radio.voteKick | Exclure #1 ?
 radio.voteChief | Remplacer le commandant #1 ?
 radio.for | Pour
 radio.against | Contre
+radio.offers.artillery | Artillerie prête : la demander où vous regardez ?
+radio.offers.drone | Drone prêt : le demander où vous regardez ?
+radio.offers.vehicle | Véhicule prêt : le demander où vous regardez ?
+radio.offers.crate | Caisse prête : la demander où vous regardez ?
+radio.there | Ici
 radio.wants.artillery | Artillerie : #1 ?
 radio.wants.drone | Drone : #1 ?
 radio.wants.vehicle | Véhicule : #1 ?
@@ -1027,6 +964,26 @@ killer.nothing | Vous ne l'avez pas touché
 killer.in | en
 killer.head | # à la tête
 killer.heads | # à la tête
+menu.marks | SIGNALER ICI
+menu.sayAll | DIRE À TOUS LES CHEFS
+menu.sayTo | DIRE AUX ESCOUADES CHOISIES
+mark.soldier | Soldats
+mark.sniper | Sniper
+mark.tank | Char
+mark.apc | Blindé
+mark.jeep | Jeep
+mark.aa | Antiaérien
+mark.heli | Hélico
+mark.jet | Avion
+mark.boat | Bateau
+say.artillery | Artillerie prête
+say.drone | Drone prêt
+say.crate | Caisse prête
+say.vehicle | Véhicule prêt
+say.commend | Félicitations
+say.rebuke | Réprimande
+say.follow | Suivez les ordres
+say.danger | Tir d'artillerie !
 menu.whoPlays | Qui joue ?
 menu.localProfile | LOCAL
 menu.onlineProfile | EN LIGNE
@@ -1394,28 +1351,6 @@ shaking.written | OpenBF2_shakes.con écrit, objets : #.
 shaking.nothing | Rien n'a été changé.
 shaking.failed | Le fichier n'a pas pu être écrit.
 group.sight | RÉTICULE
-group.bots | NAVMESH DES BOTS
-bots.makeNavmesh | Le fabriquer au chargement | Une carte sans navmesh à elle s'en fait un au premier chargement (10 à 20 s de plus), gardé pour les fois suivantes. Coupé : les bots y prennent l'ancien. Vaut pour les mods qui utilisent le nouveau navmesh.
-navmesh.all | Toutes les cartes du mod | Fabrique d'avance le navmesh de chaque carte qui n'en a pas et le range avec la carte. Le jeu reste utilisable ; un nouveau clic arrête, et les cartes déjà faites gardent le leur.
-navmesh.all=make | Générer
-navmesh.all=stop | Arrêter
-navmesh.all=wait | Arrêt…
-navmesh.level | Carte à faire seule | La carte que vise le bouton du dessous.
-navmesh.one | Cette carte seulement | Fabrique le navmesh de cette carte, même si elle en a un : l'ancien est gardé à côté.
-navmesh.one=make | Générer
-navmesh.one=again | Générer de nouveau
-navmesh.one=stop | Arrêter
-navmesh.one=wait | Arrêt…
-navmesh.starting | Navmesh : préparation des cartes…
-navmesh.going | Navmesh en cours : #
-navmesh.stopping | Navmesh : arrêt en cours…
-navmesh.stopped | Navmesh arrêté. Cartes faites : #.
-navmesh.done | Navmesh terminé. Cartes faites : #. Détails dans NavmeshPreparation.log.
-navmesh.none | Rien à faire : chaque carte où des bots peuvent jouer a déjà son navmesh.
-navmesh.unfit | Aucune de ces cartes ne peut accueillir de bots : aucun navmesh fabriqué.
-navmesh.failed | Navmesh impossible pour : #. Raison dans NavmeshPreparation.log.
-navmesh.nothing | Le serveur dédié n'a pas pu démarrer : aucun navmesh fabriqué.
-navmesh.noServer | Il manque à côté du jeu le serveur dédié de cette version (bf2_w64ded.exe) : c'est lui qui les fabrique.
 group.style | STYLE
 ui.exchange | Échanger les deux touches
 mouse.raw | Souris brute | Lit la souris directement, sans l'accélération de Windows ni perte avec une souris rapide.
@@ -1663,6 +1598,7 @@ who.life | Vie
 who.vehicle | Véhicule
 who.aboard | À bord
 who.squad | Escouade
+who.empty | Vide
 who.leader | Chef d'escouade
 who.down | À terre
 card.names | Noms des drapeaux | À côté de chaque drapeau, là où ils ne couvrent rien.
@@ -1747,6 +1683,7 @@ rule.vehicles1 | Sans aviation
 rule.vehicles2 | Sans blindés
 rule.vehicles3 | Infanterie seule
 rule.weather | Météo
+rule.weatherNone | Rien d'autre
 rule.weather0 | Réglages de la carte
 rule.weather1 | Changeante
 rule.weather2 | Ciel d'origine
@@ -1760,15 +1697,20 @@ rule.weather9 | Neige
 rule.weather10 | Tempête de neige
 rule.weather11 | Brouillard
 rule.weather12 | Tempête de sable
-rule.weatherNext | Puis, en cours de manche
-rule.weatherNext0 | Pas de changement
-rule.weatherWhen | Quand
-rule.weatherStays | Pendant
-rule.weatherAgain | Revient ensuite
-rule.weatherAgain.about | Après autant de minutes sans elle, et ainsi de suite jusqu'à la fin de la manche.
-rule.afterMinutes | après # min
-rule.atTickets | à # % des tickets
-rule.toTheEnd | Jusqu'à la fin
+rule.weatherNext | Puis
+rule.weatherNext3 | Puis
+rule.weatherNext4 | Puis
+rule.weatherNext5 | Puis
+rule.weatherNext6 | Puis
+rule.weatherWhen | Jusque
+rule.weatherFor2 | Jusque
+rule.weatherFor3 | Jusque
+rule.weatherFor4 | Jusque
+rule.weatherFor5 | Jusque
+rule.weatherAnew | Recommencer du début
+rule.forMinutes | pendant # min
+rule.untilTickets | à # % des tickets
+rule.toTheEnd | la fin de la manche
 rule.downTime | Temps à terre, pour être relevé
 rule.waitFrom | Attente comptée depuis la mort
 rule.waitFrom.about | Non : le temps passé à terre en est déduit, comme dans le jeu d'origine.
@@ -1792,8 +1734,8 @@ rule.untilBack | jusqu'au retour
 rule.waves | Bots : retour en jeu
 rule.waves.about | Par vagues, les bots morts d'un camp reviennent ensemble. Une attaque arrive alors groupée.
 rule.waves0 | Chacun son tour
-rule.plans | Plan de bataille
-rule.plans.about | Le commandant trace un plan en plusieurs étapes, et chaque escouade reçoit sa part.
+rule.plans | Ordres à la suite
+rule.plans.about | Avec Maj, l'ordre du commandant attend que l'escouade ait fini le précédent.
 rule.plans0.about | Les escouades ne reçoivent que des ordres simples.
 rule.plans1.about | Les chefs voient les étapes suivantes ; leurs soldats, l'étape en cours.
 rule.plans0 | Refusé
@@ -1990,6 +1932,7 @@ spawn.keep | Garder pour la prochaine fois
 spawn.next | Vous êtes dans la partie : ces choix comptent à la prochaine apparition.
 spawn.change | Un autre clic permet encore de changer quelque chose.
 spawn.kept | L'équipement est retenu pour cette classe.
+spawn.youAre | VOTRE CAMP
 spawn.ownSide | votre camp
 spawn.man | 1 soldat
 spawn.men | soldats
@@ -2099,6 +2042,9 @@ squad.vehicle | Véhicule
 squad.far | Distance
 squad.fromCommander | ORDRE DU COMMANDANT
 squad.fromLeader | ORDRE DE L'ESCOUADE
+squad.mission | OBJECTIF DE L'ESCOUADE
+squad.gaveUp | Renonce
+squad.botLeads | Un bot mène cette escouade.
 squad.accepted | accepté
 menu.square | Carré #
 menu.whom | Choisissez l'escouade à qui donner l'ordre.

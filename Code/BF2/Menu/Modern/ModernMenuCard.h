@@ -84,10 +84,11 @@ struct ShownPerson                          // on the page of his squad: where t
     bool        beyond = false;             // near the right edge of the map: what is written there goes to the left
     bool        turns = false;
     int         tone = 0;
+    Rml::String told;                       // CardPerson::word
 };
 
 // limit: a line alone; foe: what the enemy jams, about there; drone: it looks, and its beam goes round; fire: shells fall there; gone: it fades away
-struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none"; bool limit = false, jam = false, foe = false, drone = false, radar = false, fire = false, land = false, ship = false, gone = false, cone = false, pulse = false, steady = false; };
+struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none"; bool limit = false, jam = false, foe = false, drone = false, radar = false, fire = false, land = false, ship = false, goal = false, asked = false, here = false, gone = false, cone = false, pulse = false, steady = false; };
 
 struct ShownWay { Rml::String path, left, top, label, colour = "#bfe0ff"; int step = 0; bool faint = false, thin = false, lit = false, air = false, never = false, plan = true, marked = false; };      // left, top: of the label, in its middle
 
@@ -98,7 +99,9 @@ struct Glide
     double now[4] = { 0.0, 0.0, 0.0, 0.0 }, from[4] = { 0.0, 0.0, 0.0, 0.0 }, to[4] = { 0.0, 0.0, 0.0, 0.0 };       // across, down, size, turn in degrees
     double at = 0.0, lasts = 0.2;           // when it set out, and how long it takes
     int    player = CardStand::kNobody;     // of CardPerson
-    unsigned int thing = 0;
+    unsigned int thing = 0, contact = 0;
+    int    zone = 0;                        // of a circle: CardRing::zone
+    double alpha = 1.0, alphaTold = -1.0;   // CardPerson::alpha, and what the mark of the page has been told; below 0: nothing
     bool   turns = false, live = false;     // live: it has been seen with the last picture
     const void* element = nullptr;          // that it has been told to last, and what
     double told[3] = { 0.0, 0.0, 0.0 };
@@ -149,17 +152,24 @@ public:
     void turns(const std::function<bool(float by, bool ctrl)>& turn) { m_turn = turn; }        // the wheel over the map; false: it brings the map closer
     void presses(const std::function<bool(double x, double z, bool right)>& press) { m_press = press; }
     bool screenOf(double x, double z, double& left, double& top) const;            // where that place is on the page, pixels; false: there is no map
-    const char* colourOf(int kind) const;   // CardPerson::Kind
+    static std::string colourOf(int kind);  // CardPerson::Kind
     void shownAt(const std::string& key, double& x, double& z) const;      // where the mark of CardPerson::key is drawn, which has made way for others; unchanged: it is not there
     std::string squareAt(double x, double z) const;        // "C3" of the grid
     void sweep(bool on, double x);          // the line of a scan, from the west to the east; for each picture
-    static std::string squadColour(int squad);          // the same one in a list and on the map: "squads.colours" of contents.con
+    static std::string squadColour(int squad, int own);        // the same one in a list and on the map; own: the squad of the player, 0: he is in none
     void showAt(double x, double z);        // a place in the middle, closer than now
+    void turnsTo(double x, double z);       // it is in the picture afterwards, as near as the map is
+    void goesWith(const std::string& key);  // CardPerson::key: likewise, and along with that one until the map is pulled; empty: with nobody
     void rests();                           // another page has it from now on: all of it, at once
     void ways(const std::vector<CardWay>& ways, const std::vector<CardMark>& marks);
     double metresOf(double size) const;     // so many dp of the page, as near as the map is now
     // While something is set the left button draws on the map, and does not pull it: 0 it begins, 1 it goes on, 2 it ends there.
-    void draws(const std::function<void(int phase, double x, double z)>& draw) { m_draw = draw; }
+    // `where`: only a pull that begins at such a place; anywhere else it moves the map. Empty: everywhere.
+    void draws(const std::function<void(int phase, double x, double z)>& draw, const std::function<bool(double x, double z)>& where = std::function<bool(double, double)>())
+    {
+        m_draw = draw;
+        m_drawFrom = where;
+    }
     // The level itself is seen behind the map, from above: `nearest` metres from edge to edge are the least that may be seen then. 0: only the picture.
     void live(double nearest);
     void span(double metres);               // so much of it from edge to edge, about the same middle
@@ -246,6 +256,7 @@ private:
     double                         m_toZoom = 1.0, m_toX = 0.0, m_toY = 0.0;       // where it is on the way to
     double                         m_fromX = 0.0, m_fromY = 0.0;
     double                         m_wide = 1.0, m_high = 1.0;     // the plan on the page, in sizes of its shorter side
+    double                         m_framed[3] = { 0.0, 0.0, 0.0 };        // zoom, left, top as showFlags() has set them
     bool                      m_namesSettled = false;
     Rml::Vector2f             m_namesFor;
     double                    m_namesZoom = 0.0, m_namesX = 0.0, m_namesY = 0.0;    // and what was seen then
@@ -277,8 +288,11 @@ private:
     void aim(Glide& one, const double* to) const;   // it is going to be there
     void follow();                                  // where they are now
     void stand(Rml::Element& one, Glide& place, double left, double top, bool noses) const;
+    void turnBeam(Rml::Element& ring, int zone);
     void shift();                                   // the ground itself
     void travel(double seconds);
+    std::string                   m_with;           // goesWith
+    bool                          m_withNew = false;
     double                        m_clock = 0.0;    // seconds, of the pictures
     void glides(std::vector<Glide>& all, std::vector<Glide>& now) const;
     void moveAll();                                 // what glides goes on a little, without the page being laid out anew
@@ -324,6 +338,7 @@ private:
     int                           m_snow = 0;           // which way the snow lies now
     double                        m_snowFor = 0.0, m_clearFor = 0.0;
     std::function<void(int, double, double)> m_draw;
+    std::function<bool(double, double)> m_drawFrom;
     bool                          m_drawing = false;
     double                        m_lastX = 0.0, m_lastZ = 0.0;
     bool metresAt(Rml::Event& event, double& x, double& z) const;

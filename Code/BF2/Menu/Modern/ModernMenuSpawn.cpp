@@ -504,7 +504,21 @@ void Spawn::refresh(bool here)
         seen.insert(seen.end(), now.enemies.begin(), now.enemies.end());
         seen.insert(seen.end(), now.falls.begin(), now.falls.end());
         m_card.people(seen);
-        m_card.air(now.air);
+        std::vector<CardRing> air = now.air;
+        for (const SpawnPlace& place : now.places)
+            if (place.group == now.place)           // here he comes in: the ground on which that is, and not the flag alone
+            {
+                CardRing ring;
+                ring.x = place.x;
+                ring.z = place.z;
+                ring.metres = std::max(place.wide + 6.0, m_card.metresOf(24.0));
+                ring.tone = ring.key = "here";
+                air.push_back(ring);
+                if (m_wasAt != now.place && m_wasAt)
+                    m_card.turnsTo(place.x, place.z);
+                m_wasAt = now.place;
+            }
+        m_card.air(air);
         m_card.jammed(now.jammed);
     }
     const std::string own = now.side == 1 || now.side == 2 ? now.team[now.side - 1] : std::string();

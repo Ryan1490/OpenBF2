@@ -10,6 +10,8 @@ ObjectTemplate.asset.range rhythm 0.5 6 0.5 x1.2 x0.9
 
 rem The drone: how it searches, along which way, how wide, for how long, for whom.
 ObjectTemplate.activeSafe RemoteControlledObject UAVControlObject
+rem seconds until the next one, for a circle as the mod has it; the dials below make it dearer, about two minutes for 300 metres
+ObjectTemplate.asset.reloadTime 45
 ObjectTemplate.asset.follow 1.5
 ObjectTemplate.asset.choice mode sweep x1
 ObjectTemplate.asset.choice mode cone x1

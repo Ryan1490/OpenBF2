@@ -108,7 +108,7 @@ A line that is written wrong stops nothing and is told in `OpenBF2.log`, below. 
 | `openbf2.vision.darkness` | 0, 5000 | For the `Init.con` of a dark level: metres that a bot sees without a device for the night ([visions](visions.md#a-dark-level-for-bots)) |
 | `openbf2.vision.bodies` | 0, 1 | How warm a soldier is for who sees by warmth ([visions](visions.md)), unless his template says so itself |
 | `openbf2.vision.vehicles` | 0, 1 | The same of a vehicle that has been running, and of a wreck |
-| `openbf2.command.plans` | 0, 1 | A commander draws a plan of several steps, and the server sends each squad its part |
+| `openbf2.command.plans` | 0, 1 | An order of the commander can wait until the squad is done with the one before (Shift), and the server gives it then |
 | `openbf2.command.sky` | 0, 1 | His map goes over into the level itself, seen from above |
 | `openbf2.command.cameras` | 0, 2 | He looks through the eyes of a soldier of his side: 1 while his satellite dish stands, 2 always |
 | `openbf2.command.range` | 0, 5000 | So many metres he can be away from his posts and still command; 0: everywhere |
@@ -118,7 +118,7 @@ A line that is written wrong stops nothing and is told in `OpenBF2.log`, below. 
 | `openbf2.image.grass` | 0, 1 | The grass of a level grows here and there, and not in the rows of the original game. As much of it, as high on the whole, and in the same places for everybody; on a server of the original game it stands where that has it |
 
 0 is off for each of them. A few lines set what the player can still change for himself, and count as his own standard value: `openbf2.controls.parachuteOnJump`, `openbf2.controls.windowsKey`,
-`openbf2.hud.pointer.perFrame`, `openbf2.maps.autoPictures`, `openbf2.maps.autoMinimap`.
+`openbf2.hud.pointer.perFrame`.
 
 ## OpenBF2.log
 

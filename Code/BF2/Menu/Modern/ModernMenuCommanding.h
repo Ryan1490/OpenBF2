@@ -21,17 +21,24 @@ void leadersKey();                              // the key that opens the screen
 void turnTo(int page);                          // 3: this one
 void frame(bool there, bool maps);              // once for each picture; there: his page has the screen, maps: one with a map
 std::vector<modernmenu::CardPerson> enemies(const spawning::Help& help);        // that the map of the game shows him now
+const int kGameDrone = -1, kMapBeam = -2;       // of CardRing::zone: the drone of the game over one place; the beam that every other radar has on the map of the game
+bool beamAt(int zone, double& degrees);         // where the beam of a CardRing::zone points now, clockwise from the top
+double seenAlpha(unsigned int thing);           // how much of the mark is left that the map of the game has on it
 bool scanLine(double& x);                       // metres: where the line of the scan stands now
 std::vector<modernmenu::CardPerson> falls();    // likewise, what comes out of the sky for his side
 modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help);
 
 void airNow(std::vector<modernmenu::CardRing>& rings);          // drones, jammers and drops, as far as he may know of them
+bool then(const std::vector<int>& squads, bool holds, double x, double z);            // after what they do now
 bool order(const std::vector<int>& squads, int deed, double x, double z);           // orders::Deed; to hold and to regroup need no place. False: nobody has got it
 // CommandAsset::number; of its dials; along with that squad; where it looks; the way that it flies along
 void ridesNow(std::vector<modernmenu::CommandRide>& rides, const spawning::Help& help);
 void pick(const std::string& vehicle);              // for the next use(): docs/command-assets.md, "Vehicles"
 void use(int asset, double x, double z, const std::vector<int>& notches, int squad = 0, int heading = -1,
          const std::vector<std::pair<double, double>>& way = std::vector<std::pair<double, double>>());
+void mark(const std::string& what, double x, double z);         // "tank" of menu.marks: what the commander has seen there, for his side
+std::string signOf(const std::string& what, const spawning::Help& help);
+void say(const std::string& what, const std::vector<int>& squads);
 void answer(const std::string& ask, bool yes);  // CommandAsk::key
 void advise(int number, bool yes);
 void repair(int post);                          // the bots see to this one first

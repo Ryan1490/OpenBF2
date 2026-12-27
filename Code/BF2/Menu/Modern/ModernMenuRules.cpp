@@ -21,6 +21,17 @@ namespace {
 
 const char kAsset[] = "asset.";             // before the name of what a commander has: no rule, but a switch like one
 
+// The lines of the weather, one below the other: which, for how long, which one then, and so on. -1: it is none of them.
+int weatherLine(const std::string& name)
+{
+    for (int i = 0; i < 6; ++i)
+        if (name == offer(weatherAt(i)).name)
+            return 2 * i;
+        else if (weatherFor(i) != RuleCount && name == offer(weatherFor(i)).name)
+            return 2 * i + 1;
+    return -1;
+}
+
 bool isAsset(const std::string& name) { return name.compare(0, sizeof kAsset - 1, kAsset) == 0; }
 
 // "15", or "10-90/5": from 10 to 90, by 5.
@@ -364,12 +375,10 @@ std::string Rules::told(const std::string& name, int value) const
     if (name == "botGuns" || name == "botDrones" || name == "botScans" || name == "botMen")
         return value < 0 ? m_text("rule.never") : !value ? m_text("rule.whenReady")
              : filled(m_text("rule.every"), "#", value < 120 || value % 60 ? std::to_string(value) + " s" : std::to_string(value / 60) + " min");
-    if (name == "weatherNext" && value)
-        return m_text("rule.weather" + std::to_string(value));
-    if (name == "weatherWhen")
-        return filled(m_text(value < 0 ? "rule.atTickets" : "rule.afterMinutes"), "#", std::to_string(std::abs(value)));
-    if (name == "weatherStays")
-        return value ? std::to_string(value) + " min" : m_text("rule.toTheEnd");
+    if (weatherLine(name) >= 0 && weatherLine(name) % 2 == 0 && name != "weather")
+        return m_text(!value ? "rule.weatherNone" : value == dice::hfe::matchrules::AllAnew ? "rule.weatherAnew" : "rule.weather" + std::to_string(value));
+    if (weatherLine(name) >= 0 && weatherLine(name) % 2)
+        return value ? filled(m_text(value < 0 ? "rule.untilTickets" : "rule.forMinutes"), "#", std::to_string(std::abs(value))) : m_text("rule.toTheEnd");
     if (name == "commandRange")
         return value ? std::to_string(value) + " m" : m_text("rule.commandRange0");
     if (name == "killerView")
@@ -380,6 +389,21 @@ std::string Rules::told(const std::string& name, int value) const
         return "\xC3\x97 " + std::to_string(value / 100) + (value % 100 ? "." + std::to_string(value % 100 / 10) + (value % 10 ? std::to_string(value % 10) : "") : "");
     const std::string key = "rule." + name + std::to_string(value), text = m_text(key);
     return text != key || ruleNamed(name) >= 0 ? text : std::to_string(value);          // of the mod's own rules it need not write each
+}
+
+// Each line of the weather goes with those before it: nothing is asked about what comes after the end of the round, or beside what the map has in mind.
+bool Rules::weatherGoes(const std::string& name) const
+{
+    const int line = weatherLine(name);
+    if (line > 0 && current("weather") < FirstWeather)
+        return false;
+    for (int i = 1; i < line; ++i)
+    {
+        const int value = current(offer(i % 2 ? weatherFor(i / 2) : weatherAt(i / 2)).name);
+        if (i % 2 ? value == 0 : value < FirstWeather)
+            return false;
+    }
+    return true;
 }
 
 int Rules::advised(const std::string& name) const
@@ -572,8 +596,7 @@ void Rules::show(const MapCard* card, const std::string (&names)[2], int downTim
         if ((ofPlay && m_setup.rules[Realistic]) || (name == "idleLeader" && !m_setup.open) || (name == "regenSpeed" && current("regen") == NoHealing)
             || ((name == "commander" || name == "waves" || name.compare(0, 3, "bot") == 0) && m_card && isThere(Brain, m_card->defaults) && (asOriginal() || !m_setup.bots))
             || (name.compare(0, 3, "bot") == 0 && !current("commander"))
-            || (name.compare(0, 7, "weather") == 0 && name.size() > 7 && name != "weatherNext" && !current("weatherNext"))
-            || (name == "weatherAgain" && (current("weatherWhen") <= 0 || !current("weatherStays"))))
+            || (weatherLine(name) > 0 && !weatherGoes(name)))
             continue;
         if (name == "share")
             row(rows, name, m_side[0] + " / " + m_side[1]);

@@ -32,7 +32,7 @@ bool same(const std::vector<MenuDeed>& a, const std::vector<MenuDeed>& b);
 class MapMenu
 {
 public:
-    enum Press { Who, Order, Means };
+    enum Press { Who, Order, Means, Mark, Word };           // Mark: he has seen something there; Word: what he says to them over the radio
 
     explicit MapMenu(std::function<Rml::Element*(const char* id)> find) : m_find(std::move(find)) {}
 
@@ -42,6 +42,7 @@ public:
     // At a place of the page, pixels. What is pressed goes to `pressed`; it closes after an order and after something that is used.
     void open(double left, double top, const std::string& title, const std::function<void(Press what, int id)>& pressed);
     void fill(const std::string& hint, const std::vector<MenuWho>& who, const std::vector<MenuDeed>& deeds, const std::string& meansOf, const std::vector<MenuDeed>& means);
+    void also(const std::string& marksOf, const std::vector<MenuDeed>& marks, const std::string& wordsOf, const std::vector<MenuDeed>& words);
     bool close();                           // false: it was not open
     bool isOpen() const { return m_open; }
     void place(Rml::Vector2i size);         // with every picture: all of it is seen, whatever its size
@@ -54,9 +55,10 @@ private:
     std::function<void(Press, int)>           m_pressed;
     double                                    m_at[2] = { 0.0, 0.0 };
     bool                                      m_open = false;
-    Rml::String                               m_title, m_hint, m_meansOf;
+    const std::vector<MenuDeed>& listOf(Press what) const { return what == Order ? m_deeds : what == Means ? m_means : what == Mark ? m_marks : m_words; }
+    Rml::String                               m_title, m_hint, m_meansOf, m_marksOf, m_wordsOf;
     std::vector<MenuWho>                      m_who;
-    std::vector<MenuDeed>                     m_deeds, m_means;
+    std::vector<MenuDeed>                     m_deeds, m_means, m_marks, m_words;
 };
 
 } // namespace modernmenu

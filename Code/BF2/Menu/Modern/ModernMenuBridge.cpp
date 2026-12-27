@@ -7,7 +7,6 @@
 
 #include "ModernMenuBridge.h"
 #include "../../Game/Functions/ModLog.h"
-#include "ModernMenuBots.h"
 #include "ModernMenuShake.h"
 #include "ModernMenuGame.h"
 #include "ModernMenuGameEngine.h"
@@ -120,6 +119,8 @@ WPARAM keyNamed(const std::string& name)
     return VK_PAUSE;
 }
 
+} // namespace
+
 // As the keyboard of this machine calls it, in UTF-8.
 std::string keyLabel(WPARAM key)
 {
@@ -138,6 +139,8 @@ std::string keyLabel(WPARAM key)
         return keyName(key);
     return text;
 }
+
+namespace {
 
 // ---- state ----
 
@@ -297,6 +300,7 @@ public:
         const bool comes = spawns && spawning::waits(army);
         music::frame(modern::pageLeaves(), comes, army, comes ? modern::levelNamed() : std::string());     // docs/music.md
         const int page = pageOf(frame);
+        player::walks(comesIn() && m_ui && !m_ui->writes() && !m_ui->arranging());
         commanding::frame(page == static_cast<int>(modernmenu::Page::Command),
                           page == static_cast<int>(modernmenu::Page::Command) || page == static_cast<int>(modernmenu::Page::Squad) || page == static_cast<int>(modernmenu::Page::Spawn));     // before what comes back early: his picture from above goes with his page
         if (frame.world && mappictures::taking())
@@ -745,7 +749,7 @@ public:
             if (group == "volume" && !soundpolicy::session().active &&
                 (!std::strcmp(one.name, "sound.spotted") || !std::strcmp(one.name, "sound.spottedRepeat")))
                 continue;
-            if (!onTab(tab, group, one.name) || !player::offers(group) || !graphics::available(i) || (group == "bots" && !bots::isShown()))
+            if (!onTab(tab, group, one.name) || !player::offers(group) || !graphics::available(i))
                 continue;
             modernmenu::SettingRow row;
             row.name = one.name;
@@ -789,8 +793,6 @@ public:
                 --after;
             rows.insert(after == rows.begin() ? rows.end() : after, row);
         }
-        if (tab == "maps" && dice::hfe::pages::contents().lists("options.maps", "bots"))
-            bots::add(rows);
         if (tab == "game" && dice::hfe::pages::contents().lists("options.game", "shaking"))
             shaking::add(rows);
         if (dice::hfe::pages::contents().lists("options." + tab, "renderer"))
@@ -853,7 +855,7 @@ public:
             return keys;
         const std::string made = shaders::notice(about);
         const std::string set = made.empty() ? shaking::notice(about) : made;
-        return set.empty() ? bots::notice(about) : set;
+        return set;
     }
     bool canExchange() override { return player::canExchange(); }
     void exchange() override { player::exchange(); }
@@ -958,7 +960,7 @@ public:
         if (index < 0 && shaking::step(name, direction, shows))
             return shows ? showGame() : void();
         if (index < 0)
-            return shaders::step(name, m_inWorld) || bots::step(name, direction) ? void() : player::step(name, direction);
+            return shaders::step(name, m_inWorld) ? void() : player::step(name, direction);
         showGame(index);
         const std::vector<std::string> places = placesOf(index);
         if (places.empty())
@@ -1245,6 +1247,8 @@ private:
             commanding::leadersKey();
             return true;
         }
+        if (comesIn() && !m_ui->writes() && !m_ui->arranging() && !(GetKeyState(VK_CONTROL) & 0x8000) && player::walksWith(static_cast<unsigned int>(key)))
+            return true;                            // the map goes with it for as long as it is down: player::walks
         m_ui->keyDown(static_cast<int>(key), (GetKeyState(VK_SHIFT) & 0x8000) != 0, (GetKeyState(VK_CONTROL) & 0x8000) != 0);
         return true;
     }

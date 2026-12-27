@@ -47,19 +47,25 @@ void MapMenu::bind(Rml::DataModelConstructor& model)
     model.Bind("menuDeeds", &m_deeds);
     model.Bind("menuMeansOf", &m_meansOf);
     model.Bind("menuMeans", &m_means);
+    model.Bind("menuMarksOf", &m_marksOf);
+    model.Bind("menuMarks", &m_marks);
+    model.Bind("menuWordsOf", &m_wordsOf);
+    model.Bind("menuWords", &m_words);
     const auto place = [](const Rml::VariantList& told) { return told.empty() ? -1 : told[0].Get<int>(); };
     model.BindEventCallback("menuWhom", [this, place](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) { event.StopPropagation(); press(Who, place(told)); });
     model.BindEventCallback("menuDeed", [this, place](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) { event.StopPropagation(); press(Order, place(told)); });
     model.BindEventCallback("menuUse", [this, place](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) { event.StopPropagation(); press(Means, place(told)); });
+    model.BindEventCallback("menuMark", [this, place](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) { event.StopPropagation(); press(Mark, place(told)); });
+    model.BindEventCallback("menuWord", [this, place](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList& told) { event.StopPropagation(); press(Word, place(told)); });
     model.BindEventCallback("menuAway", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) { event.StopPropagation(); close(); });
 }
 
 void MapMenu::press(Press what, int at)
 {
-    const int count = static_cast<int>(what == Who ? m_who.size() : what == Order ? m_deeds.size() : m_means.size());
-    if (!m_open || at < 0 || at >= count || (what != Who && (what == Order ? m_deeds : m_means)[at].off))
+    const int count = static_cast<int>(what == Who ? m_who.size() : listOf(what).size());
+    if (!m_open || at < 0 || at >= count || (what != Who && listOf(what)[at].off))
         return;
-    const int id = what == Who ? m_who[at].id : what == Order ? m_deeds[at].id : m_means[at].id;
+    const int id = what == Who ? m_who[at].id : listOf(what)[at].id;
     if (what != Who)
         close();
     if (m_pressed)
@@ -89,6 +95,18 @@ void MapMenu::fill(const std::string& hint, const std::vector<MenuWho>& who, con
         m_deeds = deeds, m_model.DirtyVariable("menuDeeds");
     if (!sameAs(m_means, means))
         m_means = means, m_model.DirtyVariable("menuMeans");
+}
+
+void MapMenu::also(const std::string& marksOf, const std::vector<MenuDeed>& marks, const std::string& wordsOf, const std::vector<MenuDeed>& words)
+{
+    if (m_marksOf != marksOf)
+        m_marksOf = marksOf, m_model.DirtyVariable("menuMarksOf");
+    if (m_wordsOf != wordsOf)
+        m_wordsOf = wordsOf, m_model.DirtyVariable("menuWordsOf");
+    if (!sameAs(m_marks, marks))
+        m_marks = marks, m_model.DirtyVariable("menuMarks");
+    if (!sameAs(m_words, words))
+        m_words = words, m_model.DirtyVariable("menuWords");
 }
 
 bool MapMenu::close()

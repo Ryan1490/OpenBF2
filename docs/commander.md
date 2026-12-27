@@ -9,14 +9,14 @@ It uses the orders, the requests, the assets and the votes of the game, by the s
 ## For the commander
 
 - **Squads**: who stands, how each man is, the order and how it goes. Without one: in amber. A click chooses a squad, the circle with its number adds one, and so do the keys 1 to 9. The arrow unfolds it: each man, his health, what he is in, and his camera. A click on a mark on the map chooses its
-  squad, too. Each squad has a colour (`squads.colours` in `contents.con`), the same in the list and on the map: its leader is a disc with the number, its men point that way, and where it is sent stands a chip with
-  the order and the number, with a line to it.
+  squad, too. On the map its leader is a disc with the number, its men are small marks that point to where they look, and where it is sent stands a chip with
+  the order and the number, with a line to it. The colours are those of the original map ([below](#the-colours-and-the-marks)); a chosen squad has a white line around it.
 - **Orders**: attack, defend, go, destroy, repair wait for a click on the map, and take the flag or the installation that the pointer is on; regroup and hold go to where the leader of the squad is, and the page says so when he is
   dead and nobody has got them. A commander who waits to come in gives orders as well: every server takes them. **The right button** puts away what is armed; with an empty hand it opens [its menu](#the-right-button).
-- **Requests**: what the squads want, two that want the same as one, and the advice of the AI. *See* shows the place.
+- **Requests**: what the squads want, two that want the same as one, and the advice of the AI. *See* shows the place. On the map each stands where it is wanted and blinks; a press on it asks yes or no there.
 - **Assets**: ready, on, or how long still. A click arms one, and its circle goes with the pointer; the next click on the map uses it there, and where shells are on their way the circle stays until they are down. One that this map does not have is not mentioned; one whose installation is destroyed, or stands at a flag that the side has lost, says so. A mod can change the five of the game, let him choose shells and radius before he fires, and add its own: [command-assets.md](command-assets.md).
 - **Installations**: their state; a click tells the bots to repair that one first, or to take back the flag that it was lost with. While he is dead or has not come in yet, the page says that and not that he is too far away.
-- **Map, Plan, Cameras** are three views of the same page. The third has the picture of [the camera](cameras.md) of one man, on his helmet or on his vehicle, what is heard there, and beside it
+- **Map, Cameras** are two views of the same page. The second has the picture of [the camera](cameras.md) of one man, on his helmet or on his vehicle, what is heard there, and beside it
   [what he has done in this round](records.md). An order or an asset that is armed goes to the place that one clicks in the picture.
 - **The map** is that of the other pages with his side on it, everything that moves gliding from one look of the page to the next, the enemies that the game would mark now, the squads by number, the requests and the drone with its circle. A thin circle around a vehicle of his side with somebody in it is as far as the radar of that vehicle reaches (`ObjectTemplate.Ability.radarRadius`); whom it sees is for its crew, as in the original game.
 
@@ -24,6 +24,26 @@ It uses the orders, the requests, the assets and the votes of the game, by the s
 
 On the map, with nothing armed, it opens a menu beside the pointer (`ModernMenuMapMenu`, `pages/mapmenu.rml`): the name of the place, the squads, the orders and the assets, each with how long it still takes. One press
 gives the order to the squads that are chosen, or uses the asset there. Orders are grey until a squad is chosen. Escape, the cross, a press elsewhere on the map or on a button of the page close it.
+
+- **Report here** (`menu.marks`): what he has seen at that place, as `Radio.sendSpottedMessage` of the map of the game (mode 21): with an enemy within 25 metres whom his map shows it is he who is told of, else that
+  place and what stands there. His whole side has the mark for 12 seconds, bots know of it, and every server and client understands it. The guard of the game against too many of them holds here too.
+- **Say to the leaders** (`menu.words`): the words of the radio of the original commander (`HudElementsCommanderRadio.con`): what is ready, well done, do better, follow your orders, artillery is coming. They go to the
+  squads that are chosen, or to all. What is not ready cannot be offered. A leader with a client of OpenBF2 answers an offer with one key: then he asks for it where he looks to (`radio.offerSeconds`, 20).
+
+### An arrow is an order
+
+A pull from the mark of a squad, with the left button held, sends it to where he lets go: a flag that is not his own is attacked, his own is held, to any other place it goes. If the squad is one of those that he has
+chosen, all of them are sent. Anywhere else a pull moves the map.
+
+**One after the other.** With Shift, for the arrow and for attack, defend and go of the buttons, the order waits until the squad is done with the one before: the flag is taken, or its leader is there, and where it is to
+defend, for twenty seconds. Four can wait for each squad; the map has them as further lines. An order without Shift takes the place of all of them. The server keeps them (`Game/Orders/PlanEngine`, `Chain` of
+`BattlePlan.h`, tested), so they go on while he is dead, and each arrives as an order of the commander that bots, the leaders of the original game and everybody else know. A line of the mod, `openbf2.command.plans`,
+turns it on; without it Shift does nothing.
+
+### One press for what flies
+
+With a drone or a jammer in the hand a press on the map is a place, a press on a squad goes along with it, and drawing with the button held is its way: it sets out when the button is let go. What it does at the end of
+its way is the dial `path`; nothing else has to be set before. `command.quiet` of `contents.con` lists dials, or notches as `effect/decoys`, that the page does not offer; bots and server know them all the same.
 
 ## For everybody else
 
@@ -36,14 +56,15 @@ of other squads are is for the commander alone.
 |---|---|---|
 | `command.page` | `modern`, `original` | What the key of the commander opens |
 
-| `command.key.attack` to `command.key.vehicle` | a letter, a digit or a key F | What this key does on his page |
+| `command.key.attack` to `command.key.vehicle` | a letter, a digit or a key F | What this key does on his page. Without one: the first of `command.<deed>.keys` that he neither talks nor walks with |
 
 The tab is there with `openbf2.pages.command`, [a line of the mod](mod-functions.md); without it the key opens the screen of the mod.
 
 ### His keys
 
 The page takes the whole keyboard while it is there, so no letter is taken from the game. Options, Controls, *Commander* has them, beside the key that opens the page and those of his voice; each button shows its
-own. That key closes the page as well. The two keys of the voice work while the page is open, and so are never one of these.
+own. That key closes the page as well. The two keys of the voice work while the page is open, and so are never one of these. **The keys that he walks with, and the arrows, move the map** (`player::walks`), on
+every page with one: most of its width in a second, however close it is. Where one of them would be a letter below, the next one in `contents.con` takes its place: D is O then, and S is M.
 
 | Key | | Key | | Key | |
 |---|---|---|---|---|---|
@@ -122,13 +143,41 @@ A rule for which the mod has no line is grey there ([match-rules.md](match-rules
 ## The enemies on it
 
 `Bf2MenuMapNode::seen` lists those that the original map would show, by its own marks: spotted by radio, by the turning line of the drone, by the scan. The original looks at the drone and at the scan while it draws its
-map, so this has to be asked with every picture while the page covers it, on the maps of a squad and of the spawn as well. It asks for vehicles in one loop and for those on foot in another, and so does this. Nothing is shown here that is not on that map. What the server measures, for his drone or for a radar, comes from `radar::visible` and is a dot
-without a name: the client does not know who it is.
+map, so this has to be asked with every picture while the page covers it, on the maps of a squad and of the spawn as well. It asks for vehicles in one loop and for those on foot in another, and so does this. Nothing is shown here that is not on that map. What the server measures, for his drone or for a radar, comes from `Menu/MapContacts.h`:
+a mark has a number, and no name.
 
 A scan is told to the commander alone, and to a player who hosts the game without the network, which has no connection to him. Its line goes over the map from the west to the east (`Card::sweep`), and whom it has passed is
 seen for as long as the game says (`gameLogic.satelliteScanVisibleTime`).
 
-A place that the server has measured has no name. The page takes the nearest one to where somebody was a moment ago for the same one, so that the dot goes from one to the other and does not jump.
+### What the drone shows
+
+As on the map of the original game (`Bf2MenuMapNode::updateUavTarget`, BF2.exe 0x007827A0, and `updateUav`, 0x0077B280):
+
+- The beam goes round against the clock, from the south, four radians a second. It is drawn where the server has it: `beam <zone> <tick> <milliseconds>` of the state (`CommandLink.h`) says since which tick it goes.
+- Whoever it goes over has his mark in that moment: a soldier points to where he looks, a vehicle has the sign of its class. The mark goes along with him for 0.3 seconds and fades in the next 0.5; then it is gone until
+  the beam comes round again. It never glides to where he is found next.
+- `Menu/SweepShow.h` does this, without the engine (`Code/Tests/map_contacts.cpp`). The server measures ten times a second, so beam and marks are both shown a little late: 0.12 seconds on the computer that runs the
+  match, 0.35 on another one.
+- The block `RAD2` is version 3 for it: a mark has the direction in which he looks, and whom the beam has just found is sent anew ten times a second. A client of version 2 does not answer the offer and gets the enemies
+  themselves, as from the original server; so does a new client from an old server.
+
+**A scan** leaves a dot where it has found somebody, and the dot stays there: nobody knows which way he looks. Retail keeps the number of the object and draws it where the client has it, which for whoever only
+plays there is where it was sent last; on the computer that runs the match the dot walked about with him (`Bf2MenuMapNode::scanned`).
+
+### The colours and the marks
+
+`map.ally`, `map.own`, `map.enemy`, `map.empty`, `map.asks` of `contents.con`; as delivered those of the original map (`HudColors.cpp`): blue his side, green his own squad, red the enemy, white what nobody has.
+
+| | Mark |
+|---|---|
+| Leader of a squad | a disc with its number; aboard, the vehicle with the number beside it |
+| Others of his side | a small mark that points to where he looks; of his own squad with the number of the list |
+| Commander | white |
+| Vehicle with somebody in it | its picture, in the colour of whoever sits there |
+| Vehicle that nobody has | its picture, white, where it stands now (`fillEmpty`: 0x00778680, types 15 and 17) |
+| Where his squad is sent | a green ring that breathes, with a line from its leader; what the commander wants of it is yellow |
+
+`squads.colours side` is that; a mod that wants each squad in a colour of its own has a list of them there.
 
 Circles: a drone is green with a beam that goes round, his own jammer violet, about where the enemy jams magenta, where shells will fall orange, a place for men out of the sky blue, what his gunship reaches yellow with the ship on its way around it. Each comes and goes softly and has its word below it: what it does, how
 long still and whom it goes along with. While somebody jams his own map there is moving snow over it and no enemy on it ([assets](command-assets.md#the-jammer)).

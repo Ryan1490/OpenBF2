@@ -99,7 +99,7 @@ rem a member points at something with a key, and his squad, bots as well, knows 
 openbf2.squads.marks 12
 
 rem ---- Commander
-rem a commander draws a plan of several steps, and the server sends each squad its part
+rem an order of the commander given with Shift waits until the squad is done with the one before
 openbf2.command.plans 1
 rem his map goes over into the level itself, seen from above
 openbf2.command.sky 1
@@ -148,7 +148,3 @@ openbf2.hud.pointer.perFrame 1
 rem 0: 30 times a second
 openbf2.hud.fitScreen 1
 rem 0: a HUD that was made for one shape of the screen (fAspectComp in the menu shader) keeps that on every other one
-openbf2.maps.autoPictures 1
-rem 0: no photos of a level that has none
-openbf2.maps.autoMinimap 1
-rem 0: likewise its minimap

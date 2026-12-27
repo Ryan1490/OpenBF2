@@ -40,6 +40,9 @@ extern IBase* inputDeviceManager;
 }
 
 namespace modern {
+
+std::string keyLabel(WPARAM key);           // ModernMenuBridge.cpp
+
 namespace player {
 namespace {
 
@@ -972,6 +975,59 @@ std::string keyOf(const std::string& action)
             return first.empty() && edited.valid() ? bound(kActions[i], true) : first;
         }
     return std::string();
+}
+
+static double s_walk[2] = { 0.0, 0.0 };
+
+// left, right, up, down
+static int wayOf(unsigned int key)
+{
+    static const unsigned int kArrows[4] = { VK_LEFT, VK_RIGHT, VK_UP, VK_DOWN };
+    static const char* const  kSteps[4] = { "strafeLeft", "strafeRight", "forward", "backward" };
+    static std::string s_labels[4];
+    static ULONGLONG   s_read = 0;
+    if (!s_read || GetTickCount64() - s_read > 2000)
+    {
+        s_read = GetTickCount64();
+        for (int i = 0; i < 4; ++i)
+            s_labels[i] = keyOf(kSteps[i]);
+    }
+    for (int i = 0; i < 4; ++i)
+        if (key == kArrows[i] || (!s_labels[i].empty() && modern::keyLabel(key) == s_labels[i]))
+            return i;
+    return -1;
+}
+
+void walks(bool on)
+{
+    s_walk[0] = s_walk[1] = 0.0;
+    if (!on || (GetKeyState(VK_CONTROL) & 0x8000) || (GetKeyState(VK_MENU) & 0x8000))
+        return;
+    static unsigned int s_keys[256];
+    static int          s_count = 0;
+    static ULONGLONG    s_read = 0;
+    if (!s_read || GetTickCount64() - s_read > 2000)        // the names of all keys are not asked for with every picture
+    {
+        s_read = GetTickCount64();
+        s_count = 0;
+        for (unsigned int key = VK_PRIOR; key < 0xE0; ++key)
+            if (wayOf(key) >= 0)
+                s_keys[s_count++] = key;
+    }
+    for (int i = 0; i < s_count; ++i)
+        if (GetKeyState(static_cast<int>(s_keys[i])) & 0x8000)
+        {
+            const int way = wayOf(s_keys[i]);
+            s_walk[way / 2] = way % 2 ? 1.0 : -1.0;
+        }
+}
+
+bool walksWith(unsigned int key) { return wayOf(key) >= 0; }
+
+void walk(double& across, double& down)
+{
+    across = s_walk[0];
+    down = s_walk[1];
 }
 
 bool canExchange() { return state().robbed >= 0 && GetTickCount64() <= state().noticeUntil; }

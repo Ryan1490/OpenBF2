@@ -52,7 +52,7 @@ FRENCH = {
     'vision.darkness': "Une carte de nuit : un bot sans appareil ne voit pas plus loin, sauf qui a une lampe allumée ; dans le `Init.con` de la carte",
     'vision.bodies': "La chaleur d'un soldat pour qui voit en thermique (`ObjectTemplate.vision.add thermal`), si son modèle ne dit rien",
     'vision.vehicles': "Celle d'un véhicule qui a roulé, et d'une épave",
-    'command.plans': 'Le commandant trace un plan en étapes, chaque escouade reçoit sa part',
+    'command.plans': "Avec Maj, un ordre du commandant attend que l'escouade ait fini le précédent",
     'command.sky': "Sa carte devient la vue du terrain lui-même, d'en haut",
     'command.cameras': "Il regarde par les yeux d'un soldat : 1 tant que son antenne tient, 2 toujours",
     'command.range': "Mètres jusqu'où il commande autour de ses installations ; 0 : partout",

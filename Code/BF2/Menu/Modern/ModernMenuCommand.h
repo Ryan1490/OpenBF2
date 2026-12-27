@@ -35,8 +35,8 @@ struct ShownWish                            // of a squad, or advice of the AI
     bool        advice = false, placed = false;
 };
 
-struct ShownNotch { Rml::String name; bool on = false; };
-struct ShownDial { Rml::String name; std::vector<ShownNotch> notches; bool goes = false, own = false; Rml::String value; };                // what he sets before he uses it
+struct ShownNotch { Rml::String name; bool on = false, quiet = false; };            // quiet: it is not offered (command.quiet of contents.con)
+struct ShownDial { Rml::String name; std::vector<ShownNotch> notches; bool goes = false, own = false, quiet = false; Rml::String value; };                // what he sets before he uses it
 
 struct ShownRide { Rml::String icon = "none", name, told, left; bool on = false, off = false; };           // a vehicle that can fall; left: how many there still are
 
@@ -54,18 +54,6 @@ struct ShownTool                            // what he can use, or an order
 struct ShownSite { Rml::String name, told, deed; int tone = 0; };       // an installation: 0 fine, 1 damaged, 2 it is gone; deed: what a press on it does
 
 struct ShownEntry { Rml::String at, who, text; int tone = 0; };     // of the log
-
-struct ShownDuty2 { Rml::String icon = "none", text; };             // what somebody does in a step
-
-struct ShownStep                            // of the plan
-{
-    Rml::String number, title, about;       // about: how long it takes
-    int  tone = 1;                          // its colour
-    bool chosen = false, on = false, past = false;
-    std::vector<ShownDuty2> parts;
-};
-
-struct ShownKept { Rml::String name, about; bool chosen = false; };         // a plan that is kept
 
 class CommandPage
 {
@@ -88,30 +76,17 @@ public:
     bool number(int key);                       // 1 to 9: this squad, on and off
 
 private:
-    // ---- the plan: docs/battle-plan.md, ModernMenuPlan.cpp
-    void bindPlan(Rml::DataModelConstructor& model);
-    void fillPlan();
-    void planView(bool on);
-    bool m_mayPlan = false, m_hasEyes = false;              // the views beside the map that this match has
-    void drawn(int phase, double x, double z);              // on the map
-    bool erased(double x, double z);                        // what is drawn there, of this step
-    void keepPlan();                                        // it has changed
-    void openPlan(int place);
-    void changeWhen(dice::hfe::plan::Trigger when);
+    bool m_hasEyes = false;                                 // this match has cameras beside the map
     std::string placeAt(double x, double z) const;
-    std::string wordsOf(const dice::hfe::plan::Part& part) const;
-    std::string titleOf(const dice::hfe::plan::Plan& plan, int step) const;
-    void showPlan(const dice::hfe::plan::Plan& plan, int looked, bool whole);           // on the map
-    dice::hfe::plan::Plan m_plan;                           // the one that he draws
-    Game::PlanNow         m_onNow;                          // the one that is on
-    std::vector<Game::PlanFile> m_files;
-    std::vector<dice::hfe::plan::Point> m_line;             // that he draws now
-    bool        m_planning = false, m_filesRead = false, m_isOn = false, m_atEnd = false, m_planWhole = false;
-    int         m_step = 0, m_file = -1, m_planTool = -1, m_for = 0;
-    Rml::String m_whenTitle, m_planHint, m_planGo, m_planOn;
-    std::vector<ShownStep> m_steps;
-    std::vector<ShownKept> m_kept;
-    std::vector<ShownTool> m_whens, m_planTools, m_fors;
+    // ---- an arrow from a squad to where it is to go: docs/commander.md, "An arrow is an order"
+    void pulled(int phase, double x, double z);
+    int  troopAt(double x, double z) const;                 // the squad whose mark is there, 0 for none
+    int  deedAt(double& x, double& z) const;                // what an order to that place is: attack, defend, go
+    void sends(const std::vector<int>& squads, int order, double x, double z);          // now, or with Shift after what they do
+    void arrows(std::vector<CardWay>& ways, std::vector<CardPerson>& marks) const;      // the one that he pulls, and the orders that wait
+    int    m_pull = 0;                                      // the squad that he pulls one from
+    bool   m_pullMoves = false;
+    double m_pullTo[2] = { 0.0, 0.0 };
 
     void fill();
     void fillSquads();
@@ -147,7 +122,8 @@ private:
     int  endNow() const;                    // route::End, of what he has in his hand; Still: it flies to one place
     void wayTool();                         // the left button draws, or it does not any more
     void traced(int phase, double x, double z);             // drawn with the button held down: off it goes when he lets go
-    bool stepped(double x, double z);       // one place more, or the last one once again: off it goes
+    int  endOnWay() const;                  // what it does at the end of a way that he draws: its dial, else to and fro. route::Still: it flies along none
+    void askAt(const CommandAsk& ask, double x, double z);     // yes or no to what a squad wants, beside its mark
     dice::hfe::command::route::Place landing(double x, double z) const;     // there, or at the edge of the level: the server takes nothing beyond it
     double metresNow(double& speed, double& seconds) const; // that it can fly, as its dials stand; 0: nobody has said for how long
     void airWays(std::vector<CardWay>& ways, std::vector<CardMark>& marks) const;       // on the map: of what flies along one, and the one that he draws
@@ -177,6 +153,8 @@ private:
     Rml::DataModelHandle m_model;
     CommandScreen        m_now;
     SpawnScreen          m_spawn;
+    std::string          m_askKey;              // CommandAsk::key that the menu of the map is about
+    int                  m_contacts = 0;        // Game::contactChanges
     double               m_next = 0.0;
     std::vector<int>     m_picked;              // squads
     int                  m_order = -1, m_tool = -1;         // armed: the next press on the map; into kOrders, CommandAsset::number
@@ -216,7 +194,8 @@ private:
     int         m_reachTone = 0;            // 0 he has everything, 1 he is about to lose something or has, 2 nothing is left
     bool        m_gunner = false, m_refused = false;
     std::vector<dice::hfe::command::route::Place> m_trace, m_hand;          // the places of its way so far; what the hand draws now
-    bool        m_traces = false, m_handMoves = false;
+    int         m_draws = 0;                // what a pull on the map does: 1 a way for what flies, 2 an order
+    bool        m_handMoves = false;
     bool        m_apexed = false;           // what looks one way: the place is chosen, and he turns it
     double      m_apex[2] = { 0.0, 0.0 };
     Rml::String m_eyesTold, m_filter = "day";

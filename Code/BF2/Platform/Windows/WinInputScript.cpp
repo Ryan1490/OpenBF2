@@ -123,6 +123,15 @@ public:
         if (!window)
             return;
         const UINT vk = virtualKey(keyCode, true);
+        if (vk == VK_SHIFT || vk == VK_CONTROL || vk == VK_MENU)        // what GetKeyState says in this thread, as with a real one
+        {
+            BYTE held[256];
+            if (GetKeyboardState(held))
+            {
+                held[vk] = down ? 0x80 : 0;
+                SetKeyboardState(held);
+            }
+        }
         LPARAM lParam = 1 | (static_cast<LPARAM>(keyCode & 0x7Fu) << 16);
         if (keyCode & 0x80u)
             lParam |= 1 << 24;

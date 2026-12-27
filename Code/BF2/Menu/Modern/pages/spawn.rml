@@ -24,10 +24,11 @@
 	</div>
 
 	<!-- his army and the other one; then a way out of this life, or a look around while he is dead -->
+	<div id="spawnSideBar"></div>
 	<div id="spawnHead" data-class-tabbed="tabbed">
 		<div class="spawnCamp own">
 			<div class="spawnBanner" data-style-decorator="spawnBanner"></div>
-			<div class="spawnCampWords"><div class="spawnArmy">{{spawnArmy}}</div><div class="spawnMen">{{spawnMen}}</div></div>
+			<div class="spawnCampWords"><div class="spawnYou">{{ 'spawn.youAre' | t }}</div><div class="spawnArmy">{{spawnArmy}}</div></div><div class="spawnMen">{{spawnMen}}</div>
 		</div>
 		<div class="spawnCamp other" data-if="spawnOther != ''" data-class-asks="spawnAsksSide" data-event-click="spawnSide()">
 			<div class="spawnBanner" data-style-decorator="spawnOtherBanner"></div>

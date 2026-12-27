@@ -90,6 +90,41 @@ private:
     double m_since = 0.0;
 };
 
+// ---- one order after the other, for one squad: docs/commander.md, "One after the other"
+
+const std::size_t kChain = 4;               // that wait
+
+struct Next
+{
+    Part part;
+    int  flag = -1;                         // the control point that its goal is at; -1: none
+};
+
+// What a squad does now, and what it does then. The next one begins when that is done: the flag is its side's, or its leader has been at the place for a moment, and where it
+// is to hold a position for twenty seconds.
+class Chain
+{
+public:
+    void begins(const Next& now) { m_now = now; m_on = true; m_ours = m_known = false; m_there = -1.0; }
+    bool adds(const Next& next)
+    {
+        if (!m_on || m_next.size() >= kChain)
+            return false;
+        m_next.push_back(next);
+        return true;
+    }
+    void clear() { *this = Chain(); }
+    bool on() const { return m_on; }
+    const std::vector<Next>& waiting() const { return m_next; }
+    const Next* look(const Field& now, int squad);          // the one that begins with this look, or 0
+
+private:
+    Next m_now;
+    std::vector<Next> m_next;
+    bool   m_on = false, m_known = false, m_ours = false;   // whose the flag was when it set out
+    double m_there = -1.0;                                  // since when its leader is there
+};
+
 } // namespace plan
 } // namespace hfe
 } // namespace dice

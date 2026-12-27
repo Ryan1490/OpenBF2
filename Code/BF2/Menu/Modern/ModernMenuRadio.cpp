@@ -17,6 +17,8 @@
 #include "../../Game/Command/CommandEngine.h"
 #include "../../Game/Common/ClientVoteManager.h"
 #include "../../Game/GameLogic/SquadManager/ISquadInfo.h"
+#include "../../Game/GameLogic/GameLogic.h"
+#include "../../Game/GameLogic/VoiceMessages.h"
 #include "../../Game/GameLogic/SquadManager/ISquadManager.h"
 #include "../../Game/GameLogic/SquadManager/SquadOrder.h"
 #include "../../Game/GeneralSettings.h"
@@ -56,7 +58,7 @@ const int    kSquads = 9;
 using pages::contents;                          // how long a message stands: what a squad wants of the commander, what he is only told
 const char* const kAssets[4] = { "artillery", "drone", "vehicle", "crate" };           // by the number of the request of the game
 
-enum Kind { Question, Request, Advice, Told };
+enum Kind { Question, Request, Advice, Told, Offer };
 
 struct State
 {
@@ -69,6 +71,9 @@ struct State
     int          team = 0;
     bool         shown = false, all = false;
     std::vector<std::pair<double, orders::Message>> told;
+
+    double       offered[4] = { -1000.0, -1000.0, -1000.0, -1000.0 };        // since when the commander has something for him, by the number of the request
+    std::string  offers;                        // who that is
 
     bool         line = false;
     double       closed = 0.0;
@@ -258,6 +263,51 @@ void requests(std::vector<orders::Message>& all, world::IPlayer& player, const m
     }
 }
 
+// What the commander has said that he has ready: a leader needs one key to have it where he looks to.
+const char* const kOffers[4] = { "COMMSL_COMRADIO_artilleryavailable", "COMMSL_COMRADIO_uavavailable", "COMMSL_COMRADIO_vehicledropavailable", "COMMSL_COMRADIO_supplydropavailable" };
+
+void hears(int message, int sender)
+{
+    world::IPlayer* const player = self();
+    world::IPlayer* const chief = world::playerManager->getPlayerFromId(sender);
+    if (!player || !chief || chief == player || !player->getIsSquadLeader() || chief->getTeam() != player->getTeam())
+        return;
+    VoiceMessages* const messages = static_cast<GameLogic*>(gameLogic)->getVoiceMessages();
+    for (int i = 0; messages && i < 4; ++i)
+    {
+        int id = -1, voice = -1, filter = -1;
+        if (messages->namesToIds(&id, &voice, &filter, kOffers[i], "commander", "commander") && id == message)
+        {
+            s.offered[i] = now();
+            s.offers = chief->getName();
+        }
+    }
+}
+
+void offers(std::vector<orders::Message>& all, world::IPlayer& player)
+{
+    const double lasts = contents().number("radio.offerSeconds");
+    for (int i = 0; i < 4; ++i)
+    {
+        const double left = lasts - (now() - s.offered[i]);
+        if (left <= 0.0 || left > lasts || !player.getIsSquadLeader() || !player.getIsAlive() || player.getIsCommander())
+            continue;
+        orders::Message one;
+        one.key = "offer " + std::to_string(i);
+        one.kind = Offer;
+        one.number = i;
+        one.answers = true;
+        one.tone = "ask";
+        one.icon = kAssets[i];
+        one.left = left;
+        one.whole = lasts;
+        one.who = s.offers;
+        one.asks = says(std::string("radio.offers.") + kAssets[i]);
+        one.yes = says("radio.there");
+        all.push_back(one);
+    }
+}
+
 void advice(std::vector<orders::Message>& all, world::IPlayer& player, const modernmenu::MapCard* card)
 {
     for (const command::AdviceState& told : command::state().advice)
@@ -366,6 +416,13 @@ bool answers(bool yes)
     }
     if (one.kind == Request)
         hudManager->answerRequest(yes, s.squads[one.key], one.number, Vec3{ one.x, one.y, one.z });
+    if (one.kind == Offer)
+    {
+        static const orders::Means kAsks[4] = { orders::Artillery, orders::Drone, orders::Vehicle, orders::Crate };
+        s.offered[one.number] = -1000.0;
+        if (yes)
+            ordering::asks(kAsks[one.number]);
+    }
     if (one.kind == Advice)
     {
         command::Order order;
@@ -462,6 +519,7 @@ void begins()
     hud::OwnWheel& hook = hud::ownWheel();
     hook.answers = &answers;
     hook.lists = &lists;
+    hook.hears = &hears;
     hook.writes = &writes;
 }
 
@@ -493,6 +551,7 @@ void frame(const std::shared_ptr<const modernmenu::MapCard>& card, const spawnin
     std::vector<orders::Message> all;
     questions(all, *player, card.get());
     requests(all, *player, card.get());
+    offers(all, *player);
     advice(all, *player, card.get());
     s.radio.stands(all, now());
     if (s.line && s.places.empty())

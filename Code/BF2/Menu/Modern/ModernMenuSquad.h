@@ -122,6 +122,11 @@ private:
     Rml::DataModelHandle m_model;
     SquadScreen          m_now;
     SpawnScreen          m_spawn;
+    void focus();                               // the map goes along with whom he looks through
+    bool                 m_mayTake = false;
+    Rml::String          m_takeTold;
+    int                  m_focused = -1;        // the player on whom the map stands
+    int                  m_contacts = 0;        // Game::contactChanges
     double               m_next = 0.0;          // the data are asked for a few times a second, not with every picture
     int                  m_man = -1;            // SquadMan::player
     bool                 m_sheet = false;       // what he has done is unfolded

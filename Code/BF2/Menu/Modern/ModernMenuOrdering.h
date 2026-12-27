@@ -20,6 +20,7 @@ void frame();                                   // once for every picture
 // squad, or the squad that is nearest.
 bool gives(const dice::hfe::orders::Aim& aim, int deed, int means, int who);
 bool gives(double x, double z, int deed, int means, const std::vector<int>& bots, const modernmenu::MapCard* card);         // Game::squadOrder
+bool asks(int means);                           // orders::Means: a leader asks the commander for that, where he looks to at this moment
 std::string placeCalled(const std::string& told, const modernmenu::MapCard* card);         // by the name that the bots have for it
 modernmenu::FieldWheel wheel(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help);
 
