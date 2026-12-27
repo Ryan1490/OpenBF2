@@ -28,6 +28,14 @@ std::string nameOf(const Rml::Element* element)
     return name;
 }
 
+// Where it is drawn: the ground of a map, and all that stands on it, is laid out at the corner and moved from there by a transform.
+Rml::Vector2f drawnAt(Rml::Element* element, Rml::BoxArea area)
+{
+    const Rml::Vector2f at = element->GetAbsoluteOffset(area);
+    Rml::Vector2f laid = at;                    // the place in the layout of what is seen there
+    return element->Project(laid) ? at + (at - laid) : at;
+}
+
 // The parts of the ancestors that the words may be drawn in, and of the window.
 Area areaOf(Rml::Element* element, bool window = true)
 {
@@ -44,7 +52,7 @@ Area areaOf(Rml::Element* element, bool window = true)
         const bool across = look.overflow_x() != Rml::Style::Overflow::Visible, down = look.overflow_y() != Rml::Style::Overflow::Visible;
         if (!across && !down)
             continue;
-        const Rml::Vector2f from = one->GetAbsoluteOffset(Rml::BoxArea::Padding);
+        const Rml::Vector2f from = drawnAt(one, Rml::BoxArea::Padding);
         area.x0 = std::max(area.x0, from.x);
         area.x1 = std::min(area.x1, from.x + one->GetClientWidth());
         const bool rolls = look.overflow_y() == Rml::Style::Overflow::Auto || look.overflow_y() == Rml::Style::Overflow::Scroll;
@@ -75,7 +83,7 @@ void look(Rml::Element* element, std::vector<std::string>& found, std::vector<Na
             return;
         }
         const Area area = areaOf(parent), page = areaOf(parent, false);
-        const Rml::Vector2f from = element->GetAbsoluteOffset(Rml::BoxArea::Content);
+        const Rml::Vector2f from = drawnAt(element, Rml::BoxArea::Content);
         const float size = parent->GetComputedValues().font_size(), room = parent->GetBox().GetSize(Rml::BoxArea::Content).x;
         int lines = 0, words = 0;
         for (const Rml::ElementText::Line& line : text->GetLines())
@@ -127,7 +135,7 @@ void point(Rml::Element* element, bool already, std::vector<Place>& places)
     const bool hand = element->GetComputedValues().cursor() == "pointer";
     if (hand && !already)
     {
-        const Rml::Vector2f from = element->GetAbsoluteOffset(Rml::BoxArea::Border), size = element->GetBox().GetSize(Rml::BoxArea::Border);
+        const Rml::Vector2f from = drawnAt(element, Rml::BoxArea::Border), size = element->GetBox().GetSize(Rml::BoxArea::Border);
         const Area area = areaOf(element->GetParentNode() ? element->GetParentNode() : element);
         const float x = from.x + size.x / 2.0f, y = from.y + size.y / 2.0f;
         if (size.x > 2.0f && size.y > 2.0f && x > area.x0 && x < area.x1 && y > area.y0 && y < area.y1)
@@ -172,7 +180,7 @@ void below(Rml::Element* element, bool already, std::vector<std::string>& found)
     Rml::Context* const context = element->GetContext();
     if (hand && !already && context)
     {
-        const Rml::Vector2f from = element->GetAbsoluteOffset(Rml::BoxArea::Border), size = element->GetBox().GetSize(Rml::BoxArea::Border);
+        const Rml::Vector2f from = drawnAt(element, Rml::BoxArea::Border), size = element->GetBox().GetSize(Rml::BoxArea::Border);
         const Area area = areaOf(element->GetParentNode() ? element->GetParentNode() : element);
         if (size.x > 2.0f && size.y > 2.0f)
             for (const float part : { 0.5f, 0.12f, 0.88f })
@@ -251,7 +259,7 @@ bool placeOf(const std::string& words, int at[2])
     everyPage([&](Rml::Element* page) {
         if (Rml::Element* const one = found ? nullptr : saying(page, plain(words)))
         {
-            const Rml::Vector2f from = one->GetAbsoluteOffset(Rml::BoxArea::Border), size = one->GetBox().GetSize(Rml::BoxArea::Border);
+            const Rml::Vector2f from = drawnAt(one, Rml::BoxArea::Border), size = one->GetBox().GetSize(Rml::BoxArea::Border);
             at[0] = static_cast<int>(from.x + size.x / 2.0f);
             at[1] = static_cast<int>(from.y + size.y / 2.0f);
             found = true;

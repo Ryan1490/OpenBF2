@@ -10,7 +10,7 @@ body.arranging { background-color: $veil/38; pointer-events: auto; }
 	position: absolute; left: 10dp; top: -12dp; padding: 2dp 9dp 3dp 9dp; font-size: 13dp; line-height: 17dp; font-weight: bold; white-space: nowrap;
 	border: 1dp $text/80; border-radius: 6dp; color: $strong; background-color: $ground; pointer-events: none;
 }
-.frame.right .frameName { left: auto; right: 0; min-width: 58dp; text-align: center; }                                    /* it says its name towards the middle of the page */
+.frame.right .frameName { min-width: 68dp; text-align: center; }          /* the cross is narrower than what it is called */
 .frame.chosen .frameName { color: $onAccent; background-color: $accent; border-color: $accent; }
 .frame.fixed .frameName { color: $ground; background-color: $warn; }
 .corner { display: none; position: absolute; right: -9dp; bottom: -9dp; width: 18dp; height: 18dp; border-radius: 9dp; border: 2dp $strong; background-color: $accent; cursor: pointer; }

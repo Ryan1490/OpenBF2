@@ -216,12 +216,15 @@ void Arranger::framed()
         Rml::Element* const name = block.frame->GetFirstChild();
         if (!name)
             continue;
-        Box at = { block.drawn.left + 10.0, block.drawn.top > 12.0 ? block.drawn.top - 12.0 : block.drawn.top + 4.0, name->GetOffsetWidth() / line(), 24.0 };
+        // At the side that it grows from, and never out of the window.
+        const bool right = block.from.find("right") != std::string::npos;
+        const double wide = name->GetOffsetWidth() / line(), begins = right ? block.drawn.left + block.drawn.width - wide - 10.0 : block.drawn.left + 10.0;
+        Box at = { std::max(4.0, std::min(begins, m_context.GetDimensions().x / line() - wide - 4.0)), block.drawn.top > 12.0 ? block.drawn.top - 12.0 : block.drawn.top + 4.0, wide, 24.0 };
         const auto on = [&](const Box& other) {
             return at.left < other.left + other.width && other.left < at.left + at.width && at.top < other.top + other.height && other.top < at.top + at.height;
         };
         for (std::vector<Box>::const_iterator other = names.begin(); (other = std::find_if(names.begin(), names.end(), on)) != names.end();)
-            at.left = other->left + other->width + 6.0;
+            at.left = right ? other->left - at.width - 6.0 : other->left + other->width + 6.0;
         names.push_back(at);
         const Box inside = { at.left - block.drawn.left, at.top - block.drawn.top, at.width, at.height };
         place(name, inside, block.named, false);
