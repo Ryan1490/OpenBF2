@@ -158,14 +158,7 @@ void giveMatrix(IDirect3DDevice9* device, const Pair& pair, const char* name, co
     give(device, pair, name, columns, 4);
 }
 
-// What HeatHair.x is: RendDX9/Vision.cpp, paintHeat.
-float hairOf(const Mat& clip)
-{
-    const float* const m = clip.m[0];
-    const double across = double(m[3]) * m[3] + double(m[7]) * m[7] + double(m[11]) * m[11];
-    const double along = (double(m[2]) * m[3] + double(m[6]) * m[7] + double(m[10]) * m[11]) / across;
-    return static_cast<float>(m[14] - along * m[15]);
-}
+float hairOf(const Mat& clip) { return dice::hfe::geom::heatHair(clip.m[0]); }
 
 UINT painted(IDirect3DDevice9* device, IDirect3DSurface9* target, IDirect3DSurface9* memory)
 {
@@ -206,7 +199,8 @@ void reversedDepth()
         for (int k = 0; k < 4; ++k)
             thing[k] = corner[0] * whole.m[0][k] + corner[1] * whole.m[1][k] + corner[2] * whole.m[2][k] + whole.m[3][k];
         const float  away = thing[3] > 0.15f ? thing[3] : 0.15f, hair = 0.003f + 0.001f * away;      // Placed
-        const float  warmDepth = (thing[2] + hairOf(clip) * (hair < 0.05f ? hair : 0.05f) / away) / thing[3], thingDepth = thing[2] / thing[3];
+        // What the shader adds is turned round by the layer: fx/Sm5Link.cpp, mendDepth.
+        const float  warmDepth = (thing[2] - hairOf(clip) * (hair < 0.05f ? hair : 0.05f) / away) / thing[3], thingDepth = thing[2] / thing[3];
         const double nearer = 1000.0 * (kNear * kFar / (kFar - kNear)) * (1.0 / (double(thingDepth) + part) - 1.0 / (double(warmDepth) + part));
         least = nearer < least ? nearer : least;
         most = nearer > most ? nearer : most;
