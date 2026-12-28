@@ -348,6 +348,31 @@ void settle(std::vector<MapLabel>& labels, double wide, double high, double top,
     }
 }
 
+void MapMotion::heads(const double* where, double clock, double far)
+{
+    if (where[0] == to[0] && where[1] == to[1] && where[2] == to[2] && std::fabs(std::remainder(where[3] - to[3], 360.0)) < 0.05)
+        return;
+    const bool leaps = std::hypot(now[0] - where[0], now[1] - where[1]) > far;
+    // Any shorter, and it would go and stand still by turns.
+    lasts = std::max(0.05, std::min(1.5, clock - at));
+    // It sets out from where the last picture had it, and from then: whose place is new with every picture would else set out anew each time and never get anywhere.
+    at = std::max(at, std::min(clock, drawn));
+    const double turn = now[3] + std::remainder(where[3] - now[3], 360.0);          // the short way round
+    std::copy(where, where + 3, to);
+    to[3] = turn;
+    std::copy(leaps ? to : now, (leaps ? to : now) + 4, from);
+    if (leaps)
+        std::copy(to, to + 4, now);
+}
+
+void MapMotion::goes(double clock)
+{
+    const double part = std::max(0.0, std::min(1.0, (clock - at) / lasts));
+    for (int i = 0; i < 4; ++i)
+        now[i] = part >= 1.0 ? to[i] : from[i] + (to[i] - from[i]) * part;
+    drawn = clock;
+}
+
 void spread(std::vector<MapDisc>& discs, const std::vector<MapDisc>& fixed, const std::vector<MapLabel>& boxes)
 {
     // `across`, `down`: from the one to the other. The closer they are the more they are taken to be side by side: two in one boat do not go round each other when it turns.
@@ -406,6 +431,29 @@ void spread(std::vector<MapDisc>& discs, const std::vector<MapDisc>& fixed, cons
             }
         if (!moved)
             break;
+    }
+}
+
+void keepRoom(const std::vector<MapDisc>& discs, std::vector<MapAside>& asides, double seconds, const std::vector<MapDisc>& fixed, const std::vector<MapLabel>& boxes)
+{
+    asides.resize(discs.size());
+    std::vector<MapDisc> best = discs, held = discs;
+    const double back = std::exp(-std::max(0.0, seconds) / 0.25), part = 1.0 - std::exp(-std::max(0.0, seconds) / 0.09);
+    for (std::size_t i = 0; i < held.size(); ++i)           // it wants to be where he is, and what is in the way keeps it off
+    {
+        held[i].x += asides[i].x * back;
+        held[i].y += asides[i].y * back;
+    }
+    spread(best, fixed, boxes);
+    spread(held, fixed, boxes);
+    for (std::size_t i = 0; i < discs.size(); ++i)
+    {
+        const auto off = [&](const MapDisc& one) { return std::hypot(one.x - discs[i].x, one.y - discs[i].y); };
+        const MapDisc& goes = off(held[i]) > off(best[i]) + 0.8 * discs[i].size ? best[i] : held[i];
+        const double x = (goes.x - discs[i].x - asides[i].x) * part, y = (goes.y - discs[i].y - asides[i].y) * part, step = std::hypot(x, y);
+        const double most = 7.0 * discs[i].size * std::max(0.0, seconds), less = step > most ? most / step : 1.0;            // one can see it go across
+        asides[i].x += x * less;
+        asides[i].y += y * less;
     }
 }
 

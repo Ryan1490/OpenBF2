@@ -93,11 +93,9 @@ struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none"
 struct ShownWay { Rml::String path, left, top, label, colour = "#bfe0ff"; int step = 0; bool faint = false, thin = false, lit = false, air = false, never = false, plan = true, marked = false; };      // left, top: of the label, in its middle
 
 // Where something on the map was, is shown now and is going to be, in parts of the map: the match is looked at a few times in a second, and drawn with every picture.
-struct Glide
+struct Glide : MapMotion
 {
     std::string key;
-    double now[4] = { 0.0, 0.0, 0.0, 0.0 }, from[4] = { 0.0, 0.0, 0.0, 0.0 }, to[4] = { 0.0, 0.0, 0.0, 0.0 };       // across, down, size, turn in degrees
-    double at = 0.0, lasts = 0.2;           // when it set out, and how long it takes
     int    player = CardStand::kNobody;     // of CardPerson
     unsigned int thing = 0, contact = 0;
     int    zone = 0;                        // of a circle: CardRing::zone
@@ -264,6 +262,8 @@ private:
     double                    m_namesZoom = 0.0, m_namesX = 0.0, m_namesY = 0.0;    // and what was seen then
     std::vector<MapLabel>     m_nameBoxes;          // beside m_flags: the name, from the middle of the flag, in pixels
     std::vector<MapLabel>     m_words;              // the names, and what has been ordered at the flags: in pixels of the ground, for this picture
+    double                    m_traceAt = 0.0, m_traceFar = 0.0;    // traceMarks()
+    std::map<std::string, std::pair<double, double>> m_traceFrom;
     double                    m_wayAt = 0.0, m_labelsAt = 0.0;      // the last pictures of makeWay() and labels()
     double                         m_pulled = 0.0;                 // when it was pulled last
     double                         m_glideX = 0.0, m_glideY = 0.0; // it goes on a little when it is let go; frames per second
@@ -287,6 +287,7 @@ private:
     const void*                   m_sheet = nullptr;        // the ground, and where it has been told to be
     double                        m_sheetAt[2] = { 0.0, 0.0 };
     bool standsStill() const { return m_zoom == m_toZoom && m_x == m_toX && m_y == m_toY && m_glideX == 0.0 && m_glideY == 0.0; }
+    void traceMarks();
     void aim(Glide& one, const double* to) const;   // it is going to be there
     void follow();                                  // where they are now
     void stand(Rml::Element& one, Glide& place, double left, double top, bool noses) const;

@@ -329,6 +329,7 @@ struct CardRing                             // around a place on the map: what i
     double rate = 12.0;
     int    zone = 0;                        // whose beam it is: Game::beamAt. 0: none goes round
     int    squad = 0;                       // that it goes along with, or that comes down there
+    unsigned int thing = 0;                 // the vehicle that it is around: it goes with that one, picture by picture
     int    room = 0;                        // "land": how many can still come
     std::vector<std::pair<double, double>> way;     // that it flies along: metres, x and z
     std::string end;                        // of that way: "once", "back" or "loop" (Game/Command/Route.h)

@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstdlib>
 #include <map>
 
 namespace modernmenu {
@@ -1314,24 +1315,10 @@ void Card::people(const std::vector<CardPerson>& people)
         tellPerson();
 }
 
-// Whoever was there before sets out from where he is shown; a long way at one stroke is another place, and no way.
+// A long way at one stroke is another place, and no way.
 void Card::aim(Glide& one, const double* to) const
 {
-    const double by = std::remainder(to[3] - one.to[3], 360.0);
-    if (to[0] == one.to[0] && to[1] == one.to[1] && to[2] == one.to[2] && std::fabs(by) < 0.05)
-        return;
-    const double far = 0.03 + (m_card && m_card->metres > 0.0 ? 60.0 / m_card->metres : 0.0);
-    const bool leaps = std::hypot(one.now[0] - to[0], one.now[1] - to[1]) > far;
-    // As long as until the next look, if that comes as this one did: some are looked at with every picture, others a few times a second, and a server tells of
-    // what flies about once in a second. Any shorter, and it would go and stand still by turns.
-    one.lasts = std::max(0.05, std::min(1.5, m_clock - one.at));
-    one.at = m_clock;
-    const double turn = one.now[3] + std::remainder(to[3] - one.now[3], 360.0);         // the short way round
-    std::copy(to, to + 3, one.to);
-    one.to[3] = turn;
-    std::copy(leaps ? one.to : one.now, (leaps ? one.to : one.now) + 4, one.from);
-    if (leaps)
-        std::copy(one.to, one.to + 4, one.now);
+    one.heads(to, m_clock, 0.03 + (m_card && m_card->metres > 0.0 ? 60.0 / m_card->metres : 0.0));
 }
 
 // `now` has where each of them is going to be.
@@ -1353,7 +1340,7 @@ void Card::glides(std::vector<Glide>& all, std::vector<Glide>& now) const
         {
             std::copy(one.to, one.to + 4, one.now);
             std::copy(one.to, one.to + 4, one.from);
-            one.at = m_clock;
+            one.at = one.drawn = m_clock;
         }
         else
         {
@@ -1382,7 +1369,7 @@ void Card::follow()
 {
     m_stands.clear();
     m_followed.clear();
-    for (std::vector<Glide>* const all : { &m_glides, &m_placeGlides })
+    for (std::vector<Glide>* const all : { &m_glides, &m_placeGlides, &m_ringGlides })
         for (Glide& one : *all)
             if (one.player != CardStand::kNobody || one.thing || one.contact)
             {
@@ -1473,11 +1460,7 @@ void Card::moveAll()
 {
     const auto step = [this](std::vector<Glide>& all) {
         for (Glide& one : all)
-        {
-            const double part = std::max(0.0, std::min(1.0, (m_clock - one.at) / one.lasts));
-            for (int i = 0; i < 4; ++i)
-                one.now[i] = part >= 1.0 ? one.to[i] : one.from[i] + (one.to[i] - one.from[i]) * part;
-        }
+            one.goes(m_clock);
     };
     step(m_glides);
     step(m_ringGlides);
@@ -1597,7 +1580,7 @@ void Card::measureWords(Rml::Element& sheet)
 
 void Card::makeWay(Rml::Element& sheet)
 {
-    const double part = slides(m_wayAt, m_clock), size = m_pixels * m_zoom;
+    const double size = m_pixels * m_zoom;
     const auto numbered = [](int kind) {
         return kind == CardPerson::Mate || kind == CardPerson::Hurt || kind == CardPerson::Chosen || kind == CardPerson::Troop || kind == CardPerson::TroopChosen;
     };
@@ -1644,17 +1627,15 @@ void Card::makeWay(Rml::Element& sheet)
     std::vector<MapDisc> discs;
     for (const Numbered& one : all)
         discs.push_back(one.disc);
-    spread(discs, fixed, m_words);
+    std::vector<MapAside> asides(all.size());
+    for (std::size_t i = 0; i < all.size(); ++i)
+        asides[i].x = all[i].place->aside[0], asides[i].y = all[i].place->aside[1];
+    keepRoom(discs, asides, m_clock - m_wayAt, fixed, m_words);
+    m_wayAt = m_clock;
     for (std::size_t i = 0; i < all.size(); ++i)
     {
-        Glide& place = *all[i].place;
-        const double to[2] = { discs[i].x - all[i].disc.x, discs[i].y - all[i].disc.y };
-        for (int axis = 0; axis < 2; ++axis)
-        {
-            place.aside[axis] += (to[axis] - place.aside[axis]) * part;
-            if (std::fabs(to[axis] - place.aside[axis]) < 0.05)
-                place.aside[axis] = to[axis];
-        }
+        all[i].place->aside[0] = std::fabs(asides[i].x) < 0.05 ? 0.0 : asides[i].x;
+        all[i].place->aside[1] = std::fabs(asides[i].y) < 0.05 ? 0.0 : asides[i].y;
     }
 }
 
@@ -1856,6 +1837,7 @@ void Card::rings(const std::vector<CardRing>& rings)
             Glide place;
             place.key = ring.tone + "/" + (ring.key.empty() ? std::to_string(now.size()) : ring.key);
             place.zone = ring.zone;
+            place.thing = ring.thing;
             place.to[0] = m_card->across(ring.x);
             place.to[1] = m_card->down(ring.z);
             place.to[2] = ring.metres / m_card->metres;
@@ -2897,6 +2879,7 @@ void Card::move(double seconds)
     follow();
     shift();
     moveAll();
+    traceMarks();
     m_snowFor += seconds;
     if (m_snows && m_snowFor > 0.045)
     {
@@ -2913,6 +2896,40 @@ void Card::move(double seconds)
     slide(seconds);
     trimRulers();
     glance(seconds);
+}
+
+// With OPENBF2_MENU_TRACE, once a second: how far the marks are drawn from those whom they stand for. A picture cannot tell.
+void Card::traceMarks()
+{
+    static const bool s_tells = std::getenv("OPENBF2_MENU_TRACE") != 0;
+    const double size = m_pixels * m_zoom;
+    if (!s_tells || m_followed.empty() || !m_card || size <= 0.0)
+        return;
+    for (const Glide* const one : m_followed)
+        if (one->live && one->element && !one->contact)
+        {
+            const double part = one->zone ? one->now[2] : 0.0;      // of a circle it is the corner
+            m_traceFar = std::max(m_traceFar, m_card->metres * std::hypot((one->told[0] - one->aside[0]) / size + part - one->to[0], (one->told[1] - one->aside[1]) / size + part - one->to[1]));
+        }
+    if (m_clock - m_traceAt < 1.0)
+        return;
+    std::map<std::string, std::pair<double, double>> now;
+    int moved = 0;
+    double most = 0.0;
+    for (const Glide* const one : m_followed)
+        if (one->live && !one->contact)
+        {
+            now[one->key] = std::make_pair(one->to[0], one->to[1]);
+            const auto before = m_traceFrom.find(one->key);
+            const double way = before == m_traceFrom.end() ? 0.0 : m_card->metres * std::hypot(one->to[0] - before->second.first, one->to[1] - before->second.second);
+            moved += way > 0.5;
+            most = std::max(most, way);
+        }
+    std::fprintf(stderr, "ModernMenu: marks: %d followed, %d of them went on, up to %.1f m in %.1f s; drawn %.2f m from their place at most\n", static_cast<int>(now.size()), moved, most,
+                 m_clock - m_traceAt, m_traceFar);
+    m_traceFrom.swap(now);
+    m_traceAt = m_clock;
+    m_traceFar = 0.0;
 }
 
 // Where it is seen from.

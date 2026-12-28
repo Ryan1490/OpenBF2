@@ -276,6 +276,94 @@ int main()
         check(jump < 1.0, "all of them moved together");
     }
 
+    // Whoever runs is seen to run: his mark is with him all the way, at any number of pictures a second, and whether his place is new with each of them or not.
+    for (const int pictures : { 30, 60, 144, 300 })
+        for (const int ticks : { 0, 30, 5, 1 })             // how often he has a new place in a second; 0: with every picture
+        {
+            MapMotion mark;
+            const double speed = 6.0, step = 1.0 / pictures;                // metres in a second
+            double behind = 0.0, most = 0.0, before = 0.0;
+            for (int i = 1; i <= 6 * pictures; ++i)
+            {
+                const double clock = i * step, known = ticks ? std::floor(clock * ticks + 1e-9) / ticks : clock;
+                const double where[4] = { speed * known, 0.0, 0.0, 0.0 };
+                mark.heads(where, clock, 60.0);
+                mark.goes(clock);
+                if (clock > 3.0)
+                {
+                    behind = std::max(behind, speed * clock - mark.now[0]);
+                    most = std::max(most, mark.now[0] - before);
+                }
+                before = mark.now[0];
+            }
+            char what[128];
+            std::snprintf(what, sizeof what, "he runs, %d pictures, %d places a second: %.2f m behind, %.2f m at most in a picture", pictures, ticks, behind, most);
+            check(behind < speed * (0.12 + (ticks ? 2.0 / ticks : 0.0)), what);
+            check(most < 2.5 * speed * step + 0.01, what);
+        }
+
+    // The leader stands or walks by the flag, over it and round it: his number stays with him, and does not go from one side of it to the other at every step.
+    const auto shown = [](const MapDisc& one, const MapAside& by) { MapDisc is = one; is.x += by.x; is.y += by.y; return is; };
+    const auto stirs = [&dice]() { dice = dice * 1103515245u + 12345u; return ((dice >> 16) % 61) / 100.0 - 0.3; };
+    for (const bool keeps : { false, true })
+    {
+        double rests = 0.0, walks = 0.0;
+        int crossings = 0;
+        for (double x = 30; x <= 210; x += 7.5)
+            for (double y = 30; y <= 170; y += 7.5)
+            {
+                std::vector<MapAside> by(1);
+                std::vector<MapDisc> from;
+                for (int i = 0; i < 480; ++i)               // he only breathes
+                {
+                    discs = { discAt(x + stirs(), y + stirs(), 30) };
+                    std::vector<MapDisc> now = discs;
+                    if (keeps)
+                    {
+                        keepRoom(discs, by, 1.0 / 120, pole, told);
+                        now[0] = shown(discs[0], by[0]);
+                    }
+                    else
+                        spread(now, pole, told);
+                    if (i == 240)
+                        from = now;
+                    if (i > 240)
+                        rests = std::max(rests, far(now[0], from[0]));
+                }
+            }
+        for (int way = 0; way < 24; ++way)
+            for (double off = -30.0; off <= 30.0; off += 7.5)
+            {
+                const double turn = way * 3.14159265 / 12.0, ahead[2] = { std::cos(turn), std::sin(turn) };
+                std::vector<MapAside> by(1);
+                std::vector<MapDisc> last;
+                bool fast = false;
+                for (double along = -90.0; along <= 90.0; along += 0.25)            // 30 pixels in a second
+                {
+                    discs = { discAt(100 + ahead[0] * along - ahead[1] * off, 100 + ahead[1] * along + ahead[0] * off, 30) };
+                    std::vector<MapDisc> now = discs;
+                    if (keeps)
+                    {
+                        keepRoom(discs, by, 1.0 / 120, pole, told);
+                        now[0] = shown(discs[0], by[0]);
+                    }
+                    else
+                        spread(now, pole, told);
+                    if (!last.empty())
+                    {
+                        const double step = far(now[0], last[0]);
+                        walks = std::max(walks, step);
+                        crossings += step > 1.5 && !fast;
+                        fast = step > 1.5;
+                    }
+                    last = now;
+                }
+            }
+        std::printf("   %s: he stands, the number goes %.1f pixels; he walks, %.1f at most in a picture, %d times more than 1.5\n", keeps ? "kept" : "anew", rests, walks, crossings);
+        if (keeps)
+            check(rests < 5.0 && walks < 2.5, "the number of a leader at a flag stays on its side");
+    }
+
     std::printf(s_failed ? "%d FAILED\n" : "map card: all checks passed\n", s_failed);
     return s_failed != 0;
 }

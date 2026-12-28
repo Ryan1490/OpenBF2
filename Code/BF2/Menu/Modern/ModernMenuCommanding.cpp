@@ -696,6 +696,7 @@ static void vehicleRadars(std::vector<modernmenu::CardRing>& rings)
         ring.tone = "radar";
         ring.zone = kMapBeam;
         ring.key = std::to_string(vehicle->getObjectId());
+        ring.thing = static_cast<unsigned int>(vehicle->getObjectId());
         rings.push_back(ring);
     }
 }
