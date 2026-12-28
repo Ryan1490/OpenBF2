@@ -15,6 +15,7 @@
 #include "../Menu/IServerBrowser.h"     // the typed lists the reset reaches
 #include "../Menu/ISwiffHost.h"        // the typed front-end host: getServerList
 #include "../Core/ClassManager.h"
+#include "../Core/ScriptText.h"
 #include "../Core/SettingsRepostitory.h"
 #include "../IO/File/FileManager.h"
 #include "../IO/Input/Input.h"
@@ -297,9 +298,11 @@ bool LocalProfileManager::saveCurrentProfile()
     std::stringstream bookmarks(std::ios::in | std::ios::out);
     for (unsigned int i = 0; i < m_demoBookmarks.size(); ++i) {
         LocalDemoBookmark* bookmark = getDemoBookmark(i);                            // +AC (virtual)
-        bookmarks << "LocalProfile.addDemoBookmark \"" << bookmark->field00.c_str()
-                  << "\" \"" << bookmark->field1c.c_str() << "\" \"" << bookmark->field38.c_str()
-                  << "\" \"" << bookmark->field54.c_str() << "\"" << std::endl;
+        // [CHOSEN, not recovered] Retail fix "A name from elsewhere is no command" (docs/retail-fixes.md):
+        // the server chose its name, that of the map and the address.
+        bookmarks << "LocalProfile.addDemoBookmark \"" << scriptText(bookmark->field00.c_str(), 128)
+                  << "\" \"" << scriptText(bookmark->field1c.c_str(), 128) << "\" \"" << scriptText(bookmark->field38.c_str())
+                  << "\" \"" << scriptText(bookmark->field54.c_str(), 64) << "\"" << std::endl;
     }
     std::string bookmarkScript = bookmarks.str();
     if (!bookmarkScript.empty()) {

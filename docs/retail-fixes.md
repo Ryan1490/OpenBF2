@@ -657,6 +657,17 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/BF2/Game/Main/CommandLineJoin.h`,
   `Code/Tests/command_line_join_runtime.cpp`
 
+### A ban by key is no ban of everybody
+
+- **Retail:** `BanList::banPlayerKey` (ELF `0x80A3490`..`0x80A39F0`) takes the key hash that `gcd_getkeyhash` knows. A server that is not on the
+  internet asks for no key, so that hash is empty, for this player and for all others: from then on `GameServer::challengeResponse` turns
+  everybody away as banned. The shipped `admin/standard_admin/tk_punish.py` bans in this way (`admin.banPlayerKey <id> Round`), so one player
+  who is punished for his team kills closes a local server until the end of the round.
+- **OpenBF2:** What is no key is never banned as one. A player without a key is banned by his address, for the same time.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** They are turned away with the same message as before, when they are banned.
+- **Source:** `Code/BF2/Game/GameServer/BanList.cpp`, `Code/BF2/Core/ScriptText.h`; `Code/Tests/script_text.cpp`
+
 ## Client and server
 
 ### Unset rope awake time is zero
@@ -1847,3 +1858,19 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A name from elsewhere is no command
+
+- **Retail:** The profile of a player is kept as scripts that the game runs when it starts, and the names in them are written as they came:
+  that of a server (`GeneralSettings::getSettingsScript`, `BF2.exe` `0x4B5AC0`), of a server's demos (`LocalProfileManager::saveCurrentProfile`,
+  `0x4A8A30`) and of its maps (`MapList::save`). A name with a quote loses its row; one with a line of its own is a command in the profile;
+  one that is longer than a line of the console loses all settings after it. The list of banned players is a script as well
+  (`BanList::storeBanList`), and the key hash in it is what the player says that it is. `GameServer::createPlayerWithValidName` accepts any
+  character in a name, that the scripts of a server then put into commands.
+- **OpenBF2:** Between quotes a name is one word of one line, at most 255 bytes (`scriptText`): a quote becomes an apostrophe and a control
+  character a space. A key has letters and digits, or it is none. A player's name has no control characters.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** What a server sends is as before. A player whose name has a control character sees a space there.
+- **Source:** `Code/BF2/Core/ScriptText.h`, `Code/BF2/Game/GeneralSettings.cpp`, `Code/BF2/Game/LocalProfileManagerSelection.cpp`,
+  `Code/BF2/Game/MapList.cpp`, `Code/BF2/Game/GameServer/BanList.cpp`, `Code/BF2/Game/GameServer/GameServer.cpp`; `Code/Tests/script_text.cpp`,
+  `Code/Tests/general_settings_runtime.cpp`

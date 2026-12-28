@@ -2805,6 +2805,17 @@ if(BUILD_TESTING)
     add_test(NAME bf2_display_mode_policy_check COMMAND bf2_display_mode_policy_check)
 endif()
 
+# [CHOSEN, not recovered] A name between the quotes of a script (docs/retail-fixes.md). Content-free.
+if(MSVC)
+    add_executable(bf2_script_text_check EXCLUDE_FROM_ALL Code/Tests/script_text.cpp)
+    bf2_configure_cpp_target(bf2_script_text_check)
+    bf2_set_platform_compat(bf2_script_text_check)
+    bf2_set_image(bf2_script_text_check 1)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_script_text_check COMMAND bf2_script_text_check)
+    endif()
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Retail constants, the AI constructor and UAV numeric arms,
 # without devices. Retire when these cases enter the retail reference suite.
 set(bf2_degree_check_arms client)
