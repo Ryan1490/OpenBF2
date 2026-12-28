@@ -46,7 +46,7 @@ private:
 class WordsData : public meme::Data
 {
 public:
-    explicit WordsData(std::unique_ptr<Template> words) : m_words(std::move(words)) {}
+    explicit WordsData(std::unique_ptr<Template> words, const Part* part = nullptr) : m_words(std::move(words)), m_part(part) {}
     int  getCharacter(meme::System*, int character) override;
     void type(double letters) { m_typed = letters; }
     void decode(double seconds) { m_decoded = seconds; }
@@ -55,6 +55,7 @@ public:
 
 private:
     std::unique_ptr<Template> m_words;
+    const Part*               m_part;                     // that they stand in
     std::string               m_last;
     std::vector<int>          m_letters;
     unsigned                  m_frame = 0;
@@ -116,7 +117,8 @@ public:
     {
         std::unique_ptr<Expression> value;
         Ease                        ease;
-        bool                        eased = false;
+        bool                        eased = false, known = false;
+        double                      last = 0.0;          // what it came to, as long as the part was not on its way out
     };
     Held   held[static_cast<int>(Property::Count)];
     Ease   colourEase[4];
@@ -181,6 +183,9 @@ public:
 
     void settle(meme::System* system);                   // its stage around all that is in it; again after each new line
     bool hidden(meme::System* system) const;
+    // Its condition has ended and it is still seen, on its way out: until it is gone it shows what it showed last. A name that is there no longer would leave an
+    // empty line for that moment, and "held" would turn to "taking".
+    bool goes() const { return m_goes; }
     void solve();                                        // once a picture
     void put(meme::Rect& bounds);                        // the place of a part that has one
     void bend(meme::Quad& quad, meme::Rect& clip) const; // what is drawn in it
@@ -191,6 +196,7 @@ public:
     const Warps&      warps() const { return m_warps; }
     bool              idle() const { return m_idle; }    // nothing that is drawn in it is changed now
     bool              tints() const { return m_tints; }  // only its colours are, all of it alike
+    bool              direct() const { return m_direct; } // `bend` is all that happens to a quad in it: nothing is cut, disturbed or drawn twice
     void              tintOnly(meme::Quad& quad) const
     {
         for (meme::QuadCorner& corner : quad.corners)
@@ -226,6 +232,8 @@ public:
 
 private:
     double follow(Property property, double otherwise);
+    double heldNow(Held& one);
+    void   look();                                       // whether it goes, once a picture
     bool   has(Property property) const { return held[static_cast<int>(property)].value != nullptr; }
     void   flowAll();
     void   cover(meme::Quad& quad, meme::Rect& clip) const;
@@ -252,7 +260,10 @@ private:
     int                    m_letter = 0;
     meme::Rect             m_content;                    // what is in a part without a place of its own
     bool                   m_gone = false;               // what it stands on is not there
-    bool                   m_idle = false, m_tints = false;
+    bool                   m_goes = false;
+    unsigned               m_looked = 0;
+    bool                   m_idle = false, m_tints = false, m_direct = false;
+    double                 m_sine = 0.0, m_cosine = 1.0; // of its rotation
     Colour                 m_tone;                       // of `tintOnly`
     const char*            m_picture = "";
     float                  m_bar = 0.0f;                 // the filling of a bar, when it is worked out here

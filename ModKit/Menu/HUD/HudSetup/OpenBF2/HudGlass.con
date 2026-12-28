@@ -418,7 +418,8 @@ hudBuilder.createRepeatNode IngameHud GlWeapons GlWeaponRow Weapons
 hudBuilder.setNodeAnchor right bottom
 rem in a vehicle beside the list of its seats / à bord, à côté de la liste des sièges
 hudBuilder.setNodeValue X "InVehicle ? 172 : 26"
-hudBuilder.setNodeValue Y "InVehicle ? 62 : 96"
+hudBuilder.setNodeValue Y "(InVehicle ? 62 : 96) + GlRoom"
+hudBuilder.setNodeEase Y 0.25
 hudBuilder.setNodeShowIf "GlHere && since(WeaponChanged) < 2.5"
 hudBuilder.setNodeInAnimation GlRise
 hudBuilder.setNodeOutAnimation GlGone
