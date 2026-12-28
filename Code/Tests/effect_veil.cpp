@@ -28,7 +28,7 @@ int main()
 {
     // Dust that a bomb throws up: 60 cards of 4 m within a fifth of a second, that rise at 12 m/s and are gone after four.
     Cards dust;
-    dust.frequency = 300.0f; dust.time = 0.2f; dust.life = 4.0f; dust.size = 5.0f; dust.speed = 14.0f; dust.lessSpeed = 8.0f; dust.brake = 0.15f; dust.pull = -1.0f;
+    dust.frequency = 300.0f; dust.time = 0.2f; dust.life = 4.0f; dust.size = 4.0f; dust.speed = 14.0f; dust.lessSpeed = 8.0f; dust.brake = 0.15f; dust.pull = -1.0f;
     dust.aside[0] = dust.aside[2] = 60.0f; dust.wide[0] = dust.wide[2] = 1.5f; dust.wind = 1.0f;
     const float grows[4] = { 0.0f, -0.6f, 1.3f, 0.3f }, fades[4] = { 0.0f, 0.0f, -1.0f, 1.0f };
     for (int k = 0; k < 4; ++k) { dust.sizes[k] = grows[k]; dust.covers[k] = fades[k]; }
@@ -43,7 +43,7 @@ int main()
     check(one.at[1] > 0.5f && one.radius > 2.0f && one.radius < 12.0f, "a ball over the ground: " + number(one.at[1]) + " up, " + number(one.radius) + " wide");
     check(bomb.puff(0, 3.0f).blown > 0.8f, "the wind takes it along: " + number(bomb.puff(0, 3.0f).blown));
     // Ten times as many hide longer, a few none at all.
-    Cards more = dust, few = dust; more.frequency *= 10.0f; few.frequency = 10.0f; few.size = 0.5f;
+    Cards more = dust, few = dust; more.frequency *= 10.0f; few.frequency = 10.0f; few.size = 0.4f;
     check(through(veilOf(std::vector<Cards>(1, more), 5.0f, false), 0.6f, 1.5f) > 5.0f * through(bomb, 0.6f, 1.5f), "ten times as much is ten times as deep");
     check(veilOf(std::vector<Cards>(1, few), 5.0f, false).none(), "two scraps hide nobody");
     // The same in one burst; and the same again on another computer.

@@ -42,6 +42,20 @@ std::unordered_map<const void*, Cards>& table()
 }
 unsigned s_said = 1;                            // another one: some line was said since
 
+std::map<std::string, float>& covers()
+{
+    static std::map<std::string, float>* const all = new std::map<std::string, float>;
+    return *all;
+}
+// "objects/effects/textures/smoke/a.dds" and "Smoke\\A" are the same: the last two names, without an ending.
+std::string pictureOf(std::string name)
+{
+    for (char& c : name) c = c == '\\' ? '/' : c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c;
+    if (name.size() > 4 && name[name.size() - 4] == '.') name.resize(name.size() - 4);
+    const std::string::size_type last = name.rfind('/'), before = last == std::string::npos || !last ? std::string::npos : name.rfind('/', last - 1);
+    return before == std::string::npos ? name : name.substr(before + 1);
+}
+
 // What an effect hides: out of the ground, and out of a wall.
 struct Known { unsigned said, lines; std::shared_ptr<const Veil> veil[2]; };
 std::map<std::string, Known>& known()
@@ -90,6 +104,8 @@ void collect(const world::EffectBundleTemplate& effect, const Mat4& placed, floa
         if ((kind != world::CID_SpriteParticleSystemTemplate && kind != world::CID_NonScreenAlignedParticleSystemTemplate) || its == table().end() || !(its->second.solid > 0.0f))
             continue;
         Cards cards = its->second;
+        const std::map<std::string, float>::const_iterator picture = covers().empty() ? covers().end() : covers().find(pictureOf(cards.picture));
+        if (picture != covers().end()) cards.solid = picture->second;
         if (const EffectLines* const lines = linesOf(part->getName()))
         {
             for (cards.bursts = 0; cards.bursts < lines->bursts; ++cards.bursts)
@@ -143,7 +159,7 @@ std::shared_ptr<const Veil> knownVeil(const world::IObjectTemplate& effect, bool
         std::vector<Cards>                 all;
         collect(bundle, Mat4::getIdentity(), scaleOf(effect.getName()), 0, all);
         if (said)
-            for (Cards& cards : all) cards.solid = (std::min)(cards.solid * said->times, 0.95f);
+            for (Cards& cards : all) cards.solid *= said->times;
         veil = std::make_shared<Veil>(veilOf(all, (std::max)(bundle.lasts(), 0.0f), level));
     }
     return veil;
@@ -225,6 +241,12 @@ void cardsGone(const void* made)
 {
     ++s_said;
     table().erase(made);
+}
+
+void cover(const std::string& picture, float depth)
+{
+    ++s_said;
+    covers()[pictureOf(picture)] = depth;
 }
 
 // On somebody else's server only when that one has it as well: names go for everybody or for nobody.

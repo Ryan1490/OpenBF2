@@ -32,7 +32,7 @@ private:
 
 struct Grain
 {
-    float at[3], way[3], born, life, size;
+    float at[3], way[3], born, life, size;      // size: by how much it is larger than the others
     float blown;                        // seconds of the wind
     float many;                         // that it stands for
 };
@@ -54,7 +54,7 @@ Grain born(const Cards& c, float whole, float each, float when, Chance& chance)
     g.born = when;
     g.many = each;
     g.life = (std::max)(c.life + chance.next() * c.moreLife, 0.05f);
-    g.size = c.size + chance.next() * c.moreSize;
+    g.size = chance.next() * c.moreSize;
     for (int k = 0; k < 3; ++k) g.way[k] = c.ahead[k];
     if (c.shape == Cards::Standard)
     {
@@ -137,9 +137,9 @@ std::vector<Puff> puffsOf(const Cards& c, float whole, float each, bool level, u
             const float age = now - g.born;
             if (age < 0.0f || age > g.life)
                 continue;
-            const float t = age / g.life, size = g.size * (c.sizePoints ? effectCurve(c.sizeCurve, c.sizePoints, t) : graph(c.sizes, t));
-            const float covers = (std::min)((c.coverPoints ? effectCurve(c.coverCurve, c.coverPoints, t) : graph(c.covers, t)) * c.solid, 0.95f);
-            const double much = -std::log(1.0 - covers) * 0.785398 * size * size * g.many;
+            const float t = age / g.life, size = c.size * (c.sizePoints ? effectCurve(c.sizeCurve, c.sizePoints, t) : graph(c.sizes, t)) + g.size;
+            const float covers = (c.coverPoints ? effectCurve(c.coverCurve, c.coverPoints, t) : graph(c.covers, t)) * c.solid;
+            const double much = 4.0 * covers * size * size * g.many;
             sum += much;
             for (int k = 0; k < 3; ++k) { middle[k] += much * g.at[k]; square += much * g.at[k] * g.at[k]; }
             sizes += much * size;
@@ -151,7 +151,7 @@ std::vector<Puff> puffsOf(const Cards& c, float whole, float each, bool level, u
             if (sum > 1.0e-6)
             {
                 for (int k = 0; k < 3; ++k) { middle[k] /= sum; square -= sum * middle[k] * middle[k]; puff.at[k] = static_cast<float>(middle[k]); }
-                puff.radius = static_cast<float>(std::sqrt((std::max)(square / sum, 0.0) * 7.0 / 3.0) + 0.45 * sizes / sum);
+                puff.radius = static_cast<float>(std::sqrt((std::max)(square / sum, 0.0) * 7.0 / 3.0) + 0.6 * sizes / sum);
                 puff.depth = static_cast<float>(2.5 * sum / (3.14159265 * puff.radius * puff.radius));
                 puff.blown = static_cast<float>(blown / sum);
                 deepest = (std::max)(deepest, puff.radius > 0.6f ? puff.depth : 0.0f);

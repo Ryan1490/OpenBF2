@@ -26,6 +26,8 @@ struct Explodes
     int                           material, ground;
     Vec3                          groundAt, groundUp;
 };
+// openbf2.effects.cover: how deep the picture of a particle is over its whole card, 0.14 for one that nobody has said.
+void cover(const std::string& picture, float depth);
 bool veils();                                   // the function is on, and on this server
 void veilOf(const Explodes& one);
 bool anyVeil();

@@ -5,6 +5,7 @@
 
 #include "../../RendMisc/EffectLines.h"
 
+#include <string>
 #include <vector>
 
 namespace dice {
@@ -27,14 +28,15 @@ struct Cards
     int   bursts = 0;
     Burst burst[kBursts];
     float life = 4.0f, moreLife = 0.0f;
-    float size = 1.0f, moreSize = 0.0f;
+    float size = 1.0f, moreSize = 0.0f;                         // half of a side of the card
     float ahead[3] = { 0.0f, 1.0f, 0.0f }, aside[3] = { 0.0f, 0.0f, 0.0f };     // emitDirection, randomDirectionAngle in degrees
     float speed = 0.0f, lessSpeed = 0.0f, pull = -9.82f, brake = 0.0f, wind = 0.0f;
     float sizes[4] = { 0.0f, 0.0f, 0.0f, 1.0f }, covers[4] = { 0.0f, 0.0f, 0.0f, 1.0f }, speeds[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
     float pulls[4] = { 0.0f, 0.0f, 0.0f, 1.0f }, brakes[4] = { 0.0f, 0.0f, 0.0f, 1.0f };
     int   sizePoints = 0, coverPoints = 0;                      // fx.sizeCurve, fx.opacityCurve instead of the graphs
     EffectPoint sizeCurve[EffectLines::kPoints], coverCurve[EffectLines::kPoints];
-    float solid = 0.45f;                                        // how much of a card its picture covers, on the whole: a server has no pictures
+    float solid = 0.14f;                                        // how deep its picture is over the whole card; a server has no pictures: openbf2.effects.cover says it. This is the mean of those of AIX
+    std::string picture;
 };
 
 // A ball of dust, thick in the middle and nothing at its edge: 1 - r^2 / radius^2.

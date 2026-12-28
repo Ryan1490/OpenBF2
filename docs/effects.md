@@ -189,7 +189,8 @@ Saving the file is enough: the effect that plays begins anew with what the file 
 An explosion throws up so much dust that nobody sees anything, but the bots of 2005 see through it. With `openbf2.effects.hide 1` in `openbf2.con` they do not, and the names of enemies go as well, for as
 long as it hangs there. Nobody follows ten thousand particles for that. When an effect is played for the first time, `Code/BF2/Game/Effects/EffectVeil.cpp` lets some fifty of each of its sources fly by
 their own lines (how many, how large, how fast, how long, how much they cover) and keeps a ball for each fifth of a second: where it is, how large and how deep. The four sources that hide most count. A
-server has no pictures: a card covers 45 percent of its square. `Sorted` cards hide; `Additive` ones, meshes, trails and what has `fx.decor` or `fx.haze` do not.
+server has no pictures. `openbf2.effects.cover <texture> <depth>` says how deep one is over its whole card (the mean of -ln(1 - alpha)); one that nobody has said is 0.14, the mean of those of AIX. `ModKit/measure_covers.py
+<folder of the mod>` reads the pictures and writes these lines into a file that `openbf2.con` runs. `Sorted` cards hide; `Additive` ones, meshes, trails and what has `fx.decor` or `fx.haze` do not.
 
 | Line, on an `EffectBundle` | Meaning |
 |---|---|

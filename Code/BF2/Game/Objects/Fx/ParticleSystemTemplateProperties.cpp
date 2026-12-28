@@ -794,6 +794,7 @@ void SpriteParticleSystemTemplate::setAnimationFrameHeightRelative(float value)
 
 void SpriteParticleSystemTemplate::setTextureName(const std::string& value)
 {
+    effects::cardsOf(this).picture = value;
     if (m_impl)
     {
         static_cast<IParticleSystemTemplateType0*>(m_impl)->setTextureName(value);
@@ -1052,6 +1053,7 @@ void NonScreenAlignedParticleSystemTemplate::setAnimationFrameHeightRelative(flo
 
 void NonScreenAlignedParticleSystemTemplate::setTextureName(const std::string& value)
 {
+    effects::cardsOf(this).picture = value;
     if (m_impl)
     {
         static_cast<IParticleSystemTemplateType4*>(m_impl)->setTextureName(value);

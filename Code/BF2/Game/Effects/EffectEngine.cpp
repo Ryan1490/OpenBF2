@@ -6,6 +6,7 @@
 #include "EffectMoments.h"
 #include "EffectRounds.h"
 #include "EffectStore.h"
+#include "EffectVeils.h"
 
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../../Core/EventManager.h"
@@ -272,7 +273,7 @@ private:
 class Order : public ConsoleObjectBaseImpl
 {
 public:
-    enum What { Replace, Load, Play, Stop, Barrel, Smoke, SmokeLog, SmokeWatch };
+    enum What { Replace, Load, Play, Stop, Barrel, Smoke, SmokeLog, SmokeWatch, Cover };
     Order(What what, const char* name, int least, int most) : m_what(what)
     {
         m_objectName = "openbf2";
@@ -301,6 +302,12 @@ public:
             world::smoke::log(*m_args[0] != "0");
         else if (m_what == SmokeWatch)
             world::smoke::watch(*m_args[0] != "0");
+        else if (m_what == Cover)
+        {
+            double depth = 0.0;
+            if (number(*m_args[1], depth) && depth >= 0.0 && depth <= 4.0) cover(*m_args[0], static_cast<float>(depth));
+            else modlog::wrong("openbf2.effects.cover %s %s: the second is a number from 0 to 4", m_args[0]->c_str(), m_args[1]->c_str());
+        }
         else if (m_what == Replace)
         {
             std::string complaint;
@@ -518,6 +525,7 @@ ConsoleObjectList& consoleObjects()
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Replace, "effects.replace", 2, 3)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Barrel, "effects.barrel", 1, 3)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::SmokeLog, "smoke.log", 1, 1)));
+        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Cover, "effects.cover", 2, 2)));
 #if !DEDICATED
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Load, "effects.load", 1, 10)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Play, "effects.play", 1, 4)));
