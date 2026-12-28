@@ -112,14 +112,32 @@ float freeWay(const Vec3& from, const Vec3& way, const world::IObject* its, worl
     return (std::min)(apart(from, point) / whole, 1.0f);
 }
 
+void landed(const world::IObject& round)
+{
+    for (std::size_t i = 0; i < s_flying.size(); ++i)
+        if (s_flying[i].round.get() == &round)
+        {
+            play(s_flying[i].part, false);
+            show(const_cast<world::IObject&>(round), true);
+            s_flying[i] = s_flying.back();
+            s_flying.pop_back();
+            return;
+        }
+}
+
 void traced(world::IObject& tracer)
 {
     const Tracer* const lines = tracer.getTemplate() ? tracerOf(tracer.getTemplate()->getName()) : 0;
     if (!lines || s_flying.size() >= kMostRounds)
         return;
+    landed(tracer);
     Flying one = { tracer.getWeakPtr(), WeakPtr<world::IObject>(), tracer.getAbsolutePosition(), lines->visibleFrom, lines->burns, 0.0f, lines->visibleFrom > 0.0f ? Flying::Dark : Flying::Shines };
     world::IObjectTemplate* const made = lines->effect.empty() || !world::objectTemplateManager ? 0 : world::objectTemplateManager->getTemplate(lines->effect);
-    if (world::IObject* const object = made && made->getClassID() == world::CID_EffectBundleTemplate ? made->createObject() : 0)
+    world::IObject* before = made ? tracer.getChild() : 0;                  // a round that has flown as a tracer already has its effect
+    while (before && before->getTemplate() != made) before = before->getSibling();
+    if (before)
+        one.part = before->getWeakPtr();
+    else if (world::IObject* const object = made && made->getClassID() == world::CID_EffectBundleTemplate ? made->createObject() : 0)
     {
         world::EffectBundle* const part = static_cast<world::EffectBundle*>(object);
         part->overRideTimeToLive(true);         // it lasts as long as the tracer has it
@@ -224,7 +242,7 @@ void leaves(world::EffectBundle& effect)
 
 bool floorUnder(world::EffectBundle& effect, Plane3& floor)
 {
-    if (!functions::on(functions::EffectsLines))
+    if (!functions::on(functions::EffectsLines) || !effect.bounces())      // a flash of a muzzle asks for no floor
         return false;
     const Vec3& at = effect.getAbsolutePosition();
     const Vec3 from = { at.x, at.y + 0.3f, at.z }, down = { 0.0f, -60.0f, 0.0f };

@@ -562,6 +562,9 @@ void GenericProjectile::resetProjectile(bool a2)
 {
     projectile_armor::targets().erase(this);   // [CHOSEN, not recovered]
     feel::serverGone(*this);                    // [CHOSEN, not recovered] docs/suppression.md
+#if !DEDICATED
+    effects::landed(*this);                     // [CHOSEN, not recovered] docs/effects.md, tracer.effect
+#endif
     if (m_localPredictedWeak)
     {
         IObject* const target =

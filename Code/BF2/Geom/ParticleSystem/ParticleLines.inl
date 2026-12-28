@@ -398,6 +398,7 @@ static void psmBeam(const EffectLines& lines, void* self)
     if (plays) psmRay(self, lines.beam, way);
     const float* const from = &psmInstanceA<Vec3>(self, 0xB4).x;
     const float* const along = &way.x;
+    const bool local = psmDescriptor0<unsigned char>(psmInstanceA<void*>(self, 0x2C), 0x21D) != 0;     // it moves with its source: then its place is within that
     float* const bounds = &psmInstanceA<float>(self, 0xFC);
     for (unsigned int i = 0; list[i]; ++i)
     {
@@ -405,7 +406,8 @@ static void psmBeam(const EffectLines& lines, void* self)
         if (!plays) particle[27] = particle[28];                    // gone with the next update
         for (int k = 0; k < 3; ++k)
         {
-            particle[18 + k] = particle[6 + k] = from[k];
+            particle[18 + k] = local ? 0.0f : from[k];
+            particle[6 + k] = from[k];
             particle[24 + k] = along[k];
             bounds[k] = (std::min)(bounds[k], (std::min)(from[k], from[k] + along[k]));
             bounds[3 + k] = (std::max)(bounds[3 + k], (std::max)(from[k], from[k] + along[k]));

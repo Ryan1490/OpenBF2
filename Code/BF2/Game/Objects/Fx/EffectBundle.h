@@ -52,6 +52,7 @@ public:
     void lives(float seconds);
     void keepOfOld();
     void scaleLamps(float scale);                   // [CHOSEN, not recovered] docs/effects.md, fx.scale
+    bool bounces() const;                           // [CHOSEN, not recovered] something in it has collisionEnable
     void holdBack() { m_held = true; }              // [CHOSEN, not recovered] EffectMoments.cpp: only the messages 64 and 65 begin and end it
 #endif
     void startEffects();

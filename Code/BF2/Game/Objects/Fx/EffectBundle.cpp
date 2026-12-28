@@ -719,6 +719,14 @@ EFFECT_SETTER(setEmitDirectionScaleFactorForAllEffects, reserved28, const Vec3&)
 EFFECT_SETTER(setAgeScaleFactorForAllEffects, reserved30, float)
 EFFECT_SETTER(setStartAgeForAllEffects, reserved32, float)
 #undef EFFECT_SETTER
+#if !DEDICATED
+bool EffectBundle::bounces() const
+{
+    for (std::vector<geom::IParticleSystemInstance*>::const_iterator i = m_instances.begin(); i != m_instances.end(); ++i)
+        if ((*i)->getTemplate()->getCollisionEnable()) return true;
+    return false;
+}
+#endif
 void EffectBundle::setCollisionPlane(const Plane3& value)
 {
 #if !DEDICATED

@@ -42,6 +42,8 @@ static void psmPieces(const EffectLines& lines, void* self, unsigned int before,
     const EffectLines* const its = psmLinesOf(psmInstanceA<void*>(tail, 0x2C));
     const float often = its && its->perMetre > 0.0f ? its->perMetre : 2.0f;
     Vec3& at = psmInstanceA<Vec3>(tail, 0xA4);
+    psmDrive(its, tail);                                // what is made now goes by its own lines, and not by those of the source before it
+    if (its) psmTakeGround(*its, tail);
     for (unsigned int i = 0; i < count; ++i)
     {
         const Vec3& place = psmRuntimeField<Vec3>(list[i], 0x50);

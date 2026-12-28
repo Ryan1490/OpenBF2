@@ -16,6 +16,7 @@ bool hasTracer(const world::IObjectTemplate* round);
 
 #if !DEDICATED
 void traced(world::IObject& tracer);                    // it has just left the muzzle
+void landed(const world::IObject& round);               // its flight is over. The game keeps it for another shot: it is as it was
 void struck(const world::IObjectTemplate* round, const Vec3& at, const Vec3& normal, const Vec3& way);      // a round with a tracer, there
 void leaves(world::EffectBundle& effect);               // it begins now: fx.mark
 // The ground, the roof or the road under an effect that begins now, for what of it bounces. False: the mod has no lines of ours, or nothing is there.
