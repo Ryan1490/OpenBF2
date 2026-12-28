@@ -3925,3 +3925,14 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Client; all platforms.
 - **Retail servers:** Their keys have some ten characters and they have 64 players, so nothing changes with them.
 - **Source:** `Code/BF2/External/GameSpy/serverbrowsing/sb_server.c`, `Code/BF2/Menu/ServerBrowser.cpp`; `Code/Tests/server_reply_runtime.c`
+
+### A voice frame names no more channels than it holds
+
+- **Retail:** A client may send a voice frame for several channel sets, whose numbers and count are at its end.
+  `CVoipRouterInstance::HandlePacketVoiceFrameMultiChannelSet` (`BF2VoipServer.dll` `0x100092B0`) takes the count as it is, and reads and
+  writes outside the packet buffer when the frame holds fewer; a 64-bit server can end by it. `ExtractServerSessionId` does not ask how
+  long the packet is that it takes a session from either. Shown with the source of this tree; not reproduced with a retail server.
+- **OpenBF2:** A frame that names more sets than it holds is dropped, as is one that has nothing left, and a session string has its 20 bytes.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Their frames hold the sets that they name, so nothing changes for them.
+- **Source:** `Code/BF2/VoipServer/VoipRouter.cpp`, `Code/BF2/VoipServer/VoipServerInstance.cpp`; `Code/Tests/voip_router_frames.cpp`
