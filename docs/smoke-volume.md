@@ -38,6 +38,7 @@ On a `GenericProjectile`, after those of `smoke.radius`, `startDelay`, `growTime
   reads that once instead of following two more rays; the heaps carry how much higher they are towards the sun (`SmokeVolumes.cpp`, `heap`), so each has a bright and a dark side without another look.
 
 `openbf2.smoke.play <round> [metres | x/y/z]` puts the smoke of a round there, in a match of this computer.
+`openbf2.smoke.log 1` writes a line for each smoke into `OpenBF2.log`, or `OpenBF2_server.log` on a dedicated server, with the sum of its cells: the same sum on both sides is the same smoke.
 
 ## What sees it
 
