@@ -451,7 +451,9 @@ bool draw(bool fine)
     g_screen.give("fogColor", raShaderConstantsAt(0xBC));
     g_screen.give("fogRange", raShaderConstantsAt(0xA8));
     g_screen.give4("SmokeSun", sun.x, sun.y, sun.z, fine ? 0.17f : 0.28f);
-    g_screen.give4("SmokeShade", shade.x, shade.y, shade.z, 0.45f);
+    // The mod says how dark an effect gets, for thin smoke. In thick white smoke light goes to and fro: its dark side has some of the sun as well.
+    const float share = 0.28f;
+    g_screen.give4("SmokeShade", shade.x + share * (sun.x - shade.x), shade.y + share * (sun.y - shade.y), shade.z + share * (sun.z - shade.z), 0.45f);
     g_screen.give4("SmokeSunWay", toSun.x, toSun.y, toSun.z, shadows ? 1.0f : 0.0f);
     if (shadows) geom::sunshadows::applyTo(raw);
     raw->SetTexture("SceneDepth", frame.depth);

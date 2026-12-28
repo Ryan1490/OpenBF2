@@ -130,7 +130,7 @@ float SunOn(float3 world)
 float3 SunAlong(float3 way, float slant)
 {
 	float towards = dot(way, SmokeSunWay.xyz) / slant;
-	return max(SmokeSun.rgb - SmokeShade.rgb, 0.0) * min(0.70 + 0.22 * 0.7975 / pow(max(1.2025 - 0.9 * towards, 0.01), 1.5), 1.15);
+	return max(SmokeSun.rgb - SmokeShade.rgb, 0.0) * min(0.85 + 0.22 * 0.7975 / pow(max(1.2025 - 0.9 * towards, 0.01), 1.5), 1.15);
 }
 
 // How thick it is there. `over`: metres of way beyond its front.
@@ -149,12 +149,12 @@ float3 LightAt(float3 world, float3 cell, float sky, float3 billow, float thick,
 {
 	float2 gets = tex3Dlod(LightCells, float4(cell, 0.0)).bg;
 	// Every heap has its own bright and dark side. The rest is light that is thrown more than once.
-	float  direct = 0.82 * gets.x * saturate(0.70 - 1.4 * billow.y) + 0.18 * sqrt(sqrt(gets.x));
+	float  direct = 0.82 * gets.x * saturate(0.78 - 1.1 * billow.y) + 0.18 * sqrt(sqrt(gets.x));
 	if (SmokeSunWay.w > 0.5) direct *= SunOn(world);
 	float  open = (0.5 + 0.5 * gets.y) * clamp(0.90 - 0.45 * billow.z, 0.55, 1.0);
 	float  ground = (1.0 - gets.y) * exp(-0.5 * max(world.y - SmokeFrom.y, 0.0));
 	// In a room it is as bright as what light comes in by the door is thrown about: never black.
-	float3 all = SmokeShade.rgb * open * lerp(0.62, 1.0, sqrt(sky)) + sun * direct + SmokeSun.rgb * float3(0.15, 0.13, 0.09) * ground * sky;
+	float3 all = SmokeShade.rgb * open * lerp(0.5, 1.0, sqrt(sky)) + sun * direct + SmokeSun.rgb * float3(0.15, 0.13, 0.09) * ground * sky;
 	[loop] for (int k = 0; k < int(SmokeColour.w); ++k)
 	{
 		float3 to = SmokeLamp[k].xyz - world;
