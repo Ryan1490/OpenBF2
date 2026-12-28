@@ -212,6 +212,7 @@ set SOURCES=^
  "%BF2%\RendDX9\StateManager.cpp" ^
  "%BF2%\RendDX9\RendDX9Draw.cpp" ^
  "%BF2%\RendDX9\MovieRenderer.cpp" ^
+ "%BF2%\RendDX9\FilmTap.cpp" ^
  "%BF2%\RendDX9\RenderQueues.cpp" ^
  "%BF2%\RendDX9\Ra\EffectManager.cpp" ^
  "%BF2%\RendDX9\Ra\RaShaderPermutator.cpp" ^

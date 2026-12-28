@@ -32,6 +32,7 @@ contribution workflow and validation requirements.
 | Work shared out over the processor's cores, soldier poses, `BF2_JOBS` | [Jobs](jobs.md) |
 | Searches for the objects in view that leave out the ones with nothing to draw, `BF2_GRID_MARKS` | [Grid search](grid-search.md) |
 | The simulation step of a local game spread over several frames, `game.splitStep` | [Split step](split-step.md) |
+| A film of what the game draws, for tests of what moves, `OPENBF2_FILM` | [Film tap](film-tap.md) |
 | Editor console commands and script undo | [Editor console guide](editor-console.md) |
 | Per-frame processor and graphics card times, draws and captures during a demo | [Render measurements](render-measure.md) |
 | The editor's fast lightmap trace: method, use, differences from retail | [Editor lightmaps](editor-lightmaps.md) |

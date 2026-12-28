@@ -10,6 +10,7 @@
 #include "../../RendDX9Abi/PluginEntry.h"    // dice::hfe::fileManager (dword_10244AC4)
 #include "../../RendDX9Abi/D3dx9Sdk.h"
 #include "RendDX9Base.h"
+#include "FilmTap.h"
 #include "../RendMisc/IRenderer.h"
 #include "../GeomMisc/Debug.h"
 #if defined(BF2_LINUX_CLIENT)
@@ -283,6 +284,8 @@ bool rendererPresent(unsigned int mode)
 #if defined(BF2_LINUX_CLIENT)
     bf2LinuxCaptureBeforePresent(chain);
 #endif
+    if (b->currentSwapChain == 0)
+        filmtap::frame(b);                                       // [CHOSEN, not recovered] docs/film-tap.md
     HRESULT hr = chain->Present(0, 0, 0, 0, mode);
     while (hr)
     {
