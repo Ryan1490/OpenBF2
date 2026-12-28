@@ -51,26 +51,33 @@ Around* aroundOf(const Vec3& middle)
     return 0;
 }
 
-LookoutFacts factsOf(const Vec3& at, const Vec3& ground)
+Vec3 seenFrom(const Vec3& at, int way)
+{
+    const float angle = way * 2.0f * kPi / kWaysRound;
+    Vec3 there = {at.x + std::cos(angle) * 32.0f, 0.0f, at.z + std::sin(angle) * 32.0f};
+    there.y = static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain)->getTerrainAltitude(there.x, there.z) + 1.0f;
+    return there;
+}
+
+LookoutFacts factsOf(const Vec3& at, const Vec3& ground, unsigned int& ways)
 {
     LookoutFacts facts;
+    ways = 0;
     facts.high = at.y - ground.y;
     facts.away = flat(at, ground);
-    const IAITerrain* const terrain = static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
     int open = 0, low = 0;
-    const int ways = 12;
-    for (int i = 0; i < ways; ++i)
+    for (int i = 0; i < kWaysRound; ++i)
     {
-        const float angle = i * 2.0f * kPi / ways, x = std::cos(angle), z = std::sin(angle);
-        Vec3 there = {at.x + x * 32.0f, 0.0f, at.z + z * 32.0f};
-        there.y = terrain->getTerrainAltitude(there.x, there.z) + 1.0f;
+        const float angle = i * 2.0f * kPi / kWaysRound, x = std::cos(angle), z = std::sin(angle);
+        const Vec3 there = seenFrom(at, i);
         if (there.y > at.y + kEyes || !clearLine(above(at, kEyes), there))
             continue;
         ++open;
+        ways |= 1u << i;
         const Vec3 edge = {at.x + x * 6.0f, at.y + 0.55f, at.z + z * 6.0f};
         low += clearLine(above(at, 0.55f), edge) ? 0 : 1;
     }
-    facts.open = open / static_cast<float>(ways);
+    facts.open = open / static_cast<float>(kWaysRound);
     facts.low = low * 3 >= open && low > 0;
     return facts;
 }
@@ -131,6 +138,20 @@ const Lookout* lookoutFor(BotMain* bot, Information* own, const Vec3& middle, fl
     return found;
 }
 
+bool lookFrom(const Vec3& at, float towards, unsigned int turn, Vec3& look)
+{
+    for (std::size_t i = 0; i < places.size(); ++i)
+        for (std::size_t k = 0; k < places[i].best.size(); ++k)
+            if (flat(places[i].best[k].at, at) < 0.5f && std::fabs(places[i].best[k].at.y - at.y) < 1.0f)
+            {
+                const int way = viewOf(places[i].best[k].open, towards, turn);
+                if (way >= 0)
+                    look = seenFrom(at, way);
+                return way >= 0;
+            }
+    return false;
+}
+
 bool keepLookout(BotMain* bot, const Vec3& at, double seconds)
 {
     const double time = now();
@@ -185,7 +206,7 @@ void searchLookouts(Information* own)
     {
         Lookout post;
         post.at = one.up[one.looked++];
-        post.facts = factsOf(post.at, one.ground);
+        post.facts = factsOf(post.at, one.ground, post.open);
         post.worth = lookoutWorth(post.facts);
         if (post.worth < 0.35f)
             return;

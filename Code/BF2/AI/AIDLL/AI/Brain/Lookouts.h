@@ -19,6 +19,7 @@ struct Lookout
     Vec3 at = {0.0f, 0.0f, 0.0f};           // on the ground up there
     LookoutFacts facts;
     float worth = 0.0f;
+    unsigned int open = 0;                  // viewOf
     unsigned int by = 0;                    // the bot that has it, 0: nobody
     int side = 0;
     double until = -1.0;
@@ -26,6 +27,8 @@ struct Lookout
 
 // The best free one for this bot around `middle`; 0 when there is none, or not yet. `score`: what it is worth to him.
 const Lookout* lookoutFor(BotMain* bot, Information* own, const Vec3& middle, float& score);
+// The point he looks to from there: `towards` where they are thought to come from, `turn` counts his looks. False: nothing to see.
+bool lookFrom(const Vec3& at, float towards, unsigned int turn, Vec3& look);
 // It is his for the next seconds; false: somebody else of his side has it.
 bool keepLookout(BotMain* bot, const Vec3& at, double seconds);
 void searchLookouts(Information* own);      // this frame's share

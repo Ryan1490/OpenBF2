@@ -606,6 +606,13 @@ void travel(Squad& squad, double time)
 }
 
 // Everyone gets a place around the objective and a side to watch.
+// The direction from which they are thought to come.
+float expected(const SquadPlan& plan, const Vec3& from)
+{
+    const Vec3 ahead = plan.threats.empty() ? plan.forward : plan.threats[0].place;
+    return plan.threats.empty() ? std::atan2(ahead.z, ahead.x) : std::atan2(ahead.z - from.z, ahead.x - from.x);
+}
+
 // Who of those who hold a place goes up to where one sees who comes, or stays there.
 void postLookouts(Squad& squad, int key, double time)
 {
@@ -619,6 +626,8 @@ void postLookouts(Squad& squad, int key, double time)
         if (most > 0 && time < member.task.until && member.failures < 2 && keepLookout(member.bot, member.task.place, 4.0))
         {
             --most;
+            if (member.arrived)             // one direction after the other
+                lookFrom(member.task.place, expected(plan, member.task.place), static_cast<unsigned int>((time - member.arrivedAt) / 7.0), member.task.look);
             continue;
         }
         member.lookNot = time + (member.failures > 1 ? 120.0 : 10.0);
@@ -647,10 +656,9 @@ void postLookouts(Squad& squad, int key, double time)
             high = post->facts.high;
         }
     }
-    if (!who || !keepLookout(who->bot, where, 4.0))
+    Vec3 ahead = where;
+    if (!who || !lookFrom(where, expected(plan, where), 0, ahead) || !keepLookout(who->bot, where, 4.0))
         return;
-    const float out = flat(where, plan.objective) > 4.0f ? std::atan2(where.z - plan.objective.z, where.x - plan.objective.x) : 0.0f;
-    const Vec3 ahead = plan.threats.empty() ? towardsAngle(where, out, 80.0f) : plan.threats[0].place;
     give(*who, TaskHold, where, 6.0f, ahead, time, 600.0);
     who->task.high = true;
     who->moves = false;

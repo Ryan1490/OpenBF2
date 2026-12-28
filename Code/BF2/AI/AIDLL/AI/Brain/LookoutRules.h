@@ -29,6 +29,23 @@ inline float lookoutWorth(const LookoutFacts& in)
     return together(s);
 }
 
+// Which of twelve directions (30 degrees each, the first along +x) he looks to: `open` has a bit for each in which there is something to see.
+// First the one nearest to `towards`, then by turns the others no more than 75 degrees off it. -1: none is open.
+const int kWaysRound = 12;
+inline int viewOf(unsigned int open, float towards, unsigned int turn)
+{
+    int order[kWaysRound], count = 0;
+    for (int ring = 0; ring <= kWaysRound / 2; ++ring)
+        for (int side = 0; side < (ring == 0 || ring == kWaysRound / 2 ? 1 : 2); ++side)
+        {
+            const float at = towards / (2.0f * kPi) * kWaysRound;
+            const int way = ((static_cast<int>(std::floor(at + 0.5f)) + (side ? -ring : ring)) % kWaysRound + kWaysRound) % kWaysRound;
+            if ((open >> way) & 1u && (ring < 3 || count == 0))
+                order[count++] = way;
+        }
+    return count ? order[turn % static_cast<unsigned int>(count)] : -1;
+}
+
 // How many of those who hold a place go up: the others keep the ground.
 inline int lookoutsOf(int count) { return count < 3 ? 0 : count < 6 ? 1 : 2; }
 

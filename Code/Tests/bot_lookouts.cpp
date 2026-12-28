@@ -52,6 +52,23 @@ int main()
     CHECK(climbsWorth(false, false, 10.0f, 0.5f) > climbsWorth(true, false, 120.0f, 0.5f));
     CHECK(climbsWorth(true, false, 20.0f, 0.9f) > climbsWorth(true, false, 20.0f, 0.3f));
 
+    // Where he looks: to what is open, nearest to where they are thought to come from first, then the next ones, never at a wall.
+    const unsigned int north = 1u << 3, three = (1u << 2) | (1u << 3) | (1u << 4), most = 0xFFFu;
+    CHECK(viewOf(north, 1.5f, 0) == 3 && viewOf(north, -1.5f, 7) == 3);
+    CHECK(viewOf(0u, 1.5f, 0) == -1);
+    bool seen[12] = {};
+    for (unsigned int turn = 0; turn < 12; ++turn)
+    {
+        const int way = viewOf(three, 1.5f, turn);
+        CHECK(way >= 2 && way <= 4);
+        seen[way] = true;
+        const int any = viewOf(most, 0.0f, turn);
+        CHECK(any == 0 || any == 1 || any == 2 || any == 11 || any == 10);          // no more than 75 degrees off it
+    }
+    CHECK(seen[2] && seen[3] && seen[4]);
+    CHECK(viewOf(three, 1.5f, 0) == 3 && viewOf(most, 3.1f, 0) == 6);
+    CHECK(viewOf(1u << 9, 1.5f, 3) == 9);           // only behind him: then there
+
     std::printf("bot_lookouts: %d checks\n", checks);
     return 0;
 }

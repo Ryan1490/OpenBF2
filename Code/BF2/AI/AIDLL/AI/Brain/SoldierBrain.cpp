@@ -601,6 +601,11 @@ bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const Sq
     }
     // Nothing that hides him: the place, and the way to it, where he shows himself least.
     const bool poor = !any && found.score > 0.02f && task.kind != TaskCover;
+    if (task.high && !((any || poor) && found.spot.view))
+    {
+        goTo(mind, own, task.id, task.place, "up there, from where one sees", time);         // a place that hides him from everything is none for him
+        return true;
+    }
     if (any || poor)
     {
         mind.place = found;
@@ -611,11 +616,6 @@ bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const Sq
                 found.spot.hidesCrouched ? "hides crouched" : found.spot.hidesProne ? "hides prone" : "open",
                 found.spot.view ? ", sees" : "", found.spot.solid ? ", against something" : "",
                 found.spot.exposedWay * 100.0f);
-        return true;
-    }
-    if (task.high)
-    {
-        goTo(mind, own, task.id, task.place, "up there, no cover found", time);
         return true;
     }
     // Nothing there: straight on, his side of the place, or where he is.
@@ -2100,8 +2100,9 @@ bool gaze(Bot* bot, Vec3& direction)
         if (mind->act == ActPeek)
             return towards(there, sweep(id, time, mind->threats.empty() ? 1.6f : 0.8f, mind->threats.empty() ? 0.45f : 0.12f));
         const float to = mind->stance.open + sweep(id, time, 2.2f, mind->stance.wall.has ? 0.11f : 0.16f);
+        const float down = (there.y - at.y - eyes) / std::max(flat(at, there), 8.0f);      // from a roof, down to where they come from
         direction.x = std::cos(to);
-        direction.y = -0.04f;
+        direction.y = down < -0.1f ? std::max(down, -0.6f) : -0.04f;
         direction.z = std::sin(to);
         return true;
     }
@@ -2137,7 +2138,7 @@ bool gaze(Bot* bot, Vec3& direction)
         const Mat4& stands = own->getTransformation();
         const bool any = flat(watched, at) > 3.0f && (watched.x != 0.0f || watched.z != 0.0f);
         const float sector = any ? std::atan2(watched.z - at.z, watched.x - at.x) : std::atan2(stands.m[10], stands.m[8]);
-        height = any && std::fabs(watched.y - at.y) > 2.0f ? (watched.y + 1.0f - at.y - eyes) / std::max(flat(watched, at) * 0.5f, 8.0f) : height;
+        height = any && std::fabs(watched.y - at.y) > 2.0f ? (watched.y + 1.0f - at.y - eyes) / std::max(flat(watched, at), 8.0f) : height;
         angle = any ? sector + sweep(id, time, t.Eyes_every * 0.7f, wide * 1.3f) : sector;
     }
     if (!moves && t.Cover_eyes > 0.0f && mind->act != ActFire)
