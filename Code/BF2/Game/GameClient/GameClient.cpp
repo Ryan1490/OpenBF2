@@ -2094,9 +2094,10 @@ bool GameClient::enterVehicleById(int playerId, unsigned short networkableId, bo
     if (!object)
         return false;
 
-    // Requires a free camera; records the entered object through a weak reference
-    // so the camera can follow it. No null guard is present.
-    static_cast<world::FreeCamera*>(player->getFreeCamera())->setTraceObject(object);
+    // Records the entered object through a weak reference so the camera can follow it. Retail has no null guard here.
+    // [CHOSEN, not recovered] Retail fix "A client looks at what an event of the server names" (docs/retail-fixes.md): he may have no camera.
+    if (player->getFreeCamera())
+        static_cast<world::FreeCamera*>(player->getFreeCamera())->setTraceObject(object);
 
     return game->enterVehicle(player, object, flag);   // client +0xA0 = this tree's +0xA4
 }
@@ -2119,9 +2120,10 @@ bool GameClient::enterVehicle(int playerId, unsigned short networkableId, bool f
     if (!object)
         return false;
 
-    // Requires a free camera; records the entered object through a weak reference
-    // so the camera can follow it. No null guard is present.
-    static_cast<world::FreeCamera*>(player->getFreeCamera())->setTraceObject(object);
+    // Records the entered object through a weak reference so the camera can follow it. Retail has no null guard here.
+    // [CHOSEN, not recovered] Retail fix "A client looks at what an event of the server names" (docs/retail-fixes.md): he may have no camera.
+    if (player->getFreeCamera())
+        static_cast<world::FreeCamera*>(player->getFreeCamera())->setTraceObject(object);
 
     return game->enterVehicle(player, object, flag);   // client +0xA0 = this tree's +0xA4
 }
@@ -2187,7 +2189,8 @@ bool GameClient::exitVehicleForPlayer(world::IPlayer* player, bool exitPlayerIns
         {
             disablePhysics(player->getVehicle(), false);
             resetPhysics(player->getVehicle(), false);
-            static_cast<world::FreeCamera*>(player->getFreeCamera())->setTraceObject(vehicle);
+            if (player->getFreeCamera())                // [CHOSEN, not recovered] the same retail fix as above
+                static_cast<world::FreeCamera*>(player->getFreeCamera())->setTraceObject(vehicle);
         }
     }
 
