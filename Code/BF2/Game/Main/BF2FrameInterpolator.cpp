@@ -6,6 +6,7 @@
 #include <cstdio>
 #endif
 
+#include <algorithm>
 #include <cmath>                            // std::fabs - the 4.0f teleport guard
 #include <vector>
 
@@ -49,6 +50,11 @@ namespace io { extern IBase* inputDeviceManager; }   // Core/Globals.cpp; PE ds:
 #endif
 
 namespace {
+
+// [CHOSEN, not recovered] docs/retail-fixes.md, "Objects that come into view": the roots whose transforms update() has stored for this tick, sorted. What an object still has from
+// the last time that it was in view is no place to begin from.
+std::vector<const world::IObject*> s_noted;
+inline bool isNoted(const world::IObject* root) { return std::binary_search(s_noted.begin(), s_noted.end(), root); }
 
 // : the shared float clamp, upper bound tested first, then the lower bound. Same body as the
 // copies in Game/GameServerSettings.cpp and Game/Objects/Game/Engine.cpp; the retail image has one
@@ -166,7 +172,7 @@ void BF2FrameInterpolator::interpolate(float exactTime, float prevTickTime)
     // : everything the query returned except the local player's own vehicle.
     for (std::vector<world::IObject*>::iterator it = m_objects.begin(); it != m_objects.end(); ++it)
     {
-        if (*it != localVehicleRoot)
+        if (*it != localVehicleRoot && isNoted(*it))
             interpolateObject(*it, fraction);
     }
 
@@ -211,7 +217,8 @@ void BF2FrameInterpolator::interpolate(float exactTime, float prevTickTime)
 #if defined(BF2_BODY_TURN) && BF2_BODY_TURN
         const auto firstEntry = m_entries.size();
 #endif
-        interpolateObject(localVehicleRoot, fraction);
+        if (isNoted(localVehicleRoot))                              // [CHOSEN, not recovered]
+            interpolateObject(localVehicleRoot, fraction);
 #if defined(BF2_BODY_TURN) && BF2_BODY_TURN
         const bool restoredAfterDraw = !relative && cameraParent == localVehicleRoot &&
             firstEntry < m_entries.size() && m_entries[firstEntry].object == cameraParent;
@@ -297,7 +304,8 @@ void BF2FrameInterpolator::interpolate(float exactTime, float prevTickTime)
 
     // : no soldier to keep still - interpolate the vehicle root itself. Retail re-resolves
     // the root even though localVehicleRoot already is one; getRootParent answers from the cache.
-    interpolateObject(world::getRootParent(localVehicleRoot), fraction);
+    if (isNoted(world::getRootParent(localVehicleRoot)))            // [CHOSEN, not recovered]
+        interpolateObject(world::getRootParent(localVehicleRoot), fraction);
 }
 
 #else
@@ -366,6 +374,10 @@ void BF2FrameInterpolator::update(int ticks)
         if (*it != localVehicleRoot)
             snapshotObject(*it);
     }
+    s_noted.assign(m_objects.begin(), m_objects.end());                 // [CHOSEN, not recovered]
+    if (localVehicleRoot)
+        s_noted.push_back(localVehicleRoot);
+    std::sort(s_noted.begin(), s_noted.end());
 
     if (localPlayer)
     {

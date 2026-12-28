@@ -2909,6 +2909,19 @@ Bench, 192 voices, mean time of one 30 Hz sound update: 5.4 to 2.9 ms with four 
   tick, and the interpolator blends it like the others. A last-in-line bundle with a `geometryPart` is no longer skipped.
 - **Compatibility** Drawing only; the simulation's transforms are put back after each frame.
 
+### Objects that come into view
+
+- **Retail** Before a tick the frame interpolator stores the transforms of the objects in view, and with every picture it
+  blends those that are in view then (`BF2.exe`, `storeObjectStates` and `interpolateObjectStates`; ELF 0x0813C500 and
+  0x0813C910). Who has come into view in between, because the camera turned or because he moved, still has the transform
+  from the last time that he was seen: he is drawn on a straight way from there to where he is, for the rest of that tick.
+  The guard against teleports only looks at the height. Three minutes with bots: 47 times more than 5 m on Dalian Plant,
+  241 on Wake Island, 148 on Dragon Valley.
+- **Change** Only objects whose transforms have been stored for this tick are blended. The others are drawn where they are.
+- **Compatibility** Drawing only; the simulation's transforms are put back after each frame. What reads a place between two
+  ticks, such as the maps of the pages, gets the right one.
+- **Source:** `Code/BF2/Game/Main/BF2FrameInterpolator.cpp`
+
 ### Soldiers wade
 
 - **Retail** A soldier's contact with water is reported once, on entering. After that the last contact is the ground
