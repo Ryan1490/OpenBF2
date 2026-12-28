@@ -1322,6 +1322,11 @@ void lookAtLeaders(Side& side, double time)
             leader = Leader();
             leader.player = leads->getPlayerId();
             leader.seen = time;
+            // What the commander had told them before he came is put to him anew.
+            const std::map<int, Slot>::const_iterator runs = slots.find(keyOfSquad(side.number, i));
+            if (runs != slots.end() && !runs->second.over() && runs->second.told.rank < RankLeader)
+                callOff(keyOfSquad(side.number, i), "leader", time);
+            side.offers.erase(i);
         }
         if (isUp(leads->getPlayer()))
             leader.seen = time;

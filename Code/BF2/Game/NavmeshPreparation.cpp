@@ -504,6 +504,7 @@ bool packs(const std::string& level, std::string& note)
     using namespace io::archiveput;
     const std::string folder = onDisk("@ROOT@/" + folderOf(level)), archive = folder + "/server.zip", fresh = archive + ".new", old = archive + ".old", loose = looseMesh(level);
     Bytes zip, mesh, written, back;
+    atIncLoadCallback();                                // the watchdog ends a server that is silent for half a minute
     if (loose.empty() || !readBytes(archive, zip) || !readBytes(loose, mesh))
     {
         note = "it lies beside the archives: " + archive + " cannot be read";
@@ -519,12 +520,15 @@ bool packs(const std::string& level, std::string& note)
     file.time = static_cast<unsigned short>(when.tm_hour << 11 | when.tm_min << 5 | when.tm_sec / 2);
     file.date = static_cast<unsigned short>((when.tm_year - 80) << 9 | (when.tm_mon + 1) << 5 | when.tm_mday);
     std::string why;
-    if (!deflates(mesh, file.packed) || !isTheSame(file.packed, mesh))
+    const bool packed = deflates(mesh, file.packed) && isTheSame(file.packed, mesh);
+    atIncLoadCallback();
+    if (!packed)
         why = "it cannot be packed";
     else if (put(zip, file, written, why) && (!writeBytes(fresh, written) || !readBytes(fresh, back) || back != written))
         why = "it cannot be written (no room left, or no right to)";
     else if (why.empty())
         keeps(zip, back, file.name, why);
+    atIncLoadCallback();
     if (why.empty())
     {
         std::remove(old.c_str());
