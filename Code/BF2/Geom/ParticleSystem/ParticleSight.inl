@@ -55,6 +55,12 @@ static void psmBetweenSteps(float* drawn, const float* place, const float* speed
 }
 static bool psmHasBetween(float left) { return left > 0.0f && left < 0.0101f && !psmAsIn2005(); }
 
+// docs/retail-fixes.md, "An animation that plays once": how many pictures a second. `life`: of this particle, `usual`: for as long as its template says.
+static float psmPicturesASecond(bool once, unsigned int pictures, float life, float usual)
+{
+    return once && life > 0.0f && !psmAsIn2005() ? static_cast<float>(pictures) / life : usual;
+}
+
 // docs/retail-fixes.md, "What an effect throws goes through the ground". A particle collides with the plane that there was when it was born: a source keeps ten, one for each third of a
 // second. Before the first of them the original has the plane at height 0; here it is the one that the source is given before it has kept any.
 static void psmFloorFromTheStart(float* kept, const float* given, unsigned int last, unsigned int next)

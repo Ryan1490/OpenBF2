@@ -3965,6 +3965,15 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `psmBetweenSteps` in `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`
 
+### An animation that plays once
+
+- **Retail:** `animationPlayOnce 1` spreads the pictures of a sprite over `timeToLive` (`RendDX9.dll` `0x10176013` to `0x1017602F`). A particle lives longer than that, by up to
+  `randomTimeToLive`, and its animation begins again in what is left: smoke that has nearly gone is a fresh cloud once more.
+- **OpenBF2:** The pictures are spread over the life of each particle, and the last one stays.
+- **Applies to:** Client, all renderers.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `psmPicturesASecond` in `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`
+
 ### Smoke that is missing in a fight
 
 - **Retail:** The whole level shares 1000 sprites of smoke, dust and fire, 700 meshes and 600 pieces of trails with effects on High, 500 of each on Medium and
