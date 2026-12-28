@@ -57,7 +57,7 @@ inline bool isClientRemoteEvent(int category, unsigned int eventId, float delay)
 // (ECGameLogic, 0) and to the HUD (ECHud, 2), where a script names any of the first 25 and 79 of them, and the steps of joining,
 // of a reset, of a spawn and of a death (ECNetwork, 6). None of them is delayed.
 // The rest is what the game posts to itself, with data of its own that a packet cannot carry (ECNetwork 1, 11, 13, 17 and 18, ECHud 5,
-// 7, 73 and 79 to 81, all of the other categories), and the commander's requests, which are for the server (ECGameLogic 17, 18 and 21).
+// 7, 38, 73 and 79 to 81, all of the other categories), and the commander's requests, which are for the server (ECGameLogic 17, 18 and 21).
 // The list is that of every PostRemoteEvent built in bf2_w32ded.exe. An event that a server is to send has to be in it.
 // [CHOSEN, not recovered] Retail fix "A client posts only the remote events that a server sends" (docs/retail-fixes.md).
 inline bool isServerRemoteEvent(int category, unsigned int eventId, float delay)
@@ -67,7 +67,7 @@ inline bool isServerRemoteEvent(int category, unsigned int eventId, float delay)
     if (category == 0)
         return eventId <= 24 && eventId != 17 && eventId != 18 && eventId != 21;
     if (category == 2)
-        return eventId <= 83 && eventId != 5 && eventId != 7 && eventId != 73 && (eventId < 79 || eventId > 81);
+        return eventId <= 83 && eventId != 5 && eventId != 7 && eventId != 38 && eventId != 73 && (eventId < 79 || eventId > 81);
     if (category != 6)
         return false;
     switch (eventId)
