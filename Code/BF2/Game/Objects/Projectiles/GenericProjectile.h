@@ -245,7 +245,7 @@ public:
     void leavesFrom(const shown_muzzle::Way& way);   // its tracer as well
     void isSeenFrom(const Mat4& launch);             // likewise: its first step is drawn, not only where that ends
     GenericProjectile* tracer() const;               // the round that shows this one, or null
-    bool isSeenAs(const Mat4& at, Mat4& shown) const { return shown_muzzle::shownAt(m_shownWay, at, shown); }      // false: as it is
+    const shown_muzzle::Way& seenWay() const { return m_shownWay; }     // from the muzzle onto its path
 #endif
     // The authoritative componentless and component-bearing paths are recovered, including
     // seek/follow, associated-tracer convergence and authored acceleration.

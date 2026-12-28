@@ -6,6 +6,7 @@
 
 #include "../GameLogicComp/AbilityRadar.h"
 #include "GenericProjectile.h"
+#include "../../Main/BF2FrameInterpolator.h"    // [CHOSEN, not recovered]
 #include "../../Feel/FeelEngine.h"             // [CHOSEN, not recovered] docs/suppression.md
 #include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] automatic voices
 #include "../../../Platform/X87Compat.h"
@@ -1733,14 +1734,10 @@ void GenericProjectile::leavesFrom(const shown_muzzle::Way& way)
         second->leavesFrom(way);
 }
 
-// docs/retail-fixes.md, "The first step of a shot is not drawn". The frame interpolator takes where things are before each step. A round that is
-// launched during one is not among them.
+// docs/retail-fixes.md, "The first step of a shot is not drawn".
 void GenericProjectile::isSeenFrom(const Mat4& launch)
 {
-    if (!m_interpolationTransformation)
-        m_interpolationTransformation = new Mat4(launch);
-    else
-        *m_interpolationTransformation = launch;
+    BF2FrameInterpolator::comesFrom(this, launch);
     if (GenericProjectile* const second = tracer())
         second->isSeenFrom(launch);
 }

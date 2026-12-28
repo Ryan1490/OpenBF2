@@ -23,6 +23,7 @@ namespace shown_muzzle {
 const float kOver = 60.0f;              // metres, for a round whose tracerConvergeDistance says nothing
 const float kBeside = 0.02f;            // metres beside its path: less than that nobody sees
 const float kFarthest = 15.0f;          // a camera that far from its gun is no sight on it
+const float kSwift = 60.0f;             // metres a second: what a soldier throws is slower, and what he fires is faster
 
 struct Way
 {
@@ -77,7 +78,7 @@ inline Way wayOf(const Mat4& origin, const Vec3& muzzle, float converges)
 }
 
 #if !DEDICATED
-// False: in the hands of a soldier. Such a weapon is drawn somewhere else than it is, so nothing here is for its rounds.
+// False: in the hands of a soldier. Such a weapon is drawn somewhere else than it is: Game/Effects/EffectMoments.h, muzzleAt.
 bool isMounted(IObject& part);
 // `part` is the weapon, or its barrel. Its muzzle is where its flash is; without one the part itself.
 void give(GenericProjectile& round, IObject& part, const Mat4& origin);

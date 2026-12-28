@@ -125,6 +125,17 @@ BF2FrameInterpolator::BF2FrameInterpolator()
 }
 
 #if !DEDICATED
+void BF2FrameInterpolator::comesFrom(world::IObject* root, const Mat4& from)
+{
+    if (!root->m_interpolationTransformation)
+        root->m_interpolationTransformation = new Mat4(from);
+    else
+        *root->m_interpolationTransformation = from;
+    const std::vector<const world::IObject*>::iterator place = std::lower_bound(s_noted.begin(), s_noted.end(), root);
+    if (place == s_noted.end() || *place != root)
+        s_noted.insert(place, root);
+}
+
 // Interpolates the visible scene between simulation ticks, then the local vehicle and camera.
 // Requires initialized rendering, object/player managers, game logic and input services.
 // Only the optional player, vehicle, camera parent, Falcon device, console and HUD are null-checked.

@@ -47,6 +47,12 @@ public:
     // visualUpdate's float argument with no conversion instruction.
     float getInterpolationFraction() const { return m_fraction; }   // +0x08, [INFERRED] accessor
 
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "The first step of a shot is not drawn". What is made during a step is not among what
+    // update() has noted before it: it comes from `from`, and is drawn on its way from there.
+    static void comesFrom(world::IObject* root, const Mat4& from);
+#endif
+
 private:
     // Walks sibling chains and recurses into children. Roots qualify; parented objects
     // require rotational bundles, with an extra soldier case for interpolation.

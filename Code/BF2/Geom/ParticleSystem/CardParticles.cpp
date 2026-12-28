@@ -261,7 +261,7 @@ void move(const dx9rend::scenedepth::Frame* frame, dx9rend::IRenderView* view, f
             float way[3] = { 0.0f, 0.0f, 0.0f };
             for (unsigned int m = 0; m < made; ++m)
                 for (int k = 0; k < 3; ++k) way[k] += one.made[m].speed[k];
-            const float far = std::sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]), share = far > 0.01f ? 0.3f / far : 0.0f;
+            const float whole = std::sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]), share = whole > 0.01f ? 0.3f / whole : 0.0f;
             copy4(run.off, way[0] * share, share > 0.0f ? way[1] * share : 0.3f, way[2] * share, 0.0f);
             constants.resize(sizeof(Run) + made * sizeof(Made));
             std::memcpy(&constants[0], &run, sizeof(Run));

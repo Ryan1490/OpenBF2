@@ -16,6 +16,7 @@
 #include "../Objects/IPlayer.h"
 #include "../Objects/ObjectLayoutAccess.h"
 #include "../Objects/Projectiles/GenericProjectile.h"
+#include "../Objects/Weapons/ShownMuzzle.h"
 #include "../../Scene/Object/PlayerManager.h"
 
 #include <algorithm>
@@ -34,6 +35,7 @@ namespace {
 const std::size_t kMost = 256;                          // at a time
 const int         kGlances = 32;                        // of them, those that have glanced off: each asks for the level in every picture
 const float       kLongest = 60.0f;                     // metres of one line
+const int         kSteps = 6;                           // of the game that one may be behind it
 const float       kPop = 0.05f;                         // seconds that one glows where it struck
 const float       kOwn = 0.06f;                         // seconds of its way that one's own is long at first: he looks along it, and sees nothing else of it
 
@@ -45,6 +47,10 @@ struct Flight
     WeakPtr<world::IObject> tracer;
     Tracer                  look;
     Mat4                    launch;
+    world::shown_muzzle::Way from;                      // from the muzzle onto its path
+    Vec3                    raw = {};                   // on that path; `head` is where it is seen
+    Vec3                    to[kSteps] = {};            // where the steps of the game have brought it since
+    int                     steps = 0;
     bool                    own = false;                // whoever sits at this computer has fired it, and looks along his weapon
     bool                    seen = false;               // `head` is where it is
     Vec3                    head = {}, way = {};        // `way`: one metre of its flight
@@ -89,11 +95,13 @@ float random(Flight& of)                                // 0 to 1
 }
 
 // Where one sees it when the game has it there: a round leaves from between the eyes, or from the camera of a gun, and is seen to come out of the muzzle.
-Vec3 seenAt(const world::IObject* tracer, const Mat4& at)
+Vec3 seenAt(const Flight& flight, const Vec3& raw)
 {
-    Mat4 shown;
-    const Mat4& is = tracer && static_cast<const world::GenericProjectile*>(tracer)->isSeenAs(at, shown) ? shown : at;
-    return Vec3{ is.m[12], is.m[13], is.m[14] };
+    Mat4 at = flight.launch, shown;
+    at.m[12] = raw.x;
+    at.m[13] = raw.y;
+    at.m[14] = raw.z;
+    return world::shown_muzzle::shownAt(flight.from, at, shown) ? Vec3{ shown.m[12], shown.m[13], shown.m[14] } : raw;
 }
 
 float speedOf(world::IObject& tracer)
@@ -107,7 +115,9 @@ void start(Flight& flight, const world::IObject* tracer)
     if (flight.seen)
         return;
     flight.seen = true;
-    flight.head = seenAt(tracer, flight.launch);
+    if (tracer) flight.from = static_cast<const world::GenericProjectile*>(tracer)->seenWay();      // the barrel of a gun with several is known a little later than the shot
+    flight.raw = Vec3{ flight.launch.m[12], flight.launch.m[13], flight.launch.m[14] };
+    flight.head = seenAt(flight, flight.raw);
     flight.way = Vec3{ flight.launch.m[8], flight.launch.m[9], flight.launch.m[10] };
 }
 
@@ -205,8 +215,37 @@ bool move(Flight& flight, float seconds, std::vector<Flight>& more, int& glances
             flight.since = 0.0f;
             return true;
         }
-        moveTo(flight, seenAt(tracer, tracer->getAbsoluteTransformation()));
+        // Thirty steps of the game a second, and it flies on evenly between them, a step behind: nobody but this moves what has no mesh to show.
         flight.speed = (std::max)(speedOf(*tracer), 1.0f);
+        const Mat4& is = tracer->getAbsoluteTransformation();
+        const Vec3  now = { is.m[12], is.m[13], is.m[14] };
+        if (length(between(flight.steps ? flight.to[flight.steps - 1] : flight.raw, now)) > 0.3f)
+        {
+            if (flight.steps == kSteps)
+            {
+                for (int i = 1; i < kSteps; ++i) flight.to[i - 1] = flight.to[i];
+                --flight.steps;
+            }
+            flight.to[flight.steps++] = now;
+        }
+        float waits = 0.0f;
+        for (int i = 0; i < flight.steps; ++i) waits += length(between(i ? flight.to[i - 1] : flight.raw, flight.to[i]));
+        float go = flight.speed * seconds * (waits > 1.7f * flight.speed / 30.0f ? 1.4f : 1.0f);
+        while (flight.steps && go > 0.0f)
+        {
+            const Vec3  way = between(flight.raw, flight.to[0]);
+            const float left = length(way);
+            if (go < left)
+            {
+                flight.raw = over(flight.raw, way, go / left);
+                break;
+            }
+            go -= left;
+            flight.raw = flight.to[0];
+            for (int i = 1; i < flight.steps; ++i) flight.to[i - 1] = flight.to[i];
+            --flight.steps;
+        }
+        moveTo(flight, seenAt(flight, flight.raw));
         return true;
     }
     if (flight.is == Flight::Arrives)
@@ -342,7 +381,8 @@ void begins(world::IObject& tracer, world::IObject& weapon, const Tracer& look)
     one.own = firedHere(weapon);
     if (s_trace)
     {
-        const Vec3 from = seenAt(&tracer, one.launch);
+        one.from = static_cast<const world::GenericProjectile&>(tracer).seenWay();
+        const Vec3 from = seenAt(one, Vec3{ one.launch.m[12], one.launch.m[13], one.launch.m[14] });
         std::fprintf(stderr, "tracer: %s, %s, %.0f m/s, begins %.3f/%.3f/%.3f from %.2f/%.2f/%.2f\n", tracer.getTemplate()->getName().c_str(), one.own ? "own" : "of somebody", one.speed,
                      from.x - one.launch.m[12], from.y - one.launch.m[13], from.z - one.launch.m[14], one.launch.m[12], one.launch.m[13], one.launch.m[14]);
     }
@@ -362,7 +402,10 @@ void ends(const world::IObject& tracer)
         return;
     start(*flight, &tracer);
     if (!flight->struck)
-        flight->end = seenAt(&tracer, tracer.getAbsoluteTransformation());
+    {
+        const Vec3& at = tracer.getAbsolutePosition();
+        flight->end = seenAt(*flight, at);
+    }
     flight->its = 0;
     flight->tracer = WeakPtr<world::IObject>();
     flight->since = 0.0f;

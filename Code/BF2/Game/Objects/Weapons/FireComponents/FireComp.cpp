@@ -1367,12 +1367,16 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
             if (launchesFromCamera())
                 shown_muzzle::give(*projectile, *firearm(), transform);
         }
-        else if (GenericProjectile* const tracer = projectile->tracer())
+        else
         {
-            // docs/retail-fixes.md, "Whoever shoots does not see his own tracers".
-            tracer->isSeenFrom(transform);
-            tracer->leavesFrom(shown_muzzle::wayOf(transform, effects::muzzleAt(*firearm()),
-                static_cast<const GenericProjectileTemplate*>(tracer->getTemplate())->m_tracerConvergeDistance));
+            // docs/retail-fixes.md, "Whoever shoots does not see his own tracers". A grenade is thrown slowly, and lies in the end where it is: only its tracer, if it had one.
+            const bool swift = velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z > shown_muzzle::kSwift * shown_muzzle::kSwift;
+            if (GenericProjectile* const seen = swift ? projectile : projectile->tracer())
+            {
+                seen->isSeenFrom(transform);
+                seen->leavesFrom(shown_muzzle::wayOf(transform, effects::muzzleAt(*firearm()),
+                    static_cast<const GenericProjectileTemplate*>(seen->getTemplate())->m_tracerConvergeDistance));
+            }
         }
         if (GenericProjectile* const tracer = projectile->tracer())
             effects::traced(*tracer, *firearm());                                   // docs/effects.md, tracer.effect
