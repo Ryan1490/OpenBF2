@@ -307,6 +307,41 @@ inline bool wholes(const std::vector<std::string>& words, std::size_t from, int*
     return true;
 }
 
+// What a server names is a file of the mod. The manager of the files takes a name with a drive in it as it is, and that way also one on another computer (docs/command-assets.md, "What a
+// client takes"). A picture in Menu/Pages of the mod: nothing but what such a name is made of, and no way out of there. The lines of a mod are read by the same rule.
+inline bool isPlain(const std::string& name)
+{
+    if (name.empty() || name.size() > 80 || name[0] == '/' || name[0] == '.' || name.find("..") != std::string::npos)
+        return false;
+    for (const char one : name)
+        if (!((one >= 'a' && one <= 'z') || (one >= 'A' && one <= 'Z') || (one >= '0' && one <= '9') || one == '_' || one == '-' || one == '.' || one == '/'))
+            return false;
+    return true;
+}
+// The same, or "game:" and any picture of the archives of the mod.
+inline bool isPicture(const std::string& name)
+{
+    const std::string::size_type from = name.compare(0, 5, "game:") == 0 ? 5 : 0;
+    if (name.size() <= from || name.size() > 125 || name.find("..") != std::string::npos || name.find_first_of(":\"", from) != std::string::npos)
+        return false;
+    for (const char one : name)
+        if (static_cast<unsigned char>(one) < 32)
+            return false;
+    return true;
+}
+// "snow,#b28cff,1,12", as lookOf() of AssetBook.h writes it. A word that this client does not know is one, too.
+inline bool isLook(const std::string& text)
+{
+    std::vector<std::string> parts(1);
+    for (const char one : text)
+        if (one == ',')
+            parts.push_back(std::string());
+        else
+            parts.back() += one;
+    return parts.size() == 4 && isPlain(parts[0]) && (parts[1] == "-" || (parts[1].size() == 7 && parts[1][0] == '#' && parts[1].find_first_not_of("0123456789abcdef", 1) == std::string::npos))
+        && !parts[2].empty() && !parts[3].empty() && (parts[2] + parts[3]).find_first_not_of("0123456789.") == std::string::npos;
+}
+
 } // namespace link
 
 // Text that is not a state leaves `state` as it was and answers false; a line that makes no sense is skipped.
@@ -348,7 +383,11 @@ inline bool read(const std::string& text, State& state)
             int* const values[] = {&one.x, &one.z, &one.radius, &one.left};
             std::size_t told = words.size();
             if (told > 9 && words[told - 1].compare(0, 2, "l=") == 0)
-                one.look = words[--told].substr(2);
+            {
+                const std::string look = words[--told].substr(2);
+                if (link::isLook(look))
+                    one.look = look;
+            }
             one.other = words[2] == "other";
             one.effect = words[7] == "-" ? std::string() : words[7];
             if (link::whole(words[1], one.id) && link::wholes(words, 3, values, 4) && link::whole(words[8], one.squad) && one.radius > 0 && next.zones.size() < 8)

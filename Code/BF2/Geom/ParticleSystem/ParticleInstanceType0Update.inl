@@ -177,7 +177,7 @@ void psmType0Update(void* self,float dt)
             reinterpret_cast<IParticleSystemManager*>(manager)->removeInstance(instance);
         return;
     }
-    if (psmInstanceA<unsigned char>(self,0x225) || scaled<=0) return;
+    if (psmInstanceA<unsigned char>(self,0x225) || !(scaled>0)) return;     // [CHOSEN, not recovered] EmissionInterval.h: also for a time that is no number
     if (!psmInstanceA<unsigned char>(self,0x129) && psmInstanceA<unsigned char>(self,0x128))
     {
         psmInstanceA<unsigned char>(self,0x129)=psmInstanceA<unsigned char>(self,0x128);

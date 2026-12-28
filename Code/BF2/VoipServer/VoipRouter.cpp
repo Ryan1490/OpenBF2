@@ -6,10 +6,50 @@
 // voice-frame decoders pop channel bytes before the 16-bit session id.
 
 #include <cstddef>
+#include <cstring>
+#include <mutex>
 
 #include "VoipRouter.h"
 
 namespace VOIP {
+
+namespace {
+
+std::mutex s_homesLock;
+std::map<unsigned short, unsigned int> s_homes;
+
+// This computer, or one beside it: the way there and the way back need not have the same address.
+bool beside(unsigned int address)
+{
+    unsigned char part[4];
+    std::memcpy(part, &address, sizeof(part));
+    return part[0] == 0 || part[0] == 10 || part[0] == 127 || (part[0] == 192 && part[1] == 168) || (part[0] == 172 && (part[1] & 0xf0) == 16)
+        || (part[0] == 169 && part[1] == 254) || (part[0] == 100 && (part[1] & 0xc0) == 64);
+}
+
+} // namespace
+
+void Homes::tell(unsigned short sessionId, unsigned int address)
+{
+    const std::lock_guard<std::mutex> hold(s_homesLock);
+    if (address)
+        s_homes[sessionId] = address;
+    else
+        s_homes.erase(sessionId);
+}
+
+void Homes::tellAll(const std::map<unsigned short, unsigned int>& all)
+{
+    const std::lock_guard<std::mutex> hold(s_homesLock);
+    s_homes = all;
+}
+
+bool Homes::mayComeFrom(unsigned short sessionId, unsigned int address)
+{
+    const std::lock_guard<std::mutex> hold(s_homesLock);
+    const std::map<unsigned short, unsigned int>::const_iterator home = s_homes.find(sessionId);
+    return home == s_homes.end() || home->second == address || beside(home->second);
+}
 
 // BF2VoipServer.dll 0x10008DC0
 CVoipRouterInstance::CVoipRouterInstance()
@@ -103,6 +143,9 @@ VRESULT CVoipRouterInstance::HandleIncomingPacket(unsigned char packetType, unsi
     ClientData* client = m_clients.GetClientData(sessionId);
     if (!client)
         return VRESULT_AUTH_FAILED;
+    // [CHOSEN, not recovered] Retail fix "A voice comes from the computer of its player" (docs/retail-fixes.md).
+    if (!Homes::mayComeFrom(sessionId, connectionId))
+        return VRESULT_AUTH_FAILED;
     client->m_connectionId = connectionId;
     client->m_clientId = clientId;
     if (!data)
@@ -154,6 +197,10 @@ VRESULT CVoipRouterInstance::HandlePacketVoiceFrameMultiChannelSet(unsigned shor
         return VRESULT_FAILURE;
     int remaining = length - 1;
     unsigned char count = static_cast<unsigned char>(data[length - 1]);
+    // [CHOSEN, not recovered] Retail fix "A voice frame names no more channels than it holds" (docs/retail-fixes.md). Retail goes on in
+    // front of the buffer.
+    if (count > remaining)
+        return VRESULT_FAILURE;
     ChannelArray setIndices;
     if (count)
     {
@@ -178,7 +225,7 @@ VRESULT CVoipRouterInstance::HandlePacketVoiceFrameMultiChannelSet(unsigned shor
 VRESULT CVoipRouterInstance::RouteVoiceData(unsigned short sessionId, char* data, int length)
 {
     ClientData* client = m_clients.GetClientData(sessionId);
-    if (!client || static_cast<unsigned int>(length + 4) > 0x7FF)
+    if (!client || length < 0 || static_cast<unsigned int>(length + 4) > 0x7FF)     // the first test is ours: the same retail fix
         return VRESULT_FAILURE;
     int newLength = length + 2;
     *reinterpret_cast<unsigned short*>(&data[length]) = client->m_playerId;

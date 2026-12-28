@@ -21,6 +21,7 @@
 #include "../Core/SettingsRepostitory.h"    // settings->boolGet / boolSet
 #include "../Core/EventManager.h"           // the ECCore change event
 #include "../Core/StringUtil.h"             // compareIgnoreCase (PE 431950) - addServerHistory's row match
+#include "../Core/ScriptText.h"
 #include "../Core/Ids.h"
 #include "../Menu/BF2HudManager.h"
 #include "../Menu/HudInformationAdapter.h"
@@ -391,15 +392,17 @@ std::string GeneralSettings::getSettingsScript()
     stream << "GeneralSettings.setSortKey \"" << m_sortKey.c_str() << "\"" << std::endl;
     stream << "GeneralSettings.setNumRoundsPlayed " << m_numRoundsPlayed << std::endl;
     stream << "GeneralSettings.setServerFilter \"" << m_serverFilter.c_str() << "\"" << std::endl;
+    // [CHOSEN, not recovered] Retail fix "A name from elsewhere is no command" (docs/retail-fixes.md):
+    // the server chose its name.
     for (unsigned int i = 0; i < m_favouriteServers.size(); ++i) {
         const GeneralServerEntry& entry = m_favouriteServers[i];
-        stream << "GeneralSettings.addFavouriteServer \"" << entry.address << "\" " << entry.queryPort
-               << " \"" << entry.name << "\"" << std::endl;
+        stream << "GeneralSettings.addFavouriteServer \"" << scriptText(entry.address) << "\" " << entry.queryPort
+               << " \"" << scriptText(entry.name) << "\"" << std::endl;
     }
     for (unsigned int i = 0; i < m_serverHistory.size(); ++i) {
         const GeneralServerEntry& entry = m_serverHistory[i];
-        stream << "GeneralSettings.addServerHistory \"" << entry.address << "\" " << entry.queryPort
-               << " \"" << entry.name << "\" " << entry.lastPlayed << std::endl;
+        stream << "GeneralSettings.addServerHistory \"" << scriptText(entry.address) << "\" " << entry.queryPort
+               << " \"" << scriptText(entry.name) << "\" " << entry.lastPlayed << std::endl;
     }
     stream << "GeneralSettings.setHUDTransparency " << m_hudTransparency << std::endl;
     stream << "GeneralSettings.setCrosshairColor " << m_crosshairColor[0] << " " << m_crosshairColor[1]

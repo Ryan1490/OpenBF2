@@ -72,7 +72,7 @@ const Choice kChoices[] = {
 };
 std::string lower(std::string text);
 
-// What a client may be told to draw. A picture is a path in Menu/Pages of its mod: no way out of there, and nothing that the message is written with.
+// What a client may be told to draw: a word, or a picture in Menu/Pages of its mod.
 bool isLook(const std::string& word, std::string& read)
 {
     static const char* const kLookWords[] = { "snow", "waves", "glitch", "dead", "beam", "rings" };
@@ -81,12 +81,7 @@ bool isLook(const std::string& word, std::string& read)
         if (read == one)
             return true;
     read = word;
-    if (word.size() > 80 || word.find('.') == std::string::npos || word.find("..") != std::string::npos || word[0] == '/' || word[0] == '.')
-        return false;
-    for (const char one : word)
-        if (!((one >= 'a' && one <= 'z') || (one >= 'A' && one <= 'Z') || (one >= '0' && one <= '9') || one == '_' || one == '-' || one == '.' || one == '/'))
-            return false;
-    return true;
+    return word.find('.') != std::string::npos && link::isPlain(word);
 }
 bool isColour(const std::string& word, std::string& read)
 {
@@ -983,7 +978,8 @@ bool readTold(const std::string& line, AssetSheet& sheet)
     one.needs = fields[8];
     one.name = fields[9];
     one.hint = fields[10];
-    one.icon = fields[11];
+    if (link::isPicture(fields[11]))
+        one.icon = fields[11];
     one.path = fields[14];
     for (std::size_t at = 15; at + 1 < fields.size();)
     {

@@ -288,7 +288,7 @@ void psmType1Emit(void* self,float /*dt*/)
     // descriptor's refreshDerivedState derives from +0x64. There is no minimum-frequency clamp here.
     if(reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_meshParticlesRenderer[0x1C18])
         frequency*=psmDescriptor1<float>(descriptor,0x1A0);
-    const float interval=static_cast<float>(1.0/frequency);
+    const float interval=psmEmissionInterval(frequency,psmInstanceB<float>(self,0xF4));     // [CHOSEN, not recovered] EmissionInterval.h
     if(psmInstanceB<unsigned char>(self,0x21C))
     {psmInstanceB<Vec3>(self,0xC0)=psmInstanceB<Vec3>(self,0xB4);psmInstanceB<unsigned char>(self,0x21C)=0;}
     IParticleSystemInstance* const instance=static_cast<IParticleSystemInstance*>(self);

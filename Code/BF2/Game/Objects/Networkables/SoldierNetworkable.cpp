@@ -33,6 +33,7 @@
 #include "../../../Animation/BoneAnimation/RagDollTemplate.h"   // anim::RagDoll - the bit-15 arm
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../../IO/BitStream.h"
+#include "../../../IO/Measure.h"                   // [CHOSEN, not recovered]
 #include "../../../IO/Network/NetworkManager.h"    // BaseLineData, StatePrecisionFull, networkManager
 #include "../../../Core/Debug.h"
 #include "../../../Core/Ids.h"
@@ -1111,6 +1112,15 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
     return true;
 }
 
+// [CHOSEN, not recovered] IO/Measure.h: an angle that is none leaves the last one.
+static void readTurn(io::BitStream& stream, float& turn)
+{
+    float value = 0.0f;
+    stream.readBits(&value, 32);
+    if (io::isMeasure(value))
+        turn = value;
+}
+
 // Decodes remote soldier movement, equipment and ragdoll state, carrying omitted values forward.
 // Applies accepted absolute updates to the soldier. Read errors report a fatal diagnostic.
 void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, bool ghostActive,
@@ -1174,7 +1184,10 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
         while ((1u << (bits & 31u)) - 1 < 5);
         unsigned int pose = 0;
         stream.readBits(&pose, bits);
-        rec->pose = static_cast<int>(pose);
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names": the bits hold 0 to 7. There
+        // are four poses, four steps of a zoom and two states of a weapon; the soldier ends the game for another pose.
+        if (pose <= 3)
+            rec->pose = static_cast<int>(pose);
     }
     if (mask & 0x20)
     {
@@ -1184,7 +1197,8 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
         while ((1u << (bits & 31u)) - 1 < 5);
         unsigned int requestedPose = 0;
         stream.readBits(&requestedPose, bits);
-        rec->requestedPose = static_cast<int>(requestedPose);
+        if (requestedPose <= 2 || (requestedPose == 3 && rec->pose == 3))     // [CHOSEN, not recovered] nobody asks to swim: SoldierResponsePhysics::poseChangeTest
+            rec->requestedPose = static_cast<int>(requestedPose);
     }
 
     if (static_cast<short>(mask) < 0)                      // bit 15, the 16-bit sign test
@@ -1229,13 +1243,13 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
         if (precision == io::StatePrecisionFull)
         {
             if (mask & 0x2)
-                stream.readBits(&rec->facingDegrees, 32);
+                readTurn(stream, rec->facingDegrees);
             if (mask & 0x4)
-                stream.readBits(&rec->lookLeftRightAngle, 32);
+                readTurn(stream, rec->lookLeftRightAngle);
             if (mask & 0x8)
-                stream.readBits(&rec->pendingTurn, 32);
+                readTurn(stream, rec->pendingTurn);
             if (mask & 0x10)
-                stream.readBits(&rec->lookUpDownAngle, 32);
+                readTurn(stream, rec->lookUpDownAngle);
         }
         else
         {
@@ -1306,7 +1320,8 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
             while ((1u << (bits & 31u)) - 1 < 4);
             unsigned int weaponZoom = 0;
             stream.readBits(&weaponZoom, bits);
-            rec->weaponZoom = static_cast<int>(weaponZoom);
+            if (weaponZoom <= 3)
+                rec->weaponZoom = static_cast<int>(weaponZoom);
         }
         {
             unsigned int bits = 0;
@@ -1315,7 +1330,8 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
             while ((1u << (bits & 31u)) - 1 < 2);
             unsigned int weaponState = 0;
             stream.readBits(&weaponState, bits);
-            rec->weaponState = static_cast<int>(weaponState);
+            if (weaponState <= 1)
+                rec->weaponState = static_cast<int>(weaponState);
         }
         {
             unsigned int flag = 0;

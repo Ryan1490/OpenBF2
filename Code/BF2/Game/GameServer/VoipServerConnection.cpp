@@ -30,6 +30,7 @@
 #include "../Objects/IPlayer.h"
 #include "../../External/GameSpy/md5.h"            // MD5Digest - the challenge response
 #include "VoipServerInternal.h"
+#include "../../VoipServer/VoipRouter.h"           // Homes
 
 #include <cerrno>
 #include <cstring>
@@ -71,6 +72,15 @@ void voipPacketInvariantFailure()
 void storeNativeWord(unsigned char* destination, unsigned short value)
 {
     std::memcpy(destination, &value, sizeof(value));
+}
+
+// [CHOSEN, not recovered] Retail fix "A voice comes from the computer of its player" (docs/retail-fixes.md). Retail builds a string for it
+// in UpdatePlayerRouting, and leaves it empty.
+unsigned int homeOf(const world::IPlayer& player)
+{
+    const std::string& text = player.getPeerAddress();
+    const unsigned long address = text.empty() ? INADDR_NONE : inet_addr(text.substr(0, text.find(':')).c_str());
+    return address == INADDR_NONE ? 0u : static_cast<unsigned int>(address);
 }
 } // namespace
 
@@ -366,6 +376,8 @@ bool VoipServerConnection::UpdatePlayerRouting(world::IPlayer* player)
     (void)unusedAddress;
 
     const unsigned short sessionId = player->getVoipSessionId();
+    if (sessionId)
+        VOIP::Homes::tell(sessionId, homeOf(*player));
     int cursor = 0;
 
     if (player->getIsCommander())
@@ -493,6 +505,7 @@ void VoipServerConnection::FullRoutingUpdate(float dt)
 
     unsigned int table[65];
     std::memset(table, 0, sizeof(table));
+    std::map<unsigned short, unsigned int> homes;
 
     const std::list<world::IPlayer*>& players = world::playerManager->getPlayers();
     for (std::list<world::IPlayer*>::const_iterator it = players.begin(); it != players.end(); ++it)
@@ -525,6 +538,9 @@ void VoipServerConnection::FullRoutingUpdate(float dt)
 
         const unsigned short sessionId = player->getVoipSessionId();
         const unsigned int entry = (static_cast<unsigned int>(sessionId) << 16) | flags;
+        const unsigned int home = homeOf(*player);
+        if (home)
+            homes[sessionId] = home;
 
         const int id = player->getId();
         if (IsServerID(id))
@@ -532,6 +548,8 @@ void VoipServerConnection::FullRoutingUpdate(float dt)
         else if (id >= 0 && id < 64)
             table[id] = entry;
     }
+
+    VOIP::Homes::tellAll(homes);
 
     std::memcpy(m_packet, table, sizeof(table));
     int cursor = 260;

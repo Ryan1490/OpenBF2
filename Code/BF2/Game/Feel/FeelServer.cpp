@@ -82,6 +82,12 @@ bool isHost(world::IPlayer& player)         // he plays on the computer that is 
 #endif
 }
 
+// The game of a player who has the original one is not told that he cannot run: he would run on his own screen, and be drawn back at every step.
+bool knowsStun(world::IPlayer& player)
+{
+    return player.getIsAIPlayer() || isHost(player) || (openbf2_channel::serverClientCapabilities(player.getId()) & openbf2_channel::CAP_STUN) != 0;
+}
+
 const std::vector<Victim>& victims()
 {
     if (s.victimsOf == s.tick)
@@ -266,7 +272,7 @@ void serverBlast(const Vec3& at, float radius, world::IObject* source, world::IP
         ai::IBFCollisionHandler* const bots = static_cast<ai::IBFCollisionHandler*>(ai::CommonSingletonServer::m_iBFCollisionHandler);
         for (world::IPlayer* const player : world::playerManager->getPlayers())
         {
-            const float share = player ? stunned(*stun, at, *player, shooter, friendlyBlasts()) : 0.0f;
+            const float share = player && knowsStun(*player) ? stunned(*stun, at, *player, shooter, friendlyBlasts()) : 0.0f;
             if (!(share > 0.0f))
                 continue;
             Stunned& one = s.stunned[player->getId()];

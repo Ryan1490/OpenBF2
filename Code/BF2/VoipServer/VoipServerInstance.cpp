@@ -250,7 +250,9 @@ std::string CBF2VoipServerInstance::MapChannelToName(int channel)
 // Pops a 20-byte server session id from the tail into out and stores 20 in its count.
 VOIP::VRESULT CBF2VoipServerInstance::ExtractServerSessionId(char* data, int& length, VOIP::DataString& out)
 {
-    if (length < out.m_count)
+    // [CHOSEN, not recovered] Retail fix "A voice frame names no more channels than it holds" (docs/retail-fixes.md): retail asks for as many
+    // bytes as there are in `out`, which is empty.
+    if (length < 20)
         return VOIP::VRESULT_FAILURE;
     int index = length - 20;
     length = index;

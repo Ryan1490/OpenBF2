@@ -450,6 +450,33 @@ that read. Valid slots, loading order and the server are unchanged.
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Geom/Rain/RainManager.h`
 
+### An emitter of particles comes to an end
+
+- **Retail:** The emitters of sprites, meshes and water particles (`RendDX9.dll` `0x1017E2F0` for the last one) take one over their
+  frequency for the time between two particles, and add it to a clock, a float, until that has caught up. The frequency is multiplied by
+  the intensity of the emitter, which goes by the speed of the vehicle. With a speed that no vehicle has, from the state that a server
+  sends, no time is left between two of them, the clock stands still and the picture never comes. The same happens without any mistake
+  to an emitter that has run so long that its clock no longer notices what is added: with a thousand particles a second, after a
+  little more than nine hours.
+  With a speed that is no number the time of the emitter is none either, and each of its particles goes on for two billion steps.
+- **OpenBF2:** The time between two of them is at least one step of the clock, and at least a hundred thousandth of a second. All others
+  are what they were. An emitter whose time is no number, or goes backwards, stands still.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Geom/ParticleSystem/EmissionInterval.h`, `ParticleInstanceType0Emission.inl`, `ParticleInstanceType1Emission.inl`,
+  `ParticleInstanceType4Emission.inl`, `ParticleInstanceType0Update.inl` to `ParticleInstanceType4Update.inl`;
+  `Code/Tests/particle_emission_interval.cpp`
+
+### A vehicle that is another one on the server ends no game
+
+- **Retail:** The state of what a player steers comes with its length, and the client compares it with what it has read
+  (`GhostManager::readControlObjectState`, "Size differs bits read" and "state bits differs read"). When a file of the mod is another one on
+  the server, a vehicle with more health or one more wheel for example, the two are not the same. That is an error of type 6: the game
+  closes as soon as the player sits in that vehicle. So it does for a list of objects that breaks off, "Failed to receive ghostmanager".
+- **OpenBF2:** The client goes on behind the state, for which its length is there, and says once for each kind of vehicle in
+  `OpenBF2.log` that the files are not the same. A list that breaks off ends the connection.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Game/Common/GhostManager.cpp`
+
 ### A reissued order nametag no longer writes into the callers' stack
 
 - **Retail:** `NametagManager::addTouchItem`, when the order's item already exists, calls
@@ -1134,7 +1161,32 @@ that read. Valid slots, loading order and the server are unchanged.
 - **Source:** `Code/BF2/AI/AIDLL/AI/AIPathFinding/NavMesh/QuadTree.cpp`, `QuadTree.h`,
   `Code/Tests/aidll/destroyable_map_part_runtime.cpp`
 
+### A ban by key is no ban of everybody
+
+- **Retail:** `BanList::banPlayerKey` (ELF `0x80A3490`..`0x80A39F0`) takes the key hash that `gcd_getkeyhash` knows. A server that is not on the
+  internet asks for no key, so that hash is empty, for this player and for all others: from then on `GameServer::challengeResponse` turns
+  everybody away as banned. The shipped `admin/standard_admin/tk_punish.py` bans in this way (`admin.banPlayerKey <id> Round`), so one player
+  who is punished for his team kills closes a local server until the end of the round.
+- **OpenBF2:** What is no key is never banned as one. A player without a key is banned by his address, for the same time.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** They are turned away with the same message as before, when they are banned.
+- **Source:** `Code/BF2/Game/GameServer/BanList.cpp`, `Code/BF2/Core/ScriptText.h`; `Code/Tests/script_text.cpp`
+
 ## Client and server
+
+### An animation is asked for the frames that it has
+
+- **Retail:** An animation that does not loop is between frame 0 and frame 1 at its beginning, and between the last but one and the last at
+  its end (ELF `0x0833949A` to `0x083394FA`, `0x083391E7` to `0x0833924A`). One of a single frame has no frame 1, and none before the first.
+  One that loops is at frame -2147483648 when its time is no number, which a vehicle or soldier gets from a state that a server has sent
+  wrong. `CompressedAnim::GetValue` looks for that frame behind or before the samples of the animation, block after block, until something
+  there looks like it, or the memory ends. Battlefield 2 has no animation of a single frame; mods do, for soldiers who crouch or lie with a
+  weapon: 35 in AIX_Extended, 133 in IDF, 360 in MVMOD, two in Forgotten Hope 2.
+- **OpenBF2:** A frame before the first one is the first, one behind the last one is the last. All others are what they were.
+- **Seen:** A server with IDF that ended in `CompressedAnim::GetQuat`, and a client that ended in `CompressedAnim::GetTrans`.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Animation/BoneAnimation/FramesInside.h`, `BoneAnimation.cpp`; `Code/Tests/animation_frames_inside.cpp`
 
 ### Unset rope awake time is zero
 
@@ -2130,7 +2182,7 @@ that read. Valid slots, loading order and the server are unchanged.
   a retail client.
 - **OpenBF2:** From a server the client takes the connection events 3, 4, 5, 6, 9, 10 and 20, the
   game-logic events up to 24 but for the commander's requests (17, 18 and 21), and the HUD events up to
-  83 but for those that the game posts to itself (5, 7, 73 and 79 to 81), none of them delayed. Others
+  83 but for those that the game posts to itself (5, 7, 38, 73 and 79 to 81), none of them delayed. Others
   are dropped, with one stderr line the first time. The text of HUD event 51, what a revived player
   hears, ends within its 32 bytes.
 - **Applies to:** Client; all platforms.
@@ -3203,7 +3255,6 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Source:** `Code/BF2/Game/Python/py/Objects.cpp`, `Code/Tests/wrap_destroyed_object_runtime.cpp`,
   `Code/Tests/wrap_destroyed_object_runtime.py`; from emilekm/OpenBF2 `fix/wrap-destroyed-objects`
 
-
 ### The bit writer never reads past its source
 
 - **Retail:** `BitStream::writeBits` loads one source byte for each destination byte the field
@@ -3729,14 +3780,32 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   that is something else, or at address 0. The name in `CreatePlayerEvent` is read up to a terminator that the server need not send. Not
   every server means well. The same goes for numbers that the client takes as places in its tables of three teams and ten squads: the
   answer to a change of side, a leader's request to the commander, a player's team and squad, and the team of a flag. The packets have
-  room for larger ones.
+  room for larger ones. For a soldier's pose, which has three bits and four values, `Soldier::getPoseCameraPosition` ends the game. So do `SoldierResponsePhysics::poseChangeTest` for
+  one who asks to swim and `ScoreManager::getTeamScore`, which the HUD asks in every picture, for a player of no side. A state can also let the weapon of an empty seat fire, for which
+  `FireComp::getProjectileOrigin` looks for the eyes of nobody, or one without a round, which ends the game in `AmmoComp::postFire`. The weapon
+  that somebody in a seat holds is a place among those of the seat, up to the fourteenth, whether it has as many or not.
+  A place or a speed that does not fit into the short forms goes over as three whole floats, which can be no numbers: a frame of an animation, the
+  time of an emitter of particles and the bones of a body are worked out from them.
+  A `CreateSpawnGroupEvent` with a network number that no spawn group has ends the game in `SpawnManager::getCreateSpawnGroup`.
+  `GameClient::createKit` (`BF2.exe` `0x4D4090`) writes the unlock level of a `CreateKitEvent` at the place that it has in a kit, whatever
+  the named template makes, or whatever object has the number already.
+  `NametagManager::handleEvent` (`RendDX9.dll` `0x1012F05F`) takes the object of HUD event 60 for a soldier.
+  `Soldier::disableCachedObject` ends the game when a soldier is taken away who still sits in a vehicle here, and `Kit::updateUnlockStatus`
+  when a kit is that a soldier still carries.
+  `GameClient::enterVehicle` (`0x4D6C00`) uses the free camera of a player who may have none.
 - **OpenBF2:** Such an event is dropped; a new player has no team then, and his name ends with its 32 bytes. `MissileInitEvent` and
-  `GrapplingHookCreateEvent` had looked before. A team or a flag stays as it was, and a squad that there cannot be is none. A player without a body who gets into a
+  `GrapplingHookCreateEvent` had looked before. A team or a flag stays as it was, and a squad that there cannot be is none. A pose, a zoom,
+  a state of a weapon and a weapon that there is not are left out. Only who swims
+  asks for that pose, and a player of no side has no tickets. A round of a weapon that
+  nobody holds comes out of the weapon, not out of his eyes, and one from an empty magazine is not counted. For a place or a speed that is no number, or beyond ten thousand kilometres, there is
+  what it is reckoned from. A player without a body who gets into a
   vehicle has the seat, and nobody is seen in it.
-- **Applies to:** Client; all platforms.
-- **Retail servers:** They never send such an event.
-- **Source:** `Code/BF2/Game/GameEvents/`, `Code/BF2/Game/GameLogic/Player.cpp`,
-  `Code/BF2/Game/Objects/Networkables/ControlPointNetworkable.cpp`, `Code/BF2/Menu/BF2HudManagerGameLogicEvents.cpp`,
+- **Applies to:** Client; for places and speeds also a server, which reads those of a client in the same way; all platforms.
+- **Retail clients and servers:** They never send such an event, nor such a number.
+- **Source:** `Code/BF2/Game/GameEvents/`, `Code/BF2/Game/GameLogic/Player.cpp`, `Code/BF2/Game/HudInformationLayer.cpp`, `Code/BF2/Game/Objects/Weapons/FireComponents/FireComp.cpp`,
+  `Code/BF2/Game/Objects/Weapons/AmmoComponents/AmmoComp.cpp`, `Code/BF2/IO/Measure.h`, `Code/BF2/IO/BitStream.cpp`,
+  `Code/BF2/Game/Common/GhostManager.cpp`, `Code/BF2/Animation/BoneAnimation/RagDoll.cpp`, `Code/Tests/bitstream_measures.cpp`,
+  `Code/BF2/Game/Objects/Networkables/ControlPointNetworkable.cpp`, `SoldierNetworkable.cpp`, `PlayerControlObjectNetworkable.cpp`, `Code/BF2/Menu/BF2HudManagerGameLogicEvents.cpp`,
   `BF2HudManagerHudEvents.cpp`, `Bf2MenuMapNode.cpp`, `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp`
 
 ### A ">" between quotes redirects nothing
@@ -3867,3 +3936,111 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   original, before a level loads. The work for each particle is less at the same time (`openbf2.effects.fast`, from BF2CE).
 - **Applies to:** Client, all renderers.
 - **Source:** `psmTakeRoom` in `Code/BF2/Geom/ParticleSystem/ParticleSystemManager.cpp`, `ParticleRendererFast.inl`
+
+### A client puts the last map away before it loads the next one
+
+- **Retail:** A server ends a map with a `MapInfo` block that has no name, for which the client unloads
+  the level, and then sends the block of the next map. When the second comes without the first,
+  `GameClient::load` (`BF2.exe` `0x4D2E90`) tells the renderer and all others that a new level comes, and
+  `GameLogic::load` then refuses because one is loaded. The meshes are gone by then, and the level that is
+  unloaded after the refusal still uses them. Seen in this tree as a read of address 8 in
+  `BundledMesh::getLodCount`, out of `DefaultZoomComp::reset`; not reproduced with a retail client.
+- **OpenBF2:** `GameClient::load` unloads a level that is still loaded first.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** They send the block without a name first, so nothing changes with them.
+- **Source:** `Code/BF2/Game/GameClient/GameClient.cpp`
+
+### A client reads the list of maps within its block
+
+- **Retail:** `MapList::updateFromDataBlock` and its readers (Linux ia-32 server `0x08060650`, `0x08060710`) take the number of
+  maps and the length of each name from the block that a server sends, and never look at the size of the block. A number or a
+  length that is too large makes the client read, and keep as the name of a map, what lies behind the block in its memory. Seen
+  in this tree as a read past the end of the heap; not reproduced with a retail client.
+- **OpenBF2:** `BlockReader` reads up to the end of the block and no further; the list has the maps that are whole.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** Their blocks are whole, so nothing changes with them.
+- **Source:** `Code/BF2/Game/BlockReader.h`, `Code/BF2/Game/MapList.cpp`; `Code/Tests/map_list_block.cpp`
+
+### The server browser believes no name or number that is too long
+
+- **Retail:** A server answers a full query in several packets, and `SBServerParseQR2FullKeysSplit` of the GameSpy SDK writes the name of
+  each player and team key, with its number, into 128 bytes on the stack without a look at its length. Its twin for an answer of one
+  packet refuses more than 100. `ServerBrowser` (`BF2.exe` `0x4840A0`) then looks for as many players as the server says it has,
+  and the menu stands still for a number of some billion. Shown with the SDK's source under AddressSanitizer; not reproduced with a retail
+  client.
+- **OpenBF2:** The parse ends at a key of 100 characters or more, and at most 256 players are looked for, besides the bots that are found.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** Their keys have some ten characters and they have 64 players, so nothing changes with them.
+- **Source:** `Code/BF2/External/GameSpy/serverbrowsing/sb_server.c`, `Code/BF2/Menu/ServerBrowser.cpp`; `Code/Tests/server_reply_runtime.c`
+
+### A voice frame names no more channels than it holds
+
+- **Retail:** A client may send a voice frame for several channel sets, whose numbers and count are at its end.
+  `CVoipRouterInstance::HandlePacketVoiceFrameMultiChannelSet` (`BF2VoipServer.dll` `0x100092B0`) takes the count as it is, and reads and
+  writes outside the packet buffer when the frame holds fewer; a 64-bit server can end by it. `ExtractServerSessionId` does not ask how
+  long the packet is that it takes a session from either. Shown with the source of this tree; not reproduced with a retail server.
+- **OpenBF2:** A frame that names more sets than it holds is dropped, as is one that has nothing left, and a session string has its 20 bytes.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Their frames hold the sets that they name, so nothing changes for them.
+- **Source:** `Code/BF2/VoipServer/VoipRouter.cpp`, `Code/BF2/VoipServer/VoipServerInstance.cpp`; `Code/Tests/voip_router_frames.cpp`
+
+### A client loads a map from its own folder of maps
+
+- **Retail:** The `MapInfo` block of a server names a map and the folder that it lies in, and `GameClient::load` (`BF2.exe` `0x4D2E90`)
+  loads it from there. Every server says `Levels/`, and the client goes by whatever it says.
+- **OpenBF2:** The client takes its own folder, `GSLevelDirectory`, which is `Levels/` (`BF2Engine.cpp`).
+- **Applies to:** Client; all platforms.
+- **Retail servers:** Nothing changes with them.
+- **Source:** `Code/BF2/Game/GameClient/GameClient.cpp`
+
+### An end of a round that cannot be unpacked ends no game
+
+- **Retail:** The block that a server sends at the end of a round holds a packed text. `EndOfRoundInfo::setFromDataBlock` (`BF2.exe`
+  `0x5C0DF0`) allocates as much as the block says, up to four gigabytes twice, and traps (`0x5C0ED3`) when the text cannot be unpacked. The
+  client is gone then, at the end of a round that it has played. Not reproduced with a retail client.
+- **OpenBF2:** A text that is longer than its block, or than zlib can make of it, leaves the block unread; one that cannot be unpacked is
+  empty. The round ends without its list.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** Their texts can be unpacked, so nothing changes with them.
+- **Source:** `Code/BF2/Game/EndOfRoundInfo.cpp`
+
+### A voice comes from the computer of its player
+
+- **Retail:** The voice server knows a player by the number of his voice session, which has 16 bits, and sends what he is to hear to the
+  address that the last packet with that number came from (`CVoipRouterInstance::HandleIncomingPacket`, `BF2VoipServer.dll`
+  `0x10009440`). Any other computer can say that number. The game server makes a string for the player's address before it tells the voice
+  server of him (`VoipServerConnection::UpdatePlayerRouting`, `bf2_w32ded.exe` `0x54AB80`), and leaves it empty.
+- **OpenBF2:** The game server tells the voice server in its own process from where each player plays (`VOIP::Homes`), and packets from another
+  address are dropped. A player beside the server, with a private address, is taken from any, for his voice may come another way than his game.
+  A voice server that runs by itself is told nothing and goes on as before.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Both of their connections come from the same address, so nothing changes for them.
+- **Source:** `Code/BF2/VoipServer/VoipRouter.cpp`, `Code/BF2/Game/GameServer/VoipServerConnection.cpp`; `Code/Tests/voip_router_frames.cpp`
+
+### A level without the file of its ground is flat
+
+- **Retail:** `Heightmap::loadHeightData` and `loadMaterialData` (Linux ia-32 server `0x837E2B0` and after it) open the file that the
+  script of a level names, and read from it without a look at whether it is there. A level that was copied under another name still
+  names the files of the first one: server and client end while they load it, without a word. Seen in this tree as a read of address 0
+  in `Heightmap::loadHeightData` at a change of map; not reproduced with a retail server.
+- **OpenBF2:** The ground is flat, or has material 0, and one line of `OpenBF2.log` names the file that is not there. What a file that is too
+  short does not hold is zero as well.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Physics/Heightmap.cpp`
+
+### A name from elsewhere is no command
+
+- **Retail:** The profile of a player is kept as scripts that the game runs when it starts, and the names in them are written as they came:
+  that of a server (`GeneralSettings::getSettingsScript`, `BF2.exe` `0x4B5AC0`), of a server's demos (`LocalProfileManager::saveCurrentProfile`,
+  `0x4A8A30`) and of its maps (`MapList::save`). A name with a quote loses its row; one with a line of its own is a command in the profile;
+  one that is longer than a line of the console loses all settings after it. The list of banned players is a script as well
+  (`BanList::storeBanList`), and the key hash in it is what the player says that it is. `GameServer::createPlayerWithValidName` accepts any
+  character in a name, that the scripts of a server then put into commands.
+- **OpenBF2:** Between quotes a name is one word of one line, at most 255 bytes (`scriptText`): a quote becomes an apostrophe and a control
+  character a space. A key has letters and digits, or it is none. A player's name has no control characters.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** What a server sends is as before. A player whose name has a control character sees a space there.
+- **Source:** `Code/BF2/Core/ScriptText.h`, `Code/BF2/Game/GeneralSettings.cpp`, `Code/BF2/Game/LocalProfileManagerSelection.cpp`,
+  `Code/BF2/Game/MapList.cpp`, `Code/BF2/Game/GameServer/BanList.cpp`, `Code/BF2/Game/GameServer/GameServer.cpp`; `Code/Tests/script_text.cpp`,
+  `Code/Tests/general_settings_runtime.cpp`

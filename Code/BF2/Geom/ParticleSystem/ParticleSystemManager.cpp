@@ -20,6 +20,7 @@
 #include "ParticleSwitches.h"                       // openbf2.effects.room, particleFast
 #include "CardParticles.h"                          // [CHOSEN, not recovered]
 #include "GroundColour.h"
+#include "EmissionInterval.h"     // [CHOSEN, not recovered]
 #include "../../Math/PortableX87.h"
 #include "../XpLightManager.h"
 #include "../StaticMesh.h"

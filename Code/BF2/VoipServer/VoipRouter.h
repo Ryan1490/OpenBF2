@@ -17,6 +17,17 @@
 
 namespace VOIP {
 
+// [CHOSEN, not recovered] Retail fix "A voice comes from the computer of its player" (docs/retail-fixes.md). The game server says from where each
+// player plays, by the number of his voice session, and a voice server in the same process looks here, in a thread of its own. One that runs
+// by itself is told nothing, and takes any address, as retail does. Addresses have the order of the network, 0 is none.
+class Homes
+{
+public:
+    static void tell(unsigned short sessionId, unsigned int address);
+    static void tellAll(const std::map<unsigned short, unsigned int>& all);     // these and no others
+    static bool mayComeFrom(unsigned short sessionId, unsigned int address);
+};
+
 class CVoipRouterInstance
 {
 public:

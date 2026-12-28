@@ -350,7 +350,7 @@ void psmType0Emit(void* self,float dt)
         if(!(frequency>0.001)){frequency=0.001;psmInstanceA<float>(self,0xF0)=psmInstanceA<float>(self,0xE8);}
         psmBursts(*lines,self);
     }
-    const float interval=static_cast<float>(1.0/frequency);
+    const float interval=psmEmissionInterval(frequency,psmInstanceA<float>(self,0xE8));     // [CHOSEN, not recovered] EmissionInterval.h
     if(psmInstanceA<unsigned char>(self,0x224))
     {psmInstanceA<Vec3>(self,0xC0)=psmInstanceA<Vec3>(self,0xB4);psmInstanceA<unsigned char>(self,0x224)=0;}
     if(psmDescriptor0<unsigned char>(descriptor,0x268))

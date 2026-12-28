@@ -367,6 +367,14 @@ bool GameClient::load()
     if (demoPlaybackActive(recorder) && recorder->playbackPlaying)
         return true;
 
+    // [CHOSEN, not recovered] Retail fix "A client puts the last map away before it loads the next one" (docs/retail-fixes.md).
+    // GameLogic::load refuses while a level is loaded, but only after everybody has been told below that a new one comes.
+    if (gameLogic->isLevelLoaded())
+    {
+        m_isRunning = false;
+        gameLogic->unload();
+    }
+
     if (squadManager)
         static_cast<ISquadManager*>(squadManager)->reAddDynamicSpawnGroups();     // +0x14
     else
@@ -376,7 +384,9 @@ bool GameClient::load()
             Debug(DEBUGTYPE_6, GAMECLIENT_FILE, 2083, "") << "Failed to init squadManager";
     }
 
-    std::string path(m_mapInfo.getLevelPath());     // : &mapInfo+0x1C
+    // [CHOSEN, not recovered] Retail fix "A client loads a map from its own folder of maps" (docs/retail-fixes.md). Retail takes the folder
+    // out of the server's block (m_mapInfo.getLevelPath(), &mapInfo+0x1C).
+    std::string path(settings->stringGet(std::string("GSLevelDirectory"), std::string("Levels/")));
     path += m_mapInfo.getMapName();                  // : &mapInfo+0x38
     std::string levelPath(path);
     levelPath += "/";
@@ -1978,7 +1988,8 @@ bool GameClient::createObject(unsigned int templateId, unsigned short networkabl
 }
 
 // Creates a networked kit and applies its unlock level. Ignores the creation index.
-// Requires successful creation of a Kit; the unlock update has no null or class check.
+// [CHOSEN, not recovered] Retail fix "A client looks at what an event of the server names" (docs/retail-fixes.md): retail writes the
+// unlock level into whatever object the template makes, or into nothing.
 // BF2.exe 0x004D4090.
 bool GameClient::createKit(unsigned int templateId, unsigned short networkableId,
                            unsigned int /*creationIndex - DEAD, see above*/, int unlockLevel,
@@ -1991,11 +2002,13 @@ bool GameClient::createKit(unsigned int templateId, unsigned short networkableId
         Debug(DEBUGTYPE_6, GAMECLIENT_FILE, 1620, "") << "Template id " << templateId << " not found";
         return false;
     }
+    if (objectTemplate->getClassID() != world::CID_KitTemplate)
+        return false;
     world::IObject* const object =
         createNetworkedObject(objectTemplate, networkableId, position, &rotation);
-    if (unlockLevel != -1)
+    if (object && unlockLevel != -1 && object->getTemplate()->getClassID() == world::CID_KitTemplate)
     {
-        world::Kit* const kit = static_cast<world::Kit*>(object);                  // unguarded
+        world::Kit* const kit = static_cast<world::Kit*>(object);
         kit->m_chosenUnlockLevel = unlockLevel;                                    // +0x18C
         kit->updateUnlockStatus();
     }
@@ -2028,6 +2041,23 @@ bool GameClient::destroyObject(unsigned short networkableId)
 {
     if (world::IObject* object = io::networkManager->getObject(networkableId))
     {
+        // [CHOSEN, not recovered] Retail fix "A client looks at what an event of the server names" (docs/retail-fixes.md): whoever still
+        // sits somewhere gets out first. Soldier::disableCachedObject ends the game for him.
+        world::ISoldier* const soldier = static_cast<world::ISoldier*>(object->queryInterface(world::IID_ISoldier));
+        if (soldier && soldier->getUsedVehicle())
+        {
+            world::IPlayer* const player = soldier->getOccupingPlayer();
+            if (player && player->getVehicle() && player->getVehicle() != object)
+                exitVehicleForPlayer(player, false);
+            world::IPlayerControlObject* const own =
+                static_cast<world::IPlayerControlObject*>(object->queryInterface(world::IID_IPlayerControlObject));
+            if (own && soldier->getUsedVehicle())
+                own->onExit();
+        }
+        // The same for a kit: whoever carries it puts it down, for Kit::updateUnlockStatus ends the game when somebody still has its parts.
+        world::IObject* const carrier = object->getTemplate()->getClassID() == world::CID_KitTemplate ? object->getParent() : 0;
+        if (carrier && carrier->queryInterface(world::IID_IItemContainerObject))
+            gameLogic->handleDrop(object, 0, carrier, true);
         game->destroyObject(object);
         world::objectManager->destroyObjects();
     }
@@ -2068,9 +2098,10 @@ bool GameClient::enterVehicleById(int playerId, unsigned short networkableId, bo
     if (!object)
         return false;
 
-    // Requires a free camera; records the entered object through a weak reference
-    // so the camera can follow it. No null guard is present.
-    static_cast<world::FreeCamera*>(player->getFreeCamera())->setTraceObject(object);
+    // Records the entered object through a weak reference so the camera can follow it. Retail has no null guard here.
+    // [CHOSEN, not recovered] Retail fix "A client looks at what an event of the server names" (docs/retail-fixes.md): he may have no camera.
+    if (player->getFreeCamera())
+        static_cast<world::FreeCamera*>(player->getFreeCamera())->setTraceObject(object);
 
     return game->enterVehicle(player, object, flag);   // client +0xA0 = this tree's +0xA4
 }
@@ -2093,9 +2124,10 @@ bool GameClient::enterVehicle(int playerId, unsigned short networkableId, bool f
     if (!object)
         return false;
 
-    // Requires a free camera; records the entered object through a weak reference
-    // so the camera can follow it. No null guard is present.
-    static_cast<world::FreeCamera*>(player->getFreeCamera())->setTraceObject(object);
+    // Records the entered object through a weak reference so the camera can follow it. Retail has no null guard here.
+    // [CHOSEN, not recovered] Retail fix "A client looks at what an event of the server names" (docs/retail-fixes.md): he may have no camera.
+    if (player->getFreeCamera())
+        static_cast<world::FreeCamera*>(player->getFreeCamera())->setTraceObject(object);
 
     return game->enterVehicle(player, object, flag);   // client +0xA0 = this tree's +0xA4
 }
@@ -2161,7 +2193,8 @@ bool GameClient::exitVehicleForPlayer(world::IPlayer* player, bool exitPlayerIns
         {
             disablePhysics(player->getVehicle(), false);
             resetPhysics(player->getVehicle(), false);
-            static_cast<world::FreeCamera*>(player->getFreeCamera())->setTraceObject(vehicle);
+            if (player->getFreeCamera())                // [CHOSEN, not recovered] the same retail fix as above
+                static_cast<world::FreeCamera*>(player->getFreeCamera())->setTraceObject(vehicle);
         }
     }
 
