@@ -656,6 +656,7 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
     world::IPlayer* const sender = world::playerManager->getPlayerFromId(senderId);
     bool useDefaultFilter = false;
     bool senderIsSoldier = false;
+    bool useDefaultFilterOfSeat = false;    // [CHOSEN, not recovered] he sits in the open
 
     if (!sender)
     {
@@ -674,7 +675,7 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
             {
                 filter = pco->getSoundFilter();
                 if (filter.empty())
-                    useDefaultFilter = true;
+                    useDefaultFilter = useDefaultFilterOfSeat = true;
             }
         }
 
@@ -724,7 +725,14 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
     // although the filter was just cleared for him. He now hears his own nearby take, like anyone
     // standing beside him. See docs/retail-fixes.md, "The local player hears his own voice
     // without the radio".
-    if (world::playerManager->getLocalHumanPlayer() && sender && senderIsSoldier)
+    // The same holds in the open: who sits in a boat, in a jeep or behind a mounted gun speaks to those beside him, and hears himself.
+    // Only a seat with a soundFilter is closed, and speaks over the radio.
+    world::IObject* speaker = senderIsSoldier ? sender->getVehicle() : 0;
+    if (sender && !speaker && useDefaultFilterOfSeat)
+        speaker = sender->getDefaultVehicle();
+    if (speaker && speaker->getTemplate()->getClassID() != world::CID_SoldierTemplate)
+        speaker = 0;
+    if (world::playerManager->getLocalHumanPlayer() && sender && speaker)
     {
         // [CHOSEN, not recovered] closedVehicleRadio: a listener sealed in a vehicle seat that has
         // a soundFilter gets the radio, not the voice of a soldier outside (VoiceMessages.h).
@@ -740,7 +748,7 @@ void Game::playbackRadioMessage(TargetChannel channel, ChannelMessageType type,
         }
         if (!listenerSealed && g_bfSound->engine()->getQualityLevel() != 2)
         {
-            world::IObject* const soldier = sender->getVehicle();
+            world::IObject* const soldier = speaker;
             Mat4 camera = Mat4::getIdentity();
             world::objectManager->getCameraInfo(&camera, 0, 0);
             const Vec3 cameraPosition = {camera.m[12], camera.m[13], camera.m[14]};

@@ -877,8 +877,9 @@ that read. Valid slots, loading order and the server are unchanged.
   sample at the clean one (`VoiceMessages_PlayerTriggered.con`: `grunt/filter/...` and
   `grunt/No_filter/...`), so a player who calls for orders or a medic hears his own voice over the
   radio. BF2142 does the same (client handler `0x0042e0c0`).
-- **OpenBF2:** A local sender on foot hears his own nearby take, as a player beside him does. In a
-  vehicle, or when there is no nearby take, the radio sample plays without a filter as before.
+- **OpenBF2:** A local sender hears his own nearby take, as a player beside him does, on foot and in any seat
+  without a `soundFilter`: in a boat, a jeep, behind a mounted gun. Those beside him hear him that way, too. In a
+  closed vehicle, or when there is no nearby take, the radio sample plays without a filter as before.
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Game/Main/Game.cpp`
 
