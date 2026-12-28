@@ -6,6 +6,7 @@
 
 namespace dice {
 namespace hfe {
+struct EffectLines;
 namespace world { class IObject; class IObjectTemplate; }
 
 namespace effects {
@@ -22,6 +23,10 @@ struct Tracer;
 struct Marked;
 const Tracer*           tracerOf(const std::string& round);         // the lines tracer. of it, 0: none; EffectStore.h
 const Marked*           markOf(const std::string& effect);          // fx.mark, 0: none
+struct Hides;
+const Hides*            hidesOf(const std::string& effect);         // fx.hides, 0: what its particles say
+const std::string*      insteadOfBoth(const std::string& round, const std::string& ground);     // the one that the mod has for the effects of a round and of the ground, 0: none
+const EffectLines*      linesOf(const std::string& source);         // the fx. lines of a source of particles, 0: none
 bool                    anyHeat();                                  // some effect goes by the heat of the barrel that it hangs on
 
 #if !DEDICATED

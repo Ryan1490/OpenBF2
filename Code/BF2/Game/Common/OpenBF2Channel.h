@@ -63,6 +63,7 @@ enum Capability
     CAP_COVER_POSE    = 1u << 26,  // MSG_COVER_POSE
     CAP_SIGHTS        = 1u << 28,  // nothing is sent for it: this side knows cameras, screens and visions (docs/screens.md, docs/visions.md)
     CAP_SUPPRESSION   = 1u << 8,   // MSG_SUPPRESSION
+    CAP_VEILS         = 1u << 18,  // the same of what explosions hide (openbf2.effects.hide)
     CAP_ROOM_SMOKE    = 1u << 21,  // nothing is sent for it: both sides work out the same smoke, and a server has the function on (openbf2.smoke.volume)
     CAP_FRIENDLY_BLASTS = 1u << 22,
     CAP_WHOLE_BLUR    = 1u << 23,

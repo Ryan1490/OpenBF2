@@ -129,6 +129,77 @@ void freely(const Walls& walls, std::vector<unsigned char>& texels)
     }
 }
 
+// Heaps in its outline, that no cloud of smoke is without: units of way that a place is nearer or farther. Whole numbers all along, by the cells of the world: every computer has the same.
+int scattered(int x, int y, int z)
+{
+    unsigned h = static_cast<unsigned>(x) * 0x8DA6B343u ^ static_cast<unsigned>(y) * 0xD8163841u ^ static_cast<unsigned>(z) * 0xCB1AB31Fu;
+    h ^= h >> 15; h *= 0x2C1B3C6Du; h ^= h >> 12; h *= 0x297A2D39u;
+    return static_cast<int>((h ^ h >> 15) & 1023u);
+}
+// K. Perlin's noise in 256ths, from about -200 to 200, `wide` sixteenths of a cell from one corner to the next.
+int noise(const int* cell, int wide, int which)
+{
+    int first[3], part[3], eased[3];
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        const int at = cell[axis] * 16 + 8 + which * 37;
+        first[axis] = at >= 0 ? at / wide : -((-at + wide - 1) / wide);
+        const int f = (at - first[axis] * wide) * 256 / wide;
+        part[axis] = f;
+        eased[axis] = (f * f * (768 - 2 * f)) >> 16;
+    }
+    int corner[8];
+    for (int k = 0; k < 8; ++k)
+    {
+        const int dx = k & 1, dy = k >> 1 & 1, dz = k >> 2;
+        const int a = part[0] - dx * 256, b = part[1] - dy * 256, c = part[2] - dz * 256, edge = scattered(first[0] + dx, first[1] + dy + which * 101, first[2] + dz) >> 6;
+        const int one = edge < 8 ? a : b, two = edge < 4 ? b : edge == 12 || edge == 14 ? a : c;
+        corner[k] = (edge & 1 ? -one : one) + (edge & 2 ? -two : two);
+    }
+    const auto between = [](int a, int b, int share) { return (a * (256 - share) + b * share) / 256; };
+    const int low = between(between(corner[0], corner[1], eased[0]), between(corner[2], corner[3], eased[0]), eased[1]);
+    const int top = between(between(corner[4], corner[5], eased[0]), between(corner[6], corner[7], eased[0]), eased[1]);
+    return between(low, top, eased[2]);
+}
+// Heaps of 3.5 m with smaller ones on them, and of 1.6 m with theirs: 3 m out of the outline or into it at the most.
+int heapsAt(const int* cell)
+{
+    const auto much = [](int sum) { return (std::min)((std::max)(sum * 9 / 5, -256), 256); };          // nearly as often far from the mean as beside it
+    return (much(noise(cell, 224, 1) + noise(cell, 112, 2) / 2 + noise(cell, 56, 3) / 4) * 78 + much(noise(cell, 104, 5) + noise(cell, 52, 6) / 2) * 42) / 256;
+}
+// The same for every second cell of the world, and between those: as smooth, and an eighth of the work.
+class Heaps
+{
+public:
+    explicit Heaps(const int* corner) : m_known(kWide * kTall * kWide, static_cast<short>(kUnknown))
+    {
+        for (int axis = 0; axis < 3; ++axis) m_first[axis] = half(corner[axis]);
+    }
+    int at(const int* cell)
+    {
+        int sum = 0;
+        for (int k = 0; k < 8; ++k) sum += point(half(cell[0] + (k & 1)), half(cell[1] + (k >> 1 & 1)), half(cell[2] + (k >> 2)));
+        return sum / 8;
+    }
+
+private:
+    enum { kWide = kAcross / 2 + 2, kTall = kHigh / 2 + 2, kUnknown = 0x7FFF };
+    static int half(int cell) { return cell >= 0 ? cell / 2 : -((1 - cell) / 2); }
+    int point(int x, int y, int z)
+    {
+        short& known = m_known[((z - m_first[2]) * kTall + (y - m_first[1])) * kWide + (x - m_first[0])];
+        if (known == kUnknown)
+        {
+            const int cell[3] = { 2 * x, 2 * y, 2 * z };
+            known = static_cast<short>(heapsAt(cell));
+        }
+        return known;
+    }
+
+    int                m_first[3];
+    std::vector<short> m_known;
+};
+
 // One of the 26 steps to a cell beside.
 struct Step
 {
@@ -254,7 +325,7 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
     m_from = making.from;
     m_texels.assign(kCells * kBytes, 0);
     for (std::size_t i = 0; i < m_texels.size(); i += kBytes) m_texels[i] = 255;
-    m_counts.assign(256, 0);
+    m_amounts.assign(1, 0.0f);
     const Span none = { { 255, 255, 255 }, { 0, 0, 0 } };
     m_spans.assign(256, none);
     m_reach = 0.0f;
@@ -266,21 +337,18 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
     Making                  blown = making;                     // no wind blows under a roof
     for (int over = first; over / kStepY % kHigh < kHigh - 1; over += kStepY)
         if (!walls.open(over, 1)) blown.windX = blown.windZ = 0.0f;
+    m_windX = blown.windX;
+    m_windZ = blown.windZ;
     const std::vector<Step> steps = stepsOf(blown);
     int                     longest = 0;
-    m_steep = 1.0f;
-    for (const Step& step : steps)
-    {
-        const int most = (std::max)(step.units, step.adrift);
-        longest = (std::max)(longest, most);
-        m_steep = (std::max)(m_steep, most / (kUnits * std::sqrt(static_cast<float>(step.x * step.x + step.y * step.y + step.z * step.z))));
-    }
+    for (const Step& step : steps) longest = (std::max)(longest, (std::max)(step.units, step.adrift));
     std::vector<unsigned short>    ways(kCells, kNone);
     std::vector<std::vector<int> > ring(longest + 1);           // the cells that are so far away, from the way that is being looked at on
     ways[first] = 0;
     ring[0].push_back(first);
     const float metres = kCell / kUnits;                        // of one unit
     unsigned    found = 0, waiting = 1, last = 0;
+    bool        open = false;                                   // it does get out
     std::vector<int> reached;
     for (unsigned way = 0; waiting; ++way)
     {
@@ -311,25 +379,34 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
             }
         }
         now.clear();
-        // A byte holds no more than so much.
-        if ((found >= wanted && way * metres > m_reach + kBeyond && m_reach > 0.0f) || (way + 1) * metres >= 254 * kWayStep)
+        // Four times as many cells as there is smoke: its edge is thin and wide. A byte holds no more than so much.
+        if ((found >= (making.room ? 1 : 4) * wanted && way * metres > 1.0f) || (way + 1) * metres >= 254 * kWayStep)
+        {
+            open = true;
             break;
-        if (found >= wanted && !(m_reach > 0.0f)) m_reach = way * metres;
+        }
     }
-    if (!(m_reach > 0.0f))                                      // a room that it does not get out of
-    {
-        m_reach = last * metres + kEdge;
-        m_full = (std::min)(static_cast<float>(wanted) / (std::max)(found, 1u), 2.0f);
-    }
+    float       known = (last + 1) * metres;
 
+    std::vector<unsigned> counts(256, 0);
+    const int corner[3] = { static_cast<int>(std::floor(m_low.x / kCell + 0.5f)), static_cast<int>(std::floor(m_low.y / kCell + 0.5f)), static_cast<int>(std::floor(m_low.z / kCell + 0.5f)) };
+    Heaps heaps(corner);
     for (const int cell : reached)
     {
-        const unsigned byte = (std::min)(static_cast<unsigned>(ways[cell] * metres / kWayStep + 0.5f), 254u);
+        const int here[3] = { cell % kAcross, cell / kStepY % kHigh, cell / kStepZ };
+        int       way = ways[cell];
+        if (!making.room)
+        {
+            // None at the source, all of them three metres from it.
+            const int of[3] = { corner[0] + here[0], corner[1] + here[1], corner[2] + here[2] };
+            way = (std::max)(way - heaps.at(of) * (std::min)(way, 120) / 120, 0);
+        }
+        const unsigned byte = (std::min)(static_cast<unsigned>(way * metres / kWayStep + 0.5f), 254u);
+        if (!open) known = (std::max)(known, (byte + 1) * kWayStep);
         m_texels[cell * kBytes] = static_cast<unsigned char>(byte);
         m_texels[cell * kBytes + 1] = 255;
-        ++m_counts[byte];
-        const int here[3] = { cell % kAcross, cell / kStepY % kHigh, cell / kStepZ };
-        Span&     span = m_spans[byte];
+        ++counts[byte];
+        Span& span = m_spans[byte];
         for (int axis = 0; axis < 3; ++axis)
         {
             span.low[axis] = static_cast<unsigned char>((std::min)(static_cast<int>(span.low[axis]), here[axis]));
@@ -337,14 +414,23 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
         }
     }
     for (int i = 1; i < 256; ++i)
-    {
-        m_counts[i] += m_counts[i - 1];
         for (int axis = 0; axis < 3; ++axis)
         {
             m_spans[i].low[axis] = (std::min)(m_spans[i].low[axis], m_spans[i - 1].low[axis]);
             m_spans[i].high[axis] = (std::max)(m_spans[i].high[axis], m_spans[i - 1].high[axis]);
         }
+    // How much of it there is with the front at each place; it stops where that is enough.
+    const int most = static_cast<int>((known + (open ? 0.0f : kEdge + 0.5f)) / kWayStep);
+    for (int at = 1; at <= most && m_amounts.back() < wanted; ++at)
+    {
+        const float front = at * kWayStep, edge = edgeOf(front);
+        double      sum = 0.0;
+        for (int byte = 0; byte < 255 && byte < at; ++byte) sum += counts[byte] * static_cast<double>(thickOf((at - byte) * kWayStep / edge));
+        m_amounts.push_back(static_cast<float>(sum));
     }
+    m_reach = (m_amounts.size() - 1) * kWayStep;
+    if (!open && m_amounts.back() < wanted)                     // a room that it does not get out of
+        m_full = (std::min)(static_cast<float>(wanted) / (std::max)(found, 1u), 2.0f);
     if (making.room)
         freely(walls, m_texels);
     // The sky: all of it where nothing is above, and from there on through doors and windows, less with each cell.
@@ -447,15 +533,16 @@ float freeAt(const Cells& cells, const Vec3& place)
 
 float Volume::frontAt(float share) const
 {
-    if (!made() || !(share > 0.0f))
+    if (!made() || !(share > 0.0f) || m_amounts.size() < 2)
         return 0.0f;
     if (share >= 1.0f)
         return m_reach;
-    const float cells = share * m_counts[(std::min)(static_cast<int>(m_reach / kWayStep), 254)];
-    int         byte = 0;
-    while (byte < 254 && m_counts[byte] < cells) ++byte;
-    const float before = byte ? static_cast<float>(m_counts[byte - 1]) : 0.0f, with = static_cast<float>(m_counts[byte]);
-    return (std::min)((byte - 1 + (with > before ? (cells - before) / (with - before) : 1.0f)) * kWayStep + 0.5f * kWayStep, m_reach);
+    const float       wanted = share * m_amounts.back();
+    const std::size_t after = std::upper_bound(m_amounts.begin(), m_amounts.end(), wanted) - m_amounts.begin();
+    if (after >= m_amounts.size())
+        return m_reach;
+    const float before = m_amounts[after - 1], with = m_amounts[after];
+    return (after - 1 + (with > before ? (wanted - before) / (with - before) : 1.0f)) * kWayStep;
 }
 
 void Volume::box(float way, Vec3& low, Vec3& high) const
@@ -487,7 +574,7 @@ float leftByHoles(const Vec3& place, const Moment& now)
 
 float thickAt(const Cells& cells, const Vec3& place, const Moment& now)
 {
-    if (!cells.texels || !(now.front > 0.0f) || !(now.thick > 0.0f))
+    if (!cells.texels || !(now.front > 0.0f) || !(now.thick > 0.0f) || !(now.lasts > 0.0f))
         return 0.0f;
     const float x = (place.x - cells.low.x) / kCell - 0.5f, y = (place.y - cells.low.y) / kCell - 0.5f, z = (place.z - cells.low.z) / kCell - 0.5f;
     if (!(x >= 0.0f && y >= 0.0f && z >= 0.0f && x < kAcross - 1 && y < kHigh - 1 && z < kAcross - 1))
@@ -505,8 +592,8 @@ float thickAt(const Cells& cells, const Vec3& place, const Moment& now)
     const float open = smooth(0.35f, 0.65f, gets / 255.0f);
     if (!(open > 0.0f))
         return 0.0f;
-    const float edge = edgeOf(now.front);
-    const float thick = smooth(0.0f, 1.0f, (now.front - way * kWayStep) / edge) * open * now.thick * cells.full;
+    const float share = (std::min)((now.front - way * kWayStep) / edgeOf(now.front), 1.0f);
+    const float thick = thickOf(torn(share, now.lasts)) * now.lasts * open * now.thick * cells.full;
     return thick > 0.0f && now.holeCount ? thick * leftByHoles(place, now) : thick;
 }
 
@@ -545,7 +632,15 @@ float between(const Cells& cells, const Vec3& from, const Vec3& to, const Moment
     return sum * length / parts;
 }
 
-float edgeOf(float front) { return (std::min)(kEdge, 0.5f * front + 0.1f); }
+float edgeOf(float front) { return (std::min)(kEdge, 0.55f * front + 0.15f); }
+
+// The mean of SmokeThick() in openbf2_smokelook.fxh over all its noise, within three hundredths at every share (docs/smoke-volume.md, "What is drawn and what hides").
+float thickOf(float share)
+{
+    if (!(share > 0.0f)) return 0.0f;
+    const float twice = (std::min)(share, 1.0f) * (std::min)(share, 1.0f);
+    return twice * twice;
+}
 
 float leftOf(float metres, float clear) { return std::exp(-3.0f * metres / (std::max)(clear, 0.1f)); }
 

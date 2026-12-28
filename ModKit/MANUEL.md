@@ -181,22 +181,30 @@ ObjectTemplate.smoke.growTime 4
 ObjectTemplate.smoke.duration 18
 ObjectTemplate.smoke.fadeTime 8
 ObjectTemplate.smoke.volume 400
-ObjectTemplate.smoke.blocks names/laser/lock
-ObjectTemplate.smoke.insteadOf e_mon_ancienne_fumee
+ObjectTemplate.smoke.clear 3.5
+ObjectTemplate.smoke.hides 10/40
+ObjectTemplate.smoke.blockLaserTarget 1
 ```
 
 | Ligne | Ce qu'elle fait |
 |---|---|
 | `smoke.volume 400` | 400 m³ de fumée. Dehors, un dôme de 6 m de rayon ; dans une petite pièce, elle est pleine et la fumée sort par la porte |
-| `smoke.clear 2.5` | À quelle distance on voit dedans, en mètres |
-| `smoke.heat -0.3` | De -1, froide : au ras du sol et dans l'escalier, à 1, chaude : sous le plafond |
+| `smoke.clear 3.5` | À quelle distance on voit au cœur, en mètres : au-delà, il ne reste qu'un vingtième. On y distingue quelqu'un à 3 m environ |
+| `smoke.heat -0.1` | De -1, froide : au ras du sol et dans l'escalier, à 1, chaude : sous le plafond |
 | `smoke.color 0.8/0.8/0.8` | Sa couleur en pleine lumière |
-| `smoke.blocks names/laser/lock/heat` | Ce qu'elle arrête en plus des yeux : noms des ennemis, laser, verrouillage, vision thermique. `none` : rien |
+| `smoke.hides 10/40` | En pour cent, ce qui reste visible derrière : en dessous de 10, caché ; en dessous de 40, une silhouette |
+| `smoke.blockNames 1`, `smoke.blockNametags 0` | Elle masque les noms des ennemis, ceux des alliés |
+| `smoke.blockLaserTarget 1`, `smoke.blockHeatTarget 1` | Elle arrête le laser et les missiles qu'il guide, ceux qui cherchent la chaleur |
+| `smoke.blockThermal 1` | Même une vision thermique ne voit pas au travers |
+| `smoke.blockSpotted`, `blockUAV`, `blockScan`, `blockRadar` | Marques des ennemis repérés, drone, balayage, radar : acceptées, sans effet pour l'instant |
 | `smoke.holeBlast 4`, `smoke.holeShot 0.4` | Secondes pendant lesquelles un trou d'explosion ou de balle reste ouvert |
-| `smoke.gas 1` | Un gaz : il n'agit que là où il est |
-| `smoke.insteadOf e_fumee` | L'effet d'origine qu'elle remplace à l'écran ; ses sons restent |
+| `smoke.gas 1` | Un gaz : il n'agit que là où il est. `smoke.gasBlur 4` et `smoke.gasHold 2` : secondes de vue brouillée ; `smoke.gasDamage 2` : points de vie par seconde |
 
 Pour l'essayer dans une partie locale : `openbf2.smoke.play mon_fumigene_Projectile 12` la pose 12 m devant toi. Les murs qui comptent sont ceux de la collision des bâtiments, celle des balles ; ce qui bouge, comme un véhicule, ne l'arrête pas.
+
+L'ancien effet de fumée du projectile continue à se jouer : retire-le toi-même (`rem ObjectTemplate.addTemplate e_mon_ancienne_fumee`), sinon tu verras les deux.
+
+**Les explosions cachent aussi.** `openbf2.effects.hide 1` dans `openbf2.con` : la poussière d'une explosion cache aux bots celui qui est derrière, et son nom aux joueurs, autant et aussi longtemps que ses particules. Pour un effet précis, sous son `EffectBundle` : `ObjectTemplate.fx.hides 0` (jamais), `1.5` (une fois et demie plus) ou `12/3/4` (une boule de 12 m, trois secondes, puis quatre pour disparaître).
 
 ## Les menus
 

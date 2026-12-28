@@ -75,6 +75,22 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
     }
     else if (what == "scale")
         m_scales[lower(thing)] = value(words, 0, 1.0f);
+    else if (what == "hides")
+    {
+        std::vector<double> how;
+        if (!numbers(words[0], how) || (how.size() != 1 && how.size() != 3) || !(how[0] >= 0.0) || how[0] > 200.0)
+        {
+            complaint = "0, how many times as much as its particles say, or metres/seconds/seconds";
+            return false;
+        }
+        Hides hides = { how.size() == 3 ? Hides::Ball : how[0] > 0.0 ? Hides::Times : Hides::Never, static_cast<float>(how[0]), static_cast<float>(how[0]), 0.0f, 0.0f };
+        if (how.size() == 3)
+        {
+            hides.thick = static_cast<float>(how[1] > 0.1 ? how[1] : 0.1);
+            hides.thins = static_cast<float>(how[2] > 0.1 ? how[2] : 0.1);
+        }
+        m_hides[lower(thing)] = hides;
+    }
     else if (what == "heat")
     {
         Habits& habits = m_habits[lower(thing)];
@@ -239,6 +255,7 @@ void Store::forget(const std::string& thing)
 {
     m_scales.erase(lower(thing));
     m_marks.erase(lower(thing));
+    m_hides.erase(lower(thing));
     m_tracers.erase(lower(thing));
     if (m_habits.erase(lower(thing)))
         ++m_version;
@@ -273,6 +290,12 @@ const Marked* Store::mark(const std::string& effect) const
     return one == m_marks.end() ? 0 : &one->second;
 }
 
+const Hides* Store::hides(const std::string& effect) const
+{
+    const std::map<std::string, Hides>::const_iterator one = m_hides.empty() ? m_hides.end() : m_hides.find(lower(effect));
+    return one == m_hides.end() ? 0 : &one->second;
+}
+
 const Tracer* Store::tracer(const std::string& round) const
 {
     const std::map<std::string, Tracer>::const_iterator one = m_tracers.empty() ? m_tracers.end() : m_tracers.find(lower(round));
@@ -291,6 +314,7 @@ void Store::clear()
     m_scales.clear();
     m_habits.clear();
     m_marks.clear();
+    m_hides.clear();
     m_tracers.clear();
     m_carried = m_heat = m_pairs = false;
     m_everyBarrel = Habits();

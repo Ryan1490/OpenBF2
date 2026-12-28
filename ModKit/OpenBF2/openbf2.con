@@ -75,6 +75,8 @@ openbf2.feel.suppression 1
 rem ---- Effects
 rem the lines ObjectTemplate.fx... of its effects count, and one effect can stand in for another: openbf2.effects.replace
 openbf2.effects.lines 1
+rem the dust of an explosion hides who is behind it from bots, and his name from players, as much as its particles say; ObjectTemplate.fx.hides of an effect says it otherwise
+openbf2.effects.hide 1
 rem smoke of a round (ObjectTemplate.smoke...) fills the room it is in, stops at the walls and hides the same from everybody, bots as well
 openbf2.smoke.volume 1
 

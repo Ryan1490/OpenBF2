@@ -181,22 +181,30 @@ ObjectTemplate.smoke.growTime 4
 ObjectTemplate.smoke.duration 18
 ObjectTemplate.smoke.fadeTime 8
 ObjectTemplate.smoke.volume 400
-ObjectTemplate.smoke.blocks names/laser/lock
-ObjectTemplate.smoke.insteadOf e_my_old_smoke
+ObjectTemplate.smoke.clear 3.5
+ObjectTemplate.smoke.hides 10/40
+ObjectTemplate.smoke.blockLaserTarget 1
 ```
 
 | Line | What it does |
 |---|---|
 | `smoke.volume 400` | 400 cubic metres of smoke. In the open a dome of 6 m; a small room is full of it, and it leaves by the door |
-| `smoke.clear 2.5` | How far one sees into it, in metres |
-| `smoke.heat -0.3` | From -1, cold: along the floor and down the stairs, to 1, hot: under the ceiling |
+| `smoke.clear 3.5` | How far one sees into its heart, in metres: a twentieth is left at that distance. One makes out somebody at some 3 m |
+| `smoke.heat -0.1` | From -1, cold: along the floor and down the stairs, to 1, hot: under the ceiling |
 | `smoke.color 0.8/0.8/0.8` | Its colour in full light |
-| `smoke.blocks names/laser/lock/heat` | What it stops besides eyes: names of enemies, the laser, the lock of a missile, thermal sights. `none`: nothing |
+| `smoke.hides 10/40` | Percent that is left of what is behind it: under 10 hidden, under 40 an outline |
+| `smoke.blockNames 1`, `smoke.blockNametags 0` | It hides the names of enemies, those of one's own side |
+| `smoke.blockLaserTarget 1`, `smoke.blockHeatTarget 1` | It stops a laser and what is guided by one, missiles that seek heat |
+| `smoke.blockThermal 1` | Not even thermal sights see through it |
+| `smoke.blockSpotted`, `blockUAV`, `blockScan`, `blockRadar` | Marks of spotted enemies, drone, satellite, radar: read, without effect so far |
 | `smoke.holeBlast 4`, `smoke.holeShot 0.4` | Seconds that a hole of an explosion or of a round stays open |
-| `smoke.gas 1` | Gas: it works only where it is |
-| `smoke.insteadOf e_smoke` | The effect of the original that it takes the place of on the screen; its sounds stay |
+| `smoke.gas 1` | Gas: it works only where it is. `smoke.gasBlur 4` and `smoke.gasHold 2`: seconds of blurred sight; `smoke.gasDamage 2`: health a second |
 
 To try it in a match of this computer: `openbf2.smoke.play my_smoke_Projectile 12` puts it 12 m ahead of you. The walls that count are those of the collision of buildings, the one for rounds; what moves, such as a vehicle, does not stop it.
+
+The old smoke effect of the round plays on: take it out yourself (`rem ObjectTemplate.addTemplate e_my_old_smoke`), or you see both.
+
+**Explosions hide as well.** `openbf2.effects.hide 1` in `openbf2.con`: the dust of an explosion hides who is behind it from bots, and his name from players, as much and as long as its particles do. For one effect, under its `EffectBundle`: `ObjectTemplate.fx.hides 0` (never), `1.5` (half as much again) or `12/3/4` (a ball of 12 m, three seconds, gone after four more).
 
 ## The menus
 

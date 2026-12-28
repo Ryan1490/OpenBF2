@@ -1,5 +1,6 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
 #include "../../../Effects/EffectEngine.h"            // [CHOSEN, not recovered] docs/effects.md
+#include "../../../Effects/EffectVeils.h"             // the same, "What hides"
 #include "../SmokeClouds.h"                             // [CHOSEN, not recovered] docs/smoke-volume.md
 #include "../GenericProjectileTemplate.h"
 #include "../../../../Platform/NumericPolicyCheck.h"
@@ -700,6 +701,7 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
     // detonates long after sticking never had one. A stuck projectile (attached to a host, or its
     // physics switched off by the sticky component) keeps its impact: it has not moved since.
     const bool stuck = projectile->getParent() != 0 || (node && !node->getEnabled());
+    effects::Explodes explodes = { 0, position, normal, false, explosionMaterial, collisionType, position, normal };     // [CHOSEN, not recovered] docs/effects.md, "What hides"
     // NaN depth passes the effect gate.
     if (m_template->getUseMMOnEndEffect() &&
         (stuck || tick + 10 >= static_cast<unsigned int>(WorldPref::getTickCount())) &&
@@ -742,6 +744,9 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
                             impactPosition, impactNormal, impactDirection,
                             projectile, source, asProjectile,
                             face, effectRotation, true);
+        explodes.onGround = true;
+        explodes.groundAt = impactPosition;
+        explodes.groundUp = impactNormal;
     }
 
 #if !DEDICATED
@@ -798,6 +803,12 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
     const effects::Explosion explosion(projectile, effects::Explosion::Own);   // [CHOSEN, not recovered] docs/effects.md
 #endif
     playDetonationEffect(endEffect, position, effectDirection,effectPlayer,effectTeam);
+    if (hasExplosion() && effects::veils())                 // [CHOSEN, not recovered] docs/effects.md, "What hides"
+    {
+        explodes.own = endEffect;
+        explodes.up = effectDirection;
+        effects::veilOf(explodes);
+    }
 }
 
 // Counts down arming and poll timers, then checks tracked-target distance before nearby candidates.

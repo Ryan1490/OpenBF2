@@ -9,10 +9,11 @@ const unsigned int kSmokeViewsEvent = 54;              // SmokeViewsAsk
 
 const unsigned int kSmokeBlocksEvent = 55;             // SmokeBlocksAsk
 
-struct SmokeBlocksAsk                                   // of the names over the heads of enemies
+struct SmokeBlocksAsk                                   // of the names over the heads of players
 {
     const float* from;
     const float* to;
+    bool         friendly;                              // one of his own
     bool         blocks;                                // comes back
 };
 
@@ -33,15 +34,14 @@ struct SmokeView
     float                low[3];                        // the corner of the first cell
     float                front, edge;                   // metres of way
     float                thick;                         // more than 1 in a small closed room
+    float                lasts;                         // 1; on its way to 0 while it thins out
     float                clear;                         // metres that one sees into it
     float                colour[3];
     float                age;                           // seconds
     float                from[3], reach;                // where it comes out; metres of way when all of it is out
-    float                boxLow[3], boxHigh[3];         // nothing of it is outside, 1.5 m of billows included
-    float                steep;                         // metres of way to a metre, at the most
-    const unsigned char* light;                         // SmokeLight.h: what gets there of the sun and of the sky
-    unsigned             lightNumber;                   // another number, another light
-    int                  lightAcross, lightHigh;
+    float                boxLow[3], boxHigh[3];         // nothing of it is outside now, what rolls out of its cells included
+    float                allLow[3], allHigh[3];         // the same when all of it is out
+    float                wind[2];                       // metres a second along x and z, in the open
     int                  holes;
     SmokeHoleView        hole[Holes];
 };

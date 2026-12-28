@@ -272,7 +272,7 @@ private:
 class Order : public ConsoleObjectBaseImpl
 {
 public:
-    enum What { Replace, Load, Play, Stop, Barrel, Smoke, SmokeLog };
+    enum What { Replace, Load, Play, Stop, Barrel, Smoke, SmokeLog, SmokeWatch };
     Order(What what, const char* name, int least, int most) : m_what(what)
     {
         m_objectName = "openbf2";
@@ -299,6 +299,8 @@ public:
         m_answer.clear();
         if (m_what == SmokeLog)
             world::smoke::log(*m_args[0] != "0");
+        else if (m_what == SmokeWatch)
+            world::smoke::watch(*m_args[0] != "0");
         else if (m_what == Replace)
         {
             std::string complaint;
@@ -437,6 +439,9 @@ const Habits* habits(const std::string& weapon) { return functions::on(functions
 const Tracer* tracerOf(const std::string& round) { return functions::on(functions::EffectsLines) ? store().tracer(round) : 0; }
 bool          anyHeat() { return functions::on(functions::EffectsLines) && store().anyHeat(); }
 const Marked* markOf(const std::string& effect) { return functions::on(functions::EffectsLines) ? store().mark(effect) : 0; }
+const Hides*  hidesOf(const std::string& effect) { return functions::on(functions::EffectsLines) ? store().hides(effect) : 0; }
+const EffectLines* linesOf(const std::string& source) { return functions::on(functions::EffectsLines) ? store().lines(source) : 0; }
+const std::string* insteadOfBoth(const std::string& round, const std::string& ground) { return functions::on(functions::EffectsLines) && store().anyPair() ? store().insteadOfBoth(round, ground) : 0; }
 unsigned      habitsVersion() { return store().version() * 2u + (functions::on(functions::EffectsLines) ? 1u : 0u); }
 float       scaleOf(const std::string& effect) { return functions::on(functions::EffectsLines) ? store().scale(effect) : 1.0f; }
 
@@ -518,6 +523,7 @@ ConsoleObjectList& consoleObjects()
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Play, "effects.play", 1, 4)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Stop, "effects.stop", 0, 0)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Smoke, "smoke.play", 1, 2)));
+        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::SmokeWatch, "smoke.watch", 1, 1)));
 #endif
         for (const std::unique_ptr<ConsoleObject>& one : made)
             list.push_back(one.get());

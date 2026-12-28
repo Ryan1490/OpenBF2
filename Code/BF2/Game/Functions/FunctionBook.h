@@ -64,6 +64,7 @@ namespace functions {
     ONE(ImagePresets, "image.presets", 0, 1, true, "what OpenBF2 adds to the picture is set by what the computer can do, for a player who has chosen nothing") \
     ONE(AudioMix, "audio.mix", 0, 1, true, "local sound mix, cover, ambience and volumes for radio reports on a compatible server") \
     ONE(EffectsLines, "effects.lines", 0, 1, true, "the lines ObjectTemplate.fx... of its effects count, and one effect can stand in for another: openbf2.effects.replace") \
+    ONE(EffectsHide, "effects.hide", 0, 1, true, "the dust of an explosion hides who is behind it from bots, and his name from players, as much as its particles say; ObjectTemplate.fx.hides of an effect says it otherwise") \
     ONE(SmokeVolume, "smoke.volume", 0, 1, true, "smoke of a round (ObjectTemplate.smoke...) fills the room it is in, stops at the walls and hides the same from everybody, bots as well") \
     ONE(ImageGrass, "image.grass", 0, 1, true, "the grass of a level grows here and there, and not in the rows of the original game") \
     ONE(AnimationBodyStride, "animation.bodyStride", 0, 1, true, "use the movement clips and speeds of the mod for the legs in first person")

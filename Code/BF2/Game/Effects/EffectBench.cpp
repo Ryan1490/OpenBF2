@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See EffectBench.h.
 #include "EffectBench.h"
 #include "EffectEngine.h"
+#include "EffectVeils.h"
 
 #include "../../Core/Ids.h"
 #include "../../Core/WeakPtr.h"
@@ -120,6 +121,8 @@ bool begin()
         static_cast<world::EffectBundle*>(object)->overRideTimeToLive(true);    // a fire hangs on something in a match; alone it would go out after half a second
     object->init();
     object->handleMessage(static_cast<world::TemplateMessage>(0), 0, false);
+    const Explodes hides = { made, at, Vec3{ 0.0f, 1.0f, 0.0f }, false, 0, 0, at, Vec3{ 0.0f, 1.0f, 0.0f } };
+    if (veils() && bench.trial.speed <= 0.0f) veilOf(hides);
     bench.object = object->getWeakPtr();
     bench.from = at;
     bench.way = ahead;

@@ -30,7 +30,7 @@ static_assert(sizeof(SuppressionMessage) == 20, "SuppressionMessage is a 20-byte
 
 namespace {
 
-const unsigned int kOurCapabilities = CAP_FUNCTIONAL | CAP_HANDLING | CAP_COVER_POSE | CAP_SIGHTS | CAP_SHAKE | CAP_STUN | CAP_HITS | CAP_SUPPRESSION | CAP_ROOM_SMOKE;
+const unsigned int kOurCapabilities = CAP_FUNCTIONAL | CAP_HANDLING | CAP_COVER_POSE | CAP_SIGHTS | CAP_SHAKE | CAP_STUN | CAP_HITS | CAP_SUPPRESSION | CAP_ROOM_SMOKE | CAP_VEILS;
 
 // Reads a handshake from a received 52-byte event buffer. False for a foreign layout.
 bool readHandshake(const void* payload, Handshake& out)
@@ -193,7 +193,8 @@ unsigned int serverClientCapabilities(int connectionId)
 unsigned int serverCapabilities()
 {
     static const struct { functions::Id function; Capability bit; } kFelt[] = {
-        { functions::FeelShake, CAP_SHAKE }, { functions::FeelStun, CAP_STUN }, { functions::FeelHits, CAP_HITS }, { functions::FeelSuppression, CAP_SUPPRESSION }, { functions::SmokeVolume, CAP_ROOM_SMOKE } };
+        { functions::FeelShake, CAP_SHAKE }, { functions::FeelStun, CAP_STUN }, { functions::FeelHits, CAP_HITS }, { functions::FeelSuppression, CAP_SUPPRESSION }, { functions::SmokeVolume, CAP_ROOM_SMOKE },
+        { functions::EffectsHide, CAP_VEILS } };
     unsigned int all = kOurCapabilities;
     if (feel::friendlyBlasts())
         all |= CAP_FRIENDLY_BLASTS;

@@ -369,10 +369,14 @@ void NametagManager::projectOntoView(Vec4& position, dx9rend::IRenderView* view)
 // The camera is used with no null test (0x1012CBA5), unlike findCrosshairTarget / isInViewCone.
 // The eye point is copied out of the camera matrix before the target is asked for its position.
 
-// [CHOSEN, not recovered] docs/smoke-volume.md. Smoke that stops names (ObjectTemplate.smoke.blocks) lies between.
-static bool smokeHides(const Vec3& from, const Vec3& to)
+// [CHOSEN, not recovered] docs/smoke-volume.md. Smoke that stops names (ObjectTemplate.smoke.blockNames, of his own side blockNametags) lies between.
+static bool smokeHides(world::IPlayer& local, world::IPlayer& player, world::IObject& vehicle)
 {
-    SmokeBlocksAsk ask = { &from.x, &to.x, false };
+    if (!local.getCamera())
+        return false;
+    const Mat4&    eye = local.getCamera()->getTransformation(0.0f);
+    const Vec3     from = { eye.m[12], eye.m[13], eye.m[14] }, to = vehicle.getAbsolutePosition();
+    SmokeBlocksAsk ask = { &from.x, &to.x, local.getTeam() == player.getTeam(), false };
     eventManager->postEvent(static_cast<EventCategory>(11), kSmokeBlocksEvent, &ask, 0.0f);
     return ask.blocks;
 }
@@ -410,7 +414,7 @@ bool NametagManager::isLineOfSightClear(world::IObject* target)
     const bool hit = reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(
         hitObject, hitPoint, hitNormal, hitPart, from, direction, &predicator,
         true, true, true, true, 0u);                                         // +0x68
-    return !hit && !smokeHides(from, to);                                    // [CHOSEN, not recovered] docs/smoke-volume.md
+    return !hit;
 }
 
 
@@ -663,8 +667,6 @@ world::IObject* NametagManager::findCrosshairTarget(float maxDistance)
     const bool hit = reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(
         hitObject, hitPoint, hitNormal, hitPart, *reinterpret_cast<const Vec3*>(&eye.m[12]),
         direction, &predicator, true, true, true, true, 0u);                 // +0x68
-    if (hit && smokeHides(*reinterpret_cast<const Vec3*>(&eye.m[12]), hitPoint))  // [CHOSEN, not recovered] docs/smoke-volume.md
-        return 0;
     return hit ? hitObject : 0;                                              // neg / sbb / and
 }
 
@@ -948,15 +950,16 @@ bool NametagManager::isEnemyInSight(NametagItem* item)
     // [CHOSEN, not recovered] docs/weather.md: no name shows in a fog that hides who has it.
     if (weatherfx::active() && vehicle && !weatherfx::findable(vehicle->getAbsolutePosition()))
         return false;
+    world::IPlayer* const viewer = localHumanPlayer();
     if (m_targetRoot == rootParent(vehicle))
-        return true;
+        return !viewer || !vehicle || !smokeHides(*viewer, *player, *vehicle);       // [CHOSEN, not recovered] docs/smoke-volume.md
 
     if (m_time - item->m_lastSightCheckTime > 0.5)                          // dbl_1020D7D0
     {
         item->m_lastSightCheckTime = m_time;
         if (isInViewCone(player->getVehicle(), s_enemyDotLimit))
         {
-            item->m_inSight = isLineOfSightClear(vehicle);
+            item->m_inSight = isLineOfSightClear(vehicle) && !(viewer && smokeHides(*viewer, *player, *vehicle));
             return item->m_inSight;
         }
         item->m_inSight = false;

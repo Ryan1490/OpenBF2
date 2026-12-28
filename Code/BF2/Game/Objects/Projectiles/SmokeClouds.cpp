@@ -3,30 +3,24 @@
 #include "SmokeClouds.h"
 
 #include <algorithm>
-#include <cctype>
 #include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <future>
 #include <memory>
-#include <set>
-#include <sstream>
 #include <vector>
 
 #include "../IObject.h"
 #include "../IObjectTemplate.h"
 #include "../../Functions/FunctionEngine.h"
 #include "../../Functions/ModLog.h"
-#include "../Fx/EffectBundleTemplate.h"
-#include "../Fx/ParticleSystemTemplates.h"
+#include "../../Effects/EffectVeils.h"
 #include "../../../Core/Ids.h"
 #include "../IPlayer.h"
 #include "../IPlayerControlObjectTemplate.h"
+#include "../../../Scene/Object/ObjectManager.h"
 #include "../../../Scene/Object/PlayerManager.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
-#include "../../../Geom/ParticleSystem/ParticleSystemManager.h"
-#include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
-#include "../../Smoke/SmokeLight.h"
 #include "../../Weather/WeatherEngine.h"
 #include "../../Smoke/SmokeWalls.h"
 #include "../../IEventListener.h"
@@ -35,6 +29,7 @@
 #include "../../../AI/AIInterface/AutoControllerTemplate.h"     // autoControllerLog
 #include "../../../Core/EventManager.h"
 #include "../../../Core/System.h"
+#include "../../../Math/Mat4.h"
 #include "../../../Math/Vec3.h"
 #include "../../../RendMisc/SmokeViews.h"
 
@@ -46,7 +41,7 @@ namespace smoke {
 namespace {
 
 typedef std::chrono::steady_clock Clock;
-bool s_log = false;                 // openbf2.smoke.log
+bool s_log = false, s_watch = false;        // openbf2.smoke.log, openbf2.smoke.watch
 
 // Its room, worked out beside the game: some hundredths of a second, once.
 struct Room
@@ -62,21 +57,6 @@ struct Room
     Room() : faces(0), walls(0.0f), took(0.0f), told(false) {}
     bool ready() const { return !work.valid() || work.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }
 };
-
-#if !DEDICATED
-// Its light, worked out beside the game too, whenever the smoke has changed enough to be seen.
-struct Lit
-{
-    std::shared_ptr<Room>      room;
-    std::vector<unsigned char> shown, coming;
-    unsigned                   number = 0;      // of the light that is shown; 0: there is none yet
-    Moment                     moment;          // of the one that was asked for last
-    std::vector<Hole>          holes;
-    float                      opened = 0.0f;   // how much of it is holes
-    Vec3                       sun = { 0.0f, 0.0f, 0.0f };
-    std::future<void>          work;            // the last one, so that it is waited for before the others go
-};
-#endif
 
 struct Opened                       // a hole
 {
@@ -98,9 +78,6 @@ struct Cloud
     double   began;                 // when smoke began to fill the room; below 0: not yet
     unsigned number;
     std::shared_ptr<Room> room;
-#if !DEDICATED
-    std::shared_ptr<Lit>  lit;
-#endif
     std::vector<Opened>   holes;
     // As it is at the moment `known` of the world: bots ask some thousand times a second.
     double                known;
@@ -271,7 +248,8 @@ Moment momentOf(const Cloud& cloud, double now, std::vector<Hole>& holes)
     const float     out = static_cast<float>(now - cloud.began), share = s.growTime > 0.0f ? (std::min)(out / s.growTime, 1.0f) : 1.0f;
     moment.front = cloud.room->volume.frontAt(share * std::sqrt(share));        // the ball of before grew by the root of the time
     const float thinning = out - s.duration;
-    moment.thick = thinning <= 0.0f ? s.density : thinning < s.fadeTime ? s.density * (1.0f - thinning / s.fadeTime) : 0.0f;
+    moment.thick = s.density;
+    moment.lasts = thinning <= 0.0f ? 1.0f : thinning < s.fadeTime ? 1.0f - thinning / s.fadeTime : 0.0f;
     for (const Opened& one : cloud.holes)
     {
         const float since = static_cast<float>(now - one.when);
@@ -319,33 +297,22 @@ bool crosses(const Vec3& from, const Vec3& to, const Vec3& low, const Vec3& high
     return true;
 }
 
-// Metres of smoke, five of which hide.
-float metresOf(Cloud& cloud, const Vec3& from, const Vec3& to, double now)
+void add(Depth& depth, Cloud& cloud, const Vec3& from, const Vec3& to, double now)
 {
+    const Settings& s = cloud.settings;
     if (fills(cloud))
     {
         const Moment& moment = nowOf(cloud, now);
-        if (!crosses(from, to, cloud.low, cloud.high))
-            return 0.0f;
-        return smoke::between(cloud.room->volume.cells(), from, to, moment, 2.0f * kCell) * kClearMetres / cloud.settings.clear;
+        if (crosses(from, to, cloud.low, cloud.high))
+            depth.add(3.0f * smoke::between(cloud.room->volume.cells(), from, to, moment, 2.0f * kCell) / s.clear, depthOf(s.hidden), depthOf(s.outline));
+        return;
     }
     if (cloud.room || fillsRooms())
-        return 0.0f;                                    // not out yet
+        return;                                         // not out yet
     const float age = static_cast<float>(now - cloud.launched);
-    return densityAt(cloud.settings, age) * smokeBetween(from.x, from.y, from.z, to.x, to.y, to.z, cloud.at.x, cloud.at.y, cloud.at.z, radiusAt(cloud.settings, age));
+    depth.add(3.0f * densityAt(s, age) * smokeBetween(from.x, from.y, from.z, to.x, to.y, to.z, cloud.at.x, cloud.at.y, cloud.at.z, radiusAt(s, age)) / kClearMetres, 3.0f, 3.0f);
 }
 
-std::string lower(std::string word)
-{
-    for (char& c : word) c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
-    return word;
-}
-
-std::set<std::string>& stoodFor()
-{
-    static std::set<std::string>* const all = new std::set<std::string>;
-    return *all;
-}
 bool s_drawn = false;               // the renderer shows smoke that fills rooms
 
 #if !DEDICATED
@@ -353,44 +320,26 @@ std::vector<SmokeView> s_views;
 // The rooms of this picture and of the one before: the renderer may look at their cells until it has asked again.
 std::vector<std::shared_ptr<Room> > s_held[2];
 int                    s_holds = 0;
-Vec3                   s_sun = { 0.0f, 1.0f, 0.0f };
 
-float openedBy(const std::vector<Hole>& holes)
+void look()
 {
-    float sum = 0.0f;
-    for (const Hole& hole : holes) sum += hole.left * hole.radius;
-    return sum;
-}
-
-// Whether there is light to show; asks for the next one when this one is no longer right.
-bool lights(Cloud& cloud, const Moment& moment, const std::vector<Hole>& holes)
-{
-    if (!cloud.lit)
-    {
-        cloud.lit = std::make_shared<Lit>();
-        cloud.lit->room = cloud.room;
-    }
-    Lit& lit = *cloud.lit;
-    if (lit.work.valid())
-    {
-        if (lit.work.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
-            return lit.number != 0;
-        lit.work.get();
-        lit.shown.swap(lit.coming);
-        ++lit.number;
-    }
-    const float opened = openedBy(holes), turned = lit.sun.x * s_sun.x + lit.sun.y * s_sun.y + lit.sun.z * s_sun.z;
-    if (lit.number && std::fabs(moment.front - lit.moment.front) < 0.12f && std::fabs(moment.thick - lit.moment.thick) < 0.04f && std::fabs(opened - lit.opened) < 0.15f && turned > 0.9995f)
-        return true;
-    lit.moment = moment;
-    lit.holes = holes;
-    lit.moment.holes = lit.holes.empty() ? 0 : &lit.holes[0];
-    lit.opened = opened;
-    lit.sun = s_sun;
-    Lit* const its = &lit;                      // it waits for this before it goes
-    const float clear = cloud.settings.clear;
-    lit.work = std::async(std::launch::async, [its, clear] { lightIn(its->room->volume.cells(), its->moment, its->sun, clear, its->coming); });
-    return lit.number != 0;
+    static double s_last = 0.0;
+    const double  now = WorldPref::getWorldTime();
+    if ((now >= s_last && now - s_last < 0.2) || !objectManager)
+        return;
+    s_last = now;
+    Mat4  eye = Mat4::getIdentity();
+    float reach = 0.0f;
+    objectManager->getCameraInfo(&eye, &reach, 0);
+    const Vec3 from = { eye.m[12], eye.m[13], eye.m[14] }, to = { from.x + 300.0f * eye.m[8], from.y + 300.0f * eye.m[9], from.z + 300.0f * eye.m[10] };
+    Vec3       there = to;
+    IObject*   hit = 0;
+    if (!checkIfRayHitAnyObjectOrGround(from, to, 0, hit, true, false, false, &there)) there = to;
+    const Sight sight = smoke::sight(from, there);
+    char        text[160];
+    std::snprintf(text, sizeof(text), "Sight %.2f s: %.3f%s, %.1f m to %.1f/%.1f/%.1f", now, sight.left, sight.hidden ? " hidden" : sight.outline ? " outline" : "",
+        std::sqrt((there.x - from.x) * (there.x - from.x) + (there.y - from.y) * (there.y - from.y) + (there.z - from.z) * (there.z - from.z)), there.x, there.y, there.z);
+    modlog::note(text);
 }
 
 class Answers final : public IEventListener
@@ -401,7 +350,7 @@ public:
         if (id == kSmokeBlocksEvent && data)
         {
             SmokeBlocksAsk& ask = *static_cast<SmokeBlocksAsk*>(data);
-            ask.blocks = blocks(Vec3{ ask.from[0], ask.from[1], ask.from[2] }, Vec3{ ask.to[0], ask.to[1], ask.to[2] }, Settings::Names);
+            ask.blocks = blocks(Vec3{ ask.from[0], ask.from[1], ask.from[2] }, Vec3{ ask.to[0], ask.to[1], ask.to[2] }, ask.friendly ? Settings::Nametags : Settings::Names);
             return;
         }
         if (id != kSmokeViewsEvent || !data)
@@ -409,7 +358,6 @@ public:
         SmokeViewsAsk& ask = *static_cast<SmokeViewsAsk*>(data);
         const bool same = ask.size == sizeof(SmokeView);
         s_drawn = same && ask.draws;
-        if (same) s_sun = Vec3{ ask.sun[0], ask.sun[1], ask.sun[2] };
         ask.size = sizeof(SmokeView);
         ask.on = same && fillsRooms();
         ask.views = same && !s_views.empty() ? &s_views[0] : 0;
@@ -431,7 +379,7 @@ void viewsNow()
         std::vector<Hole> holes;
         const Moment  moment = momentOf(cloud, now, holes);
         const Volume& volume = cloud.room->volume;
-        if (!(moment.front > 0.0f) || !(moment.thick > 0.0f) || !lights(cloud, moment, holes))
+        if (!(moment.front > 0.0f) || !(moment.thick > 0.0f) || !(moment.lasts > 0.0f))
             continue;
         s_held[s_holds].push_back(cloud.room);
         SmokeView view = SmokeView();
@@ -445,20 +393,19 @@ void viewsNow()
         view.front = moment.front;
         view.edge = edgeOf(moment.front);
         view.thick = moment.thick * volume.full();
+        view.lasts = moment.lasts;
         view.clear = cloud.settings.clear;
         for (int i = 0; i < 3; ++i) view.colour[i] = cloud.settings.colour[i];
         view.age = static_cast<float>(now - cloud.began);
         Vec3 low, high;
-        volume.box(moment.front + 1.5f, low, high);
+        volume.box(moment.front + kBeyond, low, high);
         view.from[0] = volume.from().x; view.from[1] = volume.from().y; view.from[2] = volume.from().z;
         view.boxLow[0] = low.x; view.boxLow[1] = low.y; view.boxLow[2] = low.z;
         view.boxHigh[0] = high.x; view.boxHigh[1] = high.y; view.boxHigh[2] = high.z;
-        view.reach = volume.reach();
-        view.steep = volume.steep();
-        view.light = &cloud.lit->shown[0];
-        view.lightNumber = cloud.lit->number;
-        view.lightAcross = kLightAcross;
-        view.lightHigh = kLightHigh;
+        volume.box(volume.reach() + kBeyond, low, high);
+        view.allLow[0] = low.x; view.allLow[1] = low.y; view.allLow[2] = low.z;
+        view.allHigh[0] = high.x; view.allHigh[1] = high.y; view.allHigh[2] = high.z;
+        view.wind[0] = volume.windX(); view.wind[1] = volume.windZ();
         // The largest holes, when there are too many.
         std::sort(holes.begin(), holes.end(), [](const Hole& a, const Hole& b) { return a.radius * a.left > b.radius * b.left; });
         view.holes = (std::min)(static_cast<int>(holes.size()), static_cast<int>(SmokeView::Holes));
@@ -512,6 +459,8 @@ bool fillsRooms()
 #endif
 }
 void log(bool on) { s_log = on; }
+bool logs() { return s_log; }
+void watch(bool on) { s_watch = on; }
 
 void follow(IObject* projectile, const Settings& settings)
 {
@@ -534,27 +483,32 @@ void leave(const IObject* projectile, const Vec3* at)
     }
 }
 
-bool hides(const Vec3& from, const Vec3& to)
+Sight sight(const Vec3& from, const Vec3& to)
 {
-    if (clouds().empty())
-        return false;
-    tick();
-    const double now = WorldPref::getWorldTime();
-    float metres = 0.0f;
-    for (Cloud& cloud : clouds()) metres += metresOf(cloud, from, to, now);
-    return metres >= kClearMetres;
+    Depth depth;
+    if (!clouds().empty())
+    {
+        tick();
+        const double now = WorldPref::getWorldTime();
+        for (Cloud& cloud : clouds()) add(depth, cloud, from, to, now);
+    }
+    if (effects::anyVeil()) effects::addVeils(depth, from, to);
+    return depth.sight();
 }
 
 bool blocks(const Vec3& from, const Vec3& to, unsigned what)
 {
-    if (clouds().empty() || !fillsRooms())
-        return false;
-    tick();
-    const double now = WorldPref::getWorldTime();
-    float metres = 0.0f;
-    for (Cloud& cloud : clouds())
-        if (cloud.settings.blocks & what) metres += metresOf(cloud, from, to, now);
-    return metres >= kClearMetres;
+    Depth depth;
+    if (!clouds().empty() && fillsRooms())
+    {
+        tick();
+        const double now = WorldPref::getWorldTime();
+        for (Cloud& cloud : clouds())
+            if (cloud.settings.blocks & what) add(depth, cloud, from, to, now);
+    }
+    if ((what & Settings::Names) && effects::anyVeil()) effects::addVeils(depth, from, to);
+    const Sight sight = depth.sight();
+    return what & (Settings::Names | Settings::Nametags | Settings::Spotted) ? sight.outline || sight.hidden : sight.hidden;
 }
 
 bool gasAt(const Vec3& at, Vec3& middle, float& radius)
@@ -603,22 +557,7 @@ bool gasOn(const Vec3& head, float& blur, float& hold, float& damage)
         std::vector<Hole> holes;
         if (!(cloud.room->volume.thickAt(head, momentOf(cloud, now, holes)) > 0.25f))
             continue;
-        blur = 4.0f; hold = 2.0f; damage = 0.0f;                // the original's own first values
-        const IObjectTemplate* const effect = objectTemplateManager ? objectTemplateManager->getTemplate(cloud.settings.insteadOf) : 0;
-        if (effect && effect->getClassID() == CID_EffectBundleTemplate)
-            for (int i = 0; i < static_cast<const EffectBundleTemplate*>(effect)->getNoTemplates(); ++i)
-            {
-                const IObjectTemplate* const made = objectTemplateManager->getTemplate(static_cast<const EffectBundleTemplate*>(effect)->getTemplate(i));
-                if (!made || made->getClassID() != CID_SpriteParticleSystemTemplate)
-                    continue;
-                const geom::IParticleSystemTemplate* const sprites = static_cast<const ParticleSystemTemplateBase*>(made)->made();
-                if (!sprites || sprites->getGasCloudType() != 1)
-                    continue;
-                blur = sprites->getBlurryVisionTime();
-                hold = sprites->getBlurryVisionHoldTime();
-                damage = sprites->getGasCloudDamage();
-                break;
-            }
+        blur = cloud.settings.gasBlur; hold = cloud.settings.gasHold; damage = cloud.settings.gasDamage;
         return true;
     }
     return false;
@@ -640,31 +579,6 @@ void shot(const Vec3& from, const Vec3& to, bool traced)
     if (way > 4.0f && way < 250000.0f) open(from, to, 0.35f, false, traced);
 }
 
-unsigned blocksOf(const std::string& words)
-{
-    static const char* const names[] = { "names", "laser", "lock", "heat" };
-    std::string all = lower(words);
-    std::replace(all.begin(), all.end(), '/', ' ');
-    std::istringstream in(all);
-    unsigned out = 0;
-    for (std::string word; in >> word;)
-        for (int i = 0; i < 4; ++i)
-            if (word == names[i]) out |= 1u << i;
-    return out;
-}
-
-std::string wordsOf(unsigned blocks)
-{
-    static const char* const names[] = { "names", "laser", "lock", "heat" };
-    std::string out;
-    for (int i = 0; i < 4; ++i)
-        if (blocks & (1u << i)) out += (out.empty() ? "" : "/") + std::string(names[i]);
-    return out.empty() ? "none" : out;
-}
-
-void standsFor(const std::string& effect) { if (!effect.empty()) stoodFor().insert(lower(effect)); }
-bool isStoodFor(const std::string& effect) { return s_drawn && !stoodFor().empty() && fillsRooms() && stoodFor().count(lower(effect)) != 0; }
-
 void step() { if (!clouds().empty()) tick(); }
 
 void frame()
@@ -674,12 +588,14 @@ void frame()
         s_answering = eventManager->registerEventHandler(static_cast<EventCategory>(11), &s_answers, 0);
     tick();
     viewsNow();
+    if (s_watch) look();
 #endif
 }
 
 void levelEnds()
 {
     clouds().clear();
+    effects::veilsGone();
 #if !DEDICATED
     s_views.clear();
 #endif

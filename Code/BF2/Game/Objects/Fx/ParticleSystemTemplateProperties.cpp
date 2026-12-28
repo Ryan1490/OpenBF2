@@ -4,11 +4,17 @@
 #include "ParticleSystemTemplates.h"
 #include "../../../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../../../Core/StringUtil.h"
+#include "../../Effects/EffectVeils.h"            // cardsOf: [CHOSEN, not recovered] docs/effects.md, "What hides"
 
 namespace dice { namespace hfe { namespace world {
 using geom::IParticleSpriteSystemTemplate;
 using geom::IParticleSystemTemplateType0;
 using geom::IParticleSystemTemplateType4;
+
+namespace {
+void keep(const Vec4& value, float out[4]) { out[0] = value.x; out[1] = value.y; out[2] = value.z; out[3] = value.w; }
+void keep(const Vec3& value, float out[3]) { out[0] = value.x; out[1] = value.y; out[2] = value.z; }
+}
 
 
 std::string ParticleSystemTemplateBase::getEmitPrio() const
@@ -37,6 +43,7 @@ Vec3 ParticleSystemTemplateBase::getEmitRadius() const
 
 void ParticleSystemTemplateBase::setTimeToLive(float value)
 {
+    effects::cardsOf(this).life = value;
     if (m_impl)
     {
         m_impl->setTimeToLive(value);
@@ -52,6 +59,7 @@ float ParticleSystemTemplateBase::getTimeToLive()
 
 void ParticleSystemTemplateBase::setRandomTimeToLive(float value)
 {
+    effects::cardsOf(this).moreLife = value;
     if (m_impl)
     {
         m_impl->setRandomTimeToLive(value);
@@ -67,6 +75,7 @@ float ParticleSystemTemplateBase::getRandomTimeToLive()
 
 void ParticleSystemTemplateBase::setWindAffectionFactor(float value)
 {
+    effects::cardsOf(this).wind = value;
     if (m_impl)
     {
         m_impl->setWindAffectionFactor(value);
@@ -97,6 +106,7 @@ const Vec4& ParticleSystemTemplateBase::getRotationGraph() const
 
 void ParticleSystemTemplateBase::setGravityGraph(const Vec4& value)
 {
+    keep(value, effects::cardsOf(this).pulls);
     if (m_impl)
     {
         m_impl->setGravityGraph(value);
@@ -112,6 +122,7 @@ const Vec4& ParticleSystemTemplateBase::getGravityGraph() const
 
 void ParticleSystemTemplateBase::setAirResistanceGraph(const Vec4& value)
 {
+    keep(value, effects::cardsOf(this).brakes);
     if (m_impl)
     {
         m_impl->setAirResistanceGraph(value);
@@ -127,6 +138,7 @@ const Vec4& ParticleSystemTemplateBase::getAirResistanceGraph() const
 
 void ParticleSystemTemplateBase::setEmitSpeedGraph(const Vec4& value)
 {
+    keep(value, effects::cardsOf(this).speeds);
     if (m_impl)
     {
         m_impl->setEmitSpeedGraph(value);
@@ -142,6 +154,7 @@ const Vec4& ParticleSystemTemplateBase::getEmitSpeedGraph() const
 
 void ParticleSystemTemplateBase::setGravity(float value)
 {
+    effects::cardsOf(this).pull = value;
     if (m_impl)
     {
         m_impl->setGravity(value);
@@ -157,6 +170,7 @@ float ParticleSystemTemplateBase::getGravity() const
 
 void ParticleSystemTemplateBase::setAirResistance(float value)
 {
+    effects::cardsOf(this).brake = value;
     if (m_impl)
     {
         m_impl->setAirResistance(value);
@@ -172,6 +186,7 @@ float ParticleSystemTemplateBase::getAirResistance() const
 
 void ParticleSystemTemplateBase::setRandomSpeed(float value)
 {
+    effects::cardsOf(this).lessSpeed = value;
     if (m_impl)
     {
         m_impl->setRandomSpeed(value);
@@ -187,6 +202,7 @@ float ParticleSystemTemplateBase::getRandomSpeed() const
 
 void ParticleSystemTemplateBase::setRandomDirectionAngle(const Vec3& value)
 {
+    keep(value, effects::cardsOf(this).aside);
     if (m_impl)
     {
         m_impl->setRandomDirectionAngle(value);
@@ -277,6 +293,7 @@ float ParticleSystemTemplateBase::getCollisionSpeedAlongPlane() const
 
 void ParticleSystemTemplateBase::setEmitFrequency(float value)
 {
+    effects::cardsOf(this).frequency = value;
     if (m_impl)
     {
         m_impl->setEmitFrequency(value);
@@ -292,6 +309,7 @@ float ParticleSystemTemplateBase::getEmitFrequency() const
 
 void ParticleSystemTemplateBase::setEmitSpeed(float value)
 {
+    effects::cardsOf(this).speed = value;
     if (m_impl)
     {
         m_impl->setEmitSpeed(value);
@@ -307,6 +325,7 @@ float ParticleSystemTemplateBase::getEmitSpeed() const
 
 void ParticleSystemTemplateBase::setEmitTime(float value)
 {
+    effects::cardsOf(this).time = value;
     if (m_impl)
     {
         m_impl->setEmitTime(value);
@@ -322,6 +341,7 @@ float ParticleSystemTemplateBase::getEmitTime() const
 
 void ParticleSystemTemplateBase::setIsLooping(bool value)
 {
+    effects::cardsOf(this).again = value;
     if (m_impl)
     {
         m_impl->setIsLooping(value);
@@ -335,6 +355,7 @@ bool ParticleSystemTemplateBase::getIsLooping() const
 
 void ParticleSystemTemplateBase::setEmitDelay(float value)
 {
+    effects::cardsOf(this).delay = value;
     if (m_impl)
     {
         m_impl->setEmitDelay(value);
@@ -365,6 +386,7 @@ bool ParticleSystemTemplateBase::getAlignRotationToSpeed() const
 
 void ParticleSystemTemplateBase::setEmitDirection(const Vec3& value)
 {
+    keep(value, effects::cardsOf(this).ahead);
     if (m_impl)
     {
         m_impl->setEmitDirection(value);
@@ -395,6 +417,7 @@ float ParticleSystemTemplateBase::getPreWarmTime() const
 
 void ParticleSystemTemplateBase::setTransparencyGraph(const Vec4& value)
 {
+    keep(value, effects::cardsOf(this).covers);
     if (m_impl)
     {
         m_impl->setTransparencyGraph(value);
@@ -423,6 +446,7 @@ float SpriteParticleSystemTemplateBase::getLightMapIntensityOffset() const
 
 void SpriteParticleSystemTemplateBase::setParticleMaxSize(float value)
 {
+    effects::cardsOf(this).size = value;
     if (m_impl)
     {
         static_cast<IParticleSpriteSystemTemplate*>(m_impl)->setParticleMaxSize(value);
@@ -483,6 +507,7 @@ const Vec4& SpriteParticleSystemTemplateBase::getColorBlendGraph() const
 
 void SpriteParticleSystemTemplateBase::setSizeGraph(const Vec4& value)
 {
+    keep(value, effects::cardsOf(this).sizes);
     if (m_impl)
     {
         static_cast<IParticleSpriteSystemTemplate*>(m_impl)->setSizeGraph(value);
@@ -498,6 +523,7 @@ const Vec4& SpriteParticleSystemTemplateBase::getSizeGraph() const
 
 void SpriteParticleSystemTemplateBase::setRandomSize(float value)
 {
+    effects::cardsOf(this).moreSize = value;
     if (m_impl)
     {
         static_cast<IParticleSpriteSystemTemplate*>(m_impl)->setRandomSize(value);

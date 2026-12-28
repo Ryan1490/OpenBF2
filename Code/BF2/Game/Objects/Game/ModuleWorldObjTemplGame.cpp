@@ -2006,11 +2006,29 @@ void setSmokeClear(float metres) { activeGenericProjectile()->smoke.clear = metr
 void setSmokeHeat(float heat) { activeGenericProjectile()->smoke.heat = heat < -1.0f ? -1.0f : heat > 1.0f ? 1.0f : heat; }
 Vec3 smokeColour() { const float* const c = activeGenericProjectile()->smoke.colour; return Vec3{ c[0], c[1], c[2] }; }
 void setSmokeColour(const Vec3& colour) { float* const c = activeGenericProjectile()->smoke.colour; c[0] = colour.x; c[1] = colour.y; c[2] = colour.z; }
-std::string smokeBlocks() { return smoke::wordsOf(activeGenericProjectile()->smoke.blocks); }
-void setSmokeBlocks(const std::string& words) { activeGenericProjectile()->smoke.blocks = smoke::blocksOf(words); }
+template <unsigned What> bool smokeBlocks() { return (activeGenericProjectile()->smoke.blocks & What) != 0; }
+template <unsigned What> void setSmokeBlocks(bool on) { unsigned& all = activeGenericProjectile()->smoke.blocks; all = on ? all | What : all & ~What; }
+// Percent that is left of what is behind it: hidden, and an outline; one number alone, and there is nothing between.
+std::string smokeHides()
+{
+    char text[48];
+    std::snprintf(text, sizeof(text), "%g/%g", activeGenericProjectile()->smoke.hidden, activeGenericProjectile()->smoke.outline);
+    return text;
+}
+void setSmokeHides(const std::string& percent)
+{
+    float hidden = 0.0f, outline = 0.0f;
+    const int found = std::sscanf(percent.c_str(), "%f/%f", &hidden, &outline);
+    if (found < 1 || !(hidden > 0.0f) || hidden >= 100.0f)
+        return;
+    activeGenericProjectile()->smoke.hidden = hidden;
+    activeGenericProjectile()->smoke.outline = found == 2 && outline > hidden && outline < 100.0f ? outline : hidden;
+}
+void setSmokeGasBlur(float seconds) { activeGenericProjectile()->smoke.gasBlur = seconds > 0.0f ? seconds : 0.0f; }
+void setSmokeGasHold(float seconds) { activeGenericProjectile()->smoke.gasHold = seconds > 0.0f ? seconds : 0.0f; }
+void setSmokeGasDamage(float health) { activeGenericProjectile()->smoke.gasDamage = health > 0.0f ? health : 0.0f; }
 void setSmokeHoleBlast(float seconds) { activeGenericProjectile()->smoke.holeBlast = seconds > 0.0f ? seconds : 0.0f; }
 void setSmokeHoleShot(float seconds) { activeGenericProjectile()->smoke.holeShot = seconds > 0.0f ? seconds : 0.0f; }
-void setSmokeInsteadOf(const std::string& effect) { activeGenericProjectile()->smoke.insteadOf = effect; smoke::standsFor(effect); }
 
 // [CHOSEN, not recovered] docs/secondary-material-effect.md. Plain stores: a radius of 0 or less
 // keeps the shipped single impact; play bits other than 1 (sound) and 2 (effect) are ignored.
@@ -3423,13 +3441,35 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.clear", float, activeGenericProjectile() !=
 BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.heat", float, activeGenericProjectile() != 0,
                               activeGenericProjectile()->smoke.heat, setSmokeHeat, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.color", Vec3, activeGenericProjectile() != 0, smokeColour(), setSmokeColour, kProjectileCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.blocks", std::string, activeGenericProjectile() != 0, smokeBlocks(), setSmokeBlocks, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.hides", std::string, activeGenericProjectile() != 0, smokeHides(), setSmokeHides, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.blockNames", bool, activeGenericProjectile() != 0,
+                              smokeBlocks<smoke::Settings::Names>(), setSmokeBlocks<smoke::Settings::Names>, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.blockNametags", bool, activeGenericProjectile() != 0,
+                              smokeBlocks<smoke::Settings::Nametags>(), setSmokeBlocks<smoke::Settings::Nametags>, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.blockLaserTarget", bool, activeGenericProjectile() != 0,
+                              smokeBlocks<smoke::Settings::LaserTarget>(), setSmokeBlocks<smoke::Settings::LaserTarget>, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.blockHeatTarget", bool, activeGenericProjectile() != 0,
+                              smokeBlocks<smoke::Settings::HeatTarget>(), setSmokeBlocks<smoke::Settings::HeatTarget>, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.blockUAV", bool, activeGenericProjectile() != 0,
+                              smokeBlocks<smoke::Settings::Uav>(), setSmokeBlocks<smoke::Settings::Uav>, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.blockThermal", bool, activeGenericProjectile() != 0,
+                              smokeBlocks<smoke::Settings::Thermal>(), setSmokeBlocks<smoke::Settings::Thermal>, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.blockSpotted", bool, activeGenericProjectile() != 0,
+                              smokeBlocks<smoke::Settings::Spotted>(), setSmokeBlocks<smoke::Settings::Spotted>, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.blockScan", bool, activeGenericProjectile() != 0,
+                              smokeBlocks<smoke::Settings::Scan>(), setSmokeBlocks<smoke::Settings::Scan>, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.blockRadar", bool, activeGenericProjectile() != 0,
+                              smokeBlocks<smoke::Settings::Radar>(), setSmokeBlocks<smoke::Settings::Radar>, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.gasBlur", float, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.gasBlur, setSmokeGasBlur, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.gasHold", float, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.gasHold, setSmokeGasHold, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.gasDamage", float, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.gasDamage, setSmokeGasDamage, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.holeBlast", float, activeGenericProjectile() != 0,
                               activeGenericProjectile()->smoke.holeBlast, setSmokeHoleBlast, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.holeShot", float, activeGenericProjectile() != 0,
                               activeGenericProjectile()->smoke.holeShot, setSmokeHoleShot, kProjectileCompConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.insteadOf", std::string, activeGenericProjectile() != 0,
-                              activeGenericProjectile()->smoke.insteadOf, setSmokeInsteadOf, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.explosionMaterial, int, activeDetonation(), setExplosionMaterial, getExplosionMaterial, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.explosionRadius, float, activeDetonation(), setExplosionRadius, getExplosionRadius, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.explosionInnerConeRadius, float, activeDetonation(), setExplosionInnerConeRadius, getExplosionInnerConeRadius, kProjectileCompConsoleTag)

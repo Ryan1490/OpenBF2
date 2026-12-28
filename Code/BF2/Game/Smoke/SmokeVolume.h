@@ -36,11 +36,12 @@ struct Hole
 struct Moment
 {
     float front;                // metres of way that it has come
-    float thick;                // 1: as thick as it gets; less while it thins out
+    float thick;                // 1, or more of a round that makes thicker smoke
+    float lasts;                // 1; on its way to 0 while it thins out: it is torn into wisps, and they get thinner
     const Hole* holes;
     int   holeCount;
 
-    Moment() : front(0.0f), thick(1.0f), holes(0), holeCount(0) {}
+    Moment() : front(0.0f), thick(1.0f), lasts(1.0f), holes(0), holeCount(0) {}
 };
 
 const float kCell = 0.25f;                      // metres
@@ -48,8 +49,8 @@ const int   kAcross = 112, kHigh = 64;          // cells along x and z, and upwa
 const int   kBelow = 20;                        // of them, below the source
 const float kWayStep = 0.125f;                  // metres of way to one step of a byte: 31 m at the most
 const int   kBytes = 4;                         // of a cell
-const float kBeyond = 2.4f;                     // metres of way that are known beyond all of it: billows that are drawn come out as far as 1.5 m
-const float kEdge = 1.2f;                       // metres of way over which it gets thick, behind its front
+const float kBeyond = 1.2f;                     // metres that what is drawn may move out of it, as it rolls
+const float kEdge = 4.0f;                       // metres of way over which it gets thick, behind its front: a veil first, then wisps, then all of it
 
 // The cells of a volume, wherever they are kept.
 struct Cells
@@ -72,7 +73,7 @@ float between(const Cells& cells, const Vec3& from, const Vec3& to, const Moment
 class Volume
 {
 public:
-    Volume() : m_low(), m_from(), m_reach(0.0f), m_full(1.0f), m_steep(1.0f) {}
+    Volume() : m_low(), m_from(), m_reach(0.0f), m_full(1.0f), m_windX(0.0f), m_windZ(0.0f) {}
 
     // `corners`: three to a face, in the world, of whatever stops smoke, seen from either side. Their order makes no difference.
     void make(const Making& making, const std::vector<Vec3>& corners);
@@ -85,7 +86,8 @@ public:
     float reach() const { return m_reach; }                     // metres of way, with all the smoke there is
     float full() const { return m_full; }                       // more than 1: a closed room that is smaller than the smoke
     const Vec3& from() const { return m_from; }
-    float steep() const { return m_steep; }                     // of way to a metre, at the most
+    float windX() const { return m_windX; }                     // none under a roof
+    float windZ() const { return m_windZ; }
     // Metres of way that `share` of it (0 to 1) takes.
     float frontAt(float share) const;
     // The corners of what lies within `way` metres of way, whole cells.
@@ -100,13 +102,19 @@ private:
 
     Vec3                       m_low, m_from;
     std::vector<unsigned char> m_texels;
-    std::vector<unsigned>      m_counts;        // cells by their way, those before included
+    std::vector<float>         m_amounts;       // cells of whole smoke while the front is at so many kWayStep
     std::vector<Span>          m_spans;         // the same
-    float                      m_reach, m_full, m_steep;
+    float                      m_reach, m_full, m_windX, m_windZ;
 };
 
 // Metres of way over which it gets thick, behind a front that has come so far.
 float edgeOf(float front);
+// How thick it is on the whole at that share of the edge, 0 at the front, 1 where it is all there. The picture tears it into wisps and heaps (openbf2_smokelook.fxh): this is their mean,
+// but for that they leave kDrawn of whole smoke, for which it is drawn so much thicker.
+float thickOf(float share);
+const float kDrawn = 0.70f;
+// What is left of that share while it thins out.
+inline float torn(float share, float lasts) { return share * (0.5f + 0.5f * lasts); }
 
 // What of the light gets through so many metres, when one sees `clear` metres far into it: a twentieth at that distance.
 float leftOf(float metres, float clear);

@@ -184,6 +184,22 @@ In a match of your own computer, from the console:
 
 Saving the file is enough: the effect that plays begins anew with what the file says now.
 
+## What hides
+
+An explosion throws up so much dust that nobody sees anything, but the bots of 2005 see through it. With `openbf2.effects.hide 1` in `openbf2.con` they do not, and the names of enemies go as well, for as
+long as it hangs there. Nobody follows ten thousand particles for that. When an effect is played for the first time, `Code/BF2/Game/Effects/EffectVeil.cpp` lets some fifty of each of its sources fly by
+their own lines (how many, how large, how fast, how long, how much they cover) and keeps a ball for each fifth of a second: where it is, how large and how deep. The four sources that hide most count. A
+server has no pictures: a card covers 45 percent of its square. `Sorted` cards hide; `Additive` ones, meshes, trails and what has `fx.decor` or `fx.haze` do not.
+
+| Line, on an `EffectBundle` | Meaning |
+|---|---|
+| `fx.hides 0` | It never hides anybody |
+| `fx.hides 1.5` | So many times as much as its particles say |
+| `fx.hides 12/3/4` | A ball of 12 m, for three seconds, gone after four more |
+
+So far it is the explosion of a round, its own effect and that of the ground, or the one that `openbf2.effects.replace` puts in their place. Dust does not go through walls, and the wind takes along
+what it takes along of the particles. `Code/BF2/Game/Effects/EffectVeils.cpp`; what is left to see is one sum with smoke: `smoke::sight` ([smoke](smoke-volume.md)).
+
 ## Room
 
 The original has room for 1000 sprites, trails apart; a fight asks for more and smoke is missing. The engine has eight times that. `openbf2.effects.room <1 to 16>` changes it from the next level on, 0

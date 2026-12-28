@@ -30,6 +30,13 @@ struct Habits
 };
 
 struct Marked { std::string decal; float times; };                              // fx.mark
+struct Hides                                                                    // fx.hides
+{
+    enum How { Never, Times, Ball };
+    How   how;
+    float times;                                // as much as its particles say
+    float metres, thick, thins;                 // of a ball: how far it reaches, seconds that it hides, seconds until it is gone
+};
 struct Tracer                                                                   // the lines tracer. of a round
 {
     std::string effect;
@@ -52,6 +59,7 @@ public:
     std::string        script(const std::string& thing) const;      // its lines, as a file has them
     float              scale(const std::string& effect) const;      // fx.scale
     const Marked*      mark(const std::string& effect) const;                   // 0: it leaves none
+    const Hides*       hides(const std::string& effect) const;                  // 0: what its particles say
     const Tracer*      tracer(const std::string& round) const;                  // 0: as it was in 2005
     bool               anyCarried() const { return m_carried; }                 // some sprite asks about what carries it: fx.beam, fx.fromRay, fx.drive by the game
     bool               anyHeat() const { return m_heat; }                       // some sprite goes by the heat of a barrel
@@ -74,6 +82,7 @@ private:
     std::map<std::string, float>       m_scales;
     std::map<std::string, Habits>      m_habits;
     std::map<std::string, Marked>      m_marks;
+    std::map<std::string, Hides>       m_hides;
     std::map<std::string, Tracer>      m_tracers;
     bool                               m_carried = false, m_heat = false, m_pairs = false;
     Habits                             m_everyBarrel;

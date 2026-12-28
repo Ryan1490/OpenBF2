@@ -1,34 +1,42 @@
-// OpenBF2 engine shaders: smoke that fills the room it is in, seen through by a march along each ray. docs/smoke-volume.md
+// OpenBF2 engine shaders: smoke that fills the room it is in. docs/smoke-volume.md
 //
 // A volume texture has, for each quarter of a metre, how far smoke has to go to get there around the walls. Smoke is where that is less than its front has come. The same numbers say
-// on the server what a bot sees (Code/BF2/Game/Smoke/SmokeVolume.cpp, thickAt): what is added here, billows and light, makes it neither larger nor thinner on the whole.
-
-// Where the depth buffer can be read (Direct3D 11 and 12) a ray is followed for each pixel of a picture of half the size. Elsewhere the same smoke is drawn in slices across the view,
-// which the depth buffer cuts off at the walls: as thick, a little less fine.
+// on the server what a bot sees (Code/BF2/Game/Smoke/SmokeVolume.cpp, thickAt). From them SmokeFill and SmokeLit make a block of cells of the smoke's own, some thirty times a second: how much
+// there is in each, and what light gets there. What it looks like is in openbf2_smokelook.fxh.
+//
+// Where the depth buffer can be read (Direct3D 11 and 12) a ray is followed through that block for each pixel of a picture of half the size. Elsewhere the same block is drawn in slices across
+// the view, which the depth buffer cuts off at the walls: as thick, a little less fine.
 #undef OPENBF2_SHORT_SHADERS
 #include "shaders/openbf2_scenedepth.fxh"
 #include "shaders/openbf2_sunshadows.fxh"
 
-// The camera's right and up at the edge of the picture, forward, and the eye. In w: the two numbers that turn the depth buffer into metres, how far to look; seconds
+// The camera's right and up at the edge of the picture, forward, and the eye. In w: the two numbers that turn the depth buffer into metres, how far to look
 float4 SmokeCorner[4] : SmokeCorner;
 float4 SmokeSize : SmokeSize;           // the size of a pixel: of the picture drawn to, and of the small one that is read
 float4 SmokePart : SmokePart;           // what of the picture it can be in: the middle, and half of its size
-float4 SmokeBox : SmokeBox;             // the corner of the first cell; metres that one sees into it
-float4 SmokeLow : SmokeLow;             // the corners of what has smoke in it now; w: how much of a metre there is to skip for one of way
-float4 SmokeHigh : SmokeHigh;           // w: metres that may be skipped at once
-float4 SmokeFrom : SmokeFrom;           // where it comes out; w: how much smaller its billows still are
-float4 SmokeCells : SmokeCells;         // 1 / metres of the whole box; metres of way to the value 1
-float4 SmokeNow : SmokeNow;             // metres of way that it has come, billows apart; 1 / metres of its edge; how thick it is; how many holes
+float4 SmokeBox : SmokeBox;             // the corner of the first cell of the volume
+float4 SmokeCells : SmokeCells;         // 1 / metres of the whole volume; metres of way to the value 1
+float4 SmokeNow : SmokeNow;             // metres of way that it has come; 1 / metres of its edge; what whole smoke takes away per metre; 1, on its way to 0 while it thins out
+float4 SmokeAll : SmokeAll;             // the corner of the block, in the world
+float4 SmokeAllSize : SmokeAllSize;     // metres of it
+float4 SmokeLow : SmokeLow;             // the corners of what has smoke in it now
+float4 SmokeHigh : SmokeHigh;
+float4 SmokeFrom : SmokeFrom;           // where it comes out; w: seconds
+float4 SmokeWind : SmokeWind;           // along x and z, metres a second
+float4 SmokeStep : SmokeStep;           // metres of a step, 1 / steps at the most; how many holes; how many tracers glow
 float4 SmokeColour : SmokeColour;       // w: how many lamps
-float4 SmokeSun : SmokeSun;             // what smoke gets in the sun; w: metres of a step beside the eye, less for a finer picture
+float4 SmokeSun : SmokeSun;             // what an effect gets in the sun
 float4 SmokeShade : SmokeShade;         // and in the shade; w: how dark its shadow on the ground is
 float4 SmokeSunWay : SmokeSunWay;       // the way to the sun; w: 1 while its maps of shadows are drawn
-#define SMOKE_HOLES 12
-float4 SmokeHoleA[SMOKE_HOLES] : SmokeHoleA;    // w: metres
-float4 SmokeHoleB[SMOKE_HOLES] : SmokeHoleB;    // w: 1 open, 0 closed again; and 2 for each eighth of the glow of a tracer
-#define SMOKE_LAMPS 8
-float4 SmokeLamp[SMOKE_LAMPS] : SmokeLamp;      // w: 1 / metres that it reaches
-float4 SmokeLampLight[SMOKE_LAMPS] : SmokeLampLight;
+#define SMOKE_HOLES_MOST 12
+float4 SmokeHoleA[SMOKE_HOLES_MOST] : SmokeHoleA;       // w: metres
+float4 SmokeHoleB[SMOKE_HOLES_MOST] : SmokeHoleB;       // w: 1 open, 0 closed again
+#define SMOKE_GLOWS 4
+float4 SmokeGlowA[SMOKE_GLOWS] : SmokeGlowA;            // where a tracer has just gone through; w: how bright
+float4 SmokeGlowB[SMOKE_GLOWS] : SmokeGlowB;
+#define SMOKE_LAMPS_MOST 8
+float4 SmokeLamp[SMOKE_LAMPS_MOST] : SmokeLamp;         // w: 1 / metres that it reaches
+float4 SmokeLampLight[SMOKE_LAMPS_MOST] : SmokeLampLight;
 
 #define SMOKE_MAP(NAME, KIND, SOURCE, FILTER, ADDRESS) \
 	texture SOURCE : SOURCE; \
@@ -46,8 +54,48 @@ float4 SmokeLampLight[SMOKE_LAMPS] : SmokeLampLight;
 SMOKE_MAP(DepthPicture, sampler, SceneDepth, POINT, CLAMP)
 SMOKE_MAP(SmallPicture, sampler, SmokePicture, POINT, CLAMP)
 SMOKE_MAP(WayCells, sampler3D, SmokeWays, LINEAR, CLAMP)        // b: way, g: 1 where it gets to, r: sky
-SMOKE_MAP(LightCells, sampler3D, SmokeLight, LINEAR, CLAMP)     // b: what gets there of the sun through the smoke, g: of the sky
-SMOKE_MAP(Billows, sampler3D, SmokeBillows, LINEAR, WRAP)       // b: heaps, every value equally often; g, r: how much higher they are a little towards the sun, and upwards
+SMOKE_MAP(BlockCells, sampler, SmokeBlock, LINEAR, CLAMP)       // the block that one of the passes before has made
+SMOKE_MAP(Noise, sampler3D, SmokeNoise, LINEAR, WRAP)           // Code/BF2/RendDX9/SmokeNoise.h: b: heaps, g: wisps, r: something soft, every value equally often
+
+// What holes leave of it there: those of explosions, of rounds and of the wash of a helicopter.
+float LeftByHoles(float3 world)
+{
+	float left = 1.0;
+	[loop] for (int i = 0; i < int(SmokeStep.z); ++i)
+	{
+		float3 along = SmokeHoleB[i].xyz - SmokeHoleA[i].xyz, from = world - SmokeHoleA[i].xyz;
+		float  away = length(from - along * saturate(dot(from, along) / max(dot(along, along), 1.0e-4)));
+		left *= 1.0 - SmokeHoleB[i].w * (1.0 - smoothstep(0.6 * SmokeHoleA[i].w, SmokeHoleA[i].w, away));
+	}
+	return left;
+}
+
+// Lamps, flashes and fires, and what a tracer leaves behind for a moment.
+float3 LampsAt(float3 world, float thick)
+{
+	float3 all = 0.0;
+	[loop] for (int k = 0; k < int(SmokeColour.w); ++k)
+	{
+		float3 to = SmokeLamp[k].xyz - world;
+		float  away = length(to), beside = saturate(1.0 - away * SmokeLamp[k].w);
+		all += SmokeLampLight[k].rgb * beside * beside * exp(-0.30 * away * SmokeNow.z * thick);
+	}
+	[loop] for (int g = 0; g < int(SmokeStep.w); ++g)
+	{
+		float3 along = SmokeGlowB[g].xyz - SmokeGlowA[g].xyz, from = world - SmokeGlowA[g].xyz;
+		float  beside = saturate(1.0 - 1.4 * length(from - along * saturate(dot(from, along) / max(dot(along, along), 1.0e-4))));
+		all += SmokeGlowA[g].w * beside * beside * float3(1.2, 0.55, 0.18);
+	}
+	return all;
+}
+
+#define SMOKE_STEPS 96
+#define SMOKE_NOISE(place) tex3Dlod(Noise, float4(place, 0.0))
+#define SMOKE_WAYS(cell) tex3Dlod(WayCells, float4(cell, 0.0))
+#define SMOKE_BLOCK(at) tex2Dlod(BlockCells, float4(at, 0.0, 0.0))
+#define SMOKE_HOLES(world) LeftByHoles(world)
+#define SMOKE_LAMPS(world, thick) LampsAt(world, thick)
+#include "shaders/openbf2_smokelook.fxh"
 
 struct ScreenVertex
 {
@@ -74,43 +122,6 @@ float DepthAt(float2 at)
 	return min(SmokeCorner[1].w / min(depth - SmokeCorner[0].w, -1.0e-6), SmokeCorner[2].w);
 }
 
-// Metres that billows push the front to and fro, as much one way as the other; and how much more smoke there is a little towards the sun, and upwards.
-#define SMOKE_MARGIN 1.5
-float3 Billow(float3 world)
-{
-	float3 place = SmokeFrom.xyz + (world - SmokeFrom.xyz) * SmokeFrom.w;
-	float  seconds = SmokeCorner[3].w;
-	float3 large = tex3Dlod(Billows, float4((place - float3(0.04, 0.16, -0.05) * seconds) / 11.0, 0.0)).bgr - 0.5;
-	float3 little = tex3Dlod(Billows, float4((place - float3(-0.10, 0.34, 0.07) * seconds) / 6.0, 0.0)).bgr - 0.5;
-	return large * float3(1.6, 3.2, 3.2) + little * float3(1.4, 2.8, 2.8);
-}
-
-// What the holes leave of it there, and what glows in them.
-float LeftByHoles(float3 world, float billow, out float glow)
-{
-	float left = 1.0;
-	glow = 0.0;
-	[loop] for (int i = 0; i < int(SmokeNow.w); ++i)
-	{
-		float3 along = SmokeHoleB[i].xyz - SmokeHoleA[i].xyz, from = world - SmokeHoleA[i].xyz;
-		float  part = saturate(dot(from, along) / max(dot(along, along), 1.0e-4));
-		float  away = length(from - along * part);
-		float  bright = floor(0.5 * SmokeHoleB[i].w), open = SmokeHoleB[i].w - 2.0 * bright;
-		left *= 1.0 - open * (1.0 - smoothstep(0.6 * SmokeHoleA[i].w, SmokeHoleA[i].w, away + 0.25 * billow));
-		glow += 0.125 * bright * saturate(1.0 - 1.4 * away) * saturate(1.0 - 1.4 * away);
-	}
-	return left;
-}
-
-// Where a ray is in a box: metres of `way`, which need not be one metre long.
-float2 InBox(float3 from, float3 way, float3 low, float3 high)
-{
-	float3 slope = 1.0 / (abs(way) < 1.0e-5 ? 1.0e-5 : way);
-	float3 a = (low - from) * slope, b = (high - from) * slope;
-	float3 near = min(a, b), far = max(a, b);
-	return float2(max(near.x, max(near.y, near.z)), min(far.x, min(far.y, far.z)));
-}
-
 float SunOn(float3 world)
 {
 	float3 sun = SunSpace(world);
@@ -126,106 +137,36 @@ float SunOn(float3 world)
 	return result;
 }
 
-// What of the sun is thrown along a ray. Smoke throws light forward: the edges shine where the sun is behind them.
-float3 SunAlong(float3 way, float slant)
-{
-	float towards = dot(way, SmokeSunWay.xyz) / slant;
-	return max(SmokeSun.rgb - SmokeShade.rgb, 0.0) * min(0.85 + 0.22 * 0.7975 / pow(max(1.2025 - 0.9 * towards, 0.01), 1.5), 1.15);
-}
-
-// How thick it is there. `over`: metres of way beyond its front.
-float ThickAt(float3 world, float over, float gets, float billow, out float glow)
-{
-	glow = 0.0;
-	// As it thins out it tears: half of it gone is half of the heaps gone, more than all of them half as thick.
-	float now = SmokeNow.z < 0.999 ? lerp(SmokeNow.z, saturate(0.6667 * billow + 3.0 * SmokeNow.z - 1.0), 0.6) : SmokeNow.z;
-	float thick = smoothstep(0.0, 1.0, (billow - over) * SmokeNow.y) * smoothstep(0.35, 0.65, gets) * now * (1.0 + 0.13 * billow);
-	[branch] if (thick > 0.004 && SmokeNow.w > 0.5) thick *= LeftByHoles(world, billow, glow);
-	return thick;
-}
-
-// The light of smoke at a place.
-float3 LightAt(float3 world, float3 cell, float sky, float3 billow, float thick, float3 sun, float loss)
-{
-	float2 gets = tex3Dlod(LightCells, float4(cell, 0.0)).bg;
-	// Every heap has its own bright and dark side. The rest is light that is thrown more than once.
-	float  direct = 0.82 * gets.x * saturate(0.78 - 1.1 * billow.y) + 0.18 * sqrt(sqrt(gets.x));
-	if (SmokeSunWay.w > 0.5) direct *= SunOn(world);
-	float  open = (0.5 + 0.5 * gets.y) * clamp(0.90 - 0.45 * billow.z, 0.55, 1.0);
-	float  ground = (1.0 - gets.y) * exp(-0.5 * max(world.y - SmokeFrom.y, 0.0));
-	// In a room it is as bright as what light comes in by the door is thrown about: never black.
-	float3 all = SmokeShade.rgb * open * lerp(0.5, 1.0, sqrt(sky)) + sun * direct + SmokeSun.rgb * float3(0.15, 0.13, 0.09) * ground * sky;
-	[loop] for (int k = 0; k < int(SmokeColour.w); ++k)
-	{
-		float3 to = SmokeLamp[k].xyz - world;
-		float  away = length(to), beside = saturate(1.0 - away * SmokeLamp[k].w);
-		all += SmokeLampLight[k].rgb * beside * beside * exp(-away * loss * 0.30 * saturate(thick));
-	}
-	return all;
-}
-
 float Shift(float2 at)
 {
 	return frac(52.9829189 * frac(dot(floor(at / SmokeSize.xy), float2(0.06711056, 0.00583715))));
 }
 
-#define SMOKE_STEPS 64
+float4 FillPixel(ScreenVertex input) : COLOR0
+{
+	return SmokeFill(input.at);
+}
+
+float4 LitPixel(ScreenVertex input) : COLOR0
+{
+	float sun = 1.0;
+	if (SmokeSunWay.w > 0.5) sun = SunOn(SmokeAll.xyz + SmokeCellAt(input.at) * SmokeAllSize.xyz);
+	return SmokeLit(input.at, sun);
+}
 
 // rgb: the light of the smoke; a: what of the picture behind it is left
 float4 MarchPixel(ScreenVertex input) : COLOR0
 {
-	float  reach = DepthAt(input.at);
-	float3 eye = SmokeCorner[3].xyz;
-	float  loss = 3.0 / SmokeBox.w;                             // per metre: a twentieth is left after that many metres
-	float  shift = Shift(input.at);
-	float  slant = length(input.way);
-	float2 span = InBox(eye, input.way, SmokeLow.xyz, SmokeHigh.xyz);
-	span = float2(max(span.x, 0.05), min(span.y, reach));
-
-	float3 light = 0.0;
-	float  left = 1.0, haze = 0.0;
-	[branch] if (span.y > span.x)
-	{
-		float3 sun = SunAlong(input.way, slant);
-		float  at = span.x + shift * SmokeSun.w / slant;
-		[loop] for (int i = 0; i < SMOKE_STEPS; ++i)
-		{
-			if (at >= span.y || left < 0.012)
-				break;
-			float3 world = eye + input.way * at, cell = (world - SmokeBox.xyz) * SmokeCells.xyz;
-			float4 texel = tex3Dlod(WayCells, float4(cell, 0.0));
-			float  metres = clamp(0.013 * at * slant, SmokeSun.w, 0.6);
-			float  over = texel.b * SmokeCells.w - SmokeNow.x;
-			[branch] if (over > SMOKE_MARGIN)
-			{
-				// Nothing here, and nothing nearer than that.
-				at += clamp((over - SMOKE_MARGIN) * SmokeLow.w, metres, SmokeHigh.w) / slant;
-				continue;
-			}
-			float3 billow = Billow(world);
-			float  glow, thick = ThickAt(world, over, texel.g, billow.x, glow);
-			[branch] if (thick > 0.004)
-			{
-				float taken = 1.0 - exp(-thick * loss * metres);
-				light += left * taken * (LightAt(world, cell, texel.r, billow, thick, sun, loss) + min(glow, 1.0) * float3(1.2, 0.55, 0.18));
-				haze += left * taken * at * slant;
-				left *= 1.0 - taken;
-			}
-			at += metres / slant;
-		}
-	}
+	float  reach = DepthAt(input.at), haze;
+	float4 smoke = SmokeAlong(SmokeCorner[3].xyz, input.way, reach, Shift(input.at), haze);
 	// The distance has its own haze before it.
-	float gone = 1.0 - left;
-	float clarity = gone > 0.001 ? AirClarity(haze / gone) : 1.0;
-	light = lerp(FogColor.rgb * gone, light * SmokeColour.rgb, clarity);
-	left = left < 0.02 ? 0.0 : left;
-
+	float  gone = 1.0 - smoke.a, clarity = gone > 0.001 ? AirClarity(haze / gone) : 1.0, left = smoke.a < 0.02 ? 0.0 : smoke.a;
+	float3 light = lerp(FogColor.rgb * gone, smoke.rgb * SmokeColour.rgb, clarity);
 	// Its shadow on what is behind it.
-	[branch] if (SmokeShade.w > 0.0 && left > 0.0 && reach < SmokeCorner[2].w * 0.99)
+	[branch] if (left > 0.0 && reach < SmokeCorner[2].w * 0.99)
 	{
-		float3 ground = eye + input.way * (reach - 0.03), cell = (ground - SmokeBox.xyz) * SmokeCells.xyz, off = abs(cell - 0.5);
-		float  gets = tex3Dlod(LightCells, float4(cell, 0.0)).b;
-		float  dark = (1.0 - gets * gets) * (1.0 - smoothstep(0.42, 0.5, max(off.x, max(off.y, off.z))));
+		float3 ground = SmokeCorner[3].xyz + input.way * (reach - 0.03);
+		float  dark = SmokeShadow(ground);
 		[branch] if (dark > 0.01)
 		{
 			if (SmokeSunWay.w > 0.5) dark *= SunOn(ground);
@@ -268,18 +209,36 @@ ScreenVertex Slice(float3 corner : POSITION)
 
 float4 SlicePixel(ScreenVertex input) : COLOR0
 {
-	float  slant = length(input.way), at = max(input.deep + (Shift(input.at) - 0.5) * SmokeSlices.x, 0.05), loss = 3.0 / SmokeBox.w;
-	float3 world = SmokeCorner[3].xyz + input.way * at, cell = (world - SmokeBox.xyz) * SmokeCells.xyz;
-	float4 texel = tex3Dlod(WayCells, float4(cell, 0.0));
-	float  over = texel.b * SmokeCells.w - SmokeNow.x;
-	float3 off = abs(cell - 0.5);
-	clip(min(SMOKE_MARGIN - over, 0.4999 - max(off.x, max(off.y, off.z))));
-	float3 billow = Billow(world);
-	float  glow, thick = ThickAt(world, over, texel.g, billow.x, glow), taken = 1.0 - exp(-thick * loss * SmokeSlices.x * slant);
+	float  slant = length(input.way), at = max(input.deep + (Shift(input.at) - 0.5) * SmokeSlices.x, 0.05);
+	float3 world = SmokeCorner[3].xyz + input.way * at, cell = (world - SmokeAll.xyz) / SmokeAllSize.xyz;
+	float4 block = SmokeRead(cell);
+	clip(SmokeIn(cell) * block.a - 0.008);
+	float  thick = SmokeThick(world, block), taken = 1.0 - exp(-thick * SmokeNow.z * SmokeSlices.x * slant);
 	clip(taken - 0.002);
-	float3 light = LightAt(world, cell, texel.r, billow, thick, SunAlong(input.way, slant), loss) * SmokeColour.rgb + min(glow, 1.0) * float3(1.2, 0.55, 0.18);
+	float3 light = (0.92 * SmokeShine(world, block, SmokeThrows(dot(input.way, SmokeSunWay.xyz) / slant)) + LampsAt(world, thick)) * SmokeColour.rgb;
 	return float4(lerp(FogColor.rgb, light, AirClarity(at * slant)) * taken, 1.0 - taken);
 }
+
+#define SMOKE_PASS(NAME, PIXEL) \
+	technique NAME \
+	{ \
+		pass p0 \
+		{ \
+			CullMode = NONE; \
+			ZEnable = FALSE; \
+			ZWriteEnable = FALSE; \
+			AlphaTestEnable = FALSE; \
+			StencilEnable = FALSE; \
+			FogEnable = FALSE; \
+			AlphaBlendEnable = FALSE; \
+			ColorWriteEnable = RED | GREEN | BLUE | ALPHA; \
+			VertexShader = compile vs_3_0 WholeScreen(); \
+			PixelShader = compile ps_3_0 PIXEL(); \
+		} \
+	}
+
+SMOKE_PASS(FillBlock, FillPixel)
+SMOKE_PASS(LightBlock, LitPixel)
 
 technique SmokeSlice
 {

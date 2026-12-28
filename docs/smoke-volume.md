@@ -12,13 +12,22 @@ On a `GenericProjectile`, after those of `smoke.radius`, `startDelay`, `growTime
 | Line | Default | Meaning |
 |---|---|---|
 | `smoke.volume <cubic metres>` | half a ball of `smoke.radius` | How much of it there is |
-| `smoke.clear <metres>` | 2.5 | How far one sees into it: a twentieth of what is behind so much smoke is left |
-| `smoke.heat <-1 to 1>` | -0.3 | Cold smoke runs along the floor and down the stairs, hot smoke rises and runs along the ceiling |
+| `smoke.clear <metres>` | 2.5 | How far one sees into its heart: a twentieth of what is behind so much smoke is left |
+| `smoke.heat <-1 to 1>` | -0.1 | Cold smoke runs along the floor and down the stairs, hot smoke rises and runs along the ceiling |
 | `smoke.color <r/g/b>` | 0.8/0.8/0.8 | Its colour in full light |
-| `smoke.blocks <words>` | `names` | What it stops besides eyes: `names` (of enemies, and their marks), `laser`, `lock`, `heat`. With `/` between them; `none` |
+| `smoke.hides <hidden>/<outline>` | 10/40 | Percent that is left of what is behind it. Under the first number nobody sees anything there, under the second no more than an outline. One number alone: nothing between |
+| `smoke.blockNames <0/1>` | 1 | The names of enemies go where an outline of them is left |
+| `smoke.blockNametags <0/1>` | 0 | Those of one's own side as well |
+| `smoke.blockSpotted <0/1>` | 0 | The marks of enemies that somebody has spotted: read, not used yet |
+| `smoke.blockLaserTarget <0/1>` | 0 | A laser does not get through it: `TTLaser`, `TSLaserGuided` |
+| `smoke.blockHeatTarget <0/1>` | 0 | A missile that seeks heat finds nothing behind it: `TTHeat` |
+| `smoke.blockThermal <0/1>` | 0 | Thermal sights do not see through it, those of bots neither |
+| `smoke.blockUAV`, `blockScan`, `blockRadar <0/1>` | 0 | The drone, the satellite, a radar: read, not used yet |
 | `smoke.holeBlast <seconds>` | 4 | How long a hole stays open that an explosion has torn; 0: none |
 | `smoke.holeShot <seconds>` | 0.4 | The same of a round |
-| `smoke.insteadOf <effect>` | | The effect of sprites that is not shown where this smoke is; its sounds stay. Several lines add up |
+| `smoke.gasBlur`, `gasHold <seconds>`, `gasDamage <health a second>` | 4, 2, 0 | With `smoke.gas 1`: what it does to whoever stands in it |
+
+What is guided along a wire or by a camera goes where its gunner aims; he does not see anything either. The sprites that the round has carried so far play on: the modder takes them out of it.
 
 ## How it works
 
@@ -26,16 +35,24 @@ On a `GenericProjectile`, after those of `smoke.radius`, `startDelay`, `growTime
   through (`Material.isSeeThrough`: leaves, wire) and for whatever moves. `Code/BF2/Game/Smoke/SmokeWalls.cpp`
 - **Ways.** Another thread cuts 28 by 16 by 28 metres into cells of 25 cm, shuts the way between two of them where a face lies, and finds the shortest way to each cell. An opening of one cell in a wall is
   a seam between two models, not a window. This takes some hundredths of a second, once. `Code/BF2/Game/Smoke/SmokeVolume.cpp`, tested by `Code/Tests/smoke_volume.cpp`
-- **The front.** Smoke is wherever the way is shorter than its front has come, and gets thick over 1.2 m behind it. As the front goes on nothing has to be worked out again. A closed room that is smaller
-  than the smoke is full, and up to twice as thick.
+- **The front.** Smoke is wherever the way is shorter than its front has come, and gets thick over four metres behind it: first a veil, then wisps, then all of it. As the front goes on nothing has to be
+  worked out again. In the open its outline has heaps of two and four metres, by the cells of the world, in whole numbers: they hide as they are drawn. A closed room that is smaller than the smoke is
+  full, and up to twice as thick.
 - **On the network.** A server of ours that has `openbf2.smoke.volume 1` says so when a client joins; on any other server, one of EA too, our client shows the effect of the mod and hides no more than it.
   A client of EA on our server sees the effect of the mod.
 - **Nothing else is sent.** The server and each computer that shows it have the same walls and the same arithmetic, on a grid of the world. A client that has the round some centimetres beside the place on the
   server has at most its edge a cell further.
 
 - **Holes.** A round that flies through leaves a narrow way for a moment, an explosion a ball that closes again. The server and each computer open them by themselves, where they see the round go.
-- **Light.** Whenever the front, a hole or the sun has moved enough, a thread works out what the smoke leaves of the sun and of the sky in cells of half a metre (`SmokeLight.cpp`, some 2 ms). A pixel
-  reads that once instead of following two more rays; the heaps carry how much higher they are towards the sun (`SmokeVolumes.cpp`, `heap`), so each has a bright and a dark side without another look.
+- **The picture.** For each smoke the graphics card fills a block of 128 by 64 by 128 cells, some thirty times a second, one floor beside the other in a picture of 1024 by 1024: how much there is in
+  each, torn by noise that rolls out of the source, up and with the wind (`SmokeFill`), and then what light gets there of the sun and of the sky (`SmokeLit`). A ray reads that, with what is finer than the
+  cells, at half the size of the picture (`SmokeAlong`). `Code/Shaders/openbf2_smokelook.fxh`; the noise is made once, `Code/BF2/RendDX9/SmokeNoise.h`.
+
+## What is drawn and what hides
+
+The picture tears the smoke into lobes and wisps, the server has no picture. Both start from the same cells and the same share of the edge. Over all its noise the picture leaves 0.70 of whole smoke where
+that share is 1, and very nearly the fourth power of the share before that: `thickOf` is that fourth power, and the picture is drawn 1 / 0.70 as thick (`kDrawn`). Where the rule says that nothing is seen, half
+of the pixels let less than one percent through and nineteen of twenty less than six. Whoever changes one of the two has to look at the other.
 
 `openbf2.smoke.play <round> [metres | x/y/z]` puts the smoke of a round there, in a match of this computer.
 `openbf2.smoke.log 1` writes a line for each smoke into `OpenBF2.log`, or `OpenBF2_server.log` on a dedicated server, with the sum of its cells: the same sum on both sides is the same smoke.
@@ -44,15 +61,14 @@ On a `GenericProjectile`, after those of `smoke.radius`, `startDelay`, `growTime
 
 | Who | How |
 |---|---|
-| Bots, turrets, the radar of abilities | `smoke::hides`: metres of smoke on the way, by the same cells |
-| Gas (`smoke.gas`) | `smoke::gasAt` for bots, `smoke::gasOn` for players: only where there is some, with the blur and the damage of the gas effect that it stands for |
-| Names over the heads of enemies (`names`) | `NametagManager`, by event 55 |
-| The laser of a designator, a locked missile and its guidance along a wire (`laser`, `lock`) | `LPTargetComp::updateTargetObject`, `GameLogic::findBestTargetObject` |
-| Thermal sights (`heat`) | `VisionEngine.cpp`: they see through smoke, but not through this one |
+| Everybody | `smoke::sight(from, to)`: what is left to see of one point from the other, 1 to 0, through all smoke and what explosions throw up ([effects](effects.md), "What hides"), and whether that is an outline or nothing |
+| Bots, turrets, the radar of abilities | `smoke::hides`: nothing is left |
+| Gas (`smoke.gas`) | `smoke::gasAt` for bots, `smoke::gasOn` for players: only where there is some |
+| Names over the heads of players | `NametagManager::isEnemyInSight`, by event 55 |
+| The laser of a designator, a missile that seeks a laser or heat | `LPTargetComp::updateTargetObject`, `GameLogic::findBestTargetObject` |
+| Thermal sights | `VisionEngine.cpp`: they see through smoke, but not through one with `blockThermal` |
 | Sprites | `smokevolumes::through`: what lies behind the smoke is dimmed by it |
-| Direct3D 11 and 12 | `Code/BF2/RendDX9/SmokeVolumes.cpp`, `Code/Shaders/openbf2_smoke.fx`: a march along each ray at half the size, over that part of the picture where the smoke can be, with the sun and its shadows, the sky as far as it comes in, eight lamps or flashes, and its shadow on the ground |
-| Direct3D 9 | the depth buffer cannot be read there. The same volume, by the same shader, in up to 24 slices across the view, which the depth buffer cuts off at the walls: as thick, a little less fine, without the shadow on the ground |
-
-What only looks well, the billows and the light, makes it neither larger nor thinner on the whole.
+| Direct3D 11 and 12 | `Code/BF2/RendDX9/SmokeVolumes.cpp`, `Code/Shaders/openbf2_smoke.fx`: a march along each ray through its block at half the size, over that part of the picture where the smoke can be, with eight lamps or flashes, and its shadow on the ground |
+| Direct3D 9 | the depth buffer cannot be read there. The same block, by the same shader, in up to 32 slices across the view, which the depth buffer cuts off at the walls: as thick, a little less fine, without the shadow on the ground |
 
 The pictures of any other effect stay in the room with `fx.walls` ([effects](effects.md)); it uses the same cells.

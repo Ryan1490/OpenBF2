@@ -106,6 +106,7 @@ A line that is written wrong stops nothing and is told in `OpenBF2.log`, below. 
 | `openbf2.feel.hits` | 0, 1 | A hit throws the view and the weapon of a soldier ([stunned and hit](stun.md)) |
 | `openbf2.feel.suppression` | 0, 1 | Rounds that pass close narrow the view of an enemy, and bots keep their heads down by the same numbers ([suppression](suppression.md)) |
 | `openbf2.effects.lines` | 0, 1 | The lines `ObjectTemplate.fx...` of its effects count: bursts, shapes, curves, eddies, an effect where another one lands; with Direct3D 12 clods and sparks by the thousand, and smoke with light and shade ([effects](effects.md)) |
+| `openbf2.effects.hide` | 0, 1 | The dust of an explosion hides who is behind it from bots, and his name from players, as much and as long as its particles say. `ObjectTemplate.fx.hides` of an effect says it otherwise: 0 never, 1.5 so many times as much, 12/3/4 a ball of 12 m for three seconds, gone after four more ([effects](effects.md), "What hides") |
 | `openbf2.smoke.volume` | 0, 1 | Smoke of a round (`ObjectTemplate.smoke...`) fills the room it is in, stops at the walls, leaves by the door and hides the same from everybody, bots as well ([smoke that fills rooms](smoke-volume.md)) |
 | `openbf2.vision.darkness` | 0, 5000 | For the `Init.con` of a dark level: metres that a bot sees without a device for the night ([visions](visions.md#a-dark-level-for-bots)) |
 | `openbf2.vision.bodies` | 0, 1 | How warm a soldier is for who sees by warmth ([visions](visions.md)), unless his template says so itself |
