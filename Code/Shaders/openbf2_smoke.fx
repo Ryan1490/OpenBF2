@@ -287,8 +287,11 @@ technique SmokeSlice
 	{
 		CullMode = NONE;
 		ZEnable = TRUE;
+		ZFunc = LESSEQUAL;
 		ZWriteEnable = FALSE;
 		AlphaTestEnable = FALSE;
+		StencilEnable = FALSE;
+		FogEnable = FALSE;
 		AlphaBlendEnable = TRUE;
 		SrcBlend = ONE;
 		DestBlend = SRCALPHA;
@@ -307,6 +310,8 @@ technique SmokeMarch
 		ZEnable = FALSE;
 		ZWriteEnable = FALSE;
 		AlphaTestEnable = FALSE;
+		StencilEnable = FALSE;
+		FogEnable = FALSE;
 		AlphaBlendEnable = TRUE;
 		SrcBlend = ONE;
 		DestBlend = SRCALPHA;
@@ -326,6 +331,8 @@ technique SmokeApply
 		ZEnable = FALSE;
 		ZWriteEnable = FALSE;
 		AlphaTestEnable = FALSE;
+		StencilEnable = FALSE;
+		FogEnable = FALSE;
 		AlphaBlendEnable = TRUE;
 		SrcBlend = ONE;
 		DestBlend = SRCALPHA;
