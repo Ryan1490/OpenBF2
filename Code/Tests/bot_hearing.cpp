@@ -3,6 +3,7 @@
 #include "../BF2/AI/AIDLL/AI/Brain/HearingRules.h"
 #include <cassert>
 #include <cstdio>
+#include <vector>
 
 int main()
 {
@@ -105,6 +106,35 @@ int main()
         looks += drawsEyes(noise, noise.last, 22.0f) ? 1 : 0;
     }
     CHECK(looks > 60 && looks < 240);                               // a gun that goes on for a minute: a look every few seconds
+
+    // Six guns far off for a minute: he looks up at them now and then, and most of the time at what is before him. A near one he looks to at once.
+    Attention mind;
+    int far = 0;
+    for (int i = 0; i < 600; ++i)
+    {
+        const double time = 200.0 + i * 0.1;
+        std::vector<Heard> six(6);
+        std::vector<unsigned int> keys;
+        for (int k = 0; k < 6; ++k)
+        {
+            six[k].what = NoiseShot;
+            six[k].away = 70.0f + 5.0f * k;
+            six[k].since = 200.0 + k * 0.7;
+            six[k].last = time;
+            keys.push_back(100 + k);
+        }
+        if (i == 300)
+        {
+            six[3].away = 12.0f;
+            six[3].what = NoiseSteps;
+        }
+        const int which = attends(six, keys, time, 22.0f, 3, mind);
+        CHECK(which >= -1 && which < 6);
+        if (i == 300)
+            CHECK(which == 3);
+        far += which >= 0 ? 1 : 0;
+    }
+    CHECK(far > 60 && far < 190);
 
     // Steps behind him make him stop and turn round, those before him he would see.
     Heard steps;

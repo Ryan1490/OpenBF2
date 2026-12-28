@@ -292,7 +292,7 @@ For the brain's bots a noise is a clue (`EarBrain.cpp`, rules in `HearingRules.h
   second after his own shot, in a vehicle, and after a flash, and by the `perception` of his level. Whoever goes bent or lies makes no steps, as in retail.
 - **Where.** His own idea of it, metres beside the place, the more the further away and the fainter it is (`offBy`, `believed`); another one every 2.5 seconds
   and another one for each bot. He never gets the place itself.
-- **What he does.** He looks there: at once when it is new or near, now and then while it goes on far away, never away from somebody he has just seen.
+- **What he does.** He looks there: at once when it is near, for a second or so every five to nine when all of it is far away, however many guns there are (`attends`), never away from somebody he has just seen.
   Within `Hear.near` metres he stops running. Steps or a shot at two thirds of that behind his back make him stop and turn round, once in eight seconds. At a flag
   that they hold one goes to where he hears somebody walk, whether the flag turns or not.
 - **What he does not.** Nobody shoots at a noise, looks for cover against it or plans a way round it, and the commander is not told.

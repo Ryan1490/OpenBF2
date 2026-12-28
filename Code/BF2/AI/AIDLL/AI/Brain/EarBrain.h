@@ -28,7 +28,7 @@ struct Clue
 float earshotOf(Bot* bot, bool shotAt = false);       // the share of what a noise carries at which he still hears it, now; `shotAt`: whatever he does himself
 void listen(BotMain* bot, Information* own);
 const std::vector<Clue>& cluesOf(Bot* bot);
-// The one he looks to, 0 without one: `near` metres, `steps` only those that somebody on foot makes.
+// The one he looks to now, 0 without one; `steps`: the nearest that somebody on foot makes, whether he looks to it or not.
 const Clue* clueFor(Bot* bot, bool steps = false);
 void forgetClues();                         // a new map
 

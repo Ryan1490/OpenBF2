@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 #include "BrainRules.h"
 
@@ -83,6 +84,38 @@ inline bool drawsEyes(const Heard& noise, double time, float near)
     if (time - noise.last > 3.0)
         return false;
     return (noise.away < near && noise.what != NoiseRadar) || std::fmod(std::max(time - noise.since, 0.0), 9.0) < 2.2;
+}
+
+// Which of them he looks to, -1: none. A near one at once, for as long as it lasts; those far off, however many, one look every few seconds.
+struct Attention { unsigned int key = 0; double until = -1.0, rests = -1.0; };
+inline int attends(const std::vector<Heard>& noises, const std::vector<unsigned int>& keys, double time, float near, unsigned int who, Attention& mind)
+{
+    int best = -1, held = -1;
+    float worth = 0.0f;
+    for (std::size_t i = 0; i < noises.size(); ++i)
+    {
+        const Heard& noise = noises[i];
+        if (time - noise.last < 3.0 && keys[i] == mind.key)
+            held = static_cast<int>(i);
+        if (!drawsEyes(noise, time, near))
+            continue;
+        const float kind = noise.what == NoiseSteps ? 1.6f : noise.what == NoiseShot ? 1.2f : 0.7f, his = kind / (noise.away + 6.0f);
+        if (his > worth)
+        {
+            worth = his;
+            best = static_cast<int>(i);
+        }
+    }
+    if (best >= 0 && noises[best].away < near && noises[best].what != NoiseRadar)
+        return best;
+    if (time < mind.until)
+        return held;
+    if (best < 0 || time < mind.rests)
+        return -1;
+    mind.key = keys[best];
+    mind.until = time + 1.4;
+    mind.rests = mind.until + 4.0 + 4.0 * chance(who, static_cast<unsigned int>(time), 47);
+    return best;
 }
 
 // Whether he stops and turns round for it: somebody is close by, where he does not look (`aside`: radians off that way).

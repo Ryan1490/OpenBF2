@@ -32,6 +32,8 @@ namespace brain {
 namespace {
 
 std::map<unsigned int, std::vector<Clue>> books;                    // by bot
+struct Look { Attention mind; unsigned int key = 0; };
+std::map<unsigned int, Look> looks;                                 // the one he looks to now, 0: none
 const std::vector<Clue> s_none;
 const std::size_t kMost = 6;
 const unsigned int kEcho = 0xE0000000u;                             // keys of what a radar tells
@@ -171,6 +173,16 @@ void listen(BotMain* bot, Information* own)
         clue.place = echoes[k].place;
         clue.off = 5.0f;
     }
+    std::vector<Heard> noises;
+    std::vector<unsigned int> keys;
+    for (std::size_t i = 0; i < book.size(); ++i)
+    {
+        noises.push_back(book[i].heard);
+        keys.push_back(book[i].key);
+    }
+    Look& look = looks[id];
+    const int which = attends(noises, keys, time, t.Hear_near, id, look.mind);
+    look.key = which < 0 ? 0 : keys[which];
 }
 
 const std::vector<Clue>& cluesOf(Bot* bot)
@@ -182,13 +194,21 @@ const std::vector<Clue>& cluesOf(Bot* bot)
 const Clue* clueFor(Bot* bot, bool steps)
 {
     const std::vector<Clue>& book = cluesOf(bot);
+    if (!steps)
+    {
+        const std::map<unsigned int, Look>::const_iterator look = looks.find(bot->getBotId());
+        for (std::size_t i = 0; look != looks.end() && look->second.key && i < book.size(); ++i)
+            if (book[i].key == look->second.key)
+                return &book[i];
+        return 0;
+    }
     const double time = now();
     const Clue* best = 0;
     float worth = 0.0f;
     for (std::size_t i = 0; i < book.size(); ++i)
     {
         const Heard& heard = book[i].heard;
-        if ((steps && heard.what != NoiseSteps && heard.what != NoiseShot) || !drawsEyes(heard, time, tuning().Hear_near))
+        if ((heard.what != NoiseSteps && heard.what != NoiseShot) || !drawsEyes(heard, time, tuning().Hear_near))
             continue;
         const float kind = heard.what == NoiseSteps ? 1.6f : heard.what == NoiseShot ? 1.2f : 0.7f, his = kind / (heard.away + 6.0f);
         if (his > worth)
@@ -203,6 +223,7 @@ const Clue* clueFor(Bot* bot, bool steps)
 void forgetClues()
 {
     books.clear();
+    looks.clear();
     for (int side = 0; side < 3; ++side)
         earStats(side) = EarStats();
 }
