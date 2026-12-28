@@ -343,6 +343,14 @@ bool GameClient::load()
     if (demoPlaybackActive(recorder) && recorder->playbackPlaying)
         return true;
 
+    // [CHOSEN, not recovered] Retail fix "A client puts the last map away before it loads the next one" (docs/retail-fixes.md).
+    // GameLogic::load refuses while a level is loaded, but only after everybody has been told below that a new one comes.
+    if (gameLogic->isLevelLoaded())
+    {
+        m_isRunning = false;
+        gameLogic->unload();
+    }
+
     if (squadManager)
         static_cast<ISquadManager*>(squadManager)->reAddDynamicSpawnGroups();     // +0x14
     else
