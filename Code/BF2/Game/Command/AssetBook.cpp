@@ -62,7 +62,7 @@ const Word kWords[] = {
 // Of what jams or looks: words out of a list, as a line of their own or as the notches of a dial.
 struct Choice { const char* name; std::string AssetSheet::* field; unsigned int kinds; const char* words; };
 const Choice kChoices[] = {
-    { "effect",  &AssetSheet::effect,  of(KindJam), "map, lock, both, cover or decoys" },
+    { "effect",  &AssetSheet::effect,  of(KindJam), "blind, shield, both or decoys" },
     { "targets", &AssetSheet::targets, kFlies,      "all, or some of foot, ground, air, sea" },
     { "share",   &AssetSheet::share,   kLooks,      "commander, squad or team" },
     { "measure", &AssetSheet::measure, kLooks,      "radar or original" },
@@ -76,7 +76,7 @@ std::string lower(std::string text);
 // What a client may be told to draw: a word, or a picture in Menu/Pages of its mod.
 bool isLook(const std::string& word, std::string& read)
 {
-    static const char* const kLookWords[] = { "snow", "waves", "glitch", "dead", "beam", "rings" };
+    static const char* const kLookWords[] = { "lost", "snow", "waves", "glitch", "dead", "beam", "rings" };
     read = lower(word);
     for (const char* const one : kLookWords)
         if (read == one)
@@ -454,7 +454,7 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
             else if (!isChoice(what, all))
                 why = one.words;
             else
-                sheet.*one.field = all;
+                sheet.*one.field = what == "effect" ? jam::effectWord(all) : all;
             return why.empty();
         }
     if (what == "look" || what == "lookcolor" || what == "lookframes")
@@ -477,7 +477,7 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
             std::string read[2];
             for (std::size_t i = 1; i < 3 && i < words.size() && why.empty(); ++i)
                 if (what == "look" ? !isLook(words[i], read[i - 1]) : !isColour(words[i], read[i - 1]))
-                    why = what == "look" ? "snow, waves, glitch, dead, beam, rings or a picture like images/my_jam.png, for its side and then for the other one"
+                    why = what == "look" ? "beam, lost, snow, waves, glitch, dead, rings or a picture like images/my_jam.png, for its side and then for the other one"
                                          : "a colour, #ff605a or 255/96/90, for its side and then for the other one";
             if (first.empty())
                 why = "a word for its side, and one for the other one";
@@ -572,7 +572,8 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
     }
     else if (what == "choice")
     {
-        const std::string name = lower(first), notch = words.size() > 2 ? lower(words[2]) : std::string(), times = words.size() > 3 ? lower(words[3]) : std::string();
+        const std::string name = lower(first), times = words.size() > 3 ? lower(words[3]) : std::string();
+        std::string notch = words.size() > 2 ? lower(words[2]) : std::string();
         float factor = 0.0f;
         if (!isName(name, 12) || !isName(notch, 12) || times.size() < 2 || times[0] != 'x' || !number(times.substr(1), factor) || factor < 0.1f || factor > 20.0f)
         {
@@ -585,6 +586,8 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
                 why = std::string(one.words) + ", as one word: ground-air";
                 return false;
             }
+        if (name == "effect")                   // two older words for the same are one notch, and the later one says what it costs
+            notch = jam::effectWord(notch);
         std::size_t at = 0;
         while (at < sheet.dials.size() && sheet.dials[at].name != name)
             ++at;
@@ -655,7 +658,9 @@ bool AssetBook::value(AssetSheet& sheet, const std::string& what, const std::vec
     }
     else if (what == "start")
     {
-        const Start one = { sheet.id, lower(first), words.size() > 2 ? lower(words[2]) : std::string(), where };
+        Start one = { sheet.id, lower(first), words.size() > 2 ? lower(words[2]) : std::string(), where };
+        if (one.dial == "effect" && !jam::effectWord(one.notch).empty())
+            one.notch = jam::effectWord(one.notch);
         m_starts.push_back(one);                // its notches may come later
     }
     else

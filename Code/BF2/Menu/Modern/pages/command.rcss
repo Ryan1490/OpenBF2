@@ -183,6 +183,7 @@
 .cmdNotch:hover { background-color: $tint/38; }
 .cmdNotch.on { color: $strong; background-color: $accent; }
 .cmdNotch.off { opacity: 0.4; }
+.cmdDialTold { flex: 1 1 100%; margin-top: 4dp; font-size: 12dp; line-height: 16dp; color: $soft; }
 .cmdToolRail { flex: 0 0 auto; width: 96dp; height: 5dp; margin-left: 12dp; border-radius: 2dp; background-color: $tint/28; }
 .cmdToolPart { height: 5dp; border-radius: 2dp; background-color: $good; }
 .runs .cmdToolPart { background-color: $accentLight; }

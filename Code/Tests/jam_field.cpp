@@ -47,9 +47,12 @@ Body bodyOf(int team, unsigned int who, float x, float y, float z)
 
 void words()
 {
-    check(effectOf("map") == Map && effectOf("lock") == Lock && effectOf("both") == (Map | Lock) && effectOf("cover") == Cover && effectOf("decoys") == Decoys, "the effects");
-    check(effectOf("") == 0 && effectOf("Map") == 0 && effectOf("everything") == 0, "no other effect");
-    check(effectName(Map | Lock) == "both" && effectName(Cover) == "cover" && effectName(0) == "-", "and their names");
+    check(effectOf("blind") == Map && effectOf("shield") == (Lock | Cover) && effectOf("both") == (Map | Lock | Cover) && effectOf("decoys") == Decoys, "the effects");
+    check(effectOf("map") == Map && effectOf("lock") == Shield && effectOf("cover") == Shield && effectWord("cover") == "shield" && effectWord("map") == "blind", "their older words");
+    check(effectOf("") == 0 && effectOf("Map") == 0 && effectOf("everything") == 0 && effectWord("everything").empty(), "no other effect");
+    for (const char* const word : { "blind", "shield", "both", "decoys" })
+        check(effectName(effectOf(word)) == word, "and their names");
+    check(effectName(0) == "-", "none has none");
     check(whoOf("all") == Everybody && whoOf("foot") == Foot && whoOf("ground-air") == (Ground | Air) && whoOf("ground, sea") == (Ground | Sea), "whom it means");
     check(whoOf("") == 0 && whoOf("foot tanks") == 0, "one word that is none spoils it");
 }
@@ -101,13 +104,18 @@ void missiles()
     check(!refuses(one, far, covered, 20.0), "cover: only what it means");
 }
 
-void traces()
+void known()
 {
-    const Zone zone = zoneOf(Map);
-    const Trace first = traceOf(zone, 10.0), last = traceOf(zone, 25.0);
-    check(first.radius > 3.9f * zone.radius && std::hypot(first.x - zone.x, first.z - zone.z) > zone.radius, "wide at first, and beside it");
-    check(std::hypot(first.x - zone.x, first.z - zone.z) + zone.radius <= first.radius + 0.1f, "the true one is always in it");
-    check(std::fabs(last.radius - zone.radius) < 0.1f && std::fabs(last.x - zone.x) < 0.1f && std::fabs(last.z - zone.z) < 0.1f, "after ten seconds it is found");
+    check(isKnown(zoneOf(Map)) && isKnown(zoneOf(Shield)) && isKnown(zoneOf(Map | Shield)), "the other side is told where its maps are blind and its missiles find nothing");
+    check(!isKnown(zoneOf(Decoys)) && !isKnown(zoneOf(0)), "but not of men who are not there");
+}
+
+void shields()
+{
+    const std::vector<Zone> one(1, zoneOf(Shield));
+    const Body inside = bodyOf(2, Ground, 100.0f, 21.0f, -50.0f), far = bodyOf(2, Ground, 400.0f, 21.0f, -50.0f);
+    check(refuses(one, far, bodyOf(1, Air, 150.0f, 120.0f, -50.0f), 20.0) && refuses(one, inside, bodyOf(1, Air, 100.0f, 200.0f, -300.0f), 20.0), "no missile of the enemy into it, and none out of it");
+    check(!mapJammed(one, inside, 20.0) && !hides(one, 2, 100.0f, 21.0f, -50.0f, -1.0f, 20.0), "his map is left alone");
 }
 
 void ghosts()
@@ -136,7 +144,8 @@ int main()
     maps();
     measures();
     missiles();
-    traces();
+    known();
+    shields();
     ghosts();
     std::printf(s_failed ? "jam field: %d check(s) failed\n" : "jam field: all checks passed\n", s_failed);
     return s_failed ? 1 : 0;

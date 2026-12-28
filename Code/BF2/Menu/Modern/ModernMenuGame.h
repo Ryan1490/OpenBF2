@@ -405,6 +405,8 @@ struct SpawnScreen
     std::vector<CardPerson> people;         // of his side
     std::vector<CardRing> air;              // drones, jammers and drops of his side
     bool        jammed = false;             // docs/command-assets.md: the enemy jams the map of whoever stands where he does
+    bool        stands = false;             // he is out there, and where: metres
+    double      x = 0.0, z = 0.0;
     std::vector<CardReady>  ready;
 };
 

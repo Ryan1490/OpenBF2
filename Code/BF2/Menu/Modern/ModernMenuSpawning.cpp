@@ -1533,6 +1533,12 @@ modernmenu::SpawnScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     now.down = liesDown(*player);
     now.alive = player->getIsAlive() && !now.down;
     now.jammed = now.alive && command::state().jam.map;
+    if (world::IObject* const from = player->getIsAlive() ? player->getVehicle() ? player->getVehicle() : player->getDefaultVehicle() : 0)
+    {
+        now.stands = true;
+        now.x = from->getAbsolutePosition().x;
+        now.z = from->getAbsolutePosition().z;
+    }
     if (now.jammed)
         now.people.clear();                     // his map in the HUD shows him nobody, either
     else

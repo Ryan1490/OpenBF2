@@ -978,10 +978,10 @@ void SquadPage::fillMap()
         }
     m_card.side(m_now.side);
     if (m_spawn.jammed)
-        people.clear(), ways.clear();
+        ways.clear();
+    m_card.jammed(m_spawn.jammed);
     m_card.people(people);
     m_card.air(air, ways);
-    m_card.jammed(m_spawn.jammed);
 }
 
 void SquadPage::deed(const std::string& id)

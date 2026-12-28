@@ -430,21 +430,29 @@ void flying()
         std::printf("  %s\n", line.c_str());
     check(said.empty(), "nothing is wrong with what flies");
     const AssetSheet& jammer = of(book, "jammercontrolobject");
-    const std::vector<int> none, chosen = { 3, 0, 2, 11, 2 };
+    const std::vector<int> none, chosen = { 1, 11, 2 };
     check(jammer.kind == KindJam && jammer.needs == "uav" && jammer.group == "uav" && of(book, "drone").group == "uav" && of(book, "scan").group.empty(), "one trailer, one drone in the air");
-    check(wordOf(jammer, none, "effect", "") == "both" && wordOf(jammer, chosen, "effect", "") == "cover" && wordOf(jammer, chosen, "targets", "") == "ground", "its dials have words");
+    check(wordOf(jammer, none, "effect", "") == "blind" && wordOf(jammer, chosen, "effect", "") == "shield" && jammer.dials[0].notches.size() == 4, "its dials have words");
     check(near(valueOf(jammer, none, "radius", 0.0f), 100.0f) && near(valueOf(jammer, chosen, "radius", 0.0f), 150.0f) && near(valueOf(jammer, chosen, "duration", 0.0f), 20.0f), "and numbers");
-    check(near(reloadOf(jammer, none, 60.0f), 96.0f), "a minute, and more for map and missiles together");
-    check(near(reloadOf(jammer, none, 60.0f, 0.0f, jammer.follow), 144.0f), "longer if it goes along with a squad");
+    check(near(reloadOf(jammer, none, 60.0f), 60.0f) && near(reloadOf(jammer, { 3, -1, -1 }, 60.0f), 96.0f), "a minute, and more for maps and missiles together");
+    check(near(reloadOf(jammer, none, 60.0f, 0.0f, jammer.follow), 90.0f), "longer if it goes along with a squad");
     const AssetSheet& eye = of(book, "eye");
     check(eye.kind == KindRecon && eye.object[1] == "my_eye" && eye.targets == "foot-air" && eye.share == "commander" && eye.radar.size() == 2 && eye.radar[1].second == "Continuous", "a drone of the mod");
     check(wordOf(eye, none, "targets", "all") == "foot-air" && wordOf(eye, none, "measure", "radar") == "radar" && wordOf(of(book, "drone"), none, "measure", "radar") == "original", "what is written, else what the engine has");
 
     AssetSheet read;
-    check(readTold(tellOf(jammer), read) && read.kind == KindJam && read.dials.size() == 5 && near(read.follow, 1.5f) && read.speed < 0.0f && canRoute(read) && read.name == "command.asset.jammer", "a player is told of it");
+    check(readTold(tellOf(jammer), read) && read.kind == KindJam && read.dials.size() == 3 && near(read.follow, 1.5f) && read.speed < 0.0f && !canRoute(read) && read.name == "command.asset.jammer", "a player is told of it");
     check(readTold(tellOf(of(book, "drone")), read) && read.follow < 0.0f && readTold(tellOf(of(book, "scan")), read) && read.follow < 0.0f, "one that stays says so");
-    const std::vector<int> cheap = { 0, 0, 1, 0, 0 };
+    const std::vector<int> cheap = { 0, 0, 0 };
     check(near(reloadOf(jammer, cheap, 60.0f), 25.0f), "and there is always a time without it");
+
+    // The five words of an older file are three: what blinds, what shields, and the later of two for the same says what it costs.
+    AssetBook older = game();
+    older.read("ObjectTemplate.create RemoteControlledObject old\nObjectTemplate.rcType RCJammer\nObjectTemplate.asset.choice effect map x1\nObjectTemplate.asset.choice effect lock x1\nObjectTemplate.asset.choice effect both x1.6\n"
+               "ObjectTemplate.asset.choice effect cover x1.2\nObjectTemplate.asset.choice effect decoys x1.3\nObjectTemplate.asset.start effect cover\nObjectTemplate.asset.effect lock\n", "Command/a.con");
+    check(older.finish().empty() && of(older, "old").dials.size() == 1 && of(older, "old").dials[0].notches.size() == 4 && of(older, "old").dials[0].notches[0].name == "blind"
+              && of(older, "old").dials[0].notches[1].name == "shield" && near(of(older, "old").dials[0].notches[1].factor, 1.2f) && of(older, "old").dials[0].start == 1 && of(older, "old").effect == "shield",
+          "older words are read as what they mean now");
 
     AssetBook less = game();
     less.read(kit("JammerControlObject.con") + kit("JammerControlObject.tweak"), "the engine");
@@ -528,12 +536,12 @@ void menAndShips()
     ours.read("ObjectTemplate.active ParadropControlObject\nObjectTemplate.asset.places 20\nObjectTemplate.asset.height 0\nObjectTemplate.active JammerControlObject\nObjectTemplate.asset.radius 80\n", "mod.con");
     check(ours.finish().empty() && near(valueOf(of(ours, "paradropcontrolobject"), stands, "places", 1.0f), 20.0f) && of(ours, "paradropcontrolobject").dials[0].most >= 20.0f
               && near(valueOf(of(ours, "paradropcontrolobject"), stands, "height", 200.0f), 0.0f) && near(of(ours, "paradropcontrolobject").dials[2].least, 0.0f), "it reaches as far as the number of the mod");
-    check(near(valueOf(of(ours, "jammercontrolobject"), stands, "radius", 1.0f), 80.0f) && near(reloadOf(of(ours, "jammercontrolobject"), stands, 60.0f), 96.0f), "and costs nothing more there");
+    check(near(valueOf(of(ours, "jammercontrolobject"), stands, "radius", 1.0f), 80.0f) && near(reloadOf(of(ours, "jammercontrolobject"), stands, 60.0f), 60.0f), "and costs nothing more there");
 
     AssetBook two = game();                     // one for each army, as with the guns of the game
     two.read("ObjectTemplate.create RemoteControlledObject JammerControlObjectUS\nObjectTemplate.rcType RCJammer\nObjectTemplate.asset.effect map\n"
              "ObjectTemplate.create RemoteControlledObject JammerControlObjectMEC\nObjectTemplate.rcType RCJammer\nObjectTemplate.asset.effect lock\n", "Weapons/a.con");
-    check(two.finish().empty() && two.all().size() == 7 && of(two, "jammercontrolobjectus").effect == "map" && of(two, "jammercontrolobjectmec").effect == "lock"
+    check(two.finish().empty() && two.all().size() == 7 && of(two, "jammercontrolobjectus").effect == "blind" && of(two, "jammercontrolobjectmec").effect == "shield"
               && of(two, "jammercontrolobjectmec").needs == "JammerControlObjectMEC", "each hangs on what carries it");
     two.read("ObjectTemplate.create RemoteControlledObject JammerControlObjectUS\nObjectTemplate.rcType RCJammer\n", "Weapons/b.con");
     check(two.finish().empty() && two.all().size() == 7, "twice the same is once");
