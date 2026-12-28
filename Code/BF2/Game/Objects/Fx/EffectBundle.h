@@ -49,6 +49,7 @@ public:
     // [CHOSEN, not recovered] docs/effects.md: it was made in the place of that one. It has the sounds of it, when it has none of its own, and whatever in it is nothing to look at: a fire
     // still burns who stands in it. `meshes`: the parts of it that are models, too.
     void standFor(const EffectBundleTemplate* old, bool meshes);
+    void lives(float seconds);
     void keepOfOld();
     void scaleLamps(float scale);                   // [CHOSEN, not recovered] docs/effects.md, fx.scale
     void holdBack() { m_held = true; }              // [CHOSEN, not recovered] EffectMoments.cpp: only the messages 64 and 65 begin and end it

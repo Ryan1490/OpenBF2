@@ -10,6 +10,7 @@
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Physics/HeightmapCluster.h"
 #include "../IGameLogic.h"
+#include "../Objects/Fx/EffectBundle.h"
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
 
@@ -112,6 +113,8 @@ bool begin()
     if (!object)
         return false;
     object->setAbsoluteTransformation(placed(at, ahead));
+    if (made->getClassID() == world::CID_EffectBundleTemplate)
+        static_cast<world::EffectBundle*>(object)->overRideTimeToLive(true);    // a fire hangs on something in a match; alone it would go out after half a second
     object->init();
     object->handleMessage(static_cast<world::TemplateMessage>(0), 0, false);
     bench.object = object->getWeakPtr();

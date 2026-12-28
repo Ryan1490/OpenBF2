@@ -359,6 +359,7 @@ bool EffectBundleTemplate::nothingToSee() const
 // Once its own parts are there: those of the old one that are no pictures. Sounds have effects of their own in many mods, one for each distance.
 void EffectBundle::keepOfOld()
 {
+    bool acts = false;
     for (const auto* const part : m_old->m_templateInfos)
     {
         IObjectTemplate* const made = objectTemplateManager->getTemplate(part->m_templateName);
@@ -371,13 +372,28 @@ void EffectBundle::keepOfOld()
         addChild(child);
         child->setRelativeTransformation(part->m_transformation);
         child->init();
+        acts = true;
     }
+    if (acts) lives(sample(m_old->m_dist2E0));              // what heals, burns or supplies does it as long as it always did
+}
+
+void EffectBundle::lives(float seconds)
+{
+    const EffectBundleTemplate* const made = static_cast<const EffectBundleTemplate*>(L::objectTemplate(this));
+    m_timeToLive = seconds;
+    m_keepUpdating = seconds > 0.0f || made->m_field2D8 >= 0.0f || made->physicsUsed();         // as the constructor does
+    if (!m_keepUpdating) return;
+    updateFlags(0, 1);
+    updateFlags(0x800, 0);
 }
 
 void EffectBundle::standFor(const EffectBundleTemplate* old, bool meshes)
 {
     m_old = old;
     m_oldMeshes = meshes;
+    // A fire of half a minute is not one that burns until it is told to stop, nor the other way round. Of two that end by themselves the longer one counts: the smoke of a new one may stay.
+    const float before = sample(old->m_dist2E0);
+    if ((before > 0.0f) != (m_timeToLive > 0.0f) || before > m_timeToLive) lives(before);
     if (m_startSound)
         return;
     m_startSound = static_cast<ISound*>(old->createSoundFromTemplate("Start", this));

@@ -22,7 +22,7 @@ CELLS, PICTURES, SIDE, SAMPLES, SEED = [int(w) for w in words[2:]] + [128, 36, 2
 EARTH, FIRE, BLAST = KIND == 'earth', KIND == 'fire', KIND == 'blast'
 BURNS = FIRE or BLAST
 # Metres of air that are worked out, metres that the picture shows, the pictures that come before the first one (a puff is still a ball then, a fire has yet to rise), pictures a second.
-HIGH, SEEN, SKIP, RATE = {'earth': (14.0, 14.0, 0, 15), 'smoke': (8.0, 5.9, 9, 17), 'fire': (5.4, 3.5, 40, 20), 'blast': (12.0, 9.6, 1, 19)}[KIND]
+HIGH, SEEN, SKIP, RATE = {'earth': (14.0, 14.0, 0, 15), 'smoke': (8.0, 5.9, 9, 17), 'fire': (6.0, 4.4, 40, 24), 'blast': (13.0, 9.6, 1, 19)}[KIND]
 if FIRE:
     PICTURES += 8
 os.makedirs(FOLDER, exist_ok=True)
@@ -117,19 +117,19 @@ if EARTH:
     ball((0, 0, 0.35), 0.85, 0.5, 1.7, 0, (0, 0, 14), 3, 3)
     middle, size = (0, 0, HIGH / 2 - 0.15), (HIGH * 0.96, HIGH * 0.7, HIGH)
 elif FIRE:
-    for i in range(9):                      # places that flare up and sink again, each in its own time
-        a, k = i * 2.4 + chance.uniform(-0.3, 0.3), 0.72 * math.sqrt((i + 0.3) / 9)
-        f = ball((k * math.cos(a), k * math.sin(a), 0.22 + 0.12 * (i % 3)), chance.uniform(0.15, 0.32), chance.uniform(0.1, 0.2), 0.0, 2.2, (0, 0, chance.uniform(1.6, 4.4)), 0.4, 9999, 1, 1.0)
+    for i in range(11):                     # places that flare up and sink again, each in its own time
+        a, k = i * 2.4 + chance.uniform(-0.3, 0.3), 0.8 * math.sqrt((i + 0.3) / 11)
+        f = ball((k * math.cos(a), k * math.sin(a), 0.16 + 0.1 * (i % 3)), chance.uniform(0.1, 0.24), chance.uniform(0.07, 0.14), 0.0, 2.6, (0, 0, chance.uniform(2.4, 6.0) * (1 - 0.45 * k)), 0.3, 9999, 1, 1.0)
         for frame in range(1, PICTURES + SKIP + 6, 4):
-            f.fuel_amount = max(0.0, chance.uniform(-0.9, 2.6))
+            f.fuel_amount = max(0.0, chance.uniform(-1.4, 2.6)) * (1.15 - 0.6 * k)
             f.keyframe_insert('fuel_amount', frame=frame)
     middle, size = (0, 0, HIGH / 2 - 0.05), (HIGH * 0.8, HIGH * 0.8, HIGH)
 elif BLAST:
-    for i in range(15):
-        a, h = i * 2.4 + chance.uniform(-0.4, 0.4), chance.uniform(-0.25, 0.95)
-        k = math.sqrt(max(0, 1 - h * h)) * 0.95
-        ball((k * math.cos(a), k * math.sin(a), 2.0 + h * 1.0), chance.uniform(0.35, 0.85), chance.uniform(0.35, 0.8), chance.uniform(0.9, 1.6), chance.uniform(1.6, 2.8),
-             (3.6 * math.cos(a), 3.6 * math.sin(a), 3.4 * h + 2.2), chance.uniform(1.0, 5.0), 3, 3, chance.uniform(1.6, 3.8))
+    for i in range(34):                     # many small jets to all sides: one large ball has no folds
+        a, h = i * 2.4 + chance.uniform(-0.5, 0.5), chance.uniform(-0.5, 1.0)
+        k, fast = math.sqrt(max(0, 1 - h * h)), chance.uniform(6.0, 21.0)
+        ball((0.8 * k * math.cos(a), 0.8 * k * math.sin(a), 3.3 + h * 0.8), chance.uniform(0.16, 0.4), chance.uniform(0.16, 0.4), chance.uniform(1.2, 3.0), chance.uniform(0.9, 2.2),
+             (fast * k * math.cos(a), fast * k * math.sin(a), fast * h + 2.0), chance.uniform(0.0, 1.6), 4, 6, chance.uniform(0.9, 2.8))
     middle, size = (0, 0, HIGH / 2 - 0.2), (HIGH * 0.96, HIGH * 0.8, HIGH)
 else:
     for i in range(7):                      # hearts that are driven apart and then roll into each other
@@ -149,15 +149,15 @@ modifier.fluid_type = 'DOMAIN'
 cache = tempfile.mkdtemp(prefix='sheet_', dir=FOLDER)
 for name, value in dict(domain_type='GAS', resolution_max=CELLS, cache_type='REPLAY', cache_directory=cache, use_adaptive_timesteps=True, timesteps_max=5, cfl_condition=4.0,
                         alpha=-0.35 if EARTH else -0.05, beta=0.35 if EARTH else 0.22, vorticity=0.45 if EARTH else 0.38, use_dissolve_smoke=True,
-                        dissolve_speed=60 if EARTH else 26 if BLAST else 70, use_dissolve_smoke_log=True, use_collision_border_bottom=EARTH or BLAST).items():
+                        dissolve_speed=60 if EARTH else 34 if BLAST else 70, use_dissolve_smoke_log=True, use_collision_border_bottom=EARTH or BLAST).items():
     setattr(modifier.domain_settings, name, value)
 if BURNS:
-    for name, value in dict(beta=2.4 if FIRE else 0.42, vorticity=0.4, burning_rate=0.34 if FIRE else 0.22, flame_smoke=0.35 if FIRE else 0.55, flame_vorticity=0.55,
-                            flame_ignition=1.3, flame_max_temp=2.4 if FIRE else 2.1, use_noise=True, noise_scale=2, noise_strength=1.4 if FIRE else 2.2, noise_pos_scale=1.8).items():
+    for name, value in dict(beta=3.0 if FIRE else 0.55, vorticity=0.3 if FIRE else 0.75, burning_rate=0.42 if FIRE else 0.3, flame_smoke=0.2 if FIRE else 1.0, flame_vorticity=0.6,
+                            flame_ignition=1.3, flame_max_temp=2.6 if FIRE else 2.1, use_noise=True, noise_scale=2, noise_strength=1.6 if FIRE else 2.6, noise_pos_scale=2.0).items():
         setattr(modifier.domain_settings, name, value)
 bpy.ops.object.effector_add(type='TURBULENCE', location=(0, 0, 3))
 eddies = bpy.context.object.field
-eddies.strength, eddies.size, eddies.flow = 14.0 if EARTH else 26.0 if BLAST else 9.0, 0.6 if FIRE else 0.9 if BLAST else 1.1, 0.4
+eddies.strength, eddies.size, eddies.flow = 14.0 if EARTH else 55.0 if BLAST else 9.0, 0.55 if FIRE else 0.8 if BLAST else 1.1, 0.4
 smoke = bpy.data.materials.new('smoke')
 smoke.use_nodes = True
 smoke.node_tree.nodes.clear()
@@ -165,7 +165,7 @@ out, volume = smoke.node_tree.nodes.new('ShaderNodeOutputMaterial'), smoke.node_
 smoke.node_tree.links.new(volume.outputs[0], out.inputs['Volume'])
 volume.inputs['Color'].default_value = (0.86, 0.86, 0.86, 1)
 volume.inputs['Anisotropy'].default_value = 0.15
-volume.inputs['Density'].default_value = 9.0 if EARTH else 0.8 if FIRE else 4.2 if BLAST else 3.4
+volume.inputs['Density'].default_value = 9.0 if EARTH else 0.8 if FIRE else 7.5 if BLAST else 3.4
 if BURNS:                               # white where the flames are, however thick they are: sheet.py makes heat of it
     flames, times = smoke.node_tree.nodes.new('ShaderNodeAttribute'), smoke.node_tree.nodes.new('ShaderNodeMath')
     flames.attribute_name, times.operation, times.inputs[1].default_value = 'flame', 'MULTIPLY', 0.0
@@ -226,7 +226,7 @@ for frame in range(1, PICTURES + 2 + SKIP):
             for lamp in others:
                 lamp.hide_render = i != j
         if BURNS:
-            times.inputs[1].default_value = 3.0 if i == 2 else 0.0
+            times.inputs[1].default_value = (3.0 if FIRE else 9.0) if i == 2 else 0.0      # thick smoke hides most of what burns behind it: folds, dark and bright
         render.filepath = os.path.join(FOLDER, '%s_%03d_%d.exr' % (KIND, picture, i))
         bpy.ops.render.render(write_still=True)
     print('picture %d of %d, %.0f s' % (picture + 1, PICTURES, time.time() - started), flush=True)
