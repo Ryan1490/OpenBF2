@@ -450,15 +450,25 @@ struct SquadDuty                            // an order
 struct SquadAsk                             // what the squad waits for from the commander
 {
     std::string name;                       // "artillery", "drone", "crate", "vehicle"
+    std::string title;                      // of an asset of the mod: a text; name is its kind then
     double      x = 0.0, z = 0.0;
     int         seconds = 0;                // since it has asked
 };
 
-struct SquadMeans                           // what the bot at the post may be asked for
+struct SquadMeans                           // what his commander can be asked for, how it stands with him, and what has become of it: docs/squads.md, "What he asks for"
 {
-    std::string id, name, icon, kind;       // id: of an asset of the mod, "" for the four of the game; kind: its picture, if the mod has none
-    int  seconds = 0;                       // until it is ready
+    std::string id, name, icon, kind;       // id: of an asset of the mod, "" for those of the game; name: a text; kind: "artillery", "jam" ...: its picture, if the mod has none
+    int  seconds = 0, whole = 0;            // until it is ready, and of how many
+    int  running = 0;                       // seconds that it still works
     bool gone = false;                      // it does not come back by itself
+    bool cut = false;                       // for what it hangs on is at a flag that is lost
+    bool known = true;                      // false: the server says nothing of it
+    bool placed = true;                     // he says where
+    std::string why;                        // why not now, as CommandAsset::why
+    int  charges = -1;                      // how many there still are
+    std::vector<std::string> rides;         // the vehicles that can fall now
+    int  answer = 0, since = 0;             // AskStand of Game/Orders/AskBook.h, and for how many seconds
+    std::string place, reason;              // where he wants it; why not: a text, empty where the commander has only said no
 };
 
 struct SquadScreen
@@ -475,7 +485,9 @@ struct SquadScreen
     std::vector<SquadOther> others;
     SquadDuty   fromCommander, fromLeader;
     std::vector<SquadAsk> asks;
-    std::vector<SquadMeans> means;          // empty: a player commands, or the server does not say
+    std::vector<SquadMeans> means;          // of a leader; empty: nobody commands, or his side has nothing
+    int         ordered = 0;                // seconds since the order of the commander has come
+    std::vector<struct FieldMessage> log;   // what he has asked for, been told and heard, the last one at the end
     SquadDuty   mission;                    // what the squad is at when nobody has given it an order: that of the bot who leads it
     bool        speaks = false, idle = false;               // squads::Lead; idle: he may take the lead
     int         untilNamed = 0, untilSpawn = 0;
@@ -566,6 +578,8 @@ struct CommandAsk                           // what one squad, or several, want 
 {
     std::string key, name, who, place;
     std::string wish, wished;               // of a vehicle: the one that they would like, and how that is called; empty: any
+    std::string what, title, icon;          // of what the game has no request for: its name between client and server, and how it is called, and its picture; else empty
+    bool   placed = true;                   // they say where
     int    type = 0, seconds = 0;
     std::vector<int> squads;
     double x = 0.0, y = 0.0, z = 0.0;

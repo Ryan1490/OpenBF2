@@ -9,6 +9,7 @@
 #include "ModernMenuArming.h"
 #include "ModernMenuCommanding.h"
 #include "ModernMenuPainting.h"
+#include "ModernMenuRadio.h"
 
 #include "../BF2HudManager.h"
 #include "../Bf2MenuMapNode.h"
@@ -1396,6 +1397,8 @@ void radioed(const std::wstring& text, world::IPlayer* player)
     one.line.radio = true;
     one.line.word = plain(text);
     one.line.whoTone = player ? toneOf(*player) : 0;
+    if (player && !one.line.word.empty())
+        radio::overheard(*player, one.line.word);
     if (one.line.word.empty() || (!s.feed.empty() && s.feed.back().line.word == one.line.word && one.at - s.feed.back().at < 0.5))
         return;
     feeds(one, static_cast<std::size_t>((std::max)(0, contents().whole("feed.radio"))), true);

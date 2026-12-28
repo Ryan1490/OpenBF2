@@ -143,9 +143,9 @@
 /* nobody is chosen: the map has the room of what would be said about him */
 .squadding #spawnSide.middle.wide { right: 56dp; bottom: 186dp; }
 /* more than four things to ask for: another row of them, and the line above it, which the map would lie on */
-.squadding #spawnSide.middle.wide.asks2 { bottom: 224dp; }
-.squadding #spawnSide.middle.wide.asks3 { bottom: 270dp; }
-.squadding #spawnSide.filled, .squadding #spawnSide.middle.filled, .squadding #spawnSide.middle.wide.filled { left: 0; right: 0; top: 0; bottom: 0; width: auto; height: auto; z-index: 60; }
+/* of a leader: beside the column with what he asks his commander for */
+.squadding #spawnSide.middle.chief { right: 404dp; bottom: 186dp; }
+.squadding #spawnSide.filled, .squadding #spawnSide.middle.filled, .squadding #spawnSide.middle.wide.filled, .squadding #spawnSide.middle.chief.filled { left: 0; right: 0; top: 0; bottom: 0; width: auto; height: auto; z-index: 60; }
 .squadding #spawnSide.filled .cardBand, .squadding #spawnSide.filled .cardList { display: none; }
 .middle #spawnMap { width: 100%; height: 100%; }
 .middle .card { width: 100%; height: 100%; box-sizing: border-box; }
@@ -161,9 +161,11 @@
 .middle.filled .cardHead { display: block; }
 #squadZoom { position: absolute; right: 652dp; top: 100dp; display: flex; gap: 6dp; }
 #squadZoom.wide { right: 68dp; }
+#squadZoom.chief { right: 416dp; }
 #squadZoom .cardTool { background-color: $panel/ec; }
 #squadOrders { position: absolute; left: 464dp; right: 640dp; bottom: 34dp; height: 132dp; }
 /* over the map that has the whole screen */
+#squadOrders.chief { right: 404dp; }
 #squadOrders.filled { z-index: 62; left: 24%; right: 24%; bottom: 22dp; padding: 10dp 14dp 4dp 14dp; border-radius: 14dp; background-color: $panel/e8; }
 .squadWhom { display: flex; align-items: center; justify-content: center; gap: 6dp; height: 28dp; }
 .squadWhom .spawnCaption { margin: 0 6dp 0 0; }
@@ -178,17 +180,52 @@
 .squadDo.off { opacity: 0.45; cursor: arrow; border-color: $tint/26; }
 .squadOrderHint { margin-top: 7dp; font-size: 13dp; line-height: 18dp; text-align: center; color: $soft; }
 .squadOrderHint.armed { font-weight: bold; color: $accentLight; }
-#squadAsks { margin-bottom: 14dp; }
-.squadAskRow { display: flex; flex-wrap: wrap; gap: 8dp; margin-top: 8dp; }
-.squadAskTold { margin-left: 6dp; font-size: 12dp; color: $soft; }
-.squadAsk.armed .squadAskTold { color: $onAccent; }
 .squadAsk { flex: 1 1 22%; display: flex; align-items: center; justify-content: center; height: 38dp; border-radius: 11dp; border: 1dp $tint/22; font-size: 14dp; white-space: nowrap; overflow: hidden; color: $text; background-color: $panel/dc; cursor: pointer; transition: background-color border-color 0.12s; }
-.squadAsk .menuIcon { margin-right: 7dp; width: 18dp; height: 18dp; image-color: $warn; }
-.squadAsk:hover { border-color: $accent; }
-.squadAsk.armed { border-color: $accent; background-color: $accent; color: $onAccent; }
-.squadAsk.off { opacity: 0.45; cursor: arrow; }
-.squadAsk.off:hover { border-color: $tint/22; }
 #squadFoot { position: absolute; right: 56dp; width: 520dp; bottom: 40dp; }
+#squadFoot.chief { right: 36dp; width: 350dp; bottom: 34dp; }
+#squadOne.beside.chief { right: 36dp; width: 350dp; top: 84dp; bottom: 100dp; overflow: hidden auto; }
+/* the column of a leader */
+#squadChief { position: absolute; right: 36dp; top: 88dp; bottom: 100dp; width: 350dp; display: flex; flex-direction: column; }
+#squadChief .spawnCaption { margin: 0 2dp 6dp 2dp; font-size: 13dp; line-height: 18dp; }
+#chiefOrder { padding: 12dp 15dp 11dp 15dp; margin-bottom: 21dp; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; }
+#chiefOrder.asks { border-color: $accent; }
+.chiefOrderName { font-size: 15dp; line-height: 20dp; font-weight: bold; color: $strong; }
+.chiefSoft { font-size: 13dp; line-height: 18dp; color: $soft; }
+.chiefRow { display: flex; flex-wrap: wrap; gap: 6dp; margin-top: 7dp; }
+.chiefPill { height: 24dp; padding: 0 12dp; border-radius: 12dp; font-size: 13dp; line-height: 23dp; white-space: nowrap; color: $text; background-color: $tint/28; cursor: pointer; transition: background-color 0.12s; }
+.chiefPill:hover { background-color: $tint/48; }
+.chiefPill.strong { font-weight: bold; color: $onAccent; background-color: $accent; }
+#chiefAsks { flex: 0 1 auto; overflow: hidden auto; margin-bottom: 14dp; }
+.chiefHead { display: flex; align-items: baseline; }
+.chiefAsk { display: flex; align-items: center; height: 52dp; padding: 0 16dp; margin-bottom: 6dp; box-sizing: border-box; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; cursor: pointer; transition: background-color border-color 0.1s; }
+.chiefAsk:hover { border-color: $accent; }
+.chiefAsk.off { cursor: arrow; }
+.chiefAsk.off:hover { border-color: $tint/22; }
+.chiefAsk.on { border-color: $accent; background-color: $accent/48; }
+.chiefIcon { flex: 0 0 auto; width: 26dp; height: 26dp; margin-right: 13dp; image-color: $good; }
+.chiefAsk.runs .chiefIcon { image-color: $accentLight; }
+.chiefAsk.waits .chiefIcon { image-color: $warn; }
+.chiefAsk.lost .chiefIcon { image-color: $danger; }
+.chiefLine { display: flex; align-items: center; }
+.chiefName { font-size: 15dp; line-height: 20dp; font-weight: bold; white-space: nowrap; color: $strong; }
+.chiefKey { flex: 0 0 auto; min-width: 9dp; height: 15dp; margin-left: 8dp; padding: 0 5dp; border-radius: 5dp; border: 1dp $tint/50; font-size: 12dp; line-height: 14dp; font-weight: bold; text-align: center; color: $soft; }
+.chiefTold { font-size: 13dp; line-height: 18dp; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: $soft; }
+.chiefAsk.runs .chiefTold { color: $accentLight; }
+.chiefAsk.waits .chiefTold { color: $warn; }
+.chiefAsk.lost .chiefTold { color: $danger; }
+.chiefRail { flex: 0 0 auto; width: 84dp; height: 5dp; margin-left: 12dp; border-radius: 2dp; background-color: $tint/28; }
+.chiefPart { height: 5dp; border-radius: 2dp; background-color: $warn; }
+.chiefAsk.runs .chiefPart { background-color: $accentLight; }
+#chiefSaid { flex: 1 1 0; min-height: 90dp; display: flex; flex-direction: column; overflow: hidden; }
+.chiefAll { font-size: 13dp; line-height: 18dp; margin-right: 2dp; color: $accentLight; cursor: pointer; }
+.chiefAll:hover { color: $strong; }
+.chiefLines { flex: 1 1 0; overflow: hidden auto; }
+.chiefSay { display: flex; padding: 8dp 2dp; border-bottom: 1dp $tint/28; }
+.chiefAt { flex: 0 0 auto; width: 44dp; font-size: 13dp; line-height: 18dp; color: $soft; }
+.chiefWho { font-size: 14dp; line-height: 18dp; font-weight: bold; color: $strong; }
+.chiefText { font-size: 13dp; line-height: 18dp; color: $soft; }
+.chiefSay.good .chiefText { color: $good; }
+.chiefSay.bad .chiefText { color: $danger; }
 #squadFoot.filled { display: none; }
 .squadDuty { display: flex; align-items: center; gap: 8dp; margin-bottom: 10dp; padding: 10dp 14dp 11dp 16dp; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; }
 .squadMine .squadDuty, #squadMine .squadDuty { margin: 10dp 0 0 0; }
@@ -286,11 +323,18 @@
 	.squadding .over .spawnSaid { max-width: 300dp; }
 	#squadZoom { right: 472dp; }
 	#squadOrders { left: 400dp; right: 460dp; }
+	.squadding #spawnSide.middle.chief { right: 296dp; }
+	#squadZoom.chief { right: 308dp; }
+	#squadOrders.chief { right: 296dp; }
+	#squadChief, #squadOne.beside.chief, #squadFoot.chief { right: 26dp; width: 256dp; }
+	.chiefRail { display: none; }
+	.chiefAsk { padding: 0 11dp; }
+	.chiefIcon { margin-right: 10dp; }
+	.chiefPill { padding: 0 9dp; font-size: 12dp; }
 	.squadDo { font-size: 12dp; }
 	.squadOrderRow { gap: 5dp; }
 	.squadWhom .spawnCaption { display: none; }
 	.squadWhom { flex-wrap: wrap; height: auto; }
-	.squadAsk .menuIcon { display: none; }
 	.squadLead { flex-wrap: wrap; }
 	.squadLead .grow { flex: 1 1 100%; }
 	.squadding .spawnSaid { max-width: 370dp; }

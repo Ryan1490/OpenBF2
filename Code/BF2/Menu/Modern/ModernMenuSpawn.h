@@ -93,6 +93,7 @@ public:
     bool back();                                // Escape. False: it is for the page itself
     void talk(int to);                          // SpawnLine::From: a line to write to them is opened
     bool talks() const { return m_talks; }
+    void without(std::function<bool(const std::string&)> taken) { m_taken = std::move(taken); }      // keys that the page needs for something else
     bool sends();                               // Enter. False: nothing was being written
     void go(bool byKey = false);                // the large button, and Enter, which never takes it back: whoever presses it twice still wants to come in
 
@@ -148,6 +149,7 @@ private:
     Rml::String             m_commander;
     std::vector<ShownSaid>  m_lines;
     bool                    m_talks = false;
+    std::function<bool(const std::string&)> m_taken;
     std::string             m_keys[3];          // his keys to write to all, to his side and to his squad
     int                     m_to = SpawnLine::All;
     Rml::String             m_words, m_toText, m_talkKeys, m_question;

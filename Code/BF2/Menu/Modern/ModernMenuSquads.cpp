@@ -7,6 +7,7 @@
 #include "ModernMenuArming.h"
 #include "ModernMenuCommanding.h"
 #include "ModernMenuOrdering.h"
+#include "ModernMenuRadio.h"
 
 #include "../BF2HudManager.h"
 #include "../HudQuestionManager.h"
@@ -459,14 +460,21 @@ modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     now.fromLeader = dutyOf(own->getSquadOrders(), from, card.get());
     now.fromCommander = dutyOf(own->getCommanderOrders(), from, card.get());
     now.fromCommander.asks = now.leads && now.fromCommander.kind != 0;
-    if (now.leads)
-        now.means = commanding::meansNow();
+    static double s_ordered = 0.0;              // since when he has the order of the commander
+    static std::pair<int, std::string> s_order;
+    const std::pair<int, std::string> order_(now.fromCommander.kind, now.fromCommander.place);
+    if (order_ != s_order || seconds() < s_ordered)
+        s_ordered = seconds();
+    s_order = order_;
+    now.ordered = static_cast<int>(seconds() - s_ordered);
     static double s_since[4] = { -1.0, -1.0, -1.0, -1.0 };
     static const char* const kAsked[4] = { "artillery", "drone", "vehicle", "crate" };
     for (int type = 0; type < 4; ++type)
     {
         const SquadOrder* const order = own->getIsAccepted(static_cast<SquadOrderType>(type), static_cast<OrderType>(2)) ? own->getRequest(static_cast<SquadOrderType>(type)) : 0;
         s_since[type] = !order ? -1.0 : s_since[type] < 0.0 || s_since[type] > seconds() ? seconds() : s_since[type];
+        if (now.leads)
+            radio::stands(kAsked[type], order != 0, commanding::usedLately(kAsked[type]));
         if (!order)
             continue;
         modernmenu::SquadAsk one;
@@ -475,6 +483,26 @@ modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
         one.z = order->points[0].z;
         one.seconds = static_cast<int>(seconds() - s_since[type]);
         now.asks.push_back(one);
+    }
+    if (now.leads)
+    {
+        now.means = commanding::meansNow(help);
+        now.log = radio::log();
+        for (const modernmenu::SquadMeans& means : now.means)          // for those of a mod the game has no request that his map would show
+            if (!means.id.empty() && means.placed && (means.answer == orders::AskWaits || means.answer == orders::AskPromised))
+            {
+                const std::map<std::string, orders::AskTold> all = radio::asks();
+                const std::map<std::string, orders::AskTold>::const_iterator told = all.find(means.id);
+                if (told == all.end())
+                    continue;
+                modernmenu::SquadAsk one;
+                one.name = means.kind;
+                one.title = means.name;
+                one.x = told->second.x;
+                one.z = told->second.z;
+                one.seconds = static_cast<int>(told->second.since);
+                now.asks.push_back(one);
+            }
     }
     const command::State& told = command::state();
     static const std::pair<command::Job, int> kOrders[] = { { command::JobMove, 4 }, { command::JobTake, 5 }, { command::JobHold, 6 }, { command::JobRepair, 7 }, { command::JobDestroy, 8 } };
