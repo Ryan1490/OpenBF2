@@ -8,6 +8,7 @@
 #include "../Core/Ids.h"               // IID_IGameServer
 #include "../Core/ClassManager.h"      // getSingleton("ModInfo")
 #include "../Core/StringUtil.h"        // compareIgnoreCase
+#include "../Core/ScriptText.h"
 #include "../Core/Debug.h"
 #include "../IO/Console/Console.h"      // load() runs maplist.con through io::mainConsole
 #include "../IO/File/FileManager.h"      // save() writes maplist.con through io::fileManager
@@ -56,7 +57,9 @@ bool MapList::save() const
         return false;
     std::stringstream script(std::ios::in | std::ios::out);
     for (std::deque<Entry>::const_iterator it = m_entries.begin(); it != m_entries.end(); ++it)
-        script << "maplist.append \"" << it->name << "\" \"" << it->gameMode << "\" " << it->mapSize
+        // [CHOSEN, not recovered] Retail fix "A name from elsewhere is no command" (docs/retail-fixes.md):
+        // on a client this is the list of the server.
+        script << "maplist.append \"" << scriptText(it->name) << "\" \"" << scriptText(it->gameMode) << "\" " << it->mapSize
                << std::endl;
     std::string text = script.str();
     const unsigned int written = stream->write(text.data(), (unsigned int)text.size());

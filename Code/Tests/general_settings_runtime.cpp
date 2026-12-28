@@ -162,6 +162,15 @@ int main()
         "tail rows keep the retail order with toggle filters before auto reload");
     check(!owner.getShowTutorialMessages() && scrambled.find("GeneralSettings.setShowTutorialMessages 0\n")!=std::string::npos,
         "the chosen tutorial preference serializes OFF without changing played-help history");
+    // docs/retail-fixes.md, "A name from elsewhere is no command": a server chooses its name, and General.con is a script.
+    F::history(owner)[0].name="a\"\nquit\r\n\"b";F::favourites(owner)[0].name="c\" 1\nquit"+std::string(2000,'d');
+    const std::string hostile=api->getSettingsScript();
+    check(hostile.find("\nquit")==std::string::npos
+        && hostile.find("GeneralSettings.addServerHistory \"10.0.0.2:16567\" 29901 \"a' quit  'b\" 1234567\n")!=std::string::npos,"a server's name stays one word of one row");
+    std::size_t longest=0;
+    for(std::size_t at=0,end;(end=hostile.find('\n',at))!=std::string::npos;at=end+1) longest=end-at>longest?end-at:longest;
+    check(longest<1022,"every row is short enough for the console to read");
+    scramble(owner);
     F::sortKey(owner)=std::string("pi\0ng",5);F::playedVOHelp(owner)[0]=std::string("a\0b",3);
     const std::string mixed=api->getSettingsScript();
     check(mixed.find("GeneralSettings.setSortKey \"pi\"\n")!=std::string::npos,"scalar string rows insert c_str and truncate at an embedded NUL");
