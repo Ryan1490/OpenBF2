@@ -151,10 +151,15 @@ Fumée, feu, étincelles et poussière acceptent de nouvelles lignes, sur les m�
 | `fx.temperature 2700 1100` | La couleur et l'éclat d'un corps chaud, en degrés |
 | `fx.when dry` | Rien ne naît hors de ce moment : `dry` (sec), `wet` (sol mouillé), `rain` (pluie), `snow` (neige), `day`, `night`, `water` (sous l'eau), `air` |
 | `fx.drive count speed 2 15 0 1` | La quantité suit la vitesse : rien à 2 m/s, tout à partir de 15. Aussi `size`, `opacity`, `speed`, `life`, selon `height`, `wind`, `rain`, `wet` |
-| `fx.on hit e_poussiere 0.3` | Là où l'une retombe, un autre effet commence. Aussi `birth` (naissance) et `death` (fin) |
+| `fx.on hit e_poussiere 0.3` | Là où l'une retombe, un autre effet commence. Aussi `birth` (naissance) et `death` (fin). Marche aussi sur les débris maillés |
+| `fx.beam 300 0.05` | Une seule image, de la source au premier obstacle : un laser, le faisceau d'une lampe, un câble |
+| `fx.fromRay 300` | Elles naissent là où un tel rayon s'arrête : le point du laser |
+| `fx.trail em_fumee` | Sur un `MeshParticleSystem` : chaque débris laisse cette fumée derrière lui, d'après son `fx.perMetre` |
+| `fx.mark d_cratere 1.5` | Sur l'effet entier : il laisse ce `Decal` au sol, cratère ou suie |
 
 **En DirectX 12**, la carte graphique en fait plus, et les autres rendus ignorent ces lignes : `fx.decor 1` et `fx.count 20` font des mottes et des étincelles par milliers, `fx.solid`, `fx.rest` et `fx.stretch` disent comment elles sont ; `fx.lit`, `fx.reliefMap`, `fx.motionMap` et `fx.softEdge` donnent à la fumée de la lumière et de l'ombre, du mouvement et des bords doux. Ce qui cache quelqu'un le cache pareil dans tous les rendus : `fx.decor` n'est pas pour une fumée qui couvre.
 
+- **Un traceur** peut emporter n'importe quel effet : `ObjectTemplate.tracer.effect e_mon_traceur` sur le projectile. `tracer.visibleFrom 30` ne le montre qu'à 30 m du canon, `tracer.burn 2.5` l'éteint après 2,5 s, `tracer.ricochet 0.3 e_ricochet` le fait rebondir trois fois sur dix quand il touche à plat.
 - **Un canon chaud fume** : `openbf2.effects.barrel e_ma_fumee 25 8` dans `openbf2.con`, après 25 tirs de suite et jusqu'à 8 secondes de repos, pour toutes les armes. Pour une seule : `ObjectTemplate.fx.play hot e_ma_fumee` sur elle.
 - **Un effet à la place d'un autre, partout** : `openbf2.effects.replace e_ancien e_nouveau` dans `openbf2.con`. Aucune arme ni aucun véhicule à modifier, et le son de l'ancien reste. Avec `meshes` à la fin, ses débris restent aussi.
 - **Pour en faire un** : dans une partie sur votre ordinateur, à la console, `openbf2.effects.load "D:/mes effets/obus.con"`, puis `openbf2.effects.play e_mon_obus 25 0 8` le joue à 25 mètres devant vous toutes les 8 secondes. Enregistrez le fichier : le suivant est comme il le dit. `openbf2.effects.speed 0.1` est un ralenti.

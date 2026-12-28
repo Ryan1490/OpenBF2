@@ -67,7 +67,28 @@ height. The speed is that of the source in m/s, the height its own over the grou
 `fx.on <birth, hit, death> <effect> [chance] [many]`: another `EffectBundle` begins where one is born, touches the ground or is gone; `many` a second at the most (12). Six lines on a template. A
 clod that lands raises its own dust.
 
+`fx.beam <metres> [width]`: one picture instead of many, from the source along `emitDirection` to the first thing there, no longer than that: a laser, the light of a lamp in mist, a wire. The top of its
+texture lies at the far end. It is there for as long as the source plays; `emitFrequency` does not count, and its colour, its cover and their graphs go by `timeToLive`, again and again. What carries
+the effect does not stop it. `fx.fromRay <metres>`: sprites that begin where such a line ends, and none where it meets nothing: the dot of a laser (`emitFrequency 60`, `timeToLive 0.05`), sparks where it cuts.
+
+`fx.mark <decal> [times]` on an `EffectBundle`: when it begins it leaves this `Decal` on the ground under it, so many times as large as its `size`: a crater, soot, a splash. It lies along the slope,
+turned by chance. On buildings and vehicles it leaves none; the decals of the materials (`MaterialManager`) come there as before, and on the ground beside this one.
+
+`fx.trail <system>` on a `MeshParticleSystem`: each piece leaves this `SpriteParticleSystem` behind it, as many for each metre as its `fx.perMetre` says (2): debris that smokes. Give that system
+`emitFrequency 0`. All the pieces share one source, so fifty of them cost what one does. `fx.on` is there for meshes as well.
+
 All of these are the same in every renderer.
+
+## Rounds
+
+| Line on a `GenericProjectile` | Default | Meaning |
+|---|---|---|
+| `tracer.effect <effect>` | | This effect flies with each tracer, beside its mesh, or alone when the round has no `tracerTemplate`. The z axis is the way it flies: `emitDirection 0/0/-1` is behind it |
+| `tracer.visibleFrom <metres>` | 0 | Nearer to the muzzle than that nothing of the tracer is seen |
+| `tracer.burn <seconds>` | 0 | After that it goes out; 0: never |
+| `tracer.ricochet <chance> <effect> [degrees]` | | A tracer that strikes flatter than that (20) begins this effect there with that chance; its y axis is the way that it glances off |
+
+`tracerTemplate`, `tracerInterval`, `tracerScaler` and the others of 2005 count as before. None of this changes where a round flies or what it does.
 
 ## Of a weapon
 
@@ -123,6 +144,8 @@ their size.
 
 `openbf2.effects.replace <old> <new> [meshes]` in `openbf2.con`: wherever the mod asks for `<old>`, on weapons, vehicles, in levels, `<new>` begins. One line changes every shell of a mod, and
 taking it away brings the old one back.
+
+Of the old one and the new one the longer life counts, and that of the old one when only one of them ends by itself or when something in the old one acts: a fire of half a minute stays one.
 
 Only what one sees is replaced. The sounds of the old one stay, `S_<old>_Start` unless the new one has its own, and the effects in it that are nothing but sounds; so does what does something in the
 game, such as the part of a fire that burns whoever stands in it. With `meshes` at the end the parts of the old one that are models (`MeshParticleSystem`) fly as well: a tank that blows up

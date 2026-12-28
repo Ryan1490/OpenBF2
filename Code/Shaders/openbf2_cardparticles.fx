@@ -92,8 +92,9 @@ PixelOut CardSolidPixel(CardVertex input)
 	// Round, as far as the light can tell.
 	float2 at = clamp(input.corner, -1.0, 1.0);
 	float3 facing = normalize(CardEye.xyz - input.world.xyz) * sqrt(saturate(1.05 - dot(at, at) * 0.5)) + CardRight.xyz * at.x * 0.7 + CardUp.xyz * at.y * 0.7;
-	float sun = saturate(dot(normalize(facing), -CardSunWay.xyz)), sky = 0.65 + 0.35 * normalize(facing).y;
-	color.rgb *= input.look.rgb * lerp(1.0, CardShade.rgb * sky + CardSun.rgb * sun, CardSheet.w);
+	facing = normalize(facing);
+	float sun = saturate(dot(facing, -CardSunWay.xyz)), sky = 0.65 + 0.35 * facing.y, ground = 0.26 - 0.14 * facing.y;    // the ground in the sun lights it as well, from below: else a clod against the sun is black
+	color.rgb *= input.look.rgb * lerp(1.0, CardShade.rgb * sky + CardSun.rgb * (sun + ground), CardSheet.w);
 	output.color = float4(InAir(color.rgb, input), 1.0);
 	#if OPENBF2_THERMAL
 		if (ThermalSight())
