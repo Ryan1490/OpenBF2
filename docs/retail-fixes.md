@@ -3008,6 +3008,8 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
     `minEnemies` 1, `friendlyRadius` 10 m (7 in retail), `keep` 0 grenades. Bots agree who throws.
   - `smoke.revive` 4, `cross` 3, `flag` 2, `retreat` 1: the highest that applies decides, 0 is never. `squadDelay` 45 s,
     `waitTime` 4 s behind the smoke before the bot moves or revives. At most two clouds per side in 35 s.
+  - What a bot is about to throw stays in its hands (`gadget::holdsThrow`): `SquadMember::update` gives every soldier who does not fire his
+    main weapon back about twice a second, and half of the smoke and of the grenades of the brain never left the hand for it.
   - `antiTank.maxShooters` 2 bots of a side per vehicle (0 = any), `moveAfterShot` 1 (10 m aside), `flank` 0 (walks round
     a slow vehicle, at most 60 m, until it sees its side or rear). Such a weapon gets no extra worth against infantry
     behind cover.

@@ -113,6 +113,7 @@ struct SuppressFacts
     float away = 1000.0f;                   // metres
     bool sure = true;                       // somebody saw him there; false: his fire came from there
     bool covers = false;                    // the others move, or one of them lies there: that is what the fire is for
+    bool flanked = false;                   // one of them goes round to him: as long as that takes (HuntBrain.h)
     bool clear = true;                      // his rounds get there, or into what the man hides behind
     bool blocked = false;                   // one of his own is in the way
     float left = 1.0f;                      // rounds in the gun and in his pouches, in magazines
@@ -135,7 +136,7 @@ inline float suppressFor(const SuppressFacts& facts, const SuppressGun& gun, flo
         return 0.0f;                        // the last magazine is for whom he sees
     if (!facts.sure && !gun.belt && !facts.covers)
         return 0.0f;
-    const float remembers = facts.covers ? 9.0f : gun.belt ? 7.0f : 4.0f;
+    const float remembers = facts.flanked ? 45.0f : facts.covers ? 9.0f : gun.belt ? 7.0f : 4.0f;
     if (facts.unseen > remembers)
         return 0.0f;
     const float lasts = facts.covers || gun.belt ? longest : shortest + (longest - shortest) * 0.35f * (1.0f - discipline);

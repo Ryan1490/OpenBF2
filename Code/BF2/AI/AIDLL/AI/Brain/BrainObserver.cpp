@@ -201,9 +201,9 @@ void writePace(int side)
     say(LogStats, "fired %d: gun=%d launcher=%d thrown=%d charge=%d carriers=%d looks=%d", side, s.fired[0], s.fired[1],
         s.fired[2], s.fired[3], s.launchers, s.looks);
     const HuntStats& hunts = huntStats(side);
-    if (hunts.sent > 0)
-        say(LogStats, "hunts %d: %d went after one who hid: %d had him in sight or down, %d found nobody there, %d broken off", side, hunts.sent,
-            hunts.met, hunts.empty, hunts.broken);
+    if (hunts.sent + hunts.looked > 0)
+        say(LogStats, "hunts %d: %d went after one who hid: %d had him in sight or down, %d found nobody there, %d broken off; %d looked for one nobody had "
+                      "seen, %d found him", side, hunts.sent, hunts.met, hunts.empty, hunts.broken, hunts.looked, hunts.found);
     const HeldStats& held = heldStats(side);
     if (held.all > 0)
         say(LogStats, "held %d: %d decisions with an enemy soldier in sight: shoots %.0f%%, no target %.0f%%, reaction %.0f%%, "

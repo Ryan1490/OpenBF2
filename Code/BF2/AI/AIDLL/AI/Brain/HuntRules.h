@@ -38,6 +38,22 @@ inline bool goesAfter(const HuntFacts& in, const HuntRules& rules, float drive)
     return in.after < std::min(rules.most, (spare + 1) / 2);
 }
 
+// Whether a flag goes the way of `side`: `counter` 0..1 as the game counts it, `change` since the last look, `owner` 0 for nobody's. When it does
+// not although some of them are at it, somebody else is there too, seen or not.
+inline bool goesWell(int owner, int side, float counter, float change)
+{
+    if (owner == side)
+        return change > 0.0f || (counter > 0.999f && change >= 0.0f);
+    return owner ? change < 0.0f : change != 0.0f;
+}
+
+// A grenade at where he hides, `after` seconds (0: never) after he was seen: later than that he is somewhere else. `least` and `most`: how
+// far the weapon goes, `blast` its radius.
+inline bool lobs(float away, float unseen, float least, float most, float blast, float after)
+{
+    return after > 0.0f && unseen >= after && unseen <= after + 10.0f && away >= std::max(least, blast + 1.0f) && away <= most;
+}
+
 } // namespace brain
 } // namespace ai
 } // namespace hfe

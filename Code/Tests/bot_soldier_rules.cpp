@@ -11,6 +11,17 @@ using namespace dice::hfe::ai::brain;
 
 int main()
 {
+    // ---- one of them goes round to somebody who hides: the others fire at the place as long as that takes
+    SuppressFacts hides;
+    hides.unseen = 20.0f; hides.away = 40.0f; hides.left = 3.0f; hides.covers = true;
+    SuppressGun gun;
+    gun.fit = true;
+    assert(suppressFor(hides, gun, 1.5f, 4.0f, 0.5f) == 0.0f);              // long gone, for all they know
+    hides.flanked = true;
+    assert(suppressFor(hides, gun, 1.5f, 4.0f, 0.5f) > 2.0f);
+    hides.blocked = true;
+    assert(suppressFor(hides, gun, 1.5f, 4.0f, 0.5f) == 0.0f);              // he is in the way himself
+
     // ---- somebody who does not show himself any more
     HuntRules after;
     HuntFacts man;
@@ -42,6 +53,15 @@ int main()
     assert(!goesAfter(man, after, 0.5f));
     man.away = 26.0f; man.unseen = 50.0f;
     assert(!goesAfter(man, after, 0.5f));                                   // long gone
+    // A grenade first: he has gone behind something a moment ago, far enough for the blast and near enough for the arm.
+    assert(lobs(20.0f, 4.0f, 9.0f, 40.0f, 11.0f, 2.5f) && !lobs(20.0f, 1.0f, 9.0f, 40.0f, 11.0f, 2.5f));
+    assert(!lobs(20.0f, 16.0f, 9.0f, 40.0f, 11.0f, 2.5f));                  // he has long gone on
+    assert(!lobs(10.0f, 4.0f, 9.0f, 40.0f, 11.0f, 2.5f) && lobs(10.0f, 4.0f, 7.0f, 65.0f, 6.0f, 2.5f));
+    assert(!lobs(45.0f, 4.0f, 9.0f, 40.0f, 11.0f, 2.5f) && !lobs(20.0f, 4.0f, 9.0f, 40.0f, 11.0f, 0.0f));
+    // Nobody in sight, and the flag tells that somebody is there: it does not turn, or it turns the wrong way.
+    assert(goesWell(1, 1, 1.0f, 0.0f) && goesWell(1, 1, 0.4f, 0.1f) && !goesWell(1, 1, 0.4f, 0.0f) && !goesWell(1, 1, 0.9f, -0.1f));
+    assert(goesWell(2, 1, 0.6f, -0.1f) && !goesWell(2, 1, 0.6f, 0.0f) && !goesWell(2, 1, 1.0f, 0.0f) && !goesWell(2, 1, 0.6f, 0.1f));
+    assert(goesWell(0, 1, 0.3f, 0.1f) && !goesWell(0, 1, 0.0f, 0.0f));
     // Where from: he has to see the place, from its side, not on top of it, and not across the open.
     Spot beside;
     beside.view = beside.hidesCrouched = beside.solid = true; beside.way = 25.0f; beside.threat = 14.0f;
