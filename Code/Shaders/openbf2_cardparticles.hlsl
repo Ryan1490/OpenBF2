@@ -29,7 +29,7 @@ struct Particle
 	float4 place;               // w: how old, seconds
 	float4 speed;               // w: how old it gets; 0: nobody
 	float4 turn;                // its angle, how fast that grows, metres larger, brighter
-	float4 rest;                // height of the ground below its source; how old it was when it came to rest, 0: it flies; its picture; chance of its own
+	float4 rest;                // height of the ground below its source; how old it was when it came to rest, 0: it flies; its picture; chance of its own, over that the 64ths of its size (fx.scale)
 };
 
 RWStructuredBuffer<Particle> All : register(u0);
@@ -57,7 +57,7 @@ Particle Bear(uint number)
 	p.rest = Made[4 * from + 3];
 	Seed = number * 1973u + Born.z * 9277u + 26699u;
 	Some();
-	p.rest.w = Some();
+	p.rest.w = floor(p.rest.w) + Some() * 0.99;
 	if (number < Born.y)
 		return p;
 	// Between two that the engine made, and then on a way of its own: the shape of the whole stays.
@@ -194,7 +194,7 @@ void main(uint3 id : SV_DispatchThreadID)
 		{
 			if (p.place.w > p.rest.y + Bounce.z)
 				p.speed.w = 0.0;
-			else if (p.rest.w > 0.9 || Eye.w > 0.0)
+			else if (frac(p.rest.w) > 0.9 || Eye.w > 0.0)
 			{
 				// What it lay on is gone: a vehicle that has driven off.
 				float behind;

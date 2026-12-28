@@ -80,6 +80,7 @@ static void psmToCard(const EffectLines& lines, void* self, unsigned int first)
     const Vec3& source = psmInstanceA<Vec3>(self, 0xB4);
     world::IHeightmapCluster* const land = reinterpret_cast<world::IHeightmapCluster*>(manager->m_heightmapCluster);
     const float ground = land ? static_cast<float>(land->getHeightInWorldCoords(source.x, source.z)) : -1.0e6f;
+    const float larger = (std::max)(psmScaleOf(self), 0.016f);
     static std::vector<cardparticles::Made> made;
     made.resize(count);
     float** const list = psmInstanceA<float**>(self, 0x24) + first;
@@ -103,7 +104,7 @@ static void psmToCard(const EffectLines& lines, void* self, unsigned int first)
         one.ground = ground;
         one.rested = 0.0f;
         one.picture = particle[30];
-        one.chance = 0.0f;
+        one.chance = std::floor(larger * 64.0f + 0.5f);
         if (kept)
             continue;
         psmRecordLink(particle, 0) = manager->m_type0FreeList;

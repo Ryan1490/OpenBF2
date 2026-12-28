@@ -94,11 +94,11 @@ static void psmBursts(const EffectLines& lines, void* self)
             for (int k = 0, many = static_cast<int>(lines.burst[i].many * g_psmDriven.times[EffectLines::Count] + 0.5f); k < many && psmBear(self, lines.burst[i].at); ++k) {}
 }
 
-// How many a second fx.perMetre makes of the way in this update.
+// How many a second fx.perMetre makes of the way in this update. Smaller ones are so much nearer to each other.
 static double psmWayFrequency(const EffectLines& lines, void* self)
 {
     const Vec3& from = psmInstanceA<Vec3>(self, 0xC0);
     const Vec3& to = psmInstanceA<Vec3>(self, 0xB4);
     const float x = to.x - from.x, y = to.y - from.y, z = to.z - from.z, step = g_psmSight.step;
-    return step > 0.0f ? lines.perMetre * std::sqrt(x * x + y * y + z * z) / step : 0.0;
+    return step > 0.0f ? lines.perMetre * std::sqrt(x * x + y * y + z * z) / (step * psmScaleOf(self)) : 0.0;
 }

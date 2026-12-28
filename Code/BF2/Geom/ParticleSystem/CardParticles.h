@@ -45,7 +45,7 @@ struct Made                             // by the engine, as the card has them
     float place[3], age;
     float speed[3], life;
     float angle, spin, larger, brighter;
-    float ground, rested, picture, chance;
+    float ground, rested, picture, chance;          // chance: how many 64ths of its size it has; the card adds the chance, 0 to 1
 };
 
 // Whether the card takes them now. False as well where the player has switched it off (openbf2.effects.card 0).

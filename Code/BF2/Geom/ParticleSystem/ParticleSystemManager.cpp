@@ -420,7 +420,7 @@ IParticleSystemInstance* RD9_THUNK psm_createInstance(void* self RD9_THUNK_EDX, 
         {
             psmInstance<unsigned char>(instance, 5) = 0;
             manager->m_instances.push_back(instance);
-            if (type == 0) psmTakeScale(instance);                                             // [CHOSEN, not recovered] ParticleLines.inl
+            psmTakeScale(instance);                                                            // [CHOSEN, not recovered] ParticleLines.inl
         }
         return instance;
     }
@@ -1629,7 +1629,7 @@ void particleSystemManagerUnloadLevel(IParticleSystemManager* manager)
 
     g_psmTails.clear();                                                    // [CHOSEN, not recovered] ParticlePieces.inl, ParticleLines.inl
     g_psmTailsDone.clear();
-    g_psmScales.clear();
+    g_psmScales.clear(); g_psmPieceScales.clear();
 
     // sub_100D6B90(0, 0) = resize(0) on a vector of raw pointers: emptied, storage kept.
     self->m_pendingDestroy.clear();                                        // +0xCC
@@ -1648,7 +1648,7 @@ void particleSystemManagerUnloadLevel(IParticleSystemManager* manager)
     g_psmLinesVersion = 0xFFFFFFFFu;
     psmForgetLooks();
     cardparticles::forgetAll();
-    g_psmScales.clear();
+    g_psmScales.clear(); g_psmPieceScales.clear();
     ::memset(g_psmGround, 0, sizeof(g_psmGround));
     g_psmGrounds.clear();
 

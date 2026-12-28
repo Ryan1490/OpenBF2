@@ -232,6 +232,8 @@ float* psmType1NewParticle(void* self, bool inlinedCopy)
         +t*psmDescriptor1<float>(descriptor,0x164)+t*t*t*psmDescriptor1<float>(descriptor,0x15C)
         +psmDescriptor1<float>(descriptor,0x168));
     speed*=psmEmissionClamp(envelope);
+    psmScaleBirth(self,particle,&psmRuntimeField<float>(particle,0x44),speed,psmRuntimeField<float>(particle,0x94),psmRuntimeField<float>(particle,0x98),
+        psmRuntimeField<float>(particle,0x90),psmRuntimeField<float>(particle,0x5C));         // [CHOSEN, not recovered] docs/effects.md, fx.scale
     if(!psmDescriptor1<unsigned char>(psmInstanceB<void*>(self,0x2C),0x1F1))
     {
         // World system: PE 10079610 moves the emitted offset through the world matrix in place,

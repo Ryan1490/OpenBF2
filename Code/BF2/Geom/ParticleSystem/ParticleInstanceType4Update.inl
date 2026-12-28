@@ -141,6 +141,8 @@ int psmType4AdvanceParticle(void* self,float* particle,int index,float step,unsi
             out[1]=static_cast<float>(static_cast<double>(c[0])*m[1]+static_cast<double>(c[1])*m[5]+static_cast<double>(c[2])*m[9]);
             out[2]=static_cast<float>(static_cast<double>(c[0])*m[2]+static_cast<double>(c[1])*m[6]+static_cast<double>(c[2])*m[10]);
         }
+        const float larger=psmPieceScale(particle);                                           // [CHOSEN, not recovered] docs/effects.md, fx.scale
+        if(larger!=1.0f)for(int k=0;k<12;++k)particle[38+k]*=larger;
         const double vz=static_cast<double>(m[10])*particle[28]+static_cast<double>(m[6])*particle[27]+static_cast<double>(m[2])*particle[26];
         const double vy=static_cast<double>(m[9])*particle[28]+static_cast<double>(m[5])*particle[27]+static_cast<double>(m[1])*particle[26];
         particle[26]=static_cast<float>(static_cast<double>(m[8])*particle[28]+static_cast<double>(m[4])*particle[27]+static_cast<double>(m[0])*particle[26]);

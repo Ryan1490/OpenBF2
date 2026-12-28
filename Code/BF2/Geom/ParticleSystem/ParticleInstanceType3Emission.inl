@@ -170,6 +170,8 @@ void psmType3InitRecord(void* self, unsigned char* record, bool emissionLoopOrde
         +t*t*psmDescriptor3<float>(descriptor,0x108)+t*t*t*psmDescriptor3<float>(descriptor,0x104)
         +psmDescriptor3<float>(descriptor,0x110));
     speed=static_cast<float>(static_cast<double>(psmEmissionClamp(envelope))*speed);
+    psmScaleBirth(self,record,&psmRuntimeField<float>(record,0x44),speed,psmRuntimeField<float>(record,0x80),psmRuntimeField<float>(record,0x84),
+        psmRuntimeField<float>(record,0x7C),psmRuntimeField<float>(record,0x5C));             // [CHOSEN, not recovered] docs/effects.md, fx.scale
     descriptor=psmInstanceB<void*>(self,0x2C);
     if (!psmDescriptor3<unsigned char>(descriptor,0x165))
     {
@@ -216,6 +218,7 @@ void psmType3InitRecord(void* self, unsigned char* record, bool emissionLoopOrde
         IParticleSystemInstance* const child=
             reinterpret_cast<IParticleSystemManager*>(g_ParticleSystemManager)->createInstance(childTemplate);
         psmRecordPointer<IParticleSystemInstance*>(record, 3)=child;
+        psmGiveScale(self,child);                                    // [CHOSEN, not recovered] docs/effects.md, fx.scale
         // No null guard in retail: 101835D4 (slot +0x94) / 10182F3A (the copy timed emission
         // inlines) dereference the answer at once - it is null only when the engine allocator fails.
         child->reserved13(reinterpret_cast<intptr_t>(record+4));       // parent matrix = this particle's

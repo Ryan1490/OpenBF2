@@ -325,6 +325,38 @@ static float psmScaleOf(const void* instance)
     return one == g_psmScales.end() ? 1.0f : one->second;
 }
 
+// Models, trails, flat sprites and sources of sources have no number for that: it goes by the particle here. One that is born as large as it is takes away what the one before it at that
+// place in the pool has left.
+static std::unordered_map<const void*, float> g_psmPieceScales;
+static float psmPieceScale(const void* particle)
+{
+    const std::unordered_map<const void*, float>::const_iterator one = g_psmPieceScales.empty() ? g_psmPieceScales.end() : g_psmPieceScales.find(particle);
+    return one == g_psmPieceScales.end() ? 1.0f : one->second;
+}
+// What is born: its place within its source, how fast it goes, how long it lives. Before the place is turned into the world.
+static float psmScaleBirth(const void* self, const void* particle, float* place, float& speed, float& life, float& once, const float& age, float& share)
+{
+    const float scale = psmScaleOf(self);
+    if (scale == 1.0f)
+    {
+        if (!g_psmPieceScales.empty()) g_psmPieceScales.erase(particle);
+        return 1.0f;
+    }
+    g_psmPieceScales[particle] = scale;
+    const float faster = std::sqrt(scale);
+    for (int k = 0; k < 3; ++k) place[k] *= scale;
+    speed *= faster;
+    life *= faster;
+    once /= faster;
+    share = age * once;
+    return scale;
+}
+static void psmGiveScale(const void* from, const void* to)      // a source to one that it has made
+{
+    const float scale = psmScaleOf(from);
+    if (scale != 1.0f) g_psmScales[to] = scale;
+}
+
 // Whether something is to be added to its size, and taken from what it covers: by curves and by fx.scale.
 static bool psmLookOf(const unsigned char* particle, float t, float& larger, float& covers)
 {

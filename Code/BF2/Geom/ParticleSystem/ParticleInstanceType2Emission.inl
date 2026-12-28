@@ -120,8 +120,9 @@ float* psmType2NewParticle(void* self)
     const float rotatedY=static_cast<float>(static_cast<double>(rotation.m[1])*x+static_cast<double>(rotation.m[9])*z+static_cast<double>(rotation.m[5])*y);
     direction[0]=static_cast<float>(static_cast<double>(rotation.m[0])*x+static_cast<double>(rotation.m[8])*z+static_cast<double>(rotation.m[4])*y);
     direction[1]=rotatedY;direction[2]=static_cast<float>(rotatedZ);
-    const float speed=static_cast<float>((psmDescriptor2<float>(descriptor,0x164)
+    float speed=static_cast<float>((psmDescriptor2<float>(descriptor,0x164)
         -static_cast<double>(firstRandom)*psmDescriptor2<float>(descriptor,0x154))*psmInstanceB<float>(self,0x134));
+    const float wider=psmScaleBirth(self,particle,particle+1,speed,particle[39],particle[40],particle[38],particle[30]);     // [CHOSEN, not recovered] docs/effects.md, fx.scale
     const float* const matrix=psmInstanceB<Mat4>(self,0x74).m;
     if(!psmDescriptor2<unsigned char>(descriptor,0x1C0))
     {
@@ -158,6 +159,7 @@ float* psmType2NewParticle(void* self)
         const double y=static_cast<double>(matrix[1])*c[0]+static_cast<double>(c[1])*matrix[5]+static_cast<double>(c[2])*matrix[9];
         particle[7+3*i]=static_cast<float>(static_cast<double>(c[1])*matrix[4]+static_cast<double>(matrix[0])*c[0]+static_cast<double>(matrix[8])*c[2]);
         particle[8+3*i]=static_cast<float>(y);particle[9+3*i]=static_cast<float>(z);
+        if(wider!=1.0f)for(int k=0;k<3;++k)particle[7+3*i+k]*=wider;                          // its width is counted along these
     }
     unsigned int index=0;
     if(psmInstanceB<unsigned int>(self,0x28))

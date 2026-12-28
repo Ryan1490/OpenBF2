@@ -137,6 +137,7 @@ float* psmType4NewParticle(void* self)
     const float envelope=static_cast<float>(t*t*psmDescriptor4<float>(descriptor,0x120)+t*psmDescriptor4<float>(descriptor,0x124)
         +t*t*t*psmDescriptor4<float>(descriptor,0x11C)+psmDescriptor4<float>(descriptor,0x128));
     speed*=psmEmissionClamp(envelope);
+    const float larger=psmScaleBirth(self,particle,particle+1,speed,particle[30],particle[31],particle[29],particle[9]);     // [CHOSEN, not recovered] docs/effects.md, fx.scale
     if(!psmDescriptor4<unsigned char>(descriptor,0x211))
     {
         const float* const matrix=psmInstanceA<Mat4>(self,0x74).m;
@@ -172,6 +173,7 @@ float* psmType4NewParticle(void* self)
         particle[38+3*i]=static_cast<float>(static_cast<double>(corner[1])*basis[4]+static_cast<double>(corner[2])*basis[8]+static_cast<double>(corner[0])*basis[0]);
         particle[39+3*i]=static_cast<float>(y);
         particle[40+3*i]=static_cast<float>(z);
+        if(larger!=1.0f)for(int k=0;k<3;++k)particle[38+3*i+k]*=larger;                       // its size is counted along these
     }
     float** const list=psmInstanceA<float**>(self,0x24);
     list[psmInstanceA<unsigned int>(self,0x28)++]=particle;

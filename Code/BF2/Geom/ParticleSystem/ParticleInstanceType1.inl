@@ -228,6 +228,7 @@ public:
         at<Vec3>(0x200)=*static_cast<const Vec3*>(value);
         psmNormalize3(&at<float>(0x200));
         at<float>(0x20C)=distance;
+        psmFloorFromTheStart(&at<float>(0x160), &at<float>(0x200), at<unsigned char>(0x210), at<unsigned char>(0x211));     // [CHOSEN, not recovered] ParticleSight.inl
     }
     // PE 0x101840B0
     void reserved19(float value) override { at<float>(0xE4)=value; }

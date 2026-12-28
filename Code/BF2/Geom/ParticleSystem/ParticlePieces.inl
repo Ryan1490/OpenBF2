@@ -20,6 +20,7 @@ static IParticleSystemInstance* psmTailOf(const EffectLines& lines, void* self)
     {
         const Vec3& at = psmInstanceB<Vec3>(self, 0xB4);
         psmInstanceA<Vec3>(tail, 0xA4) = psmInstanceA<Vec3>(tail, 0xB4) = psmInstanceA<Vec3>(tail, 0xC0) = at;
+        psmGiveScale(self, tail);
         tail->reserved03(false);                        // it plays; it stands still, so its own fx.perMetre makes nothing
     }
     g_psmTails[self] = tail;
@@ -40,7 +41,7 @@ static void psmPieces(const EffectLines& lines, void* self, unsigned int before,
     if (!tail)
         return;
     const EffectLines* const its = psmLinesOf(psmInstanceA<void*>(tail, 0x2C));
-    const float often = its && its->perMetre > 0.0f ? its->perMetre : 2.0f;
+    const float often = (its && its->perMetre > 0.0f ? its->perMetre : 2.0f) / psmScaleOf(self);
     Vec3& at = psmInstanceA<Vec3>(tail, 0xA4);
     psmDrive(its, tail);                                // what is made now goes by its own lines, and not by those of the source before it
     if (its) psmTakeGround(*its, tail);

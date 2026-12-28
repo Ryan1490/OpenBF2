@@ -9,6 +9,7 @@ float4 CardUp : CardUp;
 float4 CardSun : CardSun;               // what smoke gets of the sun, and in the shade of everything
 float4 CardShade : CardShade;
 float4 CardSunWay : CardSunWay;         // where the light goes
+float4 CardHemi : CardHemi;             // the map of what lies in the shade: its place, how wide it is, the height from which on all is in the sun
 float4 CardLook[16] : CardLook;         // over the life: its colour, and how much it covers
 float4 CardSizes[4] : CardSizes;        // half its width, metres, sixteen of them
 float4 CardPicture : CardPicture;       // the first one on its texture: left, top, width, height
@@ -19,6 +20,17 @@ texture CardTexture : CardTexture;
 sampler CardMap = sampler_state
 {
 	Texture = <CardTexture>;
+	MinFilter = LINEAR;
+	MagFilter = LINEAR;
+	MipFilter = LINEAR;
+	AddressU = CLAMP;
+	AddressV = CLAMP;
+};
+
+texture CardShadeTexture : CardShadeTexture;
+sampler CardShadeMap = sampler_state
+{
+	Texture = <CardShadeTexture>;
 	MinFilter = LINEAR;
 	MagFilter = LINEAR;
 	MipFilter = LINEAR;
@@ -51,7 +63,7 @@ CardVertex Card(float3 corner : POSITION, float4 place : TEXCOORD0, float4 speed
 	float at = saturate((rests ? rest.y : place.w) / max(speed.w, 0.001)) * 15.0, before = floor(at), share = at - before, after = min(before + 1.0, 15.0);
 	output.look = lerp(CardLook[before], CardLook[after], share);
 	output.look.rgb = saturate(1.0 + turn.w) * output.look.rgb;
-	float size = max(lerp(SizeAt(before), SizeAt(after), share) + turn.z, 0.0);
+	float size = max(lerp(SizeAt(before), SizeAt(after), share) + turn.z, 0.0) * floor(rest.w) / 64.0;
 	if (CardShape.y > 0.0)
 		size *= saturate((gone - place.w) * 1.5);                   // what lies about does not fade, it goes into the ground
 	float3 fromEye = place.xyz - CardEye.xyz;
@@ -93,8 +105,11 @@ PixelOut CardSolidPixel(CardVertex input)
 	float2 at = clamp(input.corner, -1.0, 1.0);
 	float3 facing = normalize(CardEye.xyz - input.world.xyz) * sqrt(saturate(1.05 - dot(at, at) * 0.5)) + CardRight.xyz * at.x * 0.7 + CardUp.xyz * at.y * 0.7;
 	facing = normalize(facing);
-	float sun = saturate(dot(facing, -CardSunWay.xyz)), sky = 0.65 + 0.35 * facing.y, ground = 0.26 - 0.14 * facing.y;    // the ground in the sun lights it as well, from below: else a clod against the sun is black
-	color.rgb *= input.look.rgb * lerp(1.0, CardShade.rgb * sky + CardSun.rgb * (sun + ground), CardSheet.w);
+	// The ground in the sun lights it as well, from below: else a clod against the sun is black. All of it together is what smoke gets, and no more.
+	float sun = saturate(dot(facing, -CardSunWay.xyz)) * 0.72, sky = 0.65 + 0.35 * facing.y, ground = 0.2 - 0.12 * facing.y;
+	float2 on = ((input.world.xyz + CardHemi.z * 0.5).xz - CardHemi.xy) / CardHemi.z;
+	float shone = saturate(tex2D(CardShadeMap, float2(on.x, 1.0 - on.y)).a + saturate((input.world.y - CardHemi.w) * 0.1));
+	color.rgb *= input.look.rgb * lerp(1.0, CardShade.rgb * sky + CardSun.rgb * ((sun + ground) * shone), CardSheet.w);
 	output.color = float4(InAir(color.rgb, input), 1.0);
 	#if OPENBF2_THERMAL
 		if (ThermalSight())

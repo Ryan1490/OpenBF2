@@ -5,6 +5,7 @@
 #include "../../../RendDX9Abi/PluginAbi.h"
 #include "CardParticles.h"
 
+#include "../HemiMapManager/HemiMapManager.h"
 #include "../XpLightManager.h"
 #include "../../Core/DepthMode.h"
 #include "../../Platform/Gfx11/CardPrograms.h"
@@ -297,6 +298,11 @@ void giveView(dx9rend::IRenderView* view)
     give4("CardSun", sun.x, sun.y, sun.z, 0.0f);
     give4("CardShade", shade.x, shade.y, shade.z, 0.0f);
     give4("CardSunWay", from.x, from.y, from.z, 0.0f);
+    HemiMap* const map = g_HemiMapManager->getBaseHemiMap();
+    const HemiMapInfo none = { 0.0f, 0.0f, 1.0f, 0.0f };
+    const HemiMapInfo& info = map ? g_HemiMapManager->getHemiMapInfo(map) : none;
+    give4("CardHemi", info.positionX, info.positionZ, info.range, map ? map->falloff : 0.0f);
+    static_cast<ID3DXEffect*>(dx9rend::effectD3dxHandle(g_state.effect))->SetTexture("CardShadeTexture", map && map->texture ? map->texture->baseTexture : 0);
 }
 
 void giveKind(const Kind& kind)

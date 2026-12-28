@@ -202,6 +202,7 @@ public:
         at<unsigned int>(0x208) = x;
         psmNormalize3(&at<float>(0x208));
         at<unsigned int>(0x214) = distance;
+        psmFloorFromTheStart(&at<float>(0x168), &at<float>(0x208), at<unsigned char>(0x218), at<unsigned char>(0x219));     // [CHOSEN, not recovered] ParticleSight.inl
     }
     // PE 0x1017F0E0.
     void reserved19(float value) override { at<float>(0xDC)=value; }

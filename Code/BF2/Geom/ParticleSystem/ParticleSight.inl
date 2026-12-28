@@ -48,6 +48,15 @@ static bool psmAsIn2005()
     return on;
 }
 
+// docs/retail-fixes.md, "What an effect throws goes through the ground". A particle collides with the plane that there was when it was born: a source keeps ten, one for each third of a
+// second. Before the first of them the original has the plane at height 0; here it is the one that the source is given before it has kept any.
+static void psmFloorFromTheStart(float* kept, const float* given, unsigned int last, unsigned int next)
+{
+    if (last || next || psmAsIn2005())
+        return;
+    for (int i = 0; i < 10; ++i) ::memcpy(kept + 4 * i, given, 16);
+}
+
 // Whether a source makes nothing for now. `at` and `from`: where it is and where it was before this update. `local`: its smoke moves with it.
 static bool psmOutOfSight(unsigned int& seen, unsigned char& visible, unsigned char& before, const Vec3& at, const Vec3& from, bool local)
 {

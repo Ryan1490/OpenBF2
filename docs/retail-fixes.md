@@ -3927,6 +3927,17 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Client, all renderers.
 - **Source:** `psmLongestLife` in `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`
 
+### What an effect throws goes through the ground
+
+- **Retail:** A source of particles keeps ten planes to bounce on, one for each third of a second, and a particle collides with the one that there was when it was born
+  (`RendDX9.dll` `0x1017F86B` to `0x1017F8DD`). The constructor fills them with the plane at height 0 (`0x1017FDDD` on), and the plane that the game gives goes only into an
+  eleventh, which counts for the first third of a second. Sparks, clods and debris of an explosion that are still in the air by then fall through the ground.
+- **OpenBF2:** The first plane that a source is given is the one from its start on. An effect that throws something and is given no plane by the game, which is every one but
+  impacts and those of wheels, looks for the ground below it, up to 60 m, when it begins.
+- **Applies to:** Client, all renderers.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `psmFloorFromTheStart` in `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`; `effects::floorUnder` in `Code/BF2/Game/Effects/EffectRounds.cpp`
+
 ### Smoke that is missing in a fight
 
 - **Retail:** The whole level shares 1000 sprites of smoke, dust and fire, 700 meshes and 600 pieces of trails with effects on High, 500 of each on Medium and

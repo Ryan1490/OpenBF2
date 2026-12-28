@@ -287,7 +287,8 @@ static void psmUpdateMeshParticleDrawState(unsigned char* renderer, unsigned cha
     const float size = static_cast<float>(
         static_cast<double>(psmParticleClamp(sizeRate, 0.0f, 1.0f)) * psmDescriptor1<float>(descriptor, 0x1E8)
         + psmDrawField<float>(particle, 0x68));
-    const Vec3 uniform = { size, size, size };
+    const float whole = size * psmPieceScale(particle);     // [CHOSEN, not recovered] docs/effects.md, fx.scale
+    const Vec3 uniform = { whole, whole, whole };
     psmMeshScaleColumns(matrix, uniform);
     const float alphaRate = static_cast<float>(tailAge * tailAge * psmDescriptor1<float>(descriptor, 0x140)
         + tailAge * psmDescriptor1<float>(descriptor, 0x144)
