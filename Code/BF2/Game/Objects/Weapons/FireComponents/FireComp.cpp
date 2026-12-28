@@ -1333,9 +1333,14 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
             }
         }
 #if !DEDICATED
-        // [CHOSEN, not recovered] docs/retail-fixes.md, "A shot aimed through a camera leaves from the camera".
-        if (launchesFromCamera())
-            shown_muzzle::give(*projectile, *firearm(), transform);
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "The first step of a shot is not drawn", "A shot aimed through a camera leaves from the
+        // camera".
+        if (shown_muzzle::isMounted(*firearm()))
+        {
+            projectile->isSeenFrom(transform);
+            if (launchesFromCamera())
+                shown_muzzle::give(*projectile, *firearm(), transform);
+        }
 #endif
     }
 

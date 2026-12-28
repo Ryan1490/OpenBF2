@@ -238,6 +238,8 @@ public:
     // [CHOSEN, not recovered] docs/retail-fixes.md: from the muzzle onto its path, where its weapon aims through a camera.
     virtual const Mat4& getVisualAbsoluteTransformation() const;
     void leavesFrom(const shown_muzzle::Way& way);   // its tracer as well
+    void isSeenFrom(const Mat4& launch);             // likewise: its first step is drawn, not only where that ends
+    GenericProjectile* tracer() const;               // the round that shows this one, or null
 #endif
     // The authoritative componentless and component-bearing paths are recovered, including
     // seek/follow, associated-tracer convergence and authored acceleration.
