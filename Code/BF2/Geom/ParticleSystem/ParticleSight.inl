@@ -41,6 +41,13 @@ static void psmSightBegin(ParticleSystemManager* manager, dx9rend::IRenderView* 
     sight.eye.z = matrix[14];
 }
 
+// OPENBF2_EFFECTS_2005=1, for tests: what this file corrects is as it was, to film one beside the other.
+static bool psmAsIn2005()
+{
+    static const bool on = [] { const char* const word = std::getenv("OPENBF2_EFFECTS_2005"); return word && *word == '1'; }();
+    return on;
+}
+
 // Whether a source makes nothing for now. `at` and `from`: where it is and where it was before this update. `local`: its smoke moves with it.
 static bool psmOutOfSight(unsigned int& seen, unsigned char& visible, unsigned char& before, const Vec3& at, const Vec3& from, bool local)
 {
@@ -48,7 +55,7 @@ static bool psmOutOfSight(unsigned int& seen, unsigned char& visible, unsigned c
     if (seen + PsmSightTime >= sight.now)
         return false;
     const float x = at.x - sight.eye.x, y = at.y - sight.eye.y, z = at.z - sight.eye.z;
-    if (x * x + y * y + z * z < sight.reach * sight.reach)
+    if (!psmAsIn2005() && x * x + y * y + z * z < sight.reach * sight.reach)
     {
         const float dx = at.x - from.x, dy = at.y - from.y, dz = at.z - from.z, way = PsmTravelSpeed * sight.step;
         const bool travels = !local && sight.step > 0.0f && dx * dx + dy * dy + dz * dz > way * way;

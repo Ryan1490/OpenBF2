@@ -343,6 +343,11 @@ bool ready()
     return g_wanted && g_state.able && !g_state.failed;
 }
 
+void prepare()
+{
+    if (ready()) readyDraw();
+}
+
 bool knows(unsigned int id)
 {
     const std::map<unsigned int, Effect>::const_iterator known = g_state.effects.find(id);

@@ -388,7 +388,7 @@ static void psmPieces(const EffectLines& lines, void* self, unsigned int before,
 // The one picture of a beam: it stands where its source is now, and its speed, which moves nothing here, is the way to its end.
 static void psmBeam(const EffectLines& lines, void* self)
 {
-    const bool plays = psmInstanceA<unsigned char>(self, 0x128) != 0 && psmHolds(lines, self);
+    const bool plays = psmInstanceA<unsigned char>(self, 0x14C) != 0 && psmHolds(lines, self);      // +0x128 is whether it is seen
     if (plays && !psmInstanceA<unsigned int>(self, 0x28))
         psmBear(self, psmInstanceA<float>(self, 0xE8));
     float** const list = psmInstanceA<float**>(self, 0x24);

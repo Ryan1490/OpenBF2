@@ -77,6 +77,9 @@ turned by chance. On buildings and vehicles it leaves none; the decals of the ma
 `fx.trail <system>` on a `MeshParticleSystem`: each piece leaves this `SpriteParticleSystem` behind it, as many for each metre as its `fx.perMetre` says (2): debris that smokes. Give that system
 `emitFrequency 0`. All the pieces share one source, so fifty of them cost what one does. `fx.on` is there for meshes as well.
 
+With `openbf2.effects.lines 1` what bounces (`collisionEnable`) finds the ground, the roof or the road that lies under its effect when it begins. In 2005 only the effects of an impact and of wheels had one:
+the pieces of a vehicle that blew up fell through the ground.
+
 All of these are the same in every renderer.
 
 ## Rounds

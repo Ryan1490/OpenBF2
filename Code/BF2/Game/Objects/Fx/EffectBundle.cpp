@@ -638,6 +638,11 @@ void EffectBundle::startEffects()
 #endif
     }
 #if !DEDICATED
+    // [CHOSEN, not recovered] docs/effects.md: the game gives a floor to what strikes something and to wheels. Whatever else an effect throws fell through the ground.
+    Plane3 floor;
+    if (!m_planeGiven && effects::floorUnder(*this, floor))
+        for (std::vector<geom::IParticleSystemInstance*>::iterator i = m_instances.begin(); i != m_instances.end(); ++i)
+            (*i)->reserved18(&floor);
     effects::leaves(*this);                                         // [CHOSEN, not recovered] docs/effects.md, fx.mark
 #endif
     updateEffectProperties();
@@ -716,6 +721,9 @@ EFFECT_SETTER(setStartAgeForAllEffects, reserved32, float)
 #undef EFFECT_SETTER
 void EffectBundle::setCollisionPlane(const Plane3& value)
 {
+#if !DEDICATED
+    m_planeGiven = m_planeGiven || !m_instances.empty();            // [CHOSEN, not recovered] docs/effects.md: one that comes before its sources are made is lost
+#endif
     for (std::vector<geom::IParticleSystemInstance*>::iterator i = m_instances.begin(); i != m_instances.end(); ++i)
         (*i)->reserved18(&value);
 }

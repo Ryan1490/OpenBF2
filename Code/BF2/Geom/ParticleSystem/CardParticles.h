@@ -50,6 +50,7 @@ struct Made                             // by the engine, as the card has them
 
 // Whether the card takes them now. False as well where the player has switched it off (openbf2.effects.card 0).
 bool ready();
+void prepare();                         // its shaders as well: when a level loads, and not at the first explosion
 bool& wanted();
 
 // `kind` is only read when this template comes for the first time after forget(). `source`: where it stands now, `wind`: there.

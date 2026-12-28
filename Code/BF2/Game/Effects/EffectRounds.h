@@ -7,6 +7,7 @@
 
 namespace dice {
 namespace hfe {
+struct Plane3;
 namespace world { class EffectBundle; class IObject; class IObjectTemplate; }
 namespace effects {
 
@@ -17,6 +18,8 @@ bool hasTracer(const world::IObjectTemplate* round);
 void traced(world::IObject& tracer);                    // it has just left the muzzle
 void struck(const world::IObjectTemplate* round, const Vec3& at, const Vec3& normal, const Vec3& way);      // a round with a tracer, there
 void leaves(world::EffectBundle& effect);               // it begins now: fx.mark
+// The ground, the roof or the road under an effect that begins now, for what of it bounces. False: the mod has no lines of ours, or nothing is there.
+bool floorUnder(world::EffectBundle& effect, Plane3& floor);
 void rounds(float seconds);                             // once for each picture
 // The share of `way` before the first thing on it, 1: nothing is there. `its`: what carries that does not count. `hit`: 0 when it is the ground.
 float freeWay(const Vec3& from, const Vec3& way, const world::IObject* its, world::IObject** hit = 0, Vec3* faces = 0);

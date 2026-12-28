@@ -9,12 +9,14 @@
 
 #if !DEDICATED
 
+#include "../Functions/FunctionEngine.h"
 #include "../Functions/ModLog.h"
 
 #include "../../Core/Ids.h"
 #include "../../Core/WeakPtr.h"
 #include "../../Geom/DecalSystem/DecalObjectAccess.h"
 #include "../../Math/Mat4.h"
+#include "../../Math/Plane3.h"
 #include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/ObjectPredicator.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
@@ -214,7 +216,25 @@ void leaves(world::EffectBundle& effect)
     lies.m[12] = from.x + down.x * free;
     lies.m[13] = from.y + down.y * free;
     lies.m[14] = from.z + down.z * free;
-    geom::decal_object::add(gameLogic->getGroundDecalObject(), &lies, static_cast<world::DecalTemplate*>(made)->m_decal, mark->times, 0, 0);
+    float times = mark->times;                                          // fx.scale of the effect, and of those that it is a part of
+    for (const world::IObject* over = &effect; over; over = over->getParent())
+        if (over->getTemplate()) times *= scaleOf(over->getTemplate()->getName());
+    geom::decal_object::add(gameLogic->getGroundDecalObject(), &lies, static_cast<world::DecalTemplate*>(made)->m_decal, times, 0, 0);
+}
+
+bool floorUnder(world::EffectBundle& effect, Plane3& floor)
+{
+    if (!functions::on(functions::EffectsLines))
+        return false;
+    const Vec3& at = effect.getAbsolutePosition();
+    const Vec3 from = { at.x, at.y + 0.3f, at.z }, down = { 0.0f, -60.0f, 0.0f };
+    Vec3 faces = { 0.0f, 1.0f, 0.0f };
+    const float free = freeWay(from, down, &effect, 0, &faces);
+    if (free >= 1.0f || !(faces.y > 0.1f))
+        return false;
+    floor.normal = faces;
+    floor.d = -(faces.x * from.x + faces.y * (from.y + down.y * free) + faces.z * from.z);
+    return true;
 }
 
 void roundsGone() { s_flying.clear(); }

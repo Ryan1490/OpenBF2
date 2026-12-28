@@ -11,6 +11,8 @@ struct PsmHazePictures
 static PsmHazePictures g_psmHaze = PsmHazePictures();
 static dx9rend::scenedepth::Screen g_psmHazeScreen("shaders/openbf2_haze");
 
+static void psmPrepareHaze() { g_psmHazeScreen.ready(); }
+
 static void psmReleaseHaze()
 {
     dx9rend::scenedepth::drop(g_psmHaze.bends);

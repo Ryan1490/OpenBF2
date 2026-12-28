@@ -93,6 +93,7 @@ protected:
 #if !DEDICATED
     const EffectBundleTemplate* m_old = 0;          // [CHOSEN, not recovered] standFor
     bool m_oldMeshes = false;
+    bool m_planeGiven = false;                      // [CHOSEN, not recovered] by the game: that of what was struck, or of a wheel
     bool m_held = false;
 #endif
 };

@@ -63,10 +63,13 @@ static void psmMakeLook(unsigned int id, const EffectLines& lines, void* descrip
 }
 
 // When the lines of the mod are there, and again when they have changed: what an effect needs is ready before it plays for the first time.
+static bool psmOwnReady();
+static void psmPrepareHaze();                           // ParticleHaze.inl
 static void psmPrepareLines()
 {
     psmForgetLooks();
     const bool card = cardparticles::ready();
+    bool looks = false, hazes = false, cards = false;
     for (std::map<unsigned short, IParticleSystemTemplate*>::const_iterator i = g_templatesById.begin(); i != g_templatesById.end(); ++i)
     {
         const EffectLines* const lines = i->second && g_psmTypes[i->first & 0x7FFu] == 0 ? psmLinesById(i->first) : 0;
@@ -79,8 +82,17 @@ static void psmPrepareLines()
         if (lines->hasLook())
             psmMakeLook(i->first & 0x7FFu, *lines, i->second);
         if (psmForCard(*lines, i->second))
+        {
             cardparticles::begin(i->first & 0x7FFu, psmCardKind(*lines, i->second));
+            cards = true;
+        }
+        looks = looks || lines->hasLook();
+        hazes = hazes || lines->haze > 0.0f;
     }
+    // Their shaders, too. Compiled at the first draw, all three of them stop the picture just when the first shell strikes.
+    if (cards) cardparticles::prepare();
+    if (looks) psmOwnReady();
+    if (hazes) psmPrepareHaze();
 }
 
 static void psmOwnGive(const char* name, const void* value)
