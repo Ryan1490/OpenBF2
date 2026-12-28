@@ -3242,7 +3242,6 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Source:** `Code/BF2/Game/Python/py/Objects.cpp`, `Code/Tests/wrap_destroyed_object_runtime.cpp`,
   `Code/Tests/wrap_destroyed_object_runtime.py`; from emilekm/OpenBF2 `fix/wrap-destroyed-objects`
 
-
 ### The bit writer never reads past its source
 
 - **Retail:** `BitStream::writeBits` loads one source byte for each destination byte the field
@@ -3887,3 +3886,16 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Client and server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIInterface/Main/AIEventListener.cpp`
+
+### A client puts the last map away before it loads the next one
+
+- **Retail:** A server ends a map with a `MapInfo` block that has no name, for which the client unloads
+  the level, and then sends the block of the next map. When the second comes without the first,
+  `GameClient::load` (`BF2.exe` `0x4D2E90`) tells the renderer and all others that a new level comes, and
+  `GameLogic::load` then refuses because one is loaded. The meshes are gone by then, and the level that is
+  unloaded after the refusal still uses them. Seen in this tree as a read of address 8 in
+  `BundledMesh::getLodCount`, out of `DefaultZoomComp::reset`; not reproduced with a retail client.
+- **OpenBF2:** `GameClient::load` unloads a level that is still loaded first.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** They send the block without a name first, so nothing changes with them.
+- **Source:** `Code/BF2/Game/GameClient/GameClient.cpp`
