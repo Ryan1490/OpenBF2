@@ -1847,3 +1847,12 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A client loads a map from its own folder of maps
+
+- **Retail:** The `MapInfo` block of a server names a map and the folder that it lies in, and `GameClient::load` (`BF2.exe` `0x4D2E90`)
+  loads it from there. Every server says `Levels/`, and the client goes by whatever it says.
+- **OpenBF2:** The client takes its own folder, `GSLevelDirectory`, which is `Levels/` (`BF2Engine.cpp`).
+- **Applies to:** Client; all platforms.
+- **Retail servers:** Nothing changes with them.
+- **Source:** `Code/BF2/Game/GameClient/GameClient.cpp`
