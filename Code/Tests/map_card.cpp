@@ -302,6 +302,18 @@ int main()
             check(most < 2.5 * speed * step + 0.01, what);
         }
 
+    // He has stood for a while and gets into a vehicle twenty metres away: his mark is there at once, too.
+    {
+        MapMotion mark;
+        double where[4] = { 0.0, 0.0, 0.0, 0.0 };
+        for (int i = 0; i < 600; ++i)
+            mark.heads(where, i / 120.0, 60.0, 0.1), mark.goes(i / 120.0);
+        where[0] = 20.0;
+        for (int i = 600; i < 615; ++i)
+            mark.heads(where, i / 120.0, 60.0, 0.1), mark.goes(i / 120.0);
+        check(mark.now[0] > 19.9, "who has stood for long is followed as fast as anybody");
+    }
+
     // The leader stands or walks by the flag, over it and round it: his number stays with him, and does not go from one side of it to the other at every step.
     const auto shown = [](const MapDisc& one, const MapAside& by) { MapDisc is = one; is.x += by.x; is.y += by.y; return is; };
     const auto stirs = [&dice]() { dice = dice * 1103515245u + 12345u; return ((dice >> 16) % 61) / 100.0 - 0.3; };

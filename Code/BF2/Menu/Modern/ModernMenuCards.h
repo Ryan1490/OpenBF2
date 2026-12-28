@@ -41,7 +41,7 @@ struct MapMotion
     double now[4] = { 0.0, 0.0, 0.0, 0.0 }, from[4] = { 0.0, 0.0, 0.0, 0.0 }, to[4] = { 0.0, 0.0, 0.0, 0.0 };
     double at = 0.0, lasts = 0.2;           // when it set out, and how long it takes
     double drawn = 0.0;                     // the clock of the picture before
-    void heads(const double* where, double clock, double far);
+    void heads(const double* where, double clock, double far, double most = 1.5);        // `most`: seconds that it may take, little for whom is looked at with every picture
     void goes(double clock);
 };
 

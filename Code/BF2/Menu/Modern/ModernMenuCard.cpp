@@ -1318,7 +1318,8 @@ void Card::people(const std::vector<CardPerson>& people)
 // A long way at one stroke is another place, and no way.
 void Card::aim(Glide& one, const double* to) const
 {
-    one.heads(to, m_clock, 0.03 + (m_card && m_card->metres > 0.0 ? 60.0 / m_card->metres : 0.0));
+    // Of whom is looked at with every picture one step can be long after a long rest, into a vehicle: that is no slow way.
+    one.heads(to, m_clock, 0.03 + (m_card && m_card->metres > 0.0 ? 60.0 / m_card->metres : 0.0), one.live ? 0.1 : 1.5);
 }
 
 // `now` has where each of them is going to be.
@@ -1388,14 +1389,20 @@ void Card::follow()
     {
         const CardStand& stand = m_stands[i];
         Glide& one = *m_followed[i];
+        const bool known = one.live;
         one.live = stand.there;
         if (!one.live)
             continue;
         one.alpha = stand.alpha;
         const double to[4] = { m_card->across(stand.x), m_card->down(stand.z), one.to[2], stand.turn };
-        if (one.contact)                        // it goes softly by itself, and is somewhere else when it comes again
+        // What the drone has found goes softly by itself, and is somewhere else when it comes again. Whoever has just come upon the map is there at once, too: the list that he
+        // is from can be older than this picture.
+        if (one.contact || !known)
+        {
             for (double* const all : { one.now, one.from, one.to })
                 std::copy(to, to + 4, all);
+            one.at = one.drawn = m_clock;
+        }
         else
             aim(one, to);
     }
@@ -2909,7 +2916,15 @@ void Card::traceMarks()
         if (one->live && one->element && !one->contact)
         {
             const double part = one->zone ? one->now[2] : 0.0;      // of a circle it is the corner
-            m_traceFar = std::max(m_traceFar, m_card->metres * std::hypot((one->told[0] - one->aside[0]) / size + part - one->to[0], (one->told[1] - one->aside[1]) / size + part - one->to[1]));
+            const double far = m_card->metres * std::hypot((one->told[0] - one->aside[0]) / size + part - one->to[0], (one->told[1] - one->aside[1]) / size + part - one->to[1]);
+            if (far > m_traceFar)
+            {
+                if (far > 5.0)
+                    std::fprintf(stderr, "ModernMenu: mark %s at %.3f: drawn %.4f %.4f, now %.4f %.4f, from %.4f %.4f, to %.4f %.4f, set out %.3f for %.3f, last %.3f, aside %.1f %.1f, zoom %.2f\n",
+                                 one->key.c_str(), m_clock, one->told[0] / size, one->told[1] / size, one->now[0], one->now[1], one->from[0], one->from[1], one->to[0], one->to[1],
+                                 one->at, one->lasts, one->drawn, one->aside[0], one->aside[1], m_zoom);
+                m_traceFar = far, m_traceWho = one->key;
+            }
         }
     if (m_clock - m_traceAt < 1.0)
         return;
@@ -2925,8 +2940,8 @@ void Card::traceMarks()
             moved += way > 0.5;
             most = std::max(most, way);
         }
-    std::fprintf(stderr, "ModernMenu: marks: %d followed, %d of them went on, up to %.1f m in %.1f s; drawn %.2f m from their place at most\n", static_cast<int>(now.size()), moved, most,
-                 m_clock - m_traceAt, m_traceFar);
+    std::fprintf(stderr, "ModernMenu: marks: %d followed, %d of them went on, up to %.1f m in %.1f s; drawn %.2f m from their place at most (%s)\n", static_cast<int>(now.size()), moved, most,
+                 m_clock - m_traceAt, m_traceFar, m_traceWho.c_str());
     m_traceFrom.swap(now);
     m_traceAt = m_clock;
     m_traceFar = 0.0;

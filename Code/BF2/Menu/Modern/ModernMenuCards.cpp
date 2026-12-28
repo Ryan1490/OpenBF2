@@ -348,13 +348,13 @@ void settle(std::vector<MapLabel>& labels, double wide, double high, double top,
     }
 }
 
-void MapMotion::heads(const double* where, double clock, double far)
+void MapMotion::heads(const double* where, double clock, double far, double most)
 {
     if (where[0] == to[0] && where[1] == to[1] && where[2] == to[2] && std::fabs(std::remainder(where[3] - to[3], 360.0)) < 0.05)
         return;
     const bool leaps = std::hypot(now[0] - where[0], now[1] - where[1]) > far;
     // Any shorter, and it would go and stand still by turns.
-    lasts = std::max(0.05, std::min(1.5, clock - at));
+    lasts = std::max(0.05, std::min(most, clock - at));
     // It sets out from where the last picture had it, and from then: whose place is new with every picture would else set out anew each time and never get anywhere.
     at = std::max(at, std::min(clock, drawn));
     const double turn = now[3] + std::remainder(where[3] - now[3], 360.0);          // the short way round

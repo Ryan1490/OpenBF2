@@ -263,6 +263,7 @@ private:
     std::vector<MapLabel>     m_nameBoxes;          // beside m_flags: the name, from the middle of the flag, in pixels
     std::vector<MapLabel>     m_words;              // the names, and what has been ordered at the flags: in pixels of the ground, for this picture
     double                    m_traceAt = 0.0, m_traceFar = 0.0;    // traceMarks()
+    std::string               m_traceWho;
     std::map<std::string, std::pair<double, double>> m_traceFrom;
     double                    m_wayAt = 0.0, m_labelsAt = 0.0;      // the last pictures of makeWay() and labels()
     double                         m_pulled = 0.0;                 // when it was pulled last
