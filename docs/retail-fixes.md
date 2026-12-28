@@ -2171,7 +2171,7 @@ that read. Valid slots, loading order and the server are unchanged.
   a retail client.
 - **OpenBF2:** From a server the client takes the connection events 3, 4, 5, 6, 9, 10 and 20, the
   game-logic events up to 24 but for the commander's requests (17, 18 and 21), and the HUD events up to
-  83 but for those that the game posts to itself (5, 7, 73 and 79 to 81), none of them delayed. Others
+  83 but for those that the game posts to itself (5, 7, 38, 73 and 79 to 81), none of them delayed. Others
   are dropped, with one stderr line the first time. The text of HUD event 51, what a revived player
   hears, ends within its 32 bytes.
 - **Applies to:** Client; all platforms.

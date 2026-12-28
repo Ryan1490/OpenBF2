@@ -143,7 +143,7 @@ int main()
 
     // What bf2_w32ded.exe builds, and what a script may name: any of the first 25 and 79. Not those that the game posts to itself
     // only, nor the commander's requests.
-    const unsigned int steps[] = {3, 4, 5, 6, 9, 10, 20}, requests[] = {17, 18, 21}, own[] = {5, 7, 73, 79, 80, 81};
+    const unsigned int steps[] = {3, 4, 5, 6, 9, 10, 20}, requests[] = {17, 18, 21}, own[] = {5, 7, 38, 73, 79, 80, 81};
     for (int category = -1; category < 16; ++category)
         for (unsigned int id = 0; id < 200; ++id)
         {
