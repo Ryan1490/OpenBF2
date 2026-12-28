@@ -298,7 +298,7 @@ void psmType0Emit(void* self,float /*dt*/)
             frequency*=manager->m_tierThresholds[psmDescriptor0<int>(descriptor,0x60)];
     }
     if(!(frequency>psmDescriptor0<float>(descriptor,0x14)))frequency=psmDescriptor0<float>(descriptor,0x14);
-    const float interval=static_cast<float>(1.0/frequency);
+    const float interval=psmEmissionInterval(frequency,psmInstanceA<float>(self,0xE8));     // [CHOSEN, not recovered] EmissionInterval.h
     if(psmInstanceA<unsigned char>(self,0x224))
     {psmInstanceA<Vec3>(self,0xC0)=psmInstanceA<Vec3>(self,0xB4);psmInstanceA<unsigned char>(self,0x224)=0;}
     if(psmDescriptor0<unsigned char>(descriptor,0x268))

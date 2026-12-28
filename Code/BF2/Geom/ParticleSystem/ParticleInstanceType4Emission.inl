@@ -204,7 +204,7 @@ void psmType4Emit(void* self,float /*dt*/)
             frequency*=manager->m_tierThresholds[psmDescriptor4<int>(descriptor,0x68)];
     }
     if(!(frequency>psmDescriptor4<float>(descriptor,0x14)))frequency=psmDescriptor4<float>(descriptor,0x14);
-    const float interval=static_cast<float>(1.0/frequency);
+    const float interval=psmEmissionInterval(frequency,psmInstanceA<float>(self,0xE8));     // [CHOSEN, not recovered] EmissionInterval.h
     if(psmInstanceA<unsigned char>(self,0x224))
     {psmInstanceA<Vec3>(self,0xC0)=psmInstanceA<Vec3>(self,0xB4);psmInstanceA<unsigned char>(self,0x224)=0;}
     while(static_cast<double>(interval)+psmInstanceA<float>(self,0xF0)<=psmInstanceA<float>(self,0xE8))

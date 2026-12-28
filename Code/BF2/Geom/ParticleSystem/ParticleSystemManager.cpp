@@ -17,6 +17,7 @@
 #include "../../Platform/X87Compat.h" // [CHOSEN, not recovered] x87 conversion results, including invalid inputs.
 #endif
 #include "ParticleSystemManager.h"
+#include "EmissionInterval.h"     // [CHOSEN, not recovered]
 #include "../../Math/PortableX87.h"
 #include "../XpLightManager.h"
 #include "../StaticMesh.h"
