@@ -370,6 +370,7 @@ set SOURCES3=^
  "%BF2%\Platform\Gfx11\d9\D9Asm.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D3dxDispatch.cpp" ^
  "%BF2%\Platform\Gfx11\d9\D9Matrices.cpp" ^
+ "%BF2%\Platform\Gfx11\d9\D9Programs.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiCommandList.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiReplay.cpp" ^
  "%BF2%\Platform\Gfx11\rhi\RhiValidate.cpp" ^

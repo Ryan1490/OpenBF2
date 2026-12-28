@@ -12,6 +12,7 @@
 namespace bf2gfx11 {
 
 // Shader model 5 stage profile for a D3D9 profile name (vs_1_1 ... ps_3_0).
+enum : uint32_t { ComputeStage = 2 };       // beside bf2fx::VertexShader and bf2fx::PixelShader, for compileSm5: HLSL 5 (CardPrograms.h)
 const char* sm5Profile(uint32_t stage);
 
 // Folder for compiled byte code, so that a shader is compiled once per machine. Empty (the default) turns the

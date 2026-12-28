@@ -157,6 +157,18 @@ void CommandList::copyTexture(const TextureRef& destination, const Region& to, c
     put(OpCopyTexture, CopyTexture{ keep(destination), keep(source), to, from });
 }
 
+void CommandList::dispatch(const ComputeRef& program, const BufferRef (&writes)[MaxComputeWrites], const TextureRef (&reads)[MaxComputeReads], const void* constants, uint32_t size,
+                           const uint32_t (&groups)[3])
+{
+    endPass();
+    Dispatch d = {};
+    d.program = keep(program);
+    for (uint32_t i = 0; i < MaxComputeWrites; ++i) d.writes[i] = keep(writes[i]);
+    for (uint32_t i = 0; i < MaxComputeReads; ++i) d.reads[i] = keep(reads[i]);
+    for (int i = 0; i < 3; ++i) d.groups[i] = groups[i];
+    put(OpDispatch, d, constants, size);
+}
+
 void CommandList::beginQuery(const QueryRef& query) { put(OpBeginQuery, Bind{ keep(query) }); }
 void CommandList::endQuery(const QueryRef& query) { put(OpEndQuery, Bind{ keep(query) }); }
 

@@ -110,6 +110,17 @@ bool replay(const CommandList& list, CommandSink& sink)
             sink.copyTexture(texture(a.destination), a.to, texture(a.source), a.from);
             break;
         }
+        case OpDispatch: {
+            Dispatch a;
+            const uint32_t length = size;
+            const uint8_t* payload = read(a);
+            Buffer* writes[MaxComputeWrites];
+            Texture* reads[MaxComputeReads];
+            for (uint32_t i = 0; i < MaxComputeWrites; ++i) writes[i] = buffer(a.writes[i]);
+            for (uint32_t i = 0; i < MaxComputeReads; ++i) reads[i] = texture(a.reads[i]);
+            sink.dispatch(static_cast<Compute*>(object(a.program)), writes, reads, payload, length, a.groups);
+            break;
+        }
         case OpBeginQuery:
         case OpEndQuery: {
             Bind a;

@@ -93,7 +93,7 @@ struct Object {
     Object& operator=(const Object&) = delete;
     const uint64_t id;
 };
-struct Buffer : Object { uint32_t size = 0; BufferKind kind = BufferKind::Vertex; bool dynamic = false; };
+struct Buffer : Object { uint32_t size = 0; BufferKind kind = BufferKind::Vertex; bool dynamic = false; bool storage = false; };     // storage: Device::createStorage
 // What a texture is for, declared at creation. Copying from and to it is always allowed.
 enum : uint32_t { UsageSampled = 1, UsageRenderTarget = 2, UsageDepthStencil = 4, UsagePresent = 8 };
 
@@ -194,8 +194,13 @@ enum class QueryKind : uint8_t { Occlusion, Event, Timestamp, TimestampDisjoint 
 struct Query : Object { QueryKind kind = QueryKind::Event; };
 using QueryRef = std::shared_ptr<Query>;
 struct Sampler : Object {};
+// [CHOSEN, not recovered] A program that the card runs without drawing (Direct3D 12): Device::createCompute, CommandList::dispatch. It reads one block of constants (b0) and textures (t0 to t3,
+// with s0, the nearest texel, and s1, a mean of four, both clamped), and it reads and writes buffers of createStorage (u0 and u1, as RWByteAddressBuffer or RWStructuredBuffer).
+struct Compute : Object {};
 using PipelineRef = std::shared_ptr<Pipeline>;
 using SamplerRef = std::shared_ptr<Sampler>;
+using ComputeRef = std::shared_ptr<Compute>;
+enum : uint32_t { MaxComputeWrites = 2, MaxComputeReads = 4 };
 
 struct TextureDesc {
     uint32_t width = 1, height = 1, depth = 1, levels = 1;
@@ -340,6 +345,8 @@ public:
                        uint32_t slicePitch, uint32_t size);
     uint8_t* updateTexture(const TextureRef& texture, const Region& region, uint32_t rowPitch, uint32_t slicePitch, uint32_t size);
     void copyTexture(const TextureRef& destination, const Region& to, const TextureRef& source, const Region& from);
+    // Runs a program in groups. Outside a pass: it ends an open one. What comes after it sees what it has written. An empty texture reads as 0.
+    void dispatch(const ComputeRef& program, const BufferRef (&writes)[MaxComputeWrites], const TextureRef (&reads)[MaxComputeReads], const void* constants, uint32_t size, const uint32_t (&groups)[3]);
     void beginQuery(const QueryRef& query); // not for Event and Timestamp
     void endQuery(const QueryRef& query);
 
@@ -378,6 +385,10 @@ public:
     // the card refuses it.
     virtual PipelineRef createPipelineSoon(const PipelineDesc& desc) { return createPipeline(desc); }
     virtual SamplerRef createSampler(const SamplerState& state) = 0;
+    // Compute, and buffers of vertices that it writes. Nothing where the backend has none (Direct3D 11): the caller does without.
+    virtual bool computes() const { return false; }
+    virtual ComputeRef createCompute(const void* bytecode, size_t size) { (void)bytecode; (void)size; return nullptr; }
+    virtual BufferRef createStorage(uint32_t size) { (void)size; return nullptr; }
 
     virtual void submit(const CommandList& list) = 0;
     // Several lists in order. A backend that records lists in parallel overrides it; the result is the same as submit() one by one.

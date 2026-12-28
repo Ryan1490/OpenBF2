@@ -25,7 +25,7 @@
 
 namespace bf2gfx11 {
 
-const char* sm5Profile(uint32_t stage) { return stage == bf2fx::VertexShader ? "vs_5_0" : "ps_5_0"; }
+const char* sm5Profile(uint32_t stage) { return stage == ComputeStage ? "cs_5_0" : stage == bf2fx::VertexShader ? "vs_5_0" : "ps_5_0"; }
 
 namespace {
 
@@ -42,6 +42,7 @@ UINT compileFlags(uint32_t stage)
     // [TEMP] BF2_DX_FLAGS=<n>: other flags of D3DCompile, for both, to compare.
     static const char* const asked = std::getenv("BF2_DX_FLAGS");
     if (asked) return static_cast<UINT>(std::atoi(asked));
+    if (stage == ComputeStage) return 0;
     return D3DCOMPILE_ENABLE_BACKWARDS_COMPATIBILITY | (stage == bf2fx::VertexShader ? D3DCOMPILE_IEEE_STRICTNESS : 0);
 }
 
