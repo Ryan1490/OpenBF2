@@ -307,6 +307,15 @@ Part partOf(const SmokeView& view, const scenedepth::Frame& frame, const Vec3& t
     return part;
 }
 
+float thickThere(const SmokeView& view, const Vec3& at)
+{
+    const int x = static_cast<int>(std::floor((at.x - view.low[0]) / view.cell)), y = static_cast<int>(std::floor((at.y - view.low[1]) / view.cell)), z = static_cast<int>(std::floor((at.z - view.low[2]) / view.cell));
+    if (x < 0 || y < 0 || z < 0 || x >= view.across || y >= view.high || z >= view.across)
+        return 0.0f;
+    const unsigned char* const texel = view.texels + ((static_cast<std::size_t>(z) * view.high + y) * view.across + x) * 4;
+    return texel[1] ? (std::min)((std::max)((view.front - texel[0] * view.wayStep) / (std::max)(view.edge, 0.05f), 0.0f), 1.0f) * view.thick : 0.0f;
+}
+
 // Across the view, from the farthest to the nearest; the depth buffer stops them where a wall is.
 void drawSlices(const SmokeView& view, const scenedepth::Frame& frame, bool fine)
 {
@@ -321,6 +330,9 @@ void drawSlices(const SmokeView& view, const scenedepth::Frame& frame, bool fine
         farthest = (std::max)(farthest, deep);
     }
     nearest = (std::max)(nearest, 0.15f);
+    // From within thick smoke nobody sees the slices that are three times as far as one sees into it.
+    if (thickThere(view, g_eye) > 0.8f && thickThere(view, Vec3{ g_eye.x + c[8], g_eye.y + c[9], g_eye.z + c[10] }) > 0.8f)
+        farthest = (std::min)(farthest, nearest + 3.2f * view.clear);
     if (farthest <= nearest)
         return;
     const int   count = (std::min)((std::max)(static_cast<int>((farthest - nearest) / (fine ? 0.5f : 0.8f)) + 1, 4), fine ? static_cast<int>(Most) : 14);

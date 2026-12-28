@@ -659,6 +659,8 @@ std::string wordsOf(unsigned blocks)
 void standsFor(const std::string& effect) { if (!effect.empty()) stoodFor().insert(lower(effect)); }
 bool isStoodFor(const std::string& effect) { return s_drawn && !stoodFor().empty() && fillsRooms() && stoodFor().count(lower(effect)) != 0; }
 
+void step() { if (!clouds().empty()) tick(); }
+
 void frame()
 {
 #if !DEDICATED
