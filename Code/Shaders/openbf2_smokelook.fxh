@@ -90,8 +90,8 @@ float4 SmokeLit(float2 at, float sun)
 		way += way;
 	}
 	depth *= SmokeNow.z;
-	over = lerp(0.24, 1.0, exp(-0.55 * SmokeNow.z * over)) * lerp(0.5, 1.0, sqrt(here.b)) + sun * 0.9 / (1.0 + 0.35 * depth);
-	return float4(here.r, exp(-0.475 * depth) * sun, 0.5 * over, here.g);
+	over = lerp(0.24, 1.0, exp(-0.55 * SmokeNow.z * over)) * lerp(0.5, 1.0, sqrt(here.b)) + sun * 0.85 / (1.0 + 0.4 * depth);
+	return float4(here.r, exp(-0.6 * depth) * sun, 0.5 * over, here.g);
 }
 
 // How thick it is there, with what is finer than the cells of the block.
@@ -115,9 +115,10 @@ float4 SmokeThrows(float towards)
 float3 SmokeShine(float3 world, float4 block, float4 throws)
 {
 	float  twice = block.g * block.g;
-	float3 all = 0.8 * SmokeSun.rgb * dot(throws, float4(twice * twice, twice, block.g, sqrt(block.g)));
+	float3 all = 0.76 * SmokeSun.rgb * dot(throws, float4(twice * twice, twice, block.g, sqrt(block.g)));
 	// The mod says how dark an effect gets, for thin smoke. In thick white smoke light goes to and fro: its dark side has some of the sun as well.
-	all += (0.72 * lerp(SmokeShade.rgb, SmokeSun.rgb, 0.35) + 0.9 * SmokeSun.rgb * float3(0.16, 0.13, 0.08) * exp(-0.6 * max(world.y - SmokeFrom.y, 0.0))) * 2.0 * block.b;
+	all += (0.66 * lerp(SmokeShade.rgb, SmokeSun.rgb, 0.32) + 0.9 * SmokeSun.rgb * float3(0.16, 0.13, 0.08) * exp(-0.6 * max(world.y - SmokeFrom.y, 0.0))) * 2.0 * block.b;
+	all *= 1.0 + 0.75 * SmokeWind.z;                            // eyes get used to it
 	return all < 0.75 ? all : 1.0 - 0.25 * exp(3.0 - 4.0 * all);
 }
 

@@ -22,7 +22,7 @@ float4 SmokeAllSize : SmokeAllSize;     // metres of it
 float4 SmokeLow : SmokeLow;             // the corners of what has smoke in it now
 float4 SmokeHigh : SmokeHigh;
 float4 SmokeFrom : SmokeFrom;           // where it comes out; w: seconds
-float4 SmokeWind : SmokeWind;           // along x and z, metres a second
+float4 SmokeWind : SmokeWind;           // along x and z, metres a second; how thick it is where the eye is
 float4 SmokeStep : SmokeStep;           // metres of a step, 1 / steps at the most; how many holes; how many tracers glow
 float4 SmokeColour : SmokeColour;       // w: how many lamps
 float4 SmokeSun : SmokeSun;             // what an effect gets in the sun

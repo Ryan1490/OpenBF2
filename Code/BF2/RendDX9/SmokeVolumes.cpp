@@ -44,6 +44,7 @@ struct Block
     IDirect3DVolumeTexture9* ways;
     scenedepth::Picture      lit;
     float                    age;               // of the smoke, when it was made last; below 0: not yet
+    float                    about;             // how thick it is about the eye, as eyes get used to that
     bool                     wanted;
 };
 enum { kBlock = 1024 };                         // openbf2_smokelook.fxh: 128 by 128 cells, 64 floors
@@ -122,7 +123,7 @@ Block* blockOf(IDirect3DDevice9* device, const SmokeView& view)
 {
     for (Block& one : g_state.blocks)
         if (one.number == view.number) return one.ways && one.lit.surface ? &one : 0;
-    Block one = { view.number, load(device, view.texels, view.across, view.high), { 0, 0 }, -1.0f, true };
+    Block one = { view.number, load(device, view.texels, view.across, view.high), { 0, 0 }, -1.0f, 0.0f, true };
     if (!scenedepth::make(one.lit, kBlock, kBlock, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8)) scenedepth::drop(one.lit);
     g_state.blocks.push_back(one);
     return one.ways && one.lit.surface ? &g_state.blocks.back() : 0;
@@ -319,7 +320,7 @@ int giveSmoke(ID3DXEffect* raw, const SmokeView& view, const Block& block, const
     g_screen.give4("SmokeLow", view.boxLow[0], view.boxLow[1], view.boxLow[2], 0.0f);
     g_screen.give4("SmokeHigh", view.boxHigh[0], view.boxHigh[1], view.boxHigh[2], 0.0f);
     g_screen.give4("SmokeFrom", view.from[0], view.from[1], view.from[2], view.age);
-    g_screen.give4("SmokeWind", view.wind[0], view.wind[1], 0.0f, 0.0f);
+    g_screen.give4("SmokeWind", view.wind[0], view.wind[1], block.about, 0.0f);
     enum { Glows = 4 };
     D3DXVECTOR4 holeA[SmokeView::Holes], holeB[SmokeView::Holes], glowA[Glows], glowB[Glows];
     std::memset(glowA, 0, sizeof(glowA));
@@ -431,7 +432,11 @@ bool draw(bool fine)
     for (Block& one : g_state.blocks) one.wanted = false;
     g_state.blocks.reserve(g_state.blocks.size() + views.size());           // they stay where they are while they are drawn
     for (Drawn& one : views)
-        if ((one.block = blockOf(device, *one.view)) != 0) one.block->wanted = true;
+        if ((one.block = blockOf(device, *one.view)) != 0)
+        {
+            one.block->wanted = true;
+            one.block->about += 0.06f * ((std::min)(thickThere(*one.view, g_eye), 1.0f) - one.block->about);
+        }
     views.erase(std::remove_if(views.begin(), views.end(), [](const Drawn& one) { return !one.block; }), views.end());
     const bool  shadows = geom::sunshadows::holdLevel();
     const float width = static_cast<float>(frame.picture.Width), height = static_cast<float>(frame.picture.Height);
