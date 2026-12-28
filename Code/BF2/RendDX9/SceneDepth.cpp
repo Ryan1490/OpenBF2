@@ -10,6 +10,8 @@
 #include "RendDX9Base.h"
 #include "ShaderParameter.h"
 
+#include "EngineShaderCompiler.h"
+
 #include "../Core/DepthMode.h"
 #include "../RendMisc/IRenderView.h"
 #include "../../RendDX9Abi/D3dx9Sdk.h"
@@ -105,6 +107,8 @@ void drop(Picture& picture)
 
 bool Screen::ready()
 {
+    if (!m_effect && !engineshader::isThere(m_file))
+        return false;
     if (!m_effect)
     {
         m_effect = static_cast<Effect*>(shaderManagerGetEffect(g_shaderManager, m_file));

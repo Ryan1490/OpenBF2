@@ -18,6 +18,14 @@ they step aside for such a level and come back for the next one (`engineShadersF
 that has the renderer choose). It looks as with `+engineShaders 0`, without [shadows of the sun](sun-shadows.md) and without a
 [weather](weather.md#commands).
 
+## Where they are not
+
+A mod that has a `std_archive_mod.md5` of its own, as `bf2` has, uses only its own archives (`modOwnsArchives`, `Game/Main/BF2Engine.cpp`), and a level of
+the night goes without them too. What needs one of the engine's effects is left out there, with one line about it in stderr and `RendDX9Rebuilt.log`:
+the visor and the glass of the [HUD](hud-extended.md), [ways to see](visions.md), the picture of a [stunned player](stun.md), the weather, contact shadows,
+sun rays. Whoever draws with one asks `engineshader::isThere` first: the loader of the original game shows a box for a file that is missing, and the game
+stands still behind it. A copy of `bf2` under another name, without its `.md5` files, has all of them.
+
 ## Shaders of a mod
 
 A mod that wants others brings them in **`openbf2_shaders.zip` in its own folder**: changed copies of files of

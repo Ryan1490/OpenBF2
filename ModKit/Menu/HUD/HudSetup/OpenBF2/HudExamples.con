@@ -1,8 +1,8 @@
 rem ---------------------------------------------------------------------------------------------
 rem OpenBF2: examples for a HUD. / Exemples pour un HUD.
 rem
-rem Mount this file's archive at Menu and add one line at the end of HUD/HudSetup/HudSetupMain.con:
-rem Montez l'archive de ce fichier sur Menu et ajoutez une ligne à la fin de HUD/HudSetup/HudSetupMain.con :
+rem It comes with the folder OpenBF2, in Menu_server.zip: copy that folder into your mod and add one line at the end of its HUD/HudSetup/HudSetupMain.con:
+rem Il est livré dans le dossier OpenBF2, dans Menu_server.zip : copiez ce dossier dans votre mod et ajoutez une ligne à la fin de son HUD/HudSetup/HudSetupMain.con :
 rem     run "OpenBF2/HudExamples.con"
 rem
 rem Each example stands alone: take the ones that you like, and change them. The game of 2005 skips all of it.
