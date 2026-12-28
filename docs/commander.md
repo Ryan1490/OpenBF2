@@ -91,7 +91,7 @@ By itself it shows what he decides by: the flags with their names, a mark with a
 nothing to do, a red one has given up what it was told. The rest comes when he wants to know more: the pointer on a flag tells what waits there; a press on it tells who of his is there (the map stays where he has
 put it, so that the next press meets what he sees), who is on the way, how many enemies have been seen, and what the flag is worth; a squad that he has chosen shows its order, the way to it and its men; and from close by soldiers and vehicles appear by themselves.
 
-*Show*, above the map, has three levels for one press, *What counts*, *Usual* and *Everything*, and below them each thing: never, close by, always. These are settings of their own, `chief.names`,
+*Show*, above the map, has three levels for one press, *Essential*, *Usual* and *Everything*, and below them each thing: never, close by, always. These are settings of their own, `chief.names`,
 `chief.stock` (vehicles at the flags), `chief.orders`, `chief.soldiers`, `chief.rides`, `chief.enemies`, `chief.cross` (never, to aim, always) and `chief.reach`: 0 never, 2 close by, 1 always. The maps of
 the other pages have the same three levels for their own ones, `card.*`. Close by is where a metre is as large as a dp of the page (`kClose` in `ModernMenuCard.cpp`).
 
@@ -118,6 +118,9 @@ Close enough, the map goes over into the level: the picture of the ground gives 
 - **Never nearer than the original.** The camera that the mod gives its commander (`MultiPlayerOverheadCamera`: its height and its `fOV`) says how much of the level is seen at least. Ours looks down without
   perspective, from the same height, so models and what a server sends are those of that camera. The fog of the level is not in it, as it is not in that of the game; its [weather](weather.md) is.
 - The camera of the game goes along (`setCommanderToOverheadCamMode`, `CommanderCamEvent`): a server sends what is around the place that he looks at, and his soldier stays where he is, as with the original screen.
+- **A press on an enemy tells his side of him**, with nothing else in the hand: a ring goes about whoever is meant, and what he sits in is read from the vehicle itself, so nothing has to be picked from a list while it
+  drives on. In the live picture that goes for everybody who stands under the open sky there, on the map for those alone whom it shows. The same line is the first one of *Report here* in [the menu of the right
+  button](#the-right-button) (`mark.whatever`). It is the message of the original game, and its guard against too many of them holds (`commanding::spots`).
 - **It comes over the satellite dish.** Destroyed: no live picture, the map stays. A map without one has none.
 - It takes `openbf2.command.sky`, [a line of the mod](mod-functions.md); without it the map stays a map.
 
@@ -157,7 +160,11 @@ A rule for which the mod has no line is grey there ([match-rules.md](match-rules
 
 `Bf2MenuMapNode::seen` lists those that the original map would show, by its own marks: spotted by radio, by the turning line of the drone, by the scan. The original looks at the drone and at the scan while it draws its
 map, so this has to be asked with every picture while the page covers it, on the maps of a squad and of the spawn as well. It asks for vehicles in one loop and for those on foot in another, and so does this. Nothing is shown here that is not on that map. What the server measures, for his drone or for a radar, comes from `Menu/MapContacts.h`:
-a mark has a number, and no name.
+a mark has a number, and no name. Its sign is that of the class, not of the model: every helicopter has the same.
+
+**An old echo looks old.** A radar tells where its beam has found somebody, and remembers that for `radarContactTime`, five seconds as delivered. A jet is half a kilometre further by then, and where a boat was a man may
+swim: on the maps of the pages the mark is all there for 0.8 seconds, grows faint in the next four, and is there at 30 per cent until the beam finds him again or the radar forgets him (`contacts::Show`,
+`Code/Tests/map_contacts.cpp`). A man on a ladder, a rope or a zipline, or below his parachute, counts as a man for every radar and drone (`onlyCarries`): he was a vehicle without a class before.
 
 A scan is told to the commander alone, and to a player who hosts the game without the network, which has no connection to him. Its line goes over the map from the west to the east (`Card::sweep`), and whom it has passed is
 seen for as long as the game says (`gameLogic.satelliteScanVisibleTime`).

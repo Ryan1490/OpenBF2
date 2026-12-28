@@ -843,12 +843,22 @@ radio.because.damaged | Damaged: #1.
 radio.because.charge | A charge on: #1.
 radio.told.other | #1
 radio.told.done | Done: #1.
-radio.told.taken | Roger. #1
+radio.told.taken | Roger. #1 #2
 radio.told.yes | Roger.
 radio.told.no | Refuses the order.
 radio.told.abandoned | Gives up. #1
 radio.told.refused | Refuses. #1
 radio.refused | Refused
+radio.refusedOf | Refused (#1)
+radio.promised | Granted
+radio.promisedOf | Granted (#1)
+radio.why.soon | As soon as it is ready.
+radio.why.busy | Another one is on its way.
+radio.why.flag | What it needs stands at a lost flag.
+radio.why.off | Not on this server.
+radio.why.range | Too far away.
+radio.why.rank | Only the leader can ask for it.
+radio.why.rate | Too many requests in a row.
 radio.why.other | Not possible now.
 radio.why.cooldown | Not ready yet.
 radio.why.allies | Friends are too close.
@@ -1554,7 +1564,7 @@ chief.reach | Capture zones | How far a flag can be taken from, drawn to scale.
 chief.reach=0 | Never
 chief.reach=2 | Close by
 chief.reach=1 | Always
-card.level0 | What counts
+card.level0 | Essential
 card.level1 | Usual
 card.level2 | Everything
 card.note | Point at a flag, or press it: the rest comes by itself.
@@ -2072,6 +2082,7 @@ squad.far | Distance
 squad.fromCommander | ORDER OF THE COMMANDER
 squad.mission | WHAT THE SQUAD IS AT
 squad.gaveUp | Gives up
+squad.yours | At your orders
 squad.botLeads | A bot leads this squad.
 squad.fromLeader | ORDER OF THE SQUAD
 squad.accepted | accepted

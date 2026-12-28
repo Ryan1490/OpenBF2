@@ -678,7 +678,7 @@ public:
     bool leaves()
     {
         // The menu has the screen again, or something has kept the game.
-        if (m_leaves && ((m_leaves == 2 && (!game || (m_leaveNext && menuLogic))) || GetTickCount64() - m_leftAt > 10000))
+        if (m_leaves && ((m_leaves == 2 && !game) || GetTickCount64() - m_leftAt > (m_leaveNext ? 20000 : 10000)))
             m_leaves = 0;
         return m_leaves != 0;
     }
@@ -718,6 +718,14 @@ public:
             return false;
         if (matchrules::chosen() && place >= 0 && place < static_cast<int>(m_started.size()) && lower(m_started[place].map) == lower(entry->name))
             next = m_started[place];
+        else if (server() && general())             // it goes on under the settings of this one
+        {
+            next.tickets = server()->getTicketRatio();
+            next.minutes = server()->getTimeLimit() / 60;
+            next.botCount = general()->getMaxBots();
+            next.open = !matchrules::closed();
+            next.rules.choose(matchrules::HurtSoldiers, server()->getSoldierFF() != 0);
+        }
         next.map = entry->name;
         next.mode = lower(entry->gameMode);
         next.size = entry->mapSize ? entry->mapSize : next.size;
@@ -768,9 +776,17 @@ public:
     }
     bool levelChanges()
     {
-        if (m_between && (menuLogic || !game || GetTickCount64() - m_betweenAt > 20000))
-            m_between = false;                      // the load has its own menu now, or there is none
+        if (m_between && (!game || GetTickCount64() - m_betweenAt > 20000))
+            m_between = false;                      // no load has come
         return m_between;
+    }
+    // Not by the menu that is open: that of the finished round is still there while its level goes.
+    void loadOpens()
+    {
+        m_between = false;
+        if (m_leaveNext)
+            m_leaves = 0;
+        m_leaveNext = false;
     }
     std::string leaving(std::string& level, int& percent) override
     {
@@ -800,6 +816,7 @@ public:
     {
         if (!m_atlases.empty() && GetTickCount64() - m_atlasesAt > 4000)
             std::vector<std::pair<std::string, std::string>>().swap(m_atlases);
+        radio::frame(levelCard(), help());          // what comes in while a page is open is told there, and is not left for later
         return spawning::screen(levelCard(), help());
     }
     bool squadPage() override { return squading::offered(); }
@@ -825,7 +842,11 @@ public:
     modernmenu::ArsenalSpot arsenalSpot(const std::string& type) override { return arming::spot(type); }
     std::string arsenalBack(const std::string& chosen) override { return arming::behind(chosen); }
     void arsenalBehind(bool there) override { arming::frame(there); }
-    modernmenu::SquadScreen squadScreen() override { return squading::screen(levelCard(), help()); }
+    modernmenu::SquadScreen squadScreen() override
+    {
+        radio::frame(levelCard(), help());
+        return squading::screen(levelCard(), help());
+    }
     std::vector<modernmenu::FeedLine> feed() override { return spawning::feed(help()); }
     modernmenu::FieldScreen fieldScreen() override
     {
@@ -890,6 +911,18 @@ public:
     bool commandShip(bool on) override { return commanding::ship(on); }
     bool commandPoint(double across, double down, double& x, double& z) override { return commanding::pointAt(across, down, x, z); }
     void fieldWords(const std::vector<std::string>& deeds, const std::vector<std::string>& means) override { radio::words(deeds, means); }
+    void squadAskFor(const std::string& id, double x, double z) override
+    {
+        command::Order order;
+        order.kind = command::OrderAsk;
+        order.own = id;
+        order.asset = -1;
+        order.hasPlace = true;
+        order.x = static_cast<float>(x);
+        order.y = spawning::groundAt(static_cast<float>(x), static_cast<float>(z));
+        order.z = static_cast<float>(z);
+        command::send(order);
+    }
     bool squadOrder(int deed, int means, double x, double z, const std::vector<int>& bots) override { return ordering::gives(x, z, deed, means, bots, m_loadingCard.get()); }
     void squadLead(int player) override { squading::lead(player); }
     void squadTake() override { squading::take(); }
@@ -2181,6 +2214,7 @@ void levelEnds(double share)
         g_engineGame.levelEnds(share);
 }
 bool levelChanges() { return g_engineGame.levelChanges(); }
+void loadOpens() { g_engineGame.loadOpens(); }
 bool pageBegins() { return g_engineGame.begins(); }
 void beginNow() { g_engineGame.beginNow(); }
 void begun() { g_engineGame.begun(); }

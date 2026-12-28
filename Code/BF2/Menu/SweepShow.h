@@ -13,6 +13,9 @@ namespace hfe {
 namespace contacts {
 
 const double kHolds = 0.3, kFades = 0.5, kKept = 3.5;       // kKept: so long he keeps his place in a list, for the beam comes back
+// Of a radar that only says where somebody was when its beam went over him: so long that is all there, so long it grows faint, and what is left of it until the radar forgets him
+// or finds him again. Without that the sign of a jet stood for five seconds where a man was by then.
+const double kFresh = 0.8, kAges = 4.2, kOld = 0.3;
 
 inline double wrapped(double degrees) { return degrees - 360.0 * std::floor(degrees / 360.0); }
 
@@ -189,8 +192,10 @@ private:
     {
         if (time < one.lit)
             return 0.0;
-        if (one.steady)
+        if (one.always)
             return 1.0;
+        if (one.steady)
+            return (std::max)(kOld, (std::min)(1.0, 1.0 - (1.0 - kOld) * (time - one.lit - kFresh) / kAges));
         return (std::max)(0.0, (std::min)(1.0, 1.0 - (time - one.lit - kHolds) / kFades));
     }
     static void place(const One& one, double now, double* here)

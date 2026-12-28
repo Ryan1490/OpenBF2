@@ -494,7 +494,7 @@ body.loading { background-color: $ground; }
 .cardChoice.head, .cardChoice.head:hover { height: 26dp; margin-top: 4dp; font-size: 11dp; letter-spacing: 1dp; color: $soft; background-color: transparent; cursor: arrow; }
 .cardChoice.three, .cardChoice.three:hover { background-color: transparent; cursor: arrow; }
 .cardLevels { display: flex; gap: 5dp; padding: 3dp 6dp 7dp 6dp; }
-.cardLevel { flex: 1 1 0; height: 27dp; line-height: 25dp; text-align: center; font-size: 13dp; color: $text; border-radius: 7dp; background-color: $tint/14; cursor: pointer; transition: background-color 0.1s; }
+.cardLevel { flex: 1 1 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; height: 27dp; line-height: 25dp; text-align: center; font-size: 13dp; color: $text; border-radius: 7dp; background-color: $tint/14; cursor: pointer; transition: background-color 0.1s; }
 .cardLevel:hover { background-color: $accent/60; color: $strong; }
 .cardLevel.chosen { background-color: $accent; color: $onAccent; font-weight: bold; }
 .cardHow { display: flex; border-radius: 6dp; background-color: $tint/14; }

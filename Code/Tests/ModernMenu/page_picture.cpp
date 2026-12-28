@@ -698,9 +698,11 @@ public:
     }
     std::vector<modernmenu::FeedLine> feed() override
     {
-        const auto line = [](const char* who, int one, const char* whom, int other, const char* icon, const char* word, bool radio) {
+        const auto line = [this](const char* who, int one, const char* whom, int other, const char* icon, const char* word, bool radio) {
             modernmenu::FeedLine now;
-            now.who = who, now.whom = whom, now.icon = icon, now.word = word;
+            const std::string file = std::string("Menu/HUD/Texture/Ingame/Weapons/Icons/Hud/Selection/") + icon + ".tga";
+            std::string data;
+            now.who = who, now.whom = whom, now.icon = *icon && readFile(file, data) ? "game:" + file : "", now.word = word;
             now.whoTone = one, now.whomTone = other, now.radio = radio;
             return now;
         };
@@ -1308,6 +1310,27 @@ public:
         now.fromCommander.z = 60.0;
         now.fromCommander.metres = spawnAlive ? 190 : -1;
         now.fromCommander.asks = squadLeads;
+        const auto means = [&now](const char* id, const char* name, const char* kind, int seconds, bool gone) {
+            modernmenu::SquadMeans one;
+            one.id = id;
+            one.name = name;
+            one.kind = kind;
+            one.seconds = seconds;
+            one.gone = gone;
+            now.means.push_back(one);
+        };
+        if (squadLeads)
+        {
+            means("", "artillery", "artillery", 45, false);
+            means("", "drone", "drone", 0, false);
+            means("jammer", "Brouilleur", "jam", 0, false);
+            means("paradrop", "Parachutage", "land", 125, false);
+            now.asks.resize(1);
+            now.asks[0].name = "drone";
+            now.asks[0].x = -60.0;
+            now.asks[0].z = 150.0;
+            now.asks[0].seconds = 12;
+        }
         now.fromLeader.kind = 6;
         now.fromLeader.place = "Main Entrance";
         now.fromLeader.x = -150.0;

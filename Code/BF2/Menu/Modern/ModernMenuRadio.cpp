@@ -14,6 +14,7 @@
 #include "../../Core/ClassManager.h"
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
+#include "../../Game/Command/AssetEngine.h"
 #include "../../Game/Command/CommandEngine.h"
 #include "../../Game/Common/ClientVoteManager.h"
 #include "../../Game/GameLogic/SquadManager/ISquadInfo.h"
@@ -346,13 +347,10 @@ void tell(const std::string& key, const std::string& icon, const std::string& to
     s.told.push_back(std::make_pair(now(), one));
     if (s.told.size() > 40)
         s.told.erase(s.told.begin());
-    spawning::told(who.empty() ? what : who + (what.empty() ? "" : ": " + what), tone == "danger" ? 2 : 1);     // the pages cover the list of the match
+    spawning::told(who, what, tone == "danger" ? 2 : 1);        // the pages cover the list of the match
 }
 
-std::string dutyCalled(const modernmenu::SquadDuty& duty)
-{
-    return says("squad.order." + std::to_string(duty.kind)) + (duty.place.empty() ? std::string() : " " + duty.place);
-}
+std::string takes(int order, const std::string& place) { return says("radio.told.taken", { "@squad.order." + std::to_string(order), place }); }
 
 // Of a squad of bots: they answer nobody, and what they are at tells whether they have taken it.
 void taken(world::IPlayer& player, const command::SquadState& one, const modernmenu::MapCard* card)
@@ -364,12 +362,28 @@ void taken(world::IPlayer& player, const command::SquadState& one, const modernm
     s.jobs[one.squad] = job;
     if (asked == s.asked.end() || one.job == command::JobNone || one.progress > command::ProgressEngaged || (!other && now() - asked->second < 2.0))
         return;
-    std::string does = says(std::string("command.job.") + command::jobName(one.job));
-    const std::size_t at = does.find('#');
-    if (at != std::string::npos)
-        does.replace(at, 1, ordering::placeCalled(one.target, card));
     s.asked.erase(asked);
-    tell("squad " + std::to_string(one.squad), "hold", "good", nameOf(player.getTeam(), one.squad), says("radio.told.taken", { does }));
+    const int order = one.job == command::JobTake ? 5 : one.job == command::JobHold ? 6 : one.job == command::JobRepair ? 7 : one.job == command::JobDestroy ? 8 : 4;
+    tell("squad " + std::to_string(one.squad), "hold", "good", nameOf(player.getTeam(), one.squad), takes(order, ordering::placeCalled(one.target, card)));
+}
+
+// What was refused to him, or promised, as the page of the squad calls it; empty: not an asset.
+std::string assetCalled(const std::string& what)
+{
+    for (int asset = 0; asset < command::kAssets; ++asset)
+        if (what == command::assetName(asset))
+            return "@order." + what;
+    for (const command::AssetSheet& sheet : command::sheets())
+        if (!what.empty() && sheet.id == what)
+            return "@" + sheet.name;
+    return std::string();
+}
+
+std::string whyNot(const std::string& why)
+{
+    static const std::set<std::string> kSaid = { "allies", "base", "busy", "cooldown", "destroyed", "empty", "enemies", "few", "flag", "nobody", "none", "off", "place", "range",
+                                                 "rank", "rate", "sky", "soon", "there" };
+    return says("radio.why." + (kSaid.count(why) ? why : std::string("other")));
 }
 
 // What has come in since the last time: what was refused to him, and what became of an order.
@@ -381,7 +395,11 @@ void reports(world::IPlayer& player, const modernmenu::MapCard* card)
     s.heard = command::stateNumber();
     const command::State& told = command::state();
     for (const command::Refusal& one : told.refusals)
-        tell("refused", "destroy", "danger", says("radio.refused"), says("radio.why." + one.why));
+    {
+        const bool soon = one.why == "soon";        // not refused: it is his as soon as it is ready
+        const std::string name = assetCalled(one.what), key = soon ? "radio.promised" : "radio.refused";
+        tell("refused", soon ? "hold" : "destroy", soon ? "good" : "danger", name.empty() ? says(key) : says(key + "Of", { name }), whyNot(one.why));
+    }
     std::set<int> landings;
     for (const command::LandingState& one : told.landings)          // for his squad, or for everybody; whoever has opened it knows
         if (landings.insert(one.group).second && !first && !s.landings.count(one.group) && !player.getIsCommander())
@@ -409,6 +427,8 @@ void reports(world::IPlayer& player, const modernmenu::MapCard* card)
 
 }
 
+static std::shared_ptr<const modernmenu::MapCard> s_card;       // of the level, for the names of its places
+
 void sent(int squad)
 {
     s.asked[squad] = now();
@@ -426,9 +446,9 @@ void answered(int squad, bool yes)
     if (yes)
         s.agreed.insert(squad);
     s.asked.erase(squad);
-    const modernmenu::SquadDuty duty = squading::duty(info->getCommanderOrders() ? info->getCommanderOrders() : info->getSquadOrders(), 0, 0);
+    const modernmenu::SquadDuty duty = squading::duty(info->getCommanderOrders() ? info->getCommanderOrders() : info->getSquadOrders(), 0, s_card.get());
     tell("squad " + std::to_string(squad), yes ? "hold" : "destroy", yes ? "good" : "danger", calledSo(nameOf(player->getTeam(), squad), leaderOf(player->getTeam(), squad)),
-         yes && duty.kind ? says("radio.told.taken", { dutyCalled(duty) }) : says(yes ? "radio.told.yes" : "radio.told.no"));
+         yes && duty.kind ? takes(duty.kind, duty.place) : says(yes ? "radio.told.yes" : "radio.told.no"));
 }
 
 namespace {
@@ -581,6 +601,7 @@ void begins()
 
 void frame(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help&)
 {
+    s_card = card;
     world::IPlayer* const player = self();
     s.shown = player && hudManager && gameLogic && manager() && wanted() && squading::watches() && spawning::interfaceDrawn();
     if (s.line && (!s.shown || chair() == orders::Member))

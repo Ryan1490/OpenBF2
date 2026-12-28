@@ -34,6 +34,7 @@ bool scanLine(double& x);                       // metres: where the line of the
 std::vector<modernmenu::CardPerson> falls();    // likewise, what comes out of the sky for his side
 modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help);
 
+std::vector<modernmenu::SquadMeans> meansNow();               // for a leader, what a bot at the post has
 void airNow(std::vector<modernmenu::CardRing>& rings);          // drones, jammers and drops, as far as he may know of them
 bool then(const std::vector<int>& squads, bool holds, double x, double z);            // after what they do now
 bool order(const std::vector<int>& squads, int deed, double x, double z);           // orders::Deed; to hold and to regroup need no place. False: nobody has got it

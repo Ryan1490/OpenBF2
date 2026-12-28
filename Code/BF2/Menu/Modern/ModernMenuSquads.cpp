@@ -459,6 +459,8 @@ modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     now.fromLeader = dutyOf(own->getSquadOrders(), from, card.get());
     now.fromCommander = dutyOf(own->getCommanderOrders(), from, card.get());
     now.fromCommander.asks = now.leads && now.fromCommander.kind != 0;
+    if (now.leads)
+        now.means = commanding::meansNow();
     static double s_since[4] = { -1.0, -1.0, -1.0, -1.0 };
     static const char* const kAsked[4] = { "artillery", "drone", "vehicle", "crate" };
     for (int type = 0; type < 4; ++type)

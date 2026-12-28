@@ -73,7 +73,7 @@ struct Job
 
 std::map<std::string, Job> s_jobs;              // by weapon and what is on it
 int                        s_numbers = 0;
-bool                       s_reads = false;     // a batch of ours is being read
+const io::ArchiveReadAhead* s_reads = 0;        // the batch of ours that is being read; a level that is loaded meanwhile puts its own in the place of it
 
 std::string fileOf(const std::string& path)
 {
@@ -103,16 +103,18 @@ void begins(const std::vector<std::string>& paths)
     for (const std::string& path : paths)
         if (!path.empty())
             names.push_back(path.c_str());
-    s_reads = reader && !names.empty();
-    if (s_reads)
-        reader->beginReadAhead(&names[0], static_cast<unsigned int>(names.size()));
+    s_reads = 0;
+    if (!reader || names.empty())
+        return;
+    reader->beginReadAhead(&names[0], static_cast<unsigned int>(names.size()));
+    s_reads = io::ArchiveReadAhead::current();
 }
 
 void ends()
 {
-    if (s_reads && ahead())
+    if (s_reads && s_reads == io::ArchiveReadAhead::current() && ahead())
         ahead()->endReadAhead();
-    s_reads = false;
+    s_reads = 0;
 }
 
 // Which file a piece has its colours from: the one that he has put there, or its own. The mesh may name one that lies beside it.
@@ -257,8 +259,11 @@ std::string picture(const std::string& weapon, const std::string& seen, const st
     while (lines >> command >> name >> from >> to)
         job.colours.push_back(std::make_pair(from, to));
     const world::IObjectTemplate* const made = job.colours.empty() ? 0 : kits::templateOf(seen);
-    world::ISimpleObjectTemplate* const simple = made ? static_cast<world::ISimpleObjectTemplate*>(const_cast<world::IObjectTemplate*>(made)->queryInterface(world::IID_ISimpleObjectTemplate)) : 0;
-    if (simple && !simple->getGeometry().empty())
+    // What is held in a hand does not answer to IID_ISimpleObjectTemplate (GenericFireArmTemplate.cpp), but it is one.
+    world::SimpleObjectTemplate* const simple = made ? static_cast<world::SimpleObjectTemplate*>(const_cast<world::IObjectTemplate*>(made)->queryImplementation(world::CID_SimpleObjectTemplate)) : 0;
+    if (made && (!simple || simple->getGeometry().empty()))
+        std::fprintf(stderr, "Painting: %s: it has no mesh\n", key.c_str());
+    else if (made)
     {
         const std::string file = world::objectTemplateManager->getWorkingFolderAndFile(made->getName());
         job.folder = file.substr(0, file.find_last_of("/\\") + 1);

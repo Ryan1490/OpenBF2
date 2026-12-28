@@ -290,7 +290,7 @@
 .cardAim.cone .airCone { image-color: #ff9d45; }
 /* it holds on to a squad, and will go along with it */
 .cardAim.snapped .airBody { border: 3dp #72e358; background-color: #72e35830; animation: 0.6s sine-in-out infinite alternate airBreathes; }
-.cardAim.snapped .aimTold { font-weight: bold; color: #72e358; }
+.cardAim.snapped .aimTold { width: 190dp; margin-left: -95dp; white-space: nowrap; font-weight: bold; color: #72e358; }
 .cardAim.above .aimTold { top: 0; margin-top: -20dp; }
 .cardAim.inside .aimTold, .cardAim.cone .aimTold { top: 50%; margin-top: 9dp; }
 .drone.pulse .airBeam, .drone.steady .airBeam { display: none; }

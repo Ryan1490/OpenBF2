@@ -130,7 +130,7 @@
 	</div>
 
 	<!-- the map: in the middle while he is in the match, beside the picture while he waits -->
-	<div id="spawnSide" data-class-filled="cardFull" data-class-armed="squadArms" data-class-orders="squadMayOrder" data-class-middle="squadLives || squadless" data-class-wide="!squadHasMan">
+	<div id="spawnSide" data-class-filled="cardFull" data-class-armed="squadArms" data-class-orders="squadMayOrder" data-class-middle="squadLives || squadless" data-class-wide="!squadHasMan" data-class-asks2="squadMayOrder &amp;&amp; squadLives &amp;&amp; squadAsks.size &gt; 4 &amp;&amp; squadAsks.size &lt; 9" data-class-asks3="squadMayOrder &amp;&amp; squadLives &amp;&amp; squadAsks.size &gt; 8">
 		<div id="spawnMap" data-class-filled="cardFull"><template src="card"></template></div>
 	</div>
 
@@ -150,7 +150,7 @@
 	<div id="squadFoot" data-class-filled="cardFull">
 		<div id="squadAsks" data-if="squadMayOrder &amp;&amp; squadLives">
 			<div class="spawnCaption">{{squadAsksOf}}</div>
-			<div class="squadAskRow"><div class="squadAsk" data-for="one : squadAsks" data-class-armed="one.on" data-class-off="one.off" data-event-click="squadAsk(it_index)"><div class="menuIcon" data-style-decorator="one.icon"></div><div>{{one.name}}</div></div></div>
+			<div class="squadAskRow"><div class="squadAsk" data-for="one : squadAsks" data-class-armed="one.on" data-class-off="one.off" data-event-click="squadAsk(it_index)"><div class="menuIcon" data-style-decorator="one.icon"></div><div>{{one.name}}</div><div class="squadAskTold" data-if="one.told != ''">{{one.told}}</div></div></div>
 		</div>
 		<div id="spawnGo" class="button strong wide" data-class-off="!spawnReady" data-class-asked="spawnAsked" data-style-decorator="spawnGoText" data-event-click="spawnGo()"></div>
 	</div>
