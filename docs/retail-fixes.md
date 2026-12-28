@@ -659,6 +659,20 @@ Each entry is a heading that names the fix, followed by these fields:
 
 ## Client and server
 
+### An animation is asked for the frames that it has
+
+- **Retail:** An animation that does not loop is between frame 0 and frame 1 at its beginning, and between the last but one and the last at
+  its end (ELF `0x0833949A` to `0x083394FA`, `0x083391E7` to `0x0833924A`). One of a single frame has no frame 1, and none before the first.
+  One that loops is at frame -2147483648 when its time is no number, which a vehicle or soldier gets from a state that a server has sent
+  wrong. `CompressedAnim::GetValue` looks for that frame behind or before the samples of the animation, block after block, until something
+  there looks like it, or the memory ends. Battlefield 2 has no animation of a single frame; mods do, for soldiers who crouch or lie with a
+  weapon: 35 in AIX_Extended, 133 in IDF, 360 in MVMOD, two in Forgotten Hope 2.
+- **OpenBF2:** A frame before the first one is the first, one behind the last one is the last. All others are what they were.
+- **Seen:** A server with IDF that ended in `CompressedAnim::GetQuat`, and a client that ended in `CompressedAnim::GetTrans`.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Animation/BoneAnimation/FramesInside.h`, `BoneAnimation.cpp`; `Code/Tests/animation_frames_inside.cpp`
+
 ### Unset rope awake time is zero
 
 - **Retail:** `GrapplingHookRopeTemplate` leaves `awakeTime` unwritten at ELF `+0x1D0`
