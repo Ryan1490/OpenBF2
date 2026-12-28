@@ -105,11 +105,11 @@ PixelOut CardSolidPixel(CardVertex input)
 	float2 at = clamp(input.corner, -1.0, 1.0);
 	float3 facing = normalize(CardEye.xyz - input.world.xyz) * sqrt(saturate(1.05 - dot(at, at) * 0.5)) + CardRight.xyz * at.x * 0.7 + CardUp.xyz * at.y * 0.7;
 	facing = normalize(facing);
-	// The ground in the sun lights it as well, from below: else a clod against the sun is black. All of it together is what smoke gets, and no more.
-	float sun = saturate(dot(facing, -CardSunWay.xyz)) * 0.72, sky = 0.65 + 0.35 * facing.y, ground = 0.2 - 0.12 * facing.y;
+	// As much light as the smoke of the game gets at that place, and the side to the sun has more of it than the others: about one in the mean, so that both renderers show it as bright.
 	float2 on = ((input.world.xyz + CardHemi.z * 0.5).xz - CardHemi.xy) / CardHemi.z;
 	float shone = saturate(tex2D(CardShadeMap, float2(on.x, 1.0 - on.y)).a + saturate((input.world.y - CardHemi.w) * 0.1));
-	color.rgb *= input.look.rgb * lerp(1.0, CardShade.rgb * sky + CardSun.rgb * ((sun + ground) * shone), CardSheet.w);
+	float turned = 0.66 + 0.58 * saturate(dot(facing, -CardSunWay.xyz)) + 0.12 * facing.y;
+	color.rgb *= input.look.rgb * lerp(1.0, lerp(CardShade.rgb, CardSun.rgb, shone) * turned, CardSheet.w);
 	output.color = float4(InAir(color.rgb, input), 1.0);
 	#if OPENBF2_THERMAL
 		if (ThermalSight())
