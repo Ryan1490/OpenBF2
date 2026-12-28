@@ -75,6 +75,8 @@ openbf2.feel.suppression 1
 rem ---- Effects
 rem the lines ObjectTemplate.fx... of its effects count, and one effect can stand in for another: openbf2.effects.replace
 openbf2.effects.lines 1
+rem smoke of a round (ObjectTemplate.smoke...) fills the room it is in, stops at the walls and hides the same from everybody, bots as well
+openbf2.smoke.volume 1
 
 rem ---- Kits
 rem what may be exchanged in a kit that has no file in Menu/KitBuilder: 1 things of the same class of both armies, 2 of the same army, 3 of both

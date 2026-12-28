@@ -18,6 +18,7 @@
 #include "../../Scene/Object/ObjectTemplateUtil.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../Functions/FunctionEngine.h"
+#include "../Smoke/SmokeRooms.h"
 #include "../Functions/ModLog.h"
 #include "../IEventListener.h"
 #include "../IGameLogic.h"
@@ -106,6 +107,8 @@ public:
             const std::unordered_map<const void*, WeakPtr<world::IObject> >::iterator its = s.carriers.find(ask.source);
             if (its != s.carriers.end() && its->second.get()) ask.is = measured(*its->second.get(), ask.by);
         }
+        else if (id == kEffectRoomEvent)
+            world::smoke::roomFor(*static_cast<EffectRoomAsk*>(data));
         else if (id == kEffectScaleEvent)
             static_cast<EffectScaleAsk*>(data)->scale = s.scale;
         else if (id == kEffectChainEvent && s.asked.size() < 256)
@@ -488,6 +491,7 @@ void levelGone()
     stop();
     momentsGone();
     roundsGone();
+    world::smoke::roomsGone();
     s = State();
 }
 

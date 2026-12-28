@@ -1802,6 +1802,10 @@ std::acos
 (cosine);
         if (angle > maxAngle)
             continue;
+        // [CHOSEN, not recovered] docs/smoke-volume.md: smoke that stops it lies between. 3: the point that the own laser paints.
+        if (world::smoke::isAnywhere()
+            && world::smoke::blocks(position, targetPosition, static_cast<int>(targetType) == 3 ? world::smoke::Settings::Lock | world::smoke::Settings::Laser : world::smoke::Settings::Lock))
+            continue;
 
         if (testTerrain)
         {

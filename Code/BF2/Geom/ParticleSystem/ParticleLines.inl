@@ -395,6 +395,52 @@ static bool psmLookOf(const unsigned char* particle, float t, float& larger, flo
     return true;
 }
 
+// ---- fx.walls: none goes through a wall, and none is so large that it comes out behind it.
+static void psmKeepIn(const EffectLines& lines, void* self, float dt)
+{
+    const Vec3& source = psmInstanceA<Vec3>(self, 0xB4);
+    float** const list = psmInstanceA<float**>(self, 0x24);
+    void* const descriptor = psmInstanceA<void*>(self, 0x2C);
+    if (!list[0] || psmDescriptor0<unsigned char>(descriptor, 0x21D))                   // it moves with its source
+        return;
+    EffectRoomAsk ask = { { source.x, source.y, source.z }, lines.walls, 0, { 0.0f, 0.0f, 0.0f } };
+    ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kEffectRoomEvent, &ask, 0.0f);
+    if (!ask.texels)
+        return;
+    const world::smoke::Cells cells = { ask.texels, Vec3{ ask.low[0], ask.low[1], ask.low[2] }, 1.0f };
+    const float* const look = &psmDescriptor0<float>(descriptor, 0x13C);
+    for (unsigned int i = 0; list[i]; ++i)
+    {
+        float* const at = list[i] + 18;
+        float* const speed = list[i] + 24;
+        const Vec3 here = { at[0], at[1], at[2] };
+        const Vec3 next = { at[0] + speed[0] * dt, at[1] + speed[1] * dt, at[2] + speed[2] * dt };
+        if (world::smoke::parted(cells, here, next))
+        {
+            // Along the wall it goes on.
+            for (int axis = 0; axis < 3; ++axis)
+            {
+                Vec3 one = here;
+                (&one.x)[axis] += speed[axis] * dt;
+                if (world::smoke::parted(cells, here, one)) speed[axis] *= -0.15f;
+            }
+            const Vec3 again = { at[0] + speed[0] * dt, at[1] + speed[1] * dt, at[2] + speed[2] * dt };
+            if (world::smoke::parted(cells, here, again)) speed[0] = speed[1] = speed[2] = 0.0f;
+        }
+        const float room = world::smoke::freeAt(cells, here);
+        if (room > 20.0f)
+            continue;
+        // As large as it is now, without the curves; its scale takes away what is too much, and it keeps that.
+        unsigned char* const particle = reinterpret_cast<unsigned char*>(list[i]);
+        unsigned short& scale = *reinterpret_cast<unsigned short*>(particle + 0x92);
+        const float t = *reinterpret_cast<const float*>(particle + 0x24);
+        const float share = lines.sizePoints > 0 ? effectCurve(lines.sizeCurve, lines.sizePoints, t) : (std::min)(((look[24] * t + look[25]) * t + look[26]) * t + look[27], 1.0f);
+        const float size = share * look[3] + *reinterpret_cast<const float*>(particle + 0x28), most = (std::max)(1.25f * room, 0.35f);
+        if (size * (scale ? scale * (1.0f / 4096.0f) : 1.0f) > most)
+            scale = static_cast<unsigned short>((std::max)(most / size * 4096.0f, 1.0f));
+    }
+}
+
 // ---- what pulls at them, once in each update before they are moved. Places in [18], speeds in [24].
 static void psmPull(const EffectLines& lines, void* self, float dt)
 {

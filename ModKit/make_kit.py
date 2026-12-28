@@ -61,6 +61,7 @@ FRENCH = {
     'image.presets': "Ce qu'OpenBF2 ajoute à l'image se règle selon l'ordinateur, tant que le joueur n'a rien choisi",
     'image.grass': 'L\'herbe des cartes pousse au hasard et non en rangées',
     'effects.lines': "Les lignes `ObjectTemplate.fx...` des effets comptent, et un effet peut en remplacer un autre partout : `openbf2.effects.replace`",
+    'smoke.volume': "La fumée d'un projectile (`ObjectTemplate.smoke...`) remplit la pièce où elle est, s'arrête aux murs et cache autant à tout le monde, bots compris",
 }
 
 

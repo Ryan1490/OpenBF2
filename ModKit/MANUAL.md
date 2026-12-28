@@ -146,6 +146,7 @@ Smoke, fire, sparks and dust take new lines, on the same templates as those of 2
 | `fx.perMetre 1.5` | So many for each metre of the way: no gaps behind something fast |
 | `fx.fromGround 4` | They begin on the ground under it, up to 4 m high: the dust that a gun raises when it fires, the wash of a rotor |
 | `fx.turbulence 8 1.5`, `fx.vortex 0.8 2`, `fx.hugGround 0.9` | Eddies; round and round; low along the ground |
+| `fx.walls 8` | Walls stop them, up to 8 m from the source |
 | `fx.curve size 0/0.2 0.3/1 1/0` | A curve of up to nine points, `size` or `opacity`, in place of the four numbers of a graph |
 | `fx.groundColor 0.7` | Dust of the colour of the ground where it rises: one effect for all maps |
 | `fx.stretch 0.03` | As long as the way that it flies in this time, and along it: sparks, drops |
@@ -168,6 +169,34 @@ Smoke, fire, sparks and dust take new lines, on the same templates as those of 2
 - What is written wrong stands in `OpenBF2.log` with its file and line.
 
 All of it: `docs/effects.md` of the repository.
+
+### Smoke that fills the room
+
+`openbf2.smoke.volume 1` in `openbf2.con`, then some lines on the round of the smoke grenade, after its usual `smoke.` lines:
+
+```
+ObjectTemplate.activeSafe GenericProjectile my_smoke_Projectile
+ObjectTemplate.smoke.radius 9
+ObjectTemplate.smoke.growTime 4
+ObjectTemplate.smoke.duration 18
+ObjectTemplate.smoke.fadeTime 8
+ObjectTemplate.smoke.volume 400
+ObjectTemplate.smoke.blocks names/laser/lock
+ObjectTemplate.smoke.insteadOf e_my_old_smoke
+```
+
+| Line | What it does |
+|---|---|
+| `smoke.volume 400` | 400 cubic metres of smoke. In the open a dome of 6 m; a small room is full of it, and it leaves by the door |
+| `smoke.clear 2.5` | How far one sees into it, in metres |
+| `smoke.heat -0.3` | From -1, cold: along the floor and down the stairs, to 1, hot: under the ceiling |
+| `smoke.color 0.8/0.8/0.8` | Its colour in full light |
+| `smoke.blocks names/laser/lock/heat` | What it stops besides eyes: names of enemies, the laser, the lock of a missile, thermal sights. `none`: nothing |
+| `smoke.holeBlast 4`, `smoke.holeShot 0.4` | Seconds that a hole of an explosion or of a round stays open |
+| `smoke.gas 1` | Gas: it works only where it is |
+| `smoke.insteadOf e_smoke` | The effect of the original that it takes the place of on the screen; its sounds stay |
+
+To try it in a match of this computer: `openbf2.smoke.play my_smoke_Projectile 12` puts it 12 m ahead of you. The walls that count are those of the collision of buildings, the one for rounds; what moves, such as a vehicle, does not stop it.
 
 ## The menus
 

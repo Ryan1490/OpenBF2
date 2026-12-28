@@ -57,6 +57,7 @@
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/SceneDepth.h"              // [CHOSEN, not recovered] ParticleLook.inl
 #include "../../RendDX9/SmokeVolumes.h"            // [CHOSEN, not recovered] docs/smoke-volume.md
+#include "../../Game/Smoke/SmokeVolume.h"          // fx.walls
 #include "../../RendDX9/EngineShaderCompiler.h"
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
 #include "../../../RendDX9Abi/EngineFile.h"

@@ -120,6 +120,8 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
     }
     else if (what == "hugground")
         out.hugGround = value(words, 0, 0.0f);
+    else if (what == "walls")
+        out.walls = value(words, 0, 0.0f);
     else if (what == "curve")
     {
         const bool size = lower(words[0]) == "size";

@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 
 namespace dice {
 namespace hfe {
@@ -33,6 +34,7 @@ public:
         chinks();
     }
     bool open(int cell, int axis) const { return !(m_shut[cell] & (1 << axis)); }
+    unsigned char shut(int cell) const { return m_shut[cell]; }
 
 private:
     // Which of the lines through the middles of the cells, along `axis`, go through this face, and between which two cells.
@@ -97,6 +99,35 @@ private:
 
     std::vector<unsigned char> m_shut;
 };
+
+// How far it is to the first wall, each way along x and z, and upwards; the least of them.
+void freely(const Walls& walls, std::vector<unsigned char>& texels)
+{
+    for (int i = 0; i < kCells; ++i)
+    {
+        texels[i * kBytes + 2] = walls.shut(i);
+        texels[i * kBytes + 3] = 255;
+    }
+    const int steps[3] = { kStepX, kStepY, kStepZ }, sizes[3] = { kAcross, kHigh, kAcross };
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        const int u = (axis + 1) % 3, v = (axis + 2) % 3, by = steps[axis], size = sizes[axis];
+        for (int b = 0; b < sizes[v]; ++b)
+            for (int a = 0; a < sizes[u]; ++a)
+                for (int side = axis == 1 ? 1 : 0; side < 2; ++side)        // 0: what is before it, 1: what is behind it; never what it stands on
+                {
+                    int cell = a * steps[u] + b * steps[v] + (side ? (size - 1) * by : 0), halves = 255;         // half cells to the last wall
+                    for (int i = 0; i < size; ++i, cell += side ? -by : by)
+                    {
+                        const int before = side ? cell : cell - by;                                             // the wall between this one and the one before
+                        if (i && !walls.open(before, axis)) halves = 1;
+                        unsigned char& least = texels[cell * kBytes + 3];
+                        least = static_cast<unsigned char>((std::min)(static_cast<int>(least), (std::min)(halves, 255)));
+                        halves = (std::min)(halves + 2, 255);
+                    }
+                }
+    }
+}
 
 // One of the 26 steps to a cell beside.
 struct Step
@@ -311,8 +342,11 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
             m_spans[i].high[axis] = (std::max)(m_spans[i].high[axis], m_spans[i - 1].high[axis]);
         }
     }
+    if (making.room)
+        freely(walls, m_texels);
     // The sky: all of it where nothing is above, and from there on through doors and windows, less with each cell.
     std::vector<int> bright;
+    if (!making.room)
     for (const int cell : reached)
     {
         bool open = true;
@@ -357,9 +391,55 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
             if (beside[1] || mine >= beside[0])
                 continue;
             beside[0] = mine;
-            beside[2] = m_texels[cell * kBytes + 2];
+            if (!making.room) beside[2] = m_texels[cell * kBytes + 2];
         }
     }
+}
+
+bool parted(const Cells& cells, const Vec3& a, const Vec3& b)
+{
+    if (!cells.texels)
+        return false;
+    // From cell to cell, always over the side that comes first.
+    const int sizes[3] = { kAcross, kHigh, kAcross }, steps[3] = { kStepX, kStepY, kStepZ };
+    int       here[3], there[3], cell = 0, crossings = 0;
+    float     next[3], each[3];                 // shares of the way
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        const float from = (part(a, axis) - part(cells.low, axis)) / kCell, to = (part(b, axis) - part(cells.low, axis)) / kCell;
+        here[axis] = static_cast<int>(std::floor(from));
+        there[axis] = static_cast<int>(std::floor(to));
+        if (here[axis] < 0 || here[axis] >= sizes[axis] || there[axis] < 0 || there[axis] >= sizes[axis])
+            return false;
+        cell += here[axis] * steps[axis];
+        crossings += std::abs(there[axis] - here[axis]);
+        const float way = to - from;
+        each[axis] = std::fabs(way) > 1.0e-6f ? 1.0f / std::fabs(way) : 1.0e9f;
+        next[axis] = std::fabs(way) > 1.0e-6f ? (way > 0.0f ? here[axis] + 1 - from : from - here[axis]) * each[axis] : 1.0e9f;
+    }
+    for (; crossings > 0; --crossings)
+    {
+        int axis = next[0] <= next[1] ? 0 : 1;
+        if (next[2] < next[axis]) axis = 2;
+        const bool on = there[axis] > here[axis];
+        const int  after = cell + (on ? steps[axis] : -steps[axis]);
+        if (cells.texels[(std::min)(cell, after) * kBytes + 2] & (1 << axis))
+            return true;
+        here[axis] += on ? 1 : -1;
+        if (here[axis] == there[axis]) next[axis] = 1.0e9f;
+        else next[axis] += each[axis];
+        cell = after;
+    }
+    return false;
+}
+
+float freeAt(const Cells& cells, const Vec3& place)
+{
+    const int x = static_cast<int>(std::floor((place.x - cells.low.x) / kCell)), y = static_cast<int>(std::floor((place.y - cells.low.y) / kCell)), z = static_cast<int>(std::floor((place.z - cells.low.z) / kCell));
+    if (!cells.texels || x < 0 || y < 0 || z < 0 || x >= kAcross || y >= kHigh || z >= kAcross)
+        return 1.0e6f;
+    const unsigned char halves = cells.texels[at(x, y, z) * kBytes + 3];
+    return halves == 255 ? 1.0e6f : 0.5f * kCell * halves;
 }
 
 float Volume::frontAt(float share) const

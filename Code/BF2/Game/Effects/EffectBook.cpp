@@ -217,6 +217,7 @@ const Row kOurs[] = {
     { "motion", "fx.turbulence", Sprite, "strength:number(0,200) [size:number(0.05,100)]", "0", "m/s2", "eddies: how hard they pull and how large they are" },
     { "motion", "fx.vortex", Sprite, "turns:number(-20,20) [radius:number(0.05,500)]", "0", "turns/s", "they go round the upright axis of the source, slower outside of that radius" },
     { "motion", "fx.hugGround", Sprite, "part:number(0,1)", "0", "", "they stay low and run along the ground: dust, gas" },
+    { "motion", "fx.walls", Sprite, "metres:number(0,14)", "0", "m", "walls and ceilings stop them, as far as that from their source, and near one they are no larger than there is room" },
     { "look", "fx.curve", Sprite, "what:one(size,opacity) point:pair...", "", "", "a curve through up to nine points, time/value, in place of sizeGraph or transparencyGraph: time 0 is birth and 1 the end" },
     { "whole", "fx.mark", Bundle, "decal:thing [times:number(0.05,50)]", "", "", "when it begins it leaves this Decal on the ground or the wall under it, so many times as large: a crater, soot, a splash" },
     { "whole", "fx.scale", Bundle, "times:number(0.02,20)", "1", "", "all of it so many times as large, with the effects in it: its places and its sprites; they fly faster and live longer by the root of that" },

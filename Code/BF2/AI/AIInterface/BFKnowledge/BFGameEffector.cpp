@@ -386,7 +386,8 @@ bool BFGameEffector::smokeHides(const Vec3& from, const Vec3& to)
 bool BFGameEffector::seesThroughSmoke(IAIPlayer* player, const Vec3& from, const Vec3& to)
 {
     const float x = to.x - from.x, y = to.y - from.y, z = to.z - from.z;
-    return player && player->getPlayer() && vision::throughSmoke(*player->getPlayer(), std::sqrt(x * x + y * y + z * z));
+    return player && player->getPlayer() && vision::throughSmoke(*player->getPlayer(), std::sqrt(x * x + y * y + z * z))
+        && !world::smoke::blocks(from, to, world::smoke::Settings::Heat);        // docs/smoke-volume.md
 }
 
 bool BFGameEffector::gasAt(const Vec3& at, world::IPlayer* player, Vec3& middle, float& radius)

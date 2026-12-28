@@ -13,6 +13,7 @@ const unsigned int kEffectChainEvent = 50;              // EffectChain: another 
 const unsigned int kEffectScaleEvent = 51;              // EffectScaleAsk: the renderer makes a source just now, and asks how large the effect is that it belongs to
 const unsigned int kEffectRayEvent = 52;                // EffectRay: how far one sees from there
 const unsigned int kEffectDriveEvent = 53;              // EffectDriveAsk: how what carries the source is
+const unsigned int kEffectRoomEvent = 56;               // EffectRoomAsk: the walls about a source
 
 struct EffectPoint { float at, value; };                // of a curve: 0 is birth and 1 the end
 
@@ -43,6 +44,7 @@ struct EffectLines
     float  turbulence = 0.0f, eddy = 1.0f;              // metres a second squared, metres
     float  vortex = 0.0f, vortexRadius = 1.0f;          // turns a second, metres
     float  hugGround = 0.0f;
+    float  walls = 0.0f;                                // metres: walls stop them as far as that from the source, and near one they are no larger than there is room
 
     int    sizePoints = 0, opacityPoints = 0;
     EffectPoint sizeCurve[kPoints], opacityCurve[kPoints];
@@ -87,6 +89,14 @@ struct EffectDriveAsk
     const void*         source;                         // the instance
     EffectLines::Driver by;
     float               is;                             // comes back; 0 when what carries it has nothing of the kind
+};
+
+struct EffectRoomAsk
+{
+    float                at[3];                         // the source
+    float                metres;
+    const unsigned char* texels;                        // comes back, as the next one: Game/Smoke/SmokeVolume.h, Cells. 0: nothing is there, or not known yet. Good for this update
+    float                low[3];
 };
 
 struct EffectRay

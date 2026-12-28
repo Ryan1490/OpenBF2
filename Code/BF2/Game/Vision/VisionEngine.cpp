@@ -227,7 +227,10 @@ void warmVehicles()
     }
 }
 
-bool hidden(const Vec3& eye, const Vec3& at, bool through) { return !through && world::smoke::hides(eye, at); }
+bool hidden(const Vec3& eye, const Vec3& at, bool through)
+{
+    return through ? world::smoke::blocks(eye, at, world::smoke::Settings::Heat) : world::smoke::hides(eye, at);
+}
 
 void add(world::IObject& object, float heat, const Warmth* spots, const Warm* warm, std::vector<HeatThing>& into)
 {

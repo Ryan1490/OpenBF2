@@ -147,14 +147,16 @@ void groundOf(const Region& region, const Vec3& middle, std::vector<Vec3>& corne
 
 } // namespace
 
-void wallsAbout(const Vec3& middle, std::vector<Vec3>& corners)
+bool wallsAbout(const Vec3& middle, std::vector<Vec3>& corners, float metres)
 {
     if (!objectManager || !materialManager)
-        return;
-    const Region region = { { middle.x - kFlat, middle.y - kDown, middle.z - kFlat }, { middle.x + kFlat, middle.y + kUp, middle.z + kFlat } };
+        return false;
+    const float  flat = (std::min)(kFlat, metres), down = (std::min)(kDown, metres), up = (std::min)(kUp, metres);
+    const Region region = { { middle.x - flat, middle.y - down, middle.z - flat }, { middle.x + flat, middle.y + up, middle.z + flat } };
     groundOf(region, middle, corners);
+    const std::size_t ground = corners.size();
     std::vector<IObject*> objects;
-    objectManager->getObjectsFromGrid(middle, std::sqrt(2.0f * kFlat * kFlat + kUp * kUp), objects, 0);
+    objectManager->getObjectsFromGrid(middle, std::sqrt(2.0f * flat * flat + up * up), objects, 0);
     std::map<unsigned int, bool> known;
     for (IObject* const object : objects)
         if (object && stands(object))
@@ -164,6 +166,7 @@ void wallsAbout(const Vec3& middle, std::vector<Vec3>& corners)
                 if (part->getObject() && (kind == CID_ResponsePhysics || kind == CID_StaticResponsePhysics))
                     facesOf(region, part->getObject(), known, corners);
             }
+    return corners.size() > ground;
 }
 
 } // namespace smoke

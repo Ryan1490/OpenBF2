@@ -146,6 +146,7 @@ Fumée, feu, étincelles et poussière acceptent de nouvelles lignes, sur les m�
 | `fx.perMetre 1.5` | Tant par mètre parcouru : plus de trous derrière ce qui va vite |
 | `fx.fromGround 4` | Elles naissent au sol sous la source, jusqu'à 4 m de haut : la poussière que soulève un canon, le souffle d'un rotor |
 | `fx.turbulence 8 1.5`, `fx.vortex 0.8 2`, `fx.hugGround 0.9` | Des remous ; en tournant ; au ras du sol |
+| `fx.walls 8` | Les murs les arrêtent, jusqu'à 8 m de la source |
 | `fx.curve size 0/0.2 0.3/1 1/0` | Une courbe jusqu'à neuf points, `size` ou `opacity`, à la place des quatre nombres d'un graphe |
 | `fx.groundColor 0.7` | La poussière prend la couleur du sol où elle se lève : un seul effet pour toutes les cartes |
 | `fx.stretch 0.03` | Aussi longue que le chemin qu'elle fait en ce temps, et couchée dessus : étincelles, gouttes |
@@ -168,6 +169,34 @@ Fumée, feu, étincelles et poussière acceptent de nouvelles lignes, sur les m�
 - Ce qui est mal écrit est dans `OpenBF2.log`, avec le fichier et la ligne.
 
 Tout le détail : `docs/effects.md` du dépôt.
+
+### Une fumée qui remplit la pièce
+
+`openbf2.smoke.volume 1` dans `openbf2.con`, puis quelques lignes sur le projectile du fumigène, à la suite de ses lignes `smoke.` habituelles :
+
+```
+ObjectTemplate.activeSafe GenericProjectile mon_fumigene_Projectile
+ObjectTemplate.smoke.radius 9
+ObjectTemplate.smoke.growTime 4
+ObjectTemplate.smoke.duration 18
+ObjectTemplate.smoke.fadeTime 8
+ObjectTemplate.smoke.volume 400
+ObjectTemplate.smoke.blocks names/laser/lock
+ObjectTemplate.smoke.insteadOf e_mon_ancienne_fumee
+```
+
+| Ligne | Ce qu'elle fait |
+|---|---|
+| `smoke.volume 400` | 400 m³ de fumée. Dehors, un dôme de 6 m de rayon ; dans une petite pièce, elle est pleine et la fumée sort par la porte |
+| `smoke.clear 2.5` | À quelle distance on voit dedans, en mètres |
+| `smoke.heat -0.3` | De -1, froide : au ras du sol et dans l'escalier, à 1, chaude : sous le plafond |
+| `smoke.color 0.8/0.8/0.8` | Sa couleur en pleine lumière |
+| `smoke.blocks names/laser/lock/heat` | Ce qu'elle arrête en plus des yeux : noms des ennemis, laser, verrouillage, vision thermique. `none` : rien |
+| `smoke.holeBlast 4`, `smoke.holeShot 0.4` | Secondes pendant lesquelles un trou d'explosion ou de balle reste ouvert |
+| `smoke.gas 1` | Un gaz : il n'agit que là où il est |
+| `smoke.insteadOf e_fumee` | L'effet d'origine qu'elle remplace à l'écran ; ses sons restent |
+
+Pour l'essayer dans une partie locale : `openbf2.smoke.play mon_fumigene_Projectile 12` la pose 12 m devant toi. Les murs qui comptent sont ceux de la collision des bâtiments, celle des balles ; ce qui bouge, comme un véhicule, ne l'arrête pas.
 
 ## Les menus
 

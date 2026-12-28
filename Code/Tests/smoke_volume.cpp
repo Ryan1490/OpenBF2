@@ -218,6 +218,40 @@ int main()
         check(within, "with all of it inside");
         check(v.texels()[0] == 255 && v.texels()[1] == 0, "and nobody knows how far the corner is");
     }
+    // The room of an effect: what a wall parts, and how much room there is beside it.
+    for (const float a : { 0.0f, 0.29f, 0.58f, 1.2f })
+    {
+        const std::string how = " (turned " + number(a) + ")";
+        Making making;
+        making.from = turn(1.0f, 0.1f, -1.0f, a);
+        making.cubic = 900.0f;
+        making.room = true;
+        Volume v;
+        v.make(making, room(-0.5f, 0.5f, 0, 2.1f, a).corners);
+        const Cells cells = v.cells();
+        int through = 0, stopped = 0, ways = 0;
+        for (float y = 0.4f; y < 2.8f; y += 0.4f)
+            for (float s = -1.6f; s < 1.7f; s += 0.4f)
+            {
+                through += parted(cells, turn(s, y, 0.4f, a), turn(s + 0.1f, y, -0.6f, a)) ? 1 : 0;             // within the room
+                stopped += parted(cells, turn(1.5f, y, s, a), turn(3.1f, y, s, a)) ? 1 : 0;                      // through its side
+                ++ways;
+            }
+        check(through == 0 && stopped == ways, "nothing parts the room, its wall does: " + number(static_cast<float>(through)) + ", " + number(static_cast<float>(stopped)) + " of " + number(static_cast<float>(ways)) + how);
+        check(!parted(cells, turn(0, 1, 1.2f, a), turn(0, 1, 3.2f, a)) && parted(cells, turn(1.5f, 1, 1.2f, a), turn(1.5f, 1, 3.2f, a)), "out by the door, not beside it" + how);
+        const float middle = freeAt(cells, turn(0, 1.2f, -0.2f, a)), beside = freeAt(cells, turn(2.1f, 1.2f, -0.2f, a));
+        check(middle > 1.1f && middle < 3.2f && beside < 0.9f, "room for a large one in the middle, not beside the wall: " + number(middle) + ", " + number(beside) + how);
+    }
+    {
+        Making making; making.from = Vec3{ 0, 0.1f, 0 }; making.cubic = 900.0f; making.room = true;
+        Place p; p.floor(0.03f);
+        Volume v; v.make(making, p.corners);
+        const Cells cells = v.cells();
+        bool any = false;
+        for (float x = -13; x < 13; x += 0.7f) any = any || parted(cells, Vec3{ x, 2, 0 }, Vec3{ x + 0.6f, 2.2f, 0.3f });
+        check(!any && freeAt(cells, Vec3{ 0, 1, 0 }) > 20.0f, "in the open there is no wall, not even at the end of what is known");
+        check(parted(cells, Vec3{ 0, 0.4f, 0 }, Vec3{ 0, -0.6f, 0 }), "but the ground is one");
+    }
     // Nothing around it, and where it cannot be.
     {
         Volume v; const Moment m; check(v.thickAt({ 0, 0, 0 }, m) == 0 && v.between({ 0, 0, 0 }, { 1, 1, 1 }, m) == 0 && v.frontAt(1) == 0, "none");

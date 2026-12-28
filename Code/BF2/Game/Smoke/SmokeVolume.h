@@ -18,8 +18,9 @@ struct Making
     float cubic;                // cubic metres of it
     float heat;                 // -1: it creeps along the floor and down the stairs; 1: it rises and spreads under the ceiling
     float windX, windZ;         // metres a second
+    bool  room;                 // for the pictures of an effect (SmokeRooms.h): how far the walls are, instead of the sky
 
-    Making() : cubic(0.0f), heat(0.0f), windX(0.0f), windZ(0.0f) { from.x = from.y = from.z = 0.0f; }
+    Making() : cubic(0.0f), heat(0.0f), windX(0.0f), windZ(0.0f), room(false) { from.x = from.y = from.z = 0.0f; }
 };
 
 // A place that an explosion or a round has cleared: a ball about `a`, or all along the way from `a` to `b`.
@@ -56,6 +57,10 @@ struct Cells
     Vec3                 low;                   // the corner of the first one
     float                full;                  // more than 1 in a small closed room
 };
+// Of a volume that was made for a room alone. Whether a wall stands between two places; not outside of the volume.
+bool parted(const Cells& cells, const Vec3& a, const Vec3& b);
+// Metres from there to the nearest wall beside it, or to what is above it.
+float freeAt(const Cells& cells, const Vec3& at);
 // How thick it is there: 0 to 1, more in a small closed room.
 float thickAt(const Cells& cells, const Vec3& at, const Moment& now);
 // What the holes leave of it there.
@@ -73,7 +78,7 @@ public:
     bool made() const { return !m_texels.empty(); }
 
     // Four bytes to a cell, x first, then height, then z: its way from the source in kWayStep, 255 where nobody knows; 255 where smoke gets to, 0 where it does not; how much of the sky it has, 255 in the open and
-    // less with each metre into a building; nothing. A cell beside one that it gets to has a way as well, so that a card that blends the cells finds it as thick at the wall as before it.
+    // less with each metre into a building; nothing. For a room, instead of the last two: where walls stand (1, 2, 4: on the way to the next cell along x, y, z), and half cells to the nearest one. A cell beside one that it gets to has a way as well, so that a card that blends the cells finds it as thick at the wall as before it.
     const std::vector<unsigned char>& texels() const { return m_texels; }
     const Vec3& low() const { return m_low; }                   // the corner of the first cell
     float reach() const { return m_reach; }                     // metres of way, with all the smoke there is

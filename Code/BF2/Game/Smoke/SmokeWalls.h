@@ -10,8 +10,8 @@ namespace world {
 namespace smoke {
 
 // Adds the ground, the water and every face about `middle` that a round does not fly through, three corners to a face, in the world. Not what moves, and not a material that one sees through
-// (Material.isSeeThrough: leaves, wire). As far as a volume about that place reaches. The main thread alone.
-void wallsAbout(const Vec3& middle, std::vector<Vec3>& corners);
+// (Material.isSeeThrough: leaves, wire). As far as a volume about that place reaches, or so many metres. The main thread alone. False: nothing but the ground and the water is there.
+bool wallsAbout(const Vec3& middle, std::vector<Vec3>& corners, float metres = 1000.0f);
 
 } // namespace smoke
 } // namespace world

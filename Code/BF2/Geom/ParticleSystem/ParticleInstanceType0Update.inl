@@ -216,7 +216,10 @@ void psmType0Update(void* self,float dt)
     psmInstanceA<float>(self,0xF4)=static_cast<float>(total-advanced);
     psmInstanceA<float>(self,0xE8)=static_cast<float>(advanced+psmInstanceA<float>(self,0xE8));
     if (const EffectLines* const lines=psmLinesOf(psmInstanceA<void*>(self,0x2C)))                        // [CHOSEN, not recovered] docs/effects.md
+    {
         psmPull(*lines,self,elapsed);
+        if (lines->walls>0) psmKeepIn(*lines,self,elapsed);
+    }
     for (unsigned int i=0;psmInstanceA<float**>(self,0x24)[i];)
         i+=psmType0AdvanceParticle(self,psmInstanceA<float**>(self,0x24)[i],i,0.01f,steps);
     const double delay=static_cast<double>(psmInstanceA<float>(self,0xE4))-elapsed;
