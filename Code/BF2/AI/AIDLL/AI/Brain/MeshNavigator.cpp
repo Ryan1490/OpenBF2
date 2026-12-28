@@ -127,6 +127,16 @@ bool MeshNavigator::reaches(const Vec3& from, const Vec3& to)
     return soldiers().find(to, 0.3f, 1.5f, 2.5f, stand.floor, spot, GroupFloor) && (stand.floor >= 0 || isWide(spot));
 }
 
+bool MeshNavigator::onLevel(const Vec3& from, Vec3& at, float around, float up, float down)
+{
+    const Stand stand = standOf(from);
+    NavmeshSpot spot;
+    if (stand.zone < 0 || !soldiers().find(at, around, up, down, stand.zone, spot, GroupZone, true))
+        return false;
+    at = spot.at;
+    return true;
+}
+
 bool MeshNavigator::settle(const Vec3& from, Vec3& at)
 {
     static const struct { float around, up, down; bool sure; } kReaches[] = {

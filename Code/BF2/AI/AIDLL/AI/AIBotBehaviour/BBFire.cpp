@@ -1083,6 +1083,8 @@ int BBFire::chooseWeapon(Bot* bot, unsigned int target, float distance)
         float score = static_cast<float>(weapon->getStrength(targetPhysical->getStrengthType()));
         if (score == 0.0f)
             continue;
+        if (soldierAgainstSoldier)
+            score = score * brain::suitsNow(bot, weapon, distance, static_cast<int>(i) == armament->getActiveWeapon());    // [CHOSEN, not recovered] docs/bot-brain.md
         const WeaponRole role = ownIsSoldier ? weapon->getUse().role : WRUndeclared;   // [CHOSEN, not recovered]
         if (role != WRUndeclared && gadget::holds(bot, weapon, targetInfo, sensed))
             continue;

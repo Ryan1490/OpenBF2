@@ -1336,8 +1336,23 @@ static void crossings()
     CHECK(fordBy(ford) == FordGivesUp);
 }
 
+// A sniper with somebody at his door: the pistol (4 against 5, as the mods have it), and the rifle again when the other is gone.
+static void handyWeapons()
+{
+    const float pistol = 4.0f, rifle = 5.0f;
+    CHECK(handy(6.0f, false, false) * pistol > handy(6.0f, true, true) * rifle);
+    CHECK(handy(14.0f, false, false) * pistol > handy(14.0f, true, true) * rifle);
+    CHECK(handy(30.0f, false, true) * pistol < handy(30.0f, true, false) * rifle);
+    CHECK(handy(19.5f, false, true) * pistol > handy(19.5f, true, false) * rifle);      // with it in his hand he goes on with it
+    CHECK(handy(19.5f, true, true) * rifle > handy(19.5f, false, false) * pistol);
+    CHECK(handy(6.0f, false, true) * rifle > handy(6.0f, false, false) * pistol);       // nobody puts an assault rifle away for a pistol
+    CHECK(handy(200.0f, false, false) == 1.0f && handy(200.0f, true, false) == 1.0f);
+    CHECK(isPrecise(true, 90.0f, 30) && isPrecise(false, 180.0f, 5) && !isPrecise(false, 110.0f, 5) && !isPrecise(false, 150.0f, 100));
+}
+
 int main()
 {
+    handyWeapons();
     scores();
     arbiter();
     pressure();

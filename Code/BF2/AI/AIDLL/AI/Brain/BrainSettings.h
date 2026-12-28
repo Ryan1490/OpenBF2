@@ -62,6 +62,11 @@ namespace brain {
     X(Detour, furthest, 30, 5, 80)          /* and when there is no way within that */                               \
     X(Detour, perFrame, 480, 20, 5000)      /* questions to the collision a frame, all soldiers together */          \
     X(Detour, steepest, 0.8f, 0.2f, 3)      /* metres up per metre on, over open ground: no soldier climbs more */   \
+    X(Hear, active, 1, 0, 1)                /* 0: a noise means no more to them than in retail */                    \
+    X(Hear, reach, 1, 0, 3)                 /* times as far as the mod says that a noise carries */                  \
+    X(Hear, near, 22, 0, 100)               /* metres to a noise from which he walks, and turns round for it */      \
+    X(Hear, keeps, 5, 1, 30)                /* seconds he has it in mind */                                          \
+    X(Hear, radar, 1, 0, 1)                 /* 0: what the radars of the mod tell them turns no head */              \
     X(Eyes, aside, 40, 0, 90)               /* degrees off his way at most, walking */                               \
     X(Eyes, every, 3.5f, 0.5f, 60)          /* seconds between two looks aside */                                    \
     X(Board, furthest, 110, 0, 400)         /* metres to a vehicle worth the walk */                                 \
@@ -122,6 +127,7 @@ namespace brain {
     X(Squad, settles, 10, 0, 120)           /* seconds another order has to stand before the squad turns round for it */ \
     X(Squad, together, 1, 0, 1)             /* 0: each comes back to life where the original sends him */            \
     X(Squad, tactics, 1, 0, 1)              /* 0: straight on, each for himself */                                   \
+    X(Squad, lookouts, 1, 0, 1)             /* 0: while they hold a place nobody goes up to see who comes */         \
     X(Squad, door, 55, 20, 150)             /* metres from a defended place where they gather before they go */      \
     X(Squad, gather, 12, 0, 60)             /* seconds the first ones wait there for the others */                   \
     X(Squad, support, 25, 0, 120)           /* seconds one half shoots from there while the other goes */            \

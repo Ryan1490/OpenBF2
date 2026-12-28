@@ -32,6 +32,8 @@ Weather::Place placeOf(const Vec3& at);
 float sightFrom(const Vec3& eye, float own);
 // And whether it sees through what stands on the way to a place, such as the wall of a storm of sand that has not come to the bot yet.
 bool sees(const Vec3& eye, const Vec3& place);
+// How much of what a bot could hear there the rain, the storm and the wind cover, 0 to 1.
+float noiseAt(const Vec3& at);
 
 // --- the server, a player's own game among them ---
 // Before the level's scripts. `demo`: one is played back; who watches it decides, unless the demo has a weather of its own.

@@ -7,6 +7,7 @@
 
 #include "BrainSettings.h"
 #include "CommanderBrain.h"
+#include "EarBrain.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/SensedObject.h"
 #include "../AIBot/SquadCoordinator.h"
@@ -273,7 +274,7 @@ void noteSeen(Bot* bot)
     }
 }
 
-void noteFire(Bot* bot, const Vec3& from)
+void noteFire(Bot* bot, const Vec3& shooter, bool heard)
 {
     freshen();
     Information* const own = selfOf(bot);
@@ -281,6 +282,9 @@ void noteFire(Bot* bot, const Vec3& from)
         return;
     const double time = now();
     Book& book = books[squadKey(bot)];
+    const unsigned int who = static_cast<unsigned int>(std::floor(shooter.x / 8.0f)) * 31u + static_cast<unsigned int>(std::floor(shooter.z / 8.0f));
+    earStats(bot->getSide()).quiet += heard ? 0 : 1;
+    const Vec3 from = heard ? shooter : whence(own->getPosition(), shooter, bot->getBotId(), who, static_cast<unsigned int>(time / 6.0));
     // Someone known is there already: nothing new.
     for (Book::iterator it = book.begin(); it != book.end(); ++it)
         if (time - it->second.contact.time < 4.0 && flat(it->second.contact.place, from) < 15.0f)

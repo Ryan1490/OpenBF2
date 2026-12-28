@@ -16,7 +16,9 @@
 #include "CrewBrain.h"
 #include "Detour.h"
 #include "GearBrain.h"
+#include "EarBrain.h"
 #include "HuntBrain.h"
+#include "Lookouts.h"
 #include "HuntRules.h"
 #include "RopeBrain.h"
 #include "GearRules.h"
@@ -185,6 +187,8 @@ struct Mind
     double viewUntil = -1.0;                // until then he looks `viewTurn` past where he would: there is a wall there
     float viewTurn = 0.0f, viewFor = 0.0f;
     Vec3 viewAt = {0.0f, 0.0f, 0.0f};
+
+    double startledAt = -1000.0, startledUntil = -1.0;          // somebody close by whom he only hears
 
     double blindSince = -1000.0, blindUntil = -1000.0;
     double joltUntil = -1000.0;             // he was hit: his hands are not steady
@@ -369,6 +373,28 @@ void look(BotMain* bot, Information* own, Mind& mind, double time)
     }
     if (sees)
         mind.hunt.idle = time;
+
+    listen(bot, own);
+    const Clue* const clue = mind.sawAt < 0.0f && time - mind.lastSaw > 1.5 && mind.pressure.at(time, t.Danger_halfLife) < 0.35f ? clueFor(bot, true) : 0;
+    if (clue && bot->getPlayer())
+    {
+        const Mat4& eyes = *static_cast<const Mat4*>(bot->getPlayer()->getCameraTransformation());
+        const float aside = wrapped(std::atan2(clue->place.z - at.z, clue->place.x - at.x) - std::atan2(eyes.m[10], eyes.m[8]));
+        if (startles(clue->heard, aside, time, mind.startledAt, t.Hear_near))
+        {
+            mind.startledAt = time;
+            mind.startledUntil = time + 1.4 + 0.8 * chance(bot->getBotId(), static_cast<unsigned int>(time), 121);
+            ++earStats(bot->getSide()).startled;
+            if (t.Log_every > 0.0f)
+                say(LogBot, "bot %u: stops and turns round, %.0f degrees: %s %.0f m away", bot->getBotId(), aside * 57.2958f, noiseName(clue->heard.what),
+                    clue->heard.away);
+        }
+    }
+    if (sees && mind.startledUntil > 0.0)
+    {
+        earStats(bot->getSide()).found += time - mind.startledAt < 5.0 ? 1 : 0;
+        mind.startledUntil = -1.0;
+    }
 }
 
 // ---- places
@@ -555,11 +581,12 @@ bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const Sq
         query.purpose = PurposeHold;
         query.bounded = true;
         query.inSpace = task.kind == TaskCapture && plan.flag;
-        query.centre = query.inSpace ? plan.pole : plan.objective;
+        query.centre = task.high ? task.place : query.inSpace ? plan.pole : plan.objective;
         query.within = task.radius;
-        query.anchors.push_back(plan.objective);
+        if (!task.high)
+            query.anchors.push_back(plan.objective);
         query.anchors.push_back(task.place);
-        if (flat(at, plan.objective) < task.radius)
+        if (flat(at, query.centre) < task.radius && (!task.high || std::fabs(at.y - task.place.y) < 1.5f))
             query.anchors.push_back(at);
     }
     Place found;
@@ -584,6 +611,11 @@ bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const Sq
                 found.spot.hidesCrouched ? "hides crouched" : found.spot.hidesProne ? "hides prone" : "open",
                 found.spot.view ? ", sees" : "", found.spot.solid ? ", against something" : "",
                 found.spot.exposedWay * 100.0f);
+        return true;
+    }
+    if (task.high)
+    {
+        goTo(mind, own, task.id, task.place, "up there, no cover found", time);
         return true;
     }
     // Nothing there: straight on, his side of the place, or where he is.
@@ -1347,6 +1379,8 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
         choices.add(ActDive, LevelSurvive, pressure * 0.7f, "under fire, nothing to hide behind");
 
     // The task.
+    if (time < mind.startledUntil && mind.sawAt < 0.0f && !blind && !gassed && !fleeing && !hunted && !swims(own))
+        choices.add(ActWatch, LevelTask, 0.88f, "somebody close by");
     if (time < mind.duckUntil && low)
         choices.add(ActDuck, LevelTask, 0.74f, "between two bursts");
     if (time < mind.waitUntil && low && !hunted)
@@ -1554,6 +1588,8 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
         forgetCover();
         forgetHunts();
         forgetDetours();
+        forgetClues();
+        forgetLookouts();
         forgetWorld();
         forgetSquads();
     }
@@ -1564,6 +1600,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
         tidyWorld();
         watchRopes();
     }
+    searchLookouts(selfOf(bot));
     Mind& mind = minds[id];
     if (!controls(bot))
     {
@@ -1954,7 +1991,10 @@ bool drives(Bot* bot, bool& sprint)
     rules.reserve = tuning().Pace_reserve;
     rules.fresh = tuning().Pace_fresh;
     const Vec3 at = standsAt(own);
-    mind->running = may && hurries(flat(at, to), own->getMobile()->getSprintStamina(), mind->running, pressed, rules);
+    // With somebody close by whom he only hears he walks, his gun up.
+    const Clue* const clue = !pressed && mind->sawAt < 0.0f && mind->act != ActRefuge ? clueFor(bot, true) : 0;
+    const bool wary = clue && clue->heard.away < tuning().Hear_near && now() - clue->heard.last < 2.0;
+    mind->running = may && !wary && hurries(flat(at, to), own->getMobile()->getSprintStamina(), mind->running, pressed, rules);
     sprint = mind->running && bot->getBotNavigation()->poseOnWay() < 0 && !turnsOnDetour(bot->getBotId(), at)
              && !bot->getBotNavigation()->turnsSoon(at, own->getMobile()->getSpeed(), tuning().Pace_turns);
     if (sprint)
@@ -2043,6 +2083,16 @@ bool gaze(Bot* bot, Vec3& direction)
     }
     if (mind->act == ActSuppress)
         return towards(mind->fireOn, 0.0f);
+    const Clue* const clue = mind->act == ActFire ? 0 : clueFor(bot);
+    const float noise = clue ? std::atan2(clue->place.z - at.z, clue->place.x - at.x) : 0.0f;
+    if (clue && time < mind->startledUntil)
+    {
+        const float to = openView(bot, *mind, own, at, eyes, noise, time);
+        direction.x = std::cos(to);
+        direction.y = std::max(-0.6f, std::min((clue->place.y + 1.2f - at.y - eyes) / std::max(clue->heard.away, 3.0f), 0.6f));
+        direction.z = std::sin(to);
+        return true;
+    }
     if (mind->arrived && mind->stance.looked > 0.0 && t.Cover_eyes > 0.0f && (mind->act == ActPeek || mind->act == ActDuck || mind->act == ActWatch))
     {
         // Out of it he looks at them; behind it past its edge, where one may come round, and never at the wall.
@@ -2067,12 +2117,18 @@ bool gaze(Bot* bot, Vec3& direction)
     float angle, height = 0.0f;
     if (threat)
         height = (threat->place.y + (threat->soldier ? 1.1f : 1.8f) - at.y - kEyes) / std::max(flat(at, threat->place), 3.0f);
+    // A noise, unless he has just seen somebody.
+    const bool hears = clue && (!threat || time - threat->time > 3.0);
+    if (hears)
+        height = (clue->place.y + 1.2f - at.y - kEyes) / std::max(clue->heard.away, 5.0f);
     if (moves)
     {
         const float ahead = std::atan2(way.y, way.x);
-        angle = threat ? turnedTo(ahead, std::atan2(threat->place.z - at.z, threat->place.x - at.x), wide)
+        angle = hears ? turnedTo(ahead, noise, wide) : threat ? turnedTo(ahead, std::atan2(threat->place.z - at.z, threat->place.x - at.x), wide)
                        : ahead + glance(id, time, t.Eyes_every, 0.7f, wide);
     }
+    else if (hears)
+        angle = noise + sweep(id, time, 1.4f, 0.15f);
     else if (threat)
         angle = std::atan2(threat->place.z - at.z, threat->place.x - at.x);
     else
@@ -2081,6 +2137,7 @@ bool gaze(Bot* bot, Vec3& direction)
         const Mat4& stands = own->getTransformation();
         const bool any = flat(watched, at) > 3.0f && (watched.x != 0.0f || watched.z != 0.0f);
         const float sector = any ? std::atan2(watched.z - at.z, watched.x - at.x) : std::atan2(stands.m[10], stands.m[8]);
+        height = any && std::fabs(watched.y - at.y) > 2.0f ? (watched.y + 1.0f - at.y - eyes) / std::max(flat(watched, at) * 0.5f, 8.0f) : height;
         angle = any ? sector + sweep(id, time, t.Eyes_every * 0.7f, wide * 1.3f) : sector;
     }
     if (!moves && t.Cover_eyes > 0.0f && mind->act != ActFire)
@@ -2166,6 +2223,13 @@ float targetFactor(Bot* bot, const SensedObject* target)
     return (target->m_flags & SensedObject::SENSE_SEEN) && time - target->m_lastSeenTime < 1.2 ? 1.0f : 0.05f;
 }
 
+float suitsNow(Bot* bot, WeaponInfo* weapon, float distance, bool inHand)
+{
+    if (!active(bot) || !weapon || weapon->getIsThrown() || weapon->getWeaponType() != 0)
+        return 1.0f;
+    return handy(distance, isPrecise(weapon->getUse().role == WRSniper, weapon->getMaxRange(), weapon->getMaxAmmoInMag()), inHand);
+}
+
 float reachOf(Bot* bot, WeaponInfo* weapon)
 {
     const float most = weapon->getMaxRange();
@@ -2196,6 +2260,14 @@ int gunToHold(Bot* bot)
     if (mind->act == ActWork)
         return toolToHold(bot);
     const int active = armament->getActiveWeapon(), count = static_cast<int>(armament->getWeapons().size());
+    // A tank is coming, nobody on foot is about, and he has a place to wait for it: his launcher.
+    bool tank = false;
+    const std::vector<Clue>& clues = cluesOf(bot);
+    for (std::size_t i = 0; i < clues.size() && !tank; ++i)
+        tank = clues[i].heavy && clues[i].heard.away < 130.0f && now() - clues[i].heard.last < 4.0;
+    for (std::size_t i = 0; i < mind->threats.size() && tank; ++i)
+        tank = !mind->threats[i].soldier || now() - mind->threats[i].time > 6.0;
+    tank = tank && mind->arrived && !mind->walks;
     float bestWorth = 0.0f, activeWorth = 0.0f;
     int best = -1;
     for (int i = 0; i < count; ++i)
@@ -2206,7 +2278,8 @@ int gunToHold(Bot* bot)
             continue;
         // A launcher is for tanks; while it is being loaded he keeps it in his hands.
         const float men = static_cast<float>(weapon->getStrength(0)), heavy = static_cast<float>(weapon->getStrength(2));
-        const float worth = heavy > men && i == active && weapon->getWeapon()->getCurrentAmmo() == 0 ? 1000.0f : men;
+        const float worth = heavy > men && i == active && weapon->getWeapon()->getCurrentAmmo() == 0 ? 1000.0f
+                            : tank && heavy > men && heavy >= tuning().Armour_answer ? 500.0f : men;
         if (i == active)
             activeWorth = worth;
         if (worth > bestWorth)
@@ -2220,7 +2293,17 @@ int gunToHold(Bot* bot)
 
 // ---- what happens to him
 
-void shotNear(Bot* bot, float miss, const Vec3& from, bool hit, float weight, float most)
+// Whether he has whoever fires from there in sight.
+static bool seesFrom(Bot* bot, const Vec3& from)
+{
+    const std::vector<Contact>& threats = minds[bot->getBotId()].threats;
+    for (std::size_t i = 0; i < threats.size(); ++i)
+        if (flat(threats[i].place, from) < 8.0f && seesNow(bot, threats[i].handle))
+            return true;
+    return false;
+}
+
+void shotNear(Bot* bot, float miss, const Vec3& from, bool hit, float weight, float most, float carries)
 {
     if (!active(bot))
         return;
@@ -2229,7 +2312,10 @@ void shotNear(Bot* bot, float miss, const Vec3& from, bool hit, float weight, fl
     const float feels = mind.pressure.at(now(), tuning().Danger_halfLife);
     if (hit || feels < most)
         mind.pressure.add(hit ? presses : std::min(presses, most - feels), now(), tuning().Danger_halfLife);
-    noteFire(bot, from);
+    Information* const own = selfOf(bot);
+    // Too quiet a gun for how far it is: he knows the way the rounds came, not from where.
+    noteFire(bot, from, !(carries > 0.0f) || !(tuning().Hear_active > 0.0f) || !own
+                        || flat(own->getPosition(), from) < std::max(reportCarries(carries) * earshotOf(bot, true) * tuning().Hear_reach, 10.0f) || seesFrom(bot, from));
     // Once a minute what the rounds of this match weigh, for whoever writes the numbers of a mod (docs/suppression.md).
     static double s_since = 0.0;
     static int    s_rounds = 0;
@@ -2256,6 +2342,21 @@ float weightOf(IAIObject* shooter)
     WeaponInfo* const gun = arms ? weaponOf(info, arms->getActiveWeapon()) : 0;
     return gun ? roundWeight(static_cast<float>(gun->getStrength(1)), static_cast<float>(gun->getStrength(2)), gun->getExplosionRadius(),
                              gun->getMaxAmmoInMag(), gun->getMaxRange()) : 1.0f;
+}
+
+bool flashes(IAIObject* object)
+{
+    IAIObjectArmament* const arms = object ? object->getArmament() : 0;
+    IWeapon* const gun = arms ? arms->getLastFiredWeapon() : 0;
+    return gun && now() - gun->getTimeOfFiring() < 0.6 && reportCarries(gun->getSoundSphereRadius()) > 60.0f;
+}
+
+float noiseOf(IAIObject* shooter)
+{
+    Information* const info = shooter ? informationManager->getInformation(shooter->getInformation(shooter->getSide())) : 0;
+    IPIArmament* const arms = armsOf(info);
+    WeaponInfo* const gun = arms ? weaponOf(info, arms->getActiveWeapon()) : 0;
+    return gun ? gun->getSoundSphereRadius() : 0.0f;
 }
 
 bool isBlind(Bot* bot)

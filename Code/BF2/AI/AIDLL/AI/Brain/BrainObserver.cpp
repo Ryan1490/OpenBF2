@@ -13,6 +13,7 @@
 #include "BrainSettings.h"
 #include "BrainWorld.h"
 #include "CoverMap.h"
+#include "EarBrain.h"
 #include "HuntBrain.h"
 #include "Detour.h"
 #include "DriverBody.h"
@@ -204,6 +205,10 @@ void writePace(int side)
     if (hunts.sent + hunts.looked > 0)
         say(LogStats, "hunts %d: %d went after one who hid: %d had him in sight or down, %d found nobody there, %d broken off; %d looked for one nobody had "
                       "seen, %d found him", side, hunts.sent, hunts.met, hunts.empty, hunts.broken, hunts.looked, hunts.found);
+    const EarStats& ears = earStats(side);
+    if (ears.heard + ears.quiet > 0)
+        say(LogStats, "ears %d: %d noises, %d times one turned round for somebody close by, %d of them saw him within 5 s; %d rounds came in without a shot "
+                      "to be heard", side, ears.heard, ears.startled, ears.found, ears.quiet);
     const HeldStats& held = heldStats(side);
     if (held.all > 0)
         say(LogStats, "held %d: %d decisions with an enemy soldier in sight: shoots %.0f%%, no target %.0f%%, reaction %.0f%%, "

@@ -893,6 +893,14 @@ bool sees(const Vec3& eye, const Vec3& place)
     return (sight > 0.0f ? 3.0f * metres / sight : 0.0f) + s_weather.mistBetween(from, to, metres) < 3.0f * kFound;
 }
 
+float noiseAt(const Vec3& at)
+{
+    if (!s_weather.active())
+        return 0.0f;
+    const Levels here = s_weather.levelsAt(placeOf(at));
+    return (std::min)(0.6f * here.rain + 0.45f * here.storm + 0.55f * here.sand + 0.018f * (std::max)(here.wind, 0.0f), 1.0f);
+}
+
 // A commander has all of it in his view from above, on the page and on the screen of the game: only the fog of the level itself is taken out there.
 void hide(bool on) { s_shared.hidden = on; }
 const Settings& settings() { return s_settings; }
