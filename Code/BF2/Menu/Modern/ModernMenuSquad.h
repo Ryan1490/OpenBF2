@@ -3,6 +3,7 @@
 #ifndef MENU_MODERN_SQUAD_H
 #define MENU_MODERN_SQUAD_H
 
+#include "ModernMenuAsking.h"
 #include "ModernMenuCard.h"
 #include "ModernMenuMapMenu.h"
 #include "ModernMenuRecord.h"
@@ -62,10 +63,12 @@ public:
     typedef std::function<std::string(const std::string&)> Text;
 
     SquadPage(Game& game, Card& card, RecordBlock& record, MapMenu& menu, Text text, std::function<Rml::Vector2i()> size)
-        : m_game(game), m_card(card), m_record(record), m_menu(menu), m_text(std::move(text)), m_size(std::move(size)) {}
+        : m_game(game), m_card(card), m_record(record), m_menu(menu), m_text(text), m_size(std::move(size)), m_asking(game, text) {}
 
     void bind(Rml::DataModelConstructor& model);
-    void use(Rml::DataModelHandle model) { m_model = model; }
+    void use(Rml::DataModelHandle model) { m_model = model; m_asking.use(model); }
+    bool pressed(int virtualKey);               // one of the keys of a leader for what he asks his commander for
+    bool takes(const std::string& key) const { return m_asking.takes(key); }
     void opened();                              // its page has been loaded
     void refresh(const SpawnScreen& spawn, double now);         // before every frame
     void leaves();                              // another page has the screen: nobody is looked at any more
@@ -112,13 +115,15 @@ private:
     MapMenu&             m_menu;
     Text                 m_text;
     std::function<Rml::Vector2i()> m_size;      // of the page, pixels
+    AskColumn            m_asking;              // of a leader, on the right
+    bool                 m_column = false;      // it has its room there, whether or not somebody whom he looks at is in it
     int                  m_order = -1, m_ask = -1;          // orders::Deed, orders::Means: the next press on the map
     std::set<int>        m_to;                  // the bots that he means; none: his whole squad
     double               m_menuAt[2] = { 0.0, 0.0 }, m_sent = -10.0, m_livedAt = -10.0;    // m_livedAt: when `m_lived`, whom one looks at, was last seen alive
     int                  m_lived = -1;
-    Rml::String          m_said, m_orderHint, m_asksOf;
+    Rml::String          m_said, m_orderHint;
     bool                 m_mayOrder = false, m_arms = false, m_framed = false;
-    std::vector<MenuDeed> m_orders, m_asks;
+    std::vector<MenuDeed> m_orders;
     std::vector<MenuWho>  m_whom;
     Rml::DataModelHandle m_model;
     SquadScreen          m_now;

@@ -921,6 +921,7 @@ public:
         order.x = static_cast<float>(x);
         order.y = spawning::groundAt(static_cast<float>(x), static_cast<float>(z));
         order.z = static_cast<float>(z);
+        radio::asked(id, Vec3{ order.x, order.y, order.z });
         command::send(order);
     }
     bool squadOrder(int deed, int means, double x, double z, const std::vector<int>& bots) override { return ordering::gives(x, z, deed, means, bots, m_loadingCard.get()); }

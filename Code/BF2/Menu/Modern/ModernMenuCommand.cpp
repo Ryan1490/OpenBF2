@@ -910,7 +910,7 @@ bool CommandPage::pressed(double x, double z, bool right)
         return true;
     if (m_tool < 0)                             // with either button: what a squad wants there
         for (const CommandAsk& ask : m_now.asks)
-            if (std::hypot(ask.x - x, ask.z - z) < m_card.metresOf(18.0))
+            if (ask.placed && std::hypot(ask.x - x, ask.z - z) < m_card.metresOf(18.0))
                 return askAt(ask, ask.x, ask.z), true;
     if (right)
     {
@@ -1657,15 +1657,15 @@ void CommandPage::fillWishes()
     for (const CommandAsk& ask : m_now.asks)
     {
         ShownWish one;
-        one.icon = picture(ask.name);
+        one.icon = ask.icon.empty() ? picture(ask.name) : Rml::String("image( \"") + ask.icon + "\" contain center center )";
         std::string wished;
         for (const CommandAsset& asset : ask.wish.empty() ? std::vector<CommandAsset>() : m_now.assets)
             for (const CommandRide& ride : asset.rides)
                 wished = ride.vehicle == ask.wish ? ride.name : wished;
-        one.name = joined(wished.empty() ? m_text("order." + ask.name) : wished, ask.place);
+        one.name = joined(wished.empty() ? m_text(ask.title.empty() ? "order." + ask.name : ask.title) : wished, ask.place);
         one.told = joined(ask.who, filled(m_text("radio.ago"), "#", std::to_string(ask.seconds)));
         one.yes = m_text(ask.type == 0 ? "radio.fire" : "radio.send");
-        one.placed = true;
+        one.placed = ask.placed;
         wishes.push_back(one);
     }
     put(m_wishes, wishes, "cmdWishes");
@@ -2242,8 +2242,10 @@ void CommandPage::fillMap()
     m_card.tells(atFlag(m_card.pickedFlag()));
     for (const CommandAsk& ask : m_now.asks)
     {
+        if (!ask.placed)
+            continue;
         people.push_back({ ask.x, ask.z, std::string(), CardPerson::Wish });
-        people.back().icon = "images/order_" + ask.name + ".png";
+        people.back().icon = ask.icon.empty() ? "images/order_" + ask.name + ".png" : ask.icon;
         people.back().key = "ask " + ask.key;
         people.back().word = ask.squads.empty() ? std::string() : std::to_string(ask.squads[0]);
     }

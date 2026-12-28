@@ -264,6 +264,44 @@ void fillAsks(modernmenu::CommandScreen& now_, world::IPlayer& player, const mod
             now_.asks.push_back(one);
         }
     }
+    // What the game has no request for, and the server keeps for him: a scan, and what the mod has added.
+    for (const command::WantState& want : command::state().wants)
+    {
+        int number = want.what == command::assetName(command::AssetScan) ? static_cast<int>(modernmenu::CommandAsset::Scan) : -1;
+        for (std::size_t place = command::kAssets; number < 0 && place < command::sheets().size(); ++place)
+            number = command::sheets()[place].id == want.what ? static_cast<int>(place) : number;
+        ISquadInfo* const info = number < 0 ? 0 : manager()->getSquadInfo(team, want.squad);
+        if (!info)
+            continue;
+        const int known_ = want.squad * 1000 + number;
+        const auto known = s.asked.find(known_);
+        const double since = known == s.asked.end() ? now() : known->second;
+        still[known_] = since;
+        modernmenu::CommandAsk one;
+        one.key = std::to_string(want.squad) + " " + want.what;
+        one.type = number;
+        one.what = want.what;
+        one.name = "scan";
+        if (number >= 5)
+        {
+            const command::AssetSheet& sheet = command::sheets()[number];
+            one.name = kindCalled(sheet.kind);
+            one.title = sheet.name;
+            one.icon = sheet.icon;
+        }
+        one.who = std::to_string(want.squad) + " " + info->getSquadName();
+        one.squads.push_back(want.squad);
+        one.seconds = static_cast<int>(now() - since);
+        one.placed = want.placed;
+        if (want.placed)
+        {
+            one.x = want.x;
+            one.z = want.z;
+            one.y = spawning::groundAt(static_cast<float>(want.x), static_cast<float>(want.z));
+            one.place = squading::placed(Vec3{ static_cast<float>(want.x), static_cast<float>(one.y), static_cast<float>(want.z) }, 0, card).place;
+        }
+        now_.asks.push_back(one);
+    }
     s.asked.swap(still);
 }
 
@@ -422,9 +460,7 @@ void fillAssets(modernmenu::CommandScreen& now_, const spawning::Help& help)
     {
         modernmenu::CommandAsset one;
         one.number = static_cast<int>(place);
-        const int kind = command::sheets()[place].kind;             // its picture, if the mod has none
-        one.name = kind == command::KindDrop ? "crate" : kind == command::KindJam ? "jam" : kind == command::KindRecon ? "drone" : kind == command::KindReinforce ? "land"
-                 : kind == command::KindAircraft ? "ship" : "artillery";
+        one.name = kindCalled(command::sheets()[place].kind);       // its picture, if the mod has none
         if (ownPart(static_cast<int>(place), one))
             now_.assets.push_back(one);
     }
@@ -501,6 +537,13 @@ std::string pictureOf(int kind, const spawning::Help& help)
 }
 
 } // anonymous namespace
+
+// An asset of the mod by what it does, as its picture and the lists of the pages have it.
+const char* kindCalled(int kind)
+{
+    return kind == command::KindDrop ? "crate" : kind == command::KindJam ? "jam" : kind == command::KindRecon ? "drone" : kind == command::KindReinforce ? "land"
+         : kind == command::KindAircraft ? "ship" : "artillery";
+}
 
 // With OPENBF2_MENU_TRACE, where the server runs on this computer: a mark whose picture is not that of what stands there.
 static void checkMarks(const std::vector<modernmenu::CardPerson>& all, const spawning::Help& help)
@@ -759,34 +802,56 @@ static void vehicleRadars(std::vector<modernmenu::CardRing>& rings)
     }
 }
 
-std::vector<modernmenu::SquadMeans> meansNow()
+std::vector<modernmenu::SquadMeans> meansNow(const spawning::Help& help)
 {
     std::vector<modernmenu::SquadMeans> all;
     const command::State& told = command::state();
-    if (!told.botCommands)
-        return all;
-    static const char* const kNames[] = { "artillery", "drone", "crate", "vehicle", "scan" };          // of command::Asset
-    const auto add = [&all](const std::string& id, const std::string& name, const std::string& icon, const std::string& kind, int left, const std::string& why) {
+    modernmenu::CommandScreen his;              // what the commander has on his own page
+    fillAssets(his, help);
+    const std::map<std::string, orders::AskTold> asks = radio::asks();
+    for (const modernmenu::CommandAsset& asset : his.assets)
+    {
+        const bool game = asset.number < 5;
+        if (!told.speaks && (!game || asset.number == modernmenu::CommandAsset::Scan))
+            continue;                           // the game has a request for the other four alone
         modernmenu::SquadMeans one;
-        one.id = id;
-        one.name = name;
-        one.icon = icon;
-        one.kind = kind;
-        one.seconds = command::secondsLeft(left);
-        one.gone = why == "destroyed" || why == "empty" || why == "flag" || why == "few";
-        all.push_back(one);
-    };
-    for (const command::TimerState& timer : told.timers)
-        if (timer.asset >= 0 && timer.asset < 4)
-            add(std::string(), kNames[timer.asset], std::string(), kNames[timer.asset], timer.left, std::string());
-    for (const command::OwnState& own : told.owns)
-        if (own.asset >= command::kAssets && own.asset < static_cast<int>(command::sheets().size()) && !command::sheets()[own.asset].removed)
+        one.id = game ? std::string() : command::sheets()[asset.number].id;
+        one.name = asset.title.empty() ? "order." + asset.name : asset.title;
+        one.icon = asset.icon;
+        one.kind = asset.name;
+        one.seconds = asset.left;
+        one.whole = asset.whole;
+        one.running = asset.running;
+        one.gone = asset.lost || asset.why == "empty" || asset.why == "few";
+        one.cut = asset.cut;
+        one.known = told.speaks;
+        one.placed = asset.number != modernmenu::CommandAsset::Scan;
+        one.why = asset.why;
+        one.charges = asset.charges;
+        for (const modernmenu::CommandRide& ride : asset.rides)
+            if (ride.why.empty())
+                one.rides.push_back(ride.name);
+        const std::string what = game ? asset.name : one.id;
+        const std::map<std::string, orders::AskTold>::const_iterator ask = asks.find(what);
+        if (ask != asks.end())
         {
-            const command::AssetSheet& sheet = command::sheets()[own.asset];
-            add(sheet.id, sheet.name, sheet.icon, sheet.kind == command::KindDrop ? "crate" : sheet.kind == command::KindJam ? "jam" : sheet.kind == command::KindRecon ? "drone"
-                : sheet.kind == command::KindReinforce ? "land" : sheet.kind == command::KindAircraft ? "ship" : "artillery", own.left, own.why);
+            one.answer = ask->second.stand;
+            one.since = static_cast<int>(ask->second.since);
+            one.place = ask->second.place;
+            one.reason = orders::whyText(what, ask->second.why);
         }
+        all.push_back(one);
+    }
     return all;
+}
+
+// Whether the commander has used that in the last seconds, as far as the server tells its times.
+bool usedLately(const std::string& what)
+{
+    for (const command::TimerState& timer : command::state().timers)
+        if (what == command::assetName(timer.asset))
+            return timer.whole > 0 && timer.left > 0 && timer.whole - command::secondsLeft(timer.left) < 8;
+    return false;
 }
 
 // What is in the air over a place for his side, or against him: the same for the map of a commander and for those of his men. The server tells each what he may know.
@@ -1533,7 +1598,21 @@ void answer(const std::string& ask, bool yes)
         return;
     fillAsks(now_, *player, s_card.get());
     for (const modernmenu::CommandAsk& one : now_.asks)
-        if (one.key == ask && yes && !one.wish.empty())             // the message of the game does not say which one: the server closes the request with it
+        if (one.key == ask && !one.what.empty())
+        {
+            if (yes)                            // the server tells the squad, and closes it
+                use(one.type, one.x, one.z, std::vector<int>(), 0, -1, std::vector<std::pair<double, double>>());
+            else
+            {
+                command::Order order;
+                order.kind = command::OrderDeny;
+                order.who = one.squads.front();
+                order.asset = one.type == modernmenu::CommandAsset::Scan ? static_cast<int>(command::AssetScan) : -1;
+                order.own = one.type == modernmenu::CommandAsset::Scan ? std::string() : one.what;
+                command::send(order);
+            }
+        }
+        else if (one.key == ask && yes && !one.wish.empty())             // the message of the game does not say which one: the server closes the request with it
         {
             pick(one.wish);
             use(one.type, one.x, one.z, std::vector<int>(), 0, -1, std::vector<std::pair<double, double>>());

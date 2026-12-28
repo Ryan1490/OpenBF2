@@ -389,7 +389,7 @@ public:
     std::string commandKey(const std::string& deed) override
     {
         static const std::map<std::string, std::string> meant = { { "attack", "A" }, { "defend", "D" }, { "go", "G" }, { "destroy", "X" }, { "regroup", "R" }, { "hold", "H" }, { "all", "S" }, { "eyes", "E" },
-            { "live", "L" }, { "plan", "P" }, { "artillery", "F" }, { "drone", "U" }, { "scan", "N" }, { "crate", "C" }, { "vehicle", "J" } };
+            { "live", "L" }, { "plan", "P" }, { "artillery", "F" }, { "drone", "U" }, { "scan", "N" }, { "crate", "C" }, { "vehicle", "J" }, { "jam", "B" } };
         const auto one = meant.find(deed);
         return one == meant.end() ? std::string() : one->second;
     }
@@ -738,6 +738,7 @@ public:
         return all;
     }
     bool commandShip(bool on) override { return on && commandShips; }
+    bool squadMany = false;                             // his side has what a mod can add for its commander
     bool commandJams = false, commandDark = false;      // there is a drone that jams, and one is up; the enemy jams his map
     modernmenu::CommandScreen commandScreen() override
     {
@@ -1318,26 +1319,61 @@ public:
         now.fromCommander.z = 60.0;
         now.fromCommander.metres = spawnAlive ? 190 : -1;
         now.fromCommander.asks = squadLeads;
-        const auto means = [&now](const char* id, const char* name, const char* kind, int seconds, bool gone) {
+        now.ordered = 12;
+        const auto means = [&now](const char* id, const char* name, const char* kind, int seconds, int whole) -> modernmenu::SquadMeans& {
             modernmenu::SquadMeans one;
             one.id = id;
             one.name = name;
             one.kind = kind;
             one.seconds = seconds;
-            one.gone = gone;
+            one.whole = whole;
             now.means.push_back(one);
+            return now.means.back();
+        };
+        const auto said = [&now](int seconds, const char* tone, const char* who, const char* says) {
+            modernmenu::FieldMessage one;
+            one.seconds = seconds;
+            one.tone = tone;
+            one.who = who;
+            one.says = says;
+            now.log.push_back(one);
         };
         if (squadLeads)
         {
-            means("", "artillery", "artillery", 45, false);
-            means("", "drone", "drone", 0, false);
-            means("jammer", "Brouilleur", "jam", 0, false);
-            means("paradrop", "Parachutage", "land", 125, false);
+            modernmenu::SquadMeans& guns = means("", "order.artillery", "artillery", 41, 90);
+            guns.answer = 4;
+            guns.since = 4;
+            guns.reason = "ask.why.cooldown.artillery";
+            modernmenu::SquadMeans& drone = means("", "order.drone", "drone", 0, 60);
+            drone.answer = 3;
+            drone.since = 5;
+            drone.running = 24;
+            drone.place = "Reactor Towers";
+            modernmenu::SquadMeans& ride = means("", "order.vehicle", "vehicle", 0, 120);
+            ride.rides = { "M1A2", "HMMWV", "RIB" };
+            modernmenu::SquadMeans& crate = means("", "order.crate", "crate", 0, 60);
+            crate.answer = 1;
+            crate.since = 6;
+            modernmenu::SquadMeans& scan = means("", "order.scan", "scan", 0, 45);
+            scan.gone = true;
+            scan.placed = false;
+            scan.why = "destroyed";
+            means("jammercontrolobject", "command.asset.jammer", "jam", 0, 60);
+            if (squadMany)                      // what a mod may have beside those
+            {
+                means("paradrop", "command.asset.paradrop", "land", 125, 240);
+                means("gunship", "order.ship", "ship", 0, 240).charges = 2;
+            }
+            said(58, "", "J. Hartling", "Enemy armour spotted");
+            said(31, "", "S. Lindgren", "Enemy tank spotted, over");
+            said(24, "good", "\x1fradio.chief\x1fPlayer 12", "\x1fradio.go.drone\x1fReactor Towers");
+            said(19, "danger", "\x1fradio.chief\x1fPlayer 12", "\x1fradio.because\x1f@radio.no.artillery\x1f@ask.why.cooldown.artillery");
+            said(6, "", "\x1fradio.you", "\x1fradio.askedFor\x1f@radio.asks.crate\x1fPower Plant");
             now.asks.resize(1);
-            now.asks[0].name = "drone";
+            now.asks[0].name = "crate";
             now.asks[0].x = -60.0;
             now.asks[0].z = 150.0;
-            now.asks[0].seconds = 12;
+            now.asks[0].seconds = 6;
         }
         now.fromLeader.kind = 6;
         now.fromLeader.place = "Main Entrance";
@@ -2297,6 +2333,7 @@ int main(int argc, char** argv)
         else if (action == "lost") around.commandLost = true;
         else if (action == "own") around.commandOwn = true;
         else if (action == "jams") around.commandJams = true;
+        else if (action == "many") around.squadMany = true;
         else if (action == "lands") around.commandLands = true;
         else if (action == "ships") around.commandShips = true;
         else if (action == "dark") around.commandDark = true;

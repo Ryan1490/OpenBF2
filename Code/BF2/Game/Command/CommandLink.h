@@ -88,6 +88,8 @@ struct OwnState { int asset = 0; int left = 0, whole = 0, charges = -1; std::str
 // map, why not now. And what a squad would like to have when it asks for one.
 struct DropState { int place = 0; int left = 0, whole = 0, remain = -1, there = 0; std::string why; };
 struct WishState { int squad = 0; std::string vehicle; };
+// What a squad wants of a commander who is a player, and for which the game itself has no request: by the name of the asset, and where (docs/squads.md).
+struct WantState { int squad = 0; std::string what; bool placed = false; int x = 0, z = 0; };
 struct SquadState
 {
     int squad = 0;
@@ -168,6 +170,7 @@ struct State
     std::vector<OwnState> owns;
     std::vector<DropState> drops;
     std::vector<WishState> wishes;
+    std::vector<WantState> wants;
     std::vector<SquadState> squads;
     std::vector<BotState> bots;
     std::vector<AdviceState> advice;
@@ -243,6 +246,13 @@ inline std::string write(const State& state)
             << word(state.drops[i].why) << '\n';
     for (std::size_t i = 0; i < state.wishes.size(); ++i)
         out << "wish " << state.wishes[i].squad << ' ' << word(state.wishes[i].vehicle) << '\n';
+    for (std::size_t i = 0; i < state.wants.size(); ++i)
+    {
+        out << "want " << state.wants[i].squad << ' ' << word(state.wants[i].what);
+        if (state.wants[i].placed)
+            out << ' ' << state.wants[i].x << ' ' << state.wants[i].z;
+        out << '\n';
+    }
     for (std::size_t i = 0; i < state.squads.size(); ++i)
     {
         const SquadState& one = state.squads[i];
@@ -272,6 +282,17 @@ inline std::string write(const State& state)
 }
 
 namespace link {
+
+const std::size_t kAssetName = 40;         // letters of what a mod adds: that of its template, JammerControlObject. AssetBook.cpp takes no longer ones
+inline bool isName(const std::string& text)
+{
+    if (text.empty() || text.size() > kAssetName)
+        return false;
+    for (std::size_t i = 0; i < text.size(); ++i)
+        if (!((text[i] >= 'a' && text[i] <= 'z') || (text[i] >= '0' && text[i] <= '9') || text[i] == '_' || text[i] == '-' || text[i] == '.'))
+            return false;
+    return true;
+}
 
 inline std::vector<std::string> wordsOf(const std::string& line)
 {
@@ -489,6 +510,15 @@ inline bool read(const std::string& text, State& state)
             if (link::whole(words[1], one.squad) && one.squad > 0 && one.squad < 10 && drops::isVehicle(one.vehicle) && next.wishes.size() < 9)
                 next.wishes.push_back(one);
         }
+        else if (what == "want" && (words.size() == 3 || words.size() >= 5))
+        {
+            WantState one;
+            one.what = words[2];
+            int* const values[] = {&one.x, &one.z};
+            one.placed = words.size() >= 5;
+            if (link::whole(words[1], one.squad) && one.squad > 0 && one.squad < 10 && link::isName(one.what) && (!one.placed || link::wholes(words, 3, values, 2)) && next.wants.size() < 40)
+                next.wants.push_back(one);
+        }
         else if (what == "squad" && words.size() >= 8)
         {
             SquadState one;
@@ -554,7 +584,7 @@ inline bool read(const std::string& text, State& state)
 
 // ---- an order, client to server
 
-enum OrderKind { OrderNothing, OrderToSquad, OrderToBot, OrderStance, OrderRole, OrderAdvice, OrderFirst, OrderKeep, OrderAsset, OrderWish, OrderHere, OrderAsk };         // OrderHere: he looks at his page, and nothing else
+enum OrderKind { OrderNothing, OrderToSquad, OrderToBot, OrderStance, OrderRole, OrderAdvice, OrderFirst, OrderKeep, OrderAsset, OrderWish, OrderHere, OrderAsk, OrderDeny };         // OrderHere: he looks at his page, and nothing else
 const int kEveryone = -1;
 
 struct Order
@@ -607,16 +637,6 @@ inline bool target(const std::string& text, Order& order)
     if (!whole(text, object) || object < 0 || object > 0xFFFF)
         return false;
     order.object = object;
-    return true;
-}
-const std::size_t kAssetName = 40;         // letters of what a mod adds: that of its template, JammerControlObject. AssetBook.cpp takes no longer ones
-inline bool isName(const std::string& text)
-{
-    if (text.empty() || text.size() > kAssetName)
-        return false;
-    for (std::size_t i = 0; i < text.size(); ++i)
-        if (!((text[i] >= 'a' && text[i] <= 'z') || (text[i] >= '0' && text[i] <= '9') || text[i] == '_' || text[i] == '-' || text[i] == '.'))
-            return false;
     return true;
 }
 // "s3"
@@ -739,6 +759,14 @@ inline bool read(const std::string& line, Order& order)
             next.own = words[1];
         good = (next.asset >= 0 || !next.own.empty()) && link::place(words[2], next);
     }
+    else if (what == "deny" && count == 3)      // the commander, to a squad that has asked for it
+    {
+        next.kind = OrderDeny;
+        next.asset = numberOf(assetName, kAssets, words[2]);
+        if (next.asset < 0 && link::isName(words[2]))
+            next.own = words[2];
+        good = (next.asset >= 0 || !next.own.empty()) && link::whole(words[1], next.who) && next.who > 0 && next.who < 10;
+    }
     else if (what == "wish")
     {
         next.kind = OrderWish;
@@ -799,6 +827,7 @@ inline std::string write(const Order& order)
         break;
     case OrderWish: out << "wish " << word(order.pick); break;
     case OrderAsk: out << "ask " << (order.own.empty() ? std::string(assetName(order.asset)) : order.own) << at.str(); break;
+    case OrderDeny: out << "deny " << order.who << ' ' << (order.own.empty() ? std::string(assetName(order.asset)) : order.own); break;
     }
     return out.str();
 }
@@ -806,8 +835,14 @@ inline std::string write(const Order& order)
 // What an order is called in a refusal.
 inline const char* orderName(int kind)
 {
-    static const char* const names[] = {"nothing", "squad", "bot", "stance", "role", "advice", "first", "keep", "asset", "wish", "here", "ask"};
-    return kind >= 0 && kind < 12 ? names[kind] : "nothing";
+    static const char* const names[] = {"nothing", "squad", "bot", "stance", "role", "advice", "first", "keep", "asset", "wish", "here", "ask", "deny"};
+    return kind >= 0 && kind < 13 ? names[kind] : "nothing";
+}
+
+// Of a wish: which asset it was about, for he may have asked for more than one.
+inline std::string refusedName(const Order& order)
+{
+    return order.kind != OrderAsk ? std::string(orderName(order.kind)) : order.own.empty() ? std::string(assetName(order.asset)) : order.own;
 }
 
 // ---- how many orders a player may give: `rate` a second, `most` in a row

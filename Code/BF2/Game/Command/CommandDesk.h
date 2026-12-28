@@ -124,6 +124,7 @@ public:
     virtual const char* order(int player, int team, const std::string& line) = 0;
     virtual void refuse(int player, const char* what, const char* why) = 0;
     virtual void answered(int team, int squad, int asset) = 0;      // the squad's request for it is off everybody's map
+    virtual bool isWanted(int /*team*/, int /*squad*/, int /*asset*/) { return true; }      // that request still stands: the player at the post has not turned it down
     virtual int squadOf(int player) = 0;    // 0 for none
     virtual bool isKept(int player) = 0;    // his leader wants this bot to stay
 

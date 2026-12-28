@@ -531,6 +531,7 @@ command.key.drone | UAV | Uses this. Then click the place on the map.
 command.key.scan | Scan | Uses this.
 command.key.crate | Supplies | Uses this. Then click the place on the map.
 command.key.vehicle | Vehicle | Uses this. Then click the place on the map.
+command.key.jam | Jammer, page Squad | A leader asks the commander for it. Then click the place on the map.
 command.page=modern | Ours
 command.page=original | That of the mod
 command.chief | COMMANDER
@@ -834,6 +835,79 @@ radio.wants.artillery | Artillery: #1?
 radio.wants.drone | UAV: #1?
 radio.wants.vehicle | Vehicle: #1?
 radio.wants.crate | Supplies: #1?
+radio.wants.own | #1: #2?
+radio.wants.now | #1?
+radio.chief | #1 · commander
+radio.commander | Commander
+radio.you | You
+radio.asks.artillery | Artillery asked for
+radio.asks.drone | UAV asked for
+radio.asks.vehicle | Vehicle asked for
+radio.asks.crate | Supplies asked for
+radio.asks.scan | Scan asked for
+radio.asks.own | Asked for: #1
+radio.askedFor | #1: #2
+radio.askedForOwn | Asked for: #1, #2
+radio.no.artillery | Artillery refused
+radio.no.drone | UAV refused
+radio.no.vehicle | Vehicle refused
+radio.no.crate | Supplies refused
+radio.no.scan | Scan refused
+radio.no.own | Refused: #1
+radio.because | #1: #2
+radio.becauseOwn | Refused: #1, #2
+radio.soon | #1: granted, as soon as it is ready
+radio.go.artillery | Artillery fires at #1
+radio.go.drone | UAV sent to #1
+radio.go.vehicle | Vehicle sent to #1
+radio.go.crate | Supplies sent to #1
+radio.go.scan | Scan running
+radio.go.own | #1: on its way to #2
+radio.goes | #1: on its way
+ask.of | ASK THE COMMANDER
+ask.show | Show on the map
+ask.said | MESSAGES
+ask.all | show all
+ask.fold | fold
+ask.where | click the place on the map
+ask.now | for the whole map
+ask.ready | ready, the commander has it
+ask.unknown | can be asked for
+ask.or | or
+ask.refusedFor | #1: #2
+ask.refused | refused
+ask.promised | granted, as soon as it is ready
+ask.promisedIn | granted · in #
+ask.comes | accepted · on its way
+ask.comes.scan | accepted · running
+ask.comesTo | accepted · comes to #
+ask.comesTo.artillery | accepted · fires at #
+ask.waits | asked for # ago
+ask.why.allies | allies are too near
+ask.why.base | too near to a base of the enemy
+ask.why.busy | another one is on its way
+ask.why.cooldown | not ready yet
+ask.why.cooldown.artillery | the guns reload
+ask.why.destroyed | the installation is destroyed
+ask.why.destroyed.artillery | the guns are destroyed
+ask.why.destroyed.drone | the trailer is destroyed
+ask.why.destroyed.scan | the dish is destroyed
+ask.why.empty | nothing left to send
+ask.why.enemies | enemies are too near
+ask.why.few | not enough players
+ask.why.flag | its flag is lost
+ask.why.nobody | no such squad
+ask.why.none | there is none on this map
+ask.why.off | not on this server
+ask.why.old | his game does not know it
+ask.why.other | not possible now
+ask.why.place | not there
+ask.why.post | nobody at the post
+ask.why.range | too far
+ask.why.rank | the leader has to ask
+ask.why.rate | too many requests at once
+ask.why.sky | no open sky there
+ask.why.there | another one is still on the map
 radio.advice | Advice of the AI
 radio.advice.other | Send #1: #2?
 radio.advice.take | Send #1 to take #2?
@@ -853,10 +927,6 @@ radio.told.no | Refuses the order.
 radio.told.abandoned | Gives up. #1
 radio.told.refused | Refuses. #1
 radio.refused | Refused
-radio.refusedOf | Refused (#1)
-radio.promised | Granted
-radio.promisedOf | Granted (#1)
-radio.why.soon | As soon as it is ready.
 radio.why.busy | Another one is on its way.
 radio.why.flag | What it needs stands at a lost flag.
 radio.why.off | Not on this server.

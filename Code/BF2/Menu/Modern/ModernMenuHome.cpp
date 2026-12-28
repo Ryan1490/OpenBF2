@@ -124,6 +124,7 @@ void Home::bind()
     m_menu.bind(model);
     m_spawn.bind(model);
     m_squad.bind(model);
+    m_spawn.without([this](const std::string& key) { return m_page == Page::Squad && m_squad.takes(key); });
     m_arsenal.bind(model);
     m_command.bind(model);
     model.Bind("tabbed", &m_tabbed);
@@ -775,6 +776,8 @@ bool Home::talkKey(int virtualKey)
         return m_command.number(virtualKey - '0');
     if (m_page == Page::Command)
         return m_command.pressed(virtualKey);
+    if (m_page == Page::Squad && !m_spawn.talks() && m_squad.pressed(virtualKey))
+        return true;
     const int to = comesIn(m_page) && m_page != Page::Arsenal && m_page != Page::Command && !m_spawn.talks() ? m_game.talkKey(virtualKey) : -1;
     if (to < 0)
         return false;

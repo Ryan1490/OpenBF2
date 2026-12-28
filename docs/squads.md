@@ -26,7 +26,8 @@ Two views, and a button for each: *My squad* and *All squads*. Whoever has no sq
   ([which ones](commander.md#the-enemies-on-it)), what falls out of the sky, and where the squad has been sent: a chip with the order, green from its leader and orange from the commander, and a line to it.
   In the list of all squads each has the colour of its men on the map.
 - **What a leader does**: names the next leader, removes somebody (a second press confirms it), invites, locks and opens the squad with the padlock beside its name,
-  and accepts or declines the order of the commander.
+  and accepts or declines the order of the commander. While he lives he has a column at the right for all that is between him and his commander: *What he asks for*, below. Whoever he picks in the list
+  takes the place of that column, and the cross gives it back; the map does not move for that.
 - **All squads**, one below the other as in the original game: number, name, padlock, how many are in it, the button to join, to ask or to leave, and below each the men that are in it once it
   is unfolded. Its men stand out on the map then. Whoever has no squad is at the end. A leader with room left has a button to invite beside each name.
 - **A bot who is invited comes at once**, also out of the squad of another bot, as `SquadManager::inviteToSquad` does it in retail. On a server of ours one who lies there or waits to come back
@@ -42,10 +43,38 @@ Two views, and a button for each: *My squad* and *All squads*. Whoever has no sq
 ## Orders
 
 A leader who lives has a row of orders below the map, for his whole squad or for the bots that he picks in the row above it, those of [the wheel](bot-commander.md) (`wheel.orders` in `contents.con`). Attack, cover, go and
-destroy wait for a press on the map, which takes the flag it is on; the others are about him or about where each of them stands, and go off at once. At the right he asks the commander for shells, a drone, a
-crate or a vehicle (`wheel.asks`), the same way. A press of **the right button** on the map puts away what he has in his hand; with an empty hand it opens a menu with all of that for the place that he is on
+destroy wait for a press on the map, which takes the flag it is on; the others are about him or about where each of them stands, and go off at once. A press of **the right button** on the map puts away what he has in his hand; with an empty hand it opens a menu with all of that for the place that he is on
 ([the same menu](commander.md#the-right-button) as that of a commander). The players of his squad get the order of the game itself, its bots what it does not know as well (`ordering::gives`, judged by the server like those
 of the wheel).
+
+## What he asks for
+
+`Menu/Modern/ModernMenuAsking.cpp`: the column of a leader. Nothing is used from here, whoever commands: they are requests.
+
+- **The order of his commander**: what, where, how far, since when; accept, decline, show it on the map.
+- **What he can ask for**, one line each, in the order of `squad.asks` of `contents.con` (`jam`, `land` and `ship` are what a mod has added of that kind). A press or the key of the line, then a press on the
+  map; a scan needs no place. The letters are those of the page of the commander (`command.key.*`), and the jammer has one of its own here (`command.key.jam`). A letter that also opens the line to write in is for
+  the request on this page, and the chat has its others.
+- **What has been said**: what he has asked for, what the commander has answered, and what his squad and his commander say by radio. *Show all* gives it the whole column.
+
+| The line says | When |
+|---|---|
+| ready, or which vehicles can fall | the commander has it now |
+| in 0:41, running, busy | as on the page of the commander |
+| destroyed, its flag is lost, nothing left | he cannot have it: the line cannot be pressed |
+| asked for 0:06 ago | he waits for an answer: 60 seconds, then it is forgotten |
+| granted, in 0:41 | it is his as soon as it is ready |
+| accepted, comes to Reactor Towers | it is on its way |
+| refused: the guns reload | and why, as far as anybody has said it |
+
+The server tells every leader how the assets of his side stand; no more than his commander knows, and nothing of the enemy. On a server of the original game he sees what his own copy knows: which installations stand.
+
+**Who answers.** A bot at the post: `answer` in `CommanderBrain.cpp`, at once, or when it is ready if that is soon. A player at the post: with the buttons of his page, or yes and no of [the radio](orders.md#the-radio).
+For shells, a drone, a crate and a vehicle that is the request of the original game, so it works with everybody, and what comes back is his voice (`artillery_accept`, `uav_deny` ...). A scan and what a mod adds the game
+has no request for: our server keeps those for him for a minute (`want` lines of `CommandLink.h`, `s_wants` in `CommandServer.cpp`), and his page has them among the others. With a commander who plays the original game
+those lines are not there. After 15 seconds the AI answers in his place, where it helps him at all, and never what he has already turned down.
+
+`Game/Orders/AskBook.h` keeps what has become of each request, without the engine: `Code/Tests/ask_book.cpp`.
 
 ## During the match
 

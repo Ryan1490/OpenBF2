@@ -134,6 +134,10 @@ std::deque<PlayerOrder> s_orders;
 std::deque<Pointed> s_points;
 std::set<int> s_kept;
 std::map<int, std::string> s_wishes[kTeams];        // by squad: the vehicle that its leader would like
+// docs/squads.md, "What he asks for". What squads want of a commander who is a player, as far as the game itself has no request for it. A bot has a list of his own.
+struct Want { int squad = 0, asset = 0; Vec3 at; double since = 0.0; };
+std::vector<Want> s_wants[kTeams];
+const double kWants = 60.0;                         // seconds: then nobody waits for it any more
 TeamState s_states[kTeams];
 
 ISquadManager* squads() { return static_cast<ISquadManager*>(squadManager); }
@@ -353,6 +357,12 @@ void enqueue(int player, const std::string& text, unsigned int block = kStateBlo
 
 int inTens(float metres) { return static_cast<int>(metres / 10.0f + 0.5f) * 10; }
 
+// The name of an asset between a client and the server.
+std::string calledIn(int asset)
+{
+    return asset < kAssets ? std::string(assetName(asset)) : asset < static_cast<int>(book().all().size()) ? book().all()[asset].id : std::string();
+}
+
 State stateFor(world::IPlayer* player)
 {
     State state;
@@ -411,8 +421,10 @@ State stateFor(world::IPlayer* player)
             posts[i].health = most[i] > 0.0f ? static_cast<int>(std::ceil(left[i] / most[i] * 100.0f)) : 0;
             state.posts.push_back(posts[i]);
         }
-    // A leader asks a bot at the post for them, and sees what is ready before he does.
-    if (commands || (leads && state.botCommands && s_serves))
+    // A leader asks for them, and sees what is ready before he does: what a mod has added, of a commander who can use it.
+    const std::map<int, Reader>::const_iterator chief = s_readers.find(commander);
+    const bool added = commands || commander < 0 || state.botCommands || (chief != s_readers.end() && chief->second.answers);
+    if (commands || leads)
     {
         for (int i = 0; i < kAssets; ++i)
         {
@@ -430,6 +442,8 @@ State stateFor(world::IPlayer* player)
         for (std::size_t i = 0; book().changes() && i < book().all().size(); ++i)
         {
             const AssetSheet& sheet = book().all()[i];
+            if (i >= static_cast<std::size_t>(kAssets) && !added)
+                break;
             AssetAnswer answer;
             desk()->assetOf(team, static_cast<int>(i), answer);
             if (std::string(answer.why) == "none")
@@ -456,6 +470,20 @@ State stateFor(world::IPlayer* player)
             one.vehicle = it->second;
             state.wishes.push_back(one);
         }
+        for (std::size_t i = 0; commands && i < s_wants[team - 1].size(); ++i)
+        {
+            const Want& want = s_wants[team - 1][i];
+            WantState one;
+            one.squad = want.squad;
+            one.what = calledIn(want.asset);
+            one.placed = want.asset != AssetScan;
+            one.x = static_cast<int>(std::floor(want.at.x + 0.5f));
+            one.z = static_cast<int>(std::floor(want.at.z + 0.5f));
+            state.wants.push_back(one);
+        }
+    }
+    if (commands || (leads && state.botCommands && s_serves))
+    {
         state.squads = all.squads;
         state.advice = all.advice;
         state.repairs = all.repairs;
@@ -997,12 +1025,22 @@ public:
                 refuse(player, orderName(one.kind), no);
             return no;
         }
+        if (good && one.kind == OrderDeny && player >= 0)
+            return deny(player, one);
+        if (good && one.kind == OrderAsk && player >= 0)
+        {
+            const char* const no = want(player, one);       // a commander who is a player has it on his page, whether or not there is an AI
+            if (no)
+                refuse(player, refusedName(one).c_str(), no);
+            if (no || !s_serves)
+                return no;
+        }
         if (!s_serves)
             return "nobody";                // it is the AI that listens
         const char* const why = !good ? "nonsense" : judge(player, team, one);
         if (why && player >= 0)
         {
-            refuse(player, orderName(one.kind), why);
+            refuse(player, refusedName(one).c_str(), why);
             world::IPlayer* const who = playerOf(player);
             if (who && std::strcmp(why, "rate") != 0 && s_orders.size() < 200)
             {
@@ -1030,9 +1068,24 @@ public:
 
     virtual void answered(int team, int squad, int asset)
     {
-        const int type = asset == AssetArtillery ? 0 : asset == AssetDrone ? 1 : asset == AssetVehicle ? 2 : asset == AssetCrate ? 3 : -1;
+        const int type = typeOf(asset);
         if (squadManager && isTeam(team) && squad > 0 && type >= 0)
             squads()->setIsAccepted(team, squad, false, static_cast<OrderType>(2), static_cast<SquadOrderType>(type), false);
+        forget(team, squad, asset);
+    }
+
+    virtual bool isWanted(int team, int squad, int asset)
+    {
+        if (!squadManager || !isTeam(team))
+            return false;
+        const int type = typeOf(asset);
+        ISquadInfo* const info = type >= 0 ? squads()->getSquadInfo(team, squad) : 0;
+        if (type >= 0)
+            return info && info->getIsAccepted(static_cast<SquadOrderType>(type), static_cast<OrderType>(2));
+        for (const Want& one : s_wants[team - 1])
+            if (one.squad == squad && one.asset == asset)
+                return true;
+        return false;
     }
 
     virtual int squadOf(int player)
@@ -1057,6 +1110,99 @@ public:
     }
 
 private:
+    static int typeOf(int asset) { return asset == AssetArtillery ? 0 : asset == AssetDrone ? 1 : asset == AssetVehicle ? 2 : asset == AssetCrate ? 3 : -1; }        // of the request of the game
+
+    static void forget(int team, int squad, int asset)
+    {
+        if (!isTeam(team))
+            return;
+        std::vector<Want>& all = s_wants[team - 1];
+        all.erase(std::remove_if(all.begin(), all.end(), [squad, asset](const Want& one) { return one.squad == squad && one.asset == asset; }), all.end());
+    }
+
+    // To the leader of a squad, if he is a player: what has become of what he has asked for.
+    void tellLeader(int team, int squad, int asset, const char* why)
+    {
+        world::IPlayer* const leader = playerOf(squads()->getSquadLeader(team, squad));
+        if (isPlayer(leader))
+            refuse(leader->getId(), calledIn(asset).c_str(), why);
+    }
+
+    // docs/squads.md, "What he asks for". Of a commander who is a player, and for what the game itself has no request. 0: it is kept, or somebody else's to answer.
+    const char* want(int player, const Order& order)
+    {
+        world::IPlayer* const who = playerOf(player);
+        const int team = isPlayer(who) ? who->getTeam() : 0, his = isTeam(team) ? who->getSquadId() : 0;
+        if (his <= 0 || !who->getIsSquadLeader() || !squadManager)
+            return "rank";
+        const int commander = squads()->getCommander(team), asset = order.own.empty() ? order.asset : book().indexOf(order.own);
+        if (asset < 0)
+            return "none";
+        if (commander < 0)
+            return "post";
+        if (!isPlayer(playerOf(commander)) || typeOf(asset) >= 0)
+            return 0;
+        const std::map<int, Reader>::const_iterator reads = s_readers.find(commander);
+        if (reads == s_readers.end() || !reads->second.answers)
+            return "old";
+        if (asset != AssetScan && (!order.hasPlace || !isInside(Vec3{ order.x, order.y, order.z })))
+            return "place";
+        if (!s_serves && !s_readers[player].allowance.spend(now()))
+            return "rate";
+        AssetAnswer answer;
+        assetOf(team, asset, answer);
+        for (const char* const never : { "none", "destroyed", "flag", "empty", "few" })
+            if (std::strcmp(answer.why, never) == 0)
+                return never;
+        forget(team, his, asset);
+        Want one;
+        one.squad = his;
+        one.asset = asset;
+        one.at = Vec3{ order.x, order.y, order.z };
+        one.since = now();
+        s_wants[team - 1].push_back(one);
+        return 0;
+    }
+
+    // The commander says no.
+    const char* deny(int player, const Order& order)
+    {
+        world::IPlayer* const who = playerOf(player);
+        const int team = isPlayer(who) ? who->getTeam() : 0, asset = order.own.empty() ? order.asset : book().indexOf(order.own);
+        if (!isTeam(team) || !squadManager || squads()->getCommander(team) != player)
+            return "rank";
+        for (const Want& one : s_wants[team - 1])
+            if (one.squad == order.who && one.asset == asset)
+            {
+                tellLeader(team, order.who, asset, "chief");
+                forget(team, order.who, asset);
+                return 0;
+            }
+        return "nobody";
+    }
+
+    // He has used it: whoever has asked for one there has it now.
+    void grants(int team, int asset, const Vec3& at)
+    {
+        const int type = typeOf(asset);
+        for (int squad = 1; type >= 0 && squad <= 9; ++squad)
+        {
+            ISquadInfo* const info = squads()->getSquadInfo(team, squad);
+            const SquadOrder* const asked = info && info->getIsAccepted(static_cast<SquadOrderType>(type), static_cast<OrderType>(2)) ? info->getRequest(static_cast<SquadOrderType>(type)) : 0;
+            if (!asked || std::hypot(asked->points[0].x - at.x, asked->points[0].z - at.z) >= 60.0f)
+                continue;
+            answered(team, squad, asset);
+            tellLeader(team, squad, asset, "comes");
+        }
+        const std::vector<Want> all = s_wants[team - 1];
+        for (const Want& one : all)
+            if (one.asset == asset && (asset == AssetScan || std::hypot(one.at.x - at.x, one.at.z - at.z) < 60.0f))
+            {
+                forget(team, one.squad, asset);
+                tellLeader(team, one.squad, asset, "comes");
+            }
+    }
+
     // A commander wants to use one, from our page.
     const char* ask(int player, const Order& order)
     {
@@ -1102,13 +1248,8 @@ private:
         }
         s_sides[team - 1].gesture = now();
         const char* const no = useAsset(team, asset, at, order.notches, order.follows, order.heading, order.way, order.pick);
-        for (int squad = 1; !no && asset == AssetVehicle && squad <= 9; ++squad)      // who has asked for one there has it now
-        {
-            ISquadInfo* const info = squads()->getSquadInfo(team, squad);
-            const SquadOrder* const asked = info && info->getIsAccepted(static_cast<SquadOrderType>(2), static_cast<OrderType>(2)) ? info->getRequest(static_cast<SquadOrderType>(2)) : 0;
-            if (asked && std::hypot(asked->points[0].x - at.x, asked->points[0].z - at.z) < 60.0f)
-                answered(team, squad, asset);
-        }
+        if (!no)
+            grants(team, asset, at);
         return no;
     }
 
@@ -1289,12 +1430,14 @@ void follow()
         if (time < s_followed || time - s_followed > 0.5)
             s_readers.clear();              // another level: a client forgets when it leaves one, and everybody hears the first word again
     }
+    for (std::vector<Want>& all : s_wants)
+        all.erase(std::remove_if(all.begin(), all.end(), [time](const Want& one) { return time - one.since > kWants || time < one.since; }), all.end());
     if (!s_anew && bookIsStale())           // a rule of the match has been changed under way
         readAgainAssets();
     if (s_anew)
     {
         for (int i = 0; i < kTeams; ++i)
-            s_wishes[i].clear();
+            s_wishes[i].clear(), s_wants[i].clear();
         s_names.clear();
         bookOfLevel();                      // docs/command-assets.md
         for (const AssetSheet& one : book().all())
