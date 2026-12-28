@@ -97,7 +97,7 @@ float LeftByHoles(float3 world, float billow, out float glow)
 		float  away = length(from - along * part);
 		float  bright = floor(0.5 * SmokeHoleB[i].w), open = SmokeHoleB[i].w - 2.0 * bright;
 		left *= 1.0 - open * (1.0 - smoothstep(0.6 * SmokeHoleA[i].w, SmokeHoleA[i].w, away + 0.25 * billow));
-		glow += 0.125 * bright * saturate(1.0 - 0.7 * away) * saturate(1.0 - 0.7 * away);
+		glow += 0.125 * bright * saturate(1.0 - 1.4 * away) * saturate(1.0 - 1.4 * away);
 	}
 	return left;
 }
@@ -207,7 +207,7 @@ float4 MarchPixel(ScreenVertex input) : COLOR0
 			[branch] if (thick > 0.004)
 			{
 				float taken = 1.0 - exp(-thick * loss * metres);
-				light += left * taken * (LightAt(world, cell, texel.r, billow, thick, sun, loss) + glow * float3(2.6, 1.3, 0.45));
+				light += left * taken * (LightAt(world, cell, texel.r, billow, thick, sun, loss) + min(glow, 1.0) * float3(1.2, 0.55, 0.18));
 				haze += left * taken * at * slant;
 				left *= 1.0 - taken;
 			}
@@ -277,7 +277,7 @@ float4 SlicePixel(ScreenVertex input) : COLOR0
 	float3 billow = Billow(world);
 	float  glow, thick = ThickAt(world, over, texel.g, billow.x, glow), taken = 1.0 - exp(-thick * loss * SmokeSlices.x * slant);
 	clip(taken - 0.002);
-	float3 light = LightAt(world, cell, texel.r, billow, thick, SunAlong(input.way, slant), loss) * SmokeColour.rgb + glow * float3(2.6, 1.3, 0.45);
+	float3 light = LightAt(world, cell, texel.r, billow, thick, SunAlong(input.way, slant), loss) * SmokeColour.rgb + min(glow, 1.0) * float3(1.2, 0.55, 0.18);
 	return float4(lerp(FogColor.rgb, light, AirClarity(at * slant)) * taken, 1.0 - taken);
 }
 
