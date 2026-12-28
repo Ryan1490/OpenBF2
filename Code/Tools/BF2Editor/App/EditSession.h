@@ -977,7 +977,7 @@ public:
     // Folder's search), reported; with `move`, moved into Roads/Unused - never deleted.
     bool cleanRoadFolder(bool move, std::string& result);
     // The bots' navigation mesh (App/EditSessionNavmesh.cpp, App/LevelNavmesh.h; EditorNavmesh.*, docs/editor-console.md):
-    // made from the level, changed by hand with undoable edits, saved as the level's AI/Navmesh.ai and AI/Navmesh.bin - also
+    // made from the level, changed by hand with undoable edits, saved as the level's AI/Navmesh.ai and AIPathFinding/Navmesh.bin - also
     // beside the archives of a packed level, whose objects cannot be saved.
     void openNavmesh();
     LevelNavmesh& navmesh() { return *m_navmesh; }

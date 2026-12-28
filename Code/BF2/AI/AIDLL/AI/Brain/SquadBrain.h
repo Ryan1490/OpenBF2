@@ -15,6 +15,7 @@
 //
 // Under squadSystem Legacy every soldier is a squad of one.
 
+#include "CrossingRules.h"
 #include "BrainWorld.h"
 
 namespace dice {
@@ -36,6 +37,9 @@ struct SquadPlan
     float radius = 10.0f;
     std::vector<Vec3> route;                // from the squad to the objective
     float length = 0.0f;
+    Swim swim;                              // of the whole way there, also while it ends on the shore
+    float whole = 0.0f;                     // metres of that
+    Vec3 lands = {0.0f, 0.0f, 0.0f};        // where they come out of the water
     Vec3 forward = {1.0f, 0.0f, 0.0f};      // the way the squad looks without a contact
     std::vector<Contact> threats;           // of the squad, the most pressing first
     int members = 0;

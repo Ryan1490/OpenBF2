@@ -3022,6 +3022,13 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   with the reason when the boat was refused, and one when a bot leaves a boat.
 - **Compatibility** Server side, no network change. Test `Code/Tests/water_rules.cpp`.
 
+### Aircraft sent to a ship
+
+- **Retail** `SquadMember::moveToGoalPos` sends an aircraft to the height of the terrain there plus 70 m, a helicopter plus 20 m. Over a ship that is the
+  bottom of the sea: a helicopter on its way to a carrier flies into its side.
+- **Change** Where the water stands higher than the ground it counts from the water, or from the place of the order when that is higher, as the deck is.
+- **Compatibility** Server side, no network change. Nothing changes over land.
+
 ### Drivers wait for passengers
 
 - **Retail** A bot that takes the driver's seat leaves at once, also when its squad is a few metres behind. BF2142 has
@@ -4117,3 +4124,11 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Source:** `Code/BF2/Core/ScriptText.h`, `Code/BF2/Game/GeneralSettings.cpp`, `Code/BF2/Game/LocalProfileManagerSelection.cpp`,
   `Code/BF2/Game/MapList.cpp`, `Code/BF2/Game/GameServer/BanList.cpp`, `Code/BF2/Game/GameServer/GameServer.cpp`; `Code/Tests/script_text.cpp`,
   `Code/Tests/general_settings_runtime.cpp`
+
+## The radar of an empty vehicle stays on the map
+
+- **Retail:** A vehicle with a radar comes into the list of the map when a soldier gets into the seat that has it (`Soldier::enterVehicle`, `BF2.exe` `0x5ACADE`), and goes out of it when somebody gets out by that same
+  seat (`0x5AB4E4`). Whoever dies in there, or has changed seats before, leaves it in the list: its circle and its beam stay on the map of his side, and go on marking whom they pass, with nobody in the vehicle.
+- **OpenBF2:** `Bf2MenuMapNode` neither draws nor asks the radar of a vehicle without anybody in it; it is there again as soon as somebody sits in it.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Menu/Bf2MenuMapNode.cpp` (`radarServed`)

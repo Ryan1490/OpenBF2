@@ -75,6 +75,8 @@ rem Who looks through a man of his squad or of his side. shoulder: a small camer
 rem is seen, from over his shoulder. For the first: which shoulder, metres outwards from its joint, above it and before it, and degrees that it is turned to the middle
 pageBuilder.setValue camera.mate shoulder
 pageBuilder.setValue camera.mate.side left
+rem in a vehicle: eyes, as he sees it himself, or roof, a camera above his seat
+pageBuilder.setValue camera.mate.ride eyes
 pageBuilder.setValue camera.mate.aside 0.02
 pageBuilder.limitValue camera.mate.aside -0.3 0.4
 pageBuilder.setValue camera.mate.up 0.13
@@ -145,6 +147,7 @@ rem What is drawn as a rail, and what has two ways that both have a name instead
 pageBuilder.setList options.rails shadows.farRange shadows.nearRange shadows.soldierRange image.detailDistance video.viewDistance pointer.speed feet.aimSpeed sound.spotted
 pageBuilder.addToList options.rails sound.spottedRepeat
 pageBuilder.addToList options.rails sound.camera
+pageBuilder.addToList options.rails sound.wait
 pageBuilder.addToList options.rails view.shake
 pageBuilder.addToList options.rails view.blur
 pageBuilder.addToList options.rails view.ringing
@@ -276,7 +279,8 @@ pageBuilder.addToList map.heavy mg
 pageBuilder.allowInList map.heavy jeep boat
 
 rem What one can turn on and off below "Display", and for a commander: his own, what stands at the flags, the ground
-pageBuilder.setList map.choices people poles names reach air ways vehicles light later
+pageBuilder.setList map.choices people poles names reach air ways feed vehicles light
+pageBuilder.addToList map.choices later
 pageBuilder.addToList map.choices assets
 pageBuilder.addToList map.choices guns
 pageBuilder.addToList map.choices hatching
@@ -295,10 +299,13 @@ pageBuilder.setList squads.colours side
 pageBuilder.setValue map.ally #418de3
 pageBuilder.setValue map.own #72e358
 pageBuilder.setValue map.enemy #ff2a2a
-pageBuilder.setValue map.empty #ffffff
+pageBuilder.setValue map.empty #b9c0c9
+pageBuilder.setValue map.commander #ffffff
+pageBuilder.setValue map.landmark #ffffff
 pageBuilder.setValue map.asks #ffd23d
 rem a mod can give each squad a colour of its own, 1 to 9, in the lists and on the maps: pageBuilder.setList squads.colours #5ab4ff #ffb84d #c08cff ...
 pageBuilder.setList chief.choices names stock orders ways soldiers rides enemies cross reach
+pageBuilder.addToList chief.choices feed
 pageBuilder.setList chief.atPlaces vehicles light later assets guns
 pageBuilder.setList chief.ground hatching grid inset
 rem The three buttons above them: only what counts, as usual, everything. 0: off, 1: on, 2: when one is close
@@ -314,6 +321,7 @@ pageBuilder.setValue map.guns.levels 011
 pageBuilder.setValue map.grid.levels 001
 pageBuilder.setValue map.air.levels 111
 pageBuilder.setValue map.ways.levels 001
+pageBuilder.setValue map.feed.levels 011
 pageBuilder.setValue chief.names.levels 111
 pageBuilder.setValue chief.stock.levels 001
 pageBuilder.setValue chief.orders.levels 111
@@ -329,6 +337,12 @@ pageBuilder.setValue map.stockFrom 860
 pageBuilder.setValue map.standsFrom 1950
 rem How much of the page a metre has from which on there is room for every soldier
 pageBuilder.setValue map.closeFrom 1
+rem The lines in the corner of the map: how many of who has killed whom, how many of the radio, and how long each stays, in seconds
+pageBuilder.setValue feed.kills 4
+pageBuilder.setValue feed.radio 2
+pageBuilder.setValue feed.seconds 7
+rem How far from the mark of a soldier or of a vehicle a press still means it, in dp
+pageBuilder.setValue map.pressWithin 18
 rem Sizes of card.rml that the names are kept clear of: half a flag, half the chosen one, a thing below a name, the words about a flag
 pageBuilder.setValue map.flagSize 15
 pageBuilder.setValue map.chosenSize 20

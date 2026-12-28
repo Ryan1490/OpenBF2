@@ -42,7 +42,7 @@ FRENCH = {
     'squads.nameAgain': 'Un chef peut nommer le suivant, pas plus souvent que toutes les tant de secondes',
     'squads.idleLeader': "L'escouade peut remplacer un chef qui n'a rien fait pendant tant de secondes",
     'squads.spawnAfter': "Personne n'apparaît sur un chef nommé depuis moins de tant de secondes",
-    'squads.cameras': "La caméra d'un coéquipier, pour qui attend de revenir et pour un chef",
+    'squads.cameras': "La caméra d'un coéquipier, pour qui attend de revenir et pour un chef ; 2 : pour toute l'escouade, même en vie",
     'squads.records': 'Un chef lit ce que chacun a fait dans la manche, un commandant tout son camp',
     'squads.marks': "Un membre montre quelque chose avec une touche ; son escouade, bots compris, le sait pendant tant de secondes",
     'feel.shake': "La vue tremble selon les composants d'une arme, d'un projectile ou d'un véhicule, et de celui qui le ressent : `CameraShakeComp`, `VehicleShakeComp`, `CameraResponseComp`",

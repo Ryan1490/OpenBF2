@@ -519,7 +519,7 @@ bool shoulderOf(int id, float step, View& view, Point& moved)
 {
     moved = Point{ 0.0f, 0.0f, 0.0f };
     world::IPlayer* const mate = id >= 0 && world::playerManager ? world::playerManager->getPlayerFromId(id) : 0;
-    if (mate && !mate->getIsAlive() && s.mate == id && (s.aims == id || s.clipOf == id) && !s.helmet && !s.rides && (s.gone += step) < kMourns)
+    if (mate && !mate->getIsAlive() && s.mate == id && (s.aims == id || s.clipOf == id || s.rider == id) && !s.helmet && !s.rides && (s.gone += step) < kMourns)
     {
         view = s.now;                       // he has just died: his place is looked at a little longer
         s.worn = true;
@@ -536,6 +536,7 @@ bool shoulderOf(int id, float step, View& view, Point& moved)
     if (body->getTemplate() && body->getTemplate()->getClassID() == world::CID_SoldierTemplate)
     {
         world::Soldier* const soldier = static_cast<world::Soldier*>(body);
+        s.rider = -1;
         const Vec3 stands = body->getAbsolutePosition(), seen = soldier->getSkeletonRayTestPoint(world::Soldier::SkeletonRayTestPointHead);
         Point head = { seen.x - stands.x, seen.y - stands.y, seen.z - stands.z };
         if (!(head.x * head.x + head.y * head.y + head.z * head.z < 6.0f))              // not drawn yet
@@ -564,7 +565,9 @@ bool shoulderOf(int id, float step, View& view, Point& moved)
         }
         return true;
     }
-    // On the roof over his seat, and it looks where he does: with the turret, or through the window of his cabin.
+    // Through his eyes, or on the roof over his seat ("roof"), where the blades of a helicopter are in the picture; it looks where he does: with the turret, or through the window
+    // of his cabin.
+    const bool roof = pages::contents().word("camera.mate.ride") == "roof";
     world::IObject* const whole = world::getRootParent(body);
     const float* const hull = whole->getAbsoluteTransformation().m;
     const float* const seat = camera ? camera->getAbsoluteTransformation().m : hull;
@@ -573,7 +576,7 @@ bool shoulderOf(int id, float step, View& view, Point& moved)
     {
         s.hull = whole->getObjectId();
         s.rider = id;
-        s.roof = roofOf(*whole, eyes.at, up);
+        s.roof = roof ? roofOf(*whole, eyes.at, up) : 0.0f;
         if (std::getenv("OPENBF2_MENU_TRACE"))
             std::printf("SpawnCamera: on a %s, %.2f m over his eyes\n", whole->getTemplate() ? whole->getTemplate()->getName().c_str() : "?", s.roof), std::fflush(stdout);
     }

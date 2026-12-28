@@ -33,6 +33,7 @@ const Number kNumbers[] = {
     { "duration",   &AssetSheet::duration,   1, 600,  kSees | kMen | kShip },
     { "radius",     &AssetSheet::radius,     0, 2000, kFalls | kFlies | kMen | kShip },
     { "follow",     &AssetSheet::follow,     0.1f, 20, kFlies },
+    { "pace",       &AssetSheet::pace,       10, 400, kLooks },
     { "burn",       &AssetSheet::burn,       0, 1000, of(KindJam) },
     { "top",        &AssetSheet::top,        10, 5000, of(KindJam) },
     { "shells",     &AssetSheet::shells,     1, 60,   kFalls },
@@ -368,7 +369,7 @@ void AssetBook::say(const std::string& owner, const std::vector<std::string>& wo
 const std::vector<std::string>& AssetBook::lines()
 {
     static const std::vector<std::string> all = { "enabled", "name", "hint", "icon", "post", "from", "group", "team", "order", "minPlayers", "reloadTime", "first", "charges", "choice", "range",
-        "noChoice", "start", "radius", "duration", "follow", "path", "speed", "mode", "targets", "share", "measure", "radar", "effect", "burn", "top", "projectile", "shells", "rhythm", "delay",
+        "noChoice", "start", "radius", "duration", "follow", "path", "speed", "pace", "mode", "targets", "share", "measure", "radar", "effect", "burn", "top", "projectile", "shells", "rhythm", "delay",
         "angle", "height", "safe", "object", "count", "life", "who", "places", "clear", "glide", "orbit", "gun", "noGun", "gunner", "health", "body", "look", "lookColor", "lookFrames" };
     return all;
 }

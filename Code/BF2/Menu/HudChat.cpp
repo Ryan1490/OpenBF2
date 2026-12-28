@@ -174,6 +174,9 @@ void HudChat::addKillMessage(std::wstring text, world::IPlayer* player, int team
 // BF2.exe 0x0079ECC0
 void HudChat::addRankMessage(std::wstring text, world::IPlayer* player, int, int alternate)
 {
+#if defined(_WIN32)
+    modern::spawning::radioed(text, player);                    // [CHOSEN, not recovered] docs/kits.md
+#endif
     const int kind = alternate ? 7 : 1;
     const int capacity = m_capacity[kind];
     m_remaining[kind] = m_duration[kind];

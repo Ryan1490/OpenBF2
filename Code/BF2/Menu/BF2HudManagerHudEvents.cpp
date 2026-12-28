@@ -20,6 +20,7 @@
 #include "HudScoreboard.h"
 #include "HudSquad.h"
 #include "HudVehicleInformation.h"
+#include "Modern/ModernMenuRadio.h"
 #include "../Core/EventManager.h"
 #include "../Core/LoadStat.h"
 #include "../Core/StringUtil.h"
@@ -335,6 +336,12 @@ void BF2HudManager::handleHudEvent(unsigned int id, EventNode*, void* data)
                 if (m_field100) m_field100->removeQuestions(2, -1, true, 0.0f);
             } else if (m_field100) m_field100->addQuestion(2, 1, true);
         }
+        return;
+    case 25:                                    // [CHOSEN, not recovered] docs/orders.md. The answer of a leader, whom only the radio told of
+#if defined(_WIN32)
+        if (data && local && local->getIsCommander() && (eventValue<int>(data, 8) == 2 || eventValue<int>(data, 8) == 3))
+            modern::radio::answered(eventValue<int>(data), eventValue<int>(data, 8) == 2);
+#endif
         return;
     case 27: {
         const int squad = eventValue<int>(data);

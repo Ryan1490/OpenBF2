@@ -8,6 +8,7 @@
 #include "ModernMenuHeard.h"
 #include "ModernMenuOrdering.h"
 #include "ModernMenuPlayer.h"
+#include "ModernMenuRadio.h"
 #include "ModernMenuSquads.h"
 
 #include "../BF2HudManager.h"
@@ -30,6 +31,7 @@
 #include "../../Game/Kits/KitEngine.h"
 #include "../../Game/Kits/SpawnCamera.h"
 #include "../../Game/Main/ViewNow.h"
+#include "../../Game/Objects/GameLogicComp/IArmorGLComp.h"
 #include "../../Game/Objects/GameLogicComp/AbilityRadar.h"
 #include "../../Game/Objects/GameLogicComp/AbilityRadarPolicy.h"
 #include "../../Game/Objects/GameLogicComp/IAbilityGLComp.h"
@@ -80,6 +82,9 @@ const int kAssetOfLink[5] = { command::AssetArtillery, command::AssetDrone, comm
 struct State
 {
     int page = 0;
+    int    holds = -1;                              // CommandAsset::number of what he sets or aims with
+    bool   broken = false;                          // cameraBroken
+    double goesAt = -10.0, fliesAt = -1.0;          // when the server has last told how the drone looks, and since when the game has it in the air; below 0: it is not
     std::vector<meme::MapSeen> seen;                // the enemies that are known, looked for with every picture while a page with a map is there
     bool jams = false;                              // the enemy jams something of his, and that is heard
     std::vector<meme::MapFall> falls;               // and what falls out of the sky for his side
@@ -192,8 +197,13 @@ void fillSquads(modernmenu::CommandScreen& now_, world::IPlayer& player, const m
             from = there ? member->getVehicle() : 0;
         }
         one.duty = squading::duty(info->getCommanderOrders(), from, card);
+        world::IPlayer* const leads = world::playerManager->getPlayerFromId(leader);
+        if (one.duty.kind && leads && !leads->getIsAIPlayer() && leads != &player)
+            one.answer = 1;
         if (!one.duty.kind)
             one.duty = squading::duty(info->getSquadOrders(), from, card);
+        if (!one.answer && one.duty.kind && radio::agreed(number))
+            one.answer = 2;
         for (const command::SquadState& state : told.squads)
             if (state.squad == number && state.job != command::JobNone)
             {
@@ -492,6 +502,49 @@ std::string pictureOf(int kind, const spawning::Help& help)
 
 } // anonymous namespace
 
+// With OPENBF2_MENU_TRACE, where the server runs on this computer: a mark whose picture is not that of what stands there.
+static void checkMarks(const std::vector<modernmenu::CardPerson>& all, const spawning::Help& help)
+{
+    static const bool s_tells = std::getenv("OPENBF2_MENU_TRACE") != 0;
+    static std::map<std::string, double> s_said;
+    world::IPlayer* const me = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
+    if (!s_tells || !me || !gameLogic || !gameLogic->isServer())
+        return;
+    for (const modernmenu::CardPerson& one : all)
+    {
+        double nearest = 25.0;
+        std::string there = "nobody", picture;
+        for (world::IPlayer* const player : world::playerManager->getPlayers())
+        {
+            world::IObject* const seat = player && player->getTeam() != me->getTeam() && player->getIsAlive() ? player->getVehicle() : 0;
+            world::IObject* const root = seat ? world::getRootParent(seat) : 0;
+            if (!root)
+                continue;
+            const double away = std::hypot(root->getAbsolutePosition().x - one.x, root->getAbsolutePosition().z - one.z);
+            if (away >= nearest)
+                continue;
+            nearest = away;
+            picture.clear();
+            const bool foot = seat == player->getDefaultVehicle() && root == seat;
+            there = foot ? "a soldier" : root->getTemplate()->getName();
+            if (!foot)
+                spawning::vehicleCalled(root->getTemplate()->getName(), help, picture);
+        }
+        const bool rides = one.kind == modernmenu::CardPerson::EnemyRide;
+        static std::set<std::string> s_pairs;   // each once: the reader sees whether a jet has been drawn as a jet
+        if (there != "nobody" && rides && nearest < 6.0 && one.icon != picture && s_pairs.insert(one.icon + there).second)
+            std::fprintf(stderr, "Map marks: %s stands for %s, whose own is %s\n", one.icon.empty() ? "nothing" : one.icon.c_str(), there.c_str(), picture.empty() ? "nothing" : picture.c_str());
+        if (there != "nobody" && rides == !picture.empty())
+            continue;
+        double& said = s_said[one.key + there];
+        if (now() - said < 5.0 && now() >= said)
+            continue;
+        said = now();
+        std::fprintf(stderr, "Map marks: %s is a %s (%s) at %.0f/%.0f, and there is %s, %.0f m away\n", one.key.c_str(), rides ? "vehicle" : "soldier", one.icon.c_str(), one.x, one.z,
+                     there.c_str(), there == "nobody" ? 0.0 : nearest);
+    }
+}
+
 // Whom the map of the game shows him now of the other side: on every page with a map.
 std::vector<modernmenu::CardPerson> enemies(const spawning::Help& help)
 {
@@ -502,7 +555,7 @@ std::vector<modernmenu::CardPerson> enemies(const spawning::Help& help)
         world::IObject* const root = seen.object ? world::getRootParent(seen.object) : 0;
         one.key = root ? "e" + std::to_string(root->getObjectId()) : nobody();
         const world::IObjectTemplate* const made = root ? root->getTemplate() : 0;
-        if (made && made->getClassID() != world::CID_SoldierTemplate)
+        if (made && made->getClassID() != world::CID_SoldierTemplate && made->getClassID() != world::CID_LadderContainerTemplate)       // he climbs: that is no vehicle
         {
             one.kind = modernmenu::CardPerson::EnemyRide;
             one.name = spawning::vehicleCalled(made->getName(), help, one.icon);
@@ -533,6 +586,7 @@ std::vector<modernmenu::CardPerson> enemies(const spawning::Help& help)
             one.kind = modernmenu::CardPerson::EnemyRide;
         all.push_back(one);
     }
+    checkMarks(all, help);
     return all;
 }
 
@@ -555,6 +609,9 @@ bool beamAt(int zone, double& degrees)
     degrees = at;
     return true;
 }
+
+bool swingAt(int zone, double& degrees) { return zone > 0 && contacts::swing(zone, degrees); }
+bool pulseAt(int zone, double& way, double& rest) { return zone > 0 && contacts::pulse(zone, way, rest); }
 
 bool scanLine(double& x)
 {
@@ -718,7 +775,7 @@ void airNow(std::vector<modernmenu::CardRing>& rings)
         ring.turn = zone.heading;
         ring.squad = zone.squad;
         ring.seconds = zone.left > 0 ? command::secondsLeft(zone.left) : 0;
-        ring.key = std::to_string(zone.id);
+        ring.key = !zone.other && zone.id == command::kDroneZone ? "own" : std::to_string(zone.id);
         ring.zone = !zone.other && zone.effect == "look" ? zone.id : 0;
         for (const command::route::Place& place : zone.way)
             ring.way.push_back(std::make_pair(place.x, place.z));
@@ -755,7 +812,12 @@ void airNow(std::vector<modernmenu::CardRing>& rings)
     vehicleRadars(rings);
     Vec3 drone = { 0.0f, 0.0f, 0.0f };
     float metres = 0.0f, left = 0.0f;
-    if (!goes && hudManager->droneNow(drone, metres, left))
+    // The game tells of its drone as well, a little earlier and a little longer than the server says how it looks: one circle after the other would come and go there.
+    const bool flies = hudManager->droneNow(drone, metres, left);
+    const double time = now();
+    s.goesAt = goes ? time : s.goesAt;
+    s.fliesAt = !flies ? -1.0 : s.fliesAt < 0.0 || s.fliesAt > time ? time : s.fliesAt;
+    if (!goes && flies && (time - s.goesAt > 3.0 || time < s.goesAt) && (!told.speaks || time - s.fliesAt > 0.4))
     {
         modernmenu::CardRing ring;
         ring.x = drone.x;
@@ -901,11 +963,32 @@ bool ship(bool on)
     return now_.on;
 }
 
+// How much the camera of a man suffers with him, 0 to 1: from half of his life on, in fits that come the more often the worse it is with him; more when he lies there, and when
+// he is killed it breaks. In a vehicle it is the life of that.
+static float wornNow(int mate, bool& broken)
+{
+    world::IPlayer* const man = mate >= 0 && world::playerManager ? world::playerManager->getPlayerFromId(mate) : 0;
+    broken = man && !man->getIsAlive();
+    if (!man || broken)
+        return broken ? 1.0f : 0.0f;
+    world::IObject* const body = man->getVehicle() ? world::getRootParent(man->getVehicle()) : 0;
+    world::IArmorGLComp* const armour = body ? static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(body)) : 0;
+    const float life = armour && armour->getMaxHitPoints() > 0.0f ? armour->getHitPoints() / armour->getMaxHitPoints() : 1.0f;
+    const float much = man->getIsManDown() ? 0.75f : (std::max)(0.0f, (std::min)(1.0f, (0.5f - life) / 0.5f));
+    if (much <= 0.0f)
+        return 0.0f;
+    const double time = now(), wave = 0.5 + 0.5 * std::sin(time * 2.3) * std::sin(time * 0.9 + 1.7) + 0.12 * std::sin(time * 11.0);
+    return much * (wave > 0.95 - 0.55 * much ? 0.9f : 0.3f);
+}
+
+bool cameraBroken() { return s.broken; }
+
 // How much of it a player wants is his own; what a damaged dish does to the picture is not, and is the same for everybody.
 Backdrop feedNow()
 {
     Backdrop back;
     const int mate = spawncamera::mate();
+    s.broken = false;
     if (!s.sky && !s.ship && mate < 0)
         return back;
     static const int s_strength = graphics::settingNamed("camera.look"), s_filter = graphics::settingNamed("camera.filter");
@@ -947,6 +1030,13 @@ Backdrop feedNow()
     {
         feed.torn = torn;
         feed.grain = (std::max)(feed.grain, torn < 1.0f ? 0.12f : 0.22f);
+    }
+    if (const float worn = !s.sky ? wornNow(mate, s.broken) : 0.0f)
+    {
+        feed.torn = (std::max)(feed.torn, worn);
+        feed.fringe += 0.010f * worn;
+        feed.grain = (std::max)(feed.grain, 0.10f + 0.40f * worn);
+        feed.grey = (std::max)(feed.grey, worn);
     }
     if (command::state().jam.camera)            // docs/command-assets.md: he looks at a place that the enemy jams, or through somebody who stands in one
     {
@@ -1014,25 +1104,34 @@ static void hearJam(bool now_)
 
 // While he looks at his page and moves the pointer the bots leave him what he has (docs/bot-commander.md, "Beside a player at the post"): the server hears of what he does, and
 // of a look it would hear nothing.
-static void lookedAt()
+static void lookedAt(bool moves)
 {
     static double s_told = 0.0;
+    static int s_held = 0;
     const double time = now();
-    if (time - s_told < 8.0 && time >= s_told)
+    const int held = s.holds < 0 ? 0 : 1 + static_cast<int>(s.holds < 5 ? kAssetOfLink[s.holds] : s.holds);
+    if (held == s_held && time >= s_told && time - s_told < (held ? 5.0 : 8.0))
+        return;
+    if (!self() || !self()->getIsCommander() || !command::state().speaks || (held == s_held && !held && !moves))
         return;
     s_told = time;
+    s_held = held;
     command::Order order;
     order.kind = command::OrderHere;
+    order.number = held;
     command::send(order);
 }
 
+void holds(int number) { s.holds = number; }
+
 void frame(bool there, bool maps, bool moves)
 {
-    if (there && moves)
-        lookedAt();
+    if (!there)
+        s.holds = -1;
+    lookedAt(there && moves);
     const command::JamState& jam = command::state().jam;
     world::IPlayer* const listens = self();
-    hearJam((jam.map || jam.lock || jam.camera) && listens && listens->getIsAlive());
+    hearJam(((jam.map || jam.lock || jam.camera) && listens && listens->getIsAlive()) || s.broken);
     if (!there && s.sky)
         sky(false, 0.0, 0.0, 0.0, 0.0);
     if (!there && s.ship)
@@ -1177,6 +1276,7 @@ bool order(const std::vector<int>& squads, int deed, double x, double z)
         if (!ordering::gives(aim, what, -1, squad))
             continue;
         sent = true;
+        radio::sent(squad);
         plan::thenNothing(squad);
     }
     return sent;
@@ -1294,6 +1394,83 @@ void mark(const std::string& what, double x, double z)
             if (target)
                 game->radioMessage(TCTeam, game->getSpottedMessage(target), player, 0, true, false);
         }
+}
+
+// Nothing is above him: from the sky he is seen.
+static bool inTheOpen(world::IObject& root)
+{
+    const Vec3 at = root.getAbsolutePosition(), from = { at.x, at.y + 120.0f, at.z }, down = { 0.0f, -114.0f, 0.0f };
+    world::IObject* object = 0;
+    Vec3 point = { 0.0f, 0.0f, 0.0f }, normal = { 0.0f, 0.0f, 0.0f };
+    int part = 0;
+    world::ObjectFlagPredicatorEx solid(0x1000100u, 8u);        // as underGround has it for a press
+    return !world::objectManager || !world::objectManager->intersectLine(object, point, normal, part, from, down, &solid, true, false, false, true, 0)
+        || (object && world::getRootParent(object) == &root) || point.y < at.y + 3.0f;
+}
+
+// He looks at the level itself from above, or at the map. There whoever stands in the open is in the picture, here only those are whom the map shows him; and what the press
+// means is what is there, and not what he picks from a list while it drives on.
+int spots(double x, double z, double within, double& atX, double& atZ, bool tells)
+{
+    world::IPlayer* const player = self();
+    if (!player || !player->getIsCommander() || !game || !world::playerManager || (tells && player->getIsThisASpam(false)))
+        return 0;
+    world::IObject* best = 0;
+    double nearest = within;
+    const auto near_ = [&](world::IObject* root) {
+        if (!root)
+            return;
+        const Vec3 at = root->getAbsolutePosition();
+        const double away = std::hypot(at.x - x, at.z - z);
+        if (away >= nearest || (s.sky && !inTheOpen(*root)))
+            return;
+        nearest = away;
+        best = root;
+    };
+    for (const meme::MapSeen& seen : s.seen)
+        if (seen.object && !seen.still)
+            near_(world::getRootParent(seen.object));
+    if (s.sky)
+        for (world::IPlayer* const enemy : world::playerManager->getPlayers(3 - player->getTeam()))
+            if (enemy && enemy->getIsAlive() && !enemy->getIsManDown() && enemy->getVehicle())
+                near_(world::getRootParent(enemy->getVehicle()));
+    int type = 25;
+    unsigned short target = 0;
+    if (best)
+    {
+        const Vec3 at = best->getAbsolutePosition();
+        atX = at.x;
+        atZ = at.z;
+        if (io::INetworkable* const known = best->getNetworkable())
+            target = static_cast<unsigned short>(known->m_networkableId);
+        world::IObjectTemplate* const made = const_cast<world::IObjectTemplate*>(best->getTemplate());
+        world::VehicleHudCompTemplate* const hud = made && made->getClassID() != world::CID_SoldierTemplate
+                                                       ? static_cast<world::VehicleHudCompTemplate*>(made->queryComponent(world::IID_IVehicleHudCompTemplate)) : 0;
+        static const int kTypes[] = { 0, 3, 23, 1, 5, 20, 21 };        // of VehicleHudCompTemplate::getVehicleType(), as the rose of the game counts them
+        type = hud && hud->getVehicleType() >= 0 && hud->getVehicleType() < 7 ? kTypes[hud->getVehicleType()] : 25;
+    }
+    else                                        // what the server has measured has a place and a class, and nobody's number
+        for (const contacts::Shown& seen : contacts::shown())
+        {
+            const double away = std::hypot(seen.x - x, seen.z - z);
+            if (away >= nearest || seen.alpha <= 0.0)
+                continue;
+            nearest = away;
+            atX = seen.x;
+            atZ = seen.z;
+            using namespace world;
+            type = seen.kind == radar::Tank || seen.kind == radar::Artillery ? 0 : seen.kind == radar::LightVehicle ? 1 : seen.kind == radar::APC ? 3 : seen.kind == radar::Aircraft || seen.kind == radar::Drone ? 5
+                 : seen.kind == radar::MobileAA ? 20 : seen.kind == radar::Boat || seen.kind == radar::Ship ? 21 : seen.kind == radar::Helicopter ? 23 : 25;
+        }
+    if (!best && nearest >= within)
+        return 0;
+    if (tells)
+    {
+        game->sendSpottedMessage(player, target, Vec2{ static_cast<float>(atX), static_cast<float>(atZ) }, static_cast<world::VehicleType>(type));
+        if (target)
+            game->radioMessage(TCTeam, game->getSpottedMessage(target), player, 0, true, false);
+    }
+    return type == 25 ? 1 : 2;
 }
 
 // As CommanderMenu.sendRadioMessage (HudElementsCommanderRadio.con): every client of the game says it, and ours lets a leader ask for what is offered with one key.

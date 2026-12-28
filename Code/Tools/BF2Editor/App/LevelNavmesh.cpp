@@ -227,7 +227,7 @@ void LevelNavmesh::open()
     m_hasOwn = m_reader.readLevelMesh(bytes);
     if (!m_wanted.empty() || m_hasOwn)
         logLine(LogLevel::Info, "navmesh: the level has %u changes by hand (AI/Navmesh.ai)%s",
-                static_cast<unsigned>(m_wanted.size()), m_hasOwn ? " and a mesh of its own (AI/Navmesh.bin)" : "");
+                static_cast<unsigned>(m_wanted.size()), m_hasOwn ? " and a mesh of its own (AIPathFinding/Navmesh.bin)" : "");
 }
 
 // The slope its makers let vehicles take: 0 when they say nothing.
@@ -338,10 +338,10 @@ bool LevelNavmesh::begin(bool again, std::string& result)
     m_hasOwn = m_reader.readLevelMesh(bytes);
     bool isOwn = m_hasOwn && !again && readOwn(bytes, own);
     if (m_hasOwn && !again && !isOwn)
-        logLine(LogLevel::Warning, "navmesh: AI/Navmesh.bin is damaged, or made by another version of the editor: left out");
+        logLine(LogLevel::Warning, "navmesh: AIPathFinding/Navmesh.bin is damaged, or made by another version of the editor: left out");
     if (isOwn && !prepare(slope, own))
     {
-        logLine(LogLevel::Warning, "navmesh: AI/Navmesh.bin was made for another ground than this: left out");
+        logLine(LogLevel::Warning, "navmesh: AIPathFinding/Navmesh.bin was made for another ground than this: left out");
         isOwn = false;
     }
     if (!isOwn)
@@ -362,7 +362,7 @@ bool LevelNavmesh::begin(bool again, std::string& result)
         openWith(own.pieces, own.edits);
         m_boxes.insert(m_boxes.end(), since.begin(), since.end());
         m_meshChanged = others != 0;
-        m_made = "the level's own, AI/Navmesh.bin";
+        m_made = "the level's own, AIPathFinding/Navmesh.bin";
         if (others)
             say("%d objects and pieces of ground are not what they were when it was saved: the squares around them are made again", others);
     }

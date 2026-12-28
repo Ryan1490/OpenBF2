@@ -61,6 +61,7 @@ void beforePickup(world::IObject* kit, world::IPlayer* player);
 // openbf2.squads.cameras: a player who waits to come in may look over the shoulder of a mate of his squad. A server sends its clients what
 // is around their own camera alone, so it has to know whom they look at, and says whether they may.
 bool squadView();
+bool squadViewAlive();                          // and not only while he waits to come back: openbf2.squads.cameras 2
 bool sideView();                        // the same for a commander, with everybody of his side (docs/cameras.md)
 void look(int mate);                            // the player of this computer; -1: at nobody
 world::IPlayer* lookedAt(world::IPlayer& player);       // on the server, asked anew each time; 0: nobody

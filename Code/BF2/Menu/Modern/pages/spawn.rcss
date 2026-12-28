@@ -148,14 +148,21 @@
 #spawnSide.filled #spawnGo { margin-top: 14dp; }
 .spawning #spawnSide.filled .cardList { bottom: 168dp; }
 #spawnWhere { flex: 1 1 0; margin-top: 14dp; display: flex; flex-direction: column; }
-.spawnPlaces { display: flex; flex-wrap: wrap; gap: 8dp; margin-top: 8dp; max-height: 92dp; overflow: hidden auto; }
-.spawnPlace { padding: 8dp 16dp 9dp 16dp; font-size: 16dp; line-height: 22dp; border-radius: 10dp; color: $text; background-color: $panel/d8; border: 1dp $tint/22; cursor: pointer; white-space: nowrap; transition: background-color 0.12s; }
+/* a line for each kind: the places that stay, his leader, vehicles, and men out of the sky */
+.spawnPlaces { flex: 1 1 0; min-height: 40dp; margin-top: 8dp; overflow: hidden auto; }
+#spawnSide.filled .spawnPlaces { flex: 0 0 auto; max-height: 216dp; }
+.spawnPlaceKind { display: flex; align-items: flex-start; margin-bottom: 9dp; }
+.spawnPlaceCaption { flex: 0 0 108dp; padding-top: 6dp; font-size: 13dp; line-height: 18dp; color: $soft; font-effect: glow( 0dp 3dp $veil/ff ); }
+.spawnPlaceList { flex: 1 1 0; display: flex; flex-wrap: wrap; gap: 6dp; }
+.spawnPlaceIcon { flex: 0 0 auto; width: 18dp; height: 18dp; margin-right: 7dp; }
+.spawnPlace { display: flex; align-items: center; padding: 5dp 11dp 6dp 11dp; font-size: 15dp; line-height: 19dp; border-radius: 9dp; color: $text; background-color: $panel/d8; border: 1dp $tint/22; cursor: pointer; white-space: nowrap; transition: background-color 0.12s; }
 .spawnPlace:hover { border-color: $accent; }
 .spawnPlace.chosen { color: $strong; font-weight: bold; border-color: $accent; background-color: $accent/50; }
 .spawnPlace.off { opacity: 0.45; cursor: arrow; }
 .spawnPlace.lands { border-color: #7cc8ffa0; background-color: #1c3d5cd8; }
 .spawnPlace.lands.chosen { border-color: #7cc8ff; background-color: #2f6da0e0; }
-.spawnHint { flex: 1 1 0; margin-top: 12dp; font-size: 14dp; line-height: 20dp; color: $soft; }
+.spawnHint { flex: 0 0 auto; margin: 6dp 0 10dp 0; font-size: 14dp; line-height: 20dp; color: $soft; }
+.spawnHint.lost { font-size: 15dp; font-weight: bold; color: $warn; }
 #spawnByItself { display: flex; align-items: center; margin-bottom: 12dp; padding: 7dp 14dp 8dp 16dp; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/c0; cursor: pointer; }
 #spawnByItself:hover { border-color: $accent; }
 .spawnByName { font-size: 15dp; line-height: 20dp; font-weight: bold; color: $strong; }
@@ -259,6 +266,10 @@
 .markLabel { margin: 0 4dp 0 5dp; font-size: 13dp; line-height: 21dp; white-space: nowrap; color: #ffffff; }
 .cardMark.air .markPlace { margin: 11dp 0 0 -14dp; border: 1dp #5dffb0a0; }
 .cardMark.air .markIcon { image-color: #5dffb0; }
+/* a place of the way that he draws: its number */
+.cardMark.bare .markIcon { display: none; }
+.cardMark.bare .markPlace { width: 22dp; height: 22dp; margin: -11dp 0 0 -11dp; padding: 0; justify-content: center; border: 2dp #5dffb0; border-radius: 11dp; background-color: #0c3527; }
+.cardMark.bare .markLabel { margin: 0; line-height: 18dp; font-weight: bold; }
 
 /* What is in the air has colours that no side has: green for a drone that looks, violet for what jams, orange for shells. It comes and goes softly. */
 .cardAir { position: absolute; z-index: 1; pointer-events: none; animation: 0.55s cubic-out 1 airComes; transition: opacity 0.5s cubic-out; }
@@ -277,15 +288,19 @@
 .drone.cone .airBody, .cardAim.cone .airBody { display: none; }
 .drone.cone nose, .cardAim.cone .airCone { display: block; position: absolute; left: 0; top: 0; width: 100%; height: 100%; decorator: image( "images/cone.png" fill ); image-color: #5dffb0; }
 .cardAim.cone .airCone { image-color: #ff9d45; }
+/* it holds on to a squad, and will go along with it */
+.cardAim.snapped .airBody { border: 3dp #72e358; background-color: #72e35830; animation: 0.6s sine-in-out infinite alternate airBreathes; }
+.cardAim.snapped .aimTold { font-weight: bold; color: #72e358; }
 .cardAim.above .aimTold { top: 0; margin-top: -20dp; }
 .cardAim.inside .aimTold, .cardAim.cone .aimTold { top: 50%; margin-top: 9dp; }
-.drone.cone .airBeam, .drone.pulse .airBeam, .drone.steady .airBeam { display: none; }
+.drone.pulse .airBeam, .drone.steady .airBeam { display: none; }
 .drone.pulse .airPulse { display: block; }
-.airPulse { display: none; position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; border-radius: 9000px; border: 2dp #5dffb0; animation: 4s linear infinite airPulses; }
+/* Card::drawBeam: how wide it is, and how much of it is left, by the clock of the match, for whom it comes to is found then */
+.airPulse { display: none; position: absolute; left: 0; top: 0; width: 100%; height: 100%; box-sizing: border-box; border-radius: 9000px; border: 3dp #5dffb0; opacity: 0; }
 .drone.steady .airBody { background-color: #5dffb034; }
-@keyframes airPulses { 0% { opacity: 0.9; transform: scale(0.02); } 45% { opacity: 0.5; transform: scale(1); } 60% { opacity: 0; transform: scale(1); } 100% { opacity: 0; transform: scale(1); } }
 .aimTold { position: absolute; left: 50%; top: 100%; width: 60dp; margin: 3dp 0 0 -30dp; border-radius: 8dp; font-size: 13dp; line-height: 17dp; font-weight: bold; text-align: center; color: #ffc48d; background-color: #05080cd0; }
 .drone .airBeam { display: block; decorator: image( "images/sweep.png" fill ); image-color: #5dffb0; }
+.drone.cone .airBeam { display: block; decorator: image( "images/ray.png" fill ); image-color: #a8ffd6; }
 .jam .airBody { background-color: #b18cff2c; }
 .jam .airWaves { display: block; color: #c9b0ff; animation: 14s linear infinite airTurns; }
 .foe .airBody { background-color: #ff5fc824; animation: 1.3s sine-in-out infinite alternate airBreathes; }

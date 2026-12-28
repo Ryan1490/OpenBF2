@@ -420,6 +420,23 @@ public:
     void leave() override { last = "leave"; }
     void quit() override { last = "quit"; }
     void originalMenu() override { last = "original"; }
+    void startMod(const std::string& path) override { last = "mod " + path; }
+    std::vector<modernmenu::ModChoice> mods() override
+    {
+        const auto one = [](const char* folder, const char* name, const char* about, const char* version, bool now) {
+            modernmenu::ModChoice mod;
+            mod.path = std::string("mods/") + folder;
+            mod.folder = folder;
+            mod.name = name;
+            mod.about = about;
+            mod.version = version;
+            mod.now = now;
+            return mod;
+        };
+        return { one("Aix_Extended", "Allied Intent Extended", "Designed from the ground up to be 100% single player and coop compatible. With a huge amount of original content, maps, vehicles and weapons, it is "
+                     "the premiere single player mod for this game. Enjoy its intensity with your friends or by yourself! And one more line, for there are mods that tell a long story of themselves.", "3.0", true),
+                 one("bf2", "Battlefield 2", "The game as it came.", "BF2 1.5", false), one("fh2", "Forgotten Hope 2", "", "4.6.320", false), one("MVMOD", "MV MOD", "", "1.0", false) };
+    }
     std::vector<modernmenu::MapChoice> maps() override
     {
         std::vector<modernmenu::MapChoice> rows;
@@ -675,6 +692,45 @@ public:
             one.squad = i % 9 + 1;
             one.health = 0.5 + 0.5 * std::sin(seconds() * 0.3 + i);
             one.icon = ride ? icon : std::string();
+            all.push_back(one);
+        }
+        return all;
+    }
+    std::vector<modernmenu::FeedLine> feed() override
+    {
+        const auto line = [](const char* who, int one, const char* whom, int other, const char* icon, const char* word, bool radio) {
+            modernmenu::FeedLine now;
+            now.who = who, now.whom = whom, now.icon = icon, now.word = word;
+            now.whoTone = one, now.whomTone = other, now.radio = radio;
+            return now;
+        };
+        return { line("R. Edgren", 2, "M. Le", 1, "USRIF_M4", "", false), line("J. Persson", 4, "C. Tou", 2, "USLMG_M249SAW", "", false),
+                 line("", 1, "", 0, "", "J. Hartling: Enemy armour spotted", true), line("Player 1", 3, "M. Fritze", 2, "", "Knife", false) };
+    }
+    int mixed = -1;                         // everybody stands still, and with every step others are there in their place, on foot or in something
+    std::vector<modernmenu::CardPerson> mixture(const modernmenu::MapCard* card) const
+    {
+        std::vector<modernmenu::CardPerson> all;
+        std::vector<std::string> icons;
+        for (std::size_t i = 0; card && i < card->vehicles.size(); ++i)
+            if (std::find(icons.begin(), icons.end(), card->vehicles[i].icon) == icons.end())
+                icons.push_back(card->vehicles[i].icon);
+        for (int i = 0; i < 60; ++i)
+        {
+            const int part = (i * 7 + mixed * (3 + i % 4)) % 9;
+            if (part == 8)
+                continue;                       // nobody
+            const bool ride = part >= 3 && part < 6 && !icons.empty(), foe = part >= 6;
+            modernmenu::CardPerson one(-420.0 + 95.0 * (i % 10), -330.0 + 130.0 * (i / 10), "", part == 7 && !icons.empty() ? modernmenu::CardPerson::EnemyRide
+                                       : foe ? modernmenu::CardPerson::Enemy : ride ? modernmenu::CardPerson::Ride : part == 0 ? modernmenu::CardPerson::Own : modernmenu::CardPerson::Ally);
+            one.key = std::to_string(i) + (ride ? "v" : foe ? "m" : "p") + std::to_string(part) + "/" + std::to_string(mixed / 3);
+            one.id = part == 6 ? std::string() : one.key;
+            one.turns = part != 6;
+            one.turn = 30.0 * i;
+            one.name = "Somebody " + std::to_string(i);
+            one.squad = i % 9 + 1;
+            one.leader = part == 1 && i % 3 == 0;
+            one.icon = ride || part == 7 ? icons[(i + mixed) % icons.size()] : std::string();
             all.push_back(one);
         }
         return all;
@@ -1532,6 +1588,8 @@ public:
         }
         if (lives)
             now.people = crowd(crowded ? crowded : 31, crowded ? crowded : 8, 0, now.card->vehicles.empty() ? std::string() : now.card->vehicles[0].icon);
+        if (mixed >= 0)
+            now.people = mixture(now.card.get());
         now.chosen = spawnClassNow;
         struct Thing { int slot; const char* id; const char* name; const char* icon; double weight; const char* why; };
         static const Thing kThings[] = {
@@ -1635,6 +1693,8 @@ public:
                 now.places.push_back(place);
             }
         now.place = spawnPlace;
+        now.lost = spawnLost && !spawnPlace;
+        now.lostName = "South Docks";
         now.commands = spawnCommands;
         now.mayJoin = !spawnDied;
         now.squadless = !spawnInSquad && !spawnCommands;
@@ -1836,6 +1896,7 @@ public:
     std::string question;
     bool   spawnInSquad = true;
     int    spawnSideNow = 1, spawnClassNow = 5, spawnPlace = 1;
+    bool   spawnLost = false;
     double spawnWait = 7.0;
     bool   spawnAsked = false, spawnAlive = false;
     std::map<int, std::string> spawnItems;
@@ -2217,6 +2278,7 @@ int main(int argc, char** argv)
         else if (action == "watches") around.fieldKiller = 2;
         else if (action == "full") around.fieldLevel = 2;
         else if (action == "nosquad") around.spawnInSquad = false;
+        else if (action == "placeless") around.spawnLost = true, around.spawnPlace = 0;    // the place that he had is lost
         else if (action == "plaincommand") around.commandPlain = true;
         else if (action == "squadcommands") around.squadCommands = true;
         else if (action == "member") around.squadLeads = false;
@@ -2231,6 +2293,17 @@ int main(int argc, char** argv)
         else if (action.compare(0, 8, "picture=") == 0) around.picture = x ? x : std::atoi(with.c_str());
         else if (action.compare(0, 8, "working=") == 0) around.working = std::atoi(with.c_str());
         else if (action.compare(0, 6, "crowd=") == 0) around.crowded = std::atoi(with.c_str());
+        else if (action.compare(0, 6, "mixed=") == 0) around.mixed = std::atoi(with.c_str());
+        else if (action.compare(0, 6, "mixes=") == 0)     // so many steps of it, one after the other: "mixed" is to look the same afterwards
+            for (int step_ = 0; step_ <= std::atoi(with.c_str()); ++step_)
+            {
+                around.mixed = step_;
+                for (int i = 0; i < 4; ++i)
+                {
+                    draw(1);
+                    Sleep(16);
+                }
+            }
         else if (action.compare(0, 7, "layout=") == 0)     // layout=GreatWall:gpm_coop:16
         {
             const size_t first = with.find(':'), second = with.find(':', first + 1);

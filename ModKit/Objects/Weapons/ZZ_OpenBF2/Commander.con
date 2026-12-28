@@ -32,6 +32,9 @@ ObjectTemplate.asset.choice targets all x1
 ObjectTemplate.asset.choice targets foot x0.8
 ObjectTemplate.asset.choice targets ground x0.8
 ObjectTemplate.asset.choice targets air x0.8
+rem how fast its beam goes, in percent: whom it finds is told when the beam comes to him
+ObjectTemplate.asset.range pace 25 200 25 x1 x1
+ObjectTemplate.asset.start pace 100
 
 rem The scan: for how long.
 ObjectTemplate.activeSafe RemoteControlledObject SatelliteControlObject

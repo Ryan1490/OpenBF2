@@ -397,7 +397,7 @@ int NavmeshSystem::threadsFor(int body) const
     return body == BodySoldier ? threads : std::min(threads, 1);        // there are never many of them
 }
 
-// The level's own mesh, AI/Navmesh.bin. Whatever there is about that file, the level has a mesh: the one kept for it, or a new one.
+// The level's own mesh, AIPathFinding/Navmesh.bin. Whatever there is about that file, the level has a mesh: the one kept for it, or a new one.
 bool NavmeshSystem::readOwnMesh(float slope, NavmeshOwn& own, double& size)
 {
     bool good = false;
@@ -413,9 +413,9 @@ bool NavmeshSystem::readOwnMesh(float slope, NavmeshOwn& own, double& size)
     }
     catch (const std::exception&) {}                // too large for the memory there is
     if (!good)
-        say("the level's AI/Navmesh.bin is damaged, or made by another version of the editor: it is left out");
+        say("the level's AIPathFinding/Navmesh.bin is damaged, or made by another version of the editor: it is left out");
     else if (!prepare(slope, own))
-        say("the level's AI/Navmesh.bin was made for another ground than this: it is left out");
+        say("the level's AIPathFinding/Navmesh.bin was made for another ground than this: it is left out");
     else
         return true;
     return false;
@@ -476,7 +476,7 @@ bool NavmeshSystem::makeOwnMesh(std::vector<NavmeshPiece>& pieces, int threads)
     m_result.bytes = static_cast<unsigned int>(file.size());
     note = before + note;
     m_result.note = note;
-    say("the level's own mesh is written, AI/Navmesh.bin: %.1f MB, %u changes by hand in it, made in %.2f s on %d threads",
+    say("the level's own mesh is written, AIPathFinding/Navmesh.bin: %.1f MB, %u changes by hand in it, made in %.2f s on %d threads",
         file.size() / 1048576.0, static_cast<unsigned int>(m_lines.size()), m_result.seconds, threads);
     if (!note.empty())
         say("%s", note.c_str());
@@ -548,7 +548,7 @@ void NavmeshSystem::load()
         has.read(own.edits, wrong);
         setEdits(has, since);                           // they are in it
         since.clear();
-        say("the level's own mesh, AI/Navmesh.bin: %.1f MB, %u changes by hand in it", size, static_cast<unsigned int>(has.size()));
+        say("the level's own mesh, AIPathFinding/Navmesh.bin: %.1f MB, %u changes by hand in it", size, static_cast<unsigned int>(has.size()));
         const std::string now = given.unlike(settings, false);
         if (!now.empty())
             say("the AI files of the level now ask for another one: %s. It stays what it is until it is made again", now.c_str());
@@ -569,7 +569,7 @@ void NavmeshSystem::load()
         say("%s: %.1f MB, read in %.2f s", file.c_str(), bytes.size() / 1048576.0, secondsSince(start));
     else if (settings.Generate < 1.0f)
     {
-        say("%s has no navigation mesh of its own (AI/Navmesh.bin), and none is made while the game loads (setNavmesh Generate 0): bots go "
+        say("%s has no navigation mesh of its own (AIPathFinding/Navmesh.bin), and none is made while the game loads (setNavmesh Generate 0): bots go "
             "by the shipped one", level.map.c_str());
         say("to give it one: tools\\navmesh_cartes.cmd, or the editor");
         return;

@@ -43,6 +43,7 @@ void readBeams(double now)
         one.id = it.id;
         one.since = now - (ticks - it.tick) * step;
         one.period = it.period / 1000.0;
+        one.wave = command::kPulseWave;
         bool placed = false;
         for (const command::ZoneState& zone : told.zones)
             if (!zone.other && zone.id == it.id)
@@ -153,6 +154,32 @@ bool beam(int zone, double& degrees)
         if (one.id == zone && (one.way == Beam::Round || one.way == Beam::Sector))
         {
             degrees = points(one, s.time - s.show.late());
+            return true;
+        }
+    return false;
+}
+
+bool swing(int zone, double& degrees)
+{
+    frame();
+    for (const Beam& one : s.beams)
+        if (one.id == zone && one.way == Beam::Sector)
+        {
+            degrees = std::remainder(points(one, s.time - s.show.late()) - one.heading, 360.0);
+            return true;
+        }
+    return false;
+}
+
+bool pulse(int zone, double& way, double& rest)
+{
+    frame();
+    for (const Beam& one : s.beams)
+        if (one.id == zone && one.way == Beam::Pulse && one.wave > 0.0 && one.wave < 1.0)
+        {
+            const double part = phase(one, s.time - s.show.late());
+            way = (std::min)(1.0, part / one.wave);
+            rest = (std::max)(0.0, (part - one.wave) / (1.0 - one.wave));
             return true;
         }
     return false;

@@ -93,7 +93,7 @@ protected:
     // The same squares with what was changed by hand in them, setEdits(): how a level's own mesh has it. False when one of them
     // could not be made again.
     bool layEdits(std::vector<NavmeshPiece>& pieces, const std::vector<NavmeshBox>& changes, int threads, const std::function<void()>& breathe);
-    // The file AI/Navmesh.bin of these, `edits` laid in them, read back and opened the way the game does it. False with what is
+    // The file AIPathFinding/Navmesh.bin of these, `edits` laid in them, read back and opened the way the game does it. False with what is
     // wrong about it. `compares`: they are what the stores hold.
     bool pack(std::vector<NavmeshPiece>& pieces, const NavmeshEdits& edits, bool compares, std::vector<unsigned char>& file,
               std::string& wrong) const;

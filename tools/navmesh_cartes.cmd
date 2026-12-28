@@ -1,10 +1,10 @@
 @echo off
-rem [CHOSEN, not recovered] docs/navmesh.md. Gives the levels of a mod a navigation mesh of their own: AI\Navmesh.bin beside
-rem their archives, which stay as they are. The game must be closed.
+rem [CHOSEN, not recovered] docs/navmesh.md. Gives the levels of a mod a navigation mesh of their own, in their server.zip:
+rem AIPathFinding\Navmesh.bin. One that lies beside the archives already goes in there, too. The game must be closed.
 rem
 rem   navmesh_cartes.cmd                       asks which mod
 rem   navmesh_cartes.cmd <mod>                 the levels of that mod that have none
-rem   navmesh_cartes.cmd <mod> <level> ...     these alone; one that has a mesh gets another, and the old one is kept beside it
+rem   navmesh_cartes.cmd <mod> <level> ...     these alone; one that has a mesh gets another
 rem
 rem The game is the folder this is run from, BF2_GAME_DIR, or where Windows has it installed. The server is the one beside this file,
 rem in x64, or freshly compiled; BF2_SERVER names another. No labels here: this repository stores .cmd files with LF line ends.

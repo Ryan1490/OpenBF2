@@ -19,10 +19,16 @@ bool open();                                    // it has the screen: pageOf
 std::string keyMeant(const std::string& deed);  // "attack": the key of it on his page as long as he has not chosen another one
 void leadersKey();                              // the key that opens the screens of the leaders, while one of our pages is there: to his page, or away from it
 void turnTo(int page);                          // 3: this one
+// Whom a press there means, as the picture or the map shows him: 0 nobody, else 1 on foot, 2 in or on something. `tells`: his side is told of him, with the sign of what he is.
+int spots(double x, double z, double within, double& atX, double& atZ, bool tells);
+bool cameraBroken();                            // he whose camera shows the picture has just been killed
+void holds(int number);                         // CommandAsset::number: he sets it or aims with it, and the AI leaves it alone; below 0: nothing
 void frame(bool there, bool maps, bool moves);  // once for each picture; there: his page has the screen, maps: one with a map; moves: his pointer does
 std::vector<modernmenu::CardPerson> enemies(const spawning::Help& help);        // that the map of the game shows him now
 const int kGameDrone = -1, kMapBeam = -2;       // of CardRing::zone: the drone of the game over one place; the beam that every other radar has on the map of the game
 bool beamAt(int zone, double& degrees);         // where the beam of a CardRing::zone points now, clockwise from the top
+bool swingAt(int zone, double& degrees);        // of a cone: how far from its middle
+bool pulseAt(int zone, double& way, double& rest);      // of pulses: contacts::pulse
 double seenAlpha(unsigned int thing);           // how much of the mark is left that the map of the game has on it
 bool scanLine(double& x);                       // metres: where the line of the scan stands now
 std::vector<modernmenu::CardPerson> falls();    // likewise, what comes out of the sky for his side

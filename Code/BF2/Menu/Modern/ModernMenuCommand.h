@@ -35,7 +35,7 @@ struct ShownWish                            // of a squad, or advice of the AI
     bool        advice = false, placed = false;
 };
 
-struct ShownNotch { Rml::String name; bool on = false, quiet = false; };            // quiet: it is not offered (command.quiet of contents.con)
+struct ShownNotch { Rml::String name; bool on = false, quiet = false, off = false; };           // quiet: it is not offered (command.quiet of contents.con); off: not now
 struct ShownDial { Rml::String name; std::vector<ShownNotch> notches; bool goes = false, own = false, quiet = false; Rml::String value; };                // what he sets before he uses it
 
 struct ShownRide { Rml::String icon = "none", name, told, left; bool on = false, off = false; };           // a vehicle that can fall; left: how many there still are
@@ -117,10 +117,12 @@ private:
     double m_menuAt[2] = { 0.0, 0.0 }, m_livedAt = -10.0;      // m_livedAt: when the man whose camera it is was last there
     std::string m_lived;                        // and what stood over his picture
     bool goesAlong(int squad);
-    bool coneOf(const CommandAsset& asset) const;
+    bool coneOf(const CommandAsset& asset) const { return searchOf(asset) == "cone"; }
+    std::string searchOf(const CommandAsset& asset) const;      // the notch of its dial "mode"
     // ---- the way of what he is about to send up: docs/command-assets.md, "Along a way"
     int  endNow() const;                    // route::End, of what he has in his hand; Still: it flies to one place
     void wayTool();                         // the left button draws, or it does not any more
+    void stepsOn(double x, double z);        // another place of its way
     void traced(int phase, double x, double z);             // drawn with the button held down: off it goes when he lets go
     int  endOnWay() const;                  // what it does at the end of a way that he draws: its dial, else to and fro. route::Still: it flies along none
     void askAt(const CommandAsk& ask, double x, double z);     // yes or no to what a squad wants, beside its mark
@@ -174,6 +176,7 @@ private:
     void spanTo(int at);
     void eyes(int player);                      // through whose camera he looks; -1: the map again
     void nextEyes(int by);
+    static const int kWhatever = 9000;          // of the menu: whoever is there, by what he is
     static const int kGunner = 1000000;         // m_eyes: he looks from what flies for him, and aims its guns
     int         m_eyes = -1;
     bool        m_sheet = true;             // beside the picture out of his eyes: what he has done, else the assets
@@ -195,6 +198,8 @@ private:
     bool        m_gunner = false, m_refused = false;
     std::vector<dice::hfe::command::route::Place> m_trace, m_hand;          // the places of its way so far; what the hand draws now
     int         m_draws = 0;                // what a pull on the map does: 1 a way for what flies, 2 an order
+    bool        m_ways = false, m_wayShort = false;         // he draws one, and it has one place alone so far
+    Rml::String m_wayTold;
     bool        m_handMoves = false;
     bool        m_apexed = false;           // what looks one way: the place is chosen, and he turns it
     double      m_apex[2] = { 0.0, 0.0 };

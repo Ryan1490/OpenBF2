@@ -33,7 +33,7 @@ requests of the command line (`+joinServer`, `+hostServer`, `+playNow`) after th
   waited for; leaving the match opens it, since the engine answers a menu's requests in a menu only.
   Nothing of the soldier is here: his kit, his place and the end of his life are on the page of the spawn, as in the original game.
 - **Spawn**, unless the player prefers that of the mod: classes, a kit to put together, squads and the map card in place of the spawn screen of the mod
-  ([kits](kits.md)). The game is seen behind it. Escape closes it for who is alive, as its key and its cross do; for who waits to come in Escape
+  ([kits](kits.md)). The game is seen behind it. Its key and its cross close it for who is alive; Escape
   opens the pause.
 - **Squad**, the second tab of that page: who is in it and how they are, its orders, who leads it, the squads that he can join ([squads](squads.md)).
   During the match a small list of the squad stays at the side of the screen.
@@ -89,6 +89,11 @@ first entry; the page of a load that has ended leaves it where it is.
 
 A script of keys (`BF2_INPUT_SCRIPT`) proves nothing of this: it goes past the devices, and the game takes itself for the window in front
 meanwhile. It takes the real mouse and a second window.
+
+## Another mod
+
+*Change the mod* on the main menu lists what lies in `mods/`, with the title, the text and the version of its `mod.desc`, as the original menu does it under *Community*. The game closes and
+comes back with the chosen one and the same profile (`requestActivateMod`). It is not offered in a match, nor where there is one mod alone. A mod without our pages has its own menu.
 
 ## The options
 

@@ -55,7 +55,7 @@
 				</div>
 			</div>
 			<div class="squadDuty" data-for="one : squadDuties">
-				<div class="grow"><div class="spawnCaption">{{one.from}}</div><div class="squadDutyName">{{one.name}}</div><div class="squadAbout">{{one.told}}</div></div>
+				<div class="grow squadGoTo" data-event-click="squadGoTo(it_index)"><div class="spawnCaption">{{one.from}}</div><div class="squadDutyName">{{one.name}}</div><div class="squadAbout">{{one.told}}</div></div>
 				<div class="button strong small" data-if="one.asks" data-event-click="squadAnswer(true)">{{ 'spawn.yes' | t }}</div>
 				<div class="button small" data-if="one.asks" data-event-click="squadAnswer(false)">{{ 'spawn.no' | t }}</div>
 			</div>
@@ -101,6 +101,7 @@
 	</div>
 
 	<!-- through whose eyes he looks: the game draws it behind the page -->
+	<div class="camGlass" data-if="camBroken"></div>
 	<div id="squadLive" data-if="squadLive"><div class="squadDot"></div><div>{{squadManName}}</div><div class="camSound" data-class-muted="camMuted" data-event-mousescroll="camWheel()"><div class="camMute" data-event-click="camMute()"><div class="camSpeaker"></div><div class="camCross" data-if="camMuted"></div></div><div class="camRail" data-event-mousedown="camLoud()" data-event-drag="camLoud()"><div class="camGroove"><div class="camLoud" data-style-width="camVolume"></div></div></div></div></div>
 
 	<!-- whoever is chosen -->

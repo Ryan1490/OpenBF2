@@ -98,7 +98,7 @@ A line that is written wrong stops nothing and is told in `OpenBF2.log`, below. 
 | `openbf2.squads.nameAgain` | 0, 3600 | A leader can name the next one, no sooner than so many seconds after the last time |
 | `openbf2.squads.idleLeader` | 0, 3600 | Members can replace a leader who has done nothing for so many seconds |
 | `openbf2.squads.spawnAfter` | 0, 600 | So many seconds nobody comes in at a leader who has just been named |
-| `openbf2.squads.cameras` | 0, 1 | Who waits to come in, and a leader, look through the eyes of a mate |
+| `openbf2.squads.cameras` | 0, 1, 2 | Who waits to come in, and a leader, look through the eyes of a mate. 2: everybody of the squad does, while he fights as well |
 | `openbf2.squads.records` | 0, 1 | A leader reads what each of his men has done in this round, and a commander what each of his side has |
 | `openbf2.squads.marks` | 0, 60 | A member points at something with a key, and his squad, bots as well, knows of it for so many seconds |
 | `openbf2.feel.shake` | 0, 1 | The view shakes by the components of a weapon, a round or a vehicle, and by who feels it ([shaking of the view](camera-shake.md)) |

@@ -68,8 +68,11 @@
 				<div class="note" data-if="careerThere">{{careerName}} · {{careerPoints}}</div>
 			</div>
 		</div>
-		<div class="link" data-event-click="act('logout')">{{ 'menu.otherProfile' | t }}</div>
-		<div class="link" data-event-click="act('original')">{{ 'menu.original' | t }}</div>
+		<div id="meLinks">
+			<div class="link" data-event-click="act('logout')">{{ 'menu.otherProfile' | t }}</div>
+			<div class="link" id="toMods" data-if="modsThere &amp;&amp; !running" data-event-click="go('mods')">{{ 'menu.mods' | t }}</div>
+			<div class="link" data-event-click="act('original')">{{ 'menu.original' | t }}</div>
+		</div>
 	</div>
 	<div id="version" data-if="view == 'home' || view == 'login'">{{version}}</div>
 
@@ -455,6 +458,21 @@
 				</div>
 			</div>
 		</div>
+	</div>
+
+	<!-- another mod: the game starts anew with it -->
+	<div class="sheet" id="mods" data-if="view == 'mods'">
+		<div class="top">
+			<div class="round" data-event-click="go('home')">‹</div>
+			<div class="name">{{ 'menu.mods' | t }}</div>
+		</div>
+		<div id="modRows">
+			<div class="modRow" data-for="one : mods" data-class-chosen="it_index == modPicked" data-event-click="modPick(it_index)" data-event-dblclick="modStart()">
+				<div class="grow"><div class="modLine"><div class="modName">{{one.name}}</div><div class="tag" data-if="one.now">{{ 'menu.modNow' | t }}</div></div><div class="note modAbout" data-if="one.about != ''">{{one.about}}</div></div>
+				<div class="modSide"><div>{{one.version}}</div><div class="note">{{one.folder}}</div></div>
+			</div>
+		</div>
+		<div id="modFoot"><div class="note grow">{{ 'menu.modsAbout' | t }}</div><div class="button strong" data-class-off="!modOther" data-event-click="modStart()">{{ 'menu.modStart' | t }}</div></div>
 	</div>
 
 	<!-- servers -->

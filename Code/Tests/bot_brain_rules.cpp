@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstring>
 
+#include "../BF2/AI/AIDLL/AI/Brain/CrossingRules.h"
 #include "../BF2/AI/AIDLL/AI/Brain/BrainContracts.h"
 #include "../BF2/AI/AIDLL/AI/Brain/CrewRules.h"
 #include "../BF2/AI/AIDLL/AI/Brain/TacticRules.h"
@@ -1276,6 +1277,65 @@ static void straying()
     CHECK(!strays(here, from, to));
 }
 
+// Over the water: what of a way on foot is swum, whether a boat is worth it, and what a squad does before it.
+static void crossings()
+{
+    const auto near = [](float a, float b, float off) { return std::fabs(a - b) <= off; };
+    std::vector<Vec3> way;
+    way.push_back(Vec3{0.0f, 5.0f, 0.0f});
+    way.push_back(Vec3{100.0f, 1.0f, 0.0f});        // the shore
+    way.push_back(Vec3{400.0f, 1.0f, 0.0f});        // the foot of a ladder
+    way.push_back(Vec3{400.0f, 20.0f, 4.0f});
+    way.push_back(Vec3{460.0f, 20.0f, 4.0f});       // the deck
+    const auto sea = [](const Vec3& at) { return at.x > 100.0f && at.y < 1.5f; };
+    const Swim swim = swimOf(way, sea);
+    CHECK(near(swim.longest, 300.0f, 8.0f) && near(swim.metres, 300.0f, 8.0f));
+    CHECK(near(swim.from, 100.0f, 4.0f) && near(swim.last, 400.0f, 6.0f));
+    // Two arms of the sea: the longer one counts, and the last place where he comes out.
+    way.clear();
+    way.push_back(Vec3{0.0f, 1.0f, 0.0f});
+    way.push_back(Vec3{500.0f, 1.0f, 0.0f});
+    const auto arms = [](const Vec3& at) { return (at.x > 50.0f && at.x < 90.0f) || (at.x > 200.0f && at.x < 320.0f); };
+    const Swim two = swimOf(way, arms);
+    CHECK(near(two.longest, 120.0f, 6.0f) && near(two.metres, 160.0f, 8.0f) && near(two.from, 200.0f, 4.0f) && near(two.last, 320.0f, 5.0f));
+    const Swim dry = swimOf(way, [](const Vec3&) { return false; });
+    CHECK(dry.longest == 0.0f && dry.metres == 0.0f && dry.last < 0.0f);
+    CHECK(swimOf(std::vector<Vec3>(), sea).last < 0.0f);
+
+    SailFacts sail;                                 // a flag on a ship 600 m off the docks, a boat 80 m away
+    sail.swum = 600.0f;
+    sail.walked = 150.0f;
+    sail.toBoat = 80.0f;
+    sail.sailed = 650.0f;
+    sail.after = 60.0f;
+    CHECK(sailGain(sail) > 200.0f);
+    sail.toBoat = 1500.0f;                          // the boat lies at the other end of the map
+    CHECK(sailGain(sail) < sailGain(SailFacts{600.0f, 150.0f, 80.0f, 650.0f, 60.0f}));
+    CHECK(sailGain(SailFacts{25.0f, 60.0f, 120.0f, 200.0f, 60.0f}) < 0.0f);     // a creek is swum
+
+    FordFacts ford;
+    ford.longest = 40.0f;
+    CHECK(fordBy(ford) == FordSwims);
+    ford.longest = 200.0f;
+    CHECK(fordBy(ford) == FordWaits);
+    ford.waited = 61.0;                             // no boat has come: that far he swims
+    CHECK(fordBy(ford) == FordSwims);
+    ford.longest = 600.0f;
+    CHECK(fordBy(ford) == FordGivesUp);
+    ford.waited = 5.0;
+    CHECK(fordBy(ford) == FordWaits);
+    ford.afloat = true;                             // he is in the water already: on, to the nearest place where he comes out
+    CHECK(fordBy(ford) == FordSwims);
+    ford = FordFacts();
+    ford.longest = 100.0f;
+    ford.boats = false;                             // nothing ever lay near here: what is there to wait for
+    CHECK(fordBy(ford) == FordSwims);
+    ford.longest = 600.0f;
+    CHECK(fordBy(ford) == FordWaits);               // he thinks about it before he says that it cannot be done
+    ford.waited = 21.0;
+    CHECK(fordBy(ford) == FordGivesUp);
+}
+
 int main()
 {
     scores();
@@ -1316,6 +1376,7 @@ int main()
     givingWay();
     meetings();
     struggling();
+    crossings();
     std::printf("bot_brain_rules: %d checks, %d failed\n", checks, failures);
     return failures ? 1 : 0;
 }

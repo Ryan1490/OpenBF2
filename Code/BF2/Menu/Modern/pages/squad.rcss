@@ -191,6 +191,8 @@
 .squadShut { flex: 0 0 auto; width: 28dp; height: 28dp; border-radius: 14dp; font-size: 20dp; line-height: 27dp; text-align: center; color: $soft; cursor: pointer; }
 .squadShut:hover { color: $strong; background-color: $tint/30; }
 .squadDutyName { font-size: 16dp; line-height: 23dp; font-weight: bold; color: $strong; }
+.squadGoTo { cursor: pointer; }
+.squadGoTo:hover .squadDutyName { color: $accentLight; }
 .squadding #spawnGo { margin-top: 4dp; }
 
 /* ---- on the card: who is where. The colour of a mark is that of its side or of its squad, and comes with it (CardPerson::colour) */
@@ -215,6 +217,25 @@
 /* of a squad that is chosen: larger, and nothing around them */
 .cardPerson.lit { z-index: 2; }
 .cardPerson.turns.ally.lit .personMark, .cardPerson.turns.own.lit .personMark { left: -12dp; top: -12dp; width: 22dp; height: 22dp; border: 1dp #ffffff; border-radius: 13dp; }
+/* in the corner of the map: who has killed whom, and the radio */
+.cardFeed { position: absolute; left: 8dp; top: 8dp; z-index: 6; max-width: 80%; display: flex; flex-direction: column; align-items: flex-start; pointer-events: none; }
+.feedLine { display: flex; align-items: center; height: 20dp; margin-bottom: 3dp; padding: 0 8dp; border-radius: 6dp; font-size: 13dp; line-height: 19dp; white-space: nowrap; color: $text; background-color: $panel/c8; }
+.feedIcon { flex: 0 0 auto; width: 46dp; height: 15dp; margin: 0 7dp; image-color: #ffffff; }
+.feedWord { margin: 0 6dp; color: $soft; }
+.radio .feedWord { margin: 0; color: $text; }
+.feedWho, .feedWhom { font-weight: bold; }
+.who1 .feedWho, .whom1 .feedWhom { color: #6fb1ff; }
+.who2 .feedWho, .whom2 .feedWhom { color: #ff6b60; }
+.who3 .feedWho, .whom3 .feedWhom { color: #ffffff; }
+.who4 .feedWho, .whom4 .feedWhom, .radio.who4 .feedWord { color: #72e358; }
+/* what can be destroyed there: the picture that the mod has for it */
+.cardPerson.landmark { z-index: 0; }
+.cardPerson.landmark nose { display: none; }
+.cardPerson.landmark .personMark { left: -11dp; top: -11dp; width: 22dp; height: 22dp; border-width: 0; border-radius: 4dp; background-color: transparent; cursor: pointer; pointer-events: auto; }
+.cardPerson.landmark .personMark:hover, .cardPerson.landmark.picked .personMark { border-radius: 5dp; background-color: #000000a0; }
+/* the commander of his side: a badge with a white star, above the others */
+.cardPerson.chief { z-index: 3; }
+.cardPerson.chief .personMark { left: -12dp; top: -12dp; width: 20dp; height: 20dp; border: 2dp #ffffff; border-radius: 12dp; background-color: #1d4f8c; cursor: pointer; pointer-events: auto; }
 .cardPerson.ride.lit .personMark { left: -13dp; top: -13dp; width: 26dp; height: 26dp; }
 .cardPerson.turns.ally .personMark:hover, .cardPerson.turns.own .personMark:hover, .cardPerson.turns.ally.picked .personMark, .cardPerson.turns.own.picked .personMark,
 .cardPerson.ride .personMark:hover, .cardPerson.ride.picked .personMark, .cardPerson.empty .personMark:hover, .cardPerson.empty.picked .personMark { border-radius: 5dp; background-color: #000000a0; }

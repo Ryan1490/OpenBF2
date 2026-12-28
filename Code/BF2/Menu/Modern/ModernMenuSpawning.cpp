@@ -8,8 +8,10 @@
 #include "ModernMenuSquads.h"
 #include "ModernMenuArming.h"
 #include "ModernMenuCommanding.h"
+#include "ModernMenuPainting.h"
 
 #include "../BF2HudManager.h"
+#include "../Bf2MenuMapNode.h"
 #include "../HudKitSelection.h"
 #include "../HudQuestionManager.h"
 #include "../HudSquad.h"
@@ -29,6 +31,7 @@
 #include "../../Game/GameServer/ServerInfo.h"
 #include "../../Game/GraphicsSettingsEngine.h"
 #include "../../Game/IGameLogic.h"
+#include "../../Game/Kits/CameraSound.h"
 #include "../../Game/Kits/KitEngine.h"
 #include "../../Game/Kits/WeaponVariants.h"
 #include "../../Game/Kits/SpawnCamera.h"
@@ -108,6 +111,8 @@ struct State
     int  mate = -1;                             // whose shoulder is looked over
     modernmenu::SpawnView view;                 // of the thing that he turns; its slot is -1 once it has been shown
     int  last = 0;                              // the place that he had
+    int  had = 0;                               // the one that he had with the last look, of whatever kind, and its name
+    std::string hadName;
     bool away = false;                          // he has closed the page while he waits to come in
     bool lived = false, lay = false, stood = false;     // in the picture before
     bool commanded = false;                     // likewise: the screen of the commander is open
@@ -118,6 +123,8 @@ struct State
     std::set<std::string> levelled;             // those whose unlocks have been asked for as he had them the last time
     struct Heard { std::string text; int from; double at; };
     std::deque<Heard> heard;                    // the last lines of the chat of the HUD
+    struct Fell { modernmenu::FeedLine line; std::string weapon, picture; double at; };
+    std::deque<Fell> feed;                      // who has killed whom, and what has been said by radio
     Heard question = { std::string(), 0, 0.0 }; // the first line of what it asks him
     std::vector<modernmenu::CardPerson> people; // of his side on the map, as they were a moment ago
     double peopleAt = 0.0;                      // when they are looked at again
@@ -331,7 +338,8 @@ std::vector<modernmenu::SpawnFit> fitsOf(const std::string& weapon, int slot, co
         if (one.icon.empty())                   // colours: a piece of what they put on it
         {
             const std::string swatch = kits::swatchOf(kits::rack(), weapon, accessory->name);
-            if (!swatch.empty() && isThere(swatch))
+            one.colours = !swatch.empty() && isThere(swatch);
+            if (one.colours)
                 one.icon = "game:" + swatch;
         }
         one.type = accessory->type;
@@ -352,23 +360,28 @@ std::vector<modernmenu::SpawnFit> fitsOf(const std::string& weapon, int slot, co
 
 const char kSame = '=';                         // before the name of a weapon that is offered as an accessory
 
-// The mod draws a weapon once more for the sight that is on it. What is on this one now, seen from the side: the picture of the weapon of the mod that comes nearest.
+// The mod draws a weapon once more for the sight that is on it. What is on this one now, seen from the side: the picture of the weapon of the mod that comes nearest, or with
+// other colours on it the one that we draw (ModernMenuPainting.h).
 std::string pictureWith(const modernmenu::SpawnSlot& slot, const Help& help)
 {
-    std::string weapon, base;
+    std::string weapon, base, same;
     std::vector<std::string> with, own, left;
     for (const modernmenu::SpawnItem& item : slot.items)
         if (item.chosen)
             weapon = item.id;
     for (const modernmenu::SpawnFit& fit : slot.fits)
         if (fit.chosen && !fit.id.empty() && fit.id[0] == kSame)
-            return itemOf(kits::Offer{ fit.id.substr(1), slot.slot, 0, 0, 0, 0, 0.0, true }, help).icon;
+            same = fit.id.substr(1);
         else if (fit.chosen)
             with.push_back(fit.id);
     if (weapon.empty() || !kits::isVariant(kits::rack(), weapon, base, own))
         base = weapon;
-    const std::string seen = base.empty() ? base : with.empty() ? base : kits::startOf(kits::rack(), base, with, left);
-    return seen.empty() || seen == weapon || !kits::templateOf(seen) ? std::string() : itemOf(kits::Offer{ seen, slot.slot, 0, 0, 0, 0, 0.0, true }, help).icon;
+    std::string seen = !same.empty() ? same : base.empty() ? base : with.empty() ? base : kits::startOf(kits::rack(), base, with, left);
+    const bool other = !seen.empty() && seen != weapon && kits::templateOf(seen);
+    if (!other)
+        seen = weapon;
+    const std::string painted = painting::picture(base, seen, with);
+    return !painted.empty() ? painted : other ? itemOf(kits::Offer{ seen, slot.slot, 0, 0, 0, 0, 0.0, true }, help).icon : std::string();
 }
 
 // The mod has a weapon once more for the sight that is on it, most often as something to unlock. It is one weapon, and the sight a choice.
@@ -729,10 +742,20 @@ void fillPlaces(modernmenu::SpawnScreen& screen, const Help& help)
         {
             screen.place = wanted;
             s.last = place.room > 0 ? s.last : wanted;
+            s.had = wanted;
+            s.hadName = place.name;
         }
     if (screen.place)
         return;
-    // None yet, or it has been lost: where he was last, or else the first one that is not his leader.
+    // It has been lost. The next one is his to choose: one that the page takes for him just then is soon pressed by mistake. Should it open again before he has chosen, he
+    // has it back. Who comes back by himself is not asked, so he gets another one.
+    if (wanted && wanted == s.had && hud::ownSpawnPage().asks)
+    {
+        screen.lost = true;
+        screen.lostName = s.hadName;
+        return;
+    }
+    // None yet: where he was last, or else the first one that is not his leader.
     for (int turn = 0; turn < 3 && !screen.place; ++turn)
         for (const modernmenu::SpawnPlace& place : screen.places)
             if (!screen.place && place.open && (turn == 0 ? place.group == s.last : turn == 2 || (!place.leader && place.room <= 0)))      // nobody falls from the sky unasked
@@ -831,6 +854,32 @@ void fillEmpty(const Help& help)
     }
 }
 
+// What can be destroyed on this level, where the map of the game shows it, and of the posts of a commander those of his own side alone.
+void fillLandmarks(const Help& help)
+{
+    std::vector<meme::MapLandmark> all;
+    meme::Bf2MenuMapNode::landmarks(all);
+    for (const meme::MapLandmark& there : all)
+    {
+        modernmenu::CardPerson one(there.at.x, there.at.z, std::string(), modernmenu::CardPerson::Landmark);
+        one.id = "l" + there.name;
+        const char* const post = there.post == 1 ? "guns" : there.post == 2 ? "satellite" : there.post == 3 ? "uav" : 0;
+        one.icon = post ? std::string("images/asset_") + (there.post == 1 ? "artillery" : there.post == 2 ? "radar" : "uav") + ".png" : pictureOf(help, there.icon);
+        if (one.icon.empty())
+            continue;
+        one.name = post ? std::string("") + "command.post." + post : plainName(there.object->getTemplate()->getName());
+        one.tone = there.destroyed ? 3 : 0;
+        one.turns = !post;
+        one.turn = there.heading - 90.0;        // as its picture is drawn (BF2.exe 0x0077E500)
+        if (world::IArmorGLComp* const armor = static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(there.object)))
+            if (armor->getMaxHitPoints() > 0.0f)
+                one.health = there.destroyed ? 0.0 : (std::max)(0.0f, armor->getHitPoints()) / armor->getMaxHitPoints();
+        if (there.destroyed)
+            one.facts.push_back(std::make_pair(std::string("who.destroyed"), std::string()));
+        s.people.push_back(one);
+    }
+}
+
 // His side on the map: a dot for each who is on foot, and what the others drive. They are not looked at for every picture.
 void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
 {
@@ -900,8 +949,12 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
         soldier.name = man.name;
         soldier.squad = squad;
         soldier.leader = man.leader;
-        if (one->getIsCommander())
-            soldier.colour = contents().word("map.empty");       // white, as on the map of the game
+        soldier.chief = one->getIsCommander();
+        if (soldier.chief)
+        {
+            soldier.colour = contents().word("map.commander");   // white, as on the map of the game
+            soldier.facts.push_back(std::make_pair(std::string("who.commander"), std::string()));
+        }
         soldier.state = man.kind;
         soldier.health = man.health;
         soldier.facts.push_back(std::make_pair(std::string("who.squad"), info ? std::to_string(squad) + "  " + info->getSquadName() : std::string("-")));
@@ -912,6 +965,7 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
         s.people.push_back(soldier);
     }
     fillEmpty(help);
+    fillLandmarks(help);
     screen.people = s.people;
 }
 
@@ -1060,7 +1114,7 @@ static void tellCamera()
     wish.on = s.shown;
     wish.group = selection() && functions::on(functions::SpawnPlaceView) ? selection()->chosenSpawnGroup() : 0;
     wish.mate = s.shown && (kits::squadView() || (self() && self()->getIsCommander() && kits::sideView())) ? s.mate : -1;
-    wish.commands = wish.mate >= 0 && self() && (self()->getIsCommander() || (self()->getIsSquadLeader() && self()->getIsAlive()));
+    wish.commands = wish.mate >= 0 && self() && (self()->getIsCommander() || self()->getIsAlive());
     wish.enters = !wants("spawn.enters", "0") && functions::on(functions::SpawnFlyIn);
     wish.still = wants("style.still", "1");
     wish.dies = wish.enters && hud::ownSpawnPage().asks && !hud::ownSpawnPage().roams && (s.lived || s.opensAt > 0.0) ? static_cast<float>(contents().number("spawn.asksAfter")) : 0.0f;
@@ -1160,6 +1214,14 @@ static void watchLife(world::IPlayer& player)
 
 const int kScoresMode = 9;                      // of BF2HudManager, which goes back to the one before once the key is up
 
+// Whether somebody still comes in there.
+static bool holds(int group)
+{
+    SpawnManager* const manager = static_cast<SpawnManager*>(spawnManager);
+    ISpawnGroup* const place = manager && group ? manager->getSpawnGroup(group) : 0;
+    return place && self() && place->getTeam() == self()->getTeam() && place->getActive(false);
+}
+
 static bool frameOf(bool wanted, bool scores)
 {
     world::IPlayer* const player = self();
@@ -1179,6 +1241,7 @@ static bool frameOf(bool wanted, bool scores)
             s.told.clear();                     // the next level
             s.levelled.clear();
             s.heard.clear();
+            s.feed.clear();
             s.question.text.clear();
             s.from.reset();
             s.card.reset();
@@ -1187,7 +1250,7 @@ static bool frameOf(bool wanted, bool scores)
             s.vehicles.clear();
             s.peopleAt = s.readyAt = 0.0;
             s.mate = -1;
-            s.last = 0;
+            s.last = s.had = 0;
             spawncamera::levelEnds();
             commanding::levelEnds();
             combat::levelEnds();
@@ -1209,11 +1272,22 @@ static bool frameOf(bool wanted, bool scores)
     }
     if (!player->getIsAlive() && hudManager->getMode() == 0 && hudManager->isPointerEnabled())
         hudManager->disablePointer();           // retail leaves it on the screen until he is back
+    // What he has settled on a page is not asked any more: he leads his squad (4), or has the post (3).
+    if (hud::HudQuestionManager* const asks = hudManager->getQuestionManager())
+        for (const int kind : { 3, 4 })
+            if ((kind == 4 ? player->getIsSquadLeader() : player->getIsCommander()) && asks->getCount(kind) > 0)
+                asks->removeQuestions(kind, -1, true, 0.0f);
     const bool stands = player->getIsAlive() && !player->getIsManDown();
     if (stands || hudManager->getMode() == 11)
         s.asked = false;                        // he is in, or the round is over
     if (hudManager->getMode() == 11)
+    {
         s.died = false;
+        s.had = 0;                              // the next round begins with a place, whatever has become of this one
+    }
+    // Lost while he waits to come in: the server would leave him dead without a word. The page asks him for another one, also if he has closed it.
+    if (s.asked && page.asks && !holds(selection()->chosenSpawnGroup()))
+        spawning::now(false);
     watchLife(*player);
     if (scores && (hudManager->getMode() == 1 || s.asked))
         hudManager->setMode(kScoresMode, true);
@@ -1243,7 +1317,9 @@ float groundAt(float x, float z) { return spawncamera::groundAt(x, z); }
 
 bool frame(bool wanted, bool scores)
 {
+    painting::frame();
     const bool there = frameOf(wanted, scores);
+    camerasound::waits(there && self() && !self()->getIsAlive());
     if (!there)
         s.mate = -1;
     kits::look(there ? s.mate : fighting::watches());
@@ -1277,6 +1353,83 @@ void heard(const std::wstring& text, world::IPlayer* player, bool squad)
     s.heard.push_back(one);
     if (static_cast<int>(s.heard.size()) > (std::max)(1, contents().whole("chat.kept")))
         s.heard.pop_front();
+}
+
+static int toneOf(const world::IPlayer& one)
+{
+    world::IPlayer* const me = self();
+    return &one == me ? 3 : !me || one.getTeam() != me->getTeam() ? 2 : me->getSquadId() && one.getSquadId() == me->getSquadId() ? 4 : 1;
+}
+
+static void feeds(const State::Fell& one, std::size_t most, bool radio)
+{
+    s.feed.push_back(one);
+    std::size_t same = 0;
+    for (std::size_t i = s.feed.size(); i-- > 0;)       // so many of each: a busy radio does not push the others out
+        if (s.feed[i].line.radio == radio && ++same > most)
+        {
+            s.feed.erase(s.feed.begin() + i);
+            break;
+        }
+}
+
+void fell(world::IPlayer* killer, world::IPlayer& victim, const std::string& weapon, const std::string& picture)
+{
+    State::Fell one;
+    one.at = g_system ? g_system->getWallClockTime() : 0.0;
+    if (killer && killer != &victim)
+    {
+        one.line.who = killer->getName();
+        one.line.whoTone = toneOf(*killer);
+    }
+    one.line.whom = victim.getName();
+    one.line.whomTone = toneOf(victim);
+    one.weapon = weapon;
+    one.picture = picture;
+    feeds(one, static_cast<std::size_t>((std::max)(0, contents().whole("feed.kills"))), false);
+}
+
+void radioed(const std::wstring& text, world::IPlayer* player)
+{
+    State::Fell one;
+    one.at = g_system ? g_system->getWallClockTime() : 0.0;
+    one.line.radio = true;
+    one.line.word = plain(text);
+    one.line.whoTone = player ? toneOf(*player) : 0;
+    if (one.line.word.empty() || (!s.feed.empty() && s.feed.back().line.word == one.line.word && one.at - s.feed.back().at < 0.5))
+        return;
+    feeds(one, static_cast<std::size_t>((std::max)(0, contents().whole("feed.radio"))), true);
+}
+
+void told(const std::string& text, int tone)
+{
+    State::Fell one;
+    one.at = g_system ? g_system->getWallClockTime() : 0.0;
+    one.line.radio = true;
+    one.line.word = text;
+    one.line.whoTone = tone;
+    if (!text.empty())
+        feeds(one, static_cast<std::size_t>((std::max)(0, contents().whole("feed.radio"))), true);
+}
+
+std::vector<modernmenu::FeedLine> feed(const Help& help)
+{
+    std::vector<modernmenu::FeedLine> all;
+    const double now = g_system ? g_system->getWallClockTime() : 0.0, most = contents().number("feed.seconds");
+    while (!s.feed.empty() && (now - s.feed.front().at > most || now < s.feed.front().at))
+        s.feed.pop_front();
+    for (const State::Fell& one : s.feed)
+    {
+        modernmenu::FeedLine line = one.line;
+        if (!line.radio)
+        {
+            line.icon = pictureOf(help, one.picture);
+            if (line.icon.empty())
+                line.word = one.weapon.empty() ? std::string() : help.text(one.weapon, std::string());
+        }
+        all.push_back(line);
+    }
+    return all;
 }
 
 void asked(const std::wstring& text)

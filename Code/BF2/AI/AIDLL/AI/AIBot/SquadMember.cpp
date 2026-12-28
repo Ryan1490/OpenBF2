@@ -5,8 +5,10 @@
 #include "../../../../Platform/X87Compat.h" // [CHOSEN, not recovered]
 #endif
 #include "SquadMember.h"
+#include "../Brain/AirBrain.h"                 // [CHOSEN, not recovered] docs/bot-brain.md
 #include "../Brain/CrewBrain.h"
 #include "../Brain/SoldierBrain.h"
+#include <algorithm>
 #include <cmath>
 #include <iostream>
 // static init: ELF 0x1B56E0, 0x1B5740, 0x1B5770: iostream Init only.
@@ -370,6 +372,28 @@ void SquadMember::update(double time)
             else
                 engine->declineSquadOrder(m_squadIndex + 1, m_player);
         }
+    }
+
+    // [CHOSEN, not recovered] docs/bot-brain.md, "Whoever flies": to what a player has told him, or his squad. The shipped strategy has not heard of it.
+    Vec3 flight = {0.0f, 0.0f, 0.0f};
+    float round = 0.0f, height = 0.0f;
+    if (m_bot && m_player && m_player->getIsAlive() && brain::flightTo(m_bot, flight, round, height))
+    {
+        m_assistMember = 0;
+        m_flag30 = false;
+        WaypointList* const before = m_bot->getWaypoints();
+        Vec3 goal = flight;
+        const bool sent = before && before->getId() == 6 && before->getGoalPoint(goal);
+        if (!sent || (goal.x - flight.x) * (goal.x - flight.x) + (goal.z - flight.z) * (goal.z - flight.z) > 225.0f)
+        {
+            Vec3 over = flight;
+            over.y += height;
+            std::list<Vec3> positions(1, over);
+            m_bot->setWaypoints(new WPAltitudeMoveTo(round, round, height, 2, positions));
+        }
+        m_vector60 = flight;
+        m_havePath = true;
+        return;
     }
 
     // [CHOSEN, not recovered] docs/bot-brain.md: a driver goes where his ride goes, whatever the formation.
@@ -812,8 +836,10 @@ void SquadMember::moveToGoalPos(Information* information)
         }
         std::list<Vec3> positions;
         Vec3 raised = goal;
-        raised.y = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain)->getTerrainAltitude(goal.x, goal.z)
-                 + altitude;
+        IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+        const float ground = terrain->getTerrainAltitude(goal.x, goal.z), level = terrain->getWaterLevel(goal.x, goal.z);
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "Aircraft sent to a ship": over its deck, not over the bottom of the sea.
+        raised.y = (level > ground ? std::max(level, goal.y) : ground) + altitude;
         positions.push_back(raised);
         m_bot->setWaypoints(new WPAltitudeMoveTo(radius, radius, altitude, 2, positions));
         m_vector60 = goal;
