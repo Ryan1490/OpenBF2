@@ -29,7 +29,7 @@ The weapon stands there while he lives as well: before his own eyes, and what he
 metre long fills the place, a pistol is smaller and a grenade smaller still, though not quite as small as it would be (`WeaponStand`). A pull with the mouse takes the side that one sees along with it.
 
 The classes stand above the list, as on the first tab: another one can be equipped without going back there. A slot has the picture of the weapon as it is chosen, with the names of its sight and of its colours
-below it.
+below it and their pictures beside it. What is put on the weapon that he has already is on it at once; another weapon waits for *Equip*.
 
 ## What it does not do
 

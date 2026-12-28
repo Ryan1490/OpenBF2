@@ -533,10 +533,11 @@ private:
             const int beat = static_cast<int>(m_beat % 4096);
             const Place moved(chance(beat), chance(beat + 7));
             const float grain = 1.0f / (256.0f * dp);
-            disc(picture, solid * m_half, m_half, own(0.85f), [&](Place at) { return at * grain + moved; });
+            disc(picture, solid * m_half, m_half, own(sure ? 0.6f : 0.75f), [&](Place at) { return at * grain + moved; });
             source = "images/grain.png";
             const float band = std::fmod(70.0f * dp * time, 2.0f * m_half) - m_half;
-            stripe(over, band, std::min(m_half, band + 14.0f * dp), paint(255.0f, 255.0f, 255.0f, 0.10f));
+            if (sure)                               // that of the enemy has no edge that would hold it
+                stripe(over, band, std::min(m_half, band + 14.0f * dp), paint(255.0f, 255.0f, 255.0f, 0.10f));
         }
         else if (look == "waves")
         {

@@ -19,7 +19,7 @@ namespace {
 bool operator==(const ShownClass& a, const ShownClass& b) { return a.name == b.name && a.icon == b.icon && a.chosen == b.chosen; }
 bool operator==(const ShownSlot& a, const ShownSlot& b)
 {
-    return a.kind == b.kind && a.name == b.name && a.icon == b.icon && a.worn == b.worn && a.opens == b.opens && a.open == b.open && a.key == b.key;
+    return a.kind == b.kind && a.name == b.name && a.icon == b.icon && a.worn == b.worn && a.badges == b.badges && a.opens == b.opens && a.open == b.open && a.key == b.key;
 }
 bool operator==(const ShownItem& a, const ShownItem& b) { return a.name == b.name && a.icon == b.icon && a.why == b.why && a.chosen == b.chosen && a.opens == b.opens; }
 bool operator==(const ShownFit& a, const ShownFit& b) { return a.id == b.id && a.name == b.name && a.chosen == b.chosen; }
@@ -89,12 +89,14 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("chosen", &ShownClass::chosen);
     }
     model.RegisterArray<std::vector<ShownClass>>();
+    model.RegisterArray<std::vector<Rml::String>>();           // of the arsenal, too
     if (auto one = model.RegisterStruct<ShownSlot>())
     {
         one.RegisterMember("kind", &ShownSlot::kind);
         one.RegisterMember("name", &ShownSlot::name);
         one.RegisterMember("icon", &ShownSlot::icon);
         one.RegisterMember("worn", &ShownSlot::worn);
+        one.RegisterMember("badges", &ShownSlot::badges);
         one.RegisterMember("opens", &ShownSlot::opens);
         one.RegisterMember("key", &ShownSlot::key);
         one.RegisterMember("open", &ShownSlot::open);
@@ -571,6 +573,9 @@ void Spawn::refresh(bool here)
                 one.narrow = longWord(item.name);
             }
         one.worn = wornTold(m_text, slot.fits);
+        for (const SpawnFit& fit : slot.fits)
+            if (fit.chosen && !fit.icon.empty())
+                one.badges.push_back(image(fit.icon));
         one.opens = slot.items.size() > 1 || !slot.fits.empty();
         one.open = slot.slot == m_open;
         slots.push_back(one);

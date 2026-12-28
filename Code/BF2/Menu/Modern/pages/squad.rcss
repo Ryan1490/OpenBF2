@@ -56,10 +56,10 @@
 .squadTalks { flex: 0 0 auto; width: 9dp; height: 9dp; margin-left: 8dp; border-radius: 4dp; background-color: $accent; animation: 0.5s sine-in-out infinite alternate squadTalk; }
 @keyframes squadTalk { from { background-color: $soft; } to { background-color: $accent; } }
 .squadAbout { flex: 1 1 0; font-size: 13dp; line-height: 20dp; color: $soft; white-space: nowrap; overflow: hidden; }
-.squadTold { flex: 1 1 0; font-size: 13dp; line-height: 22dp; color: $text; white-space: nowrap; overflow: hidden; }
+.squadTold { flex: 1 1 0; font-size: 13dp; line-height: 22dp; color: $text; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-right: 8dp; }
 .squadMan.down .squadTold { color: $danger; font-weight: bold; }
 .squadMan.hurt .squadTold, .squadMan.asks .squadTold { color: $warn; }
-.squadRail { flex: 0 0 auto; width: 118dp; height: 5dp; border-radius: 2dp; background-color: $tint/28; }
+.squadRail { flex: 0 0 auto; width: 74dp; height: 5dp; border-radius: 2dp; background-color: $tint/28; }
 .squadLife { height: 5dp; border-radius: 2dp; background-color: $good; }
 .squadActs { display: flex; gap: 8dp; margin-top: 12dp; }
 .squadActs .button { flex: 1 1 0; display: flex; align-items: center; justify-content: center; height: 40dp; line-height: 40dp; padding: 0 8dp; font-size: 15dp; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; white-space: nowrap; }

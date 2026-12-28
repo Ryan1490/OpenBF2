@@ -25,6 +25,7 @@ struct ShownArm                             // a place of his kit, or a weapon t
 {
     Rml::String name, kind, icon = "none", key, why;
     Rml::String worn;                       // what is on it
+    std::vector<Rml::String> badges;        // and in pictures
     bool        chosen = false, held = false, off = false;       // held: he has it now
 };
 

@@ -57,6 +57,7 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("key", &ShownArm::key);
         one.RegisterMember("why", &ShownArm::why);
         one.RegisterMember("worn", &ShownArm::worn);
+        one.RegisterMember("badges", &ShownArm::badges);
         one.RegisterMember("chosen", &ShownArm::chosen);
         one.RegisterMember("held", &ShownArm::held);
         one.RegisterMember("off", &ShownArm::off);
@@ -170,6 +171,11 @@ void ArsenalPage::bind(Rml::DataModelConstructor& model)
             for (const ShownPart& one : m_parts[type].parts)            // nothing of that kind
                 if (one.chosen && !one.id.empty())
                     m_tried = m_game.arsenalPressed(m_tried, one.id);
+        // What goes on the weapon that he has is on it at once: only another weapon waits for its button.
+        if (const SpawnSlot* const here = slot())
+            for (const SpawnItem& item : here->items)
+                if (item.chosen && item.id == m_tried.item)
+                    m_game.arsenalTakes(m_tried);
         m_overPart.clear();
         m_next = 0.0;
     });
@@ -365,6 +371,9 @@ void ArsenalPage::fillArms()
                 shown.icon = image(one.icon.empty() ? item.icon : one.icon);
             }
         shown.worn = wornTold(m_text, one.fits);
+        for (const SpawnFit& fit : one.fits)
+            if (fit.chosen && !fit.icon.empty())
+                shown.badges.push_back(image(fit.icon));
         places.push_back(shown);
     }
     if (const SpawnSlot* const here = slot())
@@ -381,7 +390,7 @@ void ArsenalPage::fillArms()
         }
     const auto equal = [](const std::vector<ShownArm>& a, const std::vector<ShownArm>& b) {
         return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const ShownArm& x, const ShownArm& y) {
-            return x.name == y.name && x.kind == y.kind && x.icon == y.icon && x.key == y.key && x.why == y.why && x.worn == y.worn && x.chosen == y.chosen && x.held == y.held && x.off == y.off; });
+            return x.name == y.name && x.kind == y.kind && x.icon == y.icon && x.key == y.key && x.why == y.why && x.worn == y.worn && x.badges == y.badges && x.chosen == y.chosen && x.held == y.held && x.off == y.off; });
     };
     if (!equal(m_places, places))
         m_places.swap(places), m_model.DirtyVariable("armPlaces");

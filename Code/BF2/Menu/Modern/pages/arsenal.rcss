@@ -21,6 +21,8 @@
 .armKind { font-size: 12dp; line-height: 16dp; white-space: nowrap; color: $soft; }
 .armOf { font-size: 15dp; line-height: 20dp; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: $strong; }
 .arm.held .armKind { color: $good; }
+.armPlace { position: relative; }
+.armBadges { position: absolute; right: 8dp; bottom: 2dp; display: flex; gap: 3dp; }
 .armIcon { flex: 0 0 auto; width: 104dp; height: 40dp; margin: 0 10dp 0 6dp; }
 .arm .armIcon { width: 134dp; height: 48dp; }
 #arms { flex: 1 1 0; overflow-y: auto; }

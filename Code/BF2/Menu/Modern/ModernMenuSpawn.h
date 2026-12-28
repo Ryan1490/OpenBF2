@@ -17,6 +17,7 @@ struct ShownSlot
 {
     Rml::String kind, name, icon;
     Rml::String worn;                           // what is on it, in words
+    std::vector<Rml::String> badges;            // and in pictures: the sight, the colours, what is at the muzzle
     bool        opens = false;                  // there is something else to choose, or to put on it
     Rml::String key;                            // that takes it in the hands; empty: none, or one with a long name
     bool        open = false, narrow = false;   // narrow: a word that is too long for the letters of the others

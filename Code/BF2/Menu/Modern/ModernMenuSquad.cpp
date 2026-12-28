@@ -322,6 +322,8 @@ void SquadPage::leaves()
     m_card.people(std::vector<CardPerson>());
     m_card.air(std::vector<CardRing>());
     m_card.jammed(false);
+    m_card.goesWith(std::string());
+    m_card.rests();                         // it was framed for the flags
 }
 
 bool SquadPage::back()
@@ -617,7 +619,7 @@ std::string SquadPage::told(const SquadMan& man) const
             return joined(m_text("squad.gaveUp"), why.compare(0, 10, "radio.why.") == 0 ? std::string() : why);
         }
         if (!man.job.empty() && (man.told || man.vehicle.empty()))
-            return joined(withWord(m_text("command.job." + man.job), man.place), man.away > 15 ? distance(man.away) : std::string());
+            return joined(withWord(m_text("command.job." + man.job), !man.place.empty() && man.place[0] == '@' ? m_text(man.place.substr(1)) : man.place), man.away > 15 ? distance(man.away) : std::string());
         if (man.state == static_cast<int>(State::Fine))
             return man.vehicle;
     }
