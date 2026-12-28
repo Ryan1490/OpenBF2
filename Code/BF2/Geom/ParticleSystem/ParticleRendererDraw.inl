@@ -58,6 +58,9 @@ static Vec3 psmParticleBoundsCenter(const float* bounds)
     return center;
 }
 
+// [CHOSEN, not recovered] openbf2.effects.fast
+static bool psmFastParticles() { return particles::fast().load(std::memory_order_relaxed) > 0; }
+
 #include "ParticleRendererActive.inl"
 #include "ParticleRendererGpu.inl"
 #include "ParticleRendererNsa.inl"

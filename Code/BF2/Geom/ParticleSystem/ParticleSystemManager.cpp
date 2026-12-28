@@ -17,6 +17,7 @@
 #include "../../Platform/X87Compat.h" // [CHOSEN, not recovered] x87 conversion results, including invalid inputs.
 #endif
 #include "ParticleSystemManager.h"
+#include "ParticleSwitches.h"                       // openbf2.effects.room, particleFast
 #include "../../Math/PortableX87.h"
 #include "../XpLightManager.h"
 #include "../StaticMesh.h"
@@ -68,6 +69,11 @@
 #include <set>
 #include <string>
 #include <vector>
+// [CHOSEN, not recovered] ParticleRendererFast.inl
+#if defined(_M_X64) || defined(_M_IX86) || defined(__SSE2__)
+#include <emmintrin.h>
+#define PSM_SSE2 1
+#endif
 // [CHOSEN, not recovered] Only the Windows x64 arm of psmParticleRound uses SSE; arm64 has no xmmintrin.h.
 #if defined(_WIN32) && !defined(_M_IX86)
 #include <xmmintrin.h>
@@ -639,6 +645,9 @@ void psmRecomputeDerivedSettings(ParticleSystemManager* self)
 #endif
 }
 
+// [CHOSEN, not recovered] The factor of openbf2.effects.room that the pool counts hold now.
+static int g_psmRoomTaken = 1;
+
 // +0x3C applySettings, 0x100D37A0. Copies all fifteen profile words, computes the effective view
 // through Renderer +0x74 / VideoOptions +0x28, conditionally updates the five pool capacities, then
 // runs 0x100D3460 above and sets +0x8C93. Requires the LightManager singleton.
@@ -670,6 +679,7 @@ void RD9_THUNK psm_applySettings(void* rawSelf RD9_THUNK_EDX, const ParticleSyst
         self->m_type2PoolCount = config->poolCount0C;                      // +0x85E4
         self->m_type4PoolCount = config->poolCount04;                      // +0x8B9C
         self->m_type1PoolCount = config->poolCount08;                      // +0x7CC4
+        g_psmRoomTaken = 1;                                                // [CHOSEN, not recovered] psmTakeRoom
         self->m_poolCount8BA4 = config->poolCount30;                       // +0x8BA4
     }
 
@@ -967,6 +977,17 @@ bool psmLoadAtlasFile(ParticleSystemManager* self, const std::string& filename)
         static_cast<dx9rend::TextureAtlas*>(self->m_textureAtlasHelper), path);
 }
 
+// [CHOSEN, not recovered] openbf2.effects.room: the pools of the level that loads now, times the switch. The settings of the game come long before it, and not again for each level, so the factor
+// that is in the numbers already goes out first. The indices of the trails have 16 bits: 16 * 600 points with three sides fit.
+void psmTakeRoom(ParticleSystemManager* self)
+{
+    const int room = particles::room().load(std::memory_order_relaxed);
+    int* const pools[4] = { &self->m_type0PoolCount, &self->m_type1PoolCount, &self->m_type2PoolCount, &self->m_type4PoolCount };
+    for (int* const pool : pools)
+        *pool = *pool / g_psmRoomTaken * room;
+    g_psmRoomTaken = room;
+}
+
 // PE 0x100D38D0, the direct ResourceManager preLoadLevel call. The image allocates fresh backing
 // without deleting the old backing; preserve that ordering and leak on repeated calls.
 void psmPreLoadLevel(ParticleSystemManager* self)
@@ -981,6 +1002,7 @@ void psmPreLoadLevel(ParticleSystemManager* self)
         reinterpret_cast<IParticleSystemManager*>(self)->applySettings(&defaults);
     }
     psmRecomputeDerivedSettings(self);
+    psmTakeRoom(self);
     psmAllocatePool(self->m_type0PoolBacking, self->m_type0FreeList, self->m_type0PoolCount, 148, 0);
     psmInitializeParticleRenderer(self->m_particleSystemRenderer, self->m_type0PoolCount, false);
     psmAllocatePool(self->m_type4PoolBacking, self->m_type4FreeList, self->m_type4PoolCount, 200, 4);
@@ -989,7 +1011,7 @@ void psmPreLoadLevel(ParticleSystemManager* self)
     psmInitializeMeshRenderer(self->m_meshParticlesRenderer, self->m_type1PoolCount);
     psmAllocatePool(self->m_type2PoolBacking, self->m_type2FreeList, self->m_type2PoolCount, 168, 2);
     psmInitializeTrailRenderer(self->m_trailRenderer, self->m_type2PoolCount);
-    self->m_type3PoolCount = 400;
+    self->m_type3PoolCount = 400 * g_psmRoomTaken;                         // [CHOSEN, not recovered] psmTakeRoom
     psmAllocatePool(self->m_type3PoolBacking, self->m_type3FreeList, self->m_type3PoolCount, 176, 3);
 
     if (dx9rend::readBoolSetting("GSUseEffectTextureAtlas", false))

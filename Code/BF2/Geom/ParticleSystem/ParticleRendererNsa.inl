@@ -212,6 +212,7 @@ static void psmCollectNsaParticles(unsigned char* renderer, dx9rend::IRenderView
 // PE 0x1016D640
 static void psmSortNsaParticles(unsigned char* renderer, unsigned char** table, unsigned int count)
 {
+    if (psmFastParticles()) { psmSortFast(table, count, 0x94); return; }     // [CHOSEN, not recovered] openbf2.effects.fast
     unsigned char** buckets = &psmNsaField<unsigned char*>(renderer, 0x20);
     for (unsigned int byte = 0; byte < 4; ++byte)
     {

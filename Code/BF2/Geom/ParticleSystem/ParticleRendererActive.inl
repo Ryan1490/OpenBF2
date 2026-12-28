@@ -45,8 +45,11 @@ static double psmParticleAcos(float value)
 
 // Four stable byte-radix passes on the nonnegative squared-distance bits.
 // The bucket chains use the particle's first word and are emptied on each pass.
+static void psmSortFast(unsigned char** table, unsigned int count, unsigned int keyOffset);     // ParticleRendererFast.inl
+
 static void psmSortParticles(unsigned char* renderer, unsigned char** table, unsigned int count)
 {
+    if (psmFastParticles()) { psmSortFast(table, count, 0x14); return; }     // [CHOSEN, not recovered] openbf2.effects.fast
     unsigned char** buckets = &psmSpriteField<unsigned char*>(renderer, 0x182C);
     for (unsigned int byte = 0; byte < 4; ++byte)
     {
