@@ -235,6 +235,9 @@ void AmmoComp::postFire(WeaponFireEvent& event)
 
         if (m_magazines[0] == 0 && rounds > 0)
         {
+            // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names". A client counts by the states that it is sent: that ends no game.
+            if (gameLogic && !gameLogic->isServer())
+                return;
             Debug(DEBUGTYPE_6,
                   "Game/Objects/Weapons/AmmoComponents/AmmoComp.cpp", 314, "")
                 << "Trying to subtract ammo when already 0! obj="
