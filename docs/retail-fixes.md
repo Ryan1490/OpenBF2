@@ -3489,7 +3489,9 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   `AIStrategicArea::collectAdditionalSquadResources` asks for it without end, until the watchdog stops the server after 30 seconds. An order that
   does not arrive ends that search now. He leaves
   his squad of the old side as well, also when he is dead and in no squad of the game: otherwise that squad
-  asks him for his number after his player is gone, and the server ends with the round.
+  asks him for his number after his player is gone, and the server ends with the round. When he led that squad, the game names the next leader
+  some steps later. Until then his number may lie past the end of the list, and the squad asked whatever lies there: the process ended when
+  many changed at once, or when their leader left. The first of them stands in now (`SquadCoordinator::getSquadLeader`).
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp`, `Code/BF2/AI/AIDLL/AI/Main/BotManager.cpp`

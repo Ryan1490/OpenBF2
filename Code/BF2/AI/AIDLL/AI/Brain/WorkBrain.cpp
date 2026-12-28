@@ -66,7 +66,8 @@ std::map<unsigned int, Job> jobs;           // by bot
 std::map<unsigned int, double> shuns;        // by bot: until when he leaves it alone
 int lastTask = 0;
 
-// Whether some of his side are where his charges go off. The bots among them are told, and run as from a grenade.
+// Whether some of his side are where his charges go off. The bots among them are told: they go out of its reach (clearOut), or, without the
+// brain, run as from a grenade.
 bool oursAt(Bot* bot, const Vec3& at, float blast)
 {
     const float radius = std::max(blast, 5.0f) * 1.25f;
