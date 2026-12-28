@@ -305,24 +305,35 @@ static void psmLook(float* parameters, void* descriptor)
 
 // ---- fx.scale. A source has that of the effect it belongs to; its sprites carry it on, in 4096ths, where the game has nothing (+0x92). 0: as large as they are.
 static std::unordered_map<const void*, float> g_psmScales;
+static const void* g_psmScaledLast = 0;                 // the one that was asked for last, as each of its particles asks
+static float g_psmScaledIs = 1.0f;
 
 static void psmTakeScale(const void* instance)
 {
     EffectScaleAsk ask;
     ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kEffectScaleEvent, &ask, 0.0f);
+    g_psmScaledLast = 0;
     if (ask.scale != 1.0f && ask.scale > 0.0f) g_psmScales[instance] = (std::min)(ask.scale, 15.0f);
     else if (!g_psmScales.empty()) g_psmScales.erase(instance);
 }
 
 static void psmDropScale(const void* instance)
 {
+    g_psmScaledLast = 0;
     if (!g_psmScales.empty()) g_psmScales.erase(instance);
 }
 
 static float psmScaleOf(const void* instance)
 {
-    const std::unordered_map<const void*, float>::const_iterator one = g_psmScales.empty() ? g_psmScales.end() : g_psmScales.find(instance);
-    return one == g_psmScales.end() ? 1.0f : one->second;
+    if (g_psmScales.empty())
+        return 1.0f;
+    if (instance != g_psmScaledLast)
+    {
+        const std::unordered_map<const void*, float>::const_iterator one = g_psmScales.find(instance);
+        g_psmScaledLast = instance;
+        g_psmScaledIs = one == g_psmScales.end() ? 1.0f : one->second;
+    }
+    return g_psmScaledIs;
 }
 
 // Models, trails, flat sprites and sources of sources have no number for that: it goes by the particle here. One that is born as large as it is takes away what the one before it at that
@@ -354,7 +365,14 @@ static float psmScaleBirth(const void* self, const void* particle, float* place,
 static void psmGiveScale(const void* from, const void* to)      // a source to one that it has made
 {
     const float scale = psmScaleOf(from);
+    g_psmScaledLast = 0;
     if (scale != 1.0f) g_psmScales[to] = scale;
+}
+// The air takes its speed away over a length: what is so many times as large comes so many times as far.
+static float psmThinAir(const void* self, float drag)
+{
+    const float scale = psmScaleOf(self);
+    return scale == 1.0f ? drag : drag / scale;
 }
 
 // Whether something is to be added to its size, and taken from what it covers: by curves and by fx.scale.
@@ -385,6 +403,7 @@ static void psmPull(const EffectLines& lines, void* self, float dt)
     float** const list = psmInstanceA<float**>(self, 0x24);
     const Vec3& source = psmInstanceA<Vec3>(self, 0xB4);
     const float now = static_cast<float>(psmSightNow() % 1000000u) * 0.001f;
+    const float scale = psmScaleOf(self), eddy = lines.eddy * scale, turns = scale == 1.0f ? lines.vortex : lines.vortex / std::sqrt(scale);
     world::IHeightmapCluster* const land = lines.hugGround > 0.0f
         ? reinterpret_cast<world::IHeightmapCluster*>(reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_heightmapCluster) : 0;
     for (unsigned int i = 0; list[i]; ++i)
@@ -394,15 +413,15 @@ static void psmPull(const EffectLines& lines, void* self, float dt)
         if (lines.turbulence > 0.0f)
         {
             // Three waves that run across each other: near ones are pulled alike, and nothing gathers in one place.
-            const float x = at[0] / lines.eddy, y = at[1] / lines.eddy, z = at[2] / lines.eddy, pull = lines.turbulence * dt * 0.7f;
+            const float x = at[0] / eddy, y = at[1] / eddy, z = at[2] / eddy, pull = lines.turbulence * dt * 0.7f;
             speed[0] += pull * (std::sin(1.9f * y + 1.1f * now) + std::cos(2.3f * z - 0.7f * now));
             speed[1] += pull * (std::sin(2.1f * z + 0.9f * now) + std::cos(1.7f * x - 1.3f * now));
             speed[2] += pull * (std::sin(2.2f * x + 0.8f * now) + std::cos(1.8f * y - 1.0f * now));
         }
         if (lines.vortex != 0.0f)
         {
-            const float x = at[0] - source.x, z = at[2] - source.z, away = std::sqrt(x * x + z * z), wide = (std::max)(lines.vortexRadius, 0.05f);
-            const float angle = 6.2831853f * lines.vortex * dt * (away > wide ? wide * wide / (away * away) : 1.0f), c = std::cos(angle), s = std::sin(angle);
+            const float x = at[0] - source.x, z = at[2] - source.z, away = std::sqrt(x * x + z * z), wide = (std::max)(lines.vortexRadius * scale, 0.05f);
+            const float angle = 6.2831853f * turns * dt * (away > wide ? wide * wide / (away * away) : 1.0f), c = std::cos(angle), s = std::sin(angle);
             at[0] = source.x + x * c + z * s;
             at[2] = source.z + z * c - x * s;
             const float ahead = speed[0], aside = speed[2];

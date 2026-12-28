@@ -50,7 +50,7 @@ struct PictureVertex
 	float4 colour : TEXCOORD3;              // w: how much of the light it asks for
 	float4 across : TEXCOORD4;              // the right of the picture in the world; w: added to the map of the shade
 	float4 place : TEXCOORD5;               // the clip position, for the scene behind
-	float2 shade : TEXCOORD6;
+	float3 shade : TEXCOORD6;               // z: 1 / over how many metres it fades before what is behind it
 	float3 lamps : TEXCOORD7;               // the light of all of them together,
 	float3 lampsWay : TEXCOORD8;            // and where most of it comes from: as long as that light is strong, shorter when it comes from all around
 };
@@ -77,8 +77,9 @@ PictureVertex Picture(float3 place : POSITION, float2 age : TEXCOORD0, float3 si
 	output.across = float4(PictureRight.xyz * turn.y - PictureUp.xyz * turn.x, range.z);
 	output.cell = floor((offsets * (1.0 / 32767.0) - PictureSheet.xyxy) / PictureSheet.zwzw + 0.5);
 	output.colour = float4(lerp(one.rgb, two.rgb, share) * light.x + light.y, one.a);
-	output.shade = ((place + PictureHemi.z * 0.5).xz - PictureHemi.xy) / PictureHemi.z;
+	output.shade.xy = ((place + PictureHemi.z * 0.5).xz - PictureHemi.xy) / PictureHemi.z;
 	output.shade.y = 1.0 - output.shade.y;
+	output.shade.z = 1.0 / max(min(PictureLook.x, wide * 0.7), 0.01);       // a small one not over all of itself: fx.scale
 	output.lamps = output.lampsWay = 0.0;
 	for (int i = 0; i < 8; ++i)
 	{
@@ -127,7 +128,7 @@ PixelOut PicturePixel(PictureVertex input, uniform bool relief)
 	float2 now = on - moved * next, then = on + moved * (1.0 - next);
 	float4 colour;
 	float3 light, flames = 0.0;
-	float shade = saturate(tex2D(PictureShadeMapMap, input.shade).a + input.across.w);
+	float shade = saturate(tex2D(PictureShadeMapMap, input.shade.xy).a + input.across.w);
 	if (relief)
 	{
 		float4 a = lerp(tex2D(PictureReliefAMap, (input.cell.xy + Within(now)) / grid), tex2D(PictureReliefAMap, (input.cell.zw + Within(then)) / grid), next);
@@ -151,7 +152,7 @@ PixelOut PicturePixel(PictureVertex input, uniform bool relief)
 	{
 		float2 behind = input.place.xy / input.place.w * float2(0.5, -0.5) + 0.5 + PictureScreen.zw * 0.5;
 		float metres = PictureScreen.y / (ProjectedDepth(tex2D(PictureSceneMap, behind).x, PictureScreen.xy) - PictureScreen.x);
-		left *= saturate((metres - input.place.w) / PictureLook.x);
+		left *= saturate((metres - input.place.w) * input.shade.z);
 	}
 	left *= saturate((input.place.w - 0.35) * 1.4);                     // it thins out before the eye
 	colour.a *= left;

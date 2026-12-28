@@ -118,8 +118,14 @@ bool s_answering = false;
 
 long long lastWritten(const std::string& file)
 {
+#if defined(_WIN32)
     struct _stat64 about;
-    return _stat64(file.c_str(), &about) == 0 ? static_cast<long long>(about.st_mtime) * 1000 + about.st_size % 1000 : -1;
+    const bool     there = _stat64(file.c_str(), &about) == 0;
+#else
+    struct stat about;
+    const bool  there = ::stat(file.c_str(), &about) == 0;
+#endif
+    return there ? static_cast<long long>(about.st_mtime) * 1000 + about.st_size % 1000 : -1;
 }
 
 std::string said(const std::string& line)

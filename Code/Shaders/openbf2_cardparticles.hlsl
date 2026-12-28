@@ -134,15 +134,15 @@ void Strike(inout Particle p, float3 surface, float3 faces)
 
 void Fly(inout Particle p, float step)
 {
-	float t = saturate(p.place.w / p.speed.w);
+	float t = saturate(p.place.w / p.speed.w), scale = max(floor(p.rest.w), 1.0) / 64.0;       // fx.scale: as the engine has it for the others
 	float3 through = p.speed.xyz - Wind.xyz;
 	float swift = length(through);
-	float3 more = -through * min(swift * Over(AirOver, t) * Pull.y * step, 0.9);
+	float3 more = -through * min(swift * Over(AirOver, t) * Pull.y * step / scale, 0.9);
 	more.y += Over(PullOver, t) * Pull.x * step;
 	if (Pull.z > 0.0)
 	{
 		// The same three waves that the engine has for the others (ParticleLines.inl).
-		float3 at = p.place.xyz / Pull.w;
+		float3 at = p.place.xyz / (Pull.w * scale);
 		more += Pull.z * step * 0.7 * float3(sin(1.9 * at.y + 1.1 * Round.z) + cos(2.3 * at.z - 0.7 * Round.z),
 			sin(2.1 * at.z + 0.9 * Round.z) + cos(1.7 * at.x - 1.3 * Round.z), sin(2.2 * at.x + 0.8 * Round.z) + cos(1.8 * at.y - Round.z));
 	}
@@ -152,7 +152,7 @@ void Fly(inout Particle p, float step)
 	if (Round.x != 0.0)
 	{
 		float2 from = p.place.xz - Source.xz;
-		float away = max(length(from), 0.001), angle = 6.2831853 * Round.x * step * (away > Round.y ? Round.y * Round.y / (away * away) : 1.0), c, s;
+		float away = max(length(from), 0.001), wide = Round.y * scale, angle = 6.2831853 * Round.x / sqrt(scale) * step * (away > wide ? wide * wide / (away * away) : 1.0), c, s;
 		sincos(angle, s, c);
 		p.place.xz = Source.xz + float2(from.x * c + from.y * s, from.y * c - from.x * s);
 		p.speed.xz = float2(p.speed.x * c + p.speed.z * s, p.speed.z * c - p.speed.x * s);

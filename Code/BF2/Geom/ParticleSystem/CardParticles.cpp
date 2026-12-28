@@ -229,7 +229,9 @@ void move(const dx9rend::scenedepth::Frame* frame, dx9rend::IRenderView* view, f
         const unsigned int made = born ? static_cast<unsigned int>(one.made.size()) : 0u;
         if (born)
         {
-            const Batch batch = { born, g_state.now + one.kind.life + one.kind.rest + 0.1 };
+            float longest = one.kind.life;                              // fx.scale lets large ones live longer
+            for (const Made& each : one.made) longest = std::max(longest, each.life - each.age);
+            const Batch batch = { born, g_state.now + longest + one.kind.rest + 0.1 };
             one.batches.push_back(batch);
             one.many += born;
         }

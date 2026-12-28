@@ -158,12 +158,15 @@ void rounds(float seconds)
     {
         Flying& one = s_flying[i];
         world::IObject* const tracer = one.round.get();
-        if (!tracer || one.is == Flying::Out)
+        if (!tracer)
         {
             one = s_flying.back();
             s_flying.pop_back();
             continue;
         }
+        ++i;
+        if (one.is == Flying::Out)              // it stays until it has landed: the game flies the same one again, and it is to be seen then
+            continue;
         one.since += seconds;
         if (one.is == Flying::Dark && apart(tracer->getAbsolutePosition(), one.from) >= one.visibleFrom)
         {
@@ -177,7 +180,6 @@ void rounds(float seconds)
             play(one.part, false);
             one.is = Flying::Out;
         }
-        ++i;
     }
 }
 

@@ -60,7 +60,7 @@ int psmType0AdvanceParticle(void* self,float* particle,int index,float step,unsi
     const float dragCurve=static_cast<float>(static_cast<double>(t2)*psmDescriptor0<float>(descriptor,0x120)
         +static_cast<double>(t)*psmDescriptor0<float>(descriptor,0x124)
         +static_cast<double>(t3)*psmDescriptor0<float>(descriptor,0x11C)+psmDescriptor0<float>(descriptor,0x128));
-    const float drag=static_cast<float>(static_cast<double>(psmType0Clamp(dragCurve))*psmDescriptor0<float>(descriptor,0x90)*step);
+    const float drag=psmThinAir(self,static_cast<float>(static_cast<double>(psmType0Clamp(dragCurve))*psmDescriptor0<float>(descriptor,0x90)*step));     // [CHOSEN, not recovered] docs/effects.md, fx.scale
     const float gravityCurve=static_cast<float>(static_cast<double>(t2)*psmDescriptor0<float>(descriptor,0x110)
         +static_cast<double>(t)*psmDescriptor0<float>(descriptor,0x114)
         +static_cast<double>(t3)*psmDescriptor0<float>(descriptor,0x10C)+psmDescriptor0<float>(descriptor,0x118));

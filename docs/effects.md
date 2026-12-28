@@ -146,7 +146,7 @@ burning fuel.
 
 `ObjectTemplate.fx.scale <times>` on an `EffectBundle` that has the other one in it makes a smaller or a larger one of it: `addTemplate e_shell` and `fx.scale 0.35` is a grenade. Its places and
 sprites are so many times as large, and what flies is faster and lasts longer by the root of that: small ones are short and dry, large ones slow. Models, trails, sources of
-sources with all that they make, debris on the graphics card and `fx.perMetre` go along; a lamp of the effect keeps its reach.
+sources with all that they make, debris on the graphics card, `fx.perMetre` and what the air takes away go along; a lamp of the effect keeps its reach.
 
 `openbf2.effects.replace <old> <new> [meshes]` in `openbf2.con`: wherever the mod asks for `<old>`, on weapons, vehicles, in levels, `<new>` begins. One line changes every shell of a mod, and
 taking it away brings the old one back.
