@@ -84,7 +84,7 @@ float3 LampsAt(float3 world, float thick)
 	{
 		float3 along = SmokeGlowB[g].xyz - SmokeGlowA[g].xyz, from = world - SmokeGlowA[g].xyz;
 		float  beside = saturate(1.0 - 1.4 * length(from - along * saturate(dot(from, along) / max(dot(along, along), 1.0e-4))));
-		all += SmokeGlowA[g].w * beside * beside * float3(1.2, 0.55, 0.18);
+		all += SmokeGlowA[g].w * beside * beside * float3(0.60, 0.27, 0.09);
 	}
 	return all;
 }
