@@ -3727,15 +3727,16 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   that is something else, or at address 0. The name in `CreatePlayerEvent` is read up to a terminator that the server need not send. Not
   every server means well. The same goes for numbers that the client takes as places in its tables of three teams and ten squads: the
   answer to a change of side, a leader's request to the commander, a player's team and squad, and the team of a flag. The packets have
-  room for larger ones. For a soldier's pose, which has three bits and four values, `Soldier::getPoseCameraPosition` ends the game.
+  room for larger ones. For a soldier's pose, which has three bits and four values, `Soldier::getPoseCameraPosition` ends the game. The weapon
+  that somebody in a seat holds is a place among those of the seat, up to the fourteenth, whether it has as many or not.
 - **OpenBF2:** Such an event is dropped; a new player has no team then, and his name ends with its 32 bytes. `MissileInitEvent` and
-  `GrapplingHookCreateEvent` had looked before. A team or a flag stays as it was, and a squad that there cannot be is none. A pose, a zoom or
-  a state of a weapon that there is not is left out. A player without a body who gets into a
+  `GrapplingHookCreateEvent` had looked before. A team or a flag stays as it was, and a squad that there cannot be is none. A pose, a zoom,
+  a state of a weapon and a weapon that there is not are left out. A player without a body who gets into a
   vehicle has the seat, and nobody is seen in it.
 - **Applies to:** Client; all platforms.
 - **Retail servers:** They never send such an event.
 - **Source:** `Code/BF2/Game/GameEvents/`, `Code/BF2/Game/GameLogic/Player.cpp`,
-  `Code/BF2/Game/Objects/Networkables/ControlPointNetworkable.cpp`, `SoldierNetworkable.cpp`, `Code/BF2/Menu/BF2HudManagerGameLogicEvents.cpp`,
+  `Code/BF2/Game/Objects/Networkables/ControlPointNetworkable.cpp`, `SoldierNetworkable.cpp`, `PlayerControlObjectNetworkable.cpp`, `Code/BF2/Menu/BF2HudManagerGameLogicEvents.cpp`,
   `BF2HudManagerHudEvents.cpp`, `Bf2MenuMapNode.cpp`, `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp`
 
 ### A ">" between quotes redirects nothing

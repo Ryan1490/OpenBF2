@@ -386,7 +386,10 @@ void PlayerControlObjectNetworkable::setNetUpdate(io::BitStream& stream, float u
                 {
                     const std::vector<world::IObject*>& weapons =
                         *static_cast<const std::vector<world::IObject*>*>(pco->getWeapons(slot));
-                    pco->setActiveWeapon(weapons[rec.weaponIndex[slot]], slot);
+                    // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names": four bits hold fourteen of
+                    // them, and what is behind the last one was asked what it is. The state of the vehicle itself has the same test, in the original too.
+                    if (rec.weaponIndex[slot] < static_cast<int>(weapons.size()))
+                        pco->setActiveWeapon(weapons[rec.weaponIndex[slot]], slot);
                 }
             }
             if (mask & 0x08)
