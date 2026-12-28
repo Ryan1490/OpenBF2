@@ -49,6 +49,11 @@ and among the lines over the map, and the line of that squad says *no answer yet
 is at what he has told it, the same line says so. What the radio list tells anybody is also told over the maps of the pages, for they cover that list.
 
 **What a squad has asked for** stays on the map of its own page until the commander has answered: a yellow circle with the asset and for how long they have waited.
+A leader asks a bot at the post for what the mod adds as well, a jammer or a paradrop: those have buttons beside the four of the game, each with the time until it is ready (the line
+`ask` of [the bot commander](bot-commander.md)). A player at the post is asked for the four of the game alone, for that is what the game can tell him.
+
+**What the commander answers** stands over the map of every page, in the list of kills and radio, and in the corner of the game: *Refused*, with the asset and the reason (`radio.why.*` of the texts), or *Granted* when it is
+his as soon as it is ready.
 
 ## The line
 

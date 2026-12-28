@@ -431,6 +431,8 @@ namespace {
 namespace orders = dice::hfe::orders;
 
 Rml::String pictureOf(const std::string& name) { return "image( \"images/order_" + name + ".png\" contain center center )"; }
+const int kOwnMeans = 100;                      // MenuDeed::id of what the mod has beyond the four of the game: the place in SquadScreen::means
+std::string clock(int seconds) { return std::to_string(seconds / 60) + (seconds % 60 < 10 ? ":0" : ":") + std::to_string(seconds % 60); }
 // These are about him, or about what each of them does where he stands: no place on the map is asked for.
 bool needsPlace(orders::Deed deed) { return deed == orders::Attack || deed == orders::Cover || deed == orders::Go || deed == orders::Destroy; }
 
@@ -488,8 +490,28 @@ void SquadPage::fillOrders()
                 one.name = m_text("order." + name);
                 one.off = !may || !chief;
                 one.on = may && m_ask == i;
+                for (const SquadMeans& known : m_now.means)
+                    if (known.id.empty() && known.name == name)
+                    {
+                        one.waits = known.seconds > 0;
+                        one.told = one.waits ? clock(known.seconds) : std::string();
+                    }
                 asks.push_back(one);
             }
+    for (std::size_t i = 0; i < m_now.means.size(); ++i)        // those of the mod, which only a bot at the post can be asked for
+        if (!m_now.means[i].id.empty())
+        {
+            const SquadMeans& known = m_now.means[i];
+            MenuDeed one;
+            one.id = kOwnMeans + static_cast<int>(i);
+            one.icon = known.icon.empty() ? pictureOf(known.kind) : "image( \"" + known.icon + "\" contain center center )";
+            one.name = m_text(known.name);
+            one.off = !may || !chief || known.gone;
+            one.on = may && m_ask == one.id;
+            one.waits = known.seconds > 0;
+            one.told = one.waits ? clock(known.seconds) : std::string();
+            asks.push_back(one);
+        }
     put(m_asksOf, Rml::String(chief ? withWord(m_text("squad.askChief"), m_spawn.commander) : m_text("squad.noChief")), "squadAsksOf");
     put(m_arms, m_order >= 0 || m_ask >= 0, "squadArms");
     m_card.placing(m_arms);
@@ -557,6 +579,17 @@ void SquadPage::askAt(int means)
 
 void SquadPage::send(int deed, int means, double x, double z)
 {
+    if (means >= kOwnMeans)
+    {
+        const std::size_t at = static_cast<std::size_t>(means - kOwnMeans);
+        if (at >= m_now.means.size())
+            return;
+        m_game.squadAskFor(m_now.means[at].id, x, z);
+        m_said = joined(withWord(m_text("squad.asked2"), m_text(m_now.means[at].name)), placeAt(x, z));
+        m_sent = m_at;
+        m_next = 0.0;
+        return;
+    }
     if (!m_game.squadOrder(deed, means, x, z, std::vector<int>(m_to.begin(), m_to.end())))
         return;
     const std::string what = m_text(std::string("order.") + (means >= 0 ? orders::nameOf(static_cast<orders::Means>(means)) : orders::nameOf(static_cast<orders::Deed>(deed))));
@@ -626,6 +659,8 @@ std::string SquadPage::told(const SquadMan& man) const
         // What a bot is at, and above all what has become of an order: it is seen that he has got it.
         if (!man.job.empty() && man.progress >= kGaveUp)
         {
+            if (man.why == "leader")                // whoever leads now has not told him anything yet
+                return m_now.leads ? m_text("squad.yours") : std::string();
             const std::string why = man.why.empty() ? std::string() : m_text("radio.why." + man.why);
             return joined(m_text("squad.gaveUp"), why.compare(0, 10, "radio.why.") == 0 ? std::string() : why);
         }
@@ -924,13 +959,6 @@ void SquadPage::fillMap()
     for (const SquadDuty* const order : { m_now.fromLeader.kind || m_now.fromCommander.kind ? &m_now.fromLeader : &m_now.mission, &m_now.fromCommander })
         if (order->kind >= 4 && order->kind <= 10)
         {
-            CardRing around;                    // the place itself: one sees at a glance where they are going
-            around.x = order->x;
-            around.z = order->z;
-            around.metres = std::max(18.0, m_card.metresOf(26.0));
-            around.tone = order == &m_now.fromCommander ? "asked" : "goal";
-            around.key = around.tone;
-            air.push_back(around);
             const bool his = order == &m_now.fromCommander;
             CardPerson goal(order->x, order->z, his ? m_text("squad.chiefShort") : std::string(), CardPerson::Duty);
             goal.key = his ? "chief" : "leader";

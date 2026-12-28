@@ -759,6 +759,36 @@ static void vehicleRadars(std::vector<modernmenu::CardRing>& rings)
     }
 }
 
+std::vector<modernmenu::SquadMeans> meansNow()
+{
+    std::vector<modernmenu::SquadMeans> all;
+    const command::State& told = command::state();
+    if (!told.botCommands)
+        return all;
+    static const char* const kNames[] = { "artillery", "drone", "crate", "vehicle", "scan" };          // of command::Asset
+    const auto add = [&all](const std::string& id, const std::string& name, const std::string& icon, const std::string& kind, int left, const std::string& why) {
+        modernmenu::SquadMeans one;
+        one.id = id;
+        one.name = name;
+        one.icon = icon;
+        one.kind = kind;
+        one.seconds = command::secondsLeft(left);
+        one.gone = why == "destroyed" || why == "empty" || why == "flag" || why == "few";
+        all.push_back(one);
+    };
+    for (const command::TimerState& timer : told.timers)
+        if (timer.asset >= 0 && timer.asset < 4)
+            add(std::string(), kNames[timer.asset], std::string(), kNames[timer.asset], timer.left, std::string());
+    for (const command::OwnState& own : told.owns)
+        if (own.asset >= command::kAssets && own.asset < static_cast<int>(command::sheets().size()) && !command::sheets()[own.asset].removed)
+        {
+            const command::AssetSheet& sheet = command::sheets()[own.asset];
+            add(sheet.id, sheet.name, sheet.icon, sheet.kind == command::KindDrop ? "crate" : sheet.kind == command::KindJam ? "jam" : sheet.kind == command::KindRecon ? "drone"
+                : sheet.kind == command::KindReinforce ? "land" : sheet.kind == command::KindAircraft ? "ship" : "artillery", own.left, own.why);
+        }
+    return all;
+}
+
 // What is in the air over a place for his side, or against him: the same for the map of a commander and for those of his men. The server tells each what he may know.
 void airNow(std::vector<modernmenu::CardRing>& rings)
 {

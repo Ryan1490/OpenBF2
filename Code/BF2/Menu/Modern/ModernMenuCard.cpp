@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See ModernMenuCard.h and docs/modern-menu.md.
 #if defined(BF2_MODERN_MENU_UI)              // Menu/Modern/ModernMenu.cmake; nothing in the engine's own objects
 #include "ModernMenuCard.h"
+#include "ModernMenuWords.h"
 
 #include "../../Game/Pages/PageContents.h"
 
@@ -1315,10 +1316,12 @@ void Card::feeds()
         for (const FeedLine& line : m_game.feed())
         {
             ShownFeed one;
-            one.who = line.who;
+            one.who = line.radio ? std::string() : line.who;
             one.whom = line.whom;
             one.icon = line.icon.empty() ? Rml::String("none") : image(line.icon, "contain");
-            one.word = line.word;
+            one.word = spoken(m_text, line.word);
+            if (line.radio && !line.who.empty())
+                one.word = spoken(m_text, line.who) + (one.word.empty() ? "" : ": " + one.word);
             one.radio = line.radio;
             one.tones = "feedLine who" + std::to_string(line.whoTone) + " whom" + std::to_string(line.whomTone) + (line.radio ? " radio" : "");
             now.push_back(one);
@@ -2135,6 +2138,8 @@ void Card::air(const std::vector<CardRing>& all, const std::vector<CardWay>& mor
     for (CardRing ring : all)
     {
         if (ring.tone == "radar" && shows(Air))
+            seen.push_back(ring);
+        if (ring.tone == "asked")                   // what his squad waits for: that he has done himself, whatever else the map shows
             seen.push_back(ring);
         if (ring.tone != "drone" && ring.tone != "jam" && ring.tone != "land")
             continue;

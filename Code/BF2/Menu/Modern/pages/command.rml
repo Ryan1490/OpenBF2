@@ -78,7 +78,7 @@
 	</div>
 
 	<!-- where all of it happens -->
-	<div id="spawnSide" data-class-armed="cmdArms" data-class-live="cardIsLive" data-class-gone="cmdLooks"><div id="spawnMap"><template src="card"></template></div></div>
+	<div id="spawnSide" data-class-armed="cmdArms" data-class-live="cardIsLive" data-class-gone="cmdLooks" data-class-told="cmdSkyTold != ''"><div id="spawnMap"><template src="card"></template></div></div>
 	<div id="cmdViews" data-if="cmdCommands &amp;&amp; cmdHasEyes"><div class="cardTool wide" data-class-chosen="!cmdLooks" data-event-click="cmdView(0)">{{ 'command.map' | t }}</div><div class="cardTool wide" data-if="cmdHasEyes" data-class-chosen="cmdLooks" data-class-off="!cmdMayLook" data-event-click="cmdView(2)">{{ 'command.cameras' | t }}</div></div>
 	<div id="cmdZoom" data-if="!cmdLooks">
 		<div class="cardTool wide" data-class-chosen="cardChoosing" data-event-click="cardLook()">{{ 'card.look' | t }}</div>
