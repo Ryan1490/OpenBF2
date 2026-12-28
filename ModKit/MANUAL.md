@@ -17,7 +17,7 @@ OpenBF2 runs Battlefield 2 and mends its faults. Everything else it adds only wh
 
 The original game never opens this folder: one mod serves both. Take a file out, and what it speaks of is gone: without `Bots.ai` the bots stay those of the game. You can add `Objects_client.zip`, `Menu_client.zip`, `Common_server.zip` or `Common_client.zip` for pictures and models of your own. A file that the mod has already goes before the one in these archives.
 
-**To play online, make it a mod of its own rather than changing `bf2`.** A server whose mod has its files `std_archive.md5` and `bst_archive.md5`, as `bf2` has, compares the files of each player with its own and refuses the others: it has been so since 2005. A mod without these files is not checked.
+**To play online, make it a mod of its own rather than changing `bf2`.** A server whose mod has its files `std_archive.md5` and `bst_archive.md5`, as `bf2` has, compares the files of each player with its own and refuses the others: it has been so since 2005. A mod without these files is not checked. It is also what our effects of the picture need: to a mod that has `std_archive_mod.md5`, as `bf2` has, the engine adds none of its own archives. The HUD, the pages and the bots work there; the glass and the visor of the HUD, the ways to see, stunning, the weather and contact shadows stay off, and `OpenBF2` says so when it starts. So copy `bf2` under another name and delete the `.md5` files of the copy.
 
 **If your mod already has one of these lines**, keep yours and take ours out of the folder `OpenBF2`: the last one that is read counts.
 

@@ -148,6 +148,7 @@ struct State
     unsigned                                          hurt = 0, vehicleHurt = 0, spawned = 0;      // the events, when they were last looked at
     std::unique_ptr<Expression>                       veils[static_cast<int>(Veil::Count)];
     int                                               tint = 0;                 // its colour
+    bool                                              plain = false;                                // plainGlass()
     bool                                              veiled = false, apart = false;               // there is one of them; the HUD is on a picture of its own now
     std::vector<Warning>                              warnings;
     Alerts                                            alerts;
@@ -1415,7 +1416,7 @@ void bentTo(float curve, float& x, float& y)
 // Before the HUD is drawn: the world as he sees it now, the sheets of glass, and then the HUD onto a picture of its own.
 void beginPicture()
 {
-    s.apart = false;
+    s.apart = s.plain = false;
     bool plates = false;
     for (const std::unique_ptr<Part>& one : s.parts.all())
         plates = plates || one->glass > 0.0;
@@ -1423,7 +1424,10 @@ void beginPicture()
         return;
     const geom::HudImage* const own = image();
     if (!own)
+    {
+        s.plain = plates;
         return;
+    }
     const double now = s.clock.now;
     geom::HudScene scene;
     scene.blur = std::min(1.0f, veil(Veil::Blur) + static_cast<float>(s.blows.level(Blow::Blur, now)));
@@ -1470,7 +1474,7 @@ void beginPicture()
             all.push_back(plate);
         }
         if (!all.empty())
-            own->plates(all.data(), static_cast<int>(all.size()));
+            s.plain = !own->plates(all.data(), static_cast<int>(all.size()));
     }
     s.apart = look.any() && own->begin();
 }
@@ -2376,6 +2380,7 @@ Events&              events() { return s.events; }
 Parts&               parts() { return s.parts; }
 const Names&         names() { return s_names; }
 HudInformationLayer* layer() { return s.layer; }
+bool plainGlass(const Part& of) { return s.plain && &of != s.mapOf; }      // the map is painted before the part that it stands in: a sheet would lie on it
 Bf2HudBuilder*       builder() { return s.builder; }
 
 const Colour* colourNamed(const std::string& name)

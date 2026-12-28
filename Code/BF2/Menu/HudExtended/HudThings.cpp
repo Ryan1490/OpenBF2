@@ -261,6 +261,10 @@ std::string recordsFolder()
 Edges edges(meme::System*) { return Edges{ -s.reach, s.reach, -300.0f, 300.0f }; }
 Edges wholeScreen() { return Edges{ -s.half, s.half, -300.0f, 300.0f }; }
 
+// Two units beyond it, where the scopes of Battlefield 2 have one (-1 -1 802 602): the painter puts everything half a unit to the left and up, and the bend of the
+// visor would draw a last row that was left free out into a stripe of the world.
+Edges overScreen() { return Edges{ -s.half - 2.0f, s.half + 2.0f, -302.0f, 302.0f }; }
+
 float unitShape(meme::System*) { return s.shape; }
 float pixelSize() { return s.pixel; }
 

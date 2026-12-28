@@ -209,7 +209,7 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `setNametagShowIf players/orders/flags/things when` | what the game itself draws into the world is there only while this is true: names, orders, flags, boxes and mines; for a HUD that shows them itself, by setNodeAnchorTo |
 | `setKillTexts when` | the lines of who has killed whom come into the list of messages only while this is true: for a HUD that shows them itself, by the list Kills |
 | `setHudPages count` | a key of the player turns HudPage from 1 to so many and back to 1: for setNodeShowIf |
-| `setNodeGlass [strong] [dark] [radius] [border]` | a sheet of glass behind it: what lies behind is out of focus and darker |
+| `setNodeGlass [strong] [dark] [radius] [border]` | a sheet of glass behind it: what lies behind is out of focus and darker. Where the effects of the engine [are not there](engine-shaders.md#where-they-are-not): a plain dark sheet |
 | **When he is hit** | |
 | `setHitEffect Any/Bullet/Burst/Explosion/Head/Fall/Vehicle Shake/Kick/Drop/Glitch/Split/Ghost/Flicker/Dark/Edge/Side/Crack/Spark/Blur/Grey/Heat/White [strength] [seconds]` | what he feels of such a hit: 1 is as strong as it is meant, and more the more it has cost him; Any is for all that have no line of their own |
 | `setHitPicture file` | of Crack, in place of the lines that OpenBF2 draws |

@@ -17,7 +17,7 @@ OpenBF2 fait tourner Battlefield 2 et corrige ses défauts. Tout le reste, il l'
 
 Le jeu d'origine n'ouvre jamais ce dossier : un seul mod sert pour les deux. Retirez un fichier et ce dont il parle disparaît : sans `Bots.ai`, les bots restent ceux du jeu. Vous pouvez ajouter `Objects_client.zip`, `Menu_client.zip`, `Common_server.zip` ou `Common_client.zip` pour vos propres images et modèles. Un fichier que le mod a déjà passe avant celui de ces archives.
 
-**Pour jouer en ligne, faites-en un mod à part plutôt que de modifier `bf2`.** Un serveur dont le mod a ses fichiers `std_archive.md5` et `bst_archive.md5`, comme `bf2`, compare les fichiers de chaque joueur aux siens et refuse les autres : c'est ainsi depuis 2005. Un mod sans ces fichiers n'est pas contrôlé.
+**Pour jouer en ligne, faites-en un mod à part plutôt que de modifier `bf2`.** Un serveur dont le mod a ses fichiers `std_archive.md5` et `bst_archive.md5`, comme `bf2`, compare les fichiers de chaque joueur aux siens et refuse les autres : c'est ainsi depuis 2005. Un mod sans ces fichiers n'est pas contrôlé. C'est aussi la condition pour voir nos effets d'image : à un mod qui a `std_archive_mod.md5`, comme `bf2`, le moteur n'ajoute aucune de ses archives. Le HUD, les pages et les bots y marchent ; le verre et la visière du HUD, les visions, l'étourdissement, la météo et les ombres de contact y restent éteints, et `OpenBF2` le dit au démarrage. Copiez donc `bf2` sous un autre nom et supprimez les fichiers `.md5` de la copie.
 
 **Si votre mod a déjà une de ces lignes**, gardez la vôtre et retirez la nôtre du dossier `OpenBF2` : c'est la dernière lue qui compte.
 
