@@ -102,6 +102,11 @@ struct Cloud
     std::shared_ptr<Lit>  lit;
 #endif
     std::vector<Opened>   holes;
+    // As it is at the moment `known` of the world: bots ask some thousand times a second.
+    double                known;
+    Moment                moment;
+    std::vector<Hole>     open;
+    Vec3                  low, high;            // nothing of it is outside
 };
 
 std::vector<Cloud>& clouds()
@@ -120,6 +125,8 @@ Cloud cloudOf(IObject* projectile, const Vec3& at, const Settings& settings)
     cloud.launched = cloud.still = WorldPref::getWorldTime();
     cloud.began = -1.0;
     cloud.number = ++s_number;
+    cloud.known = -1.0;
+    cloud.low = cloud.high = at;
     return cloud;
 }
 
@@ -279,13 +286,48 @@ Moment momentOf(const Cloud& cloud, double now, std::vector<Hole>& holes)
     return moment;
 }
 
+const Moment& nowOf(Cloud& cloud, double now)
+{
+    if (cloud.known != now)
+    {
+        cloud.known = now;
+        cloud.open.clear();
+        cloud.moment = momentOf(cloud, now, cloud.open);
+        cloud.room->volume.box(cloud.moment.front, cloud.low, cloud.high);
+    }
+    cloud.moment.holes = cloud.open.empty() ? 0 : &cloud.open[0];       // the list of clouds may have moved
+    return cloud.moment;
+}
+
+bool crosses(const Vec3& from, const Vec3& to, const Vec3& low, const Vec3& high)
+{
+    const float a[3] = { from.x, from.y, from.z }, b[3] = { to.x, to.y, to.z }, l[3] = { low.x, low.y, low.z }, h[3] = { high.x, high.y, high.z };
+    float       begin = 0.0f, end = 1.0f;
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        const float way = b[axis] - a[axis];
+        if (std::fabs(way) < 1.0e-6f)
+        {
+            if (a[axis] < l[axis] || a[axis] > h[axis]) return false;
+            continue;
+        }
+        const float one = (l[axis] - a[axis]) / way, two = (h[axis] - a[axis]) / way;
+        begin = (std::max)(begin, (std::min)(one, two));
+        end = (std::min)(end, (std::max)(one, two));
+        if (begin > end) return false;
+    }
+    return true;
+}
+
 // Metres of smoke, five of which hide.
-float metresOf(const Cloud& cloud, const Vec3& from, const Vec3& to, double now)
+float metresOf(Cloud& cloud, const Vec3& from, const Vec3& to, double now)
 {
     if (fills(cloud))
     {
-        std::vector<Hole> holes;
-        return cloud.room->volume.between(from, to, momentOf(cloud, now, holes)) * kClearMetres / cloud.settings.clear;
+        const Moment& moment = nowOf(cloud, now);
+        if (!crosses(from, to, cloud.low, cloud.high))
+            return 0.0f;
+        return smoke::between(cloud.room->volume.cells(), from, to, moment, 2.0f * kCell) * kClearMetres / cloud.settings.clear;
     }
     if (cloud.room || fillsRooms())
         return 0.0f;                                    // not out yet
@@ -493,7 +535,7 @@ bool hides(const Vec3& from, const Vec3& to)
     tick();
     const double now = WorldPref::getWorldTime();
     float metres = 0.0f;
-    for (const Cloud& cloud : clouds()) metres += metresOf(cloud, from, to, now);
+    for (Cloud& cloud : clouds()) metres += metresOf(cloud, from, to, now);
     return metres >= kClearMetres;
 }
 
@@ -504,7 +546,7 @@ bool blocks(const Vec3& from, const Vec3& to, unsigned what)
     tick();
     const double now = WorldPref::getWorldTime();
     float metres = 0.0f;
-    for (const Cloud& cloud : clouds())
+    for (Cloud& cloud : clouds())
         if (cloud.settings.blocks & what) metres += metresOf(cloud, from, to, now);
     return metres >= kClearMetres;
 }
