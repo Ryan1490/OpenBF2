@@ -275,7 +275,7 @@
 .airWaves, .airBeam { display: none; position: absolute; left: 0; top: 0; width: 100%; height: 100%; }
 .drone .airBody { border: 2dp #5dffb0c0; background-color: #5dffb012; }
 .radar .airBody { border: 1dp #5dffb078; background-color: #5dffb00a; }
-.radar .airBeam { display: block; decorator: image( "images/sweep.png" fill ); image-color: #5dffb080; }
+.radar.swept .airBeam { display: block; decorator: image( "images/sweep.png" fill ); image-color: #5dffb080; }
 .airCone { display: none; }
 .drone.cone .airBody, .cardAim.cone .airBody { display: none; }
 .drone.cone nose, .cardAim.cone .airCone { display: block; position: absolute; left: 0; top: 0; width: 100%; height: 100%; decorator: image( "images/cone.png" fill ); image-color: #5dffb0; }

@@ -5,6 +5,12 @@
 #include "RadarArt.h"
 #include "../Game/Command/CommandEngine.h"
 #include "../Game/Command/CommandLink.h"
+#include "../Game/Objects/IPlayer.h"
+#include "../Game/Objects/IObject.h"
+#include "../Scene/Object/PlayerManager.h"
+
+#include <cstdio>
+#include <cstdlib>
 
 namespace dice {
 namespace hfe {
@@ -63,6 +69,38 @@ void readBeams(double now)
     }
 }
 
+// With OPENBF2_MENU_TRACE, every two seconds: whom his radar and a drone have told him about, and how many of them have been on the map meanwhile.
+void trace(const world::radar::Display& frame, double exact)
+{
+    static const bool s_tells = std::getenv("OPENBF2_MENU_TRACE") != 0;
+    static double     s_said = 0.0;
+    static int        s_lit = 0;
+    if (!s_tells)
+        return;
+    int lit = 0, men = 0, still = 0;
+    for (const Shown& one : s.now)
+        lit += one.alpha > 0.0;
+    s_lit = (std::max)(s_lit, lit);
+    if (exact - s_said < 2.0 && exact >= s_said)
+        return;
+    s_said = exact;
+    if (frame.panels.empty() && frame.merged.empty() && s.beams.empty())
+        return;
+    const world::IPlayer* const self = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
+    world::IObject* const body = self ? const_cast<world::IPlayer*>(self)->getVehicle() : 0;
+    double nearest = 1.0e9;
+    for (const world::radar::Mark& one : frame.merged)
+    {
+        men += one.kind == world::radar::Infantry;
+        still += one.heading == world::radar::noHeading;
+        if (body)
+            nearest = (std::min)(nearest, std::hypot(double(one.pos.x) - body->getAbsolutePosition().x, double(one.pos.z) - body->getAbsolutePosition().z));
+    }
+    std::fprintf(stderr, "Map contacts: %d radars, %d told, %d on foot, %d without a direction, nearest %.0f m, %d beams, at most %d lit\n", static_cast<int>(frame.panels.size()),
+                 static_cast<int>(frame.merged.size()), men, still, frame.merged.empty() ? 0.0 : nearest, static_cast<int>(s.beams.size()), s_lit);
+    s_lit = 0;
+}
+
 void frame()
 {
     const double exact = g_system ? g_system->getExactTime() : 0.0;
@@ -88,6 +126,7 @@ void frame()
     // The server measures ten times a second, and tells others than its host as often.
     s.show.tell(all, s.beams, s.time, gameLogic && gameLogic->isServer() ? 0.12 : 0.35);
     s.show.shown(s.time, s.now);
+    trace(frame, exact);
 }
 
 } // anonymous namespace

@@ -93,6 +93,9 @@ The seat follows BF2CE (AndreasLauvhjell, commits `cd6737255` and `9ae04211c`, G
 the squads the player has not ordered, answers requests that lie there for 15 s and uses the assets the player leaves,
 and does everything after `Command.takes` seconds without a sign of him; `3` he decides.
 
+What the player leaves: an asset that has been ready for `Command.leaves` seconds (45) while he has not used it. For 20 s after each thing he does none of them is touched, and moving the pointer on the page of the
+commander is one of those things (`here`, once in 8 s), so that nothing is taken out of the hands of whoever is looking for a place for it.
+
 ## Orders of a player
 
 From strongest to weakest: what the leader tells one of his bots, what he tells his squad, what a player at the post

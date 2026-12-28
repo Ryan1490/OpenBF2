@@ -301,8 +301,11 @@ public:
         music::frame(modern::pageLeaves(), comes, army, comes ? modern::levelNamed() : std::string());     // docs/music.md
         const int page = pageOf(frame);
         player::walks(comesIn() && m_ui && !m_ui->writes() && !m_ui->arranging());
+        const POINT pointed = m_pointed;
+        GetCursorPos(&m_pointed);
         commanding::frame(page == static_cast<int>(modernmenu::Page::Command),
-                          page == static_cast<int>(modernmenu::Page::Command) || page == static_cast<int>(modernmenu::Page::Squad) || page == static_cast<int>(modernmenu::Page::Spawn));     // before what comes back early: his picture from above goes with his page
+                          page == static_cast<int>(modernmenu::Page::Command) || page == static_cast<int>(modernmenu::Page::Squad) || page == static_cast<int>(modernmenu::Page::Spawn),
+                          pointed.x != m_pointed.x || pointed.y != m_pointed.y);     // before what comes back early: his picture from above goes with his page
         if (frame.world && mappictures::taking())
             mappictures::take(frame.save, frame.read, frame.height);
         const bool waits = frame.world && modern::pageWaits();
@@ -1363,6 +1366,7 @@ private:
     ULONGLONG       m_heldUntil = 0;
     ULONGLONG       m_usedAt = 0;
     int             m_slowWaits = 0, m_rate = 0, m_limit = 0;       // pace()
+    POINT           m_pointed = {};                                 // where the pointer was with the last picture
     ULONGLONG       m_rateAt = 0, m_limitAt = 0;
 };
 

@@ -205,6 +205,7 @@ void Card::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("drone", &ShownRing::drone);
         one.RegisterMember("radar", &ShownRing::radar);
         one.RegisterMember("fire", &ShownRing::fire);
+        one.RegisterMember("swept", &ShownRing::swept);
         one.RegisterMember("cone", &ShownRing::cone);
         one.RegisterMember("pulse", &ShownRing::pulse);
         one.RegisterMember("steady", &ShownRing::steady);
@@ -1854,6 +1855,7 @@ void Card::rings(const std::vector<CardRing>& rings)
         }
     // What is no longer told fades away where it was.
     for (std::size_t i = 0; i < m_rings.size() && i < m_ringGlides.size() && i < m_goneAt.size(); ++i)
+            one.swept = one.radar && ring.zone;
     {
         const std::string& key = m_ringGlides[i].key;
         if (m_rings[i].limit || std::any_of(places.begin(), places.end(), [&](const Glide& one) { return one.key == key; }))
@@ -1876,7 +1878,7 @@ void Card::rings(const std::vector<CardRing>& rings)
     for (std::size_t i = 0; same && i < now.size(); ++i)
         same = now[i].wide == m_rings[i].wide && now[i].label == m_rings[i].label && now[i].tone == m_rings[i].tone && now[i].gone == m_rings[i].gone
             && now[i].look == m_rings[i].look && now[i].tint == m_rings[i].tint && now[i].uv == m_rings[i].uv && now[i].sign == m_rings[i].sign && now[i].found == m_rings[i].found
-            && now[i].cone == m_rings[i].cone && now[i].pulse == m_rings[i].pulse && now[i].steady == m_rings[i].steady;
+            && now[i].cone == m_rings[i].cone && now[i].pulse == m_rings[i].pulse && now[i].steady == m_rings[i].steady && now[i].swept == m_rings[i].swept;
     if (same)
         return;
     m_rings.swap(now);

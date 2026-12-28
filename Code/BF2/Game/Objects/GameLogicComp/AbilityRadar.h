@@ -21,6 +21,7 @@ void vehicleType(IObjectTemplate*, int);
 void attach(AbilityGLComp*, AbilityGLCompTemplate*, IObject*);
 void detach(AbilityGLComp*);
 bool configured(IObject*);
+bool tells(IObject* vehicle, IPlayer* viewer);      // whether he is told whom the radars of that vehicle find: its crew, and whoever radarShare names
 void beginProjectile(IObject*);
 enum Signal { HasSticky, Fired, Hit, Stuck, End };
 void signal(IObject*, Signal, IPlayer* owner = nullptr);

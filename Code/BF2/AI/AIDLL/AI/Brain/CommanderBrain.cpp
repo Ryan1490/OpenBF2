@@ -110,6 +110,8 @@ struct Side
     double said = -1000.0;
     struct Used { double at[command::kMostAssets]; Used() { for (int i = 0; i < command::kMostAssets; ++i) at[i] = -1000.0; } double& operator[](int i) { return at[i]; } };
     Used lastUse;                           // by asset
+    double readyFrom[command::kMostAssets] = {};        // by asset: since when it is ready; 0: it is not
+    bool his[command::kMostAssets] = {};    // it is kept for the player at the post
     Vec3 struck = {0.0f, 0.0f, 0.0f};       // where shells come down, or have just done so
     double struckAt = -1000.0, jammedAt = -1000.0;
 };
@@ -1335,13 +1337,26 @@ bool gunsRest(Side& side, int asset, double time)
     return pace < 0.0f || time - side.lastUse[asset] < pace * (0.8f + 0.7f * chance(static_cast<unsigned int>(side.number), static_cast<unsigned int>(side.lastUse[asset] + 2000.0), 91));
 }
 
-bool isReady(int side, int asset, const char** why = 0)
+bool isReadyNow(int side, int asset, const char** why = 0)
 {
     command::AssetAnswer answer;
     desk()->assetOf(side, asset, answer);
     if (why)
         *why = answer.why;
     return answer.ready;
+}
+
+// Likewise, for what he does of his own accord: not while it is kept for the player at the post.
+bool isReady(int side, int asset, const char** why = 0) { return isReadyNow(side, asset, why) && !(asset < command::kMostAssets && sides[side - 1].his[asset]); }
+
+void keepForPlayer(Side& side, Say word, double time)
+{
+    for (int i = 0; i < command::kMostAssets && i < static_cast<int>(desk()->assets().size()); ++i)
+    {
+        const bool ready = isReadyNow(side.number, i);
+        side.readyFrom[i] = !ready ? 0.0 : side.readyFrom[i] > 0.0 ? side.readyFrom[i] : time;
+        side.his[i] = isHis(word, ready, side.readyFrom[i], time, tuning().Command_leaves);
+    }
 }
 
 bool openSky(const Vec3& at) { return clearLine(above(at, 2.5f), above(at, 120.0f)); }
@@ -1355,7 +1370,7 @@ int likeIt(int side, int asset)
         const int drop = all[i].kind == command::KindDrop ? desk()->dropKind(side, i) : -1;
         const bool same = asset == command::AssetArtillery ? all[i].kind == command::KindStrike
                         : asset == command::AssetCrate ? drop == command::DropSupplies : asset == command::AssetVehicle && drop == command::DropRide;
-        if (same && isReady(side, i))
+        if (same && isReadyNow(side, i))
             return i;
     }
     return -1;
@@ -1474,7 +1489,7 @@ void answer(Side& side, const Request& request, const std::vector<Known>& enemie
 {
     const char* why = "";
     const char* const from = request.player ? "a player" : "its leader";
-    bool ready = isReady(side.number, request.asset, &why);
+    bool ready = isReadyNow(side.number, request.asset, &why);
     int with = request.asset;
     if (!ready || (request.asset == command::AssetArtillery && !request.player && gunsRest(side, command::AssetArtillery, time)))
     {
@@ -1557,7 +1572,7 @@ void askForSquads(Side& side, const std::vector<Squad>& squads, double time)
             request.at = squad.facts.at;
         }
         const char* why = "";
-        if (asset < 0 || (!isReady(side.number, asset, &why) && std::string(why) != "cooldown" && likeIt(side.number, asset) < 0))
+        if (asset < 0 || (!isReadyNow(side.number, asset, &why) && std::string(why) != "cooldown" && likeIt(side.number, asset) < 0))
             continue;
         double& last = side.asked[std::make_pair(squad.number, asset)];
         if (last > 0.0 && time - last < 45.0)
@@ -1833,6 +1848,7 @@ void bringIn(Side& side, const std::vector<Squad>& squads, const std::vector<Kno
 
 void useAssets(Side& side, const std::vector<Squad>& squads, const std::vector<Known>& enemies, Say word, double time)
 {
+    keepForPlayer(side, word, time);
     askForSquads(side, squads, time);
     // Several squads ask for the same thing in the same place: one answer.
     for (std::size_t i = 0; i < side.requests.size();)

@@ -355,6 +355,14 @@ static void post()
     assist.assist = AssistDecides;
     assist.quiet = 0.0f;
     CHECK(sayOf(assist) == SayAll);
+    // What is ready stays with the player at the post for a while, and only in the mode that fills in.
+    CHECK(isHis(SayFills, true, 100.0, 120.0, 45.0));
+    CHECK(!isHis(SayFills, true, 100.0, 145.0, 45.0));
+    CHECK(!isHis(SayFills, false, 100.0, 120.0, 45.0));
+    CHECK(!isHis(SayAll, true, 100.0, 101.0, 45.0));
+    CHECK(!isHis(SayFills, true, 100.0, 100.0, 0.0));
+    command::Order looks;
+    CHECK(command::read(std::string("here"), looks) && looks.kind == command::OrderHere && command::write(looks) == "here");
     CHECK(!isAway(29.0) && isAway(31.0));
 }
 

@@ -452,6 +452,26 @@ void attach(AbilityGLComp* component, AbilityGLCompTemplate* model, IObject* obj
 
 bool configured(IObject* o) { return o && registry().sources.count(o); }
 
+bool tells(IObject* vehicle, IPlayer* viewer)
+{
+    if (!vehicle || !viewer) return false;
+    const bool aboard = viewer->getVehicle() && getRootParent(viewer->getVehicle()) == vehicle;
+    bool own = false;
+    for (const auto& item : registry().sources)
+    {
+        if (getRootParent(item.first) != vehicle || item.first->queryInterface(IID_IProjectileObject)) continue;
+        const auto cfg = registry().settings.find(item.second.model);
+        if (cfg == registry().settings.end() || !cfg->second.valid) continue;
+        own = true;
+        const Policy& p = cfg->second.policy;
+        auto* seat = control(item.first);
+        IPlayer* const operates = seat ? seat->getOccupingPlayer() : nullptr;
+        if (p.permits(viewer == operates, aboard, aboard && viewer->getVehicle() == vehicle, 0, viewer->getSquadId(), operates ? operates->getSquadId() : 0, viewer->getIsCommander()))
+            return true;
+    }
+    return !own && aboard;                      // without a line of the mod: as in the original game
+}
+
 // [CHOSEN, not recovered] #13. A new launch is the sole rearm point.
 void beginProjectile(IObject* o)
 {
