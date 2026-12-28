@@ -1203,10 +1203,18 @@ void choosePosture(BotMain* bot, Information* own, Mind& mind, float pressure, d
         wanted = gearPosture(bot);
     else if (mind.act == ActGo || mind.act == ActRefuge || mind.act == ActDuck || mind.act == ActWatch)
         wanted = posture(in, rules);
+    // Up there he is seen from afar: down on a knee, as long as he still sees what he is there for.
+    const Task task = taskOf(bot);
+    if (task.high && mind.arrived && !mind.walks && wanted == Standing && (mind.act == ActWatch || mind.act == ActPeek || mind.act == ActDuck)
+        && clearLine(above(at, kKneeEyes), task.look, own->getAIObject()))
+        wanted = Crouching;
     // Nobody changes posture twice a second; into the dirt at once.
     const bool atOnce = mind.act == ActDive || shelled || (mind.walks && wanted == Standing && !mind.behind);
     if (wanted != mind.pose && (atOnce || time - mind.poseAt > (mind.behind ? 0.45 : 0.9)))
     {
+        if (task.high && mind.arrived && !mind.walks && wanted >= 0 && tuning().Log_every > 0.0f)
+            say(LogBot, "bot %u: keeps the lookout, %s, at %.0f/%.0f/%.0f, looks to %.0f/%.0f", bot->getBotId(), postureName(wanted), at.x, at.y, at.z,
+                task.look.x, task.look.z);
         mind.pose = wanted;
         mind.poseAt = time;
     }
