@@ -18,8 +18,9 @@ with `setNavmesh Drive 0`. Only the server loads the AI; a client knows nothing 
 
 ## Levels with a mesh of their own
 
-A level has its mesh in `Levels/<level>/AI/Navmesh.bin`, beside its archives, which stay as they are, or inside them. One beside them
-counts before one inside: it has been made since. A level without one goes by the shipped mesh, and `Navmesh.log` says so. There are
+A level has its mesh in its `server.zip`, as `AIPathFinding/Navmesh.bin`, with the meshes of the original game. The editor puts it beside the archives,
+`Levels/<level>/AIPathFinding/Navmesh.bin`, until the level is packed; one there counts before one inside, for it has been made since. `AI/Navmesh.bin`, where it
+was at first, beside the archives or in them, is still read. A level without one goes by the shipped mesh, and `Navmesh.log` says so. There are
 three ways to make one, and all of them make the same, with the settings of that very level and its changes by hand:
 
 - **The server**, for a whole mod, with the game closed: `tools/navmesh_cartes.cmd [<mod>] [<level> ...]`, which finds the game and runs
@@ -33,7 +34,12 @@ No match makes one, and there is nothing about it in the menu: who plays cannot 
 The editor starts that same server, so `bf2_w64ded.exe` has to lie beside it, or in a folder `server` beside or in
 its own; one that is too old to know the option is passed over. Only one of the two can be at work at a time.
 
-`all` leaves alone a level that has a mesh; one that is named gets another, and the one before is kept beside it as
+**In the level's archive.** The server puts the mesh it has made into `server.zip`, and with it one that it finds beside the archives, which takes no
+time: `all` is enough for a mod whose meshes were made before. The archive is written anew beside the old one, every other entry with the bytes, the
+time and the place it had (`IO/File/ArchivePut.h`, `Code/Tests/archive_put.cpp`), read back and compared, and takes the place of the old one only then. When that
+fails, because a game has the level open for instance, the level keeps its archive and has the mesh beside it. No check of the original game looks at `server.zip`.
+
+`all` leaves alone a level that has a mesh; one that is named gets another, in place of the one in the archive. One that lies beside the archives is kept there as
 `Navmesh.bin.<date>.bak`. A mesh of another format counts as none. Every file is read back and opened the way the game does it before
 it takes its place. What is told of each level: how long it took, how large the file is, and which flags and vehicles nobody gets to.
 Levels without a co-operative game or without `AI/AI.ai` are left out, as those of another mod are. The server returns 0, or 1 when a
@@ -299,7 +305,7 @@ Where two dabs overlap the later one counts. What is closed, opened or laid for 
 The file `Keep 1` leaves on disk is made without them: at each loading the squares they touch are made again, as those of the running layer
 are, so a line can come and go without the level being made anew.
 
-**A level's own mesh.** `AI/Navmesh.bin` holds a finished mesh, the changes by hand that are in it, the settings that shape it,
+**A level's own mesh.** `Navmesh.bin` holds a finished mesh, the changes by hand that are in it, the settings that shape it,
 and what the level looked like. When a level has one the game makes no other. It looks which lines of `AI/Navmesh.ai` are not in it
 yet, and what has been moved, added or taken away since, and makes the squares of the former again, in memory; those of the latter
 with `Generate 1` alone. Loading a level never writes to either file, whatever it finds: only the three ways above and

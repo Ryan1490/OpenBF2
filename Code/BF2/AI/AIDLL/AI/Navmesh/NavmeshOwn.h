@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] docs/navmesh.md. The mesh that belongs to a level, its AI/Navmesh.bin: made in the editor, with what was
+// [CHOSEN, not recovered] docs/navmesh.md. The mesh that belongs to a level, its AIPathFinding/Navmesh.bin: made in the editor, with what was
 // changed by hand already in it, or by the server that prepares a mod. The game reads it and never writes one.
 
 #ifndef AI_AIDLL_AI_NAVMESH_NAVMESHOWN_H

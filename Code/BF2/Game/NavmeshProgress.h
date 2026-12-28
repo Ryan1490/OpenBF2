@@ -19,7 +19,7 @@ struct LevelProgress
     State state;
     int percent;                        // while it is made
     double seconds;
-    unsigned int bytes;                 // of its AI/Navmesh.bin
+    unsigned int bytes;                 // of its Navmesh.bin
     std::vector<std::string> flags, vehicles;   // that nobody gets to
     std::string note;                   // why it failed or was left alone, or what else there is to say
 
@@ -57,8 +57,9 @@ struct LevelFound
     int size;                           // the largest it has for co-operative play, 0 for none: bots play nothing else
     bool isMods;                        // it lies in the mod's own folder
     bool hasAi, hasMesh;
+    bool packs;                         // that lies beside its archives, and can go into them
 
-    LevelFound() : size(0), isMods(true), hasAi(true), hasMesh(false) {}
+    LevelFound() : size(0), isMods(true), hasAi(true), hasMesh(false), packs(false) {}
 };
 
 struct LevelOrder

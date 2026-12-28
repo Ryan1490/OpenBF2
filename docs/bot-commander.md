@@ -118,6 +118,20 @@ wants to keep, or has invited; a bot the game has not let into a squad gets anot
 The two commanders do not send a drone over the same place at the same time: while one of the enemy flies within 220 metres, or has done so a moment ago, a bot takes another place or waits. Covering somebody whom a
 missile has found is the exception.
 
+### To a squad that a player leads
+
+Such a squad gets the commander's orders, too: what it would be worth most on, whoever is on that already. It is the shipped order, with its voice and
+its mark on the map, and lies with the leader until he says yes or no with the shipped keys. With his yes it counts as his own, and his bots go. A no
+is left alone for three minutes, and no answer within `Command.offers` seconds for a minute and a half. He is not asked while something of his own runs, nor when a player has
+the post: what that one orders lies with him in the same way. `Command.offers 0`: never.
+
+What he asks for and is not ready yet he gets as soon as it is, when that is within `Command.promise` seconds; it is spent on nothing else until then.
+A line `ask <asset> x/y/z` asks for any of them, those of the mod included (docs/command-assets.md). Whatever becomes of it goes to him as a refusal, with
+the asset and the reason: `soon` for what he only has to wait for.
+
+Bots answer over the radio: one for all of them, the one who is meant, or the bot who leads, who also accepts the order of a player at the post the
+shipped way. "Negative" when it cannot be done, also later, when there is no way or it has come to nothing.
+
 ## Messages
 
 Two data blocks, `CMDS` (0x434D4453, server to client) and `CMDO` (0x434D444F, client to server). The server says `v 1`

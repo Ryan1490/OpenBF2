@@ -3022,6 +3022,13 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   with the reason when the boat was refused, and one when a bot leaves a boat.
 - **Compatibility** Server side, no network change. Test `Code/Tests/water_rules.cpp`.
 
+### Aircraft sent to a ship
+
+- **Retail** `SquadMember::moveToGoalPos` sends an aircraft to the height of the terrain there plus 70 m, a helicopter plus 20 m. Over a ship that is the
+  bottom of the sea: a helicopter on its way to a carrier flies into its side.
+- **Change** Where the water stands higher than the ground it counts from the water, or from the place of the order when that is higher, as the deck is.
+- **Compatibility** Server side, no network change. Nothing changes over land.
+
 ### Drivers wait for passengers
 
 - **Retail** A bot that takes the driver's seat leaves at once, also when its squad is a few metres behind. BF2142 has

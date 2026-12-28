@@ -554,7 +554,7 @@ inline bool read(const std::string& text, State& state)
 
 // ---- an order, client to server
 
-enum OrderKind { OrderNothing, OrderToSquad, OrderToBot, OrderStance, OrderRole, OrderAdvice, OrderFirst, OrderKeep, OrderAsset, OrderWish, OrderHere };         // OrderHere: he looks at his page, and nothing else
+enum OrderKind { OrderNothing, OrderToSquad, OrderToBot, OrderStance, OrderRole, OrderAdvice, OrderFirst, OrderKeep, OrderAsset, OrderWish, OrderHere, OrderAsk };         // OrderHere: he looks at his page, and nothing else
 const int kEveryone = -1;
 
 struct Order
@@ -731,6 +731,14 @@ inline bool read(const std::string& line, Order& order)
                && (told < 4 || (next.hasPlace && link::squad(words[3], next.follows))) && (!dials || link::notches(words[count - 1], next.notches))
                && (!picks || (next.asset == AssetVehicle && drops::isVehicle(next.pick)));
     }
+    else if (what == "ask" && count == 3)       // a leader, of his commander: any of the assets, by its name
+    {
+        next.kind = OrderAsk;
+        next.asset = numberOf(assetName, kAssets, words[1]);
+        if (next.asset < 0 && link::isName(words[1]))
+            next.own = words[1];
+        good = (next.asset >= 0 || !next.own.empty()) && link::place(words[2], next);
+    }
     else if (what == "wish")
     {
         next.kind = OrderWish;
@@ -790,6 +798,7 @@ inline std::string write(const Order& order)
             out << (i ? "," : " ") << order.notches[i];
         break;
     case OrderWish: out << "wish " << word(order.pick); break;
+    case OrderAsk: out << "ask " << (order.own.empty() ? std::string(assetName(order.asset)) : order.own) << at.str(); break;
     }
     return out.str();
 }
@@ -797,8 +806,8 @@ inline std::string write(const Order& order)
 // What an order is called in a refusal.
 inline const char* orderName(int kind)
 {
-    static const char* const names[] = {"nothing", "squad", "bot", "stance", "role", "advice", "first", "keep", "asset", "wish", "here"};
-    return kind >= 0 && kind < 11 ? names[kind] : "nothing";
+    static const char* const names[] = {"nothing", "squad", "bot", "stance", "role", "advice", "first", "keep", "asset", "wish", "here", "ask"};
+    return kind >= 0 && kind < 12 ? names[kind] : "nothing";
 }
 
 // ---- how many orders a player may give: `rate` a second, `most` in a row

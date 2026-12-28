@@ -57,6 +57,7 @@ enum DropKind { DropOther, DropSupplies, DropRide, DropWeapon };
 struct SquadOrders
 {
     bool byCommander = false, byLeader = false;
+    bool commanderTaken = false;            // the leader has said yes to it
     int commanderOrder = 0, leaderOrder = 0;        // SquadOrder::orderId
     Vec3 commanderPlace = {0.0f, 0.0f, 0.0f}, leaderPlace = {0.0f, 0.0f, 0.0f};
 };

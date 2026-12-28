@@ -61,6 +61,8 @@ int spawnsAt(BotMain* bot);
 bool wheelsTo(Bot* bot, Vec3& to, float& near);     // where he drives; false = he has no ride, or not the wheel
 bool holdsWheels(Bot* bot);                 // he stands, whatever the way
 bool drivesRide(Bot* bot);                  // at the wheel of a ride
+bool sailsRide(Bot* bot);                   // of one that is a boat
+bool boatsNear(const Vec3& at);             // one lies within a walk from there, or has lain there before
 bool mustDrive(Bot* bot);                   // he falls back, or gets away from where he was caught: no target stops him
 void caughtWith(Information* primary);      // the engine keeps bots out of what one of them was stuck in: not for ever
 void worksAtBlock(BotMain* bot, io::PlayerInput* input);    // after his plan: against what stops the way up

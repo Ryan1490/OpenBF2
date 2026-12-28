@@ -402,17 +402,20 @@ std::string setting(const char* name)
     return settings->stringGet(std::string(name), std::string());
 }
 
-std::string ofLevel(const char* name)
+// The mesh lies with those of the original game; what is told about it, and a mesh made before 29/12/2026, with the level's AI files.
+const char* const kMeshes = "AIPathFinding";
+
+std::string ofLevel(const char* name, const char* folder = "AI")
 {
     std::string path = setting("GLGameLevelPath");
     path.erase(path.find_last_not_of("/\\") + 1);
-    return path + "/AI/" + name;
+    return path + "/" + folder + "/" + name;
 }
 
 // Where a file of the level lies when it is in none of its archives.
-std::string besideLevel(const char* name)
+std::string besideLevel(const char* name, const char* folder = "AI")
 {
-    std::string path = ofLevel(name), file;             // Levels/<level>/AI/<name>, with or without the mod's folder
+    std::string path = ofLevel(name, folder), file;     // Levels/<level>/<folder>/<name>, with or without the mod's folder
     std::replace(path.begin(), path.end(), '\\', '/');
     const auto isWhole = [](const std::string& one) { return one.find(':') != std::string::npos || one[0] == '/' || one[0] == '@'; };
     if (!isWhole(path) && lower(path).compare(0, 5, "mods/") != 0)
@@ -782,8 +785,13 @@ bool BFNavmeshWorld::runLevelFile()
 bool BFNavmeshWorld::readLevelMesh(std::vector<unsigned char>& out)
 {
     // The one beside the archives first, unlike every other file: it has been made since.
-    const std::string file = ofLevel("Navmesh.bin"), loose = besideLevel("Navmesh.bin");
-    const bool isLoose = io::fileManager->getBaseSystem()->fileExists(loose);
+    io::IFileSystem* const files = io::fileManager->getBaseSystem();
+    std::string file = ofLevel("Navmesh.bin", kMeshes), loose = besideLevel("Navmesh.bin", kMeshes);
+    if (!files->fileExists(loose))
+        loose = besideLevel("Navmesh.bin");
+    const bool isLoose = files->fileExists(loose);
+    if (!isLoose && !io::fileManager->fileExists(file))
+        file = ofLevel("Navmesh.bin");
     if (!isLoose && !io::fileManager->fileExists(file))
         return false;
     m_owns.insert(m_map);
@@ -795,8 +803,8 @@ bool BFNavmeshWorld::readLevelMesh(std::vector<unsigned char>& out)
 bool BFNavmeshWorld::writeLevelMesh(const std::vector<unsigned char>& bytes, std::string& note)
 {
     io::IFileSystem* const files = io::fileManager->getBaseSystem();
-    const std::string file = besideLevel("Navmesh.bin"), fresh = file + ".new";
-    const bool isPacked = io::fileManager->fileExists(ofLevel("Navmesh.bin")) && !files->fileExists(file);
+    const std::string file = besideLevel("Navmesh.bin", kMeshes), fresh = file + ".new";
+    const bool isPacked = !files->fileExists(file) && (io::fileManager->fileExists(ofLevel("Navmesh.bin", kMeshes)) || io::fileManager->fileExists(ofLevel("Navmesh.bin")));
     if (bytes.size() > kLargest)
     {
         note = "it is too large for a file, " + std::to_string(bytes.size() >> 20) + " MB: setNavmesh Layers with fewer bodies makes it smaller";

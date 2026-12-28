@@ -177,6 +177,37 @@ static void endings()
     CHECK(says(judge(go), OutcomeDone, "there"));
 }
 
+// A squad that a player leads: the order lies with him until he has said yes or no.
+static void offers()
+{
+    OfferFacts in;
+    in.lies = true;
+    in.since = 10.0;
+    CHECK(replyOf(in) == ReplyWaits);
+    in.taken = true;
+    CHECK(replyOf(in) == ReplyTaken);
+    in.taken = false;
+    in.since = 50.0;
+    CHECK(replyOf(in) == ReplyNone);
+    in.taken = true;                                        // late, but a yes
+    CHECK(replyOf(in) == ReplyTaken);
+    in.taken = false;
+    in.longest = 0.0;                                       // that of a player at the post waits for good
+    in.since = 5000.0;
+    CHECK(replyOf(in) == ReplyWaits);
+    in.lies = false;                                        // who says no takes it off his map
+    CHECK(replyOf(in) == ReplyDeclined);
+    in.taken = true;                                        // and with a yes it becomes his own, and is gone from there as well
+    CHECK(replyOf(in) == ReplyTaken);
+    // After a no he is left alone for longer than after what he has done.
+    CHECK(offerRest(ReplyTaken) < offerRest(ReplyDeclined) && offerRest(ReplyDeclined) < offerRest(ReplyNone));
+
+    // What a player asks for and is not ready yet comes when it is, if that is soon.
+    CHECK(promises(true, "cooldown", 40.0f, 90.0f) && !promises(true, "cooldown", 91.0f, 90.0f));
+    CHECK(!promises(false, "cooldown", 40.0f, 90.0f) && !promises(true, "destroyed", 40.0f, 90.0f));
+    CHECK(!promises(true, "cooldown", 0.0f, 90.0f) && !promises(true, "cooldown", 40.0f, 0.0f));
+}
+
 static void strikes()
 {
     StrikeRules rules;
@@ -362,6 +393,12 @@ static void post()
     CHECK(!isHis(SayAll, true, 100.0, 101.0, 45.0));
     CHECK(!isHis(SayFills, true, 100.0, 100.0, 0.0));
     command::Order looks;
+    CHECK(command::read(std::string("ask jammercontrolobject 10/20/30"), looks) && looks.kind == command::OrderAsk && looks.asset < 0
+          && looks.own == "jammercontrolobject" && looks.hasPlace && command::write(looks) == "ask jammercontrolobject 10.0/20.0/30.0");
+    CHECK(command::read(std::string("ask drone 10/20/30"), looks) && looks.asset == command::AssetDrone && looks.own.empty()
+          && command::write(looks) == "ask drone 10.0/20.0/30.0");
+    CHECK(!command::read(std::string("ask drone"), looks) && !command::read(std::string("ask dr/one 10/20/30"), looks));
+    CHECK(std::string(command::orderName(command::OrderAsk)) == "ask" && std::string(command::orderName(command::OrderHere)) == "here");
     CHECK(command::read(std::string("here"), looks) && looks.kind == command::OrderHere && command::write(looks) == "here");
     CHECK(!isAway(29.0) && isAway(31.0));
 }
@@ -589,6 +626,7 @@ int main()
     round();
     plans();
     endings();
+    offers();
     strikes();
     rides();
     flights();

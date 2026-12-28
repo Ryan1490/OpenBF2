@@ -144,6 +144,29 @@ are picked as shipped, and so is everything with a human aboard or for a squad t
 - **Missions**: the strategy sends a squad to another flag every few seconds at times. `missionOf` in `SquadBrain.cpp` keeps the one it is on until that is done, lost, or
   another has stood for `Squad.settles` seconds.
 
+### Over the water
+
+`Cross.*` (`CrossingRules.h`, `CrewBrain.cpp`, `SquadBrain.cpp`). A ship, an islet, the other shore: the way of a squad on foot tells how much of
+it is swum. Up to `Cross.swims` metres at a stretch it swims. Before more than that the way ends on the shore, and the squad waits there for a boat, as
+long as one lies within `Cross.reach` metres or has lain there before in the round; without that, or after `Cross.patience` seconds, it swims up to
+`Cross.most` metres, and says that there is no way when it is more.
+
+A boat is a ride like a car: seats are promised, whoever is at the wheel waits up to `Cross.wait` seconds for those who are on their way, and
+nobody of the squad is too far off for a seat. Nobody swims to the other shore for the boat that is to take him there. It puts them ashore where a
+swimmer beside the goal would come out of the water: at the foot of the ladder of a carrier, on the nearest beach. The place of an order is brought
+down to the ground first, as for a squad on foot. It goes there by the boats' own mesh (docs/navmesh.md), which nothing had used so far: that mesh has
+no main zone, for no flag is afloat. Everybody gets off, and none of them gets back into it for a minute. Out at sea nobody gets off because there is no way on: it looks for
+another shore. A player of the squad who sits in it, but not at its wheel, is with them; one at the wheel has it to himself.
+
+`Cross.active 0`: as before, each for himself (docs/retail-fixes.md, "Bots use boats to cross water").
+
+### Whoever flies
+
+`AirBrain.cpp`. The shipped strategy hears of the orders of its own commander only: a pilot in a squad led by a player had nowhere to go and circled
+where he was. He flies to what a player has told him, or his squad, now; over a ship to its deck, not to the bottom of the sea. Those in the back get out
+within 60 m of the place, over a deck within 16 m of it, where they land on something dry; so does he when he is alone in it. Whoever has a gun
+stays with it, and so does everybody who is to stay with his leader. He does not land to pick somebody up.
+
 ### What stands in the way
 
 The mesh knows neither vehicles nor wrecks, and leads through some of its own pipes, walls and slopes. The shipped walk
