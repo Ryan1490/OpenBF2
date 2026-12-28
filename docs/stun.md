@@ -112,7 +112,7 @@ of his life> <-1 to 1: from which side>`, `openbf2.feel.tryPressed <per cent>`.
 
 **Nothing is sent.** The server and the game of the player come to it by the same rule, from the same explosion. The server's word counts for running and for bots. It announces `CAP_STUN`,
 `CAP_HITS`, `CAP_FRIENDLY_BLASTS` and `CAP_WHOLE_BLUR` ([OpenBF2Channel.h](../Code/BF2/Game/Common/OpenBF2Channel.h)). On a server of the original game nothing of this counts, and a client of
-it gets what it always got.
+it gets what it always got: he runs on, for his game would not know why he cannot, and the server would draw him back at every step.
 
 **The clock of the server** ticks with the rules of a step (`GameServer::simulateRules`): a local game runs a step in parts and does not come by `GameServer::update` ([split step](split-step.md)).
 
