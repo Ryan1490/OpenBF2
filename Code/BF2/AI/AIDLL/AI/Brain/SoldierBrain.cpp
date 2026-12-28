@@ -16,6 +16,7 @@
 #include "CrewBrain.h"
 #include "Detour.h"
 #include "GearBrain.h"
+#include "HuntBrain.h"
 #include "RopeBrain.h"
 #include "GearRules.h"
 #include "SquadBrain.h"
@@ -122,6 +123,9 @@ struct Mind
     int placeTask = -1;
     const char* placeWhy = "";
     double nextSearch = 0.0;
+    bool afterBoat = false;                 // he swims, and goes to a boat instead of his place
+    Hunt hunt;                              // he goes round to whoever does not show himself any more
+    double boatAsked = 0.0, boatNot = 0.0;
     float placeBest = 0.0f;                 // metres left: the least so far
     double placeBestAt = 0.0;
     double barrageAt = -1000.0;             // when shells last kept him from going on
@@ -255,13 +259,13 @@ Prey preyOf(BotMain* bot, Information* own, BotBehaviour* fire)
                                    ? 0 : WeaponInfoManager::m_instance->getInformation(armament->getWeapon(index));
     if (!weapon)
         return prey;
-    prey.reach = weapon->getMaxRange();
+    prey.reach = reachOf(bot, weapon);
     prey.loaded = weapon->getWeapon()->getCurrentAmmo() != 0;
     prey.shot = weapon->getWeapon()->getTimeOfFiring();
     prey.force = info->getPhysical() ? static_cast<float>(weapon->getStrength(info->getPhysical()->getStrengthType())) : 0.0f;
     if (MeshNavigator::serves())
     {
-        prey.best = bestRange(weapon->getMinRange(), prey.reach, weapon->getOptimalRangePercentage());
+        prey.best = bestRange(weapon->getMinRange(), weapon->getMaxRange(), weapon->getOptimalRangePercentage());
         const SoldierPose pose = weapon->getFiringPose();
         prey.likes = pose == SPLying ? Prone : pose == SPCrouching ? Crouching : Standing;
     }
@@ -269,7 +273,7 @@ Prey preyOf(BotMain* bot, Information* own, BotBehaviour* fire)
     prey.thrown = weapon->getIsThrown();
     prey.byHand = prey.charge || prey.reach < 10.0f;
     prey.steady = weapon->getWeaponType() == 0 && !weapon->getIsThrown()
-                  && (weapon->getMaxAmmoInMag() >= 60 || prey.reach >= 130.0f);
+                  && (weapon->getMaxAmmoInMag() >= 60 || weapon->getMaxRange() >= 130.0f);
     return prey;
 }
 
@@ -297,6 +301,17 @@ void look(BotMain* bot, Information* own, Mind& mind, double time)
     }
     noteSeen(bot);
     contactsOf(bot, at, mind.threats, t.Danger_contactAge, t.Danger_range, 3);
+    if (mind.hunt.on)                       // he keeps the place in mind longer than the others
+    {
+        bool known = false;
+        for (std::size_t i = 0; i < mind.threats.size() && !known; ++i)
+            known = flat(mind.threats[i].place, mind.hunt.man.place) < 4.0f
+                    || (mind.hunt.man.handle != kNobody && mind.threats[i].handle == mind.hunt.man.handle);
+        if (!known)
+            mind.threats.insert(mind.threats.begin(), mind.hunt.man);
+        if (mind.threats.size() > 3)
+            mind.threats.resize(3);
+    }
     if (time - mind.looked > 0.4)
     {
         mind.looked = time;
@@ -346,6 +361,8 @@ void look(BotMain* bot, Information* own, Mind& mind, double time)
             mind.firstSaw = time;
         mind.lastSaw = time;
     }
+    if (sees)
+        mind.hunt.idle = time;
 }
 
 // ---- places
@@ -461,6 +478,23 @@ bool seekBank(BotMain* bot, Information* own, const Mind& mind, const SquadPlan&
     return false;
 }
 
+// In the water a boat of ours takes him further than his arms do, wherever he is going.
+bool toBoat(BotMain* bot, Information* own, Mind& mind, const Task& task, double time)
+{
+    unsigned int seat = kNobody;
+    Vec3 there = {0.0f, 0.0f, 0.0f};
+    if (!crewsServe() || !swims(own) || isPosted(bot) || time < mind.boatNot || !boatFor(bot, seat, there))
+        return false;
+    setsOutFor(bot, seat, time + 15.0);
+    if (sayDue(0xB0A70000u | bot->getBotId(), 10.0))
+        say(LogBot, "bot %u: swims to a boat of ours, %.0f m away", bot->getBotId(), flat(standsAt(own), there));
+    if (!isPlaced(task))
+        return false;                       // on his own he goes there as to any vehicle
+    if (!mind.afterBoat || mind.placeTask != task.id || flat(mind.place.at, there) > 1.5f)
+        goTo(mind, own, task.id, there, "to the boat", time);
+    return true;
+}
+
 // Looks for the place a task asks for. True when that is settled, one way or another.
 bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const SquadPlan& plan, double time)
 {
@@ -472,19 +506,8 @@ bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const Sq
         return true;
     }
     // Nobody waits in the water, whatever the others do.
-    const bool afloat = swims(own);
     Vec3 bank = at;
-    unsigned int seat = kNobody;
-    if (afloat && crewsServe() && boatFor(bot, seat, bank))
-    {
-        setsOutFor(bot, seat, time + 15.0);
-        if (sayDue(0xB0A70000u | bot->getBotId(), 10.0))
-            say(LogBot, "bot %u: swims to a boat of ours, %.0f m away", bot->getBotId(), flat(at, bank));
-        goTo(mind, own, task.id, bank, "to the boat", time);
-        mind.nextSearch = time + 1.0;
-        return true;
-    }
-    if (afloat && (task.kind == TaskCover || mind.placeTask == task.id) && seekBank(bot, own, mind, plan, bank))
+    if (swims(own) && (task.kind == TaskCover || mind.placeTask == task.id) && seekBank(bot, own, mind, plan, bank))
     {
         goTo(mind, own, task.id, bank, "out of the water", time);
         mind.nextSearch = time + 1.0;
@@ -676,6 +699,8 @@ void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double
     if (left < tuning().Cover_there || (left < 2.5f && !busy && !waits && time - mind.stillSince > 0.7))
     {
         mind.arrived = true;
+        if (mind.afterBoat || mind.hunt.on)
+            return;                         // beside the boat, or whoever hides: not at the place his squad gave him
         if (swims(own))
             refuse(mind, time);             // and he still swims: nobody gets out there
         mind.looked = -1000.0;              // what hides him here?
@@ -692,6 +717,20 @@ void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double
         return;
     say(LogBot, "bot %u: gives up the place %.0f/%.0f, %.0f m left: %s", bot->getBotId(), mind.place.at.x, mind.place.at.z,
         left, shut ? "no way there" : stuck ? "does not get on" : "gets no nearer");
+    if (mind.hunt.on)
+    {
+        refuse(mind, time);
+        stopHunt(bot, mind.hunt, "cannot get there");
+        mind.placeTask = -1;
+        return;
+    }
+    if (mind.afterBoat)
+    {
+        mind.afterBoat = false;             // the boat drives off, or lies where he does not get: on to where he was going
+        mind.boatNot = time + 20.0;
+        mind.placeTask = -1;
+        return;
+    }
     forsake(bot->getSide(), mind.place.at, bot->getBotId());
     refuse(mind, time);
     if (mind.placeTask == task.id)
@@ -1131,7 +1170,7 @@ float boarding(BotMain* bot, Information* own, const Mind& mind, BotBehaviour* b
 {
     const unsigned int handle = board->targetOf(bot->getBotId());
     Information* const vehicle = informationManager->getInformation(handle);
-    if (!vehicle || (handle == mind.vehicleNot && time < mind.vehicleNotUntil) || keepsOff(bot, vehicle)
+    if (!vehicle || (handle == mind.vehicleNot && time < mind.vehicleNotUntil) || keepsOff(bot, vehicle) || isPosted(bot)
         || static_cast<float>(bot->getPlayer()->getId()) == tuning().Observer_holds)
         return 0.0f;
     const float away = flat(vehicle->getPosition(), standsAt(own));
@@ -1289,7 +1328,7 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
     {
         if (going)
             choices.add(ActGo, LevelTask,
-                        (task.kind == TaskBound || task.kind == TaskTravel ? 0.8f : exposed ? 0.78f : 0.6f)
+                        (task.kind == TaskBound || task.kind == TaskTravel || mind.hunt.on ? 0.8f : exposed ? 0.78f : 0.6f)
                             * (0.9f + 0.1f * person.discipline),
                         mind.placeWhy);
         if (task.kind == TaskWork && isAtWork(bot) && !going)
@@ -1388,10 +1427,11 @@ void followVehicle(BotMain* bot, Information* own, Mind& mind, BotBehaviour* con
 }
 
 // For BotStats.log: an enemy soldier in sight, and what kept him from shooting.
-void noteHeld(int side, const Mind& mind, const Choices& choices, double time)
+void noteHeld(BotMain* bot, Information* own, const Mind& mind, const Choices& choices, double time)
 {
     if (mind.sawAt < 0.0f)
         return;
+    const int side = bot->getSide();
     HeldStats& held = heldStats(side);
     ++held.all;
     if (mind.act == ActFire || mind.act == ActCharge)
@@ -1408,7 +1448,8 @@ void noteHeld(int side, const Mind& mind, const Choices& choices, double time)
         }
     const Prey& prey = mind.prey;
     const bool reacted = mind.firstSaw >= 0.0 && time - mind.firstSaw >= difficultyOf(side).reaction;
-    ++held.why[prey.handle == kNobody ? HeldNoTarget : !reacted ? HeldReaction : time - prey.seen >= 1.2 ? HeldSight
+    WeaponInfo* const gun = prey.handle == kNobody ? weaponOf(own, gunOf(own)) : 0;
+    ++held.why[gun && mind.sawAt > reachOf(bot, gun) ? HeldRange : prey.handle == kNobody ? HeldNoTarget : !reacted ? HeldReaction : time - prey.seen >= 1.2 ? HeldSight
                : prey.away >= prey.reach * 1.05f ? HeldRange : HeldPause];
 }
 
@@ -1472,6 +1513,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     {
         minds.clear();                      // the next map
         forgetCover();
+        forgetHunts();
         forgetDetours();
         forgetWorld();
         forgetSquads();
@@ -1531,7 +1573,33 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     }
     if (!placed && mind.hasPlace && !mind.refuge)
         drop(mind, id);
-    if (placed && !mind.refuge)
+    if (time > mind.boatAsked && (mind.afterBoat || (!mind.refuge && swims(own))))
+    {
+        mind.boatAsked = time + 1.0;
+        const bool was = mind.afterBoat;
+        mind.afterBoat = !mind.refuge && toBoat(bot, own, mind, task, time);
+        if (was && !mind.afterBoat)
+            mind.placeTask = -1;            // it is full, or gone, or he has ground under his feet
+    }
+    if (mind.hunt.on && !mind.refuge && (task.kind == TaskHold || task.kind == TaskCapture))
+        mind.placeTask = task.id;           // the same order, given again
+    if (mind.hunt.on)
+    {
+        if (huntEnds(bot, mind.hunt, mind.arrived, mind.sawAt >= 0.0f, mind.refuge || mind.placeTask != task.id))
+            mind.placeTask = -1;            // back to where his task has him
+    }
+    else if ((task.kind == TaskHold || task.kind == TaskCapture) && mind.hasPlace && !mind.refuge && !mind.afterBoat
+             && mind.placeTask == task.id && mind.hunter == kNobody && mind.sawAt < 0.0f && time > mind.suppressUntil)
+    {
+        const bool takes = task.kind == TaskCapture && squad.flag;
+        Place beside;
+        if (goesHunting(bot, askFor(bot, own, mind, 7.0f), takes ? squad.pole : squad.objective, takes ? task.radius : 0.0f, mind.arrived, pressure, mind.hunt, beside))
+        {
+            mind.place = beside;
+            take(mind, own, task.id, "to one who hides", time);
+        }
+    }
+    if (placed && !mind.refuge && !mind.afterBoat && !mind.hunt.on)
     {
         // A new task; or the threat has moved, and this place hides him no more.
         const bool shown = mind.arrived && task.kind != TaskBound && task.kind != TaskTravel && !mind.threats.empty()
@@ -1565,7 +1633,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     if (chosen < 0)
         return VerdictLegacy;
     change(bot, mind, choices.options[chosen], choices.behaviours[chosen], choices.why[chosen], pressure, task, time);
-    noteHeld(bot->getSide(), mind, choices, time);
+    noteHeld(bot, own, mind, choices, time);
     followVehicle(bot, own, mind, behaviours, time);
 
     // Short exposures: up to shoot, then down again. A launcher takes longer.
@@ -2029,6 +2097,24 @@ float targetFactor(Bot* bot, const SensedObject* target)
     if (time < mind->fireNot && mind->fireNotAt == target->m_handle)
         return 0.02f;
     return (target->m_flags & SensedObject::SENSE_SEEN) && time - target->m_lastSeenTime < 1.2 ? 1.0f : 0.05f;
+}
+
+float reachOf(Bot* bot, WeaponInfo* weapon)
+{
+    const float most = weapon->getMaxRange();
+    const Mind* const mind = active(bot);
+    if (!mind || mind->lent)
+        return most;
+    const WeaponRole role = weapon->getUse().role;
+    const bool straight = weapon->getWeaponType() == 0 && !weapon->getIsThrown() && !weapon->getIndirect() && weapon->getExplosionRadius() == 0.0f
+                          && (role == WRUndeclared || role == WRDefault || role == WRSupport || role == WRSniper);
+    const bool rests = !(mind->hasPlace && !mind->arrived) && !mind->refuge;
+    return reaches(most, rests, straight, tuning().Fight_beyond, tuning().Fight_beyondFrom);
+}
+
+int roundsFor(Bot* bot, const WeaponInfo* weapon, float away, int rounds)
+{
+    return active(bot) ? roundsAt(rounds, away, weapon->getMaxRange(), weapon->getUse().role == WRSupport || weapon->getMaxAmmoInMag() >= 60) : rounds;
 }
 
 int gunToHold(Bot* bot)

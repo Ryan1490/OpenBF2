@@ -107,13 +107,19 @@ are picked as shipped, and so is everything with a human aboard or for a squad t
 - **An order for one man alone** goes before that of his squad for what he drives, too: armour that covered those who had got off it went on to them, whatever its driver had been told. A passenger who has been told to
   be somewhere else gets off.
 - **Boats**: whoever swims within 60 metres of a boat of his side that has room and is slow swims to it and gets in (`boatFor`), whether a player steers it, a bot, or nobody; before he looks for the shore.
+  He looks once a second for as long as he swims, on his way to another place too (`toBoat`): with a place to go to he used to swim past.
+  A boat is what `water::isBoat` says, as in [retail-fixes.md](retail-fixes.md): many mods leave `ITNaval` out, since the shipped bots never go to such a vehicle by themselves.
 - **Who stays at the gun**: what has no gun at the wheel but one elsewhere stops where that gun has the flag in sight (`viewsGoal`), if there is such a place. Whoever sits
   at it covers the others (`guardOf`, `cover`); alone in it, with others of his side there already, the driver moves over to the gun. The ride keeps the goal of those it
   brought. When that is done it calls them back from up to 90 m (`isCalled`, `comeBack`): one of them takes the wheel and the gunner stays where he is; after `Crew.wait`
   seconds, or when nobody can come, he drives on by himself. He gets off once he has covered nobody for 15 s.
 - **Getting in and off** go through the shipped `BBChange`, which asks `seatFor` first and then does as told at a fixed urgency: the mod's modifiers (`Change 0.01`) keep a
   bot in his seat whatever he is told. `refusesVehicle` keeps those on foot from picking a vehicle by themselves, and from the one they left less than 20 s ago (the idea is
-  BF2CE's, commit 3d6396a95 of their repository). `setsOutFor` keeps a bot to the gun, the boat or the aircraft he has set out for: shipped, he changes his mind at each look.
+  BF2CE's, commit 3d6396a95 of their repository). What he left is remembered as an object: the handle of what a side knows about a vehicle changes when somebody
+  gets in or out, and a gun that stands there was never recognized. `setsOutFor` keeps a bot to the gun, the boat or the aircraft he has set out for: shipped, he changes his mind at each look.
+- **At a gun that stands there** he stays `Fight.gunStay` seconds after he sat down or last saw an enemy from it (`keepsGun`), unless he is shot at by somebody he
+  does not see. Shipped, the seat is worth nothing with nobody in its field, and on foot it is worth what the gun could do: he got out at the next decision, and back in
+  at the one after, up to eight times in a row. The commander at his post gets into nothing: `bailsOut` had him out again at once, fifteen times in a row.
 - **Driving** is not decided here. `SquadMember::update` takes the driver's waypoint from `wheelsTo`, and `BotNavigation::drives` stands still while `holdsWheels` says so.
 - **What stops a passage up** (`WayBlocks.cpp`): a wreck or an empty vehicle that stands still is looked at once. It stops the way up for a body of the mesh when the ground
   beside it falls into parts and no short way leads from one to the other. A ride on its way there takes another way, inside the combat area as all of the mesh; it
@@ -224,9 +230,29 @@ ground (`standsAt`); the eyes are at 1.47, 0.96 and 0.37 m.
 
 ### Targets
 
-`BBFire` still weighs the targets, but for the brain's bots an enemy he sees now counts twenty times as much as one
-he only knows of (`targetFactor`); the shipped choice can stay with a man behind a wall. Aiming without a shot for
-`Fight.noShot` seconds sends him on to another target. The shipped pause of 20 s after such a failure is left out.
+`BBFire` still weighs the targets, but for the brain's bots whoever is in sight now and within reach of his weapon goes first
+(`goesBefore`), whatever another is worth: the shipped score of a tank behind a house is hundreds of times that of the man
+in front of him. Among those he cannot shoot, one he sees counts twenty times as much as one he only knows of (`targetFactor`).
+Aiming without a shot for `Fight.noShot` seconds sends him on to another target. The shipped pause of 20 s after such a failure is
+left out.
+
+**Reach.** `weaponTemplate.maxRange` is where the shipped bots stop shooting, 75 to 110 metres for the guns of most mods, while
+they notice a standing man at 300: of all moments with an enemy soldier in sight and nobody aimed at, nine in ten were that. From a
+rest, not on his way somewhere, he shoots `Fight.beyond` times as far (`reachOf`), a round or two at a time and up to four from a
+belt (`roundsAt`), with a gun that hits with its round and reaches `Fight.beyondFrom` metres at least. How well he hits out there is
+what the deviation of the weapon and his level make of it. 1 gives the mod's own distance back.
+
+### Whoever does not show himself any more
+
+An enemy they have seen near the place they hold or take, and who has gone into hiding, waits for them as they wait for him: up to
+83 seconds of watching a place 26 metres away, measured in a match of a player. A flag is not taken as long as he is in its zone.
+So one or two of them go round to where they see that place from its side (`HuntBrain.cpp`, rules in `HuntRules.h`), when nobody of
+their side has seen him for `Hunt.after` seconds, the bold sooner, and 0.6 times that for one in the zone of the flag; within
+`Hunt.within` metres, up to `Hunt.longest` seconds after he was seen, at most half of those who are there and `Hunt.most` after one
+man. The others stay, and fire at where he was (docs/suppression.md). Where to: `findCover` with `PurposeFlank` around four points 14
+metres from him, 35 to 105 degrees to his side; it has to see him, 10 to 34 metres from him, by a way that hides. There he looks for 2.5
+seconds: whoever is not there any more is forgotten by the whole side (`nobodyThere`), and he goes back to his place. No bot knows
+more than what one of them has seen. `BotStats.log`: `hunts`. `Hunt.active 0` turns it off.
 
 ### Armour
 

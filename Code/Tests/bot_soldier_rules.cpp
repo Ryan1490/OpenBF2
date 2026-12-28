@@ -4,12 +4,61 @@
 #include <cstdio>
 
 #include "../BF2/AI/AIDLL/AI/Brain/GearRules.h"
+#include "../BF2/AI/AIDLL/AI/Brain/HuntRules.h"
 #include "../BF2/AI/AIDLL/AI/Brain/StanceRules.h"
 
 using namespace dice::hfe::ai::brain;
 
 int main()
 {
+    // ---- somebody who does not show himself any more
+    HuntRules after;
+    HuntFacts man;
+    man.away = 26.0f; man.unseen = man.idle = 10.0f; man.mates = 3;
+    assert(goesAfter(man, after, 0.5f));
+    man.after = 1;
+    assert(goesAfter(man, after, 0.5f));                                    // two of four
+    man.after = 2;
+    assert(!goesAfter(man, after, 0.5f));
+    man.after = 0; man.mates = 0;
+    assert(!goesAfter(man, after, 0.5f) && goesAfter(man, after, 0.8f));    // nobody would hold the place; the bold do not mind
+    man.contested = true;
+    assert(goesAfter(man, after, 0.5f));                                    // the flag is not taken as long as he is there
+    man.unseen = man.idle = 4.0f;
+    assert(goesAfter(man, after, 0.5f));
+    man.contested = false; man.mates = 3;
+    assert(!goesAfter(man, after, 0.0f) && !goesAfter(man, after, 0.5f));   // he may look out again
+    man.unseen = 10.0f; man.idle = 1.0f;
+    assert(!goesAfter(man, after, 0.5f));                                   // he has just seen another
+    man.idle = 3.5f;
+    assert(goesAfter(man, after, 0.5f));                                    // he need not look at nobody for as long as that one hides
+    man.idle = 10.0f; man.pressure = 0.5f;
+    assert(!goesAfter(man, after, 0.5f));
+    man.pressure = 0.0f; man.away = 60.0f;
+    assert(!goesAfter(man, after, 0.5f));
+    man.away = 5.0f;
+    assert(goesAfter(man, after, 0.5f));                                    // behind the wall
+    man.away = 2.0f;
+    assert(!goesAfter(man, after, 0.5f));
+    man.away = 26.0f; man.unseen = 50.0f;
+    assert(!goesAfter(man, after, 0.5f));                                   // long gone
+    // Where from: he has to see the place, from its side, not on top of it, and not across the open.
+    Spot beside;
+    beside.view = beside.hidesCrouched = beside.solid = true; beside.way = 25.0f; beside.threat = 14.0f;
+    const float well = spotScore(beside, PurposeFlank);
+    beside.view = false;
+    assert(well > 0.5f && spotScore(beside, PurposeFlank) == 0.0f);
+    beside.view = true; beside.exposedWay = 1.0f;
+    assert(spotScore(beside, PurposeFlank) < well * 0.7f);
+    beside.exposedWay = 0.0f; beside.threat = 34.0f;
+    assert(spotScore(beside, PurposeFlank) < well);
+    beside.threat = 14.0f; beside.way = 85.0f;
+    assert(spotScore(beside, PurposeFlank) < well);
+    beside.way = 25.0f; beside.hidesCrouched = false;
+    assert(spotScore(beside, PurposeFlank) > well * 0.6f);                  // he goes there to shoot, not to hide
+    beside.hidesCrouched = true; beside.aside = 0.2f;
+    assert(spotScore(beside, PurposeFlank) < well * 0.75f);                 // from where they are they do not see him either
+
     // ---- mines
     const MineRules road = mineRules(true, 6.0f), passage = mineRules(false, 6.0f);
     MineSpot spot;

@@ -564,7 +564,7 @@ BotScript* BBPFireInfantery::createPlan(Bot* bot)
                 redecide = true;
             else if (state->m_bool14)
                 redecide = previousWeaponInfo->getMinRange() < targetDistance
-                           && targetDistance < previousWeaponInfo->getMaxRange();
+                           && targetDistance < brain::reachOf(bot, previousWeaponInfo);
             else if (state->m_hasFiringPosition)
             {
                 const float dx = targetPosition.x - data.m_phaseTargetPosition.x;
@@ -579,7 +579,7 @@ BotScript* BBPFireInfantery::createPlan(Bot* bot)
                 {
                     redecide = firingPositionDistance < state->m_arrivalRadius
                                || (previousWeaponInfo->getMinRange() < targetDistance
-                                   && targetDistance < previousWeaponInfo->getMaxRange());
+                                   && targetDistance < brain::reachOf(bot, previousWeaponInfo));
                 }
             }
         }
@@ -594,7 +594,7 @@ BotScript* BBPFireInfantery::createPlan(Bot* bot)
             const bool aimingFailed = detectAimingFailure(static_cast<BotMain*>(bot));
             bool inRange = false;
             if ((self->getMobile() || previousWeaponInfo->getMinRange() < targetDistance)
-                && targetDistance < previousWeaponInfo->getMaxRange())
+                && targetDistance < brain::reachOf(bot, previousWeaponInfo))      // [CHOSEN, not recovered] docs/bot-brain.md
                 inRange = true;
             if (aimingFailed)
             {
@@ -817,6 +817,7 @@ BotScript* BBPFireInfantery::createPlan(Bot* bot)
                     const float draw = randomFloat(1.0f, 0.0f);
                     next.m_shots = static_cast<int>(draw * range + 1.0f);
                 }
+                next.m_shots = brain::roundsFor(bot, directWeapon, targetDistance, next.m_shots);     // [CHOSEN, not recovered]
                 next.m_bool26 = false;
                 next.m_bool25 = true;
                 next.m_bool14 = self->getMobile() != 0;
@@ -1548,6 +1549,7 @@ BotScript* BBPFireInfantery::createPlanInternal(Bot* bot, bool targetIsLodBot)
         float minRange = weaponInfo->getMinRange();                                   // -0x5E8
         if (dy > 3.0f && grenadeChecks && weaponInfo->getIsThrown())
             minRange = 5.0f;   // 0x276D8C cmovne
+        const float fireRange = brain::reachOf(bot, weaponInfo) + heightBonus;        // [CHOSEN, not recovered] docs/bot-brain.md
         block->addStatement(newOverrideSensingAgent(selfFlag, m_patternId));
 
         // The fire condition: the shared "can hit" And (valid aiming when the bot will fire,
@@ -1592,12 +1594,12 @@ BotScript* BBPFireInfantery::createPlanInternal(Bot* bot, bool targetIsLodBot)
         {
             if (!controlPointCondition)
                 fireCondition->addCondition(checkPointer(new BAPConObjectDistance(
-                    target, minRange * 0.9f, maxRange * 1.1f, true, false)));   // 0x275C5A
+                    target, minRange * 0.9f, fireRange * 1.1f, true, false)));   // 0x275C5A
             else
             {
                 BAPConOr* const inRange = checkPointer(new BAPConOr());
                 inRange->addCondition(checkPointer(new BAPConObjectDistance(
-                    target, minRange * 0.9f, maxRange * 1.1f, true, false)));
+                    target, minRange * 0.9f, fireRange * 1.1f, true, false)));
                 inRange->addCondition(controlPointCondition->getNewSharedCondition());
                 fireCondition->addCondition(inRange);
             }
