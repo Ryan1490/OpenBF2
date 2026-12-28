@@ -199,8 +199,8 @@ plays there is where it was sent last; on the computer that runs the match the d
 
 `squads.colours side` is that; a mod that wants each squad in a colour of its own has a list of them there.
 
-Circles: a drone is green with a beam that goes round, his own jammer violet, about where the enemy jams magenta, where shells will fall orange, a place for men out of the sky blue, what his gunship reaches yellow with the ship on its way around it. Each comes and goes softly and has its word below it: what it does, how
-long still and whom it goes along with. While somebody jams his own map there is moving snow over it and no enemy on it ([assets](command-assets.md#the-jammer)).
+Circles: a drone is green with a beam that goes round, his own jammer violet, one of the enemy a dark hole with a red edge, or that edge alone where it only keeps his missiles from finding anything, where shells will fall orange, a place for men out of the sky blue, what his gunship reaches yellow with the ship on its way around it. Each comes and goes softly and has its word below it: what it does, how
+long still and whom it goes along with. While he stands in such a hole himself all of his map is moving snow, with his own arrow in it ([assets](command-assets.md#the-jammer)).
 
 ## When he leaves it
 

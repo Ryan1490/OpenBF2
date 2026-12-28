@@ -957,8 +957,15 @@ public:
             jammer.follow = 1.5;
             jammer.lasts = 30.0;
             jammer.wait = 60.0;
-            jammer.dials = { dial("effect", { "map", "lock", "both", "cover", "decoys" }, { 1.0, 1.0, 1.6, 1.2, 1.3 }, 2), dial("targets", { "all", "foot", "ground", "air" }, { 1.0, 0.8, 0.8, 0.8 }, 0),
-                             dial("radius", { "60", "100", "150" }, { 0.7, 1.0, 1.6 }, 1), dial("duration", { "20", "30", "45" }, { 0.8, 1.0, 1.5 }, 1) };
+            jammer.dials = { dial("effect", { "blind", "shield", "decoys", "both" }, { 1.0, 1.0, 1.3, 1.6 }, 0), dial("radius", {}, {}, 0), dial("duration", {}, {}, 0),
+                             dial("path", { "still", "once", "back" }, { 1.0, 1.3, 1.3 }, 0), dial("targets", { "all", "foot", "ground", "air" }, { 1.0, 0.8, 0.8, 0.8 }, 0) };
+            const auto reaches = [&jammer](int at, double least, double most, double step, double own) {
+                modernmenu::CommandDial& one = jammer.dials[at];
+                one.least = least, one.most = most, one.step = step, one.own = own;
+                one.start = one.placeOf(own);
+            };
+            reaches(1, 40.0, 250.0, 10.0, 100.0);
+            reaches(2, 10.0, 60.0, 5.0, 30.0);
             now.assets[1].left = 24;
             now.assets[1].running = 0;
             now.assets[1].why = "busy";
@@ -1054,15 +1061,16 @@ public:
             ring.x = 170.0;
             ring.z = -90.0;
             ring.tone = "jam";
-            ring.what = "both";
+            ring.what = "blind";
             ring.squad = 1;
             now.rings.push_back(ring);
             ring.x = -150.0;
             ring.z = 190.0;
             ring.metres = 160.0;
             ring.tone = "foe";
-            ring.what.clear();
-            ring.squad = ring.seconds = 0;
+            ring.what = "blind";
+            ring.seconds = 24;
+            ring.squad = 0;
         }
         if (commandFlies && ring.tone == "drone")
         {
@@ -1577,8 +1585,24 @@ public:
         now.men[1] = 31;
         now.down = spawnDown;
         now.mayEnd = spawnAlive || spawnDown;
+        now.stands = spawnAlive;
+        now.x = 60.0;
+        now.z = -20.0;
         now.mayRoam = !now.mayEnd;
         now.jammed = commandDark && spawnAlive;
+        if (commandJams)                        // one of the enemy that blinds, one that only shields, and one of his own side
+            for (int i = 0; i < 3; ++i)
+            {
+                modernmenu::CardRing ring;
+                ring.x = i == 0 ? -40.0 : i == 1 ? 190.0 : 60.0;
+                ring.z = i == 0 ? 20.0 : i == 1 ? 60.0 : -210.0;
+                ring.metres = i == 0 ? 120.0 : 60.0;
+                ring.tone = i == 2 ? "jam" : "foe";
+                ring.what = i == 1 ? "shield" : "blind";
+                ring.seconds = 24 + 7 * i;
+                ring.key = std::to_string(i);
+                now.air.push_back(ring);
+            }
         if (commandFlies)
         {
             modernmenu::CardRing ring;
@@ -2461,7 +2485,7 @@ int main(int argc, char** argv)
         else if (action == "flies") around.commandFlies = true;
         else if (action.compare(0, 5, "show=") == 0)       // "show=card.ways:1": as the list of the map sets it
             around.shownAs[with.substr(0, with.find(':'))] = with.substr(with.find(':') + 1);
-        else if (action.compare(0, 6, "ctrl=") == 0) ui->mouseWheel(static_cast<float>(std::atof(with.c_str())), true);
+        else if (action.compare(0, 5, "ctrl=") == 0) ui->mouseWheel(static_cast<float>(std::atof(with.c_str())), true);
         else if (action == "check") checks = true;      // after everything from here on: nothing was forgotten in laying it out
         else if (action.compare(0, 6, "moves=") == 0)     // nothing, a pull of 90 frames in circles from there, then the wheel: what each frame costs
         {

@@ -593,13 +593,14 @@ command.pressGunner | Click the place in the picture: it shoots there for 15 s.
 command.whereOrSquad | a place, or a squad to follow
 command.along | with squad #
 command.costAlong | along with a squad: #
-command.foe | the enemy jams, about here
-jam.map | Maps jammed
-jam.lock | Missiles jammed
-jam.both | Maps and missiles jammed
-jam.cover | Safe from missiles
+command.foe | Enemy jammer
+jam.lost | SIGNAL LOST
+jam.blind | Jamming
+jam.shield | Protection
+jam.both | Jamming and protection
 jam.decoys | Decoys
-jam.told.map | JAMMED
+jam.foe.shield | Missiles jammed
+jam.told.map | SIGNAL LOST
 jam.told.lock | LOCK JAMMED
 command.charges | # left
 command.cost | Ready again after this one: #
@@ -641,11 +642,14 @@ notch.radius.x1.6 | wide
 notch.duration.x0.6 | short
 notch.duration.x1 | normal
 notch.duration.x1.6 | long
-notch.map | blind their maps
-notch.lock | stop their missiles
+notch.blind | blind
+notch.shield | protect
+notch.decoys | deceive
 notch.both | both
-notch.cover | shield ours
-notch.decoys | decoys
+notch.about.blind | Their maps and their cameras show nothing in the zone.
+notch.about.shield | Their missiles find no target in the zone, nor out of it.
+notch.about.decoys | Their maps show men who are not there.
+notch.about.both | Blinds and protects at once. Takes longer to be ready again.
 notch.all | all
 notch.foot | on foot
 notch.ground | vehicles

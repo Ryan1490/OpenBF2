@@ -388,10 +388,10 @@ protected:
     }
 };
 
-// What jams a place (docs/command-assets.md, "How it looks"): <jam look="snow" uv="0.1 0.2 0.3" ground="..." share="0.6" found="1"/>, in the colour of the element.
-// look: "snow" crackles, "waves" goes out from the craft in pieces, "glitch" shifts the map in stripes, "dead" puts the map out, and anything with a dot is a picture
-// of the mod, `frames` of them side by side, `rate` a second. uv: where on the picture of the ground its square begins and how wide it is there. share: of its time
-// that is left, below 0 for not known: then it has no edge. found: the craft is there, and not only about there.
+// What jams a place (docs/command-assets.md, "How it looks"): <jam look="lost" hole="1" uv="0.1 0.2 0.3" ground="..." share="0.6"/>, in the colour of the element.
+// look: "lost" is short lines that jump, "snow" crackles, "waves" goes out from the craft in pieces, "glitch" shifts the map in stripes, "dead" puts the map out, "beam" is a
+// plain circle, and anything with a dot is a picture of the mod, `frames` of them side by side, `rate` a second. hole: nothing of the map is seen below it. uv: where on the
+// picture of the ground its square begins and how wide it is there. share: of its time that is left, below 0 for not known: then it has no edge.
 class Jam final : public Rml::Element
 {
 public:
@@ -522,11 +522,30 @@ private:
         m_middle = 0.5f * m_size;
         m_half = 0.5f * std::min(m_size.x, m_size.y);
         const float share = GetAttribute<float>("share", -1.0f);
-        const bool sure = share >= 0.0f, found = GetAttribute<int>("found", 0) != 0;
+        const bool sure = share >= 0.0f, hole = GetAttribute<int>("hole", 0) != 0;
         const auto nothing = [](Place) { return Place(0.0f, 0.0f); };
         Rml::Mesh under, picture, over;
         Rml::String source;
-        if (look == "snow")
+        if (hole)
+            disc(under, m_half - 1.0f, m_half, paint(9.0f, 11.0f, 19.0f, 1.0f), nothing);
+        if (look == "lost")
+        {
+            // Short lines that jump, as many as there is room for: most are faint, a few are bright.
+            const int beat = static_cast<int>(m_beat % 4096), lines = std::max(30, std::min(420, static_cast<int>(3.4f * m_half / dp)));
+            for (int i = 0; i < lines; ++i)
+            {
+                const float down = (2.0f * chance(beat * 31 + 4 * i) - 1.0f) * (m_half - 2.0f * dp), most = chord(std::fabs(down) + dp);
+                const float wide = (3.0f + 30.0f * chance(beat * 31 + 4 * i + 1) * chance(beat * 31 + 4 * i + 2)) * dp, from = (2.0f * chance(beat * 31 + 4 * i + 3) - 1.0f) * most;
+                const float to = std::min(most, from + wide), light = chance(beat * 31 + 4 * i + 2);
+                const Rml::ColourbPremultiplied colour_ = own(0.16f + 0.55f * light * light);
+                const int first = put(over, m_middle + Place(from, down), colour_);
+                put(over, m_middle + Place(to, down), colour_);
+                put(over, m_middle + Place(to, down + 1.2f * dp), colour_);
+                put(over, m_middle + Place(from, down + 1.2f * dp), colour_);
+                face(over, first, first + 1, first + 2, first + 3);
+            }
+        }
+        else if (look == "snow")
         {
             const float solid = sure ? 0.9f : 0.35f;
             disc(under, solid * m_half, m_half, paint(14.0f, 12.0f, 28.0f, 0.46f), nothing);
@@ -614,9 +633,6 @@ private:
             if (share > 0.004f)
                 arc(over, m_half - 1.0f * dp, 3.0f * dp, 0.0f, 6.2831853f * std::min(1.0f, share), own(1.0f));
         }
-        if (found)                                  // there it is: somebody may shoot at it
-            for (int i = 0; i < 4; ++i)
-                arc(over, (17.0f + 1.5f * std::sin(5.0f * time)) * dp, 2.2f * dp, 0.785f + 1.5708f * i - 0.42f, 0.785f + 1.5708f * i + 0.42f, own(1.0f));
         if (!source.empty() && source != m_source)
         {
             m_source = source;

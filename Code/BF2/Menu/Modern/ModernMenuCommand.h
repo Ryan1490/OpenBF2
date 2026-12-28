@@ -36,7 +36,7 @@ struct ShownWish                            // of a squad, or advice of the AI
 };
 
 struct ShownNotch { Rml::String name; bool on = false, quiet = false, off = false; };           // quiet: it is not offered (command.quiet of contents.con); off: not now
-struct ShownDial { Rml::String name; std::vector<ShownNotch> notches; bool goes = false, own = false, quiet = false; Rml::String value; };                // what he sets before he uses it
+struct ShownDial { Rml::String name; std::vector<ShownNotch> notches; bool goes = false, own = false, quiet = false; Rml::String value, told; };                // what he sets before he uses it
 
 struct ShownRide { Rml::String icon = "none", name, told, left; bool on = false, off = false; };           // a vehicle that can fall; left: how many there still are
 
