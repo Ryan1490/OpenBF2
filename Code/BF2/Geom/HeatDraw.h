@@ -5,9 +5,17 @@
 
 namespace dice {
 namespace hfe {
+
+struct Mat4;
+
 namespace geom {
 
 const unsigned int kHeatQuery = 0x4F425648u;
+
+// The shader draws warmth a hair nearer to the eye, in metres (openbf2_vision.fx, Placed). The device adds only what a depth buffer of 24 bits rounds away
+// far off: three of its steps, 16 centimetres at 300 metres. The 0.00001 of a road were 9 metres there, and a man behind a wall shone through it. A
+// reversed depth of floating point keeps the hair at any distance. Tests/heat_depth.cpp
+inline float heatBias(bool reversed) { return reversed ? 0.0f : -3.0f / 16777216.0f; }
 
 struct HeatPass                                     // the effect whose pass has begun, and its parameters
 {
@@ -15,6 +23,8 @@ struct HeatPass                                     // the effect whose pass has
     void* bones;                                    // float4x3[26]
     void* world;                                    // float4x4: of the body whose bones they are
     void* unpack;                                   // float4: what the numbers of a vertex are multiplied with
+    void* whole;                                    // float4x4: `world` and `clip` in one, multiplied as for the shaders of the mod
+    const Mat4* clip;                               // from the world onto the screen
 };
 
 struct HeatDrawer

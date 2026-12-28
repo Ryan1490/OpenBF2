@@ -87,5 +87,5 @@ is not the HUD's: it is an advantage, and so it belongs to the thing that gives 
 ## In the code
 
 `Game/Vision/VisionBook` reads the lines and does the sums (`Code/Tests/vision_book.cpp`); `VisionEngine` knows what he looks through and what is warm. The renderer (`RendDX9/Vision.cpp`, `openbf2_vision.fx`, which a mod
-can replace) draws each warm thing once more onto a picture of its own, against the depth of the scene (`Geom/HeatDraw.h`), and turns the finished picture into the one that he sees. It uses no shader of the mod and
+can replace) draws each warm thing once more onto a picture of its own, against the depth of the scene (`Geom/HeatDraw.h`), by the same sums as the shaders of the mod and then three millimetres to five centimetres nearer to the eye, so that nothing of it is lost to rounding and nobody shines through a wall (`Code/Tests/heat_depth.cmd`), and turns the finished picture into the one that he sees. It uses no shader of the mod and
 reads no depth buffer, so Direct3D 9 and DirectX 12 show the same.

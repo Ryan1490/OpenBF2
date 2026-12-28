@@ -1880,6 +1880,12 @@ void SkinnedMesh::drawHeat(const HeatPass& pass)
     dx9rend::vertexBufferBindStream(t->m_vertexBuffer, 0);
     dx9rend::indexBufferBind(t->m_indexBuffer);
     shaderParameterSetValue(pass.world, m_transform, 0);
+    if (pass.whole)
+    {
+        Mat4 whole;
+        whole.fullMult(*m_transform, *pass.clip);               // as WorldViewProjection below: the same product, to the last bit
+        shaderParameterSetValue(pass.whole, &whole, 0);
+    }
     const unsigned int materials = static_cast<unsigned int>(m_lodMaterials->size());
     for (unsigned int i = 0; i < materials && i < static_cast<unsigned int>(kSkinnedMeshPalettes); ++i)
     {

@@ -9,6 +9,7 @@
 #include "ShaderParameter.h"
 #include "../Core/EventManager.h"
 #include "../Game/IEventListener.h"      // EventCategory
+#include "../Core/DepthMode.h"
 #include "../Geom/HeatDraw.h"
 #include "../RendMisc/IRenderView.h"
 #include "../RendMisc/VisionLook.h"
@@ -148,19 +149,19 @@ void paintHeat(State& s, const VisionLook& look, const float* camera, const floa
     stateManagerSetRenderTarget(0, onto);
     flushRenderTargetsSeam();
     d3d->Clear(0, 0, D3DCLEAR_TARGET, 0x00000000u, 1.0f, 0);
-    static const char* const rows[4] = { "HeatClip0", "HeatClip1", "HeatClip2", "HeatClip3" };
     static const char* const places[kHeatSpots] = { "HeatPlace0", "HeatPlace1", "HeatPlace2", "HeatPlace3" };
-    for (int i = 0; i < 4; ++i)
-        g_shader.give(rows[i], clip + 4 * i);
+    g_shader.give("HeatClip", clip);
+    // The third column of `clip` is so many of the fourth and a number on top: that one, over the distance, is what depth tells distances apart by.
+    const double across = double(clip[3]) * clip[3] + double(clip[7]) * clip[7] + double(clip[11]) * clip[11];
+    const double along = across > 0.0 ? (double(clip[2]) * clip[3] + double(clip[6]) * clip[7] + double(clip[10]) * clip[11]) / across : 0.0;
+    g_shader.give4("HeatHair", across > 0.0 ? static_cast<float>(clip[14] - along * clip[15]) : 0.0f, 0.0f, 0.0f, 0.0f);
     g_shader.give4("HeatEye", camera[12], camera[13], camera[14], std::max(1.0f, look.range));
-    // The shaders of the mod may round otherwise: a hair nearer than what was drawn there.
-    const float bias = -0.00001f, slope = -1.0f;
-    DWORD       biased, sloped;
+    const float bias = geom::heatBias(bf2depth::reversed());
+    DWORD       biased;
     std::memcpy(&biased, &bias, sizeof(biased));
-    std::memcpy(&sloped, &slope, sizeof(sloped));
     stateManagerSetRenderState(195u, biased);                   // D3DRS_DEPTHBIAS
-    stateManagerSetRenderState(175u, sloped);                   // D3DRS_SLOPESCALEDEPTHBIAS
-    const geom::HeatPass pass = { g_shader.effect(), parameter("HeatBones"), parameter("HeatWorld"), parameter("HeatUnpack") };
+    const geom::HeatPass pass = { g_shader.effect(), parameter("HeatBones"), parameter("HeatWorld"), parameter("HeatUnpack"), parameter("HeatWhole"),
+                                   reinterpret_cast<const Mat4*>(clip) };
     for (int at = 0; look.things && at < look.count; ++at)
     {
         const HeatThing&               one = look.things[at];
@@ -183,7 +184,6 @@ void paintHeat(State& s, const VisionLook& look, const float* camera, const floa
         effectEnd(g_shader.effect());
     }
     stateManagerSetRenderState(195u, 0u);
-    stateManagerSetRenderState(175u, 0u);
     if (s.samples)
         d3d->StretchRect(s.samples, 0, s.heat.surface, 0, D3DTEXF_NONE);
     s.drawn = true;
