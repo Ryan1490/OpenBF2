@@ -45,37 +45,58 @@ const float kCell = 0.25f;                      // metres
 const int   kAcross = 112, kHigh = 64;          // cells along x and z, and upwards: 28 by 16 metres
 const int   kBelow = 20;                        // of them, below the source
 const float kWayStep = 0.125f;                  // metres of way to one step of a byte: 31 m at the most
+const int   kBytes = 4;                         // of a cell
+const float kBeyond = 2.4f;                     // metres of way that are known beyond all of it: billows that are drawn come out as far as 1.5 m
 const float kEdge = 1.2f;                       // metres of way over which it gets thick, behind its front
+
+// The cells of a volume, wherever they are kept.
+struct Cells
+{
+    const unsigned char* texels;                // Volume::texels
+    Vec3                 low;                   // the corner of the first one
+    float                full;                  // more than 1 in a small closed room
+};
+// How thick it is there: 0 to 1, more in a small closed room.
+float thickAt(const Cells& cells, const Vec3& at, const Moment& now);
+// What the holes leave of it there.
+float leftByHoles(const Vec3& at, const Moment& now);
+// Metres of smoke of thickness 1 on the way, looked at every `step` metres.
+float between(const Cells& cells, const Vec3& from, const Vec3& to, const Moment& now, float step);
 
 class Volume
 {
 public:
-    Volume() : m_low(), m_reach(0.0f), m_full(1.0f) {}
+    Volume() : m_low(), m_from(), m_reach(0.0f), m_full(1.0f), m_steep(1.0f) {}
 
     // `corners`: three to a face, in the world, of whatever stops smoke, seen from either side. Their order makes no difference.
     void make(const Making& making, const std::vector<Vec3>& corners);
     bool made() const { return !m_texels.empty(); }
 
-    // Four bytes to a cell, x first, then height, then z: its way from the source in kWayStep; 255 where smoke gets to, 0 where it does not; how much of the sky it has, 255 in the open and
+    // Four bytes to a cell, x first, then height, then z: its way from the source in kWayStep, 255 where nobody knows; 255 where smoke gets to, 0 where it does not; how much of the sky it has, 255 in the open and
     // less with each metre into a building; nothing. A cell beside one that it gets to has a way as well, so that a card that blends the cells finds it as thick at the wall as before it.
     const std::vector<unsigned char>& texels() const { return m_texels; }
     const Vec3& low() const { return m_low; }                   // the corner of the first cell
     float reach() const { return m_reach; }                     // metres of way, with all the smoke there is
     float full() const { return m_full; }                       // more than 1: a closed room that is smaller than the smoke
+    const Vec3& from() const { return m_from; }
+    float steep() const { return m_steep; }                     // of way to a metre, at the most
     // Metres of way that `share` of it (0 to 1) takes.
     float frontAt(float share) const;
+    // The corners of what lies within `way` metres of way, whole cells.
+    void box(float way, Vec3& low, Vec3& high) const;
 
-    // 0 to 1, more in a small closed room.
-    float thickAt(const Vec3& at, const Moment& now) const;
-    // Metres of smoke of thickness 1 on the way.
-    float between(const Vec3& from, const Vec3& to, const Moment& now) const;
+    Cells cells() const { const Cells all = { made() ? &m_texels[0] : 0, m_low, m_full }; return all; }
+    float thickAt(const Vec3& at, const Moment& now) const { return smoke::thickAt(cells(), at, now); }
+    float between(const Vec3& from, const Vec3& to, const Moment& now) const { return smoke::between(cells(), from, to, now, kCell); }
 
 private:
-    static const int           kBytes = 4;
-    Vec3                       m_low;
+    struct Span { unsigned char low[3], high[3]; };             // cells; none while a low one is larger
+
+    Vec3                       m_low, m_from;
     std::vector<unsigned char> m_texels;
     std::vector<unsigned>      m_counts;        // cells by their way, those before included
-    float                      m_reach, m_full;
+    std::vector<Span>          m_spans;         // the same
+    float                      m_reach, m_full, m_steep;
 };
 
 // Metres of way over which it gets thick, behind a front that has come so far.

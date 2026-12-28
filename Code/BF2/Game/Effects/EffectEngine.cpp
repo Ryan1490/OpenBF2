@@ -25,7 +25,6 @@
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/Projectiles/GenericProjectile.h"
-#include "../Objects/Projectiles/SmokeClouds.h"
 
 #include <chrono>
 #include <cmath>
@@ -269,7 +268,7 @@ private:
 class Order : public ConsoleObjectBaseImpl
 {
 public:
-    enum What { Replace, Load, Play, Stop, Barrel };
+    enum What { Replace, Load, Play, Stop, Barrel, Smoke };
     Order(What what, const char* name, int least, int most) : m_what(what)
     {
         m_objectName = "openbf2";
@@ -319,6 +318,8 @@ public:
         }
         else if (m_what == Stop)
             stop();
+        else if (m_what == Smoke)
+            m_answer = smoke(*m_args[0], m_argCount > 1 ? *m_args[1] : std::string("12"));
         else
         {
             Trial trial;
@@ -386,13 +387,8 @@ Explosion::~Explosion() { s_round = 0; }
 
 world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect, bool& meshes, bool& unseen)
 {
-    meshes = false;
-#if !DEDICATED
-    unseen = world::smoke::isStoodFor(effect.getName());            // docs/smoke-volume.md: smoke that fills the room is shown in its place
-#else
-    unseen = false;
-#endif
-    if (unseen || !functions::on(functions::EffectsLines) || !world::objectTemplateManager)
+    meshes = unseen = false;
+    if (!functions::on(functions::EffectsLines) || !world::objectTemplateManager)
         return 0;
     const std::string* other = 0;
     std::string        named = effect.getName();
@@ -513,6 +509,7 @@ ConsoleObjectList& consoleObjects()
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Load, "effects.load", 1, 10)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Play, "effects.play", 1, 4)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Stop, "effects.stop", 0, 0)));
+        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Smoke, "smoke.play", 1, 2)));
 #endif
         for (const std::unique_ptr<ConsoleObject>& one : made)
             list.push_back(one.get());

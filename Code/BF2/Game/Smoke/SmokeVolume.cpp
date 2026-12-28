@@ -220,8 +220,12 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
     m_low.x = (std::floor(making.from.x / kCell) - kAcross / 2) * kCell;
     m_low.y = (std::floor(making.from.y / kCell) - kBelow) * kCell;
     m_low.z = (std::floor(making.from.z / kCell) - kAcross / 2) * kCell;
+    m_from = making.from;
     m_texels.assign(kCells * kBytes, 0);
+    for (std::size_t i = 0; i < m_texels.size(); i += kBytes) m_texels[i] = 255;
     m_counts.assign(256, 0);
+    const Span none = { { 255, 255, 255 }, { 0, 0, 0 } };
+    m_spans.assign(256, none);
     m_reach = 0.0f;
     m_full = 1.0f;
     const unsigned wanted = static_cast<unsigned>((std::max)(making.cubic, 1.0f) / (kCell * kCell * kCell));
@@ -229,7 +233,13 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
     const Walls             walls(m_low, corners);
     const std::vector<Step> steps = stepsOf(making);
     int                     longest = 0;
-    for (const Step& step : steps) longest = (std::max)(longest, (std::max)(step.units, step.adrift));
+    m_steep = 1.0f;
+    for (const Step& step : steps)
+    {
+        const int most = (std::max)(step.units, step.adrift);
+        longest = (std::max)(longest, most);
+        m_steep = (std::max)(m_steep, most / (kUnits * std::sqrt(static_cast<float>(step.x * step.x + step.y * step.y + step.z * step.z))));
+    }
     std::vector<unsigned short>    ways(kCells, kNone);
     std::vector<std::vector<int> > ring(longest + 1);           // the cells that are so far away, from the way that is being looked at on
     const int first = firstCell(m_low, making.from, corners);
@@ -267,8 +277,8 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
             }
         }
         now.clear();
-        // Beyond all of it there is one more edge to be thin in, and a byte holds no more than so much.
-        if ((found >= wanted && way * metres > m_reach + kEdge && m_reach > 0.0f) || (way + 1) * metres >= 254 * kWayStep)
+        // A byte holds no more than so much.
+        if ((found >= wanted && way * metres > m_reach + kBeyond && m_reach > 0.0f) || (way + 1) * metres >= 254 * kWayStep)
             break;
         if (found >= wanted && !(m_reach > 0.0f)) m_reach = way * metres;
     }
@@ -284,8 +294,23 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
         m_texels[cell * kBytes] = static_cast<unsigned char>(byte);
         m_texels[cell * kBytes + 1] = 255;
         ++m_counts[byte];
+        const int here[3] = { cell % kAcross, cell / kStepY % kHigh, cell / kStepZ };
+        Span&     span = m_spans[byte];
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            span.low[axis] = static_cast<unsigned char>((std::min)(static_cast<int>(span.low[axis]), here[axis]));
+            span.high[axis] = static_cast<unsigned char>((std::max)(static_cast<int>(span.high[axis]), here[axis]));
+        }
     }
-    for (int i = 1; i < 256; ++i) m_counts[i] += m_counts[i - 1];
+    for (int i = 1; i < 256; ++i)
+    {
+        m_counts[i] += m_counts[i - 1];
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            m_spans[i].low[axis] = (std::min)(m_spans[i].low[axis], m_spans[i - 1].low[axis]);
+            m_spans[i].high[axis] = (std::max)(m_spans[i].high[axis], m_spans[i - 1].high[axis]);
+        }
+    }
     // The sky: all of it where nothing is above, and from there on through doors and windows, less with each cell.
     std::vector<int> bright;
     for (const int cell : reached)
@@ -329,9 +354,9 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
                 continue;
             unsigned char* const beside = &m_texels[(cell + step.by) * kBytes];
             const unsigned char  mine = m_texels[cell * kBytes];
-            if (beside[1] || (beside[0] && mine >= beside[0]))
+            if (beside[1] || mine >= beside[0])
                 continue;
-            beside[0] = (std::max)(mine, static_cast<unsigned char>(1));
+            beside[0] = mine;
             beside[2] = m_texels[cell * kBytes + 2];
         }
     }
@@ -343,18 +368,45 @@ float Volume::frontAt(float share) const
         return 0.0f;
     if (share >= 1.0f)
         return m_reach;
-    const float cells = share * m_counts[254] * (std::min)(1.0f, m_full < 1.0f ? m_full : 1.0f);
+    const float cells = share * m_counts[(std::min)(static_cast<int>(m_reach / kWayStep), 254)];
     int         byte = 0;
     while (byte < 254 && m_counts[byte] < cells) ++byte;
     const float before = byte ? static_cast<float>(m_counts[byte - 1]) : 0.0f, with = static_cast<float>(m_counts[byte]);
     return (std::min)((byte - 1 + (with > before ? (cells - before) / (with - before) : 1.0f)) * kWayStep + 0.5f * kWayStep, m_reach);
 }
 
-float Volume::thickAt(const Vec3& place, const Moment& now) const
+void Volume::box(float way, Vec3& low, Vec3& high) const
 {
-    if (!made() || !(now.front > 0.0f) || !(now.thick > 0.0f))
+    low = high = m_from;
+    if (!made() || !(way > 0.0f))
+        return;
+    const Span& span = m_spans[(std::min)(static_cast<int>(way / kWayStep) + 1, 254)];
+    if (span.low[0] > span.high[0])
+        return;
+    low = Vec3{ m_low.x + span.low[0] * kCell, m_low.y + span.low[1] * kCell, m_low.z + span.low[2] * kCell };
+    high = Vec3{ m_low.x + (span.high[0] + 1) * kCell, m_low.y + (span.high[1] + 1) * kCell, m_low.z + (span.high[2] + 1) * kCell };
+}
+
+float leftByHoles(const Vec3& place, const Moment& now)
+{
+    float left = 1.0f;
+    for (int i = 0; i < now.holeCount && left > 0.0f; ++i)
+    {
+        const Hole& hole = now.holes[i];
+        const float bx = hole.b.x - hole.a.x, by = hole.b.y - hole.a.y, bz = hole.b.z - hole.a.z, px = place.x - hole.a.x, py = place.y - hole.a.y, pz = place.z - hole.a.z;
+        const float length = bx * bx + by * by + bz * bz;
+        const float along = length > 0.0f ? (std::min)((std::max)((px * bx + py * by + pz * bz) / length, 0.0f), 1.0f) : 0.0f;
+        const float dx = px - along * bx, dy = py - along * by, dz = pz - along * bz;
+        left *= 1.0f - hole.left * (1.0f - smooth(0.6f * hole.radius, hole.radius, std::sqrt(dx * dx + dy * dy + dz * dz)));
+    }
+    return left;
+}
+
+float thickAt(const Cells& cells, const Vec3& place, const Moment& now)
+{
+    if (!cells.texels || !(now.front > 0.0f) || !(now.thick > 0.0f))
         return 0.0f;
-    const float x = (place.x - m_low.x) / kCell - 0.5f, y = (place.y - m_low.y) / kCell - 0.5f, z = (place.z - m_low.z) / kCell - 0.5f;
+    const float x = (place.x - cells.low.x) / kCell - 0.5f, y = (place.y - cells.low.y) / kCell - 0.5f, z = (place.z - cells.low.z) / kCell - 0.5f;
     if (!(x >= 0.0f && y >= 0.0f && z >= 0.0f && x < kAcross - 1 && y < kHigh - 1 && z < kAcross - 1))
         return 0.0f;
     const int   ix = static_cast<int>(x), iy = static_cast<int>(y), iz = static_cast<int>(z);
@@ -363,7 +415,7 @@ float Volume::thickAt(const Vec3& place, const Moment& now) const
     for (int k = 0; k < 8; ++k)
     {
         const float share = (k & 1 ? fx : 1.0f - fx) * (k & 2 ? fy : 1.0f - fy) * (k & 4 ? fz : 1.0f - fz);
-        const unsigned char* const texel = &m_texels[at(ix + (k & 1), iy + (k >> 1 & 1), iz + (k >> 2)) * kBytes];
+        const unsigned char* const texel = &cells.texels[at(ix + (k & 1), iy + (k >> 1 & 1), iz + (k >> 2)) * kBytes];
         way += share * texel[0];
         gets += share * texel[1];
     }
@@ -371,29 +423,20 @@ float Volume::thickAt(const Vec3& place, const Moment& now) const
     if (!(open > 0.0f))
         return 0.0f;
     const float edge = edgeOf(now.front);
-    float       thick = smooth(0.0f, 1.0f, (now.front - way * kWayStep) / edge) * open * now.thick * m_full;
-    for (int i = 0; i < now.holeCount && thick > 0.0f; ++i)
-    {
-        const Hole& hole = now.holes[i];
-        const float bx = hole.b.x - hole.a.x, by = hole.b.y - hole.a.y, bz = hole.b.z - hole.a.z, px = place.x - hole.a.x, py = place.y - hole.a.y, pz = place.z - hole.a.z;
-        const float length = bx * bx + by * by + bz * bz;
-        const float along = length > 0.0f ? (std::min)((std::max)((px * bx + py * by + pz * bz) / length, 0.0f), 1.0f) : 0.0f;
-        const float dx = px - along * bx, dy = py - along * by, dz = pz - along * bz;
-        thick *= 1.0f - hole.left * (1.0f - smooth(0.6f * hole.radius, hole.radius, std::sqrt(dx * dx + dy * dy + dz * dz)));
-    }
-    return thick;
+    const float thick = smooth(0.0f, 1.0f, (now.front - way * kWayStep) / edge) * open * now.thick * cells.full;
+    return thick > 0.0f && now.holeCount ? thick * leftByHoles(place, now) : thick;
 }
 
-float Volume::between(const Vec3& from, const Vec3& to, const Moment& now) const
+float between(const Cells& cells, const Vec3& from, const Vec3& to, const Moment& now, float step)
 {
-    if (!made() || !(now.front > 0.0f))
+    if (!cells.texels || !(now.front > 0.0f))
         return 0.0f;
     // Only the part of the way that is within the cells.
     const float d[3] = { to.x - from.x, to.y - from.y, to.z - from.z }, size[3] = { kAcross * kCell, kHigh * kCell, kAcross * kCell };
     float       begin = 0.0f, end = 1.0f;
     for (int axis = 0; axis < 3; ++axis)
     {
-        const float start = part(from, axis) - part(m_low, axis);
+        const float start = part(from, axis) - part(cells.low, axis);
         if (std::fabs(d[axis]) < 1e-6f)
         {
             if (start < 0.0f || start > size[axis])
@@ -408,13 +451,13 @@ float Volume::between(const Vec3& from, const Vec3& to, const Moment& now) const
     if (!(end > begin))
         return 0.0f;
     const float length = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) * (end - begin);
-    const int   parts = (std::max)(static_cast<int>(length / kCell) + 1, 1);
+    const int   parts = (std::max)(static_cast<int>(length / step) + 1, 1);
     float       sum = 0.0f;
     for (int i = 0; i < parts; ++i)
     {
         const float t = begin + (end - begin) * (i + 0.5f) / parts;
         const Vec3  place = { from.x + d[0] * t, from.y + d[1] * t, from.z + d[2] * t };
-        sum += thickAt(place, now);
+        sum += thickAt(cells, place, now);
     }
     return sum * length / parts;
 }

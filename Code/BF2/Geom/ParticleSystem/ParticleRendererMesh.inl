@@ -494,6 +494,7 @@ static bool psmDrawMeshParticleGroup(unsigned char* renderer, dx9rend::IRenderVi
                     &psmDrawField<Mat4>(particle, 4), static_cast<int>(slot));
                 meshParticleMeshSetAgeAndAlpha(psmDescriptor1<unsigned char*>(descriptor, 0x8C),
                     psmDrawField<float>(particle, 0x5C), psmDrawField<float>(particle, 0x6C)
+                        * dx9rend::smokevolumes::through(*reinterpret_cast<const Vec3*>(&psmDrawField<Mat4>(particle, 4).m[12]))
                         * weatherfx::throughMist(*reinterpret_cast<const Vec3*>(&psmDrawField<Mat4>(particle, 4).m[12])), slot);
                 if (!slot)
                 {

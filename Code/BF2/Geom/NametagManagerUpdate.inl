@@ -369,6 +369,14 @@ void NametagManager::projectOntoView(Vec4& position, dx9rend::IRenderView* view)
 // The camera is used with no null test (0x1012CBA5), unlike findCrosshairTarget / isInViewCone.
 // The eye point is copied out of the camera matrix before the target is asked for its position.
 
+// [CHOSEN, not recovered] docs/smoke-volume.md. Smoke that stops names (ObjectTemplate.smoke.blocks) lies between.
+static bool smokeHides(const Vec3& from, const Vec3& to)
+{
+    SmokeBlocksAsk ask = { &from.x, &to.x, false };
+    eventManager->postEvent(static_cast<EventCategory>(11), kSmokeBlocksEvent, &ask, 0.0f);
+    return ask.blocks;
+}
+
 // PE 0x1012CB40.
 bool NametagManager::isLineOfSightClear(world::IObject* target)
 {
@@ -402,7 +410,7 @@ bool NametagManager::isLineOfSightClear(world::IObject* target)
     const bool hit = reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(
         hitObject, hitPoint, hitNormal, hitPart, from, direction, &predicator,
         true, true, true, true, 0u);                                         // +0x68
-    return !hit;
+    return !hit && !smokeHides(from, to);                                    // [CHOSEN, not recovered] docs/smoke-volume.md
 }
 
 
@@ -655,6 +663,8 @@ world::IObject* NametagManager::findCrosshairTarget(float maxDistance)
     const bool hit = reinterpret_cast<world::ObjectManager*>(objectManager)->intersectLine(
         hitObject, hitPoint, hitNormal, hitPart, *reinterpret_cast<const Vec3*>(&eye.m[12]),
         direction, &predicator, true, true, true, true, 0u);                 // +0x68
+    if (hit && smokeHides(*reinterpret_cast<const Vec3*>(&eye.m[12]), hitPoint))  // [CHOSEN, not recovered] docs/smoke-volume.md
+        return 0;
     return hit ? hitObject : 0;                                              // neg / sbb / and
 }
 

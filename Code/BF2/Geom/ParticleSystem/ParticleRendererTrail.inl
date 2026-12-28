@@ -130,7 +130,7 @@ static bool psmDrawTrailGroup(unsigned char* renderer, dx9rend::IRenderView*, un
     for (unsigned int i = 0; i < count; ++i)
     {
         unsigned char* particle = psmTrailField<unsigned char**>(renderer, 0x18)[end - i];
-        const float clear = weatherfx::throughMist(*reinterpret_cast<const Vec3*>(particle + 0x10));   // [CHOSEN, not recovered]
+        const float clear = dx9rend::smokevolumes::through(*reinterpret_cast<const Vec3*>(particle + 0x10)) * weatherfx::throughMist(*reinterpret_cast<const Vec3*>(particle + 0x10));   // [CHOSEN, not recovered]
         for (unsigned int plane = 0; plane < psmDescriptor2<unsigned int>(descriptor, 0x220); ++plane)
         {
             for (unsigned int side = 0; side < 2; ++side)

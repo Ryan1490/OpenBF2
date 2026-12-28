@@ -3,6 +3,7 @@
 
 #include "EffectBundle.h"
 #include "../../Effects/EffectRounds.h"
+#include "../Projectiles/SmokeClouds.h"          // [CHOSEN, not recovered] docs/smoke-volume.md
 #include "../../Effects/EffectEngine.h"        // [CHOSEN, not recovered] docs/effects.md
 #include "../Base/Wreck.h"
 #include "EffectMotionArithmetic.h"
@@ -655,7 +656,8 @@ void EffectBundle::startEffects()
             return;
     }
 #if !DEDICATED
-    if (m_instances.empty() && !m_unseen)
+    const bool hidden = m_unseen || smoke::isStoodFor(t->getName());    // [CHOSEN, not recovered] docs/smoke-volume.md: smoke that fills the room is shown in its place
+    if (m_instances.empty() && !hidden)
 #else
     if (m_instances.empty())
 #endif
@@ -671,12 +673,17 @@ void EffectBundle::startEffects()
     if (!m_planeGiven && effects::floorUnder(*this, floor))
         for (std::vector<geom::IParticleSystemInstance*>::iterator i = m_instances.begin(); i != m_instances.end(); ++i)
             (*i)->reserved18(&floor);
-    if (!m_unseen) effects::leaves(*this);                          // [CHOSEN, not recovered] docs/effects.md, fx.mark
+    if (!hidden) effects::leaves(*this);                            // [CHOSEN, not recovered] docs/effects.md, fx.mark
 #endif
     updateEffectProperties();
     for (IObject* child = getChild(); child; child = child->getSibling())
     {
         const int id = static_cast<signed char>(child->getChildId());
+#if !DEDICATED
+        const unsigned int cid = L::objectTemplate(child)->getClassID();
+        if (hidden && (isSeen(cid) || (cid == CID_EffectBundleTemplate && !static_cast<const EffectBundleTemplate*>(L::objectTemplate(child))->nothingToSee())))
+            continue;
+#endif
         if (id >= 0 && id < static_cast<int>(t->m_templateInfos.size()))
             child->handleMessage(static_cast<TemplateMessage>(0), 0, false);
     }
@@ -697,7 +704,11 @@ void EffectBundle::startEffects()
     int startedInstances = 0;   // [TEMP] counted for the trace below only
     std::vector<unsigned char>::iterator mask = m_viewMasks.begin();
     for (std::vector<geom::IParticleSystemInstance*>::iterator i = m_instances.begin(); i != m_instances.end(); ++i, ++mask)
+#if !DEDICATED
+        if (!hidden && ((firstPerson && (*mask & 1)) || (!firstPerson && (*mask & 2))))
+#else
         if ((firstPerson && (*mask & 1)) || (!firstPerson && (*mask & 2)))
+#endif
         {
             (*i)->setFovOverride(fovOverride && firstPerson);
             (*i)->reserved03(firstPerson);

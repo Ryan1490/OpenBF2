@@ -56,7 +56,7 @@ static void psmWriteParticleVerticesFast(unsigned char* renderer, unsigned char*
     if (size < minimumSize) minimumSize = size;
     const float index = static_cast<float>(static_cast<signed char>(psmSpriteField<unsigned char*>(renderer, 0x1DC0)[psmDrawField<unsigned short>(particle, 4)]));
     const Vec3& place = *reinterpret_cast<const Vec3*>(particle + 0x18);
-    const float clear = additive ? weatherfx::throughMist(place) : weatherfx::smokeThroughMist(place);
+    const float clear = (additive ? weatherfx::throughMist(place) : weatherfx::smokeThroughMist(place)) * dx9rend::smokevolumes::through(place);
     __m128 packed = _mm_castsi128_ps(_mm_cvtsi32_si128(psmDrawField<int>(particle, 0x10)));
     if (!additive)
     {

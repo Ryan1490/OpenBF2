@@ -7,6 +7,15 @@ namespace hfe {
 
 const unsigned int kSmokeViewsEvent = 54;              // SmokeViewsAsk
 
+const unsigned int kSmokeBlocksEvent = 55;             // SmokeBlocksAsk
+
+struct SmokeBlocksAsk                                   // of the names over the heads of enemies
+{
+    const float* from;
+    const float* to;
+    bool         blocks;                                // comes back
+};
+
 struct SmokeHoleView
 {
     float a[3], radius;                                 // metres; a ball, or all along the way to b
@@ -26,6 +35,12 @@ struct SmokeView
     float                clear;                         // metres that one sees into it
     float                colour[3];
     float                age;                           // seconds
+    float                from[3], reach;                // where it comes out; metres of way when all of it is out
+    float                boxLow[3], boxHigh[3];         // nothing of it is outside, 1.5 m of billows included
+    float                steep;                         // metres of way to a metre, at the most
+    const unsigned char* light;                         // SmokeLight.h: what gets there of the sun and of the sky
+    unsigned             lightNumber;                   // another number, another light
+    int                  lightAcross, lightHigh;
     int                  holes;
     SmokeHoleView        hole[Holes];
 };
@@ -34,6 +49,8 @@ struct SmokeViewsAsk
 {
     unsigned         size = sizeof(SmokeView);
     bool             draws = false;                     // this renderer shows them; otherwise the effect of the mod plays
+    float            sun[3] = { 0.0f, 1.0f, 0.0f };     // the way to it, one metre
+    bool             on = false;                        // comes back: the mod has smoke that fills rooms
     const SmokeView* views = 0;                         // come back; good until the next update of the game
     int              count = 0;
 };

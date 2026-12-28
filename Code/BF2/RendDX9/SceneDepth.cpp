@@ -62,6 +62,16 @@ bool ready(const D3DSURFACE_DESC& depth)
 }
 
 // False for the screen of a camera, a map, and wherever the depth cannot be read.
+void seenBy(IRenderView& view, Frame& frame)
+{
+    const float* const projection = view.getProjectionMatrixPtr()->m;
+    frame.camera = view.getViewMatrixPtr()->m;
+    frame.across = 1.0f / projection[0];
+    frame.up     = 1.0f / projection[5];
+    frame.zero   = bf2depth::reversed() ? 1.0f - projection[10] : projection[10];       // openbf2_scenedepth.fxh, ProjectedDepth
+    frame.metres = bf2depth::reversed() ? -projection[14] : projection[14];
+}
+
 bool read(Frame& frame)
 {
     flushRenderTargetsSeam();
@@ -84,17 +94,25 @@ bool read(Frame& frame)
         return false;
     }
     frame.depth  = g_state.depth.texture;
-    frame.camera = view->getViewMatrixPtr()->m;
-    frame.across = 1.0f / projection[0];
-    frame.up     = 1.0f / projection[5];
-    frame.zero   = bf2depth::reversed() ? 1.0f - projection[10] : projection[10];       // openbf2_scenedepth.fxh, ProjectedDepth
-    frame.metres = bf2depth::reversed() ? -projection[14] : projection[14];
+    seenBy(*view, frame);
     return true;
 }
 
 } // anonymous namespace
 
 bool readNow(Frame& frame) { return read(frame); }
+
+bool viewNow(Frame& frame)
+{
+    frame.target = stateManagerGetRenderTarget(0);
+    frame.depth = 0;
+    IRenderView* const view = rendererGetRenderView();
+    const float* const projection = view->getProjectionMatrixPtr()->m;
+    if (!frame.target || FAILED(frame.target->GetDesc(&frame.picture)) || !(projection[0] > 0.0f) || !(projection[5] > 0.0f) || !(projection[11] > 0.5f))
+        return false;
+    seenBy(*view, frame);
+    return true;
+}
 
 bool make(Picture& picture, unsigned int width, unsigned int height, DWORD usage, D3DFORMAT format)
 {
@@ -156,6 +174,16 @@ void Screen::pass(const char* technique) const
     effectBegin(m_effect);
     effectBeginPass(m_effect, 0);
     rendererDrawPrimitiveUP(2, kCorners, sizeof(kCorners[0]), D3DPT_TRIANGLESTRIP);
+    effectEnd(m_effect);
+}
+
+void Screen::pass(const char* technique, const float (*corners)[3], unsigned int triangles) const
+{
+    effectSetTechniqueByName(m_effect, std::string(technique));
+    vertexDeclarationBind(g_state.quad);
+    effectBegin(m_effect);
+    effectBeginPass(m_effect, 0);
+    rendererDrawPrimitiveUP(triangles, corners, sizeof(corners[0]), D3DPT_TRIANGLELIST);
     effectEnd(m_effect);
 }
 

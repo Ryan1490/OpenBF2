@@ -162,6 +162,7 @@ protected:
     friend class TrailSystem;
     /* +0x3C */ geom::IParticleSystemTemplate* m_impl; // render-side impl; null on dedicated
 public:
+    const geom::IParticleSystemTemplate* made() const { return m_impl; }     // [CHOSEN, not recovered] docs/smoke-volume.md, gasOn
     // Direct console fields: ELF ConsoleClass301/302; client flags at +A0/+A1.
     /* +0x40 */ bool        m_byte40;                 // showInFirstPerson, ctor true
     /* +0x41 */ bool        m_byte41;                 // showInThirdPerson, ctor true

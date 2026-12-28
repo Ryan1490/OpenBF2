@@ -59,6 +59,7 @@
 // RW-266: the host seams below, typed in this flavour.
 #include "../Core/SettingsRepostitory.h"             // settingsFloat: floatGet (+0x20)
 #include "../Game/Objects/Game/Kit.h"                // hudPlayerKit: the Kit -> IObject upcast
+#include "../RendMisc/SmokeViews.h"                   // [CHOSEN, not recovered] docs/smoke-volume.md
 #include "../Game/Objects/StrategicObjectComp.h"     // addTouchItem: m_holder (a friend line)
 #include "../Menu/BF2HudManager.h"                   // getPlayerKit (+0x90) / enableVOHelpMessage (+0xF8)
 #include "../Menu/ISwiffHost.h"                      // getLocalizedString (+0xA8)

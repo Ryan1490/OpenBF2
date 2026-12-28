@@ -14,6 +14,12 @@
 #include "../IObject.h"
 #include "../IObjectTemplate.h"
 #include "../../Functions/FunctionEngine.h"
+#include "../Fx/EffectBundleTemplate.h"
+#include "../Fx/ParticleSystemTemplates.h"
+#include "../../../Core/Ids.h"
+#include "../../../Geom/ParticleSystem/ParticleSystemManager.h"
+#include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
+#include "../../Smoke/SmokeLight.h"
 #include "../../Smoke/SmokeWalls.h"
 #include "../../IEventListener.h"
 #include "../../../AI/AIInterface/AutoControllerTemplate.h"     // autoControllerLog
@@ -40,6 +46,21 @@ struct Room
     bool ready() const { return !work.valid() || work.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }
 };
 
+#if !DEDICATED
+// Its light, worked out beside the game too, whenever the smoke has changed enough to be seen.
+struct Lit
+{
+    std::shared_ptr<Room>      room;
+    std::vector<unsigned char> shown, coming;
+    unsigned                   number = 0;      // of the light that is shown; 0: there is none yet
+    Moment                     moment;          // of the one that was asked for last
+    std::vector<Hole>          holes;
+    float                      opened = 0.0f;   // how much of it is holes
+    Vec3                       sun = { 0.0f, 0.0f, 0.0f };
+    std::future<void>          work;            // the last one, so that it is waited for before the others go
+};
+#endif
+
 struct Opened                       // a hole
 {
     Vec3   a, b;
@@ -58,6 +79,9 @@ struct Cloud
     double   began;                 // when smoke began to fill the room; below 0: not yet
     unsigned number;
     std::shared_ptr<Room> room;
+#if !DEDICATED
+    std::shared_ptr<Lit>  lit;
+#endif
     std::vector<Opened>   holes;
 };
 
@@ -193,18 +217,65 @@ bool s_drawn = false;               // the renderer shows smoke that fills rooms
 
 #if !DEDICATED
 std::vector<SmokeView> s_views;
+Vec3                   s_sun = { 0.0f, 1.0f, 0.0f };
+
+float openedBy(const std::vector<Hole>& holes)
+{
+    float sum = 0.0f;
+    for (const Hole& hole : holes) sum += hole.left * hole.radius;
+    return sum;
+}
+
+// Whether there is light to show; asks for the next one when this one is no longer right.
+bool lights(Cloud& cloud, const Moment& moment, const std::vector<Hole>& holes)
+{
+    if (!cloud.lit)
+    {
+        cloud.lit = std::make_shared<Lit>();
+        cloud.lit->room = cloud.room;
+    }
+    Lit& lit = *cloud.lit;
+    if (lit.work.valid())
+    {
+        if (lit.work.wait_for(std::chrono::seconds(0)) != std::future_status::ready)
+            return lit.number != 0;
+        lit.work.get();
+        lit.shown.swap(lit.coming);
+        ++lit.number;
+    }
+    const float opened = openedBy(holes), turned = lit.sun.x * s_sun.x + lit.sun.y * s_sun.y + lit.sun.z * s_sun.z;
+    if (lit.number && std::fabs(moment.front - lit.moment.front) < 0.12f && std::fabs(moment.thick - lit.moment.thick) < 0.04f && std::fabs(opened - lit.opened) < 0.15f && turned > 0.9995f)
+        return true;
+    lit.moment = moment;
+    lit.holes = holes;
+    lit.moment.holes = lit.holes.empty() ? 0 : &lit.holes[0];
+    lit.opened = opened;
+    lit.sun = s_sun;
+    Lit* const its = &lit;                      // it waits for this before it goes
+    const float clear = cloud.settings.clear;
+    lit.work = std::async(std::launch::async, [its, clear] { lightIn(its->room->volume.cells(), its->moment, its->sun, clear, its->coming); });
+    return lit.number != 0;
+}
 
 class Answers final : public IEventListener
 {
 public:
     void handleEvent(EventCategory, unsigned int id, EventNode*, void* data) override
     {
+        if (id == kSmokeBlocksEvent && data)
+        {
+            SmokeBlocksAsk& ask = *static_cast<SmokeBlocksAsk*>(data);
+            ask.blocks = blocks(Vec3{ ask.from[0], ask.from[1], ask.from[2] }, Vec3{ ask.to[0], ask.to[1], ask.to[2] }, Settings::Names);
+            return;
+        }
         if (id != kSmokeViewsEvent || !data)
             return;
         SmokeViewsAsk& ask = *static_cast<SmokeViewsAsk*>(data);
         const bool same = ask.size == sizeof(SmokeView);
         s_drawn = same && ask.draws;
+        if (same) s_sun = Vec3{ ask.sun[0], ask.sun[1], ask.sun[2] };
         ask.size = sizeof(SmokeView);
+        ask.on = same && fillsRooms();
         ask.views = same && !s_views.empty() ? &s_views[0] : 0;
         ask.count = same ? static_cast<int>(s_views.size()) : 0;
     }
@@ -215,14 +286,14 @@ void viewsNow()
 {
     s_views.clear();
     const double now = WorldPref::getWorldTime();
-    for (const Cloud& cloud : clouds())
+    for (Cloud& cloud : clouds())
     {
-        if (!fills(cloud))
+        if (!fills(cloud) || !s_drawn)
             continue;
         std::vector<Hole> holes;
         const Moment  moment = momentOf(cloud, now, holes);
         const Volume& volume = cloud.room->volume;
-        if (!(moment.front > 0.0f) || !(moment.thick > 0.0f))
+        if (!(moment.front > 0.0f) || !(moment.thick > 0.0f) || !lights(cloud, moment, holes))
             continue;
         SmokeView view = SmokeView();
         view.number = cloud.number;
@@ -238,6 +309,17 @@ void viewsNow()
         view.clear = cloud.settings.clear;
         for (int i = 0; i < 3; ++i) view.colour[i] = cloud.settings.colour[i];
         view.age = static_cast<float>(now - cloud.began);
+        Vec3 low, high;
+        volume.box(moment.front + 1.5f, low, high);
+        view.from[0] = volume.from().x; view.from[1] = volume.from().y; view.from[2] = volume.from().z;
+        view.boxLow[0] = low.x; view.boxLow[1] = low.y; view.boxLow[2] = low.z;
+        view.boxHigh[0] = high.x; view.boxHigh[1] = high.y; view.boxHigh[2] = high.z;
+        view.reach = volume.reach();
+        view.steep = volume.steep();
+        view.light = &cloud.lit->shown[0];
+        view.lightNumber = cloud.lit->number;
+        view.lightAcross = kLightAcross;
+        view.lightHigh = kLightHigh;
         // The largest holes, when there are too many.
         std::sort(holes.begin(), holes.end(), [](const Hole& a, const Hole& b) { return a.radius * a.left > b.radius * b.left; });
         view.holes = (std::min)(static_cast<int>(holes.size()), static_cast<int>(SmokeView::Holes));
@@ -358,8 +440,55 @@ bool gasAt(const Vec3& at, Vec3& middle, float& radius)
     return false;
 }
 
-void blast(const Vec3& at, float radius) { open(at, at, radius, true); }
-void shot(const Vec3& from, const Vec3& to) { open(from, to, 0.35f, false); }
+bool gasOn(const Vec3& head, float& blur, float& hold, float& damage)
+{
+    if (clouds().empty() || !fillsRooms())
+        return false;
+    tick();
+    const double now = WorldPref::getWorldTime();
+    for (const Cloud& cloud : clouds())
+    {
+        if (!cloud.settings.gas || !fills(cloud))
+            continue;
+        std::vector<Hole> holes;
+        if (!(cloud.room->volume.thickAt(head, momentOf(cloud, now, holes)) > 0.25f))
+            continue;
+        blur = 4.0f; hold = 2.0f; damage = 0.0f;                // the original's own first values
+        const IObjectTemplate* const effect = objectTemplateManager ? objectTemplateManager->getTemplate(cloud.settings.insteadOf) : 0;
+        if (effect && effect->getClassID() == CID_EffectBundleTemplate)
+            for (int i = 0; i < static_cast<const EffectBundleTemplate*>(effect)->getNoTemplates(); ++i)
+            {
+                const IObjectTemplate* const made = objectTemplateManager->getTemplate(static_cast<const EffectBundleTemplate*>(effect)->getTemplate(i));
+                if (!made || made->getClassID() != CID_SpriteParticleSystemTemplate)
+                    continue;
+                const geom::IParticleSystemTemplate* const sprites = static_cast<const ParticleSystemTemplateBase*>(made)->made();
+                if (!sprites || sprites->getGasCloudType() != 1)
+                    continue;
+                blur = sprites->getBlurryVisionTime();
+                hold = sprites->getBlurryVisionHoldTime();
+                damage = sprites->getGasCloudDamage();
+                break;
+            }
+        return true;
+    }
+    return false;
+}
+
+bool isAnywhere()
+{
+    for (const Cloud& cloud : clouds())
+        if (cloud.room) return true;
+    return false;
+}
+
+void blast(const Vec3& at, float radius) { open(at, at, (std::min)((std::max)(radius, 1.0f), 9.0f), true); }
+
+// What flies slowly makes no hole, and nothing does that has not flown yet.
+void shot(const Vec3& from, const Vec3& to)
+{
+    const float x = to.x - from.x, y = to.y - from.y, z = to.z - from.z, way = x * x + y * y + z * z;
+    if (way > 4.0f && way < 250000.0f) open(from, to, 0.35f, false);
+}
 
 unsigned blocksOf(const std::string& words)
 {

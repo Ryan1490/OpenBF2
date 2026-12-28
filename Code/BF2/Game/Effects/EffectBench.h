@@ -23,6 +23,8 @@ struct Trial
 };
 
 std::string play(const Trial& trial);   // what became of it, for the console
+// The smoke of a round (ObjectTemplate.smoke), so many metres before the eye or at a place, x/y/z.
+std::string smoke(const std::string& round, const std::string& place);
 void        stop();
 void        again();                    // the last one once more, with what its files say now
 bool        put(const std::string& effect, const Vec3& at, const Vec3& up);     // plays one there, once. False: there is none of the name

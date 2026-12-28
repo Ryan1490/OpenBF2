@@ -26,6 +26,7 @@
                                                                         // getWeapons - see
                                                                         // getWeaponVehicle
 #include "../Objects/IObject.h"             // queryInterface + the +0x28 parent link
+#include "../Objects/Projectiles/SmokeClouds.h" // [CHOSEN, not recovered] docs/smoke-volume.md
 #include "../Objects/IWeaponObject.h"       // typed firearm state reads
 #include "../Objects/Projectiles/GenericProjectile.h" // typed mine-warning component reads
 #include "../Objects/PlayerControlObjectTemplate.h" // hasGasCloudImmunity's template byte
@@ -2304,6 +2305,20 @@ void Player::handleGasClouds(float deltaTime)
         // damage. Five getTemplate calls per blurring system are preserved.
         setBlurryVision(blurryTime, holdTime, damage);              // PE +0x2B0 / ELF +0x2B4
     }
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/smoke-volume.md: gas that fills a room works where it is, and not behind the wall.
+    float blur = 0.0f, hold = 0.0f, hurts = 0.0f;
+    WeakPtr<world::IObject>::Ctrl* const body = static_cast<WeakPtr<world::IObject>::Ctrl*>(m_defaultVehicleWeak);
+    if (!body || !body->target)
+        return;
+    const Vec3& stands = body->target->getAbsolutePosition();
+    const Vec3  head = { stands.x, stands.y + 0.6f, stands.z };
+    if (world::smoke::gasOn(head, blur, hold, hurts))
+    {
+        m_isNearGasCloud = true;
+        setBlurryVision(blur, hold, hurts);
+    }
+#endif
 }
 
 // Updates gas/blur state, including unconditional default-vehicle lookup and local-only sound/damage effects.

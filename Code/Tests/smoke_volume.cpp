@@ -1,5 +1,6 @@
 // [CHOSEN, not recovered] docs/smoke-volume.md. Smoke that fills the room it is in.
 //   cl /EHsc /O2 /std:c++14 smoke_volume.cpp ..\BF2\Game\Smoke\SmokeVolume.cpp
+#include "../BF2/Game/Smoke/SmokeLight.h"
 #include "../BF2/Game/Smoke/SmokeVolume.h"
 
 #include <algorithm>
@@ -177,6 +178,45 @@ int main()
         const Volume v = fill(room(-0.5f, 0.5f, 0, 2.1f), { 1.5f, 0.1f, -1 }, 160);
         const auto sky = [&](float x, float y, float z) { return v.texels()[(static_cast<int>((x - v.low().x) / kCell) + static_cast<int>((y - v.low().y) / kCell) * kAcross + static_cast<int>((z - v.low().z) / kCell) * kAcross * kHigh) * 4 + 2]; };
         check(sky(0, 1, 3.5f) == 255 && sky(0, 1, 1.5f) > 120 && sky(-2, 2.5f, -1.5f) > 0 && sky(-2, 2.5f, -1.5f) < 60, "the sky comes in by the door: " + number(sky(0, 1, 1.5f)) + ", " + number(sky(-2, 2.5f, -1.5f)));
+    }
+    // The light that it leaves, and where all of it is.
+    {
+        Place p; p.floor(0.03f);
+        const Volume v = fill(p, { 0, 0.1f, 0 }, 400);
+        Moment m = whole(v);
+        std::vector<unsigned char> light;
+        const Vec3 sun = { 0.7071f, 0.7071f, 0.0f };
+        const std::chrono::steady_clock::time_point begun = std::chrono::steady_clock::now();
+        lightIn(v.cells(), m, sun, 2.5f, light);
+        const double took = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begun).count();
+        const auto at = [&](float x, float y, float z, int what) {
+            const int i = static_cast<int>((x - v.low().x) / (2 * kCell)), j = static_cast<int>((y - v.low().y) / (2 * kCell)), k = static_cast<int>((z - v.low().z) / (2 * kCell));
+            return light[((k * kLightHigh + j) * kLightAcross + i) * 4 + what] / 255.0f;
+        };
+        check(at(4.4f, 4.4f, 0, 0) > 0.9f && at(-4, 0.6f, 0, 0) < 0.35f && at(0, 1, 0, 0) < 0.5f, "bright towards the sun, dark away from it: " + number(at(4.4f, 4.4f, 0, 0)) + ", " + number(at(0, 1, 0, 0)) + ", " + number(at(-4, 0.6f, 0, 0)));
+        check(at(-6.6f, 0.4f, 0, 0) < 0.5f && at(9, 0.4f, 0, 0) > 0.99f, "a shadow on the ground behind it: " + number(at(-6.6f, 0.4f, 0, 0)));
+        check(at(0, 8, 0, 1) > 0.99f && at(0, 0.6f, 0, 1) < 0.5f, "less of the sky below it: " + number(at(0, 0.6f, 0, 1)));
+        const float before = at(-2, 1, 0, 0);
+        const Hole blast = { { 2, 2, 0 }, { 2, 2, 0 }, 4, 1 };
+        m.holes = &blast; m.holeCount = 1;
+        lightIn(v.cells(), m, sun, 2.5f, light);
+        check(at(-2, 1, 0, 0) > before + 0.1f, "and more of it through a hole: " + number(before) + ", " + number(at(-2, 1, 0, 0)));
+        m.holeCount = 0; m.front = 0.0f; m.holes = 0;
+        lightIn(v.cells(), m, sun, 2.5f, light);
+        check(at(0, 1, 0, 0) == 1.0f && at(0, 1, 0, 1) == 1.0f, "all of it before there is smoke");
+        std::printf("light: %.1f ms\n", took);
+
+        Vec3 low, high, lessLow, lessHigh;
+        v.box(v.reach(), low, high);
+        v.box(2.0f, lessLow, lessHigh);
+        check(low.x < -5 && high.x > 5 && low.y > -0.3f && low.y < 0.3f && high.y > 5 && high.y < 8 && lessHigh.x < 2.6f && lessHigh.x > 1.8f, "a box about it: " + number(low.x) + " to " + number(high.x) + ", up to " + number(high.y) + ", at first to " + number(lessHigh.x));
+        bool within = true;
+        for (float z = -13; z < 13; z += 0.5f)
+            for (float y = 0.3f; y < 10; y += 0.5f)
+                for (float x = -13; x < 13; x += 0.5f)
+                    if (v.thickAt({ x, y, z }, whole(v)) > 0.01f && (x < low.x || x > high.x || y > high.y || z < low.z || z > high.z)) within = false;
+        check(within, "with all of it inside");
+        check(v.texels()[0] == 255 && v.texels()[1] == 0, "and nobody knows how far the corner is");
     }
     // Nothing around it, and where it cannot be.
     {
