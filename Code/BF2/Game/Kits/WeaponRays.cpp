@@ -80,14 +80,31 @@ world::IObject* weaponOf(const world::Soldier& soldier)
     return weapon && weapon->getTemplate() ? weapon : 0;
 }
 
+bool byKey(const std::vector<Hung>& hung)
+{
+    return std::any_of(hung.begin(), hung.end(), [](const Hung& one) { return one.when == Hung::On; });
+}
+
+// Is there anything on it that the key turns on?
+bool hasKey(const world::IObjectTemplate* weapon)
+{
+    if (!raysOf(weapon).empty())
+        return true;
+    const What what = whatIs(weapon);
+    return byKey(hungWith(rack(), what.weapon, what.with, what.mesh));
+}
+
 // Does anything shine in this mod at all?
 bool any()
 {
     const Rack& all = rack();
     if (!all.rays.empty())
         return true;
+    for (const auto& one : all.hung)
+        if (byKey(one.second))
+            return true;
     for (const Accessory& one : all.accessories)
-        if (!one.rays.empty())
+        if (!one.rays.empty() || byKey(one.hung))
             return true;
     return false;
 }
@@ -98,12 +115,19 @@ void pressed(world::IPlayer& player)
 {
     world::Soldier* const soldier = soldierOf(player);
     const world::IObject* const weapon = soldier ? weaponOf(*soldier) : 0;
-    world::Kit* const kit = weapon && !raysOf(weapon->getTemplate()).empty() ? soldier->getKit() : 0;
+    world::Kit* const kit = weapon && hasKey(weapon->getTemplate()) ? soldier->getKit() : 0;
     if (!kit)
         return;
     setShines(kit, !shines(kit));
     if (GameServer* const here = server())
         here->tellKit(kit);
+}
+
+world::IObject* inHands(world::IPlayer& player, bool& on)
+{
+    world::Soldier* const soldier = soldierOf(player);
+    on = soldier && shines(soldier->getKit());
+    return soldier ? weaponOf(*soldier) : 0;
 }
 
 bool shining(world::IPlayer& player, bool infrared)

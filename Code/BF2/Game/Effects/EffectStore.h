@@ -13,6 +13,22 @@ namespace dice {
 namespace hfe {
 namespace effects {
 
+// What a weapon plays, and when.
+struct Moment
+{
+    enum When { Fire, Hot, On, Always };        // the last two: AccessoryTemplate.effect alone, docs/accessories.md
+    When        when;
+    std::string effect;
+    bool        placed;                         // `at` is said; else where its muzzle effect is
+    float       at[3];
+};
+struct Habits
+{
+    std::vector<Moment> moments;
+    int                 shots = 25;             // in a row, and its barrel is hot
+    float               cools = 8.0f;           // seconds
+};
+
 class Store
 {
 public:
@@ -26,6 +42,9 @@ public:
     std::size_t        count() const { return m_said.size(); }
     std::string        script(const std::string& thing) const;      // its lines, as a file has them
     float              scale(const std::string& effect) const;      // fx.scale
+    // fx.play and fx.heat of a weapon; those of openbf2.effects.barrel for one that has none; 0: neither.
+    const Habits*      habits(const std::string& weapon) const;
+    void               everyBarrel(const std::string& effect, int shots, float cools);
 
     // openbf2.effects.replace <old> <new> [meshes]. False: it would go round in a circle. `meshes`: the parts of the old one that are models fly all the same.
     bool               replace(const std::string& old, const std::string& with, bool meshes, std::string& complaint);
@@ -37,6 +56,8 @@ private:
 
     std::map<std::string, Said>        m_said;
     std::map<std::string, float>       m_scales;
+    std::map<std::string, Habits>      m_habits;
+    Habits                             m_everyBarrel;
     std::map<std::string, Other>       m_instead;
     unsigned                           m_version = 1;
 };

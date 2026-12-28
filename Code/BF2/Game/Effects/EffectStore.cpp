@@ -57,6 +57,22 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
     const std::string what = lower(line->name.substr(3));
     if (what == "scale")
         m_scales[lower(thing)] = value(words, 0, 1.0f);
+    else if (what == "heat")
+    {
+        Habits& habits = m_habits[lower(thing)];
+        habits.shots = static_cast<int>(value(words, 0, 25.0f));
+        habits.cools = value(words, 1, 8.0f);
+    }
+    else if (what == "play")
+    {
+        Habits& habits = m_habits[lower(thing)];
+        if (habits.moments.size() >= 8) { complaint = "no more than 8 effects"; return false; }
+        Moment moment = { lower(words[0]) == "hot" ? Moment::Hot : Moment::Fire, words[1], words.size() > 2, { 0.0f, 0.0f, 0.0f } };
+        std::vector<double> at;
+        if (moment.placed && numbers(words[2], at))
+            for (std::size_t i = 0; i < 3 && i < at.size(); ++i) moment.at[i] = static_cast<float>(at[i]);
+        habits.moments.push_back(moment);
+    }
     else
     if (what == "burst")
     {
@@ -122,8 +138,8 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
         out.groundColour = value(words, 0, 0.0f);
     else if (what == "softedge")
         out.softEdge = value(words, 0, 0.0f);
-    else if (what == "glow")
-        out.glow = value(words, 0, 0.0f);
+    else if (what == "glow" || what == "haze")
+        (what == "glow" ? out.glow : out.haze) = value(words, 0, 0.0f);
     else if (what == "reliefmap")
         for (int i = 0; i < 2; ++i)
         {
@@ -189,8 +205,31 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
 void Store::forget(const std::string& thing)
 {
     m_scales.erase(lower(thing));
+    if (m_habits.erase(lower(thing)))
+        ++m_version;
     if (m_said.erase(lower(thing)))
         ++m_version;
+}
+
+const Habits* Store::habits(const std::string& weapon) const
+{
+    const std::map<std::string, Habits>::const_iterator one = m_habits.empty() ? m_habits.end() : m_habits.find(lower(weapon));
+    if (one != m_habits.end() && !one->second.moments.empty())
+        return &one->second;
+    return m_everyBarrel.moments.empty() ? 0 : &m_everyBarrel;
+}
+
+void Store::everyBarrel(const std::string& effect, int shots, float cools)
+{
+    m_everyBarrel = Habits();
+    if (effect != "0")
+    {
+        const Moment moment = { Moment::Hot, effect, false, { 0.0f, 0.0f, 0.0f } };
+        m_everyBarrel.moments.push_back(moment);
+        m_everyBarrel.shots = shots > 0 ? shots : 25;
+        m_everyBarrel.cools = cools > 0.0f ? cools : 8.0f;
+    }
+    ++m_version;
 }
 
 float Store::scale(const std::string& effect) const
@@ -203,6 +242,8 @@ void Store::clear()
 {
     m_said.clear();
     m_scales.clear();
+    m_habits.clear();
+    m_everyBarrel = Habits();
     m_instead.clear();
     ++m_version;
 }

@@ -220,9 +220,12 @@ const Row kOurs[] = {
     { "look", "fx.softEdge", Sprite, "metres:number(0,20)", "0", "m", "#it thins out where it comes so near to the ground, a wall or anybody. No more than 0.3 m without fx.decor: what hides somebody hides them in every renderer" },
     { "look", "fx.reliefMap", Sprite, "sides:picture others:picture", "", "", "#what comes through of light from the right, the left and above, and from below, from the eye and from behind; as many pictures as its sheet has, each one whole" },
     { "look", "fx.glow", Sprite, "strength:number(0,20)", "0", "", "#how brightly the flames shine that the second relief map has in its fourth channel: fire within smoke" },
+    { "look", "fx.haze", Sprite, "part:number(0,0.3)", "0", "", "#it is not seen and bends what is behind it, by so much of the height of the picture at 10 m: hot air, a blast. Red and green of its texture say where to, blue how much; its alpha is 0, for renderers that would show it" },
     { "look", "fx.motionMap", Sprite, "picture:picture [far:number(0,1)]", "", "", "#how its smoke moves from one picture of the sheet to the next, red across and green down; how far at most, of the width of a picture" },
     { "look", "fx.groundColor", Sprite, "part:number(0,1)", "0", "", "how much of the colour of the ground where it begins it takes on; color1 and color2 say how bright: 0.5 is as bright as that ground" },
     { "look", "fx.temperature", Sprite, "from:number(300,12000) to:number(300,12000)", "", "degrees", "the colour of something so hot, at birth and at the end, in place of color1 and color2" },
+    { "chain", "fx.play", Weapon, "when:one(fire,hot) effect:effect [at:place]", "", "", "+an effect of the weapon itself: with each shot, or for as long as its barrel is hot; there in the space of the weapon, or where its muzzle effect is" },
+    { "chain", "fx.heat", Weapon, "shots:whole(1,2000) [seconds:number(0.5,120)]", "25 8", "s", "after so many shots in a row the barrel is hot, and so long it takes to cool down" },
     { "chain", "fx.when", Sprite, "this:one(dry,wet,rain,snow,day,night,water,air)...", "", "", "+only then something is born: one of these has to be so, and with more lines each of them. wet: the ground, for a while after the rain as well; water, air: where the source is, or with fx.fromGround whether water lies under it" },
     { "chain", "fx.drive", Sprite, "what:one(count,size,opacity,speed,life) by:one(speed,height,wind,rain,wet) from:number to:number least:number(0,20) most:number(0,20)", "", "", "+times `least` when that is `from` or less, times `most` when it is `to` or more: by the speed of the source in m/s, its height over the ground in metres, the wind in m/s, the rain or the wet of the ground from 0 to 1" },
     { "chain", "fx.on", Sprite, "when:one(birth,hit,death) effect:effect [chance:number(0,1)] [many:number(0,60)]", "", "", "+another effect begins there: when one is born, touches the ground or is gone; with that chance, and no more than so many a second" },
@@ -383,7 +386,8 @@ unsigned kindOf(const std::string& className)
 {
     static const struct { const char* name; unsigned of; } kClasses[] = {
         { "spriteparticlesystem", Sprite }, { "nonscreenalignedparticlesystem", Flat }, { "trailsystem", Trail }, { "meshparticlesystem", Mesh }, { "particlesystememitter", Sources },
-        { "effectbundle", Bundle }, { "wheeleffectbundle", Bundle }, { "airdrafteffectbundle", Bundle }, { "lightsource", Light }, { "decal", Mark } };
+        { "effectbundle", Bundle }, { "wheeleffectbundle", Bundle }, { "airdrafteffectbundle", Bundle }, { "lightsource", Light }, { "decal", Mark },
+        { "genericfirearm", Weapon } };
     const std::string wanted = lower(className);
     for (const auto& one : kClasses)
         if (wanted == one.name)

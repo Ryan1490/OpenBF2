@@ -167,6 +167,39 @@ PixelOut PicturePixel(PictureVertex input, uniform bool relief)
 	return output;
 }
 
+// fx.haze: how far each point of the picture is moved, in shares of its width and height. Drawn into a picture of half the size, without a depth buffer.
+float4 HazePixel(PictureVertex input) : COLOR0
+{
+	float2 on = (input.inside.xy - 0.5) * 0.70710678 + 0.5;
+	float4 one = lerp(tex2D(PictureColourMap, PictureSheet.xy + (input.cell.xy + on) * PictureSheet.zw), tex2D(PictureColourMap, PictureSheet.xy + (input.cell.zw + on) * PictureSheet.zw), input.inside.z);
+	float2 way = one.rg * 2.0 - 1.0, edge = saturate((0.5 - abs(input.inside.xy - 0.5)) * 12.0);
+	float2 turned = float2(dot(input.across.xyz, PictureRight.xyz), dot(input.across.xyz, PictureUp.xyz));      // the texture is turned, and what it says with it
+	way = float2(way.x * turned.x - way.y * turned.y, way.x * turned.y + way.y * turned.x);
+	float2 behind = input.place.xy / input.place.w * float2(0.5, -0.5) + 0.5 + PictureScreen.zw * 0.5;
+	float metres = PictureScreen.y / (ProjectedDepth(tex2D(PictureSceneMap, behind).x, PictureScreen.xy) - PictureScreen.x);
+	float much = one.b * input.inside.w * edge.x * edge.y * saturate((metres - input.place.w) / PictureLook.x) * PictureLook.w * min(10.0 / max(input.place.w, 0.5), 3.0);
+	return float4(way.x * much * PictureScreen.z / PictureScreen.w, -way.y * much, 0.0, 0.0);
+}
+
+technique PictureHaze
+{
+	pass P0
+	{
+		CullMode = NONE;
+		ZEnable = FALSE;
+		ZWriteEnable = FALSE;
+		AlphaTestEnable = FALSE;
+		AlphaBlendEnable = TRUE;
+		BlendOp = ADD;
+		SrcBlend = ONE;
+		DestBlend = ONE;
+		StencilEnable = FALSE;
+		FogEnable = FALSE;
+		VertexShader = compile vs_3_0 Picture();
+		PixelShader = compile ps_3_0 HazePixel();
+	}
+}
+
 #define PICTURE_PASS(RELIEF) \
 	pass P0 \
 	{ \

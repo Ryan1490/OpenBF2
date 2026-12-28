@@ -69,6 +69,17 @@ clod that lands raises its own dust.
 
 All of these are the same in every renderer.
 
+## Of a weapon
+
+| Line on a `GenericFireArm` | Default | Meaning |
+|---|---|---|
+| `fx.play fire <effect> [x/y/z]` | | With each shot |
+| `fx.play hot <effect> [x/y/z]` | | For as long as its barrel is hot: smoke that rises from it after a long burst |
+| `fx.heat <shots> [seconds]` | 25 8 | After so many shots in a row it is hot, and so long it takes to cool |
+
+It plays where the muzzle effect of the weapon is, that of first person for whoever holds it, or at `x/y/z` in the space of the weapon. Eight of them on one. `openbf2.effects.barrel <effect> [shots]
+[seconds]` in `openbf2.con` gives every weapon without such lines a hot barrel; `0` takes it away.
+
 ## With Direct3D 12
 
 The other renderers leave these lines out. What hides somebody hides them everywhere: size, life and cover of a cloud never depend on the renderer.
@@ -94,6 +105,7 @@ fewer. There is room for 262,144 of them, 32,768 of one template. Without Direct
 | `fx.lit <0 to 1>` | 0 | How much of the light of the level it takes, at least; `lightAffectionFactor` counts as well |
 | `fx.reliefMap <a> <b>` | | Two textures that say how much light comes through to the eye. `a`: from the right, the left, above, and what it covers; `b`: from below, from the eye, from behind |
 | `fx.glow <strength>` | 0 | Flames within the smoke: how brightly they shine that the fourth channel of `b` holds |
+| `fx.haze <part>` | 0 | It is not seen and bends what is behind it, by so much of the height of the picture at 10 metres: hot air, the front of a blast. Red and green of its texture say where to (a half is nowhere), blue how much, and alpha is 0: a renderer that does not know the line shows nothing |
 | `fx.motionMap <texture> [far]` | 0.05 | How the smoke moves from one picture of its sheet to the next: red across, green down, a half is standing still; `far`: the most of it, of the width of a picture |
 | `fx.softEdge <metres>` | 0 | It thins out where it comes so near to something. No more than 0.3 without `fx.decor` |
 
@@ -150,6 +162,7 @@ is the engine's own choice. `openbf2.effects.fast 0` draws them the way of 2005,
 | `Code/BF2/Geom/ParticleSystem/ParticleLines*.inl` | Birth, movement, curves |
 | `Code/BF2/Geom/ParticleSystem/ParticleCard.inl`, `CardParticles`; `Code/Shaders/openbf2_cardparticles.*` | On the graphics card |
 | `Code/BF2/Geom/ParticleSystem/ParticleLook.inl`; `Code/Shaders/openbf2_particles.fx` | Light, movement, soft edges |
+| `Code/BF2/Geom/ParticleSystem/ParticleHaze.inl`; `Code/Shaders/openbf2_haze.fx` | Hot air |
 | `Code/BF2/Platform/Gfx11/CardPrograms.h` | Programs that the card runs without drawing, for any part of the engine |
 
 The faster drawing (`ParticleRendererFast.inl`) comes from BF2CE, GPL-3.0.

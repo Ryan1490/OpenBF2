@@ -47,6 +47,16 @@ struct Ray
 };
 const std::size_t kMostRays = 4;                // on one weapon
 
+// An effect of the mod that hangs on a weapon: docs/effects.md, "Of a weapon".
+struct Hung
+{
+    enum When { On, Always, Fire, Hot };        // On: with lasers and lamps, by the same key
+    std::string effect;
+    double      from[3];                        // as Ray::from
+    When        when;
+};
+const std::size_t kMostHung = 4;                // on one weapon
+
 // How the world looks through a sight.
 struct View
 {
@@ -66,6 +76,7 @@ struct Accessory
     std::string              eyePoint;          // or where his eye is then, in the space of its mesh: that is the same on every weapon
     std::vector<Dot>         dots;
     std::vector<Ray>         rays;
+    std::vector<Hung>        hung;
     View                     view;
     Textures                 textures;          // on the mesh of the weapon
     std::vector<std::string> weapons;           // that come with it, each in its own place of the kit: a grenade launcher under the barrel
@@ -88,6 +99,7 @@ struct Rack
     std::map<std::string, std::string>                                   eyes;            // weapon: his eye behind its own sights, "0/0.143/-0.219/0.59"
     std::map<std::string, std::vector<Dot> >                             dots;            // weapon: in the sight that is a part of its own mesh
     std::map<std::string, std::vector<Ray> >                             rays;            // weapon: out of what is a part of its own mesh
+    std::map<std::string, std::vector<Hung> >                            hung;            // weapon: on itself
     std::map<std::string, View>                                          views;           // weapon: through that sight
     std::map<std::string, Textures>                                      textures;        // "weapon accessory": and those of the accessory
     std::map<std::string, std::string>                                   ready;           // "weapon a+b": a weapon that the mod has already
@@ -134,6 +146,7 @@ std::vector<Dot> dotsWith(const Rack& rack, const std::string& weapon, const std
 // What comes out of that weapon when it is on, `from` in the space of its mesh, and how the world looks through its sight; false: as it is.
 std::vector<Ray> raysWith(const Rack& rack, const std::string& weapon, const std::vector<std::string>& accessories, const std::string& mesh = std::string());
 bool viewWith(const Rack& rack, const std::string& weapon, const std::vector<std::string>& accessories, View& view, const std::string& mesh = std::string());
+std::vector<Hung> hungWith(const Rack& rack, const std::string& weapon, const std::vector<std::string>& accessories, const std::string& mesh = std::string());
 
 // The weapons that come with those into the kit.
 std::vector<std::string> weaponsWith(const Rack& rack, const std::vector<std::string>& accessories);

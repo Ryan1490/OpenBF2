@@ -3,6 +3,7 @@
 
 #include "EffectBench.h"
 #include "EffectBook.h"
+#include "EffectMoments.h"
 #include "EffectStore.h"
 
 #include "../../Core/ConsoleObjectMacro.h"
@@ -239,11 +240,11 @@ private:
     const std::string m_name;
 };
 
-// openbf2.effects.replace <old> <new> [meshes]; openbf2.effects.load <file>; openbf2.effects.play <effect> [metres] [metres a second] [seconds until the next]; openbf2.effects.stop
+// openbf2.effects.replace <old> <new> [meshes]; openbf2.effects.barrel <effect> [shots] [seconds]; openbf2.effects.load <file>; openbf2.effects.play <effect> [metres] [metres a second] [seconds until the next]; openbf2.effects.stop
 class Order : public ConsoleObjectBaseImpl
 {
 public:
-    enum What { Replace, Load, Play, Stop };
+    enum What { Replace, Load, Play, Stop, Barrel };
     Order(What what, const char* name, int least, int most) : m_what(what)
     {
         m_objectName = "openbf2";
@@ -276,6 +277,13 @@ public:
                 modlog::wrong("%s: openbf2.effects.replace %s %s %s: only the word meshes can stand there", modlog::where().c_str(), m_args[0]->c_str(), m_args[1]->c_str(), m_args[2]->c_str());
             if (!store().replace(*m_args[0], *m_args[1], meshes, complaint))
                 modlog::wrong("%s: openbf2.effects.replace %s %s: %s", modlog::where().c_str(), m_args[0]->c_str(), m_args[1]->c_str(), complaint.c_str());
+        }
+        else if (m_what == Barrel)
+        {
+            double shots = 25.0, cools = 8.0;
+            if ((m_argCount > 1 && !number(*m_args[1], shots)) || (m_argCount > 2 && !number(*m_args[2], cools)))
+                modlog::wrong("%s: openbf2.effects.barrel %s: an effect, how many shots, how many seconds", modlog::where().c_str(), m_args[0]->c_str());
+            store().everyBarrel(*m_args[0], static_cast<int>(shots), static_cast<float>(cools));
         }
 #if !DEDICATED
         else if (m_what == Load)
@@ -327,6 +335,8 @@ world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect, bool& me
 }
 
 std::string script(const std::string& thing) { return store().script(thing); }
+const Habits* habits(const std::string& weapon) { return functions::on(functions::EffectsLines) ? store().habits(weapon) : 0; }
+unsigned      habitsVersion() { return store().version() * 2u + (functions::on(functions::EffectsLines) ? 1u : 0u); }
 float       scaleOf(const std::string& effect) { return functions::on(functions::EffectsLines) ? store().scale(effect) : 1.0f; }
 
 #if !DEDICATED
@@ -357,6 +367,7 @@ void settle(float seconds)
     now.swap(s.asked);
     for (std::size_t i = 0; i < now.size() && i < kMostAtOnce; ++i)
         put(now[i].effect, now[i].at, now[i].up);
+    moments(seconds);
     if (s.file.empty() || (s.looked += seconds) < 0.5f)
         return;
     s.looked = 0.0f;
@@ -370,6 +381,7 @@ void settle(float seconds)
 void levelGone()
 {
     stop();
+    momentsGone();
     s = State();
 }
 
@@ -386,6 +398,7 @@ ConsoleObjectList& consoleObjects()
             if (one.ours)
                 made.push_back(std::unique_ptr<ConsoleObject>(new Said(one.name)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Replace, "effects.replace", 2, 3)));
+        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Barrel, "effects.barrel", 1, 3)));
 #if !DEDICATED
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Load, "effects.load", 1, 10)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Play, "effects.play", 1, 4)));

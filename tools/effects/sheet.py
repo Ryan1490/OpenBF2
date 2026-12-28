@@ -1,10 +1,10 @@
 # [CHOSEN, not recovered] docs/effects.md, "Light, movement, soft edges". Makes the textures of an effect out of pictures, those of simulate.py or any others of the same kind.
 #
-#   blender -b --factory-startup --python tools/effects/sheet.py -- <folder of the pictures> <earth|smoke> <columns> <where to and how they begin> [round]
+#   blender -b --factory-startup --python tools/effects/sheet.py -- <folder of the pictures> <earth|smoke|fire|blast> <columns> <where to and how they begin> [round]
 #
 # <name>_d.dds  colour of smoke in plain light, for textureName: the game shows the middle of a picture, seven tenths of it, so there is a margin
 # <name>_a.dds  light from the right, the left, above; what it covers      fx.reliefMap, first
-# <name>_b.dds  light from below, from the eye, from behind                fx.reliefMap, second
+# <name>_b.dds  light from below, from the eye, from behind; its flames    fx.reliefMap, second, and fx.glow
 # <name>_m.dds  how it moves from one picture to the next                  fx.motionMap; the number that goes with it is printed
 # round: nothing touches the edge of a picture, for sprites that turn.
 import math
@@ -41,23 +41,36 @@ def halve(x):                           # over the last two axes
 
 
 # ---- light and cover
-names = sorted(f for f in os.listdir(FOLDER) if f.startswith(KIND + '_') and f.endswith('_0.exr'))
-first, second = np.stack([read(f) for f in names]), np.stack([read(f.replace('_0.exr', '_1.exr')) for f in names])
+LOOPS = KIND == 'fire'                   # it has its flames alone, no light from outside
+FIRST = '_2.exr' if LOOPS else '_0.exr'
+names = sorted(f for f in os.listdir(FOLDER) if f.startswith(KIND + '_') and f.endswith(FIRST))
+first = np.stack([read(f) for f in names])
+second = first.copy() if LOOPS else np.stack([read(f.replace(FIRST, '_1.exr')) for f in names])
+burns = os.path.exists(os.path.join(FOLDER, names[0].replace(FIRST, '_2.exr')))
+flames = np.stack([read(f.replace(FIRST, '_2.exr'))[..., 1] for f in names]) if burns else np.zeros(first.shape[:3], np.float32)
+if burns:
+    flames = np.clip(1 - np.exp(-flames * 1.7 / max(np.percentile(flames[flames > 0.01], 95), 0.05)), 0, 1)
+if LOOPS:                               # the last eight go over into the first eight: round and round
+    share = (np.arange(8, dtype=np.float32) / 8)[:, None, None]
+    for part in (first, second):
+        part[:8] = part[-8:] * (1 - share[..., None]) + part[:8] * share[..., None]
+    flames[:8] = flames[-8:] * (1 - share) + flames[:8] * share
+    first, second, flames = first[:-8], second[:-8], flames[:-8]
 COUNT, SIDE = first.shape[0], first.shape[1]
 ROWS = math.ceil(COUNT / COLUMNS)
 if KIND == 'smoke':                     # the denoiser of Cycles leaves grain in what is covered
     for part in (first, second):
         part[...] = np.moveaxis(soften(np.moveaxis(part, -1, 1), 2), 1, -1)
-cover = np.clip(first[..., 3], 0, 1)
+cover = np.clip(np.maximum(first[..., 3], flames * 0.55), 0, 1)     # flames hide a little as well: against a bright sky nothing else would be left of them
 light = np.clip(np.concatenate([first[..., :3], second[..., :3]], -1) / np.maximum(cover, 0.02)[..., None], 0, 4)
 empty = cover < 0.02                    # there the mean light of the picture, or filtering would bring black into the edge
 for i in range(COUNT):
     light[i][empty[i]] = (light[i] * cover[i][..., None]).sum((0, 1)) / max(cover[i].sum(), 1e-3)
-light = np.clip(light / np.percentile(light[..., [0, 1, 2, 4]][~empty], 99.0), 0, 1)
+light = np.full_like(light, 0.6) if LOOPS else np.clip(light / np.percentile(light[..., [0, 1, 2, 4]][~empty], 99.0), 0, 1)
 if ROUND:
     y, x = np.mgrid[0:SIDE, 0:SIDE] / (SIDE / 2 - 0.5) - 1
     share = np.clip((1.0 - np.sqrt(x * x + y * y)) / 0.42, 0, 1)
-    cover = cover * (share * share * (3 - 2 * share))
+    cover, flames = cover * (share * share * (3 - 2 * share)), flames * (share * share * (3 - 2 * share))
 
 
 # ---- movement: the flow of Horn and Schunck, from coarse to fine
@@ -94,10 +107,10 @@ def movement(one, two, levels=5, rounds=4, steps=40, stiff=0.012):
     return u, v
 
 
-body = np.sqrt(cover) * (0.55 + 0.45 * light[..., 2])
+body = np.sqrt(cover) * (0.55 + 0.45 * light[..., 2]) * (1 - 0.6 * flames) + flames
 moves = np.zeros((2, COUNT, SIDE, SIDE), np.float32)
-for i in range(COUNT - 1):
-    moves[0, i], moves[1, i] = movement(soften(body[i]), soften(body[i + 1]))
+for i in range(COUNT if LOOPS else COUNT - 1):
+    moves[0, i], moves[1, i] = movement(soften(body[i]), soften(body[(i + 1) % COUNT]))
 moves /= SIDE
 FAR = float(np.percentile(np.abs(moves), 99.7)) or 0.01
 
@@ -186,9 +199,13 @@ def margin(pictures):                   # half as many texels, and only the midd
 
 plain = np.clip(0.34 * light[..., 2] + 0.30 * light[..., 1] + 0.14 * light[..., 0] + 0.22 * light[..., 4] + 0.10, 0, 1)
 small, inside = margin(plain)
-write('_d.dds', sheet(small, small, small, margin(cover)[0] * inside))
+hides = np.maximum(cover, flames) if burns else cover
+thick, hot = margin(hides)[0] * inside, margin(flames)[0]
+# The colours of the shader openbf2_particles.fx: Flame.
+colours = [np.clip((small * margin(cover)[0] + one) / np.maximum(thick, 0.02), 0, 1) if burns else small for one in (hot * 2.4, hot * hot * 1.45, hot * hot * hot * 0.62)]
+write('_d.dds', sheet(*colours, thick))
 write('_a.dds', sheet(light[..., 0], light[..., 1], light[..., 2], cover))
-write('_b.dds', sheet(light[..., 3], light[..., 4], light[..., 5], cover))
+write('_b.dds', sheet(light[..., 3], light[..., 4], light[..., 5], flames if burns else cover))
 u, v = np.clip(halve(halve(moves)) / FAR * 0.5 + 0.5, 0, 1)
 write('_m.dds', sheet(u, v, np.full_like(u, 0.5), np.ones_like(u)), packed=False)
 print('ObjectTemplate.setAnimationFrameWidthRelative %.6f' % (1 / COLUMNS))

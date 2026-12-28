@@ -205,6 +205,18 @@ void lights()
         check(paintText(rack, "m4_acog", { "sand" }, "m4_acog__sand").find("m4_acog__sand m4_c.dds m4_sand_c.dds") != std::string::npos, "with the textures of the weapon it was made from");
         check(raysWith(rack, "m4", { "acog" }).empty() && raysWith(rack, "m4", { "acog" }, "m4_acog").size() == 1, "and what is a part of its mesh");
     }
+    {
+        Rack hung;
+        std::vector<std::string> wrong;
+        readAccessories("AccessoryTemplate.create strobe side\nAccessoryTemplate.fits rail\nAccessoryTemplate.effect e_strobe 0/0.03/0.1\nAccessoryTemplate.effect e_smoke 0/0/0.5 hot\nWeaponTemplate.rail m4 side rail 0.01/0/0.2\n"
+                        "WeaponTemplate.effect m4 e_spark 0/0/0.6 fire\nWeaponTemplate.effect m4 e_spark 0/0/0.6 sometimes\nAccessoryTemplate.effect e_strobe\n", hung, wrong);
+        const std::vector<Hung> on = hungWith(hung, "M4", Names(1, "strobe")), bare = hungWith(hung, "m4", Names());
+        check(on.size() == 3 && on[0].effect == "e_strobe" && on[0].when == Hung::On && std::fabs(on[0].from[2] - 0.3) < 1e-9 && on[1].when == Hung::Hot, "any effect hangs on it, in its place");
+        check(bare.size() == 1 && bare[0].when == Hung::Fire && bare[0].from[2] == 0.6 && wrong.size() == 2, "and on the weapon itself; what is written wrong is told");
+        Rack other;
+        readAccessories("AccessoryTemplate.create strobe side\nAccessoryTemplate.fits rail\nWeaponTemplate.rail m4 side rail 0.01/0/0.2\n", other, wrong);
+        check(printOf(hung) != printOf(other), "both sides have to have the same effects");
+    }
     const unsigned int before = printOf(rack);
     rack.accessories[0].rays[0].reach = 151.0;
     check(printOf(rack) != before, "both sides have to have the same");

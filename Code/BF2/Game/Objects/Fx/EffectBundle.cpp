@@ -794,6 +794,9 @@ void EffectBundle::handleMessage(TemplateMessage message, IPlayer*, bool)
         if (starts & mask) start = true;
         else if (stops & mask) stop = true;
     }
+#if !DEDICATED
+    if (m_held && static_cast<int>(message) != 64 && static_cast<int>(message) != 65) start = stop = false;    // [CHOSEN, not recovered]
+#endif
     if (start && static_cast<int>(message)==4 && getParent() &&
         getParent()->getTemplate()->getClassID()==CID_EngineTemplate) {
         const auto fd=functional::feedback(getParent());

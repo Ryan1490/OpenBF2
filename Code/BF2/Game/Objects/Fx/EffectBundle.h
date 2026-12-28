@@ -51,6 +51,7 @@ public:
     void standFor(const EffectBundleTemplate* old, bool meshes);
     void keepOfOld();
     void scaleLamps(float scale);                   // [CHOSEN, not recovered] docs/effects.md, fx.scale
+    void holdBack() { m_held = true; }              // [CHOSEN, not recovered] EffectMoments.cpp: only the messages 64 and 65 begin and end it
 #endif
     void startEffects();
     void stopEffects();
@@ -91,6 +92,7 @@ protected:
 #if !DEDICATED
     const EffectBundleTemplate* m_old = 0;          // [CHOSEN, not recovered] standFor
     bool m_oldMeshes = false;
+    bool m_held = false;
 #endif
 };
 } } }

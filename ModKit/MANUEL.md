@@ -155,6 +155,7 @@ Fumée, feu, étincelles et poussière acceptent de nouvelles lignes, sur les m�
 
 **En DirectX 12**, la carte graphique en fait plus, et les autres rendus ignorent ces lignes : `fx.decor 1` et `fx.count 20` font des mottes et des étincelles par milliers, `fx.solid`, `fx.rest` et `fx.stretch` disent comment elles sont ; `fx.lit`, `fx.reliefMap`, `fx.motionMap` et `fx.softEdge` donnent à la fumée de la lumière et de l'ombre, du mouvement et des bords doux. Ce qui cache quelqu'un le cache pareil dans tous les rendus : `fx.decor` n'est pas pour une fumée qui couvre.
 
+- **Un canon chaud fume** : `openbf2.effects.barrel e_ma_fumee 25 8` dans `openbf2.con`, après 25 tirs de suite et jusqu'à 8 secondes de repos, pour toutes les armes. Pour une seule : `ObjectTemplate.fx.play hot e_ma_fumee` sur elle.
 - **Un effet à la place d'un autre, partout** : `openbf2.effects.replace e_ancien e_nouveau` dans `openbf2.con`. Aucune arme ni aucun véhicule à modifier, et le son de l'ancien reste. Avec `meshes` à la fin, ses débris restent aussi.
 - **Pour en faire un** : dans une partie sur votre ordinateur, à la console, `openbf2.effects.load "D:/mes effets/obus.con"`, puis `openbf2.effects.play e_mon_obus 25 0 8` le joue à 25 mètres devant vous toutes les 8 secondes. Enregistrez le fichier : le suivant est comme il le dit. `openbf2.effects.speed 0.1` est un ralenti.
 - Ce qui est mal écrit est dans `OpenBF2.log`, avec le fichier et la ligne.

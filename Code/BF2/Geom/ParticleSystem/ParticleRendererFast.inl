@@ -198,11 +198,15 @@ static void psmGroupByTexture(unsigned char* renderer, unsigned char** farthest,
     }
 }
 
+static void psmDrawHaze(unsigned char* renderer, std::vector<unsigned char*>& hazed);        // ParticleHaze.inl
+
 // All sorted sprites of the prepared view. Only while the blend mode cannot change between them (m_forceSortedParticleType off).
 static bool psmDrawSortedParticlesFast(unsigned char* renderer)
 {
     static std::vector<PsmTextureGroup> groups;         // used again: no memory for each frame
     static std::vector<int> next;
+    static std::vector<unsigned char*> hazed;           // those of fx.haze: last, and in no order
+    hazed.clear();
     unsigned int& remaining = psmSpriteField<unsigned int>(renderer, 0x1C38);
     const int startIndex = psmSpriteField<int>(renderer, 4);
     unsigned char** const farthest = psmSpriteField<unsigned char**>(renderer, 0x18) + startIndex;
@@ -224,12 +228,20 @@ static bool psmDrawSortedParticlesFast(unsigned char* renderer)
         for (const PsmTextureGroup& group : groups)
             for (int i = group.first; i >= 0; i = next[i], output += 6 * 64)
             {
+                if (group.own && group.own->haze > 0.0f)
+                {
+                    hazed.push_back(farthest[-static_cast<int>(done) - i]);
+                    output -= 6 * 64;
+                    continue;
+                }
                 if (next[i] >= 0) psmParticleSoon(farthest[-static_cast<int>(done) - next[i]]);
                 psmWriteParticleVerticesFast(renderer, farthest[-static_cast<int>(done) - i], output, false);
             }
         dx9rend::vertexBufferUnlock(buffer);
         for (const PsmTextureGroup& group : groups)
         {
+            if (group.own && group.own->haze > 0.0f)
+                continue;
             const bool ours = group.own && psmOwnReady();
             void* const colour = group.own ? static_cast<void*>(group.own->colour) : group.texture;
             if (open != (ours ? Ours : Theirs))
@@ -294,6 +306,7 @@ static bool psmDrawSortedParticlesFast(unsigned char* renderer)
         dx9rend::stateManagerPop();
     }
     if (viewed) psmOwnDone();
+    if (!hazed.empty()) psmDrawHaze(renderer, hazed);
     return true;
 }
 

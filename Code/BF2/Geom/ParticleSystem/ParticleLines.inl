@@ -52,6 +52,8 @@ static float psmFloor(const Vec3& place, bool& water)
 static bool psmHolds(const EffectLines& lines, const Vec3& source)
 {
     bool water = false;
+    if (lines.haze > 0.0f && !cardparticles::ready())               // the other renderers would show it
+        return false;
     if (lines.fromGround > 0.0f)
     {
         const float high = source.y - psmFloor(source, water);

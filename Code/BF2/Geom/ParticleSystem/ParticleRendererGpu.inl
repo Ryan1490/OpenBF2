@@ -303,6 +303,7 @@ static void psmSortedParticleTexture(unsigned char* renderer, void* texture)
 
 #include "ParticleLook.inl"
 #include "ParticleRendererFast.inl"
+#include "ParticleHaze.inl"
 
 // Texture/state switches flush the current vertices. A batch-boundary
 // blend mismatch writes the OLD blend into the particle; this shipped quirk is intentional.

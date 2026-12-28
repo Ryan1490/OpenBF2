@@ -143,6 +143,17 @@ left out: a laser is red and goes 200 m, a lamp goes 40 m with 36 degrees. A wea
   well, unless something else is on that; the options page has it as "Laser and lamp of the weapon". The server keeps it with the kit and tells the
   others with what is in that (`KitContentsEvent`).
 
+## Any other effect
+
+```
+AccessoryTemplate.effect e_my_strobe 0/0.03/0.1 on
+WeaponTemplate.effect usrif_m4 e_my_smoke 0/0.05/0.62 hot
+```
+
+An `EffectBundle` of the mod that hangs on the weapon: a strobe light, a chemical light, smoke, a spark. After it stands where, and when: `on` with lasers and lamps, by the same key, which is what counts
+without a word; `always` while the weapon is in somebody's hands; `fire` with each shot; `hot` as long as its barrel is ([Effects](effects.md), "Of a weapon"). Four on a weapon. Everybody sees it who has
+OpenBF2; an effect that others alone shall see has `ObjectTemplate.showInFirstPerson 0` on its parts. It needs `openbf2.effects.lines 1`.
+
 ## A sight for the night
 
 ```

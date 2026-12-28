@@ -3,12 +3,13 @@
 
 struct PsmOwnLook
 {
-    float soft, lit, motion, glow;
+    float soft, lit, motion, glow, haze;
     dx9rend::EngineTexture* colour;
     dx9rend::EngineTexture* relief[2];
     dx9rend::EngineTexture* moves;
     float sheet[4], columns, rows;                      // of the first picture on `colour`
 };
+static dx9rend::IRenderView* g_psmDrawnView = 0;        // the one that is drawn: what one holds has a view of its own, with another angle
 static PsmOwnLook* g_psmOwn[0x800];                     // by the number of the template; 0: none
 static dx9rend::Effect* g_psmOwnEffect = 0;
 static bool g_psmOwnRefused = false;
@@ -43,6 +44,7 @@ static void psmMakeLook(unsigned int id, const EffectLines& lines, void* descrip
     look->soft = lines.decor ? lines.softEdge : (std::min)(lines.softEdge, 0.3f);
     look->lit = lines.lit;
     look->glow = lines.glow;
+    look->haze = lines.haze;
     void* const region = psmDescriptor0<void*>(descriptor, 0x260);
     look->colour = region ? static_cast<dx9rend::TextureAtlasEntry*>(region)->page : static_cast<dx9rend::EngineTexture*>(psmDescriptor0<void*>(descriptor, 0x25C));
     look->relief[0] = psmOwnTexture(lines.relief[0], g_psmNames[id]);
@@ -56,7 +58,7 @@ static void psmMakeLook(unsigned int id, const EffectLines& lines, void* descrip
     const unsigned int columns = (std::max)(psmDescriptor0<unsigned int>(descriptor, 0xE4), 1u), pictures = (std::max)(psmDescriptor0<unsigned int>(descriptor, 0xE0), 1u);
     look->columns = static_cast<float>(columns);
     look->rows = static_cast<float>((pictures + columns - 1) / columns);
-    if (look->soft > 0.0f || look->motion > 0.0f || (look->relief[0] && look->relief[1]))
+    if (look->soft > 0.0f || look->motion > 0.0f || look->haze > 0.0f || (look->relief[0] && look->relief[1]))
         g_psmOwn[id] = look.release();
 }
 
@@ -145,7 +147,7 @@ static void psmOwnLamps(const Vec3& eye)
 // The view, once for all the sprites of a pass. `soft`: one of them has a soft edge.
 static void psmOwnView(bool soft)
 {
-    dx9rend::IRenderView* const view = dx9rend::rendererGetRenderView();
+    dx9rend::IRenderView* const view = g_psmDrawnView ? g_psmDrawnView : dx9rend::rendererGetRenderView();
     const Mat4& camera = *view->getViewMatrixPtr();
     psmOwnGive("PictureView", view->getViewProjectionMatrixPtr());
     psmOwnGive4("PictureEye", camera.m[12], camera.m[13], camera.m[14], 0.0f);
@@ -180,13 +182,16 @@ static void psmOwnLook(const PsmOwnLook& look)
     raw->SetTexture("PictureReliefB", relief ? look.relief[1]->baseTexture : 0);
     raw->SetTexture("PictureMotion", look.moves ? look.moves->baseTexture : 0);
     psmOwnGive("PictureSheet", look.sheet);
-    psmOwnGive4("PictureLook", look.soft, look.lit, look.motion, relief ? look.glow : 0.0f);
+    psmOwnGive4("PictureLook", look.haze > 0.0f ? (std::max)(look.soft, 0.4f) : look.soft, look.lit, look.motion, look.haze > 0.0f ? look.haze : relief ? look.glow : 0.0f);
     psmOwnGive4("PictureGrid", look.columns, look.rows, 0.0f, 0.0f);
 }
+
+static void psmReleaseHaze();                           // ParticleHaze.inl
 
 static void psmReleaseLooks()
 {
     psmForgetLooks();
+    psmReleaseHaze();
     if (g_psmOwnEffect)
         dx9rend::effectRelease(g_psmOwnEffect);
     g_psmOwnEffect = 0;

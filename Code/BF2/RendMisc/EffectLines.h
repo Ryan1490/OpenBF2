@@ -61,9 +61,10 @@ struct EffectLines
     float  softEdge = 0.0f;                             // metres
     const char* relief[2] = { 0, 0 };                   // two textures: what comes through of the light from each of six sides
     float  glow = 0.0f;                                 // of the flames in the fourth channel of the second one
+    float  haze = 0.0f;                                 // it is not seen and bends what is behind it, by so much of the height of the picture at 10 m
     const char* motionMap = 0;                          // how it moves from one picture of its sheet to the next,
     float  motion = 0.0f;                               // at most, of the width of a picture
-    bool   hasLook() const { return softEdge > 0.0f || relief[0] || motionMap; }
+    bool   hasLook() const { return softEdge > 0.0f || haze > 0.0f || relief[0] || motionMap; }
 };
 
 struct EffectLinesAsk

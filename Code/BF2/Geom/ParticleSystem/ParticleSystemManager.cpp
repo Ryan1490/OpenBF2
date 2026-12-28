@@ -1180,6 +1180,7 @@ void psmPreparePath(ParticleSystemManager* self, dx9rend::IRenderView* view,
                     bool firstPerson, bool alternateView, bool secondPass, bool underwater)
 {
     psmRecomputeDerivedSettings(self);
+    g_psmDrawnView = view;                                                  // [CHOSEN, not recovered] ParticleLook.inl
     const float oldFarPlane = view->getFarPlane();
     view->setFarPlane(self->m_effectiveViewDistance);
 

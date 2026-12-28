@@ -75,6 +75,14 @@ void stores()
     check(store.scale("e_a") == 1.0f && store.say("e_a", Bundle, "fx.scale", words("0.35"), complaint) && std::fabs(store.scale("E_A") - 0.35f) < 1e-6f && !store.say("em_a", Sprite, "fx.scale", words("2"), complaint), "smaller");
     store.forget("e_a");
     check(store.scale("e_a") == 1.0f, "as it was");
+    check(!store.habits("usrif_m4") && store.say("usrif_m4", Weapon, "fx.play", words("hot e_smoke 0/0.1/0.5"), complaint) && store.say("usrif_m4", Weapon, "fx.heat", words("40"), complaint)
+          && store.habits("USRIF_m4")->moments.size() == 1 && store.habits("usrif_m4")->moments[0].when == Moment::Hot && store.habits("usrif_m4")->moments[0].placed
+          && store.habits("usrif_m4")->shots == 40 && store.habits("usrif_m4")->cools == 8.0f && !store.say("em_a", Sprite, "fx.play", words("hot e_smoke"), complaint), "of a weapon");
+    store.everyBarrel("e_all", 30, 5.0f);
+    check(store.habits("other") && store.habits("other")->moments[0].effect == "e_all" && store.habits("usrif_m4")->moments[0].effect == "e_smoke", "of every weapon but one with its own");
+    store.everyBarrel("0", 0, 0.0f);
+    store.forget("usrif_m4");
+    check(!store.habits("other") && !store.habits("usrif_m4"), "and of none");
     check(store.say("em_a", Sprite, "fx.burst", words("0 300"), complaint) && store.lines("em_a")->bursts == 1, "read once more, once");
 
     check(store.replace("e_old", "e_new", true, complaint) && store.insteadOf("E_OLD") && *store.insteadOf("e_old") == "e_new" && !store.insteadOf("e_new"), "replaced");

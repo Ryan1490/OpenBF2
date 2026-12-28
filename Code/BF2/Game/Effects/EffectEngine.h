@@ -14,6 +14,9 @@ namespace effects {
 world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect, bool& meshes);
 std::string             script(const std::string& thing);           // the fx. lines of a template, for a file
 float                   scaleOf(const std::string& effect);         // fx.scale: 1 without it
+struct Habits;
+const Habits*           habits(const std::string& weapon);          // fx.play and fx.heat, EffectStore.h; 0: it has none
+unsigned                habitsVersion();                            // another one: what habits() said is old
 
 #if !DEDICATED
 // For as long as this one is there, the renderer makes its sources so large.

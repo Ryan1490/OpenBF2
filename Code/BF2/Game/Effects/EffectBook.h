@@ -37,7 +37,7 @@ struct Argument
 enum Of                                         // a bit each
 {
     Sprite = 1, Flat = 2, Trail = 4, Mesh = 8, Sources = 16,        // SpriteParticleSystem, NonScreenAlignedParticleSystem, TrailSystem, MeshParticleSystem, ParticleSystemEmitter
-    Bundle = 32, Light = 64, Mark = 128,                            // EffectBundle and its kin, LightSource, Decal
+    Bundle = 32, Light = 64, Mark = 128, Weapon = 256,              // EffectBundle and its kin, LightSource, Decal, GenericFireArm
     Any = Sprite | Flat | Trail | Mesh | Sources
 };
 
