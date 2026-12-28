@@ -803,7 +803,8 @@ void leadersKey()
 {
     world::IPlayer* const own = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
     const int wanted = own && own->getIsCommander() && offered() ? kPage : squading::offered() ? 1 : 0;
-    // The key that opens a page closes it: in the match nothing is left there then, and who waits to come in is back on the page of the spawn.
+    // The key that opens a page closes it: in the match nothing is left there then, who has flown about does so again, and who waits to come in is back on the page of the
+    // spawn.
     const bool there = own && (wanted == kPage ? open() : wanted == 1 && squading::open());
     if (there && own->getIsAlive() && !own->getIsManDown())
     {
@@ -811,6 +812,11 @@ void leadersKey()
         return;
     }
     const int next = there ? 0 : wanted;
+    if (there && squading::flew())
+    {
+        spawning::roam();
+        return;
+    }
     squading::turnTo(next);
     arming::turnTo(next);
     turnTo(next);

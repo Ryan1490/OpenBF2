@@ -1226,7 +1226,7 @@ private:
             else if (paused)
                 closePause();
             else if (!m_ui->back() && comesIn())
-                spawning::lookedIn() ? spawning::dismiss() : openPause();      // out of the match he has only looked in: back to it
+                spawning::lookedIn() ? spawning::dismiss() : squading::flew() ? spawning::roam() : openPause();      // out of the match he has only looked in: back to it
             return true;
         }
         if (key == VK_RETURN && repeated)

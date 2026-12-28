@@ -440,7 +440,8 @@ struct SquadScreen
     std::string name, leader;               // leader: when that is somebody else
     bool        squadless = false, leads = false, commands = false, locked = false;
     bool        alive = false;
-    double      x = 0.0, z = 0.0;           // where he is, then
+    bool        flies = false;              // he has come here out of the free camera, and goes back to it
+    double      x = 0.0, z = 0.0;           // where he is, or that camera
     SquadMan    self;                       // himself; player -1: nobody
     std::vector<SquadMan>   men;            // beside him: who needs something first
     std::vector<SquadOther> others;

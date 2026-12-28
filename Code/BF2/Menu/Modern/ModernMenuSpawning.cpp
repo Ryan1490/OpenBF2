@@ -1716,7 +1716,8 @@ void dismiss()
     }
     s.opensAt = 0.0;
     hud::OwnSpawnPage& page = hud::ownSpawnPage();
-    page.roams = page.stays = !self()->getIsAlive() || self()->getIsManDown();      // before the HUD asks for his place
+    page.roams = !self()->getIsAlive() || self()->getIsManDown();      // before the HUD asks for his place
+    page.stays = page.roams && !squading::flew();
     hudManager->setDone(true);
 }
 

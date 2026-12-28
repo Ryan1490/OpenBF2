@@ -253,6 +253,8 @@ void whereNow(std::vector<modernmenu::CardStand>& all)
             world::IObject* const body = there(*player) ? player->getDefaultVehicle() : 0;
             world::IObject* const seat = body ? player->getVehicle() : 0;
             object = seat && seat != body ? world::getRootParent(seat) : body;
+            if (!object && one.player == modernmenu::CardStand::kSelf && flew())
+                object = player->getFreeCamera();
         }
         one.there = object != 0;
         if (!object)
@@ -265,17 +267,31 @@ void whereNow(std::vector<modernmenu::CardStand>& all)
 }
 
 bool offered() { return functions::on(functions::PagesSquad); }
+static bool s_flew = false;
+
 bool open() { return s_page == 1 && offered(); }
-void turnTo(int page) { s_page = page; }
+void turnTo(int page)
+{
+    s_page = page;
+    s_flew = false;                             // to another page by himself: from there on it is as after any death
+}
 
 bool standsIn()
 {
     if (!offered() || !self())
         return false;
+    const bool flies = roams();
     turnTo(1);
     arming::turnTo(1);
     commanding::turnTo(1);
+    s_flew = flies;
     return true;
+}
+
+bool flew()
+{
+    world::IPlayer* const player = self();
+    return s_flew && player && !player->getIsAlive() && serverInfo && serverInfo->m_block.allowFreeCam;
 }
 
 bool watches()
@@ -371,7 +387,8 @@ modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     if (!player || !manager() || !gameLogic)
         return now;
     const int team = player->getTeam(), number = player->getSquadId();
-    world::IObject* const from = player->getIsAlive() && !player->getIsManDown() ? player->getVehicle() : 0;
+    now.flies = flew();
+    world::IObject* const from = player->getIsAlive() && !player->getIsManDown() ? player->getVehicle() : now.flies ? player->getFreeCamera() : 0;
     now.alive = player->getIsAlive() && !player->getIsManDown();
     if (from)
     {

@@ -22,6 +22,7 @@ void calls(int event, unsigned short object);    // of the HUD: somebody calls f
 bool watches();                                 // he is in the match and looks at it: not at the scores, a map or a page of the mod
 bool plays();                                   // he is in the match, in a squad, and looks at it: not at the scores, a map or a page of the mod
 bool roams();                                   // he is dead and looks around with the free camera
+bool flew();                                    // his key has opened the page out of the free camera: it brings him back there
 bool lies();                                    // he waits for a medic, and nothing else has the screen
 modernmenu::FieldScreen field(const spawning::Help& help);
 modernmenu::SquadMan man(world::IPlayer& player, const spawning::Help& help);           // how anybody of his side is, and where
