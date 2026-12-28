@@ -16,11 +16,15 @@
 #include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Scene/Object/PlayerManager.h"
+#include "../Objects/ObjectLayoutAccess.h"
 #include "../Objects/Fx/EffectBundle.h"
 #include "../Objects/Fx/EffectBundleTemplate.h"
+#include "../Objects/Game/EngineBase.h"
+#include "../Objects/GameLogicComp/ArmorGLComp.h"
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
+#include "../Objects/Weapons/GenericFireArm.h"
 
 #include <algorithm>
 #include <cmath>
@@ -50,6 +54,7 @@ std::unordered_map<const world::IObject*, Gun> s_guns;
 struct Known { Habits habits; unsigned version = 0; bool lasts = false; };
 std::unordered_map<const world::IObjectTemplate*, Known> s_known;       // which weapons have such lines at all is asked at each shot
 unsigned s_picture = 0;
+std::unordered_map<const world::IObject*, WeakPtr<world::IObject> > s_engines;      // of vehicles whose effects go by it
 int      s_anyLasts = -1;                       // does anything hang on weapons in this mod that plays while they are held? -1: not asked yet on this level
 
 // Its own lines, and what hangs on it: a weapon with accessories has a template of its own.
@@ -84,6 +89,18 @@ bool seenByHolder(const world::IObject& weapon)
 {
     const world::IPlayer* const here = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
     return here && here->hasFirstPersonView() && here->getVehicle() && world::getRootParent(here->getVehicle()) == world::getRootParent(&weapon);
+}
+
+world::IObject* engineIn(world::IObject& object)
+{
+    for (world::IObject* child = object.getChild(); child; child = child->getSibling())
+    {
+        if (child->getTemplate() && child->getTemplate()->getClassID() == world::CID_EngineTemplate)
+            return child;
+        if (world::IObject* const within = engineIn(*child))
+            return within;
+    }
+    return 0;
 }
 
 bool isBundle(const world::IObject* object)
@@ -204,9 +221,46 @@ void held()
 
 } // anonymous namespace
 
+float measured(const world::IObject& effect, EffectLines::Driver by)
+{
+    typedef world::object_detail::LayoutAccess L;
+    if (by == EffectLines::ByHeat || by == EffectLines::ByAmmo)
+    {
+        for (const world::IObject* over = effect.getParent(); over; over = over->getParent())
+        {
+            if (!over->getTemplate() || over->getTemplate()->getClassID() != world::CID_GenericFireArmTemplate)
+                continue;
+            if (by == EffectLines::ByHeat)
+            {
+                const std::unordered_map<const world::IObject*, Gun>::const_iterator gun = s_guns.find(over);
+                return gun == s_guns.end() ? 0.0f : (std::min)(gun->second.heat, 1.0f);
+            }
+            world::GenericFireArm* const weapon = const_cast<world::GenericFireArm*>(static_cast<const world::GenericFireArm*>(over));
+            const int holds = weapon->getMagSize();
+            return holds > 0 ? (std::min)((std::max)(static_cast<float>(weapon->getAmmoInMag(0)) / static_cast<float>(holds), 0.0f), 1.0f) : 0.0f;
+        }
+        return 0.0f;
+    }
+    world::IObject* const whole = world::getRootParent(const_cast<world::IObject*>(&effect));
+    if (!whole || whole == &effect)
+        return 0.0f;
+    if (by == EffectLines::ByDamage)
+    {
+        world::IArmorGLComp* const armour = static_cast<world::IArmorGLComp*>(L::armorComponent(whole));
+        return armour && armour->getMaxHitPoints() > 0.0f ? (std::min)((std::max)(1.0f - armour->getHitPoints() / armour->getMaxHitPoints(), 0.0f), 1.0f) : 0.0f;
+    }
+    WeakPtr<world::IObject>& known = s_engines[whole];
+    if (!known.get())
+        if (world::IObject* const found = engineIn(*whole)) known = found->getWeakPtr();
+    world::EngineBase* const engine = known.get() ? static_cast<world::EngineBase*>(known.get()) : 0;
+    return engine && engine->requested() ? (std::min)(0.25f + 0.75f * engine->getEngineIntensity(), 1.0f) : 0.0f;      // a quarter: it runs and does nothing
+}
+
 void fired(world::IObject& weapon)
 {
-    const Habits* const habits = habitsOf(weapon);
+    static const Habits s_plain;                // it plays nothing, but something asks how hot it is
+    const Habits* habits = habitsOf(weapon);
+    if (!habits && anyHeat()) habits = &s_plain;
     if (!habits)
         return;
     if (!s_guns.count(&weapon))
@@ -242,7 +296,8 @@ void moments(float seconds)
         Gun& gun = i->second;
         world::IObject* const weapon = gun.weapon.get();
         const Habits* const habits = weapon ? habitsOf(*weapon) : 0;
-        gun.heat -= habits ? seconds / (std::max)(habits->cools, 0.1f) : gun.heat;
+        const bool counts = habits || (weapon && anyHeat());
+        gun.heat -= counts ? seconds / (std::max)(habits ? habits->cools : 8.0f, 0.1f) : gun.heat;
         if (gun.hot && gun.heat < 0.25f)
         {
             for (std::size_t k = 0; habits && k < habits->moments.size() && k < gun.parts.size(); ++k)
@@ -250,13 +305,14 @@ void moments(float seconds)
             gun.hot = false;
         }
         gun.heat = (std::max)(gun.heat, 0.0f);
-        i = weapon && habits ? std::next(i) : s_guns.erase(i);      // its parts belong to the weapon, and go with it
+        i = weapon && counts ? std::next(i) : s_guns.erase(i);      // its parts belong to the weapon, and go with it
     }
 }
 
 void momentsGone()
 {
     s_guns.clear();
+    s_engines.clear();
     s_known.clear();
     s_anyLasts = -1;
 }

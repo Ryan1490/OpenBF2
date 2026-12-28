@@ -152,7 +152,7 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
     {
         (what == "beam" ? out.beam : out.fromRay) = value(words, 0, 0.0f);
         if (what == "beam") out.beamWidth = value(words, 1, 0.02f);
-        m_rays = true;
+        m_carried = true;
     }
     else if (what == "trail")
     {
@@ -194,12 +194,14 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
     else if (what == "drive")
     {
         static const char* const kDriven[] = { "count", "size", "opacity", "speed", "life" };
-        static const char* const kDrivers[] = { "speed", "height", "wind", "rain", "wet" };
+        static const char* const kDrivers[] = { "speed", "height", "wind", "rain", "wet", "engine", "heat", "damage", "ammo" };
         if (out.drives == EffectLines::kDrives) { complaint = "no more than 6 of these lines"; return false; }
-        const EffectLines::Drive drive = { static_cast<EffectLines::Driven>(among(words[0], kDriven, 5)), static_cast<EffectLines::Driver>(among(words[1], kDrivers, 5)),
+        const EffectLines::Drive drive = { static_cast<EffectLines::Driven>(among(words[0], kDriven, 5)), static_cast<EffectLines::Driver>(among(words[1], kDrivers, 9)),
                                            value(words, 2, 0.0f), value(words, 3, 1.0f), value(words, 4, 0.0f), value(words, 5, 1.0f) };
         if (!(drive.to > drive.from)) { complaint = "the second number is to be larger than the first"; return false; }
         out.drive[out.drives++] = drive;
+        m_carried = m_carried || drive.by >= EffectLines::ByEngine;
+        m_heat = m_heat || drive.by == EffectLines::ByHeat;
     }
     else if (what == "on")
     {
@@ -288,7 +290,7 @@ void Store::clear()
     m_habits.clear();
     m_marks.clear();
     m_tracers.clear();
-    m_rays = false;
+    m_carried = m_heat = false;
     m_everyBarrel = Habits();
     m_instead.clear();
     ++m_version;

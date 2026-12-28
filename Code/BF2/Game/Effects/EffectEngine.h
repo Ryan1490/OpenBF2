@@ -21,6 +21,7 @@ struct Tracer;
 struct Marked;
 const Tracer*           tracerOf(const std::string& round);         // the lines tracer. of it, 0: none; EffectStore.h
 const Marked*           markOf(const std::string& effect);          // fx.mark, 0: none
+bool                    anyHeat();                                  // some effect goes by the heat of the barrel that it hangs on
 
 #if !DEDICATED
 // For as long as this one is there, the renderer makes its sources so large.

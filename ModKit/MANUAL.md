@@ -150,7 +150,7 @@ Smoke, fire, sparks and dust take new lines, on the same templates as those of 2
 | `fx.groundColor 0.7` | Dust of the colour of the ground where it rises: one effect for all maps |
 | `fx.temperature 2700 1100` | The colour and the light of something so hot, in degrees |
 | `fx.when dry` | Only then something is born: `dry`, `wet`, `rain`, `snow`, `day`, `night`, `water`, `air` |
-| `fx.drive count speed 2 15 0 1` | So many by the speed: none at 2 m/s, all of them from 15 on. Also `size`, `opacity`, `speed`, `life`, by `height`, `wind`, `rain`, `wet` |
+| `fx.drive count speed 2 15 0 1` | So many by the speed: none at 2 m/s, all of them from 15 on. Also `size`, `opacity`, `speed`, `life`, by `height`, `wind`, `rain`, `wet`, and by what carries the effect: `engine`, `heat` of its barrel, `damage`, `ammo` in its magazine |
 | `fx.on hit e_dust 0.3` | Where one lands, another effect begins. Also `birth` and `death`. For the pieces of a `MeshParticleSystem` as well |
 | `fx.beam 300 0.05` | One picture, from the source to the first thing there: a laser, the light of a lamp, a wire |
 | `fx.fromRay 300` | They begin where such a line ends: the dot of the laser |

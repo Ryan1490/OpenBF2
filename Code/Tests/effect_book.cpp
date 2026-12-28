@@ -86,7 +86,10 @@ void stores()
     check(store.say("em_a", Sprite, "fx.burst", words("0 300"), complaint) && store.lines("em_a")->bursts == 1, "read once more, once");
 
     store.forget("em_a");
-    check(!store.anyRays() && store.say("em_a", Sprite, "fx.beam", words("300 0.05"), complaint) && store.anyRays() && store.lines("em_a")->beam == 300.0f && store.lines("em_a")->beamWidth == 0.05f, "a beam");
+    check(!store.anyCarried() && !store.anyHeat() && store.say("em_h", Sprite, "fx.drive", words("opacity heat 0.2 1 0 1"), complaint) && store.anyCarried() && store.anyHeat()
+          && store.lines("em_h")->drive[0].by == EffectLines::ByHeat, "by the heat of a barrel");
+    store.clear();
+    check(!store.anyCarried() && store.say("em_a", Sprite, "fx.beam", words("300 0.05"), complaint) && store.anyCarried() && store.lines("em_a")->beam == 300.0f && store.lines("em_a")->beamWidth == 0.05f, "a beam");
     check(store.say("em_b", Sprite, "fx.fromRay", words("300"), complaint) && store.lines("em_b")->fromRay == 300.0f, "where a beam ends");
     check(store.say("em_m", Mesh, "fx.trail", words("em_smoke"), complaint) && store.lines("em_m")->trail && std::string(store.lines("em_m")->trail) == "em_smoke"
           && store.say("em_m", Mesh, "fx.on", words("hit e_dust"), complaint) && !store.say("em_a", Sprite, "fx.trail", words("em_smoke"), complaint), "pieces that smoke");

@@ -60,9 +60,12 @@ ObjectTemplate.fx.on hit e_dust_small 0.3 10
 `fx.when <dry, wet, rain, snow, day, night, water, air> ...`: only while one of these is so, something is born. With more lines each of them has to be so. `fx.when dry` keeps dust down when it
 rains and as long as the ground is wet after it; `fx.when water` is for bubbles, `fx.when rain` for steam on a hot wreck. With `fx.fromGround` `water` and `air` say what lies under the source: spray over a lake and dust over a field.
 
-`fx.drive <count, size, opacity, speed, life> <speed, height, wind, rain, wet> <from> <to> <least> <most>`: times `least` when the second one is `from` or less, times `most` when it is `to` or more, and
+`fx.drive <count, size, opacity, speed, life> <speed, height, wind, rain, wet, engine, heat, damage, ammo> <from> <to> <least> <most>`: times `least` when the second one is `from` or less, times `most` when it is `to` or more, and
 in between in between. `fx.drive count speed 2 15 0 1` raises no dust behind a car that stands and all of it from 15 m/s on; `fx.drive opacity height 3 25 1 0` is the wash of a rotor that goes with its
 height. The speed is that of the source in m/s, the height its own over the ground or the water in metres, rain and wet go from 0 to 1. Six lines on a template.
+
+`engine`, `heat`, `damage` and `ammo` are of what the effect hangs on, 0 to 1 as well: how hard the engine of the vehicle works (0 when it is off, a quarter when it only runs), how hot the barrel of the
+weapon is (`fx.heat`), how much of its life the vehicle has lost, how full the magazine is. `fx.drive opacity engine 0.2 1 0.1 1` is an exhaust that goes with the throttle.
 
 `fx.on <birth, hit, death> <effect> [chance] [many]`: another `EffectBundle` begins where one is born, touches the ground or is gone; `many` a second at the most (12). Six lines on a template. A
 clod that lands raises its own dust.

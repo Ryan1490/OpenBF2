@@ -53,7 +53,8 @@ public:
     float              scale(const std::string& effect) const;      // fx.scale
     const Marked*      mark(const std::string& effect) const;                   // 0: it leaves none
     const Tracer*      tracer(const std::string& round) const;                  // 0: as it was in 2005
-    bool               anyRays() const { return m_rays; }                       // some sprite has fx.beam or fx.fromRay
+    bool               anyCarried() const { return m_carried; }                 // some sprite asks about what carries it: fx.beam, fx.fromRay, fx.drive by the game
+    bool               anyHeat() const { return m_heat; }                       // some sprite goes by the heat of a barrel
     // fx.play and fx.heat of a weapon; those of openbf2.effects.barrel for one that has none; 0: neither.
     const Habits*      habits(const std::string& weapon) const;
     void               everyBarrel(const std::string& effect, int shots, float cools);
@@ -71,7 +72,7 @@ private:
     std::map<std::string, Habits>      m_habits;
     std::map<std::string, Marked>      m_marks;
     std::map<std::string, Tracer>      m_tracers;
-    bool                               m_rays = false;
+    bool                               m_carried = false, m_heat = false;
     Habits                             m_everyBarrel;
     std::map<std::string, Other>       m_instead;
     unsigned                           m_version = 1;

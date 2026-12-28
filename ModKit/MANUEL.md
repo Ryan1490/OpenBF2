@@ -150,7 +150,7 @@ Fumée, feu, étincelles et poussière acceptent de nouvelles lignes, sur les m�
 | `fx.groundColor 0.7` | La poussière prend la couleur du sol où elle se lève : un seul effet pour toutes les cartes |
 | `fx.temperature 2700 1100` | La couleur et l'éclat d'un corps chaud, en degrés |
 | `fx.when dry` | Rien ne naît hors de ce moment : `dry` (sec), `wet` (sol mouillé), `rain` (pluie), `snow` (neige), `day`, `night`, `water` (sous l'eau), `air` |
-| `fx.drive count speed 2 15 0 1` | La quantité suit la vitesse : rien à 2 m/s, tout à partir de 15. Aussi `size`, `opacity`, `speed`, `life`, selon `height`, `wind`, `rain`, `wet` |
+| `fx.drive count speed 2 15 0 1` | La quantité suit la vitesse : rien à 2 m/s, tout à partir de 15. Aussi `size`, `opacity`, `speed`, `life`, selon `height`, `wind`, `rain`, `wet`, et selon ce qui porte l'effet : `engine` (régime), `heat` (canon), `damage` (dégâts), `ammo` (chargeur) |
 | `fx.on hit e_poussiere 0.3` | Là où l'une retombe, un autre effet commence. Aussi `birth` (naissance) et `death` (fin). Marche aussi sur les débris maillés |
 | `fx.beam 300 0.05` | Une seule image, de la source au premier obstacle : un laser, le faisceau d'une lampe, un câble |
 | `fx.fromRay 300` | Elles naissent là où un tel rayon s'arrête : le point du laser |

@@ -98,6 +98,12 @@ public:
             const std::unordered_map<const void*, WeakPtr<world::IObject> >::iterator its = s.carriers.find(ray.source);
             ray.free = freeWay(ray.from, ray.way, its != s.carriers.end() ? its->second.get() : 0);
         }
+        else if (id == kEffectDriveEvent)
+        {
+            EffectDriveAsk& ask = *static_cast<EffectDriveAsk*>(data);
+            const std::unordered_map<const void*, WeakPtr<world::IObject> >::iterator its = s.carriers.find(ask.source);
+            if (its != s.carriers.end() && its->second.get()) ask.is = measured(*its->second.get(), ask.by);
+        }
         else if (id == kEffectScaleEvent)
             static_cast<EffectScaleAsk*>(data)->scale = s.scale;
         else if (id == kEffectChainEvent && s.asked.size() < 256)
@@ -347,6 +353,7 @@ world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect, bool& me
 std::string script(const std::string& thing) { return store().script(thing); }
 const Habits* habits(const std::string& weapon) { return functions::on(functions::EffectsLines) ? store().habits(weapon) : 0; }
 const Tracer* tracerOf(const std::string& round) { return functions::on(functions::EffectsLines) ? store().tracer(round) : 0; }
+bool          anyHeat() { return functions::on(functions::EffectsLines) && store().anyHeat(); }
 const Marked* markOf(const std::string& effect) { return functions::on(functions::EffectsLines) ? store().mark(effect) : 0; }
 unsigned      habitsVersion() { return store().version() * 2u + (functions::on(functions::EffectsLines) ? 1u : 0u); }
 float       scaleOf(const std::string& effect) { return functions::on(functions::EffectsLines) ? store().scale(effect) : 1.0f; }
@@ -358,7 +365,7 @@ Large::~Large() { s.scale = m_before; }
 
 void carried(const void* source, world::IObject& by)
 {
-    if (!store().anyRays())
+    if (!store().anyCarried())
         return;
     if (s.carriers.size() > 4096)               // most of them are gone
         for (auto i = s.carriers.begin(); i != s.carriers.end(); ) i = i->second.get() ? std::next(i) : s.carriers.erase(i);

@@ -132,6 +132,12 @@ static void psmDrive(const EffectLines* lines, void* self)
             const Vec3 wind = manager->m_windEnabled && manager->m_windManager ? reinterpret_cast<world::WindManager*>(manager->m_windManager)->getWind(at) : Vec3{ 0.0f, 0.0f, 0.0f };
             is = std::sqrt(wind.x * wind.x + wind.y * wind.y + wind.z * wind.z);
         }
+        else if (drive.by >= EffectLines::ByEngine)
+        {
+            EffectDriveAsk ask = { self, drive.by, 0.0f };
+            ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kEffectDriveEvent, &ask, 0.0f);
+            is = ask.is;
+        }
         else
             is = drive.by == EffectLines::ByRain ? g_psmRain : g_psmWet;
         const float share = (std::min)((std::max)((is - drive.from) / (drive.to - drive.from), 0.0f), 1.0f);

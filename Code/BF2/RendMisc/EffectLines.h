@@ -12,6 +12,7 @@ const unsigned int kEffectLinesEvent = 49;              // EffectLinesAsk
 const unsigned int kEffectChainEvent = 50;              // EffectChain: another effect begins
 const unsigned int kEffectScaleEvent = 51;              // EffectScaleAsk: the renderer makes a source just now, and asks how large the effect is that it belongs to
 const unsigned int kEffectRayEvent = 52;                // EffectRay: how far one sees from there
+const unsigned int kEffectDriveEvent = 53;              // EffectDriveAsk: how what carries the source is
 
 struct EffectPoint { float at, value; };                // of a curve: 0 is birth and 1 the end
 
@@ -23,7 +24,7 @@ struct EffectLines
     enum State { Dry = 1, Wet = 2, Rain = 4, Snow = 8, Day = 16, Night = 32, Water = 64, Air = 128 };
 
     enum Driven { Count, Size, Opacity, Speed, Life };
-    enum Driver { BySpeed, ByHeight, ByWind, ByRain, ByWet };
+    enum Driver { BySpeed, ByHeight, ByWind, ByRain, ByWet, ByEngine, ByHeat, ByDamage, ByAmmo };   // from ByEngine on the game is asked: 0 to 1
 
     struct Burst { float at; int many; };
     struct Drive { Driven what; Driver by; float from, to, least, most; };          // times `least` at `from` and `most` at `to`
@@ -80,6 +81,13 @@ struct EffectLinesAsk
 };
 
 struct EffectScaleAsk { float scale = 1.0f; };
+
+struct EffectDriveAsk
+{
+    const void*         source;                         // the instance
+    EffectLines::Driver by;
+    float               is;                             // comes back; 0 when what carries it has nothing of the kind
+};
 
 struct EffectRay
 {
