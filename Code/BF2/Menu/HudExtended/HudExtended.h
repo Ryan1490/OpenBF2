@@ -28,7 +28,7 @@ bool killsAsText();                                              // who has kill
 bool counting();                                                 // that is asked for
 double stopwatch();                                              // seconds
 bool ontoScreens();                                              // what is painted now goes onto a texture in the world
-bool plainGlass();                                               // the engine's own effects are not there: a part paints its sheet of glass itself, as a plain one
+bool plainGlass(const Part& of);                                 // the engine's own effects are not there: a part paints its sheet of glass itself, as a plain one
 void paintScreens(meme::System* system);                         // the parts that are shown there; after the HUD
 std::string recordsFolder();                                     // Documents/Battlefield 2/HudRecords, made if it is not there (HudThings.cpp)
 
