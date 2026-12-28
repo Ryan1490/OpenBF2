@@ -3526,6 +3526,18 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Game/Python/py/Objects.cpp`
 
+### A seat that lacks an instruction
+
+- **Retail:** A bot carries out his plan with the instructions that the AI files of the mod give the kind of seat he is in (`aiSettings.activateDefaultInterpreter`,
+  `addInterpreterEntry`). `BAPInterpreter::execute` ends the process when one is missing. The files of Battlefield 2 give jeeps, landing craft
+  and parachutes what it takes to aim a plain weapon (`BAPSTAimingWrapper`), but not a guided one (`BAPSTLookAtWrapper`): a bot who aims an
+  anti-tank missile from there ends the server. Seen in Operation Blue Pearl and Wake Island with 64 players, in the front seat of the rubber boat.
+- **OpenBF2:** Where a bot may aim a plain weapon he may aim a guided one. Any other instruction that a seat lacks ends his plan, as the code after the
+  message has it, and he makes another one. `AutoController.log`: `aims a guided weapon from`, `cannot interpret instruction`.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIPlanInterpreter/BAPInterpreter.cpp`
+
 ### A bot may change sides while he lives
 
 - **Retail:** `player.setTeam()` in Python on a living bot gives his body to the other side, but the bot keeps the number of its old record.
