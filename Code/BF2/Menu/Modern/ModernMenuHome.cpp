@@ -459,6 +459,7 @@ void Home::opened(Page page)
     if (m_page == Page::Command && page != Page::Command)
         m_command.leaves();
     m_page = page;
+    m_card.loaded();
     m_turns = false;
     m_roundTold = m_roundWasOver = m_roundSent = false;
     m_roundSince = Rml::GetSystemInterface()->GetElapsedTime();

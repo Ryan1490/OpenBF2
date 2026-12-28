@@ -200,6 +200,7 @@ void Card::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("frames", &ShownRing::frames);
         one.RegisterMember("rate", &ShownRing::rate);
         one.RegisterMember("hole", &ShownRing::hole);
+        one.RegisterMember("atonce", &ShownRing::atonce);
         one.RegisterMember("limit", &ShownRing::limit);
         one.RegisterMember("jam", &ShownRing::jam);
         one.RegisterMember("foe", &ShownRing::foe);
@@ -230,6 +231,7 @@ void Card::bind(Rml::DataModelConstructor& model)
     model.Bind("cardLinksLit", &m_linksLit);
     model.Bind("cardSnow", &m_snow);
     model.Bind("cardSnows", &m_snows);
+    model.Bind("cardSnowAtOnce", &m_snowAtOnce);
     model.Bind("cardAiming", &m_aiming);
     model.Bind("aimLeft", &m_aimLeft);
     model.Bind("aimTop", &m_aimTop);
@@ -1434,6 +1436,8 @@ void Card::showPeople()
         moveAll();                              // a mark of the page may stand for another one from now on
 }
 
+static const double kJustLoaded = 0.5;       // seconds
+
 void Card::begins()
 {
     m_most = 0;
@@ -1960,11 +1964,19 @@ void Card::placing(bool on)
     m_model.DirtyVariable("cardPlacing");
 }
 
+void Card::loaded()
+{
+    m_loadedAt = m_clock;
+    m_hidden.clear();
+}
+
 void Card::jammed(bool on)
 {
     if (on == m_jammed)
         return;
     m_jammed = on;
+    if (on)
+        put(m_snowAtOnce, m_clock - m_loadedAt < kJustLoaded, "cardSnowAtOnce");
     m_clearFor = 0.0;
     m_snows = true;
     m_model.DirtyVariable("cardJammed");
@@ -2028,7 +2040,12 @@ void Card::rings(const std::vector<CardRing>& rings)
                 // him there is a hole, whatever it looks like; what his own side jams hides nothing from him, and what keeps missiles away hides nothing from anybody.
                 static const char* const kHide[] = { "lost", "snow", "glitch", "dead" };
                 one.hole = one.foe && (ring.what == "blind" || ring.what == "both");
+                if (one.hole && m_clock - m_loadedAt < kJustLoaded)
+                    m_hidden.insert(ring.key);
+                one.atonce = one.hole && m_hidden.count(ring.key) != 0;
                 std::string look = !ring.look.empty() ? ring.look : one.foe ? contents().word("map.jammer.enemy") : one.jam ? contents().word("map.jammer.own") : contents().word("map.drone");
+                if (one.hole && look == "snow")         // what the files of before 29 December 2026 say of it
+                    look = "lost";
                 if (!one.hole && !one.drone && std::any_of(std::begin(kHide), std::end(kHide), [&look](const char* word) { return look == word; }))
                     look = "beam";
                 one.look = look == "rings" || (one.drone && look == "beam" && ring.colour.empty()) ? std::string() : look;
@@ -2117,7 +2134,7 @@ void Card::rings(const std::vector<CardRing>& rings)
     bool same = now.size() == m_rings.size();
     for (std::size_t i = 0; same && i < now.size(); ++i)
         same = now[i].wide == m_rings[i].wide && now[i].label == m_rings[i].label && now[i].tone == m_rings[i].tone && now[i].gone == m_rings[i].gone
-            && now[i].look == m_rings[i].look && now[i].tint == m_rings[i].tint && now[i].uv == m_rings[i].uv && now[i].sign == m_rings[i].sign && now[i].hole == m_rings[i].hole
+            && now[i].look == m_rings[i].look && now[i].tint == m_rings[i].tint && now[i].uv == m_rings[i].uv && now[i].sign == m_rings[i].sign && now[i].hole == m_rings[i].hole && now[i].atonce == m_rings[i].atonce
             && now[i].cone == m_rings[i].cone && now[i].pulse == m_rings[i].pulse && now[i].steady == m_rings[i].steady && now[i].swept == m_rings[i].swept;
     if (same)
         return;
