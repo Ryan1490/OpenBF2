@@ -203,6 +203,7 @@ public:
     bool onOwnPage() const { return !shown && m_page >= static_cast<int>(modernmenu::Page::Home); }
     bool comesIn() const { return m_page == static_cast<int>(modernmenu::Page::Spawn) || m_page == static_cast<int>(modernmenu::Page::Squad)
                                         || m_page == static_cast<int>(modernmenu::Page::Arsenal) || m_page == static_cast<int>(modernmenu::Page::Command); }
+    bool fades() const { return m_fade > 0.0f; }
     bool leavesConsole() const { return spawns && !shown && !paused && !waited && !(m_ui && m_ui->writes()); }
 
     // The page that has the screen in this frame, or -1.
@@ -211,6 +212,8 @@ public:
         using modernmenu::Page;
         if (modern::pageLeaves())
             return static_cast<int>(Page::Leaving);         // from the pause page on, over the game and the menu that opens for it
+        if (modern::levelChanges())
+            return static_cast<int>(Page::Loading);
         if (shown)
             return static_cast<int>(Page::Settings);
         if (frame.world && modern::pageWaits())
@@ -330,7 +333,7 @@ public:
         m_page = -1;
         // Another page, or the game, takes the place of a page: that one once more, and this picture fades out over what comes.
         // A load that is on its way already gets its page at once: its next picture may be long in coming.
-        if (moves && m_ui && before >= 0 && page != before && (!loading || frame.world || modern::pageBegins()))
+        if (moves && m_ui && before >= 0 && page != before && (!loading || frame.world || modern::pageBegins() || modern::levelChanges()))
         {
             ground(frame, before);
             const bool again = m_ui->drawAgain(frame.device, frame.width, frame.height);
@@ -1229,7 +1232,7 @@ private:
             else if (paused)
                 closePause();
             else if (!m_ui->back() && comesIn())
-                spawning::lookedIn() ? spawning::dismiss() : squading::flew() ? spawning::roam() : openPause();      // out of the match he has only looked in: back to it
+                openPause();                    // from every page, as from the game itself; its own key, its cross and Enter lead back into the match
             return true;
         }
         if (key == VK_RETURN && repeated)
@@ -1427,6 +1430,7 @@ void* arrow(void* original)
 }
 
 bool replacesMenu() { return overlay().replacesMenu(); }
+bool pageFades() { return overlay().started && overlay().fades(); }
 bool loadsLevel() { return overlay().loadsLevel(); }
 void readLoadingInput() { overlay().readLoadingInput(); }
 bool loadingInUse() { return overlay().loadingInUse(); }

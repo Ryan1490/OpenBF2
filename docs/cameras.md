@@ -23,7 +23,7 @@ How loud is up to him: the slider beside the picture, the wheel over it, a press
 
 `Game/Kits/SpawnViews` (`eyes`, tested by `Code/Tests/spawn_views.cpp`) says where it is, `SpawnCamera` moves it. What a server sends has not changed: what is around that mate, and only while the player waits.
 
-A squad leader has the men of his squad while he fights as well: *His eyes* on the page of the squad. Everybody else sees through them only while he waits to come back.
+A squad leader has the men of his squad while he fights as well: *His eyes* on the page of the squad. Everybody else sees through them only while he waits to come back, or while he fights as well with `openbf2.squads.cameras 2`.
 
 ## In the hands of the commander
 

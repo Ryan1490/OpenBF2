@@ -22,6 +22,10 @@ struct Help                                     // of ModernMenuGame.cpp
 // HudChat: a line that it is about to show, with the name of who says it. The HUD is not drawn while the page is there. `player` 0: the game.
 void heard(const std::wstring& text, world::IPlayer* player, bool squad);
 void asked(const std::wstring& text);           // likewise: a question to him, then a line that says which keys answer it
+void fell(world::IPlayer* killer, world::IPlayer& victim, const std::string& weapon, const std::string& picture);     // likewise: weapon, a key of the game's words
+void radioed(const std::wstring& text, world::IPlayer* player);
+void told(const std::string& text, int tone);   // likewise what the pages themselves tell him: 1 of his side, 2 bad news
+std::vector<modernmenu::FeedLine> feed(const Help& help);            // what of it is not old yet
 
 // Asked once for each picture of the game: whether the page has the screen. `wanted`: the player has chosen ours. `scores`: he holds the key
 // of the scores, which are the HUD's; the page is back when he lets go of it.

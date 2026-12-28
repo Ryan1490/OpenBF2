@@ -298,6 +298,8 @@ sound.music.unit | %%
 sound.voices.unit | %%
 sound.camera | Caméra d'un coéquipier | Ce que l'on entend en regardant à travers la caméra d'un autre. Le même curseur est à côté de l'image.
 sound.camera.unit | # %
+sound.wait | Combats pendant l'attente | Ce qui reste du bruit des combats quand vous êtes mort et choisissez où revenir. 0 : silence.
+sound.wait.unit | # %
 sound.spotted.unit | # %
 sound.spottedRepeat.unit | # %
 sound.voipReceive.unit | %%
@@ -613,11 +615,12 @@ dial.kind | Type
 dial.mode | Recherche
 sum.shells | # obus
 sum.places | # places
-dial.path | Au bout du trajet
+dial.path | Parcours
 notch.still | fixe
-notch.once | rester
-notch.back | revenir
-notch.loop | en boucle
+notch.once | aller
+notch.back | aller-retour
+notch.loop | boucle
+dial.pace | Vitesse du balayage
 dial.own | d'origine
 notch.mode.sweep | tournante
 notch.mode.cone | cône
@@ -699,10 +702,19 @@ command.reach.notIn | Pas encore sur le terrain : caisse et véhicule seulement,
 command.reach.soon | coupé dans # s
 command.press | Cliquez l'endroit sur la carte. Clic droit : annuler.
 command.pressWheel | Cliquez l'endroit. Molette : le rayon ; Ctrl et molette : la carte. Clic droit : annuler.
-command.pressWay | Dessinez son trajet en gardant le clic, ou cliquez étape par étape. Molette : le rayon ; Ctrl et molette : la carte.
-command.pressWayOn | #. Entrée, ou un clic sur la dernière étape : il part. Clic droit : l'enlever.
-command.whereWay | cliquez un lieu, ou glissez un trajet
-command.whereAll | clic : ici ; glisser : trajet ; clic sur une escouade : la suivre
+command.pressWay | Cliquez chaque étape du parcours, ou dessinez-le en gardant le clic. Molette : le rayon ; Ctrl et molette : la carte.
+command.pressWayOn | #. Entrée, le bouton Envoyer, ou un clic sur la dernière étape : il part. Clic droit : enlever l'étape.
+command.whereWay | cliquez les étapes du parcours
+command.whereAll | cliquez les étapes, ou une escouade à suivre
+command.waySteps | Parcours : # étapes
+command.waySteps1 | Parcours : # étape
+command.wayBack | Enlever la dernière
+command.wayNone | Tout effacer
+command.wayGo | Envoyer
+command.goesWith | Suivre #
+command.spottedMan | Soldat signalé
+command.spottedRide | Véhicule signalé
+mark.whatever | Ce qui est là
 command.wayEnds | il s'arrête là : #
 command.pressTurn | Tournez le cône vers ce qu'il doit voir, puis cliquez. Clic droit : annuler.
 command.pressScan | Cliquez encore sur le balayage pour le lancer. Clic droit : annuler.
@@ -719,6 +731,8 @@ command.job.destroy | Détruit : #
 command.job.repair | Répare : #
 command.job.transport | Transporte vers #
 command.job.follow | Suit #
+command.asked | attend sa réponse
+command.agreed | accepté
 command.progress.2 | Fait
 command.progress.3 | Abandonné
 command.progress.4 | Refusé
@@ -829,6 +843,9 @@ radio.because.damaged | Abîmé : #1.
 radio.because.charge | Une charge sur : #1.
 radio.told.other | #1
 radio.told.done | Fait : #1.
+radio.told.taken | Bien reçu. #1
+radio.told.yes | Bien reçu.
+radio.told.no | Refuse l'ordre.
 radio.told.abandoned | Abandonne. #1
 radio.told.refused | Refuse. #1
 radio.refused | Refusé
@@ -1206,6 +1223,10 @@ menu.cancel | Annuler
 menu.newProfile | Nouveau profil
 menu.otherProfile | Changer de profil
 menu.original | Menu d'origine
+menu.mods | Changer de mod
+menu.modNow | EN COURS
+menu.modStart | Relancer avec ce mod
+menu.modsAbout | Le jeu se ferme, puis revient avec le mod choisi et le même profil. Un mod qui ne déclare pas nos pages garde son menu d'origine : on y change de mod sous « Communauté ».
 menu.quit | Quitter le jeu
 menu.resume | Reprendre
 menu.leave | Quitter la partie
@@ -1601,6 +1622,8 @@ who.squad | Escouade
 who.empty | Vide
 who.leader | Chef d'escouade
 who.down | À terre
+who.destroyed | Détruit
+who.commander | Commandant
 card.names | Noms des drapeaux | À côté de chaque drapeau, là où ils ne couvrent rien.
 card.inset | Vignette | La carte entière dans un coin, quand la fiche n'en montre qu'une partie.
 card.delays | Délais de retour | Dans la liste des véhicules : le temps avant le suivant.
@@ -1889,6 +1912,9 @@ ui.backToStyle | Celle du style
 card.air | Drones et brouilleurs | Ceux de votre camp, avec le temps qu'il leur reste, et les parachutages.
 card.air=1 | Oui
 card.air=0 | Non
+card.feed | Fil des combats | Qui a abattu qui, et les messages radio, dans un coin de la carte.
+card.feed=1 | Oui
+card.feed=0 | Non
 card.ways | Trajets des drones | Le chemin que le commandant a dessiné, tant qu'ils volent.
 card.ways=1 | Oui
 card.ways=0 | Non
@@ -1931,14 +1957,18 @@ spawn.where | Choisir un point d'apparition
 spawn.keep | Garder pour la prochaine fois
 spawn.next | Vous êtes dans la partie : ces choix comptent à la prochaine apparition.
 spawn.change | Un autre clic permet encore de changer quelque chose.
-spawn.kept | L'équipement est retenu pour cette classe.
+spawn.lost | Point perdu : #. Choisissez-en un autre.
+spawn.fixed | Points fixes
+spawn.leaders | Chef d'escouade
+spawn.vehicles | Véhicules
+spawn.landings | Parachutage
 spawn.youAre | VOTRE CAMP
 spawn.man | 1 soldat
 spawn.men | soldats
 spawn.sureSide | Vous allez mourir. Cliquez encore
 spawn.refusedSide | Refusé : camps à garder égaux
 spawn.vehicle | Véhicule (#)
-spawn.landing | Parachutage · places : #1 · #2
+spawn.landing | Places : #1 · #2
 spawn.end | Abandonner
 spawn.die | Suicide
 spawn.sureEnd | Confirmer ?
@@ -2067,6 +2097,7 @@ squad.alone | Vous êtes seul dans l'escouade.
 squad.blind | L'antenne de votre camp est détruite ou prise : pas d'image de vos équipiers.
 squad.nineHint | Il y a déjà neuf escouades. Rejoignez-en une menée par un bot, puis prenez sa tête.
 squad.noneHint | Une escouade donne des ordres et un point d'apparition sur son chef.
+squad.askedFor | demandé, # s
 squad.eyesLater | Vous verrez par ses yeux quand vous serez mort.
 squad.says.1 | Vous parlez à l'escouade
 squad.says.2 | Vous parlez au commandant
@@ -2132,6 +2163,7 @@ rule.byDefault | par défaut :
 leave.menu | Retour au menu principal
 leave.quit | Fermeture du jeu
 leave.lost | Partie terminée
+leave.next | Carte suivante
 
 page.arrange | Page derrière ces options | Déplacer, agrandir ou masquer ce qui est derrière ces options. Touche F8 sur la page elle-même.
 page.arrange= | Disposer

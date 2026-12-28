@@ -23,6 +23,7 @@
 #include "../Scene/Object/PlayerManager.h"
 #include "../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../Sound/BfSound.h"
+#include "Modern/ModernMenuSpawning.h"           // [CHOSEN, not recovered] docs/kits.md
 #include <cstring>
 #include <utility>
 
@@ -65,6 +66,9 @@ static bool killToHud(world::IPlayer* killer, world::IPlayer& victim, const std:
             ofVehicle = !picture.empty();
         }
     extended::killTold(killer, victim, weaponName, picture, ofVehicle);
+#if defined(_WIN32)
+    modern::spawning::fell(killer, victim, weaponName, picture);        // our pages cover the list of the HUD
+#endif
     return extended::killsAsText();
 }
 

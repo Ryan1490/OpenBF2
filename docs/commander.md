@@ -40,10 +40,15 @@ defend, for twenty seconds. Four can wait for each squad; the map has them as fu
 `BattlePlan.h`, tested), so they go on while he is dead, and each arrives as an order of the commander that bots, the leaders of the original game and everybody else know. A line of the mod, `openbf2.command.plans`,
 turns it on; without it Shift does nothing.
 
+### What he has in his hand is his
+
+While he sets an asset or aims with it his page says so to the server (`here <asset>`, every five seconds, and forgotten after twelve), and the bots that fill in for him leave that one alone: neither they nor the request
+of a squad take it out of his hand (`command::CommandDesk::holds`).
+
 ### One press for what flies
 
-With a drone or a jammer in the hand a press on the map is a place, a press on a squad goes along with it, and drawing with the button held is its way: it sets out when the button is let go. What it does at the end of
-its way is the dial `path`; nothing else has to be set before. `command.quiet` of `contents.con` lists dials, or notches as `effect/decoys`, that the page does not offer; bots and server know them all the same.
+With a drone or a jammer in the hand a press on the map is a place, and a press on a squad goes along with it: the circle holds on to the squad below the pointer and says so before he presses. With the dial `path` on
+anything but `still` the presses are the places of its way, and nothing leaves by itself; without it a pull moves the map, as always. `command.quiet` of `contents.con` lists dials, or notches as `effect/decoys`, that the page does not offer; bots and server know them all the same.
 
 ## For everybody else
 
@@ -59,6 +64,11 @@ of other squads are is for the commander alone.
 | `command.key.attack` to `command.key.vehicle` | a letter, a digit or a key F | What this key does on his page. Without one: the first of `command.<deed>.keys` that he neither talks nor walks with |
 
 The tab is there with `openbf2.pages.command`, [a line of the mod](mod-functions.md); without it the key opens the screen of the mod.
+
+### How many vehicles fall
+
+With several of them set (`count`) as many fall as a side may still have: `gameLogic.setNumDropVehiclesForTeam`, two at once in the original game, and those that have fallen before count.
+The line of the asset says how many are left, and a number that is too large for that is pale.
 
 ### His keys
 
@@ -88,9 +98,12 @@ the other pages have the same three levels for their own ones, `card.*`. Close b
 What can be set of an asset is folded up below it: an arrow at the end of its line opens it, one at a time, and without arming it, so it can be set while it is not ready yet. Folded up, the line of the asset that he
 has in his hand says it in a few words. The rest of the list stays as short as it was.
 
-For a drone or a jammer the dial *Way* has more than one place: he draws the way with the button held down, and it leaves when he lets go; or he clicks it place by place, takes the last one back with the right
-button and sends it with Enter or with another click on the last place. Green is what it has the time for, dots what it never comes to, and at the end stands how long it takes. Around the corners the way is a curve,
-and that is what it flies (`route::legs`). While it is in the air what is still ahead of it stays on the map: *Ways* in the list of the map, `chief.ways` for the commander, 1 as delivered. On the maps of the pages
+For a drone or a jammer the dial *Way* has more than one place: he clicks it place by place, or draws a part of it with the button held down, takes the last one back with the right button and sends it with the button
+*Send* below the map, with Enter or with another click on the last place. Each place has its number. Green is what it has the time for, dots what it never comes to, and at the end stands how long it takes. Around
+the corners the way is a curve, and that is what it flies (`route::legs`).
+
+A cone takes two clicks: where it looks from, and which way. Its beam swings from one edge to the other on the map (`Card::drawBeam`), by the clock of the server, so whoever it finds appears when it is there; the wave
+of a pulse does likewise. While it is in the air what is still ahead of it stays on the map: *Ways* in the list of the map, `chief.ways` for the commander, 1 as delivered. On the maps of the pages
 *Deploy* and *Squad* everybody has the drones, the jammers and the drops of his side (`card.air`, 1), and their ways if he wants to (`card.ways`, 0).
 
 A way, an arrow of the plan and the line to what a squad is on are drawn by one element, `<way>` in `ModernMenuArc.cpp`: they come out of nothing, widen, end in a slender head, and lie on a soft shadow.

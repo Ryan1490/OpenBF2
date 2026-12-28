@@ -16,6 +16,10 @@ world::IObject* aboard();                   // the vehicle that the camera is on
 float           dull();                     // how much of a sound such a microphone loses as if something stood before it, 0 to 1
 void            level(ISoundEngine& engine);        // by BfSound, for every frame, before what is heard is placed
 
+// He is dead and chooses where he comes in: the battle goes on where his camera is left, and is only heard from afar then. Told with every picture.
+void waits(bool on);
+int  waitVolume();                              // openbf2.audio.waitVolume, 0 to 100: how much of it is left
+void setWaitVolume(int percent);
 // openbf2.audio.cameraVolume, 0 to 100: beside the picture there is a slider for it.
 int  volume();
 void setVolume(int percent);

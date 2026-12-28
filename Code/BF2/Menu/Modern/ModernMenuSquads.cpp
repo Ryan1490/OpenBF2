@@ -399,6 +399,7 @@ modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     now.commands = player->getIsCommander();
     now.squadless = !number && !now.commands;
     now.views = kits::squadView();
+    now.viewsAlive = kits::squadViewAlive();
     now.blind = now.views && !command::state().cameras;
     now.voices = !gameLogic->isServer() && serverInfo && serverInfo->m_block.voipEnabled;
 
@@ -458,6 +459,21 @@ modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     now.fromLeader = dutyOf(own->getSquadOrders(), from, card.get());
     now.fromCommander = dutyOf(own->getCommanderOrders(), from, card.get());
     now.fromCommander.asks = now.leads && now.fromCommander.kind != 0;
+    static double s_since[4] = { -1.0, -1.0, -1.0, -1.0 };
+    static const char* const kAsked[4] = { "artillery", "drone", "vehicle", "crate" };
+    for (int type = 0; type < 4; ++type)
+    {
+        const SquadOrder* const order = own->getIsAccepted(static_cast<SquadOrderType>(type), static_cast<OrderType>(2)) ? own->getRequest(static_cast<SquadOrderType>(type)) : 0;
+        s_since[type] = !order ? -1.0 : s_since[type] < 0.0 || s_since[type] > seconds() ? seconds() : s_since[type];
+        if (!order)
+            continue;
+        modernmenu::SquadAsk one;
+        one.name = kAsked[type];
+        one.x = order->points[0].x;
+        one.z = order->points[0].z;
+        one.seconds = static_cast<int>(seconds() - s_since[type]);
+        now.asks.push_back(one);
+    }
     const command::State& told = command::state();
     static const std::pair<command::Job, int> kOrders[] = { { command::JobMove, 4 }, { command::JobTake, 5 }, { command::JobHold, 6 }, { command::JobRepair, 7 }, { command::JobDestroy, 8 } };
     for (const command::SquadState& state : told.squads)

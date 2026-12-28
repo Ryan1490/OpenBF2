@@ -158,10 +158,11 @@ bool BF2HudManager::update(float delta, world::IPlayer* player, Vec3 direction)
                         countDown = groupTeam != player->getTeam();
                     }
                 }
-                if (countDown) m_field2a8 -= delta;
+                // [CHOSEN, not recovered] docs/controls.md, "The free camera". Whoever flies about waits for no place: once his last one was lost this opened the spawn screen.
+                if (countDown && !ownSpawnPage().roams) m_field2a8 -= delta;
             }
             // Retail deliberately repeats this virtual query.
-            if (getMode() == 0 && getMode() != 1 && (!m_field24a || m_field2a8 <= 0.0f)) {
+            if (getMode() == 0 && getMode() != 1 && !ownSpawnPage().roams && (!m_field24a || m_field2a8 <= 0.0f)) {
                 m_field2a8 = m_field2ac;
                 setMode(1, true);
                 gameLogic->selectSpawnGroup(player, 0);

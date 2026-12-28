@@ -30,6 +30,10 @@ namespace camerasound {
 namespace {
 
 int   s_volume = 70;
+int   s_waitVolume = 15;
+bool  s_waits = false;                      // he is dead, and before the page that asks where he comes in
+float s_wait = 0.0f;                        // how far that has gone: it grows quiet in a moment, and comes back as he is in
+double s_waitAt = 0.0;
 float s_level = -1.0f;                      // as it was told to the engine last; -1: the ear is his own
 int   s_told = 70;                          // the volume that FrameTime.log knows of
 bool  s_away = false;                       // the ear is on a camera
@@ -75,7 +79,7 @@ world::IObject* aboard()
 float dull()
 {
     if (!ear())
-        return 0.0f;
+        return 0.45f * s_wait;
     static const int s_look = graphics::settingNamed("camera.look");
     const std::string look = graphics::value(s_look);
     return look == "none" ? 0.0f : look == "low" ? 0.25f : 0.5f;
@@ -88,7 +92,12 @@ void level(ISoundEngine& engine)
 {
     const bool away = ear() != 0;
     tell(away);
-    const float wanted = away ? 0.01f * s_volume * soundmix::throughTorn(command::torn(command::state()), g_system->getExactTime()) : -1.0f;
+    const double time = g_system->getExactTime();
+    const float step = static_cast<float>((std::max)(0.0, (std::min)(0.1, time - s_waitAt)));
+    s_waitAt = time;
+    s_wait = (std::max)(0.0f, (std::min)(1.0f, s_wait + (s_waits && !away ? step / 1.2f : -step / 0.5f)));
+    const float still = 1.0f - s_wait * s_wait * (3.0f - 2.0f * s_wait) * (1.0f - 0.01f * s_waitVolume);
+    const float wanted = away ? 0.01f * s_volume * soundmix::throughTorn(command::torn(command::state()), time) : s_wait > 0.0f ? still : -1.0f;
     if (!away && wanted == s_level)
         return;
     if (s_told != s_volume)
@@ -97,6 +106,10 @@ void level(ISoundEngine& engine)
     s_level = wanted;
     engine.setProperty("camera-level", wanted);
 }
+
+void waits(bool on) { s_waits = on; }
+int  waitVolume() { return s_waitVolume; }
+void setWaitVolume(int percent) { s_waitVolume = (std::max)(0, (std::min)(100, percent)); }
 
 int  volume() { return s_volume; }
 void setVolume(int percent) { s_volume = (std::max)(0, (std::min)(100, percent)); }

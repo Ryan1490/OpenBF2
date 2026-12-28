@@ -79,6 +79,17 @@ struct MapSeen
     bool      looks;                    // the mark turns with him
 };
 
+// Likewise: what can be destroyed on this level and is worth it, a bridge for everybody, the guns, the dish and the trailer for their own side.
+struct MapLandmark
+{
+    std::string name, icon;             // icon: a file of the mod, as it is now
+    int         post;                   // RemoteControlledObjectTemplate::getRcType(), 0: it is none of those
+    hfe::Vec3   at;
+    float       heading;                // degrees from north, clockwise
+    bool        destroyed;
+    hfe::world::IObject* object;
+};
+
 // Likewise: what falls out of the sky on his side, where the map shows it.
 struct MapFall
 {
@@ -120,6 +131,7 @@ class Bf2MenuMapNode : public Bf2TransformNode, public hfe::IEventListener {
 public:
     void seen(std::vector<MapSeen>& all);         // [CHOSEN, not recovered] by its own measure, for a page of ours that covers this map
     void falls(std::vector<MapFall>& all) const;
+    static void landmarks(std::vector<MapLandmark>& all);
     bool beamTurn(float& degrees) const;        // [CHOSEN, not recovered] likewise, of whatever else has one here
     bool droneTurn(float& degrees) const;       // [CHOSEN, not recovered] where the beam of the drone points on this map, clockwise from north
     bool scanLine(float& x) const;               // metres from the middle of the level, while the line of the scan goes over it  // [CHOSEN, not recovered] likewise

@@ -19,6 +19,9 @@ bool writes();                                  // the line is open: every key i
 void typed(int key);                            // a virtual key: enter, escape, backspace, the arrows
 void character(wchar_t letter);
 void closes();
+void answered(int squad, bool yes);             // its leader, to the commander: he takes the order, or he does not
+void sent(int squad);                           // the commander has just given it one
+bool agreed(int squad);                         // its leader has taken the last one
 
 modernmenu::FieldRadio shown();
 std::vector<modernmenu::FieldMessage> log();    // what he has been told in this match, the last one at the end

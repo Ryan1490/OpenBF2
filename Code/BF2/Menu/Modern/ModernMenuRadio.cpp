@@ -68,6 +68,9 @@ struct State
     unsigned int heard = 0;
     std::map<int, int> progress;                // of the squads, and of the bots beyond a thousand
     std::set<int> landings;                     // that he has been told of
+    std::map<int, double> asked;                // the squads that he has just given an order, and when
+    std::map<int, std::pair<int, std::string>> jobs;    // what their bots are at
+    std::set<int> agreed;
     int          team = 0;
     bool         shown = false, all = false;
     std::vector<std::pair<double, orders::Message>> told;
@@ -343,6 +346,30 @@ void tell(const std::string& key, const std::string& icon, const std::string& to
     s.told.push_back(std::make_pair(now(), one));
     if (s.told.size() > 40)
         s.told.erase(s.told.begin());
+    spawning::told(who.empty() ? what : who + (what.empty() ? "" : ": " + what), tone == "danger" ? 2 : 1);     // the pages cover the list of the match
+}
+
+std::string dutyCalled(const modernmenu::SquadDuty& duty)
+{
+    return says("squad.order." + std::to_string(duty.kind)) + (duty.place.empty() ? std::string() : " " + duty.place);
+}
+
+// Of a squad of bots: they answer nobody, and what they are at tells whether they have taken it.
+void taken(world::IPlayer& player, const command::SquadState& one, const modernmenu::MapCard* card)
+{
+    const std::pair<int, std::string> job(one.job, one.target);
+    const auto was = s.jobs.find(one.squad);
+    const auto asked = s.asked.find(one.squad);
+    const bool other = was == s.jobs.end() || was->second != job;
+    s.jobs[one.squad] = job;
+    if (asked == s.asked.end() || one.job == command::JobNone || one.progress > command::ProgressEngaged || (!other && now() - asked->second < 2.0))
+        return;
+    std::string does = says(std::string("command.job.") + command::jobName(one.job));
+    const std::size_t at = does.find('#');
+    if (at != std::string::npos)
+        does.replace(at, 1, ordering::placeCalled(one.target, card));
+    s.asked.erase(asked);
+    tell("squad " + std::to_string(one.squad), "hold", "good", nameOf(player.getTeam(), one.squad), says("radio.told.taken", { does }));
 }
 
 // What has come in since the last time: what was refused to him, and what became of an order.
@@ -367,6 +394,9 @@ void reports(world::IPlayer& player, const modernmenu::MapCard* card)
         s.progress[number] = progress;
         return !first && was != before.end() && was->second != progress;
     };
+    if (player.getIsCommander() && !first)
+        for (const command::SquadState& one : told.squads)
+            taken(player, one, card);
     for (const command::SquadState& one : told.squads)
         if (turned(one.squad, one.progress) && player.getIsCommander() && one.job != command::JobNone && one.progress >= command::ProgressDone)
             tell("squad " + std::to_string(one.squad), one.progress == command::ProgressDone ? "hold" : "destroy", one.progress == command::ProgressDone ? "good" : "danger",
@@ -376,6 +406,32 @@ void reports(world::IPlayer& player, const modernmenu::MapCard* card)
             if (world::IPlayer* const man = world::playerManager->getPlayerFromId(one.player))
                 tell("bot " + std::to_string(one.player), "destroy", "danger", man->getName(), says(std::string("radio.told.") + command::progressName(one.progress), { std::string() }));
 }
+
+}
+
+void sent(int squad)
+{
+    s.asked[squad] = now();
+    s.agreed.erase(squad);
+}
+
+bool agreed(int squad) { return s.agreed.count(squad) != 0; }
+
+void answered(int squad, bool yes)
+{
+    world::IPlayer* const player = self();
+    ISquadInfo* const info = player && manager() && squad > 0 ? manager()->getSquadInfo(player->getTeam(), squad) : 0;
+    if (!info)
+        return;
+    if (yes)
+        s.agreed.insert(squad);
+    s.asked.erase(squad);
+    const modernmenu::SquadDuty duty = squading::duty(info->getCommanderOrders() ? info->getCommanderOrders() : info->getSquadOrders(), 0, 0);
+    tell("squad " + std::to_string(squad), yes ? "hold" : "destroy", yes ? "good" : "danger", calledSo(nameOf(player->getTeam(), squad), leaderOf(player->getTeam(), squad)),
+         yes && duty.kind ? says("radio.told.taken", { dutyCalled(duty) }) : says(yes ? "radio.told.yes" : "radio.told.no"));
+}
+
+namespace {
 
 bool wanted()
 {

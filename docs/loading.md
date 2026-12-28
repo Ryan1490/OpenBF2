@@ -26,6 +26,13 @@ for textures, the effects that are validated or sent ahead). A new long step nee
 Its bar shows time and not steps. `Core/LoadForecast.h` compares the load with the last one of the same level, and the bar
 glides to the place this gives: it does not jump after a step without a repaint.
 
+## Between two levels
+
+A level is taken down before the loading screen of the next one opens: its objects, its templates, the bots, a second for a full level of 64 and more on a slow disk. Retail has no
+picture for that, so the last one of the finished round stands still. With the modern menu the page of the next load is there first, fades in over the page of the round, and is drawn
+again after each part (`GameLogic::unload`, `modern::levelEnds`). A client learns only later which level comes: it is told that the next one does. `OPENBF2_MENU_TRACE` writes what each
+part takes (`Leaving: 0.66 s, objects`).
+
 ## Start-up
 
 Two queries whose answers nothing needs are left out:

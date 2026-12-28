@@ -53,6 +53,7 @@ struct ShownDuty                            // an order
 {
     Rml::String from, name, told;
     bool        asks = false;               // to be accepted or refused
+    double      x = 0.0, z = 0.0;           // where it is
 };
 
 class SquadPage
