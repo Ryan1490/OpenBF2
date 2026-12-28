@@ -170,6 +170,10 @@ The mesh is the same one, with other files in the places of some textures: no co
 that of a file on the mesh, with as much of its folder as one likes; the second one without a folder is looked for among the textures of that mesh. One that is
 not there is told in the renderer's log, and the weapon stays as it is.
 
+The page of the spawn and the arsenal show the weapon in its slot with the colours that are on it. A mod has one picture of a weapon, so that one is drawn
+(`Menu/Modern/ModernMenuWeaponArt`, tested by `Code/Tests/weapon_art.cpp`): the first level of the mesh that he sees himself, from its right side, with those
+textures. Its files are read and it is drawn beside the game, once for each weapon with what is on it (`ModernMenuPainting`); until then the picture of the mod is there.
+
 Without one the weapon looks as it always did. That can be a camouflage as well: with `texturemanager.customTextureSuffix Forest` in a level, the game loads
 `usrif_scarh_c_forest.dds` wherever there is one. These files are the same ones: a mod that has them for its levels can offer them all. With a colour that he has chosen,
 the parts of the weapon for which it has no file are as they were made, and not in the camouflage of the level: a silencer without a file for the night is black, not green.
