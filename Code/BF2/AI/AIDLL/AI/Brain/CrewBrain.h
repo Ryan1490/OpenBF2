@@ -49,6 +49,7 @@ void hasLeft(Bot* bot, unsigned int primary);       // as BF2CE's re-enter delay
 bool leftJustNow(Bot* bot, Information* vehicle);
 // In a helicopter in the air, whoever flies it and his passengers: what lies below leads to no flag, he does not jump yet.
 bool keepsAboard(Bot* bot, Information* aircraft);
+bool keepsGun(Bot* bot);                    // he sits at a gun that stands there, and stays (aiSettings.setBrain Fight.gunStay)
 
 // ---- asked by BotSpawner
 

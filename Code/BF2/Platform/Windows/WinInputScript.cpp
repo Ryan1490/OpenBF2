@@ -97,6 +97,10 @@ const std::size_t kQueueLimit = 256;        // a real buffer would overflow long
 UINT virtualKey(unsigned short code, bool generic)
 {
     const UINT scan = code & 0x7Fu;
+    // The number pad gives numbers, as with NumLock on: MapVirtualKey knows nothing of that light and answers End, Down and the like.
+    static const UINT kPad[] = { VK_NUMPAD7, VK_NUMPAD8, VK_NUMPAD9, VK_SUBTRACT, VK_NUMPAD4, VK_NUMPAD5, VK_NUMPAD6, VK_ADD, VK_NUMPAD1, VK_NUMPAD2, VK_NUMPAD3, VK_NUMPAD0, VK_DECIMAL };
+    if (!(code & 0x80u) && scan >= 0x47 && scan <= 0x53)
+        return kPad[scan - 0x47];
     const UINT vk = MapVirtualKeyW((code & 0x80u) ? (0xE000u | scan) : scan, MAPVK_VSC_TO_VK_EX);
     if (!generic)
         return vk;

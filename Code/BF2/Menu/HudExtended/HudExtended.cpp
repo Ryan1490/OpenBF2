@@ -110,6 +110,8 @@ struct State
     Bf2HudBuilder*                                    builder = nullptr;
     meme::System*                                     system = nullptr;
     HudInformationLayer*                              layer = nullptr;
+    const float*                                      yaw = nullptr;            // of the layer: his view
+    const float*                                      pitch = nullptr;
     Clock                                             clock;
     Events                                            events;
     Parts                                             parts;
@@ -122,6 +124,8 @@ struct State
     std::unordered_set<const meme::Node*>             corners, opened;          // parts that stand on their own, for `grown`; and those that cover the screen: what is in them does
     std::unordered_set<const meme::Node*>             single;                   // as large, but with no parts in it: a line of words
     bool                                              cornered = false;
+    unsigned                                          rootsAt = ~0u;            // the lines that there were when kRoots were looked for last
+    std::vector<Part*>                                sounding;                 // the parts with sounds
     float                                             growX = 0.0f, growY = 0.0f;                  // about this point the quads that come now grow
     bool                                              grows = false;
     std::map<std::string, int>                        colourNames;
@@ -130,6 +134,7 @@ struct State
     std::vector<std::unique_ptr<meme::Data>>          kept;                     // values that nodes of the game hold and do not own
     Pictures                                          instead;                  // of setGameTexture
     std::string                                       mapPart;                  // of setMapNodePlace, and when
+    const Part*                                       mapOf = nullptr;          // that part
     std::unique_ptr<Expression>                       mapWhen, killTexts;       // killTexts: of setKillTexts
     std::unique_ptr<Expression>                       signs[4];                 // of setNametagShowIf: players, orders, flags, things
     unsigned                                          signsHidden = 0;          // what the renderer was told last
@@ -164,6 +169,7 @@ struct State
     std::vector<unsigned>                             counts;                   // of the events, when the record last looked
     bool                                              costs = false, outlines = false;
     double                                            paintBegun = 0.0, painted = 0.0, worked = 0.0;      // seconds
+    double                                            stages[4] = {};                                     // of `worked`: see kStages
     unsigned                                          pictures = 0;
     int                                               deep = 0;
 } s;
@@ -988,6 +994,8 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
         else
             one.when = lowered(words[0]) == "show" ? PartSounds::When::Show : lowered(words[0]) == "hide" ? PartSounds::When::Hide : PartSounds::When::Change;
         sounds.all.push_back(std::move(one));
+        if (std::find(s.sounding.begin(), s.sounding.end(), &part) == s.sounding.end())
+            s.sounding.push_back(&part);
         return true;
     }
     if (command == "setNodeGlass")
@@ -1102,7 +1110,7 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
         std::unique_ptr<Template> words_ = wordsOfMod(words[0], complaint);
         if (!words_)
             return false;
-        std::unique_ptr<WordsData> data(new WordsData(std::move(words_)));
+        std::unique_ptr<WordsData> data(new WordsData(std::move(words_), &part));
         part.words = data.get();
         text->setStringDataForHud(data.get());
         s.kept.push_back(std::move(data));
@@ -1258,6 +1266,9 @@ void playRecord()
         s.events.raise(event, s.clock.now);
 }
 
+// Of "variables and calculations", in the order of update().
+const char* const kStages[] = { "values of the game", "variables of the mod", "rules and warnings", "blows" };
+
 bool costOf(std::string& answer)
 {
     if (!s.costs)
@@ -1265,6 +1276,7 @@ bool costOf(std::string& answer)
         s.costs = true;
         s.pictures = 0;
         s.painted = s.worked = 0.0;
+        std::fill(std::begin(s.stages), std::end(s.stages), 0.0);
         for (const auto& one : s.parts.all())
             one->cost = 0.0;
         answer = "It is counted from now on: ask again in some seconds.\n";
@@ -1273,6 +1285,8 @@ bool costOf(std::string& answer)
     const double each = s.pictures ? 1000.0 / s.pictures : 0.0;
     answer = "The whole HUD: " + formatted(s.painted * each, 'f', 0, 3, false, false) + " ms a picture, over " + std::to_string(s.pictures) + "; variables and calculations: " +
              formatted(s.worked * each, 'f', 0, 3, false, false) + " ms\n";
+    for (int i = 0; i < 4; ++i)
+        answer += "  " + formatted(s.stages[i] * each, 'f', 7, 3, false, false) + " ms  (" + kStages[i] + ")\n";
     std::vector<const Part*> dear;
     for (const auto& one : s.parts.all())
         dear.push_back(one.get());
@@ -1502,16 +1516,23 @@ const char* const kRoots[] = { "IngameHud", "VehicleHuds", "Chat", "BottomLeftAn
 // Over all that the files have made, once they are read; and what he feels, where all of the HUD is.
 void beginBlows()
 {
-    if (s.veils[static_cast<int>(Veil::Sway)] || seenByPlayer() != 1.0 || larger() != 1.0 || forEyes() || s.blows.any())
+    // All names of a menu are one long list, of thousands with a HUD: looked through once, and again after more lines of the mod.
+    if (s.rootsAt != s.said && (s.veils[static_cast<int>(Veil::Sway)] || seenByPlayer() != 1.0 || larger() != 1.0 || forEyes() || s.blows.any()))
+    {
+        bool found = false;
         for (const char* const root : kRoots)
         {
             Part* const all = s.parts.of(s.system, root);
+            found = found || all;
             if (all && !all->whole)
             {
                 all->whole = s.unsettled = true;
                 ++s.said;                                    // his own wish, without a line of the mod
             }
         }
+        if (found)
+            s.rootsAt = s.said;
+    }
     if (larger() != 1.0 && !s.cornered)
     {
         s.cornered = true;
@@ -1714,6 +1735,7 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         if (!s.builder->mapForHud())
             return complaint = "this HUD has no small map: hudBuilder.createMapNode", false;
         s.mapPart = words[0];
+        s.mapOf = nullptr;
         s.mapWhen = std::move(when);
         return true;
     }
@@ -2063,6 +2085,8 @@ void begin(Bf2HudBuilder* builder, meme::System* system)
     silence();
     forgetPlaces();
     s.parts.clear();
+    s.sounding.clear();
+    s.rootsAt = ~0u;
     s.kept.clear();
     s.rules.clear();
     s.animations.clear();
@@ -2094,6 +2118,7 @@ void begin(Bf2HudBuilder* builder, meme::System* system)
     s.builder = builder;
     s.system = system;
     s.layer = static_cast<HudInformationLayer*>(g_hudInformationLayer);
+    s.yaw = s.pitch = nullptr;
     if (!s.layer)
         return;
     beginValues(*s.layer);
@@ -2134,6 +2159,7 @@ static void forgetPlaces()
     s.mapWhen.reset();
     s.killTexts.reset();
     s.mapPart.clear();
+    s.mapOf = nullptr;
     s.mapKnown = s.mapThere = false;
 }
 
@@ -2144,6 +2170,7 @@ void end()
     forgetPlaces();
     s.parts.unlink();
     s.parts.clear();
+    s.sounding.clear();
     for (std::unique_ptr<meme::Data>& one : s.kept)          // a value belongs to the node that shows it, as those of 2005 do
         one.release();
     s.kept.clear();
@@ -2153,6 +2180,7 @@ void end()
     s.builder = nullptr;
     s.system = nullptr;
     s.layer = nullptr;
+    s.yaw = s.pitch = nullptr;
     s_outline = nullptr;
     s_overlay = nullptr;
     s.outlines = false;
@@ -2161,32 +2189,44 @@ void end()
     endValues();
 }
 
+static void readChoices();
+
 void update(float delta)
 {
     if (!s.layer)
         return;
     if (s.said)                                              // of the picture before: who was seen in it
     {
-        for (const std::unique_ptr<Part>& one : s.parts.all())
-            if (!one->sounds.all.empty())
-                soundsOf(*one, one->sounds, one->painted == s.clock.frame);
+        for (Part* const one : s.sounding)
+            soundsOf(*one, one->sounds, one->painted == s.clock.frame);
         stepVoices();
     }
     s.clock.now += (std::max)(0.0f, delta);
     if (!++s.clock.frame)
         ++s.clock.frame;
+    readChoices();
     if (!s.said && (seenByPlayer() != 1.0 || larger() != 1.0 || forEyes()))
         beginBlows();
     if (!s.said && !s.costs && !s.record && !s.replay)       // a HUD without a line of ours: nothing is worked out for it
         return;
     workPalettes(delta);
     const double begun = s.costs ? stopwatch() : 0.0;
+    double       before = begun;
+    const auto   stage = [&](int which) {
+        if (!s.costs)
+            return;
+        const double now = stopwatch();
+        s.stages[which] += now - before;
+        before = now;
+    };
     readScreen(s.system);
     readValues(delta, s.clock, s.events);
     playRecord();
     applyHeld();
+    stage(0);
     workValues(s.clock);
     keepRecord();
+    stage(1);
     for (Rule& rule : s.rules)
     {
         const bool is = rule.when->isTrue(s.clock);
@@ -2198,8 +2238,10 @@ void update(float delta)
         rule.was = is;
     }
     lookForWarnings();
+    stage(2);
     beginBlows();
     noteBlows();
+    stage(3);
     if (s.unsettled)
     {
         s.unsettled = false;
@@ -2224,7 +2266,9 @@ void placeMap()
     if (!map)
         return;
     // A part has its place only once it was drawn. While the map is open its part may be hidden: the map comes back to where that was.
-    const Part* const part = s.parts.of(s.system, s.mapPart);
+    if (!s.mapOf)
+        s.mapOf = s.parts.of(s.system, s.mapPart);
+    const Part* const part = s.mapOf;
     if (part && part->painted + 1 >= s.clock.frame && part->painted <= s.clock.frame && part->painted)
     {
         s.mapArea = part->area();
@@ -2356,39 +2400,42 @@ void play(const std::string& sound)
 double lagging() { return relief() ? veil(Veil::Sway) : 0.0; }
 
 namespace {
-// A choice of the player, looked up now and then.
-struct Choice
+// What the player has chosen: asked for with each quad, so it is looked up now and then only.
+enum class Eyes { Any, Deutan, Tritan };
+struct Choices
 {
-    const char* name;
-    std::string value;
-    double      read;
-    int         which;
-    const std::string& now()
-    {
-        const double clock = stopwatch();
-        if (read < 0.0 || clock - read > 0.5)
-        {
-            read = clock;
-            which = which < 0 ? graphics::settingNamed(name) : which;
-            value = which < 0 ? std::string() : graphics::value(which);
-        }
-        return value;
-    }
-};
-Choice s_opacity = { "hud.opacity", "", -1.0, -1 }, s_size = { "hud.size", "", -1.0, -1 }, s_eyes = { "hud.colours", "", -1.0, -1 };
-double partOf(Choice& choice, double least, double most)
+    double read = -1.0, opacity = 1.0, size = 1.0;
+    Eyes   eyes = Eyes::Any;
+} s_choices;
+std::string chosen(const char* name)
 {
-    const double value = std::atof(choice.now().c_str());
+    const int which = graphics::settingNamed(name);
+    return which < 0 ? std::string() : graphics::value(which);
+}
+double partOf(const char* name, double least, double most)
+{
+    const double value = std::atof(chosen(name).c_str());
     return value > 0.0 ? std::max(least, std::min(most, value)) : 1.0;
 }
 }
-double seenByPlayer() { return partOf(s_opacity, 0.2, 1.0); }
-double larger() { return partOf(s_size, 0.6, 1.8); }
-bool   forEyes() { return s_eyes.now() == "deutan" || s_eyes.now() == "tritan"; }
+static void readChoices()
+{
+    const double now = stopwatch();
+    if (s_choices.read >= 0.0 && now - s_choices.read < 0.5)
+        return;
+    s_choices.read = now;
+    s_choices.opacity = partOf("hud.opacity", 0.2, 1.0);
+    s_choices.size = partOf("hud.size", 0.6, 1.8);
+    const std::string eyes = chosen("hud.colours");
+    s_choices.eyes = eyes == "deutan" ? Eyes::Deutan : eyes == "tritan" ? Eyes::Tritan : Eyes::Any;
+}
+double seenByPlayer() { return s_choices.opacity; }
+double larger() { return s_choices.size; }
+bool   forEyes() { return s_choices.eyes != Eyes::Any; }
 void   forEyes(float& red, float& green, float& blue)
 {
     const float r = red, g = green, b = blue, light = 0.3f * r + 0.59f * g + 0.11f * b;
-    if (s_eyes.now() == "tritan")
+    if (s_choices.eyes == Eyes::Tritan)
     {
         // Blue and yellow are what he does not tell apart: blue goes to a light green, yellow to red.
         const float blueness = b - std::max(r, g), yellow = std::min(r, g) - b;
@@ -2506,14 +2553,16 @@ double motion()
 
 double viewYaw()
 {
-    const float* const angle = s.layer ? s.layer->getFloatByName("PlayerAngle") : nullptr;
-    return angle ? *angle * 57.29577951308232 : 0.0;
+    if (!s.yaw && s.layer)
+        s.yaw = s.layer->getFloatByName("PlayerAngle");
+    return s.yaw ? *s.yaw * 57.29577951308232 : 0.0;
 }
 
 double viewPitch()
 {
-    const float* const angle = s.layer ? s.layer->getFloatByName("PlayerElevation") : nullptr;
-    return angle ? *angle * 57.29577951308232 : 0.0;
+    if (!s.pitch && s.layer)
+        s.pitch = s.layer->getFloatByName("PlayerElevation");
+    return s.pitch ? *s.pitch * 57.29577951308232 : 0.0;
 }
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).

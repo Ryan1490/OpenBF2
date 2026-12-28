@@ -45,13 +45,15 @@ double wrapped(double degrees)
 
 float limited(double value) { return static_cast<float>(std::max(0.0, std::min(1.0, value))); }
 
+int s_going = 0;                                            // around what is painted now: so many parts that are on their way out
+
 } // anonymous namespace
 
 float ConditionData::getFloat(meme::System*) { return m_when->isTrue(clock()) ? 1.0f : 0.0f; }
 
 int WordsData::getCharacter(meme::System*, int character)
 {
-    if (m_frame != clock().frame)
+    if (m_frame != clock().frame && !(m_frame && (s_going || (m_part && m_part->goes()))))
     {
         m_frame = clock().frame;
         const std::string& words = m_words->words(clock());
@@ -132,6 +134,23 @@ bool StageEffect::drawCharacter(meme::System* system, int character, meme::FontH
     if (m_part.idle())
         return Effect::drawCharacter(system, character, font, elementIndex, quad, context);
     bool drawn = true;
+    if (m_part.tints())
+    {
+        meme::Quad tinted = *quad;
+        m_part.tintOnly(tinted);
+        drawn = Effect::drawCharacter(system, character, font, elementIndex, &tinted, context);
+        asPainted(*quad);
+        return drawn;
+    }
+    if (m_part.direct())
+    {
+        meme::Quad moved = *quad;
+        meme::Rect clip;
+        m_part.bend(moved, clip);
+        drawn = Effect::drawCharacter(system, character, font, elementIndex, &moved, context);
+        asPainted(*quad);
+        return drawn;
+    }
     m_part.drawLetter(system, character, *quad, [&](int letter, meme::Quad& one) {
         keepShown(m_part, one, 0, font, letter, elementIndex);
         drawn = Effect::drawCharacter(system, letter, font, elementIndex, &one, context) && drawn;
@@ -146,6 +165,21 @@ bool StageEffect::drawTexture(meme::System* system, meme::TextureHandle texture,
         return Effect::drawTexture(system, texture, quad, context);
     bool       drawn = true;
     meme::Quad own = *quad;
+    if (m_part.tints() && (texture || !quad->texture2))
+    {
+        m_part.tintOnly(own);
+        drawn = Effect::drawTexture(system, texture, &own, context);
+        asPainted(*quad);
+        return drawn;
+    }
+    if (m_part.direct() && (texture || !quad->texture2))
+    {
+        meme::Rect clip;
+        m_part.bend(own, clip);
+        drawn = Effect::drawTexture(system, texture, &own, context);
+        asPainted(*quad);
+        return drawn;
+    }
     m_part.fitTo(system, texture, own);
     m_part.draw(system, texture, own, false, [&](meme::Quad& one) {
         // The painter knows no mask without a picture under it.
@@ -172,7 +206,8 @@ void Stage::paint(meme::System* system, const meme::NodeState* state, const meme
     if (m_part.pose().alpha <= 0.0)
         return;
     const double begun = counting() ? stopwatch() : 0.0;
-    const bool   put = m_part.onScreen(), before = put ? stayPut(true) : false;
+    const bool   put = m_part.onScreen(), before = put ? stayPut(true) : false, goes = m_part.goes();
+    s_going += goes ? 1 : 0;
     m_part.beginLetters();
     if (m_part.warps().strong[static_cast<int>(Warp::Freeze)] > 0.5 && !m_part.frozen.empty())
         for (const Shown& one : m_part.frozen)
@@ -195,6 +230,7 @@ void Stage::paint(meme::System* system, const meme::NodeState* state, const meme
         snow(snows * m_part.pose().alpha, clock().now, m_part.area(), [&](meme::Quad& dot) { meme::drawContextTexture(context, system, white(system), &dot); });
     if (put)
         stayPut(before);
+    s_going -= goes ? 1 : 0;
     if (begun > 0.0)
         m_part.cost += stopwatch() - begun;
 }
@@ -524,12 +560,29 @@ void Part::seen()
     painted = now;
 }
 
+void Part::look()
+{
+    if (m_looked == clock().frame)
+        return;
+    m_looked = clock().frame;
+    meme::Data* const when = m_cull ? m_cull->getDataForHud() : nullptr;
+    m_goes = when && m_cull->fade() > 0.0f && when->getFloat(nullptr) == 0.0f;
+}
+
+double Part::heldNow(Held& one)
+{
+    if (!one.known || !(m_goes || s_going))
+        one.last = one.value->value(clock());
+    one.known = true;
+    return one.last;
+}
+
 double Part::follow(Property property, double otherwise)
 {
     Held& one = held[static_cast<int>(property)];
     if (!one.value)
         return otherwise;
-    const double value = one.value->value(clock());
+    const double value = heldNow(one);
     return one.eased ? one.ease.follow(value, clock().now) : value;
 }
 
@@ -539,6 +592,7 @@ void Part::solve()
     if (m_solved == now.frame)
         return;
     m_solved = now.frame;
+    look();
     Pose pose;
     const double both = follow(Property::Scale, 1.0);
     pose.scaleX = scaleX * both * follow(Property::ScaleX, 1.0);
@@ -555,7 +609,7 @@ void Part::solve()
     pose.draw = follow(Property::Draw, 1.0);
     if (has(Property::Value))
         m_bar = static_cast<float>(follow(Property::Value, 0.0));
-    if (has(Property::Picture))
+    if (has(Property::Picture) && !(m_goes || s_going))
         m_picture = held[static_cast<int>(Property::Picture)].value->said(now).c_str();
     if (maskWords)
     {
@@ -673,7 +727,7 @@ void Part::solve()
     const Colour* const own = tint >= 0 ? colourAt(tint) : nullptr;
     m_colour = own ? *own : Colour();
     if (has(Property::Color))
-        if (const Colour* const to = colourAt(static_cast<int>(held[static_cast<int>(Property::Color)].value->value(now))))
+        if (const Colour* const to = colourAt(static_cast<int>(heldNow(held[static_cast<int>(Property::Color)]))))
         {
             const Held& one = held[static_cast<int>(Property::Color)];
             const float want[4] = { to->red, to->green, to->blue, to->alpha };
@@ -724,8 +778,17 @@ void Part::solve()
         m_warps.top = all.y;
         m_warps.foot = all.y + all.height;
     }
-    m_idle = m_pose.still() && !m_warps.any() && !graded && !mask && !maskWords && pieces < 2 && fit == Fit::None && waveHigh == 0.0 && reelSeconds <= 0.0 && !keepsPictures() &&
-             m_colour.red == 1.0f && m_colour.green == 1.0f && m_colour.blue == 1.0f && m_colour.alpha == 1.0f && !(whole && (forEyes() || larger() != 1.0));
+    const bool plain = !m_warps.any() && !graded && !mask && !maskWords && pieces < 2 && fit == Fit::None && waveHigh == 0.0 && reelSeconds <= 0.0 && !keepsPictures() &&
+                       !(whole && (forEyes() || larger() != 1.0));
+    m_idle = plain && m_pose.still() && m_colour.red == 1.0f && m_colour.green == 1.0f && m_colour.blue == 1.0f && m_colour.alpha == 1.0f;
+    m_direct = plain && m_pose.reveal >= 1.0 && !(m_pose.shine > 0.0 && m_pose.shine < 1.0);
+    m_tints = m_direct && !m_idle && m_pose.offsetX == 0.0 && m_pose.offsetY == 0.0 && m_pose.scaleX == 1.0 && m_pose.scaleY == 1.0 && m_pose.rotation == 0.0;
+    m_sine = m_pose.rotation != 0.0 ? std::sin(m_pose.rotation * kPi / 180.0) : 0.0;
+    m_cosine = m_pose.rotation != 0.0 ? std::cos(m_pose.rotation * kPi / 180.0) : 1.0;
+    m_tone.red = m_colour.red * static_cast<float>(m_pose.red);
+    m_tone.green = m_colour.green * static_cast<float>(m_pose.green);
+    m_tone.blue = m_colour.blue * static_cast<float>(m_pose.blue);
+    m_tone.alpha = m_colour.alpha * static_cast<float>(m_pose.alpha);
 }
 
 void Part::flowAll()
@@ -782,6 +845,7 @@ void Part::flowAll()
 
 void Part::put(meme::Rect& bounds)
 {
+    look();
     const Vec2 corner = place->getPosition();
     if (has(Property::Width))
         bounds.width = static_cast<float>(std::max(0.0, follow(Property::Width, bounds.width)));
@@ -982,7 +1046,7 @@ void Part::bend(meme::Quad& quad, meme::Rect& clip) const
         return;
     }
     const double cx = left + own.width * pivotX, cy = top + own.height * pivotY;
-    const double turn = m_pose.rotation * kPi / 180.0, sine = std::sin(turn), cosine = std::cos(turn);
+    const double sine = m_sine, cosine = m_cosine;
     const double shape = m_pose.rotation != 0.0 ? unitShape(nullptr) : 1.0;     // round things stay round where a unit is wider than high
     const auto   moved = [&](double x, double y, float& outX, float& outY) {
         x = (x - cx) * m_pose.scaleX * shape;
@@ -1097,23 +1161,30 @@ Part* Parts::of(meme::System* system, const std::string& name)
     if (Part* const there = find(node))
         return there;
     m_all.emplace_back(new Part(name, node));
-    const std::pair<const meme::Node*, Part*> entry(node, m_all.back().get());
-    m_places.insert(std::upper_bound(m_places.begin(), m_places.end(), entry), entry);
+    if (m_places.size() < 4 * m_all.size())                  // never more than a quarter of it is taken
+    {
+        m_places.assign(std::max<size_t>(256, 2 * m_places.size()), std::pair<const meme::Node*, Part*>(nullptr, nullptr));
+        for (const std::unique_ptr<Part>& one : m_all)
+            m_places[slotOf(one->node)] = std::pair<const meme::Node*, Part*>(one->node, one.get());
+    }
+    else
+        m_places[slotOf(node)] = std::pair<const meme::Node*, Part*>(node, m_all.back().get());
     return m_all.back().get();
+}
+
+// Of that node, or the free one where it would go.
+size_t Parts::slotOf(const meme::Node* node) const
+{
+    const size_t most = m_places.size() - 1;                 // a power of two, less one
+    size_t       at = (reinterpret_cast<std::uintptr_t>(node) >> 4) * 0x9E3779B1u & most;
+    while (m_places[at].first && m_places[at].first != node)
+        at = (at + 1) & most;
+    return at;
 }
 
 Part* Parts::find(const meme::Node* node) const
 {
-    size_t low = 0, high = m_places.size();
-    while (low < high)
-    {
-        const size_t middle = (low + high) / 2;
-        if (m_places[middle].first < node)
-            low = middle + 1;
-        else
-            high = middle;
-    }
-    return low < m_places.size() && m_places[low].first == node ? m_places[low].second : nullptr;
+    return m_places.empty() ? nullptr : m_places[slotOf(node)].second;
 }
 
 void Parts::clear()

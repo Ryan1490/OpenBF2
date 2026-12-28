@@ -34,6 +34,7 @@
 #include <string.h>
 #include <stdio.h>
 #include <cstdlib>
+#include <ctime>
 #if defined(_WIN32)
 #include <dxerr9.h>
 #pragma comment(lib, "dxerr9.lib")
@@ -1399,6 +1400,28 @@ namespace engineshader {
 static unsigned int s_timesLeftOut = 0;
 
 unsigned int timesLeftOut() { return s_timesLeftOut; }
+
+bool isThere(const char* effect)
+{
+    static std::map<std::string, std::time_t> s_missing;    // when it was looked for in vain
+    const std::time_t now = std::time(0);
+    const std::map<std::string, std::time_t>::iterator missed = s_missing.find(effect);
+    if (missed != s_missing.end() && now - missed->second < 2)
+        return false;
+    if (::renddx9abi::engineFileExists(std::string(effect) + ".fx"))
+    {
+        if (missed != s_missing.end())
+            s_missing.erase(missed);
+        return true;
+    }
+    if (missed == s_missing.end())
+    {
+        ::renddx9abi::logf("Shaders: %s.fx is not there; what needs it is left out", effect);
+        std::fprintf(stderr, "Shaders: %s.fx is not there; what needs it is left out\n", effect);
+    }
+    s_missing[effect] = now;
+    return false;
+}
 
 bool leaveOutThoseOfTheMod(const char* effect)
 {

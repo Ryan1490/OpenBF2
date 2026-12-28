@@ -95,7 +95,15 @@ namespace brain {
     X(Fight, close, 22, 0, 100)             /* metres: closer, he steps aside while he shoots */                     \
     X(Fight, stop, 90, 0, 300)              /* metres: on his way he stops for a few shots at an enemy this close */ \
     X(Fight, burst, 3, 0.5f, 30)            /* seconds he stands in the open for that */                             \
+    X(Fight, beyond, 1.5f, 1, 4)            /* times maxRange he shoots from a rest, a round or two; 1: never further */    \
+    X(Fight, beyondFrom, 70, 0, 1000)       /* metres: not with a weapon that reaches less */                             \
+    X(Fight, gunStay, 12, 0, 120)           /* seconds he stays at a gun that stands there with nobody to shoot at */     \
     X(Fight, keepGun, 1, 0, 1)              /* his gun back in his hands after a medikit, a charge, a launcher */    \
+    X(Hunt, active, 1, 0, 1)                /* 0: nobody goes after whoever hides near the place they hold or take */     \
+    X(Hunt, within, 45, 5, 200)             /* metres to where he was seen last */                                        \
+    X(Hunt, after, 6, 1, 60)                /* seconds without him before one goes; the bold sooner */                    \
+    X(Hunt, longest, 40, 5, 60)             /* seconds after which he is not looked for any more */                       \
+    X(Hunt, most, 2, 0, 8)                  /* of ours after the same man */                                              \
     X(Squad, boundMetres, 28, 5, 80)        /* from one cover to the next; shorter when pressed */                   \
     X(Squad, boundLongest, 7, 2, 60)        /* seconds one half waits for the other at most */                       \
     X(Squad, boundShortest, 1, 0, 30)                                                                                \

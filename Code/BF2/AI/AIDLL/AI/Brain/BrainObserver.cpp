@@ -13,6 +13,7 @@
 #include "BrainSettings.h"
 #include "BrainWorld.h"
 #include "CoverMap.h"
+#include "HuntBrain.h"
 #include "Detour.h"
 #include "DriverBody.h"
 #include "SoldierBrain.h"
@@ -199,6 +200,10 @@ void writePace(int side)
         s.armourRuns ? s.armour / s.armourRuns : 0.0, s.armourLongest, shares(s.armourDoing, s.armour, 8).c_str());
     say(LogStats, "fired %d: gun=%d launcher=%d thrown=%d charge=%d carriers=%d looks=%d", side, s.fired[0], s.fired[1],
         s.fired[2], s.fired[3], s.launchers, s.looks);
+    const HuntStats& hunts = huntStats(side);
+    if (hunts.sent > 0)
+        say(LogStats, "hunts %d: %d went after one who hid: %d had him in sight or down, %d found nobody there, %d broken off", side, hunts.sent,
+            hunts.met, hunts.empty, hunts.broken);
     const HeldStats& held = heldStats(side);
     if (held.all > 0)
         say(LogStats, "held %d: %d decisions with an enemy soldier in sight: shoots %.0f%%, no target %.0f%%, reaction %.0f%%, "

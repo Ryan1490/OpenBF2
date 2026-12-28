@@ -112,7 +112,7 @@ struct BoatMemory
     double stillSince;
     float stillX, stillZ;                   // where the boat has been since then
     double landed;                          // until when it takes no boat at all
-    std::map<unsigned int, double> left;    // the boats it left, and until when it does not go back
+    std::map<unsigned int, double> left;    // the boats it left, by object, and until when it does not go back
 
     // Seconds the bot has been in this boat, which is at x, z.
     double sit(unsigned int boat, double now, float x, float z)

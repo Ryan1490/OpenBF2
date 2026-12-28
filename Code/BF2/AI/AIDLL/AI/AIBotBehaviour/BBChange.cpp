@@ -323,7 +323,7 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
                                                                   fireShare, moveShare, side) * 0.2f;
             // [CHOSEN, not recovered] docs/retail-fixes.md: Bots keep out of the water.
             const bool aboard = comm->getReceivedMessages(static_cast<AIRadioMessageType>(0)).empty()
-                && staysAboard(informationManager->getInformation(equipmentInfo->getPrimaryObject(side)), botId);
+                && (staysAboard(informationManager->getInformation(equipmentInfo->getPrimaryObject(side)), botId) || brain::keepsGun(bot));
             if (current > getOut || aboard)
             {
                 // ELF 0x200A27: keep the current target while it is free and the pattern runs.
@@ -552,9 +552,10 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
     if (aboard && equipment == primary && bot->isBotStuck())
     {
         aboard = false;
-        m_strandedVehicle[botId] = primary;
+        m_strandedVehicle[botId] = primaryInfo->getObjectId();     // the handle changes when he gets out
         m_strandedUntil[botId] = waterNow + water::kStrandedTime;
     }
+    aboard = aboard || (!isAir && !requestValid && brain::keepsGun(bot));       // [CHOSEN, not recovered] docs/bot-brain.md
     if (aboard && !(best > 0.0f))
     {
         bestHandle = equipment;                     // no seat is worth anything: keep this one
@@ -701,7 +702,7 @@ float BBChange::calculateUrgency(Bot* bot, bool evaluate, float scale)
             const BoatLogLine boatLine(logBoats && boat, botId, vehicle, pos, crossing, boatRefusal, best, bestHandle);
             if (boat && callingHandle != handle)
             {
-                if (water::boatMemory(botId).justLeft(handle, waterNow, crossing.cut))
+                if (water::boatMemory(botId).justLeft(vehicle->getObjectId(), waterNow, crossing.cut))
                 {
                     boatRefusal = "just left";
                     continue;
@@ -1091,7 +1092,7 @@ bool BBChange::staysAboard(Information* primary, unsigned int botId) const
     if (!physical || !physical->isInWater() || isUpsideDown(primary, 0, 0.0f))
         return false;
     // The driver that is leaving a stuck vehicle is not called back while it gets out.
-    if (primary->getHandle() == m_strandedVehicle[botId]
+    if (primary->getObjectId() == m_strandedVehicle[botId]
         && static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime() < m_strandedUntil[botId])
         return false;
     const IAITerrain* const terrain = static_cast<IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
@@ -1113,7 +1114,7 @@ bool BBChange::worthSwimmingTo(Information* vehicle, unsigned int botId) const
     const Vec3& at = vehicle->getPosition();
     if (physical->isInWater() && at.y < terrain->getWaterLevel(at.x, at.z) - water::kSunkDepth)
         return false;
-    return vehicle->getHandle() != m_strandedVehicle[botId]
+    return vehicle->getObjectId() != m_strandedVehicle[botId]
         || static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime() >= m_strandedUntil[botId];
 }
 

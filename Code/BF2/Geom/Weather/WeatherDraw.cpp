@@ -23,6 +23,7 @@
 #include "../../Game/Weather/WeatherSplashes.h"
 #include "../../Game/Weather/WeatherTracks.h"
 #include "../../Physics/HeightmapCluster.h"
+#include "../../RendDX9/EngineShaderCompiler.h"
 #include "../../RendDX9/PostProductionFrameWork.h"
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/ShaderLoading.h"
@@ -330,6 +331,9 @@ bool makeRoofs()
 
 bool readyEffect()
 {
+    if (!g_draw.effect && !(dx9rend::engineshader::isThere("shaders/openbf2_weather") && dx9rend::engineshader::isThere("shaders/openbf2_clouds")
+                            && dx9rend::engineshader::isThere("shaders/openbf2_air")))
+        return false;
     if (!g_draw.effect)
     {
         g_draw.effect = static_cast<dx9rend::Effect*>(

@@ -46,6 +46,30 @@ void Shape::paintSelf(meme::System* system, const meme::NodeState*, const meme::
     m_clip = clip;
     m_depth = bounds->z;
     draw(*bounds);
+    m_keeps = false;
+}
+
+bool Shape::again(std::initializer_list<double> look, const std::vector<Dot>* points)
+{
+    m_asked.assign(look);
+    for (std::size_t i = 0; points && i < points->size(); ++i)
+    {
+        m_asked.push_back((*points)[i].x);
+        m_asked.push_back((*points)[i].y);
+    }
+    if (m_asked == m_look)
+    {
+        for (const meme::Quad& one : m_kept)
+        {
+            meme::Quad quad = one;
+            show(0, quad);
+        }
+        return true;
+    }
+    m_look.swap(m_asked);
+    m_kept.clear();
+    m_keeps = true;
+    return false;
 }
 
 void Shape::show(meme::TextureHandle texture, meme::Quad& quad)
@@ -67,6 +91,8 @@ Brush Shape::brush(const Colour& colour)
             quad.corners[i].color = meme::Color{ colour.red, colour.green, colour.blue, colour.alpha * static_cast<float>(patch.seen[i]) };
         }
         keepColours(quad);
+        if (m_keeps)
+            m_kept.push_back(quad);
         show(0, quad);
     };
 }
@@ -84,8 +110,12 @@ void Ring::draw(const meme::Rect& bounds)
     look.parts = parts;
     look.gap = gap;
     const double filled = valued ? *part->bar() : 1.0, drawn = part->pose().draw;
+    const Colour under = backed && colourAt(back) ? *colourAt(back) : Colour();
+    if (again({ bounds.x, bounds.y, bounds.width, bounds.height, look.wide, look.pixel, thickness, from, to, static_cast<double>(parts), gap, filled, drawn, backed ? 1.0 : 0.0,
+                under.red, under.green, under.blue, under.alpha }))
+        return;
     if (backed && filled < drawn)
-        ring(look, filled, drawn, brush(colourAt(back) ? *colourAt(back) : Colour()));
+        ring(look, filled, drawn, brush(under));
     ring(look, 0.0, std::min(filled, drawn), brush(Colour()));
 }
 
@@ -111,6 +141,8 @@ meme::Rect Line::around() const
 
 void Line::draw(const meme::Rect& bounds)
 {
+    if (again({ bounds.x, bounds.y, bounds.width, bounds.height, unitShape(m_system), pixelSize(), thickness, arrow, part->pose().draw }, &points))
+        return;
     const meme::Rect own = around();
     m_at.clear();
     for (const Dot& one : points)
@@ -127,13 +159,16 @@ void Line::draw(const meme::Rect& bounds)
 
 void Panel::draw(const meme::Rect& bounds)
 {
-    const Dot    at = { bounds.x, bounds.y }, to = { bounds.x + bounds.width, bounds.y + bounds.height };
-    const double wide = unitShape(m_system);
+    const Dot           at = { bounds.x, bounds.y }, to = { bounds.x + bounds.width, bounds.y + bounds.height };
+    const double        wide = unitShape(m_system);
+    const Colour* const colour = colourAt(border);
+    if (again({ bounds.x, bounds.y, bounds.width, bounds.height, wide, pixelSize(), radius, thickness, static_cast<double>(border), colour ? colour->red : 1.0, colour ? colour->green : 1.0,
+                colour ? colour->blue : 1.0, colour ? colour->alpha : 1.0 }))
+        return;
     panel(at, to, radius, wide, pixelSize(), brush(Colour()));
     if (thickness <= 0.0 || border < 0)
         return;
-    const Colour* const colour = colourAt(border);
-    LineLook            look;
+    LineLook look;
     look.thickness = thickness;
     look.wide = wide;
     look.pixel = pixelSize();
@@ -149,6 +184,8 @@ void Frame::draw(const meme::Rect& bounds)
     look.wide = unitShape(m_system);
     look.pixel = pixelSize();
     const double left = bounds.x, top = bounds.y, right = bounds.x + bounds.width, foot = bounds.y + bounds.height, drawn = std::max(0.0, std::min(1.0, part->pose().draw));
+    if (again({ left, top, bounds.width, bounds.height, look.wide, look.pixel, thickness, corner, drawn }))
+        return;
     if (corner * 2.0 * look.wide >= bounds.width && corner * 2.0 >= bounds.height && drawn >= 1.0)
     {
         look.closed = true;
@@ -208,10 +245,8 @@ void Tape::draw(const meme::Rect& bounds)
         const double way = along ? bounds.x + at * length : bounds.y + bounds.height - at * length, stroke = high * (large ? 0.4 : 0.22);
         Colour       colour;
         colour.alpha = static_cast<float>(seen * (large ? 1.0 : 0.6));
-        if (along)
-            line({ { way, bounds.y }, { way, bounds.y + stroke } }, look, brush(colour));
-        else
-            line({ { bounds.x, way }, { bounds.x + stroke, way } }, look, brush(colour));
+        const Dot ends[2] = { along ? Dot{ way, bounds.y } : Dot{ bounds.x, way }, along ? Dot{ way, bounds.y + stroke } : Dot{ bounds.x + stroke, way } };
+        line(ends, 2, look, brush(colour));
         if (!large || !letters)
             continue;
         double says = i * small;
