@@ -168,9 +168,9 @@ Le HUD de votre mod reste le sien. `hudBuilder` a gardé toutes ses lignes et en
 | Dessiner sans image : anneaux, traits, courbes ; police `.ttf` nette à toutes les tailles | `createRingNode`, `createLineNode`, `createGraphNode`, `setTextNodeFont` |
 | Écrire une fois, poser dix fois : jauges, sièges, équipiers, armes, drapeaux, le même HUD pour trois chars | `beginModel`, `createModelNode`, `createRepeatNode`, et `addModelValues` quand il faut plus de valeurs qu'une ligne n'en tient |
 | Brouiller, dédoubler, courber un groupe | `setLayerNodeEffect` |
-| Réagir quand il est touché : secousse, recul, fissure, sang au bord, gris | `openbf2.combat.hurts 1`, puis `setHitEffect Explosion Shake 1` |
+| Réagir quand il est touché : secousse, recul, fissure, sang au bord, gris | `openbf2.combat.hurts 1`, puis `setHitEffect Explosion Shake 1` ; et `setNodeFeel <élément> 1` sur ce qui doit bouger, avec tout ce qu'il contient : sans cette ligne, le HUD du mod reste immobile |
 | Sons : à l'apparition, sur un événement, tant qu'une condition est vraie, plus aigu ou d'un côté | `setNodeSound`, `setNodeSoundOn`, `setNodeSoundWhen`, `setNodeSoundPitch`, `setNodeSoundPan` |
-| Verre, lueur, gouttes, poussière ; d'autres teintes la nuit ou en alerte | `setHudLook glass`, `setHudEffect`, `addPalette` |
+| Verre, lueur, gouttes, poussière ; d'autres teintes la nuit ou en alerte | `setHudLook glass` et `setHudEffect` (sur les éléments qui ont `setNodeFeel 1`), `addPalette` |
 | Repères de l'escouade, contacts du radar, missile qui arrive | `openbf2.squads.marks 12`, `openbf2.combat.missiles 1`, puis `setNodeAnchorTo Mark1`, `Contact1`, `Missile` |
 | Afficher sur un écran du cockpit, ou sur une partie de la coque | `setLayerNodeScreen`, `setLayerNodeZone` |
 
