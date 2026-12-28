@@ -1990,6 +1990,10 @@ bool GameClient::destroyObject(unsigned short networkableId)
             if (own && soldier->getUsedVehicle())
                 own->onExit();
         }
+        // The same for a kit: whoever carries it puts it down, for Kit::updateUnlockStatus ends the game when somebody still has its parts.
+        world::IObject* const carrier = object->getTemplate()->getClassID() == world::CID_KitTemplate ? object->getParent() : 0;
+        if (carrier && carrier->queryInterface(world::IID_IItemContainerObject))
+            gameLogic->handleDrop(object, 0, carrier, true);
         game->destroyObject(object);
         world::objectManager->destroyObjects();
     }

@@ -1868,7 +1868,8 @@ Each entry is a heading that names the fix, followed by these fields:
   `GameClient::createKit` (`BF2.exe` `0x4D4090`) writes the unlock level of a `CreateKitEvent` at the place that it has in a kit, whatever
   the named template makes, or whatever object has the number already.
   `NametagManager::handleEvent` (`RendDX9.dll` `0x1012F05F`) takes the object of HUD event 60 for a soldier.
-  `Soldier::disableCachedObject` ends the game when a soldier is taken away who still sits in a vehicle here.
+  `Soldier::disableCachedObject` ends the game when a soldier is taken away who still sits in a vehicle here, and `Kit::updateUnlockStatus`
+  when a kit is that a soldier still carries.
   `GameClient::enterVehicle` (`0x4D6C00`) uses the free camera of a player who may have none.
 - **OpenBF2:** Such an event is dropped; a new player has no team then, and his name ends with its 32 bytes. `MissileInitEvent` and
   `GrapplingHookCreateEvent` had looked before. A team or a flag stays as it was, and a squad that there cannot be is none. A pose, a zoom,
