@@ -257,7 +257,7 @@ void scan(Source& s, Settings& cfg, IObject* antenna, const Vec3 pos, const Vec3
             const double right = x*m[0] + y*m[1] + z*m[2];
             const double up = x*m[4] + y*m[5] + z*m[6];
             const double front = x*m[8] + y*m[9] + z*m[10];
-            if (!p.illuminated(right, up, front, elapsed, before, s.damaged)) continue;
+            if (!p.illuminated(right, up, front, elapsed, before, s.damaged, radius)) continue;
             if (hides && hides(s.cycle.team, {q.x, q.y, q.z}, antenna ? static_cast<float>(std::sqrt(x*x + y*y + z*z)) : -1.f)) continue;
             if (p.occlusion == Occlusion::None) record(t);
             else checks.push_back(&t);

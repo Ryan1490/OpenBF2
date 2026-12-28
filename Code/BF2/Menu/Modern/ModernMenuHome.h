@@ -122,7 +122,7 @@ private:
     CommandPage           m_command;
     CareerPage            m_career;
     Rml::String           m_cameraVolume = "70%";
-    bool                  m_cameraMuted = false;
+    bool                  m_cameraMuted = false, m_cameraBroken = false;
     int                   m_cameraBefore = 70;          // as loud as it was before he took it away
     void                  loud(int percent);            // -1: as it is
     bool                  m_tabbed = false;         // the page of the spawn has one beside it
@@ -142,6 +142,13 @@ private:
     std::vector<GameSetup> m_last;          // what is played again: a match, or a list of maps
     Rml::String m_again;                    // its map and bots, for the main menu; empty: none
     std::string m_typeIn;                   // the field that takes the keyboard once the page shows it
+    struct ShownMod { Rml::String name, about, version, folder; bool now = false; };
+    std::vector<ModChoice> m_modsHere;      // read as the main menu opens
+    std::vector<ShownMod>  m_mods;
+    int                    m_modPick = -1;
+    bool                   m_modsRead = false, m_modsThere = false, m_modOther = false;         // there is more than one; the chosen one is not the one that plays
+    void readMods();
+    void pickMod(int at);
     Rml::String m_view = "home", m_player, m_title, m_version, m_message, m_weather;
     Rml::String m_shaderCount, m_shaderNote;    // what the engine makes meanwhile
     int         m_shaderPart = 0;               // in percent

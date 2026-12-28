@@ -44,8 +44,15 @@ struct ShownFits                                // of one type, for the weapon t
 
 struct ShownWhere
 {
-    Rml::String name;
+    Rml::String name, icon = "none";
     bool        chosen = false, open = true, lands = false;
+    int         place = 0;                      // of SpawnScreen::places
+};
+
+struct ShownWheres                              // of one kind
+{
+    Rml::String             name;
+    std::vector<ShownWhere> places;
 };
 
 struct ShownMate
@@ -133,7 +140,8 @@ private:
     std::vector<ShownSlot>  m_slots;
     std::vector<ShownItem>  m_items;
     std::vector<ShownFits>  m_fits;
-    std::vector<ShownWhere> m_where;
+    std::vector<ShownWheres> m_where;
+    bool        m_lost = false;
     std::vector<ShownMate>  m_mates;
     std::vector<ShownSquad> m_squads;
     bool                    m_squadless = false, m_mayJoin = true, m_squadsFull = false, m_canCommand = false, m_commands = false, m_leads = false, m_locked = false;

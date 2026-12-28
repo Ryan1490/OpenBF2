@@ -116,6 +116,19 @@ void readAtlas(const std::string& text, std::map<std::string, AtlasPart>& parts)
     }
 }
 
+void unpackBlock(const unsigned char* block, int kind, unsigned char (&out)[64])
+{
+    Pixel dots[16];
+    unpack(block, kind, dots);
+    for (int i = 0; i < 16; ++i)
+    {
+        out[4 * i] = dots[i].blue;
+        out[4 * i + 1] = dots[i].green;
+        out[4 * i + 2] = dots[i].red;
+        out[4 * i + 3] = dots[i].alpha;
+    }
+}
+
 std::string cutOut(const std::string& dds, const AtlasPart& part)
 {
     if (dds.size() < 128 || std::memcmp(dds.data(), "DDS ", 4) != 0)

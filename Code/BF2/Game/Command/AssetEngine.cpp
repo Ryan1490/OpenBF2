@@ -526,11 +526,13 @@ const char* begin(int team, const AssetSheet& sheet, const std::vector<int>& not
     return !isTeam(team) || !gameLogic || !game ? "none" : sheet.kind == KindDrop ? letFall(team, sheet, notches, at) : sheet.kind == KindStrike ? strike(team, sheet, notches, at, player) : "none";
 }
 
-int shellsEach(int team, int guns, int own)
+int salvoOf(int team, int guns, int own)
 {
     const float before = static_cast<float>(guns * own), all = lasting(team, AssetArtillery, "shells", before);
-    return all > 0.0f && all != before && guns > 0 ? (std::max)(1, static_cast<int>(all / static_cast<float>(guns) + 0.5f)) : 0;
+    return all > 0.0f && all != before && guns > 0 ? (std::max)(1, static_cast<int>(all + 0.5f)) : 0;
 }
+
+int shellsOf(int gun, int guns, int salvo) { return guns > 0 ? salvo / guns + (gun < salvo % guns ? 1 : 0) : salvo; }
 
 void aside(int team, int shell, int all, const Vec3& target, Vec3& place)
 {

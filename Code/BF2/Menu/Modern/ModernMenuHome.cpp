@@ -140,6 +140,7 @@ void Home::bind()
             loud(percent);
     });
     model.Bind("camMuted", &m_cameraMuted);
+    model.Bind("camBroken", &m_cameraBroken);
     model.BindEventCallback("camMute", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
         m_game.say("press");
         const int now = m_game.cameraVolume(-1);
@@ -192,6 +193,20 @@ void Home::bind()
         player.RegisterMember("commander", &ShownPlayer::commander);
     }
     model.RegisterArray<std::vector<ShownPlayer>>();
+
+    if (auto mod = model.RegisterStruct<ShownMod>())
+    {
+        mod.RegisterMember("name", &ShownMod::name);
+        mod.RegisterMember("about", &ShownMod::about);
+        mod.RegisterMember("version", &ShownMod::version);
+        mod.RegisterMember("folder", &ShownMod::folder);
+        mod.RegisterMember("now", &ShownMod::now);
+    }
+    model.RegisterArray<std::vector<ShownMod>>();
+    model.Bind("mods", &m_mods);
+    model.Bind("modPicked", &m_modPick);
+    model.Bind("modsThere", &m_modsThere);
+    model.Bind("modOther", &m_modOther);
 
     model.Bind("view", &m_view);
     model.Bind("player", &m_player);
@@ -289,6 +304,11 @@ void Home::bind()
     };
     on("go", [this](const Rml::VariantList& with) { go(word(with, 0)); });
     on("act", [this](const Rml::VariantList& with) { act(word(with, 0)); });
+    on("modPick", [this](const Rml::VariantList& with) { pickMod(number(with, 0)); });
+    on("modStart", [this](const Rml::VariantList&) {
+        if (m_modOther && !m_running)
+            m_game.startMod(m_modsHere[m_modPick].path);
+    });
     on("arrange", [this](const Rml::VariantList&) { m_arrange(); });
     on("pageAct", [this](const Rml::VariantList& with) { m_game.pageAct(word(with, 0)); });
 
@@ -623,6 +643,34 @@ void Home::go(const std::string& where)
     put(m_view, Rml::String(view), "view");
 }
 
+void Home::readMods()
+{
+    m_modsRead = true;
+    m_modsHere = m_game.mods();
+    m_mods.clear();
+    for (const ModChoice& one : m_modsHere)
+    {
+        ShownMod shown;
+        shown.name = one.name;
+        shown.about = one.about;
+        shown.version = one.version;
+        shown.folder = one.folder;
+        shown.now = one.now;
+        m_mods.push_back(shown);
+    }
+    m_model.DirtyVariable("mods");
+    put(m_modsThere, m_mods.size() > 1, "modsThere");
+    pickMod(0);
+}
+
+void Home::pickMod(int at)
+{
+    if (at < 0 || at >= static_cast<int>(m_modsHere.size()))
+        at = -1;
+    put(m_modPick, at, "modPicked");
+    put(m_modOther, at >= 0 && !m_modsHere[at].now, "modOther");
+}
+
 // Once the page has the rows.
 void Home::findMap()
 {
@@ -699,7 +747,7 @@ bool Home::back()
         closeEntry();
         return true;
     }
-    if (m_view == "play" || m_view == "servers" || m_view == "career")
+    if (m_view == "play" || m_view == "servers" || m_view == "career" || m_view == "mods")
     {
         put(m_view, Rml::String("home"), "view");
         return true;
@@ -786,6 +834,7 @@ void Home::giveKeyboard()
 void Home::refresh(Page page, bool still)
 {
     giveKeyboard();
+    put(m_cameraBroken, m_game.cameraBroken(), "camBroken");
     if (m_findsMap && page == Page::Home && m_view == "play")
         findMap();
     const double now = Rml::GetSystemInterface()->GetElapsedTime();
@@ -868,6 +917,10 @@ void Home::refresh(Page page, bool still)
     }
     if (m_view == "home" && !m_againRead && !m_running)
         readLastMatch();
+    if (m_view == "home" && !m_modsRead && !m_running)
+        readMods();
+    if (m_view == "mods" && m_running)
+        go("home");
     if ((m_view == "home" || m_view == "career") && !m_career.refresh(m_model, m_player) && m_view == "career")
         go("home");
     if (m_view == "login")

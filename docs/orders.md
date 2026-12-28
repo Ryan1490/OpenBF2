@@ -44,6 +44,12 @@ there for eight seconds.
 - `field.radio`: one message at a time, all of them, or never; without a choice it follows `field.level`. With *never* the lines and the keys of the game are as they were. The lines of the chat for these
   questions are only left out while the list is on the screen.
 
+**The answer to the commander.** A leader who says yes or no is heard by radio in the original game, and nowhere to be read. The page of the commander has it in its log
+and among the lines over the map, and the line of that squad says *no answer yet*, then *accepted* (`command.asked`, `command.agreed`). A squad of bots answers nobody: once it
+is at what he has told it, the same line says so. What the radio list tells anybody is also told over the maps of the pages, for they cover that list.
+
+**What a squad has asked for** stays on the map of its own page until the commander has answered: a yellow circle with the asset and for how long they have waited.
+
 ## The line
 
 O opens a line in which two or three letters of a squad and of a place are an order: `b pow` is *Bravo: attack Power Plant*. The arrows choose among what it may mean, Enter sends it. A leader writes the name of

@@ -1534,7 +1534,7 @@ void keepForPlayer(Side& side, Say word, double time)
     {
         const bool ready = isReadyNow(side.number, i);
         side.readyFrom[i] = !ready ? 0.0 : side.readyFrom[i] > 0.0 ? side.readyFrom[i] : time;
-        side.his[i] = isHis(word, ready, side.readyFrom[i], time, tuning().Command_leaves);
+        side.his[i] = isHis(word, ready, side.readyFrom[i], time, tuning().Command_leaves) || (word == SayFills && desk()->holds(side.number, i));
     }
 }
 
@@ -2080,7 +2080,7 @@ void useAssets(Side& side, const std::vector<Squad>& squads, const std::vector<K
             side.requests.erase(side.requests.begin() + i);
             continue;
         }
-        if (time < due)
+        if (time < due || (his && desk()->holds(side.number, request.asset)))      // what he aims with is not taken out of his hand
         {
             ++i;
             continue;

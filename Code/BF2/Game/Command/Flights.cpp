@@ -236,11 +236,20 @@ unsigned int observe(const Flight& one, const AssetSheet& sheet, const std::vect
         line("radarMode", "Pulse");
         line("radarSweepTime", "4");
         line("radarContactTime", "2.5");
+        lines.push_back(std::make_pair(std::string("radarPulseWave"), std::to_string(kPulseWave)));     // each when the wave comes to him, as the map draws it
     }
     else if (one.mode == "steady")
     {
         line("radarMode", "Continuous");
         line("radarContactTime", "0.5");
+    }
+    // In percent, how fast its beam goes round, a cone swings or one pulse comes after the other: whom it finds is told when it comes to him, so the slower, the later again.
+    const float pace = valueOf(sheet, notches, "pace", 100.0f) / 100.0f;
+    if (one.mode != "steady" && std::fabs(pace - 1.0f) > 0.01f)
+    {
+        const float usual = one.mode == "cone" ? 1.2f : one.mode == "pulse" ? 4.0f : 1.5708f * (std::max)(1.0f, (std::min)(3.0f, one.radius / 100.0f)), turn = usual / pace;
+        lines.push_back(std::make_pair(std::string("radarSweepTime"), std::to_string((std::max)(0.4f, turn))));
+        lines.push_back(std::make_pair(std::string("radarContactTime"), std::to_string((std::max)(1.5f, (std::min)(5.0f, turn)))));
     }
     const std::string says = contactSound(sheet);
     if (!says.empty())

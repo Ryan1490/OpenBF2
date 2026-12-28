@@ -30,6 +30,7 @@
 #include "../Game/Objects/IStrategicObjectComp.h"
 #include "../Game/Objects/StrategicObjectComp.h"
 #include "../Game/Objects/Game/RemoteControlledObject.h"
+#include "../Game/Objects/RemoteControlledObjectTemplate.h"
 #include "../Game/Objects/IWeaponObject.h"
 #include "../Game/Objects/IVehicleHudComp.h"
 #include "../Game/Objects/Base/SimpleObject.h"
@@ -181,6 +182,20 @@ void Bf2MenuMapNode::addUavObject(hfe::world::IObject* object)
     const unsigned int id = object ? object->getObjectId() : 0xffffffffu;
     if (m_uavObjects.find(id) == m_uavObjects.end())
         m_uavObjects.insert(std::make_pair(id, object));
+}
+
+// [CHOSEN, not recovered] docs/retail-fixes.md. Whether somebody is still in the vehicle whose radar is on the map. Retail takes it off only when a man gets out by the
+// seat that has it: whoever dies in there, or has changed seats before, leaves it on for the rest of the round.
+static bool radarServed(unsigned int id, hfe::world::IObject* known)
+{
+    hfe::world::IObject* const object = hfe::world::objectManager ? hfe::world::objectManager->getObjectFromGrid(id) : nullptr;
+    if (!object || (known && object != known)) return false;
+    hfe::world::IObject* const root = hfe::world::getRootParent(object);
+    hfe::world::IPlayerControlObject* const control = root ? static_cast<hfe::world::IPlayerControlObject*>(root->queryInterface(hfe::world::IID_IPlayerControlObject)) : nullptr;
+    if (!control || !control->getPcos()) return true;
+    for (const auto& seat : *control->getPcos())
+        if (seat.second && seat.second->getOccupingPlayer()) return true;
+    return false;
 }
 
 // BF2.exe 0x77BFE0: the view-distance lookup precedes the player/vehicle tests,
@@ -3431,6 +3446,7 @@ void Bf2MenuMapNode::updateUavTarget(hfe::world::IObject* object,
             sourcePosition = m_uavPosition;
             radius = m_uavRadius;
         } else if (it->second) {
+            if (!radarServed(it->first, it->second)) continue;      // [CHOSEN, not recovered]
             sourcePosition = it->second->getAbsolutePosition();
             hfe::world::IAbilityGLComp* const ability =
                 static_cast<hfe::world::IAbilityGLComp*>(
@@ -4883,6 +4899,37 @@ private:
 
 } // namespace
 
+// [CHOSEN, not recovered] docs/commander.md: the same ones as below, for a page of ours that covers this map.
+void Bf2MenuMapNode::landmarks(std::vector<MapLandmark>& all)
+{
+    std::map<std::string, hfe::world::StrategicObjectHolder*>* const objects = hfe::gameLogic ? hfe::gameLogic->getStrategicObjectMap() : nullptr;
+    hfe::world::IPlayer* const local = hfe::world::playerManager ? hfe::world::playerManager->getLocalHumanPlayer() : nullptr;
+    if (!objects || !local) return;
+    for (const auto& known : *objects) {
+        hfe::world::IObject* const object = known.second ? known.second->getObjectByIndex(0) : nullptr;
+        hfe::world::IStrategicObjectComp* const component = object ? static_cast<hfe::world::IStrategicObjectComp*>(object->getStrategicObjectComponent()) : nullptr;
+        if (!component) continue;
+        std::vector<hfe::world::IObject*> remote;
+        StrategicRemoteControlledPredicator served;
+        hfe::world::getChilds(object, remote, &served, nullptr);
+        MapLandmark one;
+        one.post = 0;
+        if (!remote.empty() && remote.front()) {
+            hfe::world::RemoteControlledObject* const post = static_cast<hfe::world::RemoteControlledObject*>(remote.front());
+            if (post->getTeam() != local->getTeam()) continue;
+            one.post = static_cast<const hfe::world::RemoteControlledObjectTemplate*>(remote.front()->getTemplate())->getRcType();
+        }
+        one.name = known.first;
+        one.destroyed = known.second->getNrDestroyedObjects() > 0;
+        one.icon = one.destroyed ? component->getDestroyedIconName() : component->getIntactIconName();
+        one.at = known.second->getPosition();
+        const hfe::Mat4& stands = object->getAbsoluteTransformation();
+        one.heading = 57.2957795f * std::atan2(stands.m[8], stands.m[10]);
+        one.object = object;
+        all.push_back(one);
+    }
+}
+
 // The strategic-object landmark pass. Every map value is the real
 // StrategicObjectHolder assembled by GameLogic; the first piece supplies the
 // component/icons and orientation while the holder supplies the averaged world
@@ -5126,6 +5173,10 @@ void Bf2MenuMapNode::collectIconFamily77FC30()
         } else {
             hfe::world::IObject* const object =
                 hfe::world::objectManager->getObjectFromGrid(it->first);
+            if (object && !radarServed(it->first, nullptr)) {       // [CHOSEN, not recovered] on again as soon as somebody sits in it
+                ++it;
+                continue;
+            }
             if (object) {
                 hfe::world::IAbilityGLComp* const ability =
                     static_cast<hfe::world::IAbilityGLComp*>(

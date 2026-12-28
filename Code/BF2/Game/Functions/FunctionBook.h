@@ -46,7 +46,7 @@ namespace functions {
     ONE(SquadsIdleLeader, "squads.idleLeader", 0, 3600, true, "members can replace a leader who has done nothing for so many seconds") \
     ONE(SquadsSpawnAfter, "squads.spawnAfter", 0, 600, true, "so many seconds nobody comes in at a leader who has just been named") \
     ONE(SquadsMarks, "squads.marks", 0, 60, false, "a member points at something with a key, and his squad, bots as well, knows of it for so many seconds") \
-    ONE(SquadsCameras, "squads.cameras", 0, 1, true, "who waits to come in, and a leader, look through the eyes of a mate") \
+    ONE(SquadsCameras, "squads.cameras", 0, 2, true, "who waits to come in, and a leader, look through the eyes of a mate; 2: everybody does, while he fights as well") \
     ONE(SquadsRecords, "squads.records", 0, 1, true, "a leader reads what each of his men has done in this round, and a commander what each of his side has") \
     ONE(CommandPlans, "command.plans", 0, 1, true, "a commander draws a plan of several steps, and the server sends each squad its part") \
     ONE(CommandSky, "command.sky", 0, 1, true, "his map goes over into the level itself, seen from above") \

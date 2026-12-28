@@ -10,6 +10,7 @@
 #include "ModernMenuGame.h"
 #include "ModernMenuAtlas.h"
 #include "ModernMenuBridge.h"
+#include "ModernMenuPainting.h"
 #include "ModernMenuPlayer.h"
 #include "ModernMenuShaders.h"
 #include "../../Core/Ids.h"
@@ -56,6 +57,7 @@
 #include "../../Game/Main/Game.h"
 #include "../../Game/MapDescription.h"
 #include "../../Game/MapHatching.h"
+#include "../../Game/GameLogic/ServerGameLogic.h"
 #include "../../Game/MapList.h"
 #include "../../Game/MapPictures.h"
 #include "../../Game/MapPlan.h"
@@ -609,6 +611,53 @@ public:
     // The page of the way out is there first: taking a game down has no picture of its own for a second or more, and what is on the
     // screen stays until the menu draws.
     void leave() override { beginToLeave(false); }
+    // As the original menu has them under Community.
+    std::vector<modernmenu::ModChoice> mods() override
+    {
+        std::vector<modernmenu::ModChoice> all;
+        IBase* const info = classManager->getSingleton(std::string("ModInfo"));
+        const std::vector<IModInfo::Mod>* const there = info ? static_cast<IModInfo*>(info)->getModList() : 0;
+        const IModInfo::Mod* const now = currentMod();
+        for (std::size_t i = 0; there && i < there->size(); ++i)
+        {
+            const IModInfo::Mod& mod = (*there)[i];
+            modernmenu::ModChoice one;
+            one.path = mod.path;
+            one.folder = mod.path.substr(mod.path.find_last_of("/\\") + 1);
+            const auto clean = [](std::string text) {               // " Allied Intent Extended ", and over several lines
+                std::string all;
+                for (const char letter : text)
+                    if (static_cast<unsigned char>(letter) > ' ')
+                        all += letter;
+                    else if (!all.empty() && all.back() != ' ')
+                        all += ' ';
+                while (!all.empty() && all.back() == ' ')
+                    all.pop_back();
+                return all;
+            };
+            const auto told = [&clean](const std::string& text) {      // or the name of a text of the game, which another mod may not have
+                const std::string line = clean(text);
+                const bool key = line.find('_') != std::string::npos && line.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == std::string::npos;
+                return localized(line, key ? std::string() : utf8(line));
+            };
+            one.name = told(mod.title);
+            if (one.name.empty())
+                one.name = one.folder;
+            one.about = told(mod.desc);
+            one.version = utf8(clean(mod.version));
+            one.now = now && now->path == mod.path;
+            all.push_back(one);
+        }
+        std::stable_sort(all.begin(), all.end(), [](const modernmenu::ModChoice& a, const modernmenu::ModChoice& b) { return a.now != b.now ? a.now : lower(a.name) < lower(b.name); });
+        return all;
+    }
+
+    void startMod(const std::string& path) override
+    {
+        if (ui::ISwiffHost* const h = host())
+            h->requestActivateMod(&path);
+    }
+
     void quit() override
     {
         if (running() && replacesMenu())
@@ -619,6 +668,7 @@ public:
     void beginToLeave(bool quits)
     {
         m_leaves = 1;
+        m_leaveNext = false;
         m_leavePart = 8;
         m_leaveQuits = quits;
         m_leaveText = quits ? "leave.quit" : "leave.menu";
@@ -628,7 +678,7 @@ public:
     bool leaves()
     {
         // The menu has the screen again, or something has kept the game.
-        if (m_leaves && ((m_leaves == 2 && !game) || GetTickCount64() - m_leftAt > 10000))
+        if (m_leaves && ((m_leaves == 2 && (!game || (m_leaveNext && menuLogic))) || GetTickCount64() - m_leftAt > 10000))
             m_leaves = 0;
         return m_leaves != 0;
     }
@@ -653,6 +703,74 @@ public:
         ui::ISwiffRender* const render = static_cast<ui::ISwiffRender*>(classManager->getSingleton(std::string("SwiffRender")));
         if (render && render->beginFrame())
             render->endFrame();
+    }
+
+    // ---- between two levels: docs/loading.md ----
+
+    // On this computer the next one is known; a server tells it only later.
+    bool nextMatch(modernmenu::GameSetup& next)
+    {
+        if (!gameLogic || !gameLogic->isServer() || !mapList || !mapList->getMapCount())
+            return false;
+        const int place = static_cast<ServerGameLogic*>(gameLogic)->getNextLevel();
+        const MapList::Entry* const entry = mapList->getEntry(place);
+        if (!entry)
+            return false;
+        if (matchrules::chosen() && place >= 0 && place < static_cast<int>(m_started.size()) && lower(m_started[place].map) == lower(entry->name))
+            next = m_started[place];
+        next.map = entry->name;
+        next.mode = lower(entry->gameMode);
+        next.size = entry->mapSize ? entry->mapSize : next.size;
+        next.bots = general() && general()->getUseBots();
+        return true;
+    }
+    void drawsOnce()
+    {
+        ui::ISwiffRender* const render = static_cast<ui::ISwiffRender*>(classManager->getSingleton(std::string("SwiffRender")));
+        if (render && render->beginFrame())
+            render->endFrame();
+    }
+    // The old one is taken down, `share` of it. Retail has no picture for that: what was on the screen last stood still for a second or more.
+    void levelEnds(double share)
+    {
+        if (m_leaves)                               // the whole game is
+        {
+            if (m_leaves == 2)
+                endsNow((std::max)(m_leavePart, 15 + static_cast<int>(60.0 * share)));
+            return;
+        }
+        if (!m_between)
+        {
+            modernmenu::GameSetup next;
+            m_betweenAt = GetTickCount64();
+            if (nextMatch(next))
+            {
+                m_between = true;
+                m_planned.assign(1, next);
+                m_loadingName.clear();
+                m_loadingOld = false;
+            }
+            else
+            {
+                beginToLeave(false);
+                m_leaves = 2;
+                m_leaveNext = true;
+                m_leaveText = "leave.next";
+                m_leftLevel.clear();
+            }
+            do                                      // the page of the finished round fades out first
+                drawsOnce();
+            while (pageFades() && GetTickCount64() - m_betweenAt < 500);
+        }
+        if (!m_between)
+            m_leavePart = static_cast<int>(100.0 * share);
+        drawsOnce();
+    }
+    bool levelChanges()
+    {
+        if (m_between && (menuLogic || !game || GetTickCount64() - m_betweenAt > 20000))
+            m_between = false;                      // the load has its own menu now, or there is none
+        return m_between;
     }
     std::string leaving(std::string& level, int& percent) override
     {
@@ -687,6 +805,8 @@ public:
     bool squadPage() override { return squading::offered(); }
     void whereNow(std::vector<modernmenu::CardStand>& all) override { squading::whereNow(all); }
     bool beamAt(int zone, double& degrees) override { return commanding::beamAt(zone, degrees); }
+    bool swingAt(int zone, double& degrees) override { return commanding::swingAt(zone, degrees); }
+    bool pulseAt(int zone, double& way, double& rest) override { return commanding::pulseAt(zone, way, rest); }
     int contactChanges() override { return contacts::changes(); }
     void mapWalk(double& across, double& down) override { player::walk(across, down); }
     void pageTab(int page) override
@@ -706,6 +826,7 @@ public:
     std::string arsenalBack(const std::string& chosen) override { return arming::behind(chosen); }
     void arsenalBehind(bool there) override { arming::frame(there); }
     modernmenu::SquadScreen squadScreen() override { return squading::screen(levelCard(), help()); }
+    std::vector<modernmenu::FeedLine> feed() override { return spawning::feed(help()); }
     modernmenu::FieldScreen fieldScreen() override
     {
         modernmenu::FieldScreen now = squading::field(help());
@@ -744,6 +865,9 @@ public:
     void commandUse(int asset, double x, double z, const std::vector<int>& notches, int squad, int heading, const std::vector<std::pair<double, double>>& way) override
     { commanding::use(asset, x, z, notches, squad, heading, way); }
     void commandPick(const std::string& vehicle) override { commanding::pick(vehicle); }
+    void commandHolds(int asset) override { commanding::holds(asset); }
+    bool cameraBroken() override { return commanding::cameraBroken(); }
+    int commandSpots(double x, double z, double within, double& atX, double& atZ, bool tells) override { return commanding::spots(x, z, within, atX, atZ, tells); }
     void commandMark(const std::string& what, double x, double z) override { commanding::mark(what, x, z); }
     void commandSay(const std::string& what, const std::vector<int>& squads) override { commanding::say(what, squads); }
     std::string commandSign(const std::string& what) override { return commanding::signOf(what, help()); }
@@ -1407,7 +1531,8 @@ public:
         ui::ISwiffHost* const h = host();
         if (!h)
             return now;
-        if (!m_begins)
+        const bool ahead = m_begins || m_between;   // nothing is loaded yet
+        if (!ahead)
         {
             now.progress = loadtimeline::shown();
             now.secondsLeft = loadtimeline::secondsLeft();
@@ -1423,7 +1548,7 @@ public:
             m_loadingName.clear();
         }
         // Until the load tells its level, that is the match which was asked for.
-        std::string current = m_begins ? std::string() : h->getCurrentMapName(), mode = lower(h->getCurrentMapGameMode());
+        std::string current = ahead ? std::string() : h->getCurrentMapName(), mode = lower(h->getCurrentMapGameMode());
         now.size = h->getCurrentMapSize();
         const bool told = !current.empty() && current[0] != '$';
         if (told)
@@ -1740,6 +1865,8 @@ public:
             std::fclose(from);
             return all;
         }
+        if (path.compare(0, 7, "@paint/") == 0)
+            return painting::read(path.substr(7), data);
         if (path.compare(0, 7, "@atlas/") == 0)     // cut out of a large picture, which is wanted for a few of them in a row
         {
             const modernmenu::AtlasPart* const part = atlasPart(path.substr(7, path.rfind('.') - 7));
@@ -2009,6 +2136,9 @@ private:
     std::string                              m_loadingMode, m_loadingCalled, m_loadingLayout;
     int                                      m_leaves = 0;      // 1: its page comes; 2: the game is taken down
     int                                      m_leavePart = 0;
+    bool                                     m_leaveNext = false;   // only its level: the server has another one next
+    bool                                     m_between = false;     // the same on this computer: levelEnds()
+    ULONGLONG                                m_betweenAt = 0;
     bool                                     m_leaveQuits = false;
     std::string                              m_leaveText, m_leftLevel;
     ULONGLONG                                m_leftAt = 0;
@@ -2045,6 +2175,12 @@ void leavingGame(int part)
     if (replacesMenu() && game && graphics::active())
         g_engineGame.endsNow(part);
 }
+void levelEnds(double share)
+{
+    if (replacesMenu() && game && graphics::active())
+        g_engineGame.levelEnds(share);
+}
+bool levelChanges() { return g_engineGame.levelChanges(); }
 bool pageBegins() { return g_engineGame.begins(); }
 void beginNow() { g_engineGame.beginNow(); }
 void begun() { g_engineGame.begun(); }

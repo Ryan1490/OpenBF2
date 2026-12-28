@@ -98,6 +98,12 @@ in `OpenBF2Kits.txt` of his profile, by the name of the kit, and under `<kit>#un
   the flag then. A full one is left out. A server tells a client neither which vehicle it is nor how high, so the nearest one that brings soldiers in stands for
   it; one that is too far away to be sent at all is *Vehicle*.
 
+### Quiet while he chooses
+
+He is dead, and his camera is left where he fell: the battle there goes on. While the page asks where he comes in it is heard from afar, dulled and at 15 % (`sound.wait` of the
+options, `openbf2.audio.waitVolume 0` to `100`; 0 is silence), and comes back in half a second as he is in. The radio, the menus and the music stay as loud as they were, and whoever looks
+through a mate hears what is there.
+
 ### Never in without a click
 
 Retail asks for the next place as soon as a player has come in: the HUD tells the server the place again with every spawn, and the server puts him back

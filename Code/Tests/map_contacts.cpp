@@ -48,6 +48,24 @@ const Shown* of(const std::vector<Shown>& all, unsigned int key)
 
 int main()
 {
+    {
+        // A pulse: its wave is at the edge after 45 percent of the time to the next one, and finds each on its way there.
+        Beam pulse = turning(10.0);
+        pulse.way = Beam::Pulse;
+        pulse.period = 4.0;
+        check(near(passes(pulse, 0.0, 0.0, 14.1), 14.0, 0.001), "who stands in the middle is found first");
+        check(near(passes(pulse, 100.0, 0.0, 14.8), 14.9, 0.001) && near(passes(pulse, 0.0, -200.0, 15.7), 15.8, 0.001), "half way later, and at the edge last");
+        check(near(phase(pulse, 11.0), 0.25, 0.001) && near(phase(pulse, 18.0), 0.0, 0.001), "how much of the time is over");
+        Show all;
+        std::vector<Shown> now;
+        all.tell({ man(1, 200.0, 0.0, 15.8) }, { pulse }, 15.9, 0.12);
+        all.shown(15.9, now);
+        const Shown* one = of(now, 1);
+        check(one && one->alpha <= 0.0, "not before the wave is seen there");
+        all.shown(16.0, now);
+        one = of(now, 1);
+        check(one && one->alpha > 0.9, "and then at once");
+    }
     // Against the clock from the south, a turn in 1.5708 seconds, as m_fieldabc of the game: south, east, north, west.
     const Beam beam = turning(10.0);
     check(near(points(beam, 10.0), 180.0, 0.01), "it sets out in the south");

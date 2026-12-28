@@ -28,7 +28,15 @@ bool operator==(const ShownFits& a, const ShownFits& b)
     return a.type == b.type && a.fits.size() == b.fits.size()
         && std::equal(a.fits.begin(), a.fits.end(), b.fits.begin(), [](const ShownFit& one, const ShownFit& other) { return one == other; });
 }
-bool operator==(const ShownWhere& a, const ShownWhere& b) { return a.name == b.name && a.chosen == b.chosen && a.open == b.open; }
+bool operator==(const ShownWhere& a, const ShownWhere& b)
+{
+    return a.name == b.name && a.icon == b.icon && a.chosen == b.chosen && a.open == b.open && a.lands == b.lands && a.place == b.place;
+}
+bool operator==(const ShownWheres& a, const ShownWheres& b)
+{
+    return a.name == b.name && a.places.size() == b.places.size()
+        && std::equal(a.places.begin(), a.places.end(), b.places.begin(), [](const ShownWhere& one, const ShownWhere& other) { return one == other; });
+}
 bool operator==(const ShownMate& a, const ShownMate& b) { return a.name == b.name && a.icon == b.icon && a.alive == b.alive && a.leader == b.leader; }
 bool operator==(const ShownSquad& a, const ShownSquad& b) { return a.name == b.name && a.members == b.members && a.open == b.open; }
 
@@ -133,8 +141,16 @@ void Spawn::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("chosen", &ShownWhere::chosen);
         one.RegisterMember("open", &ShownWhere::open);
         one.RegisterMember("lands", &ShownWhere::lands);
+        one.RegisterMember("icon", &ShownWhere::icon);
+        one.RegisterMember("place", &ShownWhere::place);
     }
     model.RegisterArray<std::vector<ShownWhere>>();
+    if (auto one = model.RegisterStruct<ShownWheres>())
+    {
+        one.RegisterMember("name", &ShownWheres::name);
+        one.RegisterMember("places", &ShownWheres::places);
+    }
+    model.RegisterArray<std::vector<ShownWheres>>();
     if (auto one = model.RegisterStruct<ShownMate>())
     {
         one.RegisterMember("name", &ShownMate::name);
@@ -179,6 +195,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
     model.Bind("spawnChoosing", &m_choosing);
     model.Bind("spawnViews", &m_views);
     model.Bind("spawnWhere", &m_where);
+    model.Bind("spawnLost", &m_lost);
     model.Bind("spawnSquad", &m_squad);
     model.Bind("spawnMates", &m_mates);
     model.Bind("spawnFits", &m_fits);
@@ -574,7 +591,7 @@ void Spawn::refresh(bool here)
             }
         one.worn = wornTold(m_text, slot.fits);
         for (const SpawnFit& fit : slot.fits)
-            if (fit.chosen && !fit.icon.empty())
+            if (fit.chosen && !fit.icon.empty() && !fit.colours)        // the weapon itself shows its colours
                 one.badges.push_back(image(fit.icon));
         one.opens = slot.items.size() > 1 || !slot.fits.empty();
         one.open = slot.slot == m_open;
@@ -589,7 +606,9 @@ void Spawn::refresh(bool here)
         std::string text = m_text("spawn.vehicle");
         return text.find('#') == std::string::npos ? text : text.replace(text.find('#'), 1, name);
     };
-    std::vector<ShownWhere> where;
+    // A line for each kind, and always in this order: what comes and goes most is last, or it would move a place away from below his pointer.
+    static const char* const kinds[] = { "spawn.fixed", "spawn.leaders", "spawn.vehicles", "spawn.landings" };
+    std::vector<ShownWheres> where(4);
     const auto landing = [this](const SpawnPlace& place) {
         std::string text = m_text("spawn.landing");
         const std::pair<const char*, std::string> parts[] = { { "#1", std::to_string(place.room) },
@@ -599,8 +618,21 @@ void Spawn::refresh(bool here)
                 text.replace(text.find(part.first), 2, part.second);
         return text;
     };
-    for (const SpawnPlace& place : now.places)
-        where.push_back({ place.room > 0 ? landing(place) : place.vehicle && place.icon.empty() ? vehicleAt(place.name) : place.name, place.group == now.place, place.open, place.room > 0 });
+    for (std::size_t i = 0; i < now.places.size(); ++i)
+    {
+        const SpawnPlace& place = now.places[i];
+        ShownWhere one;
+        one.name = place.room > 0 ? landing(place) : place.vehicle && place.icon.empty() ? vehicleAt(place.name) : place.name;
+        one.icon = place.vehicle ? image(place.icon) : Rml::String("none");
+        one.chosen = place.group == now.place;
+        one.open = place.open;
+        one.lands = place.room > 0;
+        one.place = static_cast<int>(i);
+        where[one.lands ? 3 : place.vehicle ? 2 : place.leader ? 1 : 0].places.push_back(one);
+    }
+    for (std::size_t i = 0; i < where.size(); ++i)
+        where[i].name = m_text(kinds[i]);
+    where.erase(std::remove_if(where.begin(), where.end(), [](const ShownWheres& kind) { return kind.places.empty(); }), where.end());
     put(m_where, where, "spawnWhere");
 
     std::vector<ShownMate> mates;
@@ -646,7 +678,13 @@ void Spawn::refresh(bool here)
     put(m_ready, now.alive || now.asked || now.place != 0, "spawnReady");
     put(m_go, drawn(now.alive ? m_text(here ? "spawn.keep" : "squad.resume") : now.asked ? m_text("spawn.asked") + left : !now.place ? m_text("spawn.where")
                   : now.down ? m_text("spawn.goDown") : m_text("spawn.go") + left), "spawnGoText");
-    put(m_hint, Rml::String(m_text(now.alive ? "spawn.next" : now.asked ? "spawn.change" : now.down ? "spawn.lies" : "spawn.kept")), "spawnHint");
+    std::string lost = now.lost ? m_text("spawn.lost") : std::string();
+    if (lost.find('#') != std::string::npos)
+        lost.replace(lost.find('#'), 1, now.lostName.empty() ? m_text("spawn.landings") : now.lostName);
+    if (now.lost && !m_lost && here)
+        m_game.say("refused");
+    put(m_lost, now.lost, "spawnLost");
+    put(m_hint, Rml::String(now.lost ? lost : now.alive ? m_text("spawn.next") : now.asked ? m_text("spawn.change") : now.down ? m_text("spawn.lies") : std::string()), "spawnHint");
 }
 
 } // namespace modernmenu

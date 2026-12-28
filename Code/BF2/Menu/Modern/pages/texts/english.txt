@@ -298,6 +298,8 @@ sound.music.unit | %%
 sound.voices.unit | %%
 sound.camera | Camera of a mate | What is heard while one looks through the camera of somebody else. The same slider is beside the picture.
 sound.camera.unit | # %
+sound.wait | The battle while you wait | What is left of its noise while you are dead and choose where to come in. 0: silence.
+sound.wait.unit | # %
 sound.spotted.unit | # %
 sound.spottedRepeat.unit | # %
 sound.voipReceive.unit | %%
@@ -611,11 +613,12 @@ dial.height | Height (m)
 dial.mode | Search
 sum.shells | # shells
 sum.places | # men
-dial.path | At the end of its way
-notch.still | none
-notch.once | stay
-notch.back | come back
-notch.loop | go round
+dial.path | Way
+notch.still | stays
+notch.once | one way
+notch.back | there and back
+notch.loop | round
+dial.pace | Speed of the sweep
 dial.own | as it is
 notch.mode.sweep | sweep
 notch.mode.cone | cone
@@ -699,10 +702,19 @@ command.reach.notIn | Not in the field yet: supplies and vehicle alone, by radio
 command.reach.soon | cut in # s
 command.press | Click the place on the map. Right click: never mind.
 command.pressWheel | Click the place. Wheel: the radius; Ctrl and wheel: the map. Right click: never mind.
-command.pressWay | Draw its way with the button held down, or click it place by place. Wheel: the radius; Ctrl and wheel: the map.
-command.pressWayOn | #. Enter, or a click on the last place: off it goes. Right click: take that away.
-command.whereWay | press a place, or draw a way
-command.whereAll | press: here; draw: a way; press a squad: go along with it
+command.pressWay | Click its way place by place, or draw it with the button held down. Wheel: the radius; Ctrl and wheel: the map.
+command.pressWayOn | #. Enter, the button Send, or a click on the last place: off it goes. Right click: take that place away.
+command.whereWay | click the places of its way
+command.whereAll | click the places, or a squad to go along with
+command.waySteps | Way: # places
+command.waySteps1 | Way: # place
+command.wayBack | Take away the last one
+command.wayNone | Clear
+command.wayGo | Send
+command.goesWith | Go along with #
+command.spottedMan | Soldier spotted
+command.spottedRide | Vehicle spotted
+mark.whatever | Whatever is there
 command.wayEnds | it stops there: #
 command.pressTurn | Turn the cone to what it has to see, then click. Right click: never mind.
 command.pressScan | Click the scan once more to start it. Right click: never mind.
@@ -719,6 +731,8 @@ command.job.destroy | Destroys: #
 command.job.repair | Repairs: #
 command.job.transport | Carries to #
 command.job.follow | Follows #
+command.asked | no answer yet
+command.agreed | accepted
 command.progress.2 | Done
 command.progress.3 | Given up
 command.progress.4 | Refused
@@ -829,6 +843,9 @@ radio.because.damaged | Damaged: #1.
 radio.because.charge | A charge on: #1.
 radio.told.other | #1
 radio.told.done | Done: #1.
+radio.told.taken | Roger. #1
+radio.told.yes | Roger.
+radio.told.no | Refuses the order.
 radio.told.abandoned | Gives up. #1
 radio.told.refused | Refuses. #1
 radio.refused | Refused
@@ -1205,6 +1222,10 @@ menu.delete | Delete
 menu.cancel | Cancel
 menu.newProfile | New profile
 menu.otherProfile | Change profile
+menu.mods | Change the mod
+menu.modNow | PLAYING
+menu.modStart | Start again with this mod
+menu.modsAbout | The game closes, and comes back with the mod you choose and the same profile. A mod that does not ask for our pages keeps its original menu: there, mods are under "Community".
 menu.original | Original menu
 menu.quit | Quit the game
 menu.resume | Resume
@@ -1600,6 +1621,8 @@ who.squad | Squad
 who.empty | Empty
 who.leader | Squad leader
 who.down | Down
+who.destroyed | Destroyed
+who.commander | Commander
 card.look | Show
 card.names | Names of the flags | Beside each flag, where they cover nothing.
 card.inset | Small map | The whole map in a corner, when the card shows only a part of it.
@@ -1889,6 +1912,9 @@ ui.backToStyle | That of the style
 card.air | Drones and jammers | Those of your side, with the time that they have left, and drops.
 card.air=1 | Yes
 card.air=0 | No
+card.feed | Kills and radio | Who has killed whom, and what is said by radio, in a corner of the map.
+card.feed=1 | Yes
+card.feed=0 | No
 card.ways | Ways of the drones | Where the commander has sent them, while they fly.
 card.ways=1 | Yes
 card.ways=0 | No
@@ -1931,14 +1957,18 @@ spawn.where | Choose where to spawn
 spawn.keep | Keep for the next time
 spawn.next | You are in the game: this counts from your next spawn on.
 spawn.change | Click again to change something first.
-spawn.kept | Your equipment is kept for this class.
+spawn.lost | Place lost: #. Choose another one.
+spawn.fixed | Fixed places
+spawn.leaders | Squad leader
+spawn.vehicles | Vehicles
+spawn.landings | Paradrop
 spawn.youAre | YOUR SIDE
 spawn.man | 1 soldier
 spawn.men | soldiers
 spawn.refusedSide | Refused: the sides are kept even
 spawn.sureSide | You will die. Click again
 spawn.vehicle | Vehicle (#)
-spawn.landing | Paradrop · #1 left · #2
+spawn.landing | #1 left · #2
 spawn.end | Give up
 spawn.die | Suicide
 spawn.sureEnd | Are you sure?
@@ -2067,6 +2097,7 @@ squad.alone | You are alone in the squad.
 squad.blind | The satellite dish of your side is destroyed or taken: no picture of your mates.
 squad.nineHint | There are nine squads already. Join one that a bot leads, and take the lead.
 squad.noneHint | A squad has orders, and its leader is a place to come in.
+squad.askedFor | asked for, # s
 squad.eyesLater | You see through his eyes once you are dead.
 squad.says.1 | You talk to the squad
 squad.says.2 | You talk to the commander
@@ -2132,6 +2163,7 @@ rule.byDefault | default:
 leave.menu | Back to the main menu
 leave.quit | Closing the game
 leave.lost | The match is over
+leave.next | The next map
 
 page.arrange | The page behind | Move, size or hide what is behind these options. On the page itself, the key F8.
 page.arrange= | Arrange

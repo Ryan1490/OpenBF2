@@ -33,7 +33,10 @@ bool operator==(const ShownDeed& a, const ShownDeed& b)
     return a.id == b.id && a.name == b.name && a.off == b.off && a.strong == b.strong && a.danger == b.danger;
 }
 bool operator==(const ShownFactOf& a, const ShownFactOf& b) { return a.name == b.name && a.value == b.value && a.part == b.part && a.state == b.state; }
-bool operator==(const ShownDuty& a, const ShownDuty& b) { return a.from == b.from && a.name == b.name && a.told == b.told && a.asks == b.asks; }
+bool operator==(const ShownDuty& a, const ShownDuty& b)
+{
+    return a.from == b.from && a.name == b.name && a.told == b.told && a.asks == b.asks && a.x == b.x && a.z == b.z;
+}
 
 template <class T> bool sameAs(const std::vector<T>& a, const std::vector<T>& b)
 {
@@ -277,6 +280,14 @@ void SquadPage::bind(Rml::DataModelConstructor& model)
         m_game.spawnSquad(0);
         m_next = 0.0;
     });
+    model.BindEventCallback("squadGoTo", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {      // to where that order is
+        const int at = told.empty() ? -1 : told[0].Get<int>();
+        if (at < 0 || at >= static_cast<int>(m_duties.size()))
+            return;
+        m_game.say("press");
+        m_card.goesWith(std::string());
+        m_card.showAt(m_duties[at].x, m_duties[at].z);
+    });
     model.BindEventCallback("squadAnswer", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         m_game.say(!told.empty() && told[0].Get<bool>() ? "accept" : "decline");
         m_game.squadAnswer(!told.empty() && told[0].Get<bool>());
@@ -352,7 +363,7 @@ void SquadPage::turn(bool all)
     fill();
 }
 
-// Who is dead looks through a mate who is there, and the leader through the men of his squad: the server holds to that, too.
+// Who is dead looks through a mate who is there, and the leader through the men of his squad, or everybody where the mod says so: the server holds to that, too.
 void SquadPage::look()
 {
     const SquadMan* const one = man();
@@ -373,7 +384,7 @@ void SquadPage::look()
                 return look();
             }
     }
-    const bool looks = (!m_now.alive || (m_now.leads && m_watches)) && !m_now.squadless && there && m_now.views && !m_now.blind;
+    const bool looks = (!m_now.alive || ((m_now.leads || m_now.viewsAlive) && m_watches)) && !m_now.squadless && there && m_now.views && !m_now.blind;
     m_game.spawnLook(looks ? one->player : -1);
     put(m_live, looks, "squadLive");
     m_watches = m_watches && looks;
@@ -731,7 +742,7 @@ void SquadPage::fillDeeds()
         }
         if ((m_now.leads || self) && m_game.recordServed())
             deeds.push_back({ "sheet", m_text("record.sheet"), false, m_sheet, false });
-        if (m_now.leads && !self && m_now.alive && m_now.views)
+        if ((m_now.leads || m_now.viewsAlive) && !self && m_now.alive && m_now.views)
             deeds.push_back({ "watch", m_text("command.eyes"), m_now.blind || one->state == static_cast<int>(State::Away), m_watches, false });
         if (!one->bot && !self && m_now.voices)
             deeds.push_back({ "mute", m_text(one->muted ? "squad.unmute" : "squad.mute"), false, false, false });
@@ -752,8 +763,8 @@ void SquadPage::fillDeeds()
     put(m_manIcon, one ? image(one->icon) : Rml::String("none"), "squadManIcon");
     put(m_deeds, deeds, "squadDeeds");
     put(m_facts, facts, "squadFacts");
-    const bool blind = one && !self && m_now.blind && (m_now.leads || !m_now.alive);
-    put(m_hint, Rml::String(m_lists ? std::string() : blind ? m_text("squad.blind") : m_now.men.empty() ? m_text("squad.alone") : one && !self && m_now.alive && !m_now.leads ? m_text("squad.eyesLater") : std::string()),
+    const bool blind = one && !self && m_now.blind && (m_now.leads || m_now.viewsAlive || !m_now.alive);
+    put(m_hint, Rml::String(m_lists ? std::string() : blind ? m_text("squad.blind") : m_now.men.empty() ? m_text("squad.alone") : one && !self && m_now.alive && !m_now.leads && !m_now.viewsAlive ? m_text("squad.eyesLater") : std::string()),
         "squadHint");
 }
 
@@ -833,6 +844,8 @@ void SquadPage::fillDuties()
         shown.name = joined(m_text("squad.order." + std::to_string(order.kind)), order.place);
         shown.told = joined(distance(order.metres), order.asks || std::string(from) != "squad.fromCommander" ? std::string() : m_text("squad.accepted"));
         shown.asks = order.asks;
+        shown.x = order.x;
+        shown.z = order.z;
         duties.push_back(shown);
     };
     if (m_now.fromCommander.kind)
@@ -887,6 +900,18 @@ void SquadPage::fillMap()
     static const char* const kOfOrder[] = { "go", "attack", "defend", "repair", "destroy", "destroy", "attack" };           // 4 to 10
     std::vector<CardWay> ways;
     std::vector<CardRing> air = m_spawn.air;
+    for (const SquadAsk& one : m_now.asks)
+    {
+        CardRing ring;
+        ring.x = one.x;
+        ring.z = one.z;
+        ring.metres = one.name == "drone" ? 100.0 : 25.0;
+        ring.tone = "asked";
+        ring.what = one.name;
+        ring.key = one.name;
+        ring.label = m_text("order." + one.name) + " \xC2\xB7 " + withNumber(m_text("squad.askedFor"), one.seconds);
+        air.push_back(ring);
+    }
     double from[2] = { m_now.x, m_now.z };
     std::string who = m_now.alive ? "self" : std::string();
     for (const SquadMan& one : m_now.men)

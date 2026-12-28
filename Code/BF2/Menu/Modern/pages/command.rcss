@@ -119,6 +119,9 @@
 #cmdFoot { position: absolute; left: 378dp; right: 394dp; bottom: 36dp; height: 62dp; }
 #cmdSay { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 14dp; font-size: 13dp; line-height: 18dp; white-space: nowrap; }
 #cmdTo { flex: 0 1 auto; max-width: 420dp; overflow: hidden; text-overflow: ellipsis; font-weight: bold; color: $strong; }
+/* while he draws a way: what it is, and the button that sends it */
+#cmdWay { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; align-items: center; gap: 10dp; }
+.cmdWayTold { font-size: 15dp; line-height: 20dp; font-weight: bold; white-space: nowrap; color: $accentLight; }
 #cmdOrders { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; gap: 7dp; }
 .cmdDeed { display: flex; align-items: center; height: 38dp; padding: 0 16dp 0 12dp; box-sizing: border-box; border-radius: 10dp; border: 1dp $tint/26; background-color: $panel/dc; font-size: 15dp; line-height: 21dp; white-space: nowrap; color: $strong; cursor: pointer; }
 .cmdDeed .cmdIcon { width: 20dp; height: 20dp; margin: 0 9dp 0 0; }
@@ -177,6 +180,7 @@
 .cmdDial.many .cmdNotch { margin: 0 4dp 0 0; padding: 0 6dp; }
 .cmdNotch:hover { background-color: $tint/38; }
 .cmdNotch.on { color: $strong; background-color: $accent; }
+.cmdNotch.off { opacity: 0.4; }
 .cmdToolRail { flex: 0 0 auto; width: 96dp; height: 5dp; margin-left: 12dp; border-radius: 2dp; background-color: $tint/28; }
 .cmdToolPart { height: 5dp; border-radius: 2dp; background-color: $good; }
 .runs .cmdToolPart { background-color: $accentLight; }

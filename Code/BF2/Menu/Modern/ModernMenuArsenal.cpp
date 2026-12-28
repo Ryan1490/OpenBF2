@@ -372,7 +372,7 @@ void ArsenalPage::fillArms()
             }
         shown.worn = wornTold(m_text, one.fits);
         for (const SpawnFit& fit : one.fits)
-            if (fit.chosen && !fit.icon.empty())
+            if (fit.chosen && !fit.icon.empty() && !fit.colours)
                 shown.badges.push_back(image(fit.icon));
         places.push_back(shown);
     }

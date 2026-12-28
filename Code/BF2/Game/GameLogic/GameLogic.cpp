@@ -116,6 +116,7 @@
 #include "../../Menu/ISwiffHost.h"             // PE-only load-state / rounds-left publication
 #include "../../Menu/BF2HudManager.h"          // handleEvent id 20's UAV reload reset (client arm)
 #include "../../Menu/Bf2MenuMapNode.h"
+#include "../../Menu/Modern/ModernMenuBridge.h"  // [CHOSEN, not recovered] docs/loading.md, "Between two levels"
 #endif
 #include <cfloat>                              // FLT_EPSILON - the dynamic bundle's -1 test
 // the killPlayer slice
@@ -188,6 +189,17 @@ void tellStep(const char* step)
         std::fprintf(stderr, "Leaving: %.2f s, %s\n", now - s_last, step);
     s_last = now;
 }
+
+// docs/loading.md, "Between two levels": a page tells how far it is.
+void shows(double share)
+{
+#if !DEDICATED
+    if (!isDedicated())
+        modern::levelEnds(share);
+#else
+    (void)share;
+#endif
+}
 } // anonymous namespace
 
 // Destroys level objects before clearing registries, drops networkable metadata
@@ -195,15 +207,19 @@ void tellStep(const char* step)
 // flush sound triggers. Returns true.
 bool GameLogic::unload()
 {
+    shows(0.0);
     tellStep(0);
     m_isLevelLoadedXP = false;
     destroyAllControlPoints();
     reset();
     tellStep("control points");
+    shows(0.15);
     world::objectManager->deleteAllRegisteredObjects();
     tellStep("objects");
+    shows(0.75);
     world::objectTemplateManager->deleteAll(true);
     tellStep("templates");
+    shows(0.85);
 
     m_controlPointGroups.clear();
     m_controlPointMap.clear();
@@ -218,6 +234,7 @@ bool GameLogic::unload()
     static_cast<world::MaterialManager*>(world::materialManager)->removeAll();
     static_cast<world::IHeightmapCluster*>(world::heightmapCluster)->reset();
     tellStep("materials and ground");
+    shows(0.9);
     // [PLATFORM] Clients remove sound triggers after deleting templates and before
     // posting the unload event. Requires the sound module and engine.
     if (!isDedicated())
@@ -242,6 +259,7 @@ bool GameLogic::unload()
     if (ai::g_aiInstance)
         bf2Engine->shutdownAI();
     tellStep("bots");
+    shows(1.0);
 
     static_cast<SpawnManager*>(spawnManager)->removeAll();
     if (CombatAreaManager::getInstance())

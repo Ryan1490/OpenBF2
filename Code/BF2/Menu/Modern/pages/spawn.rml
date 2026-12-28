@@ -115,9 +115,14 @@
 	<div id="spawnWhere">
 		<div class="spawnCaption">{{ 'spawn.at' | t }}</div>
 		<div class="spawnPlaces">
-			<div class="spawnPlace" data-for="one : spawnWhere" data-class-chosen="one.chosen" data-class-off="!one.open" data-class-lands="one.lands" data-event-click="spawnAt(it_index)">{{one.name}}</div>
+			<div class="spawnPlaceKind" data-for="kind : spawnWhere">
+				<div class="spawnPlaceCaption">{{kind.name}}</div>
+				<div class="spawnPlaceList">
+					<div class="spawnPlace" data-for="one : kind.places" data-class-chosen="one.chosen" data-class-off="!one.open" data-class-lands="one.lands" data-event-click="spawnAt(one.place)"><div class="spawnPlaceIcon" data-if="one.icon != 'none'" data-style-decorator="one.icon"></div><div>{{one.name}}</div></div>
+				</div>
+			</div>
 		</div>
-		<div class="spawnHint">{{spawnHint}}</div>
+		<div class="spawnHint" data-class-lost="spawnLost" data-if="spawnHint != ''">{{spawnHint}}</div>
 		<div id="spawnByItself" data-event-click="spawnTurnAlone()">
 			<div class="grow"><div class="spawnByName">{{ 'spawn.alone' | t }}</div><div class="spawnByTold"><span data-if="!spawnAlone">{{ 'spawn.alone0' | t }}</span><span data-if="spawnAlone">{{ 'spawn.alone1' | t }}</span></div></div>
 			<div class="switch" data-class-on="spawnAlone"><div class="knob"></div></div>

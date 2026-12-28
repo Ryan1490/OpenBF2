@@ -2001,6 +2001,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("audio.spottedRepeat", int, true, radio_mix::level
                              radio_mix::setRepeat, kBfSoundConsoleTag)
 // [CHOSEN, not recovered] docs/cameras.md: how loud the camera of a mate is.
 BF2_CONSOLE_PROPERTY_FN_NAMED("audio.cameraVolume", int, true, camerasound::volume(), camerasound::setVolume, kBfSoundConsoleTag)
+// [CHOSEN, not recovered] docs/kits.md: how much of the battle is heard while he is dead and chooses where he comes in.
+BF2_CONSOLE_PROPERTY_FN_NAMED("audio.waitVolume", int, true, camerasound::waitVolume(), camerasound::setWaitVolume, kBfSoundConsoleTag)
 #endif
 ConsoleObjectList& bfSoundConsoleObjects() { return consoleBindingList(kBfSoundConsoleTag); }
 

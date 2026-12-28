@@ -27,6 +27,10 @@ bool pageLeaves();
 std::string levelNamed();                       // the level that is there, in small letters
 void leaveNow();
 
+// levelEnds() of ModernMenuBridge.h is under way: the page of the next load, until that has a menu of its own.
+bool levelChanges();
+bool pageFades();                               // the picture before it is still in the one that is drawn
+
 // A match was asked for: the loading page is there first, then beginNow() starts it. The page stays until the load has a menu
 // of its own (begun()), or until the main menu has a message to tell.
 bool pageBegins();

@@ -24,12 +24,19 @@ struct Beam                                 // of one drone, by the clock of the
     Way    way = Round;
     double heading = 0.0, half = 35.0;      // of a sector: degrees from north, clockwise, and to either side
     double since = 0.0, period = 1.5708;    // seconds
+    double wave = 0.45;                     // of a pulse: the part of the period in which it goes from the middle to the edge
 };
+
+inline double phase(const Beam& one, double time)      // 0 to 1: how much of a turn is over, or of the time from one pulse to the next
+{
+    const double turns = one.period > 0.0 ? (time - one.since) / one.period : 0.0;
+    return turns - std::floor(turns);
+}
 
 // Where it points, degrees from north, clockwise. Round goes from the south against the clock, as that of the game does.
 inline double points(const Beam& one, double time)
 {
-    const double turns = one.period > 0.0 ? (time - one.since) / one.period : 0.0, part = turns - std::floor(turns);
+    const double part = phase(one, time);
     if (one.way == Beam::Sector)
         return wrapped(one.heading - one.half + 2.0 * one.half * std::fabs(2.0 * part - 1.0));
     return wrapped(180.0 - 360.0 * part);
@@ -52,6 +59,8 @@ inline double passes(const Beam& one, double x, double z, double about)
         parts[1] = 1.0 - parts[0];
         count = 2;
     }
+    else if (one.way == Beam::Pulse && one.metres > 0.0)
+        parts[0] = one.wave * (std::min)(1.0, std::hypot(x - one.x, z - one.z) / one.metres);
     double best = about, away = 1.0e9;
     for (int i = 0; i < count; ++i)
     {

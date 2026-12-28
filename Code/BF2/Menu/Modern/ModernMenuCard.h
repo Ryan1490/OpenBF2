@@ -80,7 +80,7 @@ struct ShownPerson                          // on the page of his squad: where t
     Rml::String left, top, label, icon = "none";
     Rml::String colour = "#ffffff", aside = "0dp";          // aside: of a Duty, beside those that hang there as well
     int         kind = 0;                   // CardPerson::Kind
-    bool        picked = false, lit = false;
+    bool        picked = false, lit = false, chief = false;
     bool        beyond = false;             // near the right edge of the map: what is written there goes to the left
     bool        turns = false;
     int         tone = 0;
@@ -106,13 +106,21 @@ struct Glide : MapMotion
     bool   turns = false, live = false;     // live: it has been seen with the last picture
     const void* element = nullptr;          // that it has been told to last, and what
     double told[3] = { 0.0, 0.0, 0.0 };
+    double grownTold = 1.0;                 // of a circle: how much of its box it fills on its way to another width
     const void* label = nullptr;            // of a zone: what is written below it
     double aside[2] = { 0.0, 0.0 };         // pixels that this, or the number of a squad, is moved by to be read; it slides there
     int    asideTold[2] = { 0, 0 };
     bool   hides = false;                   // the zone is out of sight, and so is that
+    bool   beamed = false;                  // the match has said where its beam is: once it says so no more, that stays where it was
 };
 
-struct ShownMark { Rml::String left, top, icon = "none", label, wide = "0%", ringLeft = "0%", ringTop = "0%"; int step = 0; bool ringed = false, faint = false, air = false; };
+struct ShownMark { Rml::String left, top, icon = "none", label, wide = "0%", ringLeft = "0%", ringTop = "0%"; int step = 0; bool bare = false, ringed = false, faint = false, air = false; };
+
+struct ShownFeed                            // FeedLine
+{
+    Rml::String who, whom, icon = "none", word, tones;      // tones: the classes of its line
+    bool        radio = false;
+};
 
 struct ShownLine                            // of the grid
 {
@@ -151,6 +159,9 @@ public:
     void aims(double metres, bool cone = false);    // a circle goes with the pointer: so wide is what he is about to use. 0: none
     void aimFrom(bool fixed, double x = 0.0, double z = 0.0);
     int  aimHeading() const { return m_aimHeading; }
+    void snaps(const std::string& key, const std::string& told);    // CardPerson::key: that circle holds on to it, and says so; empty: it goes with the pointer
+    void rounds(bool on, double x, double z);       // the ring that is about the mark that a press means goes about that place
+    bool pointer(double& x, double& z) const;       // where that is on the ground, metres; false: not on the map
     // On the page of the commander: a press on the map comes first to it, with the metres there, and is an order if it says so. `right`: of that button.
     void turns(const std::function<bool(float by, bool ctrl)>& turn) { m_turn = turn; }        // the wheel over the map; false: it brings the map closer
     void presses(const std::function<bool(double x, double z, bool right)>& press) { m_press = press; }
@@ -193,7 +204,7 @@ public:
     int pickedFlag() const { return m_pick; }           // the one that is told about, -1: none
     void tells(const std::vector<std::pair<std::string, std::string>>& facts);      // what the page knows of it, above the rest
     // What is drawn, each with a setting "card.<name>" or, on that map, "chief.<name>". From Stock on they are only his to choose.
-    enum Layer { Hatching, Grid, Names, Inset, Vehicles, Light, Later, Assets, Guns, Delays, Poles, Reach, People, Stock, Orders, Soldiers, Rides, Enemies, Cross, Air, Ways, LayerCount };
+    enum Layer { Hatching, Grid, Names, Inset, Vehicles, Light, Later, Assets, Guns, Delays, Poles, Reach, People, Stock, Orders, Soldiers, Rides, Enemies, Cross, Air, Ways, Feed, LayerCount };
     bool shows(Layer layer) const { return howOf(layer) == '1' || (howOf(layer) == '2' && m_close); }
 
 private:
@@ -209,6 +220,8 @@ private:
     Rml::Element* element(const char* id) const;
     void measure();                         // how large the plan is on the page
     void settleNames(Rml::Element& plan, const Rml::Vector2f& size);
+    std::vector<int> m_sides;               // ShownFlag::at of each, as they were settled last: -1 not yet, -2 there was no room for it
+    std::string m_sidesOf;                  // the title of the level that they are of
     std::vector<std::pair<int, int>> standsAt(int flag, bool all) const;      // of MapCard::vehicles and how many, for who holds it
     void glance(double seconds);            // at the flag below the pointer: a few words beside it
     void tellFlag(int flag);
@@ -229,6 +242,10 @@ private:
     void pick(int flag);                    // to read about it; -1: none
     void pickVehicle(int line, double x);   // in MapCard::vehicles; x: where it was pressed, 0 to 1 of the frame
     void tellPerson();                      // about who has been pressed, as he is now
+    void feeds();                           // m_feed
+    int  markAt(double x, double y) const;  // of m_persons, whose mark is nearest to there and within reach: parts of the frame; -1: none
+    void nears();                           // a ring about it: a press there means that one
+    void pickPerson(int place);             // of m_persons
     void letGo();                           // of all of these
     void cross(Rml::Event& event);          // two lines through the pointer, and where that is
     void light(const std::vector<bool>& vehicles);      // those on the map, and the flags where they stand; none: those of the picked flag
@@ -286,6 +303,7 @@ private:
     std::vector<ShownPlace>       m_places;
     std::vector<ShownPerson>      m_people;               // the first m_most of m_everyone
     std::vector<ShownPerson>      m_everyone;
+    std::vector<ShownFeed>        m_feed;
     std::size_t                   m_most = static_cast<std::size_t>(-1);
     void showPeople();
     std::vector<const CardPerson*> inPlace(const std::vector<CardPerson>& people) const;
@@ -300,8 +318,8 @@ private:
     void traceMarks();
     void aim(Glide& one, const double* to) const;   // it is going to be there
     void follow();                                  // where they are now
-    void stand(Rml::Element& one, Glide& place, double left, double top, bool noses) const;
-    void turnBeam(Rml::Element& ring, int zone);
+    void stand(Rml::Element& one, Glide& place, double left, double top, bool noses, double grows = 1.0) const;
+    void drawBeam(Rml::Element& ring, Glide& place);
     void shift();                                   // the ground itself
     void travel(double seconds);
     std::string                   m_with;           // goesWith
@@ -314,6 +332,11 @@ private:
     Rml::String                   m_aimLeft = "0%", m_aimTop = "0%", m_aimWide = "0%";
     bool                          m_aiming = false;
     std::string                   m_who;            // CardPerson::id that is told about
+    double                        m_pointAt[2] = { 0.0, 0.0 };      // where the pointer is on the frame, 0 to 1, while m_pointed
+    bool                          m_pointed = false, m_nearing = false;
+    std::string                   m_nearKey;        // CardPerson::key of the mark that a press there means
+    bool                          m_rounds = false;     // or this place
+    double                        m_roundAt[2] = { 0.0, 0.0 };
     int                           m_pickedLine = -1;
     bool                          m_live = false;   // there are people on it
     bool                          m_legend = false, m_sweeps = false, m_crossing = false, m_crossBeyond = false, m_crossBelow = false;
@@ -342,6 +365,8 @@ private:
     double                        m_aimAt[2] = { 0.0, 0.0 };        // across and down
     int                           m_aimHeading = 0;
     Rml::String                   m_aimTurn = "none", m_aimTold;
+    std::string                   m_snap, m_snapTold;
+    bool                          m_snapped = false;
     bool                          m_aimAbove = false, m_aimInside = false;      // where that is written, when there is no room for it below the circle
     void aimAt(double across, double down);
     bool pressedAt(double x, double y, bool right);         // 0 to 1 of the plan

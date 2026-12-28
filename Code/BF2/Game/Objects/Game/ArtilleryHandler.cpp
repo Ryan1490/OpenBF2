@@ -404,7 +404,7 @@ bool ArtilleryHandler::setTarget(IObject* target)
 {
     int attempts = 0;
     int successes = 0;
-    int shell = 0;                          // [CHOSEN, not recovered] docs/command-assets.md
+    int shell = 0, gun = 0;                 // [CHOSEN, not recovered] docs/command-assets.md
 
     for (std::list<ArtilleryObjectStruct>::iterator it = m_artillery.begin();
          it != m_artillery.end(); ++it)
@@ -427,6 +427,20 @@ bool ArtilleryHandler::setTarget(IObject* target)
             }
         }
 
+        // [CHOSEN, not recovered] docs/command-assets.md. Of a small salvo not every gun has a shell: it does not turn, and it does not fire.
+        int salvo = 0, shells = 0;
+        if (firearm)
+        {
+            firearm->setOwnBurst(0);
+            salvo = command::salvoOf(m_team, m_mostGuns, firearm->getBurstSize());
+            shells = salvo ? command::shellsOf(gun++, m_mostGuns, salvo) : firearm->getBurstSize();
+        }
+        if (salvo && !shells)
+        {
+            it->missionFailed = true;
+            continue;
+        }
+
         if (artillery->m_owner)
         {
             Vec3 from = artillery->getAbsolutePosition();
@@ -447,13 +461,12 @@ bool ArtilleryHandler::setTarget(IObject* target)
             it->horizontalTurnObject->initMission(horizontalDirection);
             it->verticalTurnObject->initMission(verticalDirection);
 
-            firearm->setOwnBurst(0);                                            // [CHOSEN, not recovered] docs/command-assets.md
-            firearm->setOwnBurst(command::shellsEach(m_team, m_mostGuns, firearm->getBurstSize()));
+            firearm->setOwnBurst(salvo ? shells : 0);                           // [CHOSEN, not recovered] docs/command-assets.md
             firearm->setOwnRate(command::lasting(m_team, command::AssetArtillery, "rhythm", 0.0f));
             for (int projectile = 0; projectile < firearm->getBurstSize(); ++projectile)
             {
                 Vec3 deviatedTarget = weapon->deviatePosition(to, projectile);
-                command::aside(m_team, shell++, static_cast<int>(m_artillery.size()) * firearm->getBurstSize(), to, deviatedTarget);    // [CHOSEN, not recovered] likewise
+                command::aside(m_team, shell++, salvo ? salvo : static_cast<int>(m_artillery.size()) * firearm->getBurstSize(), to, deviatedTarget);    // [CHOSEN, not recovered] likewise
                 Vec3 ignoredHorizontal = Vec3::getZero();
                 Vec3 ignoredVertical = Vec3::getZero();
                 calcArtilleryAngles(from, deviatedTarget, firearm->getVelocity(), gravity,

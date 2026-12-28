@@ -126,7 +126,7 @@ void dials()
         const AssetSheet own = *plain.find("artillery"), looks = *plain.find("drone");
         check(own.dials.size() == 3 && own.dials[0].name == "shells" && own.dials[0].notches.size() == 2 && near(valueOf(own, none, "shells", 24.0f), 15)
               && near(valueOf(own, none, "radius", 50.0f), 60) && placesOf(own.dials[1]) == 7, "which stands there instead of ours, and the others stay");
-        check(looks.dials.size() == 4 && looks.dials[2].name == "duration" && near(looks.dials[2].own, 50) && near(valueOf(looks, none, "duration", 35.0f), 50), "one is taken away; another begins at what the mod has written");
+        check(looks.dials.size() == 5 && looks.dials[2].name == "duration" && near(looks.dials[2].own, 50) && near(valueOf(looks, none, "duration", 35.0f), 50), "one is taken away; another begins at what the mod has written");
         // Along a way: Route.h
         check(canRoute(drone) && !canRoute(his) && !canRoute(*plain.find("scan")) && wordOf(drone, none, "path", "") == "still", "a drone can fly along a way, and stays where it is until somebody says so");
         const std::vector<int> about = { 0, 2 };
@@ -506,7 +506,7 @@ void menAndShips()
     ours.read(kit("ParadropControlObject.con") + kit("ParadropControlObject.tweak"), "the engine");
     check(ours.finish().empty(), "the dials of the engine are understood");
     const std::vector<int> stands;
-    check(of(ours, "artillery").dials.size() == 3 && of(ours, "drone").dials.size() == 5 && of(ours, "scan").dials.size() == 1 && of(ours, "crate").dials.size() == 1
+    check(of(ours, "artillery").dials.size() == 3 && of(ours, "drone").dials.size() == 6 && of(ours, "scan").dials.size() == 1 && of(ours, "crate").dials.size() == 1
               && of(ours, "vehicle").dials.size() == 1 && of(ours, "paradropcontrolobject").dials.size() == 4, "each of them has some");
     for (const char* const id : { "artillery", "drone", "scan", "crate", "vehicle" })
         check(near(reloadOf(of(ours, id), stands, 100.0f, 0.0f, 1.0f), std::string(id) == "drone" ? 45.0f : 100.0f), "where they stand at first, it is the original");
@@ -516,6 +516,9 @@ void menAndShips()
     const int ten = placeOf(down.dials[0], 10.0f), low = placeOf(down.dials[2], 120.0f);
     check(near(valueOf(down, stands, "places", 1.0f), 6.0f) && near(valueOf(down, { ten, -1, low }, "height", 1.0f), 120.0f) && near(valueOf(down, { ten, -1, low }, "places", 1.0f), 10.0f)
               && near(reloadOf(down, stands, 0.0f), 180.0f) && near(reloadOf(down, { ten }, 0.0f), 180.0f * (1.0f + 1.4f * 4.0f / 10.0f)), "the paradrop");
+    const Dial& pace = of(ours, "drone").dials[5];
+    check(pace.name == "pace" && near(valueOf(of(ours, "drone"), stands, "pace", 100.0f), 100.0f) && near(valueOf(of(ours, "drone"), { -1, -1, -1, -1, -1, placeOf(pace, 50.0f) }, "pace", 100.0f), 50.0f)
+              && near(reloadOf(of(ours, "drone"), { -1, -1, -1, -1, -1, 0 }, 100.0f, 0.0f, 1.0f), 45.0f), "how fast it searches, which costs nothing");
     const std::vector<int> cone = { 1, -1, -1, -1, 2 };
     check(wordOf(of(ours, "drone"), stands, "targets", "") == "all" && wordOf(of(ours, "drone"), cone, "targets", "") == "ground" && wordOf(of(ours, "drone"), cone, "mode", "") == "cone", "what the drone looks for, and how");
 

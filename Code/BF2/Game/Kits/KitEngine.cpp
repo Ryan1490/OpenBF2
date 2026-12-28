@@ -217,6 +217,7 @@ int throwDice(int sides)
 
 bool s_sameRack = false;                        // the server that this client is on allows accessories, and its mod has the same ones
 bool s_mateHere = false;                        // the server that this client is on lets him look over the shoulder of a mate
+bool s_mateAlive = false;                       // likewise, while he fights
 int  s_opened = EarnedUnlocks;                  // what the logic of this level has been told
 bool s_toldGuns = false;
 std::map<int, int> s_looks;                     // on the server: at whom a player looks
@@ -225,6 +226,7 @@ int  s_looksAt = -1;                            // the player of this computer
 } // anonymous namespace
 
 bool squadView() { return isGuest() ? s_mateHere && functions::has(functions::SquadsCameras) : functions::on(functions::SquadsCameras); }
+bool squadViewAlive() { return squadView() && (isGuest() ? s_mateAlive : functions::number(functions::SquadsCameras) >= 2.0); }
 bool sideView() { return isGuest() ? functions::has(functions::CommandCameras) : functions::on(functions::CommandCameras); }
 
 void tellRules()
@@ -270,7 +272,7 @@ world::IPlayer* lookedAt(world::IPlayer& player)
     const std::map<int, int>::const_iterator one = s_looks.find(player.getId());
     // docs/cameras.md: who commands sees through everybody of his side, over the dish; who waits to come in, through his squad. A line of the mod each.
     const bool commands = player.getIsCommander() && player.getIsAlive() && command::seesCameras(player.getTeam());
-    const bool waits = squadView() && (!player.getIsAlive() || player.getIsSquadLeader());      // a leader has the men of his squad while he fights, too
+    const bool waits = squadView() && (!player.getIsAlive() || player.getIsSquadLeader() || squadViewAlive());         // a leader has the men of his squad while he fights, too
     if (one == s_looks.end() || (!commands && (!waits || !player.getSquadId() || !command::squadSees(player.getTeam()))))
         return 0;
     world::IPlayer* const mate = world::playerManager->getPlayerFromId(one->second);
@@ -331,7 +333,7 @@ void joins()
 {
     s_serverMixing = -1;
     s_sameRack = false;
-    s_mateHere = false;
+    s_mateHere = s_mateAlive = false;
 }
 
 void playerLeft(int id)
@@ -558,7 +560,7 @@ std::vector<unsigned char> rulesMessage()
     block.push_back(accessories() && !rack().accessories.empty() ? 1 : 0);
     for (int shift = 0; shift < 32; shift += 8)
         block.push_back(static_cast<unsigned char>(printOf(rack()) >> shift));
-    block.push_back(squadView() ? 0 : 1);
+    block.push_back(static_cast<unsigned char>((squadView() ? 0 : 1) | (squadViewAlive() ? 2 : 0)));
     return block;
 }
 
@@ -571,6 +573,7 @@ void rulesReceived(const void* data, unsigned int size)
     if (bytes[2] && !s_sameRack)
         std::fprintf(stderr, "Accessories: the mod of the server has others, so there are none here\n");
     s_mateHere = size < 8 || !(bytes[7] & 1);
+    s_mateAlive = size >= 8 && (bytes[7] & 2);
     const bool first = s_serverMixing < 0;
     s_serverMixing = bytes[1];
     if (first || s_chosen.empty())
