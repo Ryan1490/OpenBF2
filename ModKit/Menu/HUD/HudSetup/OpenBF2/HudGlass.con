@@ -96,17 +96,21 @@ hudBuilder.setColor GlMate 0.96 1 0.66
 hudBuilder.setColor GlEnemy 1 0.70 0.58
 
 rem ---- glass, light, what a hit does / verre, lumière, effet d'un coup ----
+rem Only what is in GlHud goes along with his head and trembles with a hit. What aims, what stands in the world, the map and the HUD of your mod stay where they are.
+rem Seul ce qui est dans GlHud suit la tête et tremble sous un coup. Ce qui vise, ce qui est posé dans le monde, la carte et le HUD de votre mod restent en place.
+hudBuilder.createLayerNode IngameHud GlHud
+hudBuilder.setNodeFeel 1
 hudBuilder.setHudEffect curve "GlOn ? 0.22 : 0"
 hudBuilder.setHudEffect glow "GlOn ? 0.35 : 0"
 hudBuilder.setHudEffect fringe "GlOn ? 0.3 : 0"
 hudBuilder.setHudEffect shadow "GlOn ? 0.8 : 0"
 hudBuilder.setHudEffect sway "GlOn ? 3 : 0"
-hudBuilder.setHitEffect Any Side 1 0.9
-hudBuilder.setHitEffect Bullet Kick 0.8 0.3
-hudBuilder.setHitEffect Bullet Edge 0.7 0.7
-hudBuilder.setHitEffect Explosion Shake 1 0.9
-hudBuilder.setHitEffect Explosion Blur 0.7 1.4
-hudBuilder.setHitEffect Head Crack 1 5
+hudBuilder.setHitEffect Any Side "GlOn" 0.9
+hudBuilder.setHitEffect Bullet Kick "GlOn ? 0.8 : 0" 0.3
+hudBuilder.setHitEffect Bullet Edge "GlOn ? 0.7 : 0" 0.7
+hudBuilder.setHitEffect Explosion Shake "GlOn" 0.9
+hudBuilder.setHitEffect Explosion Blur "GlOn ? 0.7 : 0" 1.4
+hudBuilder.setHitEffect Head Crack "GlOn" 5
 
 rem ---- movements / les mouvements ----
 hudBuilder.createAnimation GlRise 0.4
@@ -142,7 +146,7 @@ hudBuilder.addAnimationKey Alpha 0.18 1
 hudBuilder.addAnimationKey Alpha 0.3 0
 
 rem ---- above: the compass, and the flag that he stands at / en haut : la boussole, et le drapeau où il se trouve ----
-hudBuilder.createTransformNode IngameHud GlCompass 0 14 330 17
+hudBuilder.createTransformNode GlHud GlCompass 0 14 330 17
 hudBuilder.setNodeAnchor center top
 hudBuilder.setNodeShowIf "GlFoot && MapMinSize"
 hudBuilder.setNodeInAnimation GlDrop
@@ -166,7 +170,7 @@ hudBuilder.setNodeShowIf "GlFr"
 hudBuilder.createPanelNode GlCompass GlCompassMark 164 18 2 4 0
 hudBuilder.setNodeTint GlFriend
 
-hudBuilder.createTransformNode IngameHud GlTake 0 42 190 22
+hudBuilder.createTransformNode GlHud GlTake 0 42 190 22
 hudBuilder.setNodeAnchor center top
 hudBuilder.setNodeShowIf "GlFoot && FlagSide >= 0 && MapMinSize"
 hudBuilder.setNodeInAnimation GlDrop
@@ -192,7 +196,7 @@ hudBuilder.setNodeEase Width 0.2
 hudBuilder.setNodeValue Color "GlLosing ? GlEnemy : GlFriend"
 
 rem ---- left below, over the map: the tickets, and the flags with their letters / en bas à gauche, au-dessus de la carte : les tickets, et les drapeaux avec leur lettre ----
-hudBuilder.createTransformNode IngameHud GlTickets 26 165 136 17
+hudBuilder.createTransformNode GlHud GlTickets 26 165 136 17
 hudBuilder.setNodeAnchor left bottom
 hudBuilder.setNodeShowIf "GlHere && MapMinSize"
 hudBuilder.setNodeInAnimation GlRise
@@ -237,7 +241,7 @@ hudBuilder.setRingNodeValue "GlTaken"
 hudBuilder.setNodeShowIf "${Item}Here"
 hudBuilder.setNodeValue Color "GlLosing ? GlEnemy : GlFriend"
 hudBuilder.endModel
-hudBuilder.createRepeatNode IngameHud GlFlagRow GlFlagDot Flags 12
+hudBuilder.createRepeatNode GlHud GlFlagRow GlFlagDot Flags 12
 hudBuilder.setNodeAnchor left bottom
 hudBuilder.setNodeLayout row 3
 hudBuilder.setNodeValue X "26"
@@ -246,7 +250,7 @@ hudBuilder.setNodeShowIf "GlHere && MapMinSize"
 
 rem ---- left above: who has killed whom, what the game says, the chat / en haut à gauche : qui a tué qui, ce que dit le jeu, la discussion ----
 rem The list of Battlefield 2 (HudElementsChat.con) with sharp letters / la liste de Battlefield 2 en lettres nettes
-hudBuilder.createListNode IngameHud GlMessages 16 12 460 560 13 0
+hudBuilder.createListNode GlHud GlMessages 16 12 460 560 13 0
 hudBuilder.setListNodeData 3
 hudBuilder.setListNodeOutline 1
 hudBuilder.setListNodeFont fonts/RobotoCondensed-SemiBold.ttf:11 0
@@ -283,12 +287,12 @@ hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 2
 hudBuilder.setTextNodeText "{${Item}Whom}"
 hudBuilder.setNodeValue Color "${Item}Me ? GlWhite : ${Item}WhomFriend ? GlFriend : GlEnemy"
 rem the row itself, with all that is in it / la ligne elle-même, avec tout ce qu'elle contient
-hudBuilder.setActiveObject IngameHud $Name
+hudBuilder.setActiveObject GlHud $Name
 hudBuilder.setNodeGlass 0.7 0.6 2 0
 hudBuilder.setNodeValue Alpha "clamp((7 - ${Item}Age) * 2, 0, 1)"
 hudBuilder.setNodeShowIf "${Item}Age < 7"
 hudBuilder.endModel
-hudBuilder.createRepeatNode IngameHud GlKills GlKillRow Kills 5
+hudBuilder.createRepeatNode GlHud GlKills GlKillRow Kills 5
 hudBuilder.setNodeAnchor right top
 hudBuilder.setNodeValue X "26"
 hudBuilder.setNodeValue Y "20"
@@ -307,7 +311,7 @@ rem ---- beside it: health and the squad / à côté : la vie et l'escouade ----
 rem They make room when the game asks him something down there / ils font de la place quand le jeu lui pose une question en bas
 hudBuilder.createVariable GlRoom int
 hudBuilder.setVariableFrom GlRoom "GlOn && QuestionShow ? 46 : 0"
-hudBuilder.createTransformNode IngameHud GlHealth 174 26 168 40
+hudBuilder.createTransformNode GlHud GlHealth 174 26 168 40
 hudBuilder.setNodeAnchor left bottom
 hudBuilder.setNodeValue Y "26 + GlRoom"
 hudBuilder.setNodeEase Y 0.25
@@ -360,10 +364,10 @@ hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:10 1
 hudBuilder.setTextNodeText "{${Item}Down ? (GlFr ? 'à terre' : 'down') : GlFr ? 'mort' : 'dead'}"
 hudBuilder.setNodeShowIf "${Item}Down || !${Item}Alive"
 hudBuilder.setNodeColor 0.94 0.97 1 0.85
-hudBuilder.setActiveObject IngameHud $Name
+hudBuilder.setActiveObject GlHud $Name
 hudBuilder.setNodeValue Alpha "${Item}Alive || ${Item}Down ? 1 : 0.5"
 hudBuilder.endModel
-hudBuilder.createRepeatNode IngameHud GlSquad GlMateRow Squad
+hudBuilder.createRepeatNode GlHud GlSquad GlMateRow Squad
 hudBuilder.setNodeAnchor left bottom
 hudBuilder.setNodeValue X "174"
 hudBuilder.setNodeValue Y "74 + GlRoom"
@@ -373,7 +377,7 @@ hudBuilder.setNodeInAnimation GlSlide
 hudBuilder.setNodeStagger 0.06
 
 rem ---- right below: the weapon / en bas à droite : l'arme ----
-hudBuilder.createTransformNode IngameHud GlWeapon 26 26 168 62
+hudBuilder.createTransformNode GlHud GlWeapon 26 26 168 62
 hudBuilder.setNodeAnchor right bottom
 hudBuilder.setNodeValue Y "26 + GlRoom"
 hudBuilder.setNodeEase Y 0.25
@@ -422,10 +426,10 @@ hudBuilder.setTextNodeText "{${Item}Name}   {${Item}Key}"
 hudBuilder.setNodeValue Color "${Item}Held ? GlFriend : GlWhite"
 hudBuilder.setNodeValue Alpha "${Item}Held ? 1 : 0.75"
 rem what has no name is nothing that he chooses, a parachute for example / ce qui n'a pas de nom ne se choisit pas, un parachute par exemple
-hudBuilder.setActiveObject IngameHud $Name
+hudBuilder.setActiveObject GlHud $Name
 hudBuilder.setNodeShowIf "${Item}Name != ''"
 hudBuilder.endModel
-hudBuilder.createRepeatNode IngameHud GlWeapons GlWeaponRow Weapons
+hudBuilder.createRepeatNode GlHud GlWeapons GlWeaponRow Weapons
 hudBuilder.setNodeAnchor right bottom
 rem in a vehicle beside the list of its seats / à bord, à côté de la liste des sièges
 hudBuilder.setNodeValue X "InVehicle ? 172 : 26"
@@ -459,7 +463,7 @@ hudBuilder.addAlert GlAlertMissile "MissileComing" 90 "MISSILE" GlLost
 hudBuilder.addAlert GlAlertLock "since(LockWarning) < 1.5" 80 "VERROUILLAGE" GlWarn
 hudBuilder.addAlert GlAlertJam "JamLevel > 40" 40 "BROUILLAGE" GlWarn
 hudBuilder.addAlert GlAlertEmpty "GlFoot && WeaponRounds == 0 && WeaponMagazine > 1 && !WeaponReloading" 20 "RECHARGER" GlWarn
-hudBuilder.createTransformNode IngameHud GlAlert 0 110 220 26
+hudBuilder.createTransformNode GlHud GlAlert 0 110 220 26
 hudBuilder.setNodeAnchor center middle
 hudBuilder.setNodeShowIf "GlOn && PlayerAlive && AlertShow"
 hudBuilder.setNodeGlass 0.9 0.45 3 0.3
@@ -475,7 +479,7 @@ hudBuilder.setNodeShowIf "AlertGravity == 90"
 hudBuilder.setNodeValue Color "blink(0.7 - 0.55 * MissileNear) ? AlertColor : GlWhite"
 
 rem ---- he has killed one of them / il en a abattu un ----
-hudBuilder.createTransformNode IngameHud GlKill 0 78 240 88
+hudBuilder.createTransformNode GlHud GlKill 0 78 240 88
 hudBuilder.setNodeAnchor center middle
 hudBuilder.setNodeLayout column 0
 hudBuilder.setNodeShowIf "GlHere && (since(KillMade) < 2.4 || since(Scored) < 2.4)"
@@ -566,7 +570,7 @@ hudBuilder.setTextNodeText "{RideFree} {GlFr ? (RideFree > 1 ? 'places libres' :
 hudBuilder.setNodeValue X "max(60, RideWidth - 92)"
 hudBuilder.setNodeTint GlWhite
 
-hudBuilder.createTransformNode IngameHud GlInvite 0 186 220 20
+hudBuilder.createTransformNode GlHud GlInvite 0 186 220 20
 hudBuilder.setNodeAnchor center middle
 hudBuilder.setNodeShowIf "GlFoot && RideReady && MapMinSize"
 hudBuilder.setNodeInAnimation GlRise
@@ -652,7 +656,7 @@ hudBuilder.setTextNodeText "{${Item}Kind == 0 ? (GlFr ? 'JOUR' : 'DAY') : ${Item
 hudBuilder.setNodeValue Color "${Item}Pointed ? GlWarn : ${Item}On ? GlFriend : GlWhite"
 hudBuilder.setNodeValue Alpha "${Item}On || ${Item}Pointed ? 1 : 0.65"
 hudBuilder.endModel
-hudBuilder.createRepeatNode IngameHud GlWays GlWay Visions
+hudBuilder.createRepeatNode GlHud GlWays GlWay Visions
 hudBuilder.setNodeLayout row 3
 hudBuilder.setNodeAnchor center bottom
 hudBuilder.setNodeValue Y "30 + GlRoom"
@@ -660,11 +664,11 @@ hudBuilder.setNodeEase Y 0.25
 hudBuilder.setNodeShowIf "GlHere && VisionShow && !VisionWheel && (InVehicle || since(VisionChanged) < 4 || VisionMode > 0)"
 hudBuilder.setNodeInAnimation GlRise
 hudBuilder.setNodeOutAnimation GlGone
-hudBuilder.createRepeatNode IngameHud GlWheel GlWay Visions
+hudBuilder.createRepeatNode GlHud GlWheel GlWay Visions
 hudBuilder.setNodeLayout ring 96
 hudBuilder.setNodeAnchor center middle
 hudBuilder.setNodeShowIf "GlOn && VisionWheel"
-hudBuilder.createTextNode IngameHud GlBattery 0 52 240 14
+hudBuilder.createTextNode GlHud GlBattery 0 52 240 14
 hudBuilder.setNodeAnchor center bottom
 hudBuilder.setNodeValue Y "52 + GlRoom"
 hudBuilder.setNodeEase Y 0.25
@@ -681,7 +685,7 @@ hudBuilder.setTextNodeText "$Index   {${Item}Taken ? ${Item}Name : (GlFr ? 'libr
 hudBuilder.setNodeValue Color "${Item}Mine ? GlFriend : ${Item}Taken ? GlMate : GlWhite"
 hudBuilder.setNodeValue Alpha "${Item}Taken ? 1 : 0.6"
 hudBuilder.endModel
-hudBuilder.createRepeatNode IngameHud GlSeats GlSeat Seats
+hudBuilder.createRepeatNode GlHud GlSeats GlSeat Seats
 hudBuilder.setNodeAnchor right bottom
 hudBuilder.setNodeValue X "26"
 hudBuilder.setNodeValue Y "62"

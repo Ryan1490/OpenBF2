@@ -149,7 +149,10 @@ struct State
     std::unique_ptr<Expression>                       veils[static_cast<int>(Veil::Count)];
     int                                               tint = 0;                 // its colour
     bool                                              plain = false;                                // plainGlass()
-    bool                                              veiled = false, apart = false;               // there is one of them; the HUD is on a picture of its own now
+    bool                                              veiled = false;                              // there is one of them
+    bool                                              moves = false, quiet = false;                // a line moves parts of the HUD; and it has been said that none of them feels it
+    struct Blowing { Hit hit; Blow blow; std::unique_ptr<Expression> strength; double seconds; };
+    std::vector<Blowing>                              blowing;                                     // the lines of setHitEffect
     std::vector<Warning>                              warnings;
     Alerts                                            alerts;
     unsigned                                          alertTurns = 0;
@@ -1007,6 +1010,8 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
         part.glassBorder = std::max(0.0, std::min(1.0, real(words, 3, part.glassBorder)));
         return true;
     }
+    if (command == "setNodeFeel")
+        return part.feels = words.empty() || real(words, 0) != 0.0, true;
     if (command == "setNodeStagger")
         return part.stagger = std::max(0.0, real(words, 0)), true;
     if (command == "setNodeReveal")
@@ -1413,10 +1418,21 @@ void bentTo(float curve, float& x, float& y)
     y = atY * 0.5f + 0.5f;
 }
 
-// Before the HUD is drawn: the world as he sees it now, the sheets of glass, and then the HUD onto a picture of its own.
-void beginPicture()
+geom::HudLook lookNow()
 {
-    s.apart = s.plain = false;
+    geom::HudLook look;
+    look.curve = relief() ? std::min(1.5f, veil(Veil::Curve)) : 0.0f;
+    look.fringe = relief() ? std::min(2.0f, veil(Veil::Fringe)) : 0.0f;
+    look.glow = std::min(2.0f, veil(Veil::Glow));
+    look.shadow = std::min(1.0f, veil(Veil::Shadow));
+    look.time = static_cast<float>(s.clock.now);
+    return look;
+}
+
+// Before the HUD is drawn: the world as he sees it now, and the sheets of glass.
+void beginWorld()
+{
+    s.plain = false;
     bool plates = false;
     for (const std::unique_ptr<Part>& one : s.parts.all())
         plates = plates || one->glass > 0.0;
@@ -1444,29 +1460,33 @@ void beginPicture()
     scene.time = static_cast<float>(now);
     if (scene.any())
         own->scene(scene);
-    geom::HudLook look;
-    look.curve = relief() ? std::min(1.5f, veil(Veil::Curve)) : 0.0f;
-    look.fringe = relief() ? std::min(2.0f, veil(Veil::Fringe)) : 0.0f;
-    look.glow = std::min(2.0f, veil(Veil::Glow));
-    look.shadow = std::min(1.0f, veil(Veil::Shadow));
-    look.time = static_cast<float>(now);
     if (plates)
     {
+        const float                 curve = lookNow().curve;
         std::vector<geom::HudPlate> all;
         const Edges                 edge = wholeScreen();
         for (const std::unique_ptr<Part>& one : s.parts.all())
         {
             if (one->glass <= 0.0 || (one->painted != s.clock.frame && one->painted + 1 != s.clock.frame) || one->hidden(s.system) || all.size() >= 24)
                 continue;
-            const meme::Rect at = one->area();
-            const double     fade = one->cull() ? one->cull()->fade() : 1.0, reveal = std::max(0.0, std::min(1.0, one->pose().reveal));
+            meme::Rect   at = one->area();
+            const double fade = one->cull() ? one->cull()->fade() : 1.0, reveal = std::max(0.0, std::min(1.0, one->pose().reveal));
+            if (one->feeler && one->feeler != one.get())     // it goes with that
+            {
+                one->feeler->solve();
+                at.x += static_cast<float>(one->feeler->pose().offsetX);
+                at.y += static_cast<float>(one->feeler->pose().offsetY);
+            }
             geom::HudPlate   plate;
             plate.left = (at.x - edge.left) / (edge.right - edge.left);
             plate.top = (at.y - edge.top) / (edge.bottom - edge.top);
             plate.right = plate.left + at.width / (edge.right - edge.left);
             plate.foot = plate.top + at.height / (edge.bottom - edge.top);
-            bentTo(look.curve, plate.left, plate.top);
-            bentTo(look.curve, plate.right, plate.foot);
+            if (one->feeler)
+            {
+                bentTo(curve, plate.left, plate.top);
+                bentTo(curve, plate.right, plate.foot);
+            }
             plate.strong = static_cast<float>(std::min(1.0, one->glass) * std::max(0.0, std::min(1.0, one->pose().alpha)) * fade * reveal);
             plate.dark = static_cast<float>(one->glassDark);
             plate.radius = static_cast<float>(one->glassRadius / 600.0);
@@ -1476,22 +1496,37 @@ void beginPicture()
         if (!all.empty())
             s.plain = !own->plates(all.data(), static_cast<int>(all.size()));
     }
-    s.apart = look.any() && own->begin();
 }
 
-void endPicture()
+// Which of our parts are in one that feels, at any depth. One that feels within another goes along with that already.
+void findFeelers()
 {
-    if (!s.apart)
-        return;
-    s.apart = false;
-    geom::HudLook look;
-    look.curve = relief() ? std::min(1.5f, veil(Veil::Curve)) : 0.0f;
-    look.fringe = relief() ? std::min(2.0f, veil(Veil::Fringe)) : 0.0f;
-    look.glow = std::min(2.0f, veil(Veil::Glow));
-    look.shadow = std::min(1.0f, veil(Veil::Shadow));
-    look.time = static_cast<float>(s.clock.now);
-    if (const geom::HudImage* const own = image())
-        own->end(look);
+    for (const std::unique_ptr<Part>& one : s.parts.all())
+        one->feeler = nullptr;
+    bool any = false;
+    for (const std::unique_ptr<Part>& one : s.parts.all())
+    {
+        if (!one->feels || one->feeler)
+            continue;
+        any = true;
+        one->feeler = one.get();
+        std::set<const meme::Node*> seen;
+        std::vector<meme::Node*>    next(1, one->node->getChild(1));
+        while (!next.empty())
+        {
+            meme::Node* const node = next.back();
+            next.pop_back();
+            if (!node || node == one->node || !seen.insert(node).second)
+                continue;
+            if (Part* const part = s.parts.find(node))
+                part->feeler = one.get();
+            for (int i = 0; i < node->getChildCount(); ++i)
+                next.push_back(node->getChild(i));
+        }
+    }
+    if (!any && s.moves && !s.quiet)
+        modlog::wrong("HUD: setHudLook, setHudEffect or setHitEffect would move the HUD, but no part of it has hudBuilder.setNodeFeel 1: it stands still");
+    s.quiet = s.quiet || s.moves;
 }
 
 // The parts right within one, that are in no other one there. The nodes of a HUD are no tree: one can hang in several places, and what comes after it can lead back to it.
@@ -1517,11 +1552,11 @@ void collectCorners(meme::Node* root)
 // The menu of the game has several places that a HUD hangs in: a mod of 2005 has its health and its ammunition at the corners, its messages beside, and the rest in IngameHud.
 const char* const kRoots[] = { "IngameHud", "VehicleHuds", "Chat", "BottomLeftAnimateHud", "BottomLeftStaticHud", "BottomRightAnimateHud", "BottomRightStaticHud", "TopLayerHud" };
 
-// Over all that the files have made, once they are read; and what he feels, where all of the HUD is.
+// Over all that the files have made, once they are read.
 void beginBlows()
 {
     // All names of a menu are one long list, of thousands with a HUD: looked through once, and again after more lines of the mod.
-    if (s.rootsAt != s.said && (s.veils[static_cast<int>(Veil::Sway)] || seenByPlayer() != 1.0 || larger() != 1.0 || forEyes() || s.blows.any()))
+    if (s.rootsAt != s.said && (seenByPlayer() != 1.0 || larger() != 1.0 || forEyes()))
     {
         bool found = false;
         for (const char* const root : kRoots)
@@ -1553,7 +1588,6 @@ void beginBlows()
     Overlay* const shape = all ? new Overlay : nullptr;
     if (!shape || !s.builder->createShapeNode("IngameHud", "HudExtendedOverlay", shape, 0.0f, 0.0f, 800.0f, 600.0f))
         return;
-    all->whole = true;
     shape->part = s.parts.of(s.system, "HudExtendedOverlay");
     s_overlay = shape;
     s.unsettled = true;
@@ -1573,6 +1607,8 @@ void noteBlows()
     if (!self)
         return;
     const double now = s.clock.now;
+    for (const State::Blowing& one : s.blowing)
+        s.blows.set(one.hit, one.blow, std::max(0.0, std::min(3.0, one.strength->value(s.clock))), one.seconds);
     const auto   number = [&](const char* name) { const float* const there = s.layer->getFloatByName(name); return there ? *there : 0.0f; };
     const auto   news = [&](const char* event, unsigned& seen) { const unsigned count = countOf(event); const bool is = count != seen; seen = count; return is; };
     if (news("Spawned", s.spawned))
@@ -1853,6 +1889,7 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         for (const auto& one : all)
             s.veils[static_cast<int>(one.veil)] = glass ? calculation(one.value, complaint) : nullptr;
         s.veiled = std::any_of(std::begin(s.veils), std::end(s.veils), [](const std::unique_ptr<Expression>& one) { return one != nullptr; });
+        s.moves = s.moves || glass;
         return true;
     }
     if (name == "setHudEffect")
@@ -1866,6 +1903,7 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         if (words.size() > 2)
             s.tint = s.colourNames[lowered(words[2])];
         s.veils[static_cast<int>(which)] = std::move(value);
+        s.moves = s.moves || which <= Veil::Sway;
         return s.veiled = true;
     }
     if (name == "setHitEffect")
@@ -1874,7 +1912,13 @@ bool say(const Command& command, const std::vector<std::string>& words, std::str
         Blow blow = Blow::Shake;
         hitNamed(words[0], hit);
         blowNamed(words[1], blow);
-        s.blows.set(hit, blow, std::max(0.0, std::min(3.0, real(words, 2, 1.0))), std::max(0.0, real(words, 3)));
+        std::unique_ptr<Expression> strength = calculation(words.size() > 2 ? words[2] : "1", complaint);
+        if (!strength)
+            return false;
+        s.blows.set(hit, blow, 1.0, std::max(0.0, real(words, 3)));
+        s.blowing.erase(std::remove_if(s.blowing.begin(), s.blowing.end(), [&](const State::Blowing& one) { return one.hit == hit && one.blow == blow; }), s.blowing.end());
+        s.blowing.push_back(State::Blowing{ hit, blow, std::move(strength), std::max(0.0, real(words, 3)) });
+        s.moves = s.moves || blow <= Blow::Dark;
         return true;
     }
     if (name == "setHitPicture")
@@ -2112,7 +2156,8 @@ void begin(Bf2HudBuilder* builder, meme::System* system)
     s.crack = 0;
     for (std::unique_ptr<Expression>& one : s.veils)
         one.reset();
-    s.veiled = false;
+    s.veiled = s.moves = s.quiet = false;
+    s.blowing.clear();
     s.warnings.clear();
     s.alerts.clear();
     s_overlay = nullptr;
@@ -2250,6 +2295,7 @@ void update(float delta)
     {
         s.unsettled = false;
         s.parts.settle(s.system);
+        findFeelers();
     }
     if (s.costs)
     {
@@ -2302,10 +2348,8 @@ void painting(bool begins)
     {
         placeMap();
         tellSigns();
-        beginPicture();
+        beginWorld();
     }
-    else if (!begins)
-        endPicture();
     if (!begins && s.system)
         paintScreens(s.system);
     if (!s.costs)
@@ -2380,6 +2424,18 @@ Events&              events() { return s.events; }
 Parts&               parts() { return s.parts; }
 const Names&         names() { return s_names; }
 HudInformationLayer* layer() { return s.layer; }
+bool beginPicture()
+{
+    const geom::HudImage* const own = lookNow().any() ? image() : nullptr;
+    return own && own->begin();
+}
+
+void endPicture()
+{
+    if (const geom::HudImage* const own = image())
+        own->end(lookNow());
+}
+
 bool plainGlass(const Part& of) { return s.plain && &of != s.mapOf; }      // the map is painted before the part that it stands in: a sheet would lie on it
 Bf2HudBuilder*       builder() { return s.builder; }
 

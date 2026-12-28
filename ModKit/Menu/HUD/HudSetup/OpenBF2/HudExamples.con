@@ -226,16 +226,18 @@ hudBuilder.setNodeShowIf "InVehicle && LookAway > 25 && VehicleSpeed > 25"
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:12 0
 hudBuilder.setTextNodeText "{VehicleSpeed * 3.6:%d} km/h   {VehicleAltitude:%d} m"
 
-rem 12. When he is hit (openbf2.combat.hurts 1). Take the "rem" away; the player can turn the shaking down.
-rem     Quand il est touché. Retirez les « rem » ; le joueur peut réduire les secousses.
+rem 12. When he is hit (openbf2.combat.hurts 1). Take the "rem" away; the player can turn the shaking down. Only what is in a part with setNodeFeel 1 shakes: a sight stays where he aims.
+rem     Quand il est touché. Retirez les « rem » ; le joueur peut réduire les secousses. Seul ce qui est dans une partie avec setNodeFeel 1 tremble : un viseur reste où il vise.
+rem hudBuilder.createLayerNode IngameHud ExMoves
+rem hudBuilder.setNodeFeel 1
 rem hudBuilder.setHitEffect Any Side 1 0.8
 rem hudBuilder.setHitEffect Bullet Kick 0.8 0.35
 rem hudBuilder.setHitEffect Explosion Shake 1 1
 rem hudBuilder.setHitEffect Explosion Blur 0.8 1.5
 rem hudBuilder.setHitEffect Head Crack 1 5
 
-rem 13. All of the HUD on the inside of a visor, and other tones for its named colours by night
-rem     Tout le HUD sur une visière, et d'autres tons la nuit pour les couleurs qui ont un nom
+rem 13. What is in ExMoves (see 12) on the inside of a visor, and other tones for its named colours by night
+rem     Ce qui est dans ExMoves (voir 12) sur une visière, et d'autres tons la nuit pour les couleurs qui ont un nom
 rem hudBuilder.setHudLook glass
 rem hudBuilder.setHudEffect dust "InVehicle ? 0 : 0.25"
 hudBuilder.addPalette ExNight "SkyLight < 0.22 || VisionMode == 1" 1.5

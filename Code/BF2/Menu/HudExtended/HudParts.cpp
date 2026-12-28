@@ -226,6 +226,7 @@ void Stage::paint(meme::System* system, const meme::NodeState* state, const meme
     if (m_part.pose().alpha <= 0.0)
         return;
     const double begun = counting() ? stopwatch() : 0.0;
+    const bool   apart = m_part.feels && !ontoScreens() && beginPicture();
     const bool   put = m_part.onScreen(), before = put ? stayPut(true) : false, goes = m_part.goes();
     s_going += goes ? 1 : 0;
     if (m_part.glass > 0.0 && plainGlass(m_part))
@@ -252,6 +253,8 @@ void Stage::paint(meme::System* system, const meme::NodeState* state, const meme
         snow(snows * m_part.pose().alpha, clock().now, m_part.area(), [&](meme::Quad& dot) { meme::drawContextTexture(context, system, white(system), &dot); });
     if (put)
         stayPut(before);
+    if (apart)
+        endPicture();
     s_going -= goes ? 1 : 0;
     if (begun > 0.0)
         m_part.cost += stopwatch() - begun;
@@ -734,7 +737,7 @@ void Part::solve()
             pose.offsetY += left * 0.8 * std::cos(gone * 63.0);
         }
     }
-    const double sways = whole ? sway + lagging() : sway;
+    const double sways = feels ? sway + lagging() : sway;
     if (sways != 0.0)
     {
         const double yaw = viewYaw(), pitch = viewPitch(), gone = m_swayed < 0.0 ? 1.0e3 : std::max(0.0, now.now - m_swayed);
@@ -765,7 +768,7 @@ void Part::solve()
         worn = std::max(m_worn.follow(good > 0.0 ? command::torn(static_cast<int>(good)) : 1.0, now.now), here < 1.0 ? 1.0 - 0.5 * here : 0.0);
         pose.alpha *= here;
     }
-    if (whole)
+    if (feels)
     {
         double x = 0.0, y = 0.0;
         blows().push(now.now, x, y);
@@ -784,7 +787,7 @@ void Part::solve()
     m_pose = pose;
     for (int i = 0; i < static_cast<int>(Warp::Count); ++i)
         m_warps.strong[i] = std::max(warp[i] ? warp[i]->value(now) : 0.0, linkWarp[i] ? worn : 0.0);
-    if (whole)
+    if (feels)
     {
         const struct { Blow blow; Warp warp; } same[] = { { Blow::Glitch, Warp::Glitch }, { Blow::Split, Warp::Split }, { Blow::Ghost, Warp::Ghost } };
         for (const auto& one : same)

@@ -29,6 +29,8 @@ bool counting();                                                 // that is aske
 double stopwatch();                                              // seconds
 bool ontoScreens();                                              // what is painted now goes onto a texture in the world
 bool plainGlass(const Part& of);                                 // the engine's own effects are not there: a part paints its sheet of glass itself, as a plain one
+bool beginPicture();                                             // what is painted now goes onto a picture of its own, for setHudEffect; false: it does not
+void endPicture();                                               // and that over the view
 void paintScreens(meme::System* system);                         // the parts that are shown there; after the HUD
 std::string recordsFolder();                                     // Documents/Battlefield 2/HudRecords, made if it is not there (HudThings.cpp)
 
