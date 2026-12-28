@@ -110,6 +110,8 @@ struct State
     Bf2HudBuilder*                                    builder = nullptr;
     meme::System*                                     system = nullptr;
     HudInformationLayer*                              layer = nullptr;
+    const float*                                      yaw = nullptr;            // of the layer: his view
+    const float*                                      pitch = nullptr;
     Clock                                             clock;
     Events                                            events;
     Parts                                             parts;
@@ -2116,6 +2118,7 @@ void begin(Bf2HudBuilder* builder, meme::System* system)
     s.builder = builder;
     s.system = system;
     s.layer = static_cast<HudInformationLayer*>(g_hudInformationLayer);
+    s.yaw = s.pitch = nullptr;
     if (!s.layer)
         return;
     beginValues(*s.layer);
@@ -2177,6 +2180,7 @@ void end()
     s.builder = nullptr;
     s.system = nullptr;
     s.layer = nullptr;
+    s.yaw = s.pitch = nullptr;
     s_outline = nullptr;
     s_overlay = nullptr;
     s.outlines = false;
@@ -2549,14 +2553,16 @@ double motion()
 
 double viewYaw()
 {
-    const float* const angle = s.layer ? s.layer->getFloatByName("PlayerAngle") : nullptr;
-    return angle ? *angle * 57.29577951308232 : 0.0;
+    if (!s.yaw && s.layer)
+        s.yaw = s.layer->getFloatByName("PlayerAngle");
+    return s.yaw ? *s.yaw * 57.29577951308232 : 0.0;
 }
 
 double viewPitch()
 {
-    const float* const angle = s.layer ? s.layer->getFloatByName("PlayerElevation") : nullptr;
-    return angle ? *angle * 57.29577951308232 : 0.0;
+    if (!s.pitch && s.layer)
+        s.pitch = s.layer->getFloatByName("PlayerElevation");
+    return s.pitch ? *s.pitch * 57.29577951308232 : 0.0;
 }
 
 // Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).

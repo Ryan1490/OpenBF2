@@ -190,6 +190,17 @@ public:
     const Pose&       pose() const { return m_pose; }
     const Warps&      warps() const { return m_warps; }
     bool              idle() const { return m_idle; }    // nothing that is drawn in it is changed now
+    bool              tints() const { return m_tints; }  // only its colours are, all of it alike
+    void              tintOnly(meme::Quad& quad) const
+    {
+        for (meme::QuadCorner& corner : quad.corners)
+        {
+            corner.color.r *= m_tone.red;
+            corner.color.g *= m_tone.green;
+            corner.color.b *= m_tone.blue;
+            corner.color.a *= m_tone.alpha;
+        }
+    }
     // Everything that this part does to a quad that is drawn in it: a picture, or a letter.
     void              draw(meme::System* system, meme::TextureHandle texture, const meme::Quad& given, bool letter, const std::function<void(meme::Quad&)>& onto);
     void              drawLetter(meme::System* system, int character, const meme::Quad& given, const std::function<void(int, meme::Quad&)>& onto);
@@ -241,7 +252,8 @@ private:
     int                    m_letter = 0;
     meme::Rect             m_content;                    // what is in a part without a place of its own
     bool                   m_gone = false;               // what it stands on is not there
-    bool                   m_idle = false;
+    bool                   m_idle = false, m_tints = false;
+    Colour                 m_tone;                       // of `tintOnly`
     const char*            m_picture = "";
     float                  m_bar = 0.0f;                 // the filling of a bar, when it is worked out here
     std::vector<Part*>     m_inside;                     // in their order, when they stand by a flow or come one after the other
@@ -260,8 +272,10 @@ public:
     const std::vector<std::unique_ptr<Part>>& all() const { return m_all; }
 
 private:
+    size_t slotOf(const meme::Node* node) const;
+
     std::vector<std::unique_ptr<Part>>              m_all;
-    std::vector<std::pair<const meme::Node*, Part*>> m_places;       // by node, in order: looked through for each part that is drawn
+    std::vector<std::pair<const meme::Node*, Part*>> m_places;       // where the number of its node says, or right after it: asked for each node that is laid out
 };
 
 } // namespace extended

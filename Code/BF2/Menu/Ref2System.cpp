@@ -20,6 +20,7 @@
 #include "../IO/File/FileManager.h"
 #include "Font.h"
 #include "HudWidescreen.h"
+#include "HudExtended/HudFont.h"
 #include "HudExtended/HudPictures.h"
 #include "HudExtended/HudQuad.h"
 #include <cstdlib>
@@ -386,6 +387,13 @@ bool Ref2System::drawTexture(meme::TextureHandle texture, meme::Quad* request)
     if (m_field054) {
         geom::IMemeTexture* object = reinterpret_cast<geom::IMemeTexture*>(m_field054);
         return object->drawOther(object, request);
+    }
+    if (hud::extended::keepsColours(*request) && !request->texture2) {  // [CHOSEN, not recovered] docs/hud-extended.md: a line or a panel, which no quad of 2005 is
+        float u, v;
+        if (geom::IMemeTexture* const letters = hud::extended::lettersWithWhite(u, v)) {
+            const hud::extended::Uncut whole(*request);
+            return letters->drawUV(request, u, v, u, v);
+        }
     }
     return m_blankTexture->drawOther(nullptr, request);
 }

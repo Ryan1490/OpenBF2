@@ -674,7 +674,8 @@ void QuadDrawer::submit(MemeTexture* tex, QuadDrawRequest* req,
 {
     float fittedClip[4];
     float* const askedClip = req->clipRect;
-    fitToScreen(*req, tex ? memeTextureEngineTexture(tex) : 0, fittedClip);     // [CHOSEN, not recovered]
+    // [CHOSEN, not recovered] docs/widescreen-hud.md. One dot of a picture for all of the quad: a line or a panel, drawn out of the picture of the letters around it.
+    fitToScreen(*req, tex && (u0 != u1 || v0 != v1) ? memeTextureEngineTexture(tex) : 0, fittedClip);
     struct ClipBack                                         // the request is the caller's
     {
         QuadDrawRequest* request;

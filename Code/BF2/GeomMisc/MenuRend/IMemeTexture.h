@@ -65,6 +65,7 @@ struct MemePixels
 {
     bool (*set)(IMemeTexture* picture, int width, int height, const unsigned char* dots);
     bool (*target)(IMemeTexture* picture, int width, int height);       // or one that the renderer draws onto: createTexture without the smaller sizes, which nobody would fill
+    bool (*part)(IMemeTexture* picture, int x, int y, int width, int height, const unsigned char* dots, int pitch);    // of what `set` has made, that much anew
 };
 } } }
 #endif
