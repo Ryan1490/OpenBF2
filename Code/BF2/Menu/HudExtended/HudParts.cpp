@@ -228,7 +228,7 @@ void Stage::paint(meme::System* system, const meme::NodeState* state, const meme
     const double begun = counting() ? stopwatch() : 0.0;
     const bool   put = m_part.onScreen(), before = put ? stayPut(true) : false, goes = m_part.goes();
     s_going += goes ? 1 : 0;
-    if (m_part.glass > 0.0 && plainGlass())
+    if (m_part.glass > 0.0 && plainGlass(m_part))
         plainSheet(m_part, [&](meme::Quad& sheet) { meme::drawContextTexture(context, system, white(system), &sheet); });
     m_part.beginLetters();
     if (m_part.warps().strong[static_cast<int>(Warp::Freeze)] > 0.5 && !m_part.frozen.empty())

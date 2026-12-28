@@ -2380,7 +2380,7 @@ Events&              events() { return s.events; }
 Parts&               parts() { return s.parts; }
 const Names&         names() { return s_names; }
 HudInformationLayer* layer() { return s.layer; }
-bool plainGlass() { return s.plain; }
+bool plainGlass(const Part& of) { return s.plain && &of != s.mapOf; }      // the map is painted before the part that it stands in: a sheet would lie on it
 Bf2HudBuilder*       builder() { return s.builder; }
 
 const Colour* colourNamed(const std::string& name)

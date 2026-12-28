@@ -5,7 +5,8 @@ Forces (`ObjectTemplate.isNightVision`) stay as they are.
 
 ## Declare them
 
-The lines go into the template of what one looks through: the weapon, the seat (its `PlayerControlObject`), or the whole vehicle for all its seats.
+The lines go into the template of what one looks through: the weapon, the seat (its `PlayerControlObject`), or the whole vehicle for all its seats. A seat with lines of its own has only those: `ObjectTemplate.vision.add day` alone in the template of a passenger's seat leaves him his own eyes, for
+in `thermalBlack` a dark cabin turns nearly white.
 
 ```
 ObjectTemplate.activeSafe PlayerControlObject m1a2_gunner_seat
