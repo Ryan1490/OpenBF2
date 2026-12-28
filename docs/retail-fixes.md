@@ -3936,3 +3936,12 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Their frames hold the sets that they name, so nothing changes for them.
 - **Source:** `Code/BF2/VoipServer/VoipRouter.cpp`, `Code/BF2/VoipServer/VoipServerInstance.cpp`; `Code/Tests/voip_router_frames.cpp`
+
+### A client loads a map from its own folder of maps
+
+- **Retail:** The `MapInfo` block of a server names a map and the folder that it lies in, and `GameClient::load` (`BF2.exe` `0x4D2E90`)
+  loads it from there. Every server says `Levels/`, and the client goes by whatever it says.
+- **OpenBF2:** The client takes its own folder, `GSLevelDirectory`, which is `Levels/` (`BF2Engine.cpp`).
+- **Applies to:** Client; all platforms.
+- **Retail servers:** Nothing changes with them.
+- **Source:** `Code/BF2/Game/GameClient/GameClient.cpp`

@@ -384,7 +384,9 @@ bool GameClient::load()
             Debug(DEBUGTYPE_6, GAMECLIENT_FILE, 2083, "") << "Failed to init squadManager";
     }
 
-    std::string path(m_mapInfo.getLevelPath());     // : &mapInfo+0x1C
+    // [CHOSEN, not recovered] Retail fix "A client loads a map from its own folder of maps" (docs/retail-fixes.md). Retail takes the folder
+    // out of the server's block (m_mapInfo.getLevelPath(), &mapInfo+0x1C).
+    std::string path(settings->stringGet(std::string("GSLevelDirectory"), std::string("Levels/")));
     path += m_mapInfo.getMapName();                  // : &mapInfo+0x38
     std::string levelPath(path);
     levelPath += "/";
