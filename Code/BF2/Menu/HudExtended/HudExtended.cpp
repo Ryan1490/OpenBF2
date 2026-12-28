@@ -1110,7 +1110,7 @@ bool about(Part& part, const std::string& command, const std::vector<std::string
         std::unique_ptr<Template> words_ = wordsOfMod(words[0], complaint);
         if (!words_)
             return false;
-        std::unique_ptr<WordsData> data(new WordsData(std::move(words_)));
+        std::unique_ptr<WordsData> data(new WordsData(std::move(words_), &part));
         part.words = data.get();
         text->setStringDataForHud(data.get());
         s.kept.push_back(std::move(data));

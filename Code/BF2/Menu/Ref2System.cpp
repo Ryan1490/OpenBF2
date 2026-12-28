@@ -384,16 +384,18 @@ bool Ref2System::drawTexture(meme::TextureHandle texture, meme::Quad* request)
             return object->drawUV(request, piece[0], piece[1], piece[2], piece[3]);
         return object->drawOther(object, request);
     }
-    if (m_field054) {
-        geom::IMemeTexture* object = reinterpret_cast<geom::IMemeTexture*>(m_field054);
-        return object->drawOther(object, request);
-    }
-    if (hud::extended::keepsColours(*request) && !request->texture2) {  // [CHOSEN, not recovered] docs/hud-extended.md: a line or a panel, which no quad of 2005 is
+    // [CHOSEN, not recovered] docs/hud-extended.md. A line or a panel, which no quad of 2005 is: not out of the white picture of the menu below, but out of the
+    // one of the letters around it. It is as white there, and all of them go to the card together.
+    if (hud::extended::keepsColours(*request) && !request->texture2) {
         float u, v;
         if (geom::IMemeTexture* const letters = hud::extended::lettersWithWhite(u, v)) {
             const hud::extended::Uncut whole(*request);
             return letters->drawUV(request, u, v, u, v);
         }
+    }
+    if (m_field054) {
+        geom::IMemeTexture* object = reinterpret_cast<geom::IMemeTexture*>(m_field054);
+        return object->drawOther(object, request);
     }
     return m_blankTexture->drawOther(nullptr, request);
 }

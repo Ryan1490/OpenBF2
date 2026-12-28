@@ -282,7 +282,7 @@ hudBuilder.setActiveObject IngameHud HitMark
 hudBuilder.playAnimationOn Pop Hit
 ```
 
-`setNodeInAnimation` and `setNodeOutAnimation` are how a part comes and goes when its condition changes. The sounds are those that the mod has declared with `Sound.addSound`.
+`setNodeInAnimation` and `setNodeOutAnimation` are how a part comes and goes when its condition changes. While it goes it shows what it showed last: its words, numbers, colours and place no longer follow their variables, which may be empty already. The sounds are those that the mod has declared with `Sound.addSound`.
 
 ## Rings, lines, courses, sheets
 
