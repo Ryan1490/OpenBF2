@@ -191,6 +191,26 @@ bool StageEffect::drawTexture(meme::System* system, meme::TextureHandle texture,
     return drawn;
 }
 
+// A sheet of glass where there is none: dark and even, so that what stands on it can be read before anything.
+void plainSheet(const Part& part, const std::function<void(meme::Quad&)>& onto)
+{
+    const meme::Rect at = part.area();
+    const float strong = limited(part.glass) * limited(part.pose().alpha) * limited(part.pose().reveal) * (part.cull() ? part.cull()->fade() : 1.0f);
+    meme::Quad  sheet;
+    sheet.corners[0].x = sheet.corners[3].x = at.x;
+    sheet.corners[1].x = sheet.corners[2].x = at.x + at.width;
+    sheet.corners[0].y = sheet.corners[1].y = at.y;
+    sheet.corners[2].y = sheet.corners[3].y = at.y + at.height;
+    for (meme::QuadCorner& corner : sheet.corners)
+    {
+        corner.z = at.z;
+        corner.color = meme::Color{ 0.05f, 0.07f, 0.1f, strong * (0.25f + 0.7f * static_cast<float>(part.glassDark)) };
+    }
+    keepColours(sheet);
+    if (strong > 0.004f)
+        onto(sheet);
+}
+
 void Stage::paint(meme::System* system, const meme::NodeState* state, const meme::Rect* bounds, const meme::Rect* clip, meme::RenderContext* context)
 {
     if (m_part.hidden(system))
@@ -208,6 +228,8 @@ void Stage::paint(meme::System* system, const meme::NodeState* state, const meme
     const double begun = counting() ? stopwatch() : 0.0;
     const bool   put = m_part.onScreen(), before = put ? stayPut(true) : false, goes = m_part.goes();
     s_going += goes ? 1 : 0;
+    if (m_part.glass > 0.0 && plainGlass())
+        plainSheet(m_part, [&](meme::Quad& sheet) { meme::drawContextTexture(context, system, white(system), &sheet); });
     m_part.beginLetters();
     if (m_part.warps().strong[static_cast<int>(Warp::Freeze)] > 0.5 && !m_part.frozen.empty())
         for (const Shown& one : m_part.frozen)
@@ -637,7 +659,7 @@ void Part::solve()
     if (fit != Fit::None && !m_picture2005)
     {
         // A group: all in it together, about the middle of the screen.
-        const Edges       all = wholeScreen();
+        const Edges       all = overScreen();
         const meme::Rect& own = place ? m_bounds : m_content;
         const double      left = place ? own.x : m_bounds.x + own.x, top = place ? own.y : m_bounds.y + own.y, wide = std::max(1.0f, own.width), high = std::max(1.0f, own.height);
         double            sizeX = 1.0, sizeY = 1.0;
@@ -945,7 +967,7 @@ void Part::fitTo(meme::System* system, meme::TextureHandle texture, meme::Quad& 
 
 void Part::fitted(meme::Rect& bounds, double natural) const
 {
-    const Edges all = wholeScreen();
+    const Edges all = overScreen();
     if (fit == Fit::Stretch)
     {
         bounds.x = all.left;
@@ -978,7 +1000,7 @@ void Part::prolong(meme::System* system, meme::TextureHandle texture, const meme
         return;                                              // it is turned, or in a mirror
     const meme::Rect& own = place ? m_bounds : m_content;
     const float       ownLeft = place ? own.x : m_bounds.x + own.x, ownTop = place ? own.y : m_bounds.y + own.y;
-    const Edges       all = wholeScreen();
+    const Edges       all = overScreen();
     const float       x[4] = { all.left, at[0].x, at[1].x, all.right }, y[4] = { all.top, at[0].y, at[3].y, all.bottom };
     const bool        to[2][2] = { { given.corners[0].x <= ownLeft + 0.5f, given.corners[1].x >= ownLeft + own.width - 0.5f },
                                    { given.corners[0].y <= ownTop + 0.5f, given.corners[3].y >= ownTop + own.height - 0.5f } };
