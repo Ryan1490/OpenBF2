@@ -118,7 +118,7 @@
 #cmdSheet .rec { margin-top: 0; }
 #cmdFoot { position: absolute; left: 378dp; right: 394dp; bottom: 36dp; height: 62dp; }
 #cmdSay { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 14dp; font-size: 13dp; line-height: 18dp; white-space: nowrap; }
-#cmdTo { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; font-weight: bold; color: $strong; }
+#cmdTo { flex: 0 1 auto; max-width: 420dp; overflow: hidden; text-overflow: ellipsis; font-weight: bold; color: $strong; }
 #cmdOrders { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; gap: 7dp; }
 .cmdDeed { display: flex; align-items: center; height: 38dp; padding: 0 16dp 0 12dp; box-sizing: border-box; border-radius: 10dp; border: 1dp $tint/26; background-color: $panel/dc; font-size: 15dp; line-height: 21dp; white-space: nowrap; color: $strong; cursor: pointer; }
 .cmdDeed .cmdIcon { width: 20dp; height: 20dp; margin: 0 9dp 0 0; }
