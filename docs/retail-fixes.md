@@ -3972,3 +3972,15 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Both of their connections come from the same address, so nothing changes for them.
 - **Source:** `Code/BF2/VoipServer/VoipRouter.cpp`, `Code/BF2/Game/GameServer/VoipServerConnection.cpp`; `Code/Tests/voip_router_frames.cpp`
+
+### A level without the file of its ground is flat
+
+- **Retail:** `Heightmap::loadHeightData` and `loadMaterialData` (Linux ia-32 server `0x837E2B0` and after it) open the file that the
+  script of a level names, and read from it without a look at whether it is there. A level that was copied under another name still
+  names the files of the first one: server and client end while they load it, without a word. Seen in this tree as a read of address 0
+  in `Heightmap::loadHeightData` at a change of map; not reproduced with a retail server.
+- **OpenBF2:** The ground is flat, or has material 0, and one line of stderr names the file that is not there. What a file that is too
+  short does not hold is zero as well.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Physics/Heightmap.cpp`
