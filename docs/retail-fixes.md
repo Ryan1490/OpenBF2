@@ -3913,3 +3913,15 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Client; all platforms.
 - **Retail servers:** Their blocks are whole, so nothing changes with them.
 - **Source:** `Code/BF2/Game/BlockReader.h`, `Code/BF2/Game/MapList.cpp`; `Code/Tests/map_list_block.cpp`
+
+### The server browser believes no name or number that is too long
+
+- **Retail:** A server answers a full query in several packets, and `SBServerParseQR2FullKeysSplit` of the GameSpy SDK writes the name of
+  each player and team key, with its number, into 128 bytes on the stack without a look at its length. Its twin for an answer of one
+  packet refuses more than 100. `ServerBrowser` (`BF2.exe` `0x4840A0`) then looks for as many players as the server says it has,
+  and the menu stands still for a number of some billion. Shown with the SDK's source under AddressSanitizer; not reproduced with a retail
+  client.
+- **OpenBF2:** The parse ends at a key of 100 characters or more, and at most 256 players are looked for, besides the bots that are found.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** Their keys have some ten characters and they have 64 players, so nothing changes with them.
+- **Source:** `Code/BF2/External/GameSpy/serverbrowsing/sb_server.c`, `Code/BF2/Menu/ServerBrowser.cpp`; `Code/Tests/server_reply_runtime.c`

@@ -4489,6 +4489,18 @@ if(BF2_BUILD_POSIX)
     endif()
 endif()
 
+# [CHOSEN, not recovered] What a server answers to the server browser (docs/retail-fixes.md), read by the SDK's own parser. Content-free.
+if(MSVC)
+    add_executable(bf2_server_reply_check EXCLUDE_FROM_ALL Code/Tests/server_reply_runtime.c
+        $<TARGET_OBJECTS:bf2_gamespy_objects> $<TARGET_OBJECTS:bf2_gamespy_sb_objects>)
+    bf2_configure_c_target(bf2_server_reply_check)
+    bf2_set_image(bf2_server_reply_check 1)
+    target_link_libraries(bf2_server_reply_check PRIVATE ws2_32 advapi32 winmm user32)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_server_reply_check COMMAND bf2_server_reply_check)
+    endif()
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Real qr2 parser with a send observer; no sockets or SDK startup.
 if(BF2_BUILD_POSIX)
     add_executable(bf2_qr2_parse_check EXCLUDE_FROM_ALL Code/Tests/qr2_parse_runtime.c)
