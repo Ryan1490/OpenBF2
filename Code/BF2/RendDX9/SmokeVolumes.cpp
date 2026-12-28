@@ -72,11 +72,12 @@ bool                 g_draws = false;
 // For the sprites, which are made ready before the smoke is drawn.
 struct Seen
 {
-    world::smoke::Cells  cells;
-    world::smoke::Moment moment;
+    const unsigned char* texels;
+    world::smoke::Moment moment;                // its holes alone
     world::smoke::Hole   holes[SmokeView::Holes];
-    Vec3                 middle;
-    float                radius, clear;
+    int                  across, high;
+    float                cell, clear, low[3], boxLow[3], boxHigh[3];
+    float                byWay[256];            // how thick it is so far from its source
 };
 std::vector<Seen>    g_seen;
 Vec3                 g_eye;
@@ -362,11 +363,22 @@ void update()
     {
         const SmokeView& view = g_ask.views[i];
         Seen&            one = g_seen[i];
-        one.cells.texels = view.texels;
-        one.cells.low = Vec3{ view.low[0], view.low[1], view.low[2] };
-        one.cells.full = 1.0f;                                  // `thick` has it
-        one.moment.front = view.front;
-        one.moment.thick = view.thick;
+        one.texels = view.texels;
+        one.across = view.across;
+        one.high = view.high;
+        one.cell = view.cell;
+        one.clear = view.clear;
+        for (int axis = 0; axis < 3; ++axis)
+        {
+            one.low[axis] = view.low[axis];
+            one.boxLow[axis] = view.boxLow[axis];
+            one.boxHigh[axis] = view.boxHigh[axis];
+        }
+        for (int way = 0; way < 256; ++way)
+        {
+            const float share = (std::min)((std::max)((view.front - way * view.wayStep) / (std::max)(view.edge, 0.05f), 0.0f), 1.0f);
+            one.byWay[way] = share * share * (3.0f - 2.0f * share) * view.thick;
+        }
         for (int k = 0; k < view.holes; ++k)
         {
             const SmokeHoleView& hole = view.hole[k];
@@ -375,10 +387,6 @@ void update()
         }
         one.moment.holes = one.holes;
         one.moment.holeCount = view.holes;
-        const float half = 0.5f * view.across * view.cell, high = 0.5f * view.high * view.cell;
-        one.middle = Vec3{ view.low[0] + half, view.low[1] + high, view.low[2] + half };
-        one.radius = std::sqrt(2.0f * half * half + high * high);
-        one.clear = view.clear;
     }
     const Mat4& camera = *rendererGetRenderView()->getViewMatrixPtr();
     g_eye = Vec3{ camera.m[12], camera.m[13], camera.m[14] };
@@ -515,20 +523,45 @@ bool draw(bool fine)
     return true;
 }
 
+// Thousands of sprites ask for it: some twelve looks into the cells for each that has smoke before it, and none for the others.
 float through(const Vec3& place)
 {
     if (!g_draws || g_seen.empty())
         return 1.0f;
     float left = 1.0f;
+    const float from[3] = { g_eye.x, g_eye.y, g_eye.z }, d[3] = { place.x - g_eye.x, place.y - g_eye.y, place.z - g_eye.z };
+    const float length = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
     for (const Seen& one : g_seen)
     {
-        // Most sprites are nowhere near it, nor behind it.
-        const float d[3] = { place.x - g_eye.x, place.y - g_eye.y, place.z - g_eye.z }, m[3] = { one.middle.x - g_eye.x, one.middle.y - g_eye.y, one.middle.z - g_eye.z };
-        const float length = d[0] * d[0] + d[1] * d[1] + d[2] * d[2], along = length > 0.0f ? (std::min)((std::max)((d[0] * m[0] + d[1] * m[1] + d[2] * m[2]) / length, 0.0f), 1.0f) : 0.0f;
-        const float x = m[0] - along * d[0], y = m[1] - along * d[1], z = m[2] - along * d[2];
-        if (x * x + y * y + z * z > one.radius * one.radius)
+        float begin = 0.0f, end = 1.0f;
+        for (int axis = 0; axis < 3 && begin < end; ++axis)
+        {
+            if (std::fabs(d[axis]) < 1.0e-5f)
+            {
+                if (from[axis] < one.boxLow[axis] || from[axis] > one.boxHigh[axis]) end = 0.0f;
+                continue;
+            }
+            const float a = (one.boxLow[axis] - from[axis]) / d[axis], b = (one.boxHigh[axis] - from[axis]) / d[axis];
+            begin = (std::max)(begin, (std::min)(a, b));
+            end = (std::min)(end, (std::max)(a, b));
+        }
+        if (begin >= end)
             continue;
-        left *= world::smoke::leftOf(world::smoke::between(one.cells, g_eye, place, one.moment, 0.5f), one.clear);
+        const int   parts = (std::min)(static_cast<int>((end - begin) * length / 0.8f) + 2, 16);
+        const float step = (end - begin) / parts;
+        float       sum = 0.0f;
+        for (int i = 0; i < parts; ++i)
+        {
+            const float at = begin + (i + 0.5f) * step;
+            const Vec3  here = { from[0] + d[0] * at, from[1] + d[1] * at, from[2] + d[2] * at };
+            const int   x = static_cast<int>((here.x - one.low[0]) / one.cell), y = static_cast<int>((here.y - one.low[1]) / one.cell), z = static_cast<int>((here.z - one.low[2]) / one.cell);
+            if (x < 0 || y < 0 || z < 0 || x >= one.across || y >= one.high || z >= one.across)
+                continue;
+            const unsigned char* const texel = one.texels + ((static_cast<std::size_t>(z) * one.high + y) * one.across + x) * 4;
+            const float thick = texel[1] ? one.byWay[texel[0]] : 0.0f;
+            sum += thick > 0.0f && one.moment.holeCount ? thick * world::smoke::leftByHoles(here, one.moment) : thick;
+        }
+        left *= world::smoke::leftOf(sum * step * length, one.clear);
         if (left < 0.01f)
             return 0.0f;
     }
