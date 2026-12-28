@@ -104,6 +104,8 @@ are picked as shipped, and so is everything with a human aboard or for a squad t
   somebody behind a wall and waited.
 - **Orders that come late**: the plan of fire asked once, when it was made, whether its driver had been sent somewhere, and a plan lasts as long as its target lives. Whoever got his orders a second later stood for forty.
   Now whoever drives a ride has a plan that asks again (`leadsWheels`).
+- **An order for one man alone** goes before that of his squad for what he drives, too: armour that covered those who had got off it went on to them, whatever its driver had been told. A passenger who has been told to
+  be somewhere else gets off.
 - **Boats**: whoever swims within 60 metres of a boat of his side that has room and is slow swims to it and gets in (`boatFor`), whether a player steers it, a bot, or nobody; before he looks for the shore.
 - **Who stays at the gun**: what has no gun at the wheel but one elsewhere stops where that gun has the flag in sight (`viewsGoal`), if there is such a place. Whoever sits
   at it covers the others (`guardOf`, `cover`); alone in it, with others of his side there already, the driver moves over to the gun. The ride keeps the goal of those it

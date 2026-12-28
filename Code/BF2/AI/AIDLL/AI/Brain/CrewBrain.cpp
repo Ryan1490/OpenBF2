@@ -635,8 +635,10 @@ void setGoal(Ride& ride, const Man& lead, double time)
     SquadPlan plan;
     int goal = -1;
     // While one covers the others from its gun, what they are on, whichever squad he is of; and when it takes them on.
+    // Not when he who drives it has been told something himself: that is where it goes, and they stay without it.
     const Man* whose = &lead;
-    for (std::size_t i = 0; i < ride.off.size() && whose->key != ride.key; ++i)
+    const bool his = isOnHisOwn(lead.bot);
+    for (std::size_t i = 0; i < ride.off.size() && whose->key != ride.key && !his; ++i)
         if (const Man* const man = manOf(ride.off[i]))
             whose = man->key == ride.key ? man : whose;
     // A mere seat does not move by itself: then what it is in, or was promised to him.
@@ -1916,6 +1918,15 @@ void update(Ride& ride, double time)
     if (driver && ride.armour && !ride.mends && !ride.backs && ride.mind.phase == RidePost && time - ride.freesAt > 20.0 && aimsInVain(driver->bot))
         shifts(ride, primary, *driver, time);
     setGoal(ride, *lead, time);
+    // Who sits in it and has been told to be somewhere else gets off, and goes there.
+    for (std::size_t i = 1; i < ride.seats.size() && ride.hasGoal && !ride.mends && !ride.backs; ++i)
+        if (const Man* const man = ride.seats[i].taken && !ride.seats[i].leaves ? manOf(ride.seats[i].bot) : 0)
+            if (const Told* const told = isOnHisOwn(man->bot) ? toldOf(man->bot) : 0)
+                if (told->mission.kind != MissionTransport && told->mission.kind != MissionFollow && flat(told->mission.place, ride.goal) > 60.0f)
+                {
+                    ride.seats[i].leaves = true;
+                    say(LogSquad, "ride %d: bot %u gets out, he has been told to go elsewhere", ride.number, ride.seats[i].bot);
+                }
     if (ride.mends || ride.backs)           // that before anything else, and it stays there
     {
         ride.goal = ride.refuge;
