@@ -38,6 +38,7 @@
 #include "InformationManager.h"
 #include "../Brain/CrewBrain.h"              // [CHOSEN, not recovered] docs/bot-brain.md
 #include "../Brain/RopeBrain.h"              // [CHOSEN, not recovered] docs/bot-soldiers.md
+#include "../Brain/SoldierBrain.h"
 #include "../AIKnowledge/IPIMobile.h"        // actionExecutePlan's stall test, actionPathfinding
 #include "IAIPathfinding.h"                  // actionPathfinding hands the searcher its share
 #include "../../../AIInterface/BFKnowledge/BFObjectEnvironment.h"   // actionHearing's object list
@@ -371,6 +372,7 @@ void BotManager::actionExecutePlan(const double& slice)
 #endif
             ++info->m_word36;
             executed = true;
+            brain::finishesThrow(bot);      // [CHOSEN, not recovered] docs/retail-fixes.md
             // [CHOSEN, not recovered] docs/navmesh.md: with the navigation mesh he also climbs down.
             if (!brain::climbsRope(bot) && bot->getPlayer()->isClimbingLadder() && !bot->getBotNavigation()->climbs())
             {

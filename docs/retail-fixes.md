@@ -3028,6 +3028,20 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Compatibility** Server side, no network change. Without `weaponType` a weapon is used as before. Retail reports the
   commands as unknown. Code `AI/AIDLL/AI/AIBot/GadgetUse.cpp`, test `Code/Tests/gadget_rules.cpp`.
 
+### Bots looked away while the grenade left their hand
+
+- **Retail** A hand grenade leaves the hand `fire.fireLaunchDelay` after the press, 0.39 s for the M67. The plan of a bot is over with the
+  press: he turns to the next target, runs on or ducks, and the grenade goes where he looks by then. In every fourth throw he was at
+  something else already. `BAPConOkToThrowGrenade` asks before the press, three metres along the throw and then in a straight line to the
+  target, which misses a roof or a balcony in between; and friends count only within 7 metres of it, where the grenade reaches 9.
+- **Change** Whoever the brain leads (`aiSettings.botSystem Advanced`) stands and keeps his aim from the press until it is gone
+  (`finishesThrow`, `hasThrown`, 1.2 s at most). Before, he follows the arc itself to what it touches first, by the speed of the weapon and
+  the gravity of the level: close to the target, and further from him than the blast (`onArc`, `landsWell` in `HuntRules.h`). His own side
+  is kept out of the whole blast, and out of the way to it (`oursComeBy`). Else he asks again ten seconds later.
+- **Measured** Four matches of the shipped maps for 64, the same seeds, about 150 hand grenades each: they went off 13 metres from what they were meant
+  for, now 6 (median); within 9 metres of whoever threw them 25, now 11; he killed himself 11 times, now once; friends 13, now 9; enemies 36, now 48.
+- **Compatibility** Server side, no network change. Bots of the original system throw as before. Test `Code/Tests/bot_soldier_rules.cpp`.
+
 ### What sticks is not a charge without a trigger
 
 - **Retail** `WeaponObject::init` takes every weapon whose projectile has a `StickyCollisionComp` for C4. Mines, claymores, laser

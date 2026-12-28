@@ -58,6 +58,12 @@ int main()
     assert(!lobs(20.0f, 16.0f, 9.0f, 40.0f, 11.0f, 2.5f));                  // he has long gone on
     assert(!lobs(10.0f, 4.0f, 9.0f, 40.0f, 11.0f, 2.5f) && lobs(10.0f, 4.0f, 7.0f, 65.0f, 6.0f, 2.5f));
     assert(!lobs(45.0f, 4.0f, 9.0f, 40.0f, 11.0f, 2.5f) && !lobs(20.0f, 4.0f, 9.0f, 40.0f, 11.0f, 0.0f));
+    // What he throws at 45 degrees with 20 m/s is 20 m on and at its highest after 1.41 s, and 40 m on at the same height after twice that.
+    const dice::hfe::Vec3 hand = {0.0f, 1.5f, 0.0f}, slope = {0.7071f, 0.7071f, 0.0f};
+    const dice::hfe::Vec3 top = onArc(hand, slope, 20.0f, -10.0f, 1.4142f), end = onArc(hand, slope, 20.0f, -10.0f, 2.8284f);
+    assert(std::fabs(top.x - 20.0f) < 0.1f && std::fabs(top.y - 11.5f) < 0.1f && std::fabs(end.x - 40.0f) < 0.1f && std::fabs(end.y - 1.5f) < 0.1f);
+    // It first touches something at 3 m from him; well off the mark; where it should.
+    assert(!landsWell(3.0f, 28.0f, 9.0f) && !landsWell(20.0f, 11.0f, 9.0f) && landsWell(29.0f, 2.0f, 9.0f) && !landsWell(9.5f, 2.0f, 9.0f));
     // One of ours comes by there before it goes off: as far as he runs in that time, on his way, not beyond his place.
     const dice::hfe::Vec3 here = {0.0f, 0.0f, 0.0f}, there = {40.0f, 0.0f, 0.0f}, target = {18.0f, 0.0f, 6.0f}, behind = {-14.0f, 0.0f, 0.0f};
     assert(comesBy(here, there, target, 10.0f, 22.0f) && !comesBy(here, there, target, 5.0f, 22.0f));

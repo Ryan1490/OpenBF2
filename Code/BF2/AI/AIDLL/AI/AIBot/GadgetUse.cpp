@@ -781,6 +781,8 @@ void fired(Bot* bot, WeaponInfo* weapon)
 {
     const WeaponUse& use = weapon->getUse();
     Information* const own = self(bot);
+    if (weapon->getIsThrown())
+        brain::hasThrown(bot);
     if (use.role == WRUndeclared || !own || !own->isOfType(ITSoldier))
         return;
     const double now = gameTime();

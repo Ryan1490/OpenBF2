@@ -110,6 +110,9 @@ bool isBlind(Bot* bot);
 
 // ---- how he uses what he hides behind (docs/bot-soldiers.md)
 
+// Each frame, after his plan: what he throws leaves his hand a moment after he has pressed; until then he stands still and looks where he aimed.
+void finishesThrow(Bot* bot);
+void hasThrown(Bot* bot);
 void pullsTrigger(Bot* bot);                // each frame: fire at where he saw one, a new magazine behind his cover
 void showsPose(Bot* bot);                   // to those who see him: how he leans, stands and holds his gun
 

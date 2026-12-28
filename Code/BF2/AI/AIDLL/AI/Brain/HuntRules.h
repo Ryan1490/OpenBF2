@@ -39,6 +39,19 @@ inline bool goesAfter(const HuntFacts& in, const HuntRules& rules, float drive)
     return in.after < std::min(rules.most, (spare + 1) / 2);
 }
 
+// Where something is `time` seconds after it has left `from` that way with that speed; `gravity` is negative.
+inline Vec3 onArc(const Vec3& from, const Vec3& way, float speed, float gravity, float time)
+{
+    const Vec3 at = {from.x + way.x * speed * time, from.y + way.y * speed * time + 0.5f * gravity * time * time, from.z + way.z * speed * time};
+    return at;
+}
+
+// Whether that is the place for a grenade, by what it touches first: `away` metres from who throws it, `miss` from what it is meant for.
+inline bool landsWell(float away, float miss, float blast)
+{
+    return away > blast + 1.5f && miss < std::max(4.0f, blast * 0.65f);
+}
+
 // Whether somebody who goes straight from `from` to `to` comes within `radius` of `point` in the next `metres` of his way.
 inline bool comesBy(const Vec3& from, const Vec3& to, const Vec3& point, float radius, float metres)
 {

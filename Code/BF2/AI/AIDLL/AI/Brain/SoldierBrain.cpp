@@ -109,6 +109,7 @@ struct Mind
     unsigned int soldier = kNobody;         // a new one after each spawn
     bool ours = false;
     int side = 0;
+    double throwUntil = -1.0;               // he has pressed, and what he throws is still in his hand
     bool lent = false;                      // a gadget's plan runs: the body does as it says
     Act act = ActNone;
     int behaviour = -1;                     // the original one that does it, or -1 = our plan
@@ -2280,6 +2281,34 @@ void jolt(Bot* bot)
 }
 
 // ---- his finger, while no plan of the original aims
+
+void finishesThrow(Bot* bot)
+{
+    Mind* const mind = active(bot);
+    Information* const own = mind ? selfOf(bot) : 0;
+    IPIArmament* const arms = own ? armsOf(own) : 0;
+    WeaponInfo* const held = arms ? weaponOf(own, arms->getActiveWeapon()) : 0;
+    io::PlayerInput* const input = bot->getInput();
+    if (!held || !held->getIsThrown() || !input)
+        return;
+    const double time = now();
+    const int fire = held->getWeaponFire();
+    if (time > mind->throwUntil && isKey(fire) && input->inputs[fire] > 0.5f && held->getWeapon() && held->getWeapon()->isReadyToFire())
+        mind->throwUntil = time + 1.2;      // at most: hasThrown ends it
+    if (time > mind->throwUntil)
+        return;
+    mind->next = std::max(mind->next, time + 0.1);      // and nothing else comes to his mind
+    static const io::PlayerInputMap still[] = {io::PIMouseLookX, io::PIMouseLookY, io::PIThrottle, io::PIYaw, io::PISprint};
+    for (std::size_t i = 0; i < sizeof(still) / sizeof(still[0]); ++i)
+        input->setInput(still[i], 0.0f);
+}
+
+void hasThrown(Bot* bot)
+{
+    const std::map<unsigned int, Mind>::iterator it = minds.find(bot->getBotId());
+    if (it != minds.end())
+        it->second.throwUntil = -1.0;
+}
 
 void pullsTrigger(Bot* bot)
 {
