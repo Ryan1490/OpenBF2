@@ -137,7 +137,9 @@ float3 SunAlong(float3 way, float slant)
 float ThickAt(float3 world, float over, float gets, float billow, out float glow)
 {
 	glow = 0.0;
-	float thick = smoothstep(0.0, 1.0, (billow - over) * SmokeNow.y) * smoothstep(0.35, 0.65, gets) * SmokeNow.z * (1.0 + 0.13 * billow);
+	// As it thins out it tears: half of it gone is half of the heaps gone, more than all of them half as thick.
+	float now = SmokeNow.z < 0.999 ? lerp(SmokeNow.z, saturate(0.6667 * billow + 3.0 * SmokeNow.z - 1.0), 0.6) : SmokeNow.z;
+	float thick = smoothstep(0.0, 1.0, (billow - over) * SmokeNow.y) * smoothstep(0.35, 0.65, gets) * now * (1.0 + 0.13 * billow);
 	[branch] if (thick > 0.004 && SmokeNow.w > 0.5) thick *= LeftByHoles(world, billow, glow);
 	return thick;
 }
