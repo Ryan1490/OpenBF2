@@ -1864,6 +1864,7 @@ Each entry is a heading that names the fix, followed by these fields:
   that somebody in a seat holds is a place among those of the seat, up to the fourteenth, whether it has as many or not.
   A place or a speed that does not fit into the short forms goes over as three whole floats, which can be no numbers: a frame of an animation, the
   time of an emitter of particles and the bones of a body are worked out from them.
+  A `CreateSpawnGroupEvent` with a network number that no spawn group has ends the game in `SpawnManager::getCreateSpawnGroup`.
 - **OpenBF2:** Such an event is dropped; a new player has no team then, and his name ends with its 32 bytes. `MissileInitEvent` and
   `GrapplingHookCreateEvent` had looked before. A team or a flag stays as it was, and a squad that there cannot be is none. A pose, a zoom,
   a state of a weapon and a weapon that there is not are left out. Only who swims
@@ -1878,3 +1879,14 @@ Each entry is a heading that names the fix, followed by these fields:
   `Code/BF2/Game/Common/GhostManager.cpp`, `Code/BF2/Animation/BoneAnimation/RagDoll.cpp`, `Code/Tests/bitstream_measures.cpp`,
   `Code/BF2/Game/Objects/Networkables/ControlPointNetworkable.cpp`, `SoldierNetworkable.cpp`, `PlayerControlObjectNetworkable.cpp`, `Code/BF2/Menu/BF2HudManagerGameLogicEvents.cpp`,
   `BF2HudManagerHudEvents.cpp`, `Bf2MenuMapNode.cpp`, `Code/BF2/Game/Objects/Game/PlayerControlObject.cpp`
+
+### A client reads the list of maps within its block
+
+- **Retail:** `MapList::updateFromDataBlock` and its readers (Linux ia-32 server `0x08060650`, `0x08060710`) take the number of
+  maps and the length of each name from the block that a server sends, and never look at the size of the block. A number or a
+  length that is too large makes the client read, and keep as the name of a map, what lies behind the block in its memory. Seen
+  in this tree as a read past the end of the heap; not reproduced with a retail client.
+- **OpenBF2:** `BlockReader` reads up to the end of the block and no further; the list has the maps that are whole.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** Their blocks are whole, so nothing changes with them.
+- **Source:** `Code/BF2/Game/BlockReader.h`, `Code/BF2/Game/MapList.cpp`; `Code/Tests/map_list_block.cpp`

@@ -2816,6 +2816,17 @@ if(MSVC)
     endif()
 endif()
 
+# [CHOSEN, not recovered] The list of maps that a server sends (docs/retail-fixes.md). Content-free.
+if(MSVC)
+    add_executable(bf2_map_list_block_check EXCLUDE_FROM_ALL Code/Tests/map_list_block.cpp)
+    bf2_configure_cpp_target(bf2_map_list_block_check)
+    bf2_set_platform_compat(bf2_map_list_block_check)
+    bf2_set_image(bf2_map_list_block_check 1)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_map_list_block_check COMMAND bf2_map_list_block_check)
+    endif()
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Retail constants, the AI constructor and UAV numeric arms,
 # without devices. Retire when these cases enter the retail reference suite.
 set(bf2_degree_check_arms client)
