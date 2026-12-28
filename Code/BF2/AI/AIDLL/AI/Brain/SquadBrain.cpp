@@ -633,8 +633,8 @@ void postLookouts(Squad& squad, int key, double time)
         member.lookNot = time + (member.failures > 1 ? 120.0 : 10.0);
         member.task = Task();
     }
-    // Not for the few seconds in which they make sure of a flag they have just taken.
-    if (most <= 0 || time < squad.postAt || time - plan.since < tuning().Squad_secure + 2.0f)
+    // Not for the few seconds in which they make sure of a flag they have just taken, and nobody leaves a fight for it.
+    if (most <= 0 || time < squad.postAt || time - plan.since < tuning().Squad_secure + 2.0f || time - squad.contactTime < 6.0)
         return;
     squad.postAt = time + 1.5;
     Member* who = 0;

@@ -65,7 +65,7 @@ public:
     virtual const void* getCameraTransformation() const = 0;        // +0x8C [INFERRED] a Mat4
     virtual const void* getPlayerInput() const = 0;                 // +0x90 [INFERRED]
     // [CHOSEN, not recovered] docs/weather.md: whether the weather lets it see as far as this place. True without one.
-    virtual bool sees(const Vec3& place, bool flashes = false) = 0;     // `flashes`: a shot lights him up
+    virtual bool sees(const Vec3& place) = 0;
     // [CHOSEN, not recovered] docs/bot-soldiers.md: how he stands at a wall (Game/Objects/Game/CoverPoseRules.h).
     virtual void setCoverPose(const coverpose::Pose& pose) = 0;
     // Metres that his eyes go to the side when he leans; 0 while somebody plays who would not see him do it.
@@ -118,7 +118,7 @@ public:
     virtual bool getIsAIPlayer();
     virtual const void* getCameraTransformation() const;
     virtual const void* getPlayerInput() const;
-    virtual bool sees(const Vec3& place, bool flashes = false);
+    virtual bool sees(const Vec3& place);
     virtual void setCoverPose(const coverpose::Pose& pose);
     virtual float leansFor() const;
     virtual int hangsOn() const;

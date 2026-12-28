@@ -104,7 +104,6 @@ float gunReach(Information* own);           // metres from which the gun in his 
 // `weight`: of the round, weightOf whoever fires it, or what the mod says about it (docs/suppression.md). `most`: a round alone never brings him beyond that part of his fear.
 void shotNear(Bot* bot, float miss, const Vec3& from, bool hit, float weight, float most = 1.0f, float carries = 0.0f);
 float weightOf(IAIObject* shooter);
-bool flashes(IAIObject* object);            // it has just fired, and not through a silencer: that shows in the dark
 float noiseOf(IAIObject* shooter);         // metres from which the gun in his hands can be heard, as the mod says
 void explosion(const Vec3& at, float radius);
 // Blinds whoever is that close and has it in a clear line, for so many seconds: `shortest` at the edge, `longest` in the middle.

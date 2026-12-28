@@ -392,8 +392,8 @@ float AIPlayer::getViewDistance()
     float distance = m_viewDistance;
     if (getPlayer()->isPlayerInNightMap())
         distance = 0.2f * m_viewDistance;
-    // [CHOSEN, not recovered] docs/visions.md: a level can be dark. How far he sees in it is asked for each place (sees): a lamp or a
-    // shot shows from further away than a man.
+    // [CHOSEN, not recovered] docs/visions.md: a level can be dark. How far he sees in it is asked for each place (sees): a lamp
+    // shows from further away than a man.
     if (vision::darkness() > 0.0f)
         distance = m_viewDistance;
     if (distance < m_viewDistance)
@@ -406,7 +406,7 @@ float AIPlayer::getViewDistance()
     return weather::sightFrom(from, distance);
 }
 
-bool AIPlayer::sees(const Vec3& place, bool flashes)
+bool AIPlayer::sees(const Vec3& place)
 {
     float dark = vision::darkness();                    // docs/visions.md: beyond that only with a device for the night, or who has a light on
     if (dark > 0.0f && getPlayer()->isPlayerInNightMap())
@@ -418,7 +418,7 @@ bool AIPlayer::sees(const Vec3& place, bool flashes)
         if (far > dark)
         {
             const float own = vision::atNight(*getPlayer());
-            if (far > own && !flashes && !vision::lit(place, own > 0.0f))
+            if (far > own && !vision::lit(place, own > 0.0f))
                 return false;
         }
     }

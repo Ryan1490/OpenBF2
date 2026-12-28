@@ -69,8 +69,8 @@ thing that is thrown or lies in the level. It flashes once in so many seconds, o
 ## A dark level, for bots
 
 By day a bot sees as far as its view reaches. `openbf2.vision.darkness 80` in the `Init.con` of a level that is dark makes that 80 metres, for bots without a device for the night. With `night` or `fusion` on its weapon or seat it sees as ever,
-with `thermal` alone as far as `vision.range`. Who has a lamp or a laser on is seen from further away, infrared ones by who has goggles; and so is, for half a second,
-who fires a gun that is not silenced (its `setSoundSphereRadius` above 38 metres).
+with `thermal` alone as far as `vision.range`. Who has a lamp or a laser on is seen from further away, infrared ones by who has goggles. Of a
+shot out of the dark he hears where it comes from, more or less ([bot-brain.md](bot-brain.md#what-they-hear)); the man he does not see.
 
 ## For the HUD
 

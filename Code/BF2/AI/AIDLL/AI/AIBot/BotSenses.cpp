@@ -419,7 +419,7 @@ void BotSenses::see(const double& slice)
             }
             if (!take)
                 continue;
-            if (!player->sees(object->getPosition(), brain::flashes(object)))   // [CHOSEN, not recovered] docs/weather.md, docs/visions.md: true by day in good weather
+            if (!player->sees(object->getPosition()))       // [CHOSEN, not recovered] docs/weather.md: true without a weather
                 continue;
             {
                 const float distSq = distanceSqTo(own, object);

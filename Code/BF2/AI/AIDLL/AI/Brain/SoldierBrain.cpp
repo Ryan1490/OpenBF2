@@ -2345,13 +2345,6 @@ float weightOf(IAIObject* shooter)
                              gun->getMaxAmmoInMag(), gun->getMaxRange()) : 1.0f;
 }
 
-bool flashes(IAIObject* object)
-{
-    IAIObjectArmament* const arms = object ? object->getArmament() : 0;
-    IWeapon* const gun = arms ? arms->getLastFiredWeapon() : 0;
-    return gun && now() - gun->getTimeOfFiring() < 0.6 && reportCarries(gun->getSoundSphereRadius()) > 60.0f;
-}
-
 float noiseOf(IAIObject* shooter)
 {
     Information* const info = shooter ? informationManager->getInformation(shooter->getInformation(shooter->getSide())) : 0;
