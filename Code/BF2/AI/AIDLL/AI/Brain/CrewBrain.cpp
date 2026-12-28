@@ -162,6 +162,7 @@ struct Ride
     Vec3 offing = {0.0f, 0.0f, 0.0f}, shore = {0.0f, 0.0f, 0.0f};
     Vec3 mast = {0.0f, 0.0f, 0.0f};         // the pole of the flag, else the goal
     float ashore = 0.0f;                    // metres to go on foot from there
+    double adrift = -1.0;                   // since when it knows no way, < 0: it does
     // and where on it it stops
     bool hasStop = false, letsOff = false;  // at this one the passengers get off, and armour goes on
     bool early = false;                     // for an enemy on the way
@@ -961,6 +962,7 @@ void noWater(Ride& ride, const char* why, double time)
     ride.asks = false;
     ride.noWay = true;
     ride.noWayAt = time;
+    ride.adrift = ride.adrift < 0.0 ? time : ride.adrift;
     tell(ride, why);
 }
 
@@ -1020,6 +1022,7 @@ void sail(Ride& ride, double time)
         if (answer != NavmeshWays::Found)
             return noWater(ride, "no way over the water to its goal", time);
         ride.asks = false;
+        ride.adrift = -1.0;
         ride.way.assign(1, ride.at);
         for (std::size_t i = 0; i < points.size(); ++i)
             if (flat(points[i].at, ride.way.back()) > 0.5f)
@@ -1619,8 +1622,10 @@ const char* refusal(const Trip& trip, const Man& man, bool gun, double time, boo
     if (trip.boat)
     {
         const SquadPlan* const plan = knownPlan(man.bot);
-        const bool wide = plan && plan->swim.longest > tuning().Cross_swims;
-        return crosses ? 0 : flat(goal, trip.to) > 60.0f ? "goes elsewhere" : wide ? 0 : "has no water to cross";
+        const bool wide = plan && plan->swim.longest > tuning().Cross_swims, near = away < reachOf(man, trip.key);
+        if (!crosses && flat(goal, trip.to) > 60.0f)
+            return "goes elsewhere";
+        return wide || (crosses && (near || !plan || !plan->hasObjective)) ? 0 : "has no water to cross";
     }
     if (!gun && !called && isInFight(man))
         return "his squad fights";
@@ -2104,6 +2109,8 @@ void update(Ride& ride, double time)
         return letGo(ride, "nothing to do for it", time);
     if (driver || (ride.mind.phase == RidePost && ride.guard >= 0))
         lookAhead(ride, *lead, time);
+    if (ride.boat && ride.adrift >= 0.0 && time - ride.adrift > 50.0)
+        return letGo(ride, "no shore for it anywhere", time);
     // It has driven to where its mesh has no ground: pushed there, or slid. That is no reason to go on foot. What has never moved stands on a ship, or shut in.
     if (ride.noWay && !ride.boat && ride.noWayAt == time && driver && ride.trail.size() > 3 && groundOf(NavmeshSystem::instance().store(ride.body), ride.at) < 0
         && worksFree(ride, primary, driver, "off its ground", time))

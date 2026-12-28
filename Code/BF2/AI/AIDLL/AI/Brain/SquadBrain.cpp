@@ -712,7 +712,15 @@ void fords(Squad& squad, int key, const Member& lead, double time)
     facts.waited = squad.shoreSince < 0.0 ? 0.0 : time - squad.shoreSince;
     const Ford ford = fordBy(facts);
     if (ford == FordGivesUp)
+    {
         cannotReach(lead.bot);
+        const std::map<int, Choice>::iterator mine = choices.find(squadKey(lead.bot));
+        if (mine != choices.end() && !toldOf(lead.bot) && mine->second.objective >= 0)
+        {
+            mine->second.blocked[mine->second.objective] = time + 180.0;
+            mine->second.since = -1000.0;           // somewhere on this side of the water
+        }
+    }
     const bool waits = ford != FordSwims;
     if (waits == !squad.whole.empty())
         return;
