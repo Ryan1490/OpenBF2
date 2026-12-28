@@ -698,9 +698,11 @@ public:
     }
     std::vector<modernmenu::FeedLine> feed() override
     {
-        const auto line = [](const char* who, int one, const char* whom, int other, const char* icon, const char* word, bool radio) {
+        const auto line = [this](const char* who, int one, const char* whom, int other, const char* icon, const char* word, bool radio) {
             modernmenu::FeedLine now;
-            now.who = who, now.whom = whom, now.icon = icon, now.word = word;
+            const std::string file = std::string("Menu/HUD/Texture/Ingame/Weapons/Icons/Hud/Selection/") + icon + ".tga";
+            std::string data;
+            now.who = who, now.whom = whom, now.icon = *icon && readFile(file, data) ? "game:" + file : "", now.word = word;
             now.whoTone = one, now.whomTone = other, now.radio = radio;
             return now;
         };
