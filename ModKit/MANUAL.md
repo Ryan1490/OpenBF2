@@ -148,6 +148,7 @@ Smoke, fire, sparks and dust take new lines, on the same templates as those of 2
 | `fx.turbulence 8 1.5`, `fx.vortex 0.8 2`, `fx.hugGround 0.9` | Eddies; round and round; low along the ground |
 | `fx.curve size 0/0.2 0.3/1 1/0` | A curve of up to nine points, `size` or `opacity`, in place of the four numbers of a graph |
 | `fx.groundColor 0.7` | Dust of the colour of the ground where it rises: one effect for all maps |
+| `fx.stretch 0.03` | As long as the way that it flies in this time, and along it: sparks, drops |
 | `fx.temperature 2700 1100` | The colour and the light of something so hot, in degrees |
 | `fx.when dry` | Only then something is born: `dry`, `wet`, `rain`, `snow`, `day`, `night`, `water`, `air` |
 | `fx.drive count speed 2 15 0 1` | So many by the speed: none at 2 m/s, all of them from 15 on. Also `size`, `opacity`, `speed`, `life`, by `height`, `wind`, `rain`, `wet`, and by what carries the effect: `engine`, `heat` of its barrel, `damage`, `ammo` in its magazine |
@@ -157,7 +158,7 @@ Smoke, fire, sparks and dust take new lines, on the same templates as those of 2
 | `fx.trail em_smoke` | On a `MeshParticleSystem`: each piece leaves this smoke behind it, by its `fx.perMetre` |
 | `fx.mark d_crater 1.5` | On the whole effect: it leaves this `Decal` on the ground, a crater or soot |
 
-**With DirectX 12** the graphics card does more, and the other renderers leave these lines out: `fx.decor 1` with `fx.count 20` makes clods and sparks by the thousand, `fx.solid`, `fx.rest` and `fx.stretch` say what they are like; `fx.lit`, `fx.reliefMap`, `fx.motionMap` and `fx.softEdge` give smoke light and shade, movement and soft edges. What hides somebody hides him the same with every renderer: `fx.decor` is not for smoke that covers.
+**With DirectX 12** the graphics card does more, and the other renderers leave these lines out: `fx.decor 1` with `fx.count 20` makes clods and sparks by the thousand, `fx.solid` and `fx.rest` say what they are like; `fx.lit`, `fx.reliefMap`, `fx.motionMap` and `fx.softEdge` give smoke light and shade, movement and soft edges. What hides somebody hides him the same with every renderer: `fx.decor` is not for smoke that covers.
 
 - **A tracer** can take any effect along: `ObjectTemplate.tracer.effect e_my_tracer` on the round. `tracer.visibleFrom 30` shows it from 30 m off the muzzle, `tracer.burn 2.5` puts it out after 2.5 s, `tracer.ricochet 0.3 e_ricochet` lets three out of ten glance off where they strike flat.
 - **A hot barrel smokes**: `openbf2.effects.barrel e_my_smoke 25 8` in `openbf2.con`, after 25 shots in a row and until it has cooled for 8 seconds, for all weapons. For one alone: `ObjectTemplate.fx.play hot e_my_smoke` on it.

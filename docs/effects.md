@@ -52,6 +52,7 @@ ObjectTemplate.fx.on hit e_dust_small 0.3 10
 |---|---|---|
 | `fx.curve size <time/value> ...` | | In place of `sizeGraph`: up to nine points, time 0 is birth and 1 the end |
 | `fx.curve opacity <time/value> ...` | | In place of `transparencyGraph` |
+| `fx.stretch <seconds>` | 0 | As long as the way that it flies in this time, and along it: sparks, drops. Its texture is not turned |
 | `fx.groundColor <0 to 1>` | 0 | How much of the colour of the ground where it begins it takes on: one shell for every map. `color1` and `color2` say how bright; 0.5 is as bright as that ground |
 | `fx.temperature <from> <to>` | | Degrees above absolute zero: the colour and the light of something so hot, in place of `color1` and `color2`. A spark goes from 2700 to 1100 |
 
@@ -119,7 +120,6 @@ The other renderers leave these lines out. What hides somebody hides them everyw
 | `fx.count <times>` | 1 | So many times as many |
 | `fx.solid 1` | 0 | It hides what is behind it, like a stone: its edge is where the texture covers a third |
 | `fx.rest <seconds>` | 0 | With `collisionEnable`: so long it lies where it fell, then it goes into the ground |
-| `fx.stretch <seconds>` | 0 | As long as the way that it flies in this time: sparks, drops |
 
 A template with `fx.decor 1` that is additive or has `fx.solid 1` is moved and drawn by the graphics card. The engine makes the few that its files ask for, with everything said above; the card makes
 the others of them, a little different each. Where something follows (`fx.on hit`, `death`), it follows the few. They fall, brake, swirl and blow as the others do, and bounce off what one sees on the screen: ground, walls, vehicles, people. Beyond 60 metres it makes

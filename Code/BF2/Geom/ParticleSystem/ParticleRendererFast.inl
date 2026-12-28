@@ -130,7 +130,12 @@ static PsmGridBox psmParticleBox(unsigned char* renderer, unsigned char* particl
     if (!(part < 1.0f)) part = 1.0f;
     float larger = 0.0f, covers = 1.0f;
     psmLookOf(particle, t, larger, covers);
-    const float size = std::fabs(part * parameters[3] + psmDrawField<float>(particle, 0x28) + larger) * 1.001f;
+    float size = std::fabs(part * parameters[3] + psmDrawField<float>(particle, 0x28) + larger) * 1.001f;
+    if (lines && lines->stretch > 0.0f)
+    {
+        const float* const way = &psmDrawField<float>(particle, 0x60);
+        size += 0.5f * lines->stretch * std::sqrt(way[0] * way[0] + way[1] * way[1] + way[2] * way[2]);
+    }
     const float halfX = size * (1.0f + std::fabs(psmDrawField<float>(particle, 0x34)));
     const float halfY = size * (1.0f + std::fabs(psmDrawField<float>(particle, 0x38)));
     const float scaleX = 0.5f * PsmGridAcross / w, scaleY = 0.5f * PsmGridDown / w;

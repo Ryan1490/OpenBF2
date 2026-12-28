@@ -148,6 +148,7 @@ Fumée, feu, étincelles et poussière acceptent de nouvelles lignes, sur les m�
 | `fx.turbulence 8 1.5`, `fx.vortex 0.8 2`, `fx.hugGround 0.9` | Des remous ; en tournant ; au ras du sol |
 | `fx.curve size 0/0.2 0.3/1 1/0` | Une courbe jusqu'à neuf points, `size` ou `opacity`, à la place des quatre nombres d'un graphe |
 | `fx.groundColor 0.7` | La poussière prend la couleur du sol où elle se lève : un seul effet pour toutes les cartes |
+| `fx.stretch 0.03` | Aussi longue que le chemin qu'elle fait en ce temps, et couchée dessus : étincelles, gouttes |
 | `fx.temperature 2700 1100` | La couleur et l'éclat d'un corps chaud, en degrés |
 | `fx.when dry` | Rien ne naît hors de ce moment : `dry` (sec), `wet` (sol mouillé), `rain` (pluie), `snow` (neige), `day`, `night`, `water` (sous l'eau), `air` |
 | `fx.drive count speed 2 15 0 1` | La quantité suit la vitesse : rien à 2 m/s, tout à partir de 15. Aussi `size`, `opacity`, `speed`, `life`, selon `height`, `wind`, `rain`, `wet`, et selon ce qui porte l'effet : `engine` (régime), `heat` (canon), `damage` (dégâts), `ammo` (chargeur) |
@@ -157,7 +158,7 @@ Fumée, feu, étincelles et poussière acceptent de nouvelles lignes, sur les m�
 | `fx.trail em_fumee` | Sur un `MeshParticleSystem` : chaque débris laisse cette fumée derrière lui, d'après son `fx.perMetre` |
 | `fx.mark d_cratere 1.5` | Sur l'effet entier : il laisse ce `Decal` au sol, cratère ou suie |
 
-**En DirectX 12**, la carte graphique en fait plus, et les autres rendus ignorent ces lignes : `fx.decor 1` et `fx.count 20` font des mottes et des étincelles par milliers, `fx.solid`, `fx.rest` et `fx.stretch` disent comment elles sont ; `fx.lit`, `fx.reliefMap`, `fx.motionMap` et `fx.softEdge` donnent à la fumée de la lumière et de l'ombre, du mouvement et des bords doux. Ce qui cache quelqu'un le cache pareil dans tous les rendus : `fx.decor` n'est pas pour une fumée qui couvre.
+**En DirectX 12**, la carte graphique en fait plus, et les autres rendus ignorent ces lignes : `fx.decor 1` et `fx.count 20` font des mottes et des étincelles par milliers, `fx.solid` et `fx.rest` disent comment elles sont ; `fx.lit`, `fx.reliefMap`, `fx.motionMap` et `fx.softEdge` donnent à la fumée de la lumière et de l'ombre, du mouvement et des bords doux. Ce qui cache quelqu'un le cache pareil dans tous les rendus : `fx.decor` n'est pas pour une fumée qui couvre.
 
 - **Un traceur** peut emporter n'importe quel effet : `ObjectTemplate.tracer.effect e_mon_traceur` sur le projectile. `tracer.visibleFrom 30` ne le montre qu'à 30 m du canon, `tracer.burn 2.5` l'éteint après 2,5 s, `tracer.ricochet 0.3 e_ricochet` le fait rebondir trois fois sur dix quand il touche à plat.
 - **Un canon chaud fume** : `openbf2.effects.barrel e_ma_fumee 25 8` dans `openbf2.con`, après 25 tirs de suite et jusqu'à 8 secondes de repos, pour toutes les armes. Pour une seule : `ObjectTemplate.fx.play hot e_ma_fumee` sur elle.

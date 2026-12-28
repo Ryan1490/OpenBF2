@@ -222,7 +222,7 @@ const Row kOurs[] = {
     { "whole", "fx.scale", Bundle, "times:number(0.02,20)", "1", "", "all of it so many times as large, with the effects in it: its places and its sprites; they fly faster and live longer by the root of that" },
     { "look", "fx.beam", Sprite, "metres:number(0,2000) [width:number(0.001,50)]", "", "m", "one picture for as long as it plays, from the source along emitDirection to the first thing there, no longer than that: a laser, the light of a lamp in mist, a wire. The top of its texture is the far end" },
     { "look", "fx.solid", Sprite, "so:flag", "0", "", "#it hides what is behind it, like a stone or a clod: its edge is where the texture covers a third. With fx.decor" },
-    { "look", "fx.stretch", Sprite, "seconds:number(0,1)", "0", "s", "#as long as the way that it flies in this time: sparks, drops. With fx.decor" },
+    { "look", "fx.stretch", Sprite, "seconds:number(0,1)", "0", "s", "as long as the way that it flies in this time: sparks, drops" },
     { "look", "fx.lit", Sprite, "part:number(0,1)", "0", "", "#how much of the light of the level it takes on" },
     { "look", "fx.softEdge", Sprite, "metres:number(0,20)", "0", "m", "#it thins out where it comes so near to the ground, a wall or anybody. No more than 0.3 m without fx.decor: what hides somebody hides them in every renderer" },
     { "look", "fx.reliefMap", Sprite, "sides:picture others:picture", "", "", "#what comes through of light from the right, the left and above, and from below, from the eye and from behind; as many pictures as its sheet has, each one whole" },

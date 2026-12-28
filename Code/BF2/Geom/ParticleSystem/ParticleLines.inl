@@ -497,10 +497,41 @@ static void psmBeamCorners(const EffectLines& lines, const unsigned char* partic
     }
 }
 
+// fx.stretch where the processor makes the pictures: along the way that it flies over the screen, and longer by what it flies in that time, as openbf2_cardparticles.fx has it.
+static void psmStreakCorners(const EffectLines& lines, const unsigned char* particle, unsigned char* output)
+{
+    void* const descriptor = psmLookupParticleTemplate(*reinterpret_cast<const unsigned short*>(particle + 4));
+    if (psmDescriptor0<unsigned char>(descriptor, 0x21D))
+        return;                                                      // it moves with its source: its speed is one within that
+    const float* const at = reinterpret_cast<const float*>(particle + 0x18);
+    const float* const way = reinterpret_cast<const float*>(particle + 0x60);
+    const Vec3& eye = g_psmSight.eye;
+    const float to[3] = { eye.x - at[0], eye.y - at[1], eye.z - at[2] };
+    const float side[3] = { way[1] * to[2] - way[2] * to[1], way[2] * to[0] - way[0] * to[2], way[0] * to[1] - way[1] * to[0] };
+    const float along[3] = { to[1] * side[2] - to[2] * side[1], to[2] * side[0] - to[0] * side[2], to[0] * side[1] - to[1] * side[0] };
+    const float away = std::sqrt(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]), across = std::sqrt(side[0] * side[0] + side[1] * side[1] + side[2] * side[2]);
+    if (!(away > 0.01f) || !(across > 0.05f * away))
+        return;                                                      // it stands, or flies at the eye
+    const float* const look = &psmDescriptor0<float>(descriptor, 0x13C);
+    const float t = at[3], own = (std::min)(((look[24] * t + look[25]) * t + look[26]) * t + look[27], 1.0f) * look[3];
+    const float wide = (std::max)(own + reinterpret_cast<const float*>(output)[5], 0.0f), half = wide + 0.5f * lines.stretch * across / away;
+    static const signed char kRight[6] = { -1, 1, -1, -1, 1, 1 }, kAhead[6] = { 1, 1, -1, -1, 1, -1 };
+    for (int i = 0; i < 6; ++i)
+    {
+        float* const vertex = reinterpret_cast<float*>(output + i * 64);
+        for (int k = 0; k < 3; ++k) vertex[k] = at[k] + side[k] / across * (wide * kRight[i]) + along[k] / (across * away) * (half * kAhead[i]);
+        vertex[5] = -own;                                            // the shader adds nothing to that
+        reinterpret_cast<short*>(vertex)[24] = 0;                    // and does not turn the texture
+        reinterpret_cast<short*>(vertex)[25] = 0x7FFF;
+    }
+}
+
 static void psmIfBeam(const unsigned char* particle, unsigned char* output)
 {
     const EffectLines* const lines = g_psmAnyLines ? psmLinesById(*reinterpret_cast<const unsigned short*>(particle + 4)) : 0;
-    if (lines && lines->beam > 0.0f) psmBeamCorners(*lines, particle, output);
+    if (!lines) return;
+    if (lines->beam > 0.0f) psmBeamCorners(*lines, particle, output);
+    else if (lines->stretch > 0.0f) psmStreakCorners(*lines, particle, output);
 }
 
 static void psmShape(const EffectLines& lines, void* descriptor, float* place, float* direction);       // ParticleLinesBirth.inl
