@@ -74,7 +74,7 @@ struct State
     std::map<std::string, std::map<std::string, std::string> > lines;       // what it said last: of each template, by its lines in small letters
     float              looked = 0.0f;           // seconds since it was looked at
     float              scale = 1.0f;            // Large
-    std::unordered_map<const void*, WeakPtr<world::IObject> > carriers;     // of the sources, once some sprite has a beam
+    std::unordered_map<const void*, WeakPtr<world::IObject> > carriers;     // of the sources, once some sprite has a beam or is driven by what carries it
 };
 State s;
 

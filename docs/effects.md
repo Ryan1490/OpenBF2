@@ -35,7 +35,6 @@ ObjectTemplate.fx.on hit e_dust_small 0.3 10
 | `fx.shape disc <radius>` | | On a disc, along `emitDirection` |
 | `fx.shape line <length>` | | On a line across it |
 | `fx.shape camera <wide> [high]` | | In a box around the eye: ash, dust in the air |
-
 | `fx.fromGround <metres>` | 0 | On the ground or the water under the source, and only while it is no higher than that: the dust that the blast of a gun raises, the wash of a rotor |
 
 **How they move**
