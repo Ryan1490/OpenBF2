@@ -35,6 +35,7 @@
 #include "../IObject.h"
 #include "../IObjectTemplate.h"
 #include "../Projectiles/ProjectileCompTemplates.h"       // TargetType stream pair
+#include "../Projectiles/SmokeClouds.h"            // [CHOSEN, not recovered] docs/smoke-volume.md
 #include "../TemplateLeaves.h"                         // LadderTemplate console property
 #include "AmbientEffectArea.h"
 #include "ObjectSpawner.h"
@@ -2000,6 +2001,16 @@ void setSmokeFadeTime(float value) { activeGenericProjectile()->smoke.fadeTime =
 void setSmokeDensity(float value) { activeGenericProjectile()->smoke.density = value; }
 void setSmokeFromImpact(bool on) { activeGenericProjectile()->smoke.fromImpact = on; }
 void setSmokeGas(bool on) { activeGenericProjectile()->smoke.gas = on; }
+void setSmokeVolume(float cubic) { activeGenericProjectile()->smoke.volume = cubic > 0.0f ? cubic : 0.0f; }
+void setSmokeClear(float metres) { activeGenericProjectile()->smoke.clear = metres > 0.3f ? metres : 0.3f; }
+void setSmokeHeat(float heat) { activeGenericProjectile()->smoke.heat = heat < -1.0f ? -1.0f : heat > 1.0f ? 1.0f : heat; }
+Vec3 smokeColour() { const float* const c = activeGenericProjectile()->smoke.colour; return Vec3{ c[0], c[1], c[2] }; }
+void setSmokeColour(const Vec3& colour) { float* const c = activeGenericProjectile()->smoke.colour; c[0] = colour.x; c[1] = colour.y; c[2] = colour.z; }
+std::string smokeBlocks() { return smoke::wordsOf(activeGenericProjectile()->smoke.blocks); }
+void setSmokeBlocks(const std::string& words) { activeGenericProjectile()->smoke.blocks = smoke::blocksOf(words); }
+void setSmokeHoleBlast(float seconds) { activeGenericProjectile()->smoke.holeBlast = seconds > 0.0f ? seconds : 0.0f; }
+void setSmokeHoleShot(float seconds) { activeGenericProjectile()->smoke.holeShot = seconds > 0.0f ? seconds : 0.0f; }
+void setSmokeInsteadOf(const std::string& effect) { activeGenericProjectile()->smoke.insteadOf = effect; smoke::standsFor(effect); }
 
 // [CHOSEN, not recovered] docs/secondary-material-effect.md. Plain stores: a radius of 0 or less
 // keeps the shipped single impact; play bits other than 1 (sound) and 2 (effect) are ignored.
@@ -3405,6 +3416,20 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.fromImpact", bool, activeGenericProjectile(
                               activeGenericProjectile()->smoke.fromImpact, setSmokeFromImpact, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.gas", bool, activeGenericProjectile() != 0,
                               activeGenericProjectile()->smoke.gas, setSmokeGas, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.volume", float, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.volume, setSmokeVolume, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.clear", float, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.clear, setSmokeClear, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.heat", float, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.heat, setSmokeHeat, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.color", Vec3, activeGenericProjectile() != 0, smokeColour(), setSmokeColour, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.blocks", std::string, activeGenericProjectile() != 0, smokeBlocks(), setSmokeBlocks, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.holeBlast", float, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.holeBlast, setSmokeHoleBlast, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.holeShot", float, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.holeShot, setSmokeHoleShot, kProjectileCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("smoke.insteadOf", std::string, activeGenericProjectile() != 0,
+                              activeGenericProjectile()->smoke.insteadOf, setSmokeInsteadOf, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.explosionMaterial, int, activeDetonation(), setExplosionMaterial, getExplosionMaterial, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.explosionRadius, float, activeDetonation(), setExplosionRadius, getExplosionRadius, kProjectileCompConsoleTag)
 BF2_CONSOLE_PROPERTY(detonation.explosionInnerConeRadius, float, activeDetonation(), setExplosionInnerConeRadius, getExplosionInnerConeRadius, kProjectileCompConsoleTag)

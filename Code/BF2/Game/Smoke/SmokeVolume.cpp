@@ -1,0 +1,429 @@
+// [CHOSEN, not recovered] docs/smoke-volume.md
+#include "SmokeVolume.h"
+
+#include <algorithm>
+#include <cmath>
+
+namespace dice {
+namespace hfe {
+namespace world {
+namespace smoke {
+
+namespace {
+
+const int kCells = kAcross * kHigh * kAcross;
+const int kStepX = 1, kStepY = kAcross, kStepZ = kAcross * kHigh;
+const int kUnits = 10;                                          // of way to one cell straight on
+const unsigned short kNone = 0xFFFF;
+const float kSkyMetres = 2.5f;                                  // into a building, and a third of the sky is left
+
+inline int at(int x, int y, int z) { return x + y * kStepY + z * kStepZ; }
+
+float part(const Vec3& v, int axis) { return axis == 0 ? v.x : axis == 1 ? v.y : v.z; }
+
+// Bit 0, 1, 2 of a cell: nothing gets from it to the next one along x, y, z.
+class Walls
+{
+public:
+    Walls(const Vec3& low, const std::vector<Vec3>& corners) : m_shut(kCells, 0)
+    {
+        for (std::size_t i = 0; i + 2 < corners.size(); i += 3)
+            for (int axis = 0; axis < 3; ++axis)
+                face(low, &corners[i], axis);
+        chinks();
+    }
+    bool open(int cell, int axis) const { return !(m_shut[cell] & (1 << axis)); }
+
+private:
+    // Which of the lines through the middles of the cells, along `axis`, go through this face, and between which two cells.
+    void face(const Vec3& low, const Vec3* corner, int axis)
+    {
+        const int   u = (axis + 1) % 3, v = (axis + 2) % 3;
+        const int   sizes[3] = { kAcross, kHigh, kAcross }, steps[3] = { kStepX, kStepY, kStepZ };
+        float       p[3][3];                                    // u, v, axis, in cells from the middle of the first
+        for (int k = 0; k < 3; ++k)
+        {
+            p[k][0] = (part(corner[k], u) - part(low, u)) / kCell - 0.5f;
+            p[k][1] = (part(corner[k], v) - part(low, v)) / kCell - 0.5f;
+            p[k][2] = (part(corner[k], axis) - part(low, axis)) / kCell - 0.5f;
+        }
+        const float area = (p[1][0] - p[0][0]) * (p[2][1] - p[0][1]) - (p[2][0] - p[0][0]) * (p[1][1] - p[0][1]);
+        if (!(std::fabs(area) > 1e-6f))
+            return;
+        const float lowU = (std::min)(p[0][0], (std::min)(p[1][0], p[2][0])), highU = (std::max)(p[0][0], (std::max)(p[1][0], p[2][0]));
+        const float lowV = (std::min)(p[0][1], (std::min)(p[1][1], p[2][1])), highV = (std::max)(p[0][1], (std::max)(p[1][1], p[2][1]));
+        const int   fromU = static_cast<int>(std::ceil((std::max)(lowU - 1e-3f, 0.0f))), toU = static_cast<int>(std::floor((std::min)(highU + 1e-3f, sizes[u] - 1.0f)));
+        const int   fromV = static_cast<int>(std::ceil((std::max)(lowV - 1e-3f, 0.0f))), toV = static_cast<int>(std::floor((std::min)(highV + 1e-3f, sizes[v] - 1.0f)));
+        for (int b = fromV; b <= toV; ++b)
+            for (int a = fromU; a <= toU; ++a)
+            {
+                float share[3];
+                bool  within = true;
+                for (int k = 0; k < 3 && within; ++k)
+                {
+                    const float* const one = p[(k + 1) % 3];
+                    const float* const two = p[(k + 2) % 3];
+                    share[k] = ((two[0] - one[0]) * (b - one[1]) - (two[1] - one[1]) * (a - one[0])) / area;
+                    within = share[k] >= -1e-4f;                // two faces that share an edge leave no line between them
+                }
+                if (!within)
+                    continue;
+                const float here = share[0] * p[0][2] + share[1] * p[1][2] + share[2] * p[2][2];
+                const int   cell = static_cast<int>(std::floor(here));
+                if (cell < 0 || cell >= sizes[axis] - 1)
+                    continue;
+                m_shut[cell * steps[axis] + a * steps[u] + b * steps[v]] |= static_cast<unsigned char>(1 << axis);
+            }
+    }
+
+    // One open cell in a wall that is shut all around it is where two walls do not quite meet, and no window.
+    void chinks()
+    {
+        const std::vector<unsigned char> was(m_shut);
+        const int steps[3] = { kStepX, kStepY, kStepZ };
+        for (int z = 1; z < kAcross - 1; ++z)
+            for (int y = 1; y < kHigh - 1; ++y)
+                for (int x = 1; x < kAcross - 1; ++x)
+                {
+                    const int cell = at(x, y, z);
+                    for (int axis = 0; axis < 3; ++axis)
+                    {
+                        const int u = steps[(axis + 1) % 3], v = steps[(axis + 2) % 3], bit = 1 << axis;
+                        if (!(was[cell] & bit) && (was[cell - u] & was[cell + u] & was[cell - v] & was[cell + v] & bit))
+                            m_shut[cell] |= static_cast<unsigned char>(bit);
+                    }
+                }
+    }
+
+    std::vector<unsigned char> m_shut;
+};
+
+// One of the 26 steps to a cell beside.
+struct Step
+{
+    int x, y, z, by, units, adrift;             // `adrift`: units where nothing holds it up, or down
+    int way[3];                                 // the axes that it goes along, `ways` of them
+    int ways;
+};
+
+// Straight on, or along two or three axes at once, which takes that no corner is cut: every way around it has to be open.
+bool leads(const Walls& walls, int cell, const Step& step)
+{
+    const int steps[3] = { kStepX, kStepY, kStepZ }, sign[3] = { step.x, step.y, step.z };
+    static const int orders[6][3] = { { 0, 1, 2 }, { 1, 2, 0 }, { 2, 0, 1 }, { 1, 0, 2 }, { 0, 2, 1 }, { 2, 1, 0 } };
+    const int tries = step.ways == 1 ? 1 : step.ways == 2 ? 2 : 3;
+    for (int t = 0; t < tries; ++t)
+    {
+        int here = cell;
+        for (int k = 0; k < step.ways; ++k)
+        {
+            const int axis = step.way[step.ways == 3 ? orders[t][k] : (k + t) % step.ways];
+            const int next = here + sign[axis] * steps[axis];
+            if (!walls.open((std::min)(here, next), axis))
+                return false;
+            here = next;
+        }
+    }
+    return true;
+}
+
+std::vector<Step> stepsOf(const Making& making)
+{
+    const float cold = (std::max)(-making.heat, 0.0f), hot = (std::max)(making.heat, 0.0f);
+    const float up = 1.0f + 1.2f * cold - 0.6f * hot, down = 1.0f - 0.5f * cold + 1.5f * hot;
+    const float wind = std::sqrt(making.windX * making.windX + making.windZ * making.windZ), blows = 0.35f * (std::min)(wind / 10.0f, 1.0f);
+    std::vector<Step> out;
+    for (int z = -1; z <= 1; ++z)
+        for (int y = -1; y <= 1; ++y)
+            for (int x = -1; x <= 1; ++x)
+            {
+                if (!x && !y && !z)
+                    continue;
+                Step step = { x, y, z, at(x, y, z), 0, 0, { 0, 0, 0 }, 0 };
+                if (x) step.way[step.ways++] = 0;
+                if (y) step.way[step.ways++] = 1;
+                if (z) step.way[step.ways++] = 2;
+                const float high = y > 0 ? up : y < 0 ? down : 0.0f, flat = std::sqrt(static_cast<float>(x * x + z * z));
+                float       length = std::sqrt(flat * flat + high * high);
+                if (flat > 0.0f && wind > 0.1f)
+                    length *= 1.0f - blows * (x * making.windX + z * making.windZ) / (flat * wind);
+                step.units = (std::max)(static_cast<int>(length * kUnits + 0.5f), 3);
+                step.adrift = y ? step.units : (std::max)(static_cast<int>(length * (1.0f + 1.5f * (cold + hot)) * kUnits + 0.5f), 3);
+                out.push_back(step);
+            }
+    return out;
+}
+
+// Whether the way from a to b goes through a face.
+bool cut(const Vec3& a, const Vec3& b, const Vec3* corner)
+{
+    const float d[3] = { b.x - a.x, b.y - a.y, b.z - a.z };
+    const float e[3] = { corner[1].x - corner[0].x, corner[1].y - corner[0].y, corner[1].z - corner[0].z }, f[3] = { corner[2].x - corner[0].x, corner[2].y - corner[0].y, corner[2].z - corner[0].z };
+    const float p[3] = { d[1] * f[2] - d[2] * f[1], d[2] * f[0] - d[0] * f[2], d[0] * f[1] - d[1] * f[0] };
+    const float turn = e[0] * p[0] + e[1] * p[1] + e[2] * p[2];
+    if (std::fabs(turn) < 1e-9f)
+        return false;
+    const float s[3] = { a.x - corner[0].x, a.y - corner[0].y, a.z - corner[0].z };
+    const float u = (s[0] * p[0] + s[1] * p[1] + s[2] * p[2]) / turn;
+    const float q[3] = { s[1] * e[2] - s[2] * e[1], s[2] * e[0] - s[0] * e[2], s[0] * e[1] - s[1] * e[0] };
+    const float v = (d[0] * q[0] + d[1] * q[1] + d[2] * q[2]) / turn, t = (f[0] * q[0] + f[1] * q[1] + f[2] * q[2]) / turn;
+    return u >= 0.0f && v >= 0.0f && u + v <= 1.0f && t >= 0.0f && t <= 1.0f;
+}
+
+// The cell that it comes out into: the nearest one whose middle nothing hides from a hand's breadth over the source.
+int firstCell(const Vec3& low, const Vec3& source, const std::vector<Vec3>& corners)
+{
+    const Vec3 from = { source.x, source.y + 0.1f, source.z };
+    std::vector<Vec3> near;
+    for (std::size_t i = 0; i + 2 < corners.size(); i += 3)
+    {
+        bool beside = true;
+        for (int axis = 0; axis < 3 && beside; ++axis)
+        {
+            const float a = part(corners[i], axis), b = part(corners[i + 1], axis), c = part(corners[i + 2], axis), middle = part(from, axis);
+            beside = (std::min)(a, (std::min)(b, c)) <= middle + 1.0f && (std::max)(a, (std::max)(b, c)) >= middle - 1.0f;
+        }
+        if (beside) near.insert(near.end(), corners.begin() + i, corners.begin() + i + 3);
+    }
+    int   best = -1;
+    float nearest = 1e9f;
+    const int cx = static_cast<int>((from.x - low.x) / kCell), cy = static_cast<int>((from.y - low.y) / kCell), cz = static_cast<int>((from.z - low.z) / kCell);
+    for (int z = cz - 2; z <= cz + 2; ++z)
+        for (int y = cy - 2; y <= cy + 2; ++y)
+            for (int x = cx - 2; x <= cx + 2; ++x)
+            {
+                const Vec3  middle = { low.x + (x + 0.5f) * kCell, low.y + (y + 0.5f) * kCell, low.z + (z + 0.5f) * kCell };
+                const float dx = middle.x - from.x, dy = middle.y - from.y, dz = middle.z - from.z, away = dx * dx + dy * dy + dz * dz;
+                if (away >= nearest)
+                    continue;
+                bool free = true;
+                for (std::size_t i = 0; i < near.size() && free; i += 3) free = !cut(from, middle, &near[i]);
+                if (!free)
+                    continue;
+                nearest = away;
+                best = at(x, y, z);
+            }
+    return best >= 0 ? best : at(cx, cy, cz);
+}
+
+float smooth(float from, float to, float value)
+{
+    const float share = (std::min)((std::max)((value - from) / (to - from), 0.0f), 1.0f);
+    return share * share * (3.0f - 2.0f * share);
+}
+
+} // namespace
+
+void Volume::make(const Making& making, const std::vector<Vec3>& corners)
+{
+    // On a grid of the world, so that two computers that have it a finger's breadth apart nearly always take the same cells.
+    m_low.x = (std::floor(making.from.x / kCell) - kAcross / 2) * kCell;
+    m_low.y = (std::floor(making.from.y / kCell) - kBelow) * kCell;
+    m_low.z = (std::floor(making.from.z / kCell) - kAcross / 2) * kCell;
+    m_texels.assign(kCells * kBytes, 0);
+    m_counts.assign(256, 0);
+    m_reach = 0.0f;
+    m_full = 1.0f;
+    const unsigned wanted = static_cast<unsigned>((std::max)(making.cubic, 1.0f) / (kCell * kCell * kCell));
+
+    const Walls             walls(m_low, corners);
+    const std::vector<Step> steps = stepsOf(making);
+    int                     longest = 0;
+    for (const Step& step : steps) longest = (std::max)(longest, (std::max)(step.units, step.adrift));
+    std::vector<unsigned short>    ways(kCells, kNone);
+    std::vector<std::vector<int> > ring(longest + 1);           // the cells that are so far away, from the way that is being looked at on
+    const int first = firstCell(m_low, making.from, corners);
+    ways[first] = 0;
+    ring[0].push_back(first);
+    const float metres = kCell / kUnits;                        // of one unit
+    unsigned    found = 0, waiting = 1, last = 0;
+    std::vector<int> reached;
+    for (unsigned way = 0; waiting; ++way)
+    {
+        std::vector<int>& now = ring[way % ring.size()];
+        for (std::size_t i = 0; i < now.size(); ++i)            // a step takes one unit at least, so nothing is added to this one
+        {
+            const int cell = now[i];
+            --waiting;
+            if (ways[cell] != way)
+                continue;                                       // there was a shorter one
+            reached.push_back(cell);
+            ++found;
+            last = way;
+            const int  x = cell % kAcross, y = cell / kStepY % kHigh, z = cell / kStepZ;
+            // Cold smoke runs along a floor and falls where there is none; hot smoke runs along a ceiling and rises where there is none.
+            const bool adrift = making.heat < 0.0f ? y > 0 && walls.open(cell - kStepY, 1) : making.heat > 0.0f && walls.open(cell, 1);
+            for (const Step& step : steps)
+            {
+                if (x + step.x < 0 || x + step.x >= kAcross || y + step.y < 0 || y + step.y >= kHigh || z + step.z < 0 || z + step.z >= kAcross)
+                    continue;
+                const int      next = cell + step.by;
+                const unsigned there = way + (adrift ? step.adrift : step.units);
+                if (there >= ways[next] || !leads(walls, cell, step))
+                    continue;
+                ways[next] = static_cast<unsigned short>(there);
+                ring[there % ring.size()].push_back(next);
+                ++waiting;
+            }
+        }
+        now.clear();
+        // Beyond all of it there is one more edge to be thin in, and a byte holds no more than so much.
+        if ((found >= wanted && way * metres > m_reach + kEdge && m_reach > 0.0f) || (way + 1) * metres >= 254 * kWayStep)
+            break;
+        if (found >= wanted && !(m_reach > 0.0f)) m_reach = way * metres;
+    }
+    if (!(m_reach > 0.0f))                                      // a room that it does not get out of
+    {
+        m_reach = last * metres + kEdge;
+        m_full = (std::min)(static_cast<float>(wanted) / (std::max)(found, 1u), 2.0f);
+    }
+
+    for (const int cell : reached)
+    {
+        const unsigned byte = (std::min)(static_cast<unsigned>(ways[cell] * metres / kWayStep + 0.5f), 254u);
+        m_texels[cell * kBytes] = static_cast<unsigned char>(byte);
+        m_texels[cell * kBytes + 1] = 255;
+        ++m_counts[byte];
+    }
+    for (int i = 1; i < 256; ++i) m_counts[i] += m_counts[i - 1];
+    // The sky: all of it where nothing is above, and from there on through doors and windows, less with each cell.
+    std::vector<int> bright;
+    for (const int cell : reached)
+    {
+        bool open = true;
+        for (int over = cell; open && over / kStepY % kHigh < kHigh - 1; over += kStepY) open = walls.open(over, 1);
+        if (!open)
+            continue;
+        m_texels[cell * kBytes + 2] = 255;
+        bright.push_back(cell);
+    }
+    for (int away = 1; !bright.empty() && away < 40; ++away)
+    {
+        const unsigned char left = static_cast<unsigned char>(255.0f * std::exp(-away * kCell / kSkyMetres));
+        std::vector<int>    next;
+        for (const int cell : bright)
+        {
+            const int here[3] = { cell % kAcross, cell / kStepY % kHigh, cell / kStepZ }, sizes[3] = { kAcross, kHigh, kAcross }, by[3] = { kStepX, kStepY, kStepZ };
+            for (int axis = 0; axis < 3; ++axis)
+                for (int side = -1; side <= 1; side += 2)
+                {
+                    if (here[axis] + side < 0 || here[axis] + side >= sizes[axis])
+                        continue;
+                    const int            beside = cell + side * by[axis];
+                    unsigned char* const texel = &m_texels[beside * kBytes];
+                    if (!texel[1] || texel[2] || !walls.open((std::min)(cell, beside), axis))
+                        continue;
+                    texel[2] = left;
+                    next.push_back(beside);
+                }
+        }
+        bright.swap(next);
+    }
+    // The cells beside it that it does not get to: their way is that of the nearest one that it gets to, and so is their sky.
+    for (const int cell : reached)
+    {
+        const int x = cell % kAcross, y = cell / kStepY % kHigh, z = cell / kStepZ;
+        for (const Step& step : steps)
+        {
+            if (x + step.x < 0 || x + step.x >= kAcross || y + step.y < 0 || y + step.y >= kHigh || z + step.z < 0 || z + step.z >= kAcross)
+                continue;
+            unsigned char* const beside = &m_texels[(cell + step.by) * kBytes];
+            const unsigned char  mine = m_texels[cell * kBytes];
+            if (beside[1] || (beside[0] && mine >= beside[0]))
+                continue;
+            beside[0] = (std::max)(mine, static_cast<unsigned char>(1));
+            beside[2] = m_texels[cell * kBytes + 2];
+        }
+    }
+}
+
+float Volume::frontAt(float share) const
+{
+    if (!made() || !(share > 0.0f))
+        return 0.0f;
+    if (share >= 1.0f)
+        return m_reach;
+    const float cells = share * m_counts[254] * (std::min)(1.0f, m_full < 1.0f ? m_full : 1.0f);
+    int         byte = 0;
+    while (byte < 254 && m_counts[byte] < cells) ++byte;
+    const float before = byte ? static_cast<float>(m_counts[byte - 1]) : 0.0f, with = static_cast<float>(m_counts[byte]);
+    return (std::min)((byte - 1 + (with > before ? (cells - before) / (with - before) : 1.0f)) * kWayStep + 0.5f * kWayStep, m_reach);
+}
+
+float Volume::thickAt(const Vec3& place, const Moment& now) const
+{
+    if (!made() || !(now.front > 0.0f) || !(now.thick > 0.0f))
+        return 0.0f;
+    const float x = (place.x - m_low.x) / kCell - 0.5f, y = (place.y - m_low.y) / kCell - 0.5f, z = (place.z - m_low.z) / kCell - 0.5f;
+    if (!(x >= 0.0f && y >= 0.0f && z >= 0.0f && x < kAcross - 1 && y < kHigh - 1 && z < kAcross - 1))
+        return 0.0f;
+    const int   ix = static_cast<int>(x), iy = static_cast<int>(y), iz = static_cast<int>(z);
+    const float fx = x - ix, fy = y - iy, fz = z - iz;
+    float       way = 0.0f, gets = 0.0f;
+    for (int k = 0; k < 8; ++k)
+    {
+        const float share = (k & 1 ? fx : 1.0f - fx) * (k & 2 ? fy : 1.0f - fy) * (k & 4 ? fz : 1.0f - fz);
+        const unsigned char* const texel = &m_texels[at(ix + (k & 1), iy + (k >> 1 & 1), iz + (k >> 2)) * kBytes];
+        way += share * texel[0];
+        gets += share * texel[1];
+    }
+    const float open = smooth(0.35f, 0.65f, gets / 255.0f);
+    if (!(open > 0.0f))
+        return 0.0f;
+    const float edge = edgeOf(now.front);
+    float       thick = smooth(0.0f, 1.0f, (now.front - way * kWayStep) / edge) * open * now.thick * m_full;
+    for (int i = 0; i < now.holeCount && thick > 0.0f; ++i)
+    {
+        const Hole& hole = now.holes[i];
+        const float bx = hole.b.x - hole.a.x, by = hole.b.y - hole.a.y, bz = hole.b.z - hole.a.z, px = place.x - hole.a.x, py = place.y - hole.a.y, pz = place.z - hole.a.z;
+        const float length = bx * bx + by * by + bz * bz;
+        const float along = length > 0.0f ? (std::min)((std::max)((px * bx + py * by + pz * bz) / length, 0.0f), 1.0f) : 0.0f;
+        const float dx = px - along * bx, dy = py - along * by, dz = pz - along * bz;
+        thick *= 1.0f - hole.left * (1.0f - smooth(0.6f * hole.radius, hole.radius, std::sqrt(dx * dx + dy * dy + dz * dz)));
+    }
+    return thick;
+}
+
+float Volume::between(const Vec3& from, const Vec3& to, const Moment& now) const
+{
+    if (!made() || !(now.front > 0.0f))
+        return 0.0f;
+    // Only the part of the way that is within the cells.
+    const float d[3] = { to.x - from.x, to.y - from.y, to.z - from.z }, size[3] = { kAcross * kCell, kHigh * kCell, kAcross * kCell };
+    float       begin = 0.0f, end = 1.0f;
+    for (int axis = 0; axis < 3; ++axis)
+    {
+        const float start = part(from, axis) - part(m_low, axis);
+        if (std::fabs(d[axis]) < 1e-6f)
+        {
+            if (start < 0.0f || start > size[axis])
+                return 0.0f;
+            continue;
+        }
+        float in = -start / d[axis], out = (size[axis] - start) / d[axis];
+        if (in > out) std::swap(in, out);
+        begin = (std::max)(begin, in);
+        end = (std::min)(end, out);
+    }
+    if (!(end > begin))
+        return 0.0f;
+    const float length = std::sqrt(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]) * (end - begin);
+    const int   parts = (std::max)(static_cast<int>(length / kCell) + 1, 1);
+    float       sum = 0.0f;
+    for (int i = 0; i < parts; ++i)
+    {
+        const float t = begin + (end - begin) * (i + 0.5f) / parts;
+        const Vec3  place = { from.x + d[0] * t, from.y + d[1] * t, from.z + d[2] * t };
+        sum += thickAt(place, now);
+    }
+    return sum * length / parts;
+}
+
+float edgeOf(float front) { return (std::min)(kEdge, 0.5f * front + 0.1f); }
+
+float leftOf(float metres, float clear) { return std::exp(-3.0f * metres / (std::max)(clear, 0.1f)); }
+
+} // namespace smoke
+} // namespace world
+} // namespace hfe
+} // namespace dice

@@ -5,6 +5,7 @@
 #include "../../RendDX9Abi/PluginAbi.h"
 #include "SceneDepth.h"
 #include "ContactShadows.h"
+#include "SmokeVolumes.h"
 #include "SunRays.h"
 
 #include "RendDX9Base.h"
@@ -203,6 +204,7 @@ void releaseDeviceObjects()
     g_state.width = g_state.height = 0;
     g_state.failed = false;
     contactshadows::releaseDeviceObjects();
+    smokevolumes::releaseDeviceObjects();
     sunrays::releaseDeviceObjects();
 }
 

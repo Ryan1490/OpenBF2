@@ -5,6 +5,8 @@
 #include "SmokeRules.h"
 #include "../../../Math/Vec3.h"
 
+#include <string>
+
 namespace dice {
 namespace hfe {
 
@@ -24,6 +26,22 @@ void burst(const Vec3& at, const Settings& settings);
 bool hides(const Vec3& from, const Vec3& to);
 // The cloud of tear gas around a place: its middle, and how far it reaches now. False without one.
 bool gasAt(const Vec3& at, Vec3& middle, float& radius);
+
+// openbf2.smoke.volume, docs/smoke-volume.md: smoke fills the room that it is in, the same on the server and on every computer that shows it.
+bool fillsRooms();
+// Whether smoke that stops `what` (Settings::Blocks) lies between the two points, thick enough to hide one from the other. Never without smoke that fills rooms.
+bool blocks(const Vec3& from, const Vec3& to, unsigned what);
+// An explosion, and a round on its way: both leave a hole for a while.
+void blast(const Vec3& at, float radius);
+void shot(const Vec3& from, const Vec3& to);
+// The words of ObjectTemplate.smoke.blocks.
+unsigned    blocksOf(const std::string& words);
+std::string wordsOf(unsigned blocks);
+// Some smoke takes the place of this effect on the screen (ObjectTemplate.smoke.insteadOf), and whether it does so now.
+void standsFor(const std::string& effect);
+bool isStoodFor(const std::string& effect);
+void frame();               // once a picture, on a computer that shows the game
+void levelEnds();
 
 } // namespace smoke
 } // namespace world

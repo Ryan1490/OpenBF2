@@ -1,0 +1,44 @@
+// [CHOSEN, not recovered] docs/smoke-volume.md. What the renderer gets of the smoke that fills rooms, by an event of category 11 as in EffectLines.h.
+#ifndef RENDMISC_SMOKEVIEWS_H
+#define RENDMISC_SMOKEVIEWS_H
+
+namespace dice {
+namespace hfe {
+
+const unsigned int kSmokeViewsEvent = 54;              // SmokeViewsAsk
+
+struct SmokeHoleView
+{
+    float a[3], radius;                                 // metres; a ball, or all along the way to b
+    float b[3], left;                                   // 1: open, 0: closed again
+};
+
+struct SmokeView
+{
+    enum { Holes = 12 };
+    unsigned             number;                        // its cells never change: another number, other cells
+    const unsigned char* texels;                        // Volume::texels
+    int                  across, high;                  // cells along x and z, and upwards
+    float                cell, wayStep;                 // metres
+    float                low[3];                        // the corner of the first cell
+    float                front, edge;                   // metres of way
+    float                thick;                         // more than 1 in a small closed room
+    float                clear;                         // metres that one sees into it
+    float                colour[3];
+    float                age;                           // seconds
+    int                  holes;
+    SmokeHoleView        hole[Holes];
+};
+
+struct SmokeViewsAsk
+{
+    unsigned         size = sizeof(SmokeView);
+    bool             draws = false;                     // this renderer shows them; otherwise the effect of the mod plays
+    const SmokeView* views = 0;                         // come back; good until the next update of the game
+    int              count = 0;
+};
+
+} // namespace hfe
+} // namespace dice
+
+#endif // RENDMISC_SMOKEVIEWS_H

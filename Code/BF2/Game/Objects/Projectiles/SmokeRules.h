@@ -4,6 +4,7 @@
 #define GAME_OBJECTS_PROJECTILES_SMOKERULES_H
 
 #include <cmath>
+#include <string>
 
 namespace dice {
 namespace hfe {
@@ -17,7 +18,10 @@ const float kClearMetres = 5.0f;
 struct Settings
 {
     Settings() : radius(0.0f), startDelay(1.5f), growTime(3.0f), duration(25.0f), fadeTime(6.0f), density(1.0f),
-                 fromImpact(false), gas(false) {}
+                 fromImpact(false), gas(false), volume(0.0f), clear(2.5f), heat(-0.3f), blocks(Names), holeBlast(4.0f), holeShot(0.4f)
+    {
+        colour[0] = colour[1] = colour[2] = 0.8f;
+    }
     bool used() const { return radius > 0.0f; }
     float lifetime() const { return startDelay + duration + (fadeTime > 0.0f ? fadeTime : 0.0f); }
     float radius;       // metres, full grown
@@ -28,6 +32,17 @@ struct Settings
     float density;      // 2 hides twice as well
     bool  fromImpact;   // a shell: no smoke in flight, the cloud begins where it lands
     bool  gas;          // tear gas: whoever stands in it sees nothing and shoots at nobody (docs/bot-soldiers.md)
+
+    // openbf2.smoke.volume: smoke that fills the room it is in (docs/smoke-volume.md).
+    enum Blocks { Names = 1, Laser = 2, Lock = 4, Heat = 8 };
+    float cubic() const { return volume > 0.0f ? volume : 2.0943951f * radius * radius * radius; }      // half a ball
+    float       volume;     // cubic metres of it; 0: as much as half a ball of `radius`
+    float       clear;      // metres that one sees into it
+    float       heat;       // -1: along the floor and down the stairs; 1: up, and along the ceiling
+    float       colour[3];
+    unsigned    blocks;     // what it stops, besides eyes
+    float       holeBlast, holeShot;        // seconds that a hole of an explosion and of a round stays open; 0: none
+    std::string insteadOf;  // the effect that it takes the place of on the screen
 };
 
 // `age` is the time since the launch, or the impact.

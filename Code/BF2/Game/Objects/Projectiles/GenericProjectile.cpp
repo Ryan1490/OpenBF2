@@ -603,7 +603,7 @@ void GenericProjectile::resetProjectile(bool a2)
     {
         // [CHOSEN, not recovered] docs/retail-fixes.md: Smoke hides from bots.
         smoke::leave(this, &getAbsolutePosition());
-        if (m_template->smoke.fromImpact && gameLogic->isServer() && !getLocalPredict())
+        if (m_template->smoke.fromImpact && !m_byte1FC && !getLocalPredict() && (gameLogic->isServer() || smoke::fillsRooms()))
             smoke::burst(getAbsolutePosition(), cloudOf(m_template->smoke, m_explosionType));
     }
 
@@ -1553,8 +1553,8 @@ void GenericProjectile::activate()
     m_ticksForSoundOnly = !(setFlags & 0x800u) && m_soundComp && m_soundComp->hasUpdate();
     if (m_ticksForSoundOnly)
         updateFlags(0x800u, 0);
-    // Smoke hides from bots. The server runs them; the client's predicted copy has no say.
-    if (m_template->smoke.used() && !m_template->smoke.fromImpact && gameLogic->isServer() && !getLocalPredict())
+    // Smoke hides from bots. The server runs them; the client's predicted copy has no say. Smoke that fills rooms is worked out by each computer that shows it.
+    if (m_template->smoke.used() && !m_template->smoke.fromImpact && !m_byte1FC && !getLocalPredict() && (gameLogic->isServer() || smoke::fillsRooms()))
         smoke::follow(this, cloudOf(m_template->smoke, m_explosionType));
 }
 

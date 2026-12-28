@@ -1,0 +1,172 @@
+// [CHOSEN, not recovered] docs/smoke-volume.md
+#include "SmokeWalls.h"
+
+#include "../IGameLogic.h"
+#include "../Objects/IObject.h"
+#include "../Objects/IObjectTemplate.h"
+#include "../Objects/ObjectLayoutAccess.h"
+#include "../../Core/Ids.h"
+#include "../../Math/Mat4.h"
+#include "../../Physics/CollisionGeometry.h"
+#include "../../Physics/CollisionMeshTemplate.h"
+#include "../../Physics/Heightmap.h"
+#include "../../Physics/HeightmapCluster.h"
+#include "../../Physics/ICollisionMesh.h"
+#include "../../Physics/IPhysicsNode.h"
+#include "../../Physics/IResponsePhysics.h"
+#include "../../Physics/Material.h"
+#include "../../Physics/MaterialManager.h"
+#include "../../Scene/Object/ObjectManager.h"
+
+#include <algorithm>
+#include <cmath>
+#include <map>
+
+namespace dice {
+namespace hfe {
+namespace world {
+
+extern IBase* heightmapCluster;         // Core/Globals.cpp, as the next one
+extern IBase* materialManager;
+
+namespace smoke {
+
+namespace {
+
+typedef object_detail::LayoutAccess Layout;
+
+const float kFlat = 0.5f * kAcross * kCell + 0.5f, kDown = kBelow * kCell + 0.5f, kUp = (kHigh - kBelow) * kCell + 0.5f;
+
+struct Region { float low[3], high[3]; };
+
+bool reaches(const Region& region, const Vec3& a, const Vec3& b, const Vec3& c)
+{
+    const float x[3] = { a.x, b.x, c.x }, y[3] = { a.y, b.y, c.y }, z[3] = { a.z, b.z, c.z };
+    const float* const all[3] = { x, y, z };
+    for (int axis = 0; axis < 3; ++axis)
+        if ((std::max)(all[axis][0], (std::max)(all[axis][1], all[axis][2])) < region.low[axis] || (std::min)(all[axis][0], (std::min)(all[axis][1], all[axis][2])) > region.high[axis])
+            return false;
+    return true;
+}
+
+void add(const Region& region, const Vec3& a, const Vec3& b, const Vec3& c, std::vector<Vec3>& corners)
+{
+    if (!reaches(region, a, b, c))
+        return;
+    corners.push_back(a);
+    corners.push_back(b);
+    corners.push_back(c);
+}
+
+// Leaves and wire let it through.
+bool stops(unsigned int number, std::map<unsigned int, bool>& known)
+{
+    const std::map<unsigned int, bool>::const_iterator found = known.find(number);
+    if (found != known.end())
+        return found->second;
+    const Material* const material = static_cast<MaterialManager*>(materialManager)->getMaterialPtr(number);
+    return known[number] = !material || !material->getIsSeeThrough();
+}
+
+bool stands(IObject* object)
+{
+    if (!object->getTemplate() || !(Layout::flags(object) & 0x100u) || !Layout::responsePhysics(object))
+        return false;
+    const unsigned int kind = object->getTemplate()->getClassID();
+    if (kind == CID_ZiplineTemplate || kind == CID_ZiplineRopeTemplate || kind == CID_SoldierTemplate || kind == CID_KitTemplate || object->queryInterface(IID_IProjectileObject))
+        return false;
+    const IPhysicsNode* const node = static_cast<const IPhysicsNode*>(Layout::physicsNode(object));
+    return !node || !node->getIsMobile();
+}
+
+void facesOf(const Region& region, IObject* object, std::map<unsigned int, bool>& known, std::vector<Vec3>& corners)
+{
+    ICollisionMesh* const mesh = static_cast<ICollisionMesh*>(Layout::collisionMesh(object));
+    if (!mesh || (Layout::flags(object) & 1u) || !object->hasCollisionLod(0))
+        return;
+    const int                  count = mesh->getFaceCount(0);
+    const unsigned int         size = mesh->getVertexCount(0);
+    const CollisionFace* const faces = static_cast<const CollisionFace*>(mesh->getFaceVector(0));
+    const Vec3* const          points = static_cast<const Vec3*>(mesh->getVertexVector(0));
+    if (count <= 0 || !size || !faces || !points)
+        return;
+    const CollisionMeshTemplate* const source = mesh->getTemplate();
+    const float* const m = object->getAbsoluteTransformation().m;
+    std::vector<Vec3>  placed(size);
+    for (unsigned int i = 0; i < size; ++i)
+    {
+        const Vec3& p = points[i];
+        placed[i].x = p.x * m[0] + p.y * m[4] + p.z * m[8] + m[12];
+        placed[i].y = p.x * m[1] + p.y * m[5] + p.z * m[9] + m[13];
+        placed[i].z = p.x * m[2] + p.y * m[6] + p.z * m[10] + m[14];
+    }
+    for (int i = 0; i < count; ++i)
+    {
+        const CollisionFace& face = faces[i];
+        if (static_cast<unsigned int>(face.v0) >= size || static_cast<unsigned int>(face.v1) >= size || static_cast<unsigned int>(face.v2) >= size)
+            continue;
+        const unsigned short own = face.material;
+        if (stops(!source || !source->m_materialIndex ? own : own < source->m_materialCount ? source->m_materialIndex[own] : 0, known))
+            add(region, placed[face.v0], placed[face.v1], placed[face.v2], corners);
+    }
+}
+
+void groundOf(const Region& region, const Vec3& middle, std::vector<Vec3>& corners)
+{
+    IHeightmapCluster* const cluster = static_cast<IHeightmapCluster*>(heightmapCluster);
+    IHeightmap* const        map = cluster ? cluster->getPrimaryHeightmap() : 0;
+    if (!map)
+        return;
+    int width, depth, x, z;
+    map->getSize(width, depth);
+    map->getPos(x, z);
+    const Vec3& scale = map->getScale();
+    const int   halfX = width / 2, halfZ = depth / 2;
+    const float originX = static_cast<float>(x) - halfX * scale.x, originZ = static_cast<float>(z) - halfZ * scale.z;
+    const int   fromI = (std::max)(static_cast<int>(std::floor((region.low[0] - originX) / scale.x)), 0), toI = (std::min)(static_cast<int>(std::ceil((region.high[0] - originX) / scale.x)), width - 1);
+    const int   fromJ = (std::max)(static_cast<int>(std::floor((region.low[2] - originZ) / scale.z)), 0), toJ = (std::min)(static_cast<int>(std::ceil((region.high[2] - originZ) / scale.z)), depth - 1);
+    const auto  point = [&](int i, int j) {
+        const Vec3 at = { originX + i * scale.x, static_cast<float>(map->getHeightFromGrid(i - halfX, j - halfZ)) * scale.y, originZ + j * scale.z };
+        return at;
+    };
+    for (int j = fromJ; j < toJ; ++j)
+        for (int i = fromI; i < toI; ++i)
+        {
+            const Vec3 a = point(i, j), b = point(i + 1, j), c = point(i + 1, j + 1), d = point(i, j + 1);
+            add(region, a, b, c, corners);
+            add(region, a, c, d, corners);
+        }
+    const float water = map->getWaterLevelInWorldCoords(middle.x, middle.z);
+    if (water > region.low[1] && water < region.high[1])
+    {
+        const Vec3 a = { region.low[0], water, region.low[2] }, b = { region.high[0], water, region.low[2] }, c = { region.high[0], water, region.high[2] }, d = { region.low[0], water, region.high[2] };
+        add(region, a, b, c, corners);
+        add(region, a, c, d, corners);
+    }
+}
+
+} // namespace
+
+void wallsAbout(const Vec3& middle, std::vector<Vec3>& corners)
+{
+    if (!objectManager || !materialManager)
+        return;
+    const Region region = { { middle.x - kFlat, middle.y - kDown, middle.z - kFlat }, { middle.x + kFlat, middle.y + kUp, middle.z + kFlat } };
+    groundOf(region, middle, corners);
+    std::vector<IObject*> objects;
+    objectManager->getObjectsFromGrid(middle, std::sqrt(2.0f * kFlat * kFlat + kUp * kUp), objects, 0);
+    std::map<unsigned int, bool> known;
+    for (IObject* const object : objects)
+        if (object && stands(object))
+            for (IResponsePhysics* part = static_cast<IResponsePhysics*>(Layout::responsePhysics(object)); part; part = part->getNextToCheck())
+            {
+                const unsigned int kind = part->getClassID();
+                if (part->getObject() && (kind == CID_ResponsePhysics || kind == CID_StaticResponsePhysics))
+                    facesOf(region, part->getObject(), known, corners);
+            }
+}
+
+} // namespace smoke
+} // namespace world
+} // namespace hfe
+} // namespace dice

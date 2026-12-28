@@ -25,6 +25,7 @@
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/Projectiles/GenericProjectile.h"
+#include "../Objects/Projectiles/SmokeClouds.h"
 
 #include <chrono>
 #include <cmath>
@@ -385,8 +386,13 @@ Explosion::~Explosion() { s_round = 0; }
 
 world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect, bool& meshes, bool& unseen)
 {
-    meshes = unseen = false;
-    if (!functions::on(functions::EffectsLines) || !world::objectTemplateManager)
+    meshes = false;
+#if !DEDICATED
+    unseen = world::smoke::isStoodFor(effect.getName());            // docs/smoke-volume.md: smoke that fills the room is shown in its place
+#else
+    unseen = false;
+#endif
+    if (unseen || !functions::on(functions::EffectsLines) || !world::objectTemplateManager)
         return 0;
     const std::string* other = 0;
     std::string        named = effect.getName();

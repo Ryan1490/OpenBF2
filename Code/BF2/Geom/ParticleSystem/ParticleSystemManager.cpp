@@ -56,6 +56,7 @@
 #include "../../Game/Main/IVideoOptions.h"
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/SceneDepth.h"              // [CHOSEN, not recovered] ParticleLook.inl
+#include "../../RendDX9/SmokeVolumes.h"            // [CHOSEN, not recovered] docs/smoke-volume.md
 #include "../../RendDX9/EngineShaderCompiler.h"
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
 #include "../../../RendDX9Abi/EngineFile.h"
@@ -1301,6 +1302,11 @@ void RD9_THUNK psm_onPathDraw(void* rawSelf RD9_THUNK_EDX, bool firstPerson, boo
 
     bool underwater = psmCameraIsUnderWater();
     psmPreparePath(self, view, firstPerson, false, secondPass, underwater);
+    if (!firstPerson && !secondPass)                                       // [CHOSEN, not recovered] docs/smoke-volume.md
+    {
+        dx9rend::smokevolumes::update();
+        dx9rend::smokevolumes::draw();
+    }
     psmDrawPath(self, view, firstPerson);
     if (firstPerson)
     {

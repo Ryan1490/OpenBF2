@@ -192,6 +192,7 @@ set SOURCES=^
  "%BF2%\RendDX9\SoftBackground.cpp" ^
  "%BF2%\RendDX9\SceneDepth.cpp" ^
  "%BF2%\RendDX9\ContactShadows.cpp" ^
+ "%BF2%\RendDX9\SmokeVolumes.cpp" ^
  "%BF2%\RendDX9\SunRays.cpp" ^
  "%BF2%\RendDX9\HudImage.cpp" ^
  "%BF2%\RendDX9\SecondView.cpp" ^

@@ -137,6 +137,7 @@
 #include "../Command/CommandEngine.h"
 #include "../Command/DropVehicles.h"
 #include "../Weather/WeatherEngine.h"         // [CHOSEN, not recovered] docs/weather.md
+#include "../Objects/Projectiles/SmokeClouds.h"   // [CHOSEN, not recovered] docs/smoke-volume.md
 #include <cmath>
 
 #include <list>
@@ -224,6 +225,7 @@ bool GameLogic::unload()
     if (!isDedicated())
         g_bfSound->engine()->removeAllTriggers();
     weather::levelEnds();                                   // [CHOSEN, not recovered] docs/weather.md
+    world::smoke::levelEnds();                              // [CHOSEN, not recovered] docs/smoke-volume.md
     functions::levelEnds();                                 // [CHOSEN, not recovered] docs/mod-functions.md
     command::templatesGone();                               // [CHOSEN, not recovered] docs/command-assets.md
     cameras::levelEnds();                                   // [CHOSEN, not recovered] docs/screens.md
