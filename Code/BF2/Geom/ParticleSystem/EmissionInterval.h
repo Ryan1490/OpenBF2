@@ -11,6 +11,8 @@ namespace geom {
 
 // Seconds between two particles of an emitter whose clock says `now`: what the images have, except where the loop over the time that has passed would not get on. The clock is a
 // float, and stands still when less than one of its steps is added to it; and an intensity out of all proportion leaves no time between two of them.
+// The update of each kind goes on in steps of a hundredth of a second. How many there are is an unsigned number: a time that is no number, or before now, is billions of them, for each
+// particle. Nothing is done then.
 inline float psmEmissionInterval(double frequency, float now)
 {
     const double most = 100000.0;
