@@ -17,6 +17,7 @@ class BotBehaviour;
 class BotMain;
 class Information;
 class BotScript;
+class WeaponInfo;
 class SensedObject;
 class IAIObject;
 
@@ -51,6 +52,10 @@ int gunToHold(Bot* bot);                    // the weapon to take in his hands, 
 bool plants(Bot* bot, Information* target); // whether he may run at this one with a charge
 // What the original's choice of target is multiplied with: whom he sees comes first. Negative: not the brain's bot.
 float targetFactor(Bot* bot, const SensedObject* target);
+// Metres from which he shoots with it now: weaponTemplate.maxRange, more from a rest (aiSettings.setBrain Fight.beyond).
+float reachOf(Bot* bot, WeaponInfo* weapon);
+// How many rounds of a burst go to somebody so far away.
+int roundsFor(Bot* bot, const WeaponInfo* weapon, float away, int rounds);
 // Whether another plan of ours may run instead (he travels or watches), and that one does.
 bool isIdle(BotMain* bot);
 bool isWorking(Bot* bot);                   // at an installation: the hands are the tool's (WorkBrain.h)

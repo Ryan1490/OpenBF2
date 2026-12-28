@@ -126,7 +126,7 @@ inline bool waitsForPassengers(Bot* bot)
         seen.nearest = nearestPassenger(bot, vehicle, side);
     Departure& departure = departureOf(bot->getBotId());
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
-    const bool waits = departure.waits(vehicle->getHandle(), now, seen);
+    const bool waits = departure.waits(vehicle->getObjectId(), now, seen);
     if (!waits && departure.waited() > 0.0 && autoControllerLogDue(0xDE900000u | bot->getBotId(), 60.0))
         autoControllerAiLog("wait: bot %u leaves with %s after %.1f s, %d free seats, next passenger at %.0f m%s",
                             bot->getBotId(), vehicle->getName().c_str(), departure.waited(), seen.freeSeats,

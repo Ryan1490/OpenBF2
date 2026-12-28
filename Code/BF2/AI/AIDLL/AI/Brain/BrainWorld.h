@@ -64,6 +64,7 @@ struct Contact
     bool soldier = true;
     bool armoured = false;                  // a tank or an armoured carrier with a gun: rifles do nothing to it
     bool sure = true;                       // seen, not guessed from his fire
+    bool fell = false;                      // he was killed there
 };
 
 inline Vec3 eyesOf(const Contact& contact) { return above(contact.place, contact.soldier ? kEyes : kTurret); }
@@ -71,6 +72,8 @@ IAIObject* objectOf(const Contact& contact);
 // What any squad of that side knows, each enemy once; and what the commander tells a squad (squadKey): there is somebody.
 void teamContacts(int side, double age, std::vector<Contact>& out);
 void tellSquad(int key, const Vec3& at, bool soldier);
+// He has looked there, and nobody is: what his side knew from before `before` is forgotten.
+void nobodyThere(Bot* bot, const Vec3& place, float within, double before);
 
 void noteSeen(Bot* bot);                    // what he sees goes to his squad
 void noteFire(Bot* bot, const Vec3& from);  // rounds came in from there
@@ -87,6 +90,7 @@ float answerTo(Information* own, int strengthType);
 bool seesNow(Bot* bot, unsigned int handle, double within = 1.2);
 // The nearest enemy soldier he sees himself; < 0 without one.
 float nearestSeen(Bot* bot, const Vec3& place, unsigned int& handle);
+bool seesAnEnemy(Bot* bot);                 // now: a soldier, or something with somebody in it
 
 void forgetWorld();                         // a new map
 // A search nobody asks for any more (he died, he got into a vehicle) would keep one of the few that all bots share, and

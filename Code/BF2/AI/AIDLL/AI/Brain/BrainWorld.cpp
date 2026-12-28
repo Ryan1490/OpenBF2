@@ -183,6 +183,17 @@ void teamContacts(int side, double age, std::vector<Contact>& out)
     }
 }
 
+void nobodyThere(Bot* bot, const Vec3& place, float within, double before)
+{
+    freshen();
+    const int own = squadKey(bot), side = bot->getSide();
+    for (std::map<int, Book>::iterator book = books.begin(); book != books.end(); ++book)
+        if (book->first == own || (book->first < 100000 && book->first / 1000 == side))     // of a man on his own nobody knows whose he is
+            for (Book::iterator it = book->second.begin(); it != book->second.end(); ++it)
+                if (it->second.contact.soldier && it->second.contact.time <= before && flat(it->second.contact.place, place) < within)
+                    it->second.contact.time = -1000.0;
+}
+
 void tellSquad(int key, const Vec3& at, bool soldier)
 {
     freshen();
@@ -240,6 +251,7 @@ void noteSeen(Bot* bot)
         known.contact.time = object->m_lastSeenTime;
         known.contact.armoured = !soldier && info->getPhysical()->getStrengthType() == kHeavy && !info->isOfType(ITFixed);
         known.contact.sure = true;
+        known.contact.fell = false;
         known.by = own->getPosition();
     }
     for (Book::iterator it = book.begin(); it != book.end();)
@@ -249,6 +261,7 @@ void noteSeen(Bot* bot)
         {
             // Dead: where he came from others may come from. Nothing comes out of a wreck.
             contact.sure = false;
+            contact.fell = true;
             if (!contact.soldier)
                 contact.time = -1000.0;
             contact.handle = kNobody;
@@ -370,6 +383,17 @@ bool seesNow(Bot* bot, unsigned int handle, double within)
 {
     const SensedObject* const object = handle == kNobody ? 0 : bot->getSensedObjectFromHandle(handle);
     return object && (object->m_flags & SensedObject::SENSE_SEEN) && now() - object->m_lastSeenTime <= within;
+}
+
+bool seesAnEnemy(Bot* bot)
+{
+    const double time = now();
+    const std::map<unsigned int, SensedObject*>& sensed = bot->getSensedObjects();
+    for (std::map<unsigned int, SensedObject*>::const_iterator it = sensed.begin(); it != sensed.end(); ++it)
+        if (it->second && (it->second->m_flags & SensedObject::SENSE_SEEN) && time - it->second->m_lastSeenTime < 1.2
+            && hostile(bot, informationManager->getInformation(it->second->m_handle)))
+            return true;
+    return false;
 }
 
 float nearestSeen(Bot* bot, const Vec3& place, unsigned int& handle)

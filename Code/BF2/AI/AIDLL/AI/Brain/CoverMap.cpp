@@ -111,6 +111,13 @@ void measure(const CoverQuery& query, const std::vector<Contact>& threats, const
     for (std::size_t i = 0; i < threats.size(); ++i)
         if (threats[i].handle != kNobody || threats[i].sure)
             spot.threat = std::min(spot.threat, flat(threats[i].place, candidate.at));
+    if (query.purpose == PurposeFlank)
+    {
+        const float away = std::max(flat(main.place, candidate.at), 0.1f), mine = std::max(flat(main.place, own), 0.1f);
+        spot.threat = std::min(spot.threat, away);          // also when they have only heard him
+        spot.aside = clamp01(1.0f - ((candidate.at.x - main.place.x) * (own.x - main.place.x) + (candidate.at.z - main.place.z) * (own.z - main.place.z))
+                                    / (away * mine));
+    }
     spot.suits = spot.threat < 999.0f ? rangeSuits(spot.threat, query.best) : 1.0f;
     spot.height = candidate.at.y - main.place.y;
     spot.solid = true;                      // looked at later

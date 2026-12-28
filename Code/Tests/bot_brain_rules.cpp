@@ -230,6 +230,18 @@ static void weaponSays()
     CHECK(firingPosture(55.0f, false, false, false, 3.0f, rules) == Crouching);
     CHECK(firingPosture(55.0f, false, false, false, 3.0f, firedFrom(rules, Prone)) == Prone);
     CHECK(close(bestRange(5.0f, 105.0f, 60.0f), 65.0f) && bestRange(0.0f, 100.0f, 0.35f) == 0.0f && close(bestRange(0.0f, 50.0f, 300.0f), 50.0f));
+    // Whom he can shoot goes before whom he has lost from sight, whatever that one is worth: a tank behind a house is no target.
+    CHECK(goesBefore(true, 0.7f, false, 42.0f) && !goesBefore(false, 42.0f, true, 0.7f));
+    CHECK(goesBefore(true, 2.0f, true, 1.0f) && !goesBefore(true, 1.0f, true, 2.0f) && goesBefore(false, 2.0f, false, 1.0f));
+    // Further than the files of the mod say: from a rest, with a weapon that hits with its round and is made for it.
+    CHECK(close(reaches(100.0f, true, true, 1.5f, 70.0f), 150.0f) && reaches(100.0f, false, true, 1.5f, 70.0f) == 100.0f);
+    CHECK(reaches(100.0f, true, false, 1.5f, 70.0f) == 100.0f && reaches(55.0f, true, true, 1.5f, 70.0f) == 55.0f);
+    CHECK(reaches(100.0f, true, true, 1.0f, 70.0f) == 100.0f && reaches(100.0f, true, true, 0.2f, 70.0f) == 100.0f);
+    CHECK(roundsAt(9, 80.0f, 100.0f, false) == 9 && roundsAt(9, 130.0f, 100.0f, false) == 2 && roundsAt(1, 130.0f, 100.0f, false) == 1);
+    CHECK(roundsAt(9, 130.0f, 100.0f, true) == 4);
+    // At a gun that stands there: a while from when he sat down, or last saw somebody; not when he is being shot to pieces.
+    CHECK(staysAtGun(3.0, -1.0, 12.0f, 0.0f) && !staysAtGun(13.0, -1.0, 12.0f, 0.0f) && staysAtGun(60.0, 4.0, 12.0f, 0.0f));
+    CHECK(!staysAtGun(60.0, 30.0, 12.0f, 0.0f) && !staysAtGun(3.0, -1.0, 12.0f, 0.9f) && !staysAtGun(0.0, 0.0, 0.0f, 0.0f));
     CHECK(close(stopsWithin(90.0f, 20.0f), 24.0f) && stopsWithin(90.0f, 0.0f) == 90.0f && stopsWithin(90.0f, 200.0f) == 90.0f);
     CHECK(rangeSuits(30.0f, 0.0f) == 1.0f && rangeSuits(40.0f, 50.0f) == 1.0f && rangeSuits(100.0f, 50.0f) == 0.0f && rangeSuits(5.0f, 100.0f) < 0.05f);
     Spot spot;
