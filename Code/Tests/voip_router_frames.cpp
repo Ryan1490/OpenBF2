@@ -1,4 +1,5 @@
-// [CHOSEN, not recovered] docs/retail-fixes.md, "A voice frame names no more channels than it holds": the router of the voice server with frames that a
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A voice frame names no more channels than it holds" and "A voice comes from the computer of
+// its player": the router of the voice server with frames that a
 // client may send, whole ones and some that lie about themselves. No socket, no engine.
 #include "../BF2/VoipServer/VoipRouter.h"
 
@@ -25,6 +26,7 @@ class Router : public CVoipRouterInstance
 {
 public:
     std::vector<std::string> waiting, sent;
+    unsigned int from = 0x0100007fu;
 
     VRESULT Send(bool, const ClientData*, const ClientData*, char* data, int length) override
     {
@@ -40,11 +42,23 @@ public:
         check(length <= size, "the test's own frame");
         std::memcpy(buffer, waiting[0].data(), waiting[0].size());
         waiting.erase(waiting.begin());
-        connection = 0x0100007fu;
+        connection = from;
         client = 5000;
         return VRESULT_SUCCESS;
     }
     bool runs() const { return m_running; }
+    // Where the voices go that this session hears, once a packet of it has come from there.
+    unsigned int after(unsigned short session, unsigned int address)
+    {
+        from = address;
+        std::string alive(1, static_cast<char>(session));
+        alive += '\0';
+        alive += '\x06';
+        waiting.push_back(alive);
+        Update();
+        from = 0x0100007fu;
+        return m_clients.GetClientData(session)->m_connectionId;
+    }
 };
 
 void add(Router& router, unsigned short session, unsigned short player, unsigned short port, unsigned char channel)
@@ -103,6 +117,28 @@ int main()
     router.waiting.push_back(frame("abc", std::string("\1\0", 2), 2));
     router.Update();
     check(router.sent.size() == 2, "it goes on afterwards");
+
+    // Whose session it is: addresses as they are in a packet, 8.8.4.4 and 1.1.1.1.
+    const unsigned int home = 0x04040808u, stranger = 0x01010101u, lan = 0x0a01a8c0u;
+    check(router.after(9, stranger) == stranger, "a voice server that is told nothing takes any address");
+    Homes::tell(8, home);
+    check(router.after(8, home) == home, "a player from where he plays");
+    check(router.after(8, stranger) == home, "his voices go to nobody else");
+    router.sent.clear();
+    router.from = stranger;
+    router.waiting.push_back(frame("abc", std::string("\1\0", 2), 2));
+    Homes::tell(7, home);
+    router.Update();
+    check(router.sent.empty(), "nobody else speaks for him");
+    router.from = 0x0100007fu;
+    Homes::tell(8, lan);
+    check(router.after(8, stranger) == stranger, "a player beside the server may be seen from another address");
+    Homes::tell(8, home);
+    Homes::tell(8, 0);
+    check(router.after(8, stranger) == stranger, "nothing is known of who has gone");
+    Homes::tell(9, home);
+    Homes::tellAll(std::map<unsigned short, unsigned int>());
+    check(router.after(9, stranger) == stranger, "all are told anew");
 
     if (s_failed)
         std::printf("%d FAILED\n", s_failed);

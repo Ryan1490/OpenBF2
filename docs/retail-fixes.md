@@ -3956,3 +3956,16 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Client; all platforms.
 - **Retail servers:** Their texts can be unpacked, so nothing changes with them.
 - **Source:** `Code/BF2/Game/EndOfRoundInfo.cpp`
+
+### A voice comes from the computer of its player
+
+- **Retail:** The voice server knows a player by the number of his voice session, which has 16 bits, and sends what he is to hear to the
+  address that the last packet with that number came from (`CVoipRouterInstance::HandleIncomingPacket`, `BF2VoipServer.dll`
+  `0x10009440`). Any other computer can say that number. The game server makes a string for the player's address before it tells the voice
+  server of him (`VoipServerConnection::UpdatePlayerRouting`, `bf2_w32ded.exe` `0x54AB80`), and leaves it empty.
+- **OpenBF2:** The game server tells the voice server in its own process from where each player plays (`VOIP::Homes`), and packets from another
+  address are dropped. A player beside the server, with a private address, is taken from any, for his voice may come another way than his game.
+  A voice server that runs by itself is told nothing and goes on as before.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Both of their connections come from the same address, so nothing changes for them.
+- **Source:** `Code/BF2/VoipServer/VoipRouter.cpp`, `Code/BF2/Game/GameServer/VoipServerConnection.cpp`; `Code/Tests/voip_router_frames.cpp`
