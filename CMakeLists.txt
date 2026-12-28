@@ -3124,6 +3124,17 @@ foreach(bf2_squad_check IN ITEMS squad_rules squad_engine)
     endif()
 endforeach()
 
+# [CHOSEN, not recovered] The time between two particles of an emitter (docs/retail-fixes.md). Content-free.
+if(MSVC)
+    add_executable(bf2_particle_emission_interval_check EXCLUDE_FROM_ALL Code/Tests/particle_emission_interval.cpp)
+    bf2_configure_cpp_target(bf2_particle_emission_interval_check)
+    bf2_set_platform_compat(bf2_particle_emission_interval_check)
+    bf2_set_image(bf2_particle_emission_interval_check 0)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_particle_emission_interval_check COMMAND bf2_particle_emission_interval_check)
+    endif()
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Retail constants, the AI constructor and UAV numeric arms,
 # without devices. Retire when these cases enter the retail reference suite.
 set(bf2_degree_check_arms client)

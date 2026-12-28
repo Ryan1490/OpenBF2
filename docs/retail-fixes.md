@@ -450,6 +450,20 @@ that read. Valid slots, loading order and the server are unchanged.
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Geom/Rain/RainManager.h`
 
+### An emitter of particles comes to an end
+
+- **Retail:** The emitters of sprites, meshes and water particles (`RendDX9.dll` `0x1017E2F0` for the last one) take one over their
+  frequency for the time between two particles, and add it to a clock, a float, until that has caught up. The frequency is multiplied by
+  the intensity of the emitter, which goes by the speed of the vehicle. With a speed that no vehicle has, from the state that a server
+  sends, no time is left between two of them, the clock stands still and the picture never comes. The same happens without any mistake
+  to an emitter that has run so long that its clock no longer notices what is added: with a thousand particles a second, after a
+  little more than nine hours.
+- **OpenBF2:** The time between two of them is at least one step of the clock, and at least a hundred thousandth of a second. All others
+  are what they were.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Geom/ParticleSystem/EmissionInterval.h`, `ParticleInstanceType0Emission.inl`, `ParticleInstanceType1Emission.inl`,
+  `ParticleInstanceType4Emission.inl`; `Code/Tests/particle_emission_interval.cpp`
+
 ### A reissued order nametag no longer writes into the callers' stack
 
 - **Retail:** `NametagManager::addTouchItem`, when the order's item already exists, calls
