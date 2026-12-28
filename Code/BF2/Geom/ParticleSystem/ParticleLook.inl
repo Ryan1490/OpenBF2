@@ -97,6 +97,8 @@ static ID3DXEffect* psmOwnRaw() { return static_cast<ID3DXEffect*>(dx9rend::effe
 
 static bool psmOwnReady()
 {
+    if (!g_psmOwnEffect && !g_psmOwnRefused && !dx9rend::engineshader::isThere("shaders/openbf2_particles"))
+        return false;                                   // a mod with a manifest goes without: the loader would stop the game with a box
     if (!g_psmOwnEffect && !g_psmOwnRefused)
     {
         g_psmOwnEffect = static_cast<dx9rend::Effect*>(dx9rend::shaderManagerGetEffect(dx9rend::g_shaderManager, "shaders/openbf2_particles"));

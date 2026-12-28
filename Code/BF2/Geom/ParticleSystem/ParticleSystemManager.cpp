@@ -55,6 +55,7 @@
 #include "../../Game/Main/IVideoOptions.h"
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/SceneDepth.h"              // [CHOSEN, not recovered] ParticleLook.inl
+#include "../../RendDX9/EngineShaderCompiler.h"
 #include "../../../RendDX9Abi/D3dx9Sdk.h"
 #include "../../../RendDX9Abi/EngineFile.h"
 #include "../LcgRandom.h"                          // lcgrandStep (PE 0x1009EF30)

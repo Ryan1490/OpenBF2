@@ -22,7 +22,7 @@ CELLS, PICTURES, SIDE, SAMPLES, SEED = [int(w) for w in words[2:]] + [128, 36, 2
 EARTH, FIRE, BLAST = KIND == 'earth', KIND == 'fire', KIND == 'blast'
 BURNS = FIRE or BLAST
 # Metres of air that are worked out, metres that the picture shows, the pictures that come before the first one (a puff is still a ball then, a fire has yet to rise), pictures a second.
-HIGH, SEEN, SKIP, RATE = {'earth': (14.0, 14.0, 0, 15), 'smoke': (8.0, 5.9, 9, 17), 'fire': (5.4, 3.5, 40, 20), 'blast': (11.0, 9.0, 1, 14)}[KIND]
+HIGH, SEEN, SKIP, RATE = {'earth': (14.0, 14.0, 0, 15), 'smoke': (8.0, 5.9, 9, 17), 'fire': (5.4, 3.5, 40, 20), 'blast': (12.0, 9.6, 1, 19)}[KIND]
 if FIRE:
     PICTURES += 8
 os.makedirs(FOLDER, exist_ok=True)
@@ -118,8 +118,8 @@ if EARTH:
     middle, size = (0, 0, HIGH / 2 - 0.15), (HIGH * 0.96, HIGH * 0.7, HIGH)
 elif FIRE:
     for i in range(9):                      # places that flare up and sink again, each in its own time
-        a, k = i * 2.4 + chance.uniform(-0.3, 0.3), 0.92 * math.sqrt((i + 0.3) / 9)
-        f = ball((k * math.cos(a), k * math.sin(a), 0.22 + 0.12 * (i % 3)), chance.uniform(0.17, 0.36), chance.uniform(0.1, 0.22), 0.0, 1.6, (0, 0, chance.uniform(0.6, 2.2)), 0.5, 9999, 1, 1.0)
+        a, k = i * 2.4 + chance.uniform(-0.3, 0.3), 0.72 * math.sqrt((i + 0.3) / 9)
+        f = ball((k * math.cos(a), k * math.sin(a), 0.22 + 0.12 * (i % 3)), chance.uniform(0.15, 0.32), chance.uniform(0.1, 0.2), 0.0, 2.2, (0, 0, chance.uniform(1.6, 4.4)), 0.4, 9999, 1, 1.0)
         for frame in range(1, PICTURES + SKIP + 6, 4):
             f.fuel_amount = max(0.0, chance.uniform(-0.9, 2.6))
             f.keyframe_insert('fuel_amount', frame=frame)
@@ -127,9 +127,9 @@ elif FIRE:
 elif BLAST:
     for i in range(15):
         a, h = i * 2.4 + chance.uniform(-0.4, 0.4), chance.uniform(-0.25, 0.95)
-        k = math.sqrt(max(0, 1 - h * h)) * 1.05
-        ball((k * math.cos(a), k * math.sin(a), 2.1 + h * 1.15), chance.uniform(0.35, 0.85), chance.uniform(0.35, 0.8), chance.uniform(0.9, 1.6), chance.uniform(1.6, 2.8),
-             (8.5 * math.cos(a), 8.5 * math.sin(a), 6.0 * h + 2.5), chance.uniform(4.0, 11.0), 3, 3, chance.uniform(0.9, 2.6))
+        k = math.sqrt(max(0, 1 - h * h)) * 0.95
+        ball((k * math.cos(a), k * math.sin(a), 2.0 + h * 1.0), chance.uniform(0.35, 0.85), chance.uniform(0.35, 0.8), chance.uniform(0.9, 1.6), chance.uniform(1.6, 2.8),
+             (3.6 * math.cos(a), 3.6 * math.sin(a), 3.4 * h + 2.2), chance.uniform(1.0, 5.0), 3, 3, chance.uniform(1.6, 3.8))
     middle, size = (0, 0, HIGH / 2 - 0.2), (HIGH * 0.96, HIGH * 0.8, HIGH)
 else:
     for i in range(7):                      # hearts that are driven apart and then roll into each other
@@ -149,10 +149,10 @@ modifier.fluid_type = 'DOMAIN'
 cache = tempfile.mkdtemp(prefix='sheet_', dir=FOLDER)
 for name, value in dict(domain_type='GAS', resolution_max=CELLS, cache_type='REPLAY', cache_directory=cache, use_adaptive_timesteps=True, timesteps_max=5, cfl_condition=4.0,
                         alpha=-0.35 if EARTH else -0.05, beta=0.35 if EARTH else 0.22, vorticity=0.45 if EARTH else 0.38, use_dissolve_smoke=True,
-                        dissolve_speed=60 if EARTH else 70, use_dissolve_smoke_log=True, use_collision_border_bottom=EARTH or BLAST).items():
+                        dissolve_speed=60 if EARTH else 26 if BLAST else 70, use_dissolve_smoke_log=True, use_collision_border_bottom=EARTH or BLAST).items():
     setattr(modifier.domain_settings, name, value)
 if BURNS:
-    for name, value in dict(beta=1.25 if FIRE else 0.42, vorticity=0.4, burning_rate=0.5 if FIRE else 0.38, flame_smoke=0.35 if FIRE else 1.1, flame_vorticity=0.55,
+    for name, value in dict(beta=2.4 if FIRE else 0.42, vorticity=0.4, burning_rate=0.34 if FIRE else 0.22, flame_smoke=0.35 if FIRE else 0.55, flame_vorticity=0.55,
                             flame_ignition=1.3, flame_max_temp=2.4 if FIRE else 2.1, use_noise=True, noise_scale=2, noise_strength=1.4 if FIRE else 2.2, noise_pos_scale=1.8).items():
         setattr(modifier.domain_settings, name, value)
 bpy.ops.object.effector_add(type='TURBULENCE', location=(0, 0, 3))

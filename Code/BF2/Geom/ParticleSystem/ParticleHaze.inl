@@ -43,10 +43,10 @@ static void psmDrawHaze(unsigned char* renderer, std::vector<unsigned char*>& ha
     if (!psmOwnReady() || !dx9rend::scenedepth::readNow(frame) || !psmHazeReady(frame.picture) || FAILED(device->StretchRect(frame.target, 0, g_psmHaze.scene.surface, 0, D3DTEXF_NONE)))
         return;
     std::sort(hazed.begin(), hazed.end(), [](const unsigned char* a, const unsigned char* b) { return psmDrawField<unsigned short>(const_cast<unsigned char*>(a), 4) < psmDrawField<unsigned short>(const_cast<unsigned char*>(b), 4); });
+    psmOwnView(true);                                       // before the target changes: the depth is only read for the picture of the scene
     dx9rend::scenedepth::Bracket scene(frame);
     scene.select(g_psmHaze.bends.surface);
     device->Clear(0, 0, D3DCLEAR_TARGET, 0, 1.0f, 0);
-    psmOwnView(true);
     ID3DXEffect* const raw = psmOwnRaw();
     dx9rend::effectSetTechniqueByName(g_psmOwnEffect, std::string("PictureHaze"));
     for (std::size_t from = 0; from < hazed.size();)

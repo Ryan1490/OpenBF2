@@ -202,7 +202,8 @@ small, inside = margin(plain)
 hides = np.maximum(cover, flames) if burns else cover
 thick, hot = margin(hides)[0] * inside, margin(flames)[0]
 # The colours of the shader openbf2_particles.fx: Flame.
-colours = [np.clip((small * margin(cover)[0] + one) / np.maximum(thick, 0.02), 0, 1) if burns else small for one in (hot * 2.4, hot * hot * 1.45, hot * hot * hot * 0.62)]
+grey = 0 if LOOPS else small * margin(cover)[0]
+colours = [np.clip((grey + one) / np.maximum(thick, 0.02), 0, 1) if burns else small for one in (hot * 2.4, hot * hot * 1.45, hot * hot * hot * 0.62)]
 write('_d.dds', sheet(*colours, thick))
 write('_a.dds', sheet(light[..., 0], light[..., 1], light[..., 2], cover))
 write('_b.dds', sheet(light[..., 3], light[..., 4], light[..., 5], flames if burns else cover))

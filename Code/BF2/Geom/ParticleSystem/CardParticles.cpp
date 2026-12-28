@@ -8,6 +8,7 @@
 #include "../XpLightManager.h"
 #include "../../Core/DepthMode.h"
 #include "../../Platform/Gfx11/CardPrograms.h"
+#include "../../RendDX9/EngineShaderCompiler.h"
 #include "../../RendDX9/RendDX9Base.h"
 #include "../../RendDX9/SceneDepth.h"
 #include "../../RendDX9/ShaderLoading.h"
@@ -110,6 +111,8 @@ void fail(const char* why)
 
 bool readyDraw()
 {
+    if (!g_state.effect && !dx9rend::engineshader::isThere("shaders/openbf2_cardparticles"))    // a mod with a manifest goes without: the loader would stop the game with a box
+        return false;
     if (!g_state.effect)
         g_state.effect = static_cast<dx9rend::Effect*>(dx9rend::shaderManagerGetEffect(dx9rend::g_shaderManager, "shaders/openbf2_cardparticles"));
     if (!g_state.declaration)
