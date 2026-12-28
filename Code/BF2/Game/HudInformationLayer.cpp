@@ -587,6 +587,8 @@ void HudInformationLayer::updateLevelTime() // PE464870
 // BF2.exe 0x004646B0.
 void HudInformationLayer::updateTickets() // PE4646B0
 {
+    if (m_state.PlayerTeam != 1 && m_state.PlayerTeam != 2)     // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names"
+        return;
     updateString(&m_state.FriendlyTicketsString, formatString("%d",
         static_cast<world::IScoreManager*>(world::scoreManager)->getTeamScore(m_state.PlayerTeam)->m_tickets).c_str());
     updateString(&m_state.EnemyTicketsString, formatString("%d",
@@ -694,7 +696,7 @@ void HudInformationLayer::update(float dt)
         updateKitUnlockBlink(dt);
         m_state.SuicideButtonShow = m_state.MapFullSizeAndSpawnShow && player->getIsAlive()
             && !hudManager->isPlayerAlive(player);
-        if (hudManager->getMode() == 9) {
+        if (hudManager->getMode() == 9 && (m_state.PlayerTeam == 1 || m_state.PlayerTeam == 2)) {      // [CHOSEN, not recovered] likewise
             updateString(&m_state.FriendlyTeamWinsString, formatString("%d",
                 static_cast<world::IScoreManager*>(world::scoreManager)->getTeamScore(m_state.PlayerTeam)->m_roundsWon).c_str());
             updateString(&m_state.EnemyTeamWinsString, formatString("%d",

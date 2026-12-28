@@ -1197,7 +1197,7 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
         while ((1u << (bits & 31u)) - 1 < 5);
         unsigned int requestedPose = 0;
         stream.readBits(&requestedPose, bits);
-        if (requestedPose <= 3)
+        if (requestedPose <= 2 || (requestedPose == 3 && rec->pose == 3))     // [CHOSEN, not recovered] nobody asks to swim: SoldierResponsePhysics::poseChangeTest
             rec->requestedPose = static_cast<int>(requestedPose);
     }
 
