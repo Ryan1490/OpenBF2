@@ -157,6 +157,7 @@ Fumée, feu, étincelles et poussière acceptent de nouvelles lignes, sur les m�
 | `fx.fromRay 300` | Elles naissent là où un tel rayon s'arrête : le point du laser |
 | `fx.trail em_fumee` | Sur un `MeshParticleSystem` : chaque débris laisse cette fumée derrière lui, d'après son `fx.perMetre` |
 | `fx.mark d_cratere 1.5` | Sur l'effet entier : il laisse ce `Decal` au sol, cratère ou suie |
+| `fx.scale 0.3` | Sur un effet qui en contient un autre (`addTemplate e_mon_obus`) : le même en plus petit ou en plus grand, avec ses vitesses, ses durées, ses débris et ses lampes. Une grenade à partir d'un obus |
 
 **En DirectX 12**, la carte graphique en fait plus, et les autres rendus ignorent ces lignes : `fx.decor 1` et `fx.count 20` font des mottes et des étincelles par milliers, `fx.solid` et `fx.rest` disent comment elles sont ; `fx.lit`, `fx.reliefMap`, `fx.motionMap` et `fx.softEdge` donnent à la fumée de la lumière et de l'ombre, du mouvement et des bords doux. Ce qui cache quelqu'un le cache pareil dans tous les rendus : `fx.decor` n'est pas pour une fumée qui couvre.
 

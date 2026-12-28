@@ -157,6 +157,7 @@ Smoke, fire, sparks and dust take new lines, on the same templates as those of 2
 | `fx.fromRay 300` | They begin where such a line ends: the dot of the laser |
 | `fx.trail em_smoke` | On a `MeshParticleSystem`: each piece leaves this smoke behind it, by its `fx.perMetre` |
 | `fx.mark d_crater 1.5` | On the whole effect: it leaves this `Decal` on the ground, a crater or soot |
+| `fx.scale 0.3` | On an effect that has another one in it (`addTemplate e_my_shell`): the same one smaller or larger, with its speeds, times, debris and lamps. A grenade out of a shell |
 
 **With DirectX 12** the graphics card does more, and the other renderers leave these lines out: `fx.decor 1` with `fx.count 20` makes clods and sparks by the thousand, `fx.solid` and `fx.rest` say what they are like; `fx.lit`, `fx.reliefMap`, `fx.motionMap` and `fx.softEdge` give smoke light and shade, movement and soft edges. What hides somebody hides him the same with every renderer: `fx.decor` is not for smoke that covers.
 
