@@ -1933,7 +1933,6 @@ spawn.next | Vous êtes dans la partie : ces choix comptent à la prochaine appa
 spawn.change | Un autre clic permet encore de changer quelque chose.
 spawn.kept | L'équipement est retenu pour cette classe.
 spawn.youAre | VOTRE CAMP
-spawn.ownSide | votre camp
 spawn.man | 1 soldat
 spawn.men | soldats
 spawn.sureSide | Vous allez mourir. Cliquez encore

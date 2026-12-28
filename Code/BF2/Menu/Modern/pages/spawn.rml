@@ -28,7 +28,7 @@
 	<div id="spawnHead" data-class-tabbed="tabbed">
 		<div class="spawnCamp own">
 			<div class="spawnBanner" data-style-decorator="spawnBanner"></div>
-			<div class="spawnCampWords"><div class="spawnYou">{{ 'spawn.youAre' | t }}</div><div class="spawnArmy">{{spawnArmy}}</div></div><div class="spawnMen">{{spawnMen}}</div>
+			<div class="spawnCampWords"><div class="spawnYou">{{ 'spawn.youAre' | t }}<span class="spawnMen">{{spawnMen}}</span></div><div class="spawnArmy">{{spawnArmy}}</div></div>
 		</div>
 		<div class="spawnCamp other" data-if="spawnOther != ''" data-class-asks="spawnAsksSide" data-event-click="spawnSide()">
 			<div class="spawnBanner" data-style-decorator="spawnOtherBanner"></div>

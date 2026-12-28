@@ -1933,7 +1933,6 @@ spawn.next | You are in the game: this counts from your next spawn on.
 spawn.change | Click again to change something first.
 spawn.kept | Your equipment is kept for this class.
 spawn.youAre | YOUR SIDE
-spawn.ownSide | your side
 spawn.man | 1 soldier
 spawn.men | soldiers
 spawn.refusedSide | Refused: the sides are kept even

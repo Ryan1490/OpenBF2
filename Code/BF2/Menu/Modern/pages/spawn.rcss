@@ -10,7 +10,11 @@
 /* in the corner, beside everything: it is there for who looks for it */
 #pageClose { position: absolute; right: 12dp; top: 12dp; width: 32dp; height: 32dp; border-radius: 16dp; text-align: center; font-size: 22dp; line-height: 29dp; color: $text; opacity: 0.65; cursor: pointer; transition: opacity background-color 0.12s; font-effect: glow( 0dp 3dp $veil/ff ); }
 #pageClose:hover { opacity: 1; color: $strong; background-color: $panel/d8; }
-#spawnHead { position: absolute; left: 56dp; top: 22dp; height: 54dp; display: flex; align-items: center; gap: 10dp; }
+/* it ends before the card of the map: a long name of an army is cut, what can be pressed is not */
+#spawnHead { position: absolute; left: 56dp; right: 608dp; top: 22dp; height: 54dp; display: flex; align-items: center; gap: 10dp; }
+#spawnHead .button, #spawnHead .spawnBanner { flex: 0 0 auto; }
+#spawnHead .spawnCamp, #spawnHead .spawnCampWords { flex: 0 1 auto; min-width: 0; }
+#spawnHead .spawnArmy, #spawnHead .spawnYou, .other .spawnMen { overflow: hidden; text-overflow: ellipsis; }
 #spawnHead.tabbed { left: 640dp; }
 .spawnCamp { display: flex; align-items: center; height: 50dp; padding: 0 16dp 0 12dp; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/d8; white-space: nowrap; }
 /* his side cannot be mistaken: a band in its colour over the whole page, and its name in it */
@@ -18,7 +22,7 @@
 .spawnCamp.own { height: 58dp; border: 2dp #418de3; background-color: #1d4f8c; }
 .own .spawnBanner { width: 60dp; height: 40dp; }
 .own .spawnArmy { font-size: 22dp; line-height: 26dp; color: #ffffff; }
-.own .spawnMen { margin-left: 16dp; color: #cfe3ff; }
+.own .spawnMen { font-size: 13dp; line-height: 15dp; letter-spacing: 0; color: #cfe3ff; }
 .spawnYou { font-size: 12dp; line-height: 15dp; letter-spacing: 1dp; color: #cfe3ff; }
 .spawnCamp.other { opacity: 0.8; }
 .spawnCamp.other { cursor: pointer; transition: background-color border-color 0.12s; }
@@ -178,16 +182,9 @@
 @media (max-aspect-ratio: 3/2) {
 	.spawnAlways { display: none; }          /* nine places take two rows there, and it is nothing to choose */
 	.spawnClass { padding: 9dp 13dp 10dp 11dp; }
-	#spawnHead { gap: 6dp; }
-	#spawnHead.tabbed { left: 470dp; }
-	.tabbed .spawnArmy { display: none; }
-	.spawnCamp { padding: 0 11dp 0 9dp; }
-	.spawnBanner { width: 34dp; height: 23dp; }
-	.spawnCampWords { margin-left: 8dp; }
-	.own .spawnMen, .spawnYou, .spawnMenOther { display: none; }
-	.tabbed .own .spawnArmy { display: block; font-size: 16dp; }
-	.own .spawnBanner { width: 40dp; height: 27dp; }
-	#spawnHead .button { padding: 0 11dp; }
+	/* the pages have the first row there, the two sides the one below it */
+	#spawnHead.tabbed { left: 56dp; top: 72dp; }
+	#spawnHead.tabbed ~ #spawnLeft { top: 138dp; }
 	#spawnSquad { margin-top: 22dp; }
 	#spawnSlots { flex-wrap: wrap; height: 286dp; }
 	.spawnSlot { flex: 0 0 auto; width: 31.8%; max-width: 420dp; height: 136dp; }
@@ -196,7 +193,7 @@
 	.spawnSlot .spawnIcon { margin-top: 3dp; height: 54dp; }
 	#spawnWeighs { bottom: 338dp; }
 	#spawnChat.weighed { bottom: 384dp; }
-	#spawnQuestion { top: 196dp; flex-wrap: wrap; }
+	#spawnQuestion { top: 248dp; flex-wrap: wrap; }
 	#spawnQuestion .grow { flex: 0 0 auto; width: 100%; }
 	#spawnChat { bottom: 338dp; width: 700dp; }
 	#spawnChat.beside { left: 322dp; width: 470dp; }
