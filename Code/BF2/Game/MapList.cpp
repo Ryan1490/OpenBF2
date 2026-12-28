@@ -2,6 +2,7 @@
 
 #include "MapList.h"
 
+#include "BlockReader.h"               // what a server's block holds
 #include "IGame.h"                     // isModifiable dispatches on the game global
 #include "IModInfo.h"                  // checkIfValidEntry validates against ModInfo
 #include "../Core/Ids.h"               // IID_IGameServer
@@ -107,13 +108,7 @@ void write_raw(unsigned char*& p, const std::string& s)
     write_raw(p, s.c_str(), length);
 }
 
-// Reads host-order scalars and length-prefixed strings without bounds checks; advances the input pointer.
-// ELF 0x08060650.
-void read_raw(unsigned char const*& p, unsigned short* v)
-{
-    *v = *reinterpret_cast<const unsigned short*>(p);
-    p += 2;
-}
+// The readers of a number and of a text (ELF 0x08060650, 0x08060710) knew of no end: BlockReader.h.
 // ELF 0x08060670. No retail caller; inline suppresses unused-function warnings
 // while retaining the anonymous namespace's internal linkage for replay access.
 inline void write_raw(unsigned char*& p, short v)
@@ -127,14 +122,6 @@ inline void read_raw(unsigned char const*& p, short* v)
 {
     *v = *reinterpret_cast<const short*>(p);
     p += 2;
-}
-// ELF 0x08060710.
-void read_raw(unsigned char const*& p, std::string* s)
-{
-    unsigned short length = 0;
-    read_raw(p, &length);
-    *s = std::string(reinterpret_cast<const char*>(p), length);
-    p += length;
 }
 } // namespace
 
@@ -161,27 +148,22 @@ unsigned char* MapList::generateDataBlock() const
     return block;
 }
 
-// Replaces map entries from the serialized count and current-index header. Ignores
-// size and performs no buffer-bound validation; callers must supply a complete block.
+// Replaces map entries from the serialized count and current-index header.
 // Does not dirty or regenerate the outgoing cache.
-void MapList::updateFromDataBlock(const unsigned char* data, unsigned int /*size - unused, as shipped*/)
+// [CHOSEN, not recovered] Retail fix "A client reads the list of maps within its block" (docs/retail-fixes.md). Retail ignores the size.
+void MapList::updateFromDataBlock(const unsigned char* data, unsigned int size)
 {
     m_entries.clear();
 
-    const unsigned char* p = data;
+    BlockReader block(data, size);
     unsigned short count      = 0;
     unsigned short currentMap = 0;
-    read_raw(p, &count);
-    read_raw(p, &currentMap);
+    block.read(count);
+    block.read(currentMap);
 
-    for (unsigned short i = 0; i < count; ++i)
-    {
-        Entry entry;
-        read_raw(p, &entry.name);
-        read_raw(p, &entry.gameMode);
-        read_raw(p, &entry.mapSize);
+    Entry entry;
+    for (unsigned short i = 0; i < count && block.read(entry.name) && block.read(entry.gameMode) && block.read(entry.mapSize); ++i)
         m_entries.push_back(entry);
-    }
 
     m_currentMap = currentMap;
 }
