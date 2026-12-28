@@ -461,6 +461,7 @@ void draw(Part part)
     }
     dx9rend::effectEnd(g_state.effect);
     raw->SetTexture("CardTexture", 0);                      // the effect keeps no reference
+    raw->SetTexture("CardShadeTexture", 0);
     device()->SetStreamSourceFreq(0, 1u);
     device()->SetStreamSourceFreq(1, 1u);
     dx9rend::stateManagerSetStreamSource(1, 0, 0, 0);

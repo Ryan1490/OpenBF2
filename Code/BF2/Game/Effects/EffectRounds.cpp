@@ -244,7 +244,9 @@ void leaves(world::EffectBundle& effect)
 
 bool floorUnder(world::EffectBundle& effect, Plane3& floor)
 {
-    if (!functions::on(functions::EffectsLines) || !effect.bounces())      // a flash of a muzzle asks for no floor
+    // Also in a mod without a line of ours: docs/retail-fixes.md, "What an effect throws goes through the ground". OPENBF2_EFFECTS_2005=1, for tests: ParticleSight.inl.
+    static const bool asIn2005 = [] { const char* const word = std::getenv("OPENBF2_EFFECTS_2005"); return word && *word == '1'; }();
+    if (asIn2005 || !effect.bounces())                                      // a flash of a muzzle asks for no floor
         return false;
     const Vec3& at = effect.getAbsolutePosition();
     const Vec3 from = { at.x, at.y + 0.3f, at.z }, down = { 0.0f, -60.0f, 0.0f };
