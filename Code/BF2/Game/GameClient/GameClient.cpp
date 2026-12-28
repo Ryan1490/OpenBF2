@@ -2041,6 +2041,19 @@ bool GameClient::destroyObject(unsigned short networkableId)
 {
     if (world::IObject* object = io::networkManager->getObject(networkableId))
     {
+        // [CHOSEN, not recovered] Retail fix "A client looks at what an event of the server names" (docs/retail-fixes.md): whoever still
+        // sits somewhere gets out first. Soldier::disableCachedObject ends the game for him.
+        world::ISoldier* const soldier = static_cast<world::ISoldier*>(object->queryInterface(world::IID_ISoldier));
+        if (soldier && soldier->getUsedVehicle())
+        {
+            world::IPlayer* const player = soldier->getOccupingPlayer();
+            if (player && player->getVehicle() && player->getVehicle() != object)
+                exitVehicleForPlayer(player, false);
+            world::IPlayerControlObject* const own =
+                static_cast<world::IPlayerControlObject*>(object->queryInterface(world::IID_IPlayerControlObject));
+            if (own && soldier->getUsedVehicle())
+                own->onExit();
+        }
         game->destroyObject(object);
         world::objectManager->destroyObjects();
     }
