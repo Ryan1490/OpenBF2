@@ -59,6 +59,9 @@ int roundsFor(Bot* bot, const WeaponInfo* weapon, float away, int rounds);
 // Whether another plan of ours may run instead (he travels or watches), and that one does.
 bool isIdle(BotMain* bot);
 bool isWorking(Bot* bot);                   // at an installation: the hands are the tool's (WorkBrain.h)
+// Charges of his own side are about to go off there, as he has just been told: he keeps out of their reach for the next four seconds. False: the
+// brain does not lead him.
+bool clearOut(Bot* bot, const Vec3& of, float metres);
 // Whether another of his side is about to run past there: what he throws goes off in more than three seconds.
 bool oursComeBy(Bot* bot, const Vec3& point, float radius);
 void lend(BotMain* bot, bool lent);

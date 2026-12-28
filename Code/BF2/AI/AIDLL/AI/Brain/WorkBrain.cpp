@@ -83,7 +83,7 @@ bool oursAt(Bot* bot, const Vec3& at, float blast)
         Bot* const other = IBotManager::instance->getBotFromPlayerId(player->getId());
         Vec3 last;
         double left = 0.0;
-        if (other && other->getBotNavigation() && !other->getBotNavigation()->getGrenadeWarning(last, left))     // told again and again he would not get away
+        if (other && !clearOut(other, at, radius) && other->getBotNavigation() && !other->getBotNavigation()->getGrenadeWarning(last, left))     // told again and again he would not get away
             other->getBotNavigation()->setGrenadeWarning(at, now(), false);
     }
     return any;

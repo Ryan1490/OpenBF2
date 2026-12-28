@@ -3037,7 +3037,7 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Change** Whoever the brain leads (`aiSettings.botSystem Advanced`) stands and keeps his aim from the press until it is gone
   (`finishesThrow`, `hasThrown`, 1.2 s at most). Before, he follows the arc itself to what it touches first, by the speed of the weapon and
   the gravity of the level: close to the target, and further from him than the blast (`onArc`, `landsWell` in `HuntRules.h`). His own side
-  is kept out of the whole blast, and out of the way to it (`oursComeBy`). Else he asks again ten seconds later.
+  is kept out of the whole blast, and out of the way to it (`oursComeBy`).
 - **Measured** Four matches of the shipped maps for 64, the same seeds, about 150 hand grenades each: they went off 13 metres from what they were meant
   for, now 6 (median); within 9 metres of whoever threw them 25, now 11; he killed himself 11 times, now once; friends 13, now 9; enemies 36, now 48.
 - **Compatibility** Server side, no network change. Bots of the original system throw as before. Test `Code/Tests/bot_soldier_rules.cpp`.

@@ -121,21 +121,19 @@ bool BAPConOkToThrowGrenade::evaluate(Bot* bot)
     if (brain::leads(bot) && weapon->getIsThrown())
     {
         Vec3 last = from;
-        for (float time = 0.15f; time < 3.1f; time += 0.15f)
+        bool well = false, touched = false;
+        for (float time = 0.15f; time < 4.6f && !well && !touched; time += 0.15f)
         {
-            const Vec3 next = brain::onArc(from, m_throwDirection->m_value, m_aimer.m_speed, m_aimer.m_gravity, time);
-            if (bapinline::collideLineIgnoring(last, next, self->getAIObject(), hit))
-            {
-                const Vec3 off = bapinline::sub(m_targetPoint->m_value, hit), back = bapinline::sub(self->getPosition(), hit);
-                if (brain::landsWell(std::sqrt(back.x * back.x + back.y * back.y + back.z * back.z),
-                                     std::sqrt(off.x * off.x + off.y * off.y + off.z * off.z), weapon->getExplosionRadius()))
-                    return true;
-                main->setTimeOfLastFailedStaticAttack(now);
-                return false;
-            }
+            Vec3 next = brain::onArc(from, m_throwDirection->m_value, m_aimer.m_speed, m_aimer.m_gravity, time);
+            touched = bapinline::collideLineIgnoring(last, next, self->getAIObject(), hit);
+            if (touched)
+                next = hit;
+            const Vec3 off = bapinline::sub(m_targetPoint->m_value, next), back = bapinline::sub(self->getPosition(), next);
+            well = brain::landsWell(std::sqrt(back.x * back.x + back.y * back.y + back.z * back.z), std::sqrt(off.x * off.x + off.y * off.y + off.z * off.z),
+                                    weapon->getExplosionRadius());
             last = next;
         }
-        return false;                       // it goes off in the air, or over the edge of something
+        return well;                        // asked from the moment he begins to aim: not yet is not never
     }
     bool ok = true;
     if (bapinline::collideLineIgnoring(from, apex, self->getAIObject(), hit)) {

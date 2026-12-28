@@ -109,6 +109,9 @@ struct Mind
     unsigned int soldier = kNobody;         // a new one after each spawn
     bool ours = false;
     int side = 0;
+    Vec3 clearOf = {0.0f, 0.0f, 0.0f};      // charges of his own side are about to go off there: out of their reach
+    float clearMetres = 0.0f;
+    double clearUntil = -1.0;
     double throwUntil = -1.0;               // he has pressed, and what he throws is still in his hand
     bool lent = false;                      // a gadget's plan runs: the body does as it says
     Act act = ActNone;
@@ -683,6 +686,29 @@ bool seekRefuge(BotMain* bot, Information* own, Mind& mind, double time)
             found.spot.hidesCrouched ? "hides crouched" : found.spot.hidesProne ? "hides prone" : "open, away from the tank",
             hunted ? ", from a tank" : "");
     return true;
+}
+
+// Out of the reach of the charges of his own side, on the side he is on, or the next where he can stand.
+bool getsClear(Information* own, Mind& mind, double time)
+{
+    static const float turns[] = {0.0f, 0.5f, -0.5f, 1.0f, -1.0f, 1.6f, -1.6f, 2.4f, -2.4f};
+    const Vec3 at = standsAt(own);
+    const float from = std::atan2(at.z - mind.clearOf.z, at.x - mind.clearOf.x);
+    FootNavigator feet(own);
+    for (std::size_t i = 0; i < sizeof(turns) / sizeof(turns[0]); ++i)
+    {
+        const float angle = from + turns[i], metres = mind.clearMetres + 4.0f;
+        Vec3 to = {mind.clearOf.x + std::cos(angle) * metres, at.y, mind.clearOf.z + std::sin(angle) * metres};
+        if (!feet.settle(at, to) || flat(to, mind.clearOf) < mind.clearMetres + 0.5f)
+            continue;
+        mind.place = Place();
+        mind.place.at = to;
+        mind.place.spot.way = metresTo(at, to);
+        take(mind, own, mind.placeTask, "charges of ours go off here", time);
+        mind.refuge = true;
+        return true;
+    }
+    return false;
 }
 
 // How the way to his place goes on.
@@ -1582,7 +1608,10 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     follow(bot, own, mind, task, time);
     settleBehind(bot, own, mind, task, pressure, time);
     const bool low = mind.hidden.crouched || mind.hidden.prone || mind.behind;
-    if (mind.refuge && mind.arrived && (!low || (pressure < 0.2f && time > mind.waitUntil)))
+    const bool clears = time < mind.clearUntil && flat(standsAt(own), mind.clearOf) < mind.clearMetres;
+    if (clears && (!mind.refuge || mind.arrived || flat(mind.place.at, mind.clearOf) < mind.clearMetres))
+        getsClear(own, mind, time);
+    if (mind.refuge && mind.arrived && time > mind.clearUntil && (!low || (pressure < 0.2f && time > mind.waitUntil)))
     {
         mind.refuge = false;                // it is over, or it hides nobody: back to the task, or to another one
         mind.placeTask = -1;
@@ -1761,6 +1790,17 @@ bool isIdle(BotMain* bot)
 {
     const Mind* const mind = active(bot);
     return mind && (mind->act == ActWatch || mind->act == ActOriginal);
+}
+
+bool clearOut(Bot* bot, const Vec3& of, float metres)
+{
+    Mind* const mind = active(bot);
+    if (!mind)
+        return false;
+    mind->clearOf = of;
+    mind->clearMetres = metres;
+    mind->clearUntil = now() + 4.0;
+    return true;
 }
 
 bool oursComeBy(Bot* bot, const Vec3& point, float radius)
