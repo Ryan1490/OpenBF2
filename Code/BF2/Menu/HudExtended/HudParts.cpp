@@ -132,6 +132,14 @@ bool StageEffect::drawCharacter(meme::System* system, int character, meme::FontH
     if (m_part.idle())
         return Effect::drawCharacter(system, character, font, elementIndex, quad, context);
     bool drawn = true;
+    if (m_part.tints())
+    {
+        meme::Quad tinted = *quad;
+        m_part.tintOnly(tinted);
+        drawn = Effect::drawCharacter(system, character, font, elementIndex, &tinted, context);
+        asPainted(*quad);
+        return drawn;
+    }
     m_part.drawLetter(system, character, *quad, [&](int letter, meme::Quad& one) {
         keepShown(m_part, one, 0, font, letter, elementIndex);
         drawn = Effect::drawCharacter(system, letter, font, elementIndex, &one, context) && drawn;
@@ -146,6 +154,13 @@ bool StageEffect::drawTexture(meme::System* system, meme::TextureHandle texture,
         return Effect::drawTexture(system, texture, quad, context);
     bool       drawn = true;
     meme::Quad own = *quad;
+    if (m_part.tints() && (texture || !quad->texture2))
+    {
+        m_part.tintOnly(own);
+        drawn = Effect::drawTexture(system, texture, &own, context);
+        asPainted(*quad);
+        return drawn;
+    }
     m_part.fitTo(system, texture, own);
     m_part.draw(system, texture, own, false, [&](meme::Quad& one) {
         // The painter knows no mask without a picture under it.
@@ -724,8 +739,15 @@ void Part::solve()
         m_warps.top = all.y;
         m_warps.foot = all.y + all.height;
     }
-    m_idle = m_pose.still() && !m_warps.any() && !graded && !mask && !maskWords && pieces < 2 && fit == Fit::None && waveHigh == 0.0 && reelSeconds <= 0.0 && !keepsPictures() &&
-             m_colour.red == 1.0f && m_colour.green == 1.0f && m_colour.blue == 1.0f && m_colour.alpha == 1.0f && !(whole && (forEyes() || larger() != 1.0));
+    const bool plain = !m_warps.any() && !graded && !mask && !maskWords && pieces < 2 && fit == Fit::None && waveHigh == 0.0 && reelSeconds <= 0.0 && !keepsPictures() &&
+                       !(whole && (forEyes() || larger() != 1.0));
+    m_idle = plain && m_pose.still() && m_colour.red == 1.0f && m_colour.green == 1.0f && m_colour.blue == 1.0f && m_colour.alpha == 1.0f;
+    m_tints = plain && !m_idle && m_pose.offsetX == 0.0 && m_pose.offsetY == 0.0 && m_pose.scaleX == 1.0 && m_pose.scaleY == 1.0 && m_pose.rotation == 0.0 && m_pose.reveal >= 1.0 &&
+              !(m_pose.shine > 0.0 && m_pose.shine < 1.0);
+    m_tone.red = m_colour.red * static_cast<float>(m_pose.red);
+    m_tone.green = m_colour.green * static_cast<float>(m_pose.green);
+    m_tone.blue = m_colour.blue * static_cast<float>(m_pose.blue);
+    m_tone.alpha = m_colour.alpha * static_cast<float>(m_pose.alpha);
 }
 
 void Part::flowAll()
@@ -1097,23 +1119,30 @@ Part* Parts::of(meme::System* system, const std::string& name)
     if (Part* const there = find(node))
         return there;
     m_all.emplace_back(new Part(name, node));
-    const std::pair<const meme::Node*, Part*> entry(node, m_all.back().get());
-    m_places.insert(std::upper_bound(m_places.begin(), m_places.end(), entry), entry);
+    if (m_places.size() < 4 * m_all.size())                  // never more than a quarter of it is taken
+    {
+        m_places.assign(std::max<size_t>(256, 2 * m_places.size()), std::pair<const meme::Node*, Part*>(nullptr, nullptr));
+        for (const std::unique_ptr<Part>& one : m_all)
+            m_places[slotOf(one->node)] = std::pair<const meme::Node*, Part*>(one->node, one.get());
+    }
+    else
+        m_places[slotOf(node)] = std::pair<const meme::Node*, Part*>(node, m_all.back().get());
     return m_all.back().get();
+}
+
+// Of that node, or the free one where it would go.
+size_t Parts::slotOf(const meme::Node* node) const
+{
+    const size_t most = m_places.size() - 1;                 // a power of two, less one
+    size_t       at = (reinterpret_cast<std::uintptr_t>(node) >> 4) * 0x9E3779B1u & most;
+    while (m_places[at].first && m_places[at].first != node)
+        at = (at + 1) & most;
+    return at;
 }
 
 Part* Parts::find(const meme::Node* node) const
 {
-    size_t low = 0, high = m_places.size();
-    while (low < high)
-    {
-        const size_t middle = (low + high) / 2;
-        if (m_places[middle].first < node)
-            low = middle + 1;
-        else
-            high = middle;
-    }
-    return low < m_places.size() && m_places[low].first == node ? m_places[low].second : nullptr;
+    return m_places.empty() ? nullptr : m_places[slotOf(node)].second;
 }
 
 void Parts::clear()

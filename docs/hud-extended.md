@@ -515,7 +515,7 @@ with `/` at the end of both, all that a folder has.
 | `hudBuilder.variables Ammo` | all variables with these letters in their name, and what they are now |
 | `hudBuilder.events` | the events, and when each was last |
 | `hudBuilder.outline 1` | a frame around every part that is seen, with its name: yellow what a new line is about, blue the rest |
-| `hudBuilder.cost` | twice, some seconds apart: what the HUD costs in a picture, and its dearest parts |
+| `hudBuilder.cost` | twice, some seconds apart: what the HUD costs in a picture, its calculations by stage, and its dearest parts |
 | `hudBuilder.record 20 tank` | keeps all variables for 20 seconds, in `Documents/Battlefield 2/HudRecords/tank.txt` |
 | `hudBuilder.replay tank` | plays them again and again, so that a HUD can be tried without playing; `""` ends it |
 
@@ -745,9 +745,9 @@ A new round and a new level begin with animations at rest and without the events
 | | |
 |---|---|
 | `HudBook` | the commands, their arguments and what is said about a wrong one. The editor reads the same table |
-| `HudExpression`, `HudAnimation`, `HudEvents`, `HudModel`, `HudRecord`, `HudStrokes`, `HudWarp` | without the engine; `Code/Tests/hud_*.cpp` |
+| `HudExpression`, `HudAnimation`, `HudEvents`, `HudModel`, `HudRecord`, `HudSheet`, `HudStrokes`, `HudWarp` | without the engine; `Code/Tests/hud_*.cpp` |
 | `HudParts` | a part that a new line is about: a *stage* around what is in its node turns, sizes, colours and disturbs every quad that is drawn there. Places go through `meme::transformBoundsFilter` |
-| `HudShapes`, `HudFont`, `HudThings`, `HudValues` | what is drawn, letters, the screen and the world, the variables |
+| `HudShapes`, `HudFont`, `HudThings`, `HudValues` | what is drawn, letters, the screen and the world, the variables. A shape that has not changed is shown again as it was worked out. The letters of all outline fonts lie in one picture (`HudSheet`) with white dots in its corner, and lines and panels are drawn out of those: letters and shapes go to the card together |
 | `HudExtended` | the state, the commands and what the engine calls: `begin`, `update`, `painting`, `end` |
 
 The tables on this page are written from the code by `Code/Build/hud_manual.py`.

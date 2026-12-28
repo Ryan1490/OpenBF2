@@ -11,12 +11,17 @@
 
 namespace dice {
 namespace hfe {
+namespace geom { class IMemeTexture; }
 namespace hud {
 namespace extended {
 
 // "Fonts/MyFont.ttf:14" is that file, 14 units of the HUD high; such a name goes wherever the name of a .dif goes. Null: no such name, or no such file.
 bool        isOutlineFont(const std::string& name);
 menu::Font* loadOutlineFont(const std::string& name);
+
+// The picture of the letters that were drawn last, and where it is white: a line or a panel that is drawn out of it does not end the row of what goes to the card
+// at once. Null: there are no such letters yet.
+geom::IMemeTexture* lettersWithWhite(float& u, float& v);
 
 } // namespace extended
 } // namespace hud

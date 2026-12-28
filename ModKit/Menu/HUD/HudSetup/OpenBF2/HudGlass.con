@@ -364,6 +364,8 @@ hudBuilder.setNodeStagger 0.06
 rem ---- right below: the weapon / en bas à droite : l'arme ----
 hudBuilder.createTransformNode IngameHud GlWeapon 26 26 168 62
 hudBuilder.setNodeAnchor right bottom
+hudBuilder.setNodeValue Y "26 + GlRoom"
+hudBuilder.setNodeEase Y 0.25
 hudBuilder.setNodeShowIf "GlFoot && WeaponRounds >= 0"
 hudBuilder.setNodeInAnimation GlRise
 hudBuilder.setNodeOutAnimation GlGone

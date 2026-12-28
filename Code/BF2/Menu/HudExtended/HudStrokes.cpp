@@ -18,6 +18,31 @@ double limited(double value, double low, double high) { return std::max(low, std
 
 double length(const Dot& a) { return std::sqrt(a.x * a.x + a.y * a.y); }
 
+// Points of a line. Most have two or three, and there are hundreds of such lines in a picture: no memory is asked for then.
+class Few
+{
+public:
+    explicit Few(size_t most) : m_more(most > kOwn ? most : 0), m_at(most > kOwn ? m_more.data() : m_own) {}
+    void       push_back(const Dot& one) { m_at[m_count++] = one; }
+    void       pop_back() { --m_count; }
+    size_t     size() const { return m_count; }
+    bool       empty() const { return !m_count; }
+    Dot&       operator[](size_t i) { return m_at[i]; }
+    const Dot& operator[](size_t i) const { return m_at[i]; }
+    Dot&       front() { return m_at[0]; }
+    Dot&       back() { return m_at[m_count - 1]; }
+
+private:
+    Few(const Few&) = delete;
+    Few& operator=(const Few&) = delete;
+
+    enum { kOwn = 8 };
+    Dot              m_own[kOwn];
+    std::vector<Dot> m_more;
+    Dot*             m_at;
+    size_t           m_count = 0;
+};
+
 // Round with the clock, as the painter wants it: the back of a quad is not drawn.
 void put(Patch& patch, const Brush& brush)
 {
@@ -218,15 +243,15 @@ void firstOf(std::vector<Dot>& points, double share, double wide)
         points.clear();
 }
 
-void line(const std::vector<Dot>& given, const LineLook& look, const Brush& brush)
+void line(const Dot* given, size_t many, const LineLook& look, const Brush& brush)
 {
     // Worked out where a unit is as wide as high; points that lie on each other say nothing.
-    std::vector<Dot> at;
-    for (const Dot& one : given)
+    Few at(many);
+    for (size_t i = 0; i < many; ++i)
     {
         Dot here;
-        here.x = one.x * look.wide;
-        here.y = one.y;
+        here.x = given[i].x * look.wide;
+        here.y = given[i].y;
         if (at.empty() || std::hypot(here.x - at.back().x, here.y - at.back().y) > 1.0e-4)
             at.push_back(here);
     }
@@ -279,8 +304,8 @@ void line(const std::vector<Dot>& given, const LineLook& look, const Brush& brus
     const double half = 0.5 * std::max(0.0, look.thickness - look.pixel), soft = look.pixel;
     const size_t count = at.size();
     // At each point the way across the line, longer at a corner so that both sides stay parallel.
-    std::vector<Dot> across(count);
-    const auto       side = [&](size_t a, size_t b) {
+    Few across(count);
+    const auto side = [&](size_t a, size_t b) {
         const Dot    way = { at[b].x - at[a].x, at[b].y - at[a].y };
         const double size = std::max(1.0e-6, length(way));
         return Dot{ -way.y / size, way.x / size };
@@ -293,13 +318,13 @@ void line(const std::vector<Dot>& given, const LineLook& look, const Brush& brus
         const double size = length(both);
         if (size < 1.0e-3)
         {
-            across[i] = a;
+            across.push_back(a);
             continue;
         }
         both.x /= size;
         both.y /= size;
         const double reach = std::min(2.5, 1.0 / std::max(0.05, both.x * a.x + both.y * a.y));
-        across[i] = Dot{ both.x * reach, both.y * reach };
+        across.push_back(Dot{ both.x * reach, both.y * reach });
     }
     const double away[4] = { half + soft, half, -half, -half - soft }, seen[4] = { 0.0, full, full, 0.0 };
     const auto   beside = [&](size_t i, int k) { return Dot{ at[i].x + across[i].x * away[k], at[i].y + across[i].y * away[k] }; };

@@ -38,6 +38,30 @@ inline void showPiece(meme::Quad& quad, float left, float top, float right, floa
 inline void keepColours(meme::Quad& quad) { quad.state20[5] = kColours; }
 inline bool keepsColours(const meme::Quad& quad) { return quad.state20[5] == kColours; }
 
+// A quad that lies within its clip as a whole is drawn without it for once: to cut it costs more than all the rest. The painter moves it half a unit first.
+class Uncut
+{
+public:
+    explicit Uncut(meme::Quad& quad) : m_quad(quad), m_clip(quad.clip)
+    {
+        if (!m_clip || quad.texture2)                        // a mask lies over the clip
+            return;
+        const float left = m_clip->x + 0.5f, top = m_clip->y + 0.5f, right = left + m_clip->width, foot = top + m_clip->height;
+        for (const meme::QuadCorner& corner : quad.corners)
+            if (!(corner.x >= left && corner.x <= right && corner.y >= top && corner.y <= foot))
+                return;
+        quad.clip = nullptr;
+    }
+    ~Uncut() { m_quad.clip = m_clip; }
+
+private:
+    Uncut(const Uncut&) = delete;
+    Uncut& operator=(const Uncut&) = delete;
+
+    meme::Quad&             m_quad;
+    const meme::Rect* const m_clip;
+};
+
 } // namespace extended
 } // namespace hud
 } // namespace hfe

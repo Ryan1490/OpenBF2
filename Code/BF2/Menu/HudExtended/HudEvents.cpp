@@ -1,6 +1,8 @@
 // [CHOSEN, not recovered] See HudEvents.h. Who raises them: HudValues.cpp, from what the HUD knows of the player anyway.
 #include "HudEvents.h"
 
+#include <algorithm>
+
 namespace dice {
 namespace hfe {
 namespace hud {
@@ -8,12 +10,7 @@ namespace extended {
 
 namespace {
 
-std::string lowered(std::string text)
-{
-    for (char& one : text)
-        one = one >= 'A' && one <= 'Z' ? static_cast<char>(one + 32) : one;
-    return text;
-}
+char small(char letter) { return letter >= 'A' && letter <= 'Z' ? static_cast<char>(letter + 32) : letter; }
 
 struct Known
 {
@@ -76,11 +73,11 @@ Events::Events()
     }
 }
 
+// Asked for in each picture: nothing is copied for it.
 Event* Events::find(const std::string& name)
 {
-    const std::string low = lowered(name);
     for (const std::unique_ptr<Event>& one : m_all)
-        if (lowered(one->name) == low)
+        if (one->name.size() == name.size() && std::equal(name.begin(), name.end(), one->name.begin(), [](char a, char b) { return small(a) == small(b); }))
             return one.get();
     return nullptr;
 }
