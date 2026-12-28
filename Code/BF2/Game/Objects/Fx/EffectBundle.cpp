@@ -2,6 +2,7 @@
 // Runtime recovered from complete client PE 0x641360..0x643632 and symbolized ELF
 
 #include "EffectBundle.h"
+#include "../../Effects/EffectEngine.h"        // [CHOSEN, not recovered] docs/effects.md
 #include "../Base/Wreck.h"
 #include "EffectMotionArithmetic.h"
 #include "../../../Platform/X87Compat.h"
@@ -212,6 +213,8 @@ IObject* EffectBundleTemplate::createObject() const
 {
     if (isDedicated())
         return 0;
+    if (IObjectTemplate* const other = effects::insteadOf(*this))      // [CHOSEN, not recovered] docs/effects.md
+        return other->createObject();
     if ((getFlags() & 0x20) == 0)
         preCacheGeoms();
     return new EffectBundle(this);

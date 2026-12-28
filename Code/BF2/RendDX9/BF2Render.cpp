@@ -47,6 +47,7 @@
 #include "../Geom/WeatherManager.h"          // the typed storm calls (update, render, reset)
 #include "../Geom/Rain/RainManager.h"         // the typed rain calls (update, render, reset)
 #include "../Geom/Weather/WeatherFx.h"        // [CHOSEN, not recovered] docs/weather.md
+#include "../Geom/ParticleSystem/CardParticles.h" // [CHOSEN, not recovered] docs/effects.md
 #include "SceneDepth.h"                       // [CHOSEN, not recovered] docs/contact-shadows.md, docs/sun-rays.md
 #include "Ra/ShaderPreparation.h"             // [CHOSEN, not recovered] docs/loading.md
 #include "../Geom/SunShadows.h"               // [CHOSEN, not recovered] docs/sun-shadows.md
@@ -2927,6 +2928,8 @@ bool Renderer::renderFrame(double time, float deltaTime)
             secondview::drawScreens();                       // [CHOSEN, not recovered]
             visions::drawHeat();                             // [CHOSEN, not recovered]
             measure::step(measure::StepEffects);
+            if (sw(1695))
+                geom::cardparticles::draw(geom::cardparticles::Solid);      // [CHOSEN, not recovered] docs/effects.md
 
             if (sw(1693) && isCameraUnderWater())
             {
@@ -2949,6 +2952,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (sw(1695) && geom::g_ParticleSystemManager)
             {
                 geom::asParticleSystemManager(geom::g_ParticleSystemManager)->onPathDraw(false, true);
+                geom::cardparticles::draw(geom::cardparticles::Bright);     // [CHOSEN, not recovered]
             }
             renderQueueFlush(0x28, -1);                      // RSMTWater
             if (sw(1693))

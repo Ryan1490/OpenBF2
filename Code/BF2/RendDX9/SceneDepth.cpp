@@ -91,6 +91,8 @@ bool read(Frame& frame)
 
 } // anonymous namespace
 
+bool readNow(Frame& frame) { return read(frame); }
+
 bool make(Picture& picture, unsigned int width, unsigned int height, DWORD usage, D3DFORMAT format)
 {
     return SUCCEEDED(device()->CreateTexture(width, height, 1, usage, format, D3DPOOL_DEFAULT, &picture.texture, 0))

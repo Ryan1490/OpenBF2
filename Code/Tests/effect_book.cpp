@@ -1,0 +1,152 @@
+// [CHOSEN, not recovered] docs/effects.md: the list of lines that an effect may have. Without the engine:
+//   cl /EHsc /std:c++14 effect_book.cpp ..\BF2\Game\Effects\EffectBook.cpp ..\BF2\Game\Effects\EffectStore.cpp
+// With a file as argument it reads lines "class name words..." from it, one each, and says which the list does not know or does not take.
+#include "../BF2/Game/Effects/EffectBook.h"
+#include "../BF2/Game/Effects/EffectStore.h"
+
+#include <cstdio>
+#include <fstream>
+#include <map>
+#include <set>
+#include <sstream>
+
+using namespace dice::hfe::effects;
+
+namespace {
+
+int g_failures = 0;
+
+void check(bool good, const std::string& what)
+{
+    if (good) return;
+    ++g_failures;
+    std::printf("FAIL %s\n", what.c_str());
+}
+
+std::vector<std::string> words(const std::string& text)
+{
+    std::vector<std::string> out;
+    std::istringstream in(text);
+    for (std::string word; in >> word; ) out.push_back(word);
+    return out;
+}
+
+void takes(const char* name, const char* text, bool good)
+{
+    const Line* const one = line(name);
+    check(one != 0, std::string("there is no ") + name);
+    std::string complaint;
+    if (one) check(fits(*one, words(text), complaint) == good, std::string(name) + " " + text + ": " + (good ? complaint : "should not be taken"));
+}
+
+void stores()
+{
+    using dice::hfe::EffectLines;
+    Store store;
+    std::string complaint;
+    const unsigned first = store.version();
+    check(store.lines("em_a") == 0, "nothing said yet");
+    check(store.say("em_A", Sprite, "fx.burst", words("0 300"), complaint) && store.say("em_a", Sprite, "FX.Burst", words("0.2 50"), complaint), "two bursts: " + complaint);
+    check(store.say("em_a", Sprite, "fx.shape", words("cone 34 0.8"), complaint), "shape: " + complaint);
+    check(store.say("em_a", Sprite, "fx.curve", words("size 0/0.2 0.5/1"), complaint) && store.say("em_a", Sprite, "fx.curve", words("size 0/1 1/2"), complaint), "a curve takes the place of the last");
+    check(store.say("em_a", Sprite, "fx.curve", words("opacity 0/1 1/0"), complaint), "a curve of another thing: " + complaint);
+    check(store.say("em_a", Sprite, "fx.on", words("hit e_puff 0.25"), complaint) && store.say("em_a", Sprite, "fx.on", words("death e_ash"), complaint), "what follows");
+    const EffectLines* const all = store.lines("EM_a");
+    check(all && all->bursts == 2 && all->burst[1].many == 50 && all->shape == EffectLines::Cone && all->size == 34.0f && all->width == 0.8f, "as said");
+    check(all && all->sizePoints == 2 && all->sizeCurve[1].value == 2.0f && all->opacityPoints == 2, "curves");
+    check(all && all->chains == 2 && std::string(all->chain[0].effect) == "e_puff" && all->chain[0].when == EffectLines::Hit && all->chain[1].when == EffectLines::Death, "chains");
+    check(all && dice::hfe::effectCurve(all->sizeCurve, 2, 0.5f) == 1.5f && dice::hfe::effectCurve(all->opacityCurve, 2, 2.0f) == 0.0f, "between two points");
+    check(store.script("em_a") == "ObjectTemplate.fx.burst 0 300\nObjectTemplate.fx.burst 0.2 50\nObjectTemplate.fx.shape cone 34 0.8\nObjectTemplate.fx.curve size 0/1 1/2\n"
+                                  "ObjectTemplate.fx.curve opacity 0/1 1/0\nObjectTemplate.fx.on hit e_puff 0.25\nObjectTemplate.fx.on death e_ash\n", "its lines: " + store.script("em_a"));
+    check(!store.say("em_a", Trail, "fx.burst", words("0 3"), complaint) && !store.say("em_a", Sprite, "fx.brust", words("0 3"), complaint) && complaint.find("fx.burst") != std::string::npos, "complaints: " + complaint);
+    check(!store.say("em_a", Sprite, "fx.curve", words("size 0.5/1 0.2/1"), complaint) && !store.say("em_a", Sprite, "gravity", words("1"), complaint), "backwards; and not one of ours");
+    const unsigned before = store.version();
+    store.forget("em_a");
+    check(store.lines("em_a") == 0 && store.version() != before && store.version() != first, "forgotten");
+    store.forget("em_a");
+    check(store.say("em_a", Sprite, "fx.burst", words("0 300"), complaint) && store.lines("em_a")->bursts == 1, "read once more, once");
+
+    check(store.replace("e_old", "e_new", complaint) && store.insteadOf("E_OLD") && *store.insteadOf("e_old") == "e_new" && !store.insteadOf("e_new"), "replaced");
+    check(store.replace("e_new", "e_newer", complaint) && *store.insteadOf("e_old") == "e_newer", "and again");
+    check(!store.replace("e_newer", "e_old", complaint), "round in a circle");
+    check(store.replace("e_old", "e_old", complaint) && !store.insteadOf("e_old"), "itself again");
+}
+
+} // anonymous namespace
+
+int main(int count, char** given)
+{
+    std::set<std::string> groups;
+    for (const Line& one : lines())
+    {
+        groups.insert(one.group);
+        check(one.of != 0 && (!one.about.empty() || one.group == "file") && !one.arguments.empty(), one.name + ": what it is about");
+        for (const Line& other : lines())
+            check(&one == &other || one.name != other.name || (one.of & other.of) == 0, one.name + ": twice for one kind");
+        std::string complaint;
+        if (!one.first.empty() && one.arguments.size() == 1)
+            check(fits(one, std::vector<std::string>(1, one.first), complaint), one.name + ": its own first value: " + complaint);
+        check(!one.ours || one.name.compare(0, 3, "fx.") == 0, one.name + ": ours without fx.");
+    }
+    check(groups.size() == 8, "groups");
+
+    takes("timeToLive", "1.5", true);
+    takes("timeToLive", "1.5s", false);
+    takes("emitterType", "radialdirection", true);
+    takes("emitterType", "Cone", false);
+    takes("sizeGraph", "0/0/0/1", true);
+    takes("sizeGraph", "0/0/1", false);
+    takes("emitRangeX", "CRD_UNIFORM/0.2/0.5/1", true);
+    takes("fx.burst", "0 300", true);
+    takes("fx.burst", "0", false);
+    takes("fx.burst", "0 300 5", false);
+    takes("fx.burst", "0 3.5", false);
+    takes("fx.burst", "0 9000", false);
+    takes("fx.shape", "cone 34 0.8", true);
+    takes("fx.shape", "ring", true);
+    takes("fx.shape", "ball 3", false);
+    takes("fx.curve", "size 0/0.2 0.3/1", true);
+    takes("fx.curve", "opacity 0/0 0.1/1 0.6/0.8 1/0", true);
+    takes("fx.curve", "size 0/0.2 0.3", false);
+    takes("fx.curve", "size", false);
+    takes("fx.curve", "colour 0/1", false);
+    takes("fx.on", "hit e_small_dust 0.25 12", true);
+    takes("fx.on", "hit", false);
+    takes("fx.temperature", "2800 900", true);
+    takes("fx.temperature", "20 900", false);
+
+    check(line("FX.BURST") != 0, "any case of its letters");
+    check(line("numPlanes", Trail) != 0 && line("numPlanes", Sprite) == 0, "a line of a trail is none of a sprite");
+    check(nearest("fx.burts") == "fx.burst", "nearest of fx.burts: " + nearest("fx.burts"));
+    check(nearest("emitFrequancy") == "emitFrequency", "nearest of emitFrequancy");
+    check(nearest("somethingelse").empty(), "nearest of something else: " + nearest("somethingelse"));
+    check(kindOf("SpriteParticleSystem") == Sprite && kindOf("Soldier") == 0, "kinds");
+    check(line("fx.burst")->adds && !line("fx.perMetre")->adds, "which add");
+    check(line("fx.burst")->form() == "fx.burst seconds many", line("fx.burst")->form());
+
+    stores();
+
+    if (count > 1)
+    {
+        std::ifstream file(given[1]);
+        std::map<std::string, int> wrong;
+        int all = 0;
+        for (std::string text; std::getline(file, text); )
+        {
+            std::vector<std::string> said = words(text);
+            const unsigned of = said.empty() ? 0u : kindOf(said[0]);
+            if (!of || said.size() < 2) continue;
+            ++all;
+            const std::string name = said[1];
+            const Line* const one = line(name, of);
+            std::string complaint;
+            said.erase(said.begin(), said.begin() + 2);
+            if (!one) ++wrong[given[0] ? "not known: " + name : name];
+            else if (!fits(*one, said, complaint)) ++wrong[name + ": " + complaint];
+        }
+        std::printf("%d lines read\n", all);
+        for (const auto& one : wrong) std::printf("%6d  %s\n", one.second, one.first.c_str());
+    }
+    std::printf("%u lines in the list, %d failures\n", static_cast<unsigned>(lines().size()), g_failures);
+    return g_failures ? 1 : 0;
+}

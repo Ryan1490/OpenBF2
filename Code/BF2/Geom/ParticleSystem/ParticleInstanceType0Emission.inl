@@ -223,6 +223,8 @@ float* psmType0NewParticle(void* self)
     case 1:case 2:psmEmissionCylinder(direction,descriptor,self,particle);break;
     case 3:psmEmissionBox(direction,descriptor,self,particle);break;
     }
+    const EffectLines* const lines=psmLinesOf(descriptor);                                   // [CHOSEN, not recovered] docs/effects.md
+    if(lines)psmShape(*lines,descriptor,particle+18,direction);
     const float randomX=static_cast<float>(psmEmissionSymmetric());
     const float randomY=static_cast<float>(psmEmissionSymmetric());
     const float randomZ=static_cast<float>(psmEmissionSymmetric());
@@ -270,6 +272,12 @@ float* psmType0NewParticle(void* self)
     float** const list=psmInstanceA<float**>(self,0x24);
     list[psmInstanceA<unsigned int>(self,0x28)++]=particle;
     list[psmInstanceA<unsigned int>(self,0x28)]=nullptr;
+    if(lines&&!psmDescriptor0<unsigned char>(descriptor,0x21D))                              // [CHOSEN, not recovered] docs/effects.md
+    {
+        static const float up[3]={0,1,0};
+        psmPlaceAboutEye(*lines,particle);
+        if(lines->chains)psmFollow(descriptor,EffectLines::Birth,particle+18,up);
+    }
     return particle;
 }
 
@@ -277,12 +285,10 @@ float* psmType0NewParticle(void* self)
 void psmType0Emit(void* self,float /*dt*/)
 {
     if(!psmInstanceA<unsigned char>(self,0x14C))return;
-    const unsigned int frame=static_cast<dx9rend::IRenderer*>(dx9rend::g_rendererBase)->getFrameOrdinal();
-    if(psmInstanceA<unsigned int>(self,0x124)+60u<frame)
-    {
-        psmInstanceA<unsigned char>(self,0x129)=psmInstanceA<unsigned char>(self,0x128);
-        psmInstanceA<unsigned char>(self,0x128)=0;return;
-    }
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "The trail of what comes from behind": ParticleSight.inl. The original: seen + 60 < number of the picture.
+    if (psmOutOfSight(psmInstanceA<unsigned int>(self,0x124),psmInstanceA<unsigned char>(self,0x128),psmInstanceA<unsigned char>(self,0x129),
+        psmInstanceA<Vec3>(self,0xB4),psmInstanceA<Vec3>(self,0xC0),psmInstanceA<IParticleSystemTemplate*>(self,0x2C)->getIsLocalSystem()))
+        return;
     void* const descriptor=psmInstanceA<void*>(self,0x2C);
     const float lower=psmDescriptor0<float>(descriptor,0xC4);
     if(psmInstanceA<float>(self,0x134)<lower)psmInstanceA<float>(self,0x134)=lower;
@@ -298,6 +304,15 @@ void psmType0Emit(void* self,float /*dt*/)
             frequency*=manager->m_tierThresholds[psmDescriptor0<int>(descriptor,0x60)];
     }
     if(!(frequency>psmDescriptor0<float>(descriptor,0x14)))frequency=psmDescriptor0<float>(descriptor,0x14);
+    if(const EffectLines* const lines=psmLinesOf(descriptor))                                // [CHOSEN, not recovered] docs/effects.md
+    {
+        if(lines->perMetre>0)
+        {
+            frequency=psmWayFrequency(*lines,self);
+            if(!(frequency>0.001)){frequency=0.001;psmInstanceA<float>(self,0xF0)=psmInstanceA<float>(self,0xE8);}
+        }
+        psmBursts(*lines,self);
+    }
     const float interval=static_cast<float>(1.0/frequency);
     if(psmInstanceA<unsigned char>(self,0x224))
     {psmInstanceA<Vec3>(self,0xC0)=psmInstanceA<Vec3>(self,0xB4);psmInstanceA<unsigned char>(self,0x224)=0;}
@@ -310,6 +325,7 @@ void psmType0Emit(void* self,float /*dt*/)
                 static_cast<double>(psmInstanceA<float>(self,0x138)),
                 static_cast<int>(psmInstanceA<unsigned int>(self,0x28))), 0);
     }
+    const float longest=psmLongestLife(psmInstanceA<IParticleSystemTemplate*>(self,0x2C));      // [CHOSEN, not recovered] ParticleSight.inl
     while(static_cast<double>(interval)+psmInstanceA<float>(self,0xF0)<=psmInstanceA<float>(self,0xE8))
     {
         if(psmInstanceA<float>(self,0xE0)!=0)
@@ -325,7 +341,8 @@ void psmType0Emit(void* self,float /*dt*/)
             }
         }
         psmInstanceA<float>(self,0xF0)=interval+psmInstanceA<float>(self,0xF0);
-        if(psmInstanceA<unsigned char>(self,0x128)&&psmInstanceA<unsigned int>(self,0x28)<psmInstanceA<unsigned int>(self,0x220))
+        if(psmInstanceA<unsigned char>(self,0x128)&&psmInstanceA<unsigned int>(self,0x28)<psmInstanceA<unsigned int>(self,0x220)
+            &&psmInstanceA<float>(self,0xE8)-psmInstanceA<float>(self,0xF0)<longest)
         {
             float fraction=0;
             if(psmInstanceA<float>(self,0xE8)>psmInstanceA<float>(self,0xEC))
@@ -338,7 +355,7 @@ void psmType0Emit(void* self,float /*dt*/)
             const double yScaled=(static_cast<double>(to.y)-from.y)*fraction;
             const float zScaled=zDifference*fraction;
             psmInstanceA<Vec3>(self,0xA4)={xScaled+from.x,static_cast<float>(yScaled+from.y),zScaled+from.z};
-            float* const particle=psmType0NewParticle(self);
+            float* const particle=psmCounted(psmType0NewParticle(self));
             if(particle)
             {
                 particle[24]+=psmInstanceA<float>(self,0x18);

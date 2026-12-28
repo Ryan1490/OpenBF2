@@ -68,7 +68,10 @@ static void psmWriteParticleVerticesFast(unsigned char* renderer, unsigned char*
         }
     }
     const __m128 first = _mm_loadu_ps(&psmDrawField<float>(particle, 0x18));
-    const __m128 second = _mm_mul_ps(_mm_move_ss(_mm_loadu_ps(&psmDrawField<float>(particle, 0x24)), _mm_set_ss(index)), _mm_set_ps(1.0f, clear, 1.0f, 1.0f));
+    float larger = 0.0f, covers = 1.0f;
+    psmLookOf(psmDrawField<unsigned short>(particle, 4), psmDrawField<float>(particle, 0x24), larger, covers);
+    const __m128 second = _mm_mul_ps(_mm_add_ps(_mm_move_ss(_mm_loadu_ps(&psmDrawField<float>(particle, 0x24)), _mm_set_ss(index)), _mm_set_ps(0.0f, 0.0f, larger, 0.0f)),
+                                     _mm_set_ps(1.0f, clear * covers, 1.0f, 1.0f));
     const float left = -1.0f - psmDrawField<float>(particle, 0x34), right = 1.0f - psmDrawField<float>(particle, 0x34);
     const float top = 1.0f - psmDrawField<float>(particle, 0x38), bottom = -1.0f - psmDrawField<float>(particle, 0x38);
     const __m128 above = _mm_movelh_ps(_mm_setzero_ps(), _mm_unpacklo_ps(_mm_set_ss(size), packed));
@@ -123,7 +126,9 @@ static PsmGridBox psmParticleBox(unsigned char* renderer, unsigned char* particl
     const float* const graph = parameters + 24;
     float part = ((graph[0] * t + graph[1]) * t + graph[2]) * t + graph[3];
     if (!(part < 1.0f)) part = 1.0f;
-    const float size = std::fabs(part * parameters[3] + psmDrawField<float>(particle, 0x28)) * 1.001f;
+    float larger = 0.0f, covers = 1.0f;
+    psmLookOf(psmDrawField<unsigned short>(particle, 4), t, larger, covers);
+    const float size = std::fabs(part * parameters[3] + psmDrawField<float>(particle, 0x28) + larger) * 1.001f;
     const float halfX = size * (1.0f + std::fabs(psmDrawField<float>(particle, 0x34)));
     const float halfY = size * (1.0f + std::fabs(psmDrawField<float>(particle, 0x38)));
     const float scaleX = 0.5f * PsmGridAcross / w, scaleY = 0.5f * PsmGridDown / w;
@@ -145,7 +150,8 @@ static PsmGridBox psmParticleBox(unsigned char* renderer, unsigned char* particl
 
 struct PsmTextureGroup
 {
-    void* texture;
+    void* texture;                                      // or `own`
+    const PsmOwnLook* own;                              // drawn by openbf2_particles.fx; 0: by the shader of the game
     int first, last;                                    // places in the segment, linked by psmNext
     unsigned int count;
     unsigned int squares[PsmGridDown];
@@ -162,7 +168,8 @@ static void psmGroupByTexture(unsigned char* renderer, unsigned char** farthest,
     {
         if (i + 4 < count) psmParticleSoon(farthest[-static_cast<int>(i) - 4]);
         unsigned char* const particle = *(farthest - i);
-        void* const texture = psmRecordPointer<void*>(particle, 0);
+        const PsmOwnLook* const own = g_psmOwn[psmDrawField<unsigned short>(particle, 4) & 0x7FFu];
+        void* const texture = own ? const_cast<PsmOwnLook*>(own) : psmRecordPointer<void*>(particle, 0);
         const PsmGridBox box = psmParticleBox(renderer, particle,
             reinterpret_cast<const float*>(parameters + 112u * mapping[psmDrawField<unsigned short>(particle, 4)]));
         const unsigned int row = box.right < box.left ? 0u : (0xFFFFFFFFu >> (31 - (box.right - box.left))) << box.left;
@@ -180,6 +187,7 @@ static void psmGroupByTexture(unsigned char* renderer, unsigned char** farthest,
             groups.push_back(PsmTextureGroup());
             place = &groups.back();
             place->texture = texture;
+            place->own = own;
             place->first = static_cast<int>(i);
         }
         else
@@ -203,21 +211,15 @@ static bool psmDrawSortedParticlesFast(unsigned char* renderer)
     void* const effect = psmSpriteField<void*>(renderer, 0x1DD0);
     void* const buffer = psmSpriteField<void*>(renderer, 0x1DCC);
     void* texture = 0;
-    bool begun = false;
+    bool begun = false, viewed = false;
+    enum { Nothing, Theirs, Ours } open = Nothing;      // whose effect has begun
     for (unsigned int done = 0; done < count;)
     {
         const unsigned int end = psmBatchSortedParticles(renderer, done, count);
         psmGroupByTexture(renderer, farthest - done, end - done, groups, next);
-        if (!begun)
-        {
-            texture = groups[0].texture;
-            psmSortedParticleTexture(renderer, texture);
-            psmParticleTechnique(renderer, false);
-            dx9rend::effectBegin(effect);
-            dx9rend::effectBeginPass(effect, 0);
-        }
         unsigned char* output = psmLockParticleVertices(renderer, (end - done) * 6, !begun);
         begun = true;
+        bool templates = false;                         // ours has the ten templates of this batch
         if (!output) { psmParticleDrawDebug(668, "Failed to lock"); return false; }
         for (const PsmTextureGroup& group : groups)
             for (int i = group.first; i >= 0; i = next[i], output += 6 * 64)
@@ -228,11 +230,55 @@ static bool psmDrawSortedParticlesFast(unsigned char* renderer)
         dx9rend::vertexBufferUnlock(buffer);
         for (const PsmTextureGroup& group : groups)
         {
-            if (group.texture != texture)
+            const bool ours = group.own && psmOwnReady();
+            void* const colour = group.own ? static_cast<void*>(group.own->colour) : group.texture;
+            if (open != (ours ? Ours : Theirs))
             {
-                texture = group.texture;
+                if (open != Nothing) dx9rend::effectEnd(open == Ours ? static_cast<void*>(g_psmOwnEffect) : effect);
+                if (open == Ours) dx9rend::stateManagerPop();
+                if (ours)
+                {
+                    if (!viewed)
+                    {
+                        bool soft = false;
+                        for (const PsmOwnLook* one : g_psmOwn) soft = soft || (one && one->soft > 0.0f);
+                        psmOwnView(soft);
+                        viewed = true;
+                    }
+                    dx9rend::stateManagerPush();
+                }
+                else
+                {
+                    texture = colour;
+                    psmSortedParticleTexture(renderer, texture);
+                    psmParticleTechnique(renderer, false);
+                    dx9rend::effectBegin(effect);
+                    dx9rend::effectBeginPass(effect, 0);
+                }
+            }
+            if (ours)
+            {
+                if (!templates)
+                    psmOwnRaw()->SetVectorArray("PictureTemplate", reinterpret_cast<const D3DXVECTOR4*>(psmSpriteField<unsigned char*>(renderer, 0x1DC8)), 70);
+                if (open != Ours || group.own != texture)
+                {
+                    if (open == Ours) dx9rend::effectEnd(g_psmOwnEffect);
+                    psmOwnLook(*group.own);
+                    dx9rend::effectSetTechniqueByName(g_psmOwnEffect, std::string(group.own->relief[0] && group.own->relief[1] ? "PictureRelief" : "PicturePlain"));
+                    dx9rend::effectBegin(g_psmOwnEffect);
+                    dx9rend::effectBeginPass(g_psmOwnEffect, 0);
+                    texture = const_cast<PsmOwnLook*>(group.own);
+                }
+                else if (!templates)
+                    psmOwnRaw()->CommitChanges();
+                templates = true;
+            }
+            else if (colour != texture)
+            {
+                texture = colour;
                 psmSortedParticleTexture(renderer, texture);
             }
+            open = ours ? Ours : Theirs;
             psmCountParticleDraw(0);
             psmSubmitParticleVertices(renderer, group.count * 6);
         }
@@ -241,7 +287,13 @@ static bool psmDrawSortedParticlesFast(unsigned char* renderer)
     psmSpriteField<unsigned int>(renderer, 0x1C2C) += count;
     remaining = 0;
     psmSpriteField<int>(renderer, 4) = startIndex - static_cast<int>(count);
-    dx9rend::effectEnd(effect);
+    if (open == Theirs) dx9rend::effectEnd(effect);
+    if (open == Ours)
+    {
+        dx9rend::effectEnd(g_psmOwnEffect);
+        dx9rend::stateManagerPop();
+    }
+    if (viewed) psmOwnDone();
     return true;
 }
 

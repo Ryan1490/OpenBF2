@@ -6,6 +6,7 @@
 #include "../../../Core/Ids.h"
 #include "../../../Core/StringUtil.h"              // compareIgnoreCase - the name-table parsers
 #include "../../../Geom/ParticleSystem/ParticleSystemManager.h"
+#include "../../Effects/EffectEngine.h"            // [CHOSEN, not recovered] docs/effects.md
 #include "../IObject.h"                            // createObject's (always null) product type
 #if !DEDICATED
 #include "../../../Geom/GeometryTemplateManager.h"
@@ -956,6 +957,7 @@ bool SpriteParticleSystemTemplate::makeScript(io::IStream* stream)
         out << "ObjectTemplate.windAgingFactor " << static_cast<geom::IParticleSystemTemplateType0*>(m_impl)->getWindAgingFactor() << std::endl;
         out << "ObjectTemplate.windSpeedAgeDistance " << static_cast<geom::IParticleSystemTemplateType0*>(m_impl)->getWindSpeedAgeDistance() << std::endl;
     }
+    out << effects::script(getName());                                 // [CHOSEN, not recovered] docs/effects.md
     const std::string text = out.str();
     return stream->write(text.c_str(), static_cast<unsigned int>(text.size())) == text.size();
 }

@@ -18,6 +18,8 @@
 #endif
 #include "ParticleSystemManager.h"
 #include "ParticleSwitches.h"                       // openbf2.effects.room, particleFast
+#include "CardParticles.h"                          // [CHOSEN, not recovered]
+#include "GroundColour.h"
 #include "../../Math/PortableX87.h"
 #include "../XpLightManager.h"
 #include "../StaticMesh.h"
@@ -28,6 +30,9 @@
 #include "../../GeomMisc/DebugTextWriter.h"
 #include "../../GeomMisc/DebugRenderer.h"
 #include "../../Core/StringUtil.h"
+#include "../../Core/EventManager.h"
+#include "../../Game/IEventListener.h"             // EventCategory
+#include "../../RendMisc/EffectLines.h"            // [CHOSEN, not recovered] docs/effects.md
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../../Core/ConsoleObjects.h"
 #include "../../Core/SettingsRepostitory.h"
@@ -47,6 +52,9 @@
 
 #include "../../Game/Main/IVideoOptions.h"
 #include "../../RendDX9/RendDX9Base.h"
+#include "../../RendDX9/SceneDepth.h"              // [CHOSEN, not recovered] ParticleLook.inl
+#include "../../../RendDX9Abi/D3dx9Sdk.h"
+#include "../../../RendDX9Abi/EngineFile.h"
 #include "../LcgRandom.h"                          // lcgrandStep (PE 0x1009EF30)
 #include "../../RendDX9/TextureAtlas/TextureAtlas.h"
 #include "../../../RendDX9Abi/HfeAbi.h"
@@ -58,6 +66,7 @@
 #include "../../RendMisc/IRenderView.h"
 #include "../../RendMisc/IRenderer.h"
 
+#include <algorithm>
 #include <cstddef>
 #include <cmath>
 #include <cstdlib>
@@ -420,9 +429,13 @@ inline bool psmOwnerRootDisabled(void* owner)
 }
 
 #include "ParticleManagerRuntime.inl"
+#include "ParticleSight.inl"
+#include "ParticleLines.inl"
 #include "ParticleInstanceType0.inl"
 #include "ParticleInstanceType0Update.inl"
 #include "ParticleInstanceType0Emission.inl"
+#include "ParticleLinesBirth.inl"
+#include "ParticleCard.inl"
 #include "ParticleInstanceType4.inl"
 #include "ParticleInstanceType4Update.inl"
 #include "ParticleInstanceType4Emission.inl"
@@ -981,7 +994,8 @@ bool psmLoadAtlasFile(ParticleSystemManager* self, const std::string& filename)
 // that is in the numbers already goes out first. The indices of the trails have 16 bits: 16 * 600 points with three sides fit.
 void psmTakeRoom(ParticleSystemManager* self)
 {
-    const int room = particles::room().load(std::memory_order_relaxed);
+    const int asked = particles::room().load(std::memory_order_relaxed);
+    const int room = asked > 0 ? asked : self->m_type0PoolCount / g_psmRoomTaken >= 1000 ? 8 : 4;       // docs/retail-fixes.md, "Smoke that is missing in a fight"
     int* const pools[4] = { &self->m_type0PoolCount, &self->m_type1PoolCount, &self->m_type2PoolCount, &self->m_type4PoolCount };
     for (int* const pool : pools)
         *pool = *pool / g_psmRoomTaken * room;
@@ -1092,6 +1106,9 @@ IParticleSystemTemplate* RD9_THUNK psm_createParticleSystem(void* self RD9_THUNK
     psmDescriptor<unsigned short>(mem, 4) = id;
     ++manager->m_nextTemplateId;
     g_templatesById[id]    = system;
+    g_psmNames[id & 0x7FFu] = key;                                        // [CHOSEN, not recovered] ParticleLines.inl
+    g_psmTypes[id & 0x7FFu] = type;
+    g_psmLines[id & 0x7FFu].asked = false;
 
     ::renddx9abi::logf("createParticleSystem: built template type=%d name='%s' id=%u at 0x%08X",
                        type, rawName, static_cast<unsigned>(id), ::renddx9abi::addr(system));
@@ -1111,15 +1128,21 @@ ParticleSystemInstanceList* RD9_THUNK psm_getInstances(void* self RD9_THUNK_EDX)
 void RD9_THUNK psm_update(void* rawSelf RD9_THUNK_EDX, float dt)
 {
     ParticleSystemManager* const self = static_cast<ParticleSystemManager*>(rawSelf);
+    dt *= particles::speed().load(std::memory_order_relaxed);              // [CHOSEN, not recovered] openbf2.effects.speed
     psmRemoveActive(self, false);
     psmDrainDestroy(self);
     psmReclassify(self);
     dx9rend::IRenderView* const view = dx9rend::rendererGetRenderViewDup();
     psmPrepareClassifiedVectors(self, view);
     self->m_deltaTime = dt;
+    if (psmLinesBegin(dt)) psmPrepareLines();                              // [CHOSEN, not recovered] ParticleLines.inl, ParticleLook.inl
+    psmSightBegin(self, view, dt);                                         // [CHOSEN, not recovered] ParticleSight.inl
+    cardparticles::pass(dt);                                               // [CHOSEN, not recovered]
     const unsigned int order[10] = {7, 9, 8, 0, 1, 3, 5, 2, 4, 6};
     for (unsigned int i = 0; i < 10; ++i) psmUpdateBucket(self->m_renderBuckets[order[i]], dt);
     psmRemoveActive(self, false);
+    psmLinesEnd();                                                         // [CHOSEN, not recovered] ParticleLines.inl
+    psmSightEnd(self);                                                     // [CHOSEN, not recovered] ParticleSight.inl
 }
 
 #include "ParticleRendererDraw.inl"
@@ -1600,6 +1623,13 @@ void particleSystemManagerUnloadLevel(IParticleSystemManager* manager)
 
     g_templatesByName.clear();                                             // sub_100D6C20 + relink
     g_templatesById.clear();                                               // sub_100D5F40 walk + relink
+    for (PsmLinesOf& one : g_psmLines) one.asked = false;                  // [CHOSEN, not recovered] ParticleLines.inl
+    g_psmAnyLines = false;
+    g_psmChains.clear();
+    g_psmLinesVersion = 0xFFFFFFFFu;
+    psmForgetLooks();
+    cardparticles::forgetAll();
+    ::memset(g_psmGroundKnown, 0, sizeof(g_psmGroundKnown));
 
     // The shipped body frees the active list's storage and zeroes its three words.
     ParticleSystemInstanceList().swap(self->m_instances);
@@ -1933,6 +1963,8 @@ bool unregisterParticleSystemManagerConsoleObjects()
 {
     return mainConsoleObjects->unregisterConsoleObjects(consoleBindingList(kParticleSystemManagerConsoleTag));
 }
+
+void releaseParticleLooks() { psmReleaseLooks(); }      // [CHOSEN, not recovered] CardParticles.h
 
 } // namespace geom
 } // namespace hfe

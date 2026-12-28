@@ -305,6 +305,8 @@ set SOURCES2=^
  "%BF2%\Geom\DecalSystem\DecalRenderer.cpp"
 set SOURCES2B=^
  "%BF2%\Geom\ParticleSystem\ParticleSystemManager.cpp" ^
+ "%BF2%\Geom\ParticleSystem\CardParticles.cpp" ^
+ "%BF2%\Geom\ParticleSystem\GroundColour.cpp" ^
  "%BF2%\Geom\HemiMapManager\HemiMapManager.cpp" ^
  "%BF2%\Geom\ParticleSystem\ParticleSystemTemplate.cpp" ^
  "%BF2%\Geom\ParticleSystem\ParticleSystemTemplateType1.cpp" ^

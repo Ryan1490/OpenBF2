@@ -177,6 +177,7 @@ static unsigned int psmBatchSortedParticles(unsigned char* renderer, unsigned in
         // PE 100D4CE0 is map::operator[], including insertion on a missing ID.
         unsigned char* descriptor = reinterpret_cast<unsigned char*>(psmLookupParticleTemplate(id));
         psmParticleCopyParameters(psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112, descriptor + 0x13C);
+        psmLook(reinterpret_cast<float*>(psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112), descriptor);     // [CHOSEN, not recovered] docs/effects.md
         // [CHOSEN, not recovered] An additive one that has to be sorted with the rest (+0x78) is a light, and no snow whatever its name.
         psmPuffs[count] = psmPaint(psmSpriteLight, psmSpriteField<void*>(renderer, 0x1DD0), psmSortedTechniques,
             psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112,
@@ -215,6 +216,7 @@ static unsigned int psmBatchAdditiveParticles(unsigned char* renderer, unsigned 
             if (count >= 10) break;
             mapping[id] = static_cast<unsigned char>(count);
             psmParticleCopyParameters(psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112, descriptor + 0x13C);
+            psmLook(reinterpret_cast<float*>(psmSpriteField<unsigned char*>(renderer, 0x1DC8) + count * 112), descriptor); // [CHOSEN, not recovered] docs/effects.md
             ++count;
         }
         particles += group->count;
@@ -234,6 +236,8 @@ static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* par
     const float descriptorIndex = static_cast<float>(static_cast<signed char>(psmSpriteField<unsigned char*>(renderer, 0x1DC0)[id]));
     const Vec3& place = *reinterpret_cast<const Vec3*>(particle + 0x18);
     const float clear = additive ? weatherfx::throughMist(place) : weatherfx::smokeThroughMist(place);  // [CHOSEN, not recovered]
+    float larger = 0.0f, covers = 1.0f;                                                                    // [CHOSEN, not recovered] docs/effects.md
+    psmLookOf(id, psmDrawField<float>(particle, 0x24), larger, covers);
     const int corners[6][2] = { {-1,1}, {1,1}, {-1,-1}, {-1,-1}, {1,1}, {1,-1} };
     for (unsigned int i = 0; i < 6; ++i)
     {
@@ -241,7 +245,8 @@ static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* par
         ::memcpy(vertex, particle + 0x18, 16);
         psmDrawField<float>(vertex, 0x10) = descriptorIndex;
         ::memcpy(vertex + 0x14, particle + 0x28, 12);
-        psmDrawField<float>(vertex, 0x18) *= clear;             // [CHOSEN, not recovered]
+        psmDrawField<float>(vertex, 0x14) += larger;            // [CHOSEN, not recovered]
+        psmDrawField<float>(vertex, 0x18) *= clear * covers;    // [CHOSEN, not recovered]
         psmDrawField<float>(vertex, 0x20) = static_cast<float>(corners[i][0]) - psmDrawField<float>(particle, 0x34);
         psmDrawField<float>(vertex, 0x24) = static_cast<float>(corners[i][1]) - psmDrawField<float>(particle, 0x38);
         psmDrawField<float>(vertex, 0x28) = corners[i][1] > 0 ? psmDrawField<float>(particle, 0xC) : minimumSize;
@@ -296,6 +301,7 @@ static void psmSortedParticleTexture(unsigned char* renderer, void* texture)
     psmParticleParameter(renderer, 0x1DEC)->setValue(texture, 0);
 }
 
+#include "ParticleLook.inl"
 #include "ParticleRendererFast.inl"
 
 // Texture/state switches flush the current vertices. A batch-boundary

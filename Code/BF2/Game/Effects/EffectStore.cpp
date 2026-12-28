@@ -1,0 +1,236 @@
+// [CHOSEN, not recovered] See EffectStore.h.
+#include "EffectStore.h"
+#include "EffectBook.h"
+
+#include <algorithm>
+#include <cctype>
+
+namespace dice {
+namespace hfe {
+namespace effects {
+
+namespace {
+
+std::string lower(std::string word)
+{
+    for (std::string::iterator c = word.begin(); c != word.end(); ++c)
+        *c = static_cast<char>(std::tolower(static_cast<unsigned char>(*c)));
+    return word;
+}
+
+float value(const std::vector<std::string>& words, std::size_t i, float otherwise)
+{
+    double out = otherwise;
+    return i < words.size() && number(words[i], out) ? static_cast<float>(out) : otherwise;
+}
+
+int among(const std::string& word, const char* const* names, int count)
+{
+    const std::string wanted = lower(word);
+    for (int i = 0; i < count; ++i)
+        if (wanted == names[i])
+            return i;
+    return -1;
+}
+
+} // anonymous namespace
+
+bool Store::say(const std::string& thing, unsigned of, const std::string& name, const std::vector<std::string>& words, std::string& complaint)
+{
+    const Line* const line = effects::line(name);
+    if (!line || !line->ours)
+    {
+        const std::string meant = nearest(name);
+        complaint = "there is no such line" + (meant.empty() ? std::string() : "; perhaps " + meant);
+        return false;
+    }
+    if (!(line->of & of))
+    {
+        complaint = "not for a template of this kind";
+        return false;
+    }
+    if (!fits(*line, words, complaint))
+        return false;
+
+    Said& said = m_said[lower(thing)];
+    EffectLines& out = said.lines;
+    const std::string what = lower(line->name.substr(3));
+    if (what == "burst")
+    {
+        if (out.bursts == EffectLines::kBursts) { complaint = "no more than 8 bursts"; return false; }
+        out.burst[out.bursts].at = value(words, 0, 0.0f);
+        out.burst[out.bursts++].many = static_cast<int>(value(words, 1, 0.0f));
+    }
+    else if (what == "permetre")
+        out.perMetre = value(words, 0, 0.0f);
+    else if (what == "shape")
+    {
+        static const char* const kShapes[] = { "", "cone", "ring", "disc", "line", "camera" };
+        static const float kSize[] = { 0.0f, 30.0f, 1.0f, 1.0f, 1.0f, 20.0f };
+        out.shape = static_cast<EffectLines::Shape>(among(words[0], kShapes, 6));
+        out.size = value(words, 1, kSize[out.shape]);
+        out.width = value(words, 2, 0.0f);
+    }
+    else if (what == "turbulence")
+    {
+        out.turbulence = value(words, 0, 0.0f);
+        out.eddy = value(words, 1, 1.0f);
+    }
+    else if (what == "vortex")
+    {
+        out.vortex = value(words, 0, 0.0f);
+        out.vortexRadius = value(words, 1, 1.0f);
+    }
+    else if (what == "hugground")
+        out.hugGround = value(words, 0, 0.0f);
+    else if (what == "curve")
+    {
+        const bool size = lower(words[0]) == "size";
+        EffectPoint* const points = size ? out.sizeCurve : out.opacityCurve;
+        if (words.size() - 1 > EffectLines::kPoints) { complaint = "no more than nine points"; return false; }
+        std::vector<EffectPoint> read;
+        for (std::size_t i = 1; i < words.size(); ++i)
+        {
+            std::vector<double> pair;
+            numbers(words[i], pair);
+            const EffectPoint point = { static_cast<float>(pair[0]), static_cast<float>(pair[1]) };
+            if (point.at < 0.0f || point.at > 1.0f || point.value < 0.0f || (!read.empty() && point.at < read.back().at))
+            {
+                complaint = "time goes from 0 to 1 and forward, and nothing is below 0: " + words[i];
+                return false;
+            }
+            read.push_back(point);
+        }
+        std::copy(read.begin(), read.end(), points);
+        (size ? out.sizePoints : out.opacityPoints) = static_cast<int>(read.size());
+    }
+    else if (what == "temperature")
+    {
+        out.hot[0] = value(words, 0, 0.0f);
+        out.hot[1] = value(words, 1, 0.0f);
+    }
+    else if (what == "decor")
+        out.decor = value(words, 0, 0.0f) != 0.0f;
+    else if (what == "solid")
+        out.solid = value(words, 0, 0.0f) != 0.0f;
+    else if (what == "groundcolor")
+        out.groundColour = value(words, 0, 0.0f);
+    else if (what == "softedge")
+        out.softEdge = value(words, 0, 0.0f);
+    else if (what == "reliefmap")
+        for (int i = 0; i < 2; ++i)
+        {
+            said.names.push_back(words[i]);
+            out.relief[i] = said.names.back().c_str();
+        }
+    else if (what == "motionmap")
+    {
+        said.names.push_back(words[0]);
+        out.motionMap = said.names.back().c_str();
+        out.motion = value(words, 1, 0.05f);
+    }
+    else if (what == "count" || what == "rest" || what == "stretch" || what == "lit")
+        (what == "count" ? out.count : what == "rest" ? out.rest : what == "stretch" ? out.stretch : out.lit) = value(words, 0, 0.0f);
+    else if (what == "on")
+    {
+        static const char* const kMoments[] = { "birth", "hit", "death" };
+        if (out.chains == EffectLines::kChains) { complaint = "no more than 6 effects that follow"; return false; }
+        said.names.push_back(words[1]);
+        EffectLines::Chain& chain = out.chain[out.chains++];
+        chain.when = static_cast<EffectLines::Moment>(among(words[0], kMoments, 3));
+        chain.effect = said.names.back().c_str();
+        chain.chance = value(words, 2, 1.0f);
+        chain.many = value(words, 3, 12.0f);
+    }
+    else
+    {
+        complaint = "this line does nothing yet";
+        return false;
+    }
+    std::string text = line->name;
+    for (const std::string& word : words)
+        text += " " + word;
+    if (!line->adds)
+    {
+        const std::string head = what == "curve" ? line->name + " " + words[0] : line->name;        // one curve for each thing
+        for (std::vector<std::string>::iterator one = said.text.begin(); one != said.text.end(); )
+            one = lower(*one).compare(0, head.size() + 1, lower(head) + " ") == 0 ? said.text.erase(one) : one + 1;
+    }
+    said.text.push_back(text);
+    ++m_version;
+    return true;
+}
+
+void Store::forget(const std::string& thing)
+{
+    if (m_said.erase(lower(thing)))
+        ++m_version;
+}
+
+void Store::clear()
+{
+    m_said.clear();
+    m_instead.clear();
+    ++m_version;
+}
+
+const EffectLines* Store::lines(const std::string& thing) const
+{
+    const std::map<std::string, Said>::const_iterator one = m_said.find(lower(thing));
+    return one == m_said.end() ? 0 : &one->second.lines;
+}
+
+std::string Store::script(const std::string& thing) const
+{
+    std::string out;
+    const std::map<std::string, Said>::const_iterator one = m_said.find(lower(thing));
+    if (one != m_said.end())
+        for (const std::string& line : one->second.text)
+            out += "ObjectTemplate." + line + "\n";
+    return out;
+}
+
+bool Store::replace(const std::string& old, const std::string& with, std::string& complaint)
+{
+    const std::string from = lower(old);
+    std::string at = lower(with);
+    if (at == from)                                     // itself again
+    {
+        m_instead.erase(from);
+        ++m_version;
+        return true;
+    }
+    for (std::size_t steps = 0; steps <= m_instead.size(); ++steps)
+    {
+        const std::map<std::string, std::string>::const_iterator next = m_instead.find(at);
+        if (next == m_instead.end())
+            break;
+        at = lower(next->second);
+        if (at == from)
+        {
+            complaint = with + " is replaced by " + old + " already";
+            return false;
+        }
+    }
+    m_instead[from] = with;
+    ++m_version;
+    return true;
+}
+
+const std::string* Store::insteadOf(const std::string& effect) const
+{
+    const std::string* out = 0;
+    if (m_instead.empty())
+        return out;
+    std::map<std::string, std::string>::const_iterator one = m_instead.find(lower(effect));
+    for (std::size_t steps = 0; one != m_instead.end() && steps <= m_instead.size(); ++steps)
+    {
+        out = &one->second;
+        one = m_instead.find(lower(one->second));
+    }
+    return out;
+}
+
+} // namespace effects
+} // namespace hfe
+} // namespace dice

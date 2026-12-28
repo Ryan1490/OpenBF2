@@ -1,0 +1,27 @@
+// [CHOSEN, not recovered] docs/effects.md. The fx. lines of the effects of a mod, one effect in the place of another, and a file of effects that is read into the running match.
+#ifndef GAME_EFFECTS_EFFECTENGINE_H
+#define GAME_EFFECTS_EFFECTENGINE_H
+
+#include <string>
+
+namespace dice {
+namespace hfe {
+namespace world { class IObjectTemplate; }
+
+namespace effects {
+
+// What makes the objects of this effect: itself, or the one that openbf2.effects.replace puts in its place. 0: itself.
+world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect);
+std::string             script(const std::string& thing);           // the fx. lines of a template, for a file
+
+#if !DEDICATED
+std::string load(const std::string& file);      // openbf2.effects.load; what became of it
+void        settle(float seconds);              // once a picture: the effects that others have asked for begin, and a file that was written since is read again
+void        levelGone();
+#endif
+
+} // namespace effects
+} // namespace hfe
+} // namespace dice
+
+#endif // GAME_EFFECTS_EFFECTENGINE_H

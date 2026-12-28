@@ -1,0 +1,134 @@
+# Effects of a mod
+
+`[CHOSEN, not recovered]`. Smoke, fire, sparks, dust: the files of 2005 say how many particles there are, how fast they are and how they fade. The engine reads all of that as it always did, and
+a few more lines on the same templates. With them an effect can throw everything out at once, follow a curve, swirl, run along the ground, or begin another effect where it lands; and with
+Direct3D 12 the graphics card adds clods and sparks by the thousand and gives smoke light and shade.
+
+A mod turns them on with `openbf2.effects.lines 1` in its `openbf2.con` ([functions of a mod](mod-functions.md)). Without that line, and for every template that has none of them, everything is as in
+the original game. That game says that it does not know such a line and goes on: one set of files serves both.
+
+Everything lies in the mod: templates, textures, numbers. The engine has no effect, no texture and no name of its own.
+
+## The lines
+
+They stand on a `SpriteParticleSystem`, as `ObjectTemplate.fx...`. A line may be left out; what is out of bounds is reported in `OpenBF2.log` with its file and line, and does nothing.
+
+```
+ObjectTemplate.create SpriteParticleSystem em_shell_clods
+ObjectTemplate.textureName objects/effects/textures/clods
+ObjectTemplate.emitSpeed 18
+ObjectTemplate.gravity -9.8
+ObjectTemplate.collisionEnable 1
+ObjectTemplate.fx.shape cone 38 0.9
+ObjectTemplate.fx.burst 0 45
+ObjectTemplate.fx.on hit e_dust_small 0.3 10
+```
+
+**Where and when they are born**
+
+| Line | Default | Meaning |
+|---|---|---|
+| `fx.burst <seconds> <many>` | | So many at once at that time. Several lines add up, eight at the most. `emitFrequency 0` beside it: nothing else is born |
+| `fx.perMetre <many>` | 0 | For each metre that it moves, in place of `emitFrequency`: no gaps behind a fast vehicle |
+| `fx.shape cone <degrees> [radius]` | | In place of `emitterType`. A spray around `emitDirection`: those from farther out also fly farther out |
+| `fx.shape ring <radius> [width]` | | Around `emitDirection`, and away from its middle |
+| `fx.shape disc <radius>` | | On a disc, along `emitDirection` |
+| `fx.shape line <length>` | | On a line across it |
+| `fx.shape camera <wide> [high]` | | In a box around the eye: ash, dust in the air |
+
+**How they move**
+
+| Line | Default | Meaning |
+|---|---|---|
+| `fx.turbulence <m/s2> [metres]` | 0 | Eddies, how hard they pull and how large they are |
+| `fx.vortex <turns a second> [metres]` | 0 | They go round the upright axis of the source, slower outside of that radius |
+| `fx.hugGround <0 to 1>` | 0 | They stay low and run along the ground, up and down with it |
+
+**How they look**
+
+| Line | Default | Meaning |
+|---|---|---|
+| `fx.curve size <time/value> ...` | | In place of `sizeGraph`: up to nine points, time 0 is birth and 1 the end |
+| `fx.curve opacity <time/value> ...` | | In place of `transparencyGraph` |
+| `fx.groundColor <0 to 1>` | 0 | How much of the colour of the ground where it begins it takes on: one shell for every map. `color1` and `color2` say how bright; 0.5 is as bright as that ground |
+| `fx.temperature <from> <to>` | | Degrees above absolute zero: the colour and the light of something so hot, in place of `color1` and `color2`. A spark goes from 2700 to 1100 |
+
+**What follows**
+
+`fx.on <birth, hit, death> <effect> [chance] [many]`: another `EffectBundle` begins where one is born, touches the ground or is gone; `many` a second at the most (12). Six lines on a template. A
+clod that lands raises its own dust.
+
+All of these are the same in every renderer.
+
+## With Direct3D 12
+
+The other renderers leave these lines out. What hides somebody hides them everywhere: size, life and cover of a cloud never depend on the renderer.
+
+### On the graphics card
+
+| Line | Default | Meaning |
+|---|---|---|
+| `fx.decor 1` | 0 | It only decorates: the engine may make more of it, or less. Never for smoke that hides somebody |
+| `fx.count <times>` | 1 | So many times as many |
+| `fx.solid 1` | 0 | It hides what is behind it, like a stone: its edge is where the texture covers a third |
+| `fx.rest <seconds>` | 0 | With `collisionEnable`: so long it lies where it fell, then it goes into the ground |
+| `fx.stretch <seconds>` | 0 | As long as the way that it flies in this time: sparks, drops |
+
+A template with `fx.decor 1` that is additive or has `fx.solid 1` is moved and drawn by the graphics card. The engine makes the few that its files ask for, with everything said above; the card makes
+the others of them, a little different each. Where something follows (`fx.on hit`, `death`), it follows the few. They fall, brake, swirl and blow as the others do, and bounce off what one sees on the screen: ground, walls, vehicles, people. Beyond 60 metres it makes
+fewer. There is room for 262,144 of them, 32,768 of one template. Without Direct3D 12 there are the few, and they bounce on the ground under their source, as in 2005.
+
+### Light, movement, soft edges
+
+| Line | Default | Meaning |
+|---|---|---|
+| `fx.lit <0 to 1>` | 0 | How much of the light of the level it takes, at least; `lightAffectionFactor` counts as well |
+| `fx.reliefMap <a> <b>` | | Two textures that say how much light comes through to the eye. `a`: from the right, the left, above, and what it covers; `b`: from below, from the eye, from behind |
+| `fx.motionMap <texture> [far]` | 0.05 | How the smoke moves from one picture of its sheet to the next: red across, green down, a half is standing still; `far`: the most of it, of the width of a picture |
+| `fx.softEdge <metres>` | 0 | It thins out where it comes so near to something. No more than 0.3 without `fx.decor` |
+
+The sheets of `reliefMap` and `motionMap` have as many columns and rows as that of `textureName`. Their pictures are seen whole; of that of `textureName` the game shows the middle, seven tenths of its
+width, so that a turned one has no corners. `tools/effects/simulate.py` and `sheet.py` make all four with Blender.
+
+## One effect for another
+
+`openbf2.effects.replace <old> <new>` in `openbf2.con`: wherever the mod asks for `<old>`, on weapons, vehicles, in levels, `<new>` begins. One line changes every shell of a mod, and taking it away
+brings the old one back.
+
+## While you make one
+
+In a match of your own computer, from the console:
+
+| Command | Meaning |
+|---|---|
+| `openbf2.effects.load <file>` | Reads the `ObjectTemplate.` lines of a file that lies anywhere on this computer, and again whenever it is saved. New templates work as well |
+| `openbf2.effects.play <effect> [metres] [m/s] [seconds]` | Plays it on the ground before you, 12 metres away. With a speed it comes from behind and flies past. With seconds it begins again and again |
+| `openbf2.effects.stop` | Ends that |
+| `openbf2.effects.speed <0 to 4>` | How fast all effects go: 0.1 is slow motion, 0 stands still |
+| `openbf2.effects.live` | How many sprites there are now |
+| `openbf2.effects.card <0, 1>` | 0: as without Direct3D 12 |
+
+Saving the file is enough: the effect that plays begins anew with what the file says now.
+
+## Room
+
+The original has room for 1000 sprites, trails apart; a fight asks for more and smoke is missing. The engine has eight times that. `openbf2.effects.room <1 to 16>` changes it from the next level on, 0
+is the engine's own choice. `openbf2.effects.fast 0` draws them the way of 2005, for a comparison; the picture is the same. See also [retail fixes](retail-fixes.md), "Smoke that is missing in a fight",
+"The trail of what comes from behind" and "A fire that one turns back to".
+
+`OPENBF2_EFFECTS_TRACE=1` in the environment writes a line a second: how many there are, the most in this second, how many were refused.
+
+## Where it lives
+
+| File | What |
+|---|---|
+| `Code/BF2/Game/Effects/EffectBook` | Every line of an effect, those of 2005 as well: arguments, bounds, unit, help. It depends on nothing of the engine; an editor compiles it as it is |
+| `Code/BF2/Game/Effects/EffectStore` | What the mod says about each template |
+| `Code/BF2/Game/Effects/EffectEngine`, `EffectBench` | The console, reading again, playing |
+| `Code/BF2/RendMisc/EffectLines.h` | What of that the renderer gets, by events of category 11 |
+| `Code/BF2/Geom/ParticleSystem/ParticleLines*.inl` | Birth, movement, curves |
+| `Code/BF2/Geom/ParticleSystem/ParticleCard.inl`, `CardParticles`; `Code/Shaders/openbf2_cardparticles.*` | On the graphics card |
+| `Code/BF2/Geom/ParticleSystem/ParticleLook.inl`; `Code/Shaders/openbf2_particles.fx` | Light, movement, soft edges |
+| `Code/BF2/Platform/Gfx11/CardPrograms.h` | Programs that the card runs without drawing, for any part of the engine |
+
+The faster drawing (`ParticleRendererFast.inl`) comes from BF2CE, GPL-3.0.

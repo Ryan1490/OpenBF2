@@ -36,6 +36,9 @@ struct Frame
     float              zero, metres;        // depth in metres = metres / (value - zero)
 };
 
+// As the scene stands now. False for the screen of a camera, a map, and wherever the depth cannot be read.
+bool readNow(Frame& frame);
+
 // An effect of the engine's own whose passes cover the picture.
 class Screen
 {

@@ -1908,7 +1908,7 @@ include("${BF2_ROOT}/Menu/Modern/ModernMenu.cmake")
 # [CHOSEN, not recovered] docs/engine-shaders.md: the engine's own shaders, one archive beside BF2.exe.
 set(BF2_ENGINE_SHADER_DIR "${CMAKE_CURRENT_SOURCE_DIR}/Code/Shaders")
 file(GLOB BF2_ENGINE_SHADERS CONFIGURE_DEPENDS RELATIVE "${BF2_ENGINE_SHADER_DIR}"
-    "${BF2_ENGINE_SHADER_DIR}/*.fx" "${BF2_ENGINE_SHADER_DIR}/*.fxh" "${BF2_ENGINE_SHADER_DIR}/*.wav"
+    "${BF2_ENGINE_SHADER_DIR}/*.fx" "${BF2_ENGINE_SHADER_DIR}/*.fxh" "${BF2_ENGINE_SHADER_DIR}/*.hlsl" "${BF2_ENGINE_SHADER_DIR}/*.wav"
     "${BF2_ENGINE_SHADER_DIR}/*.ogg" "${BF2_ENGINE_SHADER_DIR}/*.dds" "${BF2_ENGINE_SHADER_DIR}/*.txt")
 list(TRANSFORM BF2_ENGINE_SHADERS PREPEND "${BF2_ENGINE_SHADER_DIR}/" OUTPUT_VARIABLE BF2_ENGINE_SHADER_FILES)
 set(BF2_ENGINE_SHADER_ARCHIVE "${BF2_CLIENT_OUTPUT_DIR}/openbf2_shaders.zip")
@@ -2085,7 +2085,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/RoadEditableRenderer.cpp Geom/RoadEditable.cpp Geom/DecalSystem/DecalManager.cpp
             Geom/DecalSystem/DecalShadowManager.cpp
             Geom/DecalSystem/DecalObject.cpp Geom/DecalSystem/DecalTemplate.cpp
-            Geom/DecalSystem/DecalRenderer.cpp Geom/ParticleSystem/ParticleSystemManager.cpp
+            Geom/DecalSystem/DecalRenderer.cpp Geom/ParticleSystem/ParticleSystemManager.cpp Geom/ParticleSystem/CardParticles.cpp Geom/ParticleSystem/GroundColour.cpp
             Geom/HemiMapManager/HemiMapManager.cpp Geom/ParticleSystem/ParticleSystemTemplate.cpp
             Geom/ParticleSystem/ParticleSystemTemplateType1.cpp
             Geom/ParticleSystem/MeshParticleMesh/MeshParticleMeshTemplate.cpp

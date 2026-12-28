@@ -191,8 +191,7 @@ static void psmPrepareTrailRenderer(unsigned char* renderer, dx9rend::IRenderVie
         if (!rendmath::frustumInside(*view->getFrustumPtr(), center, radius)) continue;
         void* owner = psmInstanceB<void*>(instance, 0x10);
         if (owner && psmOwnerRootDisabled(owner)) continue;             // IObject m_flags bit 0 (RW-266)
-        psmInstanceB<unsigned int>(instance, 0x120) =
-            static_cast<dx9rend::IRenderer*>(dx9rend::g_rendererBase)->getFrameOrdinal();
+        psmInstanceB<unsigned int>(instance, 0x120) = psmSightNow();       // [CHOSEN, not recovered] ParticleSight.inl
         instance[0x156] = 1;
         if (psmInstanceB<unsigned int>(instance, 0x28) >= 2)
         {

@@ -1,0 +1,369 @@
+// [CHOSEN, not recovered] See EffectEngine.h.
+#include "EffectEngine.h"
+
+#include "EffectBench.h"
+#include "EffectBook.h"
+#include "EffectStore.h"
+
+#include "../../Core/ConsoleObjectMacro.h"
+#include "../../Core/EventManager.h"
+#include "../../Core/Ids.h"
+#include "../../IO/Console/Console.h"
+#include "../../Core/ConsoleObject.h"
+#include "../../Math/Mat4.h"
+#include "../../Scene/Object/ObjectManager.h"
+#include "../../Scene/Object/ObjectTemplateUtil.h"
+#include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
+#include "../Functions/FunctionEngine.h"
+#include "../Functions/ModLog.h"
+#include "../IEventListener.h"
+#include "../IGameLogic.h"
+#include "../Objects/Base/BundleTemplate.h"
+#include "../Objects/IObject.h"
+#include "../Objects/IObjectTemplate.h"
+
+#include <cmath>
+#include <fstream>
+#include <memory>
+#include <set>
+#include <sstream>
+#include <vector>
+
+#include <sys/stat.h>
+
+namespace dice {
+namespace hfe {
+namespace effects {
+
+namespace {
+
+Store& store()
+{
+    static Store one;
+    return one;
+}
+
+unsigned kindOf(const world::IObjectTemplate* made)
+{
+    return made && world::objectTemplateManager ? effects::kindOf(world::objectTemplateManager->getClassNameFromTemplateClassID(made->getClassID())) : 0u;
+}
+
+#if !DEDICATED
+
+const std::size_t kMostAtOnce = 24;             // effects that begin in one picture because another one asks for them
+
+struct Asked { std::string effect; Vec3 at, up; };
+
+struct State
+{
+    std::vector<Asked> asked;
+    std::string        file;                    // that openbf2.effects.load has read
+    long long          written = 0;
+    float              looked = 0.0f;           // seconds since it was looked at
+};
+State s;
+
+class Answers final : public IEventListener
+{
+public:
+    void handleEvent(EventCategory, unsigned int id, EventNode*, void* data) override
+    {
+        if (!data)
+            return;
+        if (id == kEffectLinesEvent)
+        {
+            EffectLinesAsk& ask = *static_cast<EffectLinesAsk*>(data);
+            const bool on = functions::on(functions::EffectsLines) && ask.size == sizeof(EffectLines);
+            ask.version = store().version() * 2u + (on ? 1u : 0u);
+            ask.lines = on && ask.name ? store().lines(ask.name) : 0;
+        }
+        else if (id == kEffectChainEvent && s.asked.size() < 256)
+        {
+            const EffectChain& chain = *static_cast<const EffectChain*>(data);
+            const Asked one = { chain.effect, chain.at, chain.up };
+            s.asked.push_back(one);             // it is on its way through the sources of the effects: not now
+        }
+    }
+} s_answers;
+bool s_answering = false;
+
+long long lastWritten(const std::string& file)
+{
+    struct _stat64 about;
+    return _stat64(file.c_str(), &about) == 0 ? static_cast<long long>(about.st_mtime) * 1000 + about.st_size % 1000 : -1;
+}
+
+std::string said(const std::string& line)
+{
+    std::string answer;
+    io::mainConsole->executeLine(line + "\n", answer, false, false, false, false, true);
+    return answer;
+}
+
+std::string lower(std::string word)
+{
+    for (std::string::iterator c = word.begin(); c != word.end(); ++c)
+        if (*c >= 'A' && *c <= 'Z') *c = static_cast<char>(*c + 32);
+    return word;
+}
+
+// Everything of it that a file adds to, so that reading the file again does not have it twice.
+void forget(world::IObjectTemplate* made)
+{
+    store().forget(made->getName());
+    if (effects::kindOf(world::objectTemplateManager->getClassNameFromTemplateClassID(made->getClassID())) == Bundle)
+    {
+        world::BundleTemplate* const bundle = static_cast<world::BundleTemplate*>(made);
+        for (int left = bundle->getNoTemplates(); left > 0; --left)
+            bundle->removeTemplate(left - 1);
+    }
+}
+
+// The lines "ObjectTemplate.", and no others: a file may lie anywhere on this computer.
+bool read(const std::string& file, int& lines, int& things, std::string& complaint)
+{
+    std::ifstream in(file.c_str());
+    if (!in)
+    {
+        complaint = "there is no file " + file;
+        return false;
+    }
+    world::IObjectTemplate* const before = world::getActiveTemplate(world::CID_ObjectTemplate);
+    std::set<std::string> known;
+    bool left = false;                          // between beginRem and endRem
+    int at = 0;
+    lines = things = 0;
+    for (std::string text; std::getline(in, text); )
+    {
+        ++at;
+        std::istringstream words(text);
+        std::string head, kind, name;
+        words >> head;
+        const std::string small = lower(head);
+        if (small == "beginrem") left = true;
+        if (left) { left = small != "endrem"; continue; }
+        if (small.empty() || small == "rem") continue;
+        if (small.compare(0, 15, "objecttemplate.") != 0)
+        {
+            if (complaint.empty()) complaint = "line " + std::to_string(at) + " is left out, " + head + ": only ObjectTemplate. is read";
+            continue;
+        }
+        if (small == "objecttemplate.create" || small == "objecttemplate.activesafe")
+        {
+            words >> kind >> name;
+            world::IObjectTemplate* const made = world::objectTemplateManager->getTemplate(name);
+            if (made && known.insert(lower(name)).second)
+            {
+                forget(made);
+                ++things;
+            }
+            text = (made ? "ObjectTemplate.activeSafe " : "ObjectTemplate.create ") + kind + " " + name;
+            if (!made) { known.insert(lower(name)); ++things; }
+        }
+        std::string answer = said(text);
+        if (!name.empty())                      // it answers with the place of the template in memory
+            answer = world::objectTemplateManager->getTemplate(name) ? std::string() : "the game makes no " + kind + " " + name;
+        ++lines;
+        if (!answer.empty() && complaint.empty())
+            complaint = "line " + std::to_string(at) + ": " + answer;
+    }
+    if (before)
+        said("ObjectTemplate.activeSafe " + world::objectTemplateManager->getClassNameFromTemplateClassID(before->getClassID()) + " " + before->getName());
+    return true;
+}
+
+#endif
+
+// ObjectTemplate.fx.<line>, for the template that is being written.
+class Said : public ConsoleObjectBaseImpl
+{
+public:
+    explicit Said(const std::string& name) : m_name(name)
+    {
+        m_objectName = "ObjectTemplate";
+        m_functionName = m_name.c_str();
+        m_access = 1;
+        m_category = 0;
+        m_type = 0;
+        m_minNoArgs = 0;
+        m_maxNoArgs = 10;
+        m_returnType = "std::string";
+        m_hasReturnValue = false;
+        m_isDynamic = false;
+        m_argCount = 0;
+        for (int i = 0; i < 10; ++i)
+        {
+            m_args[i] = 0;
+            m_argTypes[i] = "std::string";
+            m_argNeedsConversion[i] = 0;
+        }
+    }
+    bool isObjectActive() const override { return world::getActiveTemplate(world::CID_ObjectTemplate) != 0; }
+    void executeObjectMethod() override
+    {
+        world::IObjectTemplate* const made = world::getActiveTemplate(world::CID_ObjectTemplate);
+        if (!made)
+            return;
+        std::vector<std::string> words;
+        std::string              complaint;
+        for (int i = 0; i < m_argCount && i < 10; ++i)
+            words.push_back(*m_args[i]);
+        if (!store().say(made->getName(), kindOf(made), m_name, words, complaint))
+            modlog::wrong("%s: ObjectTemplate.%s of %s: %s", modlog::where().c_str(), m_name.c_str(), made->getName().c_str(), complaint.c_str());
+    }
+    std::string getReturnValueAsString() const override { return std::string(); }
+    BF2_CC_COMMON_HOOKS
+
+private:
+    const std::string m_name;
+};
+
+// openbf2.effects.replace <old> <new>; openbf2.effects.load <file>; openbf2.effects.play <effect> [metres] [metres a second] [seconds until the next]; openbf2.effects.stop
+class Order : public ConsoleObjectBaseImpl
+{
+public:
+    enum What { Replace, Load, Play, Stop };
+    Order(What what, const char* name, int least, int most) : m_what(what)
+    {
+        m_objectName = "openbf2";
+        m_functionName = name;
+        m_access = 1;
+        m_category = 0;
+        m_type = 0;
+        m_minNoArgs = least;
+        m_maxNoArgs = most;
+        m_returnType = "std::string";
+        m_hasReturnValue = false;
+        m_isDynamic = false;
+        m_argCount = 0;
+        for (int i = 0; i < 10; ++i)
+        {
+            m_args[i] = 0;
+            m_argTypes[i] = "std::string";
+            m_argNeedsConversion[i] = 0;
+        }
+    }
+    bool isObjectActive() const override { return true; }
+    void executeObjectMethod() override
+    {
+        m_answer.clear();
+        if (m_what == Replace)
+        {
+            std::string complaint;
+            if (!store().replace(*m_args[0], *m_args[1], complaint))
+                modlog::wrong("%s: openbf2.effects.replace %s %s: %s", modlog::where().c_str(), m_args[0]->c_str(), m_args[1]->c_str(), complaint.c_str());
+        }
+#if !DEDICATED
+        else if (m_what == Load)
+        {
+            std::string file = *m_args[0];          // the folder of the game has a space in its name
+            for (int i = 1; i < m_argCount; ++i) file += " " + *m_args[i];
+            m_answer = load(file);
+        }
+        else if (m_what == Stop)
+            stop();
+        else
+        {
+            Trial trial;
+            trial.effect = *m_args[0];
+            float* const numbers[3] = { &trial.ahead, &trial.speed, &trial.every };
+            for (int i = 1; i < m_argCount && i < 4; ++i)
+            {
+                double value = 0.0;
+                if (number(*m_args[i], value))
+                    *numbers[i - 1] = static_cast<float>(value);
+            }
+            m_answer = play(trial);
+        }
+#endif
+        m_hasReturnValue = !m_answer.empty();
+    }
+    std::string getReturnValueAsString() const override { return m_answer; }
+    BF2_CC_COMMON_HOOKS
+
+private:
+    const What  m_what;
+    std::string m_answer;
+};
+
+} // anonymous namespace
+
+world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect)
+{
+    if (!functions::on(functions::EffectsLines) || !world::objectTemplateManager)
+        return 0;
+    const std::string* const other = store().insteadOf(effect.getName());
+    world::IObjectTemplate* const made = other ? world::objectTemplateManager->getTemplate(*other) : 0;
+    return made && made != &effect && kindOf(made) == Bundle ? made : 0;
+}
+
+std::string script(const std::string& thing) { return store().script(thing); }
+
+#if !DEDICATED
+
+std::string load(const std::string& file)
+{
+    if (!gameLogic || !gameLogic->isServer() || !io::mainConsole || !world::objectTemplateManager)
+        return "only in a match of this computer";
+    int lines = 0, things = 0;
+    std::string complaint;
+    if (!read(file, lines, things, complaint))
+        return complaint;
+    s.file = file;
+    s.written = lastWritten(file);
+    s.looked = 0.0f;
+    again();
+    return std::to_string(lines) + " lines about " + std::to_string(things) + " templates" + (complaint.empty() ? "" : "; " + complaint);
+}
+
+void settle(float seconds)
+{
+    if (!s_answering && eventManager)
+        s_answering = eventManager->registerEventHandler(static_cast<EventCategory>(11), &s_answers, 0);
+    std::vector<Asked> now;
+    now.swap(s.asked);
+    for (std::size_t i = 0; i < now.size() && i < kMostAtOnce; ++i)
+        put(now[i].effect, now[i].at, now[i].up);
+    if (s.file.empty() || (s.looked += seconds) < 0.5f)
+        return;
+    s.looked = 0.0f;
+    const long long written = lastWritten(s.file);
+    if (written == s.written || written < 0)
+        return;
+    const std::string answer = load(std::string(s.file));
+    modlog::note("Effects: " + s.file + " was written: " + answer);
+}
+
+void levelGone()
+{
+    stop();
+    s = State();
+}
+
+#endif
+
+// Handed to the console registry by ModuleBF2::init (Core/ModuleRegistry.cpp).
+ConsoleObjectList& consoleObjects()
+{
+    static ConsoleObjectList                            list;
+    static std::vector<std::unique_ptr<ConsoleObject> > made;
+    if (made.empty())
+    {
+        for (const Line& one : lines())
+            if (one.ours)
+                made.push_back(std::unique_ptr<ConsoleObject>(new Said(one.name)));
+        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Replace, "effects.replace", 2, 2)));
+#if !DEDICATED
+        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Load, "effects.load", 1, 10)));
+        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Play, "effects.play", 1, 4)));
+        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Stop, "effects.stop", 0, 0)));
+#endif
+        for (const std::unique_ptr<ConsoleObject>& one : made)
+            list.push_back(one.get());
+    }
+    return list;
+}
+
+} // namespace effects
+} // namespace hfe
+} // namespace dice

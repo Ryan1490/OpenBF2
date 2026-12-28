@@ -193,9 +193,10 @@ void psmType2Emit(void* self,float dt)
         if(vz*vz+vy*vy+static_cast<Real>(vx)*vx<psmDescriptor2<float>(psmInstanceB<void*>(self,0x2C),0x230))
         {psmInstanceB<float>(self,0xF4)=psmInstanceB<float>(self,0xF0);return;}
     }
-    const unsigned int frame=static_cast<dx9rend::IRenderer*>(dx9rend::g_rendererBase)->getFrameOrdinal();
-    if(psmInstanceB<unsigned int>(self,0x120)+60u<frame)
-    {psmInstanceB<unsigned char>(self,0x157)=psmInstanceB<unsigned char>(self,0x156);psmInstanceB<unsigned char>(self,0x156)=0;return;}
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "The trail of what comes from behind": ParticleSight.inl. The original: seen + 60 < number of the picture.
+    if (psmOutOfSight(psmInstanceB<unsigned int>(self,0x120),psmInstanceB<unsigned char>(self,0x156),psmInstanceB<unsigned char>(self,0x157),
+        psmInstanceB<Vec3>(self,0xB4),psmInstanceB<Vec3>(self,0xC0),psmInstanceB<IParticleSystemTemplate*>(self,0x2C)->getIsLocalSystem()))
+        return;
     void* descriptor=psmInstanceB<void*>(self,0x2C);
     if(psmInstanceB<float>(self,0x128)<psmDescriptor2<float>(descriptor,0x94))psmInstanceB<float>(self,0x128)=psmDescriptor2<float>(descriptor,0x94);
     if(psmInstanceB<float>(self,0x12C)<psmDescriptor2<float>(descriptor,0x94))psmInstanceB<float>(self,0x12C)=psmDescriptor2<float>(descriptor,0x94);
@@ -203,6 +204,7 @@ void psmType2Emit(void* self,float dt)
         *psmInstanceB<float>(self,0x128)*psmInstanceB<float>(self,0x12C)));
     if(psmInstanceB<unsigned char>(self,0x154))
     {psmInstanceB<Vec3>(self,0xC0)=psmInstanceB<Vec3>(self,0xB4);psmInstanceB<unsigned char>(self,0x154)=0;}
+    const float longest=psmLongestLife(psmInstanceB<IParticleSystemTemplate*>(self,0x2C));      // [CHOSEN, not recovered] ParticleSight.inl
     while(interval+static_cast<Real>(psmInstanceB<float>(self,0xF4))<psmInstanceB<float>(self,0xF0))
     {
         if(psmInstanceB<float>(self,0xE8)!=0)
@@ -228,9 +230,9 @@ void psmType2Emit(void* self,float dt)
         const float dx=static_cast<float>((static_cast<Real>(current.x)-previous.x)*fraction);
         const float dy=static_cast<float>((static_cast<Real>(current.y)-previous.y)*fraction);
         psmInstanceB<Vec3>(self,0xA4)={dx+previous.x,dy+previous.y,static_cast<float>(fraction*dz+previous.z)};
-        if(psmInstanceB<unsigned int>(self,0x28)<psmInstanceB<unsigned int>(self,0x150))
+        if(psmInstanceB<unsigned int>(self,0x28)<psmInstanceB<unsigned int>(self,0x150)&&psmInstanceB<float>(self,0xF0)-next<longest)
         {
-            float* particle=psmType2NewParticle(self);
+            float* particle=psmCounted(psmType2NewParticle(self));
             if(particle)
             {
                 particle[35]+=psmInstanceB<float>(self,0x1C);particle[36]+=psmInstanceB<float>(self,0x20);particle[37]+=psmInstanceB<float>(self,0x24);

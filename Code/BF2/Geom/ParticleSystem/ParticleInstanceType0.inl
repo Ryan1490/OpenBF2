@@ -85,7 +85,8 @@ public:
         const float emitTime=psmDescriptor0<float>(descriptor,0x1D4);
         if (emitTime!=0 && !psmDescriptor0<unsigned char>(descriptor,0x6C) && capacityTime>emitTime)
             capacityTime=emitTime;
-        at<int>(0x220)=static_cast<int>(capacityTime*psmDescriptor0<float>(descriptor,0x10)+10.0);
+        at<int>(0x220)=static_cast<int>(capacityTime*psmDescriptor0<float>(descriptor,0x10)+10.0)
+            +psmMoreRoom(descriptor,static_cast<float>(capacityTime));                       // [CHOSEN, not recovered] docs/effects.md
         at<float**>(0x24)=static_cast<float**>(::renddx9abi::engineAlloc(at<int>(0x220)*kPsmPointerSize+kPsmPointerSize));
         at<float**>(0x24)[0]=0;
         at<Vec3>(0x18)={0,0,0};
@@ -160,7 +161,7 @@ public:
         // The PE sums x, z, y; AH&5 parity at 1017FE0A takes the visible arm for unordered too.
         if (!(distance*distance<x*x+z*z+y*y))
         {
-            at<unsigned int>(0x124)=dx9rend::rendererFrameOrdinal();
+            at<unsigned int>(0x124)=psmSightNow();
             at<unsigned char>(0x128)=1; at<unsigned char>(0x129)=1;
         }
         else { at<unsigned int>(0x124)=0; at<unsigned char>(0x128)=0; at<unsigned char>(0x129)=0; }
