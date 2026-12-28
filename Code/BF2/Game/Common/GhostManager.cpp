@@ -8,6 +8,7 @@
 #include "../../Core/Ids.h"                      // IID_IBase, IID_IStreamManager
 #include "../../Core/Debug.h"                    // the attested Debug sites
 #include "../../IO/BitStream.h"                  // the 42-bit header
+#include "../../IO/Measure.h"                    // [CHOSEN, not recovered]
 #include "GhostObject.h"                         // GhostLessComp - the send order
 #include "ClientConnection.h"                    // PacketStatus
 #include "../Objects/IObject.h"                  // the flags bit-5 skip
@@ -909,6 +910,8 @@ bool GhostManager::readControlObjectState(io::BitStream* stream)
     stream->readBits(&compression.x, 32);
     stream->readBits(&compression.y, 32);
     stream->readBits(&compression.z, 32);
+    if (!io::isMeasure(compression))                     // [CHOSEN, not recovered] IO/Measure.h
+        std::memset(&compression, 0, sizeof(compression));
     stream->setCompressionVector(compression);
 
     unsigned short controlNetId = 0;

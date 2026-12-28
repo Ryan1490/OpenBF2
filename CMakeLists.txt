@@ -2805,6 +2805,17 @@ if(BUILD_TESTING)
     add_test(NAME bf2_display_mode_policy_check COMMAND bf2_display_mode_policy_check)
 endif()
 
+# [CHOSEN, not recovered] The vectors that a state has as whole floats (docs/retail-fixes.md). Content-free.
+if(MSVC)
+    add_executable(bf2_bitstream_measures_check EXCLUDE_FROM_ALL Code/Tests/bitstream_measures.cpp Code/BF2/IO/BitStream.cpp Code/BF2/Math/Vec3.cpp)
+    bf2_configure_cpp_target(bf2_bitstream_measures_check)
+    bf2_set_platform_compat(bf2_bitstream_measures_check)
+    bf2_set_image(bf2_bitstream_measures_check 1)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_bitstream_measures_check COMMAND bf2_bitstream_measures_check)
+    endif()
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Retail constants, the AI constructor and UAV numeric arms,
 # without devices. Retire when these cases enter the retail reference suite.
 set(bf2_degree_check_arms client)

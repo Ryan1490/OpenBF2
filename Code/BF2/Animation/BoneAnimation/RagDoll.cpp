@@ -32,6 +32,7 @@
 #include "../../Math/LocalBoundingBox.h"
 #include "../../Physics/ResponseArithmetic.h"
 #include "../../IO/BitStream.h"
+#include "../../IO/Measure.h"          // [CHOSEN, not recovered]
 #include "../../Core/IBase.h"
 #include "../../Core/SmartItf.h"                 // classManager - the DebugRenderer singleton
 #include "../../Core/ClassManager.h"
@@ -1932,7 +1933,8 @@ void RagDoll::readCurrentState(hfe::io::BitStream* stream)
             stream->readBits(&v.x, 32);
             stream->readBits(&v.y, 32);
             stream->readBits(&v.z, 32);
-            p.m_netPosition = v;
+            if (hfe::io::isMeasure(v))                   // [CHOSEN, not recovered] IO/Measure.h
+                p.m_netPosition = v;
             reference = &p.m_netPosition;
         }
         if (m_firstNetState)

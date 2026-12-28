@@ -5,6 +5,7 @@
 // Bit-level serialization and compressed vector and quaternion codecs.
 
 #include "BitStream.h"
+#include "Measure.h"         // [CHOSEN, not recovered]
 #include "NormalVectorArithmetic.h"
 #include "QuaternionCodecArithmetic.h"
 #include "VectorCodecArithmetic.h"
@@ -485,6 +486,8 @@ Vec3 BitStream::readCompressedVectorWithTable(const Vec3& ref, float scale,
         readBits(&out.x, 32);
         readBits(&out.y, 32);
         readBits(&out.z, 32);
+        if (!isMeasure(out))            // [CHOSEN, not recovered] Measure.h
+            out = ref;
         return out;
     }
 
@@ -616,6 +619,8 @@ Vec3 BitStream::readCompressedVector2(const Vec3& ref, float scale)
         readBits(&out.x, 32);
         readBits(&out.y, 32);
         readBits(&out.z, 32);
+        if (!isMeasure(out))            // [CHOSEN, not recovered] Measure.h
+            out = ref;
         return out;
     }
 
