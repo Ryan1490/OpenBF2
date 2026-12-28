@@ -82,6 +82,37 @@ bool inOnePiece(const dice::hfe::geom::screenfit::Fit& fit, const void* font, co
     return together;
 }
 
+// The same with what comes between the letters of the fonts of the mods. 0: a space as nothing, 1: a space as a dot above the letters, 2: after a word
+// something else of the HUD altogether, 3: a panel behind the words, one dot of the picture of the letters.
+bool inOnePieceDespite(const dice::hfe::geom::screenfit::Fit& fit, int what, float x, float step, float away)
+{
+    dice::hfe::geom::screenfit::Line line;
+    int font = 0, other = 0;
+    bool together = true;
+    for (int letter = 0; letter < 40; ++letter)
+    {
+        const float width = letter % 3 ? 5.0f : 2.0f, left = step > 0.0f ? x : x - width;
+        together &= std::fabs(line.shift(fit, &font, left + 1.0f, left + width + 1.0f, 104.0f, 112.0f) - away) < 0.1f;
+        together &= std::fabs(line.shift(fit, &font, left, left + width, 103.0f, 111.0f) - away) < 0.1f;
+        x += step * (width + 1.0f);
+        if (letter % 6 != 5)
+            continue;
+        if (what == 0)
+            line.shift(fit, 0, x, x, 100.0f, 100.0f);
+        else if (what == 1)
+        {
+            line.shift(fit, &font, x + 1.0f, x + 2.0f, 98.0f, 99.0f);
+            line.shift(fit, &font, x, x + 1.0f, 97.0f, 98.0f);
+        }
+        else if (what == 2)
+            line.shift(fit, &other, 12.0f, 36.0f, 300.0f, 324.0f);
+        else
+            line.shift(fit, 0, x - 300.0f, x + 300.0f, 90.0f, 120.0f);
+        x += step * 9.0f;
+    }
+    return together;
+}
+
 // AIX as it is shipped, made for 16:9, on 3440x1440: the edge moves by 183.3 units. Every letter of a line is a quad of its own.
 void theLines()
 {
@@ -115,6 +146,9 @@ void theLines()
     check(inOnePiece(fit, &font, &other, -530.0f, 1.0f, -away), "and with shadows of another font");
     check(inOnePiece(fit, &font, &font, 530.0f, -1.0f, away) && inOnePiece(fit, &font, &other, 530.0f, -1.0f, away), "and one drawn from its end");
     check(inOnePiece(fit, &font, &other, -390.0f, 1.0f, 0.0f), "one that starts within the 800 units stays");
+    static const char* const between[4] = { "a line with spaces that are drawn as nothing", "with spaces that are a dot", "with something else drawn in between", "on a panel" };
+    for (int what = 0; what < 4; ++what)
+        check(inOnePieceDespite(fit, what, -560.0f, 1.0f, -away) && inOnePieceDespite(fit, what, -480.0f, 1.0f, -away) && inOnePieceDespite(fit, what, 560.0f, -1.0f, away), between[what]);
     line.shift(fit, &font, -410.0f, -403.0f, 100.0f, 112.0f);
     check(line.shift(fit, &font, -399.0f, -392.0f, 111.0f, 123.0f) == 0.0f, "rows of letters that touch are two lines");
     fit.set(0.75f, 16.0f / 9.0f);

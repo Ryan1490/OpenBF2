@@ -151,10 +151,7 @@ void paintHeat(State& s, const VisionLook& look, const float* camera, const floa
     d3d->Clear(0, 0, D3DCLEAR_TARGET, 0x00000000u, 1.0f, 0);
     static const char* const places[kHeatSpots] = { "HeatPlace0", "HeatPlace1", "HeatPlace2", "HeatPlace3" };
     g_shader.give("HeatClip", clip);
-    // The third column of `clip` is so many of the fourth and a number on top: that one, over the distance, is what depth tells distances apart by.
-    const double across = double(clip[3]) * clip[3] + double(clip[7]) * clip[7] + double(clip[11]) * clip[11];
-    const double along = across > 0.0 ? (double(clip[2]) * clip[3] + double(clip[6]) * clip[7] + double(clip[10]) * clip[11]) / across : 0.0;
-    g_shader.give4("HeatHair", across > 0.0 ? static_cast<float>(clip[14] - along * clip[15]) : 0.0f, 0.0f, 0.0f, 0.0f);
+    g_shader.give4("HeatHair", geom::heatHair(clip), 0.0f, 0.0f, 0.0f);
     g_shader.give4("HeatEye", camera[12], camera[13], camera[14], std::max(1.0f, look.range));
     const float bias = geom::heatBias(bf2depth::reversed());
     DWORD       biased;

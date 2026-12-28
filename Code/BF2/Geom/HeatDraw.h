@@ -17,6 +17,18 @@ const unsigned int kHeatQuery = 0x4F425648u;
 // reversed depth of floating point keeps the hair at any distance. Tests/heat_depth.cpp
 inline float heatBias(bool reversed) { return reversed ? 0.0f : -3.0f / 16777216.0f; }
 
+// HeatHair.x for a matrix `clip`, rows of the world onto the screen. Its third column is so many of the fourth and a number on top: that one, over the
+// distance, is what depth tells distances apart by. The shader gets it as in Direct3D 9, where nearer is less, with a reversed projection too: the layer
+// of Direct3D 12 turns round what a shader adds to its depth (docs/direct3d-12.md, "Vertex shaders").
+inline float heatHair(const float* clip)
+{
+    const double across = double(clip[3]) * clip[3] + double(clip[7]) * clip[7] + double(clip[11]) * clip[11];
+    if (!(across > 0.0))
+        return 0.0f;
+    const double along = (double(clip[2]) * clip[3] + double(clip[6]) * clip[7] + double(clip[10]) * clip[11]) / across, number = clip[14] - along * clip[15];
+    return static_cast<float>(number < 0.0 ? number : -number);
+}
+
 struct HeatPass                                     // the effect whose pass has begun, and its parameters
 {
     void* effect;

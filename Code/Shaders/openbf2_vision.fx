@@ -9,7 +9,7 @@
 float4x4 HeatClip : HeatClip;       // from the world onto the screen
 float4x4 HeatWorld : HeatWorld;     // of the body whose bones follow
 float4x4 HeatWhole : HeatWhole;     // both in one, as the shaders of the mod get it for a body
-float4 HeatHair : HeatHair;         // x: the depth of the projection is a number and this, divided by the distance
+float4 HeatHair : HeatHair;         // x: the depth of the projection of Direct3D 9 is a number and this, divided by the distance; less than nothing
 float4x3 HeatBones[26] : HeatBones;
 float4 HeatUnpack : HeatUnpack;
 float4 HeatEye : HeatEye;           // from where he looks; metres at which warmth is lost
