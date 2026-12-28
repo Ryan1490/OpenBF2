@@ -1,4 +1,4 @@
-// [CHOSEN, not recovered] docs/navmesh.md. Gives the levels of a mod a navigation mesh of their own, AI/Navmesh.bin beside their
+// [CHOSEN, not recovered] docs/navmesh.md. Gives the levels of a mod a navigation mesh of their own, AIPathFinding/Navmesh.bin in their
 // archives. The dedicated server does it: `+prepareNavmeshes all`, or the names of some levels with commas between them. It starts
 // itself once for each level, so that one that cannot be loaded does not stop the others. The menu and the editor start that server.
 

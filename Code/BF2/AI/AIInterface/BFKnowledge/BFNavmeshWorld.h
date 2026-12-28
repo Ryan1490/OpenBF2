@@ -164,7 +164,7 @@ public:
     virtual bool writeFile(const std::string& folder, const std::string& name, const void* data, unsigned int size) = 0;
     // Runs the level's AI/Navmesh.ai. False without one.
     virtual bool runLevelFile() = 0;
-    // The level's own mesh, AI/Navmesh.bin: made in the editor, or by the server that prepares a mod; no game writes one. False
+    // The level's own mesh, AIPathFinding/Navmesh.bin: made in the editor, or by the server that prepares a mod; no game writes one. False
     // without one, nothing in `out` when it cannot be read.
     virtual bool readLevelMesh(std::vector<unsigned char>& out) = 0;
     // Keeps the connected clients and the loading screen alive while the main thread waits.
@@ -187,7 +187,7 @@ public:
     virtual bool makesMeshes() const { return false; }
     // While it is preparing: this level was asked for by its name, and gets another even if it has one.
     virtual bool isNamed() const { return false; }
-    // Puts AI/Navmesh.bin beside the level's archives; the one that lies there is kept under another name. `note`: what is wrong,
+    // Puts AIPathFinding/Navmesh.bin beside the level's archives; the one that lies there is kept under another name. `note`: what is wrong,
     // or what whoever publishes the level should know.
     virtual bool writeLevelMesh(const std::vector<unsigned char>& bytes, std::string& note)
     {
