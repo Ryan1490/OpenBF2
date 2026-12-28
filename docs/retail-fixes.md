@@ -3979,7 +3979,7 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   script of a level names, and read from it without a look at whether it is there. A level that was copied under another name still
   names the files of the first one: server and client end while they load it, without a word. Seen in this tree as a read of address 0
   in `Heightmap::loadHeightData` at a change of map; not reproduced with a retail server.
-- **OpenBF2:** The ground is flat, or has material 0, and one line of stderr names the file that is not there. What a file that is too
+- **OpenBF2:** The ground is flat, or has material 0, and one line of `OpenBF2.log` names the file that is not there. What a file that is too
   short does not hold is zero as well.
 - **Applies to:** Client and server; all platforms.
 - **Retail clients:** Nothing changes on the wire.

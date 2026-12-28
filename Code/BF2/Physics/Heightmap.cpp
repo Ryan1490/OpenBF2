@@ -7,11 +7,11 @@
 
 #include <float.h>
 #include <math.h>
-#include <stdio.h>
 #include <stdlib.h>
 
 #include "../Core/Debug.h"
 #include "../Core/Ids.h"
+#include "../Game/Functions/ModLog.h"
 #include "../Core/LoadStat.h"                    // paintLoad - the loading screen during the water bake
 #include "../Game/Objects/IObject.h"             // the water bake's object walk
 #include "../Game/Objects/ObjectLayoutAccess.h"  // LayoutAccess::collisionMesh - the +0x40 read
@@ -193,8 +193,7 @@ static void readGround(io::IStream* from, void* to, unsigned int bytes, const st
         from->release();                         // +0x08
         return;
     }
-    std::fprintf(stderr, "Heightmap: there is no %s, and nothing but zeros in its place\n", name.c_str());
-    std::fflush(stderr);
+    modlog::wrong("Level: there is no %s, and nothing but zeros in its place: the ground is flat", name.c_str());
 }
 
 // Loads the raw height grid. Size and bit depth must already be set. Clamps 16-bit samples to 0xFF00, builds the height tree immediately,
