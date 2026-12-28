@@ -330,6 +330,13 @@ void DataModel::DirtyVariable(const String& variable_name)
 	dirty_variables.emplace(variable_name);
 }
 
+void DataModel::DirtyElement(const String& variable_name, int index)
+{
+	RMLUI_ASSERTMSG(allow_missing_variables || variables.count(variable_name) == 1,
+		"In DirtyElement: Variable name not found among added variables.");
+	dirty_elements[variable_name].push_back(index);
+}
+
 bool DataModel::IsVariableDirty(const String& variable_name) const
 {
 	RMLUI_ASSERTMSG(LegalVariableName(variable_name) == nullptr, "Illegal variable name provided. Only top-level variables can be dirtied.");
@@ -372,7 +379,9 @@ void DataModel::OnElementRemove(Element* element)
 
 bool DataModel::Update(bool clear_dirty_variables)
 {
-	const bool result = views->Update(*this, dirty_variables);
+	DirtyElements changed_elements; // OpenBF2: what an update itself changes is for the next one
+	std::swap(changed_elements, dirty_elements);
+	const bool result = views->Update(*this, dirty_variables, changed_elements);
 
 	if (clear_dirty_variables)
 		dirty_variables.clear();

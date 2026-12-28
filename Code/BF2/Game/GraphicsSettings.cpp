@@ -8,6 +8,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <map>
 
 namespace dice {
 namespace hfe {
@@ -336,10 +337,20 @@ const Setting& setting(int index)
 
 int settingNamed(const std::string& name)
 {
-    for (int i = 0; i < kSettingCount; ++i)
-        if (sameWord(name, kSettings[i].name))
-            return i;
-    return -1;
+    // The pages and the HUD ask with every picture, a dozen times each: a walk through the table, with a string made of each name in it, was 0.1 ms of all of them.
+    const auto lowered = [](std::string word) {
+        for (char& letter : word)
+            letter = static_cast<char>(std::tolower(static_cast<unsigned char>(letter)));
+        return word;
+    };
+    static const std::map<std::string, int> s_all = [&] {
+        std::map<std::string, int> all;
+        for (int i = 0; i < kSettingCount; ++i)
+            all.emplace(lowered(kSettings[i].name), i);
+        return all;
+    }();
+    const std::map<std::string, int>::const_iterator found = s_all.find(lowered(name));
+    return found != s_all.end() ? found->second : -1;
 }
 
 std::vector<std::string> words(const std::string& text)

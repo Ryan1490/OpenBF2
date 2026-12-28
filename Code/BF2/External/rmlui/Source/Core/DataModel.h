@@ -38,6 +38,7 @@ public:
 	bool GetVariableInto(const DataAddress& address, Variant& out_value) const;
 
 	void DirtyVariable(const String& variable_name);
+	void DirtyElement(const String& variable_name, int index); // OpenBF2
 	bool IsVariableDirty(const String& variable_name) const;
 	void DirtyAllVariables();
 
@@ -61,6 +62,7 @@ private:
 
 	UnorderedMap<String, DataVariable> variables;
 	DirtyVariables dirty_variables;
+	DirtyElements dirty_elements; // OpenBF2
 
 	UnorderedMap<String, UniquePtr<FuncDefinition>> function_variable_definitions;
 	UnorderedMap<String, DataEventFunc> event_callbacks;

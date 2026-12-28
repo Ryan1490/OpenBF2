@@ -4,7 +4,7 @@
 // as soon as the mouse is there), "move=x:y", "wheel=-3", "down", "right", "waits", "twenty". "film=12" writes the next twelve
 // frames, one every 25 ms, beside the picture: how one page gives way to the next. "words" says which words of the page
 // cannot be read whole, then puts the mouse on everything that answers to it, one after the other, and says it again;
-// "press=Bots" is a click on the thing that says so.
+// "press=Bots" is a click on the thing that says so. "crowd=64": with "alive", so many of his side on the map, and as many vehicles.
 #define WIN32_LEAN_AND_MEAN
 #define NOMINMAX
 #include <windows.h>
@@ -620,61 +620,8 @@ public:
     bool squadPage() override { return true; }
     bool arsenalPage() override { return true; }
     bool commandPage() override { return true; }
-    int planStep = -2;                          // -2: no plan is on
-    static dice::hfe::plan::Plan planShown(const char* name)
-    {
-        namespace plan = dice::hfe::plan;
-        const auto part = [](plan::Tool tool, int squad, std::vector<plan::Point> path) {
-            plan::Part one;
-            one.tool = tool;
-            one.squad = squad;
-            one.path = std::move(path);
-            return one;
-        };
-        const auto at = [](float x, float z) { plan::Point one; one.x = x; one.z = z; return one; };
-        plan::Plan all;
-        all.name = name;
-        plan::Step one;
-        one.parts = { part(plan::Artillery, 0, { at(150.0f, -140.0f) }), part(plan::Arrow, 1, { at(-120.0f, -60.0f), at(0.0f, -90.0f), at(150.0f, -140.0f) }),
-                      part(plan::Position, 2, { at(-120.0f, 160.0f) }) };
-        all.steps.push_back(one);
-        one = plan::Step();
-        one.when = plan::OnTaken;
-        one.flag = 1;
-        one.parts = { part(plan::Arrow, 3, { at(-260.0f, 30.0f), at(-60.0f, 60.0f), at(120.0f, 40.0f) }), part(plan::Watch, 4, { at(200.0f, 80.0f) }) };
-        all.steps.push_back(one);
-        one = plan::Step();
-        one.when = plan::OnDelay;
-        one.seconds = 60;
-        one.parts = { part(plan::Meet, 0, { at(40.0f, 120.0f) }), part(plan::Crate, 0, { at(30.0f, 100.0f) }) };
-        all.steps.push_back(one);
-        return all;
-    }
-    PlanNow planNow() override
-    {
-        PlanNow now;
-        now.served = true;
-        now.number = 1;
-        if (planStep > -2)
-        {
-            now.plan = planShown("Pincer on the Reactors");
-            now.whole = commandLeads;
-            now.step = planStep;
-        }
-        return now;
-    }
-    std::vector<PlanFile> planFiles() override
-    {
-        std::vector<PlanFile> files(2);
-        files[0].name = "Pincer on the Reactors";
-        files[0].text = dice::hfe::plan::write(planShown("Pincer on the Reactors"));
-        files[1].name = "Hold the Main Entrance";
-        files[1].text = dice::hfe::plan::write(planShown("Hold the Main Entrance"));
-        files[1].ofMod = true;
-        return files;
-    }
     bool commandLeads = true, commandLost = false;
-    bool commandPlain = false;                          // a mod that has neither the plan nor the cameras
+    bool commandPlain = false;                          // a mod that has no cameras
     int  commandFar = -1;                   // the level of CommandScreen::Near, -1: he may go where he likes
     bool commandOwn = false;                // the mod has written assets of its own
     bool commandLands = false;                          // men out of the sky: one is open, and he can have another
@@ -704,6 +651,7 @@ public:
             if ((one.there = lives && one.player != modernmenu::CardStand::kSelf))
                 walk(one.thing ? static_cast<int>(one.thing) - 1000 : one.player >= 1000 ? one.player - 1000 : one.player / 10 - 1, one.x, one.z, one.turn);
     }
+    int crowded = 0;
     static std::vector<modernmenu::CardPerson> crowd(int friends, int rides, int foes, const std::string& icon)
     {
         std::vector<modernmenu::CardPerson> all;
@@ -1535,8 +1483,8 @@ public:
         setup.mode = layoutMode;
         setup.size = layoutSize;
         now.card = card(setup);
-        now.team[0] = now.card->team[0];
-        now.team[1] = now.card->team[1];
+        now.team[0] = now.card->team[0].empty() ? "China" : now.card->team[0];
+        now.team[1] = now.card->team[1].empty() ? "United States" : now.card->team[1];
         now.side = spawnSideNow;
         static const char* const kClasses[][2] = { { "Special Forces", "Specops" }, { "Sniper", "Sniper" }, { "Assault", "Heavy_Assault" }, { "Support", "Light_Assault" },
                                                    { "Engineer", "Engineer" }, { "Medic", "Medic" }, { "Anti-Tank", "ATAA" } };
@@ -1583,7 +1531,7 @@ public:
             now.people.push_back(one);
         }
         if (lives)
-            now.people = crowd(31, 8, 0, now.card->vehicles.empty() ? std::string() : now.card->vehicles[0].icon);
+            now.people = crowd(crowded ? crowded : 31, crowded ? crowded : 8, 0, now.card->vehicles.empty() ? std::string() : now.card->vehicles[0].icon);
         now.chosen = spawnClassNow;
         struct Thing { int slot; const char* id; const char* name; const char* icon; double weight; const char* why; };
         static const Thing kThings[] = {
@@ -2248,7 +2196,6 @@ int main(int argc, char** argv)
         else if (action == "returned") around.commandCut = around.commandBack = true;
         else if (action == "dead") around.commandDead = true;
         else if (action.compare(0, 4, "far=") == 0) around.commandFar = std::atoi(with.c_str());
-        else if (action.compare(0, 5, "plan=") == 0) around.planStep = std::atoi(action.c_str() + 5);         // the step that is on; -1: it waits
         else if (action == "newcareer") around.careerEmpty = true;
         else if (action == "field") field = true;
         else if (action == "cost")                      // for the processor alone
@@ -2283,6 +2230,7 @@ int main(int argc, char** argv)
         else if (action == "loaded") around.progress = 1.0f;
         else if (action.compare(0, 8, "picture=") == 0) around.picture = x ? x : std::atoi(with.c_str());
         else if (action.compare(0, 8, "working=") == 0) around.working = std::atoi(with.c_str());
+        else if (action.compare(0, 6, "crowd=") == 0) around.crowded = std::atoi(with.c_str());
         else if (action.compare(0, 7, "layout=") == 0)     // layout=GreatWall:gpm_coop:16
         {
             const size_t first = with.find(':'), second = with.find(':', first + 1);

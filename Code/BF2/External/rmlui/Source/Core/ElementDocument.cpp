@@ -176,11 +176,18 @@ void ElementDocument::ProcessHeader(const DocumentHeader* document_header)
 
 	// If a style-sheet (or sheets) has been specified for this element, then we load them and set the combined sheet
 	// on the element; all of its children will inherit it by default.
-	SharedPtr<StyleSheetContainer> new_style_sheet;
+	// OpenBF2: the same sheets in the same order are merged and compiled once. Every page that opened had 5 to 9 of them put together anew.
+	String sheets;
+	for (const DocumentHeader::Resource& rcss : header.rcss)
+		sheets += (rcss.is_inline ? "<" + rcss.path + ":" + ToString(rcss.line) + ">" + rcss.content : rcss.path) + "\n";
+	SharedPtr<StyleSheetContainer> new_style_sheet = StyleSheetFactory::GetMergedContainer(sheets);
+	const bool merged_before = static_cast<bool>(new_style_sheet);
 
 	// Combine any inline sheets.
 	for (const DocumentHeader::Resource& rcss : header.rcss)
 	{
+		if (merged_before)
+			break;
 		if (rcss.is_inline)
 		{
 			auto inline_sheet = MakeShared<StyleSheetContainer>();
@@ -211,6 +218,9 @@ void ElementDocument::ProcessHeader(const DocumentHeader* document_header)
 				Log::Message(Log::LT_ERROR, "Failed to load style sheet %s.", rcss.path.c_str());
 		}
 	}
+
+	if (new_style_sheet && !merged_before)
+		StyleSheetFactory::KeepMergedContainer(sheets, new_style_sheet);
 
 	// If a style sheet is available, set it on the document.
 	if (new_style_sheet)
@@ -281,6 +291,10 @@ void ElementDocument::SetStyleSheetContainer(SharedPtr<StyleSheetContainer> _sty
 	style_sheet_container = std::move(_style_sheet_container);
 
 	DirtyMediaQueries();
+
+	// OpenBF2: one that has been compiled for an earlier document has not changed just now, and yet it is another one for this document.
+	DirtyDefinition(Element::DirtyNodes::Self);
+	OnStyleSheetChangeRecursive();
 }
 
 void ElementDocument::ReloadStyleSheet()

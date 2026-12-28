@@ -57,6 +57,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -298,6 +299,21 @@ std::string kindOf(const kits::File* file, int slot)
 }
 
 // What the mod offers for this weapon, and what of it he has chosen.
+// Whether the game has that file. Asked for 20 times a second for each thing that he can put on a weapon, and that is a look into every archive: for a few seconds the answer holds.
+bool isThere(const std::string& file)
+{
+    struct Known { bool there = false; double at = -1000.0; };
+    static std::map<std::string, Known> s_known;
+    const double time = std::chrono::duration<double>(std::chrono::steady_clock::now().time_since_epoch()).count();
+    Known& known = s_known[file];
+    if (time - known.at > 10.0 || known.at < 0.0)
+    {
+        known.there = io::fileManager && io::fileManager->fileExists(file);
+        known.at = time;
+    }
+    return known.there;
+}
+
 std::vector<modernmenu::SpawnFit> fitsOf(const std::string& weapon, int slot, const std::vector<kits::Choice>& choices)
 {
     std::vector<modernmenu::SpawnFit> fits;
@@ -315,7 +331,7 @@ std::vector<modernmenu::SpawnFit> fitsOf(const std::string& weapon, int slot, co
         if (one.icon.empty())                   // colours: a piece of what they put on it
         {
             const std::string swatch = kits::swatchOf(kits::rack(), weapon, accessory->name);
-            if (!swatch.empty() && io::fileManager && io::fileManager->fileExists(swatch))
+            if (!swatch.empty() && isThere(swatch))
                 one.icon = "game:" + swatch;
         }
         one.type = accessory->type;

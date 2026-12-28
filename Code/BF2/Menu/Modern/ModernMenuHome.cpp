@@ -427,6 +427,8 @@ void Home::loud(int percent)
 
 // ---- moving about ----
 
+void Home::opens() { m_card.begins(); }
+
 void Home::opened(Page page)
 {
     if (m_page == Page::Squad && page != Page::Squad)

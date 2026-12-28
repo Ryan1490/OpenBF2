@@ -53,6 +53,9 @@ public:
 	// Returns the list of data variable name(s) which can modify this view.
 	virtual StringList GetVariableNameList() const = 0;
 
+	// OpenBF2: of the array of that name, the element that this view is about, and no other; below 0: the array as a whole, or nobody can tell.
+	virtual int GetArrayElement(const String& /*variable_name*/) const { return -1; }
+
 	// Returns the attached element if it still exists.
 	Element* GetElement() const;
 
@@ -83,17 +86,22 @@ public:
 
 	void OnElementRemove(Element* element);
 
-	bool Update(DataModel& model, const DirtyVariables& dirty_variables);
+	bool Update(DataModel& model, const DirtyVariables& dirty_variables, const DirtyElements& dirty_elements);
 
 private:
 	using DataViewList = Vector<DataViewPtr>;
 
-	DataViewList views;
+	// OpenBF2: under their element, so that one which goes away finds its own without a look at those of all others.
+	UnorderedMultimap<Element*, DataViewPtr> views;
 
 	DataViewList views_to_add;
 	DataViewList views_to_remove;
 
-	using NameViewMap = UnorderedMultimap<String, DataView*>;
+	struct NamedView {
+		DataView* view;
+		int element; // OpenBF2: GetArrayElement
+	};
+	using NameViewMap = UnorderedMultimap<String, NamedView>;
 	NameViewMap name_view_map;
 };
 

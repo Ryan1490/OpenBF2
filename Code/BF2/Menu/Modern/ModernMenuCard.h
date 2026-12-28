@@ -85,6 +85,9 @@ struct ShownPerson                          // on the page of his squad: where t
     bool        turns = false;
     int         tone = 0;
     Rml::String told;                       // CardPerson::word
+    // All that the page says about him with a class: one word of the page for each had it read 24 little expressions for everybody on the map.
+    Rml::String classes = "cardPerson";
+    void dress();
 };
 
 // limit: a line alone; foe: what the enemy jams, about there; drone: it looks, and its beam goes round; fire: shells fall there; gone: it fades away
@@ -132,6 +135,8 @@ public:
     void beside(double& x, double& y, std::vector<int>& there) const;       // a mark that comes upon that of a flag goes to its edge
     void places(const std::vector<SpawnPlace>& places, int chosen, const std::function<void(int group)>& choose);
     void people(const std::vector<CardPerson>& people);
+    // Before a page with this card is read. Its marks come with the next pictures, some with each: 160 of them at once held the game up.
+    void begins();
     void rings(const std::vector<CardRing>& rings);
     // more: lines of the page itself
     void air(const std::vector<CardRing>& rings, const std::vector<CardWay>& more = std::vector<CardWay>());           // likewise on the maps of who does not command, as he wants to have it: their labels, and the ways that they fly along
@@ -279,7 +284,11 @@ private:
     bool                           m_full = false;
 
     std::vector<ShownPlace>       m_places;
-    std::vector<ShownPerson>      m_people;
+    std::vector<ShownPerson>      m_people;               // the first m_most of m_everyone
+    std::vector<ShownPerson>      m_everyone;
+    std::size_t                   m_most = static_cast<std::size_t>(-1);
+    void showPeople();
+    std::vector<const CardPerson*> inPlace(const std::vector<CardPerson>& people) const;
     std::vector<CardPerson>       m_persons;
     std::vector<Glide>            m_glides, m_ringGlides, m_placeGlides;        // beside m_people, m_rings and m_places
     std::vector<CardStand>        m_stands;

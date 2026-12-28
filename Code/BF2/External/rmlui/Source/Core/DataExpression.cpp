@@ -1154,6 +1154,21 @@ StringList DataExpression::GetVariableNameList() const
 	return list;
 }
 
+int DataExpression::GetArrayElement(const String& variable_name) const
+{
+	int element = -1;
+	for (const DataAddress& address : addresses)
+	{
+		if (address.empty() || address[0].name != variable_name)
+			continue;
+		const int index = address.size() > 1 ? address[1].index : -1;
+		if (index < 0 || (element >= 0 && element != index))
+			return -1;
+		element = index;
+	}
+	return element;
+}
+
 DataExpressionInterface::DataExpressionInterface(DataModel* data_model, Element* element, Event* event) :
 	data_model(data_model), element(element), event(event)
 {}

@@ -62,9 +62,23 @@ const StyleSheetContainer* StyleSheetFactory::GetStyleSheetContainer(const Strin
 	return result;
 }
 
+SharedPtr<StyleSheetContainer> StyleSheetFactory::GetMergedContainer(const String& sheets)
+{
+	auto it = instance->merged.find(sheets);
+	return it != instance->merged.end() ? it->second : SharedPtr<StyleSheetContainer>();
+}
+
+void StyleSheetFactory::KeepMergedContainer(const String& sheets, SharedPtr<StyleSheetContainer> container)
+{
+	if (instance->merged.size() >= 32) // a page that is edited has other lines within it each time
+		instance->merged.clear();
+	instance->merged[sheets] = std::move(container);
+}
+
 void StyleSheetFactory::ClearStyleSheetCache()
 {
 	instance->stylesheets.clear();
+	instance->merged.clear();
 }
 
 StructuralSelector StyleSheetFactory::GetSelector(const String& name)
