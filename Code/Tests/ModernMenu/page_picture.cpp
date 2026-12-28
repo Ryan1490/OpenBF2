@@ -1041,6 +1041,26 @@ public:
         if (commandLeads)
         {
             now.asks.push_back(ask);
+        if (commandJams)                        // what the game itself has no request for
+        {
+            modernmenu::CommandAsk jam = ask, scan = ask;
+            jam.key = "3 jammercontrolobject";
+            jam.what = "jammercontrolobject";
+            jam.type = 7;
+            jam.name = "jam";
+            jam.title = "command.asset.jammer";
+            jam.who = "3 Charlie";
+            jam.place = "Main Entrance";
+            jam.x = -120.0;
+            scan.key = "4 scan";
+            scan.what = scan.name = "scan";
+            scan.type = 4;
+            scan.who = "4 Delta";
+            scan.place.clear();
+            scan.placed = false;
+            now.asks.push_back(jam);
+            now.asks.push_back(scan);
+        }
             now.advice.push_back(advice);
         }
         for (int i = 0; i < 14; ++i)

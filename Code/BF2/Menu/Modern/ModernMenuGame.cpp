@@ -1651,7 +1651,7 @@ public:
     std::string keyOf(const std::string& action) override { return player::keyOf(action); }
     std::string commandKey(const std::string& deed) override
     {
-        const std::string own = graphics::value(graphics::settingNamed(("command.key." + deed).c_str()));
+        const std::string own = graphics::value(graphics::settingNamed("command.key." + deed));          // "land" and "ship" have none
         return own.empty() ? commanding::keyMeant(deed) : own;
     }
     bool entersAlone() override { return graphics::value(graphics::settingNamed("page.autoEnter")) == "1"; }
