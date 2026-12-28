@@ -3945,3 +3945,14 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Client; all platforms.
 - **Retail servers:** Nothing changes with them.
 - **Source:** `Code/BF2/Game/GameClient/GameClient.cpp`
+
+### An end of a round that cannot be unpacked ends no game
+
+- **Retail:** The block that a server sends at the end of a round holds a packed text. `EndOfRoundInfo::setFromDataBlock` (`BF2.exe`
+  `0x5C0DF0`) allocates as much as the block says, up to four gigabytes twice, and traps (`0x5C0ED3`) when the text cannot be unpacked. The
+  client is gone then, at the end of a round that it has played. Not reproduced with a retail client.
+- **OpenBF2:** A text that is longer than its block, or than zlib can make of it, leaves the block unread; one that cannot be unpacked is
+  empty. The round ends without its list.
+- **Applies to:** Client; all platforms.
+- **Retail servers:** Their texts can be unpacked, so nothing changes with them.
+- **Source:** `Code/BF2/Game/EndOfRoundInfo.cpp`
