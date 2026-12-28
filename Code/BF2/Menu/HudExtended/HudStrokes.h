@@ -3,6 +3,7 @@
 #ifndef MENU_HUDEXTENDED_HUDSTROKES_H
 #define MENU_HUDEXTENDED_HUDSTROKES_H
 
+#include <cstddef>
 #include <functional>
 #include <vector>
 
@@ -39,7 +40,8 @@ struct LineLook
     double arrow = 0.0;                         // the size of its head, 0: none
     bool   closed = false;
 };
-void line(const std::vector<Dot>& points, const LineLook& look, const Brush& brush);
+void line(const Dot* points, std::size_t count, const LineLook& look, const Brush& brush);
+inline void line(const std::vector<Dot>& points, const LineLook& look, const Brush& brush) { line(points.data(), points.size(), look, brush); }
 
 // A sheet with round corners, `radius` in units high. Its edge is soft over one pixel.
 void panel(const Dot& leftTop, const Dot& rightFoot, double radius, double wide, double pixel, const Brush& brush);

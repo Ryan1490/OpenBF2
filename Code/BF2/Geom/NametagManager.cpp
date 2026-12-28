@@ -1510,14 +1510,17 @@ void NametagManager::handleEvent(EventCategory category, unsigned int id, EventN
 
     if (id == kHudEvent60)
     {
-        // Neither `data` nor the game is tested on this path (unlike 46..50), and the soldier
-        // interface is used without a null test (0x1012F05F..0x1012F066). Shipped.
+        // Neither `data` nor the game is tested on this path (unlike 46..50), and retail uses the soldier
+        // interface without a null test (0x1012F05F..0x1012F066).
         const unsigned short networkId = *static_cast<const unsigned short*>(data);
         world::IObject* const object = gameSingleton->getObjectFromNetworkableId(networkId);
         if (!object)
             return;
         world::ISoldier* const soldier =
             static_cast<world::ISoldier*>(object->queryInterface(world::IID_ISoldier));
+        // [CHOSEN, not recovered] Retail fix "A client looks at what an event of the server names" (docs/retail-fixes.md).
+        if (!soldier)
+            return;
         world::IPlayer* const player = soldier->getOccupingPlayer();
         if (!player)
             return;

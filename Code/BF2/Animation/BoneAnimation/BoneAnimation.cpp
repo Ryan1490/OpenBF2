@@ -1,6 +1,7 @@
 // Bone-animation loading, frame storage, and pose sampling.
 
 #include "BoneAnimation.h"
+#include "FramesInside.h"             // [CHOSEN, not recovered]
 #include "AnimationSampleArithmetic.h"
 #include "AnimationManager.h"
 #include "Skeleton.h"
@@ -311,6 +312,7 @@ void BoneAnimation::applyOnSkeletonBone(Skeleton& skeleton, int bone,
             m_frameB = m_frameA + 1;
             if (m_frameB >= frameCount) m_frameB = 0;
         }
+        keepFramesInside(frameCount, m_frameA, m_frameFraction, m_frameB);      // [CHOSEN, not recovered]
     }
 #else
     // [CHOSEN, not recovered] MSVC uses the existing native frame-cache evaluation.
@@ -444,6 +446,7 @@ void BoneAnimation::updateFrameCache(float time)
     m_lastTime = time;
     framesAt(time, m_invLength, m_compressed.frameCount, looping, m_frameA, m_frameFraction, m_frameB);
 #endif
+    keepFramesInside(m_compressed.frameCount, m_frameA, m_frameFraction, m_frameB);     // [CHOSEN, not recovered]
 }
 
 
@@ -505,6 +508,7 @@ void BoneAnimation::getValue(int bone, float time, hfe::Quat& rotation, hfe::Vec
         {
             framesAt(time, m_invLength, m_compressed.frameCount, looping,
                      entry.frameA, entry.frameFraction, entry.frameB);
+            keepFramesInside(m_compressed.frameCount, entry.frameA, entry.frameFraction, entry.frameB);
             entry.animation = this;
             entry.time = time;
         }

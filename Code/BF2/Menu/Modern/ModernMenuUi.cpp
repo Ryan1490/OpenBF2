@@ -172,6 +172,9 @@ public:
     }
     Rml::FileHandle Open(const Rml::String& path) override
     {
+        // A page has nothing from outside the folders of the pages, the mod and its archives. A drive in the name, and that way also another computer, comes from a server.
+        if (path.find(':', path.compare(0, 5, "game:") == 0 || path.compare(0, 5, "page:") == 0 ? 5 : 0) != std::string::npos)
+            return 0;
         std::unique_ptr<Opened> opened(new Opened());
         if (path.compare(0, 5, "game:") == 0)       // a mod names a picture as hudBuilder does, or with its whole path
             return m_game.readFile(path.substr(5), opened->data) || m_game.readFile("Menu/HUD/Texture/" + path.substr(5), opened->data)

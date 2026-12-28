@@ -6,11 +6,10 @@
 
 #include "shaders/openbf2_scenedepth.fxh"
 
-float4 HeatClip0 : HeatClip0;       // from the world onto the screen, row by row
-float4 HeatClip1 : HeatClip1;
-float4 HeatClip2 : HeatClip2;
-float4 HeatClip3 : HeatClip3;
+float4x4 HeatClip : HeatClip;       // from the world onto the screen
 float4x4 HeatWorld : HeatWorld;     // of the body whose bones follow
+float4x4 HeatWhole : HeatWhole;     // both in one, as the shaders of the mod get it for a body
+float4 HeatHair : HeatHair;         // x: the depth of the projection of Direct3D 9 is a number and this, divided by the distance; less than nothing
 float4x3 HeatBones[26] : HeatBones;
 float4 HeatUnpack : HeatUnpack;
 float4 HeatEye : HeatEye;           // from where he looks; metres at which warmth is lost
@@ -53,25 +52,33 @@ struct Shape
 	float4 place : TEXCOORD0;           // in the world; w: of the clip space, plus one
 };
 
-Shape Placed(float3 place)
+// `clip` comes about as in the shaders of the mod, by the same matrices in the same order: far off, a number that is rounded otherwise on the way is metres
+// of depth. Then a hair nearer, for what still differs, and because a bias of the device does not reach every depth (a depth that a shader writes takes none,
+// a reversed one that stands for it neither): three millimetres at the eye, five centimetres from 49 metres on. Thinner than a wall: nobody shall shine
+// through one. Tests/heat_depth.cpp
+Shape Placed(float3 place, float4 clip)
 {
+	float metres = max(clip.w, 0.15);                               // a corner may lie behind the eye
+	float hair = min(0.003 + 0.001 * metres, 0.05);
 	Shape output;
-	output.clip = place.x * HeatClip0 + place.y * HeatClip1 + place.z * HeatClip2 + HeatClip3;
-	output.place = float4(place, output.clip.w + 1.0);
+	output.clip = float4(clip.xy, clip.z + HeatHair.x * hair / metres, clip.w);
+	output.place = float4(place, clip.w + 1.0 - hair);
 	return output;
 }
 
 Shape PartVertex(PartIn input)
 {
 	int4 bones = D3DCOLORtoUBYTE4(input.bones);
-	return Placed(mul(input.position * HeatUnpack, HeatBones[bones.x]));
+	float3 place = mul(input.position * HeatUnpack, HeatBones[bones.x]);
+	return Placed(place, mul(float4(place, 1.0), HeatClip));
 }
 
 Shape BoneVertex(BoneIn input)
 {
 	int4 bones = D3DCOLORtoUBYTE4(input.bones);
 	float4x3 skin = HeatBones[bones.x] * input.weight + HeatBones[bones.y] * (1.0 - input.weight);
-	return Placed(mul(float4(mul(input.position, skin), 1.0), HeatWorld).xyz);
+	float4 place = float4(mul(input.position, skin), 1.0);
+	return Placed(mul(place, HeatWorld).xyz, mul(place, HeatWhole));
 }
 
 float Near(float3 place, float4 spot, float heat)
@@ -92,8 +99,7 @@ PixelOut HeatPixel(float4 place : TEXCOORD0)
 	float metres = length(place.xyz - HeatEye.xyz);
 	float there = saturate(1.25 - metres / HeatEye.w);
 	output.color = float4(heat * there, there, 0.0, 1.0);
-	// A hair nearer than what the shaders of the mod have drawn there: a depth that is written here takes no bias of the device.
-	WRITE_DEPTH(output, 1.0 + (place.w - 1.0) * 0.9994);
+	WRITE_DEPTH(output, place.w);
 	return output;
 }
 

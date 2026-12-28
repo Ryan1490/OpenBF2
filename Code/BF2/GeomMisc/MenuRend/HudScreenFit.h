@@ -64,40 +64,70 @@ struct Fit
 };
 
 // Every letter of a text is a quad of its own, after another one for its shadow. The first one of a line says where the others go: a line
-// that reaches over an edge of the 800 units would be torn in two there.
+// that reaches over an edge of the 800 units would be torn in two there. A space is drawn as well: as nothing, or in some fonts as a dot
+// at another height. Neither may end the line, so the one before the last is known too.
 struct Line
 {
-    Line() : font(0), shadow(0), low(0.0f), high(0.0f), top(0.0f), bottom(0.0f), by(0.0f), away(0.0f) {}
-
     // How far a quad moves that shows a piece of the picture `of`, from `left` to `right` and from `head` to `foot`.
     float shift(const Fit& fit, const void* of, float left, float right, float head, float foot)
     {
-        const float kLetter = 40.0f, kSpace = 12.0f;                        // units: no letter is larger, no space wider
-        const bool letter = of && right - left < kLetter && foot - head < kLetter;
-        // A text that ends at the right is drawn from its end. A shadow may be of another font, and lies under its letter.
-        const bool beside = left <= high + kSpace && right >= low - kSpace;
-        const bool known = of == font || of == shadow || (left < high && right > low);
-        const float shared = (foot < bottom ? foot : bottom) - (head > top ? head : top);
-        const float least = foot - head < bottom - top ? foot - head : bottom - top;
-        const bool goesOn = letter && font && beside && known && shared > 0.3f * least && away == fit.readHalf - fit.madeHalf;
-        if (!goesOn)
-            by = fit.shift(left, right);
-        shadow = !goesOn ? 0 : of != font ? font : shadow;
-        top = goesOn && top < head ? top : head;
-        bottom = goesOn && bottom > foot ? bottom : foot;
-        away = fit.readHalf - fit.madeHalf;
-        font = letter ? of : 0;
-        low = left;
-        high = right;
-        return by;
+        const float kLetter = 40.0f;                                        // units: no letter is larger
+        const float away = fit.readHalf - fit.madeHalf;
+        if (!of || right - left >= kLetter || foot - head >= kLetter)
+        {
+            if (of)
+                now = before = Row();
+            return fit.shift(left, right);
+        }
+        if (!now.takes(of, left, right, head, foot, away))
+        {
+            const bool back = before.takes(of, left, right, head, foot, away);
+            if (!back && foot - head < 1.5f)                                // such a dot
+                return fit.shift(left, right);
+            const Row last = now;
+            now = back ? before : Row();
+            before = last;
+            if (!back)
+            {
+                now.by = fit.shift(left, right);
+                now.top = head;
+                now.bottom = foot;
+                now.away = away;
+            }
+        }
+        now.shadow = now.font && of != now.font ? now.font : now.shadow;
+        now.top = head < now.top ? head : now.top;
+        now.bottom = foot > now.bottom ? foot : now.bottom;
+        now.font = of;
+        now.low = left;
+        now.high = right;
+        return now.by;
     }
 
 private:
-    const void* font;                       // the picture of the quad before
-    const void* shadow;                     // and the other one of the line
-    float low, high;                        // of the quad before
-    float top, bottom;                      // of the line so far
-    float by, away;
+    struct Row
+    {
+        Row() : font(0), shadow(0), low(0.0f), high(0.0f), top(0.0f), bottom(0.0f), by(0.0f), away(0.0f) {}
+
+        // Whether that letter goes on with it.
+        bool takes(const void* of, float left, float right, float head, float foot, float moved) const
+        {
+            const float tall = bottom - top, space = tall > 7.5f ? 1.6f * tall : 12.0f;     // units: no space is wider, with the dot before it
+            // A text that ends at the right is drawn from its end. A shadow may be of another font, and lies under its letter.
+            const bool  beside = left <= high + space && right >= low - space;
+            const bool  known = of == font || of == shadow || (left < high && right > low);
+            const float shared = (foot < bottom ? foot : bottom) - (head > top ? head : top);
+            const float least = foot - head < tall ? foot - head : tall;
+            return font && beside && known && shared > 0.3f * least && away == moved;
+        }
+
+        const void* font;                   // the picture of the quad before
+        const void* shadow;                 // and the other one of the line
+        float low, high;                    // of the quad before
+        float top, bottom;                  // of the line so far
+        float by, away;
+    };
+    Row now, before;
 };
 
 // For whoever draws a part of the HUD at another place and size (Menu/Ref2System.cpp, addHudNode): the QuadDrawer answers with its own when it is

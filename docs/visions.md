@@ -5,7 +5,8 @@ Forces (`ObjectTemplate.isNightVision`) stay as they are.
 
 ## Declare them
 
-The lines go into the template of what one looks through: the weapon, the seat (its `PlayerControlObject`), or the whole vehicle for all its seats.
+The lines go into the template of what one looks through: the weapon, the seat (its `PlayerControlObject`), or the whole vehicle for all its seats. A seat with lines of its own has only those: `ObjectTemplate.vision.add day` alone in the template of a passenger's seat leaves him his own eyes, for
+in `thermalBlack` a dark cabin turns nearly white.
 
 ```
 ObjectTemplate.activeSafe PlayerControlObject m1a2_gunner_seat
@@ -86,5 +87,5 @@ is not the HUD's: it is an advantage, and so it belongs to the thing that gives 
 ## In the code
 
 `Game/Vision/VisionBook` reads the lines and does the sums (`Code/Tests/vision_book.cpp`); `VisionEngine` knows what he looks through and what is warm. The renderer (`RendDX9/Vision.cpp`, `openbf2_vision.fx`, which a mod
-can replace) draws each warm thing once more onto a picture of its own, against the depth of the scene (`Geom/HeatDraw.h`), and turns the finished picture into the one that he sees. It uses no shader of the mod and
+can replace) draws each warm thing once more onto a picture of its own, against the depth of the scene (`Geom/HeatDraw.h`), by the same sums as the shaders of the mod and then three millimetres to five centimetres nearer to the eye, so that nothing of it is lost to rounding and nobody shines through a wall (`Code/Tests/heat_depth.cmd`), and turns the finished picture into the one that he sees. It uses no shader of the mod and
 reads no depth buffer, so Direct3D 9 and DirectX 12 show the same.

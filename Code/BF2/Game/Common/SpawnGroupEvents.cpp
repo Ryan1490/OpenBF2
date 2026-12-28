@@ -62,6 +62,10 @@ void CreateSpawnGroupEvent::eventReceivedByRemote(void*) {}
 // group locally through createClientSpawnGroup. A dedicated server never answers IID_IGameClient.
 void CreateSpawnGroupEvent::executeClient()
 {
+    // [CHOSEN, not recovered] Retail fix "A client looks at what an event of the server names" (docs/retail-fixes.md): the 128 groups have the
+    // numbers from 514 on, and SpawnManager::getCreateSpawnGroup ends the game for another one.
+    if (m_netId < 514 || m_netId > 641)
+        return;
     if (game->queryInterface(IID_IGameClient) && spawnManager)
     {
         static_cast<SpawnManager*>(spawnManager)->createClientSpawnGroup(

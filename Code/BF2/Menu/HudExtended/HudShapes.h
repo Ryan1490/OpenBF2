@@ -9,6 +9,8 @@
 
 #include "../../External/BFMeme/Node.h"
 
+#include <initializer_list>
+
 namespace dice {
 namespace hfe {
 namespace hud {
@@ -32,8 +34,14 @@ protected:
     virtual void draw(const meme::Rect& bounds) = 0;
     Brush        brush(const Colour& colour);                           // onto the HUD, with the colour of its line of setNodeColor
     void         show(meme::TextureHandle texture, meme::Quad& quad);
+    // Most shapes stay as they are from one picture to the next. True: all that it depends on is as it was, and it has been shown again out of what was kept.
+    // False: it has to be worked out, and what its brushes put down is kept.
+    bool         again(std::initializer_list<double> look, const std::vector<Dot>* points = nullptr);
 
     std::string               m_name;
+    std::vector<double>       m_look, m_asked;                          // what it depends on: of what is kept, and now
+    std::vector<meme::Quad>   m_kept;
+    bool                      m_keeps = false;
     meme::System*             m_system = nullptr;                       // while it is painted
     meme::RenderContext*      m_context = nullptr;
     const meme::Rect*         m_clip = nullptr;

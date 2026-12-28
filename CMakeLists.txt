@@ -2929,7 +2929,7 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS map_contacts function_book hud_screen_fit hud_extended hud_strokes hud_model hud_warp hud_record hud_hits map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound weather_hush weather_plan grass_scatter sharp_icons camera_book vision_book gun_turn flight_route drop_list shake_rules feel_rules)
+foreach(bf2_menu_check IN ITEMS map_contacts function_book hud_screen_fit hud_extended hud_strokes hud_sheet hud_model hud_warp hud_record hud_hits map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound weather_hush weather_plan grass_scatter sharp_icons camera_book vision_book gun_turn flight_route drop_list shake_rules feel_rules)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp"
@@ -3008,6 +3008,8 @@ foreach(bf2_menu_check IN ITEMS map_contacts function_book hud_screen_fit hud_ex
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/HudExtended/HudRecord.cpp")
     elseif(bf2_menu_check STREQUAL "hud_strokes")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/HudExtended/HudStrokes.cpp")
+    elseif(bf2_menu_check STREQUAL "hud_sheet")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/HudExtended/HudSheet.cpp")
     elseif(bf2_menu_check STREQUAL "hud_extended")
         foreach(bf2_hud_part IN ITEMS HudExpression HudAnimation HudEvents HudBook)
             list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Menu/HudExtended/${bf2_hud_part}.cpp")
@@ -3123,6 +3125,61 @@ foreach(bf2_squad_check IN ITEMS squad_rules squad_engine)
         endif()
     endif()
 endforeach()
+
+# [CHOSEN, not recovered] The time between two particles of an emitter (docs/retail-fixes.md). Content-free.
+if(MSVC)
+    add_executable(bf2_particle_emission_interval_check EXCLUDE_FROM_ALL Code/Tests/particle_emission_interval.cpp)
+    bf2_configure_cpp_target(bf2_particle_emission_interval_check)
+    bf2_set_platform_compat(bf2_particle_emission_interval_check)
+    bf2_set_image(bf2_particle_emission_interval_check 0)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_particle_emission_interval_check COMMAND bf2_particle_emission_interval_check)
+    endif()
+endif()
+
+# [CHOSEN, not recovered] The frames that an animation is asked for (docs/retail-fixes.md). Content-free.
+if(MSVC)
+    add_executable(bf2_animation_frames_inside_check EXCLUDE_FROM_ALL Code/Tests/animation_frames_inside.cpp)
+    bf2_configure_cpp_target(bf2_animation_frames_inside_check)
+    bf2_set_platform_compat(bf2_animation_frames_inside_check)
+    bf2_set_image(bf2_animation_frames_inside_check 0)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_animation_frames_inside_check COMMAND bf2_animation_frames_inside_check)
+    endif()
+endif()
+
+# [CHOSEN, not recovered] The vectors that a state has as whole floats (docs/retail-fixes.md). Content-free.
+if(MSVC)
+    add_executable(bf2_bitstream_measures_check EXCLUDE_FROM_ALL Code/Tests/bitstream_measures.cpp Code/BF2/IO/BitStream.cpp Code/BF2/Math/Vec3.cpp)
+    bf2_configure_cpp_target(bf2_bitstream_measures_check)
+    bf2_set_platform_compat(bf2_bitstream_measures_check)
+    bf2_set_image(bf2_bitstream_measures_check 1)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_bitstream_measures_check COMMAND bf2_bitstream_measures_check)
+    endif()
+endif()
+
+# [CHOSEN, not recovered] The list of maps that a server sends (docs/retail-fixes.md). Content-free.
+if(MSVC)
+    add_executable(bf2_map_list_block_check EXCLUDE_FROM_ALL Code/Tests/map_list_block.cpp)
+    bf2_configure_cpp_target(bf2_map_list_block_check)
+    bf2_set_platform_compat(bf2_map_list_block_check)
+    bf2_set_image(bf2_map_list_block_check 1)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_map_list_block_check COMMAND bf2_map_list_block_check)
+    endif()
+endif()
+
+# [CHOSEN, not recovered] A name between the quotes of a script (docs/retail-fixes.md). Content-free.
+if(MSVC)
+    add_executable(bf2_script_text_check EXCLUDE_FROM_ALL Code/Tests/script_text.cpp)
+    bf2_configure_cpp_target(bf2_script_text_check)
+    bf2_set_platform_compat(bf2_script_text_check)
+    bf2_set_image(bf2_script_text_check 1)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_script_text_check COMMAND bf2_script_text_check)
+    endif()
+endif()
 
 # [TEMP] [CHOSEN, not recovered] Retail constants, the AI constructor and UAV numeric arms,
 # without devices. Retire when these cases enter the retail reference suite.
@@ -4099,6 +4156,18 @@ if(APPLE OR UNIX)
     endif()
 endif()
 
+# [CHOSEN, not recovered] The router of the voice server with frames that lie about themselves (docs/retail-fixes.md). Content-free.
+if(MSVC)
+    add_executable(bf2_voip_router_frames_check EXCLUDE_FROM_ALL Code/Tests/voip_router_frames.cpp
+        "${BF2_ROOT}/VoipServer/VoipRouter.cpp" "${BF2_ROOT}/VoipServer/VoipClients.cpp" "${BF2_ROOT}/VoipServer/VoipOutgoingChannels.cpp")
+    bf2_configure_cpp_target(bf2_voip_router_frames_check)
+    bf2_set_platform_compat(bf2_voip_router_frames_check)
+    bf2_set_image(bf2_voip_router_frames_check 1)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_voip_router_frames_check COMMAND bf2_voip_router_frames_check)
+    endif()
+endif()
+
 # [TEMP] CBF2VoipServer::Shutdown under one dice::hfe::Mutex (Code/Tests/voip_server_shutdown_runtime.cpp):
 # the relock through ReleaseAllInstances must not hang. Built on request; UDP port 55197 only.
 if(APPLE)
@@ -4443,6 +4512,18 @@ if(BF2_BUILD_POSIX)
     endif()
 endif()
 
+# [CHOSEN, not recovered] What a server answers to the server browser (docs/retail-fixes.md), read by the SDK's own parser. Content-free.
+if(MSVC)
+    add_executable(bf2_server_reply_check EXCLUDE_FROM_ALL Code/Tests/server_reply_runtime.c
+        $<TARGET_OBJECTS:bf2_gamespy_objects> $<TARGET_OBJECTS:bf2_gamespy_sb_objects>)
+    bf2_configure_c_target(bf2_server_reply_check)
+    bf2_set_image(bf2_server_reply_check 1)
+    target_link_libraries(bf2_server_reply_check PRIVATE ws2_32 advapi32 winmm user32)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_server_reply_check COMMAND bf2_server_reply_check)
+    endif()
+endif()
+
 # [TEMP] [CHOSEN, not recovered] Real qr2 parser with a send observer; no sockets or SDK startup.
 if(BF2_BUILD_POSIX)
     add_executable(bf2_qr2_parse_check EXCLUDE_FROM_ALL Code/Tests/qr2_parse_runtime.c)
@@ -4719,6 +4800,9 @@ add_executable(bf2_memory_diagnostics_check EXCLUDE_FROM_ALL Code/Tests/memory/m
 target_compile_features(bf2_memory_diagnostics_check PRIVATE cxx_std_14)
 target_compile_definitions(bf2_memory_diagnostics_check PRIVATE BF2_MEMORY_BUILD)
 target_link_libraries(bf2_memory_diagnostics_check PRIVATE bf2_memory_internal)
+if(MSVC)                                        # the runtime of the library that it checks, or it does not link
+    set_target_properties(bf2_memory_diagnostics_check PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+endif()
 
 if(APPLE)
     # [TEMP] Null nametag, tick and dormant input contracts; no game lifecycle or devices.

@@ -56,6 +56,7 @@
 #include "../../Scene/Object/LineBatch.h"
 #include "../Functions/FunctionEngine.h"
 #include "../Functions/ModFolder.h"
+#include "../Functions/ModLog.h"
 #include "../Weather/WeatherEngine.h"
 #include "../GameServer/ServerSettings.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
@@ -2153,7 +2154,9 @@ void BF2Engine::mountOwnArchives()
 {
     if (modOwnsArchives())
     {
-        std::fprintf(stderr, "Archives: using mod content only (no optional animations or shaders)\n");
+        // In OpenBF2.log too: nobody who starts the game with a double click sees the error output.
+        modlog::wrong("Archives: this mod has a std_archive_mod.md5, so OpenBF2 adds none of its own archives to it: its effects of the picture, its weather "
+                      "and its animations stay off. A copy of the mod without its .md5 files has them");
         return;
     }
     mountOwnAnimations();

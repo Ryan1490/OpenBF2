@@ -719,6 +719,10 @@ void SBServerParseQR2FullKeysSplit(SBServer server, char *data, int len)
 			{
 				char tempkey[128];
 
+				// [CHOSEN, not recovered] as in SBServerParseQR2FullKeysSingle: key is too long, may cause buffer overrun
+				if (strlen(k) >= 100)
+					return;
+
 				// Read first player/team number
 				if (len < 1)
 					return;

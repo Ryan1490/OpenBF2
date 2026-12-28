@@ -19,6 +19,7 @@
 
 #include "../IGame.h"                              // game - queryInterface(IID_IGameServer)
 #include "../../Core/Ids.h"                        // IID_IGameServer
+#include "../../Core/ScriptText.h"                 // isPlainWord
 #include "../../IO/Console/Console.h"              // mainConsole->run + Console::ignoredString_
 
 namespace dice {
@@ -152,6 +153,11 @@ bool BanList::addAddressToBanList(const std::string& address, const std::string&
 
 bool BanList::addKeyToBanList(const std::string& key, const std::string& timeText)
 {
+    // [CHOSEN, not recovered] Retail fix "A name from elsewhere is no command" (docs/retail-fixes.md):
+    // the list is written as a script, and all who have no key have the same one, the empty one.
+    if (!isPlainWord(key))
+        return false;
+
     BanInfo parsed;
     if (!parseBanTime(timeText, parsed))
         return false;
@@ -335,6 +341,11 @@ void BanList::banPlayerKey(int playerId, const std::string& time)
     if (player && player->getIsConnected())
     {
         const std::string key(gcd_getkeyhash(gamespy::g_gameID, playerId));
+        if (!isPlainWord(key))                      // [CHOSEN, not recovered] the same retail fix: not on the internet, or a key of his own making
+        {
+            banPlayer(playerId, time);
+            return;
+        }
         addKeyToBanList(key, time);
         alertOnBanned(playerId, time);
         server->kickPlayer(playerId, static_cast<io::PResult>(21), std::string());

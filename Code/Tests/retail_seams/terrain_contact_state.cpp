@@ -1,5 +1,6 @@
 // [TEMP] [CHOSEN, not recovered] Real terrain TU and caller-supplied grid answers.
 #include "../../BF2/Physics/Heightmap.cpp"
+namespace dice { namespace hfe { namespace modlog { void wrong(const char*, ...) {} } } }     // Heightmap.cpp says there what is missing
 #include "terrain_contact_state.h"
 namespace retail_seam {
 void TerrainContactFixture::setQueryState(int x,int z,const dice::hfe::Vec3& scale,

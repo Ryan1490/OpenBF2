@@ -2,8 +2,8 @@ rem ----------------------------------------------------------------------------
 rem OpenBF2: a whole HUD on glass, for a mod to take, to change, or to learn from.
 rem OpenBF2 : un HUD entier sur verre, à prendre, à changer ou à étudier.
 rem
-rem Mount this file's archive at Menu and add one line at the end of HUD/HudSetup/HudSetupMain.con:
-rem Montez l'archive de ce fichier sur Menu et ajoutez une ligne à la fin de HUD/HudSetup/HudSetupMain.con :
+rem It comes with the folder OpenBF2, in Menu_server.zip: copy that folder into your mod and add one line at the end of its HUD/HudSetup/HudSetupMain.con:
+rem Il est livré dans le dossier OpenBF2, dans Menu_server.zip : copiez ce dossier dans votre mod et ajoutez une ligne à la fin de son HUD/HudSetup/HudSetupMain.con :
 rem     run "OpenBF2/HudGlass.con"
 rem
 rem Your own HUD stays there; the ammunition, the health, the list of weapons, the frame of the map and the messages of Battlefield 2 stand back. To hide another part while this one is on, two lines for each, behind that line:
@@ -27,7 +27,7 @@ hudBuilder.setHudPages 2
 hudBuilder.createVariable GlOn bool
 hudBuilder.setVariableFrom GlOn "HudPage != 2"
 hudBuilder.createVariable GlHere bool
-hudBuilder.setVariableFrom GlHere "GlOn && PlayerAlive && !ScoreboardShow"
+hudBuilder.setVariableFrom GlHere "GlOn && PlayerAlive && !ScoreboardShow && MapMinSize"
 hudBuilder.createVariable GlFoot bool
 hudBuilder.setVariableFrom GlFoot "GlHere && !InVehicle"
 hudBuilder.createVariable GlFr bool
@@ -52,9 +52,11 @@ hudBuilder.setActiveObject IngameChat ChatList
 hudBuilder.setNodeShowIf "!GlOn"
 rem the box that explains the game to a new player: below the flags / la boîte qui explique le jeu à un nouveau : sous les drapeaux
 hudBuilder.setActiveObject IngameHud IngameHelpBg
-hudBuilder.setNodeValue OffsetY "GlOn ? 30 : 0"
+hudBuilder.setNodeValue OffsetY "GlOn ? (FlagSide >= 0 ? 46 : 30) : 0"
+hudBuilder.setNodeEase OffsetY 0.25
 hudBuilder.setActiveObject IngameHud IngameHelp
-hudBuilder.setNodeValue OffsetY "GlOn ? 30 : 0"
+hudBuilder.setNodeValue OffsetY "GlOn ? (FlagSide >= 0 ? 46 : 30) : 0"
+hudBuilder.setNodeEase OffsetY 0.25
 rem a mod that has none of one of these gets a line about it in OpenBF2.log: take its two lines out / absent du mod : OpenBF2.log le dit, enlevez ses deux lignes
 
 rem ---- what is worked out / ce qui est calculé ----
@@ -97,7 +99,7 @@ rem ---- glass, light, what a hit does / verre, lumière, effet d'un coup ----
 hudBuilder.setHudEffect curve "GlOn ? 0.22 : 0"
 hudBuilder.setHudEffect glow "GlOn ? 0.35 : 0"
 hudBuilder.setHudEffect fringe "GlOn ? 0.3 : 0"
-hudBuilder.setHudEffect shadow "GlOn ? 0.5 : 0"
+hudBuilder.setHudEffect shadow "GlOn ? 0.8 : 0"
 hudBuilder.setHudEffect sway "GlOn ? 3 : 0"
 hudBuilder.setHitEffect Any Side 1 0.9
 hudBuilder.setHitEffect Bullet Kick 0.8 0.3
@@ -152,6 +154,15 @@ hudBuilder.setTapeNodeStrokes 2 1
 hudBuilder.setTapeNodeNames "N 15 30 NE 60 75 E 105 120 SE 150 165 S 195 210 SW 240 255 W 285 300 NW 330 345"
 hudBuilder.setTapeNodeFont fonts/RobotoCondensed-SemiBold.ttf 10
 hudBuilder.setNodeTint GlWhite
+hudBuilder.setNodeShowIf "!GlFr"
+rem the same with the French names / la même avec les noms français
+hudBuilder.createTapeNode GlCompass GlCompassTapeFr 8 1 314 15
+hudBuilder.setTapeNodeValue "deg(PlayerAngle)" 110 15 360
+hudBuilder.setTapeNodeStrokes 2 1
+hudBuilder.setTapeNodeNames "N 15 30 NE 60 75 E 105 120 SE 150 165 S 195 210 SO 240 255 O 285 300 NO 330 345"
+hudBuilder.setTapeNodeFont fonts/RobotoCondensed-SemiBold.ttf 10
+hudBuilder.setNodeTint GlWhite
+hudBuilder.setNodeShowIf "GlFr"
 hudBuilder.createPanelNode GlCompass GlCompassMark 164 18 2 4 0
 hudBuilder.setNodeTint GlFriend
 
@@ -343,12 +354,12 @@ hudBuilder.createTextNode $Name ${Name}Far 120 0 48 15
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:10 1
 hudBuilder.setTextNodeText "{${Item}Distance:%d} m"
 hudBuilder.setNodeShowIf "${Item}Alive && !${Item}Down"
-hudBuilder.setNodeColor 0.94 0.97 1 0.7
+hudBuilder.setNodeColor 0.94 0.97 1 0.85
 hudBuilder.createTextNode $Name ${Name}State 120 0 48 15
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-Regular.ttf:10 1
 hudBuilder.setTextNodeText "{${Item}Down ? (GlFr ? 'à terre' : 'down') : GlFr ? 'mort' : 'dead'}"
 hudBuilder.setNodeShowIf "${Item}Down || !${Item}Alive"
-hudBuilder.setNodeColor 0.94 0.97 1 0.7
+hudBuilder.setNodeColor 0.94 0.97 1 0.85
 hudBuilder.setActiveObject IngameHud $Name
 hudBuilder.setNodeValue Alpha "${Item}Alive || ${Item}Down ? 1 : 0.5"
 hudBuilder.endModel
@@ -364,6 +375,8 @@ hudBuilder.setNodeStagger 0.06
 rem ---- right below: the weapon / en bas à droite : l'arme ----
 hudBuilder.createTransformNode IngameHud GlWeapon 26 26 168 62
 hudBuilder.setNodeAnchor right bottom
+hudBuilder.setNodeValue Y "26 + GlRoom"
+hudBuilder.setNodeEase Y 0.25
 hudBuilder.setNodeShowIf "GlFoot && WeaponRounds >= 0"
 hudBuilder.setNodeInAnimation GlRise
 hudBuilder.setNodeOutAnimation GlGone
@@ -407,7 +420,7 @@ hudBuilder.createTextNode $Name ${Name}Text 0 0 248 14
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:12 1
 hudBuilder.setTextNodeText "{${Item}Name}   {${Item}Key}"
 hudBuilder.setNodeValue Color "${Item}Held ? GlFriend : GlWhite"
-hudBuilder.setNodeValue Alpha "${Item}Held ? 1 : 0.55"
+hudBuilder.setNodeValue Alpha "${Item}Held ? 1 : 0.75"
 rem what has no name is nothing that he chooses, a parachute for example / ce qui n'a pas de nom ne se choisit pas, un parachute par exemple
 hudBuilder.setActiveObject IngameHud $Name
 hudBuilder.setNodeShowIf "${Item}Name != ''"
@@ -416,7 +429,8 @@ hudBuilder.createRepeatNode IngameHud GlWeapons GlWeaponRow Weapons
 hudBuilder.setNodeAnchor right bottom
 rem in a vehicle beside the list of its seats / à bord, à côté de la liste des sièges
 hudBuilder.setNodeValue X "InVehicle ? 172 : 26"
-hudBuilder.setNodeValue Y "InVehicle ? 62 : 96"
+hudBuilder.setNodeValue Y "(InVehicle ? 62 : 96) + GlRoom"
+hudBuilder.setNodeEase Y 0.25
 hudBuilder.setNodeShowIf "GlHere && since(WeaponChanged) < 2.5"
 hudBuilder.setNodeInAnimation GlRise
 hudBuilder.setNodeOutAnimation GlGone
@@ -587,13 +601,13 @@ hudBuilder.setNodeValue Alpha "clamp(3 - ${Item}Age, 0, 1)"
 hudBuilder.endModel
 hudBuilder.createModelNode IngameHud GlMark1 GlMark Item=Mark1
 hudBuilder.setNodeAnchorTo Mark1 1
-hudBuilder.setNodeShowIf "GlOn && Mark1Show"
+hudBuilder.setNodeShowIf "GlOn && MapMinSize && Mark1Show"
 hudBuilder.createModelNode IngameHud GlMark2 GlMark Item=Mark2
 hudBuilder.setNodeAnchorTo Mark2 1
-hudBuilder.setNodeShowIf "GlOn && Mark2Show"
+hudBuilder.setNodeShowIf "GlOn && MapMinSize && Mark2Show"
 hudBuilder.createModelNode IngameHud GlMark3 GlMark Item=Mark3
 hudBuilder.setNodeAnchorTo Mark3 1
-hudBuilder.setNodeShowIf "GlOn && Mark3Show"
+hudBuilder.setNodeShowIf "GlOn && MapMinSize && Mark3Show"
 
 hudBuilder.beginModel GlContact Item=Contact1 Width=34 Height=26
 hudBuilder.createFrameNode $Name ${Name}Frame 0 0 34 26 7 1.6
@@ -606,13 +620,13 @@ hudBuilder.setNodeValue Alpha "clamp(1.3 - ${Item}Age / 4, 0.15, 1)"
 hudBuilder.endModel
 hudBuilder.createModelNode IngameHud GlContact1 GlContact Item=Contact1
 hudBuilder.setNodeAnchorTo Contact1 1
-hudBuilder.setNodeShowIf "GlOn && InVehicle && Contact1Show"
+hudBuilder.setNodeShowIf "GlOn && MapMinSize && InVehicle && Contact1Show"
 hudBuilder.createModelNode IngameHud GlContact2 GlContact Item=Contact2
 hudBuilder.setNodeAnchorTo Contact2 1
-hudBuilder.setNodeShowIf "GlOn && InVehicle && Contact2Show"
+hudBuilder.setNodeShowIf "GlOn && MapMinSize && InVehicle && Contact2Show"
 hudBuilder.createModelNode IngameHud GlContact3 GlContact Item=Contact3
 hudBuilder.setNodeAnchorTo Contact3 1
-hudBuilder.setNodeShowIf "GlOn && InVehicle && Contact3Show"
+hudBuilder.setNodeShowIf "GlOn && MapMinSize && InVehicle && Contact3Show"
 
 hudBuilder.createRingNode IngameHud GlMissileSide 0 0 130 7
 hudBuilder.setNodeAnchor center middle
@@ -665,7 +679,7 @@ hudBuilder.createTextNode $Name ${Name}Text 0 0 130 14
 hudBuilder.setTextNodeStyle fonts/RobotoCondensed-SemiBold.ttf:11 2
 hudBuilder.setTextNodeText "$Index   {${Item}Taken ? ${Item}Name : (GlFr ? 'libre' : 'free')}"
 hudBuilder.setNodeValue Color "${Item}Mine ? GlFriend : ${Item}Taken ? GlMate : GlWhite"
-hudBuilder.setNodeValue Alpha "${Item}Taken ? 1 : 0.45"
+hudBuilder.setNodeValue Alpha "${Item}Taken ? 1 : 0.6"
 hudBuilder.endModel
 hudBuilder.createRepeatNode IngameHud GlSeats GlSeat Seats
 hudBuilder.setNodeAnchor right bottom

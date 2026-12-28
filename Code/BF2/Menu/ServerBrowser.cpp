@@ -522,7 +522,9 @@ bool ServerBrowser::fillRecord(SBServer server, ui::ServerBrowserRecord* out, bo
         details.noVehicles        = SBServerGetFloatValue(server, "bf2_novehicles", 0.0) != 0.0;   // compared against 0.0f
         details.globalUnlocks     = SBServerGetIntValue(server, "bf2_globalunlocks", 0) == 1;
         std::vector<ui::ServerBrowserPlayer>().swap(details.players);   // the buffer freed
-        unsigned int count = static_cast<unsigned int>(entry.numPlayers);
+        // [CHOSEN, not recovered] Retail fix "The server browser believes no name or number that is too long" (docs/retail-fixes.md): retail
+        // looks for as many players as the server says there are, up to four billion.
+        unsigned int count = entry.numPlayers > 256 ? 256u : entry.numPlayers < 0 ? 0u : static_cast<unsigned int>(entry.numPlayers);
         for (unsigned int i = 0; i < count; ++i)
         {
             ui::ServerBrowserPlayer player;

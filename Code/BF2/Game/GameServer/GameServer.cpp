@@ -363,7 +363,12 @@ world::IPlayer* GameServer::createPlayerWithValidName(const std::string& name, i
     std::string::size_type keep = kMaxPlayerNameLength;
     if (name.size() < kMaxPlayerNameLength)
         keep = name.size();
-    const std::string base(name, 0, keep);
+    std::string base(name, 0, keep);
+    // [CHOSEN, not recovered] Retail fix "A name from elsewhere is no command" (docs/retail-fixes.md):
+    // the scripts of a server put names into commands. A quote stays, there are honest names with one.
+    for (std::string::size_type i = 0; i < base.size(); ++i)
+        if (static_cast<unsigned char>(base[i]) < 0x20 || base[i] == 0x7f)
+            base[i] = ' ';
 
     world::IPlayer* player = world::playerManager->createPlayer(world::CID_Player, base, id);
     if (!player)

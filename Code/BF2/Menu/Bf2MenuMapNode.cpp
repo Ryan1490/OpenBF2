@@ -4018,13 +4018,14 @@ void Bf2MenuMapNode::collectControlPointIcons(bool supplyLine)
                     pointTransform.m[13] + radiusOffset.y,
                     pointTransform.m[14] + radiusOffset.z
                 };
-                hfe::world::objectManager->getObjectsFromGrid(
-                    centre, pointTemplate->getRadius(), nearby, nullptr);
-
+                // [CHOSEN, not recovered] Retail asks the grid at every flag, in every picture: only to say no where he is in none.
                 bool insideControlPoint = false;
                 hfe::world::IObject* const vehicle = local->getVehicle();
-                if (std::find(nearby.begin(), nearby.end(), vehicle) != nearby.end())
-                    insideControlPoint = local->getIsInsideCP();
+                if (local->getIsInsideCP() && local->getIsAlive()) {
+                    hfe::world::objectManager->getObjectsFromGrid(
+                        centre, pointTemplate->getRadius(), nearby, nullptr);
+                    insideControlPoint = std::find(nearby.begin(), nearby.end(), vehicle) != nearby.end();
+                }
 
                 const hfe::Vec3 pointPosition = {
                     pointTransform.m[12], pointTransform.m[13], pointTransform.m[14]

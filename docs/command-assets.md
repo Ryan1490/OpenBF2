@@ -183,6 +183,11 @@ Where the asset says nothing the pages have a look for each: `map.jammer.own`, `
 (`l=` at the end of a `zone` line), so everybody in a match sees the same; the enemy hears of neither time nor kind. All of it is drawn by one element, `Jam` in `Menu/Modern/ModernMenuArc.cpp`, fourteen times a second.
 The small map in the match keeps the circle of the original.
 
+### What a client takes
+
+A server tells which pictures to draw: `.icon` of an asset, and its look. A client takes only pictures of its own copy of the mod: a name in `Menu/Pages`, or `game:` and a path in the archives. A name with `..`, a drive, another
+computer or a quote in it is left out, and the asset is drawn with the picture of the engine. The pages refuse a drive in any name that they open, wherever it comes from. Checked by `Code/Tests/asset_book.cpp`.
+
 Snow over the maps and the words *jammed* and *lock jammed* are for the eye alone: the server has not sent what they hide. The small map has the word in the letters
 that the mod has for the names of its flags; both words are texts of the pages (`jam.told.map`, `jam.told.lock`). A client of the original game has no snow. It is told that the drone is gone as long as it
 stands in the circle, and its missiles find nothing; enemies near enough to be in its world anyway may still show on its map.

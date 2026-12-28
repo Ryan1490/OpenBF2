@@ -84,6 +84,7 @@ public:
     void  beginShape(unsigned char clearValue);                      // +0x74
     void  applyCanvas(short mode);                                   // +0x78
     bool  setPixels(int width, int height, const unsigned char* dots);          // [CHOSEN, not recovered] docs/hud-extended.md
+    bool  putPixels(int x, int y, int width, int height, const unsigned char* dots, int pitch);
     bool  makeTarget(int width, int height);                                    // [CHOSEN, not recovered] docs/screens.md
     void  onDeviceLost();                                            // listener +0x00  0x10088920
     void  onDeviceReset();                                           // listener +0x04  0x10088940
@@ -429,8 +430,10 @@ void* MemeTexture::queryInterface(unsigned int iid) const
         {
             bool (*set)(void*, int, int, const unsigned char*);
             bool (*target)(void*, int, int);
+            bool (*part)(void*, int, int, int, int, const unsigned char*, int);
         } s_pixels = { [](void* picture, int width, int height, const unsigned char* dots) { return static_cast<MemeTexture*>(picture)->setPixels(width, height, dots); },
-                       [](void* picture, int width, int height) { return static_cast<MemeTexture*>(picture)->makeTarget(width, height); } };
+                       [](void* picture, int width, int height) { return static_cast<MemeTexture*>(picture)->makeTarget(width, height); },
+                       [](void* picture, int x, int y, int width, int height, const unsigned char* dots, int pitch) { return static_cast<MemeTexture*>(picture)->putPixels(x, y, width, height, dots, pitch); } };
         return const_cast<void*>(static_cast<const void*>(&s_pixels));
     }
     return 0;
@@ -771,6 +774,19 @@ bool MemeTexture::setPixels(int width, int height, const unsigned char* dots)
         return false;
     for (int y = 0; y < height; ++y)
         ::memcpy(static_cast<unsigned char*>(locked.pBits) + y * locked.Pitch, dots + static_cast<size_t>(y) * width * 4, static_cast<size_t>(width) * 4);
+    texture->UnlockRect(0);
+    return true;
+}
+
+bool MemeTexture::putPixels(int x, int y, int width, int height, const unsigned char* dots, int pitch)
+{
+    IDirect3DTexture9* const texture = m_texture ? static_cast<IDirect3DTexture9*>(static_cast<::dice::hfe::dx9rend::EngineTexture*>(m_texture)->baseTexture) : 0;
+    const RECT               place = { x, y, x + width, y + height };
+    D3DLOCKED_RECT           locked = {};
+    if (!texture || x < 0 || y < 0 || x + width > m_pixelWidth || y + height > m_pixelHeight || FAILED(texture->LockRect(0, &locked, &place, 0)))
+        return false;
+    for (int row = 0; row < height; ++row)
+        ::memcpy(static_cast<unsigned char*>(locked.pBits) + row * locked.Pitch, dots + static_cast<size_t>(row) * pitch, static_cast<size_t>(width) * 4);
     texture->UnlockRect(0);
     return true;
 }

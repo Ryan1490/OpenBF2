@@ -129,8 +129,9 @@ unsigned int EndOfRoundInfo::getNetBufferSize()
 }
 
 // Restores script payload, delay, known-player scores, and ticket history. Stream
-// overread is reported after consumption; advertised zlib lengths are allocated
-// without a size preflight, and decompression failure aborts.
+// overread is reported after consumption.
+// [CHOSEN, not recovered] Retail fix "An end of a round that cannot be unpacked ends no game" (docs/retail-fixes.md). Retail allocates
+// whatever lengths the block names, and stops when the text cannot be unpacked.
 // BF2.exe 0x005C0DF0.
 void EndOfRoundInfo::setFromDataBlock(const void* data, unsigned int size)
 {
@@ -146,6 +147,12 @@ void EndOfRoundInfo::setFromDataBlock(const void* data, unsigned int size)
 
     unsigned int compressedLength = 0;
     stream.readBits(&compressedLength, 32);
+    // The block holds the packed text, and zlib packs nothing to less than a thousandth.
+    if (compressedLength > size || uncompressedLength / 1100 > compressedLength)
+    {
+        delete[] input;
+        return;
+    }
     unsigned char* const compressed = new unsigned char[compressedLength];
     stream.readBits(compressed, 8 * compressedLength);
 
@@ -154,14 +161,7 @@ void EndOfRoundInfo::setFromDataBlock(const void* data, unsigned int size)
     unsigned char* const uncompressed = new unsigned char[uncompressedLength];
     if (uncompress(uncompressed, &uncompressedLength, compressed,
                    static_cast<uLong>(compressedLength)) != Z_OK)
-    {
-        // BF2.exe 0x5C0ED3 traps after the decompression failure.
-#if defined(_MSC_VER)
-        __debugbreak();
-#else
-        std::abort();
-#endif
-    }
+        uncompressedLength = 0;                                 // BF2.exe 0x5C0ED3 traps here
 
     const std::string decoded(reinterpret_cast<const char*>(uncompressed),
                               static_cast<std::size_t>(uncompressedLength));
