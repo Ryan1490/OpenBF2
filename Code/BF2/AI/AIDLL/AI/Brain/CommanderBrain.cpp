@@ -18,6 +18,7 @@
 #include "WorkBrain.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/BotSquad.h"
+#include "../AIBot/CommunicationAgent.h"
 #include "../AIBot/SquadCoordinator.h"
 #include "../AIBot/SquadManager.h"
 #include "../AIBot/SquadMember.h"
@@ -31,6 +32,7 @@
 #include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../AIInterface/BFKnowledge/BFCommander.h"
 #include "../../../AIInterface/BFKnowledge/BFGame.h"
+#include "../../../AIInterface/BFKnowledge/BFSquad.h"
 #include "../../../AIInterface/BFKnowledge/BFTerrain.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 #include "../../../../Game/Command/CommandDesk.h"
@@ -79,12 +81,37 @@ struct Request
     int squad = 0, asset = 0;
     Vec3 at = {0.0f, 0.0f, 0.0f};
     bool player = false;                    // by the leader who is one
+    bool promised = false;                  // it was not ready: he gets it as soon as it is
     double since = 0.0, answerAt = 0.0;
 };
 
 struct Advice { int number = 0; JobFacts job; int squad = 0; std::string target, why; double until = 0.0; };
 
 struct Leader { int player = -1; double seen = -1000.0; bool away = false; };
+
+struct Asked                                // an order in the making
+{
+    MissionKind kind = MissionNone;
+    int goal = -1;
+    Vec3 at = {0.0f, 0.0f, 0.0f};
+    float radius = 10.0f;
+    unsigned int object = kNobody;
+    std::string target;
+    std::string why;
+    int leader = -1;
+    double seconds = 0.0;
+};
+
+// An order that lies with a squad led by a player. Only his yes makes it what his bots do.
+struct Offer
+{
+    bool open = false, human = false;       // he has not answered yet; it is that of a player at the post
+    Asked asked;
+    JobFacts job;
+    int id = 0;                             // of the shipped order, and where it points
+    Vec3 at = {0.0f, 0.0f, 0.0f};
+    double since = 0.0, next = -1.0;        // no other one before
+};
 
 struct Side
 {
@@ -98,6 +125,7 @@ struct Side
     std::map<unsigned int, double> broken;  // their installations that a squad of ours has destroyed: when
     std::map<int, Echo> commanderEcho, leaderEcho;      // by squad
     std::map<int, Leader> leaders;          // of those led by a player
+    std::map<int, Offer> offers;            // to them, by squad
     std::map<int, double> noTeller;         // by squad: since when nobody of flesh has ordered it
     int post = -1;                          // the bot who has it, by his number as a player
     double freeSince = -1.0;
@@ -351,6 +379,66 @@ int nearestObjective(const Vec3& at, float metres, int side, int ours)      // o
 }
 
 // Tells everybody of the side, as the shipped commander does it.
+// The shipped order, for everybody of that squad to see and for its leader to answer.
+void order(Side& side, int squad, MissionKind kind, const Vec3& at)
+{
+    if (kind == MissionTake)
+        engine()->giveAttackOrder(at, squad, side.number, 0);
+    else if (kind == MissionHold)
+        engine()->giveDefendOrder(at, squad, side.number, 0);
+    else
+        engine()->giveMoveOrder(at, squad, side.number, 0);
+    Echo& mine = side.commanderEcho[squad];
+    command::SquadOrders lies;
+    desk()->ordersOf(side.number, squad, lies);
+    mine.any = lies.byCommander;
+    mine.id = lies.commanderOrder;
+    mine.at = lies.commanderPlace;
+}
+
+// One of them says over the radio that he has understood, or that it cannot be done: to his squad, or to the commander.
+void says(Bot* bot, bool yes, bool toCommander)
+{
+    if (bot && isUp(bot->getPlayer()) && bot->getCommunicationAgent())
+        bot->getCommunicationAgent()->enqueueRadioMessage(static_cast<AIRadioMessageType>(yes ? 6 : 7), static_cast<AIRadioChannelType>(toCommander ? 4 : 3), 3,
+                                                          toCommander ? 1.5f : 0.8f, 0);
+}
+
+// The one who answers for all of them: the bot who leads, else the first who is up.
+Bot* speakerOf(int side, int squad)
+{
+    SquadCoordinator* const all = SquadManager::m_instance->getSquadFromId(squad, side);
+    Bot* first = 0;
+    for (int m = 0; all && m < all->getNumberOfSquadMembers(); ++m)
+    {
+        SquadMember* const member = all->getSquadMember(m);
+        if (!member || !member->isBot() || !isUp(member->getPlayer()))
+            continue;
+        if (member->isSquadLeader())
+            return member->getBot();
+        first = first ? first : member->getBot();
+    }
+    return first;
+}
+
+// The bot who leads takes the order of a player at the post, or not: that one sees and hears it, as in the original.
+void answersCommander(int side, int squad, MissionKind kind, bool yes)
+{
+    Bot* const bot = speakerOf(side, squad);
+    IBFSquad* const game = static_cast<IBFSquad*>(CommonSingletonServer::m_iBFSquad);
+    if (!bot || !game)
+        return;
+    says(bot, yes, true);
+    if (!yes)
+        return;                             // it stays on his map: he decides
+    if (kind == MissionTake)
+        game->acceptCommanderAttackOrder(squad, bot->getPlayer());
+    else if (kind == MissionHold)
+        game->acceptCommanderDefendOrder(squad, bot->getPlayer());
+    else
+        game->acceptCommanderMoveOrder(squad, bot->getPlayer());
+}
+
 void echo(Slot& slot)
 {
     Side& side = sides[slot.side - 1];
@@ -367,18 +455,7 @@ void echo(Slot& slot)
                                     ? BotSquad::OrderDefend : BotSquad::OrderMove, at, 0, true);
         return;
     }
-    if (slot.told.mission.kind == MissionTake)
-        engine()->giveAttackOrder(at, slot.squad, slot.side, 0);
-    else if (slot.told.mission.kind == MissionHold)
-        engine()->giveDefendOrder(at, slot.squad, slot.side, 0);
-    else
-        engine()->giveMoveOrder(at, slot.squad, slot.side, 0);
-    Echo& mine = side.commanderEcho[slot.squad];
-    command::SquadOrders lies;
-    desk()->ordersOf(slot.side, slot.squad, lies);
-    mine.any = lies.byCommander;
-    mine.id = lies.commanderOrder;
-    mine.at = lies.commanderPlace;
+    order(side, slot.squad, slot.told.mission.kind, at);
 }
 
 void close(Slot& slot, Outcome outcome, const char* why, double time)
@@ -403,6 +480,9 @@ void close(Slot& slot, Outcome outcome, const char* why, double time)
                                time + (slot.why == "place" ? 180.0 : 60.0)};
         side.barred.push_back(barred);
     }
+    // What a player has told them and cannot be done, he hears.
+    if (outcome == OutcomeAbandoned && slot.told.rank > RankBrain && (slot.why == "place" || slot.why == "tool" || slot.why == "stuck"))
+        says(slot.bot >= 0 ? botOf(slot.bot) : speakerOf(slot.side, slot.squad), false, slot.told.rank == RankCommander);
     side.nextThink = std::min(side.nextThink, time + 0.6);          // they do not stand about until the next plan
     if (outcome == OutcomeDone && slot.told.mission.kind == MissionDestroy)
         side.broken[slot.told.mission.object] = time;
@@ -418,19 +498,6 @@ void close(Slot& slot, Outcome outcome, const char* why, double time)
     if (SquadCoordinator* const all = SquadManager::m_instance->getSquadFromId(slot.squad, slot.side))
         all->unAssignSquad();
 }
-
-struct Asked                                // an order in the making
-{
-    MissionKind kind = MissionNone;
-    int goal = -1;
-    Vec3 at = {0.0f, 0.0f, 0.0f};
-    float radius = 10.0f;
-    unsigned int object = kNobody;
-    std::string target;
-    std::string why;
-    int leader = -1;
-    double seconds = 0.0;
-};
 
 Asked askFor(int side, MissionKind kind, int goal)          // a goal as in JobFacts
 {
@@ -750,6 +817,16 @@ void hearOrders(Side& side, const std::vector<Squad>& squads, double time)
         desk()->ordersOf(side.number, squad.number, lies);
         const bool commander = isNew(side.commanderEcho[squad.number], lies.byCommander, lies.commanderOrder, lies.commanderPlace);
         const bool leader = isNew(side.leaderEcho[squad.number], lies.byLeader, lies.leaderOrder, lies.leaderPlace);
+        if (squad.led && commander && isPlayerAt(side))
+        {
+            // From one player to another: the bots wait for what their leader says to it.
+            Offer& offer = side.offers[squad.number];
+            offer.open = offer.human = true;
+            offer.asked = fromOrder(side.number, lies.commanderOrder, lies.commanderPlace);
+            offer.id = lies.commanderOrder;
+            offer.at = lies.commanderPlace;
+            offer.since = time;
+        }
         if (!squad.bots)
             continue;
         if (squad.led)
@@ -759,12 +836,68 @@ void hearOrders(Side& side, const std::vector<Squad>& squads, double time)
                 endStances(side.number, squad.number, time);
                 give(side.number, squad.number, -1, RankLeader, side.leaders[squad.number].player,
                      fromOrder(side.number, lies.leaderOrder, lies.leaderPlace), time);
+                says(speakerOf(side.number, squad.number), true, false);
             }
         }
         else if (commander && isPlayerAt(side))
         {
-            give(side.number, squad.number, -1, RankCommander, side.player, fromOrder(side.number, lies.commanderOrder, lies.commanderPlace), time);
+            const Asked asked = fromOrder(side.number, lies.commanderOrder, lies.commanderPlace);
+            const char* const why = give(side.number, squad.number, -1, RankCommander, side.player, asked, time);
+            answersCommander(side.number, squad.number, asked.kind, !*why);
             side.noTeller[squad.number] = time;
+        }
+    }
+}
+
+// What the players who lead a squad say to the order that lies with it.
+void hearReplies(Side& side, const std::vector<Squad>& squads, double time)
+{
+    for (std::map<int, Offer>::iterator it = side.offers.begin(); it != side.offers.end(); ++it)
+    {
+        Offer& offer = it->second;
+        if (!offer.open)
+            continue;
+        const int number = it->first;
+        const Squad* squad = 0;
+        for (std::size_t i = 0; i < squads.size(); ++i)
+            squad = squads[i].number == number && squads[i].led ? &squads[i] : squad;
+        if (!squad)
+        {
+            offer.open = false;             // he is gone, or leads no more: they are told like the others
+            continue;
+        }
+        command::SquadOrders lies;
+        desk()->ordersOf(side.number, number, lies);
+        OfferFacts facts;
+        facts.lies = lies.byCommander && lies.commanderOrder == offer.id && flat(lies.commanderPlace, offer.at) < 1.0f;
+        // HudQuestionManager: a yes makes it the order of the leader to his squad, and takes that of the commander away.
+        facts.taken = lies.commanderTaken || (!facts.lies && lies.byLeader && lies.leaderOrder == offer.id && flat(lies.leaderPlace, offer.at) < 1.0f);
+        facts.since = time - offer.since;
+        facts.longest = offer.human ? 0.0 : tuning().Command_offers;
+        const Reply reply = replyOf(facts);
+        if (reply == ReplyWaits)
+            continue;
+        offer.open = false;
+        offer.next = time + offerRest(reply);
+        const int leader = side.leaders[number].player;
+        say(LogCommander, "side %d: squad %d: player %d %s the order: %s %s", side.number, number, leader,
+            reply == ReplyTaken ? "takes" : reply == ReplyDeclined ? "turns down" : "does not answer", kindName(offer.asked.kind), offer.asked.target.c_str());
+        const std::map<int, Slot>::const_iterator runs = slots.find(keyOfSquad(side.number, number));
+        const bool his = runs != slots.end() && !runs->second.over() && runs->second.told.rank == RankLeader && runs->second.told.goal == offer.asked.goal;
+        if (reply == ReplyTaken && his)
+            continue;                       // hearOrders() has heard him say so
+        if (reply == ReplyTaken)
+        {
+            endStances(side.number, number, time);
+            offer.asked.why = "that of his commander, and he has said yes";
+            give(side.number, number, -1, RankLeader, leader, offer.asked, time);
+        }
+        else if (!offer.human)
+        {
+            const Barred barred = {keyOfSquad(side.number, number), offer.job.kind, offer.job.goal, time + (reply == ReplyDeclined ? 180.0 : 90.0)};
+            side.barred.push_back(barred);
+            if (reply == ReplyNone)
+                desk()->clearCommanderOrder(side.number, number);
         }
     }
 }
@@ -846,7 +979,12 @@ const char* obey(const command::PlayerOrder& said, double time)
         side.noTeller[said.squad] = time;
         if (!said.commands)
             endStances(said.team, said.squad, time);
-        return give(said.team, said.squad, -1, said.commands ? RankCommander : RankLeader, said.player, asked, time);
+        const char* const no = give(said.team, said.squad, -1, said.commands ? RankCommander : RankLeader, said.player, asked, time);
+        if (said.commands)
+            answersCommander(said.team, said.squad, asked.kind, !*no);
+        else
+            says(speakerOf(said.team, said.squad), !*no, false);
+        return no;
     }
     if (order.kind == command::OrderToBot)
     {
@@ -860,15 +998,21 @@ const char* obey(const command::PlayerOrder& said, double time)
             return "";
         }
         if (order.job == command::JobFollow || order.job == command::JobTransport)
-            return takeStance(said.team, said.squad, order.who, leader,
-                              order.job == command::JobFollow ? command::StanceFollow : command::StanceMount, time);
+        {
+            const char* const no = takeStance(said.team, said.squad, order.who, leader,
+                                              order.job == command::JobFollow ? command::StanceFollow : command::StanceMount, time);
+            says(bot, !*no, false);
+            return no;
+        }
         if (!order.hasPlace)
             return "place";
         Asked asked = fromOrder(said.team, ids[order.job], at);
         if ((order.job == command::JobDestroy || order.job == command::JobRepair) && asked.object == kNobody)
             return "object";
         stances.erase(order.who);
-        return give(said.team, said.squad, order.who, RankStance, said.player, asked, time);
+        const char* const no = give(said.team, said.squad, order.who, RankStance, said.player, asked, time);
+        says(bot, !*no, false);
+        return no;
     }
     if (order.kind == command::OrderStance || order.kind == command::OrderRole)
     {
@@ -896,10 +1040,28 @@ const char* obey(const command::PlayerOrder& said, double time)
                     his->second.everybody = order.who == command::kEveryone;
             }
         }
+        if (order.kind == command::OrderStance && !*why)
+            says(order.who == command::kEveryone ? speakerOf(said.team, said.squad) : botOf(order.who), true, false);
         if (order.kind == command::OrderStance && order.who == command::kEveryone && !*why
             && (order.stance == command::StanceFollow || order.stance == command::StanceHold || order.stance == command::StanceRegroup))
             endSquadOrder(said.team, said.squad, time);
         return why;
+    }
+    if (order.kind == command::OrderAsk)
+    {
+        Request request;
+        request.asset = order.asset;
+        for (int i = 0; !order.own.empty() && i < static_cast<int>(desk()->assets().size()); ++i)
+            request.asset = desk()->assets()[i].id == order.own ? i : request.asset;
+        if (request.asset < 0)
+            return "none";
+        request.squad = said.squad;
+        request.at = at;
+        request.player = true;
+        request.since = time;
+        request.answerAt = time + 1.5;
+        side.requests.push_back(request);
+        return "";
     }
     if (order.kind == command::OrderFirst)
     {
@@ -1346,8 +1508,20 @@ bool isReadyNow(int side, int asset, const char** why = 0)
     return answer.ready;
 }
 
-// Likewise, for what he does of his own accord: not while it is kept for the player at the post.
-bool isReady(int side, int asset, const char** why = 0) { return isReadyNow(side, asset, why) && !(asset < command::kMostAssets && sides[side - 1].his[asset]); }
+// It is not ready, and a player who leads a squad gets it as soon as it is.
+bool isPromised(const Side& side, int asset)
+{
+    for (std::size_t i = 0; i < side.requests.size(); ++i)
+        if (side.requests[i].promised && side.requests[i].asset == asset)
+            return true;
+    return false;
+}
+
+// Likewise, for what he does of his own accord: not while it is kept for the player at the post, or promised to one who leads a squad.
+bool isReady(int side, int asset, const char** why = 0)
+{
+    return isReadyNow(side, asset, why) && !(asset < command::kMostAssets && sides[side - 1].his[asset]) && !isPromised(sides[side - 1], asset);
+}
 
 void keepForPlayer(Side& side, Say word, double time)
 {
@@ -1468,10 +1642,19 @@ std::string rideFor(Side& side, const Request& request, const std::vector<Known>
     return best;
 }
 
+// The leader who is a player reads what has become of what he asked for: a word of the refusals, or "soon".
+void tellLeader(const Side& side, int squad, int asset, const char* why)
+{
+    const std::map<int, Leader>::const_iterator leader = side.leaders.find(squad);
+    if (leader != side.leaders.end() && leader->second.player >= 0 && !botOf(leader->second.player))
+        desk()->refuse(leader->second.player, calledAsset(asset).c_str(), why);
+}
+
 void deny(int side, int squad, int asset, const char* why)
 {
     if (squad <= 0)
         return;
+    tellLeader(sides[side - 1], squad, asset, why);
     const bool never = std::string(why) == "none" || std::string(why) == "destroyed" || std::string(why) == "flag";
     if (asset == command::AssetArtillery && never)
         engine()->ArtilleryUnavailable(side, squad);
@@ -1485,7 +1668,8 @@ void deny(int side, int squad, int asset, const char* why)
         engine()->denyVehicleDropRequest(side, squad);
 }
 
-void answer(Side& side, const Request& request, const std::vector<Known>& enemies, double time)
+// False: he is to wait for it, and the request stays.
+bool answer(Side& side, const Request& request, const std::vector<Known>& enemies, double time)
 {
     const char* why = "";
     const char* const from = request.player ? "a player" : "its leader";
@@ -1500,12 +1684,37 @@ void answer(Side& side, const Request& request, const std::vector<Known>& enemie
             ready = true;
         }
     }
+    if (!ready && request.player)
+    {
+        command::AssetAnswer now;
+        desk()->assetOf(side.number, request.asset, now);
+        if (promises(true, now.why, now.left, tuning().Command_promise))
+        {
+            Request later = request;
+            later.promised = true;
+            later.answerAt = time + now.left + 0.5;
+            if (!request.promised)
+            {
+                say(LogCommander, "side %d: %s at %.0f/%.0f, asked for by a player of squad %d: his in %.0f s", side.number, calledAsset(request.asset).c_str(),
+                    request.at.x, request.at.z, request.squad, later.answerAt - time);
+                tellLeader(side, request.squad, request.asset, "soon");
+            }
+            side.requests.push_back(later);
+            return false;
+        }
+    }
+    if (ready && !request.player && isPromised(side, with))
+    {
+        ready = false;                      // a player waits for that one
+        why = "cooldown";
+    }
     if (ready && !request.player && with == command::AssetArtillery && gunsRest(side, command::AssetArtillery, time))
     {
         ready = false;                      // his own pace; a player's request is worth every salvo
         why = "cooldown";
     }
-    if (ready && request.asset == command::AssetArtillery)
+    const int kind = desk()->assets()[request.asset].kind;
+    if (ready && (request.asset == command::AssetArtillery || kind == command::KindStrike))
     {
         const StrikeFacts facts = strikeAt(side.number, request.at, enemies, true, time);
         StrikeRules rules;
@@ -1521,7 +1730,7 @@ void answer(Side& side, const Request& request, const std::vector<Known>& enemie
             why = "nobody";
         }
     }
-    if (ready && (request.asset == command::AssetCrate || request.asset == command::AssetVehicle) && !openSky(request.at))
+    if (ready && (request.asset == command::AssetCrate || request.asset == command::AssetVehicle || kind == command::KindDrop) && !openSky(request.at))
     {
         ready = false;
         why = "place";
@@ -1529,15 +1738,19 @@ void answer(Side& side, const Request& request, const std::vector<Known>& enemie
     char text[96];
     std::snprintf(text, sizeof(text), "asked for by %s of squad %d", from, request.squad);
     const std::string pick = ready && with == command::AssetVehicle ? rideFor(side, request, enemies) : std::string();
-    if (ready && use(side, with, request.at, text, time, std::vector<int>(), 0, std::vector<command::route::Place>(), pick))
+    std::vector<int> notches;                // what blinds a side blinds their maps first
+    if (kind == command::KindJam && !notchesFor(desk()->assets()[with], "map", notches))
+        notches.clear();
+    if (ready && use(side, with, request.at, text, time, notches, 0, std::vector<command::route::Place>(), pick))
         desk()->answered(side.number, request.squad, request.asset);
     else
     {
-        say(LogCommander, "side %d: squad %d asks for %s at %.0f/%.0f: refused, %s", side.number, request.squad, command::assetName(request.asset),
+        say(LogCommander, "side %d: squad %d asks for %s at %.0f/%.0f: refused, %s", side.number, request.squad, calledAsset(request.asset).c_str(),
             request.at.x, request.at.z, *why ? why : "cooldown");
         if (request.player)
-            deny(side.number, request.squad, request.asset, why);
+            deny(side.number, request.squad, request.asset, *why ? why : "cooldown");
     }
+    return true;
 }
 
 // What a bot who leads would ask for: he sees what his squad needs.
@@ -1868,11 +2081,12 @@ void useAssets(Side& side, const std::vector<Squad>& squads, const std::vector<K
             continue;
         }
         side.requests.erase(side.requests.begin() + i);
-        answer(side, request, enemies, time);
+        if (!answer(side, request, enemies, time))
+            continue;                       // it has gone to the end of the list
         for (std::size_t j = i; j < side.requests.size();)
             if (side.requests[j].asset == request.asset && flat(side.requests[j].at, request.at) < 60.0f)
             {
-                say(LogCommander, "side %d: squad %d asks for the same %s", side.number, side.requests[j].squad, command::assetName(request.asset));
+                say(LogCommander, "side %d: squad %d asks for the same %s", side.number, side.requests[j].squad, calledAsset(request.asset).c_str());
                 desk()->answered(side.number, side.requests[j].squad, request.asset);
                 side.requests.erase(side.requests.begin() + j);
             }
@@ -2105,6 +2319,8 @@ void jobsOf(Side& side, const std::vector<Squad>& squads, const std::vector<Know
     }
 }
 
+void offerTo(Side& side, const std::vector<Squad>& squads, const std::vector<JobFacts>& jobs, const std::vector<Named>& names, double time);
+
 void plan(Side& side, const std::vector<Squad>& squads, const std::vector<Known>& enemies, Say word, double time)
 {
     const Stake now = stake();
@@ -2209,6 +2425,48 @@ void plan(Side& side, const std::vector<Squad>& squads, const std::vector<Known>
             continue;                       // he fills in, he does not change what runs
         give(side.number, squad.number, -1, RankBrain, -1, asked, time);
     }
+    offerTo(side, squads, jobs, names, time);
+}
+
+// What a player who leads a squad is asked to do: what his squad is worth most on, whoever is on it already. The bots with him wait for his yes.
+void offerTo(Side& side, const std::vector<Squad>& squads, const std::vector<JobFacts>& jobs, const std::vector<Named>& names, double time)
+{
+    if (!(tuning().Command_offers > 0.0f) || isPlayerAt(side))
+        return;
+    for (std::size_t i = 0; i < squads.size(); ++i)
+    {
+        const Squad& squad = squads[i];
+        if (!squad.led)
+            continue;
+        Offer& offer = side.offers[squad.number];
+        if (offer.next < 0.0)
+            offer.next = time + 8.0;        // he has just taken it over
+        const std::map<int, Slot>::const_iterator slot = slots.find(squad.facts.key);
+        const std::map<int, Leader>::const_iterator leader = side.leaders.find(squad.number);
+        if (offer.open || time < offer.next || (slot != slots.end() && !slot->second.over()) || leader == side.leaders.end()
+            || !isUp(players()->getPlayerFromId(leader->second.player)))
+            continue;
+        const std::vector<int> chosen = assign(jobs, std::vector<SquadFacts>(1, squad.facts), side.barred, time);
+        if (chosen[0] < 0)
+            continue;
+        const JobFacts& job = jobs[chosen[0]];
+        Asked asked = askFor(side.number, job.kind, job.goal);
+        if (asked.kind == MissionNone)
+            continue;
+        offer = Offer();
+        offer.open = true;
+        offer.asked = asked;
+        offer.job = job;
+        offer.since = offer.next = time;
+        order(side, squad.number, job.kind == MissionDestroy ? MissionTake : job.kind, asked.at);
+        offer.id = side.commanderEcho[squad.number].id;
+        offer.at = side.commanderEcho[squad.number].at;
+        if (job.kind == MissionTake || job.kind == MissionHold)         // his voice, as in the original
+            SquadManager::m_instance->enqueueCommanderMessage(side.number - 1, squad.number - 1,
+                                                              static_cast<SquadManager::CommanderMessageType>(job.kind == MissionTake ? 0 : 1), 3.0);
+        say(LogCommander, "side %d: squad %d: player %d is asked: %s %s at %.0f/%.0f: %s", side.number, squad.number, leader->second.player, kindName(job.kind),
+            asked.target.c_str(), asked.at.x, asked.at.z, names[chosen[0]].why.c_str());
+    }
 }
 
 // ---- for the pages
@@ -2310,6 +2568,7 @@ void think(Side& side, double time)
     }
     keepPost(side, squads, enemies, time);
     hearOrders(side, squads, time);
+    hearReplies(side, squads, time);
     if (time >= side.nextSights)
     {
         side.nextSights = time + 2.0;

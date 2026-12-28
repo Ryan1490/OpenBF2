@@ -80,7 +80,8 @@ int BotNavigation::roadBody(Information* own) const
         return -1;
     const NavmeshVehicle* const vehicle = mesh.vehicle(own->getObjectId());
     const int body = vehicle ? mesh.bodyOf(*vehicle) : -1;
-    return body >= 0 && mesh.mainZone(body) >= 0 ? body : -1;
+    // The main zone is that of the flags, and none of them is afloat.
+    return body >= 0 && (body == BodyBoat ? mesh.ways(body).isOpen() && brain::sailsRide(m_bot) : mesh.mainZone(body) >= 0) ? body : -1;
 }
 
 bool BotNavigation::askRoad(int body, const Vec3& to, float arriveDistance)

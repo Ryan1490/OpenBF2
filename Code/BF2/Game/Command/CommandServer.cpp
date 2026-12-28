@@ -927,6 +927,7 @@ public:
             orders.byCommander = true;
             orders.commanderOrder = order->orderId;
             orders.commanderPlace = order->points[0];
+            orders.commanderTaken = order->flag2C;
         }
         if (const SquadOrder* const order = info->getSquadOrders())
         {
@@ -1185,6 +1186,12 @@ private:
             one.squad = bot ? bot->getSquadId() : his;
             if (order.who == kEveryone && player < 0)
                 return "nobody";            // whose, the console does not say
+        }
+        else if (order.kind == OrderAsk)
+        {
+            if (!leader)
+                return "rank";              // for his squad, of his commander
+            one.squad = his;
         }
         else if (!commander)
             return "rank";

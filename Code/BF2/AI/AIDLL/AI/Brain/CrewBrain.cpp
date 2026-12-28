@@ -11,6 +11,7 @@
 #include "BrainSettings.h"
 #include "CommanderBrain.h"
 #include "CrewRules.h"
+#include "CrossingRules.h"
 #include "DriverBody.h"
 #include "Objectives.h"
 #include "SoldierBrain.h"
@@ -67,6 +68,7 @@ const double kUnled = 30.0;                 // seconds a vehicle is left to the 
 const double kApart = 20.0;                 // seconds before he gets back into what he has left
 const float kCalled = 90.0f;                // metres from which those who got off it come back when it goes on
 const int kThrough = 0x40000;               // the ways through what stops a passage up
+const int kShores = 0x60000;                // and from the water to where they go
 const float kBlast = 14.0f;                 // metres round a wreck where nobody of ours may stand when it is shot at
 const double kClears = 60.0;                // seconds at most
 const float kMoves = 40.0f;                 // metres to something in the way that a man goes to move
@@ -110,6 +112,7 @@ struct Ride
     Vec3 at = {0.0f, 0.0f, 0.0f};
     float half = 1.0f;
     int body = -1;
+    bool boat = false;
     bool armour = false;                    // the driver has a gun: its crew stays
     double began = 0.0, pressedAt = -1000.0;
     float reach = 20.0f;                    // seconds he has to get to the wheel
@@ -154,6 +157,11 @@ struct Ride
     float yawError = 0.0f, pitchError = 0.0f;
     double givenAt = 0.0;
     Vec3 wayTo = {0.0f, 0.0f, 0.0f}, wayEnd = {0.0f, 0.0f, 0.0f};       // the goal, and how near it gets
+    // of a boat: where its people go ashore
+    int seeks = 0;                          // that is looked for: 1 from the water next to the goal, 2 from where it lies
+    Vec3 offing = {0.0f, 0.0f, 0.0f}, shore = {0.0f, 0.0f, 0.0f};
+    Vec3 mast = {0.0f, 0.0f, 0.0f};         // the pole of the flag, else the goal
+    float ashore = 0.0f;                    // metres to go on foot from there
     // and where on it it stops
     bool hasStop = false, letsOff = false;  // at this one the passengers get off, and armour goes on
     bool early = false;                     // for an enemy on the way
@@ -181,6 +189,8 @@ typedef std::pair<unsigned int, double> Wish;       // a seat, and until when
 std::map<unsigned int, Ride> rides;         // by object
 std::map<unsigned int, unsigned int> riders;        // by bot: the object of his ride
 std::map<unsigned int, Left> lefts;         // by bot: what he got out of last
+std::map<unsigned int, double> landed;      // by bot: when a boat has put him ashore
+std::vector<Vec3> berths;                   // where a boat has lain and waited for somebody: there comes another
 std::map<unsigned int, Wish> wishes;        // by bot: what else he has set out for
 std::map<unsigned int, double> calls;       // by bot: until when he is to wait for a seat in what has brought him
 struct Shy { double until = -1000.0, last = -1000.0; int times = 0; };
@@ -239,6 +249,24 @@ const NavmeshVehicle* wheelsOf(Information* primary)
     const NavmeshVehicle* const vehicle = mesh.vehicle(primary->getObjectId());
     const int body = vehicle && !vehicle->wreck ? mesh.bodyOf(*vehicle) : -1;
     return body == BodyJeep || body == BodyArmour || body == BodyTank ? vehicle : 0;
+}
+
+// Something that sails, on water that the mesh knows; by its primary seat.
+const NavmeshVehicle* hullOf(Information* primary)
+{
+    if (!(tuning().Cross_active > 0.0f) || !primary || !primary->isPrimary() || primary->isOfType(ITFixed) || !water::isBoat(primary) || !primary->getMobile()
+        || !primary->getUnit() || !primary->getPhysical() || !primary->getAIObject())
+        return 0;
+    NavmeshSystem& mesh = NavmeshSystem::instance();
+    const NavmeshVehicle* const vehicle = mesh.vehicle(primary->getObjectId());
+    return vehicle && !vehicle->wreck && mesh.bodyOf(*vehicle) == BodyBoat ? vehicle : 0;
+}
+
+// Whatever a squad rides in.
+const NavmeshVehicle* riddenOf(Information* primary)
+{
+    const NavmeshVehicle* const wheels = wheelsOf(primary);
+    return wheels ? wheels : hullOf(primary);
 }
 
 float gunOf(Information* seat)
@@ -362,8 +390,8 @@ void muster(double time)
 }
 
 // Whether a human sits in it, or somebody of the other side. What has just been destroyed has no seat left to look at.
-// `players`: whether a player of his own side counts, whose vehicle the squads leave alone.
-bool isOthers(Information* primary, int side, bool players = true)
+// `players`: whether a player of his own side counts, whose vehicle the squads leave alone; `key`: unless he is of that squad.
+bool isOthers(Information* primary, int side, bool players = true, int key = -1)
 {
     const std::vector<unsigned int> seats = seatsOf(primary, side);
     for (std::size_t i = 0; i < seats.size(); ++i)
@@ -372,7 +400,9 @@ bool isOthers(Information* primary, int side, bool players = true)
         IAIObject* const seat = one ? one->getAIObject() : 0;
         const int player = seat ? seat->getPlayerId() : -1;
         IAIPlayer* const who = player < 0 ? 0 : brain::players()->getPlayerFromId(player);
-        if (who && ((players && !who->getIsAIPlayer()) || who->getSide() != side))
+        // One of the squad that rides in it is with them, as long as he leaves the wheel to them.
+        const bool mate = who && key > 0 && i > 0 && who->getSide() == side && desk() && side * 1000 + desk()->squadOf(player) - 1 == key;
+        if (who && ((players && !who->getIsAIPlayer() && !mate) || who->getSide() != side))
             return true;
     }
     return false;
@@ -457,6 +487,8 @@ void promise(Ride& ride, Seat& seat, unsigned int bot, double time)
         ride.reach = static_cast<float>(time - ride.mind.since) + 8.0f + seat.metres / 2.5f;
 }
 
+bool isDeep(const Vec3& at) { return isWet(at, kWades); }
+
 // How far it really is for those who are on their way to it: there may be a wall between. Who would take too long gets no seat.
 void walkUp(Ride& ride, double time)
 {
@@ -479,19 +511,22 @@ void walkUp(Ride& ride, double time)
         std::vector<Vec3> way;
         bool failed = false;
         MeshNavigator feet;
-        if (!feet.settle(from, to))
+        if (!ride.boat && !feet.settle(from, to))       // a boat is afloat: the way ends in the water beside it
             failed = true;
         else if (!feet.route(kWalks + static_cast<int>(man->id), from, to, way, failed) && !failed)
             continue;
         seat.walked = true;
+        // Nobody swims to the other shore for the boat that is to take him there.
+        failed = failed || (ride.boat && !isDeep(from) && swimOf(way, isDeep).longest > tuning().Cross_swims);
         if (!failed)
         {
             seat.metres = routeLength(way);
             seat.due = time + 4.0 + seat.metres / kRuns;
         }
         const double start = wheel.taken ? ride.mind.since : std::max(wheel.due, time);
-        if (failed || (i ? seat.due > start + tuning().Crew_wait * (isCalled(ride, *man, time) ? 2.0 : 1.5)
-                         : seat.metres > tuning().Board_furthest * 1.5f))
+        if (failed || (ride.boat ? seat.metres > tuning().Cross_reach * 1.6f
+                       : i ? seat.due > start + tuning().Crew_wait * (isCalled(ride, *man, time) ? 2.0 : 1.5)
+                           : seat.metres > tuning().Board_furthest * 1.5f))
         {
             lefts[man->id] = Left(objectOf(ride.vehicle), time);
             if (!i)
@@ -531,7 +566,8 @@ Ride& begin(Information* primary, const NavmeshVehicle& vehicle, const Man& man,
         offer.arc = arcOf(infoOf(handles[i]));
         offers.push_back(offer);
     }
-    ride.armour = offers[0].gun > 0.0f;
+    ride.boat = ride.body == BodyBoat;
+    ride.armour = !ride.boat && offers[0].gun > 0.0f;
     const std::vector<int> order = seatOrder(offers);
     for (std::size_t i = 0; i < order.size(); ++i)
     {
@@ -566,6 +602,8 @@ void missing(Ride& ride, Seat& seat, bool sat, double time)
     {
         const bool told = seat.leaves;
         lefts[his->id] = Left(objectOf(ride.vehicle), time);
+        if (ride.boat && told)
+            landed[his->id] = time;
         say(LogBot, "bot %u: out of %s%s, back to his order: %s, %.0f m left", his->id, ride.name.c_str(),
             told ? "" : " by himself", !ride.hasGoal ? "none" : ride.owned ? "to hold" : "to take", flat(his->at, ride.goal));
         if (told && std::find(ride.off.begin(), ride.off.end(), his->id) == ride.off.end())
@@ -679,6 +717,7 @@ void setGoal(Ride& ride, const Man& lead, double time)
     ride.hasGoal = has || rounds;
     ride.owned = rounds || plan.owned;
     ride.goal = to;
+    ride.mast = has && !rounds && plan.flag ? plan.pole : to;
     ride.radius = has && !rounds ? plan.radius : 10.0f;
 }
 
@@ -900,12 +939,117 @@ void makeWay(Ride& ride, double time)
 // Where armour stands to cover a place, in metres before the end of its way.
 float coverOf(const Ride& ride) { return ride.owned ? 8.0f : std::max(4.0f, ride.radius * 0.5f); }
 
+// The nearest place to that on the water it lies on.
+bool nearWater(const Vec3& from, const Vec3& to, float most, Vec3& at)
+{
+    const NavmeshStore& store = NavmeshSystem::instance().store(BodyBoat);
+    const int zone = groundOf(store, from);
+    static const float kReaches[] = {6.0f, 15.0f, 30.0f, 60.0f, 120.0f, 250.0f};
+    NavmeshSpot spot;
+    for (std::size_t i = 0; zone >= 0 && i < sizeof(kReaches) / sizeof(kReaches[0]) && kReaches[i] <= most; ++i)
+        if (store.find(to, kReaches[i], 100.0f, 100.0f, zone, spot))
+        {
+            at = spot.at;
+            return true;
+        }
+    return false;
+}
+
+void noWater(Ride& ride, const char* why, double time)
+{
+    ride.seeks = 0;
+    ride.asks = false;
+    ride.noWay = true;
+    ride.noWayAt = time;
+    tell(ride, why);
+}
+
+// Of a boat: a swimmer beside the goal comes out of the water at the foot of the ladder, or on the beach. There it puts them ashore.
+void sail(Ride& ride, double time)
+{
+    if (flat(ride.wayTo, ride.goal) > 8.0f || (ride.way.empty() && !ride.asks && !ride.seeks && time - ride.noWayAt > 20.0))
+    {
+        ride.wayTo = ride.goal;
+        ride.noWay = ride.asks = ride.hasStop = false;
+        ride.way.clear();
+        ride.seeks = nearWater(ride.at, ride.goal, 250.0f, ride.offing) ? 1 : 2;
+    }
+    if (ride.seeks)
+    {
+        Vec3 from = ride.seeks == 1 ? ride.offing : ride.at;
+        from.y = static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain)->getWaterLevel(from.x, from.z) - 1.0f;
+        // The place of an order may be up on a roof, or in a wall: the nearest one that they get to out of the water.
+        Vec3 to = ride.goal, mast = ride.mast;
+        MeshNavigator feet;
+        if (!feet.settle(from, to))
+            to = feet.settle(from, mast) ? mast : ride.goal;
+        std::vector<WayPoint> points;
+        const NavmeshWays::Answer answer = NavmeshSystem::instance().ways(BodySoldier).ask(kShores + ride.number, from, to, points);
+        if (answer == NavmeshWays::Searching)
+            return;
+        if (answer != NavmeshWays::Found)
+        {
+            if (ride.seeks == 2)
+                return noWater(ride, "nobody gets from the water to its goal", time);
+            ride.seeks = 2;
+            return;
+        }
+        std::vector<Vec3> way(1, from);
+        for (std::size_t i = 0; i < points.size(); ++i)
+            if (flat(points[i].at, way.back()) > 0.3f || std::fabs(points[i].at.y - way.back().y) > 0.3f)
+                way.push_back(points[i].at);
+        const Swim swim = swimOf(way, isDeep);
+        ride.shore = swim.last < 0.0f ? way.front() : routeAt(way, swim.last);
+        ride.ashore = routeLength(way) - std::max(0.0f, swim.last);
+        if (!nearWater(ride.at, ride.shore, 120.0f, ride.wayEnd))
+        {
+            // The water ends before it: from the last place that it gets to, then from where it is.
+            if (ride.seeks++ == 1)
+                return;
+            return noWater(ride, "it does not get near the shore there", time);
+        }
+        ride.seeks = 0;
+        ride.asks = true;
+    }
+    if (ride.asks)
+    {
+        std::vector<WayPoint> points;
+        const NavmeshWays::Answer answer = NavmeshSystem::instance().ways(BodyBoat).ask(kAsks + ride.number, ride.at, ride.wayEnd, points);
+        if (answer == NavmeshWays::Searching)
+            return;
+        if (answer != NavmeshWays::Found)
+            return noWater(ride, "no way over the water to its goal", time);
+        ride.asks = false;
+        ride.way.assign(1, ride.at);
+        for (std::size_t i = 0; i < points.size(); ++i)
+            if (flat(points[i].at, ride.way.back()) > 0.5f)
+                ride.way.push_back(points[i].at);
+        if (ride.way.size() < 2)
+            ride.way.push_back(ride.wayEnd);
+        ride.length = routeLength(ride.way);
+        ride.along = 0.0f;
+        ride.hasStop = ride.letsOff = true;
+        ride.early = ride.views = false;
+        ride.stop = ride.way.back();
+        ride.best = 1e9f;
+        ride.bestAt = time;
+        char text[200];
+        std::snprintf(text, sizeof(text), "puts them ashore at %.0f/%.0f, %.0f m over the water, %.0f m from the goal on foot, %.0f m to swim", ride.shore.x, ride.shore.z,
+                      ride.length, ride.ashore, flat(ride.stop, ride.shore));
+        tell(ride, text);
+    }
+    if (!ride.way.empty())
+        ride.along = std::max(ride.along, routeProgress(ride.way, ride.at));
+}
+
 // Its way to the goal, and where on it it stops.
 void lookAhead(Ride& ride, const Man& driver, double time)
 {
     const Tuning& t = tuning();
     if (!ride.hasGoal)
         return;
+    if (ride.boat)
+        return sail(ride, time);
     ride.blocks = ride.blocks && flat(ride.at, ride.aside) < 12.0f;
     const Vec3& goal = ride.makesWay ? ride.aside : ride.goal;
     const bool elsewhere = !ride.clears && flat(ride.wayTo, goal) > 1.0f;
@@ -1438,11 +1582,12 @@ struct Trip
     Vec3 at, to;
     bool holds;                             // what is ours already
     bool rounds;                            // it has no mission: from one flag of ours to the next
+    bool boat;
 };
 
 Trip tripOf(const Ride& ride)
 {
-    const Trip trip = {ride.key, ride.vehicle, ride.at, ride.goal, ride.owned, ride.postAt > 0.0};
+    const Trip trip = {ride.key, ride.vehicle, ride.at, ride.goal, ride.owned, ride.postAt > 0.0, ride.boat};
     return trip;
 }
 
@@ -1456,7 +1601,8 @@ const char* refusal(const Trip& trip, const Man& man, bool gun, double time, boo
         return "not on his feet";
     if (riders.count(man.id))
         return "has a seat already";
-    if (away > (called ? kCalled : reach > 0.0f ? reach : reachOf(man, trip.key)))
+    const bool crosses = trip.boat && man.key == trip.key;                  // over the water nobody comes after them on foot
+    if (away > (crosses ? tuning().Cross_reach : called ? kCalled : reach > 0.0f ? reach : reachOf(man, trip.key)))
         return "too far off";
     if (hasJustLeft(man.id, trip.vehicle, time))
         return "has just got out of it";
@@ -1470,6 +1616,12 @@ const char* refusal(const Trip& trip, const Man& man, bool gun, double time, boo
         return "has nowhere to go";
     if (const char* const busy = busyFor(man.bot, away, called))
         return busy;
+    if (trip.boat)
+    {
+        const SquadPlan* const plan = knownPlan(man.bot);
+        const bool wide = plan && plan->swim.longest > tuning().Cross_swims;
+        return crosses ? 0 : flat(goal, trip.to) > 60.0f ? "goes elsewhere" : wide ? 0 : "has no water to cross";
+    }
     if (!gun && !called && isInFight(man))
         return "his squad fights";
     const float after = flat(trip.to, goal), off = trip.holds ? 14.0f : tuning().Crew_dismount;
@@ -1782,13 +1934,16 @@ RideFacts factsOf(Ride& ride, Information* primary, const Man* driver, double ti
             ride.best = left;
             ride.bestAt = time;
         }
-        facts.there = speed < 2.0f && (left < kThere || (left < 25.0f && time - ride.bestAt > 4.0));
+        facts.there = speed < 2.0f && (left < (ride.boat ? 11.0f : kThere) || (left < 25.0f && time - ride.bestAt > 4.0));
         if (!facts.there && time - ride.bestAt > 45.0)
         {
             tell(ride, "gets no nearer to its stop");       // nobody sits in it for good, wherever that is
             facts.there = true;
         }
     }
+    // Out at sea nobody gets out because there is no way on.
+    else if (ride.mind.phase == RideRoll && ride.noWay && ride.boat && ride.trail.size() > 5)
+        facts.hasStop = false;
     else if (ride.mind.phase == RideRoll && ride.noWay && !ride.tries && !(time - ride.noWayAt < 6.0 && !wayBlocks().empty()))
         facts.hasStop = facts.there = ride.letsOff = true;  // on foot, then
     for (std::size_t i = 0; i < ride.seats.size(); ++i)
@@ -1852,7 +2007,7 @@ void cover(Ride& ride, const Man& lead, double time)
 // driver when he is alone in it and others are there already.
 int guardOf(Ride& ride, double time)
 {
-    if (!ride.views || !ride.letsOff || ride.noWay || ride.armour)
+    if (!ride.views || !ride.letsOff || ride.noWay || ride.armour || ride.boat)
         return -1;
     const int crew = crewOf(ride, true), gunner = gunnerOf(ride);
     if (gunner >= 0)
@@ -1873,9 +2028,9 @@ void update(Ride& ride, double time)
 {
     const Tuning& t = tuning();
     Information* const primary = infoOf(ride.vehicle);
-    if (!primary || primary->getObjectId() != ride.object || !wheelsOf(primary) || !(healthOf(primary) > 0.0f))
+    if (!primary || primary->getObjectId() != ride.object || !riddenOf(primary) || !(healthOf(primary) > 0.0f))
         return end(ride, "it is gone", time);
-    if (isOthers(primary, ride.side))
+    if (isOthers(primary, ride.side, true, ride.key))
         return end(ride, "somebody else has it", time);
     ride.at = primary->getPosition();
     lookInside(ride, time);
@@ -1904,7 +2059,7 @@ void update(Ride& ride, double time)
         ride.backs = ride.hasStop = false;
         ride.wayTo.x += 50.0f;
     }
-    if (!ride.given && driver && driver->bot->isBotStuck())
+    if (!ride.given && !ride.boat && driver && driver->bot->isBotStuck())
         worksFree(ride, primary, driver, "caught", time);
     const char* const why = ride.given ? 0 : takesTooMuch(ride, primary) ? "it has taken too much" : ruin(primary, driver);
     if (why)
@@ -1950,14 +2105,14 @@ void update(Ride& ride, double time)
     if (driver || (ride.mind.phase == RidePost && ride.guard >= 0))
         lookAhead(ride, *lead, time);
     // It has driven to where its mesh has no ground: pushed there, or slid. That is no reason to go on foot. What has never moved stands on a ship, or shut in.
-    if (ride.noWay && ride.noWayAt == time && driver && ride.trail.size() > 3 && groundOf(NavmeshSystem::instance().store(ride.body), ride.at) < 0
+    if (ride.noWay && !ride.boat && ride.noWayAt == time && driver && ride.trail.size() > 3 && groundOf(NavmeshSystem::instance().store(ride.body), ride.at) < 0
         && worksFree(ride, primary, driver, "off its ground", time))
         ride.noWay = false;
     if (ride.mind.phase == RidePost && ride.guard >= 0)
         cover(ride, *lead, time);
     if (driver)
         dropsLift(ride, time);
-    if (driver && ride.lifts < 0)
+    if (driver && ride.lifts < 0 && !ride.boat)
         seekThrough(ride, time);
     if (driver && ride.mind.phase == RideClear)
         clear(ride, time);
@@ -1967,7 +2122,7 @@ void update(Ride& ride, double time)
     RideFacts facts = factsOf(ride, primary, driver, time);
     facts.hopes = ride.mind.phase == RideLoad && (ride.lifts < 0 || ride.liftThere) && hasHopes(ride, time);
     RideRules rules;
-    rules.wait = t.Crew_wait;
+    rules.wait = ride.boat ? t.Cross_wait : t.Crew_wait;
     rules.lonely = comeBack(ride, time) ? std::max(t.Crew_lonely, t.Crew_wait) : t.Crew_lonely;
     rules.reach = ride.reach;
     const RidePhase before = ride.mind.phase;
@@ -2063,6 +2218,7 @@ struct Chance
     const NavmeshVehicle* vehicle;
     float gun;
     int seats;
+    bool boat;
 };
 
 // Nothing without the navigation mesh: it says whether one can drive away from there, and the crews need it to drive.
@@ -2077,7 +2233,7 @@ std::vector<Chance> unused(int side, double time)
     for (std::size_t i = 0; i < handles.size(); ++i)
     {
         Information* const primary = infoOf(handles[i]);
-        const NavmeshVehicle* const vehicle = wheelsOf(primary);
+        const NavmeshVehicle* const vehicle = riddenOf(primary);
         if (!vehicle || rides.count(primary->getObjectId()) || !primary->getAIObject()->getIsAllowedByBots()
             || !primary->getUnit()->isTeamLocked(side) || primary->getUnit()->isOccupied() || isUpset(primary)
             || !(healthOf(primary) > boardsAbove(primary, side)) || primary->getMobile()->getSpeedMagnitude() > 1.0f || isOthers(primary, side))
@@ -2087,8 +2243,14 @@ std::vector<Chance> unused(int side, double time)
         if ((shy != shies.end() && time < shy->second.until && !unwanted.count(primary->getObjectId()))
             || !mesh.store(mesh.bodyOf(*vehicle)).find(vehicle->at, 6.0f, 3.0f, 4.0f, -1, spot))
             continue;
-        const Chance one = {primary, vehicle, gunOf(primary), static_cast<int>(seatsOf(primary, side).size())};
+        const Chance one = {primary, vehicle, gunOf(primary), static_cast<int>(seatsOf(primary, side).size()),
+                            mesh.bodyOf(*vehicle) == BodyBoat};
         free.push_back(one);
+        bool known = !one.boat;
+        for (std::size_t b = 0; b < berths.size() && !known; ++b)
+            known = flat(berths[b], vehicle->at) < 25.0f;
+        if (!known && berths.size() < 64)
+            berths.push_back(vehicle->at);
     }
     return free;
 }
@@ -2105,6 +2267,21 @@ float worth(const Chance& one, const Man& man, float away, float left, const Vec
     else if (!mates && left < t.Crew_alone)
         return -1.0f;
     return gain + 4.0f * std::min(mates, one.seats - 1);
+}
+
+// What a boat is worth to one whose way leads through water that is too wide to swim, in seconds; < 0: nothing. `mates`: who sails with him.
+float worthOfBoat(const Chance& one, const Man& man, float away, const Vec3& place, Vec3& goal, int& mates)
+{
+    const SquadPlan* const plan = knownPlan(man.bot);
+    if (!plan || !plan->hasObjective || !(plan->swim.longest > tuning().Cross_swims) || away > tuning().Cross_reach)
+        return -1.0f;
+    goal = plan->objective;
+    mates = 0;
+    for (std::size_t k = 0; k < men.size(); ++k)
+        mates += &men[k] != &man && men[k].side == man.side && men[k].key == man.key && men[k].foot && !riders.count(men[k].id)
+                 && flat(men[k].at, place) < tuning().Cross_reach ? 1 : 0;
+    const float walked = std::max(0.0f, plan->whole - plan->swim.metres);
+    return sailGain(SailFacts(plan->swim.metres, walked, away * 1.2f, flat(place, goal) * 1.1f, 50.0f)) + 4.0f * std::min(mates, one.seats - 1);
 }
 
 // The vehicles nobody uses: each to the man it serves best, and his squad gets in with him.
@@ -2132,11 +2309,27 @@ void begins(int side, double time)
                     cutOff.find(std::make_pair(free[i].primary->getObjectId(), man.key));
                 if (!wanted && cut != cutOff.end() && time < cut->second)
                     continue;
+                if (free[i].boat)
+                {
+                    int mates = 0;
+                    const float value = hasJustLeft(man.id, free[i].primary->getHandle(), time) || busyFor(man.bot, away, true)
+                                            ? -1.0f : worthOfBoat(free[i], man, away, place, goal, mates);
+                    if (value <= most)
+                        continue;
+                    most = value;
+                    best = &man;
+                    which = i;
+                    his = away;
+                    continue;
+                }
+                const SquadPlan* const known = knownPlan(man.bot);
+                if (!wanted && known && known->swim.longest > tuning().Cross_swims)
+                    continue;               // no wheels take him over there
                 if (away > tuning().Board_furthest || hasJustLeft(man.id, free[i].primary->getHandle(), time)
                     || !goesTo(man, left, goal) || busyFor(man.bot, away, wanted) || (!wanted && !(free[i].gun > 0.0f) && isInFight(man)))
                     continue;
                 int mates = 0;              // who would get in with him
-                const Trip trip = {man.key, free[i].primary->getHandle(), place, goal, false, false};
+                const Trip trip = {man.key, free[i].primary->getHandle(), place, goal, false, false, false};
                 for (std::size_t k = 0; k < men.size(); ++k)
                     mates += &men[k] != &man && men[k].side == side && !refusal(trip, men[k], false, time);
                 const float value = worth(free[i], man, away, left, goal, mates);
@@ -2155,7 +2348,8 @@ void begins(int side, double time)
         const SquadPlan* const plan = knownPlan(best->bot);
         Vec3 end = {0.0f, 0.0f, 0.0f};
         if (plan && plan->hasObjective && !unwanted.count(object)
-            && !nearGoal(NavmeshSystem::instance().bodyOf(*free[which].vehicle), free[which].primary->getPosition(), plan->objective, end))
+            && !(free[which].boat ? nearWater(free[which].primary->getPosition(), plan->lands, 60.0f, end)
+                                  : nearGoal(NavmeshSystem::instance().bodyOf(*free[which].vehicle), free[which].primary->getPosition(), plan->objective, end)))
         {
             cutOff[std::make_pair(object, best->key)] = time + 30.0;
             say(LogSquad, "squad %d: %s leads to nothing near its objective, %.0f m away: not that one", best->key,
@@ -2183,9 +2377,9 @@ void adopt(double time)
         if (man.vehicle == kNobody || riders.count(man.id))
             continue;
         Information* const primary = infoOf(man.vehicle);
-        const NavmeshVehicle* const vehicle = wheelsOf(primary);
+        const NavmeshVehicle* const vehicle = riddenOf(primary);
         const std::map<unsigned int, double>::const_iterator free = vehicle ? unled.find(primary->getObjectId()) : unled.end();
-        if (!vehicle || rides.count(primary->getObjectId()) || isOthers(primary, man.side) || (free != unled.end() && time < free->second))
+        if (!vehicle || rides.count(primary->getObjectId()) || isOthers(primary, man.side, true, man.key) || (free != unled.end() && time < free->second))
             continue;
         Ride& ride = begin(primary, *vehicle, man, time);
         for (std::size_t j = 0; j < ride.seats.size(); ++j)
@@ -2250,6 +2444,8 @@ void forgetCrews()
     calls.clear();
     shies.clear();
     unled.clear();
+    landed.clear();
+    berths.clear();
     gaveUp.clear();
     cutOff.clear();
     unwanted.clear();
@@ -2355,6 +2551,12 @@ SeatWord seatFor(Bot* bot, unsigned int& seat)
         return SeatOriginal;
     Ride* const ride = rideOf(bot->getBotId());
     const Seat* const his = ride ? seatOf(*ride, bot->getBotId()) : 0;
+    if (!his && isPosted(bot))              // he is on foot, beside his installation: what he has come to life in is for the others
+    {
+        Information* const sits = selfOf(bot);
+        if (sits && !sits->isOfType(ITSoldier) && !sits->isOfType(ITAir))
+            return SeatLeave;
+    }
     if (!his)
         return wishOf(bot, seat);
     Information* const own = his ? selfOf(bot) : 0;
@@ -2431,8 +2633,9 @@ int spawnsAt(BotMain* bot)
             facts.mates += alive ? alive->foot && flat(alive->at, at) < 70.0f
                                  : mate->getPlayer() && !mate->getPlayer()->getIsAlive() && mate->getPlayer()->getSpawnGroup() == *it;
         }
+        const bool sails = plan && plan->swim.longest > tuning().Cross_swims;
         for (std::size_t i = 0; i < free.size(); ++i)
-            facts.seats += flat(free[i].primary->getPosition(), at) < 60.0f ? free[i].seats : 0;
+            facts.seats += free[i].boat == sails && flat(free[i].primary->getPosition(), at) < (sails ? 120.0f : 60.0f) ? free[i].seats : 0;
         contactsOf(bot, at, threats, 8.0, 40.0f, 1);
         facts.hot = !threats.empty();
         const float cost = spawnCost(facts);
@@ -2481,8 +2684,11 @@ bool keepsAboard(Bot* bot, Information* aircraft)
     SquadPlan plan;
     int goal = -1;
     // No better place to come down than where the flag he is sent for is taken, be it a roof or a deck.
+    NavmeshSpot pole;
     const bool takes = lands && zone != flags && aircraft->getMobile() && goalOf(static_cast<BotMain*>(bot), aircraft, plan, goal) && plan.flag
-                       && flat(below.at, plan.pole) < plan.radius && std::fabs(below.at.y + 1.0f - plan.pole.y) < plan.radius;
+                       && !isWet(below.at, kWades)
+                       && ((flat(below.at, plan.pole) < plan.radius && std::fabs(below.at.y + 1.0f - plan.pole.y) < plan.radius)
+                           || (flat(below.at, plan.pole) < 60.0f && store.find(plan.pole, 3.0f, 2.5f, 3.0f, -1, pole) && store.zoneOf(pole.polygon) == zone));
     if (lands && (zone == flags || takes))
     {
         if (known != over.end())
@@ -2514,8 +2720,10 @@ bool wheelsTo(Bot* bot, Vec3& to, float& near)
     const Ride* const ride = drivenBy(bot);
     if (!ride)
         return false;
-    near = 4.0f;
-    to = ride->hasStop ? ride->stop : ride->at;
+    near = ride->boat ? 6.0f : 4.0f;
+    // `holdsWheels` stops what rolls; who steers a boat is told to be where he is.
+    const bool lies = ride->boat && (ride->mind.phase != RideRoll || ride->given);
+    to = ride->hasStop && !lies ? ride->stop : ride->at;
     return true;
 }
 
@@ -2526,6 +2734,12 @@ bool holdsWheels(Bot* bot)
 }
 
 bool drivesRide(Bot* bot) { return drivenBy(bot) != 0; }
+
+bool sailsRide(Bot* bot)
+{
+    const Ride* const ride = drivenBy(bot);
+    return ride && ride->boat;
+}
 
 bool mustDrive(Bot* bot)
 {
@@ -2711,11 +2925,19 @@ bool seatTask(BotMain* bot, Task& task)
     return true;
 }
 
+bool boatsNear(const Vec3& at)
+{
+    for (std::size_t i = 0; i < berths.size(); ++i)
+        if (flat(berths[i], at) < tuning().Cross_reach)
+            return true;
+    return false;
+}
+
 bool seatsNear(int side, const Vec3& at, float metres)
 {
     const std::vector<Chance> free = unused(side, now());
     for (std::size_t i = 0; i < free.size(); ++i)
-        if (flat(free[i].primary->getPosition(), at) < metres)
+        if (!free[i].boat && flat(free[i].primary->getPosition(), at) < metres)
             return true;
     return false;
 }
@@ -2782,6 +3004,9 @@ bool boatFor(BotMain* bot, unsigned int& seat, Vec3& at)
 {
     const int side = bot->getSide();
     const Vec3 his = standsAt(selfOf(bot));
+    const std::map<unsigned int, double>::const_iterator ashore = landed.find(bot->getBotId());
+    if (ashore != landed.end() && now() - ashore->second < 60.0)
+        return false;                       // it has brought him here
     std::vector<unsigned int> handles;
     static_cast<IAIInformationEnvironment*>(AISingletonServer::m_iaiInformationEnvironment)->getAllInformation(handles, side, true, 0, 0);
     float least = 60.0f;

@@ -54,6 +54,8 @@ struct Squad
     double next = 0.0, routeTime = -1000.0, boundSince = 0.0, contactTime = -1000.0, holdSince = 0.0;
     Vec3 routeTo = {0.0f, 0.0f, 0.0f};
     bool routed = false;                    // its route has been found; else it is the straight line there
+    std::vector<Vec3> whole;                // that route, when the plan has only the part up to the water
+    double shoreSince = -1.0;               // they stand there
     int taking = -1;                        // the objective the squad is taking
     Vec3 takenAt = {0.0f, 0.0f, 0.0f};
     float takenRadius = 10.0f;
@@ -555,11 +557,15 @@ void runBounds(Squad& squad, int key, double time, float coordination)
                                                                                                     : "enough are there");
 }
 
+// Where the way ends for now: at the objective, or on the shore before it.
+Vec3 endOf(const Squad& squad) { return squad.whole.empty() || squad.plan.route.empty() ? squad.plan.objective : squad.plan.route.back(); }
+
 // Nothing around: a point ahead on the way, beside the others, and the next one before he gets there.
 void travel(Squad& squad, double time)
 {
     const Tuning& t = tuning();
     SquadPlan& plan = squad.plan;
+    const Vec3 end = endOf(squad);
     int rank = 0;
     for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it, ++rank)
     {
@@ -570,11 +576,11 @@ void travel(Squad& squad, double time)
             continue;
         }
         const bool going = member.task.kind == TaskTravel && !member.arrived;
-        const bool last = flat(member.task.place, plan.objective) < 1.0f;
+        const bool last = flat(member.task.place, end) < 1.0f;
         if (going && (last || flat(member.at, member.task.place) > 13.0f))
             continue;
         const float to = member.along + t.Squad_travelMetres;
-        Vec3 place = plan.objective;
+        Vec3 place = end;
         if (to < plan.length - 5.0f)
         {
             place = routeAt(plan.route, to);
@@ -585,12 +591,12 @@ void travel(Squad& squad, double time)
             if (metres > 0.5f && side != 0.0f)
             {
                 const Vec3 beside = {place.x - (on.z - place.z) / metres * side, place.y, place.z + (on.x - place.x) / metres * side};
-                Vec3 end = place;
-                feet.straight(place, beside, end);
-                place = end;
+                Vec3 stops = place;
+                feet.straight(place, beside, stops);
+                place = stops;
             }
             if (!feet.settle(member.at, place))
-                place = plan.objective;
+                place = end;
         }
         give(member, TaskTravel, place, 2.0f, plan.objective, time, 1e6);
         member.moves = true;
@@ -608,9 +614,10 @@ void spread(Squad& squad, int key, double time, TaskKind kind, float within)
         say(LogSquad, "squad %d: holds since a while, new places", key);
     }
     const int count = static_cast<int>(squad.members.size());
+    const Vec3 middle = endOf(squad);
     const Vec3 ahead = plan.threats.empty() ? plan.forward : plan.threats[0].place;
     const float angle = plan.threats.empty() ? std::atan2(ahead.z, ahead.x)
-                                             : std::atan2(ahead.z - plan.objective.z, ahead.x - plan.objective.x);
+                                             : std::atan2(ahead.z - middle.z, ahead.x - middle.x);
     int rank = 0;
     for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it, ++rank)
     {
@@ -618,7 +625,7 @@ void spread(Squad& squad, int key, double time, TaskKind kind, float within)
         if (member.task.kind == kind && !again && time < member.task.until)
             continue;
         const float mine = sectorAngle(rank, count, angle, plan.threats.empty());
-        give(member, kind, towardsAngle(plan.objective, mine, within * 0.5f), within, towardsAngle(plan.objective, mine, 80.0f),
+        give(member, kind, towardsAngle(middle, mine, within * 0.5f), within, towardsAngle(middle, mine, 80.0f),
              time, 600.0);
         member.moves = false;
     }
@@ -641,6 +648,8 @@ void updateRoute(Squad& squad, int key, const Member& lead, Information* own, do
         plan.route.push_back(to);
         squad.routeTime = -1000.0;
         squad.routed = false;
+        squad.whole.clear();
+        plan.swim = Swim();
     }
     squad.routeTo = to;
     std::vector<Vec3> way;
@@ -651,8 +660,14 @@ void updateRoute(Squad& squad, int key, const Member& lead, Information* own, do
         plan.route.swap(way);
         squad.routeTime = time;
         squad.routed = true;
-        say(LogSquad, "squad %d: route of %.0f m in %d legs", key, routeLength(plan.route),
-            static_cast<int>(plan.route.size()) - 1);
+        squad.whole.clear();
+        plan.whole = routeLength(plan.route);
+        plan.swim = MeshNavigator::serves() ? swimOf(plan.route, [](const Vec3& at) { return isWet(at, kWades); }) : Swim();
+        plan.lands = plan.swim.last < 0.0f ? plan.objective : routeAt(plan.route, plan.swim.last);
+        char wet[80] = "";
+        if (plan.swim.metres > 0.0f)
+            std::snprintf(wet, sizeof(wet), ", %.0f m of it to swim, %.0f m at a stretch", plan.swim.metres, plan.swim.longest);
+        say(LogSquad, "squad %d: route of %.0f m in %d legs%s", key, plan.whole, static_cast<int>(plan.route.size()) - 1, wet);
     }
     else if (failed && squad.hasDoor && !squad.through)
     {
@@ -673,6 +688,54 @@ void updateRoute(Squad& squad, int key, const Member& lead, Information* own, do
         if (sayDue(0x51000000u + key, 20.0))
             say(LogSquad, "squad %d: no route to %.0f/%.0f, straight on", key, plan.objective.x, plan.objective.z);
     }
+}
+
+// Before water that is too wide to swim the way ends on the shore, until there is a boat for them (CrewBrain.cpp) or none has come.
+void fords(Squad& squad, int key, const Member& lead, double time)
+{
+    const Tuning& t = tuning();
+    SquadPlan& plan = squad.plan;
+    if (!squad.routed || plan.route.size() < 2)
+        return;
+    FordFacts facts;
+    // What lies beside them is not over the water, whichever way leads round to it.
+    facts.longest = crewsServe() && t.Cross_active > 0.0f && flat(lead.at, plan.objective) > plan.radius + 20.0f ? plan.swim.longest : 0.0f;
+    facts.easy = t.Cross_swims;
+    facts.most = t.Cross_most;
+    facts.patience = t.Cross_patience;
+    facts.afloat = isWet(lead.at, kWades);
+    facts.boats = boatsNear(lead.at);
+    const std::vector<Vec3>& whole = squad.whole.empty() ? plan.route : squad.whole;
+    const float edge = std::max(0.0f, plan.swim.from - 3.0f);
+    const bool there = facts.longest > facts.easy && routeProgress(whole, lead.at) > edge - 25.0f;
+    squad.shoreSince = !there ? -1.0 : squad.shoreSince < 0.0 ? time : squad.shoreSince;
+    facts.waited = squad.shoreSince < 0.0 ? 0.0 : time - squad.shoreSince;
+    const Ford ford = fordBy(facts);
+    if (ford == FordGivesUp)
+        cannotReach(lead.bot);
+    const bool waits = ford != FordSwims;
+    if (waits == !squad.whole.empty())
+        return;
+    if (!waits)
+    {
+        plan.route.swap(squad.whole);
+        squad.whole.clear();
+        say(LogSquad, "squad %d: %s", key, facts.afloat ? "is in the water: on" : "no boat has come, they swim");
+        return;
+    }
+    squad.whole = plan.route;
+    std::vector<Vec3> dry(1, plan.route.front());
+    float along = 0.0f;
+    for (std::size_t i = 1; i < squad.whole.size(); ++i)
+    {
+        along += flat(squad.whole[i - 1], squad.whole[i]);
+        if (along >= edge)
+            break;
+        dry.push_back(squad.whole[i]);
+    }
+    dry.push_back(routeAt(squad.whole, edge));
+    plan.route.swap(dry);
+    say(LogSquad, "squad %d: %.0f m of water at a stretch: to the shore at %.0f/%.0f, and a boat", key, plan.swim.longest, plan.route.back().x, plan.route.back().z);
 }
 
 // ---- the leader
@@ -964,8 +1027,9 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
     if (plan.hasObjective)
     {
         updateRoute(squad, key, lead, leadInfo ? leadInfo : own, time);
+        fords(squad, key, lead, time);
         plan.length = routeLength(plan.route) + (squad.hasDoor && !squad.through ? squad.doorRest : 0.0f);
-        if (!secures)
+        if (!secures && !(plan.swim.longest > tuning().Cross_swims && crewsServe() && tuning().Cross_active > 0.0f))      // over the water they come where they can
         {
             plans(squad, key, lead, leadInfo ? leadInfo : own, goal, time);
             leadsOn(squad, key, bot->getSide(), time);
@@ -1001,7 +1065,12 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
     {
         const bool contact = !plan.threats.empty();
         const bool wasNear = plan.mode == SquadBounds;
-        if (plan.owned && closest < t.Squad_holdRadius * (plan.mode == SquadHold ? 2.0f : 1.0f))
+        if (!squad.whole.empty() && !contact && left < (plan.mode == SquadHold ? 30.0f : 14.0f))
+        {
+            mode = SquadHold;
+            why = "waits on the shore for a boat";
+        }
+        else if (plan.owned && closest < t.Squad_holdRadius * (plan.mode == SquadHold ? 2.0f : 1.0f))
         {
             mode = SquadHold;
             why = secures ? "secures the flag" : "our place";
@@ -1021,7 +1090,7 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
             mode = SquadBounds;
             why = "contact";
         }
-        else if (!plan.owned && left < t.Squad_cautionRange * coordination + (wasNear ? 15.0f : 0.0f))
+        else if (!plan.owned && squad.whole.empty() && left < t.Squad_cautionRange * coordination + (wasNear ? 15.0f : 0.0f))
         {
             mode = SquadBounds;
             why = "close to a place that is not ours";

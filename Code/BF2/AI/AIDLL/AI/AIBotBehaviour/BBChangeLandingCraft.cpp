@@ -35,6 +35,7 @@
 #include <string>
 #include <list>
 #include "../AIUtils/AixHeli.h"   // [CHOSEN, not recovered] AIX helicopters
+#include "../Brain/AirBrain.h"
 #include "../Brain/CrewBrain.h"   // [CHOSEN, not recovered] docs/bot-brain.md
 
 namespace dice {
@@ -70,6 +71,29 @@ BBChangeLandingCraft::~BBChangeLandingCraft()
 // ELF 0x203DD0
 float BBChangeLandingCraft::calculateUrgency(Bot* bot, bool evaluate, float)
 {
+    // [CHOSEN, not recovered] docs/bot-brain.md, "Over the water": his squad says where he sits in a boat, and when he gets off.
+    Information* const seat = informationManager->getInformation(bot->getCurrentEquipment());
+    unsigned int told = 0xFFFFFFFFu;
+    const brain::SeatWord word = seat && !seat->isOfType(ITAir) && !seat->isOfType(ITSoldier) ? brain::seatFor(bot, told) : brain::SeatOriginal;
+    if (word == brain::SeatKeep)
+    {
+        const unsigned int botId = bot->getBotId();
+        m_targetChanged[botId] = m_pattern->isInitiated(bot);
+        m_pattern->unInit(bot);
+        m_targets[botId] = 0xFFFFFFFFu;
+        m_urgency[botId] = 0.0f;
+        return 0.0f;
+    }
+    if (word == brain::SeatLeave || word == brain::SeatTake)
+    {
+        const unsigned int botId = bot->getBotId();
+        const unsigned int handle = word == brain::SeatTake ? told : bot->getPlayer()->getSoldier()->getInformation(bot->getSide());
+        m_targetChanged[botId] = m_targets[botId] != handle;
+        m_targets[botId] = handle;
+        static_cast<BBPChangeLandingCraft*>(m_pattern)->init(handle, word == brain::SeatTake, bot);
+        m_urgency[botId] = 40.0f;
+        return m_urgency[botId];
+    }
     if (!evaluate)
     {
         m_urgency[bot->getBotId()] = 0.0f;
@@ -162,10 +186,11 @@ float BBChangeLandingCraft::calculateUrgency(Bot* bot, bool evaluate, float)
         SquadMember* member = bot->getSquadMember();
         if (member && currentIsPrimary)
         {
-            const bool close = member->isCloseToNonOwnedTarget(10000.0f, 22500.0f);
             const bool alone = isOnlyPrimaryInVehicle(current, side);
+            const int told = brain::dropsHere(bot, primary, alone);     // [CHOSEN, not recovered] docs/bot-brain.md, "Whoever flies"
+            const bool close = told < 0 ? member->isCloseToNonOwnedTarget(10000.0f, 22500.0f) : told > 0;
             if (alone)
-                canDisembark = member->isCloseToNonOwnedTarget(625.0f, 10000.0f);
+                canDisembark = told < 0 ? member->isCloseToNonOwnedTarget(625.0f, 10000.0f) : told > 0;
             else if (close && !aixheli::pilotedHelicopter(bot))   // [CHOSEN, not recovered] AIX: our drop (AixHeli.h)
             {
                 CommunicationAgent* communication = bot->getCommunicationAgent();

@@ -148,6 +148,12 @@ namespace brain {
     X(Crew, danger, 60, 0, 200)             /* metres from the way at which an enemy in sight stops a car */         \
     X(Crew, daring, 150, 0, 2000)           /* metres to go from which it drives past him all the same */            \
     X(Crew, patrol, 60, 10, 900)            /* seconds armour stays at a post while there is nothing to take */      \
+    X(Cross, active, 1, 0, 1)               /* 0: each for himself over the water, by the shipped choice */          \
+    X(Cross, swims, 60, 0, 1000)            /* metres at a stretch that a squad swims without a second thought */    \
+    X(Cross, most, 300, 0, 5000)            /* and at the most, when no boat has come */                             \
+    X(Cross, patience, 60, 0, 600)          /* seconds they wait for one on the shore */                             \
+    X(Cross, reach, 700, 50, 3000)          /* metres to a boat that is worth the walk */                            \
+    X(Cross, wait, 40, 5, 180)              /* seconds the one at its wheel waits for the others of his squad */     \
     X(Command, side, 0, 0, 2)               /* 1 or 2: only that side has a commander of ours, to compare */         \
     X(Command, seat, 1, 0, 1)               /* 0: no bot takes the post of commander; the side is led all the same */ \
     X(Command, seatFrom, 12, 2, 64)         /* men of the side from which one can be spared for it */                \
@@ -156,6 +162,8 @@ namespace brain {
     X(Command, takes, 60, 10, 3600)         /* seconds without a sign of him from which 2 does everything */         \
     X(Command, leaves, 45, 0, 600)          /* seconds from which 2 uses what is ready and the player has left */    \
     X(Command, leader, 30, 5, 600)          /* seconds a leader who is a player is gone before his bots go on */     \
+    X(Command, offers, 45, 0, 600)          /* seconds an order waits for a leader who is a player; 0: he gets none */ \
+    X(Command, promise, 90, 0, 600)         /* seconds such a leader is let wait for what is not ready, instead of a no */ \
     X(Command, style, 0.5f, 0, 1)           /* 0 careful, 1 daring */                                                \
     X(Command, sabotage, 1, 0, 1)           /* 0: nobody goes for their installations; in between, less often */     \
     X(Command, engineer, 350, 0, 5000)      /* metres from which one with a wrench is sent to a broken installation; 0: nobody */ \

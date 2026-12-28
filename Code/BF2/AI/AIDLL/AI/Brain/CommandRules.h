@@ -2,6 +2,7 @@
 // [CHOSEN, not recovered] docs/bot-commander.md: how the commander of a side decides; nothing here needs the engine.
 // Tested by Code/Tests/bot_commander.cpp.
 
+#include <cstring>
 #include <cmath>
 #include <vector>
 
@@ -210,6 +211,35 @@ inline Ending judge(const MissionFacts& in)
     if (!ordered && in.since > in.longest)
         return Ending{OutcomeAbandoned, "time"};
     return going;
+}
+
+// ---- an order for a squad that a player leads: he says yes or no, or lets it lie
+
+enum Reply { ReplyWaits, ReplyTaken, ReplyDeclined, ReplyNone };
+
+struct OfferFacts
+{
+    bool lies = false;                      // on his map still: both a yes and a no take it off
+    bool taken = false;                     // he has said yes: it is his own order now
+    double since = 0.0, longest = 45.0;     // seconds; how long it waits for him, 0: for good
+};
+
+inline Reply replyOf(const OfferFacts& in)
+{
+    if (in.taken)
+        return ReplyTaken;
+    if (!in.lies)
+        return ReplyDeclined;
+    return in.longest > 0.0 && in.since > in.longest ? ReplyNone : ReplyWaits;
+}
+
+// Seconds until he hears of the next one.
+inline double offerRest(Reply reply) { return reply == ReplyTaken ? 10.0 : reply == ReplyDeclined ? 45.0 : 60.0; }
+
+// A player who leads a squad asks for something that is not ready: it is his as soon as it is, when that is soon.
+inline bool promises(bool player, const char* why, float left, float longest)
+{
+    return player && left > 0.0f && left <= longest && std::strcmp(why, "cooldown") == 0;
 }
 
 // Whether a bot gets into what stands there without having been told to. Not who has been told by his leader to keep a place, nor who is to stay with him, unless
