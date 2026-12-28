@@ -216,11 +216,11 @@ bool goesLooking(BotMain* bot, Information* own, const Vec3& pole, float radius,
         hunt.atFlag = -1.0;
     else if (hunt.atFlag < 0.0)
         hunt.atFlag = time;
-    if (!(t.Hunt_active > 0.0f) || !(t.Hunt_search > 0.0f) || hunt.atFlag < 0.0 || time < hunt.lookNot || pressure > 0.45f || coverBusy())
+    if (!(t.Hunt_active > 0.0f) || hunt.atFlag < 0.0 || time < hunt.lookNot || pressure > 0.45f || coverBusy())
         return false;
     hunt.lookNot = time + 0.7 + 0.6 * chance(id, turn, 74);
     const int side = bot->getSide(), squad = squadKey(bot);
-    if (time - std::max(hunt.atFlag, hunt.idle) < t.Hunt_search || stalledFor(pole, side) < t.Hunt_search)
+    if (time - hunt.idle < t.Hunt_search || !looksNow(std::min(static_cast<float>(time - hunt.atFlag), stalledFor(pole, side)), t.Hunt_search))
         return false;
     int others = 0;
     for (std::map<unsigned int, Chase>::const_iterator it = chases.begin(); it != chases.end(); ++it)

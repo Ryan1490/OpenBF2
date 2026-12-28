@@ -250,7 +250,7 @@ So one or two of them go round to where they see that place from its side (`Hunt
 their side has seen him for `Hunt.after` seconds, the bold sooner, and 0.6 times that for one in the zone of the flag; within
 `Hunt.within` metres, up to `Hunt.longest` seconds after he was seen, at most half of those who are there and `Hunt.most` after one
 man. A grenade or gas goes there first, `Hunt.grenade` seconds after he was seen last, from whoever has one, has nobody in sight and none
-of his own near the place (`grenadeAt`, thrown as smoke is, `AIBot/GadgetUse.cpp`). Those who stay fire at the place for as long as one is on
+of his own near the place or about to run past it (`grenadeAt`, thrown as smoke is, `AIBot/GadgetUse.cpp`; `oursComeBy`, for every grenade). Those who stay fire at the place for as long as one is on
 his way round it (`mateGoesTo`), however long ago the man was seen, and hold their fire once he sees it himself; what those rounds do to him, player or bot, is [suppression.md](suppression.md). Where to: `findCover` with `PurposeFlank` around four points 14
 metres from him, 35 to 105 degrees to his side; it has to see him, 10 to 34 metres from him, by a way that hides. There he looks for 2.5
 seconds: whoever is not there any more is forgotten by the whole side (`nobodyThere`), and he goes back to his place. No bot knows
@@ -262,7 +262,7 @@ up to him, to a few metres from where he was; without one he goes to where the r
 **One nobody has seen.** Every player at a flag sees it stand still, or turn the wrong way, although he is at it: somebody is in its zone. `Hunt.search`
 seconds of that with nobody in sight, and one or two of them look for him (`goesLooking`, rule in `goesWell`): a place inside the zone that he does not
 see from where he stands and that none of his side has been to in the last 40 s, roofs and upper floors above him first. He looks there for 2.5 s, then
-at the next. The others do not fire at a mere guess. `BotBrain.log`: `looks for him`, `has looked there`. `Hunt.search 0`: never.
+at the next, for a minute, then a minute not. The others do not fire at a mere guess. `BotBrain.log`: `looks for him`, `has looked there`. `Hunt.search 0`: never.
 
 ### Armour
 

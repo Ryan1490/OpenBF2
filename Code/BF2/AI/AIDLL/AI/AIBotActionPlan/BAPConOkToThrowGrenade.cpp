@@ -21,6 +21,7 @@
 #include <cmath>
 #include <vector>
 #include "../AIBot/GadgetUse.h"   // [CHOSEN, not recovered]
+#include "../Brain/SoldierBrain.h"
 
 namespace dice {
 namespace hfe {
@@ -85,6 +86,9 @@ bool BAPConOkToThrowGrenade::evaluate(Bot* bot)
                 return false;
         }
     }
+
+    if (brain::oursComeBy(bot, m_targetPoint->m_value, friendly))       // [CHOSEN, not recovered] docs/bot-brain.md
+        return false;
 
     bot->getSensedObjectFromHandle(m_object);   // answer dropped (0x1E8340)
     const float drag = weapon->getDrag();

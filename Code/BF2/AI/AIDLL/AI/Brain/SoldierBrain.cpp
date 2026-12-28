@@ -17,6 +17,7 @@
 #include "Detour.h"
 #include "GearBrain.h"
 #include "HuntBrain.h"
+#include "HuntRules.h"
 #include "RopeBrain.h"
 #include "GearRules.h"
 #include "SquadBrain.h"
@@ -107,6 +108,7 @@ struct Mind
 {
     unsigned int soldier = kNobody;         // a new one after each spawn
     bool ours = false;
+    int side = 0;
     bool lent = false;                      // a gadget's plan runs: the body does as it says
     Act act = ActNone;
     int behaviour = -1;                     // the original one that does it, or -1 = our plan
@@ -1558,6 +1560,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
         mind.stillSince = time;
     }
     mind.ours = true;
+    mind.side = bot->getSide();
 
     // Who has come to the edge of a roof jumps (docs/navmesh.md): that takes him out of their sight sooner than any cover up there.
     const bool ours = plan && static_cast<BAPStatement*>(plan)->getPatternId() == kPattern;
@@ -1757,6 +1760,16 @@ bool isIdle(BotMain* bot)
 {
     const Mind* const mind = active(bot);
     return mind && (mind->act == ActWatch || mind->act == ActOriginal);
+}
+
+bool oursComeBy(Bot* bot, const Vec3& point, float radius)
+{
+    const double time = now();              // whoever has not looked round for a while is dead
+    for (std::map<unsigned int, Mind>::const_iterator it = minds.begin(); it != minds.end(); ++it)
+        if (it->first != bot->getBotId() && it->second.ours && it->second.side == bot->getSide() && it->second.hasPlace && !it->second.arrived
+            && time - it->second.looked < 2.0 && std::fabs(it->second.last.y - point.y) < 6.0f && comesBy(it->second.last, it->second.place.at, point, radius, 22.0f))
+            return true;
+    return false;
 }
 
 void lend(BotMain* bot, bool lent)

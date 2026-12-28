@@ -15,6 +15,7 @@
 #include "SquadMember.h"
 #include "WaypointList.h"
 #include "../Brain/HuntBrain.h"
+#include "../Brain/SoldierBrain.h"
 #include "../AIBotActionPlan/BAPAAimAtPoint.h"
 #include "../AIBotActionPlan/BAPAChangeWeapon.h"
 #include "../AIBotActionPlan/BAPAIdle.h"
@@ -379,6 +380,7 @@ bool startFrag(BotMain* bot, Information* own, State& state, double now)
         Vec3 top = {(from.x + at.x) * 0.5f, std::max(from.y, at.y) + flatDistance(from, at) * 0.2f, (from.z + at.z) * 0.5f};
         const char* refused = weapon->getAmmo() != -1 && weapon->getAmmo() <= use.grenade.keep ? "its last ones"
                               : friendNear(bot, at, use.grenade.friendlyRadius) ? "a friend is too close"
+                              : brain::oursComeBy(bot, at, use.grenade.friendlyRadius) ? "a friend is on his way there"
                               : grenades.refuses(now, id, bot->getSide(), squadOf(bot), at.x, at.z, use.grenade.delay, use.grenade.squadDelay,
                                                  role == WRTearGas ? std::max(use.grenade.targetDelay, 25.0f) : use.grenade.targetDelay);
         if (!refused && (!clearLine(from, top, own->getAIObject()) || !clearLine(top, above(at, 0.7f), own->getAIObject())))
@@ -734,6 +736,8 @@ bool holds(Bot* bot, WeaponInfo* weapon, Information* target, const SensedObject
         why = "too few enemies there";
     else if (friendNear(bot, at, use.grenade.friendlyRadius))
         why = "a friend is too close";
+    else if (brain::oursComeBy(bot, at, use.grenade.friendlyRadius))
+        why = "a friend is on his way there";
     else if (use.role == WRFlash && blindsOwn(bot, at, blast * 1.4f))
         why = "it would blind one of his own";
     else if ((use.role == WRTearGas || use.role == WRFlash) && !target->isOfType(ITSoldier))
@@ -782,11 +786,11 @@ void fired(Bot* bot, WeaponInfo* weapon)
     const double now = gameTime();
     State& state = stateOf(bot);
     Information* const target = informationManager->getInformation(bot->getFiringTarget());
-    const Vec3 at = target ? target->getPosition() : own->getPosition();
+    const bool planned = state.kind == KindFrag;
+    const Vec3 at = planned ? state.goal : target ? target->getPosition() : own->getPosition();
     if (isLobbed(use.role))
     {
-        const bool planned = state.kind == KindFrag;
-        const Throw thrown = grenades.threw(now, bot->getBotId(), bot->getSide(), squadOf(bot), planned ? state.goal.x : at.x, planned ? state.goal.z : at.z);
+        const Throw thrown = grenades.threw(now, bot->getBotId(), bot->getSide(), squadOf(bot), at.x, at.z);
         if (planned)
         {
             state.thrown = true;

@@ -2,6 +2,7 @@
 // [CHOSEN, not recovered] docs/bot-brain.md, "Whoever does not show himself any more". Plain arithmetic: Code/Tests/bot_soldier_rules.cpp.
 
 #include <algorithm>
+#include <cmath>
 
 #include "BrainRules.h"
 
@@ -38,6 +39,16 @@ inline bool goesAfter(const HuntFacts& in, const HuntRules& rules, float drive)
     return in.after < std::min(rules.most, (spare + 1) / 2);
 }
 
+// Whether somebody who goes straight from `from` to `to` comes within `radius` of `point` in the next `metres` of his way.
+inline bool comesBy(const Vec3& from, const Vec3& to, const Vec3& point, float radius, float metres)
+{
+    const float x = to.x - from.x, z = to.z - from.z, way = std::sqrt(x * x + z * z);
+    float along = way > 0.1f ? ((point.x - from.x) * x + (point.z - from.z) * z) / way : 0.0f;
+    along = std::max(0.0f, std::min(along, std::min(way, metres)));
+    const float share = way > 0.1f ? along / way : 0.0f, dx = from.x + x * share - point.x, dz = from.z + z * share - point.z;
+    return dx * dx + dz * dz < radius * radius;
+}
+
 // Whether a flag goes the way of `side`: `counter` 0..1 as the game counts it, `change` since the last look, `owner` 0 for nobody's. When it does
 // not although some of them are at it, somebody else is there too, seen or not.
 inline bool goesWell(int owner, int side, float counter, float change)
@@ -45,6 +56,12 @@ inline bool goesWell(int owner, int side, float counter, float change)
     if (owner == side)
         return change > 0.0f || (counter > 0.999f && change >= 0.0f);
     return owner ? change < 0.0f : change != 0.0f;
+}
+
+// Whether they look for one nobody has seen, `still` seconds after the flag went their way last; `after`: Hunt.search.
+inline bool looksNow(float still, float after)
+{
+    return after > 0.0f && still >= after && std::fmod(still - after, 120.0f) < 60.0f;
 }
 
 // A grenade at where he hides, `after` seconds (0: never) after he was seen: later than that he is somewhere else. `least` and `most`: how

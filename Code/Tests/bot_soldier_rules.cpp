@@ -58,10 +58,18 @@ int main()
     assert(!lobs(20.0f, 16.0f, 9.0f, 40.0f, 11.0f, 2.5f));                  // he has long gone on
     assert(!lobs(10.0f, 4.0f, 9.0f, 40.0f, 11.0f, 2.5f) && lobs(10.0f, 4.0f, 7.0f, 65.0f, 6.0f, 2.5f));
     assert(!lobs(45.0f, 4.0f, 9.0f, 40.0f, 11.0f, 2.5f) && !lobs(20.0f, 4.0f, 9.0f, 40.0f, 11.0f, 0.0f));
+    // One of ours comes by there before it goes off: as far as he runs in that time, on his way, not beyond his place.
+    const dice::hfe::Vec3 here = {0.0f, 0.0f, 0.0f}, there = {40.0f, 0.0f, 0.0f}, target = {18.0f, 0.0f, 6.0f}, behind = {-14.0f, 0.0f, 0.0f};
+    assert(comesBy(here, there, target, 10.0f, 22.0f) && !comesBy(here, there, target, 5.0f, 22.0f));
+    assert(!comesBy(here, there, behind, 10.0f, 22.0f) && !comesBy(here, there, there, 10.0f, 22.0f));
+    assert(comesBy(here, target, target, 10.0f, 22.0f) && !comesBy(here, here, target, 10.0f, 22.0f));
     // Nobody in sight, and the flag tells that somebody is there: it does not turn, or it turns the wrong way.
     assert(goesWell(1, 1, 1.0f, 0.0f) && goesWell(1, 1, 0.4f, 0.1f) && !goesWell(1, 1, 0.4f, 0.0f) && !goesWell(1, 1, 0.9f, -0.1f));
     assert(goesWell(2, 1, 0.6f, -0.1f) && !goesWell(2, 1, 0.6f, 0.0f) && !goesWell(2, 1, 1.0f, 0.0f) && !goesWell(2, 1, 0.6f, 0.1f));
     assert(goesWell(0, 1, 0.3f, 0.1f) && !goesWell(0, 1, 0.0f, 0.0f));
+    // They look for a minute, then they have a minute's rest from it: some flags never turn, whoever stands there.
+    assert(!looksNow(4.0f, 5.0f) && looksNow(5.0f, 5.0f) && looksNow(64.0f, 5.0f) && !looksNow(66.0f, 5.0f) && looksNow(126.0f, 5.0f));
+    assert(!looksNow(20.0f, 0.0f));
     // Where from: he has to see the place, from its side, not on top of it, and not across the open.
     Spot beside;
     beside.view = beside.hidesCrouched = beside.solid = true; beside.way = 25.0f; beside.threat = 14.0f;

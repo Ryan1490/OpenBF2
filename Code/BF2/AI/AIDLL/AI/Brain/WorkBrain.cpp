@@ -16,6 +16,7 @@
 #include "SoldierBrain.h"
 #include "ToolUse.h"
 #include "../AIBot/BotMain.h"
+#include "../AIBot/BotNavigation.h"
 #include "../AIBot/SquadCoordinator.h"
 #include "../AIBot/SquadMember.h"
 #include "../AIKnowledge/IPIArmament.h"
@@ -25,7 +26,9 @@
 #include "../AIUtils/IgnoreListPredicate.h"
 #include "../AIUtils/WeaponInfoManager.h"
 #include "../Main/CommonSingletonServer.h"
+#include "../Main/IBotManager.h"
 #include "../../../AIInterface/BFKnowledge/AIPlayer.h"
+#include "../../../AIInterface/BFKnowledge/AIPlayerFactory.h"
 #include "../../../AIInterface/BFKnowledge/BFObjectEnvironment.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
 #include "../../../../Game/Command/CommandDesk.h"
@@ -56,12 +59,35 @@ struct Job
     double since = 0.0, phaseAt = 0.0, next = 0.0;
     int tries = 0;                          // places
     int planted = 0, ammo = -1;
-    bool pressed = false;
+    bool pressed = false, waits = false;
     double pressAt = 0.0;
 };
 std::map<unsigned int, Job> jobs;           // by bot
 std::map<unsigned int, double> shuns;        // by bot: until when he leaves it alone
 int lastTask = 0;
+
+// Whether some of his side are where his charges go off. The bots among them are told, and run as from a grenade.
+bool oursAt(Bot* bot, const Vec3& at, float blast)
+{
+    const float radius = std::max(blast, 5.0f) * 1.25f;
+    const std::vector<IAIPlayer*>& players = static_cast<IAIPlayerFactory*>(CommonSingletonServer::m_iaiPlayerFactory)->getAllPlayers();
+    bool any = false;
+    for (std::size_t i = 0; i < players.size(); ++i)
+    {
+        IAIPlayer* const player = players[i];
+        IAIObject* const body =
+            player && player != bot->getPlayer() && player->getSide() == bot->getSide() && player->getIsAlive() ? player->getCurrentVehicle() : 0;
+        if (!body || flat(body->getPosition(), at) > radius || std::fabs(body->getPosition().y - at.y) > radius)
+            continue;
+        any = true;
+        Bot* const other = IBotManager::instance->getBotFromPlayerId(player->getId());
+        Vec3 last;
+        double left = 0.0;
+        if (other && other->getBotNavigation() && !other->getBotNavigation()->getGrenadeWarning(last, left))     // told again and again he would not get away
+            other->getBotNavigation()->setGrenadeWarning(at, now(), false);
+    }
+    return any;
+}
 
 // The weapon for it, -1 without one that is loaded.
 int toolOf(Information* own, MissionKind kind)
@@ -326,7 +352,15 @@ bool workTask(BotMain* bot, Task& task)
     }
     case PhaseLeaves:
         if (left < 1.5f || time - job.phaseAt > 15.0)
-            enter(job, PhaseFires, time);
+        {
+            WeaponInfo* const charge = weaponOf(own, toolOf(own, MissionDestroy));
+            const bool waits = time - job.phaseAt < 27.0 && oursAt(bot, job.wall, charge ? charge->getExplosionRadius() : 0.0f);
+            if (waits && !job.waits)
+                say(LogBot, "bot %u: waits, some of his own are still at his charges", id);
+            job.waits = waits;
+            if (!waits)
+                enter(job, PhaseFires, time);
+        }
         break;
     case PhaseFires:
         if (time - job.phaseAt > 7.0)
@@ -447,7 +481,7 @@ void useTool(Bot* bot)
         job.pressed = false;
     }
     job.ammo = left;
-    if (time - job.phaseAt < 0.6 || time < job.next)
+    if (time - job.phaseAt < 0.6 || time < job.next || (wantsTrigger && trigger && time - job.phaseAt < 5.0 && oursAt(bot, job.wall, tool->getExplosionRadius())))
     {
         input->setInput(fire, 0.0f);
         input->setInput(other, 0.0f);
