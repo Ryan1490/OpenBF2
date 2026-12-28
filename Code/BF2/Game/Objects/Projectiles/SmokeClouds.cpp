@@ -350,6 +350,9 @@ bool s_drawn = false;               // the renderer shows smoke that fills rooms
 
 #if !DEDICATED
 std::vector<SmokeView> s_views;
+// The rooms of this picture and of the one before: the renderer may look at their cells until it has asked again.
+std::vector<std::shared_ptr<Room> > s_held[2];
+int                    s_holds = 0;
 Vec3                   s_sun = { 0.0f, 1.0f, 0.0f };
 
 float openedBy(const std::vector<Hole>& holes)
@@ -418,6 +421,8 @@ bool s_answering = false;
 void viewsNow()
 {
     s_views.clear();
+    s_holds ^= 1;
+    s_held[s_holds].clear();
     const double now = WorldPref::getWorldTime();
     for (Cloud& cloud : clouds())
     {
@@ -428,6 +433,7 @@ void viewsNow()
         const Volume& volume = cloud.room->volume;
         if (!(moment.front > 0.0f) || !(moment.thick > 0.0f) || !lights(cloud, moment, holes))
             continue;
+        s_held[s_holds].push_back(cloud.room);
         SmokeView view = SmokeView();
         view.number = cloud.number;
         view.texels = &volume.texels()[0];
