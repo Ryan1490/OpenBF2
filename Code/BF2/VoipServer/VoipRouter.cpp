@@ -154,6 +154,10 @@ VRESULT CVoipRouterInstance::HandlePacketVoiceFrameMultiChannelSet(unsigned shor
         return VRESULT_FAILURE;
     int remaining = length - 1;
     unsigned char count = static_cast<unsigned char>(data[length - 1]);
+    // [CHOSEN, not recovered] Retail fix "A voice frame names no more channels than it holds" (docs/retail-fixes.md). Retail goes on in
+    // front of the buffer.
+    if (count > remaining)
+        return VRESULT_FAILURE;
     ChannelArray setIndices;
     if (count)
     {
@@ -178,7 +182,7 @@ VRESULT CVoipRouterInstance::HandlePacketVoiceFrameMultiChannelSet(unsigned shor
 VRESULT CVoipRouterInstance::RouteVoiceData(unsigned short sessionId, char* data, int length)
 {
     ClientData* client = m_clients.GetClientData(sessionId);
-    if (!client || static_cast<unsigned int>(length + 4) > 0x7FF)
+    if (!client || length < 0 || static_cast<unsigned int>(length + 4) > 0x7FF)     // the first test is ours: the same retail fix
         return VRESULT_FAILURE;
     int newLength = length + 2;
     *reinterpret_cast<unsigned short*>(&data[length]) = client->m_playerId;

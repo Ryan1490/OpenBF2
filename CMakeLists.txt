@@ -3628,6 +3628,18 @@ if(APPLE OR UNIX)
     endif()
 endif()
 
+# [CHOSEN, not recovered] The router of the voice server with frames that lie about themselves (docs/retail-fixes.md). Content-free.
+if(MSVC)
+    add_executable(bf2_voip_router_frames_check EXCLUDE_FROM_ALL Code/Tests/voip_router_frames.cpp
+        "${BF2_ROOT}/VoipServer/VoipRouter.cpp" "${BF2_ROOT}/VoipServer/VoipClients.cpp" "${BF2_ROOT}/VoipServer/VoipOutgoingChannels.cpp")
+    bf2_configure_cpp_target(bf2_voip_router_frames_check)
+    bf2_set_platform_compat(bf2_voip_router_frames_check)
+    bf2_set_image(bf2_voip_router_frames_check 1)
+    if(BUILD_TESTING)
+        add_test(NAME bf2_voip_router_frames_check COMMAND bf2_voip_router_frames_check)
+    endif()
+endif()
+
 # [TEMP] CBF2VoipServer::Shutdown under one dice::hfe::Mutex (Code/Tests/voip_server_shutdown_runtime.cpp):
 # the relock through ReleaseAllInstances must not hang. Built on request; UDP port 55197 only.
 if(APPLE)

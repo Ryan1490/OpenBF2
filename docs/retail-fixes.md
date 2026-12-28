@@ -1847,3 +1847,14 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A voice frame names no more channels than it holds
+
+- **Retail:** A client may send a voice frame for several channel sets, whose numbers and count are at its end.
+  `CVoipRouterInstance::HandlePacketVoiceFrameMultiChannelSet` (`BF2VoipServer.dll` `0x100092B0`) takes the count as it is, and reads and
+  writes outside the packet buffer when the frame holds fewer; a 64-bit server can end by it. `ExtractServerSessionId` does not ask how
+  long the packet is that it takes a session from either. Shown with the source of this tree; not reproduced with a retail server.
+- **OpenBF2:** A frame that names more sets than it holds is dropped, as is one that has nothing left, and a session string has its 20 bytes.
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Their frames hold the sets that they name, so nothing changes for them.
+- **Source:** `Code/BF2/VoipServer/VoipRouter.cpp`, `Code/BF2/VoipServer/VoipServerInstance.cpp`; `Code/Tests/voip_router_frames.cpp`
