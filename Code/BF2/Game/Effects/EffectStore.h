@@ -62,6 +62,9 @@ public:
     // openbf2.effects.replace <old> <new> [meshes]. False: it would go round in a circle. `meshes`: the parts of the old one that are models fly all the same.
     bool               replace(const std::string& old, const std::string& with, bool meshes, std::string& complaint);
     const std::string* insteadOf(const std::string& effect, bool* meshes = 0) const;    // 0: itself
+    // openbf2.effects.replace <that of a round>+<that of the ground> <new>: one for the two that begin where it explodes. 0: the mod has none for them.
+    const std::string* insteadOfBoth(const std::string& round, const std::string& ground, bool* meshes = 0) const;
+    bool               anyPair() const { return m_pairs; }
 
 private:
     struct Said { EffectLines lines; std::list<std::string> names; std::vector<std::string> text; };
@@ -72,7 +75,7 @@ private:
     std::map<std::string, Habits>      m_habits;
     std::map<std::string, Marked>      m_marks;
     std::map<std::string, Tracer>      m_tracers;
-    bool                               m_carried = false, m_heat = false;
+    bool                               m_carried = false, m_heat = false, m_pairs = false;
     Habits                             m_everyBarrel;
     std::map<std::string, Other>       m_instead;
     unsigned                           m_version = 1;

@@ -216,8 +216,8 @@ IObject* EffectBundleTemplate::createObject() const
 {
     if (isDedicated())
         return 0;
-    bool meshes = false;                                                // [CHOSEN, not recovered] docs/effects.md
-    if (IObjectTemplate* const other = effects::insteadOf(*this, meshes))
+    bool meshes = false, unseen = false;                                // [CHOSEN, not recovered] docs/effects.md
+    if (IObjectTemplate* const other = effects::insteadOf(*this, meshes, unseen))
     {
         IObject* const made = other->createObject();
         if (made && other->getClassID() == CID_EffectBundleTemplate)
@@ -226,7 +226,11 @@ IObject* EffectBundleTemplate::createObject() const
     }
     if ((getFlags() & 0x20) == 0)
         preCacheGeoms();
-    return new EffectBundle(this);
+    EffectBundle* const made = new EffectBundle(this);
+#if !DEDICATED
+    if (unseen) made->hide();
+#endif
+    return made;
 }
 #endif
 // ELF 0x081FBDF0 is empty in the dedicated image; BF2.exe 0x006417B0 warms client meshes.
@@ -378,6 +382,25 @@ void EffectBundle::keepOfOld()
     if (acts) lives(sample(m_old->m_dist2E0));              // what heals, burns or supplies does it as long as it always did
 }
 
+// What an explosion shows is shown by another effect: this one keeps its sounds, those of its parts, and what does something in the game.
+void EffectBundle::dropSeen()
+{
+    m_unseen = true;
+    for (IObject* child = getChild(); child; )
+    {
+        IObject* const next = child->getSibling();
+        const unsigned int cid = L::objectTemplate(child)->getClassID();
+        if (cid == CID_EffectBundleTemplate)
+            static_cast<EffectBundle*>(child)->dropSeen();
+        else if (isSeen(cid))
+        {
+            removeChild(child);
+            objectManager->destroyObject(child);
+        }
+        child = next;
+    }
+}
+
 void EffectBundle::lives(float seconds)
 {
     const EffectBundleTemplate* const made = static_cast<const EffectBundleTemplate*>(L::objectTemplate(this));
@@ -485,6 +508,7 @@ void EffectBundle::init()
 {
     Bundle::init();
 #if !DEDICATED
+    if (m_unseen) dropSeen();                                           // [CHOSEN, not recovered] docs/effects.md
     if (m_old) keepOfOld();                                             // [CHOSEN, not recovered] docs/effects.md
 #endif
     const EffectBundleTemplate* t = static_cast<const EffectBundleTemplate*>(L::objectTemplate(this));
@@ -630,7 +654,11 @@ void EffectBundle::startEffects()
 #endif
             return;
     }
+#if !DEDICATED
+    if (m_instances.empty() && !m_unseen)
+#else
     if (m_instances.empty())
+#endif
     {
         t->addBundleInstances(this);
 #if !DEDICATED
@@ -643,7 +671,7 @@ void EffectBundle::startEffects()
     if (!m_planeGiven && effects::floorUnder(*this, floor))
         for (std::vector<geom::IParticleSystemInstance*>::iterator i = m_instances.begin(); i != m_instances.end(); ++i)
             (*i)->reserved18(&floor);
-    effects::leaves(*this);                                         // [CHOSEN, not recovered] docs/effects.md, fx.mark
+    if (!m_unseen) effects::leaves(*this);                          // [CHOSEN, not recovered] docs/effects.md, fx.mark
 #endif
     updateEffectProperties();
     for (IObject* child = getChild(); child; child = child->getSibling())

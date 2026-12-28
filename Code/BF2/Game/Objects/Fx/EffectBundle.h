@@ -53,6 +53,8 @@ public:
     void keepOfOld();
     void scaleLamps(float scale);                   // [CHOSEN, not recovered] docs/effects.md, fx.scale
     bool bounces() const;                           // [CHOSEN, not recovered] something in it has collisionEnable
+    void hide() { m_unseen = true; }                // [CHOSEN, not recovered] before init: its sounds and what it does alone, another effect shows what there is to see
+    void dropSeen();
     void holdBack() { m_held = true; }              // [CHOSEN, not recovered] EffectMoments.cpp: only the messages 64 and 65 begin and end it
 #endif
     void startEffects();
@@ -96,6 +98,7 @@ protected:
     bool m_oldMeshes = false;
     bool m_planeGiven = false;                      // [CHOSEN, not recovered] by the game: that of what was struck, or of a wheel
     bool m_held = false;
+    bool m_unseen = false;                          // [CHOSEN, not recovered] hide
 #endif
 };
 } } }

@@ -10,8 +10,9 @@ namespace world { class IObject; class IObjectTemplate; }
 
 namespace effects {
 
-// What makes the objects of this effect: itself, or the one that openbf2.effects.replace puts in its place. 0: itself. `meshes`: whether its models fly all the same.
-world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect, bool& meshes);
+// What makes the objects of this effect: itself, or the one that openbf2.effects.replace puts in its place. 0: itself. `meshes`: whether its models fly all the same. `unseen`: itself, for its
+// sounds and for what it does alone, since another one shows what there is to see of this explosion.
+world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect, bool& meshes, bool& unseen);
 std::string             script(const std::string& thing);           // the fx. lines of a template, for a file
 float                   scaleOf(const std::string& effect);         // fx.scale: 1 without it
 struct Habits;
@@ -24,6 +25,19 @@ const Marked*           markOf(const std::string& effect);          // fx.mark, 
 bool                    anyHeat();                                  // some effect goes by the heat of the barrel that it hangs on
 
 #if !DEDICATED
+// Where a round explodes two effects begin: that of the ground (MaterialManager) and its own (detonation.endEffectTemplate). For as long as one of these is there, the next effect that is made is the
+// one or the other of `round`, and "openbf2.effects.replace <its own>+<that of the ground> <new>" may put one in the place of both. `round`: 0 or no round at all is well too.
+class Explosion
+{
+public:
+    enum Part { Ground, Own };
+    Explosion(const world::IObject* round, Part part);
+    ~Explosion();
+
+private:
+    Explosion(const Explosion&);
+    Explosion& operator=(const Explosion&);
+};
 // For as long as this one is there, the renderer makes its sources so large.
 class Large
 {

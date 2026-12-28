@@ -1,4 +1,5 @@
 #if defined(_MSC_VER) && !defined(_M_IX86)
+#include "../../../Effects/EffectEngine.h"            // [CHOSEN, not recovered] docs/effects.md
 #include "../../../../Platform/NumericPolicyCheck.h"
 #endif
 
@@ -787,6 +788,9 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
                  endEffect ? endEffect->getName().c_str() : "(null)",
                  m_template->getEndEffectName().c_str(), position.x, position.y, position.z,
                  effectDirection.x, effectDirection.y, effectDirection.z);
+#if !DEDICATED
+    const effects::Explosion explosion(projectile, effects::Explosion::Own);   // [CHOSEN, not recovered] docs/effects.md
+#endif
     playDetonationEffect(endEffect, position, effectDirection,effectPlayer,effectTeam);
 }
 

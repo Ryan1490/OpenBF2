@@ -156,6 +156,18 @@ Only what one sees is replaced. The sounds of the old one stay, `S_<old>_Start` 
 game, such as the part of a fire that burns whoever stands in it. With `meshes` at the end the parts of the old one that are models (`MeshParticleSystem`) fly as well: a tank that blows up
 throws its own plates and wheels out of a new fire.
 
+A round that explodes begins two effects: its own, `detonation.endEffectTemplate`, and that of the ground or the wall that it strikes, from `MaterialManager`. A grenade in the grass is `e_exp_grenade` and
+`e_mexp_grenade_grass`. Take one of them away and the other one still plays; put the same new one in the place of both and it plays twice. With `+` a line is about the two together:
+
+```
+openbf2.effects.replace e_exp_grenade+e_mexp_grenade_grass e_my_grenade
+openbf2.effects.replace e_exp_artillery+e_mexp_xl_dirt e_my_shell
+openbf2.effects.replace e_exp_bomb+e_mexp_xl_dirt e_my_bomb
+```
+
+One effect begins, once, upright on what was struck, and the sounds of both stay. So a bomb and a shell need not look the same on the same ground, and on a wall, in water or in the air, where there is no line
+for the two, everything is as it was.
+
 ## While you make one
 
 In a match of your own computer, from the console:

@@ -290,7 +290,7 @@ void Store::clear()
     m_habits.clear();
     m_marks.clear();
     m_tracers.clear();
-    m_carried = m_heat = false;
+    m_carried = m_heat = m_pairs = false;
     m_everyBarrel = Habits();
     m_instead.clear();
     ++m_version;
@@ -336,6 +336,7 @@ bool Store::replace(const std::string& old, const std::string& with, bool meshes
     }
     const Other other = { with, meshes };
     m_instead[from] = other;
+    m_pairs = m_pairs || from.find('+') != std::string::npos;
     ++m_version;
     return true;
 }
@@ -352,6 +353,16 @@ const std::string* Store::insteadOf(const std::string& effect, bool* meshes) con
         one = m_instead.find(lower(*out));
     }
     return out;
+}
+
+const std::string* Store::insteadOfBoth(const std::string& round, const std::string& ground, bool* meshes) const
+{
+    const std::map<std::string, Other>::const_iterator one = m_pairs ? m_instead.find(lower(round) + "+" + lower(ground)) : m_instead.end();
+    if (one == m_instead.end())
+        return 0;
+    if (meshes)
+        *meshes = one->second.meshes;
+    return &one->second.name;
 }
 
 } // namespace effects

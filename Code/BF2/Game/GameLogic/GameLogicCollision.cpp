@@ -52,6 +52,7 @@
 #include "../../Geom/DecalSystem/DecalObjectAccess.h"     // decal_object::add - decal object PE +0x18
 #include "../../Sound/NullSound.h"                        // ISound - setSoundFlags +0x08 / playAt PE +0x18
 #endif
+#include "../Effects/EffectEngine.h"
 #include "../Weather/WeatherGround.h"
 #include "../Weather/WeatherTracks.h"
 
@@ -258,7 +259,7 @@ void GameLogicCollision::doImpact(int materialA, int materialB, MaterialCollisio
                                   IObject* objectA, IObject* objectB, IProjectileObject* projectile,
                                   CollisionFaceInfo* face, Vec3 effectRotation, bool ignoreUnderWater)
 {
-    (void)objectA;                         // never read by the client body either
+    // objectA: the client body of 2005 never reads it. [CHOSEN, not recovered] Here it says which round explodes when no projectile is given.
 
     if (isDedicated())
         return;
@@ -333,7 +334,11 @@ void GameLogicCollision::doImpact(int materialA, int materialB, MaterialCollisio
 
     // 7. the effect
     if (playEffect)
+    {
+        // [CHOSEN, not recovered] docs/effects.md: the mod may have one effect for this one and that of the round itself.
+        const effects::Explosion explosion(projectile ? static_cast<GenericProjectile*>(projectile) : objectA, effects::Explosion::Ground);
         playCollisionEffect(effectTemplate, m_effectTransformation);           // result dropped
+    }
 
     // 8. the decal
     if (!decalTemplate)

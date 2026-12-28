@@ -110,6 +110,11 @@ void stores()
     check(store.replace("e_new", "e_newer", false, complaint) && *store.insteadOf("e_old") == "e_newer", "and again");
     check(!store.replace("e_newer", "e_old", false, complaint), "round in a circle");
     check(store.replace("e_old", "e_old", false, complaint) && !store.insteadOf("e_old"), "itself again");
+    meshes = false;
+    check(!store.anyPair() && !store.insteadOfBoth("e_exp", "e_mexp"), "no pair yet");
+    check(store.replace("E_Exp+e_mexp", "e_both", true, complaint) && store.anyPair() && store.insteadOfBoth("e_exp", "E_mexp", &meshes) && *store.insteadOfBoth("e_exp", "e_mexp") == "e_both" && meshes, "one for two");
+    check(!store.insteadOf("e_exp") && !store.insteadOf("e_mexp") && !store.insteadOfBoth("e_mexp", "e_exp"), "each of them alone is as it was, and so are the two the other way round");
+    check(store.replace("e_exp+e_mexp", "e_exp+e_mexp", false, complaint) && !store.insteadOfBoth("e_exp", "e_mexp"), "the two again");
 }
 
 } // anonymous namespace

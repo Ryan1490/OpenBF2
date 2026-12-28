@@ -24,7 +24,9 @@
 #include "../Objects/Base/BundleTemplate.h"
 #include "../Objects/IObject.h"
 #include "../Objects/IObjectTemplate.h"
+#include "../Objects/Projectiles/GenericProjectile.h"
 
+#include <chrono>
 #include <cmath>
 #include <fstream>
 #include <map>
@@ -342,17 +344,83 @@ private:
 
 } // anonymous namespace
 
-world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect, bool& meshes)
+#if !DEDICATED
+namespace {
+
+typedef std::chrono::steady_clock Clock;
+struct Shown { const world::IObject* round; Clock::time_point when; };
+const world::IObject* s_round = 0;              // the next effect that is made belongs to this round
+Explosion::Part       s_part = Explosion::Ground;
+std::vector<Shown>    s_shown;                  // rounds of which one effect has begun in the place of two
+
+// A round is kept for another shot once it has exploded, so this holds for half a second and until its own effect has come.
+bool shown(const world::IObject* round, bool done)
 {
-    meshes = false;
+    const Clock::time_point old = Clock::now() - std::chrono::milliseconds(500);
+    bool found = false;
+    for (std::size_t i = 0; i < s_shown.size(); )
+    {
+        const bool its = s_shown[i].round == round && s_shown[i].when >= old;
+        found = found || its;
+        if ((its && done) || s_shown[i].when < old)
+        {
+            s_shown[i] = s_shown.back();
+            s_shown.pop_back();
+        }
+        else
+            ++i;
+    }
+    return found;
+}
+
+} // anonymous namespace
+
+Explosion::Explosion(const world::IObject* round, Part part)
+{
+    s_round = round;
+    s_part = part;
+}
+Explosion::~Explosion() { s_round = 0; }
+#endif
+
+world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect, bool& meshes, bool& unseen)
+{
+    meshes = unseen = false;
     if (!functions::on(functions::EffectsLines) || !world::objectTemplateManager)
         return 0;
-    const std::string* const other = store().insteadOf(effect.getName(), &meshes);
+    const std::string* other = 0;
+    std::string        named = effect.getName();
+#if !DEDICATED
+    const world::IObject* const round = s_round;
+    s_round = 0;                                // it counts for this effect alone, not for its parts
+    const bool explodes = round && store().anyPair() && round->getTemplate() && round->getTemplate()->getClassID() == world::CID_GenericProjectileTemplate;
+    if (explodes && s_part == Explosion::Own)
+    {
+        unseen = shown(round, true);
+        if (unseen) return 0;
+    }
+    else if (const world::IObjectTemplate* const own = explodes ? static_cast<const world::GenericProjectile*>(round)->getEndEffect() : 0)
+    {
+        other = store().insteadOfBoth(own->getName(), named, &meshes);
+        unseen = other && shown(round, false);  // the ground may have two: where it strikes, and where it explodes
+        if (unseen) return 0;
+        if (other) named = own->getName() + "+" + named;
+    }
+    const bool both = other != 0;
+#endif
+    if (!other) other = store().insteadOf(effect.getName(), &meshes);
     world::IObjectTemplate* const made = other ? world::objectTemplateManager->getTemplate(*other) : 0;
     const bool stands = made && made != &effect && kindOf(made) == Bundle;
     static std::set<std::string> told;
-    if (other && !stands && told.insert(lower(effect.getName())).second)
-        modlog::wrong("openbf2.effects.replace %s %s: there is no effect %s; the old one plays", effect.getName().c_str(), other->c_str(), other->c_str());
+    if (other && !stands && told.insert(lower(named)).second)
+        modlog::wrong("openbf2.effects.replace %s %s: there is no effect %s; the old one plays", named.c_str(), other->c_str(), other->c_str());
+#if !DEDICATED
+    if (stands && both)
+    {
+        const Shown one = { round, Clock::now() };
+        s_shown.push_back(one);
+    }
+#endif
     return stands ? made : 0;
 }
 
