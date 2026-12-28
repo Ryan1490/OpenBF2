@@ -53,6 +53,7 @@
 #include "../../../IO/Network/INetworkable.h"
 #include "../../../Physics/IPhysicsNode.h"           // underwater forwarding
 #include "../../../Physics/IResponsePhysics.h"        // ricochet: the response class
+#include "../../Effects/EffectRounds.h"               // [CHOSEN, not recovered] tracer.effect
 #include "../../../Core/StringUtil.h"                // compareIgnoreCase - the tracer name test
 #include "../../../Physics/PointPhysicsNode.h"       // getPositionalSpeed - the ISoundNode face
 #include "../../../Physics/MaterialManager.h"        // the ctor's lazy material resolve
@@ -1120,6 +1121,10 @@ bool GenericProjectile::handleCollision(IObject* other,
         : 0;
     if (tracerFace)
     {
+#if !DEDICATED
+        const Vec3& mine = getAbsolutePosition();                   // [CHOSEN, not recovered] docs/effects.md, tracer.ricochet. a: its speed, b: the normal, c: from it to where it struck
+        effects::struck(m_template, Vec3{ mine.x + vecC.x, mine.y + vecC.y, mine.z + vecC.z }, vecB, vecA);
+#endif
         GenericProjectile* const tracer = static_cast<GenericProjectile*>(tracerFace);
         tracer->resetProjectile(false);
         // ..0x828369D / PE 0x5B32AE..0x5B32CD re-resolve after reset.
@@ -2280,6 +2285,9 @@ int GenericProjectile::getTracerInterval() const
 
 bool GenericProjectile::hasTracer() const
 {
+#if !DEDICATED
+    if (!m_template->m_tracerTemplate && effects::hasTracer(m_template)) return true;               // [CHOSEN, not recovered] docs/effects.md, tracer.effect
+#endif
     return m_template->m_tracerTemplate != 0;
 }
 

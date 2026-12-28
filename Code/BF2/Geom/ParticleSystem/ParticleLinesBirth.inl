@@ -54,6 +54,8 @@ static void psmPlaceAboutEye(const EffectLines& lines, float* particle)
 
 static void psmPlaceOnGround(const EffectLines& lines, float* particle)
 {
+    if (lines.fromRay > 0.0f)
+        for (int k = 0; k < 3; ++k) particle[18 + k] = (&g_psmRayEnd.x)[k];
     if (lines.fromGround <= 0.0f)
         return;
     bool water = false;

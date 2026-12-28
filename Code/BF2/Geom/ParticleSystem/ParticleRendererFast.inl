@@ -97,6 +97,7 @@ static void psmWriteParticleVerticesFast(unsigned char* renderer, unsigned char*
         _mm_storeu_ps(vertex + 8, third[corners[i]]);
         _mm_storeu_si128(reinterpret_cast<__m128i*>(vertex + 12), fourth[corners[i]]);
     }
+    psmIfBeam(particle, output);
 }
 
 static void psmParticleSoon(const void* particle) { _mm_prefetch(static_cast<const char*>(particle), _MM_HINT_T0); _mm_prefetch(static_cast<const char*>(particle) + 64, _MM_HINT_T0); }
@@ -120,7 +121,8 @@ static PsmGridBox psmParticleBox(unsigned char* renderer, unsigned char* particl
     const float y = at[0] * view[1] + at[1] * view[5] + at[2] * view[9] + view[13];
     const float z = at[0] * view[2] + at[1] * view[6] + at[2] * view[10] + view[14];
     const float w = z * projection[11] + projection[15];
-    if (!(w > 0.01f))
+    const EffectLines* const lines = g_psmAnyLines ? psmLinesById(psmDrawField<unsigned short>(particle, 4)) : 0;
+    if (!(w > 0.01f) || (lines && lines->beam > 0.0f))
         return everywhere;
     const float t = psmDrawField<float>(particle, 0x24);
     const float* const graph = parameters + 24;

@@ -2,6 +2,7 @@
 // Runtime recovered from complete client PE 0x641360..0x643632 and symbolized ELF
 
 #include "EffectBundle.h"
+#include "../../Effects/EffectRounds.h"
 #include "../../Effects/EffectEngine.h"        // [CHOSEN, not recovered] docs/effects.md
 #include "../Base/Wreck.h"
 #include "EffectMotionArithmetic.h"
@@ -540,6 +541,9 @@ void EffectBundle::addParticleSystemInstance(geom::IParticleSystemInstance* inst
 {
     m_instances.push_back(instance);
     m_viewMasks.push_back(viewMask);
+#if !DEDICATED
+    effects::carried(instance, *this);                              // [CHOSEN, not recovered] docs/effects.md, fx.beam
+#endif
 }
 void EffectBundle::removeParticleSystemInstance(geom::IParticleSystemInstance* instance)
 {
@@ -633,6 +637,9 @@ void EffectBundle::startEffects()
         if (m_old && m_oldMeshes) m_old->addMeshInstances(this);    // [CHOSEN, not recovered] docs/effects.md
 #endif
     }
+#if !DEDICATED
+    effects::leaves(*this);                                         // [CHOSEN, not recovered] docs/effects.md, fx.mark
+#endif
     updateEffectProperties();
     for (IObject* child = getChild(); child; child = child->getSibling())
     {

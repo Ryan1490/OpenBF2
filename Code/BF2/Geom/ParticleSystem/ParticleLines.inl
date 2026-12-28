@@ -2,6 +2,7 @@
 // they look over their life and what follows them. Included inside the manager's anonymous namespace, before the instances; ParticleLinesBirth.inl after them.
 
 static IParticleSystemTemplate* psmLookupParticleTemplate(unsigned short id);        // ParticleRendererGpu.inl
+static const EffectLines* psmLinesById(unsigned int id);
 
 struct PsmLinesOf
 {
@@ -49,8 +50,34 @@ static float psmFloor(const Vec3& place, bool& water)
     return water ? level : ground;
 }
 
-static bool psmHolds(const EffectLines& lines, const Vec3& source)
+// ---- fx.beam and fx.fromRay. The game looks along that line, for it knows what stands there.
+static Vec3 g_psmRayEnd;                                // of the source whose sprites are made just now, with fx.fromRay
+
+static bool psmRay(void* self, float reach, Vec3& way)  // `way`: as far as it is free. False: it meets nothing
 {
+    const Vec3 asked = psmInstanceA<IParticleSystemTemplate*>(self, 0x2C)->getEmitDirection();
+    const float* const m = psmInstanceA<Mat4>(self, 0x74).m;
+    way = Vec3{ asked.x * m[0] + asked.y * m[4] + asked.z * m[8], asked.x * m[1] + asked.y * m[5] + asked.z * m[9], asked.x * m[2] + asked.y * m[6] + asked.z * m[10] };
+    const float length = std::sqrt(way.x * way.x + way.y * way.y + way.z * way.z);
+    if (!(length > 0.0001f))
+        return false;
+    const float times = reach / length;
+    way = Vec3{ way.x * times, way.y * times, way.z * times };
+    EffectRay ray = { self, psmInstanceA<Vec3>(self, 0xB4), way, 1.0f };
+    ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kEffectRayEvent, &ray, 0.0f);
+    way = Vec3{ way.x * ray.free, way.y * ray.free, way.z * ray.free };
+    return ray.free < 1.0f;
+}
+
+static bool psmIsBeam(void* self)
+{
+    const EffectLines* const lines = psmLinesById(psmDescriptor0<unsigned short>(psmInstanceA<void*>(self, 0x2C), 4));
+    return lines && lines->beam > 0.0f;
+}
+
+static bool psmHolds(const EffectLines& lines, void* self)
+{
+    const Vec3& source = psmInstanceA<Vec3>(self, 0xB4);
     bool water = false;
     if (lines.haze > 0.0f && !cardparticles::ready())               // the other renderers would show it
         return false;
@@ -66,6 +93,13 @@ static bool psmHolds(const EffectLines& lines, const Vec3& source)
     for (int i = 0; i < lines.whens; ++i)
         if (!(lines.when[i] & states))
             return false;
+    if (lines.fromRay > 0.0f)
+    {
+        Vec3 way;
+        if (!psmRay(self, lines.fromRay, way))
+            return false;
+        g_psmRayEnd = Vec3{ source.x + way.x, source.y + way.y, source.z + way.z };
+    }
     return true;
 }
 
@@ -160,6 +194,7 @@ static int psmMoreRoom(void* descriptor, float life)
         return 0;
     float more = lines->perMetre * 60.0f * life;
     for (int i = 0; i < lines->bursts; ++i) more += static_cast<float>(lines->burst[i].many);
+    if (lines->beam > 0.0f) more += 2.0f;
     return static_cast<int>((std::min)(more, 8000.0f));
 }
 
@@ -191,8 +226,10 @@ static void psmFollow(void* descriptor, EffectLines::Moment when, const float* a
     }
 }
 
+static void psmTailsEnd();
 static void psmLinesEnd()                               // the game makes them when this update is over
 {
+    psmTailsEnd();
     for (EffectChain& one : g_psmChains)
         ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kEffectChainEvent, &one, 0.0f);
     g_psmChains.clear();
@@ -241,7 +278,7 @@ static void psmLook(float* parameters, void* descriptor)
     const EffectLines* const lines = psmLinesOf(descriptor);
     if (!lines)
         return;
-    if (lines->sizePoints > 0)                          // the size comes with each picture: psmLookOf
+    if (lines->sizePoints > 0 || lines->beam > 0.0f)    // the size comes with each picture: psmLookOf; the corners of a beam are in the world already
         parameters[24] = parameters[25] = parameters[26] = parameters[27] = 0.0f;
     if (lines->opacityPoints > 0)
     {
@@ -343,6 +380,68 @@ static void psmPull(const EffectLines& lines, void* self, float dt)
             speed[1] -= (std::max)(0.0f, at[1] - here - 0.5f) * 2.0f * lines.hugGround * dt;
         }
     }
+}
+
+static bool psmBear(void* self, float time);                                                            // ParticleLinesBirth.inl
+static void psmPieces(const EffectLines& lines, void* self, unsigned int before, float elapsed);        // ParticlePieces.inl
+
+// The one picture of a beam: it stands where its source is now, and its speed, which moves nothing here, is the way to its end.
+static void psmBeam(const EffectLines& lines, void* self)
+{
+    const bool plays = psmInstanceA<unsigned char>(self, 0x128) != 0 && psmHolds(lines, self);
+    if (plays && !psmInstanceA<unsigned int>(self, 0x28))
+        psmBear(self, psmInstanceA<float>(self, 0xE8));
+    float** const list = psmInstanceA<float**>(self, 0x24);
+    if (!list[0])
+        return;
+    Vec3 way = { 0.0f, 0.0f, 0.0f };
+    if (plays) psmRay(self, lines.beam, way);
+    const float* const from = &psmInstanceA<Vec3>(self, 0xB4).x;
+    const float* const along = &way.x;
+    float* const bounds = &psmInstanceA<float>(self, 0xFC);
+    for (unsigned int i = 0; list[i]; ++i)
+    {
+        float* const particle = list[i];
+        if (!plays) particle[27] = particle[28];                    // gone with the next update
+        for (int k = 0; k < 3; ++k)
+        {
+            particle[18 + k] = particle[6 + k] = from[k];
+            particle[24 + k] = along[k];
+            bounds[k] = (std::min)(bounds[k], (std::min)(from[k], from[k] + along[k]));
+            bounds[3 + k] = (std::max)(bounds[3 + k], (std::max)(from[k], from[k] + along[k]));
+        }
+    }
+}
+
+// Six vertices of that picture, across the way to the eye. `output`: as psmWriteParticleVertices has written them.
+static void psmBeamCorners(const EffectLines& lines, const unsigned char* particle, unsigned char* output)
+{
+    const float* const from = reinterpret_cast<const float*>(particle + 0x18);
+    const float* const way = reinterpret_cast<const float*>(particle + 0x60);
+    const Vec3& eye = g_psmSight.eye;
+    const float to[3] = { eye.x - from[0], eye.y - from[1], eye.z - from[2] };
+    float side[3] = { way[1] * to[2] - way[2] * to[1], way[2] * to[0] - way[0] * to[2], way[0] * to[1] - way[1] * to[0] };
+    const float length = std::sqrt(side[0] * side[0] + side[1] * side[1] + side[2] * side[2]);
+    static const unsigned char kFar[6] = { 1, 1, 0, 0, 1, 0 };
+    static const signed char kRight[6] = { -1, 1, -1, -1, 1, 1 };
+    float half[2];                                                   // at its source and at its end: never thinner than about a pixel
+    for (int end = 0; end < 2; ++end)
+    {
+        const float x = to[0] - way[0] * end, y = to[1] - way[1] * end, z = to[2] - way[2] * end;
+        half[end] = length > 0.0001f ? (std::max)(0.5f * lines.beamWidth, 0.0006f * std::sqrt(x * x + y * y + z * z)) / length : 0.0f;
+    }
+    for (int i = 0; i < 6; ++i)
+    {
+        float* const vertex = reinterpret_cast<float*>(output + i * 64);
+        for (int k = 0; k < 3; ++k) vertex[k] = from[k] + way[k] * kFar[i] + side[k] * half[kFar[i]] * kRight[i];
+        vertex[5] = 0.0f;
+    }
+}
+
+static void psmIfBeam(const unsigned char* particle, unsigned char* output)
+{
+    const EffectLines* const lines = g_psmAnyLines ? psmLinesById(*reinterpret_cast<const unsigned short*>(particle + 4)) : 0;
+    if (lines && lines->beam > 0.0f) psmBeamCorners(*lines, particle, output);
 }
 
 static void psmShape(const EffectLines& lines, void* descriptor, float* place, float* direction);       // ParticleLinesBirth.inl

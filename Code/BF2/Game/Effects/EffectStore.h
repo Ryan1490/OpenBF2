@@ -29,6 +29,15 @@ struct Habits
     float               cools = 8.0f;           // seconds
 };
 
+struct Marked { std::string decal; float times; };                              // fx.mark
+struct Tracer                                                                   // the lines tracer. of a round
+{
+    std::string effect;
+    float       visibleFrom = 0.0f, burns = 0.0f;                               // metres, seconds; 0: from the muzzle, to the end
+    std::string ricochet;
+    float       chance = 0.0f, angle = 20.0f;                                   // degrees
+};
+
 class Store
 {
 public:
@@ -42,6 +51,9 @@ public:
     std::size_t        count() const { return m_said.size(); }
     std::string        script(const std::string& thing) const;      // its lines, as a file has them
     float              scale(const std::string& effect) const;      // fx.scale
+    const Marked*      mark(const std::string& effect) const;                   // 0: it leaves none
+    const Tracer*      tracer(const std::string& round) const;                  // 0: as it was in 2005
+    bool               anyRays() const { return m_rays; }                       // some sprite has fx.beam or fx.fromRay
     // fx.play and fx.heat of a weapon; those of openbf2.effects.barrel for one that has none; 0: neither.
     const Habits*      habits(const std::string& weapon) const;
     void               everyBarrel(const std::string& effect, int shots, float cools);
@@ -57,6 +69,9 @@ private:
     std::map<std::string, Said>        m_said;
     std::map<std::string, float>       m_scales;
     std::map<std::string, Habits>      m_habits;
+    std::map<std::string, Marked>      m_marks;
+    std::map<std::string, Tracer>      m_tracers;
+    bool                               m_rays = false;
     Habits                             m_everyBarrel;
     std::map<std::string, Other>       m_instead;
     unsigned                           m_version = 1;

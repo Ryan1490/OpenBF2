@@ -306,7 +306,7 @@ void psmType0Emit(void* self,float dt)
 {
     if(!psmInstanceA<unsigned char>(self,0x14C))return;
     // [CHOSEN, not recovered] docs/retail-fixes.md, "The trail of what comes from behind": ParticleSight.inl. The original: seen + 60 < number of the picture.
-    if (psmOutOfSight(psmInstanceA<unsigned int>(self,0x124),psmInstanceA<unsigned char>(self,0x128),psmInstanceA<unsigned char>(self,0x129),
+    if (!psmIsBeam(self) && psmOutOfSight(psmInstanceA<unsigned int>(self,0x124),psmInstanceA<unsigned char>(self,0x128),psmInstanceA<unsigned char>(self,0x129),
         psmInstanceA<Vec3>(self,0xB4),psmInstanceA<Vec3>(self,0xC0),psmInstanceA<IParticleSystemTemplate*>(self,0x2C)->getIsLocalSystem()))
         return;
     void* const descriptor=psmInstanceA<void*>(self,0x2C);
@@ -328,7 +328,7 @@ void psmType0Emit(void* self,float dt)
     psmDrive(lines,self);
     if(lines)
     {
-        if(!psmHolds(*lines,psmInstanceA<Vec3>(self,0xB4)))
+        if(lines->beam>0||!psmHolds(*lines,self))                                              // the one picture of a beam: psmBeam
         {
             // As long as that is so, its time goes on and nothing is owed.
             psmInstanceA<float>(self,0xF0)=psmInstanceA<float>(self,0xE8);

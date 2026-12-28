@@ -54,8 +54,26 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
 
     Said& said = m_said[lower(thing)];
     EffectLines& out = said.lines;
-    const std::string what = lower(line->name.substr(3));
-    if (what == "scale")
+    const std::string what = lower(line->name.compare(0, 3, "fx.") == 0 ? line->name.substr(3) : line->name);
+    if (what.compare(0, 7, "tracer.") == 0)
+    {
+        Tracer& tracer = m_tracers[lower(thing)];
+        if (what == "tracer.effect") tracer.effect = words[0];
+        else if (what == "tracer.visiblefrom") tracer.visibleFrom = value(words, 0, 0.0f);
+        else if (what == "tracer.burn") tracer.burns = value(words, 0, 0.0f);
+        else
+        {
+            tracer.chance = value(words, 0, 0.0f);
+            tracer.ricochet = words[1];
+            tracer.angle = value(words, 2, 20.0f);
+        }
+    }
+    else if (what == "mark")
+    {
+        const Marked mark = { words[0], value(words, 1, 1.0f) };
+        m_marks[lower(thing)] = mark;
+    }
+    else if (what == "scale")
         m_scales[lower(thing)] = value(words, 0, 1.0f);
     else if (what == "heat")
     {
@@ -130,6 +148,17 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
     }
     else if (what == "fromground")
         out.fromGround = value(words, 0, 0.0f);
+    else if (what == "fromray" || what == "beam")
+    {
+        (what == "beam" ? out.beam : out.fromRay) = value(words, 0, 0.0f);
+        if (what == "beam") out.beamWidth = value(words, 1, 0.02f);
+        m_rays = true;
+    }
+    else if (what == "trail")
+    {
+        said.names.push_back(words[0]);
+        out.trail = said.names.back().c_str();
+    }
     else if (what == "decor")
         out.decor = value(words, 0, 0.0f) != 0.0f;
     else if (what == "solid")
@@ -205,6 +234,8 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
 void Store::forget(const std::string& thing)
 {
     m_scales.erase(lower(thing));
+    m_marks.erase(lower(thing));
+    m_tracers.erase(lower(thing));
     if (m_habits.erase(lower(thing)))
         ++m_version;
     if (m_said.erase(lower(thing)))
@@ -232,6 +263,18 @@ void Store::everyBarrel(const std::string& effect, int shots, float cools)
     ++m_version;
 }
 
+const Marked* Store::mark(const std::string& effect) const
+{
+    const std::map<std::string, Marked>::const_iterator one = m_marks.empty() ? m_marks.end() : m_marks.find(lower(effect));
+    return one == m_marks.end() ? 0 : &one->second;
+}
+
+const Tracer* Store::tracer(const std::string& round) const
+{
+    const std::map<std::string, Tracer>::const_iterator one = m_tracers.empty() ? m_tracers.end() : m_tracers.find(lower(round));
+    return one == m_tracers.end() ? 0 : &one->second;
+}
+
 float Store::scale(const std::string& effect) const
 {
     const std::map<std::string, float>::const_iterator one = m_scales.empty() ? m_scales.end() : m_scales.find(lower(effect));
@@ -243,6 +286,9 @@ void Store::clear()
     m_said.clear();
     m_scales.clear();
     m_habits.clear();
+    m_marks.clear();
+    m_tracers.clear();
+    m_rays = false;
     m_everyBarrel = Habits();
     m_instead.clear();
     ++m_version;

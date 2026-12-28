@@ -6,7 +6,7 @@
 
 namespace dice {
 namespace hfe {
-namespace world { class IObjectTemplate; }
+namespace world { class IObject; class IObjectTemplate; }
 
 namespace effects {
 
@@ -17,6 +17,10 @@ float                   scaleOf(const std::string& effect);         // fx.scale:
 struct Habits;
 const Habits*           habits(const std::string& weapon);          // fx.play and fx.heat, EffectStore.h; 0: it has none
 unsigned                habitsVersion();                            // another one: what habits() said is old
+struct Tracer;
+struct Marked;
+const Tracer*           tracerOf(const std::string& round);         // the lines tracer. of it, 0: none; EffectStore.h
+const Marked*           markOf(const std::string& effect);          // fx.mark, 0: none
 
 #if !DEDICATED
 // For as long as this one is there, the renderer makes its sources so large.
@@ -31,6 +35,7 @@ private:
     Large& operator=(const Large&);
     const float m_before;
 };
+void        carried(const void* source, world::IObject& by);        // a source of particles that this effect has made: fx.beam does not end at what carries it
 std::string load(const std::string& file);      // openbf2.effects.load; what became of it
 void        settle(float seconds);              // once a picture: the effects that others have asked for begin, and a file that was written since is read again
 void        levelGone();

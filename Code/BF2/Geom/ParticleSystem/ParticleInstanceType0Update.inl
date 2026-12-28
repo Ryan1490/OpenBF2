@@ -233,6 +233,7 @@ void psmType0Update(void* self,float dt)
     {
         if (psmInstanceA<unsigned int>(self,0x28)>before) psmTakeGround(*lines,self);
         if (psmForCard(*lines,psmInstanceA<void*>(self,0x2C))) psmToCard(*lines,self,before);
+        if (lines->beam>0) psmBeam(*lines,self);
     }
     psmInstanceA<Vec3>(self,0xA4)=psmInstanceA<Vec3>(self,0xB4);
     float* bounds=&psmInstanceA<float>(self,0xFC);

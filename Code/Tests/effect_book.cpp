@@ -85,6 +85,22 @@ void stores()
     check(!store.habits("other") && !store.habits("usrif_m4"), "and of none");
     check(store.say("em_a", Sprite, "fx.burst", words("0 300"), complaint) && store.lines("em_a")->bursts == 1, "read once more, once");
 
+    store.forget("em_a");
+    check(!store.anyRays() && store.say("em_a", Sprite, "fx.beam", words("300 0.05"), complaint) && store.anyRays() && store.lines("em_a")->beam == 300.0f && store.lines("em_a")->beamWidth == 0.05f, "a beam");
+    check(store.say("em_b", Sprite, "fx.fromRay", words("300"), complaint) && store.lines("em_b")->fromRay == 300.0f, "where a beam ends");
+    check(store.say("em_m", Mesh, "fx.trail", words("em_smoke"), complaint) && store.lines("em_m")->trail && std::string(store.lines("em_m")->trail) == "em_smoke"
+          && store.say("em_m", Mesh, "fx.on", words("hit e_dust"), complaint) && !store.say("em_a", Sprite, "fx.trail", words("em_smoke"), complaint), "pieces that smoke");
+    check(!store.mark("e_a") && store.say("e_a", Bundle, "fx.mark", words("d_crater 1.5"), complaint) && store.mark("E_a") && store.mark("e_a")->decal == "d_crater" && store.mark("e_a")->times == 1.5f, "a mark");
+    store.forget("e_a");
+    check(!store.mark("e_a"), "and none");
+    check(!store.tracer("round") && store.say("round", Round, "tracer.effect", words("e_tracer"), complaint) && store.say("round", Round, "tracer.visibleFrom", words("30"), complaint)
+          && store.say("round", Round, "tracer.burn", words("2.5"), complaint) && store.say("round", Round, "tracer.ricochet", words("0.4 e_spark 20"), complaint)
+          && !store.say("round", Round, "fx.beam", words("300"), complaint) && !store.say("em_a", Sprite, "tracer.burn", words("2"), complaint), "of a round");
+    check(store.tracer("Round") && store.tracer("round")->effect == "e_tracer" && store.tracer("round")->visibleFrom == 30.0f && store.tracer("round")->burns == 2.5f && store.tracer("round")->ricochet == "e_spark"
+          && store.tracer("round")->chance == 0.4f && store.tracer("round")->angle == 20.0f, "all of it");
+    store.forget("round");
+    check(!store.tracer("round"), "as it was in 2005");
+
     check(store.replace("e_old", "e_new", true, complaint) && store.insteadOf("E_OLD") && *store.insteadOf("e_old") == "e_new" && !store.insteadOf("e_new"), "replaced");
     bool meshes = false;
     check(store.insteadOf("e_old", &meshes) && meshes && !store.insteadOf("e_new", &meshes) && !meshes, "its models stay");
@@ -107,7 +123,7 @@ int main(int count, char** given)
         std::string complaint;
         if (!one.first.empty() && one.arguments.size() == 1)
             check(fits(one, std::vector<std::string>(1, one.first), complaint), one.name + ": its own first value: " + complaint);
-        check(!one.ours || one.name.compare(0, 3, "fx.") == 0, one.name + ": ours without fx.");
+        check(!one.ours || one.name.compare(0, 3, "fx.") == 0 || one.name.compare(0, 7, "tracer.") == 0, one.name + ": ours without fx. or tracer.");
     }
     check(groups.size() == 8, "groups");
 
@@ -141,7 +157,11 @@ int main(int count, char** given)
     check(nearest("fx.burts") == "fx.burst", "nearest of fx.burts: " + nearest("fx.burts"));
     check(nearest("emitFrequancy") == "emitFrequency", "nearest of emitFrequancy");
     check(nearest("somethingelse").empty(), "nearest of something else: " + nearest("somethingelse"));
-    check(kindOf("SpriteParticleSystem") == Sprite && kindOf("Soldier") == 0, "kinds");
+    check(kindOf("SpriteParticleSystem") == Sprite && kindOf("GenericProjectile") == Round && kindOf("Soldier") == 0, "kinds");
+    takes("fx.beam", "300", true);
+    takes("fx.beam", "300 0", false);
+    takes("tracer.ricochet", "0.3 e_spark", true);
+    takes("tracer.ricochet", "3 e_spark", false);
     check(line("fx.burst")->adds && !line("fx.perMetre")->adds, "which add");
     check(line("fx.burst")->form() == "fx.burst seconds many", line("fx.burst")->form());
 

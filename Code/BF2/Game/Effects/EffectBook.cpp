@@ -206,6 +206,7 @@ const Row kOurs[] = {
     { "birth", "fx.perMetre", Sprite, "many:number(0,200)", "0", "a m", "so many for each metre that it moves, in place of emitFrequency: no gaps behind a fast vehicle" },
     { "birth", "fx.shape", Sprite, "shape:one(cone,ring,disc,line,camera) [size:number(0,500)] [width:number(0,500)]", "", "", "where they are born, in place of emitterType. cone: angle in degrees and radius; ring: radius and width; disc: radius; line: length; camera: a box of that size about the eye" },
     { "birth", "fx.fromGround", Sprite, "metres:number(0,200)", "0", "m", "they begin on the ground or the water under the source, as long as it is no higher than that: the dust that a gun raises, the wash of a rotor" },
+    { "birth", "fx.fromRay", Sprite, "metres:number(0,2000)", "0", "m", "they begin where a line from the source along emitDirection meets something, no farther away than that; where nothing is, none begins: the dot of a laser, sparks where it cuts" },
     { "birth", "fx.decor", Sprite, "so:flag", "0", "", "it only decorates: the engine may make more or less of it, and the graphics card moves it where it can. Never what hides somebody" },
     { "birth", "fx.count", Sprite, "times:number(1,100)", "1", "", "#so many times as many of them, with fx.decor" },
     { "motion", "fx.rest", Sprite, "seconds:number(0,60)", "0", "s", "#so long one lies where it fell, with fx.decor and collisionEnable" },
@@ -213,7 +214,9 @@ const Row kOurs[] = {
     { "motion", "fx.vortex", Sprite, "turns:number(-20,20) [radius:number(0.05,500)]", "0", "turns/s", "they go round the upright axis of the source, slower outside of that radius" },
     { "motion", "fx.hugGround", Sprite, "part:number(0,1)", "0", "", "they stay low and run along the ground: dust, gas" },
     { "look", "fx.curve", Sprite, "what:one(size,opacity) point:pair...", "", "", "a curve through up to nine points, time/value, in place of sizeGraph or transparencyGraph: time 0 is birth and 1 the end" },
+    { "whole", "fx.mark", Bundle, "decal:thing [times:number(0.05,50)]", "", "", "when it begins it leaves this Decal on the ground or the wall under it, so many times as large: a crater, soot, a splash" },
     { "whole", "fx.scale", Bundle, "times:number(0.02,20)", "1", "", "all of it so many times as large, with the effects in it: its places and its sprites; they fly faster and live longer by the root of that" },
+    { "look", "fx.beam", Sprite, "metres:number(0,2000) [width:number(0.001,50)]", "", "m", "one picture for as long as it plays, from the source along emitDirection to the first thing there, no longer than that: a laser, the light of a lamp in mist, a wire. The top of its texture is the far end" },
     { "look", "fx.solid", Sprite, "so:flag", "0", "", "#it hides what is behind it, like a stone or a clod: its edge is where the texture covers a third. With fx.decor" },
     { "look", "fx.stretch", Sprite, "seconds:number(0,1)", "0", "s", "#as long as the way that it flies in this time: sparks, drops. With fx.decor" },
     { "look", "fx.lit", Sprite, "part:number(0,1)", "0", "", "#how much of the light of the level it takes on" },
@@ -228,7 +231,12 @@ const Row kOurs[] = {
     { "chain", "fx.heat", Weapon, "shots:whole(1,2000) [seconds:number(0.5,120)]", "25 8", "s", "after so many shots in a row the barrel is hot, and so long it takes to cool down" },
     { "chain", "fx.when", Sprite, "this:one(dry,wet,rain,snow,day,night,water,air)...", "", "", "+only then something is born: one of these has to be so, and with more lines each of them. wet: the ground, for a while after the rain as well; water, air: where the source is, or with fx.fromGround whether water lies under it" },
     { "chain", "fx.drive", Sprite, "what:one(count,size,opacity,speed,life) by:one(speed,height,wind,rain,wet) from:number to:number least:number(0,20) most:number(0,20)", "", "", "+times `least` when that is `from` or less, times `most` when it is `to` or more: by the speed of the source in m/s, its height over the ground in metres, the wind in m/s, the rain or the wet of the ground from 0 to 1" },
-    { "chain", "fx.on", Sprite, "when:one(birth,hit,death) effect:effect [chance:number(0,1)] [many:number(0,60)]", "", "", "+another effect begins there: when one is born, touches the ground or is gone; with that chance, and no more than so many a second" },
+    { "chain", "fx.trail", Mesh, "system:thing", "", "", "each piece leaves this SpriteParticleSystem behind it on its way, by its fx.perMetre: debris that smokes" },
+    { "chain", "tracer.effect", Round, "effect:effect", "", "", "this effect flies with each tracer, beside its mesh, or alone when the round has no tracerTemplate: light, sparks, smoke. The z axis is the way it flies" },
+    { "chain", "tracer.visibleFrom", Round, "metres:number(0,2000)", "0", "m", "nearer to the muzzle than that nothing of the tracer is seen" },
+    { "chain", "tracer.burn", Round, "seconds:number(0,60)", "0", "s", "after that it goes out; 0: never" },
+    { "chain", "tracer.ricochet", Round, "chance:number(0,1) effect:effect [angle:number(0,90)]", "", "", "a tracer that strikes flatter than that angle, 20 degrees, begins this effect there with that chance; its y axis is the way that it glances off" },
+    { "chain", "fx.on", Sprite | Mesh, "when:one(birth,hit,death) effect:effect [chance:number(0,1)] [many:number(0,60)]", "", "", "+another effect begins there: when one is born, touches the ground or is gone; with that chance, and no more than so many a second" },
 };
 
 std::string lower(std::string word)
@@ -387,7 +395,7 @@ unsigned kindOf(const std::string& className)
     static const struct { const char* name; unsigned of; } kClasses[] = {
         { "spriteparticlesystem", Sprite }, { "nonscreenalignedparticlesystem", Flat }, { "trailsystem", Trail }, { "meshparticlesystem", Mesh }, { "particlesystememitter", Sources },
         { "effectbundle", Bundle }, { "wheeleffectbundle", Bundle }, { "airdrafteffectbundle", Bundle }, { "lightsource", Light }, { "decal", Mark },
-        { "genericfirearm", Weapon } };
+        { "genericfirearm", Weapon }, { "genericprojectile", Round } };
     const std::string wanted = lower(className);
     for (const auto& one : kClasses)
         if (wanted == one.name)

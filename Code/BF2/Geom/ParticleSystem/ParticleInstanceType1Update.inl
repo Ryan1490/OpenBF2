@@ -46,6 +46,11 @@ int psmType1AdvanceParticle(void* self,float* particle,int index,float step,unsi
         psmRecordLink(particle, 1)=manager->m_type1FreeList;
         manager->m_type1FreeList=particle;
         ++psmInstanceB<unsigned int>(self,0x140);
+        if (g_psmAnyLines)                                                                                // [CHOSEN, not recovered] docs/effects.md
+        {
+            static const float up[3]={0,1,0};
+            psmFollow(psmInstanceB<void*>(self,0x2C),EffectLines::Death,&psmRuntimeField<float>(particle,0x50),up);
+        }
         return 0;
     }
 
@@ -162,6 +167,8 @@ int psmType1AdvanceParticle(void* self,float* particle,int index,float step,unsi
                     +static_cast<double>(plane[0])*psmRuntimeField<float>(particle,0x84);
                 if (reflected<0)
                 {
+                    if (g_psmAnyLines && reflected<-0.4)                                                  // [CHOSEN, not recovered] docs/effects.md: one that lies there strikes nothing
+                        psmFollow(psmInstanceB<void*>(self,0x2C),EffectLines::Hit,&psmRuntimeField<float>(particle,0x44),plane);
                     void* const collision=psmInstanceB<void*>(self,0x2C);
                     const float normalFactor=psmDescriptor1<float>(collision,0xF0);
                     const double normalX=reflected*plane[0], normalY=reflected*plane[1];
@@ -282,7 +289,9 @@ void psmType1Update(void* self,float dt)
                 if (!(next>0)) break;
             }
     }
+    const unsigned int before=psmInstanceB<unsigned int>(self,0x28);                                      // [CHOSEN, not recovered] docs/effects.md
     psmType1Emit(self,elapsed);
+    if (const EffectLines* const lines=psmLinesOf(psmInstanceB<void*>(self,0x2C))) psmPieces(*lines,self,before,elapsed);
     psmInstanceB<Vec3>(self,0xA4)=psmInstanceB<Vec3>(self,0xB4);
     float* const bounds=&psmInstanceB<float>(self,0xFC);
     if (psmInstanceB<unsigned int>(self,0x28))

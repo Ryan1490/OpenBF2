@@ -257,6 +257,7 @@ static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* par
         psmDrawField<short>(vertex, 0x3C) = static_cast<short>(corners[i][0] > 0 ? 0x7FFF : 0x8000);
         psmDrawField<short>(vertex, 0x3E) = static_cast<short>(corners[i][1] > 0 ? 0x7FFF : 0x8000);
     }
+    psmIfBeam(particle, output);                                // [CHOSEN, not recovered] docs/effects.md, fx.beam
 }
 
 static void psmParticleTechnique(unsigned char* renderer, bool additive)

@@ -11,6 +11,7 @@ namespace hfe {
 const unsigned int kEffectLinesEvent = 49;              // EffectLinesAsk
 const unsigned int kEffectChainEvent = 50;              // EffectChain: another effect begins
 const unsigned int kEffectScaleEvent = 51;              // EffectScaleAsk: the renderer makes a source just now, and asks how large the effect is that it belongs to
+const unsigned int kEffectRayEvent = 52;                // EffectRay: how far one sees from there
 
 struct EffectPoint { float at, value; };                // of a curve: 0 is birth and 1 the end
 
@@ -34,6 +35,9 @@ struct EffectLines
     Shape  shape = NoShape;
     float  size = 0.0f, width = 0.0f;                   // cone: angle in degrees and radius
     float  fromGround = 0.0f;                           // on the ground under the source, up to this height of it; 0: at the source
+    float  fromRay = 0.0f;                              // where a line from the source meets something, up to this far; 0: at the source
+    float  beam = 0.0f, beamWidth = 0.02f;              // one picture from the source to where such a line ends; 0: no beam. Metres
+    const char* trail = 0;                              // of a mesh: the sprites that each piece leaves behind it
 
     float  turbulence = 0.0f, eddy = 1.0f;              // metres a second squared, metres
     float  vortex = 0.0f, vortexRadius = 1.0f;          // turns a second, metres
@@ -76,6 +80,13 @@ struct EffectLinesAsk
 };
 
 struct EffectScaleAsk { float scale = 1.0f; };
+
+struct EffectRay
+{
+    const void* source;                                 // the instance that it comes from: what carries that does not stop it
+    Vec3        from, way;                              // `way` is as long as it goes at most
+    float       free;                                   // comes back: the share of `way` before the first thing on it; 1: nothing is there
+};
 
 struct EffectChain
 {

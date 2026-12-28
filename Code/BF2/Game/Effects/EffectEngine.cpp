@@ -4,6 +4,7 @@
 #include "EffectBench.h"
 #include "EffectBook.h"
 #include "EffectMoments.h"
+#include "EffectRounds.h"
 #include "EffectStore.h"
 
 #include "../../Core/ConsoleObjectMacro.h"
@@ -11,6 +12,7 @@
 #include "../../Core/Ids.h"
 #include "../../IO/Console/Console.h"
 #include "../../Core/ConsoleObject.h"
+#include "../../Core/WeakPtr.h"
 #include "../../Math/Mat4.h"
 #include "../../Scene/Object/ObjectManager.h"
 #include "../../Scene/Object/ObjectTemplateUtil.h"
@@ -29,6 +31,7 @@
 #include <memory>
 #include <set>
 #include <sstream>
+#include <unordered_map>
 #include <vector>
 
 #include <sys/stat.h>
@@ -71,6 +74,7 @@ struct State
     std::map<std::string, std::map<std::string, std::string> > lines;       // what it said last: of each template, by its lines in small letters
     float              looked = 0.0f;           // seconds since it was looked at
     float              scale = 1.0f;            // Large
+    std::unordered_map<const void*, WeakPtr<world::IObject> > carriers;     // of the sources, once some sprite has a beam
 };
 State s;
 
@@ -87,6 +91,12 @@ public:
             const bool on = functions::on(functions::EffectsLines) && ask.size == sizeof(EffectLines);
             ask.version = store().version() * 2u + (on ? 1u : 0u);
             ask.lines = on && ask.name ? store().lines(ask.name) : 0;
+        }
+        else if (id == kEffectRayEvent)
+        {
+            EffectRay& ray = *static_cast<EffectRay*>(data);
+            const std::unordered_map<const void*, WeakPtr<world::IObject> >::iterator its = s.carriers.find(ray.source);
+            ray.free = freeWay(ray.from, ray.way, its != s.carriers.end() ? its->second.get() : 0);
         }
         else if (id == kEffectScaleEvent)
             static_cast<EffectScaleAsk*>(data)->scale = s.scale;
@@ -336,6 +346,8 @@ world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect, bool& me
 
 std::string script(const std::string& thing) { return store().script(thing); }
 const Habits* habits(const std::string& weapon) { return functions::on(functions::EffectsLines) ? store().habits(weapon) : 0; }
+const Tracer* tracerOf(const std::string& round) { return functions::on(functions::EffectsLines) ? store().tracer(round) : 0; }
+const Marked* markOf(const std::string& effect) { return functions::on(functions::EffectsLines) ? store().mark(effect) : 0; }
 unsigned      habitsVersion() { return store().version() * 2u + (functions::on(functions::EffectsLines) ? 1u : 0u); }
 float       scaleOf(const std::string& effect) { return functions::on(functions::EffectsLines) ? store().scale(effect) : 1.0f; }
 
@@ -343,6 +355,15 @@ float       scaleOf(const std::string& effect) { return functions::on(functions:
 
 Large::Large(float scale) : m_before(s.scale) { s.scale = scale; }
 Large::~Large() { s.scale = m_before; }
+
+void carried(const void* source, world::IObject& by)
+{
+    if (!store().anyRays())
+        return;
+    if (s.carriers.size() > 4096)               // most of them are gone
+        for (auto i = s.carriers.begin(); i != s.carriers.end(); ) i = i->second.get() ? std::next(i) : s.carriers.erase(i);
+    s.carriers[source] = by.getWeakPtr();
+}
 
 std::string load(const std::string& file)
 {
@@ -368,6 +389,7 @@ void settle(float seconds)
     for (std::size_t i = 0; i < now.size() && i < kMostAtOnce; ++i)
         put(now[i].effect, now[i].at, now[i].up);
     moments(seconds);
+    rounds(seconds);
     if (s.file.empty() || (s.looked += seconds) < 0.5f)
         return;
     s.looked = 0.0f;
@@ -382,6 +404,7 @@ void levelGone()
 {
     stop();
     momentsGone();
+    roundsGone();
     s = State();
 }
 

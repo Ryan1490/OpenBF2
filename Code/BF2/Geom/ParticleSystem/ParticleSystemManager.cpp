@@ -394,6 +394,7 @@ const char* psmRegisteredTemplateName(IParticleSystemTemplate* descriptor);
 void psmRuntimeError(unsigned int line, const char* message);
 static void psmTakeScale(const void* instance);
 static void psmDropScale(const void* instance);
+static void psmDropTail(const void* instance);
 // PE 0x100D3DA0
 IParticleSystemInstance* RD9_THUNK psm_createInstance(void* self RD9_THUNK_EDX, IParticleSystemTemplate* systemTemplate)
 {
@@ -458,6 +459,7 @@ inline bool psmOwnerRootDisabled(void* owner)
 #include "ParticleInstanceType1Update.inl"
 #include "ParticleInstanceType1Emission.inl"
 #include "ParticleInstanceType3.inl"
+#include "ParticlePieces.inl"
 #include "ParticleInstanceType3Update.inl"
 #include "ParticleInstanceType3Emission.inl"
 
@@ -1623,6 +1625,10 @@ void particleSystemManagerUnloadLevel(IParticleSystemManager* manager)
         if (*cursor)
             (*cursor)->destroy();                                          // +0x00 (1)
     }
+
+    g_psmTails.clear();                                                    // [CHOSEN, not recovered] ParticlePieces.inl, ParticleLines.inl
+    g_psmTailsDone.clear();
+    g_psmScales.clear();
 
     // sub_100D6B90(0, 0) = resize(0) on a vector of raw pointers: emptied, storage kept.
     self->m_pendingDestroy.clear();                                        // +0xCC

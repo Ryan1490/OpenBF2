@@ -44,6 +44,7 @@
 #include "../../../../Core/Ids.h"
 #include "../../../GameServer/BotFireLog.h"   // [CHOSEN, not recovered] bot fire log
 #include "../../../Vision/VisionEngine.h"          // [CHOSEN, not recovered] docs/visions.md
+#include "../../../Effects/EffectRounds.h"         // [CHOSEN, not recovered] docs/effects.md
 #include "../../../Effects/EffectMoments.h"        // [CHOSEN, not recovered] docs/effects.md
 #include "../../../Feel/ShakeEngine.h"             // [CHOSEN, not recovered] docs/camera-shake.md
 #include "../../../../IO/Stream/IStream.h"
@@ -1335,6 +1336,9 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
                     }
                 }
                 tracer->initOnLaunch();
+#if !DEDICATED
+                effects::traced(*tracerObject);                                     // [CHOSEN, not recovered] docs/effects.md, tracer.effect
+#endif
             }
         }
     }
