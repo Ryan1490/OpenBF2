@@ -28,6 +28,7 @@ bool killsAsText();                                              // who has kill
 bool counting();                                                 // that is asked for
 double stopwatch();                                              // seconds
 bool ontoScreens();                                              // what is painted now goes onto a texture in the world
+bool plainGlass();                                               // the engine's own effects are not there: a part paints its sheet of glass itself, as a plain one
 void paintScreens(meme::System* system);                         // the parts that are shown there; after the HUD
 std::string recordsFolder();                                     // Documents/Battlefield 2/HudRecords, made if it is not there (HudThings.cpp)
 
@@ -65,6 +66,7 @@ const Names&         names();
 HudInformationLayer* layer();
 Bf2HudBuilder*       builder();
 Edges                wholeScreen();
+Edges                overScreen();                              // a little more: for what has to cover all of it
 Edges                edges(meme::System* system);
 float                unitShape(meme::System* system);            // how wide a unit of the HUD is on the screen, against its height
 void                 readScreen(meme::System* system);           // once a picture (HudThings.cpp)
