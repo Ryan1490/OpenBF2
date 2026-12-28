@@ -594,13 +594,14 @@ command.pressGunner | Cliquez l'endroit dans l'image : l'avion y tire pendant 15
 command.whereOrSquad | lieu, ou escouade à suivre
 command.along | suit l'escouade #
 command.costAlong | en suivant une escouade : #
-command.foe | brouillage ennemi, vers ici
-jam.map | Cartes brouillées
-jam.lock | Missiles brouillés
-jam.both | Cartes et missiles brouillés
-jam.cover | Protégé des missiles
+command.foe | Brouillage ennemi
+jam.lost | SIGNAL PERDU
+jam.blind | Brouillage
+jam.shield | Protection
+jam.both | Brouillage et protection
 jam.decoys | Leurres
-jam.told.map | BROUILLÉ
+jam.foe.shield | Missiles brouillés
+jam.told.map | SIGNAL PERDU
 jam.told.lock | VERROUILLAGE BROUILLÉ
 command.charges | reste #
 command.cost | Recharge après ce tir : #
@@ -642,11 +643,14 @@ notch.radius.x1.6 | large
 notch.duration.x0.6 | courte
 notch.duration.x1 | normale
 notch.duration.x1.6 | longue
-notch.map | aveugler leurs cartes
-notch.lock | bloquer leurs missiles
+notch.blind | aveugler
+notch.shield | protéger
+notch.decoys | tromper
 notch.both | les deux
-notch.cover | protéger les nôtres
-notch.decoys | leurres
+notch.about.blind | Leurs cartes et leurs caméras ne montrent plus rien dans la zone.
+notch.about.shield | Leurs missiles ne trouvent aucune cible dans la zone, ni depuis elle.
+notch.about.decoys | Leurs cartes montrent des hommes qui n'existent pas.
+notch.about.both | Aveugle et protège à la fois. Plus long à recharger.
 notch.all | tous
 notch.foot | à pied
 notch.ground | véhicules
@@ -843,12 +847,22 @@ radio.because.damaged | Abîmé : #1.
 radio.because.charge | Une charge sur : #1.
 radio.told.other | #1
 radio.told.done | Fait : #1.
-radio.told.taken | Bien reçu. #1
+radio.told.taken | Bien reçu. #1 #2
 radio.told.yes | Bien reçu.
 radio.told.no | Refuse l'ordre.
 radio.told.abandoned | Abandonne. #1
 radio.told.refused | Refuse. #1
 radio.refused | Refusé
+radio.refusedOf | Refusé (#1)
+radio.promised | Accordé
+radio.promisedOf | Accordé (#1)
+radio.why.soon | Dès que c'est prêt.
+radio.why.busy | Un autre est déjà en route.
+radio.why.flag | Son installation est à un drapeau perdu.
+radio.why.off | Pas sur ce serveur.
+radio.why.range | C'est trop loin.
+radio.why.rank | C'est au chef de le demander.
+radio.why.rate | Trop de demandes à la suite.
 radio.why.other | Impossible maintenant.
 radio.why.cooldown | En recharge.
 radio.why.allies | Des alliés sont trop près.
@@ -2073,6 +2087,7 @@ squad.fromCommander | ORDRE DU COMMANDANT
 squad.fromLeader | ORDRE DE L'ESCOUADE
 squad.mission | OBJECTIF DE L'ESCOUADE
 squad.gaveUp | Renonce
+squad.yours | À vos ordres
 squad.botLeads | Un bot mène cette escouade.
 squad.accepted | accepté
 menu.square | Carré #

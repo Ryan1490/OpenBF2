@@ -1185,6 +1185,7 @@ void ModuleGame::handleEvent(EventCategory category, unsigned int id, EventNode*
             s_loadingThread = std::this_thread::get_id();   // [CHOSEN, not recovered]
             s_loadingBudget = LoadingBudget();
             loadtimeline::screenOpened();
+            modern::loadOpens();
             setLoadPaint(&paintLoadingStep);
             if (menuLogic)
             {

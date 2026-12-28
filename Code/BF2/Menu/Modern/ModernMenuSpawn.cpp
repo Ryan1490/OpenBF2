@@ -522,6 +522,14 @@ void Spawn::refresh(bool here)
         std::vector<CardPerson> seen = now.people;                  // and whom his side has seen, as on the small map of the game
         seen.insert(seen.end(), now.enemies.begin(), now.enemies.end());
         seen.insert(seen.end(), now.falls.begin(), now.falls.end());
+        if (now.stands)                         // he looks at this page while he is out there
+        {
+            seen.push_back({ now.x, now.z, std::string(), CardPerson::Himself });
+            seen.back().key = "self";
+            seen.back().player = CardStand::kSelf;
+            seen.back().turns = true;
+        }
+        m_card.jammed(now.jammed);
         m_card.people(seen);
         std::vector<CardRing> air = now.air;
         for (const SpawnPlace& place : now.places)
@@ -538,7 +546,6 @@ void Spawn::refresh(bool here)
                 m_wasAt = now.place;
             }
         m_card.air(air);
-        m_card.jammed(now.jammed);
     }
     const std::string own = now.side == 1 || now.side == 2 ? now.team[now.side - 1] : std::string();
     const std::string other = now.side == 1 || now.side == 2 ? now.team[2 - now.side] : std::string();

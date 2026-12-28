@@ -494,7 +494,7 @@ body.loading { background-color: $ground; }
 .cardChoice.head, .cardChoice.head:hover { height: 26dp; margin-top: 4dp; font-size: 11dp; letter-spacing: 1dp; color: $soft; background-color: transparent; cursor: arrow; }
 .cardChoice.three, .cardChoice.three:hover { background-color: transparent; cursor: arrow; }
 .cardLevels { display: flex; gap: 5dp; padding: 3dp 6dp 7dp 6dp; }
-.cardLevel { flex: 1 1 0; height: 27dp; line-height: 25dp; text-align: center; font-size: 13dp; color: $text; border-radius: 7dp; background-color: $tint/14; cursor: pointer; transition: background-color 0.1s; }
+.cardLevel { flex: 1 1 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; height: 27dp; line-height: 25dp; text-align: center; font-size: 13dp; color: $text; border-radius: 7dp; background-color: $tint/14; cursor: pointer; transition: background-color 0.1s; }
 .cardLevel:hover { background-color: $accent/60; color: $strong; }
 .cardLevel.chosen { background-color: $accent; color: $onAccent; font-weight: bold; }
 .cardHow { display: flex; border-radius: 6dp; background-color: $tint/14; }
@@ -584,8 +584,8 @@ body.loading { background-color: $ground; }
 .listed .cardToldName { font-size: 19dp; line-height: 25dp; }
 .listed .cardToldMore { margin-top: 4dp; font-size: 14dp; line-height: 20dp; }
 /* the enemy jams his map: docs/command-assets.md. The picture is ours and a mod can put its own in its place */
-.cardSnow { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 6; overflow: hidden; pointer-events: none; background-color: #0a0d12b4; animation: 0.6s cubic-in-out 1 snowComes; transition: opacity 0.6s cubic-out; }
-.cardSnow.clears { opacity: 0; }
+.cardSnow { position: absolute; left: 0; right: 0; top: 0; bottom: 0; z-index: 6; overflow: hidden; pointer-events: auto; background-color: #090b13fa; animation: 0.6s cubic-in-out 1 snowComes; transition: opacity 0.6s cubic-out; }
+.cardSnow.clears { opacity: 0; pointer-events: none; }
 @keyframes snowComes { from { opacity: 0; } to { opacity: 1; } }
 /* The picture goes on beyond the edges and is put somewhere else twenty times a second, twice and once the other way round: how far a picture that repeats itself begins from the corner RmlUi does not say */
 .snowField { position: absolute; left: 0; top: 0; right: -256px; bottom: -256px; decorator: image( "images/snow.png" repeat ); }
@@ -612,7 +612,7 @@ body.loading { background-color: $ground; }
 .snowBand.late { height: 7%; animation: 6.7s linear infinite snowRolls; }
 .cardSnow.clears .snowBand { animation: none; }
 @keyframes snowRolls { from { transform: translateY(1dp); } to { transform: translateY(1250dp); } }
-.cardSnowTold { position: absolute; left: 50%; top: 50%; width: 200dp; height: 38dp; margin: -19dp 0 0 -100dp; line-height: 36dp; text-align: center; border-radius: 9dp; border: 2dp $warn; background-color: $panel/e8; font-size: 22dp; font-weight: bold; color: $warn; }
+.cardSnowTold { position: absolute; left: 50%; top: 22%; width: 200dp; height: 34dp; margin: -17dp 0 0 -100dp; line-height: 32dp; text-align: center; border-radius: 9dp; border: 1dp #ff5048; background-color: #090b13e8; font-size: 18dp; font-weight: bold; letter-spacing: 1dp; color: #ffffff; }
 .cardHint { position: absolute; left: 362dp; top: 14dp; width: 160dp; font-size: 14dp; line-height: 20dp; color: $faint; transition: opacity 0.15s; }
 .pointing .cardHint { opacity: 0; }
 .cardList {

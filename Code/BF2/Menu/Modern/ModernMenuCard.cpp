@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See ModernMenuCard.h and docs/modern-menu.md.
 #if defined(BF2_MODERN_MENU_UI)              // Menu/Modern/ModernMenu.cmake; nothing in the engine's own objects
 #include "ModernMenuCard.h"
+#include "ModernMenuWords.h"
 
 #include "../../Game/Pages/PageContents.h"
 
@@ -195,11 +196,10 @@ void Card::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("ground", &ShownRing::ground);
         one.RegisterMember("tint", &ShownRing::tint);
         one.RegisterMember("sign", &ShownRing::sign);
-        one.RegisterMember("kind", &ShownRing::kind);
         one.RegisterMember("share", &ShownRing::share);
         one.RegisterMember("frames", &ShownRing::frames);
         one.RegisterMember("rate", &ShownRing::rate);
-        one.RegisterMember("found", &ShownRing::found);
+        one.RegisterMember("hole", &ShownRing::hole);
         one.RegisterMember("limit", &ShownRing::limit);
         one.RegisterMember("jam", &ShownRing::jam);
         one.RegisterMember("foe", &ShownRing::foe);
@@ -1315,10 +1315,12 @@ void Card::feeds()
         for (const FeedLine& line : m_game.feed())
         {
             ShownFeed one;
-            one.who = line.who;
+            one.who = line.radio ? std::string() : line.who;
             one.whom = line.whom;
             one.icon = line.icon.empty() ? Rml::String("none") : image(line.icon, "contain");
-            one.word = line.word;
+            one.word = spoken(m_text, line.word);
+            if (line.radio && !line.who.empty())
+                one.word = spoken(m_text, line.who) + (one.word.empty() ? "" : ": " + one.word);
             one.radio = line.radio;
             one.tones = "feedLine who" + std::to_string(line.whoTone) + " whom" + std::to_string(line.whomTone) + (line.radio ? " radio" : "");
             now.push_back(one);
@@ -1331,8 +1333,14 @@ void Card::feeds()
     m_model.DirtyVariable("cardFeed");
 }
 
-void Card::people(const std::vector<CardPerson>& people)
+void Card::people(const std::vector<CardPerson>& all)
 {
+    // Where the enemy blinds him there is nobody but he himself: nothing below the snow that a click could find, either.
+    std::vector<CardPerson> himself;
+    for (const CardPerson& one : all)
+        if (m_jammed && one.kind == CardPerson::Himself)
+            himself.push_back(one);
+    const std::vector<CardPerson>& people = m_jammed ? himself : all;
     const bool live = std::any_of(people.begin(), people.end(), [](const CardPerson& one) { return one.kind >= CardPerson::Ally; });
     if (live != m_live)
     {
@@ -1581,6 +1589,27 @@ void Card::shift()
     sheet->SetProperty(Rml::PropertyId::Transform, Rml::Transform::MakeProperty(std::move(list)));
     m_sheet = sheet;
     std::copy(to, to + 2, m_sheetAt);
+}
+
+// Where the enemy blinds him nothing is left of the map but he himself.
+void Card::standInSnow()
+{
+    Rml::Element* const mark = m_snows ? element("cardSelf") : nullptr;
+    const double size = m_pixels * m_zoom;
+    if (!mark || size <= 0.0)
+        return;
+    for (std::size_t i = 0; i < m_glides.size() && i < m_people.size(); ++i)
+        if (m_people[i].kind == CardPerson::Himself)
+        {
+            Glide place = m_glides[i];
+            place.element = m_self.element;
+            place.alpha = place.alphaTold = 1.0;
+            place.grownTold = m_self.grownTold;
+            std::copy(m_self.told, m_self.told + 3, place.told);
+            stand(*mark, place, place.now[0] + (m_sheetAt[0] + place.aside[0]) / size, place.now[1] + (m_sheetAt[1] + place.aside[1]) / size, true);
+            m_self = place;
+            return;
+        }
 }
 
 // With every picture.
@@ -1871,6 +1900,10 @@ void Card::labels(Rml::Element& sheet)
         if (one->HasAttribute("data-for") || !one->IsClassSet("cardAir"))
             continue;
         const Glide& place = m_ringGlides[ring];
+        const double room = place.now[2] * size / m_context.GetDensityIndependentPixelRatio();         // for the words in it: smaller ones, the time alone, nothing
+        one->SetClass("tight", room < 86.0);
+        one->SetClass("tiny", room < 52.0);
+        one->SetClass("none", room < 20.0);
         for (int k = 0; k < one->GetNumChildren(); ++k)
         {
             Rml::Element* const told = one->GetChild(k);
@@ -1991,28 +2024,25 @@ void Card::rings(const std::vector<CardRing>& rings)
             one.tint = one.radar ? "#5dffb080" : "#5dffb0";
             if (one.jam || one.foe || one.drone)
             {
-                // How it looks is the mod's to say, in the file of that asset: docs/command-assets.md, "How it looks". Else the pages have something for each.
-                const std::string look = !ring.look.empty() ? ring.look : one.foe ? contents().word("map.jammer.enemy") : one.jam ? contents().word("map.jammer.own") : contents().word("map.drone");
+                // How it looks is the mod's to say, in the file of that asset: docs/command-assets.md, "How it looks". Else the pages have something for each. Where the enemy blinds
+                // him there is a hole, whatever it looks like; what his own side jams hides nothing from him, and what keeps missiles away hides nothing from anybody.
+                static const char* const kHide[] = { "lost", "snow", "glitch", "dead" };
+                one.hole = one.foe && (ring.what == "blind" || ring.what == "both");
+                std::string look = !ring.look.empty() ? ring.look : one.foe ? contents().word("map.jammer.enemy") : one.jam ? contents().word("map.jammer.own") : contents().word("map.drone");
+                if (!one.hole && !one.drone && std::any_of(std::begin(kHide), std::end(kHide), [&look](const char* word) { return look == word; }))
+                    look = "beam";
                 one.look = look == "rings" || (one.drone && look == "beam" && ring.colour.empty()) ? std::string() : look;
                 one.tint = !ring.colour.empty() ? ring.colour
                          : one.foe ? contents().word("map.jammer.enemy.colour") : one.jam ? contents().word("map.jammer.own.colour") : contents().word("map.drone.colour");
                 one.frames = ring.frames;
                 one.rate = ring.rate;
-                Traced_& before = m_jams[ring.tone + ring.key];
-                if (std::fabs(before.metres - ring.metres) > 1.0)
-                {
-                    before.closed = before.closed || (before.metres > ring.metres && before.metres > 0.0);
-                    before.metres = ring.metres;
-                    before.since = m_clock;
-                }
-                before.seconds = std::max(before.seconds, static_cast<double>(ring.seconds));
-                one.found = one.foe && !one.look.empty() && before.closed && m_clock - before.since > 2.0;       // its circle has closed in on it
-                if ((one.jam || (one.drone && look != "beam")) && before.seconds > 0.0)
-                    one.share = ring.seconds / before.seconds;
+                double& most = m_jams[ring.tone + ring.key];
+                most = std::max(most, static_cast<double>(ring.seconds));
+                if ((one.jam || one.foe || (one.drone && look != "beam")) && most > 0.0)
+                    one.share = ring.seconds / most;
                 char text[80];
                 std::snprintf(text, sizeof text, "%d:%02d", ring.seconds / 60, ring.seconds % 60);
-                one.sign = one.foe ? (one.found ? "" : "?") : ring.seconds > 0 ? text : "";
-                one.kind = one.jam && !ring.what.empty() ? m_text("jam." + ring.what) : std::string();
+                one.sign = one.hole && ring.seconds > 0 ? text : "";
                 if (look == "glitch" && m_card->zoom > 0.0)
                 {
                     const double half = ring.metres / m_card->metres;
@@ -2087,7 +2117,7 @@ void Card::rings(const std::vector<CardRing>& rings)
     bool same = now.size() == m_rings.size();
     for (std::size_t i = 0; same && i < now.size(); ++i)
         same = now[i].wide == m_rings[i].wide && now[i].label == m_rings[i].label && now[i].tone == m_rings[i].tone && now[i].gone == m_rings[i].gone
-            && now[i].look == m_rings[i].look && now[i].tint == m_rings[i].tint && now[i].uv == m_rings[i].uv && now[i].sign == m_rings[i].sign && now[i].found == m_rings[i].found
+            && now[i].look == m_rings[i].look && now[i].tint == m_rings[i].tint && now[i].uv == m_rings[i].uv && now[i].sign == m_rings[i].sign && now[i].hole == m_rings[i].hole
             && now[i].cone == m_rings[i].cone && now[i].pulse == m_rings[i].pulse && now[i].steady == m_rings[i].steady && now[i].swept == m_rings[i].swept;
     if (same)
         return;
@@ -2128,6 +2158,24 @@ void Card::waysOf(const CardRing& ring, std::vector<CardWay>& ways)
     wayOf(ahead, false, false, ways);
 }
 
+// What is written below a jammed place, with the time that is left; nothing below a hole, which says it in its middle.
+std::string jamCalled(const std::function<std::string(const std::string&)>& text, const CardRing& ring)
+{
+    const bool foe = ring.tone == "foe", hole = foe && (ring.what == "blind" || ring.what == "both");
+    const std::string name = hole ? std::string() : text(!foe ? "jam." + (ring.what.empty() ? std::string("blind") : ring.what) : ring.what.empty() ? "command.foe" : "jam.foe." + ring.what);
+    char time[16];
+    std::snprintf(time, sizeof time, "%d:%02d", ring.seconds / 60, ring.seconds % 60);
+    return name.empty() || ring.seconds <= 0 ? name : name + " \xC2\xB7 " + time;
+}
+
+bool Card::lost(double across, double down) const
+{
+    for (std::size_t i = 0; i < m_rings.size() && i < m_ringGlides.size(); ++i)
+        if (m_rings[i].hole && !m_rings[i].gone && std::hypot(across - m_ringGlides[i].now[0], down - m_ringGlides[i].now[1]) < m_ringGlides[i].now[2])
+            return true;
+    return false;
+}
+
 void Card::air(const std::vector<CardRing>& all, const std::vector<CardWay>& more)
 {
     std::vector<CardRing> seen;
@@ -2136,6 +2184,13 @@ void Card::air(const std::vector<CardRing>& all, const std::vector<CardWay>& mor
     {
         if (ring.tone == "radar" && shows(Air))
             seen.push_back(ring);
+        if (ring.tone == "asked")                   // what his squad waits for: that he has done himself, whatever else the map shows
+            seen.push_back(ring);
+        if (ring.tone == "foe")                     // nobody chooses whether the enemy jams him
+        {
+            ring.label = jamCalled(m_text, ring);
+            seen.push_back(ring);
+        }
         if (ring.tone != "drone" && ring.tone != "jam" && ring.tone != "land")
             continue;
         if (shows(Ways))
@@ -2144,7 +2199,7 @@ void Card::air(const std::vector<CardRing>& all, const std::vector<CardWay>& mor
             continue;
         char text[16];
         std::snprintf(text, sizeof text, "%d:%02d", ring.seconds / 60, ring.seconds % 60);
-        ring.label = m_text("order." + ring.tone) + " \xC2\xB7 " + text;
+        ring.label = ring.tone == "jam" ? jamCalled(m_text, ring) : m_text("order." + ring.tone) + " \xC2\xB7 " + text;
         seen.push_back(ring);
     }
     rings(seen);
@@ -2378,7 +2433,7 @@ int Card::markAt(double x, double y) const
     int mark = -1;
     for (std::size_t i = 0; i < m_glides.size() && i < m_people.size() && i < m_persons.size(); ++i)
     {
-        if (m_persons[i].id.empty() || m_glides[i].alpha < 0.1)
+        if (m_persons[i].id.empty() || m_glides[i].alpha < 0.1 || lost(m_glides[i].now[0], m_glides[i].now[1]))
             continue;                           // there is nothing to tell about it, or it is not seen
         const double left = (m_glides[i].now[0] - m_x) * size + m_glides[i].aside[0] - x * m_wide * m_pixels;
         const double top = (m_glides[i].now[1] - m_y) * size + m_glides[i].aside[1] - y * m_high * m_pixels, far = std::hypot(left, top);
@@ -3196,6 +3251,7 @@ void Card::move(double seconds)
     follow();
     shift();
     moveAll();
+    standInSnow();
     traceMarks();
     m_snowFor += seconds;
     if (m_snows && m_snowFor > 0.045)

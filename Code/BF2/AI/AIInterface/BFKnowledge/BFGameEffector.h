@@ -76,6 +76,11 @@ public:
     virtual void setBotsAimByLevel(int side, bool on) = 0;
     // [CHOSEN, not recovered] docs/visions.md: what he holds, or the seat that he has, shows warmth, and smoke does not hide it.
     virtual bool seesThroughSmoke(IAIPlayer* player, const Vec3& from, const Vec3& to) = 0;
+    // [CHOSEN, not recovered] docs/bot-brain.md, What they hear: how much of what there is to hear the weather covers there, 0 to 1.
+    virtual float noiseCover(const Vec3& at) = 0;
+    // And what the radars of the mod tell this player just now (docs/ability-radar.md): a place that was measured, never who is there.
+    struct Echo { unsigned int key; Vec3 place; };
+    virtual void echoesFor(IAIPlayer* player, std::vector<Echo>& out) = 0;
 };
 
 class BFGameEffector : public IAIGameEffector
@@ -111,6 +116,8 @@ public:
     virtual int runBrainFiles();
     virtual void setBotsAimByLevel(int side, bool on);
     virtual bool seesThroughSmoke(IAIPlayer* player, const Vec3& from, const Vec3& to);
+    virtual float noiseCover(const Vec3& at);
+    virtual void echoesFor(IAIPlayer* player, std::vector<Echo>& out);
 
 private:
     // [TEMP] [CHOSEN, not recovered] Only the queue fixture defines this friend;

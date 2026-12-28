@@ -85,7 +85,7 @@ Ils se déclarent comme l'artillerie du jeu : des gabarits dans `Objects\Weapons
 
 - `Weapons\ZZ_OpenBF2\Commander.con` : ce que le commandant peut régler sur les cinq moyens d'origine (nombre d'obus, rayon, durée du drone, balayage…). Les dossiers sont lus dans l'ordre alphabétique : celui-ci passe après tous ceux qui créent ces objets ;
 - `Weapons\ZZ_OpenBF2\Bots.ai` : ce que les bots font des charges, mines, grenades aveuglantes, gaz lacrymogène, jumelles, grappins et tyroliennes, pour lesquels le jeu d'origine n'a aucune ligne. Il compte avec `aiSettings.botSystem Advanced`. Les noms sont ceux du jeu et de son extension : mettez ceux de votre mod à la place. Une ligne sur un objet que votre mod n'a pas ne change rien.
-- `JammerControlObject` : un drone qui brouille la carte ou les missiles des ennemis ;
+- `JammerControlObject` : un drone brouilleur. Au choix du commandant : aveugler (un trou dans les cartes des ennemis), protéger (leurs missiles ne trouvent rien) ou tromper (de faux hommes sur leurs cartes) ;
 - `ParadropControlObject` : un lieu d'apparition en parachute.
 
 Pour en ajouter un, un `.con` et un `.tweak` :

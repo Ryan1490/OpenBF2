@@ -86,6 +86,7 @@ void look(Rml::Element* element, std::vector<std::string>& found, std::vector<Na
         const Rml::Vector2f from = drawnAt(element, Rml::BoxArea::Content);
         const float size = parent->GetComputedValues().font_size(), room = parent->GetBox().GetSize(Rml::BoxArea::Content).x;
         int lines = 0, words = 0;
+        float last = 0.0f;
         for (const Rml::ElementText::Line& line : text->GetLines())
         {
             if (line.text.find_first_not_of(" \t\r\n") == std::string::npos)
@@ -94,6 +95,7 @@ void look(Rml::Element* element, std::vector<std::string>& found, std::vector<Na
             words += 1 + static_cast<int>(std::count(line.text.begin(), line.text.end(), ' '));
             const float x0 = from.x + line.position.x, x1 = x0 + line.width, foot = from.y + line.position.y;
             const float y0 = foot - 0.72f * size, y1 = foot + 0.2f * size;
+            last = std::max(last, foot);
             char where[160];
             std::snprintf(where, sizeof where, " (%.0f-%.0f, %.0f-%.0f in %.0f-%.0f, %.0f-%.0f) ", x0, x1, y0, y1, area.x0, area.x1, area.y0, area.y1);
             const bool seen = x1 > area.x0 + 1.0f && x0 < area.x1 - 1.0f && y1 > area.y0 + 1.0f && y0 < area.y1 - 1.0f;
@@ -120,6 +122,10 @@ void look(Rml::Element* element, std::vector<std::string>& found, std::vector<Na
             if (seen && room > 0.0f && line.width > room + 1.5f)
                 found.push_back("wider than its place of " + std::to_string(static_cast<int>(room)) + ": " + told);
         }
+        // a second line where there is room for one lies on what comes below
+        const float under = drawnAt(parent, Rml::BoxArea::Border).y + parent->GetBox().GetSize(Rml::BoxArea::Border).y;
+        if (lines > 1 && parent->GetBox().GetSize(Rml::BoxArea::Border).y > 1.0f && last > under + 1.0f)
+            found.push_back("runs out of its box below: \"" + text->GetText() + "\" " + nameOf(parent));
         if (lines > 2 && words * 10 < lines * 17)
             found.push_back("one word to a line: \"" + text->GetText() + "\" " + nameOf(parent));
         return;
@@ -203,6 +209,47 @@ void below(Rml::Element* element, bool already, std::vector<std::string>& found)
         below(element->GetChild(i), hand, found);
 }
 
+// Words that something else of the page lies on, as a map that has grown over the line below it. 
+void hidden(Rml::Element* element, std::vector<std::string>& found)
+{
+    if (!element->IsVisible() || element->GetComputedValues().opacity() < 0.05f || element->IsClassSet("cardPerson") || element->IsClassSet("cardAir"))
+        return;
+    Rml::Element* const parent = element->GetParentNode();
+    Rml::Context* const context = element->GetContext();
+    const Rml::ElementText* const text = rmlui_dynamic_cast<Rml::ElementText*>(element);
+    if (text && parent && context && parent->GetComputedValues().pointer_events() != Rml::Style::PointerEvents::None)
+    {
+        const Area area = areaOf(parent);
+        const Rml::Vector2f from = drawnAt(element, Rml::BoxArea::Content);
+        const float size = parent->GetComputedValues().font_size();
+        for (const Rml::ElementText::Line& line : text->GetLines())
+        {
+            const Rml::Vector2f at(from.x + line.position.x + line.width / 2.0f, from.y + line.position.y - 0.3f * size);
+            if (line.text.find_first_not_of(" \t\r\n") == std::string::npos || at.x <= area.x0 || at.x >= area.x1 || at.y <= area.y0 || at.y >= area.y1)
+                continue;
+            Rml::Element* const there = context->GetElementAtPoint(at);
+            if (!there || own(parent, there) || sheet(parent, there, context->GetDimensions())
+                || (there->GetComputedValues().background_color().alpha == 0 && !there->GetComputedValues().has_decorator()))          // it takes clicks, and hides nothing
+                continue;
+            // Two parts of the page, one over the other: a list or a menu that has been opened belongs to one, or is one that comes over all of it.
+            Rml::Element* mine = parent;
+            Rml::Element* other = there;
+            while (mine->GetParentNode() && mine->GetParentNode() != element->GetOwnerDocument())
+                mine = mine->GetParentNode();
+            while (other->GetParentNode() && other->GetParentNode() != element->GetOwnerDocument())
+                other = other->GetParentNode();
+            const std::string id = other->GetId();
+            const bool opened = mine == other || id.find("Menu") != std::string::npos || id.find("Question") != std::string::npos || id.find("arrange") == 0;
+            char where[80];
+            std::snprintf(where, sizeof where, " at %.0f, %.0f below ", at.x, at.y);
+            if (!opened)
+                found.push_back("something lies on \"" + line.text + "\" " + nameOf(parent) + where + nameOf(there));
+        }
+    }
+    for (int i = 0; i < element->GetNumChildren(); ++i)
+        hidden(element->GetChild(i), found);
+}
+
 std::string plain(const std::string& words)
 {
     std::string kept;
@@ -249,7 +296,10 @@ std::vector<std::string> lost()
 std::vector<std::string> covered()
 {
     std::vector<std::string> found;
-    everyPage([&](Rml::Element* page) { below(page, false, found); });
+    everyPage([&](Rml::Element* page) {
+        below(page, false, found);
+        hidden(page, found);
+    });
     return found;
 }
 

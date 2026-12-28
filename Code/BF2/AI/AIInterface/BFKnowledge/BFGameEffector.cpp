@@ -31,6 +31,9 @@
 #include "../../../IO/Console/Console.h"                   // [CHOSEN] ai\Brain files
 #include "../../../IO/File/FileManager.h"
 #include "../../../Game/Vision/VisionEngine.h"              // [CHOSEN, not recovered] docs/visions.md
+#include "../../../Game/Weather/WeatherEngine.h"            // [CHOSEN, not recovered] docs/weather.md
+#include "../../../Game/Objects/GameLogicComp/AbilityRadar.h"   // [CHOSEN, not recovered] docs/ability-radar.md
+#include <map>
 #include "../../../Game/Objects/Weapons/DeviationComponents/DeviationComp.h"
 
 namespace dice {
@@ -393,6 +396,41 @@ bool BFGameEffector::seesThroughSmoke(IAIPlayer* player, const Vec3& from, const
 bool BFGameEffector::gasAt(const Vec3& at, world::IPlayer* player, Vec3& middle, float& radius)
 {
     return world::smoke::gasAt(at, middle, radius) && !(player && static_cast<Player*>(player)->isSafeFromGas());
+}
+
+float BFGameEffector::noiseCover(const Vec3& at) { return weather::noiseAt(at); }
+
+namespace {
+
+struct Told { std::vector<IAIGameEffector::Echo> echoes; double until; };
+std::map<const world::IPlayer*, Told> s_told;                       // what the last step of the radars told each bot
+
+void readEchoes(world::IPlayer* recipient, const world::radar::Reading* readings, unsigned count)
+{
+    if (!count)
+    {
+        s_told.erase(recipient);
+        return;
+    }
+    Told& told = s_told[recipient];
+    told.echoes.clear();
+    told.until = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime() + 1.0;
+    for (unsigned i = 0; i < count; ++i)
+    {
+        const IAIGameEffector::Echo echo = { readings[i].key, { readings[i].position.x, readings[i].position.y, readings[i].position.z } };
+        told.echoes.push_back(echo);
+    }
+}
+
+} // namespace
+
+void BFGameEffector::echoesFor(IAIPlayer* player, std::vector<Echo>& out)
+{
+    out.clear();
+    world::radar::setBotReader(readEchoes);                         // the end of a level takes it out
+    const std::map<const world::IPlayer*, Told>::const_iterator it = s_told.find(player ? player->getPlayer() : 0);
+    if (it != s_told.end() && static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime() < it->second.until)
+        out = it->second.echoes;
 }
 
 void BFGameEffector::hangingRopes(std::vector<world::HangingRope>& out) { world::hangingRopes(out); }

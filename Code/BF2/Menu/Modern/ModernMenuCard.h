@@ -90,8 +90,9 @@ struct ShownPerson                          // on the page of his squad: where t
     void dress();
 };
 
-// limit: a line alone; foe: what the enemy jams, about there; drone: it looks, and its beam goes round; fire: shells fall there; gone: it fades away
-struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none", look, uv, ground, tint, sign, kind; double share = -1.0, rate = 12.0; int frames = 1; bool found = false, limit = false, jam = false, foe = false, drone = false, radar = false, swept = false, fire = false, land = false, ship = false, goal = false, asked = false, here = false, gone = false, cone = false, pulse = false, steady = false; };
+// limit: a line alone; foe: what the enemy jams; hole: likewise, and it blinds them there: nothing of the map is seen in it; drone: it looks, and its beam goes round; fire: shells
+// fall there; gone: it fades away; sign: the time that a hole has left
+struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none", look, uv, ground, tint, sign; double share = -1.0, rate = 12.0; int frames = 1; bool hole = false, limit = false, jam = false, foe = false, drone = false, radar = false, swept = false, fire = false, land = false, ship = false, goal = false, asked = false, here = false, gone = false, cone = false, pulse = false, steady = false; };
 
 struct ShownWay { Rml::String path, left, top, label, colour = "#bfe0ff"; int step = 0; bool faint = false, thin = false, lit = false, air = false, never = false, plan = true, marked = false; };      // left, top: of the label, in its middle
 
@@ -126,6 +127,9 @@ struct ShownLine                            // of the grid
 {
     Rml::String place, middle, name, metres;  // `metres` from the corner to where the square begins; empty at the corner
 };
+
+// What is written below a jammed place, with the time that is left; nothing below a hole, which says it in its middle.
+std::string jamCalled(const std::function<std::string(const std::string&)>& text, const CardRing& ring);
 
 class Card
 {
@@ -243,6 +247,8 @@ private:
     void pickVehicle(int line, double x);   // in MapCard::vehicles; x: where it was pressed, 0 to 1 of the frame
     void tellPerson();                      // about who has been pressed, as he is now
     void feeds();                           // m_feed
+    void standInSnow();
+    bool lost(double across, double down) const;        // the enemy blinds him there: nothing that is on the map in that place is seen, or can be pressed
     int  markAt(double x, double y) const;  // of m_persons, whose mark is nearest to there and within reach: parts of the frame; -1: none
     void nears();                           // a ring about it: a press there means that one
     void pickPerson(int place);             // of m_persons
@@ -276,8 +282,8 @@ private:
     double                         m_toZoom = 1.0, m_toX = 0.0, m_toY = 0.0;       // where it is on the way to
     double                         m_fromX = 0.0, m_fromY = 0.0;
     double                         m_wide = 1.0, m_high = 1.0;     // the plan on the page, in sizes of its shorter side
-    struct Traced_ { double metres = 0.0, since = 0.0, seconds = 0.0; bool closed = false; };     // of what jams: how wide it was, since when, and the most seconds that it had
-    std::map<std::string, Traced_> m_jams;
+    Glide                          m_self;                         // he himself once more, over the snow: what that mark has been told
+    std::map<std::string, double>  m_jams;                         // of what jams or looks: the most seconds that it has had left
     double                         m_framed[3] = { 0.0, 0.0, 0.0 };        // zoom, left, top as showFlags() has set them
     bool                      m_namesSettled = false;
     Rml::Vector2f             m_namesFor;

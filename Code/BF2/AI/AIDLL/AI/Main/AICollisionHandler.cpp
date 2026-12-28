@@ -242,7 +242,7 @@ int AICollisionHandler::victimUpdate(int victimPlayerId, int, const Vec3& positi
                                             true, bfTimer()->getGameTime(), 1.0f);  // +0xD4
     bot->event_projectile(fire, handle);                                            // +0x16C
     brain::observeShot(bot, true);
-    brain::shotNear(bot, 0.0f, shooter->getPosition(), true, brain::weightOf(shooter));     // [CHOSEN, not recovered] docs/bot-brain.md
+    brain::shotNear(bot, 0.0f, shooter->getPosition(), true, brain::weightOf(shooter), 1.0f, brain::noiseOf(shooter));     // [CHOSEN, not recovered] docs/bot-brain.md
     if (s_jolts)
         brain::jolt(bot);                                                           // [CHOSEN, not recovered] docs/stun.md
     return 1;
@@ -408,7 +408,7 @@ void AICollisionHandler::updateBotsOnProjectile(IAIObject* projectile, const Vec
             continue;
         brain::observeShot(bot, false);
         weight = s_weight >= 0.0f ? s_weight : weight < 0.0f ? brain::weightOf(projectile) : weight;
-        brain::shotNear(bot, miss, origin, false, weight, s_weight >= 0.0f ? s_most : 1.0f);      // [CHOSEN, not recovered] docs/bot-brain.md
+        brain::shotNear(bot, miss, origin, false, weight, s_weight >= 0.0f ? s_most : 1.0f, brain::noiseOf(projectile));      // [CHOSEN, not recovered] docs/bot-brain.md
         Information* const info = informationManager->getInformation(
             projectile->forceGetInformation(bot->getSide(), true));                // +0xB4
         info->setTime(bfTimer()->getGameTime());

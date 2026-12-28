@@ -405,6 +405,8 @@ struct SpawnScreen
     std::vector<CardPerson> people;         // of his side
     std::vector<CardRing> air;              // drones, jammers and drops of his side
     bool        jammed = false;             // docs/command-assets.md: the enemy jams the map of whoever stands where he does
+    bool        stands = false;             // he is out there, and where: metres
+    double      x = 0.0, z = 0.0;
     std::vector<CardReady>  ready;
 };
 
@@ -452,6 +454,13 @@ struct SquadAsk                             // what the squad waits for from the
     int         seconds = 0;                // since it has asked
 };
 
+struct SquadMeans                           // what the bot at the post may be asked for
+{
+    std::string id, name, icon, kind;       // id: of an asset of the mod, "" for the four of the game; kind: its picture, if the mod has none
+    int  seconds = 0;                       // until it is ready
+    bool gone = false;                      // it does not come back by itself
+};
+
 struct SquadScreen
 {
     int  side = 0;                          // 1 or 2
@@ -466,6 +475,7 @@ struct SquadScreen
     std::vector<SquadOther> others;
     SquadDuty   fromCommander, fromLeader;
     std::vector<SquadAsk> asks;
+    std::vector<SquadMeans> means;          // empty: a player commands, or the server does not say
     SquadDuty   mission;                    // what the squad is at when nobody has given it an order: that of the bot who leads it
     bool        speaks = false, idle = false;               // squads::Lead; idle: he may take the lead
     int         untilNamed = 0, untilSpawn = 0;
@@ -923,6 +933,7 @@ public:
     virtual bool commandPoint(double /*across*/, double /*down*/, double& /*x*/, double& /*z*/) { return false; }
     virtual void fieldWords(const std::vector<std::string>&, const std::vector<std::string>&) {}    // the orders and the requests in his language
     // What a leader wants there: an order (orders::Deed) or something of the commander (orders::Means), the other one is -1; for these bots alone, or for all of his.
+    virtual void squadAskFor(const std::string& /*SquadMeans::id*/, double /*x*/, double /*z*/) {}
     virtual bool squadOrder(int /*deed*/, int /*means*/, double /*x*/, double /*z*/, const std::vector<int>& /*bots*/) { return false; }
     virtual void squadLead(int) {}                              // SquadMan::player gets the lead
     virtual void squadTake() {}                                 // the player himself does

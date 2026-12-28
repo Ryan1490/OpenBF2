@@ -79,6 +79,8 @@
 /* the map: that of the other pages, with nothing around it */
 .commanding #spawnSide { left: 378dp; right: 394dp; top: 88dp; bottom: 112dp; width: auto; height: auto; }
 .commanding #spawnMap { width: 100%; height: 100%; }
+/* what is told about the picture stands in that corner as well */
+.commanding #spawnSide.told .cardFeed { top: 46dp; }
 .commanding .card { width: 100%; height: 100%; box-sizing: border-box; }
 .commanding .cardHead, .commanding .cardBand, .commanding .cardList, .commanding .cardAcross, .commanding .cardUp, .commanding .cardOrigin, .commanding .cardPhotos { display: none; }
 .commanding .cardPlan, .commanding .cardPlan.ruled, .commanding .cardMap, .commanding .ruled .cardMap { left: 0; top: 0; width: 100%; height: 100%; margin: 0; }
@@ -181,6 +183,7 @@
 .cmdNotch:hover { background-color: $tint/38; }
 .cmdNotch.on { color: $strong; background-color: $accent; }
 .cmdNotch.off { opacity: 0.4; }
+.cmdDialTold { flex: 1 1 100%; margin-top: 4dp; font-size: 12dp; line-height: 16dp; color: $soft; }
 .cmdToolRail { flex: 0 0 auto; width: 96dp; height: 5dp; margin-left: 12dp; border-radius: 2dp; background-color: $tint/28; }
 .cmdToolPart { height: 5dp; border-radius: 2dp; background-color: $good; }
 .runs .cmdToolPart { background-color: $accentLight; }
@@ -250,6 +253,7 @@
 	.cmdFrame.right { width: 286dp; }
 	.cmdFrame.top, .cmdFrame.bottom { left: 280dp; right: 286dp; }
 	#cmdSky { left: 292dp; top: 134dp; }
+	.commanding #spawnSide.told .cardFeed { top: 80dp; }
 	#cmdViews { left: 280dp; margin-left: 12dp; justify-content: flex-start; }
 	#cmdZoom { right: 298dp; }
 	.cmdToolRail { display: none; }

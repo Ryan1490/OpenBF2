@@ -251,6 +251,15 @@ and without a place of his own he heads for the first dry point on the way of hi
 What the engine calls a soldier's position is 1 m above the ground in every posture. All lines are counted from the
 ground (`standsAt`); the eyes are at 1.47, 0.96 and 0.37 m.
 
+### Who keeps the lookout
+
+When a squad stays at a place, longer than the few seconds in which it makes sure of a flag, one of three or more goes up to where one sees who comes, two
+of six or more: a roof, a floor, a rise at least 2.4 metres above it and within 45 metres, to which there is a way on foot or by a ladder. The others keep the
+ground. Who has a scope goes first, then who has a belt. `Lookouts.cpp` looks for these places once for each place that is held, a little every frame: it asks the
+mesh for floors on five levels, then looks in twelve directions from each; what counts is how high it is, how much of the ground 32 metres away
+he sees, how far it is, and whether something low stands at the edge to kneel behind (`lookoutWorth`). Up there he looks for a place that hides him, as anywhere.
+It takes a level with a mesh of the engine: the shipped ones know no roof. `Squad.log`: `lookouts around`, `goes up to keep the lookout`. `Squad.lookouts 0`: nobody.
+
 ### Targets
 
 `BBFire` still weighs the targets, but for the brain's bots whoever is in sight now and within reach of his weapon goes first
@@ -264,6 +273,38 @@ they notice a standing man at 300: of all moments with an enemy soldier in sight
 rest, not on his way somewhere, he shoots `Fight.beyond` times as far (`reachOf`), a round or two at a time and up to four from a
 belt (`roundsAt`), with a gun that hits with its round and reaches `Fight.beyondFrom` metres at least. How well he hits out there is
 what the deviation of the weapon and his level make of it. 1 gives the mod's own distance back.
+
+**Which gun.** The mod says what each weapon does to a man and from how near to how far; the shipped choice takes the strongest one in reach,
+so a sniper aims through his scope at somebody in the same room. Within 10 to 24 metres a rifle for aimed shots (`weaponType Sniper`, or one that
+reaches 130 metres with fewer than 30 rounds) counts for less, and he draws his pistol (`handy`, `suitsNow`); what he has in his hand already counts
+a little more, so he does not change it with every step of the other. A launcher he takes in his hands while he waits somewhere and hears a tank
+(`gunToHold`).
+
+### What they hear
+
+The shipped senses keep a list of what each bot hears: an engine, steps, a shot within the radius that the mod gives it
+(`aiTemplatePlugIn.setSoundSphereRadius`, `weaponTemplate.setSoundSphereRadius`), at the exact place, whatever the weather, always. Little comes of
+it: a turn of the head at times. And a round that passes within ten metres tells the shooter's place to the metre, with a silencer as well.
+
+For the brain's bots a noise is a clue (`EarBrain.cpp`, rules in `HearingRules.h`): something is over there, about that far.
+
+- **From how far.** The radius of the mod, times `Hear.reach`, less in rain, in a storm and in wind (`weather::noiseAt`), less while he runs, much less for a
+  second after his own shot, in a vehicle, and after a flash, and by the `perception` of his level. Whoever goes bent or lies makes no steps, as in retail.
+- **Where.** His own idea of it, metres beside the place, the more the further away and the fainter it is (`offBy`, `believed`); another one every 2.5 seconds
+  and another one for each bot. He never gets the place itself.
+- **What he does.** He looks there: at once when it is near, for a second or so every five to nine when all of it is far away, however many guns there are (`attends`), never away from somebody he has just seen.
+  Within `Hear.near` metres he stops running. Steps or a shot at two thirds of that behind his back make him stop and turn round, once in eight seconds. At a flag
+  that they hold one goes to where he hears somebody walk, whether the flag turns or not.
+- **What he does not.** Nobody shoots at a noise, looks for cover against it or plans a way round it, and the commander is not told.
+
+**A round without a shot.** Of a gun fired at him he hears the shot far further than its radius (`reportCarries`, the cube of it: 50 metres, what a weapon has that says
+nothing, become 139; 90 become 810), but one of 30 metres and less, a silencer, no further than that. Beyond it he knows the way the rounds
+came, 14 degrees to either side, and not from how far: he takes cover on the right side and looks for the man in the wrong place.
+
+**What a radar shows.** Tracks that a radar of the mod tells him or his side ([ability-radar.md](ability-radar.md)) turn his head as a noise does, no more.
+`Hear.radar 0` leaves them out.
+
+`BotBrain.log`: `hears`, `stops and turns round`, `hears somebody walk`. `BotStats.log`: `ears`. `Hear.active 0`: as before.
 
 ### Whoever does not show himself any more
 
@@ -339,8 +380,8 @@ directions, or the squad waits one floor too low.
 
 ## What the bots know
 
-Nothing the team does not: an enemy counts once the shipped senses saw or heard him, for `Danger.contactAge`
-seconds, at the place where he was last noticed. Comrades learn it within `Danger.voice` metres, the squad always.
+Nothing the team does not: an enemy counts once the shipped senses saw him or his fire came in, for `Danger.contactAge`
+seconds, at the place where he was last noticed. What they only hear is a clue, no enemy: see *What they hear*. Comrades learn it within `Danger.voice` metres, the squad always.
 An enemy in a clear line of sight is noticed after a while, depending on distance, posture and movement
 (`Sight.*`); this can only delay what the shipped senses would have reported.
 

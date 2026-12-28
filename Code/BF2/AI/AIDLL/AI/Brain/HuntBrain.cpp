@@ -11,6 +11,7 @@
 
 #include "BrainLog.h"
 #include "BrainSettings.h"
+#include "EarBrain.h"
 #include "HuntRules.h"
 #include "Objectives.h"
 #include "SoldierBrain.h"
@@ -225,7 +226,10 @@ bool goesLooking(BotMain* bot, Information* own, const Vec3& pole, float radius,
         return false;
     hunt.lookNot = time + 0.7 + 0.6 * chance(id, turn, 74);
     const int side = bot->getSide(), squad = squadKey(bot);
-    if (time - hunt.idle < t.Hunt_search || !looksNow(std::min(static_cast<float>(time - hunt.atFlag), stalledFor(pole, side)), t.Hunt_search))
+    // Somebody walks about there: one goes to where he hears him, whether the flag turns or not.
+    const Clue* const steps = time - hunt.idle > 2.0 ? clueFor(bot, true) : 0;
+    const bool byEar = steps && steps->heard.what == NoiseSteps && flat(steps->place, pole) < radius * 1.3f;
+    if (!byEar && (time - hunt.idle < t.Hunt_search || !looksNow(std::min(static_cast<float>(time - hunt.atFlag), stalledFor(pole, side)), t.Hunt_search)))
         return false;
     int others = 0;
     for (std::map<unsigned int, Chase>::const_iterator it = chases.begin(); it != chases.end(); ++it)
@@ -236,7 +240,15 @@ bool goesLooking(BotMain* bot, Information* own, const Vec3& pole, float radius,
         looked.erase(looked.begin());
     FootNavigator feet(own);
     float least = 1e9f;
-    for (int i = 0; i < 10; ++i)
+    if (byEar)
+    {
+        Vec3 spot = steps->place;
+        if (!feet.settle(at, spot) || flat(spot, at) + std::fabs(spot.y - at.y) < 3.0f)
+            return false;
+        place.at = spot;
+        least = 0.0f;
+    }
+    for (int i = 0; i < 10 && !byEar; ++i)
     {
         const float angle = 6.2831853f * chance(id, turn, 200 + i), out = radius * (0.2f + 0.7f * chance(id, turn, 220 + i));
         Vec3 spot = {pole.x + std::cos(angle) * out, pole.y + radius * 0.35f * (i % 3), pole.z + std::sin(angle) * out};
@@ -269,8 +281,12 @@ bool goesLooking(BotMain* bot, Information* own, const Vec3& pole, float radius,
     const Chase mine = {side, squad, place.at, time + hunt.longest + 5.0, hunt.man, true, false};
     chases[id] = mine;
     ++huntStats(side).looked;
-    say(LogBot, "bot %u: the flag has not turned for %.0f s and nobody is in sight: looks for him at %.0f/%.0f, %.0f m away%s", id, stalledFor(pole, side),
-        place.at.x, place.at.z, place.spot.way, up ? ", on a roof or another floor" : "");
+    if (byEar)
+        say(LogBot, "bot %u: hears somebody walk near the flag: looks for him at %.0f/%.0f, %.0f m away%s", id, place.at.x, place.at.z, place.spot.way,
+            up ? ", on a roof or another floor" : "");
+    else
+        say(LogBot, "bot %u: the flag has not turned for %.0f s and nobody is in sight: looks for him at %.0f/%.0f, %.0f m away%s", id, stalledFor(pole, side),
+            place.at.x, place.at.z, place.spot.way, up ? ", on a roof or another floor" : "");
     return true;
 }
 

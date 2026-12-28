@@ -50,6 +50,7 @@ bool openPause();                           // the menu key in a game; false whe
 void closePause();
 void leavingGame(int part);                 // the game is being taken down, `part` percent of it: a page says so meanwhile
 void levelEnds(double share);               // its level is, 0 to 1 of it, by the main loop alone: the page of the next one is there from the beginning
+void loadOpens();                           // and from here on the load has a menu of its own
 void runCommandLine();                      // once per frame of the main menu (ModernMenuGame.cpp)
 
 #else
@@ -70,6 +71,7 @@ inline bool openPause() { return false; }
 inline void closePause() {}
 inline void leavingGame(int) {}
 inline void levelEnds(double) {}
+inline void loadOpens() {}
 inline void runCommandLine() {}
 
 #endif

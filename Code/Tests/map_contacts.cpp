@@ -145,7 +145,7 @@ int main()
     pair.shown(22.0, all);
     check(of(all, 1) && near(of(all, 1)->x, 150.0, 0.001) && near(of(all, 1)->z, 60.0, 0.001), "no mark goes over the map to where he is found next");
 
-    // What another radar tells, without knowing where he looks, is there as long as it is told.
+    // What another radar tells, without knowing where he looks, is there as long as it is told, and is seen to be old: a jet is half a kilometre further by then.
     Show plain;
     Told dot = man(3, 10.0, 10.0, 30.0);
     dot.looks = false;
@@ -164,6 +164,25 @@ int main()
     plain.tell(std::vector<Told>(), beams, 35.0, 0.12);
     plain.shown(35.0, all);
     check(!of(all, 3), "and is gone");
+    dot.measured = 40.0;
+    double before = 2.0, first = 0.0, half = 0.0, old = 0.0;
+    bool falls = true;
+    for (int i = 0; i <= 80; ++i)
+    {
+        plain.tell(std::vector<Told>(1, dot), beams, 40.0 + 0.1 * i, 0.12);
+        plain.shown(40.0 + 0.1 * i, all);
+        const double is = of(all, 3) ? of(all, 3)->alpha : 0.0;
+        falls = falls && is <= before + 1e-9;
+        before = is;
+        (i == 5 ? first : i == 25 ? half : old) = is;
+    }
+    check(first >= 1.0, "fresh, it is all there");
+    check(falls && half < 0.8 && half > 0.4, "it grows faint while nobody measures it again");
+    check(old > 0.2 && old < 0.4, "and stays that faint for as long as the radar remembers it");
+    dot.measured = 48.2;
+    plain.tell(std::vector<Told>(1, dot), beams, 48.2, 0.12);
+    plain.shown(48.2, all);
+    check(of(all, 3) && of(all, 3)->alpha >= 1.0, "the next turn finds it again");
 
     std::printf(s_failed ? "%d failed\n" : "map_contacts: all good\n", s_failed);
     return s_failed ? 1 : 0;

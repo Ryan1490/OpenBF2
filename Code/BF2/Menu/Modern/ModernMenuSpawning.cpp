@@ -1401,14 +1401,15 @@ void radioed(const std::wstring& text, world::IPlayer* player)
     feeds(one, static_cast<std::size_t>((std::max)(0, contents().whole("feed.radio"))), true);
 }
 
-void told(const std::string& text, int tone)
+void told(const std::string& who, const std::string& what, int tone)
 {
     State::Fell one;
     one.at = g_system ? g_system->getWallClockTime() : 0.0;
     one.line.radio = true;
-    one.line.word = text;
+    one.line.who = who;
+    one.line.word = what;
     one.line.whoTone = tone;
-    if (!text.empty())
+    if (!who.empty() || !what.empty())
         feeds(one, static_cast<std::size_t>((std::max)(0, contents().whole("feed.radio"))), true);
 }
 
@@ -1424,8 +1425,10 @@ std::vector<modernmenu::FeedLine> feed(const Help& help)
         if (!line.radio)
         {
             line.icon = pictureOf(help, one.picture);
+            // A mod writes the name itself, or a key of its texts; a key without a text says nothing.
+            const bool key = one.weapon.find('_') != std::string::npos && one.weapon.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_") == std::string::npos;
             if (line.icon.empty())
-                line.word = one.weapon.empty() ? std::string() : help.text(one.weapon, std::string());
+                line.word = one.weapon.empty() ? std::string() : help.text(one.weapon, key ? std::string() : one.weapon);
         }
         all.push_back(line);
     }
@@ -1530,6 +1533,12 @@ modernmenu::SpawnScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     now.down = liesDown(*player);
     now.alive = player->getIsAlive() && !now.down;
     now.jammed = now.alive && command::state().jam.map;
+    if (world::IObject* const from = player->getIsAlive() ? player->getVehicle() ? player->getVehicle() : player->getDefaultVehicle() : 0)
+    {
+        now.stands = true;
+        now.x = from->getAbsolutePosition().x;
+        now.z = from->getAbsolutePosition().z;
+    }
     if (now.jammed)
         now.people.clear();                     // his map in the HUD shows him nobody, either
     else

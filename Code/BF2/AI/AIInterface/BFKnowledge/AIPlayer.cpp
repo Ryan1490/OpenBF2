@@ -392,10 +392,10 @@ float AIPlayer::getViewDistance()
     float distance = m_viewDistance;
     if (getPlayer()->isPlayerInNightMap())
         distance = 0.2f * m_viewDistance;
-    // [CHOSEN, not recovered] docs/visions.md: a level can be dark, and what he has for the night gives it back to him.
-    const float dark = vision::darkness();
-    if (dark > 0.0f && dark < distance)
-        distance = dark;
+    // [CHOSEN, not recovered] docs/visions.md: a level can be dark. How far he sees in it is asked for each place (sees): a lamp
+    // shows from further away than a man.
+    if (vision::darkness() > 0.0f)
+        distance = m_viewDistance;
     if (distance < m_viewDistance)
         distance = std::min(m_viewDistance, std::max(distance, vision::atNight(*getPlayer())));
     if (!weather::current().active())
@@ -408,7 +408,9 @@ float AIPlayer::getViewDistance()
 
 bool AIPlayer::sees(const Vec3& place)
 {
-    const float dark = vision::darkness();              // docs/visions.md: beyond that only with a device for the night, or who has a light on
+    float dark = vision::darkness();                    // docs/visions.md: beyond that only with a device for the night, or who has a light on
+    if (dark > 0.0f && getPlayer()->isPlayerInNightMap())
+        dark = std::min(dark, 0.2f * m_viewDistance);
     if (dark > 0.0f)
     {
         const Mat4& camera = *static_cast<const Mat4*>(getCameraTransformation());

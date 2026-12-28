@@ -24,7 +24,7 @@ void heard(const std::wstring& text, world::IPlayer* player, bool squad);
 void asked(const std::wstring& text);           // likewise: a question to him, then a line that says which keys answer it
 void fell(world::IPlayer* killer, world::IPlayer& victim, const std::string& weapon, const std::string& picture);     // likewise: weapon, a key of the game's words
 void radioed(const std::wstring& text, world::IPlayer* player);
-void told(const std::string& text, int tone);   // likewise what the pages themselves tell him: 1 of his side, 2 bad news
+void told(const std::string& who, const std::string& what, int tone);          // likewise what the pages themselves tell him, both as FieldMessage has them: 1 of his side, 2 bad news
 std::vector<modernmenu::FeedLine> feed(const Help& help);            // what of it is not old yet
 
 // Asked once for each picture of the game: whether the page has the screen. `wanted`: the player has chosen ours. `scores`: he holds the key

@@ -593,13 +593,14 @@ command.pressGunner | Click the place in the picture: it shoots there for 15 s.
 command.whereOrSquad | a place, or a squad to follow
 command.along | with squad #
 command.costAlong | along with a squad: #
-command.foe | the enemy jams, about here
-jam.map | Maps jammed
-jam.lock | Missiles jammed
-jam.both | Maps and missiles jammed
-jam.cover | Safe from missiles
+command.foe | Enemy jammer
+jam.lost | SIGNAL LOST
+jam.blind | Jamming
+jam.shield | Protection
+jam.both | Jamming and protection
 jam.decoys | Decoys
-jam.told.map | JAMMED
+jam.foe.shield | Missiles jammed
+jam.told.map | SIGNAL LOST
 jam.told.lock | LOCK JAMMED
 command.charges | # left
 command.cost | Ready again after this one: #
@@ -641,11 +642,14 @@ notch.radius.x1.6 | wide
 notch.duration.x0.6 | short
 notch.duration.x1 | normal
 notch.duration.x1.6 | long
-notch.map | blind their maps
-notch.lock | stop their missiles
+notch.blind | blind
+notch.shield | protect
+notch.decoys | deceive
 notch.both | both
-notch.cover | shield ours
-notch.decoys | decoys
+notch.about.blind | Their maps and their cameras show nothing in the zone.
+notch.about.shield | Their missiles find no target in the zone, nor out of it.
+notch.about.decoys | Their maps show men who are not there.
+notch.about.both | Blinds and protects at once. Takes longer to be ready again.
 notch.all | all
 notch.foot | on foot
 notch.ground | vehicles
@@ -843,12 +847,22 @@ radio.because.damaged | Damaged: #1.
 radio.because.charge | A charge on: #1.
 radio.told.other | #1
 radio.told.done | Done: #1.
-radio.told.taken | Roger. #1
+radio.told.taken | Roger. #1 #2
 radio.told.yes | Roger.
 radio.told.no | Refuses the order.
 radio.told.abandoned | Gives up. #1
 radio.told.refused | Refuses. #1
 radio.refused | Refused
+radio.refusedOf | Refused (#1)
+radio.promised | Granted
+radio.promisedOf | Granted (#1)
+radio.why.soon | As soon as it is ready.
+radio.why.busy | Another one is on its way.
+radio.why.flag | What it needs stands at a lost flag.
+radio.why.off | Not on this server.
+radio.why.range | Too far away.
+radio.why.rank | Only the leader can ask for it.
+radio.why.rate | Too many requests in a row.
 radio.why.other | Not possible now.
 radio.why.cooldown | Not ready yet.
 radio.why.allies | Friends are too close.
@@ -1554,7 +1568,7 @@ chief.reach | Capture zones | How far a flag can be taken from, drawn to scale.
 chief.reach=0 | Never
 chief.reach=2 | Close by
 chief.reach=1 | Always
-card.level0 | What counts
+card.level0 | Essential
 card.level1 | Usual
 card.level2 | Everything
 card.note | Point at a flag, or press it: the rest comes by itself.
@@ -2072,6 +2086,7 @@ squad.far | Distance
 squad.fromCommander | ORDER OF THE COMMANDER
 squad.mission | WHAT THE SQUAD IS AT
 squad.gaveUp | Gives up
+squad.yours | At your orders
 squad.botLeads | A bot leads this squad.
 squad.fromLeader | ORDER OF THE SQUAD
 squad.accepted | accepted

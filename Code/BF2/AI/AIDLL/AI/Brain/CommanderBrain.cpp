@@ -1594,7 +1594,7 @@ float stands(const command::AssetSheet& sheet, const char* name, float written, 
     return written > 0.0f ? written : otherwise;
 }
 
-// The notches that make it do that: "map", "cover" ... False: it cannot.
+// The notches that make it do that: "blind", "shield" ... False: it cannot.
 bool notchesFor(const command::AssetSheet& sheet, const std::string& effect, std::vector<int>& notches)
 {
     notches.clear();
@@ -1611,7 +1611,7 @@ bool notchesFor(const command::AssetSheet& sheet, const std::string& effect, std
         has = has || sheet.dials[i].name == "effect";
         notches.push_back(at);
     }
-    return has ? found : sheet.effect == effect || ((sheet.effect.empty() || sheet.effect == "both") && (effect == "map" || effect == "lock"));
+    return has ? found : sheet.effect == effect || ((sheet.effect.empty() || sheet.effect == "both") && (effect == "blind" || effect == "shield"));
 }
 
 // Which of the vehicles that can fall it is to be: the one that the squad has asked for, if it is there, else the one that serves it best. Empty: there is one at the most.
@@ -1744,7 +1744,7 @@ bool answer(Side& side, const Request& request, const std::vector<Known>& enemie
     std::snprintf(text, sizeof(text), "asked for by %s of squad %d", from, request.squad);
     const std::string pick = ready && with == command::AssetVehicle ? rideFor(side, request, enemies) : std::string();
     std::vector<int> notches;                // what blinds a side blinds their maps first
-    if (kind == command::KindJam && !notchesFor(desk()->assets()[with], "map", notches))
+    if (kind == command::KindJam && !notchesFor(desk()->assets()[with], "blind", notches))
         notches.clear();
     if (ready && use(side, with, request.at, text, time, notches, 0, std::vector<command::route::Place>(), pick))
         desk()->answered(side.number, request.squad, request.asset);
@@ -1828,7 +1828,7 @@ void fly(Side& side, const std::vector<Squad>& squads, const std::vector<Known>&
     // A missile is on its way to one of ours, who is not so fast that he has left before it works.
     std::vector<command::Threat> threats;
     desk()->threats(side.number, threats);
-    const int covers = jamWith("cover");
+    const int covers = jamWith("shield");
     for (std::size_t i = 0; covers >= 0 && i < threats.size(); ++i)
         if (time - threats[i].time < 5.0 && threats[i].speed < 40.0f)
         {
@@ -1842,7 +1842,7 @@ void fly(Side& side, const std::vector<Squad>& squads, const std::vector<Known>&
     bool blinds = false;
     const Slot* over = 0;
     std::vector<std::pair<float, const Slot*> > worth;      // what there is to see, and where
-    const int blind = jamWith("map");
+    const int blind = jamWith("blind");
     for (std::map<int, Slot>::const_iterator it = slots.begin(); it != slots.end(); ++it)
     {
         const Slot& slot = it->second;
@@ -1882,7 +1882,7 @@ void fly(Side& side, const std::vector<Squad>& squads, const std::vector<Known>&
                   kindName(over->told.mission.kind), over->metres, countNear(enemies, at, 100.0f));
     if (blinds)
     {
-        jamWith("map");                         // its notches: decoys may have been asked for since
+        jamWith("blind");                       // its notches: decoys may have been asked for since
         if (use(side, blind, at, why, time, notches))
             side.jammedAt = time;
     }

@@ -411,7 +411,8 @@ State stateFor(world::IPlayer* player)
             posts[i].health = most[i] > 0.0f ? static_cast<int>(std::ceil(left[i] / most[i] * 100.0f)) : 0;
             state.posts.push_back(posts[i]);
         }
-    if (commands)
+    // A leader asks a bot at the post for them, and sees what is ready before he does.
+    if (commands || (leads && state.botCommands && s_serves))
     {
         for (int i = 0; i < kAssets; ++i)
         {

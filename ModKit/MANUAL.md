@@ -85,7 +85,7 @@ It is declared like the artillery of the game: templates in `Objects\Weapons\com
 
 - `Weapons\ZZ_OpenBF2\Commander.con`: what the commander can set of the five things of the original game (how many shells, how wide, how long the drone flies, how it searches...). Folders are read in the order of their names: this one comes after all those that make these objects;
 - `Weapons\ZZ_OpenBF2\Bots.ai`: what bots do with charges, mines, grenades that blind, tear gas, glasses, grappling hooks and ziplines, for which the original game has no line. It counts with `aiSettings.botSystem Advanced`. The names are those of the original game and its add-on: put those of your mod in their place. A line about something your mod does not have changes nothing.
-- `JammerControlObject`: a drone that jams the map or the missiles of the enemy;
+- `JammerControlObject`: a drone that jams. The commander chooses: blind (a hole in the maps of the enemy), protect (their missiles find nothing) or deceive (men on their maps who are not there);
 - `ParadropControlObject`: a place to come in by parachute.
 
 Another one takes a `.con` and a `.tweak`:

@@ -214,6 +214,16 @@ inline bool staysAtGun(double sat, double seen, float stay, float pressure)
     return pressure < 0.7f && (sat < stay || (seen >= 0.0 && seen < stay));
 }
 
+// What a weapon is worth to him now against a man on foot, times what the mod says: a scope is in his way at a few steps, and he does not
+// change his mind with every step of the other.
+inline float handy(float distance, bool precise, bool inHand)
+{
+    return (precise ? 0.45f + 0.55f * curve(distance, 10.0f, 24.0f) : 1.0f) * (inHand ? 1.12f : 1.0f);
+}
+
+// Whether it is one for aimed shots from afar: the mod says so, or it reaches far and has few rounds.
+inline bool isPrecise(bool declared, float reach, int magazine) { return declared || (reach >= 130.0f && magazine > 0 && magazine < 30); }
+
 // 0..1: how well the distance of a place from the enemy suits his weapon.
 inline float rangeSuits(float distance, float best)
 {

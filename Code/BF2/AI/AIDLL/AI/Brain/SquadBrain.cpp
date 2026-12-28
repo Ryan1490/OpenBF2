@@ -12,6 +12,7 @@
 #include "CrewBrain.h"
 #include "CrewRules.h"
 #include "GearBrain.h"
+#include "Lookouts.h"
 #include "RopeBrain.h"
 #include "Objectives.h"
 #include "SoldierBrain.h"
@@ -43,6 +44,7 @@ struct Member
     bool arrived = false, moves = false;
     double arrivedAt = -1000.0;
     int failures = 0;                       // places in a row he did not reach
+    double lookNot = 0.0;                   // until then he is not sent up to a lookout
     double seen = -1000.0;                  // when he last was on foot and alive
     float along = 0.0f;                     // metres along the route
 };
@@ -51,7 +53,7 @@ struct Squad
 {
     SquadPlan plan;
     std::map<unsigned int, Member> members; // by bot
-    double next = 0.0, routeTime = -1000.0, boundSince = 0.0, contactTime = -1000.0, holdSince = 0.0;
+    double next = 0.0, routeTime = -1000.0, boundSince = 0.0, contactTime = -1000.0, holdSince = 0.0, postAt = 0.0;
     Vec3 routeTo = {0.0f, 0.0f, 0.0f};
     bool routed = false;                    // its route has been found; else it is the straight line there
     std::vector<Vec3> whole;                // that route, when the plan has only the part up to the water
@@ -604,6 +606,67 @@ void travel(Squad& squad, double time)
 }
 
 // Everyone gets a place around the objective and a side to watch.
+// The direction from which they are thought to come.
+float expected(const SquadPlan& plan, const Vec3& from)
+{
+    const Vec3 ahead = plan.threats.empty() ? plan.forward : plan.threats[0].place;
+    return plan.threats.empty() ? std::atan2(ahead.z, ahead.x) : std::atan2(ahead.z - from.z, ahead.x - from.x);
+}
+
+// Who of those who hold a place goes up to where one sees who comes, or stays there.
+void postLookouts(Squad& squad, int key, double time)
+{
+    const SquadPlan& plan = squad.plan;
+    int most = lookoutsOf(static_cast<int>(squad.members.size()));
+    for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it)
+    {
+        Member& member = it->second;
+        if (member.task.kind != TaskHold || !member.task.high)
+            continue;
+        if (most > 0 && time < member.task.until && member.failures < 2 && keepLookout(member.bot, member.task.place, 4.0))
+        {
+            --most;
+            if (member.arrived)             // one direction after the other
+                lookFrom(member.task.place, expected(plan, member.task.place), static_cast<unsigned int>((time - member.arrivedAt) / 7.0), member.task.look);
+            continue;
+        }
+        member.lookNot = time + (member.failures > 1 ? 120.0 : 10.0);
+        member.task = Task();
+    }
+    // Not for the few seconds in which they make sure of a flag they have just taken, and nobody leaves a fight for it.
+    if (most <= 0 || time < squad.postAt || time - plan.since < tuning().Squad_secure + 2.0f || time - squad.contactTime < 6.0)
+        return;
+    squad.postAt = time + 1.5;
+    Member* who = 0;
+    Vec3 where = {0.0f, 0.0f, 0.0f};
+    float best = 0.12f, high = 0.0f;        // a man with a rifle and a fair roof come to some 0.25
+    for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it)
+    {
+        Member& member = it->second;
+        Information* const own = member.bot ? selfOf(member.bot) : 0;
+        if (!own || !isOnFoot(own) || time < member.lookNot || member.task.high || flat(member.at, plan.objective) > 70.0f)
+            continue;
+        float score = 0.0f;
+        const Lookout* const post = lookoutFor(member.bot, own, plan.objective, score);
+        if (post && score > best)
+        {
+            best = score;
+            who = &member;
+            where = post->at;
+            high = post->facts.high;
+        }
+    }
+    Vec3 ahead = where;
+    if (!who || !lookFrom(where, expected(plan, where), 0, ahead) || !keepLookout(who->bot, where, 4.0))
+        return;
+    give(*who, TaskHold, where, 6.0f, ahead, time, 600.0);
+    who->task.high = true;
+    who->moves = false;
+    who->failures = 0;
+    say(LogSquad, "squad %d: bot %u goes up to keep the lookout, %.0f/%.0f, %.0f m up, %.0f m to go (worth %.2f)", key, who->bot->getBotId(), where.x,
+        where.z, high, metresTo(who->at, where), best);
+}
+
 void spread(Squad& squad, int key, double time, TaskKind kind, float within)
 {
     SquadPlan& plan = squad.plan;
@@ -622,7 +685,7 @@ void spread(Squad& squad, int key, double time, TaskKind kind, float within)
     for (std::map<unsigned int, Member>::iterator it = squad.members.begin(); it != squad.members.end(); ++it, ++rank)
     {
         Member& member = it->second;
-        if (member.task.kind == kind && !again && time < member.task.until)
+        if (member.task.kind == kind && (!again || member.task.high) && time < member.task.until)
             continue;
         const float mine = sectorAngle(rank, count, angle, plan.threats.empty());
         give(member, kind, towardsAngle(middle, mine, within * 0.5f), within, towardsAngle(middle, mine, 80.0f),
@@ -1129,6 +1192,8 @@ const SquadPlan& squadPlan(BotMain* bot, Information* own)
         // "Hold", from his leader to one of them: there, and not somewhere about.
         const Told* const told = toldOf(bot);
         const bool there = told && told->rank == RankStance && told->mission.kind == MissionHold;
+        if (!there)
+            postLookouts(squad, key, time);
         spread(squad, key, time, TaskHold, there ? std::min(t.Squad_holdRadius, told->mission.radius) : t.Squad_holdRadius);
     }
     else if (mode == SquadTravel)

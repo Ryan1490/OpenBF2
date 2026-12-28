@@ -3,27 +3,19 @@ ObjectTemplate.asset.name command.asset.jammer
 ObjectTemplate.asset.hint command.jammer.hint
 ObjectTemplate.asset.post RCUav
 ObjectTemplate.asset.group uav
-rem its circle on the maps, for its side and for the enemy: snow, waves, glitch, dead, beam, rings or a picture like images/my_jam.png
-ObjectTemplate.asset.look snow snow
+rem its circle on the maps, for its side and for the enemy: beam, lost, snow, waves, glitch, dead, rings or a picture like images/my_jam.png
+rem whatever the look: where the enemy is blind his maps have a hole, and its own side sees all that goes on there
+ObjectTemplate.asset.look beam lost
 ObjectTemplate.asset.lookColor #b28cff #ff5048
 ObjectTemplate.asset.reloadTime 60
 ObjectTemplate.asset.first 60
 ObjectTemplate.asset.follow 1.5
-ObjectTemplate.asset.choice effect map x1
-ObjectTemplate.asset.choice effect lock x1
-ObjectTemplate.asset.choice effect both x1.6
-ObjectTemplate.asset.choice effect cover x1.2
+rem what it does: blind (their maps and cameras), shield (their missiles find nothing there), decoys (men who are not there), both (the first two)
+ObjectTemplate.asset.choice effect blind x1
+ObjectTemplate.asset.choice effect shield x1
 ObjectTemplate.asset.choice effect decoys x1.3
-ObjectTemplate.asset.start effect both
-ObjectTemplate.asset.choice path still x1
-ObjectTemplate.asset.choice path once x1.3
-ObjectTemplate.asset.choice path back x1.3
-ObjectTemplate.asset.choice path loop x1.3
-ObjectTemplate.asset.start path still
-ObjectTemplate.asset.choice targets all x1
-ObjectTemplate.asset.choice targets foot x0.8
-ObjectTemplate.asset.choice targets ground x0.8
-ObjectTemplate.asset.choice targets air x0.8
+ObjectTemplate.asset.choice effect both x1.6
+ObjectTemplate.asset.start effect blind
 ObjectTemplate.asset.radius 100
 ObjectTemplate.asset.range radius 40 250 10 x0.6 x2.6
 ObjectTemplate.asset.duration 30

@@ -3,6 +3,7 @@
 #include "Bf2MenuMapNode.h"
 #include "RadarArt.h"
 #include "MapContacts.h"
+#include "MapHoles.h"
 #include "OwnSpawnPage.h"
 #include "HudWidescreen.h"
 #include <list>
@@ -63,6 +64,7 @@
 #include "../Core/System.h"
 #include "../Game/HudInformationLayer.h"
 #include "../Game/Command/CommandEngine.h"            // [CHOSEN, not recovered] docs/command-assets.md
+#include "../Game/Command/JamField.h"
 #include "../Game/Main/BF2ClientSeams.h"
 #include "../External/BFMeme/System.h"
 #include "../External/BFMeme/Data.h"
@@ -2216,13 +2218,13 @@ static TextureHandle usualMark(hfe::world::radar::Kind kind, TextureHandle dot)
     return sign ? sign : dot;
 }
 
-// [CHOSEN, not recovered] docs/command-assets.md. What he sees of his map where the enemy jams it: a veil, streaks that jump and two lines that wander. It hides nothing
-// that he could have had: the server has not told him.
+// [CHOSEN, not recovered] docs/command-assets.md. What he sees of his map while he stands where the enemy blinds him: nothing of it, streaks that jump and two lines that
+// wander.
 template<class Put> static void paintSnow(double time, float shown, const Put& put)
 {
     unsigned int lot = static_cast<unsigned int>(time * 14.0) * 2654435761u + 12345u;
     const auto next = [&lot]() { lot = lot * 1664525u + 1013904223u; return static_cast<float>((lot >> 8) & 0xFFFFu) / 65535.0f; };
-    put(0.0f, 0.0f, 1.0f, 1.0f, Color{0.04f, 0.05f, 0.07f, 0.72f * shown});
+    put(0.0f, 0.0f, 1.0f, 1.0f, Color{0.035f, 0.043f, 0.075f, 0.97f * shown});
     for (int i = 0; i < 280; ++i)
     {
         const float x = next(), y = next(), wide = 0.02f + 0.09f * next() * next(), light = 0.45f + 0.55f * next();
@@ -2233,6 +2235,22 @@ template<class Put> static void paintSnow(double time, float shown, const Put& p
         const double at = time * (i ? 0.31 : 0.47) + 0.4 * i;
         put(0.0f, static_cast<float>(at - std::floor(at)), 1.0f, 0.012f, Color{0.75f, 0.78f, 0.8f, 0.45f * shown});
     }
+}
+
+// [CHOSEN, not recovered] docs/command-assets.md, "How it looks". The places where the enemy blinds his side, once a picture, and whether he stands in one of them.
+static std::vector<hfe::holes::Hole> s_lost;
+static bool s_dark = false;
+static void lookForLost(double time)
+{
+    static double before = 0.0;
+    std::vector<hfe::holes::Told> told;
+    for (const hfe::command::ZoneState& one : hfe::command::state().zones)
+        if (one.other && (hfe::command::jam::effectOf(one.effect) & hfe::command::jam::Map)) {
+            const hfe::holes::Told is = {one.id, static_cast<double>(one.x), static_cast<double>(one.z), static_cast<double>(one.radius), one.left};
+            told.push_back(is);
+        }
+    hfe::holes::look(s_lost, told, time - before);
+    before = time;
 }
 
 // 7746E0, virtual +124. [INFERRED] void return/name.
@@ -2562,7 +2580,11 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
     const float all = hfe::hud::widescreen::width(system);
     if (bounds->width > 1.0f && !m_expandedMap && all > 1.0f && !letters)
         hfe::command::mapDrawn(0.5f + bounds->x * whole.squeeze / all, 0.5f + bounds->y / 600.0f, bounds->width * whole.squeeze / all, bounds->height / 600.0f);
-    if (hfe::command::state().jam.map && m_field6fc > 0.0f)
+    s_dark = hfe::command::state().jam.map;
+    lookForLost(hfe::g_system ? hfe::g_system->getExactTime() : 0.0);
+    if (!s_dark && m_field6fc > 0.0f)
+        drawLostPlaces(system, state, bounds, context);
+    if (s_dark && m_field6fc > 0.0f)
     {
         const TextureHandle mask = shouldUseSecondaryIconTexture() ? maskOf(m_field928[1]) : 0;
         paintSnow(hfe::g_system ? hfe::g_system->getExactTime() : 0.0, m_field6fc, [&](float x, float y, float wide, float high, const Color& color) {
@@ -2572,9 +2594,12 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             if (mask) quad.texture2 = mask;
             drawContextTexture(context, system, 0, &quad);
         });
+        for (const MapIconRecord& icon : m_icons[6])            // he himself, and nobody else
+            paintMapIcon(icon.position, icon.rotation, icon.size, icon.texture, system, &m_fieldb5c, bounds, &icon.color, context);
         const double time = hfe::g_system ? hfe::g_system->getExactTime() : 0.0;
         if (letters)
-            drawWord(system, state, bounds, context, hfe::command::mapWord(), Color{1.0f, 0.71f, 0.33f, m_field6fc * static_cast<float>(0.8 + 0.2 * std::sin(time * 4.0))});
+            drawWord(system, state, bounds, context, hfe::command::mapWord(), Color{1.0f, 0.42f, 0.38f, m_field6fc * static_cast<float>(0.85 + 0.15 * std::sin(time * 4.0))},
+                     bounds->x + bounds->width * 0.5f, bounds->y + bounds->height * 0.26f);
     }
     if (m_satelliteActive) drawSatellite(system, bounds, context);
     if (isMapFilterEnabled(41)
@@ -5366,9 +5391,57 @@ void Bf2MenuMapNode::drawSatellite(System* system, const Rect* bounds,
     colorQuad(&quad, &hfe::hud::mapAlertColors[0]);
     drawContextTexture(context, system, m_fielda90, &quad);
 }
-// [CHOSEN, not recovered] docs/command-assets.md. As drawControlPointLabels writes one of its names, in the middle.
-void Bf2MenuMapNode::drawWord(System* system, const NodeState* state, const Rect* bounds, RenderContext* context, const std::wstring& word, const Color& color)
+// [CHOSEN, not recovered] docs/command-assets.md, "How it looks". Over all that the map has there, so that nothing of it is forgotten: a dark circle with lines that jump in
+// it, its edge, and in its middle what it is and how long it lasts, as far as there is room for that.
+void Bf2MenuMapNode::drawLostPlaces(System* system, const NodeState* state, const Rect* bounds, RenderContext* context)
 {
+    const TextureHandle mask = shouldUseSecondaryIconTexture() ? maskOf(m_field928[1]) : 0;
+    const hfe::holes::Box map = {bounds->x, bounds->y, bounds->width, bounds->height};
+    const float middle[2] = {bounds->x + bounds->width * 0.5f, bounds->y + bounds->height * 0.5f};
+    const double time = hfe::g_system ? hfe::g_system->getExactTime() : 0.0;
+    const auto put = [&](const Rect& there, const Color& color, float angle) {
+        Quad quad(&there, bounds);
+        const float own[2] = {there.x + there.width * 0.5f, there.y + there.height * 0.5f};
+        if (angle != 0.0f) rotateQuad(&quad, own, angle);
+        colorQuad(&quad, &color);
+        if (mask) quad.texture2 = mask;
+        drawContextTexture(context, system, 0, &quad);
+    };
+    for (const hfe::holes::Hole& one : s_lost) {
+        hfe::Vec2 at, edge;
+        projectWorldPosition(hfe::Vec3{static_cast<float>(one.x), 1.0f, static_cast<float>(one.z)}, &at);
+        projectWorldPosition(hfe::Vec3{static_cast<float>(one.x + one.radius), 1.0f, static_cast<float>(one.z)}, &edge);
+        const float reach = std::fabs(edge.x - at.x) * m_fieldb5c.width, shown = m_field6fc * static_cast<float>(one.alpha);
+        at.x -= std::floor(at.x + 0.5f);        // as submitMapIcon puts an icon there
+        at.y -= std::floor(at.y + 0.5f);
+        const Rect dot = {m_fieldb5c.x + (0.5f + at.x) * m_fieldb5c.width, m_fieldb5c.y + (0.5f + at.y) * m_fieldb5c.height, 0.0f, 0.0f, 0.0f};
+        Quad turned(&dot, bounds);
+        rotateQuad(&turned, middle, m_field76c);
+        const float x = turned.corners[0].x, y = turned.corners[0].y;
+        if (!(reach > 0.5f) || !(shown > 0.0f) || x + reach < bounds->x || x - reach > bounds->x + bounds->width || y + reach < bounds->y || y - reach > bounds->y + bounds->height)
+            continue;
+        hfe::holes::rows(x, y, reach, map, time, [&](double left, double top, double wide, double high, hfe::holes::Part part, float light) {
+            const Rect there = {static_cast<float>(left), static_cast<float>(top), static_cast<float>(wide), static_cast<float>(high), 0.0f};
+            put(there, part == hfe::holes::Ground ? Color{0.035f, 0.043f, 0.075f, shown} : Color{1.0f, 0.31f, 0.28f, light * shown}, 0.0f);
+        });
+        hfe::holes::ring(x, y, reach, map, [&](double left, double top, double wide, double angle) {
+            const Rect there = {static_cast<float>(left - 0.5 * wide), static_cast<float>(top) - 0.7f, static_cast<float>(wide), 1.4f, 0.0f};
+            put(there, Color{1.0f, 0.31f, 0.28f, shown}, static_cast<float>(angle));
+        });
+        const bool word = reach >= 38.0f && !hfe::command::mapWord().empty();
+        if (word) drawWord(system, state, bounds, context, hfe::command::mapWord(), Color{1.0f, 0.95f, 0.95f, shown}, x, y - 5.0f);
+        if (reach >= 12.0f && one.left > 0) {
+            wchar_t left[16];
+            std::swprintf(left, 16, L"%d:%02d", one.left / 60, one.left % 60);
+            drawWord(system, state, bounds, context, left, Color{1.0f, 0.62f, 0.59f, shown}, x, word ? y + 5.0f : y);
+        }
+    }
+}
+
+// [CHOSEN, not recovered] docs/command-assets.md. As drawControlPointLabels writes one of its names, around that place.
+void Bf2MenuMapNode::drawWord(System* system, const NodeState* state, const Rect* bounds, RenderContext* context, const std::wstring& word, const Color& color, float x, float y)
+{
+    if (!m_fieldc64) return;
     Bf2ColorEffect colorEffect(color.r, color.g, color.b, color.a);
     Bf2EffectNode effectNode(nullptr, &colorEffect);
     if (Effect* const effect = effectNode.getEffectForHud())
@@ -5384,7 +5457,7 @@ void Bf2MenuMapNode::drawWord(System* system, const NodeState* state, const Rect
     textNode.setStyleForHud(&style);
     textNode.setStringDataForHud(stringData);
     textNode.setTypeDataForHud(typeData);
-    transform.setPositionForHud(bounds->x + bounds->width * 0.5f + 350.0f, bounds->y + bounds->height * 0.5f + 295.0f);
+    transform.setPositionForHud(x + 350.0f, y + 295.0f);
     transform.setSizeForHud(100.0f, 10.0f);
     const Rect whole = {-400.0f, -300.0f, 800.0f, 600.0f, 0.0f};
     transform.paint(system, state, &whole, bounds, context);
@@ -5460,6 +5533,9 @@ void Bf2MenuMapNode::drawControlPointLabels(System* system, const NodeState* sta
             stringData->setWideString(m_system, localized.c_str());
         }
         (void)point->getTeam();
+
+        // [CHOSEN, not recovered] docs/command-assets.md: nothing is named where the enemy blinds his side.
+        if (s_dark || hfe::holes::hides(s_lost, object->getAbsolutePosition().x, object->getAbsolutePosition().z)) continue;
 
         hfe::Vec2 mapPosition{0.0f, 0.0f};
         hfe::Vec2 position{0.0f, 0.0f};

@@ -164,8 +164,10 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("name", &ShownDial::name);
         one.RegisterMember("notches", &ShownDial::notches);
         one.RegisterMember("goes", &ShownDial::goes);
+        one.RegisterMember("quiet", &ShownDial::quiet);
         one.RegisterMember("own", &ShownDial::own);
         one.RegisterMember("value", &ShownDial::value);
+        one.RegisterMember("told", &ShownDial::told);
     }
     model.RegisterArray<std::vector<ShownDial>>();
     if (auto one = model.RegisterStruct<ShownTool>())
@@ -1763,7 +1765,7 @@ void CommandPage::dialsOf(const CommandAsset& asset, std::vector<ShownDial>& dia
         const std::string key = "dial." + asset.dials[i].name + (asset.name == "drone" && asset.dials[i].name == "targets" ? ".look" : ""), name = m_text(key);
         dial.name = name == key ? asset.dials[i].name : name;
         dial.goes = asset.dials[i].goes();
-        dial.quiet = contents().lists("command.quiet", asset.dials[i].name) || (asset.dials[i].name == "pace" && searchOf(asset) == "steady");     // that one has no beam
+        dial.quiet = contents().lists("command.quiet", asset.dials[i].name) || contents().lists("command.quiet", asset.name + ":" + asset.dials[i].name) || (asset.dials[i].name == "pace" && searchOf(asset) == "steady");     // that one has no beam
         if (dial.goes)
         {
             const CommandDial& set = asset.dials[i];
@@ -1789,6 +1791,8 @@ void CommandPage::dialsOf(const CommandAsset& asset, std::vector<ShownDial>& dia
             if (!told.empty() && std::isdigit(static_cast<unsigned char>(told[0])))
                 notch.name += asset.dials[i].name == "radius" || asset.dials[i].name == "height" ? " m" : asset.dials[i].name == "duration" ? " s" : "";
             notch.on = static_cast<int>(j) == stand[i];
+            const std::string about = "notch.about." + told, does = notch.on ? m_text(about) : about;           // what the chosen one does, where a word does not say it
+            dial.told = does != about ? Rml::String(does) : dial.told;
             notch.quiet = !notch.on && contents().lists("command.quiet", asset.dials[i].name + "/" + told);
             notch.off = asset.dials[i].name == "count" && asset.charges >= 0 && std::atoi(told.c_str()) > asset.charges;       // so many do not fall now
             dial.notches.push_back(notch);
@@ -2270,7 +2274,7 @@ void CommandPage::fillMap()
         }
         if (ring.tone == "radar")               // of a vehicle: a circle, and no words
             continue;
-        ring.label = ring.tone == "foe" ? m_text("command.foe") : joined(m_text(ring.what.empty() || ring.tone == "drone" ? "order." + ring.tone : "jam." + ring.what), clock(ring.seconds));
+        ring.label = ring.tone == "foe" || ring.tone == "jam" ? jamCalled(m_text, ring) : joined(m_text("order." + ring.tone), clock(ring.seconds));
         if (ring.room > 0)
             ring.label = joined(ring.label, filled(m_text("command.room"), "#", std::to_string(ring.room)));
         if (ring.squad > 0)

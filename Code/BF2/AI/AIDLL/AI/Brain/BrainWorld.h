@@ -76,7 +76,7 @@ void tellSquad(int key, const Vec3& at, bool soldier);
 void nobodyThere(Bot* bot, const Vec3& place, float within, double before);
 
 void noteSeen(Bot* bot);                    // what he sees goes to his squad
-void noteFire(Bot* bot, const Vec3& from);  // rounds came in from there
+void noteFire(Bot* bot, const Vec3& from, bool heard = true);  // rounds came in from there; not heard: no shot was to be heard
 // The enemies that count for him, the most pressing first.
 void contactsOf(Bot* bot, const Vec3& place, std::vector<Contact>& out, double age, float range, std::size_t most);
 // Whether the gun of a vehicle points his way, as anyone who sees it can tell; true when it cannot be told.

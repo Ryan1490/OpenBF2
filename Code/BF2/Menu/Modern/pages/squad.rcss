@@ -142,6 +142,9 @@
 .squadding #spawnSide.middle.orders { bottom: 186dp; }
 /* nobody is chosen: the map has the room of what would be said about him */
 .squadding #spawnSide.middle.wide { right: 56dp; bottom: 186dp; }
+/* more than four things to ask for: another row of them, and the line above it, which the map would lie on */
+.squadding #spawnSide.middle.wide.asks2 { bottom: 224dp; }
+.squadding #spawnSide.middle.wide.asks3 { bottom: 270dp; }
 .squadding #spawnSide.filled, .squadding #spawnSide.middle.filled, .squadding #spawnSide.middle.wide.filled { left: 0; right: 0; top: 0; bottom: 0; width: auto; height: auto; z-index: 60; }
 .squadding #spawnSide.filled .cardBand, .squadding #spawnSide.filled .cardList { display: none; }
 .middle #spawnMap { width: 100%; height: 100%; }
@@ -176,8 +179,10 @@
 .squadOrderHint { margin-top: 7dp; font-size: 13dp; line-height: 18dp; text-align: center; color: $soft; }
 .squadOrderHint.armed { font-weight: bold; color: $accentLight; }
 #squadAsks { margin-bottom: 14dp; }
-.squadAskRow { display: flex; gap: 8dp; margin-top: 8dp; }
-.squadAsk { flex: 1 1 0; display: flex; align-items: center; justify-content: center; height: 38dp; border-radius: 11dp; border: 1dp $tint/22; font-size: 14dp; white-space: nowrap; overflow: hidden; color: $text; background-color: $panel/dc; cursor: pointer; transition: background-color border-color 0.12s; }
+.squadAskRow { display: flex; flex-wrap: wrap; gap: 8dp; margin-top: 8dp; }
+.squadAskTold { margin-left: 6dp; font-size: 12dp; color: $soft; }
+.squadAsk.armed .squadAskTold { color: $onAccent; }
+.squadAsk { flex: 1 1 22%; display: flex; align-items: center; justify-content: center; height: 38dp; border-radius: 11dp; border: 1dp $tint/22; font-size: 14dp; white-space: nowrap; overflow: hidden; color: $text; background-color: $panel/dc; cursor: pointer; transition: background-color border-color 0.12s; }
 .squadAsk .menuIcon { margin-right: 7dp; width: 18dp; height: 18dp; image-color: $warn; }
 .squadAsk:hover { border-color: $accent; }
 .squadAsk.armed { border-color: $accent; background-color: $accent; color: $onAccent; }
@@ -199,7 +204,7 @@
 .cardPerson { position: absolute; z-index: 2; width: 0; height: 0; pointer-events: none; }
 /* those of his side are many, and lie below the flags */
 .cardPerson.empty { z-index: 0; }
-.cardPerson.himself { z-index: 4; }
+.cardPerson.himself { z-index: 6; }
 .cardPerson.ally, .cardPerson.own, .cardPerson.ride { z-index: 1; }
 .cardPerson.enemy, .cardPerson.enemyRide { z-index: 2; }
 .cardPerson div { position: absolute; left: -11dp; top: -11dp; width: 20dp; height: 20dp; border-radius: 11dp; border: 1dp #ffffff; font-size: 13dp; line-height: 19dp; font-weight: bold; text-align: center; color: #07121f; background-color: $good; }
@@ -219,10 +224,10 @@
 .cardPerson.turns.ally.lit .personMark, .cardPerson.turns.own.lit .personMark { left: -12dp; top: -12dp; width: 22dp; height: 22dp; border: 1dp #ffffff; border-radius: 13dp; }
 /* in the corner of the map: who has killed whom, and the radio */
 .cardFeed { position: absolute; left: 8dp; top: 8dp; z-index: 6; max-width: 80%; display: flex; flex-direction: column; align-items: flex-start; pointer-events: none; }
-.feedLine { display: flex; align-items: center; height: 20dp; margin-bottom: 3dp; padding: 0 8dp; border-radius: 6dp; font-size: 13dp; line-height: 19dp; white-space: nowrap; color: $text; background-color: $panel/c8; }
-.feedIcon { flex: 0 0 auto; width: 46dp; height: 15dp; margin: 0 7dp; image-color: #ffffff; }
-.feedWord { margin: 0 6dp; color: $soft; }
-.radio .feedWord { margin: 0; color: $text; }
+.feedLine { display: flex; align-items: center; gap: 7dp; height: 20dp; margin-bottom: 3dp; padding: 0 8dp; border-radius: 6dp; font-size: 13dp; line-height: 19dp; white-space: nowrap; color: $text; background-color: $panel/c8; }
+.feedIcon { flex: 0 0 auto; width: 46dp; height: 15dp; image-color: #ffffff; }
+.feedWord { color: $soft; }
+.radio .feedWord { color: $text; }
 .feedWho, .feedWhom { font-weight: bold; }
 .who1 .feedWho, .whom1 .feedWhom { color: #6fb1ff; }
 .who2 .feedWho, .whom2 .feedWhom { color: #ff6b60; }
@@ -286,6 +291,8 @@
 	.squadWhom .spawnCaption { display: none; }
 	.squadWhom { flex-wrap: wrap; height: auto; }
 	.squadAsk .menuIcon { display: none; }
+	.squadLead { flex-wrap: wrap; }
+	.squadLead .grow { flex: 1 1 100%; }
 	.squadding .spawnSaid { max-width: 370dp; }
 }
 /* a small window: as at the end of home.rcss */

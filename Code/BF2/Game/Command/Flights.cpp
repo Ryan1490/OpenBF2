@@ -750,7 +750,6 @@ void tellFlights(world::IPlayer& player, State& state)
     if (s_flights.empty() || !isTeam(team))
         return;
     const double time = now();
-    const bool commands = player.getIsCommander();
     state.measured = measures(player);
     for (Flight& one : s_flights)
         if (one.team == team && one.mission && !one.zone.effect)
@@ -776,24 +775,17 @@ void tellFlights(world::IPlayer& player, State& state)
     for (const Flight& one : s_flights)
     {
         const bool own = one.team == team;
-        // The drone that stays where it is has always been on the map of its side. Whoever lays false tracks does not say so.
-        if (own ? one.plain && !one.squad : !commands || !(one.zone.effect & ~jam::Decoys))
+        // The drone that stays where it is has always been on the map of its side. The other side knows where its maps are blind: all of it, for there is a hole in all of them.
+        if (own ? one.plain && !one.squad : !jam::isKnown(one.zone) || time < one.zone.since)
             continue;
         ZoneState it;
         it.other = !own;
         it.id = own ? (one.zone.effect ? one.zone.id : kDroneZone - AssetDrone + one.asset) : one.zone.id;
-        float x = one.at.x, z = one.at.z, radius = one.radius;
-        if (!own)
+        const float x = one.at.x, z = one.at.z, radius = one.radius;
+        it.left = (std::max)(0, static_cast<int>(std::ceil(one.until - time)));
+        it.effect = one.zone.effect ? jam::effectName(one.zone.effect) : "look";
+        if (own)
         {
-            const jam::Trace trace = jam::traceOf(one.zone, time);
-            x = trace.x;
-            z = trace.z;
-            radius = trace.radius;
-        }
-        else
-        {
-            it.left = (std::max)(0, static_cast<int>(std::ceil(one.until - time)));
-            it.effect = one.zone.effect ? jam::effectName(one.zone.effect) : "look";
             it.squad = one.squad;
             it.mode = one.zone.effect ? std::string() : one.mode;
             it.heading = static_cast<int>(one.heading / 5.0f + 0.5f) * 5 % 360;
@@ -806,7 +798,7 @@ void tellFlights(world::IPlayer& player, State& state)
         // In steps: a circle that creeps along is no news every time.
         it.x = static_cast<int>(std::floor(x / 5.0f + 0.5f)) * 5;
         it.z = static_cast<int>(std::floor(z / 5.0f + 0.5f)) * 5;
-        it.radius = own ? static_cast<int>(radius + 0.5f) : static_cast<int>(std::floor(radius / 10.0f + 0.5f)) * 10;
+        it.radius = static_cast<int>(radius + 0.5f);
         if (one.asset >= 0 && one.asset < static_cast<int>(book().all().size()))
             it.look = lookOf(book().all()[one.asset], !own);
         state.zones.push_back(it);
