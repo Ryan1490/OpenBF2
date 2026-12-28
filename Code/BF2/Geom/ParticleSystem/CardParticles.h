@@ -63,6 +63,7 @@ void pass(float seconds);
 enum Part { Solid, Bright };
 void draw(Part part);                   // of the view that the scene is drawn with; the first of a picture moves them as well
 unsigned int alive();
+bool solids();                          // some of them hide what is behind them
 
 void releaseDeviceObjects();
 

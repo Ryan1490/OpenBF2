@@ -392,6 +392,14 @@ unsigned int alive()
     return many;
 }
 
+bool solids()
+{
+    for (std::map<unsigned int, Effect>::const_iterator i = g_state.effects.begin(); i != g_state.effects.end(); ++i)
+        if (i->second.kind.solid && (i->second.many || i->second.born))
+            return true;
+    return false;
+}
+
 void draw(Part part)
 {
     if (!g_state.particles || g_state.effects.empty())

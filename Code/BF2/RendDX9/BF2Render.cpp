@@ -2928,8 +2928,13 @@ bool Renderer::renderFrame(double time, float deltaTime)
             secondview::drawScreens();                       // [CHOSEN, not recovered]
             visions::drawHeat();                             // [CHOSEN, not recovered]
             measure::step(measure::StepEffects);
+            // [CHOSEN, not recovered] docs/effects.md. Whether the sun is seen is asked before the clods fly: one of them would put out the glare for a moment.
+            typedef void (__thiscall* FlareFn)(void*, int);
+            const bool sunAsked = sw(1714) && sw(1715) && geom::g_SkyDome && sw(1695) && geom::cardparticles::solids();
+            if (sunAsked)
+                reinterpret_cast<FlareFn>((*reinterpret_cast<void***>(geom::g_SkyDome))[42])(geom::g_SkyDome, 1);
             if (sw(1695))
-                geom::cardparticles::draw(geom::cardparticles::Solid);      // [CHOSEN, not recovered] docs/effects.md
+                geom::cardparticles::draw(geom::cardparticles::Solid);
 
             if (sw(1693) && isCameraUnderWater())
             {
@@ -2977,7 +2982,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
             if (m_rainManager && sw(1695))
                 geom::asRainManager(m_rainManager)->render();                            // +0x1C
             geom::weatherfx::drawFall();                   // [CHOSEN, not recovered]
-            if (sw(1714) && sw(1715) && geom::g_SkyDome)
+            if (sw(1714) && sw(1715) && geom::g_SkyDome && !sunAsked)
             {
                 typedef void (__thiscall* SkyFn)(void*, int);
                 reinterpret_cast<SkyFn>((*reinterpret_cast<void***>(geom::g_SkyDome))[42])(

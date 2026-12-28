@@ -24,6 +24,7 @@
 
 #include <cmath>
 #include <fstream>
+#include <map>
 #include <memory>
 #include <set>
 #include <sstream>
@@ -59,6 +60,7 @@ struct State
     std::vector<Asked> asked;
     std::string        file;                    // that openbf2.effects.load has read
     long long          written = 0;
+    std::map<std::string, std::map<std::string, std::string> > lines;       // what it said last: of each template, by its lines in small letters
     float              looked = 0.0f;           // seconds since it was looked at
 };
 State s;
@@ -130,6 +132,8 @@ bool read(const std::string& file, int& lines, int& things, std::string& complai
     }
     world::IObjectTemplate* const before = world::getActiveTemplate(world::CID_ObjectTemplate);
     std::set<std::string> known;
+    std::map<std::string, std::map<std::string, std::string> > now;
+    std::string of;                             // the template that the lines are about
     bool left = false;                          // between beginRem and endRem
     int at = 0;
     lines = things = 0;
@@ -159,7 +163,10 @@ bool read(const std::string& file, int& lines, int& things, std::string& complai
             }
             text = (made ? "ObjectTemplate.activeSafe " : "ObjectTemplate.create ") + kind + " " + name;
             if (!made) { known.insert(lower(name)); ++things; }
+            of = kind + " " + name;
         }
+        else if (!of.empty())
+            now[of][small.substr(15)] = text;
         std::string answer = said(text);
         if (!name.empty())                      // it answers with the place of the template in memory
             answer = world::objectTemplateManager->getTemplate(name) ? std::string() : "the game makes no " + kind + " " + name;
@@ -167,6 +174,17 @@ bool read(const std::string& file, int& lines, int& things, std::string& complai
         if (!answer.empty() && complaint.empty())
             complaint = "line " + std::to_string(at) + ": " + answer;
     }
+    // A line that is not there any more: the template goes back to what it is without.
+    for (const auto& thing : s.lines)
+        for (const auto& line : thing.second)
+        {
+            const Line* const known = now.count(thing.first) && !now[thing.first].count(line.first) ? effects::line(line.first, effects::kindOf(thing.first.substr(0, thing.first.find(' ')))) : 0;
+            if (!known || known->ours || known->adds || known->first.empty())
+                continue;                       // ours are forgotten each time, and what adds up is taken away: forget()
+            said("ObjectTemplate.activeSafe " + thing.first);
+            said("ObjectTemplate." + known->name + " " + known->first);
+        }
+    s.lines.swap(now);
     if (before)
         said("ObjectTemplate.activeSafe " + world::objectTemplateManager->getClassNameFromTemplateClassID(before->getClassID()) + " " + before->getName());
     return true;
