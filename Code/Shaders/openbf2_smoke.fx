@@ -201,6 +201,9 @@ ScreenVertex Slice(float3 corner : POSITION)
 	ScreenVertex output;
 	float2 place = SmokePart.xy + corner.xy * SmokePart.zw;
 	output.clip = float4(place * corner.z, SmokeSlices.y * corner.z + SmokeSlices.z, corner.z);
+	#if OPENBF2_DEPTH == 1
+		output.clip.z = SurfaceDepth(corner.z + 1.0) * corner.z;        // the whole slice is as deep: no pixel has to write it
+	#endif
 	output.at = float2(place * float2(0.5, -0.5) + 0.5);
 	output.way = SmokeCorner[0].xyz * place.x + SmokeCorner[1].xyz * place.y + SmokeCorner[2].xyz;
 	output.deep = corner.z;
