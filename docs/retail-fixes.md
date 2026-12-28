@@ -308,11 +308,13 @@ Each entry is a heading that names the fix, followed by these fields:
   sends, no time is left between two of them, the clock stands still and the picture never comes. The same happens without any mistake
   to an emitter that has run so long that its clock no longer notices what is added: with a thousand particles a second, after a
   little more than nine hours.
+  With a speed that is no number the time of the emitter is none either, and each of its particles goes on for two billion steps.
 - **OpenBF2:** The time between two of them is at least one step of the clock, and at least a hundred thousandth of a second. All others
-  are what they were.
+  are what they were. An emitter whose time is no number, or goes backwards, stands still.
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Geom/ParticleSystem/EmissionInterval.h`, `ParticleInstanceType0Emission.inl`, `ParticleInstanceType1Emission.inl`,
-  `ParticleInstanceType4Emission.inl`; `Code/Tests/particle_emission_interval.cpp`
+  `ParticleInstanceType4Emission.inl`, `ParticleInstanceType0Update.inl` to `ParticleInstanceType4Update.inl`;
+  `Code/Tests/particle_emission_interval.cpp`
 
 ### A reissued order nametag no longer writes into the callers' stack
 

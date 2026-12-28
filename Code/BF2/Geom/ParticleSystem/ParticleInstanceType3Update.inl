@@ -355,6 +355,7 @@ void psmType3Update(void* self, float dt)
     }
     // The source dt refuses (NaN passes, as `test ah,41h; jnp` only rejects an ordered <= 0).
     if (psmInstanceB<unsigned char>(self,0x21D) || dt<=0) return;
+    if (!(elapsed>=0)) return;     // [CHOSEN, not recovered] EmissionInterval.h: also for a time that is no number, or before now
     void* descriptor=psmInstanceB<void*>(self,0x2C);
     if (psmDescriptor3<unsigned char>(descriptor,0xC4))
     {

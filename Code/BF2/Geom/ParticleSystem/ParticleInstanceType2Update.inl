@@ -111,6 +111,7 @@ void psmType2Update(void* self,float dt)
         return;
     }
     if(psmInstanceB<unsigned char>(self,0x155)||dt<=0)return;
+    if(!(elapsed>=0))return;     // [CHOSEN, not recovered] EmissionInterval.h: also for a time that is no number, or before now
     if(!psmInstanceB<unsigned char>(self,0x157)&&psmInstanceB<unsigned char>(self,0x156))
         psmInstanceB<unsigned char>(self,0x157)=psmInstanceB<unsigned char>(self,0x156);
     psmInstanceB<unsigned int>(self,0x13C)=0;psmInstanceB<unsigned int>(self,0x138)=0;
