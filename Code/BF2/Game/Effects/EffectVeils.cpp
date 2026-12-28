@@ -25,6 +25,7 @@
 #include <cstdio>
 #include <map>
 #include <memory>
+#include <set>
 #include <string>
 #include <unordered_map>
 
@@ -77,6 +78,11 @@ std::vector<Active>& active()
     return *all;
 }
 const std::size_t kMost = 96;                   // of them at a time; the oldest goes
+std::set<unsigned>& wrecks()
+{
+    static std::set<unsigned>* const all = new std::set<unsigned>;
+    return *all;
+}
 
 void put(const float v[3], const Mat4& by, float times, bool way, float out[3])
 {
@@ -280,6 +286,14 @@ void veilOf(const Explodes& one)
     begin(ground, one.groundAt, one.groundUp);
 }
 
+bool blowsUp(unsigned object, bool gone)
+{
+    if (gone)
+        return wrecks().insert(object).second;
+    if (!wrecks().empty()) wrecks().erase(object);
+    return false;
+}
+
 bool anyVeil() { return !active().empty(); }
 
 void addVeils(world::smoke::Depth& depth, const Vec3& from, const Vec3& to)
@@ -324,7 +338,11 @@ void addVeils(world::smoke::Depth& depth, const Vec3& from, const Vec3& to)
     }
 }
 
-void veilsGone() { active().clear(); }
+void veilsGone()
+{
+    active().clear();
+    wrecks().clear();
+}
 
 } // namespace effects
 } // namespace hfe

@@ -30,6 +30,7 @@ struct Explodes
 void cover(const std::string& picture, float depth);
 bool veils();                                   // the function is on, and on this server
 void veilOf(const Explodes& one);
+bool blowsUp(unsigned object, bool gone);       // something with armour: true once, when it has just gone
 bool anyVeil();
 void addVeils(world::smoke::Depth& depth, const Vec3& from, const Vec3& to);
 void veilsGone();                               // another level

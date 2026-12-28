@@ -198,7 +198,8 @@ server has no pictures. `openbf2.effects.cover <texture> <depth>` says how deep 
 | `fx.hides 1.5` | So many times as much as its particles say |
 | `fx.hides 12/3/4` | A ball of 12 m, for three seconds, gone after four more |
 
-So far it is the explosion of a round, its own effect and that of the ground, or the one that `openbf2.effects.replace` puts in their place. Dust does not go through walls, and the wind takes along
+It is the explosion of a round, its own effect and that of the ground, or the one that `openbf2.effects.replace` puts in their place, and what a vehicle or anything else with armour plays when it blows up, a fire
+that lasts included. Not yet: the smoke of a damaged engine, the dust of wheels and tracks. Dust does not go through walls, and the wind takes along
 what it takes along of the particles. `Code/BF2/Game/Effects/EffectVeils.cpp`; what is left to see is one sum with smoke: `smoke::sight` ([smoke](smoke-volume.md)).
 
 ## Room
