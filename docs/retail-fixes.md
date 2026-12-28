@@ -3938,6 +3938,15 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `psmFloorFromTheStart` in `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`; `effects::floorUnder` in `Code/BF2/Game/Effects/EffectRounds.cpp`
 
+### Sparks that move in every picture
+
+- **Retail:** Sprites and models of effects are moved on in whole steps of a hundredth of a second (`RendDX9.dll` `0x10180E4A` to `0x10180EA2`, sprites), and drawn
+  where the last step has left them. At 165 pictures a second two of five show sparks and debris where they were in the picture before, and they go on in jerks.
+- **OpenBF2:** They are drawn where they are by the time of the picture: the way of what is left of the time after the last step is added, in the picture alone.
+- **Applies to:** Client, all renderers.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `psmBetweenSteps` in `Code/BF2/Geom/ParticleSystem/ParticleSight.inl`
+
 ### Smoke that is missing in a fight
 
 - **Retail:** The whole level shares 1000 sprites of smoke, dust and fire, 700 meshes and 600 pieces of trails with effects on High, 500 of each on Medium and

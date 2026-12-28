@@ -233,8 +233,13 @@ void psmType0Update(void* self,float dt)
     {
         if (psmInstanceA<unsigned int>(self,0x28)>before) psmTakeGround(*lines,self);
         if (psmForCard(*lines,psmInstanceA<void*>(self,0x2C))) psmToCard(*lines,self,before);
-        if (lines->beam>0) psmBeam(*lines,self);
     }
+    descriptor=psmInstanceA<void*>(self,0x2C);
+    if (psmHasBetween(psmInstanceA<float>(self,0xF4)) && !psmDescriptor0<unsigned char>(descriptor,0x21D) && !psmDescriptor0<unsigned char>(descriptor,0xA8))   // [CHOSEN, not recovered] ParticleSight.inl
+        for (unsigned int i=0;float* const particle=psmInstanceA<float**>(self,0x24)[i];++i)
+            psmBetweenSteps(particle+6,particle+18,particle+24,psmInstanceA<float>(self,0xF4));
+    if (const EffectLines* const lines=psmLinesOf(descriptor))                                            // [CHOSEN, not recovered] docs/effects.md
+        if (lines->beam>0) psmBeam(*lines,self);
     psmInstanceA<Vec3>(self,0xA4)=psmInstanceA<Vec3>(self,0xB4);
     float* bounds=&psmInstanceA<float>(self,0xFC);
     if (psmInstanceA<unsigned int>(self,0x28))

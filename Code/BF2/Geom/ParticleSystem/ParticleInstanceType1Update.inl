@@ -293,6 +293,10 @@ void psmType1Update(void* self,float dt)
     const unsigned int before=psmInstanceB<unsigned int>(self,0x28);                                      // [CHOSEN, not recovered] docs/effects.md
     psmType1Emit(self,elapsed);
     if (const EffectLines* const lines=psmLinesOf(psmInstanceB<void*>(self,0x2C))) psmPieces(*lines,self,before,elapsed);
+    if (psmHasBetween(psmInstanceB<float>(self,0xD0)) && !psmDescriptor1<unsigned char>(psmInstanceB<void*>(self,0x2C),0x1F1)
+        && !psmDescriptor1<unsigned char>(psmInstanceB<void*>(self,0x2C),0xD0))                            // [CHOSEN, not recovered] ParticleSight.inl
+        for (unsigned int i=0;float* const particle=psmInstanceB<float**>(self,0x14)[i];++i)
+            psmBetweenSteps(&psmRuntimeField<float>(particle,0x50),&psmRuntimeField<float>(particle,0x44),&psmRuntimeField<float>(particle,0x84),psmInstanceB<float>(self,0xD0));
     psmInstanceB<Vec3>(self,0xA4)=psmInstanceB<Vec3>(self,0xB4);
     float* const bounds=&psmInstanceB<float>(self,0xFC);
     if (psmInstanceB<unsigned int>(self,0x28))
