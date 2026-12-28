@@ -33,6 +33,7 @@
 #include "../../../Animation/BoneAnimation/RagDollTemplate.h"   // anim::RagDoll - the bit-15 arm
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../../IO/BitStream.h"
+#include "../../../IO/Measure.h"                   // [CHOSEN, not recovered]
 #include "../../../IO/Network/NetworkManager.h"    // BaseLineData, StatePrecisionFull, networkManager
 #include "../../../Core/Debug.h"
 #include "../../../Core/Ids.h"
@@ -1111,6 +1112,15 @@ bool SoldierNetworkable::getNetUpdate(io::BitStream& stream, io::BaseLineData* /
     return true;
 }
 
+// [CHOSEN, not recovered] IO/Measure.h: an angle that is none leaves the last one.
+static void readTurn(io::BitStream& stream, float& turn)
+{
+    float value = 0.0f;
+    stream.readBits(&value, 32);
+    if (io::isMeasure(value))
+        turn = value;
+}
+
 // Decodes remote soldier movement, equipment and ragdoll state, carrying omitted values forward.
 // Applies accepted absolute updates to the soldier. Read errors report a fatal diagnostic.
 void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, bool ghostActive,
@@ -1233,13 +1243,13 @@ void SoldierNetworkable::setNetUpdate(io::BitStream& stream, float updateTime, b
         if (precision == io::StatePrecisionFull)
         {
             if (mask & 0x2)
-                stream.readBits(&rec->facingDegrees, 32);
+                readTurn(stream, rec->facingDegrees);
             if (mask & 0x4)
-                stream.readBits(&rec->lookLeftRightAngle, 32);
+                readTurn(stream, rec->lookLeftRightAngle);
             if (mask & 0x8)
-                stream.readBits(&rec->pendingTurn, 32);
+                readTurn(stream, rec->pendingTurn);
             if (mask & 0x10)
-                stream.readBits(&rec->lookUpDownAngle, 32);
+                readTurn(stream, rec->lookUpDownAngle);
         }
         else
         {
