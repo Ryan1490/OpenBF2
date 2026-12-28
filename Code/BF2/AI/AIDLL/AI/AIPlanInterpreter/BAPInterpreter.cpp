@@ -8,7 +8,11 @@
 
 #include "BAPEntry.h"
 #include "../AIBotActionPlan/BotScript.h"
+#include "../AIBot/AutoControllerLog.h"
 #include "../AIBot/BotMain.h"
+#include "../AIKnowledge/Information.h"
+#include "../Main/InformationManager.h"
+#include "../../../AIInterface/BFKnowledge/IAIObject.h"
 #include "../AIBotActionPlan/BAPStatement.h"
 #include "../../../../Core/Debug.h"
 
@@ -56,6 +60,17 @@ BAPInterpreter::~BAPInterpreter()
     m_active = 0;
 }
 
+namespace {
+
+// What the bot sits in, for the log.
+std::string seatOf(Bot* bot)
+{
+    Information* const seat = informationManager ? informationManager->getInformation(bot->getCurrentEquipment()) : 0;
+    return seat && seat->getAIObject() ? seat->getAIObject()->getName() : std::string("nothing");
+}
+
+} // namespace
+
 // ELF 0x2A99D0 (209 instructions).
 // 1. A bot that has just spawned (Bot +0x118) interprets nothing this tick: ok, not finished.
 // 2. Otherwise the statement type (BotScript* treated as BAPStatement, getId +0x10) and the bot's
@@ -76,7 +91,12 @@ bool BAPInterpreter::execute(BotScript* script, Bot* bot, bool& ok, bool& finish
     const BAPStatementType type = statement->getId();
     const BotLodLevel lod = bot->getLodLevel();
 
-    if ((m_active[lod] >> type) & 1)
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A seat that lacks an instruction": who aims a plain weapon from a seat aims with this, who
+    // aims a guided one with BAPSTLookAtWrapper. The AI files of the game give jeeps, landing craft and parachutes the first alone.
+    const bool guides = type == BAPSTLookAtWrapper && !((m_active[lod] >> type) & 1) && ((m_active[lod] >> BAPSTAimingWrapper) & 1);
+    if (guides && autoControllerLogDue(0x6AE00000u | bot->getBotId(), 60.0))
+        autoControllerAiLog("plan: bot %u aims a guided weapon from %s, whose seat only knows plain ones", bot->getBotId(), seatOf(bot).c_str());
+    if (((m_active[lod] >> type) & 1) || guides)
     {
         BAPEntry* entry = m_entries[type][lod];
         if (entry == 0)
@@ -87,12 +107,12 @@ bool BAPInterpreter::execute(BotScript* script, Bot* bot, bool& ok, bool& finish
     // Retail: Debug(6, "AI/AIDLL/AI/AIPlanInterpreter/BAPInterpreter.cpp", 154, "") << getName()
     // << " " << getBotId() << " lod level " << lod << " cannot interpret \n" << " (" << type << ") "
     // << type << "." with operator<<(ostream&, BotLodLevel) 0x3C78B0 and (ostream&, BAPStatementType)
-    // 0x3C7D90 (Main/AIStreamOperators.cpp, not in the tree yet; requested from ai-main). Until those
-    // exist the two enums print as numbers. [CHOSEN, not recovered] [RETIRE-WHEN: ai-stream-operators]
-    Debug(DebugTypeError, __FILE__, __LINE__, "")
-        << bot->getName() << " " << static_cast<unsigned long>(bot->getBotId()) << " lod level "
-        << static_cast<int>(lod) << " cannot interpret \n" << " (" << static_cast<int>(type) << ") "
-        << static_cast<int>(type) << ".";
+    // 0x3C7D90 (Main/AIStreamOperators.cpp). That ends the process.
+    // [CHOSEN, not recovered] docs/retail-fixes.md, the same entry: a line of the log instead. The plan ends as retail has it below, and the bot
+    // makes another one.
+    if (autoControllerLogDue(0x6AF00000u | bot->getBotId(), 60.0))
+        autoControllerAiLog("plan: bot %u in %s cannot interpret instruction %d at lod level %d: the plan ends", bot->getBotId(), seatOf(bot).c_str(),
+                            static_cast<int>(type), static_cast<int>(lod));
 
     finished = true;
     ok = false;
