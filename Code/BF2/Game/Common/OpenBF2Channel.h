@@ -13,6 +13,7 @@
 //   capability bit 28: cameras, screens and visions are known (docs/screens.md, docs/visions.md)
 //   capability bits 29, 30, 31: what shakes, stuns and hits is felt by the components of the mod (docs/camera-shake.md, docs/stun.md)
 //   capability bits 22, 23, of a server alone: the blasts of friends hurt; the blur of the screen counts whole for everybody
+//   capability bit 21: smoke fills the room it is in (docs/smoke-volume.md)
 // Taken from AndreasLauvhjell/OpenBF2CE c35fc40b (GPL-3.0).
 //
 // Carrier: a PostRemoteEvent in event category 7, in both directions. No retail 1.50 image (BF2.exe,
@@ -62,6 +63,7 @@ enum Capability
     CAP_COVER_POSE    = 1u << 26,  // MSG_COVER_POSE
     CAP_SIGHTS        = 1u << 28,  // nothing is sent for it: this side knows cameras, screens and visions (docs/screens.md, docs/visions.md)
     CAP_SUPPRESSION   = 1u << 8,   // MSG_SUPPRESSION
+    CAP_ROOM_SMOKE    = 1u << 21,  // nothing is sent for it: both sides work out the same smoke, and a server has the function on (openbf2.smoke.volume)
     CAP_FRIENDLY_BLASTS = 1u << 22,
     CAP_WHOLE_BLUR    = 1u << 23,
     // Nothing is sent for these: a client feels by the components of the mod, and a server has the function on (openbf2.feel.shake, .stun, .hits).

@@ -30,6 +30,8 @@
 #include "../../Weather/WeatherEngine.h"
 #include "../../Smoke/SmokeWalls.h"
 #include "../../IEventListener.h"
+#include "../../IGameLogic.h"
+#include "../../Common/OpenBF2Channel.h"
 #include "../../../AI/AIInterface/AutoControllerTemplate.h"     // autoControllerLog
 #include "../../../Core/EventManager.h"
 #include "../../../Core/System.h"
@@ -450,7 +452,17 @@ void open(const Vec3& a, const Vec3& b, float radius, bool explosion, bool trace
 
 } // namespace
 
-bool fillsRooms() { return functions::on(functions::SmokeVolume); }
+// On somebody else's server only when that one has it as well: everybody there sees the same smoke.
+bool fillsRooms()
+{
+    if (!functions::on(functions::SmokeVolume))
+        return false;
+#if DEDICATED
+    return true;
+#else
+    return (gameLogic && gameLogic->isServer()) || (openbf2_channel::clientServerCapabilities() & openbf2_channel::CAP_ROOM_SMOKE) != 0;
+#endif
+}
 void log(bool on) { s_log = on; }
 
 void follow(IObject* projectile, const Settings& settings)

@@ -28,7 +28,9 @@ On a `GenericProjectile`, after those of `smoke.radius`, `startDelay`, `growTime
   a seam between two models, not a window. This takes some hundredths of a second, once. `Code/BF2/Game/Smoke/SmokeVolume.cpp`, tested by `Code/Tests/smoke_volume.cpp`
 - **The front.** Smoke is wherever the way is shorter than its front has come, and gets thick over 1.2 m behind it. As the front goes on nothing has to be worked out again. A closed room that is smaller
   than the smoke is full, and up to twice as thick.
-- **Nothing is sent.** The server and each computer that shows it have the same walls and the same arithmetic, on a grid of the world. A client that has the round some centimetres beside the place on the
+- **On the network.** A server of ours that has `openbf2.smoke.volume 1` says so when a client joins; on any other server, one of EA too, our client shows the effect of the mod and hides no more than it.
+  A client of EA on our server sees the effect of the mod.
+- **Nothing else is sent.** The server and each computer that shows it have the same walls and the same arithmetic, on a grid of the world. A client that has the round some centimetres beside the place on the
   server has at most its edge a cell further.
 
 - **Holes.** A round that flies through leaves a narrow way for a moment, an explosion a ball that closes again. The server and each computer open them by themselves, where they see the round go.
