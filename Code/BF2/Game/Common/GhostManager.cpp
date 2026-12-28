@@ -7,6 +7,7 @@
 
 #include "../../Core/Ids.h"                      // IID_IBase, IID_IStreamManager
 #include "../../Core/Debug.h"                    // the attested Debug sites
+#include "../Functions/ModLog.h"                 // [CHOSEN, not recovered] OpenBF2.log
 #include "../../IO/BitStream.h"                  // the 42-bit header
 #include "../../IO/Measure.h"                    // [CHOSEN, not recovered]
 #include "GhostObject.h"                         // GhostLessComp - the send order
@@ -877,8 +878,7 @@ static void tellOfOther(world::IObject* object, unsigned int here, unsigned int 
     const std::string name = object && object->getTemplate() ? object->getTemplate()->getName() : std::string("an object");
     if (!s_told.insert(name).second)
         return;
-    std::fprintf(stderr, "Network: the state of %s has %u bits on the server, %u were read: the files of the mod are not the same ones there and here\n", name.c_str(), there, here);
-    std::fflush(stderr);
+    modlog::wrong("Network: the state of %s has %u bits on the server, %u were read: the files of the mod are not the same ones there and here", name.c_str(), there, here);
 }
 
 // Reads length-delimited control state, applying a baseline or delta and optional state sync.

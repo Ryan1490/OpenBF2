@@ -472,8 +472,8 @@ that read. Valid slots, loading order and the server are unchanged.
   (`GhostManager::readControlObjectState`, "Size differs bits read" and "state bits differs read"). When a file of the mod is another one on
   the server, a vehicle with more health or one more wheel for example, the two are not the same. That is an error of type 6: the game
   closes as soon as the player sits in that vehicle. So it does for a list of objects that breaks off, "Failed to receive ghostmanager".
-- **OpenBF2:** The client goes on behind the state, for which its length is there, and says once for each kind of vehicle on the error output
-  that the files are not the same. A list that breaks off ends the connection.
+- **OpenBF2:** The client goes on behind the state, for which its length is there, and says once for each kind of vehicle in
+  `OpenBF2.log` that the files are not the same. A list that breaks off ends the connection.
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Game/Common/GhostManager.cpp`
 
