@@ -83,6 +83,7 @@ rotating sweep jumps back to its start without sensing both edges at once unless
 the measurement interval crosses that reset. A projectile needs a server launch
 and a player owner. A disconnect or team change retires its radar. A new activation
 of a reused projectile starts again without inheriting the last launch or contacts.
+A man on a ladder, a rope or a zipline, or below his parachute, is Infantry: what carries him there is no vehicle.
 
 ## Map and HUD
 

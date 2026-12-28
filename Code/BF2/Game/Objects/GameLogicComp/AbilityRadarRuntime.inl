@@ -203,8 +203,16 @@ Heights surfaceHeights(const Vec3& p, bool groundNeeded)
     return heights;
 }
 
+// On a ladder, a rope or a zipline, and below his parachute, a man has another object about him, and is no vehicle.
+bool onlyCarries(const IObjectTemplate* model)
+{
+    const unsigned kind = model->getClassID();
+    return kind == CID_LadderContainerTemplate || kind == CID_ParachuteTemplate || kind == CID_GrapplingHookRopeContainerTemplate || kind == CID_ZiplineContainerTemplate;
+}
+
 Kind vehicleKind(const IObjectTemplate* model)
 {
+    if (onlyCarries(model)) return Infantry;
     auto* type = static_cast<PlayerControlObjectTemplate*>(
         const_cast<IObjectTemplate*>(model)->queryImplementation(CID_PlayerControlObjectTemplate));
     const auto hud = registry().hud.find(model);
