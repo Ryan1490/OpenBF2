@@ -303,6 +303,8 @@ void AIObjectReal::setObject(world::IObject* object)
 // the type bit in the template's type mask.
 bool AIObjectReal::isOfType(InformationType type) const
 {
+    if (type >= ITFirstRole)                // [CHOSEN, not recovered]
+        return ((m_template->m_roles >> (type - ITFirstRole)) & 1) != 0;
     return ((m_template->m_types >> type) & 1) != 0;
 }
 

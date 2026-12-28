@@ -450,6 +450,8 @@ bool begins(BotMain* bot, Information* own, Mind& mind, Chore chore, int weapon,
 bool chooses(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, const Task& given, double time)
 {
     const unsigned int id = bot->getBotId();
+    if (given.nest)
+        return false;                       // docs/bot-snipers.md
     if (time < mind.next || pressureOn(bot) > 0.05f || enemyInSight(bot) >= 0.0f
         || (!plan.threats.empty() && flat(plan.threats[0].place, standsAt(own)) < 70.0f))
         return false;
@@ -774,6 +776,31 @@ bool gearTask(BotMain* bot, const SquadPlan& plan, const Task& given, Task& task
     task.until = job.stepAt + 120.0;
     mind.task = task;
     mind.answer = true;
+    return true;
+}
+
+bool minesTheWayUp(BotMain* bot, const Vec3& stand, const Vec3& aim)
+{
+    Information* const own = selfOf(bot);
+    const int weapon = isOnFoot(own) && tuning().Gear_active > 0.0f ? gearOf(own, WRMineAP) : -1;
+    if (weapon < 0 || minesOf(bot->getBotId(), bot->getSide(), false) >= weaponOf(own, weapon)->getUse().mine.most || nearestMine(bot->getSide(), false, aim) < 4.0f)
+        return false;
+    const double time = now();
+    Mind& mind = minds[bot->getBotId()];
+    if (mind.soldier != bot->getCurrentEquipment())
+    {
+        mind = Mind();
+        mind.soldier = bot->getCurrentEquipment();
+    }
+    if (mind.has)
+        return false;
+    begins(bot, own, mind, ChoreMineAP, weapon, time);
+    const Where where = {stand, aim};
+    mind.job.at.assign(1, where);
+    mind.job.keep = aim;
+    mind.job.stays = true;
+    mind.askedAt = -1.0;
+    goesTo(mind.job, time);
     return true;
 }
 

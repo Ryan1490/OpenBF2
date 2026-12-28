@@ -48,6 +48,8 @@ public:
     /* +0x1A */ bool  m_initialized;
     /* +0x1C */ std::string m_name;
     /* +0x20 */ AITemplate* m_wreckTemplate;
+    int m_roles;                                          // [CHOSEN, not recovered] ITFirstRole and what follows it, a bit each
+    static int s_roles;                                   // and those that any template of the mod has
 };
 
 } // namespace ai

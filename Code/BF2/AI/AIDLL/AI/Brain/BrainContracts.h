@@ -62,6 +62,7 @@ struct Task
     float radius = 2.0f;                    // how close is there
     Vec3 look = {0.0f, 0.0f, 0.0f};         // the point to watch
     bool high = false;                      // up there, and not somewhere about what they hold
+    bool nest = false;                      // a sniper's: just there (docs/bot-snipers.md)
     unsigned int object = kNobody;
     double since = 0.0, until = 0.0;        // `until` bounds every task
 };

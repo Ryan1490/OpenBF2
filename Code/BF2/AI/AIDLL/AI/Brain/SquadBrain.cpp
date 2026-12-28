@@ -2,6 +2,8 @@
 
 #include "SquadBrain.h"
 
+#include "SniperBrain.h"
+
 #include <algorithm>
 #include <map>
 #include <set>
@@ -546,7 +548,7 @@ void runBounds(Squad& squad, int key, double time, float coordination)
     rules.arrivedShare = 0.3f + 0.3f * coordination;        // the others wait for fewer of them when badly led
     int movers = 0, arrived = 0;
     for (std::map<unsigned int, Member>::const_iterator it = squad.members.begin(); it != squad.members.end(); ++it)
-        if (it->second.moves && it->second.task.kind == TaskBound)
+        if (it->second.moves && it->second.task.kind == TaskBound && !isNested(it->second.bot))
         {
             ++movers;
             arrived += it->second.arrived ? 1 : 0;
@@ -644,7 +646,7 @@ void postLookouts(Squad& squad, int key, double time)
     {
         Member& member = it->second;
         Information* const own = member.bot ? selfOf(member.bot) : 0;
-        if (!own || !isOnFoot(own) || time < member.lookNot || member.task.high || flat(member.at, plan.objective) > 70.0f)
+        if (!own || !isOnFoot(own) || time < member.lookNot || member.task.high || isNested(member.bot) || flat(member.at, plan.objective) > 70.0f)
             continue;
         float score = 0.0f;
         const Lookout* const post = lookoutFor(member.bot, own, plan.objective, score);
@@ -1312,12 +1314,16 @@ const Task& taskOf(BotMain* bot)
     const std::map<unsigned int, Member>::const_iterator member = squad->second.members.find(bot->getBotId());
     if (member == squad->second.members.end())
         return none;
+    static Task nest;                       // docs/bot-snipers.md
+    const Task& given = sniperTask(bot, plan, member->second.task, nest) ? nest : member->second.task;
     // docs/bot-soldiers.md: with nothing better to do, what he carries for such times.
-    return ropeTask(bot, plan, member->second.task, board) || gearTask(bot, plan, member->second.task, board) ? board : member->second.task;
+    return ropeTask(bot, plan, given, board) || gearTask(bot, plan, given, board) ? board : given;
 }
 
 void report(BotMain* bot, int task, ReportState state, const char* why)
 {
+    if (nestReport(bot, task, state, why))
+        return;
     const int key = keyOf(bot);
     const std::map<int, Squad>::iterator squad = squads.find(key);
     if (squad == squads.end())

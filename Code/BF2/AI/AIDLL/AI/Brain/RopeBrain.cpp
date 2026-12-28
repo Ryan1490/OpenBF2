@@ -65,6 +65,7 @@ struct Job
     double swung = 0.0;                     // and how long he did
     int oldRope = -1;                       // the last one of his before this
     bool follows = false;                   // after his leader: up there or down there he goes on with him
+    bool nest = false;                      // a sniper's (docs/bot-snipers.md): up to his nest, or out of it, whoever shoots at him
 };
 
 struct Mind
@@ -256,7 +257,7 @@ bool throwFrom(Information* own, const WeaponInfo* weapon, const Vec3& edge, con
         for (int i = 0; i < kAngles; ++i)
         {
             const std::vector<world::RopePoint>& path = (*flights)[i];
-            const float score = throwScore(path, wall, rope.length) * (1.0f - 0.004f * flat(at, from));
+            const float score = throwScore(path, wall, rope.length) * std::max(0.2f, 1.0f - 0.004f * flat(at, from));
             if (score <= best)
                 continue;
             // Nothing in its way, and it comes down on that roof.
@@ -292,8 +293,9 @@ bool throwFrom(Information* own, const WeaponInfo* weapon, const Vec3& edge, con
     return best > 0.0f;
 }
 
-// A roof nothing leads to, close by, that overlooks what the squad is after. A few of them each time he thinks of it.
-bool findRoof(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, int weapon, double time)
+// A roof nothing leads to, close by, that overlooks what the squad is after. A few of them each time he thinks of it. `nest`: the one
+// a sniper wants, wherever it is.
+bool findRoof(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, int weapon, double time, const Vec3* nest = 0)
 {
     const NavmeshStore& store = NavmeshSystem::instance().store(BodySoldier);
     const std::vector<NavmeshJoin>& all = store.joins();
@@ -305,17 +307,24 @@ bool findRoof(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
     {
         const NavmeshJoin& one = all[i];
         const float up = one.from.y - one.to.y, away = flat(one.to, at);
-        if (one.crossing == CrossLeap && up > 3.0f && up < highest && away < 45.0f && std::fabs(one.to.y - at.y) < 6.0f)
+        if (one.crossing != CrossLeap || up <= 3.0f || up >= highest)
+            continue;
+        if (nest)
+        {
+            if (flat(one.from, *nest) < 32.0f && std::fabs(one.from.y - nest->y) < 2.5f)
+                near.push_back(std::make_pair(0.6f * flat(one.from, *nest) + 0.3f * away, i));
+        }
+        else if (away < 45.0f && std::fabs(one.to.y - at.y) < 6.0f)
             near.push_back(std::make_pair(away + 0.4f * flat(one.from, plan.objective), i));
     }
     if (near.empty())
         return false;
     std::sort(near.begin(), near.end());
-    for (int tries = 0; tries < 3; ++tries)
+    for (int tries = 0; tries < (nest ? std::min(12, static_cast<int>(near.size())) : 3); ++tries)
     {
-        const NavmeshJoin& one = all[near[mind.turn++ % near.size()].second];
+        const NavmeshJoin& one = all[near[(nest ? tries : mind.turn++) % near.size()].second];
         const float metres = flat(one.from, one.to);
-        if (metres < 0.5f || !overlooks(own, one.from, plan) || sameZone(store, one.from, at))
+        if (metres < 0.5f || (nest ? !sameZone(store, one.from, *nest) : !overlooks(own, one.from, plan)) || sameZone(store, one.from, at))
             continue;
         const Vec2 along = {(one.to.x - one.from.x) / metres, (one.to.z - one.from.z) / metres}, back = {-along.x, -along.y};
         const float left = MeshNavigator::room(one.from, along, 6.0f) + 0.4f, deep = left + MeshNavigator::room(one.from, back, 8.0f);
@@ -334,6 +343,7 @@ bool findRoof(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
         job.objective = plan.objective;
         job.weapon = weapon;
         job.since = time;
+        job.nest = nest != 0;
         mind.job = job;
         mind.has = true;
         enter(mind.job, StepGoes, time);
@@ -566,7 +576,7 @@ bool chooses(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, 
         if (one && !(time < one->out) && takes(bot, mind, one->rope, standsAt(own), plan, true, time))
             return true;
     }
-    if (time < mind.next)
+    if (time < mind.next || given.nest)
         return false;
     mind.next = time + 2.0 + chance(bot->getBotId(), static_cast<unsigned int>(time), 101);
     const Vec3 at = standsAt(own);
@@ -621,7 +631,7 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
     const unsigned int id = bot->getBotId();
     const int hangs = bot->getPlayer()->hangsOn();
     const bool early = job.step <= StepComes || job.step == StepAims;       // his hands are free, or nearly
-    if (early && !hangs)
+    if (early && !hangs && !(job.nest && job.line))
     {
         const bool fight = pressureOn(bot) > 0.2f || (enemyInSight(bot) >= 0.0f && enemyInSight(bot) < 70.0f);
         if (fight || given.kind == TaskBoard || given.kind == TaskDismount || given.kind == TaskRide)
@@ -717,9 +727,9 @@ bool goesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, c
         }
         say(LogBot, "bot %u: rope: he is up there after %.0f s, %.0f m from where his squad is sent", id, time - job.since, flat(at, plan.objective));
         triedRope(job.rope, false, true, time);
-        if (job.follows)
+        if (job.follows || job.nest)
         {
-            drop(bot, mind, "done, on he goes", time, 4.0);
+            drop(bot, mind, job.nest ? "up there, on to his nest" : "done, on he goes", time, 4.0);
             return false;
         }
         job.place = at;
@@ -833,6 +843,48 @@ bool ropeTask(BotMain* bot, const SquadPlan& plan, const Task& given, Task& task
     task.until = job.stepAt + 200.0;
     mind.task = task;
     mind.answer = true;
+    return true;
+}
+
+namespace {
+
+Mind* idleMind(BotMain* bot, Information* own)
+{
+    if (!isOnFoot(own) || !own->getMobile() || !MeshNavigator::serves() || !(tuning().Rope_active > 0.0f) || !(tuning().Rope_throws > 0.0f))
+        return 0;
+    Mind& mind = minds[bot->getBotId()];
+    if (mind.soldier != bot->getCurrentEquipment())
+    {
+        mind = Mind();
+        mind.soldier = bot->getCurrentEquipment();
+    }
+    return mind.has ? 0 : &mind;
+}
+
+} // namespace
+
+bool ropeUpTo(BotMain* bot, const SquadPlan& plan, const Vec3& nest)
+{
+    Information* const own = selfOf(bot);
+    Mind* const mind = idleMind(bot, own);
+    const int weapon = mind ? gearOf(own, WRGrapple) : -1;
+    if (weapon < 0 || !findRoof(bot, own, *mind, plan, weapon, now(), &nest))
+        return false;
+    mind->askedAt = -1.0;
+    return true;
+}
+
+bool leavesByLine(BotMain* bot, const Vec3& goes)
+{
+    Information* const own = selfOf(bot);
+    Mind* const mind = idleMind(bot, own);
+    if (!mind)
+        return false;
+    mind->lineNext = 0.0;
+    if (!findLine(bot, own, *mind, goes, true, now()))
+        return false;
+    mind->job.nest = true;
+    mind->askedAt = -1.0;
     return true;
 }
 

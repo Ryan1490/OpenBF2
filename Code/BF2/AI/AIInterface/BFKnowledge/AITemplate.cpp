@@ -21,12 +21,14 @@ namespace dice {
 namespace hfe {
 namespace ai {
 
+int AITemplate::s_roles = 0;                // [CHOSEN, not recovered]
+
 // ELF 0x084212B0 / 0x08421310: copy the supplied fields; no store to +0x20.
 AITemplate::AITemplate(int types, float degeneration, float allowedTimeDiff, float basicTemp,
                        bool commonKnowledge, const std::string& name)
     : m_types(types), m_degeneration(degeneration),
       m_allowedTimeDiff(allowedTimeDiff), m_basicTemp(basicTemp),
-      m_commonKnowledge(commonKnowledge), m_secondary(false), m_initialized(false), m_name(name)
+      m_commonKnowledge(commonKnowledge), m_secondary(false), m_initialized(false), m_name(name), m_roles(0)
 {
     // ELF 0x084212F4/FB: clear these only after m_name has been copied.
     // [INFERRED] Source assignment order; the independent stores may be reordered.
@@ -38,7 +40,7 @@ AITemplate::AITemplate(int types, float degeneration, float allowedTimeDiff, flo
 AITemplate::AITemplate(const std::string& name)
     : m_plugIns(0), m_plugInMask(0), m_types(0), m_degeneration(0.0f), m_allowedTimeDiff(0.0f),
       m_basicTemp(0.0f), m_commonKnowledge(false), m_secondary(false), m_initialized(false),
-      m_name(name), m_wreckTemplate(0)
+      m_name(name), m_wreckTemplate(0), m_roles(0)
 {
 }
 

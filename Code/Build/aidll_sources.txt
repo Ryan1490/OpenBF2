@@ -48,6 +48,8 @@ AI/AIDLL/AI/Brain/WayBlocks.cpp
 AI/AIDLL/AI/Brain/Supplies.cpp
 AI/AIDLL/AI/Brain/DriverBody.cpp
 AI/AIDLL/AI/Brain/Lookouts.cpp
+AI/AIDLL/AI/Brain/Nests.cpp
+AI/AIDLL/AI/Brain/SniperBrain.cpp
 AI/AIDLL/AI/Brain/MeshNavigator.cpp
 AI/AIDLL/AI/Brain/CoverMap.cpp
 AI/AIDLL/AI/Brain/CommanderBrain.cpp

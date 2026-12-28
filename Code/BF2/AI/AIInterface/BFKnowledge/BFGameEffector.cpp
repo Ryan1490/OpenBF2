@@ -16,6 +16,7 @@
 #include "../../../Core/SettingsRepostitory.h"          // the `settings` global
 #include "../../../Physics/MaterialManager.h"
 #include "AIPlayer.h"
+#include "AITemplate.h"                                   // [CHOSEN] hasRole
 #include "AIPlayerFactory.h"                              // [CHOSEN] AIX autoControllers
 #include "../../../Game/MatchRulesEngine.h"                 // [CHOSEN, not recovered] docs/match-rules.md
 #include "../../../Game/GameServer/AutoControllerSeats.h" // [CHOSEN] AIX autoControllers
@@ -433,6 +434,7 @@ void BFGameEffector::echoesFor(IAIPlayer* player, std::vector<Echo>& out)
 }
 
 void BFGameEffector::hangingRopes(std::vector<world::HangingRope>& out) { world::hangingRopes(out); }
+bool BFGameEffector::hasRole(InformationType role) { return role >= ITFirstRole && ((AITemplate::s_roles >> (role - ITFirstRole)) & 1) != 0; }
 bool BFGameEffector::ropeThrowOf(const std::string& weapon, world::RopeThrow& how) { return world::ropeThrowOf(weapon, how); }
 
 } // namespace ai

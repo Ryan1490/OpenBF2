@@ -19,6 +19,8 @@ struct SquadPlan;
 // What he is about to do with it, as a task; false = nothing. `given`: what his squad has for him.
 bool gearTask(BotMain* bot, const SquadPlan& plan, const Task& given, Task& task);
 bool hasGearJob(Bot* bot);
+// A sniper leaves a claymore where one comes up to him: he stands there and puts it down here (docs/bot-snipers.md).
+bool minesTheWayUp(BotMain* bot, const Vec3& stand, const Vec3& aim);
 bool isAtGear(Bot* bot);                    // he is there and uses it
 const char* gearDoing(Bot* bot);            // in a word, 0 without a job
 bool lookAtGear(Bot* bot, Vec3& at);

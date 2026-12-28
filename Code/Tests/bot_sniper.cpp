@@ -1,0 +1,101 @@
+// [CHOSEN, not recovered] docs/bot-snipers.md: the rules, without the engine.
+#undef NDEBUG
+#include "../BF2/AI/AIDLL/AI/Brain/SniperRules.h"
+#include <cassert>
+#include <cstdio>
+#include <random>
+
+using namespace dice::hfe::ai::brain;
+using dice::hfe::Vec3;
+
+namespace {
+
+std::mt19937 dice_(7);
+float draw() { return std::uniform_real_distribution<float>(0.0f, 1.0f)(dice_); }
+
+// The share of first shots that hit a man who stands there, or one who runs across at five metres a second.
+float hits(float accuracy, float away, float speed)
+{
+    const SniperHand hand = handAt(accuracy);
+    const bool head = goesForHead(hand, away, speed);
+    int hit = 0;
+    const int shots = 40000;
+    for (int i = 0; i < shots; ++i)
+    {
+        const float x = strays(draw(), draw()) * hand.still * 0.001f * away + strays(draw(), draw()) * hand.lead * speed;
+        const float y = strays(draw(), draw()) * hand.still * 0.001f * away + (head ? 1.5f : 1.15f);
+        hit += (y > 0.0f && y < 1.35f && std::fabs(x) < 0.22f) || (y >= 1.35f && y < 1.65f && std::fabs(x) < 0.12f) ? 1 : 0;
+    }
+    return static_cast<float>(hit) / shots;
+}
+
+} // namespace
+
+int main()
+{
+    std::setvbuf(stdout, 0, _IONBF, 0);
+    int checks = 0;
+#define CHECK(x) do { assert(x); ++checks; } while (0)
+
+    // What Ryan was promised: the first shot at a man who stands 150 m away, and at one who crosses 100 m away.
+    const float levels[] = {0.20f, 0.60f, 0.80f, 0.93f, 1.00f}, stands[] = {0.30f, 0.45f, 0.65f, 0.80f, 0.95f}, runs[] = {0.10f, 0.20f, 0.35f, 0.55f, 0.75f};
+    for (int i = 0; i < 5; ++i)
+    {
+        const float still = hits(levels[i], 150.0f, 0.0f), crossing = hits(levels[i], 100.0f, 5.0f);
+        std::printf("accuracy %.2f: stands %.0f%% of %.0f, crosses %.0f%% of %.0f, aims %.1f s\n", levels[i], still * 100, stands[i] * 100, crossing * 100,
+                    runs[i] * 100, handAt(levels[i]).aims);
+        CHECK(std::fabs(still - stands[i]) < 0.06f);
+        CHECK(std::fabs(crossing - runs[i]) < 0.07f);
+        CHECK(i == 0 || (handAt(levels[i]).aims < handAt(levels[i - 1]).aims && handAt(levels[i]).still < handAt(levels[i - 1]).still));
+    }
+    CHECK(handAt(-1.0f).aims == 4.0f && handAt(5.0f).aims == 0.9f);
+    CHECK(goesForHead(handAt(1.0f), 170.0f, 0.0f) && !goesForHead(handAt(0.8f), 150.0f, 0.0f) && goesForHead(handAt(0.8f), 40.0f, 0.0f));
+    CHECK(!goesForHead(handAt(1.0f), 100.0f, 5.0f));
+    CHECK(aimsFor(handAt(1.0f), 150.0f, 0) < 1.0f && aimsFor(handAt(1.0f), 150.0f, 1) < aimsFor(handAt(1.0f), 150.0f, 0));
+    CHECK(aimsFor(handAt(0.6f), 40.0f, 0) < aimsFor(handAt(0.6f), 150.0f, 0));
+    CHECK(corrects(1) < corrects(0) && corrects(5) < corrects(1));
+
+    // Ahead of him, and above him.
+    const Vec3 from = {0.0f, 10.0f, 0.0f}, to = {0.0f, 1.0f, 200.0f}, still = {0.0f, 0.0f, 0.0f}, across = {5.0f, 0.0f, 0.0f};
+    const Aimed one = aimsAhead(from, to, still, 800.0f, 9.8f, 0.0f, 0.0f), other = aimsAhead(from, to, across, 800.0f, 9.8f, 0.05f, 0.0f);
+    CHECK(std::fabs(one.seconds - 0.25f) < 0.01f && std::fabs(one.at.y - 1.0f - 0.306f) < 0.02f && one.at.x == 0.0f);
+    CHECK(std::fabs(other.at.x - 5.0f * 0.30f) < 0.02f);
+    CHECK(aimsAhead(from, to, across, 0.0f, 9.8f, 0.0f, 0.0f).at.x == 0.0f);
+
+    // A window that looks onto the flag, before a bare roof, before a hill; nothing without a view.
+    NestFacts window;
+    window.away = 110.0f;
+    window.high = 7.0f;
+    window.seen = 0.8f;
+    window.open = 0.2f;
+    window.roof = window.low = true;
+    NestFacts roof = window;
+    roof.open = 0.9f;
+    roof.roof = roof.low = false;
+    NestFacts hill = roof;
+    hill.high = 1.5f;
+    CHECK(nestWorth(window, 60, 200) > nestWorth(roof, 60, 200) && nestWorth(roof, 60, 200) > nestWorth(hill, 60, 200) && nestWorth(hill, 60, 200) > 0.0f);
+    roof.seen = 0.1f;
+    CHECK(nestWorth(roof, 60, 200) == 0.0f);
+    window.away = 40.0f;
+    CHECK(nestWorth(window, 60, 200) == 0.0f);
+    CHECK(nestFor(0.8f, 60.0f, 1.0f) > nestFor(0.8f, 200.0f, 1.0f) && nestFor(0.8f, 60.0f, 1.0f) > nestFor(0.8f, 60.0f, -1.0f));
+
+    CHECK(snipersWanted(3, 32) == 3 && snipersWanted(3, 16) == 2 && snipersWanted(3, 8) == 1 && snipersWanted(3, 2) == 0 && snipersWanted(0, 32) == 0);
+    CHECK(snipersWanted(6, 32) == 6 && snipersWanted(3, 64) == 3);
+
+    // Whoever shoots before whoever stands there, another sniper before all; the one he has in his scope unless there is a good reason.
+    MarkFacts man, sniper, gunner;
+    sniper.sniper = sniper.shoots = true;
+    gunner.gunner = gunner.shoots = true;
+    CHECK(markWorth(sniper) > markWorth(gunner) && markWorth(gunner) > markWorth(man));
+    MarkFacts same = man;
+    same.same = true;
+    CHECK(markWorth(same) > markWorth(man) && markWorth(sniper) > markWorth(same));
+    MarkFacts runner = man;
+    runner.speed = 6.0f;
+    CHECK(markWorth(runner) < markWorth(man));
+
+    std::printf("bot_sniper: %d checks\n", checks);
+    return 0;
+}

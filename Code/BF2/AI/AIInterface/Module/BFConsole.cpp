@@ -249,6 +249,14 @@ void consoleAITemplateSetSecondary(bool value)       { getActiveAITemplate()->m_
 void consoleAITemplateAddType(InformationType type)
 {
     AITemplate* const aiTemplate = getActiveAITemplate();
+    if (type >= ITFirstRole)                // [CHOSEN, not recovered] docs/bot-snipers.md
+    {
+        aiTemplate->m_roles |= 1 << (type - ITFirstRole);
+        AITemplate::s_roles |= 1 << (type - ITFirstRole);
+        return;
+    }
+    if (type < 0)
+        autoControllerAiLog("ai: %s: aiTemplate.addType %s is unknown, ignored (capitals count)", aiTemplate->m_name.c_str(), unknownInformationType().c_str());
     if (type >= 0)
         aiTemplate->m_types |= 1 << type;
 }

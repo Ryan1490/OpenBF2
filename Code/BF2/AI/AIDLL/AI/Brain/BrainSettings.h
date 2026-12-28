@@ -131,6 +131,15 @@ namespace brain {
     X(Squad, door, 55, 20, 150)             /* metres from a defended place where they gather before they go */      \
     X(Squad, gather, 12, 0, 60)             /* seconds the first ones wait there for the others */                   \
     X(Squad, support, 25, 0, 120)           /* seconds one half shoots from there while the other goes */            \
+    X(Sniper, perSide, 3, 0, 32)            /* of a side of 32 men, in proportion below: as many take the kit and a nest; 0: none */ \
+    X(Sniper, nearest, 60, 20, 400)         /* metres from what his squad is after to his nest, at least */          \
+    X(Sniper, furthest, 200, 40, 600)       /* and at most */                                                        \
+    X(Sniper, shots, 4, 1, 50)              /* from one nest before he changes it */                                 \
+    X(Sniper, stays, 90, 10, 1800)          /* seconds there without anybody to shoot at */                          \
+    X(Sniper, close, 18, 0, 100)            /* metres: nearer than that he fights as any other, with his pistol */   \
+    X(Sniper, trap, 1, 0, 1)                /* 0: no claymore where one comes up to him */                           \
+    X(Sniper, rope, 1, 0, 1)                /* 0: no hook thrown up to a nest, no line down from it */               \
+    X(Sniper, scopeSees, 2.6f, 1, 6)        /* times as far he makes out a man through his scope */                  \
     X(Gear, active, 1, 0, 1)                /* 0: no mines, no traps, no glasses, whatever he carries */             \
     X(Rope, active, 1, 0, 1)                /* 0: they leave ropes and lines alone */                                 \
     X(Rope, throws, 1, 0, 1)                /* 0: they use those that hang, a player's above all, and throw none */   \
