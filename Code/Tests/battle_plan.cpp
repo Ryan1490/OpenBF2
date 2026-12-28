@@ -217,6 +217,25 @@ int main()
         for (std::size_t i = 0; i < kChain; ++i)
             CHECK(chain.adds(to(Arrow, 1, 1, -1)));
         CHECK(!chain.adds(to(Arrow, 1, 1, -1)));
+        chain.clear();                                      // they give up what they cannot reach, and the order is taken off them: on to the next
+        chain.begins(to(Arrow, 200, 100, -1));
+        chain.adds(to(Arrow, 400, 100, -1));
+        now.squads[2].at = at(20, 100);
+        CHECK(chain.look(now, 2) == 0);                     // it does not lie there yet
+        now.squads[2].told = true;
+        now.squads[2].to = at(210, 105);
+        now.time += 30.0;
+        CHECK(chain.look(now, 2) == 0);
+        now.squads[2].told = false;
+        begun = chain.look(now, 2);
+        CHECK(begun && begun->part.goal().x == 400.0f && chain.waiting().empty());
+        chain.adds(to(Arrow, 600, 100, -1));
+        now.squads[2].told = true;                          // the old one still lies there: that one says nothing
+        CHECK(chain.look(now, 2) == 0);
+        now.squads[2].to = at(400, 100);
+        CHECK(chain.look(now, 2) == 0);
+        now.squads[2].to = at(-300, 0);                     // somebody else has sent them elsewhere
+        CHECK(chain.look(now, 2) != 0);
     }
     std::printf(s_failed ? "%d failed\n" : "battle_plan: all well\n", s_failed);
     return s_failed ? 1 : 0;

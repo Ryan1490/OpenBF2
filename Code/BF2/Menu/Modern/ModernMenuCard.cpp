@@ -1822,10 +1822,10 @@ void Card::rings(const std::vector<CardRing>& rings)
             if (one.jam || one.foe || one.drone)
             {
                 // How it looks is the mod's to say, in the file of that asset: docs/command-assets.md, "How it looks". Else the pages have something for each.
-                const std::string who = one.foe ? "map.jammer.enemy" : one.jam ? "map.jammer.own" : "map.drone";
-                const std::string look = ring.look.empty() ? contents().word(who) : ring.look;
+                const std::string look = !ring.look.empty() ? ring.look : one.foe ? contents().word("map.jammer.enemy") : one.jam ? contents().word("map.jammer.own") : contents().word("map.drone");
                 one.look = look == "rings" || (one.drone && look == "beam" && ring.colour.empty()) ? std::string() : look;
-                one.tint = ring.colour.empty() ? contents().word(who + ".colour") : ring.colour;
+                one.tint = !ring.colour.empty() ? ring.colour
+                         : one.foe ? contents().word("map.jammer.enemy.colour") : one.jam ? contents().word("map.jammer.own.colour") : contents().word("map.drone.colour");
                 one.frames = ring.frames;
                 one.rate = ring.rate;
                 Traced_& before = m_jams[ring.tone + ring.key];

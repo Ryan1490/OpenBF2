@@ -93,11 +93,10 @@
 	<div id="cmdSight" data-if="cmdGunner"><div class="sightBox"></div><div class="sightAcross left"></div><div class="sightAcross right"></div><div class="sightDown top"></div><div class="sightDown bottom"></div></div>
 	<div id="cmdEyes" data-if="cmdLooks"><div class="cardTool" data-event-click="cmdEyes(-1)">‹</div><div class="cmdEyesTold">{{cmdEyesTold}}</div><div class="cardTool" data-event-click="cmdEyes(1)">›</div><div class="camSound" data-class-muted="camMuted" data-event-mousescroll="camWheel()"><div class="camMute" data-event-click="camMute()"><div class="camSpeaker"></div><div class="camCross" data-if="camMuted"></div></div><div class="camRail" data-event-mousedown="camLoud()" data-event-drag="camLoud()"><div class="camGroove"><div class="camLoud" data-style-width="camVolume"></div></div></div></div></div>
 	<div id="cmdFoot">
-		<div id="cmdTo" data-if="cmdCommands">{{cmdWho}}</div>
 		<div id="cmdOrders" data-if="cmdCommands">
 			<div class="cmdDeed" data-for="one : cmdOrders" data-class-armed="one.armed" data-class-off="one.off" data-event-click="cmdOrder(it_index)"><div class="cmdIcon" data-style-decorator="one.icon"></div><div>{{one.name}}</div><div class="cmdKey" data-if="one.key != ''">{{one.key}}</div></div>
 		</div>
-		<div id="cmdHint" data-class-armed="cmdArms" data-class-refused="cmdRefused">{{cmdHint}}</div>
+		<div id="cmdSay"><div id="cmdTo" data-if="cmdCommands &amp;&amp; cmdWho != ''">{{cmdWho}}</div><div id="cmdHint" data-class-armed="cmdArms" data-class-refused="cmdRefused">{{cmdHint}}</div></div>
 	</div>
 
 	<!-- what he can use, and what it hangs on -->

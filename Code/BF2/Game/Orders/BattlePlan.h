@@ -63,7 +63,7 @@ struct Field                                // what the server sees at this mome
     bool   signal = false;                  // he has given it since the last look
     int    team = 0;
     std::map<int, int> flags;               // whose each control point is
-    struct Squad { bool there = false; Point at; } squads[kSquads + 1];          // where its leader is
+    struct Squad { bool there = false; Point at; bool told = false; Point to; } squads[kSquads + 1];    // where its leader is; what the commander has told it lies at `to`
     std::vector<Point> spotted;             // enemies that his side knows of
 };
 
@@ -105,7 +105,7 @@ struct Next
 class Chain
 {
 public:
-    void begins(const Next& now) { m_now = now; m_on = true; m_ours = m_known = false; m_there = -1.0; }
+    void begins(const Next& now) { m_now = now; m_on = true; m_ours = m_known = m_lay = false; m_there = -1.0; }
     bool adds(const Next& next)
     {
         if (!m_on || m_next.size() >= kChain)
@@ -122,6 +122,7 @@ private:
     Next m_now;
     std::vector<Next> m_next;
     bool   m_on = false, m_known = false, m_ours = false;   // whose the flag was when it set out
+    bool   m_lay = false;                                   // the order has been seen with the squad: once it is gone from there, they are done with it, or have given up
     double m_there = -1.0;                                  // since when its leader is there
 };
 

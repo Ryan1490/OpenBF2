@@ -245,7 +245,11 @@ const Next* Chain::look(const Field& now, int squad)
         m_there = now.time;
     const double stays = m_now.part.tool == Position || m_now.part.tool == Watch ? 20.0 : 3.0;
     const bool taken = ours && !m_ours;             // whoever took it, and wherever its leader is by now
-    if (!taken && (m_there < 0.0 || now.time - m_there < stays || (attacks && !ours)))
+    const float east = his.to.x - goal.x, north = his.to.z - goal.z;
+    const bool lies = his.told && east * east + north * north < 60.0f * 60.0f;
+    const bool gone = m_lay && !lies;               // taken off them: a place that they cannot reach would keep all the others waiting
+    m_lay = m_lay || lies;
+    if (!taken && !gone && (m_there < 0.0 || now.time - m_there < stays || (attacks && !ours)))
         return 0;
     const Next next = m_next.front();
     m_next.erase(m_next.begin());

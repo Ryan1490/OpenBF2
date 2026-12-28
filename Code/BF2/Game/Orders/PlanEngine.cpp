@@ -257,6 +257,11 @@ Field fieldOf(int team, double now)
             field.flags[static_cast<int>(each.first)] = flag->getTeam();
     for (int squad = 1; squad <= kSquads; ++squad)
     {
+        command::SquadOrders lies;
+        command::desk()->ordersOf(team, squad, lies);
+        field.squads[squad].told = lies.byCommander;
+        field.squads[squad].to.x = lies.commanderPlace.x;
+        field.squads[squad].to.z = lies.commanderPlace.z;
         world::IPlayer* const leader = world::playerManager->getPlayerFromId(squads()->getSquadLeader(team, squad));
         world::IObject* const body = leader && leader->getIsAlive() && !leader->getIsManDown() ? leader->getVehicle() : 0;
         if (!body)

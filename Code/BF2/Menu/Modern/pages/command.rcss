@@ -117,7 +117,8 @@
 #cmdSheet { flex: 0 1 auto; overflow: hidden auto; }
 #cmdSheet .rec { margin-top: 0; }
 #cmdFoot { position: absolute; left: 378dp; right: 394dp; bottom: 36dp; height: 62dp; }
-#cmdTo { position: absolute; left: 0; top: 0; width: 210dp; font-size: 16dp; line-height: 38dp; font-weight: bold; white-space: nowrap; overflow: hidden; color: $strong; }
+#cmdSay { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 14dp; font-size: 13dp; line-height: 18dp; white-space: nowrap; }
+#cmdTo { flex: 0 1 auto; max-width: 45%; overflow: hidden; text-overflow: ellipsis; font-weight: bold; color: $strong; }
 #cmdOrders { position: absolute; left: 0; right: 0; top: 0; display: flex; justify-content: center; gap: 7dp; }
 .cmdDeed { display: flex; align-items: center; height: 38dp; padding: 0 16dp 0 12dp; box-sizing: border-box; border-radius: 10dp; border: 1dp $tint/26; background-color: $panel/dc; font-size: 15dp; line-height: 21dp; white-space: nowrap; color: $strong; cursor: pointer; }
 .cmdDeed .cmdIcon { width: 20dp; height: 20dp; margin: 0 9dp 0 0; }
@@ -129,7 +130,7 @@
 .cmdDeed.armed { color: $onAccent; border-color: $accent; background-color: $accent; }
 .cmdDeed.armed .cmdIcon { image-color: $onAccent; }
 .cmdDeed.off { opacity: 0.45; cursor: arrow; border-color: $tint/26; }
-#cmdHint { position: absolute; left: 0; right: 0; bottom: 0; font-size: 13dp; line-height: 18dp; text-align: center; color: $soft; }
+#cmdHint { flex: 1 1 0; overflow: hidden; text-overflow: ellipsis; text-align: center; color: $soft; }
 #cmdHint.armed { font-weight: bold; color: $accentLight; }
 #cmdHint.refused { font-weight: bold; color: $danger; }
 
@@ -233,7 +234,6 @@
 	#cmdSky { left: 342dp; }
 	#cmdZoom { right: 354dp; }
 	.commanding #spawnQuestion { left: 326dp; }
-	#cmdTo { width: 130dp; }
 	.cmdToolRail { width: 50dp; margin-left: 8dp; }
 }
 @media (max-aspect-ratio: 3/2) {
