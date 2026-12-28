@@ -39,6 +39,7 @@
 
 #include <cstddef>                            // offsetof - the retail layout checks below
 #include <cstring>                            // memset - the 4 KB ghost table
+#include <set>                                // [CHOSEN, not recovered] tellOfOther
 #include <string>                             // debugShowActiveGhosts' two locals
 
 namespace dice {
@@ -868,6 +869,17 @@ bool GhostManager::writeControlObjectState(io::BitStream* stream)
     return true;
 }
 
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A vehicle that is another one on the server ends no game". Once for each kind of them.
+static void tellOfOther(world::IObject* object, unsigned int here, unsigned int there)
+{
+    static std::set<std::string> s_told;
+    const std::string name = object && object->getTemplate() ? object->getTemplate()->getName() : std::string("an object");
+    if (!s_told.insert(name).second)
+        return;
+    std::fprintf(stderr, "Network: the state of %s has %u bits on the server, %u were read: the files of the mod are not the same ones there and here\n", name.c_str(), there, here);
+    std::fflush(stderr);
+}
+
 // Reads length-delimited control state, applying a baseline or delta and optional state sync.
 // Unknown objects skip the outer block; kit mismatches skip only the incompatible state-sync data.
 // Known objects must consume the declared length exactly. Client calls also replay prediction.
@@ -1061,9 +1073,12 @@ bool GhostManager::readControlObjectState(io::BitStream* stream)
                 (stream->m_readWriteSwitch == 1) ? stream->m_readBitPos : stream->m_bitPos;
             if (syncEnd - syncStart != syncBits)
             {
-                Debug(DEBUGTYPE_6, "Game/Common/GhostManager.cpp", 1363)
-                    << "state bits differs read:" << (syncEnd - syncStart)
-                    << " expected:" << syncBits;
+                // [CHOSEN, not recovered] docs/retail-fixes.md, "A vehicle that is another one on the server ends no game"; type 6 in retail.
+                tellOfOther(target, syncEnd - syncStart, syncBits);
+                io::BSPosition behind;
+                behind.m_readWriteSwitch = startMode;
+                behind.m_position        = syncStart + syncBits;
+                stream->setPosition(behind);
             }
         }
 
@@ -1092,12 +1107,8 @@ bool GhostManager::readControlObjectState(io::BitStream* stream)
         (stream->m_readWriteSwitch == 1) ? stream->m_readBitPos : stream->m_bitPos;
     const unsigned int bitsRead = endPos - startPos;
 
-    if (object && bitsRead != size)
-    {
-        Debug(DEBUGTYPE_6, "Game/Common/GhostManager.cpp", 1406)
-            << "Size differs bits read " << bitsRead << " indicated size " << size;
-        return false;                                    // unreachable past the abort, as shipped
-    }
+    if (object && bitsRead != size)                      // type 6 in retail, "Size differs bits read"
+        tellOfOther(object, bitsRead, size);             // [CHOSEN, not recovered] likewise
 
     // the cursor is forced to start + size either way - see the header note.
     io::BSPosition endMark;
@@ -1677,9 +1688,7 @@ bool GhostManager::processReceivedPacket(io::BitStream* stream)
             --count;
             if (!readData(*stream))
             {
-                // type 7 folds to 6 and aborts - the tail below is unreachable from here.
-                Debug(DEBUGTYPE_7, "Game/Common/GhostManager.cpp", 1658)
-                    << "Failed to receive ghostmanager";
+                // [CHOSEN, not recovered] likewise: the connection ends, and not the game with it. Type 7 in retail, "Failed to receive ghostmanager".
                 m_error = 2;
                 return false;
             }

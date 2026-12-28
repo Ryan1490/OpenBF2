@@ -300,6 +300,17 @@ Each entry is a heading that names the fix, followed by these fields:
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Geom/Rain/RainManager.h`
 
+### A vehicle that is another one on the server ends no game
+
+- **Retail:** The state of what a player steers comes with its length, and the client compares it with what it has read
+  (`GhostManager::readControlObjectState`, "Size differs bits read" and "state bits differs read"). When a file of the mod is another one on
+  the server, a vehicle with more health or one more wheel for example, the two are not the same. That is an error of type 6: the game
+  closes as soon as the player sits in that vehicle. So it does for a list of objects that breaks off, "Failed to receive ghostmanager".
+- **OpenBF2:** The client goes on behind the state, for which its length is there, and says once for each kind of vehicle on the error output
+  that the files are not the same. A list that breaks off ends the connection.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Game/Common/GhostManager.cpp`
+
 ### A reissued order nametag no longer writes into the callers' stack
 
 - **Retail:** `NametagManager::addTouchItem`, when the order's item already exists, calls
