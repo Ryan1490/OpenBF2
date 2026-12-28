@@ -4789,6 +4789,9 @@ add_executable(bf2_memory_diagnostics_check EXCLUDE_FROM_ALL Code/Tests/memory/m
 target_compile_features(bf2_memory_diagnostics_check PRIVATE cxx_std_14)
 target_compile_definitions(bf2_memory_diagnostics_check PRIVATE BF2_MEMORY_BUILD)
 target_link_libraries(bf2_memory_diagnostics_check PRIVATE bf2_memory_internal)
+if(MSVC)                                        # the runtime of the library that it checks, or it does not link
+    set_target_properties(bf2_memory_diagnostics_check PROPERTIES MSVC_RUNTIME_LIBRARY MultiThreadedDLL)
+endif()
 
 if(APPLE)
     # [TEMP] Null nametag, tick and dormant input contracts; no game lifecycle or devices.
