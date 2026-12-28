@@ -21,6 +21,8 @@
 #include "../Objects/IObjectTemplate.h"
 #include "../Objects/IPlayer.h"
 #include "../Objects/ISpawnPoint.h"
+#include "../Objects/PlayerControlObjectTemplate.h"
+#include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../Objects/Game/Soldier.h"
 #include "../../Animation/BoneAnimation/Skeleton.h"
 #include "../../Physics/HeightmapCluster.h"
@@ -515,11 +517,29 @@ bool clipped(int id, world::Soldier& soldier, const Point& stands, const Point& 
     return true;
 }
 
+// On a ladder or a rope, and with his own weapon in his hands in a seat where he is to be seen (the back of a boat or of a jeep), he is looked out of as on foot: what the game
+// calls the camera of such a place stands beside him, or in his hood. 0: he is on foot anyhow, or has a vehicle in his hands.
+world::IObject* onHisOwn(world::IPlayer& mate, world::IObject& place)
+{
+    const world::IObjectTemplate* const made = place.getTemplate();
+    const unsigned int kind = made ? made->getClassID() : 0;
+    bool alone = kind == world::CID_LadderContainerTemplate || kind == world::CID_GrapplingHookRopeContainerTemplate || kind == world::CID_ZiplineContainerTemplate;
+    if (kind == world::CID_PlayerControlObjectTemplate && world::getRootParent(&place) != &place)
+    {
+        world::IPlayerControlObject* const seat = static_cast<world::IPlayerControlObject*>(place.queryInterface(world::IID_IPlayerControlObject));
+        const std::vector<world::IObject*>* const guns = seat ? static_cast<const std::vector<world::IObject*>*>(seat->getWeapons()) : 0;
+        alone = guns && guns->empty()
+             && !const_cast<world::PlayerControlObjectTemplate*>(static_cast<const world::PlayerControlObjectTemplate*>(made))->getSeatAnimationSystem().empty();
+    }
+    world::IObject* const man = alone ? mate.getDefaultVehicle() : 0;
+    return man && man->getTemplate() && man->getTemplate()->getClassID() == world::CID_SoldierTemplate ? man : 0;
+}
+
 bool shoulderOf(int id, float step, View& view, Point& moved)
 {
     moved = Point{ 0.0f, 0.0f, 0.0f };
     world::IPlayer* const mate = id >= 0 && world::playerManager ? world::playerManager->getPlayerFromId(id) : 0;
-    if (mate && !mate->getIsAlive() && s.mate == id && (s.aims == id || s.clipOf == id || s.rider == id) && !s.helmet && !s.rides && (s.gone += step) < kMourns)
+    if (mate && !mate->getIsAlive() && s.mate == id && (s.aims == id || s.clipOf == id || s.clipOf == -2 - id || s.rider == id) && !s.helmet && !s.rides && (s.gone += step) < kMourns)
     {
         view = s.now;                       // he has just died: his place is looked at a little longer
         s.worn = true;
@@ -529,7 +549,8 @@ bool shoulderOf(int id, float step, View& view, Point& moved)
     s.gone = mate && mate->getIsAlive() ? 0.0f : s.gone;
     if (!mate || !mate->getIsAlive() || !self() || mate->getTeam() != self()->getTeam() || !mate->getVehicle() || !mate->getCamera())
         return false;
-    world::IObject* const body = mate->getVehicle();
+    world::IObject* const man = onHisOwn(*mate, *mate->getVehicle());
+    world::IObject* const body = man ? man : mate->getVehicle();
     // Where he looks to, not what he is shown: a bot's camera follows him from metres behind.
     world::IObject* const camera = static_cast<world::IObject*>(mate->getCamera()->queryInterface(world::IID_IObject));
     const View eyes = viewOf(camera ? camera->getAbsoluteTransformation() : mate->getCamera()->getTransformation(0.0f));
@@ -546,6 +567,24 @@ bool shoulderOf(int id, float step, View& view, Point& moved)
         if (!s.helmet && where != "behind" && clipped(id, *soldier, Point{ stands.x, stands.y, stands.z }, head, eyes, mate->getIsManDown(), step, view))
         {
             s.aims = -1;
+            return true;
+        }
+        if (!s.helmet && where != "behind")
+        {
+            // His bones are not to be had: where his shoulder would be.
+            if (s.clipOf != -2 - id && std::getenv("OPENBF2_MENU_TRACE"))
+                std::printf("SpawnCamera: no bones of player %d on a %s\n", id, mate->getVehicle()->getTemplate() ? mate->getVehicle()->getTemplate()->getName().c_str() : "?"),
+                    std::fflush(stdout);
+            const bool anew = s.clipOf != -2 - id;
+            s.clipOf = -2 - id;
+            s.aims = -1;
+            const float soft = anew ? 1.0f : 1.0f - std::exp(-16.0f * step);
+            s.yaw = nearer(s.yaw, eyes.yaw, soft);
+            s.pitch = anew ? eyes.pitch : s.pitch + (eyes.pitch - s.pitch) * soft;
+            const Point aside = mapviews::directionOf(s.yaw - 90.0f, 0.0f), ahead = mapviews::directionOf(s.yaw, 0.0f);
+            const float tall = mate->getIsManDown() ? 0.35f : seen.y - stands.y > 0.5f && seen.y - stands.y < 2.2f ? seen.y - stands.y - 0.2f : 1.4f;
+            view = View{ Point{ stands.x + 0.2f * aside.x + 0.14f * ahead.x, stands.y + tall, stands.z + 0.2f * aside.z + 0.14f * ahead.z }, s.yaw, s.pitch };
+            s.worn = s.clipped = true;
             return true;
         }
         if (!s.helmet)

@@ -11,8 +11,13 @@ are in the picture, never his back. A wall right before him pushes it back to hi
 - **When he falls it falls with him.** While he stands, how it lies against his chest (bone 13) is kept; from then on it goes with that bone, turns over with him and comes to rest 13 cm above what he lies on. Once he is
   dead that is seen for 2.2 seconds more; then comes the next man. When he is helped up it goes up with him.
 - `pageBuilder.setValue camera.mate helmet`: on his head, 7 cm to the right of the middle of his head, 3 cm above it, 22 cm before it, with a picture of 77 degrees. `behind`: he himself is seen, from over his shoulder.
-- In a vehicle the camera is on its roof over his seat, 32 cm above it and a little behind, looks where he looks and leans with the hull: with the turret of a tank, over the nose of an aircraft. How high the roof
-  is over his eyes is measured once, with lines against that hull alone (`spawnviews::roofOver`; the blades of a helicopter are no roof). Without a roof it is on his helmet.
+- **In a vehicle he is looked out of**: the picture is what he sees from his seat, with the turret of a tank or through the window of his cabin, and leans with the hull (`camera.mate.ride eyes`).
+  `pageBuilder.setValue camera.mate.ride roof` puts the camera on the roof over his seat, 32 cm above it and a little behind; in a helicopter the blades are in that picture. How high the roof is over his eyes is
+  measured once, with lines against that hull alone (`spawnviews::roofOver`). Without a roof it is on his helmet.
+- On a ladder, a rope or a zipline, and in a seat where he is to be seen and has his own weapon in his hands (the back of a boat or of a jeep), the camera is the one on his shoulder: what the game calls the camera
+  of such a place stands beside him, or in his hood (`onHisOwn`).
+- **It suffers with him.** From half of his life on (in a vehicle: of that one) rows jump and colours part in fits, the more often the worse it is with him, and more yet while he lies there. When he is killed the
+  picture goes to pieces, its glass is broken (`.camGlass` of `pages/home.rcss`), and there is noise until the next man comes (`wornNow` in `ModernMenuCommanding.cpp`). `camera.look` does not weaken it.
 
 ## What is heard
 
