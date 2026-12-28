@@ -54,7 +54,7 @@ def measured(data):
 
 
 def archives(folder, what):
-    return [p for p in glob.glob(folder + '/*.zip') + glob.glob(folder + '/Objects/*.zip') if re.search(what, os.path.basename(p), re.I)]
+    return [p for p in glob.glob(folder + '/*.zip') + glob.glob(folder + '/Objects/*.zip') + glob.glob(folder + '/OpenBF2/*.zip') if re.search(what, os.path.basename(p), re.I)]
 
 
 def short(name):
@@ -66,7 +66,7 @@ def short(name):
 def main():
     mod, out, others = sys.argv[1], sys.argv[2], sys.argv[3:]
     wanted = {}
-    for path in archives(mod, 'server|client'):
+    for path in [p for folder in [mod] + others for p in archives(folder, 'server|client')]:
         with zipfile.ZipFile(path) as z:
             for name in z.namelist():
                 if not name.lower().endswith(('.con', '.tweak')):
