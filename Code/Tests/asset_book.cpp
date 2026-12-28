@@ -603,6 +603,41 @@ void looks()
     check(bad.finish().size() == 7 && lookOf(bad.all()[AssetDrone], false).empty(), "what makes no sense changes nothing, and is said");
 }
 
+// docs/command-assets.md, "What a client takes": a server names pictures of the mod, and nothing else of the computer that plays, or of another one.
+void namedByAServer()
+{
+    AssetBook book = game();
+    AssetSheet sheet = book.all()[AssetDrone], back;
+    for (const char* const good : { "", "images/my_drone.png", "game:Ingame/Commander/uav.dds", "game:Menu/HUD/Texture/My Mod/uav (2).tga" })
+    {
+        sheet.icon = good;
+        check(readTold(tellOf(sheet), back) && back.icon == good, "a picture of the mod");
+    }
+    for (const char* const bad : { "C:/a.png", "game:C:/a.png", "game:D:\\a.png", "game:x:/a.png", "../../a.png", "game:Menu/../../../a.png", "a.png\" ) image( \"b.png" })
+    {
+        sheet.icon = bad;
+        check(readTold(tellOf(sheet), back) && back.icon.empty() && back.id == sheet.id, "no picture for what is not one of the mod, and the rest of it stays");
+    }
+
+    State state, heard;
+    ZoneState zone;
+    zone.id = 3;
+    zone.radius = 120;
+    zone.effect = "map";
+    for (const char* const good : { "", "snow,#b28cff,1,12", "dead,-,1,12", "-,#ff5048,1,12", "images/My_Drone.png,-,8,20", "fog,-,1,12" })
+    {
+        zone.look = good;
+        state.zones.assign(1, zone);
+        check(read(write(state), heard) && heard.zones.size() == 1 && heard.zones[0].look == good, "a look that is one, also a word of a server that knows more of them");
+    }
+    for (const char* const bad : { "game:x:/a.png,-,1,12", "C:/a.png,-,1,12", "../../a.png,-,1,12", "/a.png,-,1,12", "snow,red,1,12", "snow,#b28cff", "snow,#b28cff,1,12,5", "snow,#b28cff,x,12" })
+    {
+        zone.look = bad;
+        state.zones.assign(1, zone);
+        check(read(write(state), heard) && heard.zones.size() == 1 && heard.zones[0].look.empty() && heard.zones[0].radius == 120, "the circle is drawn as usual for what is none");
+    }
+}
+
 } // anonymous namespace
 
 int main(int count, char** words)
@@ -623,6 +658,7 @@ int main(int count, char** words)
     falling();
     flying();
     looks();
+    namedByAServer();
     std::printf(s_failed ? "asset book: %d check(s) failed\n" : "asset book: all checks passed\n", s_failed);
     return s_failed ? 1 : 0;
 }
