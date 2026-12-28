@@ -10,11 +10,24 @@ namespace world { class IObjectTemplate; }
 
 namespace effects {
 
-// What makes the objects of this effect: itself, or the one that openbf2.effects.replace puts in its place. 0: itself.
-world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect);
+// What makes the objects of this effect: itself, or the one that openbf2.effects.replace puts in its place. 0: itself. `meshes`: whether its models fly all the same.
+world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect, bool& meshes);
 std::string             script(const std::string& thing);           // the fx. lines of a template, for a file
+float                   scaleOf(const std::string& effect);         // fx.scale: 1 without it
 
 #if !DEDICATED
+// For as long as this one is there, the renderer makes its sources so large.
+class Large
+{
+public:
+    explicit Large(float scale);
+    ~Large();
+
+private:
+    Large(const Large&);
+    Large& operator=(const Large&);
+    const float m_before;
+};
 std::string load(const std::string& file);      // openbf2.effects.load; what became of it
 void        settle(float seconds);              // once a picture: the effects that others have asked for begin, and a file that was written since is read again
 void        levelGone();

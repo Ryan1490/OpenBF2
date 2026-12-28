@@ -45,6 +45,8 @@
 #include "MeshParticleMesh/MeshParticleMesh.h"          // G1: the mesh renderer draws through it
 #include "MeshParticleMesh/MeshParticleMeshTemplate.h"  // G1: g_meshParticleMeshEffectState
 #include "../../Game/Objects/Fx/IEffectController.h"
+#include "../../Game/Objects/Visual/LightSource.h"             // [CHOSEN, not recovered] ParticleLook.inl
+#include "../../Game/Objects/Visual/LightSourceTemplate.h"
 #include "../../Game/Objects/IObject.h"
 #include "../../Game/Objects/ObjectLayoutAccess.h"   // psmOwnerRootDisabled - typed (RW-266)
 #include "../../Scene/Object/WindManager.h"
@@ -67,12 +69,14 @@
 #include "../../RendMisc/IRenderer.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cstddef>
 #include <cmath>
 #include <cstdlib>
 #include <cstdio>
 #include <new>
 #include <string.h>
+#include <unordered_map>
 #include <list>
 #include <map>
 #include <set>
@@ -121,6 +125,7 @@ namespace geom {
 
 extern LightManager* g_LightManager;                 // ModuleGeom.cpp, dword_1024B914
 extern IBase* g_ParticleSystemManager;               // ModuleGeom.cpp, dword_1024B900
+bool particlePositionIsUnderwater(const Vec3& position);                     // below; ParticleLines.inl asks it, too
 
 // getClassList: sub_100518A0(821017, "dice.hfe.geom.ParticleSystemManager", factory). getSingletonList
 // { "ParticleSystemManager", &g_ParticleSystemManager, iid 820016, classId 821017, flags 2 }.
@@ -386,6 +391,8 @@ IParticleSystemInstance* psmCreateType3Instance(IParticleSystemTemplate* descrip
 IParticleSystemInstance* psmCreateType4Instance(IParticleSystemTemplate* descriptor);
 const char* psmRegisteredTemplateName(IParticleSystemTemplate* descriptor);
 void psmRuntimeError(unsigned int line, const char* message);
+static void psmTakeScale(const void* instance);
+static void psmDropScale(const void* instance);
 // PE 0x100D3DA0
 IParticleSystemInstance* RD9_THUNK psm_createInstance(void* self RD9_THUNK_EDX, IParticleSystemTemplate* systemTemplate)
 {
@@ -410,6 +417,7 @@ IParticleSystemInstance* RD9_THUNK psm_createInstance(void* self RD9_THUNK_EDX, 
         {
             psmInstance<unsigned char>(instance, 5) = 0;
             manager->m_instances.push_back(instance);
+            if (type == 0) psmTakeScale(instance);                                             // [CHOSEN, not recovered] ParticleLines.inl
         }
         return instance;
     }
@@ -1128,6 +1136,7 @@ ParticleSystemInstanceList* RD9_THUNK psm_getInstances(void* self RD9_THUNK_EDX)
 void RD9_THUNK psm_update(void* rawSelf RD9_THUNK_EDX, float dt)
 {
     ParticleSystemManager* const self = static_cast<ParticleSystemManager*>(rawSelf);
+    const PsmClock clock(g_psmTally.moving);                               // [CHOSEN, not recovered]
     dt *= particles::speed().load(std::memory_order_relaxed);              // [CHOSEN, not recovered] openbf2.effects.speed
     psmRemoveActive(self, false);
     psmDrainDestroy(self);
@@ -1232,6 +1241,7 @@ void RD9_THUNK psm_onPathDraw(void* rawSelf RD9_THUNK_EDX, bool firstPerson, boo
     ParticleSystemManager* const self = static_cast<ParticleSystemManager*>(rawSelf);
     if (!self->m_poolsInitialized)
         return;
+    const PsmClock clock(g_psmTally.drawing);                              // [CHOSEN, not recovered]
 
     // Retail manager +0x1E78/+0x1E7C, +0x8B14, +0x7C70/+0x7C74 and +0x851C/+0x8520: counters
     // inside the four embedded renderers.
@@ -1629,7 +1639,9 @@ void particleSystemManagerUnloadLevel(IParticleSystemManager* manager)
     g_psmLinesVersion = 0xFFFFFFFFu;
     psmForgetLooks();
     cardparticles::forgetAll();
-    ::memset(g_psmGroundKnown, 0, sizeof(g_psmGroundKnown));
+    g_psmScales.clear();
+    ::memset(g_psmGround, 0, sizeof(g_psmGround));
+    g_psmGrounds.clear();
 
     // The shipped body frees the active list's storage and zeroes its three words.
     ParticleSystemInstanceList().swap(self->m_instances);

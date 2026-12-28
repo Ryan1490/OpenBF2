@@ -52,6 +52,15 @@ static void psmPlaceAboutEye(const EffectLines& lines, float* particle)
     particle[20] = eye.z + (psmChance() - 0.5f) * lines.size;
 }
 
+static void psmPlaceOnGround(const EffectLines& lines, float* particle)
+{
+    if (lines.fromGround <= 0.0f)
+        return;
+    bool water = false;
+    particle[19] = psmFloor(Vec3{ particle[18], 0.0f, particle[20] }, water) + 0.1f;
+    particle[25] = (std::max)(particle[25], 0.0f);          // a barrel that points down does not send it into the ground
+}
+
 // One that was born at `time`, of the clock of its source (+0xE8), and has lived since.
 static bool psmBear(void* self, float time)
 {
@@ -80,7 +89,7 @@ static void psmBursts(const EffectLines& lines, void* self)
     const float last = psmInstanceA<float>(self, 0xEC), now = psmInstanceA<float>(self, 0xE8);
     for (int i = 0; i < lines.bursts; ++i)
         if (lines.burst[i].at >= last && lines.burst[i].at < now)
-            for (int k = 0; k < lines.burst[i].many && psmBear(self, lines.burst[i].at); ++k) {}
+            for (int k = 0, many = static_cast<int>(lines.burst[i].many * g_psmDriven.times[EffectLines::Count] + 0.5f); k < many && psmBear(self, lines.burst[i].at); ++k) {}
 }
 
 // How many a second fx.perMetre makes of the way in this update.

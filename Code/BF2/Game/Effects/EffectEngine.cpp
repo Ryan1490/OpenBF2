@@ -44,6 +44,13 @@ Store& store()
     return one;
 }
 
+std::string lower(std::string word)
+{
+    for (std::string::iterator c = word.begin(); c != word.end(); ++c)
+        if (*c >= 'A' && *c <= 'Z') *c = static_cast<char>(*c + 32);
+    return word;
+}
+
 unsigned kindOf(const world::IObjectTemplate* made)
 {
     return made && world::objectTemplateManager ? effects::kindOf(world::objectTemplateManager->getClassNameFromTemplateClassID(made->getClassID())) : 0u;
@@ -62,6 +69,7 @@ struct State
     long long          written = 0;
     std::map<std::string, std::map<std::string, std::string> > lines;       // what it said last: of each template, by its lines in small letters
     float              looked = 0.0f;           // seconds since it was looked at
+    float              scale = 1.0f;            // Large
 };
 State s;
 
@@ -79,6 +87,8 @@ public:
             ask.version = store().version() * 2u + (on ? 1u : 0u);
             ask.lines = on && ask.name ? store().lines(ask.name) : 0;
         }
+        else if (id == kEffectScaleEvent)
+            static_cast<EffectScaleAsk*>(data)->scale = s.scale;
         else if (id == kEffectChainEvent && s.asked.size() < 256)
         {
             const EffectChain& chain = *static_cast<const EffectChain*>(data);
@@ -100,13 +110,6 @@ std::string said(const std::string& line)
     std::string answer;
     io::mainConsole->executeLine(line + "\n", answer, false, false, false, false, true);
     return answer;
-}
-
-std::string lower(std::string word)
-{
-    for (std::string::iterator c = word.begin(); c != word.end(); ++c)
-        if (*c >= 'A' && *c <= 'Z') *c = static_cast<char>(*c + 32);
-    return word;
 }
 
 // Everything of it that a file adds to, so that reading the file again does not have it twice.
@@ -236,7 +239,7 @@ private:
     const std::string m_name;
 };
 
-// openbf2.effects.replace <old> <new>; openbf2.effects.load <file>; openbf2.effects.play <effect> [metres] [metres a second] [seconds until the next]; openbf2.effects.stop
+// openbf2.effects.replace <old> <new> [meshes]; openbf2.effects.load <file>; openbf2.effects.play <effect> [metres] [metres a second] [seconds until the next]; openbf2.effects.stop
 class Order : public ConsoleObjectBaseImpl
 {
 public:
@@ -268,7 +271,10 @@ public:
         if (m_what == Replace)
         {
             std::string complaint;
-            if (!store().replace(*m_args[0], *m_args[1], complaint))
+            const bool meshes = m_argCount > 2 && lower(*m_args[2]) == "meshes";
+            if (m_argCount > 2 && !meshes)
+                modlog::wrong("%s: openbf2.effects.replace %s %s %s: only the word meshes can stand there", modlog::where().c_str(), m_args[0]->c_str(), m_args[1]->c_str(), m_args[2]->c_str());
+            if (!store().replace(*m_args[0], *m_args[1], meshes, complaint))
                 modlog::wrong("%s: openbf2.effects.replace %s %s: %s", modlog::where().c_str(), m_args[0]->c_str(), m_args[1]->c_str(), complaint.c_str());
         }
 #if !DEDICATED
@@ -306,18 +312,27 @@ private:
 
 } // anonymous namespace
 
-world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect)
+world::IObjectTemplate* insteadOf(const world::IObjectTemplate& effect, bool& meshes)
 {
+    meshes = false;
     if (!functions::on(functions::EffectsLines) || !world::objectTemplateManager)
         return 0;
-    const std::string* const other = store().insteadOf(effect.getName());
+    const std::string* const other = store().insteadOf(effect.getName(), &meshes);
     world::IObjectTemplate* const made = other ? world::objectTemplateManager->getTemplate(*other) : 0;
-    return made && made != &effect && kindOf(made) == Bundle ? made : 0;
+    const bool stands = made && made != &effect && kindOf(made) == Bundle;
+    static std::set<std::string> told;
+    if (other && !stands && told.insert(lower(effect.getName())).second)
+        modlog::wrong("openbf2.effects.replace %s %s: there is no effect %s; the old one plays", effect.getName().c_str(), other->c_str(), other->c_str());
+    return stands ? made : 0;
 }
 
 std::string script(const std::string& thing) { return store().script(thing); }
+float       scaleOf(const std::string& effect) { return functions::on(functions::EffectsLines) ? store().scale(effect) : 1.0f; }
 
 #if !DEDICATED
+
+Large::Large(float scale) : m_before(s.scale) { s.scale = scale; }
+Large::~Large() { s.scale = m_before; }
 
 std::string load(const std::string& file)
 {
@@ -370,7 +385,7 @@ ConsoleObjectList& consoleObjects()
         for (const Line& one : lines())
             if (one.ours)
                 made.push_back(std::unique_ptr<ConsoleObject>(new Said(one.name)));
-        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Replace, "effects.replace", 2, 2)));
+        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Replace, "effects.replace", 2, 3)));
 #if !DEDICATED
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Load, "effects.load", 1, 10)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Play, "effects.play", 1, 4)));

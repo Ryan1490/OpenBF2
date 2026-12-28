@@ -25,16 +25,19 @@ public:
     unsigned           version() const { return m_version; }
     std::size_t        count() const { return m_said.size(); }
     std::string        script(const std::string& thing) const;      // its lines, as a file has them
+    float              scale(const std::string& effect) const;      // fx.scale
 
-    // openbf2.effects.replace <old> <new>. False: it would go round in a circle.
-    bool               replace(const std::string& old, const std::string& with, std::string& complaint);
-    const std::string* insteadOf(const std::string& effect) const;  // 0: itself
+    // openbf2.effects.replace <old> <new> [meshes]. False: it would go round in a circle. `meshes`: the parts of the old one that are models fly all the same.
+    bool               replace(const std::string& old, const std::string& with, bool meshes, std::string& complaint);
+    const std::string* insteadOf(const std::string& effect, bool* meshes = 0) const;    // 0: itself
 
 private:
     struct Said { EffectLines lines; std::list<std::string> names; std::vector<std::string> text; };
+    struct Other { std::string name; bool meshes; };
 
     std::map<std::string, Said>        m_said;
-    std::map<std::string, std::string> m_instead;
+    std::map<std::string, float>       m_scales;
+    std::map<std::string, Other>       m_instead;
     unsigned                           m_version = 1;
 };
 

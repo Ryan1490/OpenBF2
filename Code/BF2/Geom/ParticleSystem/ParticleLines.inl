@@ -16,10 +16,98 @@ static unsigned int g_psmLinesVersion = 0xFFFFFFFFu;
 static bool         g_psmAnyLines = false;
 static std::vector<EffectChain> g_psmChains;            // of this update
 
+// The ground under the source that made something last, of each template with fx.groundColor. A shell that falls on grass while the dust of another one still hangs over earth: that dust
+// goes over to the new colour in a second or two, and does not jump.
+struct PsmGround { float is[3], to[3]; unsigned int taken; bool known; };
+static PsmGround g_psmGround[0x800];
+static std::vector<unsigned int> g_psmGrounds;          // those that are known
+
+// ---- fx.when
+static unsigned int g_psmStates = 0u;                   // EffectLines::State of this picture, of the level
+static float g_psmRain = 0.0f, g_psmWet = 0.0f;         // 0 to 1
+
+static void psmLookAround()
+{
+    float rain = 0.0f, snow = 0.0f, wet = 0.0f;
+    const bool falls = weatherfx::fallsHere(rain, snow, wet);
+    g_psmRain = rain;
+    g_psmWet = (std::max)(rain, wet);
+    if (falls)
+        g_psmStates = (rain > 0.05f ? EffectLines::Rain : 0u) | (snow > 0.05f ? EffectLines::Snow : 0u) | (rain > 0.05f || snow > 0.05f || wet > 0.25f ? EffectLines::Wet : EffectLines::Dry);
+    else
+        g_psmStates = EffectLines::Dry;
+    const Vec3& sun = g_LightManager->getEffectSunColor();
+    g_psmStates |= 0.3f * sun.x + 0.59f * sun.y + 0.11f * sun.z < 0.25f ? EffectLines::Night : EffectLines::Day;
+}
+
+// The ground there, or the water over it.
+static float psmFloor(const Vec3& place, bool& water)
+{
+    world::IHeightmapCluster* const land = reinterpret_cast<world::IHeightmapCluster*>(reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_heightmapCluster);
+    const float ground = land ? static_cast<float>(land->getHeightInWorldCoords(place.x, place.z)) : -1.0e6f, level = *reinterpret_cast<const float*>(dx9rend::raShaderConstantsAt(0x1BC));
+    water = level > ground;
+    return water ? level : ground;
+}
+
+static bool psmHolds(const EffectLines& lines, const Vec3& source)
+{
+    bool water = false;
+    if (lines.fromGround > 0.0f)
+    {
+        const float high = source.y - psmFloor(source, water);
+        if (high > lines.fromGround || high < -1.0f)                // under a bridge or in a cellar there is no ground of that kind
+            return false;
+    }
+    else if (lines.whens > 0)
+        water = particlePositionIsUnderwater(source);
+    const unsigned int states = g_psmStates | (water ? EffectLines::Water : EffectLines::Air);
+    for (int i = 0; i < lines.whens; ++i)
+        if (!(lines.when[i] & states))
+            return false;
+    return true;
+}
+
+// ---- fx.drive: of the source whose particles are made just now
+struct PsmDriven { float times[5]; };                   // EffectLines::Driven
+static PsmDriven g_psmDriven = { { 1.0f, 1.0f, 1.0f, 1.0f, 1.0f } };
+
+static void psmDrive(const EffectLines* lines, void* self)
+{
+    for (float& one : g_psmDriven.times) one = 1.0f;
+    for (int i = 0; lines && i < lines->drives; ++i)
+    {
+        const EffectLines::Drive& drive = lines->drive[i];
+        const Vec3& at = psmInstanceA<Vec3>(self, 0xB4);
+        float is = 0.0f;
+        if (drive.by == EffectLines::BySpeed)
+        {
+            const Vec3& from = psmInstanceA<Vec3>(self, 0xC0);
+            const float x = at.x - from.x, y = at.y - from.y, z = at.z - from.z;
+            is = g_psmSight.step > 0.0f ? std::sqrt(x * x + y * y + z * z) / g_psmSight.step : 0.0f;
+        }
+        else if (drive.by == EffectLines::ByHeight)
+        {
+            bool water = false;
+            is = at.y - psmFloor(at, water);
+        }
+        else if (drive.by == EffectLines::ByWind)
+        {
+            ParticleSystemManager* const manager = reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager);
+            const Vec3 wind = manager->m_windEnabled && manager->m_windManager ? reinterpret_cast<world::WindManager*>(manager->m_windManager)->getWind(at) : Vec3{ 0.0f, 0.0f, 0.0f };
+            is = std::sqrt(wind.x * wind.x + wind.y * wind.y + wind.z * wind.z);
+        }
+        else
+            is = drive.by == EffectLines::ByRain ? g_psmRain : g_psmWet;
+        const float share = (std::min)((std::max)((is - drive.from) / (drive.to - drive.from), 0.0f), 1.0f);
+        g_psmDriven.times[drive.what] *= drive.least + (drive.most - drive.least) * share;
+    }
+}
+
 // True when the mod says something else than before.
 static bool psmLinesBegin(float dt)
 {
     bool changed = false;
+    psmLookAround();
     EffectLinesAsk ask;
     ask.version = g_psmLinesVersion;
     ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kEffectLinesEvent, &ask, 0.0f);
@@ -31,6 +119,9 @@ static bool psmLinesBegin(float dt)
         for (PsmLinesOf& one : g_psmLines) one.asked = false;
         cardparticles::forget();
     }
+    const float share = (std::min)(dt * 1.5f, 1.0f);
+    for (const unsigned int id : g_psmGrounds)
+        for (int k = 0; k < 3; ++k) g_psmGround[id].is[k] += (g_psmGround[id].to[k] - g_psmGround[id].is[k]) * share;
     for (PsmLinesOf& one : g_psmLines)
         if (g_psmAnyLines && one.asked && one.lines)
             for (int i = 0; i < one.lines->chains; ++i)
@@ -118,24 +209,29 @@ static void psmHotColour(float degrees, float* colour)
     for (int i = 0; i < 3; ++i) colour[i] = (std::min)((std::max)(colour[i], 0.0f), 1.0f) * bright;
 }
 
-static float g_psmGround[0x800][3];                      // under the source that made something last, of each template with fx.groundColor
-static bool  g_psmGroundKnown[0x800];
-
 static void psmTakeGround(const EffectLines& lines, void* self)
 {
     if (lines.groundColour <= 0.0f)
         return;
-    const unsigned int id = psmDescriptor0<unsigned short>(psmInstanceA<void*>(self, 0x2C), 4) & 0x7FFu;
+    void* const descriptor = psmInstanceA<void*>(self, 0x2C);
+    const unsigned int id = psmDescriptor0<unsigned short>(descriptor, 4) & 0x7FFu;
     const Vec3& source = psmInstanceA<Vec3>(self, 0xB4);
-    if (groundcolour::at(source.x, source.z, g_psmGround[id])) g_psmGroundKnown[id] = true;
+    PsmGround& ground = g_psmGround[id];
+    if (!groundcolour::at(source.x, source.z, ground.to))
+        return;
+    if (!ground.known || psmSightNow() - ground.taken > 1000.0f * psmLongestLife(reinterpret_cast<IParticleSystemTemplate*>(descriptor)))
+        ::memcpy(ground.is, ground.to, sizeof(ground.is));          // nothing of it is left in the air
+    if (!ground.known) g_psmGrounds.push_back(id);
+    ground.known = true;
+    ground.taken = psmSightNow();
 }
 
 static void psmGroundOn(const EffectLines& lines, unsigned int id, float* colour)
 {
-    if (lines.groundColour <= 0.0f || !g_psmGroundKnown[id & 0x7FFu])
+    if (lines.groundColour <= 0.0f || !g_psmGround[id & 0x7FFu].known)
         return;
     const float bright = 2.0f * (0.299f * colour[0] + 0.587f * colour[1] + 0.114f * colour[2]);
-    for (int k = 0; k < 3; ++k) colour[k] += (g_psmGround[id & 0x7FFu][k] * bright - colour[k]) * lines.groundColour;
+    for (int k = 0; k < 3; ++k) colour[k] += (g_psmGround[id & 0x7FFu].is[k] * bright - colour[k]) * lines.groundColour;
 }
 
 static void psmLook(float* parameters, void* descriptor)
@@ -162,13 +258,44 @@ static void psmLook(float* parameters, void* descriptor)
     psmGroundOn(*lines, id, parameters + 12);
 }
 
-// What its curves add to the size of a picture and leave of what it covers. `most`: particleMaxSize.
-static bool psmLookOf(unsigned int id, float t, float& larger, float& covers)
+// ---- fx.scale. A source has that of the effect it belongs to; its sprites carry it on, in 4096ths, where the game has nothing (+0x92). 0: as large as they are.
+static std::unordered_map<const void*, float> g_psmScales;
+
+static void psmTakeScale(const void* instance)
 {
+    EffectScaleAsk ask;
+    ::dice::hfe::eventManager->postEvent(static_cast<EventCategory>(11), kEffectScaleEvent, &ask, 0.0f);
+    if (ask.scale != 1.0f && ask.scale > 0.0f) g_psmScales[instance] = (std::min)(ask.scale, 15.0f);
+    else if (!g_psmScales.empty()) g_psmScales.erase(instance);
+}
+
+static void psmDropScale(const void* instance)
+{
+    if (!g_psmScales.empty()) g_psmScales.erase(instance);
+}
+
+static float psmScaleOf(const void* instance)
+{
+    const std::unordered_map<const void*, float>::const_iterator one = g_psmScales.empty() ? g_psmScales.end() : g_psmScales.find(instance);
+    return one == g_psmScales.end() ? 1.0f : one->second;
+}
+
+// Whether something is to be added to its size, and taken from what it covers: by curves and by fx.scale.
+static bool psmLookOf(const unsigned char* particle, float t, float& larger, float& covers)
+{
+    const unsigned int id = *reinterpret_cast<const unsigned short*>(particle + 4), scale = *reinterpret_cast<const unsigned short*>(particle + 0x92);
     const EffectLines* const lines = g_psmAnyLines ? psmLinesById(id) : 0;
-    if (!lines || (lines->sizePoints == 0 && lines->opacityPoints == 0))
-        return false;
-    larger = lines->sizePoints > 0 ? effectCurve(lines->sizeCurve, lines->sizePoints, t) * static_cast<IParticleSpriteSystemTemplate*>(psmLookupParticleTemplate(static_cast<unsigned short>(id)))->getParticleMaxSize() : 0.0f;
+    const bool curves = lines && (lines->sizePoints > 0 || lines->opacityPoints > 0);
+    if (scale)
+    {
+        const float* const look = &psmDescriptor0<float>(psmLookupParticleTemplate(static_cast<unsigned short>(id)), 0x13C);
+        const float share = lines && lines->sizePoints > 0 ? effectCurve(lines->sizeCurve, lines->sizePoints, t)
+                                                           : (std::min)(((look[24] * t + look[25]) * t + look[26]) * t + look[27], 1.0f);
+        larger = (static_cast<float>(scale) * (1.0f / 4096.0f) - 1.0f) * (share * look[3] + *reinterpret_cast<const float*>(particle + 0x28));
+    }
+    if (!curves)
+        return scale != 0;
+    larger += lines->sizePoints > 0 ? effectCurve(lines->sizeCurve, lines->sizePoints, t) * static_cast<IParticleSpriteSystemTemplate*>(psmLookupParticleTemplate(static_cast<unsigned short>(id)))->getParticleMaxSize() : 0.0f;
     covers = lines->opacityPoints > 0 ? effectCurve(lines->opacityCurve, lines->opacityPoints, t) : 1.0f;
     return true;
 }
@@ -218,6 +345,7 @@ static void psmPull(const EffectLines& lines, void* self, float dt)
 
 static void psmShape(const EffectLines& lines, void* descriptor, float* place, float* direction);       // ParticleLinesBirth.inl
 static void psmPlaceAboutEye(const EffectLines& lines, float* particle);
+static void psmPlaceOnGround(const EffectLines& lines, float* particle);
 static void psmBursts(const EffectLines& lines, void* self);
 static double psmWayFrequency(const EffectLines& lines, void* self);
 static bool psmForCard(const EffectLines& lines, void* descriptor);                                     // ParticleCard.inl

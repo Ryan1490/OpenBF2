@@ -150,6 +150,7 @@ void psmDrainDestroy(ParticleSystemManager* self)
             {
                 self->m_instances[i] = self->m_instances.back();
                 self->m_instances.pop_back();
+                if (instance) psmDropScale(instance);                          // [CHOSEN, not recovered] ParticleLines.inl
                 if (instance) instance->destroy();
                 break;
             }

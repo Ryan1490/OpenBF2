@@ -5,7 +5,7 @@ import html, os, re, sys, zipfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 BOOK = os.path.join(HERE, '..', 'Code', 'BF2', 'Game', 'Functions', 'FunctionBook.h')
 GROUPS = {'pages': ('Pages', 'Pages'), 'hud': ('Pendant la partie', 'During the match'), 'spawn': ('Apparition', 'The spawn'), 'combat': ('Combat', 'Combat'), 'kits': ('Kits', 'Kits'),
-          'squads': ('Escouades', 'Squads'), 'command': ('Commandant', 'The commander'), 'feel': ('Sensations', 'What is felt'), 'vision': ('Visions', 'Visions'), 'image': ('Image', 'The picture'),
+          'squads': ('Escouades', 'Squads'), 'command': ('Commandant', 'The commander'), 'feel': ('Sensations', 'What is felt'), 'vision': ('Visions', 'Visions'), 'image': ('Image', 'The picture'), 'effects': ('Effets', 'Effects'),
           'audio': ('Son', 'Sound'), 'animation': ('Animations', 'Animations')}
 FRENCH = {
     'pages.menu': 'Notre menu principal, options, chargement, pause et fin de manche, à la place de ceux du mod',
@@ -60,6 +60,7 @@ FRENCH = {
     'command.postsNeedFlag': "Une installation près d'un drapeau perdu ne sert plus à personne",
     'image.presets': "Ce qu'OpenBF2 ajoute à l'image se règle selon l'ordinateur, tant que le joueur n'a rien choisi",
     'image.grass': 'L\'herbe des cartes pousse au hasard et non en rangées',
+    'effects.lines': "Les lignes `ObjectTemplate.fx...` des effets comptent, et un effet peut en remplacer un autre partout : `openbf2.effects.replace`",
 }
 
 

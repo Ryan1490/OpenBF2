@@ -45,6 +45,13 @@ public:
     void addParticleSystemInstance(geom::IParticleSystemInstance*, unsigned char viewMask);
     void removeParticleSystemInstance(geom::IParticleSystemInstance*);
     void removeInstances();
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/effects.md: it was made in the place of that one. It has the sounds of it, when it has none of its own, and whatever in it is nothing to look at: a fire
+    // still burns who stands in it. `meshes`: the parts of it that are models, too.
+    void standFor(const EffectBundleTemplate* old, bool meshes);
+    void keepOfOld();
+    void scaleLamps(float scale);                   // [CHOSEN, not recovered] docs/effects.md, fx.scale
+#endif
     void startEffects();
     void stopEffects();
     bool getIsFirstPerson(bool* fovOverride);
@@ -81,6 +88,10 @@ protected:
     float m_soundIntensity;
     bool m_fovOverride;
     bool m_firstPerson;
+#if !DEDICATED
+    const EffectBundleTemplate* m_old = 0;          // [CHOSEN, not recovered] standFor
+    bool m_oldMeshes = false;
+#endif
 };
 } } }
 #endif

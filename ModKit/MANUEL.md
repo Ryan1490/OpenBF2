@@ -135,6 +135,32 @@ Le joueur choisit son rendu dans les options ; votre mod n'a rien à faire, ses 
 - **Deux lignes** pour le `Settings\Usersettings.con` de votre mod : `SettingsManager.boolSet GSReversedDepth 0` revient à la profondeur de Direct3D 9, si un de vos shaders s'affiche mal ; `SettingsManager.boolSet GSShadersAtMenu 0` ne prépare pas les shaders pendant que le joueur est au menu.
 - Écrire un shader, ou comprendre pourquoi l'un d'eux s'affiche autrement : `docs/direct3d-12.md`.
 
+## Effets
+
+Fumée, feu, étincelles et poussière acceptent de nouvelles lignes, sur les mêmes gabarits qu'en 2005 : `ObjectTemplate.fx...` sur un `SpriteParticleSystem`. `openbf2.effects.lines 1` les allume. Le jeu d'origine dit qu'il ne les connaît pas et continue : un seul jeu de fichiers sert aux deux.
+
+| Ligne | Ce que cela donne |
+|---|---|
+| `fx.burst 0 45` | 45 d'un coup au début de l'effet. Plusieurs lignes, plusieurs salves ; avec `emitFrequency 0`, rien d'autre ne naît |
+| `fx.shape cone 38 0.9` | D'où elles partent : `cone`, `ring` (anneau), `disc`, `line`, ou `camera`, autour de l'œil du joueur |
+| `fx.perMetre 1.5` | Tant par mètre parcouru : plus de trous derrière ce qui va vite |
+| `fx.fromGround 4` | Elles naissent au sol sous la source, jusqu'à 4 m de haut : la poussière que soulève un canon, le souffle d'un rotor |
+| `fx.turbulence 8 1.5`, `fx.vortex 0.8 2`, `fx.hugGround 0.9` | Des remous ; en tournant ; au ras du sol |
+| `fx.curve size 0/0.2 0.3/1 1/0` | Une courbe jusqu'à neuf points, `size` ou `opacity`, à la place des quatre nombres d'un graphe |
+| `fx.groundColor 0.7` | La poussière prend la couleur du sol où elle se lève : un seul effet pour toutes les cartes |
+| `fx.temperature 2700 1100` | La couleur et l'éclat d'un corps chaud, en degrés |
+| `fx.when dry` | Rien ne naît hors de ce moment : `dry` (sec), `wet` (sol mouillé), `rain` (pluie), `snow` (neige), `day`, `night`, `water` (sous l'eau), `air` |
+| `fx.drive count speed 2 15 0 1` | La quantité suit la vitesse : rien à 2 m/s, tout à partir de 15. Aussi `size`, `opacity`, `speed`, `life`, selon `height`, `wind`, `rain`, `wet` |
+| `fx.on hit e_poussiere 0.3` | Là où l'une retombe, un autre effet commence. Aussi `birth` (naissance) et `death` (fin) |
+
+**En DirectX 12**, la carte graphique en fait plus, et les autres rendus ignorent ces lignes : `fx.decor 1` et `fx.count 20` font des mottes et des étincelles par milliers, `fx.solid`, `fx.rest` et `fx.stretch` disent comment elles sont ; `fx.lit`, `fx.reliefMap`, `fx.motionMap` et `fx.softEdge` donnent à la fumée de la lumière et de l'ombre, du mouvement et des bords doux. Ce qui cache quelqu'un le cache pareil dans tous les rendus : `fx.decor` n'est pas pour une fumée qui couvre.
+
+- **Un effet à la place d'un autre, partout** : `openbf2.effects.replace e_ancien e_nouveau` dans `openbf2.con`. Aucune arme ni aucun véhicule à modifier, et le son de l'ancien reste. Avec `meshes` à la fin, ses débris restent aussi.
+- **Pour en faire un** : dans une partie sur votre ordinateur, à la console, `openbf2.effects.load "D:/mes effets/obus.con"`, puis `openbf2.effects.play e_mon_obus 25 0 8` le joue à 25 mètres devant vous toutes les 8 secondes. Enregistrez le fichier : le suivant est comme il le dit. `openbf2.effects.speed 0.1` est un ralenti.
+- Ce qui est mal écrit est dans `OpenBF2.log`, avec le fichier et la ligne.
+
+Tout le détail : `docs/effects.md` du dépôt.
+
 ## Les menus
 
 Nos pages remplacent les menus du mod si `openbf2.con` le dit. Tout se change dans `Menu\Pages\*.con` (dans `OpenBF2\Menu_server.zip`, le fichier `Pages\Mod.con` a des exemples) :

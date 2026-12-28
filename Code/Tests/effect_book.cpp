@@ -4,6 +4,7 @@
 #include "../BF2/Game/Effects/EffectBook.h"
 #include "../BF2/Game/Effects/EffectStore.h"
 
+#include <cmath>
 #include <cstdio>
 #include <fstream>
 #include <map>
@@ -63,13 +64,25 @@ void stores()
     const unsigned before = store.version();
     store.forget("em_a");
     check(store.lines("em_a") == 0 && store.version() != before && store.version() != first, "forgotten");
+    check(store.say("em_a", Sprite, "fx.when", words("dry"), complaint) && store.say("em_a", Sprite, "fx.when", words("day night"), complaint) && store.lines("em_a")->whens == 2
+          && store.lines("em_a")->when[0] == EffectLines::Dry && store.lines("em_a")->when[1] == (EffectLines::Day | EffectLines::Night), "one state, or one of two");
+    check(!store.say("em_a", Sprite, "fx.when", words("sunny"), complaint) && !store.say("em_a", Sprite, "fx.when", words(""), complaint), "no such state");
     store.forget("em_a");
+    check(store.say("em_a", Sprite, "fx.drive", words("count speed 2 15 0 1"), complaint) && store.lines("em_a")->drives == 1 && store.lines("em_a")->drive[0].what == EffectLines::Count
+          && store.lines("em_a")->drive[0].by == EffectLines::BySpeed && store.lines("em_a")->drive[0].to == 15.0f, "driven");
+    check(!store.say("em_a", Sprite, "fx.drive", words("count speed 15 2 0 1"), complaint) && !store.say("em_a", Sprite, "fx.drive", words("colour speed 2 15 0 1"), complaint), "backwards, or nothing of the kind");
+    store.forget("em_a");
+    check(store.scale("e_a") == 1.0f && store.say("e_a", Bundle, "fx.scale", words("0.35"), complaint) && std::fabs(store.scale("E_A") - 0.35f) < 1e-6f && !store.say("em_a", Sprite, "fx.scale", words("2"), complaint), "smaller");
+    store.forget("e_a");
+    check(store.scale("e_a") == 1.0f, "as it was");
     check(store.say("em_a", Sprite, "fx.burst", words("0 300"), complaint) && store.lines("em_a")->bursts == 1, "read once more, once");
 
-    check(store.replace("e_old", "e_new", complaint) && store.insteadOf("E_OLD") && *store.insteadOf("e_old") == "e_new" && !store.insteadOf("e_new"), "replaced");
-    check(store.replace("e_new", "e_newer", complaint) && *store.insteadOf("e_old") == "e_newer", "and again");
-    check(!store.replace("e_newer", "e_old", complaint), "round in a circle");
-    check(store.replace("e_old", "e_old", complaint) && !store.insteadOf("e_old"), "itself again");
+    check(store.replace("e_old", "e_new", true, complaint) && store.insteadOf("E_OLD") && *store.insteadOf("e_old") == "e_new" && !store.insteadOf("e_new"), "replaced");
+    bool meshes = false;
+    check(store.insteadOf("e_old", &meshes) && meshes && !store.insteadOf("e_new", &meshes) && !meshes, "its models stay");
+    check(store.replace("e_new", "e_newer", false, complaint) && *store.insteadOf("e_old") == "e_newer", "and again");
+    check(!store.replace("e_newer", "e_old", false, complaint), "round in a circle");
+    check(store.replace("e_old", "e_old", false, complaint) && !store.insteadOf("e_old"), "itself again");
 }
 
 } // anonymous namespace

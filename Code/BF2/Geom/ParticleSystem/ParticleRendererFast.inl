@@ -69,7 +69,7 @@ static void psmWriteParticleVerticesFast(unsigned char* renderer, unsigned char*
     }
     const __m128 first = _mm_loadu_ps(&psmDrawField<float>(particle, 0x18));
     float larger = 0.0f, covers = 1.0f;
-    psmLookOf(psmDrawField<unsigned short>(particle, 4), psmDrawField<float>(particle, 0x24), larger, covers);
+    psmLookOf(particle, psmDrawField<float>(particle, 0x24), larger, covers);
     const __m128 second = _mm_mul_ps(_mm_add_ps(_mm_move_ss(_mm_loadu_ps(&psmDrawField<float>(particle, 0x24)), _mm_set_ss(index)), _mm_set_ps(0.0f, 0.0f, larger, 0.0f)),
                                      _mm_set_ps(1.0f, clear * covers, 1.0f, 1.0f));
     const float left = -1.0f - psmDrawField<float>(particle, 0x34), right = 1.0f - psmDrawField<float>(particle, 0x34);
@@ -127,7 +127,7 @@ static PsmGridBox psmParticleBox(unsigned char* renderer, unsigned char* particl
     float part = ((graph[0] * t + graph[1]) * t + graph[2]) * t + graph[3];
     if (!(part < 1.0f)) part = 1.0f;
     float larger = 0.0f, covers = 1.0f;
-    psmLookOf(psmDrawField<unsigned short>(particle, 4), t, larger, covers);
+    psmLookOf(particle, t, larger, covers);
     const float size = std::fabs(part * parameters[3] + psmDrawField<float>(particle, 0x28) + larger) * 1.001f;
     const float halfX = size * (1.0f + std::fabs(psmDrawField<float>(particle, 0x34)));
     const float halfY = size * (1.0f + std::fabs(psmDrawField<float>(particle, 0x38)));

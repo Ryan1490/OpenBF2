@@ -237,7 +237,7 @@ static void psmWriteParticleVertices(unsigned char* renderer, unsigned char* par
     const Vec3& place = *reinterpret_cast<const Vec3*>(particle + 0x18);
     const float clear = additive ? weatherfx::throughMist(place) : weatherfx::smokeThroughMist(place);  // [CHOSEN, not recovered]
     float larger = 0.0f, covers = 1.0f;                                                                    // [CHOSEN, not recovered] docs/effects.md
-    psmLookOf(id, psmDrawField<float>(particle, 0x24), larger, covers);
+    psmLookOf(particle, psmDrawField<float>(particle, 0x24), larger, covers);
     const int corners[6][2] = { {-1,1}, {1,1}, {-1,-1}, {-1,-1}, {1,1}, {1,-1} };
     for (unsigned int i = 0; i < 6; ++i)
     {

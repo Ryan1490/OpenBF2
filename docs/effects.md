@@ -36,6 +36,8 @@ ObjectTemplate.fx.on hit e_dust_small 0.3 10
 | `fx.shape line <length>` | | On a line across it |
 | `fx.shape camera <wide> [high]` | | In a box around the eye: ash, dust in the air |
 
+| `fx.fromGround <metres>` | 0 | On the ground or the water under the source, and only while it is no higher than that: the dust that the blast of a gun raises, the wash of a rotor |
+
 **How they move**
 
 | Line | Default | Meaning |
@@ -54,6 +56,13 @@ ObjectTemplate.fx.on hit e_dust_small 0.3 10
 | `fx.temperature <from> <to>` | | Degrees above absolute zero: the colour and the light of something so hot, in place of `color1` and `color2`. A spark goes from 2700 to 1100 |
 
 **What follows**
+
+`fx.when <dry, wet, rain, snow, day, night, water, air> ...`: only while one of these is so, something is born. With more lines each of them has to be so. `fx.when dry` keeps dust down when it
+rains and as long as the ground is wet after it; `fx.when water` is for bubbles, `fx.when rain` for steam on a hot wreck. With `fx.fromGround` `water` and `air` say what lies under the source: spray over a lake and dust over a field.
+
+`fx.drive <count, size, opacity, speed, life> <speed, height, wind, rain, wet> <from> <to> <least> <most>`: times `least` when the second one is `from` or less, times `most` when it is `to` or more, and
+in between in between. `fx.drive count speed 2 15 0 1` raises no dust behind a car that stands and all of it from 15 m/s on; `fx.drive opacity height 3 25 1 0` is the wash of a rotor that goes with its
+height. The speed is that of the source in m/s, the height its own over the ground or the water in metres, rain and wet go from 0 to 1. Six lines on a template.
 
 `fx.on <birth, hit, death> <effect> [chance] [many]`: another `EffectBundle` begins where one is born, touches the ground or is gone; `many` a second at the most (12). Six lines on a template. A
 clod that lands raises its own dust.
@@ -84,16 +93,28 @@ fewer. There is room for 262,144 of them, 32,768 of one template. Without Direct
 |---|---|---|
 | `fx.lit <0 to 1>` | 0 | How much of the light of the level it takes, at least; `lightAffectionFactor` counts as well |
 | `fx.reliefMap <a> <b>` | | Two textures that say how much light comes through to the eye. `a`: from the right, the left, above, and what it covers; `b`: from below, from the eye, from behind |
+| `fx.glow <strength>` | 0 | Flames within the smoke: how brightly they shine that the fourth channel of `b` holds |
 | `fx.motionMap <texture> [far]` | 0.05 | How the smoke moves from one picture of its sheet to the next: red across, green down, a half is standing still; `far`: the most of it, of the width of a picture |
 | `fx.softEdge <metres>` | 0 | It thins out where it comes so near to something. No more than 0.3 without `fx.decor` |
 
+Smoke with one of these lines also takes the light of the lamps, flashes and fires near by, the eight that count most: a `LightSource` in the same effect lights its smoke from within.
+
 The sheets of `reliefMap` and `motionMap` have as many columns and rows as that of `textureName`. Their pictures are seen whole; of that of `textureName` the game shows the middle, seven tenths of its
-width, so that a turned one has no corners. `tools/effects/simulate.py` and `sheet.py` make all four with Blender.
+width, so that a turned one has no corners. `tools/effects/simulate.py` and `sheet.py` make all four with Blender: a burst of earth, a puff, a fire that goes round and round, a ball of
+burning fuel.
 
 ## One effect for another
 
-`openbf2.effects.replace <old> <new>` in `openbf2.con`: wherever the mod asks for `<old>`, on weapons, vehicles, in levels, `<new>` begins. One line changes every shell of a mod, and taking it away
-brings the old one back.
+`ObjectTemplate.fx.scale <times>` on an `EffectBundle` that has the other one in it makes a smaller or a larger one of it: `addTemplate e_shell` and `fx.scale 0.35` is a grenade. Its places and
+sprites are so many times as large, and what flies is faster and lasts longer by the root of that: small ones are short and dry, large ones slow. Models, trails and what the graphics card makes keep
+their size.
+
+`openbf2.effects.replace <old> <new> [meshes]` in `openbf2.con`: wherever the mod asks for `<old>`, on weapons, vehicles, in levels, `<new>` begins. One line changes every shell of a mod, and
+taking it away brings the old one back.
+
+Only what one sees is replaced. The sounds of the old one stay, `S_<old>_Start` unless the new one has its own, and the effects in it that are nothing but sounds; so does what does something in the
+game, such as the part of a fire that burns whoever stands in it. With `meshes` at the end the parts of the old one that are models (`MeshParticleSystem`) fly as well: a tank that blows up
+throws its own plates and wheels out of a new fire.
 
 ## While you make one
 

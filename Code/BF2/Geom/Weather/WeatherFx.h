@@ -55,6 +55,9 @@ bool drawable();
 // tells its server while there is none yet.
 bool tellIfSeen();
 
+// What falls around the camera and how wet the ground is there, 0 to 1; false: this map has the weather it was made with.
+bool fallsHere(float& rain, float& snow, float& wet);
+
 // How much of the sun comes through the clouds to the camera, 1 without any.
 float sunLeft();                        // through clouds and sand
 

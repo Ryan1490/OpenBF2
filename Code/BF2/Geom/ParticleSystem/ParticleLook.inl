@@ -3,7 +3,7 @@
 
 struct PsmOwnLook
 {
-    float soft, lit, motion;
+    float soft, lit, motion, glow;
     dx9rend::EngineTexture* colour;
     dx9rend::EngineTexture* relief[2];
     dx9rend::EngineTexture* moves;
@@ -42,6 +42,7 @@ static void psmMakeLook(unsigned int id, const EffectLines& lines, void* descrip
     std::unique_ptr<PsmOwnLook> look(new PsmOwnLook());
     look->soft = lines.decor ? lines.softEdge : (std::min)(lines.softEdge, 0.3f);
     look->lit = lines.lit;
+    look->glow = lines.glow;
     void* const region = psmDescriptor0<void*>(descriptor, 0x260);
     look->colour = region ? static_cast<dx9rend::TextureAtlasEntry*>(region)->page : static_cast<dx9rend::EngineTexture*>(psmDescriptor0<void*>(descriptor, 0x25C));
     look->relief[0] = psmOwnTexture(lines.relief[0], g_psmNames[id]);
@@ -104,6 +105,43 @@ static bool psmOwnReady()
     return g_psmOwnEffect && !g_psmOwnRefused;
 }
 
+// The lamps, flashes and flames that light the smoke of this picture most: brighter, larger, nearer.
+static void psmOwnLamps(const Vec3& eye)
+{
+    enum { Most = 8 };
+    static std::vector<world::LightSource*> lights;
+    lights.clear();
+    g_LightManager->getVisibleLightsByMask(lights, 0u, 0u);
+    float places[Most][4] = {}, colours[Most][4] = {}, counts[Most] = {};
+    int found = 0;
+    for (world::LightSource* const light : lights)
+    {
+        const world::LightSourceTemplate* const made = static_cast<const world::LightSourceTemplate*>(light->getTemplate());
+        const float range = light->getAttenuationRange2();
+        if (!made || made->getLightTypeEnum() == 0 || !light->getEnabled() || range < 0.5f)     // 0: the sun
+            continue;
+        const Vec3& colour = light->getColor();
+        const Vec3& place = light->getAbsolutePosition();
+        const float x = place.x - eye.x, y = place.y - eye.y, z = place.z - eye.z;
+        const float count = (std::max)(colour.x, (std::max)(colour.y, colour.z)) * range / (range + std::sqrt(x * x + y * y + z * z));
+        if (!(count > 0.02f) || (found == Most && count <= counts[found - 1]))
+            continue;
+        int at = found < Most ? found++ : found - 1;
+        for (; at > 0 && counts[at - 1] < count; --at)
+        {
+            counts[at] = counts[at - 1];
+            ::memcpy(places[at], places[at - 1], sizeof(places[at]));
+            ::memcpy(colours[at], colours[at - 1], sizeof(colours[at]));
+        }
+        counts[at] = count;
+        const float where[4] = { place.x, place.y, place.z, 1.0f / range }, shines[4] = { colour.x, colour.y, colour.z, 0.0f };
+        ::memcpy(places[at], where, sizeof(where));
+        ::memcpy(colours[at], shines, sizeof(shines));
+    }
+    psmOwnRaw()->SetVectorArray("PictureLamp", reinterpret_cast<const D3DXVECTOR4*>(places), Most);
+    psmOwnRaw()->SetVectorArray("PictureLampLight", reinterpret_cast<const D3DXVECTOR4*>(colours), Most);
+}
+
 // The view, once for all the sprites of a pass. `soft`: one of them has a soft edge.
 static void psmOwnView(bool soft)
 {
@@ -126,6 +164,7 @@ static void psmOwnView(bool soft)
     const HemiMapInfo& info = map ? g_HemiMapManager->getHemiMapInfo(map) : none;
     psmOwnGive4("PictureHemi", info.positionX, info.positionZ, info.range, map ? map->falloff : 0.0f);
     psmOwnRaw()->SetTexture("PictureShadeMap", map && map->texture ? map->texture->baseTexture : 0);
+    psmOwnLamps(Vec3{ camera.m[12], camera.m[13], camera.m[14] });
     dx9rend::scenedepth::Frame frame;
     const bool seen = soft && dx9rend::scenedepth::readNow(frame);
     psmOwnGive4("PictureScreen", seen ? frame.zero : 2.0f, seen ? frame.metres : -1.0e6f, seen ? 1.0f / frame.picture.Width : 0.0f, seen ? 1.0f / frame.picture.Height : 0.0f);
@@ -141,7 +180,7 @@ static void psmOwnLook(const PsmOwnLook& look)
     raw->SetTexture("PictureReliefB", relief ? look.relief[1]->baseTexture : 0);
     raw->SetTexture("PictureMotion", look.moves ? look.moves->baseTexture : 0);
     psmOwnGive("PictureSheet", look.sheet);
-    psmOwnGive4("PictureLook", look.soft, look.lit, look.motion, 0.0f);
+    psmOwnGive4("PictureLook", look.soft, look.lit, look.motion, relief ? look.glow : 0.0f);
     psmOwnGive4("PictureGrid", look.columns, look.rows, 0.0f, 0.0f);
 }
 

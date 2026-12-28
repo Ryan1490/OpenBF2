@@ -10,16 +10,22 @@ namespace hfe {
 
 const unsigned int kEffectLinesEvent = 49;              // EffectLinesAsk
 const unsigned int kEffectChainEvent = 50;              // EffectChain: another effect begins
+const unsigned int kEffectScaleEvent = 51;              // EffectScaleAsk: the renderer makes a source just now, and asks how large the effect is that it belongs to
 
 struct EffectPoint { float at, value; };                // of a curve: 0 is birth and 1 the end
 
 struct EffectLines
 {
-    enum { kBursts = 8, kPoints = 9, kChains = 6 };
+    enum { kBursts = 8, kPoints = 9, kChains = 6, kWhens = 4, kDrives = 6 };
     enum Shape { NoShape, Cone, Ring, Disc, Row, Camera };
     enum Moment { Birth, Hit, Death };
+    enum State { Dry = 1, Wet = 2, Rain = 4, Snow = 8, Day = 16, Night = 32, Water = 64, Air = 128 };
+
+    enum Driven { Count, Size, Opacity, Speed, Life };
+    enum Driver { BySpeed, ByHeight, ByWind, ByRain, ByWet };
 
     struct Burst { float at; int many; };
+    struct Drive { Driven what; Driver by; float from, to, least, most; };          // times `least` at `from` and `most` at `to`
     struct Chain { Moment when; const char* effect; float chance, many; };      // `many`: a second, 0: as many as come
 
     int    bursts = 0;
@@ -27,6 +33,7 @@ struct EffectLines
     float  perMetre = 0.0f;
     Shape  shape = NoShape;
     float  size = 0.0f, width = 0.0f;                   // cone: angle in degrees and radius
+    float  fromGround = 0.0f;                           // on the ground under the source, up to this height of it; 0: at the source
 
     float  turbulence = 0.0f, eddy = 1.0f;              // metres a second squared, metres
     float  vortex = 0.0f, vortexRadius = 1.0f;          // turns a second, metres
@@ -37,6 +44,10 @@ struct EffectLines
     float  hot[2] = { 0.0f, 0.0f };                     // degrees above absolute zero, at birth and at the end; 0: its own colours
     float  groundColour = 0.0f;                         // how much of that of the ground where it begins
 
+    int      whens = 0;                                 // something is born only while each of them has one State that is so
+    unsigned when[kWhens];
+    int    drives = 0;
+    Drive  drive[kDrives];
     int    chains = 0;
     Chain  chain[kChains];
 
@@ -49,6 +60,7 @@ struct EffectLines
     float  lit = 0.0f;                                  // how much of the light of the level it takes
     float  softEdge = 0.0f;                             // metres
     const char* relief[2] = { 0, 0 };                   // two textures: what comes through of the light from each of six sides
+    float  glow = 0.0f;                                 // of the flames in the fourth channel of the second one
     const char* motionMap = 0;                          // how it moves from one picture of its sheet to the next,
     float  motion = 0.0f;                               // at most, of the width of a picture
     bool   hasLook() const { return softEdge > 0.0f || relief[0] || motionMap; }
@@ -61,6 +73,8 @@ struct EffectLinesAsk
     unsigned           version = 0;                     // comes back: another one than last time, and everything known is old
     const EffectLines* lines = 0;                       // comes back: 0, the mod says nothing about it
 };
+
+struct EffectScaleAsk { float scale = 1.0f; };
 
 struct EffectChain
 {

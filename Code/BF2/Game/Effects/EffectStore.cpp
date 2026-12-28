@@ -55,6 +55,9 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
     Said& said = m_said[lower(thing)];
     EffectLines& out = said.lines;
     const std::string what = lower(line->name.substr(3));
+    if (what == "scale")
+        m_scales[lower(thing)] = value(words, 0, 1.0f);
+    else
     if (what == "burst")
     {
         if (out.bursts == EffectLines::kBursts) { complaint = "no more than 8 bursts"; return false; }
@@ -109,6 +112,8 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
         out.hot[0] = value(words, 0, 0.0f);
         out.hot[1] = value(words, 1, 0.0f);
     }
+    else if (what == "fromground")
+        out.fromGround = value(words, 0, 0.0f);
     else if (what == "decor")
         out.decor = value(words, 0, 0.0f) != 0.0f;
     else if (what == "solid")
@@ -117,6 +122,8 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
         out.groundColour = value(words, 0, 0.0f);
     else if (what == "softedge")
         out.softEdge = value(words, 0, 0.0f);
+    else if (what == "glow")
+        out.glow = value(words, 0, 0.0f);
     else if (what == "reliefmap")
         for (int i = 0; i < 2; ++i)
         {
@@ -131,6 +138,24 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
     }
     else if (what == "count" || what == "rest" || what == "stretch" || what == "lit")
         (what == "count" ? out.count : what == "rest" ? out.rest : what == "stretch" ? out.stretch : out.lit) = value(words, 0, 0.0f);
+    else if (what == "when")
+    {
+        static const char* const kStates[] = { "dry", "wet", "rain", "snow", "day", "night", "water", "air" };
+        if (out.whens == EffectLines::kWhens) { complaint = "no more than 4 of these lines"; return false; }
+        unsigned any = 0u;
+        for (std::size_t i = 0; i < words.size(); ++i) any |= 1u << among(words[i], kStates, 8);
+        out.when[out.whens++] = any;
+    }
+    else if (what == "drive")
+    {
+        static const char* const kDriven[] = { "count", "size", "opacity", "speed", "life" };
+        static const char* const kDrivers[] = { "speed", "height", "wind", "rain", "wet" };
+        if (out.drives == EffectLines::kDrives) { complaint = "no more than 6 of these lines"; return false; }
+        const EffectLines::Drive drive = { static_cast<EffectLines::Driven>(among(words[0], kDriven, 5)), static_cast<EffectLines::Driver>(among(words[1], kDrivers, 5)),
+                                           value(words, 2, 0.0f), value(words, 3, 1.0f), value(words, 4, 0.0f), value(words, 5, 1.0f) };
+        if (!(drive.to > drive.from)) { complaint = "the second number is to be larger than the first"; return false; }
+        out.drive[out.drives++] = drive;
+    }
     else if (what == "on")
     {
         static const char* const kMoments[] = { "birth", "hit", "death" };
@@ -163,13 +188,21 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
 
 void Store::forget(const std::string& thing)
 {
+    m_scales.erase(lower(thing));
     if (m_said.erase(lower(thing)))
         ++m_version;
+}
+
+float Store::scale(const std::string& effect) const
+{
+    const std::map<std::string, float>::const_iterator one = m_scales.empty() ? m_scales.end() : m_scales.find(lower(effect));
+    return one == m_scales.end() ? 1.0f : one->second;
 }
 
 void Store::clear()
 {
     m_said.clear();
+    m_scales.clear();
     m_instead.clear();
     ++m_version;
 }
@@ -190,7 +223,7 @@ std::string Store::script(const std::string& thing) const
     return out;
 }
 
-bool Store::replace(const std::string& old, const std::string& with, std::string& complaint)
+bool Store::replace(const std::string& old, const std::string& with, bool meshes, std::string& complaint)
 {
     const std::string from = lower(old);
     std::string at = lower(with);
@@ -202,31 +235,32 @@ bool Store::replace(const std::string& old, const std::string& with, std::string
     }
     for (std::size_t steps = 0; steps <= m_instead.size(); ++steps)
     {
-        const std::map<std::string, std::string>::const_iterator next = m_instead.find(at);
+        const std::map<std::string, Other>::const_iterator next = m_instead.find(at);
         if (next == m_instead.end())
             break;
-        at = lower(next->second);
+        at = lower(next->second.name);
         if (at == from)
         {
             complaint = with + " is replaced by " + old + " already";
             return false;
         }
     }
-    m_instead[from] = with;
+    const Other other = { with, meshes };
+    m_instead[from] = other;
     ++m_version;
     return true;
 }
 
-const std::string* Store::insteadOf(const std::string& effect) const
+const std::string* Store::insteadOf(const std::string& effect, bool* meshes) const
 {
     const std::string* out = 0;
-    if (m_instead.empty())
-        return out;
-    std::map<std::string, std::string>::const_iterator one = m_instead.find(lower(effect));
+    std::map<std::string, Other>::const_iterator one = m_instead.empty() ? m_instead.end() : m_instead.find(lower(effect));
+    if (meshes)
+        *meshes = one != m_instead.end() && one->second.meshes;
     for (std::size_t steps = 0; one != m_instead.end() && steps <= m_instead.size(); ++steps)
     {
-        out = &one->second;
-        one = m_instead.find(lower(one->second));
+        out = &one->second.name;
+        one = m_instead.find(lower(*out));
     }
     return out;
 }

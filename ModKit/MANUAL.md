@@ -135,6 +135,32 @@ The player chooses the renderer in the options; your mod has nothing to do, its 
 - **Two lines** for the `Settings\Usersettings.con` of your mod: `SettingsManager.boolSet GSReversedDepth 0` goes back to the depth of Direct3D 9, should one of your shaders look wrong; `SettingsManager.boolSet GSShadersAtMenu 0` does not prepare the shaders while the player is in the menu.
 - To write a shader, or to find out why one looks different: `docs/direct3d-12.md`.
 
+## Effects
+
+Smoke, fire, sparks and dust take new lines, on the same templates as those of 2005: `ObjectTemplate.fx...` on a `SpriteParticleSystem`. `openbf2.effects.lines 1` turns them on. The original game says that it does not know them and goes on, so that one set of files serves both.
+
+| Line | What comes of it |
+|---|---|
+| `fx.burst 0 45` | 45 at once when the effect begins. Several lines, several bursts; with `emitFrequency 0` nothing else is born |
+| `fx.shape cone 38 0.9` | Where they start: `cone`, `ring`, `disc`, `line`, or `camera`, around the eye of the player |
+| `fx.perMetre 1.5` | So many for each metre of the way: no gaps behind something fast |
+| `fx.fromGround 4` | They begin on the ground under it, up to 4 m high: the dust that a gun raises when it fires, the wash of a rotor |
+| `fx.turbulence 8 1.5`, `fx.vortex 0.8 2`, `fx.hugGround 0.9` | Eddies; round and round; low along the ground |
+| `fx.curve size 0/0.2 0.3/1 1/0` | A curve of up to nine points, `size` or `opacity`, in place of the four numbers of a graph |
+| `fx.groundColor 0.7` | Dust of the colour of the ground where it rises: one effect for all maps |
+| `fx.temperature 2700 1100` | The colour and the light of something so hot, in degrees |
+| `fx.when dry` | Only then something is born: `dry`, `wet`, `rain`, `snow`, `day`, `night`, `water`, `air` |
+| `fx.drive count speed 2 15 0 1` | So many by the speed: none at 2 m/s, all of them from 15 on. Also `size`, `opacity`, `speed`, `life`, by `height`, `wind`, `rain`, `wet` |
+| `fx.on hit e_dust 0.3` | Where one lands, another effect begins. Also `birth` and `death` |
+
+**With DirectX 12** the graphics card does more, and the other renderers leave these lines out: `fx.decor 1` with `fx.count 20` makes clods and sparks by the thousand, `fx.solid`, `fx.rest` and `fx.stretch` say what they are like; `fx.lit`, `fx.reliefMap`, `fx.motionMap` and `fx.softEdge` give smoke light and shade, movement and soft edges. What hides somebody hides him the same with every renderer: `fx.decor` is not for smoke that covers.
+
+- **One effect for another, everywhere**: `openbf2.effects.replace e_old e_new` in `openbf2.con`. No weapon and no vehicle has to be changed, and the sound of the old one stays. With `meshes` at the end its flying parts stay, too.
+- **While you make one**: in a match of your own computer, on the console, `openbf2.effects.load "D:/my effects/shell.con"`, then `openbf2.effects.play e_my_shell 25 0 8` plays it 25 metres before you every 8 seconds. Save the file, and the next one is as it says. `openbf2.effects.speed 0.1` is slow motion.
+- What is written wrong stands in `OpenBF2.log` with its file and line.
+
+All of it: `docs/effects.md` of the repository.
+
 ## The menus
 
 Our pages take the place of the menus of the mod if `openbf2.con` says so. All of them can be changed in `Menu\Pages\*.con` (in `OpenBF2\Menu_server.zip` the file `Pages\Mod.con` has examples):

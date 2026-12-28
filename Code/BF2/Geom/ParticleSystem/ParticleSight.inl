@@ -64,9 +64,23 @@ static bool psmOutOfSight(unsigned int& seen, unsigned char& visible, unsigned c
     return true;
 }
 
-// OPENBF2_EFFECTS_TRACE=1: a line a second in the output of errors, for tests.
-struct PsmTally { unsigned int refused, most, due; };
-static PsmTally g_psmTally = { 0u, 0u, 0u };
+// OPENBF2_EFFECTS_TRACE=1: a line a second in the output of errors, for tests. The times are those of the processor, of one picture.
+struct PsmTally { unsigned int refused, most, due, pictures; double moving, drawing; };
+static PsmTally g_psmTally = { 0u, 0u, 0u, 0u, 0.0, 0.0 };
+
+static bool psmTraced()
+{
+    static const bool on = [] { const char* const word = std::getenv("OPENBF2_EFFECTS_TRACE"); return word && *word == '1'; }();
+    return on;
+}
+
+struct PsmClock
+{
+    double& into;
+    std::chrono::steady_clock::time_point from;
+    explicit PsmClock(double& sum) : into(sum) { if (psmTraced()) from = std::chrono::steady_clock::now(); }
+    ~PsmClock() { if (psmTraced()) into += std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - from).count(); }
+};
 
 // A particle that was asked for. None is left in the pool: the effect goes without.
 template<class T> static T* psmCounted(T* particle)
@@ -79,16 +93,17 @@ static void psmSightEnd(ParticleSystemManager* manager)
 {
     const unsigned int live = manager->m_type0LiveCount + manager->m_type4LiveCount;
     particles::live().store(static_cast<int>(live), std::memory_order_relaxed);
-    static const bool trace = [] { const char* const word = std::getenv("OPENBF2_EFFECTS_TRACE"); return word && *word == '1'; }();
-    if (!trace)
+    if (!psmTraced())
         return;
+    ++g_psmTally.pictures;
     if (live > g_psmTally.most) g_psmTally.most = live;
     if (g_psmSight.now < g_psmTally.due)
         return;
-    std::fprintf(stderr, "effects: %u s, sprites %u of %d, flat ones %u of %d, at most %u, refused %u\n", g_psmSight.now / 1000u,
-                 manager->m_type0LiveCount, manager->m_type0PoolCount, manager->m_type4LiveCount, manager->m_type4PoolCount, g_psmTally.most, g_psmTally.refused);
-    g_psmTally.refused = 0u;
-    g_psmTally.most = 0u;
+    std::fprintf(stderr, "effects: %u s, sprites %u of %d, flat ones %u of %d, at most %u, refused %u, sources %u, moved in %.3f ms, drawn in %.3f ms\n", g_psmSight.now / 1000u,
+                 manager->m_type0LiveCount, manager->m_type0PoolCount, manager->m_type4LiveCount, manager->m_type4PoolCount, g_psmTally.most, g_psmTally.refused,
+                 static_cast<unsigned int>(manager->m_instances.size()), g_psmTally.moving / g_psmTally.pictures, g_psmTally.drawing / g_psmTally.pictures);
+    g_psmTally.refused = g_psmTally.most = g_psmTally.pictures = 0u;
+    g_psmTally.moving = g_psmTally.drawing = 0.0;
     g_psmTally.due = g_psmSight.now + 1000u;
 }
 
