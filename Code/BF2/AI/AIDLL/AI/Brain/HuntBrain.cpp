@@ -72,7 +72,8 @@ bool within(const Vec3& at, const Vec3& pole, float radius)
     return away * away + up * up < radius * radius;
 }
 
-// Where to on the same floor, by the stairs or the ladder: a few metres from him, on the side one comes from. False: no way up.
+// Where to on the same floor, by the stairs or the ladder: a few metres from him, on the side one comes from. As high is not enough: a street
+// on a slope is as high as the roof beside it, and a gap lies between them. From there one walks straight up to him. False: no way up.
 bool upTo(FootNavigator& feet, const Vec3& at, const Contact& man, Vec3& place)
 {
     static const float rings[] = {8.0f, 5.0f, 2.5f};
@@ -83,6 +84,10 @@ bool upTo(FootNavigator& feet, const Vec3& at, const Contact& man, Vec3& place)
             const float angle = i * 0.78539816f;
             Vec3 on = {man.place.x + std::cos(angle) * rings[r], man.place.y, man.place.z + std::sin(angle) * rings[r]};
             if (!feet.settle(at, on) || std::fabs(on.y - man.place.y) > 1.2f || flat(on, man.place) < 1.5f || flat(on, at) >= least)
+                continue;
+            Vec3 end = on;
+            feet.straight(on, man.place, end);
+            if (flat(end, man.place) > 2.0f)
                 continue;
             least = flat(on, at);
             place = on;

@@ -258,7 +258,9 @@ seconds: whoever is not there any more is forgotten by the whole side (`nobodyTh
 more than what one of them has seen. `BotStats.log`: `hunts`. `Hunt.active 0` turns it off.
 
 **On a roof, or another floor.** From beside him down there nobody sees him. When the navigation mesh has a way up, by stairs or a ladder, he goes
-up to him, to a few metres from where he was; without one he goes to where the roof can be seen from, 27 metres from it.
+up to him, to a few metres from where he was, to a place from which one walks straight to him: a street on a slope is as high as the roof
+beside it, and a gap lies between them. Without a way up he goes to where the roof can be seen from, 27 metres from it. The shipped navigation
+meshes know no ladder and no roof: this takes a level with a mesh of its own (docs/navmesh.md).
 
 **One nobody has seen.** Every player at a flag sees it stand still, or turn the wrong way, although he is at it: somebody is in its zone. `Hunt.search`
 seconds of that with nobody in sight, and one or two of them look for him (`goesLooking`, rule in `goesWell`): a place inside the zone that he does not
