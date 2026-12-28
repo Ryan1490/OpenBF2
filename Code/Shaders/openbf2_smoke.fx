@@ -20,7 +20,7 @@ float4 SmokeFrom : SmokeFrom;           // where it comes out; w: how much small
 float4 SmokeCells : SmokeCells;         // 1 / metres of the whole box; metres of way to the value 1
 float4 SmokeNow : SmokeNow;             // metres of way that it has come, billows apart; 1 / metres of its edge; how thick it is; how many holes
 float4 SmokeColour : SmokeColour;       // w: how many lamps
-float4 SmokeSun : SmokeSun;             // what smoke gets in the sun
+float4 SmokeSun : SmokeSun;             // what smoke gets in the sun; w: metres of a step beside the eye, less for a finer picture
 float4 SmokeShade : SmokeShade;         // and in the shade; w: how dark its shadow on the ground is
 float4 SmokeSunWay : SmokeSunWay;       // the way to the sun; w: 1 while its maps of shadows are drawn
 #define SMOKE_HOLES 12
@@ -180,14 +180,14 @@ float4 MarchPixel(ScreenVertex input) : COLOR0
 	[branch] if (span.y > span.x)
 	{
 		float3 sun = SunAlong(input.way, slant);
-		float  at = span.x + shift * 0.17 / slant;
+		float  at = span.x + shift * SmokeSun.w / slant;
 		[loop] for (int i = 0; i < SMOKE_STEPS; ++i)
 		{
 			if (at >= span.y || left < 0.012)
 				break;
 			float3 world = eye + input.way * at, cell = (world - SmokeBox.xyz) * SmokeCells.xyz;
 			float4 texel = tex3Dlod(WayCells, float4(cell, 0.0));
-			float  metres = clamp(0.013 * at * slant, 0.17, 0.6);
+			float  metres = clamp(0.013 * at * slant, SmokeSun.w, 0.6);
 			float  over = texel.b * SmokeCells.w - SmokeNow.x;
 			[branch] if (over > SMOKE_MARGIN)
 			{

@@ -17,9 +17,14 @@
 #include "../Fx/EffectBundleTemplate.h"
 #include "../Fx/ParticleSystemTemplates.h"
 #include "../../../Core/Ids.h"
+#include "../IPlayer.h"
+#include "../IPlayerControlObjectTemplate.h"
+#include "../../../Scene/Object/PlayerManager.h"
+#include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Smoke/SmokeLight.h"
+#include "../../Weather/WeatherEngine.h"
 #include "../../Smoke/SmokeWalls.h"
 #include "../../IEventListener.h"
 #include "../../../AI/AIInterface/AutoControllerTemplate.h"     // autoControllerLog
@@ -67,6 +72,7 @@ struct Opened                       // a hole
     float  radius;
     double when;
     float  lasts;
+    const void* by;                 // the helicopter that blows it open, and goes on doing so
 };
 
 struct Cloud
@@ -125,6 +131,9 @@ void begin(Cloud& cloud, double now)
     room->making.from = cloud.at;
     room->making.cubic = cloud.settings.cubic();
     room->making.heat = cloud.settings.heat;
+    const Vec3 wind = weather::windNow();
+    room->making.windX = wind.x;
+    room->making.windZ = wind.z;
     wallsAbout(cloud.at, room->corners);
     Room* const its = room.get();   // the cloud keeps it, and waits for it before it goes
     room->work = std::async(std::launch::async, [its] {
@@ -149,6 +158,49 @@ void look(Cloud& cloud, double now)
         begin(cloud, now);
 }
 
+bool fills(const Cloud& cloud) { return cloud.room && cloud.room->ready() && cloud.room->volume.made(); }
+
+// The wash of a helicopter that hangs over smoke blows it away under it, down to the ground or to the roof that is there; a second after it has gone the smoke closes again.
+void wash(double now)
+{
+    static double s_last = 0.0;
+    if (now >= s_last && now - s_last < 0.2)
+        return;
+    s_last = now;
+    bool any = false;
+    for (const Cloud& cloud : clouds()) any = any || fills(cloud);
+    if (!any || !playerManager)
+        return;
+    for (IPlayer* const player : playerManager->getPlayers())
+    {
+        IObject* const seat = player && player->getIsAlive() ? player->getVehicle() : 0;
+        IPlayerControlObject* const controls = seat && seat != player->getDefaultVehicle() ? static_cast<IPlayerControlObject*>(seat->queryInterface(IID_IPlayerControlObject)) : 0;
+        if (!controls || controls->getPcoId() != 0)
+            continue;                                   // its pilot
+        IPlayerControlObjectTemplate* const made = static_cast<IPlayerControlObjectTemplate*>(seat->getTemplate()->queryInterface(IID_IPlayerControlObjectTemplate));
+        if (!made || made->getVehicleCategory() != 3)
+            continue;
+        IObject* const root = getRootParent(seat);
+        const Vec3 from = root->getAbsolutePosition();
+        for (Cloud& cloud : clouds())
+        {
+            const float x = from.x - cloud.at.x, z = from.z - cloud.at.z, over = from.y - cloud.at.y, away = fills(cloud) ? cloud.room->volume.reach() + 8.0f : 0.0f;
+            if (x * x + z * z > away * away || over < -2.0f || over > 25.0f)
+                continue;
+            Vec3 to = { from.x, cloud.at.y - 1.0f, from.z }, point = { 0.0f, 0.0f, 0.0f };
+            IObject* hit = 0;
+            const Vec3 below = { from.x, from.y - 1.0f, from.z };
+            if (checkIfRayHitAnyObjectOrGround(below, to, root, hit, false, false, true, &point))
+                to = point;
+            const Opened hole = { from, to, 9.0f - 0.22f * (std::max)(over, 0.0f), now, 1.2f, root };
+            std::vector<Opened>::iterator its = cloud.holes.begin();
+            while (its != cloud.holes.end() && its->by != root) ++its;
+            if (its != cloud.holes.end()) *its = hole;
+            else cloud.holes.push_back(hole);
+        }
+    }
+}
+
 // Those that are gone leave, and those that are there go on.
 void tick()
 {
@@ -161,9 +213,8 @@ void tick()
             all.erase(all.begin() + i);
         else
             look(all[i++], now);
+    if (fillsRooms()) wash(now);
 }
-
-bool fills(const Cloud& cloud) { return cloud.room && cloud.room->ready() && cloud.room->volume.made(); }
 
 // How it is now. `holes` has to stay as long as the moment does.
 Moment momentOf(const Cloud& cloud, double now, std::vector<Hole>& holes)
@@ -353,7 +404,7 @@ void open(const Vec3& a, const Vec3& b, float radius, bool explosion)
         if (explosion ? cloud.room->volume.between(Vec3{ a.x - radius, a.y + 0.5f, a.z }, Vec3{ a.x + radius, a.y + 0.5f, a.z }, moment) <= 0.0f && cloud.room->volume.thickAt(over, moment) <= 0.0f
                       : cloud.room->volume.between(a, b, moment) < 0.2f)
             continue;                                   // it is somewhere else
-        const Opened hole = { a, b, radius, now, lasts };
+        const Opened hole = { a, b, radius, now, lasts, 0 };
         if (cloud.holes.size() < 32) cloud.holes.push_back(hole);
         else *std::min_element(cloud.holes.begin(), cloud.holes.end(), [](const Opened& x, const Opened& y) { return x.radius < y.radius || (x.radius == y.radius && x.when < y.when); }) = hole;
     }

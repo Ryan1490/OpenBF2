@@ -304,7 +304,7 @@ Part partOf(const SmokeView& view, const scenedepth::Frame& frame, const Vec3& t
 }
 
 // Across the view, from the farthest to the nearest; the depth buffer stops them where a wall is.
-void drawSlices(const SmokeView& view, const scenedepth::Frame& frame)
+void drawSlices(const SmokeView& view, const scenedepth::Frame& frame, bool fine)
 {
     enum { Most = 24 };
     const float* const c = frame.camera;
@@ -319,7 +319,7 @@ void drawSlices(const SmokeView& view, const scenedepth::Frame& frame)
     nearest = (std::max)(nearest, 0.15f);
     if (farthest <= nearest)
         return;
-    const int   count = (std::min)((std::max)(static_cast<int>((farthest - nearest) / 0.5f) + 1, 4), static_cast<int>(Most));
+    const int   count = (std::min)((std::max)(static_cast<int>((farthest - nearest) / (fine ? 0.5f : 0.8f)) + 1, 4), fine ? static_cast<int>(Most) : 14);
     const float apart = (farthest - nearest) / count;
     float corners[Most * 6][3];
     static const float kSides[6][2] = { { -1, 1 }, { 1, 1 }, { -1, -1 }, { -1, -1 }, { 1, 1 }, { 1, -1 } };
@@ -386,7 +386,7 @@ void update()
     }
 }
 
-bool draw()
+bool draw(bool fine)
 {
     IDirect3DDevice9* const device = static_cast<IDirect3DDevice9*>(renderDevice());
     scenedepth::Frame frame;
@@ -439,7 +439,7 @@ bool draw()
     ID3DXEffect* const raw = g_screen.raw();
     g_screen.give("fogColor", raShaderConstantsAt(0xBC));
     g_screen.give("fogRange", raShaderConstantsAt(0xA8));
-    g_screen.give4("SmokeSun", sun.x, sun.y, sun.z, 0.0f);
+    g_screen.give4("SmokeSun", sun.x, sun.y, sun.z, fine ? 0.17f : 0.28f);
     g_screen.give4("SmokeShade", shade.x, shade.y, shade.z, 0.45f);
     g_screen.give4("SmokeSunWay", toSun.x, toSun.y, toSun.z, shadows ? 1.0f : 0.0f);
     if (shadows) geom::sunshadows::applyTo(raw);
@@ -485,7 +485,7 @@ bool draw()
         raw->SetVectorArray("SmokeLampLight", lights, 8);
         raw->SetTexture("SmokeWays", cells->texture);
         raw->SetTexture("SmokeLight", cells->light);
-        if (slices) drawSlices(*view, frame);
+        if (slices) drawSlices(*view, frame, fine);
         else g_screen.pass("SmokeMarch");
     }
     raw->SetTexture("SmokeWays", 0);                        // the effect keeps no reference

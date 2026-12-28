@@ -11,8 +11,8 @@ namespace smokevolumes {
 
 // What the game has now, asked for once a picture.
 void update();
-// Draws all of it into the picture that is being drawn. False: this renderer cannot, or the shader is missing.
-bool draw();
+// Draws all of it into the picture that is being drawn, finer with effects on High; as thick either way. False: this renderer cannot, or the shader is missing.
+bool draw(bool fine);
 // What of the light of a place comes through it to the eye, 0 to 1.
 float through(const Vec3& place);
 void releaseDeviceObjects();

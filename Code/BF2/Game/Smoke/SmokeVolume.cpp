@@ -262,7 +262,11 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
     const unsigned wanted = static_cast<unsigned>((std::max)(making.cubic, 1.0f) / (kCell * kCell * kCell));
 
     const Walls             walls(m_low, corners);
-    const std::vector<Step> steps = stepsOf(making);
+    const int               first = firstCell(m_low, making.from, corners);
+    Making                  blown = making;                     // no wind blows under a roof
+    for (int over = first; over / kStepY % kHigh < kHigh - 1; over += kStepY)
+        if (!walls.open(over, 1)) blown.windX = blown.windZ = 0.0f;
+    const std::vector<Step> steps = stepsOf(blown);
     int                     longest = 0;
     m_steep = 1.0f;
     for (const Step& step : steps)
@@ -273,7 +277,6 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
     }
     std::vector<unsigned short>    ways(kCells, kNone);
     std::vector<std::vector<int> > ring(longest + 1);           // the cells that are so far away, from the way that is being looked at on
-    const int first = firstCell(m_low, making.from, corners);
     ways[first] = 0;
     ring[0].push_back(first);
     const float metres = kCell / kUnits;                        // of one unit

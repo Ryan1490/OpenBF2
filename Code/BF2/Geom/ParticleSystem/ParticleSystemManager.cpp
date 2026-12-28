@@ -1302,12 +1302,11 @@ void RD9_THUNK psm_onPathDraw(void* rawSelf RD9_THUNK_EDX, bool firstPerson, boo
     self->m_effectiveViewDistance = effective;
 
     bool underwater = psmCameraIsUnderWater();
-    psmPreparePath(self, view, firstPerson, false, secondPass, underwater);
-    if (!firstPerson && !secondPass)                                       // [CHOSEN, not recovered] docs/smoke-volume.md
-    {
+    if (!firstPerson && !secondPass)                                       // [CHOSEN, not recovered] docs/smoke-volume.md: what it hides is known before the sprites are made ready
         dx9rend::smokevolumes::update();
-        dx9rend::smokevolumes::draw();
-    }
+    psmPreparePath(self, view, firstPerson, false, secondPass, underwater);
+    if (!firstPerson && !secondPass)
+        dx9rend::smokevolumes::draw(self->m_type0PoolCount / g_psmRoomTaken >= 1000);          // effects on High
     psmDrawPath(self, view, firstPerson);
     if (firstPerson)
     {
