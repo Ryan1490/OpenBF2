@@ -1867,6 +1867,7 @@ Each entry is a heading that names the fix, followed by these fields:
   A `CreateSpawnGroupEvent` with a network number that no spawn group has ends the game in `SpawnManager::getCreateSpawnGroup`.
   `GameClient::createKit` (`BF2.exe` `0x4D4090`) writes the unlock level of a `CreateKitEvent` at the place that it has in a kit, whatever
   the named template makes, or whatever object has the number already.
+  `NametagManager::handleEvent` (`RendDX9.dll` `0x1012F05F`) takes the object of HUD event 60 for a soldier.
 - **OpenBF2:** Such an event is dropped; a new player has no team then, and his name ends with its 32 bytes. `MissileInitEvent` and
   `GrapplingHookCreateEvent` had looked before. A team or a flag stays as it was, and a squad that there cannot be is none. A pose, a zoom,
   a state of a weapon and a weapon that there is not are left out. Only who swims
