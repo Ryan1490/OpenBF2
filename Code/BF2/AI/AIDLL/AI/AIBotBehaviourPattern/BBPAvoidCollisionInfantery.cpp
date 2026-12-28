@@ -23,6 +23,7 @@
 #include "../AIBotActionPlan/BAPICTurnLock.h"
 #include "../AIKnowledge/Information.h"
 #include "../Main/InformationManager.h"
+#include "../Main/AIGuardLog.h"   // [CHOSEN, not recovered] crash-guard report line
 #include "../AIKnowledge/IPIControlInfo.h"
 #include "../AIKnowledge/IPIMobile.h"
 #include "../AIKnowledge/IPIUnit.h"
@@ -101,8 +102,12 @@ BotScript* BBPAvoidCollisionInfantery::createPlan(Bot* bot)
         static_cast<BotScriptDebugger*>(bot->getDebugger())->clear();   // 0x22E3C6
     bot->getScriptContext()->clear();
 
-    const bool noObstacle = m_obstacle[bot->getBotId()] == 0xFFFFFFFFu;
     Information* const obstacle = informationManager->getInformation(m_obstacle[bot->getBotId()]);
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "What a bot gets out of the way of may be gone": retail compares the handle with 0xFFFFFFFF
+    // alone, and then reads the record of a vehicle that has blown up since.
+    const bool noObstacle = !obstacle;
+    if (noObstacle && m_obstacle[bot->getBotId()] != 0xFFFFFFFFu)
+        BF2_AI_GUARD("BBPAvoidCollisionInfantery::createPlan", "obstacle gone", bot, m_obstacle[bot->getBotId()]);
     Information* const info = informationManager->getInformation(bot->getCurrentEquipment());
     IPIMobile* const mobile = info->getMobile();   // 0x22CAA0: unchecked
     const Vec3& position = info->getPosition();
@@ -194,8 +199,9 @@ BotScript* BBPAvoidCollisionInfantery::createPlan(Bot* bot)
     else
     {
         // 0x22DE00: sideways of the obstacle's motion, on the side away from the obstacle.
-        Vec3 velocity = obstacle->getMobile()->getSpeed();
+        IPIMobile* const moves = obstacle->getMobile();
         const Vec3& zero = Vec3::getZero();
+        Vec3 velocity = moves ? moves->getSpeed() : zero;       // [CHOSEN, not recovered] the same entry: unchecked in retail
         if (std::fabs(velocity.x - zero.x) <= 1.1920929e-07f && std::fabs(velocity.y - zero.y) <= 1.1920929e-07f
             && std::fabs(velocity.z - zero.z) <= 1.1920929e-07f)
             velocity = obstacle->getFaceing();   // 0x22E1B4

@@ -3526,6 +3526,20 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/Game/Python/py/Objects.cpp`
 
+### What a bot gets out of the way of may be gone
+
+- **Retail:** A soldier who gets out of the way of a vehicle, or away from one that burns, notes its handle and makes the plan for it later. When the
+  vehicle has blown up in between, `BBPAvoidCollisionInfantery::createPlan` reads the record that is no longer there and the process ends: it
+  only asks whether there was a vehicle at all. `BBPAvoidCollision3d`, for aircraft, does not ask anything, nor do the plans of a driver who
+  fires (`BBPFire2dDriver`) and of a bot who gets into a landing craft or changes seats (`BBPChangeLandingCraft`, `BBPChangeTeleport`).
+  `BBPAvoidCollision2d` does it right. Seen in Strike at Karkand with 64 players, a bot who ran from a grenade.
+- **OpenBF2:** What is gone is no obstacle. A soldier then runs from the grenade or the gas, if there is any, or makes no such plan; the others
+  make no plan. Each writes a `[guard]` line, as in "The AI library survives missing objects and out-of-range lookups".
+- **Applies to:** Server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/AI/AIDLL/AI/AIBotBehaviourPattern/BBPAvoidCollisionInfantery.cpp`, `BBPAvoidCollision3d.cpp`, `BBPFire2dDriver.cpp`,
+  `BBPChangeLandingCraft.cpp`, `BBPChangeTeleport.cpp`
+
 ### A seat that lacks an instruction
 
 - **Retail:** A bot carries out his plan with the instructions that the AI files of the mod give the kind of seat he is in (`aiSettings.activateDefaultInterpreter`,
