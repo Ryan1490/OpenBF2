@@ -709,7 +709,7 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
     }
 
     if (smoke::isAnywhere() && !m_template->smoke.used())        // [CHOSEN, not recovered] docs/smoke-volume.md
-        smoke::shot(m_vec210, getAbsolutePosition());
+        smoke::shot(m_vec210, getAbsolutePosition(), m_associatedTracerWeak != 0);
     m_vec210 = getAbsolutePosition();
     feel::serverStep(*this);                                    // [CHOSEN, not recovered] docs/suppression.md
     if (m_trailEffectObject)

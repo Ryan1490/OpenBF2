@@ -36,7 +36,7 @@ bool fillsRooms();
 bool blocks(const Vec3& from, const Vec3& to, unsigned what);
 // An explosion, and a round on its way: both leave a hole for a while.
 void blast(const Vec3& at, float radius);
-void shot(const Vec3& from, const Vec3& to);
+void shot(const Vec3& from, const Vec3& to, bool traced);
 bool isAnywhere();          // some smoke fills a room now
 void log(bool on);          // openbf2.smoke.log: a line in OpenBF2.log, OpenBF2_server.log on a dedicated server, for each smoke
 // The words of ObjectTemplate.smoke.blocks.

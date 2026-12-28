@@ -210,15 +210,18 @@ bool heapsReady(IDirect3DDevice9* device, const Vec3& sun)
     return g_state.billows != 0;
 }
 
+// `slices`: a view whose depth cannot be read. It needs no picture beside the target.
 bool ready(IDirect3DDevice9* device, const D3DSURFACE_DESC& target, const Vec3& sun, bool slices)
 {
-    if (!g_state.failed) g_state.failed = !heapsReady(device, sun);
-    if (g_state.made.Width == target.Width && g_state.made.Height == target.Height && (slices || g_state.halved.surface))
-        return !g_state.failed;
-    scenedepth::drop(g_state.halved);
-    g_state.made = target;
-    g_state.failed = !g_state.billows || !g_screen.ready()
-        || (!slices && !scenedepth::make(g_state.halved, (target.Width + 1) / 2, (target.Height + 1) / 2, D3DUSAGE_RENDERTARGET, D3DFMT_A16B16G16R16F));
+    if (g_state.failed)
+        return false;
+    g_state.failed = !g_screen.ready() || !heapsReady(device, sun);
+    if (!g_state.failed && !slices && (g_state.made.Width != target.Width || g_state.made.Height != target.Height || !g_state.halved.surface))
+    {
+        scenedepth::drop(g_state.halved);
+        g_state.made = target;
+        g_state.failed = !scenedepth::make(g_state.halved, (target.Width + 1) / 2, (target.Height + 1) / 2, D3DUSAGE_RENDERTARGET, D3DFMT_A16B16G16R16F);
+    }
     if (g_state.failed)
         ::renddx9abi::logf("Smoke: no room for its pictures, or shaders/openbf2_smoke.fx is missing; the effect of the mod plays instead");
     return !g_state.failed;
@@ -367,7 +370,7 @@ void update()
         for (int k = 0; k < view.holes; ++k)
         {
             const SmokeHoleView& hole = view.hole[k];
-            const world::smoke::Hole its = { Vec3{ hole.a[0], hole.a[1], hole.a[2] }, Vec3{ hole.b[0], hole.b[1], hole.b[2] }, hole.radius, hole.left };
+            const world::smoke::Hole its = { Vec3{ hole.a[0], hole.a[1], hole.a[2] }, Vec3{ hole.b[0], hole.b[1], hole.b[2] }, hole.radius, hole.left, 0.0f };
             one.holes[k] = its;
         }
         one.moment.holes = one.holes;
@@ -475,7 +478,7 @@ bool draw(bool fine)
         {
             const SmokeHoleView& hole = view->hole[i < view->holes ? i : 0];
             holeA[i] = D3DXVECTOR4(hole.a[0], hole.a[1], hole.a[2], hole.radius);
-            holeB[i] = D3DXVECTOR4(hole.b[0], hole.b[1], hole.b[2], i < view->holes ? hole.left : 0.0f);
+            holeB[i] = D3DXVECTOR4(hole.b[0], hole.b[1], hole.b[2], i < view->holes ? hole.left + 2.0f * std::floor(8.0f * hole.glow) : 0.0f);
         }
         const int lit = lampsOf(*view, lamps, lights);
         g_screen.give4("SmokeColour", view->colour[0], view->colour[1], view->colour[2], static_cast<float>(lit));

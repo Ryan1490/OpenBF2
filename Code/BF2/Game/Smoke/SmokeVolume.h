@@ -29,6 +29,7 @@ struct Hole
     Vec3  a, b;
     float radius;               // metres
     float left;                 // 1: open, 0: closed again
+    float glow;                 // 1: a tracer has just gone through, 0: nothing glows there
 };
 
 // How it is at a moment.

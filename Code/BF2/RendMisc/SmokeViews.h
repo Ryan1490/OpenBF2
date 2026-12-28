@@ -20,6 +20,7 @@ struct SmokeHoleView
 {
     float a[3], radius;                                 // metres; a ball, or all along the way to b
     float b[3], left;                                   // 1: open, 0: closed again
+    float glow;                                         // of a tracer that has just gone through, 0 to 1
 };
 
 struct SmokeView

@@ -83,6 +83,7 @@ struct Opened                       // a hole
     double when;
     float  lasts;
     const void* by;                 // the helicopter that blows it open, and goes on doing so
+    bool   traced;                  // it glows for a moment
 };
 
 struct Cloud
@@ -207,7 +208,7 @@ void wash(double now)
             const Vec3 below = { from.x, from.y - 1.0f, from.z };
             if (checkIfRayHitAnyObjectOrGround(below, to, root, hit, false, false, true, &point))
                 to = point;
-            const Opened hole = { from, to, 9.0f - 0.22f * (std::max)(over, 0.0f), now, 1.2f, root };
+            const Opened hole = { from, to, 9.0f - 0.22f * (std::max)(over, 0.0f), now, 1.2f, root, false };
             std::vector<Opened>::iterator its = cloud.holes.begin();
             while (its != cloud.holes.end() && its->by != root) ++its;
             if (its != cloud.holes.end()) *its = hole;
@@ -268,7 +269,7 @@ Moment momentOf(const Cloud& cloud, double now, std::vector<Hole>& holes)
         if (since < 0.0f || since >= one.lasts)
             continue;
         const float shut = 0.6f * one.lasts;            // open for two fifths of the time, then it closes
-        const Hole  hole = { one.a, one.b, one.radius, since <= one.lasts - shut ? 1.0f : (one.lasts - since) / shut };
+        const Hole  hole = { one.a, one.b, one.radius, since <= one.lasts - shut ? 1.0f : (one.lasts - since) / shut, one.traced ? (std::max)(1.0f - 4.0f * since, 0.0f) : 0.0f };
         holes.push_back(hole);
     }
     moment.holes = holes.empty() ? 0 : &holes[0];
@@ -414,7 +415,7 @@ void viewsNow()
         for (int i = 0; i < view.holes; ++i)
         {
             const Hole& hole = holes[i];
-            const SmokeHoleView one = { { hole.a.x, hole.a.y, hole.a.z }, hole.radius, { hole.b.x, hole.b.y, hole.b.z }, hole.left };
+            const SmokeHoleView one = { { hole.a.x, hole.a.y, hole.a.z }, hole.radius, { hole.b.x, hole.b.y, hole.b.z }, hole.left, hole.glow };
             view.hole[i] = one;
         }
         s_views.push_back(view);
@@ -422,7 +423,7 @@ void viewsNow()
 }
 #endif
 
-void open(const Vec3& a, const Vec3& b, float radius, bool explosion)
+void open(const Vec3& a, const Vec3& b, float radius, bool explosion, bool traced)
 {
     if (clouds().empty() || !fillsRooms())
         return;
@@ -441,7 +442,7 @@ void open(const Vec3& a, const Vec3& b, float radius, bool explosion)
         if (explosion ? cloud.room->volume.between(Vec3{ a.x - radius, a.y + 0.5f, a.z }, Vec3{ a.x + radius, a.y + 0.5f, a.z }, moment) <= 0.0f && cloud.room->volume.thickAt(over, moment) <= 0.0f
                       : cloud.room->volume.between(a, b, moment) < 0.2f)
             continue;                                   // it is somewhere else
-        const Opened hole = { a, b, radius, now, lasts, 0 };
+        const Opened hole = { a, b, radius, now, lasts, 0, traced };
         if (cloud.holes.size() < 32) cloud.holes.push_back(hole);
         else *std::min_element(cloud.holes.begin(), cloud.holes.end(), [](const Opened& x, const Opened& y) { return x.radius < y.radius || (x.radius == y.radius && x.when < y.when); }) = hole;
     }
@@ -570,13 +571,13 @@ bool isAnywhere()
     return false;
 }
 
-void blast(const Vec3& at, float radius) { open(at, at, (std::min)((std::max)(radius, 1.0f), 9.0f), true); }
+void blast(const Vec3& at, float radius) { open(at, at, (std::min)((std::max)(radius, 1.0f), 9.0f), true, false); }
 
 // What flies slowly makes no hole, and nothing does that has not flown yet.
-void shot(const Vec3& from, const Vec3& to)
+void shot(const Vec3& from, const Vec3& to, bool traced)
 {
     const float x = to.x - from.x, y = to.y - from.y, z = to.z - from.z, way = x * x + y * y + z * z;
-    if (way > 4.0f && way < 250000.0f) open(from, to, 0.35f, false);
+    if (way > 4.0f && way < 250000.0f) open(from, to, 0.35f, false, traced);
 }
 
 unsigned blocksOf(const std::string& words)
