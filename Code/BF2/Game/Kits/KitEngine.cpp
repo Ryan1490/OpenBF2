@@ -26,6 +26,7 @@
 #include "../Objects/IPlayer.h"
 #include "../Objects/ISoldier.h"
 #include "../Objects/Projectiles/ProjectileCompTemplates.h"
+#include "../../AI/AIInterface/BFKnowledge/WeaponTemplateManager.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../../Core/Ids.h"
 #include "../../Core/System.h"
@@ -166,7 +167,9 @@ const char* noGunOfBots(const std::string& item)            // why not; 0: it is
     world::GenericFireArmTemplate* const arm = one ? static_cast<world::GenericFireArmTemplate*>(one->queryImplementation(world::CID_GenericFireArmTemplate)) : 0;
     if (!simple || !arm)
         return "no arm";
-    if (simple->getAiTemplate().empty())
+    // Mods name one that they never wrote: 180 of the 429 weapons of AIX. Who does not run the match has none, and cannot tell.
+    ai::WeaponTemplateManager* const known = ai::WeaponTemplateManager::m_instance;
+    if (simple->getAiTemplate().empty() || (known && !known->getTemplate(simple->getAiTemplate())))
         return "bots do not know it";
     const world::IObjectTemplateComponent* const ammo = one->queryComponent(world::IID_IWeaponAmmoCompTemplate);
     if (ammo && ammo->getClassID() == world::CID_ReplenishingAmmoCompTemplate)

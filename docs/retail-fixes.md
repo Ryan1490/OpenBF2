@@ -3002,7 +3002,9 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   islet, 20 m of deep water are enough, and the bot stays aboard until the goal is within a walk, unless it is stuck or
   the boat did not get 15 m farther within 60 s. It does not board a boat it left again for two minutes, nor any
   boat when the last one carried it 100 m or more, unless it swims; on an islet it
-  only keeps off the boat it just left, for 15 s. A boat about to explode is left alone.
+  only keeps off the boat it just left, for 15 s. The boat is remembered as an object: the handle of what a side knows about
+  a vehicle is made anew whenever somebody gets in or out, and a bot on a beach got in and out of the same one 47 times.
+  A boat about to explode is left alone.
   A bot on foot is no longer "stuck": retail clears that mark only where `BBChange` makes a bot leave a vehicle, so a
   driver once stuck in a landing craft got out of every boat it took next as soon as it touched the ground.
   `AutoController.log` has a `boat:` line per bot on foot with a crossing ahead and boat in reach, every 10 s at most,

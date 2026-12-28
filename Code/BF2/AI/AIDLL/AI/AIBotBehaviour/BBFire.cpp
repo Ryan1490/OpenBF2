@@ -12,6 +12,7 @@
 #include "../AIBotBehaviourPattern/BBPFire.h"
 #include "../AIBot/BotMemory.h"
 #include "../AIUtils/AixSettings.h"   // [CHOSEN, not recovered] aiSettings.vehicleSystem
+#include "../Brain/BrainRules.h"
 #include "../Brain/SoldierBrain.h"
 #include "../AIBot/SensedObject.h"
 #include "../AIKnowledge/Information.h"
@@ -262,6 +263,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
     float bestDistance = zero;        // -0x208
     m_unknown24[bot->getBotId()] = static_cast<unsigned int>(-1);
 
+    bool currentCan = false, bestCan = false;       // [CHOSEN, not recovered] brain::goesBefore
     float currentTargetScore = zero;  // -0x1B0
     float bestScore = zero;           // -0x198
 
@@ -551,8 +553,9 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
                 bestWeaponScore = weaponScores[i];
                 bestWeaponInfo = weapon;
             }
-            if (weapon->getMaxRange() > maxRange)
-                maxRange = weapon->getMaxRange();
+            const float reach = brainFactor >= 0.0f ? brain::reachOf(bot, weapon) : weapon->getMaxRange();     // [CHOSEN, not recovered]
+            if (reach > maxRange)
+                maxRange = reach;
         }
         if (bestWeaponScore == 0.0f)
             continue;
@@ -756,13 +759,17 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             score = score * brainFactor;
         if (!info->getUnit())
             continue;
+        // [CHOSEN, not recovered] docs/bot-brain.md: in sight and within reach of his weapon.
+        const bool can = brainFactor >= 1.0f && distance < maxRange * 1.05f;
         if (currentTarget == it->first)
         {
             currentTargetScore = score;
             keepCurrentTarget = true;
+            currentCan = can;
         }
-        if (score > bestScore)
+        if (score > 0.0f && brain::goesBefore(can, score, bestCan, bestScore))
         {
+            bestCan = can;
             bestScore = score;
             targets[bot->getBotId()] = it->first;
             m_unknown24[bot->getBotId()] = bestWeapon;
@@ -775,7 +782,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
     {
         if (keepCurrentTarget)
             currentTargetScore = currentTargetScore * 1.2f;
-        if (keepCurrentTarget && currentTargetScore > bestScore)
+        if (keepCurrentTarget && currentTargetScore > bestScore && (currentCan || !bestCan))
         {
             if (targets[bot->getBotId()] != currentTarget)
             {

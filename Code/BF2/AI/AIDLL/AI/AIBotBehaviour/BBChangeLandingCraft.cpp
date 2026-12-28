@@ -186,8 +186,8 @@ float BBChangeLandingCraft::calculateUrgency(Bot* bot, bool evaluate, float)
     const double boatNow = static_cast<IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     const bool boat = aixsettings::advancedVehicles() && !air && water::isBoat(primary);
     const Vec3& boatAt = primary->getPosition();
-    const double aboardFor = boat ? boatMemory.sit(primary->getHandle(), boatNow, boatAt.x, boatAt.z) : 0.0;
-    if (boat && canDisembark && !boatMemory.justLeft(primary->getHandle(), boatNow, true)   // it is already getting out
+    const double aboardFor = boat ? boatMemory.sit(primary->getObjectId(), boatNow, boatAt.x, boatAt.z) : 0.0;
+    if (boat && canDisembark && !boatMemory.justLeft(primary->getObjectId(), boatNow, true)   // it is already getting out
         && !bot->isBotStuck())
     {
         // The hull may lie on deep water's polygon: ask for the ground the bot would step on.
@@ -261,16 +261,16 @@ float BBChangeLandingCraft::calculateUrgency(Bot* bot, bool evaluate, float)
                                     bot->isBotStuck() ? ", stuck" : "",
                                     !canDisembark && !invalidPosition ? ", about to explode" : "");
             }
-            boatMemory.leave(primary->getHandle(), boatNow, boatAt.x, boatAt.z);
+            boatMemory.leave(primary->getObjectId(), boatNow, boatAt.x, boatAt.z);
         }
         const int playerSide = bot->getSide();
         bestHandle = bot->getPlayer()->getSoldier()->getInformation(playerSide);
         const unsigned int botId = bot->getBotId();
         m_targetChanged[botId] = m_targets[bot->getBotId()] != 0xFFFFFFFFu;
         m_targets[bot->getBotId()] = 0xFFFFFFFFu;
+        brain::hasLeft(bot, primary->getHandle());                              // [CHOSEN, not recovered] not straight back in, in mid-air or on a beach
         if (air)
         {
-            brain::hasLeft(bot, primary->getHandle());                          // [CHOSEN, not recovered] not straight back in, in mid-air
             static_cast<BBPChange*>(m_pattern)->init(bestHandle, false, false, bot);
         }
         else
