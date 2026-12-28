@@ -26,6 +26,7 @@
 #include "../Game/IGameLogic.h"
 #include "../Game/Objects/IPlayer.h"
 #include "../Game/Objects/ICameraObject.h"
+#include "OwnSpawnPage.h"
 #include "../Game/Objects/IObject.h"
 #include "../Game/Objects/IObjectTemplate.h"
 #include "../Game/GameLogic/SpawnSystem/SpawnManager.h"
@@ -305,6 +306,8 @@ void BF2HudManager::updateDemoHelp(float delta)
 // BF2.exe 0x00751C10
 void BF2HudManager::updateMapPosition(world::IPlayer* player, Vec3 direction)
 {
+    // [CHOSEN, not recovered] docs/controls.md, "The free camera". Retail turns the map of whoever is dead to the middle of the level; who flies about sees where he is.
+    const bool flies = player && !player->getIsAlive() && ownSpawnPage().roams;
 #if defined(_WIN32) && (!defined(_MSC_VER) || !defined(BF2X87_CLIENT_FLOAT))
     if (!player || !player->getCamera() || !hudMap) return;
     world::ICameraObject* camera = player->getCamera();
@@ -314,6 +317,7 @@ void BF2HudManager::updateMapPosition(world::IPlayer* player, Vec3 direction)
     if (!camera) return;
     const Mat4& transform = camera->getTransformation(0.0f);
     const float cameraX = transform.m[12], cameraZ = transform.m[14];
+    if (flies) direction = Vec3{ transform.m[8], 0.0f, transform.m[10] };
     float worldZ, worldX;
     {
         const std::string keyZ("GLSWorldSizeZ"), keyX("GLSWorldSizeX");
@@ -325,7 +329,7 @@ void BF2HudManager::updateMapPosition(world::IPlayer* player, Vec3 direction)
     const float half = 0.5f;
     Vec2 position;
     float heading;
-    if (player->getIsAlive()) {
+    if (player->getIsAlive() || flies) {
         const float x = direction.x, z = direction.z;
 #if defined(_M_IX86)
         __asm {
@@ -381,6 +385,7 @@ void BF2HudManager::updateMapPosition(world::IPlayer* player, Vec3 direction)
     if (!camera) return;
     const Mat4& transform = camera->getTransformation(0.0f);
     const float cameraX = transform.m[12], cameraZ = transform.m[14];
+    if (flies) direction = Vec3{ transform.m[8], 0.0f, transform.m[10] };
     float worldZ, worldX;
     {
         const std::string keyZ("GLSWorldSizeZ"), keyX("GLSWorldSizeX");
@@ -392,7 +397,7 @@ void BF2HudManager::updateMapPosition(world::IPlayer* player, Vec3 direction)
     const float half = 0.5f;
     Vec2 position;
     float heading;
-    if (player->getIsAlive()) {
+    if (player->getIsAlive() || flies) {
         const float x = direction.x, z = direction.z;
         // [CHOSEN, not recovered] Preserve x87 atan2 operand order and retained map products.
         heading = bf2x87::heading(x, z);

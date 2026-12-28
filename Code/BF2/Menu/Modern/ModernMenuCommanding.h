@@ -19,7 +19,7 @@ bool open();                                    // it has the screen: pageOf
 std::string keyMeant(const std::string& deed);  // "attack": the key of it on his page as long as he has not chosen another one
 void leadersKey();                              // the key that opens the screens of the leaders, while one of our pages is there: to his page, or away from it
 void turnTo(int page);                          // 3: this one
-void frame(bool there, bool maps);              // once for each picture; there: his page has the screen, maps: one with a map
+void frame(bool there, bool maps, bool moves);  // once for each picture; there: his page has the screen, maps: one with a map; moves: his pointer does
 std::vector<modernmenu::CardPerson> enemies(const spawning::Help& help);        // that the map of the game shows him now
 const int kGameDrone = -1, kMapBeam = -2;       // of CardRing::zone: the drone of the game over one place; the beam that every other radar has on the map of the game
 bool beamAt(int zone, double& degrees);         // where the beam of a CardRing::zone points now, clockwise from the top

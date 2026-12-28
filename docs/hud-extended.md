@@ -204,8 +204,9 @@ An *event* is something that happens in a moment. Those of the game are below; `
 | `setLayerNodeRate times` | so many times in a second it is drawn anew, 0: in every picture |
 | `setLayerNodeScreen texture width height` | it is seen on that texture of an object in the world, and no longer over the view |
 | **Glass, light and palettes** | |
-| `setHudLook flat/glass` | glass: all of the HUD on the inside of a visor, with a glow, a shadow under it and fringes of colour towards the edges; flat: as it is drawn |
-| `setHudEffect curve/glow/fringe/shadow/sway/blur/grey/heat/dark/drops/dust/tint value [colour]` | how strong, 0 to 1. Of the HUD: curve, glow, fringe, shadow, and how far it lags behind his head; of the world behind it: out of focus, without colours, trembling air, dark corners, drops and dust on the visor, a colour over all |
+| `setNodeFeel [0/1]` | with all that is in it, it goes along with his head and with what hits him: `curve`, `glow`, `fringe`, `shadow` and `sway` of `setHudEffect`, `Shake`, `Kick`, `Drop`, `Glitch`, `Split`, `Ghost`, `Flicker` and `Dark` of `setHitEffect`. Nothing else of the HUD does |
+| `setHudLook flat/glass` | glass: the parts with `setNodeFeel` on the inside of a visor, with a glow, a shadow under them and fringes of colour towards the edges; flat: as they are drawn |
+| `setHudEffect curve/glow/fringe/shadow/sway/blur/grey/heat/dark/drops/dust/tint value [colour]` | how strong, 0 to 1. Of the parts with `setNodeFeel`: curve, glow, fringe, shadow, and how far they lag behind his head; of the world behind the HUD: out of focus, without colours, trembling air, dark corners, drops and dust on the visor, a colour over all |
 | `setNametagShowIf players/orders/flags/things when` | what the game itself draws into the world is there only while this is true: names, orders, flags, boxes and mines; for a HUD that shows them itself, by setNodeAnchorTo |
 | `setKillTexts when` | the lines of who has killed whom come into the list of messages only while this is true: for a HUD that shows them itself, by the list Kills |
 | `setHudPages count` | a key of the player turns HudPage from 1 to so many and back to 1: for setNodeShowIf |
@@ -426,8 +427,9 @@ hudBuilder.setHitEffect Head Crack 1 5
 hudBuilder.setHitPicture HUD/Texture/Mine/glass.dds
 ```
 
-`Any`, `Bullet`, `Burst` (several in a moment), `Explosion`, `Head`, `Fall`, `Vehicle` (what he sits in is hit), each with as many effects as one likes, each as strong and as long as it says. `Edge`, `Side` and `Crack` come from
-the side of the hit. What kind of hit it was is known with `openbf2.combat.hurts 1` ([combat.md](combat.md)); without it every hit is `Any`. The player can turn down shakes and flashes, never `Glitch` and `Split`.
+`Any`, `Bullet`, `Burst` (several in a moment), `Explosion`, `Head`, `Fall`, `Vehicle` (what he sits in is hit), each with as many effects as one likes, each as strong and as long as it says; how strong can be a calculation, so that a HUD with two pages has
+them on one of them only: `setHitEffect Bullet Kick "MyHudIsOn ? 0.8 : 0" 0.3`. `Shake`, `Kick`, `Drop`, `Glitch`, `Split`, `Ghost`, `Flicker` and `Dark` happen to the parts with `setNodeFeel`, the others to the
+picture. `Edge`, `Side` and `Crack` come from the side of the hit. What kind of hit it was is known with `openbf2.combat.hurts 1` ([combat.md](combat.md)); without it every hit is `Any`. The player can turn down shakes and flashes, never `Glitch` and `Split`.
 
 ## Warnings
 
@@ -447,7 +449,17 @@ its pitch and its side can be calculations: `setNodeSoundPitch "1 + MissileNear"
 
 ## Glass, light and palettes
 
-`setHudLook glass` puts all of the HUD on the inside of a visor: bent a little, with a glow, a shadow that keeps it legible before a bright sky, thin fringes of colour at the edges, and a lag when he turns his head.
+Only a part that says so with `setNodeFeel 1` goes along with his head and trembles with a hit, with all that is in it. A sight, a mark on somebody in the world, the small map and a HUD that is ten years old stay where they
+are: what aims has to stand still. One group for all that is to move is enough; each one is a picture of its own and costs as much as the first.
+
+```
+hudBuilder.createLayerNode IngameHud MyGlass
+hudBuilder.setNodeFeel 1
+hudBuilder.setHudLook glass
+hudBuilder.createTransformNode MyGlass MyHealth 26 26 168 40
+```
+
+`setHudLook glass` puts what is in it on the inside of a visor: bent a little, with a glow, a shadow that keeps it legible before a bright sky, thin fringes of colour at the edges, and a lag when he turns his head.
 `setHudEffect` sets each of these by a calculation, and those of the whole picture as well: `blur`, `grey`, `heat`, `dark`, `drops` and `dust` on the visor, `tint`. `setNodeGlass` lays a sheet of glass behind a part.
 
 ```

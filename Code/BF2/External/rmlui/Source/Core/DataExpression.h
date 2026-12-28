@@ -40,6 +40,8 @@ public:
 
 	// Available after Parse()
 	StringList GetVariableNameList() const;
+	// OpenBF2: the element of the array of that name that it is about, if it is always the same one; below 0: the array as a whole, or several of them.
+	int GetArrayElement(const String& variable_name) const;
 
 private:
 	String expression;

@@ -553,7 +553,7 @@ inline bool read(const std::string& text, State& state)
 
 // ---- an order, client to server
 
-enum OrderKind { OrderNothing, OrderToSquad, OrderToBot, OrderStance, OrderRole, OrderAdvice, OrderFirst, OrderKeep, OrderAsset, OrderWish };
+enum OrderKind { OrderNothing, OrderToSquad, OrderToBot, OrderStance, OrderRole, OrderAdvice, OrderFirst, OrderKeep, OrderAsset, OrderWish, OrderHere };         // OrderHere: he looks at his page, and nothing else
 const int kEveryone = -1;
 
 struct Order
@@ -660,6 +660,11 @@ inline bool read(const std::string& line, Order& order)
     Order next;
     const std::vector<std::string> words = link::wordsOf(line);
     const std::size_t count = words.size();
+    if (count == 1 && words[0] == "here")
+    {
+        order.kind = OrderHere;
+        return true;
+    }
     if (count < 2)
         return false;
     const std::string& what = words[0];
@@ -760,6 +765,7 @@ inline std::string write(const Order& order)
         break;
     case OrderAdvice: out << "advice " << order.number << (order.yes ? " yes" : " no"); break;
     case OrderKeep: out << "keep " << who.str() << (order.yes ? " yes" : " no"); break;
+    case OrderHere: out << "here"; break;
     case OrderFirst: out << "first " << postName(order.post); break;
     case OrderAsset:
         out << "asset " << (order.own.empty() ? std::string(assetName(order.asset)) : order.own) << at.str();
@@ -782,8 +788,8 @@ inline std::string write(const Order& order)
 // What an order is called in a refusal.
 inline const char* orderName(int kind)
 {
-    static const char* const names[] = {"nothing", "squad", "bot", "stance", "role", "advice", "first", "keep", "asset", "wish"};
-    return kind >= 0 && kind < 10 ? names[kind] : "nothing";
+    static const char* const names[] = {"nothing", "squad", "bot", "stance", "role", "advice", "first", "keep", "asset", "wish", "here"};
+    return kind >= 0 && kind < 11 ? names[kind] : "nothing";
 }
 
 // ---- how many orders a player may give: `rate` a second, `most` in a row

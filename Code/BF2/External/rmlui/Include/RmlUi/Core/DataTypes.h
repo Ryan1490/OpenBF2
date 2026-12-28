@@ -33,6 +33,7 @@ template <typename Object, typename AssignType>
 using MemberSetterFunc = void (Object::*)(AssignType);
 
 using DirtyVariables = SmallUnorderedSet<String>;
+using DirtyElements = UnorderedMap<String, Vector<int>>; // OpenBF2: DataModelHandle::DirtyElement
 
 struct DataAddressEntry {
 	DataAddressEntry(String name) : name(std::move(name)), index(-1) {}

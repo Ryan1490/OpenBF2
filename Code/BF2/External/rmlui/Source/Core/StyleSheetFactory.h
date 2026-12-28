@@ -26,6 +26,11 @@ public:
 	/// @lifetime Returned pointer is valid until the next call to ClearStyleSheetCache or Shutdown, it should not be stored around.
 	static const StyleSheetContainer* GetStyleSheetContainer(const String& sheet);
 
+	/// OpenBF2: the sheets of a document, merged and compiled, for the next one that has the same in the same order. Null: there has been none.
+	/// @param sheets their paths, and the text of those within the document
+	static SharedPtr<StyleSheetContainer> GetMergedContainer(const String& sheets);
+	static void KeepMergedContainer(const String& sheets, SharedPtr<StyleSheetContainer> container);
+
 	/// Clear the style sheet cache.
 	static void ClearStyleSheetCache();
 
@@ -43,6 +48,9 @@ private:
 	// Individual loaded stylesheets
 	using StyleSheets = UnorderedMap<String, UniquePtr<const StyleSheetContainer>>;
 	StyleSheets stylesheets;
+
+	// OpenBF2: see GetMergedContainer
+	UnorderedMap<String, SharedPtr<StyleSheetContainer>> merged;
 
 	// Custom complex selectors available for style sheets.
 	using SelectorMap = UnorderedMap<String, StructuralSelectorType>;

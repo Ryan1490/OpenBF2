@@ -9,6 +9,7 @@
 #include "DataExpression.h"
 #include "DataModel.h"
 #include "XMLParseTools.h"
+#include <algorithm>
 
 namespace Rml {
 
@@ -39,6 +40,11 @@ StringList DataViewCommon::GetVariableNameList() const
 {
 	RMLUI_ASSERT(expression);
 	return expression->GetVariableNameList();
+}
+
+int DataViewCommon::GetArrayElement(const String& variable_name) const
+{
+	return expression->GetArrayElement(variable_name);
 }
 
 const String& DataViewCommon::GetModifier() const
@@ -395,6 +401,22 @@ StringList DataViewText::GetVariableNameList() const
 	return full_list;
 }
 
+int DataViewText::GetArrayElement(const String& variable_name) const
+{
+	int element = -1;
+	for (const DataEntry& entry : data_entries)
+	{
+		const StringList names = entry.data_expression->GetVariableNameList();
+		if (std::find(names.begin(), names.end(), variable_name) == names.end())
+			continue;
+		const int index = entry.data_expression->GetArrayElement(variable_name);
+		if (index < 0 || (element >= 0 && element != index))
+			return -1;
+		element = index;
+	}
+	return element;
+}
+
 void DataViewText::Release()
 {
 	delete this;
@@ -548,6 +570,11 @@ StringList DataViewFor::GetVariableNameList() const
 {
 	RMLUI_ASSERT(!container_address.empty());
 	return StringList{container_address.front().name};
+}
+
+int DataViewFor::GetArrayElement(const String& /*variable_name*/) const
+{
+	return container_address.size() > 1 ? container_address[1].index : -1;
 }
 
 void DataViewFor::Release()

@@ -876,7 +876,7 @@ void SquadPage::fillMap()
             people.back().turns = one.state > 0;        // who lies there looks nowhere
         }
     }
-    if (m_now.alive)
+    if (m_now.alive || m_now.flies)
     {
         people.push_back({ m_now.x, m_now.z, std::string(), CardPerson::Himself });
         people.back().key = "self";

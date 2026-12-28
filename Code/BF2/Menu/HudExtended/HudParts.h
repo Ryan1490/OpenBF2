@@ -128,7 +128,9 @@ public:
     std::string thing;                                   // or what it stands on in the world
     bool   thingAtEdge = false;
     bool   centred = false;                              // its line gave its middle, not its left top
-    bool   whole = false;                                // all of the HUD is in it: here he feels a hit
+    bool   whole = false;                                // all of the HUD is in it: here the player's own wishes count, how large it is, how clear, for which eyes
+    bool   feels = false;                                // setNodeFeel: with all that is in it, it goes along with his head and with what hits him
+    Part*  feeler = nullptr;                             // the one of those that this one is in; itself, when it is one
     double glass = 0.0, glassDark = 0.45, glassRadius = 6.0, glassBorder = 0.25;     // of the sheet behind it; 0: there is none
     double scaleX = 1.0, scaleY = 1.0, turned = 0.0, pivotX = 0.5, pivotY = 0.5;
 

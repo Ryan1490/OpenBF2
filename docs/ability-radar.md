@@ -87,6 +87,8 @@ of a reused projectile starts again without inheriting the last launch or contac
 ## Map and HUD
 
 The map uses the source settings directly. No new map declaration is required.
+On the maps of our pages a vehicle of the own side with a radar has a thin circle, as far as it reaches. The beam turns in it only for whoever is told what it finds
+(`radar::tells`: the crew, and whom `radarShare` names); without a line of the mod that is the crew alone, as in the original game.
 It respects filters 32 (antenna) and 24 (contacts). An external reading gets a
 generic icon, never the source location. No public spot is generated.
 

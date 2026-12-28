@@ -403,6 +403,9 @@ inline Say sayOf(const AssistFacts& in)
     return in.quiet > in.takes ? SayAll : SayFills;
 }
 
+// What is ready stays his for a while: `from`, since when it is.
+inline bool isHis(Say say, bool ready, double from, double time, double leaves) { return say == SayFills && ready && time - from < leaves; }
+
 // ---- a leader who is a player: his bots are on their own when he has been away for that long
 
 inline bool isAway(double without, double most = 30.0) { return without > most; }

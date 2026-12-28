@@ -54,6 +54,9 @@ for this computer to do, and none of it asks the server for anything new:
 
 The two letters are `roam.glide` and `roam.hide` of `contents.con`. A line at the bottom of the picture has all of them. The screen of his death, which retail leaves there, is not drawn while he flies.
 
+The small map goes along: his arrow is where the camera is, and points to where it looks. Retail turns the map of whoever is dead to the middle of the level, and has nobody on it. The key that opens the page of the squad
+brings him back into the air when it is pressed again, as Escape does; on that page he is where the camera waits.
+
 ## Raw mouse
 
 Retail reads the mouse through a DirectInput buffer of 128 events and drops a whole poll when it overflows, which a mouse of

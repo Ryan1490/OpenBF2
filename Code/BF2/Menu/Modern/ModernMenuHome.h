@@ -48,6 +48,7 @@ public:
     // `options` opens the options page; `arrange` lets the player arrange the one that is there.
     Home(Rml::Context& context, Game& game, Text text, std::function<void()> options, std::function<void()> arrange);
 
+    void opens();                           // before a page is read
     void opened(Page page);                 // its document was loaded
     void comesBack();                       // it is there still, and the game had the screen meanwhile
     void mayArrange(bool may) { put(m_mayArrange, may, "mayArrange"); }

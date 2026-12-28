@@ -202,9 +202,9 @@ The HUD of your mod stays its own. `hudBuilder` has kept all of its lines and ha
 | Draw without a picture: rings, lines, courses; a `.ttf` font that is sharp in every size | `createRingNode`, `createLineNode`, `createGraphNode`, `setTextNodeFont` |
 | Write once, use ten times: gauges, seats, mates, weapons, flags, the same HUD for three tanks | `beginModel`, `createModelNode`, `createRepeatNode`, and `addModelValues` where a line has no room for all values |
 | Disturb, double, curve a group | `setLayerNodeEffect` |
-| Answer when he is hit: a shake, a kick, a crack, blood at the edge, grey | `openbf2.combat.hurts 1`, then `setHitEffect Explosion Shake 1` |
+| Answer when he is hit: a shake, a kick, a crack, blood at the edge, grey | `openbf2.combat.hurts 1`, then `setHitEffect Explosion Shake 1`; and `setNodeFeel <part> 1` for what is to move, with all that is in it: without that line the HUD of the mod stands still |
 | Sounds: when a part comes, with an event, for as long as something is true, higher or from one side | `setNodeSound`, `setNodeSoundOn`, `setNodeSoundWhen`, `setNodeSoundPitch`, `setNodeSoundPan` |
-| Glass, a glow, drops, dust; other tones by night or in an alarm | `setHudLook glass`, `setHudEffect`, `addPalette` |
+| Glass, a glow, drops, dust; other tones by night or in an alarm | `setHudLook glass` and `setHudEffect` (of the parts with `setNodeFeel 1`), `addPalette` |
 | Marks of the squad, contacts of the radar, a missile that comes | `openbf2.squads.marks 12`, `openbf2.combat.missiles 1`, then `setNodeAnchorTo Mark1`, `Contact1`, `Missile` |
 | Show on a display of the cockpit, or on a part of the hull | `setLayerNodeScreen`, `setLayerNodeZone` |
 

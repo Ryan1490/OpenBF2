@@ -535,7 +535,7 @@ void Spawn::refresh(bool here)
         m_asks.clear();
     const bool asks = m_asks == "side";
     put(m_asksSide, asks || now.sideRefused, "spawnAsksSide");
-    put(m_men, Rml::String(m_text("spawn.ownSide") + (changes ? " \xC2\xB7 " + men(now.men[now.side - 1]) : std::string())), "spawnMen");
+    put(m_men, changes ? Rml::String(" \xC2\xB7 " + men(now.men[now.side - 1])) : Rml::String(), "spawnMen");
     put(m_sideText, Rml::String(m_text(asks ? "spawn.sureSide" : now.sideRefused ? "spawn.refusedSide" : "spawn.other")), "spawnSideText");
     put(m_otherMen, changes && !m_asksSide ? Rml::String(" \xC2\xB7 " + men(now.men[2 - now.side])) : Rml::String(), "spawnOtherMen");
     put(m_mayEnd, now.mayEnd, "spawnMayEnd");

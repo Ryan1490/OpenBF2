@@ -149,6 +149,13 @@ again nor makes its letters anew.
   pointer: 5 to 15 ms on the page of the commander, several times a second. `External/rmlui` has it otherwise (`OpenBF2:` in the comments): an element out of the flow (`position: absolute`) with a width and a
   height of its own is laid out by itself; one in which nothing has changed is left as it is; a class or a pseudo class has only those looked up again that a selector with its name can concern. So give a panel a
   place and a size. `Ui::layoutDiffers` compares that with a page that is laid out from scratch: `check` in `Tests/ModernMenu/page_picture.cpp`, after every step.
+- **What a row of a list has, the page has as often as there are rows.** A full match has some 160 soldiers and vehicles on the map, and with 37 bindings each that made 6000: 0.2 s for every page that closed,
+  for RmlUi walked through all of them once for each (`External/rmlui`, `DataView.cpp`, has it otherwise now), and as many small expressions to read for every page that opened. So what a row says about itself with
+  classes is one binding, `data-attr-class="one.classes"`, and the program writes the names (`ShownPerson::dress`); a page of a mod that has a `data-class-` for each works as before.
+- **A page that opens has everything at once; so it gets little.** Its marks come with the pictures after it, 16 with each (`Card::begins`, `m_most`), and its sheets, 5 to 9 for a page, are merged the first time
+  only. One page after another with a full map: 87 ms before, 15 now, without the game (`crowd=80,live,alive,spawn,click=5:5,squad,click=5:5` of `page_picture`).
+- **Of a long list, say which row has changed**: `m_model.DirtyElement("cardPeople", 12)`, not `DirtyVariable`, which has every binding of every row worked out again, 10 ms for a full map, 20 times a second.
+  And let everybody keep his row (`Card::inPlace`): who goes away leaves it to the next one who comes, else all rows behind his would change.
 - **What moves on a map** is drawn by parts of a pixel, with a `transform` that `Card::stand` sets: soldiers, vehicles, circles, and the ground under them. Where they are is asked for with every picture
   (`Game::whereNow`), and only what is written about them five times a second. Such a mark is not seen until it has got its first place. Soldiers and vehicles are turned to where they look or go, as on the map of the
   game; an enemy soldier is not, for that one does not tell it either. `images/man.png` and `images/nose.png` are ours, and a mod can have its own.

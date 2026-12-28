@@ -181,6 +181,7 @@ void Card::bind(Rml::DataModelConstructor& model)
         person.RegisterMember("colour", &ShownPerson::colour);
         person.RegisterMember("told", &ShownPerson::told);
         person.RegisterMember("aside", &ShownPerson::aside);
+        person.RegisterMember("classes", &ShownPerson::classes);
     }
     model.RegisterArray<std::vector<ShownPerson>>();
     model.Bind("cardPeople", &m_people);
@@ -204,6 +205,7 @@ void Card::bind(Rml::DataModelConstructor& model)
         one.RegisterMember("foe", &ShownRing::foe);
         one.RegisterMember("drone", &ShownRing::drone);
         one.RegisterMember("radar", &ShownRing::radar);
+        one.RegisterMember("swept", &ShownRing::swept);
         one.RegisterMember("fire", &ShownRing::fire);
         one.RegisterMember("cone", &ShownRing::cone);
         one.RegisterMember("pulse", &ShownRing::pulse);
@@ -1244,6 +1246,43 @@ std::string Card::squadColour(int squad, int own)
     return all[static_cast<std::size_t>(squad - 1) % all.size()];
 }
 
+void ShownPerson::dress()
+{
+    // As CardPerson::Kind has them.
+    static const char* const kinds[] = { "", " hurt", " chosen", " himself", " order", " ally", " own", " ride", " troop", " troopChosen", " wish", " enemy", " enemyRide", " duty", " fall", " empty" };
+    classes = std::string("cardPerson") + (kind >= 0 && kind <= CardPerson::Empty ? kinds[kind] : "") + (beyond ? " beyond" : "") + (picked ? " picked" : "") + (lit ? " lit" : "")
+            + (turns ? " turns" : "") + (tone == 4 ? " idle" : tone == 3 ? " fails" : "");
+}
+
+static std::string keyOf(const CardPerson& one) { return !one.key.empty() ? one.key : !one.id.empty() ? one.id : std::to_string(one.kind) + "/" + one.label; }
+
+// Those that the map shows. Everybody keeps the mark of the page that he has, and who comes in takes that of one who has gone: with one row less, all those behind it
+// would be written anew.
+std::vector<const CardPerson*> Card::inPlace(const std::vector<CardPerson>& people) const
+{
+    std::vector<const CardPerson*> all, rest;
+    for (const CardPerson& one : people)
+        if (one.kind < CardPerson::Ally || m_chief || shows(People))
+            all.push_back(&one);
+    std::map<std::string, std::size_t> before;
+    for (std::size_t i = 0; i < m_glides.size(); ++i)
+        before.emplace(m_glides[i].key, i);
+    std::vector<const CardPerson*> places(all.size(), nullptr);
+    for (const CardPerson* const one : all)
+    {
+        const auto known = before.find(keyOf(*one));
+        if (known != before.end() && known->second < places.size() && !places[known->second])
+            places[known->second] = one;
+        else
+            rest.push_back(one);
+    }
+    std::size_t next = 0;
+    for (const CardPerson*& place : places)
+        if (!place)
+            place = rest[next++];
+    return places;
+}
+
 void Card::people(const std::vector<CardPerson>& people)
 {
     const bool live = std::any_of(people.begin(), people.end(), [](const CardPerson& one) { return one.kind >= CardPerson::Ally; });
@@ -1260,10 +1299,9 @@ void Card::people(const std::vector<CardPerson>& people)
     std::vector<ShownPerson> now;
     std::vector<Glide> places;
     if (m_card && m_card->metres > 0.0)
-        for (const CardPerson& person : people)
+        for (const CardPerson* const there : inPlace(people))
         {
-            if (person.kind >= CardPerson::Ally && !m_chief && !shows(People))
-                continue;
+            const CardPerson& person = *there;
             m_persons.push_back(person);
             ShownPerson one;
             one.icon = image(person.icon, "contain");
@@ -1285,9 +1323,10 @@ void Card::people(const std::vector<CardPerson>& people)
             }
             if (person.turns && person.icon.empty() && (person.kind == CardPerson::Ally || person.kind == CardPerson::Own || person.kind == CardPerson::Enemy))
                 one.icon = image("images/man.png", "contain");
+            one.dress();
             now.push_back(one);
             Glide place;
-            place.key = !person.key.empty() ? person.key : !person.id.empty() ? person.id : std::to_string(person.kind) + "/" + person.label;
+            place.key = keyOf(person);
             place.to[0] = m_card->across(person.x);
             place.to[1] = m_card->down(person.z);
             place.to[3] = person.turn;
@@ -1299,20 +1338,41 @@ void Card::people(const std::vector<CardPerson>& people)
             places.push_back(place);
         }
     glides(m_glides, places);
-    // Where they are is no reason to write the page anew: moveAll() sees to that.
-    bool same = now.size() == m_people.size();
-    for (std::size_t i = 0; same && i < now.size(); ++i)
-        same = now[i].label == m_people[i].label && now[i].kind == m_people[i].kind && now[i].lit == m_people[i].lit
-            && now[i].icon == m_people[i].icon && now[i].picked == m_people[i].picked && now[i].beyond == m_people[i].beyond && now[i].turns == m_people[i].turns
-            && now[i].tone == m_people[i].tone && now[i].colour == m_people[i].colour && now[i].aside == m_people[i].aside && now[i].told == m_people[i].told;
-    if (!same)
-    {
-        m_people.swap(now);
-        m_model.DirtyVariable("cardPeople");
-        moveAll();                          // a mark of the page may stand for another one from now on
-    }
+    m_everyone.swap(now);
+    showPeople();
     if (!m_who.empty())
         tellPerson();
+}
+
+static bool alike(const ShownPerson& one, const ShownPerson& other)
+{
+    return one.classes == other.classes && one.label == other.label && one.kind == other.kind && one.icon == other.icon && one.turns == other.turns && one.colour == other.colour
+        && one.aside == other.aside && one.told == other.told;
+}
+
+void Card::showPeople()
+{
+    const std::size_t count = std::min(m_everyone.size(), m_most), before = m_people.size();
+    bool changed = count != before;
+    m_people.resize(count);
+    for (std::size_t i = 0; i < count; ++i)     // where they are is no reason to write the page anew: moveAll() sees to that
+        if (i >= before || !alike(m_people[i], m_everyone[i]))
+        {
+            m_people[i] = m_everyone[i];
+            if (i < before)
+                m_model.DirtyElement("cardPeople", static_cast<int>(i));
+            changed = true;
+        }
+    if (count != before)
+        m_model.DirtyElement("cardPeople", static_cast<int>(std::max(count, before)));
+    if (changed)
+        moveAll();                              // a mark of the page may stand for another one from now on
+}
+
+void Card::begins()
+{
+    m_most = 0;
+    m_people.clear();
 }
 
 // A long way at one stroke is another place, and no way.
@@ -1795,6 +1855,7 @@ void Card::rings(const std::vector<CardRing>& rings)
             one.foe = ring.tone == "foe";
             one.drone = ring.tone == "drone";
             one.radar = ring.tone == "radar";
+            one.swept = one.radar && ring.zone;
             one.fire = ring.tone == "fire";
             one.land = ring.tone == "land";
             one.goal = ring.tone == "goal";
@@ -1876,7 +1937,7 @@ void Card::rings(const std::vector<CardRing>& rings)
     for (std::size_t i = 0; same && i < now.size(); ++i)
         same = now[i].wide == m_rings[i].wide && now[i].label == m_rings[i].label && now[i].tone == m_rings[i].tone && now[i].gone == m_rings[i].gone
             && now[i].look == m_rings[i].look && now[i].tint == m_rings[i].tint && now[i].uv == m_rings[i].uv && now[i].sign == m_rings[i].sign && now[i].found == m_rings[i].found
-            && now[i].cone == m_rings[i].cone && now[i].pulse == m_rings[i].pulse && now[i].steady == m_rings[i].steady;
+            && now[i].cone == m_rings[i].cone && now[i].pulse == m_rings[i].pulse && now[i].steady == m_rings[i].steady && now[i].swept == m_rings[i].swept;
     if (same)
         return;
     m_rings.swap(now);
@@ -2168,12 +2229,13 @@ void Card::tellPerson()
             letGo();
         return;
     }
-    for (std::size_t i = 0; i < m_people.size() && i < m_persons.size(); ++i)
-        if (m_people[i].picked != (m_persons[i].id == m_who))
+    for (std::size_t i = 0; i < m_everyone.size() && i < m_persons.size(); ++i)
+        if (m_everyone[i].picked != (m_persons[i].id == m_who))
         {
-            m_people[i].picked = !m_people[i].picked;
-            m_model.DirtyVariable("cardPeople");
+            m_everyone[i].picked = !m_everyone[i].picked;
+            m_everyone[i].dress();
         }
+    showPeople();
     put(m_brief, true, "cardBrief");
     put(m_picked, true, "cardPicked");
     put(m_pickedName, Rml::String(one->name), "pickedName");
@@ -2880,6 +2942,11 @@ void Card::tellFlag(int flag)
 void Card::move(double seconds)
 {
     m_clock += seconds;
+    if (m_most < m_everyone.size())             // and all of them where nothing is to move
+    {
+        m_most += seconds >= 1.0 ? m_everyone.size() : 16;
+        showPeople();
+    }
     readPhotos();
     measure();
     travel(seconds);

@@ -671,7 +671,8 @@ void ridesNow(std::vector<modernmenu::CommandRide>& rides, const spawning::Help&
     }
 }
 
-// The vehicles of his side that have a radar and somebody in them: how far it reaches. Whom it sees is for its crew, as in the original game.
+// The vehicles of his side that have a radar and somebody in them: how far it reaches. Whom it sees is for its crew, as in the original game, or for whom the mod
+// says (radarShare). Its beam turns only for those: over a circle that never shows him anybody it would look as if there was nobody.
 static void vehicleRadars(std::vector<modernmenu::CardRing>& rings)
 {
     world::IPlayer* const player = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
@@ -694,7 +695,7 @@ static void vehicleRadars(std::vector<modernmenu::CardRing>& rings)
         ring.z = vehicle->getAbsolutePosition().z;
         ring.metres = ability->getGLInfo()->radarRadius;
         ring.tone = "radar";
-        ring.zone = kMapBeam;
+        ring.zone = world::radar::tells(vehicle, player) ? kMapBeam : 0;
         ring.key = std::to_string(vehicle->getObjectId());
         ring.thing = static_cast<unsigned int>(vehicle->getObjectId());
         rings.push_back(ring);
@@ -803,11 +804,17 @@ void leadersKey()
 {
     world::IPlayer* const own = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
     const int wanted = own && own->getIsCommander() && offered() ? kPage : squading::offered() ? 1 : 0;
-    // The key that opens a page closes it: in the match nothing is left there then, and who waits to come in is back on the page of the spawn.
+    // The key that opens a page closes it: in the match nothing is left there then, who has flown about does so again, and who waits to come in is back on the page of the
+    // spawn.
     const bool there = own && (wanted == kPage ? open() : wanted == 1 && squading::open());
     if (there && own->getIsAlive() && !own->getIsManDown())
     {
         spawning::dismiss();
+        return;
+    }
+    if (there && squading::flew())
+    {
+        spawning::roam();
         return;
     }
     const int next = there ? 0 : wanted;
@@ -1005,8 +1012,24 @@ static void hearJam(bool now_)
         heard::end(contents().word("sounds.jam"));
 }
 
-void frame(bool there, bool maps)
+// While he looks at his page and moves the pointer the bots leave him what he has (docs/bot-commander.md, "Beside a player at the post"): the server hears of what he does, and
+// of a look it would hear nothing.
+static void lookedAt()
 {
+    static double s_told = 0.0;
+    const double time = now();
+    if (time - s_told < 8.0 && time >= s_told)
+        return;
+    s_told = time;
+    command::Order order;
+    order.kind = command::OrderHere;
+    command::send(order);
+}
+
+void frame(bool there, bool maps, bool moves)
+{
+    if (there && moves)
+        lookedAt();
     const command::JamState& jam = command::state().jam;
     world::IPlayer* const listens = self();
     hearJam((jam.map || jam.lock || jam.camera) && listens && listens->getIsAlive());

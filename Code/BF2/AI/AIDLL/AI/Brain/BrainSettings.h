@@ -154,6 +154,7 @@ namespace brain {
     X(Command, wait, 20, 0, 600)            /* seconds the post is free before a bot takes it */                     \
     X(Command, assist, 2, 0, 3)             /* a player at the post: 0 nothing, 1 proposes, 2 fills in, 3 decides */ \
     X(Command, takes, 60, 10, 3600)         /* seconds without a sign of him from which 2 does everything */         \
+    X(Command, leaves, 45, 0, 600)          /* seconds from which 2 uses what is ready and the player has left */    \
     X(Command, leader, 30, 5, 600)          /* seconds a leader who is a player is gone before his bots go on */     \
     X(Command, style, 0.5f, 0, 1)           /* 0 careful, 1 daring */                                                \
     X(Command, sabotage, 1, 0, 1)           /* 0: nobody goes for their installations; in between, less often */     \

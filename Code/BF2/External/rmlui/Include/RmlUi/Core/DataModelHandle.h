@@ -17,6 +17,8 @@ public:
 
 	bool IsVariableDirty(const String& variable_name);
 	void DirtyVariable(const String& variable_name);
+	/// OpenBF2: of an array only this element has changed. An index that there is not: how many there are has, and nothing else.
+	void DirtyElement(const String& variable_name, int index);
 	void DirtyAllVariables();
 
 	explicit operator bool() { return model; }

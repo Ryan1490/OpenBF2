@@ -1223,6 +1223,8 @@ private:
         }
         if (commander && player >= 0)
             s_sides[team - 1].gesture = now();
+        if (order.kind == OrderHere)
+            return 0;
         if (s_orders.size() > 200)
             return "rate";
         one.order = order;

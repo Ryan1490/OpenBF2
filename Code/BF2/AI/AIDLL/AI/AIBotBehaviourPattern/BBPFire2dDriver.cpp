@@ -203,6 +203,13 @@ BotScript* BBPFire2dDriver::createPlan(Bot* bot)
     Information* const self = informationManager->getInformation(bot->getCurrentEquipment());
     const unsigned int target = m_targets[bot->getBotId()];
     Information* const targetInfo = informationManager->getInformation(target);
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "What a bot gets out of the way of may be gone"
+    if (!targetInfo)
+    {
+        BF2_AI_GUARD("BBPFire2dDriver::createPlan", "target gone", bot, target);
+        dropPlan(bot);
+        return 0;
+    }
     IAIObjectEnvironment* const environment = objectEnvironment();
     Vec2 targetPosition2d;   // converted and never read
     targetPosition2d.x = targetPosition2d.y = 0.0f;

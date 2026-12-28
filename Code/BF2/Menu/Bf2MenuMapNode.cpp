@@ -3,6 +3,7 @@
 #include "Bf2MenuMapNode.h"
 #include "RadarArt.h"
 #include "MapContacts.h"
+#include "OwnSpawnPage.h"
 #include "HudWidescreen.h"
 #include <list>
 #if !DEDICATED
@@ -2408,7 +2409,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
     if (isMapFilterEnabled(22) || isMapFilterEnabled(23)
             || isMapFilterEnabled(37) || isMapFilterEnabled(39))
         collectIconFamily783440();
-    if (local->getIsAlive() && isMapFilterEnabled(6)) collectLocalPlayerIcon();
+    if ((local->getIsAlive() || hfe::hud::ownSpawnPage().roams) && isMapFilterEnabled(6)) collectLocalPlayerIcon();      // roams: [CHOSEN, not recovered]
     if (isMapFilterEnabled(38)) collectSquadRequestIcons();
     if (isMapFilterEnabled(16)) collectIconFamily77E500();
     if (isMapFilterEnabled(31) && m_field708[0] > 0.01) collectSpawnGroupIcons();
@@ -4744,6 +4745,18 @@ void Bf2MenuMapNode::collectLocalPlayerIcon()
     icon.rotation = 0.0f;
     icon.texture = m_field93c[18];                                   // +984
     icon.clampToVisibleMap = true;
+
+    // [CHOSEN, not recovered] docs/controls.md, "The free camera". Retail has nobody on the map for whoever is dead; who flies about is where his camera is.
+    if (!local->getIsAlive())
+    {
+        if (!local->getCamera()) return;
+        const hfe::Mat4& eye = local->getCamera()->getTransformation(0.0f);
+        projectWorldPosition(hfe::Vec3{eye.m[12], eye.m[13], eye.m[14]}, &icon);
+        icon.color = Color{1.0f, 1.0f, 1.0f, m_field6fc};
+        icon.rotation = m_field76c - std::atan2(eye.m[8], eye.m[10]);
+        addMapIcon(6, icon);
+        return;
+    }
 
     hfe::world::IObject* const vehicle = local->getVehicle();        // PE IPlayer +0x44
     bool byVehicleType = false;
