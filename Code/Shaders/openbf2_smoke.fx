@@ -151,7 +151,8 @@ float3 LightAt(float3 world, float3 cell, float sky, float3 billow, float thick,
 	if (SmokeSunWay.w > 0.5) direct *= SunOn(world);
 	float  open = (0.5 + 0.5 * gets.y) * clamp(0.90 - 0.45 * billow.z, 0.55, 1.0);
 	float  ground = (1.0 - gets.y) * exp(-0.5 * max(world.y - SmokeFrom.y, 0.0));
-	float3 all = SmokeShade.rgb * open * lerp(0.22, 1.0, sky) + sun * direct + SmokeSun.rgb * float3(0.15, 0.13, 0.09) * ground * sky;
+	// In a room it is as bright as what light comes in by the door is thrown about: never black.
+	float3 all = SmokeShade.rgb * open * lerp(0.62, 1.0, sqrt(sky)) + sun * direct + SmokeSun.rgb * float3(0.15, 0.13, 0.09) * ground * sky;
 	[loop] for (int k = 0; k < int(SmokeColour.w); ++k)
 	{
 		float3 to = SmokeLamp[k].xyz - world;
