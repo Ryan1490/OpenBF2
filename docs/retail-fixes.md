@@ -1847,3 +1847,15 @@ Each entry is a heading that names the fix, followed by these fields:
   nothing on the wire changes.
 - **Source:** `Code/BF2/Game/Main/BF2.cpp`, `Code/Tests/w64_crash_dump_runtime.cpp`;
   [#58](https://github.com/kr4uzi/OpenBF2/issues/58)
+
+### A level without the file of its ground is flat
+
+- **Retail:** `Heightmap::loadHeightData` and `loadMaterialData` (Linux ia-32 server `0x837E2B0` and after it) open the file that the
+  script of a level names, and read from it without a look at whether it is there. A level that was copied under another name still
+  names the files of the first one: server and client end while they load it, without a word. Seen in this tree as a read of address 0
+  in `Heightmap::loadHeightData` at a change of map; not reproduced with a retail server.
+- **OpenBF2:** The ground is flat, or has material 0, and one line of stderr names the file that is not there. What a file that is too
+  short does not hold is zero as well.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Physics/Heightmap.cpp`
