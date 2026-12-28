@@ -114,8 +114,10 @@ server says. A client of the original game still gets the enemies in it, as befo
 - **Along a way.** `.path once`, `back` or `loop`: it flies along a way that the commander draws on the map, from place to place, up to twelve of them, and around the corners in a curve. At the end it stays there, turns back, or goes on
   to the first place and around again. `.path still`, as delivered, is one place. A dial of the `drone` and of the jammer: `ObjectTemplate.asset.choice path back x1.3`; one that flies along a way takes 1.3 times as long until
   the next one, and nobody pays for a way that he has not drawn. `.speed 22`: metres a second, 3 to 200, along a way and behind a squad. A cone looks where it goes.
+- **How fast it searches.** `.pace 100`, 10 to 400: how fast the beam goes round, a cone swings or one pulse comes after the other, in percent of the usual. Whom it finds is told when the beam, or the wave of the
+  pulse, comes to him, so a slow one tells later again where he is. A dial: `ObjectTemplate.asset.range pace 25 200 25 x1 x1`. `steady` has none.
 - **How it searches.** `.mode sweep`, a beam that goes round, as in the original; `cone`, 70 degrees ahead of the place and twice as far, which the commander turns with a second click, or which looks where the
-  squad does that it goes along with; `pulse`, everybody in the circle at once every four seconds, and nobody in between; `steady`, everybody all the time. A dial of the `drone` as delivered; `steady` takes twice as
+  squad does that it goes along with; `pulse`, a wave from the middle to the edge every four seconds, that finds each when it comes to him, and nobody in between; `steady`, everybody all the time. A dial of the `drone` as delivered; `steady` takes twice as
   long until the next one. A `.radar` line goes before it.
 - **What it looks for.** `.targets all`, or some of `foot`, `ground`, `air`, `sea`; `.share team`, `squad` (the one that it goes along with) or `commander`. Both can be dials.
 - **What is heard** when it finds somebody new: `ObjectTemplate.asset.radar radarSound <name>`, a sound of `GameSounds.con`, at most every `radarSoundCooldown` seconds (0.5). Without a line it is
@@ -306,12 +308,13 @@ state). An order names the vehicle, `asset vehicle 120/14/-300 v=ustnk_m1a2`, an
 | `.radius` | drone, artillery, strike, recon, jam, reinforce, aircraft | Metres |
 | `.targets`, `.follow`, `.group` | drone, recon, jam (`.group`: all) | Whom it looks for or jams; along with a squad; one of a group at a time |
 | `.path`, `.speed` | drone, recon, jam | Along a way, and how fast. See *Drones* |
+| `.pace` | drone, recon | How fast it searches, in percent |
 | `.share`, `.measure`, `.radar` | drone, recon | See *Drones* |
 | `.effect`, `.burn`, `.top` | jam | See *The jammer* |
 | `.look`, `.lookColor`, `.lookFrames` | drone, recon, jam | See *How it looks* |
 | `.height`, `.places`, `.who`, `.clear`, `.glide` | reinforce | See *Men out of the sky* |
 | `.body`, `.orbit`, `.speed`, `.health`, `.gun`, `.nogun`, `.gunner` | aircraft | See *The gunship* |
-| `.shells` | artillery, strike | How many, of all guns together; a gun that is destroyed takes its share with it |
+| `.shells` | artillery, strike | How many, of all guns together; a gun that is destroyed takes its share with it. With fewer shells than guns only so many guns fire |
 | `.rhythm` | artillery, strike | Seconds from one shell to the next, of each gun |
 | `.delay` | artillery, strike, aircraft | Seconds until the first one |
 | `.projectile`, `.speed`, `.angle`, `.height`, `.rhythm` | strike | What falls, metres a second (150), degrees against the ground (75), from how high (400), seconds between two (0.4) |

@@ -163,6 +163,7 @@ struct Policy
     double damagedRange = 1, damagedSweep = 1;
     double sweepPeriod(bool damaged) const { return period * (damaged ? damagedSweep : 1.); }
     double startup = 0, duration = 0, memory = 5, period = 3, horizontal = 360, vertical = 180;
+    double wave = 0;                        // of a period: so long a pulse takes to the edge, and finds each on its way there. 0: everybody at once
     double restSpeed = .3, restTime = .5;
     unsigned maximum = 8;
     std::string id;
@@ -260,6 +261,7 @@ struct Policy
             maximum = value ? unsigned(value) : 8;
         else if (key == "radarSoundCooldown") soundCooldown = value;
         else if (key == "radarContactTime") memory = value;
+        else if (key == "radarPulseWave" && value <= 1) wave = value;
         else if (key == "radarSweepTime" && value > 0 && std::isfinite(value*damagedSweep) && value*damagedSweep > 0) period = value;
         else if (key == "radarDamagedRangeFactor" && value <= 1) damagedRange = value;
         else if (key == "radarDamagedSweepFactor" && value > 0 && std::isfinite(value*period) && value*period > 0) damagedSweep = value;
@@ -307,12 +309,19 @@ struct Policy
     }
 
     // Input is the target displacement in the antenna's local frame.
-    bool illuminated(double right, double up, double front, double elapsed, double previous, bool damaged) const
+    // `reach`: how far it looks, for the wave of a pulse.
+    bool illuminated(double right, double up, double front, double elapsed, double previous, bool damaged, double reach = 0) const
     {
         constexpr double deg = 57.29577951308232;
         if (!std::isfinite(right) || !std::isfinite(up) || !std::isfinite(front)) return false;
         if (shape == Shape::Cone && std::atan2(std::hypot(right, up), front)*deg > aperture()*.5)
             return false;
+        if (mode == Pulse && wave > 0 && reach > 0)
+        {
+            if (std::abs(std::atan2(right, front)*deg) > aperture()*.5 || std::abs(std::atan2(up, std::hypot(right, front))*deg) > vertical*.5) return false;
+            const double every = sweepPeriod(damaged), later = every * wave * (std::min)(1., std::hypot(right, front) / reach);
+            return elapsed >= later && std::floor((elapsed - later) / every) > (previous < later ? -1. : std::floor((previous - later) / every));
+        }
         return beam(std::atan2(right, front)*deg, std::atan2(up, std::hypot(right, front))*deg,
                     elapsed, previous, damaged);
     }

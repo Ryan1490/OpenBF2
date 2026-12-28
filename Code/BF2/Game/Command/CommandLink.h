@@ -121,6 +121,7 @@ struct BeamState { int id = 0; int tick = 0; int period = 0; };
 // The drone of the game on the small map of the game, which knows circles alone: where it looks now, and how wide. A cone is the smallest circle around it. False: it is
 // where the game has it.
 const float kConeHalf = 35.0f;              // degrees to either side: Flights.cpp
+const float kPulseWave = 0.45f;             // of the time from one pulse to the next: so long its wave takes to the edge
 const int kDroneZone = 900000 + AssetDrone; // its number among the zones: beyond those that are counted, and small enough for link::whole
 inline bool droneCircle(const std::vector<ZoneState>& zones, float& x, float& z, float& metres)
 {
@@ -660,9 +661,13 @@ inline bool read(const std::string& line, Order& order)
     Order next;
     const std::vector<std::string> words = link::wordsOf(line);
     const std::size_t count = words.size();
-    if (count == 1 && words[0] == "here")
+    if (count >= 1 && count <= 2 && words[0] == "here")       // with a number: the asset that he has in his hand, by its place among them, from 1 on
     {
+        int holds = 0;
+        if (count == 2 && (!link::whole(words[1], holds) || holds < 1 || holds > 99))
+            return false;
         order.kind = OrderHere;
+        order.number = holds;
         return true;
     }
     if (count < 2)
@@ -765,7 +770,11 @@ inline std::string write(const Order& order)
         break;
     case OrderAdvice: out << "advice " << order.number << (order.yes ? " yes" : " no"); break;
     case OrderKeep: out << "keep " << who.str() << (order.yes ? " yes" : " no"); break;
-    case OrderHere: out << "here"; break;
+    case OrderHere:
+        out << "here";
+        if (order.number > 0)
+            out << ' ' << order.number;
+        break;
     case OrderFirst: out << "first " << postName(order.post); break;
     case OrderAsset:
         out << "asset " << (order.own.empty() ? std::string(assetName(order.asset)) : order.own) << at.str();

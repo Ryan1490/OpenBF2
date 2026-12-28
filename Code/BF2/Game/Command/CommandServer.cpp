@@ -80,6 +80,8 @@ struct Side
     // the player at the post
     int player;
     double gesture;
+    int holds;                              // the asset that he has in his hand, -1: none; heldUntil: his page says it again and again
+    double heldUntil;
     bool ordered[10];
     SquadOrder orders[10];
     // how far he is from what stands of his
@@ -97,7 +99,8 @@ struct Side
         for (int i = 0; i < 10; ++i)
             ordered[i] = false;
         vehicles = 0;
-        droneUntil = scanUntil = gesture = -1.0e9;
+        droneUntil = scanUntil = gesture = heldUntil = -1.0e9;
+        holds = -1;
         vehicleAt = 0.0;                    // as CommanderToolsManager: none in the first minute of the server
         droneUp = scanUp = false;
         player = -1;
@@ -436,6 +439,13 @@ State stateFor(world::IPlayer* player)
             one.whole = static_cast<int>(answer.whole + 0.5f);
             one.charges = sheet.charges < 0.0f ? -1 : std::max(0, static_cast<int>(sheet.charges + 0.5f) - useOf(team, static_cast<int>(i)).used);
             one.why = answer.why;
+            // Of vehicles only so many of a side may be there at once, those that have fallen before too: with one left of two, two that he asks for are one.
+            const world::CommanderToolState* const fallen = i == AssetVehicle && world::commanderToolsManager && gameLogic ? world::commanderToolsManager->getToolStateForTeam(team) : 0;
+            if (fallen && fallen->getDropVehicleCount() > 0)
+            {
+                const int rest = std::max(0, gameLogic->getNumDropVehiclesForTeam(team) - fallen->getDropVehicleCount());
+                one.charges = one.charges < 0 ? rest : std::min(one.charges, rest);
+            }
             state.owns.push_back(one);
         }
         for (std::map<int, std::string>::const_iterator it = s_wishes[team - 1].begin(); it != s_wishes[team - 1].end(); ++it)
@@ -914,6 +924,7 @@ public:
             squads()->setCommander(team, -1);
     }
 
+    virtual bool holds(int team, int asset) { return isTeam(team) && asset >= 0 && s_sides[team - 1].holds == asset && now() < s_sides[team - 1].heldUntil; }
     virtual float quietFor(int team) { return isTeam(team) ? static_cast<float>(now() - s_sides[team - 1].gesture) : 0.0f; }
 
     virtual void ordersOf(int team, int squad, SquadOrders& orders)
@@ -1224,7 +1235,14 @@ private:
         if (commander && player >= 0)
             s_sides[team - 1].gesture = now();
         if (order.kind == OrderHere)
+        {
+            if (commander && player >= 0)
+            {
+                s_sides[team - 1].holds = order.number - 1;
+                s_sides[team - 1].heldUntil = now() + 12.0;
+            }
             return 0;
+        }
         if (s_orders.size() > 200)
             return "rate";
         one.order = order;

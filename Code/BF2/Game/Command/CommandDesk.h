@@ -111,6 +111,7 @@ public:
     virtual bool isElecting(int team) = 0;  // a player has applied, and nobody has the post yet
     virtual bool takePost(int team, int player) = 0;
     virtual void leavePost(int team) = 0;
+    virtual bool holds(int /*team*/, int /*asset*/) { return false; }           // the player at the post sets it or aims with it at this moment
     virtual float quietFor(int team) = 0;   // seconds since the player at the post last did something
 
     virtual void ordersOf(int team, int squad, SquadOrders& orders) = 0;

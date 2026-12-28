@@ -63,6 +63,7 @@ struct AssetSheet
     float reloadTime = -1.0f, first = -1.0f, charges = -1.0f, duration = -1.0f, radius = -1.0f, height = -1.0f, life = -1.0f, delay = -1.0f, rhythm = -1.0f, angle = -1.0f, speed = -1.0f,
           shells = -1.0f, count = -1.0f, safe = -1.0f, minPlayers = -1.0f, order = -1.0f, team = -1.0f;
     float places = -1.0f, clear = -1.0f, glide = -1.0f; // how many men, metres without an enemy, metres ahead for each metre down
+    float pace = -1.0f;                                 // of what looks: how fast its beam goes, in percent of the usual
     float circle = -1.0f, health = -1.0f;               // of an aircraft: metres from the place that it flies about; its hit points
     float follow = -1.0f, burn = -1.0f, top = -1.0f;    // follow: how much longer until it is ready again if it goes along with a squad; below 0: it cannot
     std::vector<Dial> dials;
