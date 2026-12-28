@@ -15,6 +15,7 @@
 #include "../Main/AIDllFrontier.h"
 #include "../Main/IBotManager.h"
 #include "BotMain.h"
+#include "GadgetUse.h"
 #include "SquadCoordinator.h"
 #include "SquadFormation.h"
 #include "../AIUtils/EventArithmetic.h"
@@ -288,7 +289,7 @@ void SquadMember::update(double time)
         }
     }
 
-    if (m_bot && !m_bot->isFiring() && !brain::isWorking(m_bot))       // [CHOSEN, not recovered] docs/bot-commander.md
+    if (m_bot && !m_bot->isFiring() && !brain::isWorking(m_bot) && !gadget::holdsThrow(m_bot))     // [CHOSEN, not recovered] docs/bot-commander.md, retail-fixes.md
     {
         // [PLATFORM] PE reads the manager after getCurrentEquipment; ELF captures
         // it first. Both reload the bot after isFiring and preserve pool semantics.

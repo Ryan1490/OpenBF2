@@ -50,6 +50,10 @@ enum Step { StepNone, StepKeep, StepNew, StepEnd };
 // `plan` is the bot's running plan, null without one. StepNew: delete it and ask build for the next.
 // StepEnd: it was one of ours and is over.
 Step decide(BotMain* bot, BotScript* plan);
+// He is about to throw smoke or a grenade: the brain gives him the moment it takes (docs/bot-brain.md).
+bool throws(Bot* bot);
+// The same until the end of the gesture: what he throws stays in his hands (SquadMember::update puts the rifle back otherwise).
+bool holdsThrow(Bot* bot);
 BotScript* build(BotMain* bot);
 
 } // namespace gadget

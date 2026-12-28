@@ -249,10 +249,23 @@ An enemy they have seen near the place they hold or take, and who has gone into 
 So one or two of them go round to where they see that place from its side (`HuntBrain.cpp`, rules in `HuntRules.h`), when nobody of
 their side has seen him for `Hunt.after` seconds, the bold sooner, and 0.6 times that for one in the zone of the flag; within
 `Hunt.within` metres, up to `Hunt.longest` seconds after he was seen, at most half of those who are there and `Hunt.most` after one
-man. The others stay, and fire at where he was (docs/suppression.md). Where to: `findCover` with `PurposeFlank` around four points 14
+man. A grenade or gas goes there first, `Hunt.grenade` seconds after he was seen last, from whoever has one, has nobody in sight and none
+of his own near the place or about to run past it (`grenadeAt`, thrown as smoke is, `AIBot/GadgetUse.cpp`; `oursComeBy`, for every grenade; its
+blast is the least it keeps from them, where the game takes 7 metres). Those who stay fire at the place for as long as one is on
+his way round it (`mateGoesTo`), however long ago the man was seen, and hold their fire once he sees it himself; what those rounds do to him, player or bot, is [suppression.md](suppression.md). Where to: `findCover` with `PurposeFlank` around four points 14
 metres from him, 35 to 105 degrees to his side; it has to see him, 10 to 34 metres from him, by a way that hides. There he looks for 2.5
 seconds: whoever is not there any more is forgotten by the whole side (`nobodyThere`), and he goes back to his place. No bot knows
 more than what one of them has seen. `BotStats.log`: `hunts`. `Hunt.active 0` turns it off.
+
+**On a roof, or another floor.** From beside him down there nobody sees him. When the navigation mesh has a way up, by stairs or a ladder, he goes
+up to him, to a few metres from where he was, to a place from which one walks straight to him: a street on a slope is as high as the roof
+beside it, and a gap lies between them. Without a way up he goes to where the roof can be seen from, 27 metres from it. The shipped navigation
+meshes know no ladder and no roof: this takes a level with a mesh of its own (docs/navmesh.md).
+
+**One nobody has seen.** Every player at a flag sees it stand still, or turn the wrong way, although he is at it: somebody is in its zone. `Hunt.search`
+seconds of that with nobody in sight, and one or two of them look for him (`goesLooking`, rule in `goesWell`): a place inside the zone that he does not
+see from where he stands and that none of his side has been to in the last 40 s, roofs and upper floors above him first. He looks there for 2.5 s, then
+at the next, for a minute, then a minute not. The others do not fire at a mere guess. `BotBrain.log`: `looks for him`, `has looked there`. `Hunt.search 0`: never.
 
 ### Armour
 

@@ -21,6 +21,8 @@
 #include <cmath>
 #include <vector>
 #include "../AIBot/GadgetUse.h"   // [CHOSEN, not recovered]
+#include "../Brain/HuntRules.h"
+#include "../Brain/SoldierBrain.h"
 
 namespace dice {
 namespace hfe {
@@ -64,7 +66,9 @@ bool BAPConOkToThrowGrenade::evaluate(Bot* bot)
     if (!target)
         return false;
     const double now = bapinline::gameTime();
-    const float friendly = gadget::friendlyRadius(weapon);   // [CHOSEN, not recovered] 7 m in retail
+    float friendly = gadget::friendlyRadius(weapon);   // [CHOSEN, not recovered] 7 m in retail
+    if (brain::leads(bot) && weapon->getExplosionRadius() > friendly)   // [CHOSEN, not recovered] docs/bot-brain.md
+        friendly = weapon->getExplosionRadius();
     if (now - main->getTimeOfLastFailedStaticAttack() < 10.0 && self->isOfType(ITSoldier))
         return false;
 
@@ -85,6 +89,9 @@ bool BAPConOkToThrowGrenade::evaluate(Bot* bot)
                 return false;
         }
     }
+
+    if (brain::oursComeBy(bot, m_targetPoint->m_value, friendly))       // [CHOSEN, not recovered] docs/bot-brain.md
+        return false;
 
     bot->getSensedObjectFromHandle(m_object);   // answer dropped (0x1E8340)
     const float drag = weapon->getDrag();
@@ -110,6 +117,24 @@ bool BAPConOkToThrowGrenade::evaluate(Bot* bot)
     apex = bapinline::vec3(origin.m[12] + apex.x, origin.m[13] + apex.y, origin.m[14] + apex.z);
 
     Vec3 hit = bapinline::vec3(0.0f, 0.0f, 0.0f);
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "Bots looked away while the grenade left their hand": the arc itself. Three metres and a straight line miss the roof and the wall in between.
+    if (brain::leads(bot) && weapon->getIsThrown())
+    {
+        Vec3 last = from;
+        bool well = false, touched = false;
+        for (float time = 0.15f; time < 4.6f && !well && !touched; time += 0.15f)
+        {
+            Vec3 next = brain::onArc(from, m_throwDirection->m_value, m_aimer.m_speed, m_aimer.m_gravity, time);
+            touched = bapinline::collideLineIgnoring(last, next, self->getAIObject(), hit);
+            if (touched)
+                next = hit;
+            const Vec3 off = bapinline::sub(m_targetPoint->m_value, next), back = bapinline::sub(self->getPosition(), next);
+            well = brain::landsWell(std::sqrt(back.x * back.x + back.y * back.y + back.z * back.z), std::sqrt(off.x * off.x + off.y * off.y + off.z * off.z),
+                                    weapon->getExplosionRadius());
+            last = next;
+        }
+        return well;                        // asked from the moment he begins to aim: not yet is not never
+    }
     bool ok = true;
     if (bapinline::collideLineIgnoring(from, apex, self->getAIObject(), hit)) {
         ok = false;

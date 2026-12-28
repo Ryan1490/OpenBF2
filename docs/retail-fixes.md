@@ -3060,6 +3060,8 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
     `minEnemies` 1, `friendlyRadius` 10 m (7 in retail), `keep` 0 grenades. Bots agree who throws.
   - `smoke.revive` 4, `cross` 3, `flag` 2, `retreat` 1: the highest that applies decides, 0 is never. `squadDelay` 45 s,
     `waitTime` 4 s behind the smoke before the bot moves or revives. At most two clouds per side in 35 s.
+  - What a bot is about to throw stays in its hands (`gadget::holdsThrow`): `SquadMember::update` gives every soldier who does not fire his
+    main weapon back about twice a second, and half of the smoke and of the grenades of the brain never left the hand for it.
   - `antiTank.maxShooters` 2 bots of a side per vehicle (0 = any), `moveAfterShot` 1 (10 m aside), `flank` 0 (walks round
     a slow vehicle, at most 60 m, until it sees its side or rear). Such a weapon gets no extra worth against infantry
     behind cover.
@@ -3077,6 +3079,20 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   `gadget:` lines: throws, moves, their end, and why a bot held back (every 5 s per bot).
 - **Compatibility** Server side, no network change. Without `weaponType` a weapon is used as before. Retail reports the
   commands as unknown. Code `AI/AIDLL/AI/AIBot/GadgetUse.cpp`, test `Code/Tests/gadget_rules.cpp`.
+
+### Bots looked away while the grenade left their hand
+
+- **Retail** A hand grenade leaves the hand `fire.fireLaunchDelay` after the press, 0.39 s for the M67. The plan of a bot is over with the
+  press: he turns to the next target, runs on or ducks, and the grenade goes where he looks by then. In every fourth throw he was at
+  something else already. `BAPConOkToThrowGrenade` asks before the press, three metres along the throw and then in a straight line to the
+  target, which misses a roof or a balcony in between; and friends count only within 7 metres of it, where the grenade reaches 9.
+- **Change** Whoever the brain leads (`aiSettings.botSystem Advanced`) stands and keeps his aim from the press until it is gone
+  (`finishesThrow`, `hasThrown`, 1.2 s at most). Before, he follows the arc itself to what it touches first, by the speed of the weapon and
+  the gravity of the level: close to the target, and further from him than the blast (`onArc`, `landsWell` in `HuntRules.h`). His own side
+  is kept out of the whole blast, and out of the way to it (`oursComeBy`).
+- **Measured** Four matches of the shipped maps for 64, the same seeds, about 150 hand grenades each: they went off 13 metres from what they were meant
+  for, now 6 (median); within 9 metres of whoever threw them 25, now 11; he killed himself 11 times, now once; friends 13, now 9; enemies 36, now 48.
+- **Compatibility** Server side, no network change. Bots of the original system throw as before. Test `Code/Tests/bot_soldier_rules.cpp`.
 
 ### What sticks is not a charge without a trigger
 
@@ -3524,7 +3540,9 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   `AIStrategicArea::collectAdditionalSquadResources` asks for it without end, until the watchdog stops the server after 30 seconds. An order that
   does not arrive ends that search now. He leaves
   his squad of the old side as well, also when he is dead and in no squad of the game: otherwise that squad
-  asks him for his number after his player is gone, and the server ends with the round.
+  asks him for his number after his player is gone, and the server ends with the round. When he led that squad, the game names the next leader
+  some steps later. Until then his number may lie past the end of the list, and the squad asked whatever lies there: the process ended when
+  many changed at once, or when their leader left. The first of them stands in now (`SquadCoordinator::getSquadLeader`).
 - **Applies to:** Server; all platforms.
 - **Retail clients:** Nothing changes on the wire.
 - **Source:** `Code/BF2/AI/AIDLL/AI/Main/AIMain.cpp`, `Code/BF2/AI/AIDLL/AI/Main/BotManager.cpp`

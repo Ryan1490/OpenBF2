@@ -59,6 +59,11 @@ int roundsFor(Bot* bot, const WeaponInfo* weapon, float away, int rounds);
 // Whether another plan of ours may run instead (he travels or watches), and that one does.
 bool isIdle(BotMain* bot);
 bool isWorking(Bot* bot);                   // at an installation: the hands are the tool's (WorkBrain.h)
+// Charges of his own side are about to go off there, as he has just been told: he keeps out of their reach for the next four seconds. False: the
+// brain does not lead him.
+bool clearOut(Bot* bot, const Vec3& of, float metres);
+// Whether another of his side is about to run past there: what he throws goes off in more than three seconds.
+bool oursComeBy(Bot* bot, const Vec3& point, float radius);
 void lend(BotMain* bot, bool lent);
 bool isLent(BotMain* bot);
 unsigned int aimedAt(BotMain* bot);         // whom he shoots at: another one needs another plan
@@ -108,6 +113,9 @@ bool isBlind(Bot* bot);
 
 // ---- how he uses what he hides behind (docs/bot-soldiers.md)
 
+// Each frame, after his plan: what he throws leaves his hand a moment after he has pressed; until then he stands still and looks where he aimed.
+void finishesThrow(Bot* bot);
+void hasThrown(Bot* bot);
 void pullsTrigger(Bot* bot);                // each frame: fire at where he saw one, a new magazine behind his cover
 void showsPose(Bot* bot);                   // to those who see him: how he leans, stands and holds his gun
 

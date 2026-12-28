@@ -97,6 +97,7 @@ struct Objective
     int role[2] = {RoleBoth, RoleBoth};     // of side 1 and side 2
     bool ours[2] = {false, false};          // as each side knows it now
     float left = 0.0f;
+    double well[2] = {0.0, 0.0};            // when it went the way of each side last, a flag (HuntRules.h: goesWell)
     int home = 0;                           // the side that comes in there from the beginning of the round on (findHomes), 0: neither
 };
 

@@ -1314,6 +1314,10 @@ void SquadCoordinator::getSquadPosition(Vec3& position)
 // used directly, including the absence of an empty-vector or negative-index guard.
 SquadMember* SquadCoordinator::getSquadLeader()
 {
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A bot may change sides while he lives": the game names the next leader some steps after
+    // the last one is gone. Until then his number may lie past the end of the list: the first of them stands in.
+    if (m_squadLeaderIndex < 0 || m_squadLeaderIndex >= static_cast<int>(m_squadMembers.size()))
+        return m_squadMembers.empty() ? 0 : m_squadMembers[0];
     return m_squadMembers[m_squadLeaderIndex];
 }
 

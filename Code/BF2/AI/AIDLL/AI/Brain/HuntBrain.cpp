@@ -12,12 +12,17 @@
 #include "BrainLog.h"
 #include "BrainSettings.h"
 #include "HuntRules.h"
+#include "Objectives.h"
+#include "SoldierBrain.h"
 #include "TacticRules.h"
 #include "../AIBot/BotMain.h"
 #include "../AIBot/SquadCoordinator.h"
 #include "../AIBot/SquadMember.h"
 #include "../AIKnowledge/Information.h"
+#include "../Main/CommonSingletonServer.h"
 #include "../Main/InformationManager.h"
+#include "../../../AIInterface/BFKnowledge/AIPlayer.h"
+#include "../../../AIInterface/BFKnowledge/BFTerrain.h"
 
 namespace dice {
 namespace hfe {
@@ -26,8 +31,10 @@ namespace brain {
 
 namespace {
 
-struct Chase { int side; Vec3 place; double until; };
+struct Chase { int side, squad; Vec3 place; double until; Contact man; bool looks, there; };
 std::map<unsigned int, Chase> chases;       // by bot
+struct Looked { int side; Vec3 at; double time; };
+std::vector<Looked> looked;                 // where one of them has been to look for whom nobody sees
 
 int matesOf(BotMain* bot, const Vec3& at, float within)
 {
@@ -52,6 +59,42 @@ int othersAfter(unsigned int bot, int side, const Vec3& place, double time)
     return count;
 }
 
+// Whether somebody stands on something that has been built: a roof, a floor above the ground.
+bool isRaised(const Vec3& at)
+{
+    return at.y - static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain)->getTerrainAltitude(at.x, at.z) > 2.2f;
+}
+
+// As the game counts who is at a flag: in space.
+bool within(const Vec3& at, const Vec3& pole, float radius)
+{
+    const float away = flat(at, pole), up = at.y + kOrigin - pole.y;
+    return away * away + up * up < radius * radius;
+}
+
+// Where to on the same floor, by the stairs or the ladder: a few metres from him, on the side one comes from. As high is not enough: a street
+// on a slope is as high as the roof beside it, and a gap lies between them. From there one walks straight up to him. False: no way up.
+bool upTo(FootNavigator& feet, const Vec3& at, const Contact& man, Vec3& place)
+{
+    static const float rings[] = {8.0f, 5.0f, 2.5f};
+    float least = 1e9f;
+    for (std::size_t r = 0; r < sizeof(rings) / sizeof(rings[0]) && least > 1e8f; ++r)
+        for (int i = 0; i < 8; ++i)
+        {
+            const float angle = i * 0.78539816f;
+            Vec3 on = {man.place.x + std::cos(angle) * rings[r], man.place.y, man.place.z + std::sin(angle) * rings[r]};
+            if (!feet.settle(at, on) || std::fabs(on.y - man.place.y) > 1.2f || flat(on, man.place) < 1.5f || flat(on, at) >= least)
+                continue;
+            Vec3 end = on;
+            feet.straight(on, man.place, end);
+            if (flat(end, man.place) > 2.0f)
+                continue;
+            least = flat(on, at);
+            place = on;
+        }
+    return least < 1e8f;
+}
+
 } // namespace
 
 HuntStats& huntStats(int side)
@@ -63,6 +106,7 @@ HuntStats& huntStats(int side)
 void forgetHunts()
 {
     chases.clear();
+    looked.clear();
     for (int side = 0; side < 3; ++side)
         huntStats(side) = HuntStats();
 }
@@ -127,29 +171,150 @@ bool goesHunting(BotMain* bot, const CoverQuery& query, const Vec3& flag, float 
     ask.anchors.clear();
     const float from = std::atan2(at.z - man->place.z, at.x - man->place.x), first = chance(id, static_cast<unsigned int>(time), 72) < 0.5f ? 1.0f : -1.0f;
     static const float turns[] = {1.5f, -1.5f, 1.0f, -1.0f, 2.1f, -2.1f};
-    for (std::size_t i = 0; i < sizeof(turns) / sizeof(turns[0]) && ask.anchors.size() < 4; ++i)
+    // On a roof, or another floor: from beside him down here nobody sees him. Up to him; or, without a way up, to where one sees the roof.
+    const bool raised = isRaised(man->place) && std::fabs(man->place.y - at.y) > 2.2f;
+    const bool climbs = raised && upTo(feet, at, *man, place.at);
+    const float away = raised ? 27.0f : 14.0f;
+    for (std::size_t i = 0; !climbs && i < sizeof(turns) / sizeof(turns[0]) && ask.anchors.size() < 4; ++i)
     {
         const float angle = from + turns[i] * first;
-        Vec3 spot = {man->place.x + std::cos(angle) * 14.0f, man->place.y, man->place.z + std::sin(angle) * 14.0f};
+        Vec3 spot = {man->place.x + std::cos(angle) * away, raised ? at.y : man->place.y, man->place.z + std::sin(angle) * away};
         if (feet.settle(at, spot))
             ask.anchors.push_back(spot);
     }
     hunt.rests = time + 5.0;                // whatever comes of this
-    if (ask.anchors.empty() || !findCover(ask, t.Cover_worst, place))
+    if (climbs)
+    {
+        place.spot = Spot();
+        place.spot.view = true;
+        place.spot.threat = flat(place.at, man->place);
+        place.spot.way = metresTo(at, place.at);
+        place.score = 1.0f;
+    }
+    else if (ask.anchors.empty() || !findCover(ask, t.Cover_worst, place))
         return false;
+    hunt.longest = climbs ? 60.0 : 30.0;
     hunt.on = true;
     hunt.man = *man;
     hunt.since = time;
     hunt.there = -1.0;
-    const Chase mine = {side, man->place, time + 40.0};
+    const Chase mine = {side, squadKey(bot), man->place, time + hunt.longest + 10.0, *man, false, false};
+    hunt.looks = false;
     chases[id] = mine;
     ++huntStats(side).sent;
     const float beside = apartBy(std::atan2(place.at.z - man->place.z, place.at.x - man->place.x), from) * 57.2958f;
     say(LogBot, "bot %u: goes after one who hides at %.0f/%.0f, %.0f m away, unseen for %.0f s: to %.0f/%.0f, %.0f degrees to his side, %.0f m from him, "
-                "%.0f m to go, %.0f%% of it in sight%s", id, man->place.x, man->place.z, flat(man->place, at), time - man->time, place.at.x,
+                "%.0f m to go, %.0f%% of it in sight%s%s", id, man->place.x, man->place.z, flat(man->place, at), time - man->time, place.at.x,
         place.at.z, beside, place.spot.threat, place.spot.way, place.spot.exposedWay * 100.0f,
-        within > 0.0f && flat(man->place, flag) < within ? "; he keeps the flag from them" : "");
+        within > 0.0f && flat(man->place, flag) < within ? "; he keeps the flag from them" : "",
+        climbs ? "; up to him, he is on a roof or another floor" : raised ? "; to where one sees the roof, there is no way up" : "");
     return true;
+}
+
+bool goesLooking(BotMain* bot, Information* own, const Vec3& pole, float radius, float pressure, Hunt& hunt, Place& place)
+{
+    const Tuning& t = tuning();
+    const double time = now();
+    const unsigned int id = bot->getBotId(), turn = static_cast<unsigned int>(time);
+    const Vec3 at = standsAt(own);
+    if (!within(at, pole, radius))
+        hunt.atFlag = -1.0;
+    else if (hunt.atFlag < 0.0)
+        hunt.atFlag = time;
+    if (!(t.Hunt_active > 0.0f) || hunt.atFlag < 0.0 || time < hunt.lookNot || pressure > 0.45f || coverBusy())
+        return false;
+    hunt.lookNot = time + 0.7 + 0.6 * chance(id, turn, 74);
+    const int side = bot->getSide(), squad = squadKey(bot);
+    if (time - hunt.idle < t.Hunt_search || !looksNow(std::min(static_cast<float>(time - hunt.atFlag), stalledFor(pole, side)), t.Hunt_search))
+        return false;
+    int others = 0;
+    for (std::map<unsigned int, Chase>::const_iterator it = chases.begin(); it != chases.end(); ++it)
+        others += it->first != id && it->second.squad == squad && time < it->second.until ? 1 : 0;
+    if (others >= std::max(1, std::min(static_cast<int>(t.Hunt_most), (matesOf(bot, at, 45.0f) + 1) / 2)))
+        return false;
+    while (!looked.empty() && time - looked.front().time > 40.0)
+        looked.erase(looked.begin());
+    FootNavigator feet(own);
+    float least = 1e9f;
+    for (int i = 0; i < 10; ++i)
+    {
+        const float angle = 6.2831853f * chance(id, turn, 200 + i), out = radius * (0.2f + 0.7f * chance(id, turn, 220 + i));
+        Vec3 spot = {pole.x + std::cos(angle) * out, pole.y + radius * 0.35f * (i % 3), pole.z + std::sin(angle) * out};
+        if (!feet.settle(at, spot) || !within(spot, pole, radius) || flat(spot, at) + std::fabs(spot.y - at.y) < 4.0f)
+            continue;
+        bool known = clearLine(above(at, kEyes), above(spot, 0.6f), own->getAIObject());
+        for (std::size_t j = 0; j < looked.size() && !known; ++j)
+            known = looked[j].side == side && flat(looked[j].at, spot) < 5.0f && std::fabs(looked[j].at.y - spot.y) < 1.5f;
+        const float cost = metresTo(at, spot) - (isRaised(spot) && spot.y - at.y > 2.2f ? 14.0f : 0.0f);
+        if (known || cost >= least)
+            continue;
+        least = cost;
+        place.at = spot;
+    }
+    if (least > 1e8f)
+        return false;
+    const bool up = isRaised(place.at) && std::fabs(place.at.y - at.y) > 2.2f;
+    place.spot = Spot();
+    place.spot.view = true;
+    place.spot.way = metresTo(at, place.at);
+    place.score = 1.0f;
+    hunt.man = Contact();
+    hunt.man.place = place.at;
+    hunt.man.time = time;
+    hunt.man.sure = false;
+    hunt.on = hunt.looks = true;
+    hunt.since = time;
+    hunt.there = -1.0;
+    hunt.longest = up ? 45.0 : 25.0;
+    const Chase mine = {side, squad, place.at, time + hunt.longest + 5.0, hunt.man, true, false};
+    chases[id] = mine;
+    ++huntStats(side).looked;
+    say(LogBot, "bot %u: the flag has not turned for %.0f s and nobody is in sight: looks for him at %.0f/%.0f, %.0f m away%s", id, stalledFor(pole, side),
+        place.at.x, place.at.z, place.spot.way, up ? ", on a roof or another floor" : "");
+    return true;
+}
+
+bool mateGoesTo(BotMain* bot, Contact& man)
+{
+    const int squad = squadKey(bot);
+    const double time = now();
+    for (std::map<unsigned int, Chase>::const_iterator it = chases.begin(); it != chases.end(); ++it)
+        if (it->first != bot->getBotId() && it->second.squad == squad && time < it->second.until && !it->second.looks && !it->second.there)
+        {
+            man = it->second.man;
+            return true;
+        }
+    return false;
+}
+
+void dropHunt(unsigned int bot) { chases.erase(bot); }
+
+bool grenadeAt(BotMain* bot, float least, float most, float blast, Vec3& at)
+{
+    const float after = tuning().Hunt_grenade;
+    Information* const own = controls(bot) && after > 0.0f ? selfOf(bot) : 0;
+    if (!own || seesAnEnemy(bot))
+        return false;                       // whom he sees he shoots at
+    const double time = now();
+    const Vec3 from = standsAt(own);
+    std::vector<Contact> known;
+    contactsOf(bot, from, known, after + 10.0, most, 8);
+    float nearest = 1e9f;
+    for (std::size_t i = 0; i < known.size(); ++i)
+    {
+        const Contact& one = known[i];
+        const float away = flat(one.place, from);
+        if (!one.soldier || one.fell || (one.handle != kNobody && isGone(informationManager->getInformation(one.handle))) || away >= nearest
+            || !lobs(away, static_cast<float>(time - one.time), least, most, blast, after)
+            || othersAfter(kNobody, bot->getSide(), one.place, time))       // one of ours is on his way there
+            continue;
+        Vec3 stands = one.place;
+        if (!one.sure && !FootNavigator(own).settle(from, stands))
+            continue;
+        nearest = away;
+        at = one.place;
+    }
+    return nearest < 1e8f;
 }
 
 void stopHunt(BotMain* bot, Hunt& hunt, const char* why)
@@ -158,8 +323,20 @@ void stopHunt(BotMain* bot, Hunt& hunt, const char* why)
         return;
     const double time = now();
     HuntStats& stats = huntStats(bot->getSide());
-    ++(why[0] == 'h' ? stats.met : why[0] == 'n' ? stats.empty : stats.broken);         // the words of huntEnds
     hunt.on = false;
+    if (hunt.looks)
+    {
+        const Looked been = {bot->getSide(), hunt.man.place, time};
+        looked.push_back(been);
+        stats.found += why[0] == 'h' ? 1 : 0;
+        hunt.looks = false;
+        hunt.lookNot = time + 1.0;
+        chases.erase(bot->getBotId());
+        if (tuning().Log_every > 0.0f)
+            say(LogBot, "bot %u: has looked there, %.0f s: %s", bot->getBotId(), time - hunt.since, why);
+        return;
+    }
+    ++(why[0] == 'h' ? stats.met : why[0] == 'n' ? stats.empty : stats.broken);         // the words of huntEnds
     hunt.idle = time;
     hunt.rests = time + 6.0 + 6.0 * chance(bot->getBotId(), static_cast<unsigned int>(time), 73);
     chases.erase(bot->getBotId());
@@ -175,18 +352,26 @@ const char* huntEnds(BotMain* bot, Hunt& hunt, bool arrived, bool sees, bool cal
         why = "something else to do";
     else if (hunt.man.handle != kNobody && isGone(informationManager->getInformation(hunt.man.handle)))
         why = "he is down";
-    else if (time - hunt.since > 30.0)
+    else if (hunt.looks && sees)
+        why = "he has him in sight";
+    else if (time - hunt.since > hunt.longest)
         why = "it takes too long";
     else if (arrived)
     {
         if (hunt.there < 0.0)
+        {
             hunt.there = time;
+            const std::map<unsigned int, Chase>::iterator mine = chases.find(bot->getBotId());
+            if (mine != chases.end())
+                mine->second.there = true;  // now the others hold their fire: he sees the place himself
+        }
         if (sees && time - hunt.there > 6.0)
             why = "he has him in sight";
         else if (!sees && time - hunt.there > 2.5)
         {
             why = "nobody there any more";
-            nobodyThere(bot, hunt.man.place, 7.0f, hunt.there);
+            if (!hunt.looks)
+                nobodyThere(bot, hunt.man.place, 7.0f, hunt.there);
         }
     }
     if (why)

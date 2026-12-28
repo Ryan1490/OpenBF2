@@ -75,6 +75,9 @@ the same place get one answer, and a refusal says why (`cooldown`, `allies`, `de
 An installation of ours that is damaged gets the nearest bot with a wrench, alone, unless enemies are about; when nobody
 has one, the next to come back to life brings it.
 
+Whoever has laid charges at one of theirs gets away from them, then waits until none of his side is where they go off, up to
+twelve seconds; the bots among them are told, and go to where it does not reach them until it is over (`oursAt` in `WorkBrain.cpp`, `clearOut`). A look just before he presses.
+
 ### The post
 
 When nobody has had the post for `Command.wait` seconds and the side has at least `Command.seatFrom` men, a bot takes it:

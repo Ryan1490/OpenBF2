@@ -103,6 +103,8 @@ namespace brain {
     X(Hunt, within, 45, 5, 200)             /* metres to where he was seen last */                                        \
     X(Hunt, after, 6, 1, 60)                /* seconds without him before one goes; the bold sooner */                    \
     X(Hunt, longest, 40, 5, 60)             /* seconds after which he is not looked for any more */                       \
+    X(Hunt, search, 5.0f, 0.0f, 60.0f)                 /* seconds the flag does not turn and nobody is in sight before they look for one, 0 = never */ \
+    X(Hunt, grenade, 2.5f, 0, 30)           /* seconds without him before a grenade goes there; 0: none */                \
     X(Hunt, most, 2, 0, 8)                  /* of ours after the same man */                                              \
     X(Squad, boundMetres, 28, 5, 80)        /* from one cover to the next; shorter when pressed */                   \
     X(Squad, boundLongest, 7, 2, 60)        /* seconds one half waits for the other at most */                       \

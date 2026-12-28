@@ -17,6 +17,7 @@
 #include "Detour.h"
 #include "GearBrain.h"
 #include "HuntBrain.h"
+#include "HuntRules.h"
 #include "RopeBrain.h"
 #include "GearRules.h"
 #include "SquadBrain.h"
@@ -107,6 +108,11 @@ struct Mind
 {
     unsigned int soldier = kNobody;         // a new one after each spawn
     bool ours = false;
+    int side = 0;
+    Vec3 clearOf = {0.0f, 0.0f, 0.0f};      // charges of his own side are about to go off there: out of their reach
+    float clearMetres = 0.0f;
+    double clearUntil = -1.0;
+    double throwUntil = -1.0;               // he has pressed, and what he throws is still in his hand
     bool lent = false;                      // a gadget's plan runs: the body does as it says
     Act act = ActNone;
     int behaviour = -1;                     // the original one that does it, or -1 = our plan
@@ -301,7 +307,7 @@ void look(BotMain* bot, Information* own, Mind& mind, double time)
     }
     noteSeen(bot);
     contactsOf(bot, at, mind.threats, t.Danger_contactAge, t.Danger_range, 3);
-    if (mind.hunt.on)                       // he keeps the place in mind longer than the others
+    if (mind.hunt.on && !mind.hunt.looks)   // he keeps the place in mind longer than the others
     {
         bool known = false;
         for (std::size_t i = 0; i < mind.threats.size() && !known; ++i)
@@ -682,6 +688,29 @@ bool seekRefuge(BotMain* bot, Information* own, Mind& mind, double time)
     return true;
 }
 
+// Out of the reach of the charges of his own side, on the side he is on, or the next where he can stand.
+bool getsClear(Information* own, Mind& mind, double time)
+{
+    static const float turns[] = {0.0f, 0.5f, -0.5f, 1.0f, -1.0f, 1.6f, -1.6f, 2.4f, -2.4f};
+    const Vec3 at = standsAt(own);
+    const float from = std::atan2(at.z - mind.clearOf.z, at.x - mind.clearOf.x);
+    FootNavigator feet(own);
+    for (std::size_t i = 0; i < sizeof(turns) / sizeof(turns[0]); ++i)
+    {
+        const float angle = from + turns[i], metres = mind.clearMetres + 4.0f;
+        Vec3 to = {mind.clearOf.x + std::cos(angle) * metres, at.y, mind.clearOf.z + std::sin(angle) * metres};
+        if (!feet.settle(at, to) || flat(to, mind.clearOf) < mind.clearMetres + 0.5f)
+            continue;
+        mind.place = Place();
+        mind.place.at = to;
+        mind.place.spot.way = metresTo(at, to);
+        take(mind, own, mind.placeTask, "charges of ours go off here", time);
+        mind.refuge = true;
+        return true;
+    }
+    return false;
+}
+
 // How the way to his place goes on.
 void follow(BotMain* bot, Information* own, Mind& mind, const Task& task, double time)
 {
@@ -895,8 +924,15 @@ bool suppresses(BotMain* bot, Information* own, Mind& mind, float pressure, doub
 {
     if (time < mind.suppressUntil)
         return true;
-    if (!(tuning().Suppress_active > 0.0f) || time < mind.suppressNot || mind.threats.empty() || pressure > 0.6f
+    if (!(tuning().Suppress_active > 0.0f) || time < mind.suppressNot || pressure > 0.6f
         || mind.sawAt >= 0.0f || (mind.hasPlace && !mind.arrived))
+        return false;
+    std::vector<Contact> aims = mind.threats;
+    Contact round;
+    const bool flanked = mateGoesTo(bot, round);
+    if (flanked)
+        aims.insert(aims.begin(), round);
+    if (aims.empty())
         return false;
     mind.suppressNot = time + 0.45;         // asked again then
     WeaponInfo* const gun = weaponOf(own, gunOf(own));
@@ -912,16 +948,17 @@ bool suppresses(BotMain* bot, Information* own, Mind& mind, float pressure, doub
     const Vec3 at = standsAt(own);
     const bool covers = coversOthers(bot);
     const Vec3 from = above(mind.behind ? mind.stance.eyes : at, mind.behind && mind.stance.shows == Crouching ? kKneeEyes : kEyes);
-    for (std::size_t i = 0; i < mind.threats.size(); ++i)
+    for (std::size_t i = 0; i < aims.size(); ++i)
     {
-        const Contact& threat = mind.threats[i];
+        const Contact& threat = aims[i];
         if (!threat.soldier && threat.armoured)
             continue;
         SuppressFacts facts;
         facts.unseen = static_cast<float>(time - threat.time);
         facts.away = flat(threat.place, at);
         facts.sure = threat.sure;
-        facts.covers = covers;
+        facts.flanked = flanked && i == 0;
+        facts.covers = covers || facts.flanked;
         const Vec3 aim = above(threat.place, threat.soldier ? 1.15f : 1.6f);
         Vec3 hit = aim;
         // Into what he has gone behind: that is close to him, not close to the muzzle.
@@ -937,15 +974,15 @@ bool suppresses(BotMain* bot, Information* own, Mind& mind, float pressure, doub
             continue;
         mind.suppressFrom = time;
         mind.suppressUntil = time + seconds;
-        mind.suppressNot = time + seconds + (covers || fits.belt ? 1.2 : 4.0) + 3.0 * chance(id, mind.turns, 113);
+        mind.suppressNot = time + seconds + (facts.covers || fits.belt ? 1.2 : 4.0) + 3.0 * chance(id, mind.turns, 113);
         mind.fireAt = mind.fireOn = aim;
-        mind.covers = covers;
+        mind.covers = facts.covers;
         mind.belt = fits.belt;
         mind.burstAt = time;
         mind.pulls = false;
         if (tuning().Log_every > 0.0f)
             say(LogBot, "bot %u: fires at where %s was, %.0f m away, %.1f s ago, for %.1f s with %s%s%s", id, threat.sure ? "one" : "fire came from, somebody",
-                facts.away, facts.unseen, seconds, gun->getName().c_str(), covers ? ", the others move" : "", stopped ? ", into his cover" : "");
+                facts.away, facts.unseen, seconds, gun->getName().c_str(), facts.flanked ? ", one goes round to him" : covers ? ", the others move" : "", stopped ? ", into his cover" : "");
         return true;
     }
     return false;
@@ -1334,6 +1371,8 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
         if (task.kind == TaskWork && isAtWork(bot) && !going)
             choices.add(ActWork, LevelTask, 0.9f, "his work");
         choices.add(ActWatch, LevelTask, 0.35f, taskName(task.kind));
+        if (mind.sawAt < 0.0f && !blind && !gassed && gadget::throws(bot))
+            choices.add(ActWatch, LevelTask, 0.86f, "a throw first");
     }
     else if (best >= 0)
         choices.add(ActOriginal, LevelTask, 0.45f, "no task", best);
@@ -1530,6 +1569,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     {
         if (mind.ours)
         {
+            dropHunt(id);
             freeCover(id);
             mind = Mind();
             bot->getPlayer()->setCoverPose(coverpose::Pose());
@@ -1539,6 +1579,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     Information* const own = selfOf(bot);
     if (mind.soldier != bot->getCurrentEquipment())
     {
+        dropHunt(id);
         freeCover(id);
         mind = Mind();
         mind.soldier = bot->getCurrentEquipment();
@@ -1546,6 +1587,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
         mind.stillSince = time;
     }
     mind.ours = true;
+    mind.side = bot->getSide();
 
     // Who has come to the edge of a roof jumps (docs/navmesh.md): that takes him out of their sight sooner than any cover up there.
     const bool ours = plan && static_cast<BAPStatement*>(plan)->getPatternId() == kPattern;
@@ -1566,7 +1608,10 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     follow(bot, own, mind, task, time);
     settleBehind(bot, own, mind, task, pressure, time);
     const bool low = mind.hidden.crouched || mind.hidden.prone || mind.behind;
-    if (mind.refuge && mind.arrived && (!low || (pressure < 0.2f && time > mind.waitUntil)))
+    const bool clears = time < mind.clearUntil && flat(standsAt(own), mind.clearOf) < mind.clearMetres;
+    if (clears && (!mind.refuge || mind.arrived || flat(mind.place.at, mind.clearOf) < mind.clearMetres))
+        getsClear(own, mind, time);
+    if (mind.refuge && mind.arrived && time > mind.clearUntil && (!low || (pressure < 0.2f && time > mind.waitUntil)))
     {
         mind.refuge = false;                // it is over, or it hides nobody: back to the task, or to another one
         mind.placeTask = -1;
@@ -1593,7 +1638,8 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     {
         const bool takes = task.kind == TaskCapture && squad.flag;
         Place beside;
-        if (goesHunting(bot, askFor(bot, own, mind, 7.0f), takes ? squad.pole : squad.objective, takes ? task.radius : 0.0f, mind.arrived, pressure, mind.hunt, beside))
+        if (goesHunting(bot, askFor(bot, own, mind, 7.0f), takes ? squad.pole : squad.objective, takes ? task.radius : 0.0f, mind.arrived, pressure, mind.hunt, beside)
+            || (squad.flag && goesLooking(bot, own, squad.pole, squad.radius, pressure, mind.hunt, beside)))
         {
             mind.place = beside;
             take(mind, own, task.id, "to one who hides", time);
@@ -1611,7 +1657,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     }
 
     // Longer in their sight than he meant to be: the nearest cover on his way will do.
-    if (mind.threats.empty() || low || !mind.walks)
+    if (mind.threats.empty() || low || !mind.walks || mind.hunt.on)         // whoever goes round to one has to get into his sight
         mind.exposedSince = -1.0;
     else if (mind.exposedSince < 0.0)
         mind.exposedSince = time;
@@ -1744,6 +1790,27 @@ bool isIdle(BotMain* bot)
 {
     const Mind* const mind = active(bot);
     return mind && (mind->act == ActWatch || mind->act == ActOriginal);
+}
+
+bool clearOut(Bot* bot, const Vec3& of, float metres)
+{
+    Mind* const mind = active(bot);
+    if (!mind)
+        return false;
+    mind->clearOf = of;
+    mind->clearMetres = metres;
+    mind->clearUntil = now() + 4.0;
+    return true;
+}
+
+bool oursComeBy(Bot* bot, const Vec3& point, float radius)
+{
+    const double time = now();              // whoever has not looked round for a while is dead
+    for (std::map<unsigned int, Mind>::const_iterator it = minds.begin(); it != minds.end(); ++it)
+        if (it->first != bot->getBotId() && it->second.ours && it->second.side == bot->getSide() && it->second.hasPlace && !it->second.arrived
+            && time - it->second.looked < 2.0 && std::fabs(it->second.last.y - point.y) < 6.0f && comesBy(it->second.last, it->second.place.at, point, radius, 22.0f))
+            return true;
+    return false;
 }
 
 void lend(BotMain* bot, bool lent)
@@ -2254,6 +2321,34 @@ void jolt(Bot* bot)
 }
 
 // ---- his finger, while no plan of the original aims
+
+void finishesThrow(Bot* bot)
+{
+    Mind* const mind = active(bot);
+    Information* const own = mind ? selfOf(bot) : 0;
+    IPIArmament* const arms = own ? armsOf(own) : 0;
+    WeaponInfo* const held = arms ? weaponOf(own, arms->getActiveWeapon()) : 0;
+    io::PlayerInput* const input = bot->getInput();
+    if (!held || !held->getIsThrown() || !input)
+        return;
+    const double time = now();
+    const int fire = held->getWeaponFire();
+    if (time > mind->throwUntil && isKey(fire) && input->inputs[fire] > 0.5f && held->getWeapon() && held->getWeapon()->isReadyToFire())
+        mind->throwUntil = time + 1.2;      // at most: hasThrown ends it
+    if (time > mind->throwUntil)
+        return;
+    mind->next = std::max(mind->next, time + 0.1);      // and nothing else comes to his mind
+    static const io::PlayerInputMap still[] = {io::PIMouseLookX, io::PIMouseLookY, io::PIThrottle, io::PIYaw, io::PISprint};
+    for (std::size_t i = 0; i < sizeof(still) / sizeof(still[0]); ++i)
+        input->setInput(still[i], 0.0f);
+}
+
+void hasThrown(Bot* bot)
+{
+    const std::map<unsigned int, Mind>::iterator it = minds.find(bot->getBotId());
+    if (it != minds.end())
+        it->second.throwUntil = -1.0;
+}
 
 void pullsTrigger(Bot* bot)
 {

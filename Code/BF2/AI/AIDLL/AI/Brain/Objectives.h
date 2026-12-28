@@ -21,6 +21,8 @@ Stake stake();
 int orderedObjective(BotMain* bot);
 // Where the one who has this order goes, in what he goes there with; `own` 0: in anything.
 Vec3 orderPlace(const Objective& objective, Information* own, int side);
+// Seconds since the flag with that pole went the way of `side` last: somebody keeps it from them. 0 without a flag there.
+float stalledFor(const Vec3& pole, int side);
 void forgetObjectives();                    // a new map
 
 } // namespace brain

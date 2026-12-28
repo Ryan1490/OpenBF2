@@ -14,6 +14,8 @@
 #include "SquadCoordinator.h"
 #include "SquadMember.h"
 #include "WaypointList.h"
+#include "../Brain/HuntBrain.h"
+#include "../Brain/SoldierBrain.h"
 #include "../AIBotActionPlan/BAPAAimAtPoint.h"
 #include "../AIBotActionPlan/BAPAChangeWeapon.h"
 #include "../AIBotActionPlan/BAPAIdle.h"
@@ -65,7 +67,7 @@ const float kEyes = 1.5f;                   // metres above the feet
 const double kHoldTime = 40.0;              // a sniper on overwatch
 const double kOverwatchPause = 60.0;
 
-enum Kind { KindNone, KindSmoke, KindMove };
+enum Kind { KindNone, KindSmoke, KindFrag, KindMove };
 
 // What one bot is doing.
 struct State
@@ -259,6 +261,9 @@ float groundNear(float x, float z, float height)
     return std::fabs(ground - height) < 6.0f ? ground : height;        // else a roof, a bridge
 }
 
+bool flies(const State& state) { return state.kind == KindSmoke || state.kind == KindFrag; }
+ThrowBook& bookOf(const State& state) { return state.kind == KindFrag ? grenades : smokes; }
+
 // ---- smoke
 
 struct SmokeWish
@@ -353,6 +358,56 @@ bool throwClear(Information* own, const Vec3& point)
     Vec3 top = {(from.x + point.x) * 0.5f, 0.0f, (from.z + point.z) * 0.5f};
     top.y = (from.y > point.y ? from.y : point.y) + flatDistance(from, point) * 0.2f;
     return clearLine(from, top, own->getAIObject()) && clearLine(top, above(point, 0.7f), own->getAIObject());
+}
+
+// [CHOSEN, not recovered] docs/bot-brain.md, "Whoever does not show himself any more": a grenade, or gas, at where he hides.
+bool startFrag(BotMain* bot, Information* own, State& state, double now)
+{
+    IPIArmament* const armament = own->getArmament();
+    std::vector<unsigned int>& weapons = armament->getWeapons();
+    for (std::size_t i = 0; i < weapons.size(); ++i)
+    {
+        WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(weapons[i]);
+        const WeaponRole role = weapon ? weapon->getUse().role : WRUndeclared;
+        Vec3 at = {0.0f, 0.0f, 0.0f};
+        if ((role != WRGrenade && role != WRTearGas) || weapon->getAmmo() == 0 || weapon->getWeaponActivate() == io::PINone
+            || !brain::grenadeAt(bot, weapon->getMinRange(), weapon->getMaxRange(), weapon->getExplosionRadius(), at))
+            continue;
+        const WeaponUse& use = weapon->getUse();
+        const unsigned int id = bot->getBotId();
+        // From his eyes over what is in front of him: his origin is a metre above the ground.
+        const Vec3 from = above(own->getPosition(), 0.45f);
+        Vec3 top = {(from.x + at.x) * 0.5f, std::max(from.y, at.y) + flatDistance(from, at) * 0.2f, (from.z + at.z) * 0.5f};
+        const char* refused = weapon->getAmmo() != -1 && weapon->getAmmo() <= use.grenade.keep ? "its last ones"
+                              : friendNear(bot, at, use.grenade.friendlyRadius) ? "a friend is too close"
+                              : brain::oursComeBy(bot, at, use.grenade.friendlyRadius) ? "a friend is on his way there"
+                              : grenades.refuses(now, id, bot->getSide(), squadOf(bot), at.x, at.z, use.grenade.delay, use.grenade.squadDelay,
+                                                 role == WRTearGas ? std::max(use.grenade.targetDelay, 25.0f) : use.grenade.targetDelay);
+        if (!refused && (!clearLine(from, top, own->getAIObject()) || !clearLine(top, above(at, 0.7f), own->getAIObject())))
+            refused = "something is in the way";
+        if (refused)
+        {
+            sayRefusal(bot, "keeps its grenade", refused);
+            continue;
+        }
+        grenades.claim(now, id, bot->getSide(), squadOf(bot), at.x, at.z);
+        state.kind = KindFrag;
+        state.why = "at one who hides";
+        state.since = now;
+        state.until = now + kTooLong;
+        state.goal = at;
+        state.weapon = static_cast<int>(i);
+        state.previous = armament->getActiveWeapon();
+        state.wait = 0.0f;
+        state.rescue = false;
+        state.thrown = false;
+        state.after = false;
+        state.stage = "the plan did not get that far";
+        state.presses = 0;
+        state.hold = 0.0;
+        return true;
+    }
+    return false;
 }
 
 bool startSmoke(BotMain* bot, Information* own, State& state, double now)
@@ -550,7 +605,7 @@ bool isFree(BotMain* bot, Information* own)
 
 bool start(BotMain* bot, Information* own, State& state, double now)
 {
-    if (startSmoke(bot, own, state, now))
+    if (startSmoke(bot, own, state, now) || startFrag(bot, own, state, now))
         return true;
     if (followsPlayer(bot) || takesFlag(bot) || revives(bot))
     {
@@ -578,6 +633,7 @@ bool start(BotMain* bot, Information* own, State& state, double now)
     }
     return false;
 }
+
 
 // True when the bot may press: the weapon is in its hand and out (a press while it is being drawn is
 // lost), and the arc ends close enough to the point.
@@ -680,6 +736,8 @@ bool holds(Bot* bot, WeaponInfo* weapon, Information* target, const SensedObject
         why = "too few enemies there";
     else if (friendNear(bot, at, use.grenade.friendlyRadius))
         why = "a friend is too close";
+    else if (brain::oursComeBy(bot, at, use.grenade.friendlyRadius))
+        why = "a friend is on his way there";
     else if (use.role == WRFlash && blindsOwn(bot, at, blast * 1.4f))
         why = "it would blind one of his own";
     else if ((use.role == WRTearGas || use.role == WRFlash) && !target->isOfType(ITSoldier))
@@ -723,15 +781,23 @@ void fired(Bot* bot, WeaponInfo* weapon)
 {
     const WeaponUse& use = weapon->getUse();
     Information* const own = self(bot);
+    if (weapon->getIsThrown())
+        brain::hasThrown(bot);
     if (use.role == WRUndeclared || !own || !own->isOfType(ITSoldier))
         return;
     const double now = gameTime();
     State& state = stateOf(bot);
     Information* const target = informationManager->getInformation(bot->getFiringTarget());
-    const Vec3 at = target ? target->getPosition() : own->getPosition();
+    const bool planned = state.kind == KindFrag;
+    const Vec3 at = planned ? state.goal : target ? target->getPosition() : own->getPosition();
     if (isLobbed(use.role))
     {
         const Throw thrown = grenades.threw(now, bot->getBotId(), bot->getSide(), squadOf(bot), at.x, at.z);
+        if (planned)
+        {
+            state.thrown = true;
+            state.until = now + 3.0;
+        }
         autoControllerAiLog("gadget: bot %u throws %s at %.0f/%.0f, %.0f m away", bot->getBotId(),
                             weapon->getWeapon()->getName().c_str(), thrown.x, thrown.z,
                             flatDistance(own->getPosition(), at));
@@ -830,6 +896,18 @@ const char* reviveWaits(Bot* bot, Information* own, Information* wounded)
     return "too many enemies there";
 }
 
+bool throws(Bot* bot)
+{
+    const State& state = stateOf(bot);
+    return flies(state) && !state.thrown && gameTime() - state.since < 4.0;
+}
+
+bool holdsThrow(Bot* bot)
+{
+    const State& state = stateOf(bot);
+    return flies(state) && gameTime() < state.until;
+}
+
 Step decide(BotMain* bot, BotScript* plan)
 {
     const double now = gameTime();
@@ -846,10 +924,12 @@ Step decide(BotMain* bot, BotScript* plan)
         const char* over = 0;
         if (!isFree(bot, own))
             over = "it has other things to do";
-        else if (state.kind == KindSmoke)
+        else if (flies(state))
         {
             if (state.thrown && (!ours || now > state.until))
                 over = "done";
+            else if (state.kind == KindFrag && !state.thrown && friendNear(bot, state.goal, 10.0f))
+                over = "one of his own is there";
             else if (now > state.until)
                 over = "it could not throw in time";
             else if (enemiesNear(bot, own->getPosition(), 10.0f, 2.0))
@@ -865,14 +945,14 @@ Step decide(BotMain* bot, BotScript* plan)
             else if (enemiesNear(bot, own->getPosition(), state.hold > 0.0 ? 1000.0f : 20.0f, 1.5))
                 over = "an enemy is in sight";
         }
-        if (state.kind == KindSmoke && !state.thrown)
+        if (flies(state) && !state.thrown)
         {
             if (over)
-                smokes.giveUp(now, bot->getBotId());
+                bookOf(state).giveUp(now, bot->getBotId());
             else
-                smokes.claim(now, bot->getBotId(), bot->getSide(), squadOf(bot), state.goal.x, state.goal.z);
+                bookOf(state).claim(now, bot->getBotId(), bot->getSide(), squadOf(bot), state.goal.x, state.goal.z);
         }
-        if (!over && state.kind == KindSmoke && state.thrown && !state.after)
+        if (!over && flies(state) && state.thrown && !state.after)
         {
             state.after = true;
             return StepNew;
@@ -881,8 +961,8 @@ Step decide(BotMain* bot, BotScript* plan)
             return ours ? StepKeep : StepNew;       // the throw did not come off: once more, until `until`
         autoControllerAiLog("gadget: bot %u ends after %.0f s (%s): %s", bot->getBotId(), now - state.since, state.why,
                             over);
-        if (state.kind == KindSmoke && !state.thrown)
-            autoControllerAiLog("gadget: bot %u did not throw its smoke: %s, %d presses", bot->getBotId(), state.stage,
+        if (flies(state) && !state.thrown)
+            autoControllerAiLog("gadget: bot %u did not throw its %s: %s, %d presses", bot->getBotId(), state.kind == KindFrag ? "grenade" : "smoke", state.stage,
                                 state.presses);
         if (state.kind == KindMove && state.hold > 0.0)
             state.overwatchAt = now + kOverwatchPause;
@@ -912,7 +992,7 @@ BotScript* build(BotMain* bot)
     const Vec3 position = own->getPosition();
     const Vec3 zero = {0.0f, 0.0f, 0.0f};
     BAPCombinerSerial* const steps = checkPointer(new BAPCombinerSerial(kPattern, -1));
-    if (state.kind == KindSmoke && !state.after)
+    if (flies(state) && !state.after)
     {
         IPIArmament* const armament = own->getArmament();
         const unsigned int fire = static_cast<unsigned int>(weaponAt(armament, state.weapon)->getWeaponFire());
@@ -937,7 +1017,7 @@ BotScript* build(BotMain* bot)
         block->addStatement(shot);
         steps->addStatement(block);
     }
-    else if (state.kind == KindSmoke)
+    else if (flies(state))
     {
         IPIArmament* const armament = own->getArmament();
         steps->addStatement(checkPointer(new BAPAResetControls(true, true, true, kPattern)));
