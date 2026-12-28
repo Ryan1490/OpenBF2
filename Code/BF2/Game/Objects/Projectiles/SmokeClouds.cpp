@@ -4,7 +4,9 @@
 
 #include <algorithm>
 #include <cctype>
+#include <chrono>
 #include <cmath>
+#include <cstdio>
 #include <future>
 #include <memory>
 #include <set>
@@ -14,6 +16,7 @@
 #include "../IObject.h"
 #include "../IObjectTemplate.h"
 #include "../../Functions/FunctionEngine.h"
+#include "../../Functions/ModLog.h"
 #include "../Fx/EffectBundleTemplate.h"
 #include "../Fx/ParticleSystemTemplates.h"
 #include "../../../Core/Ids.h"
@@ -40,14 +43,21 @@ namespace smoke {
 
 namespace {
 
+typedef std::chrono::steady_clock Clock;
+bool s_log = false;                 // openbf2.smoke.log
+
 // Its room, worked out beside the game: some hundredths of a second, once.
 struct Room
 {
     Making            making;
     std::vector<Vec3> corners;
+    std::size_t       faces;
+    float             walls, took;      // milliseconds: of the game, for the walls, and beside it
+    bool              told;
     Volume            volume;
     std::future<void> work;
 
+    Room() : faces(0), walls(0.0f), took(0.0f), told(false) {}
     bool ready() const { return !work.valid() || work.wait_for(std::chrono::seconds(0)) == std::future_status::ready; }
 };
 
@@ -134,11 +144,16 @@ void begin(Cloud& cloud, double now)
     const Vec3 wind = weather::windNow();
     room->making.windX = wind.x;
     room->making.windZ = wind.z;
+    const Clock::time_point begun = Clock::now();
     wallsAbout(cloud.at, room->corners);
+    room->faces = room->corners.size() / 3;
+    room->walls = std::chrono::duration<float, std::milli>(Clock::now() - begun).count();
     Room* const its = room.get();   // the cloud keeps it, and waits for it before it goes
     room->work = std::async(std::launch::async, [its] {
+        const Clock::time_point start = Clock::now();
         its->volume.make(its->making, its->corners);
         std::vector<Vec3>().swap(its->corners);
+        its->took = std::chrono::duration<float, std::milli>(Clock::now() - start).count();
     });
     cloud.room = room;
 }
@@ -201,6 +216,25 @@ void wash(double now)
     }
 }
 
+// The same line on the server and on every computer: then they have the same smoke.
+void tell(const Cloud& cloud)
+{
+    Room&         room = *cloud.room;
+    const Volume& volume = room.volume;
+    unsigned      cells = 0, sum = 2166136261u;
+    for (std::size_t i = 0; i < volume.texels().size(); i += kBytes)
+        if (volume.texels()[i + 1])
+        {
+            cells += volume.texels()[i] * kWayStep <= volume.reach() ? 1 : 0;
+            sum = ((sum ^ static_cast<unsigned>(i)) * 16777619u ^ volume.texels()[i]) * 16777619u;
+        }
+    char text[256];
+    std::snprintf(text, sizeof(text), "Smoke at %.2f/%.2f/%.2f, wind %.1f/%.1f: %u cells, %.2f m of way, sum %08x; %u faces in %.1f ms, the rest beside the game in %.0f ms",
+        cloud.at.x, cloud.at.y, cloud.at.z, room.making.windX, room.making.windZ, cells, volume.reach(), sum, static_cast<unsigned>(room.faces), room.walls, room.took);
+    modlog::note(text);
+    room.told = true;
+}
+
 // Those that are gone leave, and those that are there go on.
 void tick()
 {
@@ -214,6 +248,9 @@ void tick()
         else
             look(all[i++], now);
     if (fillsRooms()) wash(now);
+    if (s_log)
+        for (const Cloud& cloud : all)
+            if (fills(cloud) && !cloud.room->told) tell(cloud);
 }
 
 // How it is now. `holes` has to stay as long as the moment does.
@@ -413,6 +450,7 @@ void open(const Vec3& a, const Vec3& b, float radius, bool explosion)
 } // namespace
 
 bool fillsRooms() { return functions::on(functions::SmokeVolume); }
+void log(bool on) { s_log = on; }
 
 void follow(IObject* projectile, const Settings& settings)
 {

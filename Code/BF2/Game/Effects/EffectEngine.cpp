@@ -19,6 +19,7 @@
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 #include "../Functions/FunctionEngine.h"
 #include "../Smoke/SmokeRooms.h"
+#include "../Objects/Projectiles/SmokeClouds.h"
 #include "../Functions/ModLog.h"
 #include "../IEventListener.h"
 #include "../IGameLogic.h"
@@ -271,7 +272,7 @@ private:
 class Order : public ConsoleObjectBaseImpl
 {
 public:
-    enum What { Replace, Load, Play, Stop, Barrel, Smoke };
+    enum What { Replace, Load, Play, Stop, Barrel, Smoke, SmokeLog };
     Order(What what, const char* name, int least, int most) : m_what(what)
     {
         m_objectName = "openbf2";
@@ -296,7 +297,9 @@ public:
     void executeObjectMethod() override
     {
         m_answer.clear();
-        if (m_what == Replace)
+        if (m_what == SmokeLog)
+            world::smoke::log(*m_args[0] != "0");
+        else if (m_what == Replace)
         {
             std::string complaint;
             const bool meshes = m_argCount > 2 && lower(*m_args[2]) == "meshes";
@@ -509,6 +512,7 @@ ConsoleObjectList& consoleObjects()
                 made.push_back(std::unique_ptr<ConsoleObject>(new Said(one.name)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Replace, "effects.replace", 2, 3)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Barrel, "effects.barrel", 1, 3)));
+        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::SmokeLog, "smoke.log", 1, 1)));
 #if !DEDICATED
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Load, "effects.load", 1, 10)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Play, "effects.play", 1, 4)));

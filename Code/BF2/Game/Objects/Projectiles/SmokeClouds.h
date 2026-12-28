@@ -38,6 +38,7 @@ bool blocks(const Vec3& from, const Vec3& to, unsigned what);
 void blast(const Vec3& at, float radius);
 void shot(const Vec3& from, const Vec3& to);
 bool isAnywhere();          // some smoke fills a room now
+void log(bool on);          // openbf2.smoke.log: a line in OpenBF2.log, OpenBF2_server.log on a dedicated server, for each smoke
 // The words of ObjectTemplate.smoke.blocks.
 unsigned    blocksOf(const std::string& words);
 std::string wordsOf(unsigned blocks);

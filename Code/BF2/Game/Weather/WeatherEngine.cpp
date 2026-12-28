@@ -5,6 +5,7 @@
 #include "../IGameLogic.h"
 #include "../ModInfo.h"
 #include "../GameLogic/ScoreSystem/ScoreManager.h"
+#include "../../Scene/Object/WindManager.h"
 #include "../../Core/ClassManager.h"
 #include "../../Core/Ids.h"
 #include "../../Core/SettingsRepostitory.h"
@@ -15,7 +16,6 @@
 #include "../../Physics/HeightmapCluster.h"
 #include "WeatherGround.h"
 #if !DEDICATED
-#include "../../Scene/Object/WindManager.h"
 #include "WeatherEffects.h"
 #include "WeatherSound.h"
 #include "WeatherSplashes.h"
