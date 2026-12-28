@@ -1931,7 +1931,8 @@ bool GameClient::createObject(unsigned int templateId, unsigned short networkabl
 }
 
 // Creates a networked kit and applies its unlock level. Ignores the creation index.
-// Requires successful creation of a Kit; the unlock update has no null or class check.
+// [CHOSEN, not recovered] Retail fix "A client looks at what an event of the server names" (docs/retail-fixes.md): retail writes the
+// unlock level into whatever object the template makes, or into nothing.
 // BF2.exe 0x004D4090.
 bool GameClient::createKit(unsigned int templateId, unsigned short networkableId,
                            unsigned int /*creationIndex - DEAD, see above*/, int unlockLevel,
@@ -1944,11 +1945,13 @@ bool GameClient::createKit(unsigned int templateId, unsigned short networkableId
         Debug(DEBUGTYPE_6, GAMECLIENT_FILE, 1620, "") << "Template id " << templateId << " not found";
         return false;
     }
+    if (objectTemplate->getClassID() != world::CID_KitTemplate)
+        return false;
     world::IObject* const object =
         createNetworkedObject(objectTemplate, networkableId, position, &rotation);
-    if (unlockLevel != -1)
+    if (object && unlockLevel != -1 && object->getTemplate()->getClassID() == world::CID_KitTemplate)
     {
-        world::Kit* const kit = static_cast<world::Kit*>(object);                  // unguarded
+        world::Kit* const kit = static_cast<world::Kit*>(object);
         kit->m_chosenUnlockLevel = unlockLevel;                                    // +0x18C
         kit->updateUnlockStatus();
     }
