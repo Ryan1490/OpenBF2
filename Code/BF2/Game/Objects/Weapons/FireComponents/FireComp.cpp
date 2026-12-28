@@ -850,18 +850,20 @@ const Mat4& FireComp::getProjectileOrigin() const
         }
         else
         {
-            ICameraObject* const camera = player->getCamera();
+            // [CHOSEN, not recovered] docs/retail-fixes.md, "A client looks at what an event of the server names": a state can let the weapon of an empty seat
+            // fire. Without a player, or his camera, the round comes out of the weapon.
+            ICameraObject* const camera = player ? player->getCamera() : 0;
             if (!camera || camera->getViewMode() != static_cast<CameraViewMode>(2))
             {
                 // Retail asks the player for its camera a second time on this arm.
-                ICameraObject* const currentCamera = player->getCamera();
+                ICameraObject* const currentCamera = player ? player->getCamera() : 0;
                 IObject* cameraObject = 0;
                 if (currentCamera)
                 {
                     cameraObject = static_cast<IObject*>(
                         currentCamera->queryInterface(IID_IObject));
                 }
-                m_projectileOrigin = cameraObject->getAbsoluteTransformation();
+                m_projectileOrigin = cameraObject ? cameraObject->getAbsoluteTransformation() : firearm()->getAbsoluteTransformation();
             }
             else
             {
@@ -874,11 +876,11 @@ const Mat4& FireComp::getProjectileOrigin() const
         IPlayerControlObject* const pco = findPlayerControlObject(firearm());
         if (!pco)
         {
-            ICameraObject* const camera = player->getCamera();
+            ICameraObject* const camera = player ? player->getCamera() : 0;
             IObject* cameraObject = 0;
             if (camera)
                 cameraObject = static_cast<IObject*>(camera->queryInterface(IID_IObject));
-            m_projectileOrigin = cameraObject->getAbsoluteTransformation();
+            m_projectileOrigin = cameraObject ? cameraObject->getAbsoluteTransformation() : firearm()->getAbsoluteTransformation();
         }
         else
         {
