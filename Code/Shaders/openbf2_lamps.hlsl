@@ -4,7 +4,7 @@
 // has no words for them. Geom/Lamps/Lamps.cpp writes them.
 
 // Of the data: [0..2] a corner of each grid, 1 / metres of a cell; [3] how many lamps, and for openbf2_probelook.hlsl 8 and 3; [4..6] the grids of the probes; [7] whether there are probes (2: a light map does not say how much of the
-// sky there is, they do), how much of their light comes, and by how much a surface may get brighter by it outside and inside; from [8] on four for each lamp. Of the cells: 24 bits where its lamps begin, 8 bits how many; after all cells the numbers of the lamps.
+// sky there is, they do), how much of their light comes, and by how many times a surface may get brighter by it, outside and inside; from [8] on four for each lamp. Of the cells: 24 bits where its lamps begin, 8 bits how many; after all cells the numbers of the lamps.
 #if defined(BF2_LAMPS_IN_PROGRAM)
 	RWStructuredBuffer<float4> bf2_lampData : register(u5);
 	RWStructuredBuffer<uint> bf2_lampCells : register(u6);
@@ -106,6 +106,7 @@ float3 bf2_lamps(float3 place, float3 normal, float3 view, float3 paint, float g
 #define PROBE_LIGHT(UV) bf2_probeLight.SampleLevel(bf2_filter, UV, 0.0)
 #define PROBE_FAR(UV) bf2_probeFar.SampleLevel(bf2_filter, UV, 0.0)
 #define PROBE_GRID(N) BF2_LAMP_DATA(4 + (N))
+#define PROBE_OPEN
 #define PROBE_CORNERS (int)BF2_LAMP_DATA(3).y
 #define PROBE_ROUNDS (int)BF2_LAMP_DATA(3).z
 #include "openbf2_probelook.hlsl"
@@ -114,8 +115,8 @@ float3 bf2_lamps(float3 place, float3 normal, float3 view, float3 paint, float g
 float bf2_lampsKeepMap() { return BF2_LAMP_DATA(7).x > 1.5 ? 0.0 : 1.0; }
 
 // The light from all sides: `sky` where nothing is in its way, by how much of it the light map has here (`share`; less than 0: there is none, more than 1.5: it is worked in already), and what walls and
-// ground throw back, in its colour and from its side. A surface gets brighter by it as many times as
-// [7].z says under the open sky, and [7].w inside: a room has to stay as dark as it is with Direct3D 9, or who has one of the two sees more. `filter`: one that reads between
+// ground throw back, in its colour and from its side. A room has to stay as
+// dark as it is with Direct3D 9, or who has one of the two sees more: there a surface gets no more than [7].w times brighter, outside [7].z times, and what is left is another colour. `filter`: one that reads between
 // texels, whichever.
 float3 bf2_lampsRound(float3 place, float3 normal, float3 view, float3 sky, float share, sampler filter)
 {
@@ -123,11 +124,12 @@ float3 bf2_lampsRound(float3 place, float3 normal, float3 view, float3 sky, floa
 	float3 all = share > 1.5 || share < 0.0 ? sky : sky * share;
 	[branch] if (rules.x > 0.5)
 	{
-		float4 say = ProbesSay(place, normal, view, filter);
+		float open;
+		float4 say = ProbesSay(place, normal, view, open, filter);
 		sky = share > 1.5 ? sky : sky * (share < 0.0 || rules.x > 1.5 ? max(say.a, 0.03) : share);
 		float3 light = sky + say.rgb * rules.y;
 		float before = dot(sky, float3(0.3, 0.59, 0.11)), after = dot(light, float3(0.3, 0.59, 0.11));
-		float most = lerp(rules.w, rules.z, saturate(say.a * 2.5 - 0.4));      // inside, where little of the sky is seen, and under the open sky
+		float most = lerp(rules.w, rules.z, saturate(open * 3.0 - 0.45));      // under a roof, and under the sky
 		all = light * min(1.0, before * most / max(after, 0.0001));
 	}
 	return all;

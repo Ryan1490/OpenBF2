@@ -46,11 +46,15 @@ int3 ProbeWrap(int3 cell)
 // Where a probe has its pictures: floors side by side, rows of the ground downwards, one grid below the other.
 
 // rgb: the light that comes back from what is lit, a: how much of the sky, of 1 for a roof under the open sky.
-float4 ProbesOfGrid(float3 place, float3 shifted, float3 normal, int grid, float4 where PROBE_TAKES)
+// With PROBE_OPEN, `open` says how much of the sky is straight above: next to nothing inside of a house, whatever its windows.
+float4 ProbesOfGrid(float3 place, float3 shifted, float3 normal, int grid, float4 where, inout float open PROBE_TAKES)
 {
 	float3 at = shifted / where.w - where.xyz;
 	float3 first = floor(at), part = at - first, size = float3(PROBE_ACROSS, PROBE_HIGH, PROBE_ACROSS);
 	float2 lit = ProbeFold(normal) * (0.5 * PROBE_LIGHT_SIDE - 1.0);
+	#if defined(PROBE_OPEN)
+		float over = 0.0;
+	#endif
 	float2 all_ = 1.0 / float2(PROBE_ACROSS * PROBE_HIGH, PROBE_ACROSS * PROBE_GRIDS);
 	float4 sum = 0.0;
 	float all = 0.0;
@@ -74,15 +78,22 @@ float4 ProbesOfGrid(float3 place, float3 shifted, float3 normal, int grid, float
 			weight *= max(seen * seen * seen, 0.0002);
 		}
 		sum += weight * PROBE_LIGHT((corner + lit / PROBE_LIGHT_SIDE) * all_);
+		#if defined(PROBE_OPEN)
+			over += weight * PROBE_LIGHT(corner * all_).a;           // straight up is the middle of a picture
+		#endif
 		all += weight;
 	}
+	#if defined(PROBE_OPEN)
+		open = over / max(all, 0.000001);
+	#endif
 	return sum / max(all, 0.000001);
 }
 
 // `view`: from the place to the eye, one long.
-float4 ProbesSay(float3 place, float3 normal, float3 view PROBE_TAKES)
+float4 ProbesSay(float3 place, float3 normal, float3 view, out float open PROBE_TAKES)
 {
 	float4 sum = 0.0;
+	open = 0.0;
 	float left = 1.0;
 	int rounds = PROBE_ROUNDS;
 	[loop] for (int grid = 0; grid < rounds && left > 0.004; ++grid)
@@ -94,10 +105,13 @@ float4 ProbesSay(float3 place, float3 normal, float3 view PROBE_TAKES)
 		float part = saturate(min(edge.x, min(edge.y, edge.z)) * 0.5) * left;
 		[branch] if (part > 0.004)
 		{
-			sum += part * ProbesOfGrid(place, shifted, normal, grid, where PROBE_GIVES);
+			float over = 0.0;
+			sum += part * ProbesOfGrid(place, shifted, normal, grid, where, over PROBE_GIVES);
+			open += part * over;
 			left -= part;
 		}
 	}
 	sum.a += left;                      // far away nobody knows of a wall
+	open += left;
 	return sum;
 }
