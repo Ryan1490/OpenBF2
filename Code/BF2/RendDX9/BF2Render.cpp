@@ -2275,7 +2275,6 @@ void Renderer::update(double time)
     if (geom::g_LightManager)
     {
         geom::g_LightManager->update(time);
-        geom::lamps::frame(timeF);                               // [CHOSEN, not recovered] docs/lamps.md
     }
     else
         noteOnce(2u, "LightManager::update");
@@ -2670,6 +2669,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         {
             geom::g_LightManager->update(time);
         }
+        geom::lamps::frame(deltaTime);                       // [CHOSEN, not recovered] docs/lamps.md
         const geom::weatherfx::Frame weather(time);          // [CHOSEN, not recovered] the colours, until this picture is drawn
         if (sw(1695) && geom::g_ParticleSystemManager)
         {

@@ -79,6 +79,10 @@ rem the dust of an explosion hides who is behind it from bots, and his name from
 openbf2.effects.hide 1
 rem smoke of a round (ObjectTemplate.smoke...) fills the room it is in, stops at the walls and hides the same from everybody, bots as well
 openbf2.smoke.volume 1
+rem with Direct3D 12 every lamp, flash and fire lights what is about it, as many as there are, and walls hold it back
+openbf2.lamps.many 1
+rem with Direct3D 12 walls and ground throw back the light that they get, in their colour; a house without a light map is darker inside
+openbf2.lamps.bounce 1
 
 rem ---- Kits
 rem what may be exchanged in a kit that has no file in Menu/KitBuilder: 1 things of the same class of both armies, 2 of the same army, 3 of both

@@ -215,6 +215,17 @@ ObjectTemplate.fx.cloudColor 0.76/0.68/0.56 0.35
 
 420 m³ (a grenade 60, a bomb 1200) that grows for 0.7 s, stays 1.2 s and is gone six seconds later; 0.1: hardly warmer than the air. The second line is its colour, and how much it takes of the colour of the ground. Take out the cards of dust that it replaces, and keep the clods, the sparks and the flash.
 
+## Light
+
+Two lines in `openbf2.con`, for players with Direct3D 12. With Direct3D 9 nothing changes.
+
+| Line | What comes of it |
+|---|---|
+| `openbf2.lamps.many 1` | Each `LightSource` lights what is about it, as many as there are, and walls hold it back. One with `affectingType 1`, the flash of a gun or of a shell, goes out as fire does instead of after two pictures |
+| `openbf2.lamps.bounce 1` | Walls and ground throw back the light that they get, in their colour. An object without a light map is darker inside |
+
+Nothing has to be changed in your lamps: `attenuationRange2`, `color`, `lightType Spot` and `coneAngle1`, `coneAngle2` count as before. A lamp with `isDynamic 0` lights only what moves, for the light maps have it already.
+
 ## The menus
 
 Our pages take the place of the menus of the mod if `openbf2.con` says so. All of them can be changed in `Menu\Pages\*.con` (in `OpenBF2\Menu_server.zip` the file `Pages\Mod.con` has examples):

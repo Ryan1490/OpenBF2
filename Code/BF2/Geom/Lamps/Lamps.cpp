@@ -33,6 +33,9 @@
 
 namespace dice {
 namespace hfe {
+namespace dx9rend {
+extern void* g_rendererBase;            // BF2Render.cpp
+}
 namespace geom {
 extern LightManager* g_LightManager;
 namespace lamps {
@@ -101,7 +104,13 @@ struct State
 State    s;
 Settings s_settings;
 
-IDirect3DDevice9* device() { return static_cast<IDirect3DDevice9*>(dx9rend::renderDevice()); }
+// The surfaces are told what they are compiled for before the renderer says that it is there.
+IDirect3DDevice9* device()
+{
+    if (void* const known = dx9rend::renderDevice())
+        return static_cast<IDirect3DDevice9*>(known);
+    return dx9rend::g_rendererBase ? static_cast<dx9rend::RendDX9Base*>(dx9rend::g_rendererBase)->device : 0;
+}
 
 template <class T> void drop(T*& what)
 {
