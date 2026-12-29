@@ -63,6 +63,15 @@ std::string Blow::script() const
     return out.str();
 }
 
+bool OneBurst::again(const void* wreck, double now)
+{
+    if (wreck == m_wreck && now >= m_at && now - m_at < 1.0)
+        return true;
+    m_wreck = wreck;
+    m_at = now;
+    return false;
+}
+
 const std::vector<std::string>& Rumble::lines()
 {
     static const std::vector<std::string> names = { "active", "power", "radius", "speed", "frequency" };

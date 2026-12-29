@@ -72,6 +72,15 @@ static void lines()
     check(count == 6 && near(copy.wreck, 0.4f) && copy.power == blow.power && copy.gone == blow.gone && near(copy.axes[1], blow.axes[1]), "and says the same");
 }
 
+static void wrecks()
+{
+    OneBurst  one;
+    const int a = 0, b = 0;
+    check(!one.again(&a, 10.0) && one.again(&a, 10.025) && one.again(&a, 10.8), "a wreck that bursts step after step is felt once");
+    check(!one.again(&b, 10.9) && !one.again(&a, 12.5) && !one.again(&a, 14.0), "another one, and the same later on, are felt");
+    check(!one.again(&a, 1.0), "a clock that begins anew");
+}
+
 static void felt()
 {
     check(near(part(3.0f, 6.0f, 45.0f), 1.0f) && near(part(45.0f, 6.0f, 45.0f), 0.0f) && near(part(25.5f, 6.0f, 45.0f), 0.5f) && part(500.0f, 6.0f, 45.0f) == 0.0f, "less with the distance");
@@ -184,6 +193,7 @@ static void turning()
 int main()
 {
     lines();
+    wrecks();
     felt();
     shaking();
     turning();

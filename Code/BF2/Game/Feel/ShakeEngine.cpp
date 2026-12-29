@@ -90,6 +90,7 @@ struct Vehicle
 struct
 {
     Shaker  shaker;
+    OneBurst wrecks;
     Angles  shown;                          // what the last picture was turned by
     std::map<const world::IObject*, Vehicle> vehicles;
     int     amount = 100;
@@ -225,13 +226,13 @@ bool blast(const Vec3& at, world::IObject* source, world::IObject* struck, world
     Vec3                   where;
     if (!blow || !player || !counts())
         return false;
-    if (!looksOut(*player) || !eye(where))
+    const bool wreck = burstsAsWreck(source);
+    if ((wreck && s.wrecks.again(source, s.clock)) || !looksOut(*player) || !eye(where))
         return true;
     const bool  own = hit || (struck && controlled && !isSoldier(controlled) && world::getRootParent(struck) == world::getRootParent(controlled));
     const float far = own ? 0.0f : apart(at, where);
     float       from[2];
     side(at, where, from);
-    const bool  wreck = burstsAsWreck(source);
     const float power = blow->burst(wreck);
     const float felt = arrives(power * part(far, blow->whole, blow->gone), feels(*player), OfBlast, own), later = own ? 0.0f : blastDelay(far);
     s.shaker.add(degrees(felt), blow->time, blow->axes, from, later);

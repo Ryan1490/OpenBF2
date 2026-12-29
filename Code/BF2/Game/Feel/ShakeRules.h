@@ -64,6 +64,17 @@ float degrees(float felt);                  // 0 to kMost
 
 struct Angles { float roll = 0.0f, side = 0.0f, rise = 0.0f; };  // degrees; side: to the right, rise: upwards
 
+// A wreck that is shot to pieces bursts once more in the next step or two, until it is taken away: ArmorGLComp::updateDestroy takes its life down and asks again. That one is not felt.
+class OneBurst
+{
+public:
+    bool again(const void* wreck, double now);  // true: this one has burst within the last second
+
+private:
+    const void* m_wreck = 0;
+    double      m_at = 0.0;
+};
+
 class Shaker
 {
 public:
