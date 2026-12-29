@@ -182,7 +182,7 @@ bool BotMain::updateAutoControllerProjectileDefense(Information* equipment, IPIC
         m_acThreatLastYawError = 0.0f;
         m_acThreatHeatHold = false;
         autoControllerAiLog("bot %u projectile defence: threat %08x (%s, team %d) at %.0f m, weapon %s, "
-            "meeting in %.2f s at %.0f m", m_botId, threat.id, threat.guided ? "guided" : "ballistic", threat.team,
+            "meeting in %.2f s at %.0f m", m_botId, threat.id, threat.craft ? "drone" : threat.guided ? "guided" : "ballistic", threat.team,
             pd::length(pd::sub(threat.position, post)), weapon->getName().c_str(), shot.time,
             pd::length(pd::sub(shot.point, translation(weapon->getProjectileOrigin()))));
     }
