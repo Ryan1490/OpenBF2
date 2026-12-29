@@ -86,7 +86,7 @@ bool seen(const float* last, const float* first, float core, float halo, float s
 }
 
 // How far its glow is seen about it, metres one metre away: openbf2_tracers.fx, Spills. More for a thick one that is near.
-float spillsOf(const TracerView& view, const scenedepth::Frame& frame)
+float spillsOf(const TracerView& view, const scenedepth::Frame& frame, float day)
 {
     const float full = (std::max)(view.colour[0], (std::max)(view.colour[1], view.colour[2]));
     float       nearest = 1.0e9f;
@@ -96,8 +96,8 @@ float spillsOf(const TracerView& view, const scenedepth::Frame& frame)
         const float x = at[0] - frame.camera[12], y = at[1] - frame.camera[13], z = at[2] - frame.camera[14];
         nearest = (std::min)(nearest, std::sqrt(x * x + y * y + z * z));
     }
-    const float high = 2.0f * frame.up, slim = std::pow((std::min)((std::max)(view.core / ((std::max)(nearest, 0.01f) * high * 0.0011f), 0.02f), 1.6f), 0.8f);
-    const float shines = 400.0f * view.glow * full * slim, wide = 0.0675f * view.glowSize;
+    const float high = 2.0f * frame.up, slim = std::pow((std::min)((std::max)(view.core / ((std::max)(nearest, 0.01f) * high * 0.0011f), 0.12f), 1.6f), 0.55f);
+    const float shines = 400.0f * view.glow * full * slim * (1.0f + 0.7f * day), wide = 0.0675f * view.glowSize;
     return high * (std::min)((std::max)(wide * std::log((std::max)(0.128f * shines, 1.0f)), 0.34f * wide * std::log((std::max)(0.21f * shines, 1.0f))), 0.4f);
 }
 
@@ -140,13 +140,23 @@ void draw()
         }
     }
     const std::size_t threads = corners.size();
+    // 0 in the night, 1 in the middle of the day.
+    Vec3  light = { 0.0f, 0.0f, 0.0f };
+    float day = 0.0f;
+    if (geom::g_LightManager)
+    {
+        const Vec3& sun = geom::g_LightManager->getEffectSunColor();
+        const Vec3& shade = geom::g_LightManager->getEffectShadowColor();
+        light = Vec3{ 0.4f * (sun.x + shade.x), 0.4f * (sun.y + shade.y), 0.4f * (sun.z + shade.z) };
+        day = (std::min)((std::max)(((std::max)(light.x, (std::max)(light.y, light.z)) - 0.2f) / 0.6f, 0.0f), 1.0f);
+    }
     const bool reads = scenedepth::readNow(frame);
     for (int i = 0; i < g_ask.count; ++i)
     {
         const TracerView& view = g_ask.views[i];
         float tail[4], head[4];
         // Only where one can look what stands before it: elsewhere the ground would cut the glow in half.
-        const float spills = reads && view.glow > 0.0f ? spillsOf(view, frame) : 0.0f;
+        const float spills = reads && view.glow > 0.0f ? spillsOf(view, frame, day) : 0.0f;
         if (!seen(view.tail, view.head, view.core, view.halo, spills, frame, tail, head))
             continue;
         const Vec3  first = { view.tail[0], view.tail[1], view.tail[2] }, last = { view.head[0], view.head[1], view.head[2] };
@@ -172,12 +182,7 @@ void draw()
     g_screen.give4("TracerDepth", frame.zero, frame.metres, projection[10], projection[14]);
     g_screen.give4("TracerPixel", 2.0f * frame.up / height, 0.0f, 2.0f * frame.up, 0.0f);
     if (reads) g_screen.raw()->SetTexture("SceneDepth", frame.depth);
-    if (geom::g_LightManager)
-    {
-        const Vec3& sun = geom::g_LightManager->getEffectSunColor();
-        const Vec3& shade = geom::g_LightManager->getEffectShadowColor();
-        g_screen.give4("TracerDay", 0.4f * (sun.x + shade.x), 0.4f * (sun.y + shade.y), 0.4f * (sun.z + shade.z), 0.0f);
-    }
+    g_screen.give4("TracerDay", light.x, light.y, light.z, day);
     if (threads)
         g_screen.pass(reads ? "ThreadsRead" : "ThreadsHeld", g_corners, &corners[0], sizeof(Corner), static_cast<unsigned int>(threads / 3));
     if (corners.size() > threads)
