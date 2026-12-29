@@ -14,6 +14,7 @@
 #include "CrossingRules.h"
 #include "DriverBody.h"
 #include "Objectives.h"
+#include "SniperBrain.h"
 #include "SoldierBrain.h"
 #include "SquadBrain.h"
 #include "WayBlocks.h"
@@ -374,7 +375,7 @@ void muster(double time)
         man.key = isOnHisOwn(bot) ? 200000 + static_cast<int>(man.id) : squadKey(bot);
         man.at = own->getPosition();
         if (own->isOfType(ITSoldier))
-            man.foot = isFree(bot, own) && !keepsOff(bot, 0) && !(swims(own) && wantedSeat(man.id) != kNobody);      // to the boat beside him
+            man.foot = isFree(bot, own) && !keepsOff(bot, 0) && !isNested(bot) && !(swims(own) && wantedSeat(man.id) != kNobody);      // to the boat beside him
         else
         {
             man.seat = own->getHandle();

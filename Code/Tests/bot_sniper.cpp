@@ -82,6 +82,68 @@ int main()
     CHECK(nestWorth(window, 60, 200) == 0.0f);
     CHECK(nestFor(0.8f, 60.0f, 1.0f) > nestFor(0.8f, 200.0f, 1.0f) && nestFor(0.8f, 60.0f, 1.0f) > nestFor(0.8f, 60.0f, -1.0f));
 
+    // On flat ground only behind something, and rather up on a roof.
+    NestFacts lair;
+    lair.away = 110.0f;
+    lair.high = 0.0f;
+    lair.seen = 0.6f;
+    lair.open = 0.5f;
+    lair.lair = true;
+    CHECK(nestWorth(lair, 60, 200) == 0.0f);
+    lair.low = true;
+    CHECK(nestWorth(lair, 60, 200) > 0.2f && nestWorth(lair, 60, 200) < 0.45f);
+
+    // Where his squad goes, before a flag of theirs, before one of ours where nobody is; many of them make a place worth it.
+    GroundFacts order, theirs, ours;
+    order.order = true;
+    ours.ours = true;
+    CHECK(groundWorth(order) > groundWorth(theirs) && groundWorth(theirs) > groundWorth(ours));
+    ours.enemies = 3;
+    CHECK(groundWorth(ours) > groundWorth(theirs));
+
+    // He stays under a few rounds, and as long as somebody shows himself; he goes when they have found him for good.
+    NestStay stay;
+    stay.shots = 2;
+    stay.hot = 2.0;
+    CHECK(nestEnds(stay) == NestStays);
+    stay.hot = 6.0;
+    CHECK(nestEnds(stay) == NestFound);
+    stay.hot = 0.0;
+    stay.lost = 0.5f;
+    CHECK(nestEnds(stay) == NestFound);
+    stay.lost = 0.0f;
+    stay.shots = 5;
+    CHECK(nestEnds(stay) == NestStays);                 // nobody has noticed
+    stay.sinceHot = 4.0;
+    CHECK(nestEnds(stay) == NestEnough);
+    stay = NestStay();
+    stay.quiet = 45.0;
+    CHECK(nestEnds(stay) == NestStays);
+    stay.elsewhere = true;
+    CHECK(nestEnds(stay) == NestQuiet);
+
+    // Nobody follows a car at 300 metres with his scope; whom he has in it he keeps, as long as he can hit him.
+    CHECK(canFollow(true, 5.0f) && !canFollow(true, 12.0f) && canFollow(false, 1.0f) && !canFollow(false, 6.0f));
+    CHECK(keepsMark(0.2, 0.1) && !keepsMark(1.0, 0.1) && !keepsMark(0.2, 1.5));
+
+    // The head is small, the chest is not.
+    CHECK(pressesWithin(true, 100.0f) < 0.07f && pressesWithin(false, 100.0f) > 0.1f && pressesWithin(false, 100.0f) < 0.15f);
+
+    // Every cell once, and no corner of the map left for the end.
+    {
+        const int all = 51 * 51, stride = strideOf(all);
+        std::vector<int> seen(all, 0);
+        int half = 0;
+        for (int i = 0; i < all; ++i)
+        {
+            const int cell = scattered(i, stride, all);
+            ++seen[cell];
+            half += i < all / 4 && cell < all / 2 ? 1 : 0;
+        }
+        CHECK(*std::min_element(seen.begin(), seen.end()) == 1 && *std::max_element(seen.begin(), seen.end()) == 1);
+        CHECK(half > all / 10 && half < all * 3 / 20);
+    }
+
     CHECK(snipersWanted(3, 32) == 3 && snipersWanted(3, 16) == 2 && snipersWanted(3, 8) == 1 && snipersWanted(3, 2) == 0 && snipersWanted(0, 32) == 0);
     CHECK(snipersWanted(6, 32) == 6 && snipersWanted(3, 64) == 3);
 

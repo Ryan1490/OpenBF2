@@ -1516,7 +1516,7 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
         choices.add(ActSuppress, LevelTask, mind.exact ? 0.87f : mind.covers ? 0.82f : 0.7f, mind.exact ? "a thing to shoot at" : mind.covers ? "the others move" : "where one was");
     if (mind.behind && mind.out && !canFire && !hunted)
         choices.add(ActPeek, LevelTask, contact ? 0.68f : 0.42f, contact ? "a look at them" : "on watch");
-    if (help >= 0 && pressure < 0.35f && (mind.sawAt < 0.0f || mind.sawAt > 35.0f))
+    if (help >= 0 && !task.nest && pressure < 0.35f && (mind.sawAt < 0.0f || mind.sawAt > 35.0f))
         choices.add(ActAssist, LevelTask, going ? 0.82f : 0.66f, "someone needs him", help);
     if (trap >= 0 && task.kind == TaskHold && !contact)
         choices.add(ActAssist, LevelTask, 0.5f, "a trap for whoever comes", trap);

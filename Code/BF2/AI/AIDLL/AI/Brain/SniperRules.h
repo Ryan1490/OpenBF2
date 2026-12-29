@@ -124,13 +124,14 @@ struct NestFacts
     float open = 0.5f;                      // 0..1: the share of the directions from which one sees him
     bool roof = false;                      // something over his head: a window, not a roof
     bool low = false;                       // something low before him
+    bool lair = false;                      // on the ground, not up on anything
 };
 
 const float kNestSees = 0.3f;               // less is no place for it
 
 inline float nestWorth(const NestFacts& in, float nearest, float furthest)
 {
-    if (in.seen < kNestSees || in.away < nearest || in.away > furthest)
+    if (in.seen < kNestSees || in.away < nearest || in.away > furthest || (in.lair && !in.low && !in.roof))
         return 0.0f;
     const float middle = nearest + (furthest - nearest) * 0.35f;
     const float s[] = {0.3f + 0.7f * curve(in.seen, kNestSees, 0.8f), 0.45f + 0.55f * curve(in.high, 1.5f, 6.0f),
@@ -142,8 +143,70 @@ inline float nestWorth(const NestFacts& in, float nearest, float furthest)
 // What it is worth to this one: `way` metres to it, `side` 1 when it lies on the side his squad comes from, -1 behind the enemy.
 inline float nestFor(float worth, float way, float side)
 {
-    return worth * (0.2f + 0.8f * curve(way, 260.0f, 30.0f)) * (0.45f + 0.55f * curve(side, -0.7f, 0.3f));
+    return worth * (0.2f + 0.8f * curve(way, 190.0f, 25.0f)) * (0.45f + 0.55f * curve(side, -0.7f, 0.3f));
 }
+
+// ---- which ground he looks at. Not the order of his squad alone: with it he went from bound to bound in the open, and shot at nobody.
+
+struct GroundFacts
+{
+    bool order = false;                     // his squad goes there
+    bool ours = false;                      // a flag of ours
+    int enemies = 0;                        // about it, as his side knows
+};
+
+inline float groundWorth(const GroundFacts& in)
+{
+    return (in.order ? 0.85f : in.ours ? 0.4f : 0.7f) + 0.12f * std::min(in.enemies, 3);
+}
+
+// ---- when he gives his nest up
+
+struct NestStay
+{
+    int shots = 0, most = 4;                // from there, and after how many he goes once they know of him
+    double hot = 0.0, sinceHot = 1000.0;    // seconds under fire there, all together, and since the last of them
+    float lost = 0.0f;                      // the share of his health that it has cost him
+    double quiet = 0.0, patience = 60.0;    // seconds without anybody to shoot at
+    bool elsewhere = false;                 // his squad is after something else by now
+};
+enum NestEnd { NestStays, NestFound, NestEnough, NestQuiet };
+
+inline NestEnd nestEnds(const NestStay& in)
+{
+    if (in.hot > (in.shots > 0 ? 5.0 : 9.0) || in.lost > 0.45f)
+        return NestFound;
+    if (in.shots >= in.most && (in.sinceHot < 10.0 || in.shots >= 3 * in.most))
+        return NestEnough;
+    return in.quiet > in.patience * (in.elsewhere ? 0.6 : 1.0) ? NestQuiet : NestStays;
+}
+
+// Whether he can stay on it with his scope; metres a second across his sight. A man runs six.
+inline bool canFollow(bool soldier, float speed) { return speed < (soldier ? 8.0f : 3.0f); }
+
+// Whether he goes on with the one he aims at, whoever else shows himself: seconds since he had a clear line to him, and since he saw him.
+inline bool keepsMark(double clear, double seen) { return clear < 0.6 && seen < 0.8; }
+
+// Metres beside what he aims at within which he presses.
+inline float pressesWithin(bool head, float away) { return head ? 0.035f + 0.0003f * away : 0.08f + 0.0004f * away; }
+
+// All cells once, scattered over the whole of them from the first on: a search that has found enough has not left out half a map.
+inline int strideOf(int all)
+{
+    for (int stride = static_cast<int>(all * 0.618f) | 1;; stride += 2)
+    {
+        int a = stride, b = all;
+        while (b)
+        {
+            const int rest = a % b;
+            a = b;
+            b = rest;
+        }
+        if (a == 1)
+            return stride;
+    }
+}
+inline int scattered(int step, int stride, int all) { return static_cast<int>(static_cast<long long>(step) * stride % all); }
 
 // How many of them a side has: `perSide` for thirty-two men, in proportion below that.
 inline int snipersWanted(float perSide, int men)
