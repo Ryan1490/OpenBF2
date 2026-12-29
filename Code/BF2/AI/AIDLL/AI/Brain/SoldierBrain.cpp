@@ -1711,7 +1711,7 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
         choices.add(ActBoard, LevelTask, mind.waitsShells ? 0.0f : 0.9f, "his seat", board);
     else if (board >= 0 && mind.afterBoat && behaviours[board]->targetOf(bot->getBotId()) == wantedSeat(bot->getBotId()))
         choices.add(ActBoard, LevelTask, 0.9f, "the boat beside him", board);
-    else if (board >= 0 && !task.nest)
+    else if (board >= 0 && !task.nest && !(task.high && isPlaced(task)))       // who keeps something in sight from there stays there
         choices.add(ActBoard, LevelTask, boarding(bot, own, mind, behaviours[board], plan, pressure, time), "a vehicle", board);
     if (isPlaced(task))
     {

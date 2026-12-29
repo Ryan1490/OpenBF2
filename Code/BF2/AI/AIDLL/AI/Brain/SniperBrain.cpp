@@ -296,6 +296,17 @@ float openMetres(BotMain* bot, const std::vector<Vec3>& way)
 
 bool choosesPick(BotMain* bot, Information* own, Mind& mind, double time);
 
+// Whether a nest serves what a player has told his squad, or him: he shoots from afar at what they take or hold. For anything else he is with them, and what they
+// keep in sight he has in sight from a place like theirs.
+bool servesFromNest(MissionKind kind) { return kind == MissionTake || kind == MissionHold; }
+
+// A player leads them and has said what he wants: of him alone, or of all of them.
+const Told* wordOfPlayer(Bot* bot)
+{
+    const Told* const told = toldOf(bot);
+    return told && told->rank >= RankLeader ? told : 0;
+}
+
 bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, const Vec3& asked, bool near, double time)
 {
     const Vec3 at = standsAt(own);
@@ -324,6 +335,7 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
     teamContacts(bot->getSide(), 40.0, known);
     const std::vector<Objective>& all = objectives();
     const int us = bot->getSide() == 2 ? 1 : 0;
+    const bool ordered = wordOfPlayer(bot) != 0;
     std::vector<Vec3> grounds;
     std::vector<float> worths;
     const Lookout* tower = 0;
@@ -335,6 +347,8 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
         facts.order = i == 0;
         if (facts.order ? !plan.hasObjective || plan.swim.longest > tuning().Cross_swims : all[i - 1].state != ObjectiveOpen && all[i - 1].state != ObjectiveArmed)
             continue;
+        if (!facts.order && ordered)
+            break;                          // there, and at no other flag
         const Vec3 place = facts.order ? plan.objective : all[i - 1].place;
         if (flat(at, place) > tuning().Sniper_furthest + 260.0f || (!facts.order && !grounds.empty() && flat(grounds[0], place) < 35.0f))
             continue;
@@ -749,16 +763,14 @@ bool sniperTask(BotMain* bot, const SquadPlan& plan, const Task& given, Task& ta
     if (mind.mark != kNobody && time - std::max(mind.seenAt, mind.chosenAt) > 4.0)
         forgetMark(mind);                   // he has gone on to something else, nobody has asked since
     const Told* const told = toldOf(bot);
-    const bool byLeader = told && told->rank == RankStance;
+    const bool byLeader = told && told->rank == RankStance, byPlayer = wordOfPlayer(bot) != 0;
     const bool led = ledByPlayer(bot);
     const char* no = 0;
     Vec3 middle = plan.objective;
     bool near = false;
     if (given.kind == TaskBoard || given.kind == TaskRide || given.kind == TaskDismount)
         no = "a vehicle";
-    else if (byLeader && (told->mission.kind == MissionFollow || told->mission.kind == MissionTransport || told->mission.kind == MissionDestroy
-                          || told->mission.kind == MissionRepair || told->mission.kind == MissionRush || told->mission.kind == MissionBoard
-                          || told->mission.kind == MissionHunt))
+    else if (byPlayer && !servesFromNest(told->mission.kind))
         no = "his leader wants him for something else";
     else if (byLeader)
     {
@@ -788,7 +800,7 @@ bool sniperTask(BotMain* bot, const SquadPlan& plan, const Task& given, Task& ta
         mind.slot = time;
     // Orders come and go, twice a minute in a fight, and he takes as long to be of use: he keeps the ground that he has chosen.
     mind.elsewhere = mind.has && !mind.near && plan.hasObjective && flat(mind.middle, plan.objective) > 35.0f;
-    if (mind.has && !near && !mind.near)
+    if (mind.has && !near && !mind.near && !byPlayer)      // but the word of a player counts at once
         middle = mind.middle;
     if (mind.has && (near != mind.near || flat(mind.middle, middle) > (near ? 6.0f : 35.0f)))
         leave(bot, mind, near ? "his leader sends him elsewhere" : "his leader does not need him there any more", time, 0.0);
