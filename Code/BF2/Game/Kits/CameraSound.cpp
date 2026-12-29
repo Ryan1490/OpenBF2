@@ -97,7 +97,7 @@ void level(ISoundEngine& engine)
     const float step = static_cast<float>((std::max)(0.0, (std::min)(0.1, time - s_waitAt)));
     s_waitAt = time;
     s_wait = (std::max)(0.0f, (std::min)(1.0f, s_wait + (s_waits && !away ? step / 1.2f : -step / 0.5f)));
-    const float still = 1.0f - s_wait * s_wait * (3.0f - 2.0f * s_wait) * (1.0f - 0.01f * s_waitVolume * (ambience::plays() ? ambience::battle() : 1.0f));
+    const float still = 1.0f - s_wait * s_wait * (3.0f - 2.0f * s_wait) * (1.0f - 0.01f * s_waitVolume * ambience::battle());
     const float wanted = away ? 0.01f * s_volume * soundmix::throughTorn(command::torn(command::state()), time) : s_wait > 0.0f ? still : -1.0f;
     if (!away && wanted == s_level)
         return;

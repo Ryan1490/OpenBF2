@@ -15,6 +15,7 @@ bool plays(Moment moment, const std::string& level);
 // With each picture of a client: whether the game is being left, and whether somebody waits on our page of the spawn, of which army and where.
 void frame(bool leaves, bool waits, const std::string& army, const std::string& level);
 
+float ofPages();                                // 0 to 1: how loud he wants the music of our pages, times that of the line; 0: never
 void stopped(float seconds);                    // MusicPlayer lets what is played fade out: afterwards the volume is the player's again
 std::string state();                            // for the console: what is played, and why
 

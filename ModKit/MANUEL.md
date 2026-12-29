@@ -126,16 +126,25 @@ Toutes les lignes `ObjectTemplate.asset.*` : `docs/command-assets.md` du dépôt
 - **Météo** : `openbf2.weather.mode original` dans `openbf2.con` la propose sans rien changer. Une carte peut avoir la sienne dans `openbf2_weather.con`, à côté de son `Init.con` (`docs/weather.md`).
 - **Soins** : `ObjectTemplate.armor.regenEnabled 1` dans le gabarit d'un soldat ou d'un véhicule (`docs/armor-regeneration.md`).
 - **Son** : `OpenBF2\Sound.con` allume notre mixage ; murs et résonance se coupent un par un.
-- **Fond sonore du déploiement** : ce qu'on entend, mort, pendant qu'on choisit où revenir. Il se règle carte par carte dans son `Init.con`, ou pour toutes dans `OpenBF2\GameLogic.con` ; dès qu'une carte écrit une ligne, elle n'a plus que les siennes (`docs/music.md`) :
+- **Fond sonore et musique du déploiement** : ce qu'on entend, mort, pendant qu'on choisit où revenir. Ils se règlent carte par carte dans son `Init.con`, ou pour toutes dans `OpenBF2\GameLogic.con` ; dès qu'une carte dit ce qui est joué, elle n'a plus que ses lignes (`docs/music.md`) :
 
 ```
 rem                           fichier, ou plusieurs avec des virgules    volume    secondes jusqu'au suivant
 openbf2.deployAmbience.loop   sound/port.ogg                             0.6
 openbf2.deployAmbience.far    sound/loin1.ogg,sound/loin2.ogg            0.5       5 14
 openbf2.deployAmbience.battle 20
+
+rem                                  musique : l'un après l'autre, puis on recommence
+openbf2.deployAmbience.music         sound/attente1.ogg,sound/attente2.ogg   0.7
+rem                                  secondes : entrée, sortie, enchaînement d'un morceau dans le suivant
+openbf2.deployAmbience.musicFade     3 2 4
+openbf2.deployAmbience.musicDelay    1
+openbf2.deployAmbience.musicResume   1
+openbf2.deployAmbience.musicOrder    list
 ```
 
-  `loop` tourne en continu (4 au plus), `far` revient de temps en temps, d'un côté ou de l'autre (8 au plus), `battle` dit ce qu'il reste du bruit des combats en pour cent (0 sans cette ligne), `none` : cette carte n'en a pas. Sans aucune ligne, on entend les combats au loin, comme avant.
+  `loop` tourne en continu (4 au plus), `far` revient de temps en temps, d'un côté ou de l'autre (8 au plus), `fade 1.5 0.8` règle leur entrée et leur sortie, `battle` dit ce qu'il reste du bruit des combats en pour cent (sans cette ligne : rien à côté de `loop` et `far`, tout sous une musique seule), `none` : cette carte n'en a pas. Sans aucune ligne, on entend les combats au loin, comme avant.
+  `music` : 8 morceaux au plus ; un seul s'enchaîne avec lui-même, sans coupure. `musicDelay` : secondes d'attente avant qu'elle commence. `musicResume 1` : elle reprend où elle en était à la mort suivante, `0` depuis le début. `musicOrder` : `list` ou `random`. Les réglages (`fade`, `musicFade`, `musicDelay`, `musicResume`, `musicOrder`) écrits dans `OpenBF2\GameLogic.con` valent pour toutes les cartes : il ne reste alors qu'une ligne `music` par carte. Le volume suit celui de la musique du joueur et l'option « Musique des pages ».
 
 ## DirectX 12
 

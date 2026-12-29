@@ -1084,7 +1084,7 @@ field.killer=auto | By itself
 field.killer=never | Never
 field.killerKey | Key for the view of the killer | To go there, and to come back to yourself.
 group.music | MUSIC OF THE MOD
-music.pages | Music of the pages | What the mod has for the wait before one comes back, and for the way back to the menu. Nothing where a mod has none.
+music.pages | Music of the pages | What the mod or the map has for the wait before one comes back, and for the way back to the menu. Nothing where there is none.
 music.pages=never | Never
 music.pages=low | Low
 music.pages=normal | Normal

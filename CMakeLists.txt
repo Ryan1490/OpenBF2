@@ -2930,7 +2930,7 @@ if(BUILD_TESTING)
 endif()
 
 # [CHOSEN, not recovered] The menu's own logic, content-free: docs/modern-menu.md, docs/match-rules.md, docs/loading.md.
-foreach(bf2_menu_check IN ITEMS weapon_art map_contacts map_holes zone_motion scan_line penetrate_frame ambience_book ask_book function_book hud_screen_fit hud_extended hud_strokes hud_sheet hud_model hud_warp hud_record hud_hits map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound weather_hush weather_plan grass_scatter sharp_icons camera_book vision_book gun_turn flight_route drop_list shake_rules feel_rules)
+foreach(bf2_menu_check IN ITEMS weapon_art map_contacts map_holes zone_motion scan_line penetrate_frame ambience_book music_deck ask_book function_book hud_screen_fit hud_extended hud_strokes hud_sheet hud_model hud_warp hud_record hud_hits map_plan map_card menu_style map_description map_views minimap_file load_forecast match_rules kit_lists weapon_accessories weapon_stand weapon_rays sight_dot page_book page_contents page_layout spawn_views player_career player_awards match_record post_flags drop_plan ship_orbit command_reach asset_book jam_field music_book menu_atlas combat_log weapon_facts order_wheel order_radio battle_plan camera_sound weather_hush weather_plan grass_scatter sharp_icons camera_book vision_book gun_turn flight_route drop_list shake_rules feel_rules)
     set(bf2_menu_check_sources Code/Tests/${bf2_menu_check}.cpp)
     if(bf2_menu_check STREQUAL "map_plan")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/MapPlan.cpp" "${BF2_ROOT}/Game/MapHatching.cpp" "${BF2_ROOT}/Game/MapDescription.cpp"
@@ -2979,6 +2979,8 @@ foreach(bf2_menu_check IN ITEMS weapon_art map_contacts map_holes zone_motion sc
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Command/AssetBook.cpp")
     elseif(bf2_menu_check STREQUAL "ambience_book")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Music/AmbienceBook.cpp")
+    elseif(bf2_menu_check STREQUAL "music_deck")
+        list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Music/MusicDeck.cpp")
     elseif(bf2_menu_check STREQUAL "music_book")
         list(APPEND bf2_menu_check_sources "${BF2_ROOT}/Game/Music/MusicBook.cpp")
     elseif(bf2_menu_check STREQUAL "player_awards")

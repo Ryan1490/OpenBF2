@@ -53,7 +53,7 @@ void Book::levelSpeaks()
 
 const std::vector<std::string>& Book::lines()
 {
-    static const std::vector<std::string> all = { "loop", "far", "battle", "none" };
+    static const std::vector<std::string> all = { "loop", "far", "fade", "battle", "none", "music", "musicFade", "musicDelay", "musicResume", "musicOrder" };
     return all;
 }
 
@@ -61,8 +61,49 @@ std::string Book::say(const std::vector<std::string>& words)
 {
     const std::string what = words.empty() ? std::string() : words[0];
     Sound sound;
-    float percent = 0.0f;
-    if (what == "loop" || what == "far")
+    float percent = 0.0f, comes = 0.0f, goes = 0.0f, crosses = m_now.music.crosses;
+    // How it is played: that takes nothing away from what is played.
+    if (what == "fade" || what == "musicFade")
+    {
+        const bool music = what == "musicFade";
+        if (words.size() < 3 || words.size() > (music ? 4u : 3u) || !number(words[1], 0.0f, 30.0f, comes) || !number(words[2], 0.0f, 30.0f, goes) || (words.size() > 3 && !number(words[3], 0.0f, 30.0f, crosses)))
+            return music ? "seconds, 0 to 30: it comes, it goes, and one goes into the next, as in: openbf2.deployAmbience.musicFade 3 2 4" : "seconds, 0 to 30: they come, they go, as in: openbf2.deployAmbience.fade 1.5 0.8";
+        (music ? m_now.music.comes : m_now.comes) = comes;
+        (music ? m_now.music.goes : m_now.goes) = goes;
+        m_now.music.crosses = crosses;
+        return std::string();
+    }
+    if (what == "musicDelay")
+        return words.size() == 2 && number(words[1], 0.0f, 60.0f, m_now.music.delay) ? std::string() : std::string("seconds, 0 to 60");
+    if (what == "musicResume" || what == "musicOrder")
+    {
+        const bool order = what == "musicOrder";
+        const std::string how = words.size() == 2 ? words[1] : std::string();
+        if (how != (order ? "list" : "0") && how != (order ? "random" : "1"))
+            return order ? "list or random" : "1: the next time it goes on where it was; 0: from the top";
+        (order ? m_now.music.byChance : m_now.music.resumes) = how == (order ? "random" : "1");
+        return std::string();
+    }
+    Music pieces = m_now.music;
+    if (what == "music")
+    {
+        pieces.files.clear();
+        pieces.volume = 1.0f;
+        const std::string files = words.size() > 1 ? filesOf(words[1]) : std::string();
+        for (std::size_t from = 0; from < files.size();)
+        {
+            const std::size_t to = (std::min)(files.find(',', from), files.size());
+            pieces.files.push_back(files.substr(from, to - from));
+            from = to + 1;
+        }
+        if (pieces.files.empty() || (words.size() > 2 && !number(words[2], 0.0f, 1.0f, pieces.volume)))
+            return "a file of the mod, or several with commas, and how loud, 0 to 1, as in: openbf2.deployAmbience.music sound/waiting.ogg 0.7";
+        if (words.size() > 3)
+            return "too many words; a file with a space in its name stands between quotes";
+        if (pieces.files.size() > kMostPieces)
+            return "no more than " + std::to_string(kMostPieces);
+    }
+    else if (what == "loop" || what == "far")
     {
         const bool loops = what == "loop";
         sound.files = words.size() > 1 ? filesOf(words[1]) : std::string();
@@ -81,11 +122,18 @@ std::string Book::say(const std::vector<std::string>& words)
     }
     else if (what != "none")
         return "there is no such line";
-    if (m_ofLevel && !m_said)
-        m_now = Ambience();
+    if ((m_ofLevel && !m_said) || what == "none")
+    {
+        m_now.loops.clear();
+        m_now.far_.clear();
+        m_now.music.files.clear();
+        m_now.battle = -1.0f;
+    }
     m_said = m_said || m_ofLevel;
     if (what == "none")
-        m_now = Ambience();
+        return std::string();
+    if (what == "music")
+        m_now.music = pieces;
     else if (what == "battle")
         m_now.battle = 0.01f * percent;
     else
@@ -96,6 +144,14 @@ std::string Book::say(const std::vector<std::string>& words)
         all.push_back(sound);
     }
     return std::string();
+}
+
+float Ambience::battleLeft(bool sounds, bool pieces) const
+{
+    const bool heard = sounds && there();
+    if (!heard && !(pieces && music.there()))
+        return 1.0f;
+    return battle >= 0.0f ? battle : heard ? 0.0f : 1.0f;
 }
 
 double pause(const Sound& sound, double lot) { return sound.least + (sound.most - sound.least) * (std::max)(0.0, (std::min)(1.0, lot)); }
