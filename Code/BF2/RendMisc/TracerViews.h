@@ -16,7 +16,7 @@ struct TracerView
     float       haloBright;
     float       left;                                   // of its light at the tail, 0 to 1
     float       widest;                                 // of what burns, as one sees it: metres one metre away. A beam at the end of one's own barrel would fill the picture
-    float       lights;                                 // metres that it lights; 0: nothing
+    float       lights, lightBright;                    // metres that it lights, 0: nothing; how brightly, 1 as usual
     const void* owner;                                  // another one for each of them
 };
 

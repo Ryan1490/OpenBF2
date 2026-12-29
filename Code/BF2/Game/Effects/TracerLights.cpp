@@ -380,6 +380,7 @@ bool show(const Flight& flight, TracerView& view)
     view.left = 0.12f + 0.38f * mine;
     view.widest = flight.own ? 0.0042f : 0.014f;
     view.lights = look.light;
+    view.lightBright = look.lightBright;
     view.owner = flight.owner;
     return true;
 }

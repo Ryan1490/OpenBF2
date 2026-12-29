@@ -56,7 +56,7 @@ const unsigned int kNames = 1u << 16;                               // numbers o
 const unsigned int kSlots = 64;                                     // pictures of the walls about lamps
 const unsigned int kSide = 128;                                     // texels across one of them
 const unsigned int kNewSlots = 8;                                   // made for one picture at most
-const float        kTracer = 1.1f;                                  // how much of its own colour: seen at night, and lost in the light of the day
+const float        kTracer = 0.35f;                                 // how much of its own colour: seen at night, and lost in the light of the day
 const float        kLine = 8.0f;                                    // metres of a tracer that shine on what it flies past
 
 enum { OnMapped = 1, OnMovers = 2, Steady = 4, Line = 8 };          // whom a lamp lights; openbf2_lamps.fxh. Steady: its light comes back from walls. Line: it is one, from `place` along `way`
@@ -261,7 +261,8 @@ void gather(float seconds, const Vec3& eye, std::vector<Lamp>& lamps)
         lamp.way = Vec3{ view.tail[0] - view.head[0], view.tail[1] - view.head[1], view.tail[2] - view.head[2] };
         const float along = std::sqrt(lamp.way.x * lamp.way.x + lamp.way.y * lamp.way.y + lamp.way.z * lamp.way.z), share = along > kLine ? kLine / along : 1.0f;
         lamp.way = Vec3{ lamp.way.x * share, lamp.way.y * share, lamp.way.z * share };
-        lamp.colour = Vec3{ kTracer * view.colour[0], kTracer * view.colour[1], kTracer * view.colour[2] };
+        const float shines = kTracer * view.lightBright;
+        lamp.colour = Vec3{ shines * view.colour[0], shines * view.colour[1], shines * view.colour[2] };
         lamp.size = std::min(std::max(0.25f * view.lights, 0.4f), 2.0f);
         lamp.reach = view.lights * s_settings.reach;
         lamp.outer = -2.0f;
