@@ -41,7 +41,7 @@ of before give to it, so light goes from wall to wall. A probe behind a wall cou
 
 - **Sky** counts from ten metres on, as in the light maps of the game: a higher ceiling does not darken.
 - **As dark as with Direct3D 9.** Whoever stands in a dark room must not be easier to see with one renderer than with the other. So the light that comes back changes the colour and the side that a room is lit from, and makes it
-  brighter by no more than `openbf2.lamps.brighter` times (1.25) under the open sky, and `openbf2.lamps.brighterInside` times (1.05) under a roof: the probes say how much of the sky is straight above.
+  brighter by no more than `openbf2.lamps.brighter` times (1.25) under the open sky, and `openbf2.lamps.brighterInside` times (1.03) under a roof: the probes say how much of the sky is straight above.
 - **Without a light map** a house takes the sky from the probes. With one it keeps that of the map, which is finer.
 
 ## Commands
