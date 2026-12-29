@@ -215,7 +215,7 @@ int main(int count, char** words)
         std::memcpy(grids[g], where, sizeof(where));
         put(where[0], where[1], where[2], where[3]);
     }
-    put(2, 1, 1.6f, 0.03f);
+    put(2, 1, 1.6f, 1.6f);
     put(lamp[0], lamp[1], lamp[2], 1 / (reach * reach));
     put(3, 2.5f, 2, 0);
     put(0, 0, 0, -1);

@@ -29,7 +29,7 @@ The original draws each mesh once more for each of its three nearest lamps, and 
 
 `Geom/Lamps/LevelTree.cpp` keeps what stands within 220 m of the camera as a tree of boxes on the graphics card (`FaceTree.cpp`), and `openbf2_lamptrace.hlsl` follows a line through it. The faces are those of the collision
 that a round meets, and the ground every four metres. The game gives them a few at a time, half a millisecond with each picture (`Game/Lamps/LevelFaces.cpp`); a thread builds the tree; it goes to the card in
-parts of a megabyte. It is made anew when the camera has gone 60 m, and three seconds after something that stands still has come or gone. Leaves and wire let light through. A face has the colour of its
+parts of a megabyte. It is made anew when the camera has gone 60 m, and three seconds after something that stands still has come or gone. Panes, leaves and wire let light through. A face has the colour of its
 material by its name, and the ground that of the map.
 
 ## Light that comes back
@@ -40,7 +40,7 @@ of before give to it, so light goes from wall to wall. A probe behind a wall cou
 
 - **Sky** counts from ten metres on, as in the light maps of the game: a higher ceiling does not darken.
 - **As dark as with Direct3D 9.** Whoever stands in a dark room must not be easier to see with one renderer than with the other. So the light that comes back changes the colour and the side that a room is lit from, and makes it
-  brighter by no more than `openbf2.lamps.brighter` times (1.25) and `openbf2.lamps.least` (0.012).
+  brighter by no more than `openbf2.lamps.brighter` times (1.25) under the open sky, and `openbf2.lamps.brighterInside` times (1.05) where little of the sky is seen.
 - **Without a light map** a house takes the sky from the probes. With one it keeps that of the map, which is finer.
 
 ## Commands
@@ -52,7 +52,7 @@ of before give to it, so light goes from wall to wall. A probe behind a wall cou
 | `openbf2.lamps.flash`, `.reach` | 0 to 10, 0.1 to 4 | How strong flashes are, how far they go |
 | `openbf2.lamps.round` | 0 to 4 | How much of the light that comes back is shown |
 | `openbf2.lamps.dynamic` | 0, 1 | 1: no light map counts. Probes say how much of the sky a place sees, and the lamps of the level are worked out as all others |
-| `openbf2.lamps.brighter`, `.least` | 1 to 100, 0 to 1 | By how much it may make a surface brighter |
+| `openbf2.lamps.brighter`, `.brighterInside` | 1 to 100 | How many times brighter it may make a surface, under the open sky and inside |
 | `openbf2.lamps.night` | 0, 1 | To try them by: the level as if it had no sun, on this computer alone. Bots see as they did. 0: as it was |
 | `openbf2.lamps.log` | 0, 1 | A line a second in stderr: lamps, flashes, faces, probes |
 

@@ -39,8 +39,8 @@ struct Settings
     bool  walls = true;                 // openbf2.lamps.walls: walls hold them back
     bool  dynamic = false;              // openbf2.lamps.dynamic: no light maps, the sky comes from the probes and the lamps of the level are worked out as all others
     float bounce = 1.0f;                // openbf2.lamps.bounce of the player: how much of the light that walls throw back is shown
-    float brighter = 1.25f;             // openbf2.lamps.brighter: so many times as bright at most as the light map has it, and `least` more
-    float least = 0.012f;
+    float brighter = 1.25f;             // openbf2.lamps.brighter: so many times as bright at most as the light map has it, under the open sky
+    float brighterInside = 1.05f;       // openbf2.lamps.brighterInside: where little of the sky is seen
     int   log = 0;                      // openbf2.lamps.log
 };
 Settings& settings();

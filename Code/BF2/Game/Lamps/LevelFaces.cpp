@@ -44,9 +44,11 @@ const Look kColours[] = {
     { "", { 0.42f, 0.40f, 0.37f } }, { "concrete", { 0.45f, 0.44f, 0.42f } }, { "brick", { 0.42f, 0.27f, 0.20f } }, { "stone", { 0.42f, 0.39f, 0.34f } }, { "rock", { 0.38f, 0.35f, 0.31f } },
     { "plaster", { 0.60f, 0.57f, 0.50f } }, { "wood", { 0.34f, 0.25f, 0.16f } }, { "metal", { 0.35f, 0.36f, 0.37f } }, { "steel", { 0.35f, 0.36f, 0.37f } }, { "sand", { 0.55f, 0.47f, 0.34f } },
     { "dirt", { 0.36f, 0.29f, 0.20f } }, { "mud", { 0.27f, 0.21f, 0.14f } }, { "grass", { 0.25f, 0.29f, 0.13f } }, { "asphalt", { 0.18f, 0.18f, 0.18f } }, { "tarmac", { 0.18f, 0.18f, 0.18f } },
-    { "road", { 0.24f, 0.23f, 0.21f } }, { "glass", { 0.30f, 0.34f, 0.35f } }, { "cloth", { 0.42f, 0.38f, 0.30f } }, { "canvas", { 0.42f, 0.38f, 0.30f } }, { "tile", { 0.50f, 0.40f, 0.32f } },
+    { "road", { 0.24f, 0.23f, 0.21f } }, { "cloth", { 0.42f, 0.38f, 0.30f } }, { "canvas", { 0.42f, 0.38f, 0.30f } }, { "tile", { 0.50f, 0.40f, 0.32f } },
     { "snow", { 0.80f, 0.82f, 0.85f } } };
 const float kWater[3] = { 0.05f, 0.08f, 0.09f };
+const unsigned char kThrough = 253;     // of kinds: light goes through
+const char* const   kSeenThrough[] = { "glass", "wire", "leaves", "penetrable_grass", "invisible" };
 
 struct Work
 {
@@ -75,6 +77,8 @@ unsigned char kindOf(unsigned int material)
     std::string name = is ? is->getName() : std::string();
     std::transform(name.begin(), name.end(), name.begin(), [](char c) { return c >= 'A' && c <= 'Z' ? static_cast<char>(c + 32) : c; });
     unsigned char kind = 0;
+    for (const char* const word : kSeenThrough)
+        if (name.find(word) != std::string::npos) return s_colours[material] = kThrough;
     for (std::size_t i = 1; i < sizeof(kColours) / sizeof(kColours[0]); ++i)
         if (name.find(kColours[i].word) != std::string::npos) { kind = static_cast<unsigned char>(i); break; }
     return s_colours[material] = kind;
@@ -173,7 +177,19 @@ bool goOn()
         {
             s_work.materials.clear();
             world::smoke::facesOfObject(object, s_known, s_work.corners, s_work.materials);
-            for (const unsigned int material : s_work.materials) s_work.kinds.push_back(kindOf(material));
+            // Panes, wires and leaves hold no light back.
+            std::size_t kept = 3 * s_work.kinds.size(), from = kept;
+            for (const unsigned int material : s_work.materials)
+            {
+                const unsigned char kind = kindOf(material);
+                if (kind != kThrough)
+                {
+                    for (int k = 0; k < 3; ++k) s_work.corners[kept++] = s_work.corners[from + k];
+                    s_work.kinds.push_back(kind);
+                }
+                from += 3;
+            }
+            s_work.corners.resize(kept);
         }
         if (std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begins).count() > kStep)
             return s_work.at >= s_work.objects.size();

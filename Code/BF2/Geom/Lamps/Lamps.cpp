@@ -522,7 +522,7 @@ void frame(float seconds)
     const bool says = round && probes::frame(eye, seconds, s.empty ? 0 : s.data, s.cells, s.walls);
     for (int grid = 0; grid < probes::Grids; ++grid)
         put(data, probes::grids()[grid][0], probes::grids()[grid][1], probes::grids()[grid][2], probes::grids()[grid][3]);
-    put(data, says ? s_settings.dynamic ? 2.0f : 1.0f : 0.0f, s_settings.bounce, s_settings.brighter, s_settings.least);
+    put(data, says ? s_settings.dynamic ? 2.0f : 1.0f : 0.0f, s_settings.bounce, s_settings.brighter, s_settings.brighterInside);
     unsigned news = 0;
     for (const Lamp& lamp : lamps)
     {

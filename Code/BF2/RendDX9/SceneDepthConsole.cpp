@@ -34,7 +34,7 @@ void setLampsFlash(float value)      { geom::lamps::settings().flash = value < 0
 void setLampsReach(float value)      { geom::lamps::settings().reach = value < 0.1f ? 0.1f : value > 4.0f ? 4.0f : value; }
 void setLampsBounce(float value)     { geom::lamps::settings().bounce = value < 0.0f ? 0.0f : value > 4.0f ? 4.0f : value; }
 void setLampsBrighter(float value)   { geom::lamps::settings().brighter = value < 1.0f ? 1.0f : value > 100.0f ? 100.0f : value; }
-void setLampsLeast(float value)      { geom::lamps::settings().least = value < 0.0f ? 0.0f : value > 1.0f ? 1.0f : value; }
+void setLampsInside(float value)     { geom::lamps::settings().brighterInside = value < 1.0f ? 1.0f : value > 100.0f ? 100.0f : value; }
 void setLampsLog(int value)          { geom::lamps::settings().log = value; }
 
 } // anonymous namespace
@@ -67,10 +67,10 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.dynamic", bool, true, geom::lamps::settings
 // How strong flashes are, 0 to 10, and how far they go, 0.1 to 4 times as far.
 BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.flash", float, true, geom::lamps::settings().flash, setLampsFlash, kSceneDepthConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.reach", float, true, geom::lamps::settings().reach, setLampsReach, kSceneDepthConsoleTag)
-// How much of the light that walls and ground throw back is shown, 0 to 4; by how many times it may make a surface brighter, and by how much more.
+// How much of the light that walls and ground throw back is shown, 0 to 4; by how many times it may make a surface brighter, under the open sky and inside.
 BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.round", float, true, geom::lamps::settings().bounce, setLampsBounce, kSceneDepthConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.brighter", float, true, geom::lamps::settings().brighter, setLampsBrighter, kSceneDepthConsoleTag)
-BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.least", float, true, geom::lamps::settings().least, setLampsLeast, kSceneDepthConsoleTag)
+BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.brighterInside", float, true, geom::lamps::settings().brighterInside, setLampsInside, kSceneDepthConsoleTag)
 // 1: a line a second about them in stderr.
 BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.log", int, true, geom::lamps::settings().log, setLampsLog, kSceneDepthConsoleTag)
 
