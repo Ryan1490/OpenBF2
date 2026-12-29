@@ -138,6 +138,31 @@ int main()
     assert(!wc::mayFire({0,0,0,0,.2f},false,false));
     for (int i=0;i<40;++i) wc::resolve(depression,open,1.f/30.f);
     assert(kept.rest() && wc::mayFire(kept,false,false));
+
+    // A third person rifle stays shouldered. Reserve the grip-only
+    // solution for a small correction, even when pointing down steeply.
+    wc::Motion braced;
+    Edge window{.38f,-1.f,1.f,.55f};
+    window.down=.5f;
+    window.pivot=.88f;
+    for (int i=0;i<24;++i) {
+        window.calls=0;
+        wc::resolve(braced,window,1.f/30.f,true,.63f);
+        assert(window.calls<=8);
+    }
+    const auto& raised=braced.pose;
+    assert(raised.lift<=.036f && !raised.pull && !raised.tuck);
+    assert(raised.pitch>.39f && raised.pitch<.48f);
+    assert(!window(0.f,raised.lift,0.f,raised.pitch));
+    assert(!wc::mayFire(raised,false,false));
+    for (int i=0;i<30;++i) wc::resolve(braced,wall,1.f/30.f,false,.15f);
+    assert(braced.pose.tuck>.99f && !braced.pose.pitch);
+    for (int i=0;i<35;++i) wc::resolve(braced,open,1.f/30.f,false,.15f);
+    assert(braced.pose.rest());
+    Edge small{.014f,-1.f,1.f,.1f};
+    for (int i=0;i<20;++i) wc::resolve(braced,small,1.f/30.f,false,.15f);
+    assert(braced.pose.lift>small.top && braced.pose.lift<=.036f);
+    assert(!braced.pose.pitch && wc::mayFire(braced.pose,false,false));
     // Failed transition from the 705 video. Limit the largest change
     // from a ledge to an impenetrable wall, not just its end points.
     for (int i=0;i<24;++i) {

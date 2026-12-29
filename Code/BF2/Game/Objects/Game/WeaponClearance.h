@@ -57,7 +57,8 @@ inline void approach(float& position, float& speed, float target, float dt, floa
 // A level aim at a solid wall must NEVER be replaced by a firing lane
 // computed from the pulled-back weapon.
 template<class Probe>
-inline void resolve(Motion& motion, Probe& probe, float seconds, bool descending=false)
+inline void resolve(Motion& motion, Probe& probe, float seconds, bool descending=false,
+                    float braceLimit=0.f)
 {
     if (!(seconds > 0.f)) return;
     if (seconds > .067f) seconds = .067f;
@@ -65,7 +66,10 @@ inline void resolve(Motion& motion, Probe& probe, float seconds, bool descending
     Offset next{};
     if (depth > 0.f) {
         motion.release = .055f;
-        const float high = .155f;
+        // A shouldered 3P gun has little travel relative to the collar.
+        // Further clearance comes from the torso, with both hands attached.
+        const bool braced=braceLimit>0.f;
+        const float high = braced ? .036f : .155f;
         if (probe(0.f, high) == 0.f) {
             float low = 0.f, clear = high;
             for (int i = 0; i != 3; ++i) {
@@ -75,14 +79,23 @@ inline void resolve(Motion& motion, Probe& probe, float seconds, bool descending
             }
             // Never assume a higher point is free under a window lintel.
             next.lift = clear;
-            if (clear < high && probe(0.f, clear + .012f) == 0.f)
+            if (clear < high && (!braced || clear+.012f<=high) && probe(0.f, clear + .012f) == 0.f)
                 next.lift += .012f;
-        } else if (probe(0.f,high,.225f)==0.f) {
+        } else if (braced && probe(0.f,high,0.f,braceLimit)==0.f) {
+            float low=0.f, clear=braceLimit;
+            for (int i=0;i<5;++i) {
+                const float mid=(low+clear)*.5f;
+                if (probe(0.f,high,0.f,mid)>0.f) low=mid;
+                else clear=mid;
+            }
+            next.lift=high;
+            next.pitch=clear;
+        } else if (!braced && probe(0.f,high,.225f)==0.f) {
             // Pull a downward pointing rifle back above the sill.
             // The trigger remains blocked until it comes forward again.
             next.lift=high;
             next.pull=.225f;
-        } else if (probe(0.f,high,.15f,.72f)==0.f) {
+        } else if (!braced && probe(0.f,high,.15f,.72f)==0.f) {
             // A downward-facing rifle can still strike a tall sill after
             // retraction. Pivot about the grip instead of driving it lower.
             float low=0.f, clear=.72f;
@@ -179,7 +192,7 @@ struct History
     }
 
     template<class Probe>
-    bool advance(unsigned now, float interval, Probe& probe)
+    bool advance(unsigned now, float interval, Probe& probe, float braceLimit=0.f)
     {
         if (expired(now)) *this=History{};
         if (!needsSample(now)) return false;
@@ -188,7 +201,7 @@ struct History
         prior=sampled ? stamp : now;
         stamp=now;
         sampled=true;
-        resolve(motion,probe,interval*steps,lead>0.f);
+        resolve(motion,probe,interval*steps,lead>0.f,braceLimit);
         return true;
     }
 };
