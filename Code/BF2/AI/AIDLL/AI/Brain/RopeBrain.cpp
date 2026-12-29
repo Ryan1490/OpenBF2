@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] docs/bot-soldiers.md
 
 #include "RopeBrain.h"
+#include "SniperBrain.h"
 
 #include <algorithm>
 #include <map>
@@ -576,7 +577,8 @@ bool chooses(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, 
         if (one && !(time < one->out) && takes(bot, mind, one->rope, standsAt(own), plan, true, time))
             return true;
     }
-    if (time < mind.next || given.nest)
+    // A sniper throws his hook for his nest and for nothing else (docs/bot-snipers.md).
+    if (time < mind.next || given.nest || (tuning().Sniper_perSide > 0.0f && snipersRifle(bot) >= 0))
         return false;
     mind.next = time + 2.0 + chance(bot->getBotId(), static_cast<unsigned int>(time), 101);
     const Vec3 at = standsAt(own);

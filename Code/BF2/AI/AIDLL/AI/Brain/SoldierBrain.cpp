@@ -1409,8 +1409,8 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
         choices.add(strikes ? ActFire : ActDuck, LevelTask, 0.85f, strikes ? "a launcher for the tank" : "a tank is about",
                     strikes ? fire : -1);
     // On his way: a few shots at whoever shows himself, unless he is under heavy fire, then on.
-    const bool stops = canFire && going && prey.away < stopsWithin(t.Fight_stop, prey.soldier ? prey.best : 0.0f) && pressure < nerve + 0.2f;
-    if (canFire)
+    const bool stops = canFire && going && !(task.nest && prey.away > 30.0f && pressure < 0.15f) && prey.away < stopsWithin(t.Fight_stop, prey.soldier ? prey.best : 0.0f) && pressure < nerve + 0.2f;
+    if (canFire && !(task.nest && going && !stops))
         choices.add(ActFire, LevelTask, stops ? 0.86f : 0.68f + 0.04f * person.drive,
                     stops ? "a few shots on the way" : "an enemy in sight", fire);
     // On his way he shoots at whoever is a danger to him; in his place at anybody he sees.

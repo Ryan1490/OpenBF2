@@ -142,7 +142,7 @@ inline float nestWorth(const NestFacts& in, float nearest, float furthest)
 // What it is worth to this one: `way` metres to it, `side` 1 when it lies on the side his squad comes from, -1 behind the enemy.
 inline float nestFor(float worth, float way, float side)
 {
-    return worth * (0.25f + 0.75f * curve(way, 320.0f, 40.0f)) * (0.35f + 0.65f * curve(side, -0.6f, 0.4f));
+    return worth * (0.2f + 0.8f * curve(way, 260.0f, 30.0f)) * (0.45f + 0.55f * curve(side, -0.7f, 0.3f));
 }
 
 // How many of them a side has: `perSide` for thirty-two men, in proportion below that.

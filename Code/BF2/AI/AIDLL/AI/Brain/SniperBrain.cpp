@@ -68,8 +68,7 @@ struct Mind
     bool left = false;                      // and the last one he had
     Vec3 last = {0.0f, 0.0f, 0.0f};
     int roped = 0;                          // hooks thrown for it
-    bool trapped = false, ways = false;
-    double trapFrom = 0.0;
+    bool trapped = false, reported = false;
     double askedAt = -1.0;
     bool answer = false;
     const char* no = 0;                     // why he has none
@@ -210,7 +209,7 @@ void leave(Bot* bot, Mind& mind, const char* why, double time, double pause)
 void takeNest(BotMain* bot, Mind& mind, const Vec3& at, const Vec3& middle, bool near, double time)
 {
     mind.has = true;
-    mind.there = mind.trapped = false;
+    mind.there = mind.trapped = mind.reported = false;
     mind.roped = 0;
     mind.near = near;
     mind.nest = at;
@@ -250,7 +249,9 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
     }
     NestWish wish;
     wish.middle = middle;
-    wish.squad = at;
+    wish.squad.x = middle.x - plan.forward.x * 120.0f;
+    wish.squad.y = middle.y;
+    wish.squad.z = middle.z - plan.forward.z * 120.0f;
     wish.leaves = mind.left;
     wish.not_ = mind.last;
     const int hook = tuning().Sniper_rope > 0.0f && tuning().Rope_throws > 0.0f && tuning().Rope_active > 0.0f ? gearOf(own, WRGrapple) : -1;
@@ -258,7 +259,7 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
     float score = 0.0f;
     bool searched = false;
     const Nest* const nest = nestOf(bot, own, wish, score, searched);
-    if (!nest || score < 0.12f)
+    if (!nest || score < 0.09f)
     {
         if (searched && sayDue(0x5A1E0000u | bot->getBotId(), 30.0))
             say(LogBot, "bot %u: sniper: no nest for him around %.0f/%.0f (best %.2f)", bot->getBotId(), middle.x, middle.z, score);
@@ -276,7 +277,6 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
     say(LogBot, "bot %u: sniper: takes a nest at %.0f/%.0f/%.0f, %.0f m up%s, %.0f m from %.0f/%.0f, %.0f%% of it in sight, %.0f m to go%s (worth %.2f)", bot->getBotId(),
         mind.nest.x, mind.nest.y, mind.nest.z, mind.high, nest->facts.roof ? ", under a roof" : "", nest->facts.away, middle.x, middle.z, nest->facts.seen * 100.0f,
         metresTo(at, mind.nest), mind.walks ? "" : ", by a rope", score);
-    (void)plan;
     return true;
 }
 
@@ -340,7 +340,7 @@ bool nestGoesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& pla
     const float metres = metresTo(at, mind.nest);
     if (!mind.there)
     {
-        if (flat(at, mind.nest) < 1.3f && std::fabs(at.y - mind.nest.y) < 1.3f)
+        if (mind.reported || (flat(at, mind.nest) < 1.3f && std::fabs(at.y - mind.nest.y) < 1.3f))
         {
             mind.there = true;
             mind.thereAt = time;
@@ -369,7 +369,7 @@ bool nestGoesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& pla
     }
     if (metres > 9.0f || std::fabs(at.y - mind.nest.y) > 3.0f)
     {
-        mind.there = false;                 // he has run for cover: back to it, or to another one
+        mind.there = mind.reported = false; // he has run for cover: back to it, or to another one
         mind.since = time;
         return true;
     }
@@ -525,7 +525,7 @@ bool sniperTask(BotMain* bot, const SquadPlan& plan, const Task& given, Task& ta
         no = "he leads";
     else if (plan.swim.longest > tuning().Cross_swims)
         no = "water in between";
-    else if (plan.hasObjective && flat(standsAt(own), plan.objective) > tuning().Sniper_furthest + 170.0f)
+    else if (plan.hasObjective && flat(standsAt(own), plan.objective) > tuning().Sniper_furthest + 260.0f)
         no = "far off still";
     else if (!hasSlot(bot, mind, time))
         no = "enough of them";
@@ -585,6 +585,8 @@ bool nestReport(BotMain* bot, int task, ReportState state, const char* why)
         spoilNest(mind->nest, bot->getSide(), 120.0);
         leave(bot, *mind, why, now(), 2.0);
     }
+    else if (mind && mind->has && mind->task.id == task && state == ReportDone && metresTo(standsAt(selfOf(bot)), mind->nest) < 3.0f)
+        mind->reported = true;
     return true;
 }
 
@@ -642,7 +644,7 @@ bool marksOne(BotMain* bot, Information* own, float pressure, bool rests, bool t
     const double time = now();
     const Vec3 at = standsAt(own), eyes = above(at, kEyes);
     WeaponInfo* const rifle = weaponOf(own, rifleOf(own));
-    const float reach = rests ? rifle->getMaxRange() * 1.6f : threatened ? rifle->getMaxRange() : 85.0f, close = tuning().Sniper_close;
+    const float reach = rests ? rifle->getMaxRange() * 1.6f : threatened ? rifle->getMaxRange() : mind.has ? 45.0f : 85.0f, close = tuning().Sniper_close;
     const SniperHand hand = handAt(difficultyOf(bot->getSide()).accuracy);
     if (mind.mark != kNobody)
     {
