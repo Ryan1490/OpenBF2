@@ -80,6 +80,11 @@ int main()
     CHECK(nestWorth(roof, 60, 200) == 0.0f);
     window.away = 40.0f;
     CHECK(nestWorth(window, 60, 200) == 0.0f);
+    // On his way he stops for nobody who can shoot back: only for one far off, while nobody fires at him.
+    CHECK(aimsOnTheWay(120.0f, 0.0f) && !aimsOnTheWay(40.0f, 0.0f) && !aimsOnTheWay(120.0f, 0.3f) && aimsOnTheWay(-1.0f, 0.0f));
+    // The way there: half of them were shot on it. A nest that is a little worse, behind a wall all the way, is the better one.
+    CHECK(routeWorth(0.0f) == 1.0f && routeWorth(6.0f) == 1.0f && routeWorth(60.0f) < 0.35f && routeWorth(200.0f) > 0.2f);
+    CHECK(0.5f * routeWorth(5.0f) > 0.8f * routeWorth(45.0f) && 0.8f * routeWorth(15.0f) > 0.5f * routeWorth(0.0f));
     CHECK(nestFor(0.8f, 60.0f, 1.0f) > nestFor(0.8f, 200.0f, 1.0f) && nestFor(0.8f, 60.0f, 1.0f) > nestFor(0.8f, 60.0f, -1.0f));
 
     // On flat ground only behind something, and rather up on a roof.

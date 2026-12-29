@@ -78,12 +78,25 @@ static void shells()
         Barrage salvo;
         const Vec3 one = {100.0f, 0.0f, 100.0f}, two = {140.0f, 0.0f, 100.0f}, far = {400.0f, 0.0f, 100.0f};
         CHECK(!salvo.takes(one, 10.0));
-        salvo.add(one, 10.0);
+        salvo.add(one, 10.0, 15.0f);
+        CHECK(!salvo.lasts(11.0));                                                              // one shell of that size may be a tank's
+        Barrage big;
+        big.add(one, 10.0, 40.0f);
+        CHECK(big.lasts(11.0));                                                                 // nothing else is that big
         CHECK(salvo.takes(two, 13.0) && !salvo.takes(far, 13.0) && !salvo.takes(two, 30.0));
-        salvo.add(two, 13.0);
+        salvo.add(two, 13.0, 15.0f);
         CHECK(std::fabs(salvo.middle.x - 120.0f) < 0.1f && salvo.shells == 2);
-        // Down for the first one, then he runs, and throws himself down again only for one that would hit him.
-        CHECK(barrageFlat(30.0f, true) > 0.5f && barrageFlat(30.0f, false) == 0.0f && barrageFlat(8.0f, false) > 0.0f && barrageFlat(8.0f, false) < 0.8f);
+        // While it lasts nobody goes in: not to a place there, and not through it.
+        CHECK(salvo.lasts(20.0) && !salvo.lasts(23.0));
+        const Vec3 middle = {0.0f, 0.0f, 0.0f}, outside = {110.0f, 0.0f, 0.0f}, beyond = {-200.0f, 0.0f, 0.0f}, away = {200.0f, 0.0f, 0.0f}, inside = {20.0f, 0.0f, 0.0f};
+        CHECK(entersBarrage(outside, inside, middle, 75.0f) && entersBarrage(outside, beyond, middle, 75.0f) && !entersBarrage(outside, away, middle, 75.0f));
+        CHECK(!entersBarrage(inside, away, middle, 75.0f));                                     // he is in it: out, whichever way
+        const Vec3 farOff = {260.0f, 0.0f, 0.0f};
+        CHECK(!entersBarrage(farOff, inside, middle, 75.0f));                                   // there is time until he gets there
+        // The first one close by knocks him down; then he runs, and nothing makes him lie down again: that is what killed them.
+        CHECK(barrageFlat(8.0f, true) > 0.0f && barrageFlat(8.0f, true) <= 0.5f && barrageFlat(30.0f, true) == 0.0f && barrageFlat(8.0f, false) == 0.0f);
+        // A roof near by before a long run in the open.
+        CHECK(takesRoof(8.0f, 50.0f) && !takesRoof(12.0f, 14.0f));
     }
 }
 

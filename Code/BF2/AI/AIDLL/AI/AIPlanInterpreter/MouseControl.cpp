@@ -239,8 +239,9 @@ std::acos
     // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, indirect fire gate): the skill
     // damping left artillery 1 to 1.4 deg short in elevation for good (input about 0.02, too small
     // to turn the barrel), and elevation sets an indirect round's range. An indirect weapon is not
-    // damped.
-    bool undamped = false;
+    // damped. Nor is an automatic gun: it followed a drone 7 m beside it for twelve seconds, and never fired.
+    bool undamped = bot->isAutoController();
+    if (!undamped)
     {
         Information* const own = informationManager->getInformation(bot->getCurrentEquipment());
         IPIArmament* const armament = own ? own->getArmament() : 0;
