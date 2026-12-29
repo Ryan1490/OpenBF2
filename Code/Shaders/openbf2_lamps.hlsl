@@ -124,12 +124,15 @@ float3 bf2_lampsRound(float3 place, float3 normal, float3 view, float3 sky, floa
 	float3 all = share > 1.5 || share < 0.0 ? sky : sky * share;
 	[branch] if (rules.x > 0.5)
 	{
-		float open;
-		float4 say = ProbesSay(place, normal, view, open, filter);
-		sky = share > 1.5 ? sky : sky * (share < 0.0 || rules.x > 1.5 ? max(say.a, 0.03) : share);
+		float open, beyond;
+		float4 say = ProbesSay(place, normal, view, open, beyond, filter);
+		// Where no light map counts, it is asked all the same for what is too far away for a probe.
+		float seen = share >= 0.0 && share <= 1.5 ? say.a - beyond * (1.0 - share) : say.a;
+		sky = share > 1.5 ? sky : sky * (share < 0.0 || rules.x > 1.5 ? max(seen, 0.03) : share);
 		float3 light = sky + say.rgb * rules.y;
 		float before = dot(sky, float3(0.3, 0.59, 0.11)), after = dot(light, float3(0.3, 0.59, 0.11));
-		float most = lerp(rules.w, rules.z, saturate(open * 3.0 - 0.45));      // under a roof, and under the sky
+		// Under a roof, and under the sky. Without any light map (x above 1.5) there is nothing to hold it to, and what comes back is all that a dark corner has.
+		float most = rules.x > 1.5 ? 1000.0 : lerp(rules.w, rules.z, saturate(open * 3.0 - 0.45));
 		all = light * min(1.0, before * most / max(after, 0.0001));
 	}
 	return all;

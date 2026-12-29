@@ -89,8 +89,8 @@ float4 ProbesOfGrid(float3 place, float3 shifted, float3 normal, int grid, float
 	return sum / max(all, 0.000001);
 }
 
-// `view`: from the place to the eye, one long.
-float4 ProbesSay(float3 place, float3 normal, float3 view, out float open PROBE_TAKES)
+// `view`: from the place to the eye, one long. `beyond`: how much of the answer comes from no probe, for the place is too far away.
+float4 ProbesSay(float3 place, float3 normal, float3 view, out float open, out float beyond PROBE_TAKES)
 {
 	float4 sum = 0.0;
 	open = 0.0;
@@ -113,5 +113,6 @@ float4 ProbesSay(float3 place, float3 normal, float3 view, out float open PROBE_
 	}
 	sum.a += left;                      // far away nobody knows of a wall
 	open += left;
+	beyond = left;
 	return sum;
 }

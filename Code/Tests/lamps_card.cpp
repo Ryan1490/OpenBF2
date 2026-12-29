@@ -333,8 +333,13 @@ int main(int count, char** words)
     check(outside < 0.02f * inside, "and not what lies behind the wall");
     check(door > 10.0f * std::max(outside, 0.0001f), "but what lies before the door");
     const float room = card.at("Round", -2, 0.01f, 2, 0, 1, 0).x, field = card.at("Round", 9, 0.01f, 9, 0, 1, 0).x;
-    std::printf("     from all sides: %.3f in the room, %.3f on the field\n", room, field);
-    check(field > room, "a room has less of the sky than the field");
+    // Where light maps count, what comes back is held to them.
+    const float held[4] = { 1, 1, 1.6f, 1.6f };
+    bf2gfx11::writeStorage(device, dataBuffer, 7 * 16, held, static_cast<unsigned>(sizeof(held)));
+    const float kept = card.at("Round", -2, 0.01f, 2, 0, 1, 0).x;
+    std::printf("     from all sides: %.3f in the room, %.3f on the field; %.3f in the room where light maps count\n", room, field, kept);
+    check(field > kept, "a room has less of the sky than the field");
+    check(room > kept, "and without a light map it has all that its lamp gives back");
     check(SUCCEEDED(device->Present(0, 0, 0, 0)) && SUCCEEDED(device->TestCooperativeLevel()), "the card is still there");
     int said = 0;
     for (const std::string& message : card.device->gpu().debugMessages())

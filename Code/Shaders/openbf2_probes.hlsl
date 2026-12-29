@@ -64,7 +64,7 @@ float3 LightOf(TreeFace f, float3 place, float3 way, out bool behind)
 	[branch] if (cosine > 0.0 && Meets(place, Sun.xyz, 0.02, 400.0, What.z, true, other) >= 400.0)
 		light = SunColour.rgb * cosine;
 	float none;
-	float4 more = ProbesSay(place, normal, normal, none);
+	float4 more = ProbesSay(place, normal, normal, none, none);
 	light += more.rgb + SkyColour.rgb * more.a;
 	[branch] if (What.w > 0)
 		light += bf2_lamps(place, normal, normal, 1.0, 0.0, 1.0, 4.0);      // those that burn on: a flash is over before it comes round
