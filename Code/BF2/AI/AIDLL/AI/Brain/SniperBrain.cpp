@@ -348,6 +348,7 @@ bool nestGoesOn(BotMain* bot, Information* own, Mind& mind, const SquadPlan& pla
         {
             mind.there = true;
             mind.thereAt = time;
+            mind.shots = 0;                 // those on his way have given away nothing
             mind.seenAt = std::max(mind.seenAt, time);
             say(LogBot, "bot %u: sniper: in his nest at %.0f/%.0f/%.0f after %.0f s, %.0f m up, %d things to watch", bot->getBotId(), at.x, at.y, at.z, time - mind.since,
                 mind.high, mind.count);
