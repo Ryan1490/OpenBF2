@@ -43,6 +43,8 @@ void aim(Mat4& camera, double seconds);     // by BF2Render, before it sets the 
 float field(float now);                     // the height of the picture, radians: narrower while somebody is looked at so, wide through the camera of a mate
 int   mate();                               // through whose camera one looks now; -1: nobody's
 bool watches();                             // Wish::killer is seen now; the server may not have shown him yet
+bool takes();                               // the picture is one of ours: of the page, of a mate, of the killer or from above
+bool still();                               // Wish::still
 // openbf2.kits.enterSeconds: how long the way into the soldier takes, 0.2 to 20.
 float enterSeconds();
 void setEnterSeconds(float seconds);

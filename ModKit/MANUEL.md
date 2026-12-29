@@ -324,6 +324,23 @@ Le détail : `docs/camera-shake.md` du dépôt.
 
 Le détail : `docs/stun.md` et `docs/suppression.md` du dépôt.
 
+### Tomber et mourir
+
+`openbf2.feel.death 1`, puis `DeathCameraComp` sur les soldats, et sur les véhicules qui veulent leurs propres valeurs. Un soldat sans composant garde la caméra d'origine.
+
+| `ObjectTemplate.deathCamera.…` | Valeur | Effet |
+|---|---|---|
+| `kick` | 12 | degrés dont le coup le plus fort pousse la tête |
+| `fall`, `blast` | 0.8, 0.5 | part du mouvement de la tête suivie dans la chute ; pareil quand une explosion l'emporte |
+| `look` | 35 | degrés de chaque côté où il peut regarder à terre |
+| `fade` | 70 | % de lumière perdue quand on ne peut plus le relever |
+| `head` | 0.4 | secondes de noir après une balle dans la tête |
+| `revive` | 0.6 | secondes pour se relever |
+| `rise` | 1.8 | secondes pour sortir du corps |
+| `distance` | 7 | mètres au-dessus de lui à la fin ; sur un véhicule, en tailles du véhicule (2) |
+
+Le détail : `docs/death-camera.md` du dépôt.
+
 ## La création de partie
 
 Un réglage que le mod ne déclare pas est grisé, replié en bas de l'onglet, avec la ligne à écrire. Un réglage auquel le joueur ne touche pas garde la valeur du mod.

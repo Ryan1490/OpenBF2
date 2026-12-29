@@ -58,6 +58,7 @@ namespace functions {
     ONE(FeelStun, "feel.stun", 0, 1, true, "a bomb stuns who is close, bots as well, and who lies there has a sound of his own: ExplosionStunComp, DownStateComp") \
     ONE(FeelHits, "feel.hits", 0, 1, true, "a hit throws the view and the weapon of a soldier, by where it came from and by what it took: HitReactionComp") \
     ONE(FeelSuppression, "feel.suppression", 0, 1, true, "rounds that pass close narrow the view of an enemy, and bots keep their heads down by the same numbers: ProjectileSuppressionComp, SuppressionMeterComp") \
+    ONE(FeelDeath, "feel.death", 0, 1, true, "who falls sees it through his own eyes, looks about while he lies there, and leaves his body when he dies: DeathCameraComp") \
     ONE(VisionDarkness, "vision.darkness", 0, 5000, false, "a level is dark: a bot without a device for the night sees no further than so many metres, but for who has a lamp on. In its Init.con") \
     ONE(VisionBodies, "vision.bodies", 0, 1, false, "how warm a soldier is for who sees by warmth (ObjectTemplate.vision.add thermal), unless his template says so itself") \
     ONE(VisionVehicles, "vision.vehicles", 0, 1, false, "the same of a vehicle that has been running, and of a wreck") \

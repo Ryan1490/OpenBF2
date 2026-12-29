@@ -52,6 +52,7 @@ are in `ModKit`, with a manual in English and one in French.
 | Damage numbers, hit sounds, the card and the view of the killer | [Combat](combat.md) |
 | The view shakes by weapons, rounds and vehicles, each set for itself | [Shaking of the view](camera-shake.md) |
 | A bomb stuns, a hit throws the view and the weapon, who lies there hears his heart | [Stunned and hit](stun.md) |
+| Who falls sees it through his own eyes, and leaves his body when he dies | [Camera of the dead](death-camera.md) |
 | Rounds that pass close press players and bots | [Suppression](suppression.md) |
 | Our pages, and how a mod changes or replaces them | [Pages](pages.md) |
 | The page of the commander, and assets of a mod's own | [Commander](commander.md), [Assets](command-assets.md) |

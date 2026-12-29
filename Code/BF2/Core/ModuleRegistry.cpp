@@ -828,6 +828,7 @@ void GameLogicObjTemplBaseModule::getClassList(std::vector<ClassRegInfo>& out)
     out.push_back(ClassRegInfo{61347u, "dice.hfe.world.TemplateComponent.ExplosionStunComp", &world::ClassFactory<feel::ExplosionStunCompTemplate>::create});
     out.push_back(ClassRegInfo{61349u, "dice.hfe.world.TemplateComponent.DownStateComp", &world::ClassFactory<feel::DownStateCompTemplate>::create});
     out.push_back(ClassRegInfo{61351u, "dice.hfe.world.TemplateComponent.HitReactionComp", &world::ClassFactory<feel::HitReactionCompTemplate>::create});
+    out.push_back(ClassRegInfo{61353u, "dice.hfe.world.TemplateComponent.DeathCameraComp", &world::ClassFactory<feel::DeathCameraCompTemplate>::create});
     out.push_back(ClassRegInfo{61301u, "dice.hfe.world.TemplateComponent.ProjectileSuppressionComp", &world::ClassFactory<feel::ProjectileSuppressionCompTemplate>::create});
     out.push_back(ClassRegInfo{61303u, "dice.hfe.world.TemplateComponent.SuppressionMeterComp", &world::ClassFactory<feel::SuppressionMeterCompTemplate>::create});
     out.push_back(ClassRegInfo{CID_BundleTemplate, "dice.hfe.world.ObjectTemplate.Bundle", &world::ClassFactory<world::BundleTemplate>::create});

@@ -47,6 +47,7 @@
 #include "../../AI/AIInterface/BFKnowledge/BFCollisionHandler.h"
 #include "../../AI/AIDLL/AI/Main/CommonSingletonServer.h"   // m_iBFCollisionHandler
 #include "../Feel/ShakeEngine.h"      // [CHOSEN, not recovered] docs/camera-shake.md
+#include "../Feel/DeathEngine.h"      // [CHOSEN, not recovered] docs/death-camera.md
 #include "../Feel/FeelEngine.h"       // [CHOSEN, not recovered] docs/stun.md, docs/suppression.md
 
 namespace dice {
@@ -298,6 +299,10 @@ void GameLogicExplosion::handleExplosion(const Vec3& position, float radius, int
     if (!localPlayer)
         return;
 
+#if !DEDICATED
+    if (damage > 0.0f)                      // a cannon that is fired calls this, too, and hurts nobody
+        feel::deathBurst(position, radius); // [CHOSEN, not recovered] docs/death-camera.md: what throws him is not seen as a bullet is
+#endif
     IObject* const controlledObject = localPlayer->getVehicle();
     if (!controlledObject)
         return;

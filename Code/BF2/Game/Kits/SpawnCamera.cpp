@@ -8,6 +8,7 @@
 #include "../../Core/System.h"
 #include "../../Scene/Object/ObjectPredicator.h"
 #include "SpawnViews.h"
+#include "../Feel/DeathEngine.h"
 #include "WeaponShow.h"
 
 #include "../GameLogic/SpawnSystem/SpawnGroup.h"
@@ -840,6 +841,9 @@ void levelEnds()
     s = State();
 }
 
+bool takes() { return s.wish.on || s.sky.on || s.ship.on || s.watched >= 0 || s.enters > 0.0f; }
+bool still() { return s.wish.still; }
+
 float enterSeconds() { return s_enterSeconds; }
 void setEnterSeconds(float seconds) { s_enterSeconds = seconds >= 0.2f && seconds <= 20.0f ? seconds : 0.75f; }
 
@@ -873,7 +877,7 @@ void aim(Mat4& camera, double seconds)
             s.body = Point{ at.x, at.y, at.z };
         }
     }
-    else if (s.lived && player && s.wish.dies > 0.0f && !s.wish.still && !s.wish.on)
+    else if (s.lived && player && s.wish.dies > 0.0f && !s.wish.still && !s.wish.on && !feel::deathHas())
     {
         s.dies = 0.001f;
         s.fell = real;
@@ -955,7 +959,13 @@ void aim(Mat4& camera, double seconds)
         s.mate = -1;
         s.dies = s.wish.dies > 0.0f ? s.dies : 0.0f;
         s.seen = s.dies > 0.0f;             // the page begins there
-        if (s.seen)
+        if (feel::deathHas())               // docs/death-camera.md: or where the view out of his body has got to
+        {
+            s.dies = 0.0f;
+            s.now = real;
+            s.seen = true;
+        }
+        if (s.dies > 0.0f)
         {
             s.dies = (std::min)(1.0f, s.dies + step / s.wish.dies);
             s.now = spawnviews::between(s.fell, s.over, spawnviews::eased(s.dies));

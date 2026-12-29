@@ -87,6 +87,7 @@ template class ComponentOf<Response, 61345u, 61346u>;
 template class ComponentOf<Stun, 61347u, 61348u>;
 template class ComponentOf<Down, 61349u, 61350u>;
 template class ComponentOf<Flinch, 61351u, 61352u>;
+template class ComponentOf<Fall, 61353u, 61354u>;
 template class ComponentOf<Presses, 61301u, 61302u>;
 template class ComponentOf<Meter, 61303u, 61304u>;
 
@@ -114,6 +115,7 @@ const Response* responseOf(world::IObject* object) { return activeOf<CameraRespo
 const Stun*     stunOf(world::IObject* object) { return activeOf<ExplosionStunCompTemplate>(object); }
 const Down*     downOf(world::IObject* object) { return activeOf<DownStateCompTemplate>(object); }
 const Flinch*   flinchOf(world::IObject* object) { return activeOf<HitReactionCompTemplate>(object); }
+const Fall*     fallOf(world::IObject* object) { return activeOf<DeathCameraCompTemplate>(object); }
 const Presses*  pressesOf(world::IObject* object) { return activeOf<ProjectileSuppressionCompTemplate>(object); }
 const Meter*    meterOf(world::IObject* object) { return activeOf<SuppressionMeterCompTemplate>(object); }
 
@@ -244,6 +246,7 @@ ConsoleObjectList& consoleObjects()
         lines<ExplosionStunCompTemplate, Stun>(list, made, "explosionStun", "ExplosionStunComp");
         lines<DownStateCompTemplate, Down>(list, made, "downState", "DownStateComp");
         lines<HitReactionCompTemplate, Flinch>(list, made, "hitReaction", "HitReactionComp");
+        lines<DeathCameraCompTemplate, Fall>(list, made, "deathCamera", "DeathCameraComp");
         lines<ProjectileSuppressionCompTemplate, Presses>(list, made, "suppression", "ProjectileSuppressionComp");
         lines<SuppressionMeterCompTemplate, Meter>(list, made, "suppressionMeter", "SuppressionMeterComp");
 #if !DEDICATED
@@ -268,5 +271,6 @@ template struct dice::hfe::world::ClassFactory<dice::hfe::feel::CameraResponseCo
 template struct dice::hfe::world::ClassFactory<dice::hfe::feel::ExplosionStunCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::feel::DownStateCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::feel::HitReactionCompTemplate>;
+template struct dice::hfe::world::ClassFactory<dice::hfe::feel::DeathCameraCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::feel::ProjectileSuppressionCompTemplate>;
 template struct dice::hfe::world::ClassFactory<dice::hfe::feel::SuppressionMeterCompTemplate>;

@@ -1404,6 +1404,10 @@ view.blur | Flou de l'écran | La part de ce qu'une bombe proche et la suppressi
 view.blur.unit | # %
 view.ringing | Sifflement d'oreille | Le volume du sifflement après une bombe, du cœur quand on est à terre et du son de la suppression. Les autres sons restent étouffés.
 view.ringing.unit | # %
+view.death | Caméra à la mort | Ce que tu vois en tombant, à terre, puis quand la vue sort de ton corps. Douce : sans choc et presque sans pencher. Fixe : rien ne bouge tout seul.
+view.death=2 | Entière
+view.death=1 | Douce
+view.death=0 | Fixe
 group.shaking | ATELIER : CE QUI SE RESSENT
 shaking.what | Objet | Tout ce que vous avez ressenti depuis le début de la carte : armes, projectiles, véhicules, votre soldat quand il est touché. Rien n'est écrit dans le mod.
 shaking.none | Vous n'avez encore rien ressenti sur cette carte. Tirez, lancez une grenade, prenez un coup ou approchez d'un véhicule réglé, puis revenez.

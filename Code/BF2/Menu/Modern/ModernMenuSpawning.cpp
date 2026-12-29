@@ -60,6 +60,7 @@
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../Scene/Object/PlayerManager.h"
 #include "../../Scene/Object/PlayerScoreData.h"
+#include "../../Game/Feel/DeathEngine.h"
 
 #include <algorithm>
 #include <cctype>
@@ -1213,7 +1214,9 @@ static void watchLife(world::IPlayer& player)
         s.opensAt = 0.0;
     if (mode == 1)
         fighting::skips();                      // he has opened it himself
-    if (s.opensAt > 0.0 && now >= s.opensAt && mode == 0 && !fighting::holds())         // not over the scores or a line that he writes
+    // docs/death-camera.md: the way out of his body is seen to its end, or as far as he likes. Without a picture nobody waits for one.
+    const bool seen = !feel::deathHas() && !feel::deathWaits() ? now >= s.opensAt : !feel::deathWaits() || now >= s.opensAt + 20.0;
+    if (s.opensAt > 0.0 && seen && mode == 0 && !fighting::holds())         // not over the scores or a line that he writes
     {
         s.opensAt = 0.0;
         if (page.asks && !page.roams && !s.asked)

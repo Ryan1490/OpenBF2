@@ -1399,6 +1399,10 @@ view.blur | Blur of the screen | How much of what a bomb close by and suppressio
 view.blur.unit | # %
 view.ringing | Ringing in the ears | How loud the ringing after a bomb, the heart of who lies there and the sound of suppression are. Other sounds are muffled all the same.
 view.ringing.unit | # %
+view.death | Camera of the dead | What you see as you fall and while you lie there, and how the view leaves your body. Soft: no shock, and hardly any leaning. Still: nothing moves by itself.
+view.death=2 | All of it
+view.death=1 | Soft
+view.death=0 | Still
 group.shaking | WORKSHOP: WHAT IS FELT
 shaking.what | Object | All that you have felt since the level began: weapons, rounds, vehicles, your own soldier when he was hit. Nothing is written into the mod.
 shaking.none | You have felt nothing on this map yet. Fire, throw a grenade, get hit or go near a vehicle that has been set, and come back.

@@ -71,6 +71,8 @@ rem a hit throws the view and the weapon of a soldier, by where it came from and
 openbf2.feel.hits 1
 rem rounds that pass close narrow the view of an enemy, and bots keep their heads down by the same numbers: ProjectileSuppressionComp, SuppressionMeterComp
 openbf2.feel.suppression 1
+rem who falls sees it through his own eyes, looks about while he lies there, and leaves his body when he dies: DeathCameraComp
+openbf2.feel.death 1
 
 rem ---- Effects
 rem the lines ObjectTemplate.fx... of its effects count, and one effect can stand in for another: openbf2.effects.replace

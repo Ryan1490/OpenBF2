@@ -3,6 +3,7 @@
 
 #include "FeelEngine.h"
 #include "FeelShared.h"
+#include "DeathEngine.h"
 #include "ShakeComponents.h"
 
 #include "../Common/OpenBF2Channel.h"
@@ -324,7 +325,11 @@ void shake(Mat4& view, world::IPlayer& player, double seconds)
         std::fprintf(file, "%.3f;picture;;;;;;;%.3f;%.3f;%.3f\n", s.clock, s.shown.roll, s.shown.side, s.shown.rise);
 }
 
-void turned(Mat4& camera) { turn(camera.m, s.shown); }
+void turned(Mat4& camera)
+{
+    deathStands(camera);                    // docs/death-camera.md
+    turn(camera.m, s.shown);
+}
 
 int amount() { return s.amount; }
 void setAmount(int percent) { s.amount = (std::min)(100, (std::max)(0, percent)); }
@@ -370,6 +375,7 @@ void attempt(const Shaken& source, float distance)
 
 void levelEnds()
 {
+    deathEnds();
     s.sources.clear();
     s.trialLeft = 0.0f;
     s.shaker.clear();

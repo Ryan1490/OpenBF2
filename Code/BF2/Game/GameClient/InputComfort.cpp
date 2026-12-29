@@ -20,6 +20,7 @@
 #include "../IGameLogic.h"
 #include "../Objects/Weapons/GenericFireArm.h"
 #include "../Objects/Weapons/ZoomComponents/ZoomComp.h"
+#include "../Feel/DeathEngine.h"
 
 #include <algorithm>
 #include <cmath>
@@ -182,6 +183,8 @@ void lie(State& s, const io::PlayerInput& input, bool sampled)
 {
     if (!sampled)
         return;
+    const auto mouse = [&input](io::PlayerInputMap axis) { return ((input.mappingFlags >> static_cast<unsigned int>(axis)) & 1ULL) != 0 ? input.inputs[axis] : 0.0f; };
+    feel::deathLooks(mouse(io::PIMouseLookX), mouse(io::PIMouseLookY));     // docs/death-camera.md
     const bool begins = pressed(input, io::PIAction), holds = begins || held(io::PIAction);        // a space that he types elsewhere begins nothing
     s.given = !holds ? 0 : s.given < 0 ? -1 : s.given > 0 || begins ? s.given + 1 : 0;
     if (s.given == kGivesUp && gameLogic)
@@ -271,6 +274,8 @@ void apply(world::IPlayer* local, io::PlayerInput& input, bool sampled)
     s.soldier = onFoot ? body : 0;
     if (local && !local->getIsAlive())
     {
+        if (sampled && pressed(input, io::PIFire))
+            feel::deathSkips();             // docs/death-camera.md: he does not wait for the end of it
         lift(s, *local, input);
         fly(s, input, sampled);
     }

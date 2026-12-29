@@ -49,6 +49,7 @@ FRENCH = {
     'feel.stun': "Une bombe sonne qui est tout près, bots compris, et qui est à terre a un son à lui : `ExplosionStunComp`, `DownStateComp`",
     'feel.hits': "Un coup reçu pousse la vue et l'arme d'un soldat, selon d'où il vient et ce qu'il a coûté : `HitReactionComp`",
     'feel.suppression': "Les balles qui passent près rétrécissent la vue d'un ennemi, et les bots baissent la tête selon les mêmes nombres : `ProjectileSuppressionComp`, `SuppressionMeterComp`",
+    'feel.death': "Qui tombe le voit par ses propres yeux, regarde autour de lui à terre, et sort de son corps quand il meurt : `DeathCameraComp`",
     'lamps.many': "Avec DirectX 12, chaque lampe, éclair ou incendie éclaire ce qui l'entoure, autant qu'il y en a, et les murs arrêtent la lumière",
     'lamps.shots': "Avec lamps.many, mètres qu'un tir éclaire quand la flamme de son arme (un effet dont le nom contient muzz, sans silenced) n'a pas de lampe ; 0 : aucun",
     'lamps.fires': "Avec lamps.many, mètres qu'un feu qui dure éclaire (un effet dont le nom contient fire, flame ou burning) quand il n'a pas de lampe ; 0 : aucun",

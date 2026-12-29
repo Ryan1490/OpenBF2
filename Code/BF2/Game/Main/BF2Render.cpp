@@ -52,6 +52,7 @@
 #include "../Vision/VisionEngine.h"         // [CHOSEN, not recovered] docs/visions.md
 #include "../Effects/EffectBench.h"
 #include "../Feel/ShakeEngine.h"            // [CHOSEN, not recovered] docs/camera-shake.md
+#include "../Feel/DeathEngine.h"            // [CHOSEN, not recovered] docs/death-camera.md
 #include "ViewNow.h"
 #endif
 #include "../../Physics/LatencyCompensation.h"   // the two frame-telemetry words render publishes
@@ -550,6 +551,7 @@ bool BF2Render::render(double frameTime, DemoRecorder* recorder)
                 if (viewFrame.film && !spawncamera::watches() && spawncamera::mate() < 0)
                     composeFirstPerson(player,static_cast<float>(frameTime),fov,transform.m);
 #endif
+                feel::deathView(transform, *player, frameTime); // [CHOSEN, not recovered] docs/death-camera.md: likewise on the picture alone
                 spawncamera::aim(transform, frameTime);         // [CHOSEN, not recovered] docs/kits.md: behind the page of the spawn
                 feel::shake(transform, *player, frameTime);     // [CHOSEN, not recovered] docs/camera-shake.md: on the picture alone
                 kits::weaponrays::frame(transform, m_renderer->getRenderView()->getProjectionMatrixPtr(), static_cast<float>(frameTime));      // [CHOSEN, not recovered] docs/accessories.md

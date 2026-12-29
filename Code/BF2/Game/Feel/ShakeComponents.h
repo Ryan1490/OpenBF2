@@ -5,6 +5,7 @@
 #define GAME_FEEL_SHAKECOMPONENTS_H
 
 #include "FeelRules.h"
+#include "DeathRules.h"
 
 #include "../Objects/IObjectTemplateComponent.h"
 #include "../../IO/Console/IConsoleSaveable.h"
@@ -51,6 +52,7 @@ typedef ComponentOf<Response, 61345u, 61346u> CameraResponseCompTemplate;
 typedef ComponentOf<Stun, 61347u, 61348u>     ExplosionStunCompTemplate;
 typedef ComponentOf<Down, 61349u, 61350u>     DownStateCompTemplate;
 typedef ComponentOf<Flinch, 61351u, 61352u>   HitReactionCompTemplate;
+typedef ComponentOf<Fall, 61353u, 61354u>     DeathCameraCompTemplate;
 typedef ComponentOf<Presses, 61301u, 61302u>  ProjectileSuppressionCompTemplate;       // those of BF2CE
 typedef ComponentOf<Meter, 61303u, 61304u>    SuppressionMeterCompTemplate;
 
@@ -61,6 +63,7 @@ const Response* responseOf(world::IObject* object);
 const Stun*     stunOf(world::IObject* object);
 const Down*     downOf(world::IObject* object);
 const Flinch*   flinchOf(world::IObject* object);
+const Fall*     fallOf(world::IObject* object);
 const Presses*  pressesOf(world::IObject* object);
 const Meter*    meterOf(world::IObject* object);
 

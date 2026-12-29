@@ -849,6 +849,8 @@ bool available(int index)
         return functions::has(functions::FeelShake) || functions::has(functions::FeelStun) || functions::has(functions::FeelHits);
     if (std::strcmp(one.name, "view.blur") == 0 || std::strcmp(one.name, "view.ringing") == 0)
         return functions::has(functions::FeelStun) || functions::has(functions::FeelSuppression);
+    if (std::strcmp(one.name, "view.death") == 0)               // docs/death-camera.md
+        return functions::has(functions::FeelDeath);
     if (std::strcmp(one.name, "screens.live") == 0)             // docs/screens.md
         return cameras::any();
     if (one.place != ConsoleProperty)

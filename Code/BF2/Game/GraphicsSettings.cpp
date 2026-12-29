@@ -235,6 +235,7 @@ const Setting kSettings[] =
       "0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100", "-", AtOnce, 0, 0, 0, false },
     { "view.ringing",           "feel",     ConsoleProperty, "openbf2.view.ringing",
       "0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100", "-", AtOnce, 0, 0, 0, false },
+    { "view.death",             "feel",     ConsoleProperty, "openbf2.view.death",               "2 1 0",                             "-",                                  AtOnce,     0, 0, 0, false },
     // docs/combat.md
     { "field.hits",              "combat",   OwnValue,        "",                                 "total each never",                   "-",                                  AtOnce,     0, 0, 0, false },
     { "field.hitHead",           "combat",   OwnValue,        "",                                 "1 0",                                "-",                                  AtOnce,     0, 0, 0, false },

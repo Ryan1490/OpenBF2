@@ -252,6 +252,8 @@ public:
     anim::Skeleton* getCollisionSkeleton(int);
     Vec3 getSkeletonRayTestPoint(SkeletonRayTestPoint);
     void  enableRagDoll();                                    // SoldierAnimation.cpp
+    // [CHOSEN, not recovered] docs/death-camera.md. Where the head of a body that falls or lies there is, and how it is turned; false: he stands.
+    bool  headOfBody(Mat4& head) const;
     bool  hasRagdollLanded() const;
     void  triggerDieAnimation();                              // SoldierAnimation.cpp
     void  playDamageAnimations();

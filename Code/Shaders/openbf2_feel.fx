@@ -8,7 +8,7 @@
 
 float4 FeelSize : FeelSize;         // a pixel, across and down; the shape of the screen
 float4 FeelStun : FeelStun;         // how much of the last picture stays; blur; how far the two are apart, of the height; grey
-float4 FeelFear : FeelFear;         // how pressed he is, 0 to 1; the flash
+float4 FeelFear : FeelFear;         // how pressed he is, 0 to 1; the flash; how dark it gets from the edge inwards, and all of it (docs/death-camera.md)
 
 texture FeelPicture : FeelPicture;
 sampler Picture = sampler_state { Texture = (FeelPicture); MinFilter = LINEAR; MagFilter = LINEAR; MipFilter = NONE; AddressU = CLAMP; AddressV = CLAMP; };
@@ -52,6 +52,10 @@ float4 MixPixel(float2 at : TEXCOORD0) : COLOR
 	colour *= 1.0 - 0.38 * outside * FeelFear.x;
 
 	colour = lerp(colour, dot(colour, float3(0.28, 0.61, 0.11)).xxx, FeelStun.w);
+	// His eyes close: the edge first, and at last only a dim middle is left.
+	float lids = lerp(1.6, 0.15, FeelFear.z);
+	colour *= 1.0 - FeelFear.z * smoothstep(lids, lids + 0.9, out_);
+	colour *= (1.0 - 0.35 * FeelFear.z) * (1.0 - FeelFear.w);
 	return float4(lerp(colour, tex2D(Before, at).rgb, FeelStun.x), 1.0);
 }
 

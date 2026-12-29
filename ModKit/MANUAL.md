@@ -324,6 +324,23 @@ The whole of it: `docs/camera-shake.md` of the repository.
 
 The whole of it: `docs/stun.md` and `docs/suppression.md` of the repository.
 
+### Falling and dying
+
+`openbf2.feel.death 1`, then `DeathCameraComp` on the soldiers, and on vehicles that want numbers of their own. A soldier without the component keeps the original camera.
+
+| `ObjectTemplate.deathCamera.` | Value | Effect |
+|---|---|---|
+| `kick` | 12 | Degrees that the strongest hit throws his head |
+| `fall`, `blast` | 0.8, 0.5 | How much of the turning of his head is seen in the fall; the same when an explosion throws him |
+| `look` | 35 | Degrees to each side that he can look while he lies there |
+| `fade` | 70 | Per cent of the light that is gone when nobody can help him any more |
+| `head` | 0.4 | Seconds of black after a shot into the head |
+| `revive` | 0.6 | Seconds to get up |
+| `rise` | 1.8 | Seconds to leave the body |
+| `distance` | 7 | Metres above him at the end; on a vehicle, in sizes of the vehicle (2) |
+
+The whole of it: `docs/death-camera.md` of the repository.
+
 ## The page of a match
 
 A setting that the mod does not declare is grey, folded away at the bottom of its tab, with the line that it takes. A setting that the player leaves alone keeps the value of the mod.

@@ -7,6 +7,7 @@
 #if !DEDICATED
 
 #include "../../IO/Input/RawMouse.h"
+#include "../Feel/DeathEngine.h"
 #include "../Feel/FeelEngine.h"
 #include "../Feel/ShakeEngine.h"
 #include "../GameClient/InputComfort.h"
@@ -66,6 +67,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("view.shake", int, true, feel::amount(), feel::set
 // openbf2.view.blur, openbf2.view.ringing 0 to 100: how much of the blur of a bomb and of suppression, and how loud what rings in his ears is (docs/stun.md).
 BF2_CONSOLE_PROPERTY_FN_NAMED("view.blur", int, true, feel::blur(), feel::setBlur, kControlsConsoleTag)
 BF2_CONSOLE_PROPERTY_FN_NAMED("view.ringing", int, true, feel::ringing(), feel::setRinging, kControlsConsoleTag)
+// openbf2.view.death 2, 1, 0: the view of who falls and dies as the mod has it, without the shock and the leaning, or with nothing that moves by itself (docs/death-camera.md).
+BF2_CONSOLE_PROPERTY_FN_NAMED("view.death", int, true, feel::deathManner(), feel::setDeathManner, kControlsConsoleTag)
 // openbf2.feel.wholeBlur 0/1: who plays in a match on this computer cannot make that blur less for himself.
 BF2_CONSOLE_PROPERTY_FN_NAMED("feel.wholeBlur", bool, true, feel::wholeBlur(), feel::setWholeBlur, kControlsConsoleTag)
 

@@ -164,7 +164,7 @@ void drawFeel()
     s.now ^= 1;
     g_shader.give4("FeelSize", 1.0f / s.made.Width, 1.0f / s.made.Height, shape, 0.0f);
     g_shader.give4("FeelStun", stays, g_look.blur, g_look.twice, g_look.grey);
-    g_shader.give4("FeelFear", g_look.tunnel, g_look.flash, 0.0f, 0.0f);
+    g_shader.give4("FeelFear", g_look.tunnel, g_look.flash, g_look.dark, g_look.black);
     raw->SetTexture("FeelPicture", s.scene.texture);
     raw->SetTexture("FeelBlurred", s.soft[0].texture);
     raw->SetTexture("FeelBefore", s.before ? s.kept[last].texture : s.scene.texture);

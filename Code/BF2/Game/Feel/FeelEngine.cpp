@@ -9,6 +9,7 @@
 #if !DEDICATED
 
 #include "FeelSound.h"
+#include "DeathEngine.h"
 #include "ShakeComponents.h"
 #include "ShakeEngine.h"
 
@@ -147,6 +148,7 @@ public:
         FeelLook& look = *static_cast<FeelLook*>(data);
         look = s.look;
         look.awaited = functions::on(functions::FeelStun) || functions::on(functions::FeelSuppression);
+        deathVeil(look);
     }
 } s_answers;
 bool s_started = false;
@@ -187,6 +189,7 @@ void hitFrom(world::IPlayer& player, float angle)
 {
     if (&player != self())
         return;
+    deathStruck(player, angle);
     s.hitAngle = angle;
     s.hitAt = s.clock;
 }

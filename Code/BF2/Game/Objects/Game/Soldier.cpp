@@ -3146,6 +3146,18 @@ anim::Skeleton* Soldier::getCollisionSkeleton(int pose)
     return skeleton;
 }
 
+bool Soldier::headOfBody(Mat4& head) const
+{
+    if (!m_ragDoll || !m_collisionSkeleton || !m_collisionSkeleton->m_transforms || m_collisionSkeleton->m_boneCount <= 47)
+        return false;
+    Mat4 there = Mat4::getIdentity();       // as handleFrameUpdate puts him
+    there.m[12] = m_ragDoll->m_position.x;
+    there.m[13] = m_ragDoll->m_position.y;
+    there.m[14] = m_ragDoll->m_position.z;
+    head.fullMult(m_collisionSkeleton->m_transforms[47], there);
+    return true;
+}
+
 // Soldier::getSkeletonRayTestPoint - ELF 0x81AF440, 316 B / PE 0x54E890. Both ports return a
 // Vec3 by value. The nested enum selects one of three collision-skeleton bones (47, 11, 3); any
 // out-of-range value deliberately falls back to bone 11. The bone's absolute skeleton translation
