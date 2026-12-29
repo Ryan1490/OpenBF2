@@ -29,6 +29,7 @@ void setRaysDust(float value)        { sunrays::settings().dust = value; }
 void setRaysRange(float value)       { sunrays::settings().range = value; }
 void setLampsEnabled(bool value)     { geom::lamps::settings().enabled = value; }
 void setLampsWalls(bool value)       { geom::lamps::settings().walls = value; }
+void setLampsMovers(bool value)      { geom::lamps::settings().movers = value; }
 void setLampsDynamic(bool value)      { geom::lamps::settings().dynamic = value; }
 void setLampsFlash(float value)      { geom::lamps::settings().flash = value < 0.0f ? 0.0f : value > 10.0f ? 10.0f : value; }
 void setLampsReach(float value)      { geom::lamps::settings().reach = value < 0.1f ? 0.1f : value > 4.0f ? 4.0f : value; }
@@ -62,6 +63,8 @@ BF2_CONSOLE_PROPERTY_FN_NAMED("sunRays.range", float, true, sunrays::settings().
 BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.enabled", bool, true, geom::lamps::settings().enabled, setLampsEnabled, kSceneDepthConsoleTag)
 // 1: walls hold their light back.
 BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.walls", bool, true, geom::lamps::settings().walls, setLampsWalls, kSceneDepthConsoleTag)
+// 1: soldiers and vehicles, too.
+BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.movers", bool, true, geom::lamps::settings().movers, setLampsMovers, kSceneDepthConsoleTag)
 // 1: no light map counts; probes say how much of the sky a place sees, and all lamps are worked out.
 BF2_CONSOLE_PROPERTY_FN_NAMED("lamps.dynamic", bool, true, geom::lamps::settings().dynamic, setLampsDynamic, kSceneDepthConsoleTag)
 // How strong flashes are, 0 to 10, and how far they go, 0.1 to 4 times as far.

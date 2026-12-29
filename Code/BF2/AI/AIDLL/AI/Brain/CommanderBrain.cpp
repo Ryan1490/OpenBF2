@@ -81,11 +81,14 @@ struct Request
     int squad = 0, asset = 0;
     Vec3 at = {0.0f, 0.0f, 0.0f};
     bool player = false;                    // by the leader who is one
+    bool shown = false;                     // it stands on the map of the player who commands
     bool promised = false;                  // it was not ready: he gets it as soon as it is
     double since = 0.0, answerAt = 0.0;
 };
 
 struct Advice { int number = 0; JobFacts job; int squad = 0; std::string target, why; double until = 0.0; };
+
+struct Shown { int squad = 0, asset = 0; double since = 0.0; };         // a request of a bot to the player who commands
 
 struct Leader { int player = -1; double seen = -1000.0; bool away = false; };
 
@@ -120,6 +123,7 @@ struct Side
     std::map<int, Known> seen;              // by player: what the drone and the scan have shown
     std::vector<Barred> barred;
     std::vector<Request> requests;
+    std::vector<Shown> shown;
     std::map<std::pair<int, int>, double> asked;        // by squad and asset: when it last did
     std::vector<Advice> advice;
     std::map<unsigned int, double> broken;  // their installations that a squad of ours has destroyed: when
@@ -1750,7 +1754,10 @@ bool answer(Side& side, const Request& request, const std::vector<Known>& enemie
     std::vector<int> notches;                // what blinds a side blinds their maps first
     if (kind == command::KindJam && !notchesFor(desk()->assets()[with], "blind", notches))
         notches.clear();
-    if (ready && use(side, with, request.at, text, time, notches, 0, std::vector<command::route::Place>(), pick))
+    const std::vector<int> set = request.player && with == request.asset ? desk()->setOf(side.number, request.squad, request.asset) : std::vector<int>();
+    if (!set.empty())
+        notches = set;                       // as the player who leads that squad would like to have it
+    if (ready && use(side, with, request.at, text, time, notches, with == command::AssetScan ? request.squad : 0, std::vector<command::route::Place>(), pick))
     {
         desk()->answered(side.number, request.squad, request.asset);
         if (request.player)
@@ -1766,9 +1773,32 @@ bool answer(Side& side, const Request& request, const std::vector<Known>& enemie
     return true;
 }
 
-// What a bot who leads would ask for: he sees what his squad needs.
-void askForSquads(Side& side, const std::vector<Squad>& squads, double time)
+// What the bots who lead have asked the player who commands for. He says yes or no, or nobody waits for it any more.
+void followShown(Side& side, double time)
 {
+    const double kWaits = 40.0;
+    for (std::size_t i = 0; i < side.shown.size();)
+    {
+        const Shown one = side.shown[i];
+        const bool stands = desk()->isWanted(side.number, one.squad, one.asset);
+        if (stands && time - one.since < kWaits)
+        {
+            ++i;
+            continue;
+        }
+        if (stands)
+            desk()->answered(side.number, one.squad, one.asset);
+        side.shown.erase(side.shown.begin() + i);
+    }
+}
+
+// What a bot who leads would ask for: he sees what his squad needs. `his`: a player has the post, and is asked as a player's squad would ask him: for what he can send now, two
+// things at once at the most, and the same squad for the same thing not again and again.
+void askForSquads(Side& side, const std::vector<Squad>& squads, bool his, double time)
+{
+    const std::size_t kAtOnce = 2;
+    const double kAgain = 90.0;
+    followShown(side, time);
     for (std::size_t i = 0; i < squads.size(); ++i)
     {
         const Squad& squad = squads[i];
@@ -1801,8 +1831,18 @@ void askForSquads(Side& side, const std::vector<Squad>& squads, double time)
         if (asset < 0 || (!isReadyNow(side.number, asset, &why) && std::string(why) != "cooldown" && likeIt(side.number, asset) < 0))
             continue;
         double& last = side.asked[std::make_pair(squad.number, asset)];
-        if (last > 0.0 && time - last < 45.0)
+        if (last > 0.0 && time - last < (his ? kAgain : 45.0))
             continue;
+        if (his)
+        {
+            if (side.shown.size() >= kAtOnce || !isReadyNow(side.number, asset) || !desk()->asks(side.number, squad.number, asset, request.at))
+                continue;
+            last = time;
+            const Shown one = { squad.number, asset, time };
+            side.shown.push_back(one);
+            say(LogCommander, "side %d: squad %d asks the player who commands for %s at %.0f/%.0f", side.number, squad.number, calledAsset(asset).c_str(), request.at.x, request.at.z);
+            continue;                       // asksCommander() hears of it like of any other
+        }
         last = time;
         request.asset = asset;
         side.requests.push_back(request);
@@ -2075,7 +2115,7 @@ void bringIn(Side& side, const std::vector<Squad>& squads, const std::vector<Kno
 void useAssets(Side& side, const std::vector<Squad>& squads, const std::vector<Known>& enemies, Say word, double time)
 {
     keepForPlayer(side, word, time);
-    askForSquads(side, squads, time);
+    askForSquads(side, squads, word == SayFills || word == SayProposes || word == SayNothing, time);
     // Several squads ask for the same thing in the same place: one answer.
     for (std::size_t i = 0; i < side.requests.size();)
     {
@@ -2084,7 +2124,7 @@ void useAssets(Side& side, const std::vector<Squad>& squads, const std::vector<K
         // A player at the post answers a player's request himself; what he leaves for a while is answered for him.
         const double due = request.answerAt + (his ? 15.0 : 0.0);
         if (word == SayNothing || (word == SayProposes && !request.player)
-            || (his && request.player && time - request.since > 3.0 && !desk()->isWanted(side.number, request.squad, request.asset)))      // he has said no, or has seen to it
+            || (his && (request.player || request.shown) && time - request.since > 3.0 && !desk()->isWanted(side.number, request.squad, request.asset)))      // he has said no, or has seen to it
         {
             side.requests.erase(side.requests.begin() + i);
             continue;
@@ -2789,7 +2829,9 @@ bool asksCommander(int side, int squad, int asset, const Vec3& at)
     request.asset = asset;
     request.at = at;
     request.at.y = groundAt(at.x, at.z);
-    request.player = true;
+    const std::vector<Shown>& shown = sides[side - 1].shown;
+    request.shown = std::any_of(shown.begin(), shown.end(), [squad, asset](const Shown& one) { return one.squad == squad && one.asset == asset; });
+    request.player = !request.shown;
     request.since = now();
     request.answerAt = request.since + 2.0;
     sides[side - 1].requests.push_back(request);

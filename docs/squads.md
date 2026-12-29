@@ -22,6 +22,8 @@ Two views, and a button for each: *My squad* and *All squads*. Whoever has no sq
   that of other squads.
 - **While the player is dead** the game is seen through [the camera](cameras.md) of whoever is chosen, under the rules of `openbf2.kits.squadView`. Where a commander's cameras need a
   dish that does not stand, *His eyes* is grey and the page says why.
+  From one mate to the next the picture of before is kept and fades out over the new one. In that one picture the view stays as it was, with its own tilt and width: the vehicle of
+  the next mate has no say in it yet.
 - **While he lives the map** has the middle of the page, as large as that of a commander: all of his side in blue, his squad in green with its numbers, the enemies that have been seen in red
   ([which ones](commander.md#the-enemies-on-it)), what falls out of the sky, and where the squad has been sent: a chip with the order, green from its leader and orange from the commander, and a line to it.
   In the list of all squads each has the colour of its men on the map.
@@ -49,6 +51,9 @@ destroy wait for a press on the map, which takes the flag it is on; the others a
 ([the same menu](commander.md#the-right-button) as that of a commander). The players of his squad get the order of the game itself, its bots what it does not know as well (`ordering::gives`, judged by the server like those
 of the wheel).
 
+**One man alone.** With somebody chosen in the list, or by his mark on the map, an order goes to him and to nobody else. A bot does it. A player reads it on his page, *For you alone*, with its ring on the map, and so
+does his leader; it ends when he is there, after five minutes, when he changes his squad, or when the leader takes it back (*Take his order back*; `personal` line of the state, `tellAlone` in `CommandServer.cpp`).
+
 ## What he asks for
 
 `Menu/Modern/ModernMenuAsking.cpp`: the column of a leader. Nothing is used from here, whoever commands: they are requests.
@@ -57,6 +62,9 @@ of the wheel).
 - **What he can ask for**, one line each, in the order of `squad.asks` of `contents.con` (`jam`, `land` and `ship` are what a mod has added of that kind). A press or the key of the line, then a press on the
   map; a scan needs no place. The letters are those of the page of the commander (`command.key.*`), and the jammer has one of its own here (`command.key.jam`). A letter that also opens the line to write in is for
   the request on this page, and the chat has its others.
+- **How he would like to have it.** The arrow at the end of a line unfolds the same dials as on the page of the commander (`ModernMenuDials.cpp`): how many shells, how far around, how long, how many crates. While he has
+  one in his hand the circle goes with the pointer, and the wheel makes it wider. That goes to the server before the request (`set artillery -1,40,3`), stands in it for the commander, whose yes sends it so, and a
+  bot who commands does as he is told. What he has not touched is as the commander likes.
 - **The chat** is stacked from below, on this page and on the one to come in: the line he writes in is always there, and of the last `chat.shown` lines the oldest go out at the top, each as a
   whole, where there is no room for all.
 - **What has been said**: what he has asked for, what the commander has answered, and what his squad and his commander say by radio. *Show all* gives it the whole column.
@@ -75,7 +83,7 @@ The server tells every leader how the assets of his side stand; no more than his
 
 **Who answers.** A bot at the post: `answer` in `CommanderBrain.cpp`, at once, or when it is ready if that is soon. A player at the post: with the buttons of his page, or yes and no of [the radio](orders.md#the-radio).
 For shells, a drone, a crate and a vehicle that is the request of the original game, so it works with everybody, and what comes back is his voice (`artillery_accept`, `uav_deny` ...). A scan and what a mod adds the game
-has no request for: our server keeps those for him for a minute (`want` lines of `CommandLink.h`, `s_wants` in `CommandServer.cpp`), and his page has them among the others. With a commander who plays the original game
+has no request for (the squad that has asked for a scan sees what it finds, on its own maps): our server keeps those for him for a minute (`want` lines of `CommandLink.h`, `s_wants` in `CommandServer.cpp`), and his page has them among the others. With a commander who plays the original game
 those lines are not there. After 15 seconds the AI answers in his place, where it helps him at all, and never what he has already turned down.
 
 `Game/Orders/AskBook.h` keeps what has become of each request, without the engine: `Code/Tests/ask_book.cpp`.
@@ -118,6 +126,8 @@ The rules of the game stay: a squad has a leader, and when he leaves the next on
   jump across the level from one leader to the next.
 - **A leader who does nothing is replaced.** When no key, no button and no movement of the mouse has come from him for three minutes, the members can take
   the lead. The first who presses has it. The time begins anew with each round.
+- **Nobody has to lead.** Where a bot leads, the game asks whoever has come in whether he wants to. *Stay a member* on the page says no for as long as he is in that squad, like the no in the game itself, and so does
+  naming somebody else: the question does not come back.
 - **A bot gives the lead to a player who asks**, at once. Where the bots know orders ([the commander of the bots](bot-commander.md)) a leader may name a bot, and so be rid of the lead.
 - **Who was removed stays out** until the end of the round. Retail takes only the invitation away, which counts for a locked squad alone, so
   he is back a second later. An invitation of the leader lets him in again. He is remembered by name, which one player has at a time: the number of

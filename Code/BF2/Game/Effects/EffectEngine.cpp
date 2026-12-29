@@ -7,11 +7,13 @@
 #include "EffectRounds.h"
 #include "EffectStore.h"
 #include "EffectVeils.h"
+#include "TracerLights.h"
 
 #include "../../Core/ConsoleObjectMacro.h"
 #include "../../Core/EventManager.h"
 #include "../../Core/Ids.h"
 #include "../../IO/Console/Console.h"
+#include "../../RendMisc/TracerViews.h"
 #include "../../Core/ConsoleObject.h"
 #include "../../Core/WeakPtr.h"
 #include "../../Math/Mat4.h"
@@ -113,6 +115,8 @@ public:
         }
         else if (id == kEffectRoomEvent)
             world::smoke::roomFor(*static_cast<EffectRoomAsk*>(data));
+        else if (id == kTracersEvent)
+            tracerlights::answer(*static_cast<TracersAsk*>(data));
         else if (id == kEffectScaleEvent)
             static_cast<EffectScaleAsk*>(data)->scale = s.scale;
         else if (id == kEffectChainEvent && s.asked.size() < 256)
@@ -275,7 +279,7 @@ private:
 class Order : public ConsoleObjectBaseImpl
 {
 public:
-    enum What { Replace, Load, Play, Stop, Barrel, Smoke, SmokeLog, SmokeWatch, Cover, Night };
+    enum What { Replace, Load, Play, Stop, Barrel, Smoke, SmokeLog, SmokeWatch, Cover, Night, Tracers };
     Order(What what, const char* name, int least, int most) : m_what(what)
     {
         m_objectName = "openbf2";
@@ -304,6 +308,16 @@ public:
             world::smoke::log(std::atoi(m_args[0]->c_str()));
         else if (m_what == SmokeWatch)
             world::smoke::watch(*m_args[0] != "0");
+        else if (m_what == Smoke)
+        {
+#if DEDICATED
+            Vec3 at = { 0.0f, 0.0f, 0.0f };
+            const bool said = m_argCount > 1 && std::sscanf(m_args[1]->c_str(), "%f/%f/%f", &at.x, &at.y, &at.z) == 3;
+            m_answer = said ? world::smoke::place(*m_args[0], at) : std::string("a server has no eyes: say the place, x/y/z");
+#else
+            m_answer = smoke(*m_args[0], m_argCount > 1 ? *m_args[1] : std::string("12"));
+#endif
+        }
         else if (m_what == Cover)
         {
             double depth = 0.0;
@@ -334,11 +348,22 @@ public:
             m_answer = load(file);
         }
         else if (m_what == Stop)
+        {
             stop();
+            tracerlights::stop();
+        }
+        else if (m_what == Tracers)
+        {
+            Vec3   from = { 0.0f, 0.0f, 0.0f }, to = from;
+            double speed = 800.0, every = 0.0;
+            if (std::sscanf(m_args[1]->c_str(), "%f/%f/%f", &from.x, &from.y, &from.z) != 3 || std::sscanf(m_args[2]->c_str(), "%f/%f/%f", &to.x, &to.y, &to.z) != 3
+                || (m_argCount > 3 && !number(*m_args[3], speed)) || (m_argCount > 4 && !number(*m_args[4], every)))
+                m_answer = "openbf2.effects.tracer <round or tracerTemplate> <x/y/z> <x/y/z> [metres a second] [seconds until the next]";
+            else
+                m_answer = tracerlights::play(*m_args[0], from, to, static_cast<float>(speed), static_cast<float>(every));
+        }
         else if (m_what == Night)
             m_answer = lamps::tryNight(*m_args[0] != "0");
-        else if (m_what == Smoke)
-            m_answer = smoke(*m_args[0], m_argCount > 1 ? *m_args[1] : std::string("12"));
         else
         {
             Trial trial;
@@ -533,12 +558,13 @@ ConsoleObjectList& consoleObjects()
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Replace, "effects.replace", 2, 3)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Barrel, "effects.barrel", 1, 3)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::SmokeLog, "smoke.log", 1, 1)));
+        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Smoke, "smoke.play", 1, 2)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Cover, "effects.cover", 2, 2)));
 #if !DEDICATED
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Load, "effects.load", 1, 10)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Play, "effects.play", 1, 4)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Stop, "effects.stop", 0, 0)));
-        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Smoke, "smoke.play", 1, 2)));
+        made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Tracers, "effects.tracer", 3, 5)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::SmokeWatch, "smoke.watch", 1, 1)));
         made.push_back(std::unique_ptr<ConsoleObject>(new Order(Order::Night, "lamps.night", 1, 1)));
 #endif

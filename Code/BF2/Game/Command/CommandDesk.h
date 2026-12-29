@@ -99,6 +99,9 @@ public:
                                  const std::vector<route::Place>& way = std::vector<route::Place>(), const std::string& pick = std::string()) = 0;
     virtual void rides(int team, std::vector<Ride>& all) = 0;               // what can fall for that side, in the order of the map
     virtual std::string wishOf(int team, int squad) = 0;                    // which one that squad would like to have; empty: it has not said it
+    virtual std::vector<int> setOf(int /*team*/, int /*squad*/, int /*asset*/) { return std::vector<int>(); }              // its dials, as that squad would like to have it; empty: it has not said it
+    // A bot who leads asks the player who commands, as a player's squad does: it stands on his map until he answers. For what the game has a request for. false: not now.
+    virtual bool asks(int /*team*/, int /*squad*/, int /*asset*/, const Vec3& /*at*/) { return false; }
     virtual void installations(std::vector<Installation>& all) = 0;
     virtual void sightings(int team, std::vector<Sighting>& all) = 0;
     virtual float scanSeconds() = 0;        // that a contact of the scan stays on the commander's map

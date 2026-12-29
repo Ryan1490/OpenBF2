@@ -25,6 +25,8 @@
 
 #define BF2_LAMP_HEAD 8
 #define BF2_LAMP_SIDE 128
+#define BF2_LAMP_SLOTS 64                   // pictures of the walls about lamps; after them those of what moves
+#define BF2_LAMP_MOVERS 256
 #define BF2_LAMP_CELLS 49152
 
 // A way as a place in a square: the eight faces of an octahedron laid flat.
@@ -36,16 +38,17 @@ float2 bf2_lampFold(float3 way)
 }
 
 // How much of a lamp comes past the walls about it: four texels, each asked for itself. Two of them share a number, and a row of the picture has an even many.
-// The flatter the light falls on the surface, the longer a texel is on it, and the softer it has to be told apart from what is in front.
-float bf2_lampPasses(uint slot, float3 fromLamp, float reach, float facing)
+// The flatter the light falls on the surface, the longer a texel is on it, and the softer it has to be told apart from what is in front. `begins`: the first texel of the picture, `side`: how many it
+// has in a row; `own`: metres before the surface that do not count.
+float bf2_lampPasses(uint begins, uint side, float3 fromLamp, float reach, float facing, float own)
 {
 	float away = length(fromLamp);
-	float2 at = bf2_lampFold(fromLamp / max(away, 0.001)) * (BF2_LAMP_SIDE - 2) + 0.5, part = frac(at);
+	float2 at = bf2_lampFold(fromLamp / max(away, 0.001)) * (side - 2.0) + 0.5, part = frac(at);
 	uint2 cell = (uint2)at;
-	uint first = slot * BF2_LAMP_SIDE * BF2_LAMP_SIDE + cell.y * BF2_LAMP_SIDE + cell.x;
-	uint4 texel = uint4(first, first + 1, first + BF2_LAMP_SIDE, first + BF2_LAMP_SIDE + 1);
+	uint first = begins + cell.y * side + cell.x;
+	uint4 texel = uint4(first, first + 1, first + side, first + side + 1);
 	uint4 both = uint4(BF2_LAMP_WALL(texel.x >> 1), BF2_LAMP_WALL(texel.y >> 1), BF2_LAMP_WALL(texel.z >> 1), BF2_LAMP_WALL(texel.w >> 1));
-	float soft = reach / (0.022 * away / max(facing, 0.12) + 0.05), here = away / reach;
+	float soft = reach / (2.8 * away / (side * max(facing, 0.12)) + 0.05), here = (away - own) / reach;
 	float4 open = ((both >> ((texel & 1) * 16)) & 0xffff) / 65535.0;
 	open = saturate((open - here) * soft + 1.0);
 	return lerp(lerp(open.x, open.y, part.x), lerp(open.z, open.w, part.x), part.y);
@@ -73,15 +76,21 @@ float3 bf2_lamps(float3 place, float3 normal, float3 view, float3 paint, float g
 		[loop] for (uint n = first; n < end; ++n)
 		{
 			uint k = BF2_LAMP_HEAD + 4 * BF2_LAMP_CELL(n);
-			float4 lamp = BF2_LAMP_DATA(k), more = BF2_LAMP_DATA(k + 3);
-			float3 to = lamp.xyz - place;
+			float4 lamp = BF2_LAMP_DATA(k), more = BF2_LAMP_DATA(k + 3), cone = BF2_LAMP_DATA(k + 2);
+			uint kind = asuint(more.z);
+			float3 to = lamp.xyz - place, centre = to;
+			if (kind & 8)                       // a line: what of it is nearest
+			{
+				centre += 0.5 * cone.xyz;
+				to += cone.xyz * saturate(-dot(to, cone.xyz) / max(dot(cone.xyz, cone.xyz), 0.0001));
+				cone = float4(0.0, 0.0, 0.0, -1.0);
+			}
 			float far = dot(to, to), fall = saturate(1.0 - far * lamp.w);
-			if (fall <= 0.0 || (asuint(more.z) & (uint)whom) == 0)
+			if (fall <= 0.0 || (kind & (uint)whom) == 0)
 				continue;
 			float away = sqrt(far);
 			float3 light = to / max(away, 0.001);
 			float facing = leaf ? 0.6 : dot(normal, light);
-			float4 cone = BF2_LAMP_DATA(k + 2);
 			fall *= saturate(dot(-light, cone.xyz) - cone.w);
 			if (facing <= 0.0 || fall <= 0.0)
 				continue;
@@ -90,7 +99,11 @@ float3 bf2_lamps(float3 place, float3 normal, float3 view, float3 paint, float g
 				fall *= fall / (1.0 + far * colour.w);
 			uint slot = asuint(more.y);
 			[branch] if (slot > 0)
-				fall *= bf2_lampPasses(slot - 1, normal * (0.025 * away + 0.04) - to, more.x, facing);
+				fall *= bf2_lampPasses((slot - 1) * BF2_LAMP_SIDE * BF2_LAMP_SIDE, BF2_LAMP_SIDE, normal * (0.025 * away + 0.04) - centre, more.x, facing, 0.0);
+			// Soldiers and vehicles. What moves is not in the shadow of itself: the shapes that stand for it are not quite its own.
+			uint moves = asuint(more.w);
+			[branch] if (moves > 0 && whom < 3.5)
+				fall *= bf2_lampPasses(BF2_LAMP_SLOTS * BF2_LAMP_SIDE * BF2_LAMP_SIDE + (moves - 1) * BF2_LAMP_MOVERS * BF2_LAMP_MOVERS, BF2_LAMP_MOVERS, normal * (0.012 * away + 0.03) - centre, more.x, facing, whom > 1.5 ? 0.45 : 0.0);
 			float3 back = paint * facing;
 			if (gloss > 0.0)
 				back += gloss * pow(saturate(dot(normal, normalize(light + view))), max(power, 1.0));

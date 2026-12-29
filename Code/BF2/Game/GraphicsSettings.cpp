@@ -115,6 +115,7 @@ const Setting kSettings[] =
     { "chief.ways",            "chief",    OwnValue,        "",                                 "1 2 0",                            "-",                                  AtOnce,     0, 0, 0, false },
     { "chief.soldiers",        "chief",    OwnValue,        "",                                 "2 1 0",                            "-",                                  AtOnce,     0, 0, 0, false },
     { "chief.rides",           "chief",    OwnValue,        "",                                 "2 1 0",                            "-",                                  AtOnce,     0, 0, 0, false },
+    { "chief.guns",            "chief",    OwnValue,        "",                                 "2 1 0",                            "-",                                  AtOnce,     0, 0, 0, false },
     { "chief.enemies",         "chief",    OwnValue,        "",                                 "1 2 0",                            "-",                                  AtOnce,     0, 0, 0, false },
     { "chief.cross",           "chief",    OwnValue,        "",                                 "2 1 0",                            "-",                                  AtOnce,     0, 0, 0, false },
     { "chief.reach",           "chief",    OwnValue,        "",                                 "0 2 1",                            "-",                                  AtOnce,     0, 0, 0, false },
@@ -210,6 +211,7 @@ const Setting kSettings[] =
     { "command.page",            "places",   OwnValue,        "",                                 "modern original",                    "-",                                  AtOnce,     0, 0, 0, false },
     // docs/commander.md: the keys of his page
     { "command.key.attack",     "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
+    { "command.key.spot",       "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "command.key.defend",     "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "command.key.go",         "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },
     { "command.key.destroy",    "command",  OwnValue,        "",                                 "",                                   "-",                                  AtOnce,     0, 0, 0, false },

@@ -384,7 +384,9 @@ std::string pictureWith(const modernmenu::SpawnSlot& slot, const Help& help)
     const bool other = !seen.empty() && seen != weapon && kits::templateOf(seen);
     if (!other)
         seen = weapon;
-    const std::string painted = painting::picture(base, seen, with);
+    // A weapon that can have other colours is shown with those that it has, whichever these are: the picture of the mod has none of them.
+    const bool colours = std::any_of(slot.fits.begin(), slot.fits.end(), [](const modernmenu::SpawnFit& fit) { return fit.colours; });
+    const std::string painted = painting::picture(base, seen, with, colours);
     return !painted.empty() ? painted : other ? itemOf(kits::Offer{ seen, slot.slot, 0, 0, 0, 0, 0.0, true }, help).icon : std::string();
 }
 
@@ -720,6 +722,8 @@ void fillPlaces(modernmenu::SpawnScreen& screen, const Help& help)
             if (!place.open)
                 continue;                       // a vehicle that is full, or gone: there is nothing to choose, and there are many of them
             const Carrier& carrier = carrierOf(id, group->getPos(), vehicles, help);
+            place.what = carrier.name;
+            place.at = carrier.name.empty() ? std::string() : place.name;
             place.name = carrier.name.empty() ? place.name : carrier.name + " (" + place.name + ")";
             place.icon = carrier.icon;
             place.vehicle = true;
@@ -732,6 +736,8 @@ void fillPlaces(modernmenu::SpawnScreen& screen, const Help& help)
     const auto kind = [](const modernmenu::SpawnPlace& place) { return place.name + (place.vehicle ? "\n" : ""); };        // a vehicle at a flag is not the flag
     for (const modernmenu::SpawnPlace& place : screen.places)
         ++alike[kind(place)];
+    for (modernmenu::SpawnPlace& place : screen.places)
+        place.what = place.vehicle || place.leader || place.room > 0 ? place.what : place.name;
     for (modernmenu::SpawnPlace& place : screen.places)
         if (alike[kind(place)] > 1)
         {
@@ -821,6 +827,29 @@ void fillSquad(modernmenu::SpawnScreen& screen, const Help& help)
     screen.squad = help.text("HUD_TEXT_MENU_SQUAD", "Squad") + " " + std::to_string(player->getSquadId()) + (own ? "  " + own->getSquadName() : std::string());
 }
 
+// What stands empty where the enemy holds the ground, the guns and missiles of his commander among it, is nobody's by the game's own word. Its map has all of it on the computer
+// that runs the match; a player elsewhere hears only of what is near him, and so it is here for everybody.
+bool isTheirs(const Vec3& at, world::IPlayer& player)
+{
+    if (!s.card || s.card->metres <= 0.0)
+        return false;
+    world::IObject* const body = player.getIsAlive() ? player.getVehicle() : 0;
+    if (body && std::hypot(body->getAbsolutePosition().x - at.x, body->getAbsolutePosition().z - at.z) < 100.0)         // as 0x00783F90 has it for whoever sits in one
+        return false;
+    double nearest = 1.0e9;
+    int team = 0;
+    for (const modernmenu::CardFlag& flag : s.card->flags)
+    {
+        const double away = std::hypot(flag.told.x - at.x, flag.told.z - at.z);
+        if (away < nearest)
+        {
+            nearest = away;
+            team = flag.team;
+        }
+    }
+    return team && team != player.getTeam();
+}
+
 // The vehicles that nobody has, where they stand now, as the map of the game shows them: of nobody's side or of his, and white (0x00778680, types 15 and 17).
 void fillEmpty(const Help& help)
 {
@@ -843,7 +872,7 @@ void fillEmpty(const Help& help)
         bool empty = !team || team == player->getTeam();
         for (const auto& seat : *seats->getPcos())
             empty = empty && !(seat.second && seat.second->getOccupingPlayer());
-        if (!empty)
+        if (!empty || (!team && isTheirs(object->getAbsolutePosition(), *player)))
             continue;
         modernmenu::CardPerson one(object->getAbsolutePosition().x, object->getAbsolutePosition().z, std::string(), modernmenu::CardPerson::Empty);
         one.id = "v" + std::to_string(object->getObjectId());
@@ -851,6 +880,7 @@ void fillEmpty(const Help& help)
         one.turns = true;
         one.name = modernmenu::vehicleName(hud->getHudSid(), help.text);
         one.icon = pictureOf(help, hud->getMiniMapIcon());
+        one.fixed = hud->getVehicleType() < 0 || hud->getVehicleType() > 6;     // a mod says of what kind a vehicle is, and nothing of a gun on its feet
         one.role = hud->getVehicleType() >= 0 && hud->getVehicleType() < 7 ? "ride" + std::to_string(hud->getVehicleType()) : std::string();
         if (armor && armor->getMaxHitPoints() > 0.0f)
             one.health = armor->getHitPoints() / armor->getMaxHitPoints();
@@ -1165,7 +1195,9 @@ void view(const modernmenu::SpawnView& view) { s.view = view; }
 static void tellShow()
 {
     const world::IObjectTemplate* thing = 0;
-    if (s.view.slot >= 0 && views(true) && !s.view.thing.item.empty())            // of the arsenal
+    if (s.view.slot >= 0 && !s.view.thing.item.empty() && !arming::open())         // he has just left it: nothing of it is seen behind the next page
+        thing = 0;
+    else if (s.view.slot >= 0 && views(true) && !s.view.thing.item.empty())       // of the arsenal
         thing = templateOf(s.view.thing);
     else if (s.view.slot >= 0 && views() && kits::kitOf(sideNow(), classNow()))
     {
@@ -1289,7 +1321,7 @@ static bool frameOf(bool wanted, bool scores)
     // What he has settled on a page is not asked any more: he leads his squad (4), or has the post (3).
     if (hud::HudQuestionManager* const asks = hudManager->getQuestionManager())
         for (const int kind : { 3, 4 })
-            if ((kind == 4 ? player->getIsSquadLeader() : player->getIsCommander()) && asks->getCount(kind) > 0)
+            if ((kind == 4 ? player->getIsSquadLeader() || squading::stayed() : player->getIsCommander()) && asks->getCount(kind) > 0)
                 asks->removeQuestions(kind, -1, true, 0.0f);
     const bool stands = player->getIsAlive() && !player->getIsManDown();
     if (stands || hudManager->getMode() == 11)
@@ -1573,10 +1605,10 @@ modernmenu::SpawnScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     {
         commanding::airNow(now.air);
         now.enemies = commanding::enemies(help);
-        now.falls = commanding::falls();
+        now.falls = commanding::falls(help);
     }
     now.mayEnd = player->getIsAlive();
-    now.mayRoam = !player->getIsAlive() && s.died && serverInfo && serverInfo->m_block.allowFreeCam;       // not before he has been in the match
+    now.mayRoam = !player->getIsAlive() && serverInfo && serverInfo->m_block.allowFreeCam;      // before his first life as well: he may only want to look
     now.mayClose = player->getIsAlive() || s.died || s.asked;       // before his first life there is nothing behind the page to go back to
     now.alone = wants("spawn.auto", "1");
     now.asked = s.asked;

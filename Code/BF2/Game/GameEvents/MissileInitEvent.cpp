@@ -155,6 +155,11 @@ void MissileInitEvent::executeClient()
 
     world::GenericFireArm* firearm = static_cast<world::GenericFireArm*>(found);
     firearm->setCurrentProjectile(projectile);
+#if !DEDICATED
+    // [CHOSEN, not recovered] docs/retail-fixes.md: it is under way already, beside its launcher all the same.
+    if (firearm->launchesFromCamera())
+        world::shown_muzzle::give(*target, *found, projectile->getAbsoluteTransformation());
+#endif
 
     if (projectile->isCreatedByLocalPlayer())                                    // slot 84, +0x150
     {

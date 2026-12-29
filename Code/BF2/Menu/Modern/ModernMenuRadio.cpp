@@ -28,13 +28,16 @@
 #include "../../Game/IGameLogic.h"
 #include "../../Game/Objects/IControlPoint.h"
 #include "../../Game/Objects/IObject.h"
+#include "../../Game/Objects/IObjectTemplate.h"
 #include "../../Game/Objects/IPlayer.h"
+#include "../../Game/Objects/VehicleHudCompTemplate.h"
 #include "../../Game/Orders/OrderWheel.h"
 #include "../../Game/Orders/RadioList.h"
 #include "../../Game/Functions/FunctionEngine.h"
 #include "../../Game/Pages/PageContents.h"
 #include "../../Game/Squads/SquadEngine.h"
 #include "../../IO/Network/NetworkManager.h"
+#include "../../Scene/Object/ObjectUtil.h"
 #include "../../Scene/Object/PlayerManager.h"
 
 #include <windows.h>
@@ -90,6 +93,8 @@ struct State
     std::vector<orders::Called> called, places, deeds, means;       // deeds and means: in his language
     std::vector<Vec3> stands;                   // the places
     std::vector<int>  owners;
+    std::map<int, double> spotted;              // the enemies that have been told of, and when: numbers of the network, or -1 and less, by their type
+    std::vector<Spot> spots;
 } s;
 
 double now() { return GetTickCount64() * 0.001; }
@@ -724,11 +729,85 @@ void begins()
     hook.writes = &writes;
 }
 
+const std::vector<Spot>& spots()
+{
+    s.spots.erase(std::remove_if(s.spots.begin(), s.spots.end(), [](const Spot& one) { return since(one.at) > 2.7; }), s.spots.end());
+    return s.spots;
+}
+
+double since(double at) { const double gone = now() - at; return gone < 0.0 ? 1.0e6 : gone; }
+
+double timeLeft()
+{
+    const double left = gameLogic && gameLogic->getGameStatus() == 1 ? gameLogic->getTimeToNextStateChange() : 0.0;
+    return left > 0.0 && left < 86400.0 ? left : 0.0;
+}
+
+// A limit that the match has says so when little of it is left: "clock.told" of contents.con, in seconds.
+static void tellTime()
+{
+    static double s_before = 0.0;
+    const double left = timeLeft(), before = s_before;
+    s_before = left;
+    if (left <= 0.0 || before <= left || before - left > 3.0)
+        return;
+    for (const std::string& one : contents().list("clock.told"))
+    {
+        const int at = std::atoi(one.c_str());
+        if (at <= 0 || before <= at || left > at)
+            continue;
+        const bool minutes = at >= 60 && at % 60 == 0;
+        tell("clock", "go", at <= 60 ? "danger" : "told", std::string(), says(minutes ? at == 60 ? "clock.minute" : "clock.minutes" : "clock.seconds", { std::to_string(minutes ? at / 60 : at) }));
+    }
+}
+
+void spotted(int spotter, int target, int type, const Vec2& at)
+{
+    world::IPlayer* const own = self();
+    if (!own || !io::networkManager)
+        return;
+    // Every map of the HUD hears of it, and a bot says it again as long as he sees him.
+    const double time = now();
+    double& last = s.spotted[target ? target : -(1 + type)];
+    if (time - last < 6.0 && time >= last)
+        return;
+    last = time;
+    world::IObject* const seen = target ? io::networkManager->getObject(static_cast<unsigned short>(target)) : 0;
+    world::IObject* const root = seen ? world::getRootParent(seen) : 0;
+    const Vec3 where = root ? root->getAbsolutePosition() : Vec3{ at.x, 0.0f, at.y };
+    static int s_number = 0;
+    s.spots.push_back({ ++s_number, where.x, where.z, time });
+    // What it is: by what stands there, else by what he has said.
+    static const std::pair<int, const char*> kSaid[] = { { 0, "tank" }, { 3, "apc" }, { 1, "jeep" }, { 20, "aa" }, { 23, "heli" }, { 5, "jet" }, { 21, "boat" } };
+    static const char* const kRides[] = { "tank", "apc", "heli", "jeep", "jet", "aa", "boat" };        // VehicleHudCompTemplate::getVehicleType
+    std::string kind = "man";
+    if (world::IObjectTemplate* const made = root ? const_cast<world::IObjectTemplate*>(root->getTemplate()) : 0)
+    {
+        world::VehicleHudCompTemplate* const hud = made->getClassID() != world::CID_SoldierTemplate
+                                                       ? static_cast<world::VehicleHudCompTemplate*>(made->queryComponent(world::IID_IVehicleHudCompTemplate)) : 0;
+        if (hud && hud->getVehicleType() >= 0 && hud->getVehicleType() < 7)
+            kind = kRides[hud->getVehicleType()];
+    }
+    else
+        for (const std::pair<int, const char*>& one : kSaid)
+            if (one.first == type)
+                kind = one.second;
+    world::IObject* const body = spotter ? io::networkManager->getObject(static_cast<unsigned short>(spotter)) : 0;
+    std::string who;
+    for (world::IPlayer* const player : world::playerManager->getPlayers(own->getTeam()))
+        if (body && player && player->getDefaultVehicle() == body)
+            who = player->getName();
+    const modernmenu::SquadDuty near_ = squading::placed(where, 0, s_card.get());
+    const std::string what = "@radio.spot." + kind;
+    spawning::told(who, near_.place.empty() ? says("radio.spot", { what }) : says("radio.spotAt", { what, near_.place }), 2);
+}
+
 void frame(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help&)
 {
     if (s_card != card)                         // another level: nothing is left of what he wanted there
         s.book.clear();
     s_card = card;
+    tellTime();
     world::IPlayer* const player = self();
     s.shown = player && hudManager && gameLogic && manager() && wanted() && squading::watches() && spawning::interfaceDrawn();
     if (s.line && (!s.shown || chair() == orders::Member))

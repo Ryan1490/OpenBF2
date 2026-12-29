@@ -51,7 +51,8 @@ enum MessageType
     MSG_WELCOME       = 3,   // server -> client, the answer to MSG_HELLO: Handshake
     MSG_SUPPRESSION   = 8,   // server -> the CAP_SUPPRESSION client who is pressed: SuppressionMessage, on change
     MSG_FUNCTIONAL    = 32,  // server -> one CAP_FUNCTIONAL client: GameLogicComp/FunctionalNet.h, on change
-    MSG_COVER_POSE    = 33   // server -> every CAP_COVER_POSE client: Objects/Game/CoverPoseRules.h, on change
+    MSG_COVER_POSE    = 33,  // server -> every CAP_COVER_POSE client: Objects/Game/CoverPoseRules.h, on change
+    MSG_ROOM_SMOKE    = 36   // server -> a CAP_ROOM_SMOKE client who has just come: RoomSmokeMessage, one for each smoke that is there already
 };
 
 // Capability bits, announced in MSG_HELLO (what the client can use) and MSG_WELCOME (what the server
@@ -64,7 +65,7 @@ enum Capability
     CAP_SIGHTS        = 1u << 28,  // nothing is sent for it: this side knows cameras, screens and visions (docs/screens.md, docs/visions.md)
     CAP_SUPPRESSION   = 1u << 8,   // MSG_SUPPRESSION
     CAP_VEILS         = 1u << 18,  // the same of what explosions hide (openbf2.effects.hide)
-    CAP_ROOM_SMOKE    = 1u << 21,  // nothing is sent for it: both sides work out the same smoke, and a server has the function on (openbf2.smoke.volume)
+    CAP_ROOM_SMOKE    = 1u << 21,  // both sides work out the same smoke, and a server has the function on (openbf2.smoke.volume); MSG_ROOM_SMOKE
     CAP_FRIENDLY_BLASTS = 1u << 22,
     CAP_WHOLE_BLUR    = 1u << 23,
     // Nothing is sent for these: a client feels by the components of the mod, and a server has the function on (openbf2.feel.shake, .stun, .hits).
@@ -103,6 +104,20 @@ struct SuppressionMessage
     float         reductionPerSecond;   // and then goes down
 };
 
+// MSG_ROOM_SMOKE, 36 bytes. Which walls it has around it everybody finds out for himself.
+const unsigned char kRoomSmokeVersion = 1;
+struct RoomSmokeMessage
+{
+    unsigned char  version;             // kRoomSmokeVersion
+    unsigned char  gas;                 // 1: tear gas
+    unsigned short reserved;            // 0
+    unsigned int   round;               // the template of the round that it came out of,
+    unsigned int   name;                // and a sum of its name: SmokeClouds.cpp, nameSum
+    float          at[3];
+    float          out;                 // seconds that it has been out
+    float          wind[2];             // along x and z, when it began
+};
+
 // ---- Server ----
 
 // Registers / unregisters the server's category 7 listener (GameServer constructor / shutdown).
@@ -129,6 +144,8 @@ void serverSendFunctional(int connectionId, const void* state, unsigned int size
 void serverSendCoverPoses(int connectionId, const void* poses, unsigned int size);
 // The same for CAP_SUPPRESSION.
 void serverSendSuppression(int connectionId, const SuppressionMessage& message);
+// The same for CAP_ROOM_SMOKE.
+void serverSendRoomSmoke(int connectionId, const RoomSmokeMessage& message);
 
 // Sends a new welcome to every handshaked connection whose announced capabilities no longer match.
 void serverCapabilitiesChanged();

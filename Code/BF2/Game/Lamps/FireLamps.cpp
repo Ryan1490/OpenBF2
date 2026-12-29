@@ -88,7 +88,7 @@ void fires(LampShotsAsk& ask)
             const float x = at.x - eye.m[12], y = at.y - eye.m[13], z = at.z - eye.m[14], away = x * x + y * y + z * z;
             if (!(away < kFar * kFar))
                 continue;
-            const LampFire fire = { effect, { at.x, at.y, at.z }, metres };
+            const LampFire fire = { effect, { at.x, at.y, at.z }, metres, world::getRootParent(effect) };
             near_.push_back(std::make_pair(away, fire));
         }
         std::sort(near_.begin(), near_.end(), [](const std::pair<float, LampFire>& a, const std::pair<float, LampFire>& b) { return a.first < b.first; });

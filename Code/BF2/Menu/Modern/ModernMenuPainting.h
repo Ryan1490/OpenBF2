@@ -13,7 +13,8 @@ namespace painting {
 
 // "game:@paint/..." once it is there. Empty until then, and where nothing that he has put on `weapon` has other colours. `seen`: the one of the mod
 // that looks as it does now, with a sight that is on it. For every picture of the page.
-std::string picture(const std::string& weapon, const std::string& seen, const std::vector<std::string>& accessories);
+// `own`: it is drawn as well with the colours that it has by itself on this level (texturemanager.customTextureSuffix), which the picture of the mod does not know.
+std::string picture(const std::string& weapon, const std::string& seen, const std::vector<std::string>& accessories, bool own = false);
 bool read(const std::string& name, std::string& data);          // what follows "@paint/"
 void frame();                                                   // once for each picture
 

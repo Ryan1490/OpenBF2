@@ -31,7 +31,7 @@ bool swingAt(int zone, double& degrees);        // of a cone: how far from its m
 bool pulseAt(int zone, double& way, double& rest);      // of pulses: contacts::pulse
 double seenAlpha(unsigned int thing);           // how much of the mark is left that the map of the game has on it
 bool scanLine(double& x);                       // metres: where the line of the scan stands now
-std::vector<modernmenu::CardPerson> falls();    // likewise, what comes out of the sky for his side
+std::vector<modernmenu::CardPerson> falls(const spawning::Help& help);      // likewise, what comes out of the sky for his side
 modernmenu::CommandScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help);
 
 const char* kindCalled(int kind);               // an asset of the mod by what it does: "jam", "land" ...
@@ -49,6 +49,7 @@ void mark(const std::string& what, double x, double z);         // "tank" of men
 std::string signOf(const std::string& what, const spawning::Help& help);
 void say(const std::string& what, const std::vector<int>& squads);
 void answer(const std::string& ask, bool yes);  // CommandAsk::key
+void wished(const std::string& what, const std::vector<int>& notches);          // of a leader: how his squad would like to have it
 void advise(int number, bool yes);
 void repair(int post);                          // the bots see to this one first
 void post(bool takes);                          // he asks for the post, or gives it back

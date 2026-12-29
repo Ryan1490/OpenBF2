@@ -418,6 +418,7 @@ static void orders()
                                       "asset jammer s3", "asset jammer s3 1,0,2", "asset jammercontrolobject 1.0/2.0/3.0", "asset paradropcontrolobject 1.0/2.0/3.0 s3 1,0", "asset paradrop 1.0/2.0/3.0 s3", "asset paradrop 1.0/2.0/3.0 s3 1,0",
                                       "asset drone 1.0/2.0/3.0 h270 1,-1,12,2", "asset drone 1.0/2.0/3.0 h0", "asset artillery 1.0/2.0/3.0 -1,40,3", "asset paradrop 1.0/2.0/3.0 s3 h90 2",
                                       "asset vehicle 1.0/2.0/3.0 v=ustnk_M1A2", "asset vehicle 1.0/2.0/3.0 v=ch.jep-2 0", "wish ustnk_m1a2", "wish -",
+                                      "set artillery -1,40,3", "set jammercontrolobject 1,0,2", "set drone -",
                                       "asset drone 100.0/2.0/-50.0 w100/-50/300/-20 0,1", "asset jammer 1.0/2.0/3.0 w1/3/-40/500/0/0", "asset drone 1.0/2.0/3.0 h90 w1/3/9/9 1,2,-1"};
     for (std::size_t i = 0; i < sizeof(good) / sizeof(good[0]); ++i)
     {
@@ -430,6 +431,7 @@ static void orders()
                                       "role 217 -1", "advice x yes", "advice 3 maybe", "first moon", "asset artillery", "asset Bomb! 1/2/3", "asset bomb", "asset bomb 1", "asset bomb 1/2/3 ,", "asset bomb 1/2/3 1,x", "asset bomb 1/2/3 1000", "asset bomb 1/2/3 1,1,1,1,1,1,1", "asset bomb 1/2/3 -2", "asset bomb 1/2/3 h360", "asset bomb h20 1/2/3", "asset bomb 1/2/3 hx", "asset bomb 1/2/3 h20 h30",
                                      "asset aname_that_is_far_too_long_even_for_a_template 1/2/3", "keep 1 perhaps", "lines 1 2 3", "asset jammer s0", "asset jammer s12 1", "asset jammer x3", "asset paradrop 1/2/3 s0", "asset paradrop s3 s4", "asset paradrop s3 1/2/3",
                                       "asset vehicle v=ustnk_m1a2", "asset vehicle 1/2/3 v=", "asset vehicle 1/2/3 v=a/b", "asset drone 1/2/3 v=ustnk_m1a2", "wish a/b", "wish",
+                                      "set artillery", "set Bomb! 1", "set artillery 1,x", "set artillery 1,2,3,4,5,6,7", "set artillery -2",
                                       "squad all take 1/2/3", "asset drone 1/2/3 w1/3", "asset drone 1/2/3 w", "asset drone 1/2/3 w1/3/x/4 0", "asset drone 1/2/3 w1/2/3 0,1",
                                       "asset drone 1/2/3 w0/0/1/0/2/0/3/0/4/0/5/0/6/0/7/0/8/0/9/0/10/0/11/0/12/0", "asset drone w1/2/3/4"};
     for (std::size_t i = 0; i < sizeof(bad) / sizeof(bad[0]); ++i)
@@ -479,6 +481,17 @@ static void states()
     wish.squad = 3;
     wish.vehicle = "ustnk_m1a2";
     full.wishes.push_back(wish);
+    SetState set;                           // docs/squads.md, "What he asks for"
+    set.squad = 3;
+    set.what = "artillery";
+    set.notches = { -1, 40, 3 };
+    full.sets.push_back(set);
+    PersonalState personal;                 // docs/squads.md: a player is told alone, as a bot is
+    personal.player = 7;
+    personal.job = JobHold;
+    personal.x = -120;
+    personal.z = 45;
+    full.personal.push_back(personal);
     own.asset = 6;
     own.left = own.whole = 0;
     own.charges = -1;
@@ -584,6 +597,8 @@ static void states()
     CHECK(back.owns.size() == 2 && back.owns[0].asset == 5 && back.owns[0].charges == 2 && back.owns[0].why == "cooldown" && back.owns[1].charges == -1 && back.owns[1].why.empty());
     CHECK(back.drops.size() == 1 && back.drops[0].place == 2 && back.drops[0].left == 134 && back.drops[0].remain == 1 && back.drops[0].why == "cooldown" && back.wishes.size() == 1
           && back.wishes[0].squad == 3 && back.wishes[0].vehicle == "ustnk_m1a2");
+    CHECK(back.sets.size() == 1 && back.sets[0].squad == 3 && back.sets[0].what == "artillery" && back.sets[0].notches == set.notches);
+    CHECK(back.personal.size() == 1 && back.personal[0].player == 7 && back.personal[0].job == JobHold && back.personal[0].x == -120 && back.personal[0].z == 45);
     CHECK(back.measured && back.jam.map && !back.jam.lock && back.jam.camera && back.zones.size() == 4);
     CHECK(back.zones[1].mode == "cone" && back.zones[1].heading == 270 && back.zones[0].mode.empty() && back.zones[2].mode.empty() && back.zones[3].mode.empty());
     CHECK(back.zones[2].way.size() == 3 && back.zones[2].end == "back" && back.zones[2].way[1].x == -30.0f && back.zones[1].way.empty() && back.zones[3].way.empty() && back.zones[3].end.empty());

@@ -4,6 +4,7 @@
 
 #include "AssetEngine.h"
 #include "CommandServer.h"
+#include "ZoneMotion.h"
 #include "../GameClient/GameClient.h"
 #include "../IGame.h"
 #include "../../Core/System.h"
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <cstdlib>
 #include <fstream>
+#include <map>
 
 namespace dice {
 namespace hfe {
@@ -32,6 +34,7 @@ void trace(const char* way, const std::string& text)
 State s_state;
 unsigned int s_number = 0;
 double s_heard = 0.0;
+std::map<int, motion::Track> s_tracks;          // of the zones that fly
 
 bool isHost() { return gameLogic && gameLogic->isServer(); }
 
@@ -63,6 +66,47 @@ int secondsLeft(int told)
 
 double stateAge() { return g_system ? (std::max)(0.0, g_system->getExactTime() - s_heard) : 0.0; }
 
+// Those that fly now; a server of before does not say so, but such a zone has a way or a squad.
+static bool flies(const ZoneState& zone) { return !zone.other && (zone.flies || zone.squad > 0 || !zone.way.empty()); }
+static void followZones()
+{
+    std::map<int, motion::Track> now;
+    for (std::size_t i = 0; i < s_state.zones.size(); ++i)
+    {
+        const ZoneState& zone = s_state.zones[i];
+        if (!flies(zone))
+            continue;
+        const double goes[2] = {zone.goesX / 10.0, zone.goesZ / 10.0};
+        motion::Track track = s_tracks[zone.id];
+        motion::news(track, zone.x, zone.z, zone.flies ? goes : 0, s_heard);
+        now[zone.id] = track;
+    }
+    s_tracks.swap(now);
+}
+
+bool zoneNow(int id, double& x, double& z)
+{
+    const std::map<int, motion::Track>::const_iterator track = s_tracks.find(id);
+    if (track == s_tracks.end() || !g_system)
+        return false;
+    motion::where(track->second, g_system->getExactTime(), x, z);
+    return true;
+}
+
+bool droneNow(float& x, float& z, float& metres)
+{
+    if (!droneCircle(s_state.zones, x, z, metres))
+        return false;
+    double at[2] = {0.0, 0.0};
+    for (std::size_t i = 0; i < s_state.zones.size(); ++i)
+        if (s_state.zones[i].id == kDroneZone && !s_state.zones[i].other && zoneNow(kDroneZone, at[0], at[1]))
+        {
+            x += static_cast<float>(at[0] - s_state.zones[i].x);
+            z += static_cast<float>(at[1] - s_state.zones[i].z);
+        }
+    return true;
+}
+
 void send(const Order& order)
 {
     if (s_state.speaks && order.kind != OrderNothing)
@@ -77,6 +121,7 @@ void received(const std::string& text)
         return;
     ++s_number;
     s_heard = g_system ? g_system->getExactTime() : 0.0;
+    followZones();
     // Now it goes on. An empty one is the first word: a server that has begun again has forgotten who listens.
     if ((first || (s_state.posts.empty() && s_state.timers.empty() && s_state.squads.empty())) && !isHost())
         toServer("hello");
@@ -87,6 +132,7 @@ void leaves()
     if (s_state.speaks)
         ++s_number;
     s_state = State();
+    s_tracks.clear();
     bookLeaves();
 }
 

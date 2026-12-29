@@ -46,6 +46,7 @@ Clock::time_point                   s_begun;
 void roomFor(EffectRoomAsk& ask)
 {
     ask.texels = 0;
+    ask.making = false;
     const Vec3              at = { ask.at[0], ask.at[1], ask.at[2] };
     const Clock::time_point now = Clock::now();
     int working = 0;
@@ -57,16 +58,22 @@ void roomFor(EffectRoomAsk& ask)
         if (x * x + y * y + z * z > kSame * kSame || one->metres < 0.95f * ask.metres)
             continue;
         one->used = now;
+        ask.making = !one->open && !ready;
         if (one->open || !ready)
             return;
         const Cells cells = one->volume.cells();
         ask.texels = cells.texels;
         ask.low[0] = cells.low.x; ask.low[1] = cells.low.y; ask.low[2] = cells.low.z;
+        const Vec3& start = one->volume.start();
+        ask.inside[0] = start.x; ask.inside[1] = start.y; ask.inside[2] = start.z;
         return;
     }
     // One new one in each fiftieth of a second.
     if (working >= kAtOnce || now - s_begun < std::chrono::milliseconds(20))
+    {
+        ask.making = true;                              // nobody has looked yet
         return;
+    }
     s_begun = now;
     if (s_kept.size() >= kMost)
     {
@@ -82,6 +89,7 @@ void roomFor(EffectRoomAsk& ask)
     made->metres = ask.metres;
     made->used = now;
     made->open = !wallsAbout(at, made->corners, ask.metres + kBeyond);
+    ask.making = !made->open;
     if (made->open)
         std::vector<Vec3>().swap(made->corners);
     else

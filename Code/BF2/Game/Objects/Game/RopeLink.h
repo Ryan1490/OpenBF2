@@ -23,7 +23,7 @@ class RopeLink : public SimpleObject          // RTTI: single base SimpleObject
 {
 public:
     Vec3 getMidpoint();                       // / PE counterpart
-    void setTransformation();
+    void setTransformation(const Vec3& start, const Vec3& end);
     void setAwake();
 
     virtual void  addRef();

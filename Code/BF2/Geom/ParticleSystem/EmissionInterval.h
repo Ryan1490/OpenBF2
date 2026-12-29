@@ -21,6 +21,15 @@ inline float psmEmissionInterval(double frequency, float now)
     return interval < least ? least : interval;
 }
 
+// docs/retail-fixes.md, "The flash comes after its shot". When the last particle was, for an emitter that has just begun: the first one comes one interval after that. The images say 0. Less than 0 here:
+// it goes with a shot, and the first one with it. `before`: its clock before this picture. The others follow as they did, and there are no more of them. What a slow one does is meant so.
+const float kWithShot = -1.0f;
+inline float psmLastParticle(float last, float before, float interval)
+{
+    const float most = 0.1f;                            // seconds
+    return last < 0.0f ? before - (interval < most ? interval : most) : last;
+}
+
 } // namespace geom
 } // namespace hfe
 } // namespace dice
