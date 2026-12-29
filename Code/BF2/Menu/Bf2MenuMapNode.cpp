@@ -3298,10 +3298,17 @@ bool Bf2MenuMapNode::resolveTimedMarker(int networkId,
             icon->texture = m_field9a8[10];            // +9D0 unitSpotted
         if (rotate) *rotate = false;
     }
-    colorMapIcon(player, icon, 15, true);
-
     hfe::world::IPlayer* const local =
         hfe::world::playerManager->getLocalHumanPlayer();
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "Who speaks keeps the mark of his post". From BF2CE (AndreasLauvhjell, 073e693d1 and 431399db5); of an enemy
+    // whom somebody has spotted it says nothing.
+    if (player && local && player->getTeam() == local->getTeam() && (marker->kind == 1 || (player->getIsCommander() && m_field3c0.test(7)))) {
+        bool heading = false;
+        populatePlayerMapIcon(player, icon, &heading, rotate, m_showKitsOnMap, m_field3c0.test(7), false);
+        if (secondary) *secondary = heading;
+    }
+    colorMapIcon(player, icon, 15, true);
+
     if (marker->kind == 1) {
         if (local) {
             if (marker->field18 > 0.0f || m_fielda18)
@@ -4770,7 +4777,11 @@ void Bf2MenuMapNode::collectIconFamily783440()
                                     statusRatio =
                                         (static_cast<float>(currentMags) - 1.0f)
                                         / static_cast<float>(maxMags);
-                                    lowStatus = statusRatio < 0.5f;
+                                    // [CHOSEN, not recovered] docs/retail-fixes.md, "A mate with magazines left is not short of them". Of a man
+                                    // elsewhere the server tells one thing alone, whether he has one to spare: 2, else 1. Where the match runs here
+                                    // it is the true number.
+                                    const bool told = hfe::gameLogic && !hfe::gameLogic->isServer();
+                                    lowStatus = statusRatio < 0.5f && !(told && currentMags == 2);
                                 }
                             }
                         }

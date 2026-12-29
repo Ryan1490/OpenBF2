@@ -807,6 +807,15 @@ bool effectSetTechniqueByName(void* effect, const std::string& name)
     return effect ? static_cast<Effect*>(effect)->setTechniqueByName(name) : false;
 }
 
+// [CHOSEN, not recovered] From BF2CE (AndreasLauvhjell, eb81f33d7): the parameters that the engine knows are those with a semantic. False, and nothing
+// changes, when the effect has none of that name.
+bool effectSetFloatByName(Effect* effect, const char* name, float value)
+{
+    ID3DXEffect* const fx = effect ? effect->d3dxEffect() : 0;
+    const D3DXHANDLE handle = fx ? fx->GetParameterByName(0, name) : 0;
+    return handle && SUCCEEDED(fx->SetFloat(handle, value));
+}
+
 // The current technique's name (+0x38), copied there by every technique selection; FSQuadDrawer's
 // stencil passes (PE 0x10085D30, 0x10085E70, 0x10086030) copy it to reselect it afterwards.
 const std::string& effectCurrentTechniqueName(void* effect)

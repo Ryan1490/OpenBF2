@@ -4278,3 +4278,34 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **OpenBF2:** The key of the first seat, as in the server of Project Reality.
 - **Applies to:** Whoever runs the AI; all platforms.
 - **Source:** `Code/BF2/AI/AIInterface/BFKnowledge/AITemplateUnit.cpp` (`pcoIdToPositionSelect`), from emilekm/OpenBF2 e8252e047
+
+### An icon in the world that turns keeps its shape
+
+- **Retail:** The icon of a soldier or a vehicle that `NameTagRenderer::drawIcons` turns (`IconRotation`) is right on a screen of 4:3 alone. `vsNametag_vehicleIcons` of the shipped `Nametag.fx` takes the shape of the screen out before it turns the icon and puts it back
+  afterwards, with `fAspectComp = 4.0/3.0`; nothing ever sets that variable, which has no semantic, and the engine knows no parameter without one. At 16:9 an icon that is turned by a quarter is 1.33 times too wide and 0.75 times too high, and at 21:9 it is worse.
+- **OpenBF2:** `fAspectComp` gets the width of the picture over its height before the icons are drawn. A mod whose shader has no such variable sees no difference.
+- **Applies to:** Client.
+- **Source:** `Code/BF2/Geom/NameTagRendererDraw.inl`, `Code/BF2/RendDX9/Effect.cpp`. Found by BF2CE (AndreasLauvhjell, `eb81f33d7`).
+
+### A mate with magazines left is not short of them
+
+- **Retail:** Who can give ammunition sees a red mark on the map beside each mate who runs short of it, from half of his magazines down. On another computer than that of the match the number is not known: the server tells of each man one thing alone, whether he
+  has a magazine to spare, and `Player::forceSetRemoteClientAmmo` writes 2 for that and 1 for none. Two of eight is less than half, so everybody has the mark, however much he carries.
+- **OpenBF2:** There 2 is what it means, enough, and only who has none to spare is marked. Where the match runs on the same computer the number is the true one and the rule is as it was.
+- **Applies to:** Client on a server, of whoever's making.
+- **Source:** `Code/BF2/Menu/Bf2MenuMapNode.cpp`. Found by BF2CE (AndreasLauvhjell, `73c6a6a90`).
+
+### Who speaks keeps the mark of his post
+
+- **Retail:** While a mate speaks, and for twelve seconds after it, `Bf2MenuMapNode::resolveTimedMarker` (BF2.exe `0x0077A9A0`) draws him with the picture that he had when that began, and without what he is: the star of the commander is gone whenever he says
+  something, and who has just taken the lead of a squad, or lost it, keeps the badge of before.
+- **OpenBF2:** For those of his own side the picture is that of the moment, as beside it on the map; the mark gives its colour and how long it lasts. Of an enemy whom somebody has spotted nothing more is told than before.
+- **Applies to:** Client.
+- **Source:** `Code/BF2/Menu/Bf2MenuMapNode.cpp`. Found by BF2CE (AndreasLauvhjell, `431399db5`, `073e693d1`).
+
+### The click that gives up the post fires no shot
+
+- **Retail:** *Resign* on the page of the commander puts him back behind his gun with the button of the mouse still down: he fires, and everybody around knows where he is.
+- **OpenBF2:** The trigger counts again once the button has been up.
+- **Applies to:** Client.
+- **Source:** `Code/BF2/Menu/BF2HudManagerPlayerFilter.cpp`, `Code/BF2/Menu/BF2HudManagerCommander.cpp`. Found by BF2CE (AndreasLauvhjell, `f01a6a1be`).

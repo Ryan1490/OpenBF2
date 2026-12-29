@@ -598,6 +598,7 @@ void          shaderManagerReloadAllEffects(void* shaderManager);
 void          shaderManagerClearEffectTextureBindings(void* shaderManager);
 void          effectClearTextureParameters(Effect* effect);
 bool          effectSetTechniqueByName(void* effect, const std::string& name);
+bool          effectSetFloatByName(Effect* effect, const char* name, float value);        // [CHOSEN, not recovered] of a variable without a semantic
 // BufferManager.cpp, sub_10012260 plus the inline release/0x10014790 tail.  Mesh-renderer
 // constructors own these wrappers exactly like Effect's annotation-driven declarations do.
 void*         vertexDeclarationCreate(const void* elements);

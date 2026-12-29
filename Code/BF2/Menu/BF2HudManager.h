@@ -50,6 +50,7 @@ using HudMap = meme::Bf2MenuMapNode; // descriptor-attested builder map owner776
 class HudSquad;
 class HudCommander;
 class HudMessages;
+void holdFireUntilReleased();               // [CHOSEN, not recovered] the click that he has just given a button of the HUD fires no shot
 
 // [INFERRED] record name; complete7B0AF0 walks12-byte values and decrements+8.
 struct HudPendingRequest { int squad, type; float remaining; };
