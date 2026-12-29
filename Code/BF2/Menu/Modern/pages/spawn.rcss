@@ -146,7 +146,7 @@
 #spawnSide.filled #spawnWhere { position: fixed; right: 24dp; bottom: 24dp; width: 536dp; height: auto; margin: 0; z-index: 70; }
 #spawnSide.filled #spawnByItself, #spawnSide.filled .spawnHint { display: none; }
 #spawnSide.filled #spawnGo { margin-top: 14dp; }
-.spawning #spawnSide.filled .cardList { bottom: 168dp; }
+.spawning #spawnSide.filled .cardList { bottom: 168dp; }            /* with one line of places; Card::endsAbove knows how many there are */
 #spawnWhere { flex: 1 1 0; margin-top: 14dp; display: flex; flex-direction: column; }
 /* a line for each kind: the places that stay, his leader, vehicles, and men out of the sky */
 .spawnPlaces { flex: 1 1 0; min-height: 40dp; margin-top: 8dp; overflow: hidden auto; }
@@ -182,6 +182,10 @@
 .placeMark:hover { background-color: $accentLight; }
 .cardPlace.chosen .placeMark { left: -14dp; top: -14dp; width: 28dp; height: 28dp; border-width: 3dp; background-color: $accent; }
 .cardPlace.chosen .placeIcon { left: 3dp; top: 3dp; }
+/* a vehicle that he comes in at: its own mark shines, and no ring goes round it */
+.cardPlace.chosen { z-index: 4; }
+.cardPlace.chosen.carried .placeMark { left: -18dp; top: -18dp; width: 30dp; height: 30dp; animation: 1.1s sine-in-out infinite alternate hereBreathes; }
+.cardPlace.chosen.carried .placeIcon { left: 4dp; top: 4dp; width: 22dp; height: 22dp; }
 .cardPlace.off { opacity: 0.4; }
 .cardPlace.off .placeMark { background-color: #808080a0; cursor: arrow; }
 
@@ -275,6 +279,8 @@
 .cardAir { position: absolute; z-index: 1; pointer-events: none; animation: 0.55s cubic-out 1 airComes; transition: opacity 0.5s cubic-out; }
 .cardAir .airBody { animation: 0.55s cubic-out 1 airGrows; }
 .cardAir.gone { opacity: 0; }
+/* it breathes no more: an animation gives what lies in it an opacity of its own, and a circle that had gone stayed in sight */
+.cardAir.gone .airBody { animation: none; }
 @keyframes airComes { from { opacity: 0; } to { opacity: 1; } }
 @keyframes airGrows { from { transform: scale(0.72); } to { transform: scale(1); } }
 @keyframes airTurns { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }
@@ -324,7 +330,11 @@
 .fire .airBody, .cardAim .airBody { border: 2dp #ff9d45; background-color: #ff8a2a30; }
 .fire .airBody { animation: 0.45s sine-in-out infinite alternate airBreathes; }
 .land .airBody { border: 2dp #7cc8ff; background-color: #4aa8ff26; }
-.here .airBody { border: 3dp #ffffff; background-color: #418de344; animation: 1.1s sine-in-out infinite alternate airBreathes; }
+/* The ground on which he comes in, over the flag that it belongs to, which is seldom in the middle of it: that and not the flag is what shines. */
+.cardAir.here { z-index: 3; }
+.here .airBody { border: 3dp #ffffff; background-color: $accent/78; animation: 1.1s sine-in-out infinite alternate hereBreathes; }
+@keyframes hereBreathes { from { opacity: 0.8; } to { opacity: 1; } }
+.cardFlag.chosen .cardGlow { display: none; }
 .goal .airBody { border: 2.5dp #72e358; background-color: #72e35822; animation: 1.4s sine-in-out infinite alternate airBreathes; }
 .asked .airBody { border: 2.5dp #ffd23d; background-color: #ffd23d20; }
 .ship .airBody { border: 1dp #ffd27ca0; background-color: #ffd27c10; }

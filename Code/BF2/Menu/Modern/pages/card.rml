@@ -96,6 +96,8 @@
 				<div class="cardPerson" data-for="one : cardPeople" data-attr-class="one.classes" data-style-margin-left="one.aside"><nose data-if="one.turns" data-style-image-color="one.colour"></nose><div class="personMark" data-if="one.kind != 8 &amp;&amp; one.kind != 9" data-style-decorator="one.icon" data-style-image-color="one.colour" data-event-click="cardPickPerson(it_index)">{{one.label}}</div><div class="personBadge" data-if="one.kind == 8 || one.kind == 9" data-style-background-color="one.colour">{{one.label}}</div><div class="personWord" data-if="one.told != ''" data-style-color="one.colour">{{one.told}}</div></div>
 			</div>
 			<div class="cardSnow" data-if="cardSnows" data-class-clears="!cardJammed" data-class-atonce="cardSnowAtOnce" data-class-n1="cardSnow == 1" data-class-n2="cardSnow == 2" data-class-n3="cardSnow == 3" data-class-n4="cardSnow == 4" data-class-n5="cardSnow == 5" data-class-n6="cardSnow == 6" data-class-n7="cardSnow == 7"><div class="snowField"></div><div class="snowField far"></div><div class="snowBand"></div><div class="snowBand late"></div><div class="cardSnowTold">{{ 'jam.told.map' | t }}</div><div class="cardPerson himself" id="cardSelf"><nose></nose><div class="personMark"></div></div></div>
+			<!-- what he looks for: the rest of his side is pale -->
+			<div class="cardOnly" data-if="cardOnly != ''"><div class="cardOnlyTold" data-event-click="cardRole(-1)"><div>{{cardOnly}}</div><div class="cardOnlyNone">×</div></div></div>
 			<!-- who has killed whom, and what is said by radio: the page covers the lists of the HUD -->
 			<div class="cardFeed" data-if="cardFeed.size &gt; 0">
 				<div data-for="one : cardFeed" data-attr-class="one.tones"><div class="feedWho" data-if="one.who != ''">{{one.who}}</div><div class="feedIcon" data-if="one.icon != 'none'" data-style-decorator="one.icon"></div><div class="feedWord" data-if="one.word != ''">{{one.word}}</div><div class="feedWhom" data-if="one.whom != ''">{{one.whom}}</div></div>
@@ -117,6 +119,11 @@
 			</div>
 		</div>
 		<div class="cardChoices" data-class-open="cardChoosing">
+			<div class="cardSeeks" data-if="cardClasses.size + cardRides.size &gt; 0">
+				<div class="cardSeeksTold">{{ 'card.seeks' | t }}</div>
+				<div class="cardRoles"><div class="cardRole" data-for="one : cardClasses" data-class-on="one.on" data-class-none="one.count == '0'" data-event-click="cardRole(it_index, false)"><div class="cardRoleIcon" data-style-decorator="one.icon"></div><div>{{one.count}}</div></div></div>
+				<div class="cardRoles"><div class="cardRole" data-for="one : cardRides" data-class-on="one.on" data-class-none="one.count == '0'" data-event-click="cardRole(it_index, true)"><div class="cardRoleIcon" data-style-decorator="one.icon"></div><div>{{one.count}}</div></div></div>
+			</div>
 			<div class="cardLevels"><div class="cardLevel" data-for="one : cardLevels" data-class-chosen="one.on" data-event-click="cardLevel(it_index)">{{one.label}}</div></div>
 			<div class="cardChoice" data-event-click="cardLegend()"><div class="grow">{{ 'card.legend' | t }}</div><div class="switch" data-class-on="cardLegends"><div class="knob"></div></div></div>
 			<div class="cardChoice" data-for="one : cardChoices" data-class-head="one.head" data-class-three="one.three" data-event-click="cardToggle(one.name)">
@@ -157,7 +164,7 @@
 		<div class="cardPhotos" data-class-open="cardTab == 2">
 			<div class="cardPhoto" data-for="one : cardPhotos" data-style-decorator="one.image" data-event-click="cardPhoto(it_index)"><div class="cardPhotoNumber">{{one.number}}</div></div>
 		</div>
-		<div class="cardList" data-class-open="cardOpen || cardFull">
+		<div class="cardList" id="cardList" data-class-open="cardOpen || cardFull">
 			<div class="cardSide" data-class-first="cardRed == 1" data-class-second="cardRed == 2">
 				<div class="cardArmy">{{cardTeam1}}</div>
 				<div class="cardVehicle" data-for="one : cardList1" data-class-head="one.head" data-class-later="one.later" data-class-lit="!one.head &amp;&amp; one.line == cardLine" data-event-mouseover="cardPoint(one.line)" data-event-mouseout="cardPoint(-1)"><div class="cardIcon" data-if="!one.head" data-style-decorator="one.icon"></div><div class="grow">{{one.name}}</div><div class="cardCount" data-if="!one.head">× {{one.count}}</div><div class="cardDelay" data-if="cardDelaying &amp;&amp; !one.head">{{one.delay}}</div></div>

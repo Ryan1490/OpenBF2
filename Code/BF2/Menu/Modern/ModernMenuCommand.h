@@ -6,6 +6,7 @@
 #include "ModernMenuCard.h"
 #include "ModernMenuMapMenu.h"
 #include "ModernMenuRecord.h"
+#include "ModernMenuSpawn.h"
 #include "../../Game/Command/Route.h"
 
 namespace modernmenu {
@@ -73,6 +74,7 @@ public:
     bool departs();                             // Enter: what he has drawn a way for flies along it. False: there is none
     bool back();                                // Escape: what is armed is put away, what is open folds. False: it is for the page itself
     bool pressed(int virtualKey);           // one of his keys: Options, Controls, Commander
+    bool takes(const std::string& key) const;       // it is one of them, whether it does anything now or not
     bool number(int key);                       // 1 to 9: this squad, on and off
 
 private:
@@ -105,6 +107,9 @@ private:
     void fillSites();
     void fillLog();
     void fillMap();
+    void fillRoles();                       // the classes and kinds of vehicles that he can look for on the map
+    std::map<std::string, std::string> m_rides;             // CardPerson::role of each kind of vehicle that his side has had here, and its picture
+    std::vector<ShownSaid> m_heard;         // what the others have written to him
     bool goalOf(const CommandSquad& squad, double& x, double& z, std::string& icon) const;
     std::vector<std::pair<std::string, std::string>> atFlag(int flag) const;
     void look();                                // the level behind the map

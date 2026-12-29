@@ -66,6 +66,12 @@
 .cmdLoose { flex: 0 0 auto; margin: 4dp 0 0 2dp; }
 
 #cmdWishes { flex: 0 0 auto; margin-top: 16dp; }
+/* what the others write to him, at the foot of the column of his squads */
+#cmdChat { flex: 0 0 auto; margin-top: 12dp; }
+#cmdChat .spawnSaid { max-width: 284dp; font-size: 14dp; line-height: 18dp; }
+#cmdChat #spawnSay { width: auto; margin-top: 6dp; }
+#cmdChat .spawnMate { margin-top: 6dp; }
+.commanding .cardOnly { top: 46dp; }
 .cmdWish { margin-bottom: 8dp; padding: 10dp 12dp 12dp 12dp; border-radius: 12dp; border: 1dp $warn/70; background-color: $panel/dc; }
 .cmdWish.advice { border-color: $accent/70; }
 .cmdWishTop { display: flex; }

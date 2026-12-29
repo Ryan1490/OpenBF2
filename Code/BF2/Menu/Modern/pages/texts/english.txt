@@ -1651,6 +1651,7 @@ card.level2 | Everything
 card.note | Point at a flag, or press it: the rest comes by itself.
 chief.note | Point at a flag, or press it or a squad: the rest comes by itself.
 card.atPlaces | CLOSE BY, AROUND THE FLAGS
+card.seeks | LOOK FOR ON THE MAP
 card.ground | GROUND
 group.card | MAP CARD
 card.vehicles | Vehicles | Where armour, planes and helicopters stand.
@@ -2099,6 +2100,9 @@ fit.is.bipod | Bipod
 spawn.taken | None left
 spawn.squads | SQUADS
 spawn.newSquad | + New squad
+spawn.nameIt | Name it
+spawn.makeIt | Create
+spawn.nameHint | Its name, or nothing
 spawn.squadsFull | Nine squads: join one of them
 spawn.leaveSquad | Leave the squad
 spawn.lock | Lock the squad

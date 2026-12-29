@@ -1069,6 +1069,23 @@ public:
             now.people.push_back({ -260.0 + 37.0 * i, 30.0 + 60.0 * ((i * 7) % 5 - 2), "", modernmenu::CardPerson::Ally });
             now.people.back().id = "p" + std::to_string(i);
             now.people.back().squad = i % 5;
+            now.people.back().turns = true;
+            now.people.back().turn = 40.0 * i;
+            std::string data;                   // of the classes that the spawn has, below
+            static const char* const kClasses[] = { "Specops", "Sniper", "Heavy_Assault", "Light_Assault", "Engineer", "Medic", "ATAA" };
+            const std::string icon = std::string("Menu/HUD/Texture/Ingame/Kits/Icons/kit_") + kClasses[i % 7] + ".tga";
+            now.people.back().role = readFile(icon, data) ? "game:" + icon : icon;
+        }
+        for (int i = 0; i < 5; ++i)
+        {
+            modernmenu::CardPerson ride(-420.0 + 120.0 * i, 210.0 - 40.0 * (i % 3), std::string(), i < 4 ? modernmenu::CardPerson::Ride : modernmenu::CardPerson::Empty);
+            ride.id = "v" + std::to_string(i);
+            ride.icon = i % 2 ? "images/order_vehicle.png" : "images/order_ship.png";
+            ride.role = i % 2 ? "ride0" : "ride4";
+            ride.squad = i % 3;
+            ride.turns = true;
+            ride.turn = 60.0 * i;
+            now.people.push_back(ride);
         }
         for (int i = 0; i < 5; ++i)
         {
@@ -1764,6 +1781,9 @@ public:
                 place.x = (flag.x - now.card->left - now.card->zoom / 2.0) * now.card->metres;
                 place.z = (now.card->top + now.card->zoom / 2.0 - flag.y) * now.card->metres;
                 place.open = group != 4;
+                place.wide = group % 2 ? 22.0 : 64.0;               // and not on the flag itself, as in most levels
+                place.x += group % 2 ? 58.0 : -84.0;
+                place.z -= group % 2 ? 46.0 : 70.0;
                 now.places.push_back(place);
             }
         for (const modernmenu::CardFlag& flag : now.card->flags)          // some of it, as a server of this computer would tell
@@ -1833,7 +1853,12 @@ public:
             now.mates.back().alive = std::string(mate) != "Player 3";
             now.mates.back().leader = std::string(mate) == "Player 2";
         }
+        for (int i = 0; i < 26; ++i)
+            now.roles[i] = now.classes[static_cast<std::size_t>(i * i) % now.classes.size()].icon;
         now.lines = said;
+        for (const modernmenu::SpawnLine& line : said)
+            if (line.from != modernmenu::SpawnLine::Match)
+                now.written.push_back(line);
         now.question = question;
         now.wait = spawnWait;
         now.asked = spawnAsked;
@@ -2627,6 +2652,18 @@ int main(int argc, char** argv)
     }
     Sleep(600);
     draw(40);
+    // Ryan, 27 December 2026: whoever chooses where he comes in sees the ground of it. The ring was told to the map and dropped there, and nothing said so.
+    // A vehicle has a mark of its own instead.
+    if (page == modernmenu::Page::Spawn && pagetexts::shown(".cardMap .chosen .cardRing, .cardMap .cardPlace.chosen.leader .placeMark") && !pagetexts::shown(".cardMap .cardAir.here .airBody"))
+    {
+        std::printf("page: the place that he has chosen is on the map, and not the ground on which he comes in there\n");
+        ++game.complaints;
+    }
+    for (const std::string& one : pagetexts::ghosts())
+    {
+        std::printf("page: a circle that has gone is still to be seen: %s\n", one.c_str());
+        ++game.complaints;
+    }
     const bool written = writeBitmap(device, argv[2], width, height);
     std::printf("%s, %.3f ms per frame, longest %.1f ms; preset %s%s%s%s\n", written && drawn ? "drawn" : "NOT DRAWN", spent / frames,
                 longest, game.preset().c_str(), game.opened ? ", opened" : "", game.closed ? ", closed" : "",

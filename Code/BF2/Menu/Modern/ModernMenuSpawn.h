@@ -72,6 +72,7 @@ struct ShownSaid
     Rml::String text;
     int         from = 0;                       // SpawnLine::From
 };
+inline bool operator==(const ShownSaid& a, const ShownSaid& b) { return a.text == b.text && a.from == b.from; }
 
 class Spawn
 {
@@ -92,7 +93,7 @@ public:
     void again() { m_next = 0.0; }              // he has done something: what comes of it is there with the next picture
     bool back();                                // Escape. False: it is for the page itself
     void talk(int to);                          // SpawnLine::From: a line to write to them is opened
-    bool talks() const { return m_talks; }
+    bool talks() const { return m_talks || m_names; }       // he is writing: to the others, or the name of a squad that he is about to make
     void without(std::function<bool(const std::string&)> taken) { m_taken = std::move(taken); }      // keys that the page needs for something else
     bool sends();                               // Enter. False: nothing was being written
     void go(bool byKey = false);                // the large button, and Enter, which never takes it back: whoever presses it twice still wants to come in
@@ -112,7 +113,7 @@ private:
     template <class T> void put(std::vector<T>& where, std::vector<T>& with, const char* name);
 
     Game&                m_game;
-    int                  m_wasAt = 0;           // SpawnPlace::group that was chosen
+    int                  m_near = 0;            // SpawnPlace::group that the map has come close to
     Card&                m_card;
     Text                 m_text;
     TypeIn               m_typesIn;
@@ -149,6 +150,9 @@ private:
     Rml::String             m_commander;
     std::vector<ShownSaid>  m_lines;
     bool                    m_talks = false;
+    bool                    m_names = false;
+    Rml::String             m_newName;
+    bool makes();                               // that squad. False: he was not naming one
     std::function<bool(const std::string&)> m_taken;
     std::string             m_keys[3];          // his keys to write to all, to his side and to his squad
     int                     m_to = SpawnLine::All;

@@ -232,11 +232,13 @@ void hidden(Rml::Element* element, std::vector<std::string>& found)
                 || (there->GetComputedValues().background_color().alpha == 0 && !there->GetComputedValues().has_decorator()))          // it takes clicks, and hides nothing
                 continue;
             // Two parts of the page, one over the other: a list or a menu that has been opened belongs to one, or is one that comes over all of it.
+            // The column of the spawn holds two of them, its map and the places to come in: the vehicles of the one ran on below the other (29 December 2026).
+            const auto holds = [element](const Rml::Element* one) { return one == element->GetOwnerDocument() || one->GetId() == "spawnSide"; };
             Rml::Element* mine = parent;
             Rml::Element* other = there;
-            while (mine->GetParentNode() && mine->GetParentNode() != element->GetOwnerDocument())
+            while (mine->GetParentNode() && !holds(mine->GetParentNode()))
                 mine = mine->GetParentNode();
-            while (other->GetParentNode() && other->GetParentNode() != element->GetOwnerDocument())
+            while (other->GetParentNode() && !holds(other->GetParentNode()))
                 other = other->GetParentNode();
             const std::string id = other->GetId();
             const bool opened = mine == other || id.find("Menu") != std::string::npos || id.find("Question") != std::string::npos || id.find("arrange") == 0;
@@ -313,6 +315,38 @@ bool placeOf(const std::string& words, int at[2])
             at[0] = static_cast<int>(from.x + size.x / 2.0f);
             at[1] = static_cast<int>(from.y + size.y / 2.0f);
             found = true;
+        }
+    });
+    return found;
+}
+
+// Each element is drawn with an opacity of its own, which it has from its parent unless something else gives it one: an animation does.
+std::vector<std::string> ghosts()
+{
+    std::vector<std::string> found;
+    everyPage([&](Rml::Element* page) {
+        Rml::ElementList all;
+        page->QuerySelectorAll(all, ".cardAir.gone, .cardAir.gone div");
+        for (Rml::Element* const one : all)
+            if (one->IsVisible(true) && one->GetComputedValues().opacity() > 0.05f && one->GetBox().GetSize(Rml::BoxArea::Border).x > 0.0f
+                && (one->GetComputedValues().background_color().alpha > 0 || one->GetComputedValues().border_top_width() > 0.0f))
+                found.push_back(nameOf(one) + " in " + nameOf(one->GetParentNode()));
+    });
+    return found;
+}
+
+bool shown(const std::string& path)
+{
+    bool found = false;
+    everyPage([&](Rml::Element* page) {
+        Rml::ElementList all;
+        page->QuerySelectorAll(all, path);
+        for (Rml::Element* const one : all)
+        {
+            const Rml::Vector2f from = drawnAt(one, Rml::BoxArea::Border), size = one->GetBox().GetSize(Rml::BoxArea::Border);
+            const float x = from.x + size.x / 2.0f, y = from.y + size.y / 2.0f;
+            const Area in = areaOf(one);
+            found = found || (one->IsVisible(true) && size.x > 0.0f && size.y > 0.0f && x > in.x0 && x < in.x1 && y > in.y0 && y < in.y1);
         }
     });
     return found;

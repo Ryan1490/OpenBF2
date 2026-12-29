@@ -56,6 +56,7 @@ void item(int slot, const std::string& name);
 void fit(int slot, const std::string& accessory);       // on the weapon of that place, or off it
 void at(int group);
 void squad(int id);                             // to join it; 0: to make one; -1: to leave his
+void squadNamed(const std::string& name);       // to make one that he has named; empty: with the next name of the game
 void lock(bool locks);                          // the squad that he leads
 void command(bool takes);                       // to apply for commander, or to resign
 void answer(bool yes);                          // SpawnScreen::question

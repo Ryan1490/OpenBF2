@@ -82,6 +82,7 @@ struct ShownPerson                          // on the page of his squad: where t
     Rml::String colour = "#ffffff", aside = "0dp";          // aside: of a Duty, beside those that hang there as well
     int         kind = 0;                   // CardPerson::Kind
     bool        picked = false, lit = false, chief = false;
+    bool        role = false, pale = false; // of what he looks for (Card::roles); not of that, while he looks for something
     bool        beyond = false;             // near the right edge of the map: what is written there goes to the left
     bool        turns = false;
     int         tone = 0;
@@ -132,6 +133,14 @@ struct ShownLine                            // of the grid
 // What is written below a jammed place, with the time that is left; nothing below a hole, which says it in its middle.
 std::string jamCalled(const std::function<std::string(const std::string&)>& text, const CardRing& ring);
 
+struct CardRole                             // a class, or a kind of vehicle: whoever looks for it has it stand out on the map, and the rest of his side go pale
+{
+    std::string id, name, icon;             // id: CardPerson::role
+    int         count = 0;
+    bool        ride = false;
+};
+struct ShownRole { Rml::String icon = "none", count; bool on = false; };
+
 class Card
 {
 public:
@@ -162,6 +171,9 @@ public:
     void placing(bool on);                  // a press is meant for a place, and not for what is drawn there
     void jammed(bool on);                   // docs/command-assets.md: snow over it
     void loaded();                          // a page with it has just been loaded: what the enemy hides is hidden from its first picture on, and does not come slowly
+    void endsAbove(const char* part);       // on the whole screen the list of vehicles ends above that part of the page, as high as it is now
+    void roles(const std::vector<CardRole>& all);           // to look for, above the list of what the map shows; empty: there is nothing of that kind, and nobody is looked for
+    bool seeks(const CardPerson& person) const;     // he looks for his class, for that kind of vehicle, or for the class of somebody who sits in it
     void aims(double metres, bool cone = false);    // a circle goes with the pointer: so wide is what he is about to use. 0: none
     void aimFrom(bool fixed, double x = 0.0, double z = 0.0);
     int  aimHeading() const { return m_aimHeading; }
@@ -179,6 +191,8 @@ public:
     static std::string squadColour(int squad, int own);        // the same one in a list and on the map; own: the squad of the player, 0: he is in none
     void showAt(double x, double z);        // a place in the middle, closer than now
     void turnsTo(double x, double z);       // it is in the picture afterwards, as near as the map is
+    // SpawnPlace::group: so near that `metres` of the ground are seen around it, or as near as the map is already; a vehicle is followed until the map is pulled. 0: all of it again
+    void comesTo(int group, double x, double z, double metres);
     void goesWith(const std::string& key);  // CardPerson::key: likewise, and along with that one until the map is pulled; empty: with nobody
     void rests();                           // another page has it from now on: all of it, at once
     void ways(const std::vector<CardWay>& ways, const std::vector<CardMark>& marks);
@@ -307,6 +321,7 @@ private:
     };
     Strip                          m_strips[3];         // of nobody, and of side 1 and side 2
     bool                           m_full = false;
+    float                          m_endsAbove = -1.0f;     // endsAbove: that height, 0: not on the whole screen, -1: the page has just been loaded
 
     std::vector<ShownPlace>       m_places;
     std::vector<ShownPerson>      m_people;               // the first m_most of m_everyone
@@ -421,6 +436,11 @@ private:
     std::vector<ShownVehicle> m_pickedVehicles[2];
     Rml::String m_times = "1";                      // how much closer
     std::vector<ShownChoice>  m_choices, m_levels;
+    std::vector<CardRole>     m_roles;              // classes first, then vehicles
+    std::vector<ShownRole>    m_classes, m_rides;
+    std::set<std::string>     m_only;               // CardRole::id of those that he looks for
+    Rml::String               m_onlyTold;
+    void tellRoles();
     std::vector<ShownFact>    m_pickedMore;
     Rml::String               m_note;
     bool                      m_chief = false, m_close = false;     // close: a metre is large enough for a soldier and what stands beside him

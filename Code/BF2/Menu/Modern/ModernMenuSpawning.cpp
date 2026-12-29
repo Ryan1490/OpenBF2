@@ -128,6 +128,7 @@ struct State
     std::deque<Fell> feed;                      // who has killed whom, and what has been said by radio
     Heard question = { std::string(), 0, 0.0 }; // the first line of what it asks him
     std::vector<modernmenu::CardPerson> people; // of his side on the map, as they were a moment ago
+    std::map<int, std::string> roles;           // and of what class each is
     double peopleAt = 0.0;                      // when they are looked at again
     std::vector<modernmenu::CardReady> ready;   // what waits at the flags of his side, as it was a moment ago
     double readyAt = 0.0;
@@ -848,6 +849,7 @@ void fillEmpty(const Help& help)
         one.turns = true;
         one.name = modernmenu::vehicleName(hud->getHudSid(), help.text);
         one.icon = pictureOf(help, hud->getMiniMapIcon());
+        one.role = hud->getVehicleType() >= 0 && hud->getVehicleType() < 7 ? "ride" + std::to_string(hud->getVehicleType()) : std::string();
         if (armor && armor->getMaxHitPoints() > 0.0f)
             one.health = armor->getHitPoints() / armor->getMaxHitPoints();
         one.facts.push_back(std::make_pair(std::string("who.empty"), std::string()));
@@ -891,10 +893,12 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
     if (now < s.peopleAt && s.peopleAt - now < 1.0)
     {
         screen.people = s.people;
+        screen.roles = s.roles;
         return;
     }
     s.peopleAt = now + 0.15;                    // a little less than between two looks of a page: each of them finds something new
     s.people.clear();
+    s.roles.clear();
     ISquadManager* const squads = static_cast<ISquadManager*>(squadManager);
     std::map<world::IObject*, std::size_t> rides;
     for (world::IPlayer* const one : world::playerManager->getPlayers())
@@ -903,6 +907,8 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
         if (!body)
             continue;
         const modernmenu::SquadMan man = squading::man(*one, help);
+        if (!one->getIsManDown())
+            s.roles[man.player] = man.icon;
         world::IObject* const seat = one->getVehicle();
         world::IObject* const vehicle = seat && seat != body ? world::getRootParent(seat) : 0;
         if (vehicle && vehicle != body)
@@ -912,6 +918,7 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
             {
                 modernmenu::CardPerson& ride = s.people[known->second];
                 ride.facts[0].second += ", " + man.name;
+                ride.aboard.push_back(man.icon);
                 const bool own = one->getSquadId() && one->getSquadId() == player->getSquadId();
                 if (own || (one->getIsSquadLeader() && !ride.leader))       // his own squad goes before the others, and a leader before his men
                 {
@@ -933,7 +940,9 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
             if (ride.squad && ride.squad == player->getSquadId())
                 ride.colour = contents().word("map.own");
             ride.icon = hud ? pictureOf(help, hud->getMiniMapIcon()) : std::string();
+            ride.role = hud && hud->getVehicleType() >= 0 && hud->getVehicleType() < 7 ? "ride" + std::to_string(hud->getVehicleType()) : std::string();
             ride.facts.push_back(std::make_pair(std::string("who.aboard"), man.name));
+            ride.aboard.push_back(man.icon);
             if (world::IArmorGLComp* const armor = static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(vehicle)))
                 if (armor->getMaxHitPoints() > 0.0f)
                     ride.health = armor->getHitPoints() / armor->getMaxHitPoints();
@@ -957,6 +966,7 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
             soldier.facts.push_back(std::make_pair(std::string("who.commander"), std::string()));
         }
         soldier.state = man.kind;
+        soldier.role = man.icon;
         soldier.health = man.health;
         soldier.facts.push_back(std::make_pair(std::string("who.squad"), info ? std::to_string(squad) + "  " + info->getSquadName() : std::string("-")));
         if (man.leader)
@@ -968,6 +978,7 @@ void fillPeople(modernmenu::SpawnScreen& screen, const Help& help)
     fillEmpty(help);
     fillLandmarks(help);
     screen.people = s.people;
+    screen.roles = s.roles;
 }
 
 // What waits at the flags of his side. Only where the server runs on this computer: one far away does not tell.
@@ -1527,6 +1538,14 @@ modernmenu::SpawnScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
         line.from = s.heard[i].from;
         now.lines.push_back(line);
     }
+    for (std::size_t i = s.heard.size(); i-- > 0 && now.written.size() < lines;)
+        if (s.heard[i].from != modernmenu::SpawnLine::Match && clock - s.heard[i].at <= contents().number("chat.seconds"))
+        {
+            modernmenu::SpawnLine line;
+            line.text = s.heard[i].text;
+            line.from = s.heard[i].from;
+            now.written.insert(now.written.begin(), line);
+        }
     if (hudManager && hudManager->getQuestionManager() && hudManager->getQuestionManager()->selectQuestion())
         now.question = s.question.text;
     if (world::playerManager)
@@ -1822,6 +1841,20 @@ void squad(int id)
         hudManager->getSquad()->joinSquad(id);
     else if (squadManager && self()->getSquadId() && self()->getSquadId() != id)        // the HUD wants him to leave his own first; the server does that for him
         static_cast<ISquadManager*>(squadManager)->addToSquad(self()->getTeam(), id, self()->getId());
+}
+
+// The original lets him type ten letters. Every client of the side writes them with the letters of its own HUD, so only those that all of them have are sent.
+void squadNamed(const std::string& name)
+{
+    if (!hudManager || !self() || self()->getIsCommander())
+        return;
+    std::string plain;
+    for (const char one : name)
+        if (one >= ' ' && one < 0x7F && one != '"' && plain.size() < 10 && (one != ' ' || !plain.empty()))
+            plain += one;
+    while (!plain.empty() && plain.back() == ' ')
+        plain.pop_back();
+    hudManager->createSquad(plain);
 }
 
 void lock(bool locks)
