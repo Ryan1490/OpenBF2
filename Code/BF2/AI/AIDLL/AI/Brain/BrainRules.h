@@ -480,6 +480,9 @@ struct Turn
 // `down` metres to the ground, so many metres ahead: steeper than some stairs (38 degrees), and he would slide or fall.
 inline bool isDrop(float metres, float down) { return down > 0.85f * metres + 0.25f; }
 
+// A sheer drop: nobody goes there on foot, whatever he follows. No stairs are that steep.
+inline bool isCliff(float metres, float down) { return down > 1.6f * metres + 1.0f; }
+
 // A number in 0..1 that stays the same for the same arguments: chances one can replay.
 inline float chance(unsigned int a, unsigned int b, unsigned int c)
 {
@@ -558,7 +561,7 @@ struct Swings
 
 // ---- tactical points
 
-enum Purpose { PurposeRefuge, PurposeBound, PurposeHold, PurposeFire, PurposeFlank };
+enum Purpose { PurposeRefuge, PurposeBound, PurposeHold, PurposeFire, PurposeFlank, PurposeAmbush };
 
 struct Spot
 {
@@ -576,7 +579,8 @@ struct Spot
     float exposedWay = 0.0f;                // 0..1 of the way in the threats' sight
     float height = 0.0f;                    // metres above the threat
     float suits = 1.0f;                     // 0..1: whether his weapon is good from there, rangeSuits
-    float aside = 1.0f;                     // PurposeFlank: 0 = from where he comes, 1 = a right angle to it, or more
+    float aside = 1.0f;                     // PurposeFlank: 0 = from where he comes, 1 = a right angle to it, or more; PurposeAmbush: roundGun
+    float gun = 0.0f, reach = 0.0f;         // PurposeAmbush: metres to the tank, and how far his launcher goes
 };
 
 // Hidden from each of the threats, crouched 1, lying 0.5, not at all 0, the most pressing first: the second counts for
@@ -592,9 +596,43 @@ inline float coverFrom(const float* hides, int count)
     return all > 0.0f ? sum / all : 1.0f;
 }
 
+// Which side of a tank a place lies on, `x`, `z` from the tank to it, `gunX`, `gunZ` where its gun points: 0 before it, 0.7 beside it, 1 behind.
+inline float roundGun(float gunX, float gunZ, float x, float z)
+{
+    const float length = std::sqrt((gunX * gunX + gunZ * gunZ) * (x * x + z * z));
+    const float along = length > 0.01f ? (gunX * x + gunZ * z) / length : 1.0f;
+    return along > 0.0f ? 0.7f * (1.0f - along) : 0.7f - 0.3f * along;
+}
+
 // How good a place is for a purpose, 0..1; 0 = useless.
 // Whether a tank that has a clear line to him makes him run for cover. `aims`: its gun is on him; `onWay`: he is running somewhere.
 inline bool mindsTank(bool aims, float away, bool onWay) { return aims || away < 45.0f || !onWay; }
+// He has a launcher for it. Whether he shoots now, whatever else he is about: `aims`, its gun is on him; `low`, something hides him to the chest.
+inline bool strikesNow(bool aims, float away, bool low) { return !aims || low || away > 45.0f; }
+// How many of a side of `men` come back with a launcher when it knows of so many tanks: `each` for one, a quarter of them at most.
+inline int huntersWanted(int tanks, int men, float each)
+{
+    const int most = men < 4 ? 1 : men / 4, wanted = static_cast<int>(tanks * each + 0.5f);
+    return each <= 0.0f || tanks <= 0 ? 0 : wanted < most ? wanted : most;
+}
+
+// Whether he goes for a vehicle with a charge. `runs`: he is on his way; `aims`: its gun is on him; `most`: metres from which he sets out.
+inline bool plantsNow(bool runs, bool aims, float away, float pressure, float most)
+{
+    if (!runs)
+        return (!aims || away < 14.0f) && away < most && pressure < 0.6f;
+    return (!aims || away < 28.0f) && away < 1.6f * most && pressure < 0.9f;    // half way there is no time to think again
+}
+// Whether somebody or something keeps him from laying a mine. `lays`: he has it in his hand; metres to an enemy he sees, < 0 without one, and to
+// the nearest his squad knows of.
+inline bool keptFrom(bool lays, float sees, float knows, float pressure)
+{
+    const float near = lays ? 18.0f : 45.0f;
+    return (sees >= 0.0f && sees < near) || knows < (lays ? 18.0f : 32.0f) || pressure > (lays ? 0.55f : 0.35f);
+}
+// Seconds behind his cover before he comes out for a shot at it.
+inline double outForTank(bool aims, float courage) { return (aims ? 1.8 : 0.6) + 1.4 * (1.0 - courage); }
+
 // Whether he goes on to the cover he is on his way to, `left` metres off, instead of turning back to a nearer one.
 inline bool runsOn(float left, float pressure) { return left < (pressure < 0.2f ? 34.0f : 22.0f); }
 
@@ -640,6 +678,13 @@ inline float spotScore(const Spot& spot, Purpose purpose)
         const float near = 0.25f + 0.75f * curve(way, 90.0f, 15.0f);
         const float reach = spot.threat < 14.0f ? curve(spot.threat, 5.0f, 10.0f) : 1.0f - 0.6f * curve(spot.threat, 14.0f, 34.0f);
         const float s[] = {0.55f + 0.45f * hides, near, reach, spacing, covered};
+        return together(s) * (0.4f + 0.6f * clamp01(spot.aside));
+    }
+    if (purpose == PurposeAmbush)
+    {
+        if (!spot.view || spot.gun < 12.0f || spot.gun > spot.reach * 0.92f)
+            return 0.0f;
+        const float s[] = {0.4f + 0.6f * hides, 0.25f + 0.75f * curve(way, 75.0f, 10.0f), covered, spacing, 1.0f - 0.35f * curve(spot.gun, 0.5f * spot.reach, spot.reach)};
         return together(s) * (0.4f + 0.6f * clamp01(spot.aside));
     }
     // To hold or to shoot from: it must see, and the closer the better.

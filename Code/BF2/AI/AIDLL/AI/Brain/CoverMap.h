@@ -32,6 +32,8 @@ struct CoverQuery
     Vec3 watch = {0.0f, 0.0f, 0.0f};        // without a threat: where one might come from
     const std::vector<Contact>* threats = 0;
     float best = 0.0f;                      // metres from which his weapon is at its best, 0 = any
+    Vec2 gun = {0.0f, 0.0f};                // PurposeAmbush: where the gun of the tank, the first threat, points
+    float reach = 0.0f;                     // and how far his launcher goes
 };
 
 struct Place

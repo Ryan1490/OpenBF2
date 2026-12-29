@@ -12,7 +12,6 @@
 #include "../../AIDLL/AI/Main/AISettingsInterfaces.h"   // IAISettings
 #include "../../AIDLL/AI/Main/CommonSingletonServer.h"
 
-#include "../../../Core/Debug.h"
 #include "../../../Core/Ids.h"
 #include "../../../Game/Objects/IObject.h"
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
@@ -30,8 +29,7 @@ IAISettings* settings()
     return static_cast<IAISettings*>(CommonSingletonServer::m_iaiSettings);
 }
 
-// Maps control-object ids 0..7 to position-select inputs 1..8. Other ids emit the
-// original fatal diagnostic, with PINone following if diagnostics are disabled.
+// Maps control-object ids 0..7 to position-select inputs 1..8.
 io::PlayerInputMap pcoIdToPositionSelect(int pcoId)
 {
     switch (pcoId)
@@ -45,9 +43,9 @@ io::PlayerInputMap pcoIdToPositionSelect(int pcoId)
     case 6: return io::PIPositionSelect7;
     case 7: return io::PIPositionSelect8;
     default:
-        Debug(DebugTypeError, "AI/AIInterface/BFKnowledge/AITemplateUnit.cpp", 66, "")
-            << "No valid PcoId found at position:" << pcoId;
-        return io::PINone;
+        // [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, ninth seat): a fatal error in 1.50. The first seat, as the server of
+        // Project Reality has it. From emilekm/OpenBF2 e8252e047.
+        return io::PIPositionSelect1;
     }
 }
 } // anonymous namespace

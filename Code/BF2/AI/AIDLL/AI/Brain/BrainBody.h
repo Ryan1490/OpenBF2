@@ -37,6 +37,7 @@ private:
 };
 
 WalkAsTold* walkAsTold(Bot* bot, int patternId);
+bool overTheEdge(Bot* bot, const Vec2& way);         // one step more that way and he falls, and it is not what his way asks for
 const char* feetSay(Bot* bot);              // for the statistics: by what his feet went lately
 // Puts the gun back in his hands after a medikit, a grenade or a charge. Never ends.
 BAPStatement* keepGun(int patternId);

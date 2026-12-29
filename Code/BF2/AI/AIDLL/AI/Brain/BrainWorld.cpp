@@ -368,6 +368,33 @@ void contactsOf(Bot* bot, const Vec3& place, std::vector<Contact>& out, double a
         out.resize(most);
 }
 
+float reachOfAnswer(Information* own, int strengthType)
+{
+    IPIArmament* const armament = own->getArmament();
+    float best = 0.0f, reach = 0.0f;
+    for (std::size_t i = 0; armament && i < armament->getWeapons().size(); ++i)
+    {
+        WeaponInfo* const weapon = WeaponInfoManager::m_instance->getInformation(armament->getWeapon(static_cast<int>(i)));
+        if (!weapon || weapon->getWeaponType() != 0 || weapon->getIsThrown() || weapon->getAmmo() == 0 || !(weapon->getStrength(strengthType) > best))
+            continue;
+        best = static_cast<float>(weapon->getStrength(strengthType));
+        reach = weapon->getMaxRange();
+    }
+    return reach;
+}
+
+bool gunPoints(Information* vehicle, Vec2& way)
+{
+    IPIArmament* const armament = isGone(vehicle) ? 0 : vehicle->getArmament();
+    WeaponInfo* const gun = !armament || armament->getWeapons().empty() ? 0 : WeaponInfoManager::m_instance->getInformation(armament->getWeapon(0));
+    if (!gun)
+        return false;
+    const Mat4& points = gun->getAbsoluteTransformation();
+    way.x = points.m[8];
+    way.y = points.m[10];
+    return way.x * way.x + way.y * way.y > 0.01f;
+}
+
 bool aimsAt(Information* vehicle, const Vec3& at, float degrees)
 {
     if (isGone(vehicle))

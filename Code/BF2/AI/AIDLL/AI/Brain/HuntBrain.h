@@ -19,6 +19,7 @@ struct Hunt
     double longest = 30.0;                  // seconds he gives himself; more up a ladder
     double idle = 0.0;                      // nobody in sight since then
     double asked = 0.0, rests = 0.0;        // not again before
+    bool tank = false;                      // docs/bot-brain.md, "Armour": with a launcher, to where he gets it from the side
     bool looks = false;                     // for one nobody has seen: he only looks into a place
     double atFlag = -1.0, lookNot = 0.0;    // at the flag since then; not looking again before
 };
@@ -30,6 +31,8 @@ bool goesHunting(BotMain* bot, const CoverQuery& query, const Vec3& flag, float 
 // The flag does not turn although he is at it, and nobody is in sight: somebody is there. Whether he looks for him, and where: where none of
 // them sees from where they are and none has been lately, on roofs and upper floors first.
 bool goesLooking(BotMain* bot, Information* own, const Vec3& pole, float radius, float pressure, Hunt& hunt, Place& place);
+// Whether he goes for this tank with his launcher, which reaches so many metres, and to where: in reach, beside or behind it, three at most of a side.
+bool goesAfterTank(BotMain* bot, const CoverQuery& query, const Contact& tank, float reach, float pressure, Hunt& hunt, Place& place);
 // Why it is over; 0: it is not.
 const char* huntEnds(BotMain* bot, Hunt& hunt, bool arrived, bool sees, bool called);
 void stopHunt(BotMain* bot, Hunt& hunt, const char* why);
@@ -42,7 +45,7 @@ bool grenadeAt(BotMain* bot, float least, float most, float blast, Vec3& at);
 // Men in the open that one shell reaches at once: at least `few` of them, from `least` to `most` metres away. For a launcher.
 bool groupAt(BotMain* bot, float least, float most, float blast, int few, Vec3& at);
 
-struct HuntStats { int sent = 0, met = 0, empty = 0, broken = 0, looked = 0, found = 0; };
+struct HuntStats { int sent = 0, met = 0, empty = 0, broken = 0, looked = 0, found = 0, tanks = 0; };
 HuntStats& huntStats(int side);
 void forgetHunts();                         // a new map
 
