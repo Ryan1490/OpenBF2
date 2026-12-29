@@ -375,6 +375,10 @@ void RendererD3D9::RenderToClipMask(Rml::ClipMaskOperation operation, Rml::Compi
 {
     if (!m_masks)
         return;
+    // The same mask serves for everything that comes after it, also for what lies outside of the region of the one that it is made for.
+    DWORD region = FALSE;
+    m_device->GetRenderState(D3DRS_SCISSORTESTENABLE, &region);
+    m_device->SetRenderState(D3DRS_SCISSORTESTENABLE, FALSE);
     const bool within = operation == Rml::ClipMaskOperation::Intersect;
     if (!within)
         m_device->Clear(0, nullptr, D3DCLEAR_STENCIL, 0, 1.0f, 0);
@@ -391,6 +395,7 @@ void RendererD3D9::RenderToClipMask(Rml::ClipMaskOperation operation, Rml::Compi
     m_device->SetRenderState(D3DRS_COLORWRITEENABLE, 0x0F);
     m_device->SetRenderState(D3DRS_STENCILPASS, D3DSTENCILOP_KEEP);
     m_device->SetRenderState(D3DRS_STENCILFUNC, D3DCMP_EQUAL);
+    m_device->SetRenderState(D3DRS_SCISSORTESTENABLE, region);
     m_mask = within ? m_mask + 1 : operation == Rml::ClipMaskOperation::SetInverse ? 0 : 1;
     m_device->SetRenderState(D3DRS_STENCILREF, m_mask);
 }

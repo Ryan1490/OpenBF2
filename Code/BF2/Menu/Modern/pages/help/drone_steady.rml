@@ -1,0 +1,16 @@
+<div class="hScene hDroneSteady">
+	<div class="hAt under a1"><div class="hRing drone full" style="left: -122dp; top: -122dp; width: 244dp; height: 244dp;"></div></div>
+	<div class="hAt over a2"><div class="hDot"></div></div>
+	<div class="hAt over a3"><div class="hDot"></div></div>
+	<div class="hAt over a4"><div class="hDot"></div></div>
+	<div class="hAt over a5"><div class="hDot"></div></div>
+	<div class="hAt over a6"><div class="hDot"></div></div>
+	<div class="hAt under a7"><div class="hHidden"></div></div>
+	<div class="hAt under a8"><div class="hHidden"></div></div>
+	<div class="hAt under a9"><div class="hHidden"></div></div>
+	<div class="hAt under a10"><div class="hHidden"></div></div>
+	<div class="hAt over a11"><div class="hThing white small"><div class="hIcon drone"></div></div></div>
+	<div class="hAt hMan own a13"><div class="hNose a12"></div><div class="hBody"></div></div>
+	<div class="hAt hMan own a15"><div class="hNose a14"></div><div class="hBody"></div></div>
+	<div class="hAt hMan own a17"><div class="hNose a16"></div><div class="hBody"></div></div>
+</div>

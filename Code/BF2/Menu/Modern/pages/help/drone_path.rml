@@ -1,0 +1,25 @@
+<div class="hScene hDronePath">
+	<way class="hWay" wide="2.4" tail="1.8" head="0" ends="0" fade="0.7" halo="4" ticks="58" straight="1" path="0.2955 0.2895 0.5556 0.2263 0.8156 0.3421 0.7565 0.7632 0.4728 0.7895 0.2955 0.2895"></way>
+	<div class="hAt over" style="transform: translate(250dp, 110dp);"><div class="hTag" style="left: -11dp; top: -11dp; width: 20dp; height: 20dp; border-radius: 11dp; font-size: 13dp; line-height: 19dp; font-weight: bold; text-align: center;">1</div></div>
+	<div class="hAt over" style="transform: translate(470dp, 86dp);"><div class="hTag" style="left: -11dp; top: -11dp; width: 20dp; height: 20dp; border-radius: 11dp; font-size: 13dp; line-height: 19dp; font-weight: bold; text-align: center;">2</div></div>
+	<div class="hAt over" style="transform: translate(690dp, 130dp);"><div class="hTag" style="left: -11dp; top: -11dp; width: 20dp; height: 20dp; border-radius: 11dp; font-size: 13dp; line-height: 19dp; font-weight: bold; text-align: center;">3</div></div>
+	<div class="hAt over" style="transform: translate(640dp, 290dp);"><div class="hTag" style="left: -11dp; top: -11dp; width: 20dp; height: 20dp; border-radius: 11dp; font-size: 13dp; line-height: 19dp; font-weight: bold; text-align: center;">4</div></div>
+	<div class="hAt over" style="transform: translate(400dp, 300dp);"><div class="hTag" style="left: -11dp; top: -11dp; width: 20dp; height: 20dp; border-radius: 11dp; font-size: 13dp; line-height: 19dp; font-weight: bold; text-align: center;">5</div></div>
+	<div class="hAt  a1"><div class="hRing drone" style="left: -66dp; top: -66dp; width: 132dp; height: 132dp;"></div><div class="hThing white small"><div class="hIcon drone"></div></div></div>
+	<div class="hAt under a2"><div class="hHidden"></div></div>
+	<div class="hAt over a3"><div class="hDot"></div></div>
+	<div class="hAt under a4"><div class="hHidden"></div></div>
+	<div class="hAt over a5"><div class="hDot"></div></div>
+	<div class="hAt under a6"><div class="hHidden"></div></div>
+	<div class="hAt over a7"><div class="hDot"></div></div>
+	<div class="hAt under a8"><div class="hHidden"></div></div>
+	<div class="hAt over a9"><div class="hDot"></div></div>
+	<div class="hAt under a10"><div class="hHidden"></div></div>
+	<div class="hAt over a11"><div class="hDot"></div></div>
+	<div class="hAt under a12"><div class="hHidden"></div></div>
+	<div class="hAt over a13"><div class="hDot"></div></div>
+	<div class="hAt under a14"><div class="hHidden"></div></div>
+	<div class="hAt over a15"><div class="hDot"></div></div>
+	<div class="hAt under a16"><div class="hHidden"></div></div>
+	<div class="hAt under a17"><div class="hHidden"></div></div>
+</div>

@@ -43,6 +43,9 @@ public:
     std::string summary(const CommandAsset& asset, const std::vector<int>& stand, const std::vector<ShownDial>& dials) const;
     std::string wished(const CommandAsset& asset, const std::vector<int>& stand) const;         // both, of what somebody else has set; empty: nothing
 
+    // Every one that he can turn, with all that it can be: "Radius", "30 - 100 m". Of the help.
+    std::vector<std::pair<std::string, std::string>> ranges(const CommandAsset& asset) const;
+
     std::string search(const CommandAsset& asset, const std::vector<int>& stand) const;         // how it looks: all around, one way, ...
     bool        cone(const CommandAsset& asset, const std::vector<int>& stand) const { return search(asset, stand) == "cone"; }
     double      wide(const CommandAsset& asset, const std::vector<int>& stand) const;           // metres about the place

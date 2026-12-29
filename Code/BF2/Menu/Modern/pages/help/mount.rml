@@ -1,0 +1,15 @@
+<div class="hScene hMount">
+	<div class="hFlag a1"><div class="hIcon hold"></div></div>
+	<div class="hAt  a2"><div class="hThing squad"><div class="hIcon vehicle"></div></div><div class="hSeat" style="left: -20dp; top: -36dp;"></div></div>
+	<div class="hAt hMan squad a4"><div class="hNose a3"></div><div class="hBody">1</div></div>
+	<div class="hAt over a5"><div class="hSeat"></div></div>
+	<div class="hAt hMan squad a7"><div class="hNose a6"></div><div class="hBody">2</div></div>
+	<div class="hAt over a8"><div class="hSeat"></div></div>
+	<div class="hAt hMan squad a10"><div class="hNose a9"></div><div class="hBody">3</div></div>
+	<div class="hAt over a11"><div class="hSeat"></div></div>
+	<div class="hAt over a12"><div class="hTag squad" style="left: -42dp; top: -47dp; width: 20dp; height: 20dp;"><div class="hIcon star" style="left: 2dp; top: 2dp; width: 14dp; height: 14dp;"></div></div></div>
+	<div class="hAt top a13"><div class="hKey"><div class="hIcon mount"></div><div>[[]]</div></div></div>
+	<div class="hAt top a14"><div class="hKeyLit"></div></div>
+	<div class="hAt top a15"><div class="hHand"></div></div>
+	<div class="hAt over a16"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+</div>

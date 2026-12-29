@@ -1,0 +1,34 @@
+/* How help/drone_sweep.rml moves: .a1, .a2 ... in the order in which it has them. docs/pages.md, "Help". */
+.hDroneSweep .a1 { transform: translate(520dp, 190dp); }
+@keyframes hDroneSweepA2 { 0% { transform: translate(520dp, 190dp) rotate(0deg); } 100% { transform: translate(520dp, 190dp) rotate(360deg); } }
+.hDroneSweep .a2 { transform: translate(520dp, 190dp) rotate(60deg); animation: 4s linear infinite hDroneSweepA2; }
+.hDroneSweep .a3 { transform: translate(452dp, 140dp); }
+@keyframes hDroneSweepA4 { 0% { transform: translate(452dp, 140dp); opacity: 0; } 84.59% { transform: translate(452dp, 140dp); opacity: 0; } 86.09% { transform: translate(452dp, 140dp); opacity: 1; } 98.75% { transform: translate(452dp, 140dp); opacity: 1; } 99.5% { transform: translate(452dp, 140dp); opacity: 0; } 100% { transform: translate(452dp, 140dp); opacity: 0; } }
+.hDroneSweep .a4 { transform: translate(452dp, 140dp); opacity: 1; animation: 4s linear infinite hDroneSweepA4; }
+.hDroneSweep .a5 { transform: translate(596dp, 158dp); }
+@keyframes hDroneSweepA6 { 0% { transform: translate(596dp, 158dp); opacity: 0; } 18.16% { transform: translate(596dp, 158dp); opacity: 0; } 19.66% { transform: translate(596dp, 158dp); opacity: 1; } 46.16% { transform: translate(596dp, 158dp); opacity: 1; } 73.66% { transform: translate(596dp, 158dp); opacity: 0; } 100% { transform: translate(596dp, 158dp); opacity: 0; } }
+.hDroneSweep .a6 { transform: translate(596dp, 158dp); opacity: 1; animation: 4s linear infinite hDroneSweepA6; }
+.hDroneSweep .a7 { transform: translate(560dp, 262dp); }
+@keyframes hDroneSweepA8 { 0% { transform: translate(560dp, 262dp); opacity: 0; } 41.43% { transform: translate(560dp, 262dp); opacity: 0; } 42.93% { transform: translate(560dp, 262dp); opacity: 1; } 69.43% { transform: translate(560dp, 262dp); opacity: 1; } 96.93% { transform: translate(560dp, 262dp); opacity: 0; } 100% { transform: translate(560dp, 262dp); opacity: 0; } }
+.hDroneSweep .a8 { transform: translate(560dp, 262dp); opacity: 1; animation: 4s linear infinite hDroneSweepA8; }
+.hDroneSweep .a9 { transform: translate(486dp, 246dp); }
+@keyframes hDroneSweepA10 { 0% { transform: translate(486dp, 246dp); opacity: 0; } 58.18% { transform: translate(486dp, 246dp); opacity: 0; } 59.68% { transform: translate(486dp, 246dp); opacity: 1; } 86.18% { transform: translate(486dp, 246dp); opacity: 1; } 99.5% { transform: translate(486dp, 246dp); opacity: 0; } 100% { transform: translate(486dp, 246dp); opacity: 0; } }
+.hDroneSweep .a10 { transform: translate(486dp, 246dp); opacity: 1; animation: 4s linear infinite hDroneSweepA10; }
+.hDroneSweep .a11 { transform: translate(548dp, 108dp); }
+@keyframes hDroneSweepA12 { 0% { transform: translate(548dp, 108dp); opacity: 0; } 4.74% { transform: translate(548dp, 108dp); opacity: 0; } 6.24% { transform: translate(548dp, 108dp); opacity: 1; } 32.74% { transform: translate(548dp, 108dp); opacity: 1; } 60.24% { transform: translate(548dp, 108dp); opacity: 0; } 100% { transform: translate(548dp, 108dp); opacity: 0; } }
+.hDroneSweep .a12 { transform: translate(548dp, 108dp); opacity: 1; animation: 4s linear infinite hDroneSweepA12; }
+.hDroneSweep .a13 { transform: translate(300dp, 96dp); }
+.hDroneSweep .a14 { transform: translate(300dp, 96dp); opacity: 0; }
+.hDroneSweep .a15 { transform: translate(716dp, 300dp); }
+.hDroneSweep .a16 { transform: translate(716dp, 300dp); opacity: 0; }
+.hDroneSweep .a17 { transform: translate(690dp, 96dp); }
+.hDroneSweep .a18 { transform: translate(690dp, 96dp); opacity: 0; }
+.hDroneSweep .a19 { transform: translate(392dp, 326dp); }
+.hDroneSweep .a20 { transform: translate(392dp, 326dp); opacity: 0; }
+.hDroneSweep .a21 { transform: translate(520dp, 190dp); }
+.hDroneSweep .a22 { transform: rotate(70deg); }
+.hDroneSweep .a23 { transform: translate(216dp, 268dp); }
+.hDroneSweep .a24 { transform: rotate(70deg); }
+.hDroneSweep .a25 { transform: translate(250dp, 300dp); }
+.hDroneSweep .a26 { transform: rotate(70deg); }
+.hDroneSweep .a27 { transform: translate(190dp, 306dp); }

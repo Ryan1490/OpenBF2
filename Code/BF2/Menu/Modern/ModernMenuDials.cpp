@@ -138,6 +138,43 @@ double AssetDials::wide(const CommandAsset& asset, const std::vector<int>& stand
     return cone(asset, stand) ? metres * kConeReach : metres;
 }
 
+namespace {
+
+// "2,5 s", "90 m": a number of a dial as it is written beside it.
+Rml::String written(const CommandDial& set, double number, const AssetDials::Text& words)
+{
+    char text[24];
+    std::snprintf(text, sizeof(text), set.step < 1.0 || std::fabs(number - std::floor(number + 0.5)) > 0.04 ? "%.1f" : "%.0f", number);
+    Rml::String told = text;
+    const std::size_t point = told.find('.');
+    if (point != Rml::String::npos)
+        told.replace(point, 1, words("squad.comma"));
+    return told + (set.name == "radius" || set.name == "height" ? " m" : set.name == "duration" || set.name == "rhythm" ? " s" : set.name == "pace" ? " %" : "");
+}
+
+} // anonymous namespace
+
+std::vector<std::pair<std::string, std::string>> AssetDials::ranges(const CommandAsset& asset) const
+{
+    std::vector<ShownDial> dials;
+    std::string cost;
+    show(asset, of(asset), dials, cost);
+    std::vector<std::pair<std::string, std::string>> all;
+    for (std::size_t i = 0; i < dials.size() && i < asset.dials.size(); ++i)
+    {
+        if (dials[i].quiet)
+            continue;
+        const CommandDial& set = asset.dials[i];
+        std::string told;
+        if (set.goes())
+            told = written(set, set.numberAt(0), m_text) + " \xE2\x80\x93 " + written(set, set.numberAt(set.places() - 1), m_text);
+        for (const ShownNotch& notch : dials[i].notches)
+            told = notch.quiet ? told : joined(told, notch.name);
+        all.push_back(std::make_pair(std::string(dials[i].name), told));
+    }
+    return all;
+}
+
 void AssetDials::show(const CommandAsset& asset, const std::vector<int>& stand, std::vector<ShownDial>& dials, std::string& cost) const
 {
     double seconds = asset.wait, least = asset.lasts > 0.0 ? asset.lasts + 15.0 : 5.0, before = 0.0;
@@ -153,13 +190,7 @@ void AssetDials::show(const CommandAsset& asset, const std::vector<int>& stand, 
         if (dial.goes)
         {
             const double number = set.numberAt(stand[i]) * (set.name == "radius" && cone(asset, stand) ? kConeReach : 1.0);
-            char text[24];
-            std::snprintf(text, sizeof(text), set.step < 1.0 || std::fabs(number - std::floor(number + 0.5)) > 0.04 ? "%.1f" : "%.0f", number);
-            dial.value = text;
-            const std::size_t point = dial.value.find('.');
-            if (point != Rml::String::npos)
-                dial.value.replace(point, 1, m_text("squad.comma"));
-            dial.value += set.name == "radius" || set.name == "height" ? " m" : set.name == "duration" || set.name == "rhythm" ? " s" : set.name == "pace" ? " %" : "";
+            dial.value = written(set, number, m_text);
             dial.own = stand[i] < 0;
             if (number <= 0.0)
                 dial.value = m_text("dial.own");

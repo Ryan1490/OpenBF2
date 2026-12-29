@@ -1,0 +1,25 @@
+<div class="hScene hShip">
+	<div class="hAt under a1"><div class="hRing ship" style="left: -132dp; top: -132dp; width: 264dp; height: 264dp;"></div></div>
+	<div class="hAt top a2"><div class="hThing white" style="left: 108dp; top: -24dp;"><div class="hIcon ship"></div></div></div>
+	<div class="hAt over a3"><div class="hShot gold" style="width: 189.7dp;"></div></div>
+	<div class="hAt over a4"><div class="hBoom shell" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt over a5"><div class="hShot gold" style="width: 182.1dp;"></div></div>
+	<div class="hAt over a6"><div class="hBoom shell" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt over a7"><div class="hShot gold" style="width: 154.9dp;"></div></div>
+	<div class="hAt over a8"><div class="hBoom shell" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt over a9"><div class="hShot gold" style="width: 163.4dp;"></div></div>
+	<div class="hAt over a10"><div class="hBoom shell" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt over a11"><div class="hShot gold" style="width: 183.3dp;"></div></div>
+	<div class="hAt over a12"><div class="hBoom shell" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt over a13"><div class="hShot gold" style="width: 192.3dp;"></div></div>
+	<div class="hAt over a14"><div class="hBoom shell" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt hMan foe a16"><div class="hNose a15"></div><div class="hBody"></div></div>
+	<div class="hAt hMan foe a18"><div class="hNose a17"></div><div class="hBody"></div></div>
+	<div class="hAt hMan foe a20"><div class="hNose a19"></div><div class="hBody"></div></div>
+	<div class="hAt hMan foe a22"><div class="hNose a21"></div><div class="hBody"></div></div>
+	<div class="hAt top a23"><div class="hHand"></div></div>
+	<div class="hAt over a24"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt over a25"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt hMan own a27"><div class="hNose a26"></div><div class="hBody"></div></div>
+	<div class="hAt hMan own a29"><div class="hNose a28"></div><div class="hBody"></div></div>
+</div>

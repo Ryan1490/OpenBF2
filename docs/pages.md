@@ -157,6 +157,20 @@ states as they are; its size, letters and corners count for them too.
 
 What is only seen goes with `showBlock`, and what is listed with `removeFromList`. What does something is a function that the mod turns on or leaves out: [mod-functions.md](mod-functions.md).
 
+## Help
+
+The button `?` beside the tabs of the squad and of the commander opens a sheet over the page (`Menu/Modern/ModernMenuHelp.h`): each order and each asset, a drawing that moves, what it does, how it is
+given and when it ends, who sees it and how one escapes it. What he has in his hand is what it begins with. Escape, Enter, the cross and a click beside it close it; the letters of the page below do nothing meanwhile.
+
+- It is a page of its own, `help.rml` and `help.rcss`, and is read when somebody asks for it, so the other two open as fast as before.
+- **What is in it** follows the match: the orders of `wheel.orders` or `command.orders` in `contents.con`, the assets that his side has, their names and pictures from the mod, and for each the dials of the server
+  with all that they can be. An asset that a mod has written has the words of its kind: `strike`, `drop`, `drone`, `jam`, `land`, `ship`. Its own `.hint` stands before them.
+- **The words** are texts like all others: `help.order.<name>`, `help.command.<name>`, `help.asset.<kind>`, each with `.give`, `.ends`, `.note`, or `.seen`, `.against`, `.note`; `help.asset.drone.cone` is about one way of
+  working. A part without a text is not there.
+- **A drawing** is `help/<name>.rml`, and how it moves `help/<name>.rcss`; `help/<name>_<way>.rml` goes before it. `[[key]]` in it is a text of the pages, `[[]]` the name of what it is about. `Menu/Pages/help` of the mod goes
+  before ours, for an order or a kind of its own as well. Without a drawing there are only the words. With movement switched off (*Options*, *Interface*) everything stands where it ends.
+- Blocks: `help` and `help.hover`, on both pages; `pageBuilder.showBlock help 0` leaves the button out.
+
 ## The player's own arrangement
 
 A player arranges the pages for himself: with the button "Arrange" on the page of the spawn, the key F8 on any page, or from the options. Every block gets a

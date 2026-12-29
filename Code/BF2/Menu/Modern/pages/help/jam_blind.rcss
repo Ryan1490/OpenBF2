@@ -1,0 +1,32 @@
+/* How help/jam_blind.rml moves: .a1, .a2 ... in the order in which it has them. docs/pages.md, "Help". */
+.hJamBlind .a1 { transform: translate(209dp, 196dp); }
+.hJamBlind .a2 { left: 190dp; top: 177dp; background-color: #2f7fe0; }
+.hJamBlind .a3 { transform: rotate(60deg); }
+.hJamBlind .a4 { transform: translate(168dp, 166dp); }
+.hJamBlind .a5 { transform: rotate(75deg); }
+.hJamBlind .a6 { transform: translate(190dp, 232dp); }
+.hJamBlind .a7 { transform: rotate(50deg); }
+.hJamBlind .a8 { transform: translate(250dp, 238dp); }
+@keyframes hJamBlindA9 { 0% { transform: rotate(-132.7deg); } 31.89% { transform: rotate(-132.7deg); } 33.89% { transform: rotate(-132.3deg); } 48.32% { transform: rotate(-132.3deg); } 50.32% { transform: rotate(-152.4deg); } 62.66% { transform: rotate(-152.4deg); } 64.66% { transform: rotate(-120.6deg); } 100% { transform: rotate(-120.6deg); } }
+.hJamBlind .a9 { transform: rotate(-120.6deg); animation: 9s linear infinite hJamBlindA9; }
+@keyframes hJamBlindA10 { 0% { transform: translate(352dp, 72dp); opacity: 0; } 2.78% { transform: translate(352dp, 72dp); opacity: 1; } 13.33% { transform: translate(352dp, 72dp); opacity: 1; } 32.89% { transform: translate(300dp, 120dp); opacity: 1; } 49.32% { transform: translate(256dp, 160dp); opacity: 1; } 63.66% { transform: translate(232dp, 206dp); opacity: 1; } 77.78% { transform: translate(188dp, 232dp); opacity: 1; } 96.11% { transform: translate(188dp, 232dp); opacity: 1; } 100% { transform: translate(188dp, 232dp); opacity: 0; } }
+.hJamBlind .a10 { transform: translate(256dp, 160dp); opacity: 1; animation: 9s linear infinite hJamBlindA10; }
+.hJamBlind .a11 { transform: rotate(290deg); }
+.hJamBlind .a12 { transform: translate(364dp, 300dp); }
+.hJamBlind .a13 { transform: rotate(120deg); }
+.hJamBlind .a14 { transform: translate(66dp, 84dp); }
+.hJamBlind .a15 { transform: rotate(60deg); }
+.hJamBlind .a16 { transform: translate(60dp, 300dp); }
+.hJamBlind .a17 { transform: translate(209dp, 306dp); }
+.hJamBlind .a18 { transform: translate(209dp, 196dp); }
+.hJamBlind .a19 { transform: translate(209dp, 196dp); }
+@keyframes hJamBlindA20 { 0% { transform: rotate(-132.7deg); } 29.24% { transform: rotate(-132.7deg); } 31.24% { transform: rotate(-132.3deg); } 100% { transform: rotate(-132.3deg); } }
+.hJamBlind .a20 { transform: rotate(-132.3deg); animation: 9s linear infinite hJamBlindA20; }
+@keyframes hJamBlindA21 { 0% { transform: translate(352dp, 72dp); opacity: 0; } 2.78% { transform: translate(352dp, 72dp); opacity: 1; } 13.33% { transform: translate(352dp, 72dp); opacity: 1; } 30.24% { transform: translate(300dp, 120dp); opacity: 1; } 40% { transform: translate(269.8dp, 147.5dp); opacity: 1; } 41.67% { transform: translate(264.6dp, 152.2dp); opacity: 0; } 44.44% { transform: translate(256dp, 160dp); opacity: 0; } 100% { transform: translate(256dp, 160dp); opacity: 0; } }
+.hJamBlind .a21 { transform: translate(300dp, 120dp); opacity: 1; animation: 9s linear infinite hJamBlindA21; }
+.hJamBlind .a22 { transform: rotate(290deg); }
+.hJamBlind .a23 { transform: translate(364dp, 300dp); }
+.hJamBlind .a24 { transform: rotate(120deg); }
+.hJamBlind .a25 { transform: translate(66dp, 84dp); }
+.hJamBlind .a26 { transform: rotate(60deg); }
+.hJamBlind .a27 { transform: translate(60dp, 300dp); }

@@ -2377,3 +2377,134 @@ shaders.failed | The shaders were not all made: the work stopped before the end.
 shaders.atMenu | Only at the main menu, not during a match.
 shaders.title | Preparing the shaders
 shaders.play | A match can be started meanwhile.
+
+# ---- the help over the pages of the squad and of the commander: docs/pages.md
+help.title | Help
+help.orders | Orders to the squad
+help.commands | Orders to squads
+help.means | Assets of the commander
+help.asks | To ask the commander for
+help.give | How to give it
+help.ends | When it ends
+help.note | Good to know
+help.seen | Who sees it
+help.against | How to escape it
+help.sets | Settings
+help.reload | Ready again after
+help.wheel | wheel: how wide
+help.yourMap | YOUR MAP
+help.theirMap | THE ENEMY'S MAP
+help.jamYours | you see everything
+help.nobody | nobody is there
+help.ghosts | soldiers who do not exist
+help.lockJammed | LOCK JAMMED
+help.facet.sweep | Beam
+help.facet.cone | Cone
+help.facet.pulse | Pulses
+help.facet.steady | Steady
+help.facet.path | Way
+help.facet.follow | With a squad
+help.facet.blind | Blind
+help.facet.shield | Shield
+help.facet.both | Both
+help.facet.decoys | Decoys
+help.order.attack | Your bots go and take the flag: they run there, fight, and stay in its circle until it is yours.
+help.order.attack.give | Choose the order, then click the flag. Far from any flag they go to the place and fight there.
+help.order.attack.ends | The flag is yours, or you give another order.
+help.order.attack.note | One man only? Choose him first in "Order to".
+help.order.cover | Your bots guard a flag that is yours: they spread around it and shoot at whatever comes near.
+help.order.cover.give | Choose the order, then click one of your flags. Anywhere else they guard the place itself.
+help.order.cover.ends | No enemy for a while, the flag is lost, or another order.
+help.order.cover.note | One man only? Choose him first in "Order to".
+help.order.go | Your bots go to that very place and hold it, about a dozen metres around.
+help.order.go.give | Choose the order, then click anywhere on the map.
+help.order.go.ends | They are there and all is quiet, or you give another order.
+help.order.go.note | No flag is meant: they will not try to take one.
+help.order.mount | Your bots get into your vehicle while there are seats. The others follow on foot.
+help.order.mount.give | Nothing to click on the map: it goes out at once. Be aboard already.
+help.order.mount.ends | You give another order.
+help.order.mount.note | Without a vehicle they simply stay close to you.
+help.order.hold | Your bots stop where they are and defend their place. You can leave without them.
+help.order.hold.give | Nothing to click on the map: it goes out at once.
+help.order.hold.ends | Only when you give another order.
+help.order.hold.note | They keep about ten metres to find cover.
+help.order.regroup | Your bots drop what they are doing and come back around you.
+help.order.regroup.give | Nothing to click on the map: it goes out at once.
+help.order.regroup.ends | They are back, or a minute has passed.
+help.order.regroup.note | To keep them with you afterwards, give "Follow me".
+help.order.follow | Your bots go along with you, a few metres away, and fight on the way.
+help.order.follow.give | Nothing to click on the map: it goes out at once.
+help.order.follow.ends | You give another order.
+help.order.follow.note | They take no flag unless you go there.
+help.order.destroy | Your bots go and destroy the enemy's installation: radar, gun or UAV station.
+help.order.destroy.give | Choose the order, then click the installation. With none close by, it counts as "Attack".
+help.order.destroy.ends | It is destroyed, or you give another order.
+help.order.destroy.note | One of them needs explosives. Without him they give up after a while.
+help.command.attack | The squad goes and takes the flag, and stays in its circle until it is yours.
+help.command.attack.give | Choose one squad or more, the order, then the place. Or pull an arrow from the mark of the squad.
+help.command.attack.ends | The flag is taken, or you give another order.
+help.command.attack.note | A human leader says yes or no. A squad led by a bot sets out at once.
+help.command.defend | The squad guards one of your flags, or the place itself, and shoots at whatever comes near.
+help.command.defend.give | Choose the squad, the order, then the flag.
+help.command.defend.ends | No enemy for a while, the flag is lost, or another order.
+help.command.defend.note | A human leader says yes or no. A squad led by a bot sets out at once.
+help.command.go | The squad goes to that very place and holds it.
+help.command.go.give | Choose the squad, the order, then click anywhere.
+help.command.go.ends | It is there and all is quiet, or you give another order.
+help.command.go.note | With Shift the order waits until the one before is done.
+help.command.destroy | The squad goes and destroys the enemy's installation: radar, gun or UAV station.
+help.command.destroy.give | Choose the squad, the order, then click the enemy's installation.
+help.command.destroy.ends | It is destroyed, or you give another order.
+help.command.destroy.note | One of them needs explosives. Without him the squad gives up after a while.
+help.command.repair | The squad goes and repairs one of your installations: radar, guns or UAV station.
+help.command.repair.give | Choose the squad, the order, then click your installation.
+help.command.repair.ends | It is repaired, or you give another order.
+help.command.repair.note | One of them needs a wrench, an engineer as a rule. A damaged asset is ready again later.
+help.command.regroup | The men of the squad gather around their leader.
+help.command.regroup.give | Choose the squad, then the order: nothing to click on the map.
+help.command.regroup.ends | It is together and all is quiet, or you give another order.
+help.command.hold | The squad stops where it is and defends its place.
+help.command.hold.give | Choose the squad, then the order: nothing to click on the map.
+help.command.hold.ends | All has been quiet for a while, or you give another order.
+help.asset.artillery | The guns pound the circle. Nothing in the open is safe there: keep your own men away.
+help.asset.artillery.seen | Your side sees the circle and the hits. The enemy has nothing but his ears.
+help.asset.artillery.against | Leave at the first shell, or take cover. Without its guns a side has no artillery.
+help.asset.strike | A strike comes down on that place. Nothing in the open is safe there: keep your own men away.
+help.asset.strike.seen | Your side sees the circle and the hits. The enemy has nothing but his ears.
+help.asset.strike.against | Leave at once, or take cover. Destroy the installation that it needs, if there is one.
+help.asset.drop | The equipment comes down by parachute at that place, ready to be used.
+help.asset.drop.seen | Everybody can see it come down.
+help.asset.drop.note | It comes without a crew: whoever is there first has it, an enemy as well.
+help.asset.scan | A line sweeps the whole map: every enemy appears on the maps of your side as it passes over him.
+help.asset.scan.seen | Your whole side. The enemy is not told.
+help.asset.scan.against | Destroy the radar, or stand in the circle of a jammer.
+help.asset.drone | A drone watches a circle and shows your side the enemies that it finds there.
+help.asset.drone.sweep | The beam goes round: each enemy is shown as it passes over him.
+help.asset.drone.cone | It looks ahead, twice as far. A second click says which way.
+help.asset.drone.pulse | A wave goes out from the middle and shows each enemy when it comes to him.
+help.asset.drone.steady | All enemies in the circle are shown all the time. It takes longer until the next one.
+help.asset.drone.path | Set places on the map: it flies from one to the next, then stays, turns back or begins again.
+help.asset.drone.follow | Click a squad: the drone goes along and shows what is around it.
+help.asset.drone.seen | Your side sees the circle and whom it has found. The enemy can see the craft in the sky.
+help.asset.drone.against | Shoot it down, destroy the UAV station, or jam the place.
+help.asset.crate | A crate comes down by parachute: it heals soldiers near it, gives them ammunition and repairs vehicles.
+help.asset.crate.seen | Your side has it on the map. The enemy can see it come down.
+help.asset.crate.against | Destroy it: it does not stand up to explosives.
+help.asset.vehicle | A vehicle comes down by parachute at that place, ready to be used.
+help.asset.vehicle.seen | Everybody can see it come down.
+help.asset.vehicle.note | It comes empty: whoever gets in first has it, an enemy as well.
+help.asset.jam | A jamming drone covers a circle and troubles the enemy, in the way that you choose.
+help.asset.jam.blind | A hole in all of the enemy's maps: no soldiers, no flags, nothing spotted. Their cameras show snow there.
+help.asset.jam.shield | No missile of the enemy finds a target in the circle, nor out of it.
+help.asset.jam.both | The enemy's maps are blind and his missiles find nothing. It takes longer until the next one.
+help.asset.jam.decoys | The enemy's maps show soldiers who walk about in the circle and do not exist.
+help.asset.jam.seen | Your side sees the circle and how long it lasts. The enemy sees only what it does to him.
+help.asset.jam.against | Leave the circle, shoot the craft down, destroy the UAV station, or go near the middle.
+help.asset.jam.note | Orders, the chat and what a player sees with his own eyes never change.
+help.asset.land | Your men can come in by parachute in the circle, while it is open and has places left.
+help.asset.land.seen | Those who may use it choose it on the page Deploy.
+help.asset.land.against | Keep somebody there: with an enemy close by the plane turns back.
+help.asset.land.note | Choose a squad first to keep it for that one.
+help.asset.ship | A plane circles the place and shoots where you click in its picture.
+help.asset.ship.seen | Your side sees the circle. The enemy can see the craft.
+help.asset.ship.against | Get under a roof, or shoot it down.

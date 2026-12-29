@@ -1,0 +1,28 @@
+<div class="hScene hArtillery">
+	<div class="hFlag a1"><div class="hIcon hold"></div></div>
+	<div class="hAt under a2"><div class="hRing fire" style="left: -80dp; top: -80dp; width: 160dp; height: 160dp;"></div></div>
+	<div class="hAt top a3"><div class="hPill ">[[help.wheel]]</div></div>
+	<div class="hAt top a4"><div class="hKey"><div class="hIcon artillery"></div><div>[[]]</div></div></div>
+	<div class="hAt top a5"><div class="hKeyLit"></div></div>
+	<div class="hAt top a6"><div class="hHand"></div></div>
+	<div class="hAt over a7"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt over a8"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt over a9"><div class="hBoom shell" style="left: -20.2dp; top: -20.2dp; width: 40.3dp; height: 40.3dp;"></div></div>
+	<div class="hAt over a10"><div class="hBoom shell" style="left: -20.2dp; top: -20.2dp; width: 40.4dp; height: 40.4dp;"></div></div>
+	<div class="hAt over a11"><div class="hBoom shell" style="left: -23.1dp; top: -23.1dp; width: 46.2dp; height: 46.2dp;"></div></div>
+	<div class="hAt over a12"><div class="hBoom shell" style="left: -19.2dp; top: -19.2dp; width: 38.4dp; height: 38.4dp;"></div></div>
+	<div class="hAt over a13"><div class="hBoom shell" style="left: -18.7dp; top: -18.7dp; width: 37.4dp; height: 37.4dp;"></div></div>
+	<div class="hAt over a14"><div class="hBoom shell" style="left: -23.5dp; top: -23.5dp; width: 46.9dp; height: 46.9dp;"></div></div>
+	<div class="hAt over a15"><div class="hBoom shell" style="left: -19.5dp; top: -19.5dp; width: 39dp; height: 39dp;"></div></div>
+	<div class="hAt over a16"><div class="hBoom shell" style="left: -23.8dp; top: -23.8dp; width: 47.7dp; height: 47.7dp;"></div></div>
+	<div class="hAt over a17"><div class="hBoom shell" style="left: -21.8dp; top: -21.8dp; width: 43.7dp; height: 43.7dp;"></div></div>
+	<div class="hAt over a18"><div class="hBoom shell" style="left: -18.4dp; top: -18.4dp; width: 36.8dp; height: 36.8dp;"></div></div>
+	<div class="hAt over a19"><div class="hBoom shell" style="left: -24.5dp; top: -24.5dp; width: 49dp; height: 49dp;"></div></div>
+	<div class="hAt hMan foe a21"><div class="hNose a20"></div><div class="hBody"></div></div>
+	<div class="hAt hMan foe a23"><div class="hNose a22"></div><div class="hBody"></div></div>
+	<div class="hAt hMan foe a25"><div class="hNose a24"></div><div class="hBody"></div></div>
+	<div class="hAt hMan foe a27"><div class="hNose a26"></div><div class="hBody"></div></div>
+	<div class="hAt hMan own a29"><div class="hNose a28"></div><div class="hBody"></div></div>
+	<div class="hAt hMan own a31"><div class="hNose a30"></div><div class="hBody"></div></div>
+	<div class="hAt hMan own a33"><div class="hNose a32"></div><div class="hBody"></div></div>
+</div>

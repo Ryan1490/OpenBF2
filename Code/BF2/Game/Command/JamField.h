@@ -141,9 +141,9 @@ inline bool refuses(const std::vector<Zone>& zones, const Body& shooter, const B
     return false;
 }
 
-// Whether the whole other side is told of it, where it is and for how long: their maps have a hole there, or a ring where missiles find nothing. Whoever lays false tracks does
-// not say so.
-inline bool isKnown(const Zone& zone) { return (zone.effect & ~static_cast<unsigned int>(Decoys)) != 0; }
+// Whether the whole other side is told where it is: only what makes a hole in all of their maps. Ryan, 29 December 2026: what the commander of the enemy has is not on the map of
+// the other one. Whose missile finds nothing reads that in his sight, and of false tracks nobody tells him.
+inline bool isKnown(const Zone& zone) { return (zone.effect & Map) != 0; }
 
 // A man who is not there, at one moment: he walks from one place in the zone to the next, and stands now and then.
 struct Ghost { float x = 0.0f, z = 0.0f; unsigned int number = 0; };

@@ -25,6 +25,7 @@
 		<div class="pageTab chosen">{{ 'tab.squad' | t }}</div>
 		<div class="pageTab" data-if="tabArsenal" data-event-click="pageTab(2)">{{ 'tab.arsenal' | t }}</div>
 		<div class="pageTab" data-if="tabCommand" data-event-click="pageTab(3)">{{ 'tab.command' | t }}</div>
+		<div class="pageHelp" data-event-click="helpOpen()"><div class="pageHelpSign">?</div><div>{{ 'help.title' | t }}</div></div>
 	</div>
 	<div id="squadMatch">
 		<div class="squadSide" data-if="squadSide1 != ''"><span>{{squadSide1}}</span><span class="squadTickets">{{squadTickets1}}</span></div>
