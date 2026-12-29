@@ -138,7 +138,7 @@ void lookForNests(Information* own, const Vec3& middle)
     places.push_back(one);
 }
 
-const Nest* nestOf(BotMain* bot, Information* own, const NestWish& wish, float& score, bool& searched)
+const Nest* nestOf(BotMain* bot, Information* own, const NestWish& wish, float& score, bool& searched, std::vector<std::pair<float, const Nest*> >* best)
 {
     score = 0.0f;
     searched = false;
@@ -171,7 +171,7 @@ const Nest* nestOf(BotMain* bot, Information* own, const NestWish& wish, float& 
             free = k == i || around->best[k].by == bot->getBotId() || around->best[k].side != bot->getSide() || time > around->best[k].until
                    || flat(around->best[k].at, one.at) > 20.0f;
         for (std::size_t k = 0; k < known.size() && free; ++k)
-            free = flat(known[k].place, one.at) > 16.0f;
+            free = known[k].fell || flat(known[k].place, one.at) > (one.facts.high > 6.0f ? 22.0f : 35.0f);      // in the middle of them it is none
         if (!free)
             continue;
         const float x = one.at.x - around->ground.x, z = one.at.z - around->ground.z, away = std::max(flat(one.at, around->ground), 1.0f);
@@ -192,12 +192,16 @@ const Nest* nestOf(BotMain* bot, Information* own, const NestWish& wish, float& 
             seen += !known[k].fell && away > 25.0f && away < 190.0f && clearLine(above(good[i].second->at, kEyes), above(known[k].place, 1.2f)) ? 1 : 0;
         }
         const float his = good[i].first * (1.0f + 0.4f * seen);
+        if (best)
+            best->push_back(std::make_pair(his, good[i].second));
         if (his > score)
         {
             score = his;
             found = good[i].second;
         }
     }
+    if (best)
+        std::sort(best->begin(), best->end(), [](const std::pair<float, const Nest*>& a, const std::pair<float, const Nest*>& b) { return a.first > b.first; });
     return found;
 }
 

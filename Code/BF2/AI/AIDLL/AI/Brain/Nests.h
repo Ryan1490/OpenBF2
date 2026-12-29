@@ -5,6 +5,7 @@
 #include "SniperRules.h"
 #include "../../../../Math/Vec3.h"
 
+#include <utility>
 #include <vector>
 
 namespace dice {
@@ -42,7 +43,8 @@ struct NestWish
 };
 
 // The best free one for him, 0 when there is none; `searched` false: not known yet.
-const Nest* nestOf(BotMain* bot, Information* own, const NestWish& wish, float& score, bool& searched);
+const Nest* nestOf(BotMain* bot, Information* own, const NestWish& wish, float& score, bool& searched,
+                   std::vector<std::pair<float, const Nest*> >* best = 0);         // `best`: the eight best, the best one first
 void lookForNests(Information* own, const Vec3& middle);            // begins the search
 bool keepNest(BotMain* bot, const Vec3& at, double seconds);        // false: somebody else has it
 void spoilNest(const Vec3& at, int side, double seconds);           // he was found there, or got no further
