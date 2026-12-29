@@ -21,6 +21,7 @@
 #include "ThrowBrain.h"
 #include "Lookouts.h"
 #include "Nests.h"
+#include "CloseBrain.h"
 #include "SniperBrain.h"
 #include "HuntRules.h"
 #include "RopeBrain.h"
@@ -76,7 +77,7 @@ namespace {
 
 enum Act {
     ActNone, ActDive, ActEvade, ActRefuge, ActDuck, ActFire, ActCharge, ActGo, ActAssist, ActBoard, ActWatch, ActOriginal, ActWork,
-    ActPeek, ActSuppress, ActBlind, ActSnipe,
+    ActPeek, ActSuppress, ActBlind, ActSnipe, ActClose,
     kActs
 };
 
@@ -84,7 +85,7 @@ const char* actName(int act)
 {
     static const char* const names[kActs] = {"none", "dive", "evade a grenade", "run for cover", "duck", "fire",
                                              "plant a charge", "go to place", "help", "board", "watch", "original", "work",
-                                             "peek", "keep heads down", "blinded", "aim through the scope"};
+                                             "peek", "keep heads down", "blinded", "aim through the scope", "shoot it out"};
     return act >= 0 && act < kActs ? names[act] : "?";
 }
 
@@ -1171,7 +1172,7 @@ void setLegs(BotMain* bot, Information* own, Mind& mind, const Task& task, doubl
     const Tuning& t = tuning();
     const bool onWay = mind.hasPlace && !mind.arrived;
     mind.walks = false;
-    const bool shows = mind.act == ActPeek || mind.act == ActSuppress || mind.act == ActSnipe || (mind.act == ActFire && !mind.prey.byHand);
+    const bool shows = mind.act == ActPeek || mind.act == ActSuppress || mind.act == ActSnipe || mind.act == ActClose || (mind.act == ActFire && !mind.prey.byHand);
     if (mind.act == ActBlind)
     {
         const bool gas = isGassed(mind, time);
@@ -1292,6 +1293,8 @@ void choosePosture(BotMain* bot, Information* own, Mind& mind, float pressure, d
         wanted = mind.act == ActFire ? seeingPosture(own, mind.prey, mind.stance.shows) : mind.stance.shows;
     else if (mind.act == ActSnipe)
         wanted = aimPosture(bot);
+    else if (mind.act == ActClose)
+        wanted = Standing;                  // he has to come round to him, fast
     else if (mind.act == ActSuppress)
         wanted = in.threat > rules.lieFrom && mind.belt ? Prone : Crouching;
     else if (mind.behind && mind.stance.hides == Standing && pressure < 0.35f && (mind.act == ActDuck || mind.act == ActWatch))
@@ -1483,6 +1486,10 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
         choices.add(ActDive, LevelSurvive, 0.97f, "a shell burst close by");
     if (shelled && canFire)
         choices.add(ActFire, LevelSurvive, 0.97f, "shelled, an enemy in sight", fire);
+    // Somebody stands before him: whoever turns his back on him now, or ducks, is dead.
+    const bool close = reacted && !swims(own) && !fleeing && !hunted && fightsClose(bot, own, blind || time < mind.startledUntil - 0.4, time);
+    if (close)
+        choices.add(ActClose, LevelSurvive, 0.999f, "a man right before him");
     // Under a heavy machine gun he is down first, whoever stands there: only at arm's length does he shoot it out.
     const bool scope = snipes && !fleeing && !hunted && !shelled && pressure < nerve + 0.25f;
     if (scope && mind.sawAt < t.Danger_selfDefence && !(mind.sawAt >= 0.0f && mind.sawAt < t.Sniper_close))
@@ -1493,11 +1500,11 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
         choices.add(ActWork, LevelSurvive, 0.93f, "somebody is on his charge");
     if (onWay && mind.refuge)
         choices.add(ActRefuge, LevelSurvive, 0.8f, "on his way to cover");
-    else if (exposed && !going)
+    else if (exposed && !going && !close)
         // Whoever turns his back on a man who sees him gets shot: then only under heavy fire.
         choices.add(ActRefuge, LevelSurvive, curve(pressure, canFire ? nerve + 0.25f : nerve, canFire ? 1.1f : 0.95f),
                     "under fire in the open");
-    if (exposed && going && pressure > nerve + 0.25f && flat(mind.place.at, standsAt(own)) > 12.0f)
+    if (exposed && going && !close && pressure > nerve + 0.25f && flat(mind.place.at, standsAt(own)) > 12.0f)
         choices.add(ActRefuge, LevelSurvive, curve(pressure, nerve, 0.95f), "under fire on the way, the place is far");
     if (low && pressure > nerve + 0.3f)
         choices.add(ActDuck, LevelSurvive, pressure, "too much fire");
@@ -1727,6 +1734,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
         forgetLookouts();
         forgetNests();
         forgetSnipers();
+        forgetClose();
         forgetWorld();
         forgetSquads();
     }
@@ -2235,6 +2243,8 @@ bool gaze(Bot* bot, Vec3& direction)
         return towards(mind->fireOn, 0.0f);
     if (mind->act == ActSnipe && aimLook(bot, direction))
         return true;
+    if (mind->act == ActClose && closeLook(bot, direction))
+        return true;
     if (watchesFromNest(*mind, bot) && time >= mind->startledUntil && scanLook(bot, direction))
         return true;
     const Clue* const clue = mind->act == ActFire ? 0 : clueFor(bot);
@@ -2422,6 +2432,8 @@ int gunToHold(Bot* bot)
         if (sidearm >= 0 && mind->act != ActSnipe)
             return sidearm == armament->getActiveWeapon() ? -1 : sidearm;
     }
+    if (mind->act == ActClose)
+        return closeWeapon(bot);
     if (mind->act == ActSnipe || watchesFromNest(*mind, bot))
         return rifleToHold(bot);
     const int active = armament->getActiveWeapon(), count = static_cast<int>(armament->getWeapons().size());
@@ -2628,7 +2640,8 @@ void pullsTrigger(Bot* bot)
     IPIArmament* const arms = armsOf(own);
     io::PlayerInput* const input = bot->getInput();
     worksScope(bot, mind->act == ActSnipe && (!mind->behind || flat(standsAt(own), mind->stance.out) < 0.5f), watchesFromNest(*mind, bot));
-    if (mind->act == ActSnipe)
+    worksClose(bot, mind->act == ActClose);
+    if (mind->act == ActSnipe || mind->act == ActClose)
         return;
     WeaponInfo* const gun = arms ? weaponOf(own, arms->getActiveWeapon()) : 0;
     if (!gun || !input || arms->getActiveWeapon() != gunOf(own))

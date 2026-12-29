@@ -49,6 +49,7 @@ struct ProjectileThreatData
     Vec3 acceleration;     // gravity times the projectile's gravity modifier
     int team;
     bool guided;           // seek or follow component
+    bool craft;            // a drone
 };
 
 // [CHOSEN, not recovered] docs/bot-brain.md: the first thing a soldier's body would run into.

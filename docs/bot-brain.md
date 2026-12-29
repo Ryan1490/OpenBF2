@@ -364,6 +364,17 @@ twenty metres above everybody.
   anything, up to 21 metres up. Now none of 20, and all 20 within 5 metres of the place, 1.7 in the middle.
 - `AutoController.log`, at every throw: `throw: bot 12 ushgr_m67, 0.70 of its speed, flat, for x/y/z, ends at x/y/z, up 1 m, 3 touches, 0.6 m beside, 2 flights`.
 
+### At arm's length
+
+Shipped, a bot shoots when his aim is good enough, and the turn of his body is a part of what is missing each frame: at somebody who moves four metres from him it never is. Measured (scripts/banc/clos.py of the
+workshop, Veteran, 420 s): a man who stands four metres beside him was hit after 5.6 s in the middle, one in four not within 8 s; one who runs round him in 6 cases of 11.
+
+Whoever shows himself within `Close.within` metres (14; 0: as shipped) he shoots it out with (`CloseBrain`, `CloseRules.h`). He turns as fast as his level lets him, 200 to 570 degrees a second, stays on a man who runs, and pulls as soon as
+the muzzle is on the width of a chest. A pistol instead of a sniper's rifle, or of a gun that is empty. It goes before cover, before "too much fire" and before his way: only a grenade, a tank and the water go before it. Out of sight behind a
+post, he keeps at it for 1.2 s. Now 1.7 s, 2.5 s for one behind him, 3.0 s for one who runs round him, 28 of 32 in all.
+
+`BotBrain.log`: `close: a man 4 m away, shoots it out`, `close: first round at him after 0.4 s`.
+
 ### What a mod points out
 
 `ObjectTemplate.armor.aiTarget`, after `createComponent Armor` of a projectile: a mine, a charge, a claymore, a beacon.

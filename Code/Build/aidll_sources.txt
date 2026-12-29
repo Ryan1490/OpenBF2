@@ -52,6 +52,7 @@ AI/AIDLL/AI/Brain/Nests.cpp
 AI/AIDLL/AI/Brain/SniperBrain.cpp
 AI/AIDLL/AI/Brain/MeshNavigator.cpp
 AI/AIDLL/AI/Brain/CoverMap.cpp
+AI/AIDLL/AI/Brain/CloseBrain.cpp
 AI/AIDLL/AI/Brain/CommanderBrain.cpp
 AI/AIDLL/AI/Brain/WorkBrain.cpp
 AI/AIDLL/AI/Brain/CoverStance.cpp

@@ -141,6 +141,7 @@ namespace brain {
     X(Sniper, trap, 1, 0, 1)                /* 0: no claymore where one comes up to him */                           \
     X(Sniper, rope, 1, 0, 1)                /* 0: no hook thrown up to a nest, no line down from it */               \
     X(Sniper, scopeSees, 2.6f, 1, 6)        /* times as far he makes out a man through his scope */                  \
+    X(Close, within, 14, 0, 40)             /* metres: whoever shows himself nearer than that he shoots it out with; 0: as before */ \
     X(Gear, active, 1, 0, 1)                /* 0: no mines, no traps, no glasses, whatever he carries */             \
     X(Rope, active, 1, 0, 1)                /* 0: they leave ropes and lines alone */                                 \
     X(Rope, throws, 1, 0, 1)                /* 0: they use those that hang, a player's above all, and throw none */   \
