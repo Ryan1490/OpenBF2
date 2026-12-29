@@ -155,11 +155,14 @@
 .cmdTool.lost .cmdIcon { image-color: $danger; }
 .cmdToolName { font-size: 15dp; line-height: 20dp; font-weight: bold; color: $strong; }
 .cmdToolTold { font-size: 13dp; line-height: 18dp; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: $soft; }
+#cmdRuns .cmdToolTold { white-space: normal; }
 .cmdTool.runs .cmdToolTold { color: $accentLight; }
 .cmdTool.waits .cmdToolTold { color: $warn; }
 .cmdTool.lost .cmdToolTold { color: $danger; }
 .tight .cmdAsset { margin-bottom: 5dp; }
 .tight .cmdTool { height: 44dp; }
+#cmdRuns .cmdTool { height: auto; min-height: 58dp; padding-top: 7dp; padding-bottom: 7dp; }        /* words that need a second line */
+.tight #cmdRuns .cmdTool { min-height: 44dp; padding-top: 5dp; padding-bottom: 5dp; }
 .tight .cmdToolName { font-size: 14dp; line-height: 17dp; }
 .tight .cmdToolTold { font-size: 12dp; line-height: 15dp; }
 /* what can be set of it, unfolded below it */
@@ -241,6 +244,7 @@
 	.cmdFrame.right { width: 286dp; }
 	.cmdFrame.top, .cmdFrame.bottom { left: 280dp; right: 286dp; }
 	#cmdSky { left: 292dp; top: 134dp; }
+	.commanding .cardFeed { top: 48dp; }
 	.commanding #spawnSide.told .cardFeed { top: 80dp; }
 	#cmdViews { left: 280dp; margin-left: 12dp; justify-content: flex-start; }
 	#cmdZoom { right: 298dp; }

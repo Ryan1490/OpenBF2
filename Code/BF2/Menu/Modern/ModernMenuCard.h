@@ -29,7 +29,11 @@ struct ShownFlag
     int         sort = 0;                   // CardSort
     Rml::String reachLeft = "0%", reachTop = "0%", reachAcross = "0%", reachAlong = "0%", turn = "none";     // of a flag: where it is taken
     bool        picked = false, box = false;
-    Rml::String nation = "none";            // the flag of who has it
+    Rml::String nation = "none", cloth = "none";        // the flag of who has it: a picture of it, and one that waves on its staff (images/flags)
+    bool        waves = false, base = false;            // there is such a one for everybody on this map; nobody can take it
+    int         weight = 1;                 // CardFlag::weight, and so many times as large it is
+    Rml::String grown = "none";
+    Rml::String tagLeft = "23dp", tagTop = "-18dp";     // its name, from the place
     int         place = 0;                  // 1: one can come into the game there, 2: and is going to
     int         at = 0;                     // where its name stands: 0 to the right of it, 1 to the left, 2 below, 3 above
     std::vector<ShownThing> things;         // below the name, from near
@@ -94,7 +98,7 @@ struct ShownPerson                          // on the page of his squad: where t
 
 // limit: a line alone; foe: what the enemy jams; hole: likewise, and it blinds them there: nothing of the map is seen in it; drone: it looks, and its beam goes round; fire: shells
 // fall there; gone: it fades away; sign: the time that a hole has left
-struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none", look, uv, ground, tint, sign; double share = -1.0, rate = 12.0; int frames = 1; bool hole = false, atonce = false, limit = false, jam = false, foe = false, drone = false, radar = false, swept = false, fire = false, land = false, ship = false, goal = false, asked = false, here = false, gone = false, cone = false, pulse = false, steady = false, spot = false, impact = false, twin = false; };
+struct ShownRing { Rml::String left, top, wide, high, label, tone, icon = "none", look, uv, ground, tint, sign; double share = -1.0, rate = 12.0; int frames = 1; bool shield = false, decoys = false; bool hole = false, atonce = false, limit = false, jam = false, foe = false, drone = false, radar = false, swept = false, fire = false, land = false, ship = false, goal = false, asked = false, here = false, gone = false, cone = false, pulse = false, steady = false, spot = false, impact = false, twin = false; };
 
 struct ShownWay { Rml::String path, left, top, label, colour = "#bfe0ff"; int step = 0; bool faint = false, thin = false, lit = false, air = false, never = false, plan = true, marked = false; };      // left, top: of the label, in its middle
 
@@ -175,7 +179,9 @@ public:
     void endsAbove(const char* part);       // on the whole screen the list of vehicles ends above that part of the page, as high as it is now
     void roles(const std::vector<CardRole>& all);           // to look for, above the list of what the map shows; empty: there is nothing of that kind, and nobody is looked for
     bool seeks(const CardPerson& person) const;     // he looks for his class, for that kind of vehicle, or for the class of somebody who sits in it
-    void aims(double metres, bool cone = false);    // a circle goes with the pointer: so wide is what he is about to use. 0: none
+    // A circle goes with the pointer: so wide is what he is about to use. 0: none. Strip: to either side of it, all along the map to the east or to the south.
+    enum Band { NoBand, EastBand, SouthBand };
+    void aims(double metres, bool cone = false, Band band = NoBand);
     void aimFrom(bool fixed, double x = 0.0, double z = 0.0);
     int  aimHeading() const { return m_aimHeading; }
     void snaps(const std::string& key, const std::string& told);    // CardPerson::key: that circle holds on to it, and says so; empty: it goes with the pointer
@@ -191,7 +197,6 @@ public:
     static std::string colourOf(int kind);  // CardPerson::Kind
     void shownAt(const std::string& key, double& x, double& z) const;      // where the mark of CardPerson::key is drawn, which has made way for others; unchanged: it is not there
     std::string squareAt(double x, double z) const;        // "C3" of the grid
-    void sweep(bool on, double x);          // the line of a scan, from the west to the east; for each picture
     static std::string squadColour(int squad, int own);        // the same one in a list and on the map; own: the squad of the player, 0: he is in none
     void showAt(double x, double z);        // a place in the middle, closer than now
     void turnsTo(double x, double z);       // it is in the picture afterwards, as near as the map is
@@ -245,6 +250,7 @@ private:
     Rml::Element* element(const char* id) const;
     void measure();                         // how large the plan is on the page
     void settleNames(Rml::Element& plan, const Rml::Vector2f& size);
+    std::vector<std::pair<Rml::String, Rml::String>> m_tags;    // ShownFlag::tagLeft and tagTop, likewise
     std::vector<int> m_sides;               // ShownFlag::at of each, as they were settled last: -1 not yet, -2 there was no room for it
     std::string m_sidesOf;                  // the title of the level that they are of
     std::vector<std::pair<int, int>> standsAt(int flag, bool all) const;      // of MapCard::vehicles and how many, for who holds it
@@ -271,7 +277,11 @@ private:
     void standInSnow();
     bool lost(double across, double down) const;        // the enemy blinds him there: nothing that is on the map in that place is seen, or can be pressed
     int  markAt(double x, double y) const;  // of m_persons, whose mark is nearest to there and within reach: parts of the frame; -1: none
-    int  flagAt(double x, double y, double within) const;       // likewise of the flags; within: dp from its middle
+    int  flagAt(double x, double y, double more = 0.0) const;   // more: so many dp beside it still mean it
+    double grownBy(const ShownFlag& flag) const;        // by what it weighs, and the one where he is going to come in
+    bool waves(const std::string& army);    // the pages have a flag of it that waves: images/flags/<army>.png, those of the mod before ours
+    std::map<std::string, bool> m_armies;
+    void flagMiddle(double& aside, double& above) const;        // of a flag as it is drawn, from the place that it stands for; pixels       // likewise of the flags; within: dp from its middle
     bool pressFlag(int flag);               // false: there is nothing that he could do there
     void nears();                           // a ring about it: a press there means that one
     void pickPerson(int place);             // of m_persons
@@ -359,7 +369,9 @@ private:
     void moveAll();                                 // what glides goes on a little, without the page being laid out anew
     std::vector<double>           m_goneAt;         // beside m_rings: since when it fades away; below 0: it is there
     double                        m_aims = 0.0;
-    Rml::String                   m_aimLeft = "0%", m_aimTop = "0%", m_aimWide = "0%";
+    Rml::String                   m_aimLeft = "0%", m_aimTop = "0%", m_aimWide = "0%", m_aimHigh = "0%", m_aimSpotLeft = "50%", m_aimSpotTop = "50%";
+    Band                          m_strip = NoBand;
+    bool                          m_banded = false;
     bool                          m_aiming = false;
     std::string                   m_who;            // CardPerson::id that is told about
     double                        m_pointAt[2] = { 0.0, 0.0 };      // where the pointer is on the frame, 0 to 1, while m_pointed
@@ -374,7 +386,9 @@ private:
     bool                          m_live = false;   // there are people on it
     bool                          m_legend = false, m_sweeps = false, m_crossing = false, m_crossBeyond = false, m_crossBelow = false;
     bool                          m_brief = false;  // what is told is no flag: a few lines
-    Rml::String                   m_crossLeft = "0%", m_crossTop = "0%", m_crossAcross, m_crossDown, m_crossSquare, m_sweepLeft = "0%";
+    Rml::String                   m_crossLeft = "0%", m_crossTop = "0%", m_crossAcross, m_crossDown, m_crossSquare;
+    void                          sweepNow();       // the line of a scan, for each picture
+    Rml::String                   m_sweepLeft = "0%", m_sweepTop = "0%", m_sweepWide = "0%", m_sweepHigh = "0%", m_sweepClasses;
     double                        m_square = 0.0;   // metres
     std::vector<int>              m_groups;
     std::vector<std::vector<int>> m_groupsAt;       // of each flag, those that are open
@@ -387,6 +401,7 @@ private:
     bool                          m_glancing = false;
     Rml::String                   m_glanceLeft = "0px", m_glanceTop = "0px", m_glanceName, m_glanceState;
     bool                          m_glanceComes = false;
+    Rml::String                   m_glanceWeighs;
     std::vector<ShownVehicle>     m_glanceThings;
     Rml::String                   m_has[3], m_fleet[3];     // of nobody and of each side: flags and vehicles, in words
     bool                          m_ruled = false, m_longTitle = false;

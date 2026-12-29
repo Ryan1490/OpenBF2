@@ -31,7 +31,6 @@ bool  lit(const Vec3& place, bool goggles);         // somebody stands there wit
 
 #if !DEDICATED
 void started();
-void stopped();
 void frame();                                       // once for every picture of the game
 bool pressed(const std::string& key);               // a key as the options name it; true: it was for this
 void released(const std::string& key);              // empty: all of them, the window has lost the keyboard

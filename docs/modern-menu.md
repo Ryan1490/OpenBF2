@@ -182,6 +182,17 @@ fewer. In exclusive full screen it takes the rate of that screen. A game that ru
 than 20 ms, what it was made of. `BF2_FRAME_LOG=1` writes `FrameTime.log`: a line `SLOW` for a picture that took much longer than those before it,
 with the part of the engine that took the time, and a line `MARK` when something begins that may cost one (`frameclock::mark`), such as the way into the soldier.
 
+## How the match stands
+
+On the pages of the squad, of the commander and of the arsenal there is a block in the right upper corner (`match.rml`, the block `match` for a mod): the flag and the tickets of his own side to the left, those of the other one to the right, with a
+line for how many are left of the most that a side had in this match, and between them a plate for each flag in the colours of who holds it. They stand from his own bases to those of the enemy, so that the whole of it is a line that moves to one side or
+the other. A base has a lock. With the pointer on a plate its name is there. The page *Deploy* has the same plates below its map, and larger tickets under them.
+
+A plate blinks while the flag changes hands: red where the enemy takes one of his own side, as its sign does on the map of the original (`localCaptureActive`), and blue where his own side takes one. That the enemy is at a flag of nobody is not told:
+the map of the original does not say it either.
+
+A side that has a fifth or less of the most tickets has them in orange. The time that is left stands beside the tabs, and on *Deploy* above the map, where the match has a limit. `MatchBar` fills it in (`ModernMenuMatch`), from the same card as the map.
+
 ## Origin
 
 The use of `ISwiffHost`, the server browser, the settings of a hosted game and the ids of the messages come from BF2CE's menu

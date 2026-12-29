@@ -198,10 +198,6 @@ void CommandPage::bind(Rml::DataModelConstructor& model)
     model.Bind("cmdHint", &m_hint);
     model.Bind("cmdRefused", &m_refused);
     model.Bind("cmdAssist", &m_assist);
-    model.Bind("cmdSide1", &m_side[0]);
-    model.Bind("cmdSide2", &m_side[1]);
-    model.Bind("cmdTickets1", &m_tickets[0]);
-    model.Bind("cmdTickets2", &m_tickets[1]);
     model.Bind("cmdSquads", &m_troops);
     model.Bind("cmdWishes", &m_wishes);
     model.Bind("cmdTools", &m_tools);
@@ -426,7 +422,6 @@ void CommandPage::opened()
 void CommandPage::leaves()
 {
     m_menu.close();
-    m_card.sweep(false, 0.0);
     m_card.ways(std::vector<CardWay>(), std::vector<CardMark>());
     m_card.roles(std::vector<CardRole>());
     m_card.chiefs(false);
@@ -576,15 +571,33 @@ void CommandPage::toolAt(int at)
     m_trace.clear();
     if (m_sets != number)                       // what he sets of another one is not in the way any more
         m_sets = -1;
-    if (number == CommandAsset::Scan)           // of the whole map: it needs no place, and what there is to set stands below its arrow
+    m_unsent = false;
+    if (number == CommandAsset::Scan && wantsSquad(m_now.assets[at]) && chosen().empty())       // for whom: what he sets of it stays open
+    {
+        m_tool = -1;
+        m_sets = number;
+        m_said = "command.scanSquad";
+        m_unsent = true;
+    }
+    else if (number == CommandAsset::Scan && m_dials.search(m_now.assets[at], notchesOf(m_now.assets[at])) != "strip")      // of the whole map: it needs no place
     {
         m_tool = m_sets = -1;
-        m_game.commandUse(number, 0.0, 0.0, notchesOf(m_now.assets[at]));
+        m_game.commandUse(number, 0.0, 0.0, notchesOf(m_now.assets[at]), wantsSquad(m_now.assets[at]) ? chosen().front() : 0);
         m_next = 0.0;
     }
     else
         m_tool = m_tool == number ? -1 : number;
     fill();
+}
+
+// A dial of his says that it is for one squad: the one that he has chosen in the list.
+bool CommandPage::wantsSquad(const CommandAsset& asset) const
+{
+    const std::vector<int> stand = notchesOf(asset);
+    for (std::size_t i = 0; asset.number == CommandAsset::Scan && i < asset.dials.size() && i < stand.size(); ++i)
+        if (asset.dials[i].name == "share" && stand[i] >= 0 && stand[i] < static_cast<int>(asset.dials[i].notches.size()))
+            return asset.dials[i].notches[stand[i]] == "squad";
+    return false;
 }
 
 // 0: on or off, else the next one
@@ -855,7 +868,7 @@ void CommandPage::menuPressed(MapMenu::Press what, int id)
         for (std::size_t i = 0; i < m_now.assets.size(); ++i)
             if (m_now.assets[i].number == id)
             {
-                if (id == CommandAsset::Scan || m_now.assets[i].aims)       // it needs no place
+                if (m_now.assets[i].aims || (id == CommandAsset::Scan && (m_dials.search(m_now.assets[i], notchesOf(m_now.assets[i])) != "strip" || (wantsSquad(m_now.assets[i]) && chosen().empty()))))        // it needs no place
                     return toolAt(static_cast<int>(i));
                 m_order = -1;
                 m_tool = id;
@@ -924,7 +937,7 @@ bool CommandPage::pressed(double x, double z, bool right)
         for (const CommandAsset& one : m_now.assets)
             if (one.number == m_tool)
             {
-                const std::vector<int> whom = one.men ? chosen() : std::vector<int>();
+                const std::vector<int> whom = one.men || wantsSquad(one) ? chosen() : std::vector<int>();
                 const bool cone = coneOf(one);
                 if (cone && !m_apexed)          // the place first, and then which way
                 {
@@ -1524,9 +1537,6 @@ void CommandPage::refresh(const SpawnScreen& spawn, double now)
     }
     look();
     m_menu.place(m_size());
-    double line = 0.0;
-    const bool scans = m_game.scanLine(line);
-    m_card.sweep(scans, line);
 }
 
 void CommandPage::fill()
@@ -1544,13 +1554,6 @@ void CommandPage::fill()
     put(m_chief, Rml::String(m_now.commands ? m_text("command.you") : m_now.commander.empty() ? m_text("command.nobody") : m_now.commander), "cmdChief");
     put(m_chiefTold, Rml::String(m_now.commands ? m_now.alive ? std::string() : m_text(m_now.lived ? "command.dead" : "command.notIn") : m_asks ? m_text("command.asked") : m_now.commander.empty() ? m_text("command.free") : m_text(m_now.bot ? "command.bot" : "command.player")), "cmdChiefTold");
     put(m_assist, Rml::String(m_now.assist < 0 ? std::string() : m_text("command.assist." + std::to_string(m_now.assist))), "cmdAssist");
-    static const char* const kSides[] = { "cmdSide1", "cmdSide2" };
-    static const char* const kTickets[] = { "cmdTickets1", "cmdTickets2" };
-    for (int side = 0; side < 2; ++side)
-    {
-        put(m_side[side], Rml::String(m_spawn.team[side].empty() ? std::string() : m_card.teamName(m_spawn.team[side])), kSides[side]);
-        put(m_tickets[side], Rml::String(m_spawn.card ? Card::ticketsOf(*m_spawn.card, side, 100) : std::string()), kTickets[side]);
-    }
     fillSquads();
     fillWishes();
     fillTools();
@@ -1763,7 +1766,7 @@ void CommandPage::setsAt(int at)
 const char* CommandPage::pressText() const
 {
     if (m_tool == CommandAsset::Scan)
-        return "command.pressScan";
+        return "command.pressStrip";
     if (m_apexed)
         return "command.pressTurn";
     if (endNow() != route::Still)
@@ -1857,12 +1860,12 @@ void CommandPage::fillTools()
     }
     for (const CardRing& ring : m_now.rings)
     {
-        if (ring.tone == "foe" || ring.tone == "radar")
-            continue;                           // he does not know for how long; and that of a vehicle is no asset
+        if (ring.tone == "foe" || ring.tone == "radar" || ring.tone == "spot" || ring.tone == "impact" || ring.tone == "fire")
+            continue;                           // he does not know for how long; and that of a vehicle, an enemy told of and where a shell falls are no assets
         ShownTool one;
         one.icon = picture(ring.tone);
         one.name = m_text("order." + ring.tone);
-        one.told = filled(m_text("command.runs"), "#", clock(ring.seconds));
+        one.told = filled(m_text("command.still"), "#", clock(ring.seconds));       // that it goes on is in the words above them all
         if (!ring.what.empty())
             one.told = joined(m_text("notch." + ring.what), one.told);
         if (ring.room > 0)
@@ -1902,7 +1905,11 @@ void CommandPage::fillTools()
     }
     if (!m_apexed)
         m_card.aimFrom(false);
-    m_card.aims(m_eyes < 0 ? wide : 0.0, cone);
+    Card::Band band = Card::NoBand;
+    for (const CommandAsset& asset : m_now.assets)
+        if (asset.number == m_tool && m_tool == CommandAsset::Scan)
+            band = m_dials.stands(asset, "direction") == "south" ? Card::SouthBand : Card::EastBand;
+    m_card.aims(m_eyes < 0 ? wide : 0.0, cone, band);
     m_card.placing(m_eyes < 0 && (m_tool >= 0 || m_order >= 0));
     // What can go along with a squad holds on to the one that he points at, and says so before he presses.
     double x = 0.0, z = 0.0;

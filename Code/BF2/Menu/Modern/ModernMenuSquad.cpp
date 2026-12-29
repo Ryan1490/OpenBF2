@@ -165,10 +165,6 @@ void SquadPage::bind(Rml::DataModelConstructor& model)
     model.Bind("squadFull", &m_full);
     model.Bind("squadLock", &m_lock);
     model.Bind("squadLocked", &m_locked);
-    model.Bind("squadSide1", &m_sides[0]);
-    model.Bind("squadSide2", &m_sides[1]);
-    model.Bind("squadTickets1", &m_tickets[0]);
-    model.Bind("squadTickets2", &m_tickets[1]);
     model.Bind("squadless", &m_squadless);
     model.Bind("squadLeads", &m_leads);
     model.Bind("squadLists", &m_lists);
@@ -726,13 +722,6 @@ void SquadPage::fill()
     put(m_name, Rml::String(m_now.name), "squadName");
     put(m_full, Rml::String(std::to_string(m_now.men.size() + 1) + " / 6"), "squadFull");
     put(m_lock, Rml::String(m_text(m_now.locked ? "squad.shut" : "squad.anybody")), "squadLock");
-    static const char* const kSides[] = { "squadSide1", "squadSide2" };
-    static const char* const kTickets[] = { "squadTickets1", "squadTickets2" };
-    for (int side = 0; side < 2; ++side)
-    {
-        put(m_sides[side], Rml::String(m_spawn.team[side].empty() ? std::string() : m_card.teamName(m_spawn.team[side])), kSides[side]);
-        put(m_tickets[side], Rml::String(m_spawn.card ? Card::ticketsOf(*m_spawn.card, side, 100) : std::string()), kTickets[side]);
-    }
     put(m_column, m_now.leads && m_lives && !m_lists, "squadColumn");
     fillMen();
     fillDeeds();

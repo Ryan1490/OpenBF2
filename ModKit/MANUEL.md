@@ -83,9 +83,9 @@ Dans `OpenBF2\Bots.ai` :
 
 Ils se déclarent comme l'artillerie du jeu : des gabarits dans `Objects\Weapons\common\RemoteControlledObjects`. `OpenBF2\Objects_server.zip` en contient trois lots :
 
-- `Weapons\ZZ_OpenBF2\Commander.con` : ce que le commandant peut régler sur les cinq moyens d'origine (nombre d'obus, rayon, durée du drone, balayage…). Les dossiers sont lus dans l'ordre alphabétique : celui-ci passe après tous ceux qui créent ces objets ;
+- `Weapons\ZZ_OpenBF2\Commander.con` : ce que le commandant peut régler sur les cinq moyens d'origine (nombre d'obus, rayon, durée du drone…). Pour le satellite : un passage, un aller-retour ou une bande, sa vitesse, son sens, et qui voit ce qu'il trouve. Les dossiers sont lus dans l'ordre alphabétique : celui-ci passe après tous ceux qui créent ces objets ;
 - `Weapons\ZZ_OpenBF2\Bots.ai` : ce que les bots font des charges, mines, grenades aveuglantes, gaz lacrymogène, jumelles, grappins et tyroliennes, pour lesquels le jeu d'origine n'a aucune ligne. Il compte avec `aiSettings.botSystem Advanced`. Les noms sont ceux du jeu et de son extension : mettez ceux de votre mod à la place. Une ligne sur un objet que votre mod n'a pas ne change rien.
-- `JammerControlObject` : un drone brouilleur. Au choix du commandant : aveugler (un trou dans les cartes des ennemis), protéger (leurs missiles ne trouvent rien) ou tromper (de faux hommes sur leurs cartes) ;
+- `JammerControlObject` : un drone brouilleur. Au choix du commandant : aveugler (un trou dans les cartes des ennemis), protéger (leurs missiles ne trouvent rien) ou tromper (de faux hommes sur leurs cartes). Un cercle violet, orange ou vert d'eau selon l'effet. Un missile déjà parti perd sa cible dès qu'elle est dans un cercle qui protège, et file tout droit ;
 - `ParadropControlObject` : un lieu d'apparition en parachute.
 
 Pour en ajouter un, un `.con` et un `.tweak` :
@@ -126,6 +126,16 @@ Toutes les lignes `ObjectTemplate.asset.*` : `docs/command-assets.md` du dépôt
 - **Météo** : `openbf2.weather.mode original` dans `openbf2.con` la propose sans rien changer. Une carte peut avoir la sienne dans `openbf2_weather.con`, à côté de son `Init.con` (`docs/weather.md`).
 - **Soins** : `ObjectTemplate.armor.regenEnabled 1` dans le gabarit d'un soldat ou d'un véhicule (`docs/armor-regeneration.md`).
 - **Son** : `OpenBF2\Sound.con` allume notre mixage ; murs et résonance se coupent un par un.
+- **Fond sonore du déploiement** : ce qu'on entend, mort, pendant qu'on choisit où revenir. Il se règle carte par carte dans son `Init.con`, ou pour toutes dans `OpenBF2\GameLogic.con` ; dès qu'une carte écrit une ligne, elle n'a plus que les siennes (`docs/music.md`) :
+
+```
+rem                           fichier, ou plusieurs avec des virgules    volume    secondes jusqu'au suivant
+openbf2.deployAmbience.loop   sound/port.ogg                             0.6
+openbf2.deployAmbience.far    sound/loin1.ogg,sound/loin2.ogg            0.5       5 14
+openbf2.deployAmbience.battle 20
+```
+
+  `loop` tourne en continu (4 au plus), `far` revient de temps en temps, d'un côté ou de l'autre (8 au plus), `battle` dit ce qu'il reste du bruit des combats en pour cent (0 sans cette ligne), `none` : cette carte n'en a pas. Sans aucune ligne, on entend les combats au loin, comme avant.
 
 ## DirectX 12
 
@@ -243,6 +253,9 @@ Nos pages remplacent les menus du mod si `openbf2.con` le dit. Tout se change da
 
 **L'aide.** Le bouton `?` des pages Escouade et Commandement explique chaque ordre et chaque moyen, avec un dessin animé et les réglages de votre serveur. Pour vos propres moyens, elle reprend leur nom, leur image et leur `.hint` ;
 le reste se change comme tout texte : `help.asset.strike`, `help.asset.drop`, `help.order.attack`… Un dessin à vous : `Menu/Pages/help/<nom>.rml` et `.rcss`. Sans ce bouton : `pageBuilder.showBlock help 0`.
+
+**Les drapeaux de la carte.** Une armée à vous a le sien si vous posez `Menu/Pages/images/flags/<armée>.png` : 128 × 128, transparent, le pied de la hampe au milieu de l'image. Sans lui, la carte prend son drapeau du tableau des scores.
+Leur taille dépend de ce que vaut le point (base, tickets, chars et avions) : `map.flagSize`, `map.flagSmall`, `map.flagLarge`. Pour la petite carte du jeu : `Ingame\Flags\Icons\Minimap\<armée>\miniMap_CP` et `miniMap_CPBase`, comme dans Battlefield 2.
 
 **Les noms de votre mod.** La carte range les véhicules d'après `vehicleHud.vehicleType` de leur `.tweak`, sinon d'après leur nom : `pageBuilder.addToList vehicles.named buggy=jeep`. Une armée à vous compte pour les médailles d'origine comme l'une des leurs : `pageBuilder.setValue career.army.ru mec`.
 

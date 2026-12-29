@@ -77,6 +77,7 @@ struct MapSeen
     float     alpha;                    // how much of his mark is left
     bool      still;                    // the scan has found him there: the mark stays where it is, and nobody knows which way he looks
     bool      looks;                    // the mark turns with him
+    int       type = -1;                // of nobody who is there for this computer: what was told of him, as BF2HudManager::getVehicleTypeIcon has it
 };
 
 // Likewise: what can be destroyed on this level and is worth it, a bridge for everybody, the guns, the dish and the trailer for their own side.
@@ -484,6 +485,10 @@ private:
     void drawMapFrame(TextureHandle texture, const Rect*, System*, RenderContext*);
     void drawWord(System*, const NodeState*, const Rect*, RenderContext*, const std::wstring&, const Color&, float x, float y);    // [CHOSEN, not recovered] around there, as the names of the flags
     void drawLostPlaces(System*, const NodeState*, const Rect*, RenderContext*);     // [CHOSEN, not recovered] docs/command-assets.md: where the enemy blinds his side
+    void drawScanLine(System*, const Rect*, RenderContext*);                         // [CHOSEN, not recovered] likewise: the line of a scan that the server sends
+    void drawOwnJams(System*, const Rect*, RenderContext*);                          // [CHOSEN, not recovered] likewise: where his own side jams
+    void drawnAt(const Rect*, double east, double north, float (&at)[2]);            // [CHOSEN, not recovered]
+    void strokeMap(System*, const Rect*, RenderContext*, const float (&from)[2], const float (&to)[2], float wide, const Color&);       // [CHOSEN, not recovered]
     void drawDroneCones(System*, const Rect*, RenderContext*);                       // [CHOSEN, not recovered] likewise: a drone of his side that looks one way
     void drawControlPointLabels(System*, const NodeState*, const Rect*,
                                 const Rect*, RenderContext*);

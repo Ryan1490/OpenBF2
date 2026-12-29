@@ -1,0 +1,32 @@
+<div class="hScene hScanBack">
+	<div class="hAt over a1"><div class="hBeam"></div></div>
+	<div class="hAt over a2"><div class="hBeam other"></div></div>
+	<div class="hAt under a3"><div class="hHidden"></div></div>
+	<div class="hAt over a4"><div class="hDot"></div></div>
+	<div class="hAt over a5"><div class="hDot"></div></div>
+	<div class="hAt under a6"><div class="hHidden"></div></div>
+	<div class="hAt over a7"><div class="hDot"></div></div>
+	<div class="hAt over a8"><div class="hDot"></div></div>
+	<div class="hAt under a9"><div class="hHidden"></div></div>
+	<div class="hAt over a10"><div class="hDot"></div></div>
+	<div class="hAt over a11"><div class="hDot"></div></div>
+	<div class="hAt under a12"><div class="hHidden"></div></div>
+	<div class="hAt over a13"><div class="hDot"></div></div>
+	<div class="hAt over a14"><div class="hDot"></div></div>
+	<div class="hAt under a15"><div class="hHidden"></div></div>
+	<div class="hAt over a16"><div class="hDot"></div></div>
+	<div class="hAt over a17"><div class="hDot"></div></div>
+	<div class="hAt under a18"><div class="hHidden"></div></div>
+	<div class="hAt over a19"><div class="hDot"></div></div>
+	<div class="hAt over a20"><div class="hDot"></div></div>
+	<div class="hAt under a21"><div class="hHidden"></div></div>
+	<div class="hAt over a22"><div class="hDot"></div></div>
+	<div class="hAt over a23"><div class="hDot"></div></div>
+	<div class="hAt under a24"><div class="hHidden"></div></div>
+	<div class="hAt over a25"><div class="hDot"></div></div>
+	<div class="hAt over a26"><div class="hDot"></div></div>
+	<div class="hPole" style="left: 556dp; top: 196dp;"><div class="hStaff"></div><div class="hFlag a27"></div></div>
+	<div class="hAt hMan own a29"><div class="hNose a28"></div><div class="hBody"></div></div>
+	<div class="hAt hMan own a31"><div class="hNose a30"></div><div class="hBody"></div></div>
+	<div class="hAt hMan own a33"><div class="hNose a32"></div><div class="hBody"></div></div>
+</div>

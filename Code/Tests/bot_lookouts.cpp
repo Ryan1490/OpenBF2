@@ -7,6 +7,14 @@
 int main()
 {
     using namespace dice::hfe::ai::brain;
+    // No roof between two levels goes unseen: the one of a power station, 16.5 m up, did.
+    for (float high = kLookoutFrom; high < 24.0f; high += 0.1f)
+    {
+        bool found = false;
+        for (int i = 0; i < kRiseCount; ++i)
+            found = found || (high <= kRises[i] + kRiseReach && high >= kRises[i] - kRiseReach);
+        assert(found);
+    }
     int checks = 0;
 #define CHECK(x) do { assert(x); ++checks; } while (0)
 

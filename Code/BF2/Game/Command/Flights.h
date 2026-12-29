@@ -27,10 +27,6 @@ const char* takeOff(int team, int asset, const AssetSheet& sheet, const std::vec
 // The drone of the game has started, however it was asked for.
 void droneFlies(int team, const Vec3& at, float seconds);
 
-// The scan is told to the commander alone. A squad that has asked for it has one look over the whole map out of it: whoever is found then is on its maps for as long as a mark of
-// the scan stays (gameLogic.satelliteScanVisibleTime).
-void scanFor(int team, int squad);
-
 void followFlights(double time);
 void flightsAnew();                                         // another round
 

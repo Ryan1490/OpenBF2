@@ -100,10 +100,12 @@ Each entry is a heading that names the fix, followed by these fields:
   tracer leave the head of the soldier who shoots.
 - **OpenBF2:** The tracer is seen to leave the muzzle, where the weapon has its flash for whoever looks (`..._1p`, `..._3p`), and eases onto its
   path as above. So does the round itself when it leaves with more than 60 m/s, a rocket for one; a grenade is where it is all along. They
-  start and fly as before. A tracer with `tracer.color` is made for him, too (docs/effects.md, "Tracers that shine").
+  start and fly as before. A tracer with `tracer.color` is made for him, too (docs/effects.md, "Tracers that shine"). The mesh of one without it
+  lies behind the place where the tracer is, stretched to several metres (`tracerScaler`): it comes out of the muzzle and grows as it goes, or it
+  would reach back through whoever fires.
 - **Applies to:** Client; all platforms. What is drawn only.
 - **Retail clients:** See it as before.
-- **Source:** `FireComp::setupProjectile`, `Game/Effects/EffectMoments.cpp`, `muzzleAt`
+- **Source:** `FireComp::setupProjectile`, `Game/Effects/EffectMoments.cpp`, `muzzleAt`, `GenericProjectile::getVisualAbsoluteTransformation`
 
 ### Low-health warning clears on respawn
 
@@ -3275,6 +3277,25 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** Nothing new on the wire.
 - **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
 
+### A shell that touched leaves flew back up
+
+- **Retail:** `DefaultPenetrateComp::penetrate` takes the way out from the third row of the projectile's
+  own transform and gives it the incoming speed (BF2.exe `0x00619BFC`; dedicated PE `0x005B902C`; ELF
+  `0x0829A9CD`). Nothing turns a projectile along its way as it flies; only its tracer is. A shell or a
+  rifle grenade that was fired upwards still points up on its way down, and a hand grenade tumbles.
+  Leaves let everything through (`Bushes_leaves`, material 16, `overrideNeverPenetrate 1`; so does 1007
+  in AIX), without a deviation and without a loss. So whatever comes down through the crown of a tree
+  leaves it at the angle that it was fired at, and flies off into the sky without going off.
+- **OpenBF2:** The way out is that which it flies, turned aside by what the material says as before. What
+  it points at is turned by as much, so that one which goes straight on is as it was. Bullets point where
+  they fly: for them nothing changes.
+- **Applies to:** Client and server.
+- **Retail clients:** The server decides where it goes off. A client that shows the rounds of its own
+  player at once (`localPredictOnClient`) still shows one that bounces. On a server of the original game
+  our client goes on as that server does.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/PenetrateComponents/PenetrateFrame.h`,
+  `DefaultPenetrateComp.cpp`; `Code/Tests/penetrate_frame.cpp`
+
 ### A bouncing grenade sinks where it ricochets
 
 - **Retail:** `DefaultRicochetComp::ricochet` puts the projectile's origin on the contact point
@@ -3711,6 +3732,22 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Applies to:** Server, and a client that hosts; all platforms.
 - **Retail clients:** They show and play the same.
 - **Source:** `Code/BF2/Game/GameEvents/SpottedEvent.cpp`
+
+### No cries as a match is left
+
+- **Retail:** Whoever leaves a match on his own computer hears every soldier on the map cry out at once. `Game::destroyAllPlayers` takes the players away one after the other, `destroyPlayer` kills each of them first
+  (`killPlayer`, PE and ELF), and each death plays its sound.
+- **OpenBF2:** Nobody cries while all of them are taken away. A player who leaves a match that goes on dies as ever.
+- **Applies to:** Client and a client that hosts.
+- **Source:** `Code/BF2/Game/Main/Game.cpp`, `Code/BF2/Sound/SoldierSound.cpp`
+
+### The arrow of a spotted soldier
+
+- **Retail:** A soldier who has been spotted has the picture on the map that his kit has for that, a dot with an arrow (`mini_Soldier`). The arrow always points up. `Bf2MenuMapNode::resolveTimedMarker` takes the turning of the mark
+  away from whoever is on foot (BF2.exe `0x0077A9A0`), while a spotted vehicle, and a soldier whom the drone has found, turn as they do.
+- **OpenBF2:** It points where he looks. A mod that has another picture for it, without that arrow, sees no difference.
+- **Applies to:** Client, in a match on this computer and on a server of OpenBF2. On a server of the original game it is as there.
+- **Source:** `Code/BF2/Menu/Bf2MenuMapNode.cpp`
 
 ### A place that a client sends is a number
 

@@ -516,27 +516,6 @@ void droneFlies(int team, const Vec3& at, float seconds)
     s_flights.push_back(one);
 }
 
-void scanFor(int team, int squad)
-{
-    world::IHeightmapCluster* const land = static_cast<world::IHeightmapCluster*>(world::heightmapCluster);
-    if (!serverSide() || !isTeam(team) || squad <= 0 || !land)
-        return;
-    const float stays = (std::max)(1.0f, gameLogic->getSatelliteScanVisibleTime());
-    world::radar::Mission mission;
-    mission.team = team;
-    mission.squad = squad;
-    mission.at = { 0.0f, landAt(0.0f, 0.0f), 0.0f };
-    mission.radius = 0.75f * static_cast<float>(land->getWorldSize());          // to its corners
-    mission.height = 1000.0f;
-    mission.until = WorldPref::getWorldTime() + stays + 0.5;
-    std::vector<std::pair<std::string, std::string> > lines;
-    lines.push_back(std::make_pair(std::string("radarShare"), std::string("squad")));
-    lines.push_back(std::make_pair(std::string("radarMode"), std::string("Pulse")));
-    lines.push_back(std::make_pair(std::string("radarSweepTime"), std::to_string(2.0f * stays + 5.0f)));         // one alone
-    lines.push_back(std::make_pair(std::string("radarContactTime"), std::to_string(stays)));
-    world::radar::beginMission(mission, lines);
-}
-
 void followFlights(double time)
 {
     const float seconds = time > s_moved && time - s_moved < 1.0 ? static_cast<float>(time - s_moved) : 0.0f;
@@ -691,7 +670,8 @@ bool lockRefused(const Vec3& from, world::IObject* launcher, const world::IObjec
     shooter.z = from.z;
     world::IObject* const thing = const_cast<world::IObject*>(by);
     world::IObject* const root = launcher ? world::getRootParent(launcher) : thing ? world::getRootParent(thing) : 0;
-    if (world::IProjectileObject* const shell = thing ? static_cast<world::IProjectileObject*>(thing->queryInterface(world::IID_IProjectileObject)) : 0)
+    world::IProjectileObject* const shell = thing ? static_cast<world::IProjectileObject*>(thing->queryInterface(world::IID_IProjectileObject)) : 0;
+    if (shell)
         shooter.team = static_cast<world::GenericProjectile*>(shell)->getTeam();
     if (!shooter.team && root)
         if (world::IPlayerControlObject* const seat = static_cast<world::IPlayerControlObject*>(root->queryInterface(world::IID_IPlayerControlObject)))
@@ -704,7 +684,17 @@ bool lockRefused(const Vec3& from, world::IObject* launcher, const world::IObjec
     target.x = at.x;
     target.y = at.y;
     target.z = at.z;
-    return isTeam(shooter.team) && jam::refuses(s_zones, shooter, target, now());
+    float metres = jam::between(shooter, target);
+    if (shell)                              // it flies already: how near counts from who has fired it, and nobody is near who is not there any more
+    {
+        jam::Body thrower;
+        const Vec3 stands = launcher ? world::getRootParent(launcher)->getAbsolutePosition() : Vec3{ 0.0f, 0.0f, 0.0f };
+        thrower.x = stands.x;
+        thrower.y = stands.y;
+        thrower.z = stands.z;
+        metres = launcher ? jam::between(thrower, target) : 1.0e9f;
+    }
+    return isTeam(shooter.team) && jam::refuses(s_zones, shooter, target, now(), metres);
 }
 
 void lockWasRefused(const world::IObject* by)

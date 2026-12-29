@@ -533,9 +533,8 @@ void runBounds(Squad& squad, int key, double time, float coordination)
             if (bound && !member.arrived && time < member.task.until)
                 continue;
             const float patience = personalityOf(member.bot->getBotId()).patience;
-            double wait = t.Squad_pause * (1.0f + 2.0f * patience) * (count < 3 ? 1.4f : 1.0f);
-            if (enemyInSight(member.bot) >= 0.0f)
-                wait += 1.5;                // he shoots first
+            const double wait = pauseAt(t.Squad_pause, patience, count < 3, enemyInSight(member.bot) >= 0.0f,
+                                        pressureOn(member.bot) > 0.12f || (!plan.threats.empty() && flat(plan.threats[0].place, member.at) < 90.0f));
             if (bound && member.arrived && member.failures == 0 && time - member.arrivedAt < wait)
                 continue;
             sendOn(squad, member, time, stretchOf(plan, member.at));

@@ -3,3 +3,9 @@ rem OpenBF2 runs this file after the GameLogicInit.con of the mod. The original 
 rem Healing. Soldiers and vehicles get well by themselves where their templates say so (ObjectTemplate.armor.regenEnabled 1). With this line whoever makes
 rem a match can turn that off, or have it for every soldier; without it nobody can. 0: off until somebody turns it on.
 gameLogic.regenEnabled 1
+
+rem What a dead player hears while he chooses where he comes in, on all maps that say nothing of it in their own Init.con. A file or several with commas, how loud
+rem (0 to 1), and for "far" the seconds until the next one. "battle": how much is left of the noise of the battle then, in percent. Take the rem away and put your files.
+rem openbf2.deployAmbience.loop sound/wind.ogg 0.5
+rem openbf2.deployAmbience.far sound/far1.ogg,sound/far2.ogg 0.5 5 14
+rem openbf2.deployAmbience.battle 20

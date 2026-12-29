@@ -4,6 +4,7 @@
 #include "DropVehicles.h"
 #include "../Functions/ModLog.h"
 #include "Flights.h"
+#include "Scans.h"
 #include "Landings.h"
 #include "Ships.h"
 
@@ -443,6 +444,7 @@ void usesAnew(double time)
     s_round = time;
     drops::roundBegins();
     flightsAnew();
+    scansAnew();
     landingsAnew();
     shipsAnew();
     for (const Aimed& one : s_aimed)                // that is ours alone

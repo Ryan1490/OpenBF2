@@ -15,6 +15,8 @@
 *       | close.hover           | #pageClose:hover                  |
 *       | help                  | .pageHelp                         | on the pages of the squad and of the commander: what orders and assets do
 *       | help.hover            | .pageHelp:hover                   |
+*       | clock                 | .pageClock                        | in the row of the tabs, on all four pages: the time that the match has left, where it has a limit
+*       | clock.hurries         | .pageClock.hurries                | "clock.hurries" seconds before its end
 
 # ---- where the player comes into the game: army, class, kit, place
 spawn   | army                  | #spawnHead                        | his army and the button for the other one | left top
@@ -105,7 +107,9 @@ squad   | tabs                  | #pageTabs                         | from this 
 squad   | tabs.item             | .pageTab                          |
 squad   | tabs.item.hover       | .pageTab:hover                    |
 squad   | tabs.item.chosen      | .pageTab.chosen                   |
-squad   | match                 | #squadMatch                       | the tickets of both sides | right top
+squad   | match                 | #squadMatch                       | the tickets of both sides, and who holds what; on the pages of the squad, of the commander and of the arsenal | right top
+squad   | match.tickets         | .matchTickets                     |
+*       | match.point           | .matchPoint                       | a flag there, and below the map of the page where he comes in
 squad   | men                   | #squadLeft                        | who is in his squad, or the squads that he may join | left top
 squad   | men.title             | .squadName                        |
 squad   | men.leader            | .squadChief                       | who leads it
@@ -271,7 +275,7 @@ options | list.item.chosen      | #list .row.selected               |
 *       | map.line              | .cardColumn, .cardRow             | the grid
 *       | map.letter            | .cardLetter, .cardNumber          |
 *       | map.hatching          | .cardHatching                     | outside the combat area
-*       | map.flag              | .cardPole                         | a round mark
+*       | map.flag              | .cardPole                         | a flag on its staff
 *       | map.name              | .cardTag                          | of a flag, and what waits there
 *       | map.vehicle           | .cardSpot                         |
 *       | map.place             | .placeMark                        | where one can come in

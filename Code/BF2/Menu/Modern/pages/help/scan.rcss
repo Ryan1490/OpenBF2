@@ -31,7 +31,7 @@
 .hScan .a20 { transform: translate(806dp, 120dp); }
 @keyframes hScanA21 { 0% { transform: translate(806dp, 120dp); opacity: 0; } 60.87% { transform: translate(806dp, 120dp); opacity: 0; } 61.8% { transform: translate(806dp, 120dp); opacity: 1; } 73.49% { transform: translate(806dp, 120dp); opacity: 1; } 85.8% { transform: translate(806dp, 120dp); opacity: 0; } 100% { transform: translate(806dp, 120dp); opacity: 0; } }
 .hScan .a21 { transform: translate(806dp, 120dp); opacity: 1; animation: 6.5s linear infinite hScanA21; }
-.hScan .a22 { left: 537dp; top: 177dp; background-color: #d8382c; }
+.hScan .a22 { background-color: #d8382c; }
 .hScan .a23 { transform: rotate(60deg); }
 .hScan .a24 { transform: translate(150dp, 300dp); }
 .hScan .a25 { transform: rotate(40deg); }

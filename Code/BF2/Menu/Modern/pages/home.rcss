@@ -330,7 +330,7 @@ body.loading { background-color: $ground; }
 	transition: color border-bottom-color 0.12s;
 }
 /* how long the round still lasts, where it has an end */
-.cardClock { display: flex; align-items: center; height: 24dp; line-height: 23dp; margin-left: 12dp; padding: 0 9dp 0 7dp; border-radius: 12dp; border: 1dp $tint/50; font-size: 14dp; font-weight: bold; color: $strong; background-color: $panel/80; }
+.cardClock { display: flex; align-items: center; height: 27dp; line-height: 26dp; margin-left: 12dp; padding: 0 11dp 0 8dp; border-radius: 14dp; border: 1dp $tint/50; font-size: 16dp; font-weight: bold; color: $strong; background-color: $panel/80; }
 .cardClockIcon { width: 14dp; height: 14dp; margin-right: 6dp; decorator: image( "images/clock.png" contain ); image-color: $strong; }
 .cardClock.hurries { color: #ffffff; border-color: $danger; background-color: $danger/60; animation: 1s sine-in-out infinite alternate clockHurries; }
 @keyframes clockHurries { from { opacity: 0.65; } to { opacity: 1; } }
@@ -374,9 +374,12 @@ body.loading { background-color: $ground; }
 /* What moves on it is drawn by parts of a pixel, and turned: Card::stand. Until that knows where, it is not seen. */
 .cardPerson, .cardPlace, .cardAir { position: absolute; left: 0; top: 0; visibility: hidden; }
 .cardGround { position: absolute; }
-/* the line of a scan, and what it has just gone over */
-.cardSweep { position: absolute; top: 0; bottom: 0; width: 0; z-index: 2; pointer-events: none; }
-.cardSweep div { position: absolute; left: -150dp; top: 0; bottom: 0; width: 148dp; border-right: 2dp #b8ffe0; decorator: horizontal-gradient( #58e0a000 #58e0a060 ); }
+/* the line of a scan, and what it has just gone over: to the east, on its way back, to the south, on its way back */
+.cardSweep { position: absolute; z-index: 2; pointer-events: none; }
+.cardSweep div { position: absolute; left: -150dp; top: 0; width: 148dp; height: 100%; border-right: 2dp #ffffff; decorator: horizontal-gradient( #58acff00 #58acff66 ); }
+.cardSweep.returns div { left: 0; border-width: 0; border-left: 2dp #ffffff; decorator: horizontal-gradient( #58acff66 #58acff00 ); }
+.cardSweep.south div { left: 0; top: -150dp; width: 100%; height: 148dp; border-width: 0; border-bottom: 2dp #ffffff; decorator: vertical-gradient( #58acff00 #58acff66 ); }
+.cardSweep.south.returns div { top: 0; border-width: 0; border-top: 2dp #ffffff; decorator: vertical-gradient( #58acff66 #58acff00 ); }
 .cardBeside { overflow: hidden; clip: always; }
 .cardTile { position: absolute; }
 /* on the ground, which is a photograph: light words in every style */
@@ -388,32 +391,35 @@ body.loading { background-color: $ground; }
 /* the ground steps back behind what lies on it */
 .cardShade { position: absolute; left: -200%; top: -200%; width: 500%; height: 500%; background-color: #10151c3c; pointer-events: none; }
 .cardFlag, .cardSpot { position: absolute; width: 0; height: 0; }
-/* A flag: round, as every style has it, so its corners are in px. The square of the nation is a little larger than the ring is wide inside, and the two rings
-   lie over its corners. White round it: one can come into the game there. */
+/* A flag on its staff, the foot of which stands where the flag stands. Nothing else on the map has that shape: circles are ground, dots and arrows are people. White round it: one
+   can come into the game there. A mod that draws it larger or elsewhere says so with map.flagSize, map.flagAside and map.flagAbove (contents.con). */
 .cardFlag { z-index: 1; }
-.cardPole { position: absolute; left: -15dp; top: -15dp; width: 30dp; height: 30dp; border-radius: 900px; background-color: $free; cursor: pointer; }
-.cardNation { position: absolute; left: 5dp; top: 5dp; width: 20dp; height: 20dp; }
-.cardRing { position: absolute; left: 2dp; top: 2dp; width: 26dp; height: 26dp; border: 3dp $free; border-radius: 900px; }
-.cardHalo { position: absolute; left: 0; top: 0; width: 30dp; height: 30dp; border: 2dp #05080c; border-radius: 900px; transition: border-color 0.12s; }
-.first .cardPole { background-color: $side1; } .first .cardRing { border-color: $side1; }
-.second .cardPole { background-color: $side2; } .second .cardRing { border-color: $side2; }
+.cardPole { position: absolute; left: -2dp; top: -20dp; width: 22dp; height: 22dp; cursor: pointer; transform-origin: 2dp 20dp; }
+/* One that waves: images/flags, where a mod has its own beside ours, with the foot of the staff in the middle of each picture. The edge round it has the colour of its side, and a
+   white rim says that one can come in there. A map with an army that has none keeps the plain ones below. */
+.cardCloth { display: none; position: absolute; left: -18.5dp; top: -0.5dp; width: 41dp; height: 41dp; pointer-events: none; }
+.waves .cardCloth { display: block; }
+.waves .cardCloth.lock { display: none; decorator: image( "images/flags/lock.png" fill ); }
+.waves.base .cardCloth.lock { display: block; }
+.cardCloth.rim { decorator: image( "images/flags/rim.png" fill ); image-color: #05080cd0; }
+.cardCloth.edge { decorator: image( "images/flags/edge.png" fill ); image-color: $free; }
+.first .cardCloth.edge { image-color: $side1; } .second .cardCloth.edge { image-color: $side2; }
+.comes .cardCloth.rim, .cardPole:hover .cardCloth.rim { image-color: #ffffff; }
+.waves .cardStaff, .waves .cardNation, .waves .cardRing, .waves .cardHalo { display: none; }
+.cardStaff { position: absolute; left: 0; top: 0; width: 3dp; height: 22dp; border: 1dp #05080cc0; border-radius: 1dp; background-color: #f2f6fa; }
+.cardNation { position: absolute; left: 4dp; top: 2dp; width: 16dp; height: 10dp; background-color: $free; }
+.cardRing { position: absolute; left: 3dp; top: 1dp; width: 18dp; height: 12dp; border: 1dp $free; }
+.cardHalo { position: absolute; left: 2dp; top: 0; width: 20dp; height: 14dp; border: 1dp #05080cc0; border-radius: 2dp; transition: border-color 0.12s; }
+.first .cardNation { background-color: $side1; } .first .cardRing { border-color: $side1; }
+.second .cardNation { background-color: $side2; } .second .cardRing { border-color: $side2; }
 .comes .cardHalo, .cardPole:hover .cardHalo { border-color: #ffffff; }
 .cardFlag.chosen { z-index: 2; }
-.cardGlow { display: none; position: absolute; left: -27dp; top: -27dp; width: 54dp; height: 54dp; border-radius: 900px; background-color: $accent/58; }
+.cardGlow { display: none; position: absolute; left: -7dp; top: -31dp; width: 38dp; height: 30dp; border-radius: 8dp; background-color: $accent/58; }
 .chosen .cardGlow { display: block; }
-.chosen .cardPole { left: -20dp; top: -20dp; width: 40dp; height: 40dp; }
-.chosen .cardNation { left: 6dp; top: 6dp; width: 28dp; height: 28dp; }
-.chosen .cardRing { left: 3dp; top: 3dp; width: 34dp; height: 34dp; }
-.chosen .cardHalo { width: 40dp; height: 40dp; border-width: 3dp; }
-/* its name, and from near what waits there: beside it, where Card::settleNames finds room */
-.cardTag { position: absolute; left: 18dp; top: -9dp; width: 260dp; text-align: left; pointer-events: none; }
-.left .cardTag { left: -278dp; text-align: right; }
-.below .cardTag { left: -130dp; top: 18dp; text-align: center; }
-.above .cardTag { left: -130dp; top: auto; bottom: 18dp; text-align: center; }
-.chosen .cardTag { left: 23dp; top: -12dp; }
-.chosen.left .cardTag { left: -283dp; }
-.chosen.below .cardTag { left: -130dp; top: 23dp; }
-.chosen.above .cardTag { left: -130dp; top: auto; bottom: 23dp; }
+/* its name, and from near what waits there: beside it, where Card::settleNames finds room, which puts it there. As wide as map.nameWidth */
+.cardTag { position: absolute; left: 23dp; top: -18dp; width: 260dp; text-align: left; pointer-events: none; }
+.left .cardTag { text-align: right; }
+.below .cardTag, .above .cardTag { text-align: center; }
 .cardName { display: inline-block; font-size: 13dp; line-height: 17dp; white-space: nowrap; color: #eef3f9; font-effect: glow( 0dp 3dp #05080cff ); }
 .chosen .cardName { padding: 2dp 9dp 4dp 9dp; border-radius: 7dp; font-size: 14dp; font-weight: bold; color: $onAccent; background-color: $accent; font-effect: none; }
 .cardStock { display: none; }

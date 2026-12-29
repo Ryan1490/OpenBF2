@@ -30,8 +30,14 @@ struct ArtPaint
 };
 bool readPaint(const std::string& dds, int most, ArtPaint& paint);      // the first of its mips that is no larger than that
 
-// As a TGA with 32 bits, the muzzle to the right, as large as it gets there. `paints`: of each piece; without one it is grey.
-std::string drawSide(const ArtMesh& mesh, const std::vector<const ArtPaint*>& paints, int wide, int high);
+// As a TGA with 32 bits, the muzzle to the right, as large as it gets there. `paints`: of each piece; without one it is grey. `left`: from its other side, the muzzle to the left.
+std::string drawSide(const ArtMesh& mesh, const std::vector<const ArtPaint*>& paints, int wide, int high, bool left = false);
+
+// The picture that a mod has of a weapon: a .dds, or a .tga with 24 or 32 bits.
+bool readPicture(const std::string& file, ArtPaint& paint);
+// Whether the weapon has its muzzle on the right there: its outline is clearly that of the mesh from the right side. All pictures of the original game have it on the left, so that is
+// what it is when nobody can tell.
+bool looksRight(const ArtMesh& mesh, const ArtPaint& picture);
 
 } // namespace modernmenu
 

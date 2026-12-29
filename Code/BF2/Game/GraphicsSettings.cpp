@@ -84,6 +84,8 @@ const Setting kSettings[] =
       "0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100", "-", AtOnce, 0, 0, 0, false },
     { "sound.wait",             "volume",   ConsoleProperty, "openbf2.audio.waitVolume",
       "0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100", "-", AtOnce, 0, 0, 0, false },
+    { "sound.deploy",           "volume",   ConsoleProperty, "openbf2.audio.deployVolume",
+      "0 5 10 15 20 25 30 35 40 45 50 55 60 65 70 75 80 85 90 95 100", "-", AtOnce, 0, 0, 0, false },
 
     // Tab "maps".
     { "image.loadingPictures",  "pictures", ConsoleProperty, "openbf2.maps.loadingPictures",     "0 1",                               "1 0 1 1 1",                          AtOnce,     0, 0, 1, false },

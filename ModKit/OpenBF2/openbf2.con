@@ -103,6 +103,8 @@ rem who has the weapons that the mod unlocks: 0 who has earned them, 1 everybody
 openbf2.kits.unlocks 1
 rem the wait for the next life begins with the death, not when he fell
 openbf2.kits.waitAfterDown 0
+rem who has fallen is still seen with his kit on, until somebody takes it or the body is gone
+openbf2.kits.staysOn 1
 
 rem ---- Squads
 rem a leader can name the next one, no sooner than so many seconds after the last time

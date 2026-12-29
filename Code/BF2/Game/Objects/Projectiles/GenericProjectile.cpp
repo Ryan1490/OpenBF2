@@ -1199,6 +1199,8 @@ bool GenericProjectile::handleCollision(IObject* other,
     assignObjectWeakBlock(m_targetObjectWeak, other);
     }
 
+    if (grenade_trace::armed())                 // from here on, for one that nobody has thrown
+        grenade_trace::begin(this);
     if (grenade_trace::selected(this))
     {
         grenade_trace::log(this, "collision",
@@ -1416,6 +1418,7 @@ void GenericProjectile::activate()
     setObjectInDestroyList(false);
 #if !DEDICATED
     m_shownWay = shown_muzzle::Way();            // [CHOSEN, not recovered] a pooled round keeps nothing of its last flight
+    m_isSeenFrom = false;
 #endif
     // [CHOSEN, not recovered] an armored projectile becomes a target of the extra collision pass,
     // on the client too: its physics shows the hit, the server decides the damage.
@@ -1719,12 +1722,37 @@ void GenericProjectile::handleVisualUpdate(float deltaTime, float interpolation)
 const Mat4& GenericProjectile::getVisualAbsoluteTransformation() const
 {
     const Mat4& at = getAbsoluteTransformation();
-    return shown_muzzle::shownAt(m_shownWay, at, m_shownAt) ? m_shownAt : at;
+    const bool  moved = shown_muzzle::shownAt(m_shownWay, at, m_shownAt);
+    const Mat4& shown = moved ? m_shownAt : at;
+    const float reaches = m_isSeenFrom ? meshReaches() : 0.0f;
+    if (!(reaches > 0.0f))
+        return shown;
+    const float x = shown.m[12] - m_seenFrom.x, y = shown.m[13] - m_seenFrom.y, z = shown.m[14] - m_seenFrom.z;
+    const float share = shown_muzzle::outOfTheBarrel(std::sqrt(x * x + y * y + z * z), reaches);
+    if (!(share < 1.0f))
+        return shown;
+    if (!moved)
+        m_shownAt = at;
+    for (int i = 8; i < 11; ++i)
+        m_shownAt.m[i] *= share;
+    return m_shownAt;
+}
+
+// As updateTracer stretches it. Some meshes lie behind the place of the tracer, others before it: those come out of the barrel by themselves.
+float GenericProjectile::meshReaches() const
+{
+    IBase* const geometry = static_cast<IBase*>(object_detail::LayoutAccess::geometry(const_cast<GenericProjectile*>(this)));
+    if (m_template->m_tracerScaler <= 0.0f || !geometry || getGeometryTemplate(geometry) != m_template->m_tracerTemplate)
+        return 0.0f;
+    const float* const box = world::geometry_part::getLocalBounds(geometry);
+    return box ? -0.5f * box[2] * (m_template->m_maxTracerScaler + m_template->m_minTracerScaler) * m_template->m_tracerSizeModifier : 0.0f;
 }
 
 void GenericProjectile::leavesFrom(const shown_muzzle::Way& way)
 {
     m_shownWay = way;
+    if (way.over > 0.0f)
+        m_seenFrom = Vec3{way.from.x + way.off.x, way.from.y + way.off.y, way.from.z + way.off.z};
     if (m_trailEffectObject)
     {
         const Mat4& shown = getVisualAbsoluteTransformation();
@@ -1738,6 +1766,8 @@ void GenericProjectile::leavesFrom(const shown_muzzle::Way& way)
 void GenericProjectile::isSeenFrom(const Mat4& launch)
 {
     BF2FrameInterpolator::comesFrom(this, launch);
+    m_seenFrom = Vec3{launch.m[12], launch.m[13], launch.m[14]};
+    m_isSeenFrom = true;
     if (GenericProjectile* const second = tracer())
         second->isSeenFrom(launch);
 }

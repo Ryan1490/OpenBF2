@@ -1,5 +1,5 @@
 /* How help/mount.rml moves: .a1, .a2 ... in the order in which it has them. docs/pages.md, "Help". */
-.hMount .a1 { left: 537dp; top: 177dp; background-color: #d8382c; }
+.hMount .a1 { background-color: #d8382c; }
 @keyframes hMountA2 { 0% { transform: translate(262dp, 262dp); opacity: 0; } 2.78% { transform: translate(262dp, 262dp); opacity: 1; } 47.78% { transform: translate(262dp, 262dp); opacity: 1; } 57.78% { transform: translate(330dp, 242dp); opacity: 1; } 68.89% { transform: translate(440dp, 206dp); opacity: 1; } 77.78% { transform: translate(520dp, 186dp); opacity: 1; } 93.33% { transform: translate(700dp, 146dp); opacity: 1; } 96.11% { transform: translate(700dp, 146dp); opacity: 1; } 100% { transform: translate(700dp, 146dp); opacity: 0; } }
 .hMount .a2 { transform: translate(700dp, 146dp); opacity: 1; animation: 9s linear infinite hMountA2; }
 .hMount .a3 { transform: rotate(122.7deg); }

@@ -25,8 +25,7 @@ namespace {
 
 const float kStep = 5.0f;
 const int kSide = 19;                       // places a row: 45 m to every side
-const float kRises[] = {3.5f, 6.5f, 10.0f, 14.0f, 19.0f};
-const int kLevelCount = sizeof(kRises) / sizeof(kRises[0]);
+const int kLevelCount = kRiseCount;
 const std::size_t kKept = 10;
 
 struct Around

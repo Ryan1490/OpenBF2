@@ -58,6 +58,7 @@ struct Sample
     bool facing = false;            // `heading` is where he looks, and not where he goes
     bool echo = false;              // an antenna has him
     bool mission = false;           // a mission has him
+    bool plain = false;             // and shows a dot for everybody
     Course course;
     int tells() const { return heading == noHeading ? 0 : facing ? 2 : 1; }
     // Zero memory is still one 10 Hz observation, including intervening physics steps.
@@ -239,9 +240,9 @@ bool usable(const Vec3& p)
 
 #include "AbilityRadarEnvironment.inl"
 
-// `antenna`: none for a mission. Its `eye` is where the visibility rays begin.
+// `antenna`: none for a mission. Its `eye` is where the visibility rays begin. `line`: a mission that has one looks by that and not by a beam.
 void scan(Source& s, Settings& cfg, IObject* antenna, const Vec3 pos, const Vec3 eye, const float* m, const double radius,
-          const Grid& grid, double now, unsigned& budget)
+          const Grid& grid, double now, unsigned& budget, const command::scan::Line* line = nullptr)
 {
     const Policy& p = cfg.policy;
     const double elapsed = now - s.cycle.since - p.startup;
@@ -259,9 +260,10 @@ void scan(Source& s, Settings& cfg, IObject* antenna, const Vec3 pos, const Vec3
         course.found(q.x, q.z);
         it = {{q.x, q.y, q.z}, now, now + p.memory, t.key, t.kind, toneId(p.sound)};
         it.course = course;
-        it.echo = antenna != nullptr;
-        it.mission = !it.echo;
-        point(it, t.root, p.tells(t.kind, antenna ? Tells::Moving : Tells::Facing));
+        it.echo = antenna != nullptr || line;       // a mark that stays, and grows faint
+        it.mission = !antenna;
+        it.plain = line != nullptr;
+        point(it, t.root, p.tells(t.kind, line ? Tells::None : antenna ? Tells::Moving : Tells::Facing));
     };
     for (const auto& bin : grid)
     {
@@ -283,7 +285,8 @@ void scan(Source& s, Settings& cfg, IObject* antenna, const Vec3 pos, const Vec3
             const double right = x*m[0] + y*m[1] + z*m[2];
             const double up = x*m[4] + y*m[5] + z*m[6];
             const double front = x*m[8] + y*m[9] + z*m[10];
-            if (!p.illuminated(right, up, front, elapsed, before, s.damaged, radius)) continue;
+            if (line ? !command::scan::passes(*line, q.x, q.z, before, elapsed)
+                     : !p.illuminated(right, up, front, elapsed, before, s.damaged, radius)) continue;
             if (hides && hides(s.cycle.team, {q.x, q.y, q.z}, antenna ? static_cast<float>(std::sqrt(x*x + y*y + z*z)) : -1.f)) continue;
             if (p.occlusion == Occlusion::None) record(t);
             else checks.push_back(&t);
@@ -344,6 +347,7 @@ void addTo(Tracks& result, const Tracks& contacts)
         old->second.facing = points.facing;
         old->second.echo = was.echo || it.echo;
         old->second.mission = was.mission || it.mission;
+        old->second.plain = was.plain && it.plain;
     }
 }
 
@@ -890,7 +894,7 @@ void simulate()
             const float turn = mission.heading * .017453293f, c = std::cos(turn), s_ = std::sin(turn);
             // Its right is on the left: the beam of the game goes round against the clock (0x0077B280, 0x007827A0).
             const float level[16] = {-c,0,s_,0, 0,1,0,0, s_,0,c,0, 0,0,0,1};
-            scan(s, flight.cfg, nullptr, pos, eye, level, mission.radius, grid, now, budget);
+            scan(s, flight.cfg, nullptr, pos, eye, level, mission.radius, grid, now, budget, mission.line.on ? &mission.line : nullptr);
         }
         if (measure && mission.follows > 0)
             for (auto& contact : s.contacts)

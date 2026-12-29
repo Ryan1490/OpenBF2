@@ -1,5 +1,5 @@
 /* How help/regroup.rml moves: .a1, .a2 ... in the order in which it has them. docs/pages.md, "Help". */
-.hRegroup .a1 { left: 537dp; top: 177dp; background-color: #8d98a6; }
+.hRegroup .a1 { background-color: #8d98a6; }
 @keyframes hRegroupA2 { 0% { transform: translate(392dp, 214dp) scale(0.7); opacity: 0; } 12% { transform: translate(392dp, 214dp) scale(0.7); opacity: 0; } 16.67% { transform: translate(392dp, 214dp) scale(1); opacity: 1; } 96% { transform: translate(392dp, 214dp) scale(1); opacity: 1; } 100% { transform: translate(392dp, 214dp) scale(1); opacity: 0; } 100% { transform: translate(392dp, 214dp) scale(0.7); opacity: 0; } }
 .hRegroup .a2 { transform: translate(392dp, 214dp) scale(1); opacity: 1; animation: 7.5s cubic-out infinite hRegroupA2; }
 .hRegroup .a3 { transform: rotate(75deg); }

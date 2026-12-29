@@ -184,6 +184,7 @@ not there is told in the renderer's log, and the weapon stays as it is.
 The page of the spawn and the arsenal show the weapon in its slot with the colours that are on it. A mod has one picture of a weapon, so that one is drawn
 (`Menu/Modern/ModernMenuWeaponArt`, tested by `Code/Tests/weapon_art.cpp`): the first level of the mesh that he sees himself, from its right side, with those
 textures. Its files are read and it is drawn beside the game, once for each weapon with what is on it (`ModernMenuPainting`); until then the picture of the mod is there.
+It lies as that picture does: whether the barrel of the mod's icon points to the left, as in Battlefield 2, or to the right is seen from its outline (`looksRight`). The same picture is in the list of what may go into the slot, on the weapon that he has chosen.
 
 Without one the weapon looks as it always did. That can be a camouflage as well: with `texturemanager.customTextureSuffix Forest` in a level, the game loads
 `usrif_scarh_c_forest.dds` wherever there is one. These files are the same ones: a mod that has them for its levels can offer them all. With a colour that he has chosen,

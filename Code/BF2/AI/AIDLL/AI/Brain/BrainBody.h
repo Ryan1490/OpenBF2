@@ -24,6 +24,7 @@ class WalkAsTold : public BAPAMoveToFinding
 public:
     WalkAsTold(Bot* bot, const Vec3& from, float speed, unsigned long long controls, int patternId);
     virtual int update(Vec2& point, bool& reached, bool& stop, float slice);
+    int goes(Vec2& point, bool& stop, float slice);
     virtual bool isFinished(Bot*) { return false; }
     virtual bool getIsSprinting() { return false; }      // drives() says it
 
@@ -31,9 +32,12 @@ private:
     Bot* m_who;
     Vec2 m_way;                             // the direction of his last step
     double m_refused;                       // when the mesh last had no way
+    const char* m_how;                      // by what he goes
+    double m_edge;                          // since when he waits before a drop, < 0: he does not
 };
 
 WalkAsTold* walkAsTold(Bot* bot, int patternId);
+const char* feetSay(Bot* bot);              // for the statistics: by what his feet went lately
 // Puts the gun back in his hands after a medikit, a grenade or a charge. Never ends.
 BAPStatement* keepGun(int patternId);
 // Presses what his tool wants while he is at work (WorkBrain.h). Never ends.

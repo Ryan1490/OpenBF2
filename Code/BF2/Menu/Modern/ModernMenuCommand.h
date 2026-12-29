@@ -114,7 +114,8 @@ private:
     std::vector<std::pair<std::string, std::string>> atFlag(int flag) const;
     void look();                                // the level behind the map
     bool aimed(double x, double y, bool right); // in the picture of a camera, pixels
-    bool pressed(double x, double z, bool right);           // on the map. True: it was an order
+    bool pressed(double x, double z, bool right);
+    bool wantsSquad(const CommandAsset& asset) const;           // on the map. True: it was an order
     // ---- the right button: what can be done at that place, beside the pointer
     void openMenu(double x, double z);
     void spotHere();
@@ -175,7 +176,7 @@ private:
     bool                 m_unsent = false;      // nobody has got it
 
     bool        m_commands = false, m_apply = false, m_vote = false, m_postSure = false, m_logOpen = false, m_arms = false, m_loose = false, m_speaks = false;
-    Rml::String m_chief, m_chiefTold, m_who, m_hint, m_assist, m_looseTold, m_side[2], m_tickets[2];
+    Rml::String m_chief, m_chiefTold, m_who, m_hint, m_assist, m_looseTold;
     void allOrNone();                           // what the buttons do, and the keys as well
     void orderAt(int at);
     void toolAt(int at);

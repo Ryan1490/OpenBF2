@@ -7,6 +7,11 @@
 .pageTab.chosen { color: $onAccent; background-color: $accent; cursor: arrow; }
 /* what its orders and assets do: help.rml */
 .pageHelp { display: flex; align-items: center; height: 34dp; margin-left: 8dp; padding: 0 14dp 0 6dp; border-radius: 18dp; border: 1dp $tint/2c; font-size: 15dp; line-height: 32dp; white-space: nowrap; color: $soft; background-color: $panel/b0; cursor: pointer; transition: background-color 0.12s; }
+/* the time that the match has left: here, and on the page where he comes in above the map; on the one without a button for it also when he comes in */
+.pageClock { display: flex; align-items: center; box-sizing: border-box; height: 34dp; margin-left: 8dp; padding: 0 13dp 0 10dp; border-radius: 18dp; border: 1dp $tint/2c; font-size: 16dp; line-height: 32dp; font-weight: bold; white-space: nowrap; color: $strong; background-color: $panel/b0; }
+.pageClock .cardClockIcon { width: 15dp; height: 15dp; margin-right: 8dp; }
+.pageClock.hurries { color: #ffffff; border-color: $danger; background-color: $danger/60; animation: 1s sine-in-out infinite alternate clockHurries; }
+.pageClock.wait { padding: 0 13dp; font-size: 15dp; font-weight: normal; color: $accentLight; }
 .pageHelp:hover { color: $strong; background-color: $accent/60; }
 .pageHelpSign { width: 22dp; height: 22dp; margin-right: 8dp; border-radius: 12dp; border: 1dp $soft; font-size: 15dp; line-height: 21dp; font-weight: bold; text-align: center; }
 @media (max-aspect-ratio: 17/10) { #pageTabs { gap: 7dp; } .pageTab { padding: 0 15dp; font-size: 16dp; } }
@@ -17,9 +22,35 @@
 .beside #squadSheet { width: 520dp; max-height: 520dp; }
 @media (max-aspect-ratio: 3/2) { #squadSheet, .beside #squadSheet { width: 380dp; max-height: 400dp; } }
 #squadShade { position: absolute; left: 0; top: 0; right: 0; bottom: 0; background-color: $veil/90; }
-#squadMatch { position: absolute; right: 56dp; top: 34dp; display: flex; gap: 28dp; font-size: 15dp; line-height: 26dp; color: $text; white-space: nowrap; }
-.squadTickets { margin-left: 8dp; font-weight: bold; color: $strong; }
-#squadLive, .squadHint, .squadName, #squadMatch { font-effect: glow( 0dp 3dp $veil/ff ); }
+/* how the match stands: his side to the left, the other one to the right, and between them who holds what */
+.matchBar { position: absolute; right: 56dp; top: 17dp; height: 60dp; display: flex; align-items: center; gap: 18dp; white-space: nowrap; }
+.matchSide { display: flex; align-items: center; gap: 13dp; }
+.matchFlag { width: 45dp; height: 30dp; border: 1dp #000000a0; }
+.matchTickets { font-size: 32dp; line-height: 38dp; font-weight: bold; color: #9ccbff; }
+.matchSide.foe .matchTickets { text-align: right; color: #ff9b92; }
+.matchSide.low .matchTickets { color: $warn; }
+.matchRail { width: 84dp; height: 5dp; border-radius: 2dp; background-color: #ffffff2c; }
+.matchPart { height: 5dp; border-radius: 2dp; background-color: #418de3; }
+.matchSide.foe .matchPart { background-color: #f0453d; }
+.matchSide.low .matchPart { background-color: $warn; }
+.matchPoints { display: flex; align-items: center; gap: 5dp; }
+.matchPoint { position: relative; width: 27dp; height: 19dp; box-sizing: border-box; border-radius: 4dp; border: 1dp #00000080; background-color: #8b94a0; }
+.matchPoint.own { background-color: #418de3; }
+.matchPoint.foe { background-color: #e0382f; }
+.matchPoint.base { width: 21dp; decorator: image( "images/flags/lock.png" contain center center ); }
+.matchPoint.lost { border: 2dp #ffffff; animation: 0.55s sine-in-out infinite alternate matchLost; }
+.matchPoint.won { border: 2dp #ffffff; animation: 0.55s sine-in-out infinite alternate matchWon; }
+@keyframes matchLost { from { background-color: #418de3; } to { background-color: #ff5048; } }
+@keyframes matchWon { from { background-color: #8b94a0; } to { background-color: #4fa3ff; } }
+.matchPoint.foe.won { animation: 0.55s sine-in-out infinite alternate matchWonBack; }
+@keyframes matchWonBack { from { background-color: #e0382f; } to { background-color: #4fa3ff; } }
+.matchName { display: none; position: absolute; left: 50%; top: 26dp; height: 24dp; line-height: 23dp; margin-left: -110dp; width: 220dp; text-align: center; font-size: 14dp; font-weight: bold; color: $strong; border-radius: 6dp; background-color: $panel/f0; pointer-events: none; z-index: 5; }
+.matchPoint:hover .matchName { display: block; }
+/* below the map of the page where he comes in: as wide as it is */
+.card .matchPoints { gap: 3dp; padding: 2dp 3dp; background-color: #10141ae0; }
+.card .matchPoint { flex: 1 1 0; width: auto; height: 10dp; border-radius: 3dp; }
+.card .matchName { top: -28dp; }
+#squadLive, .squadHint, .squadName, .matchTickets { font-effect: glow( 0dp 3dp $veil/ff ); }
 
 /* ---- his squad, or all of them */
 #squadLeft { position: absolute; left: 56dp; top: 92dp; bottom: 40dp; width: 380dp; }
@@ -300,8 +331,9 @@
 .cardPerson.landmark .personMark:hover, .cardPerson.landmark.picked .personMark { border-radius: 5dp; background-color: #000000a0; }
 /* the commander of his side: a badge with a white star, above the others */
 .cardPerson.chief { z-index: 3; }
-/* the gold star of the original game, on a dark disc: he is told from the flags and from the numbers of the squads */
-.cardPerson.chief .personMark { left: -14dp; top: -14dp; width: 24dp; height: 24dp; border: 2dp #ffd23d; border-radius: 14dp; background-color: #131820; cursor: pointer; pointer-events: auto; }
+/* the gold star of the original game, with a small arrow beside it for where he looks: on a disc with a nose it was a drop of water */
+.cardPerson.chief .personMark { left: -15dp; top: -16dp; width: 30dp; height: 30dp; border-width: 0; background-color: transparent; cursor: pointer; pointer-events: auto; }
+.cardPerson.chief nose { left: -27dp; top: -27dp; width: 54dp; height: 54dp; decorator: image( "images/heading.png" contain ); }
 .cardPerson.ride.lit .personMark { left: -13dp; top: -13dp; width: 26dp; height: 26dp; }
 .cardPerson.turns.ally .personMark:hover, .cardPerson.turns.own .personMark:hover, .cardPerson.turns.ally.picked .personMark, .cardPerson.turns.own.picked .personMark,
 .cardPerson.ride .personMark:hover, .cardPerson.ride.picked .personMark, .cardPerson.empty .personMark:hover, .cardPerson.empty.picked .personMark { border-radius: 5dp; background-color: #000000a0; }

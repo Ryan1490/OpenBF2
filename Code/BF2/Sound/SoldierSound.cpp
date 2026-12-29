@@ -18,6 +18,7 @@
 #include "../Physics/IPhysicsNode.h"
 #include "../Physics/MaterialManager.h"
 #include "../Physics/SoldierResponse.h"
+#include "../Game/Main/Game.h"
 #include "../Game/Objects/Game/Soldier.h"
 #include "../Game/Objects/Game/WadingRules.h"
 #include "../Game/Objects/IPlayer.h"
@@ -182,6 +183,8 @@ bool SoldierSound::allowMovementSounds() const
 // first-person view, while other damage types play without that gate.
 void SoldierSound::die(bool firstPersonOnly)
 {
+    if (Game::everybodyGoes())
+        return;                                     // [CHOSEN, not recovered] docs/retail-fixes.md, "No cries as a match is left"
     world::IPlayer* player = m_soldier->getOccupingPlayer();
     if (firstPersonOnly)
     {

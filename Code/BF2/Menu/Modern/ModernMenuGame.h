@@ -575,6 +575,9 @@ struct CommandSquad                         // docs/commander.md
     int  answer = 0;                        // of its leader, a player: 1 he has not said yet whether he takes the order, 2 he does
 };
 
+// The line of a scan on its way over the level: metres, from the middle of it. It goes to the east, or to the south; a strip has two edges.
+struct ScanShow { double at = 0.0, low = 0.0, high = 0.0; bool south = false, returns = false, strip = false; };
+
 struct CommandAsk                           // what one squad, or several, want of him
 {
     std::string key, name, who, place;
@@ -941,6 +944,7 @@ public:
     virtual FieldRadio fieldRadio() { return FieldRadio(); }
     virtual bool commandPage() { return false; }
     virtual CommandScreen commandScreen() { return CommandScreen(); }
+    virtual std::vector<CommandAsset> assetsExplained() { return std::vector<CommandAsset>(); }         // for one who is neither commander nor leader: what there is, for the help
     virtual bool commandOrder(const std::vector<int>& /*squads*/, int /*orders::Deed*/, double /*x*/, double /*z*/) { return true; }     // false: nobody has got it
     virtual bool cameraBroken() { return false; }               // he whose camera shows the picture has just been killed
     virtual void commandHolds(int /*CommandAsset::number*/) {}  // he sets it or aims with it; below 0: nothing. For each look at the page
@@ -960,7 +964,7 @@ public:
     // For after what they do now, in this order for each of them: docs/commander.md, "One after the other". `holds`: they defend that place, else they take it or go there.
     virtual bool commandThen(const std::vector<int>& /*squads*/, bool /*holds*/, double /*x*/, double /*z*/) { return true; }
     virtual bool shiftHeld() { return false; }
-    virtual bool scanLine(double& /*x*/) { return false; }      // metres: how far the line of his scan has come; for each picture
+    virtual bool scanLine(ScanShow& /*now*/) { return false; }  // where the line of a scan stands that he is told of; for each picture
     virtual void commandSky(bool /*on*/, double /*x*/, double /*z*/, double /*wide*/, double /*high*/) {}       // metres of the whole picture; for each picture
     virtual bool commandShip(bool /*on*/) { return false; }     // the picture is what whoever aims the guns of his ship sees; for each picture. false: there is none
     // The wall of the cameras (docs/cameras.md): where the last picture of a squad is to be seen, in pixels of the page. For each picture.

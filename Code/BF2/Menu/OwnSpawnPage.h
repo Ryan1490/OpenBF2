@@ -16,6 +16,7 @@ struct OwnSpawnPage
     bool draws = false;                     // it stands in for the screen of the mod, which is not switched on then, not even for one picture
     bool covers = false;                    // one of our pages has the screen, and takes the key that opens the screens of the leaders
     bool hides = false;                     // the HUD is out of the picture on our account (InterfaceLight). It still goes from one mode to the next
+    bool lets = false;                      // likewise, but none of our pages has the screen: who has killed him, or the view that goes into his soldier. Its keys work
     bool asks = false;                      // he says each time that he wants to come in: no place is asked for while he lives
     bool roams = false;                     // he looks around with the free camera, and wants no place either
     bool stays = false;                     // likewise, but he has only closed the page: the camera is left as it is

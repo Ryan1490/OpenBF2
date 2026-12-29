@@ -384,6 +384,29 @@ private:
 class InventedGame : public modernmenu::Game
 {
 public:
+    double matchLeft = 0.0;                                 // seconds until the match is over; 0: it has no limit
+    bool battle = false;                                    // the flags and the tickets as they are in the middle of a match
+    std::shared_ptr<const modernmenu::MapCard> fought, foughtOf;
+    std::shared_ptr<const modernmenu::MapCard> inBattle(const std::shared_ptr<const modernmenu::MapCard>& card)
+    {
+        if (!battle || !card || foughtOf == card)
+            return battle && card ? fought : card;
+        const std::shared_ptr<modernmenu::MapCard> now(new modernmenu::MapCard(*card));
+        for (std::size_t i = 0; i < now->flags.size(); ++i)
+        {
+            modernmenu::CardFlag& flag = now->flags[i];
+            flag.team = flag.base ? flag.team : i % 4 == 3 ? 0 : i % 2 ? 1 : 2;
+            flag.state = flag.base ? modernmenu::CardFlag::Quiet : i % 5 == 1 ? modernmenu::CardFlag::Lost : i % 5 == 3 ? modernmenu::CardFlag::Won : modernmenu::CardFlag::Quiet;
+        }
+        now->tickets[0] = 360;
+        now->tickets[1] = 74;
+        for (int t = 0; t < 2; ++t)
+            if (now->team[t].empty())
+                now->team[t] = t ? "US" : "CH";
+        foughtOf = card;
+        return fought = now;
+    }
+    double timeLeft() override { return matchLeft; }
     bool commandCut = false, commandDead = false;           // his installations stand at a flag that is not his; he waits to come in
     bool commandBack = false;                               // and the flag is his again
     std::string commandKey(const std::string& deed) override
@@ -646,6 +669,19 @@ public:
     bool commandRanges = false;                         // the dials of the engine, that go by the wheel
     std::string commandLooks;                           // how his drone does so: "cone", "pulse", "steady"
     std::string commandRoute;                           // how the dial of its way stands: "once", "back", "loop"
+    std::string commandScan;                            // his satellite goes over the map, and how: "pass", "back", "strip", or one of them with "+south"
+    bool scanLine(modernmenu::ScanShow& now) override
+    {
+        if (commandScan.empty())
+            return false;
+        now.south = commandScan.find("+south") != std::string::npos;
+        now.strip = commandScan.compare(0, 5, "strip") == 0;
+        now.returns = commandScan.compare(0, 4, "back") == 0;
+        now.at = -40.0;
+        now.low = now.strip ? -130.0 : -1.0e9;
+        now.high = now.strip ? 170.0 : 1.0e9;
+        return true;
+    }
     bool commandFlies = false;                          // it flies along one
     bool lives = false;                                 // a full match, in which everybody goes somewhere: what the pages cost while it does
     static double seconds()
@@ -741,6 +777,7 @@ public:
     bool squadMany = false;                             // his side has what a mod can add for its commander
     bool squadLonely = false;                           // he leads a squad in which there is nobody else
     bool commandJams = false, commandDark = false;      // there is a drone that jams, and one is up; the enemy jams his map
+    std::vector<modernmenu::CommandAsset> assetsExplained() override { return commandScreen().assets; }
     modernmenu::CommandScreen commandScreen() override
     {
         modernmenu::CommandScreen now;
@@ -874,7 +911,11 @@ public:
             now.assets[1].dials[1].start = commandRoute == "once" ? 1 : commandRoute == "back" ? 2 : commandRoute == "loop" ? 3 : 0;
             now.assets[1].dials[3].own = 30.0;
             now.assets[2].left = 0;
-            now.assets[2].dials = { range("duration", 4, 40, 1, 0.6, 2.8, 10) };
+            now.assets[2].dials = { words("mode", { "pass", "back", "strip" }, { 1, 1.5, 0.6 }), range("radius", 50, 500, 25, 0.7, 1.6, 150), words("pace", { "50", "100", "200" }, { 1.3, 1, 0.8 }),
+                                    words("direction", { "east", "south" }, { 1, 1 }), words("share", { "commander", "squad", "team" }, { 1, 1.3, 2 }) };
+            now.assets[2].dials[0].start = commandScan.compare(0, 4, "back") == 0 ? 1 : commandScan.compare(0, 5, "strip") == 0 ? 2 : 0;
+            now.assets[2].dials[2].start = 1;
+            now.assets[2].dials[3].start = commandScan.find("+south") != std::string::npos ? 1 : 0;
             now.assets[2].wait = 20.0;
             now.assets[2].runsFirst = true;
         }
@@ -959,7 +1000,7 @@ public:
             jammer.follow = 1.5;
             jammer.lasts = 30.0;
             jammer.wait = 60.0;
-            jammer.dials = { dial("effect", { "blind", "shield", "decoys", "both" }, { 1.0, 1.0, 1.3, 1.6 }, 0), dial("radius", {}, {}, 0), dial("duration", {}, {}, 0),
+            jammer.dials = { dial("effect", { "blind", "shield", "decoys" }, { 1.0, 1.2, 0.8 }, 0), dial("radius", {}, {}, 0), dial("duration", {}, {}, 0),
                              dial("path", { "still", "once", "back" }, { 1.0, 1.3, 1.3 }, 0), dial("targets", { "all", "foot", "ground", "air" }, { 1.0, 0.8, 0.8, 0.8 }, 0) };
             const auto reaches = [&jammer](int at, double least, double most, double step, double own) {
                 modernmenu::CommandDial& one = jammer.dials[at];
@@ -1095,6 +1136,16 @@ public:
             now.people.push_back(foe);
         }
         modernmenu::CardRing ring;
+        for (const char* const seen : { "spot", "impact", "radar" })        // marks of the match, and no assets of the side
+        {
+            ring.x = ring.x - 60.0;
+            ring.z = -160.0;
+            ring.metres = 25.0;
+            ring.tone = seen;
+            ring.key = seen;
+            now.rings.push_back(ring);
+        }
+        ring = modernmenu::CardRing();
         ring.x = 40.0;
         ring.z = -70.0;
         ring.metres = 100.0;
@@ -1107,6 +1158,16 @@ public:
             ring.tone = "jam";
             ring.what = "blind";
             ring.squad = 1;
+            now.rings.push_back(ring);
+            ring.x = -10.0;                     // a colour for each thing that they do
+            ring.z = 60.0;
+            ring.metres = 70.0;
+            ring.what = "shield";
+            ring.squad = 0;
+            now.rings.push_back(ring);
+            ring.x = 60.0;
+            ring.z = -260.0;
+            ring.what = "decoys";
             now.rings.push_back(ring);
             ring.x = -150.0;
             ring.z = 190.0;
@@ -1689,7 +1750,7 @@ public:
         setup.map = levelShown;
         setup.mode = layoutMode;
         setup.size = layoutSize;
-        now.card = card(setup);
+        now.card = inBattle(card(setup));
         now.team[0] = now.card->team[0].empty() ? "China" : now.card->team[0];
         now.team[1] = now.card->team[1].empty() ? "United States" : now.card->team[1];
         now.side = spawnSideNow;
@@ -1711,14 +1772,14 @@ public:
         now.mayRoam = !now.mayEnd;
         now.jammed = commandDark && spawnAlive;
         if (commandJams)                        // one of the enemy that blinds, one that only shields, and one of his own side
-            for (int i = 0; i < 3; ++i)
+            for (int i = 0; i < 4; ++i)
             {
                 modernmenu::CardRing ring;
-                ring.x = i == 0 ? -40.0 : i == 1 ? 190.0 : 60.0;
-                ring.z = i == 0 ? 20.0 : i == 1 ? 60.0 : -210.0;
+                ring.x = i == 0 ? -40.0 : i == 1 ? 190.0 : i == 2 ? 60.0 : -190.0;
+                ring.z = i == 0 ? 20.0 : i == 1 ? 60.0 : i == 2 ? -210.0 : -150.0;
                 ring.metres = i == 0 ? 120.0 : 60.0;
-                ring.tone = i == 2 ? "jam" : "foe";
-                ring.what = i == 1 ? "shield" : "blind";
+                ring.tone = i >= 2 ? "jam" : "foe";
+                ring.what = i % 2 == 1 ? "shield" : "blind";
                 ring.seconds = 24 + 7 * i;
                 ring.key = std::to_string(i);
                 now.air.push_back(ring);
@@ -1751,6 +1812,12 @@ public:
                 one.facts.push_back({ "who.squad", i < 3 ? "1  Alpha" : "-" });
             if (i == 8)
                 one.icon = now.card->vehicles.empty() ? std::string() : now.card->vehicles[0].icon;
+            if (i == 7)                         // the commander, who looks to the north-east
+            {
+                one.chief = one.turns = true;
+                one.turn = 40.0;
+                one.colour = dice::hfe::pages::contents().word("map.commander");
+            }
             now.people.push_back(one);
         }
         if (lives)
@@ -2628,6 +2695,9 @@ int main(int argc, char** argv)
         else if (action == "ranges") around.commandRanges = true;
         else if (action.compare(0, 6, "looks=") == 0) around.commandLooks = with;
         else if (action.compare(0, 6, "route=") == 0) around.commandRoute = with;
+        else if (action.compare(0, 5, "scan=") == 0) around.commandScan = with;
+        else if (action.compare(0, 6, "clock=") == 0) around.matchLeft = std::atof(with.c_str());
+        else if (action == "battle") around.battle = true;
         else if (action == "flies") around.commandFlies = true;
         else if (action.compare(0, 5, "show=") == 0)       // "show=card.ways:1": as the list of the map sets it
             around.shownAs[with.substr(0, with.find(':'))] = with.substr(with.find(':') + 1);
@@ -2716,7 +2786,7 @@ int main(int argc, char** argv)
     draw(40);
     // Ryan, 27 December 2026: whoever chooses where he comes in sees the ground of it. The ring was told to the map and dropped there, and nothing said so.
     // A vehicle has a mark of its own instead.
-    if (page == modernmenu::Page::Spawn && pagetexts::shown(".cardMap .chosen .cardRing, .cardMap .cardPlace.chosen.leader .placeMark") && !pagetexts::shown(".cardMap .cardAir.here .airBody"))
+    if (page == modernmenu::Page::Spawn && pagetexts::shown(".cardMap .chosen .cardPole, .cardMap .cardPlace.chosen.leader .placeMark") && !pagetexts::shown(".cardMap .cardAir.here .airBody"))
     {
         std::printf("page: the place that he has chosen is on the map, and not the ground on which he comes in there\n");
         ++game.complaints;

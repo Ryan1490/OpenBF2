@@ -7,6 +7,7 @@
 #include "ModernMenuCareerPage.h"
 #include "ModernMenuDrops.h"
 #include "ModernMenuHelp.h"
+#include "ModernMenuMatch.h"
 #include "ModernMenuRecord.h"
 #include "ModernMenuGame.h"
 #include "ModernMenuRules.h"
@@ -122,6 +123,7 @@ private:
     ArsenalPage           m_arsenal;
     CommandPage           m_command;
     HelpSheet             m_help;               // over either of these two
+    MatchBar              m_match;              // on all four of them
     CareerPage            m_career;
     Rml::String           m_cameraVolume = "70%";
     bool                  m_cameraMuted = false, m_cameraBroken = false;

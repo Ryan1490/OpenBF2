@@ -119,6 +119,7 @@ private:
     Text                 m_text;
     TypeIn               m_typesIn;
     Find                 m_find;
+    bool                 shows();           // a weapon stands on this page while he chooses it
     SpawnView            m_view;
     float                m_fromX = 0.0f, m_fromY = 0.0f;            // where the mouse was when it turned the thing last
     Rml::DataModelHandle m_model;
@@ -136,7 +137,7 @@ private:
     Rml::String m_men, m_otherMen, m_otherBanner = "none", m_sideText, m_endText, m_always;
     bool        m_mayEnd = false, m_mayRoam = false, m_mayClose = false, m_alone = false, m_asksSide = false, m_asksEnd = false;
     std::string m_slotKeys[10];                 // by SpawnSlot::slot
-    Rml::String m_army, m_banner = "none", m_other, m_squad, m_go = "none", m_hint, m_itemsOf, m_weight, m_weightPart = "0%";
+    Rml::String m_army, m_banner = "none", m_other, m_squad, m_go = "none", m_waits, m_hint, m_itemsOf, m_weight, m_weightPart = "0%";
     bool        m_views = false;
     bool        m_choosing = false, m_ready = false, m_asked = false, m_alive = false, m_weighed = false, m_heavy = false;
     std::vector<ShownClass> m_classes;

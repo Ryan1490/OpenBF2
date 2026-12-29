@@ -1,6 +1,6 @@
 <div class="hScene hGo">
 	<div class="hAt under a1"><div class="hRing goal" style="left: -44dp; top: -44dp; width: 88dp; height: 88dp;"></div></div>
-	<div class="hFlag a2"><div class="hIcon hold"></div></div>
+	<div class="hPole" style="left: 556dp; top: 196dp;"><div class="hStaff"></div><div class="hFlag a2"></div></div>
 	<div class="hAt hMan squad a4"><div class="hNose a3"></div><div class="hBody"><div class="hStar"></div></div></div>
 	<div class="hAt hMan squad a6"><div class="hNose a5"></div><div class="hBody">1</div></div>
 	<div class="hAt hMan squad a8"><div class="hNose a7"></div><div class="hBody">2</div></div>

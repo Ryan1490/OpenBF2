@@ -1,5 +1,5 @@
 <div class="hScene hMount">
-	<div class="hFlag a1"><div class="hIcon hold"></div></div>
+	<div class="hPole" style="left: 556dp; top: 196dp;"><div class="hStaff"></div><div class="hFlag a1"></div></div>
 	<div class="hAt  a2"><div class="hThing squad"><div class="hIcon vehicle"></div></div><div class="hSeat" style="left: -20dp; top: -36dp;"></div></div>
 	<div class="hAt hMan squad a4"><div class="hNose a3"></div><div class="hBody">1</div></div>
 	<div class="hAt over a5"><div class="hSeat"></div></div>

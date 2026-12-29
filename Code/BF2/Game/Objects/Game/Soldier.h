@@ -257,6 +257,9 @@ public:
     // [CHOSEN, not recovered] docs/death-camera.md. Where the head of a body that falls or lies there is, and how it is turned; false: he stands.
     bool  headOfBody(Mat4& head) const;
     bool  hasRagdollLanded() const;
+    // [CHOSEN, not recovered] docs/kits.md. He lies there, whether a medic can still help him or not; and the bones of his body, whoever looks at it.
+    bool  hasFallen() const { return m_ragDoll != 0 || m_isManDown; }
+    anim::Skeleton* skeletonOfBody() const { return m_collisionSkeleton; }
     void  triggerDieAnimation();                              // SoldierAnimation.cpp
     void  playDamageAnimations();
     // [CHOSEN, not recovered] Plays a radio gesture over the held weapon's pose, by the name of a

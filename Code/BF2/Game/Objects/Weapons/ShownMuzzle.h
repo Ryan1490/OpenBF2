@@ -77,6 +77,15 @@ inline Way wayOf(const Mat4& origin, const Vec3& muzzle, float converges)
     return way;
 }
 
+// The mesh of most tracers lies behind the place where the tracer is, stretched to several metres. So right before the barrel it would reach back through whoever fires, and out of his back.
+// How much of its length it has, 0 to 1, `flown` metres from the muzzle: it comes out of there.
+inline float outOfTheBarrel(float flown, float reaches)
+{
+    if (!(reaches > 0.0f) || !(flown < reaches))
+        return 1.0f;
+    return flown > 0.02f * reaches ? flown / reaches : 0.02f;       // never nothing: a mesh without a length has no way to look
+}
+
 #if !DEDICATED
 // False: in the hands of a soldier. Such a weapon is drawn somewhere else than it is: Game/Effects/EffectMoments.h, muzzleAt.
 bool isMounted(IObject& part);

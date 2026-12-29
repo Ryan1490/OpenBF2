@@ -32,7 +32,7 @@ A line about an object that is not there yet changes nothing; `OpenBF2.log` tell
 ## Let the commander choose
 
 The five have dials when the mod gives them some; [Commander.con](../ModKit/Objects/Weapons/ZZ_OpenBF2/Commander.con) has those that suit most mods. The guns: how many shells, how wide, how fast one after
-the other. The drone: how it searches, how wide, for how long, for whom. The scan: for how long. One, two or three crates; one or two vehicles, as long as the side has some left. Where they stand at first, it is the original to the second.
+the other. The drone: how it searches, how wide, for how long, for whom. The scan: how its line goes over the map, how fast, which way, for whom. One, two or three crates; one or two vehicles, as long as the side has some left. Where they stand at first, it is the original to the second.
 `ObjectTemplate.asset.noChoice radius` takes one away in a level, `ObjectTemplate.asset.noChoice` all of them.
 
 **A dial is a number that goes, or a few notches.** One that goes is set with the wheel over it, or with its two buttons; the radius with the wheel over the map as well, where the circle grows or shrinks
@@ -141,6 +141,35 @@ ObjectTemplate.asset.targets ground air
 ObjectTemplate.asset.radar radarSweepTime 4
 ```
 
+## The scan
+
+The satellite of the original goes over the map once, from the west to the east, and whom its line passes is on the map of the commander for a few seconds. A mod can let him set it, on `SatelliteControlObject`:
+
+```
+ObjectTemplate.activeSafe RemoteControlledObject SatelliteControlObject
+ObjectTemplate.asset.choice mode pass x1
+ObjectTemplate.asset.choice mode back x1.5
+ObjectTemplate.asset.choice mode strip x0.6
+ObjectTemplate.asset.range radius 50 500 25 x0.7 x1.6
+```
+
+| Line | |
+|---|---|
+| `.mode pass` \| `back` \| `strip` | Once over the map; there and back, in twice the time, which shows who has moved in between; over a strip of it alone, in half the time, where he clicks |
+| `.radius` | Of a strip: half its width. The wheel over the map sets it. It costs nothing where the mode has no width |
+| `.pace` | How fast, in percent of the original. Slower than 100 its marks stay longer by as much |
+| `.lying` | At more than this pace it misses men who lie on the ground. 100 without the line; 400, the fastest there is, and it never does |
+| `.direction east` \| `south` | From the west to the east, or from the north to the south |
+| `.share commander` \| `squad` \| `team` | Who sees whom it finds: the commander alone as in the original, the squad that he has chosen as well, or his whole side |
+
+- Once, to the east, at 100, for the commander alone: that is the scan of the original to the last second, and it is done by the code of the original.
+- Anything else is measured by the server, as a drone is: it says where the line stands and whom it has just passed, and nobody else is told. A circle that blinds hides from it whoever stands inside.
+- What the line finds is a dot at the place where he was then, without an arrow: it does not follow him.
+- What is measured goes to whoever is in the game: a commander who has fallen is told to spawn first, and nothing is spent. The scan of the original can be asked for all the same.
+- A client of the original game that is told of it sees the line of the original, and none of the marks that the server measures.
+
+`Game/Command/ScanLine.h` says where the line is after so many seconds and whom it has passed (`Code/Tests/scan_line.cpp`), `Scans` does it on the server, `Menu/MapContacts` and `Bf2MenuMapNode::drawScanLine` show it.
+
 ## The jammer
 
 [JammerControlObject.con and .tweak](../ModKit/Objects/Weapons/common/RemoteControlledObjects/JammerControlObject.tweak) of ModKit. Whoever makes a match can switch it off, like everything that a commander has: *Commander* of *Create a match*.
@@ -155,6 +184,8 @@ ObjectTemplate.asset.radar radarSweepTime 4
 Older files say `map` for `blind`, `lock` or `cover` for `shield`; those words still work. Two notches of a dial that mean the same are one, with the price of the later one.
 
 - The circle reaches from the ground to `.top` metres (300). `.targets` says whom it touches, `.radius` and `.duration` how far and how long, `.follow` as above. Nearer than `.burn` metres (40) everything works.
+- **A missile that is already on its way loses its target as well** as soon as that is in the circle, and flies straight on: what stands still in front of it can still be hit. Those 40 metres are counted from whoever has fired, not from the
+  missile: it does not find the target again in its last metres. If he is dead or gone by then he is not near.
 - **Never touched**: orders, the spawn, the chat, what a player or a bot sees with his eyes, missiles that somebody steers himself (wire, camera) and those that a commander sends to a place.
 - **Ways out**: leave the circle, shoot the craft down, destroy the trailer, go near.
 - The whole side that is blinded has the hole in all of its maps, where it is and as wide as it is. Where missiles find nothing is on no map of the enemy: whoever aims there reads *lock jammed*. Of decoys nobody tells them.
@@ -171,6 +202,9 @@ The circle of a drone and of a jammer on the maps of the pages is the mod's to s
 ObjectTemplate.asset.look beam lost
 ObjectTemplate.asset.lookColor #b28cff #ff5048
 ```
+
+Without these lines the circle of a jammer has a colour for each thing that it does, on the maps of its own side: violet blinds, orange shields, sea green deceives (`map.jammer.own.colour`, `.shield.colour`, `.decoys.colour` of
+`contents.con`). It is on the small map of the match as well.
 
 The first word is for its own side, the second one for the enemy. One word alone leaves the enemy's as it is; the enemy is told nothing of a drone. Colours are `#rrggbb` or `178/140/255`.
 
@@ -314,11 +348,13 @@ state). An order names the vehicle, `asset vehicle 120/14/-300 v=ustnk_m1a2`, an
 | `.choice`, `.range`, `.start`, `.noChoice` | all | Dials, as above |
 | `.safe` | not the scan, not the drone | Metres around a base of the enemy that cannot be taken, where our page does not let it be used |
 | `.duration` | scan, drone, recon, jam, reinforce, aircraft | Seconds that it runs |
-| `.radius` | drone, artillery, strike, recon, jam, reinforce, aircraft | Metres |
+| `.mode`, `.direction`, `.lying` | scan | See *The scan* |
+| `.radius` | drone, artillery, strike, recon, jam, reinforce, aircraft, and a scan that goes over a strip | Metres |
 | `.targets`, `.follow`, `.group` | drone, recon, jam (`.group`: all) | Whom it looks for or jams; along with a squad; one of a group at a time |
 | `.path`, `.speed` | drone, recon, jam | Along a way, and how fast. See *Drones* |
-| `.pace` | drone, recon | How fast it searches, in percent |
-| `.share`, `.measure`, `.radar` | drone, recon | See *Drones* |
+| `.pace` | scan, drone, recon | How fast it searches, in percent |
+| `.share` | scan, drone, recon | Who is told whom it finds |
+| `.measure`, `.radar` | drone, recon | See *Drones* |
 | `.effect`, `.burn`, `.top` | jam | See *The jammer* |
 | `.look`, `.lookColor`, `.lookFrames` | drone, recon, jam | See *How it looks* |
 | `.height`, `.places`, `.who`, `.clear`, `.glide` | reinforce | See *Men out of the sky* |
@@ -354,6 +390,7 @@ little is known of the place that a squad is about to attack, and one that jams 
 far from each other it goes to and fro between the two; and where somebody fights it stays (`lookWay` in `CommandRules.h`). He covers one of ours whom a missile has just found, and now and then he lays false tracks far from the attack.
 He opens a paradrop for the squad of whom most wait to come back, when every flag of his is far from what it is on: beside that place, on his own side of it, away from the enemies he knows of. The bots of that squad come back
 there. A gunship goes where the artillery would, and from then on he aims it at whatever he has seen in the last seconds.
+His scan is for his whole side where the mod has a notch for that and a player is in one of his squads: what he alone sees is of no use to them.
 He is touched like a player: his drone and his scan do not see into a circle, decoys are enemies to him, his men get no lock.
 
 ## Between two messages

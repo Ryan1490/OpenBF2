@@ -11,6 +11,7 @@
 #include <RmlUi/Core/Log.h>
 
 #include <cstring>
+#include <vector>
 
 namespace modernmenu {
 namespace {
@@ -263,6 +264,38 @@ static bool isBlackShape(const Rml::String& source, const D3DSURFACE_DESC& desc,
     return seen > 0 && seen < desc.Width * desc.Height / 10 * 9;
 }
 
+// Each smaller size out of the one before it. The colours are premultiplied already, so nothing dark comes in from where the picture is empty.
+// One size is open at a time: with Direct3D 12 a texture has no second one open, and what D3DX leaves in them without a filter is a corner of the picture.
+static void halve(IDirect3DTexture9& texture, const D3DSURFACE_DESC& desc)
+{
+    std::vector<unsigned char> before(static_cast<std::size_t>(desc.Width) * desc.Height * 4), after;
+    D3DLOCKED_RECT open = {};
+    if (FAILED(texture.LockRect(0, &open, nullptr, D3DLOCK_READONLY)))
+        return;
+    for (UINT y = 0; y < desc.Height; ++y)
+        std::memcpy(&before[static_cast<std::size_t>(y) * desc.Width * 4], static_cast<const unsigned char*>(open.pBits) + y * open.Pitch, desc.Width * 4);
+    texture.UnlockRect(0);
+    for (DWORD level = 1; level < texture.GetLevelCount(); ++level)
+    {
+        const UINT widest = desc.Width >> (level - 1) ? desc.Width >> (level - 1) : 1, highest = desc.Height >> (level - 1) ? desc.Height >> (level - 1) : 1;
+        const UINT wide = widest > 1 ? widest / 2 : 1, high = highest > 1 ? highest / 2 : 1, right = widest > 1 ? 4 : 0, below = highest > 1 ? widest * 4 : 0;
+        after.resize(static_cast<std::size_t>(wide) * high * 4);
+        for (UINT y = 0; y < high; ++y)
+            for (UINT x = 0; x < wide; ++x)
+            {
+                const unsigned char* const s = &before[(static_cast<std::size_t>(2) * y * widest + 2 * x) * 4];
+                for (int i = 0; i < 4; ++i)
+                    after[(static_cast<std::size_t>(y) * wide + x) * 4 + i] = static_cast<unsigned char>((s[i] + s[i + right] + s[i + below] + s[i + right + below] + 2) / 4);
+            }
+        if (FAILED(texture.LockRect(level, &open, nullptr, 0)))
+            return;
+        for (UINT y = 0; y < high; ++y)
+            std::memcpy(static_cast<unsigned char*>(open.pBits) + y * open.Pitch, &after[static_cast<std::size_t>(y) * wide * 4], wide * 4);
+        texture.UnlockRect(level);
+        before.swap(after);
+    }
+}
+
 Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rml::String& source)
 {
     CreateTextureFromMemory load = imageLoader();
@@ -277,8 +310,10 @@ Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rm
     IDirect3DTexture9* texture = nullptr;
     const bool ground = source.find("ingameMap.dds") != Rml::String::npos;
     const bool compressed = ground && staysCompressed(data);
+    // The flags of the map are drawn much smaller than their pictures: these get their smaller sizes here.
+    const bool sizes = !ground && source.find("images/flags/") != Rml::String::npos;
     // UINT(-2) = D3DX_DEFAULT_NONPOW2, UINT(-3) = D3DX_FROM_FILE, filter 1 = D3DX_FILTER_NONE, else one mip level.
-    if (FAILED(load(m_device, data.data(), static_cast<UINT>(data.size()), UINT(-2), UINT(-2), compressed ? UINT(-3) : 1, 0,
+    if (FAILED(load(m_device, data.data(), static_cast<UINT>(data.size()), UINT(-2), UINT(-2), compressed ? UINT(-3) : sizes ? 0 : 1, 0,
                     compressed ? D3DFMT_UNKNOWN : D3DFMT_A8R8G8B8, D3DPOOL_MANAGED, 1, 1, 0, nullptr, nullptr, &texture)))
     {
         Rml::Log::Message(Rml::Log::LT_WARNING, "cannot decode image %s", source.c_str());
@@ -310,6 +345,8 @@ Rml::TextureHandle RendererD3D9::LoadTexture(Rml::Vector2i& dimensions, const Rm
         }
         texture->UnlockRect(0);
     }
+    if (sizes)
+        halve(*texture, desc);
     dimensions.x = static_cast<int>(desc.Width);
     dimensions.y = static_cast<int>(desc.Height);
     return reinterpret_cast<Rml::TextureHandle>(texture);

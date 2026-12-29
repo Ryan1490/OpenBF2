@@ -57,6 +57,7 @@ struct Work
     std::vector<std::string>            names;  // of the textures, each once
     std::vector<int>                    whose;  // of each piece, in `names`
     std::vector<std::string>            files;  // likewise as `names`
+    std::string                         like;   // the picture of the mod
     std::string                         picture;
 };
 
@@ -69,6 +70,7 @@ struct Job
     std::string title, folder, mesh;            // for the log; of its scripts, with the slash
     std::vector<std::pair<std::string, std::string>> colours;   // by the name of the file: that one instead
     std::string suffix;                         // of the colours of the level, where it has none of these: "woodland"
+    std::string like;                           // the file of the picture that the mod has of it
     std::shared_ptr<Work> work;
     std::future<void>     busy;
 };
@@ -166,6 +168,7 @@ bool step(Job& job)
         if (now() - job.at < 0.15 && now() >= job.at)
             return true;
         job.work->meshFile = fileOf(job.folder + "Meshes/" + job.mesh);
+        job.work->like = job.like.empty() ? std::string() : fileOf(job.like);
         ends();
         const std::shared_ptr<Work> work = job.work;
         job.busy = std::async(std::launch::async, [work] {
@@ -220,7 +223,10 @@ bool step(Job& job)
             std::vector<const modernmenu::ArtPaint*> of;
             for (const int one : work->whose)
                 of.push_back(paints[one].dots.empty() ? 0 : &paints[one]);
-            work->picture = modernmenu::drawSide(work->mesh, of, kWide, kHigh);
+            modernmenu::ArtPaint like;
+            const bool left = !modernmenu::readPicture(work->like, like) || !modernmenu::looksRight(work->mesh, like);
+            work->picture = modernmenu::drawSide(work->mesh, of, kWide, kHigh, left);
+            work->like = std::string();
             work->mesh = modernmenu::ArtMesh();
         });
         job.step = Job::Draws;
@@ -267,7 +273,7 @@ std::string suffixNow()
 
 } // anonymous namespace
 
-std::string picture(const std::string& weapon, const std::string& seen, const std::vector<std::string>& accessories, bool own)
+std::string picture(const std::string& weapon, const std::string& seen, const std::vector<std::string>& accessories, bool own, const std::string& like)
 {
     if (weapon.empty() || (accessories.empty() && !own) || !world::objectTemplateManager)
         return std::string();
@@ -284,6 +290,7 @@ std::string picture(const std::string& weapon, const std::string& seen, const st
     Job job;
     job.number = ++s_numbers;
     job.title = key;
+    job.like = like.compare(0, 5, "game:") == 0 ? like.substr(5) : like;
     job.step = Job::Failed;                     // nothing on it has other colours: that stays so
     std::istringstream lines(kits::paintText(kits::rack(), weapon, accessories, "-"));
     std::string command, name, from, to;

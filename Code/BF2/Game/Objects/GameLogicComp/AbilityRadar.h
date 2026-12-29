@@ -1,6 +1,8 @@
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#13. No additions to retail instance layouts.
 #pragma once
 
+#include "../../Command/ScanLine.h"
+
 #include <string>
 #include <utility>
 #include <vector>
@@ -53,6 +55,9 @@ struct Mission
     // As the drone of the game: whom the beam has just gone over is shown where he is, and which way he looks, for so many seconds. Then his mark is
     // where it was until the beam comes round again.
     double follows = 0;
+    // The satellite of a commander (docs/command-assets.md, "The scan"): whom its line goes over is found then, and nothing turns. His mark stays where he was, for so long as
+    // radarContactTime says; it has no sign of what he rides, as in the original.
+    command::scan::Line line;
 };
 constexpr float noHeading = -1000.f;
 // `settings`: "radarTargets", "Infantry" as after ObjectTemplate.Ability. What is not there is a turning beam for the whole team.

@@ -36,9 +36,28 @@ rem how fast its beam goes, in percent: whom it finds is told when the beam come
 ObjectTemplate.asset.range pace 25 200 25 x1 x1
 ObjectTemplate.asset.start pace 100
 
-rem The scan: for how long.
+rem The scan: how its line goes over the level (pass: once, as in the original; back: there and back; strip: over a part of it, where the commander clicks),
+rem how wide a strip is (half of it), how fast it goes in percent of the usual, which way, and who is told whom it finds.
+rem Faster than asset.lying (100) it misses men who lie on the ground.
 ObjectTemplate.activeSafe RemoteControlledObject SatelliteControlObject
-ObjectTemplate.asset.range duration 4 40 1 x0.6 x2.8
+ObjectTemplate.asset.choice mode pass x1
+ObjectTemplate.asset.choice mode back x1.5
+ObjectTemplate.asset.choice mode strip x0.6
+ObjectTemplate.asset.start mode pass
+ObjectTemplate.asset.radius 150
+ObjectTemplate.asset.range radius 50 500 25 x0.7 x1.6
+ObjectTemplate.asset.choice pace 50 x1.3
+ObjectTemplate.asset.choice pace 100 x1
+ObjectTemplate.asset.choice pace 200 x0.8
+ObjectTemplate.asset.start pace 100
+ObjectTemplate.asset.lying 100
+ObjectTemplate.asset.choice direction east x1
+ObjectTemplate.asset.choice direction south x1
+ObjectTemplate.asset.start direction east
+ObjectTemplate.asset.choice share commander x1
+ObjectTemplate.asset.choice share squad x1.3
+ObjectTemplate.asset.choice share team x2
+ObjectTemplate.asset.start share commander
 
 rem The supply crate: how many at once.
 ObjectTemplate.activeSafe SupplyObject supply_crate

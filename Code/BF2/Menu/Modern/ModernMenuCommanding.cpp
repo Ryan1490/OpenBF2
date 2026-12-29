@@ -50,6 +50,7 @@
 #include "../../Scene/Object/ObjectPredicator.h"
 #include "../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "../../Scene/Object/PlayerManager.h"
+#include "../../Sound/BfSound.h"
 
 #include <windows.h>
 #include <algorithm>
@@ -322,7 +323,8 @@ void fillAsks(modernmenu::CommandScreen& now_, world::IPlayer& player, const mod
 }
 
 // docs/command-assets.md: what the mod has written of it, and how the server says that it stands. False: his side does not have it.
-bool ownPart(int number, modernmenu::CommandAsset& one)
+// `explains`: for one who is told nothing of it, a simple soldier, only what it is.
+bool ownPart(int number, modernmenu::CommandAsset& one, bool explains)
 {
     const std::vector<command::AssetSheet>& all = command::sheets();
     const std::size_t place = number < 5 ? kAssetOfLink[number] : number;
@@ -338,6 +340,13 @@ bool ownPart(int number, modernmenu::CommandAsset& one)
     for (const command::OwnState& state : command::state().owns)
         if (state.asset == static_cast<int>(place))
             told = &state;
+    static const command::OwnState kNothing = command::OwnState();
+    if (!told && explains)
+    {
+        world::IPlayer* const me = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
+        if (sheet.team <= 0.0f || (me && me->getTeam() == static_cast<int>(sheet.team + 0.5f)))
+            told = &kNothing;
+    }
     if (!told)
         return false;
     if (number >= 5)
@@ -381,7 +390,8 @@ bool ownPart(int number, modernmenu::CommandAsset& one)
     one.follow = sheet.follow > 0.0f ? sheet.follow : 0.0;
     one.speed = !command::canRoute(sheet) ? 0.0 : sheet.speed > 0.0f ? sheet.speed : command::route::kSpeed;
     one.path = sheet.path;
-    one.lasts = sheet.duration > 0.0f && command::lastsOf(sheet) > 0.0f ? sheet.duration : command::lastsOf(sheet);
+    one.lasts = sheet.duration > 0.0f && (command::lastsOf(sheet) > 0.0f || sheet.kind == command::KindScan) ? sheet.duration
+              : sheet.kind == command::KindScan && gameLogic ? gameLogic->getSatelliteScanActiveTime() : command::lastsOf(sheet);
     one.hint = sheet.hint;
     one.icon = sheet.icon;
     one.charges = told->charges;
@@ -412,7 +422,7 @@ bool ownPart(int number, modernmenu::CommandAsset& one)
 }
 
 // What he can use, by what the game counts for him. A server with our bots says it to the second, and why it takes longer.
-void fillAssets(modernmenu::CommandScreen& now_, const spawning::Help& help)
+void fillAssets(modernmenu::CommandScreen& now_, const spawning::Help& help, bool explains = false)
 {
     const command::State& told = command::state();
     const auto standsOf = [&](int post, bool enabled, float health) {
@@ -469,7 +479,7 @@ void fillAssets(modernmenu::CommandScreen& now_, const spawning::Help& help)
             }
         if (number == modernmenu::CommandAsset::Vehicle)
             ridesNow(one.rides, help);
-        if (ownPart(number, one))
+        if (ownPart(number, one, explains))
             now_.assets.push_back(one);
     }
     for (std::size_t place = command::kAssets; place < command::sheets().size(); ++place)
@@ -477,7 +487,7 @@ void fillAssets(modernmenu::CommandScreen& now_, const spawning::Help& help)
         modernmenu::CommandAsset one;
         one.number = static_cast<int>(place);
         one.name = kindCalled(command::sheets()[place].kind);       // its picture, if the mod has none
-        if (ownPart(static_cast<int>(place), one))
+        if (ownPart(static_cast<int>(place), one, explains))
             now_.assets.push_back(one);
     }
     const auto placeOf = [](const modernmenu::CommandAsset& one) {
@@ -552,13 +562,32 @@ std::string pictureOf(int kind, const spawning::Help& help)
     return name ? help.picture(std::string("Ingame/Vehicles/Icons/Minimap/") + name + ".tga") : std::string();
 }
 
+// Likewise of one who was told of and is not there for this computer: the numbers are those of BF2HudManager::getVehicleTypeIcon.
+std::string pictureTold(int type, const spawning::Help& help)
+{
+    const char* const name = type == 0 ? "mini_Tank" : type == 1 ? "mini_Jeep" : type == 3 ? "mini_APC" : type == 5 ? "mini_Jet" : type == 20 ? "mini_AAVehicle" : type == 21 ? "mini_rib"
+        : type == 22 || type == 23 ? "mini_attack_Heli" : 0;
+    return name ? help.picture(std::string("Ingame/Vehicles/Icons/Minimap/") + name + ".tga") : std::string();
+}
+
 } // anonymous namespace
 
 // An asset of the mod by what it does, as its picture and the lists of the pages have it.
 const char* kindCalled(int kind)
 {
-    return kind == command::KindDrop ? "crate" : kind == command::KindJam ? "jam" : kind == command::KindRecon ? "drone" : kind == command::KindReinforce ? "land"
-         : kind == command::KindAircraft ? "ship" : "artillery";
+    switch (kind)
+    {
+    case command::KindScan: return "scan";
+    case command::KindDrone:
+    case command::KindRecon: return "drone";
+    case command::KindCrate:
+    case command::KindDrop: return "crate";
+    case command::KindVehicle: return "vehicle";
+    case command::KindJam: return "jam";
+    case command::KindReinforce: return "land";
+    case command::KindAircraft: return "ship";
+    default: return "artillery";
+    }
 }
 
 // With OPENBF2_MENU_TRACE, where the server runs on this computer: a mark whose picture is not that of what stands there.
@@ -624,6 +653,11 @@ std::vector<modernmenu::CardPerson> enemies(const spawning::Help& help)
         one.thing = root ? static_cast<unsigned int>(root->getObjectId()) : 0;
         one.turns = seen.looks;
         one.alpha = seen.alpha;
+        if (!root)
+        {
+            one.icon = pictureTold(seen.type, help);
+            one.kind = one.icon.empty() ? modernmenu::CardPerson::Enemy : modernmenu::CardPerson::EnemyRide;
+        }
         if (seen.still)                         // the scan has found him there, and its mark stays there
         {
             one.kind = modernmenu::CardPerson::Enemy;
@@ -672,13 +706,23 @@ bool beamAt(int zone, double& degrees)
 bool swingAt(int zone, double& degrees) { return zone > 0 && contacts::swing(zone, degrees); }
 bool pulseAt(int zone, double& way, double& rest) { return zone > 0 && contacts::pulse(zone, way, rest); }
 
-bool scanLine(double& x)
+bool scanLine(modernmenu::ScanShow& now)
 {
+    command::scan::Line line;
+    now = modernmenu::ScanShow();
+    if (contacts::scan(line, now.at, now.returns))
+    {
+        now.south = line.south;
+        now.strip = line.high < 1.0e8;
+        now.low = line.low;
+        now.high = line.high;
+        return true;
+    }
     const meme::Bf2MenuMapNode* const map = hudManager ? hudManager->getMap() : 0;
     float at = 0.0f;
     if (!map || !map->scanLine(at))
         return false;
-    x = at;
+    now.at = at;
     return true;
 }
 
@@ -830,6 +874,13 @@ static void vehicleRadars(std::vector<modernmenu::CardRing>& rings)
     }
 }
 
+std::vector<modernmenu::CommandAsset> explained(const spawning::Help& help)
+{
+    modernmenu::CommandScreen his;
+    fillAssets(his, help, true);
+    return his.assets;
+}
+
 std::vector<modernmenu::SquadMeans> meansNow(const spawning::Help& help)
 {
     std::vector<modernmenu::SquadMeans> all;
@@ -892,6 +943,8 @@ void airNow(std::vector<modernmenu::CardRing>& rings)
     bool goes = false;                          // the drone goes along with a squad: its circle is no longer where it began
     for (const command::ZoneState& zone : told.zones)
     {
+        if (zone.effect == "scan")              // a line, and no circle: scanLine()
+            continue;
         modernmenu::CardRing ring;
         ring.x = zone.x;
         ring.z = zone.z;
@@ -1280,6 +1333,19 @@ static void lookedAt(bool moves)
 
 void holds(int number) { s.holds = number; }
 
+// While a line of the server goes over the level, the commander hears at his map what the map of the original plays for its own line.
+static void hearScan(bool now_)
+{
+    static bool s_hears = false;
+    if (now_ == s_hears || !g_bfSound)
+        return;
+    s_hears = now_;
+    if (now_)
+        g_bfSound->playSound(std::string("HUD_Satellite_scan"));
+    else
+        g_bfSound->stopSound(std::string("HUD_Satellite_scan"));
+}
+
 void frame(bool there, bool maps, bool moves)
 {
     if (!there)
@@ -1288,6 +1354,10 @@ void frame(bool there, bool maps, bool moves)
     const command::JamState& jam = command::state().jam;
     world::IPlayer* const listens = self();
     hearJam(((jam.map || jam.lock || jam.camera) && listens && listens->getIsAlive()) || s.broken);
+    command::scan::Line line;
+    double lineAt = 0.0;
+    bool returns = false;
+    hearScan(there && listens && listens->getIsCommander() && contacts::scan(line, lineAt, returns));
     if (!there && s.sky)
         sky(false, 0.0, 0.0, 0.0, 0.0);
     if (!there && s.ship)
@@ -1500,7 +1570,9 @@ void use(int asset, double x, double z, const std::vector<int>& notches, int squ
         order.own = asset < 5 ? std::string() : command::sheets()[place].id;
         order.follows = squad;
         const bool men = asset >= 5 && command::sheets()[place].kind == command::KindReinforce;         // for that squad, but there
-        order.hasPlace = order.asset != command::AssetScan && (squad <= 0 || men);
+        // The scan is of the whole level, but for a strip of it.
+        order.hasPlace = order.asset != command::AssetScan ? squad <= 0 || men
+                       : !command::sheets().empty() && command::wordOf(command::sheets()[command::AssetScan], notches, "mode", "pass") == "strip";
         order.x = static_cast<float>(x);
         order.y = order.hasPlace ? spawning::groundAt(static_cast<float>(x), static_cast<float>(z)) : 0.0f;
         order.z = static_cast<float>(z);

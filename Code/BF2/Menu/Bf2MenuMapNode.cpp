@@ -68,6 +68,7 @@
 #include "../Game/Objects/Projectiles/IProjectileObject.h"
 #include "Modern/ModernMenuRadio.h"                   // [CHOSEN, not recovered] docs/commander.md
 #include "../Game/Command/JamField.h"
+#include "../Game/Kits/KitEngine.h"
 #include "../Game/Main/BF2ClientSeams.h"
 #include "../External/BFMeme/System.h"
 #include "../External/BFMeme/Data.h"
@@ -648,6 +649,21 @@ static TextureHandle maskOf(TextureHandle round) { return s_ownMask ? s_ownMask 
 // writable section; ECCore 13 also resets it explicitly.
 std::uint32_t mapStatic_A1D0A8 = 0;
 
+// [CHOSEN, not recovered] docs/commander.md. What was told of somebody who is not there for this computer: a mark of the map has a place and a picture, and not the
+// number that came with it. Type below 0: which one was told for that place, or -1.
+int toldAt(const hfe::Vec2& position, int type)
+{
+    static std::vector<std::pair<hfe::Vec2, int> > s_told;
+    if (type >= 0) {
+        if (s_told.size() > 31) s_told.erase(s_told.begin());
+        s_told.push_back(std::make_pair(position, type));
+        return type;
+    }
+    for (std::size_t i = s_told.size(); i-- > 0;)
+        if (s_told[i].first.x == position.x && s_told[i].first.y == position.y) return s_told[i].second;
+    return -1;
+}
+
 // 77D7C0. [INFERRED] helper name; the function is internal to the map TU and
 // carries no Bf2MenuMapNode state. Every dependency is a typed engine interface.
 // BF2.exe 0x0077D7C0
@@ -1193,6 +1209,7 @@ void Bf2MenuMapNode::handleHudEvent(unsigned int id, hfe::EventNode*, void* data
             if (bytes[4] != localPlayer->getTeam()) return;                        // PE +E4
             icon.texture = hfe::hudManager->getVehicleTypeIcon(
                 *reinterpret_cast<const int*>(bytes + 0x10));                      // +6C
+            toldAt(position, *reinterpret_cast<const int*>(bytes + 0x10));          // [CHOSEN, not recovered]
             addTimedMarker(0, position, icon, m_fielda2c, m_fielda24, m_fielda28, 0.0f, 3);
             return;
         }
@@ -2218,6 +2235,15 @@ static void submitMapIcon(hfe::Vec2 position, float rotation, hfe::Vec2 size,
 // the mark where the client has the object: whoever only plays there has it where it was sent last, but on the computer that runs the match the mark walks about with him.
 static std::map<int, hfe::Vec3>& scanned() { static std::map<int, hfe::Vec3> where; return where; }
 
+// The dot with an arrow that the kits of the game and of its mods have for a soldier who has been told of, whichever way its name is written.
+static bool isSoldierDot(TextureHandle texture)
+{
+    std::string name = texture ? reinterpret_cast<hfe::geom::IMemeTexture*>(texture)->getName() : "";
+    std::transform(name.begin(), name.end(), name.begin(), [](char one) { return one >= 'A' && one <= 'Z' ? static_cast<char>(one + 32) : one; });
+    return name.find("mini_soldier.") != std::string::npos;
+}
+
+
 static TextureHandle usualMark(hfe::world::radar::Kind kind, TextureHandle dot)
 {
     using namespace hfe::world;
@@ -2609,6 +2635,8 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
     lookForLost(hfe::g_system ? hfe::g_system->getExactTime() : 0.0);
     if (!s_dark && m_field6fc > 0.0f) {
         drawDroneCones(system, bounds, context);
+        drawScanLine(system, bounds, context);
+        drawOwnJams(system, bounds, context);
         drawLostPlaces(system, state, bounds, context);
     }
     if (s_dark && m_field6fc > 0.0f)
@@ -3296,6 +3324,9 @@ bool Bf2MenuMapNode::resolveTimedMarker(int networkId,
         if (rotate) *rotate = false;
         return true;
     }
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "The arrow of a spotted soldier". 23: he is on foot; the question mark has no arrow.
+    if (marker->kind == 0 && rotate && type && *type == 23 && isSoldierDot(icon->texture) && hfe::kits::serverIsOurs())
+        *rotate = true;
     if (marker->field18 <= 0.0f)
         icon->color.a = m_fielda18 ? 0.0f : m_field6fc;
     if (secondary && type && (*type == 23 || *type == 18))
@@ -3574,7 +3605,7 @@ void Bf2MenuMapNode::seen(std::vector<MapSeen>& all)
         if (it->kind == 3) {
             hfe::Vec3 at = hfe::Vec3::getZero();
             mapCoordinatesToWorld(at, it->position);
-            all.push_back(MapSeen{nullptr, at, 1.0f, false, false});
+            all.push_back(MapSeen{nullptr, at, 1.0f, false, false, toldAt(it->position, -1)});
         }
 }
 
@@ -3587,7 +3618,7 @@ MapSeen Bf2MenuMapNode::seenAs(hfe::world::IObject* object, int networkId, bool 
         if (it->kind == 2 && it->initialDuration > 0.0f) one.alpha = (std::max)(0.0f, (std::min)(1.0f, it->remaining / it->initialDuration));
         const std::map<int, hfe::Vec3>::const_iterator where = scanned().find(networkId);
         one.still = it->kind == 2 && it->texture == m_fielda94 && where != scanned().end();
-        one.looks = !one.still && (vehicle || it->kind == 2);
+        one.looks = !one.still && (vehicle || it->kind == 2 || (it->kind == 0 && hfe::kits::serverIsOurs()));      // a server of the game: as resolveTimedMarker
         if (one.still) one.at = where->second;
         break;
     }
@@ -5504,6 +5535,115 @@ void Bf2MenuMapNode::drawSatellite(System* system, const Rect* bounds,
     colorQuad(&quad, &hfe::hud::mapAlertColors[0]);
     drawContextTexture(context, system, m_fielda90, &quad);
 }
+// [CHOSEN, not recovered] docs/command-assets.md. Where a place of the level is on the map as it is drawn now, turned with it.
+void Bf2MenuMapNode::drawnAt(const Rect* bounds, double east, double north, float (&at)[2])
+{
+    hfe::Vec2 middle, place;
+    projectWorldPosition(hfe::Vec3{0.0f, 1.0f, 0.0f}, &middle);
+    projectWorldPosition(hfe::Vec3{static_cast<float>(east), 1.0f, static_cast<float>(north)}, &place);
+    place.x -= std::floor(middle.x + 0.5f);     // as submitMapIcon puts an icon there
+    place.y -= std::floor(middle.y + 0.5f);
+    const Rect dot = {m_fieldb5c.x + (0.5f + place.x) * m_fieldb5c.width, m_fieldb5c.y + (0.5f + place.y) * m_fieldb5c.height, 0.0f, 0.0f, 0.0f};
+    const float turnsAbout[2] = {bounds->x + bounds->width * 0.5f, bounds->y + bounds->height * 0.5f};
+    Quad turned(&dot, bounds);
+    rotateQuad(&turned, turnsAbout, m_field76c);
+    at[0] = turned.corners[0].x;
+    at[1] = turned.corners[0].y;
+}
+
+// A stroke between two such places, cut off at the edge of the map.
+void Bf2MenuMapNode::strokeMap(System* system, const Rect* bounds, RenderContext* context, const float (&from)[2], const float (&to)[2], float wide, const Color& color)
+{
+    const float x = to[0] - from[0], y = to[1] - from[1], far = std::sqrt(x * x + y * y);
+    if (!(far > 0.01f) || !(color.a > 0.0f)) return;
+    float begins = 0.0f, ends = 1.0f;           // the part of it that is on the map
+    const float along[4] = {-x, x, -y, y}, room[4] = {from[0] - bounds->x, bounds->x + bounds->width - from[0], from[1] - bounds->y, bounds->y + bounds->height - from[1]};
+    for (int i = 0; i < 4; ++i) {
+        if (along[i] == 0.0f) {
+            if (room[i] < 0.0f) return;
+            continue;
+        }
+        const float part = room[i] / along[i];
+        if (along[i] < 0.0f) begins = (std::max)(begins, part);
+        else ends = (std::min)(ends, part);
+    }
+    if (!(begins < ends)) return;
+    const float a[2] = {from[0] + x * begins, from[1] + y * begins}, b[2] = {from[0] + x * ends, from[1] + y * ends};
+    const float u = -y / far * wide * 0.5f, v = x / far * wide * 0.5f;
+    const float corners[4][2] = {{a[0] + u, a[1] + v}, {b[0] + u, b[1] + v}, {b[0] - u, b[1] - v}, {a[0] - u, a[1] - v}};
+    const Rect dot = {corners[0][0], corners[0][1], 0.0f, 0.0f, 0.0f};
+    Quad quad(&dot, bounds);
+    for (int i = 0; i < 4; ++i) {
+        quad.corners[i].x = corners[i][0];
+        quad.corners[i].y = corners[i][1];
+        quad.corners[i].color = color;
+    }
+    if (shouldUseSecondaryIconTexture()) quad.texture2 = maskOf(m_field928[1]);
+    drawContextTexture(context, system, 0, &quad);
+}
+
+// [CHOSEN, not recovered] docs/command-assets.md, "The scan". The line that the server sends over the level, for everybody who is told of it: the map of the game has one of its
+// own for the commander alone, always over all of it and to the east. What it has just gone over is lighter.
+void Bf2MenuMapNode::drawScanLine(System* system, const Rect* bounds, RenderContext* context)
+{
+    hfe::command::scan::Line line;
+    double now = 0.0;
+    bool returns = false;
+    if (!hfe::contacts::scan(line, now, returns)) return;
+    const auto stroke = [&](double way, double across, double way2, double across2, float wide, const Color& color) {
+        float a[2], b[2];
+        drawnAt(bounds, line.south ? across : way, line.south ? way : across, a);
+        drawnAt(bounds, line.south ? across2 : way2, line.south ? way2 : across2, b);
+        strokeMap(system, bounds, context, a, b, wide, color);
+    };
+    const double end = std::fabs(line.to), low = (std::max)(line.low, -end), high = (std::min)(line.high, end);
+    if (line.high < 1.0e8) {
+        const Color edge = {0.35f, 0.67f, 1.0f, 0.75f * m_field6fc};
+        stroke(-end, low, end, low, 1.2f, edge);
+        stroke(-end, high, end, high, 1.2f, edge);
+    }
+    const double goes = (line.to > line.from) != returns ? 1.0 : -1.0, step = 0.014 * end;
+    float one[2], next[2];
+    drawnAt(bounds, 0.0, 0.0, one);
+    drawnAt(bounds, step, 0.0, next);
+    const float wide = std::sqrt((next[0] - one[0]) * (next[0] - one[0]) + (next[1] - one[1]) * (next[1] - one[1]));
+    for (int i = 0; i < 12; ++i) {
+        const double at = now - goes * step * (i + 0.5);
+        const float rest = 1.0f - i / 12.0f;
+        if (std::fabs(at) <= end)
+            stroke(at, low, at, high, wide, Color{0.35f, 0.67f, 1.0f, 0.42f * rest * rest * m_field6fc});
+    }
+    stroke(now, low, now, high, 1.6f, Color{1.0f, 1.0f, 1.0f, 0.95f * m_field6fc});
+}
+
+// [CHOSEN, not recovered] docs/command-assets.md, "How it looks". Where his own side jams: a circle in the colour of what it does there, as on the maps of the pages. Nothing in it
+// is hidden from him.
+void Bf2MenuMapNode::drawOwnJams(System* system, const Rect* bounds, RenderContext* context)
+{
+    for (const hfe::command::ZoneState& one : hfe::command::state().zones) {
+        const unsigned int does = one.other ? 0u : hfe::command::jam::effectOf(one.effect);
+        if (!does || one.radius <= 1) continue;
+        double east = one.x, north = one.z;
+        hfe::command::zoneNow(one.id, east, north);
+        Color color = does & hfe::command::jam::Map ? Color{0.70f, 0.55f, 1.0f, 1.0f} : does & hfe::command::jam::Decoys ? Color{0.31f, 0.85f, 0.75f, 1.0f} : Color{1.0f, 0.71f, 0.33f, 1.0f};
+        const std::string::size_type mark = one.look.find('#');         // "beam,#b28cff,1,12": as the mod has it
+        unsigned int told = 0;
+        if (mark != std::string::npos && std::sscanf(one.look.c_str() + mark + 1, "%6x", &told) == 1)
+            color = Color{((told >> 16) & 255) / 255.0f, ((told >> 8) & 255) / 255.0f, (told & 255) / 255.0f, 1.0f};
+        const int kPieces = 48;
+        float before[2], next[2];
+        drawnAt(bounds, east, north + one.radius, before);
+        for (int i = 1; i <= kPieces; ++i) {
+            const double turn = 6.283185307179586 * i / kPieces;
+            drawnAt(bounds, east + one.radius * std::sin(turn), north + one.radius * std::cos(turn), next);
+            strokeMap(system, bounds, context, before, next, 4.0f, Color{color.r, color.g, color.b, 0.22f * m_field6fc});
+            strokeMap(system, bounds, context, before, next, 1.4f, Color{color.r, color.g, color.b, 0.9f * m_field6fc});
+            before[0] = next[0];
+            before[1] = next[1];
+        }
+    }
+}
+
 // [CHOSEN, not recovered] docs/command-assets.md, "Drones". The map of the game knows circles alone. A drone that looks one way has its shape here: from where it is to as far as it
 // sees, brightest where it is, with the line that swings in it and finds them.
 void Bf2MenuMapNode::drawDroneCones(System* system, const Rect* bounds, RenderContext* context)

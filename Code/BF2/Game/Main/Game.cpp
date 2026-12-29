@@ -1080,12 +1080,17 @@ void Game::unregisterStaticNetworkables()
     networkable->m_networkableId = 0;
 }
 
+static bool s_everybodyGoes = false;
+bool Game::everybodyGoes() { return s_everybodyGoes; }
+
 void Game::destroyAllPlayers()
 {
+    s_everybodyGoes = true;                         // [CHOSEN, not recovered]
     while (!world::playerManager->getPlayers().empty())
         destroyPlayer(world::playerManager->getPlayers().front());
 
     world::objectManager->destroyObjects();
+    s_everybodyGoes = false;
 }
 
 namespace {

@@ -4,6 +4,7 @@
 #include <cstdio>
 #include <cstdlib>
 
+#include "KitOnBody.h"                             // [CHOSEN, not recovered] docs/kits.md
 #include "KitTemplate.h"
 #include "../IItemTemplate.h"
 #include "../../../Core/Debug.h"                  // the two attested kit.cpp Debug lines (529, 544)
@@ -218,6 +219,9 @@ Kit::Kit(const KitTemplate* objectTemplate)
 Kit::~Kit()
 {
     kits::forget(*this);                                                   // [CHOSEN, not recovered] docs/kits.md
+#if !DEDICATED
+    onbody::expired(this);                                                 // [CHOSEN, not recovered] docs/kits.md
+#endif
 }
 
 // Builds part ownership and replacement maps, then a disabled recycle-bin child and the initial unlock selection.
@@ -384,6 +388,9 @@ void Kit::updateUnlockStatus()
 // Requires a valid object and an unparented kit; player may be null.
 void Kit::handlePickup(IPlayer* player, IObject* obj)
 {
+#if !DEDICATED
+    onbody::taken(this);                                                    // [CHOSEN, not recovered] docs/kits.md
+#endif
     if (getParent())
         std::abort();                                                       // as shipped
     if (obj->getTemplate()->getClassID() != CID_SoldierTemplate)
@@ -442,6 +449,16 @@ void Kit::handleDrop(IPlayer* /*player*/, IObject* obj)
         if (getParent())
             std::abort();                                                    // as shipped
     }
+#if !DEDICATED
+    onbody::stays(this, obj);                                                // [CHOSEN, not recovered] docs/kits.md
+#endif
+    showOnGround();
+    enableItem();
+    setOwnerId(-1);
+}
+
+void Kit::showOnGround()
+{
     // the return value of the template's getGeometry() is discarded and setGeometry is called with
     // it - reproduced as the compiled pair; the string overload of setGeometry is empty in this
     // build anyway (see ObjectUtil).
@@ -450,8 +467,9 @@ void Kit::handleDrop(IPlayer* /*player*/, IObject* obj)
     m_defaultGeomIndex = kitTemplate()->m_defaultGeomIndex;
     m_geomIndex        = m_defaultGeomIndex;
     updateGeometry(false);
-    enableItem();
-    setOwnerId(-1);
+    // [CHOSEN, not recovered] docs/kits.md. A new geometry knows no place until Object::updateGeometry gives it that of its object, which it does for one that has moved.
+    // The original only comes here as the kit leaves the hands of somebody; KitOnBody.cpp does so while it lies still, and what draws it has a place or crashes.
+    setAbsoluteTransformation(Mat4(getAbsoluteTransformation()));
 }
 
 // Enabling a dropped kit starts its expiry timer; disabling cancels queued messages.
@@ -553,6 +571,9 @@ void Kit::initNetworkableComp()
 // carries holds for recycled kits too.
 void Kit::disableCachedObject()
 {
+#if !DEDICATED
+    onbody::expired(this);                                                   // [CHOSEN, not recovered] docs/kits.md
+#endif
     kits::undress(*this);                                                    // [CHOSEN, not recovered] docs/kits.md
     m_chosenUnlockLevel = -1;
     const KitTemplate* const objectTemplate = m_kitTemplate;                 // +0x184
