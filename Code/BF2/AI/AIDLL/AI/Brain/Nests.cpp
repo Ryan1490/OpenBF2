@@ -238,7 +238,8 @@ void searchNests(Information* own)
         return;
     Around& one = places[which];
     const int all = one.side * one.side * kLevelCount;
-    const float nearest = tuning().Sniper_nearest, sight = static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->furthestSight();
+    const float sight = static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector)->furthestSight();
+    const float nearest = std::min(tuning().Sniper_nearest, 0.4f * sight);      // in thick fog nothing is left otherwise
     const float furthest = std::max(std::min(tuning().Sniper_furthest, sight), nearest + 20.0f);
     for (int asked = 0; asked < 45 && one.step < all; ++one.step)
     {
