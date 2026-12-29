@@ -410,7 +410,8 @@ is no weather.
   does damage: bullets explode too in some mods, metres wide and without any.
 - Each soldier and each vehicle, with what belongs to it, has its own water and snow (`weatherfx::soak`): they grow under the open sky and
   go under a roof, which a line upwards finds two or three times a second, for eight objects per picture at most. A weapon in the hand is
-  as wet as the soldier who holds it. The inside of a vehicle one sits in stays dry.
+  as wet as the soldier who holds it. The inside of a vehicle one sits in stays dry, if it has a roof: of five lines upwards from around the
+  eyes three or more meet the vehicle itself. A cage of pipes is no roof, so a buggy is white and wet to its driver too.
 - With `openbf2.weather.log`, the line of a client ends with `soldier` and three numbers: the water and the snow on what this player holds,
   and the rain that reaches it.
 - They reach the shaders as `Soaked`, which `RaShader::applyInstanceParameters` sets itself: a mod lists the parameters of each permutation,

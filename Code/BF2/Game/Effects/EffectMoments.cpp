@@ -221,6 +221,15 @@ void held()
 
 } // anonymous namespace
 
+Vec3 muzzleAt(const world::IObject& weapon)
+{
+    const Mat4  in = muzzleOf(weapon);
+    const Mat4& at = weapon.getVisualAbsoluteTransformation();
+    return Vec3{ in.m[12] * at.m[0] + in.m[13] * at.m[4] + in.m[14] * at.m[8] + at.m[12],
+                 in.m[12] * at.m[1] + in.m[13] * at.m[5] + in.m[14] * at.m[9] + at.m[13],
+                 in.m[12] * at.m[2] + in.m[13] * at.m[6] + in.m[14] * at.m[10] + at.m[14] };
+}
+
 float measured(const world::IObject& effect, EffectLines::Driver by)
 {
     typedef world::object_detail::LayoutAccess L;

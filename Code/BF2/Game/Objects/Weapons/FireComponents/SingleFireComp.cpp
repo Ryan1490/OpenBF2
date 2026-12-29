@@ -1,6 +1,7 @@
 // Single-shot firing and template properties.
 
 #include "SingleFireComp.h"
+#include "../../Fx/EffectBundle.h"
 #include "../../TickConversion.h"
 #include "../../../../Platform/X87Compat.h"
 #include "../../GeometryPartAccess.h"   // named geometry operations (non-MSVC)
@@ -427,6 +428,9 @@ int SingleFireComp::fire(bool, int)
         m_waitingForFireLaunchDelay = true;
         setFireState(static_cast<FireState>(3));
 
+#if !DEDICATED
+        const WithShot shot;                               // [CHOSEN, not recovered] docs/retail-fixes.md
+#endif
         for (IObject* child = firearm()->getChild(); child; child = child->getSibling())
         {
             child->handleMessage(static_cast<TemplateMessage>(0), firearm()->getPlayer(), false);

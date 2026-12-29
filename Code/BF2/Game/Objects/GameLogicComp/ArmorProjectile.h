@@ -25,7 +25,12 @@ struct Policy {
     int inFlightDamageFrom = DirectHits | Explosions;   // armor.inFlightDamageFrom
     bool friendlyDamageInFlight = false; // armor.friendlyDamageInFlight
     bool detonateOnDestroy = true;      // armor.detonateOnDestroy, 0 = disappears
+    int aiTarget = -1;                  // armor.aiTarget: 1 bots of the other side shoot at it when they see it lie there, 0 they
+                                        // never do, whatever radarAITarget says, -1 nothing said
 };
+
+// Whether they shoot at one that lies there. `beacon`: radarAITarget of its Ability component says so.
+inline bool wantedByBots(const Policy& p, bool beacon) { return p.aiTarget < 0 ? beacon : p.aiTarget == 1; }
 
 // At rest (laid, stuck) the game's own damage and friendly-fire rules decide.
 inline bool allowsDamage(const Policy& p, bool flying, bool explosion, bool friendly)

@@ -54,6 +54,57 @@ Each entry is a heading that names the fix, followed by these fields:
 
 ## Client
 
+### A shot aimed through a camera leaves from the camera
+
+- **Retail:** A weapon with `fire.fireInCameraDof 1`, as the guns of tanks have it, launches its round at the eye of the camera
+  (`FireComp::getProjectileOrigin`), so that it goes where the crosshair is. So does the gun of who stands in his seat. The round, its
+  tracer and its trail are drawn there as well: out of the roof of a tank, a metre beside its gun and four behind the muzzle, or out of
+  the nose of a helicopter two metres above it. `tracerConvergeDistance` was meant for that. It works for one projectile by its name (`AAV_TYPE95guns_Projectile`), and what
+  would have brought the tracer over is switched off in the code (`GenericProjectile::handleUpdate`).
+- **OpenBF2:** The round itself starts and flies as before: the same hits, damage and network. What is drawn of it begins at the muzzle,
+  where the weapon has its flash, or its barrel with `MultiFireComp`, and eases onto its path within 60 m, or the `tracerConvergeDistance`
+  of the projectile where that is above 0. A missile that the server sends does so from where it is seen first. A camera that is more than
+  15 m from its gun changes nothing. For a weapon in the hands of a soldier see the entry after the next.
+- **Applies to:** Client; all platforms.
+- **Retail clients:** See it as before; nothing of it goes over the network.
+- **Source:** `Code/BF2/Game/Objects/Weapons/ShownMuzzle.*`, `FireComp.cpp`, `MultiFireComp.cpp`, `GenericProjectile.cpp`,
+  `MissileInitEvent.cpp`; `Code/Tests/shown_muzzle.cpp`
+
+### The first step of a shot is not drawn
+
+- **Retail:** `BF2FrameInterpolator` notes where the moving objects are before each step of the simulation, 30 in a second, and draws
+  them between there and where the step has brought them. A round that is launched during a step is not among them. It is drawn where its
+  first step ends, and stands there until the next one: 9 m on its way at the 280 m/s of a tank shell, 20 m at 600 m/s. What leaves the
+  barrel is never seen.
+- **OpenBF2:** The place of launch is the first thing that the interpolator knows of the round of a mounted weapon and of its tracer, and of
+  the tracer of a weapon in the hands of a soldier.
+- **Applies to:** Client; all platforms. What is drawn only.
+- **Retail clients:** See it as before.
+- **Source:** `BF2FrameInterpolator::comesFrom`, `FireComp::setupProjectile`, `GenericProjectile::isSeenFrom`
+
+### The flash comes after its shot
+
+- **Retail:** An emitter waits one interval before its first particle. The flame of a 25 mm gun, 44 particles a second, comes 23 ms after the
+  shot, its glow 45 ms, its smoke 50 ms. As the round was not drawn before its first step ended (above), nobody saw that the flame was late. A round
+  that is seen to leave the barrel is on its way for 10 to 20 m before there is any fire at the muzzle.
+- **OpenBF2:** What starts on a weapon when it fires has its first particle with the shot, and the others as far apart as before: the same number of
+  them. One that waits longer than a tenth of a second is only so much earlier. `emitDelay` counts as it did.
+- **Applies to:** Client; all platforms. What is drawn only.
+- **Retail clients:** See it as before.
+- **Source:** `EffectBundle::startEffects`, `WithShot`, `Code/BF2/Geom/ParticleSystem/EmissionInterval.h`, `Code/Tests/particle_emission_interval.cpp`
+
+### Whoever shoots does not see his own tracers
+
+- **Retail:** The round of a weapon in the hands of a soldier starts between his eyes and flies along his view, and so does its tracer. The mesh
+  of a tracer is made of planes that all contain its way: he looks at their edges, and sees nothing, or a pale dot. Everybody else sees the
+  tracer leave the head of the soldier who shoots.
+- **OpenBF2:** The tracer is seen to leave the muzzle, where the weapon has its flash for whoever looks (`..._1p`, `..._3p`), and eases onto its
+  path as above. So does the round itself when it leaves with more than 60 m/s, a rocket for one; a grenade is where it is all along. They
+  start and fly as before. A tracer with `tracer.color` is made for him, too (docs/effects.md, "Tracers that shine").
+- **Applies to:** Client; all platforms. What is drawn only.
+- **Retail clients:** See it as before.
+- **Source:** `FireComp::setupProjectile`, `Game/Effects/EffectMoments.cpp`, `muzzleAt`
+
 ### Low-health warning clears on respawn
 
 - **Retail:** In BF2 1.50 with AIX, die while the blood overlay bound to
@@ -3061,7 +3112,7 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   sticky projectile is C4, anything else is a gun. So bots place mines like C4, throw grenades whenever a hidden target
   is worth it, fire smoke as a weapon or not at all, and only spawn kit 1 behaves like a sniper.
 - **Change** `weaponTemplate.weaponType` names the use: `Default`, `Healing`, `Repair`, `Ammo`, `Revive`, `C4`, `Smoke`,
-  `AntiTank`, `Grenade`, `Sniper`. It wins over the guess. An unknown name is ignored and logged. The settings, with
+  `AntiTank`, `Grenade`, `GrenadeLauncher`, `Sniper`. It wins over the guess. An unknown name is ignored and logged. The settings, with
   their defaults:
   - `grenade.delay` 25 s per bot, `squadDelay` 10, `targetDelay` 15 (within 15 m, the whole side), `onlyHidden` 1,
     `minEnemies` 1, `friendlyRadius` 10 m (7 in retail), `keep` 0 grenades. Bots agree who throws.
@@ -4125,6 +4176,15 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   `Code/BF2/Game/MapList.cpp`, `Code/BF2/Game/GameServer/BanList.cpp`, `Code/BF2/Game/GameServer/GameServer.cpp`; `Code/Tests/script_text.cpp`,
   `Code/Tests/general_settings_runtime.cpp`
 
+## The inside of a vehicle ends with it
+
+- **Retail:** The sound of the inside of a vehicle (`S_..._Ambient` of its seat) begins when the local player gets in and ends only when he gets out (`PlayerControlObject::setListenerEnvironment`, dedicated `0x594220`).
+  Who has died in his seat, and whose vehicle `admin.restartMap` then takes away, never gets out: he hears it on foot in the next round, until he has been in another vehicle.
+- **OpenBF2:** While nobody of this computer sits in anything, the sound engine has no such sound, no wind and nothing that dulls the rest (`BfSound::update`).
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Sound/BfSound.cpp` (`isOutOfSeat`)
+
 ## The radar of an empty vehicle stays on the map
 
 - **Retail:** A vehicle with a radar comes into the list of the map when a soldier gets into the seat that has it (`Soldier::enterVehicle`, `BF2.exe` `0x5ACADE`), and goes out of it when somebody gets out by that same
@@ -4132,3 +4192,44 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **OpenBF2:** `Bf2MenuMapNode` neither draws nor asks the radar of a vehicle without anybody in it; it is there again as soon as somebody sits in it.
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Menu/Bf2MenuMapNode.cpp` (`radarServed`)
+
+## The end of a round does not hold the game up
+
+- **Retail:** The screen at the end of a round is a Flash movie (`endOfRound.swf`) that loads the four pictures of the level behind it all at once (`SwiffRender::loadTexture`, `RendDX9.dll` `0x101B9C30`). Each is read
+  and enlarged to the next power of two on the thread that draws, so the picture stands still at the end of every round, the longer the larger they are.
+- **OpenBF2:** With our page of the end of a round the movie does not run at all. For a mod that keeps its own menu the enlarging of our D3DX, with Direct3D 12, goes along the rows and then down the columns: 1600 by 900
+  took half a second and takes a fiftieth of one.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Menu/BetweenRoundsLogic.cpp`, `Code/BF2/Platform/Gfx/Metal/D3DXPixels.cpp` (`convertStretched`), `Code/Tests/d3dx_pixels.cpp`
+
+## A line is taken back with the kind of kit that has fired it
+
+- **Retail:** A line of the crossbow keeps the kind of the kit of who has fired it (`Zipline::init`, `bf2_w32ded.exe` `0x57DCCB`), and he takes it back with the key that drops things when he has a kit of that kind.
+- **Reconstruction until now:** It kept the number of the line that he was hanging on, which is 0: only kits of the first kind (special forces) could take a line back.
+- **Applies to:** Server; all platforms.
+- **Source:** `Code/BF2/Game/Objects/Game/Zipline.cpp` (`Zipline::init`)
+
+## A rope moves with every picture
+
+- **Retail:** The rope of a grappling hook makes thirty steps a second (`GrapplingHookRope::m_frameRate`), and its links are drawn where the last one has left them. With more pictures than that it flies and swings in jerks.
+- **OpenBF2:** Between two steps each link is drawn on the way from the one to the other. While no hook holds it, it is drawn without the folds in which its pieces lie when it leaves the hand. Where the rope is, who can
+  climb it and what it hangs on do not change, and a dedicated server does nothing of it.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Game/Objects/Game/GrapplingHookRope.cpp` (`setRopeLinksTransformations`)
+
+## Down a rope as fast on every computer
+
+- **Retail:** Who slides down the rope of a grappling hook takes one step with every picture (`GrapplingHookRopeContainer::handleClimber`); on the way up the time of the picture counts. At thirty pictures a second he
+  comes to six metres a second, at a hundred and fifty to thirty: he is at the bottom at once, and falls to his death where the rope ends in the air.
+- **OpenBF2:** The step is that of thirty pictures a second, whatever the computer draws. A dedicated server, which has thirty, does as before.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Game/Objects/Game/GrapplingHookRopeContainer.cpp` (`handleClimber`)
+
+## The links of a rope lie along it
+
+- **Retail:** Each of the 52 links of the rope of a grappling hook is turned by three axes that are made at right angles from two: along the link and upwards. The call gives them the wrong way round
+  (`RopeLink::setTransformation`, `bf2_w32ded.exe` `0x59EF8E`; the function at `0x689DF0` keeps the first one), so that the upward one stays and the one along the link is bent. Only a rope in the plane of the first two
+  axes of the level looks right: any other one is a row of slanted sticks with gaps between them.
+- **OpenBF2:** The axis along the link stays, and a link is as long as the piece of the rope that it stands for.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Game/Objects/Game/RopeLink.cpp` (`setTransformation`)

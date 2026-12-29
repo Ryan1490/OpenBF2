@@ -1,0 +1,14 @@
+<div class="hScene hRegroup">
+	<div class="hFlag a1"><div class="hIcon hold"></div></div>
+	<div class="hAt under a2"><div class="hRing squad" style="left: -48dp; top: -48dp; width: 96dp; height: 96dp;"></div></div>
+	<div class="hAt hMan squad a4"><div class="hNose a3"></div><div class="hBody"><div class="hStar"></div></div></div>
+	<div class="hAt hMan squad a6"><div class="hNose a5"></div><div class="hBody">1</div></div>
+	<div class="hAt hMan squad a8"><div class="hNose a7"></div><div class="hBody">2</div></div>
+	<div class="hAt hMan squad a10"><div class="hNose a9"></div><div class="hBody">3</div></div>
+	<div class="hAt hMan squad a12"><div class="hNose a11"></div><div class="hBody">4</div></div>
+	<div class="hAt  a13"><div class="hTag squad"><div class="hIcon regroup"></div></div></div>
+	<div class="hAt top a14"><div class="hKey"><div class="hIcon regroup"></div><div>[[]]</div></div></div>
+	<div class="hAt top a15"><div class="hKeyLit"></div></div>
+	<div class="hAt top a16"><div class="hHand"></div></div>
+	<div class="hAt over a17"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+</div>

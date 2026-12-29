@@ -1,0 +1,25 @@
+/* How help/drone_follow.rml moves: .a1, .a2 ... in the order in which it has them. docs/pages.md, "Help". */
+@keyframes hDroneFollowA1 { 0% { transform: translate(110dp, 322dp); } 14.44% { transform: translate(110dp, 322dp); } 36.67% { transform: translate(250dp, 286dp); } 61.11% { transform: translate(400dp, 236dp); } 85.56% { transform: translate(556dp, 196dp); } 100% { transform: translate(673dp, 166.7dp); } }
+.hDroneFollow .a1 { transform: translate(556dp, 196dp); animation: 9s linear infinite hDroneFollowA1; }
+.hDroneFollow .a2 { transform: translate(214dp, 206dp); }
+.hDroneFollow .a3 { transform: translate(330dp, 320dp); }
+@keyframes hDroneFollowA4 { 0% { transform: translate(330dp, 320dp); opacity: 0; } 38.89% { transform: translate(330dp, 320dp); opacity: 0; } 40.22% { transform: translate(330dp, 320dp); opacity: 1; } 58.89% { transform: translate(330dp, 320dp); opacity: 1; } 64.44% { transform: translate(330dp, 320dp); opacity: 0; } 100% { transform: translate(330dp, 320dp); opacity: 0; } }
+.hDroneFollow .a4 { transform: translate(330dp, 320dp); opacity: 1; animation: 9s linear infinite hDroneFollowA4; }
+.hDroneFollow .a5 { transform: translate(372dp, 176dp); }
+@keyframes hDroneFollowA6 { 0% { transform: translate(372dp, 176dp); opacity: 0; } 53.89% { transform: translate(372dp, 176dp); opacity: 0; } 55.22% { transform: translate(372dp, 176dp); opacity: 1; } 70% { transform: translate(372dp, 176dp); opacity: 1; } 75.56% { transform: translate(372dp, 176dp); opacity: 0; } 100% { transform: translate(372dp, 176dp); opacity: 0; } }
+.hDroneFollow .a6 { transform: translate(372dp, 176dp); opacity: 1; animation: 9s linear infinite hDroneFollowA6; }
+.hDroneFollow .a7 { transform: translate(470dp, 284dp); }
+@keyframes hDroneFollowA8 { 0% { transform: translate(470dp, 284dp); opacity: 0; } 63.33% { transform: translate(470dp, 284dp); opacity: 0; } 64.67% { transform: translate(470dp, 284dp); opacity: 1; } 80.56% { transform: translate(470dp, 284dp); opacity: 1; } 86.11% { transform: translate(470dp, 284dp); opacity: 0; } 100% { transform: translate(470dp, 284dp); opacity: 0; } }
+.hDroneFollow .a8 { transform: translate(470dp, 284dp); opacity: 1; animation: 9s linear infinite hDroneFollowA8; }
+.hDroneFollow .a9 { transform: translate(520dp, 130dp); }
+@keyframes hDroneFollowA10 { 0% { transform: translate(520dp, 130dp); opacity: 0; } 78.89% { transform: translate(520dp, 130dp); opacity: 0; } 80.22% { transform: translate(520dp, 130dp); opacity: 1; } 90.56% { transform: translate(520dp, 130dp); opacity: 1; } 96.11% { transform: translate(520dp, 130dp); opacity: 0; } 100% { transform: translate(520dp, 130dp); opacity: 0; } }
+.hDroneFollow .a10 { transform: translate(520dp, 130dp); opacity: 1; animation: 9s linear infinite hDroneFollowA10; }
+.hDroneFollow .a11 { transform: translate(640dp, 236dp); }
+@keyframes hDroneFollowA12 { 0% { transform: translate(640dp, 236dp); opacity: 0; } 88.33% { transform: translate(640dp, 236dp); opacity: 0; } 89.67% { transform: translate(640dp, 236dp); opacity: 1; } 100% { transform: translate(640dp, 236dp); opacity: 1; } 100% { transform: translate(640dp, 236dp); opacity: 0; } }
+.hDroneFollow .a12 { transform: translate(640dp, 236dp); opacity: 1; animation: 9s linear infinite hDroneFollowA12; }
+.hDroneFollow .a13 { transform: translate(690dp, 96dp); }
+@keyframes hDroneFollowA14 { 0% { transform: translate(690dp, 96dp); opacity: 0; } 98.89% { transform: translate(690dp, 96dp); opacity: 0; } 100% { transform: translate(690dp, 96dp); opacity: 1; } 100% { transform: translate(690dp, 96dp); opacity: 0; } }
+.hDroneFollow .a14 { transform: translate(690dp, 96dp); opacity: 1; animation: 9s linear infinite hDroneFollowA14; }
+.hDroneFollow .a15 { transform: translate(760dp, 250dp); }
+@keyframes hDroneFollowA16 { 0% { transform: translate(110dp, 322dp); opacity: 0; } 2.78% { transform: translate(110dp, 322dp); opacity: 1; } 6.67% { transform: translate(110dp, 322dp); opacity: 1; } 28.89% { transform: translate(250dp, 286dp); opacity: 1; } 53.33% { transform: translate(400dp, 236dp); opacity: 1; } 77.78% { transform: translate(556dp, 196dp); opacity: 1; } 95.56% { transform: translate(700dp, 160dp); opacity: 1; } 96.11% { transform: translate(700dp, 160dp); opacity: 1; } 100% { transform: translate(700dp, 160dp); opacity: 0; } }
+.hDroneFollow .a16 { transform: translate(580dp, 190dp); opacity: 1; animation: 9s linear infinite hDroneFollowA16; }

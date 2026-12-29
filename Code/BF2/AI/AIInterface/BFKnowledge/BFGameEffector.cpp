@@ -30,6 +30,11 @@
 #include "../../../Scene/Object/ObjectTypes/Game/IPlayerControlObject.h"
 #include "IAIObject.h"
 #include "../../../Game/Objects/GameLogicComp/IArmorGLComp.h"   // [CHOSEN] AIX flipOutAtHealth
+#include "../../../Game/Objects/GameLogicComp/ArmorGLComp.h"    // [CHOSEN, not recovered] armor.aiTarget, as the four below
+#include "../../../Game/Objects/GameLogicComp/ArmorProjectile.h"
+#include "../../../Game/Objects/ObjectLayoutAccess.h"
+#include "../../../Game/Objects/Projectiles/GenericProjectile.h"
+#include "../../../Physics/IPhysicsNode.h"
 #include "BFTimer.h"
 #include <cmath>
 #include "../../../IO/Console/Console.h"                   // [CHOSEN] ai\Brain files
@@ -439,6 +444,46 @@ void BFGameEffector::echoesFor(IAIPlayer* player, std::vector<Echo>& out)
 }
 
 void BFGameEffector::hangingRopes(std::vector<world::HangingRope>& out) { world::hangingRopes(out); }
+void BFGameEffector::thingsNear(int playerId, float metres, std::vector<ThingToShoot>& out)
+{
+    out.clear();
+    world::IPlayer* const player = world::playerManager->getPlayerFromId(playerId);
+    const world::IObject* const man = player ? player->getVehicle() : 0;
+    if (!man)
+        return;
+    const Vec3 from = man->getAbsolutePosition();
+    const std::set<world::IObject*>& all = world::projectile_armor::targets();
+    for (std::set<world::IObject*>::const_iterator it = all.begin(); it != all.end(); ++it)
+    {
+        world::IObject* const one = *it;
+        world::IArmorGLComp* const armor = one ? static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(one)) : 0;
+        void* const face = armor ? one->queryInterface(world::IID_IProjectileObject) : 0;
+        if (!face || one->getObjectInDestroyList() || !(armor->getMaxHitPoints() > 0.0f) || !(armor->getHitPoints() > 0.0f))
+            continue;
+        const Vec3& at = one->getAbsolutePosition();
+        const float x = at.x - from.x, y = at.y - from.y, z = at.z - from.z;
+        if (x * x + y * y + z * z > metres * metres
+            || !world::projectile_armor::wantedByBots(world::projectile_armor::registry().policy(static_cast<world::ArmorGLComp*>(armor)->getTemplateForSpawner()),
+                                                      world::radar::beaconCandidate(player, one, metres)))
+            continue;
+        world::IPhysicsNode* const node = static_cast<world::IPhysicsNode*>(world::object_detail::LayoutAccess::physicsNode(one));
+        const Vec3 speed = node ? node->getPositionalSpeed() : Vec3{0.0f, 0.0f, 0.0f};
+        if (node && world::projectile_armor::inFlight(one->getParent() != 0, node->getEnabled() && !node->getIsSleeping(),
+                                                      std::sqrt(speed.x * speed.x + speed.y * speed.y + speed.z * speed.z)))
+            continue;                       // not before it lies there
+        const int team = static_cast<world::GenericProjectile*>(static_cast<world::IProjectileObject*>(face))->getTeam();
+        if (team <= 0 || team == player->getTeam())
+            continue;
+        ThingToShoot thing;
+        thing.id = one->getObjectId();
+        thing.at = at;
+        thing.radius = one->getPhysicBoundingRadius();
+        thing.health = armor->getHitPoints();
+        thing.name = one->getTemplate() ? one->getTemplate()->getName() : std::string();
+        out.push_back(thing);
+    }
+}
+
 int BFGameEffector::squadOfSpawnGroup(int group)
 {
     ISpawnGroup* const one = group > 0 ? static_cast<SpawnManager*>(spawnManager)->getSpawnGroup(group) : 0;

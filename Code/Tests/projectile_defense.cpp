@@ -94,6 +94,19 @@ int main()
     assert(chooseThreat(two, 2, 1, post, muzzle, still, s, w, 0u, shot) == 1);
     assert(chooseThreat(two, 2, 1, post, muzzle, still, s, w, 20u, shot) == 0);
 
+    // A drone of theirs over the field: it comes at nobody, and a gun that takes drones shoots it down all the same; what falls on the post goes first.
+    Threat drone[2] = {t[1], two[1]};
+    drone[0].position = {200.0f, 150.0f, 0.0f}; drone[0].velocity = {0.0f, 0.0f, 20.0f}; drone[0].acceleration = {0.0f, 0.0f, 0.0f};
+    drone[0].id = 30; drone[0].craft = true;
+    Weapon flak = w; flak.targets = 5;
+    assert(chooseThreat(drone, 1, 1, post, muzzle, still, s, w, 0u, shot) == -1);       // a gun for bombs alone
+    assert(chooseThreat(drone, 1, 1, post, muzzle, still, s, flak, 0u, shot) == 0);
+    assert(shot.point.z > 0.0f);                                                        // ahead of it
+    assert(chooseThreat(drone, 2, 1, post, muzzle, still, s, flak, 0u, shot) == 1);
+    assert(chooseThreat(drone, 2, 1, post, muzzle, still, s, flak, 30u, shot) == 1);    // not even when it has the drone already
+    drone[0].team = 1;
+    assert(chooseThreat(drone, 1, 1, post, muzzle, still, s, flak, 0u, shot) == -1);
+
     // Too late (less than minTime before the danger) or beyond the engagement radius: ignored.
     Threat late[1] = {t[1]};
     late[0].position = {0.0f, 2.0f, 0.0f}; late[0].velocity = {0.0f, -50.0f, 0.0f};

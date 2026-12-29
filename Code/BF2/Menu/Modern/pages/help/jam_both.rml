@@ -1,0 +1,22 @@
+<div class="hScene hJamBoth">
+	<div class="hHalf left"><div class="hHalfGround"></div>
+	<div class="hAt under a1"><jam class="hJam" look="beam" hole="0" share="0.72" style="left: -94dp; top: -94dp; width: 188dp; height: 188dp; color: #b28cff;"></jam></div>
+	<div class="hFlag a2"><div class="hIcon hold"></div></div>
+	<div class="hAt hMan own a4"><div class="hNose a3"></div><div class="hBody"></div></div>
+	<div class="hAt hMan own a6"><div class="hNose a5"></div><div class="hBody"></div></div>
+	<div class="hAt hMan own a8"><div class="hNose a7"></div><div class="hBody"></div></div>
+	<div class="hAt hMan foe a10"><div class="hNose a9"></div><div class="hBody"></div></div>
+	<div class="hAt hMan foe a12"><div class="hNose a11"></div><div class="hBody"></div></div>
+	<div class="hAt hMan foe a14"><div class="hNose a13"></div><div class="hBody"></div></div>
+	<div class="hAt hMan own a16"><div class="hNose a15"></div><div class="hBody"></div></div>
+	<div class="hAt  a17"><div class="hThing own small"><div class="hIcon vehicle"></div></div></div>
+	<div class="hAt top a18"><div class="hPill violet">[[help.jamYours]]</div></div>
+	<div class="hHalfHead">[[help.yourMap]]</div></div><div class="hSplit"></div><div class="hHalf right"><div class="hHalfGround"></div>
+	<div class="hAt over a19"><jam class="hJam" look="lost" hole="1" share="-1" style="left: -94dp; top: -94dp; width: 188dp; height: 188dp; color: #ff5048;"></jam></div>
+	<div class="hAt top a20"><div class="hJamTold">[[jam.lost]]</div></div>
+	<div class="hAt hMan foe a22"><div class="hNose a21"></div><div class="hBody"></div></div>
+	<div class="hAt hMan foe a24"><div class="hNose a23"></div><div class="hBody"></div></div>
+	<div class="hAt hMan foe a26"><div class="hNose a25"></div><div class="hBody"></div></div>
+	<div class="hAt hMan own a28"><div class="hNose a27"></div><div class="hBody"></div></div>
+	<div class="hHalfHead">[[help.theirMap]]</div></div>
+</div>

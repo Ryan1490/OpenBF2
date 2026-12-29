@@ -516,6 +516,27 @@ void droneFlies(int team, const Vec3& at, float seconds)
     s_flights.push_back(one);
 }
 
+void scanFor(int team, int squad)
+{
+    world::IHeightmapCluster* const land = static_cast<world::IHeightmapCluster*>(world::heightmapCluster);
+    if (!serverSide() || !isTeam(team) || squad <= 0 || !land)
+        return;
+    const float stays = (std::max)(1.0f, gameLogic->getSatelliteScanVisibleTime());
+    world::radar::Mission mission;
+    mission.team = team;
+    mission.squad = squad;
+    mission.at = { 0.0f, landAt(0.0f, 0.0f), 0.0f };
+    mission.radius = 0.75f * static_cast<float>(land->getWorldSize());          // to its corners
+    mission.height = 1000.0f;
+    mission.until = WorldPref::getWorldTime() + stays + 0.5;
+    std::vector<std::pair<std::string, std::string> > lines;
+    lines.push_back(std::make_pair(std::string("radarShare"), std::string("squad")));
+    lines.push_back(std::make_pair(std::string("radarMode"), std::string("Pulse")));
+    lines.push_back(std::make_pair(std::string("radarSweepTime"), std::to_string(2.0f * stays + 5.0f)));         // one alone
+    lines.push_back(std::make_pair(std::string("radarContactTime"), std::to_string(stays)));
+    world::radar::beginMission(mission, lines);
+}
+
 void followFlights(double time)
 {
     const float seconds = time > s_moved && time - s_moved < 1.0 ? static_cast<float>(time - s_moved) : 0.0f;
@@ -782,7 +803,7 @@ void tellFlights(world::IPlayer& player, State& state)
         it.other = !own;
         it.id = own ? (one.zone.effect ? one.zone.id : kDroneZone - AssetDrone + one.asset) : one.zone.id;
         const float x = one.at.x, z = one.at.z, radius = one.radius;
-        it.left = (std::max)(0, static_cast<int>(std::ceil(one.until - time)));
+        it.left = own ? (std::max)(0, static_cast<int>(std::ceil(one.until - time))) : 0;      // how long it lasts is for those who have sent it
         it.effect = one.zone.effect ? jam::effectName(one.zone.effect) : "look";
         if (own)
         {
@@ -795,9 +816,13 @@ void tellFlights(world::IPlayer& player, State& state)
                 it.end = one.end == route::Loop ? "loop" : one.end == route::Back ? "back" : "once";
             }
         }
-        // In steps: a circle that creeps along is no news every time.
-        it.x = static_cast<int>(std::floor(x / 5.0f + 0.5f)) * 5;
-        it.z = static_cast<int>(std::floor(z / 5.0f + 0.5f)) * 5;
+        // In steps: a circle that creeps along is no news every time. Of its own its side is told where it goes as well, so that it does not come by leaps (ZoneMotion.h).
+        it.flies = own && (!one.way.empty() || one.squad > 0);
+        it.goesX = it.flies ? static_cast<int>(std::floor(one.drift.x * 2.0f + 0.5f)) * 5 : 0;
+        it.goesZ = it.flies ? static_cast<int>(std::floor(one.drift.z * 2.0f + 0.5f)) * 5 : 0;
+        const int step = it.flies ? 2 : 5;
+        it.x = static_cast<int>(std::floor(x / step + 0.5f)) * step;
+        it.z = static_cast<int>(std::floor(z / step + 0.5f)) * step;
         it.radius = static_cast<int>(radius + 0.5f);
         if (one.asset >= 0 && one.asset < static_cast<int>(book().all().size()))
             it.look = lookOf(book().all()[one.asset], !own);

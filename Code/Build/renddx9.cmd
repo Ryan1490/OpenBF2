@@ -193,6 +193,7 @@ set SOURCES=^
  "%BF2%\RendDX9\SceneDepth.cpp" ^
  "%BF2%\RendDX9\ContactShadows.cpp" ^
  "%BF2%\RendDX9\SmokeVolumes.cpp" ^
+ "%BF2%\RendDX9\TracerLights.cpp" ^
  "%BF2%\Game\Smoke\SmokeVolume.cpp" ^
  "%BF2%\RendDX9\SunRays.cpp" ^
  "%BF2%\RendDX9\HudImage.cpp" ^
@@ -311,6 +312,7 @@ set SOURCES2B=^
  "%BF2%\Geom\ParticleSystem\GroundColour.cpp" ^
  "%BF2%\Geom\Lamps\Lamps.cpp" ^
  "%BF2%\Geom\Lamps\LevelTree.cpp" ^
+ "%BF2%\Geom\Lamps\Movers.cpp" ^
  "%BF2%\Geom\Lamps\Probes.cpp" ^
  "%BF2%\Geom\Lamps\FaceTree.cpp" ^
  "%BF2%\Geom\HemiMapManager\HemiMapManager.cpp" ^

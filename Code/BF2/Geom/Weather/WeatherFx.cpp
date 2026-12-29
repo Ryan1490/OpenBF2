@@ -62,7 +62,7 @@ std::vector<Bolt> g_bolts;
 
 struct Soaked : Soaking
 {
-    bool   roof;
+    bool   roof, bare;                  // bare: it has no roof of its own over the eyes of who looks out of it
     double ray, seen;                   // seconds of g_time
 };
 
@@ -364,8 +364,11 @@ float flicker(double age, unsigned number)
     return std::min(1.0f, std::max(first, std::max(second, third)));
 }
 
+Vec3 g_eye = { 0.0f, 0.0f, 0.0f };      // of the last picture
+
 void findBolts(const Vec3& eye)
 {
+    g_eye = eye;
     g_bolts.clear();
     g_look.flash = 0.0f;
     if (g_shared->area <= 0.0f)
@@ -409,6 +412,37 @@ public:
     virtual bool predicateSurface(int) { return true; }
     const void* root;
 };
+
+const unsigned int kSoldierId = 50391;       // world::IID_ISoldier: Core/Ids.h has symbols that XpLightManager.cpp has too
+
+// The vehicle itself, without who sits in it.
+class OwnRoot : public world::ObjectPredicator
+{
+public:
+    virtual bool predicate(world::IObject* object) { return staticMeshRootParent(object) == root && !object->queryInterface(kSoldierId); }
+    virtual unsigned int getFlags() const { return 0; }
+    virtual bool performCulling(world::IObject*) { return true; }
+    virtual bool predicateSurface(int) { return true; }
+    const void* root;
+};
+
+// Whoever sits in something without a roof sits in the weather. Of five lines upwards from around his eyes most pass by the vehicle itself; a cage of pipes is no roof.
+bool openAbove(world::IObject* root)
+{
+    static OwnRoot own;
+    own.root = root;
+    static const float kAround[5][2] = { { 0.0f, 0.0f }, { 0.35f, 0.0f }, { -0.35f, 0.0f }, { 0.0f, 0.35f }, { 0.0f, -0.35f } };
+    int closed = 0;
+    for (int i = 0; i < 5; ++i)
+    {
+        const Vec3 from = { g_eye.x + kAround[i][0], g_eye.y + 0.1f, g_eye.z + kAround[i][1] };
+        world::IObject* object = 0;
+        Vec3 point = {}, normal = {};
+        int part = 0;
+        closed += traceMeshLine(sunHeightLine(from, 4.0f), &own, false, false, object, point, normal, part) ? 1 : 0;
+    }
+    return closed < 3;
+}
 
 bool roofOver(world::IObject* root, const Vec3& position)
 {
@@ -637,6 +671,7 @@ void soak(world::IObject* root, const Vec3& position, bool firstPerson, bool ins
     {
         ++g_state.rays;
         one.roof = roofOver(root, position);
+        one.bare = inside && openAbove(root);
         one.ray = g_state.time;
     }
     const float open = one.roof ? 0.0f : 1.0f;
@@ -654,10 +689,10 @@ void soak(world::IObject* root, const Vec3& position, bool firstPerson, bool ins
         one.seen = g_state.time;
         soakFor(one, open, g_look.levels.rain, g_look.levels.snow, passed);
     }
-    if (inside || !settings().surfaces)
+    if ((inside && !one.bare) || !settings().surfaces)
         return;
     out[0] = one.wet;
-    out[1] = firstPerson ? std::min(one.cover, kHeldSnow) : one.cover;
+    out[1] = firstPerson && !inside ? std::min(one.cover, kHeldSnow) : one.cover;
     out[2] = one.open * std::min(1.0f, g_look.levels.rain * 2.0f);
 }
 

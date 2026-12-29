@@ -3,6 +3,7 @@
 
 #include "FireLamps.h"
 #include "LevelFaces.h"
+#include "MoverShapes.h"
 #include "ShotLamps.h"
 #include "../Functions/FunctionEngine.h"
 #include "../../Core/EventManager.h"
@@ -25,6 +26,7 @@ public:
             if (id == 13)                               // CEUnloadLevel
             {
                 levelfaces::forget();
+                movershapes::forget();
                 shotsGone();
                 firesGone();
             }
@@ -50,6 +52,10 @@ public:
             shots(*static_cast<LampShotsAsk*>(data));
             fires(*static_cast<LampShotsAsk*>(data));
         }
+        else if (id == kLampMoversEvent && data && static_cast<LampMoversAsk*>(data)->size == sizeof(Mover))
+            movershapes::answer(*static_cast<LampMoversAsk*>(data));
+        else if (id == kMoverShapeEvent && data && static_cast<MoverShapeAsk*>(data)->size == sizeof(MoverShapeAsk))
+            movershapes::answer(*static_cast<MoverShapeAsk*>(data));
 #endif
     }
 } s_answers;

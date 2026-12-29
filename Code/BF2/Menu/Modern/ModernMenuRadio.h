@@ -30,6 +30,12 @@ void asked(const std::string& what, const Vec3& at);           // he has just do
 void stands(const std::string& what, bool there, bool used);    // the request of the game for it: on the map, or gone; used: the commander has used one since
 std::map<std::string, orders::AskTold> asks();                  // all that there is to say of them
 void overheard(world::IPlayer& player, const std::string& text);        // by radio, somebody of his side
+// Somebody of his side has told of an enemy, as the event has it: numbers of the network, 0: nobody that this client knows; type: as the rose of the game counts them.
+void spotted(int spotter, int target, int type, const Vec2& at);
+struct Spot { int number; double x, z, at; };                   // at: seconds, as since()
+const std::vector<Spot>& spots();                               // of the last seconds
+double since(double at);
+double timeLeft();                                              // seconds until this round is over; 0: it has no end
 
 modernmenu::FieldRadio shown();
 std::vector<modernmenu::FieldMessage> log();    // what he has been told in this match, the last one at the end

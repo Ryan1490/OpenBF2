@@ -166,6 +166,7 @@ public:
         }
         else { at<unsigned int>(0x124)=0; at<unsigned char>(0x128)=0; at<unsigned char>(0x129)=0; }
     }
+    void goesWithShot() override { if (at<unsigned char>(0x14C)) at<float>(0xF0)=kWithShot; }                   // [CHOSEN, not recovered]
     void reserved04() override { at<unsigned char>(0x14C)=0; at<unsigned char>(0x224)=0; at<float>(0xE0)=0; }
     bool reserved05() const override { return at<unsigned char>(0x14C)!=0; }
     // PE 0x1017EAC0 (also used by the type-4 instance).

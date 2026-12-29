@@ -44,7 +44,7 @@ ObjectTemplate.fx.on hit e_dust_small 0.3 10
 | `fx.turbulence <m/s2> [metres]` | 0 | Eddies, how hard they pull and how large they are |
 | `fx.vortex <turns a second> [metres]` | 0 | They go round the upright axis of the source, slower outside of that radius |
 | `fx.hugGround <0 to 1>` | 0 | They stay low and run along the ground, up and down with it |
-| `fx.walls <metres>` | 0 | Walls and ceilings stop them, up to 14 m from their source, move away from one that they grow into, and are no larger than the room they are in: the smoke of a shell that bursts in a house fills the house and comes out of its windows. Not those of `fx.decor` on the graphics card. The room is worked out beside the game in some hundredths of a second and kept for the next effect there; in the open it costs nothing |
+| `fx.walls <metres>` | 0 | Walls and ceilings stop them, up to 14 m from their source, move away from one that they grow into, and are no larger than the room they are in: the smoke of a shell that bursts in a house fills the house and comes out of its windows. A part of the effect that would lie beyond a ceiling or a wall, seen from where it bursts, begins on this side of it, and so does its light. Clods and sparks bounce off them, also those of `fx.decor` on the graphics card, and so does what a `ParticleSystemEmitter` throws about when the effect that it carries has this line. The room is worked out beside the game in some hundredths of a second and kept for the next effect there; in the open it costs nothing |
 
 **How they look**
 
@@ -96,6 +96,30 @@ All of these are the same in every renderer.
 | `tracer.ricochet <chance> <effect> [degrees]` | | A tracer that strikes flatter than that (20) begins this effect there with that chance; its y axis is the way that it glances off |
 
 `tracerTemplate`, `tracerInterval`, `tracerScaler` and the others of 2005 count as before. None of this changes where a round flies or what it does.
+
+### Tracers that shine
+
+With `tracer.color` a tracer is a line of light and no longer a mesh: white where it burns however thin it looks, in its own colour around that and towards its tail, with a halo. It looks right from every side: whoever fires sees it leave his
+muzzle and go out to his target, whoever stands before it sees a bright point come nearer. It flies all the way to where it strikes, even when that is nearer than one step of the simulation, and
+may glance off. With Direct3D 12 and `openbf2.lamps.many 1` it lights the ground and the walls that it flies past ([lamps](lamps.md)).
+
+The lines stand on the tracer itself, once for all rounds that name it (`tracerTemplate p_tracer_y`: `ObjectTemplate.activeSafe Particle p_tracer_y`), or on one `GenericProjectile`, whose own lines
+come first. `tracer.visibleFrom` and `tracer.burn` may stand on either.
+
+| Line | Default | Meaning |
+|---|---|---|
+| `tracer.color <red/green/blue> [bright]` | | Turns it into light, in this colour |
+| `tracer.width <centimetres>` | 7 | How thick what burns is, for a round with `tracerSizeModifier 1`. That line of 2005 goes on saying which round is a thin one: 0.2 makes it a third as thick, 2 half as thick again, and its glow and how far it lights go along. Whoever fires sees a hair before a rifle and a beam before the gun of a tank. Far away it is never thinner than a point of the picture |
+| `tracer.length <seconds>` | 0.02 | As long as the way that it flies in this time. One's own is longer for a moment, back to the muzzle |
+| `tracer.halo <times> [bright]` | 13 0.8 | Its halo: how many times as wide, how bright |
+| `tracer.glow <strength> [size]` | 1 1 | Its light spills over whatever is about it in the picture, as in an eye or a lens, as long as one sees where it comes from: how strongly, how far. It carries across a valley, and is stronger in the middle of the day. 0: not at all. That of all tracers is drawn in one small picture: sixty of them at once take 0.4 ms of an RTX 4070 Ti at 3440x1440. Direct3D 11 and 12 |
+| `tracer.light <metres> [bright]` | 0 1 | How far, and how brightly, it lights what it flies past: well seen at night, hardly by day; Direct3D 12 |
+| `tracer.smoke <seconds> [covers] [metres]` | 0 0.4 0.35 | A thread of smoke behind it from the muzzle on, for shells: it hangs there so long, gets as wide as this and thins out |
+| `tracer.flicker <0 to 1>` | 0.15 | How unsteady it burns |
+| `tracer.glance <chance> [degrees] [speed] [seconds]` | 0 20 0.4 0.9 | It glances off what it strikes flatter than that angle, with that chance and that part of its speed, falls, and goes out |
+
+A file with these lines has to come after the one that makes the tracer: `activeSafe` finds what is there already. `openbf2.effects.tracer <round or tracer> <x/y/z> <x/y/z> [metres a second] [seconds]`
+on the console flies one from a place to another, again after so many seconds, until `openbf2.effects.stop`.
 
 ## Of a weapon
 

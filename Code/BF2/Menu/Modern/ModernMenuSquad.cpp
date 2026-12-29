@@ -185,6 +185,12 @@ void SquadPage::bind(Rml::DataModelConstructor& model)
         m_game.squadTake();
         m_next = 0.0;
     });
+    model.BindEventCallback("squadStays", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
+        event.StopPropagation();
+        m_game.say("decline");
+        m_game.squadStays();
+        m_next = 0.0;
+    });
     model.BindEventCallback("squadNobody", [this](Rml::DataModelHandle, Rml::Event& event, const Rml::VariantList&) {
         event.StopPropagation();
         m_game.say("press");
@@ -227,7 +233,7 @@ void SquadPage::bind(Rml::DataModelConstructor& model)
         }
         m_game.squadAnswer(what == 1);
         m_next = 0.0;
-    });
+    }, [this] { fill(); });
     model.BindEventCallback("squadTo", [this, place](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
         const int at = place(told);
         if (at >= 0 && at < static_cast<int>(m_whom.size()))
@@ -235,7 +241,13 @@ void SquadPage::bind(Rml::DataModelConstructor& model)
     });
 
     model.BindEventCallback("squadChoose", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList& told) {
-        m_man = told.empty() ? -1 : told[0].Get<int>();
+        const int player = told.empty() ? -1 : told[0].Get<int>();
+        // Whom a leader presses in his list is the one whom he tells what comes next; once more, and it is for all of them again.
+        const bool his = m_now.leads && m_now.botsLead && player >= 0 && player != m_now.self.player, again = his && player == m_man && m_to.size() == 1 && m_to.count(player);
+        m_to.clear();
+        if (his && !again)
+            m_to.insert(player);
+        m_man = player;
         m_game.say("press");
         m_sure = false;
         fill();
@@ -327,6 +339,25 @@ void SquadPage::opened()
     m_framed = false;
     m_menu.close();
     m_card.presses([this](double x, double z, bool right) { return pressed(x, z, right); });
+    m_card.turns([this](float by, bool ctrl) { return wheel(by, ctrl); });
+}
+
+// What he has in his hand to ask for; null: nothing.
+const SquadMeans* SquadPage::inHand() const
+{
+    for (std::size_t i = 0; m_ask >= 0 && i < m_now.means.size(); ++i)
+        if (AskColumn::idOf(m_now.means[i], i) == m_ask)
+            return &m_now.means[i];
+    return nullptr;
+}
+
+bool SquadPage::wheel(float by, bool ctrl)
+{
+    const SquadMeans* const one = inHand();
+    if (ctrl || !one || !m_asking.wheel(*one, by))
+        return false;
+    fill();
+    return true;
 }
 
 void SquadPage::leaves()
@@ -335,11 +366,18 @@ void SquadPage::leaves()
     m_card.placing(false);
     m_card.presses(std::function<bool(double, double, bool)>());
     m_game.spawnLook(-1);
+    m_card.tagged(std::string(), std::string());
     m_card.people(std::vector<CardPerson>());
     m_card.air(std::vector<CardRing>());
     m_card.jammed(false);
     m_card.goesWith(std::string());
     m_card.rests();                         // it was framed for the flags
+}
+
+std::string SquadPage::held() const
+{
+    const SquadMeans* const asked = m_ask >= 0 ? inHand() : nullptr;
+    return m_order >= 0 && m_order < dice::hfe::orders::kDeeds ? dice::hfe::orders::nameOf(static_cast<dice::hfe::orders::Deed>(m_order)) : asked ? asked->kind : std::string();
 }
 
 bool SquadPage::back()
@@ -349,12 +387,6 @@ bool SquadPage::back()
     if (m_order >= 0 || m_ask >= 0)
     {
         m_order = m_ask = -1;
-        fill();
-        return true;
-    }
-    if (m_watches)
-    {
-        m_watches = false;
         fill();
         return true;
     }
@@ -398,11 +430,12 @@ void SquadPage::look()
 // Whoever looks through a man sees on the map where that is: it goes there, close by, and along with him, until he pulls it somewhere else.
 void SquadPage::focus()
 {
-    const int on = m_live ? m_man : -1;
-    if (on != m_focused)
+    const SquadMan* const one = m_live ? man() : nullptr;
+    const std::string mark = one ? markOf(*one) : std::string();        // another one when he gets in or out
+    if (mark != m_focused)
     {
-        m_focused = on;
-        m_card.goesWith(on < 0 ? std::string() : "p" + std::to_string(on));
+        m_focused = mark;
+        m_card.goesWith(mark);
     }
 }
 
@@ -457,7 +490,7 @@ void SquadPage::fillOrders()
     all.colour = "#6fe08b";
     who.push_back(all);
     for (const SquadMan& man : m_now.men)
-        if (man.bot)                                // a player goes by the order of his squad
+        if (man.bot || m_now.botsLead)              // a player goes by the order of his squad, where the server does not know one for him alone
         {
             MenuWho one;
             one.id = man.player;
@@ -499,6 +532,10 @@ void SquadPage::fillOrders()
     }
     put(m_arms, m_order >= 0 || m_ask >= 0, "squadArms");
     m_card.placing(m_arms);
+    bool cone = false;
+    const SquadMeans* const asked = m_arms ? inHand() : nullptr;
+    const double wide = asked && asked->placed ? m_asking.wide(*asked, cone) : 0.0;
+    m_card.aims(wide, false);                   // the commander turns a cone; here it is how far it goes
     const bool said = !m_said.empty() && m_at - m_sent < contents().number("command.saidSeconds") && m_at >= m_sent;
     put(m_orderHint, !may ? Rml::String(m_text("squad.orderAlive")) : m_arms ? Rml::String(m_text("command.press")) : said ? m_said : Rml::String(m_text("squad.orderHint")), "squadOrderHint");
     if (m_menu.isOpen())
@@ -576,6 +613,9 @@ bool SquadPage::pressed(int virtualKey)
 
 void SquadPage::send(int deed, int means, double x, double z)
 {
+    for (std::size_t i = 0; means >= 0 && i < m_now.means.size(); ++i)          // how he would like to have it goes before the request
+        if (AskColumn::idOf(m_now.means[i], i) == means)
+            m_game.squadSet(m_now.means[i].id.empty() ? m_now.means[i].kind : m_now.means[i].id, m_asking.set(m_now.means[i]));
     if (means >= kOwnMeans)
     {
         const std::size_t at = static_cast<std::size_t>(means - kOwnMeans);
@@ -704,7 +744,7 @@ void SquadPage::fill()
     fillOrders();
     m_asking.fill(m_now, m_spawn.commander, distance(m_now.fromCommander.metres), m_column && !m_hasMan, mayOrder() && !m_lists, m_ask);
     // The lead of a squad that a bot has: it is there to be taken, and he need not look for it.
-    const bool may = !m_now.squadless && !m_now.commands && !m_now.leads && m_now.idle && !m_lists;
+    const bool may = !m_now.squadless && !m_now.commands && !m_now.leads && m_now.idle && !m_lists && !m_now.stays;
     put(m_mayTake, may, "squadMayTake");
     put(m_takeTold, Rml::String(m_now.untilNamed > 0 ? withNumber(m_text("squad.takeIn"), m_now.untilNamed) : m_text("squad.take")), "squadTakeTold");
 }
@@ -764,6 +804,8 @@ void SquadPage::fillDeeds()
             deeds.push_back({ "name", m_now.untilNamed > 0 ? withNumber(m_text("squad.nameIn"), m_now.untilNamed) : m_text("squad.name"), m_now.untilNamed > 0, false, false });
         if (m_now.leads && !self)
             deeds.push_back({ "remove", m_text(m_sure ? "squad.sure" : "squad.remove"), false, false, true });
+        if (m_now.leads && !self && one->told)
+            deeds.push_back({ "free", m_text("squad.free"), false, true, false });
         if (one->leader && !self && m_now.idle)
             deeds.push_back({ "take", m_now.untilNamed > 0 ? withNumber(m_text("squad.takeIn"), m_now.untilNamed) : m_text("squad.take"), m_now.untilNamed > 0, true, false });
         if (one->leader && !self && !m_now.alive)
@@ -884,6 +926,16 @@ void SquadPage::fillDuties()
     };
     if (m_now.fromCommander.kind && !(m_column && !m_hasMan))       // else his column has it
         duty(m_now.fromCommander, "squad.fromCommander");
+    if (m_now.mine.kind)
+    {
+        ShownDuty shown;
+        shown.from = m_text("squad.forYou");
+        shown.name = joined(m_text("squad.mine." + m_now.mine.job), m_now.mine.place);
+        shown.told = distance(m_now.mine.metres);
+        shown.x = m_now.mine.x;
+        shown.z = m_now.mine.z;
+        duties.push_back(shown);
+    }
     duty(m_now.fromLeader, "squad.fromLeader");
     if (!m_now.fromLeader.kind && !m_now.fromCommander.kind)
         duty(m_now.mission, "squad.mission");
@@ -910,6 +962,18 @@ void SquadPage::fillMap()
         {
             if (one.state == static_cast<int>(State::Away))
                 continue;
+            const std::string mark = markOf(one);
+            if (mark[0] == 'v')                 // the vehicle is where he is: his number stands beside it, and no mark of his own lies over it
+            {
+                for (CardPerson& ride : people)
+                    if (ride.id == mark)
+                    {
+                        ride.word += (ride.word.empty() ? "" : " ") + (one.leader ? std::to_string(m_now.number) : std::to_string(numbers.at(one.player)));
+                        ride.colour = Card::colourOf(CardPerson::Own);
+                        ride.lit = ride.lit || one.player == m_man || m_to.count(one.player) != 0;
+                    }
+                continue;
+            }
             // The leader has the badge with the number of the squad, the others are arrows with the number that they have in the list. Who lies there is told apart.
             people.push_back({ one.x, one.z, one.state == 0 ? "+" : std::string(), one.state == 0 ? CardPerson::Hurt : CardPerson::Own });
             people.back().key = people.back().id = "p" + std::to_string(one.player);
@@ -975,12 +1039,44 @@ void SquadPage::fillMap()
             way.lit = true;
             ways.push_back(way);
         }
+    if (m_now.mine.kind && m_now.mine.job != "follow" && m_now.alive)
+    {
+        static const std::pair<const char*, const char*> kOfJob[] = { { "move", "go" }, { "take", "attack" }, { "hold", "defend" }, { "destroy", "destroy" }, { "repair", "repair" } };
+        std::string icon = "go";
+        for (const auto& job : kOfJob)
+            icon = m_now.mine.job == job.first ? job.second : icon;
+        CardPerson goal(m_now.mine.x, m_now.mine.z, m_text("squad.youShort"), CardPerson::Duty);
+        goal.key = "mine";
+        goal.icon = "images/order_" + icon + ".png";
+        goal.colour = "#ffffff";
+        goal.lit = true;
+        people.push_back(goal);
+        if (std::hypot(m_now.mine.x - m_now.x, m_now.mine.z - m_now.z) > 25.0)
+        {
+            CardWay way;
+            way.path = { { m_now.x, m_now.z }, { m_now.mine.x, m_now.mine.z } };
+            way.from = "self";
+            way.colour = goal.colour;
+            way.lit = true;
+            ways.push_back(way);
+        }
+    }
     m_card.side(m_now.side);
     if (m_spawn.jammed)
         ways.clear();
     m_card.jammed(m_spawn.jammed);
+    const SquadMan* const chosen = m_lists ? nullptr : man();
+    const bool told = chosen && chosen != &m_now.self && chosen->state != static_cast<int>(State::Away);
+    m_card.tagged(told ? markOf(*chosen) : std::string(), told ? chosen->name : std::string());
     m_card.people(people);
     m_card.air(air, ways);
+}
+
+std::string SquadPage::markOf(const SquadMan& man) const
+{
+    const std::string ride = "v" + std::to_string(man.ride);
+    const bool rides = man.ride && std::any_of(m_spawn.people.begin(), m_spawn.people.end(), [&ride](const CardPerson& one) { return one.kind == CardPerson::Ride && one.id == ride; });
+    return rides ? ride : "p" + std::to_string(man.player);
 }
 
 void SquadPage::deed(const std::string& id)
@@ -998,6 +1094,8 @@ void SquadPage::deed(const std::string& id)
         m_game.squadLead(one->player);
     else if (id == "take")
         m_game.squadTake();
+    else if (id == "free")
+        m_game.squadFree(one->player);
     else if (id == "remove" && sure)
         m_game.squadRemove(one->player);
     else if (id == "sheet")

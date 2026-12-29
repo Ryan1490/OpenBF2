@@ -523,6 +523,7 @@ camera.day | Jour
 camera.night | Nuit
 camera.false | Fausses couleurs
 command.page | Écran du commandant | Avec la touche du commandant.
+command.key.spot | Signaler un ennemi | Celui qui est sous le curseur : tout votre camp le voit sur sa carte.
 command.key.attack | Attaquer | Un ordre pour les escouades choisies. Le lieu se clique ensuite sur la carte.
 command.key.defend | Défendre | Un ordre pour les escouades choisies. Le lieu se clique ensuite sur la carte.
 command.key.go | Aller | Un ordre pour les escouades choisies. Le lieu se clique ensuite sur la carte.
@@ -603,13 +604,13 @@ command.whereOrSquad | lieu, ou escouade à suivre
 command.along | suit l'escouade #
 command.costAlong | en suivant une escouade : #
 command.foe | Brouillage ennemi
-jam.lost | SIGNAL PERDU
+jam.lost | BROUILLAGE ENNEMI
 jam.blind | Brouillage
 jam.shield | Protection
 jam.both | Brouillage et protection
 jam.decoys | Leurres
 jam.foe.shield | Missiles brouillés
-jam.told.map | SIGNAL PERDU
+jam.told.map | BROUILLAGE ENNEMI
 jam.told.lock | VERROUILLAGE BROUILLÉ
 command.charges | reste #
 command.cost | Recharge après ce tir : #
@@ -624,6 +625,9 @@ dial.kind | Type
 dial.mode | Recherche
 sum.shells | # obus
 sum.places | # places
+sum.count | × #
+command.fewer | Il n'en tombera que # : les autres sont encore sur le terrain.
+command.fewer1 | Il n'en tombera qu'un : les autres sont encore sur le terrain.
 dial.path | Parcours
 notch.still | fixe
 notch.once | aller
@@ -725,6 +729,7 @@ command.wayNone | Tout effacer
 command.wayGo | Envoyer
 command.goesWith | Suivre #
 command.spottedMan | Soldat signalé
+command.spottedNone | Aucun ennemi sous le curseur
 command.spottedRide | Véhicule signalé
 mark.whatever | Ce qui est là
 command.wayEnds | il s'arrête là : #
@@ -845,6 +850,20 @@ radio.wants.crate | Ravitaillement : #1 ?
 radio.wants.own | #1 : #2 ?
 radio.wants.now | #1 ?
 radio.chief | #1 · commandant
+radio.spot | #1 repéré
+radio.spotAt | #1 repéré : #2
+radio.spotted | Repéré
+clock.minutes | Fin de la manche dans #1 minutes
+clock.minute | Fin de la manche dans 1 minute
+clock.seconds | Fin de la manche dans #1 secondes
+radio.spot.tank | char
+radio.spot.apc | blindé
+radio.spot.jeep | jeep
+radio.spot.aa | antiaérien
+radio.spot.heli | hélicoptère
+radio.spot.jet | avion
+radio.spot.boat | bateau
+radio.spot.man | soldat
 radio.commander | Commandant
 radio.you | Vous
 radio.asks.artillery | Artillerie demandée
@@ -1634,6 +1653,10 @@ chief.soldiers | Soldats | Ceux de votre camp. Ceux d'une escouade choisie se vo
 chief.soldiers=0 | Jamais
 chief.soldiers=2 | De près
 chief.soldiers=1 | Toujours
+chief.guns | Armes fixes | Mitrailleuses, missiles et mortiers que personne ne tient.
+chief.guns=0 | Jamais
+chief.guns=2 | De près
+chief.guns=1 | Toujours
 chief.rides | Véhicules occupés | Ceux de votre camp, avec quelqu'un dedans.
 chief.rides=0 | Jamais
 chief.rides=2 | De près
@@ -1663,6 +1686,8 @@ card.atPlaces | DE PRÈS, AUTOUR DES DRAPEAUX
 card.seeks | CHERCHER SUR LA CARTE
 card.ground | FOND DE CARTE
 group.card | FICHE DE LA CARTE
+card.vehicles.live | Véhicules vides
+card.assets.live | Postes et ouvrages
 card.vehicles | Véhicules | Où sont les blindés, les avions et les hélicoptères.
 card.map | Carte
 card.to | à
@@ -2178,7 +2203,17 @@ squad.fromLeader | ORDRE DE L'ESCOUADE
 squad.mission | OBJECTIF DE L'ESCOUADE
 squad.gaveUp | Renonce
 squad.yours | À vos ordres
-squad.botLeads | Un bot mène cette escouade.
+squad.botLeads | Un bot mène cette escouade. La diriger ?
+squad.stays | Rester membre
+squad.free | Retirer son ordre
+squad.forYou | POUR VOUS SEUL
+squad.youShort | Vous
+squad.mine.move | Aller
+squad.mine.take | Attaquer
+squad.mine.hold | Tenir
+squad.mine.destroy | Détruire
+squad.mine.repair | Réparer
+squad.mine.follow | Suivre
 squad.accepted | accepté
 menu.square | Carré #
 menu.whom | Choisissez l'escouade à qui donner l'ordre.
@@ -2351,3 +2386,134 @@ shaders.failed | La préparation des shaders s'est arrêtée avant la fin.
 shaders.atMenu | Au menu principal seulement, pas pendant une partie.
 shaders.title | Préparation des shaders
 shaders.play | Une partie peut être lancée pendant ce temps.
+
+# ---- the help over the pages of the squad and of the commander: docs/pages.md
+help.title | Aide
+help.orders | Ordres à l'escouade
+help.commands | Ordres aux escouades
+help.means | Moyens du commandant
+help.asks | À demander au commandant
+help.give | Comment le donner
+help.ends | Quand il prend fin
+help.note | Bon à savoir
+help.seen | Qui le voit
+help.against | Comment s'en protéger
+help.sets | Réglages
+help.reload | Recharge
+help.wheel | molette : le rayon
+help.yourMap | VOTRE CARTE
+help.theirMap | CARTE DE L'ENNEMI
+help.jamYours | vous voyez tout
+help.nobody | il n'y a personne
+help.ghosts | des soldats qui n'existent pas
+help.lockJammed | VERROUILLAGE BROUILLÉ
+help.facet.sweep | Faisceau
+help.facet.cone | Cône
+help.facet.pulse | Impulsions
+help.facet.steady | En continu
+help.facet.path | Parcours
+help.facet.follow | Avec une escouade
+help.facet.blind | Aveugler
+help.facet.shield | Protéger
+help.facet.both | Les deux
+help.facet.decoys | Tromper
+help.order.attack | Vos bots vont prendre le drapeau visé : ils s'y rendent, se battent et restent dans son cercle jusqu'à la capture.
+help.order.attack.give | Choisissez l'ordre, puis cliquez le drapeau. Loin d'un drapeau, ils vont à l'endroit et s'y battent.
+help.order.attack.ends | Le drapeau est à vous, ou vous donnez un autre ordre.
+help.order.attack.note | Un seul homme ? Choisissez-le d'abord dans « Ordre à ».
+help.order.cover | Vos bots gardent un drapeau déjà à vous : ils se répartissent autour et tirent sur ce qui approche.
+help.order.cover.give | Choisissez l'ordre, puis cliquez un de vos drapeaux. Ailleurs, ils gardent l'endroit cliqué.
+help.order.cover.ends | Plus d'ennemi depuis un moment, drapeau perdu, ou un autre ordre.
+help.order.cover.note | Un seul homme ? Choisissez-le d'abord dans « Ordre à ».
+help.order.go | Vos bots rejoignent l'endroit précis et le tiennent dans un rayon d'une douzaine de mètres.
+help.order.go.give | Choisissez l'ordre, puis cliquez n'importe où sur la carte.
+help.order.go.ends | Ils y sont et tout est calme, ou vous donnez un autre ordre.
+help.order.go.note | Aucun drapeau n'est visé : ils ne chercheront pas à en prendre un.
+help.order.mount | Vos bots montent dans votre véhicule tant qu'il y a des places. Les autres vous suivent à pied.
+help.order.mount.give | Rien à cliquer sur la carte : l'ordre part aussitôt. Soyez déjà à bord.
+help.order.mount.ends | Vous donnez un autre ordre.
+help.order.mount.note | Sans véhicule, ils restent simplement tout près de vous.
+help.order.hold | Vos bots s'arrêtent là où ils sont et défendent leur place. Vous pouvez partir sans eux.
+help.order.hold.give | Rien à cliquer sur la carte : l'ordre part aussitôt.
+help.order.hold.ends | Seulement quand vous donnez un autre ordre.
+help.order.hold.note | Ils gardent une dizaine de mètres pour se mettre à couvert.
+help.order.regroup | Vos bots laissent ce qu'ils font et reviennent autour de vous.
+help.order.regroup.give | Rien à cliquer sur la carte : l'ordre part aussitôt.
+help.order.regroup.ends | Ils sont revenus, ou une minute a passé.
+help.order.regroup.note | Pour les garder avec vous ensuite, donnez « Suivez-moi ».
+help.order.follow | Vos bots vous accompagnent à quelques mètres et se battent en chemin.
+help.order.follow.give | Rien à cliquer sur la carte : l'ordre part aussitôt.
+help.order.follow.ends | Vous donnez un autre ordre.
+help.order.follow.note | Ils ne prennent pas un drapeau si vous n'y allez pas.
+help.order.destroy | Vos bots vont détruire l'installation ennemie visée : antenne, canon ou station de drone.
+help.order.destroy.give | Choisissez l'ordre, puis cliquez l'installation. S'il n'y en a pas tout près, l'ordre vaut « Attaquer ».
+help.order.destroy.ends | L'installation est détruite, ou vous donnez un autre ordre.
+help.order.destroy.note | Il faut un homme avec des explosifs. Sans lui, ils renoncent au bout d'un moment.
+help.command.attack | L'escouade va prendre le drapeau visé et reste dans son cercle jusqu'à la capture.
+help.command.attack.give | Choisissez une ou plusieurs escouades, l'ordre, puis l'endroit. Ou tirez une flèche depuis la marque de l'escouade.
+help.command.attack.ends | Le drapeau est pris, ou vous donnez un autre ordre.
+help.command.attack.note | Un chef humain accepte ou refuse. Une escouade menée par un bot part aussitôt.
+help.command.defend | L'escouade garde un drapeau à vous, ou l'endroit cliqué, et tire sur ce qui approche.
+help.command.defend.give | Choisissez l'escouade, l'ordre, puis le drapeau.
+help.command.defend.ends | Plus d'ennemi depuis un moment, drapeau perdu, ou un autre ordre.
+help.command.defend.note | Un chef humain accepte ou refuse. Une escouade menée par un bot part aussitôt.
+help.command.go | L'escouade rejoint l'endroit précis et le tient.
+help.command.go.give | Choisissez l'escouade, l'ordre, puis cliquez n'importe où.
+help.command.go.ends | Elle y est et tout est calme, ou vous donnez un autre ordre.
+help.command.go.note | Avec Maj, l'ordre attend que le précédent soit fini.
+help.command.destroy | L'escouade va détruire l'installation ennemie visée : antenne, canon ou station de drone.
+help.command.destroy.give | Choisissez l'escouade, l'ordre, puis cliquez l'installation ennemie.
+help.command.destroy.ends | L'installation est détruite, ou vous donnez un autre ordre.
+help.command.destroy.note | Il faut un homme avec des explosifs. Sans lui, l'escouade renonce au bout d'un moment.
+help.command.repair | L'escouade va réparer une de vos installations : antenne, canons ou station de drone.
+help.command.repair.give | Choisissez l'escouade, l'ordre, puis cliquez votre installation.
+help.command.repair.ends | L'installation est réparée, ou vous donnez un autre ordre.
+help.command.repair.note | Il faut un homme avec une clé, le génie en général. Un moyen abîmé recharge plus lentement.
+help.command.regroup | Les hommes de l'escouade se rassemblent autour de leur chef.
+help.command.regroup.give | Choisissez l'escouade, puis l'ordre : rien à cliquer sur la carte.
+help.command.regroup.ends | Elle est réunie et tout est calme, ou vous donnez un autre ordre.
+help.command.hold | L'escouade s'arrête où elle est et défend sa place.
+help.command.hold.give | Choisissez l'escouade, puis l'ordre : rien à cliquer sur la carte.
+help.command.hold.ends | Tout est calme depuis un moment, ou vous donnez un autre ordre.
+help.asset.artillery | Les canons pilonnent le cercle visé. Rien de ce qui est à découvert n'y est en sécurité : gardez vos hommes à l'écart.
+help.asset.artillery.seen | Votre camp voit le cercle et les impacts. L'ennemi n'a que ses oreilles.
+help.asset.artillery.against | Quitter la zone au premier obus, ou s'abriter. Détruire les canons coupe l'artillerie.
+help.asset.strike | Une frappe s'abat sur l'endroit visé. Rien de ce qui est à découvert n'y est en sécurité : gardez vos hommes à l'écart.
+help.asset.strike.seen | Votre camp voit le cercle et les impacts. L'ennemi n'a que ses oreilles.
+help.asset.strike.against | Quitter la zone aussitôt, ou s'abriter. Détruire l'installation dont elle dépend, s'il y en a une.
+help.asset.drop | Le matériel tombe en parachute à l'endroit visé, prêt à servir.
+help.asset.drop.seen | Tout le monde peut le voir descendre.
+help.asset.drop.note | Il arrive sans personne : le premier sur place s'en sert, même un ennemi.
+help.asset.scan | Une ligne balaie toute la carte : chaque ennemi apparaît sur la carte de votre camp quand elle passe sur lui.
+help.asset.scan.seen | Tout votre camp. L'ennemi n'est pas prévenu.
+help.asset.scan.against | Détruire l'antenne, ou se tenir dans le cercle d'un brouilleur.
+help.asset.drone | Un drone surveille un cercle et montre à votre camp les ennemis qu'il y trouve.
+help.asset.drone.sweep | Le faisceau tourne : chaque ennemi est montré quand il passe sur lui.
+help.asset.drone.cone | Il regarde devant lui, deux fois plus loin. Un second clic lui donne sa direction.
+help.asset.drone.pulse | Une onde part du centre et montre chaque ennemi quand elle l'atteint.
+help.asset.drone.steady | Tous les ennemis du cercle sont montrés en permanence. Plus long à recharger.
+help.asset.drone.path | Placez des points sur la carte : il vole de l'un à l'autre, puis s'arrête, revient ou recommence.
+help.asset.drone.follow | Cliquez une escouade : le drone l'accompagne et lui montre ce qui l'entoure.
+help.asset.drone.seen | Votre camp voit le cercle et les ennemis trouvés. L'ennemi peut voir l'appareil dans le ciel.
+help.asset.drone.against | Abattre l'appareil, détruire la station de drone, ou brouiller la zone.
+help.asset.crate | Une caisse tombe en parachute : elle soigne les soldats proches, refait leurs munitions et répare les véhicules.
+help.asset.crate.seen | Votre camp l'a sur sa carte. L'ennemi peut la voir tomber.
+help.asset.crate.against | La détruire : elle ne résiste pas aux explosifs.
+help.asset.vehicle | Un véhicule tombe en parachute à l'endroit visé, prêt à servir.
+help.asset.vehicle.seen | Tout le monde peut le voir descendre.
+help.asset.vehicle.note | Il arrive vide : le premier qui monte le prend, même un ennemi.
+help.asset.jam | Un drone brouilleur couvre un cercle et gêne l'ennemi, de la façon que vous choisissez.
+help.asset.jam.blind | Un trou dans toutes les cartes ennemies : ni soldats, ni drapeaux, ni repérages. Leurs caméras n'y montrent que de la neige.
+help.asset.jam.shield | Aucun missile ennemi ne trouve de cible dans le cercle, ni depuis le cercle.
+help.asset.jam.both | Les cartes ennemies sont aveugles et leurs missiles ne verrouillent plus rien. Plus long à recharger.
+help.asset.jam.decoys | Les cartes ennemies montrent des soldats qui se promènent dans le cercle, et qui n'existent pas.
+help.asset.jam.seen | Votre camp voit le cercle et le temps qui reste. L'ennemi n'en voit que l'effet.
+help.asset.jam.against | Sortir du cercle, abattre l'appareil, détruire la station de drone, ou s'approcher du centre.
+help.asset.jam.note | Les ordres, le tchat et ce qu'un joueur voit de ses yeux ne changent jamais.
+help.asset.land | Vos hommes peuvent arriver en parachute dans le cercle, tant qu'il est ouvert et qu'il reste des places.
+help.asset.land.seen | Ceux qui y ont droit le choisissent sur la page Déploiement.
+help.asset.land.against | Garder du monde sur place : avec un ennemi tout près, l'avion fait demi-tour.
+help.asset.land.note | Choisissez d'abord une escouade pour le lui réserver.
+help.asset.ship | Un avion tourne autour de l'endroit et tire là où vous cliquez dans son image.
+help.asset.ship.seen | Votre camp voit le cercle. L'ennemi peut voir l'appareil.
+help.asset.ship.against | S'abriter sous un toit, ou l'abattre.

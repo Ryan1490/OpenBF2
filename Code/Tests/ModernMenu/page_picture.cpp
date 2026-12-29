@@ -2,7 +2,7 @@
 // of settings and an invented game behind it, writes a picture and says what the page costs. Actions, separated by
 // commas: "corner", "confirm", "preset=High", "click=x:y", "hold=x:y" (a click of a quarter of a second, begun
 // as soon as the mouse is there), "move=x:y", "wheel=-3", "down", "right", "waits", "twenty". "film=12" writes the next twelve
-// frames, one every 25 ms, beside the picture: how one page gives way to the next. "words" says which words of the page
+// frames, one every 25 ms, beside the picture: how one page gives way to the next. "film=16:500": sixteen, half a second between two. "words" says which words of the page
 // cannot be read whole, then puts the mouse on everything that answers to it, one after the other, and says it again;
 // "press=Bots" is a click on the thing that says so. "crowd=64": with "alive", so many of his side on the map, and as many vehicles.
 #define WIN32_LEAN_AND_MEAN
@@ -1372,6 +1372,45 @@ public:
             one.kind = kind;
             one.seconds = seconds;
             one.whole = whole;
+            one.asset.number = static_cast<int>(now.means.size());
+            one.asset.name = kind;
+            one.asset.wait = whole;
+            const auto goes = [&one](const char* what, double least, double most, double step, double own) {
+                modernmenu::CommandDial dial;
+                dial.name = what;
+                dial.least = least;
+                dial.most = most;
+                dial.step = step;
+                dial.own = own;
+                dial.start = -1;
+                one.asset.dials.push_back(dial);
+            };
+            const auto count = [&one](int most) {
+                modernmenu::CommandDial dial;
+                dial.name = "count";
+                for (int i = 1; i <= most; ++i)
+                {
+                    dial.notches.push_back(std::to_string(i));
+                    dial.times.push_back(i);
+                }
+                one.asset.dials.push_back(dial);
+            };
+            const std::string is = kind;
+            if (is == "artillery")
+            {
+                goes("shells", 2.0, 24.0, 1.0, 8.0);
+                goes("radius", 20.0, 200.0, 5.0, 60.0);
+                goes("rhythm", 1.0, 12.0, 1.0, 5.0);
+                one.asset.radius = 60.0;
+            }
+            if (is == "drone")
+            {
+                goes("radius", 50.0, 300.0, 10.0, 100.0);
+                goes("duration", 10.0, 90.0, 5.0, 30.0);
+                one.asset.radius = 100.0;
+            }
+            if (is == "crate" || is == "vehicle")
+                count(is == "crate" ? 3 : 2);
             now.means.push_back(one);
             return now.means.back();
         };
@@ -1776,7 +1815,7 @@ public:
             {
                 modernmenu::SpawnPlace place;
                 place.group = group++;
-                place.name = flag.name;
+                place.name = place.what = flag.name;
                 place.flag = static_cast<int>(&flag - now.card->flags.data());
                 place.x = (flag.x - now.card->left - now.card->zoom / 2.0) * now.card->metres;
                 place.z = (now.card->top + now.card->zoom / 2.0 - flag.y) * now.card->metres;
@@ -1785,6 +1824,13 @@ public:
                 place.x += group % 2 ? 58.0 : -84.0;
                 place.z -= group % 2 ? 46.0 : 70.0;
                 now.places.push_back(place);
+                for (int i = 0; i < group % 4; ++i)                 // several around one flag are one entry of the list
+                {
+                    place.group = 40 + 4 * group + i;
+                    place.x += 25.0;
+                    place.open = true;
+                    now.places.push_back(place);
+                }
             }
         for (const modernmenu::CardFlag& flag : now.card->flags)          // some of it, as a server of this computer would tell
             for (const modernmenu::CardVehicle& vehicle : now.card->vehicles)
@@ -1805,12 +1851,21 @@ public:
             place.leader = spot.first > 0.0;
             place.vehicle = !place.leader;
             place.name = place.leader ? "Player 2" : "Z-8 (North Docks, 350 m)";
+            place.what = place.leader ? "" : "Z-8";
+            place.at = place.leader ? "" : "North Docks";
             place.x = spot.first;
             place.z = spot.second;
             for (const modernmenu::CardVehicle& vehicle : now.card->vehicles)
                 if (!place.leader && vehicle.kind == "helicopter")
                     place.icon = vehicle.icon;
             now.places.push_back(place);
+            for (int i = 0; i < 3 && place.vehicle; ++i)            // and others of the same kind elsewhere
+            {
+                place.group = 110 + i;
+                place.at = i ? "South Docks" : "Airfield";
+                place.x += 40.0;
+                now.places.push_back(place);
+            }
         }
         for (const modernmenu::CardFlag& flag : now.card->flags)            // one beside a flag, of which a client is not told what it is
             if (flag.name.find("South") != std::string::npos)
@@ -2622,12 +2677,19 @@ int main(int argc, char** argv)
         else if (action.compare(0, 5, "film=") == 0)
         {
             step = 0.025f;
+            const std::size_t colon = with.find(':');
+            const int apart = colon == std::string::npos ? 25 : std::atoi(with.c_str() + colon + 1);
             for (int i = 0; i < std::atoi(with.c_str()); ++i)
             {
                 draw(1);
                 const std::string name = std::string(argv[2]) + "." + std::to_string(i) + ".bmp";
                 writeBitmap(device, name.c_str(), width, height);
-                Sleep(25);
+                for (int left = apart; left > 0; left -= 25)        // the clock of a page goes on by a fraction of a second at most from one picture to the next
+                {
+                    Sleep(25);
+                    if (left > 25)
+                        draw(1);
+                }
             }
             step = 1.0f;
             continue;

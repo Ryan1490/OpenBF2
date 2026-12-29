@@ -52,6 +52,7 @@
 #include "Ra/ShaderPreparation.h"             // [CHOSEN, not recovered] docs/loading.md
 #include "../Geom/SunShadows.h"               // [CHOSEN, not recovered] docs/sun-shadows.md
 #include "../Geom/Lamps/Lamps.h"              // [CHOSEN, not recovered] docs/lamps.md
+#include "TracerLights.h"                    // [CHOSEN, not recovered] docs/effects.md
 #include "../Geom/ParticleSystem/ParticleSystemManager.h"
 #include "../Geom/Terrain.h"
 #include "../Geom/SkyDome.h"                 // the draw pass's RenderPathListener call
@@ -2669,6 +2670,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
         {
             geom::g_LightManager->update(time);
         }
+        tracerlights::ask();                                 // [CHOSEN, not recovered] docs/effects.md
         geom::lamps::frame(deltaTime);                       // [CHOSEN, not recovered] docs/lamps.md
         const geom::weatherfx::Frame weather(time);          // [CHOSEN, not recovered] the colours, until this picture is drawn
         if (sw(1695) && geom::g_ParticleSystemManager)
@@ -2973,6 +2975,7 @@ bool Renderer::renderFrame(double time, float deltaTime)
                 }
                 if (!isCameraUnderWater())
                     renderQueueFlush(0x2C, 1);               // RSMTAdditive
+                tracerlights::draw();                        // [CHOSEN, not recovered] docs/effects.md
             }
             if (sw(1695) && geom::g_ParticleSystemManager)
             {

@@ -163,6 +163,9 @@ Fumée, feu, étincelles et poussière acceptent de nouvelles lignes, sur les m�
 **En DirectX 12**, la carte graphique en fait plus, et les autres rendus ignorent ces lignes : `fx.decor 1` et `fx.count 20` font des mottes et des étincelles par milliers, `fx.solid` et `fx.rest` disent comment elles sont ; `fx.lit`, `fx.reliefMap`, `fx.motionMap` et `fx.softEdge` donnent à la fumée de la lumière et de l'ombre, du mouvement et des bords doux. Ce qui cache quelqu'un le cache pareil dans tous les rendus : `fx.decor` n'est pas pour une fumée qui couvre.
 
 - **Un traceur** peut emporter n'importe quel effet : `ObjectTemplate.tracer.effect e_mon_traceur` sur le projectile. `tracer.visibleFrom 30` ne le montre qu'à 30 m du canon, `tracer.burn 2.5` l'éteint après 2,5 s, `tracer.ricochet 0.3 e_ricochet` le fait rebondir trois fois sur dix quand il touche à plat.
+- **Un traceur lumineux** : `ObjectTemplate.activeSafe Particle p_tracer_y`, puis `ObjectTemplate.tracer.color 1/0.62/0.22` : toutes les balles qui portent ce traceur deviennent un trait de lumière, du canon
+  jusqu'à l'impact, et le tireur voit les siennes. `tracer.width 6` en centimètres, `tracer.halo 13 0.8`, `tracer.glow 1 1` (sa lumière déborde dans l'image ; force, taille), `tracer.smoke 1.8 0.5 0.6` (filet de fumée d'un obus), `tracer.light 4` éclaire le sol au passage (Direct3D 12),
+  `tracer.glance 0.35 22 0.45 1` le fait ricocher. Pour essayer sans arme : `openbf2.effects.tracer p_tracer_y <x/y/z> <x/y/z> 800 0.3`.
 - **Un canon chaud fume** : `openbf2.effects.barrel e_ma_fumee 25 8` dans `openbf2.con`, après 25 tirs de suite et jusqu'à 8 secondes de repos, pour toutes les armes. Pour une seule : `ObjectTemplate.fx.play hot e_ma_fumee` sur elle.
 - **Un effet à la place d'un autre, partout** : `openbf2.effects.replace e_ancien e_nouveau` dans `openbf2.con`. Aucune arme ni aucun véhicule à modifier, et le son de l'ancien reste. Avec `meshes` à la fin, ses débris restent aussi.
 - **Pour en faire un** : dans une partie sur votre ordinateur, à la console, `openbf2.effects.load "D:/mes effets/obus.con"`, puis `openbf2.effects.play e_mon_obus 25 0 8` le joue à 25 mètres devant vous toutes les 8 secondes. Enregistrez le fichier : le suivant est comme il le dit. `openbf2.effects.speed 0.1` est un ralenti.
@@ -237,6 +240,9 @@ Nos pages remplacent les menus du mod si `openbf2.con` le dit. Tout se change da
 | Un texte | `setText clé "texte" french` |
 | Ce qui est listé, et dans quel ordre | `setList`, `addToList`, `removeFromList` |
 | Une durée, un nombre, une icône, une touche | `setValue nom valeur` |
+
+**L'aide.** Le bouton `?` des pages Escouade et Commandement explique chaque ordre et chaque moyen, avec un dessin animé et les réglages de votre serveur. Pour vos propres moyens, elle reprend leur nom, leur image et leur `.hint` ;
+le reste se change comme tout texte : `help.asset.strike`, `help.asset.drop`, `help.order.attack`… Un dessin à vous : `Menu/Pages/help/<nom>.rml` et `.rcss`. Sans ce bouton : `pageBuilder.showBlock help 0`.
 
 **Les noms de votre mod.** La carte range les véhicules d'après `vehicleHud.vehicleType` de leur `.tweak`, sinon d'après leur nom : `pageBuilder.addToList vehicles.named buggy=jeep`. Une armée à vous compte pour les médailles d'origine comme l'une des leurs : `pageBuilder.setValue career.army.ru mec`.
 

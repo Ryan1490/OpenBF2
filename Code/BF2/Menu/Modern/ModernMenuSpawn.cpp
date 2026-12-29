@@ -30,7 +30,7 @@ bool operator==(const ShownFits& a, const ShownFits& b)
 }
 bool operator==(const ShownWhere& a, const ShownWhere& b)
 {
-    return a.name == b.name && a.icon == b.icon && a.chosen == b.chosen && a.open == b.open && a.lands == b.lands && a.place == b.place;
+    return a.name == b.name && a.icon == b.icon && a.more == b.more && a.chosen == b.chosen && a.open == b.open && a.lands == b.lands && a.place == b.place;
 }
 bool operator==(const ShownWheres& a, const ShownWheres& b)
 {
@@ -137,6 +137,7 @@ void Spawn::bind(Rml::DataModelConstructor& model)
     if (auto one = model.RegisterStruct<ShownWhere>())
     {
         one.RegisterMember("name", &ShownWhere::name);
+        one.RegisterMember("more", &ShownWhere::more);
         one.RegisterMember("chosen", &ShownWhere::chosen);
         one.RegisterMember("open", &ShownWhere::open);
         one.RegisterMember("lands", &ShownWhere::lands);
@@ -483,10 +484,7 @@ bool Spawn::back()
         put(m_talks, false, "spawnTalks");
         return true;
     }
-    if (m_open < 0)
-        return false;
-    open(-1);
-    return true;
+    return false;                               // the choice of a weapon stays open below the pause
 }
 
 void Spawn::go(bool byKey)
@@ -588,7 +586,7 @@ void Spawn::refresh(bool here)
                 ring.z = place.z;
                 ring.metres = std::max(place.wide + 6.0, m_card.metresOf(24.0));
                 ring.tone = ring.key = "here";
-                if (!place.vehicle)
+                if (!place.vehicle && !place.leader && place.room <= 0)         // nor is a leader ground: his mark shines as well
                     air.push_back(ring);
             }
         m_card.air(air);
@@ -671,16 +669,48 @@ void Spawn::refresh(bool here)
                 text.replace(text.find(part.first), 2, part.second);
         return text;
     };
+    // The places of one flag, and the vehicles of one kind, are one entry: a press takes the first of them, and the next press the next one. So all of it is there without scrolling.
+    std::vector<std::vector<std::size_t>> alike;
     for (std::size_t i = 0; i < now.places.size(); ++i)
     {
         const SpawnPlace& place = now.places[i];
+        const auto same = [&](const std::vector<std::size_t>& all) {
+            const SpawnPlace& other = now.places[all[0]];
+            return !place.what.empty() && place.what == other.what && place.vehicle == other.vehicle && !place.leader && !other.leader && place.room <= 0 && other.room <= 0;
+        };
+        const auto found = std::find_if(alike.begin(), alike.end(), same);
+        if (found == alike.end())
+            alike.push_back(std::vector<std::size_t>(1, i));
+        else
+            found->push_back(i);
+    }
+    for (const std::vector<std::size_t>& all : alike)
+    {
+        const SpawnPlace& place = now.places[all[0]];
+        const int count = static_cast<int>(all.size());
+        int chosen = -1, next = -1, open = 0;
+        for (int k = 0; k < count; ++k)
+        {
+            chosen = now.places[all[k]].group == now.place ? k : chosen;
+            open += now.places[all[k]].open ? 1 : 0;
+        }
+        for (int k = 1; k <= count && next < 0; ++k)            // after the chosen one, and round again
+        {
+            const int one = ((chosen < 0 ? -1 : chosen) + k) % count;
+            next = now.places[all[one]].open ? one : next;
+        }
         ShownWhere one;
-        one.name = place.room > 0 ? landing(place) : place.vehicle && place.icon.empty() ? vehicleAt(place.name) : place.name;
+        const SpawnPlace& taken = now.places[all[chosen < 0 ? 0 : chosen]];
+        const bool named = !place.what.empty() && place.room <= 0 && !place.leader;
+        one.name = place.room > 0 ? landing(place) : named ? place.what : place.vehicle && place.icon.empty() ? vehicleAt(place.name) : place.name;
+        const std::string which = count < 2 ? std::string() : chosen < 0 ? "\xC3\x97 " + std::to_string(count) : std::to_string(chosen + 1) + "/" + std::to_string(count);
+        const std::string there = named && (count < 2 || chosen >= 0) ? taken.at : std::string();
+        one.more = there.empty() ? which : which.empty() ? there : there + "  " + which;
         one.icon = place.vehicle ? image(place.icon) : Rml::String("none");
-        one.chosen = place.group == now.place;
-        one.open = place.open;
+        one.chosen = chosen >= 0;
+        one.open = open > 0;
         one.lands = place.room > 0;
-        one.place = static_cast<int>(i);
+        one.place = static_cast<int>(all[next < 0 ? 0 : next]);
         where[one.lands ? 3 : place.vehicle ? 2 : place.leader ? 1 : 0].places.push_back(one);
     }
     for (std::size_t i = 0; i < where.size(); ++i)

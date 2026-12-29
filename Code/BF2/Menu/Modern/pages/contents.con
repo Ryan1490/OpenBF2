@@ -300,13 +300,25 @@ pageBuilder.setValue map.ally #418de3
 pageBuilder.setValue map.own #72e358
 pageBuilder.setValue map.enemy #ff2a2a
 pageBuilder.setValue map.empty #b9c0c9
-pageBuilder.setValue map.commander #ffffff
+pageBuilder.setValue map.commander #ffd23d
 pageBuilder.setValue map.landmark #ffffff
 pageBuilder.setValue map.asks #ffd23d
 rem a mod can give each squad a colour of its own, 1 to 9, in the lists and on the maps: pageBuilder.setList squads.colours #5ab4ff #ffb84d #c08cff ...
-pageBuilder.setList chief.choices names stock orders ways soldiers rides enemies cross reach
+pageBuilder.setList chief.choices names stock orders ways soldiers rides enemies guns cross
+pageBuilder.addToList chief.choices reach
+rem Those that can stand below them, under a title of their own (card.atPlaces): what stands at the flags, vehicles light later assets. As delivered none
+pageBuilder.setList chief.atPlaces
 pageBuilder.addToList chief.choices feed
-pageBuilder.setList chief.atPlaces vehicles light later assets guns
+rem What can be shown or not on the maps of a match: vehicles are the empty ones there, assets what stands of his commander and what is worth destroying. Without this list: map.choices
+pageBuilder.setList map.liveChoices people vehicles guns assets poles names reach air
+pageBuilder.addToList map.liveChoices ways
+pageBuilder.addToList map.liveChoices feed
+pageBuilder.addToList map.liveChoices hatching
+pageBuilder.addToList map.liveChoices grid
+pageBuilder.addToList map.liveChoices inset
+rem How large the ring is that shows where one of the enemy has just been told of, and that of a shell that has come down: as large on every map
+pageBuilder.setValue map.spotSize 34
+pageBuilder.setValue map.impactSize 26
 rem what the commander can look for on the map: classes, vehicles
 pageBuilder.setList chief.seeks classes vehicles
 pageBuilder.setList chief.ground hatching grid inset
@@ -333,6 +345,7 @@ pageBuilder.setValue chief.rides.levels 211
 pageBuilder.setValue chief.enemies.levels 111
 pageBuilder.setValue chief.cross.levels 221
 pageBuilder.setValue chief.reach.levels 001
+pageBuilder.setValue chief.guns.levels 021
 
 rem How wide the map is drawn, zoom included, from which on what waits at a flag is told below its name, and from which on where it stands
 pageBuilder.setValue map.stockFrom 860
@@ -440,11 +453,20 @@ rem His orders, from the first one
 pageBuilder.setList command.orders attack defend go destroy repair regroup hold
 rem The key of each thing he does, until the player has another one: the options, "Controls". A key that his voice has does nothing here
 rem The menu of the right button: what he can say that he has seen there, and what he says to the squads over the radio
-pageBuilder.setList menu.marks soldier sniper tank apc jeep aa heli jet boat
+rem What can be told of from the menu of the right button, whatever stands there: soldier sniper tank apc jeep aa heli jet boat. As delivered nothing: command.spot.keys does it
+pageBuilder.setList menu.marks
 pageBuilder.setList menu.words artillery drone crate vehicle commend rebuke follow danger
 rem What of the dials of the assets the page does not offer: a dial, or a notch of one. The bots and the server know them all the same
-pageBuilder.setList command.quiet path/still jam:path jam:targets
-pageBuilder.setList command.attack.keys A K
+pageBuilder.setList command.quiet jam:path jam:targets
+rem A round that has a time limit: when little is left it is said by radio, after so many seconds; from clock.hurries on the clock over the map is red
+pageBuilder.setList clock.told 600 300 60 30 10
+pageBuilder.setValue clock.hurries 60
+rem For so many seconds the map shows which one the soldier is whom he has pressed in the list
+pageBuilder.setValue command.toldSeconds 8
+rem An enemy below the pointer is told of, to the whole side
+pageBuilder.setList command.spot.keys A Q
+rem K stays the letter to write to his side with
+pageBuilder.setList command.attack.keys T K
 pageBuilder.setList command.defend.keys D O
 pageBuilder.setList command.go.keys G
 pageBuilder.setList command.destroy.keys X

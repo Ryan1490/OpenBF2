@@ -5,6 +5,10 @@
 .pageTab { padding: 0 22dp; height: 40dp; line-height: 39dp; border-radius: 21dp; font-size: 17dp; font-weight: bold; color: $soft; background-color: $panel/d0; border: 1dp $tint/1c; white-space: nowrap; cursor: pointer; transition: background-color color 0.12s; }
 .pageTab:hover { color: $strong; background-color: $accent/60; }
 .pageTab.chosen { color: $onAccent; background-color: $accent; cursor: arrow; }
+/* what its orders and assets do: help.rml */
+.pageHelp { display: flex; align-items: center; height: 34dp; margin-left: 8dp; padding: 0 14dp 0 6dp; border-radius: 18dp; border: 1dp $tint/2c; font-size: 15dp; line-height: 32dp; white-space: nowrap; color: $soft; background-color: $panel/b0; cursor: pointer; transition: background-color 0.12s; }
+.pageHelp:hover { color: $strong; background-color: $accent/60; }
+.pageHelpSign { width: 22dp; height: 22dp; margin-right: 8dp; border-radius: 12dp; border: 1dp $soft; font-size: 15dp; line-height: 21dp; font-weight: bold; text-align: center; }
 @media (max-aspect-ratio: 17/10) { #pageTabs { gap: 7dp; } .pageTab { padding: 0 15dp; font-size: 16dp; } }
 @media (max-aspect-ratio: 3/2) { #pageTabs { gap: 5dp; } .pageTab { padding: 0 12dp; font-size: 15dp; } }
 
@@ -203,6 +207,9 @@
 .chiefHead { display: flex; align-items: baseline; }
 .chiefAsk { display: flex; align-items: center; height: 52dp; padding: 0 16dp; margin-bottom: 6dp; box-sizing: border-box; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; cursor: pointer; transition: background-color border-color 0.1s; }
 .chiefAsk:hover { border-color: $accent; }
+.chiefMeans.open .chiefAsk { margin-bottom: 0; border-radius: 12dp 12dp 0 0; }
+.chiefMeans.open .cmdArrow { transform: rotate(180deg); }
+.chiefDials { margin-bottom: 6dp; }
 .chiefAsk.off { cursor: arrow; }
 .chiefAsk.off:hover { border-color: $tint/22; }
 .chiefAsk.on { border-color: $accent; background-color: $accent/48; }
@@ -233,7 +240,10 @@
 #squadFoot.filled { display: none; }
 .squadDuty { display: flex; align-items: center; gap: 8dp; margin-bottom: 10dp; padding: 10dp 14dp 11dp 16dp; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; }
 .squadMine .squadDuty, #squadMine .squadDuty { margin: 10dp 0 0 0; }
-.squadLead { display: flex; align-items: center; gap: 10dp; margin-top: 10dp; padding: 9dp 10dp 9dp 16dp; border-radius: 12dp; border: 1dp $accent/90; background-color: $panel/dc; font-size: 15dp; line-height: 21dp; color: $strong; }
+/* the ground on which he comes in is of the page of the spawn alone: it stayed for half a second after a change of the page */
+.squadding .cardAir.here { display: none; }
+.squadLead { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10dp; margin-top: 10dp; padding: 9dp 10dp 9dp 16dp; border-radius: 12dp; border: 1dp $accent/90; background-color: $panel/dc; font-size: 15dp; line-height: 21dp; color: $strong; }
+.squadLead .grow { flex: 1 1 100%; }
 .squadShut { flex: 0 0 auto; width: 28dp; height: 28dp; border-radius: 14dp; font-size: 20dp; line-height: 27dp; text-align: center; color: $soft; cursor: pointer; }
 .squadShut:hover { color: $strong; background-color: $tint/30; }
 .squadDutyName { font-size: 16dp; line-height: 23dp; font-weight: bold; color: $strong; }
@@ -255,6 +265,8 @@
 .cardPerson.ally nose, .cardPerson.own nose, .cardPerson.ride nose, .cardPerson.enemy nose, .cardPerson.enemyRide nose, .cardPerson.empty nose { display: none; }
 .cardPerson.chosen nose, .cardPerson.troop nose, .cardPerson.troopChosen nose { left: -25dp; top: -25dp; width: 50dp; height: 50dp; }
 .cardPerson.himself nose { left: -17dp; top: -17dp; width: 34dp; height: 34dp; }
+/* what he has before him */
+.cardPerson.himself nose.view { left: -85dp; top: -85dp; width: 170dp; height: 170dp; decorator: image( "images/cone.png" fill ); image-color: #ffffffa0; }
 /* the others of his side, and what they drive: each can be pressed */
 .cardPerson.ally div, .cardPerson.own div { left: -5dp; top: -5dp; width: 8dp; height: 8dp; border-radius: 90px; border: 1dp #05080c; background-color: $accent; cursor: pointer; pointer-events: auto; }
 .cardPerson.own div { background-color: $good; }
@@ -288,7 +300,8 @@
 .cardPerson.landmark .personMark:hover, .cardPerson.landmark.picked .personMark { border-radius: 5dp; background-color: #000000a0; }
 /* the commander of his side: a badge with a white star, above the others */
 .cardPerson.chief { z-index: 3; }
-.cardPerson.chief .personMark { left: -12dp; top: -12dp; width: 20dp; height: 20dp; border: 2dp #ffffff; border-radius: 12dp; background-color: #1d4f8c; cursor: pointer; pointer-events: auto; }
+/* the gold star of the original game, on a dark disc: he is told from the flags and from the numbers of the squads */
+.cardPerson.chief .personMark { left: -14dp; top: -14dp; width: 24dp; height: 24dp; border: 2dp #ffd23d; border-radius: 14dp; background-color: #131820; cursor: pointer; pointer-events: auto; }
 .cardPerson.ride.lit .personMark { left: -13dp; top: -13dp; width: 26dp; height: 26dp; }
 .cardPerson.turns.ally .personMark:hover, .cardPerson.turns.own .personMark:hover, .cardPerson.turns.ally.picked .personMark, .cardPerson.turns.own.picked .personMark,
 .cardPerson.ride .personMark:hover, .cardPerson.ride.picked .personMark, .cardPerson.empty .personMark:hover, .cardPerson.empty.picked .personMark { border-radius: 5dp; background-color: #000000a0; }
@@ -346,8 +359,8 @@
 	.squadOrderRow { gap: 5dp; }
 	.squadWhom .spawnCaption { display: none; }
 	.squadWhom { flex-wrap: wrap; height: auto; }
-	.squadLead { flex-wrap: wrap; }
-	.squadLead .grow { flex: 1 1 100%; }
+	/* there is not the room for a reason on one line there */
+	.chiefTold { white-space: normal; line-height: 15dp; }
 	.squadding .spawnSaid { max-width: 370dp; }
 }
 /* a small window: as at the end of home.rcss */

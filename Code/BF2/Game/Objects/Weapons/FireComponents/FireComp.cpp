@@ -1,6 +1,7 @@
 // Shared firing component and template behavior.
 
 #include "../../FireCompTemplate.h"
+#include "../../Fx/EffectBundle.h"
 #include "../../../../Platform/X87Compat.h"
 #include "../../TickConversion.h"
 #include "FireComp.h"
@@ -8,6 +9,7 @@
 #include "SingleFireComp.h"
 
 #include "../GenericFireArm.h"
+#include "../ShownMuzzle.h"                  // [CHOSEN, not recovered]
 #include "../../GenericFireArmTemplate.h"
 #include "../../GrapplingHookRopeTemplate.h"
 #include "../../ICameraObject.h"
@@ -970,6 +972,21 @@ const Mat4& FireComp::getProjectileOrigin() const
     return m_projectileOrigin;
 }
 
+#if !DEDICATED
+// [CHOSEN, not recovered] docs/retail-fixes.md. The arms of getProjectileOrigin that ask a camera; its remote one asks none.
+bool FireComp::launchesFromCamera() const
+{
+    if (firearm()->m_byte208)
+        return false;
+    if (m_template->getFireInCameraDof())
+        return true;
+    IPlayer* const player = firearm()->getPlayerByForce();
+    IObject* const vehicle = player ? player->getVehicle() : 0;
+    IPlayerControlObject* const seat = vehicle ? findPlayerControlObject(vehicle) : 0;
+    return seat && seat->isChildSoldierActive();
+}
+#endif
+
 // `relative` adds an independent random sign choice; the final clamp
 // consequently turns its negative half into a zero-tick delay rather than taking an absolute value.
 int FireComp::getFireStartDelayInTicks()
@@ -1111,6 +1128,9 @@ bool FireComp::launchProjectile(int index)
 
     if (m_allowEffects)
     {
+#if !DEDICATED
+        const WithShot shot;                               // [CHOSEN, not recovered] docs/retail-fixes.md
+#endif
         for (IObject* child = firearm()->getChild(); child; child = child->getSibling())
             child->handleMessage(static_cast<TemplateMessage>(0), player, false);
     }
@@ -1340,11 +1360,31 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
                     }
                 }
                 tracer->initOnLaunch();
-#if !DEDICATED
-                effects::traced(*tracerObject);                                     // [CHOSEN, not recovered] docs/effects.md, tracer.effect
-#endif
             }
         }
+#if !DEDICATED
+        // [CHOSEN, not recovered] docs/retail-fixes.md, "The first step of a shot is not drawn", "A shot aimed through a camera leaves from the
+        // camera".
+        if (shown_muzzle::isMounted(*firearm()))
+        {
+            projectile->isSeenFrom(transform);
+            if (launchesFromCamera())
+                shown_muzzle::give(*projectile, *firearm(), transform);
+        }
+        else
+        {
+            // docs/retail-fixes.md, "Whoever shoots does not see his own tracers". A grenade is thrown slowly, and lies in the end where it is: only its tracer, if it had one.
+            const bool swift = velocity.x * velocity.x + velocity.y * velocity.y + velocity.z * velocity.z > shown_muzzle::kSwift * shown_muzzle::kSwift;
+            if (GenericProjectile* const seen = swift ? projectile : projectile->tracer())
+            {
+                seen->isSeenFrom(transform);
+                seen->leavesFrom(shown_muzzle::wayOf(transform, effects::muzzleAt(*firearm()),
+                    static_cast<const GenericProjectileTemplate*>(seen->getTemplate())->m_tracerConvergeDistance));
+            }
+        }
+        if (GenericProjectile* const tracer = projectile->tracer())
+            effects::traced(*tracer, *firearm());                                   // docs/effects.md, tracer.effect
+#endif
     }
 
     // The prediction query precedes the max-projectile test, including when the configured maximum

@@ -30,6 +30,7 @@
 #include "../../GameEvents/GrapplingHookContainerDetachEvent.h"
 #include "../../GameEvents/GrapplingHookContainerUpdateEvent.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace dice {
@@ -608,7 +609,8 @@ void GrapplingHookRopeContainer::handleClimber()
 #if DEDICATED && !defined(_MSC_VER)
             m_segmentProgress=rope_container_arithmetic::progress(m_segmentProgress,step,_float40C,_float3DC,direction,false);
 #else
-            m_segmentProgress -= _float40C * _float3DC
+            // [CHOSEN, not recovered] docs/retail-fixes.md, "Down a rope as fast on every computer": retail takes one step a picture, which is meant for thirty a second.
+            m_segmentProgress -= _float40C * _float3DC * std::min(1.0f, _float3C0 * 30.0f)
                 * static_cast<float>(direction);
 #endif
         }

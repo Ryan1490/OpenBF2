@@ -291,6 +291,7 @@ void psmType1Emit(void* self,float /*dt*/)
     if(reinterpret_cast<ParticleSystemManager*>(g_ParticleSystemManager)->m_meshParticlesRenderer[0x1C18])
         frequency*=psmDescriptor1<float>(descriptor,0x1A0);
     const float interval=psmEmissionInterval(frequency,psmInstanceB<float>(self,0xF4));     // [CHOSEN, not recovered] EmissionInterval.h
+    psmInstanceB<float>(self,0xF8)=psmLastParticle(psmInstanceB<float>(self,0xF8),psmInstanceB<float>(self,0xCC),interval);
     if(psmInstanceB<unsigned char>(self,0x21C))
     {psmInstanceB<Vec3>(self,0xC0)=psmInstanceB<Vec3>(self,0xB4);psmInstanceB<unsigned char>(self,0x21C)=0;}
     IParticleSystemInstance* const instance=static_cast<IParticleSystemInstance*>(self);

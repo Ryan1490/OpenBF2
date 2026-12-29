@@ -8,11 +8,13 @@ struct PsmOwnLook
     dx9rend::EngineTexture* relief[2];
     dx9rend::EngineTexture* moves;
     float sheet[4], columns, rows;                      // of the first picture on `colour`
+    bool  original;                                     // the mod has no lines for it: the lamps are all that is new
 };
 static dx9rend::IRenderView* g_psmDrawnView = 0;        // the one that is drawn: what one holds has a view of its own, with another angle
 static PsmOwnLook* g_psmOwn[0x800];                     // by the number of the template; 0: none
 static dx9rend::Effect* g_psmOwnEffect = 0;
 static bool g_psmOwnRefused = false;
+static PsmOwnLook* g_psmLamplit[0x800];                 // docs/lamps.md: those of the original, for as long as they are near a lamp; made when they are first
 
 static dx9rend::EngineTexture* psmOwnTexture(const char* name, const std::string& of)
 {
@@ -28,6 +30,11 @@ static dx9rend::EngineTexture* psmOwnTexture(const char* name, const std::string
 
 static void psmForgetLooks()
 {
+    for (PsmOwnLook*& one : g_psmLamplit)
+    {
+        delete one;
+        one = 0;
+    }
     for (PsmOwnLook*& one : g_psmOwn)
     {
         if (!one) continue;
@@ -38,6 +45,19 @@ static void psmForgetLooks()
     }
 }
 
+static void psmSheetOf(PsmOwnLook& look, void* descriptor)
+{
+    void* const region = psmDescriptor0<void*>(descriptor, 0x260);
+    look.colour = region ? static_cast<dx9rend::TextureAtlasEntry*>(region)->page : static_cast<dx9rend::EngineTexture*>(psmDescriptor0<void*>(descriptor, 0x25C));
+    look.sheet[0] = psmDescriptor0<short>(descriptor, 0x21E) * 0.000030518509f;
+    look.sheet[1] = psmDescriptor0<short>(descriptor, 0x220) * 0.000030518509f;
+    look.sheet[2] = psmDescriptor0<float>(descriptor, 0x13C);
+    look.sheet[3] = psmDescriptor0<float>(descriptor, 0x140);
+    const unsigned int columns = (std::max)(psmDescriptor0<unsigned int>(descriptor, 0xE4), 1u), pictures = (std::max)(psmDescriptor0<unsigned int>(descriptor, 0xE0), 1u);
+    look.columns = static_cast<float>(columns);
+    look.rows = static_cast<float>((pictures + columns - 1) / columns);
+}
+
 static void psmMakeLook(unsigned int id, const EffectLines& lines, void* descriptor)
 {
     std::unique_ptr<PsmOwnLook> look(new PsmOwnLook());
@@ -45,19 +65,11 @@ static void psmMakeLook(unsigned int id, const EffectLines& lines, void* descrip
     look->lit = lines.lit;
     look->glow = lines.glow;
     look->haze = lines.haze;
-    void* const region = psmDescriptor0<void*>(descriptor, 0x260);
-    look->colour = region ? static_cast<dx9rend::TextureAtlasEntry*>(region)->page : static_cast<dx9rend::EngineTexture*>(psmDescriptor0<void*>(descriptor, 0x25C));
+    psmSheetOf(*look, descriptor);
     look->relief[0] = psmOwnTexture(lines.relief[0], g_psmNames[id]);
     look->relief[1] = psmOwnTexture(lines.relief[1], g_psmNames[id]);
     look->moves = psmOwnTexture(lines.motionMap, g_psmNames[id]);
     look->motion = look->moves ? lines.motion : 0.0f;
-    look->sheet[0] = psmDescriptor0<short>(descriptor, 0x21E) * 0.000030518509f;
-    look->sheet[1] = psmDescriptor0<short>(descriptor, 0x220) * 0.000030518509f;
-    look->sheet[2] = psmDescriptor0<float>(descriptor, 0x13C);
-    look->sheet[3] = psmDescriptor0<float>(descriptor, 0x140);
-    const unsigned int columns = (std::max)(psmDescriptor0<unsigned int>(descriptor, 0xE4), 1u), pictures = (std::max)(psmDescriptor0<unsigned int>(descriptor, 0xE0), 1u);
-    look->columns = static_cast<float>(columns);
-    look->rows = static_cast<float>((pictures + columns - 1) / columns);
     if (look->soft > 0.0f || look->motion > 0.0f || look->haze > 0.0f || (look->relief[0] && look->relief[1]))
         g_psmOwn[id] = look.release();
 }
@@ -168,6 +180,41 @@ static void psmOwnView(bool soft)
     psmOwnRaw()->SetTexture("PictureScene", seen ? frame.depth : 0);
 }
 
+// Smoke of the original near a lamp, a flash or a fire is drawn by our shader, which is the same but for their light. Elsewhere it stays with the others, in fewer draws.
+static lamps::Shine g_psmShines[8];
+static int g_psmShineCount = 0;
+static void psmLampsOfPass()
+{
+    g_psmShineCount = 0;
+    if (!lamps::draw() || !cardparticles::ready() || !psmOwnReady())
+        return;
+    const Mat4& camera = *(g_psmDrawnView ? g_psmDrawnView : dx9rend::rendererGetRenderView())->getViewMatrixPtr();
+    g_psmShineCount = lamps::brightest(Vec3{ camera.m[12], camera.m[13], camera.m[14] }, -1.0f, g_psmShines, 8);      // as psmOwnLamps has them
+}
+static const PsmOwnLook* psmLamplitOf(unsigned int id, const float* place)
+{
+    bool near_ = false;
+    for (int i = 0; i < g_psmShineCount && !near_; ++i)
+    {
+        const float* const lamp = g_psmShines[i].place;
+        const float x = place[0] - lamp[0], y = place[1] - lamp[1], z = place[2] - lamp[2];
+        near_ = (x * x + y * y + z * z) * lamp[3] * lamp[3] < 1.0f;
+    }
+    if (!near_)
+        return 0;
+    PsmOwnLook*& look = g_psmLamplit[id];
+    if (!look)
+    {
+        const std::map<unsigned short, IParticleSystemTemplate*>::const_iterator its = g_templatesById.find(static_cast<unsigned short>(id));
+        if (its == g_templatesById.end() || !its->second || g_psmTypes[id] != 0)
+            return 0;
+        look = new PsmOwnLook();
+        psmSheetOf(*look, its->second);
+        look->original = true;
+    }
+    return look->colour ? look : 0;
+}
+
 static void psmOwnLook(const PsmOwnLook& look)
 {
     ID3DXEffect* const raw = psmOwnRaw();
@@ -178,7 +225,7 @@ static void psmOwnLook(const PsmOwnLook& look)
     raw->SetTexture("PictureMotion", look.moves ? look.moves->baseTexture : 0);
     psmOwnGive("PictureSheet", look.sheet);
     psmOwnGive4("PictureLook", look.haze > 0.0f ? (std::max)(look.soft, 0.4f) : look.soft, look.lit, look.motion, look.haze > 0.0f ? look.haze : relief ? look.glow : 0.0f);
-    psmOwnGive4("PictureGrid", look.columns, look.rows, 0.0f, 0.0f);
+    psmOwnGive4("PictureGrid", look.columns, look.rows, look.original ? 1.0f : 0.0f, 0.0f);
 }
 
 static void psmReleaseHaze();                           // ParticleHaze.inl

@@ -34,6 +34,8 @@ namespace brain {
     X(Dive, range, 24, 0, 100)              /* metres from a burst */                                                \
     X(Dive, smallestBlast, 4, 0, 50)        /* metres of blast radius: less does not make one dive */                \
     X(Dive, longest, 2.8f, 0, 20)           /* seconds flat after a burst close by */                                \
+    X(Dive, barrage, 25, 0, 200)            /* metres of blast radius from which it is artillery: he runs from under it; 0: he stays down */ \
+    X(Dive, clear, 75, 20, 200)             /* metres from the middle of a salvo that he runs to */                  \
     X(Dive, total, 9, 0, 60)               /* seconds of diving in a row before he leaves the place */              \
     X(Sight, standing, 320, 10, 5000)       /* metres at which a soldier becomes hard to notice */                   \
     X(Sight, crouched, 200, 10, 5000)                                                                                \
@@ -66,6 +68,7 @@ namespace brain {
     X(Hear, reach, 1, 0, 3)                 /* times as far as the mod says that a noise carries */                  \
     X(Hear, near, 22, 0, 100)               /* metres to a noise from which he walks, and turns round for it */      \
     X(Hear, keeps, 5, 1, 30)                /* seconds he has it in mind */                                          \
+    X(Object, within, 45, 0, 200)           /* metres from which he shoots at a thing the mod points out to him, 0: never */ \
     X(Hear, radar, 1, 0, 1)                 /* 0: what the radars of the mod tell them turns no head */              \
     X(Eyes, aside, 40, 0, 90)               /* degrees off his way at most, walking */                               \
     X(Eyes, every, 3.5f, 0.5f, 60)          /* seconds between two looks aside */                                    \
@@ -131,15 +134,16 @@ namespace brain {
     X(Squad, door, 55, 20, 150)             /* metres from a defended place where they gather before they go */      \
     X(Squad, gather, 12, 0, 60)             /* seconds the first ones wait there for the others */                   \
     X(Squad, support, 25, 0, 120)           /* seconds one half shoots from there while the other goes */            \
-    X(Sniper, perSide, 3, 0, 32)            /* of a side of 32 men, in proportion below: as many take the kit and a nest; 0: none */ \
+    X(Sniper, perSide, 5, 0, 32)            /* of a side of 32 men, in proportion below: as many take the kit and a nest; 0: none */ \
     X(Sniper, nearest, 60, 20, 400)         /* metres from what his squad is after to his nest, at least */          \
     X(Sniper, furthest, 200, 40, 600)       /* and at most */                                                        \
-    X(Sniper, shots, 4, 1, 50)              /* from one nest before he changes it */                                 \
-    X(Sniper, stays, 90, 10, 1800)          /* seconds there without anybody to shoot at */                          \
+    X(Sniper, shots, 6, 1, 50)              /* from one nest before he changes it */                                 \
+    X(Sniper, stays, 60, 10, 1800)          /* seconds there without anybody to shoot at */                          \
     X(Sniper, close, 18, 0, 100)            /* metres: nearer than that he fights as any other, with his pistol */   \
     X(Sniper, trap, 1, 0, 1)                /* 0: no claymore where one comes up to him */                           \
     X(Sniper, rope, 1, 0, 1)                /* 0: no hook thrown up to a nest, no line down from it */               \
     X(Sniper, scopeSees, 2.6f, 1, 6)        /* times as far he makes out a man through his scope */                  \
+    X(Close, within, 14, 0, 40)             /* metres: whoever shows himself nearer than that he shoots it out with; 0: as before */ \
     X(Gear, active, 1, 0, 1)                /* 0: no mines, no traps, no glasses, whatever he carries */             \
     X(Rope, active, 1, 0, 1)                /* 0: they leave ropes and lines alone */                                 \
     X(Rope, throws, 1, 0, 1)                /* 0: they use those that hang, a player's above all, and throw none */   \

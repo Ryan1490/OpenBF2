@@ -35,6 +35,7 @@ List s_list;                                        // of the map
 OfMatch s_match;
 bool s_listens = false, s_applies = false;
 int  s_before[2] = { -1, -1 };                      // gameLogic.setNumDropVehiclesForTeam, where a match has another number: it is not a thing of the level
+bool s_numbered[2] = { false, false };              // somebody has said that number, which stays from one level to the next like the number itself
 std::vector<Choice> s_all[2];
 unsigned int s_seen = 0, s_stamp = 1;
 bool s_old = true;
@@ -217,6 +218,19 @@ int there(int team, int place)
         ++i;
     }
     return count;
+}
+
+int most(int team)
+{
+    const int number = isTeam(team) && gameLogic ? gameLogic->getNumDropVehiclesForTeam(team) : 0;
+    // The two of the original are two falls of one. Where one fall can be of several, they are still two falls.
+    return number <= 0 || s_numbered[team - 1] || s_before[team - 1] >= 0 ? number : number * severalAtMost(AssetVehicle);
+}
+
+void numbered(int team)
+{
+    if (isTeam(team))
+        s_numbered[team - 1] = true;
 }
 
 Answer answerOf(int team, int place)

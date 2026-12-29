@@ -441,6 +441,7 @@ void gameLogicSetDropVehicleDeviationRadius(int minRadius, int radius)
 void gameLogicSetNumDropVehiclesForTeam(int team, int count)
 {
     gameLogic->setNumDropVehiclesForTeam(team, count);
+    command::drops::numbered(team);             // [CHOSEN, not recovered] docs/command-assets.md: somebody means that number
 }
 
 const std::string& gameLogicGetTeamDropVehicle(int team)

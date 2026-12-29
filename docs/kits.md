@@ -70,6 +70,8 @@ With `openbf2.pages.spawn` in the mod, a page of ours stands in place of the one
 box for each place, what may go there, the map card with the places to come in, the squad, and the time that is left. Icons of a mod that are black shapes, for a light HUD, get the colour of the words. What a player takes is kept
 in `OpenBF2Kits.txt` of his profile, by the name of the kit, and under `<kit>#unlocks` where nothing is exchanged.
 
+- The list below the map has an entry for each flag and for each kind of vehicle, however many places there are: *RIB × 4*. A press takes the first of them, the next press the next one (*South Docks 2/4*), and the map
+  shows it close by each time. So nothing has to be scrolled. A flag and a vehicle that he chooses shine on the map; only a flag has the ground around it marked where he comes in.
 - The place where he was last is chosen when the page opens, or else the first one that is open. A place that is lost gives way to another.
 - A thing has the name that the HUD of its weapon has: a key of the game's texts, or what the mod wrote there (`"scar-h"` is shown as SCAR-H).
 - Its picture is `weaponHud.weaponIcon`, or `selectIcon` where the two files have different names: retail left the picture of a machine gun in the

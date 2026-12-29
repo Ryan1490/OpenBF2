@@ -29,12 +29,17 @@
 #include "../../../Game/Objects/Weapons/AmmoComponents/ReplenishingAmmoComp.h"
 #include "../../../Game/Objects/Weapons/FireComponents/FireComp.h"
 #include "../../../Game/Objects/Weapons/FireComponents/MultiFireComp.h"
+#include "../../../Game/Objects/ThrownFireCompTemplate.h"
+#include "../../../Game/Objects/Projectiles/GenericProjectileTemplate.h"
+#include "../../../Game/Objects/Projectiles/ProjectileCompTemplates.h"
+#include "../../../Physics/MaterialManager.h"
 #include "../../../Game/Objects/Weapons/GenericFireArm.h"
 #include "../../../Game/Objects/Weapons/ZoomComponents/DefaultZoomComp.h"
 #include "../../../Game/Objects/Weapons/ZoomComponents/ZoomComp.h"
 
 namespace dice {
 namespace hfe {
+namespace world { extern IBase* materialManager; }     // Core/Globals.cpp
 namespace ai {
 
 namespace {
@@ -337,7 +342,12 @@ int WeaponObject::getWeaponZoom() const              { return m_template->m_weap
 int WeaponObject::getWeaponAltFire() const           { return m_template->m_altFire; }
 bool WeaponObject::isZoomed() const                  { return m_weaponObject->getZoom() != 0; }
 int WeaponObject::getWeaponState() const             { return m_weaponObject->getWeaponState(); }
-float WeaponObject::getDrag() const                  { return m_template->m_drag; }
+// [CHOSEN, not recovered] docs/bot-brain.md, "What he throws": of a launcher the drag its shell really has, see getFlight.
+float WeaponObject::getDrag() const
+{
+    ProjectileFlight flight;
+    return m_template->m_use.role == WRLauncher && getFlight(flight) ? flight.drag : m_template->m_drag;
+}
 float WeaponObject::getGravityModifier() const       { return m_template->m_gravityModifier; }
 float WeaponObject::getExitVelocity() const          { return m_template->m_exitVelocity; }
 float WeaponObject::getMinRange() const              { return m_template->m_minRange; }
@@ -348,12 +358,46 @@ float WeaponObject::getAllowedDeviation() const      { return m_template->m_allo
 float WeaponObject::getBombingAltitude() const       { return m_template->m_bombingAltitude; }   // [CHOSEN] AIX
 float WeaponObject::getStandoffRange() const         { return m_template->m_standoffRange; }     // [CHOSEN] AIX
 float WeaponObject::getSpreadNow() const             { return m_weaponObject->getDeviation(); }   // [CHOSEN]
+
+// [CHOSEN, not recovered] docs/bot-brain.md, "What he throws". m_drag is no help there: for a mesh the shipped code makes it 0.3 whatever
+// the template says, and the projectile itself is slowed by pi r2 drag / mass like the others.
+bool WeaponObject::getFlight(ProjectileFlight& flight) const
+{
+    world::IObjectTemplate* const projectile = m_weaponObject->getProjectileTemplate();
+    const world::SimpleObjectTemplate* const simple = projectile ? static_cast<const world::SimpleObjectTemplate*>(
+        projectile->queryImplementation(world::CID_SimpleObjectTemplate)) : 0;
+    if (!simple || projectile->getClassID() != world::CID_GenericProjectileTemplate)
+        return false;
+    const world::GenericProjectileTemplate* const generic = static_cast<const world::GenericProjectileTemplate*>(simple);
+    flight.speed = m_weaponObject->getVelocity();
+    flight.gravityModifier = simple->m_gravityModifier;
+    flight.drag = simple->m_mass > 0.0f ? simple->m_drag * 0.031415928f / simple->m_mass : 0.0f;
+    flight.life = generic->m_timeToLive.value;
+    const world::DefaultCollisionCompTemplate* const collision = static_cast<const world::DefaultCollisionCompTemplate*>(
+        projectile->getComponentFromClassID(world::CID_DefaultCollisionCompTemplate));
+    flight.bounces = collision && collision->getIsBouncing();
+    world::MaterialManager* const materials = static_cast<world::MaterialManager*>(world::materialManager);
+    const unsigned int material = static_cast<unsigned int>(simple->getMaterial());
+    flight.elasticity = materials->getElasticityForMaterial(material);
+    flight.friction = materials->getFrictionForMaterial(material);
+    world::IObjectTemplateComponent* const fire =
+        const_cast<world::IObjectTemplate*>(m_object->getTemplate())->queryComponent(world::IID_IWeaponFireCompTemplate);
+    flight.builds = 0.0f;
+    if (fire && fire->getClassID() == world::CID_ThrownFireCompTemplate)
+    {
+        const world::ThrownFireCompTemplate* const thrown = static_cast<const world::ThrownFireCompTemplate*>(fire);
+        if (thrown->getAltFireInput() != io::PINone)
+            flight.builds = thrown->getTimeToReachMaxStrengthSlow();
+    }
+    return flight.speed > 0.0f;
+}
 const WeaponUse& WeaponObject::getUse() const        { return m_template->m_use; }   // [CHOSEN]
 bool WeaponObject::getFiresThroughTransparent() const{ return m_template->m_firesThroughTransparent; }
 const int* WeaponObject::getStrengths() const        { return m_template->m_strengths; }
 int WeaponObject::getStrength(int index) const       { return m_template->m_strengths[index]; }
 float WeaponObject::getExplosionRadius() const       { return m_template->m_explosionRadius; }
-bool WeaponObject::getIsThrown() const               { return m_template->getIsThrown(); }
+// [CHOSEN, not recovered] What a launcher fires is not thrown, whatever isThrown says.
+bool WeaponObject::getIsThrown() const               { return m_template->getIsThrown() && m_template->m_use.role != WRLauncher; }
 bool WeaponObject::useAimerOnly() const              { return m_template->m_useAimerOnly; }
 int WeaponObject::getFireRate() const                { return m_template->m_fireRate; }
 // [CHOSEN, not recovered] Ryan1490/OpenBF2#4: a weapon out of order has nothing to fire.

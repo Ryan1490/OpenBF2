@@ -88,6 +88,7 @@ struct OwnState { int asset = 0; int left = 0, whole = 0, charges = -1; std::str
 // map, why not now. And what a squad would like to have when it asks for one.
 struct DropState { int place = 0; int left = 0, whole = 0, remain = -1, there = 0; std::string why; };
 struct WishState { int squad = 0; std::string vehicle; };
+struct SetState { int squad = 0; std::string what; std::vector<int> notches; };         // how that squad would like to have it: assetName(), or the name that the mod gives it
 // What a squad wants of a commander who is a player, and for which the game itself has no request: by the name of the asset, and where (docs/squads.md).
 struct WantState { int squad = 0; std::string what; bool placed = false; int x = 0, z = 0; };
 struct SquadState
@@ -101,6 +102,8 @@ struct SquadState
 // own: he has been told so himself, and not with his squad
 struct BotState { int player = -1; int stance = StanceFree; int role = -1; int job = JobNone, progress = ProgressGoing; std::string target; int metres = 0; std::string why; bool own = false; };
 struct AdviceState { int number = 0, squad = 0; int job = JobNone; std::string target, why; int left = 0; };
+// What a leader has told one of his players alone (a bot has it in BotState): to that player and to his leader. The place is that of the order; of JobFollow it is nowhere.
+struct PersonalState { int player = -1; int job = JobNone; int x = 0, z = 0; };
 struct RepairState { int post = PostGuns; int player = -1, metres = 0, seconds = 0; };
 struct DownState { int player = -1, seconds = 0; };         // who lies there, and for how long he can be helped up
 struct Refusal { std::string what, why; };
@@ -115,6 +118,7 @@ struct JamState { bool map = false, lock = false, camera = false; };
 struct ZoneState { int id = 0; bool other = false; int x = 0, z = 0, radius = 0, left = -1; std::string effect; int squad = 0; std::string mode; int heading = 0;
     std::string look;                       // how its circle is drawn, when the mod says so: lookOf() of AssetBook.h
     std::string end; std::vector<route::Place> way;         // the way that it flies along, and what it does at the end of it (Route.h)
+    bool flies = false; int goesX = 0, goesZ = 0;           // its own: it goes along a way or with a squad now, tenths of a metre a second to the east and to the north
 };
 
 // The beam of a zone that looks: since which tick of the server it goes round, and how many milliseconds a turn takes. The marks of those whom it finds come where it is.
@@ -162,6 +166,7 @@ struct State
     bool measured = false;                  // what the drone of his side sees comes as measurements of the server (docs/ability-radar.md): the map marks nobody by itself
     JamState jam;
     std::vector<ZoneState> zones;
+    std::vector<PersonalState> personal;
     std::vector<BeamState> beams;           // also of the drone of the game over one place, which is no zone
     std::vector<LandingState> landings;
     std::vector<ShipState> ships;
@@ -170,6 +175,7 @@ struct State
     std::vector<OwnState> owns;
     std::vector<DropState> drops;
     std::vector<WishState> wishes;
+    std::vector<SetState> sets;             // to the commander alone
     std::vector<WantState> wants;
     std::vector<SquadState> squads;
     std::vector<BotState> bots;
@@ -216,6 +222,8 @@ inline std::string write(const State& state)
         if (!one.look.empty())
             out << " l=" << word(one.look);          // the last one, so that a client that does not know it reads the others as before
         out << '\n';
+        if (one.flies)
+            out << "goes " << one.id << ' ' << one.goesX << ' ' << one.goesZ << '\n';
     }
     for (std::size_t i = 0; i < state.beams.size(); ++i)
         out << "beam " << state.beams[i].id << ' ' << state.beams[i].tick << ' ' << state.beams[i].period << '\n';
@@ -246,6 +254,13 @@ inline std::string write(const State& state)
             << word(state.drops[i].why) << '\n';
     for (std::size_t i = 0; i < state.wishes.size(); ++i)
         out << "wish " << state.wishes[i].squad << ' ' << word(state.wishes[i].vehicle) << '\n';
+    for (std::size_t i = 0; i < state.sets.size(); ++i)
+    {
+        out << "set " << state.sets[i].squad << ' ' << word(state.sets[i].what);
+        for (std::size_t k = 0; k < state.sets[i].notches.size(); ++k)
+            out << (k ? "," : " ") << state.sets[i].notches[k];
+        out << '\n';
+    }
     for (std::size_t i = 0; i < state.wants.size(); ++i)
     {
         out << "want " << state.wants[i].squad << ' ' << word(state.wants[i].what);
@@ -265,6 +280,8 @@ inline std::string write(const State& state)
         out << "bot " << one.player << ' ' << stanceName(one.stance) << ' ' << one.role << ' ' << jobName(one.job) << ' '
             << progressName(one.progress) << ' ' << word(one.target) << ' ' << one.metres << ' ' << word(one.why) << ' ' << (one.own ? 1 : 0) << '\n';
     }
+    for (std::size_t i = 0; i < state.personal.size(); ++i)
+        out << "personal " << state.personal[i].player << ' ' << jobName(state.personal[i].job) << ' ' << state.personal[i].x << ' ' << state.personal[i].z << '\n';
     for (std::size_t i = 0; i < state.advice.size(); ++i)
     {
         const AdviceState& one = state.advice[i];
@@ -364,6 +381,21 @@ inline bool isLook(const std::string& text)
         && !parts[2].empty() && !parts[3].empty() && (parts[2] + parts[3]).find_first_not_of("0123456789.") == std::string::npos;
 }
 
+inline bool notches(const std::string& text, std::vector<int>& all)
+{
+    all.clear();
+    std::istringstream in(text);
+    std::string one;
+    while (std::getline(in, one, ','))
+    {
+        int notch = 0;
+        if (all.size() >= 6 || !whole(one, notch) || notch < -1 || notch > 999)
+            return false;
+        all.push_back(notch);
+    }
+    return !all.empty();
+}
+
 } // namespace link
 
 // Text that is not a state leaves `state` as it was and answers false; a line that makes no sense is skipped.
@@ -420,6 +452,19 @@ inline bool read(const std::string& text, State& state)
                     one.end = words[11];
                 next.zones.push_back(one);
             }
+        }
+        else if (what == "goes" && words.size() >= 4)
+        {
+            int id = 0, goes[2] = {0, 0};
+            int* const values[] = {&goes[0], &goes[1]};
+            if (link::whole(words[1], id) && link::wholes(words, 2, values, 2) && std::abs(goes[0]) < 3000 && std::abs(goes[1]) < 3000)
+                for (std::size_t i = 0; i < next.zones.size(); ++i)
+                    if (next.zones[i].id == id && !next.zones[i].other)
+                    {
+                        next.zones[i].flies = true;
+                        next.zones[i].goesX = goes[0];
+                        next.zones[i].goesZ = goes[1];
+                    }
         }
         else if (what == "beam" && words.size() >= 4)
         {
@@ -510,6 +555,13 @@ inline bool read(const std::string& text, State& state)
             if (link::whole(words[1], one.squad) && one.squad > 0 && one.squad < 10 && drops::isVehicle(one.vehicle) && next.wishes.size() < 9)
                 next.wishes.push_back(one);
         }
+        else if (what == "set" && words.size() >= 4)
+        {
+            SetState one;
+            one.what = words[2];
+            if (link::whole(words[1], one.squad) && one.squad > 0 && one.squad < 10 && link::isName(one.what) && link::notches(words[3], one.notches) && next.sets.size() < 64)
+                next.sets.push_back(one);
+        }
         else if (what == "want" && (words.size() == 3 || words.size() >= 5))
         {
             WantState one;
@@ -529,6 +581,14 @@ inline bool read(const std::string& text, State& state)
             int* const values[] = {&one.metres, &one.seconds};
             if (link::whole(words[1], one.squad) && one.job >= 0 && one.progress >= 0 && link::wholes(words, 5, values, 2))
                 next.squads.push_back(one);
+        }
+        else if (what == "personal" && words.size() >= 5)
+        {
+            PersonalState one;
+            int* const values[] = {&one.x, &one.z};
+            one.job = numberOf(jobName, kJobs, words[2]);
+            if (link::whole(words[1], one.player) && link::wholes(words, 3, values, 2) && one.job > JobNone && next.personal.size() < 8)
+                next.personal.push_back(one);
         }
         else if (what == "bot" && words.size() >= 6)
         {
@@ -584,7 +644,7 @@ inline bool read(const std::string& text, State& state)
 
 // ---- an order, client to server
 
-enum OrderKind { OrderNothing, OrderToSquad, OrderToBot, OrderStance, OrderRole, OrderAdvice, OrderFirst, OrderKeep, OrderAsset, OrderWish, OrderHere, OrderAsk, OrderDeny };         // OrderHere: he looks at his page, and nothing else
+enum OrderKind { OrderNothing, OrderToSquad, OrderToBot, OrderStance, OrderRole, OrderAdvice, OrderFirst, OrderKeep, OrderAsset, OrderWish, OrderHere, OrderAsk, OrderDeny, OrderSet };         // OrderHere: he looks at his page, and nothing else
 const int kEveryone = -1;
 
 struct Order
@@ -648,20 +708,6 @@ inline bool squad(const std::string& text, int& number)
     return true;
 }
 // "1,0,2"
-inline bool notches(const std::string& text, std::vector<int>& all)
-{
-    all.clear();
-    std::istringstream in(text);
-    std::string one;
-    while (std::getline(in, one, ','))
-    {
-        int notch = 0;
-        if (all.size() >= 6 || !whole(one, notch) || notch < -1 || notch > 999)
-            return false;
-        all.push_back(notch);
-    }
-    return !all.empty();
-}
 inline bool someone(const std::string& text, int& who)
 {
     if (text == "all")
@@ -773,6 +819,14 @@ inline bool read(const std::string& line, Order& order)
         next.pick = words[1] == "-" ? std::string() : words[1];
         good = next.pick.empty() || drops::isVehicle(next.pick);
     }
+    else if (what == "set" && count == 3)       // a leader: how his squad would like to have what he is about to ask for
+    {
+        next.kind = OrderSet;
+        next.asset = numberOf(assetName, kAssets, words[1]);
+        if (next.asset < 0 && link::isName(words[1]))
+            next.own = words[1];
+        good = (next.asset >= 0 || !next.own.empty()) && (words[2] == "-" || link::notches(words[2], next.notches));
+    }
     if (good)
         order = next;
     return good;
@@ -828,6 +882,11 @@ inline std::string write(const Order& order)
     case OrderWish: out << "wish " << word(order.pick); break;
     case OrderAsk: out << "ask " << (order.own.empty() ? std::string(assetName(order.asset)) : order.own) << at.str(); break;
     case OrderDeny: out << "deny " << order.who << ' ' << (order.own.empty() ? std::string(assetName(order.asset)) : order.own); break;
+    case OrderSet:
+        out << "set " << (order.own.empty() ? std::string(assetName(order.asset)) : order.own) << (order.notches.empty() ? " -" : "");
+        for (std::size_t i = 0; i < order.notches.size(); ++i)
+            out << (i ? "," : " ") << order.notches[i];
+        break;
     }
     return out.str();
 }
@@ -835,8 +894,8 @@ inline std::string write(const Order& order)
 // What an order is called in a refusal.
 inline const char* orderName(int kind)
 {
-    static const char* const names[] = {"nothing", "squad", "bot", "stance", "role", "advice", "first", "keep", "asset", "wish", "here", "ask", "deny"};
-    return kind >= 0 && kind < 13 ? names[kind] : "nothing";
+    static const char* const names[] = {"nothing", "squad", "bot", "stance", "role", "advice", "first", "keep", "asset", "wish", "here", "ask", "deny", "set"};
+    return kind >= 0 && kind < 14 ? names[kind] : "nothing";
 }
 
 // Of a wish: which asset it was about, for he may have asked for more than one.

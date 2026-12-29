@@ -1,0 +1,34 @@
+<rml>
+<head>
+	<title>OpenBF2 help</title>
+	<link type="text/rcss" href="help.rcss"/>
+</head>
+<!-- What the orders of a squad and the assets of a commander do. Over squad.rml and command.rml, when he asks for it: docs/pages.md, "Help". -->
+<body class="page helping" data-model="menu">
+	<div id="helpShade" data-event-click="helpClose()"></div>
+	<div id="helpSheet">
+		<div id="helpHead">{{ 'help.title' | t }}</div>
+		<div id="helpList">
+			<div data-for="one : helpTopics">
+				<div class="helpPart" data-if="one.head">{{one.name | caps}}</div>
+				<div class="helpItem" data-if="!one.head" data-class-on="one.on" data-event-click="helpTopic(it_index)"><div class="helpIcon" data-style-decorator="one.icon"></div><div class="helpItemName">{{one.name}}</div></div>
+			</div>
+		</div>
+		<div id="helpBody">
+			<div id="helpTop">
+				<div id="helpTitle">{{helpTitle}}</div>
+				<div id="helpFacets"><div class="helpFacet" data-for="one : helpFacets" data-class-on="one.on" data-event-click="helpFacet(it_index)">{{one.name}}</div></div>
+			</div>
+			<div id="helpStage"></div>
+			<div id="helpOwn" data-if="helpOwn != ''">{{helpOwn}}</div>
+			<div id="helpText" data-if="helpTold != ''">{{helpTold}}</div>
+			<div id="helpFacetTold" data-if="helpFacetTold != ''">{{helpFacetTold}}</div>
+			<div id="helpFacts">
+				<div class="helpFact" data-if="helpSets.size &gt; 0"><div class="helpFactName">{{ 'help.sets' | t | caps }}</div><div class="helpSet" data-for="one : helpSets"><div class="helpSetName">{{one.name}}</div><div class="helpSetTold">{{one.told}}</div></div></div>
+				<div class="helpFact" data-for="one : helpFacts"><div class="helpFactName">{{one.name | caps}}</div><div class="helpFactTold">{{one.told}}</div></div>
+			</div>
+		</div>
+		<div id="helpClose" data-event-click="helpClose()">×</div>
+	</div>
+</body>
+</rml>

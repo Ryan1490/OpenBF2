@@ -651,6 +651,20 @@ void Skeleton::setSkeletonCollisionBone(const std::string& name, int material,
 
 // Tests a ray against the skeleton's collision bones and writes hit information when found.
 
+void Skeleton::collisionCapsules(const hfe::Mat4& transformation, std::vector<float>& out) const
+{
+    for (std::size_t i = 0; i < m_vector24.size(); ++i)
+    {
+        const int           bone = m_vector24[i];
+        const BoneTemplate& its = m_boneTemplates[bone];
+        hfe::Mat4 at = hfe::Mat4::getIdentity();
+        getCollisionBoneTransform(&at, transformation, bone, m_bones[bone]);
+        const float length = std::fabs(its.m_float18);
+        const float one[8] = { at.m[12], at.m[13], at.m[14], its.m_float1C, at.m[12] + at.m[8] * length, at.m[13] + at.m[9] * length, at.m[14] + at.m[10] * length, 0.0f };
+        out.insert(out.end(), one, one + 8);
+    }
+}
+
 bool Skeleton::checkRayVsSkeleton(hfe::Vec3* hitPosition, hfe::Vec3* hitNormal,
                                   int* hitPart, int* hitBone, float* fraction,
                                   const hfe::Vec3& start, const hfe::Vec3& end,

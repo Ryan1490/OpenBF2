@@ -114,6 +114,7 @@ bool BotMain::updateAutoControllerProjectileDefense(Information* equipment, IPIC
         threats[i].acceleration = v3(found[i].acceleration);
         threats[i].team = found[i].team;
         threats[i].guided = found[i].guided;
+        threats[i].craft = found[i].craft;
         threats[i].id = found[i].id;
     }
 

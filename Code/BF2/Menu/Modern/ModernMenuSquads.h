@@ -33,6 +33,9 @@ modernmenu::SquadDuty placed(const Vec3& at, world::IObject* from, const modernm
 modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>& card, const spawning::Help& help);
 void lead(int player);                          // the lead goes to him
 void take();                                    // it comes to the player himself, from a bot or from who does nothing
+bool stayed();                                  // he has said so, of the squad that he is in now
+void stays();                                   // he does not want to lead this squad, wherever he has said so
+void frees(int player);                         // what he has told that one alone is over
 void remove(int player);
 void invite(int player);
 void mute(int player, bool on);

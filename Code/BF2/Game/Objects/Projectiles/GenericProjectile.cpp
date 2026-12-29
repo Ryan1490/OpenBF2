@@ -6,6 +6,7 @@
 
 #include "../GameLogicComp/AbilityRadar.h"
 #include "GenericProjectile.h"
+#include "../../Main/BF2FrameInterpolator.h"    // [CHOSEN, not recovered]
 #include "../../Feel/FeelEngine.h"             // [CHOSEN, not recovered] docs/suppression.md
 #include "../../GameLogic/BotAutoVoice.h"   // [CHOSEN, not recovered] automatic voices
 #include "../../../Platform/X87Compat.h"
@@ -604,7 +605,7 @@ void GenericProjectile::resetProjectile(bool a2)
         // [CHOSEN, not recovered] docs/retail-fixes.md: Smoke hides from bots.
         smoke::leave(this, &getAbsolutePosition());
         if (m_template->smoke.fromImpact && !m_byte1FC && !getLocalPredict() && (gameLogic->isServer() || smoke::fillsRooms()))
-            smoke::burst(getAbsolutePosition(), cloudOf(m_template->smoke, m_explosionType));
+            smoke::burst(getAbsolutePosition(), cloudOf(m_template->smoke, m_explosionType), m_template->getId());
     }
 
     if (m_template->m_addToProjectileList)
@@ -713,7 +714,14 @@ void GenericProjectile::handleUpdate(float dt, unsigned int flags)
     m_vec210 = getAbsolutePosition();
     feel::serverStep(*this);                                    // [CHOSEN, not recovered] docs/suppression.md
     if (m_trailEffectObject)
+#if !DEDICATED
+    {
+        const Mat4& shown = getVisualAbsoluteTransformation();                    // [CHOSEN, not recovered] docs/retail-fixes.md
+        m_trailEffectObject->setAbsolutePosition(Vec3{shown.m[12], shown.m[13], shown.m[14]});
+    }
+#else
         m_trailEffectObject->setAbsolutePosition(getAbsolutePosition());
+#endif
 #if !DEDICATED
     // [CHOSEN, not recovered] docs/retail-fixes.md: Sounds timed on an approach.
     if (m_soundComp)
@@ -1128,7 +1136,7 @@ bool GenericProjectile::handleCollision(IObject* other,
     {
 #if !DEDICATED
         const Vec3& mine = getAbsolutePosition();                   // [CHOSEN, not recovered] docs/effects.md, tracer.ricochet. a: its speed, b: the normal, c: from it to where it struck
-        effects::struck(m_template, Vec3{ mine.x + vecC.x, mine.y + vecC.y, mine.z + vecC.z }, vecB, vecA);
+        effects::struck(*static_cast<GenericProjectile*>(tracerFace), other, Vec3{ mine.x + vecC.x, mine.y + vecC.y, mine.z + vecC.z }, vecB, vecA);
 #endif
         GenericProjectile* const tracer = static_cast<GenericProjectile*>(tracerFace);
         tracer->resetProjectile(false);
@@ -1406,6 +1414,9 @@ void GenericProjectile::activate()
 
     m_isActive = true;
     setObjectInDestroyList(false);
+#if !DEDICATED
+    m_shownWay = shown_muzzle::Way();            // [CHOSEN, not recovered] a pooled round keeps nothing of its last flight
+#endif
     // [CHOSEN, not recovered] an armored projectile becomes a target of the extra collision pass,
     // on the client too: its physics shows the hit, the server decides the damage.
     if (object_detail::LayoutAccess::armorComponent(this))
@@ -1702,12 +1713,52 @@ void GenericProjectile::handleVisualUpdate(float deltaTime, float interpolation)
     SimpleObject::handleVisualUpdate(deltaTime, interpolation);
 }
 
+#if !DEDICATED
+// [CHOSEN, not recovered] docs/retail-fixes.md, "A shot aimed through a camera leaves from the camera". Between two ticks the drawing sees the
+// round where the frame interpolator has put it, so this is asked for in each picture.
+const Mat4& GenericProjectile::getVisualAbsoluteTransformation() const
+{
+    const Mat4& at = getAbsoluteTransformation();
+    return shown_muzzle::shownAt(m_shownWay, at, m_shownAt) ? m_shownAt : at;
+}
+
+void GenericProjectile::leavesFrom(const shown_muzzle::Way& way)
+{
+    m_shownWay = way;
+    if (m_trailEffectObject)
+    {
+        const Mat4& shown = getVisualAbsoluteTransformation();
+        m_trailEffectObject->setAbsolutePosition(Vec3{shown.m[12], shown.m[13], shown.m[14]});
+    }
+    if (GenericProjectile* const second = tracer())
+        second->leavesFrom(way);
+}
+
+// docs/retail-fixes.md, "The first step of a shot is not drawn".
+void GenericProjectile::isSeenFrom(const Mat4& launch)
+{
+    BF2FrameInterpolator::comesFrom(this, launch);
+    if (GenericProjectile* const second = tracer())
+        second->isSeenFrom(launch);
+}
+
+GenericProjectile* GenericProjectile::tracer() const
+{
+    IProjectileObject* const second = m_associatedTracerWeak
+        ? static_cast<WeakPtr<IProjectileObject>::Ctrl*>(m_associatedTracerWeak)->target : 0;
+    return static_cast<GenericProjectile*>(second);          // the sole implementor, as resetProjectile has it
+}
+#endif
+
 // . The missile arm is server-only and requires both an owner and a
 // networkable. Ordinary dedicated-server bullets have no networkable, so updateTracer remains the
 // unconditional final operation exactly as shipped.
 void GenericProjectile::initOnLaunch()
 {
     m_startPos = getAbsolutePosition();
+    // [CHOSEN, not recovered] Whose it is comes after activate(): without it a beacon was never taken for launched. Told twice it counts once.
+    if (!m_localPredict && !m_byte1FC && gameLogic->isServer() && radar::configured(this))
+        radar::signal(this, radar::Fired, getPlayer());
     if (gameLogic->isServer())                                    // [CHOSEN, not recovered] auto voices
         botAutoVoice::projectileLaunched(getPlayer(), static_cast<IObject*>(this), m_template ? m_template->getName().c_str() : 0,
                                          m_detonationComp ? m_detonationComp->getDetectionRadius() : 1.5f);

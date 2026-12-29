@@ -100,6 +100,7 @@ Home::Home(Rml::Context& context, Game& game, Text text, std::function<void()> o
               found = m_context.GetDocument(i)->GetElementById(id);
           return found;
       }),
+      m_help(context, m_text),
       m_career(game, m_text),
       m_rules(m_setup, m_matches, m_text),
       m_drops(m_setup, m_matches, m_text)
@@ -120,6 +121,7 @@ void Home::bind()
         named.RegisterMember("chosen", &Named::chosen);
     }
     model.RegisterArray<std::vector<Named>>();
+    AssetDials::bind(model);                    // the pages of the commander and of a leader both show them
     m_card.bind(model);
     m_menu.bind(model);
     m_spawn.bind(model);
@@ -127,6 +129,16 @@ void Home::bind()
     m_spawn.without([this](const std::string& key) { return m_page == Page::Squad ? m_squad.takes(key) : m_page == Page::Command && m_command.takes(key); });
     m_arsenal.bind(model);
     m_command.bind(model);
+    m_help.bind(model);
+    model.BindEventCallback("helpOpen", [this](Rml::DataModelHandle, Rml::Event&, const Rml::VariantList&) {
+        std::vector<CommandAsset> assets;
+        if (m_page == Page::Command)
+            assets = m_command.seen().assets;
+        for (const SquadMeans& one : m_page == Page::Squad ? m_squad.seen().means : std::vector<SquadMeans>())
+            assets.push_back(one.asset);
+        if (m_page == Page::Squad || m_page == Page::Command)
+            m_help.open(m_page == Page::Command, assets, m_page == Page::Command ? m_command.held() : m_squad.held());
+    });
     model.Bind("tabbed", &m_tabbed);
     // docs/cameras.md: the slider beside the picture of a camera
     model.Bind("camVolume", &m_cameraVolume);
@@ -437,6 +449,7 @@ void Home::bind()
     m_squad.use(m_model);
     m_arsenal.use(m_model);
     m_command.use(m_model);
+    m_help.use(m_model);
 }
 
 void Home::loud(int percent)
@@ -452,6 +465,7 @@ void Home::opens() { m_card.begins(); }
 
 void Home::opened(Page page)
 {
+    m_help.close();
     if (m_page == Page::Squad && page != Page::Squad)
         m_squad.leaves();
     if (m_page == Page::Arsenal && page != Page::Arsenal)
@@ -498,6 +512,7 @@ void Home::opened(Page page)
 // As it begins when it is loaded: not with the man, the squad or the tool that he had when he closed it.
 void Home::comesBack()
 {
+    m_help.close();
     if (m_page == Page::Squad)
     {
         m_squad.leaves();
@@ -720,13 +735,15 @@ bool Home::turns()
 
 bool Home::back()
 {
+    if (m_help.close())
+        return true;
     m_next = 0.0;
     m_turns = true;
     if (m_page == Page::Round)
         roundReady();
     if (m_page == Page::Loading || m_page == Page::Round)
         return true;                            // nowhere to go back to
-    if (m_card.back())
+    if (m_card.back(!comesIn(m_page)))
         return true;
     if (m_page == Page::Spawn || m_page == Page::Arsenal)
         return m_spawn.back();                  // or the pause page opens over it
@@ -773,6 +790,8 @@ void Home::touched()
 
 bool Home::talkKey(int virtualKey)
 {
+    if (m_help.isOpen())                        // it lies over the page whose keys these are
+        return (virtualKey >= '0' && virtualKey <= '9') || (virtualKey >= 'A' && virtualKey <= 'Z');
     if (m_page == Page::Command && !m_spawn.talks()
         && (virtualKey >= '1' && virtualKey <= '9' ? m_command.number(virtualKey - '0') : m_command.pressed(virtualKey)))
         return true;
@@ -796,6 +815,8 @@ bool Home::enters()
 
 void Home::accept()
 {
+    if (m_help.close())
+        return;
     if (m_page == Page::Loading)
     {
         if (m_ready)
@@ -861,6 +882,7 @@ void Home::refresh(Page page, bool still)
     GameSetup setup;
     if (page == Page::Sheet && m_game.sheet(setup))
         m_card.show(m_game.card(setup), 100);
+    m_card.clock(comesIn(page) ? m_game.timeLeft() : 0.0);
     if (comesIn(page))
     {
         m_spawn.refresh(page == Page::Spawn);

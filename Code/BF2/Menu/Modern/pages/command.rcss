@@ -19,9 +19,6 @@
 .cmdLink:hover { color: $strong; }
 .cmdScroll { flex: 0 1 auto; min-height: 90dp; overflow: hidden auto; }
 .cmdSquadRow { display: flex; align-items: flex-start; }
-.cmdUnfold { flex: 0 0 auto; width: 30dp; height: 30dp; margin: -3dp -7dp 0 4dp; border-radius: 8dp; cursor: pointer; }
-.cmdUnfold:hover { background-color: $accent/60; }
-.cmdArrow { width: 16dp; height: 16dp; margin: 7dp; decorator: image( "images/order_down.png" contain center center ); image-color: $soft; transition: transform 0.15s cubic-out; }
 .cmdSquad.open .cmdArrow, .cmdAsset.open .cmdArrow { transform: rotate(180deg); }
 .cmdMen { margin: 8dp -4dp -2dp -2dp; padding-top: 5dp; border-top: 1dp $tint/22; }
 .cmdMan { display: flex; align-items: center; height: 28dp; padding: 0 5dp; border-radius: 7dp; cursor: pointer; }
@@ -174,22 +171,7 @@
 .cmdRideIcon { width: 26dp; height: 26dp; margin-right: 10dp; image-color: $strong; }
 .cmdRideName { overflow: hidden; white-space: nowrap; font-size: 14dp; line-height: 17dp; font-weight: bold; color: $strong; }
 .cmdRideLeft { margin-left: 8dp; white-space: nowrap; font-size: 12dp; line-height: 16dp; color: $soft; }
-.cmdDials { padding: 10dp 14dp 9dp 14dp; border-radius: 0 0 12dp 12dp; border: 1dp $tint/22; border-top-width: 0; background-color: $panel/ec; animation: 0.18s cubic-out 1 setsUnfold; }
-@keyframes setsUnfold { from { opacity: 0; } to { opacity: 1; } }
 .cmdHintLine { margin-bottom: 7dp; }
-.cmdDial { display: flex; align-items: center; margin-bottom: 7dp; }
-.cmdDialName { flex: 1 1 auto; font-size: 13dp; line-height: 24dp; color: $text; }
-.cmdNotch { flex: 0 0 auto; min-width: 22dp; height: 24dp; line-height: 24dp; margin-left: 5dp; padding: 0 8dp; border-radius: 7dp; font-size: 13dp; text-align: center; color: $text; background-color: $tint/1c; cursor: pointer; transition: background-color 0.12s; }
-.cmdValue { flex: 0 0 auto; width: 62dp; margin-left: 5dp; font-size: 14dp; line-height: 24dp; font-weight: bold; text-align: center; color: $accentLight; }
-.cmdValue.own { color: $strong; }
-.cmdDial.quiet, .cmdNotch.quiet { display: none; }
-.cmdDial.many { flex-wrap: wrap; }
-.cmdDial.many .cmdDialName { flex: 1 1 100%; line-height: 20dp; }
-.cmdDial.many .cmdNotch { margin: 0 4dp 0 0; padding: 0 6dp; }
-.cmdNotch:hover { background-color: $tint/38; }
-.cmdNotch.on { color: $strong; background-color: $accent; }
-.cmdNotch.off { opacity: 0.4; }
-.cmdDialTold { flex: 1 1 100%; margin-top: 4dp; font-size: 12dp; line-height: 16dp; color: $soft; }
 .cmdToolRail { flex: 0 0 auto; width: 96dp; height: 5dp; margin-left: 12dp; border-radius: 2dp; background-color: $tint/28; }
 .cmdToolPart { height: 5dp; border-radius: 2dp; background-color: $good; }
 .runs .cmdToolPart { background-color: $accentLight; }

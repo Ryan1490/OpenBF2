@@ -1,0 +1,21 @@
+<div class="hScene hCrate">
+	<div class="hFlag a1"><div class="hIcon hold"></div></div>
+	<div class="hAt under a2"><div class="hShade"></div></div>
+	<div class="hAt over a3"><div class="hThing squad"><div class="hIcon crate"></div></div></div>
+	<div class="hAt  a4"><div style="left: -15dp; top: -13dp; width: 28dp; height: 24dp; border-radius: 4dp; border: 1dp #ffffff; background-color: #3a8f4a;"></div><div style="left: -8dp; top: -2dp; width: 16dp; height: 4dp; background-color: #ffffff;"></div><div style="left: -2dp; top: -8dp; width: 4dp; height: 16dp; background-color: #ffffff;"></div></div>
+	<div class="hAt under a5"><div class="hRing squad" style="left: -74dp; top: -74dp; width: 148dp; height: 148dp;"></div></div>
+	<div class="hAt hMan squad a7"><div class="hNose a6"></div><div class="hBody">1</div></div>
+	<div class="hAt over a8"><div class="hRail" style="left: -24dp; top: -26dp;"><div class="hPart good" style="width: 48dp;"></div></div></div>
+	<div class="hAt over a9"><div class="hRail" style="left: -24dp; top: -26dp;"><div class="hPart warn" style="width: 12dp;"></div></div></div>
+	<div class="hAt hMan squad a11"><div class="hNose a10"></div><div class="hBody">2</div></div>
+	<div class="hAt over a12"><div class="hRail" style="left: -24dp; top: -26dp;"><div class="hPart good" style="width: 48dp;"></div></div></div>
+	<div class="hAt over a13"><div class="hRail" style="left: -24dp; top: -26dp;"><div class="hPart warn" style="width: 21dp;"></div></div></div>
+	<div class="hAt hMan squad a15"><div class="hNose a14"></div><div class="hBody">3</div></div>
+	<div class="hAt over a16"><div class="hRail" style="left: -24dp; top: -26dp;"><div class="hPart good" style="width: 48dp;"></div></div></div>
+	<div class="hAt over a17"><div class="hRail" style="left: -24dp; top: -26dp;"><div class="hPart warn" style="width: 28dp;"></div></div></div>
+	<div class="hAt top a18"><div class="hKey"><div class="hIcon crate"></div><div>[[]]</div></div></div>
+	<div class="hAt top a19"><div class="hKeyLit"></div></div>
+	<div class="hAt top a20"><div class="hHand"></div></div>
+	<div class="hAt over a21"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt over a22"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+</div>

@@ -27,6 +27,8 @@ static cardparticles::Kind psmCardKind(const EffectLines& lines, void* descripto
     kind.normal = psmDescriptor0<float>(descriptor, 0xF0);
     kind.along = psmDescriptor0<float>(descriptor, 0xF4);
     kind.rest = kind.bounces ? lines.rest : 0.0f;
+    kind.walled = kind.bounces || lines.walls > 0.0f;
+    if (!kind.bounces) { kind.normal = 0.3f; kind.along = 0.6f; }               // sparks, off a ceiling
     kind.life = psmLongestLife(reinterpret_cast<IParticleSystemTemplate*>(descriptor));
     kind.moreSize = std::fabs(psmDescriptor0<float>(descriptor, 0x1B4));
     kind.moreLight = std::fabs(psmDescriptor0<float>(descriptor, 0x1B8));

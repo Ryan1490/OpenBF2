@@ -157,8 +157,9 @@ Older files say `map` for `blind`, `lock` or `cover` for `shield`; those words s
 - The circle reaches from the ground to `.top` metres (300). `.targets` says whom it touches, `.radius` and `.duration` how far and how long, `.follow` as above. Nearer than `.burn` metres (40) everything works.
 - **Never touched**: orders, the spawn, the chat, what a player or a bot sees with his eyes, missiles that somebody steers himself (wire, camera) and those that a commander sends to a place.
 - **Ways out**: leave the circle, shoot the craft down, destroy the trailer, go near.
-- The whole side that is blinded or whose missiles find nothing is told where that is, how wide, and how long it lasts. Of decoys nobody tells them.
+- The whole side that is blinded has the hole in all of its maps, where it is and as wide as it is. Where missiles find nothing is on no map of the enemy: whoever aims there reads *lock jammed*. Of decoys nobody tells them.
 - The page never says how many it touches. The server refuses the target only after it has tested everything else, so that a refusal tells nothing about what stands behind a hill.
+- How long still is told to the side that jams alone. The other side reads *Enemy jamming* where its map or its camera is gone.
 - It cannot be ready again before it has been away for 15 seconds, whatever its notches cost.
 - The page of the commander has three things to set: what it does, how far (the wheel), how long; and he clicks a place or a squad. `command.quiet` of `contents.con` hides the others that a mod may have, `jam:path jam:targets`: the kind of the asset, a colon and the dial.
 
@@ -173,7 +174,7 @@ ObjectTemplate.asset.lookColor #b28cff #ff5048
 
 The first word is for its own side, the second one for the enemy. One word alone leaves the enemy's as it is; the enemy is told nothing of a drone. Colours are `#rrggbb` or `178/140/255`.
 
-Whatever the look, where the enemy is blind there is a hole in his map, with *signal lost* and the time that is left as far as there is room for that, and its own side sees all that goes on there: `lost`, `snow`, `glitch` and `dead` are a plain
+Whatever the look, where the enemy is blind there is a hole in his map, with *enemy jamming* as far as there is room for it, and its own side sees all that goes on there: `lost`, `snow`, `glitch` and `dead` are a plain
 circle for that side.
 
 | Look | |
@@ -196,7 +197,7 @@ The small map in the match has the same hole, over all that it draws, in the col
 A server tells which pictures to draw: `.icon` of an asset, and its look. A client takes only pictures of its own copy of the mod: a name in `Menu/Pages`, or `game:` and a path in the archives. A name with `..`, a drive, another
 computer or a quote in it is left out, and the asset is drawn with the picture of the engine. The pages refuse a drive in any name that they open, wherever it comes from. Checked by `Code/Tests/asset_book.cpp`.
 
-The server does not send what his side would find of the enemy in a circle that blinds. The hole over his own people, over the flags and over the marks is drawn by the client, and so are the words *signal lost* and *lock jammed*. The small map has the word in the letters
+The server does not send what his side would find of the enemy in a circle that blinds. The hole over his own people, over the flags and over the marks is drawn by the client, and so are the words *enemy jamming* and *lock jammed*. The small map has the word in the letters
 that the mod has for the names of its flags; both words are texts of the pages (`jam.told.map`, `jam.told.lock`). A client of the original game has neither hole nor snow. It is told that the drone is gone as long as it
 stands in the circle, and its missiles find nothing; enemies near enough to be in its world anyway may still show on its map.
 
@@ -280,6 +281,8 @@ gameLogic.clearTeamDropVehicles 2                   rem and begin anew
 
 - The side is 1, 2, or 0 for both. Up to twelve vehicles for a side; the order is that of the page. Any vehicle of the mod will do, also one that does not stand on the map.
 - What is not said has no end. A map without these lines is as it was in the original.
+- **How many of all of them may stand there at once** is `gameLogic.setNumDropVehiclesForTeam`, and whoever writes that line means it. Without it the original has two, which are two falls of one. Where the dial *Number*
+  lets several fall at once it is still two falls, so two of two make four (`drops::most`). When fewer are left than he has chosen, the page says how many it will be, and why.
 - **They are heard only while the map is being loaded.** Later a console, that of a server or of a player, changes nothing. `gameLogic.setTeamDropVehicle` and `gameLogic.setNumDropVehiclesForTeam` (how many of all of
   them may stand on the map, 2 without the line) are those of the original and work as they always have.
 - The asset has its own time, a minute: nothing falls again before that. A vehicle with a time of its own is ready again after it, while the others already are.
@@ -352,6 +355,11 @@ far from each other it goes to and fro between the two; and where somebody fight
 He opens a paradrop for the squad of whom most wait to come back, when every flag of his is far from what it is on: beside that place, on his own side of it, away from the enemies he knows of. The bots of that squad come back
 there. A gunship goes where the artillery would, and from then on he aims it at whatever he has seen in the last seconds.
 He is touched like a player: his drone and his scan do not see into a circle, decoys are enemies to him, his men get no lock.
+
+## Between two messages
+
+A server tells twice a second where a drone and its circle are. For what flies it says how fast and which way as well (`goes` line), and a client goes on by that, and makes up for the difference in eight tenths of a second
+instead of jumping (`ZoneMotion.h`, `Code/Tests/zone_motion.cpp`). The beam turns with every picture.
 
 ## Not yet
 

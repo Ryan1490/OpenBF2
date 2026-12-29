@@ -4,6 +4,7 @@
 // (0x82679A0..0x826B21F) and cross-checked against bf2_w32ded.exe.
 
 #include "MultiFireComp.h"
+#include "../../Fx/EffectBundle.h"
 #include "../../Projectiles/ProjectileFrame.h"
 #include "../../../../Platform/X87Compat.h"
 
@@ -14,6 +15,8 @@
 #include <string>
 
 #include "../GenericFireArm.h"
+#include "../ShownMuzzle.h"                  // [CHOSEN, not recovered]
+#include "../../Projectiles/GenericProjectile.h"
 #include "../../ICameraObject.h"
 #include "../../IObject.h"
 #include "../../IObjectComponent.h"
@@ -340,6 +343,9 @@ bool MultiFireComp::launchProjectile(int index)
 
         if (!m_barrels.empty())
         {
+#if !DEDICATED
+            const WithShot shot;                               // [CHOSEN, not recovered] docs/retail-fixes.md
+#endif
             m_barrels[static_cast<std::size_t>(index)]->handleMessage(
                 static_cast<TemplateMessage>(0), firearm()->getPlayer(), false);
         }
@@ -358,6 +364,9 @@ bool MultiFireComp::launchProjectile(int index)
 
     if (m_multiTemplate->getFireLaunchDelayInTicks() == 0 && !m_barrels.empty())
     {
+#if !DEDICATED
+        const WithShot shot;                               // [CHOSEN, not recovered] docs/retail-fixes.md
+#endif
         m_barrels[static_cast<std::size_t>(index)]->handleMessage(
             static_cast<TemplateMessage>(0), firearm()->getPlayer(), false);
     }
@@ -399,6 +408,11 @@ bool MultiFireComp::launchProjectile(int index)
             {
                 IProjectileObject* const projectile = static_cast<IProjectileObject*>(
                     object->queryInterface(IID_IProjectileObject));
+#if !DEDICATED
+                // [CHOSEN, not recovered] docs/retail-fixes.md: out of that barrel, not of the weapon.
+                if (projectile && index >= 0 && index < static_cast<int>(m_barrels.size()) && launchesFromCamera())
+                    shown_muzzle::give(*static_cast<GenericProjectile*>(projectile), *m_barrels[static_cast<std::size_t>(index)], origin);
+#endif
                 if (ai::CommonSingletonServer::m_iBFCollisionHandler)
                     static_cast<ai::IBFCollisionHandler*>(ai::CommonSingletonServer::m_iBFCollisionHandler)
                         ->handleProjectileFire(projectile, object);

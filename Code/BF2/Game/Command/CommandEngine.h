@@ -12,6 +12,9 @@ const State& state();                       // `speaks` is false until the serve
 unsigned int stateNumber();                 // another one each time something new has come in
 int secondsLeft(int told);                  // of a countdown in state(): the server says it once, and again when it is over
 double stateAge();                          // seconds since the server has said it, to the fraction of a picture
+// Of its own side, where that craft is when this picture is drawn: ZoneState::id. False: it stands still, or is not there.
+bool zoneNow(int id, double& x, double& z);
+bool droneNow(float& x, float& z, float& metres);          // droneCircle, likewise
 void send(const Order& order);
 
 void received(const std::string& text);     // a kStateBlock

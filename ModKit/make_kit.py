@@ -21,6 +21,7 @@ FRENCH = {
     'audio.mix': "Notre mixage du son : obstacles, ambiances et volume des messages radio, sur un serveur compatible",
     'animation.bodyStride': "Les jambes vues par le joueur suivent les clips et les vitesses du mod ; sans effet tant que le moteur est livré sans le corps à la première personne",
     'hud.sharpIcons': 'Les petites icônes de la carte ont des bords nets sur tous les écrans, sans toucher aux fichiers',
+    'hud.mapShells': "Sur la carte du HUD, chaque obus de son camp à sa place, avec un cercle là où il tombe, et aucun de ceux de l'ennemi",
     'hud.healthLoss': 'Sur la barre de vie, ce qui vient de partir',
     'hud.turnToContact': "Une touche tourne l'arme du poste vers le contact du radar que l'on regarde, à sa vitesse et sans tirer",
     'hud.orderWheel': "La roue des ordres d'un chef et d'un commandant, à la place de la rose du mod",

@@ -197,6 +197,43 @@ static bool convertInPlace(const unsigned char* a,D3DFORMAT sf,unsigned w,unsign
     }
     return true;
 }
+// [CHOSEN, not recovered] A picture of eight bits a channel that is made larger or smaller: first along the rows, then down the columns, each row once. Taking
+// all that lies below a pixel anew for each of them, as below, took half a second for a picture of 1600 by 900: a menu made with Flash shows four at once.
+static bool isEight(D3DFORMAT f) { return f==D3DFMT_A8R8G8B8 || f==D3DFMT_X8R8G8B8 || f==D3DFMT_R8G8B8; }
+static void convertStretched(const unsigned char* a,D3DFORMAT sf,unsigned sw,unsigned sp,unsigned char* b,D3DFORMAT df,unsigned dw,unsigned dh,unsigned dp,
+                             const std::vector<std::vector<Weight>>& wx,const std::vector<std::vector<Weight>>& wy) {
+    const unsigned step=pixelBytes(sf),size=pixelBytes(df),n=dw*4; const bool alpha=sf==D3DFMT_A8R8G8B8;
+    std::vector<unsigned> from(dw+1),at; std::vector<float> much;                               // the weights of the columns, one after the other
+    for(unsigned x=0;x<dw;++x) { from[x]=unsigned(at.size()); for(const auto& w:wx[x]) { at.push_back(w.index*4); much.push_back(float(w.value)); } }
+    from[dw]=unsigned(at.size());
+    std::size_t most=0; for(const auto& y:wy) most=std::max(most,y.size());
+    struct Row { unsigned index=~0u,used=0; std::vector<float> all; };
+    std::vector<Row> rows(most+1);                                                                // those that the last ones needed: the next one takes most of them again
+    std::vector<float> whole(std::size_t(sw)*4),sum(n);
+    const auto row=[&](unsigned index,unsigned now)->const float* {
+        Row* best=&rows[0];
+        for(auto& r:rows) { if(r.index==index) { r.used=now; return r.all.data(); } if(r.used<best->used) best=&r; }
+        const unsigned char* p=a+std::size_t(index)*sp;
+        for(unsigned x=0;x<sw;++x,p+=step) { float* to=&whole[std::size_t(x)*4]; to[0]=p[0]; to[1]=p[1]; to[2]=p[2]; to[3]=alpha?float(p[3]):255.f; }
+        best->index=index; best->used=now; best->all.resize(n);
+        float* to=best->all.data();
+        for(unsigned x=0;x<dw;++x,to+=4) {
+            float c0=0,c1=0,c2=0,c3=0;
+            for(unsigned i=from[x];i<from[x+1];++i) { const float* q=&whole[at[i]]; const float w=much[i]; c0+=q[0]*w; c1+=q[1]*w; c2+=q[2]*w; c3+=q[3]*w; }
+            to[0]=c0; to[1]=c1; to[2]=c2; to[3]=c3;
+        }
+        return best->all.data();
+    };
+    for(unsigned y=0;y<dh;++y) {
+        std::fill(sum.begin(),sum.end(),.5f);
+        for(const auto& w:wy[y]) { const float* r=row(w.index,y+1); float* s=sum.data(); const float v=float(w.value); for(unsigned i=0;i<n;++i) s[i]+=r[i]*v; }
+        unsigned char* to=b+std::size_t(y)*dp; const float* s=sum.data();
+        for(unsigned x=0;x<dw;++x,to+=size,s+=4) {
+            for(unsigned k=0;k<3;++k) { const int v=int(s[k]); to[k]=static_cast<unsigned char>(v>255?255:v); }
+            if(size==4) { const int v=int(s[3]); to[3]=df==D3DFMT_X8R8G8B8 || v>255?255:static_cast<unsigned char>(v); }
+        }
+    }
+}
 bool convert(const void* src,D3DFORMAT sf,unsigned sw,unsigned sh,unsigned sp,void* dst,D3DFORMAT df,unsigned dw,unsigned dh,unsigned dp,DWORD filter,D3DCOLOR key) {
     if(!src || !dst || !sw || !sh || !dw || !dh || !pixelBytes(sf) || !pixelBytes(df) || sp<rowBytes(sf,sw) || dp<rowBytes(df,dw)) return false;
     if(filter==D3DX_DEFAULT) filter=D3DX_FILTER_TRIANGLE;
@@ -215,17 +252,21 @@ bool convert(const void* src,D3DFORMAT sf,unsigned sw,unsigned sh,unsigned sp,vo
     }
     if(sw==dw && sh==dh && !key && !(filter&(D3DX_FILTER_SRGB_IN|D3DX_FILTER_SRGB_OUT)) && blockSize(df)==1 && convertInPlace(a,sf,sw,sh,sp,b,df,dp)) return true;
     if(std::size_t(dw)*dh>std::numeric_limits<std::size_t>::max()/sizeof(Color)) return false;
+    std::vector<std::vector<Weight>> wx(dw),wy(dh);
+    if(mode!=1) {
+        for(unsigned x=0;x<dw;++x) wx[x]=weights(x,sw,dw,mode,filter&D3DX_FILTER_MIRROR_U);
+        for(unsigned y=0;y<dh;++y) wy[y]=weights(y,sh,dh,mode,filter&D3DX_FILTER_MIRROR_V);
+        const std::size_t past=std::size_t(sp)*sh,wide=std::size_t(dp)*dh;
+        if(!key && !(filter&(D3DX_FILTER_SRGB_IN|D3DX_FILTER_SRGB_OUT)) && isEight(sf) && isEight(df) && (b+wide<=a || a+past<=b)) {
+            convertStretched(a,sf,sw,sp,b,df,dw,dh,dp,wx,wy); return true;
+        }
+    }
     std::vector<Color> colors(std::size_t(dw)*dh);
     auto read=[&](unsigned x,unsigned y) {
         Color c=readPixel(a,sf,sp,x,y);
         if(key) { unsigned char packed[4]; encode(D3DFMT_A8R8G8B8,packed,c); if(get(packed,4)==key) c={0,0,0,0}; }
         if(filter&D3DX_FILTER_SRGB_IN) for(unsigned i=0;i<3;++i) c[i]=std::pow(c[i],2.2); return c;
     };
-    std::vector<std::vector<Weight>> wx(dw),wy(dh);
-    if(mode!=1) {
-        for(unsigned x=0;x<dw;++x) wx[x]=weights(x,sw,dw,mode,filter&D3DX_FILTER_MIRROR_U);
-        for(unsigned y=0;y<dh;++y) wy[y]=weights(y,sh,dh,mode,filter&D3DX_FILTER_MIRROR_V);
-    }
     for(unsigned y=0;y<dh;++y) for(unsigned x=0;x<dw;++x) {
         Color c{0,0,0,0};
         if(mode==1) { if(x<sw && y<sh) c=read(x,y); }

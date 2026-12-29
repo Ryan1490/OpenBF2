@@ -382,6 +382,11 @@ void DefaultZoomComp::changeZoom(int camera, bool immediate)
     }
 
     m_currentZoom = camera;
+    // [CHOSEN, not recovered] What a magnification has asked for a moment later is over when he looks with his own eyes again. The original never gets here with something
+    // still to come, for a weapon is busy until then. Whoever aims while he holds the key (InputComfort.cpp) lets it go, and the weapon passes its other magnifications at
+    // once on the way back: the sight of the last of them came up 0.4 s later and stayed.
+    if (camera == 0)
+        m_pendingZoomLod = m_pendingFov = false;
     if (m_defaultTemplate->getZoomLod() > 0)
     {
         if (camera != 0)

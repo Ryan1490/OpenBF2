@@ -35,6 +35,7 @@
 #include "../../../Scene/Object/PlayerManager.h"
 #include "../../../Sound/BfSound.h"
 
+#include <algorithm>
 #include <cmath>
 #include "../../../Platform/X87Compat.h"
 
@@ -708,9 +709,47 @@ bool GrapplingHookRope::detachSoldier(ISoldier* soldier)
 // transformations. Retail assumes the initialize-created size >= 2 and performs no guard.
 void GrapplingHookRope::setRopeLinksTransformations()
 {
+#if DEDICATED
     for (std::vector<RopeLink*>::iterator it = m_ropeLinks.begin() + 1;
          it != m_ropeLinks.end() - 1; ++it)
-        (*it)->setTransformation();
+        (*it)->setTransformation((*it)->m_startParticle->m_position, (*it)->m_endParticle->m_position);
+#else
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "A rope moves with every picture": it makes thirty steps a second. In between it is drawn on the way from where
+    // a step has begun to where it has ended. And while no hook holds it, without the folds that its pieces lie in when it leaves the hand.
+    static std::vector<Vec3> stands, drawn;
+    const std::size_t count = m_particles.size();
+    const float part = m_awake ? std::min(1.0f, m_frameAccumulator / m_frameRate) : 1.0f;
+    const float loose = _byte1C8 ? std::max(0.0f, 1.0f - m_hookedAwakeTime / 0.4f) : 1.0f;
+    stands.resize(count);
+    drawn.resize(count);
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        const Vec3& from = m_particles[i].m_previousPosition;
+        const Vec3& to = m_particles[i].m_position;
+        stands[i].x = from.x + (to.x - from.x) * part;
+        stands[i].y = from.y + (to.y - from.y) * part;
+        stands[i].z = from.z + (to.z - from.z) * part;
+    }
+    static const float kOfFive[5] = { 0.0625f, 0.25f, 0.375f, 0.25f, 0.0625f };
+    for (std::size_t i = 0; i < count; ++i)
+    {
+        Vec3 even = { 0.0f, 0.0f, 0.0f };
+        for (int k = -2; k <= 2; ++k)
+        {
+            const Vec3& one = stands[static_cast<std::size_t>(std::max(0, std::min(static_cast<int>(count) - 1, static_cast<int>(i) + k)))];
+            even.x += one.x * kOfFive[k + 2];
+            even.y += one.y * kOfFive[k + 2];
+            even.z += one.z * kOfFive[k + 2];
+        }
+        const float much = i == 0 ? 0.0f : loose;           // the hook is where it is
+        drawn[i].x = stands[i].x + (even.x - stands[i].x) * much;
+        drawn[i].y = stands[i].y + (even.y - stands[i].y) * much;
+        drawn[i].z = stands[i].z + (even.z - stands[i].z) * much;
+    }
+    for (std::vector<RopeLink*>::iterator it = m_ropeLinks.begin() + 1;
+         it != m_ropeLinks.end() - 1; ++it)
+        (*it)->setTransformation(drawn[static_cast<std::size_t>((*it)->m_startParticle - &m_particles[0])], drawn[static_cast<std::size_t>((*it)->m_endParticle - &m_particles[0])]);
+#endif
 }
 
 // . The rope uses a fixed per-step acceleration rather than consulting the world's

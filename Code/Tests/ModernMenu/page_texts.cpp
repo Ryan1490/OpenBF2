@@ -33,7 +33,11 @@ Rml::Vector2f drawnAt(Rml::Element* element, Rml::BoxArea area)
 {
     const Rml::Vector2f at = element->GetAbsoluteOffset(area);
     Rml::Vector2f laid = at;                    // the place in the layout of what is seen there
-    return element->Project(laid) ? at + (at - laid) : at;
+    Rml::Vector2f beside = at + Rml::Vector2f(100.0f, 100.0f);
+    if (!element->Project(laid) || !element->Project(beside) || std::fabs(beside.x - laid.x) < 0.01f || std::fabs(beside.y - laid.y) < 0.01f)
+        return at;
+    const Rml::Vector2f larger(100.0f / (beside.x - laid.x), 100.0f / (beside.y - laid.y));       // it may be larger or smaller than it is laid out, as something pressed is
+    return at + Rml::Vector2f(larger.x * (at.x - laid.x), larger.y * (at.y - laid.y));
 }
 
 // The parts of the ancestors that the words may be drawn in, and of the window.
@@ -278,9 +282,16 @@ void everyPage(const Do& doIt)
 {
     for (int c = 0; c < Rml::GetNumContexts(); ++c)
         if (Rml::Context* const context = Rml::GetContext(c))
+        {
+            // The help lies over a page and has all of the mouse: what is below it is neither read nor clicked.
+            int over = -1;
             for (int d = 0; d < context->GetNumDocuments(); ++d)
-                if (context->GetDocument(d)->IsVisible())
+                if (context->GetDocument(d)->IsVisible() && context->GetDocument(d)->IsClassSet("helping"))
+                    over = d;
+            for (int d = 0; d < context->GetNumDocuments(); ++d)
+                if (context->GetDocument(d)->IsVisible() && (over < 0 || over == d))
                     doIt(context->GetDocument(d));
+        }
 }
 
 }

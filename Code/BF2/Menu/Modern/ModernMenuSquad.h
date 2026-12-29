@@ -69,10 +69,13 @@ public:
     void use(Rml::DataModelHandle model) { m_model = model; m_asking.use(model); }
     bool pressed(int virtualKey);               // one of the keys of a leader for what he asks his commander for
     bool takes(const std::string& key) const { return m_asking.takes(key); }
+    bool wheel(float by, bool ctrl);        // over the map: how wide what he asks for is to be
     void opened();                              // its page has been loaded
     void refresh(const SpawnScreen& spawn, double now);         // before every frame
     void leaves();                              // another page has the screen: nobody is looked at any more
     bool back();                                // Escape: what is open folds. False: it is for the page itself
+    const SquadScreen& seen() const { return m_now; }
+    std::string held() const;                   // the order that waits for a place, or the kind of what he asks for: where the help begins
 
 private:
     const SquadMan* man() const;                // who is chosen
@@ -118,6 +121,7 @@ private:
     AskColumn            m_asking;              // of a leader, on the right
     bool                 m_column = false;      // it has its room there, whether or not somebody whom he looks at is in it
     int                  m_order = -1, m_ask = -1;          // orders::Deed, orders::Means: the next press on the map
+    const SquadMeans*    inHand() const;
     std::set<int>        m_to;                  // the bots that he means; none: his whole squad
     double               m_menuAt[2] = { 0.0, 0.0 }, m_sent = -10.0, m_livedAt = -10.0;    // m_livedAt: when `m_lived`, whom one looks at, was last seen alive
     int                  m_lived = -1;
@@ -129,9 +133,10 @@ private:
     SquadScreen          m_now;
     SpawnScreen          m_spawn;
     void focus();                               // the map goes along with whom he looks through
+    std::string markOf(const SquadMan& man) const;          // CardPerson::key of the mark that he is on: his own, or that of the vehicle that he is in
     bool                 m_mayTake = false;
     Rml::String          m_takeTold;
-    int                  m_focused = -1;        // the player on whom the map stands
+    std::string          m_focused;             // the mark on which the map stands
     int                  m_contacts = 0;        // Game::contactChanges
     double               m_next = 0.0;          // the data are asked for a few times a second, not with every picture
     int                  m_man = -1;            // SquadMan::player

@@ -89,6 +89,7 @@ public:
     // ArmorGLComp and a raw read from StrategicObjectComp::isPartOfDestroyedHolder, so whatever
     // fronted it was inline in this header and its name did not survive. The field is attested by
     // both of those bodies plus ArmorGLComp::updateStrategicObject's ++ / --.
+    int  getSize() const { return static_cast<int>(m_objects.size()); }              // [CHOSEN, not recovered] holes and all, for getObjectByIndex
     int  getNrDestroyedObjects() const { return m_nrDestroyedObjects; }
     void setNrDestroyedObjects(int n)  { m_nrDestroyedObjects = n; }
 

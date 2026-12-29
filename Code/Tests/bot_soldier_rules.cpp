@@ -11,6 +11,12 @@ using namespace dice::hfe::ai::brain;
 
 int main()
 {
+    // A thing that lies there: he pulls when he is on it, not four degrees beside it; what he only aimed at does not count.
+    assert(onThing(0.15f, 7.0f) > std::cos(0.022f) && onThing(0.15f, 7.0f) < std::cos(0.020f));
+    assert(onThing(0.15f, 45.0f) < 0.99999f);
+    assert(onThing(9.0f, 2.0f) > 0.9975f);
+    assert(!leavesThing(5, 11.0) && leavesThing(6, 3.0) && leavesThing(0, 12.5));
+
     // ---- one of them goes round to somebody who hides: the others fire at the place as long as that takes
     SuppressFacts hides;
     hides.unseen = 20.0f; hides.away = 40.0f; hides.left = 3.0f; hides.covers = true;

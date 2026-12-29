@@ -41,6 +41,8 @@ openbf2.hud.orderLine 1
 
 rem the small icons of the map are drawn with clean edges on every screen: the files stay as they are
 openbf2.hud.sharpIcons 1
+rem the map of the HUD shows each shell of his own side where it is, with a ring where it comes down, and none of the enemy
+openbf2.hud.mapShells 1
 
 rem ---- Around the page of the spawn
 rem behind the page of the spawn, the place where he is going to come in

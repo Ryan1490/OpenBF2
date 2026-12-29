@@ -241,6 +241,10 @@ public:
                                                                                 //   (see the map correction
                                                                                 //   at the grid queries)
 
+    // [CHOSEN, not recovered] docs/commander.md, "Live". A tracer is small: 100 metres away it is no longer drawn. Who looks down on the level is always further away than that, and it is
+    // there that he sees who fires at whom. Metres from which a round is still drawn; 0: as in retail.
+    static void setRoundsFrom(float metres);
+
     // Cull-distance constants (ELF +0x110/+0x114/+0x118; ctor 4.0f / 5.0f / 100.0f)
     virtual void  setMinCullDistance(float d);                                  // +0xB8
     virtual float getMinCullDistance();                                         // +0xBC

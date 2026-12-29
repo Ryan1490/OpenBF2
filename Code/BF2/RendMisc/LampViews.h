@@ -8,6 +8,8 @@ namespace hfe {
 const unsigned int kLampsEvent = 60;                    // LampsAsk
 const unsigned int kLevelFacesEvent = 61;               // LevelFacesAsk
 const unsigned int kLampShotsEvent = 62;                // LampShotsAsk
+const unsigned int kLampMoversEvent = 64;               // LampMoversAsk; 63 is TracerViews.h
+const unsigned int kMoverShapeEvent = 65;               // MoverShapeAsk
 
 struct LampsAsk
 {
@@ -22,12 +24,14 @@ struct LampShot
 {
     const void* weapon;
     float       place[3], metres;
+    const void* carrier;                                // the whole that it belongs to; Mover::whole
 };
 // A fire that goes on and whose effect has no lamp (openbf2.lamps.fires).
 struct LampFire
 {
     const void* owner;
     float       place[3], metres;
+    const void* carrier;
 };
 struct LampShotsAsk
 {
@@ -50,6 +54,37 @@ struct LevelFacesAsk
     const unsigned char* kinds = 0;                     // one for each
     int                  faces = 0;
     float                colours[64][3];                // what a face of that kind throws back
+};
+
+// Soldiers and whatever else moves: what of them stands in the light of a lamp near by. Soldiers are the capsules of their bones that shots are held against, the others the faces of their parts.
+struct MoverCapsule { float from[3], radius, to[3], none; };
+struct MoverPart
+{
+    const void* shape;                                  // which faces: MoverShapeAsk
+    float       into[12];                               // from the world into its own space: three rows, each with its shift last
+    float       middle[3], radius;                      // of a ball about it, in the world
+};
+struct Mover
+{
+    const void* whole;                                  // the object
+    float       middle[3], radius;
+    int         first, capsules, parts;                 // the first one of the capsules, or of the parts
+};
+struct LampMoversAsk
+{
+    unsigned            size = sizeof(Mover);
+    float               middle[3] = { 0.0f, 0.0f, 0.0f }, metres = 0.0f;
+    const Mover*        movers = 0;                     // these come back; good until the next question
+    int                 count = 0;
+    const MoverCapsule* capsules = 0;
+    const MoverPart*    parts = 0;
+};
+struct MoverShapeAsk
+{
+    unsigned     size = sizeof(MoverShapeAsk);
+    const void*  shape = 0;
+    const float* corners = 0;                           // comes back: nine numbers for each face, in its own space; good until the next question. 0: it is not there any more
+    int          faces = 0;
 };
 
 } // namespace hfe

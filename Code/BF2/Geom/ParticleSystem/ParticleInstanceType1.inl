@@ -202,6 +202,7 @@ public:
         view->setFarPlane(oldFar);
     }
 
+    void goesWithShot() override { if (at<unsigned char>(0x144)) at<float>(0xF8)=kWithShot; }                   // [CHOSEN, not recovered]
     void reserved04() override { at<unsigned char>(0x144)=0; at<unsigned char>(0x21C)=0; at<float>(0xE8)=0; }
     bool reserved05() const override { return psmShared13IsEmitting(this); }          // 101839D0 shared
     void setPaused(bool value) override { psmShared13SetPaused(this,value); }         // 101839E0 shared

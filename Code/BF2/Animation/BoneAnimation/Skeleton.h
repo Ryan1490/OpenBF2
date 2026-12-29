@@ -149,6 +149,9 @@ public:
     void getCollisionBoneTransform(hfe::Mat4* out, const hfe::Mat4& transformation,
                                    int boneIndex, const Bone& bone) const;
 
+    // [CHOSEN, not recovered] docs/lamps.md. The capsules that checkRayVsSkeleton holds a line against, as they stand now. Eight numbers for each: its ends, and its radius after the first one.
+    void collisionCapsules(const hfe::Mat4& transformation, std::vector<float>& out) const;
+
     // Tests a ray against the selected collision skeleton and writes hit details on success.
     bool checkRayVsSkeleton(hfe::Vec3* hitPosition, hfe::Vec3* hitNormal,
                             int* hitPart, int* hitBone, float* fraction,

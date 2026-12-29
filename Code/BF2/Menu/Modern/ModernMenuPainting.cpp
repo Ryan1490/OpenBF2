@@ -13,6 +13,7 @@
 #include "../../Game/Kits/WeaponVariants.h"
 #include "../../Game/Objects/Base/SimpleObjectTemplate.h"
 #include "../../Game/Objects/IObjectTemplate.h"
+#include "../../IO/Console/Console.h"
 #include "../../IO/File/ArchiveReadAhead.h"
 #include "../../IO/File/FileManager.h"
 #include "../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
@@ -67,6 +68,7 @@ struct Job
     double      at = 0.0;
     std::string title, folder, mesh;            // for the log; of its scripts, with the slash
     std::vector<std::pair<std::string, std::string>> colours;   // by the name of the file: that one instead
+    std::string suffix;                         // of the colours of the level, where it has none of these: "woodland"
     std::shared_ptr<Work> work;
     std::future<void>     busy;
 };
@@ -127,6 +129,13 @@ std::string textureOf(const Job& job, const std::string& name)
         if (lower(one.first) == leaf && io::fileManager->fileExists(one.second))
             return one.second;
     const std::string beside = job.folder + "Textures/" + leafOf(name);
+    if (!job.suffix.empty())                    // as TextureManager looks for them
+        for (const std::string& one : { name, beside })
+        {
+            const std::string of = one.substr(0, one.rfind('.')) + "_" + job.suffix + ".dds";
+            if (io::fileManager->fileExists(of))
+                return of;
+        }
     return io::fileManager->fileExists(name) ? name : io::fileManager->fileExists(beside) ? beside : std::string();
 }
 
@@ -235,13 +244,35 @@ bool step(Job& job)
     }
 }
 
+// The colours of this level, as its scripts have set them. Asked for once in a while: it goes by the console.
+std::string suffixNow()
+{
+    static std::string s_suffix;
+    static double s_asked = -10.0;
+    if (io::mainConsole && (now() - s_asked > 3.0 || now() < s_asked))
+    {
+        s_asked = now();
+        std::string answer;
+        const int access = io::mainConsole->getAccess();
+        io::mainConsole->setAccess(3);
+        io::mainConsole->executeLine("texturemanager.customTextureSuffix\n", answer, false, false, false, false, false);
+        io::mainConsole->setAccess(access);
+        const std::size_t from = answer.find_first_not_of(" \t\r\n\""), to = answer.find_last_not_of(" \t\r\n\"");
+        s_suffix = from == std::string::npos ? std::string() : answer.substr(from, to - from + 1);
+        if (s_suffix.find_first_not_of("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_-") != std::string::npos)
+            s_suffix.clear();                   // it says something else
+    }
+    return s_suffix;
+}
+
 } // anonymous namespace
 
-std::string picture(const std::string& weapon, const std::string& seen, const std::vector<std::string>& accessories)
+std::string picture(const std::string& weapon, const std::string& seen, const std::vector<std::string>& accessories, bool own)
 {
-    if (weapon.empty() || accessories.empty() || !world::objectTemplateManager)
+    if (weapon.empty() || (accessories.empty() && !own) || !world::objectTemplateManager)
         return std::string();
-    std::string key = seen;
+    const std::string suffix = own ? suffixNow() : std::string();
+    std::string key = seen + (own ? "@" + suffix : std::string());
     for (const std::string& one : accessories)
         key += "+" + one;
     const auto known = s_jobs.find(key);
@@ -258,7 +289,8 @@ std::string picture(const std::string& weapon, const std::string& seen, const st
     std::string command, name, from, to;
     while (lines >> command >> name >> from >> to)
         job.colours.push_back(std::make_pair(from, to));
-    const world::IObjectTemplate* const made = job.colours.empty() ? 0 : kits::templateOf(seen);
+    job.suffix = job.colours.empty() ? suffix : std::string();     // what other colours have no file for is as the weapon was made: BundledMeshStateManager
+    const world::IObjectTemplate* const made = job.colours.empty() && !own ? 0 : kits::templateOf(seen);
     // What is held in a hand does not answer to IID_ISimpleObjectTemplate (GenericFireArmTemplate.cpp), but it is one.
     world::SimpleObjectTemplate* const simple = made ? static_cast<world::SimpleObjectTemplate*>(const_cast<world::IObjectTemplate*>(made)->queryImplementation(world::CID_SimpleObjectTemplate)) : 0;
     if (made && (!simple || simple->getGeometry().empty()))

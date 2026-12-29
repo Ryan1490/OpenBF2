@@ -23,6 +23,7 @@
 #include "../../../Game/Objects/GameLogicComp/IArmorGLComp.h"          // getHitPoints / getMaxHitPoints
 #include "../../../Game/Objects/GameLogicComp/ArmorGLCompTemplate.h"   // getCanBeDestroyed
 #include "../../../Scene/Object/ObjectManager.h"   // getObjectFromName
+#include "../../../Physics/HeightmapCluster.h"                          // touches: the material of the ground
 #include "BFTerrain.h"                                                 // IAITerrain::intersectTerrain (+0x64)
 #include "BFTimer.h"                                                   // IBFTimer::getGameTime
 #include "../../../Game/GameLogic/CombatArea.h"                         // getAiCombatAreaLayer
@@ -52,6 +53,8 @@
 #include "../../../Scene/Object/ObjectPredicator.h"
 #include <cfloat>
 #include "../../../Game/Objects/GameLogicComp/ArmorProjectile.h"           // AIX: projectile registry
+#include "../../../Game/Objects/Game/UAVVehicle.h"
+#include "../../../Game/Objects/Game/UAVVehicleManager.h"
 #include "../../../Game/Objects/Projectiles/GenericProjectile.h"          // AIX: team, seek, follow
 #include "../../../Physics/BasicPhysicsSystem.h"                             // AIX: gravity
 
@@ -60,7 +63,7 @@ namespace hfe {
 
 extern ClassManager* classManager;
 
-namespace world { extern IBase* materialManager; }   // ds:0x8AD2820 - Core/Globals.cpp
+namespace world { extern IBase* materialManager; extern IBase* heightmapCluster; }   // ds:0x8AD2820 - Core/Globals.cpp
 
 namespace ai {
 
@@ -1594,7 +1597,32 @@ void BFObjectEnvironment::getProjectileThreats(std::vector<ProjectileThreatData>
 {
     out.clear();
     const std::set<world::IObject*>& targets = world::projectile_armor::targets();
-    if (targets.empty() || radius <= 0.0f)
+    if (radius <= 0.0f)
+        return;
+    // The drone of each side, as long as it has something to lose.
+    for (int team = 1; world::uavVehicleManager && team <= 2; ++team)
+    {
+        world::IObject* const drone = world::uavVehicleManager->hasUAVVehicle(team) ? world::uavVehicleManager->getUAVVehicleForTeam(team) : 0;
+        world::IArmorGLComp* const armor = drone ? static_cast<world::IArmorGLComp*>(drone->getArmorComponent()) : 0;
+        if (!armor || drone->getObjectInDestroyList() || !(armor->getHitPoints() > 0.0f))
+            continue;
+        const Vec3& at = drone->getAbsolutePosition();
+        const float x = at.x - centre.x, y = at.y - centre.y, z = at.z - centre.z;
+        if (x * x + y * y + z * z > radius * radius)
+            continue;
+        world::IPhysicsNode* const body = static_cast<world::IPhysicsNode*>(world::object_detail::LayoutAccess::physicsNode(drone));
+        const Vec3 still = {0.0f, 0.0f, 0.0f};
+        ProjectileThreatData threat;
+        threat.id = static_cast<unsigned int>(reinterpret_cast<size_t>(drone));
+        threat.position = at;
+        threat.velocity = body ? body->getPositionalSpeed() : still;
+        threat.acceleration = still;
+        threat.team = team;
+        threat.guided = false;
+        threat.craft = true;
+        out.push_back(threat);
+    }
+    if (targets.empty())
         return;
     const float gravity = static_cast<world::IPhysicsSystem*>(world::basicPhysicsSystem)->getGravity();
     for (std::set<world::IObject*>::const_iterator it = targets.begin(); it != targets.end(); ++it)
@@ -1625,6 +1653,7 @@ void BFObjectEnvironment::getProjectileThreats(std::vector<ProjectileThreatData>
         threat.acceleration.y = gravity * node->getGravityModifier();
         threat.acceleration.z = 0.0f;
         threat.team = projectile->getTeam();
+        threat.craft = false;
         threat.guided = object->queryComponent(world::IID_IProjectileSeekComp, world::IID_IProjectileSeekComp) != 0
             || object->queryComponent(world::IID_IProjectileFollowComp, world::IID_IProjectileFollowComp) != 0;
         out.push_back(threat);
@@ -1844,6 +1873,64 @@ bool BFObjectEnvironment::bodyRests(IAIObject* soldier, const Vec3& from, float 
                 floor.edge = std::max(floor.edge, at.y + std::sqrt(over) - sole.y);
         }
     }
+    return true;
+}
+
+namespace {
+
+// Everything but men, whole or dead.
+class NoMen : public world::ObjectPredicator
+{
+public:
+    virtual bool predicate(world::IObject* object)
+    {
+        world::IObject* const root = world::getRootParent(object);
+        return !root || !root->getTemplate() || root->getTemplate()->getClassID() != world::CID_SoldierTemplate;
+    }
+    virtual unsigned int getFlags() const { return 0x1000000; }
+    virtual bool performCulling(world::IObject*) { return true; }
+};
+
+} // namespace
+
+bool BFObjectEnvironment::touches(const Vec3& from, const Vec3& to, SurfaceTouch& first) const
+{
+    const Vec3 way = {to.x - from.x, to.y - from.y, to.z - from.z};
+    if (way.x * way.x + way.y * way.y + way.z * way.z < 1e-8f)
+        return false;
+    NoMen men;
+    world::IObject* object = 0;
+    Vec3 at = {0.0f, 0.0f, 0.0f}, normal = {0.0f, 0.0f, 0.0f}, end = to;
+    int part = 0;
+    bool any = false;
+    if (world::objectManager->intersectLine(object, at, normal, part, from, way, &men, true, false, false, false, world::CID_SoldierTemplate))
+    {
+        any = true;
+        first.at = end = at;
+        first.normal = normal;
+    }
+    // The ground may be nearer than what stands on it.
+    float distance = 0.0f;
+    unsigned char ground = 0;
+    if (static_cast<world::IHeightmapCluster*>(world::heightmapCluster)->intersectRayInWorldCoords(from, end, at, distance, normal, ground, true))
+    {
+        any = true;
+        first.at = end = at;
+        first.normal = normal;
+        part = ground;
+    }
+    if (!any)
+        return false;
+    const float length = std::sqrt(first.normal.x * first.normal.x + first.normal.y * first.normal.y + first.normal.z * first.normal.z);
+    if (length < 0.01f)
+        first.normal = Vec3{0.0f, 1.0f, 0.0f};
+    else
+        first.normal = Vec3{first.normal.x / length, first.normal.y / length, first.normal.z / length};
+    world::MaterialManager* const materials = static_cast<world::MaterialManager*>(world::materialManager);
+    first.elasticity = materials->getElasticityForMaterial(static_cast<unsigned int>(part));
+    first.friction = materials->getFrictionForMaterial(static_cast<unsigned int>(part));
+    const world::Material* const material = materials->getMaterialPtr(static_cast<unsigned int>(part));
+    first.water = material && const_cast<world::Material*>(material)->getHasWaterPhysics();
     return true;
 }
 
