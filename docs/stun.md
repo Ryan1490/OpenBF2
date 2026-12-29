@@ -26,7 +26,7 @@ ObjectTemplate.explosionStun.time 4.5
 | `explosionStun.blur` | 60 | Per cent, less in the middle of the screen |
 | `explosionStun.sway` | 2 | Degrees that the view drifts, nearly all of them over to the side |
 | `explosionStun.sprint` | 0 | 1: he can run meanwhile |
-| `explosionStun.sound` | the engine's | A `Sound` template; up to three lines, one over the other; `none`: silence |
+| `explosionStun.sound` | the engine's | A `Sound` template, or a file as `Common/Soldier/states/Man_Down1.wav`, which goes round and round; up to three lines, one over the other; `none`: silence |
 | `explosionStun.muffle` | 80 | Per cent of the other sounds that is lost |
 | `explosionStun.soundSpeed` | 55 | Per cent: how fast, and so how deep, the other sounds are |
 
@@ -55,15 +55,15 @@ On the soldier:
 ObjectTemplate.createComponent DownStateComp
 ObjectTemplate.downState.sound S_Man_Down
 ObjectTemplate.downState.muffle 100
-ObjectTemplate.downState.far 60
+ObjectTemplate.downState.far 15 100
 ```
 
 | Line | Default | Meaning |
 |---|---|---|
 | `downState.active` | 1 | |
-| `downState.sound` | the engine's heart | As for a bomb; `none`: no heart |
+| `downState.sound` | the engine's heart | As for a bomb; `none`: no heart. It gets louder as his time runs out |
 | `downState.muffle` | 100 | Per cent: how much of the highs of the other sounds is gone |
-| `downState.far` | 60 | Per cent: how weak they are, 100 is 24 dB. Two numbers: when he falls, and when his time is over |
+| `downState.far` | 15 100 | Per cent: how weak they are, 100 is 24 dB. When he falls, and when his time is over; one number for both |
 
 It comes over him within a second. Helped up he hears as before after 0.4 seconds. Dead he does not until 2.5 seconds later, when the page of the spawn has its own quiet. The echo of the place
 gets weak and dull with the rest: more of it would put him into a building. Without EAX there is no filter, and they are only weaker. The heart, the menus and the music stay as they are.

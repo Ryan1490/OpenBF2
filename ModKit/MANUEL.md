@@ -317,7 +317,7 @@ Le détail : `docs/camera-shake.md` du dépôt.
 | Composant | Sur | Lignes |
 |---|---|---|
 | `ExplosionStunComp` | un projectile ou un véhicule qui explose | `explosionStun.radius 8 30`, `.time 4`, `.trail 0.4`, `.blur 60`, `.sway 2`, `.sprint 0`, `.sound S_Nom`, `.muffle 80`, `.soundSpeed 55` |
-| `DownStateComp` | un soldat | `downState.sound S_Nom` (sans la ligne : le cœur du moteur ; `none` : rien), `.muffle 100` (aigus perdus), `.far 60` ou `.far 15 100` (faiblesse, au début et à la fin) : ce qu'il reste du combat tant qu'il est à terre |
+| `DownStateComp` | un soldat | `downState.sound S_Nom` ou un fichier `Common/…/coeur.wav` (sans la ligne : le cœur du moteur ; `none` : rien), `.muffle 100` (aigus perdus), `.far 60` ou `.far 15 100` (faiblesse, au début et à la fin) : ce qu'il reste du combat tant qu'il est à terre |
 | `HitReactionComp` | un soldat | `hitReaction.view 5`, `.weapon 11`, `.time 0.08 0.3`, `.fullDamage 30` |
 | `ProjectileSuppressionComp` | un projectile | `suppression.nearMiss 2`, `.nearMissRadius 2`, `.impact 0`, `.explosion 0`, `.explosionHold 3`, `.maxLevel 60` |
 | `SuppressionMeterComp` | un kit ou un soldat | `suppressionMeter.size 100`, `.lockTime 1`, `.reductionPerSecond 20`, `.sound S_Nom` |

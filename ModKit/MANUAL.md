@@ -314,7 +314,7 @@ The whole of it: `docs/camera-shake.md` of the repository.
 | Component | On | Lines |
 |---|---|---|
 | `ExplosionStunComp` | a round or a vehicle that bursts | `explosionStun.radius 8 30`, `.time 4`, `.trail 0.4`, `.blur 60`, `.sway 2`, `.sprint 0`, `.sound S_Name`, `.muffle 80`, `.soundSpeed 55` |
-| `DownStateComp` | a soldier | `downState.sound S_Name` (without the line: the engine's heart; `none`: nothing), `.muffle 100` (highs that are gone), `.far 60` or `.far 15 100` (how weak, at first and at last): what is left of the fight while he lies there |
+| `DownStateComp` | a soldier | `downState.sound S_Name` or a file `Common/…/heart.wav` (without the line: the engine's heart; `none`: nothing), `.muffle 100` (highs that are gone), `.far 60` or `.far 15 100` (how weak, at first and at last): what is left of the fight while he lies there |
 | `HitReactionComp` | a soldier | `hitReaction.view 5`, `.weapon 11`, `.time 0.08 0.3`, `.fullDamage 30` |
 | `ProjectileSuppressionComp` | a round | `suppression.nearMiss 2`, `.nearMissRadius 2`, `.impact 0`, `.explosion 0`, `.explosionHold 3`, `.maxLevel 60` |
 | `SuppressionMeterComp` | a kit or a soldier | `suppressionMeter.size 100`, `.lockTime 1`, `.reductionPerSecond 20`, `.sound S_Name` |

@@ -28,10 +28,16 @@ const float kNothing = 0.25f;               // seconds: less than that is not wo
 
 // ---- sounds
 
+bool isFile(const std::string& name)
+{
+    const std::string last = name.size() > 4 ? name.substr(name.size() - 4) : "";
+    return last == ".wav" || last == ".ogg" || last == ".WAV" || last == ".OGG";
+}
+
 bool Layers::says(const Words& words, std::string& complaint)
 {
     if (words.size() != 1 || words[0].empty())
-        return complaint = "it takes the name of one Sound template, or none", false;
+        return complaint = "it takes the name of one Sound template or of a file, or none", false;
     if (words[0] == "none")
     {
         names.clear();

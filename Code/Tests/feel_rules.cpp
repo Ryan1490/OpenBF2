@@ -252,7 +252,9 @@ static void pressed()
 
 static void faint()
 {
+    check(isFile("Common/Soldier/states/Man_Down1.wav") && isFile("a.ogg") && !isFile("S_Man_Down") && !isFile(".wav") && !isFile(""), "a file and a template are told apart");
     Down down;
+    check(say(down, "sound Common/Soldier/states/Man_Down1.wav") && down.sounds.names.size() == 1 && again(down, "downState"), "a file is a sound as well");
     check(say(down, "far 60") && down.away[0] == 60.0f && down.away[1] == 60.0f, "how weak the others are is read");
     check(say(down, "far 15 95") && down.away[0] == 15.0f && down.away[1] == 95.0f && again(down, "downState"), "when he falls and at the end");
     check(!say(down, "far 101") && !say(down, "far") && !say(down, "far 1 2 3"), "and nothing else");

@@ -21,6 +21,8 @@ struct Layers
     std::string script(const char* object) const;
 };
 
+bool isFile(const std::string& name);       // the name of a sound file, and not of a Sound template
+
 // ObjectTemplate.explosionStun.*: a round or a vehicle that stuns who is close when it bursts.
 struct Stun
 {
@@ -46,7 +48,7 @@ struct Down
     bool   active = true;
     Layers sounds;
     float  muffle = 100.0f;                 // per cent: how much of the highs of the others is gone
-    float  away[2] = { 60.0f, 60.0f };      // per cent: how weak they are when he falls, and when his time is over
+    float  away[2] = { 15.0f, 100.0f };      // per cent: how weak they are when he falls, and when his time is over
 
     static const std::vector<std::string>& lines();
     bool        says(const std::string& line, const Words& words, std::string& complaint);

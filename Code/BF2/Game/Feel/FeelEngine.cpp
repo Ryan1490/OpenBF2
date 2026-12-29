@@ -257,7 +257,7 @@ Moves frame(world::IPlayer& player, bool looksOut, float seconds)
     static const Layers kNone;
     const Meter* const  meter = meterOf(body);
     s_stun.play(by.sounds, now.rings, rings);
-    s_down.play(down ? down->sounds : kNone, down ? 1.0f : 0.0f, rings);
+    s_down.play(down ? down->sounds : kNone, !down ? 0.0f : s.time > 0.0f ? 1.0f - 0.3f * left / s.time : 0.7f, rings);     // it takes the place of the rest
     s_fear.play(meter ? meter->sounds : kNone, fear, rings);
     // The one that takes most of his hearing counts, they do not add up.
     s.faint.step(down, s.time > 0.0f ? 1.0f - left / s.time : 0.0f, true, seconds);

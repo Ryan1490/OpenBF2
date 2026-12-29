@@ -31,7 +31,7 @@ void once(const std::string& about)                 // a mod that names what is 
         modlog::wrong("Feel: %s", about.c_str());
 }
 
-// The engine's own, a file of openbf2_shaders.zip. None: silence.
+// The engine's own, a file of openbf2_shaders.zip, or one that the mod names. None: silence.
 ISoundTemplate* ownSound(const std::string& file)
 {
     if (!io::fileManager || !io::fileManager->fileExists(file))
@@ -61,6 +61,17 @@ void Ring::make(const Layers& layers)
     std::vector<ISoundTemplate*> owned;
     for (const std::string& name : layers.names)
     {
+        if (isFile(name))
+        {
+            if (ISoundTemplate* const own = ownSound(name))
+            {
+                made.push_back(own);
+                owned.push_back(own);
+            }
+            else
+                once("there is no sound file " + name + "; the sound of the engine is played");
+            continue;
+        }
         world::IObjectTemplate* const found = world::objectTemplateManager ? world::objectTemplateManager->getTemplate(name, kSoundTemplate) : 0;
         if (!found)
         {
