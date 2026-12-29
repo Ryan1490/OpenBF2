@@ -575,6 +575,7 @@ command.tools | ASSETS
 command.ready | ready
 command.where | click the place
 command.runs | on, # left
+command.still | # left
 command.in | in #
 command.slower | slower: damaged
 command.lost.artillery | guns destroyed
@@ -596,7 +597,7 @@ command.asset.jammer | Jammer
 command.jammer.hint | a place, or a squad to follow
 command.asset.paradrop | Paradrop
 command.paradrop.hint | a place, for the chosen squad or the whole side
-command.room | # left
+command.room | # places left
 command.forSquad | for squad #
 command.aims | # left · click to aim
 command.aiming | # left · you aim from up there
@@ -980,6 +981,7 @@ radio.why.range | Too far away.
 radio.why.rank | Only the leader can ask for it.
 radio.why.rate | Too many requests in a row.
 radio.why.other | Not possible now.
+radio.why.dead | Only from within the game: spawn first.
 radio.why.cooldown | Not ready yet.
 radio.why.allies | Friends are too close.
 radio.why.destroyed | The installation is destroyed.

@@ -1860,12 +1860,12 @@ void CommandPage::fillTools()
     }
     for (const CardRing& ring : m_now.rings)
     {
-        if (ring.tone == "foe" || ring.tone == "radar")
-            continue;                           // he does not know for how long; and that of a vehicle is no asset
+        if (ring.tone == "foe" || ring.tone == "radar" || ring.tone == "spot" || ring.tone == "impact" || ring.tone == "fire")
+            continue;                           // he does not know for how long; and that of a vehicle, an enemy told of and where a shell falls are no assets
         ShownTool one;
         one.icon = picture(ring.tone);
         one.name = m_text("order." + ring.tone);
-        one.told = filled(m_text("command.runs"), "#", clock(ring.seconds));
+        one.told = filled(m_text("command.still"), "#", clock(ring.seconds));       // that it goes on is in the words above them all
         if (!ring.what.empty())
             one.told = joined(m_text("notch." + ring.what), one.told);
         if (ring.room > 0)

@@ -575,6 +575,7 @@ command.tools | MOYENS
 command.ready | prêt
 command.where | cliquez l'endroit
 command.runs | en cours, encore #
+command.still | encore #
 command.in | dans #
 command.slower | ralenti : abîmé
 command.lost.artillery | canons détruits
@@ -985,6 +986,7 @@ radio.why.range | C'est trop loin.
 radio.why.rank | C'est au chef de le demander.
 radio.why.rate | Trop de demandes à la suite.
 radio.why.other | Impossible maintenant.
+radio.why.dead | Seulement en jeu : apparaissez d'abord.
 radio.why.cooldown | En recharge.
 radio.why.allies | Des alliés sont trop près.
 radio.why.destroyed | L'installation est détruite.
