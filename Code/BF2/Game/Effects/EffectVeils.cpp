@@ -141,7 +141,8 @@ void collect(const world::EffectBundleTemplate& effect, const Mat4& placed, floa
     }
 }
 
-std::shared_ptr<const Veil> knownVeil(const world::IObjectTemplate& effect, bool level)
+// `fresh`: it was worked out only now.
+std::shared_ptr<const Veil> knownVeil(const world::IObjectTemplate& effect, bool level, bool& fresh)
 {
     Known& it = known()[effect.getName()];
     if (it.said != s_said || it.lines != habitsVersion())
@@ -152,6 +153,7 @@ std::shared_ptr<const Veil> knownVeil(const world::IObjectTemplate& effect, bool
         it.veil[1].reset();
     }
     std::shared_ptr<const Veil>& veil = it.veil[level ? 1 : 0];
+    fresh = !veil;
     if (veil)
         return veil;
     const Hides* const said = hidesOf(effect.getName());
@@ -215,8 +217,9 @@ void begin(const world::IObjectTemplate* effect, const Vec3& at, const Vec3& up)
     const Vec3  way = length > 0.01f ? Vec3{ up.x / length, up.y / length, up.z / length } : Vec3{ 0.0f, 1.0f, 0.0f };
     const bool  level = std::fabs(way.y) < 0.7f;
     Active      one;
-    one.veil = knownVeil(*effect, level);
-    if (world::smoke::logs()) tell(*effect, *one.veil, at);
+    bool fresh = false;
+    one.veil = knownVeil(*effect, level, fresh);
+    if (fresh && world::smoke::logs()) tell(*effect, *one.veil, at);        // guns against aircraft burst ten times a second
     if (one.veil->none())
         return;
     one.began = WorldPref::getWorldTime();
