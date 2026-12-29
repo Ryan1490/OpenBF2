@@ -46,6 +46,8 @@ private:
     void fireUpdateStrength();
     bool setThrowState(FireState state, bool simulate);
     bool launchProjectile();
+    // [CHOSEN, not recovered] Drops a throw that has not launched (weapon put away or taken out).
+    void cancelPendingThrow();
 
     // ELF documentary offsets (FireComp is 0x128; ThrownFireComp is 0x18C).  Do not assert these
     // across STL implementations; the member order is shared by the PE source build.
