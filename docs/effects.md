@@ -211,7 +211,7 @@ in, stops at its walls, leaves by the door, throws a shadow, hides the same from
 |---|---|
 | `fx.cloud 420` | So many cubic metres of it, up to 1500 |
 | `fx.cloud 420 0.7/1.2/6 0.1` | It grows for 0.7 s, stays for 1.2 s and is gone after six more; how warm it is: -1 creeps along the ground, 1 climbs |
-| `fx.cloudColor 0.62/0.52/0.40 0.6` | Its colour, and how much it takes of the colour of the ground there (the hue; the lightness stays) |
+| `fx.cloudColor 0.76/0.68/0.56 0.35` | Its colour, and how much it takes of the colour of the ground there (the hue; the lightness stays). Dust is paler than the ground that it comes from: with all of its colour nobody sees it in front of it |
 
 Clods, sparks and the flash stay with the particles; the cards of dust that it takes the place of are the modder's to take out. `fx.scale` makes it larger with the rest. An effect that is made of others has the
 dust of the first of them that says so. What its particles hide by `openbf2.effects.hide` does not count on top of it, unless `fx.hides` says how much. No more than twelve of them hang in a level at a time, and nobody

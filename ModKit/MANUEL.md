@@ -210,7 +210,7 @@ L'ancien effet de fumée du projectile continue à se jouer : retire-le toi-mêm
 
 ```
 ObjectTemplate.fx.cloud 420 0.7/1.2/6 0.1
-ObjectTemplate.fx.cloudColor 0.62/0.52/0.40 0.6
+ObjectTemplate.fx.cloudColor 0.76/0.68/0.56 0.35
 ```
 
 420 m³ (60 pour une grenade, 1200 pour une bombe) : elle grandit en 0,7 s, reste 1,2 s, puis disparaît en 6 s ; 0.1 : à peine plus chaude que l'air. La seconde ligne donne sa couleur, et la part prise à la couleur du sol. Retirez les anciens nuages de poussière qu'elle remplace ; gardez les mottes, les étincelles et le flash.

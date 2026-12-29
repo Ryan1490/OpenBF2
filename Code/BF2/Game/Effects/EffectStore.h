@@ -42,7 +42,7 @@ struct Dust                                                                     
     float cubic = 0.0f;                         // metres; 0: none
     float grows = 0.7f, thick = 1.2f, thins = 6.0f;                             // seconds
     float heat = 0.1f;
-    float colour[3] = { 0.62f, 0.52f, 0.40f }, ground = 0.6f;
+    float colour[3] = { 0.76f, 0.68f, 0.56f }, ground = 0.35f;
 };
 struct Tracer                                                                   // the lines tracer. of a round
 {

@@ -210,7 +210,7 @@ The old smoke effect of the round plays on: take it out yourself (`rem ObjectTem
 
 ```
 ObjectTemplate.fx.cloud 420 0.7/1.2/6 0.1
-ObjectTemplate.fx.cloudColor 0.62/0.52/0.40 0.6
+ObjectTemplate.fx.cloudColor 0.76/0.68/0.56 0.35
 ```
 
 420 m³ (a grenade 60, a bomb 1200) that grows for 0.7 s, stays 1.2 s and is gone six seconds later; 0.1: hardly warmer than the air. The second line is its colour, and how much it takes of the colour of the ground. Take out the cards of dust that it replaces, and keep the clods, the sparks and the flash.
