@@ -144,6 +144,7 @@ namespace brain {
     X(Sniper, rope, 1, 0, 1)                /* 0: no hook thrown up to a nest, no line down from it */               \
     X(Sniper, scopeSees, 2.6f, 1, 6)        /* times as far he makes out a man through his scope */                  \
     X(Room, posts, 1, 0, 1)                 /* 0: in a house he stands wherever he is, as before */                    \
+    X(Room, share, 0.5f, 0, 1)              /* of a squad that holds a place, or comes up to it, goes into the houses there */ \
     X(Room, within, 9, 2, 25)               /* metres he goes for a door or a window of the room he is in */           \
     X(Close, within, 14, 0, 40)             /* metres: whoever shows himself nearer than that he shoots it out with; 0: as before */ \
     X(Gear, active, 1, 0, 1)                /* 0: no mines, no traps, no glasses, whatever he carries */             \

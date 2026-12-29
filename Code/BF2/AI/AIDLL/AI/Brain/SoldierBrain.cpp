@@ -14,6 +14,7 @@
 #include "CoverMap.h"
 #include "CoverStance.h"
 #include "RoomBrain.h"
+#include "SniperRules.h"
 #include "CrewBrain.h"
 #include "Detour.h"
 #include "GearBrain.h"
@@ -616,6 +617,20 @@ bool seek(BotMain* bot, Information* own, Mind& mind, const Task& task, const Sq
     if (time < mind.nextSearch || coverBusy())
         return false;
     mind.nextSearch = time + 0.5;
+
+    // Some of them into the houses there: to hold the place, or on the last bounds to it.
+    const bool holds = task.kind == TaskHold, comes = task.kind == TaskBound && flat(plan.objective, at) < 70.0f;
+    if (t.Room_posts > 0.0f && (holds || comes) && plan.hasObjective && !task.high && mind.hunter == kNobody && !swims(own)
+        && chance(bot->getBotId(), static_cast<unsigned int>(std::fabs(plan.objective.x) + std::fabs(plan.objective.z)), 179) < t.Room_share)
+    {
+        const Vec3 centre = holds ? plan.objective : routeAt(plan.route, routeProgress(plan.route, at) + task.radius * 0.55f);
+        Vec3 house = at;
+        if (houseFor(bot, own, plan.objective, centre, holds ? std::max(task.radius, 25.0f) : 16.0f, holds ? 45.0f : 26.0f, time, house))
+        {
+            goTo(mind, own, task.id, house, "into a house", time);
+            return true;
+        }
+    }
 
     CoverQuery query = askFor(bot, own, mind, t.Cover_searchRadius * 0.6f);
     query.watch = task.look;
@@ -1493,7 +1508,8 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
     const bool reacted = mind.firstSaw >= 0.0
                          && (time - mind.firstSaw >= difficultyOf(bot->getSide()).reaction || pressure > 0.1f);
     // docs/bot-snipers.md: with his rifle he aims by himself; from the hip only at arm's length.
-    const bool snipes = reacted && time >= mind.startledUntil && !blind && !gassed && !swims(own) && marksOne(bot, own, pressure, mind.arrived || !mind.hasPlace, exposed && pressure > 0.1f);
+    const bool snipes = reacted && time >= mind.startledUntil && !blind && !gassed && !swims(own)
+                        && (!task.nest || !mind.hasPlace || mind.arrived || aimsOnTheWay(mind.sawAt, pressure)) && marksOne(bot, own, pressure, mind.arrived || !mind.hasPlace, exposed && pressure > 0.1f);
     const bool canFire = fire >= 0 && reacted && prey.handle != kNobody && !prey.charge && !blind
                          && !(prey.precise && prey.away > 12.0f)
                          && (!gassed || prey.away < t.Blind_gas)
@@ -1804,6 +1820,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     }
     searchLookouts(selfOf(bot));
     searchNests(selfOf(bot));
+    searchHouses(selfOf(bot));
     Mind& mind = minds[id];
     if (!controls(bot))
     {
@@ -1928,7 +1945,7 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     }
 
     // In a house: beside a door or a window that nobody watches.
-    const bool stays = task.kind == TaskHold || task.kind == TaskCapture || task.kind == TaskCover;
+    const bool stays = task.kind == TaskHold || task.kind == TaskCapture || task.kind == TaskCover || (task.kind == TaskBound && time - mind.stillSince > 1.5);
     if (placed && stays && !task.nest && mind.hasPlace && mind.arrived && !mind.refuge && !mind.afterBoat && !mind.hunt.on && mind.placeTask == task.id
         && mind.sawAt < 0.0f && pressure < 0.35f && mind.hunter == kNobody && !swims(own) && time > mind.roomAt && !hasGearJob(bot) && !coverBusy())
     {

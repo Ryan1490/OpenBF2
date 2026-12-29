@@ -27,8 +27,19 @@ inline void findGaps(const std::vector<float>& metres, std::vector<Gap>& out)
     out.clear();
     const int n = static_cast<int>(metres.size());
     const auto at = [&](int i) { const float m = metres[((i % n) + n) % n]; return m < kRoomReach ? m : kRoomReach; };
-    // The wall ends where the next look goes a good deal further.
-    const auto opens = [&](int i, int next) { return at(next) - at(i) > 1.3f + 0.12f * at(i); };
+    // The wall ends where the next look goes further than the wall would, if it went on straight. Along a wall close by each look goes a good deal further than
+    // the one before; that is no door.
+    const auto opens = [&](int i, int next) {
+        if (at(next) - at(i) < 0.6f + 0.06f * at(i))
+            return false;
+        const int before = i - (next - i);
+        const float ax = at(before) * std::cos(gapAngle(before)), az = at(before) * std::sin(gapAngle(before));
+        const float bx = at(i) * std::cos(gapAngle(i)), bz = at(i) * std::sin(gapAngle(i));
+        const float cx = std::cos(gapAngle(next)), cz = std::sin(gapAngle(next)), wx = bx - ax, wz = bz - az;
+        const float across = cx * wz - cz * wx;
+        const float goesOn = std::fabs(across) > 0.0001f ? (ax * wz - az * wx) / across : -1.0f;       // metres to that wall, that way
+        return goesOn < at(i) || goesOn > 3.0f * at(i) || at(next) - goesOn > 0.5f;
+    };
     for (int i = 0; i < n; ++i)
     {
         if (!opens(i, i + 1))
@@ -43,7 +54,7 @@ inline void findGaps(const std::vector<float>& metres, std::vector<Gap>& out)
             const float bx = at(k) * std::cos(gapAngle(k)), bz = at(k) * std::sin(gapAngle(k));
             Gap gap;
             gap.width = std::sqrt((bx - ax) * (bx - ax) + (bz - az) * (bz - az));
-            if (gap.width > 3.6f)
+            if (gap.width > 6.0f)
                 break;
             gap.middleX = 0.5f * (ax + bx);
             gap.middleZ = 0.5f * (az + bz);
@@ -69,7 +80,7 @@ inline bool isRoom(bool roof, const std::vector<float>& metres)
     int walls = 0;
     for (std::size_t i = 0; i < metres.size(); ++i)
         walls += metres[i] < 11.0f ? 1 : 0;
-    return roof && !metres.empty() && walls * 10 >= static_cast<int>(metres.size()) * 6;
+    return roof && !metres.empty() && walls * 2 >= static_cast<int>(metres.size());
 }
 
 // Where he stands beside it: `side` 1 or -1, inside, an arm's length from the edge and from the wall.

@@ -391,6 +391,21 @@ Measured (scripts/banc/artillerie.py of the workshop, a salvo every 32 s on the 
 
 `BotBrain.log`: `artillery: out of here, 39 m from the middle of it`, `artillery: out of it after 2.3 s, 14 m from where it caught him`, `artillery: his way leads into it, he waits`.
 
+### Inside a house
+
+Bots were in a house for 5% of the time (Karkand with 64), and half of that they stood in it with their backs to nothing. Two things (`RoomRules.h`, `RoomBrain`):
+
+**Going in.** The mesh within 48 m of what a squad is after is looked at once, every 3 m on three floors, a little every frame: a roof, and walls on five sides of eight, is a place in a house (`Squad.log`: `houses around 32/161: 51 places in them`).
+`Room.share` (0.5) of a squad that holds a place, or is on the last 70 m of its way there, go into one of them instead of behind a wall, no more than three to a room.
+
+**The door.** What a bot hides from has always been somebody he knows of, or the side his task has him look to. In a room that is the door. When he has come to his place and sees nobody he looks all round, 72 rays of 14 m at 1.3 m above the floor.
+Where the next ray goes further than the wall would, if it went on straight, an opening begins; 0.45 to 6 m of it are a door or a window. Of those within `Room.within` metres (9) he takes the one that is worth most: a door before a window, one that
+nobody of his side watches before any other, the one that steps are heard behind, the one his task looks to. He stands beside it, his back to the wall, and leans out as at any corner; without room beside it he watches it from where he is. After five
+seconds he looks again. `Room.posts 0`: all as before.
+
+Karkand with 64, 240 s: 4 posts at first, 19 since. `BotBrain.log`: `room: goes into a house at ...`, `room: 3 openings, takes the door at -215.9/-67.9, stands beside it at -215.2/-67.2, 2.4 m from here, hears steps`. `BotStats.log`:
+`inside 1: 9.2% of the time in a house, 78% of it still: ...`. Checks: Code/Tests/bot_rooms.cpp.
+
 ### An automatic gun that sees all round
 
 `autoControllerTemplate.fov` is a cone about where the gun points, as in BF2142. A gun that followed a boat 520 m away had a helicopter 69 m behind it for 25 s and never knew (`AutoController.log`, `bot 65 weighs ...`: not on its list).

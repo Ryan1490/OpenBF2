@@ -23,6 +23,13 @@ static float wallAt(float x, float z, float angle)
     return best;
 }
 
+// The same room, but its door goes to a passage: the wall across it is 1.2 m behind the door.
+static float passageAt(float x, float z, float angle)
+{
+    const float dx = std::cos(angle), free = wallAt(x, z, angle);
+    return dx > 0.0001f && free >= 29.0f ? (9.2f - x) / dx : free;
+}
+
 static std::vector<float> roundOf(float x, float z)
 {
     std::vector<float> metres;
@@ -47,6 +54,22 @@ int main()
     }
     findGaps(roundOf(6.5f, 4.5f), gaps);                                        // from a corner, aslant
     CHECK(gaps.size() == 2);
+    std::vector<float> passage;
+    for (int i = 0; i < kRoomRays; ++i)
+        passage.push_back(passageAt(4.0f, 3.0f, 2.0f * 3.14159265f * i / kRoomRays));
+    findGaps(passage, gaps);
+    CHECK(gaps.size() == 2);
+    for (int spot = 0; spot < 6; ++spot)                                        // wherever he stands, and no corner of the room is taken for a door
+    {
+        static const float at[][2] = {{1.0f, 1.0f}, {7.0f, 5.2f}, {0.6f, 5.3f}, {4.0f, 0.5f}, {5.5f, 3.0f}, {2.0f, 4.0f}};
+        findGaps(roundOf(at[spot][0], at[spot][1]), gaps);
+        CHECK(gaps.size() >= 1 && gaps.size() <= 2);
+        for (std::size_t i = 0; i < gaps.size(); ++i)
+        {
+            const float x = at[spot][0] + gaps[i].middleX, z = at[spot][1] + gaps[i].middleZ;
+            CHECK((std::fabs(x - 8.0f) < 0.7f && std::fabs(z - 2.0f) < 0.9f) || (std::fabs(x - 3.0f) < 1.1f && std::fabs(z - 6.0f) < 0.7f));     // aslant and 5 m off it is a metre wrong
+        }
+    }
     std::vector<float> field(kRoomRays, 30.0f);
     findGaps(field, gaps);
     CHECK(gaps.empty());                                                        // no walls, no door

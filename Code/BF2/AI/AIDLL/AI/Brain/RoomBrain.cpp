@@ -3,6 +3,7 @@
 #include "RoomBrain.h"
 
 #include <algorithm>
+#include <cstdio>
 #include <map>
 
 #include "BrainLog.h"
@@ -14,7 +15,9 @@
 #include "ToolUse.h"
 #include "../AIBot/BotMain.h"
 #include "../AIKnowledge/Information.h"
+#include "../Main/CommonSingletonServer.h"
 #include "../../../AIInterface/BFKnowledge/IAIObject.h"
+#include "../../../AIInterface/BFKnowledge/BFTerrain.h"
 
 namespace dice {
 namespace hfe {
@@ -33,6 +36,28 @@ struct Guard
 };
 std::map<unsigned int, Guard> guards;       // by bot
 
+const float kCell = 3.0f, kWide = 48.0f;    // metres between two looks, and from the objective
+const float kFloors[] = {0.4f, 3.5f, 6.5f}; // above the ground
+const int kFloorCount = sizeof(kFloors) / sizeof(kFloors[0]), kAcross = 2 * static_cast<int>(kWide / kCell) + 1;
+
+struct Houses
+{
+    Vec3 middle = {0.0f, 0.0f, 0.0f}, ground = {0.0f, 0.0f, 0.0f};
+    int step = 0;
+    bool done = false;
+    std::vector<Vec3> rooms;
+};
+std::vector<Houses> quarters;
+double searched = -1.0;
+
+struct Claim
+{
+    int side = 0;
+    Vec3 at = {0.0f, 0.0f, 0.0f};
+    double until = -1.0;
+};
+std::map<unsigned int, Claim> claims;       // by bot
+
 } // namespace
 
 RoomAnswer findPost(BotMain* bot, Information* own, const RoomWish& wish, double time, RoomPost& post)
@@ -40,6 +65,7 @@ RoomAnswer findPost(BotMain* bot, Information* own, const RoomWish& wish, double
     const Tuning& t = tuning();
     if (!(t.Room_posts > 0.0f))
         return RoomNone;
+    const unsigned int id = bot->getBotId();
     const Vec3 at = standsAt(own), eyes = above(at, kLooks);
     if (clearLine(above(at, 1.8f), above(at, 9.0f), own->getAIObject()))
         return RoomNone;                    // the sky over him: the one look that most of them take
@@ -52,15 +78,19 @@ RoomAnswer findPost(BotMain* bot, Information* own, const RoomWish& wish, double
             metres[i] = flat(eyes, hit);
     }
     if (!isRoom(true, metres))
+    {
+        if (sayDue(0x700B0000u | id, 30.0))
+            say(LogBot, "bot %u: room: a roof, but too few walls to be one", id);
         return RoomNone;
+    }
     std::vector<Gap> gaps;
     findGaps(metres, gaps);
 
-    const unsigned int id = bot->getBotId();
     const Clue* const clue = clueFor(bot, true);
     FootNavigator feet(own);
     float best = 0.0f;
-    int others = 0;
+    int others = 0, noFloor = 0, tooFar = 0, outside = 0, behind = 0, full = 0;
+    bool beside = true;
     Vec3 middle = at;
     for (std::size_t i = 0; i < gaps.size(); ++i)
     {
@@ -88,6 +118,7 @@ RoomAnswer findPost(BotMain* bot, Information* own, const RoomWish& wish, double
         const float worth = gapWorth(door, watched, heard, flat(at, where)) * (1.0f + 0.25f * faces) * (mine ? 1.3f : 1.0f);
         if (worth <= best)
             continue;
+        bool found = false;
         for (int turn = 0; turn < 2; ++turn)
         {
             // The nearer side of it first.
@@ -101,14 +132,23 @@ RoomAnswer findPost(BotMain* bot, Information* own, const RoomWish& wish, double
             }
             Vec3 to = {at.x + x, at.y, at.z + z};
             const Vec3 wanted = to;
-            if (!feet.settle(at, to) || flat(to, wanted) > 0.6f || std::fabs(to.y - at.y) > 0.8f || flat(at, to) > t.Room_within
-                || (wish.within > 0.0f && flat(to, wish.centre) > wish.within) || !clearLine(eyes, above(to, kLooks), own->getAIObject()))
+            const bool floor = feet.settle(at, to) && flat(to, wanted) < 0.8f && std::fabs(to.y - at.y) < 0.8f;
+            const bool far = flat(at, wanted) > t.Room_within, away = wish.within > 0.0f && flat(wanted, wish.centre) > wish.within + 2.0f;
+            const bool hidden = floor && !clearLine(eyes, above(to, kLooks), own->getAIObject());
+            noFloor += floor ? 0 : 1;
+            tooFar += far ? 1 : 0;
+            outside += away ? 1 : 0;
+            behind += hidden ? 1 : 0;
+            if (!floor || far || away || hidden)
                 continue;
             bool free = true;
             for (std::map<unsigned int, Guard>::const_iterator it = guards.begin(); it != guards.end() && free; ++it)
                 free = it->first == id || time >= it->second.until || flat(it->second.stand, to) > 0.9f;
+            full += free ? 0 : 1;
             if (!free)
                 continue;
+            found = true;
+            beside = true;
             best = worth;
             others = watched;
             post.stand = to;
@@ -116,6 +156,17 @@ RoomAnswer findPost(BotMain* bot, Information* own, const RoomWish& wish, double
             post.door = door;
             middle = where;
             break;
+        }
+        // No room beside it: he keeps his eyes on it from where he is, if nothing better comes.
+        if (!found && worth * 0.5f > best)
+        {
+            best = worth * 0.5f;
+            beside = false;
+            others = watched;
+            post.stand = at;
+            post.beyond = beyond;
+            post.door = door;
+            middle = where;
         }
     }
     if (!(best > 0.0f))
@@ -131,15 +182,121 @@ RoomAnswer findPost(BotMain* bot, Information* own, const RoomWish& wish, double
     guard.stand = post.stand;
     guard.until = time + 12.0;
     if (other)
-        say(LogBot, "bot %u: room: %d openings, takes the %s at %.1f/%.1f, stands beside it at %.1f/%.1f, %.1f m from here%s%s", id, static_cast<int>(gaps.size()),
-            post.door ? "door" : "window", middle.x, middle.z, post.stand.x, post.stand.z, flat(at, post.stand), others ? ", with another one" : "",
-            clue && time - clue->heard.last < 6.0 ? ", hears steps" : "");
+    {
+        char why[96] = "";
+        if (!beside)
+            std::snprintf(why, sizeof(why), " (%d no floor, %d too far, %d off his ground, %d behind a wall, %d taken)", noFloor, tooFar, outside, behind, full);
+        say(LogBot, "bot %u: room: %d openings, takes the %s at %.1f/%.1f, %s %.1f/%.1f, %.1f m from here%s%s%s", id, static_cast<int>(gaps.size()),
+            post.door ? "door" : "window", middle.x, middle.z, beside ? "stands beside it at" : "watches it from", post.stand.x, post.stand.z, flat(at, post.stand),
+            others ? ", with another one" : "", clue && time - clue->heard.last < 6.0 ? ", hears steps" : "", why);
+    }
     return RoomPosted;
+}
+
+void searchHouses(Information* own)
+{
+    const double time = now();
+    if (time == searched || !own || !MeshNavigator::serves())
+        return;
+    searched = time;
+    std::size_t which = 0;
+    while (which < quarters.size() && quarters[which].done)
+        ++which;
+    if (which == quarters.size())
+        return;
+    Houses& one = quarters[which];
+    const int all = kAcross * kAcross * kFloorCount;
+    const IAITerrain* const terrain = static_cast<const IAITerrain*>(CommonSingletonServer::m_iaiTerrain);
+    for (int asked = 0; asked < 40 && one.step < all; ++one.step)
+    {
+        const int cell = one.step / kFloorCount;
+        const float x = (cell % kAcross - kAcross / 2) * kCell, z = (cell / kAcross - kAcross / 2) * kCell;
+        if (x * x + z * z > kWide * kWide)
+            continue;
+        ++asked;
+        Vec3 on = {one.ground.x + x, 0.0f, one.ground.z + z};
+        on.y = terrain->getTerrainAltitude(on.x, on.z) + kFloors[one.step % kFloorCount];
+        bool walks = false;
+        if (!MeshNavigator::floorAt(one.ground, on, 1.4f, 1.6f, 1.6f, walks) || !walks || isWet(on, 0.2f))
+            continue;
+        bool twin = false;
+        for (std::size_t i = 0; i < one.rooms.size() && !twin; ++i)
+            twin = flat(one.rooms[i], on) < 2.0f && std::fabs(one.rooms[i].y - on.y) < 1.5f;
+        if (!twin && one.rooms.size() < 120 && isShelter(on))
+            one.rooms.push_back(on);
+    }
+    if (one.step < all)
+        return;
+    one.done = true;
+    say(LogSquad, "houses around %.0f/%.0f: %d places in them", one.middle.x, one.middle.z, static_cast<int>(one.rooms.size()));
+}
+
+bool houseFor(BotMain* bot, Information* own, const Vec3& objective, const Vec3& centre, float within, float reach, double time, Vec3& out)
+{
+    if (!MeshNavigator::serves())
+        return false;
+    std::size_t which = 0;
+    while (which < quarters.size() && flat(quarters[which].middle, objective) > 12.0f)
+        ++which;
+    if (which == quarters.size())
+    {
+        if (quarters.size() >= 24)
+            quarters.erase(quarters.begin());
+        Houses one;
+        one.middle = one.ground = objective;
+        one.done = !MeshNavigator().settle(standsAt(own), one.ground);
+        quarters.push_back(one);
+        return false;
+    }
+    const Houses& one = quarters[which];
+    if (!one.done)
+        return false;
+    const Vec3 at = standsAt(own);
+    const unsigned int id = bot->getBotId();
+    FootNavigator feet(own);
+    float best = 0.0f;
+    for (std::size_t i = 0; i < one.rooms.size(); ++i)
+    {
+        const Vec3& room = one.rooms[i];
+        const float away = flat(at, room);
+        if (flat(room, centre) > within || away > reach)
+            continue;
+        int others = 0;
+        bool free = true;
+        for (std::map<unsigned int, Claim>::const_iterator it = claims.begin(); it != claims.end() && free; ++it)
+        {
+            if (it->first == id || time >= it->second.until || it->second.side != bot->getSide() || std::fabs(it->second.at.y - room.y) > 1.5f)
+                continue;
+            const float beside = flat(it->second.at, room);
+            free = beside > 1.8f;
+            others += beside < 7.0f ? 1 : 0;
+        }
+        // Two or three to a room, no more; the near one before the far one.
+        const float worth = (free && others < 3 ? 1.0f : 0.0f) * (1.0f - 0.6f * away / std::max(reach, 1.0f)) * (0.8f + 0.4f * chance(id, static_cast<unsigned int>(i), 181));
+        if (worth <= best || !feet.reaches(at, room))
+            continue;
+        best = worth;
+        out = room;
+    }
+    if (!(best > 0.0f))
+        return false;
+    Claim& claim = claims[id];
+    claim.side = bot->getSide();
+    claim.at = out;
+    claim.until = time + 25.0;
+    say(LogBot, "bot %u: room: goes into a house at %.1f/%.1f/%.1f, %.0f m from here, %.0f m from %.0f/%.0f", id, out.x, out.y, out.z, flat(at, out), flat(out, objective),
+        objective.x, objective.z);
+    return true;
 }
 
 void leavesRoom(Bot* bot) { guards.erase(bot->getBotId()); }
 
-void forgetRooms() { guards.clear(); }
+void forgetRooms()
+{
+    guards.clear();
+    claims.clear();
+    quarters.clear();
+}
 
 } // namespace brain
 } // namespace ai
