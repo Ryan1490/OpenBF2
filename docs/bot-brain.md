@@ -362,14 +362,15 @@ twenty metres above everybody.
 
 ### What a mod points out
 
-`ObjectTemplate.armor.aiTarget`, after `createComponent Armor` of any object, by object and never for all of them:
+`ObjectTemplate.armor.aiTarget`, after `createComponent Armor` of a projectile: a mine, a charge, a claymore, a beacon.
 
-- **0**: no bot ever takes it for a target, whether he walks, drives or flies. It is not sensed (`BotSenses`), nor is who sits in it, so they do not run
-  from it either. It wins over `radarAITarget`.
-- **1**: a soldier of the other side shoots at it with his rifle when he sees it: a mine, a charge, a beacon, a crate, an empty vehicle. Before him, within
-  `Object.within` metres, no smoke and nobody of his own in the line, nobody to fight. What is thrown has to lie there first. What belongs to nobody is
-  shot at by both sides. After three bursts that do nothing to it he leaves it alone for a minute.
-- **No line**: as the game does. `ObjectTemplate.Ability.radarAITarget 1` of a radar beacon counts as 1.
+- **1**: a soldier of the other side shoots at it with his rifle when he sees it lie there: before him, within `Object.within` metres, no smoke and nobody
+  of his own in the line, nobody to fight. After three bursts that do nothing to it he leaves it alone for a minute.
+- **0**: they never do, whatever `radarAITarget` says.
+- **No line**: only a radar beacon with `ObjectTemplate.Ability.radarAITarget 1`.
+
+On anything else, a vehicle or a crate of the map, the line is left out and `OpenBF2.log` says so: vehicles have their `aiTemplate`. To hide one from the bots
+that way was tried and is worse than it sounds: what they do not sense they do not take cover from.
 
 `BotBrain.log`: `bot 12: fires at mine_at_projectile, 13 m away, 400 left of it`, `leaves ... alone`. A track on a map tells him nothing of where a beacon is.
 

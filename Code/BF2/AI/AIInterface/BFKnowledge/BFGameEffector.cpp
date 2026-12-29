@@ -452,44 +452,35 @@ void BFGameEffector::thingsNear(int playerId, float metres, std::vector<ThingToS
     if (!man)
         return;
     const Vec3 from = man->getAbsolutePosition();
-    for (int laid = 0; laid < 2; ++laid)
+    const std::set<world::IObject*>& all = world::projectile_armor::targets();
+    for (std::set<world::IObject*>::const_iterator it = all.begin(); it != all.end(); ++it)
     {
-        const std::set<world::IObject*>& all = laid ? world::projectile_armor::targets() : world::projectile_armor::marked();
-        for (std::set<world::IObject*>::const_iterator it = all.begin(); it != all.end(); ++it)
-        {
-            world::IObject* const one = *it;
-            world::IArmorGLComp* const armor = one ? static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(one)) : 0;
-            if (!armor || one->getObjectInDestroyList() || !(armor->getMaxHitPoints() > 0.0f) || !(armor->getHitPoints() > 0.0f))
-                continue;
-            const Vec3& at = one->getAbsolutePosition();
-            const float x = at.x - from.x, y = at.y - from.y, z = at.z - from.z;
-            if (x * x + y * y + z * z > metres * metres
-                || !world::projectile_armor::wantedByBots(
-                    world::projectile_armor::registry().policy(static_cast<world::ArmorGLComp*>(armor)->getTemplateForSpawner()),
-                    laid && world::radar::beaconCandidate(player, one, metres)))
-                continue;
-            int team = 0;
-            if (laid)
-            {
-                world::IPhysicsNode* const node = static_cast<world::IPhysicsNode*>(world::object_detail::LayoutAccess::physicsNode(one));
-                const Vec3 speed = node ? node->getPositionalSpeed() : Vec3{0.0f, 0.0f, 0.0f};
-                if (node && world::projectile_armor::inFlight(one->getParent() != 0, node->getEnabled() && !node->getIsSleeping(),
-                                                              std::sqrt(speed.x * speed.x + speed.y * speed.y + speed.z * speed.z)))
-                    continue;               // not before it lies there
-                team = static_cast<world::GenericProjectile*>(static_cast<world::IProjectileObject*>(one->queryInterface(world::IID_IProjectileObject)))->getTeam();
-            }
-            else if (world::IPlayerControlObject* const seat = static_cast<world::IPlayerControlObject*>(one->queryInterface(world::IID_IPlayerControlObject)))
-                team = seat->getTeam();
-            if (team == player->getTeam())
-                continue;
-            ThingToShoot thing;
-            thing.id = one->getObjectId();
-            thing.at = at;
-            thing.radius = one->getPhysicBoundingRadius();
-            thing.health = armor->getHitPoints();
-            thing.name = one->getTemplate() ? one->getTemplate()->getName() : std::string();
-            out.push_back(thing);
-        }
+        world::IObject* const one = *it;
+        world::IArmorGLComp* const armor = one ? static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(one)) : 0;
+        void* const face = armor ? one->queryInterface(world::IID_IProjectileObject) : 0;
+        if (!face || one->getObjectInDestroyList() || !(armor->getMaxHitPoints() > 0.0f) || !(armor->getHitPoints() > 0.0f))
+            continue;
+        const Vec3& at = one->getAbsolutePosition();
+        const float x = at.x - from.x, y = at.y - from.y, z = at.z - from.z;
+        if (x * x + y * y + z * z > metres * metres
+            || !world::projectile_armor::wantedByBots(world::projectile_armor::registry().policy(static_cast<world::ArmorGLComp*>(armor)->getTemplateForSpawner()),
+                                                      world::radar::beaconCandidate(player, one, metres)))
+            continue;
+        world::IPhysicsNode* const node = static_cast<world::IPhysicsNode*>(world::object_detail::LayoutAccess::physicsNode(one));
+        const Vec3 speed = node ? node->getPositionalSpeed() : Vec3{0.0f, 0.0f, 0.0f};
+        if (node && world::projectile_armor::inFlight(one->getParent() != 0, node->getEnabled() && !node->getIsSleeping(),
+                                                      std::sqrt(speed.x * speed.x + speed.y * speed.y + speed.z * speed.z)))
+            continue;                       // not before it lies there
+        const int team = static_cast<world::GenericProjectile*>(static_cast<world::IProjectileObject*>(face))->getTeam();
+        if (team <= 0 || team == player->getTeam())
+            continue;
+        ThingToShoot thing;
+        thing.id = one->getObjectId();
+        thing.at = at;
+        thing.radius = one->getPhysicBoundingRadius();
+        thing.health = armor->getHitPoints();
+        thing.name = one->getTemplate() ? one->getTemplate()->getName() : std::string();
+        out.push_back(thing);
     }
 }
 

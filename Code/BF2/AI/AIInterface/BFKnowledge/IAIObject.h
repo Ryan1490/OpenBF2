@@ -115,7 +115,6 @@ public:
     virtual void striveForRotationalSpeed(int axis, float target, float step) = 0;   // +0x144
     virtual int getPlayerId() const = 0;                                        // +0x148
     virtual IAIObject* getWreckObject(world::IObject* wreck) const = 0;         // +0x14C
-    virtual bool isAITarget() const = 0;        // [CHOSEN, not recovered] appended: false when armor.aiTarget 0 of it, or of what carries it, says so
 };
 
 } // namespace ai

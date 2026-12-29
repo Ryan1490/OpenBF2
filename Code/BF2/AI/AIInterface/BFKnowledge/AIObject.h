@@ -68,7 +68,6 @@ public:
     virtual bool isRootObject() const;                          // +0x140
     virtual int getPlayerId() const;                            // +0x148
     virtual IAIObject* getWreckObject(world::IObject* wreck) const;   // +0x14C
-    virtual bool isAITarget() const;                           // [CHOSEN] appended
 
     // AIObject's own two slots
     virtual void createInfoPlugins(unsigned int handle, bool real, int side);   // +0x150
