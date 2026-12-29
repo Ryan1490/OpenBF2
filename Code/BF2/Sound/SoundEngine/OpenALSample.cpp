@@ -594,7 +594,7 @@ void OpenALSample::applyDistanceAndCone()
     al_Sourcef(m_source, AL_ROLLOFF_FACTOR, t->m_rolloff);
     float reverb = t->getReverbLevel();
     if (category() != soundmix::Interface)              // [CHOSEN, not recovered] docs/stun.md, "Who lies there"
-        reverb = (std::max)(reverb, 0.85f * t->getGlobalEffectLevel() * soundmix::value(soundmix::HearingFar));
+        reverb *= 1.0f - 0.8f * t->getGlobalEffectLevel() * soundmix::value(soundmix::HearingShut);
     if (g_eaxAvailable)
         m_eax.lRoom = linearToMillibel(reverb);
     if (t->hasCone())
@@ -1029,10 +1029,9 @@ void OpenALSample::update(int steps)
     const float heard = kind == soundmix::Interface ? 0.0f : t->getGlobalEffectLevel(), dull = heard * soundmix::value(soundmix::HearingDull);
     if (dull > 0.0f)
         m_eax.lDirectHF -= (std::int32_t) (3400.0f * dull);
-    // As from far away: what comes straight from it is weak and without its highs, and what the place throws back is what he hears (applyDistanceAndCone, updateListener).
-    const float away = heard * soundmix::value(soundmix::HearingFar);
-    m_eax.lDirect = -(std::int32_t) (1800.0f * away);
-    m_eax.lDirectHF -= (std::int32_t) (2600.0f * away);
+    // docs/stun.md, "Who lies there". The filter reaches down to one kilohertz only when it takes 60 dB of the highs, and an echo would put him into a building.
+    const float shut = heard * soundmix::value(soundmix::HearingShut), away = heard * soundmix::value(soundmix::HearingFar);
+    m_eax.lDirectHF = (std::max)(-10000, m_eax.lDirectHF - (std::int32_t) (6000.0f * shut));
     float tinnitus = t->getGlobalEffectLevel() * g_soundEngineInstance->m_tinnitusLevel;
     if (g_eaxAvailable && (is3D() || 0.0f != g_soundProperties->get(SoundProperties::Use2dOcclusion)))
         setOcclusion(tinnitus);
@@ -1053,7 +1052,7 @@ void OpenALSample::update(int steps)
     gain = clamp01(volume * groupGain) * boost * gain * airFactor * mixGain(kind)
          * soundmix::throughCamera(soundmix::value(soundmix::CameraLevel), kind, is3D());      // docs/cameras.md
     gain *= (1.0f - (g_eaxAvailable ? 0.55f : 0.85f) * dull) * (1.0f - heard * soundmix::value(soundmix::HearingGone))       // docs/stun.md
-         * (1.0f - (g_eaxAvailable ? 0.15f : 0.65f) * away);
+         * std::pow(10.0f, -1.2f * away) * (g_eaxAvailable ? 1.0f : 1.0f - 0.5f * shut);
     if (g_soundEngineInstance->m_localActive) {
         if (kind == soundmix::Ambience) {
             if (t->m_localRole != ambience::Preserve)
@@ -1114,9 +1113,10 @@ void OpenALSample::update(int steps)
             const int mb = acoustics::facadeLoss(soundmix::value(soundmix::FacadeAxis),
                 soundmix::value(soundmix::FacadeDiagonal),p.x-ear.x,p.y-ear.y,p.z-ear.z);
             loss = static_cast<int>(mb * acoustics::unit(soundmix::value(soundmix::FacadeDirection)));
-            if (m_started) loss = static_cast<int>(acoustics::approach(-float(m_eax.lRoomHF),float(loss),25));
+            if (m_started) loss = static_cast<int>(acoustics::approach(-float(m_eax.lRoomHF + m_shutRoom),float(loss),25));
         }
-        m_eax.lRoomHF = -loss;
+        m_shutRoom = (std::int32_t) (6000.0f * shut);               // docs/stun.md: the echo loses its highs as well
+        m_eax.lRoomHF = (std::max)(-10000, -loss - m_shutRoom);
     }
     if (g_eaxAvailable && !(m_eaxKnown && !std::memcmp(&m_eax, &m_eaxSent, sizeof(m_eax))))
     {

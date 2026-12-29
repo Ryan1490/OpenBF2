@@ -54,6 +54,7 @@ public:
     void  placeSource(float* distance);
     void  placeAtSide();                            // [CHOSEN, not recovered]
     float m_sideNow = 0.0f;
+    std::int32_t m_shutRoom = 0;            // [CHOSEN, not recovered] docs/stun.md: of lRoomHF, what who lies there does not hear
     void  startSub();
     void  updateSub(float gain);
     void  releaseSub();

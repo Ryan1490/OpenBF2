@@ -45,25 +45,27 @@ struct Down
 {
     bool   active = true;
     Layers sounds;
-    float  muffle = 25.0f;                  // per cent of the other sounds that is lost
-    float  away = 80.0f;                    // per cent: how far off they seem to be
+    float  muffle = 100.0f;                 // per cent: how much of the highs of the others is gone
+    float  away[2] = { 60.0f, 60.0f };      // per cent: how weak they are when he falls, and when his time is over
 
     static const std::vector<std::string>& lines();
     bool        says(const std::string& line, const Words& words, std::string& complaint);
     std::string script() const;
 };
 
-// How far off the others sound to him, 0 to 1. It comes over him within a second and grows with the time that is gone; it leaves him quickly when he is helped up,
-// and slowly when he dies, until the page of the spawn has its own quiet.
+// What is left of the others for who lies there. It comes over him within a second; it leaves him quickly when he is helped up, and slowly when he dies, until the page
+// of the spawn has its own quiet.
 class Faint
 {
 public:
-    float step(const Down* down, float gone, bool alive, float seconds);     // down: he lies there; gone: 0 to 1, of his time
-    float now() const { return m_now; }
-    void  clear() { m_now = 0.0f; }
+    void  step(const Down* down, float gone, bool alive, float seconds);     // down: he lies there; gone: 0 to 1, of his time
+    float shut() const { return m_is * m_shut; }        // 0 to 1: of the highs
+    float away() const { return m_is * m_away; }        // 0 to 1: of the loudness, 24 dB at the most
+    bool  is() const { return m_is > 0.0f; }
+    void  clear() { m_is = 0.0f; }
 
 private:
-    float m_now = 0.0f;
+    float m_is = 0.0f, m_shut = 0.0f, m_away = 0.0f;
 };
 
 // ObjectTemplate.hitReaction.*: a soldier who is hit.

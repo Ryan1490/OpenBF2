@@ -134,7 +134,7 @@ void forget()
     s_stun.stop();
     s_down.stop();
     s_fear.stop();
-    hears(0.0f, 1.0f, 0.0f, s.faint.now());
+    hears(0.0f, 1.0f, 0.0f, s.faint.shut(), s.faint.away());
 }
 
 class Answers final : public IEventListener
@@ -148,10 +148,10 @@ public:
         if (g_system && g_system->getWallClockTime() - s.seen > 0.3)
         {
             silence();
-            if (s.faint.now() > 0.0f)
+            if (s.faint.is())
             {
                 s.faint.clear();
-                hears(0.0f, 1.0f, 0.0f, 0.0f);
+                hears(0.0f, 1.0f, 0.0f, 0.0f, 0.0f);
             }
         }
         FeelLook& look = *static_cast<FeelLook*>(data);
@@ -229,8 +229,11 @@ Moves frame(world::IPlayer& player, bool looksOut, float seconds)
     {
         silence();
         s.body = body;
-        if (s.faint.now() > 0.0f)               // his view leaves his body, and the noise of the fight stays off
-            hears(0.0f, 1.0f, 0.0f, s.faint.step(0, 1.0f, false, seconds));
+        if (s.faint.is())                       // his view leaves his body, and the noise of the fight stays off
+        {
+            s.faint.step(0, 1.0f, false, seconds);
+            hears(0.0f, 1.0f, 0.0f, s.faint.shut(), s.faint.away());
+        }
         return moves;
     }
     if (body != s.body)
@@ -257,8 +260,9 @@ Moves frame(world::IPlayer& player, bool looksOut, float seconds)
     s_down.play(down ? down->sounds : kNone, down ? 1.0f : 0.0f, rings);
     s_fear.play(meter ? meter->sounds : kNone, fear, rings);
     // The one that takes most of his hearing counts, they do not add up.
-    hears((std::max)((std::max)(0.01f * by.muffle * now.dull, down ? 0.01f * down->muffle : 0.0f), 0.35f * fear), 1.0f - (1.0f - 0.01f * by.soundSpeed) * now.dull, now.deaf,
-          s.faint.step(down, s.time > 0.0f ? 1.0f - left / s.time : 0.0f, true, seconds));
+    s.faint.step(down, s.time > 0.0f ? 1.0f - left / s.time : 0.0f, true, seconds);
+    hears((std::max)(0.01f * by.muffle * now.dull, 0.35f * fear), 1.0f - (1.0f - 0.01f * by.soundSpeed) * now.dull, now.deaf,
+          s.faint.shut(), s.faint.away());
 
     const Jolt& jolt = s.flinches.now();
     FeelLook&   look = s.look;

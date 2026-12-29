@@ -117,22 +117,31 @@ bool Down::says(const std::string& line, const Words& words, std::string& compla
     if (line == "muffle")
         return one(words, 0.0f, 100.0f, muffle, complaint);
     if (line == "far")
-        return one(words, 0.0f, 100.0f, away, complaint);
+    {
+        Words first(words.begin(), words.begin() + (words.empty() ? 0 : 1)), last(words.empty() ? words.end() : words.end() - 1, words.end());
+        if (words.size() > 2)
+            return complaint = "one number or two", false;
+        return one(first, 0.0f, 100.0f, away[0], complaint) && one(last, 0.0f, 100.0f, away[1], complaint);
+    }
     return complaint = kUnknown, false;
 }
 
-float Faint::step(const Down* down, float gone, bool alive, float seconds)
+void Faint::step(const Down* down, float gone, bool alive, float seconds)
 {
-    const float wanted = down && alive ? 0.01f * down->away * (0.6f + 0.4f * (std::min)(1.0f, (std::max)(0.0f, gone))) : 0.0f;
-    const float most = seconds / (wanted > m_now ? 1.0f : alive ? 0.4f : 2.5f);
-    m_now += (std::max)(-most, (std::min)(most, wanted - m_now));
-    return m_now;
+    if (down && alive)
+    {
+        m_shut = 0.01f * down->muffle;
+        m_away = 0.01f * (down->away[0] + (down->away[1] - down->away[0]) * (std::min)(1.0f, (std::max)(0.0f, gone)));
+        m_is = (std::min)(1.0f, m_is + seconds);
+    }
+    else
+        m_is = (std::max)(0.0f, m_is - seconds / (alive ? 0.4f : 2.5f));
 }
 
 std::string Down::script() const
 {
     std::ostringstream out;
-    out << "ObjectTemplate.downState.active " << (active ? 1 : 0) << '\n' << sounds.script("downState") << "ObjectTemplate.downState.muffle " << muffle << "\nObjectTemplate.downState.far " << away << '\n';
+    out << "ObjectTemplate.downState.active " << (active ? 1 : 0) << '\n' << sounds.script("downState") << "ObjectTemplate.downState.muffle " << muffle << "\nObjectTemplate.downState.far " << away[0] << ' ' << away[1] << '\n';
     return out.str();
 }
 

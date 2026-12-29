@@ -142,15 +142,15 @@ void Ring::stop()
     m_key.clear();
 }
 
-void hears(float dull, float speed, float gone, float away)
+void hears(float dull, float speed, float gone, float shut, float away)
 {
-    static float s_now[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
-    static const char* const kNames[4] = { "hearing-dull", "hearing-speed", "hearing-gone", "hearing-far" };
-    static const float kRest[4] = { 0.0f, 1.0f, 0.0f, 0.0f };
-    const float wanted[4] = { dull, speed, gone, away };
+    static float s_now[5] = { 0.0f, 1.0f, 0.0f, 0.0f, 0.0f };
+    static const char* const kNames[5] = { "hearing-dull", "hearing-speed", "hearing-gone", "hearing-shut", "hearing-far" };
+    static const float kRest[5] = { 0.0f, 1.0f, 0.0f, 0.0f, 0.0f };
+    const float wanted[5] = { dull, speed, gone, shut, away };
     if (!g_bfSound || !g_bfSound->engine())
         return;
-    for (int i = 0; i < 4; ++i)
+    for (int i = 0; i < 5; ++i)
         if (wanted[i] != s_now[i] && (std::fabs(wanted[i] - s_now[i]) > 0.004f || wanted[i] == kRest[i]))
             g_bfSound->engine()->setProperty(kNames[i], s_now[i] = wanted[i]);
 }

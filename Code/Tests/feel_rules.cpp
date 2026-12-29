@@ -252,29 +252,33 @@ static void pressed()
 
 static void faint()
 {
-    Down  down;
-    check(say(down, "far 60") && down.away == 60.0f && !say(down, "far 101") && !say(down, "far"), "how far off he hears the others is read");
+    Down down;
+    check(say(down, "far 60") && down.away[0] == 60.0f && down.away[1] == 60.0f, "how weak the others are is read");
+    check(say(down, "far 15 95") && down.away[0] == 15.0f && down.away[1] == 95.0f && again(down, "downState"), "when he falls and at the end");
+    check(!say(down, "far 101") && !say(down, "far") && !say(down, "far 1 2 3"), "and nothing else");
+    down.muffle = 100.0f;
+    down.away[0] = 20.0f;
+    down.away[1] = 80.0f;
     Faint faint;
     float most = 0.0f, last = 0.0f;
-    for (int i = 0; i < 100; ++i)
+    for (int i = 0; i < 101; ++i)
     {
-        const float now = faint.step(&down, 0.0f, true, 0.01f);
-        most = (std::max)(most, now - last);
-        last = now;
+        faint.step(&down, 0.0f, true, 0.01f);
+        most = (std::max)(most, faint.shut() - last);
+        last = faint.shut();
     }
-    check(near(last, 0.36f) && most < 0.011f, "they go off within a second and never at once");
-    for (int i = 0; i < 1000; ++i)
-        faint.step(&down, 1.0f, true, 0.01f);
-    check(near(faint.now(), 0.6f), "and further the less time he has left");
+    check(near(faint.shut(), 1.0f) && near(faint.away(), 0.2f) && most < 0.011f, "it comes over him within a second and never at once");
+    faint.step(&down, 1.0f, true, 0.01f);
+    check(near(faint.away(), 0.8f), "and is what the mod says at the end of his time");
     Faint helped = faint, dead = faint;
-    for (int i = 0; i < 30; ++i)
+    for (int i = 0; i < 41; ++i)
     {
         helped.step(0, 1.0f, true, 0.01f);
         dead.step(0, 1.0f, false, 0.01f);
     }
-    check(near(helped.now(), 0.0f) && dead.now() > 0.4f, "helped up he hears at once, dead only after a while");
-    down.active = false;
-    check(faint.step(0, 0.0f, true, 10.0f) == 0.0f, "and at last all is as ever");
+    check(!helped.is() && dead.shut() > 0.8f, "helped up he hears at once, dead only after a while");
+    dead.step(0, 1.0f, false, 3.0f);
+    check(!dead.is() && dead.away() == 0.0f, "and at last all is as ever");
 }
 
 int main()
