@@ -61,7 +61,7 @@ player can accept it or not. The shipped strategy keeps the spawn points and giv
 | Jammer | over that place instead once two of them are known there and ours are within 170 m; over one of ours whom a missile has found; decoys far from an attack, one time in four; `Command.jams` seconds apart, -1: never |
 | Strikes and drops of a mod | see [the assets](command-assets.md#bots) |
 | Scan | every `Command.scan` seconds; what only he sees he tells the nearest squad, once |
-| Crate, vehicle | when a squad asks: hurt, or far to go on foot with nothing to drive |
+| Crate, vehicle | when a squad asks: hurt, or far to go on foot with nothing to drive. A player at the post is asked for them, and for shells, by the bots who lead ([his page](commander.md#what-he-is-asked-for)) |
 
 Measured on the shipped guns: the first shell comes down 16 to 22 s after the word is given, the last after 46 s, up to
 55 m off. Bots of both sides keep clear of a barrage for that long.
@@ -152,12 +152,16 @@ A client only writes to a server that has spoken, so never to a retail one.
 | `measured 1` | whoever gets what the drone sees as measurements ([radar](ability-radar.md#missions)) |
 | `jam <map> <lock> <picture>` | whoever is jammed: 1 for what does not work now |
 | `zone <n> own\|other <x> <z> <radius> <seconds> <effect> <squad>` | the side whose it is; `other`, about where it is, the commander of the other one |
+| `goes <n> <x> <z>` | the same, for what flies: metres a second, eastwards and northwards |
+| `personal <player> <mission> <x> <z>` | that player, who has been told something alone, and his leader |
+| `set <squad> <asset> <notches>` | the commander: how that squad would like to have what it asks for |
 | `refused <what> <why>` | whoever asked |
 
 | Line, client to server | Who may |
 |---|---|
 | `squad <n> move\|take\|hold\|destroy\|repair\|none <x/y/z or object>` | the commander; a leader for his own |
 | `bot <player> ...` the same, `stance <player\|all> ...`, `role <player\|all> <0..6\|free>`, `keep <player\|all> yes\|no` | the leader |
+| `set <asset> <notches or ->` | a leader, before he asks for it |
 | `advice <n> yes\|no`, `first <guns\|satellite\|uav>`, `asset <name> <x/y/z or s and a squad> [<notches>]` | the commander |
 
 The server judges each line: side, rank, squad, inside the combat area, eight in a row and four a second. An object has to

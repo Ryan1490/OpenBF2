@@ -4125,6 +4125,15 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
   `Code/BF2/Game/MapList.cpp`, `Code/BF2/Game/GameServer/BanList.cpp`, `Code/BF2/Game/GameServer/GameServer.cpp`; `Code/Tests/script_text.cpp`,
   `Code/Tests/general_settings_runtime.cpp`
 
+## The inside of a vehicle ends with it
+
+- **Retail:** The sound of the inside of a vehicle (`S_..._Ambient` of its seat) begins when the local player gets in and ends only when he gets out (`PlayerControlObject::setListenerEnvironment`, dedicated `0x594220`).
+  Who has died in his seat, and whose vehicle `admin.restartMap` then takes away, never gets out: he hears it on foot in the next round, until he has been in another vehicle.
+- **OpenBF2:** While nobody of this computer sits in anything, the sound engine has no such sound, no wind and nothing that dulls the rest (`BfSound::update`).
+- **Applies to:** Client; all platforms.
+- **Retail clients:** Nothing changes on the wire.
+- **Source:** `Code/BF2/Sound/BfSound.cpp` (`isOutOfSeat`)
+
 ## The radar of an empty vehicle stays on the map
 
 - **Retail:** A vehicle with a radar comes into the list of the map when a soldier gets into the seat that has it (`Soldier::enterVehicle`, `BF2.exe` `0x5ACADE`), and goes out of it when somebody gets out by that same
@@ -4132,3 +4141,44 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **OpenBF2:** `Bf2MenuMapNode` neither draws nor asks the radar of a vehicle without anybody in it; it is there again as soon as somebody sits in it.
 - **Applies to:** Client; all platforms.
 - **Source:** `Code/BF2/Menu/Bf2MenuMapNode.cpp` (`radarServed`)
+
+## The end of a round does not hold the game up
+
+- **Retail:** The screen at the end of a round is a Flash movie (`endOfRound.swf`) that loads the four pictures of the level behind it all at once (`SwiffRender::loadTexture`, `RendDX9.dll` `0x101B9C30`). Each is read
+  and enlarged to the next power of two on the thread that draws, so the picture stands still at the end of every round, the longer the larger they are.
+- **OpenBF2:** With our page of the end of a round the movie does not run at all. For a mod that keeps its own menu the enlarging of our D3DX, with Direct3D 12, goes along the rows and then down the columns: 1600 by 900
+  took half a second and takes a fiftieth of one.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Menu/BetweenRoundsLogic.cpp`, `Code/BF2/Platform/Gfx/Metal/D3DXPixels.cpp` (`convertStretched`), `Code/Tests/d3dx_pixels.cpp`
+
+## A line is taken back with the kind of kit that has fired it
+
+- **Retail:** A line of the crossbow keeps the kind of the kit of who has fired it (`Zipline::init`, `bf2_w32ded.exe` `0x57DCCB`), and he takes it back with the key that drops things when he has a kit of that kind.
+- **Reconstruction until now:** It kept the number of the line that he was hanging on, which is 0: only kits of the first kind (special forces) could take a line back.
+- **Applies to:** Server; all platforms.
+- **Source:** `Code/BF2/Game/Objects/Game/Zipline.cpp` (`Zipline::init`)
+
+## A rope moves with every picture
+
+- **Retail:** The rope of a grappling hook makes thirty steps a second (`GrapplingHookRope::m_frameRate`), and its links are drawn where the last one has left them. With more pictures than that it flies and swings in jerks.
+- **OpenBF2:** Between two steps each link is drawn on the way from the one to the other. While no hook holds it, it is drawn without the folds in which its pieces lie when it leaves the hand. Where the rope is, who can
+  climb it and what it hangs on do not change, and a dedicated server does nothing of it.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Game/Objects/Game/GrapplingHookRope.cpp` (`setRopeLinksTransformations`)
+
+## Down a rope as fast on every computer
+
+- **Retail:** Who slides down the rope of a grappling hook takes one step with every picture (`GrapplingHookRopeContainer::handleClimber`); on the way up the time of the picture counts. At thirty pictures a second he
+  comes to six metres a second, at a hundred and fifty to thirty: he is at the bottom at once, and falls to his death where the rope ends in the air.
+- **OpenBF2:** The step is that of thirty pictures a second, whatever the computer draws. A dedicated server, which has thirty, does as before.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Game/Objects/Game/GrapplingHookRopeContainer.cpp` (`handleClimber`)
+
+## The links of a rope lie along it
+
+- **Retail:** Each of the 52 links of the rope of a grappling hook is turned by three axes that are made at right angles from two: along the link and upwards. The call gives them the wrong way round
+  (`RopeLink::setTransformation`, `bf2_w32ded.exe` `0x59EF8E`; the function at `0x689DF0` keeps the first one), so that the upward one stays and the one along the link is bent. Only a rope in the plane of the first two
+  axes of the level looks right: any other one is a row of slanted sticks with gaps between them.
+- **OpenBF2:** The axis along the link stays, and a link is as long as the piece of the rope that it stands for.
+- **Applies to:** Client; all platforms.
+- **Source:** `Code/BF2/Game/Objects/Game/RopeLink.cpp` (`setTransformation`)

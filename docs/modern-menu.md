@@ -21,7 +21,7 @@ own Flash menu does more than the retail one keeps it with `original`. `OPENBF2_
 be read give the original menu too. The page of the spawn and those beside it have a setting and a line of the mod of their own ([kits](kits.md)): they are there with either menu.
 
 `MainMenuLogic` and `BetweenRoundsLogic` still exist and hold the Flash movie. While ours has the screen they neither draw
-nor, for the main menu, run it (`modern::replacesMenu`). Two things that only the movie's script did are done here: the
+nor run it (`modern::replacesMenu`). Two things that only the movie's script did are done here: the
 requests of the command line (`+joinServer`, `+hostServer`, `+playNow`) after the login, and the reason why a game ended.
 
 ## Pages
@@ -29,12 +29,15 @@ requests of the command line (`+joinServer`, `+hostServer`, `+playNow`) after th
 - **Main menu**: profiles (choose, create, delete, log in to an account); *Solo*, a match alone with bots; *Multiplayer*, with the server
   list, a server by its address, and a match that the local network sees. Both kinds of match have the same [rules](match-rules.md). Statistics, demos, mods and a new online account are in the original menu, one click away.
   While the engine makes shaders ahead, a bar at the lower right says how many are ready; nothing waits for it ([renderer and shaders](graphics-settings.md#renderer-and-shaders)).
-- **Pause**: the menu key in a game. The game goes on behind it, out of focus. The main menu is not loaded, so nothing is
+- **Pause**: the menu key in a game, from every page of the match as well: it closes a menu, a line that he writes in and what he has in his hand first, and then it opens the pause at once.
+  The game goes on behind it, out of focus. The main menu is not loaded, so nothing is
   waited for; leaving the match opens it, since the engine answers a menu's requests in a menu only.
   Nothing of the soldier is here: his kit, his place and the end of his life are on the page of the spawn, as in the original game.
 - **Spawn**, unless the player prefers that of the mod: classes, a kit to put together, squads and the map card in place of the spawn screen of the mod
   ([kits](kits.md)). The game is seen behind it. Its key and its cross close it for who is alive; Escape
   opens the pause.
+- **How long still.** Where a round has an end, a clock over the map of the pages counts down to it, red in the last minute (`clock.hurries` of `contents.con`), and the radio says what is left after `clock.told`
+  seconds: 600, 300, 60, 30 and 10 as delivered. The time limit is that of the server (`sv.timeLimit`, *Create a match*).
 - **Squad**, the second tab of that page: who is in it and how they are, its orders, who leads it, the squads that he can join ([squads](squads.md)).
   During the match a small list of the squad stays at the side of the screen.
 - **Loading**: the map's own pictures, name and briefing, the [map card](maps.md), the settings of the match, hints with the player's

@@ -78,6 +78,7 @@ A line that is written wrong stops nothing and is told in `OpenBF2.log`, below. 
 | `openbf2.hud.downScreen` | 0, 1 | Who lies there sees how long a medic can still help him, and how to give up |
 | `openbf2.hud.healthLoss` | 0, 1 | On the bar of his life, what he has just lost of it |
 | `openbf2.hud.sharpIcons` | 0, 1 | The small icons of the map are made four times as large when they are read, with clean edges: the files stay as they are. An icon with more than 64 dots from edge to edge is left alone |
+| `openbf2.hud.mapShells` | 0, 1 | For shells and missiles that a mod puts on the map by a strategic object. The map of the HUD shows each one of his own side where it is, with a ring where it comes down, and none of the enemy. Without it there is one sign for all those of one name, in their middle, and either side sees those of both |
 | `openbf2.hud.turnToContact` | 0, 1 | A key turns the gun of his seat to the contact of the radar that he looks at, as fast as it turns and without a shot |
 | `openbf2.hud.orderWheel` | 0, 1 | A leader and a commander hold the key of the rose: a wheel of orders opens in its place |
 | `openbf2.hud.radioList` | 0, 1 | What waits for the answer of a leader or a commander is a list, with a key for yes and one for no |
