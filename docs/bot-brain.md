@@ -360,11 +360,18 @@ twenty metres above everybody.
   anything, up to 21 metres up. Now none of 20, and all 20 within 5 metres of the place, 1.7 in the middle.
 - `AutoController.log`, at every throw: `throw: bot 12 ushgr_m67, 0.70 of its speed, flat, for x/y/z, ends at x/y/z, up 1 m, 3 touches, 0.6 m beside, 2 flights`.
 
-### Radar beacons
+### What a mod points out
 
-A beacon of the other side that a mod gives to the bots (`ObjectTemplate.Ability.radarAITarget 1`, with armor: `radar::beaconCandidate`) is shot at with the
-rifle by a soldier on foot who sees it: before him, within `Beacon.within` metres, no smoke and nobody of his own in the line, nobody to fight. A track on
-a map tells him nothing of where it is.
+`ObjectTemplate.armor.aiTarget`, after `createComponent Armor` of any object, by object and never for all of them:
+
+- **0**: no bot ever takes it for a target, whether he walks, drives or flies. It is not sensed (`BotSenses`), nor is who sits in it, so they do not run
+  from it either. It wins over `radarAITarget`.
+- **1**: a soldier of the other side shoots at it with his rifle when he sees it: a mine, a charge, a beacon, a crate, an empty vehicle. Before him, within
+  `Object.within` metres, no smoke and nobody of his own in the line, nobody to fight. What is thrown has to lie there first. What belongs to nobody is
+  shot at by both sides. After three bursts that do nothing to it he leaves it alone for a minute.
+- **No line**: as the game does. `ObjectTemplate.Ability.radarAITarget 1` of a radar beacon counts as 1.
+
+`BotBrain.log`: `bot 12: fires at mine_at_projectile, 13 m away, 400 left of it`, `leaves ... alone`. A track on a map tells him nothing of where a beacon is.
 
 ### Armour
 

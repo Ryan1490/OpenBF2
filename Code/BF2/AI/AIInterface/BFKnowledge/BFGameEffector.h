@@ -23,6 +23,15 @@ namespace world { class IObject; class IPlayer; struct HangingRope; struct RopeT
 
 namespace ai {
 
+// [CHOSEN, not recovered]
+struct ThingToShoot
+{
+    unsigned int id;
+    Vec3 at;
+    float radius, health;
+    std::string name;
+};
+
 class IAIGameEffector
 {
 public:
@@ -88,8 +97,8 @@ public:
     virtual bool bodyPoint(IAIObject* soldier, bool head, Vec3& at) = 0;
     // Metres at which the fog of the level hides a man from a player, whatever he looks through.
     virtual float furthestSight() = 0;
-    // Radar beacons of the other side that a mod lets the bots shoot at, that near to him: where they are, seen or not.
-    virtual void beaconsNear(int playerId, float metres, std::vector<Vec3>& out) = 0;
+    // Things that a mod gives to the bots to shoot at (armor.aiTarget 1, radarAITarget 1), not of his side, that near to him: seen or not.
+    virtual void thingsNear(int playerId, float metres, std::vector<ThingToShoot>& out) = 0;
     // The squad on whose leader one comes back at that spawn group; 0: anybody may.
     virtual int squadOfSpawnGroup(int group) = 0;
 };
@@ -132,7 +141,7 @@ public:
     virtual bool hasRole(InformationType role);
     virtual bool bodyPoint(IAIObject* soldier, bool head, Vec3& at);
     virtual float furthestSight();
-    virtual void beaconsNear(int playerId, float metres, std::vector<Vec3>& out);
+    virtual void thingsNear(int playerId, float metres, std::vector<ThingToShoot>& out);
     virtual int squadOfSpawnGroup(int group);
 
 private:

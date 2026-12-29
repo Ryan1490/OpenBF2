@@ -907,6 +907,9 @@ void BotSenses::event_projectile(FireObject* fire, unsigned int handle)
 void BotSenses::event_seenObject(unsigned int handle, const Vec3& position, unsigned int part,
                                  Information* information, bool direct, bool notFlag40)
 {
+    // [CHOSEN, not recovered] docs/bot-brain.md, "What a mod points out". What is not sensed is no target, for whoever drives, flies or walks.
+    if (information->getSide() != m_bot->getSide() && information->getAIObject() && !information->getAIObject()->isAITarget())
+        return;
     const int side = m_bot->getSide();
     const double now = static_cast<const IBFTimer*>(CommonSingletonServer::m_iBFTimer)->getGameTime();
     if (information->setTime(now))
@@ -1007,6 +1010,8 @@ void BotSenses::event_heardObject(unsigned int handle)
     if (!information)
         return;
     if (information->getSide() == m_bot->getSide())
+        return;
+    if (information->getAIObject() && !information->getAIObject()->isAITarget())        // [CHOSEN, not recovered] as above
         return;
     if (!equipment->isOfType(ITSoldier) && information->isOfType(ITSoldier))
         return;

@@ -469,16 +469,6 @@ bool beaconCandidate(IPlayer* observer, IObject* object, float metres)
     const double x = a.x-b.x, y = a.y-b.y, z = a.z-b.z;
     return x*x + y*y + z*z <= double(metres)*metres;
 }
-void beaconsNear(IPlayer* observer, float metres, std::vector<Point>& places)
-{
-    places.clear();
-    for (const auto& item : registry().sources)
-        if (beaconCandidate(observer, item.first, metres))
-        {
-            const Vec3& at = item.first->getAbsolutePosition();
-            places.push_back({at.x, at.y, at.z});
-        }
-}
 void vehicleType(IObjectTemplate* model, int type) { if (model) registry().hud[model] = type; }
 
 void detach(AbilityGLComp* component)

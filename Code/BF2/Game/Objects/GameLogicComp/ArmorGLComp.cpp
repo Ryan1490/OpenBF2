@@ -6,6 +6,7 @@
 // Source path is attested by __FILE__.
 
 #include "ArmorGLComp.h"
+#include "ArmorProjectile.h"
 #if !DEDICATED
 #include "../../../Sound/SoundEngine/Acoustics.h"
 #endif
@@ -242,6 +243,7 @@ ArmorGLComp::~ArmorGLComp()
 {
     wreck::registry<Vec3>().bodies.erase(static_cast<IObjectComponent*>(this)); // [CHOSEN, not recovered] Ryan1490/OpenBF2#3
     functional::clear(m_object);
+    projectile_armor::marked().erase(m_object); // [CHOSEN, not recovered] armor.aiTarget
     regen::registry().clocks.erase(this); // [CHOSEN, not recovered] Ryan1490/OpenBF2#2
     StopAllEffects();
     for (std::map<int, std::vector<HandledCollision*>*>::iterator it = m_handledCollisions.begin();
@@ -312,7 +314,10 @@ void ArmorGLComp::init(IObject* object)
 {
     functional::clear(m_object);
     regen::registry().clocks.erase(this);
+    projectile_armor::marked().erase(m_object);                 // [CHOSEN, not recovered] armor.aiTarget
     m_object = object;
+    if (object && projectile_armor::registry().policy(m_template).aiTarget == 1 && !object->queryInterface(IID_IProjectileObject))
+        projectile_armor::marked().insert(object);
     restoreWreck(this,object);
 
     const unsigned int tickCount = WorldPref::getTickCount();

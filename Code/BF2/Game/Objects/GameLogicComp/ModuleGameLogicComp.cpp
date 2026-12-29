@@ -310,9 +310,11 @@ void set_destructibleInFlight(bool v) { editProjectileArmor().destructibleInFlig
 void set_inFlightDamageFrom(int v) { if (projectile_armor::validMask(v)) editProjectileArmor().inFlightDamageFrom = v; }
 void set_friendlyDamageInFlight(bool v) { editProjectileArmor().friendlyDamageInFlight = v; }
 void set_detonateOnDestroy(bool v) { editProjectileArmor().detonateOnDestroy = v; }
+void set_aiTarget(int v) { if (v == 0 || v == 1) editProjectileArmor().aiTarget = v; }
 }
 BF2_CONSOLE_PROPERTY_FN(armor.destructibleInFlight, bool, activeArmor()!=0, currentProjectileArmor().destructibleInFlight, set_destructibleInFlight, kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(armor.inFlightDamageFrom, int, activeArmor()!=0, currentProjectileArmor().inFlightDamageFrom, set_inFlightDamageFrom, kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(armor.friendlyDamageInFlight, bool, activeArmor()!=0, currentProjectileArmor().friendlyDamageInFlight, set_friendlyDamageInFlight, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.aiTarget, int, activeArmor()!=0, currentProjectileArmor().aiTarget, set_aiTarget, kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(armor.detonateOnDestroy, bool, activeArmor()!=0, currentProjectileArmor().detonateOnDestroy, set_detonateOnDestroy, kGameLogicCompConsoleTag)
 } } } // namespace dice::hfe::world

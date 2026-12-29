@@ -25,7 +25,12 @@ struct Policy {
     int inFlightDamageFrom = DirectHits | Explosions;   // armor.inFlightDamageFrom
     bool friendlyDamageInFlight = false; // armor.friendlyDamageInFlight
     bool detonateOnDestroy = true;      // armor.detonateOnDestroy, 0 = disappears
+    int aiTarget = -1;                  // armor.aiTarget, for every object: 0 no bot ever takes it for a target, 1 those of the
+                                        // other side shoot at it when they see it, -1 nothing said: as the game does
 };
+
+// Whether they shoot at a thing that lies or stands there. `beacon`: radarAITarget of its Ability component says so.
+inline bool wantedByBots(const Policy& p, bool beacon) { return p.aiTarget < 0 ? beacon : p.aiTarget == 1; }
 
 // At rest (laid, stuck) the game's own damage and friendly-fire rules decide.
 inline bool allowsDamage(const Policy& p, bool flying, bool explosion, bool friendly)
@@ -125,6 +130,9 @@ inline Registry& registry() { static Registry instance; return instance; }
 // checkObjectVsObject: the impact then takes the ordinary collision path. Projectiles without
 // armor never enter, so they keep passing through each other as in retail.
 inline std::set<IObject*>& targets() { static std::set<IObject*> live; return live; }
+
+// And every other object whose armor says aiTarget 1. Server and client; only the bots of the server ask.
+inline std::set<IObject*>& marked() { static std::set<IObject*> live; return live; }
 
 // Set while GameLogicExplosion hands out its queued damage: tells a blast from a direct hit.
 inline bool& explosionDamage() { static bool active = false; return active; }

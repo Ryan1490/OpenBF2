@@ -182,7 +182,10 @@ struct Mind
     double turnAt = 0.0, edgeAt = 0.0;      // when that changes; when he last looked for the end of what hides him
     unsigned int turns = 0;
 
-    double suppressFrom = 0.0, suppressUntil = -1.0, suppressNot = 0.0, burstAt = 0.0, beaconNot = 0.0;
+    double suppressFrom = 0.0, suppressUntil = -1.0, suppressNot = 0.0, burstAt = 0.0, thingNot = 0.0, thingLeftUntil = 0.0;
+    unsigned int thing = 0, thingLeft = 0;  // what the mod pointed out: shot at last, and given up
+    float thingHealth = 0.0f;
+    int thingBursts = 0;
     bool exact = false;                     // at a thing he sees, not at where somebody was: he does not spread it
     Vec3 fireAt = {0.0f, 0.0f, 0.0f}, fireOn = {0.0f, 0.0f, 0.0f};      // where he was, and where this burst goes
     bool covers = false, belt = false, single = false, pulls = false;
@@ -966,37 +969,50 @@ bool isFriendNear(Bot* bot, const Vec3& from, const Vec3& to, float metres)
 }
 
 // Whether it is worth it now, and at whom.
-// A radar beacon of theirs that he sees before him, and nobody of his own near the line to it: his rifle ends it.
-bool shootsBeacon(BotMain* bot, Information* own, Mind& mind, double time)
+// A thing of theirs that the mod points out (armor.aiTarget 1, or a radar beacon with radarAITarget 1): he sees it before him, and nobody of his own is
+// near the line to it. What his rifle does nothing to he leaves alone after three bursts.
+bool shootsThing(BotMain* bot, Information* own, Mind& mind, double time)
 {
-    const float within = tuning().Beacon_within;
-    if (!(within > 0.0f) || time < mind.beaconNot || !bot->getPlayer())
+    const float within = tuning().Object_within;
+    if (!(within > 0.0f) || time < mind.thingNot || !bot->getPlayer())
         return false;
-    mind.beaconNot = time + 0.7 + 0.3 * chance(bot->getBotId(), mind.turns, 127);
+    mind.thingNot = time + 0.7 + 0.3 * chance(bot->getBotId(), mind.turns, 127);
     WeaponInfo* const gun = weaponOf(own, gunOf(own));
     if (!gun || gun->getExplosionRadius() > 0.0f || roundsOf(gun) < 4)
         return false;
-    std::vector<Vec3> places;
+    std::vector<ThingToShoot> things;
     IAIGameEffector* const effector = static_cast<IAIGameEffector*>(CommonSingletonServer::m_iaiGameEffector);
-    effector->beaconsNear(bot->getPlayerId(), std::min(within, gun->getMaxRange()), places);
+    effector->thingsNear(bot->getPlayerId(), std::min(within, gun->getMaxRange()), things);
     const Vec3 at = standsAt(own), eyes = above(mind.behind ? mind.stance.eyes : at, mind.behind && mind.stance.shows == Crouching ? kKneeEyes : kEyes);
     const float* const looks = static_cast<const Mat4*>(bot->getPlayer()->getCameraTransformation())->m;
-    for (std::size_t i = 0; i < places.size(); ++i)
+    for (std::size_t i = 0; i < things.size(); ++i)
     {
-        const Vec3& one = places[i];
+        const ThingToShoot& thing = things[i];
+        const Vec3& one = thing.at;
         const float x = one.x - eyes.x, y = one.y - eyes.y, z = one.z - eyes.z, away = std::sqrt(x * x + y * y + z * z);
         Vec3 hit = one;
-        // Small as it is: before him, not in the corner of his eye, and it is what the line meets first.
-        if (away < 1.0f || x * looks[8] + y * looks[9] + z * looks[10] < 0.64f * away || (hitsBefore(eyes, one, own->getAIObject(), hit) && flat(hit, one) + std::fabs(hit.y - one.y) > 0.35f)
+        if ((thing.id == mind.thingLeft && time < mind.thingLeftUntil) || away < 1.0f || x * looks[8] + y * looks[9] + z * looks[10] < 0.64f * away
+            || (hitsBefore(eyes, one, own->getAIObject(), hit) && flat(hit, one) + std::fabs(hit.y - one.y) > 0.35f + thing.radius)
             || effector->smokeHides(eyes, one) || isFriendNear(bot, eyes, one, 1.6f))
             continue;
+        if (thing.id != mind.thing || thing.health < mind.thingHealth - 0.01f)
+            mind.thingBursts = 0;
+        mind.thing = thing.id;
+        mind.thingHealth = thing.health;
+        if (++mind.thingBursts > 3)
+        {
+            mind.thingLeft = thing.id;
+            mind.thingLeftUntil = time + 60.0;
+            say(LogBot, "bot %u: leaves %s alone: his %s does nothing to it", bot->getBotId(), thing.name.c_str(), gun->getName().c_str());
+            continue;
+        }
         mind.suppressFrom = mind.burstAt = time;
         mind.suppressUntil = time + 1.4;
         mind.suppressNot = std::max(mind.suppressNot, time + 1.4);
         mind.fireAt = mind.fireOn = one;
         mind.covers = mind.belt = mind.pulls = false;
         mind.exact = true;
-        say(LogBot, "bot %u: fires at a radar beacon, %.0f m away, with %s", bot->getBotId(), away, gun->getName().c_str());
+        say(LogBot, "bot %u: fires at %s, %.0f m away, %.0f left of it, with %s", bot->getBotId(), thing.name.c_str(), away, thing.health, gun->getName().c_str());
         return true;
     }
     return false;
@@ -1007,7 +1023,7 @@ bool suppresses(BotMain* bot, Information* own, Mind& mind, float pressure, doub
     if (time < mind.suppressUntil)
         return true;
     mind.exact = false;
-    if (pressure < 0.5f && mind.sawAt < 0.0f && shootsBeacon(bot, own, mind, time))
+    if (pressure < 0.5f && mind.sawAt < 0.0f && shootsThing(bot, own, mind, time))
         return true;
     if (!(tuning().Suppress_active > 0.0f) || time < mind.suppressNot || pressure > 0.6f
         || mind.sawAt >= 0.0f || (mind.hasPlace && !mind.arrived))
@@ -1485,7 +1501,7 @@ void weigh(BotMain* bot, Information* own, Mind& mind, const Task& task, const S
     else if (best >= 0)
         choices.add(ActOriginal, LevelTask, 0.45f, "no task", best);
     if (!canFire && !blind && !gassed && !fleeing && suppresses(bot, own, mind, pressure, time))
-        choices.add(ActSuppress, LevelTask, mind.exact ? 0.87f : mind.covers ? 0.82f : 0.7f, mind.exact ? "a radar beacon" : mind.covers ? "the others move" : "where one was");
+        choices.add(ActSuppress, LevelTask, mind.exact ? 0.87f : mind.covers ? 0.82f : 0.7f, mind.exact ? "a thing to shoot at" : mind.covers ? "the others move" : "where one was");
     if (mind.behind && mind.out && !canFire && !hunted)
         choices.add(ActPeek, LevelTask, contact ? 0.68f : 0.42f, contact ? "a look at them" : "on watch");
     if (help >= 0 && pressure < 0.35f && (mind.sawAt < 0.0f || mind.sawAt > 35.0f))

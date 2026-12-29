@@ -15,6 +15,9 @@
 
 #include "../../../Core/Ids.h"
 #include "../../../Game/Objects/IObject.h"
+#include "../../../Game/Objects/GameLogicComp/ArmorGLComp.h"
+#include "../../../Game/Objects/GameLogicComp/ArmorProjectile.h"
+#include "../../../Game/Objects/ObjectLayoutAccess.h"
 #include "../../../Game/Objects/IPlayer.h"
 #include "../../../Game/Objects/ISoldier.h"
 #include "../../../Game/Objects/Game/Soldier.h"
@@ -456,6 +459,18 @@ IAIObject* AIObject::getWreckObject(world::IObject* wreck) const
         return object;
     }
     return 0;
+}
+
+// [CHOSEN, not recovered] docs/bot-brain.md, "What a mod points out": ObjectTemplate.armor.aiTarget 0.
+bool AIObject::isAITarget() const
+{
+    if (world::projectile_armor::registry().models.empty())
+        return true;                        // no template says anything
+    for (const world::IObject* one = m_object; one; one = one->getParent())
+        if (world::IArmorGLComp* const armor = static_cast<world::IArmorGLComp*>(world::object_detail::LayoutAccess::armorComponent(const_cast<world::IObject*>(one))))
+            if (world::projectile_armor::registry().policy(static_cast<world::ArmorGLComp*>(armor)->getTemplateForSpawner()).aiTarget == 0)
+                return false;
+    return true;
 }
 
 // the engine object's id (+0x10).
