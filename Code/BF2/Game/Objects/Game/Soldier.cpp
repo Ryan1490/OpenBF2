@@ -54,6 +54,7 @@
 #include "../../../Sound/NullSound.h"
 #include "../../../Animation/BoneAnimation/Skeleton.h"   // initAnimation makes two
 #include "../../../Animation/BoneAnimation/RagDoll.h"
+#include "../../../Animation/BoneAnimation/RagDollTemplate.h"
 #include "../../../Animation/BoneAnimation/AnimationSystem.h"   // the manager at ds:0x8AB0F88
 #if defined(_WIN32) && !DEDICATED && defined(BF2_ANIM_VIEW_POSE) && BF2_ANIM_VIEW_POSE
 #include "../../../Animation/BoneAnimation/ViewPosture.h"
@@ -3148,13 +3149,36 @@ anim::Skeleton* Soldier::getCollisionSkeleton(int pose)
 
 bool Soldier::headOfBody(Mat4& head) const
 {
-    if (!m_ragDoll || !m_collisionSkeleton || !m_collisionSkeleton->m_transforms || m_collisionSkeleton->m_boneCount <= 47)
+    // The skeleton stays as he stood, so it is asked of what falls: the head, and the two shoulders below it.
+    if (!m_ragDoll || !m_ragDoll->m_template)
         return false;
-    Mat4 there = Mat4::getIdentity();       // as handleFrameUpdate puts him
-    there.m[12] = m_ragDoll->m_position.x;
-    there.m[13] = m_ragDoll->m_position.y;
-    there.m[14] = m_ragDoll->m_position.z;
-    head.fullMult(m_collisionSkeleton->m_transforms[47], there);
+    const std::vector<anim::RagDoll::Particle>& parts = m_ragDoll->m_particles;
+    const int top = m_ragDoll->m_template->findParticleIndex(47), left = m_ragDoll->m_template->findParticleIndex(15), right = m_ragDoll->m_template->findParticleIndex(31);
+    const int count = static_cast<int>(parts.size());
+    if (top < 0 || left < 0 || right < 0 || top >= count || left >= count || right >= count)
+        return false;
+    const Vec3& skull = parts[top].m_position;
+    const Vec3& one = parts[left].m_position;
+    const Vec3& other = parts[right].m_position;
+    Vec3        up = { skull.x - 0.5f * (one.x + other.x), skull.y - 0.5f * (one.y + other.y), skull.z - 0.5f * (one.z + other.z) };
+    Vec3        across = { other.x - one.x, other.y - one.y, other.z - one.z };
+    const float high = std::sqrt(up.x * up.x + up.y * up.y + up.z * up.z);
+    if (!(high > 0.01f))
+        return false;
+    up = Vec3{ up.x / high, up.y / high, up.z / high };
+    const float share = across.x * up.x + across.y * up.y + across.z * up.z;
+    across = Vec3{ across.x - share * up.x, across.y - share * up.y, across.z - share * up.z };
+    const float wide = std::sqrt(across.x * across.x + across.y * across.y + across.z * across.z);
+    if (!(wide > 0.01f))
+        return false;
+    across = Vec3{ across.x / wide, across.y / wide, across.z / wide };
+    head = Mat4::getIdentity();
+    head.m[0] = across.x; head.m[1] = across.y; head.m[2] = across.z;
+    head.m[4] = up.x;     head.m[5] = up.y;     head.m[6] = up.z;
+    head.m[8] = across.y * up.z - across.z * up.y;
+    head.m[9] = across.z * up.x - across.x * up.z;
+    head.m[10] = across.x * up.y - across.y * up.x;
+    head.m[12] = skull.x; head.m[13] = skull.y; head.m[14] = skull.z;
     return true;
 }
 

@@ -32,6 +32,7 @@
 #include "../../Scene/Object/PlayerManager.h"
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -66,14 +67,14 @@ struct
     Mat4     shown = Mat4::getIdentity();
 } s;
 
-// BF2_DEATH_LOG=<file>: each picture of ours, for our own trials.
+// BF2_DEATH_LOG=<file>: each picture of ours, and the microseconds that it took, for our own trials.
 std::FILE* journal()
 {
     static const char* const path = std::getenv("BF2_DEATH_LOG");
     static std::FILE* const  file = path && *path ? std::fopen(path, "w") : 0;
     static bool              s_begun = false;
     if (file && !s_begun)
-        std::fputs("seconds;alive;down;cause;x;y;z;yaw;pitch;roll;dark;black;left;leaves\n", file);
+        std::fputs("seconds;alive;down;cause;x;y;z;yaw;pitch;roll;dark;black;left;leaves;us;skullY;skullYaw;skullPitch;skullRoll\n", file);
     s_begun = true;
     return file;
 }
@@ -261,6 +262,7 @@ void deathEnds()
 
 void deathView(Mat4& camera, world::IPlayer& player, double seconds)
 {
+    const std::chrono::steady_clock::time_point begun = std::chrono::steady_clock::now();
     const float step = static_cast<float>((std::max)(0.0, (std::min)(seconds, 0.1)));
     s.clock += seconds;
     s.ours = false;
@@ -342,10 +344,11 @@ void deathView(Mat4& camera, world::IPlayer& player, double seconds)
     s.ours = true;
     if (std::FILE* const file = journal())
     {
-        const Held held = heldOf(seen.turn);
+        const Held held = heldOf(seen.turn), skull = heldOf(now.head.turn);
         const Veil veil = s.view.veil();
-        std::fprintf(file, "%.3f;%d;%d;%d;%.2f;%.2f;%.2f;%.1f;%.1f;%.1f;%.2f;%.2f;%.1f;%d\n", s.clock, now.alive, now.down, static_cast<int>(now.cause), seen.at.x, seen.at.y, seen.at.z, held.yaw, held.pitch,
-                     held.roll, veil.dark, veil.black, now.left, s.view.leaves());
+        std::fprintf(file, "%.3f;%d;%d;%d;%.2f;%.2f;%.2f;%.1f;%.1f;%.1f;%.2f;%.2f;%.1f;%d;%.1f;%.2f;%.1f;%.1f;%.1f\n", s.clock, now.alive, now.down, static_cast<int>(now.cause), seen.at.x, seen.at.y, seen.at.z, held.yaw, held.pitch,
+                     held.roll, veil.dark, veil.black, now.left, s.view.leaves(),
+                     std::chrono::duration<double, std::micro>(std::chrono::steady_clock::now() - begun).count(), now.head.at.y, skull.yaw, skull.pitch, skull.roll);
         std::fflush(file);
     }
 }
