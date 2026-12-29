@@ -32,6 +32,15 @@ tends to nobody. From a roof under fire he slides down a line, when he has one (
 
 A leader who is a player: "move there" makes him take the best place within 45 m of it; "follow me" brings him down.
 
+
+**The way there.** Of 57 nests that were taken in two matches of bf2 (Great Wall and Karkand with 64) 19 were reached; 28 times he was killed before. Three rules, and it is 22 of 44:
+
+- on his way he does not stop to aim through his scope at somebody who can shoot back: only at one more than 70 m off, while nobody fires at him (`aimsOnTheWay`). This is the one that counts;
+- no nest within 35 m of an enemy his side knows of, 22 m for one that is more than 6 m up;
+- of his four best ones and the three nearest he asks for the way, one after the other, and counts the metres of it in sight of the four nearest that his side has seen in the last 30 seconds (`routeWorth`). By itself this changed nothing.
+
+`BotBrain.log`: `takes a nest at ..., 60 m to go, 12 of them in their sight`.
+
 ## How he shoots
 
 He does not use the fire plan of the original, which raises the scope and presses the trigger at the same time and adds the deviation of the AI. He takes the rifle, raises the scope, aims at the head when he can count on it from there and else at the chest, ahead of a man who moves and above him by what the round falls, waits until the rifle is steady, and presses. The rifle strays as it does for a player. What is his own comes from the level of difficulty (`handAt` in SniperRules.h):

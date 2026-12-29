@@ -171,7 +171,7 @@ const Nest* nestOf(BotMain* bot, Information* own, const NestWish& wish, float& 
             free = k == i || around->best[k].by == bot->getBotId() || around->best[k].side != bot->getSide() || time > around->best[k].until
                    || flat(around->best[k].at, one.at) > 20.0f;
         for (std::size_t k = 0; k < known.size() && free; ++k)
-            free = flat(known[k].place, one.at) > 16.0f;
+            free = known[k].fell || flat(known[k].place, one.at) > (one.facts.high > 6.0f ? 22.0f : 35.0f);      // in the middle of them it is none
         if (!free)
             continue;
         const float x = one.at.x - around->ground.x, z = one.at.z - around->ground.z, away = std::max(flat(one.at, around->ground), 1.0f);

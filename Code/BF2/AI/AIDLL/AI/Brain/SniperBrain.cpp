@@ -355,7 +355,7 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
         const Nest* const one = nestOf(bot, own, wish, his, searched, &best);
         waits = waits || !searched;
         his *= worths[i];
-        for (std::size_t k = 0; k < best.size() && k < 3; ++k)
+        for (std::size_t k = 0; k < best.size() && k < 6; ++k)
             if (!best[k].second->walks || feet.reaches(at, best[k].second->at))
             {
                 Pick pick;
@@ -386,8 +386,12 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
         return false;
     }
     std::sort(mind.picks.begin(), mind.picks.end(), [](const Pick& a, const Pick& b) { return a.his > b.his; });
-    if (mind.picks.size() > 5)
-        mind.picks.resize(5);
+    // The four best ones, and of the others the three nearest: he may be better off with one round the corner.
+    if (mind.picks.size() > 4)
+    {
+        std::sort(mind.picks.begin() + 4, mind.picks.end(), [&at](const Pick& a, const Pick& b) { return flat(at, a.nest.at) < flat(at, b.nest.at); });
+        mind.picks.resize(std::min<std::size_t>(mind.picks.size(), 7));
+    }
     mind.picksAt = time;
     mind.picksFrom = at;
     mind.next = time + 0.1;
