@@ -698,7 +698,9 @@ std::string SquadPage::told(const SquadMan& man) const
         {
             if (man.why == "leader")                // whoever leads now has not told him anything yet
                 return m_now.leads ? m_text("squad.yours") : std::string();
-            const std::string why = man.why.empty() ? std::string() : m_text("radio.why." + man.why);
+            if (man.why == "free")                  // so his leader has said
+                return std::string();
+            const std::string why = man.why.empty() ? std::string() : m_text("radio.why." + (man.why == "nobody" ? std::string("fell") : man.why));
             return joined(m_text("squad.gaveUp"), why.compare(0, 10, "radio.why.") == 0 ? std::string() : why);
         }
         if (!man.job.empty() && (man.told || man.vehicle.empty()))

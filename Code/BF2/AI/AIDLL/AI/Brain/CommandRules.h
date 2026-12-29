@@ -196,7 +196,7 @@ inline Ending judge(const MissionFacts& in)
     if ((in.kind == MissionHunt || in.kind == MissionBoard) && in.lost)
         return Ending{OutcomeAbandoned, in.kind == MissionHunt ? "lost" : "taken"};
     if (in.kind == MissionBoard && in.men < 1 && in.without > 3.0)
-        return Ending{OutcomeAbandoned, "nobody"};         // he fell on the way, and comes back far from it
+        return Ending{OutcomeAbandoned, "fell"};           // and comes back far from it
     if (in.kind == MissionRepair && in.whole)
         return Ending{OutcomeDone, "repaired"};
     if (in.kind == MissionHold && in.flag && !in.ours && (in.changed || !ordered))

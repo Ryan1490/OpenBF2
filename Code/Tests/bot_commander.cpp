@@ -237,7 +237,7 @@ static void leaders()
     board.without = 2.0;
     CHECK(judge(board).outcome == OutcomeGoing);
     board.without = 4.0;
-    CHECK(says(judge(board), OutcomeAbandoned, "nobody"));  // he fell, and does not run back to it from his base
+    CHECK(says(judge(board), OutcomeAbandoned, "fell"));    // he does not run back to it from his base
     MissionFacts hunt;
     hunt.kind = MissionHunt;
     hunt.rank = RankLeader;

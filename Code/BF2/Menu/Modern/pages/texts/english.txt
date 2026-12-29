@@ -993,6 +993,7 @@ radio.why.cooldown | Not ready yet.
 radio.why.allies | Friends are too close.
 radio.why.destroyed | The installation is destroyed.
 radio.why.object | There is nothing to destroy or to repair there.
+radio.why.fell | He fell on the way.
 radio.why.lost | The vehicle is out of sight.
 radio.why.taken | The vehicle is taken or destroyed.
 radio.why.none | There is none on this map.
