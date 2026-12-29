@@ -10,12 +10,15 @@ struct IDirect3DBaseTexture9;
 
 namespace bf2gfx11 {
 
-bool cardPrograms(IDirect3DDevice9* device);
-
 class CardProgram {
 public:
     virtual ~CardProgram() = default;
 };
+
+#if defined(BF2_GFX_DX11)
+
+bool cardPrograms(IDirect3DDevice9* device);
+
 // `text` is HLSL 5 whose entry point is "main". It reads constants (b0) and textures (t0 to t3, with s0, the nearest texel, and s1, a mean of four), and reads and
 // writes buffers of makeStorage (u0 to u7). Null when it does not compile: `error` tells why. The compiled one stays in the shader cache.
 std::unique_ptr<CardProgram> makeProgram(IDirect3DDevice9* device, const std::string& text, std::string& error);
@@ -41,5 +44,19 @@ bool shareWithDraws(IDirect3DDevice9* device, IDirect3DVertexBuffer9* const (&bu
 // HLSL 5 that stands before the text of each shader of an effect that calls a function whose name begins with `name`. The effect itself only says what it looks like (a prototype), for what an effect of Direct3D 9 is made of
 // has no words for such buffers. Before the first effect is compiled; empty takes it back.
 void setSharedText(const std::string& name, const std::string& text);
+
+#else // a renderer without that layer, as the one of the editor is: there are none
+
+inline bool cardPrograms(IDirect3DDevice9*) { return false; }
+inline std::unique_ptr<CardProgram> makeProgram(IDirect3DDevice9*, const std::string&, std::string&) { return std::unique_ptr<CardProgram>(); }
+inline IDirect3DVertexBuffer9* makeStorage(IDirect3DDevice9*, unsigned) { return 0; }
+inline bool runProgram(IDirect3DDevice9*, const CardProgram&, IDirect3DVertexBuffer9* const (&)[2], IDirect3DBaseTexture9* const (&)[4], const void*, unsigned, unsigned, unsigned = 1, unsigned = 1) { return false; }
+inline bool runProgram(IDirect3DDevice9*, const CardProgram&, IDirect3DVertexBuffer9* const*, unsigned, IDirect3DBaseTexture9* const (&)[4], const void*, unsigned, unsigned, unsigned = 1, unsigned = 1) { return false; }
+inline bool writeStorage(IDirect3DDevice9*, IDirect3DVertexBuffer9*, unsigned, const void*, unsigned) { return false; }
+inline bool storageToTexture(IDirect3DDevice9*, IDirect3DVertexBuffer9*, unsigned, unsigned, IDirect3DBaseTexture9*, unsigned, unsigned, unsigned, unsigned) { return false; }
+inline bool shareWithDraws(IDirect3DDevice9*, IDirect3DVertexBuffer9* const (&)[3], IDirect3DBaseTexture9* const (&)[3]) { return false; }
+inline void setSharedText(const std::string&, const std::string&) {}
+
+#endif
 
 } // namespace bf2gfx11
