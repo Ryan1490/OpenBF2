@@ -138,7 +138,7 @@ void lookForNests(Information* own, const Vec3& middle)
     places.push_back(one);
 }
 
-const Nest* nestOf(BotMain* bot, Information* own, const NestWish& wish, float& score, bool& searched)
+const Nest* nestOf(BotMain* bot, Information* own, const NestWish& wish, float& score, bool& searched, std::vector<std::pair<float, const Nest*> >* best)
 {
     score = 0.0f;
     searched = false;
@@ -192,12 +192,16 @@ const Nest* nestOf(BotMain* bot, Information* own, const NestWish& wish, float& 
             seen += !known[k].fell && away > 25.0f && away < 190.0f && clearLine(above(good[i].second->at, kEyes), above(known[k].place, 1.2f)) ? 1 : 0;
         }
         const float his = good[i].first * (1.0f + 0.4f * seen);
+        if (best)
+            best->push_back(std::make_pair(his, good[i].second));
         if (his > score)
         {
             score = his;
             found = good[i].second;
         }
     }
+    if (best)
+        std::sort(best->begin(), best->end(), [](const std::pair<float, const Nest*>& a, const std::pair<float, const Nest*>& b) { return a.first > b.first; });
     return found;
 }
 

@@ -140,6 +140,9 @@ inline float nestWorth(const NestFacts& in, float nearest, float furthest)
     return together(s);
 }
 
+// `open`: metres of the way there in sight of somebody his side knows of.
+inline float routeWorth(float open) { return 0.25f + 0.75f * curve(open, 55.0f, 8.0f); }
+
 // What it is worth to this one: `way` metres to it, `side` 1 when it lies on the side his squad comes from, -1 behind the enemy.
 inline float nestFor(float worth, float way, float side)
 {

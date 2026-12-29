@@ -52,9 +52,20 @@ const int kLeastSquad = 3;                  // two go on without him: with four,
 const int kNestTask = -700000;              // the numbers of his tasks, none of a squad
 const int kNestWay = 0x00500000;            // and of his ways
 
+// One that he would take, until he knows what the way there is like.
+struct Pick
+{
+    Nest nest;
+    Vec3 middle = {0.0f, 0.0f, 0.0f};
+    float his = 0.0f, open = -1.0f;         // `open` < 0: not known yet
+};
+
 struct Mind
 {
     unsigned int soldier = kNobody;
+    std::vector<Pick> picks;
+    double picksAt = 0.0;
+    Vec3 picksFrom = {0.0f, 0.0f, 0.0f};
 
     // ---- his nest
     bool has = false, there = false, near = false;          // `near`: his leader wants him about there, not 60 metres off
@@ -239,6 +250,39 @@ void takeNest(BotMain* bot, Mind& mind, const Vec3& at, const Vec3& middle, bool
     mind.task.until = time + 1e6;
 }
 
+// Metres of this way in sight of one of the four nearest that his side has seen lately.
+float openMetres(BotMain* bot, const std::vector<Vec3>& way)
+{
+    std::vector<Contact> known;
+    teamContacts(bot->getSide(), 30.0, known);
+    const Vec3 from = way.front();
+    std::sort(known.begin(), known.end(), [&from](const Contact& a, const Contact& b) { return flat(a.place, from) < flat(b.place, from); });
+    float open = 0.0f, since = 0.0f;
+    int asked = 0;
+    for (std::size_t i = 1; i < way.size() && asked < 24; ++i)
+    {
+        since += flat(way[i - 1], way[i]);
+        if (since < 5.0f && i + 1 < way.size())
+            continue;
+        ++asked;
+        for (std::size_t k = 0, near = 0; k < known.size() && near < 4; ++k)
+        {
+            if (known[k].fell || flat(known[k].place, way[i]) > 160.0f)
+                continue;
+            ++near;
+            if (clearLine(eyesOf(known[k]), above(way[i], 1.2f)))
+            {
+                open += since;
+                break;
+            }
+        }
+        since = 0.0f;
+    }
+    return open;
+}
+
+bool choosesPick(BotMain* bot, Information* own, Mind& mind, double time);
+
 bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan, const Vec3& asked, bool near, double time)
 {
     const Vec3 at = standsAt(own);
@@ -258,6 +302,8 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
         say(LogBot, "bot %u: sniper: his leader wants him at %.0f/%.0f: a nest at %.0f/%.0f, %.0f m up", bot->getBotId(), middle.x, middle.z, mind.nest.x, mind.nest.z, mind.high);
         return true;
     }
+    if (!mind.picks.empty())
+        return choosesPick(bot, own, mind, time);
     // Where his squad goes, and every flag within reach that is fought for.
     if (mind.lookSince < 0.0)
         mind.lookSince = time;
@@ -305,9 +351,19 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
         }
         float his = 0.0f;
         bool searched = false;
-        const Nest* const one = nestOf(bot, own, wish, his, searched);
+        std::vector<std::pair<float, const Nest*> > best;
+        const Nest* const one = nestOf(bot, own, wish, his, searched, &best);
         waits = waits || !searched;
         his *= worths[i];
+        for (std::size_t k = 0; k < best.size() && k < 3; ++k)
+            if (!best[k].second->walks || feet.reaches(at, best[k].second->at))
+            {
+                Pick pick;
+                pick.nest = *best[k].second;
+                pick.middle = place;
+                pick.his = best[k].first * worths[i];
+                mind.picks.push_back(pick);
+            }
         if (!one || his <= score || (one->walks && !feet.reaches(at, one->at)))
             continue;
         score = his;
@@ -317,6 +373,7 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
     // The search takes some seconds for each of them. A good one he takes at once.
     if (waits && score < 0.45f && time - mind.lookSince < 15.0)
     {
+        mind.picks.clear();
         mind.next = time + 1.0;
         return false;
     }
@@ -324,9 +381,50 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
     {
         if (sayDue(0x5A1E0000u | bot->getBotId(), 30.0))
             say(LogBot, "bot %u: sniper: no nest for him at any of %d places (best %.2f)", bot->getBotId(), static_cast<int>(grounds.size()), score);
+        mind.picks.clear();
         mind.next = time + (waits ? 1.0 : 6.0);
         return false;
     }
+    std::sort(mind.picks.begin(), mind.picks.end(), [](const Pick& a, const Pick& b) { return a.his > b.his; });
+    if (mind.picks.size() > 5)
+        mind.picks.resize(5);
+    mind.picksAt = time;
+    mind.picksFrom = at;
+    mind.next = time + 0.1;
+    return false;
+}
+
+bool choosesPick(BotMain* bot, Information* own, Mind& mind, double time)
+{
+    const Vec3 at = standsAt(own);
+    FootNavigator feet(own);
+    // One a time: the way there, and who sees him on it.
+    for (std::size_t i = 0; i < mind.picks.size(); ++i)
+    {
+        Pick& pick = mind.picks[i];
+        if (pick.open >= 0.0f)
+            continue;
+        std::vector<Vec3> way;
+        bool failed = false;
+        if (!feet.route(kNestWay + static_cast<int>(bot->getBotId()), mind.picksFrom, pick.nest.at, way, failed) && !failed && time - mind.picksAt < 1.5)
+        {
+            mind.next = time + 0.1;
+            return false;
+        }
+        pick.open = way.empty() ? 20.0f : openMetres(bot, way);
+        mind.next = time + 0.1;
+        if (i + 1 < mind.picks.size())
+            return false;
+    }
+    std::size_t best = 0;
+    for (std::size_t i = 1; i < mind.picks.size(); ++i)
+        if (mind.picks[i].his * routeWorth(mind.picks[i].open) > mind.picks[best].his * routeWorth(mind.picks[best].open))
+            best = i;
+    const Pick pick = mind.picks[best];
+    mind.picks.clear();
+    const Nest* const nest = &pick.nest;
+    const Vec3 middle = pick.middle;
+    const float score = pick.his;
     if (!keepNest(bot, nest->at, 4.0))
         return false;
     mind.walks = nest->walks;
@@ -335,9 +433,9 @@ bool findNest(BotMain* bot, Information* own, Mind& mind, const SquadPlan& plan,
     for (int i = 0; i < nest->count; ++i)
         mind.views[i] = nest->views[i];
     takeNest(bot, mind, nest->at, middle, false, time);
-    say(LogBot, "bot %u: sniper: takes a nest at %.0f/%.0f/%.0f, %.0f m up%s, %.0f m from %.0f/%.0f, %.0f%% of it in sight, %.0f m to go%s (worth %.2f)", bot->getBotId(),
+    say(LogBot, "bot %u: sniper: takes a nest at %.0f/%.0f/%.0f, %.0f m up%s, %.0f m from %.0f/%.0f, %.0f%% of it in sight, %.0f m to go%s, %.0f of them in their sight (worth %.2f)", bot->getBotId(),
         mind.nest.x, mind.nest.y, mind.nest.z, mind.high, nest->facts.roof ? ", under a roof" : "", nest->facts.away, middle.x, middle.z, nest->facts.seen * 100.0f,
-        metresTo(at, mind.nest), mind.walks ? "" : ", by a rope", score);
+        metresTo(at, mind.nest), mind.walks ? "" : ", by a rope", pick.open, score);
     return true;
 }
 
