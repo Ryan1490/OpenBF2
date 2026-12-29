@@ -604,7 +604,7 @@ void GenericProjectile::resetProjectile(bool a2)
         // [CHOSEN, not recovered] docs/retail-fixes.md: Smoke hides from bots.
         smoke::leave(this, &getAbsolutePosition());
         if (m_template->smoke.fromImpact && !m_byte1FC && !getLocalPredict() && (gameLogic->isServer() || smoke::fillsRooms()))
-            smoke::burst(getAbsolutePosition(), cloudOf(m_template->smoke, m_explosionType));
+            smoke::burst(getAbsolutePosition(), cloudOf(m_template->smoke, m_explosionType), m_template->getId());
     }
 
     if (m_template->m_addToProjectileList)
@@ -1135,7 +1135,7 @@ bool GenericProjectile::handleCollision(IObject* other,
     {
 #if !DEDICATED
         const Vec3& mine = getAbsolutePosition();                   // [CHOSEN, not recovered] docs/effects.md, tracer.ricochet. a: its speed, b: the normal, c: from it to where it struck
-        effects::struck(m_template, Vec3{ mine.x + vecC.x, mine.y + vecC.y, mine.z + vecC.z }, vecB, vecA);
+        effects::struck(*static_cast<GenericProjectile*>(tracerFace), other, Vec3{ mine.x + vecC.x, mine.y + vecC.y, mine.z + vecC.z }, vecB, vecA);
 #endif
         GenericProjectile* const tracer = static_cast<GenericProjectile*>(tracerFace);
         tracer->resetProjectile(false);

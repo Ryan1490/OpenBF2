@@ -97,6 +97,28 @@ All of these are the same in every renderer.
 
 `tracerTemplate`, `tracerInterval`, `tracerScaler` and the others of 2005 count as before. None of this changes where a round flies or what it does.
 
+### Tracers that shine
+
+With `tracer.color` a tracer is a line of light and no longer a mesh: white where it burns, in its own colour around that, with a halo. It looks right from every side: whoever fires sees it leave his
+muzzle and go out to his target, whoever stands before it sees a bright point come nearer. It flies all the way to where it strikes, even when that is nearer than one step of the simulation, and
+may glance off. With Direct3D 12 and `openbf2.lamps.many 1` it lights the ground and the walls that it flies past ([lamps](lamps.md)).
+
+The lines stand on the tracer itself, once for all rounds that name it (`tracerTemplate p_tracer_y`: `ObjectTemplate.activeSafe Particle p_tracer_y`), or on one `GenericProjectile`, whose own lines
+come first. `tracer.visibleFrom` and `tracer.burn` may stand on either.
+
+| Line | Default | Meaning |
+|---|---|---|
+| `tracer.color <red/green/blue> [bright]` | | Turns it into light, in this colour |
+| `tracer.width <centimetres>` | 7 | How thick what burns is. Far away it is never thinner than a point of the picture |
+| `tracer.length <seconds>` | 0.02 | As long as the way that it flies in this time. One's own is longer for a moment, back to the muzzle |
+| `tracer.halo <times> [bright]` | 13 0.8 | Its halo: how many times as wide, how bright |
+| `tracer.light <metres>` | 0 | How far it lights what it flies past; Direct3D 12 |
+| `tracer.flicker <0 to 1>` | 0.15 | How unsteady it burns |
+| `tracer.glance <chance> [degrees] [speed] [seconds]` | 0 20 0.4 0.9 | It glances off what it strikes flatter than that angle, with that chance and that part of its speed, falls, and goes out |
+
+A file with these lines has to come after the one that makes the tracer: `activeSafe` finds what is there already. `openbf2.effects.tracer <round or tracer> <x/y/z> <x/y/z> [metres a second] [seconds]`
+on the console flies one from a place to another, again after so many seconds, until `openbf2.effects.stop`.
+
 ## Of a weapon
 
 | Line on a `GenericFireArm` | Default | Meaning |

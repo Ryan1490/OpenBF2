@@ -7,6 +7,7 @@
 #include "ContactShadows.h"
 #include "SmokeVolumes.h"
 #include "SunRays.h"
+#include "TracerLights.h"
 #include "../Geom/Lamps/Lamps.h"
 
 #include "RendDX9Base.h"
@@ -188,6 +189,16 @@ void Screen::pass(const char* technique, const float (*corners)[3], unsigned int
     effectEnd(m_effect);
 }
 
+void Screen::pass(const char* technique, void* declaration, const void* corners, unsigned int each, unsigned int triangles) const
+{
+    effectSetTechniqueByName(m_effect, std::string(technique));
+    vertexDeclarationBind(declaration);
+    effectBegin(m_effect);
+    effectBeginPass(m_effect, 0);
+    rendererDrawPrimitiveUP(triangles, corners, each, D3DPT_TRIANGLELIST);
+    effectEnd(m_effect);
+}
+
 Bracket::Bracket(const Frame& frame) : m_target(frame.target)
 {
     m_target->AddRef();
@@ -234,6 +245,7 @@ void releaseDeviceObjects()
     g_state.failed = false;
     contactshadows::releaseDeviceObjects();
     smokevolumes::releaseDeviceObjects();
+    tracerlights::releaseDeviceObjects();
     geom::lamps::releaseDeviceObjects();
     sunrays::releaseDeviceObjects();
 }

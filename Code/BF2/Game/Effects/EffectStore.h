@@ -44,12 +44,22 @@ struct Dust                                                                     
     float heat = 0.1f;
     float colour[3] = { 0.76f, 0.68f, 0.56f }, ground = 0.35f;
 };
-struct Tracer                                                                   // the lines tracer. of a round
+struct Tracer                                                                   // the lines tracer. of a round, or of the tracerTemplate that rounds name
 {
+    enum { Effect = 1, From = 2, Burn = 4, Ricochet = 8, Color = 16, Width = 32, Length = 64, Halo = 128, Light = 256, Flicker = 512, Glance = 1024 };
+    unsigned    said = 0;                                                       // which of them the mod has
     std::string effect;
     float       visibleFrom = 0.0f, burns = 0.0f;                               // metres, seconds; 0: from the muzzle, to the end
     std::string ricochet;
     float       chance = 0.0f, angle = 20.0f;                                   // degrees
+    float       colour[3] = { 1.0f, 0.55f, 0.2f }, bright = 1.0f;               // tracer.color: it is a line of light
+    float       width = 7.0f, length = 0.02f;                                   // centimetres, seconds of its way
+    float       halo = 13.0f, haloBright = 0.8f;                                 // times as wide
+    float       light = 0.0f, flicker = 0.15f;                                  // metres that it lights
+    float       glances = 0.0f, glanceAngle = 20.0f, glanceSpeed = 0.4f, glanceLasts = 0.9f;
+
+    bool shines() const { return (said & Color) != 0; }
+    void addFrom(const Tracer& other);                                          // the lines that only that one has
 };
 
 class Store

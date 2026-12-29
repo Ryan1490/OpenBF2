@@ -1,5 +1,5 @@
 // [CHOSEN, not recovered] docs/effects.md, "Rounds" and "Marks". What a round of a mod takes along and leaves behind: tracer.effect, tracer.visibleFrom, tracer.burn, tracer.ricochet, and
-// fx.mark of an effect. It is only seen: where a round flies and what it does is the server's.
+// fx.mark of an effect. A tracer with tracer.color: TracerLights.h. It is only seen: where a round flies and what it does is the server's.
 #ifndef GAME_EFFECTS_EFFECTROUNDS_H
 #define GAME_EFFECTS_EFFECTROUNDS_H
 
@@ -15,9 +15,9 @@ namespace effects {
 bool hasTracer(const world::IObjectTemplate* round);
 
 #if !DEDICATED
-void traced(world::IObject& tracer);                    // it has just left the muzzle
+void traced(world::IObject& tracer, world::IObject& weapon);                                    // it has just left the muzzle
 void landed(const world::IObject& round);               // its flight is over. The game keeps it for another shot: it is as it was
-void struck(const world::IObjectTemplate* round, const Vec3& at, const Vec3& normal, const Vec3& way);      // a round with a tracer, there
+void struck(const world::IObject& tracer, const world::IObject* what, const Vec3& at, const Vec3& normal, const Vec3& way);        // the round that it shows, there
 void leaves(world::EffectBundle& effect);               // it begins now: fx.mark
 // The ground, the roof or the road under an effect that begins now, for what of it bounces. False: the mod has no lines of ours, or nothing is there.
 bool floorUnder(world::EffectBundle& effect, Plane3& floor);

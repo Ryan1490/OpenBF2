@@ -1356,9 +1356,6 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
                     }
                 }
                 tracer->initOnLaunch();
-#if !DEDICATED
-                effects::traced(*tracerObject);                                     // [CHOSEN, not recovered] docs/effects.md, tracer.effect
-#endif
             }
         }
 #if !DEDICATED
@@ -1370,6 +1367,15 @@ IObject* FireComp::setupProjectile(const Mat4& transform, Vec3& velocity)
             if (launchesFromCamera())
                 shown_muzzle::give(*projectile, *firearm(), transform);
         }
+        else if (GenericProjectile* const tracer = projectile->tracer())
+        {
+            // docs/retail-fixes.md, "Whoever shoots does not see his own tracers".
+            tracer->isSeenFrom(transform);
+            tracer->leavesFrom(shown_muzzle::wayOf(transform, effects::muzzleAt(*firearm()),
+                static_cast<const GenericProjectileTemplate*>(tracer->getTemplate())->m_tracerConvergeDistance));
+        }
+        if (GenericProjectile* const tracer = projectile->tracer())
+            effects::traced(*tracer, *firearm());                                   // docs/effects.md, tracer.effect
 #endif
     }
 

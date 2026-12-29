@@ -63,8 +63,8 @@ Each entry is a heading that names the fix, followed by these fields:
   would have brought the tracer over is switched off in the code (`GenericProjectile::handleUpdate`).
 - **OpenBF2:** The round itself starts and flies as before: the same hits, damage and network. What is drawn of it begins at the muzzle,
   where the weapon has its flash, or its barrel with `MultiFireComp`, and eases onto its path within 60 m, or the `tracerConvergeDistance`
-  of the projectile where that is above 0. A missile that the server sends does so from where it is seen first. A weapon in the hands
-  of a soldier stays as it is, and so does a camera that is more than 15 m from its gun.
+  of the projectile where that is above 0. A missile that the server sends does so from where it is seen first. The round of a weapon in
+  the hands of a soldier stays as it is (its tracer does not: the entry after the next), and so does a camera that is more than 15 m from its gun.
 - **Applies to:** Client; all platforms.
 - **Retail clients:** See it as before; nothing of it goes over the network.
 - **Source:** `Code/BF2/Game/Objects/Weapons/ShownMuzzle.*`, `FireComp.cpp`, `MultiFireComp.cpp`, `GenericProjectile.cpp`,
@@ -76,11 +76,22 @@ Each entry is a heading that names the fix, followed by these fields:
   them between there and where the step has brought them. A round that is launched during a step is not among them. It is drawn where its
   first step ends, and stands there until the next one: 9 m on its way at the 280 m/s of a tank shell, 20 m at 600 m/s. What leaves the
   barrel is never seen.
-- **OpenBF2:** The place of launch is the first thing that the interpolator knows of the round of a mounted weapon and of its tracer. Weapons
-  in the hands of a soldier stay as they are: their rounds start between the eyes, not at the muzzle.
+- **OpenBF2:** The place of launch is the first thing that the interpolator knows of the round of a mounted weapon and of its tracer, and of
+  the tracer of a weapon in the hands of a soldier.
 - **Applies to:** Client; all platforms. What is drawn only.
 - **Retail clients:** See it as before.
 - **Source:** `FireComp::setupProjectile`, `GenericProjectile::isSeenFrom`
+
+### Whoever shoots does not see his own tracers
+
+- **Retail:** The round of a weapon in the hands of a soldier starts between his eyes and flies along his view, and so does its tracer. The mesh
+  of a tracer is made of planes that all contain its way: he looks at their edges, and sees nothing, or a pale dot. Everybody else sees the
+  tracer leave the head of the soldier who shoots.
+- **OpenBF2:** The tracer is seen to leave the muzzle, where the weapon has its flash for whoever looks (`..._1p`, `..._3p`), and eases onto its
+  path as above. The round itself starts and flies as before. A tracer with `tracer.color` is made for him, too (docs/effects.md, "Tracers that shine").
+- **Applies to:** Client; all platforms. What is drawn only.
+- **Retail clients:** See it as before.
+- **Source:** `FireComp::setupProjectile`, `Game/Effects/EffectMoments.cpp`, `muzzleAt`
 
 ### Low-health warning clears on respawn
 
