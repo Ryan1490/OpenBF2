@@ -98,6 +98,8 @@ public:
     void updateTriggerableManager(float);
     void updateWorldCollision(float);
     void destroyAllPlayers();
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "No cries as a match is left": that is what it does now.
+    static bool everybodyGoes();
 
 protected:
     MapInfo m_mapInfo;
