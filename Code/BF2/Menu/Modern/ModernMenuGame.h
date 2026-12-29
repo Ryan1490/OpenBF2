@@ -9,6 +9,7 @@
 #include "ModernMenuSetup.h"
 #include "../../Game/Arsenal/WeaponFacts.h"
 
+#include <map>
 #include <memory>
 #include <string>
 #include <utility>
@@ -323,6 +324,7 @@ struct CardPerson                           // on the map: of the page of his sq
     std::string colour;                     // of his squad, "#5ab4ff"; empty: that of the kind
     int         beside = 0;                 // of a Duty: so many others already hang there
     std::string role;                       // of a man: the picture of his class, as SpawnClass::icon; of a vehicle: "ride" and its type, 0 to 6 (VehicleHudCompTemplate::getVehicleType)
+    std::vector<std::string> aboard;        // of a vehicle: the pictures of the classes of those of his side who sit in it
 
     CardPerson(double x = 0.0, double z = 0.0, const std::string& label = std::string(), int kind = Mate) : x(x), z(z), label(label), kind(kind), health(-1.0) {}
 };
@@ -394,6 +396,7 @@ struct SpawnScreen
     bool        canCommand = false, commands = false;
     std::vector<SpawnLine> lines;           // the last ones, the newest at the end
     std::vector<SpawnLine> written;         // likewise, only what somebody has typed
+    std::map<int, std::string> roles;       // CardPerson::role of everybody else of his side who lives, on foot or aboard, by his number
     std::string question;                   // an invitation to a squad, a vote...: spawnAnswer
     double      wait = 0.0;                 // seconds until he may
     bool        asked = false;              // he wants to as soon as he may

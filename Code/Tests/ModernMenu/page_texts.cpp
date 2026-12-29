@@ -320,6 +320,21 @@ bool placeOf(const std::string& words, int at[2])
     return found;
 }
 
+// Each element is drawn with an opacity of its own, which it has from its parent unless something else gives it one: an animation does.
+std::vector<std::string> ghosts()
+{
+    std::vector<std::string> found;
+    everyPage([&](Rml::Element* page) {
+        Rml::ElementList all;
+        page->QuerySelectorAll(all, ".cardAir.gone, .cardAir.gone div");
+        for (Rml::Element* const one : all)
+            if (one->IsVisible(true) && one->GetComputedValues().opacity() > 0.05f && one->GetBox().GetSize(Rml::BoxArea::Border).x > 0.0f
+                && (one->GetComputedValues().background_color().alpha > 0 || one->GetComputedValues().border_top_width() > 0.0f))
+                found.push_back(nameOf(one) + " in " + nameOf(one->GetParentNode()));
+    });
+    return found;
+}
+
 bool shown(const std::string& path)
 {
     bool found = false;

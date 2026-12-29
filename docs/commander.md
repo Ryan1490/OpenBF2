@@ -33,8 +33,8 @@ gives the order to the squads that are chosen, or uses the asset there. Orders a
   log), and a line for his own. A press on *Write* opens it, a press on what stands before it chooses between all and his side. Of his three keys to write in the match those work here that the page does not need
   (`CommandPage::takes`); as delivered that is K. Enter sends, Escape puts it away.
 - **Look for** a class or a kind of vehicle, above the list of *Show* (`MiniMap.setPaintKit` and `setPaintVehicle` of the original): those stand out on the map, a man with the picture of his class, and the rest of his
-  side go pale until he presses the pill on the map or closes the page. Several at once are possible. The number beside each says how many there are on the map; of the men aboard no class is told. The enemy is never
-  sorted. `chief.seeks` of `contents.con` says which of the two are offered, `classes` and `vehicles`.
+  side go pale until he presses the pill on the map or closes the page. Several at once are possible. The number beside each says how many of his side live, on foot or aboard; a vehicle stands out for the class of whoever
+  sits in it, too. The enemy is never sorted. `chief.seeks` of `contents.con` says which of the two are offered, `classes` and `vehicles`.
 
 ### An arrow is an order
 

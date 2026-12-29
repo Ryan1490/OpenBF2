@@ -1413,7 +1413,7 @@ void Card::people(const std::vector<CardPerson>& all)
             const bool vehicle = person.kind == CardPerson::Ride || person.kind == CardPerson::Empty;
             if (m_chief && !m_only.empty() && (vehicle || person.kind == CardPerson::Ally || person.kind == CardPerson::Own || person.kind == CardPerson::Troop || person.kind == CardPerson::TroopChosen))
             {
-                one.role = seeks(person.role);
+                one.role = seeks(person);
                 one.pale = !one.role;
                 if (one.role && !vehicle)           // the picture of his class, and beside it the squad that he leads
                 {
@@ -1765,8 +1765,13 @@ void Card::drawBeam(Rml::Element& ring, Glide& place)
         at += place.now[3];                     // the cone may be on its way to where the match has it
     else if (!pulses && !m_game.beamAt(place.zone, at))
     {
-        if (place.beamed)
-            return;                             // it is over: while the circle fades its beam stays where it was
+        if (place.beamed)                       // it is over: while the circle fades its beam stays where it was, but a wave would not fade with it, for its opacity is its own
+        {
+            for (int i = 0; i < ring.GetNumChildren(); ++i)
+                if (ring.GetChild(i)->IsClassSet("airPulse") && ring.GetChild(i)->GetLocalProperty(Rml::PropertyId::Opacity))
+                    ring.GetChild(i)->RemoveProperty(Rml::PropertyId::Opacity);
+            return;
+        }
         at = 180.0 - 360.0 * (m_clock / 1.5708 - std::floor(m_clock / 1.5708));
     }
     else
@@ -2001,6 +2006,11 @@ void Card::placing(bool on)
         return;
     m_placing = on;
     m_model.DirtyVariable("cardPlacing");
+}
+
+bool Card::seeks(const CardPerson& person) const
+{
+    return m_chief && !m_only.empty() && (m_only.count(person.role) || std::any_of(person.aboard.begin(), person.aboard.end(), [this](const std::string& role) { return m_only.count(role) != 0; }));
 }
 
 void Card::roles(const std::vector<CardRole>& all)

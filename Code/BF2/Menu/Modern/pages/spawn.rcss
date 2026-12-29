@@ -279,6 +279,8 @@
 .cardAir { position: absolute; z-index: 1; pointer-events: none; animation: 0.55s cubic-out 1 airComes; transition: opacity 0.5s cubic-out; }
 .cardAir .airBody { animation: 0.55s cubic-out 1 airGrows; }
 .cardAir.gone { opacity: 0; }
+/* it breathes no more: an animation gives what lies in it an opacity of its own, and a circle that had gone stayed in sight */
+.cardAir.gone .airBody { animation: none; }
 @keyframes airComes { from { opacity: 0; } to { opacity: 1; } }
 @keyframes airGrows { from { transform: scale(0.72); } to { transform: scale(1); } }
 @keyframes airTurns { from { transform: rotate(0deg); } to { transform: rotate(360deg); } }

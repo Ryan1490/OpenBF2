@@ -2156,19 +2156,19 @@ std::vector<std::pair<std::string, std::string>> CommandPage::atFlag(int flag) c
 }
 
 // Where a squad is going, and what for: what it has been told, or what its bots have set out to do. False: nowhere in particular.
-// The screen of the original commander had a button for each class and each kind of vehicle. How many there are is of those whom the map shows; the men aboard are not told apart.
+// The screen of the original commander had a button for each class and each kind of vehicle.
 void CommandPage::fillRoles()
 {
     static const char* const kKinds[] = { "tank", "apc", "helicopter", "jeep", "jet", "antiair", "boat" };            // VehicleHudCompTemplate::getVehicleType
     std::map<std::string, int> count;
+    for (const auto& one : m_spawn.roles)
+        ++count[one.second];
     for (const CardPerson& one : m_now.people)
-    {
-        if (one.role.empty())
-            continue;
-        ++count[one.role];
-        if (one.kind == CardPerson::Ride || one.kind == CardPerson::Empty)
+        if (!one.role.empty() && (one.kind == CardPerson::Ride || one.kind == CardPerson::Empty))
+        {
+            ++count[one.role];
             m_rides.emplace(one.role, one.icon);
-    }
+        }
     const std::vector<std::string>& offers = contents().list("chief.seeks");
     const auto offered = [&offers](const char* what) { return std::find(offers.begin(), offers.end(), what) != offers.end(); };
     std::vector<CardRole> all;
@@ -2218,11 +2218,8 @@ void CommandPage::fillMap()
     for (const CommandSquad& squad : m_now.squads)
         if (squad.there && !squad.men.empty())
             leaders.push_back(squad.men[0].first);
-    std::map<int, std::string> roles;           // of whom the badge of his squad stands for below
     for (CardPerson& person : people)
     {
-        if (person.player != CardStand::kNobody)
-            roles[person.player] = person.role;
         const bool ours = person.kind == CardPerson::Ally || person.kind == CardPerson::Own || person.kind == CardPerson::Ride;
         person.lit = person.squad && his(person.squad);
         if (ours && person.squad)
@@ -2232,9 +2229,9 @@ void CommandPage::fillMap()
     people.erase(std::remove_if(people.begin(), people.end(), [&](const CardPerson& one) {
         const bool foot = one.kind == CardPerson::Ally || one.kind == CardPerson::Own;
         if (one.kind == CardPerson::Empty)
-            return !m_card.shows(Card::Rides) && !m_card.seeks(one.role);
+            return !m_card.shows(Card::Rides) && !m_card.seeks(one);
         return (foot && std::find(leaders.begin(), leaders.end(), one.player) != leaders.end())
-            || (!one.lit && !m_card.seeks(one.role) && !m_card.shows(one.kind == CardPerson::Enemy || one.kind == CardPerson::EnemyRide ? Card::Enemies : one.kind == CardPerson::Ride ? Card::Rides : Card::Soldiers));
+            || (!one.lit && !m_card.seeks(one) && !m_card.shows(one.kind == CardPerson::Enemy || one.kind == CardPerson::EnemyRide ? Card::Enemies : one.kind == CardPerson::Ride ? Card::Rides : Card::Soldiers));
     }), people.end());
     const bool orders = m_card.shows(Card::Orders);
     std::vector<CardWay> ways;
@@ -2250,7 +2247,8 @@ void CommandPage::fillMap()
             one.colour = colour;
             one.key = "s" + std::to_string(squad.number);
             one.player = squad.men.empty() ? CardStand::kNobody : squad.men[0].first;       // its leader
-            one.role = roles.count(one.player) ? roles[one.player] : std::string();
+            const auto role = m_spawn.roles.find(one.player);
+            one.role = role == m_spawn.roles.end() ? std::string() : role->second;
             one.turns = one.player != CardStand::kNobody;
             people.push_back(one);
         }
