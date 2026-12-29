@@ -1745,6 +1745,27 @@ Each entry is a heading that names the fix, followed by these fields:
   `Code/Tests/aidll/control_point_lookup_runtime.cpp`, `control_point_area_runtime.cpp` (headless regression check,
   `bf2_control_point_lookup_check`).
 
+### A grenade pull is cancelled when the weapon is put away
+
+- **Retail:** while a thrown weapon is pulled back (fire state 2 or 3) no other weapon can be
+  selected, and only the release of the fire button ends the pull. Putting the weapon away resets
+  its button counters, so the release is never delivered, and `ThrownFireComp::enable`/`disable`
+  keep both the fire state and the requesting-fire flag. A soldier killed while holding the alt
+  fire button of a grenade and then revived holds a weapon stuck in the throw animation and cannot
+  change weapons. Evidence: Linux ia-32 `bf2` `ThrownFireComp::enable` `0x826F6C0`, `disable`
+  `0x826F710`, `reset` `0x826F7D0`, `GenericFireArm::disableWeapon` `0x8252310`,
+  `isUnselectable` `0x8251EB0`; Windows `bf2_w32ded.exe` `enable` `0x5AEA30`, `disable`
+  `0x5AEA60`, `reset` `0x5AEAF0`. `[INFERRED]` The death and revive order that triggers it.
+- **OpenBF2:** enabling or disabling a thrown weapon cancels a throw that has not launched: the
+  requesting-fire flag is cleared and a fire state of 2 or 3 returns to idle. Nothing is thrown
+  and no ammunition is used. A pull interrupted by a ladder or water is cancelled too.
+- **Applies to:** Client and server; all platforms.
+- **Retail clients:** No packet, event or file format changes. The server no longer keeps the
+  weapon in the throw. A retail client keeps its own copy of the state, so it may still show the
+  stuck weapon until the right fire button is pressed and released again. Not run against a
+  retail client.
+- **Source:** `Code/BF2/Game/Objects/Weapons/FireComponents/ThrownFireComp.cpp`
+
 ### BoneAnimation::load keeps channel samples inside the declared sample block
 
 - **Retail:** The `.baf` loader allocates the declared number of 16-bit samples per bone and then,

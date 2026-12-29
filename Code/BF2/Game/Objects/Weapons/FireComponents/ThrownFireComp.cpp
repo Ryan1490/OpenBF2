@@ -287,6 +287,19 @@ void ThrownFireComp::exit()
         reset();
 }
 
+// [CHOSEN, not recovered] Retail fix (docs/retail-fixes.md, "A grenade pull is cancelled when the
+// weapon is put away"). Retail enable and disable only run reset() (ELF ia-32 0x826F6C0/0x826F710,
+// PE bf2_w32ded 0x5AEA30/0x5AEA60), which keeps the fire state and the requesting-fire flag, while
+// GenericFireArm::disableWeapon resets the button counters, so the release never arrives. A weapon
+// put away during the pull came back stuck in it and blocked every weapon change.
+void ThrownFireComp::cancelPendingThrow()
+{
+    m_requestingFire = false;
+    const int state = static_cast<int>(getFireState());
+    if (state == 2 || state == 3)    // pull or launch delay: nothing has been thrown yet
+        setFireState(static_cast<FireState>(0));
+}
+
 void ThrownFireComp::enable()
 {
     if (m_fireCompleteAtTick
@@ -294,11 +307,13 @@ void ThrownFireComp::enable()
     {
         FireComp::fireComplete(m_fireCompleteAtTick);
     }
+    cancelPendingThrow();
     reset();
 }
 
 void ThrownFireComp::disable()
 {
+    cancelPendingThrow();
     reset();
 }
 
