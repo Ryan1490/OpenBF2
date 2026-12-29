@@ -69,6 +69,7 @@ namespace functions {
     ONE(LampsMany, "lamps.many", 0, 1, true, "with Direct3D 12 every lamp, flash and fire lights what is about it, as many as there are, and walls hold it back; with Direct3D 9 the lamps are those of the original game") \
     ONE(LampsBounce, "lamps.bounce", 0, 1, true, "with Direct3D 12 walls and ground throw back the light that they get, in their colour, and a house without a light map is darker inside") \
     ONE(LampsShots, "lamps.shots", 0, 30, false, "with lamps.many, metres that a shot lights when the flame of its weapon (an effect with muzz in its name, and not silenced) has no lamp of its own; 0: none") \
+    ONE(LampsFires, "lamps.fires", 0, 40, false, "with lamps.many, metres that a fire which goes on lights (an effect with fire, flame or burning in its name) when it has no lamp of its own; 0: none") \
     ONE(ImageGrass, "image.grass", 0, 1, true, "the grass of a level grows here and there, and not in the rows of the original game") \
     ONE(AnimationBodyStride, "animation.bodyStride", 0, 1, true, "use the movement clips and speeds of the mod for the legs in first person")
 

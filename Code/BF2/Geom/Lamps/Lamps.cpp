@@ -101,7 +101,7 @@ struct State
     std::vector<Lamp> now;
     bool     empty = true;                  // the card knows that there are none
     unsigned shown = 0, names = 0, made = 0;
-    float    told = 0.0f;
+    float    told = 0.0f, clock = 0.0f;
 };
 State    s;
 Settings s_settings;
@@ -199,6 +199,28 @@ void gather(float seconds, const Vec3& eye, std::vector<Lamp>& lamps)
         flash.colour = colour;
         flash.range = shot.metres;
         flash.age = 0.0f;
+    }
+    // The fires whose effect has none. One never burns the same for long, and the shadows that it throws move with it.
+    s.clock = std::fmod(s.clock + seconds, 3600.0f);
+    for (int i = 0; i < question.burning; ++i)
+    {
+        const LampFire& fire = question.fires[i];
+        const float t = s.clock, own = static_cast<float>((reinterpret_cast<std::size_t>(fire.owner) >> 5) % 628u) * 0.01f;
+        const float high = 0.80f + 0.11f * std::sin(13.1f * t + own) + 0.09f * std::sin(31.7f * t + 1.7f * own) * std::sin(5.3f * t) + 0.05f * std::sin(57.0f * t + 2.9f * own);
+        Lamp lamp = Lamp();
+        lamp.place.x = fire.place[0] + 0.05f * std::sin(17.3f * t + own);
+        lamp.place.y = fire.place[1] + 0.3f + 0.09f * fire.metres * (0.7f + 0.3f * high);
+        lamp.place.z = fire.place[2] + 0.05f * std::sin(11.9f * t + 2.0f * own);
+        lamp.colour.x = 6.0f * high;
+        lamp.colour.y = 3.3f * high * high;                 // redder when it is low
+        lamp.colour.z = 1.3f * high * high * high;
+        lamp.size = 0.09f * fire.metres;
+        lamp.reach = 1.7f * fire.metres * s_settings.reach;
+        lamp.outer = -2.0f;
+        lamp.who = OnMapped | OnMovers | Steady;
+        lamp.clear = 1.4f;                                  // it burns in a wreck, whose own walls hold nothing back
+        lamp.owner = fire.owner;
+        lamps.push_back(lamp);
     }
     const float scale = g_LightManager->getDynamicLightRangeScale();
     for (world::LightSource* const light : lights)

@@ -63,6 +63,8 @@ bool burns(world::IObject& weapon)
 
 } // namespace
 
+bool effectHasLamp(const world::EffectBundleTemplate& effect) { return world::objectTemplateManager && hasLamp(effect, 0); }
+
 void fired(world::IObject& weapon, const Mat4& from)
 {
     const float metres = static_cast<float>(functions::number(functions::LampsShots));

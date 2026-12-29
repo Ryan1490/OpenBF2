@@ -23,11 +23,19 @@ struct LampShot
     const void* weapon;
     float       place[3], metres;
 };
+// A fire that goes on and whose effect has no lamp (openbf2.lamps.fires).
+struct LampFire
+{
+    const void* owner;
+    float       place[3], metres;
+};
 struct LampShotsAsk
 {
     unsigned        size = sizeof(LampShotsAsk);
     const LampShot* shots = 0;                          // these come back; good until the next question
     int             many = 0;
+    const LampFire* fires = 0;                          // all that burn now, the nearest ones
+    int             burning = 0;
 };
 
 // What stands about a place and lets no light through. The game goes about it a little at a time: one asks again with every picture until `number` changes.

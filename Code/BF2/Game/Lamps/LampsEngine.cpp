@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] See LampsEngine.h and docs/lamps.md.
 #include "LampsEngine.h"
 
+#include "FireLamps.h"
 #include "LevelFaces.h"
 #include "ShotLamps.h"
 #include "../Functions/FunctionEngine.h"
@@ -25,6 +26,7 @@ public:
             {
                 levelfaces::forget();
                 shotsGone();
+                firesGone();
             }
             return;
         }
@@ -44,7 +46,10 @@ public:
                 levelfaces::answer(ask);
         }
         else if (id == kLampShotsEvent && data && static_cast<LampShotsAsk*>(data)->size == sizeof(LampShotsAsk))
+        {
             shots(*static_cast<LampShotsAsk*>(data));
+            fires(*static_cast<LampShotsAsk*>(data));
+        }
 #endif
     }
 } s_answers;

@@ -5,6 +5,7 @@
 #include "../../Effects/EffectRounds.h"
 #include "../Projectiles/SmokeClouds.h"          // [CHOSEN, not recovered] docs/smoke-volume.md
 #include "../../Effects/EffectEngine.h"        // [CHOSEN, not recovered] docs/effects.md
+#include "../../Lamps/FireLamps.h"             // [CHOSEN, not recovered] docs/lamps.md
 #include "../Base/Wreck.h"
 #include "EffectMotionArithmetic.h"
 #include "../../../Platform/X87Compat.h"
@@ -470,6 +471,7 @@ EffectBundle::~EffectBundle()
     // [CHOSEN, not recovered] Ryan1490/OpenBF2#3
     auto& effects=wreck::registry<Vec3>().effects;
     if (!effects.empty()) effects.erase(static_cast<IObject*>(this));
+    lamps::fireEnds(*this);                                             // [CHOSEN, not recovered] docs/lamps.md
 #endif
     removeInstances();
     if (m_startSound)
@@ -673,6 +675,7 @@ void EffectBundle::startEffects()
         for (std::vector<geom::IParticleSystemInstance*>::iterator i = m_instances.begin(); i != m_instances.end(); ++i)
             (*i)->reserved18(&floor);
     if (!m_unseen) effects::leaves(*this);                            // [CHOSEN, not recovered] docs/effects.md, fx.mark
+    if (!m_unseen) lamps::fireStarts(*this, m_timeToLive);            // [CHOSEN, not recovered] docs/lamps.md
 #endif
     updateEffectProperties();
     for (IObject* child = getChild(); child; child = child->getSibling())
@@ -725,6 +728,9 @@ void EffectBundle::startEffects()
 }
 void EffectBundle::stopEffects()
 {
+#if !DEDICATED
+    lamps::fireEnds(*this);                                             // [CHOSEN, not recovered] docs/lamps.md
+#endif
     const EffectBundleTemplate* t = static_cast<const EffectBundleTemplate*>(L::objectTemplate(this));
     for (IObject* child = getChild(); child; child = child->getSibling())
     {
