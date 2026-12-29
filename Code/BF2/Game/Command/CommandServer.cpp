@@ -49,6 +49,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstdlib>
 #include <cstring>
 #include <deque>
 #include <list>
@@ -1466,7 +1467,9 @@ private:
         world::IPlayer* const who = playerOf(player);
         if (player >= 0)
         {
-            if (!isPlayer(who) || !isTeam(who->getTeam()))
+            // [TEMP] AI test aid, as in ServerGameLogic: with BF2_AI_SPAWN_WITHOUT_HUMAN=1 the console of a test server gives the orders of a bot who leads.
+            static const bool bench = std::getenv("BF2_AI_SPAWN_WITHOUT_HUMAN") != 0;
+            if ((!isPlayer(who) && !(bench && who)) || !isTeam(who->getTeam()))
                 return "rank";
             if (!s_readers[player].allowance.spend(now()))
                 return "rate";
