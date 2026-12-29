@@ -149,6 +149,11 @@ public:
     /* +0x170 */ bool                 m_executeServer;        // ServerConnection seeds it true
     /* +0x174 */ int                  m_demoMode;
     /* +0x178 */ bool                 m_contentValid;
+
+    // [CHOSEN, not recovered] docs/retail-fixes.md: Loading a map does not hold the other players back. Takes a
+    // pause since the last packet out of the time that the display delay is measured over, once.
+    void leavePauseOut(double now);
+    double m_lastPacketTime = 0.0;   // [CHOSEN, not recovered]
 };
 
 } // namespace hfe
