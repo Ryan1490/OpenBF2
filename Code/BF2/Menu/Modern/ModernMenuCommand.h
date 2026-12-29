@@ -74,6 +74,8 @@ public:
     bool pressed(int virtualKey);           // one of his keys: Options, Controls, Commander
     bool takes(const std::string& key) const;       // it is one of them, whether it does anything now or not
     bool number(int key);                       // 1 to 9: this squad, on and off
+    const CommandScreen& seen() const { return m_now; }
+    std::string held() const;                   // the kind of the asset, or the order, that he has in his hand or has unfolded: where the help begins
 
 private:
     bool m_hasEyes = false;                                 // this match has cameras beside the map

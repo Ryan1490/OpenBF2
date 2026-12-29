@@ -13,6 +13,8 @@
 *       | message               | #message                          | a word at the lower edge | center bottom
 *       | close                 | #pageClose                        | the cross that closes the page of the spawn | right top
 *       | close.hover           | #pageClose:hover                  |
+*       | help                  | .pageHelp                         | on the pages of the squad and of the commander: what orders and assets do
+*       | help.hover            | .pageHelp:hover                   |
 
 # ---- where the player comes into the game: army, class, kit, place
 spawn   | army                  | #spawnHead                        | his army and the button for the other one | left top

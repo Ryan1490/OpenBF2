@@ -1,0 +1,23 @@
+/* How help/drone_steady.rml moves: .a1, .a2 ... in the order in which it has them. docs/pages.md, "Help". */
+.hDroneSteady .a1 { transform: translate(520dp, 190dp); }
+@keyframes hDroneSteadyA2 { 0% { transform: translate(452dp, 140dp); } 50% { transform: translate(440dp, 131dp); } 100% { transform: translate(452dp, 140dp); } }
+.hDroneSteady .a2 { transform: translate(452dp, 140dp); animation: 6s sine-in-out infinite hDroneSteadyA2; }
+@keyframes hDroneSteadyA3 { 0% { transform: translate(596dp, 158dp); } 50% { transform: translate(610dp, 168dp); } 100% { transform: translate(596dp, 158dp); } }
+.hDroneSteady .a3 { transform: translate(596dp, 158dp); animation: 6s sine-in-out infinite hDroneSteadyA3; }
+@keyframes hDroneSteadyA4 { 0% { transform: translate(560dp, 262dp); } 50% { transform: translate(548dp, 272dp); } 100% { transform: translate(560dp, 262dp); } }
+.hDroneSteady .a4 { transform: translate(560dp, 262dp); animation: 6s sine-in-out infinite hDroneSteadyA4; }
+@keyframes hDroneSteadyA5 { 0% { transform: translate(486dp, 246dp); } 50% { transform: translate(500dp, 237dp); } 100% { transform: translate(486dp, 246dp); } }
+.hDroneSteady .a5 { transform: translate(486dp, 246dp); animation: 6s sine-in-out infinite hDroneSteadyA5; }
+@keyframes hDroneSteadyA6 { 0% { transform: translate(548dp, 108dp); } 50% { transform: translate(536dp, 118dp); } 100% { transform: translate(548dp, 108dp); } }
+.hDroneSteady .a6 { transform: translate(548dp, 108dp); animation: 6s sine-in-out infinite hDroneSteadyA6; }
+.hDroneSteady .a7 { transform: translate(300dp, 96dp); }
+.hDroneSteady .a8 { transform: translate(716dp, 300dp); }
+.hDroneSteady .a9 { transform: translate(690dp, 96dp); }
+.hDroneSteady .a10 { transform: translate(392dp, 326dp); }
+.hDroneSteady .a11 { transform: translate(520dp, 190dp); }
+.hDroneSteady .a12 { transform: rotate(70deg); }
+.hDroneSteady .a13 { transform: translate(216dp, 268dp); }
+.hDroneSteady .a14 { transform: rotate(70deg); }
+.hDroneSteady .a15 { transform: translate(250dp, 300dp); }
+.hDroneSteady .a16 { transform: rotate(70deg); }
+.hDroneSteady .a17 { transform: translate(190dp, 306dp); }

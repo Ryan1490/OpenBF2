@@ -1,0 +1,14 @@
+<div class="hScene hVehicle">
+	<div class="hFlag a1"><div class="hIcon hold"></div></div>
+	<div class="hAt under a2"><div class="hShade"></div></div>
+	<div class="hAt over a3"><div class="hThing own"><div class="hIcon crate"></div></div></div>
+	<div class="hAt  a4"><div class="hThing own"><div class="hIcon vehicle"></div></div></div>
+	<div class="hAt hMan own a6"><div class="hNose a5"></div><div class="hBody"></div></div>
+	<div class="hAt hMan own a8"><div class="hNose a7"></div><div class="hBody"></div></div>
+	<div class="hAt hMan own a10"><div class="hNose a9"></div><div class="hBody"></div></div>
+	<div class="hAt top a11"><div class="hKey"><div class="hIcon vehicle"></div><div>[[]]</div></div></div>
+	<div class="hAt top a12"><div class="hKeyLit"></div></div>
+	<div class="hAt top a13"><div class="hHand"></div></div>
+	<div class="hAt over a14"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt over a15"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+</div>

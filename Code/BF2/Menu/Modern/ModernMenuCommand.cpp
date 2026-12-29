@@ -650,6 +650,17 @@ bool CommandPage::pressed(int virtualKey)
     return false;
 }
 
+std::string CommandPage::held() const
+{
+    const std::vector<Order> all = ordersNow();
+    if (m_order >= 0 && m_order < static_cast<int>(all.size()))
+        return all[m_order].icon;
+    for (const CommandAsset& one : m_now.assets)
+        if (one.number == m_tool || (m_tool < 0 && one.number == m_sets))
+            return one.name;
+    return std::string();
+}
+
 bool CommandPage::takes(const std::string& key) const
 {
     static const char* const kDeeds[] = { "spot", "attack", "defend", "go", "destroy", "repair", "regroup", "hold", "artillery", "drone", "scan", "crate", "vehicle", "all", "eyes", "live" };

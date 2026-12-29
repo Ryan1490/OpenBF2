@@ -2,7 +2,7 @@
 // of settings and an invented game behind it, writes a picture and says what the page costs. Actions, separated by
 // commas: "corner", "confirm", "preset=High", "click=x:y", "hold=x:y" (a click of a quarter of a second, begun
 // as soon as the mouse is there), "move=x:y", "wheel=-3", "down", "right", "waits", "twenty". "film=12" writes the next twelve
-// frames, one every 25 ms, beside the picture: how one page gives way to the next. "words" says which words of the page
+// frames, one every 25 ms, beside the picture: how one page gives way to the next. "film=16:500": sixteen, half a second between two. "words" says which words of the page
 // cannot be read whole, then puts the mouse on everything that answers to it, one after the other, and says it again;
 // "press=Bots" is a click on the thing that says so. "crowd=64": with "alive", so many of his side on the map, and as many vehicles.
 #define WIN32_LEAN_AND_MEAN
@@ -2677,12 +2677,19 @@ int main(int argc, char** argv)
         else if (action.compare(0, 5, "film=") == 0)
         {
             step = 0.025f;
+            const std::size_t colon = with.find(':');
+            const int apart = colon == std::string::npos ? 25 : std::atoi(with.c_str() + colon + 1);
             for (int i = 0; i < std::atoi(with.c_str()); ++i)
             {
                 draw(1);
                 const std::string name = std::string(argv[2]) + "." + std::to_string(i) + ".bmp";
                 writeBitmap(device, name.c_str(), width, height);
-                Sleep(25);
+                for (int left = apart; left > 0; left -= 25)        // the clock of a page goes on by a fraction of a second at most from one picture to the next
+                {
+                    Sleep(25);
+                    if (left > 25)
+                        draw(1);
+                }
             }
             step = 1.0f;
             continue;

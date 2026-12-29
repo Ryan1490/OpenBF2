@@ -1,0 +1,16 @@
+<div class="hScene hRepair">
+	<div class="hAt  a1"><div class="hThing own"><div class="hIcon radar"></div></div></div>
+	<div class="hAt  a2"><div class="hThing dead"><div class="hIcon radar"></div></div></div>
+	<div class="hRail" style="left: 626dp; top: 150dp;">
+	<div class="hPart good a3"></div></div>
+	<div class="hAt hMan squad a5"><div class="hNose a4"></div><div class="hBody">1</div></div>
+	<div class="hAt hMan squad a7"><div class="hNose a6"></div><div class="hBody">2</div></div>
+	<div class="hAt hMan squad a9"><div class="hNose a8"></div><div class="hBody">3</div></div>
+	<div class="hAt  a10"><div class="hTag gold"><div class="hIcon repair"></div></div></div>
+	<div class="hAt  a11"><div class="hTag good"><div class="hIcon done"></div></div></div>
+	<div class="hAt top a12"><div class="hKey"><div class="hIcon repair"></div><div>[[]]</div></div></div>
+	<div class="hAt top a13"><div class="hKeyLit"></div></div>
+	<div class="hAt top a14"><div class="hHand"></div></div>
+	<div class="hAt over a15"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+	<div class="hAt over a16"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+</div>

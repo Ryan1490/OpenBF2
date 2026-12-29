@@ -374,6 +374,12 @@ void SquadPage::leaves()
     m_card.rests();                         // it was framed for the flags
 }
 
+std::string SquadPage::held() const
+{
+    const SquadMeans* const asked = m_ask >= 0 ? inHand() : nullptr;
+    return m_order >= 0 && m_order < dice::hfe::orders::kDeeds ? dice::hfe::orders::nameOf(static_cast<dice::hfe::orders::Deed>(m_order)) : asked ? asked->kind : std::string();
+}
+
 bool SquadPage::back()
 {
     if (m_menu.close())

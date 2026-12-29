@@ -1,0 +1,34 @@
+/* How help/drone_pulse.rml moves: .a1, .a2 ... in the order in which it has them. docs/pages.md, "Help". */
+.hDronePulse .a1 { transform: translate(520dp, 190dp); }
+@keyframes hDronePulseA2 { 0% { transform: translate(520dp, 190dp) scale(0.03); opacity: 1; } 85% { transform: translate(520dp, 190dp) scale(0.85); opacity: 0.9; } 100% { transform: translate(520dp, 190dp) scale(1); opacity: 0; } }
+.hDronePulse .a2 { transform: translate(520dp, 190dp) scale(0.7); opacity: 0.9; animation: 4s linear infinite hDronePulseA2; }
+.hDronePulse .a3 { transform: translate(452dp, 140dp); }
+@keyframes hDronePulseA4 { 0% { transform: translate(452dp, 140dp); opacity: 0; } 68.68% { transform: translate(452dp, 140dp); opacity: 0; } 70.18% { transform: translate(452dp, 140dp); opacity: 1; } 86.68% { transform: translate(452dp, 140dp); opacity: 1; } 99.5% { transform: translate(452dp, 140dp); opacity: 0; } 100% { transform: translate(452dp, 140dp); opacity: 0; } }
+.hDronePulse .a4 { transform: translate(452dp, 140dp); opacity: 1; animation: 4s linear infinite hDronePulseA4; }
+.hDronePulse .a5 { transform: translate(596dp, 158dp); }
+@keyframes hDronePulseA6 { 0% { transform: translate(596dp, 158dp); opacity: 0; } 67.09% { transform: translate(596dp, 158dp); opacity: 0; } 68.59% { transform: translate(596dp, 158dp); opacity: 1; } 85.09% { transform: translate(596dp, 158dp); opacity: 1; } 99.5% { transform: translate(596dp, 158dp); opacity: 0; } 100% { transform: translate(596dp, 158dp); opacity: 0; } }
+.hDronePulse .a6 { transform: translate(596dp, 158dp); opacity: 1; animation: 4s linear infinite hDronePulseA6; }
+.hDronePulse .a7 { transform: translate(560dp, 262dp); }
+@keyframes hDronePulseA8 { 0% { transform: translate(560dp, 262dp); opacity: 0; } 67.01% { transform: translate(560dp, 262dp); opacity: 0; } 68.51% { transform: translate(560dp, 262dp); opacity: 1; } 85.01% { transform: translate(560dp, 262dp); opacity: 1; } 99.5% { transform: translate(560dp, 262dp); opacity: 0; } 100% { transform: translate(560dp, 262dp); opacity: 0; } }
+.hDronePulse .a8 { transform: translate(560dp, 262dp); opacity: 1; animation: 4s linear infinite hDronePulseA8; }
+.hDronePulse .a9 { transform: translate(486dp, 246dp); }
+@keyframes hDronePulseA10 { 0% { transform: translate(486dp, 246dp); opacity: 0; } 53.2% { transform: translate(486dp, 246dp); opacity: 0; } 54.7% { transform: translate(486dp, 246dp); opacity: 1; } 71.2% { transform: translate(486dp, 246dp); opacity: 1; } 88.7% { transform: translate(486dp, 246dp); opacity: 0; } 100% { transform: translate(486dp, 246dp); opacity: 0; } }
+.hDronePulse .a10 { transform: translate(486dp, 246dp); opacity: 1; animation: 4s linear infinite hDronePulseA10; }
+.hDronePulse .a11 { transform: translate(548dp, 108dp); }
+@keyframes hDronePulseA12 { 0% { transform: translate(548dp, 108dp); opacity: 0; } 70.52% { transform: translate(548dp, 108dp); opacity: 0; } 72.02% { transform: translate(548dp, 108dp); opacity: 1; } 88.52% { transform: translate(548dp, 108dp); opacity: 1; } 99.5% { transform: translate(548dp, 108dp); opacity: 0; } 100% { transform: translate(548dp, 108dp); opacity: 0; } }
+.hDronePulse .a12 { transform: translate(548dp, 108dp); opacity: 1; animation: 4s linear infinite hDronePulseA12; }
+.hDronePulse .a13 { transform: translate(300dp, 96dp); }
+.hDronePulse .a14 { transform: translate(300dp, 96dp); opacity: 0; }
+.hDronePulse .a15 { transform: translate(716dp, 300dp); }
+.hDronePulse .a16 { transform: translate(716dp, 300dp); opacity: 0; }
+.hDronePulse .a17 { transform: translate(690dp, 96dp); }
+.hDronePulse .a18 { transform: translate(690dp, 96dp); opacity: 0; }
+.hDronePulse .a19 { transform: translate(392dp, 326dp); }
+.hDronePulse .a20 { transform: translate(392dp, 326dp); opacity: 0; }
+.hDronePulse .a21 { transform: translate(520dp, 190dp); }
+.hDronePulse .a22 { transform: rotate(70deg); }
+.hDronePulse .a23 { transform: translate(216dp, 268dp); }
+.hDronePulse .a24 { transform: rotate(70deg); }
+.hDronePulse .a25 { transform: translate(250dp, 300dp); }
+.hDronePulse .a26 { transform: rotate(70deg); }
+.hDronePulse .a27 { transform: translate(190dp, 306dp); }

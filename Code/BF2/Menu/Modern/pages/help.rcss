@@ -1,0 +1,144 @@
+/* The help over the pages of the squad and of the commander: docs/pages.md, "Help". A drawing is help/<name>.rml, how it moves help/<name>.rcss: read when
+   he looks at it. Without movement (Options, Interface) everything in it stands at its end. */
+* { box-sizing: border-box; }
+div { display: block; }
+[data-event-click] * { pointer-events: none; }
+body { left: 0; top: 0; right: 0; bottom: 0; font-family: $font; font-size: 16dp; line-height: 23dp; color: $text; }
+#helpShade { position: absolute; left: 0; top: 0; width: 100%; height: 100%; background-color: #03060bb8; animation: 0.18s cubic-out 1 helpDims; }
+@keyframes helpDims { from { opacity: 0; } to { opacity: 1; } }
+#helpSheet { position: absolute; left: 50%; top: 50%; width: 1190dp; height: 800dp; margin: -400dp 0 0 -595dp; border-radius: 16dp; border: 1dp $tint/34; background-color: $panel/fa; overflow: hidden; animation: 0.22s cubic-out 1 helpComes; }
+@keyframes helpComes { from { transform: translateY(18dp); } to { transform: translateY(0dp); } }
+#helpHead { position: absolute; left: 28dp; top: 20dp; font-size: 24dp; line-height: 32dp; font-weight: bold; color: $strong; }
+#helpClose { position: absolute; right: 16dp; top: 16dp; width: 36dp; height: 36dp; border-radius: 18dp; text-align: center; font-size: 24dp; line-height: 33dp; color: $text; cursor: pointer; transition: background-color 0.12s; }
+#helpClose:hover { color: $strong; background-color: $tint/2c; }
+#helpList { position: absolute; left: 16dp; top: 66dp; bottom: 18dp; width: 270dp; overflow: hidden auto; }
+.helpPart { margin: 12dp 12dp 6dp 12dp; font-size: 13dp; line-height: 18dp; letter-spacing: 1dp; color: $soft; }
+.helpItem { display: flex; align-items: center; height: 40dp; margin-bottom: 2dp; padding: 0 12dp; border-radius: 10dp; font-size: 16dp; line-height: 38dp; color: $text; cursor: pointer; transition: background-color 0.1s; }
+.helpItem:hover { background-color: $tint/1c; }
+.helpItem.on { font-weight: bold; color: $onAccent; background-color: $accent; }
+.helpIcon { flex: 0 0 auto; width: 22dp; height: 22dp; margin-right: 12dp; image-color: $strong; }
+.helpItem.on .helpIcon { image-color: $onAccent; }
+.helpItemName { flex: 1 1 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#helpBody { position: absolute; left: 310dp; top: 20dp; right: 32dp; bottom: 20dp; }
+#helpTop { display: flex; align-items: center; height: 40dp; margin-right: 40dp; }
+#helpTitle { flex: 1 1 0; font-size: 24dp; line-height: 34dp; font-weight: bold; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: $strong; }
+#helpFacets { flex: 0 0 auto; display: flex; gap: 6dp; }
+.helpFacet { height: 30dp; padding: 0 13dp; border-radius: 16dp; border: 1dp $tint/30; font-size: 14dp; line-height: 28dp; white-space: nowrap; color: $soft; cursor: pointer; transition: background-color 0.1s; }
+.helpFacet:hover { color: $strong; background-color: $tint/24; }
+.helpFacet.on { font-weight: bold; color: $onAccent; background-color: $accent; }
+#helpStage { position: relative; width: 848dp; height: 382dp; margin-top: 12dp; border-radius: 12dp; border: 1dp $tint/28; overflow: hidden; clip: always; background-color: #17222d; }
+#helpStage.empty { display: none; }
+#helpOwn { margin-top: 12dp; font-size: 17dp; line-height: 25dp; color: $accentLight; }
+#helpText { margin-top: 14dp; font-size: 17dp; line-height: 25dp; color: $strong; }
+#helpFacetTold { margin-top: 4dp; font-size: 16dp; line-height: 23dp; color: $accentLight; }
+#helpFacts { display: flex; gap: 14dp; margin-top: 16dp; }
+.helpFact { flex: 1 1 0; padding: 11dp 15dp 13dp 15dp; border-radius: 12dp; background-color: $tint/12; }
+.helpFactName { font-size: 13dp; line-height: 18dp; letter-spacing: 1dp; color: $soft; }
+.helpFactTold { margin-top: 4dp; font-size: 15dp; line-height: 21dp; color: $text; }
+.helpSet { display: flex; margin-top: 3dp; font-size: 14dp; line-height: 20dp; color: $text; }
+.helpSetName { flex: 0 0 auto; margin-right: 10dp; color: $soft; }
+.helpSetTold { flex: 1 1 0; text-align: right; color: $strong; }
+
+/* ---- what a drawing is made of */
+.hScene { position: absolute; left: 0; top: 0; width: 846dp; height: 380dp; overflow: hidden; clip: always; decorator: image( "images/help_ground.png" fill ); }
+.hAt { position: absolute; left: 0; top: 0; width: 0; height: 0; z-index: 3; }
+.hAt.under { z-index: 1; }
+.hAt.over { z-index: 5; }
+.hAt.top { z-index: 7; }
+.hAt div { position: absolute; }
+.hBody { left: -11dp; top: -11dp; width: 22dp; height: 22dp; border-radius: 11dp; border: 1dp #ffffff; font-size: 13dp; line-height: 19dp; font-weight: bold; text-align: center; color: #07121f; background-color: #72e358; }
+.own .hBody { background-color: #5ab4ff; }
+.foe .hBody { left: -8dp; top: -8dp; width: 16dp; height: 16dp; border-radius: 8dp; background-color: #ff4a3d; }
+.hNose { left: -22dp; top: -22dp; width: 44dp; height: 44dp; decorator: image( "images/nose.png" contain ); image-color: #72e358; }
+.own .hNose { image-color: #5ab4ff; }
+.foe .hNose { left: -19dp; top: -19dp; width: 38dp; height: 38dp; image-color: #ff4a3d; }
+.hStar { left: 2dp; top: 2dp; width: 16dp; height: 16dp; decorator: image( "images/order_star.png" contain ); image-color: #07121f; }
+.hSquad { left: -15dp; top: -15dp; width: 30dp; height: 30dp; border-radius: 15dp; border: 1dp #ffffff; font-size: 17dp; line-height: 26dp; font-weight: bold; text-align: center; color: #07121f; background-color: #5ab4ff; }
+.hFlag { position: absolute; z-index: 2; width: 38dp; height: 38dp; border-radius: 19dp; border: 2dp #ffffff; }
+.hFlag .hIcon { position: absolute; left: 7dp; top: 7dp; width: 20dp; height: 20dp; image-color: #ffffff; }
+.hTag { left: -15dp; top: -15dp; width: 30dp; height: 30dp; border-radius: 8dp; border: 1dp #ffffffc0; background-color: #0a0f16f0; }
+.hTag .hIcon { left: 5dp; top: 5dp; width: 18dp; height: 18dp; image-color: #ffd23d; }
+.hTag.good .hIcon { image-color: #72e358; }
+.hTag.squad .hIcon { image-color: #72e358; }
+.hTag.foe .hIcon { image-color: #ff6a5f; }
+.hHand { left: -5dp; top: -3dp; width: 32dp; height: 32dp; decorator: image( "images/pointer.png" contain ); }
+.hKey { left: -110dp; top: -18dp; width: 220dp; height: 36dp; display: flex; align-items: center; justify-content: center; border-radius: 10dp; border: 1dp #ffffff50; font-size: 15dp; line-height: 30dp; font-weight: bold; white-space: nowrap; color: #ffffff; background-color: #0a0f16f0; }
+.hKey div { position: relative; }
+.hKey .hIcon { width: 18dp; height: 18dp; margin-right: 9dp; image-color: #ffffff; }
+.hKeyLit { left: -110dp; top: -18dp; width: 220dp; height: 36dp; border-radius: 10dp; background-color: #4ea6ff; }
+.hRing { border-radius: 1000dp; }
+.hRing.goal { border: 2dp #ffd23dc0; background-color: #ffd23d16; }
+.hRing.squad { border: 2dp #72e358c0; background-color: #72e35818; }
+.hRing.fire { border: 2dp #ff9d45; background-color: #ff8a2a2c; }
+.hRing.drone { border: 2dp #5dffb0c0; background-color: #5dffb014; }
+.hRing.drone.full { background-color: #5dffb038; }
+.hRing.jam { border: 2dp #b28cff; background-color: #b18cff30; }
+.hRing.land { border: 2dp #7cc8ff; background-color: #4aa8ff28; }
+.hRing.ship { border: 1dp #ffd27ca0; background-color: #ffd27c0c; }
+.hRing.none { border: 1dp #ffffff70; }
+.hBoom { border-radius: 1000dp; border: 2dp #ffe2b0; background-color: #ff9a3cc0; }
+.hBoom.click { border: 2dp #ffffff; background-color: #ffffff30; }
+.hBoom.spot { border: 2dp #ff4a3d; background-color: transparent; }
+.hBoom.pulse { border: 3dp #5dffb0; background-color: transparent; }
+.hShot { left: 0; top: -1dp; height: 2dp; transform-origin: 0% 50%; background-color: #9fd2ff; }
+.hShot.foe { background-color: #ff9a8f; }
+.hShot.gold { background-color: #ffe08a; }
+.hPill { left: -200dp; top: -13dp; width: 400dp; height: 26dp; text-align: center; font-size: 14dp; line-height: 25dp; font-weight: bold; white-space: nowrap; color: #ffffff; font-effect: outline( 2dp #0a0f16 ); }
+.hPill.bad { color: #ff8a80; }
+.hPill.good { color: #a6f58f; }
+.hPill.violet { color: #d8c6ff; }
+.hRail { position: absolute; z-index: 6; width: 48dp; height: 6dp; border-radius: 3dp; background-color: #05080ccc; }
+.hPart { height: 6dp; border-radius: 3dp; background-color: #ff5a4d; }
+.hPart.good { background-color: #72e358; }
+.hPart.warn { background-color: #ffb454; }
+.hSeat { left: -4dp; top: -4dp; width: 8dp; height: 8dp; border-radius: 4dp; border: 1dp #ffffff; background-color: #72e358; }
+.hThing { left: -24dp; top: -24dp; width: 48dp; height: 48dp; }
+.hThing .hIcon { left: 0; top: 0; width: 48dp; height: 48dp; }
+.hThing.squad .hIcon { image-color: #72e358; }
+.hThing.own .hIcon { image-color: #5ab4ff; }
+.hThing.foe .hIcon { image-color: #ff5a4d; }
+.hThing.dead .hIcon { image-color: #6a7480; }
+.hThing.white .hIcon { image-color: #ffffff; }
+.hThing.small { left: -16dp; top: -16dp; width: 32dp; height: 32dp; }
+.hThing.small .hIcon { width: 32dp; height: 32dp; }
+.hShade { left: -20dp; top: -8dp; width: 40dp; height: 16dp; border-radius: 20dp; background-color: #00000070; }
+.hHidden { left: -8dp; top: -8dp; width: 16dp; height: 16dp; border-radius: 8dp; border: 1dp #ff6a5f90; }
+.hDot { left: -8dp; top: -8dp; width: 16dp; height: 16dp; border-radius: 8dp; border: 1dp #ffffff; background-color: #ff4a3d; }
+.hDot.own { background-color: #5ab4ff; }
+.hBeam { left: -170dp; top: 0; width: 170dp; height: 380dp; decorator: horizontal-gradient( #5dffb000 #5dffb070 ); border-right: 2dp #a8ffd6; }
+.hTurn { decorator: image( "images/sweep.png" fill ); image-color: #5dffb0; }
+.hCone { decorator: image( "images/cone.png" fill ); image-color: #5dffb0; }
+.hRay { decorator: image( "images/ray.png" fill ); image-color: #a8ffd6; }
+.hLock { left: -30dp; top: -30dp; width: 60dp; height: 60dp; border: 2dp #ff5a4d; border-radius: 6dp; }
+.hHalf { position: absolute; top: 0; width: 418dp; height: 380dp; overflow: hidden; clip: always; }
+.hHalf.right { left: 428dp; }
+.hHalf.left { left: 0; }
+.hHalfGround { position: absolute; left: -347dp; top: 0; width: 846dp; height: 380dp; decorator: image( "images/help_ground.png" fill ); }
+.hHalfHead { position: absolute; z-index: 8; left: 0; top: 0; width: 100%; height: 34dp; font-size: 14dp; line-height: 33dp; letter-spacing: 1dp; font-weight: bold; text-align: center; color: #ffffff; background-color: #0a0f16d0; }
+.hHalf.left .hHalfHead { color: #a9d6ff; }
+.hHalf.right .hHalfHead { color: #ffb0a8; }
+.hSplit { position: absolute; z-index: 9; left: 418dp; top: 0; width: 10dp; height: 380dp; background-color: #0a0f16; }
+.hJam { position: absolute; }
+.hJamTold { left: -120dp; top: -12dp; width: 240dp; font-size: 15dp; line-height: 22dp; font-weight: bold; text-align: center; color: #ffffff; font-effect: outline( 2dp #090b13 ); }
+.hWay { position: absolute; left: 0; top: 0; width: 846dp; height: 380dp; z-index: 2; color: #5dffb0; }
+.hIcon.attack { decorator: image( "images/order_attack.png" contain ); }
+.hIcon.cover { decorator: image( "images/order_cover.png" contain ); }
+.hIcon.defend { decorator: image( "images/order_defend.png" contain ); }
+.hIcon.go { decorator: image( "images/order_go.png" contain ); }
+.hIcon.mount, .hIcon.vehicle { decorator: image( "images/order_vehicle.png" contain ); }
+.hIcon.hold { decorator: image( "images/order_hold.png" contain ); }
+.hIcon.regroup { decorator: image( "images/order_regroup.png" contain ); }
+.hIcon.follow { decorator: image( "images/order_follow.png" contain ); }
+.hIcon.destroy { decorator: image( "images/order_destroy.png" contain ); }
+.hIcon.repair { decorator: image( "images/order_repair.png" contain ); }
+.hIcon.done { decorator: image( "images/order_done.png" contain ); }
+.hIcon.artillery { decorator: image( "images/order_artillery.png" contain ); }
+.hIcon.scan { decorator: image( "images/order_scan.png" contain ); }
+.hIcon.drone { decorator: image( "images/order_drone.png" contain ); }
+.hIcon.crate { decorator: image( "images/order_crate.png" contain ); }
+.hIcon.jam { decorator: image( "images/order_jam.png" contain ); }
+.hIcon.land { decorator: image( "images/order_land.png" contain ); }
+.hIcon.ship { decorator: image( "images/order_ship.png" contain ); }
+.hIcon.gun { decorator: image( "images/asset_artillery.png" contain ); }
+.hIcon.star { decorator: image( "images/order_star.png" contain ); }
+.hIcon.radar { decorator: image( "images/asset_radar.png" contain ); }

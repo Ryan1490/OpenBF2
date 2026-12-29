@@ -5,6 +5,10 @@
 .pageTab { padding: 0 22dp; height: 40dp; line-height: 39dp; border-radius: 21dp; font-size: 17dp; font-weight: bold; color: $soft; background-color: $panel/d0; border: 1dp $tint/1c; white-space: nowrap; cursor: pointer; transition: background-color color 0.12s; }
 .pageTab:hover { color: $strong; background-color: $accent/60; }
 .pageTab.chosen { color: $onAccent; background-color: $accent; cursor: arrow; }
+/* what its orders and assets do: help.rml */
+.pageHelp { display: flex; align-items: center; height: 34dp; margin-left: 8dp; padding: 0 14dp 0 6dp; border-radius: 18dp; border: 1dp $tint/2c; font-size: 15dp; line-height: 32dp; white-space: nowrap; color: $soft; background-color: $panel/b0; cursor: pointer; transition: background-color 0.12s; }
+.pageHelp:hover { color: $strong; background-color: $accent/60; }
+.pageHelpSign { width: 22dp; height: 22dp; margin-right: 8dp; border-radius: 12dp; border: 1dp $soft; font-size: 15dp; line-height: 21dp; font-weight: bold; text-align: center; }
 @media (max-aspect-ratio: 17/10) { #pageTabs { gap: 7dp; } .pageTab { padding: 0 15dp; font-size: 16dp; } }
 @media (max-aspect-ratio: 3/2) { #pageTabs { gap: 5dp; } .pageTab { padding: 0 12dp; font-size: 15dp; } }
 
@@ -236,6 +240,8 @@
 #squadFoot.filled { display: none; }
 .squadDuty { display: flex; align-items: center; gap: 8dp; margin-bottom: 10dp; padding: 10dp 14dp 11dp 16dp; border-radius: 12dp; border: 1dp $tint/22; background-color: $panel/dc; }
 .squadMine .squadDuty, #squadMine .squadDuty { margin: 10dp 0 0 0; }
+/* the ground on which he comes in is of the page of the spawn alone: it stayed for half a second after a change of the page */
+.squadding .cardAir.here { display: none; }
 .squadLead { display: flex; flex-wrap: wrap; align-items: center; justify-content: flex-end; gap: 10dp; margin-top: 10dp; padding: 9dp 10dp 9dp 16dp; border-radius: 12dp; border: 1dp $accent/90; background-color: $panel/dc; font-size: 15dp; line-height: 21dp; color: $strong; }
 .squadLead .grow { flex: 1 1 100%; }
 .squadShut { flex: 0 0 auto; width: 28dp; height: 28dp; border-radius: 14dp; font-size: 20dp; line-height: 27dp; text-align: center; color: $soft; cursor: pointer; }

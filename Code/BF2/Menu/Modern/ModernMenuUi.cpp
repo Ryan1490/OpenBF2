@@ -525,7 +525,7 @@ public:
     // The first page to open in the match waited for them, 40 ms more than when it opens again.
     void readAhead()
     {
-        static const char* const files[] = { "spawn.rml", "squad.rml", "arsenal.rml", "command.rml", "pause.rml" };
+        static const char* const files[] = { "spawn.rml", "squad.rml", "arsenal.rml", "command.rml", "pause.rml", "help.rml" };
         if (m_aheadOf != m_dressed)             // other colours, another size: they are read anew
         {
             m_aheadOf = m_dressed;

@@ -1,0 +1,40 @@
+/* How help/scan.rml moves: .a1, .a2 ... in the order in which it has them. docs/pages.md, "Help". */
+@keyframes hScanA1 { 0% { transform: translate(0dp, 0dp); } 7.69% { transform: translate(0dp, 0dp); } 75.38% { transform: translate(1020dp, 0dp); } 100% { transform: translate(1020dp, 0dp); } }
+.hScan .a1 { transform: translate(560dp, 0dp); animation: 6.5s linear infinite hScanA1; }
+.hScan .a2 { transform: translate(92dp, 92dp); }
+@keyframes hScanA3 { 0% { transform: translate(92dp, 92dp); opacity: 0; } 13.49% { transform: translate(92dp, 92dp); opacity: 0; } 14.41% { transform: translate(92dp, 92dp); opacity: 1; } 26.11% { transform: translate(92dp, 92dp); opacity: 1; } 38.41% { transform: translate(92dp, 92dp); opacity: 0; } 100% { transform: translate(92dp, 92dp); opacity: 0; } }
+.hScan .a3 { transform: translate(92dp, 92dp); opacity: 1; animation: 6.5s linear infinite hScanA3; }
+.hScan .a4 { transform: translate(214dp, 226dp); }
+@keyframes hScanA5 { 0% { transform: translate(214dp, 226dp); opacity: 0; } 21.59% { transform: translate(214dp, 226dp); opacity: 0; } 22.51% { transform: translate(214dp, 226dp); opacity: 1; } 34.2% { transform: translate(214dp, 226dp); opacity: 1; } 46.51% { transform: translate(214dp, 226dp); opacity: 0; } 100% { transform: translate(214dp, 226dp); opacity: 0; } }
+.hScan .a5 { transform: translate(214dp, 226dp); opacity: 1; animation: 6.5s linear infinite hScanA5; }
+.hScan .a6 { transform: translate(300dp, 74dp); }
+@keyframes hScanA7 { 0% { transform: translate(300dp, 74dp); opacity: 0; } 27.29% { transform: translate(300dp, 74dp); opacity: 0; } 28.22% { transform: translate(300dp, 74dp); opacity: 1; } 39.91% { transform: translate(300dp, 74dp); opacity: 1; } 52.22% { transform: translate(300dp, 74dp); opacity: 0; } 100% { transform: translate(300dp, 74dp); opacity: 0; } }
+.hScan .a7 { transform: translate(300dp, 74dp); opacity: 1; animation: 6.5s linear infinite hScanA7; }
+.hScan .a8 { transform: translate(420dp, 310dp); }
+@keyframes hScanA9 { 0% { transform: translate(420dp, 310dp); opacity: 0; } 35.26% { transform: translate(420dp, 310dp); opacity: 0; } 36.18% { transform: translate(420dp, 310dp); opacity: 1; } 47.87% { transform: translate(420dp, 310dp); opacity: 1; } 60.18% { transform: translate(420dp, 310dp); opacity: 0; } 100% { transform: translate(420dp, 310dp); opacity: 0; } }
+.hScan .a9 { transform: translate(420dp, 310dp); opacity: 1; animation: 6.5s linear infinite hScanA9; }
+.hScan .a10 { transform: translate(470dp, 96dp); }
+@keyframes hScanA11 { 0% { transform: translate(470dp, 96dp); opacity: 0; } 38.58% { transform: translate(470dp, 96dp); opacity: 0; } 39.5% { transform: translate(470dp, 96dp); opacity: 1; } 51.19% { transform: translate(470dp, 96dp); opacity: 1; } 63.5% { transform: translate(470dp, 96dp); opacity: 0; } 100% { transform: translate(470dp, 96dp); opacity: 0; } }
+.hScan .a11 { transform: translate(470dp, 96dp); opacity: 1; animation: 6.5s linear infinite hScanA11; }
+.hScan .a12 { transform: translate(566dp, 150dp); }
+@keyframes hScanA13 { 0% { transform: translate(566dp, 150dp); opacity: 0; } 44.95% { transform: translate(566dp, 150dp); opacity: 0; } 45.87% { transform: translate(566dp, 150dp); opacity: 1; } 57.56% { transform: translate(566dp, 150dp); opacity: 1; } 69.87% { transform: translate(566dp, 150dp); opacity: 0; } 100% { transform: translate(566dp, 150dp); opacity: 0; } }
+.hScan .a13 { transform: translate(566dp, 150dp); opacity: 1; animation: 6.5s linear infinite hScanA13; }
+.hScan .a14 { transform: translate(610dp, 262dp); }
+@keyframes hScanA15 { 0% { transform: translate(610dp, 262dp); opacity: 0; } 47.87% { transform: translate(610dp, 262dp); opacity: 0; } 48.79% { transform: translate(610dp, 262dp); opacity: 1; } 60.48% { transform: translate(610dp, 262dp); opacity: 1; } 72.79% { transform: translate(610dp, 262dp); opacity: 0; } 100% { transform: translate(610dp, 262dp); opacity: 0; } }
+.hScan .a15 { transform: translate(610dp, 262dp); opacity: 1; animation: 6.5s linear infinite hScanA15; }
+.hScan .a16 { transform: translate(690dp, 70dp); }
+@keyframes hScanA17 { 0% { transform: translate(690dp, 70dp); opacity: 0; } 53.18% { transform: translate(690dp, 70dp); opacity: 0; } 54.1% { transform: translate(690dp, 70dp); opacity: 1; } 65.79% { transform: translate(690dp, 70dp); opacity: 1; } 78.1% { transform: translate(690dp, 70dp); opacity: 0; } 100% { transform: translate(690dp, 70dp); opacity: 0; } }
+.hScan .a17 { transform: translate(690dp, 70dp); opacity: 1; animation: 6.5s linear infinite hScanA17; }
+.hScan .a18 { transform: translate(742dp, 212dp); }
+@keyframes hScanA19 { 0% { transform: translate(742dp, 212dp); opacity: 0; } 56.63% { transform: translate(742dp, 212dp); opacity: 0; } 57.55% { transform: translate(742dp, 212dp); opacity: 1; } 69.24% { transform: translate(742dp, 212dp); opacity: 1; } 81.55% { transform: translate(742dp, 212dp); opacity: 0; } 100% { transform: translate(742dp, 212dp); opacity: 0; } }
+.hScan .a19 { transform: translate(742dp, 212dp); opacity: 1; animation: 6.5s linear infinite hScanA19; }
+.hScan .a20 { transform: translate(806dp, 120dp); }
+@keyframes hScanA21 { 0% { transform: translate(806dp, 120dp); opacity: 0; } 60.87% { transform: translate(806dp, 120dp); opacity: 0; } 61.8% { transform: translate(806dp, 120dp); opacity: 1; } 73.49% { transform: translate(806dp, 120dp); opacity: 1; } 85.8% { transform: translate(806dp, 120dp); opacity: 0; } 100% { transform: translate(806dp, 120dp); opacity: 0; } }
+.hScan .a21 { transform: translate(806dp, 120dp); opacity: 1; animation: 6.5s linear infinite hScanA21; }
+.hScan .a22 { left: 537dp; top: 177dp; background-color: #d8382c; }
+.hScan .a23 { transform: rotate(60deg); }
+.hScan .a24 { transform: translate(150dp, 300dp); }
+.hScan .a25 { transform: rotate(40deg); }
+.hScan .a26 { transform: translate(250dp, 320dp); }
+.hScan .a27 { transform: rotate(80deg); }
+.hScan .a28 { transform: translate(360dp, 196dp); }

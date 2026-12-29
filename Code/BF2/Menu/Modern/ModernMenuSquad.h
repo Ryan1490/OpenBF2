@@ -74,6 +74,8 @@ public:
     void refresh(const SpawnScreen& spawn, double now);         // before every frame
     void leaves();                              // another page has the screen: nobody is looked at any more
     bool back();                                // Escape: what is open folds. False: it is for the page itself
+    const SquadScreen& seen() const { return m_now; }
+    std::string held() const;                   // the order that waits for a place, or the kind of what he asks for: where the help begins
 
 private:
     const SquadMan* man() const;                // who is chosen

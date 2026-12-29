@@ -1,0 +1,18 @@
+<div class="hScene hHold">
+	<div class="hFlag a1"><div class="hIcon hold"></div></div>
+	<div class="hAt hMan squad a3"><div class="hNose a2"></div><div class="hBody"><div class="hStar"></div></div></div>
+	<div class="hAt hMan squad a5"><div class="hNose a4"></div><div class="hBody">1</div></div>
+	<div class="hAt  a6"><div class="hTag squad"><div class="hIcon hold"></div></div></div>
+	<div class="hAt hMan squad a8"><div class="hNose a7"></div><div class="hBody">2</div></div>
+	<div class="hAt  a9"><div class="hTag squad"><div class="hIcon hold"></div></div></div>
+	<div class="hAt hMan squad a11"><div class="hNose a10"></div><div class="hBody">3</div></div>
+	<div class="hAt  a12"><div class="hTag squad"><div class="hIcon hold"></div></div></div>
+	<div class="hAt under a13"><div class="hRing squad" style="left: -66dp; top: -66dp; width: 132dp; height: 132dp;"></div></div>
+	<div class="hAt hMan foe a15"><div class="hNose a14"></div><div class="hBody"></div></div>
+	<div class="hAt over a16"><div class="hShot gold" style="width: 101dp;"></div></div>
+	<div class="hAt over a17"><div class="hShot gold" style="width: 101dp;"></div></div>
+	<div class="hAt top a18"><div class="hKey"><div class="hIcon hold"></div><div>[[]]</div></div></div>
+	<div class="hAt top a19"><div class="hKeyLit"></div></div>
+	<div class="hAt top a20"><div class="hHand"></div></div>
+	<div class="hAt over a21"><div class="hBoom click" style="left: -20dp; top: -20dp; width: 40dp; height: 40dp;"></div></div>
+</div>
