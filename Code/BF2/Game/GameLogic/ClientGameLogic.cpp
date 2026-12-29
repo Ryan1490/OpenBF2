@@ -379,7 +379,11 @@ bool ClientGameLogic::handleCollisionForProjectile(world::IObject* projectile, w
     if (collisionType)
     {
         if (collisionType == 1)
-            gp->ricochet(collisionOffset, velocity, normal, ricochetFraction);  // +0xEC - the RAW fraction
+        {
+            // [CHOSEN, not recovered] docs/retail-fixes.md: Client ricochets keep the same fraction as the
+            // server's. BF2.exe 0x004E22A2 hands on the raw value; the server takes it from 1 first.
+            gp->ricochet(collisionOffset, velocity, normal, 1.0f - ricochetFraction);  // +0xEC
+        }
     }
     else
     {

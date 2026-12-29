@@ -172,6 +172,7 @@ server comparison needs the same jet, target motion, range, ping and load.
 
 Existing `TargetObject::addToNametagManager` and `removeFromNametagManager`
 frontier declarations remain unchanged, as does the unresolved target word
-at original ELF offset `+150`. The local-client auto-ping adjustment frontier
-in `ClientConnection` is also unchanged; it does not execute for the reported
-retail-client/remote-player dedicated-server configuration.
+at original ELF offset `+150`. The local-client delay adjustment in
+`ClientConnection::handlePacketStatusNotification` runs only for a local player,
+so it does not execute for the reported retail-client/remote-player
+dedicated-server configuration.

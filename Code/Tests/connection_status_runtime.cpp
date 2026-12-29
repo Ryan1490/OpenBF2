@@ -71,6 +71,8 @@ int main()
         io::networkManager = &network;
         Participant participant;
         {
+            // BF2.exe 0x00973504 starts at 1 and is only read.
+            require(ClientConnection::m_useAutoPingAdjust, "automatic adjustment starts enabled");
             ClientConnection c(CONNECTIONDEMOMODE_0);
             c.m_player = &participant;
             c.m_pingValue = 0.1;
@@ -81,6 +83,22 @@ int main()
             network.setExtrapolationTime(902);
             ClientConnection::m_useAutoPingAdjust = false;
             const int initialReads = clock.reads;
+
+            // Rising samples below 1.5 s count as much as falling ones; 1.5 s and more never do.
+            c.m_pingValue = 0.0;
+            for (int i = 0; i < 32; ++i)
+                c.m_pingSamples[i] = i < 16 ? 0.1f : i < 24 ? 0.3f : 1.5f;
+            c.m_curPingIndex = 31;
+            c.m_lastPingMs = 1500;
+            c.m_packetStatuses.push_back(PacketStatus{});
+            bool smoothed = true;
+            require(c.handlePacketStatusNotification(smoothed), "mixed window succeeds");
+            // (16 * 0.1 + 8 * 0.3) / 24, halved with the previous 0.
+            require(c.m_pingValue > 0.08333 && c.m_pingValue < 0.08334, "every sample below 1.5 s is averaged");
+            c.m_pingValue = 0.1;
+            c.m_dword114 = 0;
+            c.m_float168 = 0.0f;
+            c.m_dword16C = 0;
 
             // Disabled adjustment still collects all eight local backlog samples.
             for (int i = 0; i < 8; ++i)
@@ -165,7 +183,6 @@ int main()
             bool delivered = false;
             require(c.handlePacketStatusNotification(delivered) && c.m_curPingIndex == 31 &&
                     c.m_packetStatuses.empty(), "lost packet retires without sampling");
-            ClientConnection::m_useAutoPingAdjust = false;
         }
         io::networkManager = nullptr;
     }
