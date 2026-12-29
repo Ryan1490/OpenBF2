@@ -3275,6 +3275,25 @@ With `aiSettings.vehicleSystem Advanced` of the mod ([mod-functions.md](mod-func
 - **Retail clients:** Nothing new on the wire.
 - **Source:** `Code/BF2/Game/Objects/Projectiles/GenericProjectile.cpp`
 
+### A shell that touched leaves flew back up
+
+- **Retail:** `DefaultPenetrateComp::penetrate` takes the way out from the third row of the projectile's
+  own transform and gives it the incoming speed (BF2.exe `0x00619BFC`; dedicated PE `0x005B902C`; ELF
+  `0x0829A9CD`). Nothing turns a projectile along its way as it flies; only its tracer is. A shell or a
+  rifle grenade that was fired upwards still points up on its way down, and a hand grenade tumbles.
+  Leaves let everything through (`Bushes_leaves`, material 16, `overrideNeverPenetrate 1`; so does 1007
+  in AIX), without a deviation and without a loss. So whatever comes down through the crown of a tree
+  leaves it at the angle that it was fired at, and flies off into the sky without going off.
+- **OpenBF2:** The way out is that which it flies, turned aside by what the material says as before. What
+  it points at is turned by as much, so that one which goes straight on is as it was. Bullets point where
+  they fly: for them nothing changes.
+- **Applies to:** Client and server.
+- **Retail clients:** The server decides where it goes off. A client that shows the rounds of its own
+  player at once (`localPredictOnClient`) still shows one that bounces. On a server of the original game
+  our client goes on as that server does.
+- **Source:** `Code/BF2/Game/Objects/Projectiles/PenetrateComponents/PenetrateFrame.h`,
+  `DefaultPenetrateComp.cpp`; `Code/Tests/penetrate_frame.cpp`
+
 ### A bouncing grenade sinks where it ricochets
 
 - **Retail:** `DefaultRicochetComp::ricochet` puts the projectile's origin on the contact point

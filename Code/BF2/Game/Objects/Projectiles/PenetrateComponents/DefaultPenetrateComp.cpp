@@ -2,9 +2,11 @@
 // Random penetration decisions use a separate stream from ricochet.
 
 #include "DefaultPenetrateComp.h"
+#include "PenetrateFrame.h"                 // [CHOSEN, not recovered] docs/retail-fixes.md
 #include "../../../../Platform/FloatPrecision.h"
 #include "../../../../Core/RandomSample.h"
 
+#include <algorithm>
 #include <cfloat>       // FLT_EPSILON
 #include <cmath>
 #include <sstream>
@@ -14,8 +16,11 @@
 #include "../GenericProjectile.h"
 #include "../ProjectileFrame.h"
 #include "../../IObject.h"
+#include "../../IObjectTemplate.h"
 #include "../../ObjectLayoutAccess.h"
+#include "../../Fx/FxTrace.h"               // [TEMP] [RETIRE-WHEN: fx-explosion-diagnosed]
 #include "../../../IGameLogic.h"
+#include "../../../Kits/KitEngine.h"
 #include "../../../../Core/Ids.h"
 #include "../../../../Core/System.h"
 #include "../../../../IO/Stream/IStream.h"
@@ -188,6 +193,17 @@ bool DefaultPenetrateComp::penetrate(IObject* target, const Vec3& direction,
 
     const float deviation = material->getPenetrationDeviation();
 
+    // [CHOSEN, not recovered] docs/retail-fixes.md: A shell that touched leaves flew back up. The way out is taken from where the projectile points, and nothing turns one
+    // along its way while it flies: a shell on its way down still points up as it was fired, and a grenade tumbles. On a server of EA a client goes on as that server does.
+    const Mat4 own = transform;
+    Mat4 flight;
+    const bool alongItsWay = kits::serverIsOurs() && penetrate_frame::ofFlight(velocity, speed, own, flight);
+    if (alongItsWay)
+        transform = flight;
+    if (alongItsWay && penetrate_frame::dot(own.m + 8, flight.m + 8) < 0.996f)      // 5 degrees
+        BF2_FX_TRACE("projectile through: %s material=%d speed=%.0f points %.0f degrees off its way", projectile->getTemplate()->getName().c_str(), collisionType, speed,
+                     std::acos((std::max)(-1.0f, penetrate_frame::dot(own.m + 8, flight.m + 8))) * 57.29578f);
+
     // TWO draws, ONE cone. The first perturbs along the transform's second row, the second along
     // its first; the result is renormalised, crossed twice to rebuild an orthonormal basis, and
     // finally rescaled to the incoming speed.
@@ -230,6 +246,8 @@ bool DefaultPenetrateComp::penetrate(IObject* target, const Vec3& direction,
     transform.m[0] = right.x;   transform.m[1] = right.y;   transform.m[2] = right.z;
     transform.m[4] = up.x;      transform.m[5] = up.y;      transform.m[6] = up.z;
     transform.m[8] = forward.x; transform.m[9] = forward.y; transform.m[10] = forward.z;
+    if (alongItsWay)
+        transform = penetrate_frame::turned(own, flight, transform);
 
     Vec3 exitVelocity;
     exitVelocity.x = F::store(F::mul(F::Real(forward.x),F::Real(speed)));

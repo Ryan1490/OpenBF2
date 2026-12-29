@@ -14,6 +14,7 @@
 #include "../../../Animation/BoneAnimation/Skeleton.h"
 #include "../../../Core/Ids.h"
 #include "../../../Core/WeakPtr.h"
+#include "../../../Geom/GeometryInstanceData.h"
 #include "../../../Math/Mat4.h"
 #include "../../../Scene/Object/ObjectTypes/Base/ObjectTemplateManager.h"
 
@@ -38,6 +39,7 @@ struct Worn
     IObject*         body;
     Kit*             kit;                   // 0: its time is over
     WeakPtr<IObject> shown;                 // of this computer alone: nothing runs into it, and it does nothing
+    int              pictures;              // that it has gone with him for
 };
 std::vector<Worn> s_worn;                   // as many as there are bodies about
 
@@ -94,14 +96,21 @@ void drop(Worn& one)
     one.shown = WeakPtr<IObject>();
 }
 
-// The bag that nobody is to see: all of it in one point.
-void hide(Kit* kit)
+// The bag. It lies there and is picked up as ever, for whoever looks for one asks for another flag (findKitObject).
+void draw(Kit* kit, bool drawn)
 {
-    static std::vector<Mat4> s_nowhere;
-    if (s_nowhere.empty())
-        s_nowhere.assign(128, Mat4::getZero());
-    if (L::geometry(kit))
-        geometry_part::setBoneTransforms(L::geometry(kit), &s_nowhere[0], static_cast<int>(s_nowhere.size()));
+    static_cast<IObject*>(kit)->updateFlags(drawn ? IObject::OFIsVisible : 0u, drawn ? 0u : static_cast<unsigned int>(IObject::OFIsVisible));
+}
+
+// A body goes pale before it is away (ArmorGLComp), and so does what it wears.
+void pale(IObject* shown, IObject* body)
+{
+    geom::GeometryInstanceData* const his = static_cast<geom::GeometryInstanceData*>(L::geometry(body));
+    geom::GeometryInstanceData* const its = static_cast<geom::GeometryInstanceData*>(L::geometry(shown));
+    if (!his || !its || its->m_float28 == his->m_float28)
+        return;
+    its->m_float28 = his->m_float28;
+    its->setOpacity(its->m_float28 * its->m_float2C);
 }
 
 } // anonymous namespace
@@ -123,7 +132,9 @@ bool stays(Kit* kit, IObject* from)
     if (!shown)
         return false;
     one.shown = shown->getWeakPtr();
+    one.pictures = 0;
     s_worn.push_back(one);
+    draw(kit, false);
     tell("stays on him", from);
     return true;
 }
@@ -135,6 +146,7 @@ void taken(Kit* kit)
         {
             tell("is taken off him", s_worn[i].body);
             drop(s_worn[i]);
+            draw(kit, true);
             s_worn.erase(s_worn.begin() + i);
         }
 }
@@ -143,7 +155,10 @@ void expired(Kit* kit)
 {
     for (std::size_t i = 0; i < s_worn.size(); ++i)
         if (s_worn[i].kit == kit)
+        {
             s_worn[i].kit = 0;
+            draw(kit, true);
+        }
 }
 
 void gone(IObject* body)
@@ -151,10 +166,13 @@ void gone(IObject* body)
     for (std::size_t i = s_worn.size(); i-- > 0;)
         if (s_worn[i].body == body)
         {
-            tell(s_worn[i].kit ? "lies there: the body is away" : "goes with the body", body);
+            tell(((s_worn[i].kit ? "lies there: the body is away, after " : "goes with the body, after ") + std::to_string(s_worn[i].pictures) + " pictures").c_str(), body);
             drop(s_worn[i]);
             if (s_worn[i].kit)
+            {
+                draw(s_worn[i].kit, true);
                 s_worn[i].kit->showOnGround();
+            }
             s_worn.erase(s_worn.begin() + i);
         }
 }
@@ -164,10 +182,14 @@ void follow(Soldier* body)
     for (std::size_t i = 0; i < s_worn.size(); ++i)
         if (s_worn[i].body == static_cast<IObject*>(body))
         {
+            ++s_worn[i].pictures;
             if (IObject* const shown = s_worn[i].shown.get())
+            {
+                const unsigned int seen = static_cast<IObject*>(body)->getFlags() & static_cast<unsigned int>(IObject::OFIsVisible);
+                shown->updateFlags(seen, seen ^ static_cast<unsigned int>(IObject::OFIsVisible));       // not of one who sits dead in a wreck
                 shown->setAbsoluteTransformation(body->getAbsoluteTransformation());
-            if (s_worn[i].kit)
-                hide(s_worn[i].kit);        // whatever has given it another picture meanwhile
+                pale(shown, body);
+            }
         }
 }
 
