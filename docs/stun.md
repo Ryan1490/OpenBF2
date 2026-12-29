@@ -44,7 +44,7 @@ ObjectTemplate.explosionStun.time 4.5
 ### Sounds
 
 A loop (`loopCount 0`) follows the state: up, held, down. A `volumeEnvelope` of the template gets how stunned he is, from 0 to 1. A recording that ends by itself (`loopCount 1`) is played
-once, as it is. A name that is not there is told in `OpenBF2.log`, and the engine's own sound is played: `openbf2_ringing.wav`, `openbf2_heartbeat.wav` and `openbf2_pressed.wav` of
+once, as it is. A name that is not there is told in `OpenBF2.log`, and the engine's own sound is played: `openbf2_ringing.wav` and `openbf2_heartbeat.wav` of
 `openbf2_shaders.zip`, made by [`tools/feel/sounds.py`](../tools/feel/sounds.py). The radio is muffled and slow like the rest; the menus and music are not.
 
 ## Who lies there

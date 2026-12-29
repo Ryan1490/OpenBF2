@@ -20,7 +20,7 @@ namespace feel {
 class Ring
 {
 public:
-    explicit Ring(const char* own) : m_own(own) {}
+    explicit Ring(const char* own) : m_own(own) {}                    // the sound of the engine; 0: it has none
     void play(const Layers& layers, float strength, float share);       // each time; strength: 0 to 1, of the state; share: of the player
     void stop();
 

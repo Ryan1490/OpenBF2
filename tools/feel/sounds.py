@@ -1,5 +1,5 @@
-# [CHOSEN, not recovered] docs/stun.md, docs/suppression.md. Makes what rings in the ears of a player out of numbers: Code/Shaders/openbf2_ringing.wav, openbf2_heartbeat.wav and
-# openbf2_pressed.wav are what it writes, and the same each time.  python tools/feel/sounds.py   Nothing but Python is needed, and the engine is built without it.
+# [CHOSEN, not recovered] docs/stun.md. Makes what rings in the ears of a player out of numbers: Code/Shaders/openbf2_ringing.wav and openbf2_heartbeat.wav
+# are what it writes, and the same each time.  python tools/feel/sounds.py   Nothing but Python is needed, and the engine is built without it.
 # Each one is a loop: everything in it goes round a whole number of times, so that its end is its beginning.
 import math
 import os
@@ -65,20 +65,6 @@ def heartbeat():
     write('heartbeat', sound, 0.85)
 
 
-def pressed():
-    # The blood in his ears, and a heart that runs.
-    seconds = 4.0
-    chance = random.Random(19)
-    low, high = rush(chance, seconds, 50.0, 220.0, 0.5, 160), rush(chance, seconds, 350.0, 1100.0, 0.12, 90)
-    count = len(low)
-    sound = [(a + b) * (1.0 + 0.35 * math.sin(2.0 * math.pi * 2.0 * i / count) + 0.2 * math.sin(2.0 * math.pi * 7.0 * i / count + 1.0)) for i, (a, b) in enumerate(zip(low, high))]
-    for beat in range(9):
-        thump(sound, 0.02 + beat * seconds / 9.0, 58.0, 0.045, 0.55)
-        thump(sound, 0.17 + beat * seconds / 9.0, 72.0, 0.032, 0.3)
-    write('pressed', sound, 0.8)
-
-
 if __name__ == '__main__':
     ringing()
     heartbeat()
-    pressed()

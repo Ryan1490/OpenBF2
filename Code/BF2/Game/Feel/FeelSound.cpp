@@ -57,6 +57,7 @@ ISoundTemplate* ownSound(const std::string& file)
 void Ring::make(const Layers& layers)
 {
     stop();
+    const char* const instead = m_own ? "; the sound of the engine is played" : "; nothing is played for it";
     std::vector<ISoundTemplate*> made;
     std::vector<ISoundTemplate*> owned;
     for (const std::string& name : layers.names)
@@ -69,13 +70,13 @@ void Ring::make(const Layers& layers)
                 owned.push_back(own);
             }
             else
-                once("there is no sound file " + name + "; the sound of the engine is played");
+                once("there is no sound file " + name + instead);
             continue;
         }
         world::IObjectTemplate* const found = world::objectTemplateManager ? world::objectTemplateManager->getTemplate(name, kSoundTemplate) : 0;
         if (!found)
         {
-            once("there is no Sound template " + name + "; the sound of the engine is played");
+            once("there is no Sound template " + name + instead);
             continue;
         }
         ISoundObjectTemplate* const sound = static_cast<SoundObjectTemplate*>(found);
@@ -83,7 +84,7 @@ void Ring::make(const Layers& layers)
         if (sound->impl())
             made.push_back(sound->impl());
     }
-    if (made.empty() && !layers.silent)
+    if (made.empty() && m_own && !layers.silent)
         if (ISoundTemplate* const own = ownSound(m_own))
         {
             made.push_back(own);

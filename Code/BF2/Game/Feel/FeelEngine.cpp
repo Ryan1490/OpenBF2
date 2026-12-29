@@ -60,7 +60,7 @@ struct
     FeelLook look;
 } s;
 
-Ring s_stun("shaders/openbf2_ringing.wav"), s_down("shaders/openbf2_heartbeat.wav"), s_fear("shaders/openbf2_pressed.wav");
+Ring s_stun("shaders/openbf2_ringing.wav"), s_down("shaders/openbf2_heartbeat.wav"), s_fear(0);      // under fire: the sound of the mod or none
 
 world::IPlayer* self() { return world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0; }
 

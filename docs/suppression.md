@@ -1,7 +1,7 @@
 # Suppression
 
 `[CHOSEN, not recovered]`. The original has none. Rounds that pass close, strike close by or burst fill a hidden meter; as it fills, the player sees sharply only in the middle of the screen,
-and hears his blood. Bots keep their heads down by the same numbers. No bar, no mark, and never a word to whoever fired.
+and hears the rest a little less. Bots keep their heads down by the same numbers. No bar, no mark, and never a word to whoever fired.
 
 The components, their first lines, the meter on the server, the message and its number come from AndreasLauvhjell/OpenBF2CE 186af5b69 (GPL-3.0): what a mod writes for one goes for the other.
 Written anew here: how close a round comes is measured along its way at every step, not only where the collision of a soldier is asked, which ends at two metres; a round that strikes close by,
@@ -46,7 +46,7 @@ On the kit, or on the soldier for those whose kit has none; without either the d
 | `suppressionMeter.size` | 100 | All of it. A larger one takes more fire |
 | `suppressionMeter.lockTime` | 1 | Seconds it is held |
 | `suppressionMeter.reductionPerSecond` | 20 | What goes away after that |
-| `suppressionMeter.sound` | the engine's | As [`explosionStun.sound`](stun.md#sounds); on the soldier alone |
+| `suppressionMeter.sound` | none | A sound under fire, as [`explosionStun.sound`](stun.md#sounds); on the soldier alone. The engine has none of its own |
 
 - Enemies alone; of blasts his own as well.
 - On foot, lying there, or in a seat without a roof. In a closed vehicle the meter goes down unseen.
