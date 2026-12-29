@@ -4,6 +4,7 @@
 #include <iostream>
 
 #include "BAPAAimAtPoint.h"
+#include "../AIBot/GadgetUse.h"   // [CHOSEN, not recovered]
 
 #include "BAPActionInline.h"
 #include "BAPCondition.h"
@@ -71,6 +72,17 @@ bool BAPAAimAtPoint::getAimVec(const Mat4& origin, const Vec3& ownSpeed, Vec3& d
     m_aimer.m_speed = speed;
     m_aimer.m_gravity = static_cast<float>(
         static_cast<double>(static_cast<IAIPhysics*>(CommonSingletonServer::m_iaiPhysics)->getGravity()) * gravityModifier);
+
+    // [CHOSEN, not recovered] docs/bot-brain.md, "What he throws"
+    Vec3 ends = {0.0f, 0.0f, 0.0f};
+    if (gadget::throwWay(bot, bapinline::vec3(origin.m[12], origin.m[13], origin.m[14]), m_lastAim, ends))
+    {
+        m_predicted = ends;
+        m_impactTime = bapinline::gameTime() + 1.0;
+        m_valid = true;
+        dir = m_lastAim;
+        return true;
+    }
 
     const Vec3& p = m_point->m_value;
     rel.x = (p.x - m_aimerTransform.m[12]) + m_offset.x + correction.x;

@@ -75,7 +75,17 @@ inline bool isTraced(const char* name)
         return true;
     if (value[0] == '1' && value[1] == '\0')
         return sameName(name, "ushgr_m67_projectile") || sameName(name, "ushgr_m67_proj");
-    return sameName(name, value);
+    for (const char* at = value; *at;)                  // or several, a comma between
+    {
+        const char* one = name;
+        while (*one && *at && *at != ',' && (*one | 32) == (*at | 32))
+            ++one, ++at;
+        if (!*one && (!*at || *at == ','))
+            return true;
+        while (*at && *at++ != ',')
+            ;
+    }
+    return false;
 }
 
 inline Entry* find(const IObject* object)

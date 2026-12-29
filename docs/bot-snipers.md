@@ -14,15 +14,21 @@ The type says who may be a sniper, the rifle in his hands whether he is: `weapon
 
 ## How many
 
-`aiSettings.setBrain Sniper.perSide 3`: for a side of 32 men, in proportion below that (2 for 16, 1 for 8), 0 for none. It is a number to reach and not to exceed. The original gives a bot this kit only when nothing else calls for one, by a draw. Now the next bot who comes back in a squad of four or more (three where a side has fewer than twelve men) takes it while some are missing, and another kit when there are enough. One of each squad, never the one who leads it.
+`aiSettings.setBrain Sniper.perSide 5`: for a side of 32 men, in proportion below that (3 for 16, 2 for 12, 1 for 8), 0 for none. It is a number to reach and not to exceed. The original gives a bot this kit only when nothing else calls for one, by a draw. Now the next bot who comes back in a squad of four or more (three where a side has fewer than twelve men) takes it while some are missing, and another kit when there are enough. One of each squad, never the one who leads it.
 
 ## Where he lies
 
-Nests.cpp looks for places 60 to 200 m from what the squad is after: windows, roofs and hills from which one sees the flag and the ways to it. Once for each objective, 45 places and two views a frame. Worth most: much of it in sight, high, a roof over his head or something low before him, few directions from which one sees him. He takes one on the side his squad comes from, not where one of his side lies or was killed lately, nor where an enemy is known.
+He does not go from bound to bound with his squad. He looks at one ground of his own choice: where his squad goes, or any flag within reach that is fought for (`groundWorth`: theirs before ours, and the more enemies are known
+about it the better), whichever he sees best from the nest he can get. A new order of his squad does not call him off (`nestEnds`).
+
+Nests.cpp looks for places 60 to 200 m from what the squad is after: windows, roofs and hills from which one sees the flag and the ways to it. Once for each objective, 45 places and two views a frame. Worth most: much of it in sight, high, a roof over his head or something low before him, few directions from which one sees him. He takes one on the side his squad comes from, not where one of his side lies or was killed lately, nor where an enemy is known. The cells are taken scattered over the whole area (`scattered`), so that a town full of walls does not use up the search on one edge of it. Where there is nothing to climb,
+a place on the ground 55 m off or more, behind something low, is better than none.
 
 He gets there by stairs, ladders and slopes. A roof nothing leads to he takes with his grappling hook, when he has one (`weaponTemplate.weaponType Grapple`). A throw that misses is not made again from there, by anybody: he tries from another place. With a claymore (`MineAP`) he mines the head of the stairs a few steps from him.
 
-He leaves it after `Sniper.shots` rounds, when they shoot at him there, when nobody has come for `Sniper.stays` seconds, or when his squad goes elsewhere. From a roof under fire he slides down a line, when he has one (`Zipline`).
+He ducks under fire and comes up again. He leaves the nest when he has been under heavy fire there for five seconds in all, or it has cost him 45 % of his health; after `Sniper.shots` rounds once they shoot back, after three times
+as many in any case; and when nobody has shown himself for `Sniper.stays` seconds, sooner when his squad is somewhere else by now. On his way there he shoots only at who is close and stands in it. He takes no seat in a vehicle and
+tends to nobody. From a roof under fire he slides down a line, when he has one (`Zipline`).
 
 A leader who is a player: "move there" makes him take the best place within 45 m of it; "follow me" brings him down.
 

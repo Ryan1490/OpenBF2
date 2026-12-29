@@ -17,6 +17,8 @@
 #include "SoldierBrain.h"
 #include "TacticRules.h"
 #include "../AIBot/BotMain.h"
+#include "../AIBot/SensedObject.h"
+#include "../AIKnowledge/IPIMobile.h"
 #include "../AIBot/SquadCoordinator.h"
 #include "../AIBot/SquadMember.h"
 #include "../AIKnowledge/Information.h"
@@ -331,6 +333,43 @@ bool grenadeAt(BotMain* bot, float least, float most, float blast, Vec3& at)
         at = one.place;
     }
     return nearest < 1e8f;
+}
+
+bool groupAt(BotMain* bot, float least, float most, float blast, int few, Vec3& at)
+{
+    Information* const own = controls(bot) ? selfOf(bot) : 0;
+    if (!own)
+        return false;
+    const double time = now();
+    const Vec3 from = standsAt(own);
+    std::vector<std::pair<Vec3, bool> > men;    // where one stands, and whether a shell gets there before he is gone
+    const std::map<unsigned int, SensedObject*>& sensed = bot->getSensedObjects();
+    for (std::map<unsigned int, SensedObject*>::const_iterator it = sensed.begin(); it != sensed.end(); ++it)
+    {
+        if (!it->second || !(it->second->m_flags & SensedObject::SENSE_SEEN) || time - it->second->m_lastSeenTime > 2.0)
+            continue;
+        Information* const him = informationManager->getInformation(it->second->m_handle);
+        if (!him || him->getSide() == 0 || him->getSide() == bot->getSide() || isGone(him))
+            continue;
+        const float away = flat(him->getPosition(), from);
+        if (away < 20.0f)
+            return false;                   // that one he shoots at
+        if (him->isOfType(ITSoldier))
+            men.push_back(std::make_pair(him->getPosition(), him->getMobile() && him->getMobile()->getSpeedMagnitude() < 2.5f && away >= std::max(least, blast + 1.5f) && away <= most));
+    }
+    int best = std::max(few, 1) - 1;
+    for (std::size_t i = 0; i < men.size(); ++i)
+    {
+        int there = 0;
+        for (std::size_t j = 0; men[i].second && j < men.size(); ++j)
+            there += flat(men[i].first, men[j].first) < blast * 0.8f && std::fabs(men[i].first.y - men[j].first.y) < 3.0f;
+        if (there > best)
+        {
+            best = there;
+            at = above(men[i].first, -0.9f);
+        }
+    }
+    return best >= std::max(few, 1);
 }
 
 void stopHunt(BotMain* bot, Hunt& hunt, const char* why)

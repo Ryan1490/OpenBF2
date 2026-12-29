@@ -259,6 +259,32 @@ int main()
         check(!any && low[0] == 30.0f && high[0] == 30.0f && high[1] == 30.0f && low[2] == 30.0f && high[2] == 30.0f && low[1] < 1.3f, "in the open there is no wall, not even at the end of what is known; the ground is " + number(low[1]) + " m below");
         check(parted(cells, Vec3{ 0, 0.4f, 0 }, Vec3{ 0, -0.6f, 0 }), "but the ground is one");
     }
+    // A wall that falls while the room is full: what is out stays as it was, and it streams through the hole.
+    for (int k = 0; k < 2; ++k)
+    {
+        const float  a = k * 0.6f;
+        const Place  shut = room(0, 0, 0, 0, a), open = room(-1.0f, 1.0f, 0, 2.2f, a);
+        Making       making; making.from = turn(0, 0.1f, 0, a); making.cubic = 120.0f; making.heat = -0.6f;
+        Volume       before, after;
+        before.make(making, shut.corners);
+        const Moment full = whole(before);
+        after.make(making, open.corners, &before, full.front);
+        const float  had = after.amountAt(full.front);
+        Moment       now = full, later = full;
+        now.front = after.frontWith(had);
+        later.front = after.frontWith(after.amount());
+        float worst = 0;
+        for (float x = -2; x <= 2; x += 0.5f) for (float y = 0.3f; y < 2.8f; y += 0.5f) for (float z = -1.5f; z <= 1.5f; z += 0.5f)
+            worst = (std::max)(worst, std::fabs(before.thickAt(turn(x, y, z, a), full) - after.thickAt(turn(x, y, z, a), now)));
+        check(worst < 0.03f, "the smoke in the room is as it was when its wall falls: " + number(worst));
+        check(before.thickAt(turn(0, 1, 3.5f, a), full) == 0 && after.thickAt(turn(0, 1, 3.5f, a), now) < 0.05f, "nothing is outside yet: " + number(after.thickAt(turn(0, 1, 3.5f, a), now)));
+        check(later.front > now.front + 1.0f && after.thickAt(turn(0, 0.6f, 3.2f, a), later) > 0.3f, "and then it is: " + number(now.front) + " m, " + number(later.front) + " m, " + number(after.thickAt(turn(0, 0.6f, 3.2f, a), later)));
+        check(after.thickAt(turn(0, 1, -3.5f, a), later) < 0.5f, "less of it behind the house: " + number(after.thickAt(turn(0, 1, -3.5f, a), later)));
+        Volume same; same.make(making, shut.corners, &before, full.front);
+        check(same.thickAt(turn(0, 1, 3.5f, a), full) == 0 && std::fabs(same.frontWith(same.amount()) - full.front) < 5.0f, "a wall that has not fallen still holds it");
+        Volume again; again.make(making, open.corners, &before, full.front);
+        check(again.texels() == after.texels(), "the same twice");
+    }
     // Nothing around it, and where it cannot be.
     {
         Volume v; const Moment m; check(v.thickAt({ 0, 0, 0 }, m) == 0 && v.between({ 0, 0, 0 }, { 1, 1, 1 }, m) == 0 && v.frontAt(1) == 0, "none");

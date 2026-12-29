@@ -2,6 +2,7 @@
 #ifndef GAME_EFFECTS_EFFECTMOMENTS_H
 #define GAME_EFFECTS_EFFECTMOMENTS_H
 
+#include "../../Math/Vec3.h"
 #include "../../RendMisc/EffectLines.h"
 
 namespace dice {
@@ -16,6 +17,7 @@ float measured(const world::IObject& effect, EffectLines::Driver by);
 void fired(world::IObject& weapon);             // a shot leaves it, on this computer's picture of the game
 void moments(float seconds);                    // once a picture: barrels cool down
 void momentsGone();                             // the level ends
+Vec3 muzzleAt(const world::IObject& weapon);    // where its fire comes out, as whoever sees it sees it
 #endif
 
 } // namespace effects

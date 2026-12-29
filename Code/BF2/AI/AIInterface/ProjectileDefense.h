@@ -228,6 +228,7 @@ struct Threat
     V3 acceleration;   // gravity times the projectile's gravity modifier
     int team;
     bool guided;       // seek or follow component: a missile
+    bool craft = false;     // a drone: it falls on nobody, and is worth a round when nothing else comes
     unsigned int id;
 };
 
@@ -246,12 +247,13 @@ struct Weapon
     float speed;
     float drag;
     float gravity;     // negative: gravity times the weapon's gravity modifier
-    int targets;       // 1 = ballistic projectiles (bombs, shells), 2 = guided missiles
+    int targets;       // 1 = ballistic projectiles (bombs, shells), 2 = guided missiles, 4 = drones
     float range = 0.0f;
 };
 
 const unsigned int kTargetBallistic = 1u;
 const unsigned int kTargetGuided = 2u;
+const unsigned int kTargetCraft = 4u;
 const float kDefaultEngageRadius = 500.0f;
 const float kHorizon = 20.0f;   // seconds of a threat's path looked at
 
@@ -272,15 +274,17 @@ inline int chooseThreat(const Threat* threats, int count, int ownTeam, const V3&
         const Threat& t = threats[i];
         if (t.team <= 0 || t.team == ownTeam)
             continue;
-        const unsigned int kind = t.guided ? kTargetGuided : kTargetBallistic;
+        const unsigned int kind = t.craft ? kTargetCraft : t.guided ? kTargetGuided : kTargetBallistic;
         if (!(static_cast<unsigned int>(w.targets) & kind))
             continue;
         if (length(sub(t.position, post)) > s.threatRadius)
             continue;
         const V3 zero = {0.0f, 0.0f, 0.0f};
-        const V3& a = t.guided ? zero : t.acceleration;
+        const V3& a = t.guided || t.craft ? zero : t.acceleration;
         float danger = 0.0f;
-        if (closestApproach(t.position, t.velocity, a, post, kHorizon, danger) > s.protectRadius)
+        if (t.craft)
+            danger = kHorizon + 0.01f * length(sub(t.position, post));     // after whatever comes at the post
+        else if (closestApproach(t.position, t.velocity, a, post, kHorizon, danger) > s.protectRadius)
             continue;
         if (danger < s.minTime)
             continue;
@@ -293,7 +297,7 @@ inline int chooseThreat(const Threat* threats, int count, int ownTeam, const V3&
             continue;
         if (length(sub(shot.point, muzzle)) > engage)
             continue;
-        if (keepId != 0u && t.id == keepId)
+        if (keepId != 0u && t.id == keepId && !t.craft)
         {
             out = shot;
             return i;

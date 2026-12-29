@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <cctype>
+#include <cmath>
 
 namespace dice {
 namespace hfe {
@@ -58,11 +59,35 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
     if (what.compare(0, 7, "tracer.") == 0)
     {
         Tracer& tracer = m_tracers[lower(thing)];
-        if (what == "tracer.effect") tracer.effect = words[0];
-        else if (what == "tracer.visiblefrom") tracer.visibleFrom = value(words, 0, 0.0f);
-        else if (what == "tracer.burn") tracer.burns = value(words, 0, 0.0f);
+        if (what == "tracer.effect") { tracer.said |= Tracer::Effect; tracer.effect = words[0]; }
+        else if (what == "tracer.visiblefrom") { tracer.said |= Tracer::From; tracer.visibleFrom = value(words, 0, 0.0f); }
+        else if (what == "tracer.burn") { tracer.said |= Tracer::Burn; tracer.burns = value(words, 0, 0.0f); }
+        else if (what == "tracer.color")
+        {
+            std::vector<double> colour;
+            numbers(words[0], colour);
+            for (std::size_t i = 0; i < 3 && i < colour.size(); ++i) tracer.colour[i] = static_cast<float>(colour[i]);
+            tracer.bright = value(words, 1, 1.0f);
+            tracer.said |= Tracer::Color;
+        }
+        else if (what == "tracer.width") { tracer.said |= Tracer::Width; tracer.width = value(words, 0, 7.0f); }
+        else if (what == "tracer.length") { tracer.said |= Tracer::Length; tracer.length = value(words, 0, 0.02f); }
+        else if (what == "tracer.halo") { tracer.said |= Tracer::Halo; tracer.halo = value(words, 0, 13.0f); tracer.haloBright = value(words, 1, 0.8f); }
+        else if (what == "tracer.glow") { tracer.said |= Tracer::Glow; tracer.glow = value(words, 0, 1.0f); tracer.glowSize = value(words, 1, 1.0f); }
+        else if (what == "tracer.light") { tracer.said |= Tracer::Light; tracer.light = value(words, 0, 0.0f); tracer.lightBright = value(words, 1, 1.0f); }
+        else if (what == "tracer.flicker") { tracer.said |= Tracer::Flicker; tracer.flicker = value(words, 0, 0.15f); }
+        else if (what == "tracer.smoke") { tracer.said |= Tracer::Smoke; tracer.smoke = value(words, 0, 0.0f); tracer.smokeCovers = value(words, 1, 0.4f); tracer.smokeWide = value(words, 2, 0.35f); }
+        else if (what == "tracer.glance")
+        {
+            tracer.said |= Tracer::Glance;
+            tracer.glances = value(words, 0, 0.0f);
+            tracer.glanceAngle = value(words, 1, 20.0f);
+            tracer.glanceSpeed = value(words, 2, 0.4f);
+            tracer.glanceLasts = value(words, 3, 0.9f);
+        }
         else
         {
+            tracer.said |= Tracer::Ricochet;
             tracer.chance = value(words, 0, 0.0f);
             tracer.ricochet = words[1];
             tracer.angle = value(words, 2, 20.0f);
@@ -327,6 +352,35 @@ const Dust* Store::dust(const std::string& effect) const
 {
     const std::map<std::string, Dust>::const_iterator one = m_dusts.empty() ? m_dusts.end() : m_dusts.find(lower(effect));
     return one == m_dusts.end() || !(one->second.cubic > 0.0f) ? 0 : &one->second;
+}
+
+// tracerSizeModifier of 2005 goes on saying which round is a thin one: mods have one for each of their calibres, from a pistol (0.16) to a tank (2). Not as many times as thin, or a pistol would have
+// none and a tank a beam. How far it lights the ground and how much of it spills over go along.
+void Tracer::sized(float modifier)
+{
+    const float size = std::min(std::max(std::pow(std::max(modifier, 0.0f), 0.65f), 0.2f), 2.0f);
+    width = std::min(width * size, 26.0f + std::max(width - 26.0f, 0.0f));
+    light *= size;
+    glow = std::min(glow * size, std::max(glow, 2.0f));
+}
+
+void Tracer::addFrom(const Tracer& other)
+{
+    const unsigned more = other.said & ~said;
+    if (more & Effect) effect = other.effect;
+    if (more & From) visibleFrom = other.visibleFrom;
+    if (more & Burn) burns = other.burns;
+    if (more & Ricochet) { ricochet = other.ricochet; chance = other.chance; angle = other.angle; }
+    if (more & Color) { for (int i = 0; i < 3; ++i) colour[i] = other.colour[i]; bright = other.bright; }
+    if (more & Width) width = other.width;
+    if (more & Length) length = other.length;
+    if (more & Halo) { halo = other.halo; haloBright = other.haloBright; }
+    if (more & Glow) { glow = other.glow; glowSize = other.glowSize; }
+    if (more & Light) { light = other.light; lightBright = other.lightBright; }
+    if (more & Flicker) flicker = other.flicker;
+    if (more & Smoke) { smoke = other.smoke; smokeCovers = other.smokeCovers; smokeWide = other.smokeWide; }
+    if (more & Glance) { glances = other.glances; glanceAngle = other.glanceAngle; glanceSpeed = other.glanceSpeed; glanceLasts = other.glanceLasts; }
+    said |= more;
 }
 
 const Tracer* Store::tracer(const std::string& round) const

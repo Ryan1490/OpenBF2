@@ -79,6 +79,7 @@ bool bailsOut(Bot* bot);
 unsigned int wornRide(int side, const Vec3& at, float within);
 bool wornState(unsigned int object, Vec3& at, float& health);         // false: it is gone, or goes on
 bool boatFor(BotMain* bot, unsigned int& seat, Vec3& at);           // for one who swims: a boat of ours beside him that has room
+unsigned int wantedSeat(unsigned int bot);  // the one he set out for on his own, kNobody without
 void watchesHealth(Bot* bot);               // says so when he does not get out all the same
 float boardsAbove(Information* seat, int side);
 float armourComing(int side, const Vec3& place);    // seconds until armour of that side covers it, < 0: none is on its way

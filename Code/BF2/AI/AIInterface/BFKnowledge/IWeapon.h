@@ -9,6 +9,7 @@
 #include <string>
 
 #include "AIAdapterTypes.h"
+#include "ProjectileFlight.h"                   // [CHOSEN, not recovered]
 #include "SoldierPose.h"
 #include "WeaponUse.h"                          // [CHOSEN, not recovered]
 #include "../../../Game/Objects/IObjectComponent.h"
@@ -91,6 +92,7 @@ public:
     virtual float getStandoffRange() const = 0;   // [CHOSEN, not recovered] AIX, appended
     // [CHOSEN, not recovered] docs/bot-snipers.md: how wide it shoots just now, metres at a hundred metres; what the AI adds is part of it.
     virtual float getSpreadNow() const = 0;
+    virtual bool getFlight(ProjectileFlight& flight) const = 0;     // [CHOSEN, not recovered] appended; false: it fires nothing that flies
 };
 
 } // namespace ai

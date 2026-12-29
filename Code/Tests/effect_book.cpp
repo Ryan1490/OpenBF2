@@ -103,6 +103,23 @@ void stores()
           && store.tracer("round")->chance == 0.4f && store.tracer("round")->angle == 20.0f, "all of it");
     store.forget("round");
     check(!store.tracer("round"), "as it was in 2005");
+    check(!store.tracer("p_tracer_y") && store.say("p_tracer_y", ItsTracer, "tracer.color", words("1/0.6/0.2 1.5"), complaint) && store.say("p_tracer_y", ItsTracer, "tracer.width", words("6"), complaint)
+          && store.say("p_tracer_y", ItsTracer, "tracer.glance", words("0.3 25"), complaint) && store.say("p_tracer_y", ItsTracer, "tracer.light", words("4"), complaint)
+          && !store.say("p_tracer_y", ItsTracer, "tracer.effect", words("e_tracer"), complaint), "of the tracer that rounds name");
+    check(store.say("round", Round, "tracer.color", words("0/1/0"), complaint) && store.say("round", Round, "tracer.burn", words("3"), complaint), "of one of them");
+    Tracer one = *store.tracer("round");
+    one.addFrom(*store.tracer("p_tracer_y"));
+    check(one.shines() && one.colour[1] == 1.0f && one.bright == 1.0f && one.burns == 3.0f, "its own come first");
+    check(one.smoke == 0.0f && one.smokeCovers == 0.4f, "no smoke unless it is said");
+    check(one.width == 6.0f && one.glances == 0.3f && one.glanceAngle == 25.0f && one.glanceSpeed == 0.4f && one.light == 4.0f && one.length == 0.02f, "and the others from the tracer");
+    store.forget("round");
+    store.forget("p_tracer_y");
+    Tracer thin = one, thick = one, plain = one;
+    thin.width = thick.width = plain.width = 16.0f; thin.light = thick.light = plain.light = 10.0f; thin.glow = thick.glow = plain.glow = 1.5f;
+    thin.sized(0.22f); thick.sized(20.0f); plain.sized(1.0f);
+    check(thin.width > 5.5f && thin.width < 6.5f && thin.light < 4.0f && thin.glow < 0.6f, "a thin round has a thin tracer");
+    check(plain.width == 16.0f && plain.light == 10.0f && plain.glow == 1.5f, "tracerSizeModifier 1 changes nothing");
+    check(thick.width == 26.0f && thick.light == 20.0f && thick.glow == 2.0f, "and a thick one is no beam");
 
     check(store.replace("e_old", "e_new", true, complaint) && store.insteadOf("E_OLD") && *store.insteadOf("e_old") == "e_new" && !store.insteadOf("e_new"), "replaced");
     bool meshes = false;
@@ -165,11 +182,21 @@ int main(int count, char** given)
     check(nearest("fx.burts") == "fx.burst", "nearest of fx.burts: " + nearest("fx.burts"));
     check(nearest("emitFrequancy") == "emitFrequency", "nearest of emitFrequancy");
     check(nearest("somethingelse").empty(), "nearest of something else: " + nearest("somethingelse"));
-    check(kindOf("SpriteParticleSystem") == Sprite && kindOf("GenericProjectile") == Round && kindOf("Soldier") == 0, "kinds");
+    check(kindOf("SpriteParticleSystem") == Sprite && kindOf("GenericProjectile") == Round && kindOf("Particle") == ItsTracer && kindOf("Soldier") == 0, "kinds");
     takes("fx.beam", "300", true);
     takes("fx.beam", "300 0", false);
     takes("tracer.ricochet", "0.3 e_spark", true);
     takes("tracer.ricochet", "3 e_spark", false);
+    takes("tracer.color", "1/0.5/0.2", true);
+    takes("tracer.color", "red", false);
+    takes("tracer.length", "3", false);
+    takes("tracer.glow", "1.5 2", true);
+    takes("tracer.glow", "9", false);
+    takes("tracer.light", "4 2.5", true);
+    takes("tracer.light", "4 30", false);
+    takes("tracer.smoke", "1.5 0.2 0.4", true);
+    takes("tracer.smoke", "20", false);
+    takes("tracer.glance", "0.4 20 0.5 1", true);
     check(line("fx.burst")->adds && !line("fx.perMetre")->adds, "which add");
     check(line("fx.burst")->form() == "fx.burst seconds many", line("fx.burst")->form());
 

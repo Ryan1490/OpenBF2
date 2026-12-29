@@ -12,6 +12,7 @@
 #include "ArmorGLCompTemplate.h"
 #include "ArmorRegen.h"
 #include "ArmorProjectile.h"
+#include "../../Functions/ModLog.h"
 #include "../AbilityGLCompTemplate.h"
 #include "../RadioGLCompTemplate.h"
 #include <string>
@@ -310,9 +311,20 @@ void set_destructibleInFlight(bool v) { editProjectileArmor().destructibleInFlig
 void set_inFlightDamageFrom(int v) { if (projectile_armor::validMask(v)) editProjectileArmor().inFlightDamageFrom = v; }
 void set_friendlyDamageInFlight(bool v) { editProjectileArmor().friendlyDamageInFlight = v; }
 void set_detonateOnDestroy(bool v) { editProjectileArmor().detonateOnDestroy = v; }
+void set_aiTarget(int v)
+{
+    // Vehicles and soldiers have their aiTemplate for that.
+    if (!getActiveTemplate(CID_GenericProjectileTemplate))
+        modlog::wrong("%s: ObjectTemplate.armor.aiTarget is for projectiles only", modlog::where().c_str());
+    else if (v != 0 && v != 1)
+        modlog::wrong("%s: ObjectTemplate.armor.aiTarget is 0 or 1, not %d", modlog::where().c_str(), v);
+    else
+        editProjectileArmor().aiTarget = v;
+}
 }
 BF2_CONSOLE_PROPERTY_FN(armor.destructibleInFlight, bool, activeArmor()!=0, currentProjectileArmor().destructibleInFlight, set_destructibleInFlight, kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(armor.inFlightDamageFrom, int, activeArmor()!=0, currentProjectileArmor().inFlightDamageFrom, set_inFlightDamageFrom, kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(armor.friendlyDamageInFlight, bool, activeArmor()!=0, currentProjectileArmor().friendlyDamageInFlight, set_friendlyDamageInFlight, kGameLogicCompConsoleTag)
+BF2_CONSOLE_PROPERTY_FN(armor.aiTarget, int, activeArmor()!=0, currentProjectileArmor().aiTarget, set_aiTarget, kGameLogicCompConsoleTag)
 BF2_CONSOLE_PROPERTY_FN(armor.detonateOnDestroy, bool, activeArmor()!=0, currentProjectileArmor().detonateOnDestroy, set_detonateOnDestroy, kGameLogicCompConsoleTag)
 } } } // namespace dice::hfe::world

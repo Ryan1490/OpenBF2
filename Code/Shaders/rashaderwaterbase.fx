@@ -220,6 +220,10 @@ PixelOut WaterPixel(Water input)
 	#endif
 	float3 color = lerp(WaterColor.rgb, sky, mirror);
 	color += SpecularColor.rgb * (glint * SpecularColor.a * sun * through * BesideCamera(clouds));
+	#if OPENBF2_LAMPS
+		// Lamps, flashes and fires: a road of light towards each of them that the waves break up, and a little of it in the water itself.
+		color += bf2_lamps(world, normalize(normal), view, WaterColor.rgb * 0.7 + 0.03, 1.0, 70.0, LAMPS_OF_MAPPED) * through;
+	#endif
 	color += Lightning(float3(0.0, 1.0, 0.0)) * 0.25;
 	#if OPENBF2_THERMAL
 		if (ThermalSight())

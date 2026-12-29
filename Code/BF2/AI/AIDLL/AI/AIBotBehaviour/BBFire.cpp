@@ -75,6 +75,22 @@ float mappedInput(const io::PlayerInput* input, io::PlayerInputMap index)
 }
 
 
+// [CHOSEN, not recovered] AutoController.log: what an automatic gun thinks of each enemy it knows, and why it leaves one alone.
+struct GunVerdict
+{
+    GunVerdict(Bot* bot, bool on, Information* info, float metres) : m_bot(bot), m_info(on ? info : 0), m_metres(metres), why("gone"), score(0.0f) {}
+    ~GunVerdict()
+    {
+        if (m_info)
+            autoControllerAiLog("bot %u weighs %s at %.0f m: %s %.2f", m_bot->getBotId(), m_info->getName().c_str(), m_metres, why, score);
+    }
+    Bot* m_bot;
+    Information* m_info;
+    float m_metres;
+    const char* why;
+    float score;
+};
+
 // [CHOSEN, not recovered] AIX build: the target-interest factor of an autoController target.
 // BF2142 (AIDLL 0x10074ef0) multiplies a candidate's score by 0.5 when an autoController sits in
 // it; the AIX build reads the factor from the autoController's template (targetInterestScale).
@@ -313,6 +329,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
         }
     }
 
+    const bool weighs = bot->isAutoController() && autoControllerLogDue(0x40000u + bot->getBotId(), 2.0);
     const std::map<unsigned int, SensedObject*>& sensed = bot->getSensedObjects();
     for (std::map<unsigned int, SensedObject*>::const_iterator it = sensed.begin(); it != sensed.end(); ++it)
     {
@@ -335,6 +352,10 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
         if ((object->m_flags & 0x20) && object->m_fireRating < 0)
             continue;
 
+        const Vec3& place = info->getPosition();
+        GunVerdict verdict(bot, weighs, info, std::sqrt((place.x - position.x) * (place.x - position.x) + (place.y - position.y) * (place.y - position.y)
+                                                        + (place.z - position.z) * (place.z - position.z)));
+        verdict.why = "shot at without effect a moment ago";
         // 0x208B63: recent fire feedback on this object needs some movement to engage again.
         BBPFeedback* const feedback = getBBPFeedback(object->m_handle);
         // [CHOSEN, not recovered] docs/bot-brain.md: the brain gives up a target it gets no shot at by itself.
@@ -400,6 +421,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
         if (1.0f > distance)
             distance = 1.0f;
 
+        verdict.why = object->m_flags & SensedObject::SENSE_INDIRECT ? "out of sight, and outside its arc" : "in sight, outside its arc";
         if (object->m_flags & SensedObject::SENSE_INDIRECT)
         {
             // 0x208D65: an object not seen directly must stand on ground the bot's vehicle can use.
@@ -496,6 +518,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             }
         }
 
+        verdict.why = "no weapon against it";
         // 0x208E82: the strongest usable weapon against the target's strength type, and the
         // longest range of all weapons.
         float bestWeaponScore = 0.0f;   // -0x238
@@ -575,6 +598,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
         if (mobile && !equipment->isOfType(ITAir) && area && !area->isInside(targetPosition))
             targetAreaFactor = targetAreaFactor * 0.85f;
 
+        verdict.why = "flies, or too far off";
         // 0x209247: the approach factor (-0x258).
         float approachFactor;
         bool closing = true;   // falls through to the closing-speed estimate below
@@ -679,6 +703,7 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
                 continue;
         }
 
+        verdict.why = "nobody in it";
         // 0x209461: the strength of the object and its secondary objects (seats).
         if (!info->getUnit() || !vehicleOccupied(object->m_handle, side))
             continue;
@@ -767,6 +792,8 @@ float BBFire::calculateUrgency(Bot* bot, bool recalculate, float modifier)
             keepCurrentTarget = true;
             currentCan = can;
         }
+        verdict.why = object->m_flags & SensedObject::SENSE_INDIRECT ? "out of sight, worth" : "in sight, worth";
+        verdict.score = score;
         if (score > 0.0f && brain::goesBefore(can, score, bestCan, bestScore))
         {
             bestCan = can;

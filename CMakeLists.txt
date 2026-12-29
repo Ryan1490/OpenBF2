@@ -2049,7 +2049,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             RendDX9/BF2Render.cpp RendDX9/FrameMeasure.cpp RendDX9/PostProductionFrameWork.cpp RendDX9/RendDX9Init.cpp
             RendDX9/BufferManager.cpp RendDX9/QueryManager.cpp RendDX9/RendDX9Types.cpp
             RendDX9/Texture.cpp RendDX9/TextureManager.cpp RendDX9/TextureAtlas/TextureAtlas.cpp
-            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/HudImage.cpp RendDX9/SecondView.cpp RendDX9/Vision.cpp RendDX9/Feel.cpp RendDX9/SceneDepth.cpp RendDX9/ContactShadows.cpp RendDX9/SmokeVolumes.cpp Game/Smoke/SmokeVolume.cpp RendDX9/SunRays.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/SightDotDraw.cpp RendDX9/DeepPicture.cpp
+            RendDX9/TextureMips.cpp RendDX9/SteadyImage.cpp RendDX9/SoftBackground.cpp RendDX9/HudImage.cpp RendDX9/SecondView.cpp RendDX9/Vision.cpp RendDX9/Feel.cpp RendDX9/SceneDepth.cpp RendDX9/ContactShadows.cpp RendDX9/SmokeVolumes.cpp RendDX9/TracerLights.cpp Game/Smoke/SmokeVolume.cpp RendDX9/SunRays.cpp RendDX9/MenuFilm.cpp RendDX9/PageFade.cpp RendDX9/SightDotDraw.cpp RendDX9/DeepPicture.cpp
             RendDX9/ResourceManager.cpp RendDX9/ResourceTracer.cpp RendDX9/VideoOptions.cpp
             RendDX9/Effect.cpp RendDX9/DiceEffect.cpp
             RendDX9/FXParameter.cpp RendDX9/ShaderManager.cpp RendDX9/StateManager.cpp
@@ -2086,7 +2086,7 @@ if(BF2_BUILD_MACOS OR BF2_LINUX_CLIENT)
             Geom/DecalSystem/DecalShadowManager.cpp
             Geom/DecalSystem/DecalObject.cpp Geom/DecalSystem/DecalTemplate.cpp
             Geom/DecalSystem/DecalRenderer.cpp Geom/ParticleSystem/ParticleSystemManager.cpp Geom/ParticleSystem/CardParticles.cpp Geom/ParticleSystem/GroundColour.cpp
-            Geom/Lamps/Lamps.cpp Geom/Lamps/LevelTree.cpp Geom/Lamps/Probes.cpp Geom/Lamps/FaceTree.cpp
+            Geom/Lamps/Lamps.cpp Geom/Lamps/LevelTree.cpp Geom/Lamps/Movers.cpp Geom/Lamps/Probes.cpp Geom/Lamps/FaceTree.cpp
             Geom/HemiMapManager/HemiMapManager.cpp Geom/ParticleSystem/ParticleSystemTemplate.cpp
             Geom/ParticleSystem/ParticleSystemTemplateType1.cpp
             Geom/ParticleSystem/MeshParticleMesh/MeshParticleMeshTemplate.cpp
@@ -3073,6 +3073,15 @@ if(NOT MSVC)
 endif()
 if(BUILD_TESTING)
     add_test(NAME bf2_display_mode_policy_check COMMAND bf2_display_mode_policy_check)
+endif()
+
+# [CHOSEN, not recovered] Where a shot aimed through a camera is seen to leave (docs/retail-fixes.md). Content-free.
+add_executable(bf2_shown_muzzle_check EXCLUDE_FROM_ALL Code/Tests/shown_muzzle.cpp)
+bf2_configure_cpp_target(bf2_shown_muzzle_check)
+bf2_set_platform_compat(bf2_shown_muzzle_check)
+bf2_set_image(bf2_shown_muzzle_check 0)
+if(BUILD_TESTING)
+    add_test(NAME bf2_shown_muzzle_check COMMAND bf2_shown_muzzle_check)
 endif()
 
 # [CHOSEN, not recovered] Who may change a squad, which orders exist, how often a client may ask

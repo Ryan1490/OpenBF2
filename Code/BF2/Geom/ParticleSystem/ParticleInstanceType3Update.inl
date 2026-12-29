@@ -117,6 +117,16 @@ int psmType3AdvanceParticle(void* self, unsigned char* record, int index, float 
     // shipped defect: no null guard when the child template did not resolve.
     psmRecordPointer<IParticleSystemInstance*>(record, 3)->reserved22(psmEmissionClamp(alphaCurve));
 
+    // [CHOSEN, not recovered] docs/effects.md, fx.walls: what throws a source of such sprites about is held by the walls as they are.
+    if (IParticleSystemInstance* const child=psmRecordPointer<IParticleSystemInstance*>(record, 3))
+    {
+        const EffectLines* const its=psmLinesOf(psmInstanceA<void*>(child,0x2C));
+        float* const speed=&psmRuntimeField<float>(record,0x70);
+        if (its && its->walls>0 && steps && speed[0]*speed[0]+speed[1]*speed[1]+speed[2]*speed[2]>4.0f
+            && psmFreeWay(self,psmRuntimeField<Vec3>(record,0x44),Vec3{1.1f*span*speed[0],1.1f*span*speed[1],1.1f*span*speed[2]})<1.0f)
+            for (int axis=0;axis<3;++axis) speed[axis]*=-0.15f;
+    }
+
     for (unsigned int remaining=steps; remaining; --remaining)
     {
         // The unrounded (step + age) feeds the normalised age, whose unrounded value feeds gravity.

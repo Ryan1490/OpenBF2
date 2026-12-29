@@ -250,6 +250,8 @@ public:
     };
 
     anim::Skeleton* getCollisionSkeleton(int);
+    // [CHOSEN, not recovered] docs/lamps.md. The same as it stands now, without a step of its animations; 0 while the soldier is seen from between his own eyes.
+    anim::Skeleton* skeletonOthersSee() const { return m_characterMode == 1 ? m_collisionSkeleton : 0; }
     Vec3 getSkeletonRayTestPoint(SkeletonRayTestPoint);
     void  enableRagDoll();                                    // SoldierAnimation.cpp
     bool  hasRagdollLanded() const;

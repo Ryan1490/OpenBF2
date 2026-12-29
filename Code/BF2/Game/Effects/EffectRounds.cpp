@@ -4,6 +4,7 @@
 #include "EffectBench.h"
 #include "EffectEngine.h"
 #include "EffectStore.h"
+#include "TracerLights.h"
 
 #include "../Objects/IObjectTemplate.h"
 
@@ -24,6 +25,7 @@
 #include "../Objects/Fx/DecalTemplate.h"
 #include "../Objects/Fx/EffectBundle.h"
 #include "../Objects/Fx/EffectBundleTemplate.h"
+#include "../Objects/Projectiles/GenericProjectileTemplate.h"
 #include "../Objects/IObject.h"
 
 #include <algorithm>
@@ -41,7 +43,7 @@ namespace effects {
 bool hasTracer(const world::IObjectTemplate* round)
 {
     const Tracer* const tracer = round ? tracerOf(round->getName()) : 0;
-    return tracer && !tracer->effect.empty();
+    return tracer && (!tracer->effect.empty() || tracer->shines());
 }
 
 #if !DEDICATED
@@ -56,8 +58,23 @@ struct Flying
     Vec3                    from;
     float                   visibleFrom, burns, since;
     enum { Dark, Shines, Out } is;
+    bool                    light;              // TracerLights.h shows it in the place of its mesh
 };
 std::vector<Flying> s_flying;
+
+// What the mod says about the tracer of this round: with its own lines, then with those of the tracerTemplate that it names. False: nothing.
+bool saidOf(const world::IObjectTemplate* round, Tracer& all)
+{
+    if (!round)
+        return false;
+    const Tracer* const own = tracerOf(round->getName());
+    const std::string&  named = static_cast<const world::GenericProjectileTemplate*>(round)->getTracerTemplateName();
+    const Tracer* const its = named.empty() ? 0 : tracerOf(named);
+    if (own) all = *own;
+    if (its) all.addFrom(*its);
+    if (own || its) all.sized(static_cast<const world::GenericProjectileTemplate*>(round)->m_tracerSizeModifier);
+    return own || its;
+}
 
 float apart(const Vec3& a, const Vec3& b)
 {
@@ -114,6 +131,7 @@ float freeWay(const Vec3& from, const Vec3& way, const world::IObject* its, worl
 
 void landed(const world::IObject& round)
 {
+    tracerlights::ends(round);
     for (std::size_t i = 0; i < s_flying.size(); ++i)
         if (s_flying[i].round.get() == &round)
         {
@@ -125,13 +143,16 @@ void landed(const world::IObject& round)
         }
 }
 
-void traced(world::IObject& tracer)
+void traced(world::IObject& tracer, world::IObject& weapon)
 {
-    const Tracer* const lines = tracer.getTemplate() ? tracerOf(tracer.getTemplate()->getName()) : 0;
-    if (!lines || s_flying.size() >= kMostRounds)
+    Tracer said;
+    if (!saidOf(tracer.getTemplate(), said) || s_flying.size() >= kMostRounds)
         return;
+    const Tracer* const lines = &said;
     landed(tracer);
-    Flying one = { tracer.getWeakPtr(), WeakPtr<world::IObject>(), tracer.getAbsolutePosition(), lines->visibleFrom, lines->burns, 0.0f, lines->visibleFrom > 0.0f ? Flying::Dark : Flying::Shines };
+    const bool light = lines->shines() && tracerlights::drawn();
+    if (light) tracerlights::begins(tracer, weapon, *lines);
+    Flying one = { tracer.getWeakPtr(), WeakPtr<world::IObject>(), tracer.getAbsolutePosition(), lines->visibleFrom, lines->burns, 0.0f, lines->visibleFrom > 0.0f ? Flying::Dark : Flying::Shines, light };
     world::IObjectTemplate* const made = lines->effect.empty() || !world::objectTemplateManager ? 0 : world::objectTemplateManager->getTemplate(lines->effect);
     world::IObject* before = made ? tracer.getChild() : 0;                  // a round that has flown as a tracer already has its effect
     while (before && before->getTemplate() != made) before = before->getSibling();
@@ -147,13 +168,14 @@ void traced(world::IObject& tracer)
         object->init();
         one.part = object->getWeakPtr();
     }
-    if (one.is == Flying::Dark) show(tracer, false);
-    else play(one.part, true);
+    if (one.is == Flying::Dark || light) show(tracer, false);
+    if (one.is != Flying::Dark) play(one.part, true);
     s_flying.push_back(one);
 }
 
 void rounds(float seconds)
 {
+    tracerlights::frame(seconds);
     for (std::size_t i = 0; i < s_flying.size(); )
     {
         Flying& one = s_flying[i];
@@ -170,7 +192,7 @@ void rounds(float seconds)
         one.since += seconds;
         if (one.is == Flying::Dark && apart(tracer->getAbsolutePosition(), one.from) >= one.visibleFrom)
         {
-            show(*tracer, true);
+            if (!one.light) show(*tracer, true);
             play(one.part, true);
             one.is = Flying::Shines;
         }
@@ -183,9 +205,13 @@ void rounds(float seconds)
     }
 }
 
-void struck(const world::IObjectTemplate* round, const Vec3& at, const Vec3& normal, const Vec3& way)
+void struck(const world::IObject& tracer, const world::IObject* what, const Vec3& at, const Vec3& normal, const Vec3& way)
 {
-    const Tracer* const lines = round ? tracerOf(round->getName()) : 0;
+    const bool flesh = what && what->getTemplate() && what->getTemplate()->getClassID() == world::CID_SoldierTemplate;
+    const Vec3 none = { 0.0f, 0.0f, 0.0f };
+    tracerlights::strikes(tracer, at, flesh ? none : normal, way);
+    Tracer said;
+    const Tracer* const lines = !flesh && saidOf(tracer.getTemplate(), said) ? &said : 0;
     if (!lines || lines->ricochet.empty() || !(lines->chance > 0.0f))
         return;
     const float length = std::sqrt(way.x * way.x + way.y * way.y + way.z * way.z), into = way.x * normal.x + way.y * normal.y + way.z * normal.z;
@@ -242,6 +268,37 @@ void leaves(world::EffectBundle& effect)
     geom::decal_object::add(gameLogic->getGroundDecalObject(), &lies, static_cast<world::DecalTemplate*>(made)->m_decal, times, 0, 0);
 }
 
+// fx.walls: how much of the way from where an effect begins to a part of it, which lies at `offset` in it, that part may have. 1, or less where a ceiling or a wall is between the two: it would be on
+// the other side. Then it stays an arm's length before that.
+float partOfWay(world::EffectBundle& effect, const float* offset)
+{
+    const Mat4& lies = effect.getAbsoluteTransformation();
+    Vec3 way = { 0.0f, 0.0f, 0.0f }, from = { lies.m[12], lies.m[13], lies.m[14] };
+    for (int k = 0; k < 3; ++k) (&way.x)[k] = offset[0] * lies.m[k] + offset[1] * lies.m[4 + k] + offset[2] * lies.m[8 + k];
+    const float whole = std::sqrt(way.x * way.x + way.y * way.y + way.z * way.z);
+    if (!(whole > 0.25f))
+        return 1.0f;
+    const float before = 0.12f, beyond = 0.4f, far_ = whole + beyond - before;           // what bursts on a floor is as often as not a finger's breadth below it
+    for (int k = 0; k < 3; ++k)
+    {
+        (&way.x)[k] /= whole;
+        (&from.x)[k] += before * (&way.x)[k];
+        (&way.x)[k] *= far_;
+    }
+    const float free = freeWay(from, way, &effect);
+    return free >= 1.0f ? 1.0f : (std::max)((before + free * far_ - beyond) / whole, 0.0f);
+}
+
+bool shinesOf(const std::string& named, Tracer& all)
+{
+    const world::IObjectTemplate* const made = world::objectTemplateManager ? world::objectTemplateManager->getTemplate(named) : 0;
+    if (made && made->getClassID() == world::CID_GenericProjectileTemplate)
+        return saidOf(made, all) && all.shines();
+    const Tracer* const said = tracerOf(named);
+    if (said) all = *said;
+    return said && said->shines();
+}
+
 bool floorUnder(world::EffectBundle& effect, Plane3& floor)
 {
     // Also in a mod without a line of ours: docs/retail-fixes.md, "What an effect throws goes through the ground". OPENBF2_EFFECTS_2005=1, for tests: ParticleSight.inl.
@@ -259,7 +316,11 @@ bool floorUnder(world::EffectBundle& effect, Plane3& floor)
     return true;
 }
 
-void roundsGone() { s_flying.clear(); }
+void roundsGone()
+{
+    s_flying.clear();
+    tracerlights::gone();
+}
 
 #endif
 

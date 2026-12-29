@@ -54,6 +54,7 @@ public:
     void give4(const char* semantic, float x, float y, float z, float w) const;
     void pass(const char* technique) const;
     void pass(const char* technique, const float (*corners)[3], unsigned int triangles) const;     // a list of them, instead of the picture
+    void pass(const char* technique, void* declaration, const void* corners, unsigned int each, unsigned int triangles) const;     // of vertices of its own
 
 private:
     const char* const m_file;

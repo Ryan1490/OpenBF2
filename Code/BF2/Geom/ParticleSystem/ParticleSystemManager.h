@@ -96,6 +96,7 @@ public:
     virtual void setEffectController(world::IEffectController* controller) = 0;// +0xC0
     virtual world::IEffectController* getEffectController() const = 0;         // +0xC4
     virtual bool getWaterSide() const = 0;                                   // +0xC8
+    virtual void goesWithShot() {}                                           // [CHOSEN, not recovered] EmissionInterval.h, kWithShot; after reserved03
 
     // Nonvirtual ownership/field bridges: no new slot or layout. PE 100D3F30 deletes through
     // +0x00; BF2.exe EffectBundle writes the common FOV override byte at instance +0x08.
