@@ -31,6 +31,7 @@ const Lookout* lookoutFor(BotMain* bot, Information* own, const Vec3& middle, fl
 bool lookFrom(const Vec3& at, float towards, unsigned int turn, Vec3& look);
 // It is his for the next seconds; false: somebody else of his side has it.
 bool keepLookout(BotMain* bot, const Vec3& at, double seconds);
+void spoilLookout(const Vec3& at, double seconds);     // nobody gets there
 void searchLookouts(Information* own);      // this frame's share
 void forgetLookouts();                      // a new map
 

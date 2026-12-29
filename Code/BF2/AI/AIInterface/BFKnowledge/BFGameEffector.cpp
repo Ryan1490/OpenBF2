@@ -17,6 +17,8 @@
 #include "../../../Physics/MaterialManager.h"
 #include "AIPlayer.h"
 #include "AITemplate.h"                                   // [CHOSEN] hasRole
+#include "../../../Game/GameLogic/SpawnSystem/SpawnGroup.h"    // [CHOSEN] squadOfSpawnGroup
+#include "../../../Game/GameLogic/SpawnSystem/SpawnManager.h"
 #include "../../../Game/Objects/Game/Soldier.h"            // [CHOSEN] bodyPoint
 #include "AIPlayerFactory.h"                              // [CHOSEN] AIX autoControllers
 #include "../../../Game/MatchRulesEngine.h"                 // [CHOSEN, not recovered] docs/match-rules.md
@@ -40,6 +42,7 @@
 
 namespace dice {
 namespace hfe {
+extern IBase* spawnManager;                                 // Core/Globals.cpp
 
 extern ClassManager* classManager;
 namespace world { extern IBase* materialManager; }
@@ -435,6 +438,12 @@ void BFGameEffector::echoesFor(IAIPlayer* player, std::vector<Echo>& out)
 }
 
 void BFGameEffector::hangingRopes(std::vector<world::HangingRope>& out) { world::hangingRopes(out); }
+int BFGameEffector::squadOfSpawnGroup(int group)
+{
+    ISpawnGroup* const one = group > 0 ? static_cast<SpawnManager*>(spawnManager)->getSpawnGroup(group) : 0;
+    return one ? one->getSquad() : 0;
+}
+
 // The curve of BFGame::getRecomendedViewDistance, which stops at 0.8.
 float BFGameEffector::furthestSight()
 {

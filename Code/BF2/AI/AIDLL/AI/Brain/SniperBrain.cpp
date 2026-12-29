@@ -607,7 +607,10 @@ bool nestReport(BotMain* bot, int task, ReportState state, const char* why)
     Mind* const mind = mindOf(bot);
     if (mind && mind->has && mind->task.id == task && (state == ReportFailed || state == ReportRefused) && !mind->there)
     {
-        spoilNest(mind->nest, bot->getSide(), 120.0);
+        if (mind->near)
+            spoilLookout(mind->nest, 120.0);
+        else
+            spoilNest(mind->nest, bot->getSide(), 120.0);
         leave(bot, *mind, why, now(), 2.0);
     }
     else if (mind && mind->has && mind->task.id == task && state == ReportDone && metresTo(standsAt(selfOf(bot)), mind->nest) < 3.0f)

@@ -88,6 +88,8 @@ public:
     virtual bool bodyPoint(IAIObject* soldier, bool head, Vec3& at) = 0;
     // Metres at which the fog of the level hides a man from a player, whatever he looks through.
     virtual float furthestSight() = 0;
+    // The squad on whose leader one comes back at that spawn group; 0: anybody may.
+    virtual int squadOfSpawnGroup(int group) = 0;
 };
 
 class BFGameEffector : public IAIGameEffector
@@ -128,6 +130,7 @@ public:
     virtual bool hasRole(InformationType role);
     virtual bool bodyPoint(IAIObject* soldier, bool head, Vec3& at);
     virtual float furthestSight();
+    virtual int squadOfSpawnGroup(int group);
 
 private:
     // [TEMP] [CHOSEN, not recovered] Only the queue fixture defines this friend;
