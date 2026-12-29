@@ -27,6 +27,7 @@ struct Mark
     Point velocity = {};
     bool movingSample = false;
     float heading = noHeading; // where he looks, radians: what a mission follows
+    double echoed = -1.; // of a merged one: when an antenna had him last, -1 for none
 };
 struct Display
 {
@@ -64,15 +65,23 @@ struct Display
         }
         return best;
     }
+    // The later one says where he is. Where he looks only a mission knows, and that stays his whoever has measured him last.
     static void merge(std::vector<Mark>& out, const Mark& mark)
     {
+        const double echoed = mark.heading == noHeading ? mark.measured : -1.;
         for (Mark& old : out)
             if (old.key == mark.key)
             {
-                if (old.measured < mark.measured) old = mark;
+                const bool later = old.measured < mark.measured;
+                const float looks = old.heading == noHeading || (later && mark.heading != noHeading) ? mark.heading : old.heading;
+                const double heard = (std::max)(old.echoed, echoed);
+                if (later) old = mark;
+                old.heading = looks;
+                old.echoed = heard;
                 return;
             }
         out.push_back(mark);
+        out.back().echoed = echoed;
     }
     void subset(int slot, bool all, const std::string& contacts, std::vector<Mark>& out) const
     {

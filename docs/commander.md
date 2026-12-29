@@ -166,6 +166,12 @@ a mark has a number, and no name. Its sign is that of the class, not of the mode
 swim: on the maps of the pages the mark is all there for 0.8 seconds, grows faint in the next four, and is there at 30 per cent until the beam finds him again or the radar forgets him (`contacts::Show`,
 `Code/Tests/map_contacts.cpp`). A man on a ladder, a rope or a zipline, or below his parachute, counts as a man for every radar and drone (`onlyCarries`): he was a vehicle without a class before.
 
+**Each has the arrow of the map of the game**, on that map and on those of the pages, and a vehicle turns likewise. It points to where he looks for as long as a drone has him. A radar knows no more than places, so there
+it points to where he goes: from where he was to where he is found next, once that is two metres or more. Who stands keeps the last one, and who has been found only once is a dot, for nobody knows. The client works that
+out of the places that it has been told anyway (`contacts::Show`). Of a man whom both have found the later finding says where he is and the drone where he looks (`addSeen` on the server, `Display::merge` on the client);
+the echo of the radar is sent beside it where there is room, so he does not go away between two turns of the beam. Before 29 December 2026 the later finding was kept whole, and with a radar on most vehicles hardly
+anybody had an arrow. What a player's own vehicle finds has the picture that the mod gives it (`docs/ability-radar.md`), and no arrow unless a drone has him too.
+
 A scan is told to the commander alone, and to a player who hosts the game without the network, which has no connection to him. Its line goes over the map from the west to the east (`Card::sweep`), and whom it has passed is
 seen for as long as the game says (`gameLogic.satelliteScanVisibleTime`).
 

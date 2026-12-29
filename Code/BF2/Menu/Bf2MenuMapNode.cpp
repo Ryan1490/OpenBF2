@@ -2504,6 +2504,7 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
     paintMapIcons(system, &m_fieldb5c, bounds, context);
     // [CHOSEN, not recovered] #14. Paint authorized tracks above the sweep.
     // Keep contacts legible at every zoom, including mods with blank spotted art.
+    std::vector<unsigned int> asFound;
     if (!radarFrame.merged.empty() && isMapFilterEnabled(24))
     {
         static const hfe::world::radar::Art generic;
@@ -2513,8 +2514,11 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             radarFrame.merged, radarFrame.panels[chosen].origin);
         for (const auto& mark : radarFrame.merged)
         {
-            if (mark.heading != hfe::world::radar::noHeading) continue;         // below, as the drone of the game shows them
             const auto* style = mark.slot < 0 ? nullptr : radarFrame.panels[mark.slot].art;
+            // Below, as the drone of the game shows them: whose direction is known. What his own vehicle finds has the picture that the mod gives it.
+            const auto* const known = style ? nullptr : hfe::contacts::of(mark.key);
+            if (mark.heading != hfe::world::radar::noHeading || (known && known->looks)) continue;
+            asFound.push_back(mark.key);
             const auto& art = style ? *style : generic;
             const auto cover = mask ? mask : radarArt::layer(system,art,"mask");
             const auto outside = radarArt::layer(system,art,"offscreen");
@@ -2557,13 +2561,14 @@ void Bf2MenuMapNode::paintSelf(System* system, const NodeState* state,
             }
         }
     }
-    // [CHOSEN, not recovered] docs/commander.md, "What the drone shows". Whom the drone follows: the soldier of the map turns with him, a vehicle has the sign of its class.
+    // [CHOSEN, not recovered] docs/commander.md, "What the drone shows". The soldier of the map turns with him, a vehicle has the sign of its class: whom a drone follows to where he
+    // looks, whom only a radar has found to where he goes.
     if (isMapFilterEnabled(24)) {
         static const hfe::world::radar::Art plain;
         const auto round = shouldUseSecondaryIconTexture() ? maskOf(m_field928[1]) : 0;
         const auto cover = round ? round : radarArt::layer(system, plain, "mask");
         for (const hfe::contacts::Shown& one : hfe::contacts::shown()) {
-            if (!one.looks || !(one.alpha > 0.0)) continue;
+            if (!one.looks || !(one.alpha > 0.0) || std::find(asFound.begin(), asFound.end(), one.key) != asFound.end()) continue;
             hfe::Vec2 pos;
             projectWorldPosition(hfe::Vec3{static_cast<float>(one.x), 1.0f, static_cast<float>(one.z)}, &pos);
             Color tint = hfe::hud::mapAlertColors[local->getTeam()];

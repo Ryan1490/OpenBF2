@@ -175,6 +175,8 @@ projectile events and may be late or absent under loss or on late join.
 
 ## Missions
 
+A mission also knows where a man looks, and an antenna does not (`Mark::heading`). Whom both have found keeps that direction whoever has measured him last; `Mark::echoed` says when an antenna had him.
+
 A commander has sensors without a carrier: his drone, and what a mod adds to it (`docs/command-assets.md`, *Drones*). `radar::beginMission` takes a side, a place, a radius, an end and the same settings as
 `ObjectTemplate.Ability`; `moveMission` and `endMission` do what they say. A mission measures, forgets and is sent like any other sensor and has no panel. As delivered it is a beam that turns once in 1.57 s, for the whole
 side, and forgets after 1.5 s: what the drone of the original game showed. The page of the commander can restrict it to him or to a squad.

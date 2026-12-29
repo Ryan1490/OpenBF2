@@ -314,6 +314,27 @@ void addTo(Tracks& result, const Tracks& contacts)
     }
 }
 
+// Whom a mission has found, among those whom antennas know already. The later of the two says where he is. Where he looks only the mission knows, and that stays his whoever has
+// measured him last. What the antenna knows is told a player beside it, where there is room (`queue`): so his mark does not go away between two turns of the beam.
+constexpr unsigned beside = 0x40000000u;
+void addSeen(Tracks& result, const Tracks& contacts, bool both)
+{
+    for (const auto& track : contacts)
+    {
+        const auto old = result.find(track.first);
+        if (old == result.end())
+        {
+            result[track.first] = track.second;
+            continue;
+        }
+        const Sample known = old->second;
+        const Sample& it = track.second;
+        if (it.time > known.time) old->second = it;
+        old->second.heading = it.heading == noHeading || (known.heading != noHeading && known.time >= it.time) ? known.heading : it.heading;
+        if (both && known.heading == noHeading && it.heading != noHeading) result[beside | track.first] = known;
+    }
+}
+
 } // anonymous
 
 void configure(AbilityGLCompTemplate* model, const char* key, const std::string& value)
@@ -877,7 +898,7 @@ void simulate()
             // Whoever commands has sent it up. None but he, the squad that it goes along with, or everybody.
             if (!player->getIsCommander() && p.share != Team && !(p.share == Squad && mission.squad > 0 && player->getSquadId() == mission.squad)) continue;
             Tracks& result = player->getIsAIPlayer() ? filtered[v.first] : feeds[v.first].shared;
-            if (!r.jams.deaf || !r.jams.deaf(player)) addTo(result, s.contacts);
+            if (!r.jams.deaf || !r.jams.deaf(player)) addSeen(result, s.contacts, !player->getIsAIPlayer());
         }
         ++it;
     }

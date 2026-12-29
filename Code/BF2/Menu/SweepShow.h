@@ -1,6 +1,7 @@
 // [CHOSEN, not recovered] docs/commander.md, "What the drone shows". Whom a drone has found, as the map of the original game shows it: his mark comes when the beam
 // goes over him, goes along with him for 0.3 seconds, fades in the 0.5 after them and is gone until the beam comes round again (BF2.exe 0x007827A0, 0x0077A900). It
-// never goes from where one was to where another one is. No engine in it: Code/Tests/map_contacts.cpp.
+// never goes from where one was to where another one is. Each has the arrow of that map, and a radar, which knows no more than places, has it from two of them. No engine in it:
+// Code/Tests/map_contacts.cpp.
 #ifndef MENU_SWEEPSHOW_H
 #define MENU_SWEEPSHOW_H
 
@@ -81,12 +82,14 @@ struct Told                                 // as it has been measured
 {
     unsigned int key = 0;
     double x = 0.0, z = 0.0;
-    bool   looks = false;                   // `turn` is known: whom a drone follows
+    bool   looks = false;                   // a drone has him: it knows where he looks, and that is `turn`
     double turn = 0.0;                      // degrees from north, clockwise
     int    kind = 0;
-    double measured = 0.0;                  // when the beam was there
+    double measured = 0.0;                  // when a beam was there last
+    double echoed = -1.0;                   // with `looks`: when a radar had him as well, which does not know that. -1: none has
 };
 
+// looks: `turn` is known. It is where he looks as long as a drone tells it, else where he goes, and where he went last once he stands.
 struct Shown { unsigned int key = 0; double x = 0.0, z = 0.0, turn = 0.0; bool looks = false; int kind = 0; double alpha = 0.0; };
 
 class Show
@@ -112,34 +115,63 @@ public:
                 ++m_changes;
             }
             One& one = *known;
-            const bool anew = !one.last || it.measured - one.measured > 0.4;     // what comes over the network says it to a tenth of a second
+            const bool first = !one.last;
+            bool anew = first;
             one.told = true;
             one.last = now;
-            const bool plain = !it.looks && !(one.is.looks && now - one.measured < 2.0);
-            if (plain)
-                one.is.looks = false;
             one.is.kind = it.kind;
-            if (anew)
+            if (it.looks)
             {
-                one.measured = it.measured;
-                const Beam* const by = plain ? 0 : over(beams, it.x, it.z);
-                one.lit = by ? passes(*by, it.x, it.z, it.measured - 0.05) : plain ? now - late : it.measured;
-                one.always = by && by->way == Beam::Steady;
-                if (now - late - one.lit > 0.15)
-                    one.lit = now - late;           // it has come too late for that
-                if (one.lit - (now - late) > 0.6)
-                    one.lit = now - late;
+                if (!one.drone || it.measured - one.measured > 0.4)     // what comes over the network says it to a tenth of a second
+                {
+                    anew = one.drone = true;
+                    one.measured = it.measured;
+                    const Beam* const by = over(beams, it.x, it.z);
+                    one.lit = by ? passes(*by, it.x, it.z, it.measured - 0.05) : it.measured;
+                    one.always = by && by->way == Beam::Steady;
+                    if (now - late - one.lit > 0.15)
+                        one.lit = now - late;           // it has come too late for that
+                    if (one.lit - (now - late) > 0.6)
+                        one.lit = now - late;
+                }
+                one.seen = now;
             }
-            one.steady = plain || one.always;
-            const double shown = alphaOf(one, now - late), away = std::hypot(it.x - one.to[0], it.z - one.to[1]);
+            if (!it.looks || it.echoed >= 0.0)
+            {
+                const double when = it.looks ? it.echoed : it.measured;
+                if (!one.echo || when - one.echoed > 0.4)
+                {
+                    anew = one.echo = true;
+                    one.echoed = when;
+                    one.heard = now - late;
+                }
+                one.hears = now;
+            }
+            else if (now - one.hears > kFades)
+                one.echo = false;
+            // Where he goes, by where he was two metres ago: places come in quarters of one.
+            const double gone[2] = { it.x - one.step[0], it.z - one.step[1] };
+            const bool goes = !first && gone[0] * gone[0] + gone[1] * gone[1] >= 4.0;
+            if (it.looks || goes)
+            {
+                one.face = it.looks ? it.turn : 57.29577951308232 * std::atan2(gone[0], gone[1]);
+                m_changes += !one.is.looks && !first;
+                one.is.looks = true;
+            }
+            if (first || it.looks || goes)
+            {
+                one.step[0] = it.x;
+                one.step[1] = it.z;
+            }
+            const double shown = alphaOf(one, now), away = std::hypot(it.x - one.to[0], it.z - one.to[1]);
             if (anew || shown <= 0.0 || away > 60.0)
             {
                 one.from[0] = one.to[0] = it.x;
                 one.from[1] = one.to[1] = it.z;
-                one.from[2] = one.to[2] = it.turn;
+                one.from[2] = one.to[2] = one.face;
                 one.at = now;
             }
-            else if (it.x != one.to[0] || it.z != one.to[1] || it.turn != one.to[2])
+            else if (it.x != one.to[0] || it.z != one.to[1] || one.face != one.to[2])
             {
                 double here[3];
                 place(one, now, here);
@@ -148,13 +180,11 @@ public:
                 one.at = now;
                 one.to[0] = it.x;
                 one.to[1] = it.z;
-                one.to[2] = here[2] + std::remainder(it.turn - here[2], 360.0);
+                one.to[2] = here[2] + std::remainder(one.face - here[2], 360.0);
             }
-            if (it.looks)
-                one.is.looks = true;
         }
         const std::size_t before = m_all.size();
-        m_all.erase(std::remove_if(m_all.begin(), m_all.end(), [now](const One& one) { return !one.told && now - one.last > (one.steady ? kFades : kKept); }), m_all.end());
+        m_all.erase(std::remove_if(m_all.begin(), m_all.end(), [now](const One& one) { return !one.told && now - one.last > (one.drone && !one.always ? kKept : kFades); }), m_all.end());
         m_changes += before != m_all.size();
     }
 
@@ -170,7 +200,7 @@ public:
             is.x = here[0];
             is.z = here[1];
             is.turn = wrapped(here[2]);
-            is.alpha = alphaOf(one, now - m_late) * (one.told || !one.steady ? 1.0 : (std::max)(0.0, 1.0 - (now - one.last) / kFades));
+            is.alpha = alphaOf(one, now);
             all.push_back(is);
         }
     }
@@ -183,20 +213,27 @@ private:
     struct One
     {
         Shown  is;
-        bool   told = false, steady = false, always = false;
-        double measured = 0.0, lit = 0.0, last = 0.0;
+        bool   told = false;
+        double last = 0.0;
+        bool   drone = false, always = false;           // a drone has found him: when, from when on his mark is lit, and when it was told last
+        double measured = 0.0, lit = 0.0, seen = 0.0;
+        bool   echo = false;                            // and so of a radar
+        double echoed = 0.0, heard = 0.0, hears = 0.0;
+        double step[2] = { 0.0, 0.0 }, face = 0.0;      // where he was when his direction was known last, and which it is
         double from[3] = { 0.0, 0.0, 0.0 }, to[3] = { 0.0, 0.0, 0.0 }, at = 0.0, lasts = 0.1;
     };
 
-    static double alphaOf(const One& one, double time)
+    // Whom both have found is there as the one shows him that shows more of him.
+    double alphaOf(const One& one, double now) const
     {
-        if (time < one.lit)
-            return 0.0;
-        if (one.always)
-            return 1.0;
-        if (one.steady)
-            return (std::max)(kOld, (std::min)(1.0, 1.0 - (1.0 - kOld) * (time - one.lit - kFresh) / kAges));
-        return (std::max)(0.0, (std::min)(1.0, 1.0 - (time - one.lit - kHolds) / kFades));
+        const auto faded = [](double since) { return (std::max)(0.0, (std::min)(1.0, 1.0 - since / kFades)); };
+        const double time = now - m_late;
+        double is = 0.0;
+        if (one.drone && time >= one.lit)
+            is = one.always ? faded(now - one.seen) : faded(time - one.lit - kHolds);
+        if (one.echo && time >= one.heard)
+            is = (std::max)(is, faded(now - one.hears) * (std::max)(kOld, (std::min)(1.0, 1.0 - (1.0 - kOld) * (time - one.heard - kFresh) / kAges)));
+        return is;
     }
     static void place(const One& one, double now, double* here)
     {
