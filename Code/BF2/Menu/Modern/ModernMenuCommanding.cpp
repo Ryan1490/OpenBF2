@@ -575,8 +575,19 @@ std::string pictureTold(int type, const spawning::Help& help)
 // An asset of the mod by what it does, as its picture and the lists of the pages have it.
 const char* kindCalled(int kind)
 {
-    return kind == command::KindDrop ? "crate" : kind == command::KindJam ? "jam" : kind == command::KindRecon ? "drone" : kind == command::KindReinforce ? "land"
-         : kind == command::KindAircraft ? "ship" : "artillery";
+    switch (kind)
+    {
+    case command::KindScan: return "scan";
+    case command::KindDrone:
+    case command::KindRecon: return "drone";
+    case command::KindCrate:
+    case command::KindDrop: return "crate";
+    case command::KindVehicle: return "vehicle";
+    case command::KindJam: return "jam";
+    case command::KindReinforce: return "land";
+    case command::KindAircraft: return "ship";
+    default: return "artillery";
+    }
 }
 
 // With OPENBF2_MENU_TRACE, where the server runs on this computer: a mark whose picture is not that of what stands there.
