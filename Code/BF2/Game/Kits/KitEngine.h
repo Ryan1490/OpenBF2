@@ -13,6 +13,7 @@ namespace kits {
 
 // openbf2.kits.mixing, enum Mixing: what may be exchanged where the mod has no file for a kit. This line and those below: docs/mod-functions.md.
 int  mixing();
+bool serverIsOurs();                            // the match is on this computer, or the server that it is on has said that it is one of OpenBF2
 // Nothing is exchanged in this kit: what the mod has unlocked is chosen as the mod does it, which every server understands.
 bool asTheMod(int team, int place);
 
