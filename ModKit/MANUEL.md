@@ -190,7 +190,7 @@ ObjectTemplate.smoke.blockLaserTarget 1
 |---|---|
 | `smoke.volume 400` | 400 m³ de fumée. Dehors, un dôme de 6 m de rayon ; dans une petite pièce, elle est pleine et la fumée sort par la porte |
 | `smoke.clear 3.5` | À quelle distance on voit au cœur, en mètres : au-delà, il ne reste qu'un vingtième. On y distingue quelqu'un à 3 m environ |
-| `smoke.heat -0.1` | De -1, froide : au ras du sol et dans l'escalier, à 1, chaude : sous le plafond |
+| `smoke.heat -0.6` | De -1, froide : elle tombe des fenêtres, court au ras du sol et descend l'escalier, à 1, chaude : sous le plafond et par-dessus le toit |
 | `smoke.color 0.8/0.8/0.8` | Sa couleur en pleine lumière |
 | `smoke.hides 10/40` | En pour cent, ce qui reste visible derrière : en dessous de 10, caché ; en dessous de 40, une silhouette |
 | `smoke.blockNames 1`, `smoke.blockNametags 0` | Elle masque les noms des ennemis, ceux des alliés |

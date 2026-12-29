@@ -17,7 +17,7 @@ const float kClearMetres = 5.0f;
 struct Settings
 {
     Settings() : radius(0.0f), startDelay(1.5f), growTime(3.0f), duration(25.0f), fadeTime(6.0f), density(1.0f),
-                 fromImpact(false), gas(false), volume(0.0f), clear(2.5f), heat(-0.1f), hidden(10.0f), outline(40.0f), blocks(Names), holeBlast(4.0f), holeShot(0.4f),
+                 fromImpact(false), gas(false), volume(0.0f), clear(2.5f), heat(-0.6f), hidden(10.0f), outline(40.0f), blocks(Names), holeBlast(4.0f), holeShot(0.4f),
                  gasBlur(4.0f), gasHold(2.0f), gasDamage(0.0f)
     {
         colour[0] = colour[1] = colour[2] = 0.8f;

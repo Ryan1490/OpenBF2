@@ -13,7 +13,7 @@ On a `GenericProjectile`, after those of `smoke.radius`, `startDelay`, `growTime
 |---|---|---|
 | `smoke.volume <cubic metres>` | half a ball of `smoke.radius` | How much of it there is |
 | `smoke.clear <metres>` | 2.5 | How far one sees into its heart: a twentieth of what is behind so much smoke is left |
-| `smoke.heat <-1 to 1>` | -0.1 | Cold smoke runs along the floor and down the stairs, hot smoke rises and runs along the ceiling |
+| `smoke.heat <-1 to 1>` | -0.6 | Cold smoke fills a room, falls out of its windows and runs along the ground, and down the stairs; hot smoke rises and runs along the ceiling, and goes over the roof |
 | `smoke.color <r/g/b>` | 0.8/0.8/0.8 | Its colour in full light |
 | `smoke.hides <hidden>/<outline>` | 10/40 | Percent that is left of what is behind it. Under the first number nobody sees anything there, under the second no more than an outline. One number alone: nothing between |
 | `smoke.blockNames <0/1>` | 1 | The names of enemies go where an outline of them is left |

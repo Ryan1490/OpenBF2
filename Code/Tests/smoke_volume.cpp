@@ -99,7 +99,7 @@ int main()
         }
         // A door: the room fills first, then it comes out of the door, and not through the wall beside it.
         {
-            const Volume v = fill(room(-0.5f, 0.5f, 0, 2.1f, a), turn(1.5f, 0.05f, -1, a), 160);
+            const Volume v = fill(room(-0.5f, 0.5f, 0, 2.1f, a), turn(1.5f, 0.05f, -1, a), 280);        // sixty cubic metres, and it gathers there
             Moment early; early.front = v.frontAt(0.2f);
             const Moment m = whole(v);
             check(v.thickAt(turn(0, 1.0f, 3.2f, a), early) < 0.15f && v.thickAt(turn(1, 1, -0.5f, a), early) > 0.3f, "first the room: " + number(v.thickAt(turn(0, 1.0f, 3.2f, a), early)) + ", " + number(v.thickAt(turn(1, 1, -0.5f, a), early)) + how);
@@ -109,7 +109,7 @@ int main()
         }
         // A window of 80 cm lets it out, a chink of 15 cm where two walls do not meet does not.
         {
-            const Volume v = fill(room(-0.4f, 0.4f, 1.0f, 1.8f, a), turn(0, 0.05f, 0, a), 160);
+            const Volume v = fill(room(-0.4f, 0.4f, 1.0f, 1.8f, a), turn(0, 0.05f, 0, a), 280);
             check(v.thickAt(turn(0, 1.4f, 3.0f, a), whole(v)) > 0.5f, "out of a window" + how);
         }
     }
@@ -137,9 +137,25 @@ int main()
     // Under a ceiling hot smoke lies above, cold smoke below.
     {
         Place p; p.floor(0.03f); p.floor(4.0f); p.wallZ(-1.5f, -40, 40, 0, 4); p.wallZ(1.5f, -40, 40, 0, 4);
-        const Volume hot = fill(p, { 0, 0.1f, 0 }, 120, 1), cold = fill(p, { 0, 0.1f, 0 }, 120, -1);      // ten metres of a passage of twelve square metres
+        const Volume hot = fill(p, { 0, 0.1f, 0 }, 300, 1), cold = fill(p, { 0, 0.1f, 0 }, 300, -1);      // ten metres of a passage of twelve square metres
         check(hot.thickAt({ 0, 3.6f, 5.0f }, whole(hot)) > 0.3f + hot.thickAt({ 0, 0.4f, 5.0f }, whole(hot)), "hot smoke goes along the ceiling");
         check(cold.thickAt({ 0, 0.4f, 5.0f }, whole(cold)) > 0.3f + cold.thickAt({ 0, 3.6f, 5.0f }, whole(cold)), "cold smoke along the floor");
+    }
+    // A guardhouse: walls to the height of the chest, open above them, and a roof that stands out by more than a metre. Heavy smoke fills it, falls out and runs along the ground; it does not lie on
+    // the roof, as if it had come through. Hot smoke does go over it.
+    {
+        Place p; p.floor(0.03f);
+        p.wallX(2.2f, -2.2f, 2.2f, 0, 1.2f); p.wallX(-2.2f, -2.2f, 2.2f, 0, 1.2f); p.wallZ(2.2f, -2.2f, 2.2f, 0, 1.2f); p.wallZ(-2.2f, -2.2f, 2.2f, 0, 1.2f);
+        for (float y = 2.5f; y < 3.0f; y += 0.4f) p.floor(y, -3.5f, 3.5f, -3.5f, 3.5f);
+        const float o = 3.5f;
+        p.wallX(o, -o, o, 2.5f, 2.9f); p.wallX(-o, -o, o, 2.5f, 2.9f); p.wallZ(o, -o, o, 2.5f, 2.9f); p.wallZ(-o, -o, o, 2.5f, 2.9f);
+        const Volume heavy = fill(p, { 0, 0.1f, 0 }, 400, -0.5f), hot = fill(p, { 0, 0.1f, 0 }, 400, 0.5f);
+        const auto over = [](const Volume& v) { float sum = 0; int n = 0; for (float x = -3; x < 3.1f; x += 0.5f) for (float z = -3; z < 3.1f; z += 0.5f, ++n) sum += v.thickAt({ x, 3.4f, z }, whole(v)); return sum / n; };
+        float about = 0; int places = 0;
+        for (float angle = 0; angle < 6.2f; angle += 0.3f, ++places) about += heavy.thickAt({ 5.0f * std::cos(angle), 0.6f, 5.0f * std::sin(angle) }, whole(heavy));
+        check(heavy.thickAt({ 1, 1.8f, 1 }, whole(heavy)) > 0.9f && about / places > 0.4f, "a guardhouse is full, and so is the ground about it: " + number(about / places));
+        check(over(heavy) < 0.05f, "nothing lies on its roof: " + number(over(heavy)));
+        check(over(hot) > 0.15f, "but hot smoke goes over it: " + number(over(hot)));
     }
     // Stairs from a floor of 3 m down to the ground: cold smoke gets to the bottom.
     {

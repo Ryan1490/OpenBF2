@@ -17,6 +17,7 @@ const int kStepX = 1, kStepY = kAcross, kStepZ = kAcross * kHigh;
 const int kUnits = 10;                                          // of way to one cell straight on
 const unsigned short kNone = 0xFFFF;
 const float kSkyMetres = 2.5f;                                  // into a building, and a third of the sky is left
+const int kInTheOpen = 2, kUnderRoof = 5;                       // smoke gathers in a room: so much of it is in a cell, and that less is left to come out of the windows
 
 inline int at(int x, int y, int z) { return x + y * kStepY + z * kStepZ; }
 
@@ -203,7 +204,7 @@ bool leads(const Walls& walls, int cell, const Step& step)
 std::vector<Step> stepsOf(const Making& making)
 {
     const float cold = (std::max)(-making.heat, 0.0f), hot = (std::max)(making.heat, 0.0f);
-    const float up = 1.0f + 1.2f * cold - 0.6f * hot, down = 1.0f - 0.5f * cold + 1.5f * hot;
+    const float up = 1.0f + 2.4f * cold - 0.6f * hot, down = 1.0f - 0.6f * cold + 1.5f * hot;
     const float wind = std::sqrt(making.windX * making.windX + making.windZ * making.windZ), blows = 0.35f * (std::min)(wind / 10.0f, 1.0f);
     std::vector<Step> out;
     for (int z = -1; z <= 1; ++z)
@@ -221,7 +222,7 @@ std::vector<Step> stepsOf(const Making& making)
                 if (flat > 0.0f && wind > 0.1f)
                     length *= 1.0f - blows * (x * making.windX + z * making.windZ) / (flat * wind);
                 step.units = (std::max)(static_cast<int>(length * kUnits + 0.5f), 3);
-                step.adrift = y ? step.units : (std::max)(static_cast<int>(length * (1.0f + 1.5f * (cold + hot)) * kUnits + 0.5f), 3);
+                step.adrift = y ? step.units : (std::max)(static_cast<int>(length * (1.0f + 2.4f * cold + 1.5f * hot) * kUnits + 0.5f), 3);
                 out.push_back(step);
             }
     return out;
@@ -301,7 +302,7 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
     m_spans.assign(256, none);
     m_reach = 0.0f;
     m_full = 1.0f;
-    const unsigned wanted = static_cast<unsigned>((std::max)(making.cubic, 1.0f) / (kCell * kCell * kCell));
+    const unsigned wanted = static_cast<unsigned>(kInTheOpen * (std::max)(making.cubic, 1.0f) / (kCell * kCell * kCell));
 
     const Walls             walls(m_low, corners);
     const int               first = firstCell(m_low, making.from, corners);
@@ -320,7 +321,17 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
     const float metres = kCell / kUnits;                        // of one unit
     unsigned    found = 0, waiting = 1, last = 0;
     bool        open = false;                                   // it does get out
-    std::vector<int> reached;
+    std::vector<int>           reached;
+    // What is under a roof, as it is seen from above: in each column the cells below this one.
+    std::vector<unsigned char> roofs(kAcross * kAcross, 0);
+    for (int z = 0; z < kAcross && !making.room; ++z)
+        for (int x = 0; x < kAcross; ++x)
+        {
+            int y = kHigh - 1;
+            while (y > 0 && walls.open(at(x, y - 1, z), 1)) --y;
+            roofs[z * kAcross + x] = static_cast<unsigned char>(y);
+        }
+    const auto takes = [&roofs](int cell) { return cell / kStepY % kHigh < roofs[cell / kStepZ * kAcross + cell % kAcross] ? kUnderRoof : kInTheOpen; };
     for (unsigned way = 0; waiting; ++way)
     {
         std::vector<int>& now = ring[way % ring.size()];
@@ -331,7 +342,7 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
             if (ways[cell] != way)
                 continue;                                       // there was a shorter one
             reached.push_back(cell);
-            ++found;
+            found += takes(cell);
             last = way;
             const int  x = cell % kAcross, y = cell / kStepY % kHigh, z = cell / kStepZ;
             // Cold smoke runs along a floor and falls where there is none; hot smoke runs along a ceiling and rises where there is none.
@@ -376,7 +387,7 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
         if (!open) known = (std::max)(known, (byte + 1) * kWayStep);
         m_texels[cell * kBytes] = static_cast<unsigned char>(byte);
         m_texels[cell * kBytes + 1] = 255;
-        ++counts[byte];
+        counts[byte] += takes(cell);
         Span& span = m_spans[byte];
         for (int axis = 0; axis < 3; ++axis)
         {
@@ -401,7 +412,7 @@ void Volume::make(const Making& making, const std::vector<Vec3>& corners)
     }
     m_reach = (m_amounts.size() - 1) * kWayStep;
     if (!open && m_amounts.back() < wanted)                     // a room that it does not get out of
-        m_full = (std::min)(static_cast<float>(wanted) / (std::max)(found, 1u), 2.0f);
+        m_full = (std::min)(static_cast<float>(wanted) / (std::max)(kInTheOpen * static_cast<unsigned>(reached.size()), 1u), 2.0f);
     if (making.room)
         for (int i = 0; i < kCells; ++i) m_texels[i * kBytes + 2] = walls.shut(i);
     // The sky: all of it where nothing is above, and from there on through doors and windows, less with each cell.

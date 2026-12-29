@@ -357,9 +357,19 @@ void look()
     IObject*   hit = 0;
     if (!checkIfRayHitAnyObjectOrGround(from, to, 0, hit, true, false, false, &there)) there = to;
     const Sight sight = smoke::sight(from, there);
-    char        text[160];
-    std::snprintf(text, sizeof(text), "Sight %.2f s: %.3f%s, %.1f m to %.1f/%.1f/%.1f", now, sight.left, sight.hidden ? " hidden" : sight.outline ? " outline" : "",
+    char        text[256];
+    int         used = std::snprintf(text, sizeof(text), "Sight %.2f s: %.3f%s, %.1f m to %.1f/%.1f/%.1f", now, sight.left, sight.hidden ? " hidden" : sight.outline ? " outline" : "",
         std::sqrt((there.x - from.x) * (there.x - from.x) + (there.y - from.y) * (there.y - from.y) + (there.z - from.z) * (there.z - from.z)), there.x, there.y, there.z);
+    static const struct { unsigned what; const char* name; } kinds[] = {
+        { Settings::Names, "names" }, { Settings::Nametags, "nametags" }, { Settings::LaserTarget, "laser" }, { Settings::HeatTarget, "heat" }, { Settings::Thermal, "thermal" },
+        { Settings::Spotted, "spotted" }, { Settings::Uav, "uav" }, { Settings::Scan, "scan" }, { Settings::Radar, "radar" } };
+    const char* before = "; blocks ";
+    for (const auto& kind : kinds)
+        if (blocks(from, there, kind.what) && used > 0 && used < static_cast<int>(sizeof(text)))
+        {
+            used += std::snprintf(text + used, sizeof(text) - used, "%s%s", before, kind.name);
+            before = ", ";
+        }
     modlog::note(text);
 }
 

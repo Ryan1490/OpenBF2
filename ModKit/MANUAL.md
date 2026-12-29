@@ -190,7 +190,7 @@ ObjectTemplate.smoke.blockLaserTarget 1
 |---|---|
 | `smoke.volume 400` | 400 cubic metres of smoke. In the open a dome of 6 m; a small room is full of it, and it leaves by the door |
 | `smoke.clear 3.5` | How far one sees into its heart, in metres: a twentieth is left at that distance. One makes out somebody at some 3 m |
-| `smoke.heat -0.1` | From -1, cold: along the floor and down the stairs, to 1, hot: under the ceiling |
+| `smoke.heat -0.6` | From -1, cold: it falls out of windows, runs along the ground and down the stairs, to 1, hot: under the ceiling and over the roof |
 | `smoke.color 0.8/0.8/0.8` | Its colour in full light |
 | `smoke.hides 10/40` | Percent that is left of what is behind it: under 10 hidden, under 40 an outline |
 | `smoke.blockNames 1`, `smoke.blockNametags 0` | It hides the names of enemies, those of one's own side |
