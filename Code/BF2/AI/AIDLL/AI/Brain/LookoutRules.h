@@ -18,6 +18,10 @@ struct LookoutFacts
 };
 
 const float kLookoutFrom = 2.4f;            // metres: less is a crate
+// How high above the ground the search asks the mesh for a floor, and how far above and below each it answers: they have to meet.
+const float kRises[] = {3.5f, 6.5f, 9.7f, 12.9f, 16.1f, 19.3f, 22.5f};
+const int kRiseCount = sizeof(kRises) / sizeof(kRises[0]);
+const float kRiseReach = 1.6f;
 
 // 0..1; 0: none.
 inline float lookoutWorth(const LookoutFacts& in)

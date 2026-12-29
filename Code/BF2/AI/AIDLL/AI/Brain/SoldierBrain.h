@@ -47,6 +47,7 @@ bool walksTo(Bot* bot, Vec3& to);
 void shelledAhead(Bot* bot);                // a barrage lies on his way: he waits for its end
 bool awaitsShells(Bot* bot);
 bool drives(Bot* bot, bool& sprint);        // true: full speed, and whether to run
+void turnsInto(Bot* bot, Vec3& direction);  // running: the way he goes, as his body comes round to it
 bool gaze(Bot* bot, Vec3& direction);       // where he looks while no plan of his aims; false = the original decides
 int gunToHold(Bot* bot);                    // the weapon to take in his hands, -1 = leave them alone
 bool plants(Bot* bot, Information* target); // whether he may run at this one with a charge
@@ -86,6 +87,7 @@ HeldStats& heldStats(int side);
 // What he is at, for the observer, also with the details; 0 or empty without the brain.
 const char* doing(Bot* bot);
 std::string doingWhat(Bot* bot);
+std::string looksSay(Bot* bot);             // for the statistics: where he looks as he goes
 std::string howBehind(Bot* bot);            // and how he uses what hides him
 bool knowsThreat(Bot* bot);
 bool knows(Bot* bot, unsigned int enemy);

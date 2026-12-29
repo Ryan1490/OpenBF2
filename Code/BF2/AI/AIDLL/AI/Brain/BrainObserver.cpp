@@ -14,6 +14,7 @@
 #include "BrainWorld.h"
 #include "CoverMap.h"
 #include "EarBrain.h"
+#include "SniperBrain.h"
 #include "HuntBrain.h"
 #include "Detour.h"
 #include "DriverBody.h"
@@ -81,6 +82,9 @@ struct Totals
     int fired[4] = {0, 0, 0, 0};            // looks at him with a shot since the last: gun, launcher, thrown, charge
     int launchers = 0, looks = 0;           // looks at one who carries a launcher; all looks
     int turns = 0;                          // how often he turned back
+    int crawls = 0;                         // how often he crawled, and how far
+    double crawled = 0.0;
+    int spins = 0, shakes = 0, falls = 0;   // turned right round himself; his gun to and fro; more than 4 m down
     std::map<std::string, double> seenDoing;
     // The pace: seconds by speed, walking sideways or backwards, metres won towards the squad's objective.
     double still = 0.0, slow = 0.0, jog = 0.0, sprint = 0.0, sideways = 0.0, gain = 0.0, gainTime = 0.0;
@@ -115,6 +119,13 @@ struct Steps
     Vec3 heldAt = {0.0f, 0.0f, 0.0f};
     double heldSince = 0.0, wantedAt = 0.0;
     std::string heldDoing, heldBy;
+    Swings swings;
+    double spoke = -1000.0;                 // when his gun last shook
+    bool crawls = false;
+    double onFoot = 0.0;                    // since when
+    bool falls = false;
+    Vec3 fellFrom = {0.0f, 0.0f, 0.0f};
+    std::string fellDoing;
 };
 std::map<unsigned int, Steps> steps;
 
@@ -223,6 +234,9 @@ void writePace(int side)
             held.instead[3], held.instead[4], held.instead[7], held.instead[8], held.instead[9], held.instead[10]);
     say(LogStats, "eyes %d: still %.0f s with somebody about, a wall before them %.1f%%; %.0f s with nobody about, a wall %.1f%%", side, s.rests[1],
         share(s.stares[1], s.rests[1]), s.rests[0], share(s.stares[0], s.rests[0]));
+    const WallStats& walls = wallStats(side);
+    say(LogStats, "body %d: %d turned right round, %d times a gun shook, %d falls; %d times at a wall, %.1f s until his back was to it, %.1f s there, %d times away for a moment; crawled %d times, %.0f m", side,
+        s.spins, s.shakes, s.falls, walls.times, walls.times ? walls.waited / walls.times : 0.0, walls.times ? walls.seconds / walls.times : 0.0, walls.again, s.crawls, s.crawled);
     say(LogStats, "staring %d: %s", side, shares(s.staring, s.stares[0] + s.stares[1], 14).c_str());
     say(LogStats, "behind %d: %s", side, shares(s.behind, s.rests[1], 12).c_str());
     say(LogStats, "inside %d: %.1f%% of the time in a house, %.0f%% of it still: %s", side, share(s.inside, s.seconds), share(s.insideStill, s.inside), shares(s.insideDoing, s.inside, 12).c_str());
@@ -417,12 +431,69 @@ void observeBlast(const Vec3& at, float radius)
     }
 }
 
+WallStats& wallStats(int side)
+{
+    static WallStats stats[3];
+    return stats[side == 1 || side == 2 ? side : 0];
+}
+
+// How he turns, each frame.
+void seeSwings(BotMain* bot, Steps& one, double time)
+{
+    Information* const own = selfOf(bot);
+    if (!isOnFoot(own) || !bot->getPlayer() || !bot->getPlayer()->getCameraTransformation())
+        return;
+    const Mat4& camera = *static_cast<const Mat4*>(bot->getPlayer()->getCameraTransformation());
+    const Swings::What what = one.swings.add(time, std::atan2(camera.m[10], camera.m[8]));
+    if (what == Swings::None)
+        return;
+    Totals& s = of(bot->getSide());
+    ++(what == Swings::Spun ? s.spins : s.shakes);
+    if (what == Swings::Shook && time - one.spoke < 5.0)
+        return;
+    one.spoke = time;
+    say(LogStats, "%s: team %d bot %u, %s%s%s", what == Swings::Spun ? "turned right round" : "his gun shakes", bot->getSide(), bot->getBotId(), doingWhat(bot).c_str(),
+        looksSay(bot).c_str(), aimSays(bot).c_str());
+}
+
+// Down from a wall or a roof: from where, and what he was about.
+void seeFall(BotMain* bot, Steps& one, double time)
+{
+    if (one.known < 2)
+        one.onFoot = time;
+    if (time - one.onFoot < 6.0)            // out of a helicopter, or into the game under a parachute
+    {
+        one.falls = false;
+        return;
+    }
+    const float down = one.at[1].y - one.at[0].y;       // between two looks; down some stairs he goes forward as fast as down
+    const bool falls = down > 0.85f && down > 1.2f * flat(one.at[0], one.at[1]);
+    if (falls && !one.falls)
+    {
+        one.fellFrom = one.at[1];
+        for (int i = 2; i < std::min(one.known, 5); ++i)
+            if (one.at[i].y > one.fellFrom.y)
+                one.fellFrom = one.at[i];
+        one.fellDoing = doingWhat(bot);
+    }
+    if (one.falls && !falls && one.fellFrom.y - one.at[0].y > 4.0f)
+    {
+        ++of(bot->getSide()).falls;
+        Information* const own = selfOf(bot);
+        say(LogStats, "fell: team %d bot %u, %.1f m down from %.0f/%.0f/%.0f to %.0f/%.0f/%.0f, health %.0f%%, %s", bot->getSide(), bot->getBotId(), one.fellFrom.y - one.at[0].y,
+            one.fellFrom.x, one.fellFrom.y, one.fellFrom.z, one.at[0].x, one.at[0].y, one.at[0].z, own->getPhysical() ? own->getPhysical()->getHealth() * 100.0f : 0.0f,
+            one.fellDoing.c_str());
+    }
+    one.falls = falls;
+}
+
 void observeWay(BotMain* bot)
 {
     if (!(tuning().Observer_active > 0.0f))
         return;
     const double time = now();
     Steps& one = steps[bot->getBotId()];
+    seeSwings(bot, one, time);
     if (time - one.time < 0.199 && time >= one.time)
         return;
     Information* const own = selfOf(bot);
@@ -440,6 +511,13 @@ void observeWay(BotMain* bot)
         one.at[i] = one.at[i - 1];
     one.at[0] = standsAt(own);
     one.known = std::min(one.known + 1, kSteps);
+    seeFall(bot, one, time);
+    const float went = one.known > 1 ? flat(one.at[0], one.at[1]) : 0.0f;
+    const bool crawls = own->getSoldierPose() == SPLying && went > 0.08f;
+    Totals& all = of(bot->getSide());
+    all.crawled += crawls ? went : 0.0f;
+    all.crawls += crawls && !one.crawls ? 1 : 0;
+    one.crawls = crawls;
     seeHeld(bot, one, time);
     const float x = one.at[0].x - one.at[3].x, z = one.at[0].z - one.at[3].z, metres = std::sqrt(x * x + z * z);
     if (one.known < 4)

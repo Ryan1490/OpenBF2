@@ -21,8 +21,10 @@ The type says who may be a sniper, the rifle in his hands whether he is: `weapon
 He does not go from bound to bound with his squad. He looks at one ground of his own choice: where his squad goes, or any flag within reach that is fought for (`groundWorth`: theirs before ours, and the more enemies are known
 about it the better), whichever he sees best from the nest he can get. A new order of his squad does not call him off (`nestEnds`).
 
-Nests.cpp looks for places 60 to 200 m from what the squad is after: windows, roofs and hills from which one sees the flag and the ways to it. Once for each objective, 45 places and two views a frame. Worth most: much of it in sight, high, a roof over his head or something low before him, few directions from which one sees him. He takes one on the side his squad comes from, not where one of his side lies or was killed lately, nor where an enemy is known. The cells are taken scattered over the whole area (`scattered`), so that a town full of walls does not use up the search on one edge of it. Where there is nothing to climb,
+Nests.cpp looks for places 60 to 200 m from what the squad is after: windows, roofs and hills from which one sees the flag and the ways to it. Once for each objective, 45 places and two views a frame. Worth most: much of it in sight, high (six metres, and more up to fifteen), a roof over his head or something low before him, few directions from which one sees him. He takes one on the side his squad comes from, not where one of his side lies or was killed lately, nor where an enemy is known. The cells are taken scattered over the whole area (`scattered`), so that a town full of walls does not use up the search on one edge of it. Where there is nothing to climb,
 a place on the ground 55 m off or more, behind something low, is better than none.
+
+A roof right above a flag is too near for that. Above one of ours it is worth having all the same, from five metres up (`towerWorth`): from there he sees who comes. Those come from the lookouts of the squads (`Lookouts.h`, up to 45 m from the flag).
 
 He gets there by stairs, ladders and slopes. A roof nothing leads to he takes with his grappling hook, when he has one (`weaponTemplate.weaponType Grapple`). A throw that misses is not made again from there, by anybody: he tries from another place. With a claymore (`MineAP`) he mines the head of the stairs a few steps from him.
 
@@ -42,7 +44,7 @@ A leader who is a player: "move there" makes him take the best place within 45 m
 bf2_edit, Great Wall and Karkand with 64, six matches of 300 s each: 52 nests of 153 before, 49 of 105 since, 0.38 and 0.41 killed a minute. AIX, Great Wall with 16, two matches each: 22 of 61 and 42 killed, 26 of 57 and 35 killed. Without
 the shots from cover he reached as many and killed half as many there.
 
-`BotBrain.log`: `takes a nest at ..., 60 m to go, 12 of them in their sight`.
+`BotBrain.log`: `takes a nest at ..., 60 m to go, 12 of them in their sight`, `takes a roof above a flag of ours at ...`.
 
 ## How he shoots
 
@@ -65,6 +67,9 @@ First those who shoot, another sniper, a machine gunner, who carries a launcher,
 Through the scope he makes out a man `Sniper.scopeSees` times as far off, within seven degrees to each side, and hardly anything beside that.
 
 Never through the fog: neither the scope nor field glasses reach beyond the distance at which the fog of the level hides a man from a player (114 m on Strike at Karkand), and nests and targets end there too.
+
+**No shaking.** His rifle turns by a part of what he asks for, which differs from rifle to rifle and with the scope up, and he has to find it out (`Turning`). He used to hold each frame against the one before; the rifle answers a frame or two later, so he took
+it for stiffer than it is and went to and fro across his man, up to 35 times in six seconds. Now he goes by the last ten frames together: once, at most.
 
 ## Settings
 

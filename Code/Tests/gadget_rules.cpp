@@ -8,6 +8,9 @@
 int main()
 {
     using namespace dice::hfe::ai;
+    // Smoke to get forward: they are held up by fire from some way off, with ground still to cross.
+    assert(gadget::smokesForward(true, 40.0f, 60.0f) && !gadget::smokesForward(false, 40.0f, 60.0f));
+    assert(!gadget::smokesForward(true, 10.0f, 60.0f) && !gadget::smokesForward(true, 40.0f, 15.0f) && !gadget::smokesForward(true, 40.0f, 140.0f));
     assert(weaponRoleFromName("Grenade") == WRGrenade && weaponRoleFromName("antitank") == WRAntiTank);
     assert(weaponRoleFromName("Gren") == WRUndeclared && weaponRoleFromName("Grenades") == WRUndeclared);
     assert(weaponRoleFromName("") == WRUndeclared && weaponRoleFromName("Mine") == WRUndeclared);

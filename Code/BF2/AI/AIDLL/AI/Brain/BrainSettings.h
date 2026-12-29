@@ -70,6 +70,7 @@ namespace brain {
     X(Hear, keeps, 5, 1, 30)                /* seconds he has it in mind */                                          \
     X(Object, within, 45, 0, 200)           /* metres from which he shoots at a thing the mod points out to him, 0: never */ \
     X(Hear, radar, 1, 0, 1)                 /* 0: what the radars of the mod tell them turns no head */              \
+    X(Eyes, seconds, 0.22f, 0, 1)           /* until he looks where he means to; half of it when startled; 0: at once */ \
     X(Eyes, aside, 40, 0, 90)               /* degrees off his way at most, walking */                               \
     X(Eyes, every, 3.5f, 0.5f, 60)          /* seconds between two looks aside */                                    \
     X(Board, furthest, 110, 0, 400)         /* metres to a vehicle worth the walk */                                 \

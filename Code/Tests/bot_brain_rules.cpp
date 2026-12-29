@@ -95,6 +95,129 @@ static void shells()
         CHECK(!entersBarrage(farOff, inside, middle, 75.0f));                                   // there is time until he gets there
         // The first one close by knocks him down; then he runs, and nothing makes him lie down again: that is what killed them.
         CHECK(barrageFlat(8.0f, true) > 0.0f && barrageFlat(8.0f, true) <= 0.5f && barrageFlat(30.0f, true) == 0.0f && barrageFlat(8.0f, false) == 0.0f);
+        // Its middle moves with each shell. Whoever runs goes on until he is well out, and whoever has got out is not in it again for a step.
+        CHECK(barrageReach(true, 1000.0, 75.0f) > 82.0f && barrageReach(false, 1000.0, 75.0f) == 75.0f && barrageReach(false, 2.0, 75.0f) < 65.0f && barrageReach(false, 30.0, 75.0f) == 75.0f);
+        // To turn round costs him more than a few steps, wherever he goes: 389 of 782 times he ran back within a second.
+        {
+            Spot ahead, behind;
+            ahead.hidesCrouched = behind.hidesCrouched = ahead.solid = behind.solid = true;
+            ahead.threat = behind.threat = 60.0f;
+            ahead.way = 14.0f;
+            behind.way = 4.0f;
+            behind.turn = 1.0f;
+            CHECK(spotScore(ahead, PurposeRefuge) > spotScore(behind, PurposeRefuge));
+            ahead.way = 32.0f;
+            CHECK(spotScore(ahead, PurposeRefuge) < spotScore(behind, PurposeRefuge));              // but not at any price
+            ahead.way = behind.way = 20.0f;
+            ahead.wanted = behind.wanted = ahead.advance = behind.advance = 30.0f;
+            CHECK(spotScore(ahead, PurposeBound) > 1.2f * spotScore(behind, PurposeBound));
+        }
+        // Somebody right behind him while he runs: he looks over one shoulder, not over both in turn.
+        float side = 0.0f, least = 10.0f, furthest = -10.0f;
+        for (int i = 0; i < 60; ++i)
+        {
+            const float looks = turnedTo(0.0f, i & 1 ? 3.1f : -3.1f, 1.0f, side);
+            least = std::min(least, looks);
+            furthest = std::max(furthest, looks);
+        }
+        CHECK(furthest - least < 0.01f && std::fabs(std::fabs(least) - 1.0f) < 0.01f);
+        side = 1.0f;
+        CHECK(turnedTo(0.0f, -0.5f, 1.0f, side) == -0.5f && side == -1.0f && turnedTo(0.0f, 2.0f, 1.0f, side) == 1.0f);
+        // His eyes follow a turn of his way within a quarter of a second, and make nothing of a way that flickers.
+        float eased = 0.0f, flicker = 0.0f, wild = 0.0f;
+        for (int i = 0; i < 8; ++i)
+            eased = eases(eased, 1.0f, 1.0f / 30.0f);
+        for (int i = 0; i < 60; ++i)
+        {
+            const float before = flicker;
+            flicker = eases(flicker, i & 1 ? 0.2f : -0.2f, 1.0f / 30.0f);
+            wild = std::max(wild, std::fabs(flicker - before));
+        }
+        CHECK(eased > 0.85f && wild < 0.11f && std::fabs(wrapped(eases(3.1f, -3.1f, 1.0f) + 3.1f)) < 0.01f);
+        // A glance to the side: no jerk, nothing past it and back, and soon there; also across the seam at 180 degrees.
+        for (int way = 0; way < 2; ++way)
+        {
+            Turn head;
+            const float from = way ? 3.0f : 0.0f, to = way ? wrapped(3.0f + 0.7f) : 0.7f;
+            head.follow(0.0, from, from, 0.2f, 4.5f);
+            float before = from, jerk = 0.0f, past = 0.0f, there = 0.0f;
+            for (int i = 1; i <= 30; ++i)
+            {
+                const float yaw = head.follow(i / 30.0, before, to, 0.2f, 4.5f);
+                jerk = std::max(jerk, std::fabs(wrapped(yaw - before)));
+                past = std::max(past, wrapped(yaw - to));
+                if (there == 0.0f && std::fabs(wrapped(yaw - to)) < 0.07f)
+                    there = i / 30.0f;
+                before = yaw;
+            }
+            CHECK(jerk < 0.15f && past < 0.01f && there > 0.2f && there < 0.6f);
+        }
+        // Something else has turned him meanwhile: on from where he looks.
+        Turn head;
+        head.follow(0.0, 0.0f, 0.0f, 0.2f, 4.5f);
+        CHECK(std::fabs(head.follow(1.0 / 30.0, 1.5f, 1.5f, 0.2f, 4.5f) - 1.5f) < 0.01f);
+        // At a cover: a glance when it is quiet; time to get behind it and look when they shoot at him; longer when he sees one.
+        CHECK(pauseAt(0.6f, 0.5f, false, false, false) < 1.3 && pauseAt(0.6f, 0.5f, false, false, true) > 2.2 && pauseAt(0.6f, 0.5f, false, false, true) < 3.2);
+        CHECK(pauseAt(0.6f, 0.5f, false, true, true) > pauseAt(0.6f, 0.5f, false, false, true) && pauseAt(0.6f, 0.9f, false, false, true) > pauseAt(0.6f, 0.1f, false, false, true));
+        // Stunned, he gropes about: to both sides of where he looked, never round and round. The body follows the look.
+        float faces = 1.0f, most = 0.0f;
+        Swings blind;
+        bool spun = false;
+        for (int i = 0; i < 600; ++i)
+        {
+            const float to = gropes(1.0f, 7, i / 60.0);
+            faces += std::max(-0.12f, std::min(to - faces, 0.12f));
+            most = std::max(most, std::fabs(faces - 1.0f));
+            spun = spun || blind.add(i / 60.0, faces) == Swings::Spun;
+        }
+        CHECK(most <= 0.71f && !spun);
+        // What the statistics call a turn round himself, and a gun that shakes.
+        Swings round, shaky, calm;
+        int spins = 0, shakes = 0, none = 0;
+        for (int i = 0; i < 120; ++i)
+        {
+            spins += round.add(i / 60.0, std::remainder(i * 0.08f, 2.0f * kPi)) == Swings::Spun;
+            shakes += shaky.add(i / 60.0, i & 2 ? 0.02f : 0.0f) == Swings::Shook;
+            none += calm.add(i / 60.0, 0.4f * std::sin(i / 60.0f * 2.0f)) != Swings::None;
+        }
+        CHECK(spins == 1 && shakes >= 1 && none == 0);
+        // Pinned where only lying hides him, he crawls the last metres to cover; he does not get up for a moment without fire.
+        PostureInput pinned;
+        pinned.moving = pinned.hiddenProne = true;
+        pinned.threat = 60.0f;
+        pinned.pressure = 0.6f;
+        pinned.toGo = 9.0f;
+        CHECK(posture(pinned, PostureRules()) == Prone);
+        pinned.toGo = 30.0f;
+        CHECK(posture(pinned, PostureRules()) == Standing);             // that far he runs
+        pinned.toGo = 9.0f;
+        pinned.pressure = 0.2f;
+        CHECK(posture(pinned, PostureRules()) == Standing);
+        pinned.lies = true;
+        CHECK(posture(pinned, PostureRules()) == Prone);
+        pinned.armour = true;
+        CHECK(posture(pinned, PostureRules()) == Standing);
+        pinned.armour = false;
+        pinned.hiddenCrouched = true;
+        CHECK(posture(pinned, PostureRules()) == Crouching);
+        // Along something low under heavy fire: on his belly for a few metres, bent when it is less.
+        pinned.lies = false;
+        pinned.toGo = 6.0f;
+        pinned.pressure = 0.8f;
+        CHECK(posture(pinned, PostureRules()) == Prone);
+        pinned.pressure = 0.5f;
+        CHECK(posture(pinned, PostureRules()) == Crouching);
+        pinned.pressure = 0.8f;
+        pinned.hiddenStanding = true;
+        CHECK(posture(pinned, PostureRules()) == Standing);             // a wall: he runs
+        // Down under heavy fire, up again once it has let up for good; and nobody goes down a few steps before the cover he runs to.
+        CHECK(ducksFrom(0.4f, false) > ducksFrom(0.4f, true) + 0.15f && ducksOnWay(-1.0f) && ducksOnWay(15.0f) && !ducksOnWay(5.0f));
+        // A tank on his way: he turns back for one that aims at him, or is upon him; one far off that looks elsewhere he keeps an eye on.
+        CHECK(mindsTank(true, 120.0f, true) && mindsTank(false, 30.0f, true) && !mindsTank(false, 90.0f, true) && mindsTank(false, 90.0f, false));
+        // Cover ahead that is not far he makes for, also under its gun; under fire only the last steps.
+        CHECK(runsOn(20.0f, 0.5f) && runsOn(30.0f, 0.0f) && !runsOn(30.0f, 0.5f) && !runsOn(45.0f, 0.0f));
+        // A new order while he is on his way: he goes on for a moment, unless he is shot at or has as good as arrived.
+        CHECK(goesOnFirst(1.0, 12.0f, 0.0f) && !goesOnFirst(4.0, 12.0f, 0.0f) && !goesOnFirst(1.0, 12.0f, 0.5f) && !goesOnFirst(1.0, 1.0f, 0.0f));
         // A roof near by before a long run in the open.
         CHECK(takesRoof(8.0f, 50.0f) && !takesRoof(12.0f, 14.0f));
     }

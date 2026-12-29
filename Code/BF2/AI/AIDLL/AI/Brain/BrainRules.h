@@ -167,6 +167,8 @@ inline bool entersBarrage(const Vec3& at, const Vec3& to, const Vec3& middle, fl
 }
 // Seconds flat for a shell that far away: the first one surprises him; under the others he runs.
 inline float barrageFlat(float away, bool first) { return first && away < 20.0f ? 0.5f : 0.0f; }
+// Metres from its middle within which he runs. `runs`: he does already; `sinceOut`: seconds since he got out of it.
+inline float barrageReach(bool runs, double sinceOut, float clear) { return runs ? clear + 10.0f : sinceOut < 20.0 ? clear - 14.0f : clear; }
 inline bool takesRoof(float metresToIt, float metresOut) { return metresToIt < 0.6f * metresOut; }
 
 // ---- postures
@@ -190,6 +192,7 @@ struct PostureRules
 struct PostureInput
 {
     bool moving = false;
+    bool lies = false;                      // he does already
     float threat = -1.0f;                   // metres to the nearest one, < 0 = none known
     bool hiddenCrouched = false;            // from every known threat
     bool hiddenProne = false;
@@ -201,9 +204,26 @@ struct PostureInput
     float still = 0.0f;                     // seconds without moving
 };
 
+// Lying hides him and kneeling does not, and they shoot at him: flat on the ground, if it is not far. Then he keeps to it until it is quiet.
+inline bool crawlsOn(const PostureInput& in)
+{
+    if (!in.hiddenProne || in.hiddenStanding || in.armour)
+        return false;
+    if (in.hiddenCrouched)                  // something low, and it rains bullets: nothing of him over it
+        return in.toGo < (in.lies ? 11.0f : 8.0f) && in.pressure > (in.lies ? 0.35f : 0.65f);
+    return in.toGo < (in.lies ? 18.0f : 13.0f) && in.pressure > (in.lies ? 0.12f : 0.45f);
+}
+
+// How hard they have to shoot at him before he stays down where he is: harder than what keeps him there.
+inline float ducksFrom(float nerve, bool ducks) { return nerve + (ducks ? 0.08f : 0.3f); }
+// `left`: metres to the place he is on his way to, < 0: none. The last few he runs.
+inline bool ducksOnWay(float left) { return left < 0.0f || left > 8.0f; }
+
 inline Posture posture(const PostureInput& in, const PostureRules& rules)
 {
     const bool threatened = in.threat >= 0.0f && in.threat < rules.dangerRange;
+    if (in.moving && threatened && crawlsOn(in))
+        return Prone;
     if (in.moving)                          // speed is what protects him
         return threatened && in.hiddenCrouched && !in.hiddenStanding && in.toGo < rules.sneakMetres ? Crouching : Standing;
     if (!threatened)
@@ -416,6 +436,47 @@ inline float turnedTo(float way, float wanted, float most)
     return way + (off < -most ? -most : off > most ? most : off);
 }
 
+// The same for somebody he keeps an eye on as he goes. Right behind him one shoulder is as good as the other: he keeps to the one he looks
+// over already (`side` -1 or 1, 0: none). Without that he looked over both in turn, at every step.
+inline float turnedTo(float way, float wanted, float most, float& side)
+{
+    const float off = wrapped(wanted - way);
+    if (std::fabs(off) < 2.4f || side == 0.0f)
+        side = off < 0.0f ? -1.0f : 1.0f;
+    return std::fabs(off) < most ? way + off : way + side * most;
+}
+
+// `to` as his eyes follow it: most of a turn in a sixth of a second.
+inline float eases(float from, float to, float seconds) { return from + wrapped(to - from) * (1.0f - std::exp(-9.0f * seconds)); }
+
+// A head turns like a head: it gathers speed and slows down before it is there. Without that a glance over the shoulder took one frame,
+// went past it, and came back in three.
+struct Turn
+{
+    double last = -1000.0;
+    float angle = 0.0f, rate = 0.0f;
+
+    // Once a frame: `now` is where he looks, `to` where he means to; about `seconds` until he does, `most` radians a second at most.
+    float follow(double time, float now, float to, float seconds, float most)
+    {
+        const float step = static_cast<float>(time - last);
+        const bool goesOn = step >= 0.0f && step < 0.3f && std::fabs(wrapped(now - angle)) < 0.6f;
+        last = time;
+        if (!goesOn)
+        {
+            angle = now;
+            rate = 0.0f;
+            return angle;
+        }
+        const float eager = 2.0f / seconds, x = eager * step, fades = 1.0f / (1.0f + x + 0.48f * x * x + 0.235f * x * x * x);
+        const float all = wrapped(angle - to), reach = most * seconds, off = all < -reach ? -reach : all > reach ? reach : all;
+        const float push = (rate + eager * off) * step;
+        rate = (rate - eager * push) * fades;
+        angle = wrapped(angle - off + (off + push) * fades);
+        return angle;
+    }
+};
+
 // A number in 0..1 that stays the same for the same arguments: chances one can replay.
 inline float chance(unsigned int a, unsigned int b, unsigned int c)
 {
@@ -442,6 +503,55 @@ inline float sweep(unsigned int who, double time, float every, float wide)
 {
     return wide * (2.0f * chance(who, static_cast<unsigned int>(time / every + chance(who, 3, 5)), 23) - 1.0f);
 }
+
+// Stunned or blinded, his head goes to both sides of where he looked when it came. Not of where he looks by now: each step would add
+// to the last one, and he would turn round and round.
+inline float gropes(float faced, unsigned int who, double time) { return faced + sweep(who, time, 0.7f, 0.7f); }
+
+// For the statistics, once a frame: whether he has turned right round himself, and whether his gun shakes (six times to and fro in a second).
+struct Swings
+{
+    enum What { None, Spun, Shook };
+    double last = -1000.0, since = 0.0, turnedAt[6] = {-1000.0, -1000.0, -1000.0, -1000.0, -1000.0, -1000.0};
+    float yaw = 0.0f, sum = 0.0f, step = 0.0f;
+    int next = 0;
+
+    What add(double time, float to)
+    {
+        const float turn = std::remainder(to - yaw, 2.0f * kPi);
+        const bool goesOn = time >= last && time - last < 0.3;
+        last = time;
+        yaw = to;
+        if (!goesOn || turn * sum < 0.0f || time - since > 3.0)
+        {
+            sum = 0.0f;
+            since = time;
+        }
+        if (!goesOn)
+            return None;
+        sum += turn;
+        if (std::fabs(sum) > 1.9f * kPi)
+        {
+            sum = 0.0f;
+            since = time;
+            return Spun;
+        }
+        if (std::fabs(turn) < 0.006f)
+            return None;
+        const bool back = turn * step < 0.0f;
+        step = turn;
+        if (!back)
+            return None;
+        const double first = turnedAt[next];
+        turnedAt[next] = time;
+        next = (next + 1) % 6;
+        if (time - first > 1.0)
+            return None;
+        for (int i = 0; i < 6; ++i)
+            turnedAt[i] = -1000.0;
+        return Shook;
+    }
+};
 
 // ---- tactical points
 
@@ -480,6 +590,14 @@ inline float coverFrom(const float* hides, int count)
 }
 
 // How good a place is for a purpose, 0..1; 0 = useless.
+// Whether a tank that has a clear line to him makes him run for cover. `aims`: its gun is on him; `onWay`: he is running somewhere.
+inline bool mindsTank(bool aims, float away, bool onWay) { return aims || away < 45.0f || !onWay; }
+// Whether he goes on to the cover he is on his way to, `left` metres off, instead of turning back to a nearer one.
+inline bool runsOn(float left, float pressure) { return left < (pressure < 0.2f ? 34.0f : 22.0f); }
+
+// With a new order on his way: whether he goes on to his place for a moment. `since`: seconds since he set out for it, `left`: metres to it.
+inline bool goesOnFirst(double since, float left, float pressure) { return since < 2.5 && left > 3.0f && pressure < 0.3f; }
+
 inline float spotScore(const Spot& spot, Purpose purpose)
 {
     if (spot.mate < 2.0f || spot.threat < 6.0f)
@@ -487,7 +605,7 @@ inline float spotScore(const Spot& spot, Purpose purpose)
     const float cover = spot.cover >= 0.0f ? spot.cover : spot.hidesCrouched ? 1.0f : spot.hidesProne ? 0.5f : 0.0f;
     const float hides = 0.12f + 0.88f * clamp01(cover);
     const float spacing = 0.6f + 0.4f * curve(spot.mate, 2.0f, 6.0f);
-    const float way = spot.way + 9.0f * clamp01(spot.turn);     // to stop, turn round and run again costs him that
+    const float way = spot.way + 16.0f * clamp01(spot.turn);    // to stop, turn round and run again costs him that
     // What counts is the metres in sight: ten are a dash, thirty are a death.
     const float open = spot.way * clamp01(spot.exposedWay);
     const float covered = (1.0f - 0.5f * clamp01(spot.exposedWay)) * (0.1f + 0.9f * curve(open, 26.0f, 9.0f));
@@ -508,7 +626,7 @@ inline float spotScore(const Spot& spot, Purpose purpose)
         const float gain = spot.advance <= wanted ? 0.4f + 0.6f * curve(spot.advance, 0.0f, wanted)
                                                   : 1.0f - 0.5f * curve(spot.advance, wanted, wanted * 2.0f);
         const float detour = curve(way, wanted * 3.0f + 10.0f, wanted);
-        const float s[] = {hides, gain, 0.3f + 0.7f * detour, spacing, covered, solid, spot.view ? 1.0f : 0.8f};
+        const float s[] = {hides, gain, 0.3f + 0.7f * detour, spacing, covered, solid, spot.view ? 1.0f : 0.8f, 1.0f - 0.35f * clamp01(spot.turn)};
         return together(s);
     }
     if (purpose == PurposeFlank)
@@ -545,6 +663,17 @@ struct BoundRules
     float shortest = 2.0f;                  // seconds
     float longest = 14.0f;
 };
+
+// Seconds at a cover before he goes on. `few`: they are two at most; `sees`: an enemy; `danger`: they shoot at him, or are not far.
+inline double pauseAt(float pause, float patience, bool few, bool sees, bool danger)
+{
+    double wait = pause * (1.0f + 2.0f * patience) * (few ? 1.4f : 1.0f);
+    if (sees)
+        wait += 1.5;                        // he shoots first
+    if (danger)
+        wait += 0.8f + 1.2f * patience;     // behind it, and a look, before he runs again: out at once he was half a bound from the next
+    return wait;
+}
 
 // Even members in element 0, odd ones in element 1; a lone soldier is always in the one that moves.
 inline int elementOf(int rank, int count) { return count < 2 ? 0 : rank & 1; }
