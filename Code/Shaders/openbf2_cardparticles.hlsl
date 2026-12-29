@@ -2,6 +2,10 @@
 //
 // One run is for the particles of one effect. They lie in a ring: first those that fly already, the oldest in front, and behind them those that are
 // born. The engine makes some of these the way it makes all particles; the others come of them, a little different. openbf2_cardparticles.fx draws them.
+//
+// What bounces does so where the depth of the picture says that something is, and, seen or not, off the walls, floors and roofs of the level: docs/lamps.md has the tree of its faces.
+
+#include "openbf2_lamptrace.hlsl"
 
 #define MADE 1000
 
@@ -21,6 +25,8 @@ cbuffer Run : register(b0)
 	float4 Apart;               // how the ones that are added differ: aside, of the speed; faster or slower; metres; life
 	uint4 Place;                // of the first in the buffer, how many there is room for less one, the oldest of them, how many there are
 	uint4 Born;                 // how many of these are new, how many the engine made, another number each time; 1: it keeps its own, and only others come
+	uint4 Level;                // how many nodes the tree of the level has; 0: there is none
+	float4 Off;                 // from the source to where nothing is about it, on the side that they fly to
 	float4 Made[4 * MADE];      // the ones that the engine made, as below
 };
 
@@ -132,6 +138,27 @@ void Strike(inout Particle p, float3 surface, float3 faces)
 	}
 }
 
+// The first face of a building on the way `move`.
+bool Stops(float3 from, float3 move, out float3 surface, out float3 faces)
+{
+	surface = from;
+	faces = float3(0.0, 1.0, 0.0);
+	float far = length(move);
+	if (Level.x == 0 || far < 0.0002)
+		return false;
+	uint face;
+	float3 way = move / far;
+	OverGround = true;
+	float away = Meets(from, way, 0.0, far + 0.01, 0, Level.x, false, face);
+	if (face == 0xffffffff)
+		return false;
+	surface = from + way * max(away - 0.01, 0.0);
+	faces = normalize(cross(Faces[face].a, Faces[face].b));
+	if (dot(faces, way) > 0.0)
+		faces = -faces;
+	return true;
+}
+
 void Fly(inout Particle p, float step)
 {
 	float t = saturate(p.place.w / p.speed.w), scale = max(floor(p.rest.w), 1.0) / 64.0;       // fx.scale: as the engine has it for the others
@@ -146,9 +173,15 @@ void Fly(inout Particle p, float step)
 		more += Pull.z * step * 0.7 * float3(sin(1.9 * at.y + 1.1 * Round.z) + cos(2.3 * at.z - 0.7 * Round.z),
 			sin(2.1 * at.z + 0.9 * Round.z) + cos(1.7 * at.x - 1.3 * Round.z), sin(2.2 * at.x + 0.8 * Round.z) + cos(1.8 * at.y - Round.z));
 	}
+	float3 from = p.place.xyz, surface, faces;
 	p.place.xyz += (p.speed.xyz + more * 0.5) * step;
 	p.speed.xyz += more;
 	p.turn.x += p.turn.y * step;
+	[branch] if (Round.w > 0.5 && Stops(from, p.place.xyz - from, surface, faces))
+	{
+		Strike(p, surface, faces);
+		return;
+	}
 	if (Round.x != 0.0)
 	{
 		float2 from = p.place.xz - Source.xz;
@@ -165,7 +198,6 @@ void Fly(inout Particle p, float step)
 	if (Round.w < 0.5)
 		return;
 	float behind;
-	float3 surface, faces;
 	bool seen = Look(p.place.xyz, behind, surface, faces);
 	float thick = 0.3 + 2.0 * length(p.speed.xyz) * step;
 	if (seen && behind > -0.01 && behind < thick)
@@ -183,7 +215,16 @@ void main(uint3 id : SV_DispatchThreadID)
 	uint slot = Place.x + ((Place.z + number) & Place.y), first = Place.w - Born.x;
 	Particle p;
 	if (number >= first)
+	{
 		p = Bear(number - first);
+		// A shell bursts on a wall or a floor, and they are thrown about it: none begins on the other side.
+		float3 above = Source.xyz + Off.xyz, surface, faces;
+		if (Round.w > 0.5 && Stops(above, p.place.xyz - above, surface, faces))
+		{
+			p.place.xyz = surface + faces * 0.02;
+			p.speed.xyz -= faces * min(1.6 * dot(p.speed.xyz, faces), 0.0);
+		}
+	}
 	else
 	{
 		p = All[slot];

@@ -22,11 +22,28 @@ struct TreeFace
 RWStructuredBuffer<TreeNode> Nodes : register(u1);
 RWStructuredBuffer<TreeFace> Faces : register(u2);
 
-// The first face that the line meets, metres, or `most`. `any`: one is enough, whichever.
-float Meets(float3 from, float3 way, float least, float most, uint nodes, bool any, out uint face)
+static bool OverGround = false;      // true: the ground and the water are not there. They have fewer corners in the tree than in the picture
+
+// A way out of its place in a square, that of an octahedron laid flat: bf2_lampFold of openbf2_lamps.hlsl is the way there.
+float3 Unfolded(float2 at)
+{
+	// beyond an edge the square goes on with itself, turned round
+	if (at.x < 0.0 || at.x > 1.0)
+		at = float2(at.x < 0.0 ? -at.x : 2.0 - at.x, 1.0 - at.y);
+	if (at.y < 0.0 || at.y > 1.0)
+		at = float2(1.0 - at.x, at.y < 0.0 ? -at.y : 2.0 - at.y);
+	float2 flat = at * 2.0 - 1.0;
+	float3 way = float3(flat.x, 1.0 - abs(flat.x) - abs(flat.y), flat.y);
+	if (way.y < 0.0)
+		way.xz = (1.0 - abs(way.zx)) * (way.xz >= 0.0 ? 1.0 : -1.0);
+	return normalize(way);
+}
+
+// The first face that the line meets, metres, or `most`. The tree is the nodes from `begins` until `nodes`. `any`: one is enough, whichever.
+float Meets(float3 from, float3 way, float least, float most, uint begins, uint nodes, bool any, out uint face)
 {
 	float3 over = 1.0 / (abs(way) > 1e-7 ? way : (way < 0.0 ? -1e-7 : 1e-7));
-	uint at = 0, steps = 0;
+	uint at = begins, steps = 0;
 	face = 0xffffffff;
 	[loop] while (at < nodes && ++steps < 6000)         // and never back: a line without an end loses the card
 	{
@@ -48,6 +65,8 @@ float Meets(float3 from, float3 way, float least, float most, uint nodes, bool a
 		[loop] for (uint i = node.faces >> 4; i < end; ++i)
 		{
 			TreeFace f = Faces[i];
+			if (OverGround && (f.colour >> 24) != 0)
+				continue;
 			float3 p = cross(way, f.b);
 			float det = dot(f.a, p);
 			float3 t = from - f.corner;

@@ -21,7 +21,7 @@ struct TreeNode
 struct TreeFace
 {
     float    corner[3];
-    unsigned colour;            // red, green and blue, eight bits each: what it throws back
+    unsigned colour;            // red, green and blue, eight bits each: what it throws back; above them 1 for the ground and for water
     float    a[3], b0;          // its sides from there, and the way that it looks
     float    b[3], b1;
 };

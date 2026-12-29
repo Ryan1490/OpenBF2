@@ -39,6 +39,7 @@ namespace {
 const float    kMetres = 220.0f, kMoves = 60.0f;            // how far about the camera it goes, and how far the camera goes until it is made anew
 const unsigned kMostFaces = 1u << 20;                       // 48 MB of the graphics card, and 32 for the nodes; a dense town has a quarter of it
 const unsigned kPart = 1u << 20;                            // bytes to the card with each picture
+const unsigned kNoWall = 1u << 24;                          // of TreeFace::colour: ground or water
 
 struct Kept                                                 // on the card
 {
@@ -101,7 +102,7 @@ void build(const float* corners, const unsigned char* kinds, int count, std::vec
     std::vector<unsigned> each(static_cast<std::size_t>(count));
     std::size_t at = 0;
     for (int i = 0; i < count; ++i)
-        each[i] = kinds[i] == LevelFacesAsk::Ground ? (at < ground.size() ? ground[at++] : 0x406070u) : colours[kinds[i] & 63];
+        each[i] = kinds[i] == LevelFacesAsk::Ground ? (at < ground.size() ? ground[at++] : 0x406070u) | kNoWall : colours[kinds[i] & 63] | (kinds[i] == LevelFacesAsk::Water ? kNoWall : 0u);
     buildFaceTree(corners, each.empty() ? 0 : &each[0], count, s.tree);
     s.buildMs = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - begins).count();
 }
@@ -200,7 +201,7 @@ bool covers(const Vec3& place)
     return s.number && std::fabs(place.x - a[0]) < a[3] && std::fabs(place.y - a[1]) < a[3] && std::fabs(place.z - a[2]) < a[3];
 }
 
-bool lookAround(const Vec3& place, float reach, float clear, IDirect3DVertexBuffer9* walls, unsigned slot)
+bool lookAround(const Vec3& place, float reach, float clear, bool low, IDirect3DVertexBuffer9* walls, unsigned slot)
 {
     if (s.failed || !s.number)
         return false;
@@ -218,7 +219,7 @@ bool lookAround(const Vec3& place, float reach, float clear, IDirect3DVertexBuff
         }
     }
     const Kept& kept = s.kept[s.now];
-    struct { float place[4]; float reach, clear; unsigned slot, nodes; } run = { { place.x, place.y, place.z, 0.0f }, reach, clear, slot, kept.nodeCount };
+    struct { float place[4]; float reach, clear; unsigned slot, nodes, low, none[3]; } run = { { place.x, place.y, place.z, 0.0f }, reach, clear, slot, kept.nodeCount, low ? 1u : 0u, { 0u, 0u, 0u } };
     IDirect3DVertexBuffer9* const buffers[3] = { walls, kept.nodes, kept.faces };
     IDirect3DBaseTexture9* const  none[4] = { 0, 0, 0, 0 };
     return bf2gfx11::runProgram(device(), *s.walls, buffers, 3u, none, &run, sizeof(run), 8, 16);
