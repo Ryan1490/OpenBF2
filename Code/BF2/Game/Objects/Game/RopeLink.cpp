@@ -11,6 +11,7 @@
 #include "../../../Core/Ids.h"
 #include "../../../Physics/MomentArithmetic.h"
 
+#include <algorithm>
 #include <cmath>
 
 namespace dice {
@@ -56,10 +57,8 @@ Vec3 RopeLink::getMidpoint()
 // . Hook links place their model 60 percent along the segment and retain its forward
 // direction; ordinary links use the midpoint and reverse it. Both construct the same orthonormal
 // frame, exchange its first/third rows with the shipped sign flip, and raise the model by 0.05.
-void RopeLink::setTransformation()
+void RopeLink::setTransformation(const Vec3& start, const Vec3& end)
 {
-    const Vec3 start = m_startParticle->m_position;
-    const Vec3 end = m_endParticle->m_position;
     const Vec3 rawDirection = {
         end.x - start.x,
         end.y - start.y,
@@ -136,9 +135,22 @@ void RopeLink::setTransformation()
     transformation.m[4] = up.x;
     transformation.m[5] = up.y;
     transformation.m[6] = up.z;
+#if DEDICATED
     reinterpret_cast<Vec3*>(&transformation.m[0])->makeOrthonormalBasis(
         *reinterpret_cast<Vec3*>(&transformation.m[4]),
         *reinterpret_cast<Vec3*>(&transformation.m[8]));
+#else
+    // [CHOSEN, not recovered] docs/retail-fixes.md, "The links of a rope lie along it": retail (0x0059EF8E of bf2_w32ded.exe) keeps the axis that points upwards and bends the one along the link.
+    const Vec3 across = { up.y * direction.z - up.z * direction.y, up.z * direction.x - up.x * direction.z, up.x * direction.y - up.y * direction.x };
+    const float wide = std::sqrt(across.x * across.x + across.y * across.y + across.z * across.z);
+    const Vec3 right = { wide > 0.0f ? across.x / wide : 0.0f, wide > 0.0f ? across.y / wide : 0.0f, wide > 0.0f ? across.z / wide : 0.0f };
+    transformation.m[0] = right.x;
+    transformation.m[1] = right.y;
+    transformation.m[2] = right.z;
+    transformation.m[4] = direction.y * right.z - direction.z * right.y;
+    transformation.m[5] = direction.z * right.x - direction.x * right.z;
+    transformation.m[6] = direction.x * right.y - direction.y * right.x;
+#endif
 
     const Vec3 firstRow = {
         transformation.m[0], transformation.m[1], transformation.m[2]
@@ -154,9 +166,16 @@ void RopeLink::setTransformation()
     transformation.m[10] = firstRow.z;
 
     const float scale = getTemplate()->getClassID() == CID_HookLinkTemplate ? 2.5f : 1.0f;
-    transformation.m[0] *= scale;
-    transformation.m[1] *= scale;
-    transformation.m[2] *= scale;
+#if DEDICATED
+    const float along = scale;
+#else
+    // As long as the piece of the rope that it stands for: one that is pulled has no gaps.
+    const float length = std::sqrt(rawDirection.x * rawDirection.x + rawDirection.y * rawDirection.y + rawDirection.z * rawDirection.z);
+    const float along = scale != 1.0f || !m_rope || m_rope->_float174 <= 0.0f ? scale : std::min(3.0f, std::max(0.1f, length / m_rope->_float174));
+#endif
+    transformation.m[0] *= along;
+    transformation.m[1] *= along;
+    transformation.m[2] *= along;
     transformation.m[4] *= scale;
     transformation.m[5] *= scale;
     transformation.m[6] *= scale;

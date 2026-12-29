@@ -4,6 +4,7 @@
 #define MENU_MODERN_COMMAND_H
 
 #include "ModernMenuCard.h"
+#include "ModernMenuDials.h"
 #include "ModernMenuMapMenu.h"
 #include "ModernMenuRecord.h"
 #include "ModernMenuSpawn.h"
@@ -36,9 +37,6 @@ struct ShownWish                            // of a squad, or advice of the AI
     bool        advice = false, placed = false;
 };
 
-struct ShownNotch { Rml::String name; bool on = false, quiet = false, off = false; };           // quiet: it is not offered (command.quiet of contents.con); off: not now
-struct ShownDial { Rml::String name; std::vector<ShownNotch> notches; bool goes = false, own = false, quiet = false; Rml::String value, told; };                // what he sets before he uses it
-
 struct ShownRide { Rml::String icon = "none", name, told, left; bool on = false, off = false; };           // a vehicle that can fall; left: how many there still are
 
 struct ShownTool                            // what he can use, or an order
@@ -64,7 +62,7 @@ public:
     typedef std::function<Rml::Element*(const char* id)>  Find;     // on the page that is there
 
     CommandPage(Game& game, Card& card, RecordBlock& record, MapMenu& menu, Text text, std::function<Rml::Vector2i()> size, Find find)
-        : m_game(game), m_card(card), m_record(record), m_menu(menu), m_text(std::move(text)), m_size(std::move(size)), m_find(std::move(find)) {}
+        : m_game(game), m_card(card), m_record(record), m_menu(menu), m_text(std::move(text)), m_size(std::move(size)), m_find(std::move(find)), m_dials(m_text) {}
 
     void bind(Rml::DataModelConstructor& model);
     void use(Rml::DataModelHandle model) { m_model = model; }
@@ -100,7 +98,7 @@ private:
     void rideAt(int at);
     const CommandRide* rideOf(const CommandAsset& asset) const;             // the one that would fall now; null: there is nothing to choose
     std::string toldOf(const CommandRide& ride) const;
-    std::vector<int> notchesOf(const CommandAsset& asset) const;
+    std::vector<int> notchesOf(const CommandAsset& asset) const { return m_dials.of(asset); }
     void turnDial(int number, int dial, int by);            // CommandAsset::number: one of its numbers goes up or down
     bool wheel(float by, bool ctrl);        // over the map: its radius
     void dialTo(int dial, int notch);
@@ -117,13 +115,15 @@ private:
     bool pressed(double x, double z, bool right);           // on the map. True: it was an order
     // ---- the right button: what can be done at that place, beside the pointer
     void openMenu(double x, double z);
+    void spotHere();
+    int  m_told = -1;                       // the soldier whom he has pressed in the list, and until when the map shows which one he is
+    double m_toldUntil = 0.0;
     void fillMenu();
     void menuPressed(MapMenu::Press what, int id);
     double m_menuAt[2] = { 0.0, 0.0 }, m_livedAt = -10.0;      // m_livedAt: when the man whose camera it is was last there
     std::string m_lived;                        // and what stood over his picture
     bool goesAlong(int squad);
-    bool coneOf(const CommandAsset& asset) const { return searchOf(asset) == "cone"; }
-    std::string searchOf(const CommandAsset& asset) const;      // the notch of its dial "mode"
+    bool coneOf(const CommandAsset& asset) const { return m_dials.cone(asset, m_dials.of(asset)); }
     // ---- the way of what he is about to send up: docs/command-assets.md, "Along a way"
     int  endNow() const;                    // route::End, of what he has in his hand; Still: it flies to one place
     void wayTool();                         // the left button draws, or it does not any more
@@ -218,7 +218,7 @@ private:
     std::string             m_ride;             // the vehicle that he has chosen; empty: the first one that is ready
     int                     m_sets = -1;        // whose settings are unfolded: CommandAsset::number; -1: nobody's
     bool                    m_narrowTools = false;                  // more of them than there is room for
-    std::map<int, std::vector<int>> m_notches;  // CommandAsset::number: as he has left them
+    AssetDials              m_dials;            // as he has left them
     std::vector<ShownSite>  m_sites;
     std::vector<ShownEntry> m_log;
 };

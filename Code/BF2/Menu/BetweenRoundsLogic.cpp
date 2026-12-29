@@ -197,7 +197,9 @@ ui::ISwiffRender* BetweenRoundsLogic::getSwiffRender() const { return m_render; 
 // BF2.exe 0x004A44E0.
 void BetweenRoundsLogic::update(double wallDelta)
 {
-    if (modern::loadsLevel())                                                 // [CHOSEN, not recovered] docs/modern-menu.md
+    // [CHOSEN, not recovered] docs/modern-menu.md: below a page of ours the movie neither shows nor runs. At the end of a round it read the four pictures of
+    // the level for itself, on this thread: with four of 1600 by 900 the game stood still for two seconds.
+    if (modern::replacesMenu())
         m_host->update();                                                     // the player's update does this
     else
         m_player->update(static_cast<float>(wallDelta));                      // +0x18

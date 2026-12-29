@@ -567,6 +567,8 @@ void  ObjectManager::setActiveObject(IObject* o)  { m_activeObject = o; }
 // the offsets behind these six are not in ascending name order - see the header. minCullDistance
 // is +0x118 and defaults to 100.0f; distanceCullConst is +0x110 and defaults to 4.0f.
 void  ObjectManager::setMinCullDistance(float v)      { m_minCullDistance = v; }
+static float s_roundsFrom = 0.0f;                                       // [CHOSEN, not recovered] docs/commander.md
+void  ObjectManager::setRoundsFrom(float metres)      { s_roundsFrom = metres > 0.0f ? metres : 0.0f; }
 float ObjectManager::getMinCullDistance()             { return m_minCullDistance; }
 void  ObjectManager::setDistanceCullConst(float v)    { m_distanceCullConst = v; }
 float ObjectManager::getDistanceCullConst()           { return m_distanceCullConst; }
@@ -1085,6 +1087,16 @@ void ObjectManager::cullAndAddObjectHierarchy(IObject* object, std::vector<IObje
         localConsts    = consts;
         localSubConsts = subConsts;
         setObjectCullConsts(object, localConsts, localSubConsts);
+        selectedConsts    = &localConsts;
+        selectedSubConsts = &localSubConsts;
+    }
+    else if (s_roundsFrom > 0.0f && objectTemplate->getClassID() == CID_GenericProjectileTemplate)      // [CHOSEN, not recovered] docs/commander.md
+    {
+        localConsts    = consts;
+        localSubConsts = subConsts;
+        const float squared = s_roundsFrom * s_roundsFrom;
+        localConsts.minCullDistance    = localConsts.minCullDistance > squared ? localConsts.minCullDistance : squared;
+        localSubConsts.minCullDistance = localConsts.minCullDistance;
         selectedConsts    = &localConsts;
         selectedSubConsts = &localSubConsts;
     }

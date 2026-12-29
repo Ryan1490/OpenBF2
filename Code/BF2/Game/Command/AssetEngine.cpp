@@ -492,6 +492,16 @@ float lasting(int team, int asset, const char* what, float original)
     return isTeam(team) && asset >= 0 && asset < static_cast<int>(s_book.all().size()) ? valueOf(s_book.all()[asset], s_chosen[team - 1], what, original) : original;
 }
 
+int severalAtMost(int asset)
+{
+    int most = 1;
+    if (asset >= 0 && asset < static_cast<int>(s_book.all().size()))
+        for (const Dial& dial : s_book.all()[asset].dials)
+            for (std::size_t i = 0; dial.name == "count" && i < dial.notches.size(); ++i)
+                most = (std::max)(most, std::atoi(dial.notches[i].name.c_str()));
+    return (std::min)(4, most);
+}
+
 int several(int team, int asset) { return (std::max)(1, (std::min)(4, static_cast<int>(lasting(team, asset, "count", 1.0f) + 0.5f))); }
 
 float used(int team, int asset, float original, float running)

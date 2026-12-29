@@ -158,6 +158,8 @@
 .spawnPlaceList { flex: 1 1 0; display: flex; flex-wrap: wrap; gap: 6dp; }
 .spawnPlaceIcon { flex: 0 0 auto; width: 18dp; height: 18dp; margin-right: 7dp; }
 .spawnPlace { display: flex; align-items: center; padding: 5dp 11dp 6dp 11dp; font-size: 15dp; line-height: 19dp; border-radius: 9dp; color: $text; background-color: $panel/d8; border: 1dp $tint/22; cursor: pointer; white-space: nowrap; transition: background-color 0.12s; }
+.spawnPlaceMore { margin-left: 8dp; font-size: 13dp; line-height: 19dp; color: $soft; white-space: nowrap; }
+.spawnPlace.chosen .spawnPlaceMore { color: $text; }
 .spawnPlace:hover { border-color: $accent; }
 .spawnPlace.chosen { color: $strong; font-weight: bold; border-color: $accent; background-color: $accent/50; }
 .spawnPlace.off { opacity: 0.45; cursor: arrow; }
@@ -214,7 +216,7 @@
 	#spawnSay { width: 450dp; }
 	#spawnItems { bottom: 320dp; }
 	#spawnItems.open { bottom: 338dp; }
-	.spawnItemsBody { max-height: 266dp; }
+	.spawnItemsBody { max-height: 230dp; }
 }
 
 /* 16:10 with a thing in nearly every place: what the place is for takes two lines */
@@ -331,6 +333,16 @@
 .tiny .jamSign, .none .jamTold { display: none; }
 .fire .airBody, .cardAim .airBody { border: 2dp #ff9d45; background-color: #ff8a2a30; }
 .fire .airBody { animation: 0.45s sine-in-out infinite alternate airBreathes; }
+/* one of the enemy has just been told of, a shell has come down: each once. Two names for one animation, for the mark of the page may have shown another one before */
+.cardAir.spot, .cardAir.impact { z-index: 4; animation: none; }
+.spot .airBody { border: 2.5dp #ff4a3d; opacity: 0; animation: 0.85s cubic-out 3 spotGoes; }
+.spot.twin .airBody { animation: 0.85s cubic-out 3 spotGoesAgain; }
+.impact .airBody { border: 2dp #ffe2b0; background-color: #ff9a3cb0; opacity: 0; animation: 0.9s cubic-out 1 impactGoes; }
+.impact.twin .airBody { animation: 0.9s cubic-out 1 impactGoesAgain; }
+@keyframes spotGoes { from { transform: scale(0.2); opacity: 1; } to { transform: scale(1); opacity: 0; } }
+@keyframes spotGoesAgain { from { transform: scale(0.2); opacity: 1; } to { transform: scale(1); opacity: 0; } }
+@keyframes impactGoes { from { transform: scale(0.12); opacity: 1; } 35% { opacity: 1; } to { transform: scale(1); opacity: 0; } }
+@keyframes impactGoesAgain { from { transform: scale(0.12); opacity: 1; } 35% { opacity: 1; } to { transform: scale(1); opacity: 0; } }
 .land .airBody { border: 2dp #7cc8ff; background-color: #4aa8ff26; }
 /* The ground on which he comes in, over the flag that it belongs to, which is seldom in the middle of it: that and not the flag is what shines. */
 .cardAir.here { z-index: 3; }

@@ -523,6 +523,7 @@ camera.day | Jour
 camera.night | Nuit
 camera.false | Fausses couleurs
 command.page | Écran du commandant | Avec la touche du commandant.
+command.key.spot | Signaler un ennemi | Celui qui est sous le curseur : tout votre camp le voit sur sa carte.
 command.key.attack | Attaquer | Un ordre pour les escouades choisies. Le lieu se clique ensuite sur la carte.
 command.key.defend | Défendre | Un ordre pour les escouades choisies. Le lieu se clique ensuite sur la carte.
 command.key.go | Aller | Un ordre pour les escouades choisies. Le lieu se clique ensuite sur la carte.
@@ -603,13 +604,13 @@ command.whereOrSquad | lieu, ou escouade à suivre
 command.along | suit l'escouade #
 command.costAlong | en suivant une escouade : #
 command.foe | Brouillage ennemi
-jam.lost | SIGNAL PERDU
+jam.lost | BROUILLAGE ENNEMI
 jam.blind | Brouillage
 jam.shield | Protection
 jam.both | Brouillage et protection
 jam.decoys | Leurres
 jam.foe.shield | Missiles brouillés
-jam.told.map | SIGNAL PERDU
+jam.told.map | BROUILLAGE ENNEMI
 jam.told.lock | VERROUILLAGE BROUILLÉ
 command.charges | reste #
 command.cost | Recharge après ce tir : #
@@ -624,6 +625,9 @@ dial.kind | Type
 dial.mode | Recherche
 sum.shells | # obus
 sum.places | # places
+sum.count | × #
+command.fewer | Il n'en tombera que # : les autres sont encore sur le terrain.
+command.fewer1 | Il n'en tombera qu'un : les autres sont encore sur le terrain.
 dial.path | Parcours
 notch.still | fixe
 notch.once | aller
@@ -725,6 +729,7 @@ command.wayNone | Tout effacer
 command.wayGo | Envoyer
 command.goesWith | Suivre #
 command.spottedMan | Soldat signalé
+command.spottedNone | Aucun ennemi sous le curseur
 command.spottedRide | Véhicule signalé
 mark.whatever | Ce qui est là
 command.wayEnds | il s'arrête là : #
@@ -845,6 +850,20 @@ radio.wants.crate | Ravitaillement : #1 ?
 radio.wants.own | #1 : #2 ?
 radio.wants.now | #1 ?
 radio.chief | #1 · commandant
+radio.spot | #1 repéré
+radio.spotAt | #1 repéré : #2
+radio.spotted | Repéré
+clock.minutes | Fin de la manche dans #1 minutes
+clock.minute | Fin de la manche dans 1 minute
+clock.seconds | Fin de la manche dans #1 secondes
+radio.spot.tank | char
+radio.spot.apc | blindé
+radio.spot.jeep | jeep
+radio.spot.aa | antiaérien
+radio.spot.heli | hélicoptère
+radio.spot.jet | avion
+radio.spot.boat | bateau
+radio.spot.man | soldat
 radio.commander | Commandant
 radio.you | Vous
 radio.asks.artillery | Artillerie demandée
@@ -1630,6 +1649,10 @@ chief.soldiers | Soldats | Ceux de votre camp. Ceux d'une escouade choisie se vo
 chief.soldiers=0 | Jamais
 chief.soldiers=2 | De près
 chief.soldiers=1 | Toujours
+chief.guns | Armes fixes | Mitrailleuses, missiles et mortiers que personne ne tient.
+chief.guns=0 | Jamais
+chief.guns=2 | De près
+chief.guns=1 | Toujours
 chief.rides | Véhicules occupés | Ceux de votre camp, avec quelqu'un dedans.
 chief.rides=0 | Jamais
 chief.rides=2 | De près
@@ -1659,6 +1682,8 @@ card.atPlaces | DE PRÈS, AUTOUR DES DRAPEAUX
 card.seeks | CHERCHER SUR LA CARTE
 card.ground | FOND DE CARTE
 group.card | FICHE DE LA CARTE
+card.vehicles.live | Véhicules vides
+card.assets.live | Postes et ouvrages
 card.vehicles | Véhicules | Où sont les blindés, les avions et les hélicoptères.
 card.map | Carte
 card.to | à
@@ -2174,7 +2199,17 @@ squad.fromLeader | ORDRE DE L'ESCOUADE
 squad.mission | OBJECTIF DE L'ESCOUADE
 squad.gaveUp | Renonce
 squad.yours | À vos ordres
-squad.botLeads | Un bot mène cette escouade.
+squad.botLeads | Un bot mène cette escouade. La diriger ?
+squad.stays | Rester membre
+squad.free | Retirer son ordre
+squad.forYou | POUR VOUS SEUL
+squad.youShort | Vous
+squad.mine.move | Aller
+squad.mine.take | Attaquer
+squad.mine.hold | Tenir
+squad.mine.destroy | Détruire
+squad.mine.repair | Réparer
+squad.mine.follow | Suivre
 squad.accepted | accepté
 menu.square | Carré #
 menu.whom | Choisissez l'escouade à qui donner l'ordre.

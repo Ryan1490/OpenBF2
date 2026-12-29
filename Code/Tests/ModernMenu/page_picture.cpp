@@ -1372,6 +1372,45 @@ public:
             one.kind = kind;
             one.seconds = seconds;
             one.whole = whole;
+            one.asset.number = static_cast<int>(now.means.size());
+            one.asset.name = kind;
+            one.asset.wait = whole;
+            const auto goes = [&one](const char* what, double least, double most, double step, double own) {
+                modernmenu::CommandDial dial;
+                dial.name = what;
+                dial.least = least;
+                dial.most = most;
+                dial.step = step;
+                dial.own = own;
+                dial.start = -1;
+                one.asset.dials.push_back(dial);
+            };
+            const auto count = [&one](int most) {
+                modernmenu::CommandDial dial;
+                dial.name = "count";
+                for (int i = 1; i <= most; ++i)
+                {
+                    dial.notches.push_back(std::to_string(i));
+                    dial.times.push_back(i);
+                }
+                one.asset.dials.push_back(dial);
+            };
+            const std::string is = kind;
+            if (is == "artillery")
+            {
+                goes("shells", 2.0, 24.0, 1.0, 8.0);
+                goes("radius", 20.0, 200.0, 5.0, 60.0);
+                goes("rhythm", 1.0, 12.0, 1.0, 5.0);
+                one.asset.radius = 60.0;
+            }
+            if (is == "drone")
+            {
+                goes("radius", 50.0, 300.0, 10.0, 100.0);
+                goes("duration", 10.0, 90.0, 5.0, 30.0);
+                one.asset.radius = 100.0;
+            }
+            if (is == "crate" || is == "vehicle")
+                count(is == "crate" ? 3 : 2);
             now.means.push_back(one);
             return now.means.back();
         };
@@ -1776,7 +1815,7 @@ public:
             {
                 modernmenu::SpawnPlace place;
                 place.group = group++;
-                place.name = flag.name;
+                place.name = place.what = flag.name;
                 place.flag = static_cast<int>(&flag - now.card->flags.data());
                 place.x = (flag.x - now.card->left - now.card->zoom / 2.0) * now.card->metres;
                 place.z = (now.card->top + now.card->zoom / 2.0 - flag.y) * now.card->metres;
@@ -1785,6 +1824,13 @@ public:
                 place.x += group % 2 ? 58.0 : -84.0;
                 place.z -= group % 2 ? 46.0 : 70.0;
                 now.places.push_back(place);
+                for (int i = 0; i < group % 4; ++i)                 // several around one flag are one entry of the list
+                {
+                    place.group = 40 + 4 * group + i;
+                    place.x += 25.0;
+                    place.open = true;
+                    now.places.push_back(place);
+                }
             }
         for (const modernmenu::CardFlag& flag : now.card->flags)          // some of it, as a server of this computer would tell
             for (const modernmenu::CardVehicle& vehicle : now.card->vehicles)
@@ -1805,12 +1851,21 @@ public:
             place.leader = spot.first > 0.0;
             place.vehicle = !place.leader;
             place.name = place.leader ? "Player 2" : "Z-8 (North Docks, 350 m)";
+            place.what = place.leader ? "" : "Z-8";
+            place.at = place.leader ? "" : "North Docks";
             place.x = spot.first;
             place.z = spot.second;
             for (const modernmenu::CardVehicle& vehicle : now.card->vehicles)
                 if (!place.leader && vehicle.kind == "helicopter")
                     place.icon = vehicle.icon;
             now.places.push_back(place);
+            for (int i = 0; i < 3 && place.vehicle; ++i)            // and others of the same kind elsewhere
+            {
+                place.group = 110 + i;
+                place.at = i ? "South Docks" : "Airfield";
+                place.x += 40.0;
+                now.places.push_back(place);
+            }
         }
         for (const modernmenu::CardFlag& flag : now.card->flags)            // one beside a flag, of which a client is not told what it is
             if (flag.name.find("South") != std::string::npos)

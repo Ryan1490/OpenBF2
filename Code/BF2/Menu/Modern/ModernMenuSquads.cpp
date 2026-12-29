@@ -66,6 +66,8 @@ namespace {
 const int kSquads = 9;
 using pages::contents;                          // which kit has the defibrillator, how long a call for a medic stands
 int s_page = 0;
+std::pair<int, int> s_stays(0, 0);              // the side and the squad whose lead he does not want
+double s_namedAt = 0.0;                         // when he has given it to somebody else; 0: he has not
 
 struct Call { int what; double at; };
 std::map<int, Call> s_calls;                    // by the number of the player
@@ -127,6 +129,7 @@ modernmenu::SquadMan manOf(world::IPlayer& player, world::IObject* from, bool mi
             world::IObjectTemplate* const kind = const_cast<world::IObjectTemplate*>(vehicle->getTemplate());
             world::VehicleHudCompTemplate* const hud = kind ? static_cast<world::VehicleHudCompTemplate*>(kind->queryComponent(world::IID_IVehicleHudCompTemplate)) : 0;
             man.vehicle = hud ? modernmenu::vehicleName(hud->getHudSid(), help.text) : std::string();
+            man.ride = static_cast<unsigned int>(vehicle->getObjectId());
             if (man.vehicle.empty() && kind)
                 man.vehicle = spawning::plainName(kind->getName());
         }
@@ -240,6 +243,11 @@ void whereNow(std::vector<modernmenu::CardStand>& all)
                 one.z = known->z;
                 one.turn = known->turn;
             }
+            continue;
+        }
+        if (one.zone)
+        {
+            one.there = command::zoneNow(one.zone, one.x, one.z);
             continue;
         }
         world::IObject* object = 0;
@@ -454,6 +462,14 @@ modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
     const squads::Lead lead = squads::lead();
     now.speaks = lead.names;
     now.botsLead = rooms;
+    if (s_namedAt > 0.0 && !now.leads)          // he has made somebody else the leader: nobody asks him whether he wants to be it
+    {
+        s_stays = seconds() - s_namedAt < 10.0 ? std::make_pair(team, number) : s_stays;
+        s_namedAt = 0.0;
+    }
+    if (s_stays.second && (s_stays.first != team || s_stays.second != number))      // of another squad he has not said it
+        s_stays = std::make_pair(0, 0);
+    now.stays = s_stays.second != 0;
     now.idle = lead.speaks && (lead.idle || (chief && chief->getIsAIPlayer()));
     now.untilNamed = chief && chief->getIsAIPlayer() ? 0 : lead.change;
     now.untilSpawn = lead.spawn;
@@ -532,6 +548,32 @@ modernmenu::SquadScreen screen(const std::shared_ptr<const modernmenu::MapCard>&
                 one.away = state.metres;
                 one.told = state.own;
             }
+    // A player is told alone as a bot is: he sees it, and so does his leader.
+    for (const command::PersonalState& state : told.personal)
+    {
+        Vec3 at = { static_cast<float>(state.x), 0.0f, static_cast<float>(state.z) };
+        const bool follows = state.job == command::JobFollow;
+        for (modernmenu::SquadMan& one : now.men)
+            if (state.player == one.player)
+            {
+                const double x = one.x - state.x, z = one.z - state.z;
+                one.job = command::jobName(state.job);
+                one.place = follows ? std::string() : placedAt(at, 0, card.get()).place;
+                one.away = follows ? 0 : static_cast<int>(std::sqrt(x * x + z * z) + 0.5);
+                one.told = true;
+            }
+        if (state.player != player->getId())
+            continue;
+        if (follows && chief && there(*chief))
+            at = (chief->getVehicle() ? chief->getVehicle() : chief->getDefaultVehicle())->getAbsolutePosition();
+        at.y = spawning::groundAt(at.x, at.z);
+        now.mine = placedAt(at, from, card.get());
+        now.mine.kind = 4;
+        for (const auto& order : kOrders)
+            now.mine.kind = order.first == state.job ? order.second : now.mine.kind;
+        now.mine.place = follows ? now.leader : now.mine.place;
+        now.mine.job = command::jobName(state.job);
+    }
     return now;
 }
 
@@ -546,13 +588,41 @@ void calls(int event, unsigned short object)
     s_calls[player->getId()] = call;
 }
 
-void lead(int player) { squads::ask(squads::wishToName(player)); }
+void lead(int player)
+{
+    s_namedAt = seconds();
+    squads::ask(squads::wishToName(player));
+}
+
+bool stayed()
+{
+    world::IPlayer* const player = self();
+    return player && s_stays.second && s_stays.first == player->getTeam() && s_stays.second == player->getSquadId() && !player->getIsSquadLeader();
+}
+
+void stays()
+{
+    if (world::IPlayer* const player = self())
+        s_stays = std::make_pair(player->getTeam(), player->getSquadId());
+    if (hudManager && hudManager->getQuestionManager())
+        hudManager->getQuestionManager()->removeQuestions(4, -1, true, 0.0f);      // he has answered the question of the game as well
+}
+
+void frees(int player)
+{
+    command::Order order;
+    order.kind = command::OrderToBot;
+    order.who = player;
+    order.job = command::JobNone;
+    command::send(order);
+}
 
 void take()
 {
     world::IPlayer* const player = self();
     if (!player || !player->getSquadId() || !manager())
         return;
+    s_stays = std::make_pair(0, 0);
     world::IPlayer* const chief = world::playerManager->getPlayerFromId(manager()->getSquadLeader(player->getTeam(), player->getSquadId()));
     if (chief && chief->getIsAIPlayer())        // as the question of the game itself (HudQuestionManager, 4)
         manager()->setSquadLeader(player->getTeam(), player->getSquadId(), player->getId(), false);

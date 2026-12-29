@@ -513,11 +513,17 @@ void HudVehicleInformation::update(float dt)
     }
     // [CHOSEN, not recovered] docs/controls.md, "The free camera". Who flies about does not wait for anything: retail left the screen of his death over the picture.
     // over the picture. Nor does he who is dead and has only closed the page to look about; who lies there and can be helped up keeps it.
+    bool looksAbout = false;
     if (ownSpawnPage().roams) {
         world::IPlayer* const own = world::playerManager ? world::playerManager->getLocalHumanPlayer() : nullptr;
-        if (!ownSpawnPage().stays || (own && !own->getIsAlive() && !own->getIsManDown())) m_killedState = false;
+        looksAbout = own && !own->getIsAlive() && !own->getIsManDown();
+        if (!ownSpawnPage().stays || looksAbout) m_killedState = false;
     }
     OBF2_HEALTH(m_playerHealth, m_playerHealthBlink, m_killedState);
+    if (looksAbout) {                           // what he had left when he died went on as the warning of the badly hurt, and a mod shows blood for it
+        m_playerHealthBlink = false;
+        m_playerHealth = 0.0f;
+    }
     if (m_field0b4 > 0.0f) {
         const double remaining = static_cast<double>(m_field0b4) - dt;
         m_field0b4 = static_cast<float>(remaining);

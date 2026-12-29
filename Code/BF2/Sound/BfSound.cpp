@@ -591,6 +591,14 @@ ambience::Exposure listenerAir(const Vec3& p, const Vec3& speed, const Mat4& bas
 // pending, which is cleared once effect group 0's fader has reached its target.
 // BF2.exe 0x007DEAE0
 namespace { void beginObstructionUpdate(); }                // [CHOSEN, not recovered]
+// Nobody of this computer sits in anything: he is on foot, dead or not there.
+static bool isOutOfSeat()
+{
+    world::IPlayer* const own = world::playerManager ? world::playerManager->getLocalHumanPlayer() : 0;
+    world::IObject* const seat = own && own->getIsAlive() ? own->getVehicle() : 0;
+    return !seat || seat->queryInterface(world::IID_ISoldier) != 0;
+}
+
 void BfSound::update(int steps, const Mat4& listener, const Vec3& velocity, bool windActive)
 {
     s_listenerIsCamera = false;                             // [CHOSEN, not recovered]
@@ -600,6 +608,16 @@ void BfSound::update(int steps, const Mat4& listener, const Vec3& velocity, bool
     {
         ISoundEngine* e = engine();
         syncSoundMix(e);
+        // [CHOSEN, not recovered] Retail fix "The inside of a vehicle ends with it" (docs/retail-fixes.md). Only getting out of a seat ends its ambience: who had died in one, and whose
+        // vehicle admin.restartMap then took away, heard it on foot in the next round.
+        if (e->getTrigger() && isOutOfSeat())
+        {
+            if (std::getenv("BF2_AUDIO_TRACE"))
+                std::fprintf(stderr, "[AUDIO] nobody sits in anything: the inside of a vehicle ends\n");
+            e->setTrigger(0);
+            e->setProperty("listener-3d-obstruction", 0.0f);
+            stopWind();
+        }
         const bool local = e->getProperty("sound-rework") >= 0.5f &&
                            e->getProperty("local-ambience") > 0.0f && !e->getInteractiveMode();
         const Vec3* translation = reinterpret_cast<const Vec3*>(&listener.m[12]);

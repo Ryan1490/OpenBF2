@@ -118,7 +118,7 @@
 			<div class="spawnPlaceKind" data-for="kind : spawnWhere">
 				<div class="spawnPlaceCaption">{{kind.name}}</div>
 				<div class="spawnPlaceList">
-					<div class="spawnPlace" data-for="one : kind.places" data-class-chosen="one.chosen" data-class-off="!one.open" data-class-lands="one.lands" data-event-click="spawnAt(one.place)"><div class="spawnPlaceIcon" data-if="one.icon != 'none'" data-style-decorator="one.icon"></div><div>{{one.name}}</div></div>
+					<div class="spawnPlace" data-for="one : kind.places" data-class-chosen="one.chosen" data-class-off="!one.open" data-class-lands="one.lands" data-event-click="spawnAt(one.place)"><div class="spawnPlaceIcon" data-if="one.icon != 'none'" data-style-decorator="one.icon"></div><div>{{one.name}}</div><div class="spawnPlaceMore" data-if="one.more != ''">{{one.more}}</div></div>
 				</div>
 			</div>
 		</div>

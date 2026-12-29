@@ -86,7 +86,8 @@ every page with one: most of its width in a second, however close it is. Where o
 
 | Key | | Key | | Key | |
 |---|---|---|---|---|---|
-| A | attack | S | all squads, or none | F | artillery |
+| A | report who is below the pointer | S | all squads, or none | F | artillery |
+| T | attack | | | | |
 | D | defend | E | cameras, or the map | U | drone |
 | G | go there | L | live from above, or the map | N | scan |
 | X | destroy | K | write to his side | C | supplies |
@@ -126,9 +127,11 @@ Close enough, the map goes over into the level: the picture of the ground gives 
 - **Never nearer than the original.** The camera that the mod gives its commander (`MultiPlayerOverheadCamera`: its height and its `fOV`) says how much of the level is seen at least. Ours looks down without
   perspective, from the same height, so models and what a server sends are those of that camera. The fog of the level is not in it, as it is not in that of the game; its [weather](weather.md) is.
 - The camera of the game goes along (`setCommanderToOverheadCamMode`, `CommanderCamEvent`): a server sends what is around the place that he looks at, and his soldier stays where he is, as with the original screen.
-- **A press on an enemy tells his side of him**, with nothing else in the hand: a ring goes about whoever is meant, and what he sits in is read from the vehicle itself, so nothing has to be picked from a list while it
-  drives on. In the live picture that goes for everybody who stands under the open sky there, on the map for those alone whom it shows. The same line is the first one of *Report here* in [the menu of the right
-  button](#the-right-button) (`mark.whatever`). It is the message of the original game, and its guard against too many of them holds (`commanding::spots`).
+- **The key A tells his side of the enemy below the pointer** (`command.key.spot`), with nothing else in the hand: a red ring goes about whoever is meant, on foot or in something, and what he sits in is read from the
+  vehicle itself. In the live picture that goes for everybody who stands under the open sky there, on the map for those alone whom it shows. A press of the mouse tells nobody anything, and the menu of the right button
+  has no list of things to report any more (`menu.marks` of `contents.con` brings it back). It is the message of the original game, and its guard against too many of them holds (`commanding::spots`). What he and others
+  have reported stands in his log, and below the map of the page *Deploy* (`radio::spotted`).
+- **Rounds are drawn all the way down.** A tracer is small, and the game leaves out what is small 100 metres away: from up there nobody was seen to fire (`ObjectManager::setRoundsFrom`). That goes for his gunship as well.
 - **It comes over the satellite dish.** Destroyed: no live picture, the map stays. A map without one has none.
 - It takes `openbf2.command.sky`, [a line of the mod](mod-functions.md); without it the map stays a map.
 
@@ -182,7 +185,8 @@ found the same man after the drone his direction was gone. A radar that has him 
 turns if the mod has written a `radarDirection` for that radar, and without a picture it is the sign of the game.
 
 A scan is told to the commander alone, and to a player who hosts the game without the network, which has no connection to him. Its line goes over the map from the west to the east (`Card::sweep`), and whom it has passed is
-seen for as long as the game says (`gameLogic.satelliteScanVisibleTime`).
+seen for as long as the game says (`gameLogic.satelliteScanVisibleTime`). A squad that has asked for it sees it too: one look over the whole level, on the maps of its men and of nobody else, for as long
+(`scanFor` in `Flights.cpp`).
 
 ### What the drone shows
 
@@ -210,7 +214,7 @@ plays there is where it was sent last; on the computer that runs the match the d
 |---|---|
 | Leader of a squad | a disc with its number; aboard, the vehicle with the number beside it |
 | Others of his side | a small mark that points to where he looks; of his own squad with the number of the list |
-| Commander | white |
+| Commander | the gold star of the original game, on a dark disc (`map.commander`) |
 | Vehicle with somebody in it | its picture, in the colour of whoever sits there |
 | Vehicle that nobody has | its picture, pale grey, where it stands now (`fillEmpty`: 0x00778680, types 15 and 17) |
 | Where his squad is sent | a green ring that breathes, with a line from its leader; what the commander wants of it is yellow |
@@ -219,6 +223,23 @@ plays there is where it was sent last; on the computer that runs the match the d
 
 Circles: a drone is green with a beam that goes round, his own jammer violet, one of the enemy a dark hole with a red edge, or that edge alone where it only keeps his missiles from finding anything, where shells will fall orange, a place for men out of the sky blue, what his gunship reaches yellow with the ship on its way around it. Each comes and goes softly and has its word below it: what it does, how
 long still and whom it goes along with. While he stands in such a hole himself all of his map is moving snow, with his own arrow in it ([assets](command-assets.md#the-jammer)).
+
+### What falls
+
+A mod gives the shells and the missiles of a commander the component of a bridge, so that they are on the map. The original has one sign for all those of one name, in the middle of them, and shows either side those of
+both. On the maps of the pages each one of his own side has its own sign where it is, a ring goes outwards where it comes down, and of those of the enemy there is nothing. The map of the HUD does the same with
+`openbf2.hud.mapShells 1`, [a line of the mod](mod-functions.md).
+
+### His own eyes, and the flags
+
+Whoever looks at a map while he is out there has the cone of his own view on it. A flag can be pressed even where people stand on it: the first press is for the flag, the next one for whoever is there.
+
+## What he is asked for
+
+The squads of players ask him, and so do the bots who lead one: shells where several enemies are known, a crate where his men are badly hurt, a vehicle where it is far to go. They ask as players do, by the request of
+the original game, only for what he can send at that moment, two of them at once at the most, and the same squad for the same thing after a minute and a half. What nobody answers in forty seconds is taken back
+(`askForSquads`, `followShown` in `CommanderBrain.cpp`). A leader can say how he would like to have it, how many shells and how far around ([squads](squads.md#what-he-asks-for)): it stands in the request, and his yes
+sends it like that.
 
 ## When he leaves it
 

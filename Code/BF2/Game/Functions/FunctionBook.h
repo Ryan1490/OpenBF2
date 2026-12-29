@@ -29,6 +29,7 @@ namespace functions {
     ONE(HudRadioList, "hud.radioList", 0, 1, true, "what waits for the answer of a leader or a commander is a list, with a key for yes and one for no") \
     ONE(HudOrderLine, "hud.orderLine", 0, 1, true, "a leader and a commander can write an order: two letters of a squad and of a place") \
     ONE(HudSharpIcons, "hud.sharpIcons", 0, 1, true, "the small icons of the map are drawn with clean edges on every screen: the files stay as they are") \
+    ONE(HudMapShells, "hud.mapShells", 0, 1, true, "the map of the HUD shows each shell of his own side where it is, with a ring where it comes down, and none of the enemy") \
     ONE(SpawnPlaceView, "spawn.placeView", 0, 1, true, "behind the page of the spawn, the place where he is going to come in") \
     ONE(SpawnFlyIn, "spawn.flyIn", 0, 1, true, "from there into the soldier, when he comes in") \
     ONE(SpawnWeaponView, "spawn.weaponView", 0, 1, true, "on that page, the thing of the kit that he has pressed stands before him in three dimensions") \

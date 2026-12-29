@@ -120,6 +120,7 @@ void Home::bind()
         named.RegisterMember("chosen", &Named::chosen);
     }
     model.RegisterArray<std::vector<Named>>();
+    AssetDials::bind(model);                    // the pages of the commander and of a leader both show them
     m_card.bind(model);
     m_menu.bind(model);
     m_spawn.bind(model);
@@ -726,7 +727,7 @@ bool Home::back()
         roundReady();
     if (m_page == Page::Loading || m_page == Page::Round)
         return true;                            // nowhere to go back to
-    if (m_card.back())
+    if (m_card.back(!comesIn(m_page)))
         return true;
     if (m_page == Page::Spawn || m_page == Page::Arsenal)
         return m_spawn.back();                  // or the pause page opens over it
@@ -861,6 +862,7 @@ void Home::refresh(Page page, bool still)
     GameSetup setup;
     if (page == Page::Sheet && m_game.sheet(setup))
         m_card.show(m_game.card(setup), 100);
+    m_card.clock(comesIn(page) ? m_game.timeLeft() : 0.0);
     if (comesIn(page))
     {
         m_spawn.refresh(page == Page::Spawn);

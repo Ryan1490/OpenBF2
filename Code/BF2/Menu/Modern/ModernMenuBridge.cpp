@@ -258,14 +258,6 @@ public:
     }
 
     // The page of a load has the screen, not the one of a finished round.
-    bool loadsLevel() const
-    {
-        if (!menuLogic || menuLogic->getClassId() != CID_BetweenRoundsLogic || !replacesMenu())
-            return false;
-        ui::ISwiffHost* const host = menuLogic->getSwiffHost();
-        return host && (host->getFlag7B8() || (m_rounds == menuLogic && !m_roundOver));
-    }
-
     void draw(const OverlayFrame& frame)
     {
         m_inWorld = frame.world;
@@ -333,7 +325,9 @@ public:
         m_page = -1;
         // Another page, or the game, takes the place of a page: that one once more, and this picture fades out over what comes.
         // A load that is on its way already gets its page at once: its next picture may be long in coming.
-        if (moves && m_ui && before >= 0 && page != before && (!loading || frame.world || modern::pageBegins() || modern::levelChanges()))
+        // The arsenal is a picture of its own, with the weapon in it: that is gone by now, and half a page over what comes would be all that is left to fade.
+        const bool cuts = before == static_cast<int>(Page::Arsenal) && page >= 0;
+        if (moves && m_ui && before >= 0 && page != before && !cuts && (!loading || frame.world || modern::pageBegins() || modern::levelChanges()))
         {
             ground(frame, before);
             const bool again = m_ui->drawAgain(frame.device, frame.width, frame.height);
@@ -1444,7 +1438,6 @@ void* arrow(void* original)
 
 bool replacesMenu() { return overlay().replacesMenu(); }
 bool pageFades() { return overlay().started && overlay().fades(); }
-bool loadsLevel() { return overlay().loadsLevel(); }
 void readLoadingInput() { overlay().readLoadingInput(); }
 bool loadingInUse() { return overlay().loadingInUse(); }
 double pace(double wanted) { return overlay().started ? overlay().pace(wanted) : wanted; }

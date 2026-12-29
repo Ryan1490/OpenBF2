@@ -44,6 +44,7 @@ const std::vector<int>& chosen(int team);
 int chosenSquad(int team);
 // How long what is begun now goes on.
 float lasting(int team, int asset, const char* what, float original);
+int   severalAtMost(int asset);                 // the highest notch of that dial; 1: it has none
 int   several(int team, int asset);             // of the crates and the vehicles that fall at once: as its dial stands, else one
 // It has just been used. Seconds until the next one: `running`, and what the mod has written or `original` after that.
 float used(int team, int asset, float original, float running = 0.0f);

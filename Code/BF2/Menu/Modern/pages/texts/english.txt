@@ -523,6 +523,7 @@ camera.day | Day
 camera.night | Night
 camera.false | False colours
 command.page | Screen of the commander | With the key of the commander.
+command.key.spot | Spot an enemy | The one below the pointer: your whole side sees him on its map.
 command.key.attack | Attack | An order to the squads you have chosen. Then click the place on the map.
 command.key.defend | Defend | An order to the squads you have chosen. Then click the place on the map.
 command.key.go | Go there | An order to the squads you have chosen. Then click the place on the map.
@@ -602,13 +603,13 @@ command.whereOrSquad | a place, or a squad to follow
 command.along | with squad #
 command.costAlong | along with a squad: #
 command.foe | Enemy jammer
-jam.lost | SIGNAL LOST
+jam.lost | ENEMY JAMMING
 jam.blind | Jamming
 jam.shield | Protection
 jam.both | Jamming and protection
 jam.decoys | Decoys
 jam.foe.shield | Missiles jammed
-jam.told.map | SIGNAL LOST
+jam.told.map | ENEMY JAMMING
 jam.told.lock | LOCK JAMMED
 command.charges | # left
 command.cost | Ready again after this one: #
@@ -622,6 +623,9 @@ dial.height | Height (m)
 dial.mode | Search
 sum.shells | # shells
 sum.places | # men
+sum.count | × #
+command.fewer | Only # will fall: the others are still on the field.
+command.fewer1 | Only one will fall: the others are still on the field.
 dial.path | Way
 notch.still | stays
 notch.once | one way
@@ -725,6 +729,7 @@ command.wayNone | Clear
 command.wayGo | Send
 command.goesWith | Go along with #
 command.spottedMan | Soldier spotted
+command.spottedNone | No enemy below the pointer
 command.spottedRide | Vehicle spotted
 mark.whatever | Whatever is there
 command.wayEnds | it stops there: #
@@ -845,6 +850,20 @@ radio.wants.crate | Supplies: #1?
 radio.wants.own | #1: #2?
 radio.wants.now | #1?
 radio.chief | #1 · commander
+radio.spot | #1 spotted
+radio.spotAt | #1 spotted: #2
+radio.spotted | Spotted
+clock.minutes | The round ends in #1 minutes
+clock.minute | The round ends in 1 minute
+clock.seconds | The round ends in #1 seconds
+radio.spot.tank | tank
+radio.spot.apc | armour
+radio.spot.jeep | jeep
+radio.spot.aa | anti-air
+radio.spot.heli | helicopter
+radio.spot.jet | jet
+radio.spot.boat | boat
+radio.spot.man | soldier
 radio.commander | Commander
 radio.you | You
 radio.asks.artillery | Artillery asked for
@@ -1633,6 +1652,10 @@ chief.enemies | Enemies who are seen | By your soldiers, a UAV or a scan.
 chief.enemies=0 | Never
 chief.enemies=2 | Close by
 chief.enemies=1 | Always
+chief.guns | Fixed weapons | Machine guns, missiles and mortars that nobody mans.
+chief.guns=0 | Never
+chief.guns=2 | Close by
+chief.guns=1 | Always
 chief.ways | Ways | Where the drone or the jammer in the air goes. The one that you draw can always be seen.
 chief.ways=0 | Never
 chief.ways=2 | Close by
@@ -1654,6 +1677,8 @@ card.atPlaces | CLOSE BY, AROUND THE FLAGS
 card.seeks | LOOK FOR ON THE MAP
 card.ground | GROUND
 group.card | MAP CARD
+card.vehicles.live | Empty vehicles
+card.assets.live | Posts and works
 card.vehicles | Vehicles | Where armour, planes and helicopters stand.
 card.map | Map
 card.to | to
@@ -2168,7 +2193,17 @@ squad.fromCommander | ORDER OF THE COMMANDER
 squad.mission | WHAT THE SQUAD IS AT
 squad.gaveUp | Gives up
 squad.yours | At your orders
-squad.botLeads | A bot leads this squad.
+squad.botLeads | A bot leads this squad. Lead it?
+squad.stays | Stay a member
+squad.free | Take back his order
+squad.forYou | FOR YOU ALONE
+squad.youShort | You
+squad.mine.move | Go
+squad.mine.take | Attack
+squad.mine.hold | Hold
+squad.mine.destroy | Destroy
+squad.mine.repair | Repair
+squad.mine.follow | Follow
 squad.fromLeader | ORDER OF THE SQUAD
 squad.accepted | accepted
 menu.square | Square #

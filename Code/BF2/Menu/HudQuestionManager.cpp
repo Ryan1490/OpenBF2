@@ -23,6 +23,7 @@
 #include "HudQuestionWalk.h"
 #include "OwnWheel.h"
 #include "HudSquad.h"
+#include "Modern/ModernMenuSquads.h"            // [CHOSEN, not recovered] docs/squads.md
 #include "../Game/GeneralSettings.h"   // getOutOfVoting, the +0x80 bridge (was HudQuestionSettings.h's seam)
 #include <cmath>
 // [CHOSEN, not recovered] SSE2 is used only by the Windows x64 arm; arm64 has no emmintrin.h.
@@ -336,6 +337,9 @@ void HudQuestionManager::replyQuestion(HudQuestion* question, bool affirmative,
         break;
     case 4: {
         removeQuestion(question, redisplay);
+#if defined(_WIN32)
+        if (!affirmative && !silent) modern::squading::stays();        // [CHOSEN, not recovered] docs/squads.md: the page does not ask him again
+#endif
         if (!affirmative || player->getIsSquadLeader()) return;
         const int team = player->getTeam();
         const int squad = player->getSquadId();
