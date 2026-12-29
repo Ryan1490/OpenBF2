@@ -447,6 +447,8 @@ const Habits* habits(const std::string& weapon) { return functions::on(functions
 const Tracer* tracerOf(const std::string& round) { return functions::on(functions::EffectsLines) ? store().tracer(round) : 0; }
 bool          anyHeat() { return functions::on(functions::EffectsLines) && store().anyHeat(); }
 const Marked* markOf(const std::string& effect) { return functions::on(functions::EffectsLines) ? store().mark(effect) : 0; }
+const Dust*   dustOf(const std::string& effect) { return functions::on(functions::EffectsLines) ? store().dust(effect) : 0; }
+bool          anyDust() { return functions::on(functions::EffectsLines) && store().anyDust(); }
 const Hides*  hidesOf(const std::string& effect) { return functions::on(functions::EffectsLines) ? store().hides(effect) : 0; }
 const EffectLines* linesOf(const std::string& source) { return functions::on(functions::EffectsLines) ? store().lines(source) : 0; }
 const std::string* insteadOfBoth(const std::string& round, const std::string& ground) { return functions::on(functions::EffectsLines) && store().anyPair() ? store().insteadOfBoth(round, ground) : 0; }

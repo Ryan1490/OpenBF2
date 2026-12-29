@@ -91,6 +91,32 @@ bool Store::say(const std::string& thing, unsigned of, const std::string& name, 
         }
         m_hides[lower(thing)] = hides;
     }
+    else if (what == "cloud")
+    {
+        Dust& dust = m_dusts[lower(thing)];
+        dust.cubic = value(words, 0, 0.0f);
+        std::vector<double> times;
+        if (words.size() > 1)
+        {
+            if (!numbers(words[1], times) || times.size() != 3 || !(times[0] >= 0.0 && times[1] >= 0.0 && times[2] > 0.0) || times[0] + times[1] + times[2] > 120.0)
+            {
+                complaint = "three times in seconds: until all of it is out, that it stays thick, until it is gone";
+                return false;
+            }
+            dust.grows = static_cast<float>(times[0]);
+            dust.thick = static_cast<float>(times[1]);
+            dust.thins = static_cast<float>(times[2]);
+        }
+        dust.heat = value(words, 2, dust.heat);
+    }
+    else if (what == "cloudcolor")
+    {
+        Dust& dust = m_dusts[lower(thing)];
+        std::vector<double> colour;
+        numbers(words[0], colour);
+        for (std::size_t i = 0; i < 3 && i < colour.size(); ++i) dust.colour[i] = static_cast<float>(colour[i]);
+        dust.ground = value(words, 1, dust.ground);
+    }
     else if (what == "heat")
     {
         Habits& habits = m_habits[lower(thing)];
@@ -256,6 +282,7 @@ void Store::forget(const std::string& thing)
     m_scales.erase(lower(thing));
     m_marks.erase(lower(thing));
     m_hides.erase(lower(thing));
+    m_dusts.erase(lower(thing));
     m_tracers.erase(lower(thing));
     if (m_habits.erase(lower(thing)))
         ++m_version;
@@ -296,6 +323,12 @@ const Hides* Store::hides(const std::string& effect) const
     return one == m_hides.end() ? 0 : &one->second;
 }
 
+const Dust* Store::dust(const std::string& effect) const
+{
+    const std::map<std::string, Dust>::const_iterator one = m_dusts.empty() ? m_dusts.end() : m_dusts.find(lower(effect));
+    return one == m_dusts.end() || !(one->second.cubic > 0.0f) ? 0 : &one->second;
+}
+
 const Tracer* Store::tracer(const std::string& round) const
 {
     const std::map<std::string, Tracer>::const_iterator one = m_tracers.empty() ? m_tracers.end() : m_tracers.find(lower(round));
@@ -315,6 +348,7 @@ void Store::clear()
     m_habits.clear();
     m_marks.clear();
     m_hides.clear();
+    m_dusts.clear();
     m_tracers.clear();
     m_carried = m_heat = m_pairs = false;
     m_everyBarrel = Habits();

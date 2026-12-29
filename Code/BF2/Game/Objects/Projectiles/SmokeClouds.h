@@ -20,6 +20,8 @@ void follow(IObject* projectile, const Settings& settings);
 void leave(const IObject* projectile, const Vec3* at);
 // A shell landed: a cloud of its own, there.
 void burst(const Vec3& at, const Settings& settings);
+// An explosion throws up dust there (fx.cloud). False: enough of it hangs about already, or it is out of sight here; then its particles do what they can.
+bool dust(const Vec3& at, const Settings& settings);
 // What is left to see of one point from the other, through all the smoke between them and what explosions have thrown up. The one sum that everybody asks: bots, names, what locks on.
 Sight sight(const Vec3& from, const Vec3& to);
 inline bool hides(const Vec3& from, const Vec3& to) { return sight(from, to).hidden; }

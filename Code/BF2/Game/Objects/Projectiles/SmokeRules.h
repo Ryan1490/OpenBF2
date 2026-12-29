@@ -18,7 +18,7 @@ struct Settings
 {
     Settings() : radius(0.0f), startDelay(1.5f), growTime(3.0f), duration(25.0f), fadeTime(6.0f), density(1.0f),
                  fromImpact(false), gas(false), volume(0.0f), clear(2.5f), heat(-0.6f), hidden(10.0f), outline(40.0f), blocks(Names), holeBlast(4.0f), holeShot(0.4f),
-                 gasBlur(4.0f), gasHold(2.0f), gasDamage(0.0f)
+                 gasBlur(4.0f), gasHold(2.0f), gasDamage(0.0f), ground(0.0f), dust(false)
     {
         colour[0] = colour[1] = colour[2] = 0.8f;
     }
@@ -44,6 +44,8 @@ struct Settings
     unsigned    blocks;     // what it stops, besides eyes: a bit to a line smoke.block...
     float       holeBlast, holeShot;        // seconds that a hole of an explosion and of a round stays open; 0: none
     float       gasBlur, gasHold, gasDamage;    // what gas does to whoever stands in it: seconds until he sees clearly again, seconds before that starts, health a second
+    float       ground;     // how much of the colour of the ground it takes on
+    bool        dust;       // of an explosion (fx.cloud), and no smoke of a round
 };
 
 // What smoke, and what explosions throw up, leave of one point that is seen from another.

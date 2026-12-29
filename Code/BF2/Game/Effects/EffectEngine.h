@@ -25,6 +25,9 @@ const Tracer*           tracerOf(const std::string& round);         // the lines
 const Marked*           markOf(const std::string& effect);          // fx.mark, 0: none
 struct Hides;
 const Hides*            hidesOf(const std::string& effect);         // fx.hides, 0: what its particles say
+struct Dust;
+const Dust*             dustOf(const std::string& effect);          // fx.cloud, 0: none
+bool                    anyDust();                                  // some effect of the mod has some
 const std::string*      insteadOfBoth(const std::string& round, const std::string& ground);     // the one that the mod has for the effects of a round and of the ground, 0: none
 const EffectLines*      linesOf(const std::string& source);         // the fx. lines of a source of particles, 0: none
 bool                    anyHeat();                                  // some effect goes by the heat of the barrel that it hangs on

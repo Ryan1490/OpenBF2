@@ -14,6 +14,7 @@
 #include "../Math/Vec3.h"
 #include "../Game/Objects/Visual/LightSource.h"
 #include "../Game/Objects/Visual/LightSourceTemplate.h"
+#include "../Geom/ParticleSystem/GroundColour.h"
 #include "../Geom/SunShadows.h"
 #include "../Geom/XpLightManager.h"
 #include "../RendMisc/IRenderView.h"
@@ -46,6 +47,7 @@ struct Block
     float                    age;               // of the smoke, when it was made last; below 0: not yet
     float                    about;             // how thick it is about the eye, as eyes get used to that
     float                    seen;              // of the smoke, when they last did
+    float                    colour[3];
     bool                     wanted;
 };
 enum { kBlock = 1024 };                         // openbf2_smokelook.fxh: 128 by 128 cells, 64 floors
@@ -126,7 +128,14 @@ Block* blockOf(IDirect3DDevice9* device, const SmokeView& view)
 {
     for (Block& one : g_state.blocks)
         if (one.number == view.number) return one.ways && one.lit.surface ? &one : 0;
-    Block one = { view.number, load(device, view.texels, view.across, view.high), { 0, 0 }, -1.0f, 0.0f, view.age, true };
+    Block one = { view.number, load(device, view.texels, view.across, view.high), { 0, 0 }, -1.0f, 0.0f, view.age, { view.colour[0], view.colour[1], view.colour[2] }, true };
+    // As bright as it is said to be, in the colour of the ground.
+    float ground[3];
+    if (view.ground > 0.0f && geom::groundcolour::at(view.from[0], view.from[2], ground))
+    {
+        const float bright = (view.colour[0] + view.colour[1] + view.colour[2]) / (std::max)(ground[0] + ground[1] + ground[2], 0.06f);
+        for (int k = 0; k < 3; ++k) one.colour[k] += view.ground * ((std::min)(ground[k] * bright, 1.0f) - one.colour[k]);
+    }
     if (!scenedepth::make(one.lit, kBlock, kBlock, D3DUSAGE_RENDERTARGET, D3DFMT_A8R8G8B8)) scenedepth::drop(one.lit);
     g_state.blocks.push_back(one);
     return one.ways && one.lit.surface ? &g_state.blocks.back() : 0;
@@ -542,7 +551,7 @@ bool draw(bool fine)
         std::memset(lamps, 0, sizeof(lamps));
         std::memset(lights, 0, sizeof(lights));
         const int lit = lampsOf(*view, lamps, lights);
-        g_screen.give4("SmokeColour", view->colour[0], view->colour[1], view->colour[2], static_cast<float>(lit));
+        g_screen.give4("SmokeColour", one.block->colour[0], one.block->colour[1], one.block->colour[2], static_cast<float>(lit));
         g_screen.give4("SmokeStep", fine ? 0.16f : 0.24f, fine ? 1.0f / 60.0f : 1.0f / 40.0f, static_cast<float>(view->holes), static_cast<float>(glows));
         raw->SetVectorArray("SmokeLamp", lamps, 8);
         raw->SetVectorArray("SmokeLampLight", lights, 8);

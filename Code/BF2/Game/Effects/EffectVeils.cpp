@@ -184,6 +184,65 @@ bool parted(const Vec3& from, const Vec3& to)
     return !root || !root->getTemplate() || root->getTemplate()->getClassID() != world::CID_PlayerControlObjectTemplate;
 }
 
+// On somebody else's server only when that one has it as well: names go for everybody or for nobody.
+bool veils()
+{
+    if (!functions::on(functions::EffectsHide))
+        return false;
+#if DEDICATED
+    return true;
+#else
+    return (gameLogic && gameLogic->isServer()) || (openbf2_channel::clientServerCapabilities() & openbf2_channel::CAP_VEILS) != 0;
+#endif
+}
+bool dusts() { return anyDust() && world::smoke::fillsRooms(); }
+
+// The dust of an effect, or else of the first one in it that has some. `scale`: how many times as large that is.
+const Dust* dustIn(const world::IObjectTemplate& effect, float& scale, int deep)
+{
+    scale *= scaleOf(effect.getName());
+    if (const Dust* const own = dustOf(effect.getName()))
+        return own;
+    const world::EffectBundleTemplate& bundle = static_cast<const world::EffectBundleTemplate&>(effect);
+    for (int i = 0; deep < 3 && i < bundle.getNoTemplates(); ++i)
+    {
+        const world::IObjectTemplate* const part = world::objectTemplateManager->getTemplate(bundle.getTemplate(i));
+        float                               its = scale;
+        if (const Dust* const dust = part && part->getClassID() == world::CID_EffectBundleTemplate ? dustIn(*part, its, deep + 1) : 0)
+        {
+            scale = its;
+            return dust;
+        }
+    }
+    return 0;
+}
+
+// fx.cloud: smoke of its own kind, that fills the place it is in. False: there is none here.
+bool throwUp(const world::IObjectTemplate& effect, const Vec3& at, const Vec3& way)
+{
+    float             scale = 1.0f;
+    const Dust* const dust = dusts() ? dustIn(effect, scale, 0) : 0;
+    if (!dust)
+        return false;
+    const float            longer = std::sqrt(scale);       // as fx.scale does it with the sprites
+    world::smoke::Settings its;
+    its.radius = 1.0f;
+    its.startDelay = 0.0f;
+    its.growTime = dust->grows * longer;
+    its.duration = (dust->grows + dust->thick) * longer;
+    its.fadeTime = dust->thins * longer;
+    its.fromImpact = true;
+    its.dust = true;
+    its.volume = (std::min)(dust->cubic * scale * scale * scale, 1500.0f);
+    its.clear = 2.2f;
+    its.heat = dust->heat;
+    std::copy(dust->colour, dust->colour + 3, its.colour);
+    its.ground = dust->ground;
+    its.holeBlast = 1.5f;
+    its.holeShot = 0.0f;
+    return world::smoke::dust(Vec3{ at.x + 0.3f * way.x, at.y + 0.3f * way.y, at.z + 0.3f * way.z }, its);
+}
+
 // openbf2.smoke.log 1: what an effect hides, once it is known.
 void tell(const world::IObjectTemplate& effect, const Veil& veil, const Vec3& at)
 {
@@ -216,6 +275,10 @@ void begin(const world::IObjectTemplate* effect, const Vec3& at, const Vec3& up)
     const float length = std::sqrt(up.x * up.x + up.y * up.y + up.z * up.z);
     const Vec3  way = length > 0.01f ? Vec3{ up.x / length, up.y / length, up.z / length } : Vec3{ 0.0f, 1.0f, 0.0f };
     const bool  level = std::fabs(way.y) < 0.7f;
+    // Dust hides as smoke does; what its particles hide does not come on top of it, unless a line says so.
+    const bool  dusty = throwUp(*effect, at, way);
+    if (!veils() || (dusty && !hidesOf(effect->getName())))
+        return;
     Active      one;
     bool fresh = false;
     one.veil = knownVeil(*effect, level, fresh);
@@ -258,21 +321,11 @@ void cover(const std::string& picture, float depth)
     covers()[pictureOf(picture)] = depth;
 }
 
-// On somebody else's server only when that one has it as well: names go for everybody or for nobody.
-bool veils()
-{
-    if (!functions::on(functions::EffectsHide))
-        return false;
-#if DEDICATED
-    return true;
-#else
-    return (gameLogic && gameLogic->isServer()) || (openbf2_channel::clientServerCapabilities() & openbf2_channel::CAP_VEILS) != 0;
-#endif
-}
+bool throwsUp() { return veils() || dusts(); }
 
-void veilOf(const Explodes& one)
+void explodes(const Explodes& one)
 {
-    if (!veils() || !world::objectTemplateManager)
+    if (!throwsUp() || !world::objectTemplateManager)
         return;
     world::IObjectTemplate* ground = 0;
     if (one.onGround && world::materialManager)

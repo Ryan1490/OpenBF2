@@ -803,11 +803,11 @@ void DefaultDetonationComp::detonate(IObject* source, int collisionType, Vec3 po
     const effects::Explosion explosion(projectile, effects::Explosion::Own);   // [CHOSEN, not recovered] docs/effects.md
 #endif
     playDetonationEffect(endEffect, position, effectDirection,effectPlayer,effectTeam);
-    if (hasExplosion() && effects::veils())                 // [CHOSEN, not recovered] docs/effects.md, "What hides"
+    if (hasExplosion() && effects::throwsUp())                 // [CHOSEN, not recovered] docs/effects.md, "What hides"
     {
         explodes.own = endEffect;
         explodes.up = effectDirection;
-        effects::veilOf(explodes);
+        effects::explodes(explodes);
     }
 }
 

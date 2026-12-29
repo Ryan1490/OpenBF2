@@ -355,7 +355,8 @@ void look()
     const Vec3 from = { eye.m[12], eye.m[13], eye.m[14] }, to = { from.x + 300.0f * eye.m[8], from.y + 300.0f * eye.m[9], from.z + 300.0f * eye.m[10] };
     Vec3       there = to;
     IObject*   hit = 0;
-    if (!checkIfRayHitAnyObjectOrGround(from, to, 0, hit, true, false, false, &there)) there = to;
+    const Vec3 ahead = { from.x + 1.2f * eye.m[8], from.y + 1.2f * eye.m[9], from.z + 1.2f * eye.m[10] };       // not his own head
+    if (!checkIfRayHitAnyObjectOrGround(ahead, to, 0, hit, true, false, false, &there)) there = to;
     const Sight sight = smoke::sight(from, there);
     char        text[256];
     int         used = std::snprintf(text, sizeof(text), "Sight %.2f s: %.3f%s, %.1f m to %.1f/%.1f/%.1f", now, sight.left, sight.hidden ? " hidden" : sight.outline ? " outline" : "",
@@ -427,6 +428,7 @@ void viewsNow()
         view.lasts = moment.lasts;
         view.clear = cloud.settings.clear;
         for (int i = 0; i < 3; ++i) view.colour[i] = cloud.settings.colour[i];
+        view.ground = cloud.settings.ground;
         view.age = static_cast<float>(now - cloud.began);
         Vec3 low, high;
         volume.box(moment.front + kBeyond, low, high);
@@ -501,6 +503,30 @@ void follow(IObject* projectile, const Settings& settings)
 }
 
 void burst(const Vec3& at, const Settings& settings) { clouds().push_back(cloudOf(0, at, settings)); }
+
+bool dust(const Vec3& at, const Settings& settings)
+{
+    const int   kMost = 12;                 // of them at a time: a barrage throws up ten in a few seconds
+    int         there = 0;
+    tick();
+    for (const Cloud& cloud : clouds()) there += cloud.settings.dust ? 1 : 0;
+    if (there >= kMost)
+        return false;
+#if !DEDICATED
+    // Far away it is no more than a few points of the picture. A server needs it for its bots, wherever it is.
+    if (gameLogic && !gameLogic->isServer() && objectManager)
+    {
+        Mat4  eye = Mat4::getIdentity();
+        float reach = 0.0f;
+        objectManager->getCameraInfo(&eye, &reach, 0);
+        const float x = at.x - eye.m[12], y = at.y - eye.m[13], z = at.z - eye.m[14];
+        if (x * x + y * y + z * z > 400.0f * 400.0f)
+            return false;
+    }
+#endif
+    burst(at, settings);
+    return true;
+}
 
 void leave(const IObject* projectile, const Vec3* at)
 {

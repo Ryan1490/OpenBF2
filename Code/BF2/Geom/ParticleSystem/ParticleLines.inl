@@ -412,14 +412,15 @@ static void psmKeepIn(const EffectLines& lines, void* self, float dt, unsigned i
     const world::smoke::Cells cells = { ask.texels, Vec3{ ask.low[0], ask.low[1], ask.low[2] }, 1.0f };
     const float* const look = &psmDescriptor0<float>(descriptor, 0x13C);
     const float whole = psmScaleOf(self), push = born ? 100.0f : 6.0f * dt;
+    const Vec3 above = { source.x, source.y + 0.4f, source.z };                         // what bursts on a floor is as often as not a finger's breadth below it
     for (unsigned int i = first; list[i]; ++i)
     {
         float* const at = list[i] + 18;
         float* const speed = list[i] + 24;
         // Born behind a wall, as they are thrown about their source: on this side of it instead.
         if (born)
-            for (int half = 0; half < 4 && world::smoke::parted(cells, source, Vec3{ at[0], at[1], at[2] }); ++half)
-                for (int axis = 0; axis < 3; ++axis) at[axis] = half < 3 ? 0.5f * (at[axis] + (&source.x)[axis]) : (&source.x)[axis];
+            for (int half = 0; half < 4 && world::smoke::parted(cells, above, Vec3{ at[0], at[1], at[2] }); ++half)
+                for (int axis = 0; axis < 3; ++axis) at[axis] = half < 3 ? 0.5f * (at[axis] + (&above.x)[axis]) : (&above.x)[axis];
         const Vec3 here = { at[0], at[1], at[2] };
         const Vec3 next = { at[0] + speed[0] * dt, at[1] + speed[1] * dt, at[2] + speed[2] * dt };
         if (world::smoke::parted(cells, here, next))

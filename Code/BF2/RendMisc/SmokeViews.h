@@ -37,6 +37,7 @@ struct SmokeView
     float                lasts;                         // 1; on its way to 0 while it thins out
     float                clear;                         // metres that one sees into it
     float                colour[3];
+    float                ground;                        // how much of the colour of the ground there it takes on
     float                age;                           // seconds
     float                from[3], reach;                // where it comes out; metres of way when all of it is out
     float                boxLow[3], boxHigh[3];         // nothing of it is outside now, what rolls out of its cells included

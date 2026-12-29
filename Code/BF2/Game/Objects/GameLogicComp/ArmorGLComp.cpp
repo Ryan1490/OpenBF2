@@ -2165,7 +2165,7 @@ DamageEffects* ArmorGLComp::getWreckEffect(int state)
 void ArmorGLComp::playEffect()
 {
     // [CHOSEN, not recovered] docs/effects.md, "What hides": what blows up hides who is behind it, and a dedicated server plays none of its effects.
-    if (effects::veils() && m_object && m_effects && effects::blowsUp(m_object->getObjectId(), m_hitPoints <= 0.0f))
+    if (effects::throwsUp() && m_object && m_effects && effects::blowsUp(m_object->getObjectId(), m_hitPoints <= 0.0f))
     {
         const std::map<int, DamageEffects*>::const_iterator gone = m_effects->find(0);
         if (gone != m_effects->end() && gone->second)
@@ -2182,7 +2182,7 @@ void ArmorGLComp::playEffect()
                 addScaledRow(at, &owner.m[8], place->z);
                 const Vec3              up = { 0.0f, 1.0f, 0.0f };
                 const effects::Explodes one = { *it, at, up, false, 0, 0, at, up };
-                effects::veilOf(one);
+                effects::explodes(one);
             }
         }
     }

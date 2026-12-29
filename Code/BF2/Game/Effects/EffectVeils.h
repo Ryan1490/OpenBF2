@@ -28,8 +28,8 @@ struct Explodes
 };
 // openbf2.effects.cover: how deep the picture of a particle is over its whole card, 0.14 for one that nobody has said.
 void cover(const std::string& picture, float depth);
-bool veils();                                   // the function is on, and on this server
-void veilOf(const Explodes& one);
+bool throwsUp();                                // what an explosion throws up counts here: as a veil that hides, or as dust of its own (fx.cloud)
+void explodes(const Explodes& one);
 bool blowsUp(unsigned object, bool gone);       // something with armour: true once, when it has just gone
 bool anyVeil();
 void addVeils(world::smoke::Depth& depth, const Vec3& from, const Vec3& to);
