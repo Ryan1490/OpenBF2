@@ -1965,10 +1965,12 @@ Verdict decide(BotMain* bot, BotScript* plan, BotBehaviour* const* behaviours, i
     {
         RoomWish wish;
         wish.look = mind.threats.empty() ? task.look : mind.threats[0].place;
-        if (task.kind != TaskCover && task.radius > 1.0f)
+        // Only who holds a place or takes a flag is bound to it; on his way he uses the house he is in.
+        if ((task.kind == TaskHold || task.kind == TaskCapture) && task.radius > 1.0f)
         {
-            wish.centre = task.kind == TaskCapture && squad.flag ? squad.pole : squad.objective;
-            wish.within = task.radius;
+            const bool takes = task.kind == TaskCapture && squad.flag;
+            wish.centre = takes ? squad.pole : squad.objective;
+            wish.within = takes ? task.radius : std::max(task.radius, 32.0f);       // the houses about it are his ground as well
         }
         RoomPost post;
         const RoomAnswer answer = findPost(bot, own, wish, time, post);

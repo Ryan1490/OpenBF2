@@ -405,7 +405,7 @@ seconds he looks again. `Room.posts 0`: all as before.
 
 The edges of an opening are found to a few centimetres by halving the angle, and his place is one where the wall hides him from whoever stands three metres outside: with the five degrees of the first look half of them stood in the door, and had
 nothing to lean out of. He looks out for a second or two, is behind the wall for about as long, and again: sooner and longer when he hears steps out there, seldom and briefly under fire (`glanceIn`, `glanceOut`, `Room.looks`: 2 is twice as often).
-2.5 looks a minute before, 5.9 since.
+2.5 looks a minute at first, 5.5 since in Karkand with 64 (two matches), 1.8 and 9.4 in Great Wall of AIX with 16 (one each).
 
 Karkand with 64, 240 s: 4 posts at first, 19 since. `BotBrain.log`: `room: goes into a house at ...`, `room: 3 openings, takes the door at -215.9/-67.9, stands beside it at -215.2/-67.2, 2.4 m from here, hears steps`. `BotStats.log`:
 `inside 1: 9.2% of the time in a house, 78% of it still: ...`. Checks: Code/Tests/bot_rooms.cpp.

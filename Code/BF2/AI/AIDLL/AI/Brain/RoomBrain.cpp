@@ -158,8 +158,9 @@ RoomAnswer findPost(BotMain* bot, Information* own, const RoomWish& wish, double
                 z = oz;
             }
             const float dx = x - gap.middleX, dz = z - gap.middleZ, along = dx * -gap.outZ + dz * gap.outX, more = 0.35f * (turn / 2) * (along < 0.0f ? -1.0f : 1.0f);
-            x += -gap.outZ * more;
-            z += gap.outX * more;
+            const float in = 0.15f * (turn / 2);        // the floor of the mesh ends a little before the wall
+            x += -gap.outZ * more - gap.outX * in;
+            z += gap.outX * more - gap.outZ * in;
             Vec3 to = {at.x + x, at.y, at.z + z};
             const Vec3 wanted = to;
             const bool floor = feet.settle(at, to) && flat(to, wanted) < 0.8f && std::fabs(to.y - at.y) < 0.8f;
